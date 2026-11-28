@@ -115,6 +115,7 @@ var messageDecoders = map[string]func([]byte) (any, error){
 	CmdFsUnwatch:                  decodeInto[FsUnwatchMessage],
 	CmdFsIndex:                    decodeInto[FsIndexMessage],
 	CmdUnregister:                 decodeInto[UnregisterMessage],
+	CmdRetryLaunch:                decodeInto[RetryLaunchMessage],
 	CmdState:                      decodeInto[StateMessage],
 	CmdHookNotification:           decodeInto[HookNotificationMessage],
 	CmdHookStopFailure:            decodeInto[HookStopFailureMessage],

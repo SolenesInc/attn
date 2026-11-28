@@ -508,6 +508,7 @@ var sessionOwnedTables = []string{
 	"session_annotation_drafts",
 	"session_exit_screens",
 	"session_focus",
+	"session_launches",
 }
 
 func (s *Store) Remove(id protocol.SessionID) []string {

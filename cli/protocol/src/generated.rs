@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "34098aa55e6b";
+pub const PROTOCOL_VERSION: &str = "4ad65b926014";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -6849,6 +6849,20 @@ pub struct LaunchDesktopSetting {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
 }
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct LaunchStep {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finished_at: Option<String>,
+    pub kind: LaunchStepKind,
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_at: Option<String>,
+    pub state: LaunchStepState,
+}
+pub type LaunchStepKind = String;
+pub type LaunchStepState = String;
 pub type LayoutDockEdge = String;
 pub type LayoutPaneKind = String;
 pub type LayoutSplitDirection = String;
@@ -9404,6 +9418,40 @@ impl RetryHomeMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct RetryLaunchMessage {
+    pub cmd: String,
+    pub request_id: String,
+    pub session_id: SessionID,
+}
+
+impl RetryLaunchMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "retry_launch".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct RetryLaunchResultMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub event: String,
+    pub request_id: String,
+    pub success: bool,
+}
+
+impl RetryLaunchResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            event: "retry_launch_result".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ReviewAnswerResult {
     pub document: String,
     pub question: String,
@@ -11326,6 +11374,8 @@ pub struct Session {
     pub last_model_request_at: Option<String>,
     pub last_seen: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub launch: Option<SessionLaunch>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub main_repo: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent_session_id: Option<SessionID>,
@@ -11648,6 +11698,11 @@ pub struct SessionInstructionsResult {
     pub session_id: SessionID,
     pub transcript_fingerprint: String,
     pub transcript_path: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SessionLaunch {
+    #[serde(deserialize_with = "null_as_default")]
+    pub steps: Vec<LaunchStep>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SessionLedgerEntry {

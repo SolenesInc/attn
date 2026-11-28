@@ -15,6 +15,7 @@ const (
 	FactSessionRegistered             = "session.registered"
 	FactSessionReregistered           = "session.reregistered"
 	FactSessionStateChanged           = "session.state.changed"
+	FactSessionLaunchChanged          = "session.launch.changed"
 	FactSessionModelRequestStarted    = "session.model_request.started"
 	FactSessionTitleChanged           = "session.title.changed"
 	FactSessionRenamed                = "session.renamed"
@@ -153,7 +154,7 @@ func buildWireProjections() []projection {
 		}},
 		{filter: bus.Filter{FactInboxRingReturned}, apply: func(d *Daemon, ev bus.Event) { d.projectReturnedRing(ev) }},
 		{
-			filter: bus.Filter{FactSessionStateChanged, FactSessionTitleChanged},
+			filter: bus.Filter{FactSessionStateChanged, FactSessionTitleChanged, FactSessionLaunchChanged},
 			apply:  func(d *Daemon, ev bus.Event) { d.projectSessionStateChanged(protocol.SessionID(ev.Subject)) },
 		},
 		{

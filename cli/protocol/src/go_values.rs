@@ -124,6 +124,7 @@ pub const SETTINGS: &[Setting] = &[
     Setting { key: "agent_tools_enabled", machine: false, default_on: false },
     Setting { key: "sigma_enabled", machine: false, default_on: false },
     Setting { key: "attention_supervisor", machine: false, default_on: false },
+    Setting { key: "launch_tile_enabled", machine: false, default_on: false },
     Setting { key: "views_enabled", machine: false, default_on: false },
     Setting { key: "notebook_sync_state", machine: true, default_on: false },
     Setting { key: "notebook_sync_last_error", machine: true, default_on: false },
@@ -222,6 +223,7 @@ pub const FEATURES: &[Feature] = &[
     Feature { key: "agent_tools_enabled", name: "Agent tools", summary: "Agents call attn through MCP tools instead of the attn CLI.", note: "", group: "Agents", timing: "Starts with the next agent you open.", stage: "experimental", applies: "New agents", search: "mcp tools seed agent credential" },
     Feature { key: "sigma_enabled", name: "Sigma", summary: "Offer Sigma as a harness for new agents and delegations.", note: "", group: "Agents", timing: "Starts with the next agent you open.", stage: "experimental", applies: "New agents", search: "harness sigma pi server" },
     Feature { key: "attention_supervisor", name: "Attention supervisor", summary: "Open the turn of an agent that stopped quietly but holds a result or waits on something that will never come, after asking the agent or its dispatcher first.", note: "", group: "Agents", timing: "", stage: "experimental", applies: "Now", search: "attention supervisor verdict queue quiet stop open turn judge" },
+    Feature { key: "launch_tile_enabled", name: "Launch tiles", summary: "Place a new session's tile at once and record its start as steps, keeping a failed start until you retry or close it.", note: "The app does not draw the launch tile yet, so a new session's tile stays empty until its terminal starts.", group: "Agents", timing: "", stage: "experimental", applies: "Now", search: "launch tile start steps progress placement retry" },
     Feature { key: "views_enabled", name: "Views", summary: "Make Home a desktop, show attn's brand line, Sessions or Pull requests as tiles on any desktop, from the command palette, and draw view files opened with attn open.", note: "", group: "Interface", timing: "", stage: "experimental", applies: "Now", search: "views tiles sessions pull requests home dashboard" },
 ];
 

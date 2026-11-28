@@ -7511,6 +7511,43 @@ type LaunchDesktopSetting struct {
 	Label *string `json:"label,omitempty,omitzero"`
 }
 
+type LaunchStep struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// FinishedAt corresponds to the JSON schema field "finished_at".
+	FinishedAt *string `json:"finished_at,omitempty,omitzero"`
+
+	// Kind corresponds to the JSON schema field "kind".
+	Kind LaunchStepKind `json:"kind"`
+
+	// Label corresponds to the JSON schema field "label".
+	Label string `json:"label"`
+
+	// StartedAt corresponds to the JSON schema field "started_at".
+	StartedAt *string `json:"started_at,omitempty,omitzero"`
+
+	// State corresponds to the JSON schema field "state".
+	State LaunchStepState `json:"state"`
+}
+
+type LaunchStepKind string
+
+const LaunchStepKindHarness LaunchStepKind = "harness"
+const LaunchStepKindMachine LaunchStepKind = "machine"
+const LaunchStepKindNotebook LaunchStepKind = "notebook"
+const LaunchStepKindRepository LaunchStepKind = "repository"
+const LaunchStepKindTerminal LaunchStepKind = "terminal"
+const LaunchStepKindWorktree LaunchStepKind = "worktree"
+const LaunchStepKindWorktreeHook LaunchStepKind = "worktree_hook"
+
+type LaunchStepState string
+
+const LaunchStepStateDone LaunchStepState = "done"
+const LaunchStepStateFailed LaunchStepState = "failed"
+const LaunchStepStatePending LaunchStepState = "pending"
+const LaunchStepStateRunning LaunchStepState = "running"
+
 type LayoutDockEdge string
 
 const LayoutDockEdgeBottom LayoutDockEdge = "bottom"
@@ -10275,6 +10312,31 @@ type RetryHomeMessage struct {
 	Cmd string `json:"cmd"`
 }
 
+type RetryLaunchMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID SessionID `json:"session_id"`
+}
+
+type RetryLaunchResultMessage struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Success corresponds to the JSON schema field "success".
+	Success bool `json:"success"`
+}
+
 type ReviewAnswerResult struct {
 	// Document corresponds to the JSON schema field "document".
 	Document string `json:"document"`
@@ -12847,6 +12909,9 @@ type Session struct {
 	// LastSeen corresponds to the JSON schema field "last_seen".
 	LastSeen string `json:"last_seen"`
 
+	// Launch corresponds to the JSON schema field "launch".
+	Launch *SessionLaunch `json:"launch,omitempty,omitzero"`
+
 	// MainRepo corresponds to the JSON schema field "main_repo".
 	MainRepo *string `json:"main_repo,omitempty,omitzero"`
 
@@ -13201,6 +13266,11 @@ type SessionInstructionsResult struct {
 
 	// TranscriptPath corresponds to the JSON schema field "transcript_path".
 	TranscriptPath string `json:"transcript_path"`
+}
+
+type SessionLaunch struct {
+	// Steps corresponds to the JSON schema field "steps".
+	Steps []LaunchStep `json:"steps"`
 }
 
 type SessionLedgerEntry struct {

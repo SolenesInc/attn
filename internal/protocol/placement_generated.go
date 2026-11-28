@@ -147,6 +147,7 @@ var Placements = map[string][]Placement{
 	"resolve_sessions":               {Placement{LocatorHome, ""}},
 	"restart_shared_codex":           {Placement{LocatorHere, ""}},
 	"retry_home":                     {Placement{LocatorHere, ""}},
+	"retry_launch":                   {Placement{LocatorHome, ""}},
 	"review_edit":                    {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 	"review_file":                    {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 	"review_search":                  {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
@@ -1734,6 +1735,18 @@ func (m RetryHomeMessage) Placement() Placement {
 }
 
 func (m RetryHomeMessage) Locate() string {
+	return ""
+}
+
+func (RetryLaunchMessage) CommandName() string {
+	return "retry_launch"
+}
+
+func (m RetryLaunchMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m RetryLaunchMessage) Locate() string {
 	return ""
 }
 

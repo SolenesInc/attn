@@ -36,6 +36,7 @@ var homeGatewayFacts = bus.Filter{
 	FactSessionRegistered,
 	FactSessionReregistered,
 	FactSessionStateChanged,
+	FactSessionLaunchChanged,
 	FactSessionTitleChanged,
 	FactSessionRenamed,
 	FactSessionUnregistered,

@@ -274,7 +274,40 @@ model Session {
   conversation_shared_with?: SessionID[]; // The other open sessions whose live process has this session's conversation open while this one's does too. Only for a harness that lets several processes write one conversation (Claude Code), where each process keeps its own history and the transcript splits. Derived at broadcast; absent while one process holds the conversation.
   host?: string;                // The id of the outpost this terminal runs on; absent when it runs on the home's machine. Set once at spawn and never changed.
   attention?: SessionAttention; // The attention supervisor's verdict while attn acts on it: an open verdict while the turn it opened is owed. Absent otherwise; attn state explain prints every session's latest verdict.
+  launch?: SessionLaunch;       // The daemon's run of this session's start, from placement until its terminal starts. Present only while launch_tile_enabled placed the session before its start; absent once the terminal runs. A client does not attach to a session that has a launch.
   last_seen: string;            // ISO timestamp, always set
+}
+
+// A session's start as steps in run order. The list is fixed when the launch
+// starts. A failed step stays failed until retry_launch or a close.
+model SessionLaunch {
+  steps: LaunchStep[];
+}
+
+enum LaunchStepKind {
+  machine,        // reach the outpost the session runs on
+  harness,        // the harness is installed and ready on its machine
+  notebook,       // the Notebook is synced to the outpost
+  repository,     // read the repository and its default branch
+  worktree_hook,  // one plugin's handler of a worktree hook surface
+  worktree,       // fetch and check out, or a worktree provider plugin
+  terminal,       // start the terminal and the agent in it
+}
+
+enum LaunchStepState {
+  pending,
+  running,
+  done,
+  failed,
+}
+
+model LaunchStep {
+  kind: LaunchStepKind;
+  label: string;                // Shown as is, such as "Start Claude Code".
+  state: LaunchStepState;
+  started_at?: string;          // ISO timestamp the step's latest run started.
+  finished_at?: string;         // ISO timestamp the step's latest run ended, done or failed.
+  error?: string;               // Why the step failed; present only while state is failed.
 }
 
 // The attention supervisor's verdict on one agent at one moment: open (the user is
@@ -673,6 +706,16 @@ model UnregisterMessage {
   // Absent, the close is the user's.
   closed_by?: string;
   close_reason?: string;
+}
+
+// Runs a failed launch again from its failed step. Refused unless the
+// session's launch exists and its last run failed. Answered by
+// retry_launch_result when that run ends, as spawn_result answers a spawn.
+@extension("x-on", #{ home: true })
+model RetryLaunchMessage {
+  cmd: "retry_launch";
+  request_id: string;
+  session_id: SessionID;
 }
 
 @extension("x-on", #{ here: true })
@@ -6072,6 +6115,13 @@ model SpawnResultMessage {
   pane_id?: string;
 }
 
+model RetryLaunchResultMessage {
+  event: "retry_launch_result";
+  request_id: string;
+  success: boolean;
+  error?: string;
+}
+
 model ReloadSessionResultMessage {
   event: "reload_session_result";
   id: SessionID;
@@ -9949,6 +9999,7 @@ alias DaemonEvent =
   | NotificationMarkReadResultMessage
   | NotificationsUpdatedMessage
   | SpawnResultMessage
+  | RetryLaunchResultMessage
   | ReloadSessionResultMessage
   | AttachResultMessage
   | GetScreenSnapshotResultMessage
