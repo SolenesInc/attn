@@ -6,9 +6,10 @@ use rune::{Cx, El, Playground, Story, TextEdit, Tx, col, el};
 use rune_kit::TextInput;
 
 use crate::blocks::{
-    Block, Card, FloatingPanel, IdLabel, IdMark, IdPlace, Inline, Notice, Settling, SettlingChip,
-    Stack, Status, Tabs, TerminalBar, TileHeader, Verdict, VerdictChip, drag_ghost, drop_target,
-    id_list, id_scrim, lantern, name_in_place, terminal_notices, terminal_status, tip,
+    Block, Card, Checklist, FloatingPanel, Head, IdLabel, IdMark, IdPlace, Inline, Notice, Reader,
+    Settling, SettlingChip, Stack, Status, StepMark, Surface, Tabs, TerminalBar, TileHeader,
+    Verdict, VerdictChip, drag_ghost, drop_target, id_list, id_scrim, lantern, name_in_place,
+    terminal_notices, terminal_status, tip,
 };
 use crate::colors::scheme_for;
 use crate::system::{
@@ -113,6 +114,13 @@ pub const TILE_SUBJECTS: &[TileSubject] = &[
         None,
     ),
     (
+        "tile-launch",
+        "Tiles/Launch",
+        &["story.tile"],
+        &["Rest", "Failed", "Long", "Smallest long"],
+        Some(".launch.retry"),
+    ),
+    (
         "tile-drag",
         "Tiles/Drag",
         &["story.tile"],
@@ -176,6 +184,11 @@ pub fn stories<S: 'static>(playground: Playground<S>) -> Playground<S> {
                 .variant("Name in place", |s| s.on = true)
                 .variant("Two letters", |s| s.mark_only = true)
                 .variant("Empty", |s| s.empty = true),
+        ))
+        .story(common(
+            Story::new("Tiles/Launch", Tiles::default, launch_story)
+                .variant("Rest", |_| {})
+                .variant("Failed", |s| s.on = true),
         ))
         .story(
             Story::new("Tiles/Drag", Tiles::default, drag_story)
@@ -405,6 +418,79 @@ fn status_story(s: &Tiles, cx: &mut Cx<Tiles>) -> El {
                 .child(strip),
         ],
     )
+}
+
+/// A session's tile while its launch runs: its steps, and in "Failed" or a long variant, the
+/// failed step with Retry and Close.
+fn launch_story(s: &Tiles, cx: &mut Cx<Tiles>) -> El {
+    let t = tokens(cx);
+    let key = "story.tile.launch";
+    let failed = s.on || s.long;
+    let (branch, error) = if s.long {
+        (LONG_HOST, LONG_LINE)
+    } else {
+        (
+            "brisk-heron",
+            "fatal: a branch named 'brisk-heron' already exists",
+        )
+    };
+    let worktree = format!("Create worktree {branch} from origin/main");
+    let steps = Checklist::new(format!("{key}.steps"), "Steps")
+        .step(
+            format!("{key}.step.0"),
+            "Read shop",
+            StepMark::Done,
+            Some("150 ms".into()),
+        )
+        .step(
+            format!("{key}.step.1"),
+            worktree,
+            if failed {
+                StepMark::Failed
+            } else {
+                StepMark::Running
+            },
+            (!failed).then(|| "3s".into()),
+        );
+    let steps = if failed {
+        steps
+    } else {
+        steps.warning(format!("{LONG_HOST} not responding"))
+    };
+    let steps = steps
+        .step(
+            format!("{key}.step.2"),
+            "Start Claude Code",
+            StepMark::Pending,
+            None,
+        )
+        .build(&t);
+    let failure = failed.then(|| {
+        let retry = Button::new("Retry")
+            .look(Look::Primary)
+            .size(Size::Compact)
+            .shortcut("Enter")
+            .on_press_tx(pressed)
+            .build(&t)
+            .key(format!("{key}.retry"));
+        let close = Button::new("Close")
+            .size(Size::Compact)
+            .shortcut("Esc")
+            .on_press_tx(pressed)
+            .build(&t)
+            .key(format!("{key}.close"));
+        Notice::error(format!("{key}.failed"), error)
+            .action(Inline::joined().child(retry.into()).child(close.into()))
+            .build(&t)
+    });
+    let place = if s.long { LONG_DOCUMENT } else { "~/src/shop" };
+    let body = Reader::new()
+        .head(Head::new(format!("{key}.title"), "Starting shop").lead(place))
+        .push(steps)
+        .push_all(failure)
+        .bare(&t)
+        .key(key);
+    terminal(s, &t, vec![Surface::gutter(col().w_full().child(body))])
 }
 
 fn tabs_story(s: &Tiles, cx: &mut Cx<Tiles>) -> El {

@@ -179,6 +179,7 @@ mod wire {
     mod home_desktop;
     mod home_pull_requests;
     mod keys;
+    mod launch_tile;
     mod launcher;
     mod launcher_outposts;
     mod ledger;

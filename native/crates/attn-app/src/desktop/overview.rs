@@ -276,7 +276,11 @@ fn close(state: &mut State, tx: &mut Tx) {
 
 fn ask_snapshots(state: &mut State, desktop: &str) {
     let runtimes: Vec<String> = desktop_of(state, desktop).map_or_else(Vec::new, |d| {
-        d.panes.iter().map(|p| p.runtime_id.clone()).collect()
+        d.panes
+            .iter()
+            .filter_map(|p| super::started_terminal(&state.facts, p))
+            .map(str::to_owned)
+            .collect()
     });
     state
         .terminals

@@ -299,8 +299,8 @@ fn show(state: &mut State, desktop: String, leaf: String, entry: &str) {
         .iter()
         .find(|d| d.id == desktop)
         .and_then(|d| super::view::pane_of(d, &leaf))
-        .map(|p| p.runtime_id.clone())
-        .filter(|r| !r.is_empty());
+        .and_then(|p| super::started_terminal(&state.facts, p))
+        .map(str::to_owned);
     let anchor = [rect[0], rect[1] + rect[3]];
     let peeks = &mut state.window.desk.peeks;
     let draft = runtime

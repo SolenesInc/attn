@@ -112,10 +112,9 @@ var (
 		Since:   "2026-11-28",
 		Search:  "attention supervisor verdict queue quiet stop open turn judge",
 	})
-	LaunchTileEnabled = feature("launch_tile_enabled", "Place a new session's tile the moment it starts, and run its start as steps recorded on the session: true or false. Experimental; off by default. The app does not draw the launch tile yet.", Info{
+	LaunchTileEnabled = feature("launch_tile_enabled", "Place a new session's tile the moment it starts, and run its start as steps recorded on the session: true or false. Experimental; off by default.", Info{
 		Name:    "Launch tiles",
 		Summary: "Place a new session's tile at once and record its start as steps, keeping a failed start until you retry or close it.",
-		Note:    "The app does not draw the launch tile yet, so a new session's tile stays empty until its terminal starts.",
 		Group:   Agents,
 		Applies: Now,
 		Stage:   Experimental,

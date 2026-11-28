@@ -83,6 +83,8 @@ use layout::{DEFAULT_NARROWEST_COLS, FirstColumn, Measures, Node, RowInput, RowP
 /// how its active tile shows, and the order it used tiles in.
 #[derive(Default)]
 pub struct Desk {
+    /// The launch tiles this window drew, and when.
+    pub(crate) launch_tiles: crate::launch_tile::LaunchTiles,
     /// Sessions whose older-terminal notice the person dismissed, for the rest of the run.
     pub(crate) stale_build_dismissed: std::collections::HashSet<String>,
     /// The tile area in points and a terminal cell's width, as the last layout reported it.
@@ -546,8 +548,19 @@ pub(crate) fn drawn_terminals<'f>(
 ) -> Vec<crate::terminal::Drawn<'f>> {
     terminal_panes(facts, window)
         .into_iter()
+        .filter(|pane| started_terminal(facts, pane).is_some())
         .map(drawn)
         .collect()
+}
+
+/// The terminal `pane` shows once it runs: none for a pane that holds no terminal, or whose
+/// session's launch has not started it yet.
+pub(crate) fn started_terminal<'f>(
+    facts: &Facts,
+    pane: &'f attn_protocol::DesktopPane,
+) -> Option<&'f str> {
+    let launching = crate::launch_tile::launch_of(facts, &pane.session_id).is_some();
+    (!pane.runtime_id.is_empty() && !launching).then_some(pane.runtime_id.as_str())
 }
 
 /// Every terminal a desktop, an ask or a move check holds, drawn in this window or not.

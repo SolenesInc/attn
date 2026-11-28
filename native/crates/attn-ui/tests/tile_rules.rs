@@ -332,3 +332,50 @@ fn a_filters_list_stands_no_wider_than_its_lines_need() {
         bar.rect[2]
     );
 }
+
+#[test]
+fn a_launch_tiles_steps_keep_their_times_at_their_ends_and_its_failure_keeps_its_actions_inside() {
+    for variant in ["Rest", "Failed", "Long", "Smallest long"] {
+        let rt = story("Tiles/Launch", variant);
+        let tile = element(&rt, "story.tile");
+        let steps = element(&rt, "story.tile.launch.steps");
+        assert!(
+            left(&steps) >= left(&tile) && right(&steps) <= right(&tile),
+            "{variant}: the steps at {:?} run past the tile at {:?}",
+            steps.rect,
+            tile.rect
+        );
+        let step = element(&rt, "story.tile.launch.step.0");
+        let time = element(&rt, "story.tile.launch.step.0.time");
+        let name = element(&rt, "story.tile.launch.step.0.name");
+        assert!(
+            (right(&time) - right(&step)).abs() < 0.5 && right(&name) <= left(&time),
+            "{variant}: the time at {:?} does not stand at the end of its step at {:?}, clear of its name at {:?}",
+            time.rect,
+            step.rect,
+            name.rect
+        );
+        let long = element(&rt, "story.tile.launch.step.1.name");
+        assert!(
+            right(&long) <= right(&step),
+            "{variant}: a long step name at {:?} runs past its line at {:?}",
+            long.rect,
+            step.rect
+        );
+        if variant == "Rest" {
+            continue;
+        }
+        let failed = element(&rt, "story.tile.launch.failed");
+        for key in ["story.tile.launch.retry", "story.tile.launch.close"] {
+            let part = element(&rt, key);
+            assert!(
+                left(&part) >= left(&failed)
+                    && right(&part) <= right(&failed)
+                    && bottom(&part) <= bottom(&failed),
+                "{variant}: {key} at {:?} stands outside the failure at {:?}",
+                part.rect,
+                failed.rect
+            );
+        }
+    }
+}

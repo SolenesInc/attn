@@ -7,7 +7,7 @@ mod draw;
 mod keys;
 mod sounds;
 mod start;
-mod values;
+pub(crate) mod values;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;

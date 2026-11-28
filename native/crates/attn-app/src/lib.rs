@@ -34,6 +34,7 @@ mod keymap;
 mod keys;
 pub mod launch;
 mod launch_desktop;
+mod launch_tile;
 mod launcher;
 mod ledger;
 mod machine;
@@ -489,6 +490,7 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let expired = shell::expire(state, now, tx) || expired;
     desktop::header_pop::preview_marks(state);
     let browsed_pages = browser::follow(state, tx);
+    let launch_tiles = launch_tile::poll(state, now, tx);
     expired
         || pulsed
         || automated
@@ -509,6 +511,7 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         || noted
         || drafted
         || drains
+        || launch_tiles
 }
 
 /// The app as every window runs it, and as `App::headless_runtime` runs it in tests.

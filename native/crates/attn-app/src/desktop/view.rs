@@ -170,7 +170,11 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32) -> El {
                 desk.header_pop.mark_anchor(),
                 state.window.hints.shown().cloned(),
             ),
-            (state.notebook.revision, state.browser.revision()),
+            (
+                state.notebook.revision,
+                state.browser.revision(),
+                desk.launch_tiles.revision(),
+            ),
             state.window.follow_next_turn,
         ),
     );
@@ -558,6 +562,7 @@ pub(super) fn lone(
         refusals: &state.window.desk.refusals,
         mark_anchor: state.window.desk.header_pop.mark_anchor(),
         hints: state.window.hints.shown(),
+        launch_tiles: &state.window.desk.launch_tiles,
         screen: super::tile_look::Screen {
             soft: false,
             marking: None,
@@ -686,6 +691,7 @@ fn screen(
                     marks,
                     browsers,
                     stale: &stale,
+                    launch_tiles: &desk.launch_tiles,
                     forks: &forks,
                     shared: &shared,
                     t,
@@ -792,6 +798,7 @@ struct TileCx<'a> {
     browsers: &'a crate::browser::Browsers,
     /// Sessions whose terminal runs an older build, with the notice still up.
     stale: &'a [String],
+    launch_tiles: &'a crate::launch_tile::LaunchTiles,
     /// Forks whose original no tile shows, with what each was forked from.
     forks: &'a [(String, String)],
     /// Sessions whose conversation another terminal also has open, with where it is.
@@ -983,6 +990,12 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
         pane: leaf.id.clone(),
     };
     let body = match (&leaf.kind, pane_of(desktop, &leaf.id)) {
+        (LeafKind::Pane, Some(pane))
+            if let Some(session) = cx.sessions.iter().find(|s| s.id == pane.session_id)
+                && let Some(launch) = session.launch.as_ref() =>
+        {
+            crate::launch_tile::tile(session, launch, &title, cx.facts, cx.launch_tiles, t)
+        }
         (LeafKind::Pane, Some(pane)) if !pane.runtime_id.is_empty() => {
             let caret = held
                 .then(|| ime_caret(cx.terminals, &pane.runtime_id, cx.terminal_colors))

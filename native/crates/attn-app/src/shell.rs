@@ -585,7 +585,7 @@ impl Window {
         let holder = self.keyboard.as_ref()?;
         let desktop = facts.desktops.iter().find(|d| d.id == holder.desktop)?;
         let pane = desktop.panes.iter().find(|p| p.pane_id == holder.pane)?;
-        (!pane.runtime_id.is_empty()).then(|| pane.runtime_id.clone())
+        crate::desktop::started_terminal(facts, pane).map(str::to_owned)
     }
 }
 
