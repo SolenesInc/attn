@@ -414,7 +414,7 @@ func TestAMachineRemovedWhileOutOfReachKeepsItsShellUntilItDialsAgainThenLeavesA
 }
 
 func TestJoinRefusesWhileTheMachineHasOpenSessionsAndLeaveBringsItsOwnHomeBack(t *testing.T) {
-	w := newReverseWorld(t)
+	w := newReverseWorld(t, testworld.WithAgents(fakeagent.Claude))
 	box := testworld.NewStack(t)
 	box.Start()
 	w.ssh.Route("box", box)
