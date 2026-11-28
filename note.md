@@ -1,0 +1,1 @@
+Fixes a flake in the ask-terminals profile switch-back wire test: it read its log mark after `profile_select` returned, so the holding `terminal_bindings_updated` frame could arrive first and the wait hung. The wait now starts after the request's own `profile_arrangement_changed` answer, which also keeps the test's "after the arrangement" promise. Test-only.
