@@ -1,0 +1,4 @@
+With launch tiles on (experimental, off by default), "New worktree session" on a pull request, from Home, the harness menu or the Pull requests view, is now one launch: the app sends a single spawn_session whose worktree names `origin/<head>`, an existing branch, and the clone URL, and the launch tile shows the clone or fetch and the checkout before the agent starts in `<projects>/<repo>--<head>`. Each open is its own tile, so the one-at-a-time corner guard no longer applies there. With tiles off, the app's own chain and its corner prompt are unchanged until the flip (s-ny6m80) deletes them.
+
+![The PR's launch cloning on its tile](https://land-feed.caketroll.cloud/m/SolenesInc/attn/f72466400dd20c951e0b1a494d8ac42d88912b01fb8abd6e30a9b160fbe014c4.png)
+![The agent started in the PR's worktree](https://land-feed.caketroll.cloud/m/SolenesInc/attn/d9337594dee7ff96f568de457345306d4be09dc2d690194e3a4fe44281950aa8.png)
