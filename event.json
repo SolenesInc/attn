@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: native-launch-tile cleanup leaks outposts_enabled after the runner's settings restore",
+  "at": "2026-11-28T22:18:51.553Z",
+  "fixesBug": "23f7b1b1aae5beb9d627e203b85493cb6adb6692"
+}
