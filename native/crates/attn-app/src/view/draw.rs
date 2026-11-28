@@ -759,9 +759,13 @@ pub(crate) fn list(part: &ViewPart, doors: &Doors<'_>) -> Block {
                     );
                 }
             }
-            let press = slots.press.as_ref();
-            row.disabled(press.is_some_and(|call| !commands.runs(call, &scope)))
-                .build(t)
+            if let Some(call) = &slots.press {
+                let press = commands.press(call, &scope, Some(&row_key));
+                row = row.disabled(!commands.runs(call, &scope)).on_press_tx(
+                    move |state: &mut crate::State, tx: &mut Tx| press(state, None, tx),
+                );
+            }
+            row.build(t)
         })
     });
     let empty = (items.is_empty() && !folded)

@@ -643,3 +643,164 @@ fn a_kept_view_goes_by_view_in_the_sidebar_as_attn_s_own_views_do() {
         .collect();
     assert_eq!(words, ["VIEW", "VIEW"]);
 }
+
+/// The row of the list in the tile that shows `view` whose title says `title`.
+fn the_row(world: &World, view: BuiltInView, title: &str) -> String {
+    let rows: Vec<_> = (world.screen())
+        .descendants(Target::key(format!("tile.{}", tile_id(view))))
+        .into_iter()
+        .filter(|n| n.name.as_deref() == Some(title))
+        .filter_map(|n| n.key)
+        .filter(|key| {
+            key.rsplit('.')
+                .next()
+                .is_some_and(|i| i.parse::<usize>().is_ok())
+        })
+        .filter(|key| key.contains(".row."))
+        .collect();
+    assert_eq!(
+        rows.len(),
+        1,
+        "{title} rows in the {view:?} tile: {rows:?}\n{}",
+        world.screen()
+    );
+    rows[0].clone()
+}
+
+/// What opening a row of each kind did: the agents shown, the ask the Asks sheet opened on,
+/// and the links opened.
+fn opened(world: &mut World) -> (Vec<String>, Option<String>, Vec<String>) {
+    let screen = world.screen();
+    let ask = (screen
+        .find(Target::key("asks.list"))
+        .map(|_| screen.descendants(Target::key("asks.list"))))
+    .unwrap_or_default()
+    .into_iter()
+    .filter(|n| n.value.as_deref() == Some("current"))
+    .find_map(|n| n.key?.strip_prefix("asks.row.").map(str::to_owned));
+    (
+        sent_ids(world, "desktop_show_session"),
+        ask,
+        world.opened_links(),
+    )
+}
+
+fn with_an_ask() -> Value {
+    let mut values = sessions();
+    values["asks"] =
+        json!([{"id": "a-release", "from": "web", "subject": "Release day", "commands": ["open"]}]);
+    values
+}
+
+const PR_URL: &str = "https://github.com/victorarias/attn/pull/2";
+
+fn pull_requests_with_urls() -> Value {
+    let mut values = pull_requests();
+    values["review"][0]["rows"][0]["url"] = PR_URL.into();
+    values["yours"][0]["url"] = "https://github.com/victorarias/attn/pull/1".into();
+    values
+}
+
+fn rows_shown() -> World {
+    let mut world = start(state(
+        beside_a_terminal(),
+        vec![session("busy", "working"), session("nap", "idle")],
+        &VIEWS_AND_QUEUE,
+    ));
+    world.daemon.on(
+        "view_run",
+        |r| json!({"event": "view_run_result", "request_id": r["request_id"], "success": true}),
+    );
+    super::asks::update_asks(
+        &mut world,
+        vec![super::asks::cache_store(), super::asks::release_day()],
+    );
+    shows(&mut world, BuiltInView::Attn, app());
+    shows(&mut world, BuiltInView::Sessions, with_an_ask());
+    shows(
+        &mut world,
+        BuiltInView::PullRequests,
+        pull_requests_with_urls(),
+    );
+    world
+}
+
+fn none() -> (Vec<String>, Option<String>, Vec<String>) {
+    (vec![], None, vec![])
+}
+
+/// Puts the view's highlight on `row` with j, from the tile the palette went to.
+fn highlight(world: &mut World, view: BuiltInView, row: &str) {
+    let document = format!("tile.{}.document", tile_id(view));
+    let on = |world: &World| world.screen().get(Target::key(&document)).active_descendant;
+    for _ in 0..40 {
+        if on(world).as_deref() == Some(row) {
+            return;
+        }
+        world.gesture(|app| app.type_text("j"));
+        world.settle();
+    }
+    panic!("j never reached {row}; the highlight is on {:?}", on(world));
+}
+
+#[test]
+fn a_click_on_a_row_opens_what_the_row_is_as_enter_on_it_does() {
+    for (view, palette, title, wanted) in [
+        (
+            BuiltInView::Sessions,
+            "Show Sessions in a tile",
+            "busy",
+            (vec!["busy".to_owned()], None, vec![]),
+        ),
+        (
+            BuiltInView::Sessions,
+            "Show Sessions in a tile",
+            "web: Release day",
+            (vec![], Some("a-release".to_owned()), vec![]),
+        ),
+        (
+            BuiltInView::PullRequests,
+            "Show Pull requests in a tile",
+            "#2 pull request 2",
+            (vec![], None, vec![PR_URL.to_owned()]),
+        ),
+    ] {
+        let mut world = rows_shown();
+        let row = the_row(&world, view, title);
+        world.gesture(|app| app.click(Target::key(row.clone())));
+        world.settle();
+        assert_eq!(opened(&mut world), wanted, "a click on {row} ({title})");
+        assert!(
+            runs(&world).is_empty(),
+            "open runs in the app, not at the home"
+        );
+
+        let mut world = rows_shown();
+        run_palette_command(&mut world, palette);
+        highlight(&mut world, view, &row);
+        world.gesture(|app| app.key(plain(rune::Key::Enter)));
+        world.settle();
+        assert_eq!(opened(&mut world), wanted, "Enter on {row} ({title})");
+    }
+}
+
+#[test]
+fn a_rows_control_runs_its_own_command_and_a_row_that_cannot_open_takes_no_click() {
+    let mut world = rows_shown();
+    press(&mut world, BuiltInView::Sessions, "Unsnooze");
+    assert_eq!(runs(&world), [(json!("unsnooze"), json!(["nap"]))]);
+    assert_eq!(opened(&mut world), none(), "the control opened its row");
+
+    let mut values = with_an_ask();
+    values["turns"][0]["commands"] = json!([]);
+    shows(&mut world, BuiltInView::Sessions, values);
+    let row = the_row(&world, BuiltInView::Sessions, "busy");
+    assert!(
+        (world.screen().get(Target::key(&row)).states.iter()).any(|s| s == "disabled"),
+        "a row whose commands lack open takes a click:\n{}",
+        world.screen()
+    );
+    world.gesture(|app| app.click(Target::key(row)));
+    world.settle();
+    assert_eq!(opened(&mut world), none());
+}

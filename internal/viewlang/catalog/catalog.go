@@ -122,7 +122,7 @@ var rowSlots = []Slot{
 	{Name: "title", Kind: TemplateSlot, Doc: "the row's main text"},
 	{Name: "sub", Kind: TemplateSlot, Doc: "a second, quieter line"},
 	{Name: "aside", Kind: TemplateSlot, Doc: "text at the end of the row. Each state word in it draws as a colored dot, and ✓ as a green check, as in `lead`"},
-	{Name: "press", Kind: CommandSlot, Doc: "the command ↩ runs on the row"},
+	{Name: "press", Kind: CommandSlot, Doc: "the command a press on the row, or ↩ on it, runs"},
 	{Name: "controls", Kind: CommandsSlot, Doc: "the commands the row offers, separated by commas"},
 	{Name: "empty", Kind: TextSlot, Doc: "what the list says when it has no items"},
 	{Name: "group-aside", Kind: TemplateSlot, Doc: "text at the end of the heading above the list"},

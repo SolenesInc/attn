@@ -343,7 +343,7 @@ Slots:
 - `title`: the row's main text.
 - `sub`: a second, quieter line.
 - `aside`: text at the end of the row. Each state word in it draws as a colored dot, and ✓ as a green check, as in `lead`.
-- `press`: the command ↩ runs on the row.
+- `press`: the command a press on the row, or ↩ on it, runs.
 - `controls`: the commands the row offers, separated by commas.
 - `empty`: what the list says when it has no items.
 - `group-aside`: text at the end of the heading above the list.
