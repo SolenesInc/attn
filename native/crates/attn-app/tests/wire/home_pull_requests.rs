@@ -1077,6 +1077,123 @@ fn a_new_worktree_session_that_cannot_finish_says_why_starts_nothing_and_can_be_
     );
 }
 
+/// A daemon that places a session's tile before its launch runs.
+fn with_launch_tiles(state: InitialStateMessage) -> InitialStateMessage {
+    with_projects_and(state, &[LAST_PICK, ("launch_tile_enabled", "true")])
+}
+
+fn branch_fetched(request: &attn_testkit::Request) -> serde_json::Value {
+    message(FetchPRDetailsResultMessage {
+        success: true,
+        prs: Some(vec![PR {
+            head_branch: Some("feature".into()),
+            ..pr(
+                request["id"].as_str().unwrap(),
+                10,
+                "reviewer",
+                "review this",
+            )
+        }]),
+        ..FetchPRDetailsResultMessage::new()
+    })
+}
+
+#[test]
+fn with_launch_tiles_a_new_worktree_session_from_home_is_one_launch_that_clones_and_checks_out_the_prs_branch()
+ {
+    let mut world = start(
+        with_launch_tiles(one_desktop(vec![])),
+        vec![pr("r1", 10, "reviewer", "review this")],
+    );
+    world
+        .daemon
+        .on("fetch_pr_details", branch_fetched)
+        .on("spawn_session", |r| {
+            message(SpawnResultMessage {
+                id: r["id"].as_str().unwrap().into(),
+                success: true,
+                ..SpawnResultMessage::new()
+            })
+        });
+
+    click(&mut world, "home.pr.r1.new");
+    click(&mut world, "home.pr.r1.new");
+    world.advance(Duration::from_millis(600));
+
+    assert_eq!(world.daemon.sent_of("fetch_pr_details").len(), 2);
+    let spawned = world.daemon.sent_of("spawn_session");
+    assert_eq!(spawned.len(), 2, "each open starts its own launch");
+    assert_ne!(spawned[0]["id"], spawned[1]["id"]);
+    assert_eq!(spawned[0]["cwd"], "/home/me/projects/attn");
+    assert_eq!(
+        spawned[0]["worktree"],
+        serde_json::json!({
+            "branch": "origin/feature",
+            "existing": true,
+            "clone_url": "https://github.com/victorarias/attn.git",
+        })
+    );
+    assert_eq!(spawned[0]["label"], "attn#10");
+    assert_eq!(spawned[0]["agent"], "claude");
+    assert_eq!(spawned[0]["placement"]["desktop_id"], "d1");
+    for cmd in ["ensure_repo", "create_worktree_from_branch"] {
+        assert!(world.daemon.sent_of(cmd).is_empty(), "{cmd}");
+    }
+    assert!(!has(&world, "worktree-setup"));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn with_launch_tiles_a_new_worktree_session_that_cannot_start_says_why() {
+    let unknown = pr("r1", 10, "reviewer", "review this");
+    let mut world = start(
+        with_launch_tiles(one_desktop(vec![])),
+        vec![PR {
+            head_branch: Some("feature".into()),
+            ..unknown.clone()
+        }],
+    );
+    world.daemon.on("spawn_session", |r| {
+        message(SpawnResultMessage {
+            id: r["id"].as_str().unwrap().into(),
+            success: false,
+            error: Some("the worktree names no branch".into()),
+            ..SpawnResultMessage::new()
+        })
+    });
+    click(&mut world, "home.pr.r1.new");
+    assert_eq!(
+        name(&world, "notice.text").as_deref(),
+        Some("the worktree names no branch"),
+        "a refused spawn leaves no tile, so a notice says why"
+    );
+
+    world.daemon.emit(PRsUpdatedMessage {
+        prs: Some(vec![unknown]),
+        ..PRsUpdatedMessage::new()
+    });
+    world.daemon.on("fetch_pr_details", |_| {
+        message(FetchPRDetailsResultMessage {
+            success: false,
+            error: Some("API rate limit exceeded".into()),
+            ..FetchPRDetailsResultMessage::new()
+        })
+    });
+    world.settle();
+    click(&mut world, "home.pr.r1.new");
+    assert!(
+        name(&world, "notice.text")
+            .is_some_and(|n| n.contains("Failed to fetch PR details. API rate limit exceeded")),
+        "{:?}",
+        name(&world, "notice.text")
+    );
+    assert_eq!(world.daemon.sent_of("spawn_session").len(), 1);
+    assert!(!has(&world, "worktree-setup"));
+    world.advance(Duration::from_secs(7));
+    assert!(!has(&world, "notice.text"));
+    assert!(world.runtime_is_at_rest());
+}
+
 #[test]
 fn the_hostname_beside_a_pr_number_opens_the_pr_and_says_so_on_hover() {
     let mut world = start(
