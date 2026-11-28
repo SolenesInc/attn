@@ -122,6 +122,7 @@ type View struct {
 	CostInitialized     Value[bool]                                `fact:"session.cost.changed"`
 	Cost                KeyedSet[string, sessioncost.SourceTotals] `fact:"session.cost.changed"`
 	Run                 Value[uint64]                              `fact:"-"`
+	UserRun             Value[bool]                                `fact:"-"`
 	NotificationRun     Value[bool]                                `fact:"-"`
 	NotificationStop    Value[bool]                                `fact:"-"`
 	FirstReportAt       Value[time.Time]                           `fact:"-"`
@@ -177,6 +178,7 @@ func (m *Monitor) snapshotLocked() View {
 	process := m.watch.terminal.Process
 	live := m.exit == nil && (process == nil || process.Claim != sessionstate.ClaimExited)
 	m.watch.mu.Unlock()
+	_, userRun := m.input.currentUserRunLocked()
 	return View{
 		Conversation:        Value[Conversation]{m.conversationInput},
 		Succeeds:            Value[Key]{m.succeeds},
@@ -194,6 +196,7 @@ func (m *Monitor) snapshotLocked() View {
 		FirstReportAt:       Value[time.Time]{m.firstReportAt},
 		AwaitingHarness:     Value[bool]{m.awaitingHarness},
 		Run:                 Value[uint64]{m.input.epoch},
+		UserRun:             Value[bool]{userRun},
 		NotificationRun:     Value[bool]{m.quietNotificationRunLocked()},
 		NotificationStop:    Value[bool]{m.notificationStopLocked()},
 		Branch:              Value[attngit.BranchInfo]{m.branch},

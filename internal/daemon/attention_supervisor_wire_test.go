@@ -268,6 +268,23 @@ func TestAVerdictsFollowUpIsTheUsersNextRun(t *testing.T) {
 	}
 }
 
+func TestANotificationRunIsNotTheUsersFollowUpOfAVerdict(t *testing.T) {
+	w, app, _ := supervisorWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
+	cli := w.Client()
+	session, agent, settled := settledAgent(t, w, app)
+	working, _ := notificationRunStarts(t, app, cli, agent, session, settled, "the review is in")
+	stopped := runEnds(w, app, agent, working, "The review found one bug, so I fixed it and landed it.")
+	w.awaitTimer(daemon.AttentionStopTimer)
+	w.advance(attentionStopWait)
+	working, _ = notificationRunStarts(t, app, cli, agent, session, stopped, "the deploy is in")
+	runEnds(w, app, agent, working, "Noted the deploy.")
+	w.advance(attentionFollowUpWindow)
+	verdicts, _ := runStreamOnceTheDaemonHasStopped(t, w, session)
+	if want := []string{"stop open (unread report) by headless/claude-haiku-fake failure= follow_up=nothing"}; !slices.Equal(verdicts, want) {
+		t.Errorf("attention records %q, want %q", verdicts, want)
+	}
+}
+
 func TestABackgroundWaitIsJudgedTwentyMinutesAfterTheLastModelRequest(t *testing.T) {
 	inBubble(t, func(t *testing.T, w *world) {
 		cli := w.Client()

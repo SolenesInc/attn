@@ -154,10 +154,12 @@ func (d *Daemon) observeAttention(session protocol.SessionID, previous, view ses
 	state, before := view.State.V, previous.State.V
 	if state.Sequence != before.Sequence {
 		if state.State == protocol.SessionStateWorking && before.State != protocol.SessionStateWorking && !view.NotificationRun.V {
-			d.resolveAttentionFollowUps(session, followUpTyped)
 			d.endFinished(session)
 		}
 		d.armAttentionStop(session, view)
+	}
+	if view.UserRun.V && !previous.UserRun.V {
+		d.resolveAttentionFollowUps(session, followUpTyped)
 	}
 	d.observeWait(session, previous, view)
 	d.observeFinished(session, previous, view)
