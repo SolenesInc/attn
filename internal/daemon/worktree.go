@@ -58,49 +58,119 @@ func (d *Daemon) doCreateWorktree(msg *protocol.CreateWorktreeMessage) (string, 
 }
 
 func (d *Daemon) doCreateWorktreeProtected(protection foregroundCleanupProtection, msg *protocol.CreateWorktreeMessage) (string, error) {
-	mainRepo, err := d.resolveMainRepo(protection.Context(), gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, msg.MainRepo)
+	mainRepo, err := d.resolveWorktreeRepository(protection.Context(), msg.MainRepo)
+	if err != nil {
+		return "", err
+	}
+	return d.createWorktreeWithHooks(protection, worktreeRequest{
+		mainRepo: mainRepo, branch: msg.Branch, startingFrom: protocol.Deref(msg.StartingFrom), requestedPath: protocol.Deref(msg.Path),
+	})
+}
+
+// worktreeRequest is a worktree to make in a resolved repository: a new branch from a starting
+// point, or with existing a branch checked out, a remote one as its local branch.
+type worktreeRequest struct {
+	mainRepo      string
+	branch        string
+	startingFrom  string
+	existing      bool
+	requestedPath string
+}
+
+func (r worktreeRequest) localBranch() string {
+	if r.existing {
+		return strings.TrimPrefix(r.branch, "origin/")
+	}
+	return r.branch
+}
+
+// from is the starting point that hooks and providers hear: for an existing branch, the branch.
+func (r worktreeRequest) from() string {
+	if r.existing {
+		return r.branch
+	}
+	return r.startingFrom
+}
+
+func (r worktreeRequest) path() string {
+	path := r.requestedPath
+	if path == "" {
+		path = git.GenerateWorktreePath(r.mainRepo, r.localBranch())
+	}
+	return localMachine().canonicalize(path).path
+}
+
+func (r worktreeRequest) beforeCreate() worktreeCreateProviderParams {
+	return beforeCreateParams(r.mainRepo, r.localBranch(), r.from(), r.requestedPath)
+}
+
+func (d *Daemon) resolveWorktreeRepository(ctx context.Context, repo string) (string, error) {
+	mainRepo, err := d.resolveMainRepo(ctx, gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, repo)
 	if err != nil {
 		return "", err
 	}
 	d.store.MonitorWorktreeRepository(mainRepo)
+	return mainRepo, nil
+}
 
-	requestedPath := protocol.Deref(msg.Path)
-	path := requestedPath
-	if path == "" {
-		path = git.GenerateWorktreePath(mainRepo, msg.Branch)
+func (d *Daemon) createWorktreeWithHooks(protection foregroundCleanupProtection, r worktreeRequest) (string, error) {
+	ctx := protection.Context()
+	if err := d.dispatchWorktreeHooks(ctx, worktreeBeforeCreateSurface, r.beforeCreate()); err != nil {
+		return "", err
 	}
-	path = localMachine().canonicalize(path).path
+	path, branch, err := d.makeWorktree(ctx, protection, r)
+	if err != nil {
+		return "", err
+	}
+	return path, d.dispatchWorktreeAfterCreateHooks(ctx, r.mainRepo, path, branch)
+}
 
-	startingFrom := protocol.Deref(msg.StartingFrom)
-	createdBranch := msg.Branch
-	if hookErr := d.dispatchWorktreeBeforeCreateHooks(mainRepo, msg.Branch, startingFrom, requestedPath); hookErr != nil {
-		return "", hookErr
+// makeWorktree makes the worktree through the first worktree.create provider that handles it, or
+// else git, and registers it.
+func (d *Daemon) makeWorktree(ctx context.Context, protection foregroundCleanupProtection, r worktreeRequest) (string, string, error) {
+	path, branch, handled, err := d.dispatchWorktreeCreateProvider(ctx, r.mainRepo, r.localBranch(), r.from(), r.requestedPath)
+	if err != nil {
+		return "", "", err
 	}
-	providerPath, providerBranch, handled, providerErr := d.dispatchWorktreeCreateProvider(mainRepo, msg.Branch, startingFrom, requestedPath)
-	if providerErr != nil {
-		return "", providerErr
-	}
-	createdPath := providerPath
-	if handled {
-		createdBranch = providerBranch
-	} else {
-		mutationErr := d.gitExecution().Run(protection.Context(), gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) error {
-			if remote, branch, ok := strings.Cut(startingFrom, "/"); ok {
-				if remotes, remotesErr := client.ListRemotes(ctx, mainRepo); remotesErr == nil && slices.Contains(remotes, remote) {
-					if fetchErr := client.FetchRemoteBranch(ctx, mainRepo, remote, branch); fetchErr != nil {
-						d.logf("Warning: could not fetch %s before creating worktree: %v", startingFrom, fetchErr)
-					}
-				}
+	if !handled {
+		path, branch = r.path(), r.localBranch()
+		err = d.gitExecution().Run(ctx, gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) error {
+			if r.existing {
+				return checkOutWorktree(ctx, client, r.mainRepo, r.branch, path)
 			}
-			return client.CreateWorktreeFromPoint(ctx, mainRepo, msg.Branch, path, startingFrom)
+			d.fetchStartingPoint(ctx, client, r.mainRepo, r.startingFrom)
+			return client.CreateWorktreeFromPoint(ctx, r.mainRepo, r.branch, path, r.startingFrom)
 		})
-		if mutationErr != nil {
-			return "", mutationErr
+		if err != nil {
+			return "", "", err
 		}
-		createdPath = path
 	}
-	d.registerCreatedWorktree(protection, mainRepo, createdPath, createdBranch)
-	return createdPath, d.dispatchWorktreeAfterCreateHooks(mainRepo, createdPath, createdBranch)
+	d.registerCreatedWorktree(protection, r.mainRepo, path, branch)
+	return path, branch, nil
+}
+
+func (d *Daemon) fetchStartingPoint(ctx context.Context, client *git.Client, mainRepo, startingFrom string) {
+	remote, branch, ok := strings.Cut(startingFrom, "/")
+	if !ok {
+		return
+	}
+	if remotes, err := client.ListRemotes(ctx, mainRepo); err != nil || !slices.Contains(remotes, remote) {
+		return
+	}
+	if err := client.FetchRemoteBranch(ctx, mainRepo, remote, branch); err != nil {
+		d.logf("Warning: could not fetch %s before creating worktree: %v", startingFrom, err)
+	}
+}
+
+func checkOutWorktree(ctx context.Context, client *git.Client, mainRepo, branch, path string) error {
+	if err := client.PruneWorktrees(ctx, mainRepo); err != nil {
+		return err
+	}
+	if strings.HasPrefix(branch, "origin/") {
+		_, err := client.CreateWorktreeFromRemoteBranch(ctx, mainRepo, branch, path)
+		return err
+	}
+	return client.CreateWorktreeFromBranch(ctx, mainRepo, branch, path)
 }
 
 func (d *Daemon) registerCreatedWorktree(_ foregroundCleanupProtection, mainRepo, path, branch string) {

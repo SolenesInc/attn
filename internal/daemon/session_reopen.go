@@ -416,11 +416,11 @@ func (d *Daemon) recreateReopenWorktreeProtected(
 		return "", err
 	}
 	d.store.MonitorWorktreeRepository(plan.repository)
-	if err := d.dispatchWorktreeBeforeCreateHooks(plan.repository, plan.branch, plan.startingFrom, plan.path); err != nil {
+	if err := d.dispatchWorktreeBeforeCreateHooks(protection.Context(), plan.repository, plan.branch, plan.startingFrom, plan.path); err != nil {
 		return "", err
 	}
 	createdPath, createdBranch, handled, err := d.dispatchWorktreeCreateProvider(
-		plan.repository, plan.branch, plan.startingFrom, plan.path,
+		protection.Context(), plan.repository, plan.branch, plan.startingFrom, plan.path,
 	)
 	if err != nil {
 		return "", err
@@ -441,7 +441,7 @@ func (d *Daemon) recreateReopenWorktreeProtected(
 		}
 	}
 	d.registerCreatedWorktree(protection, plan.repository, createdPath, createdBranch)
-	return createdPath, d.dispatchWorktreeAfterCreateHooks(plan.repository, createdPath, createdBranch)
+	return createdPath, d.dispatchWorktreeAfterCreateHooks(protection.Context(), plan.repository, createdPath, createdBranch)
 }
 
 type reopenWorktreePlan struct {

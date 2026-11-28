@@ -72,7 +72,7 @@ type pluginRegistry struct {
 	drivers    map[string]harness.PluginDriver
 	priorities map[string]int
 
-	driverRegistered chan struct{}
+	registered chan struct{}
 }
 
 // conversationWait is a plugin method's answer that waits until a reported conversation is recorded.
@@ -85,7 +85,7 @@ func newPluginRegistry() *pluginRegistry {
 		drivers:    make(map[string]harness.PluginDriver),
 		priorities: make(map[string]int),
 
-		driverRegistered: make(chan struct{}),
+		registered: make(chan struct{}),
 	}
 }
 
@@ -158,7 +158,26 @@ func (r *pluginRegistry) registerSurfaces(plugin *pluginConnection, values []str
 		})
 		r.sortSurfaceHandlersLocked(surface)
 	}
+	r.announceRegistrationLocked()
 	return nil
+}
+
+func (r *pluginRegistry) announceRegistrationLocked() {
+	close(r.registered)
+	r.registered = make(chan struct{})
+}
+
+// surfaceHandler is plugin's handler of surface, if it is connected and registered one, with the
+// channel that closes at the next registration.
+func (r *pluginRegistry) surfaceHandler(plugin, surface string) (pluginSurfaceHandler, bool, <-chan struct{}) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	for _, handler := range r.surfaces[surface] {
+		if handler.PluginName == plugin {
+			return handler, true, r.registered
+		}
+	}
+	return pluginSurfaceHandler{}, false, r.registered
 }
 
 func (r *pluginRegistry) setPriorities(values map[string]int) {

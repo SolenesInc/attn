@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/victorarias/attn/internal/git"
 	"github.com/victorarias/attn/internal/protocol"
@@ -19,57 +18,11 @@ func (d *Daemon) doCreateWorktreeFromBranch(msg *protocol.CreateWorktreeFromBran
 }
 
 func (d *Daemon) doCreateWorktreeFromBranchProtected(protection foregroundCleanupProtection, msg *protocol.CreateWorktreeFromBranchMessage) (string, error) {
-	mainRepo, err := d.resolveMainRepo(protection.Context(), gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, msg.MainRepo)
+	mainRepo, err := d.resolveWorktreeRepository(protection.Context(), msg.MainRepo)
 	if err != nil {
 		return "", err
 	}
-	d.store.MonitorWorktreeRepository(mainRepo)
-	branch := msg.Branch
-
-	localBranch := branch
-	isRemote := strings.HasPrefix(branch, "origin/")
-	if isRemote {
-		localBranch = strings.TrimPrefix(branch, "origin/")
-	}
-
-	requestedPath := protocol.Deref(msg.Path)
-	path := requestedPath
-	if path == "" {
-		path = git.GenerateWorktreePath(mainRepo, localBranch)
-	}
-	path = localMachine().canonicalize(path).path
-
-	if hookErr := d.dispatchWorktreeBeforeCreateHooks(mainRepo, localBranch, branch, requestedPath); hookErr != nil {
-		return "", hookErr
-	}
-	providerPath, providerBranch, handled, providerErr := d.dispatchWorktreeCreateProvider(mainRepo, localBranch, branch, requestedPath)
-	if providerErr != nil {
-		return "", providerErr
-	}
-	createdPath := providerPath
-	if handled {
-		localBranch = providerBranch
-	} else {
-		mutationErr := d.gitExecution().Run(protection.Context(), gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) error {
-			if pruneErr := client.PruneWorktrees(ctx, mainRepo); pruneErr != nil {
-				return pruneErr
-			}
-			if isRemote {
-				createdBranch, createErr := client.CreateWorktreeFromRemoteBranch(ctx, mainRepo, branch, path)
-				if createErr == nil {
-					localBranch = createdBranch
-				}
-				return createErr
-			}
-			return client.CreateWorktreeFromBranch(ctx, mainRepo, branch, path)
-		})
-		if mutationErr != nil {
-			return "", mutationErr
-		}
-		createdPath = path
-	}
-	d.registerCreatedWorktree(protection, mainRepo, createdPath, localBranch)
-	return createdPath, d.dispatchWorktreeAfterCreateHooks(mainRepo, createdPath, localBranch)
+	return d.createWorktreeWithHooks(protection, worktreeRequest{mainRepo: mainRepo, branch: msg.Branch, existing: true, requestedPath: protocol.Deref(msg.Path)})
 }
 
 func (d *Daemon) handleCreateWorktreeFromBranchWS(client *wsClient, msg *protocol.CreateWorktreeFromBranchMessage) {
@@ -118,20 +71,9 @@ func (d *Daemon) readRepoInfoHere(ctx context.Context, msg protocol.GetRepoInfoM
 			return repoInfo{}, runErr
 		}
 		commitHash, commitTime := client.GetHeadCommitInfo(ctx, repo)
-		branch, runErr := client.GetDefaultBranch(ctx, repo)
+		defaultBranch, runErr := defaultStartingPoint(ctx, client, repo, currentBranch)
 		if runErr != nil {
 			return repoInfo{}, runErr
-		}
-		defaultBranch := currentBranch
-		for _, ref := range []string{"origin/" + branch, branch} {
-			exists, refErr := client.RefExists(ctx, repo, ref)
-			if refErr != nil {
-				return repoInfo{}, refErr
-			}
-			if exists {
-				defaultBranch = ref
-				break
-			}
 		}
 		listedWorktrees, worktreesErr := client.ObserveLiveWorktrees(ctx, repo)
 		return repoInfo{currentBranch: currentBranch, commitHash: commitHash, commitTime: commitTime, defaultBranch: defaultBranch, worktrees: listedWorktrees, worktreesErr: worktreesErr}, nil
@@ -158,6 +100,25 @@ func (d *Daemon) readRepoInfoHere(ctx context.Context, msg protocol.GetRepoInfoM
 		},
 		Success: true,
 	}, nil
+}
+
+// defaultStartingPoint is where a new worktree of repo starts when nothing names a point: its
+// default branch's remote ref, else that local branch, else the branch checked out now.
+func defaultStartingPoint(ctx context.Context, client *git.Client, repo, currentBranch string) (string, error) {
+	branch, err := client.GetDefaultBranch(ctx, repo)
+	if err != nil {
+		return "", err
+	}
+	for _, ref := range []string{"origin/" + branch, branch} {
+		exists, err := client.RefExists(ctx, repo, ref)
+		if err != nil {
+			return "", err
+		}
+		if exists {
+			return ref, nil
+		}
+	}
+	return currentBranch, nil
 }
 
 func (d *Daemon) handleEnsureRepoWS(client *wsClient, msg *protocol.EnsureRepoMessage) {

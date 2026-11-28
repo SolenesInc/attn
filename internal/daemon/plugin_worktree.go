@@ -56,7 +56,7 @@ type worktreeAfterCreateHookParams struct {
 	Branch   string `json:"branch"`
 }
 
-func (d *Daemon) dispatchWorktreeBeforeCreateHooks(mainRepo, branch, startingFrom, requestedPath string) error {
+func beforeCreateParams(mainRepo, branch, startingFrom, requestedPath string) worktreeCreateProviderParams {
 	params := worktreeCreateProviderParams{
 		MainRepo:     mainRepo,
 		Branch:       branch,
@@ -65,55 +65,78 @@ func (d *Daemon) dispatchWorktreeBeforeCreateHooks(mainRepo, branch, startingFro
 	if requestedPath != "" {
 		params.RequestedPath = &requestedPath
 	}
-	return d.dispatchWorktreeHooks(worktreeBeforeCreateSurface, params)
+	return params
 }
 
-func (d *Daemon) dispatchWorktreeAfterCreateHooks(mainRepo, path, branch string) error {
-	return d.dispatchWorktreeHooks(worktreeAfterCreateSurface, worktreeAfterCreateHookParams{
+func (d *Daemon) dispatchWorktreeBeforeCreateHooks(ctx context.Context, mainRepo, branch, startingFrom, requestedPath string) error {
+	return d.dispatchWorktreeHooks(ctx, worktreeBeforeCreateSurface, beforeCreateParams(mainRepo, branch, startingFrom, requestedPath))
+}
+
+func (d *Daemon) dispatchWorktreeAfterCreateHooks(ctx context.Context, mainRepo, path, branch string) error {
+	return d.dispatchWorktreeHooks(ctx, worktreeAfterCreateSurface, worktreeAfterCreateHookParams{
 		MainRepo: mainRepo,
 		Path:     path,
 		Branch:   branch,
 	})
 }
 
-func (d *Daemon) dispatchWorktreeHooks(surface string, params interface{}) error {
-	handlers := d.ensurePluginRegistry().handlersForSurface(surface)
-	for _, handler := range handlers {
-		ctx, cancel := context.WithTimeout(context.Background(), handler.Timeout)
-		err := d.callPlugin(ctx, handler.PluginName, surface, params, nil)
-		cancel()
-		if err != nil {
-			d.logf("worktree hook plugin=%s surface=%s status=call_failed error=%s", handler.PluginName, surface, providerLogValue(err.Error()))
-			return fmt.Errorf("worktree hook %q %s call failed: %w", handler.PluginName, surface, err)
+func (d *Daemon) dispatchWorktreeHooks(ctx context.Context, surface string, params any) error {
+	for _, handler := range d.ensurePluginRegistry().handlersForSurface(surface) {
+		if err := d.callWorktreeHook(ctx, handler, surface, params); err != nil {
+			return err
 		}
-		d.logf("worktree hook plugin=%s surface=%s status=completed", handler.PluginName, surface)
 	}
 	return nil
 }
 
-func (d *Daemon) dispatchWorktreeCreateProvider(mainRepo, branch, startingFrom, requestedPath string) (string, string, bool, error) {
+func (d *Daemon) callWorktreeHook(ctx context.Context, handler pluginSurfaceHandler, surface string, params any) error {
+	callCtx, cancel := context.WithTimeout(ctx, handler.Timeout)
+	err := d.callPlugin(callCtx, handler.PluginName, surface, params, nil)
+	cancel()
+	if err != nil {
+		d.logf("worktree hook plugin=%s surface=%s status=call_failed error=%s", handler.PluginName, surface, providerLogValue(err.Error()))
+		return fmt.Errorf("worktree hook %q %s call failed: %w", handler.PluginName, surface, err)
+	}
+	d.logf("worktree hook plugin=%s surface=%s status=completed", handler.PluginName, surface)
+	return nil
+}
+
+// runWorktreeHook runs one plugin's handler of a worktree hook surface. A launch fixes its hooks
+// when it starts, so a step that runs after a daemon restart waits for its plugin to connect again.
+func (d *Daemon) runWorktreeHook(ctx context.Context, plugin, surface string, params any) error {
+	for {
+		handler, ok, registered := d.ensurePluginRegistry().surfaceHandler(plugin, surface)
+		if ok {
+			return d.callWorktreeHook(ctx, handler, surface, params)
+		}
+		select {
+		case <-registered:
+		case <-d.pluginStartEnded:
+			if handler, ok, _ = d.ensurePluginRegistry().surfaceHandler(plugin, surface); ok {
+				return d.callWorktreeHook(ctx, handler, surface, params)
+			}
+			return fmt.Errorf("plugin %q is not connected, so its %s hook did not run", plugin, surface)
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}
+
+func (d *Daemon) dispatchWorktreeCreateProvider(ctx context.Context, mainRepo, branch, startingFrom, requestedPath string) (string, string, bool, error) {
 	providers := d.ensurePluginRegistry().handlersForSurface(worktreeCreateProviderSurface)
 	if len(providers) == 0 {
 		return "", "", false, nil
 	}
-	preExisting, err := d.currentWorktreePathSet(mainRepo)
+	preExisting, err := d.currentWorktreePathSet(ctx, mainRepo)
 	if err != nil {
 		return "", "", false, fmt.Errorf("list worktrees before provider create: %w", err)
 	}
 
-	params := worktreeCreateProviderParams{
-		MainRepo:     mainRepo,
-		Branch:       branch,
-		StartingFrom: startingFrom,
-	}
-	if requestedPath != "" {
-		params.RequestedPath = &requestedPath
-	}
-
+	params := beforeCreateParams(mainRepo, branch, startingFrom, requestedPath)
 	for _, provider := range providers {
 		var result worktreeCreateProviderResult
-		ctx, cancel := context.WithTimeout(context.Background(), provider.Timeout)
-		err := d.callPlugin(ctx, provider.PluginName, worktreeCreateProviderSurface, params, &result)
+		callCtx, cancel := context.WithTimeout(ctx, provider.Timeout)
+		err := d.callPlugin(callCtx, provider.PluginName, worktreeCreateProviderSurface, params, &result)
 		cancel()
 		if err != nil {
 			d.logf("worktree provider plugin=%s surface=%s status=call_failed main_repo=%s branch=%s starting_from=%s requested_path=%s error=%s", provider.PluginName, worktreeCreateProviderSurface, mainRepo, branch, startingFrom, requestedPath, providerLogValue(err.Error()))
@@ -128,7 +151,7 @@ func (d *Daemon) dispatchWorktreeCreateProvider(mainRepo, branch, startingFrom, 
 			d.logf("worktree provider plugin=%s surface=%s status=error main_repo=%s branch=%s starting_from=%s requested_path=%s error=%s", provider.PluginName, worktreeCreateProviderSurface, mainRepo, branch, startingFrom, requestedPath, providerLogValue(result.Error))
 			return "", "", false, providerOperationError(provider.PluginName, worktreeCreateProviderSurface, result.Error)
 		case providerStatusHandled:
-			path, createdBranch, err := d.validateCreatedProviderWorktree(mainRepo, result, preExisting)
+			path, createdBranch, err := d.validateCreatedProviderWorktree(ctx, mainRepo, result, preExisting)
 			if err != nil {
 				d.logf("worktree provider plugin=%s surface=%s status=invalid_result main_repo=%s branch=%s starting_from=%s requested_path=%s error=%s", provider.PluginName, worktreeCreateProviderSurface, mainRepo, branch, startingFrom, requestedPath, providerLogValue(err.Error()))
 				return "", "", false, fmt.Errorf("worktree provider %q returned invalid create result: %w", provider.PluginName, err)
@@ -214,7 +237,7 @@ func providerLogValue(value string) string {
 	return value[:500] + "...(truncated)"
 }
 
-func (d *Daemon) validateCreatedProviderWorktree(mainRepo string, result worktreeCreateProviderResult, preExisting map[string]bool) (string, string, error) {
+func (d *Daemon) validateCreatedProviderWorktree(ctx context.Context, mainRepo string, result worktreeCreateProviderResult, preExisting map[string]bool) (string, string, error) {
 	path := localMachine().canonicalize(strings.TrimSpace(result.Path)).path
 	if path == "" {
 		return "", "", fmt.Errorf("handled create result is missing path")
@@ -228,7 +251,7 @@ func (d *Daemon) validateCreatedProviderWorktree(mainRepo string, result worktre
 		return "", "", fmt.Errorf("handled create result is missing branch")
 	}
 
-	worktrees, err := gitValue(context.Background(), d.gitExecution(), gitTask{Kind: gitTaskWorktreeObserve, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) ([]git.WorktreeEntry, error) {
+	worktrees, err := gitValue(ctx, d.gitExecution(), gitTask{Kind: gitTaskWorktreeObserve, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) ([]git.WorktreeEntry, error) {
 		return client.ObserveLiveWorktrees(ctx, mainRepo)
 	})
 	if err != nil {
@@ -247,8 +270,8 @@ func (d *Daemon) validateCreatedProviderWorktree(mainRepo string, result worktre
 	return "", "", fmt.Errorf("created path %q is not a worktree of %q", path, mainRepo)
 }
 
-func (d *Daemon) currentWorktreePathSet(mainRepo string) (map[string]bool, error) {
-	worktrees, err := gitValue(context.Background(), d.gitExecution(), gitTask{Kind: gitTaskWorktreeObserve, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) ([]git.WorktreeEntry, error) {
+func (d *Daemon) currentWorktreePathSet(ctx context.Context, mainRepo string) (map[string]bool, error) {
+	worktrees, err := gitValue(ctx, d.gitExecution(), gitTask{Kind: gitTaskWorktreeObserve, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) ([]git.WorktreeEntry, error) {
 		return client.ObserveLiveWorktrees(ctx, mainRepo)
 	})
 	if err != nil {
