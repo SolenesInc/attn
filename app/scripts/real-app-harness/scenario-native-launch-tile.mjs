@@ -158,7 +158,8 @@ try {
     runner.assert(started.success, 'the held shell starts once the outpost answers', started);
     const runtime = await runtimeOf(tile);
     await driver.waitFor({ key: `launch.${tile.id}` }, { gone: true });
-    await driver.state(`terminal:${runtime}`, { timeoutMs: 30_000 });
+    await driver.state(`terminal:${runtime}`, { includes: 'held', timeoutMs: 30_000 });
+    await shot('03-held-first-prompt');
     await driver.typeInto(null, 'printf "LAUNCHED_%s\\n" ok');
     await driver.pressKey('Enter');
     await driver.state(`terminal:${runtime}`, { includes: 'LAUNCHED_ok', timeoutMs: 30_000 });
