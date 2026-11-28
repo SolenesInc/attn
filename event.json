@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Stack test expected a closed shell in the closed Sessions ledger after shells left it",
+  "at": "2026-11-28T19:44:34.522Z",
+  "severity": "p1",
+  "source": "agent",
+  "location": {
+    "path": "cmd/attnd/reverse_outpost_stack_test.go",
+    "line": 429
+  },
+  "culprit": "2fffcdd75013222455744609bf2d8d9a0fbe03e8"
+}
