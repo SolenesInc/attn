@@ -824,9 +824,11 @@ fn rows_name_who_closed_them_and_people_read_titles_never_ids() {
     by_agent.close_reason = Some("finished; 11111111-2222-3333-4444-555555555555 took over".into());
     let by_unknown = closed(entry("ledger", "", 60), "ghost-session");
     let by_user = closed(entry("web", "Web", 90), "user");
+    let mut by_itself = closed(entry("exited", "Orchestrator", 120), "exited");
+    by_itself.close_reason = Some("exited normally".into());
     let mut world = World::start(ledger_daemon(
         state(vec![session("api", "waiting_input")], vec![]),
-        vec![live_api(), by_agent, by_unknown, by_user],
+        vec![live_api(), by_agent, by_unknown, by_user, by_itself],
     ));
     open(&mut world);
 
@@ -839,6 +841,11 @@ fn rows_name_who_closed_them_and_people_read_titles_never_ids() {
     assert!(ledger.contains("closed by ghost-session"), "{ledger}");
     assert_eq!(name(&world, "ledger.row.ledger"), "untitled session");
     assert!(name(&world, "ledger.row.web.meta").contains("closed by you"));
+    let exited = name(&world, "ledger.row.exited.meta");
+    assert!(
+        exited.ends_with("closed by itself: exited normally"),
+        "{exited}"
+    );
 }
 
 #[test]

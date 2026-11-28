@@ -1871,7 +1871,7 @@ func (d *Daemon) closeNormallyExitedSession(sessionID protocol.SessionID) {
 	if d.sessionCloseError(sessionID) != nil {
 		return
 	}
-	closing, err := d.beginSessionClose(sessionID, store.SessionClose{By: who.Session(sessionID).Actor(), Reason: "Agent exited normally"}, nil)
+	closing, err := d.beginSessionClose(sessionID, store.SessionClose{By: who.Session(sessionID).Actor(), Reason: "exited normally"}, nil)
 	if err != nil {
 		d.logf("closing normally exited session %s: %v", sessionID, err)
 		return

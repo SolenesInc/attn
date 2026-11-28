@@ -1,6 +1,7 @@
 package main_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -278,7 +279,10 @@ func TestAgentSelfCloseKeepsItsReasonAndSeedNote(t *testing.T) {
 			if protocol.Deref(entry.CloseReason) != "done" || string(protocol.Deref(entry.ClosedBy)) != session {
 				t.Fatalf("closed ledger row: %+v", entry)
 			}
-			requireLines(t, "ledger", s.Attn("session", "show", session).Stdout, "state      closed", "because    done")
+			requireLines(t, "ledger", s.Attn("session", "show", session).Stdout, "state      closed", " by itself", "because    done")
+			if row := strings.Fields(rowOf(s.Attn("session", "list", "--closed").Stdout, session)); !slices.Contains(row, "itself") {
+				t.Fatalf("session list --closed shows the self-closed %s as %q, want it closed by itself", session, row)
+			}
 			notes := s.Attn("seed", "notes", seed.ID)
 			requireLines(t, "seed close note", notes.Stdout, "closed by itself", "Reason: done")
 			if shown := s.Attn("session", "show", other); strings.Contains(shown.Stdout, "state      closed") {

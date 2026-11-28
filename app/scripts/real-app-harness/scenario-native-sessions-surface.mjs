@@ -157,13 +157,11 @@ try {
     runner.assert((await listed()).length === before, 'the close replaces the row rather than adding one', { before });
   });
 
-  await runner.step('an_agent_close_names_the_session_that_closed_it', async () => {
+  await runner.step('an_agent_that_closes_itself_reads_closed_by_itself', async () => {
     cli('agent', 'close', sessions.elsewhere, '-m', 'the run finished', '--source-session', sessions.elsewhere);
     await driver.waitFor({ key: verb(sessions.elsewhere), name: 'Reopen' }, { timeoutMs: 20_000 });
     const meta = await nameOf(`ledger.row.${sessions.elsewhere}.meta`);
-    runner.assert(meta.includes(`closed by ${`elsewhere-${runner.runId}`.slice(0, 40)}`), 'the row names the session that closed it', { meta });
-    runner.assert(!meta.includes(`closed by ${sessions.elsewhere}`), 'the row does not fall back to the raw session id', { meta });
-    runner.assert(meta.includes('the run finished'), 'the row carries the reason', { meta });
+    runner.assert(meta.endsWith('closed by itself: the run finished'), 'the row says the session closed itself, with its reason', { meta });
     runner.assert(await nameOf(verb(sessions.one)) === 'Focus', 'a live row never offers Reopen');
   });
 

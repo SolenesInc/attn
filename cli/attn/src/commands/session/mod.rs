@@ -14,6 +14,7 @@ use attn_protocol::{
     SessionTreeProfile, SessionUsage,
 };
 use serde_json::Value as Json;
+use std::borrow::Cow;
 use std::fmt::Write as _;
 use std::io::Write as _;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -321,6 +322,13 @@ fn trimmed(value: Option<&str>) -> Option<&str> {
     value.map(str::trim).filter(|value| !value.is_empty())
 }
 
+fn closer(entry: &SessionLedgerEntry) -> Cow<'_, str> {
+    match entry.closed_by.as_deref().unwrap_or("") {
+        by if by == entry.id => Cow::Borrowed("itself"),
+        by => short(by),
+    }
+}
+
 fn or_dash(value: &str) -> &str {
     if value.trim().is_empty() { "-" } else { value }
 }
@@ -390,7 +398,7 @@ fn list(parsed: &Parsed, result: &SessionListResult) -> String {
             ledger_state(entry),
             or_dash(entry.turn_snoozed_until.as_deref().unwrap_or("")),
             short_stamp(when),
-            or_dash(&short(entry.closed_by.as_deref().unwrap_or("")))
+            or_dash(&closer(entry))
         );
         if reopen {
             let column = match verdicts.iter().find(|v| v.session_id == entry.id) {
@@ -528,7 +536,7 @@ fn show(result: &SessionShowResult) -> String {
             out,
             "closed     {} by {}",
             short_stamp(closed_at),
-            or_dash(&short(entry.closed_by.as_deref().unwrap_or("")))
+            or_dash(&closer(entry))
         );
         if let Some(reason) = trimmed(entry.close_reason.as_deref()) {
             let _ = writeln!(out, "because    {reason}");

@@ -655,10 +655,12 @@ pub fn is_closed(entry: &SessionLedgerEntry) -> bool {
     entry.closed_at.as_deref().is_some_and(|c| !c.is_empty())
 }
 
-/// Who closed the row: "you" for the user, the closing session by `label`, or its id.
+/// Who closed the row: "you" for the user, "itself" for a session that ended on its own, the
+/// closing session by `label`, or its id.
 pub fn closed_by(entry: &SessionLedgerEntry, label: impl Fn(&str) -> Option<String>) -> String {
     match entry.closed_by.as_deref().unwrap_or_default() {
         "user" => "you".into(),
+        by if by == entry.id => "itself".into(),
         by => label(by).unwrap_or_else(|| by.to_owned()),
     }
 }
