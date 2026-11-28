@@ -63,7 +63,10 @@ pub(crate) fn dialog(state: &State, t: &Tokens) -> Vec<El> {
 pub(crate) fn inline(state: &State, t: &Tokens) -> Option<El> {
     let launching = &state.window.launching;
     if let Some(starting) = launching.shown_starting() {
-        let message = format!("Starting {}…", starting.name);
+        let Some(name) = &starting.name else {
+            return Some(col().w_full().h_full());
+        };
+        let message = format!("Starting {name}…");
         return Some(
             col().key("launcher").w_full().h_full().center().child(
                 words(message.clone(), Type::Body, t.text_secondary)

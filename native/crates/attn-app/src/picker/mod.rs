@@ -232,6 +232,8 @@ pub struct Launching {
     pub(crate) home: String,
     pub(crate) recents: Vec<RecentLocation>,
     pub(crate) worktree: Option<repo::Setup>,
+    /// Failed launches a start from Change… closes once its session is placed, by that session.
+    replacing: std::collections::BTreeMap<String, String>,
     openings: u64,
 }
 
@@ -259,10 +261,11 @@ impl Launching {
     }
 }
 
-/// An empty desktop's pick that is starting, by folder name, until its pane arrives.
+/// An empty desktop's pick that is starting, until its pane arrives.
 pub(crate) struct Starting {
     pub(crate) desktop: String,
-    pub(crate) name: String,
+    /// The folder's name the desktop shows while it waits; the desktop stays blank without one.
+    pub(crate) name: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1181,15 +1184,32 @@ pub(crate) fn launch(state: &mut State, which: Which, path: &str, tx: &mut Tx) {
 
 /// A picker that has launched: the dialog closes; the inline launcher says what is starting
 /// until the spawn answers, then starts over.
-fn finish(state: &mut State, which: Which, starting: Option<String>, tx: &mut Tx) {
+pub(crate) fn finish(state: &mut State, which: Which, starting: Option<String>, tx: &mut Tx) {
     match which {
         Which::Dialog => close(state, tx),
         Which::Inline => {
             let launching = &mut state.window.launching;
             let desktop = launching.inline.take().and_then(|p| p.desktop().cloned());
-            launching.starting = desktop
-                .zip(starting)
-                .map(|(desktop, name)| Starting { desktop, name });
+            launching.starting = desktop.zip(starting).map(|(desktop, name)| Starting {
+                desktop,
+                name: Some(name),
+            });
+        }
+    }
+}
+
+/// A launcher whose start shows on its tile: the dialog closes; the inline launcher's desktop
+/// stays blank until the tile arrives.
+pub(crate) fn leave_for_tile(state: &mut State, which: Which, tx: &mut Tx) {
+    match which {
+        Which::Dialog => close(state, tx),
+        Which::Inline => {
+            let launching = &mut state.window.launching;
+            let desktop = launching.inline.take().and_then(|p| p.desktop().cloned());
+            launching.starting = desktop.map(|desktop| Starting {
+                desktop,
+                name: None,
+            });
         }
     }
 }
@@ -1213,8 +1233,10 @@ pub(crate) fn spawn(state: &mut State, spawn: Spawn, tx: &mut Tx) {
     spawn_then(
         state,
         spawn,
-        |state, result, tx| {
-            if let Err(error) = result {
+        |state, id, result, tx| {
+            if let Err(error) = result
+                && !placed(state, id)
+            {
                 state.window.notify(error, tx);
             }
         },
@@ -1222,18 +1244,21 @@ pub(crate) fn spawn(state: &mut State, spawn: Spawn, tx: &mut Tx) {
     );
 }
 
-/// Starts a session as [`spawn`] does, and tells `then` whether it started or why not. A launch
-/// that failed with its session kept counts as started, because its tile shows the failure.
+/// Starts a session as [`spawn`] does, in the profile shown now, and tells `then` whether the
+/// session it names started or why not. A launch that failed with its session kept counts as
+/// started, because its tile shows the failure. Returns that session once its spawn has left for
+/// the daemon; a spawn that never left has already told `then` why.
 pub(crate) fn spawn_then(
     state: &mut State,
     spawn: Spawn,
-    then: impl FnOnce(&mut State, Result<(), String>, &mut Tx) + 'static,
+    then: impl FnOnce(&mut State, &str, Result<(), String>, &mut Tx) + 'static,
     tx: &mut Tx,
-) {
+) -> Option<String> {
+    let id = session_id();
     let Some(target) = target(state, spawn.desktop.as_deref(), spawn.anchor.as_deref()) else {
         state.window.launching.starting = None;
-        then(state, Err(NO_DESKTOP.into()), tx);
-        return;
+        then(state, &id, Err(NO_DESKTOP.into()), tx);
+        return None;
     };
     let label = spawn.label.or_else(|| {
         (spawn.agent != TERMINAL).then(|| match paths::basename(&spawn.path) {
@@ -1241,7 +1266,6 @@ pub(crate) fn spawn_then(
             name => name.to_owned(),
         })
     });
-    let id = session_id();
     let session = id.clone();
     let started = crate::desktop::arrival::Shown::Session(id.clone());
     crate::desktop::arrival::expect_started(state, id.clone(), tx);
@@ -1263,10 +1287,12 @@ pub(crate) fn spawn_then(
         spawned_from: target.spawned_from,
         host: spawn.host,
         worktree: spawn.worktree,
+        profile_id: state.facts.profiles.selected.clone(),
         ..SpawnSessionMessage::new()
     };
-    state.ask_as(
-        id,
+    let asked = id.clone();
+    let sent = state.ask_as(
+        id.clone(),
         &message,
         move |state, reply, tx| {
             state.window.launching.starting = None;
@@ -1293,11 +1319,53 @@ pub(crate) fn spawn_then(
                         .unwrap_or_else(|| "Failed to start the agent".into()))
                 }
             };
-            then(state, outcome, tx);
+            settle_replacement(state, &asked, outcome.is_ok(), tx);
+            then(state, &asked, outcome, tx);
             let _ = follow(state, tx);
         },
         tx,
     );
+    sent.then_some(id)
+}
+
+/// Whether `session` has a pane, where its tile shows how its launch goes.
+pub(crate) fn placed(state: &State, session: &str) -> bool {
+    state
+        .facts
+        .desktops
+        .iter()
+        .any(|d| d.panes.iter().any(|p| p.session_id == session))
+}
+
+/// Closes the session whose failed launch `by` replaces once `by` has a pane beside it.
+pub(crate) fn replace(state: &mut State, by: String, failed: String) {
+    state.window.launching.replacing.insert(by, failed);
+}
+
+/// Closes the failed launches whose replacements have their panes.
+fn close_replaced(state: &mut State, tx: &mut Tx) {
+    let ready: Vec<String> = state
+        .window
+        .launching
+        .replacing
+        .keys()
+        .filter(|by| placed(state, by))
+        .cloned()
+        .collect();
+    for by in ready {
+        settle_replacement(state, &by, true, tx);
+    }
+}
+
+/// The start of `by` placed it or ended: a placed one closes the failed launch it replaces, and
+/// a refused one leaves that launch as it was.
+fn settle_replacement(state: &mut State, by: &str, placed: bool, tx: &mut Tx) {
+    let Some(failed) = state.window.launching.replacing.remove(by) else {
+        return;
+    };
+    if placed {
+        crate::launch_tile::close(state, &failed, tx);
+    }
 }
 
 fn session_id() -> String {
@@ -1324,6 +1392,7 @@ fn session_id() -> String {
 /// empty; it takes the keyboard when its desktop comes on screen and nothing covers it.
 /// Returns whether the launchers changed.
 pub(crate) fn follow(state: &mut State, tx: &mut Tx) -> bool {
+    close_replaced(state, tx);
     let facts = &state.facts;
     let empty = |id: &str| {
         facts

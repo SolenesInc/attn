@@ -11,10 +11,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use attn_protocol::{
     AgentCatalogMessage, AgentCatalogResultMessage, BrowseDirectoryMessage,
-    BrowseDirectoryResultMessage, CreateWorktreeMessage, CreateWorktreeResultMessage,
-    DeleteWorktreeMessage, DeleteWorktreeResultMessage, DirectoryEntry, GetRecentLocationsMessage,
-    GetRepoInfoMessage, GetRepoInfoResultMessage, InspectPathMessage, InspectPathResultMessage,
-    OutpostInfo, PathInspection, RecentLocation, RecentLocationsResultMessage, RepoInfo,
+    BrowseDirectoryResultMessage, DeleteWorktreeMessage, DeleteWorktreeResultMessage,
+    DirectoryEntry, GetRecentLocationsMessage, GetRepoInfoMessage, GetRepoInfoResultMessage,
+    InspectPathMessage, InspectPathResultMessage, LaunchWorktree, OutpostInfo, PathInspection,
+    RecentLocation, RecentLocationsResultMessage, RepoInfo,
 };
 use rune::{Chord, Key, KeyEvent, Platform, TextEdit, Tx};
 
@@ -31,6 +31,7 @@ pub(crate) use address::{
 pub(crate) use view::{age, age_column, framed, machine_tag, quiet};
 
 const OUTPOSTS_ENABLED: &str = "outposts_enabled";
+const LAUNCH_TILE: &str = "launch_tile_enabled";
 /// Whether the user put the launcher's tips away: `dismissed`, or empty once `?` or the
 /// palette brought them back.
 pub(crate) const TIPS_PREF: &str = "attn.launcher.tips_dismissed";
@@ -84,10 +85,8 @@ pub(crate) struct Launcher {
     generation: u64,
     /// The worktree name offered for each repository, by machine, kept for this opening.
     names: BTreeMap<String, String>,
-    /// Worktrees this opening made, by machine, repository, branch and starting point, so a
-    /// start that failed after its worktree was made starts there again instead of making
-    /// another.
-    created: BTreeMap<String, String>,
+    /// The session whose failed launch this opening changes: a start closes it.
+    replaces: Option<String>,
     /// Wall-clock milliseconds when the launcher last counted how long it waits.
     pub(crate) now_ms: i64,
 }
@@ -101,6 +100,8 @@ pub(crate) struct Where {
     /// The name typed for a new worktree, which also filters the existing ones.
     pub(crate) branch: TextEdit,
     highlight: Option<WhereRow>,
+    /// The branch a new worktree starts from, as the failed launch being changed asked.
+    from: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -347,6 +348,60 @@ pub(crate) fn choose_folder(
     set_query(state, Which::Dialog, start, tx);
 }
 
+/// Change… on the failed launch of `session`: opens the launcher beside its tile, filled from what
+/// the launch asked: its machine, folder and agent, and for a new worktree its name and starting
+/// branch in the repository's Where list. A start from there closes the failed session.
+pub(crate) fn change(state: &mut State, session: &str, tx: &mut Tx) {
+    let Some(failed) = state.facts.sessions.iter().find(|s| s.id == session) else {
+        return;
+    };
+    let Some(launch) = &failed.launch else {
+        return;
+    };
+    let (desktop, anchor) = state
+        .facts
+        .desktops
+        .iter()
+        .find_map(|d| {
+            let pane = d.panes.iter().find(|p| p.session_id == session)?;
+            Some((d.id.clone(), pane.pane_id.clone()))
+        })
+        .unzip();
+    let host = failed.host.clone();
+    let folder = launch
+        .cwd
+        .clone()
+        .unwrap_or_else(|| failed.directory.clone());
+    let agent = failed.agent.to_string();
+    let worktree = launch
+        .worktree
+        .clone()
+        .filter(|w| w.existing != Some(true) && w.clone_url.is_none());
+    let mut launcher = Launcher::open(
+        Which::Dialog,
+        desktop,
+        anchor,
+        Direction::Vertical,
+        Some(&agent),
+        state,
+    );
+    launcher.replaces = Some(session.to_owned());
+    crate::picker::show_launcher(state, launcher, tx);
+    let machine = machine_of(&offered(state, outposts(state)), host.as_deref());
+    set_query(state, Which::Dialog, address_of(&machine, &folder), tx);
+    if let Some(worktree) = worktree {
+        open_where_for(
+            state,
+            Which::Dialog,
+            folder,
+            host,
+            worktree.branch,
+            worktree.starting_from,
+            tx,
+        );
+    }
+}
+
 /// Closes the chooser and gives `row`'s folder to what asked for it.
 fn choose(state: &mut State, which: Which, row: Option<Row>, tx: &mut Tx) {
     if state
@@ -406,7 +461,7 @@ impl Launcher {
             deletion: None,
             generation: 0,
             names: BTreeMap::new(),
-            created: BTreeMap::new(),
+            replaces: None,
             now_ms: 0,
         }
     }
@@ -916,8 +971,8 @@ impl Where {
     }
 
     /// The row a fresh look at the list lands on: the worktree named exactly as typed, else a
-    /// new one; with nothing typed, where the repository's last start went. None until the
-    /// repository's worktrees are known.
+    /// new one, from the branch a changed launch started from; with nothing typed, where the
+    /// repository's last start went. None until the repository's worktrees are known.
     fn aimed(&self, memory: Memory) -> Option<usize> {
         self.info.as_ref()?;
         let rows = self.rows();
@@ -925,6 +980,11 @@ impl Where {
         Some(if !typed.is_empty() {
             rows.iter()
                 .position(|r| matches!(r, WhereRow::Existing { branch, .. } if branch == typed))
+                .or_else(|| {
+                    let from = self.from.as_deref()?;
+                    rows.iter()
+                        .position(|r| matches!(r, WhereRow::New { branch, .. } if branch == from))
+                })
                 .unwrap_or(0)
         } else if memory == Memory::NewWorktree {
             0
@@ -1803,6 +1863,20 @@ pub(crate) fn completion(launcher: &Launcher, state: &State, row: &Row) -> Strin
 }
 
 fn open_where(state: &mut State, which: Which, repo: String, host: Option<String>, tx: &mut Tx) {
+    open_where_for(state, which, repo, host, String::new(), None, tx);
+}
+
+/// Opens the Where list of `repo` with `branch` typed as the new worktree's name, aimed at a
+/// new worktree from `from` when no worktree has that name.
+fn open_where_for(
+    state: &mut State,
+    which: Which,
+    repo: String,
+    host: Option<String>,
+    branch: String,
+    from: Option<String>,
+    tx: &mut Tx,
+) {
     let Some(launcher) = state.window.launching.launcher(which) else {
         return;
     };
@@ -1818,8 +1892,9 @@ fn open_where(state: &mut State, which: Which, repo: String, host: Option<String
         repo: repo.clone(),
         host: host.clone(),
         info: None,
-        branch: replaced(&launcher.query, String::new()),
+        branch: replaced(&launcher.query, branch),
         highlight: None,
+        from,
     });
     let (opening, generation) = (launcher.opening, launcher.generation);
     let (asked, asked_host) = (repo.clone(), host.clone());
@@ -1880,10 +1955,11 @@ struct Start {
     desktop: Option<String>,
     anchor: Option<String>,
     direction: Direction,
+    replaces: Option<String>,
 }
 
 impl Start {
-    fn spawn(&self, path: String) -> Spawn {
+    fn spawn(&self, path: String, worktree: Option<LaunchWorktree>) -> Spawn {
         Spawn {
             path,
             agent: self.agent.clone(),
@@ -1893,7 +1969,7 @@ impl Start {
             direction: self.direction,
             label: None,
             host: self.host.clone(),
-            worktree: None,
+            worktree,
         }
     }
 }
@@ -2006,6 +2082,7 @@ fn launch(
         desktop: launcher.desktop.clone(),
         anchor: launcher.anchor.clone(),
         direction: launcher.direction,
+        replaces: launcher.replaces.clone(),
     };
     let typed = match (&launcher.place, &row, browsed) {
         (None, None, Some((path, _))) => Some(paths::normalize(
@@ -2048,13 +2125,21 @@ fn launch(
                     let repo = inspection.repo_root.filter(|root| *root == path);
                     to_destination(state, start, Some(path), repo, None, tx);
                 }
-                _ => failed(state, &start, format!("Directory not found: {typed}"), tx),
+                _ => failed(
+                    state,
+                    &start,
+                    None,
+                    format!("Directory not found: {typed}"),
+                    tx,
+                ),
             }
         },
         tx,
     );
 }
 
+/// Starts at the picked destination of `repo`, or where its last start went. A change of a
+/// failed launch starts where it points instead.
 fn to_destination(
     state: &mut State,
     start: Start,
@@ -2074,6 +2159,7 @@ fn to_destination(
         let repo = repo.as_ref()?;
         Some(
             if start.agent != TERMINAL
+                && start.replaces.is_none()
                 && memory(state, repo, host.as_deref()) == Memory::NewWorktree
             {
                 WhereRow::New {
@@ -2088,48 +2174,25 @@ fn to_destination(
         )
     });
     match (destination, repo) {
-        (Some(WhereRow::New { branch, .. }), Some(repo)) => {
-            if let Some((_, name)) = place {
-                new_worktree(state, start, repo, name, branch, tx);
-                return;
-            }
-            let name = match this(state, start.which, start.opening) {
-                Some(launcher) => launcher
-                    .names
-                    .entry(key_on(host.as_deref(), &repo))
-                    .or_insert_with(|| worktree_name(&[]))
-                    .clone(),
-                None => worktree_name(&[]),
+        (Some(WhereRow::New { branch: from, .. }), Some(repo)) => {
+            let name = match place {
+                Some((_, name)) => name,
+                None => match this(state, start.which, start.opening) {
+                    Some(launcher) => launcher
+                        .names
+                        .entry(key_on(host.as_deref(), &repo))
+                        .or_insert_with(|| worktree_name(&[]))
+                        .clone(),
+                    None => worktree_name(&[]),
+                },
             };
-            let asked = repo.clone();
-            state.ask(
-                |id| GetRepoInfoMessage {
-                    repo: asked,
-                    host,
-                    request_id: Some(id),
-                    ..GetRepoInfoMessage::new()
-                },
-                move |state, reply, tx| {
-                    let result: Option<GetRepoInfoResultMessage> = reply.parse();
-                    match result {
-                        Some(GetRepoInfoResultMessage {
-                            success: true,
-                            info: Some(info),
-                            ..
-                        }) => new_worktree(state, start, repo, name, info.default_branch, tx),
-                        other => failed(
-                            state,
-                            &start,
-                            other
-                                .and_then(|r| r.error)
-                                .filter(|e| !e.is_empty())
-                                .unwrap_or_else(|| "Failed to read repository".into()),
-                            tx,
-                        ),
-                    }
-                },
-                tx,
-            );
+            let worktree = LaunchWorktree {
+                branch: name,
+                starting_from: (!from.is_empty()).then_some(from),
+                ..LaunchWorktree::default()
+            };
+            let memory = Some((repo.clone(), Memory::NewWorktree));
+            begin(state, start, repo, Some(worktree), memory, tx);
         }
         (destination, repo) => {
             let target = match &destination {
@@ -2138,84 +2201,35 @@ fn to_destination(
                 _ => path,
             };
             let Some(target) = target else {
-                failed(state, &start, String::new(), tx);
+                failed(state, &start, None, String::new(), tx);
                 return;
             };
             let memory =
                 matches!(destination, Some(WhereRow::Main { .. })).then_some(Memory::MainRepo);
-            begin(state, start, target, repo.zip(memory), tx);
+            begin(state, start, target, None, repo.zip(memory), tx);
         }
     }
 }
 
-fn new_worktree(
-    state: &mut State,
-    start: Start,
-    repo: String,
-    branch: String,
-    from: String,
-    tx: &mut Tx,
-) {
-    let made = format!("{}:{branch}:{from}", key_on(start.host.as_deref(), &repo));
-    let existing =
-        this_ref(state, start.which, start.opening).and_then(|l| l.created.get(&made).cloned());
-    let remember = Some((repo.clone(), Memory::NewWorktree));
-    if let Some(path) = existing {
-        begin(state, start, path, remember, tx);
-        return;
-    }
-    let host = start.host.clone();
-    state.ask(
-        |id| CreateWorktreeMessage {
-            main_repo: repo,
-            branch,
-            starting_from: Some(from),
-            host,
-            request_id: Some(id),
-            ..CreateWorktreeMessage::new()
-        },
-        move |state, reply, tx| {
-            let result: Option<CreateWorktreeResultMessage> = reply.parse();
-            match result {
-                Some(CreateWorktreeResultMessage {
-                    success: true,
-                    path: Some(path),
-                    ..
-                }) => {
-                    if let Some(launcher) = this(state, start.which, start.opening) {
-                        launcher.created.insert(made, path.clone());
-                    }
-                    begin(state, start, path, remember, tx);
-                }
-                other => failed(
-                    state,
-                    &start,
-                    other
-                        .and_then(|r| r.error)
-                        .filter(|e| !e.is_empty())
-                        .unwrap_or_else(|| "Failed to create worktree".into()),
-                    tx,
-                ),
-            }
-        },
-        tx,
-    );
-}
-
-/// Starts the session in `path`; once it started, writes where the repository's start on
-/// its machine went and puts the launcher away.
+/// Starts the session in `path`, in a new `worktree` of it when one is named. With launch tiles
+/// on, the launcher goes at once and the session's tile shows how its start goes; otherwise it
+/// waits for the start. Once the session started, writes where the repository's start on its
+/// machine went.
 fn begin(
     state: &mut State,
     start: Start,
     path: String,
+    worktree: Option<LaunchWorktree>,
     memory: Option<(String, Memory)>,
     tx: &mut Tx,
 ) {
-    let spawn = start.spawn(path);
-    spawn_then(
+    let closes = crate::setting::on(&state.facts.settings, LAUNCH_TILE);
+    let (which, opening, replaces) = (start.which, start.opening, start.replaces.clone());
+    let spawn = start.spawn(path, worktree);
+    let Some(id) = spawn_then(
         state,
         spawn,
-        move |state, result, tx| match result {
+        move |state, id, result, tx| match result {
             Ok(()) => {
                 if let Some((repo, memory)) = memory
                     && start.agent != TERMINAL
@@ -2226,23 +2240,32 @@ fn begin(
                     background(state, start.which, tx);
                 }
             }
-            Err(error) => failed(state, &start, error, tx),
+            Err(error) => failed(state, &start, Some(id), error, tx),
         },
         tx,
-    );
+    ) else {
+        return;
+    };
+    if let Some(failed) = replaces {
+        crate::picker::replace(state, id, failed);
+    }
+    if closes && this(state, which, opening).is_some() {
+        crate::picker::leave_for_tile(state, which, tx);
+    }
 }
 
 /// A start that did not get through: the launcher stays as it was, saying why. A start the
-/// user left to finish in the background says why in a notice.
-fn failed(state: &mut State, start: &Start, error: String, tx: &mut Tx) {
+/// launcher no longer shows says why in a notice, unless its tile shows the failure.
+fn failed(state: &mut State, start: &Start, id: Option<&str>, error: String, tx: &mut Tx) {
     let machine = machine_name(&offered(state, outposts(state)), start.host.as_deref());
+    let tiled = id.is_some_and(|id| crate::picker::placed(state, id));
     match this(state, start.which, start.opening) {
         Some(launcher) => {
             launcher.busy = false;
             launcher.starting = None;
             launcher.problem = (!error.is_empty()).then(|| error.into());
         }
-        None if !error.is_empty() => {
+        None if !error.is_empty() && !tiled => {
             state
                 .window
                 .notify(format!("Starting on {machine} failed: {error}"), tx);

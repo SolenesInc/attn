@@ -8,11 +8,11 @@ use std::time::Duration;
 use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{
     AgentCatalogResult, AgentCatalogResultMessage, BrowseDirectoryResultMessage,
-    CreateWorktreeResultMessage, DelegationPreferences, DelegationPreferencesResultMessage,
-    DeleteWorktreeResultMessage, Desktop, DesktopPane, DirectoryEntry, GetRepoInfoResultMessage,
-    Harness, InitialStateMessage, InspectPathResultMessage, OutpostInfo, OutpostsUpdatedMessage,
-    PathInspection, Profile, ProfileArrangementChangedMessage, RecentLocation,
-    RecentLocationsResultMessage, RepoInfo, SettingsUpdatedMessage, SpawnResultMessage, Worktree,
+    DelegationPreferences, DelegationPreferencesResultMessage, DeleteWorktreeResultMessage,
+    Desktop, DesktopPane, DirectoryEntry, GetRepoInfoResultMessage, Harness, InitialStateMessage,
+    InspectPathResultMessage, OutpostInfo, OutpostsUpdatedMessage, PathInspection, Profile,
+    ProfileArrangementChangedMessage, RecentLocation, RecentLocationsResultMessage, RepoInfo,
+    SettingsUpdatedMessage, SpawnResultMessage, Worktree,
 };
 use attn_testkit::{Daemon, Node, Request, Target, World, key_event, message};
 use rune::{Chord, Key, KeyEvent, Mods};
@@ -363,17 +363,6 @@ fn world(setup: Setup) -> World {
                 ..GetRepoInfoResultMessage::new()
             })
         })
-        .on("create_worktree", |r| {
-            message(CreateWorktreeResultMessage {
-                success: true,
-                path: Some(format!(
-                    "{}--{}",
-                    r["main_repo"].as_str().unwrap(),
-                    r["branch"].as_str().unwrap()
-                )),
-                ..CreateWorktreeResultMessage::new()
-            })
-        })
         .on("delete_worktree", |r| {
             message(DeleteWorktreeResultMessage {
                 success: true,
@@ -689,27 +678,17 @@ fn enter_starts_a_remote_recent_on_its_machine_where_that_machine_last_started_i
 
         press(&mut world, Key::Enter);
 
-        let creates = world.daemon.sent_of("create_worktree");
-        if memory == "new_worktree" {
-            let infos = world.daemon.sent_of("get_repo_info");
-            assert_eq!((infos.len(), host(&infos[0])), (1, SANDBOX.to_owned()));
-            assert_eq!(creates.len(), 1);
-            assert_eq!(
-                (creates[0]["main_repo"].as_str(), host(&creates[0]).as_str()),
-                (Some(REPO), SANDBOX)
-            );
-            let branch = creates[0]["branch"].as_str().unwrap();
-            assert_eq!(
-                spawns(&world),
-                [(format!("{REPO}--{branch}"), "claude".into(), SANDBOX.into())]
-            );
-        } else {
-            assert!(creates.is_empty());
-            assert_eq!(
-                spawns(&world),
-                [(REPO.into(), "claude".into(), SANDBOX.into())]
-            );
-        }
+        let started = world.daemon.sent_of("spawn_session");
+        assert_eq!(
+            spawns(&world),
+            [(REPO.into(), "claude".into(), SANDBOX.into())]
+        );
+        assert_eq!(
+            started[0].get("worktree").is_some(),
+            memory == "new_worktree",
+            "{memory}"
+        );
+        assert!(world.daemon.sent_of("get_repo_info").is_empty());
         assert!(!dialog_open(&world), "{memory}");
         rest(&mut world);
     }
@@ -731,16 +710,11 @@ fn the_where_list_terminal_and_delete_run_on_the_rows_machine_and_memory_is_per_
     type_path(&mut world, "fix-login");
     press(&mut world, Key::Enter);
 
-    let creates = world.daemon.sent_of("create_worktree");
-    assert_eq!(creates[0]["branch"], "fix-login");
-    assert_eq!(host(&creates[0]), SANDBOX);
+    let started = world.daemon.sent_of("spawn_session");
+    assert_eq!(started[0]["worktree"]["branch"], "fix-login");
     assert_eq!(
         spawns(&world),
-        [(
-            format!("{REPO}--fix-login"),
-            "claude".into(),
-            SANDBOX.into()
-        )]
+        [(REPO.into(), "claude".into(), SANDBOX.into())]
     );
     let memory: Vec<(String, String)> = world
         .daemon
@@ -1084,7 +1058,7 @@ fn a_start_left_to_the_background_lands_on_the_desktop_it_was_picked_on() {
         )],
         ..Setup::default()
     });
-    let infos = hold(&world, "get_repo_info");
+    hold(&world, "spawn_session");
     press(&mut world, Key::Enter);
     emit_outposts(&mut world, vec![stalled(), field_lab()]);
     press(&mut world, Key::Escape);
@@ -1093,17 +1067,6 @@ fn a_start_left_to_the_background_lands_on_the_desktop_it_was_picked_on() {
         desktops: desktops(),
         ..ProfileArrangementChangedMessage::new()
     });
-    world.settle();
-
-    let read = infos.lock().unwrap().remove(0);
-    world.daemon.reply_to(
-        &read,
-        message(GetRepoInfoResultMessage {
-            success: true,
-            info: Some(info()),
-            ..GetRepoInfoResultMessage::new()
-        }),
-    );
     world.settle();
 
     let placed: Vec<(String, String)> = world
@@ -1161,7 +1124,11 @@ fn without_outposts_the_launcher_says_this_mac_is_checking_and_asks_nothing_of_m
 
         assert_eq!(
             spawns(&world),
-            [(format!("{REPO}--fix"), "claude".into(), String::new())]
+            [(REPO.into(), "claude".into(), String::new())]
+        );
+        assert_eq!(
+            world.daemon.sent_of("spawn_session")[0]["worktree"]["branch"],
+            "fix"
         );
         assert!(world.daemon.sent_of("agent_catalog").is_empty());
         assert!(world.daemon.sent().iter().all(|r| r.get("host").is_none()));

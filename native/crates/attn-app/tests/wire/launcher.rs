@@ -8,12 +8,13 @@ use std::time::Duration;
 use attn_app::whats_new::{BANNER_PREF, RELEASE, SEEN_PREF};
 use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{
-    BrowseDirectoryResultMessage, CreateWorktreeResultMessage, DelegationPreferences,
-    DelegationPreferencesResultMessage, DeleteWorktreeResultMessage, Desktop, DesktopPane,
-    DirectoryEntry, GetRepoInfoResultMessage, Harness, InitialStateMessage,
-    InspectPathResultMessage, OutpostInfo, OutpostsUpdatedMessage, PathInspection, Profile,
+    BrowseDirectoryResultMessage, DelegationPreferences, DelegationPreferencesResultMessage,
+    DeleteWorktreeResultMessage, Desktop, DesktopPane, DirectoryEntry, GetRepoInfoResultMessage,
+    Harness, InitialStateMessage, InspectPathResultMessage, LaunchStep, OutpostInfo,
+    OutpostsUpdatedMessage, PathInspection, Profile, ProfileActionResultMessage,
     ProfileArrangementChangedMessage, RecentLocation, RecentLocationsResultMessage, RepoInfo,
-    SettingsUpdatedMessage, SpawnResultMessage, Worktree,
+    Session, SessionLaunch, SessionStateChangedMessage, SettingsUpdatedMessage, SpawnResultMessage,
+    Worktree,
 };
 use attn_testkit::{Answer, Daemon, Driver, Target, World, key_event, message};
 use rune::prefs::Prefs;
@@ -182,17 +183,6 @@ fn machine(
                 success: true,
                 info: Some(info.clone()),
                 ..GetRepoInfoResultMessage::new()
-            })
-        })
-        .on("create_worktree", |r| {
-            message(CreateWorktreeResultMessage {
-                success: true,
-                path: Some(format!(
-                    "{}--{}",
-                    r["main_repo"].as_str().unwrap(),
-                    r["branch"].as_str().unwrap()
-                )),
-                ..CreateWorktreeResultMessage::new()
             })
         })
         .on("spawn_session", |r| {
@@ -365,16 +355,22 @@ fn memory_writes(world: &World) -> Vec<(String, String)> {
         .collect()
 }
 
+/// The new worktrees the spawns asked their launches to make: repository, name and starting
+/// point.
 fn creates(world: &World) -> Vec<(String, String, String)> {
     world
         .daemon
-        .sent_of("create_worktree")
+        .sent_of("spawn_session")
         .iter()
+        .filter(|r| r.get("worktree").is_some())
         .map(|r| {
             (
-                r["main_repo"].as_str().unwrap().to_owned(),
-                r["branch"].as_str().unwrap().to_owned(),
-                r["starting_from"].as_str().unwrap_or_default().to_owned(),
+                r["cwd"].as_str().unwrap().to_owned(),
+                r["worktree"]["branch"].as_str().unwrap().to_owned(),
+                r["worktree"]["starting_from"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned(),
             )
         })
         .collect()
@@ -430,12 +426,14 @@ fn a_bare_enter_starts_the_top_recent_where_the_repository_last_started() {
         if memory == "new_worktree" {
             assert_eq!(creates.len(), 1, "{memory}");
             let (repo, branch, from) = &creates[0];
-            assert_eq!((repo.as_str(), from.as_str()), (REPO, "origin/main"));
-            assert!(branch.contains('-'), "{branch}");
             assert_eq!(
-                launched(&world),
-                [(format!("{REPO}--{branch}"), "claude".into())]
+                (repo.as_str(), from.as_str()),
+                (REPO, ""),
+                "the launch reads the default branch"
             );
+            assert!(branch.contains('-'), "{branch}");
+            assert!(world.daemon.sent_of("get_repo_info").is_empty());
+            assert_eq!(launched(&world), [(REPO.into(), "claude".into())]);
         } else {
             assert!(creates.is_empty());
             assert_eq!(launched(&world), [(REPO.into(), "claude".into())]);
@@ -682,10 +680,7 @@ fn a_named_worktree_starts_from_the_default_or_the_current_branch() {
             creates(&world),
             [(REPO.into(), "fix-login".into(), from.into())]
         );
-        assert_eq!(
-            launched(&world),
-            [(format!("{REPO}--fix-login"), "claude".into())]
-        );
+        assert_eq!(launched(&world), [(REPO.into(), "claude".into())]);
         assert_eq!(
             memory_writes(&world),
             [(memory_key(REPO), "new_worktree".into())]
@@ -737,10 +732,7 @@ fn mod_enter_on_a_new_worktree_opens_a_terminal_there_without_remembering() {
         creates(&world),
         [(REPO.into(), "terminal-work".into(), "origin/main".into())]
     );
-    assert_eq!(
-        launched(&world),
-        [(format!("{REPO}--terminal-work"), "shell".into())]
-    );
+    assert_eq!(launched(&world), [(REPO.into(), "shell".into())]);
     assert!(
         world.daemon.sent_of("spawn_session")[0]
             .get("label")
@@ -784,11 +776,12 @@ fn a_refused_branch_name_leaves_the_form_and_says_why() {
     let mut world = open("main_repo");
     open_where(&mut world);
     type_path(&mut world, "new-session", "duplicate");
-    world.daemon.on("create_worktree", |_| {
-        message(CreateWorktreeResultMessage {
+    world.daemon.on("spawn_session", |r| {
+        message(SpawnResultMessage {
+            id: r["id"].as_str().unwrap().into(),
             success: false,
             error: Some("a branch named 'duplicate' already exists".into()),
-            ..CreateWorktreeResultMessage::new()
+            ..SpawnResultMessage::new()
         })
     });
 
@@ -800,32 +793,7 @@ fn a_refused_branch_name_leaves_the_form_and_says_why() {
         selected(&world, "new-session.where.row.").as_deref(),
         Some("from origin/main")
     );
-    assert!(launched(&world).is_empty());
     assert!(memory_writes(&world).is_empty());
-    rest(&mut world);
-}
-
-#[test]
-fn a_worktree_made_before_its_start_failed_is_started_again_without_making_another() {
-    let mut world = open("main_repo");
-    open_where(&mut world);
-    type_path(&mut world, "new-session", "keep-me");
-    world.daemon.on("spawn_session", |r| {
-        message(SpawnResultMessage {
-            id: r["id"].as_str().unwrap().into(),
-            success: false,
-            error: Some("provider refused".into()),
-            ..SpawnResultMessage::new()
-        })
-    });
-
-    press(&mut world, Key::Enter);
-    assert_eq!(field(&world, "new-session"), "keep-me");
-    assert!(alert(&world).is_some_and(|a| a.contains("provider refused")));
-    press(&mut world, Key::Enter);
-
-    assert_eq!(creates(&world).len(), 1);
-    assert_eq!(launched(&world).len(), 2);
     rest(&mut world);
 }
 
@@ -1101,33 +1069,15 @@ fn the_empty_desktops_launcher_follows_the_setting_keeps_the_keyboard_and_never_
 #[test]
 fn overlapping_worktree_starts_land_on_the_desktops_they_were_picked_on() {
     let mut world = on_empty_desktop(&settings("main_repo"));
-    let held: Arc<Mutex<Vec<attn_testkit::Request>>> = Arc::default();
-    let keep = held.clone();
-    world.daemon.on("create_worktree", move |r| {
-        keep.lock().unwrap().push(r.clone())
-    });
+    world
+        .daemon
+        .answer_in_turn("spawn_session", [Answer::Hold, Answer::Hold]);
     for (desktop, branch) in [("d2", "first"), ("d3", "second")] {
         world.daemon.emit(arrangement(desktop, three_desktops()));
         world.settle();
         press(&mut world, Key::Tab);
         type_path(&mut world, "launcher", branch);
         press(&mut world, Key::Enter);
-    }
-    let requests = held.lock().unwrap().clone();
-    assert_eq!(requests.len(), 2);
-    assert_ne!(requests[0]["request_id"], requests[1]["request_id"]);
-
-    for request in requests.iter().rev() {
-        let branch = request["branch"].as_str().unwrap();
-        world.daemon.reply_to(
-            request,
-            message(CreateWorktreeResultMessage {
-                success: true,
-                path: Some(format!("{REPO}--{branch}")),
-                ..CreateWorktreeResultMessage::new()
-            }),
-        );
-        world.settle();
     }
 
     let spawned: Vec<(String, String)> = world
@@ -1136,7 +1086,7 @@ fn overlapping_worktree_starts_land_on_the_desktops_they_were_picked_on() {
         .iter()
         .map(|r| {
             (
-                r["cwd"].as_str().unwrap().to_owned(),
+                r["worktree"]["branch"].as_str().unwrap().to_owned(),
                 r["placement"]["desktop_id"].as_str().unwrap().to_owned(),
             )
         })
@@ -1144,11 +1094,10 @@ fn overlapping_worktree_starts_land_on_the_desktops_they_were_picked_on() {
     assert_eq!(
         spawned,
         [
-            (format!("{REPO}--second"), "d3".to_owned()),
-            (format!("{REPO}--first"), "d2".to_owned())
+            ("first".to_owned(), "d2".to_owned()),
+            ("second".to_owned(), "d3".to_owned())
         ]
     );
-    rest(&mut world);
 }
 
 #[test]
@@ -1542,8 +1491,8 @@ fn typing_after_the_last_worktree_shows_the_new_worktree_it_highlights() {
         assert_eq!(row, format!("{}0", WHERE.1), "at {scale}");
         press(&mut world, Key::Enter);
         assert_eq!(
-            launched(&world),
-            [(format!("{REPO}--w"), "claude".to_owned())],
+            creates(&world),
+            [(REPO.to_owned(), "w".to_owned(), "origin/main".to_owned())],
             "at {scale}"
         );
     }
@@ -2588,5 +2537,333 @@ fn the_launcher_tips_command_opens_the_launcher_with_its_tips_and_only_launcher_
     assert!(
         !offered.is_empty() && !offered.contains(&"Launcher tips".to_owned()),
         "{offered:?}"
+    );
+}
+
+const TILES: (&str, &str) = ("launch_tile_enabled", "true");
+
+/// ⌘N with Launcher 2.0 and launch tiles on, the shop repository's Where list open, every
+/// start held so no reply comes.
+fn open_with_tiles() -> World {
+    let mut tiles = settings("main_repo");
+    tiles.push((TILES.0.to_owned(), TILES.1.to_owned()));
+    let mut world = World::start(machine(
+        &[REPO],
+        shop("origin/main"),
+        &tiles,
+        vec![desktop("d1", "Desktop 1", vec![pane("d1", "p1")])],
+    ));
+    world.open_desktop();
+    world.daemon.answer_in_turn("spawn_session", [Answer::Hold]);
+    press_action(&mut world, &Action::SessionNew);
+    open_where(&mut world);
+    world
+}
+
+fn notice(world: &World) -> Option<String> {
+    world
+        .screen()
+        .find(Target::key("notice.text"))
+        .and_then(|n| n.name)
+}
+
+#[test]
+fn with_launch_tiles_enter_on_a_new_worktree_sends_one_spawn_and_closes_before_any_reply() {
+    let mut world = open_with_tiles();
+    type_path(&mut world, "new-session", "fix-login");
+    let before = world.daemon.sent().len();
+
+    press(&mut world, Key::Enter);
+
+    assert!(!dialog_open(&world), "the launcher closes at Enter");
+    let sent: Vec<String> = world.daemon.sent()[before..]
+        .iter()
+        .filter_map(|r| r["cmd"].as_str().map(str::to_owned))
+        .filter(|cmd| cmd != "set_setting")
+        .collect();
+    assert_eq!(sent, ["spawn_session"]);
+    assert_eq!(
+        creates(&world),
+        [(REPO.into(), "fix-login".into(), "origin/main".into())]
+    );
+    assert!(notice(&world).is_none());
+    rest(&mut world);
+}
+
+#[test]
+fn with_launch_tiles_an_empty_desktops_launcher_leaves_at_enter_without_saying_starting() {
+    let mut tiles = settings("main_repo");
+    tiles.push((TILES.0.to_owned(), TILES.1.to_owned()));
+    let mut world = on_empty_desktop(&tiles);
+    world.daemon.answer_in_turn("spawn_session", [Answer::Hold]);
+    press(&mut world, Key::Tab);
+    type_path(&mut world, "launcher", "fix-login");
+
+    press(&mut world, Key::Enter);
+
+    assert!(world.screen().find(Target::key("launcher")).is_none());
+    assert!(
+        world
+            .screen()
+            .find(Target::key("launcher.starting"))
+            .is_none()
+    );
+    let spawned = world.daemon.sent_of("spawn_session").remove(0);
+    world.daemon.emit(arrangement(
+        "d2",
+        vec![
+            desktop("d2", "Desktop 2", vec![pane("d2", "p-new")]),
+            desktop("d1", "Desktop 1", vec![pane("d1", "p1")]),
+            desktop("d3", "Desktop 3", vec![]),
+        ],
+    ));
+    world.daemon.reply_to(
+        &spawned,
+        message(SpawnResultMessage {
+            id: spawned["id"].as_str().unwrap().into(),
+            success: true,
+            desktop_id: Some("d2".into()),
+            pane_id: Some("p-new".into()),
+            ..SpawnResultMessage::new()
+        }),
+    );
+    world.settle();
+    assert!(world.screen().find(Target::key("launcher")).is_none());
+    rest(&mut world);
+}
+
+#[test]
+fn with_launch_tiles_a_start_that_cannot_reach_the_daemon_keeps_the_launcher_saying_why() {
+    let mut world = open_with_tiles();
+    type_path(&mut world, "new-session", "fix-login");
+    world.daemon.refuse_connections(true);
+    world.daemon.disconnect();
+    world.settle();
+
+    press(&mut world, Key::Enter);
+
+    assert!(dialog_open(&world));
+    assert_eq!(
+        world
+            .screen()
+            .find(Target::key("new-session.error"))
+            .and_then(|n| n.name)
+            .as_deref(),
+        Some("Failed to start the agent")
+    );
+}
+
+#[test]
+fn with_launch_tiles_a_refused_start_says_why_in_a_notice_and_a_failed_tile_says_nothing_more() {
+    let mut world = open_with_tiles();
+    type_path(&mut world, "new-session", "fix-login");
+    press(&mut world, Key::Enter);
+    let refused = world.daemon.sent_of("spawn_session").remove(0);
+    world.daemon.reply_to(
+        &refused,
+        message(SpawnResultMessage {
+            id: refused["id"].as_str().unwrap().into(),
+            success: false,
+            error: Some("unknown agent \"claude\"".into()),
+            ..SpawnResultMessage::new()
+        }),
+    );
+    world.settle();
+    assert_eq!(
+        notice(&world).as_deref(),
+        Some("Starting on This Mac failed: unknown agent \"claude\"")
+    );
+
+    let mut world = open_with_tiles();
+    type_path(&mut world, "new-session", "slow-hook");
+    press(&mut world, Key::Enter);
+    let held = world.daemon.sent_of("spawn_session").remove(0);
+    let id = held["id"].as_str().unwrap().to_owned();
+    world.daemon.emit(arrangement(
+        "d1",
+        vec![desktop(
+            "d1",
+            "Desktop 1",
+            vec![
+                pane("d1", "p1"),
+                DesktopPane {
+                    session_id: id.clone(),
+                    ..pane("d1", "p2")
+                },
+            ],
+        )],
+    ));
+    world.settle();
+    world.daemon.reply_to(
+        &held,
+        message(SpawnResultMessage {
+            id,
+            success: false,
+            error: Some("worktree.before_create hook failed".into()),
+            ..SpawnResultMessage::new()
+        }),
+    );
+    world.settle();
+    assert!(
+        notice(&world).is_none(),
+        "the failed launch's tile shows the failure: {:?}",
+        notice(&world)
+    );
+}
+
+#[test]
+fn with_launch_tiles_a_failed_launch_whose_tile_stays_leaves_the_launcher_closed_and_remembers_the_start()
+ {
+    let mut world = open_with_tiles();
+    type_path(&mut world, "new-session", "fix-login");
+    press(&mut world, Key::Enter);
+    let held = world.daemon.sent_of("spawn_session").remove(0);
+    let id = held["id"].as_str().unwrap().to_owned();
+    world.daemon.emit(arrangement(
+        "d1",
+        vec![desktop(
+            "d1",
+            "Desktop 1",
+            vec![
+                pane("d1", "p1"),
+                DesktopPane {
+                    session_id: id.clone(),
+                    ..pane("d1", "p2")
+                },
+            ],
+        )],
+    ));
+    world.daemon.emit(SessionStateChangedMessage {
+        session: Session {
+            id: id.clone(),
+            state: "launching".into(),
+            launch: Some(SessionLaunch {
+                steps: vec![LaunchStep {
+                    kind: "worktree_hook".into(),
+                    label: "Run deps after creating the worktree".into(),
+                    state: "failed".into(),
+                    error: Some("npm install failed".into()),
+                    ..LaunchStep::default()
+                }],
+                ..SessionLaunch::default()
+            }),
+            ..Session::default()
+        },
+        ..SessionStateChangedMessage::new()
+    });
+    world.settle();
+
+    world.daemon.reply_to(
+        &held,
+        message(SpawnResultMessage {
+            id,
+            success: false,
+            error: Some("npm install failed".into()),
+            ..SpawnResultMessage::new()
+        }),
+    );
+    world.settle();
+
+    assert!(!dialog_open(&world), "nothing reopens the launcher");
+    assert!(notice(&world).is_none(), "the tile shows the failure");
+    assert_eq!(
+        memory_writes(&world),
+        [(memory_key(REPO), "new_worktree".into())],
+        "the start the user asked for is remembered, so Change… and the next launcher go to a new worktree"
+    );
+    rest(&mut world);
+}
+
+fn profiles(world: &World) -> Vec<String> {
+    world
+        .daemon
+        .sent()
+        .iter()
+        .filter_map(|r| match r["cmd"].as_str()? {
+            "spawn_session" => Some(format!(
+                "spawn {} {}",
+                r["profile_id"].as_str()?,
+                r["placement"]["desktop_id"].as_str()?
+            )),
+            "profile_select" => Some(format!("select {}", r["profile_id"].as_str()?)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The bug of s-7h7f3g: a worktree start that waited for its worktree before it spawned took the
+/// profile shown when the worktree was made. The spawn now leaves at Enter, naming the profile
+/// and desktop of the pick.
+#[test]
+fn a_profile_switch_right_after_enter_leaves_a_worktree_start_in_the_profile_and_desktop_of_the_pick()
+ {
+    let home = Profile {
+        id: "home".into(),
+        name: "Home".into(),
+        current_desktop_id: "h1".into(),
+        ..Profile::default()
+    };
+    let mut tiles = settings("main_repo");
+    tiles.push((TILES.0.to_owned(), TILES.1.to_owned()));
+    let daemon = machine(
+        &[REPO],
+        shop("origin/main"),
+        &tiles,
+        vec![desktop("d1", "Desktop 1", vec![pane("d1", "p1")])],
+    );
+    let mut state = initial(
+        vec![desktop("d1", "Desktop 1", vec![pane("d1", "p1")])],
+        &tiles,
+    );
+    state.profiles.as_mut().unwrap().push(home.clone());
+    let selected = home.clone();
+    let daemon = daemon.state(state);
+    daemon.on("profile_select", move |_| {
+        vec![
+            message(ProfileArrangementChangedMessage {
+                profile: selected.clone(),
+                desktops: vec![Desktop {
+                    profile_id: "home".into(),
+                    ..desktop("h1", "Home 1", vec![])
+                }],
+                ..ProfileArrangementChangedMessage::new()
+            }),
+            message(ProfileActionResultMessage {
+                action: "profile_select".into(),
+                success: true,
+                profile: Some(selected.clone()),
+                ..ProfileActionResultMessage::new()
+            }),
+        ]
+    });
+    let mut world = World::start(daemon);
+    world.open_desktop();
+    world.daemon.answer_in_turn("spawn_session", [Answer::Hold]);
+    press_action(&mut world, &Action::SessionNew);
+    open_where(&mut world);
+    type_path(&mut world, "new-session", "fix-login");
+
+    press(&mut world, Key::Enter);
+    press_action(&mut world, &Action::ProfileSwitch);
+    press(&mut world, Key::Down);
+    press(&mut world, Key::Enter);
+
+    assert_eq!(profiles(&world), ["spawn work d1", "select home"]);
+    let held = world.daemon.sent_of("spawn_session").remove(0);
+    world.daemon.reply_to(
+        &held,
+        message(SpawnResultMessage {
+            id: held["id"].as_str().unwrap().into(),
+            success: true,
+            desktop_id: Some("d1".into()),
+            pane_id: Some("p2".into()),
+            ..SpawnResultMessage::new()
+        }),
+    );
+    world.settle();
+    assert_eq!(profiles(&world), ["spawn work d1", "select home"]);
+    assert_eq!(
+        creates(&world),
+        [(REPO.into(), "fix-login".into(), "origin/main".into())]
     );
 }

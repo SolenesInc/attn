@@ -1,5 +1,5 @@
 //! The tile of a session whose launch has not started its terminal yet: quiet at first, then the
-//! launch's steps, and a failed step with Retry and Close, until the terminal replaces it.
+//! launch's steps, and a failed step with Retry, Change… and Close, until the terminal replaces it.
 
 use std::collections::HashMap;
 
@@ -238,7 +238,7 @@ fn failed_notice(session: &str, step: &LaunchStep, t: &Tokens) -> Block {
 
 /// What a failed launch offers, in order.
 fn actions(session: &str, t: &Tokens) -> Vec<El> {
-    let (retried, closed) = (session.to_owned(), session.to_owned());
+    let (retried, changed, closed) = (session.to_owned(), session.to_owned(), session.to_owned());
     let retry = Button::new("Retry")
         .look(Look::Primary)
         .size(Size::Compact)
@@ -246,13 +246,21 @@ fn actions(session: &str, t: &Tokens) -> Vec<El> {
         .on_press_tx(move |state: &mut State, tx: &mut Tx| retry(state, &retried, tx))
         .build(t)
         .key(format!("launch.{session}.retry"));
+    let change = Button::new("Change…")
+        .size(Size::Compact)
+        .shortcut("C")
+        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            crate::launcher::change(state, &changed, tx)
+        })
+        .build(t)
+        .key(format!("launch.{session}.change"));
     let close = Button::new("Close")
         .size(Size::Compact)
         .shortcut("Esc")
         .on_press_tx(move |state: &mut State, tx: &mut Tx| close(state, &closed, tx))
         .build(t)
         .key(format!("launch.{session}.close"));
-    vec![retry.into(), close.into()]
+    vec![retry.into(), change.into(), close.into()]
 }
 
 /// Runs the failed launch of `session` again from its failed step. The tile shows how that run
@@ -277,7 +285,7 @@ fn retry(state: &mut State, session: &str, tx: &mut Tx) {
 }
 
 /// Closes `session`, whose launch failed: the daemon removes it with its launch.
-fn close(state: &mut State, session: &str, tx: &mut Tx) {
+pub(crate) fn close(state: &mut State, session: &str, tx: &mut Tx) {
     let sent = state.daemon.send(&UnregisterMessage {
         id: session.into(),
         ..UnregisterMessage::new()
@@ -292,7 +300,7 @@ fn close(state: &mut State, session: &str, tx: &mut Tx) {
     crate::sidebar::actions::closing(state, session, tx);
 }
 
-/// Enter retries and Escape closes the failed launch whose tile holds the keyboard.
+/// Enter retries, C changes and Escape closes the failed launch whose tile holds the keyboard.
 pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if tx.focused().is_some() || ev.mods.cmd || ev.mods.ctrl || ev.mods.alt || ev.mods.shift {
         return false;
@@ -302,6 +310,9 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     };
     match ev.key {
         Key::Enter => retry(state, &session, tx),
+        Key::Text(ref t) if t.eq_ignore_ascii_case("c") => {
+            crate::launcher::change(state, &session, tx)
+        }
         Key::Escape => close(state, &session, tx),
         _ => return false,
     }

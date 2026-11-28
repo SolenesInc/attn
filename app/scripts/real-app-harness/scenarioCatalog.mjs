@@ -373,6 +373,12 @@ export const scenarioCatalog = [
     command: ['node', 'scripts/real-app-harness/scenario-native-launch-tile.mjs'],
   },
   {
+    id: 'native-launcher-one-spawn',
+    runnerId: 'NATIVE-LAUNCHER-ONE-SPAWN',
+    label: 'With launch tiles on, Launcher 2.0 names a new worktree of a repository and starts a terminal there with one spawn: it closes at Enter and the tile becomes the terminal',
+    command: ['node', 'scripts/real-app-harness/scenario-native-launcher-one-spawn.mjs'],
+  },
+  {
     id: 'native-notebook-sync',
     runnerId: 'NATIVE-NOTEBOOK-SYNC',
     label: 'Native Notebook sync on the outpost row: first sync, previous folder rescue, conflict copies and a sync error',
