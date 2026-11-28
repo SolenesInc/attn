@@ -51,7 +51,7 @@ func TestCloseDesktopSelectsItsNeighbourAndRefusesTheLast(t *testing.T) {
 	})
 }
 
-func TestCloseDesktopClosesAgentsAndShellsAndKeepsTheirLedger(t *testing.T) {
+func TestCloseDesktopClosesAgentsAndShellsAndKeepsTheAgentInTheLedger(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
 	profile := app.SelectedProfile()
@@ -80,8 +80,8 @@ func TestCloseDesktopClosesAgentsAndShellsAndKeepsTheirLedger(t *testing.T) {
 		t.Fatalf("still live: %v", ids)
 	}
 	closed := ledgerIDs(ledger(t, w.Client(), client.SessionListOptions{Closed: true}))
-	if !slices.Contains(closed, agent) || !slices.Contains(closed, shell) {
-		t.Fatalf("closed ledger: %v", closed)
+	if !slices.Equal(closed, []string{agent}) {
+		t.Fatalf("closed ledger: %v, want only the agent %s; the shell %s has nothing to resume", closed, agent, shell)
 	}
 	view := viewProfile(t, w, profile)
 	if _, remains := view.desktops[desktop.ID]; remains || view.profile.CurrentDesktopID != keeper.ID {

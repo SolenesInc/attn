@@ -344,10 +344,12 @@ const ledgerAt = `CASE WHEN closed_at <> '' THEN closed_at ELSE last_seen END`
 
 const ledgerVisible = "command_terminal = 0"
 
+const ledgerListsOnlyLiveShells = "(sessions.agent <> 'shell' OR sessions.closed_at = '')"
+
 const ledgerOneRowPerMember = `(sessions.member_key = '' OR sessions.closed_at = '' OR sessions.id = (SELECT latest_session FROM crew_members WHERE crew_members.member_key = sessions.member_key))`
 
 func (q SessionLedgerQuery) scopeAndWindow() ([]string, []any) {
-	where := []string{ledgerVisible, ledgerOneRowPerMember}
+	where := []string{ledgerVisible, ledgerListsOnlyLiveShells, ledgerOneRowPerMember}
 	var args []any
 	switch q.Scope {
 	case SessionLedgerClosed:
@@ -536,7 +538,9 @@ func (s *Store) sessionLedgerMemory(query SessionLedgerQuery, limit int) (Sessio
 	}
 	if query.Scope == SessionLedgerClosed || query.Scope == SessionLedgerAll {
 		for _, mark := range s.sessionCloses {
-			scoped = append(scoped, ledgerEntryFromSession(mark.session, mark))
+			if mark.session.Agent != protocol.AgentShellValue {
+				scoped = append(scoped, ledgerEntryFromSession(mark.session, mark))
+			}
 		}
 	}
 

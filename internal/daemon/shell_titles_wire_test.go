@@ -96,15 +96,6 @@ func TestClosedShellsKeepTheirLastDisplayNameInHistory(t *testing.T) {
 			t.Errorf("closed shell %s after restart = %q, want %q", id, got, want)
 		}
 	}
-	entries := ledger(t, cli, client.SessionListOptions{Closed: true}).Entries
-	if len(entries) != len(closedNames) {
-		t.Fatalf("closed ledger has %d shells, want %d", len(entries), len(closedNames))
-	}
-	for _, entry := range entries {
-		if want := closedNames[string(entry.ID)]; entry.Label != want {
-			t.Errorf("listed shell %s = %q, want %q", entry.ID, entry.Label, want)
-		}
-	}
 }
 
 func TestLiveShellNamesAppearInEveryLedgerRead(t *testing.T) {

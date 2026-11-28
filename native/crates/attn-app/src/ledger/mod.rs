@@ -1,4 +1,5 @@
-//! The ledger: every session, live and closed, with the way back to each. The Sessions list
+//! The ledger: every session, live and closed, with the way back to each, and no closed shells.
+//! The Sessions list
 //! reads the daemon's ledger a page at a time, keeps the page current as sessions close, and
 //! reopens a closed session under its own id.
 
@@ -19,6 +20,7 @@ use rune::{TextEdit, Tx};
 
 use crate::State;
 use crate::action::Action;
+use crate::harness::catalog::TERMINAL;
 use crate::requests::Answer;
 use crate::shell::Layer;
 use query::{Filters, ProfileChoice, Scope, Verdict, Window};
@@ -373,13 +375,14 @@ fn forget_reads(ledger: &mut Ledger) {
 fn take_close(ledger: &mut Ledger, entry: SessionLedgerEntry) {
     let holds = |window: &Window| ledger.filters.holds_close(&entry, window);
     let held = ledger.window.as_ref().is_some_and(holds);
+    let leaves = ledger.filters.scope == Scope::Live || entry.agent == TERMINAL;
     let entries = &mut ledger.read.entries;
     match entries.iter().position(|row| row.id == entry.id) {
-        Some(at) if ledger.filters.scope == Scope::Live => {
+        Some(at) if leaves => {
             entries.remove(at);
         }
         Some(at) => entries[at] = entry,
-        None if held => entries.insert(0, entry),
+        None if held && !leaves => entries.insert(0, entry),
         None => {}
     }
 }

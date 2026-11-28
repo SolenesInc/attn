@@ -319,7 +319,7 @@ Keep on the worktree's row in the Worktrees tab, or `attn worktree keep <path>`,
 <details>
 <summary>How do I find an old session in the ledger?</summary>
 
-The Sessions tab shows Live, Closed or All, and the filter narrows it with `repo:name`, `profile:name`, `today`, `yesterday`, `7d`, `30d`, `from:2026-09-01 to:2026-09-05`, `dir:path` or plain words. Words and `dir:` search only the rows already loaded, so load older rows from the "older" link in the status bar first. Your Live, Closed or All choice, repository, profile and dates stay set the next time you open the ledger. `attn session list --closed --last 7d` reads the same ledger from the terminal.
+The Sessions tab shows Live, Closed or All. A shell leaves the ledger when you close it or it exits, since it has no conversation to resume. The filter narrows the tab with `repo:name`, `profile:name`, `today`, `yesterday`, `7d`, `30d`, `from:2026-09-01 to:2026-09-05`, `dir:path` or plain words. Words and `dir:` search only the rows already loaded, so load older rows from the "older" link in the status bar first. Your Live, Closed or All choice, repository, profile and dates stay set the next time you open the ledger. `attn session list --closed --last 7d` reads the same ledger from the terminal.
 
 Keys in the ledger:
 

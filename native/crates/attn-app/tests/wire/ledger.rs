@@ -749,6 +749,30 @@ fn a_close_of_a_row_not_on_the_page_lands_first_when_the_filters_hold_it() {
 }
 
 #[test]
+fn a_closed_shell_leaves_the_page_and_never_lands_on_it() {
+    let mut shell = entry("term", "shop", 2);
+    shell.agent = "shell".into();
+    let mut world = World::start(ledger_daemon(
+        state(
+            vec![session("api", "waiting_input")],
+            vec![desktop("d1", "a", "One", vec![pane("d1", "p1", "api")])],
+        ),
+        vec![live_api(), shell.clone(), closed_docs(), closed_ledger()],
+    ));
+    open(&mut world);
+    assert_eq!(rows(&world), ["api", "term", "docs", "ledger"]);
+
+    close_event(&mut world, closed(shell, "user"));
+    assert_eq!(rows(&world), ["api", "docs", "ledger"]);
+
+    click(&mut world, "ledger.scope.closed");
+    let mut other = entry("other-term", "shop", 1);
+    other.agent = "shell".into();
+    close_event(&mut world, closed(other, "user"));
+    assert_eq!(rows(&world), ["docs", "ledger"]);
+}
+
+#[test]
 fn focus_leaves_the_list_for_the_live_agent() {
     let mut world = world();
     open(&mut world);

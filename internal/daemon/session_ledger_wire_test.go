@@ -119,6 +119,61 @@ func TestTheLedgerFiltersByWorkspaceAndRepositoryAndCountsEveryChoice(t *testing
 	}
 }
 
+func TestAClosedShellLeavesEveryLedgerListingAndTheAgentItWasOpenedBesideStays(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app := w.App()
+	cli := w.Client()
+	shop := w.Path("shop")
+	agents := spawnPanes(w, app, shop, shop)
+	beside, closedAgent := agents[0].session, agents[1].session
+	openShell := func() string {
+		t.Helper()
+		shell := w.Spawn(app, shellHarness, shop, func(msg *protocol.SpawnSessionMessage) { msg.SpawnedFrom = protocol.Ptr(protocol.SessionID(beside)) })
+		testworld.AwaitSession(app, shell, func(s protocol.Session) bool { return protocol.Deref(s.Title) == "shop" })
+		return shell
+	}
+	closedByUser, exited, liveShell := openShell(), openShell(), openShell()
+	if result := closeFromApp(app, closedByUser); !result.Accepted {
+		t.Fatalf("close shell %s: %+v", closedByUser, result)
+	}
+	awaitClosed(app, closedByUser)
+	app.TypeLine(exited, "exit 0")
+	awaitClosed(app, exited)
+	closePane(app, agents[1])
+	awaitClosed(app, closedAgent)
+
+	for _, scope := range []struct {
+		name string
+		opts client.SessionListOptions
+		want []string
+	}{
+		{"live", client.SessionListOptions{}, []string{beside, liveShell}},
+		{"closed", client.SessionListOptions{Closed: true}, []string{closedAgent}},
+		{"all", client.SessionListOptions{All: true}, []string{beside, closedAgent, liveShell}},
+	} {
+		slices.Sort(scope.want)
+		if got := sortedLedgerIDs(ledger(t, cli, scope.opts)); !slices.Equal(got, scope.want) {
+			t.Errorf("CLI %s ledger = %v, want %v without the closed shells %s and %s", scope.name, got, scope.want, closedByUser, exited)
+		}
+		msg := protocol.SessionListMessage{Closed: protocol.Ptr(scope.opts.Closed), All: protocol.Ptr(scope.opts.All)}
+		page := ledgerListOverTheWebSocket(app, "closed-shells-"+scope.name, msg)
+		if !page.Success || page.Result == nil {
+			t.Fatalf("app %s ledger = %+v", scope.name, page)
+		}
+		if got := sortedLedgerIDs(page.Result); !slices.Equal(got, scope.want) {
+			t.Errorf("app %s ledger = %v, want %v", scope.name, got, scope.want)
+		}
+		if facets := page.Result.Facets; facets == nil || len(facets.Profiles) != 1 || facets.Profiles[0].Count != len(scope.want) {
+			t.Errorf("app %s profile facets = %+v, want one profile counting %d rows", scope.name, facets, len(scope.want))
+		}
+	}
+
+	shown := showSession(t, cli, closedByUser)
+	if protocol.Deref(shown.ClosedAt) == "" || protocol.Deref(shown.ClosedBy) != "user" {
+		t.Errorf("session show %s = closed_at %q by %q, want who closed the shell", closedByUser, protocol.Deref(shown.ClosedAt), protocol.Deref(shown.ClosedBy))
+	}
+}
+
 type sessionPane struct {
 	session, desktop, pane string
 }
