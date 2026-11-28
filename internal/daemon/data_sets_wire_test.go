@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -152,4 +153,62 @@ func TestAViewsOwnCommandRunsFromARowOfAttnsDataSet(t *testing.T) {
 			t.Errorf("poke received %q (%v), want the row's name s1", got, err)
 		}
 	})
+}
+
+const sessionPlacesView = `# Where sessions work
+
+:::data attn="sessions"
+:::
+
+:::list turns
+title: {name}
+subtitle: {folder} {branch}
+:::
+`
+
+func TestASessionsRowNamesTheFolderAndBranchItsSessionWorksIn(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app, cli := w.App(), w.Client()
+	setSetting(t, app, "views_enabled", "true")
+	shop := newRepo(t, "shop")
+	feature := shop + "--feature"
+	runGit(t, shop, "worktree", "add", "-q", "-b", "feature", feature)
+	id := w.Spawn(app, fakeagent.Claude, feature)
+	w.Launched(id)
+	testworld.AwaitSession(app, id, func(s protocol.Session) bool { return protocol.Deref(s.Branch) == "feature" })
+
+	folder := w.Path("places")
+	view := filepath.Join(folder, "view.md")
+	writeViewFolder(t, folder, map[string]string{"view.md": sessionPlacesView})
+	if _, err := cli.OpenMarkdown(view, protocol.SessionID(id)); err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	type row struct {
+		ID     string `json:"id"`
+		Folder string `json:"folder"`
+		Branch string `json:"branch"`
+	}
+	rowOf := func(v *protocol.ViewDocument) (row, bool) {
+		var set struct {
+			Turns   []row `json:"turns"`
+			Snoozed []row `json:"snoozed"`
+			Groups  []struct {
+				Rows []row `json:"rows"`
+			} `json:"groups"`
+		}
+		_ = json.Unmarshal([]byte(viewValues(v)["sessions"]), &set)
+		rows := append(set.Turns, set.Snoozed...)
+		for _, group := range set.Groups {
+			rows = append(rows, group.Rows...)
+		}
+		i := slices.IndexFunc(rows, func(r row) bool { return r.ID == id })
+		if i < 0 {
+			return row{}, false
+		}
+		return rows[i], true
+	}
+	shown := awaitRunTile(app, view, 0, func(v *protocol.ViewDocument) bool { _, ok := rowOf(v); return ok })
+	if got, _ := rowOf(shown.View); got.Folder != feature || got.Branch != "feature" {
+		t.Errorf("the session's row says it works in %q on branch %q, want %q on feature", got.Folder, got.Branch, feature)
+	}
 }

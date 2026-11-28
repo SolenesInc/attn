@@ -81,6 +81,8 @@ type sessionRow struct {
 	ID             string   `json:"id"`
 	Name           string   `json:"name"`
 	Harness        string   `json:"harness"`
+	Folder         string   `json:"folder"`
+	Branch         string   `json:"branch,omitempty"`
 	State          string   `json:"state"`
 	UnknownBecause string   `json:"unknown_because,omitempty"`
 	Priority       bool     `json:"priority"`
@@ -272,6 +274,8 @@ func shapeSessions(f *dataSetFacts, now time.Time) (sessionsSet, time.Time) {
 			ID:       string(s.ID),
 			Name:     f.displayName(s),
 			Harness:  f.harnessName(s.Agent),
+			Folder:   s.Directory,
+			Branch:   protocol.Deref(s.Branch),
 			State:    string(s.State),
 			Priority: protocol.Deref(s.Priority),
 			Offline:  f.offline(s),
