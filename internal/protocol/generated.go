@@ -13283,8 +13283,14 @@ type SessionInstructionsResult struct {
 }
 
 type SessionLaunch struct {
+	// Cwd corresponds to the JSON schema field "cwd".
+	Cwd *string `json:"cwd,omitempty,omitzero"`
+
 	// Steps corresponds to the JSON schema field "steps".
 	Steps []LaunchStep `json:"steps"`
+
+	// Worktree corresponds to the JSON schema field "worktree".
+	Worktree *LaunchWorktree `json:"worktree,omitempty,omitzero"`
 }
 
 type SessionLedgerEntry struct {

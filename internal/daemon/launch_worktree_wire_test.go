@@ -151,6 +151,30 @@ func TestRetryAfterAFailedWorktreeHookRunsThatHookAgainAndStartsTheSession(t *te
 	}
 }
 
+func TestAFailedWorktreeLaunchShowsTheFolderAndWorktreeItsSpawnAskedFor(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app := launchTilesOn(t, w)
+	repo := newRepo(t, "shop")
+	deps := connectPlugin(t, w, "deps", "worktree.after_create")
+
+	asked := protocol.LaunchWorktree{Branch: "brisk-heron", StartingFrom: protocol.Ptr("main")}
+	id := sendWorktreeSpawn(app, string(fakeagent.Claude), repo, asked)
+	deps.fail(deps.expect("worktree.after_create", nil), "npm install failed")
+	failed := testworld.AwaitSession(app, id, func(s protocol.Session) bool {
+		return strings.Contains(launchShape(s.Launch), "worktree_hook:failed(")
+	})
+
+	if failed.Directory == repo {
+		t.Fatalf("the session is still in %s; want it moved into its worktree before the after hook", repo)
+	}
+	if got := protocol.Deref(failed.Launch.Cwd); got != repo {
+		t.Errorf("launch.cwd = %q, want the repository the spawn named, %s", got, repo)
+	}
+	if got := failed.Launch.Worktree; got == nil || got.Branch != asked.Branch || protocol.Deref(got.StartingFrom) != "main" {
+		t.Errorf("launch.worktree = %+v, want the spawn's %+v", got, asked)
+	}
+}
+
 func TestRetryAfterAWorktreeProviderFailedPastItsCheckoutTakesTheWorktreeItMade(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := launchTilesOn(t, w)

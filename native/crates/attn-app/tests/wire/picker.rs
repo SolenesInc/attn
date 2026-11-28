@@ -2510,6 +2510,7 @@ fn an_agent_started_from_home_comes_forward_when_its_tile_is_placed_and_a_failed
                 error: (state == "failed").then(|| "claude: command not found".into()),
                 ..LaunchStep::default()
             }],
+            ..SessionLaunch::default()
         }),
         ..Session::default()
     };

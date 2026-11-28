@@ -704,6 +704,7 @@ fn a_split_whose_launch_fails_on_its_tile_says_why_there_alone() {
                     error: Some("no such directory: /work/a".into()),
                     ..LaunchStep::default()
                 }],
+                ..SessionLaunch::default()
             }),
             ..session("n")
         },

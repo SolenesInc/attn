@@ -278,10 +278,13 @@ model Session {
   last_seen: string;            // ISO timestamp, always set
 }
 
-// A session's start as steps in run order. The list is fixed when the launch
+// A session's start: its steps in run order, and what its spawn asked for, so a
+// failed launch can start again with changes. The list is fixed when the launch
 // starts. A failed step stays failed until retry_launch or a close.
 model SessionLaunch {
   steps: LaunchStep[];
+  cwd?: string;               // The folder the spawn asked for: for a new worktree, the repository it is made from
+  worktree?: LaunchWorktree;  // The worktree the spawn asked for
 }
 
 enum LaunchStepKind {

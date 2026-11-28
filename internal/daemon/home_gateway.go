@@ -361,7 +361,7 @@ func (d *Daemon) homeGatewaySessions(profileID string, api int) homegateway.Home
 	roster := d.homeGatewayRoster(profileID)
 	chief := d.chiefOfProfile(profileID)
 	sessions := []homegateway.HomeGatewaySession{}
-	launches := d.store.SessionLaunchSteps()
+	launches := d.store.SessionLaunches()
 	for _, session := range d.store.List("") {
 		if session.ProfileID != profileID || d.heldInPlaceOfPanes(session.ID) {
 			continue
@@ -389,7 +389,7 @@ func (d *Daemon) homeGatewaySessions(profileID string, api int) homegateway.Home
 			out.Chief = protocol.Ptr(true)
 		}
 		if api >= homeGatewayLaunchAPI {
-			out.Launch = homeGatewayLaunch(launch)
+			out.Launch = homeGatewayLaunch(launch.Steps)
 		}
 		sessions = append(sessions, out)
 	}

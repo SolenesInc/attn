@@ -53,33 +53,33 @@ func (s *Store) SessionLaunch(id protocol.SessionID) (SessionLaunch, bool) {
 	return launch, true
 }
 
-// SessionLaunchSteps returns the steps of every launch, by session, for a broadcast of many sessions.
-func (s *Store) SessionLaunchSteps() map[protocol.SessionID][]protocol.LaunchStep {
+// SessionLaunches returns every launch, by session, for a broadcast of many sessions.
+func (s *Store) SessionLaunches() map[protocol.SessionID]SessionLaunch {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if s.db == nil {
 		return nil
 	}
-	rows, err := s.db.Query(`SELECT session_id, steps FROM session_launches`)
+	rows, err := s.db.Query(`SELECT session_id, request, steps FROM session_launches`)
 	if err != nil {
 		log.Printf("[store] read session launches: %v", err)
 		return nil
 	}
 	defer rows.Close()
-	out := map[protocol.SessionID][]protocol.LaunchStep{}
+	out := map[protocol.SessionID]SessionLaunch{}
 	for rows.Next() {
 		var id protocol.SessionID
-		var encoded string
-		if err := rows.Scan(&id, &encoded); err != nil {
+		var request, steps string
+		if err := rows.Scan(&id, &request, &steps); err != nil {
 			log.Printf("[store] read session launches: %v", err)
 			return out
 		}
-		var steps []protocol.LaunchStep
-		if err := json.Unmarshal([]byte(encoded), &steps); err != nil {
+		launch := SessionLaunch{Request: json.RawMessage(request)}
+		if err := json.Unmarshal([]byte(steps), &launch.Steps); err != nil {
 			log.Printf("[store] decode the launch steps of session %s: %v", id, err)
 			continue
 		}
-		out[id] = steps
+		out[id] = launch
 	}
 	return out
 }

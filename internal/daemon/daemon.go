@@ -3426,7 +3426,7 @@ func (d *Daemon) sessionForBroadcast(session *protocol.Session) *protocol.Sessio
 		decorated.PullRequests = d.sessionPullRequestsForSession(decorated)
 		decorated.ConversationSharedWith = d.conversationsSharedByLiveSessions()[decorated.ID]
 		if launch, ok := d.store.SessionLaunch(decorated.ID); ok {
-			decorated.Launch = &protocol.SessionLaunch{Steps: launch.Steps}
+			decorated.Launch = wireLaunch(launch)
 		}
 	}
 	return decorated
@@ -3493,15 +3493,15 @@ func (d *Daemon) sessionsForBroadcast(sessions []*protocol.Session) []protocol.S
 	}
 	pullRequestsBySession := d.store.SessionPullRequestsOf(withWatchHolders(ids, pullRequestWatchesByPR))
 	sharedConversations := d.conversationsSharedByLiveSessions()
-	launches := d.store.SessionLaunchSteps()
+	launches := d.store.SessionLaunches()
 	out := make([]protocol.Session, 0, len(sessions))
 	for _, session := range sessions {
 		if decorated := d.sessionForBroadcastWithChiefOfStaff(session, chiefs, delegatedFromChief, crewBySession, seedBySession, dispatcherBySession, parties); decorated != nil {
 			decorated.DelegationRole = rolesBySession[decorated.ID]
 			decorated.Automation = bySession[decorated.ID]
 			decorated.ConversationSharedWith = sharedConversations[decorated.ID]
-			if steps, ok := launches[decorated.ID]; ok {
-				decorated.Launch = &protocol.SessionLaunch{Steps: steps}
+			if launch, ok := launches[decorated.ID]; ok {
+				decorated.Launch = wireLaunch(launch)
 			}
 			addresses := []who.Address{who.ToSession(decorated.ID)}
 			if member, bound := crewBySession[decorated.ID]; bound {

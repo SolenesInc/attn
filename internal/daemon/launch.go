@@ -84,6 +84,18 @@ type launchPolicy struct {
 	StartsLaunching        bool                                `json:"starts_launching,omitempty"`
 }
 
+// wireLaunch is a stored launch as clients see it: its steps, and the folder and worktree its spawn
+// asked for, which Change… on a failed launch starts from again.
+func wireLaunch(stored store.SessionLaunch) *protocol.SessionLaunch {
+	launch := &protocol.SessionLaunch{Steps: stored.Steps}
+	var request launchRequest
+	if json.Unmarshal(stored.Request, &request) == nil {
+		launch.Cwd = protocol.Ptr(request.Spawn.Cwd)
+		launch.Worktree = request.Spawn.Worktree
+	}
+	return launch
+}
+
 func launchPolicyOf(p internalSpawnPolicy) launchPolicy {
 	return launchPolicy{
 		Command: p.command, InstallWorkflowSkill: p.installWorkflowSkill, RequireWorkflowSkill: p.requireWorkflowSkill,
