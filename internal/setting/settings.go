@@ -114,7 +114,7 @@ var (
 	})
 	LaunchTileEnabled = feature("launch_tile_enabled", "Place a new session's tile the moment it starts, and run its start as steps recorded on the session: true or false. Experimental; off by default.", Info{
 		Name:    "Launch tiles",
-		Summary: "Place a new session's tile at once and record its start as steps, keeping a failed start until you retry or close it.",
+		Summary: "Place a new session's tile at once and show its start as steps, keeping a failed start until you retry or close it.",
 		Group:   Agents,
 		Applies: Now,
 		Stage:   Experimental,

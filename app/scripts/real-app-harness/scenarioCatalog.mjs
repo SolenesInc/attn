@@ -367,6 +367,12 @@ export const scenarioCatalog = [
     command: ['node', 'scripts/real-app-harness/scenario-native-session-creation.mjs'],
   },
   {
+    id: 'native-launch-tile',
+    runnerId: 'NATIVE-LAUNCH-TILE',
+    label: 'A launching session draws a launch tile: a shell held on a stopped outpost lists its steps and the stall until its terminal replaces the tile, and a failed launch retries into its terminal or closes with Escape',
+    command: ['node', 'scripts/real-app-harness/scenario-native-launch-tile.mjs'],
+  },
+  {
     id: 'native-notebook-sync',
     runnerId: 'NATIVE-NOTEBOOK-SYNC',
     label: 'Native Notebook sync on the outpost row: first sync, previous folder rescue, conflict copies and a sync error',

@@ -156,7 +156,9 @@ pub(crate) fn tile(
         .push(steps(session, launch, facts, tiles.now_ms, t))
         .push_all(failure.map(|step| failed_notice(&session.id, step, t)))
         .bare(t);
-    root.child(Surface::gutter(col().w_full().child(page)))
+    root.child(Surface::gutter(
+        col().w_full().max_w(attn_ui::blocks::DOCUMENT).child(page),
+    ))
 }
 
 fn place(session: &Session, facts: &Facts) -> String {
