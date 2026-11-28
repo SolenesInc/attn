@@ -47,23 +47,29 @@ func (d *Daemon) settleAskTerminals() {
 	}
 }
 
-// endHeldShell closes a held shell's session. On a machine it cannot reach, it closes the record alone, as removing
-// that machine does, and the machine's next copy of the home prunes the runtime.
 func (d *Daemon) endHeldShell(binding store.TerminalBinding, reason string) error {
 	if !d.closeTerminal(binding.SessionID, binding.TerminalID) {
 		return nil
 	}
-	closed := store.SessionClose{By: who.Attn(), Reason: reason}
-	if d.unreachableSessionHost(binding.SessionID) != "" {
-		_, err := d.closeSessionRecord(binding.SessionID, closed)
-		return err
-	}
-	closing, err := d.beginSessionClose(binding.SessionID, closed, nil)
+	closing, err := d.beginSessionClose(binding.SessionID, store.SessionClose{By: who.Attn(), Reason: reason}, nil)
 	if err != nil {
 		return err
 	}
 	d.finishSessionClose(binding.SessionID, closing)
 	return nil
+}
+
+// abandonHeldShell ends a held shell that no later settle will reach. On a machine the home cannot reach, it closes
+// the record alone, as removing that machine does, and the machine's next copy of the home prunes the runtime.
+func (d *Daemon) abandonHeldShell(binding store.TerminalBinding, reason string) error {
+	if d.unreachableSessionHost(binding.SessionID) == "" {
+		return d.endHeldShell(binding, reason)
+	}
+	if !d.closeTerminal(binding.SessionID, binding.TerminalID) {
+		return nil
+	}
+	_, err := d.closeSessionRecord(binding.SessionID, store.SessionClose{By: who.Attn(), Reason: reason})
+	return err
 }
 
 // terminalHolder is what holds a terminal in place of a pane: an open ask, or a failed check of a home move to the
@@ -121,7 +127,7 @@ func (d *Daemon) endMoveCheckTerminals(machine string) {
 		return
 	}
 	for _, binding := range held {
-		if err := d.endHeldShell(binding, "a home move to "+machine+" started, so no move is pending for the "+binding.MoveCheck+" check that held its terminal"); err != nil {
+		if err := d.abandonHeldShell(binding, "a home move to "+machine+" started, so no move is pending for the "+binding.MoveCheck+" check that held its terminal"); err != nil {
 			d.logf("home move: closing shell %s, which the %s check held: %v", binding.SessionID, binding.MoveCheck, err)
 		}
 	}
