@@ -37,25 +37,26 @@ and a single ⚡ chip while automation runs are open on their own desktops.
 ### The Home desktop
 
 With **Views** on in **Settings → Experimental**, Home is a desktop. It sits at
-the top of your desktops and holds attn's brand line above Sessions, with Pull
-requests in the next column. Cmd+Shift+H (Ctrl+Alt+H on Linux), the Home line in
-the sidebar and "Home" in the command palette take you there. Home has no digit,
-so Cmd+1 still opens Desktop 1. You can't close or rename Home, and it stays when
-it is empty. Drag it in the sidebar like any desktop, and put tiles on it. "Put
-Home back to its default" in the command palette moves it to the top again with
-its three views, and keeps the other tiles you put on it after them. Attn opens
-on the desktop you were on, so Home when you left it there.
+the top of your desktops and holds Attn's brand line above **Sessions**, with
+**Pull requests** in the next column. Cmd+Shift+H (Ctrl+Alt+H on Linux), the
+Home line in the sidebar, and "Home" in the command palette all take you there.
+Home has no digit, so Cmd+1 still opens Desktop 1. You can't close or rename
+Home, and it stays when empty. You can drag Home in the sidebar like any
+desktop and place tiles on it. "Put Home back to its default" in the command
+palette moves Home back to the top with its three built-in views and keeps any
+other tiles you placed after them. Attn opens on the desktop you were last on,
+including Home.
 
-Each tile on Home shows a view, and any agent can change them for you:
-[Views](views.md) says how.
+Each tile on Home shows a view, and any agent can change those views for you.
+See [Views](views.md) for how.
 
-Turn Views off and Home leaves your desktops. Tiles you put on Home move to the
-desktop you are on, or to your first desktop if you were on Home. Turn Views on
-again and Home comes back with its three views.
+When you turn **Views** off, Home leaves your desktops. Any tiles you placed on
+Home move to your current desktop, or to your first desktop if you were on Home.
+When you turn **Views** on again, Home returns with its three built-in views.
 
-Home's tiles are rounded and set apart on a darker backdrop. While Views is on,
-"Softer tiles on desktops" in the command palette gives your other desktops the
-same look, and "Plain tiles on desktops" takes it away again.
+Home's tiles are rounded and set apart on a darker backdrop. While **Views** is
+on, "Softer tiles on desktops" in the command palette gives your other desktops
+the same look, and "Plain tiles on desktops" turns that look off.
 
 ## Tiles
 

@@ -57,12 +57,12 @@ func NewReference(examples fs.FS) (Reference, error) {
 func writeGuide(examples fs.FS) (string, error) {
 	var out strings.Builder
 	out.WriteString("# Views\n\n")
-	out.WriteString("A view is a markdown file that attn draws in a tile. Write one when the user should check, compare or choose things, answer about each of many items, or watch something that changes, such as a CI run. Open it beside you with `attn open <file.md>`, and when the user sends, their answers come back to you as one message.\n\n")
-	out.WriteString("A view holds prose and parts. A part opens with `:::name` and its arguments on a line of their own, and closes with a line that holds only `:::`. A part that holds other parts opens with four colons and closes with `::::`. Put an argument's value in quotes when it holds a space, as in `run=\"scripts/weather.sh Stockholm\"`.\n\n")
-	out.WriteString("A view's data is what its `:::data` parts provide. In a part, `{field}` is a value from that data, a field inside a field is written `{ci.state}`, and `{field|format}` draws the value in a format. In a list, a table or a four-colon part, `{field}` is a field of each item.\n\n")
+	out.WriteString("A view is a markdown file that attn draws in a tile. Write one when the user needs to check, compare, or choose things, answer about each of many items, or watch something that changes, such as a CI run. Open it beside your session with `attn open <file.md>`. When the user sends, their answers arrive as one message.\n\n")
+	out.WriteString("A view holds prose and parts. A part opens with `:::name` and its arguments on their own line, and closes with a line containing only `:::`. A container part that holds other parts opens with four colons and closes with `::::`. Quote an argument value when it contains a space, as in `run=\"scripts/weather.sh Stockholm\"`.\n\n")
+	out.WriteString("A view's data comes from its `:::data` parts. Inside a part, `{field}` inserts a value from that data, `{ci.state}` accesses a nested field, and `{field|format}` draws a formatted value. Inside a list, a table, or a four-colon part, `{field}` refers to a field of each item.\n\n")
 	fmt.Fprintf(&out, "This is language version %d. When attn keeps a view, it writes `<!-- attn-view %d -->` on the view's first line. Do not write that line in a view for one task: a view without it is read as the current version.\n\n", Language, Language)
-	out.WriteString("Below, Keys are the keys the user presses on a part, and Reports is what the part adds to the answers the user sends back to the agent that opened the view.\n\n")
-	out.WriteString("When the user sends, attn writes the answers to `<view>.responses.json` beside the view and types one line into your conversation that sums them up and names the file. In the file, `path` names the view, `answers` holds the answers outside `::::each` and `::::one-by-one` by the question's name, and `rows` holds each item's answers by the item's `id`, or by its place from 1 when it has none. A choice is its label, a `question-multi` answer is a list of labels, a written answer is its text, and a `question-file` answer is a list with one entry per file, each telling you to save the file with `attn agent attachment <id> --out <path>`. A `one-by-one` item also has a `verdict`: `kept`, `changed` when the user rewrote a `Value:` text, or `skipped`. Items the user never reached are left out. The user can send again, and the file then holds every answer so far.\n\n")
+	out.WriteString("On each part's page, Keys lists the keys the user presses on a part, and Reports describes what the part adds to the answers sent back to your session.\n\n")
+	out.WriteString("When the user sends, attn writes the answers to `<view>.responses.json` beside the view and types a one-line summary into your conversation naming that file. In the file, `path` names the view, and `answers` holds top-level answers (outside `::::each` and `::::one-by-one`) keyed by question name. `rows` holds each item's answers keyed by its `id`, or by its 1-based position if it has no `id`. Choice answers store the label, `question-multi` answers store a list of labels, and text answers store the text. A `question-file` answer stores a list with one entry per file, each telling you to save it with `attn agent attachment <id> --out <path>`. A `one-by-one` item also has a `verdict`: `kept`, `changed` (when the user edited a `Value:` text), or `skipped`. Unreached items are omitted. If the user sends again, the file holds all answers so far.\n\n")
 	out.WriteString("## Parts\n\n| Part | Written | Draws |\n|---|---|---|\n")
 	for _, part := range Parts {
 		fmt.Fprintf(&out, "| %s | `%s` | %s |\n", part.Name, written(part), strings.ReplaceAll(part.Summary, "|", "\\|"))
@@ -74,18 +74,18 @@ func writeGuide(examples fs.FS) (string, error) {
 	}
 	out.WriteString(whole)
 	out.WriteString("\n## Views on Home\n\n")
-	out.WriteString("Home's tiles are views. attn ships three: `attn`, which holds the brand and what's new, `sessions` and `pull-requests`. A kept view is one that attn stores in the profile under a name, with every version. Only attn writes a kept view or one of its own, so when the user asks you to change what a view on Home shows, edit a copy and hand it back:\n\n")
-	out.WriteString("1. `attn view export <view>` gives you a copy of its newest version. The view file's first line is the export's stamp: keep it.\n")
-	out.WriteString("2. Edit the copy. `attn open <file.md>` shows it beside you, and `attn view read --path <file.md>` gives its problems and the values it shows now, because you cannot see the tile.\n")
-	out.WriteString("3. `attn view edit <view> --from <dir> -m \"<what changed>\"` saves the copy as the view's next version, and every tile that shows the view draws it. attn refuses a copy with problems, or one exported before the newest version, and then saves nothing.\n\n")
-	out.WriteString("`attn view restore <view>` undoes an edit, and `attn view fork <view> --name <name>` makes a copy with a name of its own. `attn view keep <file.md> --name <name>` keeps a view you wrote. `attn view show <view>` and `attn view hide <view>` put a view on Home or take it off. `attn view --help` lists every view command.\n")
-	out.WriteString("\n## Where a view's values come from\n\nEach `:::data` part names one source. A `:::data` part without `as=` puts its values at the top of the view's data, and with `as=` they appear under that field. Two parts cannot use the same field. A store's values appear under the store's name. The `data` part's page lists the arguments.\n\n")
+	out.WriteString("Home's tiles are views. attn ships three built-in views: `attn` (brand and what's new), `sessions`, and `pull-requests`. A kept view is stored by attn in the profile under a name, with all its versions. Only attn writes a built-in or kept view. When the user asks you to change a view on Home, edit a copy and hand it back:\n\n")
+	out.WriteString("1. Run `attn view export <view>` to get a copy of its latest version. Keep the export stamp on the view file's first line.\n")
+	out.WriteString("2. Edit the copy. Run `attn open <file.md>` to show it beside your session, and run `attn view read --path <file.md>` to inspect its problems and current values, since you cannot see the tile.\n")
+	out.WriteString("3. Run `attn view edit <view> --from <dir> -m \"<what changed>\"` to save the copy as the next view version. Every tile showing that view updates at once. attn refuses copies with problems or stale exports, saving nothing.\n\n")
+	out.WriteString("`attn view restore <view>` undoes an edit, and `attn view fork <view> --name <name>` duplicates a view under a new name. `attn view keep <file.md> --name <name>` saves a view you wrote as a kept view. `attn view show <view>` and `attn view hide <view>` add a view to Home or remove it. `attn view --help` lists every `attn view` command.\n")
+	out.WriteString("\n## Where a view's values come from\n\nEach `:::data` part names one source. Without `as=`, a `:::data` part puts its values at the top level of the view's data. With `as=`, it puts them under that field. Two parts cannot use the same field. A store's values appear under the store's name. The `data` part's page lists the arguments.\n\n")
 	out.WriteString("Opening a view runs nothing. The tile names each command of `run=` and `:::commands`, and waits until the user presses `r` to start them. When a command line or the script it names changes, attn stops that command and waits for the user again.\n\n")
 	bullets(&out, "attn's data sets, for `attn=`", dataSetRows(DataSets))
-	bullets(&out, "The types of a store's fields", namedRows(StoreTypes))
-	bullets(&out, "The formats, written `{field|format}`", namedRows(Formats))
-	out.WriteString("## Commands a view can run\n\nA row's `press:`, `controls:` and `group-controls:` slots, `:::controls` and `:::entry` name commands, such as `press: open`. One of attn's commands shows on a row only where the row's `commands` lists it.\n\n")
-	bullets(&out, "attn's commands", commandRows(Commands))
+	bullets(&out, "Store field types", namedRows(StoreTypes))
+	bullets(&out, "Formats, written `{field|format}`", namedRows(Formats))
+	out.WriteString("## Commands a view can run\n\nA row's `press:`, `controls:`, and `group-controls:` slots, along with `:::controls` and `:::entry`, name view commands (such as `press: open`). One of attn's view commands shows on a row only when the row's `commands` lists it.\n\n")
+	bullets(&out, "attn's view commands", commandRows(Commands))
 	var store []string
 	for _, command := range StoreCommands {
 		usage := command.Name
@@ -97,9 +97,9 @@ func writeGuide(examples fs.FS) (string, error) {
 		}
 		store = append(store, fmt.Sprintf("`%s`: %s.", usage, command.Doc))
 	}
-	bullets(&out, "The commands of a view with a store, such as `press: toggle done` and `:::entry add text`", store)
-	out.WriteString("A view defines its own commands in `:::commands`. Each is a program and its arguments, run on the view's machine in the view's folder and never through a shell. Fields such as `{id}` in its arguments take the values of the row whose control the user pressed, and each reaches the program as one argument, whatever characters it holds. `:::entry` gives it the typed text as its last argument. `confirm=\"Rerun {name}?\"` before the program asks the user first. The command runs only once the user starts the view's commands with `r` on its tile, and its control shows while it runs, and whether it finished or failed. Each control outside a `::::one-by-one` shows the letter that runs it: the first letter of its command's name that the tile does not already use (j, k, r, e, s, f, x) and no command before it in the view took, so `rerun` is u. A row's control runs on the highlighted row, and a `:::controls` control from anywhere in the view. A `:::entry` outside `::::each` shows its letter the same way, and the letter puts the keyboard in its line, which Escape leaves. A view's own command cannot take the name of one of attn's commands or of a store's commands.\n\n")
-	out.WriteString("`attn view guide <part>` gives one part's page: its arguments, slots, keys, what it reports and an example.\n")
+	bullets(&out, "Store commands for a kept view with a store, such as `press: toggle done` and `:::entry add text`", store)
+	out.WriteString("A view defines its own commands in `:::commands`. Each command names a program and its arguments, which run on the view's machine in the view's folder without a shell. Fields such as `{id}` in the arguments take values from the pressed row, and each reaches the program as a single argument regardless of its characters. `:::entry` passes the typed text as the last argument. Putting `confirm=\"Rerun {name}?\"` before the program asks the user to confirm first. A command runs only after the user starts the view's commands with `r` on the tile. Its control shows while the command runs, and then whether it succeeded or failed. Each control outside `::::one-by-one` shows a shortcut letter: the first letter of its command name that the tile does not reserve (j, k, r, e, s, f, x) and no earlier command in the view took, so `rerun` gets u. A row control's letter acts on the highlighted row, and a `:::controls` letter works from anywhere in the view. A `:::entry` outside `::::each` gets a letter the same way to focus its input line, and Escape leaves the line. A view's own command cannot reuse the name of one of attn's view commands or a store command.\n\n")
+	out.WriteString("`attn view guide <part>` returns one part's page: its arguments, slots, keys, what it reports, and an example.\n")
 	return out.String(), nil
 }
 
@@ -127,7 +127,7 @@ func writePartPage(examples fs.FS, part Part) (string, error) {
 		fmt.Fprintf(&out, "Reports: %s.\n\n", part.Reports)
 	}
 	if part.TopOnly {
-		out.WriteString("It goes at the top level of a view, not inside a four-colon part.\n\n")
+		out.WriteString("Goes at the top level of a view, not inside a four-colon part.\n\n")
 	}
 	text, err := example(examples, part.Example)
 	if err != nil {
@@ -189,22 +189,22 @@ func drawn(command Command) string {
 	var said []string
 	switch {
 	case command.Switch:
-		said = append(said, fmt.Sprintf("It draws as a switch, %q.", command.Label))
+		said = append(said, fmt.Sprintf("Draws as a switch labeled %q.", command.Label))
 	case command.Glyph == "":
-		said = append(said, fmt.Sprintf("It draws as the words %q.", command.Label))
+		said = append(said, fmt.Sprintf("Draws as the words %q.", command.Label))
 	case command.Reveal == ShowsAlways:
-		said = append(said, "It draws as an icon that always shows on its row.")
+		said = append(said, "Draws as an icon always shown on its row.")
 	default:
-		said = append(said, "It draws as an icon that shows while its row is under the pointer or highlighted.")
+		said = append(said, "Draws as an icon shown while its row is under the pointer or highlighted.")
 	}
 	if command.Said != "" {
-		said = append(said, fmt.Sprintf("Beside the icon it says `%s`.", command.Said))
+		said = append(said, fmt.Sprintf("Shows `%s` beside the icon.", command.Said))
 	}
 	if command.HeaderGlyph {
-		said = append(said, "In `:::controls` it draws as its icon alone.")
+		said = append(said, "Draws as its icon alone in `:::controls`.")
 	}
 	if command.Confirm != "" {
-		said = append(said, fmt.Sprintf("It asks %q first.", command.Confirm))
+		said = append(said, fmt.Sprintf("Asks %q first.", command.Confirm))
 	}
 	return strings.Join(said, " ")
 }

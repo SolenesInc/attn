@@ -2,24 +2,24 @@
 
 # Views
 
-A view is a markdown file that attn draws in a tile. Write one when the user should check, compare or choose things, answer about each of many items, or watch something that changes, such as a CI run. Open it beside you with `attn open <file.md>`, and when the user sends, their answers come back to you as one message.
+A view is a markdown file that attn draws in a tile. Write one when the user needs to check, compare, or choose things, answer about each of many items, or watch something that changes, such as a CI run. Open it beside your session with `attn open <file.md>`. When the user sends, their answers arrive as one message.
 
-A view holds prose and parts. A part opens with `:::name` and its arguments on a line of their own, and closes with a line that holds only `:::`. A part that holds other parts opens with four colons and closes with `::::`. Put an argument's value in quotes when it holds a space, as in `run="scripts/weather.sh Stockholm"`.
+A view holds prose and parts. A part opens with `:::name` and its arguments on their own line, and closes with a line containing only `:::`. A container part that holds other parts opens with four colons and closes with `::::`. Quote an argument value when it contains a space, as in `run="scripts/weather.sh Stockholm"`.
 
-A view's data is what its `:::data` parts provide. In a part, `{field}` is a value from that data, a field inside a field is written `{ci.state}`, and `{field|format}` draws the value in a format. In a list, a table or a four-colon part, `{field}` is a field of each item.
+A view's data comes from its `:::data` parts. Inside a part, `{field}` inserts a value from that data, `{ci.state}` accesses a nested field, and `{field|format}` draws a formatted value. Inside a list, a table, or a four-colon part, `{field}` refers to a field of each item.
 
 This is language version 1. When attn keeps a view, it writes `<!-- attn-view 1 -->` on the view's first line. Do not write that line in a view for one task: a view without it is read as the current version.
 
-Below, Keys are the keys the user presses on a part, and Reports is what the part adds to the answers the user sends back to the agent that opened the view.
+On each part's page, Keys lists the keys the user presses on a part, and Reports describes what the part adds to the answers sent back to your session.
 
-When the user sends, attn writes the answers to `<view>.responses.json` beside the view and types one line into your conversation that sums them up and names the file. In the file, `path` names the view, `answers` holds the answers outside `::::each` and `::::one-by-one` by the question's name, and `rows` holds each item's answers by the item's `id`, or by its place from 1 when it has none. A choice is its label, a `question-multi` answer is a list of labels, a written answer is its text, and a `question-file` answer is a list with one entry per file, each telling you to save the file with `attn agent attachment <id> --out <path>`. A `one-by-one` item also has a `verdict`: `kept`, `changed` when the user rewrote a `Value:` text, or `skipped`. Items the user never reached are left out. The user can send again, and the file then holds every answer so far.
+When the user sends, attn writes the answers to `<view>.responses.json` beside the view and types a one-line summary into your conversation naming that file. In the file, `path` names the view, and `answers` holds top-level answers (outside `::::each` and `::::one-by-one`) keyed by question name. `rows` holds each item's answers keyed by its `id`, or by its 1-based position if it has no `id`. Choice answers store the label, `question-multi` answers store a list of labels, and text answers store the text. A `question-file` answer stores a list with one entry per file, each telling you to save it with `attn agent attachment <id> --out <path>`. A `one-by-one` item also has a `verdict`: `kept`, `changed` (when the user edited a `Value:` text), or `skipped`. Unreached items are omitted. If the user sends again, the file holds all answers so far.
 
 ## Parts
 
 | Part | Written | Draws |
 |---|---|---|
-| markdown | `prose` | Prose, headings, links and code blocks, drawn as markdown. |
-| media | `![label](file)` | A picture or an audio clip, chosen by the file's type. It stands on a line of its own. A picture the view shows first, just above its title (a `#` heading), is the view's mark: it draws 64 points high beside the title and the prose under it, unless the title heads a list or an each. |
+| markdown | `prose` | Prose, headings, links, and code blocks, drawn as markdown. |
+| media | `![label](file)` | A picture or an audio clip, chosen by file type, on its own line. A picture placed first, right above the view's title (a `#` heading), acts as the view's mark. It draws 64 points high beside the title and its following prose, unless the title heads a list or an each. |
 | tasks | `- [ ] text` | A task list drawn as checkboxes. |
 | question | `:::question <name>` | A question with choices, written as in an ask: the question on the first line, then one `- [ ] choice` per line, and `Recommended:` if one choice is best. With no choices it takes text. |
 | question-multi | `:::question-multi <name>` | A question where the user picks any number of choices. |
@@ -32,9 +32,9 @@ When the user sends, attn writes the answers to `<view>.responses.json` beside t
 | list | `:::list <items>` | One row per item, written as slots, one `slot: value` per line. |
 | table | `:::table <items>` | One table line per item. The body is a markdown table whose one row is the template for each item. |
 | chart | `:::chart <items> x=<field> y=<field>` | A line chart of the items. |
-| each | `::::each <items>` | Its content once per item: prose, headings, media, questions and parts. |
+| each | `::::each <items>` | Its content once per item: prose, headings, media, questions, and parts. |
 | one-by-one | `::::one-by-one <items>` | One item at a time, with progress and a summary before sending. |
-| entry | `:::entry <command>` | A line to type in. ↩ runs the command with the text, which a view's own command gets as its last argument. The body is the hint shown while the line is empty. |
+| entry | `:::entry <command>` | A line to type in. Pressing ↩ runs the command with the typed text, which a view's own command receives as its last argument. The body is the hint shown while the line is empty. |
 | controls | `:::controls` | The view's own buttons, at the right of its header, one command per line. |
 | commands | `:::commands` | Defines the view's own commands, one `name: program arguments` per line. `name: confirm="Question?" program arguments` asks the user first. It draws nothing. |
 
@@ -57,76 +57,76 @@ Value: {transcript}
 
 ## Views on Home
 
-Home's tiles are views. attn ships three: `attn`, which holds the brand and what's new, `sessions` and `pull-requests`. A kept view is one that attn stores in the profile under a name, with every version. Only attn writes a kept view or one of its own, so when the user asks you to change what a view on Home shows, edit a copy and hand it back:
+Home's tiles are views. attn ships three built-in views: `attn` (brand and what's new), `sessions`, and `pull-requests`. A kept view is stored by attn in the profile under a name, with all its versions. Only attn writes a built-in or kept view. When the user asks you to change a view on Home, edit a copy and hand it back:
 
-1. `attn view export <view>` gives you a copy of its newest version. The view file's first line is the export's stamp: keep it.
-2. Edit the copy. `attn open <file.md>` shows it beside you, and `attn view read --path <file.md>` gives its problems and the values it shows now, because you cannot see the tile.
-3. `attn view edit <view> --from <dir> -m "<what changed>"` saves the copy as the view's next version, and every tile that shows the view draws it. attn refuses a copy with problems, or one exported before the newest version, and then saves nothing.
+1. Run `attn view export <view>` to get a copy of its latest version. Keep the export stamp on the view file's first line.
+2. Edit the copy. Run `attn open <file.md>` to show it beside your session, and run `attn view read --path <file.md>` to inspect its problems and current values, since you cannot see the tile.
+3. Run `attn view edit <view> --from <dir> -m "<what changed>"` to save the copy as the next view version. Every tile showing that view updates at once. attn refuses copies with problems or stale exports, saving nothing.
 
-`attn view restore <view>` undoes an edit, and `attn view fork <view> --name <name>` makes a copy with a name of its own. `attn view keep <file.md> --name <name>` keeps a view you wrote. `attn view show <view>` and `attn view hide <view>` put a view on Home or take it off. `attn view --help` lists every view command.
+`attn view restore <view>` undoes an edit, and `attn view fork <view> --name <name>` duplicates a view under a new name. `attn view keep <file.md> --name <name>` saves a view you wrote as a kept view. `attn view show <view>` and `attn view hide <view>` add a view to Home or remove it. `attn view --help` lists every `attn view` command.
 
 ## Where a view's values come from
 
-Each `:::data` part names one source. A `:::data` part without `as=` puts its values at the top of the view's data, and with `as=` they appear under that field. Two parts cannot use the same field. A store's values appear under the store's name. The `data` part's page lists the arguments.
+Each `:::data` part names one source. Without `as=`, a `:::data` part puts its values at the top level of the view's data. With `as=`, it puts them under that field. Two parts cannot use the same field. A store's values appear under the store's name. The `data` part's page lists the arguments.
 
 Opening a view runs nothing. The tile names each command of `run=` and `:::commands`, and waits until the user presses `r` to start them. When a command line or the script it names changes, attn stops that command and waits for the user again.
 
 attn's data sets, for `attn=`:
 
-- `sessions`: the profile's sessions. Its fields: `commands`, `empty`, `all_settled`, `settled` and `unreachable`; `asks`, rows as in `asks`; `turns` and `snoozed`, session rows; `groups`, each with `key`, `label` and `rows` of session rows. A session row has `id`, `name`, `harness`, `state`, `unknown_because`, `priority`, `offline`, `chief`, `activity`, `activity_at`, `activity_stale`, `turn_opened_at`, `snoozed_until` and `commands`.
-- `pull-requests`: the pull requests attn follows. Its fields: `commands`, `polling_off`, `rate_limited_until`, `empty`, `needing` and `review_count`; `yours`, pull request rows; `review`, one per repository, each with `id`, `repo`, `name`, `count`, `commands` and `rows` of pull request rows. A pull request row has `id`, `repo`, `number`, `title`, `url`, `author`, `heading`, `host`, `role`, `role_said`, `role_mark`, `updated`, `updated_said`, `approved`, `approved_mark`, `settled`, `ci`, `reason` and `commands`.
-- `asks`: the open asks, and those answered in the last day. Its fields: `commands`; `open`, `snoozed` and `answered`, ask rows. An ask row has `id`, `from`, `subject`, `session`, `to_chief`, `questions`, `created_at`, `snoozed_until`, `answered_at` and `commands`.
-- `seeds`: the open seeds. Its fields: `commands`; `groups`, each with `key`, `label` and `rows` of seed rows. A seed row has `id`, `slug`, `title`, `status`, `ready`, `pulse`, `pulse_at`, `bed`, `tender`, `part_of`, `since` and `commands`.
-- `app`: attn itself: its version and what is new. Its fields: `commands`, `name`, `tagline` and `version`; `whats_new`, one row with `id`, the release, `line` and `commands` until the user dismisses it for this release, then none.
+- `sessions`: the profile's sessions. Its fields: `commands`, `empty`, `all_settled`, `settled`, and `unreachable`. `asks` holds ask rows (as in `asks`). `turns` and `snoozed` hold session rows. `groups` holds groups with `key`, `label`, and `rows` of session rows. Each session row has `id`, `name`, `harness`, `state`, `unknown_because`, `priority`, `offline`, `chief`, `activity`, `activity_at`, `activity_stale`, `turn_opened_at`, `snoozed_until`, and `commands`.
+- `pull-requests`: the pull requests attn follows. Its fields: `commands`, `polling_off`, `rate_limited_until`, `empty`, `needing`, and `review_count`. `yours` holds pull request rows. `review` holds one entry per repository, each with `id`, `repo`, `name`, `count`, `commands`, and `rows` of pull request rows. Each pull request row has `id`, `repo`, `number`, `title`, `url`, `author`, `heading`, `host`, `role`, `role_said`, `role_mark`, `updated`, `updated_said`, `approved`, `approved_mark`, `settled`, `ci`, `reason`, and `commands`.
+- `asks`: the open asks, and those answered in the last day. Its fields: `commands`, plus `open`, `snoozed`, and `answered` holding ask rows. Each ask row has `id`, `from`, `subject`, `session`, `to_chief`, `questions`, `created_at`, `snoozed_until`, `answered_at`, and `commands`.
+- `seeds`: the open seeds. Its fields: `commands`, plus `groups` with `key`, `label`, and `rows` of seed rows. Each seed row has `id`, `slug`, `title`, `status`, `ready`, `pulse`, `pulse_at`, `bed`, `tender`, `part_of`, `since`, and `commands`.
+- `app`: attn itself: its version and what is new. Its fields: `commands`, `name`, `tagline`, and `version`. `whats_new` holds one row with `id` (the release), `line`, and `commands` until the user dismisses it for this release, then none.
 
-The types of a store's fields:
+Store field types:
 
 - `text`: text.
 - `number`: a number.
 - `yes-no`: yes or no.
 
-The formats, written `{field|format}`:
+Formats, written `{field|format}`:
 
 - `duration`: a number of seconds, drawn as a duration such as 1h 4m.
 - `ago`: an instant, drawn as how long ago it was, such as 4m ago, or how long until it comes, such as in 2h.
 
 ## Commands a view can run
 
-A row's `press:`, `controls:` and `group-controls:` slots, `:::controls` and `:::entry` name commands, such as `press: open`. One of attn's commands shows on a row only where the row's `commands` lists it.
+A row's `press:`, `controls:`, and `group-controls:` slots, along with `:::controls` and `:::entry`, name view commands (such as `press: open`). One of attn's view commands shows on a row only when the row's `commands` lists it.
 
-attn's commands:
+attn's view commands:
 
-- `open`: opens the row's session, ask, seed or pull request. It draws as an icon that shows while its row is under the pointer or highlighted.
-- `new-session`: starts a session; on a pull request's row, in a new worktree of its branch. It draws as an icon that shows while its row is under the pointer or highlighted.
-- `choose-harness`: picks the harness of a new session. It draws as an icon that shows while its row is under the pointer or highlighted.
-- `unsnooze`: brings a snoozed session back. It draws as an icon that always shows on its row.
-- `approve`: approves a pull request. It draws as an icon that shows while its row is under the pointer or highlighted.
-- `merge`: merges a pull request. It draws as an icon that shows while its row is under the pointer or highlighted. It asks "Merge PR #{number}?" first.
-- `mute`: mutes a pull request. It draws as an icon that shows while its row is under the pointer or highlighted.
-- `mute-author`: mutes a pull request's author. It draws as an icon that shows while its row is under the pointer or highlighted. Beside the icon it says `{author}`.
-- `mute-repo`: mutes a repository. It draws as an icon that always shows on its row.
-- `refresh`: fetches the data again. It draws as an icon that shows while its row is under the pointer or highlighted. In `:::controls` it draws as its icon alone.
-- `follow`: follows the next turn; a switch that shows on or off. It draws as a switch, "Take me to the next agent that needs you".
-- `settings`: opens Settings. It draws as an icon that shows while its row is under the pointer or highlighted. In `:::controls` it draws as its icon alone.
-- `whats-new`: shows what is new in attn. It draws as the words "What's new".
-- `dismiss-whats-new`: hides the line about what is new in attn until the next release. It draws as an icon that always shows on its row.
+- `open`: opens the row's session, ask, seed, or pull request. Draws as an icon shown while its row is under the pointer or highlighted.
+- `new-session`: starts a session. On a pull request row, starts it in a new worktree of that branch. Draws as an icon shown while its row is under the pointer or highlighted.
+- `choose-harness`: picks the harness of a new session. Draws as an icon shown while its row is under the pointer or highlighted.
+- `unsnooze`: brings a snoozed session back. Draws as an icon always shown on its row.
+- `approve`: approves a pull request. Draws as an icon shown while its row is under the pointer or highlighted.
+- `merge`: merges a pull request. Draws as an icon shown while its row is under the pointer or highlighted. Asks "Merge PR #{number}?" first.
+- `mute`: mutes a pull request. Draws as an icon shown while its row is under the pointer or highlighted.
+- `mute-author`: mutes a pull request's author. Draws as an icon shown while its row is under the pointer or highlighted. Shows `{author}` beside the icon.
+- `mute-repo`: mutes a repository. Draws as an icon always shown on its row.
+- `refresh`: fetches the data again. Draws as an icon shown while its row is under the pointer or highlighted. Draws as its icon alone in `:::controls`.
+- `follow`: turns following the next turn on or off. Draws as a switch labeled "Take me to the next agent that needs you".
+- `settings`: opens Settings. Draws as an icon shown while its row is under the pointer or highlighted. Draws as its icon alone in `:::controls`.
+- `whats-new`: shows what is new in attn. Draws as the words "What's new".
+- `dismiss-whats-new`: hides the line about what is new in attn until the next release. Draws as an icon always shown on its row.
 
-The commands of a view with a store, such as `press: toggle done` and `:::entry add text`:
+Store commands for a kept view with a store, such as `press: toggle done` and `:::entry add text`:
 
 - `add <field>`: adds an item with the typed text in the field.
 - `set <field> <value>`: sets the row's field to the value.
 - `toggle <field>`: switches the row's yes-no field.
 - `remove`: removes the row.
 
-A view defines its own commands in `:::commands`. Each is a program and its arguments, run on the view's machine in the view's folder and never through a shell. Fields such as `{id}` in its arguments take the values of the row whose control the user pressed, and each reaches the program as one argument, whatever characters it holds. `:::entry` gives it the typed text as its last argument. `confirm="Rerun {name}?"` before the program asks the user first. The command runs only once the user starts the view's commands with `r` on its tile, and its control shows while it runs, and whether it finished or failed. Each control outside a `::::one-by-one` shows the letter that runs it: the first letter of its command's name that the tile does not already use (j, k, r, e, s, f, x) and no command before it in the view took, so `rerun` is u. A row's control runs on the highlighted row, and a `:::controls` control from anywhere in the view. A `:::entry` outside `::::each` shows its letter the same way, and the letter puts the keyboard in its line, which Escape leaves. A view's own command cannot take the name of one of attn's commands or of a store's commands.
+A view defines its own commands in `:::commands`. Each command names a program and its arguments, which run on the view's machine in the view's folder without a shell. Fields such as `{id}` in the arguments take values from the pressed row, and each reaches the program as a single argument regardless of its characters. `:::entry` passes the typed text as the last argument. Putting `confirm="Rerun {name}?"` before the program asks the user to confirm first. A command runs only after the user starts the view's commands with `r` on the tile. Its control shows while the command runs, and then whether it succeeded or failed. Each control outside `::::one-by-one` shows a shortcut letter: the first letter of its command name that the tile does not reserve (j, k, r, e, s, f, x) and no earlier command in the view took, so `rerun` gets u. A row control's letter acts on the highlighted row, and a `:::controls` letter works from anywhere in the view. A `:::entry` outside `::::each` gets a letter the same way to focus its input line, and Escape leaves the line. A view's own command cannot reuse the name of one of attn's view commands or a store command.
 
-`attn view guide <part>` gives one part's page: its arguments, slots, keys, what it reports and an example.
+`attn view guide <part>` returns one part's page: its arguments, slots, keys, what it reports, and an example.
 
 ## markdown
 
 `prose`
 
-Prose, headings, links and code blocks, drawn as markdown.
+Prose, headings, links, and code blocks, drawn as markdown.
 
 ````markdown
 # Release checklist
@@ -142,9 +142,9 @@ attn open view.md
 
 `![label](file)`
 
-A picture or an audio clip, chosen by the file's type. It stands on a line of its own. A picture the view shows first, just above its title (a `#` heading), is the view's mark: it draws 64 points high beside the title and the prose under it, unless the title heads a list or an each.
+A picture or an audio clip, chosen by file type, on its own line. A picture placed first, right above the view's title (a `#` heading), acts as the view's mark. It draws 64 points high beside the title and its following prose, unless the title heads a list or an each.
 
-Keys: Space plays and pauses a clip, ⇧← and ⇧→ move it 5 s.
+Keys: Space plays or pauses a clip, and ⇧← and ⇧→ skip 5 s.
 
 ```markdown
 # The new icon
@@ -227,9 +227,9 @@ Arguments:
 
 - `<name>`: the name the answer is saved under. Required.
 
-Keys: e or ↩ writes, Escape leaves the text.
+Keys: e or ↩ edits, Escape leaves the field.
 
-Reports: the text, when it is not the `Value:` text.
+Reports: the text, when it differs from `Value:`.
 
 ```markdown
 :::question-text title
@@ -248,9 +248,9 @@ Arguments:
 
 - `<name>`: the name the answer is saved under. Required.
 
-Keys: ↩ chooses a file, or f in a `one-by-one` item; ⌫ removes it.
+Keys: ↩ chooses a file (f inside a `one-by-one` item), and ⌫ removes it.
 
-Reports: one entry per file, which tells how to save it.
+Reports: one entry per file, with the command to save it.
 
 ```markdown
 :::question-file screenshot
@@ -283,16 +283,16 @@ Names one source of the view's values. It draws nothing.
 
 Arguments:
 
-- `attn=<data set>`: one of attn's own data sets.
-- `run=<program and arguments>`: a program and its arguments that prints one JSON object. attn runs it in the view's folder, never through a shell. Name the program by its name, such as `gh`, or from the view's folder, such as `scripts/status.sh`; attn notices a change to the files in the view's folder that the line names.
-- `every=<duration>`: how often attn reruns `run`, such as 30s or 10m, and at most once a second. Without it, attn runs the command once each time the view is shown.
+- `attn=<data set>`: one of attn's data sets.
+- `run=<program and arguments>`: a program and its arguments that prints one JSON object. attn runs it in the view's folder without a shell. Give a command name such as `gh` or a path in the view's folder such as `scripts/status.sh`. attn detects changes to any files in the view's folder named on this line.
+- `every=<duration>`: how often attn reruns `run`, such as 30s or 10m (at most once a second). Without it, attn runs the command once each time the view is shown.
 - `file=<file>`: a JSON or JSON Lines file in the view's folder.
-- `store=<store>`: the name of a store: values a kept view owns, in lowercase letters, digits and dashes. Its body lists the store's fields, one `name: type` per line, each named in lowercase letters, digits and _, other than `id`, `created_at` and `updated_at`, which every item has. Its values appear under the store's name. A view keeps one store of its own. `store="view/set"` shows another kept view's store, takes no body, and its items change only from the view that keeps it.
+- `store=<store>`: the name of a store owned by a kept view (lowercase letters, digits, and dashes). Its body lists fields as `name: type`, one per line, using lowercase letters, digits, and _. Do not declare `id`, `created_at`, or `updated_at`, which every item already has. Values appear under the store's name, and a view can own one store. `store="view/set"` reads another kept view's store. It takes no body, and only the view that owns the store changes its items.
 - `as=<field>`: the field the values appear under.
 
 Keys: r reruns.
 
-It goes at the top level of a view, not inside a four-colon part.
+Goes at the top level of a view, not inside a four-colon part.
 
 ```markdown
 :::data attn="sessions"
@@ -353,17 +353,17 @@ Arguments:
 
 Slots:
 
-- `lead`: the mark at the start of the row. A state word, such as success, failure or pending, or an agent's state draws as a colored dot, and ✓ draws as a green check.
+- `lead`: the mark at the start of the row. A state word (such as success, failure, or pending) or an agent's state draws as a colored dot, and ✓ draws as a green check.
 - `title`: the row's main text.
 - `sub`: a second, quieter line.
-- `aside`: text at the end of the row. Each state word in it draws as a colored dot, and ✓ as a green check, as in `lead`.
-- `press`: the command a press on the row, or ↩ on it, runs.
+- `aside`: text at the end of the row. Each state word draws as a colored dot, and ✓ draws as a green check, as in `lead`.
+- `press`: the command run when pressing the row or pressing ↩ on it.
 - `controls`: the commands the row offers, separated by commas.
 - `empty`: what the list says when it has no items.
 - `group-aside`: text at the end of the heading above the list.
 - `group-controls`: the commands the heading above the list offers, separated by commas.
 
-Keys: j and k move, ↩ runs press, and a row control's letter runs it on the highlighted row.
+Keys: j and k move, ↩ runs press, and a row control's letter runs that control on the highlighted row.
 
 Reports: the row's answers.
 
@@ -429,7 +429,7 @@ Arguments:
 
 `::::each <items>`
 
-Its content once per item: prose, headings, media, questions and parts.
+Its content once per item: prose, headings, media, questions, and parts.
 
 Arguments:
 
@@ -462,9 +462,9 @@ Arguments:
 
 - `<items>`: the field that holds the items, or a .json or .jsonl file in the view's folder. Required.
 
-Keys: ↩ keeps and goes on, s skips, ← and → step; e writes, digits pick and f chooses a file in the item's questions.
+Keys: ↩ keeps and advances, s skips, ← and → step. Inside an item's questions, e edits, digits pick, and f chooses a file.
 
-Reports: each item's answers, and whether the user kept, changed or skipped it.
+Reports: each item's answers, and whether the user kept, changed, or skipped it.
 
 ```markdown
 # Pick the best take
@@ -484,13 +484,13 @@ Is this take good enough?
 
 `:::entry <command>`
 
-A line to type in. ↩ runs the command with the text, which a view's own command gets as its last argument. The body is the hint shown while the line is empty.
+A line to type in. Pressing ↩ runs the command with the typed text, which a view's own command receives as its last argument. The body is the hint shown while the line is empty.
 
 Arguments:
 
 - `<command>`: the command and its arguments. Required.
 
-Keys: its letter types into it, ↩ runs, Escape leaves it.
+Keys: its shortcut letter focuses the line, ↩ runs, and Escape leaves it.
 
 ```markdown
 :::commands
@@ -510,7 +510,7 @@ The view's own buttons, at the right of its header, one command per line.
 
 Keys: each control's letter.
 
-It goes at the top level of a view, not inside a four-colon part.
+Goes at the top level of a view, not inside a four-colon part.
 
 ```markdown
 :::controls
@@ -525,7 +525,7 @@ follow
 
 Defines the view's own commands, one `name: program arguments` per line. `name: confirm="Question?" program arguments` asks the user first. It draws nothing.
 
-It goes at the top level of a view, not inside a four-colon part.
+Goes at the top level of a view, not inside a four-colon part.
 
 ```markdown
 :::data run="scripts/main-status.sh" every="30s"

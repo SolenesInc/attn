@@ -2,12 +2,12 @@
 groups:
   - name: view
     usage: "<command>"
-    summary: "keep, change, duplicate, hide or show a view"
+    summary: "keep, change, duplicate, hide, or show a view"
     map:
       rows:
-        - {need: "Show the user a view to check, choose or watch things in, or change, duplicate or hide a view on Home", tools: [view_guide, view_export, view_edit]}
+        - {need: "Show the user a view to check, choose, or watch things, or change, duplicate, or hide a view on Home", tools: [view_guide, view_export, view_edit]}
     doc: |
-      A view is a folder with a view file and the files that view file names; attn draws it in a tile. `view_guide` says how to write one and how to change a view on Home. A kept view is one attn stores in your profile under a name, with every version. attn's own views, `sessions`, `pull-requests` and `attn`, are views too, and an edit keeps an override of one. Only attn writes a kept view: export a copy with `view_export`, edit the copy, and save it with `view_edit`. A kept view with `:::data store=` also keeps items, which the user changes in its tile and you change with `view_data_list`, `view_data_add`, `view_data_set` and `view_data_remove`. With the experimental setting views_enabled on.
+      A view is a folder containing a view file and the files it names. attn draws it in a tile. `view_guide` explains how to write a view and how to change one on Home. A kept view is stored by attn in your profile under a name, with all its versions. Built-in views (`sessions`, `pull-requests`, and `attn`) are views too, and editing one saves an override. Only attn writes a kept view: export a copy with `view_export`, edit the copy, and save it with `view_edit`. A kept view with `:::data store=` also owns a store of items that the user edits in its tile and you manage with `view_data_list`, `view_data_add`, `view_data_set`, and `view_data_remove`. Requires the experimental setting `views_enabled`.
     flags:
       - {name: session, placeholder: "<id>", doc: "the session asking (defaults to the current session)"}
     sections:
@@ -21,9 +21,9 @@ groups:
         commands: [view data list, view data add, view data set, view data remove]
 
   - name: view data
-    summary: read and change the items a kept view's store holds
+    summary: read and change items in a kept view's store
     doc: |
-      A kept view with `:::data store="<set>"` keeps items in that store. The user adds, changes and removes them in the view's tile; these commands do the same, and every tile that shows the store follows at once. Each move has its own --help.
+      A kept view with `:::data store="<set>"` owns a store of items. The user adds, changes, and removes items in the view's tile. These commands do the same, and every tile showing the store updates at once. Each command has its own `--help`.
 
 commands:
   - name: view guide
@@ -33,24 +33,24 @@ commands:
     effect: read
     upfront: true
     doc: |
-      Gives the view language's guide: when to write a view, its parts in one line each, an example, how to change a view on Home, where a view's values come from and the commands it can run. With `part`, gives that part's page instead: its arguments, slots, keys, what it reports and an example.
+      Returns the view language guide: when to write a view, a one-line summary of each part, an example, how to change a view on Home, where a view's values come from, and the commands it can run. With `part`, returns that part's page instead: its arguments, slots, keys, what it reports, and an example.
     args:
       - {name: part, type: name, cli: pos, placeholder: "<part>", doc: "one part, such as list"}
     errors:
-      - {code: not_found, fix: "Name a part that the guide's table of parts lists."}
+      - {code: not_found, fix: "Name a part listed in the guide's table of parts."}
 
   - name: view list
-    summary: list the views of this profile and where each is shown
+    summary: list this profile's views and where each is shown
     runs: home
     grant: full
     effect: read
     doc: |
-      Lists attn's own views and the views this profile keeps, each with its newest version and the desktops that show it. One of attn's own views has a version once it is edited. With `view`, lists that view alone, with every version: its number, what changed, the version it restored, and when it was saved.
+      Lists built-in views and this profile's kept views, each with its latest version and the desktops showing it. A built-in view has a version only after it is edited. With `view`, lists every version of that view: its number, what changed, the version it restored, and when it was saved.
     args:
-      - {name: view, type: name, cli: pos, doc: "one view, listed with every version"}
+      - {name: view, type: name, cli: pos, doc: "one view, to list all its versions"}
     result: ViewListResult
     errors:
-      - {code: not_found, fix: "Name a view that view_list lists."}
+      - {code: not_found, fix: "Name a view listed by view_list."}
 
   - name: view read
     summary: read a view as the daemon sees it now
@@ -59,49 +59,49 @@ commands:
     effect: read
     upfront: true
     doc: |
-      Reads a view by its name, one of attn's own or a kept one, or a view file by its `path`, as the daemon checks it now: the view file's text, its problems, its sources with the values they hold now and when they were read, and its commands with whether the user started them. It runs nothing.
+      Reads a built-in or kept view by `view` name, or a view file by `path`, as the daemon checks it now. Returns the view file's text, its problems, its sources (with current values and read times), and its commands (with whether the user started them). Runs nothing.
     args:
       - {name: view, type: name, cli: pos, one_of: target, doc: "a view's name"}
       - {name: path, type: path, cli: "--path", one_of: target, placeholder: "<file.md>", doc: "a view file"}
     result: ViewReadResult
     errors:
       - {code: no_target, usage: true, fix: "Pass {view} or {path}."}
-      - {code: not_found, fix: "Name a view that view_list lists."}
+      - {code: not_found, fix: "Name a view listed by view_list."}
 
   - name: view export
-    summary: give a copy of a view to edit
+    summary: export a copy of a view to edit
     runs: home
     grant: full
     effect: read
     doc: |
-      Gives the newest version of a view to edit, one of attn's own or a kept one, in the current language. One of attn's own views that was never edited exports as version 1, what attn ships. The tool answers with the text of each file and writes nothing; the CLI writes the files to the folder `to`, ./<view> by default. It writes nothing, and names each differing file, when a file there holds other text than the export, so an export never replaces an edit; the view file's first line does not count. The view file's first line is the export's stamp: keep it, edit the copy, try it with `open`, then save it with `view_edit`. Files that are not text, such as a clip, are listed in `kept` by name; an edit keeps each one its folder does not replace.
+      Exports the latest version of a built-in or kept view in the current view language. An unedited built-in view exports as version 1 (what attn ships). The tool returns each file's text and writes nothing. The CLI writes the files to `to` (`./<view>` by default). If a file there differs from the export (ignoring the view file's first line), the CLI writes nothing and names each differing file so an export never overwrites an edit. Keep the view file's first line (the export stamp), edit the copy, preview it with `open`, and save it with `view_edit`. Binary files, such as clips, appear by name in `kept`. An edit keeps any binary file its folder does not replace.
     args:
       - {name: view, type: name, required: true, cli: pos}
-      - {name: to, type: path, cli: "--to", cli_only: true, placeholder: "<dir>", doc: "the folder to write, ./<view> by default"}
+      - {name: to, type: path, cli: "--to", cli_only: true, placeholder: "<dir>", doc: "folder to write to (./<view> by default)"}
     result: ViewExportResult
     errors:
-      - {code: not_found, fix: "Name a view that view_list lists."}
+      - {code: not_found, fix: "Name a view listed by view_list."}
 
   - name: view keep
-    summary: keep a view you made under a name
+    summary: save a view under a name
     runs: home
     grant: full
     effect: act
     doc: |
-      Keeps the view at `path` (its view file, or the folder that holds view.md) in this profile as `name`, version 1. attn keeps the view file and the files it names inside its folder: its file= sources, the files its commands run and the pictures and clips it shows by name, up to 4 MiB together. Files only a source's rows name are not kept. Its commands run on the machine you keep it from; a view that runs no command is held by the home, so it shows while every other machine is off. A view with problems is refused, with each problem and its line.
+      Saves the view at `path` (a view file or a folder containing `view.md`) as a kept view in this profile under `name`, version 1. attn stores the view file and the files it names inside its folder (`file=` sources, files its commands run, and named pictures and clips), up to 4 MiB total. Files named only by a source's rows are not stored. Commands run on the machine you keep the view from. A view with no commands is held by the home, so it draws even while other machines are off. A view with problems is refused, listing each problem and its line.
     args:
-      - {name: path, type: path, required: true, cli: pos, placeholder: "<view.md|dir>", doc: "the view file, or the folder that holds view.md"}
-      - {name: name, type: name, required: true, cli: "--name", placeholder: "<name>", doc: "the kept view's name: lowercase letters, digits and dashes"}
-      - {name: note, type: text, cli: "-m", placeholder: '"<what it is>"', doc: "what the first version is, saved with it"}
+      - {name: path, type: path, required: true, cli: pos, placeholder: "<view.md|dir>", doc: "the view file, or the folder containing view.md"}
+      - {name: name, type: name, required: true, cli: "--name", placeholder: "<name>", doc: "the kept view's name: lowercase letters, digits, and dashes"}
+      - {name: note, type: text, cli: "-m", placeholder: '"<what it is>"', doc: "description saved with version 1"}
     result: ViewKeepResult
     receipt: [view, version]
     errors:
-      - {code: bad_name, fix: "Name it with lowercase letters, digits and dashes, starting with a letter."}
-      - {code: built_in, fix: "Give the view a name other than attn, sessions or pull-requests."}
-      - {code: exists, fix: "Pick another {name}, or save a change to the kept view with view_export and view_edit."}
-      - {code: has_problems, fix: "Correct each line, then call view_keep again. Nothing was kept."}
+      - {code: bad_name, fix: "Use lowercase letters, digits, and dashes, starting with a letter."}
+      - {code: built_in, fix: "Choose a name other than attn, sessions, or pull-requests."}
+      - {code: exists, fix: "Pick another {name}, or update the kept view with view_export and view_edit."}
+      - {code: has_problems, fix: "Fix each listed line, then call view_keep again. Nothing was kept."}
       - {code: other_view, fix: "Save an export with view_edit, or remove its first line to keep it as a new view."}
-      - {code: too_large, fix: "Keep large files out of the view's folder, or name them from a source's rows."}
+      - {code: too_large, fix: "Keep large files out of the view's folder, or reference them from a source's rows."}
 
   - name: view edit
     summary: save an edited export as the view's next version
@@ -109,20 +109,20 @@ commands:
     grant: full
     effect: act
     doc: |
-      Saves the folder `from`, which holds an export of the view with its first-line stamp, as the view's next version, with `note` saying what changed. The first edit of one of attn's own views saves what attn shipped as version 1 and the edit as version 2; from then on the view no longer follows attn's changes, until `view_restore` with `original`. attn refuses an export of an older version, because the view changed since: export again into another folder and reapply your change. It refuses a view with problems, with each problem and its line. Nothing is saved when it refuses. A version that adds the view's first command runs it on the machine you edit from, one that takes every command away hands the view to the home, and otherwise its commands stay on their machine; attn's own views are always held by the home.
+      Saves the edited export in `from` (with its first-line stamp intact) as the view's next version, with `note` describing what changed. The first edit of a built-in view saves what attn shipped as version 1 and your edit as version 2. After that, the view stops following attn's updates until you call `view_restore` with `original`. attn refuses stale exports from older versions (export again into another folder and reapply your change) and views with problems (listing each problem and its line). Nothing is saved on refusal. A version that adds a view's first command runs on the machine you edit from, and a version that removes all commands hands the view to the home. Otherwise, commands stay on their existing machine. Built-in views are always held by the home.
     args:
       - {name: view, type: name, required: true, cli: pos}
-      - {name: from, type: path, required: true, cli: "--from", placeholder: "<dir>", doc: "the folder that holds the edited export, or its view file"}
-      - {name: note, type: text, cli: "-m", placeholder: '"<what changed>"', doc: "what changed, saved with the version"}
+      - {name: from, type: path, required: true, cli: "--from", placeholder: "<dir>", doc: "the folder holding the edited export, or its view file"}
+      - {name: note, type: text, cli: "-m", placeholder: '"<what changed>"', doc: "summary of what changed, saved with the version"}
     result: ViewEditResult
     receipt: [view, version, previous_version]
     errors:
-      - {code: not_found, fix: "Name a view that view_list lists."}
-      - {code: not_stamped, fix: "Export the view with view_export, edit that copy and keep its first line."}
-      - {code: other_view, fix: "Save the folder as the view its first line names, or export {view} and reapply your change."}
+      - {code: not_found, fix: "Name a view listed by view_list."}
+      - {code: not_stamped, fix: "Export the view with view_export, edit that copy, and keep its first line."}
+      - {code: other_view, fix: "Save the folder as the view named in its first line, or export {view} and reapply your change."}
       - {code: stale_export, fix: "Export again into another folder and reapply your change. Nothing was saved."}
-      - {code: has_problems, fix: "Correct each line, then call view_edit again. Nothing was saved."}
-      - {code: too_large, fix: "Keep large files out of the view's folder, or name them from a source's rows."}
+      - {code: has_problems, fix: "Fix each listed line, then call view_edit again. Nothing was saved."}
+      - {code: too_large, fix: "Keep large files out of the view's folder, or reference them from a source's rows."}
 
   - name: view restore
     summary: save an earlier version as the view's next version
@@ -130,17 +130,17 @@ commands:
     grant: full
     effect: act
     doc: |
-      Saves `version` of a view, the one before the newest by default, as its newest version. A restore is a version like any other, so it can be undone, and an export taken before it is stale. Its commands run where an edit's would, with you as the one who saves it. With `original`, one of attn's own views drops its edits and shows what attn ships again, following attn's changes; its versions are gone.
+      Saves `version` of a view (the previous version by default) as a new version. Because a restore creates a new version, it can be undone, and exports taken before it become stale. Its commands run where `view_edit` would run them, as if you saved it from your machine. With `original`, a built-in view drops all its versions and follows what attn ships again.
     args:
       - {name: view, type: name, required: true, cli: pos}
-      - {name: version, type: version, cli: pos, doc: "the version to restore; view_list with the view's name lists them"}
-      - {name: original, type: bool, cli: "--original", doc: "drop the edits of one of attn's own views"}
+      - {name: version, type: version, cli: pos, doc: "the version to restore (view_list with the view's name lists versions)"}
+      - {name: original, type: bool, cli: "--original", doc: "drop edits to a built-in view and follow what attn ships again"}
     result: ViewRestoreResult
     receipt: [view, version, restored_from, original]
     errors:
-      - {code: not_found, fix: "Name a view and one of its versions that view_list lists."}
-      - {code: not_built_in, fix: "Restore one of the view's versions; only attn's own views have an original."}
-      - {code: stale_export, fix: "The view changed while restoring; call view_restore again."}
+      - {code: not_found, fix: "Name a view and version listed by view_list."}
+      - {code: not_built_in, fix: "Restore one of the view's versions. Only built-in views have an original."}
+      - {code: stale_export, fix: "The view changed while restoring. Call view_restore again."}
 
   - name: view fork
     summary: duplicate a view under another name
@@ -148,16 +148,16 @@ commands:
     grant: full
     effect: act
     doc: |
-      Keeps a copy of the newest version of a view, one of attn's own or a kept one, as a second view named `name`, version 1, with its own versions. The original is untouched. The copy's commands run on the same machine, and a copy of a view that runs nothing is held by the home too.
+      Copies the latest version of a built-in or kept view into a new kept view named `name` at version 1, with its own version history. The original is untouched. The copy's commands run on the same machine as the original, and a copy with no commands is held by the home.
     args:
       - {name: view, type: name, required: true, cli: pos}
       - {name: name, type: name, required: true, cli: "--name", placeholder: "<name>", doc: "the new view's name"}
     result: ViewForkResult
     receipt: [view, from, version]
     errors:
-      - {code: not_found, fix: "Name a view that view_list lists."}
-      - {code: built_in, fix: "Give the copy a name other than attn, sessions or pull-requests."}
-      - {code: bad_name, fix: "Name it with lowercase letters, digits and dashes, starting with a letter."}
+      - {code: not_found, fix: "Name a view listed by view_list."}
+      - {code: built_in, fix: "Choose a name other than attn, sessions, or pull-requests."}
+      - {code: bad_name, fix: "Use lowercase letters, digits, and dashes, starting with a letter."}
       - {code: exists, fix: "Pick another {name}."}
 
   - name: view delete
@@ -166,13 +166,13 @@ commands:
     grant: full
     effect: act
     doc: |
-      Removes a kept view for good, with every version, its store's items and what the user started and answered in it, and closes every tile that shows it. The result lists each store it deleted and how many items it held; take the items out first with `view_data_list` if you need them. attn's own views cannot be deleted; hide them with `view_hide`.
+      Permanently deletes a kept view, all its versions, its store items, and the user's started commands and answers, and closes every tile showing it. The result lists each deleted store and its item count. Read items first with `view_data_list` if you need them. Built-in views cannot be deleted. Hide them with `view_hide` instead.
     args:
       - {name: view, type: name, required: true, cli: pos}
     result: ViewDeleteResult
     receipt: [view, closed]
     errors:
-      - {code: not_found, fix: "Name a view that view_list lists."}
+      - {code: not_found, fix: "Name a view listed by view_list."}
       - {code: built_in, fix: "Take it off Home with view_hide instead."}
 
   - name: view show
@@ -181,14 +181,14 @@ commands:
     grant: full
     effect: act
     doc: |
-      Puts a kept view, or one of attn's own, on the Home desktop, or on `desktop`, at the end of its row. A desktop that already shows the view keeps it where it is.
+      Puts a built-in or kept view on the Home desktop, or on `desktop`, at the end of its row. If that desktop already shows the view, it stays where it is.
     args:
       - {name: view, type: name, required: true, cli: pos}
-      - {name: desktop, type: desktop, cli: "--desktop", doc: "the desktop: its shortcut digit, its name or its id (Home by default)"}
+      - {name: desktop, type: desktop, cli: "--desktop", doc: "target desktop: its shortcut digit, name, or id (Home by default)"}
     result: ViewShowResult
     receipt: [view, desktop_id, tile_id, added]
     errors:
-      - {code: not_found, fix: "Name a view that view_list lists, and a desktop of your profile."}
+      - {code: not_found, fix: "Name a view listed by view_list and a desktop in your profile."}
 
   - name: view hide
     summary: take a view off Home or another desktop
@@ -196,29 +196,29 @@ commands:
     grant: full
     effect: act
     doc: |
-      Takes every tile that shows the view off the Home desktop, or off `desktop`. The view stays; `view_show` puts it back.
+      Removes every tile showing the view from the Home desktop, or from `desktop`. The view itself is kept. Use `view_show` to put it back.
     args:
       - {name: view, type: name, required: true, cli: pos}
-      - {name: desktop, type: desktop, cli: "--desktop", doc: "the desktop: its shortcut digit, its name or its id (Home by default)"}
+      - {name: desktop, type: desktop, cli: "--desktop", doc: "target desktop: its shortcut digit, name, or id (Home by default)"}
     result: ViewHideResult
     receipt: [view, desktop_id, removed]
     errors:
-      - {code: not_found, fix: "Name a view that view_list lists, and a desktop of your profile."}
+      - {code: not_found, fix: "Name a view listed by view_list and a desktop in your profile."}
 
   - name: view data list
-    summary: read the items a kept view's store holds
+    summary: list items in a kept view's store
     runs: home
     grant: full
     effect: read
     doc: |
-      Lists the items of the store `set` that the kept view `view` declares with `:::data store=`, oldest first. Each item is its `id` and the fields the view's newest version declares; a field an edit removed is kept but not listed.
+      Lists the items in store `set` declared by kept view `view` with `:::data store=`, oldest first. Each item includes its `id` and the fields declared by the view's latest version. Fields removed in an edit are kept in storage but omitted here.
     args:
       - {name: view, type: name, required: true, cli: pos}
-      - {name: set, type: name, required: true, cli: pos, placeholder: "<set>", doc: "the store's name, as the view's :::data store= names it"}
+      - {name: set, type: name, required: true, cli: pos, placeholder: "<set>", doc: "the store's name from the view's :::data store="}
     result: ViewDataListResult
     errors:
-      - {code: not_found, fix: "Name a view that view_list lists, and a store its view file declares."}
-      - {code: built_in, fix: "attn's own views keep no store."}
+      - {code: not_found, fix: "Name a view listed by view_list and a store declared in its view file."}
+      - {code: built_in, fix: "Built-in views do not have stores."}
 
   - name: view data add
     summary: add an item to a kept view's store
@@ -226,17 +226,17 @@ commands:
     grant: full
     effect: act
     doc: |
-      Adds `item` to the store `set` of the kept view `view`, and every tile that shows the store shows it at once. `item` holds fields the view declares, each of its type: text, a number, or true or false for yes-no; a field left out takes its type's empty value. attn gives the item its `id`.
+      Adds `item` to store `set` of kept view `view`, updating every tile showing the store at once. Include only fields the view declares, matching each field's type: text, a number, or true or false for yes-no. Omitted fields take their type's empty value. attn assigns the item's `id`.
     args:
       - {name: view, type: name, required: true, cli: pos}
-      - {name: set, type: name, required: true, cli: pos, placeholder: "<set>", doc: "the store's name, as the view's :::data store= names it"}
+      - {name: set, type: name, required: true, cli: pos, placeholder: "<set>", doc: "the store's name from the view's :::data store="}
       - {name: item, type: view_item, required: true, cli: "--item", doc: "the item's fields, a JSON object such as {\"text\": \"review oven #91\"}"}
     result: ViewDataAddResult
     receipt: [view, set, item]
     errors:
-      - {code: not_found, fix: "Name a view that view_list lists, and a store its view file declares."}
-      - {code: built_in, fix: "attn's own views keep no store."}
-      - {code: bad_item, fix: "Give only fields the store declares, each of its type; view_read shows the view file."}
+      - {code: not_found, fix: "Name a view listed by view_list and a store declared in its view file."}
+      - {code: built_in, fix: "Built-in views do not have stores."}
+      - {code: bad_item, fix: "Pass only fields the store declares, each with its declared type. Call view_read to see the view file."}
 
   - name: view data set
     summary: change fields of an item in a kept view's store
@@ -244,18 +244,18 @@ commands:
     grant: full
     effect: act
     doc: |
-      Sets the fields `item` holds on the item `id` of the store `set` of the kept view `view`, and leaves its other fields as they are. Each field is one the view declares, of its type.
+      Updates the fields in `item` on item `id` in store `set` of kept view `view`, leaving all other fields unchanged. Each field must be declared by the view with a matching type.
     args:
       - {name: view, type: name, required: true, cli: pos}
-      - {name: set, type: name, required: true, cli: pos, placeholder: "<set>", doc: "the store's name, as the view's :::data store= names it"}
-      - {name: id, type: name, required: true, cli: pos, placeholder: "<id>", doc: "the item's id, as view_data_list lists it"}
+      - {name: set, type: name, required: true, cli: pos, placeholder: "<set>", doc: "the store's name from the view's :::data store="}
+      - {name: id, type: name, required: true, cli: pos, placeholder: "<id>", doc: "the item's id from view_data_list"}
       - {name: item, type: view_item, required: true, cli: "--item", doc: "the fields to set, a JSON object such as {\"done\": true}"}
     result: ViewDataSetResult
     receipt: [view, set, item]
     errors:
-      - {code: not_found, fix: "Name a view, a store and an item that view_data_list lists."}
-      - {code: built_in, fix: "attn's own views keep no store."}
-      - {code: bad_item, fix: "Give only fields the store declares, each of its type; view_read shows the view file."}
+      - {code: not_found, fix: "Name a view, a store, and an item listed by view_data_list."}
+      - {code: built_in, fix: "Built-in views do not have stores."}
+      - {code: bad_item, fix: "Pass only fields the store declares, each with its declared type. Call view_read to see the view file."}
 
   - name: view data remove
     summary: remove an item from a kept view's store
@@ -263,13 +263,13 @@ commands:
     grant: full
     effect: act
     doc: |
-      Removes the item `id` from the store `set` of the kept view `view`.
+      Removes item `id` from store `set` of kept view `view`.
     args:
       - {name: view, type: name, required: true, cli: pos}
-      - {name: set, type: name, required: true, cli: pos, placeholder: "<set>", doc: "the store's name, as the view's :::data store= names it"}
-      - {name: id, type: name, required: true, cli: pos, placeholder: "<id>", doc: "the item's id, as view_data_list lists it"}
+      - {name: set, type: name, required: true, cli: pos, placeholder: "<set>", doc: "the store's name from the view's :::data store="}
+      - {name: id, type: name, required: true, cli: pos, placeholder: "<id>", doc: "the item's id from view_data_list"}
     result: ViewDataRemoveResult
     receipt: [view, set, id]
     errors:
-      - {code: not_found, fix: "Name a view, a store and an item that view_data_list lists."}
-      - {code: built_in, fix: "attn's own views keep no store."}
+      - {code: not_found, fix: "Name a view, a store, and an item listed by view_data_list."}
+      - {code: built_in, fix: "Built-in views do not have stores."}
