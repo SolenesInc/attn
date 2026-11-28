@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Home view rows no longer open when clicked",
+  "at": "2026-11-28T19:05:35.427Z",
+  "detail": "At 3a5d7597 the new Home built-in views show Sessions, asks and pull request rows, but clicking their row does nothing. The shipped rows declare press: open and the generic renderer checks availability without attaching a row press handler (native/crates/attn-app/src/view/draw.rs:762). The previous Home rows had pointer handlers, and Enter is still routed separately. Wire the row-scoped open action into the row press and verify pointer and keyboard behavior with isolated fixtures. Two readers confirmed the code path. Runtime check pending.\n"
+}
