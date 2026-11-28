@@ -47,11 +47,18 @@ func (d *Daemon) settleAskTerminals() {
 	}
 }
 
+// endHeldShell closes a held shell's session. On a machine it cannot reach, it closes the record alone, as removing
+// that machine does, and the machine's next copy of the home prunes the runtime.
 func (d *Daemon) endHeldShell(binding store.TerminalBinding, reason string) error {
 	if !d.closeTerminal(binding.SessionID, binding.TerminalID) {
 		return nil
 	}
-	closing, err := d.beginSessionClose(binding.SessionID, store.SessionClose{By: who.Attn(), Reason: reason}, nil)
+	closed := store.SessionClose{By: who.Attn(), Reason: reason}
+	if d.unreachableSessionHost(binding.SessionID) != "" {
+		_, err := d.closeSessionRecord(binding.SessionID, closed)
+		return err
+	}
+	closing, err := d.beginSessionClose(binding.SessionID, closed, nil)
 	if err != nil {
 		return err
 	}

@@ -54,7 +54,8 @@ shortcut gives the keyboard back to the checks, and a click on another control
 gives it to that control. A click on the shell, or Tab onto it, takes it again.
 When the fix's command finishes cleanly, the checks run again. The shell closes
 once its check passes. A move that starts closes every fix shell, also one
-under the checks of another machine, so a moved home never holds one.
+under the checks of another machine or on a machine the home cannot reach, so
+a moved home never holds one.
 **Close terminal** and **Cancel** end the shell, also while it is still
 starting. Closing Settings keeps it under its check.
 

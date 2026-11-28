@@ -937,8 +937,12 @@ func TestAFailedChecksFixIsTypedInAShellOnTheTargetThatTheCheckHoldsUntilItPasse
 	}
 	spare := testworld.NewStack(t)
 	spare.Vars = append(spare.Vars, "SHELL=/bin/bash")
+	pair.SSH.Use(spare.World)
 	spare.Start()
-	spareHost := pair.Enroll("spare", "spare", spare)
+	requireStdout(t, spare.Attn("settings", "set", "remote_home_enabled", "true"), "true")
+	mark := pair.App.EventCount()
+	requireStdout(t, spare.Attn("enrollment", "join", "--name", "spare", "oldhome"), "dial:       oldhome (bridged)")
+	spareHost := outpostStateSince(pair.App, "spare", protocol.OutpostStateConnected, mark).ID
 	onSpare := home.Spawn(pair.App, fakeagent.Harness(protocol.SessionAgentShell), spare.Path("fix"), func(m *protocol.SpawnSessionMessage) {
 		m.Host = protocol.Ptr(spareHost)
 		m.Cwd = "~"
@@ -962,6 +966,9 @@ func TestAFailedChecksFixIsTypedInAShellOnTheTargetThatTheCheckHoldsUntilItPasse
 	setLinger("no")
 	check()
 	fixed, _ := openFix("fixed-elsewhere")
+	mark = pair.App.EventCount()
+	spare.Stop()
+	outpostReachSince(pair.App, mark, "spare", protocol.OutpostReachUnreachable)
 	setLinger("yes")
 	if move := homeMoveJSON(t, home, "move", "outpost", "--via", "oldhome"); move.Step != "committed" {
 		t.Fatalf("the move once linger is on: %s", describeMove(move))
@@ -975,6 +982,9 @@ func TestAFailedChecksFixIsTypedInAShellOnTheTargetThatTheCheckHoldsUntilItPasse
 	moved := outpost.App()
 	if slices.ContainsFunc(moved.Initial.Sessions, func(s protocol.Session) bool { return string(s.ID) == fixed }) {
 		t.Fatalf("the new home has the shell whose check passed on the move's own check run")
+	}
+	if slices.ContainsFunc(moved.Initial.Sessions, func(s protocol.Session) bool { return string(s.ID) == onSpare }) {
+		t.Fatalf("the new home has the fix shell on spare, which was unreachable when the move started")
 	}
 	if slices.ContainsFunc(moved.Initial.TerminalBindings, func(b protocol.TerminalBinding) bool { return b.MoveCheck != nil }) {
 		t.Fatalf("the new home holds a move check's binding: %+v", moved.Initial.TerminalBindings)
