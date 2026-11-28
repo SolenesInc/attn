@@ -168,6 +168,7 @@ var CommandMeta = map[string]CommandMetadata{
 	protocol.CmdSendersGet:                 commandMetadata(false, false),
 	protocol.CmdSenderPairDecide:           commandMetadata(false, true),
 	protocol.CmdSpawnSession:               commandMetadata(true, true),
+	protocol.CmdRetryLaunch:                commandMetadata(true, true),
 	protocol.CmdAttachSession:              commandMetadata(true, true),
 	protocol.CmdDetachSession:              commandMetadata(true, true),
 	protocol.CmdGetKittyImage:              commandMetadata(false, true),

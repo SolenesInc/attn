@@ -330,7 +330,7 @@ func (d *Daemon) delegateOperationProtected(protection foregroundCleanupProtecti
 		return nil, err
 	}
 	if builtin.Has(agent) {
-		if err := d.requireCatalogAgent(protocol.Deref(msg.Host), agent, "", true); err != nil {
+		if err := d.requireCatalogAgent(context.Background(), protocol.Deref(msg.Host), agent, "", true); err != nil {
 			return nil, err
 		}
 	}

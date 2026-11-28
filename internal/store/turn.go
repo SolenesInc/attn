@@ -103,6 +103,28 @@ func (s *Store) turnStampsLocked(id protocol.SessionID) TurnStamps {
 	}
 }
 
+// SetTurn records the turn of a session that no monitor on this machine watches.
+func (s *Store) SetTurn(id protocol.SessionID, openedAt, settledAt time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.db == nil {
+		stamps := s.turnStamps[id]
+		stamps.OpenedAt, stamps.SettledAt = openedAt, settledAt
+		s.setTurnStampsLocked(id, stamps)
+		return true
+	}
+	result, err := s.db.Exec(`INSERT INTO session_runtime (session_id, turn_opened_at, turn_settled_at, home_id, agent)
+		SELECT ?, ?, ?, copied_from, agent FROM sessions WHERE id = ? AND closed_at = ''
+		ON CONFLICT (session_id) DO UPDATE SET turn_opened_at = excluded.turn_opened_at, turn_settled_at = excluded.turn_settled_at`,
+		id, turnStamp(openedAt), turnStamp(settledAt), id)
+	if err != nil {
+		log.Printf("[store] SetTurn: session=%s: %v", id, err)
+		return false
+	}
+	changed, err := result.RowsAffected()
+	return err == nil && changed > 0
+}
+
 func (s *Store) setTurnStampsLocked(id protocol.SessionID, stamps TurnStamps) {
 	if s.turnStamps == nil {
 		s.turnStamps = make(map[protocol.SessionID]TurnStamps)

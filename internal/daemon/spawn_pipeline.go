@@ -36,6 +36,7 @@ type internalSpawnPolicy struct {
 	fromLedger             bool
 	startsLaunching        bool
 	onlyIfHidden           bool
+	resumesLaunch          bool
 	// The client that asked; it gets the placement as its own answer before any broadcast of it.
 	requester *wsClient
 }
@@ -60,6 +61,8 @@ type spawnRequest struct {
 	lifetime        harness.Lifetime
 	terminal        harness.TerminalID
 	addsTerminal    bool
+	startsSession   bool
+	launch          *spawnLaunch
 }
 
 type spawnPlan struct {
@@ -112,7 +115,7 @@ func (d *Daemon) validateSpawnPrelock(msg *protocol.SpawnSessionMessage, policy 
 	if agent == "" {
 		return nil, &spawnRejection{err: fmt.Errorf("spawn_session names no agent: name %s", d.harnessChoices())}
 	}
-	startsSession := policy.fromLedger || d.store.Get(msg.ID) == nil
+	startsSession := policy.fromLedger || policy.resumesLaunch || d.store.Get(msg.ID) == nil
 	if hasPluginDriver {
 		agent = pluginDriver.Agent
 	} else if requestedAgent != "" && requestedAgent != protocol.AgentShellValue && (!d.knowsHarness(requestedAgent) || startsSession && !d.offered(requestedAgent)) {
@@ -132,15 +135,6 @@ func (d *Daemon) validateSpawnPrelock(msg *protocol.SpawnSessionMessage, policy 
 		}
 		if !d.outpostsEnabled() {
 			return nil, &spawnRejection{err: errors.New("outposts_enabled is off; remote terminals need it on")}
-		}
-		if _, _, err := d.outpostConn(host); err != nil {
-			return nil, &spawnRejection{err: err}
-		}
-	}
-	if !isShell && (protocol.Deref(msg.Host) != "" || !hasPluginDriver) {
-		explicit := strings.TrimSpace(protocol.Deref(msg.Executable))
-		if err := d.requireCatalogAgent(protocol.Deref(msg.Host), agent, explicit, startsSession); err != nil {
-			return nil, &spawnRejection{err: err}
 		}
 	}
 	initialPrompt := protocol.Deref(msg.InitialPrompt)
@@ -162,11 +156,6 @@ func (d *Daemon) validateSpawnPrelock(msg *protocol.SpawnSessionMessage, policy 
 	profile, err := d.liveLaunchProfile(msg.ProfileID)
 	if err != nil {
 		return nil, &spawnRejection{err: err}
-	}
-	if host := protocol.Deref(msg.Host); host != "" && !isShell {
-		if err := d.NotebookReady(host, profile.ID); err != nil {
-			return nil, &spawnRejection{err: err}
-		}
 	}
 	if policy.onlyIfHidden && d.store.Get(msg.ID) == nil {
 		return nil, &spawnRejection{err: fmt.Errorf("show session %s: %w", msg.ID, store.ErrSessionClosed)}
@@ -202,7 +191,7 @@ func (d *Daemon) validateSpawnPrelock(msg *protocol.SpawnSessionMessage, policy 
 	if err != nil {
 		return nil, &spawnRejection{err: err}
 	}
-	return &spawnRequest{msg: msg, policy: policy, agent: agent, pluginDriver: pluginDriver, hasPluginDriver: hasPluginDriver, isShell: isShell, initialPrompt: initialPrompt, profile: profile, placement: placement, addsTerminal: addsTerminal}, nil
+	return &spawnRequest{msg: msg, policy: policy, agent: agent, pluginDriver: pluginDriver, hasPluginDriver: hasPluginDriver, isShell: isShell, initialPrompt: initialPrompt, profile: profile, placement: placement, addsTerminal: addsTerminal, startsSession: startsSession}, nil
 }
 
 func (d *Daemon) addsTerminal(msg *protocol.SpawnSessionMessage, policy internalSpawnPolicy) bool {
@@ -249,11 +238,6 @@ func (d *Daemon) normalizeSpawnRequest(req *spawnRequest) *spawnRejection {
 	if req.existingSession != nil {
 		req.msg.Host = req.existingSession.Host
 	}
-	if host := protocol.Deref(req.msg.Host); host != "" {
-		if _, _, err := d.outpostConn(host); err != nil {
-			return &spawnRejection{err: err}
-		}
-	}
 	req.cwd = req.msg.Cwd
 	if namesHome(req.cwd) {
 		machine, err := Call[protocol.TerminalShellResult](context.Background(), d.router(), protocol.TerminalShellMessage{Cmd: protocol.CmdTerminalShell, Host: protocol.Deref(req.msg.Host)})
@@ -282,6 +266,9 @@ func (d *Daemon) normalizeSpawnRequest(req *spawnRequest) *spawnRejection {
 	}
 	if req.parentSessionID == "" && req.existingSession != nil {
 		req.parentSessionID = protocol.TrimID(protocol.Deref(req.existingSession.ParentSessionID))
+	}
+	if req.policy.resumesLaunch {
+		req.existingSession = nil
 	}
 	return nil
 }
@@ -386,7 +373,9 @@ func (d *Daemon) resolveSpawnIntent(ctx context.Context, req *spawnRequest) (*sp
 		plan.spawnOpts.ApprovalRoute = launchcontract.ResolveApprovalRoute(plan.spawnOpts.YoloMode, plan.spawnOpts.AutoApprove, plan.spawnOpts.UnattendedLaunch)
 	}
 	plan.spawnOpts.ContextWindowCap = d.launchContextWindowCap(msg.ID, req.agent)
-	req.terminal = d.launchTerminal(req)
+	if req.terminal == "" {
+		req.terminal = d.launchTerminal(req)
+	}
 	planned, err := d.planLaunch(req, plan)
 	if err != nil {
 		plan.rollback(d, msg.ID)
@@ -403,15 +392,17 @@ func (d *Daemon) executeSpawn(req *spawnRequest, plan *spawnPlan) *spawnOutcome 
 		return d.executeAddedTerminal(req, plan)
 	}
 	msg := req.msg
-	if req.existingSession != nil && !req.policy.fromLedger && d.sessionLive(context.Background(), msg.ID) {
+	if (req.existingSession != nil || req.policy.resumesLaunch) && !req.policy.fromLedger && d.sessionLive(context.Background(), msg.ID) {
 		plan.rollback(d, msg.ID)
+		if d.endLaunch(msg.ID) {
+			d.publishFact(FactSessionLaunchChanged, string(msg.ID), nil)
+		}
 		return &spawnOutcome{alreadyLive: true}
 	}
 	terminal := req.terminal
 	plan.spawnOpts.ID = terminal
-	plan.launchSession = buildSpawnSessionRecord(msg, req.agent, req.cwd, req.label, req.profile.ID, req.existingSession, req.policy.startsLaunching, req.isShell, !req.isShell && d.factsOrNone(req.agent).Signals.LaunchesWorking, req.parentSessionID, nil)
+	plan.launchSession = d.spawnSessionRecord(req)
 	session := plan.launchSession
-	session.Host = msg.Host
 	if err := d.store.AddCheckedUnlessTeardown(session); err != nil {
 		plan.rollback(d, msg.ID)
 		return &spawnOutcome{err: fmt.Errorf("persist session launch intent: %w", err)}
@@ -423,7 +414,7 @@ func (d *Daemon) executeSpawn(req *spawnRequest, plan *spawnPlan) *spawnOutcome 
 	intent.Command = req.policy.command
 	if err := d.store.SetLaunchIntent(session.ID, intent); err != nil {
 		plan.rollback(d, msg.ID)
-		if req.existingSession == nil {
+		if req.discardsSessionOnFailure() {
 			d.discardSpawnSession(msg.ID)
 		}
 		return &spawnOutcome{err: fmt.Errorf("persist terminal launch intent: %w", err)}
@@ -443,7 +434,7 @@ func (d *Daemon) executeSpawn(req *spawnRequest, plan *spawnPlan) *spawnOutcome 
 		plan.agent, err = d.buildAgentSpawnLaunch(req, plan)
 		if err != nil {
 			plan.rollback(d, msg.ID)
-			if req.existingSession == nil {
+			if req.discardsSessionOnFailure() {
 				d.discardSpawnSession(msg.ID)
 				d.forgetMonitor(msg.ID)
 			}
@@ -453,17 +444,30 @@ func (d *Daemon) executeSpawn(req *spawnRequest, plan *spawnPlan) *spawnOutcome 
 	}
 	if err := d.startSessionTerminal(session, terminal, plan.spawnOpts, plan.agent); err != nil {
 		plan.rollback(d, msg.ID)
-		if req.existingSession == nil {
+		if req.discardsSessionOnFailure() {
 			d.discardSpawnSession(msg.ID)
 		}
 		return &spawnOutcome{err: err}
 	}
+	d.endLaunch(msg.ID)
 	if req.isShell {
 		d.clearExitScreenBefore(msg.ID, req.spawnStartedAt)
 	} else {
 		pausepoint.At(pausepoint.AgentTerminalStarted)
 	}
 	return &spawnOutcome{}
+}
+
+func (d *Daemon) spawnSessionRecord(req *spawnRequest) *protocol.Session {
+	session := buildSpawnSessionRecord(req.msg, req.agent, req.cwd, req.label, req.profile.ID, req.existingSession, req.policy.startsLaunching, req.isShell, !req.isShell && d.factsOrNone(req.agent).Signals.LaunchesWorking, req.parentSessionID, nil)
+	session.Host = req.msg.Host
+	return session
+}
+
+// discardsSessionOnFailure says a failed start removes the session it persisted: a new session
+// that no launch placed first, because no client has seen it.
+func (req *spawnRequest) discardsSessionOnFailure() bool {
+	return req.existingSession == nil && !req.launch.recorded
 }
 
 func (d *Daemon) startSessionTerminal(session *protocol.Session, terminal harness.TerminalID, opts ptybackend.SpawnOptions, agent *AgentLaunch) error {
@@ -563,16 +567,18 @@ func (d *Daemon) commitSpawn(req *spawnRequest, plan *spawnPlan) *spawnOutcome {
 		return d.commitAddedTerminal(req, plan, session)
 	}
 	fact := FactSessionRegistered
-	if req.existingSession != nil {
+	switch {
+	case req.launch.recorded:
+		fact = FactSessionLaunchChanged
+	case req.existingSession != nil:
 		fact = FactSessionReregistered
-	}
-	if req.existingSession == nil {
+	default:
 		req.placed = d.placeAnsweringRequester(session, req.placement, req.policy.requester)
 	}
 	if req.placed.err != nil {
 		cleanupErr := errors.Join(d.killSessionRuntime(plan.spawnOpts.ID), d.removeSessionRuntime(plan.spawnOpts.ID))
 		plan.rollback(d, msg.ID)
-		if req.existingSession == nil {
+		if req.discardsSessionOnFailure() {
 			d.discardSpawnSession(session.ID)
 		}
 		return &spawnOutcome{err: errors.Join(req.placed.err, cleanupErr)}
@@ -646,8 +652,15 @@ func (d *Daemon) runSpawnPipelineReporting(msg *protocol.SpawnSessionMessage, po
 }
 
 func (d *Daemon) runSpawnPipelineProtected(protection foregroundCleanupProtection, msg *protocol.SpawnSessionMessage, policy internalSpawnPolicy) (placed placementOutcome, rejection *spawnRejection) {
+	ranSteps := false
 	defer func() {
 		if rejection == nil || d.store.Get(msg.ID) == nil {
+			return
+		}
+		if d.hasLaunch(msg.ID) {
+			if policy.resumesLaunch && !ranSteps {
+				d.failLaunchBeforeItsSteps(msg.ID, policy.userStarted, rejection.reason())
+			}
 			return
 		}
 		if !d.sessionHasLiveWorker(msg.ID) && !d.serverOwns(msg.ID) {
@@ -688,6 +701,17 @@ func (d *Daemon) runSpawnPipelineProtected(protection foregroundCleanupProtectio
 	if rejection := d.normalizeSpawnRequest(req); rejection != nil {
 		return placementOutcome{}, rejection
 	}
+	if rejection := d.beginLaunch(req); rejection != nil {
+		return placementOutcome{}, rejection
+	}
+	ranSteps = true
+	return d.runLaunch(req)
+}
+
+// startLaunchTerminal is a launch's terminal step: it starts the session's terminal and commits
+// the spawn.
+func (d *Daemon) startLaunchTerminal(ctx context.Context, req *spawnRequest) (placementOutcome, *spawnRejection) {
+	msg := req.msg
 	if req.existingSession != nil && !req.addsTerminal {
 		req.placed = d.placeAnsweringRequester(req.existingSession, req.placement, req.policy.requester)
 		if req.placed.err != nil {

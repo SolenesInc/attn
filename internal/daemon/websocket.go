@@ -1175,6 +1175,8 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) {
 		d.life.Go("handleRemovePluginWS", func() { d.handleRemovePluginWS(client, msg.(*protocol.RemovePluginMessage)) })
 	case protocol.CmdSetPluginPriority:
 		d.handleSetPluginPriorityWS(client, msg.(*protocol.SetPluginPriorityMessage))
+	case protocol.CmdRetryLaunch:
+		d.handleRetryLaunchWS(client, msg.(*protocol.RetryLaunchMessage))
 	case protocol.CmdUnregister:
 		close := msg.(*protocol.UnregisterMessage)
 		if d.sessionHost(close.ID) != "" {

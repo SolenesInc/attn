@@ -293,8 +293,8 @@ func (d *Daemon) handleAgentCatalogWS(client *wsClient, msg *protocol.AgentCatal
 	})
 }
 
-func (d *Daemon) requireCatalogAgent(host, agent, explicit string, startsSession bool) error {
-	catalog, err := Call[protocol.AgentCatalogResult](context.Background(), d.router(), protocol.AgentCatalogMessage{Cmd: protocol.CmdAgentCatalog, Host: host})
+func (d *Daemon) requireCatalogAgent(ctx context.Context, host, agent, explicit string, startsSession bool) error {
+	catalog, err := Call[protocol.AgentCatalogResult](ctx, d.router(), protocol.AgentCatalogMessage{Cmd: protocol.CmdAgentCatalog, Host: host})
 	if err != nil {
 		return err
 	}

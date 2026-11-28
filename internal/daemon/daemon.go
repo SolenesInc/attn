@@ -354,6 +354,7 @@ type Daemon struct {
 	taskFailureRenderers map[string]taskFailureRenderer
 
 	forkOffers            forkOffers
+	launchRuns            launchRuns
 	sessionActivityRunsMu sync.Mutex
 	sessionActivityRuns   map[protocol.SessionID]sessionActivityRun
 }
@@ -814,6 +815,7 @@ func (d *Daemon) Start() error {
 		if d.stopping() {
 			return
 		}
+		d.resumeLaunches()
 		d.upgradeStaleTerminals()
 		d.monitors().registry.ResolveDue(time.Now())
 		d.life.Go("runSessionResolver", d.monitors().registry.Run)
@@ -904,7 +906,7 @@ func (d *Daemon) pruneSessionsWithoutPTY(previousRunSessions map[protocol.Sessio
 		if sessionUpdatedAfter(session, recoveryStartedAt) {
 			continue
 		}
-		if d.serverOwns(session.ID) {
+		if d.serverOwns(session.ID) || d.hasLaunch(session.ID) {
 			continue
 		}
 		d.releaseExitedCrewBinding(session.ID)
@@ -1391,7 +1393,7 @@ func (d *Daemon) recoverMissingSession(sessionID protocol.SessionID, machine mac
 	if session == nil {
 		return
 	}
-	if d.serverOwns(sessionID) {
+	if d.serverOwns(sessionID) || d.hasLaunch(sessionID) {
 		return
 	}
 	if sessionUpdatedAfter(session, rules.startedAt) {
@@ -3229,6 +3231,10 @@ func (d *Daemon) projectSessionUnregistered(ev bus.Event) {
 }
 
 func (d *Daemon) handleUnregister(conn net.Conn, msg *protocol.UnregisterMessage, by who.Actor) {
+	if d.closeUnfinishedLaunch(msg.ID) {
+		d.sendOK(conn)
+		return
+	}
 	teardown, err := d.prepareSessionTeardown(msg.ID)
 	if err != nil {
 		d.sendError(conn, fmt.Sprintf("prepare session teardown: %v", err))
@@ -3419,6 +3425,9 @@ func (d *Daemon) sessionForBroadcast(session *protocol.Session) *protocol.Sessio
 		decorated.Automation = d.automationProvenanceForSession(decorated.ID)
 		decorated.PullRequests = d.sessionPullRequestsForSession(decorated)
 		decorated.ConversationSharedWith = d.conversationsSharedByLiveSessions()[decorated.ID]
+		if launch, ok := d.store.SessionLaunch(decorated.ID); ok {
+			decorated.Launch = &protocol.SessionLaunch{Steps: launch.Steps}
+		}
 	}
 	return decorated
 }
@@ -3484,12 +3493,16 @@ func (d *Daemon) sessionsForBroadcast(sessions []*protocol.Session) []protocol.S
 	}
 	pullRequestsBySession := d.store.SessionPullRequestsOf(withWatchHolders(ids, pullRequestWatchesByPR))
 	sharedConversations := d.conversationsSharedByLiveSessions()
+	launches := d.store.SessionLaunchSteps()
 	out := make([]protocol.Session, 0, len(sessions))
 	for _, session := range sessions {
 		if decorated := d.sessionForBroadcastWithChiefOfStaff(session, chiefs, delegatedFromChief, crewBySession, seedBySession, dispatcherBySession, parties); decorated != nil {
 			decorated.DelegationRole = rolesBySession[decorated.ID]
 			decorated.Automation = bySession[decorated.ID]
 			decorated.ConversationSharedWith = sharedConversations[decorated.ID]
+			if steps, ok := launches[decorated.ID]; ok {
+				decorated.Launch = &protocol.SessionLaunch{Steps: steps}
+			}
 			addresses := []who.Address{who.ToSession(decorated.ID)}
 			if member, bound := crewBySession[decorated.ID]; bound {
 				addresses = append(addresses, who.Member(member.Key).Address())

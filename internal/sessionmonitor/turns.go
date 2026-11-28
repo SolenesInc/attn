@@ -34,6 +34,35 @@ func (m *Monitor) openTurnLocked(now time.Time, quietStop bool) bool {
 	return opened
 }
 
+func (m *Monitor) OpenFailedLaunchTurn(now time.Time) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	opened := !m.turnOwedLocked()
+	if opened {
+		m.turn.OpenedAt = now.UTC()
+	}
+	view := m.viewLocked()
+	m.mu.Unlock()
+	if opened {
+		m.publish(view)
+	}
+}
+
+func (m *Monitor) SettleFailedLaunchTurn(now time.Time) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	settled := m.turnOwedLocked() && m.settleLocked(m.turn.OpenedAt, now)
+	view := m.viewLocked()
+	m.mu.Unlock()
+	if settled {
+		m.publish(view)
+	}
+}
+
 func (m *Monitor) markCaptureReplyLocked() {
 	if m.turnOwedLocked() {
 		m.turn.CaptureAt = m.turn.OpenedAt
