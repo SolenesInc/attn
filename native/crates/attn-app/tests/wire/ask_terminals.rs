@@ -364,6 +364,14 @@ fn the_panel_is_a_column_of_asks_its_header_and_terminal_footer_on_the_question_
             bottom(panel),
             "the footer at the panel's foot"
         );
+        if !beside_rail {
+            let list = world.rect("asks.rail.top");
+            assert_eq!(
+                list[0] + list[2],
+                panel[0],
+                "the list's rule stops at the panel's divider"
+            );
+        }
         assert!(
             terminal[0] > panel[0]
                 && terminal[0] + terminal[2] < panel[0] + panel[2]
