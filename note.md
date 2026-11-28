@@ -1,0 +1,1 @@
+An ask answered while its shell's outpost is away no longer ends the shell at once: the shell now ends through its machine when the outpost returns, as before 697e8de60. Only a home move's start, which no later settle reaches, still closes the record alone for a fix shell on an unreachable machine.
