@@ -1,0 +1,1 @@
+The views plot's prompts and docs got a copyedit for clarity and brevity: the view language guide, the view commands' help, the user guide's Views and Home pages, and the feature map. The glossary gains a view tree (view, part, source, data set, view command, kept view, view version, store and built-in view). What the text says is unchanged.
