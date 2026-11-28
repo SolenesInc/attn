@@ -500,12 +500,38 @@ fn new_worktree_session(state: &mut State, pr: &PR, key: &str, tx: &mut Tx) {
 /// Asks which harness to start in a new worktree of `pr`'s branch, beside the row's new-session
 /// button.
 fn choose_harness(state: &mut State, pr: &PR, key: &str, tx: &mut Tx) {
+    ask_harness(state, pr, format!("{key}.new"), tx);
+}
+
+fn ask_harness(state: &mut State, pr: &PR, beside: String, tx: &mut Tx) {
     crate::harness_menu::open(
         state,
         crate::harness_menu::Start::Worktree(Box::new(pr.clone())),
-        format!("{key}.new"),
+        beside,
         tx,
     );
+}
+
+/// Starts a session in a new worktree of the pull request `id`'s branch, asking which harness
+/// beside the control `beside` when `choose` or when the user never picked one.
+pub(crate) fn start_session(state: &mut State, id: &str, beside: &str, choose: bool, tx: &mut Tx) {
+    let Some(pr) = (state.facts.pull_requests.prs.iter())
+        .find(|pr| pr.id == id)
+        .cloned()
+    else {
+        return;
+    };
+    let last = crate::harness_menu::last_pick(&state.facts.settings, &state.facts.harnesses);
+    match last.filter(|_| !choose) {
+        Some(agent) => crate::picker::pull_request::open_in_worktree(state, &pr, agent, tx),
+        None => ask_harness(state, &pr, beside.to_owned(), tx),
+    }
+}
+
+/// Opens the pull request `id` at `url`, which clears its new changes.
+pub(crate) fn open(state: &mut State, id: &str, url: &str, tx: &mut Tx) {
+    visit(state, id);
+    open_url(state, url, tx);
 }
 
 /// What changed on a pull request at a glance: new commits or comments since the user's last

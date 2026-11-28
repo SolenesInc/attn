@@ -220,7 +220,20 @@ func rustTable() string {
 		fmt.Fprintf(&out, "            %q => Some(&self.%s),\n", part.Name, wire(part.Name))
 	}
 	out.WriteString("            _ => None,\n        }\n    }\n}\n")
+	out.WriteString("\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum Runs {\n    InApp,\n    AtHome,\n}\n\npub struct AttnCommand {\n    pub name: &'static str,\n    pub runs: Runs,\n    pub label: Option<&'static str>,\n    pub glyph: Option<&'static str>,\n    pub said: Option<&'static str>,\n    pub confirm: Option<&'static str>,\n    pub always: bool,\n    pub key: Option<&'static str>,\n    pub switch: bool,\n    pub header_glyph: bool,\n}\n\npub const ATTN_COMMANDS: &[AttnCommand] = &[\n")
+	for _, command := range catalog.Commands {
+		fmt.Fprintf(&out, "    AttnCommand {\n        name: %q,\n        runs: Runs::%s,\n        label: %s,\n        glyph: %s,\n        said: %s,\n        confirm: %s,\n        always: %t,\n        key: %s,\n        switch: %t,\n        header_glyph: %t,\n    },\n",
+			command.Name, rustRuns(command.Runs), rustOption(command.Label), rustOption(command.Glyph), rustOption(command.Said), rustOption(command.Confirm), command.Reveal == catalog.ShowsAlways, rustOption(command.Key), command.Switch, command.HeaderGlyph)
+	}
+	out.WriteString("];\n\n#[must_use]\npub fn attn_command(name: &str) -> Option<&'static AttnCommand> {\n    ATTN_COMMANDS.iter().find(|command| command.name == name)\n}\n")
 	return out.String()
+}
+
+func rustOption(text string) string {
+	if text == "" {
+		return "None"
+	}
+	return fmt.Sprintf("Some(%q)", text)
 }
 
 func written(part catalog.Part) string {
@@ -266,7 +279,46 @@ func bullets(out *strings.Builder, heading string, items []string) {
 func commandRows(commands []catalog.Command) []string {
 	rows := make([]string, 0, len(commands))
 	for _, command := range commands {
-		rows = append(rows, fmt.Sprintf("`%s`: %s.", command.Name, command.Doc))
+		rows = append(rows, fmt.Sprintf("`%s`: %s. %s", command.Name, command.Doc, drawn(command)))
+	}
+	return rows
+}
+
+func rustRuns(runs catalog.Runner) string {
+	if runs == catalog.RunsAtHome {
+		return "AtHome"
+	}
+	return "InApp"
+}
+
+func drawn(command catalog.Command) string {
+	var said []string
+	switch {
+	case command.Switch:
+		said = append(said, fmt.Sprintf("It draws as a switch, %q.", command.Label))
+	case command.Glyph == "":
+		said = append(said, fmt.Sprintf("It draws as the words %q.", command.Label))
+	case command.Reveal == catalog.ShowsAlways:
+		said = append(said, "It draws as an icon that always shows on its row.")
+	default:
+		said = append(said, "It draws as an icon that shows while its row is under the pointer or highlighted.")
+	}
+	if command.Said != "" {
+		said = append(said, fmt.Sprintf("Beside the icon it says `%s`.", command.Said))
+	}
+	if command.HeaderGlyph {
+		said = append(said, "In `:::controls` it draws as its icon alone.")
+	}
+	if command.Confirm != "" {
+		said = append(said, fmt.Sprintf("It asks %q first.", command.Confirm))
+	}
+	return strings.Join(said, " ")
+}
+
+func dataSetRows(sets []catalog.DataSet) []string {
+	rows := make([]string, 0, len(sets))
+	for _, set := range sets {
+		rows = append(rows, fmt.Sprintf("`%s`: %s. Its fields: %s.", set.Name, set.Doc, set.Fields))
 	}
 	return rows
 }
@@ -299,10 +351,10 @@ func writeReference(fixtures string) (string, error) {
 	out.WriteString(whole)
 	out.WriteString("\n## Where a view's values come from\n\nEach `:::data` part names one source. A `:::data` part without `as=` puts its values at the top of the view's data, and with `as=` they appear under that field. Two parts cannot use the same field. A store's values appear under the store's name. The `data` section below lists the arguments.\n\n")
 	out.WriteString("Opening a view runs nothing. The tile names each command of `run=` and `:::commands`, and waits until the user presses `r` to start them. When a command line or the script it names changes, attn stops that command and waits for the user again.\n\n")
-	bullets(&out, "attn's data sets, for `attn=`", namedRows(catalog.DataSets))
+	bullets(&out, "attn's data sets, for `attn=`", dataSetRows(catalog.DataSets))
 	bullets(&out, "The types of a store's fields", namedRows(catalog.StoreTypes))
 	bullets(&out, "The formats, written `{field|format}`", namedRows(catalog.Formats))
-	out.WriteString("## Commands a view can run\n\nA row's `press:`, `controls:` and `group-controls:` slots, `:::controls` and `:::entry` name commands, such as `press: open`.\n\n")
+	out.WriteString("## Commands a view can run\n\nA row's `press:`, `controls:` and `group-controls:` slots, `:::controls` and `:::entry` name commands, such as `press: open`. One of attn's commands shows on a row only where the row's `commands` lists it.\n\n")
 	bullets(&out, "attn's commands", commandRows(catalog.Commands))
 	var store []string
 	for _, command := range catalog.StoreCommands {

@@ -10,22 +10,22 @@ refresh
 ## Yours
 
 :::list yours count
-lead: {role_said}
+lead: {role_mark}
 title: {heading} {title}
-aside: {ci}
+aside: {updated_said} {approved_mark} {ci}
 press: open
 controls: new-session, choose-harness, approve, merge, mute, mute-author
 :::
 
-## Review requested
+## Review requested {review_count}
 
 ::::each review
 ### {name}
 
 :::list rows foldable
-lead: {role_said}
+lead: {role_mark}
 title: #{number} {title}
-aside: {ci}
+aside: {updated_said} {approved_mark} {ci}
 group-aside: {count} review
 group-controls: mute-repo
 press: open

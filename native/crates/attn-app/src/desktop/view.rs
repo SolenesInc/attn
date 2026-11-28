@@ -171,9 +171,7 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32) -> El {
                 state.window.hints.shown().cloned(),
             ),
             (state.notebook.revision, state.browser.revision()),
-            desktop.and_then(|d| {
-                crate::home::tiles_read(state, crate::home::shown_on(d).map(|(_, view)| view))
-            }),
+            state.window.follow_next_turn,
         ),
     );
     let launcher = desktop
@@ -196,9 +194,13 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32) -> El {
                     &state.browser,
                     (state.window.hints.shown(), &state.views),
                 ),
-                (t, scale, state.window.now_ms, focus_style, &|view| {
-                    crate::home::tile(view, state, t)
-                }),
+                (
+                    t,
+                    scale,
+                    state.window.now_ms,
+                    focus_style,
+                    state.window.follow_next_turn,
+                ),
             ))
         })
     });
@@ -590,7 +592,7 @@ pub(super) fn lone(
         scale,
         now_ms: state.window.now_ms,
         chrome_leading,
-        views: &|view| crate::home::tile(view, state, t),
+        following: state.window.follow_next_turn,
     };
     tile(leaf, &cx).w_full().h_full()
 }
@@ -621,13 +623,7 @@ fn screen(
     (settles, keys, sublines): HeaderReads,
     holder: Option<&Holder>,
     (terminals, pictures, notebook, seeds, marks, browsers, (hints, view_tiles)): Stores,
-    (t, scale, now_ms, focus_style, views): (
-        &Tokens,
-        f32,
-        i64,
-        super::FocusStyle,
-        &dyn Fn(crate::BuiltInView) -> El,
-    ),
+    (t, scale, now_ms, focus_style, following): (&Tokens, f32, i64, super::FocusStyle, bool),
 ) -> El {
     match desktop {
         None => empty(t, "No desktop"),
@@ -696,7 +692,7 @@ fn screen(
                     scale,
                     now_ms,
                     chrome_leading: 0.0,
-                    views,
+                    following,
                 };
                 let placed = desk.placement(&rendered);
                 let held = desk.held_divider(&placed);
@@ -805,8 +801,8 @@ struct TileCx<'a> {
     scale: f32,
     /// Where the tile header starts, clear of the window's own controls.
     chrome_leading: f32,
-    /// Draws one of attn's views in a tile's box.
-    views: &'a dyn Fn(crate::BuiltInView) -> El,
+    /// Whether the user follows the next turn, which a view's follow switch shows.
+    following: bool,
 }
 
 /// The screen's tiles and dividers as siblings pinned where `placed` lays them, so a tile that
@@ -1090,11 +1086,6 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
             }
         }
         (LeafKind::Pane, _) => empty(t, "Starting…"),
-        (LeafKind::Tile { kind, params, .. }, _)
-            if let Some(view) = crate::BuiltInView::shown_by(kind, params.as_deref()) =>
-        {
-            (cx.views)(view)
-        }
         (LeafKind::Tile { kind, session, .. }, _) if kind == "markdown" => {
             let key = attn_client::TileKey {
                 desktop: desktop.id.clone(),
@@ -1109,7 +1100,7 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
                         (content, view),
                         machines,
                         (cx.view_tiles, cx.pictures),
-                        cx.now_ms,
+                        (cx.now_ms, cx.following),
                         t,
                     )
                 }

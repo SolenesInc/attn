@@ -1,13 +1,16 @@
 use std::collections::BTreeMap;
 
 use attn_app::{Action, BuiltInView};
-use attn_protocol::{Desktop, InitialStateMessage, PR, Session};
+use attn_protocol::{
+    Desktop, DesktopTileContentMessage, InitialStateMessage, PR, Session, ViewDocument, ViewSource,
+    ViewValues,
+};
 use attn_testkit::tree::{below, pane, row, tile};
 use attn_testkit::{Target, World};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::palette::chord;
-use super::queue::{ago, changes, plain, sent_ids, turn};
+use super::queue::{changes, plain, sent_ids, turn};
 use super::sidebar::session;
 
 const DESKTOP: &str = "d1";
@@ -110,14 +113,6 @@ fn seen_the_tour() -> rune::prefs::Prefs {
     prefs
 }
 
-fn in_tile(world: &World, view: BuiltInView, key: &str) -> bool {
-    world
-        .screen()
-        .descendants(Target::key(format!("tile.{}", tile_id(view))))
-        .iter()
-        .any(|n| n.key.as_deref() == Some(key))
-}
-
 fn checked(world: &World, key: &str) -> bool {
     world
         .screen()
@@ -144,24 +139,133 @@ fn tab_to(world: &mut World, key: &str) {
     );
 }
 
+const SESSIONS: &str =
+    include_str!("../../../../../internal/viewlang/testdata/v1/views/sessions.json");
+const PULL_REQUESTS: &str =
+    include_str!("../../../../../internal/viewlang/testdata/v1/views/pull-requests.json");
+const ATTN: &str = include_str!("../../../../../internal/viewlang/testdata/v1/views/attn.json");
+
+/// The view `view` as the home sends it to its tile: its shipped file checked, with the values
+/// of its data set.
+fn shows(world: &mut World, view: BuiltInView, values: Value) {
+    let checked = match view {
+        BuiltInView::Attn => ATTN,
+        BuiltInView::Sessions => SESSIONS,
+        BuiltInView::PullRequests => PULL_REQUESTS,
+    };
+    let checked: Value = serde_json::from_str(checked).unwrap();
+    let document = ViewDocument {
+        language: 1,
+        parts: serde_json::from_value(checked["parts"].clone()).unwrap(),
+        sources: vec![ViewSource {
+            id: view.name().into(),
+            kind: "attn".into(),
+            data: true,
+            state: "ok".into(),
+            ..ViewSource::default()
+        }],
+        values: vec![ViewValues {
+            source: view.name().into(),
+            values,
+        }],
+        ..ViewDocument::default()
+    };
+    world.daemon.emit(DesktopTileContentMessage {
+        desktop_id: DESKTOP.into(),
+        tile_id: tile_id(view),
+        tile_kind: "markdown".into(),
+        path: format!("/views/work/{}/view.md", view.name()),
+        view: Some(document),
+        ..DesktopTileContentMessage::new()
+    });
+    world.settle();
+}
+
+fn sessions() -> Value {
+    json!({
+        "commands": ["new-session", "follow"],
+        "asks": [],
+        "turns": [{"id": "busy", "name": "busy", "state": "waiting_input", "commands": ["open"]}],
+        "groups": [],
+        "snoozed": [{"id": "nap", "name": "nap", "state": "idle", "commands": ["open", "unsnooze"]}],
+    })
+}
+
+fn pull_requests() -> Value {
+    let pr = |id: &str, number: i64, commands: &[&str]| json!({"id": id, "number": number, "title": format!("pull request {number}"), "repo": "victorarias/attn", "ci": "success", "approved_mark": "✓", "commands": commands});
+    json!({
+        "commands": ["refresh"],
+        "yours": [pr("p1", 1, &["open", "approve", "merge", "mute"])],
+        "review": [{"id": "victorarias/attn", "name": "attn", "count": 1, "commands": ["mute-repo"],
+            "rows": [pr("p2", 2, &["open", "approve", "mute"])]}],
+    })
+}
+
+fn app() -> Value {
+    json!({"commands": ["settings"], "name": "attn", "tagline": "attention hub",
+        "whats_new": [{"id": "new-look", "line": "New in attn", "commands": ["whats-new", "dismiss-whats-new"]}]})
+}
+
+fn all_three(world: &mut World) {
+    shows(world, BuiltInView::Attn, app());
+    shows(world, BuiltInView::Sessions, sessions());
+    shows(world, BuiltInView::PullRequests, pull_requests());
+}
+
+/// The keys of the controls named `name` in the tile that shows `view`.
+fn controls(world: &World, view: BuiltInView, name: &str) -> Vec<String> {
+    world
+        .screen()
+        .descendants(Target::key(format!("tile.{}", tile_id(view))))
+        .into_iter()
+        .filter(|n| n.name.as_deref() == Some(name))
+        .filter(|n| matches!(n.role.as_str(), "button" | "check-box"))
+        .filter_map(|n| n.key)
+        .collect()
+}
+
+fn the_control(world: &World, view: BuiltInView, name: &str) -> String {
+    let keys = controls(world, view, name);
+    assert_eq!(
+        keys.len(),
+        1,
+        "{name} controls in the {view:?} tile: {keys:?}\n{}",
+        world.screen()
+    );
+    keys[0].clone()
+}
+
+fn press(world: &mut World, view: BuiltInView, name: &str) {
+    let key = the_control(world, view, name);
+    world.gesture(|app| app.click(Target::key(key)));
+    world.settle();
+}
+
+const FOLLOW: &str = "Take me to the next agent that needs you";
+
+fn runs(world: &World) -> Vec<(Value, Value)> {
+    (world.daemon.sent_of("view_run").iter())
+        .map(|r| (r["command"].clone(), r["rows"].clone()))
+        .collect()
+}
+
 #[test]
-fn each_view_draws_in_its_tile_beside_a_terminal_with_what_home_draws_of_it() {
+fn each_view_draws_its_shipped_file_in_its_tile_from_the_homes_values() {
     let mut world = start(state(
         beside_a_terminal(),
         vec![session("busy", "working")],
         &VIEWS_AND_QUEUE,
     ));
-    world.daemon.emit(attn_protocol::RateLimitedMessage {
-        rate_limit_resource: "core".into(),
-        rate_limit_reset_at: ago(-5),
-        ..attn_protocol::RateLimitedMessage::new()
-    });
-    world.settle();
+    all_three(&mut world);
 
-    for (view, title) in [
-        (BuiltInView::Attn, "attn"),
-        (BuiltInView::Sessions, "Sessions"),
-        (BuiltInView::PullRequests, "Pull requests"),
+    for (view, title, said) in [
+        (BuiltInView::Attn, "attn", "attention hub"),
+        (BuiltInView::Sessions, "Sessions", "nap"),
+        (
+            BuiltInView::PullRequests,
+            "Pull requests",
+            "#2 pull request 2",
+        ),
     ] {
         let frame = world
             .screen()
@@ -171,81 +275,150 @@ fn each_view_draws_in_its_tile_beside_a_terminal_with_what_home_draws_of_it() {
             Some(title),
             "the {view:?} tile's name"
         );
-    }
-    for (view, key) in [
-        (BuiltInView::Attn, "home.logo"),
-        (BuiltInView::Attn, "home.settings"),
-        (BuiltInView::Attn, "home.intro-banner"),
-        (BuiltInView::Sessions, "home.all-settled"),
-        (BuiltInView::Sessions, "home.follow"),
-        (BuiltInView::Sessions, "home.session.busy"),
-        (BuiltInView::PullRequests, "home.rate-limit"),
-        (BuiltInView::PullRequests, "home.pr.p1.approve"),
-    ] {
         assert!(
-            in_tile(&world, view, key),
-            "{key} draws in the {view:?} tile"
+            (world
+                .screen()
+                .descendants(Target::key(format!("tile.{}", tile_id(view))))
+                .iter())
+            .any(|n| n.name.as_deref() == Some(said) || n.value.as_deref() == Some(said)),
+            "the {view:?} tile does not say {said:?}:\n{}",
+            world.screen()
         );
     }
+    assert_eq!(
+        controls(&world, BuiltInView::PullRequests, "Merge").len(),
+        1,
+        "merge shows only on the row whose commands list it"
+    );
+    assert!(controls(&world, BuiltInView::Sessions, "Unsnooze").len() == 1);
     assert!(
-        world.screen().find(Target::key("home")).is_none(),
-        "the desktop shows, not Home"
+        (world.screen())
+            .descendants(Target::key(format!("tile.{}", tile_id(BuiltInView::Attn))))
+            .iter()
+            .any(|n| n.role == "image"
+                && n.name.as_deref() == Some("attn")
+                && n.key.as_deref().unwrap_or_default().ends_with(".mark")),
+        "the attn view draws its logo beside its name:\n{}",
+        world.screen()
+    );
+    let marks: Vec<_> = (world.screen())
+        .descendants(Target::key(format!(
+            "tile.{}",
+            tile_id(BuiltInView::PullRequests)
+        )))
+        .into_iter()
+        .filter_map(|n| n.name)
+        .filter(|name| name == "success" || name == "✓")
+        .collect();
+    assert_eq!(
+        marks,
+        ["✓", "success", "✓", "success"],
+        "each pull request's approval and CI draw as marks:\n{}",
+        world.screen()
+    );
+    assert!(
+        world.runtime_rests_for(std::time::Duration::from_secs(59)),
+        "the desktop with the three views draws nothing until the minute Sessions' ages move on"
     );
 }
 
 #[test]
-fn the_controls_of_each_view_work_in_its_tile() {
+fn attns_commands_run_from_the_views_controls() {
     let mut world = start(state(
         beside_a_terminal(),
         vec![session("busy", "working")],
         &VIEWS_AND_QUEUE,
     ));
-    assert!(
-        world.runtime_is_at_rest(),
-        "the desktop with the three views draws nothing while nothing changes"
+    world.daemon.on(
+        "view_run",
+        |r| json!({"event": "view_run_result", "request_id": r["request_id"], "success": true}),
+    );
+    all_three(&mut world);
+
+    let approve = controls(&world, BuiltInView::PullRequests, "Approve");
+    world.gesture(|app| app.click(Target::key(approve[0].clone())));
+    world.settle();
+    press(&mut world, BuiltInView::Sessions, "Unsnooze");
+    assert_eq!(
+        runs(&world),
+        [
+            (json!("approve"), json!(["p1"])),
+            (json!("unsnooze"), json!(["nap"]))
+        ]
     );
 
-    world.gesture(|app| app.click(Target::key("home.pr.p1.approve")));
-    assert_eq!(world.daemon.sent_of("approve_pr").len(), 1);
-    assert_eq!(
+    press(&mut world, BuiltInView::PullRequests, "Merge");
+    assert!(
         world
             .screen()
-            .get(Target::key("home.pr.p1.approve"))
-            .name
-            .as_deref(),
-        Some("Approved")
+            .find(Target::role("dialog").name("Merge PR #1?"))
+            .is_some(),
+        "no question \"Merge PR #1?\" over the window:\n{}",
+        world.screen()
     );
+    world.gesture(|app| app.click(Target::key("view.confirm.yes")));
+    world.settle();
+    assert_eq!(runs(&world).last(), Some(&(json!("merge"), json!(["p1"]))));
 
-    world.gesture(|app| app.click(Target::key("home.follow")));
-    assert!(checked(&world, "home.follow"));
+    let follow = the_control(&world, BuiltInView::Sessions, FOLLOW);
+    world.gesture(|app| app.click(Target::key(follow.clone())));
+    assert!(checked(&world, &follow));
 
-    world.gesture(|app| app.click(Target::key("home.intro-banner.dismiss")));
-    assert!(!in_tile(&world, BuiltInView::Attn, "home.intro-banner"));
-
-    world.gesture(|app| app.click(Target::key("home.settings")));
+    press(&mut world, BuiltInView::Attn, "Settings");
     assert!(
         world
             .screen()
             .find(Target::role("dialog").name("Settings"))
             .is_some()
     );
+    assert_eq!(
+        runs(&world).len(),
+        3,
+        "the app runs follow and settings itself"
+    );
+    world.gesture(|app| app.key(plain(rune::Key::Escape)));
+    world.settle();
+
+    press(&mut world, BuiltInView::Attn, "What's new");
+    assert!(
+        world
+            .screen()
+            .find(Target::key("whats-new.primary"))
+            .is_some(),
+        "no tour over the window:\n{}",
+        world.screen()
+    );
+    world.gesture(|app| app.key(plain(rune::Key::Escape)));
+    world.settle();
+    press(&mut world, BuiltInView::Attn, "Dismiss what's new");
+    assert_eq!(
+        runs(&world).last(),
+        Some(&(json!("dismiss-whats-new"), json!(["new-look"])))
+    );
 }
 
 #[test]
-fn tab_reaches_a_views_controls_in_its_tile_and_its_keys_press_them() {
+fn tab_reaches_a_views_controls_in_its_tile_and_space_presses_them() {
     let mut world = start(state(
         beside_a_terminal(),
         vec![session("busy", "working")],
         &VIEWS_AND_QUEUE,
     ));
+    world.daemon.on(
+        "view_run",
+        |r| json!({"event": "view_run_result", "request_id": r["request_id"], "success": true}),
+    );
+    all_three(&mut world);
 
-    tab_to(&mut world, "home.follow");
+    let follow = the_control(&world, BuiltInView::Sessions, FOLLOW);
+    tab_to(&mut world, &follow);
     world.gesture(|app| app.key(plain(rune::Key::Text(" ".into()))));
-    assert!(checked(&world, "home.follow"));
+    assert!(checked(&world, &follow));
 
-    tab_to(&mut world, "home.pr.p1.approve");
+    let unsnooze = the_control(&world, BuiltInView::Sessions, "Unsnooze");
+    tab_to(&mut world, &unsnooze);
     world.gesture(|app| app.key(plain(rune::Key::Text(" ".into()))));
-    assert_eq!(world.daemon.sent_of("approve_pr").len(), 1);
+    assert_eq!(runs(&world), [(json!("unsnooze"), json!(["nap"]))]);
 }
 
 #[test]
@@ -265,6 +438,8 @@ fn following_from_a_desktop_that_shows_sessions_opens_the_next_turn() {
         ..desktop(pane("p1"))
     });
     let mut world = start(state);
+    shows(&mut world, BuiltInView::Sessions, sessions());
+    let follow = the_control(&world, BuiltInView::Sessions, FOLLOW);
 
     changes(&mut world, turn("other", 0));
     assert_eq!(
@@ -274,9 +449,41 @@ fn following_from_a_desktop_that_shows_sessions_opens_the_next_turn() {
     );
 
     changes(&mut world, session("other", "working"));
-    world.gesture(|app| app.click(Target::key("home.follow")));
+    world.gesture(|app| app.click(Target::key(follow.clone())));
     changes(&mut world, turn("other", 0));
     assert_eq!(sent_ids(&world, "desktop_show_session"), ["other"]);
+}
+
+#[test]
+fn a_controls_letter_runs_nothing_where_the_view_does_not_offer_its_command() {
+    let mut world = start(state(
+        beside_a_terminal(),
+        vec![session("busy", "working")],
+        &VIEWS_AND_QUEUE,
+    ));
+    shows(&mut world, BuiltInView::Sessions, sessions());
+    run_palette_command(&mut world, "Show Sessions in a tile");
+    let follow = the_control(&world, BuiltInView::Sessions, FOLLOW);
+    world.gesture(|app| app.type_text("o"));
+    assert!(
+        checked(&world, &follow),
+        "o runs follow where the view offers it; focus is on {:?}",
+        focused(&world)
+    );
+    world.gesture(|app| app.type_text("o"));
+    assert!(!checked(&world, &follow));
+
+    let mut not_offered = sessions();
+    not_offered["commands"] = json!(["new-session"]);
+    shows(&mut world, BuiltInView::Sessions, not_offered);
+    assert!(controls(&world, BuiltInView::Sessions, FOLLOW).is_empty());
+    world.gesture(|app| app.type_text("o"));
+    shows(&mut world, BuiltInView::Sessions, sessions());
+    let follow = the_control(&world, BuiltInView::Sessions, FOLLOW);
+    assert!(
+        !checked(&world, &follow),
+        "o switched follow on while the view offered no follow switch"
+    );
 }
 
 #[test]

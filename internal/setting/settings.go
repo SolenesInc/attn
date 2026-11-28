@@ -209,4 +209,5 @@ var (
 	PluginPriorities             = add(&Setting{Key: "plugin_provider_priorities", Class: Home, Kind: Free, Internal: true})
 	AnalyticsSubjectSecret       = add(&Setting{Key: "analytics.subject_secret", Class: Home, Kind: Free, Internal: true})
 	AnalyticsClearedAt           = add(&Setting{Key: "analytics.cleared_at", Class: Home, Kind: Free, Internal: true})
+	WhatsNewDismissed            = add(&Setting{Key: "whats_new.dismissed", Class: Home, Kind: Free, Internal: true})
 )

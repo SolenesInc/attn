@@ -21,9 +21,9 @@ func HomeDesktopID(profileID string) string {
 }
 
 // homeAttnShare is the part of Home's first column the attn view takes above Sessions. The screenshot
-// tour's home-desktop scene (852 pt column) gives attn 207 pt at 0.25, what its brand line and the
-// what's-new banner take.
-const homeAttnShare = 0.25
+// tour's home-desktop scene (852 pt column) gives attn 273 pt at 0.32; its view takes 268 pt with
+// its logo and the what's-new line (measured 2026-11-28 on a test instance).
+const homeAttnShare = 0.32
 
 // BuiltInViews are the views of attn a tile can show.
 var BuiltInViews = []string{"attn", "sessions", "pull-requests"}

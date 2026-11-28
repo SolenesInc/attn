@@ -167,12 +167,24 @@ pub(crate) fn duration(seconds: f64) -> String {
 
 /// An instant, as text or as seconds since 1970, as how long ago it was.
 fn ago(value: &Value, now_ms: i64) -> String {
-    match value {
-        Value::String(iso) => crate::garden::model::ago(iso, now_ms),
-        Value::Number(n) => n.as_f64().map_or_else(String::new, |seconds| {
-            crate::garden::model::ago_ms((seconds * 1000.0) as i64, now_ms)
-        }),
-        _ => String::new(),
+    let at = match value {
+        Value::String(iso) => crate::sidebar::queue::epoch_ms(iso),
+        Value::Number(n) => n.as_f64().map(|seconds| (seconds * 1000.0) as i64),
+        _ => None,
+    };
+    at.map_or_else(String::new, |at| match at - now_ms {
+        ahead if ahead >= 60_000 => format!("in {}", span(ahead)),
+        _ => crate::garden::model::ago_ms(at, now_ms),
+    })
+}
+
+/// `ms` of at least a minute, in the largest whole unit: 5m, 3h, 2d.
+fn span(ms: i64) -> String {
+    let minutes = (ms as f64 / 60_000.0).round() as i64;
+    match minutes {
+        m if m < 60 => format!("{m}m"),
+        m if m < 1440 => format!("{}h", (m as f64 / 60.0).round() as i64),
+        m => format!("{}d", (m as f64 / 1440.0).round() as i64),
     }
 }
 

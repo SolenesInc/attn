@@ -60,6 +60,7 @@ type MockPR struct {
 	Reviews        []MockReview
 	Comments       []MockComment
 	CodexThumbsUp  bool
+	ReviewedByMe   bool
 }
 
 type MockReview struct {
@@ -241,11 +242,12 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	for _, pr := range s.PRs {
 		isAuthorSearch := regexp.MustCompile(`author:@me`).MatchString(q)
 		isReviewSearch := regexp.MustCompile(`review-requested:@me`).MatchString(q)
+		isReviewedSearch := regexp.MustCompile(`reviewed-by:@me`).MatchString(q)
 
 		if pr.Gone {
 			continue
 		}
-		if (isAuthorSearch && pr.Role == "author") || (isReviewSearch && pr.Role == "reviewer") {
+		if (isAuthorSearch && pr.Role == "author") || (isReviewSearch && pr.Role == "reviewer") || (isReviewedSearch && pr.ReviewedByMe) {
 			items = append(items, map[string]interface{}{
 				"number":         pr.Number,
 				"title":          pr.Title,

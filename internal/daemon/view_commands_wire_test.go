@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	"github.com/victorarias/attn/internal/profiles"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
+	"github.com/victorarias/attn/internal/whatsnew"
 )
 
 const jobsView = `# Jobs
@@ -261,6 +263,53 @@ func TestUnsnoozeOnHomesSessionsWakesTheAgentAndOnlyWhereItApplies(t *testing.T)
 	})
 }
 
+type whatsNewRow struct {
+	ID       string   `json:"id"`
+	Line     string   `json:"line"`
+	Commands []string `json:"commands"`
+}
+
+func whatsNewShown(t *testing.T, view *protocol.ViewDocument) []whatsNewRow {
+	t.Helper()
+	var app struct {
+		WhatsNew []whatsNewRow `json:"whats_new"`
+	}
+	if raw, ok := viewValues(view)["app"]; ok {
+		if err := json.Unmarshal([]byte(raw), &app); err != nil {
+			t.Fatalf("the app set %s: %v", raw, err)
+		}
+	}
+	return app.WhatsNew
+}
+
+func TestDismissingWhatsNewOnHomesAttnTileHidesItsLineForThisRelease(t *testing.T) {
+	inBubble(t, func(t *testing.T, w *world) {
+		app, cli := w.App(), w.Client()
+		placeSessions(t, w, app, cli, "s1")
+		setSetting(t, app, "views_enabled", "true")
+		profile := app.SelectedProfile()
+		mark := len(app.Log())
+		if switched := requestSwitchDesktop(app, profile, profiles.HomeDesktopID(profile)); !switched.Success {
+			t.Fatalf("going Home: %+v", switched)
+		}
+		shown := testworld.AwaitSince(app, mark, protocol.EventDesktopTileContent, func(m protocol.DesktopTileContentMessage) bool {
+			return m.TileID == "tile-view-attn" && m.View != nil && len(whatsNewShown(t, m.View)) == 1
+		})
+		want := whatsNewRow{ID: whatsnew.Release, Line: whatsnew.Banner, Commands: []string{"whats-new", "dismiss-whats-new"}}
+		if got := whatsNewShown(t, shown.View)[0]; !reflect.DeepEqual(got, want) {
+			t.Fatalf("the attn tile's what's-new line is %+v, want %+v", got, want)
+		}
+
+		mark = len(app.Log())
+		if ran := runViewCommandOn(t, app, shown, "dismiss-whats-new", listOf(t, shown.View, "whats_new"), whatsnew.Release); !ran.Success {
+			t.Fatalf("dismiss-whats-new on the line: %s", protocol.Deref(ran.Error))
+		}
+		testworld.AwaitSince(app, mark, protocol.EventDesktopTileContent, func(m protocol.DesktopTileContentMessage) bool {
+			return m.TileID == "tile-view-attn" && m.View != nil && len(whatsNewShown(t, m.View)) == 0 && viewCommandPhase(m, "dismiss-whats-new") == "done"
+		})
+	})
+}
+
 const pullRequestsView = `:::data attn="pull-requests"
 :::
 
@@ -285,7 +334,9 @@ type pullRequestsShown struct {
 	Review []struct {
 		ID   string `json:"id"`
 		Rows []struct {
-			ID string `json:"id"`
+			ID           string `json:"id"`
+			Number       int    `json:"number"`
+			ApprovedMark string `json:"approved_mark"`
 		} `json:"rows"`
 	} `json:"review"`
 }
@@ -314,6 +365,7 @@ func TestAPullRequestsViewApprovesMergesAndMutesARepoThroughGitHub(t *testing.T)
 	gh.Config.SetKeepAlivesEnabled(false)
 	gh.AddPR(mockserver.MockPR{Repo: "acme/shop", Number: 1, Title: "Add checkout", Role: "author"})
 	gh.AddPR(mockserver.MockPR{Repo: "acme/docs", Number: 2, Title: "Fix typo", Role: "reviewer"})
+	gh.AddPR(mockserver.MockPR{Repo: "acme/docs", Number: 3, Title: "Rename the index", ReviewedByMe: true})
 	t.Setenv("ATTN_MOCK_GH_URL", gh.URL)
 	t.Setenv("ATTN_MOCK_GH_TOKEN", "test-token")
 	inBubble(t, func(t *testing.T, w *world) {
@@ -329,14 +381,23 @@ func TestAPullRequestsViewApprovesMergesAndMutesARepoThroughGitHub(t *testing.T)
 		}
 		shown := awaitRunTile(app, view, 0, func(v *protocol.ViewDocument) bool {
 			prs := pullRequestsOf(t, v)
-			return len(prs.Yours) == 1 && len(prs.Review) == 1 && len(prs.Review[0].Rows) == 1
+			return len(prs.Yours) == 1 && len(prs.Review) == 1 && len(prs.Review[0].Rows) == 2
 		})
 		if len(shown.View.Problems) != 0 {
 			t.Fatalf("the view has problems: %+v", shown.View.Problems)
 		}
 		prs := pullRequestsOf(t, shown.View)
 		yours, review := listOf(t, shown.View, "yours"), listOf(t, shown.View, "rows")
-		repo, reviewed := prs.Review[0].ID, prs.Review[0].Rows[0].ID
+		repo, reviewed := prs.Review[0].ID, ""
+		for _, row := range prs.Review[0].Rows {
+			approved := row.Number == 3
+			if (row.ApprovedMark == "✓") != approved {
+				t.Fatalf("#%d says %q as its approval mark, want ✓ only on the one you approved", row.Number, row.ApprovedMark)
+			}
+			if !approved {
+				reviewed = row.ID
+			}
+		}
 
 		if ran := runViewCommandOn(t, app, shown, "approve", review, repo); ran.Success || !strings.Contains(protocol.Deref(ran.Error), "does not apply here") {
 			t.Fatalf("approve on a repository's group answered %+v, want it refused", ran)

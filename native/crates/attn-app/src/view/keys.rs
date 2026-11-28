@@ -483,7 +483,13 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         .collect();
     let lines: Vec<(String, char)> = {
         let ran = content.message.view_commands.as_deref().unwrap_or_default();
-        let commands = Commands::of(&place, view, ran, &state.views.entries);
+        let commands = Commands::of(
+            &place,
+            view,
+            ran,
+            &state.views.entries,
+            state.window.follow_next_turn,
+        );
         (view.parts.iter().enumerate())
             .filter(|(_, part)| part.problem.is_none())
             .filter_map(|(i, part)| {
@@ -644,7 +650,14 @@ fn run_keyed(
         let ran = content.message.view_commands.as_deref().unwrap_or_default();
         let data = Data::of(view);
         let mut scope = data.scope(0);
-        let mut commands = Commands::of(place, view, ran, &state.views.entries).at(line);
+        let mut commands = Commands::of(
+            place,
+            view,
+            ran,
+            &state.views.entries,
+            state.window.follow_next_turn,
+        )
+        .at(line);
         for (item, row) in trail {
             scope = scope.within(item);
             commands = commands.within(row.clone());

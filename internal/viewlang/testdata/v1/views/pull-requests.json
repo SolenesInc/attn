@@ -1,0 +1,287 @@
+{
+  "language": 1,
+  "parts": [
+    {
+      "data": {
+        "attn": "pull-requests"
+      },
+      "line": 1,
+      "name": "data"
+    },
+    {
+      "controls": {
+        "controls": [
+          {
+            "args": [],
+            "command": "refresh"
+          }
+        ]
+      },
+      "line": 4,
+      "name": "controls"
+    },
+    {
+      "line": 8,
+      "markdown": {
+        "text": [
+          {
+            "field": [
+              "polling_off"
+            ]
+          },
+          {
+            "field": [
+              "empty"
+            ]
+          },
+          {
+            "text": "\n\n## Yours"
+          }
+        ]
+      },
+      "name": "markdown"
+    },
+    {
+      "line": 12,
+      "list": {
+        "count": true,
+        "items": {
+          "field": [
+            "yours"
+          ]
+        },
+        "slots": {
+          "aside": [
+            {
+              "field": [
+                "updated_said"
+              ]
+            },
+            {
+              "text": " "
+            },
+            {
+              "field": [
+                "approved_mark"
+              ]
+            },
+            {
+              "text": " "
+            },
+            {
+              "field": [
+                "ci"
+              ]
+            }
+          ],
+          "controls": [
+            {
+              "args": [],
+              "command": "new-session"
+            },
+            {
+              "args": [],
+              "command": "choose-harness"
+            },
+            {
+              "args": [],
+              "command": "approve"
+            },
+            {
+              "args": [],
+              "command": "merge"
+            },
+            {
+              "args": [],
+              "command": "mute"
+            },
+            {
+              "args": [],
+              "command": "mute-author"
+            }
+          ],
+          "lead": [
+            {
+              "field": [
+                "role_mark"
+              ]
+            }
+          ],
+          "press": {
+            "args": [],
+            "command": "open"
+          },
+          "title": [
+            {
+              "field": [
+                "heading"
+              ]
+            },
+            {
+              "text": " "
+            },
+            {
+              "field": [
+                "title"
+              ]
+            }
+          ]
+        }
+      },
+      "name": "list"
+    },
+    {
+      "line": 20,
+      "markdown": {
+        "text": [
+          {
+            "text": "## Review requested "
+          },
+          {
+            "field": [
+              "review_count"
+            ]
+          }
+        ]
+      },
+      "name": "markdown"
+    },
+    {
+      "each": {
+        "blocks": [
+          {
+            "line": 23,
+            "markdown": {
+              "text": [
+                {
+                  "text": "### "
+                },
+                {
+                  "field": [
+                    "name"
+                  ]
+                }
+              ]
+            },
+            "name": "markdown"
+          },
+          {
+            "line": 25,
+            "list": {
+              "foldable": true,
+              "items": {
+                "field": [
+                  "rows"
+                ]
+              },
+              "slots": {
+                "aside": [
+                  {
+                    "field": [
+                      "updated_said"
+                    ]
+                  },
+                  {
+                    "text": " "
+                  },
+                  {
+                    "field": [
+                      "approved_mark"
+                    ]
+                  },
+                  {
+                    "text": " "
+                  },
+                  {
+                    "field": [
+                      "ci"
+                    ]
+                  }
+                ],
+                "controls": [
+                  {
+                    "args": [],
+                    "command": "new-session"
+                  },
+                  {
+                    "args": [],
+                    "command": "choose-harness"
+                  },
+                  {
+                    "args": [],
+                    "command": "approve"
+                  },
+                  {
+                    "args": [],
+                    "command": "merge"
+                  },
+                  {
+                    "args": [],
+                    "command": "mute"
+                  },
+                  {
+                    "args": [],
+                    "command": "mute-author"
+                  }
+                ],
+                "group_aside": [
+                  {
+                    "field": [
+                      "count"
+                    ]
+                  },
+                  {
+                    "text": " review"
+                  }
+                ],
+                "group_controls": [
+                  {
+                    "args": [],
+                    "command": "mute-repo"
+                  }
+                ],
+                "lead": [
+                  {
+                    "field": [
+                      "role_mark"
+                    ]
+                  }
+                ],
+                "press": {
+                  "args": [],
+                  "command": "open"
+                },
+                "title": [
+                  {
+                    "text": "#"
+                  },
+                  {
+                    "field": [
+                      "number"
+                    ]
+                  },
+                  {
+                    "text": " "
+                  },
+                  {
+                    "field": [
+                      "title"
+                    ]
+                  }
+                ]
+              }
+            },
+            "name": "list"
+          }
+        ],
+        "items": {
+          "field": [
+            "review"
+          ]
+        }
+      },
+      "line": 22,
+      "name": "each"
+    }
+  ]
+}

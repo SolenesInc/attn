@@ -32,14 +32,14 @@
             "list": {
               "items": {
                 "field": [
-                  "pulls"
+                  "rows"
                 ]
               },
               "slots": {
                 "aside": [
                   {
                     "field": [
-                      "checks"
+                      "ci"
                     ]
                   }
                 ],
@@ -67,7 +67,7 @@
         ],
         "items": {
           "field": [
-            "repositories"
+            "review"
           ]
         }
       },

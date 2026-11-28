@@ -118,10 +118,10 @@ var answerName = Arg{Name: "name", Kind: NameArg, Required: true, Doc: "the name
 var itemsArg = Arg{Name: "items", Kind: ItemsArg, Required: true, Doc: "the field that holds the items, or a .json or .jsonl file in the view's folder"}
 
 var rowSlots = []Slot{
-	{Name: "lead", Kind: TemplateSlot, Doc: "the mark at the start of the row"},
+	{Name: "lead", Kind: TemplateSlot, Doc: "the mark at the start of the row. A state word, such as success, failure or pending, or an agent's state draws as a colored dot, and ✓ draws as a green check"},
 	{Name: "title", Kind: TemplateSlot, Doc: "the row's main text"},
 	{Name: "sub", Kind: TemplateSlot, Doc: "a second, quieter line"},
-	{Name: "aside", Kind: TemplateSlot, Doc: "text at the end of the row"},
+	{Name: "aside", Kind: TemplateSlot, Doc: "text at the end of the row. Each state word in it draws as a colored dot, and ✓ as a green check, as in `lead`"},
 	{Name: "press", Kind: CommandSlot, Doc: "the command ↩ runs on the row"},
 	{Name: "controls", Kind: CommandsSlot, Doc: "the commands the row offers, separated by commas"},
 	{Name: "empty", Kind: TextSlot, Doc: "what the list says when it has no items"},
@@ -131,7 +131,7 @@ var rowSlots = []Slot{
 
 var Parts = []Part{
 	{Name: "markdown", Written: "prose", Summary: "Prose, headings, links and code blocks, drawn as markdown.", Body: ProseBody, Example: "markdown.md"},
-	{Name: "media", Written: "![label](file)", Summary: "A picture or an audio clip, chosen by the file's type. It stands on a line of its own.", Body: MediaBody, Keys: "Space plays and pauses a clip, ⇧← and ⇧→ move it 5 s", Example: "media.md"},
+	{Name: "media", Written: "![label](file)", Summary: "A picture or an audio clip, chosen by the file's type. It stands on a line of its own. A picture the view shows first, just above its title (a `#` heading), is the view's mark: it draws 64 points high beside the title and the prose under it, unless the title heads a list or an each.", Body: MediaBody, Keys: "Space plays and pauses a clip, ⇧← and ⇧→ move it 5 s", Example: "media.md"},
 	{Name: "tasks", Written: "- [ ] text", Summary: "A task list drawn as checkboxes.", Body: TasksBody, Keys: "x checks", Reports: "which tasks are checked", Example: "tasks.md"},
 	{Name: "question", Colons: 3, Summary: "A question with choices, written as in an ask: the question on the first line, then one `- [ ] choice` per line, and `Recommended:` if one choice is best. With no choices it takes text.", Args: []Arg{answerName}, Body: QuestionBody, Keys: "digits pick", Reports: "the choice", Example: "question.md"},
 	{Name: "question-multi", Colons: 3, Summary: "A question where the user picks any number of choices.", Args: []Arg{answerName}, Body: QuestionBody, Keys: "digits pick and unpick", Reports: "the choices", Example: "question-multi.md"},
@@ -162,21 +162,28 @@ var Parts = []Part{
 	{Name: "each", Colons: 4, Summary: "Its content once per item: prose, headings, media, questions and parts.", Args: []Arg{itemsArg}, Body: BlocksBody, Reports: "each item's answers", Example: "each.md"},
 	{Name: "one-by-one", Colons: 4, Summary: "One item at a time, with progress and a summary before sending.", Args: []Arg{itemsArg}, Body: BlocksBody, Keys: "↩ keeps and goes on, s skips, ← and → step; e writes, digits pick and f chooses a file in the item's questions", Reports: "each item's answers, and whether the user kept, changed or skipped it", Example: "one-by-one.md"},
 	{Name: "entry", Colons: 3, Summary: "A line to type in. ↩ runs the command with the text, which a view's own command gets as its last argument. The body is the hint shown while the line is empty.", Args: []Arg{{Name: "command", Kind: CommandArg, Required: true, Doc: "the command and its arguments"}}, Body: TextBody, Keys: "its letter types into it, ↩ runs, Escape leaves it", Example: "entry.md"},
-	{Name: "controls", Colons: 3, Summary: "The view's own buttons, in its header, one command per line.", Body: ControlsBody, Keys: "each control's letter", TopOnly: true, Example: "controls.md"},
+	{Name: "controls", Colons: 3, Summary: "The view's own buttons, at the right of its header, one command per line.", Body: ControlsBody, Keys: "each control's letter", TopOnly: true, Example: "controls.md"},
 	{Name: "commands", Colons: 3, Summary: "Defines the view's own commands, one `name: program arguments` per line. `name: confirm=\"Question?\" program arguments` asks the user first. It draws nothing.", Body: CommandsBody, TopOnly: true, Example: "commands.md"},
 }
 
 var Formats = []Named{
 	{Name: "duration", Doc: "a number of seconds, drawn as a duration such as 1h 4m"},
-	{Name: "ago", Doc: "an instant, drawn as how long ago it was, such as 4 min ago"},
+	{Name: "ago", Doc: "an instant, drawn as how long ago it was, such as 4m ago, or how long until it comes, such as in 2h"},
 }
 
-var DataSets = []Named{
-	{Name: "sessions", Doc: "the profile's sessions"},
-	{Name: "pull-requests", Doc: "the pull requests attn follows"},
-	{Name: "asks", Doc: "the open asks, and those answered in the last day"},
-	{Name: "seeds", Doc: "the open seeds"},
-	{Name: "app", Doc: "attn itself: its version and what is new"},
+// DataSet is one of attn's data sets, with the fields its values hold.
+type DataSet struct {
+	Name   string
+	Doc    string
+	Fields string
+}
+
+var DataSets = []DataSet{
+	{Name: "sessions", Doc: "the profile's sessions", Fields: "`commands`, `empty`, `all_settled`, `settled` and `unreachable`; `asks`, rows as in `asks`; `turns` and `snoozed`, session rows; `groups`, each with `key`, `label` and `rows` of session rows. A session row has `id`, `name`, `harness`, `state`, `unknown_because`, `priority`, `offline`, `chief`, `activity`, `activity_at`, `activity_stale`, `turn_opened_at`, `snoozed_until` and `commands`"},
+	{Name: "pull-requests", Doc: "the pull requests attn follows", Fields: "`commands`, `polling_off`, `rate_limited_until`, `empty`, `needing` and `review_count`; `yours`, pull request rows; `review`, one per repository, each with `id`, `repo`, `name`, `count`, `commands` and `rows` of pull request rows. A pull request row has `id`, `repo`, `number`, `title`, `url`, `author`, `heading`, `host`, `role`, `role_said`, `role_mark`, `updated`, `updated_said`, `approved`, `approved_mark`, `settled`, `ci`, `reason` and `commands`"},
+	{Name: "asks", Doc: "the open asks, and those answered in the last day", Fields: "`commands`; `open`, `snoozed` and `answered`, ask rows. An ask row has `id`, `from`, `subject`, `session`, `to_chief`, `questions`, `created_at`, `snoozed_until`, `answered_at` and `commands`"},
+	{Name: "seeds", Doc: "the open seeds", Fields: "`commands`; `groups`, each with `key`, `label` and `rows` of seed rows. A seed row has `id`, `slug`, `title`, `status`, `ready`, `pulse`, `pulse_at`, `bed`, `tender`, `part_of`, `since` and `commands`"},
+	{Name: "app", Doc: "attn itself: its version and what is new", Fields: "`commands`, `name`, `tagline` and `version`; `whats_new`, one row with `id`, the release, `line` and `commands` until the user dismisses it for this release, then none"},
 }
 
 var StoreTypes = []Named{
@@ -194,28 +201,50 @@ const (
 	RunsInApp
 )
 
-// Command is one of attn's view commands, and who runs it. It runs only
-// where the values around its control list it in their `commands`.
+// Reveal is when a row shows one of its controls.
+type Reveal int
+
+const (
+	ShowsOnHover Reveal = iota
+	ShowsAlways
+)
+
+// Command is one of attn's view commands. Each owns what its control does:
+// who runs it, what its control says when not its name, the glyph a row's
+// control draws instead of words and the words it adds, the question it asks
+// first, when a row shows it, the key that runs it on the highlighted row,
+// whether it is a switch, and whether the view's header draws it as its glyph
+// alone. A control shows
+// only where the values around it list the command in their `commands`.
 type Command struct {
-	Name string
-	Doc  string
-	Runs Runner
+	Name        string
+	Doc         string
+	Runs        Runner
+	Label       string
+	Glyph       string
+	Said        string
+	Confirm     string
+	Reveal      Reveal
+	Key         string
+	Switch      bool
+	HeaderGlyph bool
 }
 
 var Commands = []Command{
-	{Name: "open", Doc: "opens the row's session, ask, pull request or file", Runs: RunsInApp},
-	{Name: "new-session", Doc: "starts a session; on a pull request's row, in a new worktree of its branch", Runs: RunsInApp},
-	{Name: "choose-harness", Doc: "picks the harness of a new session", Runs: RunsInApp},
-	{Name: "unsnooze", Doc: "brings a snoozed session back", Runs: RunsAtHome},
-	{Name: "approve", Doc: "approves a pull request", Runs: RunsAtHome},
-	{Name: "merge", Doc: "merges a pull request", Runs: RunsAtHome},
-	{Name: "mute", Doc: "mutes a pull request", Runs: RunsAtHome},
-	{Name: "mute-author", Doc: "mutes a pull request's author", Runs: RunsAtHome},
-	{Name: "mute-repo", Doc: "mutes a repository", Runs: RunsAtHome},
-	{Name: "refresh", Doc: "fetches the data again", Runs: RunsAtHome},
-	{Name: "follow", Doc: "follows the next turn; a switch that shows on or off", Runs: RunsInApp},
-	{Name: "settings", Doc: "opens Settings", Runs: RunsInApp},
-	{Name: "whats-new", Doc: "shows what is new in attn", Runs: RunsInApp},
+	{Name: "open", Doc: "opens the row's session, ask, seed or pull request", Runs: RunsInApp, Glyph: "pop-out"},
+	{Name: "new-session", Doc: "starts a session; on a pull request's row, in a new worktree of its branch", Runs: RunsInApp, Glyph: "pop-out"},
+	{Name: "choose-harness", Doc: "picks the harness of a new session", Runs: RunsInApp, Glyph: "caret-down", Key: "H"},
+	{Name: "unsnooze", Doc: "brings a snoozed session back", Runs: RunsAtHome, Glyph: "undo", Reveal: ShowsAlways},
+	{Name: "approve", Doc: "approves a pull request", Runs: RunsAtHome, Glyph: "check"},
+	{Name: "merge", Doc: "merges a pull request", Runs: RunsAtHome, Glyph: "merge", Confirm: "Merge PR #{number}?"},
+	{Name: "mute", Doc: "mutes a pull request", Runs: RunsAtHome, Glyph: "bell-slash"},
+	{Name: "mute-author", Doc: "mutes a pull request's author", Runs: RunsAtHome, Glyph: "person", Said: "{author}"},
+	{Name: "mute-repo", Doc: "mutes a repository", Runs: RunsAtHome, Glyph: "ban", Reveal: ShowsAlways},
+	{Name: "refresh", Doc: "fetches the data again", Runs: RunsAtHome, Glyph: "refresh", HeaderGlyph: true},
+	{Name: "follow", Doc: "follows the next turn; a switch that shows on or off", Runs: RunsInApp, Label: "Take me to the next agent that needs you", Switch: true},
+	{Name: "settings", Doc: "opens Settings", Runs: RunsInApp, Glyph: "gear", HeaderGlyph: true},
+	{Name: "whats-new", Doc: "shows what is new in attn", Runs: RunsInApp, Label: "What's new"},
+	{Name: "dismiss-whats-new", Doc: "hides the line about what is new in attn until the next release", Runs: RunsAtHome, Label: "Dismiss what's new", Glyph: "times", Reveal: ShowsAlways},
 }
 
 // FindCommand is attn's view command name, when it is one.

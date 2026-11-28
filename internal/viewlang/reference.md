@@ -17,7 +17,7 @@ When the user sends, attn writes the answers to `<view>.responses.json` beside t
 | Part | Written | Draws |
 |---|---|---|
 | markdown | `prose` | Prose, headings, links and code blocks, drawn as markdown. |
-| media | `![label](file)` | A picture or an audio clip, chosen by the file's type. It stands on a line of its own. |
+| media | `![label](file)` | A picture or an audio clip, chosen by the file's type. It stands on a line of its own. A picture the view shows first, just above its title (a `#` heading), is the view's mark: it draws 64 points high beside the title and the prose under it, unless the title heads a list or an each. |
 | tasks | `- [ ] text` | A task list drawn as checkboxes. |
 | question | `:::question <name>` | A question with choices, written as in an ask: the question on the first line, then one `- [ ] choice` per line, and `Recommended:` if one choice is best. With no choices it takes text. |
 | question-multi | `:::question-multi <name>` | A question where the user picks any number of choices. |
@@ -33,7 +33,7 @@ When the user sends, attn writes the answers to `<view>.responses.json` beside t
 | each | `::::each <items>` | Its content once per item: prose, headings, media, questions and parts. |
 | one-by-one | `::::one-by-one <items>` | One item at a time, with progress and a summary before sending. |
 | entry | `:::entry <command>` | A line to type in. ↩ runs the command with the text, which a view's own command gets as its last argument. The body is the hint shown while the line is empty. |
-| controls | `:::controls` | The view's own buttons, in its header, one command per line. |
+| controls | `:::controls` | The view's own buttons, at the right of its header, one command per line. |
 | commands | `:::commands` | Defines the view's own commands, one `name: program arguments` per line. `name: confirm="Question?" program arguments` asks the user first. It draws nothing. |
 
 Do not name a part `script`: attn reserves the name and refuses it.
@@ -61,11 +61,11 @@ Opening a view runs nothing. The tile names each command of `run=` and `:::comma
 
 attn's data sets, for `attn=`:
 
-- `sessions`: the profile's sessions.
-- `pull-requests`: the pull requests attn follows.
-- `asks`: the open asks, and those answered in the last day.
-- `seeds`: the open seeds.
-- `app`: attn itself: its version and what is new.
+- `sessions`: the profile's sessions. Its fields: `commands`, `empty`, `all_settled`, `settled` and `unreachable`; `asks`, rows as in `asks`; `turns` and `snoozed`, session rows; `groups`, each with `key`, `label` and `rows` of session rows. A session row has `id`, `name`, `harness`, `state`, `unknown_because`, `priority`, `offline`, `chief`, `activity`, `activity_at`, `activity_stale`, `turn_opened_at`, `snoozed_until` and `commands`.
+- `pull-requests`: the pull requests attn follows. Its fields: `commands`, `polling_off`, `rate_limited_until`, `empty`, `needing` and `review_count`; `yours`, pull request rows; `review`, one per repository, each with `id`, `repo`, `name`, `count`, `commands` and `rows` of pull request rows. A pull request row has `id`, `repo`, `number`, `title`, `url`, `author`, `heading`, `host`, `role`, `role_said`, `role_mark`, `updated`, `updated_said`, `approved`, `approved_mark`, `settled`, `ci`, `reason` and `commands`.
+- `asks`: the open asks, and those answered in the last day. Its fields: `commands`; `open`, `snoozed` and `answered`, ask rows. An ask row has `id`, `from`, `subject`, `session`, `to_chief`, `questions`, `created_at`, `snoozed_until`, `answered_at` and `commands`.
+- `seeds`: the open seeds. Its fields: `commands`; `groups`, each with `key`, `label` and `rows` of seed rows. A seed row has `id`, `slug`, `title`, `status`, `ready`, `pulse`, `pulse_at`, `bed`, `tender`, `part_of`, `since` and `commands`.
+- `app`: attn itself: its version and what is new. Its fields: `commands`, `name`, `tagline` and `version`; `whats_new`, one row with `id`, the release, `line` and `commands` until the user dismisses it for this release, then none.
 
 The types of a store's fields:
 
@@ -76,27 +76,28 @@ The types of a store's fields:
 The formats, written `{field|format}`:
 
 - `duration`: a number of seconds, drawn as a duration such as 1h 4m.
-- `ago`: an instant, drawn as how long ago it was, such as 4 min ago.
+- `ago`: an instant, drawn as how long ago it was, such as 4m ago, or how long until it comes, such as in 2h.
 
 ## Commands a view can run
 
-A row's `press:`, `controls:` and `group-controls:` slots, `:::controls` and `:::entry` name commands, such as `press: open`.
+A row's `press:`, `controls:` and `group-controls:` slots, `:::controls` and `:::entry` name commands, such as `press: open`. One of attn's commands shows on a row only where the row's `commands` lists it.
 
 attn's commands:
 
-- `open`: opens the row's session, ask, pull request or file.
-- `new-session`: starts a session; on a pull request's row, in a new worktree of its branch.
-- `choose-harness`: picks the harness of a new session.
-- `unsnooze`: brings a snoozed session back.
-- `approve`: approves a pull request.
-- `merge`: merges a pull request.
-- `mute`: mutes a pull request.
-- `mute-author`: mutes a pull request's author.
-- `mute-repo`: mutes a repository.
-- `refresh`: fetches the data again.
-- `follow`: follows the next turn; a switch that shows on or off.
-- `settings`: opens Settings.
-- `whats-new`: shows what is new in attn.
+- `open`: opens the row's session, ask, seed or pull request. It draws as an icon that shows while its row is under the pointer or highlighted.
+- `new-session`: starts a session; on a pull request's row, in a new worktree of its branch. It draws as an icon that shows while its row is under the pointer or highlighted.
+- `choose-harness`: picks the harness of a new session. It draws as an icon that shows while its row is under the pointer or highlighted.
+- `unsnooze`: brings a snoozed session back. It draws as an icon that always shows on its row.
+- `approve`: approves a pull request. It draws as an icon that shows while its row is under the pointer or highlighted.
+- `merge`: merges a pull request. It draws as an icon that shows while its row is under the pointer or highlighted. It asks "Merge PR #{number}?" first.
+- `mute`: mutes a pull request. It draws as an icon that shows while its row is under the pointer or highlighted.
+- `mute-author`: mutes a pull request's author. It draws as an icon that shows while its row is under the pointer or highlighted. Beside the icon it says `{author}`.
+- `mute-repo`: mutes a repository. It draws as an icon that always shows on its row.
+- `refresh`: fetches the data again. It draws as an icon that shows while its row is under the pointer or highlighted. In `:::controls` it draws as its icon alone.
+- `follow`: follows the next turn; a switch that shows on or off. It draws as a switch, "Take me to the next agent that needs you".
+- `settings`: opens Settings. It draws as an icon that shows while its row is under the pointer or highlighted. In `:::controls` it draws as its icon alone.
+- `whats-new`: shows what is new in attn. It draws as the words "What's new".
+- `dismiss-whats-new`: hides the line about what is new in attn until the next release. It draws as an icon that always shows on its row.
 
 The commands of a view with a store, such as `press: toggle done` and `:::entry add text`:
 
@@ -127,7 +128,7 @@ attn open view.md
 
 `![label](file)`
 
-A picture or an audio clip, chosen by the file's type. It stands on a line of its own.
+A picture or an audio clip, chosen by the file's type. It stands on a line of its own. A picture the view shows first, just above its title (a `#` heading), is the view's mark: it draws 64 points high beside the title and the prose under it, unless the title heads a list or an each.
 
 Keys: Space plays and pauses a clip, ⇧← and ⇧→ move it 5 s.
 
@@ -338,10 +339,10 @@ Arguments:
 
 Slots:
 
-- `lead`: the mark at the start of the row.
+- `lead`: the mark at the start of the row. A state word, such as success, failure or pending, or an agent's state draws as a colored dot, and ✓ draws as a green check.
 - `title`: the row's main text.
 - `sub`: a second, quieter line.
-- `aside`: text at the end of the row.
+- `aside`: text at the end of the row. Each state word in it draws as a colored dot, and ✓ as a green check, as in `lead`.
 - `press`: the command ↩ runs on the row.
 - `controls`: the commands the row offers, separated by commas.
 - `empty`: what the list says when it has no items.
@@ -426,12 +427,12 @@ Reports: each item's answers.
 :::data attn="pull-requests"
 :::
 
-::::each repositories
+::::each review
 ## {name}
 
-:::list pulls
+:::list rows
 title: {title}
-aside: {checks}
+aside: {ci}
 controls: approve, merge
 :::
 ::::
@@ -491,7 +492,7 @@ Write a note
 
 `:::controls`
 
-The view's own buttons, in its header, one command per line.
+The view's own buttons, at the right of its header, one command per line.
 
 Keys: each control's letter.
 

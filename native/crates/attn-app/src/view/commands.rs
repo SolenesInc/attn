@@ -7,8 +7,8 @@ use std::collections::HashMap;
 use attn_client::TileKey;
 use attn_protocol::go_values::VIEW_STORE_COMMANDS;
 use attn_protocol::{
-    ViewCommand, ViewCommandCall, ViewDocument, ViewOwnCommand, ViewPart, ViewRunMessage,
-    ViewRunResultMessage,
+    AttnCommand, Runs, ViewCommand, ViewCommandCall, ViewDocument, ViewOwnCommand, ViewPart,
+    ViewRunMessage, ViewRunResultMessage, attn_command,
 };
 use attn_ui::blocks::Actions;
 use attn_ui::system::{Button, Look};
@@ -29,6 +29,7 @@ pub(crate) struct Commands<'a> {
     letters: Vec<(String, char)>,
     part: i64,
     rows: Vec<String>,
+    following: bool,
 }
 
 /// What a key does to the view's commands, once the state it read is let go.
@@ -72,6 +73,10 @@ fn letters(view: &ViewDocument) -> Vec<(String, char)> {
         if letters.iter().any(|(name, _)| name == &call.command) {
             continue;
         }
+        if let Some(key) = attn_command(&call.command).and_then(|c| c.key) {
+            letters.extend(key.chars().next().map(|key| (call.command.clone(), key)));
+            continue;
+        }
         let free = call
             .command
             .chars()
@@ -112,6 +117,7 @@ impl<'a> Commands<'a> {
         view: &'a ViewDocument,
         ran: &'a [ViewCommand],
         typed: &'a HashMap<String, TextEdit>,
+        following: bool,
     ) -> Self {
         Commands {
             place,
@@ -121,7 +127,31 @@ impl<'a> Commands<'a> {
             letters: letters(view),
             part: 0,
             rows: Vec::new(),
+            following,
         }
+    }
+
+    /// Whether a switch `call` turns is on.
+    pub(crate) fn on(&self, call: &ViewCommandCall) -> Option<bool> {
+        attn_command(&call.command)
+            .is_some_and(|c| c.switch)
+            .then_some(self.following)
+    }
+
+    /// Whether the row shows `call` without the pointer over it.
+    pub(crate) fn always(&self, call: &ViewCommandCall) -> bool {
+        attn_command(&call.command).is_some_and(|c| c.always)
+    }
+
+    /// Whether `call` is offered where `scope` stands: a view's own command always is, one
+    /// of attn's where the values around it list it in their `commands`.
+    pub(crate) fn applies(&self, call: &ViewCommandCall, scope: &Scope<'_>) -> bool {
+        attn_command(&call.command).is_none_or(|_| {
+            scope
+                .get(&["commands".to_owned()])
+                .and_then(serde_json::Value::as_array)
+                .is_some_and(|listed| listed.iter().any(|c| c.as_str() == Some(&call.command)))
+        })
     }
 
     /// The letter that runs `command` from a control.
@@ -202,15 +232,28 @@ impl<'a> Commands<'a> {
     }
 
     /// Whether `call` can run here now.
-    pub(crate) fn runs(&self, call: &ViewCommandCall) -> bool {
-        self.unavailable(&call.command).is_none()
+    pub(crate) fn runs(&self, call: &ViewCommandCall, scope: &Scope<'_>) -> bool {
+        match attn_command(&call.command) {
+            Some(_) => self.applies(call, scope),
+            None => self.unavailable(&call.command).is_none(),
+        }
     }
 
     /// How the control for `call` stands here.
     pub(crate) fn phase(&self, call: &ViewCommandCall) -> Phase<'a> {
+        match attn_command(&call.command) {
+            Some(attn) if attn.runs == Runs::InApp => return Phase::Ready,
+            Some(_) => return self.last_run(call),
+            None => {}
+        }
         if let Some(why) = self.unavailable(&call.command) {
             return Phase::Unavailable(why);
         }
+        self.last_run(call)
+    }
+
+    /// How the last run of `call` from here went.
+    fn last_run(&self, call: &ViewCommandCall) -> Phase<'a> {
         let rows = (!self.rows.is_empty()).then_some(&self.rows);
         let last = (self.ran.iter())
             .find(|r| r.command == call.command && r.part == self.part && r.rows.as_ref() == rows);
@@ -225,6 +268,9 @@ impl<'a> Commands<'a> {
     /// What a key that names `call` does here: runs it as a press would, says why it cannot
     /// run, or nothing while it runs.
     pub(crate) fn keyed(&self, call: &ViewCommandCall, scope: &Scope<'_>) -> Keyed {
+        if !self.applies(call, scope) {
+            return Box::new(|_: &mut State, _: &mut Tx| {});
+        }
         match self.phase(call) {
             Phase::Unavailable(why) => {
                 let tile = self.place.tile.clone();
@@ -249,7 +295,7 @@ impl<'a> Commands<'a> {
         call: &ViewCommandCall,
         scope: &Scope<'_>,
         from: Option<&str>,
-    ) -> impl Fn(&mut State, Option<String>, &mut Tx) + 'static {
+    ) -> Pressed {
         let run = ViewRunMessage {
             desktop_id: self.place.desktop.clone(),
             tile_id: self.place.tile.clone(),
@@ -259,39 +305,148 @@ impl<'a> Commands<'a> {
             rows: (!self.rows.is_empty()).then(|| self.rows.clone()),
             ..ViewRunMessage::new()
         };
-        let question = (self.own(&call.command))
-            .and_then(|own| own.confirm.as_ref())
-            .map(|confirm| scope.text(confirm));
+        let attn = attn_command(&call.command);
+        if let Some(attn) = attn.filter(|attn| attn.runs == Runs::InApp) {
+            return in_app(attn, scope, from);
+        }
+        let question = match attn {
+            Some(attn) => attn.confirm.map(|confirm| filled(confirm, scope)),
+            None => (self.own(&call.command))
+                .and_then(|own| own.confirm.as_ref())
+                .map(|confirm| scope.text(confirm)),
+        };
         let (place, yes, back) = (
             self.place.clone(),
             named(&call.command),
             from.map(str::to_owned),
         );
-        move |state: &mut State, text: Option<String>, tx: &mut Tx| {
-            let run = ViewRunMessage {
-                text,
-                ..run.clone()
-            };
-            match &question {
-                Some(question) => {
-                    state.views.confirming = Some(Confirming {
-                        place: place.clone(),
-                        run,
-                        question: question.clone(),
-                        yes: yes.clone(),
-                        back: back.clone(),
-                    });
-                    state.views.revision += 1;
-                    tx.focus("view.confirm.yes".to_owned(), true);
+        Box::new(
+            move |state: &mut State, text: Option<String>, tx: &mut Tx| {
+                let run = ViewRunMessage {
+                    text,
+                    ..run.clone()
+                };
+                match &question {
+                    Some(question) => {
+                        state.views.confirming = Some(Confirming {
+                            place: place.clone(),
+                            run,
+                            question: question.clone(),
+                            yes: yes.clone(),
+                            back: back.clone(),
+                        });
+                        state.views.revision += 1;
+                        tx.focus("view.confirm.yes".to_owned(), true);
+                    }
+                    None => send(state, &place, (run, back.clone()), tx),
                 }
-                None => send(state, &place, (run, back.clone()), tx),
-            }
-        }
+            },
+        )
     }
+}
+
+/// What pressing a control does, with the text the user typed when it is an entry's.
+pub(crate) type Pressed = Box<dyn Fn(&mut State, Option<String>, &mut Tx)>;
+
+/// `template` with each `{field}` the values around it hold in its place.
+pub(crate) fn filled(template: &str, scope: &Scope<'_>) -> String {
+    let mut out = String::new();
+    let mut rest = template;
+    while let Some((before, after)) = rest.split_once('{') {
+        out.push_str(before);
+        let Some((field, after)) = after.split_once('}') else {
+            out.push('{');
+            rest = after;
+            continue;
+        };
+        out.push_str(
+            &scope
+                .get(&[field.to_owned()])
+                .map_or_else(String::new, super::values::said),
+        );
+        rest = after;
+    }
+    out.push_str(rest);
+    out
+}
+
+/// The glyph the catalog names `name`.
+pub(crate) fn glyph(name: &str) -> Option<attn_ui::Glyph> {
+    use attn_ui::glyph;
+    Some(
+        match name {
+            "gear" => return Some((&attn_ui::icon::SETTINGS).into()),
+            "pop-out" => glyph::POP_OUT,
+            "caret-down" => glyph::CARET_DOWN,
+            "undo" => "↩",
+            "check" => glyph::CHECK,
+            "merge" => glyph::MERGE,
+            "bell-slash" => glyph::BELL_SLASH,
+            "person" => glyph::PERSON,
+            "ban" => glyph::BAN,
+            "refresh" => glyph::REFRESH,
+            "times" => glyph::TIMES,
+            _ => return None,
+        }
+        .into(),
+    )
+}
+
+/// One of attn's commands the app runs, on the row whose values `scope` holds, from the
+/// control keyed `from`.
+fn in_app(command: &'static AttnCommand, scope: &Scope<'_>, from: Option<&str>) -> Pressed {
+    let field = |name: &str| {
+        scope
+            .get(&[name.to_owned()])
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let (id, url, subject, slug) = (field("id"), field("url"), field("subject"), field("slug"));
+    let from = from.unwrap_or_default().to_owned();
+    Box::new(move |state: &mut State, _: Option<String>, tx: &mut Tx| {
+        let pull_request = !url.is_empty();
+        match command.name {
+            "open" if pull_request => {
+                crate::home::pull_requests::open(state, &id, &url, tx);
+            }
+            "open" if !subject.is_empty() => {
+                crate::asks::show(state, Some(&id), tx);
+            }
+            "open" if !slug.is_empty() => {
+                crate::garden::open_seed(state, &id, tx);
+            }
+            "open" => {
+                crate::sidebar::open_agent(state, &id, tx);
+            }
+            "new-session" if pull_request => {
+                crate::home::pull_requests::start_session(state, &id, &from, false, tx)
+            }
+            "new-session" => {
+                crate::dispatch(state, crate::Action::SessionNew, tx);
+            }
+            "choose-harness" => {
+                crate::home::pull_requests::start_session(state, &id, &from, true, tx)
+            }
+            "follow" => {
+                state.window.follow_next_turn = !state.window.follow_next_turn;
+            }
+            "settings" => {
+                crate::dispatch(state, crate::Action::UiOpenSettings, tx);
+            }
+            "whats-new" => {
+                crate::whats_new::open(state, tx);
+            }
+            _ => {}
+        }
+    })
 }
 
 /// A command's name as a control says it: `rerun-job` is Rerun job.
 pub(crate) fn named(command: &str) -> String {
+    if let Some(label) = attn_command(command).and_then(|c| c.label) {
+        return label.to_owned();
+    }
     (command.chars().enumerate())
         .map(|(i, c)| match (i, c) {
             (0, c) => c.to_ascii_uppercase(),

@@ -52,7 +52,7 @@ func shapeDataSet(name string, f *dataSetFacts, now time.Time) (any, time.Time) 
 	case "pull-requests":
 		return shapePullRequests(f, now)
 	case "app":
-		return shapeApp(), time.Time{}
+		return shapeApp(f), time.Time{}
 	}
 	return nil, time.Time{}
 }
@@ -744,22 +744,25 @@ type prRepo struct {
 }
 
 type prRow struct {
-	ID       string   `json:"id"`
-	Repo     string   `json:"repo"`
-	Number   int      `json:"number"`
-	Title    string   `json:"title"`
-	URL      string   `json:"url"`
-	Author   string   `json:"author"`
-	Heading  string   `json:"heading"`
-	Host     string   `json:"host,omitempty"`
-	Role     string   `json:"role"`
-	RoleSaid string   `json:"role_said"`
-	Updated  bool     `json:"updated"`
-	Approved bool     `json:"approved"`
-	Settled  bool     `json:"settled"`
-	CI       string   `json:"ci,omitempty"`
-	Reason   string   `json:"reason,omitempty"`
-	Commands []string `json:"commands"`
+	ID           string   `json:"id"`
+	Repo         string   `json:"repo"`
+	Number       int      `json:"number"`
+	Title        string   `json:"title"`
+	URL          string   `json:"url"`
+	Author       string   `json:"author"`
+	Heading      string   `json:"heading"`
+	Host         string   `json:"host,omitempty"`
+	Role         string   `json:"role"`
+	RoleSaid     string   `json:"role_said"`
+	RoleMark     string   `json:"role_mark"`
+	Updated      bool     `json:"updated"`
+	Approved     bool     `json:"approved"`
+	ApprovedMark string   `json:"approved_mark,omitempty"`
+	UpdatedSaid  string   `json:"updated_said,omitempty"`
+	Settled      bool     `json:"settled"`
+	CI           string   `json:"ci,omitempty"`
+	Reason       string   `json:"reason,omitempty"`
+	Commands     []string `json:"commands"`
 }
 
 // shapePullRequests shapes the Pull requests view's set: the user's own pull
@@ -819,7 +822,13 @@ func shapePullRequests(f *dataSetFacts, now time.Time) (pullRequestsSet, time.Ti
 			Settled:  pr.ApprovedByMe && !pr.HasNewChanges,
 			Commands: []string{"open", "new-session", "choose-harness", "approve", "merge", "mute"},
 		}
-		r.RoleSaid = prRoleSaid[r.Role]
+		r.RoleSaid, r.RoleMark = prRoleSaid[r.Role], prRoleMark[r.Role]
+		if r.Approved {
+			r.ApprovedMark = "✓"
+		}
+		if r.Updated {
+			r.UpdatedSaid = "Updated"
+		}
 		if len(hosts[pr.Repo]) > 1 {
 			r.Host = pr.Host
 		}
@@ -854,6 +863,12 @@ func shapePullRequests(f *dataSetFacts, now time.Time) (pullRequestsSet, time.Ti
 	return set, next
 }
 
+var prRoleMark = map[string]string{
+	"reviewer":     "👀",
+	"bot-reviewer": "🤖",
+	"author":       "✏️",
+}
+
 var prRoleSaid = map[string]string{
 	"reviewer":     "Review requested",
 	"bot-reviewer": "Review requested by a bot",
@@ -875,24 +890,31 @@ func repoName(repo string) string {
 }
 
 type appSet struct {
-	Commands []string `json:"commands"`
-	Name     string   `json:"name"`
-	Tagline  string   `json:"tagline"`
-	Version  string   `json:"version"`
-	WhatsNew whatsNew `json:"whats_new"`
+	Commands []string   `json:"commands"`
+	Name     string     `json:"name"`
+	Tagline  string     `json:"tagline"`
+	Version  string     `json:"version"`
+	WhatsNew []whatsNew `json:"whats_new"`
 }
 
 type whatsNew struct {
-	Release string `json:"release"`
-	Line    string `json:"line"`
+	ID       string   `json:"id"`
+	Line     string   `json:"line"`
+	Commands []string `json:"commands"`
 }
 
-func shapeApp() appSet {
-	return appSet{
-		Commands: []string{"settings", "whats-new"},
+// shapeApp shapes the app's set, with the line about what is new until the
+// user dismisses it for this release.
+func shapeApp(f *dataSetFacts) appSet {
+	set := appSet{
+		Commands: []string{"settings"},
 		Name:     "attn",
 		Tagline:  "attention hub",
 		Version:  buildinfo.Version,
-		WhatsNew: whatsNew{Release: whatsnew.Release, Line: whatsnew.Banner},
+		WhatsNew: []whatsNew{},
 	}
+	if f.settings[setting.WhatsNewDismissed.Key] != whatsnew.Release {
+		set.WhatsNew = append(set.WhatsNew, whatsNew{ID: whatsnew.Release, Line: whatsnew.Banner, Commands: []string{"whats-new", "dismiss-whats-new"}})
+	}
+	return set
 }

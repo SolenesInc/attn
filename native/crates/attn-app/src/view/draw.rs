@@ -6,8 +6,9 @@ use attn_ui::blocks::{
     Audio, Block, Card, Chart, DataTable, Facts, Inline, Notice, Playing, Reader, Standing,
 };
 use attn_ui::system::{
-    Button, Choice, DotShape, DotSize, FieldState, GroupHead, IconSize, ListRow, Look, Reveal,
-    Size, Tone, Type, answers, area_box, checks, dot, glyph, keys_hint, line_box, tag, words,
+    Button, Check, Choice, DotShape, DotSize, FieldState, GroupHead, IconButton, IconSize, ListRow,
+    Look, Reveal, Size, Tone, Type, answers, area_box, checks, count_chip, dot, glyph, icon_button,
+    keys_hint, line_box, tag, words,
 };
 use rune::{El, Key, KeyEvent, Tx, col, row};
 use rune_kit::TextArea;
@@ -30,17 +31,69 @@ pub(crate) fn notice(key: &str, said: &str, t: &Tokens) -> Block {
     Notice::warn(format!("{key}.notice"), said.to_owned()).build(t)
 }
 
-/// `text` without its last line, and that line's words, when the last line is a heading.
-pub(crate) fn last_heading(text: &str) -> Option<(String, String)> {
+/// A heading the view wrote: its level, one for `#`, and its words.
+#[derive(Clone)]
+pub(crate) struct Heading {
+    pub(crate) level: usize,
+    pub(crate) words: String,
+}
+
+/// `text` without its last line, and that line's heading, when the last line is a heading.
+pub(crate) fn last_heading(text: &str) -> Option<(String, Heading)> {
     let trimmed = text.trim_end();
     let (above, last) = trimmed.rsplit_once('\n').unwrap_or(("", trimmed));
     let words = last.trim_start_matches('#');
-    (last.starts_with('#') && words.starts_with(' '))
-        .then(|| (above.to_owned(), words.trim().to_owned()))
+    (last.starts_with('#') && words.starts_with(' ')).then(|| {
+        let level = last.len() - words.len();
+        let words = words.trim().to_owned();
+        (above.to_owned(), Heading { level, words })
+    })
+}
+
+/// The head `heading` draws as above what it heads: a section's up to level two, a group's
+/// below that.
+fn head(key: &str, heading: &Heading, t: &Tokens) -> GroupHead {
+    let head = GroupHead::new(key.to_owned(), heading.words.clone());
+    match heading.level {
+        ..=2 => head.section(heading.words.clone()).heading(),
+        _ => head.name_el(words(heading.words.clone(), Type::Name, t.text_primary)),
+    }
 }
 
 /// Markdown `text`, read as the view's document reads it.
 pub(crate) fn prose(text: &str, doors: &Doors<'_>) -> Block {
+    Block::custom(doors.room.key.clone(), reading(text, doors))
+}
+
+/// The side of a picture drawn as a heading's mark, as Home draws attn's logo.
+const MARK_SIDE: f32 = 64.0;
+
+/// The picture `file` as the mark of the heading that opens `text`, beside it and what
+/// follows it.
+pub(crate) fn marked(label: &str, file: &str, text: &str, doors: &Doors<'_>) -> Block {
+    let room = &doors.room;
+    let shown =
+        (room.document.picture(file)).and_then(|path| room.pictures.get(&path).cloned().flatten());
+    let mark = rune::el()
+        .key(format!("{}.mark", room.key))
+        .role("image")
+        .label(label.to_owned())
+        .size(MARK_SIDE, MARK_SIDE);
+    let mark = match shown {
+        Some(image) => mark.pixels(image.pixels()),
+        None => mark,
+    };
+    Block::custom(
+        room.key.clone(),
+        Inline::loose()
+            .w_full()
+            .items_center()
+            .child(mark)
+            .child(reading(text, doors).grow(1.0).min_w(0.0)),
+    )
+}
+
+fn reading(text: &str, doors: &Doors<'_>) -> El {
     let room = &doors.room;
     let reading = crate::markdown::reader(
         text,
@@ -51,16 +104,14 @@ pub(crate) fn prose(text: &str, doors: &Doors<'_>) -> Block {
         room.pictures.clone(),
         Default::default(),
         None,
-        crate::markdown::look(room.t).prose_measure(crate::markdown::PROSE_MEASURE),
+        crate::markdown::look(room.t),
         room.t,
     );
-    Block::custom(
-        room.key.clone(),
-        col()
-            .key(format!("{}.prose", room.key))
-            .w_full()
-            .child(reading),
-    )
+    col()
+        .key(format!("{}.prose", room.key))
+        .w_full()
+        .max_w(crate::markdown::PROSE_MEASURE)
+        .child(reading)
 }
 
 pub(crate) fn markdown(part: &ViewPart, doors: &Doors<'_>) -> Block {
@@ -379,10 +430,13 @@ pub(crate) fn data(part: &ViewPart, doors: &Doors<'_>) -> Block {
     }
 }
 
+const CHECK_MARK: &str = "✓";
+
 /// The tone a state's word reads in.
 fn tone_of(word: &str) -> Tone {
     match word.to_ascii_lowercase().as_str() {
-        "ok" | "success" | "passed" | "pass" | "green" | "done" | "merged" | "ready" => Tone::Good,
+        CHECK_MARK | "ok" | "success" | "passed" | "pass" | "green" | "done" | "merged"
+        | "ready" => Tone::Good,
         "failed" | "failure" | "error" | "red" | "broken" | "cancelled" => Tone::Bad,
         "running" | "working" | "pending" | "queued" | "waiting" | "in_progress" | "stale" => {
             Tone::Warn
@@ -395,10 +449,37 @@ fn mark(word: &str, t: &Tokens) -> El {
     let ink = match tone_of(word) {
         Tone::Good => t.success,
         Tone::Bad => t.error,
-        Tone::Warn => t.state_working,
+        Tone::Warn => t.warning,
         _ => t.text_muted,
     };
-    dot(ink, DotShape::Filled, DotSize::Small)
+    let shown = match word {
+        CHECK_MARK => glyph(attn_ui::glyph::CHECK, IconSize::Small, ink),
+        _ => dot(ink, DotShape::Filled, DotSize::Small),
+    };
+    row().child(shown).role("status").label(word.to_owned())
+}
+
+/// What a row's aside shows: its words, each state word as its mark.
+fn aside(said: &str, t: &Tokens) -> El {
+    let mut pieces = Vec::new();
+    let mut plain: Vec<&str> = Vec::new();
+    for word in said.split_whitespace() {
+        if tone_of(word) == Tone::Neutral {
+            plain.push(word);
+            continue;
+        }
+        if !plain.is_empty() {
+            pieces.push(words(plain.join(" "), Type::Mono, t.text_tertiary));
+            plain.clear();
+        }
+        pieces.push(mark(word, t));
+    }
+    if !plain.is_empty() {
+        pieces.push(words(plain.join(" "), Type::Mono, t.text_tertiary));
+    }
+    Inline::tight()
+        .children(pieces)
+        .a11y_value(said.split_whitespace().collect::<Vec<_>>().join(" "))
 }
 
 pub(crate) fn status(part: &ViewPart, doors: &Doors<'_>) -> Block {
@@ -441,6 +522,16 @@ fn control(
 ) -> El {
     let name = super::commands::named(&call.command);
     let key = format!("{key}.{}", call.command);
+    if let Some(on) = commands.on(call) {
+        let press = commands.press(call, scope, Some(&key));
+        return El::from(
+            Check::new(key, name)
+                .checked(on)
+                .build(t, move |state: &mut crate::State, tx: &mut Tx| {
+                    press(state, None, tx)
+                }),
+        );
+    }
     let button = match commands.phase(call) {
         Phase::Unavailable(why) => Button::new(name).disabled(true).help(why),
         Phase::Busy => Button::new(format!("{name}…"))
@@ -475,6 +566,51 @@ fn control(
     El::from(button).key(key)
 }
 
+/// One of attn's commands whose control draws as a glyph, drawn as an icon button that shows
+/// how its last run here stands; none for a command drawn in words.
+fn icon_control(
+    key: &str,
+    call: &ViewCommandCall,
+    (commands, scope): (&Commands<'_>, &Scope<'_>),
+    t: &Tokens,
+) -> Option<IconButton> {
+    let attn = attn_protocol::attn_command(&call.command)?;
+    let mark = super::commands::glyph(attn.glyph?)?;
+    let name = super::commands::named(&call.command);
+    let key = format!("{key}.{}", call.command);
+    let (mark, ink, help, busy, disabled) = match commands.phase(call) {
+        Phase::Unavailable(why) => (mark, None, why, false, true),
+        Phase::Busy => (mark, None, format!("{name} is running"), true, false),
+        Phase::Done => (
+            attn_ui::glyph::CHECK.into(),
+            Some(t.success),
+            format!("{name} finished"),
+            false,
+            false,
+        ),
+        Phase::Failed(why) => (mark, Some(t.error), why.to_owned(), false, false),
+        Phase::Ready => (mark, None, name.clone(), false, false),
+    };
+    let letter = commands.letter(&call.command);
+    let help = match letter {
+        Some(letter) => format!("{help}  {}", letter.to_ascii_uppercase()),
+        None => help,
+    };
+    let press = commands.press(call, scope, Some(&key));
+    let mut button = icon_button(key, name, mark, IconSize::Regular)
+        .help(help)
+        .busy(busy)
+        .disabled(disabled)
+        .on_press_tx(move |state: &mut crate::State, tx: &mut Tx| press(state, None, tx));
+    if let Some(ink) = ink {
+        button = button.ink(ink);
+    }
+    if let Some(said) = attn.said.map(|said| super::commands::filled(said, scope)) {
+        button = button.said(said);
+    }
+    Some(button)
+}
+
 fn controls_of<'a>(
     key: &'a str,
     calls: &'a [ViewCommandCall],
@@ -483,6 +619,7 @@ fn controls_of<'a>(
 ) -> impl Iterator<Item = El> + 'a {
     calls
         .iter()
+        .filter(move |call| commands.applies(call, scope))
         .map(move |call| control(key, call, (commands, scope), t))
 }
 
@@ -500,8 +637,13 @@ fn with_code(text: &str, t: &Tokens) -> El {
         .a11y_value(text.replace('`', ""))
 }
 
-/// What a row's lead shows: a state's mark for a word, the words otherwise.
+/// What a row's lead shows: an agent's state or a state's mark for a word, the words otherwise.
 fn lead(said: &str, t: &Tokens) -> El {
+    let agent = crate::sidebar::model::AgentState::parse(said);
+    if agent.wire() == said {
+        let ink = crate::sidebar::state_color(agent, t);
+        return dot(ink, DotShape::Filled, DotSize::Small).label(said.to_owned());
+    }
     match tone_of(said) {
         Tone::Neutral => words(said.to_owned(), Type::Small, t.text_tertiary).single_line(),
         _ => mark(said, t),
@@ -525,33 +667,50 @@ pub(crate) fn list(part: &ViewPart, doors: &Doors<'_>) -> Block {
     let foldable = list.foldable == Some(true);
     let folded = foldable && doors.tile.folded(key);
     let head = doors.room.heading.as_ref().map(|heading| {
-        let mut head = GroupHead::new(head_key.clone(), heading.clone())
-            .name(heading.clone())
-            .current(doors.tile.highlighted(&head_key));
+        let mut head = head(&head_key, heading, t).current(doors.tile.highlighted(&head_key));
         if list.count == Some(true) {
             head = head.aside(words(items.len().to_string(), Type::Mono, t.text_tertiary));
         }
         if let Some(aside) = &slots.group_aside {
-            head = head.aside(words(
-                doors.values.text(aside),
-                Type::Small,
-                t.text_tertiary,
-            ));
+            head = head.aside(count_chip(doors.values.text(aside), t));
         }
+        let mut beside = Vec::new();
         if let Some(calls) = &slots.group_controls {
-            head = head.aside(Inline::tight().children(controls_of(
-                &head_key,
-                calls,
-                (&doors.commands, &doors.values),
-                t,
-            )));
+            let scope = (&doors.commands, &doors.values);
+            let mut words = Vec::new();
+            for call in calls
+                .iter()
+                .filter(|call| doors.commands.applies(call, &doors.values))
+            {
+                match icon_control(&head_key, call, scope, t) {
+                    Some(icon) if doors.commands.always(call) => {
+                        beside.push(El::from(icon.size(Size::Small).edged().build(t)));
+                    }
+                    Some(icon) => head = head.controls([icon]),
+                    None => words.push(call.clone()),
+                }
+            }
+            if !words.is_empty() {
+                head = head.aside(
+                    Inline::tight()
+                        .children(controls_of(&head_key, &words, scope, t).collect::<Vec<_>>()),
+                );
+            }
         }
         let head = if foldable { head.open(!folded) } else { head };
         let head = head.build(t);
-        if foldable {
+        let head = if foldable {
             head.on_press(doors.tile.fold(key))
         } else {
             head
+        };
+        match beside.is_empty() {
+            true => head,
+            false => row()
+                .w_full()
+                .items_center()
+                .child(head.grow(1.0).min_w(0.0))
+                .children(beside),
         }
     });
     let rows = (!folded).then(|| {
@@ -559,35 +718,50 @@ pub(crate) fn list(part: &ViewPart, doors: &Doors<'_>) -> Block {
             let scope = doors.values.within(item);
             let commands = doors.commands.within(super::values::row_id(item, i));
             let row_key = format!("{key}.row.{i}");
-            let title = slots
-                .title
-                .as_ref()
-                .map_or_else(String::new, |s| scope.text(s));
+            let title = slots.title.as_ref().map_or_else(String::new, |s| {
+                crate::asks::inline::Line::plain(&scope.text(s))
+            });
             let mut row = ListRow::new(row_key.clone(), title.clone())
                 .title(title)
                 .selected(doors.tile.highlighted(&row_key));
             if let Some(s) = &slots.lead {
                 row = row.lead(lead(&scope.text(s), t));
             }
-            if let Some(s) = &slots.sub {
-                row = row.subtitle(scope.text(s), t);
+            if let Some(sub) = slots.sub.as_ref().map(|s| scope.text(s))
+                && !sub.trim().is_empty()
+            {
+                row = row.subtitle(sub, t);
             }
             if let Some(s) = &slots.aside {
-                row = row.aside(words(scope.text(s), Type::Mono, t.text_tertiary));
+                row = row.aside(aside(&scope.text(s), t));
             }
             if let Some(calls) = &slots.controls {
-                row = row.controls(
-                    controls_of(&row_key, calls, (&commands, &scope), t),
-                    Reveal::Quiet,
-                );
+                let shown = calls.iter().filter(|call| commands.applies(call, &scope));
+                let mut words = Vec::new();
+                let (mut always, mut hover) = (Vec::new(), Vec::new());
+                for call in shown {
+                    match icon_control(&row_key, call, (&commands, &scope), t) {
+                        Some(icon) if commands.always(call) => always.push(El::from(icon.build(t))),
+                        Some(icon) => hover.push(icon),
+                        None => words.push(call.clone()),
+                    }
+                }
+                if !always.is_empty() {
+                    row = row.controls(always, Reveal::Always);
+                }
+                if !hover.is_empty() {
+                    row = row.hover_controls(hover);
+                }
+                if !words.is_empty() {
+                    row = row.controls(
+                        controls_of(&row_key, &words, (&commands, &scope), t).collect::<Vec<_>>(),
+                        Reveal::Quiet,
+                    );
+                }
             }
-            row.disabled(
-                slots
-                    .press
-                    .as_ref()
-                    .is_some_and(|call| !commands.runs(call)),
-            )
-            .build(t)
+            let press = slots.press.as_ref();
+            row.disabled(press.is_some_and(|call| !commands.runs(call, &scope)))
+                .build(t)
         })
     });
     let empty = (items.is_empty() && !folded)
@@ -597,13 +771,7 @@ pub(crate) fn list(part: &ViewPart, doors: &Doors<'_>) -> Block {
     let shown = col()
         .key(key.clone())
         .role("list")
-        .label(
-            doors
-                .room
-                .heading
-                .clone()
-                .unwrap_or_else(|| "List".to_owned()),
-        )
+        .label((doors.room.heading.as_ref()).map_or_else(|| "List".to_owned(), |h| h.words.clone()))
         .w_full()
         .children(head)
         .children(rows.into_iter().flatten())
@@ -698,12 +866,16 @@ pub(crate) fn each(part: &ViewPart, doors: &Doors<'_>) -> Block {
         return failed;
     }
     let items = doors.values.items(&each.items);
+    let (key, t) = (&doors.room.key, doors.room.t);
+    let heading = (doors.room.heading.as_ref())
+        .map(|heading| head(&format!("{key}.head"), heading, t).build(t));
     let shown = (items.iter().enumerate()).map(|(n, value)| item(&each.blocks, value, n, doors));
     Block::custom(
-        format!("{}.slot", doors.room.key),
+        format!("{key}.slot"),
         attn_ui::blocks::Stack::loose()
-            .key(doors.room.key.clone())
+            .key(key.clone())
             .w_full()
+            .children(heading)
             .children(shown),
     )
 }
@@ -848,10 +1020,25 @@ pub(crate) fn controls(part: &ViewPart, doors: &Doors<'_>) -> Block {
         .controls
         .as_ref()
         .map_or(&[][..], |c| c.controls.as_slice());
-    let buttons = controls_of(key, calls, (&doors.commands, &doors.values), doors.room.t);
+    let (commands, t) = (&doors.commands, doors.room.t);
+    let scope = (commands, &doors.values);
+    let buttons = (calls.iter())
+        .filter(|call| commands.applies(call, &doors.values))
+        .map(|call| {
+            let alone = attn_protocol::attn_command(&call.command).is_some_and(|c| c.header_glyph);
+            match alone.then(|| icon_control(key, call, scope, t)).flatten() {
+                Some(icon) => El::from(icon.build(t)),
+                None => control(key, call, scope, t),
+            }
+        });
     Block::custom(
         format!("{key}.slot"),
-        Inline::tight().key(key.clone()).children(buttons),
+        Inline::tight()
+            .key(key.clone())
+            .w_full()
+            .justify_end()
+            .items_center()
+            .children(buttons),
     )
 }
 

@@ -1,7 +1,7 @@
 mod model;
 pub(crate) mod pull_requests;
 
-use std::hash::{Hash, Hasher};
+use std::hash::Hash;
 
 use attn_ui::Tokens;
 use attn_ui::blocks::{Block, Board, BoardCard, Card, Inline, Prose, Stack};
@@ -114,29 +114,6 @@ impl BuiltInView {
             }
         }
     }
-
-    /// What drawing this view reads, as one number that changes when the drawing may.
-    fn reads(self, state: &State) -> u64 {
-        let mut hasher = std::hash::DefaultHasher::new();
-        match self {
-            BuiltInView::Attn => (
-                state.window.whats_new.banner_dismissed(),
-                state.pictures.logo().map(Image::id),
-            )
-                .hash(&mut hasher),
-            BuiltInView::Sessions => {
-                let home = model::home(&state.facts, state.window.now_ms);
-                sessions_reads(state, &home).hash(&mut hasher)
-            }
-            BuiltInView::PullRequests => (
-                pull_requests::reads(state),
-                pull_requests::rate_limit_left_ms(&state.facts, state.window.now_ms)
-                    .map(|left| left / 1000),
-            )
-                .hash(&mut hasher),
-        }
-        hasher.finish()
-    }
 }
 
 pub(crate) fn view(state: &State, t: &Tokens) -> El {
@@ -146,33 +123,6 @@ pub(crate) fn view(state: &State, t: &Tokens) -> El {
             view.onto(board, state, t)
         })
         .build(t)
-}
-
-/// `view` drawn in a tile's box, as Home draws it.
-pub(crate) fn tile(view: BuiltInView, state: &State, t: &Tokens) -> El {
-    view.onto(
-        Board::new(format!("view.{}", view.name()), view.title()),
-        state,
-        t,
-    )
-    .build(t)
-    .role("region")
-}
-
-/// What drawing the views among `shown` reads; none when no view is among them.
-pub(crate) fn tiles_read(
-    state: &State,
-    shown: impl IntoIterator<Item = BuiltInView>,
-) -> Option<Vec<(BuiltInView, u64)>> {
-    let mut views: Vec<BuiltInView> = shown.into_iter().collect();
-    views.sort();
-    views.dedup();
-    (!views.is_empty()).then(|| {
-        views
-            .into_iter()
-            .map(|view| (view, view.reads(state)))
-            .collect()
-    })
 }
 
 /// Shows `view` on the current desktop: the tile that already shows it there, or a new one

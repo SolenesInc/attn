@@ -1,0 +1,265 @@
+{
+  "language": 1,
+  "parts": [
+    {
+      "data": {
+        "attn": "sessions"
+      },
+      "line": 1,
+      "name": "data"
+    },
+    {
+      "controls": {
+        "controls": [
+          {
+            "args": [],
+            "command": "new-session"
+          },
+          {
+            "args": [],
+            "command": "follow"
+          }
+        ]
+      },
+      "line": 4,
+      "name": "controls"
+    },
+    {
+      "line": 9,
+      "markdown": {
+        "text": [
+          {
+            "field": [
+              "all_settled"
+            ]
+          },
+          {
+            "text": "\n\n## Asks"
+          }
+        ]
+      },
+      "name": "markdown"
+    },
+    {
+      "line": 13,
+      "list": {
+        "count": true,
+        "items": {
+          "field": [
+            "asks"
+          ]
+        },
+        "slots": {
+          "lead": [
+            {
+              "text": "?"
+            }
+          ],
+          "press": {
+            "args": [],
+            "command": "open"
+          },
+          "title": [
+            {
+              "field": [
+                "from"
+              ]
+            },
+            {
+              "text": ": "
+            },
+            {
+              "field": [
+                "subject"
+              ]
+            }
+          ]
+        }
+      },
+      "name": "list"
+    },
+    {
+      "line": 19,
+      "markdown": {
+        "text": [
+          {
+            "text": "## Your turn"
+          }
+        ]
+      },
+      "name": "markdown"
+    },
+    {
+      "line": 21,
+      "list": {
+        "count": true,
+        "items": {
+          "field": [
+            "turns"
+          ]
+        },
+        "slots": {
+          "aside": [
+            {
+              "field": [
+                "turn_opened_at"
+              ],
+              "format": "ago"
+            }
+          ],
+          "lead": [
+            {
+              "field": [
+                "state"
+              ]
+            }
+          ],
+          "press": {
+            "args": [],
+            "command": "open"
+          },
+          "sub": [
+            {
+              "field": [
+                "activity"
+              ]
+            }
+          ],
+          "title": [
+            {
+              "field": [
+                "name"
+              ]
+            }
+          ]
+        }
+      },
+      "name": "list"
+    },
+    {
+      "each": {
+        "blocks": [
+          {
+            "line": 30,
+            "markdown": {
+              "text": [
+                {
+                  "text": "## "
+                },
+                {
+                  "field": [
+                    "label"
+                  ]
+                }
+              ]
+            },
+            "name": "markdown"
+          },
+          {
+            "line": 32,
+            "list": {
+              "items": {
+                "field": [
+                  "rows"
+                ]
+              },
+              "slots": {
+                "lead": [
+                  {
+                    "field": [
+                      "state"
+                    ]
+                  }
+                ],
+                "press": {
+                  "args": [],
+                  "command": "open"
+                },
+                "sub": [
+                  {
+                    "field": [
+                      "activity"
+                    ]
+                  }
+                ],
+                "title": [
+                  {
+                    "field": [
+                      "name"
+                    ]
+                  }
+                ]
+              }
+            },
+            "name": "list"
+          }
+        ],
+        "items": {
+          "field": [
+            "groups"
+          ]
+        }
+      },
+      "line": 29,
+      "name": "each"
+    },
+    {
+      "line": 40,
+      "markdown": {
+        "text": [
+          {
+            "text": "## Snoozed"
+          }
+        ]
+      },
+      "name": "markdown"
+    },
+    {
+      "line": 42,
+      "list": {
+        "count": true,
+        "foldable": true,
+        "items": {
+          "field": [
+            "snoozed"
+          ]
+        },
+        "slots": {
+          "aside": [
+            {
+              "field": [
+                "snoozed_until"
+              ],
+              "format": "ago"
+            }
+          ],
+          "controls": [
+            {
+              "args": [],
+              "command": "unsnooze"
+            }
+          ],
+          "lead": [
+            {
+              "field": [
+                "state"
+              ]
+            }
+          ],
+          "press": {
+            "args": [],
+            "command": "open"
+          },
+          "title": [
+            {
+              "field": [
+                "name"
+              ]
+            }
+          ]
+        }
+      },
+      "name": "list"
+    }
+  ]
+}

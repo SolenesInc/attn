@@ -231,7 +231,7 @@ func viewSourceKeys(view *protocol.ViewDocument, kept keptViewKey, profileID str
 	for i, source := range view.Sources {
 		switch source.Kind {
 		case protocol.ViewSourceKindAttn:
-			if slices.ContainsFunc(catalog.DataSets, func(set catalog.Named) bool { return set.Name == source.ID }) {
+			if slices.ContainsFunc(catalog.DataSets, func(set catalog.DataSet) bool { return set.Name == source.ID }) {
 				keys[i] = dataSetKey{profileID: profileID, name: source.ID}
 			}
 		case protocol.ViewSourceKindStore:

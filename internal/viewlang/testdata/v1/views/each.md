@@ -1,12 +1,12 @@
 :::data attn="pull-requests"
 :::
 
-::::each repositories
+::::each review
 ## {name}
 
-:::list pulls
+:::list rows
 title: {title}
-aside: {checks}
+aside: {ci}
 controls: approve, merge
 :::
 ::::

@@ -4,7 +4,7 @@ mod generated;
 pub mod go_values;
 #[rustfmt::skip]
 mod view_parts;
-pub use view_parts::ViewParts;
+pub use view_parts::{AttnCommand, Runs, ViewParts, attn_command};
 pub mod session_id;
 
 pub use generated::*;

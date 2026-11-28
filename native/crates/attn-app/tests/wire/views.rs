@@ -328,6 +328,27 @@ fn highlighted(world: &World) -> Option<String> {
 }
 
 #[test]
+fn a_picture_above_a_heading_inside_the_view_stays_a_picture() {
+    let mut world = start();
+    let mut view = every_static_part();
+    let picture = (0..view.parts.len() - 2)
+        .find(|&i| view.parts[i].media.is_some() && view.parts[i + 2].list.is_some())
+        .unwrap();
+    view.parts.remove(picture + 2);
+    show(&mut world, view);
+    assert!(says(&world, "CI on main"));
+    assert!(
+        (world.screen().all(Target::role("image")).iter()).all(|n| !n
+            .key
+            .as_deref()
+            .unwrap_or_default()
+            .ends_with(".mark")),
+        "a picture above a heading inside the view drew as a mark:\n{}",
+        world.screen()
+    );
+}
+
+#[test]
 fn a_view_draws_every_static_part_from_the_values_of_its_files() {
     let mut world = start();
     show(&mut world, every_static_part());
@@ -356,8 +377,13 @@ fn a_view_draws_every_static_part_from_the_values_of_its_files() {
             "{drawn:?} is not drawn in {all:#?}"
         );
     }
-    let refresh = world.screen().get(Target::key("tile.m.view.4.refresh"));
-    assert!(refresh.is("disabled"), "{:?}", refresh.states);
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.m.view.4.refresh"))
+            .is_none(),
+        "attn's refresh shows where the view's data offers it, and release.json does not"
+    );
     assert!(
         !all.iter().any(|t| t.contains('{')),
         "a field is left unfilled in {all:#?}"

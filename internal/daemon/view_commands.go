@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/viewlang/catalog"
 )
 
@@ -159,6 +160,14 @@ func attnViewCommand(command catalog.Command, scope viewScope) (viewCommandRun, 
 		}
 	case "refresh":
 		run = func(d *Daemon) error { return d.doRefreshPRsWithResult() }
+	case "dismiss-whats-new":
+		run = func(d *Daemon) error {
+			if err := d.store.SetSettingChecked(setting.WhatsNewDismissed.Key, field("id")); err != nil {
+				return err
+			}
+			d.dataSets.nudge()
+			return nil
+		}
 	default:
 		return nil, fmt.Errorf("attn's %s does not run from a view yet", command.Name)
 	}

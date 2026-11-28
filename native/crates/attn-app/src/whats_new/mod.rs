@@ -186,12 +186,6 @@ fn advance_only(state: &mut State, tx: &mut Tx) {
     go(state, state.window.whats_new.step as isize + 1, tx);
 }
 
-impl Tour {
-    pub(crate) fn banner_dismissed(&self) -> bool {
-        self.banner_dismissed
-    }
-}
-
 /// Home's banner offering the tour again, until the user dismisses it for this release.
 pub(crate) fn banner(state: &State, t: &Tokens) -> Option<Block> {
     if state.window.whats_new.banner_dismissed {

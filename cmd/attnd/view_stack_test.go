@@ -1,6 +1,7 @@
 package main_test
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"github.com/victorarias/attn/internal/profiles"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
+	"github.com/victorarias/attn/internal/views"
 )
 
 const needsMe = "# Needs me\n\n:::data file=\"rows.json\" as=\"rows\"\n:::\n\n:::table rows\n| Name |\n| --- |\n| {name} |\n:::\n"
@@ -306,4 +308,39 @@ func TestAnEditOfSessionsChangesHomeAndRestoringTheOriginalPutsItBack(t *testing
 	}
 	requireStdout(t, s.Attn("view", "restore", "sessions", "--original"), "sessions shows what attn ships again")
 	refused(t, s.Attn("view", "restore", "sessions"), 1, "shows what attn ships and has no earlier version")
+}
+
+func TestTheAttnViewDrawsTheLogoAttnShipsBesideItAndAnEditKeepsIt(t *testing.T) {
+	t.Parallel()
+	s := testworld.NewStack(t)
+	s.Start()
+	app := s.App()
+	requireStdout(t, s.Attn("settings", "set", "views_enabled", "true"), "true")
+	profile := app.SelectedProfile()
+	home := profiles.HomeDesktopID(profile)
+	mark := app.EventCount()
+	app.Send(protocol.DesktopSetCurrentMessage{Cmd: protocol.CmdDesktopSetCurrent, ProfileID: profile, DesktopID: home, RequestID: "home"})
+	shown := testworld.AwaitSince(app, mark, protocol.EventDesktopTileContent, func(m protocol.DesktopTileContentMessage) bool {
+		return m.DesktopID == home && m.TileID == "tile-view-attn" && m.View != nil && len(m.View.Problems) == 0
+	})
+	shipped, _ := views.Shipped("attn")
+	logo := shipped["logo.png"]
+	if len(logo) == 0 || !strings.Contains(shown.Content, "![attn](logo.png)") {
+		t.Fatalf("attn ships no logo its view names: %d bytes, view:\n%s", len(logo), shown.Content)
+	}
+	if beside, err := os.ReadFile(filepath.Join(filepath.Dir(shown.Path), "logo.png")); err != nil || !bytes.Equal(beside, logo) {
+		t.Fatalf("the logo beside %s: %d bytes, %v", shown.Path, len(beside), err)
+	}
+
+	exported := s.Path("attn")
+	requireStdout(t, s.Attn("view", "export", "attn", "--to", exported), "wrote version 1 of attn to "+exported)
+	writeView(t, exported, strings.Replace(fileText(t, filepath.Join(exported, "view.md")), "{tagline}", "{tagline}, edited", 1), map[string]string{})
+	mark = app.EventCount()
+	requireStdout(t, s.Attn("view", "edit", "attn", "--from", exported, "-m", "edit the tagline"), "saved attn as version 2 (was 1)")
+	edited := testworld.AwaitSince(app, mark, protocol.EventDesktopTileContent, func(m protocol.DesktopTileContentMessage) bool {
+		return m.DesktopID == home && m.TileID == "tile-view-attn" && strings.Contains(m.Content, ", edited")
+	})
+	if beside, err := os.ReadFile(filepath.Join(filepath.Dir(edited.Path), "logo.png")); err != nil || !bytes.Equal(beside, logo) {
+		t.Fatalf("the edit left beside %s: %d bytes, %v", edited.Path, len(beside), err)
+	}
 }

@@ -42,7 +42,7 @@ press: open
 :::list snoozed foldable count
 lead: {state}
 title: {name}
-aside: {snoozed_until}
+aside: {snoozed_until|ago}
 press: open
 controls: unsnooze
 :::

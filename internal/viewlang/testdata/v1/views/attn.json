@@ -1,0 +1,98 @@
+{
+  "language": 1,
+  "parts": [
+    {
+      "data": {
+        "attn": "app"
+      },
+      "line": 1,
+      "name": "data"
+    },
+    {
+      "controls": {
+        "controls": [
+          {
+            "args": [],
+            "command": "settings"
+          }
+        ]
+      },
+      "line": 4,
+      "name": "controls"
+    },
+    {
+      "line": 8,
+      "media": {
+        "file": [
+          {
+            "text": "logo.png"
+          }
+        ],
+        "label": [
+          {
+            "text": "attn"
+          }
+        ]
+      },
+      "name": "media"
+    },
+    {
+      "line": 10,
+      "markdown": {
+        "text": [
+          {
+            "text": "# "
+          },
+          {
+            "field": [
+              "name"
+            ]
+          },
+          {
+            "text": "\n\n"
+          },
+          {
+            "field": [
+              "tagline"
+            ]
+          }
+        ]
+      },
+      "name": "markdown"
+    },
+    {
+      "line": 14,
+      "list": {
+        "items": {
+          "field": [
+            "whats_new"
+          ]
+        },
+        "slots": {
+          "controls": [
+            {
+              "args": [],
+              "command": "whats-new"
+            },
+            {
+              "args": [],
+              "command": "dismiss-whats-new"
+            }
+          ],
+          "press": {
+            "args": [],
+            "command": "whats-new"
+          },
+          "title": [
+            {
+              "field": [
+                "line"
+              ]
+            }
+          ]
+        }
+      },
+      "name": "list"
+    }
+  ]
+}

@@ -180,8 +180,8 @@ impl TileDoor<'_> {
 pub(crate) struct Room<'a> {
     /// The part's key: unique in the window, and the same each time the view draws.
     pub(crate) key: String,
-    /// The heading the view wrote just above a list, which the list draws as its own.
-    pub(crate) heading: Option<String>,
+    /// The heading the view wrote just above a list or an `each`, which it draws as its own.
+    pub(crate) heading: Option<draw::Heading>,
     pub(crate) t: &'a Tokens,
     pub(crate) document: &'a Document,
     pub(crate) pictures: &'a Rc<HashMap<String, Option<Image>>>,
@@ -263,7 +263,7 @@ impl<'a> Doors<'a> {
         &self,
         n: impl std::fmt::Display,
         scope: Scope<'a>,
-        heading: Option<String>,
+        heading: Option<draw::Heading>,
     ) -> Doors<'a> {
         Doors {
             values: scope,
@@ -295,17 +295,21 @@ fn part(part: &ViewPart, doors: &Doors<'_>) -> Block {
 }
 
 /// `parts`, one under another, each keyed by its place. A heading written just above a list
-/// moves into the list, which folds and counts under it and hides with it.
+/// or an `each` moves into it, and a list folds and counts under it and hides with it.
 fn parts(parts: &[ViewPart], doors: &Doors<'_>) -> Vec<Block> {
     let mut drawn = Vec::new();
     let mut heading = None;
+    let mut marked = false;
     for (i, shown) in parts.iter().enumerate() {
-        let next_is_list = parts
+        if std::mem::take(&mut marked) {
+            continue;
+        }
+        let next_takes_heading = parts
             .get(i + 1)
-            .is_some_and(|p| p.list.is_some() && p.problem.is_none());
+            .is_some_and(|p| (p.list.is_some() || p.each.is_some()) && p.problem.is_none());
         let mut inner = doors.inner(i, doors.values.clone(), heading.take());
         inner.commands = inner.commands.at(shown.line);
-        if let (true, Some(prose)) = (next_is_list, shown.markdown.as_ref()) {
+        if let (true, Some(prose)) = (next_takes_heading, shown.markdown.as_ref()) {
             let text = inner.values.text(&prose.text);
             if let Some((above, last)) = draw::last_heading(&text) {
                 heading = Some(last);
@@ -315,9 +319,43 @@ fn parts(parts: &[ViewPart], doors: &Doors<'_>) -> Vec<Block> {
                 continue;
             }
         }
+        if let Some((label, file, text)) = view_mark(&parts[..i], shown, &parts[i + 1..], &inner) {
+            drawn.push(draw::marked(&label, &file, &text, &inner));
+            marked = true;
+            continue;
+        }
         drawn.push(part(shown, &inner));
     }
     drawn
+}
+
+/// The parts that draw nothing in the view's body, so a mark can come after them.
+const UNSEEN_PARTS: [&str; 3] = ["data", "controls", "commands"];
+
+/// The label, file and title text of a picture the view shows first, just above its title,
+/// which draws as the view's mark, unless a list or an `each` under the title takes it.
+fn view_mark(
+    before: &[ViewPart],
+    shown: &ViewPart,
+    after: &[ViewPart],
+    doors: &Doors<'_>,
+) -> Option<(String, String, String)> {
+    if !(before.iter()).all(|p| UNSEEN_PARTS.contains(&p.name.as_str())) {
+        return None;
+    }
+    let media = shown.media.as_ref().filter(|_| shown.problem.is_none())?;
+    let file = doors.values.text(&media.file);
+    let prose = after
+        .first()
+        .filter(|p| p.problem.is_none())?
+        .markdown
+        .as_ref()?;
+    let text = doors.values.text(&prose.text);
+    let heads_next = (after.get(1))
+        .is_some_and(|p| (p.list.is_some() || p.each.is_some()) && p.problem.is_none());
+    let taken = heads_next && draw::last_heading(&text).is_some();
+    (text.trim_start().starts_with("# ") && !taken && !draw::sounds(&file))
+        .then(|| (doors.values.text(&media.label), file, text))
 }
 
 /// The problems of the view that no part shows, such as a language line attn cannot read.
@@ -355,7 +393,7 @@ pub(crate) fn body(
     (content, view): (&attn_client::TileContent, &ViewDocument),
     machines: crate::machine::Machines,
     (tiles, pictures): (&Tiles, &crate::markdown::Pictures),
-    now_ms: i64,
+    (now_ms, following): (i64, bool),
     t: &Tokens,
 ) -> El {
     let scroll_key = crate::markdown::keys::view(tile);
@@ -390,7 +428,7 @@ pub(crate) fn body(
         away,
         state.clone(),
         pictures.revision,
-        ticks,
+        (ticks, following),
         *t,
     );
     let pictures = pictures.of(host);
@@ -408,6 +446,7 @@ pub(crate) fn body(
                 view,
                 content.message.view_commands.as_deref().unwrap_or_default(),
                 &tiles.entries,
+                following,
             ),
             answers: Answers::of(&place, content.message.answers.as_ref(), tiles),
             tile: TileDoor {
@@ -448,9 +487,7 @@ pub(crate) fn body(
                     .push_all(drawn)
                     .push_all(refused)
                     .push_all(sending)
-                    .bare(t)
-                    .max_w(crate::markdown::PROSE_MEASURE)
-                    .self_center(),
+                    .bare(t),
             )
     });
     let (padding, _) = crate::markdown::card_fit(None, f32::INFINITY);
