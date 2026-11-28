@@ -15,7 +15,7 @@ profile                 a separate world for the user's work; like a tenant
 ```text
 desktop                 one arrangement of tiles; like a macOS Space or a
                         virtual desktop
-├─ Home desktop (at most 1 per profile)  the desktop of attn's own views:
+├─ Home desktop (at most 1 per profile)  the desktop of the built-in views:
 │                       attn, Sessions and Pull requests; like a phone's home
 │                       screen. It shows only while views are on
 ├─ tile (0..n)          one rectangle on a desktop; like a tile in a tiling
@@ -50,6 +50,26 @@ review document         a markdown file in which an agent presents a change
 file view               a whole file opened from a review, with its change
 code navigation         definition, uses and type of a name, answered by a
                         language server on the machine that holds the file
+```
+
+```text
+view                    a screen an agent lays out in the view language for
+│                       the user to check, choose or watch things; like a form
+│                       or a dashboard. A tile draws it
+├─ part (1..n)          one block of a view that attn draws; like a widget
+├─ source (0..n)        where a view's values come from: a file, a command
+│  │                    attn runs again, a data set or a store; like a binding
+│  └─ data set          one of attn's own sources, such as sessions; like a query
+└─ view command (0..n)  an action a control in the view runs: one of attn's
+                        own, or a program the view names
+kept view               a view that attn stores in a profile under a name; only
+│                       attn writes it, and an agent changes it through a copy
+├─ view version (1..n)  one saved state of a kept view; each change or undo
+│                       makes a new one; like a revision
+└─ store (0..n)         items a kept view owns and the user changes in its
+                        tile; like a small table
+built-in view           a view that ships with attn: attn, Sessions or Pull
+                        requests; it follows attn's updates until it is changed
 ```
 
 ```text
