@@ -39,6 +39,12 @@ func Acquire(ctx context.Context, req Request, phase func(string)) (Binaries, er
 	if !ok || arch != "amd64" && arch != "arm64" {
 		return Binaries{}, fmt.Errorf("outpost platform %s is unsupported; need linux/amd64 or linux/arm64", req.Platform)
 	}
+	key := cacheKey(req.Build)
+	dir := filepath.Join(req.Cache, key, arch)
+	cached := BinariesIn(dir)
+	if complete(cached) {
+		return cached, req.prune(key, arch)
+	}
 	if req.Channel != "source" && req.Channel != "release" {
 		return Binaries{}, fmt.Errorf("home install channel %q cannot provide an outpost build; need source or release", req.Channel)
 	}
@@ -47,14 +53,8 @@ func Acquire(ctx context.Context, req Request, phase func(string)) (Binaries, er
 			return Binaries{}, err
 		}
 	}
-	key := cacheKey(req.Build)
-	dir := filepath.Join(req.Cache, key, arch)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return Binaries{}, err
-	}
-	cached := BinariesIn(dir)
-	if complete(cached) {
-		return cached, req.prune(key, arch)
 	}
 	if req.Channel == "release" {
 		phase("downloading")

@@ -137,23 +137,13 @@ build-linux-arm64: build-pty-host-linux-arm64
 
 build-pty-host-linux-amd64: third_party/ghostty-vt/linux_amd64/lib/libghostty-vt.a
 	@mkdir -p dist/pty-host/linux_amd64
-	ATTN_PTY_HOST_SNAPSHOT_FORMAT='$(SNAPSHOT_FORMAT)' \
-		ATTN_RUST_LINK_TARGET=x86_64-linux-gnu.2.28 \
-		CC_x86_64_unknown_linux_gnu='$(CURDIR)/scripts/rust-zig-linker.sh' \
-		AR_x86_64_unknown_linux_gnu='$(CURDIR)/scripts/rust-zig-ar.sh' \
-		CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER='$(CURDIR)/scripts/rust-zig-linker.sh' \
-		cargo build --manifest-path pty-host/Cargo.toml --release --locked --target x86_64-unknown-linux-gnu
-	cp pty-host/target/x86_64-unknown-linux-gnu/release/attn-pty-host dist/pty-host/linux_amd64/attn-pty-host
+	built="$$(bash scripts/lib/rust-build-store.sh provide attn-pty-host --target x86_64-unknown-linux-gnu)" && \
+		cp "$$built" dist/pty-host/linux_amd64/attn-pty-host
 
 build-pty-host-linux-arm64: third_party/ghostty-vt/linux_arm64/lib/libghostty-vt.a
 	@mkdir -p dist/pty-host/linux_arm64
-	ATTN_PTY_HOST_SNAPSHOT_FORMAT='$(SNAPSHOT_FORMAT)' \
-		ATTN_RUST_LINK_TARGET=aarch64-linux-gnu.2.28 \
-		CC_aarch64_unknown_linux_gnu='$(CURDIR)/scripts/rust-zig-linker.sh' \
-		AR_aarch64_unknown_linux_gnu='$(CURDIR)/scripts/rust-zig-ar.sh' \
-		CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER='$(CURDIR)/scripts/rust-zig-linker.sh' \
-		cargo build --manifest-path pty-host/Cargo.toml --release --locked --target aarch64-unknown-linux-gnu
-	cp pty-host/target/aarch64-unknown-linux-gnu/release/attn-pty-host dist/pty-host/linux_arm64/attn-pty-host
+	built="$$(bash scripts/lib/rust-build-store.sh provide attn-pty-host --target aarch64-unknown-linux-gnu)" && \
+		cp "$$built" dist/pty-host/linux_arm64/attn-pty-host
 
 GOTESTSUM=$(HOME)/go/bin/gotestsum
 

@@ -260,6 +260,9 @@ func (d *Daemon) outpostBinaries(ctx context.Context, build bridge.Build, platfo
 		}
 	}
 	cache := filepath.Join(config.DataDir(), "outpost-builds")
+	if cached, ok := outpostbuild.Cached(cache, build, platform); ok {
+		return cached, nil
+	}
 	if source, ok := outpostbuild.SourceOf(config.DataDir(), build); ok && source.MachineID != d.store.MachineID() {
 		return d.sourceBinaries(ctx, cache, source, platform, phase)
 	}

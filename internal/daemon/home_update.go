@@ -536,9 +536,6 @@ func (d *Daemon) supplyOutpostBuild(ctx context.Context, msg protocol.SupplyOutp
 
 // sourceBinaries asks the machine holding the source of this home's build for an outpost platform's binaries.
 func (d *Daemon) sourceBinaries(ctx context.Context, cache string, source outpostbuild.Source, platform string, phase func(string)) (outpostbuild.Binaries, error) {
-	if cached, ok := outpostbuild.Cached(cache, source.Build, platform); ok {
-		return cached, nil
-	}
 	phase("building")
 	if _, err := Call[struct{}](ctx, d.router(), protocol.SupplyOutpostBuildMessage{Cmd: protocol.CmdSupplyOutpostBuild, Host: source.MachineID, Platform: platform}); err != nil {
 		return outpostbuild.Binaries{}, fault(string(protocol.UpdateFailureReasonNoBuild), fmt.Errorf("%s holds the source of this build and could not send its %s binaries: %v", source.Name, platform, err))

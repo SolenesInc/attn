@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -78,4 +79,84 @@ func readAttnd(t *testing.T, binaries outpostbuild.Binaries) string {
 		t.Fatal(err)
 	}
 	return string(data)
+}
+
+func TestACompleteCacheFolderAnswersATreeBuildWhoseWorktreeMovedOn(t *testing.T) {
+	for _, moveOn := range []struct {
+		name string
+		do   func(t *testing.T, repo string)
+	}{
+		{"worktree changed", func(t *testing.T, repo string) {
+			if err := os.WriteFile(filepath.Join(repo, "fingerprint"), []byte("tree:edited\n"), 0644); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"repository gone", func(t *testing.T, repo string) {
+			if err := os.RemoveAll(repo); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		t.Run(moveOn.name, func(t *testing.T) {
+			repo := worktreeBuilding(t, "tree:built")
+			req := outpostbuild.Request{
+				Build:      bridge.Build{Version: "0.15.0", SourceFingerprint: "tree:built", ProtocolVersion: "p"},
+				Channel:    "source",
+				Repository: repo,
+				Cache:      t.TempDir(),
+				Platform:   "linux/amd64",
+			}
+			built, err := outpostbuild.Acquire(context.Background(), req, func(string) {})
+			if err != nil {
+				t.Fatalf("first acquire: %v", err)
+			}
+			moveOn.do(t, repo)
+
+			var phases []string
+			again, err := outpostbuild.Acquire(context.Background(), req, func(phase string) { phases = append(phases, phase) })
+
+			if err != nil {
+				t.Fatalf("acquire after the worktree moved on: %v", err)
+			}
+			if again != built {
+				t.Errorf("acquired %+v, want the cached %+v", again, built)
+			}
+			if len(phases) != 0 {
+				t.Errorf("a cached build went through phases %v", phases)
+			}
+			if got := readAttnd(t, again); got != "attnd of tree:built\n" {
+				t.Errorf("attnd holds %q, want the build's own", got)
+			}
+		})
+	}
+}
+
+func worktreeBuilding(t *testing.T, fingerprint string) string {
+	t.Helper()
+	tools := t.TempDir()
+	if err := os.WriteFile(filepath.Join(tools, "cargo"), []byte("#!/bin/sh\nexit 0\n"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", tools+string(os.PathListSeparator)+os.Getenv("PATH"))
+	repo := t.TempDir()
+	files := map[string]string{
+		"fingerprint":                   fingerprint + "\n",
+		"scripts/source-fingerprint.sh": "cat fingerprint\n",
+		"Makefile": "build:\n" +
+			"\techo attn > $(OUTPUT)\n" +
+			"\techo \"attnd of $(SOURCE_FINGERPRINT)\" > $(dir $(OUTPUT))attnd\n" +
+			"build-pty-host-linux-amd64:\n" +
+			"\tmkdir -p dist/pty-host/linux_amd64\n" +
+			"\techo host > dist/pty-host/linux_amd64/attn-pty-host\n",
+	}
+	for name, content := range files {
+		path := filepath.Join(repo, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return repo
 }
