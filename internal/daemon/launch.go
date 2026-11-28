@@ -512,6 +512,7 @@ func (r *launchRuns) cancelAndWait(id protocol.SessionID) {
 		return
 	}
 	run.cancel()
+	pausepoint.At(pausepoint.LaunchCloseWaiting)
 	<-run.done
 }
 

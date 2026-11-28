@@ -47,6 +47,7 @@ const (
 	AttachRevivePending            = "attach-revive-pending"
 	LaunchAwaitsPluginHarness      = "launch-awaits-plugin-harness"
 	LaunchStepRunning              = "launch-step-running"
+	LaunchCloseWaiting             = "launch-close-waiting"
 	DaemonInitialStateBuilt        = "daemon-initial-state-built"
 	SessionInputPlacing            = "session-input-placing"
 	SessionInputPasteGap           = "session-input-paste-gap"

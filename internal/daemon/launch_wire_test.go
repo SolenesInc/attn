@@ -155,11 +155,14 @@ func TestClosingAnUnfinishedLaunchLeavesNoSessionAndNoLedgerRow(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := launchTilesOn(t, w)
 	held := w.PauseAt(pausepoint.LaunchStepRunning)
+	closing := w.PauseAt(pausepoint.LaunchCloseWaiting)
 	id := sendSpawn(t, app, fakeagent.Claude, w.Path("shop"))
 	held.Await()
 	testworld.AwaitSession(app, id, func(s protocol.Session) bool { return s.Launch != nil })
 
 	app.Send(protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: protocol.SessionID(id)})
+	closing.Await()
+	closing.Release()
 	held.Release()
 	if closed := testworld.Await(app, protocol.EventSessionCloseResult, func(r protocol.SessionCloseResultMessage) bool { return string(r.SessionID) == id }); !closed.Accepted {
 		t.Fatalf("closing the launching session = %+v, want it accepted", closed)
