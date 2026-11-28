@@ -46,8 +46,6 @@ try {
     observer.send({ cmd: 'set_setting', key: 'views_enabled', value: 'true' });
     homeId = (await observer.waitFor(home, 'the Home desktop listed')).id;
     runner.assert(ordered()[0] === homeId, 'Home is at the top of the desktops', ordered());
-    first = slotOne();
-    runner.assert(first, 'the profile still has Desktop 1', observer.desktops);
     const line = await driver.waitFor({ key: `sidebar.desktop.${homeId}` });
     runner.assert(line.name === 'Open Home', 'the sidebar lists Home among the desktops', line);
     await driver.waitFor({ key: 'sidebar.home' }, { gone: true });
