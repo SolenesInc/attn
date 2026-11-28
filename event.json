@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "native-home-desktop asserts Desktop 1 exists on a shared instance",
+  "at": "2026-11-28T22:18:43.467Z",
+  "severity": "p2",
+  "source": "agent",
+  "location": {
+    "path": "app/scripts/real-app-harness/scenario-native-home-desktop.mjs",
+    "line": 50
+  },
+  "culprit": "6a47532c0e39880e3e562bc0fa35c9c54575bee9"
+}
