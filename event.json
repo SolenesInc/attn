@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Outpost worktree retry rejects checkout after a failed setup hook",
+  "at": "2026-11-28T22:05:05.335Z",
+  "detail": "At 2dc91403, a failed after_create hook in an outpost launch can leave a checkout before its ownership marker is written (internal/daemon/worktree_machine.go:80–89). Retry enters recovery, which rejects the existing unclaimed checkout (lines 120–142). The user cannot retry in place after correcting the hook. Preserve safe checkout ownership and support resuming the hook without deleting the checkout. Two readers confirmed by source trace. Focused runtime verification was blocked by build and cache restrictions.\n"
+}
