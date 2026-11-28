@@ -1,6 +1,7 @@
 package daemon_test
 
 import (
+	"math"
 	"slices"
 	"testing"
 	"time"
@@ -203,6 +204,10 @@ func TestPuttingHomeBackReturnsItToTheTopWithItsViewsAndKeepsItsWork(t *testing.
 	first := app.Initial.Desktops[0]
 	setSetting(t, app, "views_enabled", "true")
 	home := homeOf(t, orderedDesktops(viewProfile(t, w, profile)))
+	startingColumn, ok := desktopTree(t, home).split("home-first-column")
+	if !ok {
+		t.Fatalf("Home starts without its first column: %s", home.TreeJson)
+	}
 	switchDesktop(app, profile, home.ID)
 	shell := w.Spawn(app, shellHarness, w.Path("shell"))
 	_, pane := viewProfile(t, w, profile).paneOf(t, shell)
@@ -225,6 +230,12 @@ func TestPuttingHomeBackReturnsItToTheTopWithItsViewsAndKeepsItsWork(t *testing.
 	tree := desktopTree(t, homeOf(t, desktops))
 	if want := []string{"tile-view-attn", "tile-view-sessions", "tile-view-pull-requests", pane}; !slices.Equal(tree.leafIDs(), want) {
 		t.Fatalf("Home holds %v after it was put back, want its views as it starts and the shell after them: %v", tree.leafIDs(), want)
+	}
+	if column, _ := tree.split("home-first-column"); math.Abs(column.Ratio-startingColumn.Ratio) > 1e-9 {
+		t.Fatalf("after Home was put back the attn view takes %v of its first column, want %v as Home starts", column.Ratio, startingColumn.Ratio)
+	}
+	if shares := tree.columnShares(); len(shares) != 3 || slices.ContainsFunc(shares, func(share float64) bool { return math.Abs(share-1.0/3) > 1e-9 }) {
+		t.Fatalf("after Home was put back its columns take %v of its width, want three equal columns", shares)
 	}
 
 	setSetting(t, app, "views_enabled", "false")

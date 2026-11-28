@@ -72,7 +72,7 @@ func HomeTree() layouttree.Node {
 		Type: "split", SplitID: "home-row", Direction: layouttree.DirectionVertical, Ratio: 0.5, RatioMode: layouttree.RatioModeAutomatic,
 		Children: []layouttree.Node{
 			{
-				Type: "split", SplitID: "home-first-column", Direction: layouttree.DirectionHorizontal, Ratio: homeAttnShare,
+				Type: "split", SplitID: "home-first-column", Direction: layouttree.DirectionHorizontal, Ratio: homeAttnShare, RatioLocked: true,
 				Children: []layouttree.Node{view("attn"), view("sessions")},
 			},
 			view("pull-requests"),
