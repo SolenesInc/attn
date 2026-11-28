@@ -54,11 +54,20 @@ type StateView struct {
 type TurnStamps struct {
 	OpenedAt     time.Time
 	SettledAt    time.Time
+	SettledBy    Settler
 	SnoozedUntil time.Time
 	AgentAt      time.Time
 	RequestedAt  time.Time
 	CaptureAt    time.Time
 }
+
+type Settler string
+
+const (
+	SettledByUser  Settler = "user"
+	SettledByAgent Settler = "agent"
+	SettledByAttn  Settler = "attn"
+)
 
 type AutoSettleView struct {
 	FiresAt      time.Time

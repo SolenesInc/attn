@@ -54,12 +54,25 @@ func (d *Daemon) reactMonitorView(session protocol.SessionID, previous, view ses
 	if becamePromptReadyByReason(previous, view) || harnessJustStarted(previous, view) || previous.RunRecord.V.ID != view.RunRecord.V.ID || previous.Conversation.V.NativeID != view.Conversation.V.NativeID {
 		d.kickSessionInboxAddresses(session)
 	}
-	if broadcast {
+	if settler := settledBy(previous.Turn.V, turn); settler != "" {
+		d.publishFact(FactSessionStateChanged, string(session), turnSettledFact{SettledBy: settler})
+	} else if broadcast {
 		d.broadcastSessionStateChanged(session)
 	}
 	if exit := view.Exit.V; exit != nil && !exit.Held && !sameAppliedExit(exit, previous.Exit.V) {
 		d.reactSessionExit(session, *exit)
 	}
+}
+
+type turnSettledFact struct {
+	SettledBy sessionmonitor.Settler `json:"settled_by"`
+}
+
+func settledBy(previous, turn sessionmonitor.TurnStamps) sessionmonitor.Settler {
+	if !previous.OpenedAt.After(previous.SettledAt) || !turn.SettledAt.After(previous.SettledAt) {
+		return ""
+	}
+	return turn.SettledBy
 }
 
 func sameAppliedExit(a, b *sessionmonitor.Exit) bool {

@@ -64,8 +64,9 @@ func (m *Monitor) turnByAgentLocked() bool {
 	return attention.TurnByAgent(m.turn.OpenedAt, m.turn.SettledAt, m.turn.AgentAt)
 }
 
-func (m *Monitor) settleForAgentLocked(now time.Time) {
+func (m *Monitor) settleForAgentLocked(now time.Time, by Settler) {
 	m.turn.SettledAt = now.UTC()
+	m.turn.SettledBy = by
 	m.turn.AgentAt = m.turn.SettledAt
 	m.stopAutoSettleLocked()
 }
@@ -79,7 +80,7 @@ func (m *Monitor) agentTurnLocked(action protocol.AgentTurnAction, now time.Time
 		case m.turnOwedLocked() && !m.turnByAgentLocked():
 			return "", errors.New("this turn opened when you stopped, not with attn turn open; only the user settles it")
 		case m.turnOwedLocked():
-			m.settleForAgentLocked(now)
+			m.settleForAgentLocked(now, SettledByAgent)
 			return protocol.AgentTurnOutcomeSettled, nil
 		case withdrawn:
 			return protocol.AgentTurnOutcomeWithdrawn, nil
@@ -105,6 +106,7 @@ func (m *Monitor) settleLocked(turn, now time.Time) bool {
 		return false
 	}
 	m.turn.SettledAt = now.UTC()
+	m.turn.SettledBy = SettledByUser
 	m.stopAutoSettleLocked()
 	return true
 }

@@ -203,7 +203,9 @@
   "session.respawned": {
     "terminal": "string"
   },
-  "session.state.changed": null,
+  "session.state.changed": {
+    "settled_by": "string"
+  },
   "session.terminal_build.changed": null,
   "session.terminated": null,
   "session.title.changed": null,

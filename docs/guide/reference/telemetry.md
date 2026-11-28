@@ -125,6 +125,13 @@ it stores them:
   `state_reason` names why it was in its last state, such as `process_exited`
   or `stuck`, and `terminal_exit.signal` names the signal that ended its
   terminal, such as `killed`.
+- A state fact that settles a session's turn (`session.state.changed`) says
+  who settled it in `settled_by`. It is `user` when you settled or snoozed
+  the turn, answered the agent's ask, or auto-settle settled it. It is `agent`
+  when the agent ran `attn turn settle` on a turn it opened with
+  `attn turn open`. It is `attn` when a notification started a run while you
+  owed the agent a turn, and `queue_quiet_notifications` handed the turn back
+  to the agent. Other state facts carry no `settled_by`.
 - `setting.changed` names the setting in plain text, because setting names come
   from a fixed set. A setting whose name carries a value, such as
   `new_session_destination_<repository>`, is named by that pattern, never by

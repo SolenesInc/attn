@@ -31,8 +31,9 @@ var BusFields = map[string]Fields{
 		"usage.models.model": Safe, "usage.models.purpose": Safe, "usage.models.unpriced_reason": Safe,
 		"id": ID, "profile_id": ID, "workspace_id": ID, "closed_by": Actor,
 	},
-	"session.pty.exited": {"signal": Safe, "terminal": ID},
-	"session.respawned":  {"terminal": ID},
+	"session.pty.exited":    {"signal": Safe, "terminal": ID},
+	"session.respawned":     {"terminal": ID},
+	"session.state.changed": {"settled_by": Safe},
 	"session.unregistered": {
 		"agent": Safe, "state": Safe, "state_reason": Safe, "terminal_exit.signal": Safe,
 		"automation.trigger_type": Safe,
