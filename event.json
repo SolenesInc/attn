@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: native-home-desktop asserts Desktop 1 exists on a shared instance",
+  "at": "2026-11-28T22:18:51.435Z",
+  "fixesBug": "3617432cc709109c75a1c91a23a531f7ad33a444"
+}
