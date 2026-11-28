@@ -52,7 +52,14 @@ struct Step {
     body: &'static str,
     keys: Vec<(&'static str, Combos)>,
     scene: Scene,
-    scheme: Scheme,
+    offer: Offer,
+}
+
+/// What a step lets you try on the spot.
+enum Offer {
+    Scheme(Scheme),
+    /// Opens the launcher with its tips showing.
+    Launcher,
 }
 
 /// A color scheme a step lets you try on the spot, and the way back to attn's own.
@@ -72,13 +79,17 @@ pub(super) struct Combos {
 
 /// The tour's steps, with keys as the user's bindings draw them.
 fn steps(keymap: &Keymap) -> Vec<Step> {
-    let settings = keymap.binding(&Action::UiOpenSettings).map(|b| Combos {
-        said: keymap.label(b),
-        caps: vec![keymap.keycaps(b)],
-    });
-    let keys = settings
-        .clone()
+    let combos = |action: &Action| {
+        keymap.binding(action).map(|b| Combos {
+            said: keymap.label(b),
+            caps: vec![keymap.keycaps(b)],
+        })
+    };
+    let keys = combos(&Action::UiOpenSettings)
         .map(|keys| vec![("Settings", keys)])
+        .unwrap_or_default();
+    let new_agent = combos(&Action::SessionNew)
+        .map(|keys| vec![("New agent", keys)])
         .unwrap_or_default();
     vec![
         Step {
@@ -86,22 +97,29 @@ fn steps(keymap: &Keymap) -> Vec<Step> {
             body: "attn has a new logo, a black cat watching over your agents, and new colors to go with it: plain neutral surfaces, with magenta for an agent waiting for you and cyan for an agent at work. If you prefer the colors you had, switch back here, or any time in Settings → Appearance → Theme, where they are called Classic.",
             keys: keys.clone(),
             scene: Scene::NewLook,
-            scheme: Scheme {
+            offer: Offer::Scheme(Scheme {
                 id: "classic",
                 offer: "Switch back to Classic",
                 back: "Use the new colors",
-            },
+            }),
         },
         Step {
             title: "More colors",
             body: "Settings → Appearance → Theme has more color schemes, and each one colors your terminals too. Try Catppuccin here, or pick one later.",
             keys,
             scene: Scene::MoreColors,
-            scheme: Scheme {
+            offer: Offer::Scheme(Scheme {
                 id: "catppuccin",
                 offer: "Try Catppuccin",
                 back: "Use the default colors",
-            },
+            }),
+        },
+        Step {
+            title: "A new launcher",
+            body: "New agent opens one launcher for the folder, its repository and the worktree: type a recent project, or ~/ to browse, Tab to choose where, and Enter to start. Its tile shows at once and lists the start's steps when the start takes longer than a second. A failed start stays on its tile with Retry, Change… and Close.",
+            keys: new_agent,
+            scene: Scene::Launcher,
+            offer: Offer::Launcher,
         },
     ]
 }
@@ -165,6 +183,11 @@ fn advance(state: &mut State, tx: &mut Tx) {
 
 fn back(state: &mut State, tx: &mut Tx) {
     go(state, state.window.whats_new.step as isize - 1, tx);
+}
+
+fn open_launcher(state: &mut State, tx: &mut Tx) {
+    dismiss(state, tx);
+    crate::launcher::show_tips(state, tx);
 }
 
 fn view_shortcuts(state: &mut State, tx: &mut Tx) {
@@ -287,19 +310,22 @@ pub(crate) fn dialog(state: &State, t: &Tokens, layers: &mut Vec<El>) {
                     .wrap(),
             ),
     );
+    let offer = match &step.offer {
+        Offer::Scheme(scheme) => Button::new(scheme_label(state, scheme))
+            .size(Size::Compact)
+            .on_press(scheme_press(state, scheme))
+            .build(t)
+            .key("whats-new.scheme"),
+        Offer::Launcher => Button::new("Open the launcher")
+            .size(Size::Compact)
+            .on_press_tx(open_launcher)
+            .build(t)
+            .key("whats-new.launcher"),
+    };
     let scheme = Block::custom(
         "whats-new.scheme.block",
         Stack::tight()
-            .child(
-                El::from(
-                    Button::new(scheme_label(state, &step.scheme))
-                        .size(Size::Compact)
-                        .on_press(scheme_press(state, &step.scheme))
-                        .build(t)
-                        .key("whats-new.scheme"),
-                )
-                .self_start(),
-            )
+            .child(El::from(offer).self_start())
             .children(keys),
     );
     let mut actions = Actions::new("whats-new.actions").push(

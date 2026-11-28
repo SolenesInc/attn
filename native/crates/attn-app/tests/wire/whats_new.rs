@@ -10,9 +10,10 @@ use rune::{Key, KeyEvent, Mods};
 
 use super::keys::{chord, state, two_terminals};
 
-const STEPS: usize = 2;
+const STEPS: usize = 3;
 const FIRST: &str = "A new look";
-const LAST: &str = "More colors";
+const SECOND: &str = "More colors";
+const LAST: &str = "A new launcher";
 
 fn daemon(settings: &[(&str, &str)]) -> Daemon {
     super::palette::daemon(state(two_terminals(), settings), vec![])
@@ -100,15 +101,15 @@ fn right_enter_and_next_step_forward_and_left_and_back_step_back() {
     let mut world = launch(&after_update(dir.path()), &[]);
 
     press(&mut world, Key::Right);
-    assert_eq!(title(&world), LAST);
+    assert_eq!(title(&world), SECOND);
     press(&mut world, Key::Left);
     assert_eq!(title(&world), FIRST);
     press(&mut world, Key::Enter);
-    assert_eq!(title(&world), LAST);
+    assert_eq!(title(&world), SECOND);
     world.gesture(|app| app.click(Target::key("whats-new.back")));
     assert_eq!(title(&world), FIRST);
     world.gesture(|app| app.click(Target::key("whats-new.primary")));
-    assert_eq!(title(&world), LAST);
+    assert_eq!(title(&world), SECOND);
 
     press(&mut world, Key::Left);
     press(&mut world, Key::Left);
@@ -217,7 +218,7 @@ fn a_window_too_short_for_the_tour_keeps_next_inside_it() {
         .expect("the Next button");
     assert!(y + h <= 480.0, "Next ends at {} in a 480 pt window", y + h);
     press(&mut world, Key::Enter);
-    assert_eq!(title(&world), LAST);
+    assert_eq!(title(&world), SECOND);
 }
 
 #[test]
@@ -308,6 +309,28 @@ fn keys_show_the_users_own_settings_binding() {
 
     press(&mut world, Key::Right);
     assert_eq!(keys(&world), [format!("{settings} Settings")]);
+}
+
+#[test]
+fn the_last_step_shows_new_agents_key_and_opens_the_launcher_with_its_tips() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut world = launch(&after_update(dir.path()), &[]);
+    for _ in 1..STEPS {
+        press(&mut world, Key::Right);
+    }
+    assert_eq!(title(&world), LAST);
+    let new_agent = key_label(None, Action::SessionNew);
+    assert_eq!(keys(&world), [format!("{new_agent} New agent")]);
+
+    world.gesture(|app| app.click(Target::key("whats-new.launcher")));
+
+    assert!(!open(&world));
+    assert!(
+        world
+            .screen()
+            .find(Target::key("new-session.tips"))
+            .is_some()
+    );
 }
 
 fn scheme_button(world: &World) -> String {
@@ -449,7 +472,7 @@ fn homes_banner_is_announced_politely_with_its_whole_sentence() {
         .collect::<Vec<_>>()
         .join(" ");
     assert!(
-        said.contains("New in attn: a new look, and how to switch back."),
+        said.contains("New in attn: a new look, how to switch back, and a new launcher."),
         "{said}"
     );
 }

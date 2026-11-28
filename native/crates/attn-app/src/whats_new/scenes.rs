@@ -30,6 +30,7 @@ enum Ink {
 pub(super) enum Scene {
     NewLook,
     MoreColors,
+    Launcher,
 }
 
 impl Scene {
@@ -39,13 +40,16 @@ impl Scene {
                 "attn's window in the colors in effect: api waits for you while web and docs work"
             }
             Scene::MoreColors => "The same window in Catppuccin's colors",
+            Scene::Launcher => {
+                "The launcher over attn's window, offering a new worktree of shop, its main checkout and a worktree"
+            }
         }
     }
 
     /// The colors the scene is painted in: Catppuccin's for More colors, the window's for the rest.
     fn tokens(self, t: &Tokens) -> Tokens {
         match self {
-            Scene::NewLook => *t,
+            Scene::NewLook | Scene::Launcher => *t,
             Scene::MoreColors => {
                 attn_ui::colors::scheme_for(Some("catppuccin"))
                     .colors(t.dark)
@@ -171,6 +175,29 @@ impl Paint<'_> {
         self.button(160.0, 206.0, "Ship it");
         self.pane(330.0, 38.0, 172.0, 194.0, "web", Busy, 7);
     }
+
+    fn launcher(&mut self) {
+        let t = self.t;
+        self.rect(8.0, 28.0, 504.0, 214.0, 0.0, t.bg_app.alpha(0.6), None);
+        self.rect(130.0, 52.0, 260.0, 160.0, 8.0, t.bg_panel, Some(t.border));
+        self.rect(
+            142.0,
+            64.0,
+            236.0,
+            24.0,
+            5.0,
+            t.bg_tile,
+            Some(t.border_subtle),
+        );
+        self.text(151.0, 80.0, "~/projects/shop", Ink::Text);
+        self.text(142.0, 106.0, "Where", Ink::Small);
+        self.rect(142.0, 113.0, 236.0, 20.0, 4.0, t.bg_selected, None);
+        self.text(151.0, 127.0, "New worktree brisk-heron from main", Ink::Ask);
+        self.text(151.0, 149.0, "Main checkout on main", Ink::Text);
+        self.text(151.0, 171.0, "fix-login", Ink::Text);
+        self.text(330.0, 171.0, "2d", Ink::Small);
+        self.text(142.0, 200.0, "Enter starts  ·  Tab where", Ink::Small);
+    }
 }
 
 /// `scene` drawn in its colors.
@@ -183,6 +210,9 @@ pub(super) fn scene(scene: Scene, window: &Tokens) -> El {
         paint.rect(cx - 3.5, 14.5, 7.0, 7.0, 3.5, t.border, None);
     }
     paint.draw();
+    if let Scene::Launcher = scene {
+        paint.launcher();
+    }
     let drawn = WIDTH / PAINTED_WIDTH;
     let painted = rune::el()
         .key("whats-new.scene")
