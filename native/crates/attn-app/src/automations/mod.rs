@@ -423,6 +423,7 @@ pub(crate) fn fix(state: &mut State, fix: AutomationRunFix, tx: &mut Tx) {
             direction: crate::picker::Direction::Vertical,
             label: None,
             host: None,
+            worktree: None,
         },
         tx,
     );

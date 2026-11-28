@@ -8,9 +8,9 @@ mod view;
 use attn_protocol::{
     BrowseDirectoryMessage, BrowseDirectoryResultMessage, CreateWorktreeMessage,
     CreateWorktreeResultMessage, GetRecentLocationsMessage, GetRepoInfoMessage,
-    GetRepoInfoResultMessage, InspectPathMessage, InspectPathResultMessage, RecentLocation,
-    RecentLocationsResultMessage, SessionPlacement, SetSettingMessage, SpawnResultMessage,
-    SpawnSessionMessage,
+    GetRepoInfoResultMessage, InspectPathMessage, InspectPathResultMessage, LaunchWorktree,
+    RecentLocation, RecentLocationsResultMessage, SessionPlacement, SetSettingMessage,
+    SpawnResultMessage, SpawnSessionMessage,
 };
 use rune::{Chord, Key, KeyEvent, LiveRegion, Platform, TextEdit, Tx};
 
@@ -1172,6 +1172,7 @@ pub(crate) fn launch(state: &mut State, which: Which, path: &str, tx: &mut Tx) {
             direction,
             label: None,
             host: None,
+            worktree: None,
         },
         tx,
     );
@@ -1203,6 +1204,8 @@ pub(crate) struct Spawn {
     pub(crate) label: Option<String>,
     /// The outpost the session runs on; this machine when left out.
     pub(crate) host: Option<String>,
+    /// The worktree the launch makes, or checks out, and starts the session in.
+    pub(crate) worktree: Option<LaunchWorktree>,
 }
 
 pub(crate) fn spawn(state: &mut State, spawn: Spawn, tx: &mut Tx) {
@@ -1218,7 +1221,8 @@ pub(crate) fn spawn(state: &mut State, spawn: Spawn, tx: &mut Tx) {
     );
 }
 
-/// Starts a session as [`spawn`] does, and tells `then` whether it started or why not.
+/// Starts a session as [`spawn`] does, and tells `then` whether it started or why not. A launch
+/// that failed with its session kept counts as started, because its tile shows the failure.
 pub(crate) fn spawn_then(
     state: &mut State,
     spawn: Spawn,
@@ -1237,8 +1241,9 @@ pub(crate) fn spawn_then(
         })
     });
     let id = session_id();
+    let session = id.clone();
     let started = crate::desktop::arrival::Shown::Session(id.clone());
-    crate::desktop::arrival::expect(state, started.clone(), false, tx);
+    crate::desktop::arrival::expect_started(state, id.clone(), tx);
     let message = SpawnSessionMessage {
         id: id.clone(),
         cwd: spawn.path,
@@ -1256,6 +1261,7 @@ pub(crate) fn spawn_then(
         yolo_mode: spawn.yolo.then_some(true),
         spawned_from: target.spawned_from,
         host: spawn.host,
+        worktree: spawn.worktree,
         ..SpawnSessionMessage::new()
     };
     state.ask_as(
@@ -1267,21 +1273,14 @@ pub(crate) fn spawn_then(
             let outcome = match result {
                 Some(SpawnResultMessage {
                     success: true,
-                    desktop_id,
-                    pane_id: Some(pane),
+                    pane_id: Some(_),
                     ..
-                }) => {
-                    let shown = state.facts.current_desktop().map(|d| d.id.clone());
-                    let desktop = desktop_id.unwrap_or(target.desktop);
+                }) => Ok(()),
+                Some(SpawnResultMessage { success: true, .. }) => {
                     crate::desktop::arrival::forget(state, &started);
-                    if shown.as_deref() == Some(&desktop) {
-                        state.window.show_desktop(tx);
-                        state.window.follow_next_turn = false;
-                        crate::desktop::activate_started(state, &desktop, &pane, tx);
-                    }
                     Ok(())
                 }
-                Some(SpawnResultMessage { success: true, .. }) => {
+                _ if crate::launch_tile::launch_of(&state.facts, &session).is_some() => {
                     crate::desktop::arrival::forget(state, &started);
                     Ok(())
                 }
@@ -1451,6 +1450,7 @@ pub(crate) fn create_worktree(
                     direction,
                     label: None,
                     host: None,
+                    worktree: None,
                 },
                 tx,
             );

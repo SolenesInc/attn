@@ -78,6 +78,7 @@ fn follow(state: &mut State, link: &Link, tx: &mut Tx) -> bool {
                 direction: Direction::Vertical,
                 label: link.label.clone(),
                 host: here,
+                worktree: None,
             },
             tx,
         );

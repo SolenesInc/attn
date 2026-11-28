@@ -1893,6 +1893,7 @@ impl Start {
             direction: self.direction,
             label: None,
             host: self.host.clone(),
+            worktree: None,
         }
     }
 }

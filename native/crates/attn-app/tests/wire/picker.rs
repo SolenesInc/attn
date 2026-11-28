@@ -6,9 +6,10 @@ use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{
     BrowseDirectoryResultMessage, CreateWorktreeResultMessage, DeleteWorktreeResultMessage,
     Desktop, DesktopPane, DirectoryEntry, GetRepoInfoResultMessage, Harness, InitialStateMessage,
-    InspectPathResultMessage, PathInspection, Profile, ProfileArrangementChangedMessage,
-    RecentLocation, RecentLocationsResultMessage, RepoInfo, SettingsUpdatedMessage,
-    SpawnResultMessage, Worktree,
+    InspectPathResultMessage, LaunchStep, PathInspection, Profile,
+    ProfileArrangementChangedMessage, RecentLocation, RecentLocationsResultMessage, RepoInfo,
+    Session, SessionLaunch, SessionRegisteredMessage, SessionStateChangedMessage,
+    SettingsUpdatedMessage, SpawnResultMessage, Worktree,
 };
 use attn_testkit::{Daemon, Node, Request, Target, World, key_event, message};
 use rune::{Key, KeyEvent, Mods};
@@ -2474,6 +2475,89 @@ fn an_agent_started_with_the_picker_lands_without_ringing_its_tile() {
 }
 
 #[test]
+fn an_agent_started_from_home_comes_forward_when_its_tile_is_placed_and_a_failed_launch_says_why_there_alone()
+ {
+    let mut world = World::start(daemon(
+        initial(
+            vec![desktop("d1", "Desktop 1", vec![pane("d1", "p1")])],
+            &[],
+        ),
+        &[],
+    ));
+    let spawned = hold(&world, "spawn_session");
+    open_dialog(&mut world);
+    type_path(&mut world, "/tmp/plain");
+    press(&mut world, Key::Enter);
+
+    let request = spawned.lock().unwrap().remove(0);
+    let id = request["id"].as_str().unwrap().to_owned();
+    let started = DesktopPane {
+        session_id: id.clone(),
+        ..pane("d1", "p-new")
+    };
+    let launching = |state: &str| Session {
+        id: id.clone(),
+        label: "plain".into(),
+        agent: "claude".into(),
+        directory: "/tmp/plain".into(),
+        state: "launching".into(),
+        profile_id: "work".into(),
+        launch: Some(SessionLaunch {
+            steps: vec![LaunchStep {
+                kind: "harness".into(),
+                label: "Check Claude Code".into(),
+                state: state.into(),
+                error: (state == "failed").then(|| "claude: command not found".into()),
+                ..LaunchStep::default()
+            }],
+        }),
+        ..Session::default()
+    };
+    world.daemon.emit(arrangement(
+        "d1",
+        vec![desktop("d1", "Desktop 1", vec![pane("d1", "p1"), started])],
+    ));
+    world.daemon.emit(SessionRegisteredMessage {
+        session: launching("running"),
+        ..SessionRegisteredMessage::new()
+    });
+    world.settle();
+
+    let window = world
+        .automate("state", serde_json::json!({"of": "window"}))
+        .unwrap();
+    assert_eq!(
+        window["view"], "Desktop",
+        "before any spawn_result: {window}"
+    );
+    assert_eq!(window["keyboard"]["pane"], "p-new", "{window}");
+
+    world.daemon.emit(SessionStateChangedMessage {
+        session: launching("failed"),
+        ..SessionStateChangedMessage::new()
+    });
+    world.daemon.reply_to(
+        &request,
+        SpawnResultMessage {
+            id: id.clone(),
+            success: false,
+            error: Some("claude: command not found".into()),
+            ..SpawnResultMessage::new()
+        },
+    );
+    world.settle();
+    let window = world
+        .automate("state", serde_json::json!({"of": "window"}))
+        .unwrap();
+    assert_eq!(
+        window["notice"],
+        serde_json::Value::Null,
+        "the failed step shows on the tile alone: {window}"
+    );
+    rest(&mut world);
+}
+
+#[test]
 fn an_agent_started_from_home_is_shown_holding_the_keyboard() {
     let mut world = World::start(daemon(
         initial(
@@ -2488,13 +2572,13 @@ fn an_agent_started_from_home_is_shown_holding_the_keyboard() {
     press(&mut world, Key::Enter);
 
     let request = spawned.lock().unwrap().remove(0);
+    let started = DesktopPane {
+        session_id: request["id"].as_str().unwrap().into(),
+        ..pane("d1", "p-new")
+    };
     world.daemon.emit(arrangement(
         "d1",
-        vec![desktop(
-            "d1",
-            "Desktop 1",
-            vec![pane("d1", "p1"), pane("d1", "p-new")],
-        )],
+        vec![desktop("d1", "Desktop 1", vec![pane("d1", "p1"), started])],
     ));
     world.daemon.reply_to(&request, placed(&request));
     world.settle();

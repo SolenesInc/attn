@@ -30,12 +30,14 @@ pub(crate) enum Shown {
 /// A show this window asked for that has not landed on screen yet. An `announced` one rings
 /// its tile when it lands; a quiet one for a session that just started only keeps its tile
 /// from ringing as it joins, and is done once the session has a tile. One that takes the
-/// `keyboard` gives it to the tile it lands on.
+/// `keyboard` gives it to the tile it lands on. A session the person `started` comes forward
+/// when its tile arrives on the desktop shown, before its launch ends.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Awaited {
     shown: Shown,
     announced: bool,
     keyboard: bool,
+    started: bool,
 }
 
 /// A tile ringing until `until`.
@@ -58,6 +60,19 @@ pub(crate) fn expect(state: &mut State, shown: Shown, announced: bool, tx: &mut 
         shown,
         announced,
         keyboard: false,
+        started: false,
+    });
+    land(state, tx);
+}
+
+/// Waits for the tile of `session`, which the person just started, and brings it forward when
+/// it arrives on the desktop shown.
+pub(crate) fn expect_started(state: &mut State, session: String, tx: &mut Tx) {
+    state.window.desk.awaited = Some(Awaited {
+        shown: Shown::Session(session),
+        announced: false,
+        keyboard: false,
+        started: true,
     });
     land(state, tx);
 }
@@ -125,14 +140,16 @@ fn land(state: &mut State, tx: &mut Tx) {
         return;
     };
     let leaf = desktop.active_pane_id.clone();
+    let shown = desktop.id.clone();
     if let (false, Shown::Session(session)) = (awaited.announced, &awaited.shown)
-        && state
-            .facts
-            .desktops
-            .iter()
-            .any(|d| d.panes.iter().any(|p| p.session_id == *session))
+        && let Some((desktop, pane)) = tile_of(&state.facts, session)
     {
         state.window.desk.awaited = None;
+        if awaited.started && desktop == shown {
+            state.window.show_desktop(tx);
+            state.window.follow_next_turn = false;
+            super::activate_started(state, &desktop, &pane, tx);
+        }
         return;
     }
     let landed = state.window.view == View::Desktop
@@ -169,6 +186,15 @@ fn ring(desk: &mut super::Desk, desktop: &str, leaf: String, until: f64, tx: &mu
         until,
     });
     tx.wake_at(until);
+}
+
+fn tile_of(facts: &Facts, session: &str) -> Option<(String, String)> {
+    facts.desktops.iter().find_map(|d| {
+        d.panes
+            .iter()
+            .find(|p| p.session_id == session)
+            .map(|p| (d.id.clone(), p.pane_id.clone()))
+    })
 }
 
 fn leaves(facts: &Facts, desktop: &str) -> Vec<String> {

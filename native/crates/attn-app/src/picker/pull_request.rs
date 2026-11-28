@@ -156,6 +156,7 @@ fn add_worktree(state: &mut State, checkout: Checkout, branch: String, tx: &mut 
                     direction: Direction::Vertical,
                     label: Some(checkout.subject),
                     host: None,
+                    worktree: None,
                 },
                 tx,
             );
