@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.13.0",
+  "base": "e440c823483f229629dcd7fd5fe9c5abb62680be",
+  "head": "98ec7e12802d9d7341a7f2642fcb1cc475aa1690",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 169.015,
+    "ranOn": "8cab5676f1f9f16fee7bc8fd4aafebbb43fd316a"
+  },
+  "noMediaReason": "Wire tests drive the real app for F1/F4; no live recipe reaches a failed move check with a fix on a Linux home (see seed s-54wypx)",
+  "recordings": []
+}
