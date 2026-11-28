@@ -185,6 +185,24 @@ fn a_failed_step_shows_at_once_with_retry_and_close_and_rests() {
 }
 
 #[test]
+fn a_step_that_fails_while_the_tile_is_quiet_shows_at_once() {
+    let mut world = open(running());
+    world.advance(Duration::from_millis(300));
+    assert!(!drawn(&world, "launch.s1.steps"));
+
+    world.daemon.emit(SessionStateChangedMessage {
+        session: session(Some(failed())),
+        ..SessionStateChangedMessage::new()
+    });
+    world.settle();
+
+    assert!(drawn(&world, "launch.s1.failed"));
+    assert!(drawn(&world, "launch.s1.retry"));
+    world.advance(Duration::from_secs(1));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
 fn enter_retries_and_escape_closes_the_failed_launch_that_holds_the_keys() {
     let mut world = open(failed());
     world.gesture(|app| app.press("enter"));

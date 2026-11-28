@@ -174,6 +174,7 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32) -> El {
                 state.notebook.revision,
                 state.browser.revision(),
                 desk.launch_tiles.revision(),
+                desktop.map(|d| crate::launch_tile::reads(facts, d)),
             ),
             state.window.follow_next_turn,
         ),

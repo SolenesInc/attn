@@ -63,6 +63,16 @@ impl LaunchTiles {
     }
 }
 
+/// What the launch tiles of `desktop` show of their launches, for the tile area's memo.
+pub(crate) fn reads(facts: &Facts, desktop: &attn_protocol::Desktop) -> Vec<String> {
+    desktop
+        .panes
+        .iter()
+        .filter_map(|p| launch_of(facts, &p.session_id))
+        .map(|launch| format!("{launch:?}"))
+        .collect()
+}
+
 /// The launch of `session`, while it has not started the session's terminal.
 pub(crate) fn launch_of<'f>(facts: &'f Facts, session: &str) -> Option<&'f SessionLaunch> {
     facts
