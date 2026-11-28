@@ -1,0 +1,3 @@
+Agents now learn about views from attn's default guidance, behind `views_enabled`. The tools' map row for views points to `view_guide`, which gives the view language and how to change a view on Home, rendered from the catalog of parts. A launch with views on gets a CLI map row too. The user guide has a new Views page.
+
+Two fresh Claude Code agents on a test instance, given only "show only the sessions that need me on Home" and "let me check these twelve clips", edited Sessions and opened a twelve-clip view through the tools. Their transcripts are on seed s-z78wre. The server instructions are at 3,877 of 4,096 characters.
