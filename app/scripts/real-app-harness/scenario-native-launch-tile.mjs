@@ -114,10 +114,6 @@ try {
     queueDaemonSettingRestore(observer, key);
     await run(binary, ['settings', 'set', key, value]);
   }
-  runner.registerCleanup('close_created_sessions', async () => {
-    outpost.kill('SIGCONT');
-    for (const id of created.toReversed()) if (observer.getSession(id)) observer.send({ cmd: 'unregister', id });
-  });
   await removeOutpost();
   runner.registerCleanup('remove_outpost', removeOutpost);
   runner.registerCleanup('continue_outpost', () => outpost.kill('SIGCONT'));
@@ -134,6 +130,20 @@ try {
   if (startedOn) runner.registerCleanup('restore_current_desktop', () => observer.returnToDesktop(startedOn));
   await observer.returnToDesktop(desktopId);
   await driver.click({ key: `sidebar.desktop.${desktopId}` });
+  /** Closes the sessions the scenario started, the held one through its outpost. */
+  const closeCreated = async () => {
+    const open = created.filter((id) => observer.getSession(id));
+    if (open.length === 0) return;
+    outpost.kill('SIGCONT');
+    if (observer.getSetting('outposts_enabled') !== 'true') {
+      const reconnected = receive((row) => row?.state === 'connected');
+      await run(binary, ['settings', 'set', 'outposts_enabled', 'true']);
+      await reconnected;
+    }
+    for (const id of open) observer.send({ cmd: 'unregister', id });
+    await observer.waitFor(() => open.every((id) => !observer.getSession(id)), 'the scenario\'s sessions closed', 30_000);
+  };
+  runner.registerCleanup('close_created_sessions', closeCreated);
 
   await runner.step('a_held_launch_lists_its_steps_then_its_terminal_replaces_the_tile', async () => {
     const cwd = path.join(fs.realpathSync(root), 'held');
@@ -184,6 +194,7 @@ try {
     await shot('05-retried-terminal');
   });
 
+  await closeCreated();
   await runner.finishSuccess({ desktopId });
 } catch (error) {
   await runner.finishFailure(error);
