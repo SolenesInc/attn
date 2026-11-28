@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "An ask answered while its shell's outpost is away ends the shell at once instead of when the outpost returns",
+  "at": "2026-11-28T22:37:22.010Z",
+  "severity": "p1",
+  "source": "agent",
+  "location": {
+    "path": "internal/daemon/held_terminals.go",
+    "line": 52
+  },
+  "culprit": "697e8de6077821f0d6b500158210139cd97bfa59"
+}
