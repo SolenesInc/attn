@@ -132,6 +132,18 @@ ul {
   overflow-wrap: anywhere;
 }
 
+.row-launch {
+  font-size: 13px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.row-launch.failed,
+.row.launch-failed .badge {
+  color: var(--error);
+  border-color: currentColor;
+}
+
 .row-side {
   display: flex;
   flex-direction: column;

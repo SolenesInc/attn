@@ -384,6 +384,14 @@ type HomeGatewayHello struct {
 	DeviceID string `json:"device_id"`
 }
 
+type HomeGatewayLaunch struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Step corresponds to the JSON schema field "step".
+	Step string `json:"step"`
+}
+
 type HomeGatewayPing struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -655,6 +663,9 @@ type HomeGatewaySession struct {
 
 	// ID corresponds to the JSON schema field "id".
 	ID string `json:"id"`
+
+	// Launch corresponds to the JSON schema field "launch".
+	Launch *HomeGatewayLaunch `json:"launch,omitempty,omitzero"`
 
 	// Offline corresponds to the JSON schema field "offline".
 	Offline bool `json:"offline"`

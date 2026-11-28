@@ -52,6 +52,7 @@ import {
   waitingAgents,
   type BetweenSessionsRow,
   type HomeRow,
+  type SessionLaunch,
   type SessionRow,
 } from './queue'
 import { activeTerminal, mountTerminal, terminalKeys, type TerminalKey } from './terminal/terminal'
@@ -1557,11 +1558,22 @@ export const waitedFor = (since: number, now: number): string => {
 const where = (pairing: Pairing, host: string | null) =>
   [pairing.homeName, pairing.profileName, host].filter(Boolean).join(' · ')
 
+const launchLine = (launch: SessionLaunch | null, h: HtmlBuilder<Message>): Html =>
+  launch === null
+    ? h.empty
+    : launch.error === null
+      ? h.div([h.Class('row-launch')], [launch.step])
+      : h.div([h.Class('row-launch failed')], [`${launch.step} failed: ${launch.error}`])
+
+const launchFailed = (session: QueueSession) => session.launch !== null && session.launch.error !== null
+
 const sessionRow = (row: SessionRow, now: number, h: HtmlBuilder<Message>, title?: Html): Html =>
   h.li(
     [
       h.Key(row.key),
-      h.Class(`row session state-${row.session.state}${row.live ? '' : ' offline'}`),
+      h.Class(
+        `row session state-${row.session.state}${launchFailed(row.session) ? ' launch-failed' : ''}${row.live ? '' : ' offline'}`,
+      ),
       h.DataAttribute('testid', 'queue-entry'),
       ...(row.live
         ? [h.OnClick(Message.ClickedSession({ pairingId: row.pairing.id, sessionId: row.session.id }))]
@@ -1573,12 +1585,16 @@ const sessionRow = (row: SessionRow, now: number, h: HtmlBuilder<Message>, title
         [
           title ?? h.div([h.Class('row-title')], [row.session.title || row.session.id]),
           h.div([h.Class('row-where')], [`${row.session.agent} · ${where(row.pairing, row.session.host)}`]),
+          launchLine(row.session.launch, h),
         ],
       ),
       h.div(
         [h.Class('row-side')],
         [
-          h.span([h.Class('badge')], [row.live ? stateLabel[row.session.state] : 'offline']),
+          h.span(
+            [h.Class('badge')],
+            [!row.live ? 'offline' : launchFailed(row.session) ? 'failed' : stateLabel[row.session.state]],
+          ),
           row.live && row.session.waitingSince !== null
             ? h.span([h.Class('age')], [waitedFor(row.session.waitingSince, now)])
             : h.empty,
@@ -2082,7 +2098,10 @@ const sessionView = (model: Model, h: HtmlBuilder<Message>): Html => {
     [
       header,
       !session.terminalId
-        ? h.div([h.Class('terminal-host empty muted')], ['This session has no terminal.'])
+        ? h.div(
+            [h.Class('terminal-host empty muted')],
+            [session.launch ? launchLine(session.launch, h) : 'This session has no terminal.'],
+          )
         : home.link === 0
           ? h.div([h.Class('terminal-host empty muted')], [`Connecting to ${home.pairing.homeName}…`])
           : h.keyed('div')(

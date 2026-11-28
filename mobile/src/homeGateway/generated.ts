@@ -1,6 +1,6 @@
 // To parse this data:
 //
-//   import { Convert, HomeGatewayAsk, HomeGatewayAskAnswer, HomeGatewayAskAnswerCommand, HomeGatewayAskAnswerResult, HomeGatewayAskChoice, HomeGatewayAskDefault, HomeGatewayAskEvent, HomeGatewayAskFile, HomeGatewayAskImage, HomeGatewayAskImageChunk, HomeGatewayAskImageError, HomeGatewayAskPart, HomeGatewayAskPlace, HomeGatewayAskQuestion, HomeGatewayAskQuestionKind, HomeGatewayAskReply, HomeGatewayAskSeedMentions, HomeGatewayAskSeedMentionsResult, HomeGatewayAskThread, HomeGatewayAsks, HomeGatewayCheckState, HomeGatewayCheckTally, HomeGatewayCrewMemberBetweenSessions, HomeGatewayCrewStart, HomeGatewayCrewStartResult, HomeGatewayGarden, HomeGatewayGardenSeeds, HomeGatewayHello, HomeGatewayPing, HomeGatewayPlotProgress, HomeGatewayPong, HomeGatewayProfile, HomeGatewayRefused, HomeGatewaySeed, HomeGatewaySeedChanged, HomeGatewaySeedCheck, HomeGatewaySeedDetail, HomeGatewaySeedError, HomeGatewaySeedGet, HomeGatewaySeedLogEntry, HomeGatewaySeedMention, HomeGatewaySeedMove, HomeGatewaySeedNoteCommand, HomeGatewaySeedResult, HomeGatewaySeedStatus, HomeGatewaySeedVerb, HomeGatewaySession, HomeGatewaySessionState, HomeGatewaySessions, HomeGatewayWelcome, SubmitPrompt, SubmitResult, TerminalAttach, TerminalCredit, TerminalDetach, TerminalEnded, TerminalError, TerminalFocus, TerminalInput, TerminalResize, TerminalResized, TerminalScreen } from "./generated";
+//   import { Convert, HomeGatewayAsk, HomeGatewayAskAnswer, HomeGatewayAskAnswerCommand, HomeGatewayAskAnswerResult, HomeGatewayAskChoice, HomeGatewayAskDefault, HomeGatewayAskEvent, HomeGatewayAskFile, HomeGatewayAskImage, HomeGatewayAskImageChunk, HomeGatewayAskImageError, HomeGatewayAskPart, HomeGatewayAskPlace, HomeGatewayAskQuestion, HomeGatewayAskQuestionKind, HomeGatewayAskReply, HomeGatewayAskSeedMentions, HomeGatewayAskSeedMentionsResult, HomeGatewayAskThread, HomeGatewayAsks, HomeGatewayCheckState, HomeGatewayCheckTally, HomeGatewayCrewMemberBetweenSessions, HomeGatewayCrewStart, HomeGatewayCrewStartResult, HomeGatewayGarden, HomeGatewayGardenSeeds, HomeGatewayHello, HomeGatewayLaunch, HomeGatewayPing, HomeGatewayPlotProgress, HomeGatewayPong, HomeGatewayProfile, HomeGatewayRefused, HomeGatewaySeed, HomeGatewaySeedChanged, HomeGatewaySeedCheck, HomeGatewaySeedDetail, HomeGatewaySeedError, HomeGatewaySeedGet, HomeGatewaySeedLogEntry, HomeGatewaySeedMention, HomeGatewaySeedMove, HomeGatewaySeedNoteCommand, HomeGatewaySeedResult, HomeGatewaySeedStatus, HomeGatewaySeedVerb, HomeGatewaySession, HomeGatewaySessionState, HomeGatewaySessions, HomeGatewayWelcome, SubmitPrompt, SubmitResult, TerminalAttach, TerminalCredit, TerminalDetach, TerminalEnded, TerminalError, TerminalFocus, TerminalInput, TerminalResize, TerminalResized, TerminalScreen } from "./generated";
 //
 //   const homeGatewayAsk = Convert.toHomeGatewayAsk(json);
 //   const homeGatewayAskAnswer = Convert.toHomeGatewayAskAnswer(json);
@@ -30,6 +30,7 @@
 //   const homeGatewayGarden = Convert.toHomeGatewayGarden(json);
 //   const homeGatewayGardenSeeds = Convert.toHomeGatewayGardenSeeds(json);
 //   const homeGatewayHello = Convert.toHomeGatewayHello(json);
+//   const homeGatewayLaunch = Convert.toHomeGatewayLaunch(json);
 //   const homeGatewayPing = Convert.toHomeGatewayPing(json);
 //   const homeGatewayPlotProgress = Convert.toHomeGatewayPlotProgress(json);
 //   const homeGatewayPong = Convert.toHomeGatewayPong(json);
@@ -479,6 +480,12 @@ export enum HomeGatewayHelloCmd {
     Hello = "hello",
 }
 
+export interface HomeGatewayLaunch {
+    error?: string;
+    step:   string;
+    [property: string]: any;
+}
+
 export interface HomeGatewayPing {
     cmd: HomeGatewayPingCmd;
     [property: string]: any;
@@ -691,11 +698,18 @@ export interface HomeGatewaySession {
     crew_member_name?: string;
     host?:             string;
     id:                string;
+    launch?:           Launch;
     offline:           boolean;
     state:             HomeGatewaySessionState;
     terminal_id?:      string;
     title:             string;
     waiting_since?:    Date;
+    [property: string]: any;
+}
+
+export interface Launch {
+    error?: string;
+    step:   string;
     [property: string]: any;
 }
 
@@ -735,6 +749,7 @@ export interface SessionElement {
     crew_member_name?: string;
     host?:             string;
     id:                string;
+    launch?:           Launch;
     offline:           boolean;
     state:             HomeGatewaySessionState;
     terminal_id?:      string;
@@ -1124,6 +1139,14 @@ export class Convert {
 
     public static homeGatewayHelloToJson(value: HomeGatewayHello): string {
         return JSON.stringify(uncast(value, r("HomeGatewayHello")), null, 2);
+    }
+
+    public static toHomeGatewayLaunch(json: string): HomeGatewayLaunch {
+        return cast(JSON.parse(json), r("HomeGatewayLaunch"));
+    }
+
+    public static homeGatewayLaunchToJson(value: HomeGatewayLaunch): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayLaunch")), null, 2);
     }
 
     public static toHomeGatewayPing(json: string): HomeGatewayPing {
@@ -1806,6 +1829,10 @@ const typeMap: any = {
         { json: "cmd", js: "cmd", typ: r("HomeGatewayHelloCmd") },
         { json: "device_id", js: "device_id", typ: "" },
     ], "any"),
+    "HomeGatewayLaunch": o([
+        { json: "error", js: "error", typ: u(undefined, "") },
+        { json: "step", js: "step", typ: "" },
+    ], "any"),
     "HomeGatewayPing": o([
         { json: "cmd", js: "cmd", typ: r("HomeGatewayPingCmd") },
     ], "any"),
@@ -1926,11 +1953,16 @@ const typeMap: any = {
         { json: "crew_member_name", js: "crew_member_name", typ: u(undefined, "") },
         { json: "host", js: "host", typ: u(undefined, "") },
         { json: "id", js: "id", typ: "" },
+        { json: "launch", js: "launch", typ: u(undefined, r("Launch")) },
         { json: "offline", js: "offline", typ: true },
         { json: "state", js: "state", typ: r("HomeGatewaySessionState") },
         { json: "terminal_id", js: "terminal_id", typ: u(undefined, "") },
         { json: "title", js: "title", typ: "" },
         { json: "waiting_since", js: "waiting_since", typ: u(undefined, Date) },
+    ], "any"),
+    "Launch": o([
+        { json: "error", js: "error", typ: u(undefined, "") },
+        { json: "step", js: "step", typ: "" },
     ], "any"),
     "HomeGatewaySessions": o([
         { json: "crew_between_sessions", js: "crew_between_sessions", typ: u(undefined, a(r("CrewBetweenSessionElement"))) },
@@ -1949,6 +1981,7 @@ const typeMap: any = {
         { json: "crew_member_name", js: "crew_member_name", typ: u(undefined, "") },
         { json: "host", js: "host", typ: u(undefined, "") },
         { json: "id", js: "id", typ: "" },
+        { json: "launch", js: "launch", typ: u(undefined, r("Launch")) },
         { json: "offline", js: "offline", typ: true },
         { json: "state", js: "state", typ: r("HomeGatewaySessionState") },
         { json: "terminal_id", js: "terminal_id", typ: u(undefined, "") },

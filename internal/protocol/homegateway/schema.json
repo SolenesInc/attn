@@ -655,6 +655,20 @@
     ],
     "type": "object"
   },
+  "HomeGatewayLaunch": {
+    "properties": {
+      "error": {
+        "type": "string"
+      },
+      "step": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "step"
+    ],
+    "type": "object"
+  },
   "HomeGatewayPing": {
     "properties": {
       "cmd": {
@@ -1114,6 +1128,9 @@
       },
       "id": {
         "type": "string"
+      },
+      "launch": {
+        "$ref": "HomeGatewayLaunch.json"
       },
       "offline": {
         "type": "boolean"

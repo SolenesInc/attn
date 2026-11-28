@@ -59,6 +59,7 @@ const session = (
   crewMember: null,
   crewMemberName: null,
   chief: false,
+  launch: null,
 })
 
 const paired = (...pairings: ReadonlyArray<Pairing>): Model => ({
@@ -647,6 +648,53 @@ describe('starting a member between sessions from the phone', () => {
         ['Keel', 'offline'],
         ['Mac', 'offline'],
       ]),
+    )
+  })
+})
+
+describe('a session that is starting', () => {
+  it('shows the step its launch runs on its row, then the step that failed with its error', () => {
+    Scene.scene(
+      { update, view },
+      Scene.given(paired(personal)),
+      Scene.Subscription.emit(
+        Message.WelcomedByHome({ api: 11, pairingId: personal.id, homeName: 'Mac', profileName: 'personal' }),
+      ),
+      Scene.Subscription.emit(
+        Message.ReceivedSessions({
+          pairingId: personal.id,
+          sessions: [
+            {
+              ...session('a', 'Land the fix', 'launching'),
+              launch: { step: 'Create worktree brisk-heron from origin/main', error: null },
+            },
+          ],
+        }),
+      ),
+      expectEntries([['Land the fix', 'Create worktree brisk-heron from origin/main', 'launching']]),
+      Scene.Subscription.emit(
+        Message.ReceivedSessions({
+          pairingId: personal.id,
+          sessions: [
+            {
+              ...session('a', 'Land the fix', 'launching'),
+              launch: { step: 'Start Claude Code', error: 'claude: command not found' },
+            },
+          ],
+        }),
+      ),
+      expectEntries([['Land the fix', 'Start Claude Code failed: claude: command not found', 'failed']]),
+      Scene.Subscription.emit(
+        Message.ReceivedSessions({
+          pairingId: personal.id,
+          sessions: [session('a', 'Land the fix', 'working')],
+        }),
+      ),
+      Scene.tap<Model, Message>((simulation) => {
+        const shown = Scene.getAllByTestId('queue-entry')(simulation.html).map(Scene.textContent)
+        expect(shown).toHaveLength(1)
+        expect(shown[0]).not.toContain('Start Claude Code')
+      }),
     )
   })
 })

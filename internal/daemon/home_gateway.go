@@ -66,6 +66,17 @@ var homeGatewayStates = map[protocol.SessionState]homegateway.HomeGatewaySession
 	protocol.SessionStateRecoverable:     homegateway.HomeGatewaySessionStateRecoverable,
 }
 
+const homeGatewayLaunchAPI = 11
+
+func homeGatewayLaunch(steps []protocol.LaunchStep) *homegateway.HomeGatewayLaunch {
+	for _, step := range steps {
+		if step.State != protocol.LaunchStepStateDone {
+			return &homegateway.HomeGatewayLaunch{Step: step.Label, Error: step.Error}
+		}
+	}
+	return nil
+}
+
 func homeGatewayState(state protocol.SessionState) homegateway.HomeGatewaySessionState {
 	if mapped, ok := homeGatewayStates[state]; ok {
 		return mapped
@@ -335,7 +346,7 @@ func (d *Daemon) homeGatewayRefuse(conn *homeGatewayConn, message string) error 
 }
 
 func (d *Daemon) homeGatewaySendSessions(conn *homeGatewayConn) error {
-	sessions := d.homeGatewaySessions(conn.phone.ProfileID)
+	sessions := d.homeGatewaySessions(conn.phone.ProfileID, conn.api)
 	if conn.sent != nil && wireEqual(*conn.sent, sessions) {
 		return nil
 	}
@@ -346,17 +357,19 @@ func (d *Daemon) homeGatewaySendSessions(conn *homeGatewayConn) error {
 	return nil
 }
 
-func (d *Daemon) homeGatewaySessions(profileID string) homegateway.HomeGatewaySessions {
+func (d *Daemon) homeGatewaySessions(profileID string, api int) homegateway.HomeGatewaySessions {
 	roster := d.homeGatewayRoster(profileID)
 	chief := d.chiefOfProfile(profileID)
 	sessions := []homegateway.HomeGatewaySession{}
+	launches := d.store.SessionLaunchSteps()
 	for _, session := range d.store.List("") {
 		if session.ProfileID != profileID || d.heldInPlaceOfPanes(session.ID) {
 			continue
 		}
 		state := homeGatewayState(session.State)
 		out := homegateway.HomeGatewaySession{ID: string(session.ID), Title: d.phoneSessionTitle(session), Agent: string(session.Agent), State: state}
-		if terminal := d.primaryTerminal(session.ID); terminal != "" {
+		launch, launching := launches[session.ID]
+		if terminal := d.primaryTerminal(session.ID); terminal != "" && !launching {
 			out.TerminalID = protocol.Ptr(string(terminal))
 		}
 		if state == homegateway.HomeGatewaySessionStateWaiting || state == homegateway.HomeGatewaySessionStateNeedsApproval {
@@ -374,6 +387,9 @@ func (d *Daemon) homeGatewaySessions(profileID string) homegateway.HomeGatewaySe
 		}
 		if session.ID == chief {
 			out.Chief = protocol.Ptr(true)
+		}
+		if api >= homeGatewayLaunchAPI {
+			out.Launch = homeGatewayLaunch(launch)
 		}
 		sessions = append(sessions, out)
 	}

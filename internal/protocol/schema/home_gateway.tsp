@@ -10,7 +10,7 @@ using TypeSpec.JsonSchema;
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 10;
+const HOME_GATEWAY_API_VERSION = 11;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -81,6 +81,15 @@ model HomeGatewaySession {
   crew_member_name?: string;
   // Since api 8: true on the profile's Chief.
   chief?: boolean;
+  // Since api 11: the step a session's start is at, while it has a launch.
+  launch?: HomeGatewayLaunch;
+}
+
+// Since api 11: the launch step that runs, or the one that failed with its error.
+// step is the step's label, shown as is.
+model HomeGatewayLaunch {
+  step: string;
+  error?: string;
 }
 
 // Since api 10: a crew member of the pairing's profile that has no session.

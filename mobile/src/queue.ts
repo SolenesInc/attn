@@ -16,6 +16,12 @@ export const SessionState = Schema.Literals([
 ])
 export type SessionState = typeof SessionState.Type
 
+export const SessionLaunch = Schema.Struct({
+  step: Schema.String,
+  error: Schema.NullOr(Schema.String),
+})
+export type SessionLaunch = typeof SessionLaunch.Type
+
 export const QueueSession = Schema.Struct({
   id: Schema.String,
   title: Schema.String,
@@ -28,6 +34,7 @@ export const QueueSession = Schema.Struct({
   crewMember: Schema.NullOr(Schema.String),
   crewMemberName: Schema.NullOr(Schema.String),
   chief: Schema.Boolean,
+  launch: Schema.NullOr(SessionLaunch),
 })
 export type QueueSession = typeof QueueSession.Type
 
@@ -70,6 +77,7 @@ export const fromHomeGatewaySession = (session: HomeGatewaySession): QueueSessio
   crewMember: session.crew_member ?? null,
   crewMemberName: session.crew_member_name ?? null,
   chief: session.chief ?? false,
+  launch: session.launch ? { step: session.launch.step, error: session.launch.error ?? null } : null,
 })
 
 export const fromHomeGatewayCrewMemberBetweenSessions = (
