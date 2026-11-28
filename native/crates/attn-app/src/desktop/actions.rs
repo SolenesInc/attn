@@ -831,13 +831,16 @@ pub(super) fn split_at(
     };
     let started = arrival::Shown::Session(id.clone());
     arrival::expect(state, started.clone(), false, tx);
+    let session = id.clone();
     state.ask_as(
         id.clone(),
         &spawn,
         move |state: &mut State, answer, tx: &mut Tx| {
             if let Err(reason) = answer.outcome() {
-                state.window.notify(reason, tx);
                 arrival::forget(state, &started);
+                if crate::launch_tile::launch_of(&state.facts, &session).is_none() {
+                    state.window.notify(reason, tx);
+                }
             }
         },
         tx,

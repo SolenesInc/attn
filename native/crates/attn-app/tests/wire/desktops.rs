@@ -4,8 +4,9 @@ use std::time::Duration;
 use attn_app::whats_new::{BANNER_PREF, RELEASE, SEEN_PREF};
 use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{
-    Desktop, DesktopPane, InitialStateMessage, Profile, ProfileArrangementChangedMessage, Session,
-    SessionStateChangedMessage,
+    Desktop, DesktopPane, InitialStateMessage, LaunchStep, Profile,
+    ProfileArrangementChangedMessage, Session, SessionLaunch, SessionStateChangedMessage,
+    SpawnResultMessage,
 };
 use attn_testkit::tree::{below, pane, row, tile};
 use attn_testkit::{Daemon, Request, Target, World, key_event};
@@ -679,6 +680,55 @@ fn a_split_is_placed_by_its_spawn_and_its_shell_takes_the_keyboard_once_it_shows
         .map(|r| r["id"].clone())
         .collect();
     assert_eq!(typed, ["r-n"]);
+}
+
+#[test]
+fn a_split_whose_launch_fails_on_its_tile_says_why_there_alone() {
+    let mut world = start(vec![desktop(1, "a", Some(pane("a")))]);
+    press(&mut world, Action::TerminalSplitVertical);
+    let request = world.daemon.sent_of("spawn_session")[0].clone();
+    let id = request["id"].as_str().unwrap().to_owned();
+    let mut placed = desktop(1, "n", Some(row([pane("a"), pane("n")])));
+    placed.panes[1].session_id = id.clone();
+    arrange(&mut world, "work/desktop_1", vec![placed]);
+    world.daemon.emit(SessionStateChangedMessage {
+        session: Session {
+            id: id.clone(),
+            agent: "shell".into(),
+            state: "launching".into(),
+            launch: Some(SessionLaunch {
+                steps: vec![LaunchStep {
+                    kind: "terminal".into(),
+                    label: "Start shell".into(),
+                    state: "failed".into(),
+                    error: Some("no such directory: /work/a".into()),
+                    ..LaunchStep::default()
+                }],
+            }),
+            ..session("n")
+        },
+        ..SessionStateChangedMessage::new()
+    });
+    world.daemon.reply_to(
+        &request,
+        SpawnResultMessage {
+            id: id.clone(),
+            success: false,
+            error: Some("no such directory: /work/a".into()),
+            ..SpawnResultMessage::new()
+        },
+    );
+    world.settle();
+
+    assert!(
+        world
+            .runtime()
+            .elements()
+            .iter()
+            .any(|e| e.key.as_deref() == Some(&format!("launch.{id}.failed"))),
+        "the tile shows the failure"
+    );
+    assert_eq!(notice(&world), None);
 }
 
 #[test]
