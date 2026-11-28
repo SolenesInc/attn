@@ -194,6 +194,132 @@ func TestAnOwnedCheckoutOfARemoteBranchIsClaimedOnItsLocalBranch(t *testing.T) {
 	}
 }
 
+func TestAnOwnedCreateRetriedAfterItsAfterHookFailedAdoptsTheCheckoutAndRunsTheHookAgain(t *testing.T) {
+	w := newWorld(t)
+	app := w.App()
+	repo := newRepo(t, "shop")
+	path := filepath.Join(filepath.Dir(repo), "shop--feat-hooked")
+	deps := connectPlugin(t, w, "deps", "worktree.after_create")
+	token := uuid.NewString()
+	create := func(recovering bool) {
+		app.Send(protocol.CreateWorktreeMessage{
+			Cmd: protocol.CmdCreateWorktree, MainRepo: repo, Branch: "feat/hooked",
+			Owner: &protocol.DelegationWorktreeOwner{Token: token, Recovering: recovering},
+		})
+	}
+
+	create(false)
+	deps.fail(deps.expect("worktree.after_create", nil), "npm install failed")
+	failed := testworld.Await(app, protocol.EventCreateWorktreeResult, func(protocol.CreateWorktreeResultMessage) bool { return true })
+	if failed.Success || protocol.Deref(failed.Path) != path || !strings.Contains(protocol.Deref(failed.Error), "npm install failed") {
+		t.Fatalf("create answered %+v, want the checkout at %s with the after hook's failure", failed, path)
+	}
+
+	create(true)
+	var created pluginWorktreeCreated
+	call := deps.expect("worktree.after_create", &created)
+	if created != (pluginWorktreeCreated{MainRepo: repo, Path: path, Branch: "feat/hooked"}) {
+		t.Errorf("the retried after hook was told %+v, want the checkout the first run made at %s", created, path)
+	}
+	deps.answer(call, map[string]any{})
+	retried := testworld.Await(app, protocol.EventCreateWorktreeResult, func(protocol.CreateWorktreeResultMessage) bool { return true })
+	if !retried.Success || protocol.Deref(retried.Path) != path {
+		t.Fatalf("the retried create answered %+v (%s), want the adopted checkout at %s", retried, protocol.Deref(retried.Error), path)
+	}
+}
+
+func TestAnOwnedCreateRetriedAfterItsAfterHookFailedTakesItsProvidersCheckoutAndNoOtherOwnerDoes(t *testing.T) {
+	w := newWorld(t)
+	app := w.App()
+	repo := newRepo(t, "shop")
+	path := filepath.Join(filepath.Dir(repo), "checkouts", "feat-hooked")
+	provider := connectPlugin(t, w, "checkouts", "worktree.create")
+	deps := connectPlugin(t, w, "deps", "worktree.after_create")
+	owner, other := uuid.NewString(), uuid.NewString()
+	create := func(token string, recovering bool) {
+		app.Send(protocol.CreateWorktreeMessage{
+			Cmd: protocol.CmdCreateWorktree, MainRepo: repo, Branch: "feat/hooked",
+			Owner: &protocol.DelegationWorktreeOwner{Token: token, Recovering: recovering},
+		})
+		var asked pluginWorktreeCreate
+		id := provider.expect("worktree.create", &asked)
+		if !recovering {
+			runGit(t, repo, "worktree", "add", "-q", "-b", asked.Branch, path, "HEAD")
+		}
+		provider.answer(id, pluginWorktreeAnswer{Status: "handled", Path: path, Branch: asked.Branch})
+	}
+	result := func() protocol.CreateWorktreeResultMessage {
+		return testworld.Await(app, protocol.EventCreateWorktreeResult, func(protocol.CreateWorktreeResultMessage) bool { return true })
+	}
+
+	create(owner, false)
+	deps.fail(deps.expect("worktree.after_create", nil), "npm install failed")
+	if failed := result(); failed.Success || protocol.Deref(failed.Path) != path {
+		t.Fatalf("create answered %+v (%s), want the provider's checkout at %s with the after hook's failure", failed, protocol.Deref(failed.Error), path)
+	}
+
+	create(other, true)
+	if refused := result(); refused.Success || !strings.Contains(protocol.Deref(refused.Error), "ownership cannot be proven") {
+		t.Errorf("a recovering create by another owner answered %+v (%s), want the checkout refused as not its own", refused, protocol.Deref(refused.Error))
+	}
+
+	create(owner, true)
+	var created pluginWorktreeCreated
+	call := deps.expect("worktree.after_create", &created)
+	if created != (pluginWorktreeCreated{MainRepo: repo, Path: path, Branch: "feat/hooked"}) {
+		t.Errorf("the retried after hook was told %+v, want the provider's checkout at %s", created, path)
+	}
+	deps.answer(call, map[string]any{})
+	if retried := result(); !retried.Success || protocol.Deref(retried.Path) != path {
+		t.Fatalf("the retried create answered %+v (%s), want the provider's checkout at %s", retried, protocol.Deref(retried.Error), path)
+	}
+}
+
+func TestAnOwnedCreateNeverClaimsACheckoutOnAnotherBranchOrPath(t *testing.T) {
+	w := newWorld(t)
+	app := w.App()
+	repo := newRepo(t, "shop")
+	root := filepath.Dir(repo)
+	provider := connectPlugin(t, w, "checkouts", "worktree.create")
+
+	for _, row := range []struct {
+		name, branch, requested, made, madeBranch string
+	}{
+		{name: "another branch", branch: "feat/asked", made: filepath.Join(root, "other-branch"), madeBranch: "feat/other"},
+		{name: "another path", branch: "feat/moved", requested: filepath.Join(root, "asked-path"), made: filepath.Join(root, "other-path"), madeBranch: "feat/moved"},
+	} {
+		token := uuid.NewString()
+		msg := protocol.CreateWorktreeMessage{
+			Cmd: protocol.CmdCreateWorktree, MainRepo: repo, Branch: row.branch,
+			Owner: &protocol.DelegationWorktreeOwner{Token: token},
+		}
+		if row.requested != "" {
+			msg.Path = protocol.Ptr(row.requested)
+		}
+		app.Send(msg)
+		id := provider.expect("worktree.create", nil)
+		runGit(t, repo, "worktree", "add", "-q", "-b", row.madeBranch, row.made)
+		provider.answer(id, pluginWorktreeAnswer{Status: "handled", Path: row.made, Branch: row.madeBranch})
+
+		refused := testworld.Await(app, protocol.EventCreateWorktreeResult, func(protocol.CreateWorktreeResultMessage) bool { return true })
+		if refused.Success || !strings.Contains(protocol.Deref(refused.Error), "checkout was left in place") {
+			t.Errorf("%s: create answered %+v (%s), want a refusal that leaves the checkout in place", row.name, refused, protocol.Deref(refused.Error))
+		}
+		if branch, listed := pluginWorktreeListedOn(app, repo, row.made); !listed || branch != row.madeBranch {
+			t.Errorf("%s: the app lists %s on %q (listed %v), want the provider's checkout kept on %s", row.name, row.made, branch, listed, row.madeBranch)
+		}
+
+		app.Send(protocol.CreateWorktreeMessage{
+			Cmd: protocol.CmdCreateWorktree, MainRepo: repo, Branch: row.madeBranch, Path: protocol.Ptr(row.made),
+			Owner: &protocol.DelegationWorktreeOwner{Token: token, Recovering: true},
+		})
+		unclaimed := testworld.Await(app, protocol.EventCreateWorktreeResult, func(protocol.CreateWorktreeResultMessage) bool { return true })
+		if unclaimed.Success || !strings.Contains(protocol.Deref(unclaimed.Error), "ownership cannot be proven") {
+			t.Errorf("%s: a recovering create by the same owner at %s answered %+v (%s), want it refused because the refused checkout was never claimed", row.name, row.made, unclaimed, protocol.Deref(unclaimed.Error))
+		}
+	}
+}
+
 func TestAWorktreeStepThatRunsPastThirtySecondsCompletes(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app := launchTilesOn(t, w)

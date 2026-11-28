@@ -34,6 +34,9 @@ func (d *Daemon) writeDelegationWorktreeOwner(worktreePath, token string) error 
 	if err != nil {
 		return err
 	}
+	if contents, err := os.ReadFile(path); err == nil && strings.TrimSpace(string(contents)) != token {
+		return fmt.Errorf("worktree %s carries another owner's marker; %w, so it was left untouched", worktreePath, errWorktreeUnclaimed)
+	}
 	if err := os.WriteFile(path, []byte(token+"\n"), 0o600); err != nil {
 		return fmt.Errorf("write delegation worktree owner marker: %w", err)
 	}
@@ -56,38 +59,44 @@ func (d *Daemon) verifyDelegationWorktreeOwner(worktreePath, token string) error
 }
 
 func (d *Daemon) createWorktreeHere(ctx context.Context, msg protocol.CreateWorktreeMessage) (protocol.WorktreeCreation, error) {
-	return d.createOwnedWorktree(ctx, msg.MainRepo, msg.Branch, msg.Path, msg.Owner, func(protection foregroundCleanupProtection) (string, error) {
-		return d.doCreateWorktreeProtected(protection, &msg)
+	return d.createOwnedWorktree(ctx, msg.MainRepo, msg.Owner, worktreeRequest{
+		branch: msg.Branch, startingFrom: protocol.Deref(msg.StartingFrom), requestedPath: protocol.Deref(msg.Path),
 	})
 }
 
 func (d *Daemon) createWorktreeFromBranchHere(ctx context.Context, msg protocol.CreateWorktreeFromBranchMessage) (protocol.WorktreeCreation, error) {
-	branch := worktreeRequest{branch: msg.Branch, existing: true}.localBranch()
-	return d.createOwnedWorktree(ctx, msg.MainRepo, branch, msg.Path, msg.Owner, func(protection foregroundCleanupProtection) (string, error) {
-		return d.doCreateWorktreeFromBranchProtected(protection, &msg)
-	})
+	return d.createOwnedWorktree(ctx, msg.MainRepo, msg.Owner, worktreeRequest{branch: msg.Branch, existing: true, requestedPath: protocol.Deref(msg.Path)})
 }
 
-func (d *Daemon) createOwnedWorktree(ctx context.Context, repo, branch string, path *string, owner *protocol.DelegationWorktreeOwner, create func(foregroundCleanupProtection) (string, error)) (protocol.WorktreeCreation, error) {
+func (d *Daemon) createOwnedWorktree(ctx context.Context, repo string, owner *protocol.DelegationWorktreeOwner, r worktreeRequest) (protocol.WorktreeCreation, error) {
 	result := protocol.WorktreeCreation{}
 	err := d.worktreeMaintenance.ProtectFromAutomaticCleanup(ctx, func(protection foregroundCleanupProtection) error {
-		if owner != nil {
-			adopted, err := d.adoptOwnedWorktree(protection.Context(), repo, branch, protocol.Deref(path), owner)
-			if err != nil || adopted != "" {
-				result.Path, result.Branch = adopted, branch
-				return err
-			}
-		}
-		createdPath, err := create(protection)
-		if createdPath == "" {
-			return err
-		}
-		result.Path = localMachine().canonicalize(createdPath).path
+		ctx := protection.Context()
+		mainRepo, err := d.resolveWorktreeRepository(ctx, repo)
 		if err != nil {
 			return err
 		}
-		result.Branch, err = d.claimWorktree(ctx, result.Path, branch, protocol.Deref(path), owner)
-		return err
+		r.mainRepo, r.recovering = mainRepo, owner != nil && owner.Recovering
+		path, branch := "", r.localBranch()
+		if owner != nil {
+			if path, err = d.adoptOwnedWorktree(ctx, mainRepo, branch, r.requestedPath, owner); err != nil {
+				return err
+			}
+		}
+		if path == "" {
+			if err := d.dispatchWorktreeHooks(ctx, worktreeBeforeCreateSurface, r.beforeCreate()); err != nil {
+				return err
+			}
+			if path, branch, err = d.makeWorktree(ctx, protection, r); err != nil {
+				return err
+			}
+			path = localMachine().canonicalize(path).path
+		}
+		result.Path = path
+		if result.Branch, err = d.claimWorktree(ctx, path, r.localBranch(), r.requestedPath, owner); err != nil {
+			return err
+		}
+		return d.dispatchWorktreeAfterCreateHooks(ctx, mainRepo, path, branch)
 	})
 	if err != nil {
 		result.Error = protocol.Ptr(err.Error())

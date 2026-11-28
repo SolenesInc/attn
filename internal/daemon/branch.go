@@ -17,14 +17,6 @@ func (d *Daemon) doCreateWorktreeFromBranch(msg *protocol.CreateWorktreeFromBran
 	return result.Path, err
 }
 
-func (d *Daemon) doCreateWorktreeFromBranchProtected(protection foregroundCleanupProtection, msg *protocol.CreateWorktreeFromBranchMessage) (string, error) {
-	mainRepo, err := d.resolveWorktreeRepository(protection.Context(), msg.MainRepo)
-	if err != nil {
-		return "", err
-	}
-	return d.createWorktreeWithHooks(protection, worktreeRequest{mainRepo: mainRepo, branch: msg.Branch, existing: true, requestedPath: protocol.Deref(msg.Path)})
-}
-
 func (d *Daemon) handleCreateWorktreeFromBranchWS(client *wsClient, msg *protocol.CreateWorktreeFromBranchMessage) {
 	d.life.Go("handleCreateWorktreeFromBranchWS", func() {
 		path, err := d.doCreateWorktreeFromBranch(msg)

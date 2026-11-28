@@ -33,6 +33,11 @@ func (w *World) HookWorktreesWithPlug() {
 	w.kit.HookWorktreesWithPlug()
 }
 
+func (w *World) FailPlugWorktreeHook(surface, reason string) (fix func()) {
+	w.T.Helper()
+	return w.kit.FailPlugWorktreeHook(surface, reason)
+}
+
 func (w *World) ProvideWorktreesWithPlug() {
 	w.T.Helper()
 	w.kit.ProvideWorktreesWithPlug()

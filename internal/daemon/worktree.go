@@ -57,16 +57,6 @@ func (d *Daemon) doCreateWorktree(msg *protocol.CreateWorktreeMessage) (string, 
 	return result.Path, err
 }
 
-func (d *Daemon) doCreateWorktreeProtected(protection foregroundCleanupProtection, msg *protocol.CreateWorktreeMessage) (string, error) {
-	mainRepo, err := d.resolveWorktreeRepository(protection.Context(), msg.MainRepo)
-	if err != nil {
-		return "", err
-	}
-	return d.createWorktreeWithHooks(protection, worktreeRequest{
-		mainRepo: mainRepo, branch: msg.Branch, startingFrom: protocol.Deref(msg.StartingFrom), requestedPath: protocol.Deref(msg.Path),
-	})
-}
-
 // worktreeRequest is a worktree to make in a resolved repository: a new branch from a starting
 // point, or with existing a branch checked out, a remote one as its local branch.
 type worktreeRequest struct {
@@ -112,18 +102,6 @@ func (d *Daemon) resolveWorktreeRepository(ctx context.Context, repo string) (st
 	}
 	d.store.MonitorWorktreeRepository(mainRepo)
 	return mainRepo, nil
-}
-
-func (d *Daemon) createWorktreeWithHooks(protection foregroundCleanupProtection, r worktreeRequest) (string, error) {
-	ctx := protection.Context()
-	if err := d.dispatchWorktreeHooks(ctx, worktreeBeforeCreateSurface, r.beforeCreate()); err != nil {
-		return "", err
-	}
-	path, branch, err := d.makeWorktree(ctx, protection, r)
-	if err != nil {
-		return "", err
-	}
-	return path, d.dispatchWorktreeAfterCreateHooks(ctx, r.mainRepo, path, branch)
 }
 
 // makeWorktree makes the worktree through the first worktree.create provider that handles it, or

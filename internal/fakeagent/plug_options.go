@@ -2,6 +2,7 @@ package fakeagent
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -17,6 +18,7 @@ const (
 	plugRefusalFile     = "refuse-launch"
 	plugWorktreeHooks   = "worktree-hooks"
 	plugWorktreeCalls   = "worktree-hook-calls"
+	plugWorktreeFailure = "worktree-hook-failure-"
 	plugWorktreeMaker   = "worktree-provider"
 	PlugHelloPause      = "plug-hello"
 )
@@ -35,6 +37,21 @@ func (k *Kit) HookWorktreesWithPlug() {
 	k.t.Helper()
 	if err := os.WriteFile(filepath.Join(k.plugDir(), plugWorktreeHooks), nil, 0o644); err != nil {
 		k.t.Fatal(err)
+	}
+}
+
+// FailPlugWorktreeHook makes plug's handler of surface answer each call with reason as its error,
+// after recording the call, until fix is called.
+func (k *Kit) FailPlugWorktreeHook(surface, reason string) (fix func()) {
+	k.t.Helper()
+	path := filepath.Join(k.plugDir(), plugWorktreeFailure+surface)
+	if err := os.WriteFile(path, []byte(reason), 0o644); err != nil {
+		k.t.Fatal(err)
+	}
+	return func() {
+		if err := os.Remove(path); err != nil {
+			k.t.Fatal(err)
+		}
 	}
 }
 
@@ -114,7 +131,13 @@ func recordPlugWorktreeHook(surface string, params json.RawMessage) error {
 		return err
 	}
 	call.Surface = surface
-	return appendLines(filepath.Join(programDir(), plugWorktreeCalls), call)
+	if err := appendLines(filepath.Join(programDir(), plugWorktreeCalls), call); err != nil {
+		return err
+	}
+	if reason, err := os.ReadFile(filepath.Join(programDir(), plugWorktreeFailure+surface)); err == nil {
+		return errors.New(string(reason))
+	}
+	return nil
 }
 
 func plugAgentName() string {
