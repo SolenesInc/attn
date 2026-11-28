@@ -39,6 +39,12 @@ impl Surface {
         .child(reading)
     }
 
+    /// A document read straight on what holds it, with no card of its own, set in as a card sets
+    /// it.
+    pub fn bare_document(reading: El, inset: f32) -> El {
+        door::padded(col().w_full(), inset).child(reading)
+    }
+
     /// The room between a document tile's edge and what it shows.
     pub fn gutter(content: El) -> El {
         door::padded(content, super::measure::DOCUMENT_GUTTER)

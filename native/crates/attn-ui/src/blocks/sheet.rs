@@ -3,7 +3,7 @@ use rune::{El, col, row};
 use super::block::{Block, Opens, Room, bounded, inner_gap, page_gap, scrolling, spaced};
 use super::notice::Notice;
 use crate::Tokens;
-use crate::system::{Radius, Said, Space, Type, door, words};
+use crate::system::{Radius, Said, Size, Space, Type, door, words};
 
 const NOTICES_GAP: Space = Space::S12;
 const NOTICES_INSET_Y: Space = Space::S12;
@@ -18,6 +18,7 @@ pub struct Sheet {
     aside: Vec<El>,
     close: Option<El>,
     head: Option<El>,
+    strip: bool,
     top: Option<El>,
     notices: Vec<Notice>,
     fill: Option<El>,
@@ -44,6 +45,7 @@ impl Sheet {
             aside: Vec::new(),
             close: None,
             head: None,
+            strip: false,
             top: None,
             notices: Vec::new(),
             fill: None,
@@ -82,6 +84,25 @@ impl Sheet {
     /// The title still names the sheet for assistive tools.
     pub fn head(mut self, head: El) -> Self {
         self.head = Some(head);
+        self
+    }
+
+    /// Tabs that stand in the title's place, taller than a title line that holds controls, such
+    /// as the desktop shelf's: they centre on that line, over its padding, so the header stands
+    /// as tall as the headers of sheets beside it and their rules meet. The tabs carry their own
+    /// inset, so they start nearer the sheet's edge.
+    pub fn strip(mut self, tabs: El) -> Self {
+        self.head = Some(tabs);
+        self.strip = true;
+        self
+    }
+
+    /// A drawing that fills the body in place of the blocks, such as a terminal: set in from the
+    /// sheet's sides and foot, and nearer its header, so it never meets the sheet's edges or
+    /// corner.
+    pub fn drawing(mut self, drawing: El) -> Self {
+        let room = col().w_full().grow(1.0).min_h(0.0).child(drawing);
+        self.fill = Some(door::frame(room, Space::S8, Space::S12, Space::S12));
         self
     }
 
@@ -216,8 +237,13 @@ impl Sheet {
             .child(title)
             .children(self.aside)
             .children(self.close);
-        let header = door::frame(header, Space::S16, Space::S16, Space::S12)
-            .border_sides([0.0, 0.0, 1.0, 0.0], t.border_subtle);
+        let header = if self.strip {
+            door::sides(header, Space::S8, Space::S16)
+                .h(Space::S16.pt() + Size::Compact.height() + Space::S12.pt())
+        } else {
+            door::frame(header, Space::S16, Space::S16, Space::S12)
+        }
+        .border_sides([0.0, 0.0, 1.0, 0.0], t.border_subtle);
         let room_key = format!("{key}.room");
         let top_key = format!("{key}.top");
         let top_height = self

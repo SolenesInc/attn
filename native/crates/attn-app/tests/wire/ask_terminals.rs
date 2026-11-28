@@ -325,6 +325,56 @@ fn a_restarted_app_shows_the_terminals_an_ask_holds_in_its_panel() {
 }
 
 #[test]
+fn the_panel_is_a_column_of_asks_its_header_and_terminal_footer_on_the_question_s_rules() {
+    for (window, beside_rail) in [((1600.0, 1000.0), true), ((1280.0, 800.0), false)] {
+        let mut state = far_state();
+        state
+            .sessions
+            .get_or_insert_default()
+            .push(shell(
+                "held",
+                "/srv/a-very-long-folder-name-that-runs-past-the-panel-footer/and-on-into-another-long-folder/and-a-third-one-for-good-measure",
+            ));
+        state.terminal_bindings = Some(vec![held("held", "rt-9")]);
+        let mut world = start(state);
+        world.resize(window);
+        open_sheet(&mut world);
+        let question = if beside_rail {
+            "asks.reading"
+        } else {
+            "asks.rail"
+        };
+        let bottom = |r: [f64; 4]| r[1] + r[3];
+        let panel = world.rect("asks.panel");
+        let header = world.rect("asks.panel.header");
+        let footer = world.rect("asks.panel.actions");
+        let terminal = world.rect("terminal.rt-9");
+        assert_eq!(
+            bottom(header),
+            bottom(world.rect(&format!("{question}.header"))),
+            "the header rules on one line in a {window:?} window"
+        );
+        assert_eq!(
+            footer[1],
+            world.rect(&format!("{question}.actions"))[1],
+            "the terminal's footer on the Send footer's rule in a {window:?} window"
+        );
+        assert_eq!(
+            bottom(footer),
+            bottom(panel),
+            "the footer at the panel's foot"
+        );
+        assert!(
+            terminal[0] > panel[0]
+                && terminal[0] + terminal[2] < panel[0] + panel[2]
+                && terminal[1] > bottom(header)
+                && bottom(terminal) < footer[1],
+            "the terminal {terminal:?} inside the panel {panel:?}, between its header {header:?} and footer {footer:?}"
+        );
+    }
+}
+
+#[test]
 fn only_the_shells_of_the_ask_on_screen_stream_to_the_app() {
     let mut state = far_state();
     let later = Ask {

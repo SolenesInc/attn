@@ -10,7 +10,8 @@ use attn_protocol::{
     TileDocumentReadMessage, TileDocumentReadResultMessage, UnregisterMessage,
 };
 use attn_ui::blocks::{
-    CountSide, Inline, MemberState, Place, Prose, Sheet, Shelf, ShelfEntry, ShelfMember, ShelfRow,
+    Block, CountSide, Inline, MemberState, Place, Prose, Sheet, Shelf, ShelfEntry, ShelfMember,
+    ShelfRow, Surface,
 };
 use attn_ui::system::{Button, IconSize, Look, Size, icon_button};
 use attn_ui::{Tokens, glyph};
@@ -647,10 +648,48 @@ pub(crate) fn view(state: &State, ask: &str, scale: f32, t: &Tokens) -> Option<E
         close_tab(state, tx);
     })
     .build(t);
-    let sheet = Sheet::new(PANEL, "References").head(tabs).close(close);
+    let sheet = Sheet::new(PANEL, "References").strip(tabs).close(close);
     let sheet = match shown {
         Reference::Terminal(session) => match runtime_of(&state.facts, session) {
-            Some(runtime) => sheet.fill(terminal(state, (runtime, session), panel.keys, scale, t)),
+            Some(runtime) => sheet
+                .drawing(
+                    holding_keys(crate::desktop::ask_terminal(
+                        state,
+                        (runtime, session),
+                        panel.keys,
+                        scale,
+                        t,
+                    ))
+                    .w_full()
+                    .grow(1.0)
+                    .min_h(0.0),
+                )
+                .footer(Block::custom(
+                    "asks.panel.terminal.bar.block",
+                    Inline::joined()
+                        .key("asks.panel.terminal.bar")
+                        .w_full()
+                        .min_h(Size::Regular.height())
+                        .child(
+                            attn_ui::system::words(
+                                place(state, &machines, session),
+                                attn_ui::system::Type::Mono,
+                                t.text_tertiary,
+                            )
+                            .key("asks.panel.terminal.place")
+                            .grow(1.0)
+                            .min_w(0.0)
+                            .truncate(),
+                        )
+                        .child(El::from(
+                            Button::new("Move to desktop")
+                                .size(Size::Compact)
+                                .look(Look::Quiet)
+                                .on_press_tx(move_to_desktop)
+                                .build(t)
+                                .key(MOVE),
+                        )),
+                )),
             None => {
                 let said = match state.window.asks.panels.spawns.get(session) {
                     Some(Spawn::Refused(why)) => format!("Could not open the terminal: {why}"),
@@ -707,65 +746,22 @@ pub(crate) fn view(state: &State, ask: &str, scale: f32, t: &Tokens) -> Option<E
             .build(t)
             .role("region")
             .label("References")
-            .border_sides([1.0, 0.0, 0.0, 0.0], t.border_subtle),
+            .border_sides([0.0, 0.0, 0.0, 1.0], t.border_subtle),
     )
 }
 
-/// The shell `session` runs in `runtime`, drawn in the panel, its only view, with the way out to
-/// a desktop under it.
-fn terminal(
-    state: &State,
-    (runtime, session): (&str, &str),
-    keys: bool,
-    scale: f32,
-    t: &Tokens,
-) -> El {
-    let place = (state.facts.sessions.iter())
+/// Where the shell `session` runs: its machine and folder.
+fn place(state: &State, machines: &crate::machine::Machines, session: &str) -> String {
+    (state.facts.sessions.iter())
         .find(|s| s.id == session)
         .map(|s| {
-            let machines = crate::machine::Machines::of(&state.facts);
             format!(
                 "{} · {}",
                 machines.name(s.host.as_deref().filter(|h| !h.is_empty())),
                 s.directory
             )
         })
-        .unwrap_or_default();
-    let bar = Inline::loose()
-        .key("asks.panel.terminal.bar")
-        .w_full()
-        .child(
-            attn_ui::system::words(place, attn_ui::system::Type::Mono, t.text_tertiary)
-                .key("asks.panel.terminal.place")
-                .min_w(0.0)
-                .shrink()
-                .truncate(),
-        )
-        .child(El::from(
-            Button::new("Move to desktop")
-                .size(Size::Compact)
-                .look(Look::Quiet)
-                .on_press_tx(move_to_desktop)
-                .build(t)
-                .key(MOVE),
-        ));
-    col()
-        .w_full()
-        .grow(1.0)
-        .min_h(0.0)
-        .child(
-            holding_keys(crate::desktop::ask_terminal(
-                state,
-                (runtime, session),
-                keys,
-                scale,
-                t,
-            ))
-            .w_full()
-            .grow(1.0)
-            .min_h(0.0),
-        )
-        .child(bar)
+        .unwrap_or_default()
 }
 
 /// The element that holds the keyboard for the panel's terminal. The Asks sheet keeps focus
@@ -896,7 +892,7 @@ fn markdown(
                     stick_bottom: false,
                 })
                 .items_center()
-                .child(crate::markdown::card(padding, reading, t))
+                .child(Surface::bare_document(reading, padding))
                 .scroll_bar_styled(attn_ui::document_scroll_bar(t)),
         )
 }

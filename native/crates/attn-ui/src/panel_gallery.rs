@@ -30,6 +30,7 @@ pub struct Panels {
     pub keys: bool,
     pub on: bool,
     pub several: bool,
+    pub tabs: bool,
     pub line: TextEdit,
 }
 
@@ -69,7 +70,7 @@ pub const PANEL_SUBJECTS: &[(&str, &[&str])] = &[
 pub const PANEL_VARIANTS: &[(&str, &[&str])] = &[
     (
         "Panels/Sheet",
-        &["Loading", "Failed", "Notice", "Smallest notice"],
+        &["Loading", "Failed", "Tabs", "Notice", "Smallest notice"],
     ),
     ("Panels/List", &["Empty", "Failed", "Bare", "Keys"]),
     ("Panels/Inspector", &["Empty"]),
@@ -91,6 +92,7 @@ pub fn stories<S: 'static>(playground: Playground<S>) -> Playground<S> {
             common(Story::new("Panels/Sheet", Panels::default, sheet))
                 .variant("Loading", |s| s.loading = true)
                 .variant("Failed", |s| s.failed = true)
+                .variant("Tabs", |s| s.tabs = true)
                 .variant("Notice", |s| s.pinned = true)
                 .variant("Narrow notice", |s| {
                     s.size = Drawer::Narrow;
@@ -185,6 +187,57 @@ fn close(t: &Tokens) -> El {
         .into()
 }
 
+/// A sheet of tabs over a drawing, such as the Asks panel's over a terminal, with where the
+/// drawing lives in its footer.
+fn tabbed(s: &Panels, cx: &mut Cx<Panels>) -> El {
+    let t = tokens(cx);
+    let tabs = ["shell", "plan.md", "Ship the shop checks"]
+        .into_iter()
+        .enumerate()
+        .fold(Inline::joined().key("sheet.tabs"), |tabs, (at, said)| {
+            tabs.child(El::from(
+                Button::new(said)
+                    .look(Look::Quiet)
+                    .chosen(at == 0)
+                    .on_press_tx(noop)
+                    .build(&t)
+                    .key(format!("sheet.tab.{at}")),
+            ))
+        });
+    let place = if s.long {
+        LONG_LINE
+    } else {
+        "This Mac · /home/me/projects/shop"
+    };
+    let panel = Sheet::new("sheet", "References")
+        .strip(tabs)
+        .close(close(&t))
+        .drawing(el().key("sheet.drawing").w_full().h_full().fill(t.bg_app))
+        .footer(Block::custom(
+            "sheet.status.block",
+            Inline::joined()
+                .key("sheet.status")
+                .w_full()
+                .min_h(Size::Regular.height())
+                .child(
+                    words(place, Type::Mono, t.text_tertiary)
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .truncate(),
+                )
+                .child(El::from(
+                    Button::new("Move to desktop")
+                        .size(Size::Compact)
+                        .look(Look::Quiet)
+                        .on_press_tx(noop)
+                        .build(&t)
+                        .key("sheet.move"),
+                )),
+        ))
+        .build(&t);
+    stage(s, cx, &t, f32::INFINITY, panel)
+}
+
 /// The height in which `lines` of body text always show whole, wherever they are scrolled, as
 /// the Notebook keeps for its note.
 fn room_for_whole_body_lines(lines: f32) -> f32 {
@@ -192,6 +245,9 @@ fn room_for_whole_body_lines(lines: f32) -> f32 {
 }
 
 fn sheet(s: &Panels, cx: &mut Cx<Panels>) -> El {
+    if s.tabs {
+        return tabbed(s, cx);
+    }
     let t = tokens(cx);
     let title = if s.long {
         LONG_TITLE

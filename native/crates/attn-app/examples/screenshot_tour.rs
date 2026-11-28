@@ -6226,6 +6226,113 @@ fn asks_panel_tabs(dark: bool, many: bool) {
     );
 }
 
+/// The panel as a column of Asks, holding two shells, one on an outpost with a long folder, a
+/// seed and a file: shown on the shell that runs a command, on the file and on the seed.
+fn asks_panel_column(dark: bool) {
+    let mut state = initial(
+        dark,
+        document_tile("m", "/repo/plan.md"),
+        vec![seed("s-shop", "Ship the shop checks", "growing", None)],
+    );
+    state.outposts = Some(vec![OutpostInfo {
+        id: "outpost-ai".into(),
+        name: "ai-sandbox".into(),
+        destination: "ai-sandbox:2200".into(),
+        state: "connected".into(),
+        reach: "reachable".into(),
+        state_since: "2026-11-13T08:00:00Z".into(),
+        ..OutpostInfo::default()
+    }]);
+    if let Some(settings) = state.settings.as_mut() {
+        settings.insert("outposts_enabled".into(), "true".into());
+    }
+    state.asks = Some(vec![Ask {
+        id: "a-shop".into(),
+        session_id: "s0".into(),
+        subject: "Ship the shop".into(),
+        base_dir: "/repo".into(),
+        seed_id: Some("s-shop".into()),
+        created_at: "2026-11-17T09:00:00Z".into(),
+        parts: vec![
+            AskPart {
+                markdown: Some("Read [plan.md](plan.md) before you choose.".into()),
+                ..AskPart::default()
+            },
+            AskPart {
+                question: Some(AskQuestion {
+                    key: "q1".into(),
+                    kind: "text".into(),
+                    prompt: "Ship it today?".into(),
+                    ..AskQuestion::default()
+                }),
+                ..AskPart::default()
+            },
+        ],
+        references: Some(vec![AskReference {
+            kind: "file".into(),
+            text: "plan.md".into(),
+            host: None,
+            path: "/repo/plan.md".into(),
+            line: 1,
+        }]),
+        ..Ask::default()
+    }]);
+    let sessions = state.sessions.get_or_insert_default();
+    sessions.push(Session {
+        id: "shell-shop".into(),
+        label: "shell-shop".into(),
+        agent: "shell".into(),
+        state: "idle".into(),
+        directory: SHOP.into(),
+        profile_id: PROFILE.into(),
+        ..Session::default()
+    });
+    sessions.push(Session {
+        id: "shell-sandbox".into(),
+        label: "shell-sandbox".into(),
+        agent: "shell".into(),
+        state: "idle".into(),
+        host: Some("outpost-ai".into()),
+        directory: "/home/me/projects/attn--asks-panel-column-with-a-long-folder".into(),
+        profile_id: PROFILE.into(),
+        ..Session::default()
+    });
+    state.terminal_bindings = Some(vec![
+        TerminalBinding {
+            ask_id: Some("a-shop".into()),
+            session_id: "shell-shop".into(),
+            terminal_id: "rt-shop".into(),
+        },
+        TerminalBinding {
+            ask_id: Some("a-shop".into()),
+            session_id: "shell-sandbox".into(),
+            terminal_id: "rt-sandbox".into(),
+        },
+    ]);
+    let daemon = scripted().state(state);
+    daemon.on("tile_document_read", |r: &Request| {
+        json!({"event": "tile_document_read_result", "request_id": r["request_id"], "success": true,
+            "path": r["path"],
+            "content": "# The shop plan\n\nShip the checkout before the cart rework.\n\n## Steps\n\n1. Run `make check` on the shop.\n2. Read the install guide on ai-sandbox.\n3. Answer the ask.\n\n| Part | State |\n|---|---|\n| cart | green |\n| checkout | green |\n"})
+    });
+    let mut world = start(daemon);
+    press(&mut world, Action::DockAsks);
+    let mut frame = vec![0x01, b"rt-shop".len() as u8];
+    frame.extend_from_slice(b"rt-shop");
+    frame.extend_from_slice(&1u32.to_be_bytes());
+    frame.extend_from_slice(
+        b"\x1b]133;A\x07$ \x1b]133;B\x07make check\r\n\x1b]133;C\x07go test ./...\r\nok   shop/cart     0.412s\r\nok   shop/checkout 1.087s\r\n",
+    );
+    world.daemon.emit_frame(frame);
+    world.settle();
+    click(&mut world, Target::key("asks.open-seed"));
+    snap(&mut world, "asks-panel-column-seed", dark);
+    world.gesture(|app| app.click(Target::key("plan.md")));
+    snap(&mut world, "asks-panel-column-file", dark);
+    world.gesture(|app| app.press("mod+shift+]"));
+    snap(&mut world, "asks-panel-column", dark);
+}
+
 fn notebook(dark: bool) {
     let mut world = with_document(dark);
     world
@@ -9942,6 +10049,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("asks_labels", || asks_labels(dark));
         scene("asks_panel_tabs", || asks_panel_tabs(dark, false));
         scene("asks_panel_tabs", || asks_panel_tabs(dark, true));
+        scene("asks_panel_column", || asks_panel_column(dark));
         scene("notebook", || notebook(dark));
         scene("notebook_tree", || notebook_tree(dark));
         scene("review_keys", || review_keys(dark));
