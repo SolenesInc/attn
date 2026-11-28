@@ -266,6 +266,13 @@ func TestAnAppSwitchingBackToAProfileGetsTheShellsItsAsksHoldAfterTheProfilesArr
 	id := uuid.NewString()
 	side := mustProfileRequest(app, protocol.ProfileCreateMessage{Cmd: protocol.CmdProfileCreate, RequestID: id, Name: "Side"}, id).Profile
 	selectProfile(app, side.ID)
-	selectProfile(app, home)
-	testworld.AwaitSince(app, len(app.Log()), protocol.EventTerminalBindingsUpdated, holds)
+	mark, id := len(app.Log()), uuid.NewString()
+	mustProfileRequest(app, protocol.ProfileSelectMessage{Cmd: protocol.CmdProfileSelect, RequestID: id, ProfileID: home}, id)
+	answer := slices.IndexFunc(logSince(t, app, mark), func(e loggedEvent) bool {
+		return e.Event == protocol.EventProfileArrangementChanged && protocol.Deref(e.RequestID) == id
+	})
+	if answer < 0 {
+		t.Fatalf("switching back to profile %s sent no arrangement answering request %s", home, id)
+	}
+	testworld.AwaitSince(app, mark+answer+1, protocol.EventTerminalBindingsUpdated, holds)
 }
