@@ -1,0 +1,1 @@
+The plugin SDK README now says that on another machine the worktree hooks run inside the launch's worktree step, and that a retry or restart that finds its worktree runs every after_create handler again (da0c8be1a).
