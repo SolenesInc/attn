@@ -181,10 +181,13 @@ keeps the defaults.
 A handler can be asked again about the same worktree. A session that starts in
 a new worktree makes it as steps of its launch: one step per
 `worktree.before_create` handler, then the worktree, then one step per
-`worktree.after_create` handler. A step that was running when the daemon
-stopped runs again after it restarts, and Retry on a failed step runs that step
-and the ones after it. Make each handler safe to repeat. When `worktree.create`
-is asked again for a worktree it already made, answer with that worktree.
+`worktree.after_create` handler. On another machine, the worktree step runs the
+handlers there inside it. A step that was running when the daemon stopped runs
+again after it restarts, and Retry on a failed step runs that step and the ones
+after it. When a retry or a restart finds the worktree it already made, every
+`worktree.after_create` handler runs again. Make each handler safe to repeat.
+When `worktree.create` is asked again for a worktree it already made, answer
+with that worktree.
 
 ## Connection
 
