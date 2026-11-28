@@ -422,8 +422,9 @@ the message, and when the seed is harvested or withered. Until then,
 
 ### Seeds on standby
 
-An agent that waits on a time, a pull request or another agent can put its seed
-on standby, instead of keeping a session open for the wait:
+An agent that waits on a time, a pull request, the seeds under its own, a seed
+that blocks its own, or another agent can put its seed on standby, instead of
+keeping a session open for the wait:
 
 ```sh
 attn seed standby s-7k3f9m -m "Review is pending on #123. When it is approved, merge (approved by the user up front), then follow the deploy."
@@ -445,12 +446,16 @@ close of itself when your answer would then reach no agent: the ask is about no
 seed, or the Seeds on standby setting below does not resume an agent for an
 answer. The agent stays open, waiting for you.
 
-When mail reaches the seed, Attn resumes the closed session as
-itself, or starts a session for the crew member that tends the seed, and hands over the mail
-with the note. Mail for a seed is a reminder, an update from a pull request
-watch that addresses the seed, a message to the seed's id, and your answer to an
-ask about the seed. Your answer reaches the agent after the note, as a prompt of
-its own in your words. Only the seed's tender can put a seed on standby.
+When the last open child of the seed closes, when the seed is unblocked, or when
+mail reaches the seed, Attn resumes the closed session as itself, or starts a
+session for the crew member that tends the seed, and hands over what woke it
+with the note. Mail for a seed is a reminder, an update from a pull request watch
+that addresses the seed, a message to the seed's id, and your answer to an ask
+about the seed. Your answer reaches the agent after the note, as a prompt of
+its own in your words. Other updates about the seed and the seeds under it, such
+as notes, check reports and moves further down the plot, wait in the seed's
+mailbox for the agent's next resume. Only the seed's tender can put a seed on
+standby.
 
 Standby ends when the agent has read all of the seed's mail. It also ends when
 the seed is parked, harvested or withered, and when the seed gets a new tender.
@@ -481,10 +486,11 @@ A resumed agent ends its turn by going on standby again, by harvesting the seed,
 by asking you with `attn ask`, or by reporting. Like any agent that stops, it is
 owed a turn in your queue.
 
-**Settings → Agents and models → Seeds on standby** picks which mail resumes a
-closed agent: **Any mail**, **PRs and reminders**, or **Never**. The choice
-belongs to your profile, and `attn settings set garden.tender_resume` changes it
-with `any`, `watches` or `off`. Mail that doesn't resume an agent waits in its
+**Settings → Agents and models → Seeds on standby** picks what resumes a closed
+agent: **Any mail**, **Its own waits** (everything except messages and your
+answers), or **Never**. The choice belongs to your profile, and
+`attn settings set garden.tender_resume` changes it with `any`, `watches` or
+`off`. Mail that doesn't resume an agent waits in its
 inbox. A crew member that tends the seed gets a session under every choice.
 
 Attn delivers a resumed Claude Code session's mail through the
@@ -525,8 +531,9 @@ help a crew member: mail starts a new session from its latest letter, and Attn
 refuses to close a crew member's session, so standby leaves it open.
 
 Attn resumes the tender of one seed at most 48 times in 24 hours, and the count
-restarts when the daemon restarts. Sessions started for a crew member's seed mail count
-against the seed's 48, and not against the member's `crew.mail_start_limit`. When Attn
+restarts when the daemon restarts. Sessions started for a crew member's seed, by its
+mail, the close of its last open child or its unblock, count against the seed's
+48, and not against the member's `crew.mail_start_limit`. When Attn
 can't resume the tender, it adds a note to the seed that names the reason and the
 mail, and shows you a critical notification that opens the seed. The reasons
 are a removed worktree, a conversation that is gone, a Claude session whose mod

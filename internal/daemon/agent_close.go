@@ -322,7 +322,7 @@ func agentCloseSeedNote(target, caller *protocol.Session, rule protocol.AgentClo
 	closer := agentCloseCloser(caller, rule)
 	next := "so whoever comes next takes it or parks it"
 	if onStandby {
-		next = "and the seed is on standby, so its next seed mail reopens that session"
+		next = "and the seed is on standby, so its next seed mail, the close of its last open child or its unblock reopens that session"
 	}
 	return fmt.Sprintf(
 		"Session %s was closed by %s while tending this seed. Reason: %s\n\n"+

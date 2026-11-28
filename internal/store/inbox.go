@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/victorarias/attn/internal/garden/events"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/who"
 
@@ -125,10 +126,7 @@ func (s *Store) UnreadInboxDeliveries(addresses ...who.Address) ([]InboxDelivery
 	defer s.mu.Unlock()
 
 	rows, err := s.db.Query(`
-		SELECT i.id, i.address, i.kind, i.source_id, i.coalesce_key,
-		       i.hint, i.text, i.created_at, i.notified_at, i.read_at, i.read_by, i.attempts, i.attempted_at, i.bell_name, i.after_seq,
-		       COALESCE(p.id, ''), COALESCE(p.sender, ''),
-		       COALESCE(p.body, ''), COALESCE(p.created_at, ''), COALESCE(p.turn, ''), COALESCE(p.as_user, 0)
+		SELECT `+inboxDeliveryColumns+`
 		FROM inbox_items i
 		LEFT JOIN peer_messages p ON i.kind = ? AND p.id = i.source_id
 		WHERE i.address IN (SELECT value FROM json_each(?)) AND i.read_at = ''
@@ -150,21 +148,49 @@ func (s *Store) UnreadInboxDeliveries(addresses ...who.Address) ([]InboxDelivery
 	return deliveries, rows.Err()
 }
 
-func (s *Store) ReadInbox(addresses []who.Address, readBy protocol.SessionID, limit int, at time.Time) ([]InboxDelivery, int, error) {
+type InboxBatch struct {
+	Deliveries []InboxDelivery
+	Read       []InboxDelivery
+	Remaining  int
+}
+
+const inboxDeliveryColumns = `i.id, i.address, i.kind, i.source_id, i.coalesce_key,
+		       i.hint, i.text, i.created_at, i.notified_at, i.read_at, i.read_by, i.attempts, i.attempted_at, i.bell_name, i.after_seq,
+		       COALESCE(p.id, ''), COALESCE(p.sender, ''),
+		       COALESCE(p.body, ''), COALESCE(p.created_at, ''), COALESCE(p.turn, ''), COALESCE(p.as_user, 0)`
+
+func queryInboxDeliveries(tx *sql.Tx, query string, args ...any) ([]InboxDelivery, error) {
+	rows, err := tx.Query(query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list unread inbox items: %w", err)
+	}
+	defer rows.Close()
+	deliveries := []InboxDelivery{}
+	for rows.Next() {
+		delivery, err := scanInboxDelivery(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan unread inbox item: %w", err)
+		}
+		deliveries = append(deliveries, delivery)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list unread inbox items: %w", err)
+	}
+	return deliveries, nil
+}
+
+func (s *Store) ReadInbox(addresses []who.Address, readBy protocol.SessionID, limit int, at time.Time) (InboxBatch, error) {
 	addressJSON := inboxAddressJSON(addresses)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	tx, err := s.db.Begin()
 	if err != nil {
-		return nil, 0, err
+		return InboxBatch{}, err
 	}
 	defer tx.Rollback()
-	rows, err := tx.Query(`
-		SELECT i.id, i.address, i.kind, i.source_id, i.coalesce_key,
-		       i.hint, i.text, i.created_at, i.notified_at, i.read_at, i.read_by, i.attempts, i.attempted_at, i.bell_name, i.after_seq,
-		       COALESCE(p.id, ''), COALESCE(p.sender, ''),
-		       COALESCE(p.body, ''), COALESCE(p.created_at, ''), COALESCE(p.turn, ''), COALESCE(p.as_user, 0)
+	deliveries, err := queryInboxDeliveries(tx, `
+		SELECT `+inboxDeliveryColumns+`
 		FROM inbox_items i
 		LEFT JOIN peer_messages p ON i.kind = ? AND p.id = i.source_id
 		WHERE i.address IN (SELECT value FROM json_each(?)) AND i.read_at = '' AND i.kind NOT IN (SELECT value FROM json_each(?))
@@ -172,24 +198,27 @@ func (s *Store) ReadInbox(addresses []who.Address, readBy protocol.SessionID, li
 		LIMIT ?
 	`, inbox.PeerMessage, addressJSON, typedKindsJSON(), normalizeAgentInboxLimit(limit))
 	if err != nil {
-		return nil, 0, fmt.Errorf("list unread inbox items: %w", err)
+		return InboxBatch{}, err
 	}
-	deliveries := []InboxDelivery{}
-	for rows.Next() {
-		delivery, scanErr := scanInboxDelivery(rows)
-		if scanErr != nil {
-			rows.Close()
-			return nil, 0, fmt.Errorf("scan unread inbox item: %w", scanErr)
+	var seeds, ids []string
+	for _, delivery := range deliveries {
+		ids = append(ids, delivery.Item.ID)
+		if delivery.Item.Kind == inbox.SeedUpdate {
+			seeds = append(seeds, delivery.Item.Source)
 		}
-		deliveries = append(deliveries, delivery)
 	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return nil, 0, fmt.Errorf("list unread inbox items: %w", err)
+	copies, err := queryInboxDeliveries(tx, `
+		SELECT `+inboxDeliveryColumns+`
+		FROM inbox_items i
+		LEFT JOIN peer_messages p ON i.kind = ? AND p.id = i.source_id
+		WHERE i.address IN (SELECT value FROM json_each(?)) AND i.read_at = '' AND i.kind = ?
+		  AND i.coalesce_key IN (SELECT value FROM json_each(?)) AND i.id NOT IN (SELECT value FROM json_each(?))
+		ORDER BY i.created_at, i.id
+	`, inbox.PeerMessage, addressJSON, inbox.SeedUpdate, jsonStrings(seeds), jsonStrings(ids))
+	if err != nil {
+		return InboxBatch{}, err
 	}
-	if err := rows.Close(); err != nil {
-		return nil, 0, fmt.Errorf("close unread inbox items: %w", err)
-	}
+	deliveries = append(deliveries, copies...)
 
 	stamp := at.UTC().Format(sortableTimeFormat)
 	for i := range deliveries {
@@ -200,14 +229,14 @@ func (s *Store) ReadInbox(addresses []who.Address, readBy protocol.SessionID, li
 			WHERE id = ? AND address IN (SELECT value FROM json_each(?)) AND read_at = ''
 		`, stamp, stamp, readBy, deliveries[i].Item.ID, addressJSON)
 		if err != nil {
-			return nil, 0, fmt.Errorf("read inbox item %s: %w", deliveries[i].Item.ID, err)
+			return InboxBatch{}, fmt.Errorf("read inbox item %s: %w", deliveries[i].Item.ID, err)
 		}
 		changed, err := res.RowsAffected()
 		if err != nil {
-			return nil, 0, err
+			return InboxBatch{}, err
 		}
 		if changed != 1 {
-			return nil, 0, fmt.Errorf("read inbox item %s: receipt was not written", deliveries[i].Item.ID)
+			return InboxBatch{}, fmt.Errorf("read inbox item %s: receipt was not written", deliveries[i].Item.ID)
 		}
 		if deliveries[i].Item.NotifiedAt == "" {
 			deliveries[i].Item.NotifiedAt = stamp
@@ -217,19 +246,42 @@ func (s *Store) ReadInbox(addresses []who.Address, readBy protocol.SessionID, li
 	}
 
 	if err := acknowledgeRead(tx, readBy, addresses...); err != nil {
-		return nil, 0, err
+		return InboxBatch{}, err
 	}
 	var remaining int
 	if err := tx.QueryRow(`
-		SELECT COUNT(*) FROM inbox_items
+		SELECT COUNT(DISTINCT CASE WHEN kind = ? THEN coalesce_key ELSE id END) FROM inbox_items
 		WHERE address IN (SELECT value FROM json_each(?)) AND read_at = '' AND kind NOT IN (SELECT value FROM json_each(?))
-	`, addressJSON, typedKindsJSON()).Scan(&remaining); err != nil {
-		return nil, 0, fmt.Errorf("count unread inbox items: %w", err)
+	`, inbox.SeedUpdate, addressJSON, typedKindsJSON()).Scan(&remaining); err != nil {
+		return InboxBatch{}, fmt.Errorf("count unread inbox items: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
-		return nil, 0, err
+		return InboxBatch{}, err
 	}
-	return deliveries, remaining, nil
+	return InboxBatch{Deliveries: oneUpdatePerSeed(deliveries), Read: deliveries, Remaining: remaining}, nil
+}
+
+func oneUpdatePerSeed(deliveries []InboxDelivery) []InboxDelivery {
+	out := make([]InboxDelivery, 0, len(deliveries))
+	first := map[string]int{}
+	for _, delivery := range deliveries {
+		if delivery.Item.Kind != inbox.SeedUpdate {
+			out = append(out, delivery)
+			continue
+		}
+		at, seen := first[delivery.Item.Source]
+		if !seen {
+			first[delivery.Item.Source] = len(out)
+			out = append(out, delivery)
+			continue
+		}
+		held := &out[at].Item
+		if events.StrongerChange(held.Hint, delivery.Item.Hint) {
+			held.Hint, held.Text = delivery.Item.Hint, delivery.Item.Text
+		}
+		held.AfterSeq = min(held.AfterSeq, delivery.Item.AfterSeq)
+	}
+	return out
 }
 
 func (s *Store) ReadGardenSeedInboxItems(to who.Address, readBy protocol.SessionID, seedID string, at time.Time) (bool, error) {

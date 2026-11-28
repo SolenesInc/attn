@@ -30,7 +30,7 @@ const OWN_PR_COMMENTS: &str = "pull_requests.own_comments";
 
 const RESUME_CHOICES: &[(&str, &str)] = &[
     ("any", "Any mail"),
-    ("watches", "PRs and reminders"),
+    ("watches", "Its own waits"),
     ("off", "Never"),
 ];
 
@@ -50,6 +50,11 @@ const REMIND_CHOICES: &[(&str, &str)] = &[
 const STANDBY_MAIL: &[(&str, &[&str])] = &[
     ("PR #123 got approved", &["any", "watches"]),
     ("Its reminder came up", &["any", "watches"]),
+    (
+        "The last open child of its seed closed",
+        &["any", "watches"],
+    ),
+    ("Its seed got unblocked", &["any", "watches"]),
     ("Another agent messaged the seed", &["any"]),
     ("You answered its ask", &["any"]),
 ];

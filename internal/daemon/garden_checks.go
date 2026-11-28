@@ -367,6 +367,13 @@ func (d *Daemon) seedOccurrenceRecipients(occurrences ...seedEvents.Occurrence) 
 				name = key.String()
 			} else if id, session := parsed.Session(); session {
 				name = string(id)
+			} else if seedID, mailbox := parsed.TenderOf(); mailbox {
+				seed, _, err := d.readSeed(seedID)
+				if err != nil {
+					return nil, err
+				}
+				id, _ := seed.Tender.Session()
+				name = string(id)
 			}
 			if !slices.Contains(out, name) {
 				out = append(out, name)

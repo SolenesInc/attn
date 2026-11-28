@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -106,9 +107,9 @@ func (d *Daemon) writeSeedStandby(seedID string, standby *garden.Standby, remind
 		body := "Cleared standby."
 		switch {
 		case reminder != nil:
-			body = fmt.Sprintf("On standby, with a reminder for %s. Seed mail resumes the tender with this note:\n%s", reminder.At.Format(time.RFC3339), standby.Note)
+			body = fmt.Sprintf("On standby, with a reminder for %s. Seed mail, the close of the seed's last open child or its unblock resumes the tender with this note:\n%s", reminder.At.Format(time.RFC3339), standby.Note)
 		case standby != nil:
-			body = "On standby. Seed mail resumes the tender with this note:\n" + standby.Note
+			body = "On standby. Seed mail, the close of the seed's last open child or its unblock resumes the tender with this note:\n" + standby.Note
 		}
 		cause, _ := d.sessionOfActor(setter)
 		entry := seedMoveNote{
@@ -137,15 +138,42 @@ func (d *Daemon) endStandbyOnceMailRead(addresses ...who.Address) {
 		if !seedMail {
 			continue
 		}
-		attempt, err := d.store.InboxAttempt(a)
+		unread, err := d.unreadSeedMailBesidesNews(seedID)
 		if err != nil {
 			d.logf("standby: count the unread mail of %s: %v", seedID, err)
 			continue
 		}
-		if attempt.Unread == 0 {
+		if unread == 0 {
 			d.endStandby(seedID)
 		}
 	}
+}
+
+func (d *Daemon) seedMailboxesReadBesidesNews(read []store.InboxDelivery) []who.Address {
+	bySeed := map[who.Address][]store.InboxDelivery{}
+	for _, delivery := range read {
+		if _, mailbox := delivery.Item.To.TenderOf(); mailbox {
+			bySeed[delivery.Item.To] = append(bySeed[delivery.Item.To], delivery)
+		}
+	}
+	var addresses []who.Address
+	for address, deliveries := range bySeed {
+		seedID, _ := address.TenderOf()
+		seed, _, err := d.readSeed(seedID)
+		if err != nil {
+			d.logf("standby: sort the mail read from %s: %v", seedID, err)
+			continue
+		}
+		sorted, err := d.sortSeedMail(seed, deliveries)
+		if err != nil {
+			d.logf("standby: sort the mail read from %s: %v", seedID, err)
+			continue
+		}
+		if slices.ContainsFunc(sorted, func(mail seedMail) bool { return mail != seedNews }) {
+			addresses = append(addresses, address)
+		}
+	}
+	return addresses
 }
 
 func (d *Daemon) endStandby(seedID string) {
@@ -183,16 +211,41 @@ func (d *Daemon) unreadStandbyMailRefusal(session *protocol.Session, goingOnStan
 		return err
 	}
 	for _, seedID := range append(onStandby, goingOnStandby) {
-		attempt, err := d.store.InboxAttempt(who.ToTenderOf(seedID))
+		if seedID == "" {
+			continue
+		}
+		unread, err := d.unreadSeedMailBesidesNews(seedID)
 		if err != nil {
 			return err
 		}
-		if attempt.Unread > 0 {
+		if unread > 0 {
 			return protocol.Refuse(protocol.RefusalWrongState,
-				"%s goes on standby with %d unread item(s) in its mailbox, and a session on standby never closes on mail it has not read; read them with `{attn agent inbox}`, then close", seedID, attempt.Unread)
+				"%s goes on standby with %d unread item(s) in its mailbox, and a session on standby never closes on mail it has not read; read them with `{attn agent inbox}`, then close", seedID, unread)
 		}
 	}
 	return nil
+}
+
+func (d *Daemon) unreadSeedMailBesidesNews(seedID string) (int, error) {
+	seed, _, err := d.readSeed(seedID)
+	if err != nil {
+		return 0, err
+	}
+	deliveries, err := d.store.UnreadInboxDeliveries(who.ToTenderOf(seedID))
+	if err != nil {
+		return 0, err
+	}
+	sorted, err := d.sortSeedMail(seed, deliveries)
+	if err != nil {
+		return 0, err
+	}
+	unread := 0
+	for _, mail := range sorted {
+		if mail != seedNews {
+			unread++
+		}
+	}
+	return unread, nil
 }
 
 func (g gardenRead) standbyView(seed garden.Seed) *protocol.SeedStandbyView {

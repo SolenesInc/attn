@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/victorarias/attn/internal/garden/events"
 	"github.com/victorarias/attn/internal/inbox"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/who"
@@ -47,8 +48,6 @@ type GardenSeedBellDelivery struct {
 	To     who.Address
 	ItemID string
 }
-
-const gardenSeedUnblockedHint = "unblocked"
 
 func (s *Store) SetGardenSeedWatch(watcher who.Party, seedID string, watching bool, now time.Time) (bool, error) {
 	s.mu.Lock()
@@ -184,15 +183,15 @@ func (s *Store) HandleGardenSeedEvent(
 		return nil, false, nil
 	}
 
-	created := make([]string, 0, len(deliveries))
+	rung := make([]string, 0, len(deliveries))
 	seen := make(map[string]bool, len(deliveries))
 	for _, delivery := range deliveries {
 		if seen[delivery.To.String()] {
 			return nil, false, fmt.Errorf("handle Garden seed event %d: duplicate recipient %s", eventSeq, delivery.To.String())
 		}
 		seen[delivery.To.String()] = true
-		var existingID string
-		err := tx.QueryRow(`SELECT id FROM inbox_items WHERE address=? AND kind=? AND coalesce_key=? AND read_at=''`, delivery.To.String(), inbox.SeedUpdate, seedID).Scan(&existingID)
+		var existingID, held string
+		err := tx.QueryRow(`SELECT id, hint FROM inbox_items WHERE address=? AND kind=? AND coalesce_key=? AND read_at=''`, delivery.To.String(), inbox.SeedUpdate, seedID).Scan(&existingID, &held)
 		if err == sql.ErrNoRows {
 			if err := putInbox(tx, inbox.Item{ID: delivery.ItemID, To: delivery.To, Kind: inbox.SeedUpdate, Source: seedID, Key: seedID, Hint: eventName, Text: text}, now); err != nil {
 				return nil, false, err
@@ -200,23 +199,24 @@ func (s *Store) HandleGardenSeedEvent(
 			if _, err := tx.Exec("UPDATE inbox_items SET bell_name=?, after_seq=? WHERE id=?", bellName, eventSeq-1, delivery.ItemID); err != nil {
 				return nil, false, err
 			}
-			created = append(created, delivery.To.String())
+			rung = append(rung, delivery.To.String())
 			continue
 		}
 		if err != nil {
 			return nil, false, err
 		}
 
-		if eventName == gardenSeedUnblockedHint {
-			if _, err := tx.Exec(`UPDATE inbox_items SET hint = ?, text = '' WHERE id = ?`, eventName, existingID); err != nil {
+		if events.StrongerChange(held, eventName) {
+			if _, err := tx.Exec(`UPDATE inbox_items SET hint = ?, text = ? WHERE id = ?`, eventName, text, existingID); err != nil {
 				return nil, false, fmt.Errorf("handle Garden seed event %d: promote coalesced delivery %s: %w", eventSeq, existingID, err)
 			}
+			rung = append(rung, delivery.To.String())
 		}
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, false, err
 	}
-	return created, true, nil
+	return rung, true, nil
 }
 
 func (s *Store) UnreadGardenSeedMailboxItems(to who.Address) ([]GardenSeedMailboxItem, error) {

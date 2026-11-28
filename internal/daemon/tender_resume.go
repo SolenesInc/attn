@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/garden"
+	seedEvents "github.com/victorarias/attn/internal/garden/events"
 	"github.com/victorarias/attn/internal/inbox"
 	"github.com/victorarias/attn/internal/prompts"
 	"github.com/victorarias/attn/internal/protocol"
@@ -159,24 +160,78 @@ func (e tenderResumeTripwire) Error() string {
 		tenderResumeLimit, tenderResumeWindow, tenderResumeLimit, tenderResumeWindow, e.reopensAt.UTC().Format(time.RFC3339))
 }
 
-func (d *Daemon) seedMailResumes(a who.Address, profileID string) (bool, tenderResumeSetting, error) {
-	chosen := d.tenderResumeSetting(profileID)
-	switch chosen {
-	case tenderResumeOff:
-		return false, chosen, nil
-	case tenderResumeAny:
-		return true, chosen, nil
+type seedMail int
+
+const (
+	seedNews seedMail = iota
+	seedAwaited
+	seedSentMail
+)
+
+func (d *Daemon) sortSeedMail(seed garden.Seed, deliveries []store.InboxDelivery) ([]seedMail, error) {
+	sorted := make([]seedMail, len(deliveries))
+	var seeds []garden.Seed
+	for i, delivery := range deliveries {
+		item := delivery.Item.Item
+		switch {
+		case watchOrReminder(item):
+			sorted[i] = seedAwaited
+		case item.Kind != inbox.SeedUpdate:
+			sorted[i] = seedSentMail
+		case item.Source == seed.ID && seedEvents.ChangeUnblocks(item.Hint):
+			sorted[i] = seedAwaited
+		case seedEvents.ChangeCloses(item.Hint):
+			if seeds == nil {
+				read, err := d.readGarden()
+				if err != nil {
+					return nil, err
+				}
+				seeds = read.seeds
+			}
+			if closedTheLastChild(seeds, seed.ID, item.Source) {
+				sorted[i] = seedAwaited
+			}
+		}
+	}
+	return sorted, nil
+}
+
+func closedTheLastChild(seeds []garden.Seed, plotID, childID string) bool {
+	child := slices.IndexFunc(seeds, func(s garden.Seed) bool { return s.ID == childID })
+	if child < 0 {
+		return false
+	}
+	parent, ok := garden.ParentOf(seeds[child])
+	return ok && parent == plotID && len(garden.OpenChildren(seeds, plotID)) == 0
+}
+
+func (d *Daemon) seedMailResumes(a who.Address, seed garden.Seed) (*store.InboxDelivery, string, error) {
+	chosen := d.tenderResumeSetting(seed.ProfileID)
+	if chosen == tenderResumeOff {
+		return nil, fmt.Sprintf("queued: %s is on standby, and garden.tender_resume=%s does not resume its tender for this mail", seed.ID, chosen), nil
 	}
 	deliveries, err := d.store.UnreadInboxDeliveries(a)
 	if err != nil {
-		return false, chosen, err
+		return nil, "", err
 	}
-	for _, delivery := range deliveries {
-		if delivery.Item.Attempts < inbox.MaxAttempts && watchOrReminder(delivery.Item.Item) {
-			return true, chosen, nil
+	sorted, err := d.sortSeedMail(seed, deliveries)
+	if err != nil {
+		return nil, "", err
+	}
+	sent := false
+	for i, delivery := range deliveries {
+		if delivery.Item.Attempts >= inbox.MaxAttempts {
+			continue
 		}
+		if sorted[i] == seedAwaited || chosen == tenderResumeAny && sorted[i] == seedSentMail {
+			return &deliveries[i], "", nil
+		}
+		sent = sent || sorted[i] == seedSentMail
 	}
-	return false, chosen, nil
+	if sent {
+		return nil, fmt.Sprintf("queued: %s is on standby, and garden.tender_resume=%s does not resume its tender for this mail", seed.ID, chosen), nil
+	}
+	return nil, fmt.Sprintf("queued: %s is on standby, and its seed updates wait in its mailbox until its tender resumes", seed.ID), nil
 }
 
 func watchOrReminder(item inbox.Item) bool {
@@ -197,12 +252,12 @@ func (d *Daemon) resumeStandbyTenderLocked(a who.Address, seedID string, wake *m
 	if !session || standby == nil {
 		return receipt, nil
 	}
-	resumes, chosen, err := d.seedMailResumes(a, seed.ProfileID)
+	resuming, queued, err := d.seedMailResumes(a, seed)
 	if err != nil {
 		return receipt, err
 	}
-	if !resumes {
-		receipt.Detail = fmt.Sprintf("queued: %s is on standby, and garden.tender_resume=%s does not resume its tender for this mail", seed.ID, chosen)
+	if resuming == nil {
+		receipt.Detail = queued
 		return receipt, nil
 	}
 	waitForOutpost := func() (inbox.Receipt, error) {
@@ -275,7 +330,7 @@ func (d *Daemon) resumeStandbyTenderLocked(a who.Address, seedID string, wake *m
 		return receipt, nil
 	}
 	d.unblockTenderResume(seed.ID)
-	d.logf("tender resume: seed %s reopened session %s for %s (resume %d of %d in %s)", seed.ID, outcome.SessionID, d.seedMailCause(a), count, tenderResumeLimit, tenderResumeWindow)
+	d.logf("tender resume: seed %s reopened session %s for %s (resume %d of %d in %s)", seed.ID, outcome.SessionID, describeInboxItem(resuming.Item), count, tenderResumeLimit, tenderResumeWindow)
 	if outcome.AlreadyRunning {
 		d.kickInbox(a)
 		receipt.Detail = "notified the running tender of " + seed.ID
@@ -335,6 +390,8 @@ func describeInboxItem(item store.InboxItem) string {
 		what = "a reminder"
 	case item.Kind == inbox.PeerMessage:
 		what = "a message"
+	case item.Kind == inbox.SeedUpdate:
+		what = item.Source + " " + what
 	case what == "":
 		what = string(item.Kind)
 	}

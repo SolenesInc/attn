@@ -96,7 +96,7 @@ func TestUnreadBellsRingByChoiceAndCoalesceUntilTheSeedIsRead(t *testing.T) {
 		gardenNudgeNote(t, cli, "worker", seed, "please look", true)
 		gardenNudgeMove(t, cli, "worker", seed, "tend")
 		w.advance(0)
-		gardenNudgeOneBell(t, cli, "watcher", seed, "note.added")
+		gardenNudgeOneBell(t, cli, "watcher", seed, "tended")
 
 		gardenNudgeNote(t, cli, "worker", seed, "before the notes", true)
 		w.advance(0)
@@ -117,6 +117,38 @@ func TestUnreadBellsRingByChoiceAndCoalesceUntilTheSeedIsRead(t *testing.T) {
 		gardenNudgeNote(t, cli, "worker", seed, "after the show", true)
 		w.advance(0)
 		gardenNudgeOneBell(t, cli, "watcher", seed, "note.added")
+	})
+}
+
+func TestAnUnreadSeedBellNamesTheStrongestChangeItHolds(t *testing.T) {
+	inBubble(t, func(t *testing.T, w *world) {
+		cli := w.Client()
+		registerSessions(t, w, cli, "planter", "watcher", "worker")
+		seed := plantSeedAs(t, cli, "planter", "re-verify the fix")
+		gardenNudgeWatch(t, cli, "watcher", seed, false)
+
+		gardenNudgeMove(t, cli, "worker", seed, "tend")
+		gardenNudgeMove(t, cli, "worker", seed, "harvest")
+		gardenNudgeNote(t, cli, "worker", seed, "after the harvest", true)
+		w.advance(0)
+		gardenNudgeOneBell(t, cli, "watcher", seed, "harvested")
+	})
+}
+
+func TestATenderThatWatchesItsSeedReadsOneUpdateForIt(t *testing.T) {
+	inBubble(t, func(t *testing.T, w *world) {
+		cli := w.Client()
+		registerSessions(t, w, cli, "planter", "recipient", "worker")
+		tended := plantSeedAs(t, cli, "planter", "tended and watched")
+		gardenNudgeMove(t, cli, "recipient", tended, "tend")
+		gardenNudgeWatch(t, cli, "recipient", tended, false)
+		gardenNudgeNote(t, cli, "worker", tended, "while both", true)
+		w.advance(0)
+		read := readInbox(t, cli, "recipient", 1)
+		if len(read.Items) != 1 || !strings.Contains(inboxContents(read.Items), tended+" moved: note.added") || read.Remaining != 0 {
+			t.Fatalf("the tender that watches %s read %+v, want one update and nothing left", tended, read)
+		}
+		gardenNudgeInboxIsEmpty(t, cli, "recipient", "after it read the update once")
 	})
 }
 

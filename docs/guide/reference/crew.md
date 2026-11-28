@@ -128,8 +128,9 @@ names that session.
 Sessions Attn starts for mail are capped at 8 per member every 12 hours
 (`crew.mail_start_limit` and `crew.mail_start_window_seconds`, set with
 `attn settings set`), and `0` turns them off. Sessions you start and sessions
-started for your messages never count. Sessions started for mail addressed to a
-seed the member tends, such as a reminder or a message to the seed's id, count
+started for your messages never count. Sessions started for a
+seed the member tends, whether for mail such as a reminder or a message to the
+seed's id, the close of the seed's last open child or its unblock, count
 against that seed's limit of 48 per 24 hours and not against this cap, as
 [Seeds on standby](delegation.md#seeds-on-standby) says. When the cap refuses a
 start, the reply to the sender names the limit, and you can still start a

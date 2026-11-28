@@ -1,6 +1,11 @@
 package events
 
-import "github.com/victorarias/attn/internal/protocol"
+import (
+	"slices"
+	"strings"
+
+	"github.com/victorarias/attn/internal/protocol"
+)
 
 const (
 	NamePlanted               = "garden.seed.planted"
@@ -162,6 +167,31 @@ func Declarations() Vocabulary {
 	)
 	return v
 }
+
+func Change(name string) string { return strings.TrimPrefix(name, "garden.seed.") }
+
+var changeStrengthWeakestFirst = []string{
+	Change(NameNoteAdded),
+	Change(NameWorkReady),
+	Change(NameHarvestWhenCleared),
+	Change(NameHarvestWhenConfigured),
+	Change(NameTended),
+	Change(NameReplanted),
+	Change(NameParked),
+	Change(NameUnblocked),
+	Change(NameWithered),
+	Change(NameHarvested),
+}
+
+func StrongerChange(held, next string) bool {
+	return slices.Index(changeStrengthWeakestFirst, next) > slices.Index(changeStrengthWeakestFirst, held)
+}
+
+func ChangeCloses(change string) bool {
+	return change == Change(NameHarvested) || change == Change(NameWithered)
+}
+
+func ChangeUnblocks(change string) bool { return change == Change(NameUnblocked) }
 
 func BuildGardenModel() (*Model, Vocabulary, error) {
 	vocabulary := Declarations()

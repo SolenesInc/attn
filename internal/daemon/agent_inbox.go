@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -15,7 +14,6 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/store"
-	"github.com/victorarias/attn/internal/who"
 )
 
 func (d *Daemon) runAgentInbox(ctx context.Context, c command.Caller, a command.AgentInboxArgs) (any, error) {
@@ -142,24 +140,19 @@ func (d *Daemon) agentInboxBatch(recipientSessionID protocol.SessionID, limit in
 			break
 		}
 	}
-	var deliveries []store.InboxDelivery
-	var remaining int
+	var batch store.InboxBatch
 	if err == nil {
-		deliveries, remaining, err = d.store.ReadInbox(addresses, recipientSessionID, limit, time.Now())
+		batch, err = d.store.ReadInbox(addresses, recipientSessionID, limit, time.Now())
 	}
 	d.unlockGardenRoles()
 	if err != nil {
 		d.logf("agent inbox batch: session=%s err=%v", recipientSessionID, err)
 		return inboxRead{}, errors.New("the agent inbox could not be read")
 	}
-	items := make([]protocol.AgentInboxItem, 0, len(deliveries))
+	items := make([]protocol.AgentInboxItem, 0, len(batch.Deliveries))
 	parties := d.partiesNow()
 	tools := d.sessionCarriesAgentTools(recipientSessionID)
-	var read []who.Address
-	for _, delivery := range deliveries {
-		if !slices.Contains(read, delivery.Item.To) {
-			read = append(read, delivery.Item.To)
-		}
+	for _, delivery := range batch.Deliveries {
 		item := protocol.AgentInboxItem{
 			Address: delivery.Item.To.String(), ItemID: delivery.Item.ID, Kind: string(delivery.Item.Kind),
 			Content: mailboxItemContent(delivery, tools), CreatedAt: delivery.Item.CreatedAt,
@@ -177,9 +170,9 @@ func (d *Daemon) agentInboxBatch(recipientSessionID protocol.SessionID, limit in
 		}
 		items = append(items, item)
 	}
-	d.endStandbyOnceMailRead(read...)
+	d.endStandbyOnceMailRead(d.seedMailboxesReadBesidesNews(batch.Read)...)
 	after := func() { d.kickInboxAfterCommit(addresses...) }
-	result := &protocol.AgentInboxBatchResult{Items: items, Remaining: remaining}
+	result := &protocol.AgentInboxBatchResult{Items: items, Remaining: batch.Remaining}
 	if len(items) > 0 && d.inNotificationRun(recipientSessionID) {
 		switch {
 		case d.quietNotifications():

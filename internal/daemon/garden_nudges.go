@@ -7,6 +7,7 @@ import (
 
 	"github.com/victorarias/attn/internal/crew"
 	"github.com/victorarias/attn/internal/garden"
+	"github.com/victorarias/attn/internal/inbox"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/store"
 	"github.com/victorarias/attn/internal/who"
@@ -222,17 +223,29 @@ func (d *Daemon) consumeSeedBell(sessionID protocol.SessionID, seedID string) {
 		return
 	}
 	d.lockGardenRoles()
-	err := d.discardIneligibleGardenSeedBellsLocked(who.ToSession(sessionID))
+	addresses, err := d.inboxAddressesOf(sessionID)
 	var consumed []who.Address
+	var seedMail []store.InboxDelivery
 	if err == nil {
-		for _, address := range d.inboxRoleAddresses(sessionID) {
+		for _, address := range addresses {
 			if err = d.discardIneligibleGardenSeedBellsLocked(address); err != nil {
 				break
+			}
+			var unread []store.InboxDelivery
+			if _, mailbox := address.TenderOf(); mailbox {
+				if unread, err = d.store.UnreadInboxDeliveries(address); err != nil {
+					break
+				}
 			}
 			var read bool
 			read, err = d.store.ReadGardenSeedInboxItems(address, sessionID, seedID, time.Now())
 			if read {
 				consumed = append(consumed, address)
+				for _, delivery := range unread {
+					if delivery.Item.Kind == inbox.SeedUpdate && delivery.Item.Source == seedID {
+						seedMail = append(seedMail, delivery)
+					}
+				}
 			}
 			if err != nil {
 				break
@@ -244,6 +257,7 @@ func (d *Daemon) consumeSeedBell(sessionID protocol.SessionID, seedID string) {
 		d.logf("garden bell: consuming session=%s seed=%s: %v", sessionID, seedID, err)
 		return
 	}
+	d.endStandbyOnceMailRead(d.seedMailboxesReadBesidesNews(seedMail)...)
 	if len(consumed) > 0 {
 		d.kickInboxAfterCommit(consumed...)
 	}

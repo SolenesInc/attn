@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -253,13 +254,13 @@ func (d *Daemon) handleGardenSeedEventWithoutRoleLock(_ context.Context, event b
 		}
 		deliveries[i] = store.GardenSeedBellDelivery{To: address, ItemID: uuid.NewString()}
 	}
-	created, _, err := d.store.HandleGardenSeedEvent(
-		event.Seq, event.Subject, strings.TrimPrefix(event.Name, "garden.seed."), text, decision.BellName(), deliveries, time.Now(),
+	rung, _, err := d.store.HandleGardenSeedEvent(
+		event.Seq, event.Subject, events.Change(event.Name), text, decision.BellName(), deliveries, time.Now(),
 	)
 	if err != nil {
 		return err
 	}
-	for _, address := range created {
+	for _, address := range rung {
 		to, err := who.ParseAddress(address)
 		if err != nil {
 			return err
@@ -364,10 +365,10 @@ func (r gardenEventRoles) ResolveSeedRole(seedID string, role events.Role) ([]st
 			return []string{who.Member(member.Key).Address().String()}, nil
 		}
 		sessionID, err := r.daemon.gardenTenderSession(seed)
-		if err != nil || sessionID == "" {
+		if err != nil || sessionID == "" && !r.parties.onStandby(seed) {
 			return nil, err
 		}
-		return []string{who.ToSession(protocol.SessionID(sessionID)).String()}, nil
+		return []string{who.ToTenderOf(seed.ID).String()}, nil
 	case events.CoveringWatchers:
 		coverage, err := r.subscriptions.coverageChecked(seedID)
 		if err != nil {
@@ -449,11 +450,14 @@ func (d *Daemon) invalidateGardenSeedParties(reason string) {
 	}
 }
 
-func (r gardenEventRoles) AddressesOfSession(sessionID protocol.SessionID) []string {
-	addresses := r.daemon.inboxRoleAddresses(sessionID)
-	values := make([]string, len(addresses))
-	for i, address := range addresses {
-		values[i] = address.String()
+func (r gardenEventRoles) SessionReads(sessionID protocol.SessionID, recipient string) bool {
+	address, err := who.ParseAddress(recipient)
+	if err != nil {
+		return false
 	}
-	return values
+	if seedID, mailbox := address.TenderOf(); mailbox {
+		seed, known := r.subscriptions.plots.Seed(seedID)
+		return known && seed.Tender == who.Session(sessionID)
+	}
+	return slices.Contains(r.daemon.inboxRoleAddresses(sessionID), address)
 }

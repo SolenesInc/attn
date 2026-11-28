@@ -2,6 +2,7 @@ package events
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -82,17 +83,18 @@ func (m *Model) Recipients(seedID string, decision Interpreted, resolver RoleRes
 	excluded := map[string]bool{decision.notifiedParty: true}
 	for _, sessionID := range decision.excludedSession {
 		excluded[sessionID] = true
-		if addresses, ok := resolver.(interface {
-			AddressesOfSession(protocol.SessionID) []string
-		}); ok {
-			for _, address := range addresses.AddressesOfSession(protocol.SessionID(sessionID)) {
-				excluded[address] = true
-			}
-		}
+	}
+	reader, _ := resolver.(interface {
+		SessionReads(sessionID protocol.SessionID, address string) bool
+	})
+	causedBy := func(recipient string) bool {
+		return reader != nil && slices.ContainsFunc(decision.excludedSession, func(sessionID string) bool {
+			return reader.SessionReads(protocol.SessionID(sessionID), recipient)
+		})
 	}
 	out := recipients[:0]
 	for _, recipient := range recipients {
-		if !excluded[recipient] {
+		if !excluded[recipient] && !causedBy(recipient) {
 			out = append(out, recipient)
 		}
 	}

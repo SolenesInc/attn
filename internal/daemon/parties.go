@@ -124,8 +124,12 @@ func (p parties) claimHolds(seed garden.Seed) bool {
 	if seed.Tender.IsZero() {
 		return false
 	}
+	return p.holds(seed.Tender) || p.onStandby(seed)
+}
+
+func (p parties) onStandby(seed garden.Seed) bool {
 	row, found := p.standby[seed.ID]
-	return p.holds(seed.Tender) || found && standbyOf(seed, &row) != nil
+	return found && standbyOf(seed, &row) != nil
 }
 
 func (p parties) view(party who.Party) protocol.PartyView {

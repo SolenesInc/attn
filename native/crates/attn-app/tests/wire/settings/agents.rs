@@ -210,18 +210,22 @@ fn the_resume_choice_saves_and_says_which_mail_resumes_a_standby_agent() {
         [
             "Resumes PR #123 got approved",
             "Resumes Its reminder came up",
+            "Resumes The last open child of its seed closed",
+            "Resumes Its seed got unblocked",
             "Resumes Another agent messaged the seed",
             "Resumes You answered its ask",
         ]
     );
 
-    press_named(&mut world, "radio-button", "PRs and reminders");
-    assert!(resume_choice(&world, "PRs and reminders").is("checked"));
+    press_named(&mut world, "radio-button", "Its own waits");
+    assert!(resume_choice(&world, "Its own waits").is("checked"));
     assert_eq!(
         verdicts(&world),
         [
             "Resumes PR #123 got approved",
             "Resumes Its reminder came up",
+            "Resumes The last open child of its seed closed",
+            "Resumes Its seed got unblocked",
             "Waits Another agent messaged the seed",
             "Waits You answered its ask",
         ]
@@ -233,6 +237,8 @@ fn the_resume_choice_saves_and_says_which_mail_resumes_a_standby_agent() {
         [
             "Waits PR #123 got approved",
             "Waits Its reminder came up",
+            "Waits The last open child of its seed closed",
+            "Waits Its seed got unblocked",
             "Waits Another agent messaged the seed",
             "Waits You answered its ask",
         ]

@@ -556,7 +556,7 @@ func (d *Daemon) ringSessionLocked(session protocol.SessionID, bell *doorbell, o
 		for _, seedID := range ring.AuthorizedSeeds {
 			d.publishFact(FactSeedAuthorizationTyped, seedID, map[string]string{"profile_id": holder.ProfileID, "read_at": readAt})
 		}
-		if !placement.Held {
+		if !placement.Held && len(ring.Typed) > 0 {
 			d.endStandbyOnceMailRead(ringAddresses...)
 		}
 		if !bellWaitsForPrompt {
@@ -641,7 +641,9 @@ func (d *Daemon) settleInboxRing(_ context.Context, msg protocol.InboxRingSettle
 		if err := d.store.PlaceHeldRing(addresses, msg.Ring.Typed, msg.Ring.Stamp, msg.TakenAs); err != nil {
 			return struct{}{}, fmt.Errorf("inbox ring %s: %w", msg.DeliveryID, err)
 		}
-		d.endStandbyOnceMailRead(addresses...)
+		if len(msg.Ring.Typed) > 0 {
+			d.endStandbyOnceMailRead(addresses...)
+		}
 		return struct{}{}, nil
 	}
 	if msg.Ring.Turn != nil {
