@@ -102,6 +102,67 @@ func TestASplitRatioTheUserSetStaysLockedAsPanesComeAndGoAndAcrossARestart(t *te
 	}
 }
 
+func TestASplitRatioSetInATallStackMovesOnlyItsTwoTilesAndARatioOf0SharesTheStackAgain(t *testing.T) {
+	w := newWorld(t)
+	app := w.App()
+	cwd := w.Path("shop")
+	spawned, desktopID, pane := w.RequestSpawn(app, shellHarness, cwd)
+	if !spawned.Success {
+		t.Fatalf("spawning the first shell failed: %s", protocol.Deref(spawned.Error))
+	}
+	panes := []string{pane}
+	for len(panes) < 4 {
+		below, _, pane := w.RequestSpawn(app, shellHarness, cwd, func(m *protocol.SpawnSessionMessage) {
+			m.Placement = &protocol.SessionPlacement{
+				DesktopID: protocol.Ptr(desktopID), Direction: protocol.Ptr(protocol.LayoutSplitDirectionHorizontal), AnchorPaneID: protocol.Ptr(panes[len(panes)-1]),
+			}
+		})
+		if !below.Success {
+			t.Fatalf("opening shell %d below failed: %s", len(panes)+1, protocol.Deref(below.Error))
+		}
+		panes = append(panes, pane)
+	}
+	desktop := awaitDesktop(app, desktopID, func(d protocol.Desktop) bool {
+		return slices.Equal(desktopTree(t, d).leafIDs(), panes)
+	})
+	if shares := desktopTree(t, desktop).stackShares(); !sharesNear(shares, []float64{0.25, 0.25, 0.25, 0.25}) {
+		t.Fatalf("the four shells stack as %v: %s", shares, desktop.TreeJson)
+	}
+	lowest, _, _ := desktopTree(t, desktop).splitHolding(panes[3])
+
+	for _, c := range []struct {
+		ratio float64
+		want  []float64
+	}{
+		{0.9, []float64{0.25, 0.25, 0.45, 0.05}},
+		{0, []float64{0.25, 0.25, 0.25, 0.25}},
+	} {
+		requestID := uuid.NewString()
+		result := desktopRequest(app, protocol.DesktopSetSplitRatioMessage{
+			Cmd: protocol.CmdDesktopSetSplitRatio, DesktopID: desktop.ID, SplitID: lowest.SplitID, Ratio: c.ratio, RequestID: requestID,
+		}, requestID)
+		if !result.Success {
+			t.Fatalf("setting the lowest ratio to %v failed: %s", c.ratio, protocol.Deref(result.Error))
+		}
+		desktop = changedDesktop(t, result, desktop.ID)
+		if shares := desktopTree(t, desktop).stackShares(); !sharesNear(shares, c.want) {
+			t.Errorf("after a ratio of %v the stack shares %v, want %v: %s", c.ratio, shares, c.want, desktop.TreeJson)
+		}
+	}
+}
+
+func sharesNear(got, want []float64) bool {
+	if len(got) != len(want) {
+		return false
+	}
+	for i := range got {
+		if math.Abs(got[i]-want[i]) > 1e-6 {
+			return false
+		}
+	}
+	return true
+}
+
 func TestMovingAPaneWithinItsDesktopResplitsAroundTheDropTarget(t *testing.T) {
 	w := newWorld(t)
 	app := w.App()

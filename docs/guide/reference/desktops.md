@@ -159,6 +159,7 @@ The window's title bar is one toolbar, so tiles and the sidebar list get the hei
 | Move along the row, and slide the row at the screen's edge. Past the row's end, go to the previous or next desktop. | Cmd+Option+Left, Right | Ctrl+Shift+Left, Right |
 | Carry the active column past its neighbour | Cmd+Option+Shift+Left, Right | Ctrl+Alt+Shift+Left, Right |
 | Send the active tile to the shelf | Cmd+Option+Shift+Up | Ctrl+Alt+Shift+Up |
+| Share the active tile's stack evenly again | Cmd+Option+0 | Ctrl+Alt+0 |
 | Show fewer, wider tiles or more, narrower tiles | Cmd+Option+-, Cmd+Option+= | Ctrl+Alt+-, Ctrl+Alt+= |
 | Widen or narrow the open sidebar | Cmd+Option+], Cmd+Option+[ | Ctrl+Alt+], Ctrl+Alt+[ |
 
@@ -193,7 +194,7 @@ You can also have it open while you hold the keys that move between tiles. Turn 
 - **Closing a tile.** Attn goes back to the tile you used most recently, and the row slides to show it if it is off screen.
 - **Sending to the shelf.** A stacked tile leaves its stack for the row's end. A single tile moves past the screen's far side. If nothing else is off screen, the tile stays off screen although it would fit. It comes back with its entry, Cmd+J (Ctrl+Shift+J on Linux) or an app restart.
 - **Peeking.** Hover the entry of a column off screen to read its terminal's latest text. A stack's entry shows the tile you used last: hover a dot to read that dot's tile instead. Type in the box and press Enter to reply without moving anything. The panel's Open button goes to the tile.
-- **Stack heights.** Drag the divider between two stacked tiles to share the column's height between them. It stops where the shorter tile still shows its header, so its title, Focus and close stay in reach. Esc cancels the drag.
+- **Stack heights.** Drag the divider between two stacked tiles to share the column's height between them. It stops where the shorter tile still shows its header, so its title, Focus and close stay in reach. Esc cancels the drag. To share a stack evenly again, double-click one of its dividers to clear the heights beside it, or press Cmd+Option+0 (Ctrl+Alt+0 on Linux) or run "Equalize stacked tiles" from the palette to clear every height in the active tile's stack.
 - **Motion.** Tiles move on one spring. A browser tile snaps into place and keeps its page when it returns to the screen. With **Reduce motion** on in your system settings, nothing animates.
 
 ### Widths

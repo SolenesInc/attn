@@ -288,6 +288,11 @@ fn ratio_gesture(state: &mut State, d: &mut Drag, tx: &mut Tx, drag: &RatioDrag)
         Phase::Up if d.cancelled() => {
             overrides.remove(split);
         }
+        Phase::Up if !overrides.get(split).is_some_and(|o| o.dragging) => {
+            if d.clicks == 2 {
+                share_again(state, desktop, &[split.to_owned()]);
+            }
+        }
         Phase::Up => {
             overrides.insert(
                 split.to_owned(),
@@ -305,6 +310,54 @@ fn ratio_gesture(state: &mut State, d: &mut Drag, tx: &mut Tx, drag: &RatioDrag)
                 ..DesktopSetSplitRatioMessage::new()
             });
         }
+    }
+}
+
+/// Shares the active tile's stack evenly again, forgetting every height dragged in it.
+pub(crate) fn equalize_stack(state: &mut State, tx: &mut Tx) {
+    let Some((desktop, leaf)) = state.window.acting(&state.facts) else {
+        return;
+    };
+    let splits = desktop
+        .tree()
+        .and_then(|tree| {
+            let row = layout::read_row(tree);
+            let column = &row[layout::column_index(&row, &leaf)?];
+            Some(stack_splits(&column.node))
+        })
+        .unwrap_or_default();
+    if splits.is_empty() {
+        state
+            .window
+            .notify("This tile is not in a stack.".into(), tx);
+        return;
+    }
+    let desktop = desktop.id.clone();
+    share_again(state, &desktop, &splits);
+}
+
+fn stack_splits(node: &Node) -> Vec<String> {
+    match node {
+        Node::Split(split) if split.direction == Direction::Horizontal => {
+            std::iter::once(split.id.clone())
+                .chain(split.children.iter().flat_map(stack_splits))
+                .collect()
+        }
+        _ => vec![],
+    }
+}
+
+/// Clears the ratios dragged on `splits` of `desktop`, so each shares its stack again.
+fn share_again(state: &mut State, desktop: &str, splits: &[String]) {
+    for split in splits {
+        state.window.desk.ratios.remove(split);
+        let _ = state.daemon.send(&DesktopSetSplitRatioMessage {
+            request_id: super::request_id(),
+            desktop_id: desktop.to_owned(),
+            split_id: split.clone(),
+            ratio: 0.0,
+            ..DesktopSetSplitRatioMessage::new()
+        });
     }
 }
 

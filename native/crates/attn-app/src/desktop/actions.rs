@@ -79,6 +79,7 @@ pub(crate) fn run(state: &mut State, action: &Action, tx: &mut Tx) -> bool {
         ShelfCarryLeft => super::shelf::carry(state, -1, tx),
         ShelfCarryRight => super::shelf::carry(state, 1, tx),
         ShelfSendToShelf => super::shelf::send_to_shelf(state, tx),
+        ShelfEqualizeStack => super::divider::equalize_stack(state, tx),
         ShelfFewerTiles => super::shelf::step_width(state, true, tx),
         ShelfMoreTiles => super::shelf::step_width(state, false, tx),
         DesktopOverview => super::overview::toggle(state, tx),

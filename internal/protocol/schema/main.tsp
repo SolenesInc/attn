@@ -3945,7 +3945,7 @@ model DesktopSetSplitRatioMessage {
   request_id: string;
   desktop_id: string;
   split_id: string;
-  ratio: float64;
+  ratio: float64;               // 0 clears a ratio set by hand: the split shares its column again
 }
 
 // Sets the wanted width of leaf_id's column. The width applies only while the

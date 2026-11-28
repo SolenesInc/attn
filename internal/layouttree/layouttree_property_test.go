@@ -5,6 +5,7 @@ import (
 	"maps"
 	"math"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -124,8 +125,19 @@ func checkChainsShareEqually(t *rapid.T, node Node) {
 	}
 }
 
+func tilesAlong(node Node, direction Direction) int {
+	if node.Type != "split" || node.Direction != direction || len(node.Children) < 2 {
+		return 1
+	}
+	return tilesAlong(node.Children[0], direction) + tilesAlong(node.Children[1], direction)
+}
+
 func chainShares(node Node, direction Direction, share float64) []float64 {
-	if node.Type != "split" || node.Direction != direction || node.RatioLocked {
+	if node.Type == "split" && node.Direction == direction && node.RatioLocked {
+		tiles := tilesAlong(node, direction)
+		return slices.Repeat([]float64{share / float64(tiles)}, tiles)
+	}
+	if node.Type != "split" || node.Direction != direction {
 		return []float64{share}
 	}
 	return append(chainShares(node.Children[0], direction, share*node.Ratio), chainShares(node.Children[1], direction, share*(1-node.Ratio))...)
@@ -336,7 +348,7 @@ func TestLayoutStaysAWellFormedTreeUnderRandomOperations(t *testing.T) {
 					t.Skip("no split to resize yet")
 				}
 				splitID := rapid.SampledFrom(ids).Draw(t, "split")
-				ratio := drawRatio(t, "ratio")
+				ratio := rapid.OneOf(rapid.Just(0.0), rapid.Float64Range(-1, 2)).Draw(t, "ratio")
 
 				next, ok := apply(t, func(n Node) (Node, bool) { return SetSplitRatio(n, splitID, ratio) })
 				if !ok {
@@ -347,6 +359,12 @@ func TestLayoutStaysAWellFormedTreeUnderRandomOperations(t *testing.T) {
 				split, found := findSplit(m.tree, splitID)
 				if !found {
 					t.Fatalf("split %q disappeared from the tree when its ratio was set", splitID)
+				}
+				if ratio == 0 {
+					if split.RatioLocked {
+						t.Fatalf("split %q is still locked after a ratio of 0 cleared it", splitID)
+					}
+					return
 				}
 				if !split.RatioLocked {
 					t.Fatalf("split %q was resized by hand but is not locked; rebalancing will change it", splitID)

@@ -543,6 +543,12 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
             &["shelf", "row", "hide", "hold"],
             Action::ShelfSendToShelf,
         ),
+        Command::new(
+            "shelf-equalize-stack",
+            "Equalize stacked tiles",
+            &["stack", "height", "even", "equal", "divider", "reset"],
+            Action::ShelfEqualizeStack,
+        ),
     ]);
     commands.extend(facts.current_desktop().map(|desktop| {
         Command::new(
@@ -1112,6 +1118,7 @@ fn icon_of(id: &str) -> Option<Icon> {
         | "shelf-carry-left"
         | "shelf-carry-right"
         | "shelf-send-to-shelf"
+        | "shelf-equalize-stack"
         | "shelf-clear-dragged-widths"
         | "settings"
         | "customize-shortcuts"

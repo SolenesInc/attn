@@ -11,7 +11,7 @@ use attn_protocol::{
 use attn_testkit::tree::{below, pane, row, tile};
 use attn_testkit::{Daemon, Request, Target, World, key_event};
 use rune::prefs::Prefs;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 /// Wide enough for two tiles at the narrowest width, and too narrow for three.
 const TWO_FIT: (f32, f32) = (1600.0, 900.0);
@@ -2593,6 +2593,62 @@ fn a_stacks_divider_dragged_to_the_bottom_stops_where_the_lower_tile_keeps_its_h
     assert!(
         header_y >= tile_y && header_y + header_h <= tile_y + tile_h + 0.5,
         "the header stays whole in the tile: tile {tile_y}+{tile_h}, header {header_y}+{header_h}"
+    );
+}
+
+#[test]
+fn equalizing_shares_the_active_stack_evenly_again_and_says_when_the_tile_is_not_in_one() {
+    let tree = row([below(pane("a"), below(pane("b"), pane("c"))), pane("d")]);
+    let mut world = start(vec![desktop(1, "b", Some(tree.clone()))]);
+
+    press(&mut world, Action::ShelfEqualizeStack);
+    let cleared: Vec<(Value, Value)> = sent(&world, "desktop_set_split_ratio")
+        .iter()
+        .map(|r| (r["split_id"].clone(), r["ratio"].clone()))
+        .collect();
+    assert_eq!(
+        cleared,
+        [
+            (json!("horizontal:a"), json!(0.0)),
+            (json!("horizontal:b"), json!(0.0))
+        ]
+    );
+    assert_eq!(notice(&world), None);
+
+    arrange(
+        &mut world,
+        "work/desktop_1",
+        vec![desktop(1, "d", Some(tree))],
+    );
+    press(&mut world, Action::ShelfEqualizeStack);
+    assert_eq!(sent(&world, "desktop_set_split_ratio").len(), 2);
+    assert_eq!(
+        notice(&world).as_deref(),
+        Some("This tile is not in a stack.")
+    );
+}
+
+#[test]
+fn a_double_click_on_a_stacks_divider_shares_the_stack_evenly_again_and_a_single_click_changes_nothing()
+ {
+    let tree = row([below(pane("a"), pane("c")), pane("b")]);
+    let mut world = start(vec![desktop(1, "a", Some(tree))]);
+    let at = divider_at(&world, "horizontal:a");
+
+    world.gesture(|app| app.click_at(at));
+    world.advance(Duration::from_secs(1));
+    assert!(sent(&world, "desktop_set_split_ratio").is_empty());
+
+    world.gesture(|app| {
+        app.click_at(at);
+        app.click_at(at);
+    });
+    assert_eq!(
+        sent(&world, "desktop_set_split_ratio")
+            .iter()
+            .map(|r| (r["split_id"].clone(), r["ratio"].clone()))
+            .collect::<Vec<_>>(),
+        [(json!("horizontal:a"), json!(0.0))]
     );
 }
 

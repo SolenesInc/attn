@@ -147,12 +147,20 @@ func (n layoutNode) split(id string) (layoutNode, bool) {
 }
 
 func (n layoutNode) columnShares() []float64 {
-	if n.Type != "split" || n.Direction != "vertical" {
+	return n.sharesAlong("vertical")
+}
+
+func (n layoutNode) stackShares() []float64 {
+	return n.sharesAlong("horizontal")
+}
+
+func (n layoutNode) sharesAlong(direction string) []float64 {
+	if n.Type != "split" || n.Direction != direction {
 		return []float64{1}
 	}
 	var shares []float64
 	for i, part := range []float64{n.Ratio, 1 - n.Ratio} {
-		for _, share := range n.Children[i].columnShares() {
+		for _, share := range n.Children[i].sharesAlong(direction) {
 			shares = append(shares, part*share)
 		}
 	}

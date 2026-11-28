@@ -113,7 +113,7 @@ func Rebalance(node Node) Node {
 }
 
 func splitChainSpanCount(node Node, direction Direction) int {
-	if node.Type != "split" || node.Direction != direction || len(node.Children) < 2 || node.RatioLocked {
+	if node.Type != "split" || node.Direction != direction || len(node.Children) < 2 {
 		return 1
 	}
 	return splitChainSpanCount(node.Children[0], direction) + splitChainSpanCount(node.Children[1], direction)
@@ -238,18 +238,30 @@ func Split(node Node, targetLeafID, newPaneID, splitID string, direction Directi
 	})
 }
 
+// SetSplitRatio locks split splitID at ratio, kept inside the collapse margin. A ratio of 0
+// clears the lock, and the split shares its chain again.
 func SetSplitRatio(node Node, splitID string, ratio float64) (Node, bool) {
 	const margin = 0.001
+	clears := ratio == 0
 	ratio = min(max(ratio, margin), 1-margin)
-	return rewriteFirst(node, func(candidate Node) (Node, bool) {
+	next, ok := rewriteFirst(node, func(candidate Node) (Node, bool) {
 		if candidate.Type != "split" || len(candidate.Children) < 2 || candidate.SplitID != splitID {
 			return candidate, false
+		}
+		if clears {
+			candidate.RatioLocked = false
+			candidate.RatioMode = RatioModeAutomatic
+			return candidate, true
 		}
 		candidate.Ratio = ratio
 		candidate.RatioLocked = true
 		candidate.RatioMode = RatioModePreferred
 		return candidate, true
 	})
+	if !ok {
+		return node, false
+	}
+	return Rebalance(next), true
 }
 
 func Remove(node Node, paneID string) (Node, bool) {

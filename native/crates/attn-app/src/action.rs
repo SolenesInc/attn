@@ -325,6 +325,7 @@ actions! {
     ShelfCarryLeft = "shelf.carryLeft", Panes, "Carry tile left along the row";
     ShelfCarryRight = "shelf.carryRight", Panes, "Carry tile right along the row";
     ShelfSendToShelf = "shelf.sendToShelf", Panes, "Send tile to the shelf";
+    ShelfEqualizeStack = "shelf.equalizeStack", Panes, "Equalize stacked tiles";
     TilePopOut = "tile.popOut", Panes, "Pop out or bring back tile";
     TerminalFind = "terminal.find", Panes, "Find in terminal or document";
     TerminalLabelIds = "terminal.labelIds", Panes, "Label ids, links and commands on screen";

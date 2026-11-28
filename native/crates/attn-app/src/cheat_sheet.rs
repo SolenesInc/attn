@@ -170,6 +170,7 @@ const SECTIONS: &[Section] = &[
                     )
                 },
             ),
+            line("Equalize stacked tiles", &[Of(Action::ShelfEqualizeStack)]),
             line("Zoom active pane", &[Of(Action::TerminalToggleZoom)]),
             line("Focus active pane", &[Of(Action::TerminalToggleMaximize)]),
             line("Focus utility terminal", &[Of(Action::TerminalOpen)]),
