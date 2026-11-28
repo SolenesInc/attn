@@ -24,7 +24,6 @@ fn pane(desktop: &str, id: &str) -> DesktopPane {
         session_id: format!("s-{id}"),
         title: format!("Agent {id}"),
         kind: "agent".into(),
-        ..DesktopPane::default()
     }
 }
 

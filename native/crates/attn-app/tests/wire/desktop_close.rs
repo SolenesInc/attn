@@ -44,7 +44,6 @@ pub(super) fn desktop(
                 session_id: (*s).into(),
                 title: format!("Agent {s}"),
                 kind: "agent".into(),
-                ..DesktopPane::default()
             })
             .collect(),
         revision: 1,

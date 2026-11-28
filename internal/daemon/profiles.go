@@ -106,10 +106,6 @@ func (d *Daemon) protocolDesktop(desktop profiles.Desktop) (protocol.Desktop, er
 			SessionID: pane.SessionID,
 			RuntimeID: pane.RuntimeID,
 			Title:     pane.Title,
-			Status:    protocol.LayoutPaneStatus(pane.Status),
-		}
-		if pane.Error != "" {
-			wire.Error = protocol.Ptr(pane.Error)
 		}
 		out.Panes = append(out.Panes, wire)
 	}

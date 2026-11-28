@@ -63,7 +63,6 @@ fn desktop(slot: u32, active: &str, tree: Option<Value>) -> Desktop {
                 title: format!("Agent {pane}"),
                 kind: "agent".into(),
                 pane_id: pane,
-                ..DesktopPane::default()
             })
             .collect(),
         revision: 1,

@@ -45,12 +45,6 @@ enum DesktopKind {
   home,
 }
 
-enum LayoutPaneStatus {
-  spawning,
-  ready,
-  failed,
-}
-
 enum LayoutSplitDirection {
   vertical,
   horizontal,
@@ -616,8 +610,6 @@ model DesktopPane {
   session_id: SessionID;
   runtime_id: TerminalID; // The terminal the pane holds; PTY commands address it. It outlives the session shown in it.
   title: string;
-  status: LayoutPaneStatus;
-  error?: string;
 }
 
 // revision counts changes to the desktop's name, order, tree and panes. A

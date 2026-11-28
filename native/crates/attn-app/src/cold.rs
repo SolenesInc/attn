@@ -108,9 +108,7 @@ pub(crate) fn view(mut facts: Facts, last: &LastProfile) -> Facts {
                 pane_id: binding.terminal_id.clone(),
                 runtime_id: binding.terminal_id.clone(),
                 session_id: session.id.clone(),
-                status: "running".into(),
                 title: session.label.clone(),
-                ..DesktopPane::default()
             })
         })
         .collect();

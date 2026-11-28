@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "bbf8bb6003de";
+pub const PROTOCOL_VERSION: &str = "34098aa55e6b";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -3926,13 +3926,10 @@ impl DesktopMoveLeafMessage {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DesktopPane {
     pub desktop_id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
     pub kind: LayoutPaneKind,
     pub pane_id: String,
     pub runtime_id: TerminalID,
     pub session_id: SessionID,
-    pub status: LayoutPaneStatus,
     pub title: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -6854,7 +6851,6 @@ pub struct LaunchDesktopSetting {
 }
 pub type LayoutDockEdge = String;
 pub type LayoutPaneKind = String;
-pub type LayoutPaneStatus = String;
 pub type LayoutSplitDirection = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct LeafMoved {

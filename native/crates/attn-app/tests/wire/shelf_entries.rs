@@ -22,7 +22,6 @@ fn agent(id: &str) -> DesktopPane {
         session_id: format!("s-{id}"),
         title: id.into(),
         kind: "agent".into(),
-        ..DesktopPane::default()
     }
 }
 

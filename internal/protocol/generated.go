@@ -4600,9 +4600,6 @@ type DesktopPane struct {
 	// DesktopID corresponds to the JSON schema field "desktop_id".
 	DesktopID string `json:"desktop_id"`
 
-	// Error corresponds to the JSON schema field "error".
-	Error *string `json:"error,omitempty,omitzero"`
-
 	// Kind corresponds to the JSON schema field "kind".
 	Kind LayoutPaneKind `json:"kind"`
 
@@ -4614,9 +4611,6 @@ type DesktopPane struct {
 
 	// SessionID corresponds to the JSON schema field "session_id".
 	SessionID SessionID `json:"session_id"`
-
-	// Status corresponds to the JSON schema field "status".
-	Status LayoutPaneStatus `json:"status"`
 
 	// Title corresponds to the JSON schema field "title".
 	Title string `json:"title"`
@@ -7527,12 +7521,6 @@ const LayoutDockEdgeTop LayoutDockEdge = "top"
 type LayoutPaneKind string
 
 const LayoutPaneKindAgent LayoutPaneKind = "agent"
-
-type LayoutPaneStatus string
-
-const LayoutPaneStatusFailed LayoutPaneStatus = "failed"
-const LayoutPaneStatusReady LayoutPaneStatus = "ready"
-const LayoutPaneStatusSpawning LayoutPaneStatus = "spawning"
 
 type LayoutSplitDirection string
 

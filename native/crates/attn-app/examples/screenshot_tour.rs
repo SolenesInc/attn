@@ -311,7 +311,6 @@ fn agent_pane(desktop: &str, pane: &str, session: &str) -> DesktopPane {
         session_id: session.into(),
         title: format!("Agent {pane}"),
         kind: "agent".into(),
-        ..DesktopPane::default()
     }
 }
 

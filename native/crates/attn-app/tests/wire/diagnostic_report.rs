@@ -25,7 +25,6 @@ fn pane(n: u8) -> DesktopPane {
         session_id: format!("s{n}"),
         title: format!("Agent {n}"),
         kind: "agent".into(),
-        ..DesktopPane::default()
     }
 }
 

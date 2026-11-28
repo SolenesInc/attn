@@ -45,7 +45,6 @@ fn agent_pane(session: &str) -> DesktopPane {
         runtime_id: format!("rt-{session}"),
         kind: "agent".into(),
         title: session.into(),
-        ..DesktopPane::default()
     }
 }
 

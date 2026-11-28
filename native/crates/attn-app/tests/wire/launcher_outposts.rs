@@ -205,7 +205,6 @@ fn pane() -> DesktopPane {
         session_id: "s-p1".into(),
         title: "Agent p1".into(),
         kind: "agent".into(),
-        ..DesktopPane::default()
     }
 }
 
