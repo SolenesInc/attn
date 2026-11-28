@@ -79,7 +79,7 @@ func GenerateSchemaImage() ([]byte, error) {
 	}
 	var image []byte
 	err = withImage(replayed, func(db *sql.DB) error {
-		if err := stampIdentity(db, imageProfileID, imageMachineID, "", imageTime); err != nil {
+		if err := stampIdentity(db, imageProfileID, imageMachineID, "", imageTime, ""); err != nil {
 			return err
 		}
 		if _, err := db.Exec(`VACUUM`); err != nil {
@@ -153,8 +153,12 @@ func copyMigratedSchema(dst *sql.DB) error {
 	if err != nil {
 		return fmt.Errorf("building migrated schema: %w", err)
 	}
+	homeTree, err := homeTreeJSON()
+	if err != nil {
+		return err
+	}
 	return withImage(image, func(src *sql.DB) error {
-		if err := stampIdentity(src, newProfileEntityID("profile"), uuid.NewString(), shortHostname(), time.Now()); err != nil {
+		if err := stampIdentity(src, newProfileEntityID("profile"), uuid.NewString(), shortHostname(), time.Now(), homeTree); err != nil {
 			return err
 		}
 		return backup(src, dst)
@@ -180,7 +184,9 @@ func backup(src, dst *sql.DB) error {
 	})
 }
 
-func stampIdentity(db *sql.DB, profileID, machineID, machineName string, now time.Time) error {
+// stampIdentity gives a copy of the image what the image leaves to each database: its Default profile's and
+// machine's ids, its times, and its Home's arrangement, which follows profiles.HomeTree in whichever build made it.
+func stampIdentity(db *sql.DB, profileID, machineID, machineName string, now time.Time, homeTree string) error {
 	tx, err := db.Begin()
 	if err != nil {
 		return err
@@ -197,6 +203,13 @@ func stampIdentity(db *sql.DB, profileID, machineID, machineName string, now tim
 		`UPDATE profile_migration SET imported_groups = replace(imported_groups, :old, :new)`,
 		`UPDATE schema_migrations SET applied_at = :applied`,
 	}
+	homeStored, err := desktopKindsStored(tx)
+	if err != nil {
+		return err
+	}
+	if homeStored {
+		statements = append(statements, `UPDATE desktops SET tree_json = :home WHERE kind = 'home'`)
+	}
 	if machinesTableExists(tx) {
 		statements = append(statements, `UPDATE machines SET id = :machine, name = :name, added_at = :stamp WHERE transport = 'self'`)
 	}
@@ -204,6 +217,7 @@ func stampIdentity(db *sql.DB, profileID, machineID, machineName string, now tim
 		if _, err := tx.Exec(statement,
 			sql.Named("old", seeded), sql.Named("new", profileID), sql.Named("stamp", stamp),
 			sql.Named("applied", now.UTC().Format(time.DateTime)), sql.Named("machine", machineID), sql.Named("name", machineName),
+			sql.Named("home", homeTree),
 		); err != nil {
 			return fmt.Errorf("giving the new database its own identity: %w", err)
 		}

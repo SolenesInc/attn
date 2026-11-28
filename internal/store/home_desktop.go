@@ -86,7 +86,7 @@ func insertHomeDesktop(tx *sql.Tx, now, profileID string) error {
 	if first != "" && orderKey >= first {
 		return errors.New("no order key sorts before " + first)
 	}
-	tree, err := layouttree.EncodeLayout(profiles.HomeTree())
+	tree, err := homeTreeJSON()
 	if err != nil {
 		return err
 	}
@@ -95,6 +95,10 @@ func insertHomeDesktop(tx *sql.Tx, now, profileID string) error {
 		VALUES (?, ?, '', 'home', ?, ?, '', 1, ?, ?)`,
 		profiles.HomeDesktopID(profileID), profileID, orderKey, tree, now, now)
 	return err
+}
+
+func homeTreeJSON() (string, error) {
+	return layouttree.EncodeLayout(profiles.HomeTree())
 }
 
 // HomeDesktop is the profile's Home desktop, listed or not.
