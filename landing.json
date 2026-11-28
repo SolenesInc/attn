@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.13.0",
+  "base": "3d5336d715ac220fdf42151e4fe2f0c94e5be8d9",
+  "head": "2fffcdd75013222455744609bf2d8d9a0fbe03e8",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 270.829,
+    "ranOn": "7e3b08800b26b1ce1bc14e48babbcbcd61754cfd"
+  },
+  "noMediaReason": "The Sessions list only drops rows; the app wire test a_closed_shell_leaves_the_page_and_never_lands_on_it covers it",
+  "recordings": []
+}
