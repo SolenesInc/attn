@@ -1,9 +1,9 @@
 use attn_app::Action;
 use attn_protocol::{
-    AttachResultMessage, InitialStateMessage, OutpostInfo, OutpostNotebook, OutpostUpdate,
-    OutpostsUpdatedMessage, Profile, ProfileActionResultMessage, Session, SessionRegisteredMessage,
-    SettingsUpdatedMessage, TerminalBinding, TerminalBindingsUpdatedMessage, UpdateChangedMessage,
-    UpdateOutpostProgress, UpdateRun,
+    AttachResultMessage, CrewMember, InitialStateMessage, OutpostInfo, OutpostNotebook,
+    OutpostUpdate, OutpostsUpdatedMessage, Profile, ProfileActionResultMessage, Session,
+    SessionRegisteredMessage, SettingsUpdatedMessage, SpawnResultMessage, TerminalBinding,
+    TerminalBindingsUpdatedMessage, UpdateChangedMessage, UpdateOutpostProgress, UpdateRun,
 };
 use attn_testkit::{Daemon, Target, World, message};
 use rune::Key;
@@ -898,7 +898,11 @@ fn a_connection_terminal_stays_out_of_the_queue_and_home_in_either_flow() {
 }
 
 fn remote_home(outposts: Vec<OutpostInfo>) -> Daemon {
-    let daemon = Daemon::scripted().state(remote_home_state(outposts));
+    remote_home_from(remote_home_state(outposts))
+}
+
+fn remote_home_from(state: InitialStateMessage) -> Daemon {
+    let daemon = Daemon::scripted().state(state);
     daemon.on("home_move_status", |_| {
         json!({"event": "home_move_result", "success": true, "home_move": {"step": "none", "checks": [], "remaps": []}})
     });
@@ -1856,11 +1860,25 @@ fn a_shell_a_check_still_holds_shows_under_it_again_after_settings_reopens() {
 
     on_machines(&mut world);
     assert_eq!(slots(&world, "rt-fix"), 1, "{}", world.screen());
+    assert_eq!(
+        named(&world, &part("move.check.linger.hint")).as_deref(),
+        Some("Click the terminal to type in it."),
+        "the reopened shell no longer holds the keys"
+    );
 }
 
 #[test]
 fn the_home_moved_band_asks_the_chief_to_check_the_paths_only_the_old_home_has() {
-    let daemon = remote_home(vec![studio()]);
+    let chief = |id: &str, profile: &str| CrewMember {
+        id: id.into(),
+        name: "Chief".into(),
+        chief: Some(true),
+        profile_id: profile.into(),
+        ..CrewMember::default()
+    };
+    let mut state = remote_home_state(vec![studio()]);
+    state.crew = Some(vec![chief("chief", "personal"), chief("chief-2", "work")]);
+    let daemon = remote_home_from(state);
     daemon.on("home_move", |r| {
         (r["check"] == true).then(|| {
             move_result(json!({"step": "checked", "to": "studio", "checks": [{"name": "connected", "ok": true}], "remaps": []}))
@@ -1904,7 +1922,7 @@ fn the_home_moved_band_asks_the_chief_to_check_the_paths_only_the_old_home_has()
 
     world.daemon.on("quick_capture_send", |r| {
         json!({"event": "quick_capture_result", "request_id": r["request_id"], "profile_id": "work", "success": true,
-            "result": {"record": {"id": r["capture_id"], "mailbox": {"kind": "crew_member", "member_id": "chief"},
+            "result": {"record": {"id": r["capture_id"], "mailbox": {"kind": "crew_member", "member_id": "chief-2"},
                 "content": r["content"], "attachments": [], "created_at": "2026-11-27T22:00:00Z"}}})
     });
     click(&mut world, "home-move.chief");
@@ -1913,7 +1931,8 @@ fn the_home_moved_band_asks_the_chief_to_check_the_paths_only_the_old_home_has()
     let ask = &asked[1];
     assert_eq!(
         ask["mailbox"],
-        json!({"kind": "crew_member", "member_id": "chief"})
+        json!({"kind": "crew_member", "member_id": "chief-2"}),
+        "the Chief of the selected profile, whose key is not chief"
     );
     assert_eq!(ask["attachment_ids"], json!([]));
     let content = ask["content"].as_str().unwrap();
@@ -1927,4 +1946,115 @@ fn the_home_moved_band_asks_the_chief_to_check_the_paths_only_the_old_home_has()
         Some("The Chief is checking for paths that don’t exist on studio.")
     );
     assert!(!shows(&world, "home-move.chief"));
+}
+
+fn spawned(world: &World, at: usize) -> String {
+    sent(world, "spawn_session")[at]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+fn spawn_answered(world: &mut World, session: &str) {
+    world.daemon.emit(SpawnResultMessage {
+        id: session.into(),
+        success: true,
+        ..SpawnResultMessage::new()
+    });
+    world.settle();
+}
+
+fn ended(world: &World) -> Vec<String> {
+    (sent(world, "unregister").iter())
+        .map(|r| r["id"].as_str().unwrap_or_default().to_owned())
+        .collect()
+}
+
+#[test]
+fn a_fix_shell_closed_or_cancelled_while_it_starts_ends_once_the_home_binds_it() {
+    let mut world = fixing_world();
+    click(&mut world, &part("move.check.linger.open"));
+    let session = spawned(&world, 0);
+    click(&mut world, &part("move.check.linger.close"));
+    assert!(shows(&world, &part("move.check.linger.open")));
+    let before = ended(&world).len();
+
+    spawn_answered(&mut world, &session);
+    fix_bound(&mut world, &session, "rt-fix");
+    assert_eq!(
+        ended(&world)[before..],
+        *std::slice::from_ref(&session),
+        "the shell closed while it started ends once the home holds it"
+    );
+    assert_eq!(slots(&world, "rt-fix"), 0, "{}", world.screen());
+    assert!(shows(&world, &part("move.check.linger.open")));
+
+    click(&mut world, &part("move.check.linger.open"));
+    let again = spawned(&world, 1);
+    click(&mut world, &part("move.cancel"));
+    let before = ended(&world).len();
+    spawn_answered(&mut world, &again);
+    fix_bound(&mut world, &again, "rt-fix-2");
+    assert_eq!(
+        ended(&world)[before..],
+        [again],
+        "Cancel ends a fix shell that was still starting"
+    );
+}
+
+#[test]
+fn the_fix_shell_lets_the_keyboard_go_once_focus_moves_to_another_control() {
+    let mut world = fixing_world();
+    click(&mut world, &part("move.check.linger.open"));
+    let session = spawned(&world, 0);
+    fix_bound(&mut world, &session, "rt-fix");
+    let holds_keys = |world: &World| {
+        (named(world, &part("move.check.linger.hint")).unwrap_or_default())
+            .starts_with("Press Enter to run it.")
+    };
+    assert!(holds_keys(&world));
+    world.gesture(|app| app.runtime.window_focus(false));
+    world.gesture(|app| app.runtime.window_focus(true));
+    world.settle();
+    assert!(
+        holds_keys(&world),
+        "the shell keeps the keys while the window is away"
+    );
+
+    click(&mut world, NAME);
+    assert_eq!(
+        named(&world, &part("move.check.linger.hint")).as_deref(),
+        Some("Click the terminal to type in it.")
+    );
+    world.gesture(|app| app.type_text("x"));
+    press(&mut world, Key::Enter);
+    assert_eq!(typed_into(&world, "rt-fix"), "", "the field holds the keys");
+
+    click(&mut world, "terminal.rt-fix");
+    assert!(holds_keys(&world));
+}
+
+#[test]
+fn a_refused_fix_shell_is_forgotten_once_the_checks_run_again() {
+    let daemon = remote_home(vec![studio()]);
+    daemon.on("home_move", |_| refused_linger());
+    daemon.on("spawn_session", |_| {
+        json!({"event": "command_error", "cmd": "spawn_session", "success": false, "error": "studio is offline"})
+    });
+    let mut world = World::start(daemon);
+    on_studio(&mut world);
+    click(&mut world, &part("move"));
+    click(&mut world, &part("move.check.linger.open"));
+    assert_eq!(
+        named(&world, &part("move.check.linger.refused")).as_deref(),
+        Some("Could not open a shell on studio: studio is offline")
+    );
+
+    click(&mut world, &part("move.again"));
+    assert_eq!(sent(&world, "home_move").len(), 2);
+    assert!(!shows(&world, &part("move.check.linger.refused")));
+    assert_eq!(
+        named(&world, &part("move.check.linger.open")).as_deref(),
+        Some("Open in terminal")
+    );
 }

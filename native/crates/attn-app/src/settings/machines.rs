@@ -373,6 +373,7 @@ fn machine_title(state: &State, id: &str) -> String {
 }
 
 fn check_move(state: &mut State, id: &str, name: &str, tx: &mut Tx) {
+    fix::forget_refusals(state);
     let machines = panel(state);
     machines.told = None;
     machines.band_error = None;
@@ -744,10 +745,15 @@ fn paths_review(from: &str, to: &str) -> String {
 }
 
 fn ask_chief(state: &mut State, tx: &mut Tx) {
+    let chief = crate::chief::member(state).map(|m| m.id.clone());
     let Some(Told::Moved { from, to, review }) = panel(state).told.as_mut() else {
         return;
     };
     let content = paths_review(from, to);
+    let Some(chief) = chief else {
+        *review = Review::Failed("this profile has no Chief".to_owned());
+        return;
+    };
     *review = Review::Asking;
     let capture_id = uuid::Uuid::new_v4().to_string();
     state.ask(
@@ -756,7 +762,7 @@ fn ask_chief(state: &mut State, tx: &mut Tx) {
             capture_id,
             mailbox: QuickCaptureMailbox {
                 kind: "crew_member".into(),
-                member_id: Some(crate::quick_capture::CHIEF.to_owned()),
+                member_id: Some(chief),
                 session_id: None,
             },
             content,

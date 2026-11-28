@@ -494,7 +494,8 @@ impl Term {
 }
 
 /// A window's root hears its window come to the front or go.
-pub(crate) fn window_focused(state: &mut crate::State, focused: bool, _: &mut Tx) {
+pub(crate) fn window_focused(state: &mut crate::State, focused: bool, tx: &mut Tx) {
+    crate::settings::machines::fix::window_focused(state, focused, tx);
     state.terminals.window_in_front(focused);
     if focused {
         state.terminals.window_activated();

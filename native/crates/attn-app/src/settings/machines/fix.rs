@@ -29,10 +29,14 @@ pub(crate) fn focused(key: Option<&str>) -> bool {
 pub(crate) struct Fixes {
     /// The session of the fix shell that holds the keyboard, and its check.
     keys: Option<(String, String)>,
-    /// The fix shells this window asked for and the home holds no binding of yet, by check.
+    /// By check, the fix shells this window asked for that the home holds no binding of yet, and
+    /// those the home refused since the last check run.
     starting: HashMap<String, Spawn>,
-    /// The fix shells closed from this window, until the home drops their binding.
+    /// The fix shells closed from this window, until the home holds no binding of them and none
+    /// of them still starts.
     closed: HashSet<String>,
+    /// The fix shells closed from this window before the home bound them, which end once it does.
+    closed_starting: HashSet<String>,
     /// The last finished command of each fix terminal that this window heard.
     heard: HashMap<String, u64>,
     /// The fix terminals drawn at the last poll.
@@ -139,15 +143,40 @@ fn open(state: &mut State, machine: &str, check: &HomeMoveCheck, tx: &mut Tx) {
     (fixes(state).starting).insert(name.clone(), Spawn::Starting(session.clone()));
     take_keys(state, session.clone(), name.clone(), tx);
     state.ask_as(
-        session,
+        session.clone(),
         &spawn,
         move |state: &mut State, answer, _: &mut Tx| {
-            if let Err(why) = answer.outcome() {
-                fixes(state).starting.insert(name, Spawn::Refused(why));
+            let Err(why) = answer.outcome() else {
+                return;
+            };
+            let fixes = fixes(state);
+            if !fixes.closed_starting.remove(&session) {
+                fixes.starting.insert(name, Spawn::Refused(why));
             }
         },
         tx,
     );
+}
+
+/// The window came to the front again with a fix shell focused, which takes back the keys the
+/// window took with it.
+pub(crate) fn window_focused(state: &mut State, front: bool, tx: &mut Tx) {
+    let check = (tx.focused())
+        .and_then(|key| key.strip_prefix(TERMINAL))
+        .and_then(|key| key.strip_prefix('.'));
+    let (Some(check), Some(machine), true) = (check, shown_machine(state), front) else {
+        return;
+    };
+    let session = match held(state, machine, check) {
+        Some(binding) => Some(binding.session_id.clone()),
+        None => match state.window.settings.machines.fixes.starting.get(check) {
+            Some(Spawn::Starting(session)) => Some(session.clone()),
+            _ => None,
+        },
+    };
+    if let Some(session) = session {
+        fixes(state).keys = Some((session, check.to_owned()));
+    }
 }
 
 fn take_keys(state: &mut State, session: String, check: String, tx: &mut Tx) {
@@ -161,6 +190,11 @@ fn check_key(state: &State, check: &str, name: &str) -> Option<String> {
         "{}.move.check.{check}.{name}",
         super::row_key(machine)
     ))
+}
+
+/// A new check run forgets the fix shells the home refused, which named the run before it.
+pub(super) fn forget_refusals(state: &mut State) {
+    (fixes(state).starting).retain(|_, spawn| !matches!(spawn, Spawn::Refused(_)));
 }
 
 /// Whether a fix shell holds the keyboard, or will once it starts.
@@ -179,40 +213,55 @@ pub(crate) fn hand_back(state: &mut State, tx: &mut Tx) -> bool {
     true
 }
 
-fn end(state: &mut State, session: String, tx: &mut Tx) {
-    if state
-        .daemon
+fn unregister(state: &mut State, session: &str, tx: &mut Tx) -> bool {
+    let sent = (state.daemon)
         .send(&UnregisterMessage {
-            id: session.clone(),
+            id: session.to_owned(),
             ..UnregisterMessage::new()
         })
-        .is_err()
-    {
+        .is_ok();
+    if !sent {
         state.window.notify(
             "Could not end that terminal: not connected to the daemon".into(),
             tx,
         );
-        return;
     }
-    let fixes = fixes(state);
-    if fixes
-        .keys
-        .as_ref()
-        .is_some_and(|(keys, _)| *keys == session)
-    {
+    sent
+}
+
+fn let_go(fixes: &mut Fixes, session: String) {
+    if (fixes.keys.as_ref()).is_some_and(|(keys, _)| *keys == session) {
         fixes.keys = None;
     }
     fixes.closed.insert(session);
 }
 
+fn end(state: &mut State, session: String, tx: &mut Tx) {
+    if unregister(state, &session, tx) {
+        let_go(fixes(state), session);
+    }
+}
+
+/// Ends a fix shell whose spawn the home has not bound yet, once it does: the home knows no such
+/// session to end before that.
+fn end_once_bound(state: &mut State, session: String) {
+    let fixes = fixes(state);
+    fixes.closed_starting.insert(session.clone());
+    let_go(fixes, session);
+}
+
+fn close_spawn(state: &mut State, spawn: Spawn) {
+    if let Spawn::Starting(session) = spawn {
+        end_once_bound(state, session);
+    }
+}
+
 /// Ends the fix shell of check `check` of the move to `machine`.
 fn close(state: &mut State, machine: &str, check: &str, tx: &mut Tx) {
-    let starting = match fixes(state).starting.remove(check) {
-        Some(Spawn::Starting(session)) => Some(session),
-        _ => None,
-    };
-    let held = held(state, machine, check).map(|b| b.session_id.clone());
-    for session in held.into_iter().chain(starting) {
+    if let Some(spawn) = fixes(state).starting.remove(check) {
+        close_spawn(state, spawn);
+    }
+    if let Some(session) = held(state, machine, check).map(|b| b.session_id.clone()) {
         end(state, session, tx);
     }
     if let Some(open) = check_key(state, check, "open") {
@@ -226,13 +275,15 @@ pub(super) fn close_all(state: &mut State, machine: &str, tx: &mut Tx) {
         .filter(|b| b.move_check.is_some() && host_of(state, &b.session_id) == Some(machine))
         .map(|b| b.session_id.clone())
         .collect();
-    let starting: Vec<String> = (fixes(state).starting.drain())
-        .filter_map(|(_, spawn)| match spawn {
-            Spawn::Starting(session) => Some(session),
-            Spawn::Refused(_) => None,
-        })
+    let spawns: Vec<Spawn> = fixes(state)
+        .starting
+        .drain()
+        .map(|(_, spawn)| spawn)
         .collect();
-    for session in held.into_iter().chain(starting) {
+    for spawn in spawns {
+        close_spawn(state, spawn);
+    }
+    for session in held {
         end(state, session, tx);
     }
 }
@@ -248,10 +299,23 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) -> bool {
     let kept = fixes(state);
     let before = (kept.starting.len(), kept.closed.len());
     (kept.starting).retain(|_, spawn| !matches!(spawn, Spawn::Starting(s) if is_bound(s)));
-    kept.closed.retain(|session| is_bound(session));
+    let bound_since_closed: Vec<String> = (kept.closed_starting.iter())
+        .filter(|session| is_bound(session))
+        .cloned()
+        .collect();
+    for session in &bound_since_closed {
+        kept.closed_starting.remove(session);
+    }
+    let closed_starting = &kept.closed_starting;
+    (kept.closed).retain(|session| is_bound(session) || closed_starting.contains(session));
     kept.heard
         .retain(|terminal, _| bound.iter().any(|(_, t)| t == terminal));
     let mut changed = before != (kept.starting.len(), kept.closed.len());
+    for session in bound_since_closed {
+        if !unregister(state, &session, tx) {
+            fixes(state).closed.remove(&session);
+        }
+    }
     let drawing: Vec<String> = shown(state).iter().map(|b| b.terminal_id.clone()).collect();
     if fixes(state).drawing != drawing {
         fixes(state).drawing = drawing.clone();
@@ -418,6 +482,7 @@ fn holding_keys(shown: El, session: String, check: String) -> El {
         .on_press_within(move |state: &mut State, tx: &mut Tx| {
             take_keys(state, session.clone(), check.clone(), tx)
         })
+        .on_blur(|state: &mut State, _: &mut Tx| fixes(state).keys = None)
         .w_full()
         .grow(1.0)
         .min_h(0.0)
