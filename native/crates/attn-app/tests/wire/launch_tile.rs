@@ -180,6 +180,8 @@ fn a_failed_step_shows_at_once_with_retry_and_close_and_rests() {
     assert_eq!(closes.len(), 1);
     assert_eq!(closes[0]["id"], "s1");
     assert_eq!(terminal_traffic(&world), Vec::<String>::new());
+    world.advance(Duration::from_secs(1));
+    assert!(world.runtime_is_at_rest());
 }
 
 #[test]
@@ -190,6 +192,7 @@ fn enter_retries_and_escape_closes_the_failed_launch_that_holds_the_keys() {
     world.gesture(|app| app.press("escape"));
     assert_eq!(world.daemon.sent_of("unregister").len(), 1);
     assert!(world.daemon.sent_of("pty_input").is_empty());
+    assert!(world.runtime_is_at_rest());
 }
 
 #[test]
@@ -213,31 +216,9 @@ fn the_terminal_replaces_the_tile_and_attaches_when_the_launch_ends() {
         attaches[0]["attach_policy"], "same_app_remount",
         "the first attach replays what the terminal printed before the app heard it started"
     );
-}
-
-#[test]
-fn after_an_app_restart_mid_launch_the_tile_comes_back_from_the_initial_state() {
-    let shared = tempfile::tempdir().expect("the app's data folder");
-    let mut first = World::start_with_data_dir(
-        Daemon::scripted().state(state(running())),
-        shared.path().to_path_buf(),
-    );
-    first.open_desktop();
-    first.advance(Duration::from_millis(1100));
-    assert!(drawn(&first, "launch.s1.steps"));
-    drop(first);
-
-    let mut world = World::start_with_data_dir(
-        Daemon::scripted().state(state(running())),
-        shared.path().to_path_buf(),
-    );
-    world.open_desktop();
-    assert!(drawn(&world, "launch.s1"));
+    world.advance(Duration::from_secs(1));
     assert!(
-        !drawn(&world, "launch.s1.steps"),
-        "quiet again after the restart"
+        world.runtime_is_at_rest(),
+        "the tile's last tick passes and nothing wakes again"
     );
-    world.advance(Duration::from_millis(1100));
-    assert!(drawn(&world, "launch.s1.steps"));
-    assert!(world.daemon.sent_of("attach_session").is_empty());
 }

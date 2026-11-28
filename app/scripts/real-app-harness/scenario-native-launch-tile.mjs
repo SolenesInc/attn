@@ -21,7 +21,7 @@ const instance = currentHarnessInstance();
 if (!instance) throw new Error('The launch tile scenario requires a named instance');
 const runner = createScenarioRunner(options, {
   scenarioId: 'NATIVE-LAUNCH-TILE', tier: 'local', prefix: 'native-launch-tile', allowRealAgents: false,
-  metadata: { focus: 'A launching session draws a launch tile: a shell held on a stopped outpost lists its steps with the stall on the running step until its terminal replaces the tile, and a failed launch shows its error, retries into its terminal, and closes with Escape' },
+  metadata: { focus: 'A launching session draws a launch tile: a shell held on a stopped outpost lists its steps with the stall on the running step until its terminal replaces the tile, and a failed launch shows its error and retries into its terminal' },
 });
 const root = fs.mkdtempSync(path.join(os.platform() === 'darwin' ? '/private/tmp' : os.tmpdir(), 'attn-lt-'));
 const ssh = await outpostSsh(root);
@@ -181,16 +181,6 @@ try {
     await driver.pressKey('Enter');
     await driver.state(`terminal:${runtime}`, { includes: 'RETRIED_ok', timeoutMs: 30_000 });
     await shot('05-retried-terminal');
-  });
-
-  await runner.step('escape_closes_a_failed_launch', async () => {
-    const tile = await launch({ agent: 'shell', cwd: path.join(fs.realpathSync(root), 'never'), label: 'Never shell' }, desktopId);
-    await tile.result;
-    await driver.waitFor({ key: `launch.${tile.id}.failed` });
-    await driver.click({ key: `tile.${tile.pane}.header` });
-    await driver.pressKey('Escape');
-    await observer.waitFor(() => !observer.getSession(tile.id), 'the closed launch is gone', 30_000);
-    await driver.waitFor({ key: `launch.${tile.id}` }, { gone: true });
   });
 
   await runner.finishSuccess({ desktopId });

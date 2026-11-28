@@ -369,7 +369,7 @@ export const scenarioCatalog = [
   {
     id: 'native-launch-tile',
     runnerId: 'NATIVE-LAUNCH-TILE',
-    label: 'A launching session draws a launch tile: a shell held on a stopped outpost lists its steps and the stall until its terminal replaces the tile, and a failed launch retries into its terminal or closes with Escape',
+    label: 'A launching session draws a launch tile: a shell held on a stopped outpost lists its steps and the stall until its terminal replaces the tile, and a failed launch retries into its terminal',
     command: ['node', 'scripts/real-app-harness/scenario-native-launch-tile.mjs'],
   },
   {
