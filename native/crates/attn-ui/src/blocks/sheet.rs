@@ -97,9 +97,9 @@ impl Sheet {
         self
     }
 
-    /// A drawing that fills the body in place of the blocks, such as a terminal: set in from the
-    /// sheet's sides and foot, and nearer its header, so it never meets the sheet's edges or
-    /// corner.
+    /// A drawing that fills the body in place of the blocks, such as a terminal or a web page:
+    /// set in from the sheet's sides and foot, and nearer its header, so it never meets the
+    /// sheet's edges or corner.
     pub fn drawing(mut self, drawing: El) -> Self {
         let room = col().w_full().grow(1.0).min_h(0.0).child(drawing);
         self.fill = Some(door::frame(room, Space::S8, Space::S12, Space::S12));

@@ -1473,6 +1473,13 @@ fn a_web_link_in_an_ask_opens_in_the_panels_own_page_and_the_browser_tile_keeps_
         .expect("the panel's page shows");
     let [x, y, w, h] = world.rect("asks.panel.page").map(|v| v as f32);
     assert_eq!(shown.frame, [x, y, w, h], "over the panel's page area");
+    let [px, py, pw, ph] = world.rect("asks.panel").map(|v| v as f32);
+    assert!(
+        x > px && x + w < px + pw && y > py && y + h < py + ph,
+        "the page {:?} clear of the panel's edges and the sheet's corner {:?}",
+        [x, y, w, h],
+        [px, py, pw, ph]
+    );
     assert_eq!(
         world
             .screen()

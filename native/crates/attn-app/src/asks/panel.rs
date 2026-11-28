@@ -734,12 +734,7 @@ pub(crate) fn view(state: &State, ask: &str, scale: f32, t: &Tokens) -> Option<E
                 }
             }
         }
-        Reference::Web(_) => sheet.fill(
-            col()
-                .w_full()
-                .min_h(0.0)
-                .child(crate::browser::page_slot(PAGE.to_owned())),
-        ),
+        Reference::Web(_) => sheet.drawing(crate::browser::page_slot(PAGE.to_owned())),
     };
     Some(
         sheet
