@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "native-launch-tile cleanup leaks outposts_enabled after the runner's settings restore",
+  "at": "2026-11-28T22:18:43.518Z",
+  "severity": "p2",
+  "source": "agent",
+  "location": {
+    "path": "app/scripts/real-app-harness/scenario-native-launch-tile.mjs",
+    "line": 51
+  },
+  "culprit": "3a3918ddb5270ad07a41b96220de0ef972cd5275"
+}
