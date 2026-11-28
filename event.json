@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P0: Dropping a failed launch deletes edits in its worktree",
+  "at": "2026-11-28T23:03:47.538Z",
+  "detail": "At e4ee6935, a local launch that fails after checkout leaves a worktree that the user may edit. Dropping the failed tile force-removes the launch-owned checkout at internal/daemon/launch_worktree.go:314 and deletes uncommitted and untracked contents. With launch tiles disabled, similar cleanup follows failure automatically. Ownership and the absence of other attn sessions do not prove the worktree is clean. Preserve dirty worktrees and report their retained location. Two readers confirmed the call path and the deletion behavior with a disposable benign file. Isolated daemon wire verification is pending.\n"
+}
