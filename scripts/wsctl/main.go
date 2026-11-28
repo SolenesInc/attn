@@ -79,7 +79,7 @@ func usage() {
 URL: %s (ATTN_WS_URL > ATTN_INSTANCE-derived port > dev; prod needs an explicit ATTN_WS_URL)
 
 Commands:
-  add-session --cwd D [--host OUTPOST] [--profile P] [--place | --ask A] [--agent claude] [--label L] [--initial-prompt-file P] [--typed T] [--yolo] [--id I] [--cols 80] [--rows 24]
+  add-session --cwd D [--host OUTPOST] [--profile P] [--place | --ask A] [--agent claude] [--label L] [--initial-prompt-file P] [--typed T] [--yolo] [--id I] [--cols 80] [--rows 24] [--watch-launch]
   rm-session --id I
   kill-session --id I [--reload]
   screen --id I                       (for screen, input and attach, I is a session id or a terminal id from list's terminal_bindings)
@@ -110,6 +110,30 @@ func resolveWSURL(explicitURL, instance string) string {
 	return defaultWSURL
 }
 
+// printLaunch prints a broadcast that carries the session, with its launch's steps or "none".
+func printLaunch(ev map[string]any, sessionID string) {
+	session, _ := ev["session"].(map[string]any)
+	if session == nil || session["id"] != sessionID {
+		return
+	}
+	launch, _ := session["launch"].(map[string]any)
+	if launch == nil {
+		fmt.Printf("%s: state=%v launch=none\n", ev["event"], session["state"])
+		return
+	}
+	steps, _ := launch["steps"].([]any)
+	parts := make([]string, 0, len(steps))
+	for _, raw := range steps {
+		step, _ := raw.(map[string]any)
+		part := fmt.Sprintf("%v %q %v", step["kind"], step["label"], step["state"])
+		if failure, ok := step["error"].(string); ok {
+			part += " (" + failure + ")"
+		}
+		parts = append(parts, part)
+	}
+	fmt.Printf("%s: state=%v launch=[%s]\n", ev["event"], session["state"], strings.Join(parts, "; "))
+}
+
 func addSession(args []string) error {
 	fs := flag.NewFlagSet("add-session", flag.ExitOnError)
 	profile := fs.String("profile", "", "owning profile id (defaults to the daemon's selected profile)")
@@ -125,6 +149,7 @@ func addSession(args []string) error {
 	id := fs.String("id", "", "session id (defaults to a generated one)")
 	cols := fs.Int("cols", 80, "initial PTY cols")
 	rows := fs.Int("rows", 24, "initial PTY rows")
+	watchLaunch := fs.Bool("watch-launch", false, "print the session's launch steps from each broadcast until spawn_result")
 	fs.Parse(args)
 
 	if *cwd == "" {
@@ -174,7 +199,11 @@ func addSession(args []string) error {
 		msg["yolo_mode"] = true
 	}
 
-	resp, err := sendAndWaitMatch(func(initial []byte) (map[string]any, error) {
+	var observe func(map[string]any)
+	if *watchLaunch {
+		observe = func(ev map[string]any) { printLaunch(ev, sessID) }
+	}
+	resp, err := sendAndWatch(func(initial []byte) (map[string]any, error) {
 		if *profile != "" {
 			return msg, nil
 		}
@@ -186,7 +215,7 @@ func addSession(args []string) error {
 		}
 		msg["profile_id"] = state.SelectedProfileID
 		return msg, nil
-	}, "spawn_result", func(ev map[string]any) bool { return ev["id"] == sessID }, 30*time.Second)
+	}, "spawn_result", func(ev map[string]any) bool { return ev["id"] == sessID }, observe, 30*time.Second)
 	if err != nil {
 		return err
 	}
@@ -561,6 +590,11 @@ func sendResolved(build command) error {
 }
 
 func sendAndWaitMatch(build command, expectedEvent string, match func(map[string]any) bool, timeout time.Duration) (map[string]any, error) {
+	return sendAndWatch(build, expectedEvent, match, nil, timeout)
+}
+
+// sendAndWatch is sendAndWaitMatch that also hands every event before the reply to observe.
+func sendAndWatch(build command, expectedEvent string, match func(map[string]any) bool, observe func(map[string]any), timeout time.Duration) (map[string]any, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout+3*time.Second)
 	defer cancel()
 	conn, _, err := websocket.Dial(ctx, wsURL(), nil)
@@ -608,6 +642,9 @@ func sendAndWaitMatch(build command, expectedEvent string, match func(map[string
 				snippet = snippet[:300]
 			}
 			fmt.Fprintf(os.Stderr, "<- %s\n", snippet)
+		}
+		if observe != nil {
+			observe(event)
 		}
 		if event["event"] == expectedEvent && match(event) {
 			return event, nil
