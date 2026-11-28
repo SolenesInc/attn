@@ -4948,7 +4948,8 @@ model TerminalBinding {
   ask_id?: string;
   // The failed home move check that holds the terminal in place of a pane, on
   // the move's target. It ends when a check run of that machine finds the
-  // check passing, unless a pane takes it first.
+  // check passing, or when a move to any machine starts, unless a pane takes
+  // it first.
   move_check?: string;
 }
 

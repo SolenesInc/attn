@@ -751,13 +751,22 @@ func (s *Store) PlaceInMoveCheck(session protocol.SessionID, terminal protocol.T
 
 // TerminalsOfMoveChecks lists the terminals that a move check holds on machine host, leaving out the copies an outpost keeps of its home's.
 func (s *Store) TerminalsOfMoveChecks(host string) ([]TerminalBinding, error) {
+	return s.moveCheckTerminals(` AND s.host = ?`, host)
+}
+
+// TerminalsOfAllMoveChecks lists the terminals that a move check holds on any machine, leaving out the copies an outpost keeps of its home's.
+func (s *Store) TerminalsOfAllMoveChecks() ([]TerminalBinding, error) {
+	return s.moveCheckTerminals(``)
+}
+
+func (s *Store) moveCheckTerminals(onHost string, args ...any) ([]TerminalBinding, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if s.db == nil {
 		return nil, nil
 	}
 	rows, err := s.db.Query(`SELECT b.terminal_id, b.session_id, b.move_check FROM terminal_bindings b JOIN sessions s ON s.id = b.session_id
- WHERE b.move_check IS NOT NULL AND s.host = ? AND COALESCE(s.copied_from, '') = '' ORDER BY b.terminal_id`, host)
+ WHERE b.move_check IS NOT NULL AND COALESCE(s.copied_from, '') = ''`+onHost+` ORDER BY b.terminal_id`, args...)
 	if err != nil {
 		return nil, err
 	}

@@ -935,11 +935,29 @@ func TestAFailedChecksFixIsTypedInAShellOnTheTargetThatTheCheckHoldsUntilItPasse
 			return e.SessionLedgerEntry != nil && string(e.SessionLedgerEntry.ID) == session
 		})
 	}
+	spare := testworld.NewStack(t)
+	spare.Vars = append(spare.Vars, "SHELL=/bin/bash")
+	spare.Start()
+	spareHost := pair.Enroll("spare", "spare", spare)
+	onSpare := home.Spawn(pair.App, fakeagent.Harness(protocol.SessionAgentShell), spare.Path("fix"), func(m *protocol.SpawnSessionMessage) {
+		m.Host = protocol.Ptr(spareHost)
+		m.Cwd = "~"
+		m.Typed = linger.Fix
+		m.Placement = &protocol.SessionPlacement{MoveCheck: protocol.Ptr("linger")}
+	})
+	testworld.Await(pair.App, protocol.EventTerminalBindingsUpdated, func(m protocol.TerminalBindingsUpdatedMessage) bool {
+		_, ok := moveCheckHolds(m.TerminalBindings, "linger", onSpare)
+		return ok
+	})
+	awaitMachineNotebook(t, pair.App, pair.Host, protocol.OutpostNotebookStateInSync)
 	setLinger("yes")
 	if move := check(); move.Step != "checked" {
 		t.Fatalf("with linger on: %s", describeMove(move))
 	}
 	closed(pair.App, shell)
+	if sessions, err := home.Client().Query(""); err != nil || !slices.ContainsFunc(sessions, func(s protocol.Session) bool { return string(s.ID) == onSpare }) {
+		t.Fatalf("a check run of outpost ended the shell a check holds on spare (%v)", err)
+	}
 
 	setLinger("no")
 	check()
@@ -949,6 +967,7 @@ func TestAFailedChecksFixIsTypedInAShellOnTheTargetThatTheCheckHoldsUntilItPasse
 		t.Fatalf("the move once linger is on: %s", describeMove(move))
 	}
 	closed(pair.App, fixed)
+	closed(pair.App, onSpare)
 	home.AwaitStopped()
 	outpost.AwaitStopped()
 	home.Start()

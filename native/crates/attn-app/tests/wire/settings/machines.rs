@@ -2008,6 +2008,30 @@ fn a_fix_shell_closed_or_cancelled_while_it_starts_ends_once_the_home_binds_it()
 }
 
 #[test]
+fn a_fix_shell_cancelled_while_it_starts_ends_once_the_home_shows_it_bound_after_the_link_drops() {
+    let mut world = fixing_world();
+    click(&mut world, &part("move.check.linger.open"));
+    let session = spawned(&world, 0);
+    click(&mut world, &part("move.cancel"));
+
+    let mut state = remote_home_state(vec![studio()]);
+    state.sessions = Some(vec![fix_shell(&session)]);
+    state.terminal_bindings = Some(vec![TerminalBinding {
+        ask_id: None,
+        move_check: Some("linger".into()),
+        session_id: session.clone(),
+        terminal_id: "rt-fix".into(),
+    }]);
+    world.daemon.answer_hello_with(state);
+    redial(&mut world);
+    assert_eq!(
+        ended(&world),
+        [session],
+        "the link that dropped the spawn's answer says nothing of whether the home bound it"
+    );
+}
+
+#[test]
 fn the_fix_shell_lets_the_keyboard_go_once_focus_moves_to_another_control() {
     let mut world = fixing_world();
     click(&mut world, &part("move.check.linger.open"));
@@ -2037,6 +2061,58 @@ fn the_fix_shell_lets_the_keyboard_go_once_focus_moves_to_another_control() {
 
     click(&mut world, "terminal.rt-fix");
     assert!(holds_keys(&world));
+}
+
+#[test]
+fn the_fix_shell_takes_the_keyboard_when_tab_reaches_it() {
+    let mut world = fixing_world();
+    click(&mut world, &part("move.check.linger.open"));
+    let session = spawned(&world, 0);
+    fix_bound(&mut world, &session, "rt-fix");
+    world.gesture(|app| app.key(chord(Action::UiOpenSettings)));
+    world.settle();
+    let focused = |world: &World| world.screen().focused().and_then(|n| n.key);
+    assert_eq!(focused(&world), Some(part("move.check.linger.close")));
+
+    world.gesture(|app| {
+        app.key(rune::KeyEvent {
+            key: Key::Tab,
+            mods: rune::Mods {
+                shift: true,
+                ..rune::Mods::default()
+            },
+        })
+    });
+    world.settle();
+    assert_eq!(
+        focused(&world).as_deref(),
+        Some("settings.machines.fix.terminal.linger")
+    );
+    assert!(
+        (named(&world, &part("move.check.linger.hint")).unwrap_or_default())
+            .starts_with("Press Enter to run it."),
+        "focus by Tab takes the keys, as a click does"
+    );
+    world.gesture(|app| app.type_text("x"));
+    press(&mut world, Key::Tab);
+    press(&mut world, Key::Escape);
+    assert_eq!(
+        typed_into(&world, "rt-fix"),
+        "x\t\u{1b}",
+        "the shell holds the keys, Tab and Escape included"
+    );
+    assert!(shows(&world, "settings.nav.machines"));
+
+    world.gesture(|app| app.key(chord(Action::UiOpenSettings)));
+    world.settle();
+    assert_eq!(
+        focused(&world),
+        Some(part("move.check.linger.close")),
+        "the Settings chord leaves the shell"
+    );
+    world.gesture(|app| app.type_text("z"));
+    world.settle();
+    assert_eq!(typed_into(&world, "rt-fix"), "x\t\u{1b}");
 }
 
 #[test]

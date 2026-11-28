@@ -1,5 +1,6 @@
 //! A failed move check's fix: a shell on the move's target, under the check, with the command the
-//! daemon named typed and not run. The check holds the shell until a check run finds it passing.
+//! daemon named typed and not run. The check holds the shell until a check run of that machine
+//! finds it passing or a move starts.
 
 use std::collections::{HashMap, HashSet};
 
@@ -13,6 +14,7 @@ use rune::{El, Tx, col};
 
 use crate::State;
 use crate::action::Action;
+use crate::requests::Answer;
 
 const TERMINAL: &str = "settings.machines.fix.terminal";
 
@@ -146,12 +148,15 @@ fn open(state: &mut State, machine: &str, check: &HomeMoveCheck, tx: &mut Tx) {
         session.clone(),
         &spawn,
         move |state: &mut State, answer, _: &mut Tx| {
+            let dropped = matches!(answer, Answer::Dropped);
             let Err(why) = answer.outcome() else {
                 return;
             };
             let fixes = fixes(state);
-            if !fixes.closed_starting.remove(&session) {
+            if !fixes.closed_starting.contains(&session) {
                 fixes.starting.insert(name, Spawn::Refused(why));
+            } else if !dropped {
+                fixes.closed_starting.remove(&session);
             }
         },
         tx,
@@ -161,11 +166,18 @@ fn open(state: &mut State, machine: &str, check: &HomeMoveCheck, tx: &mut Tx) {
 /// The window came to the front again with a fix shell focused, which takes back the keys the
 /// window took with it.
 pub(crate) fn window_focused(state: &mut State, front: bool, tx: &mut Tx) {
+    if front {
+        keys_follow_focus(state, tx);
+    }
+}
+
+/// Focus on a fix shell, however it got there, gives that shell the keys; whether it took them.
+fn keys_follow_focus(state: &mut State, tx: &Tx) -> bool {
     let check = (tx.focused())
         .and_then(|key| key.strip_prefix(TERMINAL))
         .and_then(|key| key.strip_prefix('.'));
-    let (Some(check), Some(machine), true) = (check, shown_machine(state), front) else {
-        return;
+    let (Some(check), Some(machine), false) = (check, shown_machine(state), holds(state)) else {
+        return false;
     };
     let session = match held(state, machine, check) {
         Some(binding) => Some(binding.session_id.clone()),
@@ -174,9 +186,11 @@ pub(crate) fn window_focused(state: &mut State, front: bool, tx: &mut Tx) {
             _ => None,
         },
     };
-    if let Some(session) = session {
-        fixes(state).keys = Some((session, check.to_owned()));
-    }
+    let Some(session) = session else {
+        return false;
+    };
+    fixes(state).keys = Some((session, check.to_owned()));
+    true
 }
 
 fn take_keys(state: &mut State, session: String, check: String, tx: &mut Tx) {
@@ -288,9 +302,11 @@ pub(super) fn close_all(state: &mut State, machine: &str, tx: &mut Tx) {
     }
 }
 
-/// Keeps the fix terminals Settings shows attached, forgets what the home's bindings settled,
-/// and checks again once a fix's command finishes cleanly; whether anything changed.
+/// Gives the focused fix shell the keys, keeps the fix terminals Settings shows attached, forgets
+/// what the home's bindings settled, and checks again once a fix's command finishes cleanly;
+/// whether anything changed.
 pub(crate) fn follow(state: &mut State, tx: &mut Tx) -> bool {
+    let took_keys = keys_follow_focus(state, tx);
     let bound: Vec<(String, String)> = (state.facts.held_terminals.iter())
         .filter(|b| b.move_check.is_some())
         .map(|b| (b.session_id.clone(), b.terminal_id.clone()))
@@ -310,7 +326,7 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) -> bool {
     (kept.closed).retain(|session| is_bound(session) || closed_starting.contains(session));
     kept.heard
         .retain(|terminal, _| bound.iter().any(|(_, t)| t == terminal));
-    let mut changed = before != (kept.starting.len(), kept.closed.len());
+    let mut changed = took_keys || before != (kept.starting.len(), kept.closed.len());
     for session in bound_since_closed {
         if !unregister(state, &session, tx) {
             fixes(state).closed.remove(&session);
@@ -477,6 +493,7 @@ fn holding_keys(shown: El, session: String, check: String) -> El {
         .focusable(true)
         .no_focus_ring()
         .on_key(|state: &mut State, ev: &rune::KeyEvent, tx: &mut Tx| {
+            keys_follow_focus(state, tx);
             crate::keys::on_key(state, ev, tx) || !matches!(ev.key, rune::Key::Modifier { .. })
         })
         .on_press_within(move |state: &mut State, tx: &mut Tx| {

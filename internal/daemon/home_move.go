@@ -454,7 +454,12 @@ func (d *Daemon) homeMoveCommand(ctx context.Context, msg *protocol.HomeMoveMess
 		pausepoint.At(pausepoint.HomeMoveChecking)
 	}
 	plan := d.checkHomeMove(ctx, target, strings.TrimSpace(protocol.Deref(msg.Via)))
-	d.settleMoveCheckTerminals(target.ID, plan.checks)
+	refused := slices.ContainsFunc(plan.checks, func(c protocol.HomeMoveCheck) bool { return !c.Ok })
+	if refused || protocol.Deref(msg.Check) {
+		d.settleMoveCheckTerminals(target.ID, plan.checks)
+	} else {
+		d.endMoveCheckTerminals(target.Name)
+	}
 	info := protocol.HomeMove{Step: stepChecked, From: protocol.Ptr(d.bridgeIdentity().Name), To: protocol.Ptr(target.Name), Checks: plan.checks, Remaps: []protocol.HomeMoveRemap{}}
 	if plan.sleeps {
 		info.Sleeps = protocol.Ptr(true)
@@ -462,7 +467,7 @@ func (d *Daemon) homeMoveCommand(ctx context.Context, msg *protocol.HomeMoveMess
 	for _, remap := range plan.remaps {
 		info.Remaps = append(info.Remaps, protocol.HomeMoveRemap{From: remap.From, To: remap.To})
 	}
-	if slices.ContainsFunc(plan.checks, func(c protocol.HomeMoveCheck) bool { return !c.Ok }) {
+	if refused {
 		info.Step = stepRefused
 		return info, false, nil
 	}

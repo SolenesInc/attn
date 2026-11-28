@@ -41,16 +41,22 @@ func (d *Daemon) settleAskTerminals() {
 		return
 	}
 	for _, binding := range held {
-		if !d.closeTerminal(binding.SessionID, binding.TerminalID) {
-			continue
-		}
-		closing, err := d.beginSessionClose(binding.SessionID, store.SessionClose{By: who.Attn(), Reason: "ask " + binding.AskID + " that held its terminal is no longer open"}, nil)
-		if err != nil {
+		if err := d.endHeldShell(binding, "ask "+binding.AskID+" that held its terminal is no longer open"); err != nil {
 			d.logf("asks: closing shell %s, whose ask %s is no longer open: %v", binding.SessionID, binding.AskID, err)
-			continue
 		}
-		d.finishSessionClose(binding.SessionID, closing)
 	}
+}
+
+func (d *Daemon) endHeldShell(binding store.TerminalBinding, reason string) error {
+	if !d.closeTerminal(binding.SessionID, binding.TerminalID) {
+		return nil
+	}
+	closing, err := d.beginSessionClose(binding.SessionID, store.SessionClose{By: who.Attn(), Reason: reason}, nil)
+	if err != nil {
+		return err
+	}
+	d.finishSessionClose(binding.SessionID, closing)
+	return nil
 }
 
 // terminalHolder is what holds a terminal in place of a pane: an open ask, or a failed check of a home move to the
@@ -93,14 +99,23 @@ func (d *Daemon) settleMoveCheckTerminals(machine string, checks []protocol.Home
 		if !slices.ContainsFunc(checks, func(c protocol.HomeMoveCheck) bool { return c.Ok && c.Name == binding.MoveCheck }) {
 			continue
 		}
-		if !d.closeTerminal(binding.SessionID, binding.TerminalID) {
-			continue
-		}
-		closing, err := d.beginSessionClose(binding.SessionID, store.SessionClose{By: who.Attn(), Reason: "the " + binding.MoveCheck + " check of a home move to " + machine + " that held its terminal passed"}, nil)
-		if err != nil {
+		if err := d.endHeldShell(binding, "the "+binding.MoveCheck+" check of a home move to "+machine+" that held its terminal passed"); err != nil {
 			d.logf("home move: closing shell %s, whose %s check passed: %v", binding.SessionID, binding.MoveCheck, err)
-			continue
 		}
-		d.finishSessionClose(binding.SessionID, closing)
+	}
+}
+
+// endMoveCheckTerminals ends the shells that move checks hold on every machine as a move to machine starts, which
+// leaves no other move pending.
+func (d *Daemon) endMoveCheckTerminals(machine string) {
+	held, err := d.store.TerminalsOfAllMoveChecks()
+	if err != nil {
+		d.logf("home move: listing the shells move checks hold: %v", err)
+		return
+	}
+	for _, binding := range held {
+		if err := d.endHeldShell(binding, "a home move to "+machine+" started, so no move is pending for the "+binding.MoveCheck+" check that held its terminal"); err != nil {
+			d.logf("home move: closing shell %s, which the %s check held: %v", binding.SessionID, binding.MoveCheck, err)
+		}
 	}
 }
