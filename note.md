@@ -1,0 +1,1 @@
+The glossary now names a session's launch and its steps: the daemon's run of a session's start, from when its tile shows until its terminal starts. Victor approved the lines (ask a-m5axqe) for the launch-tile plot s-5pj7w8.
