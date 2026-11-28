@@ -2068,3 +2068,23 @@ fn the_homes_own_name_names_the_home_on_its_machine_and_away_from_it() {
         rest(&mut world);
     }
 }
+
+#[test]
+fn with_outposts_the_tips_teach_the_machine_prefix_with_a_machine_attached() {
+    let mut world = open(Setup::default());
+    press(&mut world, Key::Text("?".into()));
+    let moves: Vec<String> = world
+        .screen()
+        .children(Target::key("new-session.tips.moves"))
+        .into_iter()
+        .filter_map(|n| n.name)
+        .collect();
+    assert!(
+        moves.contains(
+            &"name: starts on another machine, such as ai-sandbox:~/projects. A recent starts on its own machine."
+                .to_owned()
+        ),
+        "{moves:?}"
+    );
+    assert_eq!(field(&world), "");
+}

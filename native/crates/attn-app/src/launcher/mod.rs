@@ -31,6 +31,10 @@ pub(crate) use address::{
 pub(crate) use view::{age, age_column, framed, machine_tag, quiet};
 
 const OUTPOSTS_ENABLED: &str = "outposts_enabled";
+/// Whether the user put the launcher's tips away: `dismissed`, or empty once `?` or the
+/// palette brought them back.
+pub(crate) const TIPS_PREF: &str = "attn.launcher.tips_dismissed";
+const TIPS_DISMISSED: &str = "dismissed";
 /// How often the launcher redraws while it waits on an outpost's listing, so the time it has
 /// waited counts up.
 const ASKING_TICK: f64 = 0.1;
@@ -1517,6 +1521,10 @@ pub(crate) fn on_key(state: &mut State, which: Which, ev: &KeyEvent, tx: &mut Tx
     if agent_key(state, which, ev, tx) {
         return true;
     }
+    if toggles_tips(state.window.launching.launcher(which), &ev.key) {
+        keep_tips(!tips_shown());
+        return true;
+    }
     let accel = |spec: &str| {
         Chord::parse(spec)
             .expect("a launcher chord parses")
@@ -1590,6 +1598,46 @@ pub(crate) fn on_key(state: &mut State, which: Which, ev: &KeyEvent, tx: &mut Tx
         }
         _ => false,
     }
+}
+
+/// Whether the launcher's tips show above its field.
+pub(crate) fn tips_shown() -> bool {
+    crate::frame::pref_string(TIPS_PREF).as_deref() != Some(TIPS_DISMISSED)
+}
+
+fn keep_tips(shown: bool) {
+    crate::frame::set_pref_string(TIPS_PREF, if shown { "" } else { TIPS_DISMISSED });
+}
+
+/// `?` shows or hides the tips while the field it would type into is empty, so a `?` typed
+/// into a path or a name reaches the field.
+fn toggles_tips(launcher: Option<&Launcher>, key: &Key) -> bool {
+    let Some(launcher) = launcher else {
+        return false;
+    };
+    let field = match &launcher.place {
+        Some(place) => &place.branch,
+        None => &launcher.query,
+    };
+    matches!(key, Key::Text(t) if t == "?") && launcher.choosing.is_none() && field.text.is_empty()
+}
+
+/// Got it or ×: the tips stay away, across restarts, until `?` or the palette brings them back.
+pub(crate) fn dismiss_tips(_: &mut State) {
+    keep_tips(false);
+}
+
+/// The palette's Launcher tips: the tips show again, in the launcher ⌘N opens or focuses.
+/// Returns false while Launcher 2.0 is off.
+pub(crate) fn show_tips(state: &mut State, tx: &mut Tx) -> bool {
+    if !crate::picker::launcher_2(&state.facts.settings) {
+        return false;
+    }
+    keep_tips(true);
+    if state.window.launching.launcher(Which::Dialog).is_none() {
+        crate::picker::new_session(state, Direction::Vertical, None, tx);
+    }
+    true
 }
 
 /// Escape: a start under way stays, unless its outpost stopped answering, when it finishes in

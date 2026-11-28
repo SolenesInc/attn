@@ -1,7 +1,8 @@
-use attn_ui::blocks::{Block, Inline, Notice, Prose, Status};
+use attn_ui::blocks::{Block, Card, Inline, Notice, Prose, Stack, Status};
 use attn_ui::finder::{self, FinderSize, Hint};
 use attn_ui::system::{
-    DotShape, DotSize, GroupHead, IconSize, ListRow, Part, Said, Tone, Type, dot, icon, tag, words,
+    Button, DotShape, DotSize, GroupHead, IconSize, ListRow, Part, Said, Size, Tone, Type, dot,
+    icon, icon_button, keycaps_width, tag, words,
 };
 use attn_ui::{Tokens, icon};
 use rune::{El, Platform, Span, Tx, col, row};
@@ -31,6 +32,17 @@ fn combo(spec: &str) -> String {
         "+"
     };
     keycaps(spec).join(joint)
+}
+
+/// `key` after the platform's command modifier, as the footer writes it: `⌘Enter` on a Mac,
+/// `Ctrl+Enter` elsewhere.
+fn accel(key: &str) -> String {
+    let modifier = if Platform::current() == Platform::Mac {
+        "⌘"
+    } else {
+        "Ctrl+"
+    };
+    format!("{modifier}{key}")
 }
 
 /// The launcher in the box the dialog and the empty desktop show it in.
@@ -66,6 +78,9 @@ fn frame(state: &State, launcher: &Launcher, t: &Tokens) -> El {
                 .choosing
                 .is_none()
                 .then(|| controls(state, launcher, terminal, t)),
+        )
+        .children(
+            (launcher.choosing.is_none() && super::tips_shown()).then(|| tips(state, launcher, t)),
         )
         .child(header(state, launcher, terminal, t))
         .child(body)
@@ -126,6 +141,120 @@ fn progress(state: &State, launcher: &Launcher, t: &Tokens) -> Block {
     } else {
         Status::new(key, message, true).build(t)
     }
+}
+
+/// The card over the field that teaches the launcher's moves, until Got it, × or `?` puts it
+/// away.
+fn tips(state: &State, launcher: &Launcher, t: &Tokens) -> El {
+    let which = launcher.which;
+    let w = which.key();
+    let harnesses = crate::picker::numbered(&launcher.agents(state), state.facts.harnesses_loaded)
+        .len()
+        .min(9);
+    let mut moves: Vec<(Vec<String>, String)> = vec![
+        (
+            vec!["type".to_owned()],
+            "a recent project's name, or any path. ~/ browses folders.".to_owned(),
+        ),
+        (
+            vec!["Tab".to_owned()],
+            "on a repository, chooses where: a new worktree, the main checkout, or one you already have.".to_owned(),
+        ),
+    ];
+    let outposts = outposts(state);
+    if let Some(outpost) = outposts.first() {
+        let name = machine_name(&offered(state, outposts), Some(&outpost.id));
+        moves.push((
+            vec!["name:".to_owned()],
+            format!("starts on another machine, such as {name}:~/projects. A recent starts on its own machine."),
+        ));
+    }
+    moves.push((
+        (1..=harnesses)
+            .map(|n| combo(&format!("alt+{n}")))
+            .chain([combo("alt+t")])
+            .collect(),
+        format!(
+            "switch the harness. {} opens a plain terminal there instead.",
+            accel("Enter")
+        ),
+    ));
+    let caps_w = moves
+        .iter()
+        .map(|(caps, _)| keycaps_width(caps.iter().map(String::as_str)))
+        .fold(0.0, f32::max);
+    let listed = Stack::tight()
+        .key(format!("{w}.tips.moves"))
+        .role("list")
+        .label("Launcher moves")
+        .children(moves.into_iter().enumerate().map(|(i, (caps, said))| {
+            Inline::top()
+                .key(format!("{w}.tips.move.{i}"))
+                .role("listitem")
+                .label(format!("{} {said}", caps.join(" ")))
+                .child(
+                    row()
+                        .w(caps_w)
+                        .justify_end()
+                        .child(attn_ui::system::keycaps(caps, t))
+                        .a11y_hidden(),
+                )
+                .child(
+                    words(said, Type::Small, t.text_secondary)
+                        .wrap()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .a11y_hidden(),
+                )
+        }));
+    let close = icon_button(
+        format!("{w}.tips.close"),
+        "Hide the launcher tips",
+        attn_ui::glyph::TIMES,
+        IconSize::Regular,
+    )
+    .size(Size::Compact)
+    .help("Hide the launcher tips")
+    .on_press(super::dismiss_tips)
+    .build(t);
+    let got_it = Button::new("Got it")
+        .size(Size::Compact)
+        .on_press(super::dismiss_tips)
+        .build(t)
+        .key(format!("{w}.tips.got-it"));
+    let card = Card::new(format!("{w}.tips"))
+        .push(
+            Inline::top()
+                .child(
+                    words("One box starts everything", Type::Name, t.text_primary)
+                        .key(format!("{w}.tips.title"))
+                        .role("heading")
+                        .wrap()
+                        .grow(1.0)
+                        .min_w(0.0),
+                )
+                .child(El::from(close)),
+        )
+        .push(listed)
+        .push(
+            Inline::top()
+                .items_center()
+                .child(
+                    words(
+                        "? in an empty field shows or hides these tips",
+                        Type::Small,
+                        t.text_tertiary,
+                    )
+                    .wrap()
+                    .grow(1.0)
+                    .min_w(0.0),
+                )
+                .child(El::from(got_it)),
+        )
+        .build(t)
+        .role("group")
+        .label("Launcher tips");
+    finder::notices(vec![Block::custom(format!("{w}.tips.slot"), card)])
 }
 
 fn header(state: &State, launcher: &Launcher, terminal: bool, t: &Tokens) -> El {
@@ -659,14 +788,6 @@ fn where_row(
 }
 
 fn hints(state: &State, launcher: &Launcher, terminal: bool, t: &Tokens) -> El {
-    let accel = |key: &str| {
-        let modifier = if Platform::current() == Platform::Mac {
-            "⌘"
-        } else {
-            "Ctrl+"
-        };
-        format!("{modifier}{key}")
-    };
     let mut hints: Vec<Hint> = Vec::new();
     if launcher.stalled(state).is_some() {
         hints.push(Hint::keys("", "Esc", " keep waiting in the background").at_end());
@@ -731,6 +852,9 @@ fn hints(state: &State, launcher: &Launcher, terminal: bool, t: &Tokens) -> El {
             && matches!(place.highlighted(), Some(WhereRow::Existing { .. }))
         {
             hints.push(Hint::keys("", &accel("⌫"), " delete"));
+        }
+        if !super::tips_shown() {
+            hints.push(Hint::keys("", "?", " tips"));
         }
         hints
             .push(Hint::keys("", "Esc", if place.is_some() { " back" } else { " close" }).at_end());

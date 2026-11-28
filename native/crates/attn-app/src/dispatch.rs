@@ -94,6 +94,11 @@ pub(crate) fn run(state: &mut State, action: Action, tx: &mut Tx) -> Outcome {
         }
         Action::CreateDesktop => crate::desktop::create_desktop(state, tx),
         Action::OpenWhatsNew => crate::whats_new::open(state, tx),
+        Action::OpenLauncherTips => {
+            if !crate::launcher::show_tips(state, tx) {
+                return Outcome::Unavailable;
+            }
+        }
         Action::NotebookOpenTile => crate::notebook::open_tile(state, tx),
         Action::ShowView { view } => crate::home::show_tile(state, view, tx),
         Action::OpenInEditor { session } => crate::editor::open_session(state, &session, tx),

@@ -1,9 +1,11 @@
 //! Launcher 2.0, which ⌘N and an empty desktop show while `new_session_launcher_enabled` is on.
 
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use attn_app::whats_new::{BANNER_PREF, RELEASE, SEEN_PREF};
 use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{
     BrowseDirectoryResultMessage, CreateWorktreeResultMessage, DelegationPreferences,
@@ -14,6 +16,7 @@ use attn_protocol::{
     SettingsUpdatedMessage, SpawnResultMessage, Worktree,
 };
 use attn_testkit::{Answer, Daemon, Driver, Target, World, key_event, message};
+use rune::prefs::Prefs;
 use rune::{Chord, Key, KeyEvent, Mods};
 use serde_json::Value;
 
@@ -2378,5 +2381,213 @@ fn shows_whole_in_its_band(world: &World, launcher: bool, agent: &str) {
     assert!(
         inside(shown, band),
         "launcher {launcher}: {agent} {shown:?} shows whole in its band {band:?}"
+    );
+}
+
+const TIPS: &str = "new-session.tips";
+
+/// A prefs file for someone who met this release's tour and its banner, and never Launcher
+/// 2.0's tips.
+fn before_tips(dir: &Path) -> PathBuf {
+    let path = dir.join("prefs.json");
+    let mut prefs = Prefs::at(&path);
+    for key in [SEEN_PREF, BANNER_PREF] {
+        prefs.set(key, &RELEASE.to_owned()).unwrap();
+    }
+    path
+}
+
+/// The app on the prefs file at `path`, with ⌘N pressed over a desktop with one agent.
+fn open_on(path: &Path) -> World {
+    let mut world = World::start_with_prefs(
+        machine(
+            &[REPO],
+            shop("origin/main"),
+            &settings("main"),
+            vec![desktop("d1", "Desktop 1", vec![pane("d1", "p1")])],
+        ),
+        Prefs::at(path),
+    );
+    world.open_desktop();
+    press_action(&mut world, &Action::SessionNew);
+    world
+}
+
+fn tips_show(world: &World) -> bool {
+    world.screen().find(Target::key(TIPS)).is_some()
+}
+
+fn moves(world: &World) -> Vec<String> {
+    world
+        .screen()
+        .children(Target::key("new-session.tips.moves"))
+        .into_iter()
+        .filter_map(|n| n.name)
+        .collect()
+}
+
+/// `daemon`, answering the palette's history reads with none.
+fn with_history(daemon: Daemon) -> Daemon {
+    daemon.on("get_command_usage", |r| super::palette::history(r, vec![]));
+    daemon
+}
+
+fn run_from_palette(world: &mut World, command: &str) {
+    press_action(world, &Action::UiCommandPalette);
+    world.gesture(|app| app.type_text(command));
+    press(world, Key::Enter);
+}
+
+#[test]
+fn the_tips_show_on_the_first_opening_and_got_it_puts_them_away_across_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = before_tips(dir.path());
+    let mut world = open_on(&path);
+    assert!(tips_show(&world), "no tips:\n{}", world.screen());
+    let taught = moves(&world);
+    assert_eq!(taught.len(), 3, "{taught:?}");
+    assert!(taught[0].starts_with("type "), "{taught:?}");
+    assert!(taught[1].starts_with("Tab "), "{taught:?}");
+    let harness_keys: Vec<&str> = taught[2].split(' ').take(3).collect();
+    assert!(
+        harness_keys.len() == 3
+            && ["1", "2", "T"]
+                .iter()
+                .zip(&harness_keys)
+                .all(|(key, cap)| cap.ends_with(key)),
+        "the harness keys lead their move: {taught:?}"
+    );
+    assert!(!hints(&world).contains("? tips"), "{}", hints(&world));
+
+    world.gesture(|app| app.click(Target::key("new-session.tips.got-it")));
+    assert!(!tips_show(&world));
+    assert!(hints(&world).contains("? tips"), "{}", hints(&world));
+    assert!(
+        world
+            .screen()
+            .get(Target::key("new-session.path.field"))
+            .is("focused")
+    );
+    letter(&mut world, "s");
+    assert_eq!(
+        field(&world, "new-session"),
+        "s",
+        "the field keeps the keyboard"
+    );
+    drop(world);
+
+    let world = open_on(&path);
+    assert!(!tips_show(&world), "the tips came back after a restart");
+    assert!(hints(&world).contains("? tips"), "{}", hints(&world));
+}
+
+#[test]
+fn a_question_mark_in_an_empty_field_brings_the_tips_back_for_good_and_hides_them_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = before_tips(dir.path());
+    let mut world = open_on(&path);
+    world.gesture(|app| app.click(Target::key("new-session.tips.close")));
+    assert!(!tips_show(&world));
+
+    letter(&mut world, "?");
+    assert!(tips_show(&world));
+    assert_eq!(field(&world, "new-session"), "");
+    drop(world);
+
+    let mut world = open_on(&path);
+    assert!(
+        tips_show(&world),
+        "? brought the tips back for later openings too"
+    );
+    letter(&mut world, "?");
+    assert!(!tips_show(&world));
+    assert_eq!(field(&world, "new-session"), "");
+
+    open_where(&mut world);
+    letter(&mut world, "?");
+    assert!(tips_show(&world), "? in an empty worktree name");
+    for key in ["x", "?"] {
+        letter(&mut world, key);
+    }
+    assert_eq!(field(&world, "new-session"), "x?");
+    assert!(tips_show(&world));
+}
+
+#[test]
+fn a_question_mark_and_enter_in_a_typed_path_reach_the_field_while_the_tips_show() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = before_tips(dir.path());
+    let mut world = open_on(&path);
+    for key in ["~", "/", "a", "?", "b"] {
+        letter(&mut world, key);
+    }
+    assert_eq!(field(&world, "new-session"), "~/a?b");
+    assert!(tips_show(&world));
+
+    type_path(&mut world, "new-session", "~/projects/what?");
+    press(&mut world, Key::Enter);
+    assert_eq!(
+        launched(&world),
+        [("/home/me/projects/what?".to_owned(), "claude".to_owned())]
+    );
+    assert!(!dialog_open(&world));
+
+    press_action(&mut world, &Action::SessionNew);
+    assert!(
+        tips_show(&world),
+        "Enter started the agent and left the tips alone"
+    );
+}
+
+#[test]
+fn the_launcher_tips_command_opens_the_launcher_with_its_tips_and_only_launcher_2_offers_it() {
+    let mut world = World::start(with_history(machine(
+        &[REPO],
+        shop("origin/main"),
+        &settings("main"),
+        vec![desktop("d1", "Desktop 1", vec![pane("d1", "p1")])],
+    )));
+    world.open_desktop();
+    press_action(&mut world, &Action::SessionNew);
+    assert!(!tips_show(&world), "someone who put the tips away");
+    press(&mut world, Key::Escape);
+    assert!(!dialog_open(&world));
+
+    run_from_palette(&mut world, "Launcher tips");
+    assert!(dialog_open(&world), "{}", world.screen());
+    assert!(tips_show(&world));
+    assert!(
+        world
+            .screen()
+            .get(Target::key("new-session.path.field"))
+            .is("focused")
+    );
+
+    let mut empty = on_empty_desktop(&settings("main"));
+    empty
+        .daemon
+        .on("get_command_usage", |r| super::palette::history(r, vec![]));
+    assert!(empty.screen().find(Target::key("launcher.tips")).is_none());
+    run_from_palette(&mut empty, "Launcher tips");
+    assert!(
+        !dialog_open(&empty),
+        "the empty desktop's launcher shows them"
+    );
+    assert!(empty.screen().find(Target::key("launcher.tips")).is_some());
+    assert!(launcher_focused(&empty));
+
+    let mut classic = World::start(with_history(machine(
+        &[REPO],
+        shop("origin/main"),
+        &[],
+        vec![desktop("d1", "Desktop 1", vec![pane("d1", "p1")])],
+    )));
+    classic.open_desktop();
+    press_action(&mut classic, &Action::UiCommandPalette);
+    classic.gesture(|app| app.type_text("Launcher"));
+    let offered = super::palette::titles(&classic);
+    assert!(
+        !offered.is_empty() && !offered.contains(&"Launcher tips".to_owned()),
+        "{offered:?}"
     );
 }

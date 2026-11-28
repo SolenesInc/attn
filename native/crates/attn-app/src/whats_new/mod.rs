@@ -21,8 +21,8 @@ pub const SEEN_PREF: &str = "attn.whats_new.last_seen";
 /// The release whose Home banner the user dismissed.
 pub const BANNER_PREF: &str = "attn.whats_new.banner_dismissed";
 
-/// App settings that live in memory, for someone who already met this release's tour and
-/// dismissed its Home banner.
+/// App settings that live in memory, for someone who already met this release's tour,
+/// dismissed its Home banner and put Launcher 2.0's tips away.
 pub fn seen_prefs() -> rune::prefs::Prefs {
     let mut prefs = rune::prefs::Prefs::memory();
     for key in [SEEN_PREF, BANNER_PREF] {
@@ -30,6 +30,9 @@ pub fn seen_prefs() -> rune::prefs::Prefs {
             .set(key, &RELEASE.to_owned())
             .expect("memory prefs keep every value");
     }
+    prefs
+        .set(crate::launcher::TIPS_PREF, &"dismissed".to_owned())
+        .expect("memory prefs keep every value");
     prefs
 }
 

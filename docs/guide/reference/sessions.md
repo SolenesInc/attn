@@ -35,6 +35,11 @@ Linux) opens it with a shell picked.
   of starting an agent.
 - Esc goes back a step, or closes the launcher.
 
+The first time the launcher opens, a card over the field lists its moves,
+including the keys that switch the harness. Got it or × puts it away for good,
+and the footer then shows **? tips**. ? in an empty field, or **Launcher tips**
+in the command palette, brings it back, and ? in an empty field hides it again.
+
 With an outpost added, the same dialog starts agents on any machine. [Start on an
 outpost from the launcher](using-outposts.md#start-on-an-outpost-from-the-launcher)
 covers machine paths and what happens when a machine is unreachable.

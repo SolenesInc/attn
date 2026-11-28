@@ -33,6 +33,11 @@ const LAUNCHER_2: &str = "new_session_launcher_enabled";
 pub(crate) const NO_DESKTOP: &str =
     "No desktop is open yet; choose a profile before starting an agent.";
 
+/// Whether ⌘N and an empty desktop show Launcher 2.0 instead of the classic picker.
+pub(crate) fn launcher_2(settings: &std::collections::BTreeMap<String, String>) -> bool {
+    crate::setting::on(settings, LAUNCHER_2)
+}
+
 /// Where a new pane goes beside the one it starts from.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Direction {
@@ -82,7 +87,7 @@ impl Opened {
         agent: Option<&str>,
         state: &State,
     ) -> Opened {
-        if crate::setting::on(&state.facts.settings, LAUNCHER_2) {
+        if launcher_2(&state.facts.settings) {
             Opened::Launcher(Box::new(crate::launcher::Launcher::open(
                 which, desktop, anchor, direction, agent, state,
             )))
@@ -1332,7 +1337,7 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) -> bool {
             crate::desktop::holds_nothing(d) && state.window.view == crate::shell::View::Desktop
         })
         .map(|d| d.id.clone());
-    let wants_launcher = crate::setting::on(&facts.settings, LAUNCHER_2);
+    let wants_launcher = launcher_2(&facts.settings);
     let launching = &mut state.window.launching;
     let before = launching.kept();
     if launching.inline.as_ref().is_some_and(|p| {
