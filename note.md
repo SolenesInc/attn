@@ -1,0 +1,1 @@
+The join-and-leave stack test now closes a Claude session instead of a shell before reading the machine's closed ledger, since closed shells left the Sessions ledger in 2fffcdd75. Test-only; main was red on it.
