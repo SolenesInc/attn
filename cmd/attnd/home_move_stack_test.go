@@ -866,6 +866,7 @@ func TestAFailedChecksFixIsTypedInAShellOnTheTargetThatTheCheckHoldsUntilItPasse
 	pair.SSH.Route("oldhome", home)
 	healthyMachine(t, home)
 	healthyMachine(t, outpost)
+	settled := home.PassesOf(pausepoint.MoveCheckTerminalsSettled)
 	pair.Start()
 	requireStdout(t, home.Attn("settings", "set", "remote_home_enabled", "true"))
 	awaitMachineNotebook(t, pair.App, pair.Host, protocol.OutpostNotebookStateInSync)
@@ -877,7 +878,9 @@ func TestAFailedChecksFixIsTypedInAShellOnTheTargetThatTheCheckHoldsUntilItPasse
 		}
 	}
 	check := func() protocol.HomeMove {
-		return homeMoveJSON(t, home, "move", "outpost", "--via", "oldhome", "--check")
+		move := homeMoveJSON(t, home, "move", "outpost", "--via", "oldhome", "--check")
+		<-settled
+		return move
 	}
 	account, err := user.Current()
 	if err != nil {
