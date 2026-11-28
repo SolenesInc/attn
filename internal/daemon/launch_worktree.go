@@ -8,21 +8,26 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/victorarias/attn/internal/crashpoint"
 	"github.com/victorarias/attn/internal/git"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/store"
 )
 
 // launchWorktree is a worktree launch's progress, stored with the launch so a retry or a resume
 // goes on from where the last run stopped: what the repository and worktree steps found, and the
 // hook handlers and providers fixed when the launch started.
 type launchWorktree struct {
-	MainRepo     string   `json:"main_repo,omitempty"`
-	StartingFrom string   `json:"starting_from,omitempty"`
-	Planned      string   `json:"planned,omitempty"`
-	Path         string   `json:"path,omitempty"`
-	Branch       string   `json:"branch,omitempty"`
+	MainRepo     string `json:"main_repo,omitempty"`
+	StartingFrom string `json:"starting_from,omitempty"`
+	Planned      string `json:"planned,omitempty"`
+	Path         string `json:"path,omitempty"`
+	Branch       string `json:"branch,omitempty"`
+	// BranchMadeAt is the commit the branch started at when this launch made the branch; empty
+	// when the branch was there before.
+	BranchMadeAt string   `json:"branch_made_at,omitempty"`
 	BeforeCreate []string `json:"before_create,omitempty"`
 	Providers    []string `json:"providers,omitempty"`
 	AfterCreate  []string `json:"after_create,omitempty"`
@@ -197,8 +202,12 @@ func (d *Daemon) makeLaunchWorktree(ctx context.Context, req *spawnRequest) erro
 		if err := d.recordLaunchProgress(req); err != nil {
 			return err
 		}
+		branchWasThere := d.branchCommit(ctx, r.mainRepo, r.localBranch()) != ""
 		if path, _, err = d.makeWorktree(ctx, req.protection, r); err != nil {
 			return err
+		}
+		if !branchWasThere {
+			req.worktree.BranchMadeAt = d.branchCommit(ctx, r.mainRepo, r.localBranch())
 		}
 		crashpoint.At(crashLaunchWorktreeMade)
 	}
@@ -261,6 +270,68 @@ func (d *Daemon) launchInWorktree(req *spawnRequest, path, branch string) error 
 		}
 	}
 	return d.recordLaunchProgress(req)
+}
+
+// branchCommit answers the commit `branch` points at in `repo`, or nothing when it has none.
+func (d *Daemon) branchCommit(ctx context.Context, repo, branch string) string {
+	commit, err := gitValue(ctx, d.gitExecution(), gitTask{Kind: gitTaskWorktreeObserve, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) (string, error) {
+		return client.ResolveCommit(ctx, repo, "refs/heads/"+branch)
+	})
+	if err != nil {
+		return ""
+	}
+	return commit
+}
+
+// removeDroppedLaunchWorktree removes the worktree a launch made when the launch is dropped before
+// its terminal started, so a later start of the same branch makes it afresh. A worktree this
+// session does not own, or another session is in, stays. The branch goes with it only when the
+// launch made the branch and nothing has moved it since. A worktree on an outpost stays.
+func (d *Daemon) removeDroppedLaunchWorktree(id protocol.SessionID, worktree *launchWorktree, host string) {
+	if worktree == nil || worktree.Path == "" {
+		return
+	}
+	path := worktree.Path
+	if host != "" {
+		d.logf("launch %s: kept the worktree %s on %s that the dropped launch made", id, path, host)
+		return
+	}
+	if err := d.verifyDelegationWorktreeOwner(path, string(id)); err != nil {
+		d.logf("launch %s: kept the worktree %s: %v", id, path, err)
+		return
+	}
+	if d.anotherSessionIn(path, id) {
+		d.logf("launch %s: kept the worktree %s, where another session runs", id, path)
+		return
+	}
+	err := d.worktreeMaintenance.ProtectFromAutomaticCleanup(d.life.Context(), func(protection foregroundCleanupProtection) error {
+		wt := &store.Worktree{Path: path, MainRepo: worktree.MainRepo}
+		if worktree.BranchMadeAt != "" && d.branchCommit(protection.Context(), worktree.MainRepo, worktree.Branch) == worktree.BranchMadeAt {
+			wt.Branch = worktree.Branch
+		} else if worktree.Branch != "" {
+			d.logf("launch %s: kept the branch %s, which the launch did not make or which moved since", id, worktree.Branch)
+		}
+		opts := deleteWorktreeOptions{Force: true, RemovalAction: "removed", RemovalReason: "its launch was dropped before its session started"}
+		if failure := d.removeWorktreeCheckout(protection, wt, opts); failure != nil {
+			return failure.err
+		}
+		d.recordWorktreeRemoval(wt, opts, time.Now())
+		return nil
+	})
+	if err != nil {
+		d.logf("launch %s: remove the worktree %s it made: %v", id, path, err)
+	}
+}
+
+func (d *Daemon) anotherSessionIn(path string, id protocol.SessionID) bool {
+	here := localMachine()
+	wanted := here.normalize(path)
+	for _, session := range d.store.List("") {
+		if session.ID != id && d.sessionPlace(session.ID).SameAs(here) && here.normalize(session.Directory).AtOrBelow(wanted) {
+			return true
+		}
+	}
+	return false
 }
 
 func (d *Daemon) recordLaunchProgress(req *spawnRequest) error {

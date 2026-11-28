@@ -296,7 +296,11 @@ func (d *Daemon) failLaunch(ctx context.Context, req *spawnRequest, index int, f
 	id := req.msg.ID
 	d.markLaunchStep(req, index, protocol.LaunchStepStateFailed, failure)
 	rejection := &spawnRejection{err: failure}
-	if !req.launch.recorded || ctx.Err() != nil && d.launchRuns.closing(id) {
+	if !req.launch.recorded {
+		d.removeDroppedLaunchWorktree(id, req.worktree, protocol.Deref(req.msg.Host))
+		return placementOutcome{}, rejection
+	}
+	if ctx.Err() != nil && d.launchRuns.closing(id) {
 		return placementOutcome{}, rejection
 	}
 	d.keepOrDropFailedLaunch(id, req.policy.userStarted)
@@ -370,14 +374,16 @@ func (d *Daemon) endLaunch(id protocol.SessionID) bool {
 	return true
 }
 
-// dropLaunchSession removes a session whose launch never started its terminal. It was never a
-// running session, so it leaves no ledger row.
+// dropLaunchSession removes a session whose launch never started its terminal, with the worktree
+// its launch made. It was never a running session, so it leaves no ledger row.
 func (d *Daemon) dropLaunchSession(id protocol.SessionID) {
 	unregistered := d.sessionForBroadcast(d.store.Get(id))
+	_, request, _ := d.storedLaunchRequest(id)
 	func() {
 		defer d.announceUnplacement(id)()
 		d.discardSpawnSession(id)
 	}()
+	d.removeDroppedLaunchWorktree(id, request.Worktree, protocol.Deref(request.Spawn.Host))
 	if unregistered != nil {
 		d.publishFact(FactSessionUnregistered, string(id), unregistered)
 	}
