@@ -181,7 +181,8 @@ states, through the session's harness or, for a harness with no classifier,
 Claude Code, on your harness account. The call sends what Attn knows of the
 agent at that moment and at most 4,000 characters of its last message. Attn
 writes the record once it knows what you did next: when you start a run of the
-agent, when its session closes, or 30 minutes after the verdict:
+agent, when you settle its turn, when its session closes, or 30 minutes after
+the verdict:
 
 - `checkpoint` is `stop`, `fact_change`, `elapsed_20m`, `elapsed_60m`,
   `elapsed_4h` or `daemon_start`.
@@ -195,8 +196,9 @@ agent, when its session closes, or 30 minutes after the verdict:
 - `failure` says why the model gave no answer: `headless_tasks_off`,
   `harness` or `unusable_answer`.
 - `latency_ms` is how long the model took to answer, and 0 for a rule.
-- `follow_up` is `typed` when you started a run of the agent within 30 minutes,
-  `closed` when its session closed first, and `nothing` otherwise.
+- `follow_up` says what you did in the 30 minutes after the verdict: `typed`
+  when you started a run of the agent, `settled` when you settled its turn
+  without typing, `closed` when its session closed, and `nothing` otherwise.
 
 The facts, the message and the model's reason stay out of the record. They stay
 on your machine in the decision log, which `attn debug attention` reads.

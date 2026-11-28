@@ -41,6 +41,7 @@ var attentionElapsedSteps = []struct {
 
 const (
 	followUpTyped   = "typed"
+	followUpSettled = "settled"
 	followUpClosed  = "closed"
 	followUpNothing = "nothing"
 	followUpUnknown = "unknown"
@@ -127,6 +128,12 @@ func stoppedWithNoTurn(view sessionmonitor.View, now time.Time) bool {
 	return restingAt(view.State.V.State) && !turn.OpenedAt.After(turn.SettledAt) && !turn.SnoozedUntil.After(now)
 }
 
+func userSettledTurn(before, after sessionmonitor.TurnStamps) bool {
+	owedBefore, owedAfter := before.OpenedAt.After(before.SettledAt), after.OpenedAt.After(after.SettledAt)
+	snoozed := after.SnoozedUntil.After(after.SettledAt)
+	return owedBefore && !owedAfter && !after.AgentAt.Equal(after.SettledAt) && !snoozed
+}
+
 func waitsOnBackground(view sessionmonitor.View) bool {
 	return len(view.BackgroundTasks.V) > 0 || view.State.V.Reason == string(sessionstate.ReasonBackgroundParked)
 }
@@ -160,6 +167,9 @@ func (d *Daemon) observeAttention(session protocol.SessionID, previous, view ses
 	}
 	if view.UserRun.V && !previous.UserRun.V {
 		d.resolveAttentionFollowUps(session, followUpTyped)
+	}
+	if userSettledTurn(previous.Turn.V, view.Turn.V) {
+		d.resolveAttentionFollowUps(session, followUpSettled)
 	}
 	d.observeWait(session, previous, view)
 	d.observeFinished(session, previous, view)
