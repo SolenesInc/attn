@@ -285,8 +285,9 @@ func (d *Daemon) branchCommit(ctx context.Context, repo, branch string) string {
 
 // removeDroppedLaunchWorktree removes the worktree a launch made when the launch is dropped before
 // its terminal started, so a later start of the same branch makes it afresh. A worktree this
-// session does not own, or another session is in, stays. The branch goes with it only when the
-// launch made the branch and nothing has moved it since. A worktree on an outpost stays.
+// session does not own, another session is in, or that holds modified or untracked files, stays
+// with its branch. The branch goes with the worktree only when the launch made the branch and
+// nothing has moved it since. A worktree on an outpost stays.
 func (d *Daemon) removeDroppedLaunchWorktree(id protocol.SessionID, worktree *launchWorktree, host string) {
 	if worktree == nil || worktree.Path == "" {
 		return
@@ -311,14 +312,18 @@ func (d *Daemon) removeDroppedLaunchWorktree(id protocol.SessionID, worktree *la
 		} else if worktree.Branch != "" {
 			d.logf("launch %s: kept the branch %s, which the launch did not make or which moved since", id, worktree.Branch)
 		}
-		opts := deleteWorktreeOptions{Force: true, RemovalAction: "removed", RemovalReason: "its launch was dropped before its session started"}
+		opts := deleteWorktreeOptions{RemovalAction: "removed", RemovalReason: "its launch was dropped before its session started"}
 		if failure := d.removeWorktreeCheckout(protection, wt, opts); failure != nil {
 			return failure.err
 		}
 		d.recordWorktreeRemoval(wt, opts, time.Now())
 		return nil
 	})
-	if err != nil {
+	switch {
+	case err == nil:
+	case d.worktreeHasLocalChanges(path):
+		d.logf("launch %s: kept the worktree %s and its branch, which hold changes: %v", id, path, err)
+	default:
 		d.logf("launch %s: remove the worktree %s it made: %v", id, path, err)
 	}
 }

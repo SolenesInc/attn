@@ -1,6 +1,7 @@
 package daemon_test
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -218,6 +219,54 @@ func TestClosingAFailedWorktreeLaunchLetsTheSameBranchStartAgain(t *testing.T) {
 	}
 	if run := w.Launched(again); run.Cwd != path {
 		t.Errorf("Claude Code started in %s, want %s", run.Cwd, path)
+	}
+}
+
+func TestADroppedWorktreeLaunchKeepsItsWorktreeAndBranchWhenTheWorktreeHoldsChanges(t *testing.T) {
+	for _, drop := range []struct {
+		name       string
+		launchTile bool
+	}{
+		{name: "its start failed with the launch tile off"},
+		{name: "its failed launch tile was closed", launchTile: true},
+	} {
+		t.Run(drop.name, func(t *testing.T) {
+			w := newWorld(t, fakeagent.Claude)
+			app := w.App()
+			if drop.launchTile {
+				setSetting(t, app, "launch_tile_enabled", "true")
+			}
+			repo := newRepo(t, "shop")
+			path := filepath.Join(filepath.Dir(repo), "shop--brisk-heron")
+			deps := connectPlugin(t, w, "deps", "worktree.after_create")
+
+			failed := sendWorktreeSpawn(app, string(fakeagent.Claude), repo, protocol.LaunchWorktree{Branch: "brisk-heron"})
+			hook := deps.expect("worktree.after_create", nil)
+			work := map[string]string{"README.md": "shop, half edited\n", "notes.txt": "not yet added\n"}
+			for name, body := range work {
+				if err := os.WriteFile(filepath.Join(path, name), []byte(body), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			deps.fail(hook, "npm install failed")
+			awaitSpawnResult(app, failed)
+			if drop.launchTile {
+				app.Send(protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: protocol.SessionID(failed)})
+				testworld.Await(app, protocol.EventSessionUnregistered, func(m protocol.SessionUnregisteredMessage) bool { return string(m.Session.ID) == failed })
+			}
+
+			for name, body := range work {
+				if kept, err := os.ReadFile(filepath.Join(path, name)); err != nil || string(kept) != body {
+					t.Errorf("%s in the dropped launch's worktree = %q, %v; want %q kept", name, kept, err, body)
+				}
+			}
+			if branch := strings.TrimSpace(runGit(t, path, "branch", "--show-current")); branch != "brisk-heron" {
+				t.Errorf("the kept worktree at %s is on %q, want brisk-heron", path, branch)
+			}
+			if !strings.Contains(runGit(t, repo, "worktree", "list", "--porcelain"), "worktree "+path+"\n") {
+				t.Errorf("git no longer lists the kept worktree %s", path)
+			}
+		})
 	}
 }
 
