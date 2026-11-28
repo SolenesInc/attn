@@ -1,0 +1,3 @@
+The attention supervisor's `attention_verdict` record now says `follow_up=settled` when the user settles the turn without typing (app, phone, auto-settle). An agent's own `attn turn settle` and a snooze leave the follow-up pending. Once the supervisor is on, this is how a false open shows up.
+
+It also fixes an existing miscount: every notification run after a verdict was recorded as `typed`, because a doorbell run gets its notification label only after it starts. `typed` now means the user's credited run, the same credit as a run record's `started_by=user`, so `typed` data before this landing is inflated by agent-to-agent messages.
