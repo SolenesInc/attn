@@ -151,6 +151,49 @@ func TestRetryAfterAFailedWorktreeHookRunsThatHookAgainAndStartsTheSession(t *te
 	}
 }
 
+func TestRetryAfterAWorktreeProviderFailedPastItsCheckoutTakesTheWorktreeItMade(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app := launchTilesOn(t, w)
+	repo := newRepo(t, "shop")
+	path := filepath.Join(filepath.Dir(repo), "checkouts", "brisk-heron")
+	provider := connectPlugin(t, w, "checkouts", "worktree.create")
+
+	id := sendWorktreeSpawn(app, string(fakeagent.Claude), repo, protocol.LaunchWorktree{Branch: "brisk-heron"})
+	var asked pluginWorktreeCreate
+	call := provider.expect("worktree.create", &asked)
+	runGit(t, repo, "worktree", "add", "-q", "-b", asked.Branch, path, asked.StartingFrom)
+	provider.fail(call, "install the toolchain: disk full")
+	if result := awaitSpawnResult(app, id); result.Success {
+		t.Fatalf("spawn_result = %+v, want the provider's failure", result)
+	}
+
+	requestID := uuid.NewString()
+	app.Send(protocol.RetryLaunchMessage{Cmd: protocol.CmdRetryLaunch, RequestID: requestID, SessionID: protocol.SessionID(id)})
+	provider.answer(provider.expect("worktree.create", nil), pluginWorktreeAnswer{Status: "handled", Path: path, Branch: "brisk-heron"})
+	if retried := testworld.Await(app, protocol.EventRetryLaunchResult, func(r protocol.RetryLaunchResultMessage) bool { return r.RequestID == requestID }); !retried.Success {
+		t.Fatalf("retry_launch = %+v, want the launch to take the worktree the provider made on the first run", retried)
+	}
+	if run := w.Launched(id); run.Cwd != path {
+		t.Errorf("Claude Code started in %s, want the provider's worktree %s", run.Cwd, path)
+	}
+}
+
+func TestAnOwnedCheckoutOfARemoteBranchIsClaimedOnItsLocalBranch(t *testing.T) {
+	w := newWorld(t)
+	app := w.App()
+	repo := newRepo(t, "shop")
+	pluginWorktreeOrigin(t, repo, "feature/remote")
+	path := filepath.Join(filepath.Dir(repo), "shop--feature-remote")
+
+	result := testworld.Request(app, protocol.CreateWorktreeFromBranchMessage{
+		Cmd: protocol.CmdCreateWorktreeFromBranch, MainRepo: repo, Branch: "origin/feature/remote",
+		Owner: &protocol.DelegationWorktreeOwner{Token: uuid.NewString()},
+	}, protocol.EventCreateWorktreeResult, func(protocol.CreateWorktreeResultMessage) bool { return true })
+	if !result.Success || protocol.Deref(result.Path) != path {
+		t.Fatalf("an owned checkout of origin/feature/remote = %s (%s), want it on feature/remote at %s", protocol.Deref(result.Path), protocol.Deref(result.Error), path)
+	}
+}
+
 func TestAWorktreeStepThatRunsPastThirtySecondsCompletes(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app := launchTilesOn(t, w)
@@ -161,7 +204,7 @@ func TestAWorktreeStepThatRunsPastThirtySecondsCompletes(t *testing.T) {
 		id := sendWorktreeSpawn(app, protocol.AgentShellValue, repo, protocol.LaunchWorktree{Branch: "slow-checkout"})
 		var asked pluginWorktreeCreate
 		call := provider.expect("worktree.create", &asked)
-		time.Sleep(45 * time.Second)
+		w.elapse(45 * time.Second)
 		runGit(t, repo, "worktree", "add", "-q", "-b", asked.Branch, path, asked.StartingFrom)
 		provider.answer(call, pluginWorktreeAnswer{Status: "handled", Path: path, Branch: asked.Branch})
 

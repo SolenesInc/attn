@@ -104,32 +104,45 @@ func (d *Daemon) callWorktreeHook(ctx context.Context, handler pluginSurfaceHand
 // runWorktreeHook runs one plugin's handler of a worktree hook surface. A launch fixes its hooks
 // when it starts, so a step that runs after a daemon restart waits for its plugin to connect again.
 func (d *Daemon) runWorktreeHook(ctx context.Context, plugin, surface string, params any) error {
+	handler, err := d.awaitSurfaceHandler(ctx, plugin, surface)
+	if err != nil {
+		return err
+	}
+	return d.callWorktreeHook(ctx, handler, surface, params)
+}
+
+// awaitSurfaceHandler answers plugin's handler of surface, waiting for the plugin to connect while
+// the daemon is still starting its plugins.
+func (d *Daemon) awaitSurfaceHandler(ctx context.Context, plugin, surface string) (pluginSurfaceHandler, error) {
 	for {
 		handler, ok, registered := d.ensurePluginRegistry().surfaceHandler(plugin, surface)
 		if ok {
-			return d.callWorktreeHook(ctx, handler, surface, params)
+			return handler, nil
 		}
 		select {
 		case <-registered:
 		case <-d.pluginStartEnded:
 			if handler, ok, _ = d.ensurePluginRegistry().surfaceHandler(plugin, surface); ok {
-				return d.callWorktreeHook(ctx, handler, surface, params)
+				return handler, nil
 			}
-			return fmt.Errorf("plugin %q is not connected, so its %s hook did not run", plugin, surface)
+			return pluginSurfaceHandler{}, fmt.Errorf("plugin %q is not connected, so its %s did not run", plugin, surface)
 		case <-ctx.Done():
-			return ctx.Err()
+			return pluginSurfaceHandler{}, ctx.Err()
 		}
 	}
 }
 
-func (d *Daemon) dispatchWorktreeCreateProvider(ctx context.Context, mainRepo, branch, startingFrom, requestedPath string) (string, string, bool, error) {
+func (d *Daemon) dispatchWorktreeCreateProvider(ctx context.Context, mainRepo, branch, startingFrom, requestedPath string, acceptsEarlierWorktree bool) (string, string, bool, error) {
 	providers := d.ensurePluginRegistry().handlersForSurface(worktreeCreateProviderSurface)
 	if len(providers) == 0 {
 		return "", "", false, nil
 	}
-	preExisting, err := d.currentWorktreePathSet(ctx, mainRepo)
-	if err != nil {
-		return "", "", false, fmt.Errorf("list worktrees before provider create: %w", err)
+	preExisting := map[string]bool{}
+	if !acceptsEarlierWorktree {
+		var err error
+		if preExisting, err = d.currentWorktreePathSet(ctx, mainRepo); err != nil {
+			return "", "", false, fmt.Errorf("list worktrees before provider create: %w", err)
+		}
 	}
 
 	params := beforeCreateParams(mainRepo, branch, startingFrom, requestedPath)

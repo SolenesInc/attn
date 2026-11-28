@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/victorarias/attn/internal/crashpoint"
 	"github.com/victorarias/attn/internal/git"
@@ -15,13 +16,15 @@ import (
 
 // launchWorktree is a worktree launch's progress, stored with the launch so a retry or a resume
 // goes on from where the last run stopped: what the repository and worktree steps found, and the
-// hook handlers fixed when the launch started.
+// hook handlers and providers fixed when the launch started.
 type launchWorktree struct {
 	MainRepo     string   `json:"main_repo,omitempty"`
 	StartingFrom string   `json:"starting_from,omitempty"`
+	Planned      string   `json:"planned,omitempty"`
 	Path         string   `json:"path,omitempty"`
 	Branch       string   `json:"branch,omitempty"`
 	BeforeCreate []string `json:"before_create,omitempty"`
+	Providers    []string `json:"providers,omitempty"`
 	AfterCreate  []string `json:"after_create,omitempty"`
 }
 
@@ -37,6 +40,7 @@ func (d *Daemon) newLaunchWorktree(req *spawnRequest) *launchWorktree {
 	if protocol.Deref(req.msg.Host) == "" {
 		registry := d.ensurePluginRegistry()
 		progress.BeforeCreate = handlerPlugins(registry.handlersForSurface(worktreeBeforeCreateSurface))
+		progress.Providers = handlerPlugins(registry.handlersForSurface(worktreeCreateProviderSurface))
 		progress.AfterCreate = handlerPlugins(registry.handlersForSurface(worktreeAfterCreateSurface))
 	}
 	return progress
@@ -108,6 +112,7 @@ func worktreeStepLabel(worktree *protocol.LaunchWorktree) string {
 func (req *spawnRequest) worktreeRequest() worktreeRequest {
 	return worktreeRequest{
 		mainRepo: req.worktree.MainRepo, branch: req.msg.Worktree.Branch, startingFrom: req.worktree.StartingFrom, existing: protocol.Deref(req.msg.Worktree.Existing),
+		recovering: req.policy.resumesLaunch,
 	}
 }
 
@@ -171,21 +176,53 @@ func (d *Daemon) readRemoteLaunchRepository(ctx context.Context, req *spawnReque
 // interrupted earlier run made.
 func (d *Daemon) makeLaunchWorktree(ctx context.Context, req *spawnRequest) error {
 	r, owner := req.worktreeRequest(), req.worktreeOwner()
-	path, err := d.adoptOwnedWorktree(ctx, r.mainRepo, r.localBranch(), r.path(), owner)
+	made := req.worktree.Path
+	if made == "" {
+		made = r.path()
+	}
+	path, err := d.adoptOwnedWorktree(ctx, r.mainRepo, r.localBranch(), made, owner)
+	if errors.Is(err, errWorktreeUnclaimed) && made == req.worktree.Planned {
+		path, err = d.finishPlannedWorktree(ctx, req, r)
+	}
 	if err != nil {
 		return err
 	}
-	branch := r.localBranch()
 	if path == "" {
+		for _, provider := range req.worktree.Providers {
+			if _, err := d.awaitSurfaceHandler(ctx, provider, worktreeCreateProviderSurface); err != nil {
+				return err
+			}
+		}
+		req.worktree.Planned = r.path()
+		if err := d.recordLaunchProgress(req); err != nil {
+			return err
+		}
 		if path, _, err = d.makeWorktree(ctx, req.protection, r); err != nil {
 			return err
 		}
-		if branch, err = d.claimWorktree(ctx, path, r.localBranch(), "", owner); err != nil {
-			return err
-		}
+		crashpoint.At(crashLaunchWorktreeMade)
 	}
-	crashpoint.At(crashLaunchWorktreeMade)
+	branch, err := d.claimWorktree(ctx, path, r.localBranch(), "", owner)
+	if err != nil {
+		return err
+	}
 	return d.launchInWorktree(req, path, branch)
+}
+
+// finishPlannedWorktree takes the worktree an earlier run of this launch began at its planned path
+// and was cut short before claiming. No session has run in it, so its checkout is written afresh.
+func (d *Daemon) finishPlannedWorktree(ctx context.Context, req *spawnRequest, r worktreeRequest) (string, error) {
+	path, branch := req.worktree.Planned, r.localBranch()
+	if wt := d.readWorktreeFromGit(ctx, path); wt == nil || strings.TrimSpace(wt.Branch) != branch {
+		return "", fmt.Errorf("the checkout of %s at %s was cut short before git registered it; remove %s and retry", branch, path, path)
+	}
+	if err := d.gitExecution().Run(ctx, gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) error {
+		return client.FinishWorktreeCheckout(ctx, path)
+	}); err != nil {
+		return "", err
+	}
+	d.registerCreatedWorktree(req.protection, r.mainRepo, path, branch)
+	return path, nil
 }
 
 func (d *Daemon) makeRemoteLaunchWorktree(ctx context.Context, req *spawnRequest) error {

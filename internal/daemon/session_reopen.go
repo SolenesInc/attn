@@ -420,7 +420,7 @@ func (d *Daemon) recreateReopenWorktreeProtected(
 		return "", err
 	}
 	createdPath, createdBranch, handled, err := d.dispatchWorktreeCreateProvider(
-		protection.Context(), plan.repository, plan.branch, plan.startingFrom, plan.path,
+		protection.Context(), plan.repository, plan.branch, plan.startingFrom, plan.path, false,
 	)
 	if err != nil {
 		return "", err

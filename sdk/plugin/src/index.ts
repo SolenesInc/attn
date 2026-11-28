@@ -59,24 +59,18 @@ export type WorktreeDeleteParams = {
 
 export type WorktreeDeleteResult = ProviderResult;
 
-/**
- * A hook can run again for the same worktree: a session that starts in a new
- * worktree runs each hook as a step of its launch, and a daemon restart or a
- * Retry runs the step again. Make the hook safe to repeat.
- */
 export type WorktreeBeforeCreateParams = WorktreeCreateParams;
 
-/**
- * A hook can run again for the same worktree: a session that starts in a new
- * worktree runs each hook as a step of its launch, and a daemon restart or a
- * Retry runs the step again. Make the hook safe to repeat.
- */
 export type WorktreeAfterCreateParams = {
   main_repo: string;
   path: string;
   branch: string;
 };
 
+/**
+ * A worktree surface can be asked again about the same worktree, after a daemon
+ * restart or a Retry: see "Hook worktree creation" in the README.
+ */
 export type PluginSurface =
   | "worktree.before_create"
   | "worktree.create"

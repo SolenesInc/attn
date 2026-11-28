@@ -75,6 +75,7 @@ type worktreeRequest struct {
 	startingFrom  string
 	existing      bool
 	requestedPath string
+	recovering    bool
 }
 
 func (r worktreeRequest) localBranch() string {
@@ -128,7 +129,7 @@ func (d *Daemon) createWorktreeWithHooks(protection foregroundCleanupProtection,
 // makeWorktree makes the worktree through the first worktree.create provider that handles it, or
 // else git, and registers it.
 func (d *Daemon) makeWorktree(ctx context.Context, protection foregroundCleanupProtection, r worktreeRequest) (string, string, error) {
-	path, branch, handled, err := d.dispatchWorktreeCreateProvider(ctx, r.mainRepo, r.localBranch(), r.from(), r.requestedPath)
+	path, branch, handled, err := d.dispatchWorktreeCreateProvider(ctx, r.mainRepo, r.localBranch(), r.from(), r.requestedPath, r.recovering)
 	if err != nil {
 		return "", "", err
 	}

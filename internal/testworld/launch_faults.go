@@ -33,6 +33,11 @@ func (w *World) HookWorktreesWithPlug() {
 	w.kit.HookWorktreesWithPlug()
 }
 
+func (w *World) ProvideWorktreesWithPlug() {
+	w.T.Helper()
+	w.kit.ProvideWorktreesWithPlug()
+}
+
 func (w *World) PlugWorktreeHookCalls() []fakeagent.PlugWorktreeHookCall {
 	w.T.Helper()
 	return w.kit.PlugWorktreeHookCalls()

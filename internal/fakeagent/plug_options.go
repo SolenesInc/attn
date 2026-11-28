@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 )
@@ -16,6 +17,7 @@ const (
 	plugRefusalFile     = "refuse-launch"
 	plugWorktreeHooks   = "worktree-hooks"
 	plugWorktreeCalls   = "worktree-hook-calls"
+	plugWorktreeMaker   = "worktree-provider"
 	PlugHelloPause      = "plug-hello"
 )
 
@@ -57,15 +59,53 @@ func (k *Kit) PlugWorktreeHookCalls() []PlugWorktreeHookCall {
 	return calls
 }
 
+// ProvideWorktreesWithPlug makes plug, from its next start, handle worktree.create: it checks the
+// branch out at plug-<branch> beside the repository, or answers the checkout already there.
+func (k *Kit) ProvideWorktreesWithPlug() {
+	k.t.Helper()
+	if err := os.WriteFile(filepath.Join(k.plugDir(), plugWorktreeMaker), nil, 0o644); err != nil {
+		k.t.Fatal(err)
+	}
+}
+
 func (k *Kit) plugDir() string {
 	return filepath.Join(filepath.Dir(k.cfg.Bin), "plugins", plugPluginName)
 }
 
 func plugWorktreeSurfaces() []string {
-	if _, err := os.Stat(filepath.Join(programDir(), plugWorktreeHooks)); err != nil {
-		return nil
+	var surfaces []string
+	if _, err := os.Stat(filepath.Join(programDir(), plugWorktreeHooks)); err == nil {
+		surfaces = append(surfaces, "worktree.before_create", "worktree.after_create")
 	}
-	return []string{"worktree.before_create", "worktree.after_create"}
+	if _, err := os.Stat(filepath.Join(programDir(), plugWorktreeMaker)); err == nil {
+		surfaces = append(surfaces, "worktree.create")
+	}
+	return surfaces
+}
+
+func providePlugWorktree(params json.RawMessage) (any, error) {
+	var asked struct {
+		MainRepo     string `json:"main_repo"`
+		Branch       string `json:"branch"`
+		StartingFrom string `json:"starting_from"`
+	}
+	if err := json.Unmarshal(params, &asked); err != nil {
+		return nil, err
+	}
+	path := filepath.Join(filepath.Dir(asked.MainRepo), "plug-"+asked.Branch)
+	if _, err := os.Stat(path); os.IsNotExist(err) {
+		args := []string{"-C", asked.MainRepo, "worktree", "add", "-q", "-b", asked.Branch, path}
+		if asked.StartingFrom != "" {
+			args = append(args, asked.StartingFrom)
+		}
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			return nil, fmt.Errorf("git worktree add: %v: %s", err, out)
+		}
+	}
+	if err := recordPlugWorktreeHook("worktree.create", params); err != nil {
+		return nil, err
+	}
+	return map[string]string{"status": "handled", "path": path, "branch": asked.Branch}, nil
 }
 
 func recordPlugWorktreeHook(surface string, params json.RawMessage) error {

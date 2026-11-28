@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -61,7 +62,8 @@ func (d *Daemon) createWorktreeHere(ctx context.Context, msg protocol.CreateWork
 }
 
 func (d *Daemon) createWorktreeFromBranchHere(ctx context.Context, msg protocol.CreateWorktreeFromBranchMessage) (protocol.WorktreeCreation, error) {
-	return d.createOwnedWorktree(ctx, msg.MainRepo, msg.Branch, msg.Path, msg.Owner, func(protection foregroundCleanupProtection) (string, error) {
+	branch := worktreeRequest{branch: msg.Branch, existing: true}.localBranch()
+	return d.createOwnedWorktree(ctx, msg.MainRepo, branch, msg.Path, msg.Owner, func(protection foregroundCleanupProtection) (string, error) {
 		return d.doCreateWorktreeFromBranchProtected(protection, &msg)
 	})
 }
@@ -111,6 +113,8 @@ func (d *Daemon) claimWorktree(ctx context.Context, path, branch, requestedPath 
 	return current, d.writeDelegationWorktreeOwner(path, owner.Token)
 }
 
+var errWorktreeUnclaimed = errors.New("ownership cannot be proven")
+
 // adoptOwnedWorktree answers the path of a worktree an interrupted earlier run of the same owner
 // made, or nothing when none is there yet. Any other checkout at the path is refused.
 func (d *Daemon) adoptOwnedWorktree(ctx context.Context, repo, branch, path string, owner *protocol.DelegationWorktreeOwner) (string, error) {
@@ -134,7 +138,7 @@ func (d *Daemon) adoptOwnedWorktree(ctx context.Context, repo, branch, path stri
 		return "", fmt.Errorf("worktree %s already exists; creation cannot be reinterpreted as checkout reuse", path)
 	}
 	if err := d.verifyDelegationWorktreeOwner(path, owner.Token); err != nil {
-		return "", fmt.Errorf("worktree %s appeared while its creation was interrupted; ownership cannot be proven (%v), so it was left untouched", path, err)
+		return "", fmt.Errorf("worktree %s appeared while its creation was interrupted; %w (%v), so it was left untouched", path, errWorktreeUnclaimed, err)
 	}
 	wt := d.readWorktreeFromGit(ctx, path)
 	if wt == nil || strings.TrimSpace(wt.Branch) != branch {

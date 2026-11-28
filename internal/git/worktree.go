@@ -62,6 +62,12 @@ func (c *Client) PruneWorktrees(ctx context.Context, repoDir string) error {
 	return c.NoOutput(ctx, OpWorktree, repoDir, "worktree", "prune")
 }
 
+// FinishWorktreeCheckout writes a worktree's index and files from its HEAD, completing a checkout
+// that was cut short.
+func (c *Client) FinishWorktreeCheckout(ctx context.Context, path string) error {
+	return c.NoOutput(ctx, OpWorktree, path, "reset", "-q", "--hard")
+}
+
 func (c *Client) CreateWorktreeFromPoint(ctx context.Context, repoDir, branch, path, startingFrom string) error {
 	args := []string{"worktree", "add", "-b", branch, CanonicalizePath(path)}
 	if startingFrom != "" {

@@ -24,8 +24,8 @@ func TestAWorktreeLaunchCutShortAfterItsCheckoutAdoptsTheWorktreeAfterTheRestart
 
 	id := sendWorktreeSpawn(app, string(fakeagent.Claude), repo, protocol.LaunchWorktree{Branch: "brisk-heron"})
 	s.AwaitCrash()
-	if _, err := os.Stat(filepath.Join(path, "README.md")); err != nil {
-		t.Fatalf("the crashed launch left no checkout at %s: %v", path, err)
+	if err := os.Remove(filepath.Join(path, "README.md")); err != nil {
+		t.Fatalf("the crashed launch left no checkout at %s to cut short: %v", path, err)
 	}
 	if calls := s.PlugWorktreeHookCalls(); len(calls) != 1 || calls[0].Surface != "worktree.before_create" {
 		t.Fatalf("plug's hooks ran %+v before the crash, want only worktree.before_create", calls)
@@ -46,9 +46,46 @@ func TestAWorktreeLaunchCutShortAfterItsCheckoutAdoptsTheWorktreeAfterTheRestart
 	if run := s.Launched(id); run.Cwd != path {
 		t.Errorf("Claude Code started in %s, want the adopted worktree %s", run.Cwd, path)
 	}
+	if _, err := os.Stat(filepath.Join(path, "README.md")); err != nil {
+		t.Errorf("the resumed launch left the cut-short checkout unfinished: %v", err)
+	}
 	calls := s.PlugWorktreeHookCalls()
 	want := fakeagent.PlugWorktreeHookCall{Surface: "worktree.after_create", MainRepo: repo, Path: path, Branch: "brisk-heron"}
 	if len(calls) != 2 || calls[1] != want {
 		t.Errorf("plug's hooks ran %+v, want the before hook once and then %+v after the restart", calls, want)
+	}
+}
+
+func TestAWorktreeLaunchResumedAfterARestartWaitsForItsProviderAndTakesTheWorktreeItMade(t *testing.T) {
+	t.Parallel()
+	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude, fakeagent.Plug))
+	s.ProvideWorktreesWithPlug()
+	s.StartCrashingAt("launch-worktree-made-crash")
+	app := s.App()
+	setSetting(t, app, "launch_tile_enabled", "true")
+	awaitHarnessOffered(app, "plug")
+	repo := newRepo(t, "shop")
+	path := filepath.Join(filepath.Dir(repo), "plug-brisk-heron")
+
+	id := sendWorktreeSpawn(app, string(fakeagent.Claude), repo, protocol.LaunchWorktree{Branch: "brisk-heron"})
+	s.AwaitCrash()
+
+	hello := s.PauseAt(fakeagent.PlugHelloPause)
+	s.Start()
+	hello.Await()
+	app = s.App()
+	testworld.AwaitSessionFromConnect(app, id, func(x protocol.Session) bool {
+		return strings.HasSuffix(launchShape(x.Launch), " worktree:running terminal:pending")
+	})
+	hello.Release()
+	resumed := testworld.AwaitSession(app, id, func(x protocol.Session) bool { return x.Launch == nil })
+	if resumed.Directory != path {
+		t.Errorf("the resumed session runs in %s, want the worktree plug made at %s", resumed.Directory, path)
+	}
+	if run := s.Launched(id); run.Cwd != path {
+		t.Errorf("Claude Code started in %s, want the worktree plug made at %s", run.Cwd, path)
+	}
+	if calls := s.PlugWorktreeHookCalls(); len(calls) != 2 || calls[0].Surface != "worktree.create" || calls[1].Surface != "worktree.create" {
+		t.Errorf("plug was asked %+v, want worktree.create once before the crash and once after the restart", calls)
 	}
 }

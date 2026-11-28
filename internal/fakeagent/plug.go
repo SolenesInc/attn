@@ -376,6 +376,8 @@ func (p *plugDriver) handleDaemon(_ *rpcPeer, method string, params json.RawMess
 		return okResult{OK: true, Message: "fake plug " + plugVersion + " is ready"}, nil
 	case "worktree.before_create", "worktree.after_create":
 		return struct{}{}, recordPlugWorktreeHook(method, params)
+	case "worktree.create":
+		return providePlugWorktree(params)
 	case "driver.spawn":
 		return p.launchRun(params, false)
 	case "driver.resume":
