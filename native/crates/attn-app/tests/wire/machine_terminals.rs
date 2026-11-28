@@ -324,25 +324,41 @@ fn when_the_home_is_lost_this_machines_terminals_stay_live_and_the_homes_wait() 
 }
 
 #[test]
-fn before_the_home_answers_the_cold_row_leaves_out_a_shell_an_ask_holds() {
+fn before_the_home_answers_the_cold_row_leaves_out_a_shell_an_ask_or_a_move_check_holds() {
     let mut here = laptop_state(
-        vec![shell("here", None), shell("asked", None)],
+        vec![
+            shell("here", None),
+            shell("asked", None),
+            shell("fixing", None),
+        ],
         &[("here", "rl")],
     );
-    here.terminal_bindings
-        .get_or_insert_default()
-        .push(TerminalBinding {
+    here.terminal_bindings.get_or_insert_default().extend([
+        TerminalBinding {
             ask_id: Some("a-1".into()),
             move_check: None,
             session_id: "asked".into(),
             terminal_id: "ra".into(),
-        });
+        },
+        TerminalBinding {
+            ask_id: None,
+            move_check: Some("gh".into()),
+            session_id: "fixing".into(),
+            terminal_id: "rf".into(),
+        },
+    ]);
     let (world, _answering, _dir) = start_cold(home_state(), here);
     assert_eq!(tiles(&world, "rl"), 1, "{}", world.screen());
     assert_eq!(
         tiles(&world, "ra"),
         0,
         "an ask holds that shell, not a tile\n{}",
+        world.screen()
+    );
+    assert_eq!(
+        tiles(&world, "rf"),
+        0,
+        "a move check holds that shell, not a tile\n{}",
         world.screen()
     );
 }
