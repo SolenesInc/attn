@@ -1,0 +1,3 @@
+A failed move check's fix shell now holds the keyboard exactly while it has focus. Rune's new `El::on_focus`, paired with `on_blur`, is the only writer of that hold, which replaces a copy Settings kept in sync by hand. A Tab onto the shell takes the keys at once, a paste right after it reaches the shell (the Settings dialog had no paste handler, so pastes were dropped), and a shell that refused to open while disconnected no longer keeps the keys from the next one.
+
+A move's start also ends a fix shell on a machine the home cannot reach. It closes the session record alone, as removing that machine does, so the moved home no longer inherits an open, bound shell.

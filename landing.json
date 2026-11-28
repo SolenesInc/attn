@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.13.0",
+  "base": "7d891b52d9a1d5a41b9f496f144fd9e82f487202",
+  "head": "2dc91403db5ec54019d326141477e30c20d67bd1",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 207.217,
+    "ranOn": "2dc91403db5ec54019d326141477e30c20d67bd1"
+  },
+  "noMediaReason": "The brief makes wire and stack tests the proof, with no live run; the change shows only a hint string the wire tests assert.",
+  "recordings": []
+}
