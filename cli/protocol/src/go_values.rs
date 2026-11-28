@@ -113,7 +113,6 @@ pub struct Feature {
 
 pub const SETTINGS: &[Setting] = &[
     Setting { key: "asks_enabled", machine: false, default_on: true },
-    Setting { key: "new_session_launcher_enabled", machine: false, default_on: false },
     Setting { key: "garden_v2_enabled", machine: false, default_on: false },
     Setting { key: "outposts_enabled", machine: false, default_on: false },
     Setting { key: "remote_home_enabled", machine: false, default_on: false },
@@ -123,7 +122,6 @@ pub const SETTINGS: &[Setting] = &[
     Setting { key: "agent_tools_enabled", machine: false, default_on: false },
     Setting { key: "sigma_enabled", machine: false, default_on: false },
     Setting { key: "attention_supervisor", machine: false, default_on: false },
-    Setting { key: "launch_tile_enabled", machine: false, default_on: false },
     Setting { key: "views_enabled", machine: false, default_on: false },
     Setting { key: "notebook_sync_state", machine: true, default_on: false },
     Setting { key: "notebook_sync_last_error", machine: true, default_on: false },
@@ -211,7 +209,6 @@ pub const SETTINGS: &[Setting] = &[
 
 pub const FEATURES: &[Feature] = &[
     Feature { key: "asks_enabled", name: "Asks", summary: "Answer agents' questions from one drawer.", note: "", group: "Agents", timing: "Starts with the next agent you open.", stage: "on by default", applies: "New agents", search: "questions answer decisions drawer" },
-    Feature { key: "new_session_launcher_enabled", name: "Launcher 2.0", summary: "Pick a path, repository and worktree for a new agent or terminal in one dialog.", note: "", group: "Interface", timing: "", stage: "experimental", applies: "Now", search: "one-screen one screen new-session new session project path" },
     Feature { key: "garden_v2_enabled", name: "Garden v2", summary: "Organize seeds into curated beds with repository auto-routing, Now/Triage/All lenses, one-line seed pulses, and growing-seed close guards.", note: "", group: "Interface", timing: "", stage: "experimental", applies: "Now", search: "garden v2 beds lens now triage pulse close guard growing seed park wait" },
     Feature { key: "outposts_enabled", name: "Outposts", summary: "Connect this home to attn on other computers.", note: "", group: "Connections", timing: "", stage: "experimental", applies: "Now", search: "remote computers bridge ssh" },
     Feature { key: "remote_home_enabled", name: "Remote home", summary: "Let attn on other computers dial into this home, and let this one dial a home.", note: "", group: "Connections", timing: "", stage: "experimental", applies: "Now", search: "reverse outpost join dial mac home" },
@@ -221,7 +218,6 @@ pub const FEATURES: &[Feature] = &[
     Feature { key: "agent_tools_enabled", name: "Agent tools", summary: "Agents call attn through MCP tools instead of the attn CLI.", note: "", group: "Agents", timing: "Starts with the next agent you open.", stage: "experimental", applies: "New agents", search: "mcp tools seed agent credential" },
     Feature { key: "sigma_enabled", name: "Sigma", summary: "Offer Sigma as a harness for new agents and delegations.", note: "", group: "Agents", timing: "Starts with the next agent you open.", stage: "experimental", applies: "New agents", search: "harness sigma pi server" },
     Feature { key: "attention_supervisor", name: "Attention supervisor", summary: "Open the turn of an agent that stopped quietly but holds a result or waits on something that will never come, after asking the agent or its dispatcher first.", note: "", group: "Agents", timing: "", stage: "experimental", applies: "Now", search: "attention supervisor verdict queue quiet stop open turn judge" },
-    Feature { key: "launch_tile_enabled", name: "Launch tiles", summary: "Place a new session's tile at once and show its start as steps, keeping a failed start until you retry or close it.", note: "", group: "Agents", timing: "", stage: "experimental", applies: "Now", search: "launch tile start steps progress placement retry" },
     Feature { key: "views_enabled", name: "Views", summary: "Make Home a desktop, show attn's brand line, Sessions or Pull requests as tiles on any desktop, from the command palette, and draw view files opened with attn open.", note: "", group: "Interface", timing: "", stage: "experimental", applies: "Now", search: "views tiles sessions pull requests home dashboard" },
 ];
 

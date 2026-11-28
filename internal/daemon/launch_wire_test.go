@@ -12,13 +12,6 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func launchTilesOn(t *testing.T, w *world) *testworld.Peer {
-	t.Helper()
-	app := w.App()
-	setSetting(t, app, "launch_tile_enabled", "true")
-	return app
-}
-
 func sendSpawn(t *testing.T, app *testworld.Peer, h fakeagent.Harness, cwd string) string {
 	t.Helper()
 	if err := os.MkdirAll(cwd, 0o755); err != nil {
@@ -61,7 +54,7 @@ func retryLaunch(app *testworld.Peer, id string) protocol.RetryLaunchResultMessa
 
 func TestALaunchTileSessionIsPlacedWithItsStepsBeforeItsTerminalStarts(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
-	app := launchTilesOn(t, w)
+	app := w.App()
 	held := w.PauseAt(pausepoint.LaunchStepRunning)
 	id := sendSpawn(t, app, fakeagent.Claude, w.Path("shop"))
 	held.Await()
@@ -91,28 +84,9 @@ func TestALaunchTileSessionIsPlacedWithItsStepsBeforeItsTerminalStarts(t *testin
 	w.Launched(id)
 }
 
-func TestWithLaunchTilesOffAStartThatFailsIsNeverShown(t *testing.T) {
-	w := newWorld(t, fakeagent.Plug)
-	app := w.App()
-	awaitHarnessOffered(app, "plug")
-	defer w.RefusePlugLaunches("plug could not start: the model provider is unreachable")()
-	id := sendSpawn(t, app, fakeagent.Plug, w.Path("shop"))
-	if result := awaitSpawnResult(app, id); result.Success || !strings.Contains(protocol.Deref(result.Error), "provider is unreachable") {
-		t.Fatalf("spawn_result = %+v, want the launch failure", result)
-	}
-	for _, frame := range app.Log() {
-		if text := string(frame); strings.Contains(text, protocol.EventSessionRegistered) && strings.Contains(text, id) {
-			t.Errorf("a start that failed with launch tiles off was registered: %s", text)
-		}
-	}
-	if app.Placed(id) {
-		t.Errorf("a start that failed with launch tiles off has a pane")
-	}
-}
-
 func TestAUserStartedLaunchThatFailsKeepsItsSessionUntilRetry(t *testing.T) {
 	w := newWorld(t, fakeagent.Plug)
-	app := launchTilesOn(t, w)
+	app := w.App()
 	awaitHarnessOffered(app, "plug")
 	allow := w.RefusePlugLaunches("plug could not start: the model provider is unreachable")
 	id := sendSpawn(t, app, fakeagent.Plug, w.Path("shop"))
@@ -140,7 +114,7 @@ func TestAUserStartedLaunchThatFailsKeepsItsSessionUntilRetry(t *testing.T) {
 
 func TestRetryLaunchIsRefusedWhileTheLaunchRuns(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
-	app := launchTilesOn(t, w)
+	app := w.App()
 	held := w.PauseAt(pausepoint.LaunchStepRunning)
 	id := sendSpawn(t, app, fakeagent.Claude, w.Path("shop"))
 	held.Await()
@@ -153,7 +127,7 @@ func TestRetryLaunchIsRefusedWhileTheLaunchRuns(t *testing.T) {
 
 func TestClosingAnUnfinishedLaunchLeavesNoSessionAndNoLedgerRow(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
-	app := launchTilesOn(t, w)
+	app := w.App()
 	held := w.PauseAt(pausepoint.LaunchStepRunning)
 	closing := w.PauseAt(pausepoint.LaunchCloseWaiting)
 	id := sendSpawn(t, app, fakeagent.Claude, w.Path("shop"))
@@ -179,7 +153,7 @@ func TestClosingAnUnfinishedLaunchLeavesNoSessionAndNoLedgerRow(t *testing.T) {
 
 func TestAnAttnStartedLaunchThatFailsIsDiscarded(t *testing.T) {
 	w := newWorld(t, fakeagent.Plug)
-	app := launchTilesOn(t, w)
+	app := w.App()
 	awaitHarnessOffered(app, "plug")
 	defer w.RefusePlugLaunches("plug could not start: the model provider is unreachable")()
 	cwd := w.Path("api")

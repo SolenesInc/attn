@@ -41,7 +41,7 @@ func launchLabels(launch *protocol.SessionLaunch) []string {
 
 func TestASpawnWithAWorktreeMakesItInStepsAndStartsTheSessionThere(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
-	app := launchTilesOn(t, w)
+	app := w.App()
 	repo := newRepo(t, "shop")
 	path := filepath.Join(filepath.Dir(repo), "shop--brisk-heron")
 	first := connectPlugin(t, w, "first-setup", "worktree.before_create")
@@ -88,28 +88,9 @@ func TestASpawnWithAWorktreeMakesItInStepsAndStartsTheSessionThere(t *testing.T)
 	}
 }
 
-func TestAWorktreeSpawnWithTheLaunchTileOffStartsTheSessionInTheWorktree(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app := w.App()
-	repo := newRepo(t, "shop")
-	path := filepath.Join(filepath.Dir(repo), "shop--brisk-heron")
-
-	id := sendWorktreeSpawn(app, string(fakeagent.Claude), repo, protocol.LaunchWorktree{Branch: "brisk-heron"})
-	if result := awaitSpawnResult(app, id); !result.Success {
-		t.Fatalf("spawn_result = %+v, want the session started", result)
-	}
-	started := testworld.AwaitSession(app, id, func(s protocol.Session) bool { return s.Directory != "" })
-	if started.Directory != path || started.Label != "shop--brisk-heron" {
-		t.Errorf("the started session is %q in %s, want shop--brisk-heron in its worktree %s", started.Label, started.Directory, path)
-	}
-	if run := w.Launched(id); run.Cwd != path {
-		t.Errorf("Claude Code started in %s, want the new worktree %s", run.Cwd, path)
-	}
-}
-
 func TestRetryAfterAFailedWorktreeHookRunsThatHookAgainAndStartsTheSession(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
-	app := launchTilesOn(t, w)
+	app := w.App()
 	repo := newRepo(t, "shop")
 	path := filepath.Join(filepath.Dir(repo), "shop--brisk-heron")
 	setup := connectPlugin(t, w, "setup", "worktree.before_create")
@@ -154,7 +135,7 @@ func TestRetryAfterAFailedWorktreeHookRunsThatHookAgainAndStartsTheSession(t *te
 
 func TestAFailedWorktreeLaunchShowsTheFolderAndWorktreeItsSpawnAskedFor(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
-	app := launchTilesOn(t, w)
+	app := w.App()
 	repo := newRepo(t, "shop")
 	deps := connectPlugin(t, w, "deps", "worktree.after_create")
 
@@ -176,32 +157,9 @@ func TestAFailedWorktreeLaunchShowsTheFolderAndWorktreeItsSpawnAskedFor(t *testi
 	}
 }
 
-func TestAStartThatFailsAfterMakingItsWorktreeLeavesNoneBehindWithTheLaunchTileOff(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app := w.App()
-	repo := newRepo(t, "shop")
-	path := filepath.Join(filepath.Dir(repo), "shop--brisk-heron")
-	deps := connectPlugin(t, w, "deps", "worktree.after_create")
-
-	failed := sendWorktreeSpawn(app, string(fakeagent.Claude), repo, protocol.LaunchWorktree{Branch: "brisk-heron"})
-	deps.fail(deps.expect("worktree.after_create", nil), "npm install failed")
-	if result := awaitSpawnResult(app, failed); result.Success {
-		t.Fatalf("spawn_result = %+v, want the after hook's failure", result)
-	}
-
-	again := sendWorktreeSpawn(app, string(fakeagent.Claude), repo, protocol.LaunchWorktree{Branch: "brisk-heron"})
-	deps.answer(deps.expect("worktree.after_create", nil), map[string]any{})
-	if result := awaitSpawnResult(app, again); !result.Success {
-		t.Fatalf("starting brisk-heron again = %+v, want it started in a fresh worktree", result)
-	}
-	if run := w.Launched(again); run.Cwd != path {
-		t.Errorf("Claude Code started in %s, want %s", run.Cwd, path)
-	}
-}
-
 func TestClosingAFailedWorktreeLaunchLetsTheSameBranchStartAgain(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
-	app := launchTilesOn(t, w)
+	app := w.App()
 	repo := newRepo(t, "shop")
 	path := filepath.Join(filepath.Dir(repo), "shop--brisk-heron")
 	deps := connectPlugin(t, w, "deps", "worktree.after_create")
@@ -272,7 +230,7 @@ func TestADroppedWorktreeLaunchKeepsItsWorktreeAndBranchWhenTheWorktreeHoldsChan
 
 func TestClosingAFailedWorktreeLaunchKeepsTheWorktreeASessionStartedIn(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
-	app := launchTilesOn(t, w)
+	app := w.App()
 	repo := newRepo(t, "shop")
 	path := filepath.Join(filepath.Dir(repo), "shop--brisk-heron")
 	deps := connectPlugin(t, w, "deps", "worktree.after_create")
@@ -294,7 +252,7 @@ func TestClosingAFailedWorktreeLaunchKeepsTheWorktreeASessionStartedIn(t *testin
 
 func TestRetryAfterAWorktreeProviderFailedPastItsCheckoutTakesTheWorktreeItMade(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
-	app := launchTilesOn(t, w)
+	app := w.App()
 	repo := newRepo(t, "shop")
 	path := filepath.Join(filepath.Dir(repo), "checkouts", "brisk-heron")
 	provider := connectPlugin(t, w, "checkouts", "worktree.create")
@@ -316,6 +274,32 @@ func TestRetryAfterAWorktreeProviderFailedPastItsCheckoutTakesTheWorktreeItMade(
 	}
 	if run := w.Launched(id); run.Cwd != path {
 		t.Errorf("Claude Code started in %s, want the provider's worktree %s", run.Cwd, path)
+	}
+}
+
+func TestASecondCheckoutOfTheSameBranchStartsInItsExistingWorktree(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app := w.App()
+	repo := newRepo(t, "shop")
+	pluginWorktreeOrigin(t, repo, "feature/remote")
+	path := filepath.Join(filepath.Dir(repo), "shop--feature-remote")
+	checkout := protocol.LaunchWorktree{Branch: "origin/feature/remote", Existing: protocol.Ptr(true)}
+
+	first := sendWorktreeSpawn(app, string(fakeagent.Claude), repo, checkout)
+	if result := awaitSpawnResult(app, first); !result.Success {
+		t.Fatalf("the first checkout = %+v, want it started", result)
+	}
+	second := sendWorktreeSpawn(app, string(fakeagent.Claude), repo, checkout)
+	if result := awaitSpawnResult(app, second); !result.Success {
+		t.Fatalf("the second checkout of feature/remote = %+v, want it started in the first one's worktree", result)
+	}
+	if run := w.Launched(second); run.Cwd != path {
+		t.Errorf("the second session started in %s, want the existing worktree %s", run.Cwd, path)
+	}
+	app.Send(protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: protocol.SessionID(second)})
+	testworld.Await(app, protocol.EventSessionUnregistered, func(m protocol.SessionUnregisteredMessage) bool { return string(m.Session.ID) == second })
+	if branch := strings.TrimSpace(runGit(t, path, "branch", "--show-current")); branch != "feature/remote" {
+		t.Errorf("the worktree at %s is on %q after the second session closed, want feature/remote kept for the first", path, branch)
 	}
 }
 
@@ -463,7 +447,7 @@ func TestAnOwnedCreateNeverClaimsACheckoutOnAnotherBranchOrPath(t *testing.T) {
 
 func TestAWorktreeStepThatRunsPastThirtySecondsCompletes(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		app := launchTilesOn(t, w)
+		app := w.App()
 		repo := newRepo(t, "shop")
 		path := filepath.Join(filepath.Dir(repo), "shop--slow-checkout")
 		provider := connectPlugin(t, w, "slow-checkout", "worktree.create")

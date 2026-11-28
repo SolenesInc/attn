@@ -27,7 +27,10 @@ type launchWorktree struct {
 	Branch       string `json:"branch,omitempty"`
 	// BranchMadeAt is the commit the branch started at when this launch made the branch; empty
 	// when the branch was there before.
-	BranchMadeAt string   `json:"branch_made_at,omitempty"`
+	BranchMadeAt string `json:"branch_made_at,omitempty"`
+	// Shared is set when the existing branch asked for already had a worktree: the launch starts
+	// in it, and neither makes a worktree nor runs the worktree hooks.
+	Shared       bool     `json:"shared,omitempty"`
 	BeforeCreate []string `json:"before_create,omitempty"`
 	Providers    []string `json:"providers,omitempty"`
 	AfterCreate  []string `json:"after_create,omitempty"`
@@ -72,23 +75,28 @@ func (d *Daemon) launchWorktreeSteps(req *spawnRequest) []launchStep {
 	}
 	steps := []launchStep{{LaunchStep: protocol.LaunchStep{Kind: protocol.LaunchStepKindRepository, Label: repositoryStepLabel(req)}, run: func(ctx context.Context) error { return d.readLaunchRepository(ctx, req) }}}
 	for _, plugin := range req.worktree.BeforeCreate {
-		steps = append(steps, d.worktreeHookStep(plugin, worktreeBeforeCreateSurface, "Run "+plugin+" before creating the worktree", func() any {
+		steps = append(steps, d.worktreeHookStep(req, plugin, worktreeBeforeCreateSurface, "Run "+plugin+" before creating the worktree", func() any {
 			return req.worktreeRequest().beforeCreate()
 		}))
 	}
 	steps = append(steps, launchStep{LaunchStep: protocol.LaunchStep{Kind: protocol.LaunchStepKindWorktree, Label: worktreeStepLabel(req.msg.Worktree)}, run: func(ctx context.Context) error { return d.makeLaunchWorktree(ctx, req) }})
 	for _, plugin := range req.worktree.AfterCreate {
-		steps = append(steps, d.worktreeHookStep(plugin, worktreeAfterCreateSurface, "Run "+plugin+" after creating the worktree", func() any {
+		steps = append(steps, d.worktreeHookStep(req, plugin, worktreeAfterCreateSurface, "Run "+plugin+" after creating the worktree", func() any {
 			return worktreeAfterCreateHookParams{MainRepo: req.worktree.MainRepo, Path: req.worktree.Path, Branch: req.worktree.Branch}
 		}))
 	}
 	return steps
 }
 
-func (d *Daemon) worktreeHookStep(plugin, surface, label string, params func() any) launchStep {
+func (d *Daemon) worktreeHookStep(req *spawnRequest, plugin, surface, label string, params func() any) launchStep {
 	return launchStep{
 		LaunchStep: protocol.LaunchStep{Kind: protocol.LaunchStepKindWorktreeHook, Label: label},
-		run:        func(ctx context.Context) error { return d.runWorktreeHook(ctx, plugin, surface, params()) },
+		run: func(ctx context.Context) error {
+			if req.worktree.Shared {
+				return nil
+			}
+			return d.runWorktreeHook(ctx, plugin, surface, params())
+		},
 	}
 }
 
@@ -158,7 +166,31 @@ func (d *Daemon) readLaunchRepository(ctx context.Context, req *spawnRequest) er
 		}
 	}
 	req.worktree.MainRepo, req.worktree.StartingFrom = mainRepo, startingFrom
+	if protocol.Deref(asked.Existing) {
+		if err := d.findBranchWorktree(ctx, req); err != nil {
+			return err
+		}
+	}
 	return d.recordLaunchProgress(req)
+}
+
+// findBranchWorktree marks the launch shared when the existing branch it checks out already has a
+// worktree, as a second open of the same pull request finds the first one's.
+func (d *Daemon) findBranchWorktree(ctx context.Context, req *spawnRequest) error {
+	branch := req.worktreeRequest().localBranch()
+	entries, err := gitValue(ctx, d.gitExecution(), gitTask{Kind: gitTaskWorktreeObserve, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) ([]git.WorktreeEntry, error) {
+		return client.ObserveLiveWorktrees(ctx, req.worktree.MainRepo)
+	})
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if strings.TrimSpace(entry.Branch) == branch {
+			req.worktree.Path, req.worktree.Branch, req.worktree.Shared = entry.Path, branch, true
+			return nil
+		}
+	}
+	return nil
 }
 
 func (d *Daemon) readRemoteLaunchRepository(ctx context.Context, req *spawnRequest) error {
@@ -180,6 +212,9 @@ func (d *Daemon) readRemoteLaunchRepository(ctx context.Context, req *spawnReque
 // makeLaunchWorktree makes the launch's worktree, owned by its session, or adopts the one an
 // interrupted earlier run made.
 func (d *Daemon) makeLaunchWorktree(ctx context.Context, req *spawnRequest) error {
+	if req.worktree.Shared {
+		return d.launchInWorktree(req, req.worktree.Path, req.worktree.Branch)
+	}
 	r, owner := req.worktreeRequest(), req.worktreeOwner()
 	made := req.worktree.Path
 	if made == "" {
@@ -289,7 +324,7 @@ func (d *Daemon) branchCommit(ctx context.Context, repo, branch string) string {
 // with its branch. The branch goes with the worktree only when the launch made the branch and
 // nothing has moved it since. A worktree on an outpost stays.
 func (d *Daemon) removeDroppedLaunchWorktree(id protocol.SessionID, worktree *launchWorktree, host string) {
-	if worktree == nil || worktree.Path == "" {
+	if worktree == nil || worktree.Path == "" || worktree.Shared {
 		return
 	}
 	path := worktree.Path

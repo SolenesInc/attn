@@ -274,7 +274,7 @@ model Session {
   conversation_shared_with?: SessionID[]; // The other open sessions whose live process has this session's conversation open while this one's does too. Only for a harness that lets several processes write one conversation (Claude Code), where each process keeps its own history and the transcript splits. Derived at broadcast; absent while one process holds the conversation.
   host?: string;                // The id of the outpost this terminal runs on; absent when it runs on the home's machine. Set once at spawn and never changed.
   attention?: SessionAttention; // The attention supervisor's verdict while attn acts on it: an open verdict while the turn it opened is owed. Absent otherwise; attn state explain prints every session's latest verdict.
-  launch?: SessionLaunch;       // The daemon's run of this session's start, from placement until its terminal starts. Present only while launch_tile_enabled placed the session before its start; absent once the terminal runs. A client does not attach to a session that has a launch.
+  launch?: SessionLaunch;       // The daemon's run of this session's start, from placement until its terminal starts. Present from placement; absent once the terminal runs. A client does not attach to a session that has a launch.
   last_seen: string;            // ISO timestamp, always set
 }
 

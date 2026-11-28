@@ -13,7 +13,6 @@ import (
 	"github.com/victorarias/attn/internal/launchcontract"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/store"
 )
 
@@ -129,7 +128,7 @@ func (d *Daemon) storedLaunchRequest(id protocol.SessionID) (store.SessionLaunch
 }
 
 func (d *Daemon) placesFirst(req *spawnRequest) bool {
-	return d.on(setting.LaunchTileEnabled) && req.existingSession == nil && !req.addsTerminal
+	return req.existingSession == nil && !req.addsTerminal
 }
 
 func (d *Daemon) launchSteps(req *spawnRequest) []launchStep {

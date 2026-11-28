@@ -34,7 +34,7 @@ func phoneLaunchShape(launch *homegateway.HomeGatewayLaunch) string {
 
 func TestAPhoneSeesTheStepALaunchRunsSinceAPI11(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
-	app := launchTilesOn(t, w)
+	app := w.App()
 	setSetting(t, app, "phone_access_enabled", "true")
 	current := connectPhone(t, w, "phone-current", app.SelectedProfile())
 	current.welcomed()
@@ -71,7 +71,7 @@ func TestAPhoneSeesTheStepALaunchRunsSinceAPI11(t *testing.T) {
 
 func TestAPhoneSeesTheStepALaunchFailedAtWithItsError(t *testing.T) {
 	w := newWorld(t, fakeagent.Plug)
-	app := launchTilesOn(t, w)
+	app := w.App()
 	setSetting(t, app, "phone_access_enabled", "true")
 	awaitHarnessOffered(app, "plug")
 	phone := connectPhone(t, w, "phone", app.SelectedProfile())

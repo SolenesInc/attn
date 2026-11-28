@@ -362,8 +362,11 @@ func (p *Peer) Watch(sessionID string) {
 	p.attach(p.Terminal(sessionID))
 }
 
+// AwaitScreen attaches to the session's terminal once its launch has ended, as the app does, and
+// waits for its screen to show text.
 func (p *Peer) AwaitScreen(sessionID, text string) {
 	p.T.Helper()
+	AwaitSessionFromConnect(p, sessionID, func(s protocol.Session) bool { return s.Launch == nil })
 	p.AwaitTerminalScreen(p.Terminal(sessionID), text)
 }
 

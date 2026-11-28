@@ -13,7 +13,6 @@ func TestALaunchCutShortByADaemonCrashResumesAfterTheRestart(t *testing.T) {
 	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	s.StartCrashingAt("launch-step-running-crash")
 	app := s.App()
-	setSetting(t, app, "launch_tile_enabled", "true")
 	id := sendSpawn(t, app, fakeagent.Claude, s.Path("shop"))
 	s.AwaitCrash()
 

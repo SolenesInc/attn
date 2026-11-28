@@ -149,14 +149,17 @@ func (d *Daemon) validateSpawnPrelock(msg *protocol.SpawnSessionMessage, policy 
 	if !isShell && protocol.Deref(msg.Typed) != "" {
 		return nil, &spawnRejection{err: fmt.Errorf("only shells take typed text, not %s", agent)}
 	}
-	if strings.TrimSpace(initialPrompt) != "" {
+	if asked := (harness.Request{InitialPrompt: strings.TrimSpace(initialPrompt) != "", Model: !isShell && strings.TrimSpace(protocol.Deref(msg.Model)) != "", Effort: !isShell && strings.TrimSpace(protocol.Deref(msg.Effort)) != ""}); asked != (harness.Request{}) {
 		h, err := d.harness(agent)
 		if err == nil {
-			err = h.Facts().Accept(harness.Request{InitialPrompt: true})
+			err = h.Facts().Accept(asked)
 		}
 		if err != nil {
 			return nil, &spawnRejection{err: err}
 		}
+	}
+	if conversation := protocol.Deref(msg.ResumeSessionID); conversation != "" && hasPluginDriver && !d.factsOrNone(agent).Options.Resume {
+		return nil, &spawnRejection{err: fmt.Errorf("agent %q cannot pick up conversation %s: its driver does not support resume", agent, conversation)}
 	}
 	profile, err := d.liveLaunchProfile(msg.ProfileID)
 	if err != nil {

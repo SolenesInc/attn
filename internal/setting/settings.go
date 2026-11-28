@@ -11,15 +11,6 @@ var (
 		Since:   "2026-10-18",
 		Search:  "questions answer decisions drawer",
 	})
-	NewSessionLauncherEnabled = feature("new_session_launcher_enabled", "Show the new session launcher: true or false.", Info{
-		Name:    "Launcher 2.0",
-		Summary: "Pick a path, repository and worktree for a new agent or terminal in one dialog.",
-		Group:   Interface,
-		Applies: Now,
-		Stage:   Experimental,
-		Since:   "2026-10-16",
-		Search:  "one-screen one screen new-session new session project path",
-	})
 	GardenV2Enabled = feature("garden_v2_enabled", "Enable Garden v2: curated project beds with repository auto-routing, one-line seed pulses, calm Beds/lenses Garden views, and growing-seed close guards: true or false. Experimental; off by default.", Info{
 		Name:    "Garden v2",
 		Summary: "Organize seeds into curated beds with repository auto-routing, Now/Triage/All lenses, one-line seed pulses, and growing-seed close guards.",
@@ -102,15 +93,6 @@ var (
 		Stage:   Experimental,
 		Since:   "2026-11-28",
 		Search:  "attention supervisor verdict queue quiet stop open turn judge",
-	})
-	LaunchTileEnabled = feature("launch_tile_enabled", "Place a new session's tile the moment it starts, and run its start as steps recorded on the session: true or false. Experimental; off by default.", Info{
-		Name:    "Launch tiles",
-		Summary: "Place a new session's tile at once and show its start as steps, keeping a failed start until you retry or close it.",
-		Group:   Agents,
-		Applies: Now,
-		Stage:   Experimental,
-		Since:   "2026-11-28",
-		Search:  "launch tile start steps progress placement retry",
 	})
 	ViewsEnabled = feature("views_enabled", "Make Home a desktop at the top of the desktops, let a tile show one of attn's views, such as Sessions or Pull requests, on any desktop, and draw a markdown file written in the view language part by part: true or false. Experimental; off by default.", Info{
 		Name:    "Views",

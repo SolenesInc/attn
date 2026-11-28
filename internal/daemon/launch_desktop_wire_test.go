@@ -262,49 +262,6 @@ func TestANamedDesktopIsNeverRemovedUntilItsNameIsCleared(t *testing.T) {
 	})
 }
 
-func TestALaunchWhoseNumberedDesktopWasRemovedRecreatesItWithoutFocus(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		app := w.App()
-		profile := app.SelectedProfile()
-		driver := connectDriver(t, w, "snipe-plugin", "snipe", map[string]bool{"state_reporting": true})
-		awaitDriverAvailable(app, "snipe")
-		dir := w.Path("launch")
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		anchor, _ := spawnDriven(w, app, driver, dir)
-		current, active := placedPane(t, w, anchor)
-		target := createDesktop(app, profile)
-		switchDesktop(app, profile, current.ID)
-		w.advance(20 * time.Second)
-
-		driver.mu.Lock()
-		driver.holdLaunch = true
-		driver.mu.Unlock()
-		request := protocol.SpawnSessionMessage{Cmd: protocol.CmdSpawnSession, ID: "late-launch", Cwd: dir, Agent: "snipe", ProfileID: profile, Placement: &protocol.SessionPlacement{DesktopID: protocol.Ptr(target.ID)}, Cols: 80, Rows: 24}
-		app.Send(request)
-		reply := driver.asked("driver.spawn", nil)
-		w.advance(10 * time.Second)
-		if _, exists := viewProfile(t, w, profile).desktops[target.ID]; exists {
-			t.Fatal("the launch's empty target desktop outlived 30s")
-		}
-		driver.answer(reply, map[string]any{"argv": []string{"/bin/cat"}})
-		driver.launched()
-		if result := testworld.Await(app, protocol.EventSpawnResult, func(r protocol.SpawnResultMessage) bool { return r.ID == request.ID }); !result.Success {
-			t.Fatalf("a launch whose desktop vanished = %+v", result)
-		}
-		assertBackgroundPlacement(t, w, profile, string(request.ID), target.ID, current.ID, active)
-
-		driver.mu.Lock()
-		driver.holdLaunch = false
-		driver.mu.Unlock()
-		later, _ := spawnDriven(w, app, driver, dir, func(m *protocol.SpawnSessionMessage) {
-			m.Placement = &protocol.SessionPlacement{DesktopID: protocol.Ptr(target.ID)}
-		})
-		assertBackgroundPlacement(t, w, profile, later, target.ID, current.ID, active)
-	})
-}
-
 func TestACompletedMigrationDoesNotReopenForALaterAutomation(t *testing.T) {
 	w := &world{World: prepareWorld(t)}
 	directory := w.Path("check")

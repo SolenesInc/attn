@@ -23,7 +23,6 @@ func TestARetriedOutpostLaunchAdoptsTheWorktreeWhoseAfterHookFailedAndRunsTheHoo
 	pair.Start()
 	awaitHarnessOffered(outpost.App(), "plug")
 	app := pair.App
-	setSetting(t, app, "launch_tile_enabled", "true")
 	testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
 		return slices.ContainsFunc(m.Outposts, func(row protocol.OutpostInfo) bool {
 			return row.ID == pair.Host && row.Notebook != nil && row.Notebook.State == protocol.OutpostNotebookStateInSync
@@ -64,7 +63,6 @@ func TestAFailedLaunchOnAnOutpostOwesATurnAndStaysRetryableThroughARefusedRetry(
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	pair.Start()
 	app := pair.App
-	setSetting(t, app, "launch_tile_enabled", "true")
 	mark := len(app.Log())
 	pair.Disconnect()
 	awaitOutpostState(app, mark, pair.Host, protocol.OutpostStateLost)
