@@ -331,39 +331,21 @@ try {
     }
   });
 
-  await runner.step('stack_entry_on_a_tile_top_edge_keeps_every_tile_usable', async () => {
-    const dropOnTopEdge = async () => {
-      await focusShown((await shown()).find((leaf) => leavesOf(columnOf(current(), leaf)).length === 1));
-      const column = await stackOnTheShelf();
-      const anchor = (await shown()).find((leaf) => leavesOf(columnOf(current(), leaf)).length === 1);
-      runner.assert(anchor !== undefined, 'a tile alone in its column is on screen', { column });
-      const anchorHeight = await heightOf(anchor);
-      await driver.drag(entry(column[0]), { target: tile(anchor), at: [0.5, 0.02] });
-      return { column, anchor, anchorHeight };
-    };
-
-    const short = await dropOnTopEdge();
-    runner.assert(short.anchorHeight < 960, 'the tile is too short to stack the column on', short);
+  await runner.step('stack_entry_on_a_short_tiles_top_edge_stacks_it_there', async () => {
+    await focusShown((await shown()).find((leaf) => leavesOf(columnOf(current(), leaf)).length === 1));
+    const column = await stackOnTheShelf();
+    const anchor = (await shown()).find((leaf) => leavesOf(columnOf(current(), leaf)).length === 1);
+    runner.assert(anchor !== undefined, 'a tile alone in its column is on screen', { column });
+    const anchorHeight = await heightOf(anchor);
+    runner.assert(anchorHeight < 3 * 320, 'the tile is shorter than three tiles of 320pt', { anchor, anchorHeight });
+    await driver.drag(entry(column[0]), { target: tile(anchor), at: [0.5, 0.02] });
     await observer.waitFor(() => {
-      const columns = columnsOf(treeOf(current())).map(leavesOf);
-      return sameList(columns[columns.findIndex((leaves) => leaves.includes(short.anchor)) + 1] ?? [], short.column);
-    }, 'the stack beside the short tile');
-    await driver.state('window', { expect: { notice: { $includes: 'so it moved beside instead' } } });
-    await shot('stack-beside-a-short-tile');
-
-    await driver.setWindowBounds({ ...WINDOW, height: 1040 });
-    const tall = await dropOnTopEdge();
-    runner.assert(tall.anchorHeight >= 960, 'the tall tile has room for the stack', tall);
-    await observer.waitFor(() => {
-      const leaves = leavesOf(columnOf(current(), tall.anchor));
-      return tall.column.every((leaf) => leaves.includes(leaf));
-    }, 'the stack on the tile');
-    for (const leaf of [...tall.column, tall.anchor]) await driver.waitFor(tile(leaf));
-    const heights = await Promise.all([...tall.column, tall.anchor].map(heightOf));
-    runner.log('stack on the tall tile', { anchorHeight: tall.anchorHeight, heights });
-    runner.assert(heights.every((height) => height >= 320), 'every tile keeps the minimum height', { heights });
-    await shot('stack-on-a-tall-tile');
-    await driver.setWindowBounds(WINDOW);
+      const leaves = leavesOf(columnOf(current(), anchor));
+      return column.every((leaf) => leaves.includes(leaf));
+    }, 'the stack on the short tile');
+    for (const leaf of [...column, anchor]) await driver.waitFor(tile(leaf));
+    runner.log('stack on the short tile', { anchorHeight, heights: await Promise.all([...column, anchor].map(heightOf)) });
+    await shot('stack-on-a-short-tile');
   });
 
   await runner.finishSuccess({ desktopId: desktop.id, row: row() });

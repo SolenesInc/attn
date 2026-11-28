@@ -351,8 +351,8 @@ func TestLayoutStaysAWellFormedTreeUnderRandomOperations(t *testing.T) {
 				if !split.RatioLocked {
 					t.Fatalf("split %q was resized by hand but is not locked; rebalancing will change it", splitID)
 				}
-				if split.Ratio < 0.05 || split.Ratio > 0.95 {
-					t.Fatalf("split %q was set to %v, outside the collapse margin", splitID, split.Ratio)
+				if want := min(max(ratio, 0.001), 0.999); split.Ratio != want {
+					t.Fatalf("split %q was set to %v for %v, want %v: a ratio keeps its value inside the collapse margin and stops at it outside", splitID, split.Ratio, ratio, want)
 				}
 			},
 

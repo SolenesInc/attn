@@ -190,3 +190,35 @@ fn home_draws_nothing_while_nothing_changes() {
         "Home drew frames in a minute with nothing changing"
     );
 }
+
+#[test]
+fn homes_stack_divider_goes_to_either_end_and_each_view_keeps_its_header_whole() {
+    let mut world = start(HOME, false);
+    let presented = |world: &World, key: &str| world.runtime().presented(key).unwrap().0;
+    let header_whole = |world: &World, leaf: &str| {
+        let [_, y, _, h] = presented(world, &format!("tile.{leaf}"));
+        let [_, top, _, tall] = presented(world, &format!("tile.{leaf}.header"));
+        (h, top >= y && top + tall <= y + h + 0.5)
+    };
+    let [x, top, _, _] = presented(&world, "tile.tile-view-attn");
+    let [_, y, _, h] = presented(&world, "tile.tile-view-sessions");
+    let at = x + 40.0;
+
+    for (to, squeezed) in [
+        ((at, y + h - 1.0), "tile-view-sessions"),
+        ((at, top + 1.0), "tile-view-attn"),
+    ] {
+        let divider = presented(&world, "divider.horizontal:tile-view-attn");
+        let from = (at, divider[1] + divider[3] / 2.0);
+        world.gesture(|app| {
+            app.drag_from(from, to);
+            app.release(to);
+        });
+        let (height, whole) = header_whole(&world, squeezed);
+        assert!(
+            height < 100.0,
+            "{squeezed} goes past where a 320pt floor stopped it: {height}"
+        );
+        assert!(whole, "{squeezed} keeps its header whole at {height}pt");
+    }
+}

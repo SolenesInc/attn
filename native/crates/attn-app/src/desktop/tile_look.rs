@@ -38,7 +38,7 @@ const STYLE_PREF: &str = "attn.workspace.selectionStyle";
 const SOFT_PREF: &str = "attn.workspace.softTiles";
 /// The softer look sets its tiles this far apart and from the screen's edges, rounded as a
 /// card, over a backdrop this much nearer the shadow colour than their fill.
-const SOFT_GAP: f32 = 8.0;
+pub(super) const SOFT_GAP: f32 = 8.0;
 const SOFT_BACKDROP: f32 = 0.3;
 /// The rail down the active tile's left edge.
 const RAIL_PX: f32 = 3.0;

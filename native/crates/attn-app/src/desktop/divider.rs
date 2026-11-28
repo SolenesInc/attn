@@ -2,6 +2,7 @@
 //! anywhere else the share the split gives its first tile.
 
 use attn_protocol::{DesktopSetSplitRatioMessage, DesktopSetWantedColsMessage};
+use attn_ui::blocks::TileHeader;
 use rune::{Drag, Phase, Tx};
 
 use super::layout::{self, ColumnDragStart, Direction, FirstColumn, Node};
@@ -239,6 +240,14 @@ fn split_rect(state: &State, desktop: &str, split: &str) -> Option<[f32; 4]> {
     Some([area.x + x, area.y + y, w, h])
 }
 
+/// The shortest a divider leaves a stacked tile: room for the tallest tile header, an agent's,
+/// inside the gap the softer look draws around a tile, so every tile's title, Focus and close
+/// stay in reach. Measured on 2026-11-28: a view's header 37pt, an agent's 41pt, and a tile in
+/// the softer look 8pt shorter than its place.
+fn stacked_floor() -> f32 {
+    TileHeader::height(true) + super::tile_look::SOFT_GAP
+}
+
 fn ratio_gesture(state: &mut State, d: &mut Drag, tx: &mut Tx, drag: &RatioDrag) {
     let (desktop, split, direction) = (drag.desktop.as_str(), drag.split.as_str(), drag.direction);
     let Some(rect) = split_rect(state, desktop, split) else {
@@ -253,7 +262,11 @@ fn ratio_gesture(state: &mut State, d: &mut Drag, tx: &mut Tx, drag: &RatioDrag)
         Direction::Vertical => (px - rect[0], rect[2]),
         Direction::Horizontal => (py - rect[1], rect[3]),
     };
-    let (min, max) = layout::ratio_bounds(direction, span);
+    let least = match direction {
+        Direction::Vertical => layout::TILE_MIN_WIDTH,
+        Direction::Horizontal => stacked_floor(),
+    };
+    let (min, max) = layout::ratio_bounds(least, span);
     let ratio = if span > 0.0 {
         (offset / span).clamp(min, max)
     } else {

@@ -438,26 +438,20 @@ fn an_entry_dropped_on_a_tiles_bottom_edge_stacks_its_column_there() {
 }
 
 #[test]
-fn a_stack_entry_dropped_on_a_tiles_top_edge_takes_the_share_that_keeps_every_tile_at_the_minimum_height()
- {
-    for (name, lower_share, tiles_high, y, share) in [
-        ("an even stack", 0.5, 1200.0, 0.02, 640.0 / 1200.0),
-        (
-            "a stack with a short tile",
-            0.8,
-            2000.0,
-            0.02,
-            1600.0 / 2000.0,
-        ),
-        ("the band the pointer chose fits", 0.5, 4000.0, 0.2, 0.2),
+fn a_stack_entry_dropped_on_a_short_tiles_top_edge_stacks_at_the_band_the_pointer_chose() {
+    for (name, y, share) in [
+        ("at the edge, the narrowest band", 0.02, 0.15),
+        ("between snaps, where the pointer is", 0.2, 0.2),
+        ("near a quarter, a quarter", 0.24, 0.25),
     ] {
-        let mut stack = below(pane("d"), pane("e"));
-        stack["ratio"] = lower_share.into();
-        let size = (TWO_FIT + BESIDE_TILES, tiles_high + ABOVE_TILES);
+        let size = (TWO_FIT + BESIDE_TILES, 600.0 + ABOVE_TILES);
         let mut world = start_sized(
             size,
             None,
-            vec![tiles("a", [pane("a"), pane("b"), pane("c"), stack])],
+            vec![tiles(
+                "a",
+                [pane("a"), pane("b"), pane("c"), below(pane("d"), pane("e"))],
+            )],
         );
 
         let to = in_tile(&world, "b", 0.5, y);
@@ -471,6 +465,7 @@ fn a_stack_entry_dropped_on_a_tiles_top_edge_takes_the_share_that_keeps_every_ti
             (sent_share - share).abs() < 1e-3,
             "{name}: {sent_share} is not {share}"
         );
+        assert_eq!(notice(&world), None, "{name}");
         rest(&mut world);
     }
 }
@@ -605,6 +600,30 @@ fn a_tile_dropped_beside_an_entry_when_two_tiles_cannot_fit_shows_alone_and_says
 
     assert_eq!(screen(&world), ["a"]);
     rest(&mut world);
+}
+
+#[test]
+fn a_notice_a_drop_posts_stays_up_when_the_app_has_run_a_while_and_takes_no_presses() {
+    let mut world = start(TWO_FIT, Some("150"), vec![four("a")]);
+    world.advance(Duration::from_secs(100));
+
+    drop_on(&mut world, "a", "shelf.entry.c", RIGHT_HALF);
+    world.advance(Duration::from_secs(1));
+
+    assert!(
+        notice(&world).is_some_and(|said| said.contains("so the dropped tile shows alone.")),
+        "the notice is still up a second after the drop"
+    );
+    let under = world
+        .automate(
+            "press",
+            serde_json::json!({"target": {"key": "tile.a.header"}}),
+        )
+        .unwrap();
+    assert_eq!(
+        under["matched"], true,
+        "the notice takes no presses: {under}"
+    );
 }
 
 /// Desktop 1 with 24 agents in a row, `p00` to `p23`, more than the title bar has entries for.
@@ -1052,7 +1071,7 @@ fn the_palette_clears_the_desktops_dragged_widths_and_says_when_there_are_none()
 }
 
 #[test]
-fn a_stack_entry_carried_to_another_desktop_too_short_for_it_lands_beside_and_says_why() {
+fn a_stack_entry_carried_to_another_desktop_stacks_on_a_short_tiles_top_edge_there() {
     let source = tiles(
         "a",
         [pane("a"), pane("b"), pane("c"), below(pane("d"), pane("e"))],
@@ -1072,9 +1091,10 @@ fn a_stack_entry_carried_to_another_desktop_too_short_for_it_lands_beside_and_sa
 
     let sent_moves = sent(&world, "desktop_move_leaf");
     assert_eq!(sent_moves.len(), 1, "{sent_moves:?}");
-    assert_eq!(sent_moves[0]["edge"], "right", "{sent_moves:?}");
-    let said = notice(&world).unwrap_or_default();
-    assert!(said.contains("Stacking here needs 960px"), "{said}");
+    assert_eq!(sent_moves[0]["anchor_id"], "x", "{sent_moves:?}");
+    assert_eq!(sent_moves[0]["edge"], "top", "{sent_moves:?}");
+    assert_eq!(sent_moves[0]["whole_column"], true, "{sent_moves:?}");
+    assert_eq!(notice(&world), None);
     rest(&mut world);
 }
 

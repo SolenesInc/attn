@@ -733,24 +733,14 @@ fn a_split_whose_launch_fails_on_its_tile_says_why_there_alone() {
 }
 
 #[test]
-fn a_column_as_tall_as_its_tiles_allow_opens_the_shell_beside_and_says_why() {
-    let tree = row([below(pane("a"), pane("b"))]);
-    let mut world = start(vec![desktop(1, "b", Some(tree))]);
+fn a_shell_opened_below_stacks_a_fourth_tile_in_a_column_of_three() {
+    let tree = row([below(pane("a"), below(pane("b"), pane("c")))]);
+    let mut world = start(vec![desktop(1, "c", Some(tree))]);
 
     press(&mut world, Action::TerminalSplitHorizontal);
-    assert_eq!(
-        sent(&world, "spawn_session")[0]["placement"]["direction"],
-        "vertical"
-    );
-    let text = notice(&world).expect("a notice says why");
-    assert!(
-        text.starts_with("3 stacked tiles at the 320px minimum need 960px. Tiles have "),
-        "{text}"
-    );
-    assert!(
-        text.ends_with("px here, so it opened beside instead."),
-        "{text}"
-    );
+    let placement = &sent(&world, "spawn_session")[0]["placement"];
+    assert_eq!(placement["direction"], "horizontal");
+    assert_eq!(notice(&world), None);
 }
 
 #[test]
@@ -2058,8 +2048,7 @@ fn escape_cancels_a_drag_and_a_press_that_does_not_travel_is_a_click() {
 }
 
 #[test]
-fn an_entry_dragged_onto_a_tiles_edge_brings_its_whole_column_and_lands_beside_a_tile_too_short_to_stack_on()
- {
+fn an_entry_dragged_onto_a_short_tiles_top_edge_stacks_its_whole_column_there() {
     let tree = row([pane("a"), pane("b"), below(pane("c"), pane("e"))]);
     let mut world = start(vec![desktop(1, "a", Some(tree))]);
 
@@ -2069,50 +2058,14 @@ fn an_entry_dragged_onto_a_tiles_edge_brings_its_whole_column_and_lands_beside_a
     let moves = sent(&world, "desktop_move_leaf");
     assert_eq!(moves.len(), 1);
     assert_eq!(moves[0]["anchor_id"], "b");
-    assert_eq!(
-        moves[0]["edge"], "right",
-        "a stack of two needs 960px over b"
-    );
+    assert_eq!(moves[0]["edge"], "top");
     assert_eq!(moves[0]["whole_column"], true);
     assert_eq!(
         keyboard(&mut world),
         "c",
         "the brought tile takes the keyboard"
     );
-    let said = notice(&world).unwrap();
-    assert!(
-        said.starts_with(
-            "Stacking here needs 960px to keep every tile at the 320px minimum. This tile has "
-        ),
-        "{said}"
-    );
-    assert!(said.ends_with("px, so it moved beside instead."), "{said}");
-}
-
-#[test]
-fn the_moved_beside_notice_stays_up_when_the_app_has_run_a_while_and_takes_no_presses() {
-    let tree = row([pane("a"), pane("b"), below(pane("c"), pane("e"))]);
-    let mut world = start(vec![desktop(1, "a", Some(tree))]);
-    world.advance(Duration::from_secs(100));
-
-    let to = in_tile(&world, "b", 0.5, 0.02);
-    drag(&mut world, "shelf.entry.c", to);
-    world.advance(Duration::from_secs(1));
-
-    assert!(
-        notice(&world).is_some_and(|said| said.ends_with("so it moved beside instead.")),
-        "the notice is still up a second after the drop"
-    );
-    let under = world
-        .automate(
-            "press",
-            serde_json::json!({"target": {"key": "tile.a.header"}}),
-        )
-        .unwrap();
-    assert_eq!(
-        under["matched"], true,
-        "the notice takes no presses: {under}"
-    );
+    assert_eq!(notice(&world), None);
 }
 
 #[test]
@@ -2616,6 +2569,31 @@ fn dragging_a_stacks_divider_sets_its_split_ratio_once_let_go() {
     );
     world.advance(Duration::from_secs(1));
     assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn a_stacks_divider_dragged_to_the_bottom_stops_where_the_lower_tile_keeps_its_header() {
+    let tree = row([below(pane("a"), pane("c")), pane("b")]);
+    let mut world = start(vec![desktop(1, "a", Some(tree))]);
+    let presented = |world: &World, key: &str| world.runtime().presented(key).unwrap().0;
+
+    let (x, y) = divider_at(&world, "horizontal:a");
+    let bottom = presented(&world, "tile.c")[1] + presented(&world, "tile.c")[3];
+    world.gesture(|app| {
+        app.drag_from((x, y), (x, bottom - 1.0));
+        app.release((x, bottom - 1.0));
+    });
+
+    let [_, tile_y, _, tile_h] = presented(&world, "tile.c");
+    let [_, header_y, _, header_h] = presented(&world, "tile.c.header");
+    assert!(
+        tile_h < 100.0,
+        "the divider goes past where a 320pt floor stopped it: {tile_h}"
+    );
+    assert!(
+        header_y >= tile_y && header_y + header_h <= tile_y + tile_h + 0.5,
+        "the header stays whole in the tile: tile {tile_y}+{tile_h}, header {header_y}+{header_h}"
+    );
 }
 
 #[test]

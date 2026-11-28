@@ -5,7 +5,7 @@ use attn_protocol::DesktopMoveLeafMessage;
 use attn_ui::Tokens;
 use rune::{Drag, El, Phase, Tx};
 
-use super::layout::{self, Edge, Node, ShelfDrop, TILE_MIN_HEIGHT, TILE_MIN_WIDTH};
+use super::layout::{self, Edge, Node, ShelfDrop, TILE_MIN_WIDTH};
 use super::shelf::{PendingDrop, Shelf};
 use super::{Desk, actions};
 use crate::State;
@@ -195,8 +195,6 @@ struct Dock {
     rect: [f32; 4],
     /// An entry over a tile's middle takes its place in the row.
     replaces: bool,
-    /// Why an entry dropped on a tile's top or bottom lands beside it instead.
-    limit: Option<String>,
 }
 
 impl LeafDrag {
@@ -531,68 +529,16 @@ fn dock_target(state: &State, drag: &LeafDrag) -> Option<Dock> {
             ratio: 0.5,
             rect,
             replaces: true,
-            limit: None,
         });
     }
     let ratio = snap(dist);
-    let dock = Dock {
+    Some(Dock {
         anchor: anchor.to_owned(),
         side,
         ratio,
         rect: band(rect, side, ratio),
         replaces: false,
-        limit: None,
-    };
-    match entry {
-        Some(_) if matches!(side, Side::Top | Side::Bottom) => {
-            let source = facts
-                .desktops
-                .iter()
-                .find(|d| d.id == drag.source.desktop())
-                .and_then(attn_client::Desktop::tree);
-            Some(fit_column(dock, rect, source.as_ref()?, dragged))
-        }
-        _ => Some(dock),
-    }
-}
-
-/// An entry's column stacked on a tile keeps every tile at the minimum height, or lands beside
-/// the tile instead, saying why. `source` is the tree of the desktop the entry comes from.
-fn fit_column(dock: Dock, anchor_rect: [f32; 4], source: &Node, leaf: &str) -> Dock {
-    let row = layout::read_row(source);
-    let need = layout::column_index(&row, leaf)
-        .map(|i| {
-            let smallest = row[i]
-                .node
-                .bounds()
-                .iter()
-                .map(|(_, r)| r.height)
-                .fold(1.0, f32::min);
-            TILE_MIN_HEIGHT / smallest
-        })
-        .unwrap_or(TILE_MIN_HEIGHT);
-    let anchor_px = anchor_rect[3];
-    let needed = need + TILE_MIN_HEIGHT;
-    if needed > anchor_px {
-        return Dock {
-            side: Side::Right,
-            ratio: 0.5,
-            rect: band(anchor_rect, Side::Right, 0.5),
-            limit: Some(format!(
-                "Stacking here needs {}px to keep every tile at the {}px minimum. This tile has {}px, so it moved beside instead.",
-                needed.ceil(),
-                TILE_MIN_HEIGHT,
-                anchor_px.floor()
-            )),
-            ..dock
-        };
-    }
-    let ratio = dock.ratio.max(need / anchor_px);
-    Dock {
-        ratio,
-        rect: band(anchor_rect, dock.side, ratio),
-        ..dock
-    }
+    })
 }
 
 /// Where the column an entry leaves goes when the entry takes another tile's place in the row,
@@ -814,9 +760,6 @@ fn drop(state: &mut State, drag: &LeafDrag, with_delegates: bool, tx: &mut Tx) {
             );
         }
         (Target::Tile(dock), entry) => {
-            if let Some(limit) = &dock.limit {
-                state.window.notify(limit.clone(), tx);
-            }
             let Some(current) = state.facts.current_desktop().map(|d| d.id.clone()) else {
                 return;
             };

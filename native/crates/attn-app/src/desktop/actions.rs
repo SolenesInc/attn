@@ -750,8 +750,7 @@ fn leave_pane(state: &mut State, toward: Toward, edge: i32, tx: &mut Tx) {
     }
 }
 
-/// Opens a shell beside or below the active terminal tile, in its session's folder. A
-/// column already as tall as its tiles allow gets the shell beside instead.
+/// Opens a shell beside or below the active terminal tile, in its session's folder.
 fn split(state: &mut State, direction: Direction, tx: &mut Tx) {
     let Some((desktop, leaf)) = state.window.acting(&state.facts) else {
         return;
@@ -793,14 +792,6 @@ pub(super) fn split_at(
     else {
         return;
     };
-    let mut direction = direction;
-    if direction == Direction::Horizontal
-        && let (Some(tree), Some(area)) = (desktop.tree(), state.window.desk.area())
-        && let Some(message) = layout::stack_limit_message(tree, &pane.pane_id, area.h)
-    {
-        state.window.notify(message, tx);
-        direction = Direction::Vertical;
-    }
     let Some(profile_id) = profile(state) else {
         return;
     };

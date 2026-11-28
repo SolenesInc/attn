@@ -5,8 +5,6 @@ use serde_json::Value;
 
 /// The narrowest a tile gets, in points, whatever the narrowest width in columns says.
 pub const TILE_MIN_WIDTH: f32 = 480.0;
-/// The shortest a stacked tile gets, in points.
-pub const TILE_MIN_HEIGHT: f32 = 320.0;
 /// The narrowest tile widths, in terminal columns, that the shelf steps through.
 pub const NARROWEST_STEPS: [u32; 7] = [57, 66, 76, 86, 100, 120, 150];
 pub const DEFAULT_NARROWEST_COLS: u32 = 66;
@@ -1247,31 +1245,13 @@ pub fn apply_column_drag(
 }
 
 /// How far a divider can move a split `span_px` long, as the share of its first child: far
-/// enough to keep each side at the minimum tile width or height.
-pub fn ratio_bounds(direction: Direction, span_px: f32) -> (f32, f32) {
+/// enough to keep each side `least_px` long.
+pub fn ratio_bounds(least_px: f32, span_px: f32) -> (f32, f32) {
     if span_px <= 0.0 {
         return (0.1, 0.9);
     }
-    let least = match direction {
-        Direction::Vertical => TILE_MIN_WIDTH,
-        Direction::Horizontal => TILE_MIN_HEIGHT,
-    } / span_px;
+    let least = least_px / span_px;
     (least.min(0.5), (1.0 - least).max(0.5))
-}
-
-/// The message when a column cannot take one more stacked tile at the minimum height, or
-/// None when it can.
-pub fn stack_limit_message(tree: &Node, anchor: &str, tile_height_px: f32) -> Option<String> {
-    let row = read_row(tree);
-    let column = &row[column_index(&row, anchor)?];
-    let asked = column.leaf_ids.len() + 1;
-    let needed = asked as f32 * TILE_MIN_HEIGHT;
-    (needed > tile_height_px).then(|| {
-        format!(
-            "{asked} stacked tiles at the {}px minimum need {}px. Tiles have {}px here, so it opened beside instead.",
-            TILE_MIN_HEIGHT, needed, tile_height_px
-        )
-    })
 }
 
 #[cfg(test)]

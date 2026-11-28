@@ -239,7 +239,7 @@ func Split(node Node, targetLeafID, newPaneID, splitID string, direction Directi
 }
 
 func SetSplitRatio(node Node, splitID string, ratio float64) (Node, bool) {
-	const margin = 0.05
+	const margin = 0.001
 	ratio = min(max(ratio, margin), 1-margin)
 	return rewriteFirst(node, func(candidate Node) (Node, bool) {
 		if candidate.Type != "split" || len(candidate.Children) < 2 || candidate.SplitID != splitID {
