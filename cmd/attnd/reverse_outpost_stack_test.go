@@ -426,7 +426,7 @@ func TestJoinRefusesWhileTheMachineHasOpenSessionsAndLeaveBringsItsOwnHomeBack(t
 	}
 	w.laptop.Attn("seed", "plant", "The laptop's own seed", "--json").JSON(t, &seed)
 	requireStdout(t, w.laptop.Attn("settings", "set", "garden_v2_enabled", "true"), "true")
-	spawned, desktop, tile := w.laptop.RequestSpawn(lp, fakeagent.Harness(protocol.SessionAgentShell), w.laptop.Path("own"))
+	spawned, desktop, tile := w.laptop.RequestSpawn(lp, fakeagent.Claude, w.laptop.Path("own"))
 	if !spawned.Success {
 		t.Fatalf("spawn on the laptop: %s", protocol.Deref(spawned.Error))
 	}
