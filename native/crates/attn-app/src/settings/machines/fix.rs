@@ -29,8 +29,9 @@ pub(crate) fn focused(key: Option<&str>) -> bool {
 
 #[derive(Default)]
 pub(crate) struct Fixes {
-    /// The session of the fix shell that holds the keyboard, and its check.
-    keys: Option<(String, String)>,
+    /// The check whose fix shell has focus, and so the keyboard: its focus sets it, its blur
+    /// clears it.
+    keys: Option<String>,
     /// By check, the fix shells this window asked for that the home holds no binding of yet, and
     /// those the home refused since the last check run.
     starting: HashMap<String, Spawn>,
@@ -109,22 +110,21 @@ pub(crate) fn drawn_terminals<'f>(
 
 /// The fix terminal that holds the keyboard, while Settings shows it.
 pub(crate) fn keys_terminal(state: &State) -> Option<String> {
-    let (keys, _) = state.window.settings.machines.fixes.keys.as_ref()?;
+    let keys = state.window.settings.machines.fixes.keys.as_deref()?;
     (shown(state).into_iter())
-        .find(|b| b.session_id == *keys)
+        .find(|b| b.move_check.as_deref() == Some(keys))
         .map(|b| b.terminal_id.clone())
 }
 
 /// Opens the fix of check `check` of the move to `machine` in a shell there, or shows the one
-/// open, and gives it the keyboard.
+/// open, and focuses it.
 fn open(state: &mut State, machine: &str, check: &HomeMoveCheck, tx: &mut Tx) {
     let Some(command) = check.fix.clone() else {
         return;
     };
     let name = check.name.clone();
-    if let Some(binding) = held(state, machine, &name) {
-        let session = binding.session_id.clone();
-        return take_keys(state, session, name, tx);
+    if held(state, machine, &name).is_some() {
+        return tx.focus(terminal_key(&name), false);
     }
     let session = uuid::Uuid::new_v4().to_string();
     let spawn = SpawnSessionMessage {
@@ -143,7 +143,7 @@ fn open(state: &mut State, machine: &str, check: &HomeMoveCheck, tx: &mut Tx) {
         ..SpawnSessionMessage::new()
     };
     (fixes(state).starting).insert(name.clone(), Spawn::Starting(session.clone()));
-    take_keys(state, session.clone(), name.clone(), tx);
+    tx.focus(terminal_key(&name), false);
     state.ask_as(
         session.clone(),
         &spawn,
@@ -163,41 +163,6 @@ fn open(state: &mut State, machine: &str, check: &HomeMoveCheck, tx: &mut Tx) {
     );
 }
 
-/// The window came to the front again with a fix shell focused, which takes back the keys the
-/// window took with it.
-pub(crate) fn window_focused(state: &mut State, front: bool, tx: &mut Tx) {
-    if front {
-        keys_follow_focus(state, tx);
-    }
-}
-
-/// Focus on a fix shell, however it got there, gives that shell the keys; whether it took them.
-fn keys_follow_focus(state: &mut State, tx: &Tx) -> bool {
-    let check = (tx.focused())
-        .and_then(|key| key.strip_prefix(TERMINAL))
-        .and_then(|key| key.strip_prefix('.'));
-    let (Some(check), Some(machine), false) = (check, shown_machine(state), holds(state)) else {
-        return false;
-    };
-    let session = match held(state, machine, check) {
-        Some(binding) => Some(binding.session_id.clone()),
-        None => match state.window.settings.machines.fixes.starting.get(check) {
-            Some(Spawn::Starting(session)) => Some(session.clone()),
-            _ => None,
-        },
-    };
-    let Some(session) = session else {
-        return false;
-    };
-    fixes(state).keys = Some((session, check.to_owned()));
-    true
-}
-
-fn take_keys(state: &mut State, session: String, check: String, tx: &mut Tx) {
-    tx.focus(terminal_key(&check), false);
-    fixes(state).keys = Some((session, check));
-}
-
 fn check_key(state: &State, check: &str, name: &str) -> Option<String> {
     let (machine, _) = super::checked_move(state)?;
     Some(format!(
@@ -211,6 +176,13 @@ pub(super) fn forget_refusals(state: &mut State) {
     (fixes(state).starting).retain(|_, spawn| !matches!(spawn, Spawn::Refused(_)));
 }
 
+/// A paste in Settings types into the fix shell that holds the keyboard.
+pub(crate) fn paste(state: &mut State, content: &rune::ClipboardContent, tx: &mut Tx) {
+    if focused(tx.focused()) {
+        crate::keys::on_paste(state, content, tx);
+    }
+}
+
 /// Whether a fix shell holds the keyboard, or will once it starts.
 pub(crate) fn holds(state: &State) -> bool {
     state.window.settings.machines.fixes.keys.is_some()
@@ -218,7 +190,7 @@ pub(crate) fn holds(state: &State) -> bool {
 
 /// The Settings chord hands the keyboard back to the checks, at the fix's Close terminal.
 pub(crate) fn hand_back(state: &mut State, tx: &mut Tx) -> bool {
-    let Some((_, check)) = fixes(state).keys.take() else {
+    let Some(check) = fixes(state).keys.clone() else {
         return false;
     };
     if let Some(close) = check_key(state, &check, "close") {
@@ -243,16 +215,9 @@ fn unregister(state: &mut State, session: &str, tx: &mut Tx) -> bool {
     sent
 }
 
-fn let_go(fixes: &mut Fixes, session: String) {
-    if (fixes.keys.as_ref()).is_some_and(|(keys, _)| *keys == session) {
-        fixes.keys = None;
-    }
-    fixes.closed.insert(session);
-}
-
 fn end(state: &mut State, session: String, tx: &mut Tx) {
     if unregister(state, &session, tx) {
-        let_go(fixes(state), session);
+        fixes(state).closed.insert(session);
     }
 }
 
@@ -261,7 +226,7 @@ fn end(state: &mut State, session: String, tx: &mut Tx) {
 fn end_once_bound(state: &mut State, session: String) {
     let fixes = fixes(state);
     fixes.closed_starting.insert(session.clone());
-    let_go(fixes, session);
+    fixes.closed.insert(session);
 }
 
 fn close_spawn(state: &mut State, spawn: Spawn) {
@@ -302,11 +267,9 @@ pub(super) fn close_all(state: &mut State, machine: &str, tx: &mut Tx) {
     }
 }
 
-/// Gives the focused fix shell the keys, keeps the fix terminals Settings shows attached, forgets
-/// what the home's bindings settled, and checks again once a fix's command finishes cleanly;
-/// whether anything changed.
+/// Keeps the fix terminals Settings shows attached, forgets what the home's bindings settled, and
+/// checks again once a fix's command finishes cleanly; whether anything changed.
 pub(crate) fn follow(state: &mut State, tx: &mut Tx) -> bool {
-    let took_keys = keys_follow_focus(state, tx);
     let bound: Vec<(String, String)> = (state.facts.held_terminals.iter())
         .filter(|b| b.move_check.is_some())
         .map(|b| (b.session_id.clone(), b.terminal_id.clone()))
@@ -326,7 +289,7 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) -> bool {
     (kept.closed).retain(|session| is_bound(session) || closed_starting.contains(session));
     kept.heard
         .retain(|terminal, _| bound.iter().any(|(_, t)| t == terminal));
-    let mut changed = took_keys || before != (kept.starting.len(), kept.closed.len());
+    let mut changed = before != (kept.starting.len(), kept.closed.len());
     for session in bound_since_closed {
         if !unregister(state, &session, tx) {
             fixes(state).closed.remove(&session);
@@ -354,13 +317,13 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) -> bool {
     changed
 }
 
-fn holds_keys(state: &State, session: &str) -> bool {
-    (state.window.settings.machines.fixes.keys.as_ref()).is_some_and(|(keys, _)| keys == session)
+fn holds_keys(state: &State, check: &str) -> bool {
+    state.window.settings.machines.fixes.keys.as_deref() == Some(check)
 }
 
-fn hint(state: &State, binding: &TerminalBinding) -> String {
+fn hint(state: &State, binding: &TerminalBinding, check: &str) -> String {
     let exit = (state.terminals.last_exit(&binding.terminal_id)).map(|(_, exit)| exit);
-    let holds = holds_keys(state, &binding.session_id);
+    let holds = holds_keys(state, check);
     match exit {
         Some(Some(0)) => "Done.".to_owned(),
         Some(Some(code)) => format!("It exited with {code}."),
@@ -400,16 +363,14 @@ pub(super) fn under(
             crate::desktop::ask_terminal(
                 state,
                 (&binding.terminal_id, &binding.session_id),
-                holds_keys(state, &binding.session_id),
+                holds_keys(state, &check.name),
                 scale,
                 t,
             ),
-            binding.session_id.clone(),
             check.name.clone(),
         ),
-        (None, Some(Spawn::Starting(session))) => holding_keys(
+        (None, Some(Spawn::Starting(_))) => holding_keys(
             words("Starting a shell…", Type::Small, t.text_tertiary).key(part("starting")),
-            session.clone(),
             check.name.clone(),
         ),
         (None, Some(Spawn::Refused(why))) => {
@@ -450,10 +411,14 @@ pub(super) fn under(
                 .truncate(),
         )
         .children(binding.map(|binding| {
-            words(hint(state, binding), Type::Small, t.text_secondary)
-                .key(part("hint"))
-                .min_w(0.0)
-                .shrink()
+            words(
+                hint(state, binding, &check.name),
+                Type::Small,
+                t.text_secondary,
+            )
+            .key(part("hint"))
+            .min_w(0.0)
+            .shrink()
         }))
         .child(El::from(
             Button::new("Close terminal")
@@ -483,9 +448,10 @@ fn open_button(machine: &str, check: &HomeMoveCheck, key: String, t: &Tokens) ->
         .into()
 }
 
-/// The element that holds the keyboard for a fix shell: focused, every key but the Settings
-/// chord goes to the shell, and a press in it takes the keyboard.
-fn holding_keys(shown: El, session: String, check: String) -> El {
+/// The element that holds the keyboard for a fix shell while it has focus, however focus got
+/// there: every key but the Settings chord goes to the shell, and a press in it focuses it.
+fn holding_keys(shown: El, check: String) -> El {
+    let (focused, blurred) = (check.clone(), check.clone());
     col()
         .key(terminal_key(&check))
         .role("group")
@@ -493,13 +459,13 @@ fn holding_keys(shown: El, session: String, check: String) -> El {
         .focusable(true)
         .no_focus_ring()
         .on_key(|state: &mut State, ev: &rune::KeyEvent, tx: &mut Tx| {
-            keys_follow_focus(state, tx);
             crate::keys::on_key(state, ev, tx) || !matches!(ev.key, rune::Key::Modifier { .. })
         })
-        .on_press_within(move |state: &mut State, tx: &mut Tx| {
-            take_keys(state, session.clone(), check.clone(), tx)
+        .on_press_within(move |_: &mut State, tx: &mut Tx| tx.focus(terminal_key(&check), false))
+        .on_focus(move |state: &mut State, _: &mut Tx| fixes(state).keys = Some(focused.clone()))
+        .on_blur(move |state: &mut State, _: &mut Tx| {
+            fixes(state).keys.take_if(|keys| *keys == blurred);
         })
-        .on_blur(|state: &mut State, _: &mut Tx| fixes(state).keys = None)
         .w_full()
         .grow(1.0)
         .min_h(0.0)

@@ -2074,16 +2074,7 @@ fn the_fix_shell_takes_the_keyboard_when_tab_reaches_it() {
     let focused = |world: &World| world.screen().focused().and_then(|n| n.key);
     assert_eq!(focused(&world), Some(part("move.check.linger.close")));
 
-    world.gesture(|app| {
-        app.key(rune::KeyEvent {
-            key: Key::Tab,
-            mods: rune::Mods {
-                shift: true,
-                ..rune::Mods::default()
-            },
-        })
-    });
-    world.settle();
+    world.input_at_rest(|app| app.key(shift_tab()));
     assert_eq!(
         focused(&world).as_deref(),
         Some("settings.machines.fix.terminal.linger")
@@ -2091,14 +2082,20 @@ fn the_fix_shell_takes_the_keyboard_when_tab_reaches_it() {
     assert!(
         (named(&world, &part("move.check.linger.hint")).unwrap_or_default())
             .starts_with("Press Enter to run it."),
-        "focus by Tab takes the keys, as a click does"
+        "focus by Tab takes the keys at once, as a click does"
+    );
+    world.input_at_rest(|app| app.runtime.paste("echo pasted"));
+    assert_eq!(
+        typed_into(&world, "rt-fix"),
+        "echo pasted",
+        "a paste right after the Tab reaches the shell"
     );
     world.gesture(|app| app.type_text("x"));
     press(&mut world, Key::Tab);
     press(&mut world, Key::Escape);
     assert_eq!(
         typed_into(&world, "rt-fix"),
-        "x\t\u{1b}",
+        "echo pastedx\t\u{1b}",
         "the shell holds the keys, Tab and Escape included"
     );
     assert!(shows(&world, "settings.nav.machines"));
@@ -2112,7 +2109,88 @@ fn the_fix_shell_takes_the_keyboard_when_tab_reaches_it() {
     );
     world.gesture(|app| app.type_text("z"));
     world.settle();
-    assert_eq!(typed_into(&world, "rt-fix"), "x\t\u{1b}");
+    assert_eq!(typed_into(&world, "rt-fix"), "echo pastedx\t\u{1b}");
+}
+
+fn shift_tab() -> rune::KeyEvent {
+    rune::KeyEvent {
+        key: Key::Tab,
+        mods: rune::Mods {
+            shift: true,
+            ..rune::Mods::default()
+        },
+    }
+}
+
+fn two_fixes() -> Value {
+    move_result(
+        json!({"step": "refused", "to": "studio", "remaps": [], "checks": [
+            {"name": "connected", "ok": true},
+            {"name": "linger", "ok": false, "detail": "linger is off for victor", "fix": "loginctl enable-linger victor"},
+            {"name": "systemd", "ok": false, "detail": "systemctl --user show-environment: exit status 1", "fix": "systemctl --user daemon-reexec"},
+        ]}),
+    )
+}
+
+#[test]
+fn a_fix_shell_opened_while_disconnected_leaves_the_keys_to_the_shell_tab_reaches_next() {
+    let daemon = remote_home(vec![studio()]);
+    daemon.on("home_move", |_| two_fixes());
+    daemon.on("attach_session", |r| {
+        message(AttachResultMessage {
+            id: r["id"].as_str().unwrap().into(),
+            success: true,
+            running: Some(true),
+            ..AttachResultMessage::new()
+        })
+    });
+    let mut world = World::start(daemon);
+    on_studio(&mut world);
+    click(&mut world, &part("move"));
+    click(&mut world, &part("move.check.linger.open"));
+    let session = spawned(&world, 0);
+    fix_bound(&mut world, &session, "rt-fix");
+    let focused = |world: &World| world.screen().focused().and_then(|n| n.key);
+
+    world.daemon.refuse_connections(true);
+    world.daemon.disconnect();
+    world.settle();
+    click(&mut world, &part("move.check.systemd.open"));
+    assert_eq!(
+        named(&world, &part("move.check.systemd.refused")).as_deref(),
+        Some("Could not open a shell on studio: not connected to the daemon")
+    );
+
+    let mut state = remote_home_state(vec![studio()]);
+    state.sessions = Some(vec![fix_shell(&session)]);
+    state.terminal_bindings = Some(vec![TerminalBinding {
+        ask_id: None,
+        move_check: Some("linger".into()),
+        session_id: session.clone(),
+        terminal_id: "rt-fix".into(),
+    }]);
+    world.daemon.answer_hello_with(state);
+    world.daemon.refuse_connections(false);
+    world.advance(std::time::Duration::from_secs(1));
+    world.settle();
+    assert_eq!(focused(&world).as_deref(), Some("settings.machines.list"));
+    for _ in 0..3 {
+        world.input_at_rest(|app| app.key(Key::Tab.into()));
+    }
+    assert_eq!(
+        focused(&world).as_deref(),
+        Some("settings.machines.fix.terminal.linger")
+    );
+    assert!(
+        (named(&world, &part("move.check.linger.hint")).unwrap_or_default())
+            .starts_with("Press Enter to run it.")
+    );
+    world.input_at_rest(|app| app.type_text("x"));
+    assert_eq!(
+        typed_into(&world, "rt-fix"),
+        "x",
+        "the shell that refused to start holds no keys"
+    );
 }
 
 #[test]

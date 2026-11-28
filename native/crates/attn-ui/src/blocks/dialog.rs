@@ -93,6 +93,7 @@ pub struct Dialog {
     outside: bool,
     close: Option<(Wrap, Wrap)>,
     keys: Option<Wrap>,
+    paste: Option<Wrap>,
     close_button: bool,
     autofocus: bool,
     over: Option<El>,
@@ -117,6 +118,7 @@ impl Dialog {
             outside: true,
             close: None,
             keys: None,
+            paste: None,
             close_button: false,
             autofocus: false,
             over: None,
@@ -225,6 +227,15 @@ impl Dialog {
         f: impl Fn(&mut S, &rune::KeyEvent, &mut Tx) -> bool + 'static,
     ) -> Self {
         self.keys = Some(Box::new(move |e| e.on_key(f)));
+        self
+    }
+
+    /// A paste no field in the dialog takes: Rune gives it to the open modal, not the window.
+    pub fn on_paste_content<S: 'static>(
+        mut self,
+        f: impl Fn(&mut S, &rune::ClipboardContent, &mut Tx) + 'static,
+    ) -> Self {
+        self.paste = Some(Box::new(move |e| e.on_paste_content(f)));
         self
     }
 
@@ -387,6 +398,10 @@ impl Dialog {
         };
         let panel = match self.keys {
             Some(keys) => keys(panel),
+            None => panel,
+        };
+        let panel = match self.paste {
+            Some(paste) => paste(panel),
             None => panel,
         };
         let panel = modal(panel).modal_click_outside(self.outside);

@@ -40,10 +40,7 @@ pub(crate) fn keyboard_terminal(state: &State, tx: &Tx) -> Option<String> {
         None => crate::asks::panel::keys_terminal(state)
             .or_else(|| state.window.typing_terminal(&state.facts)),
         Some(crate::asks::panel::TERMINAL) => crate::asks::panel::keys_terminal(state),
-        focused
-            if crate::settings::machines::fix::focused(focused)
-                && crate::settings::machines::fix::holds(state) =>
-        {
+        focused if crate::settings::machines::fix::focused(focused) => {
             crate::settings::machines::fix::keys_terminal(state)
         }
         Some(_) => None,

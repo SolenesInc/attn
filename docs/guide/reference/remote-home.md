@@ -49,9 +49,10 @@ they say that the home is down while that Mac sleeps.
 When attn knows the fix for a failed check, such as `loginctl enable-linger`
 for linger or `gh auth login` for gh, the check in the app offers **Open in
 terminal**. A shell opens on the target under the check, with the fix typed
-and not run, and takes the keyboard. Press Enter to run it. The Settings
-shortcut gives the keyboard back to the checks, and a click on another control
-gives it to that control. A click on the shell, or Tab onto it, takes it again.
+and not run, and takes the keyboard: typing and pastes reach it. Press Enter
+to run it. The Settings shortcut gives the keyboard back to the checks, and a
+click on another control gives it to that control. A click on the shell, or
+Tab onto it, takes it again.
 When the fix's command finishes cleanly, the checks run again. The shell closes
 once its check passes. A move that starts closes every fix shell, also one
 under the checks of another machine or on a machine the home cannot reach, so

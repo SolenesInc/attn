@@ -525,6 +525,16 @@ impl World {
         self.settle();
     }
 
+    /// Runs a user action as a window at rest takes it, then settles: the frame that takes the
+    /// input polls before it, and no later frame comes unless what the input changed asks for
+    /// one. Unlike [`Self::gesture`], no extra frame lets the app's poll see the change.
+    pub fn input_at_rest(&mut self, f: impl FnOnce(&mut Driver)) {
+        f(&mut Driver {
+            runtime: &mut self.runtime,
+        });
+        self.settle();
+    }
+
     /// Types `text` while the daemon sends `frame`, which the app's link hears after the
     /// window's frame took the terminals' events and before its key handler runs: output that
     /// arrived before the key left, which the window takes only on its next frame.
