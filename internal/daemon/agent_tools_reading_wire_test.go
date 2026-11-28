@@ -54,3 +54,35 @@ func TestTheSkillAndGuideToolsPrintTheMapReferencesAndPages(t *testing.T) {
 		}
 	}
 }
+
+func TestTheViewGuideGivesTheViewLanguageWhileViewsAreOn(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app := w.App()
+	setSetting(t, app, "agent_tools_enabled", "true")
+	session := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
+	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(session))}
+
+	if text, failed := agent.script(t, "attn_record", "return view_guide({})"); !failed || !strings.Contains(text, "views_enabled") {
+		t.Errorf("view_guide with views off answered %s, want a refusal naming views_enabled", text)
+	}
+
+	setSetting(t, app, "views_enabled", "true")
+	for script, wants := range map[string][]string{
+		"return view_guide({})":               {"# Views", "| one-by-one |", "## Views on Home", "view_export({view: ", "view_edit({view: ", "view_guide({part: "},
+		"return view_guide({part: \"list\"})": {"## list", "Slots:", "```markdown"},
+	} {
+		text, failed := agent.script(t, "attn_record", script)
+		if failed {
+			t.Errorf("%s refused: %s", script, text)
+			continue
+		}
+		for _, want := range wants {
+			if !strings.Contains(text, want) {
+				t.Errorf("%s answered without %q:\n%s", script, want, text)
+			}
+		}
+	}
+	if text, failed := agent.script(t, "attn_record", "return view_guide({part: \"nope\"})"); !failed || !strings.Contains(text, "the view language has no part nope") || !strings.Contains(text, "Fix: Name a part") {
+		t.Errorf("view_guide of an unknown part answered %s, want a refusal with a fix", text)
+	}
+}

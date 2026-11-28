@@ -568,6 +568,46 @@
                             ]
                           }
                         ]
+                      },
+                      {
+                        "kind": "when",
+                        "condition": {
+                          "field": {
+                            "name": "views_enabled",
+                            "kind": "flag",
+                            "description": "List views when the session launched with views_enabled on."
+                          },
+                          "test": "enabled"
+                        },
+                        "children": [
+                          {
+                            "kind": "join",
+                            "children": [
+                              {
+                                "kind": "choose",
+                                "condition": {
+                                  "field": {
+                                    "name": "agent_tools",
+                                    "kind": "flag",
+                                    "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                                  },
+                                  "test": "enabled"
+                                },
+                                "children": [
+                                  {
+                                    "kind": "compose"
+                                  },
+                                  {
+                                    "kind": "text",
+                                    "id": "session.attn-map.view",
+                                    "source": "content/session/attn-map/view.md",
+                                    "keep_final_newline": true
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
                       }
                     ]
                   }
@@ -10172,5 +10212,5 @@
       ]
     }
   ],
-  "definitions_hash": "f4fbea875ff068e1fbe893dd8625bb28ae023e26926537e86757b253232676cd"
+  "definitions_hash": "c143bbb0dcb7eeb8108e90effa3e5f361ac40d2b655b79644a259118176de9fc"
 }

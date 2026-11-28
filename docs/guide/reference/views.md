@@ -1,0 +1,97 @@
+# Views
+
+Experimental: turn on **Views** in **Settings → Experimental**, or run
+`attn settings set views_enabled true`.
+
+A view is a screen an agent makes for you without writing any code. The agent
+writes a short markdown file, and Attn draws it in a tile: lists, questions,
+clips, charts and buttons, all worked by keyboard. Your Home is made of views
+too, and any agent can change them for you.
+
+## A view for one task
+
+When an agent needs you to check, compare or choose things, it can open a view
+beside itself instead of asking in its terminal. Ask for one in your own words,
+such as "let me check these twelve clips" or "show me the three logos side by
+side". The agent writes the view and opens it with `attn open`.
+
+Go through the view by keyboard:
+
+- j and k, or the arrows, move the highlight. Enter, ← and → fold a group of
+  rows.
+- On a question, a digit picks a choice, and the same digit again unpicks a
+  choice of a question that takes several. e, or Enter on a question you answer
+  in words, puts the keyboard in its field. Esc leaves it.
+- On a question that takes a file, Enter opens the file dialog, and Backspace
+  takes the file back.
+- In a view that shows one item at a time, Enter keeps the item, s skips it,
+  ← and → step between items, and f answers it with a file.
+- Space plays or pauses a clip, and Shift+← and Shift+→ move it 5 seconds.
+  Clips do not play on Linux yet.
+
+When you are done, press **Send**, or Cmd+Enter (Ctrl+Shift+Enter on Linux).
+The agent gets one line that sums up your answers, such as "7 kept, 4 changed,
+1 skipped", and the path of a file that holds them all. Your answers stay in
+the view after you send and across restarts, so you can change one and send
+again.
+
+## A live view
+
+An agent can also make a view that keeps itself up to date, such as the state
+of CI on main or the weather. Such a view gets its values from a command that
+Attn runs again and again.
+
+Opening a view runs nothing. A notice at the top of the tile names each command,
+how often it runs and the machine it runs on. Press r, or the notice's button,
+to start them. From then on Attn runs each command while a window shows the
+view. When a command fails, the view keeps its last values and says why.
+
+When a command changes, or a script it runs changes, Attn stops that command,
+fades its last values and shows what changed. Nothing runs again until you press
+r. So an agent can never run a program through a view you have not seen.
+
+A view's own buttons work the same way: they stay off until you start the view's
+commands. Each button shows the letter that presses it, and a button that asks
+first opens a dialog with the keyboard on its yes.
+
+## Home is a desktop of views
+
+With Views on, Home is a desktop like any other, and each tile on it shows a
+view. Attn ships three: **attn**, with the brand and what's new, **Sessions** and
+**Pull requests**. [Desktops](desktops.md#the-home-desktop) says how Home moves,
+what its keys are and how to put it back to its default.
+
+To show one of these views on another desktop, run "Show Sessions in a tile",
+"Show Pull requests in a tile" or "Show attn in a tile" from the command palette.
+
+## Changing Home
+
+There is no button to change a view. Say what you want to any agent, such as
+"show only the sessions that need me on Home", "add the branch under each
+session's name" or "hide Pull requests". The agent knows where to start.
+
+- **Change a view.** The agent copies the view, changes the copy and tries it
+  beside itself. Then it saves the copy as the view's next version, and every
+  tile that shows the view draws it at once. Attn refuses a copy with a mistake
+  in it, so the view on Home never breaks.
+- **Undo a change.** Say "go back". Each change and each undo is a new version,
+  so an undo can be undone too. To return one of Attn's own views to what Attn
+  ships, and have it follow Attn's updates again, ask for its original.
+- **Duplicate a view.** Ask for a copy under a new name, such as "make a
+  needs-me view from Sessions". The copy changes on its own, and both can be on
+  Home.
+- **Keep a view.** A view the agent made for one task is a file beside the
+  agent. Ask the agent to keep it, and it becomes a view of your profile under a
+  name, which you can put on Home. A kept view that runs commands runs them on
+  the machine the agent kept it from. A kept view can also keep a list of its
+  own, such as your to-dos, which you change in its tile.
+- **Hide or show a view.** Hiding takes a view off Home, and the view stays.
+  Closing its tile does the same.
+
+You can do the same from a shell: `attn view list` lists your views and where
+each one is shown, `attn view list sessions` lists the versions of Sessions,
+and `attn view restore sessions` undoes its last change. `attn view --help`
+lists every view command.
+
+Views and their versions belong to the profile, like seeds and desktops, and
+live with the garden on the home. One profile's views never show in another.

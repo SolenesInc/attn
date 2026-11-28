@@ -165,6 +165,7 @@ var CommandRuns = map[string]Locator{
 	"turn settle":             LocatorHome,
 	"vent":                    LocatorHome,
 	"vent withdraw":           LocatorHome,
+	"view guide":              LocatorHere,
 	"view list":               LocatorHome,
 	"view read":               LocatorHome,
 	"view export":             LocatorHome,

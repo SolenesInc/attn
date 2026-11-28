@@ -5,14 +5,14 @@ groups:
     summary: "keep, change, duplicate, hide or show a view"
     map:
       rows:
-        - {need: "Keep, change, duplicate, hide or show a view", tools: [view_export, view_edit, view_show, view_hide]}
+        - {need: "Show the user a view to check, choose or watch things in, or change, duplicate or hide a view on Home", tools: [view_guide, view_export, view_edit]}
     doc: |
-      A view is a folder with a view file and the files that view file names; attn draws it in a tile. A kept view is one attn stores in your profile under a name, with every version. attn's own views, `sessions`, `pull-requests` and `attn`, are views too, and an edit keeps an override of one. Only attn writes a kept view: export a copy with `view_export`, edit the copy, and save it with `view_edit`. A kept view with `:::data store=` also keeps items, which the user changes in its tile and you change with `view_data_list`, `view_data_add`, `view_data_set` and `view_data_remove`. With the experimental setting views_enabled on.
+      A view is a folder with a view file and the files that view file names; attn draws it in a tile. `view_guide` says how to write one and how to change a view on Home. A kept view is one attn stores in your profile under a name, with every version. attn's own views, `sessions`, `pull-requests` and `attn`, are views too, and an edit keeps an override of one. Only attn writes a kept view: export a copy with `view_export`, edit the copy, and save it with `view_edit`. A kept view with `:::data store=` also keeps items, which the user changes in its tile and you change with `view_data_list`, `view_data_add`, `view_data_set` and `view_data_remove`. With the experimental setting views_enabled on.
     flags:
       - {name: session, placeholder: "<id>", doc: "the session asking (defaults to the current session)"}
     sections:
       - title: Reading views
-        commands: [view list, view read, view export]
+        commands: [view guide, view list, view read, view export]
       - title: Keeping and changing views
         commands: [view keep, view edit, view restore, view fork, view delete]
       - title: Placing views
@@ -26,6 +26,19 @@ groups:
       A kept view with `:::data store="<set>"` keeps items in that store. The user adds, changes and removes them in the view's tile; these commands do the same, and every tile that shows the store follows at once. Each move has its own --help.
 
 commands:
+  - name: view guide
+    summary: read how to write a view and how to change one
+    runs: here
+    grant: any
+    effect: read
+    upfront: true
+    doc: |
+      Gives the view language's guide: when to write a view, its parts in one line each, an example, how to change a view on Home, where a view's values come from and the commands it can run. With `part`, gives that part's page instead: its arguments, slots, keys, what it reports and an example.
+    args:
+      - {name: part, type: name, cli: pos, placeholder: "<part>", doc: "one part, such as list"}
+    errors:
+      - {code: not_found, fix: "Name a part that the guide's table of parts lists."}
+
   - name: view list
     summary: list the views of this profile and where each is shown
     runs: home
@@ -44,6 +57,7 @@ commands:
     runs: home
     grant: full
     effect: read
+    upfront: true
     doc: |
       Reads a view by its name, one of attn's own or a kept one, or a view file by its `path`, as the daemon checks it now: the view file's text, its problems, its sources with the values they hold now and when they were read, and its commands with whether the user started them. It runs nothing.
     args:

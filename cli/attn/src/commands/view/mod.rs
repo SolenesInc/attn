@@ -71,6 +71,7 @@ impl Family for View {
     ) -> Result<(), Stop> {
         let result = command::result(reply);
         let out = match cmd.name {
+            "guide" => command::decode::<String>(run, self, cmd, &result)?,
             "list" => list(&command::decode(run, self, cmd, &result)?),
             "read" => read(&command::decode(run, self, cmd, &result)?),
             "export" => {

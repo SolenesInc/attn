@@ -22,6 +22,7 @@ import (
 
 func (d *Daemon) keptViewCommands() map[string]command.Handler {
 	return map[string]command.Handler{
+		"view guide":   command.Typed(d.runViewGuide),
 		"view list":    command.Typed(d.runViewList),
 		"view read":    command.Typed(d.runViewRead),
 		"view export":  command.Typed(d.runViewExport),
@@ -39,9 +40,29 @@ func (d *Daemon) keptViewCommands() map[string]command.Handler {
 // views_enabled is on.
 func (d *Daemon) viewsProfile(c command.Caller) (profiles.Profile, error) {
 	if !d.on(setting.ViewsEnabled) {
-		return profiles.Profile{}, errors.New("views are off: turn on the experimental setting views_enabled")
+		return profiles.Profile{}, errViewsOff
 	}
 	return d.resolveGardenProfile(c.Session, c.Profile, "")
+}
+
+var errViewsOff = errors.New("views are off: turn on the experimental setting views_enabled")
+
+func (d *Daemon) runViewGuide(_ context.Context, _ command.Caller, a command.ViewGuideArgs) (any, error) {
+	if !d.on(setting.ViewsEnabled) {
+		return nil, errViewsOff
+	}
+	reference, err := viewlang.Reference()
+	if err != nil {
+		return nil, err
+	}
+	if a.Part == "" {
+		return command.Teaching(reference.Guide), nil
+	}
+	page, ok := reference.Part(a.Part)
+	if !ok {
+		return nil, command.Refuse(command.CodeNotFound, "the view language has no part %s", a.Part)
+	}
+	return command.Teaching(page), nil
 }
 
 // refusedView turns a refusal of the views rules into the command's refusal,

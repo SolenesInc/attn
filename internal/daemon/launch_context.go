@@ -18,6 +18,7 @@ func (d *Daemon) prepareLaunchContext(sessionID protocol.SessionID, selfReportPu
 		Vent:                   vents.Vent,
 		ToolVents:              vents.ToolVents,
 		CodeReview:             d.on(setting.CodeReviewEnabled),
+		Views:                  d.on(setting.ViewsEnabled),
 		SelfReportPullRequests: selfReportPullRequests,
 	}
 	if gardenV2 && d.store != nil {

@@ -9,6 +9,15 @@ pub const FLAGS: &[&str] = &["session"];
 #[rustfmt::skip]
 pub const COMMANDS: &[Command] = &[
     Command {
+        name: "guide",
+        result: false,
+        runs_without_daemon: false,
+        usage: &[],
+        args: &[
+            Arg { name: "part", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: false, list: false },
+        ],
+    },
+    Command {
         name: "list",
         result: true,
         runs_without_daemon: false,

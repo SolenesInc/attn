@@ -46,6 +46,9 @@ Home back to its default" in the command palette moves it to the top again with
 its three views, and keeps the other tiles you put on it after them. Attn opens
 on the desktop you were on, so Home when you left it there.
 
+Each tile on Home shows a view, and any agent can change them for you:
+[Views](views.md) says how.
+
 Turn Views off and Home leaves your desktops. Tiles you put on Home move to the
 desktop you are on, or to your first desktop if you were on Home. Turn Views on
 again and Home comes back with its three views.

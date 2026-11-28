@@ -2,7 +2,9 @@
 
 # Views
 
-A view is a markdown file that attn draws in a tile. It holds prose and parts. A part opens with `:::name` and its arguments on a line of their own, and closes with a line that holds only `:::`. A part that holds other parts opens with four colons and closes with `::::`. Put an argument's value in quotes when it holds a space, as in `run="scripts/weather.sh Stockholm"`.
+A view is a markdown file that attn draws in a tile. Write one when the user should check, compare or choose things, answer about each of many items, or watch something that changes, such as a CI run. Open it beside you with `attn open <file.md>`, and when the user sends, their answers come back to you as one message.
+
+A view holds prose and parts. A part opens with `:::name` and its arguments on a line of their own, and closes with a line that holds only `:::`. A part that holds other parts opens with four colons and closes with `::::`. Put an argument's value in quotes when it holds a space, as in `run="scripts/weather.sh Stockholm"`.
 
 A view's data is what its `:::data` parts provide. In a part, `{field}` is a value from that data, a field inside a field is written `{ci.state}`, and `{field|format}` draws the value in a format. In a list, a table or a four-colon part, `{field}` is a field of each item.
 
@@ -53,9 +55,19 @@ Value: {transcript}
 ::::
 ```
 
+## Views on Home
+
+Home's tiles are views. attn ships three: `attn`, which holds the brand and what's new, `sessions` and `pull-requests`. A kept view is one that attn stores in the profile under a name, with every version. Only attn writes a kept view or one of its own, so when the user asks you to change what a view on Home shows, edit a copy and hand it back:
+
+1. `attn view export <view>` gives you a copy of its newest version. The view file's first line is the export's stamp: keep it.
+2. Edit the copy. `attn open <file.md>` shows it beside you, and `attn view read --path <file.md>` gives its problems and the values it shows now, because you cannot see the tile.
+3. `attn view edit <view> --from <dir> -m "<what changed>"` saves the copy as the view's next version, and every tile that shows the view draws it. attn refuses a copy with problems, or one exported before the newest version, and then saves nothing.
+
+`attn view restore <view>` undoes an edit, and `attn view fork <view> --name <name>` makes a copy with a name of its own. `attn view keep <file.md> --name <name>` keeps a view you wrote. `attn view show <view>` and `attn view hide <view>` put a view on Home or take it off. `attn view --help` lists every view command.
+
 ## Where a view's values come from
 
-Each `:::data` part names one source. A `:::data` part without `as=` puts its values at the top of the view's data, and with `as=` they appear under that field. Two parts cannot use the same field. A store's values appear under the store's name. The `data` section below lists the arguments.
+Each `:::data` part names one source. A `:::data` part without `as=` puts its values at the top of the view's data, and with `as=` they appear under that field. Two parts cannot use the same field. A store's values appear under the store's name. The `data` part's page lists the arguments.
 
 Opening a view runs nothing. The tile names each command of `run=` and `:::commands`, and waits until the user presses `r` to start them. When a command line or the script it names changes, attn stops that command and waits for the user again.
 
@@ -107,6 +119,8 @@ The commands of a view with a store, such as `press: toggle done` and `:::entry 
 - `remove`: removes the row.
 
 A view defines its own commands in `:::commands`. Each is a program and its arguments, run on the view's machine in the view's folder and never through a shell. Fields such as `{id}` in its arguments take the values of the row whose control the user pressed, and each reaches the program as one argument, whatever characters it holds. `:::entry` gives it the typed text as its last argument. `confirm="Rerun {name}?"` before the program asks the user first. The command runs only once the user starts the view's commands with `r` on its tile, and its control shows while it runs, and whether it finished or failed. Each control outside a `::::one-by-one` shows the letter that runs it: the first letter of its command's name that the tile does not already use (j, k, r, e, s, f, x) and no command before it in the view took, so `rerun` is u. A row's control runs on the highlighted row, and a `:::controls` control from anywhere in the view. A `:::entry` outside `::::each` shows its letter the same way, and the letter puts the keyboard in its line, which Escape leaves. A view's own command cannot take the name of one of attn's commands or of a store's commands.
+
+`attn view guide <part>` gives one part's page: its arguments, slots, keys, what it reports and an example.
 
 ## markdown
 

@@ -283,6 +283,7 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"turn settle":             {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"vent":                    {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"vent withdraw":           {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
+		"view guide":              {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a part that the guide's table of parts lists."}},
 		"view list":               {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a view that view_list lists."}},
 		"view read":               {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"no_target": "Pass {view} or {path}.", "not_found": "Name a view that view_list lists."}},
 		"view export":             {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a view that view_list lists."}},
@@ -1217,6 +1218,10 @@ type VentArgs struct {
 
 type VentWithdrawArgs struct {
 	Vent string `json:"vent,omitempty"`
+}
+
+type ViewGuideArgs struct {
+	Part string `json:"part,omitempty"`
 }
 
 type ViewListArgs struct {
