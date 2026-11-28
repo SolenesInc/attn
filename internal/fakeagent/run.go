@@ -15,6 +15,7 @@ type Run struct {
 	ResumePicker   bool
 	Argv           []string
 	Env            []string
+	Cwd            string
 	Yolo           bool
 	ThroughMod     bool
 	AsUser         bool

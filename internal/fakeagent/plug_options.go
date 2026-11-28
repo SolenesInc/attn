@@ -14,7 +14,68 @@ const (
 	PlugModelsEnv       = "ATTN_FAKE_PLUG_MODELS"
 	PlugSkillDirsEnv    = "ATTN_FAKE_PLUG_SKILL_DIRS"
 	plugRefusalFile     = "refuse-launch"
+	plugWorktreeHooks   = "worktree-hooks"
+	plugWorktreeCalls   = "worktree-hook-calls"
+	PlugHelloPause      = "plug-hello"
 )
+
+// PlugWorktreeHookCall is one call plug's worktree hooks answered.
+type PlugWorktreeHookCall struct {
+	Surface  string `json:"surface"`
+	MainRepo string `json:"main_repo"`
+	Path     string `json:"path,omitempty"`
+	Branch   string `json:"branch"`
+}
+
+// HookWorktreesWithPlug makes plug, from its next start, handle worktree.before_create and
+// worktree.after_create, answering each call at once.
+func (k *Kit) HookWorktreesWithPlug() {
+	k.t.Helper()
+	if err := os.WriteFile(filepath.Join(k.plugDir(), plugWorktreeHooks), nil, 0o644); err != nil {
+		k.t.Fatal(err)
+	}
+}
+
+// PlugWorktreeHookCalls lists the worktree hook calls plug answered, oldest first.
+func (k *Kit) PlugWorktreeHookCalls() []PlugWorktreeHookCall {
+	k.t.Helper()
+	data, err := os.ReadFile(filepath.Join(k.plugDir(), plugWorktreeCalls))
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		k.t.Fatal(err)
+	}
+	var calls []PlugWorktreeHookCall
+	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		var call PlugWorktreeHookCall
+		if err := json.Unmarshal([]byte(line), &call); err != nil {
+			k.t.Fatalf("plug's worktree hook call %q: %v", line, err)
+		}
+		calls = append(calls, call)
+	}
+	return calls
+}
+
+func (k *Kit) plugDir() string {
+	return filepath.Join(filepath.Dir(k.cfg.Bin), "plugins", plugPluginName)
+}
+
+func plugWorktreeSurfaces() []string {
+	if _, err := os.Stat(filepath.Join(programDir(), plugWorktreeHooks)); err != nil {
+		return nil
+	}
+	return []string{"worktree.before_create", "worktree.after_create"}
+}
+
+func recordPlugWorktreeHook(surface string, params json.RawMessage) error {
+	call := PlugWorktreeHookCall{Surface: surface}
+	if err := json.Unmarshal(params, &call); err != nil {
+		return err
+	}
+	call.Surface = surface
+	return appendLines(filepath.Join(programDir(), plugWorktreeCalls), call)
+}
 
 func plugAgentName() string {
 	if agent := strings.TrimSpace(os.Getenv(PlugAgentEnv)); agent != "" {

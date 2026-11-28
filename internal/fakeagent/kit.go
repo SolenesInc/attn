@@ -362,6 +362,7 @@ func (k *Kit) handle(f *fake, method string, params json.RawMessage) error {
 				ResumePicker:   f.ResumePicker,
 				Argv:           f.Argv,
 				Env:            f.Env,
+				Cwd:            f.Cwd,
 				Yolo:           f.Yolo,
 				t:              k.t,
 				fake:           f,

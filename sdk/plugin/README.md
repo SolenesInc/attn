@@ -178,6 +178,13 @@ The limit must be more than 0 and at most 30 minutes, or attn refuses the
 plugin's `hello`. An attn daemon released before this option ignores it and
 keeps the defaults.
 
+A handler can be asked again about the same worktree. A session that starts in
+a new worktree makes it as steps of its launch, one step per
+`worktree.before_create` and `worktree.after_create` handler. A step that was
+running when the daemon stopped runs again after it restarts, and Retry on a
+failed step runs that step and the ones after it. Make each handler safe to
+repeat, and let `worktree.create` find a worktree it already made.
+
 ## Connection
 
 Managed plugins get `ATTN_SOCKET_PATH` and `ATTN_PLUGIN_NAME` from attn, plus an

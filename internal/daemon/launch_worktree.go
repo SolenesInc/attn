@@ -1,0 +1,238 @@
+package daemon
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"github.com/victorarias/attn/internal/crashpoint"
+	"github.com/victorarias/attn/internal/git"
+	"github.com/victorarias/attn/internal/protocol"
+)
+
+// launchWorktree is a worktree launch's progress, stored with the launch so a retry or a resume
+// goes on from where the last run stopped: what the repository and worktree steps found, and the
+// hook handlers fixed when the launch started.
+type launchWorktree struct {
+	MainRepo     string   `json:"main_repo,omitempty"`
+	StartingFrom string   `json:"starting_from,omitempty"`
+	Path         string   `json:"path,omitempty"`
+	Branch       string   `json:"branch,omitempty"`
+	BeforeCreate []string `json:"before_create,omitempty"`
+	AfterCreate  []string `json:"after_create,omitempty"`
+}
+
+const crashLaunchWorktreeMade = "launch-worktree-made-crash"
+
+// newLaunchWorktree fixes the hooks a new worktree launch runs. On an outpost its plugins run its
+// hooks inside the worktree step, because the home cannot list them before it reaches the outpost.
+func (d *Daemon) newLaunchWorktree(req *spawnRequest) *launchWorktree {
+	if req.msg.Worktree == nil {
+		return nil
+	}
+	progress := &launchWorktree{}
+	if protocol.Deref(req.msg.Host) == "" {
+		registry := d.ensurePluginRegistry()
+		progress.BeforeCreate = handlerPlugins(registry.handlersForSurface(worktreeBeforeCreateSurface))
+		progress.AfterCreate = handlerPlugins(registry.handlersForSurface(worktreeAfterCreateSurface))
+	}
+	return progress
+}
+
+func handlerPlugins(handlers []pluginSurfaceHandler) []string {
+	plugins := make([]string, len(handlers))
+	for i, handler := range handlers {
+		plugins[i] = handler.PluginName
+	}
+	return plugins
+}
+
+func (d *Daemon) launchWorktreeSteps(req *spawnRequest) []launchStep {
+	if req.msg.Worktree == nil {
+		return nil
+	}
+	if host := protocol.Deref(req.msg.Host); host != "" {
+		on := " on " + d.outpostName(host)
+		return []launchStep{
+			{LaunchStep: protocol.LaunchStep{Kind: protocol.LaunchStepKindRepository, Label: "Read " + filepath.Base(req.cwd) + on}, run: func(ctx context.Context) error { return d.readRemoteLaunchRepository(ctx, req) }},
+			{LaunchStep: protocol.LaunchStep{Kind: protocol.LaunchStepKindWorktree, Label: worktreeStepLabel(req.msg.Worktree) + on}, run: func(ctx context.Context) error { return d.makeRemoteLaunchWorktree(ctx, req) }},
+		}
+	}
+	steps := []launchStep{{LaunchStep: protocol.LaunchStep{Kind: protocol.LaunchStepKindRepository, Label: repositoryStepLabel(req)}, run: func(ctx context.Context) error { return d.readLaunchRepository(ctx, req) }}}
+	for _, plugin := range req.worktree.BeforeCreate {
+		steps = append(steps, d.worktreeHookStep(plugin, worktreeBeforeCreateSurface, "Run "+plugin+" before creating the worktree", func() any {
+			return req.worktreeRequest().beforeCreate()
+		}))
+	}
+	steps = append(steps, launchStep{LaunchStep: protocol.LaunchStep{Kind: protocol.LaunchStepKindWorktree, Label: worktreeStepLabel(req.msg.Worktree)}, run: func(ctx context.Context) error { return d.makeLaunchWorktree(ctx, req) }})
+	for _, plugin := range req.worktree.AfterCreate {
+		steps = append(steps, d.worktreeHookStep(plugin, worktreeAfterCreateSurface, "Run "+plugin+" after creating the worktree", func() any {
+			return worktreeAfterCreateHookParams{MainRepo: req.worktree.MainRepo, Path: req.worktree.Path, Branch: req.worktree.Branch}
+		}))
+	}
+	return steps
+}
+
+func (d *Daemon) worktreeHookStep(plugin, surface, label string, params func() any) launchStep {
+	return launchStep{
+		LaunchStep: protocol.LaunchStep{Kind: protocol.LaunchStepKindWorktreeHook, Label: label},
+		run:        func(ctx context.Context) error { return d.runWorktreeHook(ctx, plugin, surface, params()) },
+	}
+}
+
+func repositoryStepLabel(req *spawnRequest) string {
+	name := filepath.Base(req.cwd)
+	if protocol.Deref(req.msg.Worktree.CloneURL) == "" {
+		return "Read " + name
+	}
+	if _, err := os.Stat(filepath.Join(req.cwd, ".git")); err != nil {
+		return "Clone " + name
+	}
+	return "Fetch " + name
+}
+
+func worktreeStepLabel(worktree *protocol.LaunchWorktree) string {
+	if protocol.Deref(worktree.Existing) {
+		return "Check out " + worktree.Branch
+	}
+	label := "Create worktree " + worktree.Branch
+	if from := protocol.Deref(worktree.StartingFrom); from != "" {
+		label += " from " + from
+	}
+	return label
+}
+
+func (req *spawnRequest) worktreeRequest() worktreeRequest {
+	return worktreeRequest{
+		mainRepo: req.worktree.MainRepo, branch: req.msg.Worktree.Branch, startingFrom: req.worktree.StartingFrom, existing: protocol.Deref(req.msg.Worktree.Existing),
+	}
+}
+
+func (req *spawnRequest) worktreeOwner() *protocol.DelegationWorktreeOwner {
+	return &protocol.DelegationWorktreeOwner{Token: string(req.msg.ID), Recovering: req.policy.resumesLaunch}
+}
+
+func (d *Daemon) readLaunchRepository(ctx context.Context, req *spawnRequest) error {
+	asked := req.msg.Worktree
+	if cloneURL := protocol.Deref(asked.CloneURL); cloneURL != "" {
+		if err := d.gitExecution().Run(ctx, gitTask{Kind: gitTaskBranch, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) error {
+			if _, err := client.EnsureRepo(ctx, cloneURL, req.cwd); err != nil {
+				return err
+			}
+			if err := client.FetchRemotes(ctx, req.cwd); err != nil {
+				return fmt.Errorf("repo exists but fetch failed: %w", err)
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+	}
+	mainRepo, err := d.resolveWorktreeRepository(ctx, req.cwd)
+	if err != nil {
+		return err
+	}
+	startingFrom := protocol.Deref(asked.StartingFrom)
+	if startingFrom == "" && !protocol.Deref(asked.Existing) {
+		startingFrom, err = gitValue(ctx, d.gitExecution(), gitTask{Kind: gitTaskRepositoryInfo, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) (string, error) {
+			current, err := client.GetCurrentBranch(ctx, mainRepo)
+			if err != nil {
+				return "", err
+			}
+			return defaultStartingPoint(ctx, client, mainRepo, current)
+		})
+		if err != nil {
+			return err
+		}
+	}
+	req.worktree.MainRepo, req.worktree.StartingFrom = mainRepo, startingFrom
+	return d.recordLaunchProgress(req)
+}
+
+func (d *Daemon) readRemoteLaunchRepository(ctx context.Context, req *spawnRequest) error {
+	info, err := Call[protocol.GetRepoInfoResultMessage](ctx, d.router(), protocol.GetRepoInfoMessage{Cmd: protocol.CmdGetRepoInfo, Host: req.msg.Host, Repo: req.cwd})
+	if err == nil && (!info.Success || info.Info == nil) {
+		err = errors.New(protocol.Deref(info.Error))
+	}
+	if err != nil {
+		return fmt.Errorf("read the repository at %s: %w", req.cwd, err)
+	}
+	startingFrom := protocol.Deref(req.msg.Worktree.StartingFrom)
+	if startingFrom == "" && !protocol.Deref(req.msg.Worktree.Existing) {
+		startingFrom = info.Info.DefaultBranch
+	}
+	req.worktree.MainRepo, req.worktree.StartingFrom = info.Info.Repo, startingFrom
+	return d.recordLaunchProgress(req)
+}
+
+// makeLaunchWorktree makes the launch's worktree, owned by its session, or adopts the one an
+// interrupted earlier run made.
+func (d *Daemon) makeLaunchWorktree(ctx context.Context, req *spawnRequest) error {
+	r, owner := req.worktreeRequest(), req.worktreeOwner()
+	path, err := d.adoptOwnedWorktree(ctx, r.mainRepo, r.localBranch(), r.path(), owner)
+	if err != nil {
+		return err
+	}
+	branch := r.localBranch()
+	if path == "" {
+		if path, _, err = d.makeWorktree(ctx, req.protection, r); err != nil {
+			return err
+		}
+		if branch, err = d.claimWorktree(ctx, path, r.localBranch(), "", owner); err != nil {
+			return err
+		}
+	}
+	crashpoint.At(crashLaunchWorktreeMade)
+	return d.launchInWorktree(req, path, branch)
+}
+
+func (d *Daemon) makeRemoteLaunchWorktree(ctx context.Context, req *spawnRequest) error {
+	asked, owner := req.msg.Worktree, req.worktreeOwner()
+	var result protocol.WorktreeCreation
+	var err error
+	if protocol.Deref(asked.Existing) {
+		result, err = Call[protocol.WorktreeCreation](ctx, d.router(), protocol.CreateWorktreeFromBranchMessage{
+			Cmd: protocol.CmdCreateWorktreeFromBranch, Host: req.msg.Host, Owner: owner, MainRepo: req.worktree.MainRepo, Branch: asked.Branch,
+		})
+	} else {
+		result, err = Call[protocol.WorktreeCreation](ctx, d.router(), protocol.CreateWorktreeMessage{
+			Cmd: protocol.CmdCreateWorktree, Host: req.msg.Host, Owner: owner, MainRepo: req.worktree.MainRepo, Branch: asked.Branch, StartingFrom: protocol.Ptr(req.worktree.StartingFrom),
+		})
+	}
+	if err == nil && result.Error != nil {
+		err = errors.New(*result.Error)
+	}
+	if err != nil {
+		return err
+	}
+	return d.launchInWorktree(req, result.Path, result.Branch)
+}
+
+// launchInWorktree moves the launching session into its new worktree, named for it unless the
+// spawn named the session.
+func (d *Daemon) launchInWorktree(req *spawnRequest, path, branch string) error {
+	req.worktree.Path, req.worktree.Branch = path, branch
+	req.cwd = path
+	if protocol.Deref(req.msg.Label) == "" && !req.isShell {
+		req.label = filepath.Base(path)
+	}
+	if req.launch.recorded {
+		if err := d.store.AddCheckedUnlessTeardown(d.spawnSessionRecord(req)); err != nil {
+			return fmt.Errorf("move session %s into its worktree: %w", req.msg.ID, err)
+		}
+	}
+	return d.recordLaunchProgress(req)
+}
+
+func (d *Daemon) recordLaunchProgress(req *spawnRequest) error {
+	if !req.launch.recorded {
+		return nil
+	}
+	request, err := json.Marshal(launchRequest{Spawn: *req.msg, Policy: launchPolicyOf(req.policy), Worktree: req.worktree})
+	if err != nil {
+		return err
+	}
+	return d.store.SetLaunchRequest(req.msg.ID, request)
+}

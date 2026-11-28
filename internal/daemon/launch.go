@@ -66,8 +66,9 @@ func failedStep(steps []protocol.LaunchStep) (int, bool) {
 
 // launchRequest is what a recorded launch needs to run again after a restart or a retry.
 type launchRequest struct {
-	Spawn  protocol.SpawnSessionMessage `json:"spawn"`
-	Policy launchPolicy                 `json:"policy"`
+	Spawn    protocol.SpawnSessionMessage `json:"spawn"`
+	Policy   launchPolicy                 `json:"policy"`
+	Worktree *launchWorktree              `json:"worktree,omitempty"`
 }
 
 type launchPolicy struct {
@@ -151,6 +152,7 @@ func (d *Daemon) launchSteps(req *spawnRequest) []launchStep {
 			run:        func(context.Context) error { return d.NotebookReady(host, req.profile.ID) },
 		})
 	}
+	steps = append(steps, d.launchWorktreeSteps(req)...)
 	steps = append(steps, launchStep{LaunchStep: protocol.LaunchStep{Kind: protocol.LaunchStepKindTerminal, Label: "Start " + name}})
 	for i := range steps {
 		steps[i].State = protocol.LaunchStepStatePending
@@ -174,17 +176,22 @@ func (d *Daemon) launchHarnessName(req *spawnRequest) string {
 // beginLaunch builds the launch's steps and, for a launch placed first, persists the session
 // and its launch, places its pane and announces it before any step runs.
 func (d *Daemon) beginLaunch(req *spawnRequest) *spawnRejection {
-	req.launch = &spawnLaunch{steps: d.launchSteps(req)}
 	id := req.msg.ID
 	if req.policy.resumesLaunch {
-		stored, ok := d.store.SessionLaunch(id)
-		if !ok {
-			return &spawnRejection{err: fmt.Errorf("session %s has no launch to resume", id)}
+		stored, request, err := d.storedLaunchRequest(id)
+		if err != nil {
+			return &spawnRejection{err: err}
 		}
-		req.launch.recorded = true
+		req.worktree = request.Worktree
+		if req.worktree != nil && req.worktree.Path != "" {
+			req.cwd = req.worktree.Path
+		}
+		req.launch = &spawnLaunch{recorded: true, steps: d.launchSteps(req)}
 		req.launch.adopt(stored.Steps)
 		return nil
 	}
+	req.worktree = d.newLaunchWorktree(req)
+	req.launch = &spawnLaunch{steps: d.launchSteps(req)}
 	if !d.placesFirst(req) {
 		return nil
 	}
@@ -193,7 +200,7 @@ func (d *Daemon) beginLaunch(req *spawnRequest) *spawnRejection {
 	if err := d.store.AddCheckedUnlessTeardown(session); err != nil {
 		return &spawnRejection{err: fmt.Errorf("persist session launch intent: %w", err)}
 	}
-	request, err := json.Marshal(launchRequest{Spawn: *req.msg, Policy: launchPolicyOf(req.policy)})
+	request, err := json.Marshal(launchRequest{Spawn: *req.msg, Policy: launchPolicyOf(req.policy), Worktree: req.worktree})
 	if err == nil {
 		err = d.store.PutSessionLaunch(id, store.SessionLaunch{Request: request, Steps: req.launch.wire()})
 	}

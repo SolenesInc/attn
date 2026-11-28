@@ -63,6 +63,8 @@ type spawnRequest struct {
 	addsTerminal    bool
 	startsSession   bool
 	launch          *spawnLaunch
+	worktree        *launchWorktree
+	protection      foregroundCleanupProtection
 }
 
 type spawnPlan struct {
@@ -137,6 +139,9 @@ func (d *Daemon) validateSpawnPrelock(msg *protocol.SpawnSessionMessage, policy 
 			return nil, &spawnRejection{err: errors.New("outposts_enabled is off; remote terminals need it on")}
 		}
 	}
+	if err := checkLaunchWorktree(msg, startsSession && !policy.fromLedger); err != nil {
+		return nil, &spawnRejection{err: err}
+	}
 	initialPrompt := protocol.Deref(msg.InitialPrompt)
 	if isShell && strings.TrimSpace(initialPrompt) != "" {
 		return nil, &spawnRejection{err: errors.New("shell sessions do not accept an initial prompt")}
@@ -192,6 +197,23 @@ func (d *Daemon) validateSpawnPrelock(msg *protocol.SpawnSessionMessage, policy 
 		return nil, &spawnRejection{err: err}
 	}
 	return &spawnRequest{msg: msg, policy: policy, agent: agent, pluginDriver: pluginDriver, hasPluginDriver: hasPluginDriver, isShell: isShell, initialPrompt: initialPrompt, profile: profile, placement: placement, addsTerminal: addsTerminal, startsSession: startsSession}, nil
+}
+
+func checkLaunchWorktree(msg *protocol.SpawnSessionMessage, startsNewSession bool) error {
+	worktree := msg.Worktree
+	switch {
+	case worktree == nil:
+		return nil
+	case !startsNewSession:
+		return fmt.Errorf("session %s already exists; a worktree starts only a new session", msg.ID)
+	case strings.TrimSpace(worktree.Branch) == "":
+		return errors.New("the worktree names no branch")
+	case protocol.Deref(worktree.Existing) && protocol.Deref(worktree.StartingFrom) != "":
+		return errors.New("a worktree that checks out an existing branch takes no starting_from")
+	case protocol.Deref(worktree.CloneURL) != "" && protocol.Deref(msg.Host) != "":
+		return errors.New("clone_url clones only at the home, not on an outpost")
+	}
+	return nil
 }
 
 func (d *Daemon) addsTerminal(msg *protocol.SpawnSessionMessage, policy internalSpawnPolicy) bool {
@@ -701,6 +723,7 @@ func (d *Daemon) runSpawnPipelineProtected(protection foregroundCleanupProtectio
 	if rejection := d.normalizeSpawnRequest(req); rejection != nil {
 		return placementOutcome{}, rejection
 	}
+	req.protection = protection
 	if rejection := d.beginLaunch(req); rejection != nil {
 		return placementOutcome{}, rejection
 	}

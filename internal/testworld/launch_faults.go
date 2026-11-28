@@ -28,6 +28,16 @@ func (w *World) NamePlugPlugin(name string) {
 	w.kit.NamePlugPlugin(name)
 }
 
+func (w *World) HookWorktreesWithPlug() {
+	w.T.Helper()
+	w.kit.HookWorktreesWithPlug()
+}
+
+func (w *World) PlugWorktreeHookCalls() []fakeagent.PlugWorktreeHookCall {
+	w.T.Helper()
+	return w.kit.PlugWorktreeHookCalls()
+}
+
 func (w *World) AskFolderTrustAtNextBoot() {
 	w.kit.AskFolderTrustAtNextBoot()
 }

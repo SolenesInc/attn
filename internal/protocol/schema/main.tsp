@@ -2611,6 +2611,17 @@ model SpawnSessionMessage {
   effort?: string;             // Pin the launched agent's reasoning effort; empty = agent default
   execution_target?: string;   // Where a new conversation runs its tools, an id from harness_targets; empty = the harness default. The harness fixes it when it creates the conversation and never runs that conversation's tools elsewhere
   typed?: string;              // Agent "shell" only: pasted at the shell's first prompt and never submitted; control characters are stripped, except newlines and tabs once the shell turns on bracketed paste
+  worktree?: LaunchWorktree;   // Start a new session in a new worktree of the repository at cwd, made by the launch's repository, worktree hook and worktree steps
+}
+
+// The worktree a launch makes before it starts its session there. The launch
+// owns it by the session id, so a retry or a resume adopts the worktree an
+// earlier run made instead of failing on it.
+model LaunchWorktree {
+  branch: string;            // The branch to create, or with existing the branch to check out, such as origin/feature
+  starting_from?: string;    // The ref a new branch starts from; absent: the repository's default branch, read in the repository step. Refused with existing
+  existing?: boolean;        // Check out branch instead of creating it
+  clone_url?: string;        // Clone into cwd first when no repository is there, and fetch its remotes when one is. At the home only
 }
 
 // PTY commands and events address a terminal: their `id` is the pane's

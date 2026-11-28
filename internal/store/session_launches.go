@@ -113,6 +113,23 @@ func (s *Store) SetLaunchStep(id protocol.SessionID, index int, step protocol.La
 	return tx.Commit()
 }
 
+// SetLaunchRequest replaces what a launch runs again, as its steps record what they found.
+func (s *Store) SetLaunchRequest(id protocol.SessionID, request json.RawMessage) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.db == nil {
+		return errors.New("store has no database")
+	}
+	result, err := s.db.Exec(`UPDATE session_launches SET request = ?, updated_at = ? WHERE session_id = ?`, string(request), time.Now().UTC().Format(time.RFC3339Nano), id)
+	if err != nil {
+		return err
+	}
+	if changed, err := result.RowsAffected(); err == nil && changed == 0 {
+		return fmt.Errorf("session %s has no launch", id)
+	}
+	return nil
+}
+
 func (s *Store) RemoveSessionLaunch(id protocol.SessionID) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -83,6 +83,7 @@ type launch struct {
 	Pid            int      `json:"pid"`
 	Argv           []string `json:"argv"`
 	Env            []string `json:"env"`
+	Cwd            string   `json:"cwd,omitempty"`
 	AttnSessionID  string   `json:"attn_session_id,omitempty"`
 	ConversationID string   `json:"conversation_id,omitempty"`
 	Resumed        bool     `json:"resumed,omitempty"`
@@ -296,6 +297,7 @@ func serve(cfg config, style composer, conv conversation) int {
 	report.Pid = os.Getpid()
 	report.Argv = os.Args
 	report.Env = os.Environ()
+	report.Cwd, _ = os.Getwd()
 	report.AttnSessionID = string(harness.TerminalFromEnv())
 	if report.AttnSessionID == "" {
 		began = errors.Join(began, errors.New("ATTN_TERMINAL_ID is not set"))

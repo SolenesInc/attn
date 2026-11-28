@@ -1,0 +1,181 @@
+package daemon_test
+
+import (
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/testworld"
+)
+
+func sendWorktreeSpawn(app *testworld.Peer, agent, repo string, worktree protocol.LaunchWorktree) string {
+	id := uuid.NewString()
+	app.Send(protocol.SpawnSessionMessage{
+		Cmd: protocol.CmdSpawnSession, ID: protocol.SessionID(id), Agent: agent, Cwd: repo,
+		ProfileID: app.SelectedProfile(), Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30, Worktree: &worktree,
+	})
+	return id
+}
+
+func launchKinds(launch *protocol.SessionLaunch) []string {
+	var kinds []string
+	for _, step := range launch.Steps {
+		kinds = append(kinds, string(step.Kind))
+	}
+	return kinds
+}
+
+func launchLabels(launch *protocol.SessionLaunch) []string {
+	var labels []string
+	for _, step := range launch.Steps {
+		labels = append(labels, step.Label)
+	}
+	return labels
+}
+
+func TestASpawnWithAWorktreeMakesItInStepsAndStartsTheSessionThere(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app := launchTilesOn(t, w)
+	repo := newRepo(t, "shop")
+	path := filepath.Join(filepath.Dir(repo), "shop--brisk-heron")
+	first := connectPlugin(t, w, "first-setup", "worktree.before_create")
+	second := connectPlugin(t, w, "second-setup", "worktree.before_create")
+	deps := connectPlugin(t, w, "deps", "worktree.after_create")
+
+	id := sendWorktreeSpawn(app, string(fakeagent.Claude), repo, protocol.LaunchWorktree{Branch: "brisk-heron"})
+	registered := testworld.Await(app, protocol.EventSessionRegistered, func(m protocol.SessionRegisteredMessage) bool { return string(m.Session.ID) == id })
+	if kinds := launchKinds(registered.Session.Launch); !slices.Equal(kinds, []string{"harness", "repository", "worktree_hook", "worktree_hook", "worktree", "worktree_hook", "terminal"}) {
+		t.Errorf("the placed launch's steps = %v, want harness, repository, one step per hook handler around the worktree, then terminal", kinds)
+	}
+	wantLabels := []string{"Check Claude Code", "Read shop", "Run first-setup before creating the worktree", "Run second-setup before creating the worktree", "Create worktree brisk-heron", "Run deps after creating the worktree", "Start Claude Code"}
+	if labels := launchLabels(registered.Session.Launch); !slices.Equal(labels, wantLabels) {
+		t.Errorf("step labels = %q, want %q", labels, wantLabels)
+	}
+
+	var asked pluginWorktreeCreate
+	call := first.expect("worktree.before_create", &asked)
+	if asked != (pluginWorktreeCreate{MainRepo: repo, Branch: "brisk-heron", StartingFrom: "main"}) {
+		t.Errorf("the first before hook was asked %+v, want brisk-heron of %s from main, the default the repository step read", asked, repo)
+	}
+	testworld.AwaitSession(app, id, func(s protocol.Session) bool {
+		return launchShape(s.Launch) == "harness:done repository:done worktree_hook:running worktree_hook:pending worktree:pending worktree_hook:pending terminal:pending"
+	})
+	first.answer(call, map[string]any{})
+	second.answer(second.expect("worktree.before_create", nil), map[string]any{})
+
+	var created pluginWorktreeCreated
+	call = deps.expect("worktree.after_create", &created)
+	if created != (pluginWorktreeCreated{MainRepo: repo, Path: path, Branch: "brisk-heron"}) {
+		t.Errorf("the after hook was told %+v, want %s on brisk-heron", created, path)
+	}
+	deps.answer(call, map[string]any{})
+
+	if result := awaitSpawnResult(app, id); !result.Success {
+		t.Fatalf("spawn_result = %+v, want the session started", result)
+	}
+	started := testworld.AwaitSession(app, id, func(s protocol.Session) bool { return s.Launch == nil })
+	if started.Directory != path || started.Label != "shop--brisk-heron" {
+		t.Errorf("the started session is %q in %s, want shop--brisk-heron in its worktree %s", started.Label, started.Directory, path)
+	}
+	if run := w.Launched(id); run.Cwd != path {
+		t.Errorf("Claude Code started in %s, want the new worktree %s", run.Cwd, path)
+	}
+}
+
+func TestAWorktreeSpawnWithTheLaunchTileOffStartsTheSessionInTheWorktree(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app := w.App()
+	repo := newRepo(t, "shop")
+	path := filepath.Join(filepath.Dir(repo), "shop--brisk-heron")
+
+	id := sendWorktreeSpawn(app, string(fakeagent.Claude), repo, protocol.LaunchWorktree{Branch: "brisk-heron"})
+	if result := awaitSpawnResult(app, id); !result.Success {
+		t.Fatalf("spawn_result = %+v, want the session started", result)
+	}
+	started := testworld.AwaitSession(app, id, func(s protocol.Session) bool { return s.Directory != "" })
+	if started.Directory != path || started.Label != "shop--brisk-heron" {
+		t.Errorf("the started session is %q in %s, want shop--brisk-heron in its worktree %s", started.Label, started.Directory, path)
+	}
+	if run := w.Launched(id); run.Cwd != path {
+		t.Errorf("Claude Code started in %s, want the new worktree %s", run.Cwd, path)
+	}
+}
+
+func TestRetryAfterAFailedWorktreeHookRunsThatHookAgainAndStartsTheSession(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app := launchTilesOn(t, w)
+	repo := newRepo(t, "shop")
+	path := filepath.Join(filepath.Dir(repo), "shop--brisk-heron")
+	setup := connectPlugin(t, w, "setup", "worktree.before_create")
+	deps := connectPlugin(t, w, "deps", "worktree.after_create")
+
+	id := sendWorktreeSpawn(app, string(fakeagent.Claude), repo, protocol.LaunchWorktree{Branch: "brisk-heron"})
+	setup.answer(setup.expect("worktree.before_create", nil), map[string]any{})
+	deps.fail(deps.expect("worktree.after_create", nil), "npm install failed")
+	if result := awaitSpawnResult(app, id); result.Success || !strings.Contains(protocol.Deref(result.Error), "npm install failed") {
+		t.Fatalf("spawn_result = %+v, want the after hook's failure", result)
+	}
+	failed := testworld.AwaitSession(app, id, func(s protocol.Session) bool {
+		return strings.HasPrefix(launchShape(s.Launch), "harness:done repository:done worktree_hook:done worktree:done worktree_hook:failed(") &&
+			strings.HasSuffix(launchShape(s.Launch), " terminal:pending")
+	})
+
+	requestID := uuid.NewString()
+	app.Send(protocol.RetryLaunchMessage{Cmd: protocol.CmdRetryLaunch, RequestID: requestID, SessionID: protocol.SessionID(id)})
+	var created pluginWorktreeCreated
+	call := deps.expect("worktree.after_create", &created)
+	if created != (pluginWorktreeCreated{MainRepo: repo, Path: path, Branch: "brisk-heron"}) {
+		t.Errorf("the retried after hook was told %+v, want the worktree the first run made at %s", created, path)
+	}
+	rerun := testworld.AwaitSession(app, id, func(s protocol.Session) bool {
+		return launchShape(s.Launch) == "harness:done repository:done worktree_hook:done worktree:done worktree_hook:running terminal:pending"
+	})
+	for i := range 4 {
+		before, after := failed.Launch.Steps[i], rerun.Launch.Steps[i]
+		if protocol.Deref(before.FinishedAt) != protocol.Deref(after.FinishedAt) {
+			t.Errorf("retry ran step %q again (finished %s, then %s); want only the failed hook and the steps after it", after.Label, protocol.Deref(before.FinishedAt), protocol.Deref(after.FinishedAt))
+		}
+	}
+	deps.answer(call, map[string]any{})
+
+	if retried := testworld.Await(app, protocol.EventRetryLaunchResult, func(r protocol.RetryLaunchResultMessage) bool { return r.RequestID == requestID }); !retried.Success {
+		t.Fatalf("retry_launch = %+v, want the session started", retried)
+	}
+	if run := w.Launched(id); run.Cwd != path {
+		t.Errorf("the retried launch started Claude Code in %s, want the worktree %s", run.Cwd, path)
+	}
+}
+
+func TestAWorktreeStepThatRunsPastThirtySecondsCompletes(t *testing.T) {
+	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+		app := launchTilesOn(t, w)
+		repo := newRepo(t, "shop")
+		path := filepath.Join(filepath.Dir(repo), "shop--slow-checkout")
+		provider := connectPlugin(t, w, "slow-checkout", "worktree.create")
+
+		id := sendWorktreeSpawn(app, protocol.AgentShellValue, repo, protocol.LaunchWorktree{Branch: "slow-checkout"})
+		var asked pluginWorktreeCreate
+		call := provider.expect("worktree.create", &asked)
+		time.Sleep(45 * time.Second)
+		runGit(t, repo, "worktree", "add", "-q", "-b", asked.Branch, path, asked.StartingFrom)
+		provider.answer(call, pluginWorktreeAnswer{Status: "handled", Path: path, Branch: asked.Branch})
+
+		done := testworld.AwaitSession(app, id, func(s protocol.Session) bool {
+			return launchShape(s.Launch) == "repository:done worktree:done terminal:running"
+		})
+		step := done.Launch.Steps[1]
+		started, _ := time.Parse(time.RFC3339Nano, protocol.Deref(step.StartedAt))
+		finished, _ := time.Parse(time.RFC3339Nano, protocol.Deref(step.FinishedAt))
+		if took := finished.Sub(started); took < 45*time.Second {
+			t.Errorf("the worktree step took %s, want the provider's 45 s", took)
+		}
+		if result := awaitSpawnResult(app, id); !result.Success {
+			t.Fatalf("spawn_result = %+v, want the shell started once the 45 s checkout ends", result)
+		}
+	})
+}

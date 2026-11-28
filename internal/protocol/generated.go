@@ -7548,6 +7548,20 @@ const LaunchStepStateFailed LaunchStepState = "failed"
 const LaunchStepStatePending LaunchStepState = "pending"
 const LaunchStepStateRunning LaunchStepState = "running"
 
+type LaunchWorktree struct {
+	// Branch corresponds to the JSON schema field "branch".
+	Branch string `json:"branch"`
+
+	// CloneURL corresponds to the JSON schema field "clone_url".
+	CloneURL *string `json:"clone_url,omitempty,omitzero"`
+
+	// Existing corresponds to the JSON schema field "existing".
+	Existing *bool `json:"existing,omitempty,omitzero"`
+
+	// StartingFrom corresponds to the JSON schema field "starting_from".
+	StartingFrom *string `json:"starting_from,omitempty,omitzero"`
+}
+
 type LayoutDockEdge string
 
 const LayoutDockEdgeBottom LayoutDockEdge = "bottom"
@@ -14454,6 +14468,9 @@ type SpawnSessionMessage struct {
 
 	// Typed corresponds to the JSON schema field "typed".
 	Typed *string `json:"typed,omitempty,omitzero"`
+
+	// Worktree corresponds to the JSON schema field "worktree".
+	Worktree *LaunchWorktree `json:"worktree,omitempty,omitzero"`
 
 	// YoloMode corresponds to the JSON schema field "yolo_mode".
 	YoloMode *bool `json:"yolo_mode,omitempty,omitzero"`

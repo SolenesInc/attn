@@ -14,6 +14,7 @@ import (
 	"sync"
 
 	"github.com/google/uuid"
+	"github.com/victorarias/attn/internal/pausepoint"
 )
 
 const (
@@ -311,6 +312,7 @@ func (p *plugDriver) connect() error {
 	}
 	p.daemon = newRPCPeer(conn, p.handleDaemon)
 	p.daemon.start()
+	pausepoint.At(PlugHelloPause)
 	var hello struct {
 		okResult
 		ActiveRuns []struct {
@@ -324,6 +326,7 @@ func (p *plugDriver) connect() error {
 		"version":          plugVersion,
 		"attn_api_version": plugAPIVersion,
 		"generation":       generation,
+		"surfaces":         plugWorktreeSurfaces(),
 	}, &hello)
 	if err != nil || !hello.OK {
 		return fmt.Errorf("attn refused hello: %v", err)
@@ -371,6 +374,8 @@ func (p *plugDriver) handleDaemon(_ *rpcPeer, method string, params json.RawMess
 	switch method {
 	case "attn.health":
 		return okResult{OK: true, Message: "fake plug " + plugVersion + " is ready"}, nil
+	case "worktree.before_create", "worktree.after_create":
+		return struct{}{}, recordPlugWorktreeHook(method, params)
 	case "driver.spawn":
 		return p.launchRun(params, false)
 	case "driver.resume":
