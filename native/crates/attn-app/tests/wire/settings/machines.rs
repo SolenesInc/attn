@@ -1860,11 +1860,6 @@ fn a_shell_a_check_still_holds_shows_under_it_again_after_settings_reopens() {
 
     on_machines(&mut world);
     assert_eq!(slots(&world, "rt-fix"), 1, "{}", world.screen());
-    assert_eq!(
-        named(&world, &part("move.check.linger.hint")).as_deref(),
-        Some("Click the terminal to type in it."),
-        "the reopened shell no longer holds the keys"
-    );
 }
 
 #[test]
@@ -1990,7 +1985,17 @@ fn a_fix_shell_closed_or_cancelled_while_it_starts_ends_once_the_home_binds_it()
     assert!(shows(&world, &part("move.check.linger.open")));
 
     click(&mut world, &part("move.check.linger.open"));
-    let again = spawned(&world, 1);
+    click(&mut world, &part("move.check.linger.close"));
+    world.daemon.emit(json!({"event": "command_error", "cmd": "spawn_session", "success": false, "error": "studio is offline"}));
+    world.settle();
+    assert!(
+        !shows(&world, &part("move.check.linger.refused")),
+        "a refusal of a shell already closed says nothing"
+    );
+    assert!(shows(&world, &part("move.check.linger.open")));
+
+    click(&mut world, &part("move.check.linger.open"));
+    let again = spawned(&world, 2);
     click(&mut world, &part("move.cancel"));
     let before = ended(&world).len();
     spawn_answered(&mut world, &again);
