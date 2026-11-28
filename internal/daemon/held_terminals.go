@@ -85,7 +85,6 @@ func (d *Daemon) heldInPlaceOfPanes(sessionID protocol.SessionID) bool {
 // finds the check passing.
 func (d *Daemon) settleMoveCheckTerminals(machine string, checks []protocol.HomeMoveCheck) {
 	held, err := d.store.TerminalsOfMoveChecks(machine)
-	defer func() { pausepoint.Done(pausepoint.MoveCheckTerminalsSettled, err) }()
 	if err != nil {
 		d.logf("home move: listing the shells the checks of %s hold: %v", machine, err)
 		return

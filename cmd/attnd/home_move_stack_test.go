@@ -866,7 +866,6 @@ func TestAFailedChecksFixIsTypedInAShellOnTheTargetThatTheCheckHoldsUntilItPasse
 	pair.SSH.Route("oldhome", home)
 	healthyMachine(t, home)
 	healthyMachine(t, outpost)
-	settled := home.PassesOf(pausepoint.MoveCheckTerminalsSettled)
 	pair.Start()
 	requireStdout(t, home.Attn("settings", "set", "remote_home_enabled", "true"))
 	awaitMachineNotebook(t, pair.App, pair.Host, protocol.OutpostNotebookStateInSync)
@@ -878,9 +877,7 @@ func TestAFailedChecksFixIsTypedInAShellOnTheTargetThatTheCheckHoldsUntilItPasse
 		}
 	}
 	check := func() protocol.HomeMove {
-		move := homeMoveJSON(t, home, "move", "outpost", "--via", "oldhome", "--check")
-		<-settled
-		return move
+		return homeMoveJSON(t, home, "move", "outpost", "--via", "oldhome", "--check")
 	}
 	account, err := user.Current()
 	if err != nil {
@@ -900,17 +897,22 @@ func TestAFailedChecksFixIsTypedInAShellOnTheTargetThatTheCheckHoldsUntilItPasse
 		}
 	}
 
-	shell := home.Spawn(pair.App, fakeagent.Harness(protocol.SessionAgentShell), outpost.Path("fix"), func(m *protocol.SpawnSessionMessage) {
-		m.Host = protocol.Ptr(pair.Host)
-		m.Cwd = "~"
-		m.Typed = linger.Fix
-		m.Placement = &protocol.SessionPlacement{MoveCheck: protocol.Ptr("linger")}
-	})
-	held := testworld.Await(pair.App, protocol.EventTerminalBindingsUpdated, func(m protocol.TerminalBindingsUpdatedMessage) bool {
-		_, ok := moveCheckHolds(m.TerminalBindings, "linger", shell)
-		return ok
-	})
-	binding, _ := moveCheckHolds(held.TerminalBindings, "linger", shell)
+	openFix := func(name string) (string, protocol.TerminalBinding) {
+		t.Helper()
+		shell := home.Spawn(pair.App, fakeagent.Harness(protocol.SessionAgentShell), outpost.Path(name), func(m *protocol.SpawnSessionMessage) {
+			m.Host = protocol.Ptr(pair.Host)
+			m.Cwd = "~"
+			m.Typed = linger.Fix
+			m.Placement = &protocol.SessionPlacement{MoveCheck: protocol.Ptr("linger")}
+		})
+		held := testworld.Await(pair.App, protocol.EventTerminalBindingsUpdated, func(m protocol.TerminalBindingsUpdatedMessage) bool {
+			_, ok := moveCheckHolds(m.TerminalBindings, "linger", shell)
+			return ok
+		})
+		binding, _ := moveCheckHolds(held.TerminalBindings, "linger", shell)
+		return shell, binding
+	}
+	shell, binding := openFix("fix")
 	if pair.App.Placed(shell) {
 		t.Fatalf("the shell the linger check holds has a tile")
 	}
@@ -927,13 +929,37 @@ func TestAFailedChecksFixIsTypedInAShellOnTheTargetThatTheCheckHoldsUntilItPasse
 	if sessions, err := home.Client().Query(""); err != nil || !slices.ContainsFunc(sessions, func(s protocol.Session) bool { return string(s.ID) == shell }) {
 		t.Fatalf("a check run that still finds linger off ended the shell the linger check holds (%v)", err)
 	}
+	closed := func(app *testworld.Peer, session string) {
+		t.Helper()
+		testworld.Await(app, protocol.EventSessionClosed, func(e protocol.WebSocketEvent) bool {
+			return e.SessionLedgerEntry != nil && string(e.SessionLedgerEntry.ID) == session
+		})
+	}
 	setLinger("yes")
 	if move := check(); move.Step != "checked" {
 		t.Fatalf("with linger on: %s", describeMove(move))
 	}
-	testworld.Await(pair.App, protocol.EventSessionClosed, func(e protocol.WebSocketEvent) bool {
-		return e.SessionLedgerEntry != nil && string(e.SessionLedgerEntry.ID) == shell
-	})
+	closed(pair.App, shell)
+
+	setLinger("no")
+	check()
+	fixed, _ := openFix("fixed-elsewhere")
+	setLinger("yes")
+	if move := homeMoveJSON(t, home, "move", "outpost", "--via", "oldhome"); move.Step != "committed" {
+		t.Fatalf("the move once linger is on: %s", describeMove(move))
+	}
+	closed(pair.App, fixed)
+	home.AwaitStopped()
+	outpost.AwaitStopped()
+	home.Start()
+	outpost.Start()
+	moved := outpost.App()
+	if slices.ContainsFunc(moved.Initial.Sessions, func(s protocol.Session) bool { return string(s.ID) == fixed }) {
+		t.Fatalf("the new home has the shell whose check passed on the move's own check run")
+	}
+	if slices.ContainsFunc(moved.Initial.TerminalBindings, func(b protocol.TerminalBinding) bool { return b.MoveCheck != nil }) {
+		t.Fatalf("the new home holds a move check's binding: %+v", moved.Initial.TerminalBindings)
+	}
 }
 
 func newCrashingPair(t *testing.T, homeCrash, targetCrash string) *movingPair {

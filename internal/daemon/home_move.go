@@ -454,7 +454,7 @@ func (d *Daemon) homeMoveCommand(ctx context.Context, msg *protocol.HomeMoveMess
 		pausepoint.At(pausepoint.HomeMoveChecking)
 	}
 	plan := d.checkHomeMove(ctx, target, strings.TrimSpace(protocol.Deref(msg.Via)))
-	d.life.Go("settleMoveCheckTerminals", func() { d.settleMoveCheckTerminals(target.ID, plan.checks) })
+	d.settleMoveCheckTerminals(target.ID, plan.checks)
 	info := protocol.HomeMove{Step: stepChecked, From: protocol.Ptr(d.bridgeIdentity().Name), To: protocol.Ptr(target.Name), Checks: plan.checks, Remaps: []protocol.HomeMoveRemap{}}
 	if plan.sleeps {
 		info.Sleeps = protocol.Ptr(true)
