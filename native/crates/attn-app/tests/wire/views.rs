@@ -13,7 +13,7 @@ use attn_testkit::{Answer, Daemon, Target, WALL_START_MS, World, key_event};
 use base64::Engine;
 
 use super::asks::field_text;
-use rune::{Key, KeyEvent, Mods};
+use rune::{Key, KeyEvent, Mods, PhysicalInput, PhysicalKeyCode};
 use serde_json::{Value, json};
 
 const DESKTOP: &str = "work/desktop_1";
@@ -430,7 +430,6 @@ fn keys_move_the_highlight_fold_a_list_and_step_through_one_by_one() {
     show(&mut world, every_static_part());
     const LIST: &str = "tile.m.view.8";
 
-    typed(&mut world, "j");
     assert_eq!(
         highlighted(&world).as_deref(),
         Some(format!("{LIST}.head").as_str())
@@ -531,7 +530,6 @@ fn a_view_is_answered_by_keys_alone_and_sent_back_to_the_agent_that_opened_it() 
     home_keeps_answers(&world, &view);
     show(&mut world, view);
 
-    typed(&mut world, "j");
     assert_eq!(highlighted(&world).as_deref(), Some(STEPS));
     press(&mut world, Key::Enter);
     assert!(says(&world, "2 of 3"), "{:#?}", shown(&world));
@@ -589,7 +587,6 @@ fn a_file_is_chosen_for_a_question_by_keys_and_its_answer_goes_home_once_it_is_u
     std::fs::write(&chosen, &screenshot).unwrap();
     assert!(says(&world, "No file chosen"), "{:#?}", shown(&world));
 
-    typed(&mut world, "j");
     assert_eq!(highlighted(&world).as_deref(), Some("tile.m.view.0"));
     press(&mut world, Key::Enter);
     assert_eq!(
@@ -659,7 +656,6 @@ fn send_waits_for_a_file_still_uploading_then_sends_it() {
     show_answering(&mut world, file_question());
     world.daemon.on("attachment_put", |_| Vec::<Value>::new());
     let chosen = a_screenshot(&world);
-    typed(&mut world, "j");
     press(&mut world, Key::Enter);
     world.answer_file_dialog(chosen.to_str());
     press_action(&mut world, &Action::MarkdownSendAnnotations);
@@ -698,7 +694,6 @@ fn f_chooses_the_file_of_a_one_by_one_item() {
     show_answering(&mut world, view);
     let chosen = a_screenshot(&world);
 
-    typed(&mut world, "j");
     assert_eq!(highlighted(&world).as_deref(), Some(STEPS));
     typed(&mut world, "f");
     world.answer_file_dialog(chosen.to_str());
@@ -716,7 +711,6 @@ fn text_still_being_written_is_kept_once_writing_pauses_and_comes_back_after_a_r
     let view = three_transcripts();
     let kept = home_keeps_answers(&world, &view);
     show(&mut world, view.clone());
-    typed(&mut world, "j");
     press(&mut world, Key::Enter);
     typed(&mut world, "e");
     typed(&mut world, ", corrected");
@@ -755,7 +749,6 @@ fn text_still_being_written_is_kept_once_writing_pauses_and_comes_back_after_a_r
     let answers = kept.lock().unwrap().clone();
     world.daemon.emit(content(Some(view), Some(answers)));
     world.settle();
-    typed(&mut world, "j");
     typed(&mut world, "e");
     assert_eq!(focused(&world).as_deref(), Some(SECOND_TRANSCRIPT));
     assert_eq!(
@@ -775,7 +768,6 @@ fn sending_while_writing_an_answer_sends_the_text_written() {
     let view = three_transcripts();
     home_keeps_answers(&world, &view);
     show(&mut world, view);
-    typed(&mut world, "j");
     press(&mut world, Key::Enter);
     typed(&mut world, "e");
     typed(&mut world, ", corrected");
@@ -831,7 +823,6 @@ fn a_view_shows_the_answers_the_home_kept_and_rests_on_the_first_item_left() {
     let picked = world.screen().get(Target::key("tile.m.view.2.choice.0"));
     assert!(picked.is("checked") || picked.is("selected"), "{picked:#?}");
 
-    typed(&mut world, "j");
     typed(&mut world, "e");
     world.advance(Duration::from_secs(1));
     let now = world.now().as_secs_f64();
@@ -843,6 +834,35 @@ fn a_view_shows_the_answers_the_home_kept_and_rests_on_the_first_item_left() {
 }
 
 #[test]
+fn a_view_that_gets_the_keyboard_keeps_and_skips_at_once_from_where_the_home_left_it() {
+    let mut world = start_opened_by_a();
+    let view = three_transcripts();
+    let kept = home_keeps_answers(&world, &view);
+    let answered = ViewAnswers {
+        drafts: vec![serde_json::from_value(step("clip-1", "kept")).unwrap()],
+        ..kept.lock().unwrap().clone()
+    };
+    *kept.lock().unwrap() = answered.clone();
+    world.daemon.emit(content(Some(view), Some(answered)));
+    world.settle();
+    assert_eq!(highlighted(&world).as_deref(), Some(STEPS));
+
+    press(&mut world, Key::Enter);
+    typed(&mut world, "s");
+    let steps: Vec<_> = (given(&world).into_iter())
+        .map(|a| (a.row, a.step.map(|s| json!(s))))
+        .collect();
+    assert_eq!(
+        steps,
+        vec![
+            (Some("clip-2".to_owned()), Some(json!("kept"))),
+            (Some("clip-3".to_owned()), Some(json!("skipped"))),
+        ],
+        "↩ and s answered the items the home left, with no j first"
+    );
+}
+
+#[test]
 fn an_answer_the_home_refuses_says_why_on_the_tile() {
     let mut world = start_opened_by_a();
     world.daemon.on("view_answer", |r| {
@@ -850,7 +870,6 @@ fn an_answer_the_home_refuses_says_why_on_the_tile() {
             "error": "the view is no longer shown"})
     });
     show(&mut world, three_transcripts());
-    typed(&mut world, "j");
     press(&mut world, Key::Enter);
     assert!(
         says(&world, "the view is no longer shown"),
@@ -1249,7 +1268,6 @@ fn keys_alone_run_a_rows_press_its_controls_and_the_views_own_controls() {
         "each control shows the letter that runs it"
     );
     typed(&mut world, "j");
-    typed(&mut world, "j");
     assert_eq!(highlighted(&world).as_deref(), Some("tile.m.view.3.row.1"));
 
     press(&mut world, Key::Enter);
@@ -1360,8 +1378,7 @@ fn a_kept_to_do_list_is_used_by_keys_alone_and_runs_its_store_commands_without_s
         shown(&world)
     );
 
-    typed(&mut world, "j");
-    let first = highlighted(&world).expect("j highlights the first item");
+    let first = highlighted(&world).expect("the first item is highlighted");
     press(&mut world, Key::Enter);
     let remove = control(&world, &format!("{first}.remove"))
         .shortcut
@@ -1377,7 +1394,7 @@ fn a_kept_to_do_list_is_used_by_keys_alone_and_runs_its_store_commands_without_s
     );
 
     press(&mut world, Key::Escape);
-    typed(&mut world, "a");
+    strike(&mut world, PhysicalKeyCode::KeyA, "a");
     assert!(
         world
             .screen()
@@ -1401,6 +1418,32 @@ fn a_kept_to_do_list_is_used_by_keys_alone_and_runs_its_store_commands_without_s
     );
 }
 
+/// Presses the key `code`, which types `text`, as a keyboard sends it: by its code, with its text.
+fn strike(world: &mut World, code: PhysicalKeyCode, text: &str) {
+    world.gesture(|app| {
+        app.runtime.physical_key_input(
+            PhysicalInput::Key {
+                key: code,
+                mods: Mods::default(),
+                pressed: true,
+                repeat: false,
+            },
+            KeyEvent {
+                key: Key::Text(text.into()),
+                mods: Mods::default(),
+            },
+            text.chars().next(),
+        );
+        app.runtime.physical_input(PhysicalInput::Key {
+            key: code,
+            mods: Mods::default(),
+            pressed: false,
+            repeat: false,
+        });
+    });
+    world.settle();
+}
+
 #[test]
 fn a_store_command_of_a_view_not_kept_says_to_keep_it_and_sends_nothing() {
     let mut world = start();
@@ -1413,7 +1456,6 @@ fn a_store_command_of_a_view_not_kept_says_to_keep_it_and_sends_nothing() {
             ),
         ),
     );
-    typed(&mut world, "j");
     press(&mut world, Key::Enter);
     assert!(world.daemon.sent_of("view_run").is_empty());
     assert!(

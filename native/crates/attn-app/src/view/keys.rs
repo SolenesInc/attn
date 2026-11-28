@@ -1,5 +1,6 @@
 //! The keys a view answers while its tile holds the keyboard: j and k move the highlight over
-//! the view's rows, foldable headings, questions, clips and `one-by-one` parts; ↩ folds a
+//! the view's rows, foldable headings, questions, clips and `one-by-one` parts, and it rests
+//! on the first of them until the user moves it, so the keys below act at once; ↩ folds a
 //! heading, and keeps and goes on in a `one-by-one`, where s skips and ← and → step back and on.
 //! On a question, or in a `one-by-one` item that holds one, digits pick a choice and e writes the
 //! text; ↩ on a file question, or f in a `one-by-one` item, chooses its file, and ⌫ takes it back;
@@ -9,7 +10,7 @@
 //! letter puts the keyboard in its line.
 //! Space plays or pauses the clip at the highlight, and Shift with ← or → moves it back or on.
 
-use attn_protocol::{DesktopTileContentMessage, ViewCommandCall, ViewPart};
+use attn_protocol::{DesktopTileContentMessage, ViewCommandCall, ViewDocument, ViewPart};
 use rune::{Key, KeyEvent, Tx};
 use serde_json::Value;
 
@@ -246,6 +247,34 @@ fn stops(
     }
 }
 
+/// The stops of `view` on the tile `tile`, and the one the highlight rests on: where the user
+/// moved it while it is still a stop, or else the first.
+fn resting_stop(view: &ViewDocument, tile: &str, state: &TileState) -> (Vec<Stop>, Option<usize>) {
+    let data = Data::of(view);
+    let mut found = Vec::new();
+    stops(
+        &view.parts,
+        (&data.scope(0), &[]),
+        &format!("tile.{tile}.view"),
+        state,
+        &mut found,
+    );
+    let moved =
+        (state.highlight.as_ref()).and_then(|key| found.iter().position(|s| &s.key() == key));
+    let at = moved.or((!found.is_empty()).then_some(0));
+    (found, at)
+}
+
+/// The key of the stop the highlight rests on in `view` on the tile `tile`.
+pub(super) fn resting_highlight(
+    view: &ViewDocument,
+    tile: &str,
+    state: &TileState,
+) -> Option<String> {
+    let (found, at) = resting_stop(view, tile, state);
+    Some(found.get(at?)?.key())
+}
+
 /// The view tile holding the keyboard, with nothing over it: its tile and its content.
 fn held(state: &State) -> Option<(String, &attn_client::TileContent)> {
     if !state.window.tiles_in_front() || state.views.confirming.is_some() {
@@ -458,18 +487,7 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     let view = content.message.view.as_ref().expect("held holds a view");
-    let data = Data::of(view);
-    let tile_state = state.views.of(&tile);
-    let mut found = Vec::new();
-    stops(
-        &view.parts,
-        (&data.scope(0), &[]),
-        &format!("tile.{tile}.view"),
-        &tile_state,
-        &mut found,
-    );
-    let at =
-        (tile_state.highlight.as_ref()).and_then(|key| found.iter().position(|s| &s.key() == key));
+    let (found, at) = resting_stop(view, &tile, &state.views.of(&tile));
     let here = at.and_then(|at| found.get(at)).cloned();
     let typed = match &ev.key {
         Key::Text(text) => text.as_str(),
@@ -504,11 +522,12 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             true
         }
         (Key::Down, _, _) | (_, "j", _) => {
-            highlight(state, &tile, &found, at.map_or(0, |at| at + 1), tx)
+            let Some(at) = at else { return false };
+            highlight(state, &tile, &found, at + 1, tx)
         }
         (Key::Up, _, _) | (_, "k", _) => {
-            let to = at.map_or(found.len().saturating_sub(1), |at| at.saturating_sub(1));
-            highlight(state, &tile, &found, to, tx)
+            let Some(at) = at else { return false };
+            highlight(state, &tile, &found, at.saturating_sub(1), tx)
         }
         (Key::Enter, _, Some(Stop::Fold(list))) => {
             toggle_fold(state, &tile, &list);

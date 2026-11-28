@@ -410,7 +410,10 @@ pub(crate) fn body(
         ids: Default::default(),
         placed: Vec::new(),
     };
-    let state = tiles.of(tile);
+    let mut state = tiles.of(tile);
+    if held {
+        state.highlight = keys::resting_highlight(view, tile, &state);
+    }
     let highlight = state.highlight.clone();
     let ticks = keys::ages(&view.parts).then_some(now_ms / 60_000);
     let place = TileKey {
