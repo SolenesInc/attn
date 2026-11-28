@@ -1,0 +1,14 @@
+{
+  "kind": "evidence",
+  "state": "info",
+  "title": "Evidence: c7-mac-host.mp4",
+  "at": "2026-11-28T11:41:13.803Z",
+  "detail": "Mac host: a home clip and an outpost clip played, moved and paused by keys (silent clips)\n\n![c7-mac-host](https://land-feed.caketroll.cloud/m/SolenesInc/attn/b9f9e8877f22a2c82047c11483000f3c367cb44527b29bc50e3daf67f52996e6.mp4)\n",
+  "recordings": [
+    {
+      "sha256": "b9f9e8877f22a2c82047c11483000f3c367cb44527b29bc50e3daf67f52996e6",
+      "ext": "mp4",
+      "bytes": 3138160
+    }
+  ]
+}
