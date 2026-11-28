@@ -121,6 +121,11 @@ session                 attn's record of one conversation in one profile; like
 │                       the terminal shows that conversation's session
 ├─ worktree (at most 1) the git worktree the agent works in; several
 │                       sessions can share one
+├─ launch (at most 1)   the daemon's run of the session's start, from when
+│  │                    its tile shows until its terminal starts; like a
+│  │                    build's progress
+│  └─ step (1..n)       one part of a launch, such as reaching a machine,
+│                       making the worktree or starting the terminal
 ├─ stake (at most 1)    the seed the delegation assigned to the session. The
 │                       session tends that seed and reports there; like an
 │                       assignment
