@@ -31,7 +31,9 @@ tile shows each step of the start, such as making the worktree and running its
 hooks, then becomes the agent's terminal. If a start fails, the tile stays and
 says which step failed and why. **Retry** starts it again as it was,
 **Change…** opens the launcher on the same start so you can pick another
-folder, worktree or harness, and **Close** drops it.
+folder, worktree or harness, and **Close** drops it. Dropping a start removes
+the new worktree it made on this machine, unless the worktree holds changes,
+which stay for you to keep or clean up.
 
 Opening a pull request in a worktree from Home starts the same way. When the
 pull request's branch already has a worktree, the agent starts in that
