@@ -1,0 +1,3 @@
+Fixes the Daemon (4) flake where a sigma app-server wire test waited 30 s for a socket that never appeared (seed s-6rakmq). The fake app server armed its 300 ms idle exit at boot, so a test process stall longer than that before the daemon's first dial made it exit cleanly. Now it idles out only after its last client leaves, as real Sigma behaves within attn's 30 s start limit. A forced 1 s stall fails 10/10 before and passes 10/10 after.
+
+Also: `config.ScopeTestEnvironment` now clears all of `config.SessionScopedEnv`, so tests run from inside an attn agent session no longer inherit its `ATTN_AGENT_CREDENTIAL` (which failed `TestASigmaSessionStartsWithAttnsToolsWhileAgentToolsAreOn` there).
