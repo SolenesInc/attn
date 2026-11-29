@@ -460,21 +460,6 @@ func TestADelegateWhoseTurnIsOwedSendsItsDispatcherNoNoticeWhileItWaits(t *testi
 	}
 }
 
-func TestWithTheSupervisorOffADispatcherNoticeIsLoggedAndNotSent(t *testing.T) {
-	d := delegateStopsQuietly(t, false, "", openDelegateAnswer)
-	d.judged()
-	d.w.advance(noticeAnswerTime)
-	if notices := supervisorNotices(t, d.cli, "caller"); len(notices) != 0 {
-		t.Errorf("with the supervisor off the dispatcher got the notices %q", notices)
-	}
-	if d.turnOwed() {
-		t.Errorf("with the supervisor off the delegate's turn opened")
-	}
-	if log := daemonLogOf(t, d.w); !strings.Contains(log, "would send caller this notice") || !strings.Contains(log, "needs the user now") {
-		t.Errorf("with the supervisor off the daemon log holds no dispatcher notice; tail: %s", log[max(0, len(log)-2000):])
-	}
-}
-
 type bubbleDelegation struct {
 	t          *testing.T
 	w          *world

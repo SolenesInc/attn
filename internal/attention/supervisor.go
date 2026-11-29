@@ -9,6 +9,7 @@ type Failure string
 
 const (
 	FailureHeadlessOff    Failure = "headless_tasks_off"
+	FailureSupervisorOff  Failure = "supervisor_off"
 	FailureHarness        Failure = "harness"
 	FailureUnusableAnswer Failure = "unusable_answer"
 	FailureUnavailable    Failure = "unavailable"
@@ -16,13 +17,17 @@ const (
 )
 
 type Supervisor struct {
-	Brout    func(context.Context, Facts) (Verdict, error)
-	Headless func(context.Context, Facts) (Verdict, error)
+	RulesOnly bool
+	Brout     func(context.Context, Facts) (Verdict, error)
+	Headless  func(context.Context, Facts) (Verdict, error)
 }
 
 func (s Supervisor) Judge(ctx context.Context, f Facts) Verdict {
 	if v := Rules(f); v.Kind != Unsure {
 		return v
+	}
+	if s.RulesOnly {
+		return Verdict{Kind: Quiet, Decider: DeciderNone, Reason: "the attention supervisor is off, so no model decides", Failure: FailureSupervisorOff}
 	}
 	started := time.Now()
 	var fallback Verdict

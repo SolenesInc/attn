@@ -171,9 +171,9 @@ profile the vent belongs to.
 ### Attention verdicts
 
 An `attention_verdict` record measures the attention supervisor, which judges
-whether a stopped or waiting agent needs you. With `attention_supervisor` off it
-runs in shadow: a verdict opens no turn, sends no notice and changes nothing you
-see.
+whether a stopped or waiting agent needs you. With `attention_supervisor` off,
+only its rules decide: Attn makes no model call, and a verdict opens no turn,
+sends no notice and changes nothing you see.
 
 The supervisor judges an agent at a checkpoint: 15 minutes after a stop that
 opened no turn, when something that could wake the agent changes, 20 minutes,
@@ -182,14 +182,14 @@ while a background task runs or, in Claude Code, while it works, and when the
 daemon starts. A background wait keeps counting from where it began, not from
 the agent's answers to the supervisor's notices, and none of these 20-minute,
 60-minute or 4-hour checkpoints falls in the 5 minutes after the daemon starts.
-Its rules decide first. When no rule
-decides and `brout.typesafe_key` holds a TypeSafe key, Attn asks TypeSafe,
-through brout, and gives it 5 seconds to answer. When TypeSafe gives no answer,
-or no key is set, Attn makes one call to the small model that judges your
-sessions' states, through the session's harness or, for a harness with no
-classifier, Claude Code, on your harness account. Each call sends what Attn
-knows of the agent at that moment and at most 4,000 characters of its last
-message, to TypeSafe or to your harness's model provider. Attn
+Its rules decide first. With `attention_supervisor` on and no rule deciding,
+when `brout.typesafe_key` holds a TypeSafe key, Attn asks TypeSafe, through
+brout, and gives it 5 seconds to answer. When TypeSafe gives no answer, or no
+key is set, Attn makes one call to the small model that judges your sessions'
+states, through the session's harness or, for a harness with no classifier,
+Claude Code, on your harness account. Each call sends what Attn knows of the
+agent at that moment and at most 4,000 characters of its last message, to
+TypeSafe or to your harness's model provider. Attn
 writes the record once it knows what you did next: when you start a run of the
 agent, when you settle its turn, when its session closes, or 30 minutes after
 the verdict:
@@ -199,19 +199,21 @@ the verdict:
 - `verdict` is `open`, `quiet` or `finished`.
 - `decider` is `rule:` and the rule's name, `brout/` and the TypeSafe model's
   name, `headless/` and the model's name, or `none` when no rule decided and
-  no model gave an answer. The verdict is then `quiet`.
+  no model did, because `attention_supervisor` is off or no model gave an
+  answer. The verdict is then `quiet`.
 - `label`, for an open or finished verdict, is the two words that say why:
   `unread report`, `asks you`, `nothing wakes it`, `stuck wait` or
   `finished`.
-- `failure` says why the headless model gave no answer: `headless_tasks_off`,
-  `harness` or `unusable_answer`.
+- `failure` says why no model decided: `supervisor_off` when
+  `attention_supervisor` is off, or, when the headless model gave no answer,
+  `headless_tasks_off`, `harness` or `unusable_answer`.
 - `fallback` says why TypeSafe gave no answer, when Attn asked it and then
   fell back to the headless call: `unavailable` when TypeSafe could not be
   reached, refused the key or did not answer within 5 seconds, `rejected` when
   it refused the request, and `unusable_answer` when its answer named no
   verdict Attn offered.
 - `latency_ms` is how long the models took to answer, including a TypeSafe
-  call that fell back, and 0 for a rule.
+  call that fell back, and 0 when no model was asked.
 - `follow_up` says what you did in the 30 minutes after the verdict: `typed`
   when you started a run of the agent, `settled` when you settled its turn
   without typing, `closed` when its session closed, and `nothing` otherwise.

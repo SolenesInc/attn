@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -17,13 +18,6 @@ import (
 )
 
 const openAnswer = `{"verdict":"OPEN","label":"unread report","reason":"the fix landed and only this session reports it"}`
-
-func supervisorActsWorld(t *testing.T, answer func(*fakeagent.HeadlessTask)) (*world, *testworld.Peer, chan string) {
-	t.Helper()
-	w, app, judged := supervisorWorld(t, answer)
-	setSetting(t, app, "attention_supervisor", "true")
-	return w, app, judged
-}
 
 func stopsQuietlyAndWaitsForItsVerdict(t *testing.T, w *world, app *testworld.Peer) (string, protocol.Session) {
 	t.Helper()
@@ -76,7 +70,7 @@ func attentionLine(a protocol.SessionAttention) string {
 const openLine = "open (unread report) by headless/claude-haiku-fake: the fix landed and only this session reports it"
 
 func TestAnOpenVerdictOnAQuietStopOpensATurnThatCarriesItsReason(t *testing.T) {
-	w, app, _ := supervisorActsWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
+	w, app, _ := supervisorWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
 	session, _ := stopsQuietlyAndWaitsForItsVerdict(t, w, app)
 	owed := testworld.AwaitSession(app, session, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) && s.Attention != nil })
 	if got := attentionLine(*owed.Attention); got != openLine {
@@ -96,7 +90,7 @@ func TestAnOpenVerdictOnAQuietStopOpensATurnThatCarriesItsReason(t *testing.T) {
 }
 
 func TestAQuietVerdictOpensNothing(t *testing.T) {
-	w, app, judged := supervisorActsWorld(t, func(task *fakeagent.HeadlessTask) {
+	w, app, judged := supervisorWorld(t, func(task *fakeagent.HeadlessTask) {
 		task.Answer(`{"verdict":"QUIET","reason":"the reviewer will report back"}`)
 	})
 	session, _ := stopsQuietlyAndWaitsForItsVerdict(t, w, app)
@@ -173,7 +167,7 @@ func TestARestartOpensNoTurnTheSupervisorAlreadyOpened(t *testing.T) {
 
 func TestATurnOwedByTheTimeTheVerdictArrivesRefusesTheSurface(t *testing.T) {
 	var opensFirst func()
-	w, app, _ := supervisorActsWorld(t, func(task *fakeagent.HeadlessTask) {
+	w, app, _ := supervisorWorld(t, func(task *fakeagent.HeadlessTask) {
 		opensFirst()
 		task.Answer(openAnswer)
 	})
@@ -198,16 +192,26 @@ func TestATurnOwedByTheTimeTheVerdictArrivesRefusesTheSurface(t *testing.T) {
 	}
 }
 
-func TestWithTheSupervisorOffAnOpenVerdictOpensNothing(t *testing.T) {
-	w, app, _ := supervisorWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
+func TestWithTheSupervisorOffNoModelDecidesAndNothingOpens(t *testing.T) {
+	w, app, judged := supervisorWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
+	setSetting(t, app, "attention_supervisor", "false")
 	session, _ := stopsQuietlyAndWaitsForItsVerdict(t, w, app)
-	if got := explainedVerdict(t, w, session); got != openLine {
-		t.Fatalf("state explain prints the verdict %q, want %q", got, openLine)
+	if n := judgedCount(judged); n != 0 {
+		t.Errorf("the supervisor asked a model %d times while it is off, want 0", n)
+	}
+	const offLine = "quiet () by none: the attention supervisor is off, so no model decides"
+	if got := explainedVerdict(t, w, session); got != offLine {
+		t.Fatalf("state explain prints the verdict %q, want %q", got, offLine)
 	}
 	if after := queriedSession(t, w.Client(), session); protocol.Deref(after.TurnOwed) || after.Attention != nil {
-		t.Errorf("an open verdict with the supervisor off opened a turn: %+v", after)
+		t.Errorf("with the supervisor off a turn opened: %+v", after)
 	}
 	if n := surfacedTurns(t, w, session); n != 0 {
 		t.Errorf("the decision log holds %d surfaced turns with the supervisor off", n)
+	}
+	w.advance(attentionFollowUpWindow)
+	verdicts, _ := runStreamOnceTheDaemonHasStopped(t, w, session)
+	if want := []string{"stop quiet () by none failure=supervisor_off follow_up=nothing"}; !slices.Equal(verdicts, want) {
+		t.Errorf("attention records %q, want %q", verdicts, want)
 	}
 }

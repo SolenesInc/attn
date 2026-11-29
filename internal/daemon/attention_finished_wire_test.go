@@ -61,7 +61,7 @@ func reopensUnmarked(t *testing.T, w *world, app *testworld.Peer, session string
 
 func markedAfterAnsweringItsFinishedCheck(t *testing.T) (*world, *testworld.Peer, protocol.Session, *fakeagent.Run) {
 	t.Helper()
-	w, app, _ := supervisorActsWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(finishedAnswer) })
+	w, app, _ := supervisorWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(finishedAnswer) })
 	cli := w.Client()
 	session, agent, settled := settledAgent(t, w, app)
 	working, _ := notificationRunStarts(t, app, cli, agent, session, settled, "the review is in")
@@ -127,7 +127,7 @@ func TestAFinishedMarkEndsWhenTheUserPromptsTheAgentAgain(t *testing.T) {
 
 func TestSettlingAnAgentTheSupervisorDidNotMarkFinishedOnlySettlesIt(t *testing.T) {
 	t.Run("an open verdict", func(t *testing.T) {
-		w, app, _ := supervisorActsWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
+		w, app, _ := supervisorWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
 		session, _ := stopsQuietlyAndWaitsForItsVerdict(t, w, app)
 		owed := testworld.AwaitSession(app, session, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) && s.Attention != nil })
 		settleFromApp(app, owed)
@@ -136,7 +136,7 @@ func TestSettlingAnAgentTheSupervisorDidNotMarkFinishedOnlySettlesIt(t *testing.
 		}
 	})
 	t.Run("a quiet verdict", func(t *testing.T) {
-		w, app, _ := supervisorActsWorld(t, func(task *fakeagent.HeadlessTask) {
+		w, app, _ := supervisorWorld(t, func(task *fakeagent.HeadlessTask) {
 			task.Answer(`{"verdict":"QUIET","reason":"the reviewer will report back"}`)
 		})
 		session, agent, settled := settledAgent(t, w, app)

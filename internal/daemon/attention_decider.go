@@ -26,7 +26,7 @@ const attentionHeadlessTimeout = 30 * time.Second
 const attentionVerdictSchema = `{"type":"object","properties":{"verdict":{"type":"string","enum":["OPEN","QUIET","FINISHED"]},"label":{"type":["string","null"],"enum":["unread report","asks you","nothing wakes it","stuck wait","finished",null]},"reason":{"type":"string"}},"required":["verdict","label","reason"],"additionalProperties":false}`
 
 func (d *Daemon) attentionSupervisor(agent protocol.SessionAgent) attention.Supervisor {
-	s := attention.Supervisor{Headless: func(ctx context.Context, f attention.Facts) (attention.Verdict, error) {
+	s := attention.Supervisor{RulesOnly: !d.on(setting.AttentionSupervisor), Headless: func(ctx context.Context, f attention.Facts) (attention.Verdict, error) {
 		return d.attentionHeadless(ctx, agent, f)
 	}}
 	if r := d.brout.router(); r != nil {
