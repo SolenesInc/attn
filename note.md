@@ -1,0 +1,1 @@
+`docs/internal/macos-vm.md` told Linux agents that the home is the Mac and to reach it with `--host home`. On a home that runs on Linux, with the Mac as an outpost, that opens a shell on the Linux home. The doc now says to name the Mac's machine when it is an outpost.
