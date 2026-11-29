@@ -1,5 +1,6 @@
 package codes.attn.keychain
 
+import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
@@ -14,38 +15,49 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 class AttnKeychainModule : Module() {
-  private val directory by lazy {
-    val context = appContext.reactContext ?: throw CodedException("the app has no context yet")
-    File(context.noBackupFilesDir, "attn-keychain").apply { mkdirs() }
+  private val files by lazy {
+    SealedFiles(appContext.reactContext ?: throw CodedException("the app has no context yet"), "attn-keychain", "codes.attn.keychain")
   }
-
-  private fun entry(key: String) = AtomicFile(File(directory, key))
 
   override fun definition() = ModuleDefinition {
     Name("AttnKeychain")
 
-    AsyncFunction("get") { key: String ->
-      val file = entry(key)
-      if (!file.baseFile.exists()) return@AsyncFunction null
-      val sealed = file.readFully()
-      val cipher = Cipher.getInstance(transformation)
-      cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, sealed, 0, ivBytes))
-      String(cipher.doFinal(sealed, ivBytes, sealed.size - ivBytes), Charsets.UTF_8)
-    }
+    AsyncFunction("get") { key: String -> files.read(key)?.toString(Charsets.UTF_8) }
 
     AsyncFunction("set") { key: String, value: String ->
-      val cipher = Cipher.getInstance(transformation)
-      cipher.init(Cipher.ENCRYPT_MODE, secretKey())
-      val sealed = cipher.iv + cipher.doFinal(value.toByteArray(Charsets.UTF_8))
-      val file = entry(key)
-      val out = file.startWrite()
       try {
-        out.write(sealed)
-        file.finishWrite(out)
+        files.write(key, value.toByteArray(Charsets.UTF_8))
       } catch (error: Exception) {
-        file.failWrite(out)
         throw CodedException("writing $key to the app's storage failed: ${error.message}")
       }
+    }
+  }
+}
+
+class SealedFiles(context: Context, directoryName: String, private val alias: String) {
+  private val directory = File(context.noBackupFilesDir, directoryName).apply { mkdirs() }
+
+  fun read(key: String): ByteArray? {
+    val file = AtomicFile(File(directory, key))
+    if (!file.baseFile.exists()) return null
+    val sealed = file.readFully()
+    val cipher = Cipher.getInstance(transformation)
+    cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, sealed, 0, ivBytes))
+    return cipher.doFinal(sealed, ivBytes, sealed.size - ivBytes)
+  }
+
+  fun write(key: String, value: ByteArray) {
+    val cipher = Cipher.getInstance(transformation)
+    cipher.init(Cipher.ENCRYPT_MODE, secretKey())
+    val sealed = cipher.iv + cipher.doFinal(value)
+    val file = AtomicFile(File(directory, key))
+    val out = file.startWrite()
+    try {
+      out.write(sealed)
+      file.finishWrite(out)
+    } catch (error: Exception) {
+      file.failWrite(out)
+      throw error
     }
   }
 
@@ -63,7 +75,6 @@ class AttnKeychainModule : Module() {
   }
 
   private companion object {
-    const val alias = "codes.attn.keychain"
     const val transformation = "AES/GCM/NoPadding"
     const val ivBytes = 12
   }

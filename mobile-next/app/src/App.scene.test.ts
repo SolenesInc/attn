@@ -8,13 +8,17 @@ import {
   AppNoDeps,
   LoadPairings,
   PairWithCode,
+  RegisterPush,
   SavePairings,
   RevokePairing,
   ScanCode,
   StartCrewMember,
   linkTo,
+  notificationTaps,
+  pushTokens,
   type AppModel,
 } from './App'
+import { notificationsOff, pushHomeKey, type PushToken } from './push'
 
 const personal: Pairing = {
   id: 'mac/p-personal',
@@ -86,6 +90,9 @@ const paired = (...pairings: ReadonlyArray<Pairing>): AppModel => ({
   pairingMessage: '',
   typedCode: '',
   now,
+  pushToken: null,
+  pushNote: '',
+  pushRefusals: {},
 })
 
 const link = (pairing: Pairing) => linkTo(linkTarget(pairing)).key
@@ -896,6 +903,73 @@ describe("the app's place on the screen", () => {
       s.subscription('@effect/ui-native/kit/AppState', AppMessage.ChangedAppState({ state: 'active' }))
       assert.include([...s.subscriptions], link(personal))
       expectEntries(s, [['Land the fix', 'working']])
+    }),
+  )
+})
+
+describe('push notifications', () => {
+  const registered = (pairing: Pairing) => AppMessage.RegisteredPush({ homeKey: pushHomeKey(pairing) })
+  const at = (pairing: Pairing, pushToken: PushToken) =>
+    RegisterPush.make({ cloud: pairing.cloud, homeId: pairing.homeId, pushToken })
+  const tokens = pushTokens.key
+
+  it.effect('registers every welcomed home, and each again when the push service rotates the token', () =>
+    Effect.gen(function* () {
+      const first: PushToken = { platform: 'fcm', token: 'first-token:APA91b' }
+      const rotated: PushToken = { platform: 'fcm', token: 'rotated-token:APA91b' }
+      const s = yield* Scene.make(AppNoDeps, {})
+      s.given(paired(personal, work, linux))
+        .subscription(link(personal), welcomed(personal, 4))
+        .expectNone()
+        .subscription(link(personal), sessions(personal, []))
+        .subscription(link(work), sessions(work, []))
+        .subscription(tokens, AppMessage.ReceivedPushToken({ pushToken: first }))
+        .expectExact(at(personal, first))
+        .resolve(at(personal, first), registered(personal))
+        .subscription(link(linux), welcomed(linux, 4))
+        .expectExact(at(linux, first))
+        .resolve(at(linux, first), registered(linux))
+        .subscription(link(linux), sessions(linux, []))
+        .subscription(tokens, AppMessage.ReceivedPushToken({ pushToken: rotated }))
+        .expectExact(at(personal, rotated), at(linux, rotated))
+        .resolve(at(personal, rotated), registered(personal))
+        .resolve(at(linux, rotated), registered(linux))
+    }),
+  )
+
+  it.effect(
+    'names each home that refused the token until it accepts one, and says when notifications are off',
+    () =>
+      Effect.gen(function* () {
+        const pushToken: PushToken = { platform: 'fcm', token: 'a-token:APA91b' }
+        const refusal = 'Attn Cloud refused this phone’s push token (403): device is not on the allowlist'
+        const off = notificationsOff('android')
+        const s = yield* Scene.make(AppNoDeps, {})
+        s.given({ ...paired(personal, linux), pushToken })
+          .subscription(link(personal), welcomed(personal, 4))
+          .resolve(RegisterPush, AppMessage.FailedPush({ homeKey: pushHomeKey(personal), message: refusal }))
+          .subscription(link(linux), welcomed(linux, 4))
+          .resolve(RegisterPush, registered(linux))
+          .expect(Locator.text(`Mac: ${refusal}`))
+          .toExist()
+          .subscription(link(personal), welcomed(personal, 4))
+          .resolve(RegisterPush, registered(personal))
+          .expect(Locator.text(`Mac: ${refusal}`))
+          .toBeAbsent()
+          .subscription(tokens, AppMessage.RefusedPush({ message: off }))
+          .expect(Locator.text(off))
+          .toExist()
+      }),
+  )
+
+  it.effect('brings the queue forward when a notification is tapped', () =>
+    Effect.gen(function* () {
+      const s = yield* Scene.make(AppNoDeps, {})
+      s.given({ ...paired(personal), screen: 'pairings' }).subscription(
+        notificationTaps.key,
+        AppMessage.TappedNotification({ pairingId: personal.id, sessionId: 'a', askId: '' }),
+      )
+      assert.strictEqual(Locator.textOf(s.all(role('header'))[0]!), 'Queue')
     }),
   )
 })

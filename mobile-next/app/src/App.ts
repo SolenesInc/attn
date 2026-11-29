@@ -6,6 +6,7 @@ import * as Subscription from '@effect/ui/Subscription'
 import * as UiSchema from '@effect/ui/UiSchema'
 import { Pairing, linkTarget, type LinkTarget } from 'attn-phone-core/pairing'
 import { homeForgetApi, type LinkEvent } from 'attn-phone-core/link'
+import { pairingId as pairingIdOf } from 'attn-phone-core/pairing'
 import {
   CrewMemberBetweenSessions,
   Home,
@@ -21,7 +22,8 @@ import {
   type SessionRow,
 } from 'attn-phone-core/queue'
 import { Clock, Effect, Layer, Schema, Stream } from 'effect'
-import { Phone } from './Phone'
+import { Phone, type PushEvent } from './Phone'
+import { PushToken, pushHomeKey, type PushHome } from './push'
 
 const PairingFlow = Schema.Literals(['idle', 'scanning', 'pairing', 'failed'])
 
@@ -50,6 +52,9 @@ export const AppModel = Schema.Struct({
   pairingMessage: Schema.String,
   typedCode: Schema.String,
   now: Schema.Finite,
+  pushToken: Schema.NullOr(PushToken),
+  pushNote: Schema.String,
+  pushRefusals: Schema.Record(Schema.String, Schema.String),
 })
 export type AppModel = typeof AppModel.Type
 
@@ -92,6 +97,11 @@ export const AppMessage = UiSchema.TaggedEnum({
   PressedMemberBetweenSessions: { pairingId: Schema.String, crewMember: Schema.String },
   SucceededStartCrewMember: { key: Schema.String },
   FailedStartCrewMember: { key: Schema.String, message: Schema.String },
+  ReceivedPushToken: { pushToken: PushToken },
+  RefusedPush: { message: Schema.String },
+  RegisteredPush: { homeKey: Schema.String },
+  FailedPush: { homeKey: Schema.String, message: Schema.String },
+  TappedNotification: { pairingId: Schema.String, sessionId: Schema.String, askId: Schema.String },
 })
 export type AppMessage = typeof AppMessage.Type
 
@@ -212,6 +222,32 @@ export class RevokePairing extends Command.Service<RevokePairing>()('attn/Revoke
   )
 }
 
+export class RegisterPush extends Command.Service<RegisterPush>()('attn/RegisterPush', {
+  args: { cloud: Schema.String, homeId: Schema.String, pushToken: PushToken },
+  success: AppMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      return ({ cloud, homeId, pushToken }) =>
+        phone.registerPush({ cloud, homeId }, pushToken).pipe(
+          Effect.match({
+            onSuccess: () => AppMessage.RegisteredPush({ homeKey: pushHomeKey({ cloud, homeId }) }),
+            onFailure: ({ message }) =>
+              AppMessage.FailedPush({ homeKey: pushHomeKey({ cloud, homeId }), message }),
+          }),
+        )
+    }),
+  )
+}
+
+const registerWith = (homes: ReadonlyArray<PushHome>, pushToken: PushToken) =>
+  [
+    ...new Map(
+      homes.map(({ cloud, homeId }) => [pushHomeKey({ cloud, homeId }), { cloud, homeId }]),
+    ).values(),
+  ].map(({ cloud, homeId }) => RegisterPush.make({ cloud, homeId, pushToken }))
+
 const newHome = (pairing: Pairing): Home => ({
   pairing,
   api: 0,
@@ -318,6 +354,25 @@ export const linkTo = (target: LinkTarget) =>
         Stream.filter((message): message is AppMessage => message !== null),
       ),
   )
+
+const pushMessage = (event: PushEvent): AppMessage =>
+  event._tag === 'Token'
+    ? AppMessage.ReceivedPushToken({ pushToken: event.token })
+    : AppMessage.RefusedPush({ message: event.message })
+
+export const pushTokens = Subscription.make(
+  'push-tokens',
+  Stream.unwrap(Effect.map(Phone, (phone) => phone.pushTokens)).pipe(Stream.map(pushMessage)),
+)
+
+export const notificationTaps = Subscription.make(
+  'notification-taps',
+  Stream.unwrap(Effect.map(Phone, (phone) => phone.notificationTaps)).pipe(
+    Stream.map(({ homeId, profileId, sessionId, askId }) =>
+      AppMessage.TappedNotification({ pairingId: pairingIdOf(homeId, profileId), sessionId, askId }),
+    ),
+  ),
+)
 
 const clock = Subscription.make(
   'clock',
@@ -692,6 +747,28 @@ const QueueScreen = (h: H, model: AppModel, palette: Palette) => {
   )
 }
 
+const PushNotes = (h: H, model: AppModel, palette: Palette) => {
+  const refused = model.homes.flatMap(({ pairing }, index, homes) => {
+    const key = pushHomeKey(pairing)
+    const message = model.pushRefusals[key]
+    const first = homes.findIndex((home) => pushHomeKey(home.pairing) === key)
+    return message && first === index ? [`${pairing.homeName}: ${message}`] : []
+  })
+  const notes = [...(model.pushNote ? [model.pushNote] : []), ...refused]
+  return notes.length === 0
+    ? null
+    : h.view
+        .style({ gap: 6, marginHorizontal: 4, marginTop: 12 })
+        .children(
+          ...notes.map((note) =>
+            h.text
+              .prop('accessibilityRole', 'alert')
+              .style({ fontSize: 14, color: palette.error })
+              .children(note),
+          ),
+        )
+}
+
 const homeStatusText = (home: Home): string =>
   home.status === 'online' ? 'online' : home.status === 'connecting' ? 'connecting…' : home.reason
 
@@ -810,6 +887,9 @@ export const AppNoDeps = AppDef.make({
       pairingMessage: '',
       typedCode: '',
       now: 0,
+      pushToken: null,
+      pushNote: '',
+      pushRefusals: {},
     }).run(LoadPairings.make()),
   update: {
     SucceededLoadPairings: ($, { pairings }) => $.evolve({ loaded: true, homes: pairings.map(newHome) }),
@@ -852,8 +932,11 @@ export const AppNoDeps = AppDef.make({
         revoked: false,
         pairing: { ...home.pairing, homeName, profileName },
       }))
-      const welcomed = $.evolve({ homes, forgets: (forgets) => withForget(forgets, pairingId, null) })
-      return renamed ? welcomed.run(save(homes)) : welcomed
+      const home = homes.find((candidate) => candidate.pairing.id === pairingId)
+      return $.evolve({ homes, forgets: (forgets) => withForget(forgets, pairingId, null) }).run(
+        ...(renamed ? [save(homes)] : []),
+        ...(home && $.model.pushToken ? registerWith([home.pairing], $.model.pushToken) : []),
+      )
     },
     ReceivedSessions: ($, { pairingId, sessions, crewBetweenSessions = [] }) =>
       $.evolve({
@@ -968,12 +1051,27 @@ export const AppNoDeps = AppDef.make({
     SucceededStartCrewMember: ($, { key }) => $.evolve({ crewStarts: (starts) => withoutKey(starts, key) }),
     FailedStartCrewMember: ($, { key, message }) =>
       $.evolve({ crewStarts: (starts) => ({ ...starts, [key]: { status: 'refused' as const, message } }) }),
+    ReceivedPushToken: ($, { pushToken }) =>
+      $.evolve({ pushToken, pushNote: '' }).run(
+        ...registerWith(
+          $.model.homes.filter((home) => home.status === 'online').map((home) => home.pairing),
+          pushToken,
+        ),
+      ),
+    RefusedPush: ($, { message }) => $.evolve({ pushNote: message }),
+    RegisteredPush: ($, { homeKey }) =>
+      $.evolve({ pushRefusals: (refusals) => withoutKey(refusals, homeKey) }),
+    FailedPush: ($, { homeKey, message }) =>
+      $.evolve({ pushRefusals: (refusals) => ({ ...refusals, [homeKey]: message }) }),
+    TappedNotification: ($) => $.evolve({ screen: 'queue' }),
   },
   subscriptions: ({ model }) => [
     AppState.onChange((state) => AppMessage.ChangedAppState({ state })),
     Appearance.onChange((scheme) => AppMessage.ChangedColorScheme({ scheme })),
     ...(model.foreground ? model.homes.map((home) => linkTo(linkTarget(home.pairing))) : []),
     model.foreground && showsAges(model) && clock,
+    pushTokens,
+    notificationTaps,
   ],
   view: (h, model) => {
     const palette = model.dark ? dark : light
@@ -1006,6 +1104,7 @@ export const AppNoDeps = AppDef.make({
           .prop('contentContainerStyle', { paddingHorizontal: 16, paddingBottom: 16 })
           .prop('keyboardShouldPersistTaps', 'handled')
           .children(
+            PushNotes(h, model, palette),
             model.screen === 'queue' ? QueueScreen(h, model, palette) : PairingsScreen(h, model, palette),
           ),
         h.view
@@ -1032,6 +1131,7 @@ export const App = AppNoDeps.pipe(
       PairWithCode.layer,
       StartCrewMember.layer,
       RevokePairing.layer,
+      RegisterPush.layer,
     ).pipe(Layer.provideMerge(Phone.layer)),
   ),
 )

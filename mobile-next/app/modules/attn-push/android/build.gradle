@@ -1,0 +1,18 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'codes.attn'
+version = '0.0.0'
+
+android {
+  namespace "codes.attn.push"
+}
+
+dependencies {
+  implementation 'com.facebook.react:react-android'
+  implementation project(':attn-crypto')
+  implementation project(':attn-keychain')
+  implementation 'com.google.firebase:firebase-messaging:26.0.2'
+}

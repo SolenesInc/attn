@@ -4,3 +4,4 @@ node_modules/
 .expo/
 dist/
 build/
+/google-services.json

@@ -329,7 +329,7 @@ For an `fcm` token, the Cloud Relay sends FCM's HTTP v1 API, for the Firebase pr
 {"message":{"token":"<token>","data":{"attn":"<ciphertext>"},"android":{"priority":"HIGH","collapse_key":"<collapse_id>"}}}
 ```
 
-The message has no notification part, so the app runs and shows the decrypted content itself, tagged with the collapse key, or "An agent is waiting" when it cannot decrypt. FCM counts the data's keys and values against its 4096 bytes, which leaves the same 2988 bytes of ciphertext.
+The message has no notification part, so the app runs and shows the decrypted content itself, tagged with the collapse key, or "An agent is waiting" when it cannot decrypt. FCM counts the data's keys and values against its 4096 bytes, which leaves 4092 characters of base64url: 3069 bytes of ciphertext. A home that keeps its notes within APNs's 2988 bytes fits both.
 
 A delivered `push` gets no answer. A refused one gets an `error` frame naming the device: `bad_push`, `push_refused`, `push_no_token`, `push_unconfigured`, `push_too_large` or `push_failed`. The Cloud Relay also deletes the device's token, and later pushes get `push_no_token` until the device registers again, when APNs answers `410`, or `400` with the reason `BadDeviceToken` or `DeviceTokenNotForTopic`, and when FCM answers with the error code `UNREGISTERED` or `SENDER_ID_MISMATCH`.
 

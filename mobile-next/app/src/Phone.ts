@@ -6,6 +6,14 @@ import { Pairing, pairingFromCode, readPairingCode, type LinkTarget } from 'attn
 import { phoneKeysFromSecrets, type PhoneKeys } from 'attn-phone-core/phoneKeys'
 import { Clock, Context, Data, Effect, Layer, Queue, Schema, Stream } from 'effect'
 import * as native from './native'
+import {
+  notificationsOff,
+  pushTokenBody,
+  pushTokenMessage,
+  type PushHome,
+  type PushTap,
+  type PushToken,
+} from './push'
 
 export class PhoneError extends Data.TaggedError('PhoneError')<{ readonly message: string }> {}
 
@@ -13,6 +21,22 @@ const phoneError = (error: unknown) =>
   new PhoneError({ message: error instanceof Error ? error.message : String(error) })
 
 export type HomeCommand = { readonly cmd: string; readonly [field: string]: unknown }
+
+export type PushEvent =
+  | { readonly _tag: 'Token'; readonly token: PushToken }
+  | { readonly _tag: 'Refused'; readonly message: string }
+
+const tokenFor = (target: native.PushTarget, token: string): PushToken =>
+  target.platform === 'fcm'
+    ? { platform: 'fcm', token }
+    : { platform: 'apns', environment: target.environment, token: token.toLowerCase() }
+
+const tapOf = (tap: native.NativeTap): PushTap => ({
+  homeId: tap.home_id,
+  profileId: tap.profile_id,
+  sessionId: tap.session_id,
+  askId: tap.ask_id,
+})
 
 const StoredPairings = Schema.fromJsonString(Schema.Array(Pairing))
 const pairingsKey = 'pairings'
@@ -27,6 +51,9 @@ export class Phone extends Context.Service<
     readonly pair: (code: string) => Effect.Effect<Pairing, PhoneError>
     readonly link: (target: LinkTarget) => Stream.Stream<LinkEvent>
     readonly request: (pairingId: string, command: HomeCommand) => Effect.Effect<Reply, PhoneError>
+    readonly pushTokens: Stream.Stream<PushEvent>
+    readonly notificationTaps: Stream.Stream<PushTap>
+    readonly registerPush: (home: PushHome, token: PushToken) => Effect.Effect<void, PhoneError>
   }
 >()('attn/Phone') {
   static readonly layer = Layer.effect(
@@ -135,6 +162,73 @@ export class Phone extends Context.Service<
             return link === undefined
               ? Effect.fail(new PhoneError({ message: 'this home is not connected' }))
               : Effect.tryPromise({ try: () => link.request(command), catch: phoneError })
+          }),
+        pushTokens: Stream.callback<PushEvent>((queue) =>
+          Effect.acquireRelease(
+            Effect.tryPromise({
+              try: async () => {
+                const push = native.push()
+                const target = await push.prepare((await phoneKeys()).noiseSecret)
+                if (!(await push.requestPermission()).granted) {
+                  Queue.offerUnsafe(queue, { _tag: 'Refused', message: notificationsOff(device.os) })
+                  return null
+                }
+                const rotations = push.addListener('onToken', ({ token }) =>
+                  Queue.offerUnsafe(queue, { _tag: 'Token', token: tokenFor(target, token) }),
+                )
+                Queue.offerUnsafe(queue, { _tag: 'Token', token: tokenFor(target, await push.token()) })
+                return rotations
+              },
+              catch: phoneError,
+            }),
+            (rotations) => Effect.sync(() => rotations?.remove()),
+          ).pipe(
+            Effect.catch((error) =>
+              Queue.offer(queue, {
+                _tag: 'Refused' as const,
+                message: `attn could not set up notifications: ${error.message}`,
+              }),
+            ),
+            Effect.andThen(Effect.never),
+          ),
+        ),
+        notificationTaps: Stream.callback<PushTap>((queue) =>
+          Effect.acquireRelease(
+            Effect.try({
+              try: () => {
+                const push = native.push()
+                const launched = push.launchTap()
+                if (launched !== null) Queue.offerUnsafe(queue, tapOf(launched))
+                return push.addListener('onTap', (tap) => Queue.offerUnsafe(queue, tapOf(tap)))
+              },
+              catch: phoneError,
+            }),
+            (taps) => Effect.sync(() => taps.remove()),
+          ).pipe(Effect.ignore, Effect.andThen(Effect.never)),
+        ),
+        registerPush: (home, token) =>
+          Effect.tryPromise({
+            try: async () => {
+              const keys = await phoneKeys()
+              const phonePub = toBase64Url(keys.signPub)
+              const sig = toBase64Url(
+                ed25519.sign(pushTokenMessage(home.homeId, phonePub, token), keys.signSecret),
+              )
+              const response = await fetch(`${home.cloud}/v1/homes/${home.homeId}/push-token`, {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify(pushTokenBody(phonePub, token, sig)),
+              })
+              if (response.status !== 200) {
+                const refusal = (await response.json().catch(() => null)) as {
+                  error?: { message?: string }
+                } | null
+                throw new Error(
+                  `Attn Cloud refused this phone’s push token (${response.status}): ${refusal?.error?.message ?? 'no reason given'}`,
+                )
+              }
+            },
+            catch: phoneError,
           }),
       }
     }),

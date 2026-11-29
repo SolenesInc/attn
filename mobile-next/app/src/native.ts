@@ -18,6 +18,24 @@ type AttnScanner = {
   readonly scan: () => Promise<string | null | undefined>
 }
 
+type NativeSubscription = { readonly remove: () => void }
+
+export type PushTarget =
+  { readonly platform: 'fcm' } | { readonly platform: 'apns'; readonly environment: 'sandbox' | 'production' }
+
+export type NativeTap = Readonly<Record<'home_id' | 'profile_id' | 'session_id' | 'ask_id', string>>
+
+type AttnPush = {
+  readonly prepare: (noiseSecret: Uint8Array) => Promise<PushTarget>
+  readonly requestPermission: () => Promise<{ readonly granted: boolean }>
+  readonly token: () => Promise<string>
+  readonly launchTap: () => NativeTap | null
+  readonly addListener: {
+    (event: 'onToken', listener: (event: { readonly token: string }) => void): NativeSubscription
+    (event: 'onTap', listener: (event: NativeTap) => void): NativeSubscription
+  }
+}
+
 class CodedError extends Error {
   constructor(
     readonly code: string,
@@ -46,6 +64,7 @@ const expoModule = <M>(name: string): M => {
 export const crypto = (): AttnCrypto => expoModule('AttnCrypto')
 export const keychain = (): AttnKeychain => expoModule('AttnKeychain')
 export const scanner = (): AttnScanner => expoModule('AttnScanner')
+export const push = (): AttnPush => expoModule('AttnPush')
 
 export const noiseCrypto = (native: AttnCrypto): NoiseCrypto => ({
   x25519PublicKey: async (privateKey) => native.x25519PublicKey(privateKey),
