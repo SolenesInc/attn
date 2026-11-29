@@ -1221,7 +1221,7 @@ pub(crate) struct Spawn {
     pub(crate) desktop: Option<String>,
     pub(crate) anchor: Option<String>,
     pub(crate) direction: Direction,
-    /// The session's name; the folder's name when left out, none for a shell.
+    /// The name the caller chose for the session; the daemon names a session given none.
     pub(crate) label: Option<String>,
     /// The outpost the session runs on; this machine when left out.
     pub(crate) host: Option<String>,
@@ -1260,12 +1260,6 @@ pub(crate) fn spawn_then(
         then(state, &id, Err(NO_DESKTOP.into()), tx);
         return None;
     };
-    let label = spawn.label.or_else(|| {
-        (spawn.agent != TERMINAL).then(|| match paths::basename(&spawn.path) {
-            "" => "session".to_owned(),
-            name => name.to_owned(),
-        })
-    });
     let session = id.clone();
     let started = crate::desktop::arrival::Shown::Session(id.clone());
     crate::desktop::arrival::expect_started(state, id.clone(), tx);
@@ -1282,7 +1276,7 @@ pub(crate) fn spawn_then(
         }),
         cols: 80,
         rows: 24,
-        label,
+        label: spawn.label,
         yolo_mode: spawn.yolo.then_some(true),
         spawned_from: target.spawned_from,
         host: spawn.host,

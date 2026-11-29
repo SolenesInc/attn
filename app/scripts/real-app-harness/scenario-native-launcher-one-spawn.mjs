@@ -13,7 +13,7 @@ import { UiAutomationClient } from './uiAutomationClient.mjs';
 const options = parseCommonArgs(process.argv.slice(2));
 const runner = createScenarioRunner(options, {
   scenarioId: 'NATIVE-LAUNCHER-ONE-SPAWN', tier: 'tier1-local-shell', prefix: 'native-launcher-one-spawn', allowRealAgents: false,
-  metadata: { focus: 'With launch tiles on, Launcher 2.0 on an empty desktop picks a repository, names a new worktree and starts a terminal there with one spawn: it closes at Enter, and the session\'s tile becomes the terminal in the new worktree' },
+  metadata: { focus: 'With launch tiles on, Launcher 2.0 on an empty desktop picks a repository, names a new worktree and starts a terminal there with one spawn: it closes at Enter, and the session\'s tile becomes the terminal in the new worktree. An agent the launcher starts in a new worktree is named after the worktree, so its first prompt can title it' },
 });
 const client = new UiAutomationClient({ appPath: options.appPath });
 const observer = new DaemonObserver({ wsUrl: options.wsUrl });
@@ -89,6 +89,30 @@ try {
     await driver.pressKey('Enter');
     await driver.state(`terminal:${runtime}`, { includes: `IN_${branch}`, timeoutMs: 30_000 });
     await shot('02-terminal');
+  });
+
+  await runner.step('an_agent_in_a_new_worktree_is_named_after_the_worktree', async () => {
+    queueDaemonSettingRestore(observer, 'new_session_agent');
+    observer.send({ cmd: 'set_setting', key: 'new_session_agent', value: 'claude' });
+    await observer.waitFor(() => observer.getSetting('new_session_agent') === 'claude', 'new_session_agent is claude');
+    const named = `named-${crypto.randomBytes(3).toString('hex')}`;
+    const agentWorktree = path.join(path.dirname(repo), `shop--${named}`);
+    runner.registerCleanup('delete_agent_worktree', async () => {
+      if (!fs.existsSync(agentWorktree)) return;
+      await observer.requestResult({ cmd: 'delete_worktree', path: agentWorktree, force: true, request_id: crypto.randomUUID() }, 'delete_worktree_result');
+    });
+    await driver.run('session.new');
+    await driver.typeInto({ key: 'new-session.path.field' }, repo);
+    await driver.pressKey('Tab');
+    await driver.waitFor({ role: 'list-box', name: 'Where' });
+    await driver.typeInto({ key: 'new-session.path.field' }, named);
+    await driver.waitFor({ key: 'new-session.where.row.0' });
+    await driver.pressKey('Enter');
+    const agent = await observer.waitForSession({ directory: agentWorktree, timeoutMs: 30_000 });
+    runner.registerCleanup('close_agent_session', () => observer.unregisterSession(agent.id));
+    runner.assert(agent.agent === 'claude', 'Enter starts the chosen harness', agent);
+    runner.assert(agent.label === `shop--${named}`, 'the agent is named after its worktree, not the repository', agent);
+    await shot('03-agent');
   });
 
   await runner.finishSuccess({ desktopId: desktop.id, session: session.id, worktree });

@@ -324,7 +324,6 @@ fn a_failed_run_that_names_a_folder_opens_the_harness_there_to_trust_it() {
     assert_eq!(spawn.len(), 1);
     assert_eq!(spawn[0]["agent"], "codex");
     assert_eq!(spawn[0]["cwd"], "/code/shop");
-    assert_eq!(spawn[0]["label"], "shop");
     assert!(spawn[0].get("initial_prompt").is_none());
 }
 

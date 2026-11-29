@@ -2586,6 +2586,12 @@ fn with_launch_tiles_enter_on_a_new_worktree_sends_one_spawn_and_closes_before_a
         creates(&world),
         [(REPO.into(), "fix-login".into(), "origin/main".into())]
     );
+    assert!(
+        world.daemon.sent_of("spawn_session")[0]
+            .get("label")
+            .is_none(),
+        "the daemon names the session after the worktree it makes"
+    );
     assert!(notice(&world).is_none());
     rest(&mut world);
 }

@@ -393,7 +393,7 @@ fn the_picker_asks_for_this_machines_recents_and_opens_the_top_one_on_a_bare_ent
     assert_eq!(spawned.len(), 1);
     assert_eq!(spawned[0]["cwd"], "/home/me/src/attn");
     assert_eq!(spawned[0]["agent"], "claude");
-    assert_eq!(spawned[0]["label"], "attn");
+    assert!(spawned[0].get("label").is_none());
     assert_eq!(spawned[0]["placement"]["desktop_id"], "d1");
     assert_eq!(spawned[0]["placement"]["anchor_pane_id"], "p1");
     assert_eq!(spawned[0]["placement"]["direction"], "vertical");
@@ -520,7 +520,6 @@ fn typing_drops_the_automatic_highlight_so_enter_opens_the_typed_path() {
 
     assert_eq!(sent(&world, "inspect_path", "path"), ["/tmp/elsewhere"]);
     assert_eq!(spawns(&world)[0]["cwd"], "/tmp/elsewhere");
-    assert_eq!(spawns(&world)[0]["label"], "elsewhere");
     rest(&mut world);
 }
 

@@ -189,13 +189,13 @@ fn with_no_harness_picked_yet_a_spawn_link_opens_the_new_session_picker_at_its_f
 }
 
 #[test]
-fn a_link_without_a_label_names_the_agent_after_its_folder() {
+fn a_link_without_a_label_starts_in_its_decoded_folder_and_leaves_the_name_to_the_daemon() {
     let mut world = world_with("d1", vec![]);
     open(&mut world, "attn-dev://spawn?cwd=/repo/plan+b");
 
     let spawns = world.daemon.sent_of("spawn_session");
     assert_eq!(spawns[0]["cwd"], "/repo/plan b");
-    assert_eq!(spawns[0]["label"], "plan b");
+    assert!(spawns[0].get("label").is_none());
     rest(&mut world);
 }
 
