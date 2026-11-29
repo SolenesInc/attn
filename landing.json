@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.13.0",
+  "base": "4897992930516e5bb50cfc2e00ae5566efc9b29f",
+  "head": "cd5268d330c090ca617f8e0dd062e21a9f26b034",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 350.519,
+    "ranOn": "cd5268d330c090ca617f8e0dd062e21a9f26b034"
+  },
+  "fixesBugs": [
+    "50ac14e"
+  ],
+  "noMediaReason": "Open terminal's spawn path is asserted by app wire tests; the tile's look is unchanged",
+  "recordings": []
+}
