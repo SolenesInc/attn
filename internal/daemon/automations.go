@@ -26,6 +26,9 @@ func (d *Daemon) automationRun(ctx context.Context, definitionID int, requestID,
 	if !json.Valid([]byte(input)) {
 		return nil, fmt.Errorf("input_json must be valid JSON")
 	}
+	if held := d.moveHoldsAgents(); held != "" {
+		return nil, protocol.Refuse(protocol.RefusalWrongState, "automation %d does not run: %s; run it again once the move ends", definitionID, held)
+	}
 	release, held := d.life.Hold("automationRun")
 	if !held {
 		return nil, errDaemonStopping

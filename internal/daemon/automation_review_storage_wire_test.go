@@ -33,7 +33,7 @@ func TestAReviewCheckoutRetriesUntilItsFailureSaves(t *testing.T) {
 	runGit(t, r.clone, "config", "filter.storage.smudge", filter)
 	runGit(t, r.clone, "config", "filter.storage.required", "true")
 	r.head = commitFile(t, r.clone, ".gitattributes", "change.go filter=storage\n")
-	r.github.request(42, r.head, false)
+	r.github.Request(42, r.head, false)
 	r.refresh()
 	<-started
 	restore := r.w.RefuseDatabaseCommits()
@@ -61,10 +61,10 @@ func TestAReviewCheckoutRetriesUntilItsFailureSaves(t *testing.T) {
 	if persisted := r.awaitNewRun(1, "failed"); persisted.ID != failed.ID {
 		t.Fatalf("after a restart the run is %+v, want the saved failure %s", persisted, failed.ID)
 	}
-	r.github.withdraw(42)
+	r.github.Withdraw(42)
 	r.refresh()
 	runGit(t, r.clone, "config", "filter.storage.smudge", "cat")
-	r.github.request(42, r.head, false)
+	r.github.Request(42, r.head, false)
 	r.refresh()
 	recovered := r.awaitNewRun(1, "delivered", failed)
 	if protocol.Deref(recovered.SessionID) == protocol.Deref(failed.SessionID) || protocol.Deref(recovered.SeedID) == protocol.Deref(failed.SeedID) {

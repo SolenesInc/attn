@@ -11,6 +11,7 @@ import (
 	"github.com/victorarias/attn/internal/automation"
 	"github.com/victorarias/attn/internal/jobs"
 	"github.com/victorarias/attn/internal/pausepoint"
+	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/store"
 )
 
@@ -39,7 +40,7 @@ func (d *Daemon) automationScheduleHandler(ctx context.Context, _ *jobs.Job) (an
 }
 
 func (d *Daemon) observeDueSchedules(ctx context.Context, now time.Time) {
-	if d.isRecovering() {
+	if d.isRecovering() || d.moveHoldsAgents() != "" {
 		return
 	}
 	release, held := d.life.Hold("observeDueSchedules")
@@ -232,6 +233,10 @@ func (d *Daemon) claimAndDeliverScheduledRun(definition store.AutomationDefiniti
 	continuity, _ := automation.ResolvedTriggerPolicy(spec)
 	if continuity == "singleton" {
 		continuityKey = "singleton"
+		if err := d.releaseContinuityFromAnotherMachine(definition.ID, continuityKey); err != nil {
+			d.logf("automation schedule observation release %d: %v", definition.ID, err)
+			return err
+		}
 		if err := d.releaseUnresumableSingleton(definition.ID, effective.Launch.Agent); err != nil {
 			d.logf("automation schedule observation release %d: %v", definition.ID, err)
 			return err
@@ -285,4 +290,17 @@ func (d *Daemon) releaseUnresumableSingleton(definitionID int, agent string) err
 		return nil
 	}
 	return d.store.ReleaseAutomationContinuityBindings(definitionID, store.AutomationBindingReleasedUnresumable, time.Now())
+}
+
+// releaseContinuityFromAnotherMachine has the next run start a fresh session when the session it would continue ran
+// on another machine, as one does after the home moves: that session and its worktree stayed on the old machine.
+func (d *Daemon) releaseContinuityFromAnotherMachine(definitionID int, key string) error {
+	binding, err := d.store.GetActiveAutomationContinuityBinding(definitionID, key)
+	if err != nil || binding == nil {
+		return err
+	}
+	if entry := d.store.SessionLedgerEntry(binding.SessionID); entry == nil || protocol.Deref(entry.Host) == "" {
+		return nil
+	}
+	return d.store.ReleaseAutomationContinuityBinding(definitionID, key, store.AutomationBindingReleasedOtherMachine, time.Now())
 }

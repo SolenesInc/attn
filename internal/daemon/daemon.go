@@ -845,6 +845,7 @@ func (d *Daemon) Start() error {
 		d.reviveRecoverableAgents("")
 		d.startAttentionCheckpoints()
 		d.fenceHeldHome()
+		d.settleEndedMove()
 	})
 
 	d.signalStarted()
@@ -3087,7 +3088,7 @@ func (d *Daemon) handleConnectionContext(ctx context.Context, conn net.Conn) {
 	case protocol.CmdHomeDialStatus:
 		d.handleHomeDialStatus(conn)
 	case protocol.CmdHomeMove:
-		d.handleHomeMove(ctx, conn, msg.(*protocol.HomeMoveMessage))
+		d.handleHomeMove(ctx, conn, msg.(*protocol.HomeMoveMessage), caller)
 	case protocol.CmdHomeMoveStatus:
 		d.handleHomeMoveStatus(conn)
 	case protocol.CmdHomeMoveRollback:

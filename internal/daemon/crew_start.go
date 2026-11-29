@@ -259,6 +259,9 @@ func (d *Daemon) crewStartSessionLocked(name, agent string, autonomous bool, bef
 		}
 		return running, nil
 	}
+	if held := d.moveHoldsAgents(); held != "" {
+		return nil, protocol.Refuse(protocol.RefusalWrongState, "%s does not start: %s", member.Name, held)
+	}
 	releasedSessionID := protocol.SessionID(d.takeCrewExitedSession(member.ID))
 	if member.Retired {
 		return nil, retiredMemberError(member)

@@ -6664,6 +6664,9 @@ type HomeDialStatusMessage struct {
 }
 
 type HomeMove struct {
+	// Agents corresponds to the JSON schema field "agents".
+	Agents []HomeMoveAgent `json:"agents,omitempty,omitzero"`
+
 	// Checks corresponds to the JSON schema field "checks".
 	Checks []HomeMoveCheck `json:"checks"`
 
@@ -6694,6 +6697,40 @@ type HomeMove struct {
 	// WaitsForTarget corresponds to the JSON schema field "waits_for_target".
 	WaitsForTarget *bool `json:"waits_for_target,omitempty,omitzero"`
 }
+
+type HomeMoveAgent struct {
+	// Chief corresponds to the JSON schema field "chief".
+	Chief *bool `json:"chief,omitempty,omitzero"`
+
+	// Kind corresponds to the JSON schema field "kind".
+	Kind HomeMoveAgentKind `json:"kind"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID SessionID `json:"session_id"`
+
+	// Since corresponds to the JSON schema field "since".
+	Since *string `json:"since,omitempty,omitzero"`
+
+	// State corresponds to the JSON schema field "state".
+	State HomeMoveAgentState `json:"state"`
+}
+
+type HomeMoveAgentKind string
+
+const HomeMoveAgentKindAutomation HomeMoveAgentKind = "automation"
+const HomeMoveAgentKindCrew HomeMoveAgentKind = "crew"
+
+type HomeMoveAgentState string
+
+const HomeMoveAgentStateClosed HomeMoveAgentState = "closed"
+const HomeMoveAgentStateFinished HomeMoveAgentState = "finished"
+const HomeMoveAgentStateInSession HomeMoveAgentState = "in_session"
+const HomeMoveAgentStateRunning HomeMoveAgentState = "running"
+const HomeMoveAgentStateStopped HomeMoveAgentState = "stopped"
+const HomeMoveAgentStateWritingLetter HomeMoveAgentState = "writing_letter"
 
 type HomeMoveCheck struct {
 	// Detail corresponds to the JSON schema field "detail".
@@ -6738,6 +6775,9 @@ type HomeMoveProgress struct {
 
 	// Total corresponds to the JSON schema field "total".
 	Total *int `json:"total,omitempty,omitzero"`
+
+	// Waiting corresponds to the JSON schema field "waiting".
+	Waiting []HomeMoveAgent `json:"waiting,omitempty,omitzero"`
 }
 
 type HomeMoveProgressMessage struct {
@@ -6758,6 +6798,9 @@ type HomeMoveProgressMessage struct {
 
 	// Total corresponds to the JSON schema field "total".
 	Total *int `json:"total,omitempty,omitzero"`
+
+	// Waiting corresponds to the JSON schema field "waiting".
+	Waiting []HomeMoveAgent `json:"waiting,omitempty,omitzero"`
 }
 
 type HomeMoveResultMessage struct {

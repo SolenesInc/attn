@@ -2241,8 +2241,8 @@ model HomeMoveStatusMessage {
   wait?: boolean;
 }
 
-// Sent by `attn home rollback` and by Roll back in the app: this machine undoes its side of its latest move,
-// restarting when the move had changed its database. The reply carries home_move; over the WebSocket it is
+// Sent by `attn home rollback` and by Roll back and Cancel move in the app: this machine undoes its side of its
+// latest move, restarting when the move had changed its database. A move that is wrapping up is cancelled. The reply carries home_move; over the WebSocket it is
 // home_move_result, naming request_id.
 @extension("x-on", #{ here: true })
 model HomeMoveRollbackMessage { cmd: "home_move_rollback"; request_id?: string; }
@@ -2256,14 +2256,16 @@ model HomeMoveResultMessage {
   home_move?: HomeMove;
 }
 
-// How far the move id has come. step is fence (changes stop), copy (the home goes to the target), build (the target
-// builds its database) or commit (the two machines switch roles). During copy, bytes of the database and files have
-// gone to the target out of total.
+// How far the move id has come. step is wrap-up (the home's agents finish), fence (changes stop), copy (the home goes
+// to the target), build (the target builds its database) or commit (the two machines switch roles). During copy,
+// bytes of the database and files have gone to the target out of total. During wrap-up, waiting lists the agents the
+// move waits for, and those it no longer waits for, in the state each is in now.
 model HomeMoveProgress {
   id: string;
   step: string;
   bytes?: safeint;
   total?: safeint;
+  waiting?: HomeMoveAgent[];
 }
 
 // How far the move that request_id asked for has come.
@@ -2273,8 +2275,10 @@ model HomeMoveProgressMessage {
   ...HomeMoveProgress;
 }
 
-// One machine's side of a move of the home. step is none, checked, refused, checking, staged, committing, committed,
-// applied, done, rolling-back, rolled-back or aborted; side is from on the machine that was the home and to on the target.
+// One machine's side of a move of the home. step is none, checked, refused, checking, wrapping-up, staged, committing,
+// committed, applied, done, rolling-back, rolled-back, aborted or cancelled; side is from on the machine that was the
+// home and to on the target. agents: on a check, the home's agents that move with it; once the move has wrapped up,
+// each in the state the wrap-up left it.
 model HomeMove {
   id?: string;
   side?: string;
@@ -2289,6 +2293,33 @@ model HomeMove {
   // The home rolled the move back and runs no home role until the target is its outpost again, or a second
   // rollback stops the wait.
   waits_for_target?: boolean;
+  agents?: HomeMoveAgent[];
+}
+
+// One of the home's agents a move wraps up: a crew member in session, or an automation's session that is working.
+// state is in_session or writing_letter, then closed, for a crew member; running, then finished or stopped, for an
+// automation's run. A stopped run's session ended before it settled. since is when the run's session started working.
+model HomeMoveAgent {
+  kind: HomeMoveAgentKind;
+  name: string;
+  session_id: SessionID;
+  state: HomeMoveAgentState;
+  since?: string;
+  chief?: boolean; // The crew member is its profile's Chief, which starts again once the move ends.
+}
+
+enum HomeMoveAgentKind {
+  crew,
+  automation,
+}
+
+enum HomeMoveAgentState {
+  in_session,
+  writing_letter,
+  closed,
+  running,
+  finished,
+  stopped,
 }
 
 // A pre-flight check of a move; detail names the cause when ok is false.

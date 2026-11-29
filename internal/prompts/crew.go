@@ -82,9 +82,22 @@ func crewRecipient() Recipient {
 			greeting)),
 		On("successor", "user_message", "crew_handoff.go: successor on a new harness after crew apply.", Use("crew.v2.successor", "content/crew/v2/successor.md")),
 		On("close-requested", "user_message", "crew_close.go: the user asked the member to close.", Use("crew.close-requested", "content/crew/close-requested.md")),
+		On("home-move-ended", "inbox_content", "home_move_wrap_up.go: mail to a profile's Chief once a move that closed it or stopped a run ends, on the machine that is then the home. Its arrival starts the Chief.",
+			Compose(
+				Choose(Enabled(homeMoved),
+					template("crew.home-moved", "content/crew/home-moved.md", moveFrom, moveTo),
+					template("crew.home-stayed", "content/crew/home-stayed.md", moveFrom, moveTo)),
+				When(Present(stoppedRuns), template("crew.home-move-stopped-runs", "content/crew/home-move-stopped-runs.md", stoppedRuns)))),
 		On("settings-applied", "user_message", "crew_apply.go: the member's session reloaded in place with its saved settings.", Use("crew.settings-applied", "content/crew/settings-applied.md", Bind("charter_path", Input(TextField("charter_path", "Charter path."))))),
 		On("switch-requested", "user_message", "crew_apply.go: the member's saved harness differs from its running session.", Use("crew.switch-requested", "content/crew/switch-requested.md", Bind("agent", Input(TextField("agent", "Saved harness."))))),
 		On("heartbeat", "user_message", "crew_lifecycle.go: keep the context cache warm.", Use("crew.heartbeat", "content/crew/heartbeat.md")),
 		On("close-away", "user_message", "crew_lifecycle.go: close after the user has been away.", Use("crew.close-away", "content/crew/close-away.md")),
 	}}
 }
+
+var (
+	moveFrom    = TextField("from", "The machine the home was on when the move began.")
+	moveTo      = TextField("to", "The machine the move took, or would have taken, the home to.")
+	homeMoved   = FlagField("moved", "The move ended with the home on the target; otherwise it was cancelled or rolled back.")
+	stoppedRuns = TextField("runs", "The stopped runs, one per line: automation name and id, run and session.")
+)

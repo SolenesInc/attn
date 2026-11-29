@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "8c79ef7cef1d";
+pub const PROTOCOL_VERSION: &str = "df80926fe3cf";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -6025,6 +6025,8 @@ impl HomeDialStatusMessage {
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct HomeMove {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agents: Option<Vec<HomeMoveAgent>>,
     #[serde(deserialize_with = "null_as_default")]
     pub checks: Vec<HomeMoveCheck>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6045,6 +6047,19 @@ pub struct HomeMove {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waits_for_target: Option<bool>,
 }
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct HomeMoveAgent {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chief: Option<bool>,
+    pub kind: HomeMoveAgentKind,
+    pub name: String,
+    pub session_id: SessionID,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<String>,
+    pub state: HomeMoveAgentState,
+}
+pub type HomeMoveAgentKind = String;
+pub type HomeMoveAgentState = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct HomeMoveCheck {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6083,6 +6098,8 @@ pub struct HomeMoveProgress {
     pub step: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub total: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waiting: Option<Vec<HomeMoveAgent>>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct HomeMoveProgressMessage {
@@ -6094,6 +6111,8 @@ pub struct HomeMoveProgressMessage {
     pub step: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub total: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waiting: Option<Vec<HomeMoveAgent>>,
 }
 
 impl HomeMoveProgressMessage {

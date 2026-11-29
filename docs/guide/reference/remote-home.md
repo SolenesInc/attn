@@ -9,8 +9,10 @@ The machine you move to must already run Attn as an outpost of this home. See
 
 ## What a move keeps
 
-- Every session and terminal keeps its process and its screen. Agents keep
-  running through the move.
+- Every session and terminal keeps its process and its screen. Your own
+  sessions and delegations keep running through the move. Crew members and
+  automation runs wrap up before it, as [The home's agents](#the-homes-agents)
+  says.
 - The Garden, profiles, settings, automations and unsent analytics move to the
   new home.
 - The new home keeps its own worktrees, machine settings and unsent analytics.
@@ -19,9 +21,8 @@ The machine you move to must already run Attn as an outpost of this home. See
   `notebook.root` points at that copy. A path the home keeps inside a Notebook
   folder points at the same place in the copy: a crew member's home, launch
   folder and context folders, an automation's folder, repository folders and
-  executable, and `projects_directory`. This holds for a crew member in
-  session too. Paths outside the Notebook stay as they are, and no Notebook
-  copy is renamed.
+  executable, and `projects_directory`. Paths outside the Notebook stay as
+  they are, and no Notebook copy is renamed.
 - Other outposts connect to the new home without leaving or re-pairing. A
   machine that dials the home, such as a Mac, is refused by the old home with
   the new home's name. Run `attn enrollment join` there with the new home's ssh
@@ -73,6 +74,37 @@ a moved home never holds one.
 **Close terminal** and **Cancel** end the shell, also while it is still
 starting. Closing Settings keeps it under its check.
 
+## The home's agents
+
+The checks list the agents that move with the home: each crew member in
+session, and each automation run that is working. The move wraps them up
+before its first step:
+
+- It asks each crew member in session to write its letter and close, as
+  `attn crew close` does, and waits for the handoff.
+- It waits for each working automation run to finish. To stop a run, click
+  **Stop run** in the app, or run `attn agent close <session> -m "<why>"`. A
+  run whose session ends while the move waits is a stopped run. A run that has
+  not started yet is cancelled, because it names the old home's folders, and
+  counts as a stopped run too.
+- Until the move ends, no automation starts a run and no crew member starts:
+  `attn crew start` and `attn automation run` refuse. A scheduled automation
+  keeps its place in its schedule. Once the move ends, it runs the tick it
+  missed when its `catch_up` is `latest`.
+
+When the move ends, whether the home moved or not, the machine that is then the
+home starts the Chief of each profile whose
+Chief closed or whose run stopped. The Chief's mail lists the stopped runs, so
+it can check whether any needs to run again. Every other crew member stays
+closed until you start it.
+
+To cancel a move while it wraps up, click **Cancel move** or run
+`attn home rollback`. Crew members that closed stay closed, except the Chief,
+which starts again.
+
+A review automation whose last run ran on the old home starts its next run in a
+fresh session on the new home.
+
 ## Move from the app
 
 1. Open **Settings → Machines** at the home.
@@ -82,7 +114,12 @@ starting. Closing Settings keeps it under its check.
    **Check again**.
 4. Click **Move home to** *machine*.
 
-The row lists the move's six steps, and a band over the window counts them:
+The move first wraps up the home's agents. The row lists each one and how it
+stands, with **Open**, which goes to its session, and **Stop run** for a run
+that is working. The band says **Moving home to** *machine* and how many agents
+the move waits for. **Cancel move** cancels the move.
+
+Then the row lists the move's six steps, and a band over the window counts them:
 stop changes, copy, build the database, switch roles, start the home on the
 new machine, and reconnect. While the copy runs, both say how much of the home
 has gone to the new machine, such as **412.0 MB of 1.4 GB**. Both daemons
@@ -118,6 +155,12 @@ The command prints each step to stderr as it begins, and how much of the home
 the copy has sent. On a terminal the copy's line updates in place. The checks
 end with the paths in the three groups above, and each path that won't work
 names its record, what breaks and the command that fixes it.
+
+While the move wraps up the home's agents, the command prints each agent and
+how it stands, with the command that stops a working run. Run from a crew
+member's session, the command returns as soon as the move waits for that
+member's letter, so the member can file it with `attn handoff`. The move goes on
+after the handoff.
 
 The command exits 1 when a check fails or the move fails.
 
@@ -176,6 +219,8 @@ and applies it the next time its daemon starts.
 | checked | Every check passed. Nothing changed. |
 | refused | A check failed. Nothing changed. |
 | checking | A move runs its checks, before it writes its record. Nothing changed yet. |
+| wrapping-up | The move waits for the home's agents. Nothing changed yet. |
+| cancelled | The move was cancelled while it wrapped up the home's agents. Nothing changed. |
 | staged | The target holds the snapshot. |
 | committing | The home asked the target to commit. |
 | committed | This machine committed. It applies the move at its next start. |

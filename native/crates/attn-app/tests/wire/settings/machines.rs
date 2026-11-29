@@ -1163,6 +1163,110 @@ fn a_failed_move_says_why_and_cancel_returns_to_the_row() {
     assert!(shows(&world, &part("move")));
 }
 
+#[test]
+fn a_move_waits_for_the_homes_agents_with_open_and_stop_run_and_cancel_move_lifts_it() {
+    let daemon = remote_home(vec![studio()]);
+    let since = "2026-10-18T17:46:00Z";
+    daemon.on("home_move", move |r| {
+        (r["check"] == true).then(|| {
+            move_result(json!({"step": "checked", "to": "studio", "checks": [{"name": "connected", "ok": true}], "paths": [],
+                "agents": [
+                    {"kind": "crew", "name": "Chief", "session_id": "chief-1", "state": "in_session", "chief": true},
+                    {"kind": "crew", "name": "Scout", "session_id": "scout-1", "state": "in_session"},
+                    {"kind": "automation", "name": "Nightly review", "session_id": "run-1", "state": "running", "since": since},
+                ]}))
+        })
+    });
+    daemon.on("home_move_rollback", |_| {
+        move_result(json!({"id": "m-1", "side": "from", "step": "cancelled", "to": "studio", "checks": [], "paths": []}))
+    });
+    let mut world = World::start(daemon);
+    on_studio(&mut world);
+    click(&mut world, &part("move"));
+    assert_eq!(
+        named(&world, &part("move.agents.chief-1.subtitle")).as_deref(),
+        Some("In session. It writes its letter and closes, then starts again on studio.")
+    );
+    assert_eq!(
+        named(&world, &part("move.agents.scout-1.subtitle")).as_deref(),
+        Some("In session. It writes its letter and closes, and stays closed until you start it.")
+    );
+    assert!(shows(&world, &part("move.agents.run-1")));
+
+    click(&mut world, &part("move.go"));
+    let request_id = world.daemon.sent_of("home_move")[1]["request_id"].clone();
+    let waiting = |world: &mut World, agents: Value| {
+        world.daemon.emit(json!({"event": "home_move_progress", "request_id": request_id, "id": "m-1", "step": "wrap-up", "waiting": agents}));
+        world.settle();
+    };
+    waiting(
+        &mut world,
+        json!([
+            {"kind": "crew", "name": "Chief", "session_id": "chief-1", "state": "writing_letter", "chief": true},
+            {"kind": "crew", "name": "Scout", "session_id": "scout-1", "state": "closed"},
+            {"kind": "automation", "name": "Nightly review", "session_id": "run-1", "state": "running", "since": since},
+        ]),
+    );
+    assert_eq!(
+        named(&world, &part("move.wrap-up")).as_deref(),
+        Some("Moving home to studio · waiting for 2 agents to finish")
+    );
+    assert!(shows(&world, &part("move.waiting.chief-1.open")));
+    assert!(!shows(&world, &part("move.waiting.chief-1.stop")));
+    assert!(
+        !shows(&world, &part("move.waiting.scout-1.open")),
+        "a member that closed has nothing to open"
+    );
+    assert!(shows(&world, &part("move.waiting.run-1.open")));
+    assert_eq!(
+        named(&world, &part("status")).as_deref(),
+        Some("wrapping up agents")
+    );
+
+    click(&mut world, &part("move.waiting.run-1.stop"));
+    let stopped = sent(&world, "unregister");
+    assert_eq!(stopped.len(), 1);
+    assert_eq!(stopped[0]["id"], "run-1");
+    assert_eq!(
+        stopped[0].get("closed_by"),
+        None,
+        "Stop run closes the session as the user"
+    );
+
+    waiting(
+        &mut world,
+        json!([
+            {"kind": "crew", "name": "Chief", "session_id": "chief-1", "state": "writing_letter", "chief": true},
+            {"kind": "crew", "name": "Scout", "session_id": "scout-1", "state": "closed"},
+            {"kind": "automation", "name": "Nightly review", "session_id": "run-1", "state": "stopped"},
+        ]),
+    );
+    assert_eq!(
+        named(&world, &part("move.wrap-up")).as_deref(),
+        Some("Moving home to studio · waiting for 1 agent to finish")
+    );
+    assert!(!shows(&world, &part("move.waiting.run-1.stop")));
+    assert_eq!(
+        named(&world, &part("move.waiting.run-1.row.subtitle")).as_deref(),
+        Some("Stopped. The Chief checks whether it needs to run again.")
+    );
+    press(&mut world, Key::Escape);
+    assert_eq!(
+        named(&world, "home-move.step").as_deref(),
+        Some("waiting for 1 agent to finish")
+    );
+
+    on_studio(&mut world);
+    click(&mut world, &part("move.cancel-move"));
+    assert_eq!(world.daemon.sent_of("home_move_rollback").len(), 1);
+    assert!(!shows(&world, &part("move.wrap-up")));
+    assert!(!shows(&world, "home-move.text"));
+    assert!(
+        shows(&world, &part("move")),
+        "the row offers the move again"
+    );
+}
+
 fn redial(world: &mut World) {
     world.daemon.disconnect();
     world.settle();

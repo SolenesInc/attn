@@ -14,7 +14,7 @@ func TestReviewRequestsMadeBeforeTheAutomationWatchedStartNoReviewAcrossARestart
 	r.refresh()
 
 	applyAutomation(t, r.cli, automationEditSpec(1, automationReviewSpec("review", "github_review_requested", automationReviewOverride(r.clone))))
-	r.github.request(42, r.head, false)
+	r.github.Request(42, r.head, false)
 	r.refresh()
 	first := r.awaitNewRun(1, "delivered")
 	if pr := first.Automation.PullRequest; pr == nil || pr.Number != 42 {
@@ -23,11 +23,11 @@ func TestReviewRequestsMadeBeforeTheAutomationWatchedStartNoReviewAcrossARestart
 	r.w.Launched(string(protocol.Deref(first.SessionID)))
 
 	setAutomationEnabled(t, r.cli, 1, false)
-	r.github.request(43, r.head, false)
+	r.github.Request(43, r.head, false)
 	r.refresh()
 	setAutomationEnabled(t, r.cli, 1, true)
 	r.refresh()
-	r.github.request(44, r.head, false)
+	r.github.Request(44, r.head, false)
 	r.refresh()
 	after := r.awaitNewRun(1, "delivered", first)
 	if pr := after.Automation.PullRequest; pr == nil || pr.Number != 44 {
@@ -48,7 +48,7 @@ func TestAPushToAPullRequestUnderReviewStartsAReviewOfTheNewHeadOnEachAutomation
 	r := newAutomationReviewWorld(t)
 	applyAutomation(t, r.cli, automationReviewSpec("second", "github_review_requested", automationReviewOverride(r.clone)))
 	r.refresh()
-	r.github.request(42, r.head, false)
+	r.github.Request(42, r.head, false)
 	r.refresh()
 	threads := map[int]protocol.AutomationRunSummary{}
 	for _, id := range []int{1, 2} {
@@ -60,7 +60,7 @@ func TestAPushToAPullRequestUnderReviewStartsAReviewOfTheNewHeadOnEachAutomation
 	}
 
 	pushed := commitFile(t, r.clone, "fix.go", "package fix\n")
-	r.github.request(42, pushed, false)
+	r.github.Request(42, pushed, false)
 	r.readPullRequest(42, pushed)
 	r.refresh()
 	for id, first := range threads {
@@ -79,12 +79,12 @@ func TestAPushToAPullRequestUnderReviewStartsAReviewOfTheNewHeadOnEachAutomation
 	r.refresh()
 	upstream := newRepo(t, "upstream")
 	held := commitFile(t, upstream, "held.go", "package held\n")
-	r.github.request(42, held, false)
+	r.github.Request(42, held, false)
 	r.readPullRequest(42, held)
 	r.refresh()
 	pending := r.awaitNewRun(1, "pending", earlier...)
 	newer := commitFile(t, upstream, "newer.go", "package newer\n")
-	r.github.request(42, newer, false)
+	r.github.Request(42, newer, false)
 	r.readPullRequest(42, newer)
 	r.refresh()
 	r.refresh()

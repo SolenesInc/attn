@@ -5,17 +5,20 @@
 
 use attn_client::{Connection, Reply, Slices};
 use attn_protocol::{
-    AddOutpostMessage, ConnectOutpostInTerminalMessage, HomeMove, HomeMoveMessage,
+    AddOutpostMessage, ConnectOutpostInTerminalMessage, HomeMove, HomeMoveAgent, HomeMoveMessage,
     HomeMoveProgressMessage, HomeMoveResultMessage, HomeMoveRollbackMessage, HomeMoveStatusMessage,
     HomePath, HomePathSetMessage, HomePathsMessage, OutpostInfo, OutpostNotebook,
-    ProfileActionResultMessage, RemoveOutpostMessage, RepairOutpostMessage, UpdateOutpostMessage,
+    ProfileActionResultMessage, RemoveOutpostMessage, RepairOutpostMessage, UnregisterMessage,
+    UpdateOutpostMessage,
 };
 use attn_ui::Tokens;
 use attn_ui::blocks::{
     Actions, Banner, BannerTone, Block, Facts, Field, Inline, List, Notice, Prose, Section, Stack,
     Status,
 };
-use attn_ui::system::{Button, FieldState, ListRow, Look, Size, Tone, Type, line_box, tag, words};
+use attn_ui::system::{
+    Button, FieldState, ListRow, Look, Reveal, Size, Tone, Type, line_box, tag, words,
+};
 use rune::{Cx, El, Key, KeyEvent, TextEdit, Tx};
 use rune_kit::TextInput;
 
@@ -73,6 +76,8 @@ struct Move {
     waited: bool,
     /// The bytes the copy has sent and their total, while the copy runs.
     copied: Option<(i64, i64)>,
+    /// The home's agents the move wraps up before its first step, as the daemon last said, while it waits for them.
+    waiting: Vec<HomeMoveAgent>,
 }
 
 enum MoveStep {
@@ -218,12 +223,20 @@ pub(crate) fn progressed(state: &mut State, reply: &Reply) -> bool {
         .iter()
         .position(|s| *s == progress.step)
         .map(|i| i + 1);
-    if let (Some(begun), Some(moving)) = (begun, panel(state).moving.as_mut())
-        && let MoveStep::Moving(steps) = &mut moving.step
-    {
+    let Some(moving) = panel(state).moving.as_mut() else {
+        return true;
+    };
+    let MoveStep::Moving(steps) = &mut moving.step else {
+        return true;
+    };
+    if let Some(waiting) = progress.waiting {
+        moving.waiting = waiting;
+        moving.move_id = Some(progress.id);
+    } else if let Some(begun) = begun {
         *steps = (*steps).max(begun);
         moving.move_id = Some(progress.id);
         moving.copied = progress.bytes.zip(progress.total);
+        moving.waiting.clear();
     }
     true
 }
@@ -408,6 +421,7 @@ fn check_move(state: &mut State, id: &str, name: &str, tx: &mut Tx) {
         move_id: None,
         waited: false,
         copied: None,
+        waiting: Vec::new(),
     });
     let machine = id.to_owned();
     let id = id.to_owned();
@@ -469,6 +483,10 @@ fn hear_move(state: &mut State, id: &str, answer: &Answer, tx: &mut Tx) {
             moving.step = MoveStep::Moving(5);
             return;
         }
+        Ok(moved) if moved.step == CANCELLED => {
+            panel(state).moving = None;
+            return;
+        }
         Ok(HomeMove { step, .. }) if matches!(step.as_str(), "checking" | "staged") => {
             STOPPED_BEFORE_COMMIT.to_owned()
         }
@@ -487,6 +505,8 @@ fn hear_move(state: &mut State, id: &str, answer: &Answer, tx: &mut Tx) {
 }
 
 const STOPPED_BEFORE_COMMIT: &str = "it stopped before it committed, so the home did not move";
+/// The step of a move cancelled while it wrapped up the home's agents.
+const CANCELLED: &str = "cancelled";
 
 /// Ends the move this window runs once this window has the home again: its own record on this machine says how
 /// it ended, a committing one shows as held, and a move with no record of its own stopped before it committed.
@@ -621,6 +641,12 @@ pub(crate) fn roll_back(state: &mut State, tx: &mut Tx) {
             ..HomeMoveRollbackMessage::new()
         },
         |state, answer, _| match move_answer(&answer) {
+            Ok(latest) if latest.step == CANCELLED => {
+                let machines = panel(state);
+                machines.moving = None;
+                machines.told = None;
+                machines.last_move = Some(latest);
+            }
             Ok(latest) => {
                 let machines = panel(state);
                 machines.moving = None;
@@ -746,6 +772,7 @@ fn retry_move(state: &mut State, tx: &mut Tx) {
         move_id,
         waited: false,
         copied: None,
+        waiting: Vec::new(),
     });
     start_move(state, &id, 4, tx);
 }
@@ -804,7 +831,11 @@ pub(crate) fn identity(state: &State) -> Option<String> {
         return Some(format!("failed:{to}:{}", move_failure(state).unwrap_or("")));
     }
     if let Some((moving, steps)) = moving_step(state) {
-        return Some(format!("moving:{}:{steps}", moving.name));
+        return Some(format!(
+            "moving:{}:{steps}:{}",
+            moving.name,
+            still_waiting(moving)
+        ));
     }
     if let Some(to) = held_move(state) {
         return Some(format!("held:{to}:{}", held_failure(state).unwrap_or("")));
@@ -865,16 +896,17 @@ pub(crate) fn said(state: &State) -> Option<Banner> {
     };
     if let Some((moving, steps)) = moving_step(state) {
         let step = steps.clamp(1, STEPS);
+        let note = match wrapping_up(moving) {
+            true => waiting_text(still_waiting(moving)),
+            false => format!(
+                "{step}/{STEPS} {}",
+                step_text(step, &moving.name, moving.copied)
+            ),
+        };
         return Some(
             Banner::new("home-move", "Home move", BannerTone::Calm)
                 .says("home-move.text", format!("Moving home to {}", moving.name))
-                .note(
-                    "home-move.step",
-                    format!(
-                        "{step}/{STEPS} {}",
-                        step_text(step, &moving.name, moving.copied)
-                    ),
-                ),
+                .note("home-move.step", note),
         );
     }
     if let Some(to) = held_move(state) {
@@ -1107,6 +1139,10 @@ fn move_blocks(state: &State, row: &Row, scale: f32, t: &Tokens) -> Option<(Vec<
             vec![Status::new(part("checking"), format!("Checking {name}…"), true).build(t)],
             vec![cancel()],
         ),
+        MoveStep::Moving(_) if wrapping_up(moving) => {
+            let cancel_move = action(part("cancel-move"), "Cancel move", !online, t, roll_back);
+            (wrap_up(state, &key, moving, t), vec![cancel_move])
+        }
         MoveStep::Moving(steps) => (
             vec![move_steps(&key, *steps, &name, moving.copied, t)],
             vec![],
@@ -1118,6 +1154,7 @@ fn move_blocks(state: &State, row: &Row, scale: f32, t: &Tokens) -> Option<(Vec<
         MoveStep::Checked(checked) | MoveStep::Rechecking(checked) => {
             let rechecking = matches!(moving.step, MoveStep::Rechecking(_));
             let mut under = vec![checks(state, &row.id, &key, checked, rechecking, scale, t)];
+            under.extend(moving_agents(state, &key, checked, &name, t));
             if !checked.paths.is_empty() {
                 under.push(paths_on(&key, &name, &checked.paths, t));
             }
@@ -1142,6 +1179,174 @@ fn move_blocks(state: &State, row: &Row, scale: f32, t: &Tokens) -> Option<(Vec<
             (under, vec![go.into(), again(), cancel()])
         }
     })
+}
+
+/// Whether the move waits on the home's agents before its first step.
+fn wrapping_up(moving: &Move) -> bool {
+    matches!(moving.step, MoveStep::Moving(0)) && !moving.waiting.is_empty()
+}
+
+/// Whether the move still waits for the agent: a crew member that has not closed, or a run that has not ended.
+fn waits_for(agent: &HomeMoveAgent) -> bool {
+    matches!(
+        agent.state.as_str(),
+        "in_session" | "writing_letter" | "running"
+    )
+}
+
+fn still_waiting(moving: &Move) -> usize {
+    moving.waiting.iter().filter(|a| waits_for(a)).count()
+}
+
+fn waiting_text(waiting: usize) -> String {
+    match waiting {
+        0 => "its agents have wrapped up".to_owned(),
+        1 => "waiting for 1 agent to finish".to_owned(),
+        n => format!("waiting for {n} agents to finish"),
+    }
+}
+
+/// How long a run has worked, as its row says it.
+fn running_for(agent: &HomeMoveAgent, now_ms: i64) -> String {
+    match agent
+        .since
+        .as_deref()
+        .map(|since| crate::garden::model::short_age(since, now_ms))
+    {
+        Some(age) if !age.is_empty() && age != "now" => format!("Running for {age}."),
+        _ => "Running.".to_owned(),
+    }
+}
+
+/// The agents a checked move wraps up before it moves, and what it does with each.
+fn moving_agents(state: &State, key: &str, checked: &HomeMove, to: &str, t: &Tokens) -> Vec<Block> {
+    let Some(agents) = checked.agents.as_ref().filter(|a| !a.is_empty()) else {
+        return Vec::new();
+    };
+    let now = state.window.now_ms;
+    let rows = agents.iter().map(|agent| {
+        ListRow::new(
+            format!("{key}.agents.{}", agent.session_id),
+            agent.name.clone(),
+        )
+        .wrap()
+        .title(agent.name.clone())
+        .subtitle(checked_agent_text(agent, to, now), t)
+        .build(t)
+    });
+    vec![
+        List::new(format!("{key}.agents"), "Agents that move with the home")
+            .heading()
+            .card()
+            .rows(rows)
+            .build(t),
+        Prose::hint(
+            format!("{key}.agents.hint"),
+            "Until the move ends, no automation starts a run and no crew member starts. Your other sessions keep running where they are.",
+        )
+        .build(t),
+    ]
+}
+
+/// What a checked move does with the agent.
+fn checked_agent_text(agent: &HomeMoveAgent, to: &str, now_ms: i64) -> String {
+    const CLOSES: &str = "In session. It writes its letter and closes";
+    match agent.kind.as_str() {
+        "automation" => format!(
+            "{} The move waits for it to finish.",
+            running_for(agent, now_ms)
+        ),
+        _ if agent.chief == Some(true) => format!("{CLOSES}, then starts again on {to}."),
+        _ => format!("{CLOSES}, and stays closed until you start it."),
+    }
+}
+
+/// The move while it waits for the home's agents: each agent, how it stands, and how to reach it.
+fn wrap_up(state: &State, key: &str, moving: &Move, t: &Tokens) -> Vec<Block> {
+    let waiting = still_waiting(moving);
+    let said = format!("Moving home to {} · {}", moving.name, waiting_text(waiting));
+    let now = state.window.now_ms;
+    let rows = moving
+        .waiting
+        .iter()
+        .map(|agent| wrap_up_row(key, agent, now, t));
+    vec![
+        Status::new(format!("{key}.wrap-up"), said, waiting > 0).build(t),
+        List::new(format!("{key}.waiting"), "Agents the move waits for")
+            .card()
+            .rows(rows)
+            .build(t),
+        Prose::hint(
+            format!("{key}.wrap-up.hint"),
+            "Then the move runs its six steps. Until it ends, no automation starts a run and no crew member starts.",
+        )
+        .build(t),
+    ]
+}
+
+fn wrap_up_row(key: &str, agent: &HomeMoveAgent, now_ms: i64, t: &Tokens) -> El {
+    let part = |name: &str| format!("{key}.waiting.{}.{name}", agent.session_id);
+    let said = match agent.state.as_str() {
+        "closed" => "Wrote its letter and closed.".to_owned(),
+        "finished" => "Finished.".to_owned(),
+        "stopped" => "Stopped. The Chief checks whether it needs to run again.".to_owned(),
+        "writing_letter" => "Writing its letter.".to_owned(),
+        "in_session" => "In session.".to_owned(),
+        _ => format!(
+            "{} Stopping ends this run, and the Chief then checks whether it needs to run again.",
+            running_for(agent, now_ms)
+        ),
+    };
+    let waits = waits_for(agent);
+    let (mark, ink) = if waits {
+        ("…", t.text_primary)
+    } else {
+        ("✓", t.success)
+    };
+    let mut controls: Vec<El> = Vec::new();
+    if waits {
+        let session = agent.session_id.clone();
+        controls.push(action(part("open"), "Open", false, t, move |state, tx| {
+            super::close(state, tx);
+            crate::dispatch(
+                state,
+                Action::OpenAgent {
+                    session: session.clone(),
+                },
+                tx,
+            );
+        }));
+    }
+    if agent.state == "running" {
+        let session = agent.session_id.clone();
+        controls.push(action(
+            part("stop"),
+            "Stop run",
+            false,
+            t,
+            move |state, _| {
+                stop_run(state, &session);
+            },
+        ));
+    }
+    ListRow::new(part("row"), agent.name.clone())
+        .wrap()
+        .lead(words(mark, Type::Body, ink))
+        .title(agent.name.clone())
+        .subtitle(said, t)
+        .controls(controls, Reveal::Always)
+        .build(t)
+}
+
+/// Ends an automation run's session as closing it anywhere else does; the move then goes on without it.
+fn stop_run(state: &mut State, session: &str) {
+    send(
+        state,
+        &UnregisterMessage {
+            id: session.to_owned(),
+            ..UnregisterMessage::new()
+        },
+    );
 }
 
 fn move_steps(
@@ -1579,6 +1784,7 @@ fn status_line(state: &State, row: &Row) -> Option<String> {
         return Some(match &moving.step {
             MoveStep::Checking => "checking".to_owned(),
             MoveStep::Checked(_) | MoveStep::Rechecking(_) => "checked".to_owned(),
+            MoveStep::Moving(_) if wrapping_up(moving) => "wrapping up agents".to_owned(),
             MoveStep::Moving(steps) => {
                 step_label((*steps).clamp(1, STEPS), &moving.name).to_lowercase()
             }

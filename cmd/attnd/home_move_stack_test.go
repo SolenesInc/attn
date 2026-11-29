@@ -927,10 +927,25 @@ func newNotebookPathsHome(t *testing.T, arm ...func(home *testworld.Stack)) *not
 	return h
 }
 
-// move moves the home to the outpost and answers the outpost's copy of the old home's Notebook.
+// move moves the home to the outpost, the Chief handing off as the move wraps up, and answers the outpost's copy of
+// the old home's Notebook.
+// fileChiefLetter files the Chief's letter once the move mover runs asks for it, so the move goes on.
+func (h *notebookPathsHome) fileChiefLetter(t *testing.T, mover *testworld.Running) {
+	t.Helper()
+	mover.AwaitStderr("Chief: writing its letter")
+	requireStdout(t, h.home.Run(testworld.Invocation{Args: []string{"handoff", "-m", "-"}, Terminal: h.chiefTerminal, Stdin: "Dear next Chief,\nthe home is moving.\n"}),
+		"letter is filed at "+h.chiefHome, "between sessions")
+}
+
 func (h *notebookPathsHome) move(t *testing.T) string {
 	t.Helper()
-	move := homeMoveJSON(t, h.home, "move", "outpost", "--via", "oldhome")
+	mover := h.home.Launch(testworld.Invocation{Args: []string{"home", "move", "outpost", "--via", "oldhome", "--json"}})
+	h.fileChiefLetter(t, mover)
+	moved := mover.Wait()
+	var move protocol.HomeMove
+	if err := json.Unmarshal([]byte(moved.Stdout), &move); err != nil {
+		t.Fatalf("move: exit %d: %v\n%s%s", moved.Code, err, moved.Stderr, moved.Stdout)
+	}
 	home := slices.IndexFunc(move.Paths, func(p protocol.HomePath) bool {
 		return p.Field == "home_dir" && p.Path == h.chiefHome && p.State == "follows"
 	})
@@ -966,6 +981,7 @@ func (h *notebookPathsHome) requirePaths(t *testing.T, s *testworld.Stack, noteb
 func TestHomeMoveCarriesPathsInTheNotebookToItsCopy(t *testing.T) {
 	h := newNotebookPathsHome(t)
 	copied := h.move(t)
+	next := h.outpost.NextLaunch()
 	h.home.Start()
 	h.outpost.Start()
 	awaitConnected(t, h.outpost.App(), role(t, h.home).MachineID)
@@ -973,8 +989,10 @@ func TestHomeMoveCarriesPathsInTheNotebookToItsCopy(t *testing.T) {
 	t.Run("the new home, rebuilt as it commits, names the Notebook copy for each path inside the Notebook and leaves the rest", func(t *testing.T) {
 		h.requirePaths(t, h.outpost, copied)
 	})
-	t.Run("the Chief, in session through the move, hands off on the new home", func(t *testing.T) {
-		handedOff := h.home.Run(testworld.Invocation{Args: []string{"handoff", "-m", "-"}, Terminal: h.chiefTerminal, Stdin: "Dear next Chief,\nthe home moved.\n"})
+	t.Run("the Chief, started on the new home after its handoff, files its next letter in the Notebook copy", func(t *testing.T) {
+		next().Prompted()
+		session := string(protocol.Deref(crewRoster(t, h.outpost)["chief"].BindingSession))
+		handedOff := h.outpost.Run(testworld.Invocation{Args: []string{"handoff", "-m", "-"}, Session: session, Stdin: "Dear next Chief,\nthe home moved.\n"})
 		requireStdout(t, handedOff, "letter is filed at "+filepath.Join(copied, "crew", filepath.Base(h.chiefHome)), "between sessions")
 	})
 }
@@ -1020,14 +1038,14 @@ func TestAMoveChecksEveryPathAndTheNewHomeListsTheOnesItLacksUntilTheyAreFixed(t
 	var checking *testworld.Pause
 	h := newNotebookPathsHome(t, func(home *testworld.Stack) { checking = home.PauseAt(pausepoint.HomeMoveChecking) })
 	home, outpost := h.home, h.outpost
-	moving := make(chan testworld.Result, 1)
-	go func() { moving <- home.Attn("home", "move", "outpost", "--via", "oldhome", "--json") }()
+	mover := home.Launch(testworld.Invocation{Args: []string{"home", "move", "outpost", "--via", "oldhome", "--json"}})
 	checking.Await()
 	if err := os.RemoveAll(h.blog); err != nil {
 		t.Fatal(err)
 	}
 	checking.Release()
-	moved := <-moving
+	h.fileChiefLetter(t, mover)
+	moved := mover.Wait()
 	var move protocol.HomeMove
 	if err := json.Unmarshal([]byte(moved.Stdout), &move); err != nil || move.Step != "committed" || move.Error != nil {
 		t.Fatalf("move: %+v (%v)", moved, err)

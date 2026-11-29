@@ -77,15 +77,29 @@ type Record struct {
 	// Paths are the home-bound paths as the move's checks found them on the target.
 	Paths []protocol.HomePath `json:"paths,omitempty"`
 	// TargetReturned marks, on the old home, a rolled-back move whose target is an outpost again.
-	TargetReturned bool   `json:"target_returned,omitempty"`
-	Error          string `json:"error,omitempty"`
-	StartedAt      string `json:"started_at"`
-	UpdatedAt      string `json:"updated_at"`
+	TargetReturned bool `json:"target_returned,omitempty"`
+	// StoppedRuns are the automation runs the move's wrap-up stopped before they finished.
+	StoppedRuns []StoppedRun `json:"stopped_runs,omitempty"`
+	// ClosedChiefs are the profiles whose Chief the move's wrap-up closed.
+	ClosedChiefs []string `json:"closed_chiefs,omitempty"`
+	// Settled marks a move whose end the machine that is then the home has told each Chief about.
+	Settled   bool   `json:"settled,omitempty"`
+	Error     string `json:"error,omitempty"`
+	StartedAt string `json:"started_at"`
+	UpdatedAt string `json:"updated_at"`
 }
 
 type Remap struct {
 	From string `json:"from"`
 	To   string `json:"to"`
+}
+
+type StoppedRun struct {
+	Automation   string `json:"automation"`
+	DefinitionID int    `json:"definition_id"`
+	RunID        string `json:"run_id"`
+	SessionID    string `json:"session_id,omitempty"`
+	ProfileID    string `json:"profile_id"`
 }
 
 func (r Record) Open() bool { return r.Step == StepStaged || r.Step == StepCommitted }

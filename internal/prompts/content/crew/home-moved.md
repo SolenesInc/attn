@@ -1,0 +1,1 @@
+The user moved the home from {{from}} to {{to}}, so this session runs on {{to}}. Before the move, attn asked each crew member in session to write its letter and close, and waited for the automation runs that were working.

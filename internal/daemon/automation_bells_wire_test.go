@@ -27,7 +27,7 @@ func automationOneBell(t *testing.T, r *automationReviewWorld, who, session, see
 func TestAnAutomationThreadRingsOnlyWhenContinuedWorkIsReadyOrWithdrawn(t *testing.T) {
 	t.Setenv("GIT_SSH_COMMAND", "false")
 	r := newAutomationReviewWorld(t)
-	r.github.request(42, r.head, false)
+	r.github.Request(42, r.head, false)
 	r.refresh()
 	first := r.awaitNewRun(1, "delivered")
 	reviewer, seed := protocol.Deref(first.SessionID), protocol.Deref(first.SeedID)
@@ -61,12 +61,12 @@ func TestAnAutomationThreadRingsOnlyWhenContinuedWorkIsReadyOrWithdrawn(t *testi
 
 	upstream := newRepo(t, "upstream")
 	later := commitFile(t, upstream, "later.go", "package later\n")
-	r.github.withdraw(42)
+	r.github.Withdraw(42)
 	r.refresh()
-	r.github.request(42, later, false)
+	r.github.Request(42, later, false)
 	r.refresh()
 	held := r.awaitNewRun(1, "pending", first, continued)
-	r.github.withdraw(42)
+	r.github.Withdraw(42)
 	r.refresh()
 	r.awaitRuns(1, func(runs []protocol.AutomationRunSummary) bool {
 		return automationRunState(runs, held.ID) == "cancelled"

@@ -3676,8 +3676,8 @@ fn settings_section(
     snap(&mut world, &format!("settings-{section}"), dark);
 }
 
-/// Settings → Machines with studio chosen and its move checked, then the band of the move once
-/// it copies to studio.
+/// Settings → Machines with studio chosen and its move checked, the move waiting for the home's
+/// agents, then the band of the move once it copies to studio.
 fn settings_machines_move(dark: bool) {
     let build = "0.13.0 (source git:home, protocol current)";
     let mut world = settings_world(
@@ -3716,6 +3716,10 @@ fn settings_machines_move(dark: bool) {
                             {"record": "automation", "id": "3", "name": "Deps update", "field": "location.path", "path": "/Users/me/code/api",
                              "state": "missing", "remote": "github.com/me/api", "effect": "Deps update's runs fail.", "fix": "attn automation set 3 --path location.path=<folder>"},
                         ],
+                        "agents": [
+                            {"session_id": "chief-1", "name": "Chief", "kind": "crew", "state": "in_session", "chief": true},
+                            {"session_id": "run-1", "name": "Nightly triage", "kind": "automation", "state": "running", "since": "2026-10-18T17:46:00Z"},
+                        ],
                     }})
                 })
             });
@@ -3726,6 +3730,12 @@ fn settings_machines_move(dark: bool) {
     snap(&mut world, "settings-machines-move", dark);
     click(&mut world, Target::key("settings.machine.studio.move.go"));
     let request_id = world.daemon.sent_of("home_move")[1]["request_id"].clone();
+    world.daemon.emit(json!({"event": "home_move_progress", "request_id": request_id, "id": "m-1", "step": "wrap-up", "waiting": [
+        {"session_id": "chief-1", "name": "Chief", "kind": "crew", "state": "writing_letter", "chief": true},
+        {"session_id": "run-1", "name": "Nightly triage", "kind": "automation", "state": "running", "since": "2026-10-18T17:46:00Z"},
+    ]}));
+    world.settle();
+    snap(&mut world, "settings-machines-wrap-up", dark);
     world
         .daemon
         .emit(json!({"event": "home_move_progress", "request_id": request_id, "id": "m-1", "step": "copy"}));

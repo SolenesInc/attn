@@ -51,11 +51,9 @@ func (d *Daemon) crewClose(asker crewAsker, name string) (*protocol.CrewCloseRes
 		}, nil
 	}
 
-	d.clearCrewSwitching(member.ID)
-	prompt := prompts.RenderText("crew", "close-requested", prompts.Values{})
-	receipt, err := d.sendToInbox(inbox.Item{ID: uuid.NewString(), To: who.ToSession(sessionID), Kind: inbox.Notice, Text: prompt})
+	receipt, err := d.requestCrewClose(member, sessionID)
 	if err != nil {
-		return nil, fmt.Errorf("record %s's close request: %w", member.Name, err)
+		return nil, err
 	}
 	status := protocol.AgentMsgStatusNotified
 	detail := fmt.Sprintf("asked %s in session %s to write its handoff and file it with `attn handoff`", member.Name, shortSessionID(sessionID))
@@ -70,6 +68,17 @@ func (d *Daemon) crewClose(asker crewAsker, name string) (*protocol.CrewCloseRes
 		DeliveryStatus: protocol.Ptr(status),
 		Detail:         detail,
 	}, nil
+}
+
+// requestCrewClose asks the member in session to write its letter and close. Its attn handoff closes the session.
+func (d *Daemon) requestCrewClose(member crew.Member, sessionID protocol.SessionID) (inbox.Receipt, error) {
+	d.clearCrewSwitching(member.ID)
+	prompt := prompts.RenderText("crew", "close-requested", prompts.Values{})
+	receipt, err := d.sendToInbox(inbox.Item{ID: uuid.NewString(), To: who.ToSession(sessionID), Kind: inbox.Notice, Text: prompt})
+	if err != nil {
+		return receipt, fmt.Errorf("record %s's close request: %w", member.Name, err)
+	}
+	return receipt, nil
 }
 
 func (d *Daemon) crewLiveSession(member crew.Member) (sessionID protocol.SessionID, between string, err error) {

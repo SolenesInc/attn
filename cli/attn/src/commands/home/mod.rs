@@ -8,10 +8,11 @@ use crate::command::{self, Command, Family, Parsed};
 use attn::go::flag::{Flag, FlagDefault, FlagError, FlagSet};
 use attn::go::json;
 use attn_protocol::{
-    HomeMove, HomeMoveMessage, HomeMoveProgress, HomeMoveRollbackMessage, HomeMoveStatusMessage,
-    HomePath, HomePathsResult,
+    HomeMove, HomeMoveAgent, HomeMoveMessage, HomeMoveProgress, HomeMoveRollbackMessage,
+    HomeMoveStatusMessage, HomePath, HomePathsResult,
 };
 use serde::Serialize;
+use std::collections::HashMap;
 use std::fmt::Write;
 use std::io::IsTerminal;
 
@@ -135,6 +136,7 @@ fn follow_move(run: &mut Run<'_>, message: &HomeMoveMessage, to: &str) -> Result
         to,
         live: std::io::stderr().is_terminal(),
         copied: None,
+        agents: HashMap::new(),
     };
     let answer = client(run).open_stream(message).and_then(|mut stream| {
         loop {
@@ -155,10 +157,21 @@ struct Steps<'a> {
     to: &'a str,
     live: bool,
     copied: Option<String>,
+    agents: HashMap<String, String>,
 }
 
 impl Steps<'_> {
     fn show(&mut self, progress: &HomeMoveProgress) {
+        if let Some(waiting) = &progress.waiting {
+            for agent in waiting {
+                if self.agents.get(&agent.session_id) != Some(&agent.state) {
+                    self.agents
+                        .insert(agent.session_id.clone(), agent.state.clone());
+                    eprintln!("  {}: {}", agent.name, waiting_state(agent));
+                }
+            }
+            return;
+        }
         if let (Some(bytes), Some(total)) = (progress.bytes, progress.total) {
             let line = format!("  {} of {}", format_bytes(bytes), format_bytes(total));
             if self.live {
@@ -169,6 +182,7 @@ impl Steps<'_> {
         }
         self.end();
         match progress.step.as_str() {
+            "wrap-up" => eprintln!("Wrap up the home's agents"),
             "fence" => eprintln!("Stop changes"),
             "copy" => eprintln!("Copy to {}", self.to),
             "build" => eprintln!("Build database"),
@@ -270,6 +284,15 @@ fn describe(answer: &HomeMove) -> String {
             fix_row(&mut out, "  ", path);
         }
     }
+    for agent in answer.agents.iter().flatten() {
+        let _ = writeln!(out, "  agent   {}: {}", agent.name, checked_state(agent));
+    }
+    if answer.step == "wrapping-up" {
+        let _ = writeln!(
+            out,
+            "  note    the move waits for your letter: write it and file it with `attn handoff`; the move goes on once you have"
+        );
+    }
     if answer.sleeps == Some(true) {
         let _ = writeln!(out, "  note    while {to} sleeps, the home is down");
     }
@@ -298,4 +321,29 @@ fn fix_row(out: &mut String, indent: &str, path: &HomePath) {
     };
     let _ = writeln!(out, "{indent}    {}", path.effect);
     let _ = writeln!(out, "{indent}    fix: {}", path.fix);
+}
+
+/// An agent's state as the wrap-up follows it.
+fn waiting_state(agent: &HomeMoveAgent) -> String {
+    match agent.state.as_str() {
+        "in_session" => "in session; ask it to close with `attn crew close`".to_string(),
+        "writing_letter" => "writing its letter".to_string(),
+        "closed" => "wrote its letter and closed".to_string(),
+        "running" => format!(
+            "running; the move waits for it to finish, or stop the run with `attn agent close {} -m <why>`",
+            agent.session_id
+        ),
+        "finished" => "finished".to_string(),
+        "stopped" => "stopped; the Chief checks whether it needs resuming".to_string(),
+        other => other.to_string(),
+    }
+}
+
+/// An agent's state as a move's answer names it: what the move does with it, or did.
+fn checked_state(agent: &HomeMoveAgent) -> String {
+    match agent.state.as_str() {
+        "in_session" => "in session; it writes its letter and closes before the move".to_string(),
+        "running" => "running; the move waits for it to finish".to_string(),
+        _ => waiting_state(agent),
+    }
 }

@@ -2241,6 +2241,29 @@
           }
         },
         {
+          "id": "start-cause-home-move",
+          "delivery": "message_fragment",
+          "description": "inboxStartCause: the unread message about a move of the home that started the Chief's session.",
+          "body": {
+            "kind": "text",
+            "id": "session.start-cause-home-move",
+            "source": "content/session/start-cause-home-move.md",
+            "bindings": [
+              {
+                "name": "to",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "to",
+                    "kind": "text",
+                    "description": "The machine the move took, or would have taken, the home to."
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
           "id": "start-cause-more",
           "delivery": "message_fragment",
           "description": "inboxStartCause: the unread items past the listing's tripwire.",
@@ -3469,6 +3492,118 @@
             "kind": "text",
             "id": "crew.close-requested",
             "source": "content/crew/close-requested.md"
+          }
+        },
+        {
+          "id": "home-move-ended",
+          "delivery": "inbox_content",
+          "description": "home_move_wrap_up.go: mail to a profile's Chief once a move that closed it or stopped a run ends, on the machine that is then the home. Its arrival starts the Chief.",
+          "body": {
+            "kind": "compose",
+            "children": [
+              {
+                "kind": "choose",
+                "condition": {
+                  "field": {
+                    "name": "moved",
+                    "kind": "flag",
+                    "description": "The move ended with the home on the target; otherwise it was cancelled or rolled back."
+                  },
+                  "test": "enabled"
+                },
+                "children": [
+                  {
+                    "kind": "text",
+                    "id": "crew.home-moved",
+                    "source": "content/crew/home-moved.md",
+                    "bindings": [
+                      {
+                        "name": "from",
+                        "node": {
+                          "kind": "input",
+                          "field": {
+                            "name": "from",
+                            "kind": "text",
+                            "description": "The machine the home was on when the move began."
+                          }
+                        }
+                      },
+                      {
+                        "name": "to",
+                        "node": {
+                          "kind": "input",
+                          "field": {
+                            "name": "to",
+                            "kind": "text",
+                            "description": "The machine the move took, or would have taken, the home to."
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "text",
+                    "id": "crew.home-stayed",
+                    "source": "content/crew/home-stayed.md",
+                    "bindings": [
+                      {
+                        "name": "from",
+                        "node": {
+                          "kind": "input",
+                          "field": {
+                            "name": "from",
+                            "kind": "text",
+                            "description": "The machine the home was on when the move began."
+                          }
+                        }
+                      },
+                      {
+                        "name": "to",
+                        "node": {
+                          "kind": "input",
+                          "field": {
+                            "name": "to",
+                            "kind": "text",
+                            "description": "The machine the move took, or would have taken, the home to."
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "when",
+                "condition": {
+                  "field": {
+                    "name": "runs",
+                    "kind": "text",
+                    "description": "The stopped runs, one per line: automation name and id, run and session."
+                  },
+                  "test": "present"
+                },
+                "children": [
+                  {
+                    "kind": "text",
+                    "id": "crew.home-move-stopped-runs",
+                    "source": "content/crew/home-move-stopped-runs.md",
+                    "bindings": [
+                      {
+                        "name": "runs",
+                        "node": {
+                          "kind": "input",
+                          "field": {
+                            "name": "runs",
+                            "kind": "text",
+                            "description": "The stopped runs, one per line: automation name and id, run and session."
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
           }
         },
         {
@@ -10406,5 +10541,5 @@
       ]
     }
   ],
-  "definitions_hash": "0073241cfe9dfaf601d19723dabee4ab21302757d8561dd46d1d156010722790"
+  "definitions_hash": "2d83daebcb3a9b466141ba7548962768d3e6c1dd50b7e221fe6b5a9728c80552"
 }

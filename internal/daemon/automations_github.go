@@ -86,6 +86,9 @@ func pullRequestAutomationInput(host, owner, repository string, snapshot *github
 }
 
 func (d *Daemon) observeGitHubReviewRequests(host string, prs []*protocol.PR, observedAt time.Time) {
+	if d.moveHoldsAgents() != "" {
+		return
+	}
 	release, held := d.life.Hold("observeGitHubReviewRequests")
 	if !held {
 		return
@@ -187,6 +190,9 @@ func (d *Daemon) claimReviewRequest(host string, client *github.Client, definiti
 	}
 	if !needsClaim {
 		return nil, nil
+	}
+	if err := d.releaseContinuityFromAnotherMachine(definition.ID, candidate.SubjectKey); err != nil {
+		return nil, fmt.Errorf("release continuity from another machine: %w", err)
 	}
 	repositoryParts := strings.Split(pr.Repo, "/")
 	if len(repositoryParts) != 2 {

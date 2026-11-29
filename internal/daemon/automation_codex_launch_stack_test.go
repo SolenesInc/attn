@@ -180,7 +180,7 @@ func codexReviewOnAModal(t *testing.T) (*testworld.Stack, protocol.AutomationRun
 	t.Helper()
 	github := newAutomationGitHub(t)
 	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
-	s.Vars = append(s.Vars, "ATTN_MOCK_GH_URL="+github.url, "ATTN_MOCK_GH_TOKEN=test-token", "ATTN_MOCK_GH_HOST=github.test")
+	s.Vars = append(s.Vars, github.Env()...)
 	s.Start()
 	clone := newRepo(t, "shop")
 	runGit(t, clone, "remote", "add", "origin", "https://github.test/acme/shop.git")
@@ -191,7 +191,7 @@ func codexReviewOnAModal(t *testing.T) (*testworld.Stack, protocol.AutomationRun
 	app := s.App()
 	refreshStackPRs(t, app)
 	s.RequireEnterAtNextBoot(codexStuckOnAModal)
-	github.request(42, head, false)
+	github.Request(42, head, false)
 	refreshStackPRs(t, app)
 	runs := automationRuns(t, s.Client(), 1)
 	for len(runs) != 1 || runs[0].State != "pending" {

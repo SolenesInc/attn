@@ -24,7 +24,7 @@ commands:
     offered: false
     reason: &installation "Operates the installation, and stops and replaces the daemons that would serve the call."
     doc: |
-      Moves the home to the outpost <machine>, by name or id, after checks that it can reach every outpost, is logged in to gh, keeps running after logout, and holds the Notebook in sync. Both daemons restart. The checks list every path the home's records hold: those that follow the Notebook to the outpost's copy, those the outpost has unchanged, and those that won't work there until you fix them. With --check, only run the checks. On Linux, --via is the ssh destination by which the new home reaches this machine. When a move stopped after it began to commit, run it again to finish. Prints each step to stderr as it begins, and the copy's bytes.
+      Moves the home to the outpost <machine>, by name or id, after checks that it can reach every outpost, is logged in to gh, keeps running after logout, and holds the Notebook in sync. Both daemons restart. The checks list every path the home's records hold: those that follow the Notebook to the outpost's copy, those the outpost has unchanged, and those that won't work there until you fix them. With --check, only run the checks. On Linux, --via is the ssh destination by which the new home reaches this machine. When a move stopped after it began to commit, run it again to finish. Prints each step to stderr as it begins, and the copy's bytes. The move first wraps up the home's agents: it asks each crew member in session to write its letter and close, and waits for each automation run that is working, printing what it waits for. Until the move ends, no automation starts a run and no crew member starts. Run from a crew member's session, it returns once the move waits for that member's letter, and the move goes on after the handoff.
 
   - name: home status
     summary: show the last move on this machine and its step
@@ -40,7 +40,7 @@ commands:
     offered: false
     reason: *installation
     doc: |
-      Undoes the last move, on the machine the home moved from. A move that has not committed is dropped; a committed move restores both machines as they were before it, once the other machine bridges again. Until then this machine runs no background jobs or phone link; run rollback again to run them without word from a machine that is gone for good. On the new home, or once the old home has bridged to the new home, rollback refuses: move the home back instead.
+      Undoes the last move, on the machine the home moved from. A move that is wrapping up the home's agents is cancelled: crew members it closed stay closed, except the Chief, which starts again. A move that has not committed is dropped; a committed move restores both machines as they were before it, once the other machine bridges again. Until then this machine runs no background jobs or phone link; run rollback again to run them without word from a machine that is gone for good. On the new home, or once the old home has bridged to the new home, rollback refuses: move the home back instead.
 
   - name: home paths
     summary: list the home's paths that don't exist on its machine

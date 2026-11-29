@@ -34,6 +34,7 @@ const (
 	AutomationCancelReasonReviewWithdrawn    = "review_withdrawn"
 	AutomationCancelReasonDefinitionDisabled = "definition_disabled"
 	AutomationCancelReasonDefinitionDeleted  = "definition_deleted"
+	AutomationCancelReasonHomeMoved          = "home_moved"
 )
 
 const (
@@ -46,6 +47,7 @@ const (
 	AutomationBindingReleasedDefinitionDeleted = "definition_deleted"
 	AutomationBindingReleasedLaunchFailed      = "launch_failed"
 	AutomationBindingReleasedUnresumable       = "unresumable"
+	AutomationBindingReleasedOtherMachine      = "other_machine"
 )
 
 type AutomationDefinition struct {

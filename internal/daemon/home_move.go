@@ -63,6 +63,8 @@ type homeMoveRuntime struct {
 	checking *protocol.HomeMove
 	// run is the move this machine runs now, or the last it ran since it started.
 	run *homeMoveRun
+	// wrapUp is the move that is wrapping up the home's agents.
+	wrapUp *moveWrapUp
 }
 
 type homeMoveFolder struct {
@@ -253,7 +255,8 @@ func fileExists(path string) bool {
 	return err == nil
 }
 
-// resumeHomeMoveAtStart forgets a move this home staged but never began to commit, and holds a home whose move is
+// resumeHomeMoveAtStart ends a move this home staged but never began to commit, which settleEndedMove settles and
+// forgets once the daemon has started, and holds a home whose move is
 // committing until the move is finished or rolled back. The target keeps what it staged: the home may still commit it.
 func (d *Daemon) resumeHomeMoveAtStart() {
 	record, found, err := homemove.Latest(d.dataRoot)
@@ -277,8 +280,9 @@ func (d *Daemon) resumeHomeMoveAtStart() {
 		d.homeMove.yielded = true
 		d.homeMove.mu.Unlock()
 	case record.Side == homemove.SideFrom && record.Step == homemove.StepStaged:
-		if err := homemove.Abort(d.dataRoot, record.ID); err != nil {
-			d.logf("home move %s: forget the staged move: %v", record.ID, err)
+		record.Step = homemove.StepAborted
+		if err := homemove.Write(d.dataRoot, record); err != nil {
+			d.logf("home move %s: end the staged move: %v", record.ID, err)
 		}
 	case record.Side == homemove.SideFrom && record.Step == homemove.StepCommitting:
 		d.logf("home move %s: committing to %s; holding until attn home move or attn home rollback", record.ID, record.To.Name)
@@ -314,11 +318,34 @@ func moveInfo(record homemove.Record) protocol.HomeMove {
 	return info
 }
 
-func (d *Daemon) handleHomeMove(ctx context.Context, conn net.Conn, msg *protocol.HomeMoveMessage) {
+// handleHomeMove answers the move command once the move ends. Asked from a crew member's session, it answers as soon
+// as the move waits for that member's letter, so the member can write it; the move goes on without the asker.
+func (d *Daemon) handleHomeMove(ctx context.Context, conn net.Conn, msg *protocol.HomeMoveMessage, caller protocol.SessionID) {
 	encoder := json.NewEncoder(conn)
+	answered := false
 	move, exit, err := d.homeMoveCommand(ctx, msg, func(progress protocol.HomeMoveProgress) {
+		if answered {
+			return
+		}
 		_ = encoder.Encode(protocol.Response{Ok: true, HomeMoveProgress: &progress})
+		if !waitsForLetterOf(progress.Waiting, caller) {
+			return
+		}
+		answered = true
+		waiting, err := d.homeMoveStatus()
+		if err != nil {
+			d.sendError(conn, err.Error())
+		} else {
+			_ = encoder.Encode(protocol.Response{Ok: true, HomeMove: &waiting})
+		}
+		_ = conn.Close()
 	})
+	if answered {
+		if exit {
+			exitForMove()
+		}
+		return
+	}
 	if err != nil {
 		d.sendError(conn, err.Error())
 		return
@@ -474,7 +501,7 @@ func (d *Daemon) homeMoveCommand(ctx context.Context, msg *protocol.HomeMoveMess
 	} else {
 		d.endMoveCheckTerminals(target.Name)
 	}
-	info := protocol.HomeMove{Step: stepChecked, From: protocol.Ptr(d.bridgeIdentity().Name), To: protocol.Ptr(target.Name), Checks: plan.checks, Paths: plan.paths}
+	info := protocol.HomeMove{Step: stepChecked, From: protocol.Ptr(d.bridgeIdentity().Name), To: protocol.Ptr(target.Name), Checks: plan.checks, Paths: plan.paths, Agents: wireAgents(d.homeAgents())}
 	if plan.sleeps {
 		info.Sleeps = protocol.Ptr(true)
 	}
@@ -596,17 +623,45 @@ func newMoveID() (string, error) {
 
 func (d *Daemon) runHomeMove(ctx context.Context, id string, plan homeMovePlan, info protocol.HomeMove, report func(protocol.HomeMoveProgress)) (protocol.HomeMove, bool, error) {
 	status, self := d.enrollmentStatus(), d.bridgeIdentity()
-	peer := plan.conn.Peer()
+	checked := plan.conn.Peer()
+	steps := &moveSteps{d: d, id: id, report: report}
+	wrapped, wrappedUp := d.wrapUpForMove(id, steps)
+	info.ID, info.Agents = protocol.Ptr(id), wrapped.agents
+	ending := moveEnding{id: id, from: self.Name, to: plan.target.Name, stopped: wrapped.stopped, closedChiefs: wrapped.closedChiefs}
+	endWithoutMoving := func(step string, err error) (protocol.HomeMove, bool, error) {
+		steps.end()
+		d.endWrapUp()
+		d.settleMoveAgents(ending)
+		info.Step = step
+		if err != nil {
+			info.Error = protocol.Ptr(err.Error())
+		}
+		d.logf("home move %s: %s while it wrapped up the home's agents: %v", id, step, err)
+		return info, false, nil
+	}
+	if !wrappedUp {
+		return endWithoutMoving(stepCancelled, nil)
+	}
+	conn, _, err := d.outpostConn(plan.target.ID)
+	if err == nil && conn.Peer().DaemonID != checked.DaemonID {
+		err = fmt.Errorf("%s restarted while the move wrapped up the home's agents; check the move again", plan.target.Name)
+	}
+	if err != nil {
+		return endWithoutMoving(string(homemove.StepAborted), err)
+	}
+	plan.conn = conn
+	peer := conn.Peer()
 	from := homemove.Machine{ID: d.store.MachineID(), Name: self.Name, DaemonID: d.daemonInstanceID}
 	to := homemove.Machine{ID: plan.target.ID, Name: plan.target.Name, DaemonID: peer.DaemonID}
 	roots := homemove.MovingRoots
 	record := homemove.Record{ID: id, Side: homemove.SideFrom, HomeID: status.HomeID, From: from, To: to, Step: homemove.StepStaged, Roots: roots,
+		StoppedRuns: wrapped.stopped, ClosedChiefs: wrapped.closedChiefs,
 		Enrollment: enrollment.Record{Role: enrollment.RoleOutpost, HomeID: status.HomeID, HomeName: peer.Name, HomeDaemonID: peer.DaemonID, MachineID: from.ID, HomeMachineID: to.ID}}
 	if plan.transport == store.TransportReverse {
 		record.Enrollment.Dial = plan.dial
 	}
 	d.holdForMove()
-	steps := &moveSteps{d: d, id: id, report: report}
+	d.endWrapUp()
 	fail := func(err error) (protocol.HomeMove, bool, error) {
 		steps.end()
 		_ = plan.conn.Call(context.WithoutCancel(ctx), homeMoveAbortChannel, homeMoveRequest{ID: id}, nil)
@@ -614,7 +669,8 @@ func (d *Daemon) runHomeMove(ctx context.Context, id string, plan homeMovePlan, 
 			d.logf("home move %s: forget the staged move: %v", id, abortErr)
 		}
 		d.releaseMoveHold()
-		info.ID, info.Step, info.Error = protocol.Ptr(id), string(homemove.StepAborted), protocol.Ptr(err.Error())
+		d.settleMoveAgents(ending)
+		info.Step, info.Error = string(homemove.StepAborted), protocol.Ptr(err.Error())
 		d.logf("home move %s: aborted: %v", id, err)
 		return info, false, nil
 	}
@@ -639,7 +695,7 @@ func (d *Daemon) runHomeMove(ctx context.Context, id string, plan homeMovePlan, 
 		return fail(err)
 	}
 	stage := homeMoveStage{
-		Record: homemove.Record{ID: id, Side: homemove.SideTo, HomeID: status.HomeID, From: from, To: to, Step: homemove.StepStaged, Roots: roots, Files: files,
+		Record: homemove.Record{ID: id, Side: homemove.SideTo, HomeID: status.HomeID, From: from, To: to, Step: homemove.StepStaged, Roots: roots, Files: files, StoppedRuns: record.StoppedRuns, ClosedChiefs: record.ClosedChiefs,
 			Enrollment: enrollment.Record{Role: enrollment.RoleHome, HomeID: status.HomeID, HomeDaemonID: peer.DaemonID, MachineID: to.ID}},
 		Home: store.MovedHome{Home: from.ID, Target: to.ID, HomeTransport: plan.transport, HomeHostKey: hostKey, HomeDaemonID: from.DaemonID, Remaps: plan.remaps},
 	}
@@ -689,6 +745,10 @@ func (s *moveSteps) begin(step string) {
 	s.end()
 	s.step, s.since, s.sent, s.wire, s.told = step, time.Now(), 0, 0, time.Time{}
 	s.report(protocol.HomeMoveProgress{ID: s.id, Step: step})
+}
+
+func (s *moveSteps) wait(agents []protocol.HomeMoveAgent) {
+	s.report(protocol.HomeMoveProgress{ID: s.id, Step: s.step, Waiting: agents})
 }
 
 func (s *moveSteps) copied(n, total int) {
@@ -769,6 +829,9 @@ func (d *Daemon) targetHoldsMovedHome(record homemove.Record) bool {
 }
 
 func (d *Daemon) rollbackHomeMove(ctx context.Context) (protocol.HomeMove, bool, error) {
+	if move, err, wrapping := d.cancelWrapUp(); wrapping {
+		return move, false, err
+	}
 	record, found, err := homemove.Latest(d.dataRoot)
 	if err != nil {
 		return protocol.HomeMove{}, false, err
@@ -801,6 +864,7 @@ func (d *Daemon) rollbackHomeMove(ctx context.Context) (protocol.HomeMove, bool,
 			}
 		}
 		d.releaseMoveHold()
+		d.settleMoveAgents(endingOf(record, false))
 		record.Step = homemove.StepAborted
 		return moveInfo(record), false, nil
 	case homemove.StepRolledBack:
@@ -811,6 +875,7 @@ func (d *Daemon) rollbackHomeMove(ctx context.Context) (protocol.HomeMove, bool,
 			}
 			d.logf("home move %s: running the home again without word from %s", record.ID, record.To.Name)
 			d.endHomeYield()
+			d.settleEndedMove()
 		}
 		return moveInfo(record), false, nil
 	case homemove.StepDone:
@@ -1439,6 +1504,7 @@ func (d *Daemon) homeReturned(outpostID string) {
 	}
 	d.logf("home move %s: %s is an outpost again; running the home", record.ID, record.To.Name)
 	d.endHomeYield()
+	d.settleEndedMove()
 }
 
 func (d *Daemon) endHomeYield() {
