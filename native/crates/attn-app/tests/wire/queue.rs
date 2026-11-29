@@ -2708,8 +2708,7 @@ fn a_queue_bar_crowds_or_shows_every_chip_from_the_first_frame_of_a_resize_or_de
     let crowded = crowded_beside_shelf(&world);
 
     let narrowed = world.record(60.0, 0.25, |_, app| {
-        let scale = app.runtime.env.scale;
-        app.runtime.set_viewport(crowded, scale);
+        app.resize(crowded);
     });
     let drawn = bar_chips_drawn(&narrowed);
     assert_eq!(drawn[0], 8, "the roomy bar showed every chip: {drawn:?}");
@@ -2959,8 +2958,7 @@ fn a_queue_bar_narrowed_to_the_smallest_window_keeps_off_the_toolbar_from_its_fi
         }
         let mut world = crowded_with_a_critical_notification(message, (2400.0, 900.0));
         let recording = world.record(60.0, 0.25, |_, app| {
-            let scale = app.runtime.env.scale;
-            app.runtime.set_viewport((800.0, 600.0), scale);
+            app.resize((800.0, 600.0));
         });
         let frames = |key: &str| {
             recording

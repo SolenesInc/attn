@@ -117,6 +117,13 @@ impl<S: 'static> Driver<'_, S> {
         self.runtime.update(f);
     }
 
+    /// Resizes the window to `size` points on the display it is on, as the person drags its
+    /// edge.
+    pub fn resize(&mut self, size: (f32, f32)) {
+        let scale = self.runtime.window_scale();
+        self.runtime.set_viewport(size, scale);
+    }
+
     /// Presses a key, as the window hears it from the keyboard.
     pub fn key(&mut self, ev: KeyEvent) {
         self.runtime.key(ev);
@@ -474,8 +481,10 @@ impl World {
 
     /// The person resizes the window to `size` points wide and tall, then settles.
     pub fn resize(&mut self, size: (f32, f32)) {
-        let scale = self.runtime.env.scale;
-        self.runtime.set_viewport(size, scale);
+        Driver {
+            runtime: &mut self.runtime,
+        }
+        .resize(size);
         self.settle();
     }
 
@@ -873,8 +882,10 @@ impl World {
     /// The person resizes tile window `key` to `size` points, then settles.
     pub fn resize_tile_window(&mut self, key: &str, size: (f32, f32)) {
         let tile = self.tile_mut(key);
-        let scale = tile.runtime.env.scale;
-        tile.runtime.set_viewport(size, scale);
+        Driver {
+            runtime: &mut tile.runtime,
+        }
+        .resize(size);
         let mut frame = tile.frame.lock().unwrap();
         frame.width = f64::from(size.0);
         frame.height = f64::from(size.1);
