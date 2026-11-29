@@ -318,17 +318,19 @@ impl Dialog {
             )),
             None => bodied.then(|| {
                 let scrolled = scrolling(
-                    door::frame(
-                        spaced(self.body, page_gap, Some(t.border_subtle)),
-                        Space::S0,
-                        Space::S24,
-                        if footed { Space::S0 } else { Space::S24 },
-                    )
-                    .key(
-                        self.body_key
-                            .clone()
-                            .unwrap_or_else(|| format!("{}.body", self.key)),
-                    ),
+                    col()
+                        .key(
+                            self.body_key
+                                .clone()
+                                .unwrap_or_else(|| format!("{}.body", self.key)),
+                        )
+                        .w_full()
+                        .child(door::frame(
+                            spaced(self.body, page_gap, Some(t.border_subtle)),
+                            Space::S0,
+                            Space::S24,
+                            if footed { Space::S0 } else { Space::S24 },
+                        )),
                     Opens::AtStart,
                     t,
                 )
