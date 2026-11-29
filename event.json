@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Wire test hardcodes this Mac; fails on Linux CI",
+  "at": "2026-11-29T21:52:27.726Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/46311661088",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "4a155bb04d01a36d18367af5eb8bbcaf7ce1c4e3"
+}
