@@ -31,6 +31,7 @@ type wsClient struct {
 	send         chan outboundMessage
 	streamSlots  chan struct{}
 	controlSlots chan struct{}
+	controlRoom  chan struct{}
 	recv         chan []byte
 	gone         chan struct{}
 	written      chan struct{}
@@ -209,6 +210,30 @@ func (c *wsClient) lane(message outboundMessage) chan struct{} {
 	return c.controlSlots
 }
 
+func (c *wsClient) take(message outboundMessage) {
+	slots := c.lane(message)
+	if slots == nil {
+		return
+	}
+	<-slots
+	if slots == c.controlSlots && len(slots) <= commandControlBacklog {
+		select {
+		case c.controlRoom <- struct{}{}:
+		default:
+		}
+	}
+}
+
+func (c *wsClient) awaitControlRoom() {
+	for len(c.controlSlots) > commandControlBacklog {
+		select {
+		case <-c.controlRoom:
+		case <-c.written:
+			return
+		}
+	}
+}
+
 func (c *wsClient) offer(message outboundMessage) (queued, full bool) {
 	slots := c.lane(message)
 	if slots != nil {
@@ -287,6 +312,9 @@ const (
 	maxTrustedAppWebSocketReadBytes = 32 << 20
 	ptyOutputSendWait               = 1 * time.Second
 )
+
+// client_hello, the command that queues the most, queues 2 control messages (2026-11-29).
+const commandControlBacklog = controlQueueSlots / 2
 
 func newWSHub() *wsHub {
 	return &wsHub{
@@ -521,6 +549,7 @@ func (d *Daemon) handleWS(w http.ResponseWriter, r *http.Request) {
 		send:            make(chan outboundMessage, streamQueueSlots+controlQueueSlots),
 		streamSlots:     make(chan struct{}, streamQueueSlots),
 		controlSlots:    make(chan struct{}, controlQueueSlots),
+		controlRoom:     make(chan struct{}, 1),
 		recv:            make(chan []byte, 256),
 		gone:            make(chan struct{}),
 		written:         make(chan struct{}),
@@ -618,9 +647,7 @@ func (d *Daemon) wsWritePump(client *wsClient) {
 	}()
 
 	for message := range client.send {
-		if slots := client.lane(message); slots != nil {
-			<-slots
-		}
+		client.take(message)
 		ctx, cancel := context.WithTimeout(context.Background(), writeTimeout)
 		wsType := websocket.MessageText
 		if message.kind != messageKindText {
@@ -662,6 +689,7 @@ func (d *Daemon) wsMsgPump(client *wsClient) {
 		if client.sendChannelClosed() && !isAppResultFrame(data) {
 			continue
 		}
+		client.awaitControlRoom()
 		d.handleClientMessage(client, data)
 	}
 
