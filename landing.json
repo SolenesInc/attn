@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.13.0",
+  "base": "7bf193a51444d842d1701a828c481c5e56e352e4",
+  "head": "23affa062508530820c13f9fe441449969f1610c",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 371.836,
+    "ranOn": "54d65b692af188c43cf703bb3600501150842fa3"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./internal/daemon TestAnAppThatSendsAheadOfABusyDaemonStaysConnectedAndGetsEveryAnswer",
+    "owner": "s-tyzhqg"
+  },
+  "recordings": []
+}

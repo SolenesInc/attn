@@ -1,0 +1,3 @@
+Secret settings, today brout.typesafe_key, now live in the home machine's keychain when attn finds one (macOS login Keychain, or a Secret Service on the Linux session bus) and in attn's database otherwise; settings show which, as `set (keychain)` or `set (attn database)`. A home move carries the key from either store; the new home writes its keychain item only once the move commits, and a target that rolls the move back deletes it, so no outpost keeps the key. Tests reach only a fake keychain (`ATTN_TEST_KEYCHAIN`, `none` by default), never the machine's own.
+
+This also repairs two stack tests that went red on main when setting the key began proving it with a TypeSafe request: stack worlds that set the key now get a fake TypeSafe (`World.UseTypeSafe`).
