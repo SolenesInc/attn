@@ -49,6 +49,14 @@ app Firebase knows.
   `attn-scanner` takes `INTERNAL` as a cancel.
 - The Keychain service on iOS is `codes.attn.mobile`, the same as `mobile/`,
   so the cutover keeps the phone's keys and pairings.
+- `patches/` fixes the Effect UI preview build. React Native measures text
+  nested in text (`RCTVirtualText`) as an empty rect, so the kit refused every
+  press on an inline link. Drop the patch once Effect UI measures the outer
+  text itself.
+- Every WebView goes through `src/webViewMessages.ts`. Android sends messages
+  to the callable module `RNCWebViewMessagingModule`, under the view's
+  `messagingModuleName`. iOS sends them as `topMessage`, and holds every load,
+  the first one included, until JS answers `topShouldStartLoadWithRequest`.
 
 ## Running it
 

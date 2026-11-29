@@ -8,12 +8,13 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "prebuild": "expo prebuild",
+    "diagram": "node web/diagram.ts",
     "fmt": "prettier --write .",
     "fmt:check": "prettier --check .",
-    "lint": "oxlint --deny-warnings src modules",
+    "lint": "oxlint --deny-warnings --ignore-pattern src/diagram/mermaid.generated.ts src modules web",
     "typecheck": "effect-tsgo tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
-    "check": "pnpm run fmt:check && pnpm run lint && pnpm run typecheck && pnpm run test"
+    "check": "pnpm run diagram && pnpm run fmt:check && pnpm run lint && pnpm run typecheck && pnpm run test"
   },
   "dependencies": {
     "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@df04560",
@@ -23,14 +24,18 @@
     "attn-phone-core": "link:../core",
     "effect": "4.1.5",
     "expo": "58.0.26",
+    "expo-clipboard": "58.0.4",
+    "mermaid": "11.16.1",
     "react": "19.3.0",
-    "react-native": "0.88.1"
+    "react-native": "0.88.1",
+    "react-native-webview": "14.0.1"
   },
   "devDependencies": {
     "@babel/plugin-transform-typescript": "7.29.15",
     "@effect/tsgo": "0.63.0",
     "@effect/vitest": "4.1.5",
     "@noble/ciphers": "2.4.0",
+    "@types/mdast": "4.0.4",
     "@types/node": "26.6.6",
     "flow-remove-types": "2.343.0",
     "oxlint": "1.90.0",

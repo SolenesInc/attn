@@ -5,3 +5,4 @@ node_modules/
 dist/
 build/
 /google-services.json
+/src/diagram/mermaid.generated.ts

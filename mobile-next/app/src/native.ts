@@ -14,6 +14,13 @@ type AttnKeychain = {
   readonly set: (key: string, value: string) => Promise<void>
 }
 
+type ExpoClipboard = {
+  readonly setStringAsync: (
+    text: string,
+    options: { readonly inputFormat?: 'plainText' | 'html' },
+  ) => Promise<boolean>
+}
+
 type AttnScanner = {
   readonly scan: () => Promise<string | null | undefined>
 }
@@ -69,6 +76,7 @@ export const crypto = (): AttnCrypto => expoModule('AttnCrypto')
 export const keychain = (): AttnKeychain => expoModule('AttnKeychain')
 export const scanner = (): AttnScanner => expoModule('AttnScanner')
 export const push = (): AttnPush | undefined => installedModule('AttnPush')
+export const clipboard = (): ExpoClipboard => expoModule('ExpoClipboard')
 
 export const noiseCrypto = (native: AttnCrypto): NoiseCrypto => ({
   x25519PublicKey: async (privateKey) => native.x25519PublicKey(privateKey),

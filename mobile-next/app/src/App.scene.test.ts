@@ -1,7 +1,7 @@
 import { Locator, Scene } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
-import { linkTarget, type Pairing } from 'attn-phone-core/pairing'
-import type { Home, QueueSession } from 'attn-phone-core/queue'
+import type { Pairing } from 'attn-phone-core/pairing'
+import type { QueueSession } from 'attn-phone-core/queue'
 import { Effect } from 'effect'
 import {
   AppMessage,
@@ -13,115 +13,26 @@ import {
   RevokePairing,
   ScanCode,
   StartCrewMember,
-  linkTo,
   notificationTaps,
   pushTokens,
-  type AppModel,
 } from './App'
 import { notificationsOff, pushHomeKey, type PushToken } from './push'
-
-const personal: Pairing = {
-  id: 'mac/p-personal',
-  cloud: 'https://cloud.attn.codes',
-  homeId: 'mac',
-  homeNoisePub: 'key',
-  homeName: 'Mac',
-  profileId: 'p-personal',
-  profileName: 'personal',
-  pairedAt: Date.parse('2026-11-01T09:00:00Z'),
-}
-const work: Pairing = { ...personal, id: 'mac/p-work', profileId: 'p-work', profileName: 'work' }
-const linux: Pairing = {
-  ...personal,
-  id: 'box/p-default',
-  homeId: 'box',
-  homeName: 'Box',
-  profileId: 'p-default',
-  profileName: 'default',
-}
-
-const now = Date.parse('2026-11-02T12:00:00Z')
-const minutesAgo = (minutes: number) => now - minutes * 60_000
-
-const session = (
-  id: string,
-  title: string,
-  state: QueueSession['state'],
-  waitingSince: number | null = null,
-): QueueSession => ({
-  id,
-  title,
-  agent: 'claude',
-  state,
-  waitingSince,
-  host: null,
-  offline: false,
-  terminalId: null,
-  crewMember: null,
-  crewMemberName: null,
-  chief: false,
-  launch: null,
-})
-
-const home = (pairing: Pairing): Home => ({
-  pairing,
-  api: 4,
-  link: 0,
-  status: 'connecting',
-  reason: '',
-  revoked: false,
-  sessions: [],
-  crewBetweenSessions: [],
-  listed: false,
-  asks: [],
-  garden: null,
-})
-
-const paired = (...pairings: ReadonlyArray<Pairing>): AppModel => ({
-  screen: 'queue',
-  dark: false,
-  loaded: true,
-  unreadablePairings: '',
-  foreground: true,
-  homes: pairings.map(home),
-  crewStarts: {},
-  forgets: {},
-  pairingFlow: 'idle',
-  pairingMessage: '',
-  typedCode: '',
-  now,
-  pushToken: null,
-  pushNote: '',
-  pushRefusals: {},
-})
-
-const link = (pairing: Pairing) => linkTo(linkTarget(pairing)).key
-
-const testId = (id: string): Locator.Locator => ({
-  description: `testID ${JSON.stringify(id)}`,
-  all: (root) => Locator.elements(root).filter((node) => node.props?.['testID'] === id),
-})
-
-const role = (name: string, label?: string): Locator.Locator => ({
-  description: `role ${name}${label === undefined ? '' : ` ${JSON.stringify(label)}`}`,
-  all: (root) =>
-    Locator.elements(root).filter(
-      (node) =>
-        node.props?.['accessibilityRole'] === name &&
-        (label === undefined || node.props['accessibilityLabel'] === label || Locator.textOf(node) === label),
-    ),
-})
-
-const nth = (locator: Locator.Locator, index: number): Locator.Locator => ({
-  description: `${locator.description} #${index}`,
-  all: (root) => {
-    const found = locator.all(root)
-    const node = found.at(index)
-    return node === undefined ? [] : [node]
-  },
-})
-
-type S = Scene.Steps<typeof AppNoDeps>
+import {
+  link,
+  linux,
+  minutesAgo,
+  nth,
+  paired,
+  personal,
+  press,
+  role,
+  session,
+  sessions,
+  testId,
+  welcomed,
+  work,
+  type S,
+} from './scenes'
 
 const shownEntries = (s: S) => s.all(testId('queue-entry')).map(Locator.textOf)
 
@@ -139,8 +50,6 @@ const expectHeadings = (s: S, headings: ReadonlyArray<string>) =>
     ...headings.map((heading) => heading.toUpperCase()),
   ])
 
-const press = (s: S, locator: Locator.Locator) => s.fire(locator, 'press', {})
-
 const expectNoStartOffered = (s: S, name: string) =>
   assert.isFalse(
     s.all(role('button')).some((node) => Locator.textOf(node).includes(name)),
@@ -148,17 +57,6 @@ const expectNoStartOffered = (s: S, name: string) =>
   )
 
 const keel = Locator.text('Keel', { exact: true })
-
-const welcomed = (pairing: Pairing, api: number) =>
-  AppMessage.WelcomedByHome({
-    pairingId: pairing.id,
-    api,
-    homeName: pairing.homeName,
-    profileName: pairing.profileName,
-  })
-
-const sessions = (pairing: Pairing, list: ReadonlyArray<QueueSession>) =>
-  AppMessage.ReceivedSessions({ pairingId: pairing.id, sessions: list })
 
 describe('the queue merges every pairing into one list', () => {
   it.effect('puts waiting agents first, longest waiting first, across homes and profiles', () =>

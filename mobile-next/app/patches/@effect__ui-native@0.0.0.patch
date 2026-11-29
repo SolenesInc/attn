@@ -1,0 +1,45 @@
+diff --git a/dist/internal/touch.js b/dist/internal/touch.js
+index 1799e2d44ed0d8830d661b76895cc36340f57a36..cfb9c8b34dc4ea72eb505026ac0d7501133eb702 100644
+--- a/dist/internal/touch.js
++++ b/dist/internal/touch.js
+@@ -67,7 +67,14 @@ export const pointOf = payload => {
+  *
+  * @internal
+  */
+-export const rectOf = (n, transform = true) => n.shadow === undefined ? undefined : n.host.ui.getBoundingClientRect(n.shadow, transform);
++export const rectOf = (n, transform = true) => {
++  const laidOut = outermostText(n);
++  return laidOut.shadow === undefined ? undefined : laidOut.host.ui.getBoundingClientRect(laidOut.shadow, transform);
++};
++const outermostText = n => {
++  while (n.kind.text === true && n.parent?.kind.text === true) n = n.parent;
++  return n;
++};
+ /**
+  * Whether `x, y` is inside `rect` grown by the given points on each side,
+  * 20 by default as React Native's `Pressable` allows. A node native hasn't
+diff --git a/src/internal/touch.ts b/src/internal/touch.ts
+index 1946d78ef6ec8efe62266c913c6422d2b73c0952..9cb690c24b7bc5bd620c77f2f6feaf8ddfa00a81 100644
+--- a/src/internal/touch.ts
++++ b/src/internal/touch.ts
+@@ -124,10 +124,17 @@ export const pointOf = (
+ export const rectOf = (
+   n: NativeNode,
+   transform = true
+-): ReadonlyArray<number> | null | undefined =>
+-  n.shadow === undefined
++): ReadonlyArray<number> | null | undefined => {
++  const laidOut = outermostText(n)
++  return laidOut.shadow === undefined
+     ? undefined
+-    : n.host.ui.getBoundingClientRect(n.shadow, transform)
++    : laidOut.host.ui.getBoundingClientRect(laidOut.shadow, transform)
++}
++
++const outermostText = (n: NativeNode): NativeNode => {
++  while (n.kind.text === true && n.parent?.kind.text === true) n = n.parent
++  return n
++}
+ 
+ /**
+  * Whether `x, y` is inside `rect` grown by the given points on each side,

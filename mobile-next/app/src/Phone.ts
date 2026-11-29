@@ -1,6 +1,7 @@
 import * as Native from '@effect/ui-native/Native'
 import { ed25519 } from '@noble/curves/ed25519.js'
-import { fromBase64Url, toBase64Url } from 'attn-phone-core/bytes'
+import { ImageRefused, fetchAskImageData } from 'attn-phone-core/asks/images'
+import { fromBase64Url, toBase64, toBase64Url } from 'attn-phone-core/bytes'
 import { pairWithHome, runLink, type Link, type LinkEvent, type Reply } from 'attn-phone-core/link'
 import { Pairing, pairingFromCode, readPairingCode, type LinkTarget } from 'attn-phone-core/pairing'
 import { phoneKeysFromSecrets, type PhoneKeys } from 'attn-phone-core/phoneKeys'
@@ -19,6 +20,8 @@ export class PhoneError extends Data.TaggedError('PhoneError')<{ readonly messag
 
 const phoneError = (error: unknown) =>
   new PhoneError({ message: error instanceof Error ? error.message : String(error) })
+
+export class ImageRefusedError extends Data.TaggedError('ImageRefusedError')<{ readonly message: string }> {}
 
 export type HomeCommand = { readonly cmd: string; readonly [field: string]: unknown }
 
@@ -54,6 +57,12 @@ export class Phone extends Context.Service<
     readonly pushTokens: Stream.Stream<PushEvent>
     readonly notificationTaps: Stream.Stream<PushTap>
     readonly registerPush: (home: PushHome, token: PushToken) => Effect.Effect<void, PhoneError>
+    readonly fetchImage: (
+      pairingId: string,
+      askId: string,
+      src: string,
+    ) => Effect.Effect<string, PhoneError | ImageRefusedError>
+    readonly copy: (text: string) => Effect.Effect<void, PhoneError>
   }
 >()('attn/Phone') {
   static readonly layer = Layer.effect(
@@ -85,6 +94,14 @@ export class Phone extends Context.Service<
           loadingKeys = undefined
           throw error
         }))
+
+      const linked = (pairingId: string) =>
+        Effect.suspend(() => {
+          const link = links.get(pairingId)
+          return link === undefined
+            ? Effect.fail(new PhoneError({ message: 'this home is not connected' }))
+            : Effect.succeed(link)
+        })
 
       return {
         loadPairings: Effect.tryPromise({ try: () => keychain.get(pairingsKey), catch: phoneError }).pipe(
@@ -157,11 +174,30 @@ export class Phone extends Context.Service<
             ),
           ),
         request: (pairingId, command) =>
-          Effect.suspend(() => {
-            const link = links.get(pairingId)
-            return link === undefined
-              ? Effect.fail(new PhoneError({ message: 'this home is not connected' }))
-              : Effect.tryPromise({ try: () => link.request(command), catch: phoneError })
+          linked(pairingId).pipe(
+            Effect.flatMap((link) =>
+              Effect.tryPromise({ try: () => link.request(command), catch: phoneError }),
+            ),
+          ),
+        fetchImage: (pairingId, askId, src) =>
+          linked(pairingId).pipe(
+            Effect.flatMap((link) =>
+              Effect.tryPromise({
+                try: () => fetchAskImageData(link, askId, src),
+                catch: (error) =>
+                  error instanceof ImageRefused
+                    ? new ImageRefusedError({ message: error.message })
+                    : phoneError(error),
+              }),
+            ),
+            Effect.map(({ bytes, mimeType }) => `data:${mimeType};base64,${toBase64(bytes)}`),
+          ),
+        copy: (text) =>
+          Effect.tryPromise({
+            try: async () => {
+              await native.clipboard().setStringAsync(text, { inputFormat: 'plainText' })
+            },
+            catch: phoneError,
           }),
         pushTokens: Stream.callback<PushEvent>((queue) =>
           Effect.acquireRelease(

@@ -1,11 +1,14 @@
 import { NativeMetro } from '@effect/ui-native/node'
 import ExpoMetro from 'expo/metro-config'
+import { execFileSync } from 'node:child_process'
 import * as Path from 'node:path'
 
 const root = import.meta.dirname
 const core = Path.resolve(root, '../core')
 const entry = Path.join(root, 'src/main.ts')
 const sharedWithCore = (name: string) => name === 'effect' || name.startsWith('@noble/')
+
+execFileSync(process.execPath, [Path.join(root, 'web/diagram.ts')], { stdio: 'inherit' })
 
 const expo = ExpoMetro.getDefaultConfig(root)
 

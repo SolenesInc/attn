@@ -20,7 +20,9 @@ const readChunk = async (
   return reply
 }
 
-export const fetchAskImage = async (link: Link, askId: string, src: string): Promise<Blob> => {
+export type AskImage = { readonly bytes: Uint8Array<ArrayBuffer>; readonly mimeType: string }
+
+export const fetchAskImageData = async (link: Link, askId: string, src: string): Promise<AskImage> => {
   const first = await readChunk(link, askId, src, 0)
   const firstBytes = decodeBase64(first.data_base64)
   const image = new Uint8Array(first.size)
@@ -39,5 +41,10 @@ export const fetchAskImage = async (link: Link, askId: string, src: string): Pro
     }
   }
   await Promise.all(Array.from({ length: Math.min(chunkWindow, offsets.length) }, reader))
-  return new Blob([image], { type: first.mime_type })
+  return { bytes: image, mimeType: first.mime_type }
+}
+
+export const fetchAskImage = async (link: Link, askId: string, src: string): Promise<Blob> => {
+  const { bytes, mimeType } = await fetchAskImageData(link, askId, src)
+  return new Blob([bytes], { type: mimeType })
 }

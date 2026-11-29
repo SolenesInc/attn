@@ -1,0 +1,216 @@
+import { Pressable } from '@effect/ui-native/kit'
+import type * as Native from '@effect/ui-native/Native'
+import type { Pairing } from 'attn-phone-core/pairing'
+import type { AppMessage } from './model'
+
+export type H = Native.H<AppMessage>
+
+export const light = {
+  page: '#f6f6f4',
+  surface: '#ffffff',
+  sunken: '#eeeeea',
+  text: '#1c1c1a',
+  muted: '#6d6d68',
+  line: '#e4e4df',
+  accent: '#2f6fe4',
+  waiting: '#d9822b',
+  approval: '#c94a3b',
+  working: '#3f9d5d',
+  offline: '#9a9a94',
+  error: '#c0392b',
+}
+export type Palette = typeof light
+export const dark: Palette = {
+  page: '#121211',
+  surface: '#1c1c1b',
+  sunken: '#262624',
+  text: '#ecece8',
+  muted: '#9a9a94',
+  line: '#2c2c2a',
+  accent: '#6b9cff',
+  waiting: '#f0a050',
+  approval: '#ef7766',
+  working: '#6cc58a',
+  offline: '#6d6d68',
+  error: '#ef7766',
+}
+
+export const monospace = { fontFamily: 'monospace' } as const
+
+export const where = (pairing: Pairing, host: string | null = null) =>
+  [pairing.homeName, pairing.profileName, host].filter(Boolean).join(' · ')
+
+export const waitedFor = (since: number, now: number): string => {
+  const minutes = Math.max(0, Math.floor((now - since) / 60_000))
+  if (minutes < 1) return 'now'
+  if (minutes < 60) return `${minutes}m`
+  const hours = Math.floor(minutes / 60)
+  return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`
+}
+
+export const Badge = (h: H, palette: Palette, text: string, color: string, outlined: boolean) =>
+  h.text
+    .style({
+      fontSize: 12,
+      fontWeight: '600',
+      paddingHorizontal: 8,
+      paddingVertical: 2,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: outlined ? color : palette.line,
+      color,
+      overflow: 'hidden',
+    })
+    .children(text)
+
+export const Row = (
+  h: H,
+  palette: Palette,
+  key: string,
+  onPress: AppMessage | undefined,
+  testID = 'queue-entry',
+) =>
+  (onPress === undefined
+    ? h.view
+    : Pressable(h, { onPress, props: { pressedStyle: { backgroundColor: palette.line } } })
+  )
+    .key(key)
+    .prop('testID', testID)
+    .prop('accessibilityRole', onPress === undefined ? 'none' : 'button')
+    .style({
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      paddingVertical: 12,
+      paddingHorizontal: 14,
+      borderBottomWidth: 1,
+      borderBottomColor: palette.line,
+    })
+
+export const Title = (h: H, palette: Palette, color: string, text: string, chief: boolean) =>
+  h.text
+    .style({ fontSize: 16, fontWeight: '600', color })
+    .prop('numberOfLines', 1)
+    .children(
+      text,
+      chief && text.toLowerCase() !== 'chief'
+        ? h.text.style({ fontSize: 11, fontWeight: '600', color: palette.muted }).children('  Chief')
+        : null,
+    )
+
+export const Line = (h: H, color: string, text: string) =>
+  h.text.style({ fontSize: 13, color }).children(text)
+
+export const Main = (h: H) => h.view.style({ flex: 1, minWidth: 0 })
+
+export const Side = (h: H) => h.view.style({ alignItems: 'flex-end', gap: 2 })
+
+export const Chevron = (h: H, palette: Palette) =>
+  h.text.prop('importantForAccessibility', 'no').style({ fontSize: 20, color: palette.muted }).children('›')
+
+export const QuietButton = (h: H, palette: Palette, label: string, onPress: AppMessage, disabled = false) =>
+  Pressable(h, { onPress, props: { disabled, pressedStyle: { opacity: 0.5 }, hitSlop: 8 } })
+    .prop('accessibilityRole', 'button')
+    .prop('accessibilityLabel', label)
+    .prop('accessibilityState', { disabled })
+    .children(
+      h.text
+        .style({ fontSize: 14, color: disabled ? palette.muted : palette.accent, fontWeight: '600' })
+        .children(label),
+    )
+
+export const PrimaryButton = (
+  h: H,
+  palette: Palette,
+  label: string,
+  onPress: AppMessage,
+  disabled: boolean,
+) =>
+  Pressable(h, { onPress, props: { disabled, pressedStyle: { opacity: 0.7 } } })
+    .prop('accessibilityRole', 'button')
+    .prop('accessibilityLabel', label)
+    .prop('accessibilityState', { disabled })
+    .style({
+      backgroundColor: palette.accent,
+      opacity: disabled ? 0.5 : 1,
+      borderRadius: 12,
+      paddingVertical: 14,
+      paddingHorizontal: 16,
+      alignItems: 'center',
+    })
+    .children(h.text.style({ color: 'white', fontSize: 16, fontWeight: '600' }).children(label))
+
+export const Section = (
+  h: H,
+  palette: Palette,
+  title: string,
+  rows: ReadonlyArray<ReturnType<typeof Row>>,
+) =>
+  rows.length === 0
+    ? null
+    : h.view.key(title).children(
+        h.text
+          .prop('accessibilityRole', 'header')
+          .style({
+            marginTop: 18,
+            marginBottom: 6,
+            marginHorizontal: 4,
+            fontSize: 13,
+            fontWeight: '600',
+            letterSpacing: 0.5,
+            color: palette.muted,
+          })
+          .children(`${title.toUpperCase()} · ${rows.length}`),
+        h.view
+          .style({ backgroundColor: palette.surface, borderRadius: 12, overflow: 'hidden' })
+          .children(...rows),
+      )
+
+export const Empty = (h: H, palette: Palette, ...lines: ReadonlyArray<string>) =>
+  h.view.style({ paddingVertical: 48, paddingHorizontal: 8, gap: 8 }).children(
+    ...lines.map((line, index) =>
+      h.text
+        .key(String(index))
+        .style({
+          textAlign: 'center',
+          fontSize: index === 0 ? 16 : 14,
+          color: index === 0 ? palette.text : palette.muted,
+        })
+        .children(line),
+    ),
+  )
+
+export const Alert = (h: H, palette: Palette, text: string) =>
+  h.text.prop('accessibilityRole', 'alert').style({ fontSize: 14, color: palette.error }).children(text)
+
+export const Field = (
+  h: H,
+  palette: Palette,
+  options: {
+    readonly label: string
+    readonly placeholder: string
+    readonly value: string
+    readonly disabled: boolean
+    readonly lines: number
+    readonly onInput: (value: string) => AppMessage
+  },
+) =>
+  h.input
+    .value(options.value)
+    .placeholder(options.placeholder)
+    .prop('multiline', options.lines > 1)
+    .prop('editable', !options.disabled)
+    .prop('accessibilityLabel', options.label)
+    .prop('placeholderTextColor', palette.muted)
+    .style({
+      minHeight: 20 * options.lines + 24,
+      borderWidth: 1,
+      borderColor: palette.line,
+      borderRadius: 12,
+      padding: 12,
+      fontSize: 15,
+      color: palette.text,
+      backgroundColor: palette.surface,
+      textAlignVertical: 'top',
+    })
+    .on('input', ({ value }) => options.onInput(value))

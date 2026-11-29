@@ -1,0 +1,430 @@
+import type * as View from '@effect/ui/View'
+import { Image, Pressable } from '@effect/ui-native/kit'
+import type * as Native from '@effect/ui-native/Native'
+import { SHELLS, htmlImages, onlyParagraph, parsedMarkdown, textOf } from 'attn-phone-core/asks/markdown'
+import type { SeedMentionIndex } from 'attn-phone-core/asks/seedMentions'
+import type { Nodes, RootContent } from 'mdast'
+import { AppMessage, type DiagramState } from './model'
+import { monospace, type H, type Palette } from './ui'
+import { diagramPage, webView } from './WebView'
+
+export type Place = { readonly machine: string; readonly path: string }
+
+export type ImageShown =
+  | { readonly status: 'loading' }
+  | {
+      readonly status: 'loaded'
+      readonly key: string
+      readonly url: string
+      readonly width: number
+      readonly height: number
+    }
+  | { readonly status: 'failed'; readonly message: string }
+
+export type MarkdownContext = {
+  readonly palette: Palette
+  readonly image: (src: string) => ImageShown
+  readonly diagram: (code: string) => DiagramState
+  readonly mentions: SeedMentionIndex | null
+  readonly openMention: ((seedId: string) => AppMessage) | null
+  readonly files: ReadonlyMap<string, Place>
+  readonly commands: {
+    readonly place: (address: string) => Place | null
+    readonly copied: (text: string) => { readonly failure: string | null } | null
+  } | null
+}
+
+export const plainContext = (palette: Palette, diagram: MarkdownContext['diagram']): MarkdownContext => ({
+  palette,
+  image: () => ({ status: 'failed', message: 'Images in a seed open on your computer.' }),
+  diagram,
+  mentions: null,
+  openMention: null,
+  files: new Map(),
+  commands: null,
+})
+
+type Inline = View.Content<AppMessage, any> | string
+type Block = Exclude<Native.NoTextInput<AppMessage, any>, ReadonlyArray<unknown> | false | null | undefined>
+
+const placeText = (place: Place) => [place.machine, place.path].filter(Boolean).join(' · ')
+
+const headingSizes = [22, 19, 17, 16, 15, 15]
+
+const renderer = (h: H, context: MarkdownContext, definitions: ReadonlyMap<string, string>) => {
+  const { palette } = context
+  const body = { fontSize: 15, lineHeight: 21, color: palette.text }
+
+  const mentionText = (text: string): ReadonlyArray<Inline> => {
+    const { mentions, openMention } = context
+    if (!mentions || !openMention) return [text]
+    return mentions.split(text).map((piece) =>
+      typeof piece === 'string'
+        ? piece
+        : h.text
+            .prop('accessibilityRole', 'button')
+            .prop('accessibilityLabel', piece.text)
+            .style({ color: palette.accent, textDecorationLine: 'underline' })
+            .on('press', () => openMention(piece.seedId))
+            .children(piece.text),
+    )
+  }
+
+  const inlineChildren = (node: Nodes, inLink: boolean, images: 'alt' | 'skip'): Array<Inline> =>
+    'children' in node ? node.children.flatMap((child) => inline(child, inLink, images)) : []
+
+  const link = (href: string, node: Nodes, images: 'alt' | 'skip'): Inline => {
+    const file = context.files.get(href)
+    if (file)
+      return h.text
+        .prop('testID', 'ask-file')
+        .children(
+          ...inlineChildren(node, true, images),
+          ' ',
+          h.text.style({ ...monospace, fontSize: 13 }).children(placeText(file)),
+        )
+    const label = textOf(node)
+    return h.text
+      .prop('accessibilityRole', 'link')
+      .prop('accessibilityLabel', label)
+      .prop('accessibilityHint', href)
+      .style({ color: palette.accent, textDecorationLine: 'underline' })
+      .on('press', () => AppMessage.PressedLink({ url: href }))
+      .children(...inlineChildren(node, true, images))
+  }
+
+  const inline = (node: RootContent, inLink: boolean, images: 'alt' | 'skip'): Array<Inline> => {
+    switch (node.type) {
+      case 'text':
+        return inLink ? [node.value] : [...mentionText(node.value)]
+      case 'emphasis':
+        return [h.text.style({ fontStyle: 'italic' }).children(...inlineChildren(node, inLink, images))]
+      case 'strong':
+        return [h.text.style({ fontWeight: '700' }).children(...inlineChildren(node, inLink, images))]
+      case 'delete':
+        return [
+          h.text
+            .style({ textDecorationLine: 'line-through' })
+            .children(...inlineChildren(node, inLink, images)),
+        ]
+      case 'inlineCode':
+        return [
+          h.text.style({ ...monospace, fontSize: 14, backgroundColor: palette.sunken }).children(node.value),
+        ]
+      case 'break':
+        return ['\n']
+      case 'link':
+        return [link(node.url, node, images)]
+      case 'linkReference': {
+        const href = definitions.get(node.identifier)
+        return href ? [link(href, node, images)] : [textOf(node)]
+      }
+      case 'image':
+      case 'imageReference':
+        return images === 'alt' ? [node.alt ?? ''] : []
+      case 'html': {
+        const shown = htmlImages(node.value)
+        if (shown.length === 0)
+          return [h.text.style({ ...monospace, fontSize: 13, color: palette.muted }).children(node.value)]
+        return images === 'alt' ? [shown.map((image) => image.alt).join(' ')] : []
+      }
+      default:
+        return [textOf(node)]
+    }
+  }
+
+  const imagesIn = (node: Nodes): ReadonlyArray<{ readonly src: string; readonly alt: string }> => {
+    switch (node.type) {
+      case 'image':
+        return node.url ? [{ src: node.url, alt: node.alt ?? '' }] : []
+      case 'imageReference': {
+        const src = definitions.get(node.identifier)
+        return src ? [{ src, alt: node.alt ?? '' }] : []
+      }
+      case 'html':
+        return htmlImages(node.value)
+      case 'link':
+      case 'linkReference':
+        return []
+      default:
+        return 'children' in node ? node.children.flatMap(imagesIn) : []
+    }
+  }
+
+  const image = (key: string, src: string, alt: string): Block => {
+    const shown = context.image(src)
+    switch (shown.status) {
+      case 'loaded':
+        return Pressable(h, { onPress: AppMessage.PressedImage({ url: shown.url, alt }) })
+          .key(key)
+          .prop('accessibilityRole', 'imagebutton')
+          .prop('accessibilityLabel', `Open ${alt || 'the image'} full screen`)
+          .children(
+            Image(h, { source: shown.url })
+              .prop('accessibilityRole', 'image')
+              .prop('accessibilityLabel', alt)
+              .style({
+                width: '100%',
+                aspectRatio: shown.width > 0 && shown.height > 0 ? shown.width / shown.height : 1.6,
+                resizeMode: 'contain',
+                borderRadius: 8,
+              })
+              .on('load', ({ source }) =>
+                AppMessage.LoadedImageView({ key: shown.key, width: source.width, height: source.height }),
+              ),
+          )
+      case 'loading':
+        return h.text
+          .key(key)
+          .style({ ...body, color: palette.muted })
+          .children(alt ? `Loading ${alt}…` : 'Loading image…')
+      case 'failed':
+        return h.text
+          .key(key)
+          .prop('accessibilityRole', 'image')
+          .prop('accessibilityLabel', alt)
+          .style({ ...body, color: palette.error })
+          .children(shown.message)
+    }
+  }
+
+  const diagram = (key: string, code: string): Block => {
+    const shown = context.diagram(code)
+    switch (shown.status) {
+      case 'rendered':
+        return Pressable(h, { onPress: AppMessage.PressedDiagram({ svg: shown.svg }) })
+          .key(key)
+          .prop('testID', 'ask-diagram')
+          .prop('accessibilityRole', 'imagebutton')
+          .prop('accessibilityLabel', 'Open the diagram full screen')
+          .style({
+            width: '100%',
+            aspectRatio: shown.width > 0 && shown.height > 0 ? shown.width / shown.height : 1.6,
+            backgroundColor: palette.surface,
+            borderRadius: 8,
+            overflow: 'hidden',
+          })
+          .children(
+            h.view
+              .prop('pointerEvents', 'none')
+              .style({ flex: 1 })
+              .children(
+                webView
+                  .prop('html', diagramPage(shown.svg, palette.surface))
+                  .style({ flex: 1, backgroundColor: palette.surface }),
+              ),
+          )
+      case 'loading':
+        return Code(h, palette, code).key(key)
+      case 'failed':
+        return h.view
+          .key(key)
+          .style({ gap: 6 })
+          .children(
+            h.text
+              .style({ ...body, color: palette.error })
+              .children(`Diagram failed to render: ${shown.message}`),
+            Code(h, palette, code),
+          )
+    }
+  }
+
+  const command = (key: string, text: string, address: string) => {
+    const commands = context.commands!
+    const place = commands.place(address)
+    const copied = commands.copied(text)
+    return h.view
+      .key(key)
+      .prop('testID', 'ask-command')
+      .style({ backgroundColor: palette.sunken, borderRadius: 8, padding: 10, gap: 8 })
+      .children(
+        h.text
+          .prop('selectable', true)
+          .style({ ...monospace, fontSize: 13, color: palette.text })
+          .children(text),
+        h.view.style({ flexDirection: 'row', alignItems: 'center', gap: 12 }).children(
+          Pressable(h, {
+            onPress: AppMessage.PressedCopy({ text }),
+            props: { pressedStyle: { opacity: 0.5 }, hitSlop: 8 },
+          })
+            .prop('accessibilityRole', 'button')
+            .prop('accessibilityLabel', 'Copy')
+            .children(
+              h.text
+                .style({ fontSize: 14, fontWeight: '600', color: palette.accent })
+                .children(copied && copied.failure === null ? 'Copied' : 'Copy'),
+            ),
+          place && placeText(place)
+            ? h.text
+                .prop('testID', 'ask-command-place')
+                .style({ ...monospace, flex: 1, fontSize: 12, color: palette.muted })
+                .children(placeText(place))
+            : null,
+        ),
+        copied?.failure
+          ? h.text
+              .prop('testID', 'ask-command-copy-error')
+              .style({ fontSize: 13, color: palette.error })
+              .children(`Not copied: ${copied.failure}`)
+          : null,
+      )
+  }
+
+  const paragraph = (key: string, node: Nodes, style: object = {}): ReadonlyArray<Block> => {
+    const text = inlineChildren(node, false, 'skip')
+    const shown = imagesIn(node)
+    return [
+      ...(text.some((piece) => typeof piece !== 'string' || piece.trim() !== '')
+        ? [
+            h.text
+              .key(key)
+              .style({ ...body, ...style })
+              .children(...text),
+          ]
+        : []),
+      ...shown.map((one, index) => image(`${key}/image${index}`, one.src, one.alt)),
+    ]
+  }
+
+  const blocks = (node: Nodes, key: string): ReadonlyArray<Block> =>
+    'children' in node ? node.children.flatMap((child, index) => block(child, `${key}/${index}`)) : []
+
+  const block = (node: RootContent, key: string): ReadonlyArray<Block> => {
+    switch (node.type) {
+      case 'paragraph':
+        return paragraph(key, node)
+      case 'heading':
+        return [
+          h.text
+            .key(key)
+            .prop('accessibilityRole', 'header')
+            .style({
+              ...body,
+              fontSize: headingSizes[node.depth - 1],
+              lineHeight: undefined,
+              fontWeight: '700',
+            })
+            .children(...inlineChildren(node, false, 'alt')),
+        ]
+      case 'code':
+        if (node.lang === 'mermaid') return [diagram(key, node.value)]
+        return context.commands && SHELLS.has(node.lang ?? '')
+          ? [command(key, node.value, node.meta?.trim().split(/\s+/, 1)[0] ?? '')]
+          : [Code(h, palette, node.value).key(key)]
+      case 'thematicBreak':
+        return [h.view.key(key).style({ height: 1, backgroundColor: palette.line })]
+      case 'blockquote':
+        return [
+          h.view
+            .key(key)
+            .style({ borderLeftWidth: 3, borderLeftColor: palette.line, paddingLeft: 10, gap: 8 })
+            .children(...blocks(node, key)),
+        ]
+      case 'list':
+        return [
+          h.view
+            .key(key)
+            .style({ gap: 4 })
+            .children(
+              ...node.children.map((item, index) =>
+                h.view
+                  .key(String(index))
+                  .style({ flexDirection: 'row', gap: 8 })
+                  .children(
+                    h.text
+                      .style({ ...body, color: palette.muted, minWidth: 16 })
+                      .prop(
+                        'accessibilityLabel',
+                        item.checked === true ? 'done' : item.checked === false ? 'open' : undefined,
+                      )
+                      .children(
+                        item.checked === true
+                          ? '☑'
+                          : item.checked === false
+                            ? '☐'
+                            : node.ordered
+                              ? `${(node.start ?? 1) + index}.`
+                              : '•',
+                      ),
+                    h.view
+                      .style({ flex: 1, minWidth: 0, gap: 4 })
+                      .children(...blocks(item, `${key}/${index}`)),
+                  ),
+              ),
+            ),
+        ]
+      case 'table':
+        return [
+          h.view
+            .key(key)
+            .style({ borderWidth: 1, borderColor: palette.line, borderRadius: 6 })
+            .children(
+              ...node.children.map((row, rowIndex) =>
+                h.view
+                  .key(String(rowIndex))
+                  .style({
+                    flexDirection: 'row',
+                    borderTopWidth: rowIndex === 0 ? 0 : 1,
+                    borderTopColor: palette.line,
+                  })
+                  .children(
+                    ...row.children.map((cell, cellIndex) =>
+                      h.text
+                        .key(String(cellIndex))
+                        .style({
+                          ...body,
+                          flex: 1,
+                          padding: 6,
+                          fontSize: 13,
+                          fontWeight: rowIndex === 0 ? '600' : '400',
+                        })
+                        .children(...inlineChildren(cell, false, 'alt')),
+                    ),
+                  ),
+              ),
+            ),
+        ]
+      case 'html': {
+        const shown = htmlImages(node.value)
+        return shown.length === 0
+          ? [
+              h.text
+                .key(key)
+                .style({ ...monospace, fontSize: 13, color: palette.muted })
+                .children(node.value),
+            ]
+          : shown.map((one, index) => image(`${key}/image${index}`, one.src, one.alt))
+      }
+      case 'definition':
+        return []
+      default:
+        return [h.text.key(key).style(body).children(textOf(node))]
+    }
+  }
+
+  return { blocks, inline: (node: Nodes) => inlineChildren(node, false, 'alt'), mentionText }
+}
+
+export const Code = (h: H, palette: Palette, text: string) =>
+  h.text
+    .prop('selectable', true)
+    .style({
+      ...monospace,
+      fontSize: 13,
+      color: palette.text,
+      backgroundColor: palette.sunken,
+      borderRadius: 8,
+      padding: 10,
+    })
+    .children(text)
+
+export const Markdown = (h: H, context: MarkdownContext, markdown: string) => {
+  const { root, definitions } = parsedMarkdown(markdown)
+  return h.view.style({ gap: 10 }).children(...renderer(h, context, definitions).blocks(root, 'md'))
+}
+
+export const InlineMarkdown = (h: H, context: MarkdownContext, text: string): ReadonlyArray<Inline> => {
+  const line = onlyParagraph(text)
+  const shown = renderer(h, context, line?.shown.definitions ?? new Map())
+  return line ? shown.inline(line.only) : shown.mentionText(text)
+}
