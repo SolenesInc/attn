@@ -8,9 +8,11 @@ identity.
 
 - **Use the VM** for every Mac app window you open, drive through automation,
   screenshot, or record (PR clips, guide footage, Attn Lens checks). An agent
-  on a Linux outpost reaches it too: the home is the Mac, so open a shell there
-  with `attn terminal open --host home` and run `scripts/vm` from a worktree
-  on the Mac.
+  on Linux reaches it too: open a shell on the Mac with
+  `attn terminal open --host <mac>`, where `<mac>` is `home` when the Mac is
+  the home and the Mac's machine name when it is an outpost (an unknown
+  `--host` is refused with the list of machines), then run `scripts/vm` from a
+  worktree on the Mac.
 - **Stay on the host** for:
   - CLI, daemon and wire checks (no window opened);
   - speed, memory, CPU and frame-presentation budgets (VM numbers are not
