@@ -204,6 +204,7 @@ func TestARunThatPrintsWhatItPrintedLastTimeSendsTheTileNothing(t *testing.T) {
 		awaitRunTile(app, view, mark, func(v *protocol.ViewDocument) bool {
 			return viewValues(v)["scripts/status.sh"] == `{"state":"green"}`
 		})
+		w.advance(0)
 		mark = len(app.Log())
 		w.advance(10 * time.Second)
 		w.advance(10 * time.Second)
