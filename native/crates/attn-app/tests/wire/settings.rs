@@ -603,6 +603,26 @@ fn the_text_size_keys_step_the_scale_by_tenths_within_its_range_and_the_view_zoo
 }
 
 #[test]
+fn a_window_at_a_larger_text_size_paints_as_it_opened_once_resized_away_and_back() {
+    let (daemon, _) = accepting(&[("uiScale", "1.5")]);
+    let mut world = World::start(daemon);
+    let painted = |world: &World| {
+        world
+            .runtime()
+            .instances
+            .iter()
+            .map(|i| i.rect)
+            .collect::<Vec<_>>()
+    };
+    let (opened_at, opened) = (world.runtime().window_viewport(), painted(&world));
+    world.resize((1400.0, 900.0));
+    world.resize((900.0, 700.0));
+    world.resize(opened_at);
+    assert_eq!(painted(&world), opened);
+    rest(&mut world);
+}
+
+#[test]
 fn the_app_size_buttons_step_it_and_reset_shows_only_off_the_default() {
     let (daemon, _) = accepting(&[("uiScale", "1.3")]);
     let mut world = World::start(daemon);
