@@ -26,9 +26,13 @@ const (
 	Free
 	Checked
 	Computed
+	Secret
 )
 
-const On = "true"
+const (
+	On        = "true"
+	SecretSet = "set"
+)
 
 type Stage int
 
@@ -160,6 +164,13 @@ func (s *Setting) String() string { return s.Key }
 func (s *Setting) IsFamily() bool { return strings.Contains(s.Key, "<") }
 
 func (s *Setting) ReadOnly() bool { return s.Kind == Computed }
+
+func (s *Setting) Shown(value string) string {
+	if s.Kind == Secret && value != "" {
+		return SecretSet
+	}
+	return value
+}
 
 func (s *Setting) For(name string) *Setting {
 	concrete := *s

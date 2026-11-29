@@ -23,6 +23,7 @@ import (
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/profiles"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -637,6 +638,8 @@ func TestHomeMoveTakesTheWholeHomeAlong(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	const movedKey = "ts-moved-5c1e9a3b7f"
+	requireStdout(t, setSecretFromStdin(home, setting.BroutTypeSafeKey.Key, movedKey), setting.BroutTypeSafeKey.Key+" = set")
 	requireStdout(t, home.Attn("settings", "set", "views_enabled", "true"), "true")
 	writeView(t, home.Path("made"), needsMe+"\n:::question size\nWhich size?\n- [ ] 48 px\n- [ ] 64 px\n:::\n", map[string]string{"rows.json": `[{"name": "first"}]`})
 	requireStdout(t, home.Attn("view", "keep", home.Path("made"), "--name", "needs-me"), "kept needs-me as version 1")
@@ -753,6 +756,20 @@ func TestHomeMoveTakesTheWholeHomeAlong(t *testing.T) {
 				return strings.HasPrefix(string(r.Stream), string(row.Stream)+"_m") && r.Seq == row.Seq
 			}) {
 				t.Fatalf("the target's analytics record %s/%d is not at the new home under the target's stream", row.Stream, row.Seq)
+			}
+		}
+	})
+	t.Run("a secret setting moves to the new home, and the old home keeps it only where a rollback restores it", func(t *testing.T) {
+		key := setting.BroutTypeSafeKey.Key
+		requireStdout(t, outpost.Attn("settings", "get", key), "set")
+		requireStdout(t, home.Attn("settings", "get", key), "set")
+		if held := filesHolding(t, outpost.Dir, movedKey); len(held) == 0 || !onlyTheDatabase(held) {
+			t.Fatalf("the new home holds the key in %v, want only its database", held)
+		}
+		rollback := filepath.Join("home-move", protocol.Deref(move.ID), "pre-move") + string(filepath.Separator)
+		for _, file := range filesHolding(t, home.Dir, movedKey) {
+			if !strings.HasPrefix(file, rollback) && !strings.HasPrefix(file, "backups"+string(filepath.Separator)) {
+				t.Errorf("the old home holds the key in %s, outside the database a rollback restores and its backups", file)
 			}
 		}
 	})

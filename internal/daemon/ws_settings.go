@@ -29,8 +29,13 @@ func (d *Daemon) handleGetSettingsWS(client *wsClient) {
 }
 
 func (d *Daemon) handleSetSettingWS(client *wsClient, msg *protocol.SetSettingMessage) {
-	d.logf("Setting %s = %s", msg.Key, msg.Value)
-	if spec, ok := lookupSetting(msg.Key); ok && spec.Scope == setting.PerProfile && protocol.Deref(msg.ProfileID) == "" {
+	spec, known := lookupSetting(msg.Key)
+	if known {
+		d.logf("Setting %s = %s", msg.Key, spec.Shown(msg.Value))
+	} else {
+		d.logf("Setting unknown %s", msg.Key)
+	}
+	if known && spec.Scope == setting.PerProfile && protocol.Deref(msg.ProfileID) == "" {
 		msg.ProfileID = protocol.Ptr(d.profileForClient(client))
 	}
 	_, err := d.setSetting(msg)
@@ -70,13 +75,20 @@ func (d *Daemon) applySetting(_ context.Context, msg protocol.SetSettingMessage)
 	if spec.Kind == setting.Bool && strings.TrimSpace(msg.Value) != "" {
 		msg.Value = strconv.FormatBool(setting.ParseBool(msg.Value))
 	}
-	if err := d.store.SetSettingChecked(d.storedSettingKey(msg.Key), msg.Value); err != nil {
+	if err := d.storeSetting(spec, d.storedSettingKey(msg.Key), msg.Value); err != nil {
 		return nil, err
 	}
-	d.settingChanged(msg.Key, msg.Value)
+	d.settingChanged(msg.Key, spec.Shown(msg.Value))
 
 	entry := d.settingEntry(spec, msg.Key, d.settingValue(spec, msg.Key, nil, ""))
 	return &entry, nil
+}
+
+func (d *Daemon) storeSetting(spec *setting.Setting, key, value string) error {
+	if spec.Kind == setting.Secret {
+		return d.store.SetSecret(key, value)
+	}
+	return d.store.SetSettingChecked(key, value)
 }
 
 func (d *Daemon) applyProfileSetting(spec *setting.Setting, msg protocol.SetSettingMessage) (*protocol.SettingEntry, error) {
