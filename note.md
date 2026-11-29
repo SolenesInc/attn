@@ -1,0 +1,3 @@
+Wire worlds now resize a window on the display it is on. `World::resize` passed the runtime's `env.scale` (the window's scale times the text-size zoom) back as the window's scale, so at any text size other than 100% each resize multiplied the raster scale again. At 150%, glyphs rasterized ~2.25x larger per step, which is why the crowded-bar sweep in s-fst437 stalled. The app's own host passes the display's scale, so users never hit this.
+
+`Driver::resize` is now the one way tests resize, and keeps `window_scale()`. A new settings wire test checks that a window at 150% paints as it opened after being resized away and back. The seed's 800→1700 sweep at 1.5 now takes 233 ms instead of hanging at 1450.

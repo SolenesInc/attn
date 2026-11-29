@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.13.0",
+  "base": "bf9796eeba2d88336d4dda9d4b539a926595288c",
+  "head": "1872afa954b5e39a9ed5481d5e9f19e7fe689a7e",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 293.388,
+    "ranOn": "c254a4e0a2fb2ba3b253ee72ce2887a98226e8a8"
+  },
+  "noMediaReason": "Test-harness fix: no visible surface changes; the regression test asserts on painted rects",
+  "recordings": []
+}
