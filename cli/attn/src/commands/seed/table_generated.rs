@@ -348,6 +348,7 @@ pub const COMMANDS: &[Command] = &[
             Arg { name: "in", cli: Cli::Flag("in"), value: Value::Text, source: Source::Given, required: false, list: false },
             Arg { name: "at", cli: Cli::Flag("at"), value: Value::Text, source: Source::Given, required: false, list: false },
             Arg { name: "seed_closes", cli: Cli::Flag("seed-closes"), value: Value::Text, source: Source::Given, required: false, list: true },
+            Arg { name: "pull_requests", cli: Cli::Flag("pr"), value: Value::Text, source: Source::Given, required: false, list: true },
             Arg { name: "stay", cli: Cli::Flag("stay"), value: Value::Bool, source: Source::Given, required: false, list: false },
             Arg { name: "clear", cli: Cli::Flag("clear"), value: Value::Bool, source: Source::Given, required: false, list: false },
         ],

@@ -18,7 +18,10 @@ type Wait struct {
 
 type WaitConditionKind = protocol.SeedWaitConditionKind
 
-const WaitSeedCloses = protocol.SeedWaitConditionKindSeedCloses
+const (
+	WaitSeedCloses  = protocol.SeedWaitConditionKindSeedCloses
+	WaitPullRequest = protocol.SeedWaitConditionKindPullRequest
+)
 
 const WaitDeadlineKey = "wait-deadline"
 
@@ -50,10 +53,11 @@ type WaitEnd struct {
 const MaxWaitNoteBytes = 8 << 10
 
 type WaitRequest struct {
-	Note       string
-	At         string
-	In         string
-	SeedCloses []string
+	Note         string
+	At           string
+	In           string
+	SeedCloses   []string
+	PullRequests []string
 }
 
 func ParseWait(seedID string, r WaitRequest, setBy who.Actor, now time.Time) (Wait, error) {
@@ -78,6 +82,9 @@ func ParseWait(seedID string, r WaitRequest, setBy who.Actor, now time.Time) (Wa
 			return Wait{}, protocol.Refuse(protocol.RefusalInvalidInput, "%s cannot wait for itself to close; a seed's own harvest ends its wait", seedID)
 		}
 		conditions = append(conditions, WaitCondition{Kind: WaitSeedCloses, Target: target})
+	}
+	for _, prID := range r.PullRequests {
+		conditions = append(conditions, WaitCondition{Kind: WaitPullRequest, Target: prID})
 	}
 	return Wait{Note: note, Deadline: deadline, Conditions: conditions, SetAt: now.UTC(), SetBy: setBy}, nil
 }
@@ -109,12 +116,16 @@ func waitDeadline(seedID, at, in string, now time.Time) (time.Time, error) {
 	return when.UTC().Truncate(time.Second), nil
 }
 
-func (w Wait) SeedsAwaited() []string {
-	var ids []string
+func (w Wait) SeedsAwaited() []string { return w.targets(WaitSeedCloses) }
+
+func (w Wait) PullRequestsAwaited() []string { return w.targets(WaitPullRequest) }
+
+func (w Wait) targets(kind WaitConditionKind) []string {
+	var targets []string
 	for _, c := range w.Conditions {
-		if c.Kind == WaitSeedCloses {
-			ids = append(ids, c.Target)
+		if c.Kind == kind {
+			targets = append(targets, c.Target)
 		}
 	}
-	return ids
+	return targets
 }

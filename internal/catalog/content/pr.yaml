@@ -11,7 +11,7 @@ groups:
     doc: |
       Records the pull requests a session opens and watches them. A recorded pull request shows on the session's header with its status, which attn keeps fresh. A watch delivers readiness and feedback to the agent inbox until it stops.
 
-      `--seed <id>` addresses a watch to a seed instead of the session. Updates go to whoever tends the seed when they arrive, so a handover moves the watch with no new watch. Harvesting or withering the seed stops its watches and clears their unread updates.
+      `--seed <id>` addresses a watch to a seed instead of the session. Updates go to whoever tends the seed when they arrive, so a handover moves the watch with no new watch. Harvesting or withering the seed stops its watches and clears their unread updates. To wait on a pull request with your session closed, run `attn seed wait <id> --pr <url>`, which moves your watch to the seed for you.
     flags:
       - {name: session, placeholder: "<id>", target: true, doc: "the session whose pull requests to act on, open or closed by id, or open by name (defaults to the current session)"}
     sections:

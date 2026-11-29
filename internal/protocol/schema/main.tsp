@@ -6902,13 +6902,25 @@ model SeedWaitView {
   // The closed session attn resumes when the wait ends. Absent while the
   // tender's session is open, and when a crew member tends the seed.
   "tender"?: WaitTender;
+  // Whether a wake could reach the tender now, judged when the wait is read.
+  // Absent once the wait ended.
+  "check"?: WakeCheck;
   // Present once the wait ended.
   "ended"?: SeedWaitEnd;
 }
 
+// ok, or at_risk with the reason a wake could not reach the tender now and
+// how to fix it.
+model WakeCheck {
+  "state": WakeCheckState;
+  "reason"?: string;
+}
+
+enum WakeCheckState { Ok: "ok", AtRisk: "at_risk" }
+
 enum SeedWaitWakes { OpenSession: "open_session", ClosedSession: "closed_session", Member: "member" }
 
-enum SeedWaitConditionKind { SeedCloses: "seed_closes" }
+enum SeedWaitConditionKind { SeedCloses: "seed_closes", PullRequest: "pull_request" }
 
 enum SeedWaitEndCause {
   Deadline: "deadline",
@@ -6922,7 +6934,9 @@ enum SeedWaitEndCause {
 }
 
 model SeedWaitCondition {
-  // seed_closes: the target seed is harvested or withered.
+  // seed_closes: the target seed is harvested or withered. pull_request: the
+  // watch on the target pull request, by its id such as
+  // github.com:owner/repo#12, sends an update to the seed.
   "kind": SeedWaitConditionKind;
   "target": string;
 }

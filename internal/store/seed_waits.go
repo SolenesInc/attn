@@ -81,6 +81,14 @@ func (s *Store) SeedWaits(endedSince time.Time) (map[string]SeedWait, error) {
 	return out, rows.Err()
 }
 
+func (s *Store) AnyOpenSeedWait() (bool, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var open bool
+	err := s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM seed_waits WHERE ended = '')`).Scan(&open)
+	return open, err
+}
+
 func (s *Store) DueSeedWaits(now time.Time) ([]string, error) {
 	return s.seedIDs(`SELECT seed_id FROM seed_waits WHERE ended = '' AND deadline <= ? ORDER BY seed_id`, now.Unix())
 }

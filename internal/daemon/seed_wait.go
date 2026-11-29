@@ -35,14 +35,15 @@ type seedWaitRequest struct {
 	ProfileID       *string             `json:"profile_id,omitempty"`
 	SourceSessionID *protocol.SessionID `json:"source_session_id,omitempty"`
 	garden.WaitRequest
-	Stay  bool
-	Clear bool
+	PullRequestURLs []string
+	Stay            bool
+	Clear           bool
 }
 
 func (d *Daemon) seedWaitRequest(msg *seedWaitRequest, setter who.Actor) (*protocol.SeedWaitResult, *agentCloseRequest, error) {
 	seedID := strings.TrimSpace(msg.SeedID)
 	if msg.Clear {
-		result, err := d.writeSeedWait(seedID, nil, setter)
+		result, err := d.writeSeedWait(seedID, nil, setter, nil)
 		return result, nil, err
 	}
 	seed, _, err := d.readSeed(seedID)
@@ -58,6 +59,14 @@ func (d *Daemon) seedWaitRequest(msg *seedWaitRequest, setter who.Actor) (*proto
 		if err := d.requireSeedInProfile(request.SeedCloses[i], seed.ProfileID, false); err != nil {
 			return nil, nil, err
 		}
+	}
+	caller := d.store.Get(protocol.TrimID(protocol.Deref(msg.SourceSessionID)))
+	watched, err := d.waitPullRequests(caller, msg.PullRequestURLs)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, rec := range watched {
+		request.PullRequests = append(request.PullRequests, rec.PRID)
 	}
 	wait, err := garden.ParseWait(seedID, request, setter, d.clock.Now())
 	if err != nil {
@@ -75,7 +84,9 @@ func (d *Daemon) seedWaitRequest(msg *seedWaitRequest, setter who.Actor) (*proto
 	if seed.Tender.IsZero() {
 		return nil, nil, protocol.Refuse(protocol.RefusalWrongState, "nobody tends %s, so nobody could wake when its wait ends; tend it first: {attn seed tend %s}", seed.ID, seed.ID)
 	}
-	caller := d.store.Get(protocol.TrimID(protocol.Deref(msg.SourceSessionID)))
+	if err := d.refuseWaitThatCannotWake(seed); err != nil {
+		return nil, nil, err
+	}
 	ownSession := caller != nil && seed.Tender == d.partyOfSession(caller.ID)
 	closeSelf := ownSession && !msg.Stay && d.sessionCloseError(caller.ID) == nil
 	if closeSelf {
@@ -91,7 +102,7 @@ func (d *Daemon) seedWaitRequest(msg *seedWaitRequest, setter who.Actor) (*proto
 			}
 		}
 	}
-	result, err := d.writeSeedWait(seedID, &wait, setter)
+	result, err := d.writeSeedWait(seedID, &wait, setter, watched)
 	if err != nil || !closeSelf {
 		return result, nil, err
 	}
@@ -103,7 +114,25 @@ func (d *Daemon) seedWaitRequest(msg *seedWaitRequest, setter who.Actor) (*proto
 	}, nil
 }
 
-func (d *Daemon) writeSeedWait(seedID string, wait *garden.Wait, setter who.Actor) (*protocol.SeedWaitResult, error) {
+func (d *Daemon) waitPullRequests(caller *protocol.Session, urls []string) ([]store.SessionPullRequestRecord, error) {
+	if len(urls) == 0 {
+		return nil, nil
+	}
+	if caller == nil {
+		return nil, protocol.Refuse(protocol.RefusalInvalidInput, "--pr watches the pull request from the session that sets the wait; run it inside an attn session")
+	}
+	records := make([]store.SessionPullRequestRecord, 0, len(urls))
+	for _, url := range urls {
+		rec, err := d.sessionPullRequestIdentity(caller.ID, caller.ID, url)
+		if err != nil {
+			return nil, protocol.Refuse(protocol.RefusalInvalidInput, "--pr %s: %v", url, err)
+		}
+		records = append(records, rec)
+	}
+	return records, nil
+}
+
+func (d *Daemon) writeSeedWait(seedID string, wait *garden.Wait, setter who.Actor, watched []store.SessionPullRequestRecord) (*protocol.SeedWaitResult, error) {
 	schema, err := d.seedsCollection()
 	if err != nil {
 		return nil, err
@@ -150,6 +179,11 @@ func (d *Daemon) writeSeedWait(seedID string, wait *garden.Wait, setter who.Acto
 		}
 		if err != nil {
 			return nil, err
+		}
+		for _, rec := range watched {
+			if err := d.watchPullRequestForSeed(rec, seed.ID); err != nil {
+				return nil, fmt.Errorf("%s waits, but its pull request %s is not watched for it: %w", seed.ID, rec.URL, err)
+			}
 		}
 		d.unblockTenderResume(seed.ID)
 		return &protocol.SeedWaitResult{Seed: d.seedWire(seed, written), Changed: true}, nil
@@ -520,6 +554,7 @@ func (g gardenRead) waitView(seed garden.Seed) *protocol.SeedWaitView {
 		view.ResumeBlocked = protocol.Ptr(blocked)
 	}
 	view.Tender = g.waitingTender(seed.Tender)
+	view.Check = g.daemon.wakeCheck(seed, g.parties, row.Wait, g.watches[seed.ID])
 	return view
 }
 
@@ -577,6 +612,17 @@ func (d *Daemon) publishWaitViewChanged(addresses ...who.Address) {
 		if seedID, seedMail := a.TenderOf(); seedMail {
 			d.publishFact(FactSeedWaitViewChanged, seedID, nil)
 		}
+	}
+}
+
+func (d *Daemon) projectWakeChecks() {
+	waiting, err := d.store.AnyOpenSeedWait()
+	if err != nil {
+		d.logf("seed wait: look for open waits to refresh their wake checks: %v", err)
+		return
+	}
+	if waiting {
+		d.projectGardenSeeds()
 	}
 }
 

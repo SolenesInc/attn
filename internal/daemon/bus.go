@@ -134,6 +134,7 @@ func wireProjections() []projection {
 func buildWireProjections() []projection {
 	return []projection{
 		{filter: bus.Filter{FactOutpostChanged}, apply: func(d *Daemon, _ bus.Event) { d.projectOutpostReach() }},
+		{filter: bus.Filter{FactOutpostChanged, FactWorktreeCreated, FactWorktreeDeleted}, apply: func(d *Daemon, _ bus.Event) { d.projectWakeChecks() }},
 		{filter: bus.Filter{FactUpdateChanged}, apply: func(d *Daemon, _ bus.Event) { d.projectUpdateRun() }},
 		{filter: homeGatewayFacts, apply: func(d *Daemon, _ bus.Event) { d.homeGateway.nudge() }},
 		{filter: bus.Filter{FactQuickCaptureRead}, apply: func(d *Daemon, ev bus.Event) {

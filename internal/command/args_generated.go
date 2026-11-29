@@ -979,13 +979,14 @@ type SeedUnwatchArgs struct {
 }
 
 type SeedWaitArgs struct {
-	Seed       string   `json:"seed,omitempty"`
-	Next       string   `json:"next,omitempty"`
-	In         string   `json:"in,omitempty"`
-	At         string   `json:"at,omitempty"`
-	SeedCloses []string `json:"seed_closes,omitempty"`
-	Stay       bool     `json:"stay,omitempty"`
-	Clear      bool     `json:"clear,omitempty"`
+	Seed         string   `json:"seed,omitempty"`
+	Next         string   `json:"next,omitempty"`
+	In           string   `json:"in,omitempty"`
+	At           string   `json:"at,omitempty"`
+	SeedCloses   []string `json:"seed_closes,omitempty"`
+	PullRequests []string `json:"pull_requests,omitempty"`
+	Stay         bool     `json:"stay,omitempty"`
+	Clear        bool     `json:"clear,omitempty"`
 }
 
 type SeedExportArgs struct {

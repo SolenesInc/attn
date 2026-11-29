@@ -371,6 +371,7 @@ fn wait_suffix(wait: Option<&SeedWaitView>) -> String {
     awaited.extend(
         wait.conditions
             .iter()
+            .filter(|c| c.kind == "seed_closes")
             .map(|c| format!("{} closes", c.target)),
     );
     let mut line = format!("waiting until {}", short_stamp(&wait.deadline));
@@ -379,6 +380,9 @@ fn wait_suffix(wait: Option<&SeedWaitView>) -> String {
     }
     if let Some(blocked) = wait.resume_blocked.as_deref().filter(|b| !b.is_empty()) {
         let _ = write!(line, " · resume blocked: {blocked}");
+    }
+    if let Some(risk) = wake_risk(wait) {
+        let _ = write!(line, " · wake at risk: {risk}");
     }
     format!("  [{line}]")
 }
@@ -789,7 +793,15 @@ pub fn authorization_reply(
 pub fn wait_line(wait: &SeedWaitView) -> String {
     let mut line = format!("until {}", short_stamp(&wait.deadline));
     for condition in &wait.conditions {
-        let _ = write!(line, " or {} closes", condition.target);
+        if condition.kind == "pull_request" {
+            let _ = write!(
+                line,
+                " or an update from {}",
+                pull_request_label(&condition.target)
+            );
+        } else {
+            let _ = write!(line, " or {} closes", condition.target);
+        }
     }
     let _ = write!(
         line,
@@ -798,6 +810,16 @@ pub fn wait_line(wait: &SeedWaitView) -> String {
         or_dash(&actor_label(&wait.set_by))
     );
     line
+}
+
+fn wake_risk(wait: &SeedWaitView) -> Option<&str> {
+    let check = wait.check.as_ref().filter(|c| c.state == "at_risk")?;
+    Some(
+        check
+            .reason
+            .as_deref()
+            .unwrap_or("attn could not wake the tender now"),
+    )
 }
 
 pub fn wait_end_line(wait: &SeedWaitView) -> Option<String> {
@@ -973,6 +995,9 @@ fn header(seed: &Seed, watching: bool) -> String {
             None => {
                 if let Some(blocked) = wait.resume_blocked.as_deref().filter(|b| !b.is_empty()) {
                     let _ = writeln!(rows, "resume blocked\t{blocked}");
+                }
+                if let Some(risk) = wake_risk(wait) {
+                    let _ = writeln!(rows, "wake at risk\t{risk}");
                 }
             }
         }

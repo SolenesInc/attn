@@ -12628,6 +12628,7 @@ type SeedWaitCondition struct {
 
 type SeedWaitConditionKind string
 
+const SeedWaitConditionKindPullRequest SeedWaitConditionKind = "pull_request"
 const SeedWaitConditionKindSeedCloses SeedWaitConditionKind = "seed_closes"
 
 type SeedWaitEnd struct {
@@ -12667,6 +12668,9 @@ type SeedWaitResult struct {
 }
 
 type SeedWaitView struct {
+	// Check corresponds to the JSON schema field "check".
+	Check *WakeCheck `json:"check,omitempty,omitzero"`
+
 	// Conditions corresponds to the JSON schema field "conditions".
 	Conditions []SeedWaitCondition `json:"conditions"`
 
@@ -16909,6 +16913,19 @@ type WaitTender struct {
 	// SessionID corresponds to the JSON schema field "session_id".
 	SessionID SessionID `json:"session_id"`
 }
+
+type WakeCheck struct {
+	// Reason corresponds to the JSON schema field "reason".
+	Reason *string `json:"reason,omitempty,omitzero"`
+
+	// State corresponds to the JSON schema field "state".
+	State WakeCheckState `json:"state"`
+}
+
+type WakeCheckState string
+
+const WakeCheckStateAtRisk WakeCheckState = "at_risk"
+const WakeCheckStateOk WakeCheckState = "ok"
 
 type WakeTurnMessage struct {
 	// CallerSessionID corresponds to the JSON schema field "caller_session_id".
