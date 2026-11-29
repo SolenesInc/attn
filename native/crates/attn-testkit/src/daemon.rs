@@ -65,18 +65,22 @@ pub fn message(message: impl serde::Serialize) -> Value {
 
 /// What the daemon has exchanged with the app on its newest connection, numbered from 1 in
 /// the order the app opened them. `queued` counts messages as the script hands them over,
-/// and the hang-up; `received` counts commands once the script has answered them.
+/// the hang-up, and the pong answering each ping; `received` counts commands once the script
+/// has answered them, and pings. `cut` says the connection was cut, so nothing the app sends
+/// on it arrives.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Traffic {
     pub connection: usize,
     pub queued: u64,
     pub received: u64,
+    pub cut: bool,
 }
 
 enum Out {
     Text(String),
     Binary(Vec<u8>),
     HangUp,
+    Cut,
 }
 
 struct Connection {
@@ -110,6 +114,7 @@ struct Log {
     starts: usize,
     connections: Vec<Connection>,
     opened: usize,
+    pings: usize,
     violations: Vec<String>,
 }
 
@@ -385,6 +390,26 @@ impl Daemon {
         queue(&self.shared, &(open.id, open.out), Out::HangUp);
     }
 
+    /// Cuts the open connection without closing it, as a network that drops between the app and
+    /// the daemon does: the daemon reads nothing more from it, answers nothing on it, and the
+    /// socket stays open.
+    pub fn cut(&self) {
+        let mut log = self.shared.log.lock().unwrap();
+        let open = log.connections.pop();
+        let open = open.expect("the daemon has no open connection to cut");
+        if log.traffic.connection == open.id {
+            log.traffic.cut = true;
+        }
+        drop(log);
+        let _ = open.out.send(Out::Cut);
+        self.shared.pulse.beat();
+    }
+
+    /// The WebSocket pings the app sent, on every connection.
+    pub fn pings(&self) -> usize {
+        self.shared.log.lock().unwrap().pings
+    }
+
     /// While set, the daemon closes every connection before answering, as a port with no
     /// daemon behind it refuses one.
     pub fn refuse_connections(&self, refusing: bool) {
@@ -629,7 +654,17 @@ async fn connection(shared: Arc<Shared>, mut stream: TcpStream) {
         tokio::select! {
             incoming = read.next() => match incoming {
                 Some(Ok(Message::Text(text))) => receive(&shared, id, text.as_str()),
-                Some(Ok(Message::Ping(_) | Message::Pong(_) | Message::Binary(_) | Message::Frame(_))) => {}
+                Some(Ok(Message::Ping(_))) => {
+                    let mut log = shared.log.lock().unwrap();
+                    log.pings += 1;
+                    if log.traffic.connection == id {
+                        log.traffic.received += 1;
+                        log.traffic.queued += 1;
+                    }
+                    drop(log);
+                    shared.pulse.beat();
+                }
+                Some(Ok(Message::Pong(_) | Message::Binary(_) | Message::Frame(_))) => {}
                 Some(Ok(Message::Close(_)) | Err(_)) | None => break,
             },
             Some(out) = outgoing.recv() => match out {
@@ -647,6 +682,7 @@ async fn connection(shared: Arc<Shared>, mut stream: TcpStream) {
                     let _ = write.close().await;
                     break;
                 }
+                Out::Cut => std::future::pending::<()>().await,
             },
         }
     }

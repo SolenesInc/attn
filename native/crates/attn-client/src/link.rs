@@ -28,6 +28,7 @@ use tokio::sync::{mpsc, watch};
 use tokio_tungstenite::tungstenite::Message;
 
 use crate::frame::Frame;
+use crate::liveness::{Check, Heard, Liveness};
 use crate::presence::Presence;
 use crate::{
     CLIENT_KIND, Clock, Connection, HomeUnreachable, MigrationMarker, Performance, Pulse, Refusal,
@@ -172,8 +173,9 @@ pub enum TerminalEvent {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Parked {
     Busy,
-    /// Reading the socket, and waking at this time, if any, to report presence again.
-    Reading(Option<Duration>),
+    /// Reading the socket, and waking at this time to report presence again or to check that
+    /// the daemon still answers.
+    Reading(Duration),
     Until(Duration),
     Stopped,
 }
@@ -181,7 +183,8 @@ pub enum Parked {
 /// What the link has exchanged with the daemon on its current connection. `connection`
 /// counts the WebSocket connections the link has opened, and the counts start over with each.
 /// `sent` counts commands as they are handed over, the hello included, before they reach the
-/// socket; `received` counts messages once applied, and the daemon's hang-up once seen.
+/// socket, and the link's pings as they are written; `received` counts messages once applied,
+/// pongs, and the daemon's hang-up once seen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Traffic {
     pub connection: u64,
@@ -207,6 +210,7 @@ struct State {
 
 struct Shared {
     state: Mutex<State>,
+    network: watch::Sender<()>,
     pulse: Pulse,
     clock: Clock,
     wall: WallClock,
@@ -297,6 +301,14 @@ impl Commands {
             shared.report_presence(|presence, now_ms, now| presence.heard_input(now_ms, now));
         }
     }
+
+    /// The system says the network changed: the link asks the daemon at once whether it still
+    /// answers, and reconnects when no answer comes within [`crate::liveness::DEADLINE`].
+    pub fn network_changed(&self) {
+        if let Some(shared) = &self.0 {
+            shared.network.send_replace(());
+        }
+    }
 }
 
 /// The connection to the daemon, on a thread of its own. Dropping it closes the connection
@@ -320,6 +332,7 @@ impl Link {
                 outbox: None,
                 presence: Presence::default(),
             }),
+            network: watch::Sender::new(()),
             pulse: config.pulse.clone(),
             clock: config.clock.clone(),
             wall: config.wall.clone(),
@@ -560,13 +573,6 @@ impl Task {
         self.shared.count(|t| t.parked = parked);
     }
 
-    async fn sleep_until(&self, at: Option<Duration>) {
-        match at {
-            Some(at) => self.config.clock.sleep_until(at).await,
-            None => std::future::pending().await,
-        }
-    }
-
     async fn session(&self) -> Ended {
         let (_watching, mut relays) = self.relays();
         if self.config.reach == Reach::Machine && relays.wait_for(|relays| *relays).await.is_err() {
@@ -584,8 +590,13 @@ impl Task {
             }
         }
         let url = format!("ws://{}{}", self.config.daemon, self.config.reach.path());
+        let Ok(stream) = TcpStream::connect(&self.config.daemon).await else {
+            return Ended::Lost { greeted: false };
+        };
+        let stream = Heard::new(stream, self.config.clock.clone());
+        let heard = stream.last();
         let Ok((socket, _)) =
-            tokio_tungstenite::connect_async_with_config(url, Some(socket_config()), false).await
+            tokio_tungstenite::client_async_with_config(url, stream, Some(socket_config())).await
         else {
             return Ended::Lost { greeted: false };
         };
@@ -593,6 +604,8 @@ impl Task {
         let (outbox, mut commands) = mpsc::unbounded_channel();
         let hello = serde_json::to_string(&self.hello()).expect("client_hello serializes");
         self.shared.open(outbox, hello);
+        let mut network = self.shared.network.subscribe();
+        let mut liveness = Liveness::default();
         let mut greeted = false;
         let mut away = false;
         let lost = |greeted: bool, away: bool| {
@@ -603,8 +616,12 @@ impl Task {
             }
         };
         loop {
-            let heartbeat = self.shared.presence_due();
-            self.park(Parked::Reading(heartbeat));
+            let alive_due = liveness.due(heard.at());
+            let wake = self
+                .shared
+                .presence_due()
+                .map_or(alive_due, |presence| presence.min(alive_due));
+            self.park(Parked::Reading(wake));
             tokio::select! {
                 Ok(()) = relays.changed(), if self.config.reach == Reach::Machine => {
                     if !*relays.borrow_and_update() {
@@ -612,8 +629,28 @@ impl Task {
                         return lost(greeted, away);
                     }
                 }
-                () = self.sleep_until(heartbeat) => {
+                Ok(()) = network.changed() => {
                     self.park(Parked::Busy);
+                    if liveness.ask_now(heard.at(), self.config.clock.now())
+                        && self.ping(&mut write).await.is_err()
+                    {
+                        return lost(greeted, away);
+                    }
+                }
+                () = self.config.clock.sleep_until(wake) => {
+                    self.park(Parked::Busy);
+                    match liveness.check(heard.at(), self.config.clock.now()) {
+                        Check::Wait => {}
+                        Check::Ping => {
+                            if self.ping(&mut write).await.is_err() {
+                                return lost(greeted, away);
+                            }
+                        }
+                        Check::Lost => {
+                            eprintln!("attn-app: the daemon stopped answering, so the link reconnects");
+                            return lost(greeted, away);
+                        }
+                    }
                     self.shared.report_presence(|presence, _, now| {
                         presence.due().is_some_and(|due| due <= now)
                     });
@@ -629,7 +666,8 @@ impl Task {
                             }
                             None
                         }
-                        Some(Ok(Message::Ping(_) | Message::Pong(_) | Message::Frame(_))) => continue,
+                        Some(Ok(Message::Pong(_))) => None,
+                        Some(Ok(Message::Ping(_) | Message::Frame(_))) => continue,
                         Some(Ok(Message::Close(_)) | Err(_)) | None => {
                             self.shared.count(|t| t.received += 1);
                             return lost(greeted, away);
@@ -648,6 +686,14 @@ impl Task {
                 }
             }
         }
+    }
+
+    async fn ping(
+        &self,
+        write: &mut (impl SinkExt<Message, Error = tokio_tungstenite::tungstenite::Error> + Unpin),
+    ) -> Result<(), tokio_tungstenite::tungstenite::Error> {
+        self.shared.count(|t| t.sent += 1);
+        write.send(Message::Ping(Default::default())).await
     }
 
     /// Whether the daemon on the app's port relays the app to its home, as the home link last

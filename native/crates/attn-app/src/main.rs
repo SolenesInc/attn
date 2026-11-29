@@ -108,6 +108,11 @@ fn main() -> ExitCode {
         move || waker.wake(),
         move |update| handle.update(update),
     );
+    #[cfg(target_os = "macos")]
+    let _network = {
+        let home = links.home.commands();
+        attn_app::network::watch(move || home.network_changed())
+    };
     let opener = Arc::new(attn_app::window_host::NativeOpener {
         store: store.clone(),
         links: links.commands(),

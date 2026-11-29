@@ -2,6 +2,7 @@ mod clock;
 mod frame;
 pub mod layout;
 mod link;
+pub mod liveness;
 mod performance;
 mod presence;
 mod pulse;

@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use attn_client::liveness::{DEADLINE, QUIET};
 use attn_client::{Frame, KittyFormat};
 use attn_protocol::{InitialStateMessage, PROTOCOL_VERSION};
 use attn_testkit::{CLIENT_TOKEN, Daemon, Target, World};
@@ -117,6 +118,99 @@ fn reconnecting(world: &World) -> Option<String> {
             assert_eq!(status.role, "status", "the line is announced as it appears");
             status.name.unwrap_or_default()
         })
+}
+
+#[test]
+fn a_daemon_that_stops_answering_is_left_once_a_ping_goes_unanswered_and_reached_again() {
+    let mut world = World::start(Daemon::scripted());
+    world.advance(QUIET);
+    assert_eq!(
+        world.daemon.pings(),
+        1,
+        "a quiet link asks whether the daemon is there"
+    );
+    world.advance(QUIET);
+    assert_eq!(
+        world.daemon.pings(),
+        2,
+        "an answered ping keeps the connection, and the next asks a quiet spell later"
+    );
+
+    world.daemon.cut();
+    world.advance(QUIET);
+    world.advance(DEADLINE - ms(1));
+    assert_eq!(
+        reconnecting(&world),
+        None,
+        "no answer is missed before the deadline"
+    );
+    world.advance(ms(1));
+
+    assert!(
+        reconnecting(&world).is_some(),
+        "the window says the daemon is not answering once the deadline passes:\n{}",
+        world.screen()
+    );
+    world.advance(ms(1000));
+    assert_eq!(
+        world.daemon.connections(),
+        2,
+        "the app reconnects after its first retry"
+    );
+    assert_eq!(reconnecting(&world), None, "{}", world.screen());
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn a_network_change_asks_the_daemon_at_once_and_a_cut_link_is_left_after_the_first_ask_s_deadline()
+{
+    let mut world = World::start(Daemon::scripted());
+    world.network_changed();
+    assert_eq!(
+        world.daemon.pings(),
+        1,
+        "the app asks as soon as the network changes"
+    );
+    world.advance(QUIET - ms(1));
+    assert_eq!(
+        world.daemon.connections(),
+        1,
+        "an answered ping keeps the connection"
+    );
+
+    world.daemon.cut();
+    world.network_changed();
+    world.advance(DEADLINE / 2);
+    world.network_changed();
+    world.advance(DEADLINE / 2 - ms(1));
+    assert_eq!(
+        reconnecting(&world),
+        None,
+        "no answer is missed before the first ping's deadline"
+    );
+    world.advance(ms(1));
+
+    assert!(reconnecting(&world).is_some(), "{}", world.screen());
+    world.advance(ms(1000));
+    assert_eq!(world.daemon.connections(), 2);
+    assert_eq!(reconnecting(&world), None, "{}", world.screen());
+}
+
+#[test]
+fn a_daemon_that_keeps_talking_is_never_pinged() {
+    let mut world = World::start(Daemon::scripted());
+    for _ in 0..6 {
+        world.advance(QUIET - ms(1));
+        world
+            .daemon
+            .emit(serde_json::json!({ "event": "an_event_this_build_skips" }));
+        world.settle();
+    }
+    assert_eq!(
+        world.daemon.pings(),
+        0,
+        "bytes from the daemon answer for it"
+    );
 }
 
 #[test]

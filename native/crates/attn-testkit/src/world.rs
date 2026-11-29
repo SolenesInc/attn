@@ -760,6 +760,12 @@ impl World {
             .fetch_add(by.as_millis() as i64, Ordering::SeqCst);
     }
 
+    /// The system tells the app that the network changed, and the window settles.
+    pub fn network_changed(&mut self) {
+        self.link().commands().network_changed();
+        self.settle();
+    }
+
     /// Hangs up, waits out the link's retry, and returns once the app has connected again and
     /// finished its handshake.
     pub fn reconnect(&mut self) {
@@ -1310,7 +1316,8 @@ impl World {
     }
 
     /// Messages in flight on a connection that has ended are lost with it, so the counts are
-    /// compared only while the link reads the daemon's newest connection.
+    /// compared only while the link reads the daemon's newest connection, and not once the
+    /// daemon has cut it, as nothing the link sends then arrives.
     fn quiet(&self) -> bool {
         let machine_quiet = self
             .machine
@@ -1321,11 +1328,12 @@ impl World {
 
     fn caught_up(&self, link: attn_client::Traffic, daemon: crate::daemon::Traffic) -> bool {
         match link.parked {
-            Parked::Reading(heartbeat) => {
-                link.connection == daemon.connection as u64
-                    && link.sent == daemon.received
-                    && link.received == daemon.queued
-                    && heartbeat.is_none_or(|at| at > self.clock.now())
+            Parked::Reading(wake) => {
+                let delivered = daemon.cut
+                    || link.connection == daemon.connection as u64
+                        && link.sent == daemon.received
+                        && link.received == daemon.queued;
+                delivered && wake > self.clock.now()
             }
             Parked::Stopped => true,
             Parked::Until(at) => at > self.clock.now(),

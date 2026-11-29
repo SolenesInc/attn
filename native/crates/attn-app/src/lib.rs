@@ -40,6 +40,8 @@ mod ledger;
 mod machine;
 mod markdown;
 mod migration_failure;
+#[cfg(target_os = "macos")]
+pub mod network;
 mod notebook;
 mod notifications;
 mod opener;
