@@ -36,9 +36,9 @@ app Firebase knows.
   `Unicode Normalization not appropriate for ASCII-8BIT` unless `LANG` is
   `en_US.UTF-8`.
 - `react-native-webview` hosted through `Native.defineView` without React
-  needs what React's `<WebView>` does for it, and each platform needs
-  something different. Android delivers messages through a callable JS module,
-  so the app registers `RNCWebViewMessagingModule` with
+  lacks what React's `<WebView>` does for it, and each platform lacks
+  something different. Android delivers the page's messages through a callable
+  JS module, `RNCWebViewMessagingModule`, which JS must register with
   `RN$registerCallableModule`. iOS delivers them as the `topMessage` event, but
   holds every navigation until JS answers `topShouldStartLoadWithRequest` with
   the `RNCWebViewModule` TurboModule's

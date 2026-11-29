@@ -1,14 +1,13 @@
 import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 
-const [profile, url = 'ws://127.0.0.1:9849/ws'] = process.argv.slice(2)
+const [profile] = process.argv.slice(2)
 if (!profile) {
-  console.error('usage: node hold-pairing-code.mjs <profile id> [daemon ws url]')
+  console.error('usage: node hold-pairing-code.mjs <profile id>')
   process.exit(64)
 }
-const tokenFile = process.env.ATTN_CLIENT_TOKEN_FILE ?? `${homedir()}/.attn/client-token`
 const requestId = `ios-simulator-${Date.now()}`
-const ws = new WebSocket(url)
+const ws = new WebSocket('ws://127.0.0.1:9849/ws')
 ws.onopen = () =>
   ws.send(
     JSON.stringify({
@@ -16,7 +15,7 @@ ws.onopen = () =>
       client_kind: 'wsctl',
       version: 'ios-simulator-proof',
       capabilities: [],
-      client_token: readFileSync(tokenFile, 'utf8').trim(),
+      client_token: readFileSync(`${homedir()}/.attn/client-token`, 'utf8').trim(),
     }),
   )
 ws.onmessage = (event) => {

@@ -40,6 +40,7 @@ final class PhoneProof: XCTestCase {
     let code = try XCTUnwrap(env["ATTN_PAIR_CODE"], "no pairing code")
     app.launch()
     tab("Pairings")
+    XCTAssertFalse(element("identifier == 'pairing-row'").waitForExistence(timeout: 5), "this Simulator is already paired: run the forget step first")
     let field = app.textViews.matching(NSPredicate(format: "label BEGINSWITH 'Pairing code'")).firstMatch
     XCTAssertTrue(field.waitForExistence(timeout: 20), "no pairing code field")
     UIPasteboard.general.string = code
@@ -68,9 +69,13 @@ final class PhoneProof: XCTestCase {
     tab("Pairings")
     XCTAssertTrue(element("identifier == 'pairing-row'").waitForExistence(timeout: 30), "no pairing")
     XCTAssertTrue(element("label == 'online'").waitForExistence(timeout: 60), "the pairing is not online")
-    button("Forget").tap()
-    expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: element("identifier == 'pairing-row'"))
-    waitForExpectations(timeout: 60)
+    let rows = app.descendants(matching: .any).matching(identifier: "pairing-row")
+    while rows.count > 0 {
+      let before = rows.count
+      button("Forget").tap()
+      let fewer = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in rows.count < before }, object: nil)
+      XCTAssertEqual(XCTWaiter().wait(for: [fewer], timeout: 60), .completed, "Forget left the pairing")
+    }
     shot("forget-done")
   }
 }

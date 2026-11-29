@@ -9,9 +9,11 @@ Builds mobile-next/app's iOS release build with a UI test bundle, runs it in an
 iOS Simulator without opening a window, and saves a screenshot after each step.
 
 Steps, always run in this order (default: pair relaunch forget):
-  pair      pastes a pairing code into Pairings and waits for the live queue
+  pair      pastes a pairing code into Pairings and waits for the live queue;
+            it refuses a Simulator that is already paired
   relaunch  restarts the app and waits for the queue and an online pairing
-  forget    taps Forget, which revokes this phone on its home
+  forget    taps Forget until no pairing is left, which revokes this phone on
+            each home
 
 pair asks the home's daemon for a code over SSH (--home, --profile), with
 hold-pairing-code.mjs, which holds the code's window open while the phone
@@ -45,8 +47,11 @@ done
 out=${out:-$(mktemp -d "${TMPDIR:-/tmp}/attn-ios-proof.XXXX")}
 mkdir -p "$out"
 export LANG=en_US.UTF-8
-export DEVELOPER_DIR=${DEVELOPER_DIR:-$(xcode-select -p)}
-echo "Xcode: $(xcodebuild -version | head -1), proof: $out"
+xcode=$(xcodebuild -version | sed -n 's/^Xcode //p')
+case $xcode in
+  2[0-5].* | 26.[0-3] | 26.[0-3].*) echo "Xcode $xcode is too old for Expo SDK 58: set DEVELOPER_DIR to a newer Xcode's Contents/Developer" >&2; exit 1 ;;
+esac
+echo "Xcode $xcode, proof: $out"
 
 if [ -z "$udid" ]; then
   udid=$(xcrun simctl list devices available | sed -n 's/^ *attn-phone-proof (\([0-9A-F-]*\)).*/\1/p' | head -1)
@@ -54,6 +59,7 @@ if [ -z "$udid" ]; then
 fi
 xcrun simctl boot "$udid" 2>/dev/null || true
 
+command -v pod >/dev/null || { echo "no pod on PATH: install CocoaPods" >&2; exit 1; }
 pod_bin=$(readlink -f "$(command -v pod)")
 pod_gems=$(dirname "$(dirname "$pod_bin")")/libexec
 if [ -d "$pod_gems/gems" ]; then export GEM_HOME=$pod_gems; fi
@@ -92,7 +98,7 @@ for step in "${steps[@]}"; do
 done
 status=0
 TEST_RUNNER_ATTN_PAIR_CODE=$code TEST_RUNNER_ATTN_PROOF_DIR=$out \
-  xcodebuild test-without-building "${build[@]}" "${only[@]}" -resultBundlePath "$out/proof.xcresult" >"$out/test.log" 2>&1 || status=$?
+  xcodebuild test-without-building "${build[@]}" "${only[@]}" -resultBundlePath "$out/proof-$(date +%s).xcresult" >"$out/test.log" 2>&1 || status=$?
 grep -E 'error:|Test Case .*(passed|failed)' "$out/test.log" || true
 ls "$out"/*.png 2>/dev/null || true
 exit $status
