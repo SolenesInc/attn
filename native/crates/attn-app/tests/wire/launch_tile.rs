@@ -107,6 +107,57 @@ fn terminal_traffic(world: &World) -> Vec<String> {
         .collect()
 }
 
+const MADE: &str = "/Users/me/src/shop--fix-login";
+
+fn made_worktree() -> SessionLaunch {
+    SessionLaunch {
+        made_worktree: Some(MADE.into()),
+        ..failed()
+    }
+}
+
+fn close_line(world: &World) -> String {
+    world
+        .screen()
+        .to_string()
+        .lines()
+        .filter(|l| l.contains("Close "))
+        .collect()
+}
+
+#[test]
+fn a_failed_launch_that_made_a_worktree_says_close_removes_it() {
+    let world = open(made_worktree());
+
+    let line = close_line(&world);
+    assert!(
+        line.contains("Close removes the worktree this start made") && line.contains(MADE),
+        "the tile says what Close removes: {line}\n{}",
+        world.screen()
+    );
+}
+
+#[test]
+fn a_failed_launch_says_close_keeps_its_worktree_while_a_terminal_runs_in_it() {
+    let mut state = state(made_worktree());
+    state.sessions.as_mut().unwrap().push(Session {
+        id: "s2".into(),
+        agent: "shell".into(),
+        directory: format!("{MADE}/web"),
+        ..session(None)
+    });
+    let mut world = World::start(Daemon::scripted().state(state));
+    world.open_desktop();
+
+    let line = close_line(&world);
+    assert!(
+        line.contains("Close keeps the worktree this start made while a terminal runs in it")
+            && line.contains(MADE),
+        "the tile says Close keeps the worktree: {line}\n{}",
+        world.screen()
+    );
+}
+
 #[test]
 fn a_launching_tile_is_quiet_for_a_second_then_lists_its_steps_and_never_touches_the_terminal() {
     let mut world = open(running());
@@ -263,6 +314,7 @@ fn failed_worktree() -> SessionLaunch {
             starting_from: Some("topic".into()),
             ..LaunchWorktree::default()
         }),
+        made_worktree: None,
     }
 }
 

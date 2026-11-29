@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "61dbca0190e5";
+pub const PROTOCOL_VERSION: &str = "77d7d8916d8a";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -11783,6 +11783,8 @@ pub struct SessionInstructionsResult {
 pub struct SessionLaunch {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cwd: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub made_worktree: Option<String>,
     #[serde(deserialize_with = "null_as_default")]
     pub steps: Vec<LaunchStep>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

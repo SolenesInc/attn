@@ -13377,6 +13377,9 @@ type SessionLaunch struct {
 	// Cwd corresponds to the JSON schema field "cwd".
 	Cwd *string `json:"cwd,omitempty,omitzero"`
 
+	// MadeWorktree corresponds to the JSON schema field "made_worktree".
+	MadeWorktree *string `json:"made_worktree,omitempty,omitzero"`
+
 	// Steps corresponds to the JSON schema field "steps".
 	Steps []LaunchStep `json:"steps"`
 

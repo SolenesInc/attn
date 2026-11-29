@@ -180,7 +180,7 @@ func TestClosingAFailedWorktreeLaunchLetsTheSameBranchStartAgain(t *testing.T) {
 	}
 }
 
-func TestClosingAFailedWorktreeLaunchKeepsItsWorktreeAndBranchWhenTheWorktreeHoldsChanges(t *testing.T) {
+func TestClosingAFailedWorktreeLaunchRemovesItsWorktreeAndBranchWithWhatItsHooksWrote(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
 	repo := newRepo(t, "shop")
@@ -189,27 +189,62 @@ func TestClosingAFailedWorktreeLaunchKeepsItsWorktreeAndBranchWhenTheWorktreeHol
 
 	failed := sendWorktreeSpawn(app, string(fakeagent.Claude), repo, protocol.LaunchWorktree{Branch: "brisk-heron"})
 	hook := deps.expect("worktree.after_create", nil)
-	work := map[string]string{"README.md": "shop, half edited\n", "notes.txt": "not yet added\n"}
-	for name, body := range work {
+	for name, body := range map[string]string{"README.md": "shop, rewritten by the hook\n", "deps.lock": "half written\n"} {
 		if err := os.WriteFile(filepath.Join(path, name), []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
 	deps.fail(hook, "npm install failed")
 	awaitSpawnResult(app, failed)
+	shown := testworld.AwaitSession(app, failed, func(s protocol.Session) bool {
+		return s.Launch != nil && strings.Contains(launchShape(s.Launch), ":failed")
+	})
+	if made := protocol.Deref(shown.Launch.MadeWorktree); made != path {
+		t.Errorf("the failed launch names %q as the worktree it made, want %s, which its close removes", made, path)
+	}
 	app.Send(protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: protocol.SessionID(failed)})
 	testworld.Await(app, protocol.EventSessionUnregistered, func(m protocol.SessionUnregisteredMessage) bool { return string(m.Session.ID) == failed })
 
-	for name, body := range work {
-		if kept, err := os.ReadFile(filepath.Join(path, name)); err != nil || string(kept) != body {
-			t.Errorf("%s in the dropped launch's worktree = %q, %v; want %q kept", name, kept, err, body)
-		}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Errorf("the dropped launch's worktree %s is still there (%v), want it removed with what its hook wrote", path, err)
 	}
-	if branch := strings.TrimSpace(runGit(t, path, "branch", "--show-current")); branch != "brisk-heron" {
-		t.Errorf("the kept worktree at %s is on %q, want brisk-heron", path, branch)
+	if listed := runGit(t, repo, "worktree", "list", "--porcelain"); strings.Contains(listed, "worktree "+path+"\n") {
+		t.Errorf("git still lists the dropped launch's worktree %s", path)
 	}
-	if !strings.Contains(runGit(t, repo, "worktree", "list", "--porcelain"), "worktree "+path+"\n") {
-		t.Errorf("git no longer lists the kept worktree %s", path)
+	if branches := runGit(t, repo, "branch", "--list", "brisk-heron"); strings.TrimSpace(branches) != "" {
+		t.Errorf("the branch brisk-heron the dropped launch made is still there")
+	}
+}
+
+func TestClosingAFailedStartThatAdoptedAnExistingWorktreeKeepsIt(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude, fakeagent.Plug)
+	app := w.App()
+	awaitHarnessOffered(app, "plug")
+	repo := newRepo(t, "shop")
+	pluginWorktreeOrigin(t, repo, "feature/remote")
+	path := filepath.Join(filepath.Dir(repo), "shop--feature-remote")
+	checkout := protocol.LaunchWorktree{Branch: "origin/feature/remote", Existing: protocol.Ptr(true)}
+	first := sendWorktreeSpawn(app, string(fakeagent.Claude), repo, checkout)
+	if result := awaitSpawnResult(app, first); !result.Success {
+		t.Fatalf("the first checkout = %+v, want it started", result)
+	}
+	app.Send(protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: protocol.SessionID(first)})
+	testworld.Await(app, protocol.EventSessionUnregistered, func(m protocol.SessionUnregisteredMessage) bool { return string(m.Session.ID) == first })
+
+	allow := w.RefusePlugLaunches("plug could not start: the model provider is unreachable")
+	second := sendWorktreeSpawn(app, string(fakeagent.Plug), repo, checkout)
+	if result := awaitSpawnResult(app, second); result.Success {
+		t.Fatalf("the second checkout = %+v, want its terminal step to fail", result)
+	}
+	allow()
+	if shown := testworld.AwaitSession(app, second, func(s protocol.Session) bool { return s.Launch != nil }); shown.Launch.MadeWorktree != nil {
+		t.Errorf("the start that adopted %s names %q as a worktree it made, want none", path, *shown.Launch.MadeWorktree)
+	}
+	app.Send(protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: protocol.SessionID(second)})
+	testworld.Await(app, protocol.EventSessionUnregistered, func(m protocol.SessionUnregisteredMessage) bool { return string(m.Session.ID) == second })
+
+	if branch := strings.TrimSpace(runGit(t, path, "branch", "--show-current")); branch != "feature/remote" {
+		t.Errorf("the worktree at %s is on %q after the failed start that adopted it was closed, want it kept", path, branch)
 	}
 }
 

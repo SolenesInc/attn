@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use attn_client::Facts;
 use attn_protocol::{LaunchStep, RetryLaunchMessage, Session, SessionLaunch, UnregisterMessage};
 use attn_ui::Tokens;
-use attn_ui::blocks::{Block, Checklist, Head, Inline, Notice, Reader, StepMark, Surface};
+use attn_ui::blocks::{Block, Checklist, Head, Inline, Notice, Prose, Reader, StepMark, Surface};
 use attn_ui::system::{Button, Look, Size};
 use rune::{El, Key, KeyEvent, Tx, col};
 
@@ -165,10 +165,32 @@ pub(crate) fn tile(
         .head(head)
         .push(steps(session, launch, facts, tiles.now_ms, t))
         .push_all(failure.map(|step| failed_notice(&session.id, step, t)))
+        .push_all(
+            failure
+                .and(made_worktree(session, launch, facts))
+                .map(|line| line.build(t)),
+        )
         .bare(t);
     root.child(Surface::gutter(
         col().w_full().max_w(attn_ui::blocks::DOCUMENT).child(page),
     ))
+}
+
+/// What Close does to the worktree the failed launch made: removes it, unless a terminal runs in it.
+fn made_worktree(session: &Session, launch: &SessionLaunch, facts: &Facts) -> Option<Prose> {
+    let made = launch.made_worktree.as_deref()?;
+    let inside = format!("{}/", made.trim_end_matches('/'));
+    let used = facts.sessions.iter().any(|other| {
+        other.id != session.id
+            && other.host.is_none()
+            && (other.directory == made || other.directory.starts_with(&inside))
+    });
+    let said = if used {
+        "Close keeps the worktree this start made while a terminal runs in it:"
+    } else {
+        "Close removes the worktree this start made, with everything in it:"
+    };
+    Some(Prose::hint(format!("launch.{}.made", session.id), said).code(made.to_owned()))
 }
 
 fn place(session: &Session, facts: &Facts) -> String {

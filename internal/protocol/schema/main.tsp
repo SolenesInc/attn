@@ -285,6 +285,7 @@ model SessionLaunch {
   steps: LaunchStep[];
   cwd?: string;               // The folder the spawn asked for: for a new worktree, the repository it is made from
   worktree?: LaunchWorktree;  // The worktree the spawn asked for
+  made_worktree?: string;     // The worktree this launch made on this machine, which closing the unfinished launch removes
 }
 
 enum LaunchStepKind {
