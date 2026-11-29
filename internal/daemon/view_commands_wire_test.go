@@ -13,6 +13,8 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/victorarias/attn/internal/client"
+	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/github/mockserver"
 	"github.com/victorarias/attn/internal/profiles"
 	"github.com/victorarias/attn/internal/protocol"
@@ -424,4 +426,183 @@ func TestAPullRequestsViewApprovesMergesAndMutesARepoThroughGitHub(t *testing.T)
 		}
 		awaitRunTile(app, view, mark, func(v *protocol.ViewDocument) bool { return len(pullRequestsOf(t, v).Review) == 0 })
 	})
+}
+
+func waitRowsOf(t *testing.T, view *protocol.ViewDocument, field string) []waitRowShown {
+	t.Helper()
+	raw, shown := viewValues(view)["sessions"]
+	if !shown {
+		return nil
+	}
+	var set map[string]json.RawMessage
+	var rows []waitRowShown
+	if json.Unmarshal([]byte(raw), &set) != nil || json.Unmarshal(set[field], &rows) != nil {
+		t.Fatalf("the sessions set %s", raw)
+	}
+	return rows
+}
+
+type waitRowShown struct {
+	ID            string   `json:"id"`
+	Tender        string   `json:"tender"`
+	Next          string   `json:"next"`
+	Wakes         string   `json:"wakes"`
+	Cause         string   `json:"cause"`
+	Said          string   `json:"said"`
+	Commands      []string `json:"commands"`
+	Mark          string   `json:"mark"`
+	ResumeBlocked string   `json:"resume_blocked"`
+}
+
+func waitRowFor(t *testing.T, view *protocol.ViewDocument, field, seed string) (waitRowShown, bool) {
+	t.Helper()
+	rows := waitRowsOf(t, view, field)
+	i := slices.IndexFunc(rows, func(r waitRowShown) bool { return r.ID == seed })
+	if i < 0 {
+		return waitRowShown{}, false
+	}
+	return rows[i], true
+}
+
+func homeSessionsTile(t *testing.T, app *testworld.Peer, mark int, shows func(*protocol.ViewDocument) bool) protocol.DesktopTileContentMessage {
+	t.Helper()
+	return testworld.AwaitSince(app, mark, protocol.EventDesktopTileContent, func(m protocol.DesktopTileContentMessage) bool {
+		return m.TileID == "tile-view-sessions" && m.View != nil && shows(m.View)
+	})
+}
+
+func waitingTenderOnHome(t *testing.T, w *world) (*protocol.DelegateResult, protocol.DesktopTileContentMessage) {
+	t.Helper()
+	app, cli := w.App(), w.Client()
+	delegated := seedResumeDelegate(t, w, fakeagent.Codex, "api")
+	session, seed := string(delegated.SessionID), delegated.SeedID
+	w.Launched(session).Prompted()
+	if _, err := cli.WithGardenProfile(protocol.Deref(delegated.ProfileID), delegated.SessionID).
+		SeedWait(seed, client.SeedWaitOptions{Note: waitNote, In: deadlineBeyondEveryResumeTest, Stay: true}); err != nil {
+		t.Fatalf("seed wait: %v", err)
+	}
+	closePane(app, sessionPane{session: session})
+	awaitClosed(app, session)
+	setSetting(t, app, "views_enabled", "true")
+	profile := app.SelectedProfile()
+	mark := len(app.Log())
+	if switched := requestSwitchDesktop(app, profile, profiles.HomeDesktopID(profile)); !switched.Success {
+		t.Fatalf("going Home: %+v", switched)
+	}
+	tile := homeSessionsTile(t, app, mark, func(v *protocol.ViewDocument) bool {
+		row, shown := waitRowFor(t, v, "waits", seed)
+		return shown && row.Wakes == string(protocol.SeedWaitWakesClosedSession)
+	})
+	row, _ := waitRowFor(t, tile.View, "waits", seed)
+	shown, err := cli.WithGardenProfile(protocol.Deref(delegated.ProfileID), "").SeedShow("", seed)
+	if err != nil {
+		t.Fatalf("seed show: %v", err)
+	}
+	if tender := shown.Seed.Wait.Tender; tender == nil || tender.Label == "" || row.Tender != tender.Label {
+		t.Fatalf("the Waiting row of %s names its tender %q, want the closed session's label from the wait %+v", seed, row.Tender, tender)
+	}
+	if row.Next != waitNote || !strings.Contains(row.Said, "resumes its closed session") || !slices.Equal(row.Commands, []string{"open", "wake-now", "cancel-wait"}) {
+		t.Fatalf("the Waiting row of %s is %+v, want the note, the closed session it resumes, and Wake now and Cancel", seed, row)
+	}
+	return delegated, tile
+}
+
+func TestWakeNowOnHomesWaitingRowResumesTheClosedTenderWithItsNoteAndTheRowEnds(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app, cli := w.App(), w.Client()
+	delegated, tile := waitingTenderOnHome(t, w)
+	session, seed := string(delegated.SessionID), delegated.SeedID
+
+	mark := len(app.Log())
+	if ran := runViewCommandOn(t, app, tile, "wake-now", listOf(t, tile.View, "waits"), seed); !ran.Success {
+		t.Fatalf("wake-now on the waiting row: %s", protocol.Deref(ran.Error))
+	}
+	w.awaitJobsSettled()
+	resumed := w.Launched(session)
+	if !resumed.Resumed {
+		t.Fatalf("Wake now ran %s %q, want it resuming the tender's conversation", resumed.Harness, resumed.Argv)
+	}
+	if got := resumed.DeliveredPrompt(); !strings.Contains(got, waitNote) {
+		t.Fatalf("the tender woken now received %q, want its wait note", got)
+	}
+	if mail := seedMail(t, cli, session, seed); len(mail) != 1 || protocol.Deref(mail[0].SourceID) != "seed-wait-wake-now" {
+		t.Fatalf("the woken tender's seed mailbox holds %+v, want the wake", mail)
+	}
+	endedBy(t, cli, seed, protocol.SeedWaitEndCauseWakeNow, true)
+	ended := homeSessionsTile(t, app, mark, func(v *protocol.ViewDocument) bool {
+		_, waiting := waitRowFor(t, v, "waits", seed)
+		_, ended := waitRowFor(t, v, "ended_waits", seed)
+		return !waiting && ended
+	})
+	if row, _ := waitRowFor(t, ended.View, "ended_waits", seed); row.Cause != string(protocol.SeedWaitEndCauseWakeNow) || !strings.Contains(row.Said, "Woken now") || !slices.Equal(row.Commands, []string{"open"}) {
+		t.Fatalf("the ended row of %s is %+v, want it woken now and only opening the seed", seed, row)
+	}
+}
+
+func TestCancelOnHomesWaitingRowEndsTheWaitWithoutWakingTheTender(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app, cli := w.App(), w.Client()
+	delegated, tile := waitingTenderOnHome(t, w)
+	seed := delegated.SeedID
+
+	mark := len(app.Log())
+	if ran := runViewCommandOn(t, app, tile, "cancel-wait", listOf(t, tile.View, "waits"), seed); !ran.Success {
+		t.Fatalf("cancel-wait on the waiting row: %s", protocol.Deref(ran.Error))
+	}
+	ended := homeSessionsTile(t, app, mark, func(v *protocol.ViewDocument) bool {
+		_, waiting := waitRowFor(t, v, "waits", seed)
+		_, ended := waitRowFor(t, v, "ended_waits", seed)
+		return !waiting && ended
+	})
+	endedBy(t, cli, seed, protocol.SeedWaitEndCauseCanceled, false)
+	if row, _ := waitRowFor(t, ended.View, "ended_waits", seed); !strings.HasPrefix(row.Said, "Canceled") {
+		t.Fatalf("the ended row of %s is %+v, want it canceled", seed, row)
+	}
+	w.awaitJobsSettled()
+	stillClosed(t, cli, delegated, "Cancel")
+}
+
+func TestWakeNowOnAWaitWhoseWorktreeIsGoneLeavesItWaitingAndOffersResumeHereAndHandOver(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app := w.App()
+	delegated, tile := waitingTenderOnHome(t, w)
+	seed := delegated.SeedID
+	if err := os.RemoveAll(delegated.Directory); err != nil {
+		t.Fatal(err)
+	}
+
+	mark := len(app.Log())
+	if ran := runViewCommandOn(t, app, tile, "wake-now", listOf(t, tile.View, "waits"), seed); !ran.Success {
+		t.Fatalf("wake-now on the waiting row: %s", protocol.Deref(ran.Error))
+	}
+	reason := "the original directory no longer exists"
+	blocked := homeSessionsTile(t, app, mark, func(v *protocol.ViewDocument) bool {
+		row, shown := waitRowFor(t, v, "waits", seed)
+		return shown && strings.Contains(row.ResumeBlocked, reason)
+	})
+	row, _ := waitRowFor(t, blocked.View, "waits", seed)
+	if row.Mark != "failure" || !strings.Contains(row.Said, "resume blocked: ") || !slices.Equal(row.Commands, []string{"open", "resume-here", "hand-over", "cancel-wait"}) {
+		t.Fatalf("the Waiting row of %s after a refused wake is %+v, want it marked, saying the resume is blocked, and offering Resume here, Hand over and Cancel", seed, row)
+	}
+	stillClosed(t, w.Client(), delegated, "Wake now on a removed worktree")
+}
+
+func TestAWaitEndedByItsSeedWitheringStaysUnderEndedWaitsNamedByItsSeed(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app, cli := w.App(), w.Client()
+	delegated, _ := waitingTenderOnHome(t, w)
+	seed := delegated.SeedID
+
+	mark := len(app.Log())
+	if _, err := cli.WithGardenProfile(protocol.Deref(delegated.ProfileID), "").SeedTransition("", seed, "wither", "no longer needed", true, client.SeedTransitionOptions{}); err != nil {
+		t.Fatalf("wither %s: %v", seed, err)
+	}
+	ended := homeSessionsTile(t, app, mark, func(v *protocol.ViewDocument) bool {
+		_, waiting := waitRowFor(t, v, "waits", seed)
+		_, ended := waitRowFor(t, v, "ended_waits", seed)
+		return !waiting && ended
+	})
+	if row, _ := waitRowFor(t, ended.View, "ended_waits", seed); row.Tender != seed || !strings.HasPrefix(row.Said, "Ended when the seed closed") {
+		t.Fatalf("the ended row of %s is %+v, want it named by its seed and ended when the seed closed", seed, row)
+	}
 }

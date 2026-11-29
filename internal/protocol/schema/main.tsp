@@ -6945,6 +6945,7 @@ enum SeedWaitEndCause {
   Canceled: "canceled",
   SeedClosed: "seed_closed",
   NewTender: "new_tender",
+  WakeNow: "wake_now",
 }
 
 model SeedWaitCondition {

@@ -492,6 +492,17 @@ ag-3fk8wq  dispatcher  claude  idle     owed  -
 └─ ag-dj08wn  merger   claude  waiting  -     merger · PR #123, until 16:50
 ```
 
+With **Views** on ([Views](views.md)), the **Waiting** section of the Sessions view lists every open
+wait, soonest deadline first: the agent that waits and the note's first line,
+the seed, the seeds and pull requests it waits on, how the wake reaches the
+agent, and how long until the deadline. A wait whose wake is at risk says why.
+**Wake now** ends the wait at once and wakes the agent with its note, as the
+deadline would. **Cancel** clears the wait and wakes nobody, as `--clear` does.
+A wait whose resume is blocked offers **Resume here**, which resumes the agent
+where it worked, and **Hand over**, which opens the seed with a handover to a
+new agent. **Ended waits** below it lists the waits that ended in the last 24
+hours, each with how it ended and whom it woke.
+
 A resumed agent ends its turn by waiting again, by harvesting the seed, by
 asking you with `attn ask`, or by reporting. Like any agent that stops, it is
 owed a turn in your queue.

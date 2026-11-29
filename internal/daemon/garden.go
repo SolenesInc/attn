@@ -625,6 +625,33 @@ func (d *Daemon) seedsForBroadcast(profileID ...string) (seeds []protocol.Seed, 
 	return read.wireWithoutBodies(live), len(read.seeds), gardenClosedCounts(read)
 }
 
+// dataSetSeeds is the garden the app holds, and the closed seeds outside it
+// whose wait the garden still shows.
+func (d *Daemon) dataSetSeeds(profileID string) (live, closedWaited []protocol.Seed) {
+	if d.store == nil {
+		return nil, nil
+	}
+	read, err := d.readGarden(profileID)
+	if err != nil {
+		if !docstore.IsUndeclaredCollection(err) {
+			d.logf("garden: reading seeds for the data sets: %v", err)
+		}
+		return nil, nil
+	}
+	shown := garden.LiveWindow(read.seeds, read.plots, d.pinnedGardenSeeds(read))
+	inWindow := make(map[string]bool, len(shown))
+	for _, seed := range shown {
+		inWindow[seed.ID] = true
+	}
+	var waited []garden.Seed
+	for _, seed := range read.seeds {
+		if _, found := read.parties.waits[seed.ID]; found && !inWindow[seed.ID] {
+			waited = append(waited, seed)
+		}
+	}
+	return read.wireWithoutBodies(shown), read.wireWithoutBodies(waited)
+}
+
 func (d *Daemon) projectGardenSeeds() {
 	if d.store == nil {
 		return

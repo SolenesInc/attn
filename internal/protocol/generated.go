@@ -12689,6 +12689,7 @@ const SeedWaitEndCauseMessage SeedWaitEndCause = "message"
 const SeedWaitEndCauseNewTender SeedWaitEndCause = "new_tender"
 const SeedWaitEndCauseNews SeedWaitEndCause = "news"
 const SeedWaitEndCauseSeedClosed SeedWaitEndCause = "seed_closed"
+const SeedWaitEndCauseWakeNow SeedWaitEndCause = "wake_now"
 
 type SeedWaitResult struct {
 	// Changed corresponds to the JSON schema field "changed".

@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/victorarias/attn/internal/buildinfo"
+	"github.com/victorarias/attn/internal/garden"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/whatsnew"
@@ -27,6 +28,7 @@ type dataSetFacts struct {
 	crew             []protocol.CrewMember
 	asks             []protocol.Ask
 	seeds            []protocol.Seed
+	closedWaited     []protocol.Seed
 	prs              []protocol.PR
 	repos            []protocol.RepoState
 	authors          []protocol.AuthorState
@@ -69,6 +71,28 @@ type sessionsSet struct {
 	Settled     bool           `json:"settled"`
 	Groups      []sessionGroup `json:"groups"`
 	Snoozed     []sessionRow   `json:"snoozed"`
+	Waits       []waitRow      `json:"waits"`
+	EndedWaits  []waitRow      `json:"ended_waits"`
+}
+
+type waitRow struct {
+	ID            string   `json:"id"`
+	Slug          string   `json:"slug"`
+	Seed          string   `json:"seed"`
+	Tender        string   `json:"tender"`
+	Note          string   `json:"note"`
+	Next          string   `json:"next"`
+	Deadline      string   `json:"deadline"`
+	Conditions    string   `json:"conditions,omitempty"`
+	Wakes         string   `json:"wakes"`
+	Check         string   `json:"check,omitempty"`
+	CheckReason   string   `json:"check_reason,omitempty"`
+	ResumeBlocked string   `json:"resume_blocked,omitempty"`
+	EndedAt       string   `json:"ended_at,omitempty"`
+	Cause         string   `json:"cause,omitempty"`
+	Mark          string   `json:"mark"`
+	Said          string   `json:"said"`
+	Commands      []string `json:"commands"`
 }
 
 type sessionGroup struct {
@@ -369,7 +393,159 @@ func shapeSessions(f *dataSetFacts, now time.Time) (sessionsSet, time.Time) {
 	if !asksNext.IsZero() {
 		soonest(asksNext)
 	}
+	var waitsNext time.Time
+	set.Waits, set.EndedWaits, waitsNext = f.waitRows(now)
+	if !waitsNext.IsZero() {
+		soonest(waitsNext)
+	}
 	return set, next
+}
+
+// waitRows is the profile's open waits, soonest deadline first, and the waits
+// that ended within endedWaitShownFor, latest first, with the instant the
+// oldest of those leaves.
+func (f *dataSetFacts) waitRows(now time.Time) (open, ended []waitRow, next time.Time) {
+	open, ended = []waitRow{}, []waitRow{}
+	for _, seed := range slices.Concat(f.seeds, f.closedWaited) {
+		wait := seed.Wait
+		if wait == nil {
+			continue
+		}
+		row := waitRow{
+			ID:       seed.ID,
+			Slug:     seed.StepSlug,
+			Seed:     seed.Title,
+			Tender:   f.waiterName(seed),
+			Note:     wait.Note,
+			Next:     firstLine(wait.Note),
+			Deadline: wait.Deadline,
+			Wakes:    string(wait.Wakes),
+			Commands: []string{"open"},
+		}
+		if wait.Ended == nil {
+			if seed.Status != garden.StatusGrowing {
+				continue
+			}
+			f.describeOpenWait(&row, wait)
+			open = append(open, row)
+			continue
+		}
+		endedAt, ok := parseInstant(wait.Ended.At)
+		leaves := endedAt.Add(endedWaitShownFor)
+		if !ok || !leaves.After(now) {
+			continue
+		}
+		if next.IsZero() || leaves.Before(next) {
+			next = leaves
+		}
+		row.EndedAt, row.Cause = wait.Ended.At, string(wait.Ended.Cause)
+		row.Mark, row.Said = endedWaitSaid(*wait.Ended)
+		ended = append(ended, row)
+	}
+	slices.SortStableFunc(open, func(a, b waitRow) int { return cmp.Or(cmp.Compare(a.Deadline, b.Deadline), cmp.Compare(a.ID, b.ID)) })
+	slices.SortStableFunc(ended, func(a, b waitRow) int { return cmp.Or(cmp.Compare(b.EndedAt, a.EndedAt), cmp.Compare(a.ID, b.ID)) })
+	return open, ended, next
+}
+
+func (f *dataSetFacts) describeOpenWait(row *waitRow, wait *protocol.SeedWaitView) {
+	var awaited []string
+	for _, pr := range wait.PullRequests {
+		awaited = append(awaited, "PR "+pullRequestNumber(pr.PRID))
+	}
+	for _, c := range wait.Conditions {
+		if c.Kind == protocol.SeedWaitConditionKindSeedCloses {
+			awaited = append(awaited, c.Target+" closes")
+		}
+	}
+	row.Conditions = strings.Join(awaited, " · ")
+	said := []string{row.ID + " " + row.Seed}
+	if row.Conditions != "" {
+		said = append(said, "until "+row.Conditions)
+	}
+	row.Mark = "waiting"
+	switch blocked := protocol.Deref(wait.ResumeBlocked); {
+	case blocked != "":
+		row.ResumeBlocked, row.Mark = blocked, "failure"
+		said = append(said, "resume blocked: "+blocked)
+		row.Commands = append(row.Commands, "resume-here", "hand-over", "cancel-wait")
+	case wait.Check != nil && wait.Check.State == protocol.WakeCheckStateAtRisk:
+		row.Check, row.CheckReason, row.Mark = string(wait.Check.State), protocol.Deref(wait.Check.Reason), "failure"
+		said = append(said, "wake at risk: "+row.CheckReason)
+		row.Commands = append(row.Commands, "wake-now", "cancel-wait")
+	default:
+		if wait.Check != nil {
+			row.Check = string(wait.Check.State)
+		}
+		said = append(said, wakesSaid(wait.Wakes))
+		row.Commands = append(row.Commands, "wake-now", "cancel-wait")
+	}
+	row.Said = strings.Join(said, " · ")
+}
+
+func wakesSaid(wakes protocol.SeedWaitWakes) string {
+	switch wakes {
+	case protocol.SeedWaitWakesOpenSession:
+		return "rings its open session"
+	case protocol.SeedWaitWakesMember:
+		return "starts a session for it"
+	}
+	return "resumes its closed session"
+}
+
+func endedWaitSaid(end protocol.SeedWaitEnd) (mark, said string) {
+	detail := protocol.Deref(end.Detail)
+	mark = "✓"
+	switch end.Cause {
+	case protocol.SeedWaitEndCauseDeadline:
+		said = "Reached its deadline"
+	case protocol.SeedWaitEndCauseWakeNow:
+		said = "Woken now"
+	case protocol.SeedWaitEndCauseCanceled:
+		mark, said = "cancelled", "Canceled"
+	case protocol.SeedWaitEndCauseSeedClosed:
+		said = "Ended when the seed closed"
+	case protocol.SeedWaitEndCauseNewTender:
+		mark, said = "cancelled", "Ended when the seed got a new tender"
+	default:
+		said = "Ended by " + strings.ReplaceAll(string(end.Cause), "_", " ")
+	}
+	if detail != "" {
+		said += ": " + detail
+	}
+	if end.Woke != nil {
+		said += " · woke " + end.Woke.Name
+	}
+	return mark, said
+}
+
+func (f *dataSetFacts) waiterName(seed protocol.Seed) string {
+	switch wait := seed.Wait; {
+	case wait.Ended != nil && wait.Ended.Woke != nil:
+		return wait.Ended.Woke.Name
+	case wait.Ended != nil && (wait.Ended.Cause == protocol.SeedWaitEndCauseSeedClosed || wait.Ended.Cause == protocol.SeedWaitEndCauseNewTender):
+		return seed.ID
+	case wait.Ended == nil && wait.Tender != nil && wait.Tender.Label != "":
+		return wait.Tender.Label
+	case wait.Ended == nil && wait.Tender != nil:
+		return f.harnessName(wait.Tender.Agent)
+	case seed.Tender == nil:
+		return seed.ID
+	}
+	if id := protocol.Deref(seed.Tender.SessionID); id != "" {
+		for i := range f.sessions {
+			if f.sessions[i].ID == id {
+				return f.displayName(&f.sessions[i])
+			}
+		}
+	}
+	return seed.Tender.Name
+}
+
+func pullRequestNumber(id string) string {
+	if at := strings.LastIndex(id, "#"); at >= 0 {
+		return id[at:]
+	}
+	return id
 }
 
 func stillRunningSaid(settled []*protocol.Session) string {

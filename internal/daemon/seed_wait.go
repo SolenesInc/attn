@@ -24,6 +24,8 @@ const (
 	seedWaitDeadlineTickTimeout = 2 * time.Minute
 	seedWaitDeadlineSource      = "seed-wait-deadline"
 	seedWaitDeadlineHint        = "wait deadline"
+	seedWaitWakeNowSource       = "seed-wait-wake-now"
+	seedWaitWakeNowHint         = "wake now"
 	seedWaitConditionSource     = "seed-wait-condition"
 	seedWaitConditionHint       = "wait condition"
 	endedWaitShownFor           = 24 * time.Hour
@@ -284,6 +286,11 @@ func (d *Daemon) waitEndOf(seed garden.Seed, wait store.SeedWait, item inbox.Ite
 			return end, false, nil
 		}
 		end.Cause = garden.WaitEndDeadline
+	case item.Kind == inbox.Notice && item.Source == seedWaitWakeNowSource:
+		if item.ID != seedWaitWakeNowItemID(seed.ID, wait.Wait) {
+			return end, false, nil
+		}
+		end.Cause = garden.WaitEndWakeNow
 	case item.Kind == inbox.Notice && item.Hint == seedWaitConditionHint:
 		end.Cause, end.Detail = garden.WaitEndCondition, item.Source+" closed"
 	case item.Kind == inbox.Notice && item.Hint == pullRequestWatchHint:
@@ -436,17 +443,49 @@ func (d *Daemon) postSeedWaitDeadline(seedID string) error {
 		d.endSeedWait(seedID, row.SetAt, garden.WaitEnd{At: d.clock.Now().UTC(), Cause: cause})
 		return nil
 	}
-	item := seedWaitDeadlineItem(seed, wait.Wait, d.actorView(wait.SetBy).Name)
+	return d.postWaitWake(seedID, wait.SetAt, seedWaitDeadlineItem(seed, wait.Wait, d.actorView(wait.SetBy).Name))
+}
+
+func (d *Daemon) wakeSeedWaitNow(seedID string) error {
+	seed, _, err := d.readSeed(seedID)
+	if err != nil {
+		return err
+	}
+	wait, err := d.seedWait(seed)
+	if err != nil {
+		return err
+	}
+	if wait == nil {
+		return protocol.Refuse(protocol.RefusalWrongState, "%s no longer waits", seedID)
+	}
+	return d.postWaitWake(seedID, wait.SetAt, seedWaitWakeNowItem(seed, wait.Wait))
+}
+
+func (d *Daemon) postWaitWake(seedID string, setAt time.Time, item inbox.Item) error {
 	if posted, err := d.store.InboxItemsByID([]string{item.ID}); err != nil || len(posted) > 0 {
 		return err
 	}
 	savedAt := time.Now()
-	posted, err := d.store.PostWaitDeadline(item, seedID, wait.SetAt, savedAt)
+	posted, err := d.store.PostWaitWake(item, seedID, setAt, savedAt)
 	if err != nil || !posted {
 		return err
 	}
 	d.deliverSavedInbox(item.To, item.ID, savedAt)
 	return nil
+}
+
+func seedWaitWakeNowItemID(seedID string, wait garden.Wait) string {
+	return uuid.NewSHA1(uuid.NameSpaceURL, []byte(strings.Join([]string{
+		seedWaitWakeNowSource, seedID, wait.SetAt.Format(time.RFC3339Nano),
+	}, "\x00"))).String()
+}
+
+func seedWaitWakeNowItem(seed garden.Seed, wait garden.Wait) inbox.Item {
+	text := fmt.Sprintf("The user woke the wait on seed %s %q now, before its deadline, %s. Its note:\n%s", seed.ID, seed.Title, wait.Deadline.Format(time.RFC3339), wait.Note)
+	return inbox.Item{
+		ID: seedWaitWakeNowItemID(seed.ID, wait), To: who.ToTenderOf(seed.ID), Kind: inbox.Notice,
+		Key: garden.WaitWakeKey, Source: seedWaitWakeNowSource, Hint: seedWaitWakeNowHint, Text: text,
+	}
 }
 
 func seedWaitDeadlineItemID(seedID string, wait garden.Wait) string {
@@ -467,7 +506,7 @@ func seedWaitDeadlineItem(seed garden.Seed, wait garden.Wait, setBy string) inbo
 	text += " Nothing else ended the wait first. Its note:\n" + wait.Note
 	return inbox.Item{
 		ID: seedWaitDeadlineItemID(seed.ID, wait), To: who.ToTenderOf(seed.ID), Kind: inbox.Notice,
-		Key: garden.WaitDeadlineKey, Source: seedWaitDeadlineSource, Hint: seedWaitDeadlineHint, Text: text,
+		Key: garden.WaitWakeKey, Source: seedWaitDeadlineSource, Hint: seedWaitDeadlineHint, Text: text,
 	}
 }
 

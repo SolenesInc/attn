@@ -206,7 +206,7 @@ func (d *Daemon) dataSetFacts(profileID, rateLimitedUntil string) *dataSetFacts 
 		pollingOff:       gitHubPollingOffReason(),
 		rateLimitedUntil: rateLimitedUntil,
 	}
-	facts.seeds, _, _ = d.seedsForBroadcast(profileID)
+	facts.seeds, facts.closedWaited = d.dataSetSeeds(profileID)
 	for key, value := range d.settingsSnapshot(profileID) {
 		if text, ok := value.(string); ok {
 			facts.settings[key] = text

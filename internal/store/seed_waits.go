@@ -93,7 +93,7 @@ func (s *Store) DueSeedWaits(now time.Time) ([]string, error) {
 	return s.seedIDs(`SELECT seed_id FROM seed_waits WHERE ended = '' AND deadline <= ? ORDER BY seed_id`, now.Unix())
 }
 
-func (s *Store) PostWaitDeadline(item inbox.Item, seedID string, setAt, at time.Time) (bool, error) {
+func (s *Store) PostWaitWake(item inbox.Item, seedID string, setAt, at time.Time) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	tx, err := s.db.Begin()
@@ -204,7 +204,7 @@ func endSeedWait(tx *sql.Tx, seedID string, end WaitEnding) error {
 	if ended, err := result.RowsAffected(); err != nil || ended == 0 {
 		return err
 	}
-	return withdrawInbox(tx, InboxKey{To: who.ToTenderOf(seedID), Kind: inbox.Notice, Key: garden.WaitDeadlineKey})
+	return withdrawInbox(tx, InboxKey{To: who.ToTenderOf(seedID), Kind: inbox.Notice, Key: garden.WaitWakeKey})
 }
 
 type WaitEnding struct {

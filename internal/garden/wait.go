@@ -23,7 +23,7 @@ const (
 	WaitPullRequest = protocol.SeedWaitConditionKindPullRequest
 )
 
-const WaitDeadlineKey = "wait-deadline"
+const WaitWakeKey = "wait-deadline"
 
 type WaitCondition struct {
 	Kind   WaitConditionKind `json:"kind"`
@@ -41,6 +41,7 @@ const (
 	WaitEndCanceled   = protocol.SeedWaitEndCauseCanceled
 	WaitEndSeedClosed = protocol.SeedWaitEndCauseSeedClosed
 	WaitEndNewTender  = protocol.SeedWaitEndCauseNewTender
+	WaitEndWakeNow    = protocol.SeedWaitEndCauseWakeNow
 )
 
 type WaitEnd struct {

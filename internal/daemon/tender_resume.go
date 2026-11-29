@@ -321,6 +321,8 @@ func describeInboxItem(item store.InboxItem) string {
 	switch {
 	case item.Kind == inbox.Notice && item.Source == seedWaitDeadlineSource:
 		what = "its wait's deadline"
+	case item.Kind == inbox.Notice && item.Source == seedWaitWakeNowSource:
+		what = "Wake now"
 	case item.Kind == inbox.PeerMessage:
 		what = "a message"
 	case item.Kind == inbox.SeedUpdate:

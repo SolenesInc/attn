@@ -14,6 +14,7 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/viewlang/catalog"
+	"github.com/victorarias/attn/internal/who"
 )
 
 // viewCommandKey is one control's run: a command, the part that offers it and
@@ -157,6 +158,13 @@ func attnViewCommand(command catalog.Command, scope viewScope) (viewCommandRun, 
 	case "unsnooze":
 		run = func(d *Daemon) error {
 			return d.handleWakeTurn(&protocol.WakeTurnMessage{SessionID: protocol.SessionID(field("id"))})
+		}
+	case "wake-now":
+		run = func(d *Daemon) error { return d.wakeSeedWaitNow(field("id")) }
+	case "cancel-wait":
+		run = func(d *Daemon) error {
+			_, err := d.writeSeedWait(field("id"), nil, who.User(), nil)
+			return err
 		}
 	case "refresh":
 		run = func(d *Daemon) error { return d.doRefreshPRsWithResult() }
