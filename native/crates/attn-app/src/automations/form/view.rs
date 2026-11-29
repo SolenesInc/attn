@@ -478,8 +478,9 @@ fn launch(state: &State, f: &Form, t: &Tokens) -> Vec<Block> {
     blocks
 }
 
-/// The advisor list, for a harness that takes one: Off, then the models the harness offers,
-/// with a stored advisor the catalog lacks at the end.
+/// The advisor list, for a harness that takes one: Off, then the models the harness offers
+/// except an alias the harness resolves itself, with a stored advisor the catalog lacks at
+/// the end.
 fn advisor_choice(state: &State, f: &Form) -> Option<Choice> {
     let takes = crate::harness::catalog::options(&state.facts.harnesses, &f.agent)?;
     if !takes.advisor {
@@ -492,7 +493,7 @@ fn advisor_choice(state: &State, f: &Form) -> Option<Choice> {
     );
     let mut ids = vec![String::new()];
     let mut options = vec!["Off".to_owned()];
-    for m in models {
+    for m in models.iter().filter(|m| m.tier_source != "alias") {
         ids.push(m.id.clone());
         options.push(if m.name.is_empty() {
             m.id.clone()

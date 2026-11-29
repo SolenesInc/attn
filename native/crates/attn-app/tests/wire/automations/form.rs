@@ -1008,7 +1008,16 @@ fn only_a_harness_that_takes_an_advisor_offers_one_and_the_advisor_picked_is_sav
         world.gesture(|app| app.press("escape"));
     }
     assert_eq!(value(&world, "advisor-trigger"), "Off");
-    choose(&mut world, "advisor", "Opus 5.5");
+    let trigger = key("advisor-trigger");
+    world.gesture(|app| app.click(Target::key(trigger)));
+    let offered: Vec<String> = world
+        .screen()
+        .all(Target::role("list-box-option"))
+        .into_iter()
+        .filter_map(|n| n.name)
+        .collect();
+    assert_eq!(offered, ["Off", "Opus 5.5", "Sonnet 5.5", "Haiku 5.5"]);
+    world.gesture(|app| app.click(Target::role("list-box-option").name("Opus 5.5")));
     assert_eq!(value(&world, "advisor-trigger"), "Opus 5.5");
     fill_manual(&mut world);
     press(&mut world, "save");
