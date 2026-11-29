@@ -116,7 +116,6 @@ func TestAHomeMoveCarriesTheSecretAndEachNewHomeKeepsItWhereItKeepsSecrets(t *te
 	healthyMachine(t, home)
 	healthyMachine(t, outpost)
 	pair.Start()
-	requireStdout(t, home.Attn("settings", "set", "remote_home_enabled", "true"))
 	homeMachine := role(t, home).MachineID
 	key := setting.BroutTypeSafeKey.Key
 	item := keychainItem(t, home, key)
@@ -181,5 +180,57 @@ func TestAHomeMoveCarriesTheSecretAndEachNewHomeKeepsItWhereItKeepsSecrets(t *te
 		if !strings.HasPrefix(file, rollback) && !strings.HasPrefix(file, "backups"+string(filepath.Separator)) {
 			t.Errorf("the former home holds the key in %s, outside the database a rollback restores and its backups", file)
 		}
+	}
+}
+
+func TestAMoveTheTargetNeverKeepsLeavesNoSecretInItsKeychain(t *testing.T) {
+	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
+	keychain := outpost.UseKeychain()
+	pair := testworld.PrepareOutpostPair(t, home, outpost)
+	pair.SSH.Use(outpost.World)
+	pair.SSH.Route("oldhome", home)
+	healthyMachine(t, home)
+	healthyMachine(t, outpost)
+	outpost.Start()
+	home.StartCrashingAt("home-move-staged")
+	pair.Connect()
+	key := setting.BroutTypeSafeKey.Key
+	const value = "ts-rolled-back-4c8a2e"
+	requireStdout(t, setSecretFromStdin(home, key, value), key+" = "+setting.SecretInDatabase)
+	item := keychainItem(t, outpost, key)
+
+	awaitMachineNotebook(t, pair.App, pair.Host, protocol.OutpostNotebookStateInSync)
+	_ = home.Attn("home", "move", "outpost", "--via", "oldhome")
+	home.AwaitCrash()
+	if items := keychain.Items(); len(items) != 0 {
+		t.Fatalf("the target's keychain holds %v after it only staged the move", items)
+	}
+
+	home.Start()
+	m := &movingPair{OutpostPair: pair, t: t}
+	m.requireRoles(t, true)
+	awaitConnected(t, home.App(), pair.Host)
+	awaitMachineNotebook(t, home.App(), pair.Host, protocol.OutpostNotebookStateInSync)
+	if move := homeMoveJSON(t, home, "move", "outpost", "--via", "oldhome"); move.Step != "committed" {
+		t.Fatalf("move: %s", describeMove(move))
+	}
+	home.AwaitStopped()
+	outpost.AwaitStopped()
+	outpost.CrashWhileStartingAt("home-move-apply-files")
+	if items := keychain.Items(); items[item] != value {
+		t.Fatalf("the target's keychain holds %v once the move committed", items)
+	}
+	home.Start()
+	if back := homeMoveJSON(t, home, "rollback"); back.Step != "rolling-back" {
+		t.Fatalf("rollback: %s", describeMove(back))
+	}
+	m.restartAfterRollback()
+	m.requireRoles(t, true)
+	if items := keychain.Items(); len(items) != 0 {
+		t.Fatalf("the target that rolled the move back holds %v in its keychain", items)
+	}
+	requireShown(t, home, key, setting.SecretInDatabase)
+	if stored := storedSecrets(t, home); stored[key] != value {
+		t.Fatalf("the home that rolled back holds %v", stored)
 	}
 }

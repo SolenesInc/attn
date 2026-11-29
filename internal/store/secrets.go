@@ -16,10 +16,33 @@ func (s *Store) KeepSecretsInKeychainOf(daemonID string) {
 }
 
 func (s *Store) keychain() (keychain.Keychain, bool) {
-	if s.keychainOf == "" {
+	return keychainOf(s.keychainOf)
+}
+
+func keychainOf(daemonID string) (keychain.Keychain, bool) {
+	if daemonID == "" {
 		return keychain.Keychain{}, false
 	}
-	return keychain.Find(s.keychainOf)
+	return keychain.Find(daemonID)
+}
+
+// ForgetSecretsInKeychain deletes every secret this machine's keychain holds in the items of daemonID. A target that
+// rolls back a move it took runs it: the move gave it the home's secrets, and an outpost holds none.
+func ForgetSecretsInKeychain(daemonID string) error {
+	k, found := keychainOf(daemonID)
+	if !found {
+		return nil
+	}
+	var refused []error
+	for _, s := range setting.All() {
+		if s.Kind != setting.Secret {
+			continue
+		}
+		if err := k.Delete(s.Key); err != nil {
+			refused = append(refused, fmt.Errorf("the keychain refused to delete %s: %w", s.Key, err))
+		}
+	}
+	return errors.Join(refused...)
 }
 
 // Secret reads a secret's value from the store that holds it. A keychain read can wait on the keychain for as long as
@@ -156,7 +179,7 @@ func keepMovedSecrets(tx *sql.Tx, daemonID string) error {
 	if err := rows.Err(); err != nil || len(moved) == 0 {
 		return err
 	}
-	k, found := keychain.Find(daemonID)
+	k, found := keychainOf(daemonID)
 	for key, value := range moved {
 		shown := setting.SecretInDatabase
 		if found {

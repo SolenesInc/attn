@@ -67,7 +67,8 @@ type MovedHome struct {
 // records, and Notebook roots and the home-bound paths inside them move to their copies here. No other row changes, so every stored machine reference
 // stays valid. The analytics stay the home's, as the analytics token that moves with the home names their sequences.
 // Each secret goes into this machine's keychain, in the items of daemon keychainOf, when it has one, and stays in the database
-// otherwise.
+// otherwise. A staged move passes no keychainOf, so nothing outside the move's folder changes before the move commits;
+// the build at the first start after the commit writes the keychain.
 func BuildMovedHome(ctx context.Context, m MovedHome, snapshot, machineDB, out, keychainOf string) error {
 	if m.HomeTransport != "ssh" && m.HomeTransport != TransportReverse {
 		return fmt.Errorf("the old home cannot be reached as %q", m.HomeTransport)

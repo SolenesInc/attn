@@ -196,6 +196,11 @@ func (d *Daemon) settleHomeMoveAtStart() error {
 			return fmt.Errorf("roll back move %s: %w", record.ID, err)
 		}
 		d.logf("home move %s: rolled back on this machine", record.ID)
+		if record.Side == homemove.SideTo {
+			if err := store.ForgetSecretsInKeychain(d.daemonInstanceID); err != nil {
+				d.logf("home move %s: the rolled-back target keeps the home's secrets in its keychain: %v", record.ID, err)
+			}
+		}
 	}
 	return nil
 }
@@ -1194,7 +1199,7 @@ func (d *Daemon) stageMovedHome(stage homeMoveStage, stream io.Reader) error {
 	}
 	moved := stage.Home
 	moved.TargetStream = d.analyticsStreamAtHome()
-	if err := store.BuildMovedHome(d.life.Context(), moved, snapshot, config.DBPath(), homemove.StagedDatabase(d.dataRoot, record.ID), d.daemonInstanceID); err != nil {
+	if err := store.BuildMovedHome(d.life.Context(), moved, snapshot, config.DBPath(), homemove.StagedDatabase(d.dataRoot, record.ID), ""); err != nil {
 		return fmt.Errorf("build the new home's database: %w", err)
 	}
 	encoded, err := json.Marshal(moved)
