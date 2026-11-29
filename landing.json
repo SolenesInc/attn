@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.13.0",
+  "base": "98f903d7c6ed43cf6850dfd92cdb174e2859defc",
+  "head": "f7c5244fe3e7788ffe06a7e12ff3f0563d3a8d69",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 313.128,
+    "ranOn": "98a4b8315828865b7f0e926bfb4d4fde25311b18"
+  },
+  "noMediaReason": "CLI and daemon change with no visual surface",
+  "recordings": []
+}
