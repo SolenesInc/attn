@@ -1407,6 +1407,7 @@ func TestTheNewHomesUnitStartsItAloneAndItsAutomationsRun(t *testing.T) {
 	pair.SSH.Route("oldhome", home)
 	healthyMachine(t, home)
 	healthyMachine(t, outpost)
+	outpost.Vars = append(outpost.Vars, "DISPLAY=:42", "XAUTHORITY="+outpost.Path("login.Xauthority"))
 	pair.Start()
 	requireStdout(t, home.Attn("settings", "set", "remote_home_enabled", "true"))
 	spec := outpost.Path("check.yaml")
@@ -1445,6 +1446,11 @@ func TestTheNewHomesUnitStartsItAloneAndItsAutomationsRun(t *testing.T) {
 	env := unitEnvironment(t, unit)
 	if !slices.Contains(env, "ATTN_DATA_DIR="+outpost.Dir) {
 		t.Fatalf("unit environment %v does not name the data folder %s", env, outpost.Dir)
+	}
+	for _, entry := range env {
+		if name, _, _ := strings.Cut(entry, "="); name == "DISPLAY" || name == "XAUTHORITY" {
+			t.Errorf("the unit fixes %s, so a later login's display never reaches the home", entry)
+		}
 	}
 	name := filepath.Base(units[0])
 	calls, err := os.ReadFile(filepath.Join(outpost.Dir, "systemctl.log"))

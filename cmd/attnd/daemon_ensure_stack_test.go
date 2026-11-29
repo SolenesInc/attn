@@ -147,8 +147,9 @@ func TestADaemonThatEnsureStartsCarriesNothingOfItsCallersSession(t *testing.T) 
 		"CODEX_THREAD_ID=caller-thread", "CODEX_SANDBOX=seatbelt", "LOOM_AGENT_SESSION=caller-loom",
 		"MAKEFLAGS=-j8", "MAKELEVEL=1", "WORKTREE=/caller/worktree", "INSTANCE=caller", "XDG_SESSION_ID=caller-login",
 	}
+	usersDisplay := []string{"DISPLAY=:42", "XAUTHORITY=" + s.Path("caller.Xauthority")}
 	t.Cleanup(func() { s.Attn("daemon", "stop") })
-	if got := s.Run(testworld.Invocation{Args: []string{"daemon", "ensure"}, Env: caller}); got.Code != 0 || !strings.Contains(got.Stdout, `"started"`) {
+	if got := s.Run(testworld.Invocation{Args: []string{"daemon", "ensure"}, Env: slices.Concat(caller, usersDisplay)}); got.Code != 0 || !strings.Contains(got.Stdout, `"started"`) {
 		t.Fatalf("attn daemon ensure from a session's shell: %+v; want started", got)
 	}
 	pid, err := os.ReadFile(filepath.Join(s.Dir, "attn.pid"))
@@ -160,6 +161,12 @@ func TestADaemonThatEnsureStartsCarriesNothingOfItsCallersSession(t *testing.T) 
 		name, _, _ := strings.Cut(entry, "=")
 		if _, ok := daemonEnv[name]; ok {
 			t.Errorf("the daemon inherited its caller's %s", name)
+		}
+	}
+	for _, entry := range usersDisplay {
+		name, value, _ := strings.Cut(entry, "=")
+		if daemonEnv[name] != value {
+			t.Errorf("the daemon has %s=%q, want the user's %q, so an app it relaunches opens its window", name, daemonEnv[name], value)
 		}
 	}
 	if daemonEnv["ATTN_INSTANCE"] != "born-clean" || daemonEnv["ATTN_DATA_DIR"] != s.Dir {

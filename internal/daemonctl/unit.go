@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -33,14 +34,16 @@ func HomeUnitPath() (string, error) {
 }
 
 // HomeUnitText runs this binary's daemon for the data folder in env, with env's BirthEnv, restarting it whenever it
-// ends. The daemon it starts waits for any other daemon of the folder to exit instead of failing, so the unit never
+// ends. It leaves out the display, which the systemd user manager takes afresh at each graphical login. The daemon it starts waits for any other daemon of the folder to exit instead of failing, so the unit never
 // restarts in a loop. systemd stops only the daemon, so the PTY host it started, and every shell, outlives a restart.
 func HomeUnitText(executable string, env []string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "[Unit]\nDescription=attn home\nStartLimitIntervalSec=0\n\n[Service]\nExecStart=%s daemon\n", systemdQuote(executable))
 	fmt.Fprintf(&b, "Environment=%s\n", systemdQuote(homeUnitEnv+"=1"))
 	for _, entry := range BirthEnv(env) {
-		fmt.Fprintf(&b, "Environment=%s\n", systemdQuote(entry))
+		if name, _, _ := strings.Cut(entry, "="); !slices.Contains(graphicalLoginEnvNames, name) {
+			fmt.Fprintf(&b, "Environment=%s\n", systemdQuote(entry))
+		}
 	}
 	b.WriteString("Restart=always\nRestartSec=2\nKillMode=process\n\n[Install]\nWantedBy=default.target\n")
 	return b.String()

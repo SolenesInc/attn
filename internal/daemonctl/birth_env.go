@@ -10,6 +10,8 @@ import (
 
 var birthEnvNames = []string{"HOME", "USER", "LOGNAME", "SHELL", "PATH", "TMPDIR", "LANG", "SSH_AUTH_SOCK", "__CF_USER_TEXT_ENCODING", "DEBUG", "XDG_RUNTIME_DIR"}
 
+var graphicalLoginEnvNames = []string{"DISPLAY", "XAUTHORITY"}
+
 var startHandoffEnv = []string{readyFDEnv, harnessWSListenerFDEnv, harnessLifelineFDEnv, homeUnitEnv}
 
 // BirthEnv is the environment a daemon starts with, whoever starts it: the variables a login session gets from the
@@ -34,7 +36,7 @@ func bornWith(name string) bool {
 	if strings.HasPrefix(name, "ATTN_") {
 		return !slices.Contains(config.SessionScopedEnv, name) && !slices.Contains(startHandoffEnv, name)
 	}
-	if slices.Contains(birthEnvNames, name) {
+	if slices.Contains(birthEnvNames, name) || slices.Contains(graphicalLoginEnvNames, name) {
 		return true
 	}
 	return strings.HasPrefix(name, "LC_") || isXDGBaseDirectory(name)
