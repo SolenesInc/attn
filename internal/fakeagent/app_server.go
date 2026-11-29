@@ -456,7 +456,6 @@ func runAppServer(cfg config, flavor appServerFlavor) int {
 		<-signals
 		s.stop()
 	}()
-	s.idleSoon()
 	for {
 		conn, err := listener.Accept()
 		if err != nil {
