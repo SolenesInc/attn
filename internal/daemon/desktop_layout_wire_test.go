@@ -320,3 +320,28 @@ func TestATileStepsOutOfItsStackBesideASiblingAndJoinsTheBottomOfAColumnSharingI
 		}
 	}
 }
+
+func TestMovingATileInItsStackPassesOverATilePoppedOutOfIt(t *testing.T) {
+	bottom := protocol.LayoutDockEdgeBottom
+	inBubble(t, func(t *testing.T, w *world) {
+		app := w.App()
+		profileID := app.SelectedProfile()
+		row := rowDesktop{t: t, w: w, app: app, profileID: profileID, desktopID: viewProfile(t, w, profileID).profile.CurrentDesktopID}
+		row.dockBrowser("a", "", protocol.LayoutDockEdgeRight)
+		row.dockBrowser("p", "a", bottom)
+		row.dockBrowser("b", "p", bottom)
+		id := uuid.NewString()
+		if popped := profileRequest(app, protocol.DesktopPopOutLeafMessage{Cmd: protocol.CmdDesktopPopOutLeaf, RequestID: id, DesktopID: row.desktopID, LeafID: "p", Frame: protocol.TileWindowFrame{X: 10, Y: 20, Width: 500, Height: 400}}, id); !popped.Success {
+			t.Fatal(protocol.Deref(popped.Error))
+		}
+
+		id = uuid.NewString()
+		moved := profileRequest(app, protocol.DesktopMoveInStackMessage{Cmd: protocol.CmdDesktopMoveInStack, RequestID: id, DesktopID: row.desktopID, LeafID: "a", Down: true}, id)
+		if !moved.Success {
+			t.Fatal(protocol.Deref(moved.Error))
+		}
+		if got, want := desktopTree(t, row.desktop()).leafIDs(), []string{"b", "p", "a"}; !slices.Equal(got, want) {
+			t.Fatalf("moving a down past popped-out p gives %v, want %v", got, want)
+		}
+	})
+}

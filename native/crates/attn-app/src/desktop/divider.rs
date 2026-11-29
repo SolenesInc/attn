@@ -295,7 +295,7 @@ fn stacked_floor() -> f32 {
 
 /// How far the divider of `split` on `desktop`, `span` points long, can move as the share of
 /// its first child: far enough to leave a column its narrowest width, or every tile stacked on
-/// either side its floor.
+/// either side its floor, and never past where it is toward a floor it already breaks.
 fn divider_bounds(
     state: &State,
     desktop: &str,
@@ -307,17 +307,13 @@ fn divider_bounds(
         return Some(layout::ratio_bounds(layout::TILE_MIN_WIDTH, span));
     }
     let d = state.facts.desktops.iter().find(|d| d.id == desktop)?;
-    let split = d.tree()?.split(split)?;
+    let shown = d.tree()?.main()?;
+    let split = shown.split(split)?;
     let desk = &state.window.desk;
     let [first, second] = &*split.children;
     let (above, below) = (stacked_need(desk, first), stacked_need(desk, second));
-    let (min, max) = (above / span, 1.0 - below / span);
-    if min <= max {
-        Some((min, max))
-    } else {
-        let even = above / (above + below);
-        Some((even, even))
-    }
+    let now = desk.shown_ratio(split);
+    Some(((above / span).min(now), (1.0 - below / span).max(now)))
 }
 
 /// The shortest `node` can be with every tile in it keeping the stacked floor, at the ratios
@@ -422,14 +418,17 @@ fn step_height(state: &mut State, taller: bool, tx: &mut Tx) {
         return;
     };
     let desktop_id = desktop.id.clone();
-    let edge = desktop.tree().and_then(|tree| {
-        let row = layout::read_row(tree);
-        let column = &row[layout::column_index(&row, &leaf)?];
-        let Node::Split(top) = &column.node else {
-            return None;
-        };
-        Some((top.id.clone(), stack_edge(&column.node, &leaf)?))
-    });
+    let edge = desktop
+        .tree()
+        .and_then(|tree| tree.main())
+        .and_then(|tree| {
+            let row = layout::read_row(&tree);
+            let column = &row[layout::column_index(&row, &leaf)?];
+            let Node::Split(top) = &column.node else {
+                return None;
+            };
+            Some((top.id.clone(), stack_edge(&column.node, &leaf)?))
+        });
     let next = edge.and_then(|(column, (split, above))| {
         let column_height = split_rect(state, &desktop_id, &column)?[3];
         let span = split_rect(state, &desktop_id, &split)?[3];

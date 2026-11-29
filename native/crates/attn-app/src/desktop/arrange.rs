@@ -105,8 +105,9 @@ pub(crate) fn move_in_stack(state: &mut State, down: bool, tx: &mut Tx) {
     };
     let stack = desktop
         .tree()
+        .and_then(|tree| tree.main())
         .and_then(|tree| {
-            let row = layout::read_row(tree);
+            let row = layout::read_row(&tree);
             Some(row[layout::column_index(&row, &leaf)?].leaf_ids.clone())
         })
         .unwrap_or_default();

@@ -264,9 +264,13 @@ func MoveInStack(tree Node, leafID string, down bool) (Node, bool) {
 	locked := false
 	stackOf(column, 1, &items, &ids, &locked)
 	from := slices.IndexFunc(items, func(s stacked) bool { return HasLeaf(s.node, leafID) })
-	to := from - 1
+	step := -1
 	if down {
-		to = from + 1
+		step = 1
+	}
+	to := from + step
+	for to >= 0 && to < len(items) && len(MainLeafIDs(items[to].node)) == 0 {
+		to += step
 	}
 	if to < 0 || to >= len(items) {
 		return tree, false

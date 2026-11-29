@@ -5093,3 +5093,55 @@ fn the_palette_stacks_into_either_column_and_unstacks_or_says_the_tile_is_not_in
         Some("This tile is not in a stack.")
     );
 }
+
+#[test]
+fn moves_and_resizes_in_a_stack_pass_over_a_tile_popped_out_of_it() {
+    let out = (10.0, 20.0, 500.0, 400.0);
+    let tree = row([below(pane("a"), popped(pane("p"), out)), pane("c")]);
+    let mut world = start(vec![desktop(1, "a", Some(tree))]);
+    press(&mut world, Action::ArrangeToggle);
+
+    world.gesture(|app| app.press("down"));
+    assert!(
+        sent(&world, "desktop_move_in_stack").is_empty(),
+        "a tile alone on screen in its column has nowhere to move"
+    );
+
+    let tree = row([
+        below(pane("a"), below(popped(pane("p"), out), pane("b"))),
+        pane("c"),
+    ]);
+    arrange(
+        &mut world,
+        "work/desktop_1",
+        vec![desktop(1, "b", Some(tree))],
+    );
+    world.gesture(|app| app.press("shift+down"));
+    let ratios = sent(&world, "desktop_set_split_ratio");
+    assert_eq!(
+        ratios.len(),
+        1,
+        "the bottom tile on screen grows from its upper edge"
+    );
+    assert_eq!(ratios[0]["split_id"], "horizontal:a");
+}
+
+#[test]
+fn a_resize_in_a_squeezed_stack_never_moves_a_divider_the_other_way() {
+    let mut lower = below(pane("b"), pane("c"));
+    lower["ratio"] = 0.95.into();
+    let tree = row([below(pane("a"), lower), pane("d")]);
+    let mut world = start(vec![desktop(1, "a", Some(tree))]);
+    let [.., height] = tile_rect(&world, "a");
+    press(&mut world, Action::ArrangeToggle);
+
+    world.gesture(|app| app.press("shift+down"));
+    world.advance(Duration::from_secs(1));
+
+    assert!(sent(&world, "desktop_set_split_ratio").is_empty());
+    assert_eq!(
+        tile_rect(&world, "a")[3],
+        height,
+        "taller never makes the tile shorter"
+    );
+}
