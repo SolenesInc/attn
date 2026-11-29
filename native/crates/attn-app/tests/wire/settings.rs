@@ -618,7 +618,13 @@ fn a_window_at_a_larger_text_size_paints_as_it_opened_once_resized_away_and_back
     world.resize((1400.0, 900.0));
     world.resize((900.0, 700.0));
     world.resize(opened_at);
-    assert_eq!(painted(&world), opened);
+    let resized = painted(&world);
+    assert!(
+        resized == opened,
+        "the window paints at {:?} where it opened at {:?}",
+        resized[0],
+        opened[0]
+    );
     rest(&mut world);
 }
 
