@@ -205,7 +205,7 @@ for a file still uploading. The agent's copy of your answer names each file with
 the `attn agent attachment` command that saves it, under the question it
 answers or after your note, and so does the seed's note. The phone app shows the
 names of the files an answer carried, but cannot attach any: it shows a file
-question as "Answer this in the native app."
+question as "Answer this in attn on your computer."
 
 An agent can read the open asks of the agents below it in its delegation chain,
 and the Chief can read every ask in its profile. `attn ask list` shows them

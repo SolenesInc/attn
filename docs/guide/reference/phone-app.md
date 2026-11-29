@@ -124,6 +124,8 @@ unreachable or connecting, until the home sends its Garden again.
 
 ## Remove a pairing
 
+- To stop a phone reaching a profile from the computer, click **Revoke** next
+  to the phone in **Settings → Phones**.
 - To remove a pairing on the phone, tap **Forget** on the pairing in the app's
   **Pairings** tab, or on a profile the queue lists as not connected. The phone
   asks your computer to revoke it first, so the computer stops sending that
@@ -131,7 +133,5 @@ unreachable or connecting, until the home sends its Garden again.
   connected, refuses, or runs an older attn, the phone says that the profile's
   notifications keep arriving until you revoke the phone on the computer.
   **Forget anyway** then removes the pairing from the phone alone.
-- To stop a phone reaching a profile from the computer, click **Revoke** next
-  to the phone in **Settings → Phones**.
 - To disconnect every phone at once, turn off **Phone access** in
   **Settings → Phones**.

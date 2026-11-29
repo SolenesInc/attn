@@ -145,7 +145,7 @@ const Forget = Schema.Union([
 ])
 export type Forget = typeof Forget.Type
 
-const Copied = Schema.Struct({ ask: OpenAskId, text: Schema.String, failure: Schema.NullOr(Schema.String) })
+const Copied = Schema.Struct({ text: Schema.String, failure: Schema.NullOr(Schema.String) })
 
 export const CrewStart = Schema.Union([
   Schema.Struct({ status: Schema.Literal('starting') }),
@@ -759,7 +759,7 @@ const whyUnrevoked = (home: Home) =>
     : `${home.pairing.homeName} is not connected, so it cannot revoke this phone now. ${keepsNotifying(home)}`
 
 const withCopied = (model: Model, text: string, failure: string | null): Model =>
-  modifyFields(model, { copied: () => (model.openAsk ? { ask: model.openAsk, text, failure } : null) })
+  modifyFields(model, { copied: () => ({ text, failure }) })
 
 const openAskOf = (model: Model) => {
   const open = model.openAsk
@@ -1908,16 +1908,7 @@ const askActions = (model: Model): AskActions<Message> => ({
   acceptRecommended: Message.ClickedAcceptRecommended(),
   send: Message.ClickedSend(),
   copy: (text) => Message.ClickedCopy({ text }),
-  copied: (text) => {
-    const { copied, openAsk } = model
-    return copied &&
-      openAsk &&
-      copied.text === text &&
-      copied.ask.pairingId === openAsk.pairingId &&
-      copied.ask.askId === openAsk.askId
-      ? { failure: copied.failure }
-      : null
-  },
+  copied: (text) => (model.copied?.text === text ? { failure: model.copied.failure } : null),
   followLink: Message.FollowedLink(),
 })
 

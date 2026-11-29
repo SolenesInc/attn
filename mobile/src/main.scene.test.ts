@@ -336,7 +336,7 @@ describe('the queue merges every pairing into one list', () => {
       { update, view },
       Scene.given({ ...paired(personal, work), screen: 'pairings' }),
       Scene.Subscription.emit(
-        Message.WelcomedByHome({ pairingId: personal.id, api: 12, homeName: 'Mac', profileName: 'personal' }),
+        Message.WelcomedByHome({ pairingId: personal.id, api: 13, homeName: 'Mac', profileName: 'personal' }),
       ),
       Scene.Subscription.emit(
         Message.ReceivedSessions({
@@ -371,10 +371,10 @@ describe('the queue merges every pairing into one list', () => {
       { update, view },
       Scene.given({ ...paired(personal, work), screen: 'pairings' }),
       Scene.Subscription.emit(
-        Message.WelcomedByHome({ pairingId: personal.id, api: 12, homeName: 'Mac', profileName: 'personal' }),
+        Message.WelcomedByHome({ pairingId: personal.id, api: 13, homeName: 'Mac', profileName: 'personal' }),
       ),
       Scene.Subscription.emit(
-        Message.WelcomedByHome({ pairingId: work.id, api: 11, homeName: 'Mac', profileName: 'work' }),
+        Message.WelcomedByHome({ pairingId: work.id, api: 12, homeName: 'Mac', profileName: 'work' }),
       ),
       Scene.click(
         Scene.within(Scene.first(Scene.all.testId('pairing-row')), Scene.role('button', { name: 'Forget' })),
