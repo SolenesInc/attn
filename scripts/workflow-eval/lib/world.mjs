@@ -126,6 +126,5 @@ export function cleanWorld(world) {
   } catch (error) {
     failure = `attn instance clean ${world.instance}: ${String(error.stderr || error.message).trim()}`;
   }
-  fs.rmSync(path.join(os.homedir(), `attn-notebook-${world.instance}`), { recursive: true, force: true });
   if (failure) throw new Error(failure);
 }

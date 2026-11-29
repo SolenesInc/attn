@@ -17,7 +17,7 @@ Usage:
   attn instance resolve --instance agent7   resolve a different instance
   attn instance claim-port      give the instance a WebSocket port no other instance holds, keep it, and print it (--instance <name> for another)
   attn instance register-scheme Linux only: claim <scheme>:// for this instance's app in the desktop database
-  attn instance clean <name>    reap workers + plugin drivers, stop daemon, quit app, remove its app, app local data, data dir, shared Codex sockets, and scheme handler
+  attn instance clean <name>    reap workers + plugin drivers, stop daemon, quit app, remove its app, app local data, data dir, default Notebook folder, shared Codex sockets, and scheme handler
   attn instance clean <name> --keep-app
                                 the same, but keep the installed app and scheme handler
   attn instance stop-app        quit the active instance's app (--instance <name> for another)
