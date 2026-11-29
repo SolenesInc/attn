@@ -4,7 +4,9 @@
 use std::collections::HashMap;
 
 use attn_client::Facts;
-use attn_protocol::{LaunchStep, RetryLaunchMessage, Session, SessionLaunch, UnregisterMessage};
+use attn_protocol::{
+    LaunchChoices, LaunchStep, RetryLaunchMessage, Session, SessionLaunch, UnregisterMessage,
+};
 use attn_ui::Tokens;
 use attn_ui::blocks::{Block, Checklist, Head, Inline, Notice, Prose, Reader, StepMark, Surface};
 use attn_ui::system::{Button, Look, Size};
@@ -261,6 +263,7 @@ fn failed_notice(session: &str, step: &LaunchStep, t: &Tokens) -> Block {
 /// What a failed launch offers, in order.
 fn actions(session: &str, t: &Tokens) -> Vec<El> {
     let (retried, changed, closed) = (session.to_owned(), session.to_owned(), session.to_owned());
+    let opened = session.to_owned();
     let retry = Button::new("Retry")
         .look(Look::Primary)
         .size(Size::Compact)
@@ -276,30 +279,89 @@ fn actions(session: &str, t: &Tokens) -> Vec<El> {
         })
         .build(t)
         .key(format!("launch.{session}.change"));
+    let terminal = Button::new("Open terminal")
+        .size(Size::Compact)
+        .shortcut("T")
+        .on_press_tx(move |state: &mut State, tx: &mut Tx| open_terminal(state, &opened, tx))
+        .build(t)
+        .key(format!("launch.{session}.terminal"));
     let close = Button::new("Close")
         .size(Size::Compact)
         .shortcut("Esc")
         .on_press_tx(move |state: &mut State, tx: &mut Tx| close(state, &closed, tx))
         .build(t)
         .key(format!("launch.{session}.close"));
-    vec![retry.into(), change.into(), close.into()]
+    vec![retry.into(), change.into(), terminal.into(), close.into()]
+}
+
+/// Opens a shell beside the failed launch of `session`, in the worktree it made, or else the folder
+/// it asked for, to look into why it failed.
+fn open_terminal(state: &mut State, session: &str, tx: &mut Tx) {
+    let Some(failed) = state.facts.sessions.iter().find(|s| s.id == session) else {
+        return;
+    };
+    let launch = failed.launch.as_ref();
+    let path = launch
+        .and_then(|l| l.made_worktree.clone().or_else(|| l.cwd.clone()))
+        .unwrap_or_else(|| failed.directory.clone());
+    let host = failed.host.clone();
+    let (desktop, anchor) = state
+        .facts
+        .desktops
+        .iter()
+        .find_map(|d| {
+            let pane = d.panes.iter().find(|p| p.session_id == session)?;
+            Some((d.id.clone(), pane.pane_id.clone()))
+        })
+        .unzip();
+    crate::picker::spawn(
+        state,
+        crate::picker::Spawn {
+            path,
+            agent: crate::picker::TERMINAL.to_owned(),
+            yolo: false,
+            desktop,
+            anchor,
+            direction: crate::picker::Direction::Vertical,
+            label: None,
+            host,
+            worktree: None,
+        },
+        tx,
+    );
 }
 
 /// Runs the failed launch of `session` again from its failed step. The tile shows how that run
 /// goes, so only a request that never left says anything.
 fn retry(state: &mut State, session: &str, tx: &mut Tx) {
-    let session = session.to_owned();
+    retry_with(state, session, None, tx);
+}
+
+/// Runs the failed launch of `session` again from its failed step, with `choices` in place of the
+/// ones it started with when given. A failure the tile shows says nothing more; any other says why.
+pub(crate) fn retry_with(
+    state: &mut State,
+    session: &str,
+    choices: Option<LaunchChoices>,
+    tx: &mut Tx,
+) {
+    let (asked, id) = (session.to_owned(), session.to_owned());
     state.ask(
         |request_id| RetryLaunchMessage {
             request_id,
-            session_id: session,
+            session_id: asked,
+            choices,
             ..RetryLaunchMessage::new()
         },
-        |state: &mut State, answer: Answer, tx: &mut Tx| {
-            if matches!(answer, Answer::NotSent) {
-                state
-                    .window
-                    .notify("Could not retry: not connected to the daemon".into(), tx);
+        move |state: &mut State, answer: Answer, tx: &mut Tx| {
+            let Err(error) = answer.outcome() else {
+                return;
+            };
+            let shown = launch_of(&state.facts, &id)
+                .and_then(failed)
+                .is_some_and(|step| step.error.as_deref() == Some(error.as_str()));
+            if !shown {
+                state.window.notify(format!("Could not retry: {error}"), tx);
             }
         },
         tx,
@@ -322,7 +384,8 @@ pub(crate) fn close(state: &mut State, session: &str, tx: &mut Tx) {
     crate::sidebar::actions::closing(state, session, tx);
 }
 
-/// Enter retries, C changes and Escape closes the failed launch whose tile holds the keyboard.
+/// Enter retries, C changes, T opens a terminal beside and Escape closes the failed launch whose
+/// tile holds the keyboard.
 pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if tx.focused().is_some() || ev.mods.cmd || ev.mods.ctrl || ev.mods.alt || ev.mods.shift {
         return false;
@@ -335,6 +398,7 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Text(ref t) if t.eq_ignore_ascii_case("c") => {
             crate::launcher::change(state, &session, tx)
         }
+        Key::Text(ref t) if t.eq_ignore_ascii_case("t") => open_terminal(state, &session, tx),
         Key::Escape => close(state, &session, tx),
         _ => return false,
     }

@@ -133,6 +133,46 @@ func TestRetryAfterAFailedWorktreeHookRunsThatHookAgainAndStartsTheSession(t *te
 	}
 }
 
+func TestARetryWithAnotherHarnessGoesOnInTheWorktreeTheLaunchMadeAndRunsItsFailedHookAgain(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude, fakeagent.Plug)
+	app := w.App()
+	awaitHarnessOffered(app, "plug")
+	repo := newRepo(t, "shop")
+	path := filepath.Join(filepath.Dir(repo), "shop--brisk-heron")
+	deps := connectPlugin(t, w, "deps", "worktree.after_create")
+
+	id := sendWorktreeSpawn(app, string(fakeagent.Claude), repo, protocol.LaunchWorktree{Branch: "brisk-heron"})
+	deps.fail(deps.expect("worktree.after_create", nil), "npm install failed")
+	awaitSpawnResult(app, id)
+	failed := testworld.AwaitSession(app, id, func(s protocol.Session) bool { return strings.Contains(launchShape(s.Launch), "worktree_hook:failed(") })
+	made := failed.Launch.Steps[slices.IndexFunc(failed.Launch.Steps, func(s protocol.LaunchStep) bool { return s.Kind == protocol.LaunchStepKindWorktree })]
+
+	requestID := uuid.NewString()
+	app.Send(protocol.RetryLaunchMessage{Cmd: protocol.CmdRetryLaunch, RequestID: requestID, SessionID: protocol.SessionID(id), Choices: &protocol.LaunchChoices{Agent: string(fakeagent.Plug)}})
+	var created pluginWorktreeCreated
+	call := deps.expect("worktree.after_create", &created)
+	if created.Path != path {
+		t.Errorf("the hook ran again in %s, want the worktree the first run made at %s", created.Path, path)
+	}
+	rerun := testworld.AwaitSession(app, id, func(s protocol.Session) bool {
+		return launchShape(s.Launch) == "repository:done worktree:done worktree_hook:running terminal:pending"
+	})
+	if rerun.Agent != string(fakeagent.Plug) {
+		t.Errorf("the session runs again as %q, want plug", rerun.Agent)
+	}
+	if again := rerun.Launch.Steps[1]; protocol.Deref(again.FinishedAt) != protocol.Deref(made.FinishedAt) {
+		t.Errorf("the worktree step ran again (finished %s, then %s), want the worktree the first run made kept", protocol.Deref(made.FinishedAt), protocol.Deref(again.FinishedAt))
+	}
+	deps.answer(call, map[string]any{})
+
+	if retried := testworld.Await(app, protocol.EventRetryLaunchResult, func(r protocol.RetryLaunchResultMessage) bool { return r.RequestID == requestID }); !retried.Success {
+		t.Fatalf("retry_launch with plug = %+v, want the session started", retried)
+	}
+	if run := w.Launched(id); run.Cwd != path {
+		t.Errorf("plug started in %s, want the worktree %s", run.Cwd, path)
+	}
+}
+
 func TestAFailedWorktreeLaunchShowsTheFolderAndWorktreeItsSpawnAskedFor(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()

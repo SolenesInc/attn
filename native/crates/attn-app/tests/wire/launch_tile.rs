@@ -126,6 +126,20 @@ fn close_line(world: &World) -> String {
 }
 
 #[test]
+fn t_opens_a_terminal_beside_the_failed_launch_in_the_worktree_it_made() {
+    let mut world = open(made_worktree());
+
+    world.gesture(|app| app.press("t"));
+
+    let spawned = world.daemon.sent_of("spawn_session");
+    assert_eq!(spawned.len(), 1, "{spawned:?}");
+    assert_eq!(spawned[0]["agent"], "shell");
+    assert_eq!(spawned[0]["cwd"], MADE);
+    assert_eq!(spawned[0]["placement"]["anchor_pane_id"], "t1");
+    assert!(drawn(&world, "launch.s1.failed"), "the failed launch stays");
+}
+
+#[test]
 fn a_failed_launch_that_made_a_worktree_says_close_removes_it() {
     let world = open(made_worktree());
 
@@ -326,7 +340,12 @@ fn changing() -> World {
 
 /// As [`changing`], with shop's `worktrees`.
 fn changing_with(worktrees: Vec<Worktree>) -> World {
-    let daemon = Daemon::scripted().state(state(failed_worktree()));
+    changing_from(failed_worktree(), worktrees)
+}
+
+/// The tile of the failed `launch` beside nothing else, and shop with `worktrees`.
+fn changing_from(launch: SessionLaunch, worktrees: Vec<Worktree>) -> World {
+    let daemon = Daemon::scripted().state(state(launch));
     daemon.on("get_repo_info", move |_| {
         message(GetRepoInfoResultMessage {
             success: true,
@@ -383,6 +402,7 @@ fn change_opens_the_launcher_filled_from_the_failed_launch_and_its_start_closes_
             .is_some_and(|n| n.is("checked"))
     );
 
+    world.gesture(|app| app.type_text("-2"));
     world.gesture(|app| app.press("enter"));
 
     let spawned = world.daemon.sent_of("spawn_session");
@@ -390,7 +410,7 @@ fn change_opens_the_launcher_filled_from_the_failed_launch_and_its_start_closes_
     let started = &spawned[0];
     assert_eq!(started["cwd"], SHOP);
     assert_eq!(started["agent"], "claude");
-    assert_eq!(started["worktree"]["branch"], "fix-login");
+    assert_eq!(started["worktree"]["branch"], "fix-login-2");
     assert_eq!(started["worktree"]["starting_from"], "topic");
     assert_eq!(started["placement"]["desktop_id"], "d1");
     assert_eq!(started["placement"]["anchor_pane_id"], "t1");
@@ -422,26 +442,53 @@ fn change_opens_the_launcher_filled_from_the_failed_launch_and_its_start_closes_
 }
 
 #[test]
-fn change_after_the_failed_launch_made_its_worktree_starts_in_that_worktree() {
+fn change_to_another_harness_in_the_worktree_the_failed_launch_made_goes_on_with_that_launch() {
     let made = format!("{SHOP}--fix-login");
-    let mut world = changing_with(vec![Worktree {
-        path: made.clone(),
-        branch: "fix-login".into(),
-        main_repo: SHOP.into(),
-        ..Worktree::default()
-    }]);
+    let launch = SessionLaunch {
+        steps: vec![
+            step("repository", "Read shop", "done"),
+            step("worktree", "Create worktree fix-login from topic", "done"),
+            LaunchStep {
+                error: Some("npm install failed".into()),
+                ..step(
+                    "worktree_hook",
+                    "Run deps after creating the worktree",
+                    "failed",
+                )
+            },
+            step("terminal", "Start Claude Code", "pending"),
+        ],
+        made_worktree: Some(made.clone()),
+        ..failed_worktree()
+    };
+    let mut world = changing_from(
+        launch,
+        vec![Worktree {
+            path: made,
+            branch: "fix-login".into(),
+            main_repo: SHOP.into(),
+            ..Worktree::default()
+        }],
+    );
     world.gesture(|app| app.press("c"));
+    world.gesture(|app| app.press("alt+2"));
 
     world.gesture(|app| app.press("enter"));
 
-    let spawned = world.daemon.sent_of("spawn_session");
-    assert_eq!(spawned.len(), 1);
-    assert_eq!(spawned[0]["cwd"], made.as_str());
     assert!(
-        spawned[0].get("worktree").is_none_or(|w| w.is_null()),
-        "the start goes into the worktree the failed launch made instead of making it again: {}",
-        spawned[0]
+        world.daemon.sent_of("spawn_session").is_empty(),
+        "no second start makes or enters the worktree"
     );
+    let retried = world.daemon.sent_of("retry_launch");
+    assert_eq!(
+        retried.len(),
+        1,
+        "the failed launch goes on with the new harness"
+    );
+    assert_eq!(retried[0]["session_id"], "s1");
+    assert_eq!(retried[0]["choices"]["agent"], "codex", "{}", retried[0]);
+    assert!(world.screen().find(Target::key("new-session")).is_none());
+    assert!(world.daemon.sent_of("unregister").is_empty());
 }
 
 #[test]
@@ -450,6 +497,7 @@ fn a_refused_change_leaves_the_failed_launch_to_try_again() {
     world.gesture(|app| app.press("c"));
     assert!(world.screen().find(Target::key("new-session")).is_some());
 
+    world.gesture(|app| app.type_text("-2"));
     world.gesture(|app| app.press("enter"));
     let refused = world.daemon.sent_of("spawn_session").remove(0);
     world.daemon.reply_to(

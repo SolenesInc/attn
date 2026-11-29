@@ -37,12 +37,17 @@ in the command palette, brings it back, and ? in an empty field hides it again.
 Enter closes the launcher, and the new agent's tile takes its place at once. The
 tile shows each step of the start, such as making the worktree and running its
 hooks, then becomes the agent's terminal. If a start fails, the tile stays and
-says which step failed and why. **Retry** starts it again as it was,
-**Change…** opens the launcher on the same start so you can pick another
-folder, worktree or harness, and **Close** drops it.
-Closing a start that made a worktree on this machine removes that worktree,
-with everything its hooks wrote there, unless a terminal runs in it. The tile
-says which before you close it.
+says which step failed and why:
+
+- **Retry** (Enter) runs the start again from the failed step.
+- **Change…** (C) opens the launcher on the same start. Keep the place and pick
+  another harness, and the same start goes on with it from the failed step, in
+  the worktree it already made. Pick another place, and a new start takes over.
+- **Open terminal** (T) opens a shell beside the tile, in the start's worktree or
+  folder, so you can look into the failure and then retry.
+- **Close** (Esc) drops the start. When the start made a worktree on this
+  machine, Close removes it with everything its hooks wrote there, unless a
+  terminal runs in it. The tile says which before you close it.
 
 Opening a pull request in a worktree from Home starts the same way. When the
 pull request's branch already has a worktree, the agent starts in that

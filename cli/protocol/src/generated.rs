@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "77d7d8916d8a";
+pub const PROTOCOL_VERSION: &str = "e922a3db63bd";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -6802,6 +6802,12 @@ impl KittyPlacementsMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct LaunchChoices {
+    pub agent: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub yolo_mode: Option<bool>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct LaunchCommittedMessage {
     pub cmd: String,
     pub committed: bool,
@@ -9492,6 +9498,8 @@ impl RetryHomeMessage {
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RetryLaunchMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub choices: Option<LaunchChoices>,
     pub cmd: String,
     pub request_id: String,
     pub session_id: SessionID,

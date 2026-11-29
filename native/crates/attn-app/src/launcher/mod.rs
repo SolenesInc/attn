@@ -12,8 +12,8 @@ use attn_protocol::{
     AgentCatalogMessage, AgentCatalogResultMessage, BrowseDirectoryMessage,
     BrowseDirectoryResultMessage, DeleteWorktreeMessage, DeleteWorktreeResultMessage,
     DirectoryEntry, GetRecentLocationsMessage, GetRepoInfoMessage, GetRepoInfoResultMessage,
-    InspectPathMessage, InspectPathResultMessage, LaunchWorktree, OutpostInfo, PathInspection,
-    RecentLocation, RecentLocationsResultMessage, RepoInfo,
+    InspectPathMessage, InspectPathResultMessage, LaunchChoices, LaunchWorktree, OutpostInfo,
+    PathInspection, RecentLocation, RecentLocationsResultMessage, RepoInfo,
 };
 use rune::{Chord, Key, KeyEvent, Platform, TextEdit, Tx};
 
@@ -2217,6 +2217,19 @@ fn begin(
 ) {
     let (which, opening, replaces) = (start.which, start.opening, start.replaces.clone());
     let spawn = start.spawn(path, worktree);
+    if let Some(failed) = replaces.as_deref()
+        && continues(state, failed, &spawn)
+    {
+        let choices = LaunchChoices {
+            agent: spawn.agent,
+            yolo_mode: Some(spawn.yolo),
+        };
+        crate::launch_tile::retry_with(state, failed, Some(choices), tx);
+        if this(state, which, opening).is_some() {
+            crate::picker::leave_for_tile(state, which, tx);
+        }
+        return;
+    }
     let Some(id) = spawn_then(
         state,
         spawn,
@@ -2239,6 +2252,32 @@ fn begin(
     }
     if this(state, which, opening).is_some() {
         crate::picker::leave_for_tile(state, which, tx);
+    }
+}
+
+/// Whether `spawn` starts where the failed launch of `session` started: in the worktree it made, or
+/// in the same folder and worktree it asked for. Change… then goes on with that launch instead of
+/// starting another.
+fn continues(state: &State, session: &str, spawn: &Spawn) -> bool {
+    let Some(failed) = state.facts.sessions.iter().find(|s| s.id == session) else {
+        return false;
+    };
+    let Some(launch) = &failed.launch else {
+        return false;
+    };
+    if failed.host != spawn.host {
+        return false;
+    }
+    match (&spawn.worktree, &launch.worktree) {
+        (None, _) if launch.made_worktree.as_deref() == Some(spawn.path.as_str()) => true,
+        (None, None) => launch.cwd.as_deref() == Some(spawn.path.as_str()),
+        (Some(wanted), Some(was)) => {
+            launch.cwd.as_deref() == Some(spawn.path.as_str())
+                && wanted.branch == was.branch
+                && wanted.starting_from == was.starting_from
+                && wanted.existing.unwrap_or(false) == was.existing.unwrap_or(false)
+        }
+        _ => false,
     }
 }
 

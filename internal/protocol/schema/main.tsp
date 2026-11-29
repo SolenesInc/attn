@@ -721,6 +721,12 @@ model RetryLaunchMessage {
   cmd: "retry_launch";
   request_id: string;
   session_id: SessionID;
+  choices?: LaunchChoices; // Runs the launch again with these instead of the ones it started with, as Change… on the same place does
+}
+
+model LaunchChoices {
+  agent: string;        // Built-in ID, "shell", or registered plugin driver ID; another harness drops the launch's model, effort and executable
+  yolo_mode?: boolean;
 }
 
 @extension("x-on", #{ here: true })

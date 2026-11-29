@@ -39,17 +39,12 @@ func (l *spawnLaunch) wire() []protocol.LaunchStep {
 // adopt carries a stored launch's progress into the steps built for its next run: done steps
 // stay done, and a step that was running when its run ended runs again.
 func (l *spawnLaunch) adopt(stored []protocol.LaunchStep) {
-	if len(stored) != len(l.steps) {
-		return
-	}
-	for i := range stored {
-		if stored[i].Kind != l.steps[i].Kind {
-			return
-		}
-	}
-	for i := range stored {
-		if stored[i].State == protocol.LaunchStepStateDone {
-			l.steps[i].LaunchStep = stored[i]
+	for i := range l.steps {
+		for _, step := range stored {
+			if step.Kind == l.steps[i].Kind && step.Label == l.steps[i].Label && step.State == protocol.LaunchStepStateDone {
+				l.steps[i].LaunchStep = step
+				break
+			}
 		}
 	}
 }
@@ -202,6 +197,9 @@ func (d *Daemon) beginLaunch(req *spawnRequest) *spawnRejection {
 		}
 		req.launch = &spawnLaunch{recorded: true, steps: d.launchSteps(req)}
 		req.launch.adopt(stored.Steps)
+		if request.Spawn.Agent != req.msg.Agent || protocol.Deref(request.Spawn.YoloMode) != protocol.Deref(req.msg.YoloMode) {
+			return d.recordChangedLaunch(req, request)
+		}
 		return nil
 	}
 	req.worktree = d.newLaunchWorktree(req)
@@ -442,11 +440,12 @@ func (d *Daemon) handleRetryLaunchWS(client *wsClient, msg *protocol.RetryLaunch
 		}
 		d.sendToClient(client, result)
 	}
-	d.life.Go("retryLaunch", func() { answer(d.retryLaunch(msg.SessionID)) })
+	d.life.Go("retryLaunch", func() { answer(d.retryLaunch(msg.SessionID, msg.Choices)) })
 }
 
-// retryLaunch runs a failed launch again from its failed step. It answers when that run ends.
-func (d *Daemon) retryLaunch(id protocol.SessionID) error {
+// retryLaunch runs a failed launch again from its failed step, with other choices when given. It
+// answers when that run ends.
+func (d *Daemon) retryLaunch(id protocol.SessionID, choices *protocol.LaunchChoices) error {
 	if err := d.failedLaunch(id); err != nil {
 		return err
 	}
@@ -456,8 +455,32 @@ func (d *Daemon) retryLaunch(id protocol.SessionID) error {
 	}
 	d.settleFailedLaunchTurn(id)
 	msg, policy := request.resumed()
+	if choices != nil {
+		if choices.Agent != msg.Agent {
+			msg.Agent, msg.Model, msg.Effort, msg.Executable = choices.Agent, nil, nil, nil
+		}
+		msg.YoloMode = choices.YoloMode
+	}
 	_, rejection := d.runSpawnPipelineReporting(msg, policy)
 	return rejection.reason()
+}
+
+// recordChangedLaunch saves a launch that runs again with other choices than it started with: its
+// session as the new harness has it, and its steps as they now run, so a later retry or restart
+// goes on with them.
+func (d *Daemon) recordChangedLaunch(req *spawnRequest, was launchRequest) *spawnRejection {
+	request, err := json.Marshal(launchRequest{Spawn: *req.msg, Policy: was.Policy, Worktree: req.worktree})
+	if err == nil {
+		err = d.store.AddCheckedUnlessTeardown(d.spawnSessionRecord(req))
+	}
+	if err == nil {
+		err = d.store.PutSessionLaunch(req.msg.ID, store.SessionLaunch{Request: request, Steps: req.launch.wire()})
+	}
+	if err != nil {
+		return &spawnRejection{err: fmt.Errorf("record the changed launch of session %s: %w", req.msg.ID, err)}
+	}
+	d.publishFact(FactSessionLaunchChanged, string(req.msg.ID), nil)
+	return nil
 }
 
 func (d *Daemon) failedLaunch(id protocol.SessionID) error {

@@ -7446,6 +7446,14 @@ type KittyPlacementsMessage struct {
 	Seq int `json:"seq"`
 }
 
+type LaunchChoices struct {
+	// Agent corresponds to the JSON schema field "agent".
+	Agent string `json:"agent"`
+
+	// YoloMode corresponds to the JSON schema field "yolo_mode".
+	YoloMode *bool `json:"yolo_mode,omitempty,omitzero"`
+}
+
 type LaunchCommittedMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -10390,6 +10398,9 @@ type RetryHomeMessage struct {
 }
 
 type RetryLaunchMessage struct {
+	// Choices corresponds to the JSON schema field "choices".
+	Choices *LaunchChoices `json:"choices,omitempty,omitzero"`
+
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
 
