@@ -16,17 +16,20 @@ agent's last message. [Telemetry](telemetry.md) lists what the supervisor record
 
 ## Set up
 
-Pipe the key to `attn settings set` on any of your machines:
+Open **Settings → Experimental**, paste the key in **TypeSafe key** under
+Attention supervisor, and press **Save**. From a terminal on any of your
+machines, pipe it to `attn settings set` instead:
 
 ```sh
 printf %s "$TYPESAFE_API_KEY" | attn settings set brout.typesafe_key -
 ```
 
 Attn sends TypeSafe one test request first. If TypeSafe refuses the key or
-gives no answer within 5 seconds, the set fails with TypeSafe's error and Attn
-keeps the key it had. Attn keeps the key in your home machine's keychain when
-it finds one, and in attn's database otherwise. Settings, on the home and on
-outposts, show only where it is: `set (keychain)` or `set (attn database)`.
+gives no answer within 5 seconds, the set fails with TypeSafe's error, which
+the row shows under the field, and Attn keeps the key it had. Attn keeps the
+key in your home machine's keychain when it finds one, and in attn's database
+otherwise. The row and settings, on the home and on outposts, show only where
+it is: `set (keychain)` or `set (attn database)`.
 
 ## Watch the supervisor
 
@@ -57,7 +60,8 @@ placeholder works, because Attn ignores the one a request carries.
 The API has no authentication, so Attn serves it only on a loopback address.
 Attn keeps no log of the requests it serves.
 
-`attn settings get brout.state` says whether the API is up:
+The row in **Settings → Experimental**, and
+`attn settings get brout.state`, say whether the API is up on your machine:
 
 - `serving 127.0.0.1:7979` on the home, and
   `serving 127.0.0.1:7979, forwarding to <home>` on an outpost.
@@ -68,9 +72,10 @@ Attn keeps no log of the requests it serves.
 
 ## Manage the key and the address
 
-- To stop every call to TypeSafe, clear the key:
-  `attn settings set brout.typesafe_key ""`. The supervisor then uses your
-  harness's model alone, and the API stops serving on every machine.
+- To stop every call to TypeSafe, clear the key: press **Clear** beside the
+  key's field, or run `attn settings set brout.typesafe_key ""`. The
+  supervisor then uses your harness's model alone, and the API stops serving
+  on every machine.
 - When a brout you run already holds port 7979, set `brout.listen` to
   another loopback address and port, such as `127.0.0.1:7980`, or to `off`.
   An empty `brout.listen` goes back to `127.0.0.1:7979`. `brout.listen` is

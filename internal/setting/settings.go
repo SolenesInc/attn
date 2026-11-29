@@ -61,12 +61,12 @@ var (
 	})
 	AttentionSupervisor = feature("attention_supervisor", "Let the attention supervisor look after agents that stopped quietly or wait on a background task: it opens the turn of one that still needs the user, and first asks the agent, or a delegate's dispatcher, in their inbox when they can settle it. When its rules cannot decide, it asks a small model on your harness account, or TypeSafe when brout.typesafe_key is set. Off, only its rules decide and no model is asked: true or false. Experimental; off by default.", Info{
 		Name:    "Attention supervisor",
-		Summary: "Open the turn of an agent that stopped quietly but holds a result or waits on something that will never come, after asking the agent or its dispatcher first. When its rules cannot decide, it asks a small model on your harness account.",
+		Summary: "Open the turn of an agent that stopped quietly but holds a result or waits on something that will never come, after asking the agent or its dispatcher first. When its rules cannot decide, it asks TypeSafe once you give it a key, and otherwise a small model on your harness account.",
 		Group:   Agents,
 		Applies: Now,
 		Stage:   Experimental,
 		Since:   "2026-11-28",
-		Search:  "attention supervisor verdict queue quiet stop open turn judge",
+		Search:  "attention supervisor verdict queue quiet stop open turn judge brout typesafe key",
 	})
 	ViewsEnabled = feature("views_enabled", "Make Home a desktop at the top of the desktops, let a tile show one of attn's views, such as Sessions or Pull requests, on any desktop, and draw a markdown file written in the view language part by part: true or false. Experimental; off by default.", Info{
 		Name:    "Views",

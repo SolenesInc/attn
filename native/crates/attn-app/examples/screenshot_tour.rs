@@ -4628,6 +4628,77 @@ fn settings_updates(dark: bool) {
     );
 }
 
+/// The TypeSafe key's row under the attention supervisor in Settings → Experimental: with no
+/// key, with a key TypeSafe refused, and with a key set in the keychain and brout's API serving.
+fn settings_brout(dark: bool) {
+    const REFUSED: &str = "ts-typo-0000";
+    let home = |daemon: &Daemon| {
+        daemon.on("set_setting", |r: &Request| {
+            let request_id = r["request_id"].as_str().map(str::to_owned);
+            if r["value"] == REFUSED {
+                return vec![message(attn_protocol::SettingsUpdatedMessage {
+                    request_id,
+                    changed_key: Some("brout.typesafe_key".into()),
+                    success: Some(false),
+                    error: Some(
+                        "TypeSafe refused the key: 401 Unauthorized: invalid API key".into(),
+                    ),
+                    ..attn_protocol::SettingsUpdatedMessage::new()
+                })];
+            }
+            let mut settings = settings(true).unwrap_or_default();
+            settings.extend([
+                ("attention_supervisor".to_owned(), "true".to_owned()),
+                ("brout.typesafe_key".to_owned(), "set (keychain)".to_owned()),
+                (
+                    "brout.state".to_owned(),
+                    "serving 127.0.0.1:7979".to_owned(),
+                ),
+            ]);
+            vec![
+                message(attn_protocol::SettingsUpdatedMessage {
+                    request_id,
+                    changed_key: Some("brout.typesafe_key".into()),
+                    success: Some(true),
+                    ..attn_protocol::SettingsUpdatedMessage::new()
+                }),
+                message(attn_protocol::SettingsUpdatedMessage {
+                    settings: Some(settings),
+                    ..attn_protocol::SettingsUpdatedMessage::new()
+                }),
+            ]
+        });
+    };
+    let mut world = settings_world(
+        dark,
+        "experimental",
+        "brout",
+        &[
+            ("attention_supervisor", "true"),
+            ("brout.state", "off: brout.typesafe_key is empty"),
+        ],
+        |_| {},
+        home,
+    );
+    let field = "settings.setting.brout.typesafe_key";
+    world.gesture(|app| {
+        app.update(|_, tx| tx.scroll_into_view_in("settings.body", "settings.brout"))
+    });
+    snap(&mut world, "settings-brout-no-key", dark);
+    for (typed, name) in [
+        (REFUSED, "settings-brout-refused"),
+        ("ts-live-4f7a9c2e", "settings-brout-serving"),
+    ] {
+        click(&mut world, Target::key(field));
+        world.gesture(|app| app.type_text(typed));
+        tap(&mut world, Key::Enter);
+        world.gesture(|app| {
+            app.update(|_, tx| tx.scroll_into_view_in("settings.body", "settings.brout"))
+        });
+        snap(&mut world, name, dark);
+    }
+}
+
 /// The daemon's refusal of every setting write, as a long one echoing a path it could not make.
 const LONG_REFUSAL: &str = "cannot create directory /Users/someone/プロジェクト/社内プラットフォーム/InternationalEngineeringObservability/ワークツリー: permission denied";
 
@@ -10084,6 +10155,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("profile_switcher", || profile_switcher(dark));
         scene("whats_new", || whats_new(dark, 0, "whats-new"));
         scene("whats_new", || whats_new(dark, 1, "whats-new-more-colors"));
+        scene("settings_brout", || settings_brout(dark));
         scene("settings_analytics", || settings_analytics(dark));
         scene("settings_analytics_populated", || {
             settings_analytics_populated(dark, false)

@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 mod agents;
 pub(super) mod analytics;
 mod background;
+mod brout;
 mod bus;
 mod delegation;
 mod desktop;

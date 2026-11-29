@@ -74,9 +74,10 @@ impl<'a> Machines<'a> {
 }
 
 /// The settings about the machine the app runs on, which that machine's own daemon keeps.
-const OWN_SETTINGS: [&str; 2] = [
+const OWN_SETTINGS: [&str; 3] = [
     crate::quick_capture::shortcut::SETTING,
     crate::settings::EDITOR,
+    crate::settings::BROUT_STATE,
 ];
 
 /// The daemon that keeps `key` for this app: its own machine's for a setting about that

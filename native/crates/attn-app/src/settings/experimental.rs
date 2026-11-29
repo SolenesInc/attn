@@ -4,6 +4,7 @@ use attn_protocol::go_values::{FEATURES, Feature};
 use attn_ui::Tokens;
 use attn_ui::blocks::{Block, Section, SettingRow};
 
+use super::brout;
 use super::controls::{feature_note, feature_switch};
 use crate::{State, setting};
 
@@ -32,7 +33,13 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
                 .count();
             Section::new(format!("settings.feature-group.{group}"), group)
                 .aside(format!("{on} of {} on", features.len()))
-                .push_all(features.into_iter().map(|feature| flag(state, feature, t)))
+                .push_all(features.into_iter().flat_map(|feature| {
+                    let below = match feature.key {
+                        "attention_supervisor" => brout::blocks(state, t),
+                        _ => Vec::new(),
+                    };
+                    std::iter::once(flag(state, feature, t)).chain(below)
+                }))
                 .build(t)
         })
         .collect()
