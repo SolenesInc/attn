@@ -1,0 +1,3 @@
+The daemon no longer drops an app that is still reading because it answered the app's queued commands faster than the app took the answers. Each app's message pump now takes the next command only while at most half of that app's 256-slot control queue is in use, so the app's own answers can't fill it. An app that stops reading is still dropped, by the 10 s write timeout. The pump waits only when the app is far behind, so keystrokes still reach a terminal during an output flood.
+
+Trade-off: replies sent from goroutines off the pump (`d.life.Go` handlers, outpost terminal order) aren't held back. Filling the queue that way would take more than 128 async requests in flight from one app.
