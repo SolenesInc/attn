@@ -49,6 +49,7 @@ const (
 	pairingsLimit  = 100
 	newHomesLimit  = 100
 	pushToken      = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+	fcmToken       = "dQw4w9WgXcQ:APA91bHun4MxP5egoKMwt2KZFBaFUH-1RYqx6xwPqXm2BpGb1Ojt4yH0nSQ_xgl3vA9eLmnT6rKcVdJwYhZp8uFs2NkRb7QeWiTo5aCyDgXz3MlUjHnS"
 )
 
 // replyWait is a tripwire for a Cloud Relay that never answers. A local Cloud Relay answers in milliseconds.
@@ -1011,6 +1012,13 @@ func tokenBody(homeID string, device key, environment, token string) map[string]
 	}
 }
 
+func fcmTokenBody(homeID string, device key, token string) map[string]string {
+	return map[string]string{
+		"device_sign_pub": device.pub, "platform": "fcm", "token": token,
+		"sig": device.sign([]byte("attn-cloud/v1 push-token\n" + homeID + "\n" + device.pub + "\nfcm\n" + token)),
+	}
+}
+
 func (r cloudRelay) pushTokens(t *testing.T) {
 	h := r.newHome(t)
 	path := "/v1/homes/" + h.id + "/push-token"
@@ -1037,8 +1045,21 @@ func (r cloudRelay) pushTokens(t *testing.T) {
 	r.request(t, http.MethodPost, path, nil, tokenBody(h.id, phone, "sandbox", "NOT HEX")).refusedWith(t, http.StatusBadRequest, "bad_request")
 	r.request(t, http.MethodPost, path, nil, tokenBody(h.id, phone, "sandbox", "aabb")).refusedWith(t, http.StatusBadRequest, "bad_request")
 	wrongPlatform := tokenBody(h.id, phone, "sandbox", pushToken)
-	wrongPlatform["platform"] = "fcm"
+	wrongPlatform["platform"] = "webpush"
 	r.request(t, http.MethodPost, path, nil, wrongPlatform).refusedWith(t, http.StatusBadRequest, "bad_request")
+
+	if got := r.request(t, http.MethodPost, path, nil, fcmTokenBody(h.id, phone, fcmToken)); got.status != http.StatusOK || strings.TrimSpace(string(got.body)) != "{}" {
+		t.Fatalf("registering an fcm token: %d %s, want 200 {}", got.status, got.body)
+	}
+	withEnvironment := fcmTokenBody(h.id, phone, fcmToken)
+	withEnvironment["environment"] = "production"
+	r.request(t, http.MethodPost, path, nil, withEnvironment).refusedWith(t, http.StatusBadRequest, "bad_request")
+	signedAsApns := fcmTokenBody(h.id, phone, fcmToken)
+	signedAsApns["sig"] = phone.sign([]byte("attn-cloud/v1 push-token\n" + h.id + "\n" + phone.pub + "\nproduction\n" + fcmToken))
+	r.request(t, http.MethodPost, path, nil, signedAsApns).refusedWith(t, http.StatusUnauthorized, "bad_signature")
+	r.request(t, http.MethodPost, path, nil, fcmTokenBody(h.id, phone, "not an fcm token, it has spaces")).refusedWith(t, http.StatusBadRequest, "bad_request")
+	r.request(t, http.MethodPost, path, nil, fcmTokenBody(h.id, phone, "tooShort:APA91b")).refusedWith(t, http.StatusBadRequest, "bad_request")
+	r.request(t, http.MethodPost, path, nil, fcmTokenBody(h.id, phone, strings.Repeat("a", 4097))).refusedWith(t, http.StatusBadRequest, "bad_request")
 
 	unknown := strings.Repeat("a", 26)
 	r.request(t, http.MethodPost, "/v1/homes/"+unknown+"/push-token", nil, tokenBody(unknown, phone, "sandbox", pushToken)).refusedWith(t, http.StatusNotFound, "unknown_home")
@@ -1072,6 +1093,15 @@ func (r cloudRelay) pushFrames(t *testing.T) {
 	got := r.request(t, http.MethodPost, "/v1/homes/"+h.id+"/push-token", nil, tokenBody(h.id, phone, "sandbox", pushToken))
 	if got.status != http.StatusOK {
 		t.Fatalf("registering a token: %d %s", got.status, got.body)
+	}
+	h.applyList()
+	h.applyList(phone)
+	send(phone, "AQ", "c")
+	h.expectError("push_no_token")
+
+	got = r.request(t, http.MethodPost, "/v1/homes/"+h.id+"/push-token", nil, fcmTokenBody(h.id, phone, fcmToken))
+	if got.status != http.StatusOK {
+		t.Fatalf("registering an fcm token: %d %s", got.status, got.body)
 	}
 	h.applyList()
 	h.applyList(phone)

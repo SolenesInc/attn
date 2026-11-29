@@ -19,6 +19,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -622,11 +623,11 @@ func (r *fakeCloudRelay) registerPushToken(w http.ResponseWriter, req *http.Requ
 		return
 	}
 	var body struct {
-		DeviceSignPub string `json:"device_sign_pub"`
-		Platform      string `json:"platform"`
-		Environment   string `json:"environment"`
-		Token         string `json:"token"`
-		Sig           string `json:"sig"`
+		DeviceSignPub string  `json:"device_sign_pub"`
+		Platform      string  `json:"platform"`
+		Environment   *string `json:"environment"`
+		Token         string  `json:"token"`
+		Sig           string  `json:"sig"`
 	}
 	if json.NewDecoder(req.Body).Decode(&body) != nil {
 		cloudRefusal(w, 400, "bad_request", "body must be JSON: {device_sign_pub, platform, environment, token, sig}")
@@ -637,25 +638,13 @@ func (r *fakeCloudRelay) registerPushToken(w http.ResponseWriter, req *http.Requ
 		cloudRefusal(w, 400, "bad_request", "device_sign_pub must be a 32-byte Ed25519 key, base64url")
 		return
 	}
-	if body.Platform != "apns" {
-		cloudRefusal(w, 400, "bad_request", fmt.Sprintf("platform must be \"apns\"; got %q", body.Platform))
-		return
-	}
-	if body.Environment != "sandbox" && body.Environment != "production" {
-		cloudRefusal(w, 400, "bad_request", fmt.Sprintf("environment must be sandbox or production; got %q", body.Environment))
-		return
-	}
-	token, err := hex.DecodeString(body.Token)
-	if err != nil || body.Token != strings.ToLower(body.Token) {
-		cloudRefusal(w, 400, "bad_request", "token must be lowercase hex with an even number of digits")
-		return
-	}
-	if len(token) < 16 || len(token) > 200 {
-		cloudRefusal(w, 400, "bad_request", fmt.Sprintf("token must be 16 to 200 bytes; got %d", len(token)))
+	service, refusal := pushService(body.Platform, body.Environment, body.Token)
+	if refusal != "" {
+		cloudRefusal(w, 400, "bad_request", refusal)
 		return
 	}
 	sig, err := base64.RawURLEncoding.DecodeString(body.Sig)
-	message := "attn-cloud/v1 push-token\n" + id + "\n" + body.DeviceSignPub + "\n" + body.Environment + "\n" + body.Token
+	message := "attn-cloud/v1 push-token\n" + id + "\n" + body.DeviceSignPub + "\n" + service + "\n" + body.Token
 	if err != nil || !ed25519.Verify(pub, []byte(message), sig) {
 		cloudRefusal(w, 401, "bad_signature", "sig does not verify against device_sign_pub")
 		return
@@ -675,6 +664,36 @@ func (r *fakeCloudRelay) registerPushToken(w http.ResponseWriter, req *http.Requ
 	w.Header().Set("content-type", "application/json")
 	w.Write([]byte("{}"))
 }
+
+// pushService is the push service a token registration names, as its signature covers it: the APNs environment, or fcm.
+func pushService(platform string, environment *string, token string) (string, string) {
+	switch platform {
+	case "apns":
+		if environment == nil || (*environment != "sandbox" && *environment != "production") {
+			return "", "environment must be sandbox or production"
+		}
+		bytes, err := hex.DecodeString(token)
+		if err != nil || token != strings.ToLower(token) {
+			return "", "token must be lowercase hex with an even number of digits"
+		}
+		if len(bytes) < 16 || len(bytes) > 200 {
+			return "", fmt.Sprintf("token must be 16 to 200 bytes; got %d", len(bytes))
+		}
+		return *environment, ""
+	case "fcm":
+		if environment != nil {
+			return "", "an fcm token has no environment"
+		}
+		if len(token) < 32 || len(token) > 4096 || !fcmTokenPattern.MatchString(token) {
+			return "", "token must be 32 to 4096 characters of A-Z a-z 0-9 - _ :"
+		}
+		return "fcm", ""
+	default:
+		return "", fmt.Sprintf("platform must be \"apns\" or \"fcm\"; got %q", platform)
+	}
+}
+
+var fcmTokenPattern = regexp.MustCompile(`^[A-Za-z0-9_:-]+$`)
 
 // awaitAllowed returns once the home's allowlist holds the device, which is when a real phone's retried token registration succeeds.
 func (r *fakeCloudRelay) awaitAllowed(ctx context.Context, homeID, signPub string) error {

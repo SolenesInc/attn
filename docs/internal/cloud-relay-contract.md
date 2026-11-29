@@ -261,19 +261,19 @@ Non-fatal. The socket stays open. `code` values:
 | `bad_push`          | a malformed `push` frame; the message names the field                                                         |
 | `push_refused`      | the `push` frame's device is not on the allowlist                                                             |
 | `push_no_token`     | the device has no push token registered                                                                       |
-| `push_unconfigured` | this Cloud Relay has no APNs credentials                                                                            |
-| `push_too_large`    | the APNs payload would be over APNs's 4096-byte limit; nothing was sent                                       |
-| `push_failed`       | APNs refused the notification or could not be reached; the message carries APNs's status and reason           |
+| `push_unconfigured` | this Cloud Relay has no credentials for the device's push service                                             |
+| `push_too_large`    | the payload would be over the push service's 4096-byte limit; nothing was sent                                |
+| `push_failed`       | the push service refused the notification or could not be reached; the message carries its status and reason |
 | `unsupported_type`  | the Cloud Relay does not accept this frame type from this side; a newer client talking to an older Cloud Relay may see it |
 | `text_frame`        | a text frame other than `ping`                                                                                |
 
 ## Push notifications
 
-The home sends a paired phone a notification while the app is closed, such as "an agent is waiting". The home encrypts the content to the device's key; the Cloud Relay forwards the ciphertext to the Apple Push Notification service (APNs), and the phone's notification service extension decrypts it. The Cloud Relay never sees the content.
+The home sends a paired phone a notification while the app is closed, such as "an agent is waiting". The home encrypts the content to the device's key; the Cloud Relay forwards the ciphertext to the device's push service, the Apple Push Notification service (APNs) for an iPhone or Firebase Cloud Messaging (FCM) for Android, and the phone decrypts it. The Cloud Relay never sees the content, and the home does not know which push service a device uses.
 
 ### Registering a push token
 
-A device on the home's allowlist registers its APNs device token:
+A device on the home's allowlist registers its push token:
 
 ```
 POST /v1/homes/{home_id}/push-token
@@ -288,17 +288,22 @@ content-type: application/json
 }
 ```
 
-`platform` is `apns`. `environment` is `sandbox` or `production`, the APNs environment the app was built for. `token` is lowercase hex of 16 to 200 bytes; APNs tokens are 32 bytes today. `sig` is the device's signature, with `device_sign_pub`'s key, over the UTF-8 bytes of:
+`platform` is `apns` or `fcm`.
+
+- `apns`: `environment` is `sandbox` or `production`, the APNs environment the app was built for. `token` is lowercase hex of 16 to 200 bytes; APNs tokens are 32 bytes today.
+- `fcm`: there is no `environment`, and a body that has one is refused. `token` is the FCM registration token: 32 to 4096 characters from `A-Z a-z 0-9 - _ :`.
+
+`sig` is the device's signature, with `device_sign_pub`'s key, over the UTF-8 bytes of:
 
 ```
-attn-cloud/v1 push-token\n<home_id>\n<device_sign_pub>\n<environment>\n<token>
+attn-cloud/v1 push-token\n<home_id>\n<device_sign_pub>\n<service>\n<token>
 ```
 
-where `<device_sign_pub>` is the same base64url string as in the body.
+where `<device_sign_pub>` is the same base64url string as in the body, and `<service>` is the `environment` for `apns` and `fcm` for `fcm`, so the signature covers the push service as well as the token.
 
 Response `200`: `{}`. A device with no allowlist entry gets `403 device_not_allowed`, even inside a pairing window, so a phone registers after its pairing completes and the home has sent the allowlist that includes it.
 
-The Cloud Relay keeps one token per device and replaces it on every registration, so a device registers again whenever iOS hands it a new token, and retries freely. A token is deleted when the allowlist drops its device, and when APNs reports it dead (below).
+The Cloud Relay keeps one token per device, on either platform, and replaces it on every registration, so a device registers again whenever its push service hands it a new token, and retries freely. A token is deleted when the allowlist drops its device, and when its push service reports it dead (below).
 
 ### `push`
 
@@ -308,9 +313,9 @@ The home sends a `push` frame with `conn_id` `0`:
 { "device": "<device_sign_pub>", "ciphertext": "<base64url>", "collapse_id": "session-1" }
 ```
 
-`ciphertext` is opaque, non-empty base64url without padding. `collapse_id` is 1 to 64 bytes; APNs shows only the newest notification with a given id. The device does not need to be connected.
+`ciphertext` is opaque, non-empty base64url without padding. `collapse_id` is 1 to 64 bytes; the phone shows only the newest notification with a given id. The device does not need to be connected.
 
-The Cloud Relay sends APNs, in the environment the device registered, a notification with topic `codes.attn.mobile`, the `collapse_id` as its collapse id, and this payload:
+For an `apns` token, the Cloud Relay sends APNs, in the environment the device registered, a notification with topic `codes.attn.mobile`, the `collapse_id` as its collapse id, and this payload:
 
 ```json
 {"aps":{"alert":{"title":"attn","body":"An agent is waiting"},"mutable-content":1,"sound":"default"},"attn":"<ciphertext>"}
@@ -318,7 +323,15 @@ The Cloud Relay sends APNs, in the environment the device registered, a notifica
 
 The phone's extension replaces the alert with the decrypted content; the alert in the payload is what the phone shows when it cannot decrypt. The payload with the ciphertext must fit in APNs's 4096 bytes, which leaves 3985 characters of base64url: 2988 bytes of ciphertext.
 
-A delivered `push` gets no answer. A refused one gets an `error` frame naming the device: `bad_push`, `push_refused`, `push_no_token`, `push_unconfigured`, `push_too_large` or `push_failed`. When APNs answers `410`, or `400` with the reason `BadDeviceToken` or `DeviceTokenNotForTopic`, the Cloud Relay also deletes the device's token, and later pushes get `push_no_token` until the device registers again.
+For an `fcm` token, the Cloud Relay sends FCM's HTTP v1 API, for the Firebase project its credentials name, a data message with Android priority `HIGH` and the `collapse_id` as its collapse key:
+
+```json
+{"message":{"token":"<token>","data":{"attn":"<ciphertext>"},"android":{"priority":"HIGH","collapse_key":"<collapse_id>"}}}
+```
+
+The message has no notification part, so the app runs and shows the decrypted content itself, tagged with the collapse key, or "An agent is waiting" when it cannot decrypt. FCM counts the data's keys and values against its 4096 bytes, which leaves the same 2988 bytes of ciphertext.
+
+A delivered `push` gets no answer. A refused one gets an `error` frame naming the device: `bad_push`, `push_refused`, `push_no_token`, `push_unconfigured`, `push_too_large` or `push_failed`. The Cloud Relay also deletes the device's token, and later pushes get `push_no_token` until the device registers again, when APNs answers `410`, or `400` with the reason `BadDeviceToken` or `DeviceTokenNotForTopic`, and when FCM answers with the error code `UNREGISTERED` or `SENDER_ID_MISMATCH`.
 
 ## Heartbeats and presence
 
@@ -362,3 +375,4 @@ Additions to version 1:
 - HTTP `429 registration_limited` on `POST /v1/homes`.
 - A Cloud Relay deletes itself after 180 days with no home connection, closing its sockets with `4410`.
 - Relay tokens: `pairings` in the allowlist, and a 96-byte `auth` payload on a device socket.
+- Push token platform `fcm`, delivered through Firebase Cloud Messaging.
