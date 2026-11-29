@@ -1,0 +1,1 @@
+`attn state explain` now says why TypeSafe gave no answer when the supervisor's latest verdict fell back to the headless call. It prints a line such as `after TypeSafe fell back (rejected): typesafe/jev-latest answered 400: …`, carried by new optional `fallback` and `fallback_reason` fields on `SessionAttention`. The tile's attention chip is unchanged.
