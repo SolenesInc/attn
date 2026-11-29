@@ -14,12 +14,15 @@ import (
 	"github.com/victorarias/attn/internal/selfupdate"
 	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/stepclock"
+	"github.com/victorarias/attn/internal/store"
 )
 
 const (
-	releaseCheckTimer    stepclock.Name = "daemon-release-check"
+	ReleaseCheckTimer    stepclock.Name = "daemon-release-check"
 	releaseCheckInterval                = 6 * time.Hour
 	releaseLookupTimeout                = 30 * time.Second
+
+	notificationKindReleaseAvailable = "update_available"
 )
 
 type releaseAvailability struct {
@@ -31,7 +34,7 @@ type releaseAvailability struct {
 
 func (d *Daemon) runReleaseCheckLoop() {
 	d.checkLatestRelease()
-	d.every(releaseCheckTimer, releaseCheckInterval, d.checkLatestRelease)
+	d.every(ReleaseCheckTimer, releaseCheckInterval, d.checkLatestRelease)
 }
 
 func (d *Daemon) checkLatestRelease() {
@@ -53,11 +56,59 @@ func (d *Daemon) checkLatestRelease() {
 			r.available = latest
 		}
 	}
+	available := r.available.Version
 	r.mu.Unlock()
 	if err != nil {
 		d.logf("release check: %v", err)
 	}
+	d.offerRelease(available)
 	d.publishFact(FactSettingChanged, setting.UpdateAvailableVersion.Key, nil)
+}
+
+func (d *Daemon) offerRelease(offered string) {
+	existing, err := d.store.ListNotifications("")
+	if err != nil {
+		d.logf("release offer: list notifications: %v", err)
+		return
+	}
+	for _, n := range existing {
+		reached := !selfupdate.IsNewer(buildinfo.Version, n.SourceID)
+		replaced := offered != "" && selfupdate.IsNewer(n.SourceID, offered)
+		if n.Kind != notificationKindReleaseAvailable || !(reached || replaced) {
+			continue
+		}
+		resolved, err := d.store.ResolveNotification(n.ID, time.Now())
+		if err != nil {
+			d.logf("release offer: resolve the %s offer: %v", n.SourceID, err)
+			continue
+		}
+		if resolved {
+			d.publishFact(FactNotificationRead, n.ID, nil)
+		}
+	}
+	if offered == "" {
+		return
+	}
+	impact := "Update installs attn " + offered + " and restarts attn. Your agents keep running."
+	record, created, err := d.store.EnsureNotification(store.NotificationRecord{
+		ID:         notificationKindReleaseAvailable + ":" + offered,
+		Kind:       notificationKindReleaseAvailable,
+		Severity:   store.NotificationInfo,
+		Title:      "attn " + offered + " is available",
+		Body:       impact,
+		Trigger:    "attn's release check found " + offered + ", newer than the installed " + buildinfo.Version + ".",
+		Impact:     impact,
+		Actions:    []store.NotificationAction{{Kind: notificationActionUpdate, Label: "Update"}},
+		SourceKind: "update",
+		SourceID:   offered,
+	}, time.Now())
+	if err != nil {
+		d.logf("release offer: offer %s: %v", offered, err)
+		return
+	}
+	if created {
+		d.publishFact(FactNotificationCreated, record.ID, nil)
+	}
 }
 
 func (d *Daemon) install() selfupdate.Install {

@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use attn_protocol::{
-    InitialStateMessage, StartUpdateResultMessage, UpdateChangedMessage, UpdateOutpostProgress,
-    UpdateRun,
+    InitialStateMessage, SettingsUpdatedMessage, StartUpdateResultMessage, UpdateChangedMessage,
+    UpdateOutpostProgress, UpdateRun,
 };
 use attn_testkit::{Daemon, Target, World, message};
 
@@ -74,7 +74,7 @@ fn update_attn_starts_one_run_and_offers_again_only_once_the_run_ends() {
     daemon.on("start_update", |_| ());
     let mut world = World::start(daemon);
     on_updates(&mut world);
-    assert_eq!(action(&world), Some(("Update attn".into(), false)));
+    assert_eq!(action(&world), Some(("Update to 0.14.0".into(), false)));
 
     click(&mut world, "settings.updates.start");
     assert_eq!(world.daemon.sent_of("start_update").len(), 1);
@@ -91,7 +91,31 @@ fn update_attn_starts_one_run_and_offers_again_only_once_the_run_ends() {
         ..UpdateChangedMessage::new()
     });
     world.settle();
+    assert_eq!(action(&world), Some(("Update to 0.14.0".into(), false)));
+}
+
+#[test]
+fn update_attn_names_the_available_release_and_only_while_one_is() {
+    let (daemon, _) = accepting(RELEASE_APP);
+    let mut world = World::start(daemon);
+    on_updates(&mut world);
+    assert_eq!(action(&world), Some(("Update to 0.14.0".into(), false)));
+
+    world.daemon.emit(SettingsUpdatedMessage {
+        settings: Some(
+            RELEASE_APP
+                .iter()
+                .map(|(k, v)| match *k {
+                    "update_available_version" => ((*k).into(), String::new()),
+                    _ => ((*k).into(), (*v).into()),
+                })
+                .collect(),
+        ),
+        ..SettingsUpdatedMessage::new()
+    });
+    world.settle();
     assert_eq!(action(&world), Some(("Update attn".into(), false)));
+    assert!(world.runtime_is_at_rest());
 }
 
 #[test]

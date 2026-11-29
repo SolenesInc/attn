@@ -190,19 +190,20 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
     }
     if updatable(settings) {
         let running = running(state);
+        let label = match settings.get("update_available_version") {
+            _ if running => "Updating…".to_owned(),
+            Some(version) if !version.is_empty() => format!("Update to {version}"),
+            _ => "Update attn".to_owned(),
+        };
         page.push(
             Actions::new("settings.updates.actions")
                 .push(
-                    Button::new(if running {
-                        "Updating…"
-                    } else {
-                        "Update attn"
-                    })
-                    .look(Look::Primary)
-                    .disabled(running)
-                    .on_press_tx(start)
-                    .build(t)
-                    .key("settings.updates.start"),
+                    Button::new(label)
+                        .look(Look::Primary)
+                        .disabled(running)
+                        .on_press_tx(start)
+                        .build(t)
+                        .key("settings.updates.start"),
                 )
                 .build(),
         );

@@ -4610,7 +4610,7 @@ fn settings_phones(dark: bool) {
     );
 }
 
-/// A release app with a newer release out, and its Update attn.
+/// A release app with a newer release out, and its Update to 0.14.0.
 fn settings_updates(dark: bool) {
     settings_section(
         dark,
