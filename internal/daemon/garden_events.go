@@ -354,6 +354,9 @@ func (r gardenEventRoles) ResolveSeedRole(seedID string, role events.Role) ([]st
 		if !exists {
 			return nil, nil
 		}
+		if r.parties.waiting(seed) {
+			return []string{who.ToTenderOf(seed.ID).String()}, nil
+		}
 		if _, member := seed.Tender.Member(); member {
 			member, found, err := r.daemon.seedTenderMember(seed)
 			if err != nil {
@@ -365,7 +368,7 @@ func (r gardenEventRoles) ResolveSeedRole(seedID string, role events.Role) ([]st
 			return []string{who.Member(member.Key).Address().String()}, nil
 		}
 		sessionID, err := r.daemon.gardenTenderSession(seed)
-		if err != nil || sessionID == "" && !r.parties.waiting(seed) {
+		if err != nil || sessionID == "" {
 			return nil, err
 		}
 		return []string{who.ToTenderOf(seed.ID).String()}, nil
@@ -457,7 +460,10 @@ func (r gardenEventRoles) SessionReads(sessionID protocol.SessionID, recipient s
 	}
 	if seedID, mailbox := address.TenderOf(); mailbox {
 		seed, known := r.subscriptions.plots.Seed(seedID)
-		return known && seed.Tender == who.Session(sessionID)
+		if !known {
+			return false
+		}
+		address = seed.Tender.Address()
 	}
 	return slices.Contains(r.daemon.inboxRoleAddresses(sessionID), address)
 }
