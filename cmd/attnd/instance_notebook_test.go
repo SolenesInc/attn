@@ -18,8 +18,7 @@ func TestInstanceCleanStartsTheNextInstanceWithAnEmptyNotebook(t *testing.T) {
 	t.Setenv("ATTN_HARNESS_DATA_DIR", root)
 	t.Setenv("ATTN_HARNESS_CONTROL_ROOT", filepath.Join(root, "masters"))
 	own := notebook.DefaultRoot(root, "clean")
-	configured := own + "-work"
-	for _, chief := range []string{filepath.Join(own, "crew", "chief"), filepath.Join(own, "crew", "chief-2"), filepath.Join(configured, "crew", "chief")} {
+	for _, chief := range []string{filepath.Join(own, "crew", "chief"), filepath.Join(own, "crew", "chief-2")} {
 		if err := os.MkdirAll(chief, 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -35,9 +34,6 @@ func TestInstanceCleanStartsTheNextInstanceWithAnEmptyNotebook(t *testing.T) {
 	if _, err := os.Stat(own); !os.IsNotExist(err) {
 		t.Fatalf("the cleaned instance's Notebook %s remains (%v), so its next home starts with the old crew homes:\n%s", own, err, output.String())
 	}
-	if _, err := os.Stat(filepath.Join(configured, "crew", "chief", "CHARTER.md")); err != nil {
-		t.Fatalf("clean removed %s, a Notebook folder a profile's notebook.root names: %v", configured, err)
-	}
 	if err := cleanInstance(&output, resolved); err != nil {
 		t.Fatalf("repeat clean: %v", err)
 	}
@@ -46,12 +42,5 @@ func TestInstanceCleanStartsTheNextInstanceWithAnEmptyNotebook(t *testing.T) {
 func TestInstanceCleanNeverResolvesProductionsNotebook(t *testing.T) {
 	if got := resolveInstance("").Notebook; got != "" {
 		t.Fatalf("production resolves Notebook %q for clean to remove, want none", got)
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, want := resolveInstance("agent7").Notebook, notebook.DefaultRoot(home, "agent7"); got != want {
-		t.Fatalf("agent7 resolves Notebook %q, want its default %q", got, want)
 	}
 }

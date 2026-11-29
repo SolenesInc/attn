@@ -145,7 +145,7 @@ doesn't say what the feature needs, fix the file.
 
 After you fix drive-attn's scripts, drive the affected features again to
 prove the fix. When all driving is done, run `clean.sh <name>` for each
-instance you started, then delete `~/attn-notebook-<name>` if it exists.
+instance you started.
 
 ### 5. Sort the findings
 
