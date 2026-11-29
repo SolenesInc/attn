@@ -77,7 +77,7 @@ func (h codexHarness) askSessionInstructions(ctx context.Context, target protoco
 	}
 	fingerprint := "sha256:" + hash(raw)
 
-	first, err := h.runInstructionsModel(ctx, ModelRequest{Question: question, Conversation: turns, Effort: lowEffort})
+	first, err := h.runInstructionsModel(ctx, target, ModelRequest{Question: question, Conversation: turns, Effort: lowEffort})
 	if err != nil && !errors.Is(err, ErrInvalidResponse) {
 		return nil, &Error{Code: "model_unavailable", Message: "The session-instructions model is unavailable"}
 	}
@@ -89,7 +89,7 @@ func (h codexHarness) askSessionInstructions(ctx context.Context, target protoco
 		return resultFromCandidate(first, target, path, fingerprint, lowEffort, turns), nil
 	}
 
-	retry, err := h.runInstructionsModel(ctx, ModelRequest{
+	retry, err := h.runInstructionsModel(ctx, target, ModelRequest{
 		Question:                 question,
 		Conversation:             turns,
 		Effort:                   mediumEffort,
@@ -111,11 +111,12 @@ func (h codexHarness) askSessionInstructions(ctx context.Context, target protoco
 	return resultFromCandidate(retry, target, path, fingerprint, mediumEffort, turns), nil
 }
 
-func (h codexHarness) runInstructionsModel(ctx context.Context, request ModelRequest) (ModelAnswer, error) {
-	if h.host.HeadlessRefused("session_instructions") {
-		return ModelAnswer{}, headless.Refusal("session_instructions")
+func (h codexHarness) runInstructionsModel(ctx context.Context, target protocol.SessionID, request ModelRequest) (ModelAnswer, error) {
+	call, err := h.host.Headless(string(headless.TaskSessionInstructions), h.Facts().ID, target)
+	if err != nil {
+		return ModelAnswer{}, err
 	}
-	result, err := h.Run(ctx, harness.OneShotRequest{
+	result, err := call.Run(ctx, harness.OneShotRequest{
 		Model:  ModelName,
 		Effort: request.Effort,
 		Input:  Prompt(request),

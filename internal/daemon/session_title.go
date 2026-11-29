@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/headless"
 	"github.com/victorarias/attn/internal/prompts"
 
 	"github.com/victorarias/attn/internal/jobs"
@@ -105,7 +106,7 @@ func (d *Daemon) execSessionTitle(ctx context.Context, session *protocol.Session
 	if providerAgent == "" {
 		return "", fmt.Errorf("no title provider available for agent %q", session.Agent)
 	}
-	return d.execSessionTitleHeadless(ctx, providerAgent, d.sessionTitleModel(ctx, providerAgent), conversation)
+	return d.execSessionTitleHeadless(ctx, session.ID, providerAgent, d.sessionTitleModel(ctx, providerAgent), conversation)
 }
 
 func (d *Daemon) titleProviderAgent(sessionAgent string) string {
@@ -119,15 +120,15 @@ func (d *Daemon) titleProviderAgent(sessionAgent string) string {
 			continue
 		}
 		seen[name] = struct{}{}
-		if _, err := d.oneShot(name); err == nil {
+		if d.answersOneShot(name) {
 			return name
 		}
 	}
 	return ""
 }
 
-func (d *Daemon) execSessionTitleHeadless(ctx context.Context, agent, model, conversation string) (string, error) {
-	oneShot, err := d.oneShot(agent)
+func (d *Daemon) execSessionTitleHeadless(ctx context.Context, session protocol.SessionID, agent, model, conversation string) (string, error) {
+	call, err := d.headless(headless.TaskSessionTitle, agent, session)
 	if err != nil {
 		return "", err
 	}
@@ -139,7 +140,7 @@ func (d *Daemon) execSessionTitleHeadless(ctx context.Context, agent, model, con
 		Bound:  harness.Bound{MaxTurns: 2, MaxCostUSD: "0.05"},
 	}
 
-	result, err := oneShot.Run(ctx, request)
+	result, err := call.Run(ctx, request)
 	if err != nil {
 		return "", jobs.WithDiagnostic(fmt.Errorf("%s title run failed: %w", agent, err), result.FailureOutput)
 	}

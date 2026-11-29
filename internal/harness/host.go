@@ -44,7 +44,8 @@ type Host interface {
 	RegisterCron(kind string, interval time.Duration, runOnStart bool, fn func(context.Context) error) (enqueueNow func())
 	Notifications() HostNotifications
 	Profiles() HostProfiles
-	HeadlessRefused(task string) bool
+	// Headless is attn's one entry for model calls; it refuses while headless tasks are off.
+	Headless(task string, id ID, session protocol.SessionID) (OneShot, error)
 	RegisterClientCommand(cmd string, blocksDuringRecovery bool, fn func(profile string, msg any) any)
 	RegisterSocketCommand(cmd string, fn func(ctx context.Context, msg any) protocol.Response)
 	RegisterCatalogCommand(name string, handler command.Handler)

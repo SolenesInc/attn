@@ -152,7 +152,7 @@ func (m *Monitor) classifyLastMessage(classificationStartTime time.Time, lastMes
 	agent, directory, headlessTasks := m.agent, m.directory, m.policy.Headless
 	m.mu.Unlock()
 	m.logf("classifySessionState: calling classifier for session %s", label)
-	state, err := m.runClassifier(ClassifyRequest{Agent: agent, Directory: directory, Text: classifierInput, Timeout: 30 * time.Second}, headlessTasks)
+	state, err := m.runClassifier(ClassifyRequest{Session: m.session, Agent: agent, Directory: directory, Text: classifierInput, Timeout: 30 * time.Second}, headlessTasks)
 	if err != nil {
 		m.logf("classifySessionState: classifier error for %s: %v", label, err)
 	}

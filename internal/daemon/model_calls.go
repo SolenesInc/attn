@@ -39,7 +39,7 @@ const modelCallsRunningTripwire = 8
 
 type modelCallTarget struct {
 	harness string
-	oneShot harness.OneShot
+	call    headlessCall
 	model   string
 }
 
@@ -97,20 +97,20 @@ func (d *Daemon) modelCallDefaultHarness() string {
 	return d.newSessionAgent()
 }
 
-func (d *Daemon) modelCallHarness(named string) (string, harness.OneShot, error) {
+func (d *Daemon) modelCallHarness(named string) (string, headlessCall, error) {
 	name := strings.ToLower(strings.TrimSpace(named))
 	if name == "" {
 		name = d.modelCallDefaultHarness()
 	}
 	answering := d.modelCallHarnesses()
 	if !slices.Contains(answering, name) {
-		return "", nil, d.modelCallHarnessRefusal(named, name, answering)
+		return "", headlessCall{}, d.modelCallHarnessRefusal(named, name, answering)
 	}
-	oneShot, err := d.oneShot(name)
+	call, err := d.headless(headless.TaskPairedSender, name, "")
 	if err != nil {
-		return "", nil, err
+		return "", headlessCall{}, err
 	}
-	return name, oneShot, nil
+	return name, call, nil
 }
 
 func (d *Daemon) modelCallHarnessRefusal(named, name string, answers []string) error {
@@ -139,7 +139,7 @@ func (d *Daemon) modelCallTarget(ctx context.Context, msg *protocol.SenderModelC
 	case strings.TrimSpace(protocol.Deref(msg.Model)) != "":
 		choice = modelChoice{model: strings.TrimSpace(*msg.Model)}
 	}
-	name, oneShot, err := d.modelCallHarness(protocol.Deref(msg.Harness))
+	name, call, err := d.modelCallHarness(protocol.Deref(msg.Harness))
 	if err != nil {
 		return modelCallTarget{}, err
 	}
@@ -150,7 +150,7 @@ func (d *Daemon) modelCallTarget(ctx context.Context, msg *protocol.SenderModelC
 	if model == "" {
 		model = d.resolveTierModel(ctx, name, choice.tier, "", d.factsOrNone(name).Tiers[choice.tier].Model)
 	}
-	return modelCallTarget{harness: name, oneShot: oneShot, model: model}, nil
+	return modelCallTarget{harness: name, call: call, model: model}, nil
 }
 
 type modelCallsRunning struct {
@@ -186,10 +186,6 @@ func (d *Daemon) handleSenderModelCall(conn net.Conn, msg *protocol.SenderModelC
 	sender, err := d.requirePairedSender(msg.SenderToken)
 	if err != nil {
 		d.sendError(conn, err.Error())
-		return
-	}
-	if !headless.Enabled() {
-		d.sendError(conn, headless.Refusal("model call").Error())
 		return
 	}
 	if msg.LimitMs <= 0 {
@@ -277,7 +273,7 @@ func (d *Daemon) answerModelCall(ctx context.Context, profile string, msg *proto
 	request := harness.OneShotRequest{Profile: profile, Model: target.model, System: msg.System, Input: msg.Input}
 	if spare := d.modelCallSpare.take(d, target.harness); spare != nil {
 		bySpare.Store(true)
-		result, err := spare.Answer(ctx, request)
+		result, err := target.call.RunOnSpare(ctx, spare, request)
 		if !errors.Is(err, harness.ErrSpareUnusable) {
 			result, err = modelCallAnswer(result, err)
 			return answeredBy(target, resolved, result, err)
@@ -285,7 +281,7 @@ func (d *Daemon) answerModelCall(ctx context.Context, profile string, msg *proto
 		bySpare.Store(false)
 		d.logf("model call: the %s spare could not answer, so the call runs cold: %v", target.harness, err)
 	}
-	result, err := modelCallAnswer(target.oneShot.Run(ctx, request))
+	result, err := modelCallAnswer(target.call.Run(ctx, request))
 	if err != nil {
 		err = fmt.Errorf("%s: %w", target.harness, err)
 	}

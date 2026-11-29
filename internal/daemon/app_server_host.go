@@ -16,6 +16,7 @@ import (
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/harness/builtin"
+	"github.com/victorarias/attn/internal/headless"
 	"github.com/victorarias/attn/internal/jobs"
 	"github.com/victorarias/attn/internal/layouttree"
 	"github.com/victorarias/attn/internal/protocol"
@@ -53,10 +54,13 @@ func (h adapterHost) Records() harness.ServerRecords           { return hostReco
 func (h adapterHost) Clock() harness.Clock                     { return hostClock(h) }
 func (h adapterHost) Notifications() harness.HostNotifications { return hostNotifications(h) }
 func (h adapterHost) Profiles() harness.HostProfiles           { return hostProfiles(h) }
-func (h adapterHost) HeadlessRefused(task string) bool         { return h.d.headlessTaskRefused(task) }
 func (h adapterHost) AgentSockets() bool                       { return !h.d.noAgentSockets }
 func (h adapterHost) DataDir() string                          { return h.d.dataRoot }
 func (h adapterHost) DaemonSocket() string                     { return h.d.socketPath }
+
+func (h adapterHost) Headless(task string, id harness.ID, session protocol.SessionID) (harness.OneShot, error) {
+	return h.d.headless(headless.Task(task), id, session)
+}
 
 func (h adapterHost) Executable(facts harness.Facts, configured string) (string, error) {
 	return h.d.machineExecutableOf(facts, configured)

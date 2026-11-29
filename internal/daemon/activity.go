@@ -11,6 +11,7 @@ import (
 	"github.com/victorarias/attn/internal/activity"
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/headless"
 	"github.com/victorarias/attn/internal/jobs"
 	"github.com/victorarias/attn/internal/modeltiers"
 	"github.com/victorarias/attn/internal/protocol"
@@ -233,10 +234,14 @@ func (d *Daemon) sessionActivityHandler(ctx context.Context, job *jobs.Job) (any
 	if window.Empty() {
 		return nil, d.advanceSessionActivityCursor(sessionID, resumeID, stored, window.NextCursor)
 	}
-	if d.headlessTaskRefused(sessionActivityKind) {
+	config, err := d.activityConfigured()
+	if err != nil {
+		return nil, err
+	}
+	call, err := d.headless(headless.TaskSessionActivity, config.Agent, sessionID)
+	if errors.Is(err, headless.ErrRefused) {
 		return nil, d.advanceSessionActivityCursor(sessionID, resumeID, stored, window.NextCursor)
 	}
-	config, err := d.activityConfigured()
 	if err != nil {
 		return nil, err
 	}
@@ -249,10 +254,6 @@ func (d *Daemon) sessionActivityHandler(ctx context.Context, job *jobs.Job) (any
 		Previous:    stored.Line,
 	})
 
-	oneShot, err := d.oneShot(config.Agent)
-	if err != nil {
-		return nil, err
-	}
 	workDir, err := headlessScratchCwd()
 	if err != nil {
 		return nil, fmt.Errorf("session_activity: resolve scratch cwd: %w", err)
@@ -261,7 +262,7 @@ func (d *Daemon) sessionActivityHandler(ctx context.Context, job *jobs.Job) (any
 	d.noteSessionActivityRun(sessionID, func(record *sessionActivityRun) {
 		record.SpentAt = time.Now()
 	})
-	result, err := oneShot.Run(ctx, harness.OneShotRequest{
+	result, err := call.Run(ctx, harness.OneShotRequest{
 		Model:  config.Model,
 		Effort: config.Effort,
 		Input:  prompt.User,

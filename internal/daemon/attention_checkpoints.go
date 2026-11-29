@@ -358,7 +358,7 @@ func (d *Daemon) attentionCheckpoint(session protocol.SessionID, checkpoint atte
 	if judged.key == key || judged.judgedStop(checkpoint, view) {
 		return
 	}
-	verdict := d.attentionSupervisor(record.Agent).Judge(ctx, facts)
+	verdict := d.attentionSupervisor(session, record.Agent).Judge(ctx, facts)
 	d.actOnAttentionVerdict(d.recordAttentionVerdict(session, now, facts, key, stopJudgedBy(checkpoint, view), verdict), facts)
 }
 

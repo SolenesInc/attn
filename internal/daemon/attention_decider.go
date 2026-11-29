@@ -14,6 +14,7 @@ import (
 	"github.com/victorarias/attn/internal/attention"
 	"github.com/victorarias/attn/internal/classifier"
 	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/headless"
 	"github.com/victorarias/attn/internal/prompts"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
@@ -25,9 +26,9 @@ const attentionHeadlessTimeout = 30 * time.Second
 
 const attentionVerdictSchema = `{"type":"object","properties":{"verdict":{"type":"string","enum":["OPEN","QUIET","FINISHED"]},"label":{"type":["string","null"],"enum":["unread report","asks you","nothing wakes it","stuck wait","finished",null]},"reason":{"type":"string"}},"required":["verdict","label","reason"],"additionalProperties":false}`
 
-func (d *Daemon) attentionSupervisor(agent protocol.SessionAgent) attention.Supervisor {
+func (d *Daemon) attentionSupervisor(session protocol.SessionID, agent protocol.SessionAgent) attention.Supervisor {
 	s := attention.Supervisor{RulesOnly: !d.on(setting.AttentionSupervisor), Headless: func(ctx context.Context, f attention.Facts) (attention.Verdict, error) {
-		return d.attentionHeadless(ctx, agent, f)
+		return d.attentionHeadless(ctx, session, agent, f)
 	}}
 	if r := d.brout.router(); r != nil {
 		s.Brout = func(ctx context.Context, f attention.Facts) (attention.Verdict, error) {
@@ -132,15 +133,15 @@ func attentionVerdictFrom(answer decision.Response) (attention.Verdict, bool) {
 	return verdict, true
 }
 
-func (d *Daemon) attentionHeadless(ctx context.Context, agent protocol.SessionAgent, f attention.Facts) (attention.Verdict, error) {
-	if d.headlessTaskRefused("attention supervisor") {
+func (d *Daemon) attentionHeadless(ctx context.Context, session protocol.SessionID, agent protocol.SessionAgent, f attention.Facts) (attention.Verdict, error) {
+	id, _ := d.classifierHarness(agent)
+	call, err := d.headless(headless.TaskAttentionSupervisor, id, session)
+	if errors.Is(err, headless.ErrRefused) {
 		return attention.Verdict{Failure: attention.FailureHeadlessOff}, fmt.Errorf("headless tasks off")
 	}
 	failed := func(err error) (attention.Verdict, error) {
 		return attention.Verdict{Failure: attention.FailureHarness}, err
 	}
-	id, _ := d.classifierHarness(agent)
-	oneShot, err := d.oneShot(id)
 	if err != nil {
 		return failed(err)
 	}
@@ -155,7 +156,7 @@ func (d *Daemon) attentionHeadless(ctx context.Context, agent protocol.SessionAg
 	ctx, cancel := context.WithTimeout(ctx, attentionHeadlessTimeout)
 	defer cancel()
 	choice := d.classifierChoice(ctx, id)
-	result, err := oneShot.Run(ctx, harness.OneShotRequest{
+	result, err := call.Run(ctx, harness.OneShotRequest{
 		Model:  choice.Model,
 		Effort: choice.Effort,
 		Input:  prompts.RenderText("attention", "supervisor", prompts.Values{"facts": string(facts)}),

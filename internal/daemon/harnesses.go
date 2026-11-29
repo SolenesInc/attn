@@ -213,17 +213,6 @@ func (d *Daemon) abortLaunch(sessionID protocol.SessionID) {
 	}
 }
 
-func (d *Daemon) oneShot(id harness.ID) (harness.OneShot, error) {
-	h, err := d.harness(id)
-	if err != nil {
-		return nil, err
-	}
-	if oneShot, ok := harness.As[harness.OneShot](h); ok {
-		return oneShot, nil
-	}
-	return nil, fmt.Errorf("agent %s does not support headless tasks", id)
-}
-
 func (d *Daemon) knowsHarness(id string) bool {
 	_, err := d.harness(id)
 	return err == nil

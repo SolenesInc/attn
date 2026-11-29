@@ -14,6 +14,17 @@ const EnvVar = "ATTN_HEADLESS_TASKS"
 
 var ErrRefused = errors.New("headless tasks are off")
 
+type Task string
+
+const (
+	TaskClassifier          Task = "classifier"
+	TaskSessionTitle        Task = "session-title"
+	TaskSessionActivity     Task = "session-activity"
+	TaskAttentionSupervisor Task = "attention-supervisor"
+	TaskSessionInstructions Task = "session-instructions"
+	TaskPairedSender        Task = "paired-sender"
+)
+
 var storedOff atomic.Bool
 
 func SetStoredEnabled(enabled bool) {

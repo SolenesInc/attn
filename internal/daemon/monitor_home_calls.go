@@ -166,17 +166,14 @@ func (d *Daemon) monitorViewFor(session protocol.SessionID) (sessionmonitor.View
 	return binding.applied, true
 }
 
-func (d *Daemon) runClassifier(ctx context.Context, agent protocol.SessionAgent, directory, text string, timeout time.Duration) (string, error) {
+func (d *Daemon) runClassifier(ctx context.Context, session protocol.SessionID, agent protocol.SessionAgent, directory, text string, timeout time.Duration) (string, error) {
 	id, own := d.classifierHarness(agent)
 	if !own {
 		directory = ""
 	}
-	oneShot, err := d.oneShot(id)
+	call, err := d.headless(headless.TaskClassifier, id, session)
 	if err != nil {
 		return protocol.StateUnknown, err
-	}
-	if !headless.Enabled() {
-		return protocol.StateUnknown, headless.Refusal("classifier")
 	}
 	if strings.TrimSpace(text) == "" {
 		classifier.DefaultLogger("classifier: empty text, returning idle")
@@ -188,7 +185,7 @@ func (d *Daemon) runClassifier(ctx context.Context, agent protocol.SessionAgent,
 		id, choice.Model, choice.Effort, int(timeout.Seconds()), directory)
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	result, err := oneShot.Run(runCtx, harness.OneShotRequest{
+	result, err := call.Run(runCtx, harness.OneShotRequest{
 		Model:  choice.Model,
 		Effort: choice.Effort,
 		Input:  classifier.BuildPrompt(text),
@@ -214,7 +211,7 @@ func (d *Daemon) runClassifier(ctx context.Context, agent protocol.SessionAgent,
 }
 
 func (d *Daemon) classifierHarness(agent protocol.SessionAgent) (id harness.ID, own bool) {
-	if _, err := d.oneShot(string(agent)); err == nil {
+	if d.answersOneShot(string(agent)) {
 		return string(agent), true
 	}
 	return "claude", false
@@ -311,12 +308,13 @@ func (d *Daemon) classifyPluginStop(session *protocol.Session, text string) (str
 	timeout := 30 * time.Second
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
+	var id protocol.SessionID
 	var agent protocol.SessionAgent
 	var directory string
 	if session != nil {
-		agent, directory = session.Agent, session.Directory
+		id, agent, directory = session.ID, session.Agent, session.Directory
 	}
-	return d.runClassifier(ctx, agent, directory, text, timeout)
+	return d.runClassifier(ctx, id, agent, directory, text, timeout)
 }
 
 func (d *Daemon) quietNotifications() bool {

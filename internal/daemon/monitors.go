@@ -295,7 +295,7 @@ func (h monitorHost) HomeFor(monitor *sessionmonitor.Monitor) sessionmonitor.Hom
 	return &monitorHome{daemon: h.daemon, monitor: monitor}
 }
 func (h monitorHost) Classify(ctx context.Context, request sessionmonitor.ClassifyRequest) (string, error) {
-	return h.daemon.runClassifier(ctx, request.Agent, request.Directory, request.Text, request.Timeout)
+	return h.daemon.runClassifier(ctx, request.Session, request.Agent, request.Directory, request.Text, request.Timeout)
 }
 func (h monitorHost) ReadBranch(ctx context.Context, directory string) (*attngit.BranchInfo, error) {
 	return h.daemon.readBranchInfo(ctx, gitTask{Kind: gitTaskSessionIdentity, Lane: gitDeferred}, directory)
