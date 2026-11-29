@@ -748,13 +748,7 @@ func (d *Daemon) wsReadPump(client *wsClient) {
 			return
 		}
 
-		select {
-		case client.recv <- data:
-		default:
-			d.logf("WebSocket client recv buffer full; closing client connection")
-			_ = client.conn.Close(websocket.StatusPolicyViolation, "command buffer overflow")
-			return
-		}
+		client.recv <- data
 	}
 }
 
