@@ -415,6 +415,9 @@ func (d *Daemon) reviveSessionForAttach(msg *protocol.AttachSessionMessage) erro
 
 func (d *Daemon) reviveSession(sessionID protocol.SessionID, cols, rows int) error {
 	d.awaitSpawnInFlight(sessionID)
+	if d.hasLaunch(sessionID) {
+		return errors.New("session is launching")
+	}
 	session := d.store.Get(sessionID)
 	if session != nil && session.State != protocol.SessionStateRecoverable && d.sessionLive(context.Background(), sessionID) {
 		return nil
@@ -436,6 +439,9 @@ func (d *Daemon) reviveSession(sessionID protocol.SessionID, cols, rows int) err
 func (d *Daemon) reviveRecoverableAgents(host string) {
 	pausepoint.At(pausepoint.RecoverableAgentsReviving)
 	for _, session := range d.store.List("") {
+		if d.hasLaunch(session.ID) {
+			continue
+		}
 		if session.State != protocol.SessionStateRecoverable {
 			if !d.serverOwns(session.ID) || d.hidden(session.ID) || d.store.GetSessionExit(session.ID) != nil || d.sessionHasLiveWorker(session.ID) {
 				continue

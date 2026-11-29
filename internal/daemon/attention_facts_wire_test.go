@@ -138,7 +138,11 @@ func TestAttentionFactsAgeABackgroundTaskFromTheToolCallThatLaunchedIt(t *testin
 		if err := cli.RecordBackgroundTaskStarted(terminal, "bdeploy"); err != nil {
 			t.Fatal(err)
 		}
-		w.advance(25 * time.Minute)
+		w.advance(10 * time.Minute)
+		if err := cli.RecordBackgroundTaskStarted(terminal, "bdeploy"); err != nil {
+			t.Fatal(err)
+		}
+		w.advance(15 * time.Minute)
 		deploy := protocol.BackgroundTask{ID: protocol.Ptr("bdeploy"), Kind: protocol.Ptr("shell"), Description: protocol.Ptr("Deploy staging"), Command: protocol.Ptr("./deploy.sh staging"), Wakes: protocol.Ptr(protocol.BackgroundTaskWakeExit)}
 		unlaunched := protocol.BackgroundTask{ID: protocol.Ptr("bwatch"), Kind: protocol.Ptr("shell"), Command: protocol.Ptr("gh run watch")}
 		if err := cli.SendStop(terminal, "", client.StopFacts{BackgroundTasks: []protocol.BackgroundTask{deploy, unlaunched}}); err != nil {
@@ -151,6 +155,9 @@ func TestAttentionFactsAgeABackgroundTaskFromTheToolCallThatLaunchedIt(t *testin
 			t.Fatalf("the facts are %s, want the deploy aged 30m from its launch and the other task 5m from the stop that listed it", raw)
 		}
 
+		if err := cli.RecordBackgroundTaskStarted(terminal, "bdeploy"); err != nil {
+			t.Fatal(err)
+		}
 		if err := cli.SendStop(terminal, "", client.StopFacts{BackgroundTasks: []protocol.BackgroundTask{deploy}}); err != nil {
 			t.Fatal(err)
 		}

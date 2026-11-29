@@ -88,6 +88,9 @@ func (m *Monitor) RecordBackgroundLaunch(task string, at time.Time) {
 	if m.launches == nil {
 		m.launches = make(map[string]time.Time)
 	}
+	if existing, ok := m.launches[task]; ok && !at.Before(existing) {
+		return
+	}
 	m.launches[task] = at
 }
 
@@ -125,9 +128,9 @@ func (m *Monitor) RecordBackgroundTasks(tasks []protocol.BackgroundTask, at time
 	running := make([]BackgroundTask, 0, len(tasks))
 	for _, task := range tasks {
 		id := protocol.Deref(task.ID)
-		started, known := m.launches[id]
-		if !known {
-			started, known = listed[id]
+		started, known := listed[id]
+		if launched, ok := m.launches[id]; ok && (!known || launched.Before(started)) {
+			started, known = launched, true
 		}
 		if id == "" || !known {
 			started = at

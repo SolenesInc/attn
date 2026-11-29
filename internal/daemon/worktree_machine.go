@@ -92,10 +92,11 @@ func (d *Daemon) createOwnedWorktree(ctx context.Context, repo string, owner *pr
 			}
 			path = localMachine().canonicalize(path).path
 		}
-		result.Path = path
-		if result.Branch, err = d.claimWorktree(ctx, path, r.localBranch(), r.requestedPath, owner); err != nil {
+		claimedBranch, err := d.claimWorktree(ctx, path, r.localBranch(), r.requestedPath, owner)
+		if err != nil {
 			return err
 		}
+		result.Path, result.Branch = path, claimedBranch
 		return d.dispatchWorktreeAfterCreateHooks(ctx, mainRepo, path, branch)
 	})
 	if err != nil {

@@ -37,6 +37,7 @@ type internalSpawnPolicy struct {
 	startsLaunching        bool
 	onlyIfHidden           bool
 	resumesLaunch          bool
+	launchCtx              context.Context
 	// The client that asked; it gets the placement as its own answer before any broadcast of it.
 	requester *wsClient
 }
@@ -54,6 +55,7 @@ type spawnRequest struct {
 	placed          placementOutcome
 	existingSession *protocol.Session
 	cwd             string
+	resolvedCwd     string
 	label           string
 	spawnStartedAt  time.Time
 	resumeSessionID string
@@ -265,8 +267,8 @@ func (d *Daemon) normalizeSpawnRequest(req *spawnRequest) *spawnRejection {
 		req.msg.Host = req.existingSession.Host
 	}
 	req.cwd = req.msg.Cwd
-	if namesHome(req.cwd) {
-		machine, err := Call[protocol.TerminalShellResult](context.Background(), d.router(), protocol.TerminalShellMessage{Cmd: protocol.CmdTerminalShell, Host: protocol.Deref(req.msg.Host)})
+	if namesHome(req.cwd) && protocol.Deref(req.msg.Host) == "" {
+		machine, err := Call[protocol.TerminalShellResult](context.Background(), d.router(), protocol.TerminalShellMessage{Cmd: protocol.CmdTerminalShell})
 		if err != nil {
 			return &spawnRejection{err: err}
 		}
@@ -417,13 +419,20 @@ func (d *Daemon) resolveSpawnIntent(ctx context.Context, req *spawnRequest) (*sp
 	return plan, nil
 }
 
-func (d *Daemon) executeSpawn(req *spawnRequest, plan *spawnPlan) *spawnOutcome {
+func (d *Daemon) executeSpawn(ctx context.Context, req *spawnRequest, plan *spawnPlan) *spawnOutcome {
 	if req.addsTerminal {
-		return d.executeAddedTerminal(req, plan)
+		return d.executeAddedTerminal(ctx, req, plan)
 	}
 	msg := req.msg
 	if (req.existingSession != nil || req.policy.resumesLaunch) && !req.policy.fromLedger && !req.chat && d.sessionLive(context.Background(), msg.ID) {
 		plan.rollback(d, msg.ID)
+		if req.launch.recorded && (ctx.Err() != nil || d.launchRuns.closing(msg.ID)) {
+			err := ctx.Err()
+			if err == nil {
+				err = context.Canceled
+			}
+			return &spawnOutcome{err: err}
+		}
 		if d.endLaunch(msg.ID) {
 			d.publishFact(FactSessionLaunchChanged, string(msg.ID), nil)
 		}
@@ -467,6 +476,8 @@ func (d *Daemon) executeSpawn(req *spawnRequest, plan *spawnPlan) *spawnOutcome 
 			if req.discardsSessionOnFailure() {
 				d.discardSpawnSession(msg.ID)
 				d.forgetMonitor(msg.ID)
+			} else if req.lifetime != previousLifetime {
+				_ = d.store.SetSessionLifetime(session.ID, previousLifetime)
 			}
 			return &spawnOutcome{err: err}
 		}
@@ -476,10 +487,25 @@ func (d *Daemon) executeSpawn(req *spawnRequest, plan *spawnPlan) *spawnOutcome 
 	if req.chat {
 		start = d.startSessionChat
 	}
-	if err := start(session, terminal, plan.spawnOpts, plan.agent); err != nil {
+	if err := start(ctx, session, terminal, plan.spawnOpts, plan.agent); err != nil {
 		plan.rollback(d, msg.ID)
 		if req.discardsSessionOnFailure() {
 			d.discardSpawnSession(msg.ID)
+		} else if req.lifetime != previousLifetime {
+			_ = d.store.SetSessionLifetime(session.ID, previousLifetime)
+		}
+		return &spawnOutcome{err: err}
+	}
+	if req.launch.recorded && (ctx.Err() != nil || d.launchRuns.closing(msg.ID)) {
+		_ = d.killSessionRuntime(terminal)
+		_ = d.removeSessionRuntime(terminal)
+		plan.rollback(d, msg.ID)
+		if req.lifetime != previousLifetime {
+			_ = d.store.SetSessionLifetime(session.ID, previousLifetime)
+		}
+		err := ctx.Err()
+		if err == nil {
+			err = context.Canceled
 		}
 		return &spawnOutcome{err: err}
 	}
@@ -538,31 +564,31 @@ func (d *Daemon) machineLaunchOf(session *protocol.Session, terminal harness.Ter
 	return start, nil
 }
 
-func (d *Daemon) startSessionTerminal(session *protocol.Session, terminal harness.TerminalID, opts ptybackend.SpawnOptions, agent *AgentLaunch) error {
+func (d *Daemon) startSessionTerminal(ctx context.Context, session *protocol.Session, terminal harness.TerminalID, opts ptybackend.SpawnOptions, agent *AgentLaunch) error {
 	start, err := d.machineLaunchOf(session, terminal, opts, agent)
 	if err != nil {
 		return err
 	}
 	d.expectTerminal(terminal, session.ID)
 	msg := protocol.TerminalStartMessage{Cmd: protocol.CmdTerminalStart, Host: protocol.Deref(session.Host), HostName: start.hostName, Copy: start.copy, Session: *session, TerminalID: terminal, Launch: start.launch, Agent: start.agent}
-	if _, err := Call[struct{}](context.Background(), d.router(), msg); err != nil {
+	if _, err := Call[struct{}](ctx, d.router(), msg); err != nil {
 		return err
 	}
 	d.terminals().noteStarted(terminal, time.Now())
 	return nil
 }
 
-func (d *Daemon) startSessionChat(session *protocol.Session, _ harness.TerminalID, opts ptybackend.SpawnOptions, agent *AgentLaunch) error {
+func (d *Daemon) startSessionChat(ctx context.Context, session *protocol.Session, _ harness.TerminalID, opts ptybackend.SpawnOptions, agent *AgentLaunch) error {
 	start, err := d.machineLaunchOf(session, "", opts, agent)
 	if err != nil {
 		return err
 	}
 	msg := protocol.ChatStartMessage{Cmd: protocol.CmdChatStart, Host: protocol.Deref(session.Host), HostName: start.hostName, Copy: start.copy, Session: *session, Launch: start.launch, Agent: start.agent}
-	_, err = Call[struct{}](context.Background(), d.router(), msg)
+	_, err = Call[struct{}](ctx, d.router(), msg)
 	return err
 }
 
-func (d *Daemon) executeAddedTerminal(req *spawnRequest, plan *spawnPlan) *spawnOutcome {
+func (d *Daemon) executeAddedTerminal(ctx context.Context, req *spawnRequest, plan *spawnPlan) *spawnOutcome {
 	if req.chat {
 		plan.rollback(d, req.msg.ID)
 		return &spawnOutcome{err: fmt.Errorf("session %s is a chat, which has no terminal to add", req.msg.ID)}
@@ -572,7 +598,7 @@ func (d *Daemon) executeAddedTerminal(req *spawnRequest, plan *spawnPlan) *spawn
 	var err error
 	plan.agent, err = d.buildAgentSpawnLaunch(req, plan)
 	if err == nil {
-		err = d.startSessionTerminal(plan.launchSession, plan.spawnOpts.ID, plan.spawnOpts, plan.agent)
+		err = d.startSessionTerminal(ctx, plan.launchSession, plan.spawnOpts.ID, plan.spawnOpts, plan.agent)
 	}
 	if err != nil {
 		plan.rollback(d, req.msg.ID)
@@ -712,12 +738,9 @@ func (d *Daemon) awaitSpawnHarness(msg *protocol.SpawnSessionMessage) {
 }
 
 func (d *Daemon) runSpawnPipelineReporting(msg *protocol.SpawnSessionMessage, policy internalSpawnPolicy) (placementOutcome, *spawnRejection) {
-	d.awaitSpawnHarness(msg)
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
 	var placed placementOutcome
 	var rejection *spawnRejection
-	_ = d.worktreeMaintenance.ProtectFromAutomaticCleanup(ctx, func(protection foregroundCleanupProtection) error {
+	_ = d.worktreeMaintenance.ProtectFromAutomaticCleanup(d.life.Context(), func(protection foregroundCleanupProtection) error {
 		placed, rejection = d.runSpawnPipelineProtected(protection, msg, policy)
 		return nil
 	})
@@ -732,7 +755,7 @@ func (d *Daemon) runSpawnPipelineProtected(protection foregroundCleanupProtectio
 			return
 		}
 		if d.hasLaunch(msg.ID) {
-			if policy.resumesLaunch && !ranSteps {
+			if policy.resumesLaunch && !ranSteps && !d.launchRuns.closing(msg.ID) {
 				d.failLaunchBeforeItsSteps(msg.ID, policy.userStarted, rejection.reason())
 			}
 			return
@@ -776,11 +799,20 @@ func (d *Daemon) runSpawnPipelineProtected(protection foregroundCleanupProtectio
 		return placementOutcome{}, rejection
 	}
 	req.protection = protection
+	launchCtx := policy.launchCtx
+	if launchCtx == nil {
+		var endLaunchRun func()
+		launchCtx, endLaunchRun = d.launchRuns.begin(d.life.Context(), msg.ID)
+		defer endLaunchRun()
+	}
+	if err := launchCtx.Err(); err != nil {
+		return placementOutcome{}, &spawnRejection{err: err}
+	}
 	if rejection := d.beginLaunch(req); rejection != nil {
 		return placementOutcome{}, rejection
 	}
 	ranSteps = true
-	return d.runLaunch(req)
+	return d.runLaunch(launchCtx, req)
 }
 
 // startLaunchTerminal is a launch's terminal step: it starts the session's terminal and commits
@@ -798,7 +830,7 @@ func (d *Daemon) startLaunchTerminal(ctx context.Context, req *spawnRequest) (pl
 	if rejection != nil {
 		return placementOutcome{}, rejection
 	}
-	if outcome := d.executeSpawn(req, plan); outcome.err != nil {
+	if outcome := d.executeSpawn(ctx, req, plan); outcome.err != nil {
 		return placementOutcome{}, &spawnRejection{err: outcome.err}
 	} else if outcome.alreadyLive {
 		return placementOutcome{session: msg.ID}, nil

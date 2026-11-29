@@ -607,7 +607,7 @@ func (b *WorkerBackend) Spawn(ctx context.Context, opts SpawnOptions) error {
 		UnattendedLaunch: opts.UnattendedLaunch,
 	}
 	result, err := b.spawnOnSharedHost(ctx, nil, params)
-	if result == nil {
+	if err != nil || result == nil {
 		prepared.CleanupExcept(-1)
 	} else {
 		prepared.CleanupExcept(result.AttemptIndex)

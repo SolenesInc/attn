@@ -2,7 +2,6 @@ package daemon
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -27,7 +26,8 @@ type launchWorktree struct {
 	Branch       string `json:"branch,omitempty"`
 	// BranchMadeAt is the commit the branch started at when this launch made the branch; empty
 	// when the branch was there before.
-	BranchMadeAt string `json:"branch_made_at,omitempty"`
+	BranchMadeAt  string `json:"branch_made_at,omitempty"`
+	BranchExisted bool   `json:"branch_existed,omitempty"`
 	// Shared is set when the existing branch asked for already had a worktree: the launch starts
 	// in it, and neither makes a worktree nor runs the worktree hooks.
 	Shared       bool     `json:"shared,omitempty"`
@@ -206,6 +206,19 @@ func (d *Daemon) readRemoteLaunchRepository(ctx context.Context, req *spawnReque
 		startingFrom = info.Info.DefaultBranch
 	}
 	req.worktree.MainRepo, req.worktree.StartingFrom = info.Info.Repo, startingFrom
+	if protocol.Deref(req.msg.Worktree.Existing) {
+		branch := req.worktreeRequest().localBranch()
+		if strings.TrimSpace(info.Info.CurrentBranch) == branch {
+			req.worktree.Path, req.worktree.Branch, req.worktree.Shared = info.Info.Repo, branch, true
+		} else {
+			for _, wt := range info.Info.Worktrees {
+				if strings.TrimSpace(wt.Branch) == branch {
+					req.worktree.Path, req.worktree.Branch, req.worktree.Shared = wt.Path, branch, true
+					break
+				}
+			}
+		}
+	}
 	return d.recordLaunchProgress(req)
 }
 
@@ -234,15 +247,23 @@ func (d *Daemon) makeLaunchWorktree(ctx context.Context, req *spawnRequest) erro
 			}
 		}
 		req.worktree.Planned = r.path()
+		req.worktree.Branch = r.localBranch()
+		req.worktree.BranchExisted = d.branchCommit(ctx, r.mainRepo, r.localBranch()) != ""
 		if err := d.recordLaunchProgress(req); err != nil {
 			return err
 		}
-		branchWasThere := d.branchCommit(ctx, r.mainRepo, r.localBranch()) != ""
 		if path, _, err = d.makeWorktree(ctx, req.protection, r); err != nil {
+			if _, statErr := os.Stat(req.worktree.Planned); os.IsNotExist(statErr) {
+				req.worktree.Planned, req.worktree.Branch, req.worktree.BranchExisted = "", "", false
+				_ = d.recordLaunchProgress(req)
+			}
 			return err
 		}
-		if !branchWasThere {
+		if !req.worktree.BranchExisted {
 			req.worktree.BranchMadeAt = d.branchCommit(ctx, r.mainRepo, r.localBranch())
+			if err := d.recordLaunchProgress(req); err != nil {
+				return err
+			}
 		}
 		crashpoint.At(crashLaunchWorktreeMade)
 	}
@@ -265,11 +286,17 @@ func (d *Daemon) finishPlannedWorktree(ctx context.Context, req *spawnRequest, r
 	}); err != nil {
 		return "", err
 	}
+	if !req.worktree.BranchExisted && req.worktree.BranchMadeAt == "" {
+		req.worktree.BranchMadeAt = d.branchCommit(ctx, r.mainRepo, branch)
+	}
 	d.registerCreatedWorktree(req.protection, r.mainRepo, path, branch)
 	return path, nil
 }
 
 func (d *Daemon) makeRemoteLaunchWorktree(ctx context.Context, req *spawnRequest) error {
+	if req.worktree.Shared {
+		return d.launchInWorktree(req, req.worktree.Path, req.worktree.Branch)
+	}
 	asked, owner := req.msg.Worktree, req.worktreeOwner()
 	var result protocol.WorktreeCreation
 	var err error
@@ -282,13 +309,15 @@ func (d *Daemon) makeRemoteLaunchWorktree(ctx context.Context, req *spawnRequest
 			Cmd: protocol.CmdCreateWorktree, Host: req.msg.Host, Owner: owner, MainRepo: req.worktree.MainRepo, Branch: asked.Branch, StartingFrom: protocol.Ptr(req.worktree.StartingFrom),
 		})
 	}
+	if err == nil && result.Path != "" && result.Branch != "" {
+		if recordErr := d.launchInWorktree(req, result.Path, result.Branch); recordErr != nil && result.Error == nil {
+			return recordErr
+		}
+	}
 	if err == nil && result.Error != nil {
 		err = errors.New(*result.Error)
 	}
-	if err != nil {
-		return err
-	}
-	return d.launchInWorktree(req, result.Path, result.Branch)
+	return err
 }
 
 // launchInWorktree moves the launching session into its new worktree, named for it unless the
@@ -325,17 +354,32 @@ func (d *Daemon) branchCommit(ctx context.Context, repo, branch string) string {
 // with the worktree only when the launch made the branch and nothing has moved it since. A
 // worktree on an outpost stays.
 func (d *Daemon) removeDroppedLaunchWorktree(id protocol.SessionID, worktree *launchWorktree, host string) {
-	if worktree == nil || worktree.Path == "" || worktree.Shared {
+	if worktree == nil || worktree.Shared {
 		return
 	}
 	path := worktree.Path
+	unclaimedPlanned := false
+	if path == "" {
+		if worktree.Planned == "" {
+			return
+		}
+		path = worktree.Planned
+		unclaimedPlanned = true
+	}
 	if host != "" {
 		d.logf("launch %s: kept the worktree %s on %s that the dropped launch made", id, path, host)
 		return
 	}
+	if unclaimedPlanned {
+		if _, err := os.Stat(path); os.IsNotExist(err) {
+			return
+		}
+	}
 	if err := d.verifyDelegationWorktreeOwner(path, string(id)); err != nil {
-		d.logf("launch %s: kept the worktree %s: %v", id, path, err)
-		return
+		if !unclaimedPlanned || !errors.Is(err, os.ErrNotExist) || !d.isPlannedLaunchWorktree(worktree, path) {
+			d.logf("launch %s: kept the worktree %s: %v", id, path, err)
+			return
+		}
 	}
 	if d.anotherSessionIn(path, id) {
 		d.logf("launch %s: kept the worktree %s, where another session runs", id, path)
@@ -360,6 +404,15 @@ func (d *Daemon) removeDroppedLaunchWorktree(id protocol.SessionID, worktree *la
 	}
 }
 
+func (d *Daemon) isPlannedLaunchWorktree(worktree *launchWorktree, path string) bool {
+	wt := d.readWorktreeFromGit(d.life.Context(), path)
+	if wt == nil || worktree.MainRepo == "" || worktree.Branch == "" {
+		return false
+	}
+	return localMachine().canonicalize(wt.MainRepo).path == localMachine().canonicalize(worktree.MainRepo).path &&
+		strings.TrimSpace(wt.Branch) == worktree.Branch
+}
+
 func (d *Daemon) anotherSessionIn(path string, id protocol.SessionID) bool {
 	here := localMachine()
 	wanted := here.normalize(path)
@@ -375,7 +428,7 @@ func (d *Daemon) recordLaunchProgress(req *spawnRequest) error {
 	if !req.launch.recorded {
 		return nil
 	}
-	request, err := json.Marshal(launchRequest{Spawn: *req.msg, Policy: launchPolicyOf(req.policy), Worktree: req.worktree})
+	request, err := d.marshalLaunchRequest(req, launchPolicyOf(req.policy))
 	if err != nil {
 		return err
 	}

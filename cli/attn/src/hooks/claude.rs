@@ -92,15 +92,19 @@ impl HookHarness for Claude {
     }
 
     fn launched_task(&self, input: &HookInput<'_>) -> Option<String> {
+        let tool_name = text(input.field("tool_name"));
         let response = parse_object::<LaunchResponse>(input.field("tool_response"))?;
-        non_blank(&text(response.background_task_id))
-            .or_else(|| non_blank(&text(response.task_id)))
-            .or_else(|| {
+        match tool_name.trim() {
+            "Bash" => non_blank(&text(response.background_task_id)),
+            "Monitor" => non_blank(&text(response.task_id)),
+            "Agent" => {
                 let launched = response.is_async.is_some_and(|raw| raw.get() == "true");
                 launched
                     .then(|| non_blank(&text(response.agent_id)))
                     .flatten()
-            })
+            }
+            _ => None,
+        }
     }
 
     fn scheduled_work(&self, input: &HookInput<'_>) -> usize {
@@ -255,6 +259,26 @@ mod tests {
             ),
             (
                 r#"{"tool_name":"Bash","tool_response":{"stdout":"ok","stderr":"","interrupted":false}}"#,
+                None,
+            ),
+            (
+                r#"{"tool_name":"Bash","tool_response":{"taskId":"b1na7550g"}}"#,
+                None,
+            ),
+            (
+                r#"{"tool_name":"TaskOutput","tool_response":{"taskId":"b1na7550g","status":"running"}}"#,
+                None,
+            ),
+            (
+                r#"{"tool_name":"TaskStop","tool_response":{"taskId":"b1na7550g","stopped":true}}"#,
+                None,
+            ),
+            (
+                r#"{"tool_name":"TaskGet","tool_response":{"taskId":"b1na7550g"}}"#,
+                None,
+            ),
+            (
+                r#"{"tool_name":"mcp__linear__get_task","tool_response":{"taskId":"LIN-123","backgroundTaskId":"bg-1","isAsync":true,"agentId":"ag-1"}}"#,
                 None,
             ),
             (r#"{"tool_name":"Read","tool_response":"text"}"#, None),

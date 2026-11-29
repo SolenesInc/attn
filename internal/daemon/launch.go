@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/victorarias/attn/internal/crashpoint"
+	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/launchcontract"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
@@ -41,12 +43,24 @@ func (l *spawnLaunch) wire() []protocol.LaunchStep {
 func (l *spawnLaunch) adopt(stored []protocol.LaunchStep) {
 	for i := range l.steps {
 		for _, step := range stored {
-			if step.Kind == l.steps[i].Kind && step.Label == l.steps[i].Label && step.State == protocol.LaunchStepStateDone {
+			if step.State != protocol.LaunchStepStateDone || step.Kind != l.steps[i].Kind {
+				continue
+			}
+			if step.Kind == protocol.LaunchStepKindRepository || step.Label == l.steps[i].Label {
 				l.steps[i].LaunchStep = step
 				break
 			}
 		}
 	}
+}
+
+func (l *spawnLaunch) stepDone(kind protocol.LaunchStepKind) bool {
+	for _, step := range l.steps {
+		if step.Kind == kind && step.State == protocol.LaunchStepStateDone {
+			return true
+		}
+	}
+	return false
 }
 
 func failedStep(steps []protocol.LaunchStep) (int, bool) {
@@ -60,9 +74,14 @@ func failedStep(steps []protocol.LaunchStep) (int, bool) {
 
 // launchRequest is what a recorded launch needs to run again after a restart or a retry.
 type launchRequest struct {
-	Spawn    protocol.SpawnSessionMessage `json:"spawn"`
-	Policy   launchPolicy                 `json:"policy"`
-	Worktree *launchWorktree              `json:"worktree,omitempty"`
+	Spawn       protocol.SpawnSessionMessage `json:"spawn"`
+	Policy      launchPolicy                 `json:"policy"`
+	Worktree    *launchWorktree              `json:"worktree,omitempty"`
+	ResolvedCwd string                       `json:"resolved_cwd,omitempty"`
+}
+
+func (d *Daemon) marshalLaunchRequest(req *spawnRequest, policy launchPolicy) ([]byte, error) {
+	return json.Marshal(launchRequest{Spawn: *req.msg, Policy: policy, Worktree: req.worktree, ResolvedCwd: req.resolvedCwd})
 }
 
 type launchPolicy struct {
@@ -136,9 +155,18 @@ func (d *Daemon) launchSteps(req *spawnRequest) []launchStep {
 	if host != "" {
 		steps = append(steps, launchStep{
 			LaunchStep: protocol.LaunchStep{Kind: protocol.LaunchStepKindMachine, Label: "Reach " + d.outpostName(host)},
-			run: func(context.Context) error {
-				_, _, err := d.outpostConn(host)
-				return err
+			run: func(ctx context.Context) error {
+				if _, _, err := d.outpostConn(host); err != nil {
+					return err
+				}
+				if !namesHome(req.cwd) {
+					return nil
+				}
+				machine, err := Call[protocol.TerminalShellResult](ctx, d.router(), protocol.TerminalShellMessage{Cmd: protocol.CmdTerminalShell, Host: host})
+				if err != nil {
+					return err
+				}
+				return d.resolveLaunchCwd(req, expandHome(req.cwd, machine.Home))
 			},
 		})
 	}
@@ -186,6 +214,20 @@ func (d *Daemon) launchHarnessName(req *spawnRequest) string {
 	return req.agent
 }
 
+func (d *Daemon) resolveLaunchCwd(req *spawnRequest, path string) error {
+	req.cwd = path
+	req.resolvedCwd = path
+	if protocol.Deref(req.msg.Label) == "" && !req.isShell {
+		req.label = filepath.Base(path)
+	}
+	if req.launch.recorded {
+		if err := d.store.AddCheckedUnlessTeardown(d.spawnSessionRecord(req)); err != nil {
+			return fmt.Errorf("record the resolved folder of session %s: %w", req.msg.ID, err)
+		}
+	}
+	return d.recordLaunchProgress(req)
+}
+
 // beginLaunch builds the launch's steps and, for a launch placed first, persists the session
 // and its launch, places its pane and announces it before any step runs.
 func (d *Daemon) beginLaunch(req *spawnRequest) *spawnRejection {
@@ -197,11 +239,15 @@ func (d *Daemon) beginLaunch(req *spawnRequest) *spawnRejection {
 			return &spawnRejection{err: err}
 		}
 		req.worktree = request.Worktree
-		if req.worktree != nil && req.worktree.Path != "" {
-			req.cwd = req.worktree.Path
+		if request.ResolvedCwd != "" {
+			req.resolvedCwd = request.ResolvedCwd
+			req.cwd = request.ResolvedCwd
 		}
 		req.launch = &spawnLaunch{recorded: true, steps: d.launchSteps(req)}
 		req.launch.adopt(stored.Steps)
+		if req.worktree != nil && req.worktree.Path != "" && req.launch.stepDone(protocol.LaunchStepKindRepository) {
+			req.cwd = req.worktree.Path
+		}
 		if request.Spawn.Agent != req.msg.Agent || protocol.Deref(request.Spawn.YoloMode) != protocol.Deref(req.msg.YoloMode) {
 			return d.recordChangedLaunch(req, request)
 		}
@@ -219,7 +265,7 @@ func (d *Daemon) beginLaunch(req *spawnRequest) *spawnRejection {
 	if err := d.store.AddCheckedUnlessTeardown(session); err != nil {
 		return &spawnRejection{err: fmt.Errorf("persist session launch intent: %w", err)}
 	}
-	request, err := json.Marshal(launchRequest{Spawn: *req.msg, Policy: launchPolicyOf(req.policy), Worktree: req.worktree})
+	request, err := d.marshalLaunchRequest(req, launchPolicyOf(req.policy))
 	if err == nil {
 		err = d.store.PutSessionLaunch(id, store.SessionLaunch{Request: request, Steps: req.launch.wire()})
 	}
@@ -238,13 +284,14 @@ func (d *Daemon) beginLaunch(req *spawnRequest) *spawnRejection {
 
 // runLaunch runs the launch from its first step not done. The terminal step ends it: the launch
 // row goes in the same step that records the terminal start.
-func (d *Daemon) runLaunch(req *spawnRequest) (placementOutcome, *spawnRejection) {
-	ctx, end := d.launchRuns.begin(d.life.Context(), req.msg.ID)
-	defer end()
+func (d *Daemon) runLaunch(ctx context.Context, req *spawnRequest) (placementOutcome, *spawnRejection) {
 	steps := req.launch.steps
 	for i := range steps[:len(steps)-1] {
 		if steps[i].State == protocol.LaunchStepStateDone {
 			continue
+		}
+		if err := ctx.Err(); err != nil {
+			return d.failLaunch(ctx, req, i, err)
 		}
 		d.markLaunchStep(req, i, protocol.LaunchStepStateRunning, nil)
 		err := ctx.Err()
@@ -257,6 +304,9 @@ func (d *Daemon) runLaunch(req *spawnRequest) (placementOutcome, *spawnRejection
 		d.markLaunchStep(req, i, protocol.LaunchStepStateDone, nil)
 	}
 	terminal := len(steps) - 1
+	if err := ctx.Err(); err != nil {
+		return d.failLaunch(ctx, req, terminal, err)
+	}
 	d.markLaunchStep(req, terminal, protocol.LaunchStepStateRunning, nil)
 	if err := ctx.Err(); err != nil {
 		return d.failLaunch(ctx, req, terminal, err)
@@ -300,15 +350,15 @@ const crashLaunchStepRunning = "launch-step-running-crash"
 // start fails today. A launch its close cancelled is the close's to remove.
 func (d *Daemon) failLaunch(ctx context.Context, req *spawnRequest, index int, failure error) (placementOutcome, *spawnRejection) {
 	id := req.msg.ID
-	d.markLaunchStep(req, index, protocol.LaunchStepStateFailed, failure)
 	rejection := &spawnRejection{err: failure}
 	if !req.launch.recorded {
 		d.removeDroppedLaunchWorktree(id, req.worktree, protocol.Deref(req.msg.Host))
 		return placementOutcome{}, rejection
 	}
-	if ctx.Err() != nil && d.launchRuns.closing(id) {
+	if d.launchRuns.closing(id) {
 		return placementOutcome{}, rejection
 	}
+	d.markLaunchStep(req, index, protocol.LaunchStepStateFailed, failure)
 	d.keepOrDropFailedLaunch(id, req.policy.userStarted)
 	if req.policy.userStarted {
 		return req.placed, rejection
@@ -402,14 +452,20 @@ func (d *Daemon) closeUnfinishedLaunch(id protocol.SessionID) bool {
 	if _, ok := d.store.SessionLaunch(id); !ok {
 		return false
 	}
-	d.launchRuns.cancelAndWait(id)
-	release := d.acquireSpawnLock(id)
-	defer release()
-	if _, ok := d.store.SessionLaunch(id); !ok {
-		return false
+	for {
+		d.launchRuns.cancelAndWait(id)
+		release := d.acquireSpawnLock(id)
+		if d.launchRuns.active(id) {
+			release()
+			continue
+		}
+		defer release()
+		if _, ok := d.store.SessionLaunch(id); !ok {
+			return false
+		}
+		d.dropLaunchSession(id)
+		return true
 	}
-	d.dropLaunchSession(id)
-	return true
 }
 
 func (d *Daemon) hasLaunch(id protocol.SessionID) bool {
@@ -430,7 +486,13 @@ func (d *Daemon) resumeLaunches() {
 			continue
 		}
 		d.life.Go("resumeLaunch", func() {
+			ctx, end, ok := d.launchRuns.tryBegin(d.life.Context(), id)
+			if !ok {
+				return
+			}
+			defer end()
 			msg, policy := request.resumed()
+			policy.launchCtx = ctx
 			if _, rejection := d.runSpawnPipelineReporting(msg, policy); rejection != nil {
 				d.logf("resume the launch of session %s: %v", id, rejection.reason())
 			}
@@ -455,9 +517,32 @@ func (d *Daemon) retryLaunch(id protocol.SessionID, choices *protocol.LaunchChoi
 	if err := d.failedLaunch(id); err != nil {
 		return err
 	}
-	_, request, err := d.storedLaunchRequest(id)
+	ctx, end, ok := d.launchRuns.tryBegin(d.life.Context(), id)
+	if !ok {
+		return fmt.Errorf("the launch of session %s has not failed", id)
+	}
+	defer end()
+	msg, policy, err := d.prepareRetryLaunch(ctx, id, choices)
 	if err != nil {
 		return err
+	}
+	policy.launchCtx = ctx
+	_, rejection := d.runSpawnPipelineReporting(msg, policy)
+	return rejection.reason()
+}
+
+func (d *Daemon) prepareRetryLaunch(ctx context.Context, id protocol.SessionID, choices *protocol.LaunchChoices) (*protocol.SpawnSessionMessage, internalSpawnPolicy, error) {
+	release := d.acquireSpawnLock(id)
+	defer release()
+	if err := ctx.Err(); err != nil {
+		return nil, internalSpawnPolicy{}, err
+	}
+	if err := d.failedLaunch(id); err != nil {
+		return nil, internalSpawnPolicy{}, err
+	}
+	_, request, err := d.storedLaunchRequest(id)
+	if err != nil {
+		return nil, internalSpawnPolicy{}, err
 	}
 	d.settleFailedLaunchTurn(id)
 	msg, policy := request.resumed()
@@ -467,17 +552,19 @@ func (d *Daemon) retryLaunch(id protocol.SessionID, choices *protocol.LaunchChoi
 		}
 		msg.YoloMode = choices.YoloMode
 	}
-	_, rejection := d.runSpawnPipelineReporting(msg, policy)
-	return rejection.reason()
+	return msg, policy, nil
 }
 
 // recordChangedLaunch saves a launch that runs again with other choices than it started with: its
 // session as the new harness has it, and its steps as they now run, so a later retry or restart
 // goes on with them.
 func (d *Daemon) recordChangedLaunch(req *spawnRequest, was launchRequest) *spawnRejection {
-	request, err := json.Marshal(launchRequest{Spawn: *req.msg, Policy: was.Policy, Worktree: req.worktree})
+	request, err := d.marshalLaunchRequest(req, was.Policy)
 	if err == nil {
 		err = d.store.AddCheckedUnlessTeardown(d.spawnSessionRecord(req))
+	}
+	if err == nil && was.Spawn.Agent != req.msg.Agent {
+		err = d.store.SetSessionLifetime(req.msg.ID, harness.InTerminal)
 	}
 	if err == nil {
 		err = d.store.PutSessionLaunch(req.msg.ID, store.SessionLaunch{Request: request, Steps: req.launch.wire()})
@@ -521,15 +608,41 @@ func (r *launchRuns) begin(parent context.Context, id protocol.SessionID) (conte
 	}
 	r.runs[id] = run
 	r.mu.Unlock()
-	return ctx, func() {
+	return ctx, r.ender(id, run)
+}
+
+func (r *launchRuns) tryBegin(parent context.Context, id protocol.SessionID) (context.Context, func(), bool) {
+	r.mu.Lock()
+	if r.runs != nil && r.runs[id] != nil {
+		r.mu.Unlock()
+		return nil, nil, false
+	}
+	ctx, cancel := context.WithCancel(parent)
+	run := &launchRun{cancel: cancel, done: make(chan struct{})}
+	if r.runs == nil {
+		r.runs = map[protocol.SessionID]*launchRun{}
+	}
+	r.runs[id] = run
+	r.mu.Unlock()
+	return ctx, r.ender(id, run), true
+}
+
+func (r *launchRuns) ender(id protocol.SessionID, run *launchRun) func() {
+	return func() {
 		r.mu.Lock()
 		if r.runs[id] == run {
 			delete(r.runs, id)
 		}
 		r.mu.Unlock()
-		cancel()
+		run.cancel()
 		close(run.done)
 	}
+}
+
+func (r *launchRuns) active(id protocol.SessionID) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.runs != nil && r.runs[id] != nil
 }
 
 func (r *launchRuns) cancelAndWait(id protocol.SessionID) {

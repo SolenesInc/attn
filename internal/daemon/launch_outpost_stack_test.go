@@ -39,9 +39,12 @@ func TestARetriedOutpostLaunchAdoptsTheWorktreeWhoseAfterHookFailedAndRunsTheHoo
 	if result := awaitSpawnResult(app, id); result.Success || !strings.Contains(protocol.Deref(result.Error), "npm install failed") {
 		t.Fatalf("spawn_result = %s, want the after hook's failure", protocol.Deref(result.Error))
 	}
-	testworld.AwaitSession(app, id, func(s protocol.Session) bool {
+	failed := testworld.AwaitSession(app, id, func(s protocol.Session) bool {
 		return strings.Contains(launchShape(s.Launch), " worktree:failed(")
 	})
+	if failed.Directory != path {
+		t.Errorf("after the outpost after hook failed, session directory = %q, want the created worktree %s", failed.Directory, path)
+	}
 
 	fixHook()
 	if retried := retryLaunch(app, id); !retried.Success {
@@ -54,6 +57,23 @@ func TestARetriedOutpostLaunchAdoptsTheWorktreeWhoseAfterHookFailedAndRunsTheHoo
 	after := fakeagent.PlugWorktreeHookCall{Surface: "worktree.after_create", MainRepo: repo, Path: path, Branch: "brisk-heron"}
 	if calls := outpost.PlugWorktreeHookCalls(); len(calls) != 3 || calls[0].Surface != "worktree.before_create" || calls[1] != after || calls[2] != after {
 		t.Errorf("plug's hooks ran %+v, want the before hook once and %+v on the first run and again on the retry", calls, after)
+	}
+
+	second := uuid.NewString()
+	app.Send(protocol.SpawnSessionMessage{
+		Cmd: protocol.CmdSpawnSession, ID: protocol.SessionID(second), Agent: string(fakeagent.Claude), Cwd: repo, Host: protocol.Ptr(pair.Host),
+		ProfileID: app.SelectedProfile(), Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30,
+		Worktree: &protocol.LaunchWorktree{Branch: "brisk-heron", Existing: protocol.Ptr(true)},
+	})
+	if result := awaitSpawnResult(app, second); !result.Success {
+		t.Fatalf("second checkout of existing branch on outpost = %s, want it started in the existing worktree", protocol.Deref(result.Error))
+	}
+	reused := testworld.AwaitSession(app, second, func(s protocol.Session) bool { return s.Launch == nil })
+	if reused.Directory != path {
+		t.Errorf("the second outpost checkout runs in %s, want the existing worktree %s", reused.Directory, path)
+	}
+	if calls := outpost.PlugWorktreeHookCalls(); len(calls) != 3 {
+		t.Errorf("reusing an existing branch worktree on outpost ran hooks %+v, want no new hook calls", calls)
 	}
 }
 
@@ -83,6 +103,18 @@ func TestAFailedLaunchOnAnOutpostOwesATurnAndStaysRetryable(t *testing.T) {
 		return strings.HasPrefix(launchShape(s.Launch), "machine:failed") && protocol.Deref(s.TurnOwed)
 	}
 	testworld.AwaitSession(app, id, failedAtMachine)
+
+	tildeID := uuid.NewString()
+	app.Send(protocol.SpawnSessionMessage{
+		Cmd: protocol.CmdSpawnSession, ID: protocol.SessionID(tildeID), Agent: string(fakeagent.Claude), Cwd: "~/shop", Host: protocol.Ptr(pair.Host),
+		ProfileID: app.SelectedProfile(), Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30,
+	})
+	if result := awaitSpawnResult(app, tildeID); result.Success {
+		t.Fatalf("tilde spawn_result on disconnected outpost = %+v, want machine failure", result)
+	}
+	testworld.AwaitSession(app, tildeID, failedAtMachine)
+	app.Send(protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: protocol.SessionID(tildeID)})
+	testworld.Await(app, protocol.EventSessionUnregistered, func(m protocol.SessionUnregisteredMessage) bool { return string(m.Session.ID) == tildeID })
 
 	mark = len(app.Log())
 	pair.Reconnect()

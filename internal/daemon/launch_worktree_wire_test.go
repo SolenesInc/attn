@@ -107,6 +107,7 @@ func TestRetryAfterAFailedWorktreeHookRunsThatHookAgainAndStartsTheSession(t *te
 			strings.HasSuffix(launchShape(s.Launch), " terminal:pending")
 	})
 
+	mark := len(app.Log())
 	requestID := uuid.NewString()
 	app.Send(protocol.RetryLaunchMessage{Cmd: protocol.CmdRetryLaunch, RequestID: requestID, SessionID: protocol.SessionID(id)})
 	var created pluginWorktreeCreated
@@ -114,7 +115,7 @@ func TestRetryAfterAFailedWorktreeHookRunsThatHookAgainAndStartsTheSession(t *te
 	if created != (pluginWorktreeCreated{MainRepo: repo, Path: path, Branch: "brisk-heron"}) {
 		t.Errorf("the retried after hook was told %+v, want the worktree the first run made at %s", created, path)
 	}
-	rerun := testworld.AwaitSession(app, id, func(s protocol.Session) bool {
+	rerun := testworld.AwaitSessionSince(app, mark, id, func(s protocol.Session) bool {
 		return launchShape(s.Launch) == "harness:done repository:done worktree_hook:done worktree:done worktree_hook:running terminal:pending"
 	})
 	for i := range 4 {
@@ -133,6 +134,55 @@ func TestRetryAfterAFailedWorktreeHookRunsThatHookAgainAndStartsTheSession(t *te
 	}
 }
 
+func TestRetryOfAnExistingBranchCheckoutAfterAFailedAfterHookRunsTheHookAgainAndKeepsOwnership(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app := w.App()
+	repo := newRepo(t, "shop")
+	pluginWorktreeOrigin(t, repo, "feature/remote")
+	path := filepath.Join(filepath.Dir(repo), "shop--feature-remote")
+	deps := connectPlugin(t, w, "deps", "worktree.after_create")
+
+	id := sendWorktreeSpawn(app, string(fakeagent.Claude), repo, protocol.LaunchWorktree{Branch: "origin/feature/remote", Existing: protocol.Ptr(true)})
+	deps.fail(deps.expect("worktree.after_create", nil), "npm install failed")
+	if result := awaitSpawnResult(app, id); result.Success {
+		t.Fatalf("spawn_result = %+v, want the after hook's failure", result)
+	}
+	failed := testworld.AwaitSession(app, id, func(s protocol.Session) bool {
+		return strings.Contains(launchShape(s.Launch), "worktree_hook:failed(")
+	})
+	if made := protocol.Deref(failed.Launch.MadeWorktree); made != path {
+		t.Fatalf("the failed checkout names %q as MadeWorktree, want %s", made, path)
+	}
+
+	mark := len(app.Log())
+	requestID := uuid.NewString()
+	app.Send(protocol.RetryLaunchMessage{Cmd: protocol.CmdRetryLaunch, RequestID: requestID, SessionID: protocol.SessionID(id)})
+	var created pluginWorktreeCreated
+	call := deps.expect("worktree.after_create", &created)
+	if created != (pluginWorktreeCreated{MainRepo: repo, Path: path, Branch: "feature/remote"}) {
+		t.Errorf("the retried after hook was told %+v, want %s on feature/remote", created, path)
+	}
+	rerun := testworld.AwaitSessionSince(app, mark, id, func(s protocol.Session) bool {
+		return launchShape(s.Launch) == "harness:done repository:done worktree:done worktree_hook:running terminal:pending"
+	})
+	for i := range 3 {
+		before, after := failed.Launch.Steps[i], rerun.Launch.Steps[i]
+		if before.Label != after.Label || protocol.Deref(before.FinishedAt) != protocol.Deref(after.FinishedAt) {
+			t.Errorf("retry changed step %d from %q (%s) to %q (%s), want it adopted unchanged", i, before.Label, protocol.Deref(before.FinishedAt), after.Label, protocol.Deref(after.FinishedAt))
+		}
+	}
+	deps.fail(call, "still broken")
+	if retried := testworld.Await(app, protocol.EventRetryLaunchResult, func(r protocol.RetryLaunchResultMessage) bool { return r.RequestID == requestID }); retried.Success {
+		t.Fatalf("retry_launch = %+v, want the after hook's failure", retried)
+	}
+	app.Send(protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: protocol.SessionID(id)})
+	testworld.Await(app, protocol.EventSessionUnregistered, func(m protocol.SessionUnregisteredMessage) bool { return string(m.Session.ID) == id })
+
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Errorf("closing the retried existing-branch launch left its worktree at %s (%v), want it removed", path, err)
+	}
+}
+
 func TestARetryWithAnotherHarnessGoesOnInTheWorktreeTheLaunchMadeAndRunsItsFailedHookAgain(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude, fakeagent.Plug)
 	app := w.App()
@@ -145,8 +195,10 @@ func TestARetryWithAnotherHarnessGoesOnInTheWorktreeTheLaunchMadeAndRunsItsFaile
 	deps.fail(deps.expect("worktree.after_create", nil), "npm install failed")
 	awaitSpawnResult(app, id)
 	failed := testworld.AwaitSession(app, id, func(s protocol.Session) bool { return strings.Contains(launchShape(s.Launch), "worktree_hook:failed(") })
+	repoStep := failed.Launch.Steps[slices.IndexFunc(failed.Launch.Steps, func(s protocol.LaunchStep) bool { return s.Kind == protocol.LaunchStepKindRepository })]
 	made := failed.Launch.Steps[slices.IndexFunc(failed.Launch.Steps, func(s protocol.LaunchStep) bool { return s.Kind == protocol.LaunchStepKindWorktree })]
 
+	mark := len(app.Log())
 	requestID := uuid.NewString()
 	app.Send(protocol.RetryLaunchMessage{Cmd: protocol.CmdRetryLaunch, RequestID: requestID, SessionID: protocol.SessionID(id), Choices: &protocol.LaunchChoices{Agent: string(fakeagent.Plug)}})
 	var created pluginWorktreeCreated
@@ -154,11 +206,14 @@ func TestARetryWithAnotherHarnessGoesOnInTheWorktreeTheLaunchMadeAndRunsItsFaile
 	if created.Path != path {
 		t.Errorf("the hook ran again in %s, want the worktree the first run made at %s", created.Path, path)
 	}
-	rerun := testworld.AwaitSession(app, id, func(s protocol.Session) bool {
+	rerun := testworld.AwaitSessionSince(app, mark, id, func(s protocol.Session) bool {
 		return launchShape(s.Launch) == "repository:done worktree:done worktree_hook:running terminal:pending"
 	})
 	if rerun.Agent != string(fakeagent.Plug) {
 		t.Errorf("the session runs again as %q, want plug", rerun.Agent)
+	}
+	if again := rerun.Launch.Steps[0]; protocol.Deref(again.FinishedAt) != protocol.Deref(repoStep.FinishedAt) {
+		t.Errorf("the repository step ran again (finished %s, then %s), want it kept from the first run", protocol.Deref(repoStep.FinishedAt), protocol.Deref(again.FinishedAt))
 	}
 	if again := rerun.Launch.Steps[1]; protocol.Deref(again.FinishedAt) != protocol.Deref(made.FinishedAt) {
 		t.Errorf("the worktree step ran again (finished %s, then %s), want the worktree the first run made kept", protocol.Deref(made.FinishedAt), protocol.Deref(again.FinishedAt))

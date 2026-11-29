@@ -217,3 +217,53 @@ func TestAnAttnStartedLaunchThatFailsIsDiscarded(t *testing.T) {
 		}
 	}
 }
+
+func TestAFailedServerLifetimeLaunchIsNotRevivedOrReloadedWithoutRetry(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app := w.App()
+	missing := w.Path("missing-shop")
+	id := uuid.NewString()
+	app.Send(protocol.SpawnSessionMessage{
+		Cmd: protocol.CmdSpawnSession, ID: protocol.SessionID(id), Agent: string(fakeagent.Codex), Cwd: missing,
+		ProfileID: app.SelectedProfile(), Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30,
+	})
+	if result := awaitSpawnResult(app, id); result.Success {
+		t.Fatalf("spawn_result = %+v, want the missing-directory failure", result)
+	}
+	testworld.AwaitSession(app, id, func(s protocol.Session) bool {
+		return strings.Contains(launchShape(s.Launch), "terminal:failed(") && protocol.Deref(s.TurnOwed)
+	})
+
+	if err := os.MkdirAll(missing, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	w.SetCodexFolderTrust(missing, "trusted")
+	reloaded := testworld.Request(app, protocol.ReloadSessionMessage{Cmd: protocol.CmdReloadSession, ID: protocol.SessionID(id), Cols: 100, Rows: 30},
+		protocol.EventReloadSessionResult, func(r protocol.ReloadSessionResultMessage) bool { return string(r.ID) == id })
+	if reloaded.Success {
+		t.Fatalf("reload_session on a failed launch succeeded, want refusal")
+	}
+	terminal := app.Terminal(id)
+	revived := testworld.Request(app, protocol.AttachSessionMessage{
+		Cmd: protocol.CmdAttachSession, ID: protocol.TerminalID(terminal),
+		AttachPolicy: protocol.Ptr(protocol.AttachPolicyRevive), Cols: protocol.Ptr(100), Rows: protocol.Ptr(30),
+	}, protocol.EventAttachResult, func(r protocol.AttachResultMessage) bool { return string(r.ID) == terminal })
+	if revived.Success {
+		t.Fatalf("attach_session with revive on a failed launch succeeded, want refusal")
+	}
+
+	w.restart()
+	app = w.App()
+	restarted := testworld.AwaitSessionFromConnect(app, id, func(s protocol.Session) bool {
+		return s.Launch != nil
+	})
+	if !strings.Contains(launchShape(restarted.Launch), "terminal:failed(") || !protocol.Deref(restarted.TurnOwed) {
+		t.Fatalf("after restart, the failed Codex launch is %s (turn_owed=%v), want it still failed and waiting for retry", launchShape(restarted.Launch), protocol.Deref(restarted.TurnOwed))
+	}
+
+	if retried := retryLaunch(app, id); !retried.Success {
+		t.Fatalf("retry_launch = %+v, want the Codex session started", retried)
+	}
+	testworld.AwaitSession(app, id, func(s protocol.Session) bool { return s.Launch == nil && !protocol.Deref(s.TurnOwed) })
+	w.Launched(id)
+}

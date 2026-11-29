@@ -62,7 +62,7 @@ func (d *Daemon) agentLaunchContext(sessionID protocol.SessionID, agent string) 
 	return &AgentLaunch{Context: launch, AwarenessDirs: awareness, Owner: d.factsOrNone(agent).Owner}, nil
 }
 
-func (d *Daemon) prepareMachineAgent(sessionID protocol.SessionID, opts *ptybackend.SpawnOptions, launch *AgentLaunch, reload bool) error {
+func (d *Daemon) prepareMachineAgent(ctx context.Context, sessionID protocol.SessionID, opts *ptybackend.SpawnOptions, launch *AgentLaunch, reload bool) error {
 	if launch == nil {
 		return nil
 	}
@@ -72,7 +72,7 @@ func (d *Daemon) prepareMachineAgent(sessionID protocol.SessionID, opts *ptyback
 		}
 	}
 	req := launchRequestOf(sessionID, *opts, launch, reload)
-	command, err := d.harnessOf(opts.Agent).Launch(d.life.Context(), req)
+	command, err := d.harnessOf(opts.Agent).Launch(ctx, req)
 	if err != nil {
 		d.abortLaunch(sessionID)
 		return err

@@ -258,6 +258,9 @@ func (d *Daemon) reloadLiveOrPlanResume(sessionID protocol.SessionID, cols, rows
 	if d.sessionTeardownInFlight(sessionID) {
 		return nil, errors.New("session is closing")
 	}
+	if d.hasLaunch(sessionID) {
+		return nil, errors.New("session is launching")
+	}
 	session := d.store.Get(sessionID)
 	if session == nil {
 		return nil, errors.New("session not found")
@@ -345,7 +348,7 @@ func (d *Daemon) executePreparedSessionReload(sessionID protocol.SessionID, opts
 	if opts.Agent != protocol.AgentShellValue {
 		d.recordLaunchConversation(sessionID, planned, "reload")
 	}
-	if _, err = Call[struct{}](context.Background(), d.router(), msg); err != nil {
+	if _, err = Call[struct{}](d.life.Context(), d.router(), msg); err != nil {
 		stillRunning()
 		return nil, err
 	}

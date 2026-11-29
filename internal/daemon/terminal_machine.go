@@ -171,13 +171,13 @@ func (d *Daemon) startOnMachine(ctx context.Context, session protocol.Session, t
 	}
 	opts.ID = terminal
 	identity := gitTask{Kind: gitTaskSessionIdentity, Lane: gitInteractive}
-	branchInfo, _ := d.readBranchInfo(context.Background(), identity, session.Directory)
+	branchInfo, _ := d.readBranchInfo(ctx, identity, session.Directory)
 	if branchInfo != nil && branchInfo.Repository != "" {
 		branchInfo.Origin = d.repositoryOrigin(identity, branchInfo.Repository)
 	}
 	applyBranchInfo(&session, branchInfo)
 	d.seedAgentMonitor(&session, opts, agent)
-	if err := d.prepareMachineAgent(session.ID, &opts, agent, false); err != nil {
+	if err := d.prepareMachineAgent(ctx, session.ID, &opts, agent, false); err != nil {
 		return err
 	}
 	run, _, err := d.sessionMonitor(session.ID).ActivateLaunch()
@@ -188,9 +188,9 @@ func (d *Daemon) startOnMachine(ctx context.Context, session protocol.Session, t
 	switch {
 	case terminal == "":
 	case agent != nil && agent.AddedTerminal:
-		err = d.startTerminalRuntime(opts)
+		err = d.startTerminalRuntime(ctx, opts)
 	default:
-		err = d.spawnSessionRuntime(session.ID, opts)
+		err = d.spawnSessionRuntime(ctx, session.ID, opts)
 	}
 	if err != nil {
 		if _, pathErr := os.Stat(session.Directory); os.IsNotExist(pathErr) {
@@ -210,18 +210,18 @@ func (d *Daemon) startOnMachine(ctx context.Context, session protocol.Session, t
 	return nil
 }
 
-func (d *Daemon) spawnSessionRuntime(sessionID protocol.SessionID, opts ptybackend.SpawnOptions) error {
-	err := d.startTerminalRuntime(opts)
+func (d *Daemon) spawnSessionRuntime(ctx context.Context, sessionID protocol.SessionID, opts ptybackend.SpawnOptions) error {
+	err := d.startTerminalRuntime(ctx, opts)
 	if err == nil {
 		d.sessionMonitor(sessionID).ResetInput()
 	}
 	return err
 }
 
-func (d *Daemon) startTerminalRuntime(opts ptybackend.SpawnOptions) error {
+func (d *Daemon) startTerminalRuntime(ctx context.Context, opts ptybackend.SpawnOptions) error {
 	opts = withLifecycleID(opts)
 	opts.DaemonEnv = d.runEnv(opts.LifecycleID)
-	return d.spawnTerminal(context.Background(), opts)
+	return d.spawnTerminal(ctx, opts)
 }
 
 func (d *Daemon) restartTerminal(ctx context.Context, msg protocol.TerminalRestartMessage) (struct{}, error) {
@@ -233,7 +233,7 @@ func (d *Daemon) restartTerminal(ctx context.Context, msg protocol.TerminalResta
 	if err != nil {
 		return struct{}{}, err
 	}
-	if err := d.prepareMachineAgent(msg.SessionID, &opts, agent, true); err != nil {
+	if err := d.prepareMachineAgent(ctx, msg.SessionID, &opts, agent, true); err != nil {
 		return struct{}{}, err
 	}
 	return d.restartPreparedTerminal(ctx, msg, opts)
