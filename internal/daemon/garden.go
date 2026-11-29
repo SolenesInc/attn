@@ -250,7 +250,7 @@ func (d *Daemon) readGarden(profileID ...string) (gardenRead, error) {
 		return gardenRead{}, err
 	}
 	var watches map[string][]store.WatchedPullRequest
-	if len(parties.waits) > 0 {
+	if parties.anyOpenWait() {
 		if watches, err = d.store.PullRequestWatchesToWaitingSeeds(); err != nil {
 			return gardenRead{}, err
 		}
@@ -1092,6 +1092,9 @@ func (d *Daemon) seedShow(ctx context.Context, msg *seedShowRequest) (*protocol.
 	}
 	read, err := d.readGarden(seed.ProfileID)
 	if err != nil {
+		return nil, gardenFailure("show", err)
+	}
+	if err := read.parties.withWaitOf(d.store, seed.ID); err != nil {
 		return nil, gardenFailure("show", err)
 	}
 	var since *protocol.SeedSince

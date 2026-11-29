@@ -73,7 +73,7 @@ func TestAnUpgradeTurnsEveryStandbyAndReminderIntoAWaitWithADeadline(t *testing.
 		t.Fatal(err)
 	}
 	defer upgraded.Close()
-	waits, err := upgraded.SeedWaits()
+	waits, err := upgraded.SeedWaits(time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}

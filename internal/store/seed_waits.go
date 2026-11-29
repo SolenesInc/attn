@@ -61,10 +61,11 @@ func (s *Store) SeedWait(seedID string) (*SeedWait, error) {
 	return &wait, nil
 }
 
-func (s *Store) SeedWaits() (map[string]SeedWait, error) {
+func (s *Store) SeedWaits(endedSince time.Time) (map[string]SeedWait, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	rows, err := s.db.Query(`SELECT ` + seedWaitColumns + ` FROM seed_waits`)
+	rows, err := s.db.Query(`SELECT `+seedWaitColumns+` FROM seed_waits
+		WHERE ended = '' OR julianday(json_extract(ended, '$.at')) >= julianday(?)`, endedSince.UTC().Format(time.RFC3339Nano))
 	if err != nil {
 		return nil, err
 	}

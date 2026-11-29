@@ -71,7 +71,7 @@ func (d *Daemon) readParties() (parties, error) {
 		out.sessions[claim.ID] = party
 	}
 	out.members = d.readMemberParties(out.sessions)
-	out.waits, err = d.store.SeedWaits()
+	out.waits, err = d.store.SeedWaits(d.clock.Now().Add(-endedWaitShownFor))
 	return out, err
 }
 
@@ -125,6 +125,27 @@ func (p parties) claimHolds(seed garden.Seed) bool {
 		return false
 	}
 	return p.holds(seed.Tender) || p.waiting(seed)
+}
+
+func (p parties) anyOpenWait() bool {
+	for _, row := range p.waits {
+		if row.Open() {
+			return true
+		}
+	}
+	return false
+}
+
+func (p parties) withWaitOf(s *store.Store, seedID string) error {
+	if _, loaded := p.waits[seedID]; loaded {
+		return nil
+	}
+	row, err := s.SeedWait(seedID)
+	if err != nil || row == nil {
+		return err
+	}
+	p.waits[seedID] = *row
+	return nil
 }
 
 func (p parties) waiting(seed garden.Seed) bool {

@@ -26,6 +26,7 @@ const (
 	seedWaitDeadlineHint        = "wait deadline"
 	seedWaitConditionSource     = "seed-wait-condition"
 	seedWaitConditionHint       = "wait condition"
+	endedWaitShownFor           = 24 * time.Hour
 )
 
 type seedWaitRequest struct {
@@ -552,7 +553,7 @@ func (d *Daemon) closedSessionOf(p parties, party who.Party) *protocol.SessionLe
 
 func (d *Daemon) isWaitingTender(p parties, party who.Party) bool {
 	for seedID, row := range p.waits {
-		if row.Tender != party {
+		if !row.Open() || row.Tender != party {
 			continue
 		}
 		if seed, _, err := d.readSeed(seedID); err == nil && waitOf(seed, &row) != nil {

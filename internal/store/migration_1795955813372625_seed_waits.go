@@ -17,7 +17,7 @@ func init() {
 	})
 }
 
-const seedWaitsMigrationNoDeadline = "\n\nattn turned this standby into a wait when it replaced standby. The standby had no time, and every wait now has a deadline, so this wait ended at the upgrade. When you wait again, give it a deadline: attn seed wait <seed> -m \"…\" --in <duration>."
+const seedWaitsMigrationNoDeadline = "\n\nattn turned this standby into a wait when it replaced standby. The standby had no time, and every wait now has a deadline, so this wait's deadline was the upgrade. When you wait again, give it a deadline: attn seed wait <seed> -m \"…\" --in <duration>."
 
 func applyMigration1795955813372625(tx *sql.Tx) error {
 	if _, err := tx.Exec(`CREATE TABLE seed_waits (
