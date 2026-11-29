@@ -22,11 +22,27 @@ func markedFinished(s protocol.Session) bool {
 	return s.Attention != nil && s.Attention.Verdict == "finished"
 }
 
-func closedBySupervisor(t *testing.T, entry protocol.SessionLedgerEntry, reason string) {
+func closedBySupervisor(t *testing.T, app *testworld.Peer, entry protocol.SessionLedgerEntry, reason string) {
 	t.Helper()
 	if by, why := protocol.Deref(entry.ClosedBy), protocol.Deref(entry.CloseReason); by != "supervisor" || why != reason {
 		t.Errorf("the ledger reads closed by %q because %q, want closed by supervisor because %q", by, why, reason)
 	}
+	reopen := protocol.NotificationAction{Kind: "reopen_session", Label: "Reopen", TargetID: string(entry.ID)}
+	item, listed := supervisorCloseInThePanel(app, string(entry.ID))
+	if !listed || item.Title != "attn closed "+entry.Label || item.Body != "It closed because "+reason+". Nothing is lost: Reopen brings it back." ||
+		item.ReadAt != "" || len(item.Actions) != 1 || item.Actions[0] != reopen {
+		t.Errorf("the notification panel holds %+v (listed %v), want an unread item that says attn closed %q because %s and offers %+v", item, listed, entry.Label, reason, reopen)
+	}
+}
+
+func supervisorCloseInThePanel(app *testworld.Peer, session string) (protocol.Notification, bool) {
+	app.T.Helper()
+	for _, item := range listNotifications(app).Notifications {
+		if item.SourceKind == "session" && item.SourceID == session {
+			return item, true
+		}
+	}
+	return protocol.Notification{}, false
 }
 
 func reopensUnmarked(t *testing.T, w *world, app *testworld.Peer, session string) {
@@ -37,6 +53,9 @@ func reopensUnmarked(t *testing.T, w *world, app *testworld.Peer, session string
 	w.Launched(session)
 	if back := queriedSession(t, w.Client(), session); back.Attention != nil {
 		t.Errorf("the reopened session still carries %+v", back.Attention)
+	}
+	if item, _ := supervisorCloseInThePanel(app, session); item.ReadAt == "" || len(item.Actions) != 0 {
+		t.Errorf("after the reopen the notification panel holds %+v, want its close read and offering nothing", item)
 	}
 }
 
@@ -83,7 +102,7 @@ func TestTheUsersSettleClosesAnAgentTheSupervisorMarkedFinished(t *testing.T) {
 		t.Fatalf("4 hours after the mark the agent carries %+v, want it open and still marked", still.Attention)
 	}
 	app.Send(protocol.SettleTurnMessage{Cmd: protocol.CmdSettleTurn, SessionID: protocol.SessionID(session)})
-	closedBySupervisor(t, awaitClosed(app, session), "settled when finished")
+	closedBySupervisor(t, app, awaitClosed(app, session), "it had finished and its turn was settled")
 	reopensUnmarked(t, w, app, session)
 }
 
@@ -150,7 +169,7 @@ func TestTheSupervisorClosesADelegateWhoseStakeIsDoneAndWhoseDispatcherWatchesIt
 			d.judged()
 			closed := awaitClosed(d.app, d.delegate)
 			state := map[string]string{"harvest": "harvested", "wither": "withered"}[verb]
-			closedBySupervisor(t, closed, "its stake "+d.stake+" is "+state)
+			closedBySupervisor(t, d.app, closed, "its seed "+lifeShow(t, d.cli, d.stake).Seed.StepSlug+" was "+state)
 			reopensUnmarked(t, d.w, d.app, d.delegate)
 		})
 	}
@@ -236,7 +255,7 @@ func TestAPendingFinishedCheckAndAFinishedMarkSurviveARestart(t *testing.T) {
 		claude.cli, app = w.Client(), w.TrustedApp()
 		testworld.AwaitSessionFromConnect(app, claude.id, markedFinished)
 		app.Send(protocol.SettleTurnMessage{Cmd: protocol.CmdSettleTurn, SessionID: protocol.SessionID(claude.id)})
-		closedBySupervisor(t, awaitClosed(app, claude.id), "settled when finished")
+		closedBySupervisor(t, app, awaitClosed(app, claude.id), "it had finished and its turn was settled")
 	})
 }
 

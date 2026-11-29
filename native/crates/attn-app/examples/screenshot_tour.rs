@@ -9053,6 +9053,16 @@ fn notifications_listed(dark: bool) {
         failed,
         notification("warn", "warning", "Disk is 92% full on studio"),
         attn_protocol::Notification {
+            kind: "supervisor_closed".into(),
+            body: "It closed because its seed sync-exo-vault-between-mac-oma was harvested. Nothing is lost: Reopen brings it back.".into(),
+            actions: Some(vec![attn_protocol::NotificationAction {
+                kind: "reopen_session".into(),
+                label: "Reopen".into(),
+                target_id: "s-closed".into(),
+            }]),
+            ..notification("closed", "info", "attn closed exo vault sync")
+        },
+        attn_protocol::Notification {
             read_at: "2030-06-01T07:05:00Z".into(),
             ..notification("info", "info", "Codex 0.42 is ready to install")
         },

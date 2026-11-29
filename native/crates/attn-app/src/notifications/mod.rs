@@ -35,6 +35,7 @@ pub(crate) struct Panel {
 pub(crate) enum Act {
     Retry { notification: String, task: String },
     OpenSession(String),
+    ReopenSession(String),
     OpenSeed(String),
     InstallCodexUpdate,
     StartUpdate(String),
@@ -50,6 +51,7 @@ impl Act {
                 task: target,
             },
             "open_session" => Act::OpenSession(target),
+            "reopen_session" => Act::ReopenSession(target),
             "open_seed" => Act::OpenSeed(target),
             "install_codex_update" => Act::InstallCodexUpdate,
             "start_update" => Act::StartUpdate(target),
@@ -250,6 +252,10 @@ pub(crate) fn run(state: &mut State, act: Act, tx: &mut Tx) {
         Act::OpenSession(session) => {
             close(state, tx);
             crate::sidebar::open_agent(state, &session, tx);
+        }
+        Act::ReopenSession(session) => {
+            close(state, tx);
+            crate::ledger::reopen_supervisor_close(state, &session, tx);
         }
         Act::OpenSeed(seed) => {
             close(state, tx);

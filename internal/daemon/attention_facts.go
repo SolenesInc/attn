@@ -165,7 +165,7 @@ func (s attentionSeeds) seed(id string) *attention.Seed {
 		return nil
 	}
 	tally := s.read.plots.EffectiveCheckTally(id)
-	return &attention.Seed{ID: id, Title: seed.Title, Status: string(seed.Status), ChecksDone: tally.Reported + tally.Confirmed, ChecksTotal: tally.Total}
+	return &attention.Seed{ID: id, Slug: seed.StepSlug, Title: seed.Title, Status: string(seed.Status), ChecksDone: tally.Reported + tally.Confirmed, ChecksTotal: tally.Total}
 }
 
 func (d *Daemon) seedWakes(ctx context.Context, session *protocol.Session, tended []string, seeds attentionSeeds) []attention.Wake {

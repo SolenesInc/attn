@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"cmp"
 	"fmt"
 	"time"
 
@@ -18,7 +19,7 @@ const (
 	AttentionFinishedTimer stepclock.Name = "attention_finished"
 
 	finishedNoticeKey   = "finished"
-	settledWhenFinished = "settled when finished"
+	settledWhenFinished = "it had finished and its turn was settled"
 )
 
 type finishedAgent struct {
@@ -198,7 +199,7 @@ func (d *Daemon) settleClosesFinished(session protocol.SessionID) (bool, error) 
 }
 
 func (d *Daemon) closeFinishedDelegate(session protocol.SessionID, stake *attention.Seed) {
-	reason := fmt.Sprintf("its stake %s is %s", stake.ID, stake.Status)
+	reason := fmt.Sprintf("its seed %s was %s", cmp.Or(stake.Slug, stake.ID), stake.Status)
 	if !d.on(setting.AttentionSupervisor) {
 		d.logf("attention: session=%s would close it: %s", session, reason)
 		return
@@ -214,5 +215,6 @@ func (d *Daemon) closeBySupervisor(session protocol.SessionID, reason string) er
 		return err
 	}
 	d.finishSessionClose(session, closing)
+	d.notifySupervisorClose(session, reason)
 	return nil
 }

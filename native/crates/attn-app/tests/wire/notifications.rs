@@ -3,7 +3,8 @@ use std::sync::{Arc, Mutex};
 use attn_app::Action;
 use attn_protocol::{
     InitialStateMessage, InstallCodexUpdateResultMessage, Notification, NotificationAction,
-    NotificationListResultMessage, NotificationsUpdatedMessage, TaskRetryResultMessage,
+    NotificationListResultMessage, NotificationsUpdatedMessage, SessionReopenResult,
+    SessionReopenResultMessage, TaskRetryResultMessage,
 };
 use attn_testkit::{Answer, Request, Target, World, message};
 use rune::{Key, KeyEvent, Mods};
@@ -295,6 +296,56 @@ fn a_failure_shows_its_evidence_and_only_the_actions_the_daemon_supplied() {
     assert!(!has(&world, PANEL));
     let shows = world.daemon.sent_of("desktop_show_session");
     assert_eq!(shows.last().unwrap()["session_id"], "s1");
+}
+
+#[test]
+fn a_close_the_supervisor_made_says_why_and_its_reopen_brings_the_agent_back_though_the_app_never_saw_the_close()
+ {
+    let mut closed = notification("supervisor_closed:docs", "info", "attn closed Docs pass");
+    closed.kind = "supervisor_closed".into();
+    closed.body =
+        "It closed because its seed docs-pass was harvested. Nothing is lost: Reopen brings it back."
+            .into();
+    let closed = acting(closed, &[("reopen_session", "Reopen", "docs")]);
+    let mut world = start(vec![closed]);
+    world
+        .daemon
+        .answer_in_turn("session_reopen", [Answer::Hold]);
+    open(&mut world);
+    assert_eq!(
+        name(
+            &world,
+            &format!("{}.preview", row("supervisor_closed:docs"))
+        ),
+        "It closed because its seed docs-pass was harvested. Nothing is lost: Reopen brings it back."
+    );
+
+    expand(&mut world, "supervisor_closed:docs");
+    let reopen = format!("{}.action.0", row("supervisor_closed:docs"));
+    assert_eq!(name(&world, &reopen), "Reopen");
+    click(&mut world, &reopen);
+    assert!(!has(&world, PANEL));
+    let asked = world.daemon.sent_of("session_reopen");
+    assert_eq!(asked.len(), 1);
+    assert_eq!(
+        (asked[0]["session_id"].as_str(), asked[0]["action"].as_str()),
+        (Some("docs"), Some("reopen"))
+    );
+    world.daemon.reply_to(
+        &asked[0],
+        SessionReopenResultMessage {
+            success: true,
+            result: Some(SessionReopenResult {
+                session_id: "docs".into(),
+                action: "reopen".into(),
+                ..SessionReopenResult::default()
+            }),
+            ..SessionReopenResultMessage::new()
+        },
+    );
+    world.settle();
+    let shows = world.daemon.sent_of("desktop_show_session");
+    assert_eq!(shows.last().unwrap()["session_id"], "docs");
 }
 
 #[test]

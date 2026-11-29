@@ -593,6 +593,7 @@ func (d *Daemon) reopenSessionRuntimeProtected(
 	if err := d.store.ReopenSession(plan.SessionID); err != nil {
 		return nil, err
 	}
+	d.resolveSupervisorClose(plan.SessionID)
 
 	session := d.store.Get(plan.SessionID)
 	session.Directory = directory

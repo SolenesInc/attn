@@ -174,6 +174,7 @@ type Delegate struct {
 
 type Seed struct {
 	ID          string `json:"id"`
+	Slug        string `json:"slug,omitempty"`
 	Title       string `json:"title,omitempty"`
 	Status      string `json:"status"`
 	ChecksDone  int    `json:"checks_done"`
