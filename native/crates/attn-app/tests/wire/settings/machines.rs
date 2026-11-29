@@ -22,6 +22,14 @@ const ROW: &str = "settings.machine.outpost-1";
 const HOME_ROW: &str = "settings.machine.home";
 const HOME_BUILD: &str = "0.13.0 (source git:home, protocol current)";
 
+fn this_machine() -> &'static str {
+    if attn_testkit::mac() {
+        "this Mac"
+    } else {
+        "this machine"
+    }
+}
+
 fn studio() -> OutpostInfo {
     OutpostInfo {
         id: "outpost-1".into(),
@@ -1054,7 +1062,7 @@ fn move_home_here_checks_the_machine_names_what_fails_and_moves_once_the_checks_
     let fix = "settings.machine.home.fix";
     assert_eq!(
         named(&world, &format!("{fix}.title")).as_deref(),
-        Some("Paths that don’t work on this Mac · 2")
+        Some(format!("Paths that don’t work on {} · 2", this_machine()).as_str())
     );
     assert_eq!(
         named(&world, &format!("{fix}.0.name")).as_deref(),
@@ -1199,11 +1207,7 @@ fn a_move_whose_home_did_not_start_rolls_back_from_its_band() {
     redial(&mut world);
     assert_eq!(
         named(&world, "home-move.text").as_deref(),
-        Some(if attn_testkit::mac() {
-            "Rolled back. The home is on this Mac."
-        } else {
-            "Rolled back. The home is on this machine."
-        })
+        Some(format!("Rolled back. The home is on {}.", this_machine()).as_str())
     );
 }
 
@@ -1353,11 +1357,7 @@ fn a_home_waiting_for_its_target_after_a_rollback_says_so_and_stops_waiting_from
     assert_eq!(world.daemon.sent_of("home_move_rollback").len(), 1);
     assert_eq!(
         named(&world, "home-move.text").as_deref(),
-        Some(if attn_testkit::mac() {
-            "Rolled back. The home is on this Mac."
-        } else {
-            "Rolled back. The home is on this machine."
-        })
+        Some(format!("Rolled back. The home is on {}.", this_machine()).as_str())
     );
 }
 
