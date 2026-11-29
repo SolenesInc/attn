@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.13.0",
+  "base": "6f1f3cb073c93c246a79f6f45fbb39d4a08557b6",
+  "head": "4b7e69226fb222816de333ed93fca646b65494a0",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 979.461,
+    "ranOn": "4b7e69226fb222816de333ed93fca646b65494a0"
+  },
+  "noMediaReason": "daemon refactor with no visible surface",
+  "recordings": []
+}
