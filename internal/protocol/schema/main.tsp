@@ -2254,14 +2254,21 @@ model HomeMoveResultMessage {
   home_move?: HomeMove;
 }
 
-// A step the home began of the move that request_id asked for. step is fence (changes stop), copy (the home goes to
-// the target), build (the target builds its database) or commit (the two machines switch roles).
+// How far the move id has come. step is fence (changes stop), copy (the home goes to the target), build (the target
+// builds its database) or commit (the two machines switch roles). During copy, bytes of the database and files have
+// gone to the target out of total.
+model HomeMoveProgress {
+  id: string;
+  step: string;
+  bytes?: safeint;
+  total?: safeint;
+}
+
+// How far the move that request_id asked for has come.
 model HomeMoveProgressMessage {
   event: "home_move_progress";
   request_id: string;
-  // id names the move whose step began.
-  id: string;
-  step: string;
+  ...HomeMoveProgress;
 }
 
 // One machine's side of a move of the home. step is none, checked, refused, checking, staged, committing, committed,
@@ -8283,6 +8290,8 @@ model Response {
   session_list_result?: SessionListResult;
   session_show_result?: SessionShowResult;
   home_dial?: HomeDial;
+  // home_move streams how far the move has come before its home_move answer.
+  home_move_progress?: HomeMoveProgress;
   home_move?: HomeMove;
   update_status?: UpdateStatus;
   update_request_result?: UpdateRequestResult;

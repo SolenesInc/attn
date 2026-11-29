@@ -1145,10 +1145,10 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) {
 	case protocol.CmdHomeMove:
 		m := msg.(*protocol.HomeMoveMessage)
 		requestID := protocol.Deref(m.RequestID)
-		began := func(id, step string) {
-			d.sendToClient(client, protocol.HomeMoveProgressMessage{Event: protocol.EventHomeMoveProgress, RequestID: requestID, ID: id, Step: step})
+		report := func(progress protocol.HomeMoveProgress) {
+			d.sendToClient(client, protocol.HomeMoveProgressMessage{Event: protocol.EventHomeMoveProgress, RequestID: requestID, ID: progress.ID, Step: progress.Step, Bytes: progress.Bytes, Total: progress.Total})
 		}
-		d.handleHomeMoveWS(client, requestID, func(ctx context.Context) (protocol.HomeMove, bool, error) { return d.homeMoveCommand(ctx, m, began) })
+		d.handleHomeMoveWS(client, requestID, func(ctx context.Context) (protocol.HomeMove, bool, error) { return d.homeMoveCommand(ctx, m, report) })
 	case protocol.CmdHomeMoveStatus:
 		m := msg.(*protocol.HomeMoveStatusMessage)
 		d.handleHomeMoveWS(client, protocol.Deref(m.RequestID), func(ctx context.Context) (protocol.HomeMove, bool, error) {

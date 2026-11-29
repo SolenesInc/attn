@@ -999,14 +999,44 @@ fn move_home_here_checks_the_machine_names_what_fails_and_moves_once_the_checks_
         named(&world, &part("status")).as_deref(),
         Some("stop changes")
     );
-    for (begun, step) in [("copy", 2), ("build", 3)] {
-        world
-            .daemon
-            .emit(json!({"event": "home_move_progress", "request_id": request_id, "id": "m-1", "step": begun}));
+    let progress = |world: &mut World, progress: serde_json::Value| {
+        let mut message =
+            json!({"event": "home_move_progress", "request_id": request_id, "id": "m-1"});
+        message
+            .as_object_mut()
+            .unwrap()
+            .extend(progress.as_object().unwrap().clone());
+        world.daemon.emit(message);
         world.settle();
-        assert!(shown(&world, step).unwrap().starts_with('…'));
-        assert!(shown(&world, step - 1).unwrap().starts_with('✓'));
-    }
+    };
+    progress(&mut world, json!({"step": "copy"}));
+    assert!(shown(&world, 2).unwrap().starts_with('…'));
+    assert!(shown(&world, 1).unwrap().starts_with('✓'));
+    progress(
+        &mut world,
+        json!({"step": "copy", "bytes": 432_013_312, "total": 1_503_238_554}),
+    );
+    assert_eq!(
+        shown(&world, 2).as_deref(),
+        Some("… Copy to studio · 412.0 MB of 1.4 GB")
+    );
+    press(&mut world, Key::Escape);
+    assert_eq!(
+        named(&world, "home-move.step").as_deref(),
+        Some("2/6 Copy to studio · 412.0 MB of 1.4 GB")
+    );
+    progress(
+        &mut world,
+        json!({"step": "copy", "bytes": 1_100_000_000, "total": 1_503_238_554}),
+    );
+    assert_eq!(
+        named(&world, "home-move.step").as_deref(),
+        Some("2/6 Copy to studio · 1.0 GB of 1.4 GB")
+    );
+    on_studio(&mut world);
+    progress(&mut world, json!({"step": "build"}));
+    assert!(shown(&world, 3).unwrap().starts_with('…'));
+    assert!(shown(&world, 2).unwrap().starts_with('✓'));
     assert_eq!(shown(&world, 3).as_deref(), Some("… Build database"));
     assert_eq!(shown(&world, 6).as_deref(), Some("○ Reconnect"));
 

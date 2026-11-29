@@ -71,6 +71,8 @@ struct Move {
     move_id: Option<String>,
     /// Whether this window waits on the daemon for the move's answer, after it lost the move command's own.
     waited: bool,
+    /// The bytes the copy has sent and their total, while the copy runs.
+    copied: Option<(i64, i64)>,
 }
 
 enum MoveStep {
@@ -106,6 +108,19 @@ enum Review {
 /// The steps of a move as its band and its row count them; the daemon names the first four.
 const DAEMON_STEPS: [&str; 4] = ["fence", "copy", "build", "commit"];
 const STEPS: usize = 6;
+
+/// A step's label, with the copy's bytes while it runs.
+fn step_text(step: usize, name: &str, copied: Option<(i64, i64)>) -> String {
+    match copied {
+        Some((sent, total)) if step == 2 => format!(
+            "{} · {} of {}",
+            step_label(step, name),
+            bytes_text(sent),
+            bytes_text(total)
+        ),
+        _ => step_label(step, name),
+    }
+}
 
 fn step_label(step: usize, name: &str) -> String {
     match step {
@@ -198,6 +213,7 @@ pub(crate) fn progressed(state: &mut State, reply: &Reply) -> bool {
     {
         *steps = (*steps).max(begun);
         moving.move_id = Some(progress.id);
+        moving.copied = progress.bytes.zip(progress.total);
     }
     true
 }
@@ -389,6 +405,7 @@ fn check_move(state: &mut State, id: &str, name: &str, tx: &mut Tx) {
         step: shown.map_or(MoveStep::Checking, MoveStep::Rechecking),
         move_id: None,
         waited: false,
+        copied: None,
     });
     let machine = id.to_owned();
     let id = id.to_owned();
@@ -694,13 +711,14 @@ fn held_failure(state: &State) -> Option<&str> {
     })
 }
 
-fn moving_step(state: &State) -> Option<(&str, usize)> {
+fn moving_step(state: &State) -> Option<(&Move, usize)> {
     match &state.window.settings.machines.moving {
-        Some(Move {
-            name,
-            step: MoveStep::Moving(steps),
-            ..
-        }) => Some((name, *steps)),
+        Some(
+            moving @ Move {
+                step: MoveStep::Moving(steps),
+                ..
+            },
+        ) => Some((moving, *steps)),
         _ => None,
     }
 }
@@ -732,6 +750,7 @@ fn retry_move(state: &mut State, tx: &mut Tx) {
         step: MoveStep::Moving(4),
         move_id,
         waited: false,
+        copied: None,
     });
     start_move(state, &id, 4, tx);
 }
@@ -796,8 +815,8 @@ pub(crate) fn identity(state: &State) -> Option<String> {
     if let Some(to) = failed_move(state) {
         return Some(format!("failed:{to}:{}", move_failure(state).unwrap_or("")));
     }
-    if let Some((name, steps)) = moving_step(state) {
-        return Some(format!("moving:{name}:{steps}"));
+    if let Some((moving, steps)) = moving_step(state) {
+        return Some(format!("moving:{}:{steps}", moving.name));
     }
     if let Some(to) = held_move(state) {
         return Some(format!("held:{to}:{}", held_failure(state).unwrap_or("")));
@@ -856,14 +875,17 @@ pub(crate) fn said(state: &State) -> Option<Banner> {
             panel(state).told = None;
         })
     };
-    if let Some((name, steps)) = moving_step(state) {
+    if let Some((moving, steps)) = moving_step(state) {
         let step = steps.clamp(1, STEPS);
         return Some(
             Banner::new("home-move", "Home move", BannerTone::Calm)
-                .says("home-move.text", format!("Moving home to {name}"))
+                .says("home-move.text", format!("Moving home to {}", moving.name))
                 .note(
                     "home-move.step",
-                    format!("{step}/{STEPS} {}", step_label(step, name)),
+                    format!(
+                        "{step}/{STEPS} {}",
+                        step_text(step, &moving.name, moving.copied)
+                    ),
                 ),
         );
     }
@@ -1115,7 +1137,10 @@ fn move_blocks(state: &State, row: &Row, scale: f32, t: &Tokens) -> Option<(Vec<
             vec![Status::new(part("checking"), format!("Checking {name}…"), true).build(t)],
             vec![cancel()],
         ),
-        MoveStep::Moving(steps) => (vec![move_steps(&key, *steps, &name, t)], vec![]),
+        MoveStep::Moving(steps) => (
+            vec![move_steps(&key, *steps, &name, moving.copied, t)],
+            vec![],
+        ),
         MoveStep::Failed(why) | MoveStep::Stopped(why) => (
             vec![Notice::error(part("failed"), format!("Move failed: {why}")).build(t)],
             vec![again(), cancel()],
@@ -1149,14 +1174,20 @@ fn move_blocks(state: &State, row: &Row, scale: f32, t: &Tokens) -> Option<(Vec<
     })
 }
 
-fn move_steps(key: &str, steps: usize, name: &str, t: &Tokens) -> Block {
+fn move_steps(
+    key: &str,
+    steps: usize,
+    name: &str,
+    copied: Option<(i64, i64)>,
+    t: &Tokens,
+) -> Block {
     let lines = (1..=STEPS).map(|step| {
-        let (mark, color) = match step.cmp(&steps.max(1)) {
-            std::cmp::Ordering::Less => ("✓", t.text_secondary),
-            std::cmp::Ordering::Equal => ("…", t.text_primary),
-            std::cmp::Ordering::Greater => ("○", t.text_tertiary),
+        let (mark, color, label) = match step.cmp(&steps.max(1)) {
+            std::cmp::Ordering::Less => ("✓", t.text_secondary, step_label(step, name)),
+            std::cmp::Ordering::Equal => ("…", t.text_primary, step_text(step, name, copied)),
+            std::cmp::Ordering::Greater => ("○", t.text_tertiary, step_label(step, name)),
         };
-        let said = format!("{mark} {}", step_label(step, name));
+        let said = format!("{mark} {label}");
         words(said.clone(), Type::Small, color)
             .key(format!("{key}.step.{step}"))
             .label(said)
@@ -1316,6 +1347,14 @@ fn notebook_text(notebook: &OutpostNotebook) -> String {
     if bytes <= 0 && items <= 0 {
         return format!("Notebook: {label}");
     }
+    let noun = if items == 1 { "item" } else { "items" };
+    format!(
+        "Notebook: {label} · {} and {items} {noun} left",
+        bytes_text(bytes)
+    )
+}
+
+fn bytes_text(bytes: i64) -> String {
     const KB: i64 = 1024;
     let (unit, divisor) = match bytes {
         b if b >= KB * KB * KB => ("GB", KB * KB * KB),
@@ -1323,13 +1362,11 @@ fn notebook_text(notebook: &OutpostNotebook) -> String {
         b if b >= KB => ("kB", KB),
         _ => ("B", 1),
     };
-    let size = if divisor == 1 {
-        bytes.to_string()
+    if divisor == 1 {
+        format!("{bytes} {unit}")
     } else {
-        format!("{:.1}", bytes as f64 / divisor as f64)
-    };
-    let noun = if items == 1 { "item" } else { "items" };
-    format!("Notebook: {label} · {size} {unit} and {items} {noun} left")
+        format!("{:.1} {unit}", bytes as f64 / divisor as f64)
+    }
 }
 
 /// What an outpost's Notebook is doing, and what it kept aside, as lines under its row.

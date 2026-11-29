@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "e922a3db63bd";
+pub const PROTOCOL_VERSION: &str = "406c4393f1ce";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -6076,11 +6076,24 @@ impl HomeMoveMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct HomeMoveProgress {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bytes: Option<i64>,
+    pub id: String,
+    pub step: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total: Option<i64>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct HomeMoveProgressMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bytes: Option<i64>,
     pub event: String,
     pub id: String,
     pub request_id: String,
     pub step: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total: Option<i64>,
 }
 
 impl HomeMoveProgressMessage {
@@ -9372,6 +9385,8 @@ pub struct Response {
     pub home_dial: Option<HomeDial>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub home_move: Option<HomeMove>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home_move_progress: Option<HomeMoveProgress>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kept_conversation_forget_result: Option<KeptConversationForgetResult>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

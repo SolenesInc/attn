@@ -1,4 +1,4 @@
-use super::support::{client, parse_or_exit};
+use super::support::{client, format_bytes, parse_or_exit};
 use super::worktree::format_table;
 use super::{Run, Stop, USAGE_UNKNOWN_COMMAND, print_reply_field, print_stdout};
 use crate::client::SendError;
@@ -253,17 +253,6 @@ fn reasons(row: &KeptConversationRow) -> Vec<String> {
         reasons.push("awaiting next keep pass".to_string());
     }
     reasons
-}
-
-#[allow(clippy::cast_precision_loss)]
-fn format_bytes(bytes: i64) -> String {
-    if bytes < 1000 {
-        format!("{bytes} B")
-    } else if bytes < 1_000_000 {
-        format!("{:.1} KB", bytes as f64 / 1000.0)
-    } else {
-        format!("{:.1} MB", bytes as f64 / 1_000_000.0)
-    }
 }
 
 fn date_of(stamp: &str) -> String {

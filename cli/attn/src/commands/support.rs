@@ -8,6 +8,19 @@ use std::io::Read as _;
 
 const DAEMON_ERROR_PREFIX: &str = "daemon error: ";
 
+#[allow(clippy::cast_precision_loss)]
+pub fn format_bytes(bytes: i64) -> String {
+    if bytes < 1000 {
+        format!("{bytes} B")
+    } else if bytes < 1_000_000 {
+        format!("{:.1} KB", bytes as f64 / 1000.0)
+    } else if bytes < 1_000_000_000 {
+        format!("{:.1} MB", bytes as f64 / 1_000_000.0)
+    } else {
+        format!("{:.1} GB", bytes as f64 / 1_000_000_000.0)
+    }
+}
+
 pub const fn bool_flag(name: &'static str) -> Flag<'static> {
     Flag {
         name,

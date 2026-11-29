@@ -71,9 +71,10 @@ starting. Closing Settings keeps it under its check.
 
 The row lists the move's six steps, and a band over the window counts them:
 stop changes, copy, build the database, switch roles, start the home on the
-new machine, and reconnect. Both daemons restart, and the app on the old home
-then reaches the new home through its own daemon. The band then says **Home
-moved to** *machine*.
+new machine, and reconnect. While the copy runs, both say how much of the home
+has gone to the new machine, such as **412.0 MB of 1.4 GB**. Both daemons
+restart, and the app on the old home then reaches the new home through its own
+daemon. The band then says **Home moved to** *machine*.
 
 Automations and crew members may still launch in folders that exist only on the
 old home. Click **Ask the Chief to check paths** on the band: the Chief of the
@@ -103,6 +104,9 @@ attn home move --via victor@laptop oma
 - On Linux the old home becomes an outpost that the new home reaches over ssh.
   `--via` names the ssh destination by which the new home reaches it.
 - `--json` prints the answer as JSON.
+
+The command prints each step to stderr as it begins, and how much of the home
+the copy has sent. On a terminal the copy's line updates in place.
 
 The command exits 1 when a check fails or the move fails.
 

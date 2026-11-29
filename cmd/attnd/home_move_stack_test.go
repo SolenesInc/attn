@@ -164,6 +164,50 @@ func (m *movingPair) echo(app *testworld.Peer, tag string) (string, string) {
 	return pidOf(m.t, m.pidHome), pidOf(m.t, m.pidOut)
 }
 
+// requireStepsPrinted fails unless attn home move printed each step as it began, and the copy's bytes once it ended.
+func requireStepsPrinted(t *testing.T, stderr, to string) {
+	t.Helper()
+	lines := strings.Split(stderr, "\n")
+	at := slices.Index(lines, "Stop changes")
+	if at < 0 || len(lines) < at+5 {
+		t.Fatalf("attn home move printed:\n%s", stderr)
+	}
+	sent, total, cut := strings.Cut(strings.TrimPrefix(lines[at+2], "  "), " of ")
+	if !slices.Equal(lines[at:at+2], []string{"Stop changes", "Copy to " + to}) || !cut || sent != total ||
+		!slices.Equal(lines[at+3:at+5], []string{"Build database", "Switch roles"}) {
+		t.Fatalf("attn home move printed:\n%s", stderr)
+	}
+}
+
+// requireCopyProgress fails unless the move id, which request asked for, began its steps in order and counted the
+// copy's bytes up to their total after the copy began and before the build did. The move's answer must have come.
+func requireCopyProgress(t *testing.T, app *testworld.Peer, request, id string) {
+	t.Helper()
+	var steps, copied []string
+	var sent, total int
+	for _, raw := range app.Log() {
+		var p protocol.HomeMoveProgressMessage
+		if json.Unmarshal(raw, &p) != nil || p.Event != protocol.EventHomeMoveProgress || p.RequestID != request {
+			continue
+		}
+		if p.ID != id {
+			t.Fatalf("progress of move %q; the move is %q", p.ID, id)
+		}
+		if p.Bytes == nil {
+			steps = append(steps, p.Step)
+			continue
+		}
+		copied = append(copied, fmt.Sprintf("%s %d/%d", p.Step, *p.Bytes, protocol.Deref(p.Total)))
+		if p.Step != "copy" || len(steps) == 0 || steps[len(steps)-1] != "copy" || *p.Bytes < sent || (total != 0 && protocol.Deref(p.Total) != total) {
+			t.Fatalf("copy progress %v after the steps %v", copied, steps)
+		}
+		sent, total = *p.Bytes, protocol.Deref(p.Total)
+	}
+	if !slices.Equal(steps, []string{"fence", "copy", "build", "commit"}) || total == 0 || sent != total {
+		t.Fatalf("steps %v and copy progress %v", steps, copied)
+	}
+}
+
 func homeMoveJSON(t *testing.T, s *testworld.Stack, args ...string) protocol.HomeMove {
 	t.Helper()
 	result := s.Attn(append([]string{"home"}, append(args, "--json")...)...)
@@ -205,10 +249,12 @@ func TestHomeMoveKeepsTerminalsAndMovesBack(t *testing.T) {
 	beforeH, beforeO := m.echo(m.App, "start")
 
 	awaitMachineNotebook(t, m.App, m.Host, protocol.OutpostNotebookStateInSync)
-	move := homeMoveJSON(t, home, "move", "outpost", "--via", "oldhome")
-	if move.Step != "committed" || move.Error != nil {
-		t.Fatalf("move: %s", describeMove(move))
+	moving := home.Attn("home", "move", "outpost", "--via", "oldhome", "--json")
+	var move protocol.HomeMove
+	if err := json.Unmarshal([]byte(moving.Stdout), &move); err != nil || move.Step != "committed" || move.Error != nil {
+		t.Fatalf("move: %+v (%v)", moving, err)
 	}
+	requireStepsPrinted(t, moving.Stderr, "outpost")
 	home.AwaitStopped()
 	outpost.AwaitStopped()
 	checking := outpost.PauseAt(pausepoint.HomeMoveChecking)
@@ -271,12 +317,7 @@ func TestHomeMoveKeepsTerminalsAndMovesBack(t *testing.T) {
 	if !result.Success || result.HomeMove == nil || result.HomeMove.Step != "committed" || result.HomeMove.Error != nil {
 		t.Fatalf("move back from the app: %+v %s", result, describeMove(*result.HomeMove))
 	}
-	for _, step := range []string{"fence", "copy", "build", "commit"} {
-		progress := testworld.Await(app, protocol.EventHomeMoveProgress, func(p protocol.HomeMoveProgressMessage) bool { return p.RequestID == "back" && p.Step == step })
-		if progress.ID != protocol.Deref(result.HomeMove.ID) {
-			t.Fatalf("step %s names move %q; the move is %q", step, progress.ID, protocol.Deref(result.HomeMove.ID))
-		}
-	}
+	requireCopyProgress(t, app, "back", protocol.Deref(result.HomeMove.ID))
 	outpost.AwaitStopped()
 	home.AwaitStopped()
 	finished := outpost.PassesOf(pausepoint.HomeMoveFinished)

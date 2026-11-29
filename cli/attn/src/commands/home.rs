@@ -1,11 +1,15 @@
-use super::support::{client, parse_interspersed, parse_or_exit};
+use super::support::{client, format_bytes, parse_interspersed, parse_or_exit};
 use super::{Run, Stop, USAGE_UNKNOWN_COMMAND, print_json, print_stdout};
+use crate::client::SendError;
 use attn::go::flag::{Flag, FlagDefault, FlagError, FlagSet};
 use attn::go::json;
 use attn::go::quote::quote;
-use attn_protocol::{HomeMove, HomeMoveMessage, HomeMoveRollbackMessage, HomeMoveStatusMessage};
+use attn_protocol::{
+    HomeMove, HomeMoveMessage, HomeMoveProgress, HomeMoveRollbackMessage, HomeMoveStatusMessage,
+};
 use serde::Serialize;
 use std::fmt::Write;
+use std::io::IsTerminal;
 
 const HELP: &str = r"usage: attn home <command>
 
@@ -21,7 +25,8 @@ commands:
         after logout, and holds the Notebook in sync. Both daemons restart.
         With --check, only run the checks. On Linux, --via is the ssh
         destination by which the new home reaches this machine. When a move
-        stopped after it began to commit, run it again to finish.
+        stopped after it began to commit, run it again to finish. Prints
+        each step to stderr as it begins, and the copy's bytes.
 
   status [--json]
         show the last move on this machine and its step.
@@ -109,8 +114,74 @@ fn move_home(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
         via: (!via.is_empty()).then_some(via),
         ..HomeMoveMessage::new()
     };
-    let answer = call(run, &message)?;
+    let answer = follow_move(run, &message, machine)?;
     report(&flags, &answer)
+}
+
+/// Sends the move and prints each step to stderr as it begins, with the copy's bytes, until the
+/// move's answer comes.
+fn follow_move(run: &mut Run<'_>, message: &HomeMoveMessage, to: &str) -> Result<HomeMove, Stop> {
+    let mut steps = Steps {
+        to,
+        live: std::io::stderr().is_terminal(),
+        copied: None,
+    };
+    let answer = client(run).open_stream(message).and_then(|mut stream| {
+        loop {
+            let reply = stream.next_reply()?;
+            if !reply.present("home_move_progress") {
+                break reply.value::<HomeMove>("home_move");
+            }
+            steps.show(&reply.value::<HomeMoveProgress>("home_move_progress")?);
+        }
+    });
+    steps.end();
+    answer.map_err(|error| failed(run, &error))
+}
+
+/// A move's steps on stderr. The copy's bytes update in place on a terminal; elsewhere they print
+/// once, when the copy ends.
+struct Steps<'a> {
+    to: &'a str,
+    live: bool,
+    copied: Option<String>,
+}
+
+impl Steps<'_> {
+    fn show(&mut self, progress: &HomeMoveProgress) {
+        if let (Some(bytes), Some(total)) = (progress.bytes, progress.total) {
+            let line = format!("  {} of {}", format_bytes(bytes), format_bytes(total));
+            if self.live {
+                eprint!("\r{line}\x1b[K");
+            }
+            self.copied = Some(line);
+            return;
+        }
+        self.end();
+        match progress.step.as_str() {
+            "fence" => eprintln!("Stop changes"),
+            "copy" => eprintln!("Copy to {}", self.to),
+            "build" => eprintln!("Build database"),
+            "commit" => eprintln!("Switch roles"),
+            other => eprintln!("{other}"),
+        }
+    }
+
+    fn end(&mut self) {
+        if let Some(line) = self.copied.take() {
+            if self.live {
+                eprintln!();
+            } else {
+                eprintln!("{line}");
+            }
+        }
+    }
+}
+
+fn failed(run: &mut Run<'_>, error: &SendError) -> Stop {
+    run.record_send_error(error);
+    eprintln!("{}: {error}", run.path);
+    Stop(1)
 }
 
 fn status(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
@@ -128,15 +199,10 @@ fn rollback(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
 }
 
 fn call<T: Serialize>(run: &mut Run<'_>, message: &T) -> Result<HomeMove, Stop> {
-    let path = run.path.clone();
     client(run)
         .call(message)
         .and_then(|reply| reply.value::<HomeMove>("home_move"))
-        .map_err(|error| {
-            run.record_send_error(&error);
-            eprintln!("{path}: {error}");
-            Stop(1)
-        })
+        .map_err(|error| failed(run, &error))
 }
 
 fn report(flags: &FlagSet, answer: &HomeMove) -> Result<(), Stop> {

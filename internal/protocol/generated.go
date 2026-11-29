@@ -6726,7 +6726,24 @@ type HomeMoveMessage struct {
 	Via *string `json:"via,omitempty,omitzero"`
 }
 
+type HomeMoveProgress struct {
+	// Bytes corresponds to the JSON schema field "bytes".
+	Bytes *int `json:"bytes,omitempty,omitzero"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Step corresponds to the JSON schema field "step".
+	Step string `json:"step"`
+
+	// Total corresponds to the JSON schema field "total".
+	Total *int `json:"total,omitempty,omitzero"`
+}
+
 type HomeMoveProgressMessage struct {
+	// Bytes corresponds to the JSON schema field "bytes".
+	Bytes *int `json:"bytes,omitempty,omitzero"`
+
 	// Event corresponds to the JSON schema field "event".
 	Event string `json:"event"`
 
@@ -6738,6 +6755,9 @@ type HomeMoveProgressMessage struct {
 
 	// Step corresponds to the JSON schema field "step".
 	Step string `json:"step"`
+
+	// Total corresponds to the JSON schema field "total".
+	Total *int `json:"total,omitempty,omitzero"`
 }
 
 type HomeMoveRemap struct {
@@ -10240,6 +10260,9 @@ type Response struct {
 
 	// HomeMove corresponds to the JSON schema field "home_move".
 	HomeMove *HomeMove `json:"home_move,omitempty,omitzero"`
+
+	// HomeMoveProgress corresponds to the JSON schema field "home_move_progress".
+	HomeMoveProgress *HomeMoveProgress `json:"home_move_progress,omitempty,omitzero"`
 
 	// KeptConversationForgetResult corresponds to the JSON schema field
 	// "kept_conversation_forget_result".

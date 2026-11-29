@@ -22,6 +22,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 
@@ -305,12 +306,15 @@ func moveInfo(record homemove.Record) protocol.HomeMove {
 }
 
 func (d *Daemon) handleHomeMove(ctx context.Context, conn net.Conn, msg *protocol.HomeMoveMessage) {
-	move, exit, err := d.homeMoveCommand(ctx, msg, func(string, string) {})
+	encoder := json.NewEncoder(conn)
+	move, exit, err := d.homeMoveCommand(ctx, msg, func(progress protocol.HomeMoveProgress) {
+		_ = encoder.Encode(protocol.Response{Ok: true, HomeMoveProgress: &progress})
+	})
 	if err != nil {
 		d.sendError(conn, err.Error())
 		return
 	}
-	_ = json.NewEncoder(conn).Encode(protocol.Response{Ok: true, HomeMove: &move})
+	_ = encoder.Encode(protocol.Response{Ok: true, HomeMove: &move})
 	if exit {
 		_ = conn.Close()
 		exitForMove()
@@ -395,7 +399,7 @@ func (d *Daemon) handleHomeMoveRollback(ctx context.Context, conn net.Conn) {
 	}
 }
 
-func (d *Daemon) homeMoveCommand(ctx context.Context, msg *protocol.HomeMoveMessage, began func(id, step string)) (move protocol.HomeMove, exit bool, err error) {
+func (d *Daemon) homeMoveCommand(ctx context.Context, msg *protocol.HomeMoveMessage, report func(protocol.HomeMoveProgress)) (move protocol.HomeMove, exit bool, err error) {
 	if !d.on(setting.RemoteHomeEnabled) {
 		return protocol.HomeMove{}, false, protocol.Refuse(protocol.RefusalWrongState, "remote_home_enabled is off; run {attn settings set remote_home_enabled true} before you move the home")
 	}
@@ -474,7 +478,7 @@ func (d *Daemon) homeMoveCommand(ctx context.Context, msg *protocol.HomeMoveMess
 	if protocol.Deref(msg.Check) {
 		return info, false, nil
 	}
-	return d.runHomeMove(ctx, id, plan, info, began)
+	return d.runHomeMove(ctx, id, plan, info, report)
 }
 
 func check(name string, err error) protocol.HomeMoveCheck {
@@ -574,7 +578,7 @@ func newMoveID() (string, error) {
 	return "m-" + hex.EncodeToString(buf), nil
 }
 
-func (d *Daemon) runHomeMove(ctx context.Context, id string, plan homeMovePlan, info protocol.HomeMove, began func(id, step string)) (protocol.HomeMove, bool, error) {
+func (d *Daemon) runHomeMove(ctx context.Context, id string, plan homeMovePlan, info protocol.HomeMove, report func(protocol.HomeMoveProgress)) (protocol.HomeMove, bool, error) {
 	status, self := d.enrollmentStatus(), d.bridgeIdentity()
 	peer := plan.conn.Peer()
 	from := homemove.Machine{ID: d.store.MachineID(), Name: self.Name, DaemonID: d.daemonInstanceID}
@@ -586,7 +590,9 @@ func (d *Daemon) runHomeMove(ctx context.Context, id string, plan homeMovePlan, 
 		record.Enrollment.Dial = plan.dial
 	}
 	d.holdForMove()
+	steps := &moveSteps{d: d, id: id, report: report}
 	fail := func(err error) (protocol.HomeMove, bool, error) {
+		steps.end()
 		_ = plan.conn.Call(context.WithoutCancel(ctx), homeMoveAbortChannel, homeMoveRequest{ID: id}, nil)
 		if abortErr := homemove.Abort(d.dataRoot, id); abortErr != nil {
 			d.logf("home move %s: forget the staged move: %v", id, abortErr)
@@ -599,7 +605,7 @@ func (d *Daemon) runHomeMove(ctx context.Context, id string, plan homeMovePlan, 
 	if err := homemove.Write(d.dataRoot, record); err != nil {
 		return fail(err)
 	}
-	began(id, "fence")
+	steps.begin("fence")
 	crashpoint.At("home-move-fenced")
 	snapshot := filepath.Join(homemove.Dir(d.dataRoot, id), "snapshot.db")
 	if err := d.store.Snapshot(snapshot); err != nil {
@@ -628,8 +634,8 @@ func (d *Daemon) runHomeMove(ctx context.Context, id string, plan homeMovePlan, 
 		stage.Record.Notebook = append(stage.Record.Notebook, homemove.Remap{From: remap.From, To: remap.To})
 	}
 	record.Notebook = stage.Record.Notebook
-	began(id, "copy")
-	if err := d.sendHomeMoveStage(ctx, plan.conn, stage, snapshot, files, func() { began(id, "build") }); err != nil {
+	steps.begin("copy")
+	if err := d.sendHomeMoveStage(ctx, plan.conn, stage, snapshot, files, steps); err != nil {
 		return fail(fmt.Errorf("stage the move on %s: %w", to.Name, err))
 	}
 	_ = os.Remove(snapshot)
@@ -639,8 +645,58 @@ func (d *Daemon) runHomeMove(ctx context.Context, id string, plan homeMovePlan, 
 		return fail(err)
 	}
 	d.logf("home move %s: staged on %s; committing", id, to.Name)
-	began(id, "commit")
-	return d.commitHomeMove(ctx, plan.conn, record)
+	steps.begin("commit")
+	move, exit, err := d.commitHomeMove(ctx, plan.conn, record)
+	steps.end()
+	return move, exit, err
+}
+
+// homeMoveProgressEvery spaces the copy's progress: the band and the row update at least once a second, and four
+// messages a second are a few hundred bytes beside a copy of megabytes a second.
+const homeMoveProgressEvery = 250 * time.Millisecond
+
+// moveSteps tells the one who asked for a move each step as it begins and the copy's bytes as they go, and logs how
+// long each step took.
+type moveSteps struct {
+	d      *Daemon
+	id     string
+	report func(protocol.HomeMoveProgress)
+	step   string
+	since  time.Time
+	sent   int
+	told   time.Time
+}
+
+func (s *moveSteps) begin(step string) {
+	s.end()
+	s.step, s.since, s.sent, s.told = step, time.Now(), 0, time.Time{}
+	s.report(protocol.HomeMoveProgress{ID: s.id, Step: step})
+}
+
+func (s *moveSteps) copied(n, total int) {
+	s.sent += n
+	if time.Since(s.told) >= homeMoveProgressEvery {
+		s.tell(total)
+	}
+}
+
+func (s *moveSteps) tell(total int) {
+	s.told = time.Now()
+	sent := s.sent
+	s.report(protocol.HomeMoveProgress{ID: s.id, Step: s.step, Bytes: &sent, Total: &total})
+}
+
+func (s *moveSteps) end() {
+	if s.step == "" {
+		return
+	}
+	took := time.Since(s.since)
+	if s.sent > 0 {
+		s.d.logf("home move %s: %s took %s for %d bytes (%.1f MB/s)", s.id, s.step, took.Round(time.Millisecond), s.sent, float64(s.sent)/1e6/took.Seconds())
+	} else {
+		s.d.logf("home move %s: %s took %s", s.id, s.step, took.Round(time.Millisecond))
+	}
+	s.step = ""
 }
 
 func (d *Daemon) commitHomeMove(ctx context.Context, conn *bridge.Conn, record homemove.Record) (protocol.HomeMove, bool, error) {
@@ -805,11 +861,20 @@ func hashFile(path string) (string, int64, error) {
 	return hex.EncodeToString(h.Sum(nil)), n, err
 }
 
-func (d *Daemon) sendHomeMoveStage(ctx context.Context, conn *bridge.Conn, stage homeMoveStage, snapshot string, files []homemove.File, sent func()) error {
+func (d *Daemon) sendHomeMoveStage(ctx context.Context, conn *bridge.Conn, stage homeMoveStage, snapshot string, files []homemove.File, steps *moveSteps) error {
 	header, err := json.Marshal(stage)
 	if err != nil {
 		return err
 	}
+	database, err := os.Stat(snapshot)
+	if err != nil {
+		return err
+	}
+	total := int(database.Size())
+	for _, file := range files {
+		total += int(file.Size)
+	}
+	counted := func(n int) { steps.copied(n, total) }
 	channel, requests, err := conn.Open(ctx, homeMoveStageChannel, nil)
 	if err != nil {
 		return err
@@ -821,11 +886,11 @@ func (d *Daemon) sendHomeMoveStage(ctx context.Context, conn *bridge.Conn, stage
 		return err
 	}
 	archive := tar.NewWriter(writer)
-	if err := addToArchive(archive, "attn.db", snapshot, homemove.File{Mode: 0o600}); err != nil {
+	if err := addToArchive(archive, "attn.db", snapshot, homemove.File{Mode: 0o600}, counted); err != nil {
 		return err
 	}
 	for _, file := range files {
-		if err := addToArchive(archive, "files/"+file.Path, filepath.Join(d.dataRoot, filepath.FromSlash(file.Path)), file); err != nil {
+		if err := addToArchive(archive, "files/"+file.Path, filepath.Join(d.dataRoot, filepath.FromSlash(file.Path)), file, counted); err != nil {
 			return err
 		}
 	}
@@ -835,7 +900,8 @@ func (d *Daemon) sendHomeMoveStage(ctx context.Context, conn *bridge.Conn, stage
 	if err := writer.Flush(); err != nil {
 		return err
 	}
-	sent()
+	steps.tell(total)
+	steps.begin("build")
 	var staged homeMoveStaged
 	if err := json.NewDecoder(stream).Decode(&staged); err != nil {
 		return fmt.Errorf("read the outcome: %w", err)
@@ -846,7 +912,7 @@ func (d *Daemon) sendHomeMoveStage(ctx context.Context, conn *bridge.Conn, stage
 	return nil
 }
 
-func addToArchive(archive *tar.Writer, name, path string, file homemove.File) error {
+func addToArchive(archive *tar.Writer, name, path string, file homemove.File, counted func(int)) error {
 	if file.Link != "" {
 		return archive.WriteHeader(&tar.Header{Name: name, Mode: 0o777, Typeflag: tar.TypeSymlink, Linkname: file.Link})
 	}
@@ -862,8 +928,19 @@ func addToArchive(archive *tar.Writer, name, path string, file homemove.File) er
 	if err := archive.WriteHeader(&tar.Header{Name: name, Mode: int64(file.Mode), Size: info.Size(), Typeflag: tar.TypeReg}); err != nil {
 		return err
 	}
-	_, err = io.Copy(archive, f)
+	_, err = io.Copy(countedWriter{archive, counted}, f)
 	return err
+}
+
+type countedWriter struct {
+	io.Writer
+	counted func(int)
+}
+
+func (w countedWriter) Write(p []byte) (int, error) {
+	n, err := w.Writer.Write(p)
+	w.counted(n)
+	return n, err
 }
 
 func (d *Daemon) homeMoveHandlers() map[string]func(*bridge.Conn, ssh.NewChannel) {

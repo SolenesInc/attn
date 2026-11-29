@@ -3738,6 +3738,7 @@ fn settings_machines_move(dark: bool) {
     world
         .daemon
         .emit(json!({"event": "home_move_progress", "request_id": request_id, "id": "m-1", "step": "copy"}));
+    world.daemon.emit(json!({"event": "home_move_progress", "request_id": request_id, "id": "m-1", "step": "copy", "bytes": 432_013_312, "total": 1_503_238_554}));
     world.settle();
     snap(&mut world, "settings-machines-moving", dark);
     world.gesture(|app| {
