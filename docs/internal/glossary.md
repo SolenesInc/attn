@@ -91,8 +91,8 @@ link                    a connection attn holds to a harness besides its
                         terminal, such as the shared Codex app-server or the
                         Sigma server; a session runs over the link its
                         conversation runs on now
-agent                   a harness that runs in a terminal, which the user talks
-                        to; like a coding agent
+agent                   a harness that runs in a terminal or a chat, which the
+                        user talks to; like a coding agent
 ├─ session (1 at a time)
 └─ state (1)            what the agent is doing now; like a presence status
    ├─ launching         starting up
@@ -138,6 +138,15 @@ session                 attn's record of one conversation in one profile; like
 └─ monitor (1 while live)  watches the session's agent on the machine it
                            runs on, and keeps its live state: state, turn,
                            cost, PR links
+chat                    a session that a chat tile draws as a timeline, in
+                        place of a terminal; it runs over the Sigma link
+timeline                the rows that a chat draws for 1 conversation; the
+│                       Sigma server makes it and the daemon carries it; like
+│                       a rendered transcript
+└─ row (0..n)           one item the user sees in a chat: a message, a tool
+   │                    call or a notice
+   └─ work row          the finished work of a stretch, folded into 1 row
+                        that the user can unfold
 ```
 
 ```text
