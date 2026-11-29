@@ -84,11 +84,15 @@ func (d *Daemon) seedWaitRequest(msg *seedWaitRequest, setter who.Actor) (*proto
 	if seed.Tender.IsZero() {
 		return nil, nil, protocol.Refuse(protocol.RefusalWrongState, "nobody tends %s, so nobody could wake when its wait ends; tend it first: {attn seed tend %s}", seed.ID, seed.ID)
 	}
-	if err := d.refuseWaitThatCannotWake(seed); err != nil {
-		return nil, nil, err
-	}
 	ownSession := caller != nil && seed.Tender == d.partyOfSession(caller.ID)
 	closeSelf := ownSession && !msg.Stay && d.sessionCloseError(caller.ID) == nil
+	var closing protocol.SessionID
+	if closeSelf {
+		closing = caller.ID
+	}
+	if err := d.refuseWaitThatCannotWake(seed, closing); err != nil {
+		return nil, nil, err
+	}
 	if closeSelf {
 		if err := d.unreadWakeRefusal(caller, seed.ID, &wait); err != nil {
 			return nil, nil, err

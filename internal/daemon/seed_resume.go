@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	"github.com/victorarias/attn/internal/garden"
@@ -81,26 +82,11 @@ func (d *Daemon) resumeFromContinuation(protection foregroundCleanupProtection, 
 	if key, member := d.seedResumeMember(seed, executed); member {
 		return d.resumeMemberSeed(seed, key, cause.by, tend, seed.Tender.IsZero())
 	}
-	if continuation == nil {
-		if !seed.Tender.IsZero() {
-			return nil, blockedResume(protocol.Refuse(protocol.RefusalWrongState, "%s was tended by %s, but no continuation was saved", seedID, d.partyName(seed.Tender)))
-		}
-		return nil, blockedResume(protocol.Refuse(protocol.RefusalWrongState, "%s has no agent conversation to resume", seedID))
+	if reason := d.continuationMismatch(seed, continuation, cause.mail); reason != "" {
+		return nil, blockedResume(protocol.Refuse(protocol.RefusalWrongState, "%s", reason))
 	}
-	execution := continuation.Execution
-	sessionID := protocol.TrimID(execution.SessionID)
-	if sessionID == "" {
-		return nil, blockedResume(protocol.Refuse(protocol.RefusalWrongState, "%s has no agent conversation to resume", seedID))
-	}
-	if tender, _ := seed.Tender.Session(); cause.mail && tender != sessionID {
-		return nil, blockedResume(protocol.Refuse(protocol.RefusalWrongState, "%s names session %s as its tender, but its saved conversation is session %s's; resume it from the Garden to choose", seedID, shortSessionID(tender), shortSessionID(sessionID)))
-	}
+	sessionID := protocol.TrimID(continuation.Execution.SessionID)
 	actor := who.Session(sessionID)
-	if existing := d.store.Get(sessionID); existing != nil && existing.ProfileID != seed.ProfileID {
-		owner, _ := d.store.GetProfile(seed.ProfileID)
-		caller, _ := d.store.GetProfile(existing.ProfileID)
-		return nil, blockedResume(protocol.Refuse(protocol.RefusalWrongState, "seed %s belongs to profile %q; its previous agent now belongs to profile %q: hand the seed to a new agent in its own profile", seed.ID, owner.Name, caller.Name))
-	}
 	if existing := d.store.Get(sessionID); existing != nil && d.sessionHasLiveWorker(sessionID) {
 		if err := tend(actor, actor.Actor()); err != nil {
 			return nil, err
@@ -109,34 +95,20 @@ func (d *Daemon) resumeFromContinuation(protection foregroundCleanupProtection, 
 			SessionID: existing.ID, ProfileID: existing.ProfileID, AlreadyRunning: true,
 		}, nil
 	}
-	if !continuation.ResumeAvailable {
-		reason := strings.TrimSpace(continuation.ResumeReason)
-		if reason == "" {
-			reason = "the original conversation is unavailable"
-		}
-		refusal := protocol.Refuse(protocol.RefusalWrongState, "%s cannot resume: %s", seedID, reason)
-		if continuation.ResumeCheckFailed {
+	profileID, reason := d.reopenBlock(seed, continuation)
+	if reason != "" {
+		refusal := protocol.Refuse(protocol.RefusalWrongState, "%s", reason)
+		if !continuation.ResumeAvailable && continuation.ResumeCheckFailed {
 			return nil, refusal
 		}
 		return nil, blockedResume(refusal)
-	}
-	recorded := sessionReopenVerdict{SessionID: sessionID}
-	d.planReopenProfile(&recorded)
-	if recorded.ProfileDeleted {
-		return nil, blockedResume(protocol.Refuse(protocol.RefusalWrongState, "%s cannot resume: its profile was deleted", seedID))
-	}
-	profileID := recorded.ProfileID
-	if profileID != seed.ProfileID {
-		owner, _ := d.store.GetProfile(seed.ProfileID)
-		target, _ := d.store.GetProfile(profileID)
-		return nil, blockedResume(protocol.Refuse(protocol.RefusalWrongState, "seed %s belongs to profile %q; its conversation would reopen in profile %q: hand the seed to a new agent in its own profile", seed.ID, owner.Name, target.Name))
 	}
 	if err := tend(actor, actor.Actor()); err != nil {
 		return nil, err
 	}
 	reopened, err := d.reopenSessionRuntimeWithProtection(protection, sessionReopenPlan{
 		SessionID:       sessionID,
-		Directory:       execution.Cwd,
+		Directory:       continuation.Execution.Cwd,
 		Title:           seed.Title,
 		ProfileID:       profileID,
 		StartsLaunching: cause.mail,
@@ -146,6 +118,49 @@ func (d *Daemon) resumeFromContinuation(protection foregroundCleanupProtection, 
 	}
 	d.logf("resume: reopened seed %q as session %s", seedID, sessionID)
 	return &seedResumeOutcome{SessionID: reopened.SessionID, ProfileID: reopened.ProfileID}, nil
+}
+
+func (d *Daemon) continuationMismatch(seed garden.Seed, continuation *seedContinuation, mail bool) string {
+	if continuation == nil {
+		if !seed.Tender.IsZero() {
+			return fmt.Sprintf("%s was tended by %s, but no continuation was saved", seed.ID, d.partyName(seed.Tender))
+		}
+		return fmt.Sprintf("%s has no agent conversation to resume", seed.ID)
+	}
+	sessionID := protocol.TrimID(continuation.Execution.SessionID)
+	if sessionID == "" {
+		return fmt.Sprintf("%s has no agent conversation to resume", seed.ID)
+	}
+	if tender, _ := seed.Tender.Session(); mail && tender != sessionID {
+		return fmt.Sprintf("%s names session %s as its tender, but its saved conversation is session %s's; resume it from the Garden to choose", seed.ID, shortSessionID(tender), shortSessionID(sessionID))
+	}
+	if existing := d.store.Get(sessionID); existing != nil && existing.ProfileID != seed.ProfileID {
+		owner, _ := d.store.GetProfile(seed.ProfileID)
+		caller, _ := d.store.GetProfile(existing.ProfileID)
+		return fmt.Sprintf("seed %s belongs to profile %q; its previous agent now belongs to profile %q: hand the seed to a new agent in its own profile", seed.ID, owner.Name, caller.Name)
+	}
+	return ""
+}
+
+func (d *Daemon) reopenBlock(seed garden.Seed, continuation *seedContinuation) (profileID, reason string) {
+	if !continuation.ResumeAvailable {
+		reason := strings.TrimSpace(continuation.ResumeReason)
+		if reason == "" {
+			reason = "the original conversation is unavailable"
+		}
+		return "", fmt.Sprintf("%s cannot resume: %s", seed.ID, reason)
+	}
+	recorded := sessionReopenVerdict{SessionID: protocol.TrimID(continuation.Execution.SessionID)}
+	d.planReopenProfile(&recorded)
+	if recorded.ProfileDeleted {
+		return "", fmt.Sprintf("%s cannot resume: its profile was deleted", seed.ID)
+	}
+	if recorded.ProfileID != seed.ProfileID {
+		owner, _ := d.store.GetProfile(seed.ProfileID)
+		target, _ := d.store.GetProfile(recorded.ProfileID)
+		return "", fmt.Sprintf("seed %s belongs to profile %q; its conversation would reopen in profile %q: hand the seed to a new agent in its own profile", seed.ID, owner.Name, target.Name)
+	}
+	return recorded.ProfileID, ""
 }
 
 func (d *Daemon) seedResumeMember(seed garden.Seed, executed protocol.SessionID) (who.MemberKey, bool) {

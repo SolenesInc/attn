@@ -13,9 +13,9 @@ import (
 )
 
 func (d *Daemon) wakeCheck(seed garden.Seed, p parties, wait garden.Wait, toSeed []store.WatchedPullRequest) *protocol.WakeCheck {
-	reason := d.pullRequestWakeRisk(seed.ID, wait, toSeed)
+	reason := pullRequestWakeRisk(seed.ID, wait, toSeed)
 	if reason == "" {
-		reason = d.tenderWakeRisk(seed, p)
+		reason = d.tenderWakeRisk(seed, func(id protocol.SessionID) bool { return d.tenderAwake(p, id) }, presumeResumable)
 	}
 	if reason == "" {
 		return &protocol.WakeCheck{State: protocol.WakeCheckStateOk}
@@ -23,33 +23,26 @@ func (d *Daemon) wakeCheck(seed garden.Seed, p parties, wait garden.Wait, toSeed
 	return &protocol.WakeCheck{State: protocol.WakeCheckStateAtRisk, Reason: protocol.Ptr(reason)}
 }
 
-func (d *Daemon) pullRequestWakeRisk(seedID string, wait garden.Wait, toSeed []store.WatchedPullRequest) string {
+func pullRequestWakeRisk(seedID string, wait garden.Wait, toSeed []store.WatchedPullRequest) string {
 	for _, prID := range wait.PullRequestsAwaited() {
 		if slices.ContainsFunc(toSeed, func(w store.WatchedPullRequest) bool { return w.Watch.PRID == prID }) {
 			continue
 		}
-		for _, watch := range d.store.PullRequestWatches() {
-			if watch.PRID != prID {
-				continue
-			}
-			return fmt.Sprintf("the watch on %s sends its updates to %s, not to %s, so they do not end the wait; address it to the seed: {attn pr watch %s --seed %s}",
-				prID, watch.To, seedID, d.watchedPullRequestURL(watch), seedID)
-		}
+		return fmt.Sprintf("no watch on %s sends its updates to %s, so they cannot end the wait; watch it for the seed: {attn pr watch %s --seed %s}",
+			prID, seedID, pullRequestURLOf(prID), seedID)
 	}
 	return ""
 }
 
-func (d *Daemon) watchedPullRequestURL(watch store.PullRequestWatch) string {
-	watched, _ := d.store.PullRequestWatchesTo(watch.To)
-	for _, w := range watched {
-		if w.Watch.PRID == watch.PRID {
-			return w.Record.URL
-		}
+func pullRequestURLOf(prID string) string {
+	host, repo, number, err := protocol.ParsePRID(prID)
+	if err != nil {
+		return prID
 	}
-	return "<url>"
+	return fmt.Sprintf("https://%s/%s/pull/%d", host, repo, number)
 }
 
-func (d *Daemon) tenderWakeRisk(seed garden.Seed, p parties) string {
+func (d *Daemon) tenderWakeRisk(seed garden.Seed, open func(protocol.SessionID) bool, checkLocalResume func(harness.ConversationRef) harness.Availability) string {
 	if key, member := seed.Tender.Member(); member {
 		if retired, ok := d.retiredCrewMember(key.String()); ok {
 			return retiredMemberError(retired).Error()
@@ -63,27 +56,32 @@ func (d *Daemon) tenderWakeRisk(seed garden.Seed, p parties) string {
 	if host := d.unreachableSessionHost(sessionID); host != "" {
 		return d.outpostUnreachableReason(host)
 	}
-	if p.sessions[sessionID].open {
+	if open(sessionID) {
 		return ""
 	}
-	continuation := d.continuationChecked(seed, presumeResumable)
-	switch {
-	case continuation == nil:
-		return fmt.Sprintf("%s was tended by %s, but no continuation was saved", seed.ID, d.partyName(seed.Tender))
-	case protocol.TrimID(continuation.Execution.SessionID) != sessionID:
-		return fmt.Sprintf("%s names session %s as its tender, but its saved conversation is session %s's", seed.ID, shortSessionID(sessionID), shortSessionID(continuation.Execution.SessionID))
-	case !continuation.ResumeAvailable:
-		return continuation.ResumeReason
+	continuation := d.wakeContinuation(seed, checkLocalResume)
+	if reason := d.continuationMismatch(seed, continuation, true); reason != "" {
+		return reason
 	}
-	return ""
+	if continuation.ResumeCheckFailed {
+		return ""
+	}
+	_, reason := d.reopenBlock(seed, continuation)
+	return reason
+}
+
+func (d *Daemon) tenderAwake(p parties, id protocol.SessionID) bool {
+	return p.sessions[id].open || d.sessionHasLiveWorker(id)
 }
 
 func presumeResumable(harness.ConversationRef) harness.Availability {
 	return harness.Availability{Resumable: true}
 }
 
-func (d *Daemon) refuseWaitThatCannotWake(seed garden.Seed) error {
-	reason := d.tenderWakeRisk(seed, d.partiesNow())
+func (d *Daemon) refuseWaitThatCannotWake(seed garden.Seed, closing protocol.SessionID) error {
+	p := d.partiesNow()
+	open := func(id protocol.SessionID) bool { return id != closing && d.tenderAwake(p, id) }
+	reason := d.tenderWakeRisk(seed, open, d.conversationResumable)
 	if reason == "" {
 		return nil
 	}
@@ -93,21 +91,22 @@ func (d *Daemon) refuseWaitThatCannotWake(seed garden.Seed) error {
 }
 
 func (d *Daemon) watchPullRequestForSeed(rec store.SessionPullRequestRecord, seedID string) error {
+	seedMail := who.ToTenderOf(seedID)
 	held, holds := d.heldPullRequestWatch(rec)
-	if _, watched := d.store.PullRequestWatch(who.ToTenderOf(seedID), rec.PRID); !watched {
-		mode, reviewer := prreadiness.ModeGreen, ""
-		if holds {
-			mode, reviewer = held.Mode, held.Reviewer
-		}
-		if err := d.watchSessionPullRequest(rec, seedID, mode, reviewer); err != nil {
-			return err
-		}
-	}
 	if !holds {
-		return nil
+		if _, watched := d.store.PullRequestWatch(seedMail, rec.PRID); watched {
+			return nil
+		}
+		return d.watchSessionPullRequest(rec, seedID, prreadiness.ModeGreen, "")
 	}
-	_, err := d.stopPullRequestWatch(held.To, rec.PRID)
-	return err
+	moved, err := d.store.MovePullRequestWatch(held.To, seedMail, rec.PRID)
+	if err != nil || !moved {
+		return err
+	}
+	d.kickInboxAfterCommit(held.To, seedMail)
+	d.publishSessionPullRequestMembershipChanged(rec.PRID, string(rec.SessionID))
+	d.publishWaitViewChanged(seedMail)
+	return nil
 }
 
 func (d *Daemon) heldPullRequestWatch(rec store.SessionPullRequestRecord) (store.PullRequestWatch, bool) {

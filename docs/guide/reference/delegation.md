@@ -471,9 +471,8 @@ you.
 Attn refuses a wait that it already knows cannot wake the agent, and says how
 to fix it: the agent's closed session has no conversation to resume, its
 worktree is gone or its outpost is unreachable, or a retired crew member tends
-the seed. When one of these happens after the wait was set, or a pull request
-the wait names sends its updates to a session instead of the seed, the wait
-shows as wake at risk, with the reason. Attn sends no notification for it.
+the seed. When one of these happens after the wait was set, or no watch sends
+a pull request the wait names to the seed, the wait shows as wake at risk, with the reason. Attn sends no notification for it.
 
 `attn seed show` prints a seed's open wait, or its last wait and how that
 ended. `attn seed ls --waiting` lists the seeds with an open wait. Each row
