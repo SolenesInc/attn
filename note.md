@@ -1,0 +1,3 @@
+A release install now hears about each newer release in the notification feed: one **attn <version> is available** offer per release, in every profile, whose **Update** runs the update. A newer release resolves the older offer, a daemon that starts on the offered version resolves its own, and a read offer stays read. Settings → Updates names the release on its button, **Update to <version>**. Source installs, named instances and outposts never check for releases, so they never get an offer.
+
+![Settings → Updates on a release app with 0.14.0 out](https://land-feed.caketroll.cloud/m/SolenesInc/attn/833aab30dc40759e29546ef7cf7f00aba520cbd5cea9c6f279f9f2ab2529b473.png)
