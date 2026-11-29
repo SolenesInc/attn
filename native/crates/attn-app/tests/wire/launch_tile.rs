@@ -125,18 +125,52 @@ fn close_line(world: &World) -> String {
         .collect()
 }
 
+/// The failed `launch` of a session the daemon moved into `worktree` on `host`.
+fn failed_in_worktree(launch: SessionLaunch, worktree: &str, host: Option<&str>) -> World {
+    let mut state = state(launch);
+    let failed = &mut state.sessions.as_mut().unwrap()[0];
+    failed.directory = worktree.into();
+    failed.host = host.map(Into::into);
+    let mut world = World::start(Daemon::scripted().state(state));
+    world.open_desktop();
+    world
+}
+
+/// A failed launch in shop that moved into a worktree it did not make here, such as one it adopted
+/// or one on an outpost, so the daemon names no `made_worktree`.
+fn failed_in_shop() -> SessionLaunch {
+    SessionLaunch {
+        cwd: Some(SHOP.into()),
+        ..failed()
+    }
+}
+
 #[test]
-fn t_opens_a_terminal_beside_the_failed_launch_in_the_worktree_it_made() {
-    let mut world = open(made_worktree());
+fn t_opens_a_terminal_beside_the_failed_launch_in_the_worktree_it_moved_into() {
+    let mut world = failed_in_worktree(failed_in_shop(), MADE, None);
 
     world.gesture(|app| app.press("t"));
 
     let spawned = world.daemon.sent_of("spawn_session");
     assert_eq!(spawned.len(), 1, "{spawned:?}");
     assert_eq!(spawned[0]["agent"], "shell");
-    assert_eq!(spawned[0]["cwd"], MADE);
+    assert_eq!(spawned[0]["cwd"], MADE, "not the repository it asked for");
+    assert!(spawned[0]["host"].is_null(), "{}", spawned[0]);
     assert_eq!(spawned[0]["placement"]["anchor_pane_id"], "t1");
     assert!(drawn(&world, "launch.s1.failed"), "the failed launch stays");
+}
+
+#[test]
+fn t_opens_the_terminal_on_the_outpost_in_the_worktree_the_failed_launch_moved_into() {
+    let remote = "/home/me/src/shop--fix-login";
+    let mut world = failed_in_worktree(failed_in_shop(), remote, Some("studio"));
+
+    world.gesture(|app| app.press("t"));
+
+    let spawned = world.daemon.sent_of("spawn_session");
+    assert_eq!(spawned.len(), 1, "{spawned:?}");
+    assert_eq!(spawned[0]["cwd"], remote, "not the repository it asked for");
+    assert_eq!(spawned[0]["host"], "studio");
 }
 
 #[test]

@@ -308,16 +308,13 @@ fn actions(session: &str, t: &Tokens) -> [El; 4] {
     [retry.into(), change.into(), terminal.into(), close.into()]
 }
 
-/// Opens a shell beside the failed launch of `session`, in the worktree it made, or else the folder
-/// it asked for, to look into why it failed.
+/// Opens a shell beside the failed launch of `session`, where the session is: the folder it asked
+/// for, or the worktree it moved into, to look into why it failed.
 fn open_terminal(state: &mut State, session: &str, tx: &mut Tx) {
     let Some(failed) = state.facts.sessions.iter().find(|s| s.id == session) else {
         return;
     };
-    let launch = failed.launch.as_ref();
-    let path = launch
-        .and_then(|l| l.made_worktree.clone().or_else(|| l.cwd.clone()))
-        .unwrap_or_else(|| failed.directory.clone());
+    let path = failed.directory.clone();
     let host = failed.host.clone();
     let (desktop, anchor) = state
         .facts
