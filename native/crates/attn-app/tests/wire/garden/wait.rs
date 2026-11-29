@@ -1,4 +1,6 @@
-use attn_protocol::{SeedWaitCondition, SeedWaitEnd, SeedWaitView, SeedWatchedPullRequest};
+use attn_protocol::{
+    SeedWaitCondition, SeedWaitEnd, SeedWaitView, SeedWatchedPullRequest, WakeCheck,
+};
 use attn_testkit::WALL_START_MS;
 
 use super::*;
@@ -290,5 +292,53 @@ fn keeps_only_waiting_seeds_under_the_waiting_lens_and_lets_one_go_when_its_wait
             .iter()
             .any(|r| r.starts_with("merge the readiness check"))
     );
+    assert!(world.runtime_is_at_rest());
+}
+
+fn at_risk(seed: Seed) -> Seed {
+    with(seed, |s| {
+        if let Some(wait) = s.wait.as_mut() {
+            wait.check = Some(WakeCheck {
+                state: "at_risk".into(),
+                reason: Some("the original directory no longer exists".into()),
+            });
+        }
+        s.rev += 1;
+    })
+}
+
+#[test]
+fn marks_a_waiting_card_and_row_whose_wake_is_at_risk_with_the_reason_until_it_clears() {
+    let standing = waiting(watching("blocked", "open"), None);
+    let mut world = open_board(vec![at_risk(standing.clone())]);
+    let risk = world
+        .screen()
+        .descendants(Target::key("garden.board.card.s-stand1"))
+        .into_iter()
+        .find(|n| {
+            n.name.as_deref() == Some("wake at risk: the original directory no longer exists")
+        })
+        .expect("the card says why the wake is at risk");
+    assert_eq!(
+        risk.description.as_deref(),
+        Some("the original directory no longer exists")
+    );
+    assert!(says(&card(&world, "s-stand1"), &deadline()));
+    push(&mut world, vec![standing.clone()]);
+    assert!(
+        !card(&world, "s-stand1")
+            .iter()
+            .any(|w| w.starts_with("wake at risk"))
+    );
+
+    let world = open_garden(vec![at_risk(standing)]);
+    let (word, details) = marker(&world, "s-stand1").expect("the row is marked");
+    assert_eq!(word, "waiting · wake at risk");
+    for line in [
+        "wake at risk: the original directory no longer exists",
+        &deadline(),
+    ] {
+        assert!(details.lines().any(|l| l == line), "{line} in {details:?}");
+    }
     assert!(world.runtime_is_at_rest());
 }

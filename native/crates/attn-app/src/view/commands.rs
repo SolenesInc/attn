@@ -437,6 +437,12 @@ fn in_app(command: &'static AttnCommand, scope: &Scope<'_>, from: Option<&str>) 
             "whats-new" => {
                 crate::whats_new::open(state, tx);
             }
+            "resume-here" => {
+                crate::garden::resume_here(state, &id, tx);
+            }
+            "hand-over" => {
+                crate::garden::hand_over(state, &id, tx);
+            }
             _ => {}
         }
     })

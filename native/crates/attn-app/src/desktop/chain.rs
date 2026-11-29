@@ -560,16 +560,16 @@ fn agent_row(
         Link::Dormant(seed, _) => {
             let wait = crate::garden::model::wait_of(seed, now_ms);
             let waits = wait.as_ref().map(|s| s.waits()).filter(|w| !w.is_empty());
-            let kind = std::iter::once("waiting".to_owned())
+            let (word, ink) = match wait.as_ref() {
+                Some(w) if !w.resume_blocked.is_empty() => ("resume blocked", t.warning),
+                Some(w) if !w.at_risk.is_empty() => ("wake at risk", t.warning),
+                _ => ("waiting", t.text_tertiary),
+            };
+            let kind = std::iter::once(word.to_owned())
                 .chain(waits)
                 .collect::<Vec<_>>()
                 .join(" · ");
-            let blocked = wait.is_some_and(|s| !s.resume_blocked.is_empty());
-            let said = if blocked {
-                words("resume blocked", Type::Small, t.warning)
-            } else {
-                words("waiting", Type::Small, t.text_tertiary)
-            };
+            let said = words(word, Type::Small, ink);
             let opens = (seed.id.clone(), pop.beside().map(str::to_owned));
             ListRow::new(key.clone(), format!("{} · {kind}", agent.card.name))
                 .lead(dot(t.text_muted, DotShape::Hollow, DotSize::Regular))

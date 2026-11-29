@@ -2,15 +2,15 @@ use std::collections::BTreeMap;
 
 use attn_app::{Action, BuiltInView};
 use attn_protocol::{
-    Desktop, DesktopTileContentMessage, InitialStateMessage, PR, Session, ViewDocument, ViewSource,
-    ViewValues,
+    Desktop, DesktopTileContentMessage, InitialStateMessage, PR, SeedContinuation, Session,
+    ViewDocument, ViewSource, ViewValues,
 };
 use attn_testkit::tree::{below, pane, row, tile};
 use attn_testkit::{Target, World};
 use serde_json::{Value, json};
 
 use super::palette::chord;
-use super::queue::{changes, plain, sent_ids, turn};
+use super::queue::{ago, changes, plain, sent_ids, turn};
 use super::sidebar::session;
 
 const DESKTOP: &str = "d1";
@@ -803,4 +803,249 @@ fn a_rows_control_runs_its_own_command_and_a_row_that_cannot_open_takes_no_click
     world.gesture(|app| app.click(Target::key(row)));
     world.settle();
     assert_eq!(opened(&mut world), none());
+}
+
+fn waiting() -> Value {
+    let wait = |id: &str, tender: &str, next: &str, said: &str, mark: &str, commands: &[&str]| {
+        json!({"id": id, "slug": id, "seed": "Ship the release", "tender": tender, "next": next,
+            "deadline": ago(-180), "mark": mark, "said": said, "commands": commands})
+    };
+    let mut values = sessions();
+    values["waits"] = json!([
+        wait(
+            "s-open",
+            "web",
+            "Merge once green",
+            "s-open Ship the release · rings its open session",
+            "waiting",
+            &["open", "wake-now", "cancel-wait"]
+        ),
+        wait(
+            "s-closed",
+            "api",
+            "Land after review",
+            "s-closed Ship the release · resumes its closed session",
+            "waiting",
+            &["open", "wake-now", "cancel-wait"]
+        ),
+        wait(
+            "s-risk",
+            "docs",
+            "Publish the guide",
+            "s-risk Ship the release · wake at risk: the original directory no longer exists",
+            "failure",
+            &["open", "wake-now", "cancel-wait"]
+        ),
+        wait(
+            "s-blocked",
+            "ops",
+            "Rotate the keys",
+            "s-blocked Ship the release · resume blocked: the conversation is gone",
+            "failure",
+            &["open", "resume-here", "hand-over", "cancel-wait"]
+        ),
+    ]);
+    values["ended_waits"] = json!([{"id": "s-done", "slug": "s-done", "seed": "Tidy up", "tender": "api",
+        "next": "Check the rollout", "ended_at": ago(120), "cause": "deadline", "mark": "✓",
+        "said": "Reached its deadline · woke api", "commands": ["open"]}]);
+    values
+}
+
+fn waits_shown() -> World {
+    let mut world = start(state(
+        beside_a_terminal(),
+        vec![session("busy", "working")],
+        &VIEWS_AND_QUEUE,
+    ));
+    world.daemon.on(
+        "view_run",
+        |r| json!({"event": "view_run_result", "request_id": r["request_id"], "success": true}),
+    );
+    shows(&mut world, BuiltInView::Sessions, waiting());
+    world
+}
+
+/// What the row of the Waiting or Ended waits list whose title says `title` draws, as its
+/// parts name themselves, and its controls by name.
+fn wait_row(world: &World, title: &str) -> (Vec<String>, Vec<String>) {
+    let row = the_row(world, BuiltInView::Sessions, title);
+    let parts = world.screen().descendants(Target::key(&row));
+    let said = (parts.iter())
+        .filter(|n| n.role != "button")
+        .filter_map(|n| n.name.clone())
+        .collect();
+    let controls = (parts.iter())
+        .filter(|n| n.role == "button")
+        .filter_map(|n| n.name.clone())
+        .collect();
+    (said, controls)
+}
+
+fn the_wait_control(world: &World, title: &str, name: &str) -> String {
+    let row = the_row(world, BuiltInView::Sessions, title);
+    (world.screen().descendants(Target::key(&row)).into_iter())
+        .find(|n| n.role == "button" && n.name.as_deref() == Some(name))
+        .and_then(|n| n.key)
+        .unwrap_or_else(|| panic!("no {name} on the row {title}:\n{}", world.screen()))
+}
+
+#[test]
+fn the_waiting_section_lists_who_waits_for_what_until_when_how_it_wakes_and_the_waits_that_ended() {
+    let mut world = waits_shown();
+    for (title, mark, said, controls) in [
+        (
+            "web: Merge once green",
+            "waiting",
+            "s-open Ship the release · rings its open session",
+            &["Wake now", "Cancel"][..],
+        ),
+        (
+            "api: Land after review",
+            "waiting",
+            "s-closed Ship the release · resumes its closed session",
+            &["Wake now", "Cancel"][..],
+        ),
+        (
+            "docs: Publish the guide",
+            "failure",
+            "s-risk Ship the release · wake at risk: the original directory no longer exists",
+            &["Wake now", "Cancel"][..],
+        ),
+        (
+            "ops: Rotate the keys",
+            "failure",
+            "s-blocked Ship the release · resume blocked: the conversation is gone",
+            &["Resume here", "Hand over", "Cancel"][..],
+        ),
+    ] {
+        let (shown, offered) = wait_row(&world, title);
+        for part in [mark, said, "in 3h"] {
+            assert!(
+                shown.iter().any(|s| s == part),
+                "the Waiting row {title} does not say {part:?}: {shown:?}"
+            );
+        }
+        assert_eq!(offered, controls, "the controls of the Waiting row {title}");
+    }
+    let (shown, offered) = wait_row(&world, "api: Check the rollout");
+    for part in ["✓", "Reached its deadline · woke api", "2h ago"] {
+        assert!(
+            shown.iter().any(|s| s == part),
+            "the ended row does not say {part:?}: {shown:?}"
+        );
+    }
+    assert!(offered.is_empty(), "an ended wait offers {offered:?}");
+    assert!(
+        world.runtime_rests_for(std::time::Duration::from_secs(59)),
+        "the Waiting section draws nothing until the minute its countdowns move on"
+    );
+
+    shows(&mut world, BuiltInView::Sessions, sessions());
+    for heading in ["Waiting", "Ended waits"] {
+        assert!(
+            (world.screen())
+                .find(Target::role("heading").name(heading))
+                .is_none(),
+            "Sessions shows {heading} with no waits:\n{}",
+            world.screen()
+        );
+    }
+}
+
+#[test]
+fn wake_now_and_cancel_on_a_waiting_row_send_their_commands_for_that_seed() {
+    let mut world = waits_shown();
+    let wake = the_wait_control(&world, "api: Land after review", "Wake now");
+    world.gesture(|app| app.click(Target::key(wake)));
+    world.settle();
+    assert_eq!(runs(&world), [(json!("wake-now"), json!(["s-closed"]))]);
+
+    let cancel = the_wait_control(&world, "docs: Publish the guide", "Cancel");
+    world.gesture(|app| app.click(Target::key(cancel)));
+    world.settle();
+    assert!(
+        (world.screen())
+            .find(
+                Target::role("dialog").name("Cancel the wait on s-risk? Nothing wakes docs then.")
+            )
+            .is_some(),
+        "Cancel asks nothing first:\n{}",
+        world.screen()
+    );
+    assert_eq!(runs(&world).len(), 1, "Cancel ran before the user said yes");
+    world.gesture(|app| app.click(Target::key("view.confirm.yes")));
+    world.settle();
+    assert_eq!(
+        runs(&world).last(),
+        Some(&(json!("cancel-wait"), json!(["s-risk"])))
+    );
+}
+
+#[test]
+fn a_wait_whose_resume_is_blocked_resumes_here_or_opens_its_seed_with_the_handover_drafted() {
+    let mut blocked = super::garden::seed("s-blocked", "Ship the release");
+    blocked.status = "growing".into();
+    blocked.continuation = Some(SeedContinuation {
+        agent: "claude".into(),
+        cwd: "/work/attn".into(),
+        handover_placement: "reuse_cwd".into(),
+        ..SeedContinuation::default()
+    });
+    let mut shown = state(
+        beside_a_terminal(),
+        vec![session("busy", "working")],
+        &VIEWS_AND_QUEUE,
+    );
+    shown.seeds = Some(vec![blocked.clone()]);
+    let mut world = start(shown);
+    world.daemon.on(
+        "view_run",
+        |r| json!({"event": "view_run_result", "request_id": r["request_id"], "success": true}),
+    );
+    let mut values = waiting();
+    values["waits"] = json!([values["waits"][3].clone()]);
+    shows(&mut world, BuiltInView::Sessions, values);
+    world.daemon.on(
+        "seed_resume",
+        |r| json!({"event": "seed_resume_result", "request_id": r["request_id"], "success": true}),
+    );
+    let held = blocked.clone();
+    world.daemon.on("seed_document_get", move |r| {
+        super::garden::document_reply(r, Some(held.clone()))
+    });
+
+    let resume = the_wait_control(&world, "ops: Rotate the keys", "Resume here");
+    world.gesture(|app| app.click(Target::key(resume)));
+    world.settle();
+    let resumed: Vec<Value> = (world.daemon.sent_of("seed_resume").iter())
+        .map(|r| r["seed_id"].clone())
+        .collect();
+    assert_eq!(resumed, [json!("s-blocked")]);
+    assert!(runs(&world).is_empty(), "Resume here runs in the app");
+
+    let hand_over = the_wait_control(&world, "ops: Rotate the keys", "Hand over");
+    world.gesture(|app| app.click(Target::key(hand_over)));
+    world.settle();
+    let asked: Vec<Value> = (world.daemon.sent_of("seed_document_get").iter())
+        .map(|r| r["seed_id"].clone())
+        .collect();
+    assert!(
+        asked.contains(&json!("s-blocked")),
+        "Hand over read {asked:?}"
+    );
+    assert!(
+        (world.screen())
+            .find(Target::key("garden.handover.form"))
+            .is_some(),
+        "Hand over did not open the seed's handover:\n{}",
+        world.screen()
+    );
+    assert_eq!(
+        (world.screen())
+            .get(Target::key("garden.handover.cwd"))
+            .value
+            .as_deref(),
+        Some("/work/attn"),
+        "the handover is drafted from the seed's last agent"
+    );
 }

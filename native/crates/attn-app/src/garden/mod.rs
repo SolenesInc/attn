@@ -1342,6 +1342,34 @@ pub(crate) fn select_at(state: &mut State, level: usize, id: &str, tx: &mut Tx) 
     follow(state, tx);
 }
 
+/// Brings back the closed agent that tends seed `id` where it worked, and goes to it.
+pub(crate) fn resume_here(state: &mut State, id: &str, tx: &mut Tx) {
+    continuation::resume(state, id, tx);
+}
+
+/// Opens seed `id` in the garden with its handover started, drafted from what its last agent
+/// left.
+pub(crate) fn hand_over(state: &mut State, id: &str, tx: &mut Tx) {
+    let (asked, opened) = (id.to_owned(), id.to_owned());
+    state.act(
+        |request_id| SeedDocumentGetMessage {
+            seed_id: asked,
+            request_id,
+            ..SeedDocumentGetMessage::new()
+        },
+        Refused::Bare,
+        move |state, reply, tx| {
+            let continuation = reply
+                .parse::<SeedDocumentGetResultMessage>()
+                .and_then(|r| r.document)
+                .and_then(|d| d.seed.continuation);
+            open_seed(state, &opened, tx);
+            handover::start(state, &opened, continuation.as_ref(), tx);
+        },
+        tx,
+    );
+}
+
 /// Opens a seed in the garden, docking the garden when it is closed.
 pub(crate) fn open_seed(state: &mut State, id: &str, tx: &mut Tx) {
     if mode(state) == Mode::Closed {

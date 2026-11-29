@@ -447,9 +447,14 @@ fn wait_marker(wait: &model::Wait, t: &Tokens) -> El {
                 .single_line()
                 .truncate()
         }))
-        .children(wait.blocked_words().map(|said| {
+        .children(wait.trouble_words().map(|said| {
+            let why = if wait.resume_blocked.is_empty() {
+                &wait.at_risk
+            } else {
+                &wait.resume_blocked
+            };
             words(said, Type::Small, t.warning)
-                .help(wait.resume_blocked.clone())
+                .help(why.clone())
                 .single_line()
                 .truncate()
         }))

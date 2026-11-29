@@ -108,6 +108,21 @@ impl Handover {
     }
 }
 
+/// Starts the handover of seed `id` on the garden's page, drafted from `continuation`.
+pub(super) fn start(
+    state: &mut State,
+    id: &str,
+    continuation: Option<&SeedContinuation>,
+    tx: &mut Tx,
+) {
+    Spot::new("garden", id, "handover").write_with(
+        state,
+        "",
+        Some(Handover::suggested(continuation)),
+        tx,
+    );
+}
+
 fn spot(sheet: &Sheet, seed: &Seed) -> Spot {
     Spot::new(&sheet.prefix, &seed.id, "handover")
 }

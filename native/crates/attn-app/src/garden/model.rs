@@ -315,7 +315,7 @@ pub(crate) fn pull_request_ref(id: &str) -> (String, String) {
 
 /// What a seed's open wait waits on, as its marker shows it: the note, each watched pull
 /// request by its number and the word for where it stands, each seed whose closing ends it,
-/// when its deadline comes, and why the agent cannot resume.
+/// when its deadline comes, why the agent cannot resume, and why a wake could not reach it now.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Wait {
     pub(crate) note: String,
@@ -323,6 +323,7 @@ pub(crate) struct Wait {
     pub(crate) seeds_closing: Vec<String>,
     pub(crate) deadline: String,
     pub(crate) resume_blocked: String,
+    pub(crate) at_risk: String,
 }
 
 /// A pull request a waiting seed watches: its number, the word for where it stands, and its
@@ -368,17 +369,30 @@ pub(crate) fn wait_of(seed: &Seed, now_ms: i64) -> Option<Wait> {
             .collect(),
         deadline: crate::sidebar::queue::wake_time_short(Some(wait.deadline.as_str()), now_ms),
         resume_blocked: wait.resume_blocked.clone().unwrap_or_default(),
+        at_risk: wait
+            .check
+            .as_ref()
+            .filter(|c| c.state == "at_risk")
+            .map(|c| c.reason.clone().unwrap_or_default())
+            .unwrap_or_default(),
     })
 }
 
 impl Wait {
-    /// The marker's one word, and whether the agent cannot resume.
+    /// The marker's one word, and whether the agent cannot resume or a wake could not reach it.
     pub(crate) fn word(&self) -> &'static str {
-        if self.resume_blocked.is_empty() {
-            "waiting"
-        } else {
+        if !self.resume_blocked.is_empty() {
             "waiting · resume blocked"
+        } else if !self.at_risk.is_empty() {
+            "waiting · wake at risk"
+        } else {
+            "waiting"
         }
+    }
+
+    /// Whether the wait needs the user: its resume is blocked or its wake is at risk.
+    pub(crate) fn troubled(&self) -> bool {
+        !self.resume_blocked.is_empty() || !self.at_risk.is_empty()
     }
 
     pub(crate) fn deadline_words(&self) -> Option<String> {
@@ -388,6 +402,13 @@ impl Wait {
     pub(crate) fn blocked_words(&self) -> Option<String> {
         (!self.resume_blocked.is_empty())
             .then(|| format!("resume blocked: {}", self.resume_blocked))
+    }
+
+    /// What keeps the wake from the agent: a blocked resume, or else a wake at risk.
+    pub(crate) fn trouble_words(&self) -> Option<String> {
+        self.blocked_words().or_else(|| {
+            (!self.at_risk.is_empty()).then(|| format!("wake at risk: {}", self.at_risk))
+        })
     }
 
     /// What the seed waits on in a few words: a blocked resume, the pull requests and seeds
@@ -420,7 +441,7 @@ impl Wait {
             .chain(self.pull_requests.iter().map(|pr| pr.title.clone()))
             .chain(self.seeds_closing.iter().cloned())
             .chain(self.deadline_words())
-            .chain(self.blocked_words())
+            .chain(self.trouble_words())
             .collect::<Vec<_>>()
             .join("\n")
     }

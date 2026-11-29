@@ -390,14 +390,18 @@ pub(super) fn who(key: Option<&str>, card: &Card<'_>, state: &State, t: &Tokens)
             (face, meta, said, ink)
         }
         Link::Dormant(seed, tender) => {
-            let waits = crate::garden::model::wait_of(seed, now_ms)
+            let wait = crate::garden::model::wait_of(seed, now_ms);
+            let waits = (wait.as_ref())
                 .map(|s| s.waits())
                 .filter(|w| !w.is_empty())
                 .unwrap_or_else(|| harness_label(&facts.harnesses, &tender.agent));
+            let said = (wait.as_ref())
+                .and_then(|w| w.deadline_words())
+                .map_or_else(|| "waiting".to_owned(), |until| format!("waiting {until}"));
             (
                 dot(t.text_muted, DotShape::Hollow, DotSize::Regular),
                 vec![about_line(waits, t)],
-                "waiting".to_owned(),
+                said,
                 t.text_tertiary,
             )
         }
@@ -472,7 +476,7 @@ pub(super) fn doing(card: &Card<'_>, state: &State, t: &Tokens) -> Option<El> {
             t.text_secondary,
         ),
         Link::Dormant(seed, _) => (
-            crate::garden::model::wait_of(seed, now_ms)?.blocked_words()?,
+            crate::garden::model::wait_of(seed, now_ms)?.trouble_words()?,
             t.warning,
         ),
         Link::Closed(entry, _) if crate::ledger::resuming(state, entry) => {

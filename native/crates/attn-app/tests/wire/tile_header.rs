@@ -7,7 +7,7 @@ use attn_protocol::{
     Profile, ProfileArrangementChangedMessage, PullRequestProvenance,
     RecordCommandUsageResultMessage, Seed, SeedWaitView, Session, SessionAttention,
     SessionDelegationRole, SessionLedgerEntry, SessionPullRequest, SessionStateChangedMessage,
-    SessionUsage, SessionUsageModel, WaitTender,
+    SessionUsage, SessionUsageModel, WaitTender, WakeCheck,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Target, World, key_event, message};
@@ -1310,6 +1310,45 @@ fn a_closed_waiting_agent_stays_under_its_dispatcher_in_the_chain_and_opens_its_
     assert_eq!(opened[0]["seed_id"], "s-publish");
     assert_eq!(opened[0]["session_id"], "s-a");
     assert!(world.daemon.sent_of("desktop_show_session").is_empty());
+    rest(&mut world);
+}
+
+#[test]
+fn a_dormant_row_says_when_its_wake_is_at_risk_and_its_card_says_until_when_it_waits() {
+    let mut at_risk = waiting("s-publish", "gone", "Publish the plugin SDK", "a");
+    if let Some(wait) = at_risk.wait.as_mut() {
+        wait.check = Some(WakeCheck {
+            state: "at_risk".into(),
+            reason: Some("the original directory no longer exists".into()),
+        });
+    }
+    let mut world = start_from(InitialStateMessage {
+        desktops: Some(vec![desktop("a")]),
+        sessions: Some(vec![session("a", "ledger sweep", None)]),
+        seeds: Some(vec![at_risk]),
+        ..InitialStateMessage::new()
+    });
+    world.gesture(|app| app.click(Target::key("tile.a.role")));
+    assert_eq!(
+        chain(&world).expect("a press pins the chain"),
+        [
+            "ledger sweep · Unknown harness · current",
+            "Publish the plugin SDK · wake at risk · Waits for the npm login",
+        ]
+    );
+    key(&mut world, Key::Down);
+    let at = rune::time::LocalTime::at(1794927600000);
+    let until = format!("{}:{:02}", at.hour, at.minute);
+    assert!(
+        world
+            .screen()
+            .descendants(Target::role("dialog").name("Delegation chain"))
+            .iter()
+            .filter_map(|n| n.name.as_deref())
+            .any(|name| name.starts_with("waiting until ") && name.ends_with(&until)),
+        "the dormant agent's card says it waits until {until}:\n{}",
+        world.screen()
+    );
     rest(&mut world);
 }
 

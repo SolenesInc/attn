@@ -222,7 +222,7 @@ fn send_to_chief(spot: &Spot, state: &mut State, expected_rev: i64, words: Strin
 }
 
 /// Asks the daemon to bring the seed's agent back, and goes to the session it answers with.
-fn resume(state: &mut State, id: &str, tx: &mut Tx) {
+pub(super) fn resume(state: &mut State, id: &str, tx: &mut Tx) {
     let seed_id = id.to_owned();
     state.act(
         |request_id| SeedResumeMessage {

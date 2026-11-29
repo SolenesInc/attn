@@ -1160,11 +1160,7 @@ fn seed_row(seed: &Arc<Seed>, look: &RowLook, t: &Tokens) -> El {
                 words(
                     wait.word(),
                     Type::Small,
-                    if wait.resume_blocked.is_empty() {
-                        t.brand
-                    } else {
-                        t.warning
-                    },
+                    if wait.troubled() { t.warning } else { t.brand },
                 )
                 .key(format!("{key}.wait"))
                 .help(wait.details()),
@@ -1291,10 +1287,10 @@ fn seed_row_v2(seed: &Arc<Seed>, look: &V2RowLook, t: &Tokens) -> El {
                 .single_line()
                 .truncate()
         } else if let Some(wait) = &look.wait {
-            let ink = if wait.resume_blocked.is_empty() {
-                t.text_tertiary
-            } else {
+            let ink = if wait.troubled() {
                 t.warning
+            } else {
+                t.text_tertiary
             };
             words(wait.waits(), Type::Small, ink)
                 .key(format!("{key}.wait"))
