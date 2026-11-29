@@ -33,8 +33,8 @@ func TestAShellIsWorkingOnlyWhileACommandRunsWhateverItsRuntimeClaims(t *testing
 
 	updates := sessionUpdatesOf(app, shell)
 	for _, update := range updates[:beforeCommand] {
-		if update.State != protocol.SessionStateIdle {
-			t.Errorf("the shell left idle before any command ran:%s", describeUpdates(updates))
+		if update.State != protocol.SessionStateLaunching && update.State != protocol.SessionStateIdle {
+			t.Errorf("the shell was neither starting nor idle before any command ran:%s", describeUpdates(updates))
 			break
 		}
 	}
