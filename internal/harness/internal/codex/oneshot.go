@@ -160,8 +160,10 @@ func awaitSharedCodexTurn(ctx context.Context, client *codexshared.Client, event
 				} `json:"item"`
 				TokenUsage struct {
 					Last struct {
-						InputTokens  int `json:"inputTokens"`
-						OutputTokens int `json:"outputTokens"`
+						InputTokens           int `json:"inputTokens"`
+						CachedInputTokens     int `json:"cachedInputTokens"`
+						CacheWriteInputTokens int `json:"cacheWriteInputTokens"`
+						OutputTokens          int `json:"outputTokens"`
 					} `json:"last"`
 				} `json:"tokenUsage"`
 				Turn struct {
@@ -184,7 +186,9 @@ func awaitSharedCodexTurn(ctx context.Context, client *codexshared.Client, event
 					text = params.Item.Text
 				}
 			case "thread/tokenUsage/updated":
-				result.Usage.In, result.Usage.Out = params.TokenUsage.Last.InputTokens, params.TokenUsage.Last.OutputTokens
+				last := params.TokenUsage.Last
+				result.Usage.In, result.Usage.Out = last.InputTokens, last.OutputTokens
+				result.Usage.CacheRead, result.Usage.CacheWrite = last.CachedInputTokens, last.CacheWriteInputTokens
 			case "error":
 				if !params.WillRetry {
 					failure = params.Error.Message

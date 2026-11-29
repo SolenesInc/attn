@@ -176,6 +176,7 @@ func (claudeCLI) RunHeadlessTask(ctx context.Context, request headless.TaskReque
 	result.ModelTime = time.Duration(meta.DurationAPIMs) * time.Millisecond
 	result.InputTokens = meta.Usage.allInputTokens()
 	result.OutputTokens = meta.Usage.OutputTokens
+	result.CacheReadTokens, result.CacheWriteTokens = meta.Usage.CacheReadInputTokens, meta.Usage.CacheCreationInputTokens
 	return result, nil
 }
 

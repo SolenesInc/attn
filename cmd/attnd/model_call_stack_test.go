@@ -296,7 +296,7 @@ func TestTheModelLogListsEachCallsFactsAndNothingOfItsContent(t *testing.T) {
 	if err := json.Unmarshal([]byte(listed.Stdout), &rows); err != nil {
 		t.Fatalf("attn model log --json printed %q: %v (stderr %q)", listed.Stdout, err, listed.Stderr)
 	}
-	facts := []string{"at", "sender", "purpose", "harness", "model", "took_ms", "model_ms", "tokens_in", "tokens_out", "cost_usd", "outcome"}
+	facts := []string{"at", "task", "sender", "purpose", "session_id", "harness", "model", "took_ms", "model_ms", "tokens_in", "tokens_out", "cost_usd", "usd_source", "outcome"}
 	for _, row := range rows {
 		for field := range row {
 			if !slices.Contains(facts, field) {
@@ -317,8 +317,8 @@ func TestTheModelLogListsEachCallsFactsAndNothingOfItsContent(t *testing.T) {
 	want := []summary{
 		{"Notes", "abandoned", "claude", "claude-sonnet-fake", "stopped", 0, 0, 0, 0},
 		{"Lens", "slow", "claude", "claude-sonnet-fake", "limit", 25000, 0, 0, 0},
-		{"Notes", "notes-title", "codex", codexTask.Model, "answered", 0, 0, 0, 0},
-		{"Lens", "test", "claude", "claude-sonnet-fake", "answered", 0, fakeagent.FakeModelMs, 661, 12},
+		{"Notes", "notes-title", "codex", codexTask.Model, "answered", 0, 0, fakeagent.FakeTokensIn, fakeagent.FakeTokensOut},
+		{"Lens", "test", "claude", "claude-sonnet-fake", "answered", 0, fakeagent.FakeModelMs, fakeagent.FakeTokensIn, fakeagent.FakeTokensOut},
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("attn model log --json = %+v, want newest first %+v", got, want)
@@ -331,6 +331,9 @@ func TestTheModelLogListsEachCallsFactsAndNothingOfItsContent(t *testing.T) {
 
 	if onlyNotes := s.Attn("model", "log", "--profile", home, "--sender", "notes", "--json"); strings.Count(onlyNotes.Stdout, `"sender":"Notes"`) != 2 || strings.Contains(onlyNotes.Stdout, "Lens") {
 		t.Fatalf("attn model log --sender notes = %s, want Notes's two calls only", onlyNotes.Stdout)
+	}
+	if recent := s.Attn("model", "log", "--profile", home, "--since", "10s", "--json"); strings.Count(recent.Stdout, `"purpose"`) != 1 || !strings.Contains(recent.Stdout, `"purpose":"abandoned"`) {
+		t.Fatalf("attn model log --since 10s = %s, want only the call made after the 25s limit", recent.Stdout)
 	}
 	if sides := s.Attn("model", "log", "--profile", "Side", "--json"); !strings.Contains(sides.Stdout, `"purpose":"side-call"`) || strings.Count(sides.Stdout, `"sender"`) != 1 {
 		t.Fatalf("attn model log for Side = %s, want only Other's call", sides.Stdout)

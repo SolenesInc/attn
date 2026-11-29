@@ -232,10 +232,12 @@ func (s *claudeSpare) answer(ctx context.Context, request harness.OneShotRequest
 			return harness.OneShotResult{}, fmt.Errorf("claude: %s", headless.ClassifyFailure(text))
 		}
 		return harness.OneShotResult{Text: text, Usage: harness.OneShotUsage{
-			ModelTime: time.Duration(event.DurationAPIMs) * time.Millisecond,
-			In:        event.Usage.allInputTokens(),
-			Out:       event.Usage.OutputTokens,
-			CostUSD:   event.TotalCostUSD,
+			ModelTime:  time.Duration(event.DurationAPIMs) * time.Millisecond,
+			In:         event.Usage.allInputTokens(),
+			Out:        event.Usage.OutputTokens,
+			CacheRead:  event.Usage.CacheReadInputTokens,
+			CacheWrite: event.Usage.CacheCreationInputTokens,
+			CostUSD:    event.TotalCostUSD,
 		}}, nil
 	}
 }

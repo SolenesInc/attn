@@ -98,14 +98,18 @@ type attentionFollowUp struct {
 }
 
 type attentionVerdictProps struct {
-	Checkpoint attention.Checkpoint `json:"checkpoint"`
-	Verdict    attention.Kind       `json:"verdict"`
-	Decider    string               `json:"decider"`
-	Label      attention.Label      `json:"label,omitempty"`
-	Failure    attention.Failure    `json:"failure,omitempty"`
-	Fallback   attention.Failure    `json:"fallback,omitempty"`
-	LatencyMs  int64                `json:"latency_ms"`
-	FollowUp   string               `json:"follow_up"`
+	Checkpoint attention.Checkpoint        `json:"checkpoint"`
+	Verdict    attention.Kind              `json:"verdict"`
+	Decider    string                      `json:"decider"`
+	Label      attention.Label             `json:"label,omitempty"`
+	Failure    attention.Failure           `json:"failure,omitempty"`
+	Fallback   attention.Failure           `json:"fallback,omitempty"`
+	LatencyMs  int64                       `json:"latency_ms"`
+	FollowUp   string                      `json:"follow_up"`
+	TokensIn   *int                        `json:"tokens_in,omitempty"`
+	TokensOut  *int                        `json:"tokens_out,omitempty"`
+	USD        *float64                    `json:"usd,omitempty"`
+	USDSource  protocol.ModelCallUsdSource `json:"usd_source,omitempty"`
 }
 
 func (d *Daemon) subscribeAttentionFacts() {
@@ -459,6 +463,9 @@ func (d *Daemon) recordAttentionFollowUp(session protocol.SessionID, verdictAt t
 	}
 	props := attentionVerdictProps{Checkpoint: checkpoint, Verdict: verdict.Kind, Decider: verdict.Decider, Label: verdict.Label, Failure: verdict.Failure,
 		Fallback: verdict.Fallback, LatencyMs: verdict.Latency.Milliseconds(), FollowUp: outcome}
+	if cost := verdict.Cost; cost.Source != "" {
+		props.TokensIn, props.TokensOut, props.USD, props.USDSource = protocol.Ptr(cost.TokensIn), protocol.Ptr(cost.TokensOut), cost.USD, cost.Source
+	}
 	if err := d.appendAnalyticsAt(analytics.StreamRun, "attention_verdict", string(session), verdictAt, props); err != nil {
 		d.logf("analytics: %v", err)
 	}

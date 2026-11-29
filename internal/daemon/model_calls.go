@@ -13,11 +13,16 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/google/uuid"
+
+	"github.com/victorarias/attn/internal/analytics"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/headless"
 	"github.com/victorarias/attn/internal/jobs"
 	"github.com/victorarias/attn/internal/modeltiers"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/sessioncost"
 	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/store"
@@ -273,7 +278,7 @@ func (d *Daemon) answerModelCall(ctx context.Context, profile string, msg *proto
 	request := harness.OneShotRequest{Profile: profile, Model: target.model, System: msg.System, Input: msg.Input}
 	if spare := d.modelCallSpare.take(d, target.harness); spare != nil {
 		bySpare.Store(true)
-		result, err := target.call.RunOnSpare(ctx, spare, request)
+		result, err := target.call.answerOnSpare(ctx, spare, request)
 		if !errors.Is(err, harness.ErrSpareUnusable) {
 			result, err = modelCallAnswer(result, err)
 			return answeredBy(target, resolved, result, err)
@@ -281,7 +286,7 @@ func (d *Daemon) answerModelCall(ctx context.Context, profile string, msg *proto
 		bySpare.Store(false)
 		d.logf("model call: the %s spare could not answer, so the call runs cold: %v", target.harness, err)
 	}
-	result, err := modelCallAnswer(target.call.Run(ctx, request))
+	result, err := modelCallAnswer(target.call.answer(ctx, request))
 	if err != nil {
 		err = fmt.Errorf("%s: %w", target.harness, err)
 	}
@@ -320,37 +325,104 @@ func (d *Daemon) logModelCall(sender, purpose string, target modelCallTarget, by
 }
 
 func (d *Daemon) recordModelCall(sender *store.PairedSender, purpose string, outcome modelCallOutcome, arrived time.Time, took time.Duration, ended protocol.ModelCallOutcome) {
-	call := protocol.ModelCall{
-		At:        store.ModelCallTime(arrived),
-		Sender:    sender.Name,
-		Purpose:   purpose,
-		Harness:   outcome.target.harness,
-		Model:     outcome.target.model,
-		TookMs:    int(took.Milliseconds()),
-		TokensIn:  outcome.result.Usage.In,
-		TokensOut: outcome.result.Usage.Out,
-		CostUsd:   outcome.result.Usage.CostUSD,
-		Outcome:   ended,
+	call := d.modelCall(headless.TaskPairedSender, outcome.target.harness, "", arrived, took, outcome.target.model, outcome.result, ended)
+	call.Sender, call.Purpose = protocol.Ptr(sender.Name), protocol.Ptr(purpose)
+	d.keepModelCall(sender.ProfileID, call)
+}
+
+func (d *Daemon) modelCallCost(model string, usage harness.OneShotUsage) (*float64, protocol.ModelCallUsdSource) {
+	if usage.CostUSD > 0 {
+		return protocol.Ptr(usage.CostUSD), protocol.ModelCallUsdSourceReported
 	}
-	if outcome.result.Usage.ModelTime > 0 {
-		call.ModelMs = protocol.Ptr(int(outcome.result.Usage.ModelTime.Milliseconds()))
+	ledger := sessioncost.Ledger{}
+	ledger.Add(sessioncost.AgentKey(model), sessioncost.Usage{
+		InputTokens:             int64(max(0, usage.In-usage.CacheRead-usage.CacheWrite)),
+		OutputTokens:            int64(usage.Out),
+		CacheReadInputTokens:    int64(usage.CacheRead),
+		CacheWrite5mInputTokens: int64(usage.CacheWrite),
+	})
+	if usd, known, _ := sessioncost.Price(ledger, d.settingValues()); known {
+		return protocol.Ptr(usd), protocol.ModelCallUsdSourcePriced
 	}
-	if err := d.store.AddModelCall(sender.ProfileID, call); err != nil {
-		d.logf("model call: record the call in the model call log: %v", err)
+	return nil, protocol.ModelCallUsdSourceUnpriced
+}
+
+func (d *Daemon) keepModelCall(profile string, call protocol.ModelCall) {
+	if d.enrollmentStatus().IsOutpost() {
+		d.enqueueHomeReport(protocol.ModelCallReportMessage{Cmd: protocol.CmdModelCallReport, ID: uuid.NewString(), ProfileID: profile, Call: call}, nil)
+		return
 	}
+	d.addModelCall(profile, "", call)
+}
+
+func (d *Daemon) receiveModelCallReport(_ context.Context, msg protocol.ModelCallReportMessage) (struct{}, error) {
+	d.addModelCall(msg.ProfileID, msg.ID, msg.Call)
+	pausepoint.At(pausepoint.ModelCallReportKept)
+	return struct{}{}, nil
+}
+
+func (d *Daemon) addModelCall(profile, reportID string, call protocol.ModelCall) {
+	added, err := d.store.AddModelCall(profile, reportID, call)
+	if err != nil {
+		d.logf("model call: record the %s call in the model call log: %v", call.Task, err)
+		return
+	}
+	if !added {
+		return
+	}
+	at, err := time.Parse(time.RFC3339, call.At)
+	if err != nil || !d.analyticsCapturedSince(at) {
+		return
+	}
+	props := modelCallProps{
+		Task: call.Task, Harness: call.Harness, Model: call.Model, TokensIn: call.TokensIn, TokensOut: call.TokensOut,
+		USD: call.CostUsd, USDSource: call.UsdSource, Outcome: call.Outcome, TookMs: call.TookMs, ModelMs: call.ModelMs,
+		Sender: protocol.Deref(call.Sender), Purpose: protocol.Deref(call.Purpose),
+	}
+	if err := d.appendAnalyticsAt(analytics.StreamRun, "model_call", string(protocol.Deref(call.SessionID)), at, props); err != nil {
+		d.logf("analytics: %v", err)
+	}
+}
+
+type modelCallProps struct {
+	Task      string                      `json:"task"`
+	Harness   string                      `json:"harness"`
+	Model     string                      `json:"model"`
+	TokensIn  int                         `json:"tokens_in"`
+	TokensOut int                         `json:"tokens_out"`
+	USD       *float64                    `json:"usd,omitempty"`
+	USDSource protocol.ModelCallUsdSource `json:"usd_source"`
+	Outcome   protocol.ModelCallOutcome   `json:"outcome"`
+	TookMs    int                         `json:"took_ms"`
+	ModelMs   *int                        `json:"model_ms,omitempty"`
+	Sender    string                      `json:"sender,omitempty"`
+	Purpose   string                      `json:"purpose,omitempty"`
 }
 
 func (d *Daemon) handleModelCallLog(conn net.Conn, msg *protocol.ModelCallLogMessage, caller protocol.SessionID) {
 	profile, err := d.resolveGardenProfile(caller, protocol.Deref(msg.ProfileID), "")
 	var calls []protocol.ModelCall
 	if err == nil {
-		calls, err = d.store.ModelCalls(profile.ID, strings.TrimSpace(protocol.Deref(msg.Sender)))
+		calls, err = d.store.ModelCalls(profile.ID, d.modelCallLogFilter(msg))
 	}
 	if err != nil {
 		d.sendError(conn, err.Error())
 		return
 	}
 	_ = json.NewEncoder(conn).Encode(protocol.Response{Ok: true, ModelCalls: calls})
+}
+
+func (d *Daemon) modelCallLogFilter(msg *protocol.ModelCallLogMessage) store.ModelCallFilter {
+	filter := store.ModelCallFilter{
+		Sender: strings.TrimSpace(protocol.Deref(msg.Sender)),
+		Task:   strings.TrimSpace(protocol.Deref(msg.Task)),
+		Limit:  protocol.ModelCallLogNewest,
+	}
+	if window := protocol.Deref(msg.WindowMs); window > 0 {
+		filter.Since = d.clock.Now().Add(-time.Duration(window) * time.Millisecond)
+		filter.Limit = 0
+	}
+	return filter
 }
 
 func (d *Daemon) modelCallLogPruneHandler(_ context.Context, _ *jobs.Job) (any, error) {

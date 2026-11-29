@@ -5,7 +5,7 @@ and input, and gets the model's text answer, with no tool that reaches outside
 the call and no memory of other calls. attn supplies the harness's sign-in and,
 for what the call leaves out, the harness and model the user chose. While model calls are in use, attn
 keeps one `claude` started and waiting, the model call spare, so a call waits
-only for the model. Attn Lens refines dictation this way.
+only for the model. Attn Lens refines dictation this way. attn's own tasks, such as session titles and the attention supervisor, are model calls too, and the model call log lists them all with their task and cost.
 
 ## Sub-features
 
@@ -16,7 +16,9 @@ only for the model. Attn Lens refines dictation this way.
 - `model-call-spare`: one `claude` with stream-json input and no tools, started while a sender is paired, headless tasks are on, the default harness is Claude, and the user was present or a call arrived within 4 hours. A call takes it, and attn starts the next one at once.
 - `model-call-codex`: a Codex call runs as one ephemeral, tool-free conversation on the sender's profile's shared Codex app-server while that server runs, and cold through `codex exec` otherwise. attn starts no Codex process for it.
 - `model-call-log`: one daemon log line per call, `model call: sender=... purpose=... harness=... model=... spare=... took=... model_ms=... tokens_in=... tokens_out=... cost_usd=... outcome=...`, with no instructions, input or answer.
-- `model-log`: `attn model log [--sender <name>] [--profile <name|id>] [--json]` lists the profile's calls from the `model_calls` table, newest first: `at`, `sender`, `purpose`, `harness`, `model`, `took_ms`, `model_ms` (absent when not reported), `tokens_in`, `tokens_out`, `cost_usd`, `outcome` (`answered`, `failed`, `limit`, `stopped`). One row per call that ran, written when it ends; refused calls have none. Rows older than 30 days are pruned hourly (`model_call_log_prune`), and deleting the profile deletes its rows.
+- `model-log`: `attn model log [--since <duration>] [--task <task>] [--sender <name>] [--profile <name|id>] [--json]` lists the profile's newest 100 calls (`protocol.ModelCallLogNewest`) from the `model_calls` table, or with `--since` every call of that stretch (`window_ms` on the wire, applied by the daemon in the query), newest first; a table of exactly 100 rows ends with a stderr line naming `--since`. Each row has `at`, `task`, `sender` and `purpose` (paired-sender calls only), `session_id` (the session a task's call was about), `harness`, `model`, `took_ms`, `model_ms` (absent when not reported), `tokens_in`, `tokens_out`, `cost_usd` (absent when unpriced), `usd_source` (`reported`, `priced`, `unpriced`), `outcome` (`answered`, `failed`, `limit`, `stopped`). The table's COST shows `~` before a priced cost and `-` for none. One row per call that ran, written when it ends; refused calls have none. Rows older than 30 days are pruned hourly (`model_call_log_prune`), and deleting the profile deletes its rows.
+- `model-call-tasks`: every call through the headless entry point (`d.headless`, `internal/daemon/headless.go`) and every TypeSafe call of the attention supervisor is a row too, with its `task`: `classifier`, `session-title`, `session-activity`, `attention-supervisor` (harness `brout` for TypeSafe), `session-instructions`. A call whose harness reports no USD, such as Codex or TypeSafe, is priced with `sessioncost.Price` and the `session_cost.price.<model>` overrides. Each row also writes one `model_call` record to the `run` analytics stream, and an `attention_verdict` record carries its calls' summed tokens and cost.
+- `model-call-report`: an outpost sends each call it makes (titles, Codex session instructions) to the home as `model_call_report` with a report id; the home keeps one row per id, however often the report arrives.
 
 ## How to get to it
 
@@ -49,24 +51,26 @@ Recipes:
 - **Limit.** `"system":"Write a 2000-word essay.","limit_ms":1500` prints `{"error":"the model did not answer within 1.5s","harness":"claude","limit_ms":1500,"model":"sonnet"}` and exits 1; no claude is left running for it.
 - **Refusals.** `"tier":"light","model":"opus"` gives `model call: name a tier or a model, not both`; with `sigma_enabled` off, `"harness":"sigma"` gives `model call: "sigma" does not answer model calls; model calls are answered by claude or codex`, and a name attn does not know, such as `gemini`, gets the same line with that name. With `sigma_enabled` off, `new_session_agent` set to `sigma` and `model_calls.agent` empty, a call naming nothing gives `model call: model calls default to the new-session agent "sigma", which does not answer model calls; set model_calls.agent to claude or codex`; `"input":""` gives `model call: input must not be empty; send the text the model answers`.
 - **Headless tasks off.** Replace `ATTN_HEADLESS_TASKS=on` with `off` in the env file, quit the app with `./attn instance stop-app`, stop the daemon with `"$(./attn instance resolve --field appDaemon)" daemon stop`, and launch again. The spare does not start, and a call prints `model call: ` and the headless-tasks refusal, exit 1.
-- **The log.** After the calls above, `./attn model log` prints a table with `TIME SENDER PURPOSE HARNESS MODEL TOOK MODEL TIME TOKENS IN TOKENS OUT COST OUTCOME`, newest first: the limit call says `limit`, a call whose command you stopped with ctrl-c says `stopped`, and a refused call has no row. `--json` prints the same rows as one array; `grep` it for the call's input text to see it absent. `--sender Probe` keeps that sender's rows.
+- **The log.** After the calls above, `./attn model log` prints a table with `TIME TASK SENDER PURPOSE HARNESS MODEL TOOK MODEL TIME TOKENS IN TOKENS OUT COST OUTCOME`, newest first: the limit call says `limit`, a call whose command you stopped with ctrl-c says `stopped`, and a refused call has no row. `--json` prints the same rows as one array; `grep` it for the call's input text to see it absent. `--sender Probe` keeps that sender's rows.
+- **Attn's own calls.** Open a Codex session and give it a prompt: `./attn model log --task session-title` shows its title call with `~$` before the cost, and `--task classifier` the call that judged its stop. With `activity.enabled` on and the app watching, `--task session-activity` fills too.
 - **Proof.** Keep each command, its output and exit code, and the log lines.
 
 ## Contexts
 
 - **Linux**: the daemon and CLI run there the same way; pairing needs the app, which runs on macOS. `TestTheNativeAppAllowsAndDeniesAProgramThatAsksToPair` answers a pairing in the headless native app on Linux.
-- **Outposts**: model calls run on the home, where the sender is paired; an outpost's harnesses do not answer them.
+- **Outposts**: paired senders' calls run on the home, where the sender is paired; an outpost's harnesses do not answer them. The calls an outpost makes for its own sessions (titles, Codex session instructions) appear in the home's `attn model log`, sent as `model_call_report`.
 - **Performance and idle cost**: the spare holds about 200 to 300 MB and uses no CPU while it waits: once Claude answers attn's `mcp_status` request, attn stops the spare with SIGSTOP until a call takes it. That holds under `--bare`, which Claude runs with when the environment has an API key or a cloud provider. The spare ends 4 hours after the last presence report or call, when the last sender is unpaired, when headless tasks go off, or when the default harness cannot start ahead.
 - **Harnesses**: Claude answers from the spare. Codex answers on the shared app-server while it runs and through `codex exec` otherwise; both declare `exec` and `wait`, a V8 isolate with no file system or network, and on gpt-6.2 models also `send_message_to_user_async`, whose message stays in the call's output (`docs/internal/harnesses/codex.md`, Headless runs). On the shared app-server the conversation keeps the user's `config.toml` settings, such as `developer_instructions`, and every Codex call sends `AGENTS.md` from `CODEX_HOME` (`docs/internal/harnesses/codex-app-server.md`). Sigma answers with `ephemeral/run` on its server while `sigma_enabled` is on, from a provider that is signed in and answers ephemeral runs (not `agy`), as [harnesses.md](harnesses.md) drives; plugin harnesses do not answer model calls.
 
 ## Tests
 
-- Stack: `cmd/attnd/model_call_stack_test.go`.
+- Stack: `cmd/attnd/model_call_stack_test.go`, `cmd/attnd/model_call_outpost_stack_test.go` (an outpost's report delivered twice).
+- Wire: `internal/daemon/model_call_log_wire_test.go` (every task once, its cost and usd_source, the analytics records, TypeSafe).
 
 ## Gotchas
 
 - The spare starts only after the app reports the user present, or after a call. Right after a daemon restart there is none until then; the first call runs cold.
 - `ATTN_HEADLESS_TASKS` in the daemon's environment beats the `headless_tasks.enabled` setting, so turn tasks off in the env file, not with `attn settings set`.
-- `tokens_in` counts cached input too, as Claude reports it in `usage`.
+- `tokens_in` counts cached input too, as Claude and Codex report it; pricing splits the cached part out.
 - `attn model log` outside a session with two profiles needs `--profile`, as `attn send senders` does.
 - Working but wrong: a caller's text in the daemon log or the model log, or a spare that holds a second call's conversation. Each spare answers once and exits.

@@ -145,7 +145,7 @@ func codexExec(args parsedArgs) headlessRun {
 			map[string]any{"type": "thread.started", "thread_id": thread},
 			map[string]any{"type": "turn.started"},
 			map[string]any{"type": "item.completed", "item": map[string]any{"id": "item_0", "type": "agent_message", "text": text}},
-			map[string]any{"type": "turn.completed", "usage": map[string]any{"input_tokens": 0, "cached_input_tokens": 0, "output_tokens": 0}},
+			map[string]any{"type": "turn.completed", "usage": map[string]any{"input_tokens": FakeTokensIn, "cached_input_tokens": FakeCachedTokensIn, "output_tokens": FakeTokensOut}},
 		)
 	}
 	run.fail = func(message string) {

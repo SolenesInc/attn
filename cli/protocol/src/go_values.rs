@@ -60,6 +60,7 @@ pub const DOC_OP_GT: &str = "gt";
 pub const DOC_OP_GTE: &str = "gte";
 
 pub const MAX_SOCKET_FRAME_BYTES: i64 = 8388608;
+pub const MODEL_CALL_LOG_NEWEST: i64 = 100;
 pub const AGENT_MESSAGE_MAX_CHARS: i64 = 32768;
 pub const ASK_MAX_IMAGE_BYTES: i64 = 5242880;
 pub const ASK_MAX_MARKDOWN_BYTES: i64 = 65536;

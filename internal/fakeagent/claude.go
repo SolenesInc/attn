@@ -122,7 +122,7 @@ func claudeResult(failed bool, text string) map[string]any {
 	if failed {
 		subtype = "error_during_execution"
 	}
-	return map[string]any{
+	result := map[string]any{
 		"type":           "result",
 		"subtype":        subtype,
 		"is_error":       failed,
@@ -131,6 +131,11 @@ func claudeResult(failed bool, text string) map[string]any {
 		"total_cost_usd": 0,
 		"session_id":     uuid.NewString(),
 	}
+	if !failed {
+		result["total_cost_usd"] = FakeCostUSD
+		result["usage"] = map[string]int{"input_tokens": FakeTokensIn - FakeCachedTokensIn, "cache_read_input_tokens": FakeCachedTokensIn, "output_tokens": FakeTokensOut}
+	}
+	return result
 }
 
 func (c *claude) begin(term *terminal) error {

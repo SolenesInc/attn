@@ -53,7 +53,7 @@ func (s *codexAppServer) modelCallTurn(call *codexModelCall, p codexServerParams
 				status, turnError = "failed", map[string]string{"message": answer.Failure}
 			}
 			call.conn.send(notification("item/completed", map[string]any{"threadId": p.ThreadID, "item": map[string]string{"type": "agentMessage", "text": answer.Text}}))
-			call.conn.send(notification("thread/tokenUsage/updated", map[string]any{"threadId": p.ThreadID, "tokenUsage": map[string]any{"last": map[string]int{"inputTokens": 661, "outputTokens": 12}}}))
+			call.conn.send(notification("thread/tokenUsage/updated", map[string]any{"threadId": p.ThreadID, "tokenUsage": map[string]any{"last": map[string]int{"inputTokens": FakeTokensIn, "cachedInputTokens": FakeCachedTokensIn, "outputTokens": FakeTokensOut}}}))
 			call.conn.send(notification("turn/completed", map[string]any{"threadId": p.ThreadID, "turn": map[string]any{"id": turn, "status": status, "error": turnError}}))
 		}()
 	}, nil

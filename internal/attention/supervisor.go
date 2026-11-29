@@ -37,13 +37,14 @@ func (s Supervisor) Judge(ctx context.Context, f Facts) Verdict {
 			v.Latency = time.Since(started)
 			return v
 		}
-		fallback = Verdict{Fallback: v.Failure, FallbackReason: err.Error()}
+		fallback = Verdict{Fallback: v.Failure, FallbackReason: err.Error(), Cost: v.Cost}
 	}
 	v, err := s.Headless(ctx, f)
 	if err != nil {
-		v = Verdict{Kind: Quiet, Decider: DeciderNone, Reason: err.Error(), Failure: v.Failure}
+		v = Verdict{Kind: Quiet, Decider: DeciderNone, Reason: err.Error(), Failure: v.Failure, Cost: v.Cost}
 	}
 	v.Fallback, v.FallbackReason = fallback.Fallback, fallback.FallbackReason
+	v.Cost = fallback.Cost.Plus(v.Cost)
 	v.Latency = time.Since(started)
 	return v
 }

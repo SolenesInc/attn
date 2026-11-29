@@ -413,7 +413,7 @@ func TestEachRecordKindReadsBackAsTypedColumnsThroughItsView(t *testing.T) {
 	service := clickHouse.User(t, "SELECT, INSERT, CREATE TABLE, ALTER DELETE, ALTER UPDATE, CREATE VIEW, DROP VIEW ON *")
 	testworld.StartIngest(t, service)
 	ingest := testworld.StartIngest(t, service)
-	views := []string{"runs", "quiet_stops", "attention_verdicts", "cli_commands", "process_samples", "daemon_starts", "app_actions"}
+	views := []string{"runs", "quiet_stops", "attention_verdicts", "model_calls", "cli_commands", "process_samples", "daemon_starts", "app_actions"}
 	grants := make([]string, len(views))
 	for i, view := range views {
 		grants[i] = "SELECT ON " + view
@@ -443,7 +443,13 @@ func TestEachRecordKindReadsBackAsTypedColumnsThroughItsView(t *testing.T) {
 		record(analytics.StreamRun, 3, "run", "h:bbbbbbbbbbbb", "2026-11-10 11:00:00",
 			`{"started_by":"user","duration_ms":5000,"ended":"waiting_input","opened_turn":true,"quiet_stop":false,"turn_requested":false,"turn_after_stop":"owed","user_input_ms":1200,"approvals":2,"usage":"unavailable","session":{"harness":"codex","launch":"user"}}`),
 		record(analytics.StreamRun, 4, "attention_verdict", "h:aaaaaaaaaaaa", "2026-11-10 10:15:00",
-			`{"checkpoint":"stop","verdict":"open","decider":"headless/haiku","label":"unread report","fallback":"unavailable","latency_ms":5400,"follow_up":"typed"}`),
+			`{"checkpoint":"stop","verdict":"open","decider":"headless/haiku","label":"unread report","fallback":"unavailable","latency_ms":5400,"follow_up":"typed","tokens_in":900,"tokens_out":40,"usd":0.0123,"usd_source":"reported"}`),
+		record(analytics.StreamRun, 5, "attention_verdict", "h:bbbbbbbbbbbb", "2026-11-10 10:20:00",
+			`{"checkpoint":"stop","verdict":"quiet","decider":"rule:quiet","latency_ms":0,"follow_up":"nothing"}`),
+		record(analytics.StreamRun, 6, "model_call", "h:aaaaaaaaaaaa", "2026-11-10 10:30:00",
+			`{"task":"classifier","harness":"codex","model":"gpt-6-luna","tokens_in":1200,"tokens_out":30,"usd":0.0002,"usd_source":"priced","outcome":"answered","took_ms":2100}`),
+		record(analytics.StreamRun, 7, "model_call", "", "2026-11-10 10:31:00",
+			`{"task":"paired-sender","harness":"claude","model":"claude-haiku-4-5","tokens_in":0,"tokens_out":0,"usd_source":"unpriced","outcome":"limit","took_ms":20000,"model_ms":1500,"sender":"h:111111111111","purpose":"h:222222222222"}`),
 		record(analytics.StreamCLI, 1, "seed show", "", "2026-11-01 23:59:59", `{"ok":true,"exit_code":0,"caller":"human"}`),
 		record(analytics.StreamCLI, 2, "seed harvest", "h:aaaaaaaaaaaa", "2026-11-10 10:01:00",
 			`{"ok":false,"exit_code":1,"error_kind":"refused","refusal":"not_tender","caller":"agent","harness":"claude"}`),
@@ -472,8 +478,14 @@ func TestEachRecordKindReadsBackAsTypedColumnsThroughItsView(t *testing.T) {
 			"h:aaaaaaaaaaaa\tread\t\tnone\tfalse\tring\tclaude\tdelegation",
 		},
 		{
-			"SELECT session, checkpoint, verdict, decider, label, failure, fallback, latency_ms, follow_up FROM attention_verdicts",
-			"h:aaaaaaaaaaaa\tstop\topen\theadless/haiku\tunread report\t\tunavailable\t5400\ttyped",
+			"SELECT session, checkpoint, verdict, decider, label, failure, fallback, latency_ms, follow_up, tokens_in, tokens_out, usd, usd_source FROM attention_verdicts ORDER BY at",
+			"h:aaaaaaaaaaaa\tstop\topen\theadless/haiku\tunread report\t\tunavailable\t5400\ttyped\t900\t40\t0.0123\treported\n" +
+				"h:bbbbbbbbbbbb\tstop\tquiet\trule:quiet\t\t\t\t0\tnothing\t\\N\t\\N\t\\N",
+		},
+		{
+			"SELECT session, task, harness, model, tokens_in, tokens_out, usd, usd_source, outcome, took_ms, model_ms, sender, purpose FROM model_calls ORDER BY at",
+			"h:aaaaaaaaaaaa\tclassifier\tcodex\tgpt-6-luna\t1200\t30\t0.0002\tpriced\tanswered\t2100\t\\N\t\t\n" +
+				"\tpaired-sender\tclaude\tclaude-haiku-4-5\t0\t0\t\\N\tunpriced\tlimit\t20000\t1500\th:111111111111\th:222222222222",
 		},
 		{
 			"SELECT session, command, error_kind, refusal, caller, harness, ok, exit_code FROM cli_commands ORDER BY at",

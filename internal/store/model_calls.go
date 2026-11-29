@@ -8,24 +8,44 @@ import (
 
 const modelCallTimeLayout = "2006-01-02T15:04:05.000Z"
 
-func (s *Store) AddModelCall(profileID string, call protocol.ModelCall) error {
+func (s *Store) AddModelCall(profileID, reportID string, call protocol.ModelCall) (added bool, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, err := s.db.Exec(`INSERT INTO model_calls(profile_id, at, sender, purpose, harness, model, took_ms, model_ms, tokens_in, tokens_out, cost_usd, outcome)
-		SELECT ?,?,?,?,?,?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM profiles WHERE id = ? AND deleted_at = '')`,
-		profileID, call.At, call.Sender, call.Purpose, call.Harness, call.Model, call.TookMs, protocol.Deref(call.ModelMs), call.TokensIn, call.TokensOut, call.CostUsd, string(call.Outcome), profileID)
-	return err
+	result, err := s.db.Exec(`INSERT OR IGNORE INTO model_calls(profile_id, at, task, sender, purpose, session_id, harness, model, took_ms, model_ms, tokens_in, tokens_out, cost_usd, usd_source, outcome, report_id)
+		SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM profiles WHERE id = ? AND deleted_at = '')`,
+		profileID, call.At, call.Task, protocol.Deref(call.Sender), protocol.Deref(call.Purpose), string(protocol.Deref(call.SessionID)), call.Harness, call.Model,
+		call.TookMs, protocol.Deref(call.ModelMs), call.TokensIn, call.TokensOut, protocol.Deref(call.CostUsd), string(call.UsdSource), string(call.Outcome), reportID, profileID)
+	if err != nil {
+		return false, err
+	}
+	rows, err := result.RowsAffected()
+	return rows > 0, err
 }
 
 func ModelCallTime(at time.Time) string {
 	return at.UTC().Format(modelCallTimeLayout)
 }
 
-func (s *Store) ModelCalls(profileID, sender string) ([]protocol.ModelCall, error) {
+type ModelCallFilter struct {
+	Sender string
+	Task   string
+	Since  time.Time
+	Limit  int
+}
+
+func (s *Store) ModelCalls(profileID string, filter ModelCallFilter) ([]protocol.ModelCall, error) {
+	since, limit := "", -1
+	if !filter.Since.IsZero() {
+		since = ModelCallTime(filter.Since)
+	}
+	if filter.Limit > 0 {
+		limit = filter.Limit
+	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	rows, err := s.db.Query(`SELECT at, sender, purpose, harness, model, took_ms, model_ms, tokens_in, tokens_out, cost_usd, outcome FROM model_calls
-		WHERE profile_id = ? AND (? = '' OR sender = ?) ORDER BY at DESC, id DESC`, profileID, sender, sender)
+	rows, err := s.db.Query(`SELECT at, task, sender, purpose, session_id, harness, model, took_ms, model_ms, tokens_in, tokens_out, cost_usd, usd_source, outcome FROM model_calls
+		WHERE profile_id = ? AND (? = '' OR sender = ?) AND (? = '' OR task = ?) AND at >= ? ORDER BY at DESC, id DESC LIMIT ?`,
+		profileID, filter.Sender, filter.Sender, filter.Task, filter.Task, since, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -33,13 +53,24 @@ func (s *Store) ModelCalls(profileID, sender string) ([]protocol.ModelCall, erro
 	calls := []protocol.ModelCall{}
 	for rows.Next() {
 		var call protocol.ModelCall
+		var sender, purpose, session, usdSource, outcome string
 		var modelMs int
-		var outcome string
-		if err := rows.Scan(&call.At, &call.Sender, &call.Purpose, &call.Harness, &call.Model, &call.TookMs, &modelMs, &call.TokensIn, &call.TokensOut, &call.CostUsd, &outcome); err != nil {
+		var cost float64
+		if err := rows.Scan(&call.At, &call.Task, &sender, &purpose, &session, &call.Harness, &call.Model, &call.TookMs, &modelMs, &call.TokensIn, &call.TokensOut, &cost, &usdSource, &outcome); err != nil {
 			return nil, err
+		}
+		if sender != "" {
+			call.Sender, call.Purpose = protocol.Ptr(sender), protocol.Ptr(purpose)
+		}
+		if session != "" {
+			call.SessionID = protocol.Ptr(protocol.SessionID(session))
 		}
 		if modelMs > 0 {
 			call.ModelMs = protocol.Ptr(modelMs)
+		}
+		call.UsdSource = protocol.ModelCallUsdSource(usdSource)
+		if call.UsdSource != protocol.ModelCallUsdSourceUnpriced {
+			call.CostUsd = protocol.Ptr(cost)
 		}
 		call.Outcome = protocol.ModelCallOutcome(outcome)
 		calls = append(calls, call)

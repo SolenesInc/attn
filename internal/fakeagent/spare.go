@@ -16,6 +16,16 @@ const (
 	FakeModelMs = 1234
 )
 
+// What every stand-in harness reports a headless answer used: FakeTokensIn
+// counts FakeCachedTokensIn read from the prompt cache. Claude also reports
+// FakeCostUSD; Codex reports no cost.
+const (
+	FakeTokensIn       = 661
+	FakeCachedTokensIn = 600
+	FakeTokensOut      = 12
+	FakeCostUSD        = 0.0042
+)
+
 // Spare is a stand-in claude started ahead of a model call, waiting on stdin.
 type Spare struct {
 	Argv   []string
@@ -133,7 +143,6 @@ func claudeSpare(cfg config) int {
 			}
 			result := claudeResult(answer.Failure != "", answer.Text+answer.Failure)
 			result["duration_api_ms"] = FakeModelMs
-			result["usage"] = map[string]int{"input_tokens": 661, "output_tokens": 12}
 			if err := printJSONLines(claudeInit(asked.Model), result); err != nil {
 				return 1
 			}

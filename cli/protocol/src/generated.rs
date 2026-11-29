@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "ece1850ed072";
+pub const PROTOCOL_VERSION: &str = "434db9338b67";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -7440,17 +7440,24 @@ pub struct MissingFiles {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ModelCall {
     pub at: String,
-    pub cost_usd: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost_usd: Option<f64>,
     pub harness: String,
     pub model: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_ms: Option<i64>,
     pub outcome: ModelCallOutcome,
-    pub purpose: String,
-    pub sender: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub purpose: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sender: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<SessionID>,
+    pub task: String,
     pub tokens_in: i64,
     pub tokens_out: i64,
     pub took_ms: i64,
+    pub usd_source: ModelCallUsdSource,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ModelCallLogMessage {
@@ -7459,6 +7466,10 @@ pub struct ModelCallLogMessage {
     pub profile_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sender: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window_ms: Option<i64>,
 }
 
 impl ModelCallLogMessage {
@@ -7471,6 +7482,24 @@ impl ModelCallLogMessage {
     }
 }
 pub type ModelCallOutcome = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ModelCallReportMessage {
+    pub call: ModelCall,
+    pub cmd: String,
+    pub id: String,
+    pub profile_id: String,
+}
+
+impl ModelCallReportMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "model_call_report".to_string(),
+            ..Self::default()
+        }
+    }
+}
+pub type ModelCallUsdSource = String;
 pub type ModelCapabilitySupport = String;
 pub type ModelTier = String;
 pub type ModelTierSource = String;

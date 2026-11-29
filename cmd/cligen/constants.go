@@ -90,6 +90,7 @@ func writeConstants(out *strings.Builder) {
 	out.WriteByte('\n')
 	for _, c := range []named[int64]{
 		{"MAX_SOCKET_FRAME_BYTES", protocol.MaxSocketFrameBytes},
+		{"MODEL_CALL_LOG_NEWEST", protocol.ModelCallLogNewest},
 		{"AGENT_MESSAGE_MAX_CHARS", protocol.AgentMessageMaxChars},
 		{"ASK_MAX_IMAGE_BYTES", ask.MaxImageBytes},
 		{"ASK_MAX_MARKDOWN_BYTES", ask.MaxMarkdownBytes},

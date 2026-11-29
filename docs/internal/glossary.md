@@ -208,9 +208,10 @@ paired sender           a program the user allowed in the app to send quick
                         captures as them with attn send, to the sessions of
                         the profile it was allowed in, and to make model
                         calls; like an OAuth client
-model call              one request from a paired sender to a model, with its
-                        own instructions and input, a text answer and no tool
-                        that reaches outside the call; like an API request
+model call              one request attn sends to a model outside any agent
+                        session, for a task: one of attn's own, or a paired
+                        sender's; like an API request. Each has a task, a
+                        cost and a cost source: reported, priced or unpriced
 model call spare        a harness process that attn starts before a model call
                         exists, to answer the next one; like a warm standby
 ```

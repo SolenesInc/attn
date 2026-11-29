@@ -254,12 +254,23 @@ instructions. A call to Sigma runs on the Sigma server, which Attn starts if
 none runs, and Sigma keeps nothing of it: no conversation and no usage. Run
 `attn model call --help` for the details.
 
-`attn model log` lists the calls your paired programs made in the last 30
-days, newest first: when each arrived, the program, its purpose, the harness
-and model, how long it took and how much of that was the model's, the tokens
-in and out, the cost, and whether it was answered, failed, passed its limit or
-was stopped. Attn keeps no instructions, input or answer, in the log or
-anywhere else. `--sender <name>` lists one program's calls, `--profile`
+`attn model log` lists the newest 100 model calls Attn made for the profile,
+newest first, and `--since <duration>`, such as `6h`, lists every call of that
+last stretch, up to 30 days. The log holds your paired programs' calls, and
+Attn's own for session titles, the activity line, judging how a turn ends, the
+attention supervisor and Codex session instructions. An outpost's calls are in
+its home's log. Each row says when the call arrived, its task
+(`paired-sender`, `session-title`, `session-activity`, `classifier`,
+`attention-supervisor` or `session-instructions`), the program and its purpose
+for a paired program's call, the harness and model, how long it took and how
+much of that was the model's, the tokens in and out, the cost, and whether it
+was answered, failed, passed its limit or was stopped. The cost is what the
+harness reported. Codex and TypeSafe report none, so Attn prices their tokens
+at the price it knows for the model, or the one you set in
+`session_cost.price.<model>`. The log marks such a cost with `~`, and shows
+`-` when no price is known, as for Sigma, which reports no usage. Attn keeps
+no instructions, input or answer, in the log or anywhere else. `--task <task>`
+keeps one task's calls, `--sender <name>` one program's calls, `--profile`
 chooses the profile outside a session, and `--json` prints the calls as JSON.
 Deleting a profile deletes its calls.
 

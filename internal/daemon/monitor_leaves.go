@@ -22,6 +22,7 @@ func (d *Daemon) registerMonitorParts(parts map[string]machinePart) {
 	runs(parts, false, d.settleInboxRing)
 	runs(parts, true, d.readClaudeModReach)
 	runs(parts, false, d.receiveClaudeModReachReport)
+	runs(parts, false, d.receiveModelCallReport)
 	runs(parts, false, d.beginCompactingClose)
 	runs(parts, true, d.checkCompactingClose)
 	runs(parts, false, d.finishCompactingClose)

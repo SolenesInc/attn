@@ -70,8 +70,29 @@ var views = []view{
 		JSONExtractString(props, 'fallback') AS fallback,
 		JSONExtractInt(props, 'latency_ms') AS latency_ms,
 		JSONExtractString(props, 'follow_up') AS follow_up,
+		JSONExtract(props, 'tokens_in', 'Nullable(Int64)') AS tokens_in,
+		JSONExtract(props, 'tokens_out', 'Nullable(Int64)') AS tokens_out,
+		JSONExtract(props, 'usd', 'Nullable(Float64)') AS usd,
+		JSONExtractString(props, 'usd_source') AS usd_source,
 		` + buildColumns + `
 	FROM events WHERE ` + ofStream("run") + ` AND name = 'attention_verdict'`},
+
+	{"model_calls", `SELECT
+		install_id, ` + outpost + `, subject AS session, at,
+		JSONExtractString(props, 'task') AS task,
+		JSONExtractString(props, 'harness') AS harness,
+		JSONExtractString(props, 'model') AS model,
+		JSONExtractInt(props, 'tokens_in') AS tokens_in,
+		JSONExtractInt(props, 'tokens_out') AS tokens_out,
+		JSONExtract(props, 'usd', 'Nullable(Float64)') AS usd,
+		JSONExtractString(props, 'usd_source') AS usd_source,
+		JSONExtractString(props, 'outcome') AS outcome,
+		JSONExtractInt(props, 'took_ms') AS took_ms,
+		JSONExtract(props, 'model_ms', 'Nullable(Int64)') AS model_ms,
+		JSONExtractString(props, 'sender') AS sender,
+		JSONExtractString(props, 'purpose') AS purpose,
+		` + buildColumns + `
+	FROM events WHERE ` + ofStream("run") + ` AND name = 'model_call'`},
 
 	{"cli_commands", `SELECT
 		install_id, ` + outpost + `, subject AS session, at,

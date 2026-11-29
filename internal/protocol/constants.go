@@ -17,6 +17,9 @@ const AgentMessageMaxChars = 32 * 1024
 // A 1 MiB garden body needs at most 6 MiB after JSON escaping; 8 MiB leaves room for the envelope.
 const MaxSocketFrameBytes = 8 << 20
 
+// The home made about 270 model calls an hour on 2026-11-29 (seed s-fk84w3), so 100 is the last half hour or so.
+const ModelCallLogNewest = 100
+
 const ClientKindNativeApp = "native-app"
 
 const CapabilityBrowserHost = "browser_host"
@@ -598,6 +601,7 @@ const (
 	CmdInboxRingSettle        = "inbox_ring_settle"
 	CmdClaudeModReach         = "claude_mod_reach"
 	CmdClaudeModReachReport   = "claude_mod_reach_report"
+	CmdModelCallReport        = "model_call_report"
 	CmdCompactingCloseBegin   = "compacting_close_begin"
 	CmdCompactingCloseCheck   = "compacting_close_check"
 	CmdCompactingCloseFinish  = "compacting_close_finish"

@@ -10046,26 +10046,40 @@ model SenderModelCallResult {
   limit_ms?: safeint;
 }
 
-// Lists the model calls the profile's paired senders made, newest first, for
-// as long as attn keeps them. profile_id as in sender_list. sender: only the
-// calls of the paired sender with this name.
+// Lists the model calls attn made for the profile, newest first, for as long
+// as attn keeps them. profile_id as in sender_list. sender: only the calls of
+// the paired sender with this name. task: only the calls of this task.
 @extension("x-on", #{ home: true })
+// window_ms lists every call of that last stretch; without it, the newest
+// ModelCallLogNewest calls.
 model ModelCallLogMessage {
   cmd: "model_call_log";
   profile_id?: string;
   sender?: string;
+  task?: string;
+  window_ms?: safeint;
 }
 
 // How a model call ended: the model answered, the call ran and failed, it
 // passed limit_ms, or its caller stopped it.
 enum ModelCallOutcome { answered, failed, limit, stopped }
 
+// Where a model call's cost_usd comes from: the harness reported it, attn
+// priced the tokens, or neither could, so cost_usd is absent.
+enum ModelCallUsdSource { reported, priced, unpriced }
+
 // One model call's facts. attn keeps no instructions, input or answer.
 model ModelCall {
   // When the call arrived.
   at: string;
-  sender: string;
-  purpose: string;
+  // Who made the call: classifier, session-title, session-activity,
+  // attention-supervisor, session-instructions or paired-sender.
+  task: string;
+  // The paired sender and its purpose; paired-sender calls only.
+  sender?: string;
+  purpose?: string;
+  // The session the call was about.
+  session_id?: SessionID;
   harness: string;
   `model`: string;
   // From the call's arrival to its end.
@@ -10074,8 +10088,20 @@ model ModelCall {
   model_ms?: safeint;
   tokens_in: safeint;
   tokens_out: safeint;
-  cost_usd: float64;
+  cost_usd?: float64;
+  usd_source: ModelCallUsdSource;
   outcome: ModelCallOutcome;
+}
+
+// An outpost tells the home about a model call it made, so the home's model
+// call log holds it. id names the report: the home keeps a call once however
+// often its report arrives.
+@extension("x-on", #{ home: true })
+model ModelCallReportMessage {
+  cmd: "model_call_report";
+  id: string;
+  profile_id: string;
+  call: ModelCall;
 }
 
 model SenderSession {

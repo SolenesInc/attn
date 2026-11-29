@@ -250,6 +250,8 @@ type TaskResult struct {
 	ModelTime        time.Duration
 	InputTokens      int
 	OutputTokens     int
+	CacheReadTokens  int
+	CacheWriteTokens int
 }
 
 type TaskProvider interface {
@@ -286,7 +288,8 @@ func RunOneShot(ctx context.Context, provider TaskProvider, executable string, u
 		Diagnostics:   run.Diagnostics,
 		FailureOutput: run.FailureOutput,
 		Usage: harness.OneShotUsage{
-			In: run.InputTokens, Out: run.OutputTokens, CostUSD: run.TotalCostUSD, ModelTime: run.ModelTime, Turns: run.NumTurns,
+			In: run.InputTokens, Out: run.OutputTokens, CacheRead: run.CacheReadTokens, CacheWrite: run.CacheWriteTokens,
+			CostUSD: run.TotalCostUSD, ModelTime: run.ModelTime, Turns: run.NumTurns,
 		},
 	}, err
 }

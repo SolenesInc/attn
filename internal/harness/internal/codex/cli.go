@@ -141,7 +141,32 @@ func (codexCLI) RunHeadlessTask(ctx context.Context, request headless.TaskReques
 		return result, err
 	}
 	result.Text = parseCodexFinalText(stdout)
+	usage := parseCodexTurnUsage(stdout)
+	result.InputTokens, result.OutputTokens = usage.InputTokens, usage.OutputTokens
+	result.CacheReadTokens, result.CacheWriteTokens = usage.CachedInputTokens, usage.CacheWriteInputTokens
 	return result, nil
+}
+
+type codexTurnUsage struct {
+	InputTokens           int `json:"input_tokens"`
+	CachedInputTokens     int `json:"cached_input_tokens"`
+	CacheWriteInputTokens int `json:"cache_write_input_tokens"`
+	OutputTokens          int `json:"output_tokens"`
+}
+
+func parseCodexTurnUsage(stdout []byte) codexTurnUsage {
+	var last codexTurnUsage
+	for _, raw := range bytes.Split(stdout, []byte("\n")) {
+		var event struct {
+			Type  string         `json:"type"`
+			Usage codexTurnUsage `json:"usage"`
+		}
+		if json.Unmarshal(bytes.TrimSpace(raw), &event) != nil || event.Type != "turn.completed" {
+			continue
+		}
+		last = event.Usage
+	}
+	return last
 }
 
 func writeCodexOutputSchema(request headless.TaskRequest) (string, func(), error) {

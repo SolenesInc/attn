@@ -8221,7 +8221,7 @@ type ModelCall struct {
 	At string `json:"at"`
 
 	// CostUsd corresponds to the JSON schema field "cost_usd".
-	CostUsd float64 `json:"cost_usd"`
+	CostUsd *float64 `json:"cost_usd,omitempty,omitzero"`
 
 	// Harness corresponds to the JSON schema field "harness".
 	Harness string `json:"harness"`
@@ -8236,10 +8236,16 @@ type ModelCall struct {
 	Outcome ModelCallOutcome `json:"outcome"`
 
 	// Purpose corresponds to the JSON schema field "purpose".
-	Purpose string `json:"purpose"`
+	Purpose *string `json:"purpose,omitempty,omitzero"`
 
 	// Sender corresponds to the JSON schema field "sender".
-	Sender string `json:"sender"`
+	Sender *string `json:"sender,omitempty,omitzero"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID *SessionID `json:"session_id,omitempty,omitzero"`
+
+	// Task corresponds to the JSON schema field "task".
+	Task string `json:"task"`
 
 	// TokensIn corresponds to the JSON schema field "tokens_in".
 	TokensIn int `json:"tokens_in"`
@@ -8249,6 +8255,9 @@ type ModelCall struct {
 
 	// TookMs corresponds to the JSON schema field "took_ms".
 	TookMs int `json:"took_ms"`
+
+	// UsdSource corresponds to the JSON schema field "usd_source".
+	UsdSource ModelCallUsdSource `json:"usd_source"`
 }
 
 type ModelCallLogMessage struct {
@@ -8260,6 +8269,12 @@ type ModelCallLogMessage struct {
 
 	// Sender corresponds to the JSON schema field "sender".
 	Sender *string `json:"sender,omitempty,omitzero"`
+
+	// Task corresponds to the JSON schema field "task".
+	Task *string `json:"task,omitempty,omitzero"`
+
+	// WindowMs corresponds to the JSON schema field "window_ms".
+	WindowMs *int `json:"window_ms,omitempty,omitzero"`
 }
 
 type ModelCallOutcome string
@@ -8268,6 +8283,26 @@ const ModelCallOutcomeAnswered ModelCallOutcome = "answered"
 const ModelCallOutcomeFailed ModelCallOutcome = "failed"
 const ModelCallOutcomeLimit ModelCallOutcome = "limit"
 const ModelCallOutcomeStopped ModelCallOutcome = "stopped"
+
+type ModelCallReportMessage struct {
+	// Call corresponds to the JSON schema field "call".
+	Call ModelCall `json:"call"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// ProfileID corresponds to the JSON schema field "profile_id".
+	ProfileID string `json:"profile_id"`
+}
+
+type ModelCallUsdSource string
+
+const ModelCallUsdSourcePriced ModelCallUsdSource = "priced"
+const ModelCallUsdSourceReported ModelCallUsdSource = "reported"
+const ModelCallUsdSourceUnpriced ModelCallUsdSource = "unpriced"
 
 type ModelCapabilitySupport string
 

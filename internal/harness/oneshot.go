@@ -42,11 +42,13 @@ type OneShotResult struct {
 }
 
 // OneShotUsage is what a run cost, zero where the harness does not report it.
+// CacheRead and CacheWrite are the parts of In read from and written to the prompt cache.
 type OneShotUsage struct {
-	In, Out   int
-	CostUSD   float64
-	ModelTime time.Duration
-	Turns     int
+	In, Out               int
+	CacheRead, CacheWrite int
+	CostUSD               float64
+	ModelTime             time.Duration
+	Turns                 int
 }
 
 // SpareStarter is the optional part of a harness that can start its process before a one-shot call exists.

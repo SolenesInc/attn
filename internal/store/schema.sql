@@ -50,6 +50,7 @@ CREATE INDEX launch_desktops_desktop ON launch_desktops(desktop_id);
 CREATE UNIQUE INDEX machines_destination ON machines(destination) WHERE transport = 'ssh';
 CREATE UNIQUE INDEX machines_one_self ON machines(transport) WHERE transport = 'self';
 CREATE INDEX model_calls_profile_at ON model_calls(profile_id, at);
+CREATE UNIQUE INDEX model_calls_report ON model_calls(report_id) WHERE report_id != '';
 CREATE INDEX outpost_outbox_host ON outpost_outbox (host, id);
 CREATE INDEX quick_captures_recent ON quick_captures(profile_id,created_at DESC,id DESC);
 CREATE TABLE adapter_terminals ( terminal_id TEXT PRIMARY KEY, owner TEXT NOT NULL );
@@ -96,7 +97,7 @@ CREATE TABLE launch_desktops ( kind TEXT NOT NULL CHECK(kind IN ('automation', '
 CREATE TABLE legacy_server_terminal_backfill ( id INTEGER PRIMARY KEY CHECK (id = 1) );
 CREATE TABLE machines ( id TEXT PRIMARY KEY, name TEXT NOT NULL, transport TEXT NOT NULL CHECK (transport IN ('self','ssh','reverse')), destination TEXT NOT NULL DEFAULT '', host_key TEXT, daemon_id TEXT UNIQUE, added_at TEXT NOT NULL, paired_at TEXT, home TEXT );
 CREATE TABLE "markdown_annotation_drafts" ( path TEXT NOT NULL, annotations_json TEXT NOT NULL, generation INTEGER NOT NULL, tombstone_generation INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL, host TEXT NOT NULL DEFAULT '', PRIMARY KEY (host, path) );
-CREATE TABLE model_calls ( id INTEGER PRIMARY KEY, profile_id TEXT NOT NULL, at TEXT NOT NULL, sender TEXT NOT NULL COLLATE NOCASE, purpose TEXT NOT NULL, harness TEXT NOT NULL, model TEXT NOT NULL, took_ms INTEGER NOT NULL, model_ms INTEGER NOT NULL, tokens_in INTEGER NOT NULL, tokens_out INTEGER NOT NULL, cost_usd REAL NOT NULL, outcome TEXT NOT NULL );
+CREATE TABLE model_calls ( id INTEGER PRIMARY KEY, profile_id TEXT NOT NULL, at TEXT NOT NULL, sender TEXT NOT NULL COLLATE NOCASE, purpose TEXT NOT NULL, harness TEXT NOT NULL, model TEXT NOT NULL, took_ms INTEGER NOT NULL, model_ms INTEGER NOT NULL, tokens_in INTEGER NOT NULL, tokens_out INTEGER NOT NULL, cost_usd REAL NOT NULL, outcome TEXT NOT NULL , task TEXT NOT NULL DEFAULT '', session_id TEXT NOT NULL DEFAULT '', usd_source TEXT NOT NULL DEFAULT '', report_id TEXT NOT NULL DEFAULT '');
 CREATE TABLE monitored_worktree_repositories ( main_repo TEXT PRIMARY KEY NOT NULL );
 CREATE TABLE notebook_folders ( id TEXT PRIMARY KEY, folder_key TEXT NOT NULL, root_path TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL , copy_name TEXT NOT NULL DEFAULT '');
 CREATE TABLE notifications ( id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '', detail TEXT NOT NULL DEFAULT '', source_kind TEXT NOT NULL DEFAULT '', source_id TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, read_at TEXT NOT NULL DEFAULT '' , severity TEXT NOT NULL DEFAULT 'info', trigger TEXT NOT NULL DEFAULT '', impact TEXT NOT NULL DEFAULT '', cause TEXT NOT NULL DEFAULT '', diagnostic TEXT NOT NULL DEFAULT '', actions_json TEXT NOT NULL DEFAULT '', profile_id TEXT NOT NULL DEFAULT '');

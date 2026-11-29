@@ -32,7 +32,7 @@ func (d *Daemon) attentionSupervisor(session protocol.SessionID, agent protocol.
 	}}
 	if r := d.brout.router(); r != nil {
 		s.Brout = func(ctx context.Context, f attention.Facts) (attention.Verdict, error) {
-			return attentionBrout(ctx, r, f)
+			return d.attentionBrout(ctx, session, r, f)
 		}
 	} else if d.setting(setting.BroutTypeSafeKey) != "" {
 		d.buildBroutRouter(false)
@@ -83,17 +83,25 @@ var attentionQuestions = sync.OnceValue(func() map[string]decision.Question {
 	}
 })
 
-func attentionBrout(ctx context.Context, r *router.Router, f attention.Facts) (attention.Verdict, error) {
+const broutHarness = "brout"
+
+func (d *Daemon) attentionBrout(ctx context.Context, session protocol.SessionID, r *router.Router, f attention.Facts) (attention.Verdict, error) {
 	state, _ := json.Marshal(f)
+	started := d.clock.Now()
 	answer, attempts, err := r.Decide(ctx, decision.Request{State: state, Questions: attentionQuestions()})
+	made := d.modelCall(headless.TaskAttentionSupervisor, broutHarness, session, started, d.clock.Now().Sub(started), answer.Model,
+		harness.OneShotResult{Usage: harness.OneShotUsage{In: answer.Usage.InputTokens, Out: answer.Usage.OutputTokens}}, headlessOutcome(ctx, err))
+	d.keepModelCall(d.profileOfSession(session), made)
+	cost := attention.CostOf(made)
 	if err != nil {
-		return attention.Verdict{Failure: broutFailure(err)}, broutError(err, attempts)
+		return attention.Verdict{Failure: broutFailure(err), Cost: cost}, broutError(err, attempts)
 	}
 	verdict, ok := attentionVerdictFrom(answer)
 	if !ok {
-		return attention.Verdict{Failure: attention.FailureUnusableAnswer}, fmt.Errorf("%s answered verdict %s and label %s, not a choice attn offered",
+		return attention.Verdict{Failure: attention.FailureUnusableAnswer, Cost: cost}, fmt.Errorf("%s answered verdict %s and label %s, not a choice attn offered",
 			answer.Model, choiceOf(answer.Answers["verdict"]), choiceOf(answer.Answers["label"]))
 	}
+	verdict.Cost = cost
 	return verdict, nil
 }
 
@@ -156,7 +164,7 @@ func (d *Daemon) attentionHeadless(ctx context.Context, session protocol.Session
 	ctx, cancel := context.WithTimeout(ctx, attentionHeadlessTimeout)
 	defer cancel()
 	choice := d.classifierChoice(ctx, id)
-	result, err := call.Run(ctx, harness.OneShotRequest{
+	result, made, err := call.run(ctx, harness.OneShotRequest{
 		Model:  choice.Model,
 		Effort: choice.Effort,
 		Input:  prompts.RenderText("attention", "supervisor", prompts.Values{"facts": string(facts)}),
@@ -164,11 +172,12 @@ func (d *Daemon) attentionHeadless(ctx context.Context, session protocol.Session
 		Bound:  harness.Bound{MaxTurns: classifier.MaxTurns},
 		Schema: json.RawMessage(attentionVerdictSchema),
 	})
+	cost := attention.CostOf(made)
 	if err != nil {
 		if output := strings.TrimSpace(result.FailureOutput); output != "" {
 			err = fmt.Errorf("%w\n%s", err, output)
 		}
-		return failed(err)
+		return attention.Verdict{Failure: attention.FailureHarness, Cost: cost}, err
 	}
 	model := choice.Model
 	if model == "" {
@@ -176,9 +185,10 @@ func (d *Daemon) attentionHeadless(ctx context.Context, session protocol.Session
 	}
 	verdict, ok := parseAttentionVerdict(result.Structured, result.Text)
 	if !ok {
-		return attention.Verdict{Failure: attention.FailureUnusableAnswer}, fmt.Errorf("unusable answer from headless/%s", model)
+		return attention.Verdict{Failure: attention.FailureUnusableAnswer, Cost: cost}, fmt.Errorf("unusable answer from headless/%s", model)
 	}
 	verdict.Decider = "headless/" + model
+	verdict.Cost = cost
 	return verdict, nil
 }
 

@@ -25,6 +25,7 @@ type Verdict struct {
 	FallbackReason string             `json:"fallback_reason,omitempty"`
 	Probabilities  map[string]float64 `json:"probabilities,omitempty"`
 	Latency        time.Duration      `json:"-"`
+	Cost           Cost               `json:"-"`
 }
 
 const DeciderNone = "none"

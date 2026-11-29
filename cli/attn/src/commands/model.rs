@@ -1,8 +1,9 @@
 use super::send::{failed, read_sender_token, usage};
 use super::support::{bool_flag, client, has_help_flag, or_dash, parse_flags, string_flag};
 use super::{Run, Stop, print_compact_line, print_stdout};
-use attn::go::flag::FlagSet;
-use attn::go::tabwriter;
+use attn::go::flag::{Flag, FlagDefault, FlagSet};
+use attn::go::{duration, tabwriter};
+use attn_protocol::go_values::MODEL_CALL_LOG_NEWEST;
 use attn_protocol::{
     ModelCall, ModelCallLogMessage, SenderModelCallMessage, SenderModelCallResult,
 };
@@ -13,7 +14,7 @@ use std::io::{self, Read};
 const RESULT_FIELD: &str = "sender_model_call_result";
 
 pub const HELP: &str = r#"usage: attn model call --token-stdin
-       attn model log [--sender <name>] [--profile <name|id>] [--json]
+       attn model log [--since <duration>] [--task <task>] [--sender <name>] [--profile <name|id>] [--json]
 
 call
 Call a model through attn, as a program the user paired with attn send pair.
@@ -56,22 +57,34 @@ installed, prints one line on stderr and exits 1. A token attn does not know is
 refused as attn send refuses it. Stopping the command ends the call.
 
 log
-List the model calls the profile's paired senders made in the last 30 days,
-newest first: when each arrived, the sender, its purpose, the harness and
-model, how long the call took and the model's own part of it, the tokens in
-and out, the cost, and how it ended: answered, failed, limit or stopped. attn
-keeps no instructions, input or answer, so the log has none.
+List the newest 100 model calls attn made for the profile, newest first, or
+with --since every call of that last stretch, up to 30 days: when each arrived, its task, the paired sender and its purpose for a
+paired sender's call, the harness and model, how long the call took and the
+model's own part of it, the tokens in and out, the cost, and how it ended:
+answered, failed, limit or stopped. attn keeps no instructions, input or
+answer, so the log has none.
 
+A task names who made the call: classifier, session-title, session-activity,
+attention-supervisor, session-instructions or paired-sender. COST is what the
+harness reported, ~ before it when attn priced the tokens itself, and - when
+neither could.
+
+  --since <duration>    every call of this last stretch, such as 30m, 6h or
+                        720h, instead of the newest 100
+  --task <task>         only the calls of this task
   --sender <name>       only the calls of the paired sender with this name
   --profile <name|id>   the profile whose calls to list; the session's profile
                         inside attn, or the only profile
-  --json                one JSON array of the calls, with took_ms, model_ms
-                        (absent when the harness did not report it),
-                        tokens_in, tokens_out and cost_usd
+  --json                one JSON array of the calls, with task, sender and
+                        purpose (paired-sender calls only), session_id (the
+                        session the call was about), took_ms, model_ms (absent
+                        when the harness did not report it), tokens_in,
+                        tokens_out, cost_usd (absent when unpriced) and
+                        usd_source: reported, priced or unpriced
 "#;
 
 const USAGE: &str = "usage: attn model call --token-stdin
-       attn model log [--sender <name>] [--profile <name|id>] [--json]";
+       attn model log [--since <duration>] [--task <task>] [--sender <name>] [--profile <name|id>] [--json]";
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -167,19 +180,30 @@ fn log(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
         "model log",
         &[
             bool_flag("json"),
+            Flag {
+                name: "since",
+                default: FlagDefault::Duration(0),
+                usage: "",
+            },
+            string_flag("task"),
             string_flag("sender"),
             string_flag("profile"),
         ],
     );
     let parsed = parse_flags(run, &mut flags, args);
-    if parsed.is_err() || !flags.args().is_empty() {
+    let since = flags.duration("since");
+    if parsed.is_err() || !flags.args().is_empty() || since < 0 {
         return Err(usage(
-            "usage: attn model log [--sender <name>] [--profile <name|id>] [--json]",
+            "usage: attn model log [--since <duration>] [--task <task>] [--sender <name>] [--profile <name|id>] [--json]",
         ));
     }
     let mut message = ModelCallLogMessage::new();
     message.profile_id = Some(flags.string("profile").trim().to_string());
     message.sender = Some(flags.string("sender").trim().to_string());
+    message.task = Some(flags.string("task").trim().to_string());
+    if since > 0 {
+        message.window_ms = Some(since / 1_000_000);
+    }
     let reply = client(run)
         .call(&message)
         .map_err(|error| failed(run, "model log", &error))?;
@@ -195,31 +219,50 @@ fn log(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
         .map_err(|error| failed(run, "model log", &error))?
         .unwrap_or_default();
     if calls.is_empty() {
-        print_stdout("No model calls in the last 30 days.\n");
+        let stretch = if since > 0 {
+            duration::format(since)
+        } else {
+            "30 days".to_string()
+        };
+        print_stdout(&format!("No model calls in the last {stretch}.\n"));
         return Ok(());
     }
     let mut table = String::from(
-        "TIME\tSENDER\tPURPOSE\tHARNESS\tMODEL\tTOOK\tMODEL TIME\tTOKENS IN\tTOKENS OUT\tCOST\tOUTCOME\n",
+        "TIME\tTASK\tSENDER\tPURPOSE\tHARNESS\tMODEL\tTOOK\tMODEL TIME\tTOKENS IN\tTOKENS OUT\tCOST\tOUTCOME\n",
     );
     for call in &calls {
         let _ = writeln!(
             table,
-            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t${:.4}\t{}",
+            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
             call.at,
-            call.sender,
-            or_dash(&call.purpose),
+            call.task,
+            or_dash(call.sender.as_deref().unwrap_or_default()),
+            or_dash(call.purpose.as_deref().unwrap_or_default()),
             or_dash(&call.harness),
             or_dash(&call.model),
             seconds(call.took_ms),
             call.model_ms.map_or_else(|| "-".to_string(), seconds),
             call.tokens_in,
             call.tokens_out,
-            call.cost_usd,
+            cost(call),
             call.outcome,
         );
     }
     print_stdout(&tabwriter::format(&table));
+    if since == 0 && i64::try_from(calls.len()) == Ok(MODEL_CALL_LOG_NEWEST) {
+        eprintln!(
+            "The newest {MODEL_CALL_LOG_NEWEST} calls; --since <duration> lists every call of that stretch."
+        );
+    }
     Ok(())
+}
+
+fn cost(call: &ModelCall) -> String {
+    match (call.cost_usd, call.usd_source.as_str()) {
+        (Some(usd), "priced") => format!("~${usd:.4}"),
+        (Some(usd), _) => format!("${usd:.4}"),
+        (None, _) => "-".to_string(),
+    }
 }
 
 fn seconds(ms: i64) -> String {
