@@ -25,7 +25,7 @@ Appearance.
 ### People
 
 - ⌘, (`ui.openSettings`, `native/crates/attn-app/src/keymap.rs`) opens the dialog, and closes it when open. The binding is protected: the user can rebind it but never unbind it.
-- ⌥⌘− and ⌥⌘= and the shelf's width control set `narrowest_tile_cols`, and dragging the sidebar's edge, ⌥⌘] and ⌥⌘[ set `sidebar_width`. The Appearance section also shows both ([desktops.md](desktops.md), [sidebar.md](sidebar.md)).
+- ⌥⌘− and ⌥⌘= and the shelf's width control set the current desktop's own narrowest width, which overrides `narrowest_tile_cols` there, and dragging the sidebar's edge, ⌥⌘] and ⌥⌘[ set `sidebar_width`. The Appearance section shows both settings ([desktops.md](desktops.md), [sidebar.md](sidebar.md)).
 - ⌘=, ⌘- and ⌘0 (`ui.increaseFontSize`, `ui.decreaseFontSize`, `ui.resetFontSize`) change the app's text size, which Appearance also shows.
 - Palette (`native/crates/attn-app/src/palette/commands.rs`): `settings` ("Settings").
 - Home screen: the gear, `home.settings` (`native/crates/attn-app/src/home/mod.rs`).

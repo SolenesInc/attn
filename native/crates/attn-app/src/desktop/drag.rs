@@ -567,11 +567,12 @@ fn slot_return(tree: &Node, entry: &str, slot: &str) -> (Edge, Option<(String, E
     (entry_edge, back)
 }
 
-/// The note when two tiles at the narrowest width cannot show side by side, or None.
-fn beside_limit(state: &State) -> Option<String> {
+/// The note when two tiles at `desktop`'s narrowest width cannot show side by side, or None.
+fn beside_limit(state: &State, desktop: &str) -> Option<String> {
     let desk = &state.window.desk;
-    let measures = desk.measures(&state.facts)?;
-    let cols = Desk::narrowest_cols(&state.facts);
+    let desktop = state.facts.desktops.iter().find(|d| d.id == desktop)?;
+    let measures = desk.measures(&state.facts, desktop)?;
+    let cols = Desk::narrowest_cols(&state.facts, desktop);
     let needed = 2.0 * measures.narrowest_px;
     if needed <= measures.area_px + 0.5 {
         return None;
@@ -590,7 +591,7 @@ fn beside_limit(state: &State) -> Option<String> {
             ""
         },
         if narrower {
-            " A narrower width can be set in Settings → Appearance."
+            " A narrower default can be set in Settings → Appearance."
         } else {
             ""
         },
@@ -672,7 +673,7 @@ fn drop(state: &mut State, drag: &LeafDrag, with_delegates: bool, tx: &mut Tx) {
                 tree,
                 active: leaf.clone(),
             });
-            if let Some(note) = beside_limit(state) {
+            if let Some(note) = beside_limit(state, &source) {
                 state.window.notify(note, tx);
             }
             if active == leaf {

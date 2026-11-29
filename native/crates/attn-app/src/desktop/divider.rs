@@ -192,10 +192,10 @@ fn column_gesture(state: &mut State, d: &mut Drag, tx: &mut Tx) {
 fn follow_column(state: &mut State, drag: &ColumnDrag, x: f32) -> Vec<(String, u32)> {
     let facts = &state.facts;
     let desk = &state.window.desk;
-    let (Some(desktop), Some(measures)) = (
-        facts.desktops.iter().find(|d| d.id == drag.desktop),
-        desk.measures(facts),
-    ) else {
+    let Some(desktop) = facts.desktops.iter().find(|d| d.id == drag.desktop) else {
+        return vec![];
+    };
+    let Some(measures) = desk.measures(facts, desktop) else {
         return vec![];
     };
     let result = layout::apply_column_drag(

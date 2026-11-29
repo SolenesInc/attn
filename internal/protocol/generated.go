@@ -4443,6 +4443,9 @@ type Desktop struct {
 	// Name corresponds to the JSON schema field "name".
 	Name string `json:"name"`
 
+	// NarrowestCols corresponds to the JSON schema field "narrowest_cols".
+	NarrowestCols *int `json:"narrowest_cols,omitempty,omitzero"`
+
 	// OrderKey corresponds to the JSON schema field "order_key".
 	OrderKey string `json:"order_key"`
 
@@ -4712,6 +4715,20 @@ type DesktopSetCurrentMessage struct {
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
 	ProfileID string `json:"profile_id"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
+type DesktopSetNarrowestColsMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Cols corresponds to the JSON schema field "cols".
+	Cols int `json:"cols"`
+
+	// DesktopID corresponds to the JSON schema field "desktop_id".
+	DesktopID string `json:"desktop_id"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`

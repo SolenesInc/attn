@@ -1119,7 +1119,7 @@ pub fn step_narrowest_cols(
             ""
         },
         if narrower {
-            " A narrower width can be set in Settings → Appearance."
+            " A narrower default can be set in Settings → Appearance."
         } else {
             ""
         },

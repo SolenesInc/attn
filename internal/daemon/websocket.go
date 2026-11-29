@@ -846,6 +846,8 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) {
 		d.handleDesktopSetSplitRatio(client, msg.(*protocol.DesktopSetSplitRatioMessage))
 	case protocol.CmdDesktopSetWantedCols:
 		d.handleDesktopSetWantedCols(client, msg.(*protocol.DesktopSetWantedColsMessage))
+	case protocol.CmdDesktopSetNarrowestCols:
+		d.handleDesktopSetNarrowestCols(client, msg.(*protocol.DesktopSetNarrowestColsMessage))
 	case protocol.CmdDesktopPopOutLeaf:
 		d.handleDesktopPopOutLeaf(client, msg.(*protocol.DesktopPopOutLeafMessage))
 	case protocol.CmdDesktopBringBackLeaf:

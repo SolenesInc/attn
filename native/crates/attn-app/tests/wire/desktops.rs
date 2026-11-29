@@ -1888,8 +1888,8 @@ fn fewer_and_more_tiles_step_the_narrowest_width_and_say_where_they_stop() {
 
     press(&mut world, Action::ShelfFewerTiles);
     assert_eq!(
-        sent(&world, "set_setting"),
-        [json(r#"{"key":"narrowest_tile_cols","value":"76"}"#)],
+        sent(&world, "desktop_set_narrowest_cols"),
+        [json(r#"{"desktop_id":"work/desktop_1","cols":76}"#)],
         "76 columns is the first step that shows fewer than two tiles"
     );
     assert_eq!(width_label(&world).as_deref(), Some("2 tiles"));
@@ -1903,7 +1903,7 @@ fn fewer_and_more_tiles_step_the_narrowest_width_and_say_where_they_stop() {
             "3 tiles at the narrowest width (57 cols, 513px) need 1539px. Tiles have 1360px here. Closing the sidebar would make room."
         )
     );
-    assert_eq!(sent(&world, "set_setting").len(), 1);
+    assert_eq!(sent(&world, "desktop_set_narrowest_cols").len(), 1);
     world.advance(Duration::from_secs(10));
     assert!(world.runtime_is_at_rest());
 }
@@ -1927,7 +1927,7 @@ fn more_tiles_forgets_a_dragged_width_when_only_it_keeps_a_tile_off_screen() {
         )]
     );
     assert!(
-        sent(&world, "set_setting").is_empty(),
+        sent(&world, "desktop_set_narrowest_cols").is_empty(),
         "the width it steps to is the one it has"
     );
     assert!(shows(&world, "Agent a") && shows(&world, "Agent b"));
@@ -1939,6 +1939,99 @@ fn more_tiles_forgets_a_dragged_width_when_only_it_keeps_a_tile_off_screen() {
             .to_string()
             .contains("Cleared the dragged width")
     );
+}
+
+fn with_narrowest(mut desktop: Desktop, cols: Option<i64>) -> Desktop {
+    desktop.narrowest_cols = cols;
+    desktop
+}
+
+fn second_row() -> Desktop {
+    desktop(
+        2,
+        "e",
+        Some(row([pane("e"), pane("f"), pane("g"), pane("h")])),
+    )
+}
+
+fn tiles_shown(world: &World) -> usize {
+    ["a", "b", "c", "d", "e", "f", "g", "h"]
+        .into_iter()
+        .filter(|id| shows(world, &format!("Agent {id}")))
+        .count()
+}
+
+#[test]
+fn fewer_tiles_widens_the_current_desktop_alone() {
+    let mut world = start(vec![four_in_a_row("a"), second_row()]);
+    assert_eq!(tiles_shown(&world), 2);
+
+    press(&mut world, Action::ShelfFewerTiles);
+    assert_eq!(
+        sent(&world, "desktop_set_narrowest_cols"),
+        [json(r#"{"desktop_id":"work/desktop_1","cols":76}"#)]
+    );
+    assert!(
+        sent(&world, "set_setting").is_empty(),
+        "the home's width stays as it is"
+    );
+    let stepped = vec![with_narrowest(four_in_a_row("a"), Some(76)), second_row()];
+    arrange(&mut world, "work/desktop_1", stepped.clone());
+    assert_eq!(tiles_shown(&world), 1);
+
+    arrange(&mut world, "work/desktop_2", stepped);
+    assert_eq!(tiles_shown(&world), 2, "desktop 2 keeps the home's width");
+    world.advance(Duration::from_secs(10));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn a_desktop_without_its_own_width_follows_the_home_and_the_palette_clears_one_that_has_it() {
+    let desktops = vec![with_narrowest(four_in_a_row("a"), Some(66)), second_row()];
+    let mut world = World::start_sized(
+        super::palette::daemon(initial(desktops.clone()), vec![]),
+        TWO_FIT,
+    );
+    world.open_desktop();
+    world.daemon.emit(attn_protocol::SettingsUpdatedMessage {
+        settings: Some([("narrowest_tile_cols".to_owned(), "76".to_owned())].into()),
+        ..attn_protocol::SettingsUpdatedMessage::new()
+    });
+    world.settle();
+    assert_eq!(tiles_shown(&world), 2, "desktop 1 keeps its own 66 cols");
+    assert_eq!(
+        palette_rows(&mut world, "Use the default tile width"),
+        ["Use the default tile width"]
+    );
+    escape(&mut world);
+
+    arrange(&mut world, "work/desktop_2", desktops.clone());
+    assert_eq!(
+        tiles_shown(&world),
+        1,
+        "desktop 2 follows the home's 76 cols"
+    );
+    assert!(
+        palette_rows(&mut world, "Use the default tile width").is_empty(),
+        "a desktop without its own width has none to clear"
+    );
+    escape(&mut world);
+
+    arrange(&mut world, "work/desktop_1", desktops);
+    palette_rows(&mut world, "Use the default tile width");
+    enter(&mut world);
+    assert_eq!(
+        sent(&world, "desktop_set_narrowest_cols"),
+        [json(r#"{"desktop_id":"work/desktop_1","cols":0}"#)]
+    );
+    arrange(
+        &mut world,
+        "work/desktop_1",
+        vec![four_in_a_row("a"), second_row()],
+    );
+    assert_eq!(tiles_shown(&world), 1, "desktop 1 follows the home again");
+    world.advance(Duration::from_secs(10));
+    assert!(world.runtime_is_at_rest());
 }
 
 /// Wide enough for three tiles at the narrowest width, and too narrow for four.

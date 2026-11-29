@@ -648,8 +648,8 @@ model DesktopPane {
   title: string;
 }
 
-// revision counts changes to the desktop's name, order, tree and panes. A
-// desktop on a shortcut slot has the id <profile_id>/desktop_<slot> and never changes slot. active_pane_id is selection and never moves it; it names a leaf of
+// revision counts changes to the desktop's name, order, tree, panes and
+// narrowest width. A desktop on a shortcut slot has the id <profile_id>/desktop_<slot> and never changes slot. active_pane_id is selection and never moves it; it names a leaf of
 // this desktop, an agent pane or a tile, or is empty when the desktop has no leaves.
 model Desktop {
   id: string;
@@ -660,6 +660,7 @@ model Desktop {
   ephemeral?: boolean;          // True for a single-owner own launch desktop that reaps once empty
   order_key: string;
   tree_json: string;            // Split tree of pane and tile leaves; empty for an empty desktop
+  narrowest_cols?: int32;       // The narrowest tile width this desktop asks for, in terminal columns; absent follows the home's narrowest_tile_cols
   active_pane_id: string;
   panes: DesktopPane[];
   revision: safeint;
@@ -3983,6 +3984,16 @@ model DesktopSetWantedColsMessage {
   leaf_id: string;
   cols: int32;                  // 0 clears
   area_cols: int32;
+}
+
+// Sets the narrowest width of a tile in desktop_id's row, in terminal columns,
+// for that desktop alone. A cols of 0 clears it: the desktop follows the
+// home's narrowest_tile_cols again.
+model DesktopSetNarrowestColsMessage {
+  cmd: "desktop_set_narrowest_cols";
+  request_id: string;
+  desktop_id: string;
+  cols: int32;
 }
 
 model TileWindowFrame {

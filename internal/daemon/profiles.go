@@ -98,6 +98,9 @@ func (d *Daemon) protocolDesktop(desktop profiles.Desktop) (protocol.Desktop, er
 	if desktop.Ephemeral {
 		out.Ephemeral = protocol.Ptr(true)
 	}
+	if desktop.NarrowestCols != 0 {
+		out.NarrowestCols = protocol.Ptr(desktop.NarrowestCols)
+	}
 	for _, pane := range desktop.Panes {
 		wire := protocol.DesktopPane{
 			PaneID:    pane.PaneID,
@@ -770,6 +773,13 @@ func (d *Daemon) handleDesktopSetSplitRatio(client *wsClient, msg *protocol.Desk
 func (d *Daemon) handleDesktopSetWantedCols(client *wsClient, msg *protocol.DesktopSetWantedColsMessage) {
 	d.runProfileAction(client, msg.Cmd, msg.RequestID, func() (profileActionOutcome, error) {
 		desktop, err := d.store.SetDesktopWantedWidth(msg.DesktopID, msg.LeafID, layouttree.WantedWidth{WantedCols: int(msg.Cols), WantedAreaCols: int(msg.AreaCols)})
+		return d.desktopChanged(desktop), err
+	})
+}
+
+func (d *Daemon) handleDesktopSetNarrowestCols(client *wsClient, msg *protocol.DesktopSetNarrowestColsMessage) {
+	d.runProfileAction(client, msg.Cmd, msg.RequestID, func() (profileActionOutcome, error) {
+		desktop, err := d.store.SetDesktopNarrowestCols(msg.DesktopID, int(msg.Cols))
 		return d.desktopChanged(desktop), err
 	})
 }

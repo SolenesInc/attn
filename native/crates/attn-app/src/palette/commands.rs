@@ -558,6 +558,21 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
         .describe("Arrange the active tile with plain keys until Esc")
         .shortcut(Some(Action::ArrangeToggle)),
     ]);
+    commands.extend(
+        facts
+            .current_desktop()
+            .filter(|desktop| desktop.narrowest_cols.is_some())
+            .map(|desktop| {
+                Command::new(
+                    "shelf-use-default-tile-width",
+                    "Use the default tile width",
+                    &width,
+                    Action::UseDefaultTileWidth {
+                        desktop: desktop.id.clone(),
+                    },
+                )
+            }),
+    );
     commands.extend(facts.current_desktop().map(|desktop| {
         Command::new(
             "shelf-clear-dragged-widths",

@@ -244,6 +244,9 @@ func loadDesktop(q queryer, id string) (profiles.Desktop, error) {
 	if err := loadDesktopKind(q, &desktop); err != nil {
 		return profiles.Desktop{}, err
 	}
+	if err := loadDesktopNarrowestCols(q, &desktop); err != nil {
+		return profiles.Desktop{}, err
+	}
 	desktop.Panes, err = loadDesktopPanes(q, id)
 	return desktop, err
 }

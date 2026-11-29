@@ -48,7 +48,7 @@ repository root.
 - A scenario shares its instance with the scenarios before it in the shard, and
   which ones those are changes with the recorded durations. Leave no tile behind,
   and do not drive onto a desktop the scenario did not make. Before changing a
-  setting, directly or through a key such as `shelf.fewerTiles`, queue its
+  setting, directly or through a key such as the sidebar's width step, queue its
   restore with `queueDaemonSettingRestore`. After each scenario the serial
   matrix puts back every stored setting the scenario changed, and fails the
   scenario when that changes a value the daemon shows.

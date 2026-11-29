@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "76c8e390fc6e";
+pub const PROTOCOL_VERSION: &str = "9ec36a679876";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -3782,6 +3782,8 @@ pub struct Desktop {
     pub id: String,
     pub kind: DesktopKind,
     pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub narrowest_cols: Option<i64>,
     pub order_key: String,
     #[serde(deserialize_with = "null_as_default")]
     pub panes: Vec<DesktopPane>,
@@ -4050,6 +4052,23 @@ impl DesktopSetCurrentMessage {
     pub fn new() -> Self {
         Self {
             cmd: "desktop_set_current".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct DesktopSetNarrowestColsMessage {
+    pub cmd: String,
+    pub cols: i64,
+    pub desktop_id: String,
+    pub request_id: String,
+}
+
+impl DesktopSetNarrowestColsMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "desktop_set_narrowest_cols".to_string(),
             ..Self::default()
         }
     }

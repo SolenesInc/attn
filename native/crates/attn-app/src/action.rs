@@ -77,6 +77,8 @@ macro_rules! actions {
             SetSoftTiles { on: bool },
             /// Forget every column width dragged on a desktop.
             ClearDraggedWidths { desktop: String },
+            /// Let a desktop follow the home's narrowest tile width again.
+            UseDefaultTileWidth { desktop: String },
             /// Show one of attn's views in a tile on the current desktop.
             ShowView { view: crate::home::BuiltInView },
             /// Order a profile's desktops by number, then by name.
@@ -158,6 +160,7 @@ macro_rules! actions {
                     Action::SetTileFocus { .. } => "tileFocus.set",
                     Action::SetSoftTiles { .. } => "softTiles.set",
                     Action::ClearDraggedWidths { .. } => "shelf.clearDraggedWidths",
+                    Action::UseDefaultTileWidth { .. } => "shelf.useDefaultTileWidth",
                     Action::ShowView { .. } => "view.show",
                     Action::SortDesktops { .. } => "desktop.sort",
                     Action::PutHomeBack { .. } => "desktop.putHomeBack",
@@ -212,6 +215,7 @@ macro_rules! actions {
                     Action::SetTileFocus { .. } => "Change the tile focus style",
                     Action::SetSoftTiles { .. } => "Change the look of desktop tiles",
                     Action::ClearDraggedWidths { .. } => "Clear dragged widths",
+                    Action::UseDefaultTileWidth { .. } => "Use the default tile width",
                     Action::ShowView { .. } => "Show a view",
                     Action::SortDesktops { .. } => "Sort desktops",
                     Action::PutHomeBack { .. } => "Put Home back to its default",

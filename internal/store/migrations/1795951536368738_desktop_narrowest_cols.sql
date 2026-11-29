@@ -1,0 +1,1 @@
+ALTER TABLE desktops ADD COLUMN narrowest_cols INTEGER NOT NULL DEFAULT 0;

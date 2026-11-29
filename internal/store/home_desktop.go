@@ -52,7 +52,7 @@ func profileDesktops(q queryer, profileID string) ([]profiles.Desktop, error) {
 			desktops[i].Kind = profiles.DesktopKindHome
 		}
 	}
-	return desktops, nil
+	return desktops, loadProfileNarrowestCols(q, profileID, desktops)
 }
 
 func loadDesktopKind(q queryer, desktop *profiles.Desktop) error {

@@ -285,6 +285,7 @@ var messageDecoders = map[string]func([]byte) (any, error){
 	CmdViewStart:                  decodeInto[ViewStartMessage],
 	CmdDesktopSetSplitRatio:       decodeInto[DesktopSetSplitRatioMessage],
 	CmdDesktopSetWantedCols:       decodeInto[DesktopSetWantedColsMessage],
+	CmdDesktopSetNarrowestCols:    decodeInto[DesktopSetNarrowestColsMessage],
 	CmdDesktopPopOutLeaf:          decodeInto[DesktopPopOutLeafMessage],
 	CmdDesktopBringBackLeaf:       decodeInto[DesktopBringBackLeafMessage],
 	CmdSetSessionContextWindowCap: decodeInto[SetSessionContextWindowCapMessage],

@@ -396,21 +396,28 @@ impl Desk {
         }
     }
 
-    /// The narrowest tile width the settings ask for, in terminal columns.
-    pub(crate) fn narrowest_cols(facts: &Facts) -> u32 {
-        facts
-            .settings
-            .get("narrowest_tile_cols")
-            .and_then(|v| v.parse().ok())
+    /// The narrowest tile width `desktop` asks for, in terminal columns: its own, or else the
+    /// home's setting.
+    pub(crate) fn narrowest_cols(facts: &Facts, desktop: &Desktop) -> u32 {
+        desktop
+            .narrowest_cols
+            .and_then(|cols| u32::try_from(cols).ok())
             .filter(|cols| *cols > 0)
-            .unwrap_or(DEFAULT_NARROWEST_COLS)
+            .unwrap_or_else(|| {
+                facts
+                    .settings
+                    .get("narrowest_tile_cols")
+                    .and_then(|v| v.parse().ok())
+                    .filter(|cols| *cols > 0)
+                    .unwrap_or(DEFAULT_NARROWEST_COLS)
+            })
     }
 
-    pub(crate) fn measures(&self, facts: &Facts) -> Option<Measures> {
+    pub(crate) fn measures(&self, facts: &Facts, desktop: &Desktop) -> Option<Measures> {
         let area = self.area()?;
         Some(Measures::new(
             area.w,
-            Self::narrowest_cols(facts),
+            Self::narrowest_cols(facts, desktop),
             area.px_per_col,
         ))
     }
@@ -419,7 +426,7 @@ impl Desk {
     pub(crate) fn plan(&self, facts: &Facts, desktop: &Desktop) -> Option<(Node, RowPlan)> {
         let tree = desktop.tree()?.main()?;
         let row = self.row(&desktop.id);
-        let measures = self.measures(facts).unwrap_or(Measures {
+        let measures = self.measures(facts, desktop).unwrap_or(Measures {
             area_px: f32::INFINITY,
             narrowest_px: 0.0,
             px_per_col: 1.0,

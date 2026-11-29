@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use attn_app::{Action, Binding, Keymap};
@@ -121,8 +122,9 @@ fn profile(current: &str) -> Profile {
 }
 
 /// The app in a window whose tile area is `area` wide, with `narrowest` cols as the narrowest
-/// tile width and the agents in `waiting` owed a turn. The daemon stores each setting the app
-/// sets and tells it back, and answers the palette's history with none.
+/// tile width and the agents in `waiting` owed a turn. The daemon stores each setting and each
+/// desktop's own narrowest width the app sets and tells it back, and answers the palette's
+/// history with none.
 fn start_with(
     area: f32,
     narrowest: Option<&str>,
@@ -161,6 +163,7 @@ fn daemon(narrowest: Option<&str>, desktops: Vec<Desktop>, waiting: &[&str]) -> 
             .map(|cols| BTreeMap::from([("narrowest_tile_cols".to_owned(), cols.to_owned())])),
         ..InitialStateMessage::new()
     });
+    let daemon = keeping_desktop_widths(daemon);
     daemon
         .on("set_setting", |r| {
             let setting = |k: &str| r[k].as_str().unwrap().to_owned();
@@ -185,6 +188,53 @@ fn daemon(narrowest: Option<&str>, desktops: Vec<Desktop>, waiting: &[&str]) -> 
                 ..RecordCommandUsageResultMessage::new()
             })
         });
+    daemon
+}
+
+/// The daemon keeps each desktop's own narrowest width on the desktops it sends, and answers a
+/// width the app sets with its last arrangement carrying it.
+fn keeping_desktop_widths(daemon: Daemon) -> Daemon {
+    let own = Arc::new(Mutex::new(BTreeMap::<String, i64>::new()));
+    let last = Arc::new(Mutex::new(Value::Null));
+    let daemon = daemon.rewriting({
+        let (own, last) = (own.clone(), last.clone());
+        move |m| {
+            let profile = match m["event"].as_str() {
+                Some("initial_state") => m["profiles"][0].clone(),
+                Some("profile_arrangement_changed") => m["profile"].clone(),
+                _ => return,
+            };
+            let own = own.lock().unwrap();
+            for desktop in m["desktops"].as_array_mut().into_iter().flatten() {
+                match desktop["id"].as_str().and_then(|id| own.get(id)) {
+                    Some(cols) => desktop["narrowest_cols"] = (*cols).into(),
+                    None => {
+                        desktop.as_object_mut().unwrap().remove("narrowest_cols");
+                    }
+                }
+            }
+            *last.lock().unwrap() = serde_json::json!({
+                "event": "profile_arrangement_changed",
+                "profile": profile,
+                "desktops": m["desktops"],
+            });
+        }
+    });
+    daemon.on("desktop_set_narrowest_cols", move |r| {
+        let id = r["desktop_id"].as_str().unwrap().to_owned();
+        match r["cols"].as_i64().unwrap() {
+            0 => own.lock().unwrap().remove(&id),
+            cols => own.lock().unwrap().insert(id, cols),
+        };
+        vec![
+            last.lock().unwrap().clone(),
+            serde_json::json!({
+                "event": "profile_action_result",
+                "action": "desktop_set_narrowest_cols",
+                "success": true,
+            }),
+        ]
+    });
     daemon
 }
 
@@ -252,12 +302,12 @@ fn shown_leaf(world: &World) -> Vec<String> {
         .collect()
 }
 
-fn settings_sent(world: &World) -> Vec<String> {
-    sent(world, "set_setting")
+fn widths_set(world: &World) -> Vec<u64> {
+    sent(world, "desktop_set_narrowest_cols")
         .iter()
         .map(|r| {
-            assert_eq!(r["key"], "narrowest_tile_cols");
-            r["value"].as_str().unwrap().to_owned()
+            assert_eq!(r["desktop_id"], "work/desktop_1");
+            r["cols"].as_u64().unwrap()
         })
         .collect()
 }
@@ -352,7 +402,7 @@ fn fewer_and_more_tiles_step_to_each_width_that_changes_how_many_tiles_fit_and_t
     assert_eq!(screen(&world), ["a", "b", "c"]);
 
     press(&mut world, Action::ShelfFewerTiles);
-    assert_eq!(settings_sent(&world), ["86"]);
+    assert_eq!(widths_set(&world), [86]);
     assert_eq!(screen(&world), ["a", "b"]);
     assert_eq!(width_label(&world).as_deref(), Some("2 tiles"));
     let label = world.screen().to_string();
@@ -363,11 +413,11 @@ fn fewer_and_more_tiles_step_to_each_width_that_changes_how_many_tiles_fit_and_t
     );
 
     press(&mut world, Action::ShelfMoreTiles);
-    assert_eq!(settings_sent(&world), ["86", "76"]);
+    assert_eq!(widths_set(&world), [86, 76]);
     assert_eq!(screen(&world), ["a", "b", "c"]);
 
     press(&mut world, Action::ShelfMoreTiles);
-    assert_eq!(settings_sent(&world), ["86", "76", "57"]);
+    assert_eq!(widths_set(&world), [86, 76, 57]);
     assert_eq!(screen(&world), ["a", "b", "c", "d"]);
     rest(&mut world);
 }
@@ -409,7 +459,7 @@ fn more_tiles_names_the_width_in_force_when_the_setting_is_not_a_step() {
             "5 tiles at the narrowest width (40 cols, 480px) need 2400px. Tiles have 2100px here."
         )
     );
-    assert!(settings_sent(&world).is_empty());
+    assert!(widths_set(&world).is_empty());
     rest(&mut world);
 }
 
@@ -424,7 +474,7 @@ fn fewer_tiles_from_a_width_between_steps_lands_on_a_step_and_the_label_marks_th
     assert_eq!(screen(&world).len(), 3);
 
     press(&mut world, Action::ShelfFewerTiles);
-    assert_eq!(settings_sent(&world), ["86"]);
+    assert_eq!(widths_set(&world), [86]);
     assert_eq!(screen(&world), ["a", "b"]);
     assert_eq!(width_label(&world).as_deref(), Some("2 tiles"));
     let label = world.screen().to_string();
@@ -512,7 +562,7 @@ fn more_tiles_clears_the_dragged_width_of_the_tile_it_brings_back_too() {
         widths_cleared(&world),
         [("a".to_owned(), 0), ("b".to_owned(), 0)]
     );
-    assert!(settings_sent(&world).is_empty());
+    assert!(widths_set(&world).is_empty());
     assert_eq!(screen(&world), ["a", "b", "c"]);
     assert!(
         world
@@ -534,7 +584,7 @@ fn more_tiles_steps_narrower_too_when_clearing_a_dragged_width_is_not_enough() {
 
     press(&mut world, Action::ShelfMoreTiles);
     assert_eq!(widths_cleared(&world), [("a".to_owned(), 0)]);
-    assert_eq!(settings_sent(&world), ["120"]);
+    assert_eq!(widths_set(&world), [120]);
     assert_eq!(screen(&world), ["a", "b"]);
     rest(&mut world);
 }
@@ -549,7 +599,7 @@ fn more_tiles_keeps_a_dragged_width_when_a_narrower_step_alone_brings_the_next_t
     assert_eq!(screen(&world), ["a", "b"]);
 
     press(&mut world, Action::ShelfMoreTiles);
-    assert_eq!(settings_sent(&world), ["76"]);
+    assert_eq!(widths_set(&world), [76]);
     assert!(widths_cleared(&world).is_empty());
     assert_eq!(screen(&world), ["a", "b", "c"]);
     rest(&mut world);
@@ -571,7 +621,7 @@ fn the_palette_steps_the_width_and_moves_tiles_as_the_keys_do_and_the_shortcut_h
     );
 
     run_command(&mut world, "wider tiles", "shelf-fewer-tiles");
-    assert_eq!(settings_sent(&world), ["86"]);
+    assert_eq!(widths_set(&world), [86]);
 
     run_command(&mut world, "carry tile right", "shelf-carry-right");
     assert_eq!(

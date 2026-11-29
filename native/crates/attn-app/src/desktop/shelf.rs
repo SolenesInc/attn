@@ -3,7 +3,9 @@
 //! desktop's, or while the overview is open, that of the desktop it shows.
 
 use attn_client::Desktop;
-use attn_protocol::{DesktopMoveLeafMessage, DesktopSetWantedColsMessage, SetSettingMessage};
+use attn_protocol::{
+    DesktopMoveLeafMessage, DesktopSetNarrowestColsMessage, DesktopSetWantedColsMessage,
+};
 use attn_ui::blocks::{
     self, Card, CountSide, Inline, MemberState, Place, ShelfCount, ShelfEntry, ShelfMember,
     ShelfRow,
@@ -611,12 +613,17 @@ pub(crate) fn width_control_layer(state: &State, t: &Tokens) -> Option<El> {
         return None;
     }
     let shelf = Shelf::of(state).filter(|s| !s.previewed)?;
+    let desktop = state
+        .facts
+        .desktops
+        .iter()
+        .find(|d| d.id == shelf.desktop)?;
     let leading = shelf.row.before.is_empty();
     let control = raised(
         "shelf.width.anchor",
         width_control(
             shelf.row.screen.len(),
-            Desk::narrowest_cols(&state.facts),
+            Desk::narrowest_cols(&state.facts, desktop),
             t,
         ),
         t,
@@ -690,7 +697,7 @@ pub(crate) fn width_label(state: &State, t: &Tokens) -> Option<El> {
     let desktop = facts.current_desktop()?;
     let (tree, plan) = desk.plan(facts, desktop)?;
     let row_state = desk.row(&desktop.id);
-    let cols = Desk::narrowest_cols(facts);
+    let cols = Desk::narrowest_cols(facts, desktop);
     let input = desk.row_input(facts, &tree, desktop, &row_state)?;
     let shown = plan.screen.len();
     let counts = layout::reachable_tile_counts(&input, cols);
@@ -1085,7 +1092,7 @@ pub(crate) fn step_width(state: &mut State, fewer: bool, tx: &mut Tx) {
     let Some(input) = desk.row_input(facts, &tree, desktop, &row_state) else {
         return;
     };
-    let current = Desk::narrowest_cols(facts);
+    let current = Desk::narrowest_cols(facts, desktop);
     let window_px = desk.window_w.unwrap_or(0.0);
     let (cols, clear) = match layout::step_narrowest_cols(&input, current, fewer, window_px) {
         NarrowestStep::Limit(message) => return state.window.notify(message, tx),
@@ -1095,17 +1102,40 @@ pub(crate) fn step_width(state: &mut State, fewer: bool, tx: &mut Tx) {
     let id = desktop.id.clone();
     clear_widths(state, &id, &clear, tx);
     if cols != current {
-        let _ = state.daemon.send(&SetSettingMessage {
-            key: "narrowest_tile_cols".into(),
-            value: cols.to_string(),
-            ..SetSettingMessage::new()
-        });
+        set_narrowest_cols(state, &id, cols, tx);
     }
+    show_width_label(state, clear.len(), tx);
+}
+
+/// The desktop follows the home's narrowest width again.
+pub(crate) fn use_default_width(state: &mut State, desktop: &str, tx: &mut Tx) {
+    set_narrowest_cols(state, desktop, 0, tx);
+    show_width_label(state, 0, tx);
+}
+
+fn set_narrowest_cols(state: &mut State, desktop: &str, cols: u32, tx: &mut Tx) {
+    let desktop_id = desktop.to_owned();
+    state.ask(
+        |request_id| DesktopSetNarrowestColsMessage {
+            request_id,
+            desktop_id,
+            cols: cols.into(),
+            ..DesktopSetNarrowestColsMessage::new()
+        },
+        |state: &mut State, answer, tx: &mut Tx| {
+            if let Err(error) = answer.outcome() {
+                state
+                    .window
+                    .notify(format!("Could not save the tile width: {error}"), tx);
+            }
+        },
+        tx,
+    );
+}
+
+fn show_width_label(state: &mut State, cleared: usize, tx: &mut Tx) {
     let until = tx.clock() + WIDTH_LABEL_SECONDS;
-    state.window.desk.width_label = Some(WidthLabel {
-        cleared: clear.len(),
-        until,
-    });
+    state.window.desk.width_label = Some(WidthLabel { cleared, until });
     tx.wake_at(until);
 }
 
@@ -1392,7 +1422,7 @@ impl Desk {
             first_column: row.first_column.as_ref(),
             held: &row.held,
             pending: &row.pending_widths,
-            measures: self.measures(facts)?,
+            measures: self.measures(facts, desktop)?,
         })
     }
 }

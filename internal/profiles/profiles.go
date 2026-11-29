@@ -41,18 +41,19 @@ type Profile struct {
 func (s Profile) Deleted() bool { return s.DeletedAt != "" }
 
 type Desktop struct {
-	ID           string
-	ProfileID    string
-	Name         string
-	Kind         DesktopKind
-	ShortcutSlot int
-	Ephemeral    bool
-	OrderKey     string
-	Tree         layouttree.Node
-	ActivePaneID string
-	FocusHistory []string
-	Panes        []Pane
-	Revision     int64
+	ID            string
+	ProfileID     string
+	Name          string
+	Kind          DesktopKind
+	ShortcutSlot  int
+	Ephemeral     bool
+	OrderKey      string
+	Tree          layouttree.Node
+	NarrowestCols int
+	ActivePaneID  string
+	FocusHistory  []string
+	Panes         []Pane
+	Revision      int64
 }
 
 type Pane struct {
