@@ -22,7 +22,7 @@ func TestAnAsksLinksAndCodeBlocksNameTheMachineTheyAreOnAndAMisspelledMachineIsR
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "asks_enabled", "true")
-	far, _ := connectFarOutpost(t, w, app, answerTheFarHome)
+	far, _, _ := connectFarOutpost(t, w, app, answerTheFarHome)
 	folder := w.Path("shop")
 	asker := protocol.SessionID(w.Spawn(app, fakeagent.Claude, folder))
 	ask := func(markdown string) (protocol.Ask, error) {
@@ -72,7 +72,7 @@ func TestALinkInAnAsksExplicitSubjectNamesItsMachineAndAMisspelledMachineThereIs
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "asks_enabled", "true")
-	far, _ := connectFarOutpost(t, w, app, answerTheFarHome)
+	far, _, _ := connectFarOutpost(t, w, app, answerTheFarHome)
 	folder := w.Path("shop")
 	asker := protocol.SessionID(w.Spawn(app, fakeagent.Claude, folder))
 	ask := func(subject string) (protocol.Ask, error) {

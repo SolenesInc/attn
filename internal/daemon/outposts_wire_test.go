@@ -47,6 +47,21 @@ type farOutpost struct {
 	port    atomic.Int32
 	failure atomic.Pointer[outpostssh.Error]
 	workers sync.WaitGroup
+	running sync.Map
+}
+
+// runs makes the outpost report terminal live whenever the home recovers it, as an outpost whose terminal outlived the link does.
+func (o *farOutpost) runs(terminal string) { o.running.Store(terminal, struct{}{}) }
+
+func (o *farOutpost) answerRecovery(_ *bridge.Conn, incoming ssh.NewChannel) {
+	bridge.Answer(incoming, func(context.Context, []byte) (any, error) {
+		live := map[string]struct{}{}
+		o.running.Range(func(terminal, _ any) bool {
+			live[terminal.(string)] = struct{}{}
+			return true
+		})
+		return map[string]any{"Live": live}, nil
+	})
 }
 
 func startFarOutpost(t *testing.T, w *world, connected func(*bridge.Conn)) *farOutpost {
@@ -56,9 +71,9 @@ func startFarOutpost(t *testing.T, w *world, connected func(*bridge.Conn)) *farO
 
 func startFarOutpostWith(t *testing.T, w *world, connected func(*bridge.Conn), handlers bridge.Handlers) *farOutpost {
 	t.Helper()
-	handlers[daemon.BridgeCallRecovery] = answerBridgeCall
-	handlers[daemon.BridgeCallCopy] = answerBridgeCall
 	o := &farOutpost{network: memnet.Listen()}
+	handlers[daemon.BridgeCallRecovery] = o.answerRecovery
+	handlers[daemon.BridgeCallCopy] = answerBridgeCall
 	if connected == nil {
 		connected = func(*bridge.Conn) {}
 	}

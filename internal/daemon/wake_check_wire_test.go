@@ -8,6 +8,7 @@ import (
 
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -96,11 +97,12 @@ func TestAPullRequestWaitWithNoWatchForItsSeedIsAtRiskUntilTheSeedWatchesItAgain
 func TestAWaitWhoseTendersOutpostIsUnreachableIsAtRiskUntilItIsBack(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
-	host, _ := connectFarOutpost(t, w, app, nil)
+	host, _, far := connectFarOutpost(t, w, app, nil)
 	const tender = "outpost-tender"
 	if err := w.InjectSessionOn(host, tender, "far work", w.Path("far"), "claude"); err != nil {
 		t.Fatal(err)
 	}
+	far.runs(app.Terminal(tender))
 	seed := plantSeedAs(t, cli, tender, "Wait on the outpost")
 	moveDelegationSeed(t, cli, tender, seed, "tend", "")
 	if _, err := cli.WithGardenProfile("", protocol.SessionID(tender)).SeedWait(seed, client.SeedWaitOptions{Note: waitNote, In: "6h", Stay: true}); err != nil {
@@ -119,7 +121,10 @@ func TestAWaitWhoseTendersOutpostIsUnreachableIsAtRiskUntilItIsBack(t *testing.T
 	atRisk(t, cli, seed, reason)
 
 	mark = len(app.Log())
+	recovered := w.PauseEvery(pausepoint.OutpostRecoveryApplied)
 	setSetting(t, app, "outposts_enabled", "true")
+	recovered.Await()
+	recovered.Release()
 	testworld.AwaitSince(app, mark, protocol.EventGardenSeedsChanged, func(m protocol.GardenSeedsChangedMessage) bool {
 		return slices.ContainsFunc(m.Seeds, func(s protocol.Seed) bool {
 			return s.ID == seed && s.Wait != nil && s.Wait.Check != nil && s.Wait.Check.State == protocol.WakeCheckStateOk

@@ -23,14 +23,14 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func connectFarOutpost(t *testing.T, w *world, app *testworld.Peer, callHandler func(*bridge.Conn, ssh.NewChannel)) (string, *bridge.Conn) {
+func connectFarOutpost(t *testing.T, w *world, app *testworld.Peer, callHandler func(*bridge.Conn, ssh.NewChannel)) (string, *bridge.Conn, *farOutpost) {
 	t.Helper()
 	connected := make(chan *bridge.Conn, 1)
 	recovered := w.PauseAt(pausepoint.OutpostRecoveryApplied)
 	if callHandler == nil {
 		callHandler = answerBridgeCall
 	}
-	startFarOutpostWith(t, w, func(conn *bridge.Conn) { connected <- conn }, bridge.Handlers{daemon.BridgeCall: callHandler})
+	far := startFarOutpostWith(t, w, func(conn *bridge.Conn) { connected <- conn }, bridge.Handlers{daemon.BridgeCall: callHandler})
 	setSetting(t, app, "outposts_enabled", "true")
 	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: outpostAddress.String()})
 	host := testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
@@ -38,7 +38,7 @@ func connectFarOutpost(t *testing.T, w *world, app *testworld.Peer, callHandler 
 	}).Outposts[0].ID
 	recovered.Await()
 	recovered.Release()
-	return host, <-connected
+	return host, <-connected, far
 }
 
 func TestTheHomeNeverFollowsItsOwnSymlinksForAnOutpostsWorktrees(t *testing.T) {
@@ -62,7 +62,7 @@ func TestTheHomeNeverFollowsItsOwnSymlinksForAnOutpostsWorktrees(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	host, peer := connectFarOutpost(t, w, app, func(_ *bridge.Conn, incoming ssh.NewChannel) {
+	host, peer, _ := connectFarOutpost(t, w, app, func(_ *bridge.Conn, incoming ssh.NewChannel) {
 		bridge.Answer(incoming, func(_ context.Context, payload []byte) (any, error) {
 			var envelope struct {
 				Cmd string `json:"cmd"`
@@ -155,7 +155,7 @@ func TestAClosedPreMachineOutpostSeedStillNamesItsOutpostAndDoesNotHoldTheHomesW
 	t.Setenv("ATTN_WORKTREE_SWEEP_IDLE_DAYS", "0")
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
-	host, _ := connectFarOutpost(t, w, app, nil)
+	host, _, _ := connectFarOutpost(t, w, app, nil)
 
 	shop := newRepo(t, "shop")
 	checkout := createWorktree(t, app, shop, "feat-legacy-outpost")

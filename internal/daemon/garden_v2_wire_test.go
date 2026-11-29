@@ -569,7 +569,7 @@ func TestGardenV2RoutesHomeAndOutpostWorkWhenTheirPathsOverlap(t *testing.T) {
 	homeRepo := newRepo(t, "billing")
 	outpostRepo := filepath.Join(t.TempDir(), "shop")
 	outpostSubdir := filepath.Join(outpostRepo, "web")
-	host, peer := connectFarOutpost(t, w, app, func(_ *bridge.Conn, incoming ssh.NewChannel) {
+	host, peer, _ := connectFarOutpost(t, w, app, func(_ *bridge.Conn, incoming ssh.NewChannel) {
 		bridge.Answer(incoming, func(_ context.Context, payload []byte) (any, error) {
 			var inspect protocol.CheckoutInspectMessage
 			if err := json.Unmarshal(payload, &inspect); err != nil {

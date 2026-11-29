@@ -22,7 +22,7 @@ func TestEveryCommandThatTakesAMachineReadsItsNameByOneRule(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "garden_v2_enabled", "true")
-	far, _ := connectFarOutpost(t, w, app, answerPlainFolders)
+	far, _, _ := connectFarOutpost(t, w, app, answerPlainFolders)
 	caller := protocol.SessionID(w.Spawn(app, fakeagent.Claude, w.Path("shop")))
 
 	var opened protocol.TerminalOpenResult
