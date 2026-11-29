@@ -555,6 +555,10 @@ func (d *Daemon) applyCrewSettings(member *crew.Member, msg *protocol.CrewSetMes
 	} else if msg.AwarenessDirs != nil {
 		dirs := make([]string, 0, len(msg.AwarenessDirs))
 		for _, dir := range msg.AwarenessDirs {
+			if slices.Contains(member.AwarenessDirs, dir) {
+				dirs = append(dirs, dir)
+				continue
+			}
 			resolved, err := d.resolveCrewRecordedDir(dir)
 			if err != nil {
 				return err

@@ -1,0 +1,52 @@
+# The home family. move, status and rollback operate the installation, so the
+# CLI runs them outside the command layer; paths is a read any agent may run.
+groups:
+  - name: home
+    usage: "<command>"
+    summary: "move the home to a connected outpost, and list its paths that don't work on its machine"
+    map:
+      rows:
+        - {need: "List the home's paths that don't work on its machine, as after a move", tools: [home_paths]}
+    doc: |
+      The home is the machine whose daemon owns the sessions, the Garden and the settings. A move gives that role to a connected outpost and makes this machine an outpost of it, keeping every session, terminal and seed.
+
+      The home's crew members, automations and projects folder name folders on the home's machine. A move points each one inside the Notebook at the new machine's copy of it, and keeps each one the new machine also has. The rest don't exist there: `home_paths` lists them, and keeps listing each until it is fixed.
+    flags:
+      - {name: profile, placeholder: "<name|id>", doc: "the profile whose crew and automations `home paths` lists; inside attn, your session's profile applies, and outside, every profile's"}
+    sections:
+      - title: Commands
+        commands: [home move, home status, home rollback, home paths]
+
+commands:
+  - name: home move
+    summary: move the home to an outpost, after checks
+    usage: "[--check] [--via <ssh-destination>] [--json] <machine>"
+    offered: false
+    reason: &installation "Operates the installation, and stops and replaces the daemons that would serve the call."
+    doc: |
+      Moves the home to the outpost <machine>, by name or id, after checks that it can reach every outpost, is logged in to gh, keeps running after logout, and holds the Notebook in sync. Both daemons restart. The checks list every path the home's records hold: those that follow the Notebook to the outpost's copy, those the outpost has unchanged, and those that won't work there until you fix them. With --check, only run the checks. On Linux, --via is the ssh destination by which the new home reaches this machine. When a move stopped after it began to commit, run it again to finish. Prints each step to stderr as it begins, and the copy's bytes.
+
+  - name: home status
+    summary: show the last move on this machine and its step
+    usage: "[--json]"
+    offered: false
+    reason: *installation
+    doc: |
+      Shows the last move on this machine, its step, and the paths it checked.
+
+  - name: home rollback
+    summary: undo the last move, on the machine the home moved from
+    usage: "[--json]"
+    offered: false
+    reason: *installation
+    doc: |
+      Undoes the last move, on the machine the home moved from. A move that has not committed is dropped; a committed move restores both machines as they were before it, once the other machine bridges again. Until then this machine runs no background jobs or phone link; run rollback again to run them without word from a machine that is gone for good. On the new home, or once the old home has bridged to the new home, rollback refuses: move the home back instead.
+
+  - name: home paths
+    summary: list the home's paths that don't exist on its machine
+    runs: home
+    grant: full
+    effect: read
+    doc: |
+      Lists the paths your profile's crew members and automations, and the projects folder, name that don't exist on the home's machine. Each says what breaks while it is missing and the command that points the record at another folder, and names the git remote the folder was a clone of when a move of the home read one. A path leaves the list as soon as it exists or its record names another.
+    result: HomePathsResult

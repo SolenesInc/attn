@@ -52,8 +52,9 @@ pub const COMMANDS: &[Command] = &[
         usage: &[],
         args: &[
             Arg { name: "id", cli: Cli::Pos, value: Value::Int, source: Source::Given, required: true, list: false },
-            Arg { name: "launch_desktop", cli: Cli::Flag("launch-desktop"), value: Value::Text, source: Source::Given, required: true, list: false },
+            Arg { name: "launch_desktop", cli: Cli::Flag("launch-desktop"), value: Value::Text, source: Source::Given, required: false, list: false },
             Arg { name: "desktop_name", cli: Cli::Flag("desktop-name"), value: Value::Text, source: Source::Given, required: false, list: false },
+            Arg { name: "path", cli: Cli::Flag("path"), value: Value::Text, source: Source::Given, required: false, list: true },
         ],
     },
     Command {

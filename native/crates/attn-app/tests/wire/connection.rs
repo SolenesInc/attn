@@ -33,11 +33,12 @@ fn the_app_says_hello_with_its_token_and_shows_the_daemon_state() {
             "client_hello",
             "senders_get",
             "notification_list",
+            "home_paths",
             "home_move_status",
             "set_terminal_theme",
             "set_client_presence"
         ],
-        "the app says hello, then asks which program waits to pair, counts its notifications, reads the last home move, gives the daemon its terminal colors and says the user is at Home once the handshake completes"
+        "the app says hello, then asks which program waits to pair, counts its notifications, lists the home's paths that don't work on its machine, reads the last home move, gives the daemon its terminal colors and says the user is at Home once the handshake completes"
     );
     let hello = &hello[0];
     assert_eq!(hello["client_kind"], "native-app");
@@ -911,12 +912,12 @@ fn away_after_a_move(step: &'static str) -> World {
     });
     daemon.on("home_move_status", move |_| {
         serde_json::json!({"event": "home_move_result", "success": true, "home_move": {
-            "id": "m-1", "side": "from", "step": step, "from": "laptop", "to": "oma", "checks": [], "remaps": [],
+            "id": "m-1", "side": "from", "step": step, "from": "laptop", "to": "oma", "checks": [], "paths": [],
         }})
     });
     daemon.on("home_move_rollback", |_| {
         serde_json::json!({"event": "home_move_result", "success": true, "home_move": {
-            "id": "m-1", "side": "from", "step": "rolling-back", "from": "laptop", "to": "oma", "checks": [], "remaps": [],
+            "id": "m-1", "side": "from", "step": "rolling-back", "from": "laptop", "to": "oma", "checks": [], "paths": [],
         }})
     });
     World::start(daemon)

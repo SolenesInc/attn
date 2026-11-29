@@ -8,7 +8,7 @@ use attn_protocol::{
     ClientHelloMessage, CommandErrorMessage, CrewUpdatedMessage, FsChangedMessage,
     GardenBedsUpdatedMessage, GardenSeedsChangedMessage, GardenSeedsUpdatedMessage,
     GetScreenSnapshotResultMessage, GitHubHostsUpdatedMessage, GitOperationStartedMessage,
-    HarnessCatalogMessage, HomeUnreachableMessage, InitialStateMessage,
+    HarnessCatalogMessage, HomePathsResultMessage, HomeUnreachableMessage, InitialStateMessage,
     InstallCodexUpdateResultMessage, KittyImageResultMessage, KittyPlacementsMessage,
     NotificationListResultMessage, NotificationsUpdatedMessage, OutpostsUpdatedMessage,
     PROTOCOL_VERSION, PRsUpdatedMessage, PluginsUpdatedMessage, ProfileArrangementChangedMessage,
@@ -866,6 +866,11 @@ impl Task {
             "crew_updated" => {
                 let message: CrewUpdatedMessage = parse(&header.event, text)?;
                 self.store.set_crew(message.members);
+                None
+            }
+            "home_paths_result" => {
+                let message: HomePathsResultMessage = parse(&header.event, text)?;
+                self.store.set_home_paths(message.paths);
                 None
             }
             "quick_capture_read" => {

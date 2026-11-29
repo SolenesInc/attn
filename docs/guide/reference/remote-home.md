@@ -45,8 +45,19 @@ changes on either machine until every check passes.
 | systemd | On Linux, the target has a systemd user session. |
 | notebook copy | The target holds a copy of every Notebook folder the home's profiles use. |
 
-The checks also list the Notebook paths that change. When the target is a Mac,
-they say that the home is down while that Mac sleeps.
+The checks also list every path the home's records name on the target, grouped
+by what the move does with it:
+
+- **follow**: inside a Notebook folder, so the path points at the same place in
+  the target's copy.
+- **work as they are**: outside the Notebook, and the target has it.
+- **won't work until you fix them**: outside the Notebook, and the target
+  doesn't have it. Each one names its record and field, such as
+  **Writer · launch folder**, what breaks while it is missing, and the
+  repository the folder is a clone of, when it is one.
+
+A path that won't work doesn't stop the move. You fix it after the move. When
+the target is a Mac, the checks say that the home is down while that Mac sleeps.
 
 When attn knows the fix for a failed check, such as `loginctl enable-linger`
 for linger or `gh auth login` for gh, the check in the app offers **Open in
@@ -66,7 +77,7 @@ starting. Closing Settings keeps it under its check.
 
 1. Open **Settings → Machines** at the home.
 2. Choose the machine's row and click **Make home**, or press M.
-3. Read the checks and the paths that change. If a check fails, fix its cause,
+3. Read the checks and the paths on the target. If a check fails, fix its cause,
    in the shell **Open in terminal** opens when the check offers one, and click
    **Check again**.
 4. Click **Move home to** *machine*.
@@ -76,13 +87,9 @@ stop changes, copy, build the database, switch roles, start the home on the
 new machine, and reconnect. While the copy runs, both say how much of the home
 has gone to the new machine, such as **412.0 MB of 1.4 GB**. Both daemons
 restart, and the app on the old home then reaches the new home through its own
-daemon. The band then says **Home moved to** *machine*.
-
-Automations and crew members may still launch in folders that exist only on the
-old home. Click **Ask the Chief to check paths** on the band: the Chief of the
-profile you have selected gets a message naming both homes, and checks every
-automation and crew launch folder. It points each one that doesn't exist on the
-new home at the matching folder there, or asks you.
+daemon. The band then says **Home moved to** *machine*, and how many paths
+don't work there yet, with **Fix paths**. See
+[Paths that don't work on the home](#paths-that-dont-work-on-the-home).
 
 If the move stops before it commits, the band says **Move to** *machine*
 **failed.** with the reason, and the home stays where it was. If the new home
@@ -108,13 +115,45 @@ attn home move --via victor@laptop oma
 - `--json` prints the answer as JSON.
 
 The command prints each step to stderr as it begins, and how much of the home
-the copy has sent. On a terminal the copy's line updates in place.
+the copy has sent. On a terminal the copy's line updates in place. The checks
+end with the paths in the three groups above, and each path that won't work
+names its record, what breaks and the command that fixes it.
 
 The command exits 1 when a check fails or the move fails.
+
+`attn home paths` lists the paths that don't work on the home's machine. See
+[Paths that don't work on the home](#paths-that-dont-work-on-the-home).
 
 On any machine, `attn home status` prints that machine's latest move and its
 step. `attn home rollback` undoes it, as [When a move stops](#when-a-move-stops)
 describes.
+
+## Paths that don't work on the home
+
+Crew members, automations and `projects_directory` name folders on the home's
+machine. After a move, a path that doesn't exist on the new home stays as it
+was, and the home lists it until it works.
+
+In the app, **Settings → Machines** lists these paths under the home's row,
+which **Fix paths** on the move's band opens. Each row says what breaks while
+the path is missing. **Choose folder…** picks a folder on the home's machine and
+saves it in the record, and the row clears. An automation's agent program is a
+file, so the row only names the command that fixes it. The list follows every
+change to a crew member, an automation or `projects_directory`, whoever made
+it. **Check again** reads it again after you change a folder outside attn, such
+as cloning a repository.
+
+From the CLI, run `attn home paths` on any machine of the home. Inside attn it
+lists your profile's crew members and automations, and outside it every
+profile's, unless you pass `--profile`. Each path comes with the command that
+points it at another folder, and fixing one leaves the record's other missing
+folders as they are:
+
+```sh
+attn crew set writer --cwd <folder>
+attn automation set 4 --path location.path=<folder>
+attn settings set projects_directory <folder>
+```
 
 ## What happens during a move
 

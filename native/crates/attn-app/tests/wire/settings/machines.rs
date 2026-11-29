@@ -1,9 +1,9 @@
 use attn_app::Action;
 use attn_protocol::{
-    AttachResultMessage, CrewMember, InitialStateMessage, OutpostInfo, OutpostNotebook,
-    OutpostUpdate, OutpostsUpdatedMessage, Profile, ProfileActionResultMessage, Session,
-    SessionRegisteredMessage, SpawnResultMessage, TerminalBinding, TerminalBindingsUpdatedMessage,
-    UpdateChangedMessage, UpdateOutpostProgress, UpdateRun,
+    AttachResultMessage, InitialStateMessage, OutpostInfo, OutpostNotebook, OutpostUpdate,
+    OutpostsUpdatedMessage, Profile, ProfileActionResultMessage, Session, SessionRegisteredMessage,
+    SpawnResultMessage, TerminalBinding, TerminalBindingsUpdatedMessage, UpdateChangedMessage,
+    UpdateOutpostProgress, UpdateRun,
 };
 use attn_testkit::{Daemon, Target, World, message};
 use rune::Key;
@@ -638,10 +638,18 @@ fn opening_the_page_shows_the_machines_already_listed_without_asking_for_them() 
     let mut world = World::start(daemon);
     list(&mut world, vec![studio()]);
     open(&mut world);
-    let commands = world.daemon.sent().len();
+    let before = world.daemon.sent().len();
     click(&mut world, "settings.nav.machines");
     assert!(shows(&world, ROW));
-    assert_eq!(world.daemon.sent().len(), commands);
+    let asked: Vec<_> = world.daemon.sent()[before..]
+        .iter()
+        .map(|sent| sent["cmd"].clone())
+        .collect();
+    assert_eq!(
+        asked,
+        vec![json!("home_paths")],
+        "the page asks only for the home's paths"
+    );
 }
 
 #[test]
@@ -845,7 +853,7 @@ fn remote_home(outposts: Vec<OutpostInfo>) -> Daemon {
 fn remote_home_from(state: InitialStateMessage) -> Daemon {
     let daemon = Daemon::scripted().state(state);
     daemon.on("home_move_status", |_| {
-        json!({"event": "home_move_result", "success": true, "home_move": {"step": "none", "checks": [], "remaps": []}})
+        json!({"event": "home_move_result", "success": true, "home_move": {"step": "none", "checks": [], "paths": []}})
     });
     daemon
 }
@@ -867,7 +875,7 @@ fn move_home_here_checks_the_machine_names_what_fails_and_moves_once_the_checks_
     let daemon = remote_home(vec![studio()]);
     daemon.on("home_move", |_| {
         move_result(
-            json!({"step": "refused", "to": "studio", "remaps": [], "checks": [
+            json!({"step": "refused", "to": "studio", "paths": [], "checks": [
                 {"name": "connected", "ok": true},
                 {"name": "gh", "ok": false, "detail": "studio is not logged in to gh"},
             ]}),
@@ -894,7 +902,14 @@ fn move_home_here_checks_the_machine_names_what_fails_and_moves_once_the_checks_
         (r["check"] == true).then(|| {
             move_result(json!({"step": "checked", "to": "studio", "sleeps": true,
                 "checks": [{"name": "connected", "ok": true}, {"name": "gh", "ok": true}],
-                "remaps": [{"from": "/Users/me/attn-notebook", "to": "/home/me/attn-notebook"}]}))
+                "paths": [
+                    {"record": "crew", "id": "chief", "name": "Chief", "field": "home_dir", "path": "/Users/me/attn-notebook/crew/chief",
+                     "state": "follows", "to": "/home/me/attn-notebook/crew/chief", "effect": "Chief can't start or file its letter.", "fix": "attn crew set Chief --home <folder>"},
+                    {"record": "automation", "id": "4", "name": "Shop", "field": "location.path", "path": "/srv/shop",
+                     "state": "same", "effect": "Shop's runs fail.", "fix": "attn automation set 4 --path location.path=<folder>"},
+                    {"record": "crew", "id": "writer", "name": "Writer", "field": "cwd", "path": "/Users/me/Documents/blog",
+                     "state": "missing", "remote": "github.com/me/blog", "effect": "Writer can't start.", "fix": "attn crew set Writer --cwd <folder>"},
+                ]}))
         })
     });
     click(&mut world, &part("move.again"));
@@ -904,8 +919,24 @@ fn move_home_here_checks_the_machine_names_what_fails_and_moves_once_the_checks_
     );
     assert!(!shows(&world, &part("move.check.gh")));
     assert_eq!(
-        named(&world, &part("move.path.0")).as_deref(),
-        Some("Notebook /Users/me/attn-notebook → /home/me/attn-notebook")
+        named(&world, &part("move.paths.follows")).as_deref(),
+        Some("✓ 1 follow to studio’s copy of the Notebook · Chief")
+    );
+    assert_eq!(
+        named(&world, &part("move.paths.same")).as_deref(),
+        Some("✓ 1 work on studio as they are · Shop")
+    );
+    assert_eq!(
+        named(&world, &part("move.paths.missing")).as_deref(),
+        Some("⚠ 1 won’t work on studio until you fix it")
+    );
+    assert_eq!(
+        named(&world, &part("move.paths.missing.0.name")).as_deref(),
+        Some("Writer · launch folder")
+    );
+    assert_eq!(
+        named(&world, &part("move.paths.missing.0.remote")).as_deref(),
+        Some("github.com/me/blog")
     );
     assert_eq!(
         named(&world, &part("move.sleeps")).as_deref(),
@@ -981,7 +1012,7 @@ fn move_home_here_checks_the_machine_names_what_fails_and_moves_once_the_checks_
     );
     let step = |world: &World| named(world, "home-move.step");
     assert_eq!(step(&world).as_deref(), Some("3/6 Build database"));
-    let committed = json!({"id": "m-1", "side": "from", "step": "committed", "to": "studio", "checks": [], "remaps": []});
+    let committed = json!({"id": "m-1", "side": "from", "step": "committed", "to": "studio", "checks": [], "paths": []});
     let mut answer = move_result(committed.clone());
     answer["request_id"] = request_id;
     world.daemon.emit(answer);
@@ -1001,11 +1032,90 @@ fn move_home_here_checks_the_machine_names_what_fails_and_moves_once_the_checks_
     world.daemon.on("client_hello", |_| {
         message(remote_home_state(vec![studio()]))
     });
+    let blog = json!({"record": "crew", "id": "writer", "name": "Writer", "field": "cwd", "path": "/Users/me/Documents/blog",
+        "state": "missing", "remote": "github.com/me/blog", "effect": "Writer can't start.", "fix": "attn crew set Writer --cwd <folder>"});
+    let agent = json!({"record": "automation", "id": "3", "name": "Nightly", "field": "launch.executable", "path": "/Users/me/bin/agent",
+        "state": "missing", "effect": "Nightly's runs can't start their agent.", "fix": "attn automation set 3 --path launch.executable=<file>"});
+    let listed = (blog.clone(), agent.clone());
+    world.daemon.on("home_paths", move |_| {
+        json!({"event": "home_paths_result", "paths": [listed.0.clone(), listed.1.clone()]})
+    });
     redial(&mut world);
     assert_eq!(
         named(&world, "home-move.text").as_deref(),
         Some("Home moved to studio.")
     );
+    assert_eq!(
+        named(&world, "home-move.paths").as_deref(),
+        Some("2 paths don’t work on studio yet.")
+    );
+
+    click(&mut world, "home-move.fix-paths");
+    let fix = "settings.machine.home.fix";
+    assert_eq!(
+        named(&world, &format!("{fix}.title")).as_deref(),
+        Some("Paths that don’t work on this Mac · 2")
+    );
+    assert_eq!(
+        named(&world, &format!("{fix}.0.name")).as_deref(),
+        Some("Writer · launch folder")
+    );
+    assert_eq!(
+        named(&world, &format!("{fix}.1.name")).as_deref(),
+        Some("Nightly · agent program")
+    );
+    assert!(
+        !shows(&world, &format!("{fix}.1.choose")),
+        "an agent program is a file, which a folder chooser can't pick"
+    );
+    world.daemon.on("home_path_set", |r| {
+        json!({"event": "home_path_set_result", "request_id": r["request_id"], "success": true})
+    });
+    click(&mut world, &format!("{fix}.0.choose"));
+    world.answer_file_dialog(Some("/home/me/blog"));
+    let saved = sent(&world, "home_path_set");
+    assert_eq!(saved.len(), 1);
+    assert_eq!(
+        (
+            &saved[0]["record"],
+            &saved[0]["id"],
+            &saved[0]["field"],
+            &saved[0]["path"]
+        ),
+        (
+            &json!("crew"),
+            &json!("writer"),
+            &json!("cwd"),
+            &json!("/home/me/blog")
+        )
+    );
+    world.daemon.on(
+        "home_paths",
+        move |_| json!({"event": "home_paths_result", "paths": [agent.clone()]}),
+    );
+    click(&mut world, &format!("{fix}.again"));
+    assert_eq!(
+        named(&world, &format!("{fix}.0.name")).as_deref(),
+        Some("Nightly · agent program"),
+        "Check again lists what the home answers now"
+    );
+    press(&mut world, Key::Escape);
+    assert_eq!(
+        named(&world, "home-move.paths").as_deref(),
+        Some("1 path doesn’t work on studio yet.")
+    );
+    click(&mut world, "home-move.fix-paths");
+    world
+        .daemon
+        .emit(json!({"event": "home_paths_result", "paths": []}));
+    world.settle();
+    assert!(!shows(&world, &format!("{fix}.0")));
+    press(&mut world, Key::Escape);
+    assert_eq!(
+        named(&world, "home-move.text").as_deref(),
+        Some("Home moved to studio.")
+    );
+    assert!(!shows(&world, "home-move.paths"));
     click(&mut world, "home-move.dismiss");
     assert!(!shows(&world, "home-move.text"));
 }
@@ -1027,9 +1137,9 @@ fn a_failed_move_says_why_and_cancel_returns_to_the_row() {
     let daemon = remote_home(vec![studio()]);
     daemon.on("home_move", |r| {
         if r["check"] == true {
-            move_result(json!({"step": "checked", "to": "studio", "checks": [{"name": "connected", "ok": true}], "remaps": []}))
+            move_result(json!({"step": "checked", "to": "studio", "checks": [{"name": "connected", "ok": true}], "paths": []}))
         } else {
-            move_result(json!({"id": "m-1", "side": "from", "step": "aborted", "to": "studio", "error": "studio did not stage the move: disk full", "checks": [], "remaps": []}))
+            move_result(json!({"id": "m-1", "side": "from", "step": "aborted", "to": "studio", "error": "studio did not stage the move: disk full", "checks": [], "paths": []}))
         }
     });
     let mut world = World::start(daemon);
@@ -1057,7 +1167,7 @@ fn a_move_whose_home_did_not_start_rolls_back_from_its_band() {
     let daemon = remote_home(vec![studio()]);
     let moved = |step: &str| {
         move_result(
-            json!({"id": "m-1", "side": "from", "step": step, "to": "studio", "checks": [], "remaps": []}),
+            json!({"id": "m-1", "side": "from", "step": step, "to": "studio", "checks": [], "paths": []}),
         )
     };
     daemon.on("home_move_status", move |_| moved("applied"));
@@ -1101,11 +1211,11 @@ fn a_move_whose_home_did_not_start_rolls_back_from_its_band() {
 fn a_move_that_stopped_before_it_committed_says_so_once_the_window_has_the_home_again() {
     let daemon = remote_home(vec![studio()]);
     daemon.on("home_move_status", |_| {
-        move_result(json!({"id": "m-1", "side": "from", "step": "done", "to": "oma", "checks": [], "remaps": []}))
+        move_result(json!({"id": "m-1", "side": "from", "step": "done", "to": "oma", "checks": [], "paths": []}))
     });
     daemon.on("home_move", |r| {
         (r["check"] == true).then(|| {
-            move_result(json!({"step": "checked", "to": "studio", "checks": [{"name": "connected", "ok": true}], "remaps": []}))
+            move_result(json!({"step": "checked", "to": "studio", "checks": [{"name": "connected", "ok": true}], "paths": []}))
         })
     });
     let mut world = World::start(daemon);
@@ -1127,7 +1237,7 @@ fn a_move_is_judged_by_its_own_record_even_when_the_one_before_it_was_never_read
     let daemon = Daemon::scripted().state(remote_home_state(vec![studio()]));
     daemon.on("home_move", |r| {
         (r["check"] == true).then(|| {
-            move_result(json!({"step": "checked", "to": "studio", "checks": [{"name": "connected", "ok": true}], "remaps": []}))
+            move_result(json!({"step": "checked", "to": "studio", "checks": [{"name": "connected", "ok": true}], "paths": []}))
         })
     });
     let mut world = World::start(daemon);
@@ -1135,7 +1245,7 @@ fn a_move_is_judged_by_its_own_record_even_when_the_one_before_it_was_never_read
     click(&mut world, &part("move"));
     click(&mut world, &part("move.go"));
     world.daemon.on("home_move_status", |_| {
-        move_result(json!({"id": "m-0", "side": "from", "step": "done", "to": "oma", "checks": [], "remaps": []}))
+        move_result(json!({"id": "m-0", "side": "from", "step": "done", "to": "oma", "checks": [], "paths": []}))
     });
     redial(&mut world);
     assert_eq!(
@@ -1149,7 +1259,7 @@ fn a_move_held_after_its_home_restarted_as_it_committed_offers_retry_and_roll_ba
     let daemon = remote_home(vec![studio()]);
     daemon.on("home_move", |r| {
         (r["check"] == true).then(|| {
-            move_result(json!({"step": "checked", "to": "studio", "checks": [{"name": "connected", "ok": true}], "remaps": []}))
+            move_result(json!({"step": "checked", "to": "studio", "checks": [{"name": "connected", "ok": true}], "paths": []}))
         })
     });
     let mut world = World::start(daemon);
@@ -1161,7 +1271,7 @@ fn a_move_held_after_its_home_restarted_as_it_committed_offers_retry_and_roll_ba
         .daemon
         .emit(json!({"event": "home_move_progress", "request_id": request_id, "id": "m-1", "step": "commit"}));
     world.settle();
-    let committing = json!({"id": "m-1", "side": "from", "step": "committing", "to": "studio", "checks": [], "remaps": []});
+    let committing = json!({"id": "m-1", "side": "from", "step": "committing", "to": "studio", "checks": [], "paths": []});
     world
         .daemon
         .on("home_move_status", move |_| move_result(committing.clone()));
@@ -1176,7 +1286,7 @@ fn a_move_held_after_its_home_restarted_as_it_committed_offers_retry_and_roll_ba
     assert!(shows(&world, "home-move.roll-back"));
 
     world.daemon.on("home_move", |_| {
-        move_result(json!({"id": "m-1", "side": "from", "step": "committing", "to": "studio", "error": "studio is unreachable", "checks": [], "remaps": []}))
+        move_result(json!({"id": "m-1", "side": "from", "step": "committing", "to": "studio", "error": "studio is unreachable", "checks": [], "paths": []}))
     });
     click(&mut world, "home-move.retry");
     assert_eq!(
@@ -1190,7 +1300,7 @@ fn a_move_held_after_its_home_restarted_as_it_committed_offers_retry_and_roll_ba
     );
 
     world.daemon.on("home_move", |_| {
-        move_result(json!({"id": "m-1", "side": "from", "step": "committed", "to": "studio", "checks": [], "remaps": []}))
+        move_result(json!({"id": "m-1", "side": "from", "step": "committed", "to": "studio", "checks": [], "paths": []}))
     });
     click(&mut world, "home-move.retry");
     let asked = sent(&world, "home_move");
@@ -1207,7 +1317,7 @@ fn a_move_held_after_its_home_restarted_as_it_committed_offers_retry_and_roll_ba
 fn checking_a_machine_while_a_move_to_it_commits_points_to_the_band() {
     let daemon = remote_home(vec![studio()]);
     daemon.on("home_move", |_| {
-        move_result(json!({"id": "m-1", "side": "from", "step": "committing", "to": "studio", "checks": [], "remaps": []}))
+        move_result(json!({"id": "m-1", "side": "from", "step": "committing", "to": "studio", "checks": [], "paths": []}))
     });
     let mut world = World::start(daemon);
     on_studio(&mut world);
@@ -1224,9 +1334,9 @@ fn checking_a_machine_while_a_move_to_it_commits_points_to_the_band() {
 fn a_home_waiting_for_its_target_after_a_rollback_says_so_and_stops_waiting_from_its_band() {
     let daemon = remote_home(vec![studio()]);
     daemon.on("home_move_status", |_| {
-        move_result(json!({"id": "m-1", "side": "from", "step": "rolled-back", "to": "studio", "waits_for_target": true, "checks": [], "remaps": []}))
+        move_result(json!({"id": "m-1", "side": "from", "step": "rolled-back", "to": "studio", "waits_for_target": true, "checks": [], "paths": []}))
     });
-    let released = json!({"id": "m-1", "side": "from", "step": "rolled-back", "to": "studio", "checks": [], "remaps": []});
+    let released = json!({"id": "m-1", "side": "from", "step": "rolled-back", "to": "studio", "checks": [], "paths": []});
     let answer = released.clone();
     daemon.on("home_move_rollback", move |_| move_result(answer.clone()));
     let mut world = World::start(daemon);
@@ -1256,7 +1366,7 @@ fn a_window_that_reconnects_while_its_move_runs_its_checks_keeps_following_the_m
     let daemon = remote_home(vec![studio()]);
     daemon.on("home_move", |r| {
         (r["check"] == true).then(|| {
-            move_result(json!({"step": "checked", "to": "studio", "checks": [{"name": "connected", "ok": true}], "remaps": []}))
+            move_result(json!({"step": "checked", "to": "studio", "checks": [{"name": "connected", "ok": true}], "paths": []}))
         })
     });
     let mut world = World::start(daemon);
@@ -1265,7 +1375,7 @@ fn a_window_that_reconnects_while_its_move_runs_its_checks_keeps_following_the_m
     click(&mut world, &part("move.go"));
     world.daemon.on("home_move_status", |r| {
         (r["wait"] != true).then(|| {
-            move_result(json!({"id": "m-2", "side": "from", "step": "checking", "to": "studio", "checks": [], "remaps": []}))
+            move_result(json!({"id": "m-2", "side": "from", "step": "checking", "to": "studio", "checks": [], "paths": []}))
         })
     });
     redial(&mut world);
@@ -1278,7 +1388,7 @@ fn a_window_that_reconnects_while_its_move_runs_its_checks_keeps_following_the_m
     );
     world.daemon.on("home_move_status", |r| {
         (r["wait"] != true).then(|| {
-            move_result(json!({"id": "m-2", "side": "from", "step": "committed", "to": "studio", "checks": [], "remaps": []}))
+            move_result(json!({"id": "m-2", "side": "from", "step": "committed", "to": "studio", "checks": [], "paths": []}))
         })
     });
     redial(&mut world);
@@ -1293,7 +1403,7 @@ fn a_window_that_reconnects_once_its_move_staged_keeps_following_the_move() {
     let daemon = remote_home(vec![studio()]);
     daemon.on("home_move", |r| {
         (r["check"] == true).then(|| {
-            move_result(json!({"step": "checked", "to": "studio", "checks": [{"name": "connected", "ok": true}], "remaps": []}))
+            move_result(json!({"step": "checked", "to": "studio", "checks": [{"name": "connected", "ok": true}], "paths": []}))
         })
     });
     let mut world = World::start(daemon);
@@ -1302,7 +1412,7 @@ fn a_window_that_reconnects_once_its_move_staged_keeps_following_the_move() {
     click(&mut world, &part("move.go"));
     world.daemon.on("home_move_status", |r| {
         (r["wait"] != true).then(|| {
-            move_result(json!({"id": "m-2", "side": "from", "step": "staged", "to": "studio", "checks": [], "remaps": []}))
+            move_result(json!({"id": "m-2", "side": "from", "step": "staged", "to": "studio", "checks": [], "paths": []}))
         })
     });
     redial(&mut world);
@@ -1319,7 +1429,7 @@ fn a_window_that_reconnects_once_its_move_staged_keeps_following_the_move() {
 fn the_waiting_band_ends_once_the_target_rejoins_as_an_outpost() {
     let daemon = remote_home(vec![refused()]);
     daemon.on("home_move_status", |_| {
-        move_result(json!({"id": "m-1", "side": "from", "step": "rolled-back", "to": "studio", "waits_for_target": true, "checks": [], "remaps": []}))
+        move_result(json!({"id": "m-1", "side": "from", "step": "rolled-back", "to": "studio", "waits_for_target": true, "checks": [], "paths": []}))
     });
     let mut world = World::start(daemon);
     assert_eq!(
@@ -1327,7 +1437,7 @@ fn the_waiting_band_ends_once_the_target_rejoins_as_an_outpost() {
         Some("Rolled back. Waiting for studio to rejoin as an outpost.")
     );
     world.daemon.on("home_move_status", |_| {
-        move_result(json!({"id": "m-1", "side": "from", "step": "rolled-back", "to": "studio", "checks": [], "remaps": []}))
+        move_result(json!({"id": "m-1", "side": "from", "step": "rolled-back", "to": "studio", "checks": [], "paths": []}))
     });
     list(&mut world, vec![studio()]);
     assert!(!shows(&world, "home-move.text"), "{}", world.screen());
@@ -1335,7 +1445,7 @@ fn the_waiting_band_ends_once_the_target_rejoins_as_an_outpost() {
 
 fn held_daemon(daemon: Daemon) -> Daemon {
     daemon.on("home_move_status", |_| {
-        move_result(json!({"id": "m-1", "side": "from", "step": "committing", "to": "studio", "checks": [], "remaps": []}))
+        move_result(json!({"id": "m-1", "side": "from", "step": "committing", "to": "studio", "checks": [], "paths": []}))
     });
     daemon
 }
@@ -1344,7 +1454,7 @@ fn held_daemon(daemon: Daemon) -> Daemon {
 fn rolling_back_a_held_move_on_a_remote_home_names_that_home() {
     let daemon = held_daemon(remote_home(vec![studio()]).relaying_to("outpost-9", "oma"));
     daemon.on("home_move_rollback", |_| {
-        move_result(json!({"id": "m-1", "side": "from", "step": "aborted", "to": "studio", "checks": [], "remaps": []}))
+        move_result(json!({"id": "m-1", "side": "from", "step": "aborted", "to": "studio", "checks": [], "paths": []}))
     });
     let mut world = World::start(daemon);
     assert_eq!(
@@ -1354,7 +1464,7 @@ fn rolling_back_a_held_move_on_a_remote_home_names_that_home() {
         world.screen()
     );
     world.daemon.on("home_move_status", |_| {
-        move_result(json!({"id": "m-1", "side": "from", "step": "aborted", "to": "studio", "checks": [], "remaps": []}))
+        move_result(json!({"id": "m-1", "side": "from", "step": "aborted", "to": "studio", "checks": [], "paths": []}))
     });
     click(&mut world, "home-move.roll-back");
     assert_eq!(
@@ -1381,7 +1491,7 @@ fn a_roll_back_the_home_refuses_shows_why_on_the_band() {
     );
 
     world.daemon.on("home_move_status", |_| {
-        move_result(json!({"id": "m-1", "side": "from", "step": "rolled-back", "to": "studio", "waits_for_target": true, "checks": [], "remaps": []}))
+        move_result(json!({"id": "m-1", "side": "from", "step": "rolled-back", "to": "studio", "waits_for_target": true, "checks": [], "paths": []}))
     });
     redial(&mut world);
     assert_eq!(
@@ -1395,7 +1505,7 @@ fn a_roll_back_the_home_refuses_shows_why_on_the_band() {
 fn a_roll_back_of_a_home_that_did_not_start_shows_why_it_failed() {
     let daemon = remote_home(vec![studio()]);
     daemon.on("home_move_status", |_| {
-        move_result(json!({"id": "m-1", "side": "from", "step": "applied", "to": "studio", "checks": [], "remaps": []}))
+        move_result(json!({"id": "m-1", "side": "from", "step": "applied", "to": "studio", "checks": [], "paths": []}))
     });
     daemon.on("home_move_rollback", |_| {
         json!({"event": "home_move_result", "success": false, "error": "move m-1 is done; run attn home move to bring the home back"})
@@ -1420,14 +1530,14 @@ fn a_roll_back_of_a_home_that_did_not_start_shows_why_it_failed() {
 fn a_window_that_reconnected_during_its_moves_checks_hears_how_the_move_ended() {
     let mut world = reconnected_during_checks(|r| {
         (r["wait"] != true).then(|| {
-            move_result(json!({"id": "m-2", "side": "from", "step": "checking", "to": "studio", "checks": [], "remaps": []}))
+            move_result(json!({"id": "m-2", "side": "from", "step": "checking", "to": "studio", "checks": [], "paths": []}))
         })
     });
     world.daemon.on("home_move_status", |r| {
         Some(if r["wait"] == true {
-            move_result(json!({"id": "m-2", "step": "aborted", "to": "studio", "error": "studio did not stage the move: disk full", "checks": [], "remaps": []}))
+            move_result(json!({"id": "m-2", "step": "aborted", "to": "studio", "error": "studio did not stage the move: disk full", "checks": [], "paths": []}))
         } else {
-            move_result(json!({"id": "m-2", "side": "from", "step": "checking", "to": "studio", "checks": [], "remaps": []}))
+            move_result(json!({"id": "m-2", "side": "from", "step": "checking", "to": "studio", "checks": [], "paths": []}))
         })
     });
     redial(&mut world);
@@ -1458,7 +1568,7 @@ fn a_move_that_stops_while_it_commits_holds_on_the_band() {
     let daemon = remote_home(vec![studio()]);
     daemon.on("home_move", |r| {
         (r["check"] == true).then(|| {
-            move_result(json!({"step": "checked", "to": "studio", "checks": [{"name": "connected", "ok": true}], "remaps": []}))
+            move_result(json!({"step": "checked", "to": "studio", "checks": [{"name": "connected", "ok": true}], "paths": []}))
         })
     });
     let mut world = World::start(daemon);
@@ -1467,10 +1577,10 @@ fn a_move_that_stops_while_it_commits_holds_on_the_band() {
     click(&mut world, &part("move.go"));
     let request_id = world.daemon.sent_of("home_move").last().unwrap()["request_id"].clone();
     world.daemon.on("home_move_status", |_| {
-        move_result(json!({"id": "m-2", "side": "from", "step": "committing", "to": "studio", "checks": [], "remaps": []}))
+        move_result(json!({"id": "m-2", "side": "from", "step": "committing", "to": "studio", "checks": [], "paths": []}))
     });
     let mut answer = move_result(
-        json!({"id": "m-2", "side": "from", "step": "committing", "to": "studio", "error": "studio did not confirm the commit: connection lost", "checks": [], "remaps": []}),
+        json!({"id": "m-2", "side": "from", "step": "committing", "to": "studio", "error": "studio did not confirm the commit: connection lost", "checks": [], "paths": []}),
     );
     answer["request_id"] = request_id;
     world.daemon.emit(answer);
@@ -1493,11 +1603,11 @@ fn a_window_that_hears_its_move_committed_while_it_waited_keeps_following_the_mo
     let mut world = reconnected_during_checks(|r| {
         Some(if r["wait"] == true {
             move_result(
-                json!({"id": "m-2", "step": "committed", "to": "studio", "checks": [], "remaps": []}),
+                json!({"id": "m-2", "step": "committed", "to": "studio", "checks": [], "paths": []}),
             )
         } else {
             move_result(
-                json!({"id": "m-2", "side": "from", "step": "checking", "to": "studio", "checks": [], "remaps": []}),
+                json!({"id": "m-2", "side": "from", "step": "checking", "to": "studio", "checks": [], "paths": []}),
             )
         })
     });
@@ -1518,7 +1628,7 @@ fn reconnected_during_checks(
     let daemon = remote_home(vec![studio()]);
     daemon.on("home_move", |r| {
         (r["check"] == true).then(|| {
-            move_result(json!({"step": "checked", "to": "studio", "checks": [{"name": "connected", "ok": true}], "remaps": []}))
+            move_result(json!({"step": "checked", "to": "studio", "checks": [{"name": "connected", "ok": true}], "paths": []}))
         })
     });
     let mut world = World::start(daemon);
@@ -1541,7 +1651,7 @@ fn waits(world: &World) -> usize {
 
 fn refused_linger() -> Value {
     move_result(
-        json!({"step": "refused", "to": "studio", "remaps": [], "checks": [
+        json!({"step": "refused", "to": "studio", "paths": [], "checks": [
             {"name": "connected", "ok": true},
             {"name": "linger", "ok": false, "detail": "linger is off for victor, so the home would stop when the user logs out; run loginctl enable-linger victor", "fix": "loginctl enable-linger victor"},
             {"name": "systemd", "ok": false, "detail": "systemctl --user show-environment: exit status 1"},
@@ -1744,7 +1854,7 @@ fn the_checks_run_again_once_the_fix_finishes_cleanly_and_its_shell_goes_once_th
 
     let request_id = answer.lock().unwrap().clone().unwrap()["request_id"].clone();
     let mut passed = move_result(
-        json!({"step": "refused", "to": "studio", "remaps": [], "checks": [
+        json!({"step": "refused", "to": "studio", "paths": [], "checks": [
             {"name": "connected", "ok": true},
             {"name": "linger", "ok": true},
             {"name": "systemd", "ok": false, "detail": "systemctl --user show-environment: exit status 1"},
@@ -1820,87 +1930,6 @@ fn a_shell_a_check_still_holds_shows_under_it_again_after_settings_reopens() {
 
     on_machines(&mut world);
     assert_eq!(slots(&world, "rt-fix"), 1, "{}", world.screen());
-}
-
-#[test]
-fn the_home_moved_band_asks_the_chief_to_check_the_paths_only_the_old_home_has() {
-    let chief = |id: &str, profile: &str| CrewMember {
-        id: id.into(),
-        name: "Chief".into(),
-        chief: Some(true),
-        profile_id: profile.into(),
-        ..CrewMember::default()
-    };
-    let mut state = remote_home_state(vec![studio()]);
-    state.crew = Some(vec![chief("chief", "personal"), chief("chief-2", "work")]);
-    let daemon = remote_home_from(state);
-    daemon.on("home_move", |r| {
-        (r["check"] == true).then(|| {
-            move_result(json!({"step": "checked", "to": "studio", "checks": [{"name": "connected", "ok": true}], "remaps": []}))
-        })
-    });
-    daemon.on("quick_capture_send", |r| {
-        json!({"event": "quick_capture_result", "request_id": r["request_id"], "profile_id": "work",
-            "success": false, "error_code": "crew_member_not_found", "error": "the Chief is not set up"})
-    });
-    let mut world = World::start(daemon);
-    on_studio(&mut world);
-    click(&mut world, &part("move"));
-    click(&mut world, &part("move.go"));
-    for step in ["checking", "committed"] {
-        world.daemon.on("home_move_status", move |r| {
-            (r["wait"] != true).then(|| {
-                move_result(json!({"id": "m-2", "side": "from", "step": step, "from": "laptop", "to": "studio", "checks": [], "remaps": []}))
-            })
-        });
-        redial(&mut world);
-    }
-    press(&mut world, Key::Escape);
-    assert_eq!(
-        named(&world, "home-move.text").as_deref(),
-        Some("Home moved to studio.")
-    );
-    assert_eq!(
-        named(&world, "home-move.paths").as_deref(),
-        Some("Automations and crew members may still launch in folders on laptop.")
-    );
-
-    click(&mut world, "home-move.chief");
-    assert_eq!(
-        named(&world, "home-move.paths").as_deref(),
-        Some("Could not ask the Chief: the Chief is not set up")
-    );
-    assert_eq!(
-        named(&world, "home-move.chief").as_deref(),
-        Some("Ask again")
-    );
-
-    world.daemon.on("quick_capture_send", |r| {
-        json!({"event": "quick_capture_result", "request_id": r["request_id"], "profile_id": "work", "success": true,
-            "result": {"record": {"id": r["capture_id"], "mailbox": {"kind": "crew_member", "member_id": "chief-2"},
-                "content": r["content"], "attachments": [], "created_at": "2026-11-27T22:00:00Z"}}})
-    });
-    click(&mut world, "home-move.chief");
-    let asked = sent(&world, "quick_capture_send");
-    assert_eq!(asked.len(), 2);
-    let ask = &asked[1];
-    assert_eq!(
-        ask["mailbox"],
-        json!({"kind": "crew_member", "member_id": "chief-2"}),
-        "the Chief of the selected profile, whose key is not chief"
-    );
-    assert_eq!(ask["attachment_ids"], json!([]));
-    let content = ask["content"].as_str().unwrap();
-    assert!(
-        content.starts_with("The home moved from laptop to studio."),
-        "{content}"
-    );
-    assert!(content.contains("doesn't exist on studio"), "{content}");
-    assert_eq!(
-        named(&world, "home-move.paths").as_deref(),
-        Some("The Chief is checking for paths that don’t exist on studio.")
-    );
-    assert!(!shows(&world, "home-move.chief"));
 }
 
 fn spawned(world: &World, at: usize) -> String {
@@ -2084,7 +2113,7 @@ fn shift_tab() -> rune::KeyEvent {
 
 fn two_fixes() -> Value {
     move_result(
-        json!({"step": "refused", "to": "studio", "remaps": [], "checks": [
+        json!({"step": "refused", "to": "studio", "paths": [], "checks": [
             {"name": "connected", "ok": true},
             {"name": "linger", "ok": false, "detail": "linger is off for victor", "fix": "loginctl enable-linger victor"},
             {"name": "systemd", "ok": false, "detail": "systemctl --user show-environment: exit status 1", "fix": "systemctl --user daemon-reexec"},

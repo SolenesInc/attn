@@ -74,6 +74,7 @@ var CommandRuns = map[string]Locator{
 	"delegate roles rollback": LocatorHome,
 	"guide":                   LocatorHere,
 	"handoff":                 LocatorHome,
+	"home paths":              LocatorHome,
 	"journal append":          LocatorHome,
 	"list":                    LocatorHome,
 	"nav status":              LocatorHere,

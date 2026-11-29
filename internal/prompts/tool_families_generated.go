@@ -31,7 +31,7 @@ var catalogFamilies = map[string]bool{
 	"guide":              true,
 	"handoff":            true,
 	"help":               false,
-	"home":               false,
+	"home":               true,
 	"instance":           false,
 	"instance-env":       false,
 	"journal":            true,

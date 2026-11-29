@@ -180,6 +180,7 @@ current profile.
 | `attn automation runs <id>` | Lists its runs as JSON. |
 | `attn automation enable <id>`, `disable <id>` | Turns it on or off. |
 | `attn automation set <id> --launch-desktop <own\|digit\|name\|id>` | Sets where its runs start. |
+| `attn automation set <id> --path <field>=<path>` | Points a path of the definition at another folder, such as `location.path`, `repository_sources.default.path` or `launch.executable`. Repeat it for several. |
 | `attn automation delete <id>` | Deletes the automation. Seeds and run history stay. |
 | `attn automation cleanup <id>` | Removes the worktrees of its finished runs, keeping any with uncommitted changes or a live agent. |
 

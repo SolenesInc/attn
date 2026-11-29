@@ -2283,7 +2283,8 @@ model HomeMove {
   to?: string;
   error?: string;
   checks: HomeMoveCheck[];
-  remaps: HomeMoveRemap[];
+  // Every home-bound path, as the move's checks found it on the target.
+  paths: HomePath[];
   sleeps?: boolean; // The target is a Mac: while it sleeps, the home is down.
   // The home rolled the move back and runs no home role until the target is its outpost again, or a second
   // rollback stops the wait.
@@ -2294,8 +2295,51 @@ model HomeMove {
 // fix: on a failed check, the command on the target that fixes it, when the daemon knows one.
 model HomeMoveCheck { name: string; ok: boolean; detail?: string; fix?: string; }
 
-// A path the new home uses in place of the old home's.
-model HomeMoveRemap { from: string; to: string; }
+// A path in the home's own records that means "on the home's machine". record is crew, automation or setting; id is
+// the member's id, the automation's id or the setting's key, and name what the user calls it. field names the path
+// in the record, such as cwd, awareness_dirs[0], location.path or projects_directory; path is the path as stored.
+// state is follows (the path is inside a Notebook folder, and to is the same path in the target's copy of it), same
+// (it exists unchanged on the target) or missing. remote is the git remote of a missing folder, read on the old
+// home. effect says what breaks while the path is missing, and fix is the command that changes the record.
+model HomePath {
+  record: string;
+  id: string;
+  name: string;
+  field: string;
+  path: string;
+  state: string;
+  to?: string;
+  remote?: string;
+  effect: string;
+  fix: string;
+}
+
+// The fix list: the home-bound paths that don't exist on the home's machine.
+model HomePathsResult { paths: HomePath[]; }
+
+// Sent by the app when it reaches the home and on Check again: the home answers with its fix list as
+// home_paths_result. The home also sends home_paths_result, without request_id, whenever a crew member, an
+// automation or the projects folder changes.
+@extension("x-on", #{ home: true })
+model HomePathsMessage { cmd: "home_paths"; request_id?: string; }
+
+model HomePathsResultMessage {
+  event: "home_paths_result";
+  request_id?: string;
+  ...HomePathsResult;
+}
+
+// Sent by Choose folder… on a row of the fix list: the home saves path as the field of the record through the
+// command the row's fix names, and answers home_path_set_result.
+@extension("x-on", #{ home: true })
+model HomePathSetMessage { cmd: "home_path_set"; request_id: string; record: string; id: string; field: string; path: string; }
+
+model HomePathSetResultMessage {
+  event: "home_path_set_result";
+  request_id: string;
+  success: boolean;
+  error?: string;
+}
 
 // The dial from this machine to its home. state is dialing, bridged, refused or off.
 model HomeDial {
@@ -10020,6 +10064,8 @@ alias DaemonEvent =
   | ProfileActionResultMessage
   | HomeMoveResultMessage
   | HomeMoveProgressMessage
+  | HomePathsResultMessage
+  | HomePathSetResultMessage
   | ProfilesChangedMessage
   | ProfileArrangementChangedMessage
   | DesktopTileContentMessage

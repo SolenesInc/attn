@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/command"
@@ -113,9 +114,17 @@ func (d *Daemon) runAutomationShow(_ context.Context, c command.Caller, args com
 	return protocol.AutomationShowResult{Definition: *result.Definition, SpecYaml: protocol.Deref(result.SpecYaml)}, nil
 }
 
-func (d *Daemon) runAutomationSet(_ context.Context, c command.Caller, args command.AutomationSetArgs) (any, error) {
-	if args.LaunchDesktop == "" {
-		return nil, command.Usage("{launch_desktop} is required")
+func (d *Daemon) runAutomationSet(ctx context.Context, c command.Caller, args command.AutomationSetArgs) (any, error) {
+	if args.LaunchDesktop == "" && len(args.Path) == 0 {
+		return nil, command.Usage("pass {launch_desktop}, {path}, or both")
+	}
+	paths := map[string]string{}
+	for _, pair := range args.Path {
+		field, path, ok := strings.Cut(pair, "=")
+		if !ok || field == "" || path == "" {
+			return nil, command.Usage("{path} takes <field>=<path>, such as location.path=/home/me/code/api")
+		}
+		paths[field] = path
 	}
 	definitionID, err := automationID(args.ID)
 	if err != nil {
@@ -128,6 +137,18 @@ func (d *Daemon) runAutomationSet(_ context.Context, c command.Caller, args comm
 	id := strconv.Itoa(definitionID)
 	if d.automationOutOfScope(definitionID, scope) {
 		return nil, fmt.Errorf("automation %q does not exist", id)
+	}
+	if len(paths) > 0 {
+		if _, err := d.setAutomationPaths(ctx, definitionID, scope, paths); err != nil {
+			return nil, err
+		}
+	}
+	if args.LaunchDesktop == "" {
+		item, err := d.store.LaunchDesktopItem(string(protocol.LaunchDesktopKindAutomation), id)
+		if err != nil {
+			return nil, err
+		}
+		return protocolLaunchItem(item), nil
 	}
 	result := d.launchDesktopResult(protocol.CmdLaunchDesktopSet, "", string(protocol.LaunchDesktopKindAutomation), id, nil, &args.LaunchDesktop, optional(args.DesktopName))
 	if !result.Success {

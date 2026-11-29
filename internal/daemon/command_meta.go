@@ -27,6 +27,8 @@ var CommandMeta = map[string]CommandMetadata{
 	protocol.CmdHomeMove:                   commandMetadata(false, true),
 	protocol.CmdHomeMoveStatus:             commandMetadata(false, false),
 	protocol.CmdHomeMoveRollback:           commandMetadata(false, true),
+	protocol.CmdHomePaths:                  commandMetadata(false, false),
+	protocol.CmdHomePathSet:                commandMetadata(false, true),
 	protocol.CmdHomeDialStatus:             commandMetadata(false, false),
 	protocol.CmdRetryHome:                  commandMetadata(false, false),
 	protocol.CmdQuickCaptureSend:           commandMetadata(false, false),

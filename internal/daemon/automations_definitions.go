@@ -32,7 +32,7 @@ const (
 const wsAutomationMutationTimeout = 25 * time.Second
 
 func (d *Daemon) validateAutomationSpec(raw string) (automation.DefinitionSpec, []byte, error) {
-	spec, canonical, err := automation.ParseDefinitionYAML([]byte(raw))
+	spec, canonical, err := automation.ParseDefinitionEdit([]byte(raw), d.savedDefinition)
 	if err != nil {
 		return spec, nil, err
 	}
@@ -48,7 +48,11 @@ func (d *Daemon) validateAutomationSpec(raw string) (automation.DefinitionSpec, 
 	if err := d.factsOrNone(spec.Launch.Driver).Accept(harness.Request{AutoApprove: true, AutomationExecutable: spec.Launch.Executable != ""}); err != nil {
 		return spec, nil, err
 	}
+	saved, _ := d.savedDefinition(spec.ID)
 	for identity, source := range spec.Location.RepositorySources.Overrides {
+		if saved.Location.RepositorySources.Overrides[identity].Path == source.Path {
+			continue
+		}
 		if _, err := gitValue(context.Background(), d.gitExecution(), gitTask{Kind: gitTaskAutomation, Lane: gitInteractive}, func(ctx context.Context, client *attngit.Client) (string, error) {
 			return client.ValidateLocalClone(ctx, source.Path, identity)
 		}); err != nil {
@@ -56,6 +60,18 @@ func (d *Daemon) validateAutomationSpec(raw string) (automation.DefinitionSpec, 
 		}
 	}
 	return spec, canonical, nil
+}
+
+func (d *Daemon) savedDefinition(id int) (automation.DefinitionSpec, bool) {
+	var saved automation.DefinitionSpec
+	if id == 0 {
+		return saved, false
+	}
+	definition, err := d.store.GetAutomationDefinition(id)
+	if err != nil || definition == nil || json.Unmarshal([]byte(definition.SpecJSON), &saved) != nil {
+		return saved, false
+	}
+	return saved, true
 }
 
 func (d *Daemon) automationApplyWithGuards(ctx context.Context, raw, profileID, scope string, expectedID *int, expectedRevision *int, launch *launchDesktopWrite) (*store.AutomationDefinition, error) {

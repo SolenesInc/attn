@@ -1161,6 +1161,10 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) {
 		})
 	case protocol.CmdHomeMoveRollback:
 		d.handleHomeMoveWS(client, protocol.Deref(msg.(*protocol.HomeMoveRollbackMessage).RequestID), d.rollbackHomeMove)
+	case protocol.CmdHomePaths:
+		d.life.Go("handleHomePathsWS", func() { d.handleHomePathsWS(client, msg.(*protocol.HomePathsMessage)) })
+	case protocol.CmdHomePathSet:
+		d.life.Go("handleHomePathSetWS", func() { d.handleHomePathSetWS(client, msg.(*protocol.HomePathSetMessage)) })
 	case protocol.CmdListPlugins:
 		d.handleListPluginsWS(client)
 	case protocol.CmdInstallPlugin:

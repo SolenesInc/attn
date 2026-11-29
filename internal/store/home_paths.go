@@ -24,11 +24,12 @@ const (
 
 // HomeBoundPath is a path in the home's own records that means "on the home's machine".
 type HomeBoundPath struct {
-	Record string
-	ID     string
-	Name   string
-	Field  string
-	Path   string
+	Record  string
+	ID      string
+	Name    string
+	Field   string
+	Path    string
+	Profile string
 }
 
 type homeBoundField struct {
@@ -81,15 +82,15 @@ func readCrewHomeBoundFields(q homeBoundReader) ([]homeBoundField, error) {
 	if err != nil || !found {
 		return nil, err
 	}
-	rows, err := q.Query(`SELECT d.id, d.body, COALESCE(m.name, '') FROM ` + table + ` d LEFT JOIN crew_members m ON m.member_key = d.id ORDER BY d.id`)
+	rows, err := q.Query(`SELECT d.id, d.body, COALESCE(m.name, ''), COALESCE(m.profile_id, '') FROM ` + table + ` d LEFT JOIN crew_members m ON m.member_key = d.id ORDER BY d.id`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var fields []homeBoundField
 	for rows.Next() {
-		var id, body, name string
-		if err := rows.Scan(&id, &body, &name); err != nil {
+		var id, body, name, profile string
+		if err := rows.Scan(&id, &body, &name, &profile); err != nil {
 			return nil, err
 		}
 		member, err := crew.Decode([]byte(body))
@@ -101,7 +102,7 @@ func readCrewHomeBoundFields(q homeBoundReader) ([]homeBoundField, error) {
 		}
 		add := func(field, path string) {
 			if path != "" {
-				fields = append(fields, homeBoundField{HomeBoundPath{HomeBoundCrew, id, name, field, path}, table, "$." + field})
+				fields = append(fields, homeBoundField{HomeBoundPath{HomeBoundCrew, id, name, field, path, profile}, table, "$." + field})
 			}
 		}
 		add("home_dir", member.Home)
@@ -114,7 +115,7 @@ func readCrewHomeBoundFields(q homeBoundReader) ([]homeBoundField, error) {
 }
 
 func readAutomationHomeBoundFields(q homeBoundReader) ([]homeBoundField, error) {
-	rows, err := q.Query(`SELECT id, name, spec_json FROM automation_definitions WHERE deleted_at = '' ORDER BY id`)
+	rows, err := q.Query(`SELECT id, name, spec_json, profile_id FROM automation_definitions WHERE deleted_at = '' ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -122,11 +123,11 @@ func readAutomationHomeBoundFields(q homeBoundReader) ([]homeBoundField, error) 
 	var fields []homeBoundField
 	for rows.Next() {
 		var (
-			id         int
-			name, body string
-			spec       automation.DefinitionSpec
+			id                  int
+			name, body, profile string
+			spec                automation.DefinitionSpec
 		)
-		if err := rows.Scan(&id, &name, &body); err != nil {
+		if err := rows.Scan(&id, &name, &body, &profile); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(body), &spec); err != nil {
@@ -134,7 +135,7 @@ func readAutomationHomeBoundFields(q homeBoundReader) ([]homeBoundField, error) 
 		}
 		add := func(field, jsonPath, path string) {
 			if path != "" {
-				fields = append(fields, homeBoundField{HomeBoundPath{HomeBoundAutomation, strconv.Itoa(id), name, field, path}, "automation_definitions", jsonPath})
+				fields = append(fields, homeBoundField{HomeBoundPath{HomeBoundAutomation, strconv.Itoa(id), name, field, path, profile}, "automation_definitions", jsonPath})
 			}
 		}
 		sources := spec.Location.RepositorySources
@@ -158,7 +159,7 @@ func readSettingHomeBoundFields(q homeBoundReader) ([]homeBoundField, error) {
 	if err != nil {
 		return nil, err
 	}
-	return []homeBoundField{{HomeBoundPath{HomeBoundSetting, key, key, key, value}, "settings", ""}}, nil
+	return []homeBoundField{{HomeBoundPath{HomeBoundSetting, key, key, key, value, ""}, "settings", ""}}, nil
 }
 
 // rewriteHomeBoundPaths moves each home-bound path inside a Notebook folder the remaps name into the target's copy
@@ -172,7 +173,7 @@ func rewriteHomeBoundPaths(tx *sql.Tx, remaps []PathRemap) error {
 		return err
 	}
 	for _, field := range fields {
-		moved, ok := followNotebookRemaps(field.Path, remaps)
+		moved, ok := FollowNotebook(field.Path, remaps)
 		if !ok {
 			continue
 		}
@@ -191,7 +192,8 @@ func rewriteHomeBoundPaths(tx *sql.Tx, remaps []PathRemap) error {
 	return nil
 }
 
-func followNotebookRemaps(path string, remaps []PathRemap) (string, bool) {
+// FollowNotebook is path inside the target's copy of the Notebook folder that holds it, when a remap names one.
+func FollowNotebook(path string, remaps []PathRemap) (string, bool) {
 	for _, remap := range remaps {
 		rel, err := filepath.Rel(remap.From, path)
 		if err != nil || !filepath.IsAbs(path) || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {

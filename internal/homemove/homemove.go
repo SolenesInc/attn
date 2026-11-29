@@ -15,6 +15,7 @@ import (
 
 	"github.com/victorarias/attn/internal/crashpoint"
 	"github.com/victorarias/attn/internal/enrollment"
+	"github.com/victorarias/attn/internal/protocol"
 )
 
 const DirName = "home-move"
@@ -73,6 +74,8 @@ type Record struct {
 	Displaced  []string          `json:"displaced"`
 	// Notebook names, on the target, where each of the home's Notebook roots is now.
 	Notebook []Remap `json:"notebook,omitempty"`
+	// Paths are the home-bound paths as the move's checks found them on the target.
+	Paths []protocol.HomePath `json:"paths,omitempty"`
 	// TargetReturned marks, on the old home, a rolled-back move whose target is an outpost again.
 	TargetReturned bool   `json:"target_returned,omitempty"`
 	Error          string `json:"error,omitempty"`

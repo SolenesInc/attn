@@ -68,16 +68,19 @@ commands:
     result: AutomationShowResult
 
   - name: automation set
-    summary: choose where an automation's sessions open
+    summary: choose where an automation's sessions open and the folders it names
     runs: home
     grant: full
     effect: act
     doc: |
-      Saves the desktop the automation's sessions open on. `desktop_name` names the new desktop of own or an empty slot, and defaults to the automation's name.
+      Saves where the automation's sessions open, and the folders and files its definition names. Pass at least one of `launch_desktop` and `path`.
+
+      `launch_desktop` is the desktop the sessions open on, and `desktop_name` names the new desktop of own or an empty slot, defaulting to the automation's name. `path` sets one path of the definition as <field>=<path>: location.path, repository_sources.default.path, repository_sources.overrides.<repository>.path or launch.executable, as `home_paths` names them.
     args:
       - {name: id, type: automation_id, required: true, cli: pos}
-      - {name: launch_desktop, type: desktop, required: true, cli: "--launch-desktop"}
+      - {name: launch_desktop, type: desktop, cli: "--launch-desktop"}
       - {name: desktop_name, type: name, cli: "--desktop-name", doc: "the name of the new desktop of own or an empty slot; the automation's name by default"}
+      - {name: path, type: text, list: true, cli: "--path", placeholder: "<field>=<path>", doc: "a path of the definition to set; repeat for several"}
     result: LaunchDesktopItem
 
   - name: automation enable

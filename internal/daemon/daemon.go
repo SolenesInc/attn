@@ -353,6 +353,7 @@ type Daemon struct {
 	jobQueue             *jobs.Runner
 	jobQueueRoleChanged  chan struct{}
 	homeMove             homeMoveRuntime
+	homePathsPush        homePathsPush
 	homeCrons            []homeCron
 	taskFailureRenderers map[string]taskFailureRenderer
 

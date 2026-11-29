@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -85,6 +86,12 @@ var errEnabledManagedOutsideSpec = protocol.Refuse(protocol.RefusalInvalidInput,
 var errPolicyRemoved = errors.New("policy has been removed; scheduled triggers take continuity and catch_up directly")
 
 func ParseDefinitionYAML(data []byte) (DefinitionSpec, []byte, error) {
+	return ParseDefinitionEdit(data, nil)
+}
+
+// ParseDefinitionEdit parses a definition as ParseDefinitionYAML does, except that a folder the saved definition of
+// the same id already names is kept as saved, though it no longer exists on this machine.
+func ParseDefinitionEdit(data []byte, saved func(id int) (DefinitionSpec, bool)) (DefinitionSpec, []byte, error) {
 	var spec DefinitionSpec
 	var probe map[string]any
 	if err := yaml.Unmarshal(data, &probe); err != nil {
@@ -101,11 +108,25 @@ func ParseDefinitionYAML(data []byte) (DefinitionSpec, []byte, error) {
 	if err := dec.Decode(&spec); err != nil {
 		return spec, nil, fmt.Errorf("parse definition: %w", err)
 	}
-	if err := ValidateDefinition(&spec); err != nil {
+	var kept []string
+	if saved != nil && spec.ID != 0 {
+		if before, found := saved(spec.ID); found {
+			kept = before.folders()
+		}
+	}
+	if err := validateDefinition(&spec, kept); err != nil {
 		return spec, nil, err
 	}
 	canonical, err := json.Marshal(spec)
 	return spec, canonical, err
+}
+
+func (s DefinitionSpec) folders() []string {
+	folders := []string{s.Location.Path}
+	for _, source := range s.Location.RepositorySources.Overrides {
+		folders = append(folders, source.Path)
+	}
+	return folders
 }
 
 func MarshalDefinitionYAML(spec DefinitionSpec) ([]byte, error) {
@@ -126,6 +147,10 @@ func StarterTemplateYAML() ([]byte, error) {
 }
 
 func ValidateDefinition(s *DefinitionSpec) error {
+	return validateDefinition(s, nil)
+}
+
+func validateDefinition(s *DefinitionSpec, kept []string) error {
 	if s == nil {
 		return errors.New("definition is required")
 	}
@@ -182,7 +207,7 @@ func ValidateDefinition(s *DefinitionSpec) error {
 	}
 	switch s.Location.Type {
 	case "directory":
-		if err := canonicalizeDirectory(&s.Location.Path, "location.path"); err != nil {
+		if err := canonicalizeDirectory(&s.Location.Path, "location.path", kept); err != nil {
 			return err
 		}
 		if s.Location.RepositorySources.Default.Type != "" || len(s.Location.RepositorySources.Overrides) > 0 {
@@ -207,7 +232,7 @@ func ValidateDefinition(s *DefinitionSpec) error {
 			if source.Type != "local_clone" {
 				return fmt.Errorf("repository_sources.overrides[%q].type must be local_clone", identity)
 			}
-			if err := canonicalizeDirectory(&source.Path, fmt.Sprintf("repository_sources.overrides[%q].path", identity)); err != nil {
+			if err := canonicalizeDirectory(&source.Path, fmt.Sprintf("repository_sources.overrides[%q].path", identity), kept); err != nil {
 				return err
 			}
 			if _, exists := canonicalOverrides[canonicalIdentity]; exists {
@@ -357,9 +382,12 @@ func (filter RepositoryFilterSpec) Matches(identity string) bool {
 	return false
 }
 
-func canonicalizeDirectory(path *string, field string) error {
+func canonicalizeDirectory(path *string, field string, kept []string) error {
 	if path == nil || !filepath.IsAbs(*path) {
 		return fmt.Errorf("%s must be absolute", field)
+	}
+	if slices.Contains(kept, *path) {
+		return nil
 	}
 	info, err := os.Stat(*path)
 	if err != nil {

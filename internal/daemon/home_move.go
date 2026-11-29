@@ -74,6 +74,7 @@ type homeMoveFolder struct {
 type homeMoveCheckRequest struct {
 	SSH     []string         `json:"ssh"`
 	Folders []homeMoveFolder `json:"folders"`
+	Paths   []string         `json:"paths"`
 }
 
 type homeMoveCheckAnswer struct {
@@ -81,6 +82,8 @@ type homeMoveCheckAnswer struct {
 	Dial   string                   `json:"dial,omitempty"`
 	Remaps []store.PathRemap        `json:"remaps"`
 	Sleeps bool                     `json:"sleeps,omitempty"`
+	// Exists answers, for each of the request's paths, whether it exists on the target.
+	Exists []bool `json:"exists"`
 }
 
 type homeMoveStage struct {
@@ -103,6 +106,7 @@ type homeMovePlan struct {
 	dial      string
 	remaps    []store.PathRemap
 	checks    []protocol.HomeMoveCheck
+	paths     []protocol.HomePath
 	sleeps    bool
 }
 
@@ -297,15 +301,15 @@ func (d *Daemon) bridgeMoveState() *bridge.MoveState {
 }
 
 func moveInfo(record homemove.Record) protocol.HomeMove {
-	info := protocol.HomeMove{ID: protocol.Ptr(record.ID), Side: protocol.Ptr(string(record.Side)), Step: string(record.Step), From: protocol.Ptr(record.From.Name), To: protocol.Ptr(record.To.Name), Checks: []protocol.HomeMoveCheck{}, Remaps: []protocol.HomeMoveRemap{}}
+	info := protocol.HomeMove{ID: protocol.Ptr(record.ID), Side: protocol.Ptr(string(record.Side)), Step: string(record.Step), From: protocol.Ptr(record.From.Name), To: protocol.Ptr(record.To.Name), Checks: []protocol.HomeMoveCheck{}, Paths: record.Paths}
+	if info.Paths == nil {
+		info.Paths = []protocol.HomePath{}
+	}
 	if record.Error != "" {
 		info.Error = protocol.Ptr(record.Error)
 	}
 	if record.Side == homemove.SideFrom && record.Step == homemove.StepRolledBack && !record.TargetReturned {
 		info.WaitsForTarget = protocol.Ptr(true)
-	}
-	for _, remap := range record.Notebook {
-		info.Remaps = append(info.Remaps, protocol.HomeMoveRemap{From: remap.From, To: remap.To})
 	}
 	return info
 }
@@ -372,7 +376,7 @@ func (d *Daemon) homeMoveStatus() (protocol.HomeMove, error) {
 		return *checking, nil
 	}
 	if err != nil || !found {
-		return protocol.HomeMove{Step: "none", Checks: []protocol.HomeMoveCheck{}, Remaps: []protocol.HomeMoveRemap{}}, err
+		return protocol.HomeMove{Step: "none", Checks: []protocol.HomeMoveCheck{}, Paths: []protocol.HomePath{}}, err
 	}
 	return moveInfo(record), nil
 }
@@ -441,7 +445,7 @@ func (d *Daemon) homeMoveCommand(ctx context.Context, msg *protocol.HomeMoveMess
 		run := &homeMoveRun{ended: make(chan struct{})}
 		d.homeMove.mu.Lock()
 		d.homeMove.run = run
-		d.homeMove.checking = &protocol.HomeMove{ID: protocol.Ptr(id), Side: protocol.Ptr(string(homemove.SideFrom)), Step: stepChecking, From: protocol.Ptr(d.bridgeIdentity().Name), To: protocol.Ptr(target.Name), Checks: []protocol.HomeMoveCheck{}, Remaps: []protocol.HomeMoveRemap{}}
+		d.homeMove.checking = &protocol.HomeMove{ID: protocol.Ptr(id), Side: protocol.Ptr(string(homemove.SideFrom)), Step: stepChecking, From: protocol.Ptr(d.bridgeIdentity().Name), To: protocol.Ptr(target.Name), Checks: []protocol.HomeMoveCheck{}, Paths: []protocol.HomePath{}}
 		d.homeMove.mu.Unlock()
 		defer func() {
 			run.outcome, run.err = move, err
@@ -456,22 +460,23 @@ func (d *Daemon) homeMoveCommand(ctx context.Context, msg *protocol.HomeMoveMess
 			close(run.ended)
 		}()
 	}
+	paths, err := d.readHomeBoundPaths(ctx)
+	if err != nil {
+		return protocol.HomeMove{}, false, err
+	}
 	if id != "" {
 		pausepoint.At(pausepoint.HomeMoveChecking)
 	}
-	plan := d.checkHomeMove(ctx, target, strings.TrimSpace(protocol.Deref(msg.Via)))
+	plan := d.checkHomeMove(ctx, target, strings.TrimSpace(protocol.Deref(msg.Via)), paths)
 	refused := slices.ContainsFunc(plan.checks, func(c protocol.HomeMoveCheck) bool { return !c.Ok })
 	if refused || protocol.Deref(msg.Check) {
 		d.settleMoveCheckTerminals(target.ID, plan.checks)
 	} else {
 		d.endMoveCheckTerminals(target.Name)
 	}
-	info := protocol.HomeMove{Step: stepChecked, From: protocol.Ptr(d.bridgeIdentity().Name), To: protocol.Ptr(target.Name), Checks: plan.checks, Remaps: []protocol.HomeMoveRemap{}}
+	info := protocol.HomeMove{Step: stepChecked, From: protocol.Ptr(d.bridgeIdentity().Name), To: protocol.Ptr(target.Name), Checks: plan.checks, Paths: plan.paths}
 	if plan.sleeps {
 		info.Sleeps = protocol.Ptr(true)
-	}
-	for _, remap := range plan.remaps {
-		info.Remaps = append(info.Remaps, protocol.HomeMoveRemap{From: remap.From, To: remap.To})
 	}
 	if refused {
 		info.Step = stepRefused
@@ -498,8 +503,8 @@ func fixableCheck(name string, err error, fix string) protocol.HomeMoveCheck {
 	return checked
 }
 
-func (d *Daemon) checkHomeMove(ctx context.Context, target store.Machine, via string) homeMovePlan {
-	plan := homeMovePlan{target: target}
+func (d *Daemon) checkHomeMove(ctx context.Context, target store.Machine, via string, paths []homeBoundPath) homeMovePlan {
+	plan := homeMovePlan{target: target, paths: []protocol.HomePath{}}
 	conn, name, err := d.outpostConn(target.ID)
 	plan.checks = append(plan.checks, check("connected", err))
 	if err != nil {
@@ -517,7 +522,10 @@ func (d *Daemon) checkHomeMove(ctx context.Context, target store.Machine, via st
 		notebookErr = fmt.Errorf("the Notebook on %s is %s; wait until it is in sync", name, state.State)
 	}
 	plan.checks = append(plan.checks, check("notebook", notebookErr))
-	request := homeMoveCheckRequest{SSH: []string{}, Folders: []homeMoveFolder{}}
+	request := homeMoveCheckRequest{SSH: []string{}, Folders: []homeMoveFolder{}, Paths: []string{}}
+	for _, path := range paths {
+		request.Paths = append(request.Paths, path.Path)
+	}
 	rows, err := d.store.ListOutposts()
 	if err != nil {
 		plan.checks = append(plan.checks, check("outposts", err))
@@ -536,38 +544,44 @@ func (d *Daemon) checkHomeMove(ctx context.Context, target store.Machine, via st
 	for _, folder := range folders {
 		request.Folders = append(request.Folders, homeMoveFolder{ID: folder.ID, Path: folder.HomePath, Profiles: folder.Profiles})
 	}
+	var reachErr error
 	switch {
 	case target.Reverse(), via != "":
 		plan.transport = "ssh"
 	case runtime.GOOS == "darwin":
 		plan.transport, plan.dial = store.TransportReverse, target.Destination
 	default:
-		plan.checks = append(plan.checks, check("reach back", fmt.Errorf("%s keeps this machine updated over ssh; give --via with the ssh destination by which %s reaches this machine", name, name)))
-		return plan
+		reachErr = fmt.Errorf("%s keeps this machine updated over ssh; give --via with the ssh destination by which %s reaches this machine", name, name)
 	}
 	if plan.transport == "ssh" && via != "" {
 		if err := validateOutpostDestination(via); err != nil {
-			plan.checks = append(plan.checks, check("reach back", err))
-			return plan
+			reachErr = err
+		} else {
+			plan.dial = via
+			request.SSH = append(request.SSH, via)
 		}
-		plan.dial = via
-		request.SSH = append(request.SSH, via)
 	}
+	dialsBack := reachErr == nil && plan.transport == "ssh" && plan.dial == ""
 	var answer homeMoveCheckAnswer
 	if err := conn.Call(ctx, homeMoveCheckChannel, request, &answer); err != nil {
+		if reachErr != nil {
+			plan.checks = append(plan.checks, check("reach back", reachErr))
+		}
 		plan.checks = append(plan.checks, check("target", err))
 		return plan
 	}
 	plan.checks = append(plan.checks, answer.Checks...)
-	if plan.transport == "ssh" && plan.dial == "" {
+	if dialsBack {
 		plan.dial = answer.Dial
-		var reachErr error
 		if plan.dial == "" {
 			reachErr = fmt.Errorf("%s dials this home without an ssh destination; give --via with the ssh destination by which %s reaches this machine", name, name)
 		}
+	}
+	if reachErr != nil || dialsBack {
 		plan.checks = append(plan.checks, check("reach back", reachErr))
 	}
 	plan.remaps = answer.Remaps
+	plan.paths = checkedHomePaths(paths, answer.Remaps, answer.Exists)
 	plan.sleeps = answer.Sleeps
 	return plan
 }
@@ -636,6 +650,7 @@ func (d *Daemon) runHomeMove(ctx context.Context, id string, plan homeMovePlan, 
 		stage.Record.Notebook = append(stage.Record.Notebook, homemove.Remap{From: remap.From, To: remap.To})
 	}
 	record.Notebook = stage.Record.Notebook
+	record.Paths, stage.Record.Paths = plan.paths, plan.paths
 	steps.begin("copy")
 	if err := d.sendHomeMoveStage(ctx, plan.conn, stage, snapshot, files, steps); err != nil {
 		return fail(fmt.Errorf("stage the move on %s: %w", to.Name, err))
@@ -1008,7 +1023,7 @@ func (d *Daemon) homeMoveHandlers() map[string]func(*bridge.Conn, ssh.NewChannel
 }
 
 func (d *Daemon) answerHomeMoveCheck(ctx context.Context, request homeMoveCheckRequest) homeMoveCheckAnswer {
-	answer := homeMoveCheckAnswer{Dial: d.enrollmentStatus().Dial, Remaps: []store.PathRemap{}, Sleeps: runtime.GOOS == "darwin"}
+	answer := homeMoveCheckAnswer{Dial: d.enrollmentStatus().Dial, Remaps: []store.PathRemap{}, Sleeps: runtime.GOOS == "darwin", Exists: pathsExist(request.Paths)}
 	name := d.bridgeIdentity().Name
 	for _, destination := range request.SSH {
 		client := outpostssh.For(destination, outpostssh.ControlPath(config.InstanceLabel(), "move-"+shortHash(destination)), config.InstanceLabel())

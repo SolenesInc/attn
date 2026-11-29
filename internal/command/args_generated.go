@@ -188,6 +188,7 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"delegate roles rollback": {needsSession: true, anyone: true, sessionFlag: true, runsWithoutDaemon: false},
 		"guide":                   {needsSession: false, anyone: true, sessionFlag: false, runsWithoutDaemon: true, fixes: map[string]string{"no_such_topic": "Use one of the topics `guide` without `topic` lists."}},
 		"handoff":                 {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"letter_and_retry": "Pass {letter} or {retry}, not both."}},
+		"home paths":              {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"journal append":          {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"list":                    {needsSession: false, anyone: true, sessionFlag: false, runsWithoutDaemon: false},
 		"nav status":              {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
@@ -390,9 +391,10 @@ type AutomationShowArgs struct {
 }
 
 type AutomationSetArgs struct {
-	ID            *int64 `json:"id,omitempty"`
-	LaunchDesktop string `json:"launch_desktop,omitempty"`
-	DesktopName   string `json:"desktop_name,omitempty"`
+	ID            *int64   `json:"id,omitempty"`
+	LaunchDesktop string   `json:"launch_desktop,omitempty"`
+	DesktopName   string   `json:"desktop_name,omitempty"`
+	Path          []string `json:"path,omitempty"`
 }
 
 type AutomationEnableArgs struct {
@@ -686,6 +688,9 @@ type GuideArgs struct {
 type HandoffArgs struct {
 	Letter string `json:"letter,omitempty"`
 	Retry  bool   `json:"retry,omitempty"`
+}
+
+type HomePathsArgs struct {
 }
 
 type JournalAppendArgs struct {

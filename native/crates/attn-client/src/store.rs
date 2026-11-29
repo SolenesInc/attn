@@ -4,10 +4,10 @@ use std::sync::{Arc, Mutex, Weak};
 use crate::layout::{Leaf, Node};
 use attn_protocol::{
     Ask, AuthorState, CrewMember, DaemonWarning, DesktopTileContentMessage, GardenBed,
-    GardenClosedCounts, GitOperation, Harness, InitialStateMessage, OutpostInfo, PR, PairedSender,
-    PhonesUpdatedMessage, PluginInfo, PluginIssue, Profile, RepoState, Seed, SenderPairingRequest,
-    SendersUpdatedMessage, Session, SessionLedgerEntry, SharedCodexState, TerminalBinding,
-    UpdateRun, Vent, Worktree, WorktreeSweepEntry,
+    GardenClosedCounts, GitOperation, Harness, HomePath, InitialStateMessage, OutpostInfo, PR,
+    PairedSender, PhonesUpdatedMessage, PluginInfo, PluginIssue, Profile, RepoState, Seed,
+    SenderPairingRequest, SendersUpdatedMessage, Session, SessionLedgerEntry, SharedCodexState,
+    TerminalBinding, UpdateRun, Vent, Worktree, WorktreeSweepEntry,
 };
 
 /// A desktop as the daemon sent it, with its layout tree read once on arrival.
@@ -96,6 +96,9 @@ pub struct Facts {
     /// The phones' link to Attn Cloud, their pairings and the pairing codes shown; `None` until
     /// the daemon first lists them.
     pub phones: Arc<Option<PhonesUpdatedMessage>>,
+    /// The home's paths that don't exist on its machine; `None` until the home first lists them on
+    /// this connection.
+    pub home_paths: Arc<Option<Vec<HomePath>>>,
     /// The programs paired to send as the selected profile; `None` until the daemon first
     /// lists them.
     pub senders: Arc<Option<Vec<PairedSender>>>,
@@ -518,7 +521,8 @@ impl Slices {
     pub const SHARED_CODEX: Slices = Slices(1 << 27);
     pub const AUTOMATIONS: Slices = Slices(1 << 28);
     pub const MACHINE: Slices = Slices(1 << 29);
-    pub const ALL: Slices = Slices((1 << 30) - 1);
+    pub const HOME_PATHS: Slices = Slices(1 << 30);
+    pub const ALL: Slices = Slices((1 << 31) - 1);
 
     pub const fn union(self, other: Slices) -> Slices {
         Slices(self.0 | other.0)
@@ -753,6 +757,7 @@ impl Store {
                 polling_off_reason: state.github_polling_off_reason.filter(|r| !r.is_empty()),
             });
             facts.git_running = Arc::default();
+            facts.home_paths = Arc::default();
             Slices::ALL
         });
     }
@@ -993,6 +998,13 @@ impl Store {
         self.change(|facts| {
             facts.phones = Arc::new(Some(phones));
             Slices::PHONES
+        });
+    }
+
+    pub(crate) fn set_home_paths(&self, paths: Vec<HomePath>) {
+        self.change(|facts| {
+            facts.home_paths = Arc::new(Some(paths));
+            Slices::HOME_PATHS
         });
     }
 

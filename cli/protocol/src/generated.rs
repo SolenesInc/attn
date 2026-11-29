@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "bd469aa1ea58";
+pub const PROTOCOL_VERSION: &str = "8c79ef7cef1d";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -6034,7 +6034,7 @@ pub struct HomeMove {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
     #[serde(deserialize_with = "null_as_default")]
-    pub remaps: Vec<HomeMoveRemap>,
+    pub paths: Vec<HomePath>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub side: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6106,11 +6106,6 @@ impl HomeMoveProgressMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct HomeMoveRemap {
-    pub from: String,
-    pub to: String,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct HomeMoveResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -6160,6 +6155,97 @@ impl HomeMoveStatusMessage {
     pub fn new() -> Self {
         Self {
             cmd: "home_move_status".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct HomePath {
+    pub effect: String,
+    pub field: String,
+    pub fix: String,
+    pub id: String,
+    pub name: String,
+    pub path: String,
+    pub record: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote: Option<String>,
+    pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct HomePathSetMessage {
+    pub cmd: String,
+    pub field: String,
+    pub id: String,
+    pub path: String,
+    pub record: String,
+    pub request_id: String,
+}
+
+impl HomePathSetMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "home_path_set".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct HomePathSetResultMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub event: String,
+    pub request_id: String,
+    pub success: bool,
+}
+
+impl HomePathSetResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            event: "home_path_set_result".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct HomePathsMessage {
+    pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+}
+
+impl HomePathsMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "home_paths".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct HomePathsResult {
+    #[serde(deserialize_with = "null_as_default")]
+    pub paths: Vec<HomePath>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct HomePathsResultMessage {
+    pub event: String,
+    #[serde(deserialize_with = "null_as_default")]
+    pub paths: Vec<HomePath>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+}
+
+impl HomePathsResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            event: "home_paths_result".to_string(),
             ..Self::default()
         }
     }

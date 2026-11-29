@@ -397,6 +397,12 @@ export const scenarioCatalog = [
     command: ['node', 'scripts/real-app-harness/scenario-native-outpost-update.mjs'],
   },
   {
+    id: 'native-home-paths',
+    runnerId: 'NATIVE-HOME-PATHS',
+    label: 'Settings → Machines lists the home\'s paths that don\'t work on its machine with what breaks, a move\'s check groups the paths on its target, and a fix through the CLI clears the row live',
+    command: ['node', 'scripts/real-app-harness/scenario-native-home-paths.mjs'],
+  },
+  {
     id: 'native-outposts-settings',
     runnerId: 'NATIVE-OUTPOSTS-SETTINGS',
     label: 'Native outposts: add and answer ssh, remote shell, split and agent, stalled, unreachable and connecting tiles, offline queue, Home and palette, Re-pair and Remove',

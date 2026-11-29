@@ -6676,8 +6676,8 @@ type HomeMove struct {
 	// ID corresponds to the JSON schema field "id".
 	ID *string `json:"id,omitempty,omitzero"`
 
-	// Remaps corresponds to the JSON schema field "remaps".
-	Remaps []HomeMoveRemap `json:"remaps"`
+	// Paths corresponds to the JSON schema field "paths".
+	Paths []HomePath `json:"paths"`
 
 	// Side corresponds to the JSON schema field "side".
 	Side *string `json:"side,omitempty,omitzero"`
@@ -6760,14 +6760,6 @@ type HomeMoveProgressMessage struct {
 	Total *int `json:"total,omitempty,omitzero"`
 }
 
-type HomeMoveRemap struct {
-	// From corresponds to the JSON schema field "from".
-	From string `json:"from"`
-
-	// To corresponds to the JSON schema field "to".
-	To string `json:"to"`
-}
-
 type HomeMoveResultMessage struct {
 	// Error corresponds to the JSON schema field "error".
 	Error *string `json:"error,omitempty,omitzero"`
@@ -6802,6 +6794,96 @@ type HomeMoveStatusMessage struct {
 
 	// Wait corresponds to the JSON schema field "wait".
 	Wait *bool `json:"wait,omitempty,omitzero"`
+}
+
+type HomePath struct {
+	// Effect corresponds to the JSON schema field "effect".
+	Effect string `json:"effect"`
+
+	// Field corresponds to the JSON schema field "field".
+	Field string `json:"field"`
+
+	// Fix corresponds to the JSON schema field "fix".
+	Fix string `json:"fix"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// Record corresponds to the JSON schema field "record".
+	Record string `json:"record"`
+
+	// Remote corresponds to the JSON schema field "remote".
+	Remote *string `json:"remote,omitempty,omitzero"`
+
+	// State corresponds to the JSON schema field "state".
+	State string `json:"state"`
+
+	// To corresponds to the JSON schema field "to".
+	To *string `json:"to,omitempty,omitzero"`
+}
+
+type HomePathSetMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Field corresponds to the JSON schema field "field".
+	Field string `json:"field"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// Record corresponds to the JSON schema field "record".
+	Record string `json:"record"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
+type HomePathSetResultMessage struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Success corresponds to the JSON schema field "success".
+	Success bool `json:"success"`
+}
+
+type HomePathsMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID *string `json:"request_id,omitempty,omitzero"`
+}
+
+type HomePathsResult struct {
+	// Paths corresponds to the JSON schema field "paths".
+	Paths []HomePath `json:"paths"`
+}
+
+type HomePathsResultMessage struct {
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Paths corresponds to the JSON schema field "paths".
+	Paths []HomePath `json:"paths"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID *string `json:"request_id,omitempty,omitzero"`
 }
 
 type HomeUnreachableMessage struct {

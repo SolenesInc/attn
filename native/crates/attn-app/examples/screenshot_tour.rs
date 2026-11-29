@@ -3700,7 +3700,7 @@ fn settings_machines_move(dark: bool) {
         },
         |daemon| {
             daemon.on("home_move_status", |_: &Request| {
-                json!({"event": "home_move_result", "success": true, "home_move": {"step": "none", "checks": [], "remaps": []}})
+                json!({"event": "home_move_result", "success": true, "home_move": {"step": "none", "checks": [], "paths": []}})
             });
             daemon.on("home_move", |r: &Request| {
                 (r["check"] == true).then(|| {
@@ -3710,7 +3710,12 @@ fn settings_machines_move(dark: bool) {
                             {"name": "connected", "ok": true}, {"name": "build", "ok": true},
                             {"name": "gh", "ok": true}, {"name": "disk", "ok": true},
                         ],
-                        "remaps": [{"from": "/Users/me/attn-notebook", "to": "/home/me/attn-notebook"}],
+                        "paths": [
+                            {"record": "crew", "id": "chief", "name": "Chief", "field": "home_dir", "path": "/Users/me/attn-notebook/crew/chief",
+                             "state": "follows", "to": "/home/me/attn-notebook/crew/chief", "effect": "Chief can't start or file its letter.", "fix": "attn crew set Chief --home <folder>"},
+                            {"record": "automation", "id": "3", "name": "Deps update", "field": "location.path", "path": "/Users/me/code/api",
+                             "state": "missing", "remote": "github.com/me/api", "effect": "Deps update's runs fail.", "fix": "attn automation set 3 --path location.path=<folder>"},
+                        ],
                     }})
                 })
             });

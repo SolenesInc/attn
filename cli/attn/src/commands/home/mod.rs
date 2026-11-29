@@ -1,72 +1,83 @@
+mod help_generated;
+mod table_generated;
+
 use super::support::{client, format_bytes, parse_interspersed, parse_or_exit};
-use super::{Run, Stop, USAGE_UNKNOWN_COMMAND, print_json, print_stdout};
-use crate::client::SendError;
+use super::{Run, Stop, print_json, print_stdout};
+use crate::client::{Reply, SendError};
+use crate::command::{self, Command, Family, Parsed};
 use attn::go::flag::{Flag, FlagDefault, FlagError, FlagSet};
 use attn::go::json;
-use attn::go::quote::quote;
 use attn_protocol::{
     HomeMove, HomeMoveMessage, HomeMoveProgress, HomeMoveRollbackMessage, HomeMoveStatusMessage,
+    HomePath, HomePathsResult,
 };
 use serde::Serialize;
 use std::fmt::Write;
 use std::io::IsTerminal;
 
-const HELP: &str = r"usage: attn home <command>
-
-The home is the machine whose daemon owns the sessions, the Garden and the
-settings. A move gives that role to a connected outpost and makes this machine
-an outpost of it, keeping every session, terminal and seed.
-
-commands:
-  move [--check] [--via <ssh-destination>] [--json] <machine>
-        move the home to the outpost <machine>, by name or id, after checks
-        that it can reach every outpost, is logged in to gh, keeps running
-        after logout, and holds the Notebook in sync. Both daemons restart.
-        With --check, only run the checks. On Linux, --via is the ssh
-        destination by which the new home reaches this machine. When a move
-        stopped after it began to commit, run it again to finish. Prints
-        each step to stderr as it begins, and the copy's bytes.
-
-  status [--json]
-        show the last move on this machine and its step.
-
-  rollback [--json]
-        undo the last move, on the machine the home moved from. A move that
-        has not committed is dropped; a committed move restores both machines
-        as they were before it, once the other machine bridges again. Until
-        then this machine runs no background jobs or phone link; run rollback
-        again to run them without word from a machine that is gone for good.
-        On the new home, or once the old home has bridged to the new home,
-        rollback refuses: move the home back instead.
-";
+struct Home;
 
 pub fn run(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
-    let Some(verb) = args.first().map(String::as_str) else {
-        print_stdout(HELP);
-        return Ok(());
-    };
-    match verb {
-        "-h" | "--help" | "help" => {
-            print_stdout(HELP);
-            Ok(())
-        }
-        "move" => {
+    match args.first().map(String::as_str) {
+        Some("move") => {
             run.path = "home move".to_string();
             move_home(run, &args[1..])
         }
-        "status" => {
+        Some("status") => {
             run.path = "home status".to_string();
             status(run, &args[1..])
         }
-        "rollback" => {
+        Some("rollback") => {
             run.path = "home rollback".to_string();
             rollback(run, &args[1..])
         }
-        _ => {
-            run.usage_error = Some(USAGE_UNKNOWN_COMMAND);
-            eprint!("home: unknown command {}\n{HELP}", quote(verb.as_bytes()));
-            Err(Stop(2))
+        _ => command::run_group(run, &Home, args),
+    }
+}
+
+impl Family for Home {
+    fn group(&self) -> &'static str {
+        "home"
+    }
+
+    fn flags(&self) -> &'static [&'static str] {
+        table_generated::FLAGS
+    }
+
+    fn commands(&self) -> &'static [Command] {
+        table_generated::COMMANDS
+    }
+
+    fn group_help(&self) -> &'static str {
+        help_generated::GROUP_HELP
+    }
+
+    fn help(&self, verb: &str) -> &'static str {
+        help_generated::help(verb)
+    }
+
+    fn usage(&self, verb: &str) -> &'static str {
+        help_generated::usage(verb)
+    }
+
+    fn present(
+        &self,
+        run: &mut Run<'_>,
+        cmd: &Command,
+        _parsed: &Parsed,
+        reply: &Reply,
+    ) -> Result<(), Stop> {
+        let result: HomePathsResult = command::decode(run, self, cmd, &command::result(reply))?;
+        if result.paths.is_empty() {
+            print_stdout("every path the home's records name exists on this machine\n");
+            return Ok(());
         }
+        let mut out = String::new();
+        for path in &result.paths {
+            fix_row(&mut out, "", path);
+        }
+        print_stdout(&out);
+        Ok(())
     }
 }
 
@@ -232,8 +243,32 @@ fn describe(answer: &HomeMove) -> String {
             None => writeln!(out, "  {mark:<8}{}", check.name),
         };
     }
-    for remap in &answer.remaps {
-        let _ = writeln!(out, "  path    {} -> {}", remap.from, remap.to);
+    let group = |state: &str| -> Vec<&HomePath> {
+        answer
+            .paths
+            .iter()
+            .filter(|path| path.state == state)
+            .collect()
+    };
+    let (follows, same, missing) = (group("follows"), group("same"), group("missing"));
+    if !follows.is_empty() {
+        let _ = writeln!(out, "paths that follow to {to}'s copy of the Notebook:");
+        for path in follows {
+            let moved = path.to.as_deref().unwrap_or("");
+            let _ = writeln!(out, "  {}  {} -> {moved}", label(path), path.path);
+        }
+    }
+    if !same.is_empty() {
+        let _ = writeln!(out, "paths {to} has unchanged:");
+        for path in same {
+            let _ = writeln!(out, "  {}  {}", label(path), path.path);
+        }
+    }
+    if !missing.is_empty() {
+        let _ = writeln!(out, "paths that won't work on {to} until you fix them:");
+        for path in missing {
+            fix_row(&mut out, "  ", path);
+        }
     }
     if answer.sleeps == Some(true) {
         let _ = writeln!(out, "  note    while {to} sleeps, the home is down");
@@ -248,4 +283,19 @@ fn describe(answer: &HomeMove) -> String {
         let _ = writeln!(out, "error: {error}");
     }
     out
+}
+
+fn label(path: &HomePath) -> String {
+    format!("{} · {}", path.name, path.field)
+}
+
+/// A path that doesn't exist on the home's machine: where it points, the remote it was a clone of,
+/// what breaks, and the command that fixes it.
+fn fix_row(out: &mut String, indent: &str, path: &HomePath) {
+    let _ = match path.remote.as_deref() {
+        Some(remote) => writeln!(out, "{indent}{}  {}  ({remote})", label(path), path.path),
+        None => writeln!(out, "{indent}{}  {}", label(path), path.path),
+    };
+    let _ = writeln!(out, "{indent}    {}", path.effect);
+    let _ = writeln!(out, "{indent}    fix: {}", path.fix);
 }

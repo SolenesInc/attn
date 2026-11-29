@@ -7,8 +7,8 @@ use attn_client::{Connection, Reply, Slices};
 use attn_protocol::{
     AddOutpostMessage, ConnectOutpostInTerminalMessage, HomeMove, HomeMoveMessage,
     HomeMoveProgressMessage, HomeMoveResultMessage, HomeMoveRollbackMessage, HomeMoveStatusMessage,
-    OutpostInfo, OutpostNotebook, ProfileActionResultMessage, QuickCaptureMailbox,
-    QuickCaptureSendMessage, RemoveOutpostMessage, RepairOutpostMessage, UpdateOutpostMessage,
+    HomePath, HomePathSetMessage, HomePathsMessage, OutpostInfo, OutpostNotebook,
+    ProfileActionResultMessage, RemoveOutpostMessage, RepairOutpostMessage, UpdateOutpostMessage,
 };
 use attn_ui::Tokens;
 use attn_ui::blocks::{
@@ -88,21 +88,9 @@ enum MoveStep {
 }
 
 enum Told {
-    Moved {
-        from: String,
-        to: String,
-        review: Review,
-    },
+    Moved { to: String },
     RollingBack,
     RolledBack,
-}
-
-/// Where the ask to the Chief to check the paths that broke stands.
-enum Review {
-    Unasked,
-    Asking,
-    Asked,
-    Failed(String),
 }
 
 /// The steps of a move as its band and its row count them; the daemon names the first four.
@@ -144,7 +132,26 @@ pub(super) fn arrive(state: &mut State) {
         machines.removing = None;
         machines.terminal_error = None;
         machines.details = None;
+        read_home_paths(state);
     }
+}
+
+/// Asks the home for its paths that don't exist on its machine; the answer, and each change after it, comes as a
+/// fact.
+fn read_home_paths(state: &mut State) {
+    if connected(state) {
+        let _ = state.daemon.send(&HomePathsMessage::new());
+    }
+}
+
+/// The home's paths that don't exist on its machine, as it last listed them.
+fn home_paths(state: &State) -> &[HomePath] {
+    state
+        .facts
+        .home_paths
+        .as_ref()
+        .as_deref()
+        .unwrap_or_default()
 }
 
 /// Reads this machine's move again whenever the connection changes, and clears the typed
@@ -152,6 +159,7 @@ pub(super) fn arrive(state: &mut State) {
 pub(super) fn follow(state: &mut State, changed: Slices, tx: &mut Tx) {
     if changed.intersects(Slices::CONNECTION) {
         follow_connection(state);
+        read_home_paths(state);
         if matches!(
             state.facts.connection,
             Connection::Connected | Connection::HomeUnreachable(_)
@@ -504,14 +512,7 @@ fn settle_move(state: &mut State, latest: &HomeMove) {
     let ours = moving.move_id.is_some() && latest.id == moving.move_id;
     let why = match (ours, latest.step.as_str()) {
         (true, "committed" | "applied" | "done") => {
-            machines.told = Some(Told::Moved {
-                from: latest
-                    .from
-                    .clone()
-                    .unwrap_or_else(|| "the old home".to_owned()),
-                to: moving.name,
-                review: Review::Unasked,
-            });
+            machines.told = Some(Told::Moved { to: moving.name });
             return;
         }
         (true, "aborted" | "rolled-back") => {
@@ -749,49 +750,42 @@ fn retry_move(state: &mut State, tx: &mut Tx) {
     start_move(state, &id, 4, tx);
 }
 
-/// What the band's button asks the Chief after a move: to find and fix the folders that only
-/// the old home has.
-fn paths_review(from: &str, to: &str) -> String {
-    format!(
-        "The home moved from {from} to {to}. Automations launch in the folder their definition names, and crew members in their launch folder, and those were set on {from}. Check every automation (attn automation list, then attn automation show <id>) and every crew member's launch folder (attn crew list --all) for a path that doesn't exist on {to}. Point each one at the matching folder on {to}, or ask me when you can't tell which folder that is."
-    )
+/// Fix paths on the band: the home's row in Settings → Machines, which lists them.
+fn fix_paths(state: &mut State, tx: &mut Tx) {
+    super::open(state, super::Section::Machines, tx);
+    panel(state).chosen = Some(HOME_ROW.to_owned());
 }
 
-fn ask_chief(state: &mut State, tx: &mut Tx) {
-    let chief = crate::chief::member(state).map(|m| m.id.clone());
-    let Some(Told::Moved { from, to, review }) = panel(state).told.as_mut() else {
-        return;
+/// Chooses a folder on the home's machine for the path, and saves it through the path's record.
+fn choose_path_folder(state: &mut State, path: &HomePath, tx: &mut Tx) {
+    let purpose = crate::folders::FolderFor::HomePath {
+        record: path.record.clone(),
+        id: path.id.clone(),
+        field: path.field.clone(),
     };
-    let content = paths_review(from, to);
-    let Some(chief) = chief else {
-        *review = Review::Failed("this profile has no Chief".to_owned());
-        return;
-    };
-    *review = Review::Asking;
-    let capture_id = uuid::Uuid::new_v4().to_string();
+    crate::folders::choose(state, purpose, None, tx);
+}
+
+/// Saves the folder chosen for a home path; the fix list drops the row once the home pushes it again.
+pub(crate) fn path_chosen(
+    state: &mut State,
+    (record, id, field): (String, String, String),
+    folder: String,
+    tx: &mut Tx,
+) {
+    panel(state).command_error = None;
     state.ask(
-        |request_id| QuickCaptureSendMessage {
-            request_id: Some(request_id),
-            capture_id,
-            mailbox: QuickCaptureMailbox {
-                kind: "crew_member".into(),
-                member_id: Some(chief),
-                session_id: None,
-            },
-            content,
-            attachment_ids: Vec::new(),
-            ..QuickCaptureSendMessage::new()
+        |request_id| HomePathSetMessage {
+            request_id,
+            record,
+            id,
+            field,
+            path: folder,
+            ..HomePathSetMessage::new()
         },
         |state, answer, _| {
-            let outcome = crate::quick_capture::result(answer);
-            if let Some(Told::Moved { review, .. }) = panel(state).told.as_mut() {
-                *review = match outcome {
-                    Ok(_) => Review::Asked,
-                    Err(crate::quick_capture::Failure::Lost) => {
-                        Review::Failed("not connected to the home".to_owned())
-                    }
-                    Err(failure) => Review::Failed(failure.say()),
-                };
+            if let Err(why) = answer.outcome() {
+                panel(state).command_error = Some(why);
             }
         },
         tx,
@@ -825,7 +819,7 @@ pub(crate) fn identity(state: &State) -> Option<String> {
         return Some(format!("stopped:{name}:{why}"));
     }
     match state.window.settings.machines.told.as_ref()? {
-        Told::Moved { to, .. } => Some(format!("moved:{to}")),
+        Told::Moved { to } => Some(format!("moved:{to}:{}", home_paths(state).len())),
         Told::RollingBack => Some("rolling-back".to_owned()),
         Told::RolledBack => Some("rolled-back".to_owned()),
     }
@@ -929,31 +923,14 @@ pub(crate) fn said(state: &State) -> Option<Banner> {
         );
     }
     Some(match machines.told.as_ref()? {
-        Told::Moved { from, to, review } => {
+        Told::Moved { to } => {
             let banner = Banner::new("home-move", "Home move", BannerTone::Good)
                 .says("home-move.text", format!("Home moved to {to}."));
-            let ask = |banner: Banner, label: &'static str| {
-                banner.action("home-move.chief", Button::new(label), ask_chief)
-            };
-            dismiss(match review {
-                Review::Unasked => ask(
-                    banner.note(
-                        "home-move.paths",
-                        format!(
-                            "Automations and crew members may still launch in folders on {from}."
-                        ),
-                    ),
-                    "Ask the Chief to check paths",
-                ),
-                Review::Asking => banner.note("home-move.paths", "Asking the Chief…"),
-                Review::Asked => banner.note(
-                    "home-move.paths",
-                    format!("The Chief is checking for paths that don’t exist on {to}."),
-                ),
-                Review::Failed(why) => ask(
-                    banner.note("home-move.paths", format!("Could not ask the Chief: {why}")),
-                    "Ask again",
-                ),
+            dismiss(match home_paths(state).len() {
+                0 => banner,
+                count => banner
+                    .note("home-move.paths", paths_dont_work(count, to))
+                    .action("home-move.fix-paths", Button::new("Fix paths"), fix_paths),
             })
         }
         Told::RollingBack => Banner::new("home-move", "Home move", BannerTone::Calm)
@@ -1141,8 +1118,8 @@ fn move_blocks(state: &State, row: &Row, scale: f32, t: &Tokens) -> Option<(Vec<
         MoveStep::Checked(checked) | MoveStep::Rechecking(checked) => {
             let rechecking = matches!(moving.step, MoveStep::Rechecking(_));
             let mut under = vec![checks(state, &row.id, &key, checked, rechecking, scale, t)];
-            if !checked.remaps.is_empty() {
-                under.push(remaps(state, &key, checked, t));
+            if !checked.paths.is_empty() {
+                under.push(paths_on(&key, &name, &checked.paths, t));
             }
             if checked.sleeps == Some(true) {
                 under.push(
@@ -1194,35 +1171,188 @@ fn move_steps(
     )
 }
 
-fn remaps(state: &State, key: &str, checked: &HomeMove, t: &Tokens) -> Block {
-    let mut facts = Facts::new(format!("{key}.paths"));
-    for (i, remap) in checked.remaps.iter().enumerate() {
-        facts = facts.code(
-            format!("{key}.path.{i}"),
-            "Notebook",
-            format!("{} → {}", remap.from, remap.to),
-        );
+fn paths_dont_work(count: usize, on: &str) -> String {
+    match count {
+        1 => format!("1 path doesn’t work on {on} yet."),
+        count => format!("{count} paths don’t work on {on} yet."),
     }
-    let crew: Vec<&str> = state
-        .facts
-        .crew
-        .iter()
-        .filter(|member| {
-            checked
-                .remaps
-                .iter()
-                .any(|remap| member.home_dir.starts_with(&format!("{}/", remap.from)))
+}
+
+/// What a home path is to its record, as a row names it: the record, then the field.
+fn path_label(path: &HomePath) -> String {
+    let field = match (path.record.as_str(), path.field.as_str()) {
+        ("setting", _) if path.id == "projects_directory" => {
+            return "Projects folder · setting".to_owned();
+        }
+        ("setting", _) => "setting",
+        ("crew", "home_dir") => "home folder",
+        ("crew", "cwd") => "launch folder",
+        ("crew", _) => "context folder",
+        (_, "location.path") => "folder",
+        (_, "launch.executable") => "agent program",
+        _ => "clones folder",
+    };
+    format!("{} · {field}", path.name)
+}
+
+/// A home path's row: what it is, where it points, the repository it was a clone of, and what breaks.
+fn path_row(key: String, path: &HomePath, end: Option<El>, t: &Tokens) -> El {
+    let label = path_label(path);
+    let place = Inline::tight()
+        .child(
+            words(path.path.clone(), Type::Mono, t.text_secondary)
+                .key(format!("{key}.path"))
+                .wrap_anywhere()
+                .shrink()
+                .min_w(0.0),
+        )
+        .children(path.remote.clone().map(|remote| {
+            words(remote, Type::Small, t.text_tertiary).key(format!("{key}.remote"))
+        }));
+    Inline::loose()
+        .w_full()
+        .key(key.clone())
+        .child(
+            words(label.clone(), Type::Body, t.text_primary)
+                .key(format!("{key}.name"))
+                .label(label),
+        )
+        .child(
+            Stack::tight().grow(1.0).min_w(0.0).child(place).child(
+                words(path.effect.clone(), Type::Small, t.text_tertiary)
+                    .key(format!("{key}.effect"))
+                    .wrap(),
+            ),
+        )
+        .children(end)
+}
+
+/// The move's check of the home's paths on the machine it goes to: the ones that follow to its copy of the Notebook,
+/// the ones it has as they are, and the ones that won't work there.
+fn paths_on(key: &str, name: &str, paths: &[HomePath], t: &Tokens) -> Block {
+    let group = |state: &'static str| paths.iter().filter(move |p| p.state == state);
+    let summary = |state: &'static str, said: String| {
+        let names: Vec<&str> = group(state).fold(Vec::new(), |mut names, p| {
+            if !names.contains(&p.name.as_str()) {
+                names.push(p.name.as_str());
+            }
+            names
+        });
+        let count = group(state).count();
+        (count > 0).then(|| {
+            let said = format!("✓ {count} {said} · {}", names.join(", "));
+            words(said.clone(), Type::Small, t.text_secondary)
+                .key(format!("{key}.paths.{state}"))
+                .label(said)
+                .wrap()
         })
-        .map(|member| member.name.as_str())
-        .collect();
-    if !crew.is_empty() {
-        facts = facts.fact(
-            format!("{key}.crew"),
-            "Crew homes",
-            format!("{} move with it", crew.join(", ")),
-        );
+    };
+    let missing: Vec<&HomePath> = group("missing").collect();
+    let warned = (!missing.is_empty()).then(|| {
+        let said = match missing.len() {
+            1 => format!("⚠ 1 won’t work on {name} until you fix it"),
+            count => format!("⚠ {count} won’t work on {name} until you fix them"),
+        };
+        words(said.clone(), Type::Name, t.warning)
+            .key(format!("{key}.paths.missing"))
+            .label(said)
+            .role("alert")
+            .wrap()
+    });
+    let rows = missing
+        .iter()
+        .enumerate()
+        .map(|(i, path)| path_row(format!("{key}.paths.missing.{i}"), path, None, t));
+    let hint = (!missing.is_empty()).then(|| {
+        words(
+            "You fix these after the move.",
+            Type::Small,
+            t.text_tertiary,
+        )
+        .key(format!("{key}.paths.hint"))
+    });
+    Block::custom(
+        format!("{key}.paths.block"),
+        Stack::tight()
+            .key(format!("{key}.paths"))
+            .role("status")
+            .child(
+                words(format!("Paths on {name}"), Type::Label, t.text_tertiary)
+                    .key(format!("{key}.paths.title")),
+            )
+            .children(summary(
+                "follows",
+                format!("follow to {name}’s copy of the Notebook"),
+            ))
+            .children(summary("same", format!("work on {name} as they are")))
+            .children(warned)
+            .children(rows)
+            .children(hint),
+    )
+}
+
+/// The home's paths that don't work on its machine, under its row, each with a way to choose another folder.
+fn fix_list(state: &State, key: &str, t: &Tokens) -> Option<Block> {
+    let paths = home_paths(state);
+    if paths.is_empty() {
+        return None;
     }
-    facts.build(t)
+    let online = connected(state);
+    let title = format!(
+        "Paths that don’t work on {} · {}",
+        home_name(state),
+        paths.len()
+    );
+    let rows = paths.iter().enumerate().map(|(i, path)| {
+        let row = format!("{key}.fix.{i}");
+        let choose = (path.field != "launch.executable").then(|| {
+            let path = path.clone();
+            action(
+                format!("{row}.choose"),
+                "Choose folder…",
+                !online,
+                t,
+                move |state, tx| {
+                    choose_path_folder(state, &path, tx);
+                },
+            )
+        });
+        path_row(row, path, choose, t)
+    });
+    let again = action(
+        format!("{key}.fix.again"),
+        "Check again",
+        !online,
+        t,
+        |state, _| {
+            read_home_paths(state);
+        },
+    );
+    Some(Block::custom(
+        format!("{key}.fix.block"),
+        Stack::tight()
+            .key(format!("{key}.fix"))
+            .role("status")
+            .child(
+                words(title.clone(), Type::Label, t.text_tertiary)
+                    .key(format!("{key}.fix.title"))
+                    .label(title),
+            )
+            .children(rows)
+            .child(
+                Inline::loose().w_full().child(again).child(
+                    words(
+                        "A row clears as soon as its path works, whoever fixed it.",
+                        Type::Small,
+                        t.text_tertiary,
+                    )
+                    .key(format!("{key}.fix.hint"))
+                    .wrap()
+                    .shrink()
+                    .min_w(0.0),
+                ),
+            ),
+    ))
 }
 
 fn checks(
@@ -1677,6 +1807,9 @@ fn machine_row(
     let key = row_key(&row.id);
     let part = |name: &str| format!("{key}.{name}");
     let mut under = Vec::new();
+    if row.home {
+        under.extend(fix_list(state, &key, t));
+    }
     if let Some((blocks, moves)) = move_blocks(state, row, scale, t) {
         under.extend(blocks);
         if !moves.is_empty() {

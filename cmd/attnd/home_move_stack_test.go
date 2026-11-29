@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"os/exec"
 	"os/user"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -843,17 +845,20 @@ func applyDirectoryAutomation(t *testing.T, s *testworld.Stack, name, dir string
 }
 
 // notebookPathsHome is a home whose Chief is in session with its home and launch folder inside the Notebook, with
-// one automation that runs inside the Notebook and one that runs outside it.
+// one automation that runs inside the Notebook and one that runs outside it, and a Writer that launches in a clone
+// outside it.
 type notebookPathsHome struct {
 	home, outpost         *testworld.Stack
 	pair                  *testworld.OutpostPair
 	chief, chiefTerminal  string
 	chiefHome, launch     string
 	notes, site, outside  string
+	blog                  string
 	inNotebook, elsewhere int
 }
 
-func newNotebookPathsHome(t *testing.T) *notebookPathsHome {
+// newNotebookPathsHome builds the home after each of arm has armed pause points on it, before it starts.
+func newNotebookPathsHome(t *testing.T, arm ...func(home *testworld.Stack)) *notebookPathsHome {
 	cloud := testworld.StartCloud(t)
 	home, outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude)), testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	for _, s := range []*testworld.Stack{home, outpost} {
@@ -864,6 +869,9 @@ func newNotebookPathsHome(t *testing.T) *notebookPathsHome {
 	pair.SSH.Route("oldhome", home)
 	healthyMachine(t, home)
 	healthyMachine(t, outpost)
+	for _, armHome := range arm {
+		armHome(home)
+	}
 	pair.Start()
 	setPhoneAccess(t, pair.App, true)
 	testworld.Await(pair.App, protocol.EventPhonesUpdated, linkConnected)
@@ -889,6 +897,13 @@ func newNotebookPathsHome(t *testing.T) *notebookPathsHome {
 	requireStdout(t, home.Attn("settings", "set", "projects_directory", filepath.Join(notebook, "projects")))
 	h.inNotebook = applyDirectoryAutomation(t, home, "Site", h.site)
 	h.elsewhere = applyDirectoryAutomation(t, home, "Shop", h.outside)
+	h.blog = home.Path("blog")
+	gitRepo(t, h.blog)
+	if out, err := exec.Command("git", "-C", h.blog, "remote", "add", "origin", "https://github.com/alice/blog.git").CombinedOutput(); err != nil {
+		t.Fatalf("git remote add: %v: %s", err, out)
+	}
+	requireStdout(t, home.Attn("crew", "create", "writer", "--agent", "claude"))
+	requireStdout(t, home.Attn("crew", "set", "writer", "--cwd", h.blog))
 	awaitMachineNotebook(t, pair.App, pair.Host, protocol.OutpostNotebookStateInSync)
 	return h
 }
@@ -897,12 +912,15 @@ func newNotebookPathsHome(t *testing.T) *notebookPathsHome {
 func (h *notebookPathsHome) move(t *testing.T) string {
 	t.Helper()
 	move := homeMoveJSON(t, h.home, "move", "outpost", "--via", "oldhome")
-	if notebook := filepath.Dir(filepath.Dir(h.chiefHome)); move.Step != "committed" || move.Error != nil || len(move.Remaps) != 1 || move.Remaps[0].From != notebook {
+	home := slices.IndexFunc(move.Paths, func(p protocol.HomePath) bool {
+		return p.Field == "home_dir" && p.Path == h.chiefHome && p.State == "follows"
+	})
+	if move.Step != "committed" || move.Error != nil || home < 0 {
 		t.Fatalf("move: %s", describeMove(move))
 	}
 	h.home.AwaitStopped()
 	h.outpost.AwaitStopped()
-	return move.Remaps[0].To
+	return filepath.Dir(filepath.Dir(protocol.Deref(move.Paths[home].To)))
 }
 
 func (h *notebookPathsHome) requirePaths(t *testing.T, s *testworld.Stack, notebook string) {
@@ -967,6 +985,210 @@ func TestARolledBackHomeMoveGivesBackThePathsInTheNotebook(t *testing.T) {
 		t.Fatalf("the old home after the rollback: %+v", role(t, h.home))
 	}
 	h.requirePaths(t, h.home, filepath.Dir(filepath.Dir(h.chiefHome)))
+}
+
+// homePathRow is the path in paths that field names with the path as stored, or fails.
+func homePathRow(t *testing.T, paths []protocol.HomePath, field, path string) protocol.HomePath {
+	t.Helper()
+	at := slices.IndexFunc(paths, func(p protocol.HomePath) bool { return p.Field == field && p.Path == path })
+	if at < 0 {
+		t.Fatalf("no %s %s among %+v", field, path, paths)
+	}
+	return paths[at]
+}
+
+func TestAMoveChecksEveryPathAndTheNewHomeListsTheOnesItLacksUntilTheyAreFixed(t *testing.T) {
+	var checking *testworld.Pause
+	h := newNotebookPathsHome(t, func(home *testworld.Stack) { checking = home.PauseAt(pausepoint.HomeMoveChecking) })
+	home, outpost := h.home, h.outpost
+	moving := make(chan testworld.Result, 1)
+	go func() { moving <- home.Attn("home", "move", "outpost", "--via", "oldhome", "--json") }()
+	checking.Await()
+	if err := os.RemoveAll(h.blog); err != nil {
+		t.Fatal(err)
+	}
+	checking.Release()
+	moved := <-moving
+	var move protocol.HomeMove
+	if err := json.Unmarshal([]byte(moved.Stdout), &move); err != nil || move.Step != "committed" || move.Error != nil {
+		t.Fatalf("move: %+v (%v)", moved, err)
+	}
+	notebook := filepath.Dir(filepath.Dir(h.chiefHome))
+	chiefHome := homePathRow(t, move.Paths, "home_dir", h.chiefHome)
+	copied := filepath.Dir(filepath.Dir(protocol.Deref(chiefHome.To)))
+	want := protocol.HomePath{Record: "crew", ID: "writer", Name: "writer", Field: "cwd", Path: h.blog, State: "missing",
+		Remote: protocol.Ptr("github.com/alice/blog"), Effect: "writer can't start.", Fix: "attn crew set writer --cwd <folder>"}
+
+	t.Run("the check answers each path: inside the Notebook it follows to the copy, one the target has stays, and the clone only this machine had is missing with its remote", func(t *testing.T) {
+		if chiefHome.Record != "crew" || chiefHome.State != "follows" || copied == notebook || protocol.Deref(chiefHome.To) != filepath.Join(copied, "crew", filepath.Base(h.chiefHome)) {
+			t.Errorf("the Chief's home in the Notebook: %+v", chiefHome)
+		}
+		if shop := homePathRow(t, move.Paths, "location.path", h.outside); shop.Record != "automation" || shop.Name != "Shop" || shop.State != "same" || shop.To != nil ||
+			shop.Fix != "attn automation set "+strconv.Itoa(h.elsewhere)+" --path location.path=<folder>" || shop.Effect != "Shop's runs fail." {
+			t.Errorf("the Shop automation outside the Notebook: %+v", shop)
+		}
+		if got := homePathRow(t, move.Paths, "cwd", h.blog); !reflect.DeepEqual(got, want) {
+			t.Errorf("the Writer's clone:\n got %+v\nwant %+v", got, want)
+		}
+		for _, path := range move.Paths {
+			if path.State == "missing" && path.Path != h.blog {
+				t.Errorf("missing on the target, though it is there: %+v", path)
+			}
+		}
+	})
+
+	home.AwaitStopped()
+	outpost.AwaitStopped()
+	home.Start()
+	outpost.Start()
+	app := outpost.App()
+	awaitConnected(t, app, role(t, home).MachineID)
+
+	t.Run("after the move the new home's app and attn home paths list only the missing path, with the fields the check gave it", func(t *testing.T) {
+		var listed protocol.HomePathsResult
+		outpost.Attn("home", "paths", "--json").JSON(t, &listed)
+		asked := testworld.Request(app, protocol.HomePathsMessage{Cmd: protocol.CmdHomePaths, RequestID: protocol.Ptr("open")},
+			protocol.EventHomePathsResult, func(m protocol.HomePathsResultMessage) bool { return protocol.Deref(m.RequestID) == "open" })
+		for reader, paths := range map[string][]protocol.HomePath{"attn home paths": listed.Paths, "home_paths": asked.Paths} {
+			if !reflect.DeepEqual(paths, []protocol.HomePath{want}) {
+				t.Errorf("%s:\n got %+v\nwant %+v", reader, paths, []protocol.HomePath{want})
+			}
+		}
+		requireStdout(t, outpost.Attn("home", "paths"), "writer · cwd  "+h.blog+"  (github.com/alice/blog)", "writer can't start.", "fix: attn crew set writer --cwd <folder>")
+	})
+
+	t.Run("pointing the member at a folder the new home has clears the row at once", func(t *testing.T) {
+		mark := len(app.Log())
+		requireStdout(t, outpost.Attn("crew", "set", "writer", "--cwd", h.outside))
+		testworld.AwaitSince(app, mark, protocol.EventHomePathsResult, func(m protocol.HomePathsResultMessage) bool { return m.RequestID == nil && len(m.Paths) == 0 })
+		requireStdout(t, outpost.Attn("home", "paths"), "every path the home's records name exists on this machine")
+	})
+
+	t.Run("attn home paths in another profile leaves out the records that profile can't see", func(t *testing.T) {
+		created := testworld.Request(app, protocol.ProfileCreateMessage{Cmd: protocol.CmdProfileCreate, RequestID: "side", Name: "Side"}, protocol.EventProfileActionResult, func(r protocol.ProfileActionResultMessage) bool { return r.RequestID == "side" })
+		if !created.Success {
+			t.Fatalf("create Side: %+v", created)
+		}
+		if err := os.RemoveAll(h.outside); err != nil {
+			t.Fatal(err)
+		}
+		var listed protocol.HomePathsResult
+		outpost.Attn("home", "paths", "--json", "--profile", "Default").JSON(t, &listed)
+		if len(listed.Paths) == 0 {
+			t.Error("Default lists no paths, though its members' and its automation's folder is gone")
+		}
+		outpost.Attn("home", "paths", "--json", "--profile", "Side").JSON(t, &listed)
+		if len(listed.Paths) != 0 {
+			t.Errorf("Side sees the Default profile's paths: %+v", listed.Paths)
+		}
+	})
+}
+
+func TestEachPathTheHomeListsIsFixedOnItsOwnWhileTheOthersStayMissing(t *testing.T) {
+	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
+	s.Start()
+	app := s.App()
+	clone := func(dir, repo string) string {
+		gitRepo(t, dir)
+		if out, err := exec.Command("git", "-C", dir, "remote", "add", "origin", "https://github.com/alice/"+repo+".git").CombinedOutput(); err != nil {
+			t.Fatalf("git remote add: %v: %s", err, out)
+		}
+		return dir
+	}
+	notes, specs := s.Path("notes"), s.Path("specs")
+	for _, dir := range []string{notes, specs} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	api, web := clone(s.Path("api"), "api"), clone(s.Path("web"), "web")
+	requireStdout(t, s.Attn("crew", "create", "reader", "--agent", "claude"))
+	requireStdout(t, s.Attn("crew", "set", "reader", "--awareness-dir", notes, "--awareness-dir", specs))
+	spec := s.Path("review.yaml")
+	raw := fmt.Sprintf("api_version: attn.dev/automations/v1alpha1\nname: Review\ntrigger: {type: manual}\nprompt: Review.\nlaunch: {driver: claude}\nlocation:\n  type: repository_worktree\n  repository_sources:\n    default: {type: managed_cache}\n    overrides:\n      github.com/alice/api: {type: local_clone, path: %q}\n      github.com/alice/web: {type: local_clone, path: %q}\n", api, web)
+	if err := os.WriteFile(spec, []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var applied protocol.AutomationDefinitionSummary
+	s.Attn("automation", "apply", "--file", spec).JSON(t, &applied)
+	review := strconv.Itoa(applied.ID)
+	for _, dir := range []string{notes, specs, api, web} {
+		if err := os.RemoveAll(dir); err != nil {
+			t.Fatal(err)
+		}
+	}
+	listed := func() map[string]protocol.HomePath {
+		var result protocol.HomePathsResult
+		s.Attn("home", "paths", "--json").JSON(t, &result)
+		rows := map[string]protocol.HomePath{}
+		for _, row := range result.Paths {
+			rows[row.Record+" "+row.Field] = row
+		}
+		return rows
+	}
+	choose := func(record, id, field, path string) protocol.HomePathSetResultMessage {
+		return testworld.Request(app, protocol.HomePathSetMessage{Cmd: protocol.CmdHomePathSet, RequestID: field, Record: record, ID: id, Field: field, Path: path},
+			protocol.EventHomePathSetResult, func(m protocol.HomePathSetResultMessage) bool { return m.RequestID == field })
+	}
+	apiField, webField := "repository_sources.overrides.github.com/alice/api.path", "repository_sources.overrides.github.com/alice/web.path"
+	if rows := listed(); len(rows) != 4 {
+		t.Fatalf("the home lists %+v, want the reader's two context folders and the review's two clones", rows)
+	}
+
+	t.Run("a member's context folder is fixed by the command its row prints, while the member's other one is still missing", func(t *testing.T) {
+		row := listed()["crew awareness_dirs[0]"]
+		moved := s.Path("notes-here")
+		if err := os.MkdirAll(moved, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		requireStdout(t, s.Attn(strings.Fields(strings.Replace(strings.TrimPrefix(row.Fix, "attn "), "<folder>", moved, 1))...))
+		rows := listed()
+		if _, still := rows["crew awareness_dirs[0]"]; still {
+			t.Errorf("after %q the home still lists %+v", row.Fix, rows)
+		}
+		if _, gone := rows["crew awareness_dirs[1]"]; !gone {
+			t.Errorf("the reader's other context folder left the list though it is still missing: %+v", rows)
+		}
+	})
+
+	t.Run("Choose folder… fixes the member's other context folder", func(t *testing.T) {
+		moved := s.Path("specs-here")
+		if err := os.MkdirAll(moved, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if result := choose("crew", "reader", "awareness_dirs[1]", moved); !result.Success {
+			t.Fatalf("home_path_set: %+v", result)
+		}
+		if result := choose("crew", "reader", "awareness_dirs[5]", moved); result.Success || !strings.Contains(protocol.Deref(result.Error), "no context folder awareness_dirs[5]") {
+			t.Errorf("a context folder the member doesn't have: %+v", result)
+		}
+		for key := range listed() {
+			if strings.HasPrefix(key, "crew ") {
+				t.Errorf("the reader's folders are fixed, yet the home lists %s", key)
+			}
+		}
+	})
+
+	t.Run("an automation's clone is fixed with automation set --path, and Choose folder… fixes its other one", func(t *testing.T) {
+		requireStdout(t, s.Attn("automation", "set", review, "--path", apiField+"="+clone(s.Path("api-here"), "api")))
+		rows := listed()
+		if _, still := rows["automation "+apiField]; still {
+			t.Errorf("after automation set --path the home still lists %+v", rows)
+		}
+		if _, gone := rows["automation "+webField]; !gone {
+			t.Errorf("the review's other clone left the list though it is still missing: %+v", rows)
+		}
+		if result := choose("automation", review, webField, clone(s.Path("web-here"), "web")); !result.Success {
+			t.Fatalf("home_path_set: %+v", result)
+		}
+		if rows := listed(); len(rows) != 0 {
+			t.Errorf("every path is fixed, yet the home lists %+v", rows)
+		}
+		refused := s.Attn("automation", "set", review, "--path", "location.folder="+s.Path("api-here"))
+		if refused.Code == 0 || !strings.Contains(refused.Stderr, "location.path") {
+			t.Errorf("a field the automation has no path at: %+v", refused)
+		}
+	})
 }
 
 func refusedChecks(move protocol.HomeMove) map[string]string {

@@ -99,6 +99,8 @@ var Placements = map[string][]Placement{
 	"home_move":                      {Placement{LocatorHome, ""}},
 	"home_move_rollback":             {Placement{LocatorHere, ""}},
 	"home_move_status":               {Placement{LocatorHere, ""}},
+	"home_path_set":                  {Placement{LocatorHome, ""}},
+	"home_paths":                     {Placement{LocatorHome, ""}},
 	"home_update_notice":             {Placement{LocatorMachine, "host"}},
 	"hook_compaction":                {Placement{LocatorHere, ""}},
 	"hook_notification":              {Placement{LocatorHere, ""}},
@@ -1135,6 +1137,30 @@ func (m HomeMoveStatusMessage) Placement() Placement {
 }
 
 func (m HomeMoveStatusMessage) Locate() string {
+	return ""
+}
+
+func (HomePathSetMessage) CommandName() string {
+	return "home_path_set"
+}
+
+func (m HomePathSetMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m HomePathSetMessage) Locate() string {
+	return ""
+}
+
+func (HomePathsMessage) CommandName() string {
+	return "home_paths"
+}
+
+func (m HomePathsMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m HomePathsMessage) Locate() string {
 	return ""
 }
 

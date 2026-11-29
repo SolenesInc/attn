@@ -44,6 +44,7 @@ func (d *Daemon) commandLayer() *command.Layer {
 			d.prCommands(),
 			d.automationCommands(),
 			d.settingsCommands(),
+			d.homePathsCommands(),
 			d.catalogCommands,
 		} {
 			maps.Copy(handlers, family)

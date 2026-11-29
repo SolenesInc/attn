@@ -22,6 +22,12 @@ pub(crate) enum FolderFor {
     EditorRoot {
         tile: String,
     },
+    /// A path of the home's records that doesn't exist on its machine, saved through its record.
+    HomePath {
+        record: String,
+        id: String,
+        field: String,
+    },
 }
 
 impl FolderFor {
@@ -32,6 +38,7 @@ impl FolderFor {
             FolderFor::ChiefNotebook { .. } => "Choose the Notebook folder",
             FolderFor::AutomationDirectory => "Choose a folder",
             FolderFor::EditorRoot { .. } => "Choose editor root",
+            FolderFor::HomePath { .. } => "Choose a folder",
         }
     }
 }
@@ -87,6 +94,9 @@ pub(crate) fn answered(state: &mut State, purpose: FolderFor, folder: Option<Str
         }
         FolderFor::EditorRoot { tile } => {
             crate::notebook::switch_root(state, &tile, Some(folder), tx);
+        }
+        FolderFor::HomePath { record, id, field } => {
+            crate::settings::machines::path_chosen(state, (record, id, field), folder, tx);
         }
         FolderFor::ChiefNotebook { .. } => {}
     }
