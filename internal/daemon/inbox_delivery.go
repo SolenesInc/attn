@@ -296,11 +296,19 @@ func (d *Daemon) deliverMailboxLocked(a who.Address, wake *mailboxWake) (inbox.R
 		}
 		return receipt, nil
 	}
+	if seedID, seedMail := a.TenderOf(); seedMail {
+		waking, held, err := d.seedMailWake(a, seedID)
+		if err != nil || held != "" {
+			receipt.Detail = held
+			return receipt, err
+		}
+		if memberID != "" {
+			return d.startMemberForMailLocked(a, wake, memberID, attempt, now)
+		}
+		return d.resumeWaitingTenderLocked(a, waking, wake, now)
+	}
 	if memberID != "" {
 		return d.startMemberForMailLocked(a, wake, memberID, attempt, now)
-	}
-	if seedID, seed := a.TenderOf(); seed {
-		return d.resumeWaitingTenderLocked(a, seedID, wake, now)
 	}
 	receipt.Detail = "queued (recipient is gone; waits for it to return)"
 	return receipt, nil

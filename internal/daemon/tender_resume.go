@@ -157,30 +157,40 @@ func (d *Daemon) firstUnreadWake(a who.Address, seed garden.Seed, wait store.See
 	return nil, nil
 }
 
-func (d *Daemon) resumeWaitingTenderLocked(a who.Address, seedID string, wake *mailboxWake, now time.Time) (inbox.Receipt, error) {
+type seedMailWaking struct {
+	seed garden.Seed
+	wait *store.SeedWait
+	by   *store.InboxDelivery
+}
+
+func (d *Daemon) seedMailWake(a who.Address, seedID string) (waking seedMailWaking, held string, err error) {
+	waking.seed, _, err = d.readSeed(seedID)
+	if err != nil {
+		return waking, "", err
+	}
+	waking.wait, err = d.seedWait(waking.seed)
+	if err != nil || waking.wait == nil {
+		return waking, "", err
+	}
+	waking.by, err = d.firstUnreadWake(a, waking.seed, *waking.wait)
+	if err != nil {
+		return waking, "", err
+	}
+	if waking.by == nil {
+		return waking, fmt.Sprintf("queued: nothing in %s's mailbox ends its wait, so the mail waits there until its tender wakes", seedID), nil
+	}
+	return waking, "", nil
+}
+
+func (d *Daemon) resumeWaitingTenderLocked(a who.Address, waking seedMailWaking, wake *mailboxWake, now time.Time) (inbox.Receipt, error) {
 	receipt := inbox.Receipt{Detail: "queued (seed has no reachable tender; waits for its next tender)"}
-	seed, _, err := d.readSeed(seedID)
-	if err != nil {
-		return receipt, err
-	}
-	wait, err := d.seedWait(seed)
-	if err != nil {
-		return receipt, err
-	}
+	seed, wait, resuming := waking.seed, waking.wait, waking.by
 	sessionID, session := seed.Tender.Session()
 	if !session || wait == nil {
 		return receipt, nil
 	}
 	if !d.tenderResumeOn(seed.ProfileID) {
 		receipt.Detail = fmt.Sprintf("queued: %s waits, and garden.tender_resume=off resumes no closed tender", seed.ID)
-		return receipt, nil
-	}
-	resuming, err := d.firstUnreadWake(a, seed, *wait)
-	if err != nil {
-		return receipt, err
-	}
-	if resuming == nil {
-		receipt.Detail = fmt.Sprintf("queued: nothing in %s's mailbox ends its wait, so the mail waits there until its tender wakes", seed.ID)
 		return receipt, nil
 	}
 	waitForOutpost := func() (inbox.Receipt, error) {
@@ -205,7 +215,7 @@ func (d *Daemon) resumeWaitingTenderLocked(a who.Address, seedID string, wake *m
 	bell.opening = &inboxOpening{address: a, tenderResume: newTenderResume(sessionID, seed, wait, channel)}
 	var outcome *seedResumeOutcome
 	var count int
-	err = d.worktreeMaintenance.ProtectFromAutomaticCleanup(context.Background(), func(protection foregroundCleanupProtection) error {
+	err := d.worktreeMaintenance.ProtectFromAutomaticCleanup(context.Background(), func(protection foregroundCleanupProtection) error {
 		continuation := d.continuationOnItsMachine(seed)
 		if continuation != nil && continuation.OutpostLost {
 			d.logf("tender resume: seed %s waits for its tender's outpost: %s", seed.ID, continuation.ResumeReason)

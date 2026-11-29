@@ -720,6 +720,86 @@ func TestNewsAboutACrewMembersWaitingSeedWakesItOnceWithItsNote(t *testing.T) {
 	})
 }
 
+func TestAGrandchildsHarvestLeavesAWaitingCrewMemberAsleepUntilNewsAboutAChildWakesIt(t *testing.T) {
+	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+		cli, plot, first := crewMemberTending(t, w)
+		child, err := cli.SeedPlant("sender", "Re-verify the fix", "", plot, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		grandchild, err := cli.SeedPlant("sender", "Check the second target", "", child.ID, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := cli.SeedPlant("sender", "Check the third target", "", child.ID, ""); err != nil {
+			t.Fatal(err)
+		}
+		w.advance(0)
+		readInbox(t, cli, string(first), 0)
+		memberWaits(t, cli, plot, first)
+		if _, err := cli.CrewHandoff(first, "Sleep until seed mail", false); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+
+		lifeMove(t, cli, "sender", grandchild.ID, "tend", "", "")
+		lifeMove(t, cli, "sender", grandchild.ID, "harvest", "Holds", "")
+		w.advance(time.Minute)
+		if bound := crewRosterMember(t, cli, "trellis").BindingSession; bound != nil {
+			t.Fatalf("a grandchild's harvest started the waiting member in %s", *bound)
+		}
+		if !waitOpen(lifeShow(t, cli, plot).Seed) {
+			t.Fatalf("a grandchild's harvest ended the wait of %s", plot)
+		}
+
+		gardenNudgeNote(t, cli, "sender", child.ID, "Started the re-verification", true)
+		w.advance(time.Minute)
+		day := protocol.Deref(crewRosterMember(t, cli, "trellis").BindingSession)
+		if day == "" || day == first {
+			t.Fatalf("after news about the child %s the member is bound to %q, want a new day (first was %s)", child.ID, day, first)
+		}
+		woken := w.bootBubbleClaude(t, string(day))
+		woken.reply("Ready. <!-- attn:state=idle -->")
+		if woken.promptsContaining(waitNote) != 1 {
+			t.Fatalf("the woken member took %q, want the wait note of %s once", woken.prompts(), plot)
+		}
+		read := inboxContents(seedMail(t, cli, string(day), plot))
+		for _, news := range []string{grandchild.ID + " moved: harvested", child.ID + " moved: note.added"} {
+			if !strings.Contains(read, news) {
+				t.Errorf("the woken member read %q, want %q", read, news)
+			}
+		}
+		endedBy(t, cli, plot, protocol.SeedWaitEndCauseNews, true)
+	})
+}
+
+func TestUnderTenderResumeOffAWakeStillStartsAWaitingCrewMember(t *testing.T) {
+	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+		cli, seed, first := waitingCrewMember(t, w)
+		if _, err := cli.CrewHandoff(first, "Sleep until seed mail", false); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+
+		setSetting(t, w.App(), "garden.tender_resume", "off")
+		gardenNudgeNote(t, cli, "sender", seed, "Build is red on main", true)
+		w.advance(time.Minute)
+		day := protocol.Deref(crewRosterMember(t, cli, "trellis").BindingSession)
+		if day == "" || day == first {
+			t.Fatalf("after news about %s under off the member is bound to %q, want a new day (first was %s)", seed, day, first)
+		}
+		woken := w.bootBubbleClaude(t, string(day))
+		woken.reply("Ready. <!-- attn:state=idle -->")
+		if woken.promptsContaining(waitNote) != 1 {
+			t.Fatalf("the member started under off took %q, want the wait note of %s once", woken.prompts(), seed)
+		}
+		if read := inboxContents(seedMail(t, cli, string(day), seed)); !strings.Contains(read, seed+" moved: note.added") {
+			t.Fatalf("the member started under off read %q, want the note on %s", read, seed)
+		}
+		endedBy(t, cli, seed, protocol.SeedWaitEndCauseNews, true)
+	})
+}
+
 func TestACrewMemberStillOpenAfterItsWaitHearsNewsButNotItsOwnMoves(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		cli, seed, first := waitingCrewMember(t, w)
