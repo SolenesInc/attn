@@ -770,6 +770,13 @@ func (d *Daemon) handleDesktopSetSplitRatio(client *wsClient, msg *protocol.Desk
 	})
 }
 
+func (d *Daemon) handleDesktopMoveInStack(client *wsClient, msg *protocol.DesktopMoveInStackMessage) {
+	d.runProfileAction(client, msg.Cmd, msg.RequestID, func() (profileActionOutcome, error) {
+		desktop, err := d.store.MoveLeafInStack(msg.DesktopID, msg.LeafID, msg.Down)
+		return d.desktopChanged(desktop), err
+	})
+}
+
 func (d *Daemon) handleDesktopSetWantedCols(client *wsClient, msg *protocol.DesktopSetWantedColsMessage) {
 	d.runProfileAction(client, msg.Cmd, msg.RequestID, func() (profileActionOutcome, error) {
 		desktop, err := d.store.SetDesktopWantedWidth(msg.DesktopID, msg.LeafID, layouttree.WantedWidth{WantedCols: int(msg.Cols), WantedAreaCols: int(msg.AreaCols)})

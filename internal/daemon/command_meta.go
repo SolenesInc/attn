@@ -203,6 +203,7 @@ var CommandMeta = map[string]CommandMetadata{
 	protocol.CmdDesktopRemoveLeaf:          commandMetadata(false, true),
 	protocol.CmdDesktopCloseTile:           commandMetadata(true, true),
 	protocol.CmdDesktopSetSplitRatio:       commandMetadata(false, true),
+	protocol.CmdDesktopMoveInStack:         commandMetadata(false, true),
 	protocol.CmdDesktopSetWantedCols:       commandMetadata(false, true),
 	protocol.CmdDesktopSetNarrowestCols:    commandMetadata(false, true),
 	protocol.CmdDesktopPopOutLeaf:          commandMetadata(false, true),

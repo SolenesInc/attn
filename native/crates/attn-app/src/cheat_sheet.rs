@@ -187,6 +187,7 @@ const SECTIONS: &[Section] = &[
             noted("Arrange tiles", &[Of(Action::ArrangeToggle)], |_| {
                 "Plain keys arrange the active tile; the walk keys choose another.".into()
             }),
+            line("Move in the stack", &[Typed("arrange.move", &["↑", "↓"])]),
             line("Equalize the stack", &[Typed("arrange.equalize", &["0"])]),
             line("Done", &[Typed("arrange.done", &["Esc"])]),
         ],

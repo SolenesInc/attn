@@ -243,3 +243,78 @@ func renamedSubtreeToAvoid(target, node Node, conflictSuffix string, leaves *[]M
 	node.Children = children
 	return node
 }
+
+type stacked struct {
+	node   Node
+	height float64
+}
+
+// MoveInStack trades leafID's place with the tile above it, or below it when down, in its
+// column. Every tile keeps its height: the column's splits are laid again as one chain, with
+// the column's split ids, automatic while none of them was set by hand and locked to each
+// height otherwise. The column's wanted width stays on whichever tile ends up first.
+func MoveInStack(tree Node, leafID string, down bool) (Node, bool) {
+	at, ok := ColumnOf(tree, leafID)
+	if !ok {
+		return tree, false
+	}
+	column := Columns(tree)[at]
+	var items []stacked
+	var ids []string
+	locked := false
+	stackOf(column, 1, &items, &ids, &locked)
+	from := slices.IndexFunc(items, func(s stacked) bool { return HasLeaf(s.node, leafID) })
+	to := from - 1
+	if down {
+		to = from + 1
+	}
+	if to < 0 || to >= len(items) {
+		return tree, false
+	}
+	wanted := columnWantedWidth(tree, leafID)
+	items[from], items[to] = items[to], items[from]
+	restacked := restack(items, ids, locked)
+	next, _ := rewriteFirst(tree, func(candidate Node) (Node, bool) {
+		if candidate.Type != "split" || candidate.SplitID != column.SplitID {
+			return candidate, false
+		}
+		return restacked, true
+	})
+	next, _ = SetWantedWidth(next, leafID, wanted)
+	return Rebalance(next), true
+}
+
+func stackOf(node Node, height float64, items *[]stacked, ids *[]string, locked *bool) {
+	if node.Type != "split" || node.Direction != DirectionHorizontal || len(node.Children) < 2 {
+		*items = append(*items, stacked{node: node, height: height})
+		return
+	}
+	*ids = append(*ids, node.SplitID)
+	*locked = *locked || node.RatioLocked
+	ratio := ratioOrDefault(node.Ratio)
+	stackOf(node.Children[0], height*ratio, items, ids, locked)
+	stackOf(node.Children[1], height*(1-ratio), items, ids, locked)
+}
+
+func restack(items []stacked, ids []string, locked bool) Node {
+	if len(items) == 1 {
+		return items[0].node
+	}
+	total := 0.0
+	for _, item := range items {
+		total += item.height
+	}
+	split := Node{
+		Type:      "split",
+		SplitID:   ids[0],
+		Direction: DirectionHorizontal,
+		Ratio:     items[0].height / total,
+		RatioMode: RatioModeAutomatic,
+		Children:  []Node{items[0].node, restack(items[1:], ids[1:], locked)},
+	}
+	if locked {
+		split.RatioLocked = true
+		split.RatioMode = RatioModePreferred
+	}
+	return split
+}

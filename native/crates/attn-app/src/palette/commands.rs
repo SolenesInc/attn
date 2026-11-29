@@ -557,6 +557,18 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
         )
         .describe("Arrange the active tile with plain keys until Esc")
         .shortcut(Some(Action::ArrangeToggle)),
+        Command::new(
+            "tile-move-up-in-stack",
+            "Move tile up in stack",
+            &["stack", "move", "up", "order", "arrange"],
+            Action::MoveInStack { down: false },
+        ),
+        Command::new(
+            "tile-move-down-in-stack",
+            "Move tile down in stack",
+            &["stack", "move", "down", "order", "arrange"],
+            Action::MoveInStack { down: true },
+        ),
     ]);
     commands.extend(
         facts
@@ -1143,6 +1155,8 @@ fn icon_of(id: &str) -> Option<Icon> {
         | "shelf-send-to-shelf"
         | "shelf-equalize-stack"
         | "arrange-tiles"
+        | "tile-move-up-in-stack"
+        | "tile-move-down-in-stack"
         | "shelf-clear-dragged-widths"
         | "settings"
         | "customize-shortcuts"

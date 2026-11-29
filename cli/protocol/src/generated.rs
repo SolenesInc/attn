@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "9ec36a679876";
+pub const PROTOCOL_VERSION: &str = "537a7d4033fd";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -3892,6 +3892,24 @@ impl DesktopDockTileMessage {
     }
 }
 pub type DesktopKind = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct DesktopMoveInStackMessage {
+    pub cmd: String,
+    pub desktop_id: String,
+    pub down: bool,
+    pub leaf_id: String,
+    pub request_id: String,
+}
+
+impl DesktopMoveInStackMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "desktop_move_in_stack".to_string(),
+            ..Self::default()
+        }
+    }
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DesktopMoveLeafMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -3974,6 +3974,16 @@ model DesktopSetSplitRatioMessage {
   ratio: float64;               // 0 clears a ratio set by hand: the split shares its column again
 }
 
+// Trades leaf_id's place with the tile above it in its column, or below it when
+// down. Every tile in the column keeps its height. Refused when no tile is there.
+model DesktopMoveInStackMessage {
+  cmd: "desktop_move_in_stack";
+  request_id: string;
+  desktop_id: string;
+  leaf_id: string;
+  down: boolean;
+}
+
 // Sets the wanted width of leaf_id's column. The width applies only while the
 // tile area is at least area_cols wide, the area it was set at. An area_cols of
 // 0 applies it wherever it fits the area.

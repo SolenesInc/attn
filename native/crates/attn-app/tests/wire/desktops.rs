@@ -4580,3 +4580,88 @@ fn a_popped_tile_hides_while_the_home_is_unreachable_and_returns_when_it_answers
     assert!(back.shown, "{back:?}");
     assert_eq!(back.frame, frame(OUT));
 }
+
+fn moves_in_stack(world: &World) -> Vec<(String, bool)> {
+    sent(world, "desktop_move_in_stack")
+        .into_iter()
+        .map(|m| (m["leaf_id"].as_str().unwrap().to_owned(), m["down"] == true))
+        .collect()
+}
+
+#[test]
+fn the_arrow_keys_in_arrange_mode_move_the_tile_within_its_stack_and_it_keeps_the_keyboard() {
+    let tree = below(pane("a"), below(pane("b"), pane("c")));
+    let mut world = start(vec![desktop(1, "b", Some(tree))]);
+    press(&mut world, Action::ArrangeToggle);
+
+    world.gesture(|app| app.press("down"));
+    world.gesture(|app| app.press("up"));
+
+    assert_eq!(
+        moves_in_stack(&world),
+        [("b".to_owned(), true), ("b".to_owned(), false)]
+    );
+    assert!(arranging(&world), "the mode stays on");
+    assert!(sent(&world, "desktop_show_leaf").is_empty());
+    world.gesture(|app| app.press("escape"));
+    world.gesture(|app| app.type_text("x"));
+    assert_eq!(typed(&world, "r-b"), ["x"]);
+}
+
+#[test]
+fn the_palette_moves_the_active_tile_up_and_down_its_stack() {
+    let tree = below(pane("a"), below(pane("b"), pane("c")));
+    let mut world = start(vec![desktop(1, "b", Some(tree))]);
+    world.daemon.on("get_command_usage", |r| {
+        super::palette::history(r, Vec::new())
+    });
+
+    super::palette::run_command(&mut world, "move tile down in stack");
+    super::palette::run_command(&mut world, "move tile up in stack");
+
+    assert_eq!(
+        moves_in_stack(&world),
+        [("b".to_owned(), true), ("b".to_owned(), false)]
+    );
+}
+
+#[test]
+fn a_move_past_the_stacks_end_or_out_of_a_lone_tile_nudges_the_tile_and_sends_nothing() {
+    let stack = || below(pane("a"), below(pane("b"), pane("c")));
+    for (tree, active, key, dy) in [
+        (stack(), "a", "up", -6.0),
+        (stack(), "c", "down", 6.0),
+        (row([stack(), pane("d")]), "d", "up", -6.0),
+        (row([stack(), pane("d")]), "d", "down", 6.0),
+    ] {
+        let mut world = start(vec![desktop(1, active, Some(tree))]);
+        let tile = Target::key(format!("tile.{active}"));
+        let y = |w: &World| w.screen().bounds(tile.clone()).unwrap()[1];
+        let rest = y(&world);
+        press(&mut world, Action::ArrangeToggle);
+
+        world.gesture(|app| app.press(key));
+
+        assert_eq!(y(&world) - rest, dy, "{active} nudges {key}");
+        world.advance(std::time::Duration::from_millis(400));
+        assert_eq!(y(&world), rest, "{active} comes back");
+        assert!(world.runtime_is_at_rest());
+        assert!(moves_in_stack(&world).is_empty());
+        assert!(arranging(&world));
+    }
+}
+
+#[test]
+fn with_reduced_motion_a_move_with_nowhere_to_go_leaves_the_tile_still() {
+    let tree = below(pane("a"), pane("b"));
+    let mut world = start(vec![desktop(1, "a", Some(tree))]);
+    world.reduce_motion();
+    let y = |w: &World| w.screen().bounds(Target::key("tile.a")).unwrap()[1];
+    let rest = y(&world);
+    press(&mut world, Action::ArrangeToggle);
+
+    world.gesture(|app| app.press("up"));
+
+    assert_eq!(y(&world), rest);
+    assert!(moves_in_stack(&world).is_empty());
+}

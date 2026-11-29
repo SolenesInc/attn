@@ -40,6 +40,9 @@ macro_rules! actions {
             GoToDesktop { desktop: String },
             /// Move the active tile and its delegates to a desktop.
             MoveWithDelegates { desktop: String },
+            /// Trade the active tile's place with its neighbour in its stack: Arrange mode's
+            /// arrows hold its keys.
+            MoveInStack { down: bool },
             /// Choose a desktop to move a tile to, in the palette.
             MoveToDesktop { desktop: String, leaf: String },
             SwitchToProfile { profile: String },
@@ -141,6 +144,7 @@ macro_rules! actions {
                     Action::OpenTile { .. } => "tile.open",
                     Action::GoToDesktop { .. } => "desktop.goTo",
                     Action::MoveWithDelegates { .. } => "desktop.moveWithDelegates",
+                    Action::MoveInStack { .. } => "tile.moveInStack",
                     Action::MoveToDesktop { .. } => "desktop.moveTo",
                     Action::SwitchToProfile { .. } => "profile.switchTo",
                     Action::RenameSession { .. } => "session.rename",
@@ -196,6 +200,8 @@ macro_rules! actions {
                     Action::OpenTile { .. } => "Go to a tile",
                     Action::GoToDesktop { .. } => "Go to a desktop",
                     Action::MoveWithDelegates { .. } => "Move with delegates to a desktop",
+                    Action::MoveInStack { down: false } => "Move tile up in stack",
+                    Action::MoveInStack { down: true } => "Move tile down in stack",
                     Action::MoveToDesktop { .. } => "Move to desktop…",
                     Action::SwitchToProfile { .. } => "Switch to a profile",
                     Action::RenameSession { .. } => "Rename an agent",

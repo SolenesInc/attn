@@ -4561,6 +4561,23 @@ type DesktopKind string
 const DesktopKindDesktop DesktopKind = "desktop"
 const DesktopKindHome DesktopKind = "home"
 
+type DesktopMoveInStackMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// DesktopID corresponds to the JSON schema field "desktop_id".
+	DesktopID string `json:"desktop_id"`
+
+	// Down corresponds to the JSON schema field "down".
+	Down bool `json:"down"`
+
+	// LeafID corresponds to the JSON schema field "leaf_id".
+	LeafID string `json:"leaf_id"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
 type DesktopMoveLeafMessage struct {
 	// Activate corresponds to the JSON schema field "activate".
 	Activate *bool `json:"activate,omitempty,omitzero"`

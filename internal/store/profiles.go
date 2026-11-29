@@ -1496,6 +1496,23 @@ func (s *Store) SetDesktopSplitRatio(desktopID, splitID string, ratio float64) (
 	})
 }
 
+// MoveLeafInStack trades leafID's place with its neighbour above or below in its column,
+// keeping every tile's height.
+func (s *Store) MoveLeafInStack(desktopID, leafID string, down bool) (profiles.Desktop, error) {
+	return s.EditDesktopArrangement(desktopID, func(desktop profiles.Desktop) (profiles.Desktop, error) {
+		next, ok := layouttree.MoveInStack(desktop.Tree, leafID, down)
+		if !ok {
+			neighbour := "above"
+			if down {
+				neighbour = "below"
+			}
+			return desktop, profiles.Errorf(profiles.CodeInvalid, "leaf %q has no tile %s it in its stack on desktop %s", leafID, neighbour, desktopID)
+		}
+		desktop.Tree = next
+		return desktop, nil
+	})
+}
+
 func (r LeafMoveRequest) rowMove() layouttree.RowMove {
 	return layouttree.RowMove{
 		LeafID:      r.LeafID,

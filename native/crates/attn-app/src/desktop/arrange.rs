@@ -2,16 +2,19 @@
 //! tile shows a dashed outline, the others dim, and a hint bar lists the keys, until Esc,
 //! Return, the chord again, a click on a terminal, another desktop or another window ends it.
 
+use attn_protocol::DesktopMoveInStackMessage;
 use attn_ui::Tokens;
 use attn_ui::blocks::{Foot, Inline, at_foot};
 use attn_ui::system::{Type, keys_hint, words};
 use rune::{El, Key, KeyEvent, Tx};
 
+use super::layout::{self, Toward};
 use crate::State;
+use crate::requests::Refused;
 use crate::shell::{Layer, View, Window};
 
 /// The keys the hint bar lists, each with what it does.
-const HINTS: &[(&str, &str)] = &[("0", "even"), ("esc", "done")];
+const HINTS: &[(&[&str], &str)] = &[(&["↑", "↓"], "move"), (&["0"], "even"), (&["esc"], "done")];
 
 /// Whether Arrange mode is on in this window: its layer is the window's, over the desktop it
 /// started on, which the window still shows.
@@ -71,10 +74,49 @@ pub(crate) fn key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Escape | Key::Enter => {
             end(&mut state.window);
         }
+        Key::Up if !ev.mods.shift => move_in_stack(state, false, tx),
+        Key::Down if !ev.mods.shift => move_in_stack(state, true, tx),
         Key::Text(typed) if typed == "0" => super::divider::equalize_stack(state, tx),
         _ => {}
     }
     true
+}
+
+/// Trades the active tile's place with the tile above it in its stack, or below it when
+/// `down`, keeping every height; at the stack's end, or alone in its column, it nudges.
+pub(crate) fn move_in_stack(state: &mut State, down: bool, tx: &mut Tx) {
+    let Some((desktop, leaf)) = state.window.acting(&state.facts) else {
+        return;
+    };
+    let stack = desktop
+        .tree()
+        .and_then(|tree| {
+            let row = layout::read_row(tree);
+            Some(row[layout::column_index(&row, &leaf)?].leaf_ids.clone())
+        })
+        .unwrap_or_default();
+    let room = stack
+        .iter()
+        .position(|l| *l == leaf)
+        .is_some_and(|at| if down { at + 1 < stack.len() } else { at > 0 });
+    if !room {
+        let toward = if down { Toward::Down } else { Toward::Up };
+        super::nudge::nudge(state, &leaf, toward, tx);
+        return;
+    }
+    let desktop_id = desktop.id.clone();
+    state.act(
+        |request_id| DesktopMoveInStackMessage {
+            request_id,
+            desktop_id,
+            leaf_id: leaf,
+            down,
+            ..DesktopMoveInStackMessage::new()
+        },
+        Refused::Prefixed("Could not move that tile"),
+        |_, _, _| {},
+        tx,
+    );
 }
 
 /// The bar at the window's foot that names the mode and lists its keys, while it is on.
@@ -82,7 +124,7 @@ pub(crate) fn hint_bar(state: &State, t: &Tokens) -> Option<El> {
     open(state).then(|| {
         let said = HINTS
             .iter()
-            .map(|(keys, what)| format!("{keys} {what}"))
+            .map(|(keys, what)| format!("{} {what}", keys.join("")))
             .collect::<Vec<_>>()
             .join(", ");
         let bar = Inline::loose()
@@ -90,7 +132,7 @@ pub(crate) fn hint_bar(state: &State, t: &Tokens) -> Option<El> {
             .children(
                 HINTS
                     .iter()
-                    .map(|(keys, what)| keys_hint([*keys], *what, t)),
+                    .map(|(keys, what)| keys_hint(keys.iter().copied(), *what, t)),
             );
         at_foot(
             "arrange",

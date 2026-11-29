@@ -59,7 +59,7 @@ impl Settle {
 }
 
 /// The tile area: the current desktop's screen of its row, each tile with its header.
-pub(crate) fn area(state: &State, t: &Tokens, scale: f32) -> El {
+pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
     let facts = &state.facts;
     let desk = &state.window.desk;
     let desktop = facts.current_desktop();
@@ -85,6 +85,7 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32) -> El {
     let focus_style = super::FocusStyle::chosen();
     let soft_tiles = super::tile_look::soft_chosen();
     let arranging = super::arrange::open(state);
+    let nudged = super::nudge::shown(desk, reduced);
     let reads = (
         (
             version(&facts.desktops),
@@ -104,7 +105,16 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32) -> El {
             desk.peeks.unsent(),
             sublines.clone(),
         ),
-        (*t, scale.to_bits(), focus_style, soft_tiles, arranging),
+        (
+            *t,
+            scale.to_bits(),
+            focus_style,
+            soft_tiles,
+            arranging,
+            nudged
+                .as_ref()
+                .map(|(leaf, [x, y])| (leaf.clone(), x.to_bits(), y.to_bits())),
+        ),
     );
     let settles = desktop.map_or_else(Vec::new, |d| settles(d, facts));
     let keys = header_keys(state);
@@ -204,7 +214,7 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32) -> El {
                     t,
                     scale,
                     state.window.now_ms,
-                    (focus_style, arranging),
+                    (focus_style, arranging, nudged.as_ref()),
                     state.window.follow_next_turn,
                 ),
             ))
@@ -562,6 +572,7 @@ pub(super) fn lone(
         dragging: None,
         rings: &[],
         refusals: &state.window.desk.refusals,
+        nudged: None,
         mark_anchor: state.window.desk.header_pop.mark_anchor(),
         hints: state.window.hints.shown(),
         launch_tiles: &state.window.desk.launch_tiles,
@@ -631,11 +642,11 @@ fn screen(
     (settles, keys, sublines): HeaderReads,
     holder: Option<&Holder>,
     (terminals, pictures, notebook, seeds, marks, browsers, (hints, view_tiles)): Stores,
-    (t, scale, now_ms, (focus_style, arranging), following): (
+    (t, scale, now_ms, (focus_style, arranging, nudged), following): (
         &Tokens,
         f32,
         i64,
-        (super::FocusStyle, bool),
+        (super::FocusStyle, bool, Option<&super::nudge::Shown>),
         bool,
     ),
 ) -> El {
@@ -676,6 +687,7 @@ fn screen(
                     dragging,
                     rings: &desk.rings,
                     refusals: &desk.refusals,
+                    nudged,
                     mark_anchor: desk.header_pop.mark_anchor(),
                     hints,
                     screen: super::tile_look::Screen {
@@ -788,6 +800,8 @@ struct TileCx<'a> {
     rings: &'a [super::arrival::Ring],
     /// Input the daemon refused, by terminal.
     refusals: &'a super::refusal::Refusals,
+    /// The tile nudging toward an edge, and how far it sits off its place.
+    nudged: Option<&'a super::nudge::Shown>,
     /// Where the open card of an id in a terminal hangs.
     mark_anchor: Option<super::header_pop::Anchor>,
     hints: Option<&'a crate::hints::Shown>,
@@ -839,7 +853,7 @@ fn laid_out(
     let leaves = rendered.leaves();
     let tiles = placed.leaves.iter().filter_map(|(id, rect)| {
         let leaf = leaves.iter().find(|l| l.id == *id)?;
-        let tile = tile(leaf, cx);
+        let tile = super::nudge::apply(tile(leaf, cx), cx.nudged, &leaf.id);
         let joins = slide != 0.0 && was.is_some_and(|was| !was.shows(id)) && slides(&leaf.kind);
         let tile = if joins {
             tile.transition(super::row_slide::joining(

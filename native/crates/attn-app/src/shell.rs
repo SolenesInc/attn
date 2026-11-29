@@ -623,8 +623,12 @@ pub(crate) fn view(state: &State, cx: &mut Cx<State>) -> El {
     let connection = &state.facts.connection;
     let desk = connection::shows_desk(&state.facts);
     let body = match connection {
-        Connection::Connected | Connection::Reconnecting { .. } => shell(state, &t, cx.env().scale),
-        Connection::HomeUnreachable(_) if desk => shell(state, &t, cx.env().scale),
+        Connection::Connected | Connection::Reconnecting { .. } => {
+            shell(state, &t, (cx.env().scale, cx.is_reduced_motion()))
+        }
+        Connection::HomeUnreachable(_) if desk => {
+            shell(state, &t, (cx.env().scale, cx.is_reduced_motion()))
+        }
         Connection::Connecting => centered(&t, connection::connecting(&t)),
         Connection::Refused(Refusal::MigrationFailed(marker)) => {
             centered(&t, crate::migration_failure::screen(state, marker, &t))
@@ -840,7 +844,7 @@ fn centered(t: &Tokens, content: El) -> El {
         .child(content)
 }
 
-fn shell(state: &State, t: &Tokens, scale: f32) -> El {
+fn shell(state: &State, t: &Tokens, (scale, reduced): (f32, bool)) -> El {
     row()
         .key("regions")
         .w_full()
@@ -856,12 +860,12 @@ fn shell(state: &State, t: &Tokens, scale: f32) -> El {
             state.notebook.revision += 1;
         })
         .children(crate::sidebar::view(state, t))
-        .children(main_area(state, t, scale))
+        .children(main_area(state, t, (scale, reduced)))
 }
 
 /// What shows beside the sidebar: Manage crew while it is open, else home or the desktop with
 /// its open drawers.
-fn main_area(state: &State, t: &Tokens, scale: f32) -> Vec<El> {
+fn main_area(state: &State, t: &Tokens, (scale, reduced): (f32, bool)) -> Vec<El> {
     if crate::crew::is_open(state) {
         return vec![crate::crew::page(state, t)];
     }
@@ -872,7 +876,7 @@ fn main_area(state: &State, t: &Tokens, scale: f32) -> Vec<El> {
             .min_w(0.0)
             .h_full()
             .child(crate::home::view(state, t)),
-        View::Desktop => crate::desktop::area(state, t, scale),
+        View::Desktop => crate::desktop::area(state, t, scale, reduced),
     };
     let main = shown
         .on_layout_tx(|state: &mut State, [_, _, w, h], tx: &mut Tx| {

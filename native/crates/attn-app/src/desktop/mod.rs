@@ -15,6 +15,7 @@ mod find_bar;
 mod fit;
 pub(crate) mod header_pop;
 pub(crate) mod host;
+pub(crate) mod nudge;
 pub use attn_client::layout;
 pub(crate) mod fork_offer;
 mod overview;
@@ -127,6 +128,8 @@ pub struct Desk {
     /// The desktop Arrange mode arranges, which counts only while `Layer::Arrange` is the
     /// window's layer.
     pub(crate) arranging: Option<String>,
+    /// The tile nudging toward an edge, for a move with nowhere to go.
+    pub(crate) nudge: Option<nudge::Nudge>,
     pub(crate) header_pop: header_pop::HeaderPop,
     /// The drain under each tile header whose agent's turn counts down to settling, by session.
     pub(crate) settling: HashMap<String, crate::sidebar::Countdown>,
@@ -263,7 +266,11 @@ pub(crate) fn expire(state: &mut State, tx: &mut Tx) -> bool {
     let before = flashes.len();
     flashes.retain(|f| f.until > now);
     let flashed = flashes.len() != before;
-    switched | flashed | arrival::expire(state, now) | refusal::expire(state, now)
+    switched
+        | flashed
+        | arrival::expire(state, now)
+        | refusal::expire(state, now)
+        | nudge::expire(state, tx)
 }
 
 impl Desk {
