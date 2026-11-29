@@ -497,24 +497,30 @@ func (d *Daemon) branchCanBeRecreated(execution garden.Execution) (string, bool,
 }
 
 func (d *Daemon) continuationForSeed(seed garden.Seed) *seedContinuation {
-	return d.continuationChecked(seed, d.conversationResumable)
+	return d.continuationWithChecks(seed, d.seedMachine(seed, d.conversationResumable))
 }
 
-func (d *Daemon) continuationChecked(seed garden.Seed, checkLocalResume func(harness.ConversationRef) harness.Availability) *seedContinuation {
+func (d *Daemon) wakeContinuation(seed garden.Seed, checkLocalResume func(harness.ConversationRef) harness.Availability) *seedContinuation {
+	machine := d.seedMachine(seed, checkLocalResume)
+	machine.judgingWake = true
+	return d.continuationWithChecks(seed, machine)
+}
+
+func (d *Daemon) seedMachine(seed garden.Seed, checkLocalResume func(harness.ConversationRef) harness.Availability) continuationMachine {
 	execution, _, _ := d.normalizedSeedContinuation(seed)
 	place := d.executionPlace(execution)
 	switch {
 	case place.IsRemote():
-		return d.continuationWithChecks(seed, d.uncheckedOutpost(place.Outpost()))
+		return d.uncheckedOutpost(place.Outpost())
 	case place.IsLocal():
-		return d.continuationWithChecks(seed, continuationMachine{
+		return continuationMachine{
 			inspectDirectory: func(execution garden.Execution) (string, error) {
 				return d.inspectContinuationDirectory(execution), nil
 			},
 			checkResume: checkLocalResume,
-		})
+		}
 	default:
-		return d.continuationWithChecks(seed, unknownContinuationMachine())
+		return unknownContinuationMachine()
 	}
 }
 
@@ -613,6 +619,7 @@ type continuationMachine struct {
 	unreachable      string
 	inspectDirectory func(garden.Execution) (string, error)
 	checkResume      func(harness.ConversationRef) harness.Availability
+	judgingWake      bool
 }
 
 func (m continuationMachine) onIt() string {
@@ -632,11 +639,18 @@ func (d *Daemon) continuationWithChecks(seed garden.Seed, machine continuationMa
 	directoryState, inspectionErr := machine.inspectDirectory(execution)
 	continuation := &seedContinuation{
 		Execution:         execution,
-		KeptConversation:  d.keptConversationForSession(execution.SessionID),
 		Source:            source,
 		LedgerAvailable:   entry != nil,
 		DirectoryState:    directoryState,
 		HandoverPlacement: handoverNeedsPlacement,
+	}
+	planPlacement := func() {
+		if !machine.judgingWake {
+			d.planSeedHandoverPlacement(continuation, machine)
+		}
+	}
+	if !machine.judgingWake {
+		continuation.KeptConversation = d.keptConversationForSession(execution.SessionID)
 	}
 	if entry != nil && entry.ProfileID == seed.ProfileID {
 		continuation.Resume = strings.TrimSpace(d.store.GetResumeSessionID(entry.ID))
@@ -647,11 +661,11 @@ func (d *Daemon) continuationWithChecks(seed garden.Seed, machine continuationMa
 		} else {
 			continuation.ResumeAvailable = true
 		}
-		d.planSeedHandoverPlacement(continuation, machine)
+		planPlacement()
 		return continuation
 	}
 	continuation.Outpost = machine.outpost
-	if live := d.store.Get(protocol.TrimID(execution.SessionID)); live != nil && d.sessionHasLiveWorker(live.ID) {
+	if live := d.store.Get(protocol.TrimID(execution.SessionID)); !machine.judgingWake && live != nil && d.sessionHasLiveWorker(live.ID) {
 		continuation.SessionLive = true
 		continuation.ResumeAvailable = true
 		if continuation.DirectoryState == directoryPresent {
@@ -663,10 +677,10 @@ func (d *Daemon) continuationWithChecks(seed garden.Seed, machine continuationMa
 	}
 	if !continuation.LedgerAvailable {
 		continuation.ResumeReason = "the original session is no longer in the ledger"
-		d.planSeedHandoverPlacement(continuation, machine)
+		planPlacement()
 		return continuation
 	}
-	d.planSeedHandoverPlacement(continuation, machine)
+	planPlacement()
 	if _, ok := d.store.LaunchIntent(execution.SessionID); !ok {
 		continuation.ResumeReason = "the session ledger has no saved launch contract"
 		return continuation

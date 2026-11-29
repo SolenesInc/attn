@@ -65,7 +65,7 @@ func TestAWaitWhoseTendersWorktreeIsRemovedIsAtRiskRefusesANewWaitAndClearsWhenI
 	wakesOK(t, cli, delegated.SeedID, "the worktree came back")
 }
 
-func TestAPullRequestWaitWhoseWatchGoesToASessionIsAtRiskUntilTheWatchIsTheSeedsAgain(t *testing.T) {
+func TestAPullRequestWaitWithNoWatchForItsSeedIsAtRiskUntilTheSeedWatchesItAgain(t *testing.T) {
 	serveWatchedPullRequest(t, watchedPullRequestGitHub{state: "OPEN", mergeStateStatus: "BLOCKED"})
 	w := newWorld(t, fakeagent.Codex)
 	cli := w.Client()
@@ -81,10 +81,10 @@ func TestAPullRequestWaitWhoseWatchGoesToASessionIsAtRiskUntilTheWatchIsTheSeeds
 	if err := cli.UnwatchSessionPullRequest(session, seed, watchedPullRequestURL); err != nil {
 		t.Fatalf("unwatch the pull request for %s: %v", seed, err)
 	}
+	atRisk(t, cli, seed, "no watch on github.com:victorarias/attn#71 sends its updates to "+seed)
 	if err := cli.WatchSessionPullRequest(session, "", watchedPullRequestURL, protocol.PullRequestWatchModeGreen, ""); err != nil {
 		t.Fatalf("watch the pull request for the session: %v", err)
 	}
-	atRisk(t, cli, seed, "sends its updates to session:"+string(session)+", not to "+seed)
 	atRisk(t, cli, seed, "attn pr watch "+watchedPullRequestURL+" --seed "+seed)
 
 	if err := cli.WatchSessionPullRequest(session, seed, watchedPullRequestURL, protocol.PullRequestWatchModeGreen, ""); err != nil {
@@ -169,4 +169,61 @@ func TestATenderWaitingOnItsPullRequestWithItsSessionClosedIsResumedWhenTheCheck
 		t.Fatalf("the tender woken by the failed checks holds %+v, want one update to its seed naming the failed check, and none to the session whose watch moved", mail)
 	}
 	endedBy(t, cli, seed, protocol.SeedWaitEndCauseCondition, true)
+}
+
+func TestATenderClosingItselfIntoAWaitItCouldNotWakeFromIsRefusedAndStaysOpen(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	cli := w.Client()
+	delegated := seedResumeDelegate(t, w, fakeagent.Codex, "gone")
+	w.Launched(string(delegated.SessionID)).Prompted()
+	if err := os.RemoveAll(delegated.Directory); err != nil {
+		t.Fatal(err)
+	}
+
+	asTender := cli.WithGardenProfile(protocol.Deref(delegated.ProfileID), delegated.SessionID)
+	_, err := asTender.SeedWait(delegated.SeedID, client.SeedWaitOptions{Note: waitNote, In: "6h"})
+	if reason := "the original directory no longer exists"; err == nil || !strings.Contains(err.Error(), reason) {
+		t.Fatalf("a tender whose worktree is gone closing itself into a wait = %v, want a refusal naming %q", err, reason)
+	}
+	if wait := lifeShow(t, cli, delegated.SeedID).Seed.Wait; wait != nil {
+		t.Fatalf("the refused wait was set: %+v", wait)
+	}
+	if closed := protocol.Deref(showSession(t, cli, string(delegated.SessionID)).ClosedAt); closed != "" {
+		t.Fatalf("the refused wait closed its tender at %s, want it open", closed)
+	}
+}
+
+func TestPullRequestFeedbackPostedBeforeAWaitMovesTheWatchToTheSeedStillReachesTheTender(t *testing.T) {
+	gh := serveWatchedPullRequest(t, watchedPullRequestGitHub{state: "OPEN", mergeStateStatus: "BLOCKED"})
+	w := newWorld(t, fakeagent.Codex)
+	app, cli := w.App(), w.Client()
+	delegated := seedResumeDelegate(t, w, fakeagent.Codex, "feedback")
+	session, seed := delegated.SessionID, delegated.SeedID
+	w.Launched(string(session)).Prompted()
+	if err := cli.WatchSessionPullRequest(session, "", watchedPullRequestURL, protocol.PullRequestWatchModeGreen, ""); err != nil {
+		t.Fatalf("the tender watches its pull request: %v", err)
+	}
+	awaitWatchedPullRequest(app, string(session), func(pr protocol.SessionPullRequest) bool { return protocol.Deref(pr.ReadinessState) == "blocked" })
+
+	gh.set(func(gh *watchedPullRequestGitHub) {
+		gh.comments = append(gh.comments, map[string]any{
+			"id": "comment-review", "bodyText": "Split the migration", "createdAt": "2026-11-04T10:00:00Z",
+			"author": map[string]any{"__typename": "User", "login": "reviewer"},
+		})
+	})
+	if _, err := cli.WithGardenProfile(protocol.Deref(delegated.ProfileID), session).
+		SeedWait(seed, client.SeedWaitOptions{Note: waitNote, In: "6h", PullRequests: []string{watchedPullRequestURL}, Stay: true}); err != nil {
+		t.Fatalf("seed wait --pr: %v", err)
+	}
+
+	var mail []protocol.AgentInboxItem
+	w.tickSchedulesUntil("the moved watch reports the comment", func() bool {
+		mail = append(mail, readInbox(t, cli, string(session), 0).Items...)
+		return strings.Contains(inboxContents(mail), "Split the migration")
+	})
+	for _, item := range mail {
+		if strings.Contains(item.Content, "Split the migration") && item.Address != "seed:"+seed {
+			t.Fatalf("the comment reached %s, want the seed's mailbox", item.Address)
+		}
+	}
 }

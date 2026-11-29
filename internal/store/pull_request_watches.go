@@ -144,6 +144,49 @@ func (s *Store) StopPullRequestWatch(to who.Address, prID string) (bool, error) 
 	return true, tx.Commit()
 }
 
+func (s *Store) MovePullRequestWatch(from, to who.Address, prID string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.db == nil {
+		return false, errors.New("store has no database")
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	var targetExists bool
+	if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM pull_request_watches WHERE address=? AND pr_id=?)`, to.String(), prID).Scan(&targetExists); err != nil {
+		return false, err
+	}
+	move := `UPDATE pull_request_watches SET address=? WHERE address=? AND pr_id=?`
+	args := []any{to.String(), from.String(), prID}
+	if targetExists {
+		move = `DELETE FROM pull_request_watches WHERE address=? AND pr_id=?`
+		args = args[1:]
+	}
+	result, err := tx.Exec(move, args...)
+	if err != nil {
+		return false, err
+	}
+	if moved, err := result.RowsAffected(); err != nil || moved == 0 {
+		return false, err
+	}
+	if _, err := tx.Exec(`
+		DELETE FROM inbox_items
+		WHERE address=? AND kind=? AND source_id=? AND read_at='' AND coalesce_key != ''
+			AND coalesce_key IN (SELECT coalesce_key FROM inbox_items WHERE address=? AND kind=? AND read_at='' AND coalesce_key != '')
+	`, from.String(), inbox.Notice, prID, to.String(), inbox.Notice); err != nil {
+		return false, err
+	}
+	if _, err := tx.Exec(`
+		UPDATE inbox_items SET address=? WHERE address=? AND kind=? AND source_id=? AND read_at=''
+	`, to.String(), from.String(), inbox.Notice, prID); err != nil {
+		return false, err
+	}
+	return true, tx.Commit()
+}
+
 func clearUnreadPullRequestItems(tx *sql.Tx, to who.Address, prID string) error {
 	_, err := tx.Exec(`
 		DELETE FROM inbox_items

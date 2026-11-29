@@ -24,8 +24,9 @@ pull request, arm harvest with `--when-merged`, as Harvesting on a merge
 A seed that waits on a review, a merge or a rollout can wait with its session
 closed instead of a session held open, as Waits (`attn skill --reference garden`)
 describes. Wait on a pull request with `attn seed wait <id> --pr <url>`, so its
-next update, failed checks included, wakes you after your session closes. A wait grants nothing. A merge or a push needs the same permission as
-it did before the wait, so write what the user approved into the wait's note.
+next update, failed checks included, wakes you after your session closes. A wait
+grants nothing. A merge or a push needs the same permission as it did before the
+wait, so write what the user approved into the wait's note.
 
 ## Trunk
 

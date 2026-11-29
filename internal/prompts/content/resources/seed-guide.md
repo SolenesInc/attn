@@ -237,7 +237,9 @@ HANDOFFS AND STEERING
                                             news about the seed, a message or an answer
                                             wakes you first. --at takes a time instead;
                                             --seed-closes <id> also wakes you when that seed
-                                            closes; --stay keeps you open.
+                                            closes; --pr <url> also wakes you on that pull
+                                            request's next update, even with your session
+                                            closed; --stay keeps you open.
                                             To wait on the user, ask with attn ask and end
                                             your turn: attn refuses to close you over an open ask
 
