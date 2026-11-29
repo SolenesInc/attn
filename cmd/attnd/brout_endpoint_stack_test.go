@@ -65,4 +65,21 @@ func TestAnOutpostServesNoBroutEndpointWhileItsHomeDoes(t *testing.T) {
 	if got := outpost.Attn("settings", "get", setting.BroutState.Key); got.Stdout != "off: this machine is an outpost\n" {
 		t.Errorf("brout.state on the outpost = %+v, want off because it is an outpost", got)
 	}
+
+	t.Run("a home serving with its own key closes its listener when it joins another home", func(t *testing.T) {
+		joining := testworld.NewStack(t, testworld.WithoutAgentKit())
+		joining.UseTypeSafe()
+		joining.Start()
+		requireStdout(t, setSecretFromStdin(joining, key, "ts-own-key-41c7"), key+" = set")
+		own := joining.App()
+		served := awaitBroutServing(t, own)
+		pair.Enroll("joining", "joining", joining)
+		testworld.Await(own, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
+			return m.Settings[setting.BroutState.Key] == "off: this machine is an outpost"
+		})
+		if conn, err := net.Dial("tcp", served); err == nil {
+			conn.Close()
+			t.Errorf("the joined machine's endpoint at %s still accepts connections", served)
+		}
+	})
 }
