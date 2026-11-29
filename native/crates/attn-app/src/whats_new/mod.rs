@@ -116,7 +116,7 @@ fn steps(keymap: &Keymap) -> Vec<Step> {
         },
         Step {
             title: "A new launcher",
-            body: "New agent opens one launcher for the folder, its repository and the worktree: type a recent project, or ~/ to browse, Tab to choose where, and Enter to start. Its tile shows at once and lists the start's steps when the start takes longer than a second. A failed start stays on its tile with Retry, Change… and Close.",
+            body: "New agent opens one launcher for the folder, its repository and the worktree: type a recent project, or ~/ to browse, Tab to choose where, and Enter to start. Its tile shows at once and lists the start's steps when the start takes longer than a second. A failed start stays on its tile with Retry, Change…, Open terminal and Close.",
             keys: new_agent,
             scene: Scene::Launcher,
             offer: Offer::Launcher,
