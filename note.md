@@ -1,0 +1,1 @@
+Repairs the red Linux native job on main. The wire test for a home move's fix list expected "this Mac" on every platform, while the app correctly says "this machine" off macOS. The test now names the machine the way the app does on the platform it acts as.
