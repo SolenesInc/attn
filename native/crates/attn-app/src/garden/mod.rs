@@ -179,6 +179,8 @@ pub(crate) struct Garden {
     marked: (usize, String),
     /// Each outpost's reach as the reads last followed it, and how often it has changed.
     reach: (Vec<(String, String)>, usize),
+    /// The garden push the reads last followed, by its address, and how many pushes it has been.
+    pushes: (usize, usize),
     /// The garden holds the window, over the dock.
     full: bool,
     /// The frame the garden opens in, as the user last chose it; read from prefs at first use.
@@ -215,15 +217,17 @@ pub(crate) struct Garden {
     pending_open: Option<String>,
 }
 
-/// A garden push, by its address, and the count of outpost reach changes, which a seed's
-/// document reads again on.
+/// The count of garden pushes and of outpost reach changes, which a seed's document reads again
+/// on.
 type Followed = (usize, usize);
 
 /// A seed's document as the daemon last answered it.
 #[derive(Default)]
 struct Reading {
-    /// The garden push and outpost reach the latest read followed, and its request.
-    asked: Option<(Followed, String)>,
+    /// The garden push and outpost reach the latest read followed.
+    asked: Option<Followed>,
+    /// The request of the read still on its way: a seed has one at a time.
+    waiting: Option<String>,
     document: Option<Arc<SeedDocument>>,
     seed: Option<Arc<Seed>>,
     children: Vec<Arc<Seed>>,
@@ -404,7 +408,8 @@ fn shown_seeds(state: &State) -> HashSet<String> {
 }
 
 /// Reads each shown seed's document whenever the seed or the garden around it changes, or an
-/// outpost's reach does. Only a seed's latest read counts.
+/// outpost's reach does. A seed has one read on its way at a time, and a change heard during it
+/// is read once that read answers.
 pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     let selected_profile = state.facts.profiles.selected.clone();
     if state.window.garden.last_profile != selected_profile {
@@ -434,14 +439,16 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
         .iter()
         .map(|o| (o.id.clone(), o.reach.clone()))
         .collect();
-    let followed = &mut state.window.garden.reach;
-    if followed.0 != reach {
-        *followed = (reach, followed.1 + 1);
+    let heard = &mut state.window.garden.reach;
+    if heard.0 != reach {
+        *heard = (reach, heard.1 + 1);
     }
-    let push = (
-        Arc::as_ptr(&state.facts.garden) as usize,
-        state.window.garden.reach.1,
-    );
+    let garden = Arc::as_ptr(&state.facts.garden) as usize;
+    let pushes = &mut state.window.garden.pushes;
+    if pushes.0 != garden {
+        *pushes = (garden, pushes.1 + 1);
+    }
+    let push = followed(state);
     let readings = &mut state.window.garden.readings;
     let before = readings.len();
     readings.retain(|id, _| shown.contains(id));
@@ -454,7 +461,7 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
             .garden
             .readings
             .get(&id)
-            .is_some_and(|r| r.asked.as_ref().is_some_and(|(at, _)| *at == push))
+            .is_some_and(|r| r.waiting.is_some() || r.asked == Some(push))
         {
             continue;
         }
@@ -483,11 +490,16 @@ fn mark_in_terminals(state: &mut State) {
     state.terminals.know_seeds(known);
 }
 
+fn followed(state: &State) -> Followed {
+    (state.window.garden.pushes.1, state.window.garden.reach.1)
+}
+
 fn read(state: &mut State, id: String, push: Followed, tx: &mut Tx) {
     let request_id = state.next_request_id();
     let reading = state.window.garden.readings.entry(id.clone()).or_default();
-    let new_push = reading.asked.as_ref().is_none_or(|(at, _)| at.0 != push.0);
-    reading.asked = Some((push, request_id.clone()));
+    let new_push = reading.asked.is_none_or(|at| at.0 != push.0);
+    reading.asked = Some(push);
+    reading.waiting = Some(request_id.clone());
     if new_push && std::mem::take(&mut reading.answered) {
         state.window.garden.revision += 1;
     }
@@ -500,14 +512,17 @@ fn read(state: &mut State, id: String, push: Followed, tx: &mut Tx) {
         request_id.clone(),
         &command,
         move |state, answer, tx| {
+            let now = followed(state);
             let garden = &mut state.window.garden;
-            let Some(reading) = garden.readings.get_mut(&id).filter(|r| {
-                r.asked
-                    .as_ref()
-                    .is_some_and(|(_, asked)| *asked == request_id)
-            }) else {
+            let Some(reading) = garden
+                .readings
+                .get_mut(&id)
+                .filter(|r| r.waiting.as_deref() == Some(request_id.as_str()))
+            else {
                 return;
             };
+            reading.waiting = None;
+            let missed_a_change = reading.asked != Some(now);
             let mut shrank_trail = false;
             match answer.parse::<SeedDocumentGetResultMessage>() {
                 Some(reply) if reply.success => {
@@ -561,7 +576,7 @@ fn read(state: &mut State, id: String, push: Followed, tx: &mut Tx) {
                         }
                     }
                     state.window.garden.revision += 1;
-                    if trail_changed {
+                    if trail_changed || missed_a_change {
                         follow(state, tx);
                     }
                     if linked_changed {
@@ -600,7 +615,7 @@ fn read(state: &mut State, id: String, push: Followed, tx: &mut Tx) {
                 }
             }
             state.window.garden.revision += 1;
-            if shrank_trail {
+            if shrank_trail || missed_a_change {
                 follow(state, tx);
             }
         },

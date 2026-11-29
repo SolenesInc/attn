@@ -670,7 +670,7 @@ fn leaves_the_keyboard_alone_on_a_later_visit_when_the_tile_refused_to_go_to_the
 }
 
 #[test]
-fn refreshes_a_seed_tile_on_garden_changes_that_carry_no_seed_on_reconnect_and_ignores_obsolete_responses()
+fn refreshes_a_seed_tile_on_garden_changes_that_carry_no_seed_with_one_read_at_a_time_and_on_reconnect()
  {
     let notes = std::sync::Arc::new(std::sync::Mutex::new(vec!["before the keep pass"]));
     let said = notes.clone();
@@ -699,28 +699,28 @@ fn refreshes_a_seed_tile_on_garden_changes_that_carry_no_seed_on_reconnect_and_i
     kept_changed(&mut world);
     assert_eq!(reads(&world).len(), 1);
     changed(&mut world);
-    let older = reads(&world)[1].clone();
+    let unanswered = reads(&world)[1].clone();
+    changed(&mut world);
+    assert_eq!(reads(&world).len(), 2);
 
     *notes.lock().unwrap() = vec!["after the keep pass"];
     let said = notes.clone();
     world.daemon.on("seed_document_get", move |r: &Request| {
         document(r, plan(), Vec::new(), &said.lock().unwrap())
     });
-    kept_changed(&mut world);
-    assert_eq!(reads(&world).len(), 2);
-    changed(&mut world);
     world.daemon.reply_to(
-        &older,
-        document(&older, plan(), Vec::new(), &["superseded detail"]),
+        &unanswered,
+        document(
+            &unanswered,
+            plan(),
+            Vec::new(),
+            &["before the garden changed"],
+        ),
     );
     world.settle();
     let seen = shown(&world);
     assert!(
         seen.contains(&"after the keep pass body".to_owned()),
-        "{seen:?}"
-    );
-    assert!(
-        !seen.contains(&"superseded detail body".to_owned()),
         "{seen:?}"
     );
     assert_eq!(reads(&world).len(), 3);

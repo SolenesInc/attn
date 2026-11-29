@@ -601,13 +601,14 @@ fn the_seed_context_keeps_punctuation_against_the_markup_before_it() {
 }
 
 #[test]
-fn an_open_context_follows_each_garden_push_and_drops_an_answer_a_later_read_replaced() {
+fn an_open_context_reads_a_garden_push_heard_during_a_read_that_failed() {
     let value = tended_by(seed("s-work11", "Garden icons"), "s1");
     let mut world = start(vec![value.clone()], agent(None));
     show_seeds(&mut world);
     let early = reads(&world)
         .pop()
         .expect("the open popover reads its seed");
+    let sent = reads(&world).len();
 
     let revised = with(value.clone(), |s| s.rev = 2);
     world.daemon.emit(GardenSeedsChangedMessage {
@@ -617,6 +618,17 @@ fn an_open_context_follows_each_garden_push_and_drops_an_answer_a_later_read_rep
         total: 1,
         ..GardenSeedsChangedMessage::new()
     });
+    world.settle();
+    assert_eq!(reads(&world).len(), sent);
+    world.daemon.reply_to(
+        &early,
+        SeedDocumentGetResultMessage {
+            request_id: early["request_id"].as_str().unwrap().into(),
+            success: false,
+            error: Some("offline".into()),
+            ..SeedDocumentGetResultMessage::new()
+        },
+    );
     world.settle();
     let late = reads(&world)
         .pop()
@@ -633,19 +645,8 @@ fn an_open_context_follows_each_garden_push_and_drops_an_answer_a_later_read_rep
             "2026-11-13T10:00:00Z",
         )],
     );
-    answer(
-        &mut world,
-        &early,
-        value,
-        vec![note(
-            "n-1",
-            "note",
-            "Still exploring.",
-            "2026-11-13T09:00:00Z",
-        )],
-    );
     assert!(says(&world, "Finished and verified."));
-    assert!(!says(&world, "Still exploring."));
+    assert!(!says(&world, "Latest note unavailable."));
     assert!(world.runtime_is_at_rest());
 }
 

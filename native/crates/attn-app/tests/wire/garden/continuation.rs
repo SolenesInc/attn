@@ -1,7 +1,7 @@
 use attn_protocol::{
-    Desktop, DesktopPane, InitialStateMessage, OpenSeedResultMessage, OutpostInfo,
-    OutpostsUpdatedMessage, Profile, ProfileArrangementChangedMessage, SeedContinuation,
-    SeedResumeResultMessage, SeedSendToChiefResultMessage,
+    Desktop, DesktopPane, GardenSeedsChangedMessage, InitialStateMessage, OpenSeedResultMessage,
+    OutpostInfo, OutpostsUpdatedMessage, Profile, ProfileArrangementChangedMessage,
+    SeedContinuation, SeedResumeResultMessage, SeedSendToChiefResultMessage,
 };
 use attn_testkit::{Request, Target, World, tree};
 use serde_json::json;
@@ -427,7 +427,8 @@ fn opens_a_seed_from_a_session_bound_seed_tile_beside_the_session_that_tile_is_b
 }
 
 #[test]
-fn offers_resume_of_an_outpost_session_and_reads_the_seed_again_when_the_outposts_reach_changes() {
+fn offers_resume_of_an_outpost_session_and_reads_the_seed_again_when_the_outposts_reach_changes_during_a_read()
+ {
     let on_studio = |continuation: SeedContinuation| {
         continued(SeedContinuation {
             outpost: Some("studio".into()),
@@ -443,7 +444,7 @@ fn offers_resume_of_an_outpost_session_and_reads_the_seed_again_when_the_outpost
         ..resumable()
     });
     let world_daemon = daemon(vec![continued(resumable())], Vec::new());
-    let document = std::sync::Arc::new(std::sync::Mutex::new(unreachable));
+    let document = std::sync::Arc::new(std::sync::Mutex::new(unreachable.clone()));
     let read = document.clone();
     world_daemon.on("seed_document_get", move |r: &Request| {
         document_reply(r, Some(read.lock().unwrap().clone()))
@@ -468,6 +469,21 @@ fn offers_resume_of_an_outpost_session_and_reads_the_seed_again_when_the_outpost
     click(&mut world, "Resume on studio");
     assert!(world.daemon.sent_of("seed_resume").is_empty());
 
+    world.daemon.on("seed_document_get", |_: &Request| ());
+    world.daemon.emit(GardenSeedsChangedMessage {
+        profile_id: PROFILE.into(),
+        order: vec!["s-cont11".into()],
+        seeds: Vec::new(),
+        total: 1,
+        ..GardenSeedsChangedMessage::new()
+    });
+    world.settle();
+    let unanswered = world
+        .daemon
+        .sent_of("seed_document_get")
+        .pop()
+        .expect("a garden change reads the open seed again");
+    let sent = world.daemon.sent_of("seed_document_get").len();
     *document.lock().unwrap() = on_studio(SeedContinuation {
         directory_state: "unchecked".into(),
         ..resumable()
@@ -484,6 +500,15 @@ fn offers_resume_of_an_outpost_session_and_reads_the_seed_again_when_the_outpost
         }],
         ..OutpostsUpdatedMessage::new()
     });
+    world.settle();
+    assert_eq!(world.daemon.sent_of("seed_document_get").len(), sent);
+    let reread = document.clone();
+    world.daemon.on("seed_document_get", move |r: &Request| {
+        document_reply(r, Some(reread.lock().unwrap().clone()))
+    });
+    world
+        .daemon
+        .reply_to(&unanswered, document_reply(&unanswered, Some(unreachable)));
     world.settle();
 
     let returned = world
