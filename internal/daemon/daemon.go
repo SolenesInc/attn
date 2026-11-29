@@ -2565,7 +2565,7 @@ func (d *Daemon) startDiagServer(addr string) (*diag.Server, error) {
 }
 
 func (d *Daemon) diagStats() diag.Stats {
-	stats := diag.Stats{WSAddr: d.httpListener.Addr().String(), PtyBackend: d.ptyBackendMode(), DocSubscriptions: d.documentSubscriptionCount()}
+	stats := diag.Stats{WSAddr: d.httpListener.Addr().String(), PtyBackend: "shared", DocSubscriptions: d.documentSubscriptionCount()}
 	ctx := context.Background()
 	stats.Sessions = len(d.ptyBackend.TerminalIDs(ctx))
 	if wp, ok := d.ptyBackend.(ptybackend.WorkerProcessProvider); ok {

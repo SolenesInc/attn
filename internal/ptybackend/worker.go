@@ -66,9 +66,6 @@ type workerSession struct {
 	controlMu           sync.Mutex
 	exitObserved        *ExitInfo
 	evictionStarted     bool
-	monitorStop         chan struct{}
-	monitorDone         chan struct{}
-	legacyLifecycle     bool
 	snapshotFormat      string
 	snapshotFormatKnown bool
 }
@@ -209,10 +206,6 @@ func (b *WorkerBackend) SetExitHandler(handler func(ExitInfo)) {
 	b.hooksMu.Lock()
 	defer b.hooksMu.Unlock()
 	b.onExit = handler
-}
-
-func (b *WorkerBackend) PTYBackendMode() string {
-	return "shared"
 }
 
 func (b *WorkerBackend) SetStateHandler(handler func(id harness.TerminalID, obs pty.Observation)) {
@@ -414,7 +407,7 @@ func (b *WorkerBackend) Input(ctx context.Context, id harness.TerminalID, data [
 
 func (b *WorkerBackend) inputSession(ctx context.Context, session *workerSession, data []byte) error {
 	payload := ptyworker.InputParams{Data: base64.StdEncoding.EncodeToString(data)}
-	err := b.callSimple(ctx, session, ptyworker.MethodInput, payload)
+	_, err := b.callResultSharedPersistent(ctx, session, ptyworker.MethodInput, payload, nil)
 	if err != nil && b.cfg.Logf != nil {
 		b.cfg.Logf("worker backend input failed: session=%s bytes=%d err=%v", session.SessionID, len(data), err)
 	}
@@ -443,7 +436,7 @@ func (b *WorkerBackend) Resize(ctx context.Context, id harness.TerminalID, cols,
 
 func (b *WorkerBackend) resizeSession(ctx context.Context, session *workerSession, cols, rows, xpixel, ypixel uint16) (ResizeResult, error) {
 	var result ptyworker.ResizeResult
-	retried, err := b.callResultPersistent(ctx, session, ptyworker.MethodResize, ptyworker.ResizeParams{
+	retried, err := b.callResultSharedPersistent(ctx, session, ptyworker.MethodResize, ptyworker.ResizeParams{
 		Cols: cols, Rows: rows, XPixel: xpixel, YPixel: ypixel,
 	}, &result)
 	if err != nil {
@@ -464,24 +457,16 @@ func resizeResultChanged(result ptyworker.ResizeResult) bool {
 }
 
 func (b *WorkerBackend) SetTheme(ctx context.Context, id harness.TerminalID, theme pty.TerminalTheme) error {
-	sessionID := string(id)
-	session, err := b.getSession(sessionID)
+	session, err := b.getSession(string(id))
 	if err != nil {
 		return err
 	}
-	err = b.callSimple(ctx, session, ptyworker.MethodSetTheme, ptyworker.SetThemeParams{
+	_, err = b.callResultSharedPersistent(ctx, session, ptyworker.MethodSetTheme, ptyworker.SetThemeParams{
 		Foreground:  theme.Foreground,
 		Background:  theme.Background,
 		Cursor:      theme.Cursor,
 		ANSIPalette: theme.ANSIPalette,
-	})
-	if err == nil {
-		return nil
-	}
-	if strings.Contains(strings.ToLower(err.Error()), "unknown method") {
-		b.cfg.Logf("worker backend set_theme unsupported by worker (old worker, ignoring): session=%s", sessionID)
-		return nil
-	}
+	}, nil)
 	return err
 }
 
@@ -540,7 +525,6 @@ func (b *WorkerBackend) removeSession(ctx context.Context, session *workerSessio
 	if callErr != nil && !errors.Is(callErr, pty.ErrSessionNotFound) && !errors.Is(callErr, os.ErrNotExist) {
 		return callErr
 	}
-	b.stopMonitor(session)
 	if callErr != nil {
 		b.pruneSessionFiles(session.RegistryPath)
 	}
@@ -889,21 +873,6 @@ func (b *WorkerBackend) SessionLikelyAlive(ctx context.Context, id harness.Termi
 }
 
 func (b *WorkerBackend) Shutdown(_ context.Context) error {
-	b.mu.RLock()
-	sessions := make([]*workerSession, 0, len(b.sessions))
-	for _, s := range b.sessions {
-		sessions = append(sessions, s)
-	}
-	b.mu.RUnlock()
-	var wg sync.WaitGroup
-	for _, s := range sessions {
-		wg.Add(1)
-		go func(session *workerSession) {
-			defer wg.Done()
-			b.stopMonitor(session)
-		}(s)
-	}
-	wg.Wait()
 	b.closeSharedMonitors()
 	b.closeSharedControls()
 	return nil
@@ -1005,10 +974,6 @@ func (b *WorkerBackend) getSession(sessionID string) (*workerSession, error) {
 	return session, nil
 }
 
-func (b *WorkerBackend) callSimple(ctx context.Context, session *workerSession, method string, params any) error {
-	return b.callSimplePersistent(ctx, session, method, params)
-}
-
 func (b *WorkerBackend) callSimpleWithIdentity(
 	ctx context.Context,
 	session *workerSession,
@@ -1045,18 +1010,6 @@ func (b *WorkerBackend) callSimpleWithIdentity(
 		}
 		return nil
 	}
-}
-
-func (b *WorkerBackend) callSimplePersistent(ctx context.Context, session *workerSession, method string, params any) error {
-	_, err := b.callResultPersistent(ctx, session, method, params, nil)
-	return err
-}
-
-func (b *WorkerBackend) callResultPersistent(ctx context.Context, session *workerSession, method string, params, result any) (bool, error) {
-	if method == ptyworker.MethodSignal || method == ptyworker.MethodRemove {
-		return false, b.callResultOneShot(ctx, session, method, params, result)
-	}
-	return b.callResultSharedPersistent(ctx, session, method, params, result)
 }
 
 func isRetryablePersistentConnError(err error) bool {
@@ -1278,7 +1231,6 @@ func (b *WorkerBackend) pruneSessionFiles(registryPath string) {
 
 func (b *WorkerBackend) forceSessionEviction(session *workerSession) {
 	workerPID := b.workerPIDForSession(session)
-	b.stopMonitor(session)
 	b.forgetSession(session)
 	b.endProcessGroupOutlivingRuntime(session, workerPID)
 	b.pruneSessionFiles(session.RegistryPath)
@@ -1306,139 +1258,6 @@ func (b *WorkerBackend) evictLostSession(session *workerSession) {
 		b.forceSessionEviction(session)
 		b.reportExit(session, 1, runtimeLostSignal)
 	}()
-}
-
-var errLifecycleWatchUnsupported = errors.New("worker lifecycle watch unsupported")
-var errLifecycleWatchHandshakeTimeout = errors.New("worker lifecycle watch handshake timeout")
-
-func (b *WorkerBackend) startSessionMonitor(session *workerSession) {
-	session.mu.Lock()
-	if session.monitorStop != nil || session.legacyLifecycle {
-		session.mu.Unlock()
-		return
-	}
-	session.monitorStop = make(chan struct{})
-	session.monitorDone = make(chan struct{})
-	stopCh := session.monitorStop
-	doneCh := session.monitorDone
-	session.mu.Unlock()
-
-	go func() {
-		defer close(doneCh)
-		for {
-			select {
-			case <-stopCh:
-				return
-			default:
-			}
-
-			err := b.runLifecycleMonitor(session, stopCh)
-			if err == nil {
-				return
-			}
-			if errors.Is(err, errLifecycleWatchUnsupported) {
-				session.mu.Lock()
-				session.legacyLifecycle = true
-				session.mu.Unlock()
-				b.cfg.Logf("worker backend lifecycle watch unsupported for session %s; its exit is noticed on the next call", session.SessionID)
-				return
-			}
-			if errors.Is(err, errLifecycleWatchHandshakeTimeout) {
-				session.mu.Lock()
-				session.legacyLifecycle = true
-				session.mu.Unlock()
-				b.cfg.Logf("worker backend lifecycle watch handshake timed out for session %s; its exit is noticed on the next call", session.SessionID)
-				return
-			}
-			b.cfg.Logf("worker backend lifecycle watch disconnected for session %s: %v", session.SessionID, err)
-			probeCtx, cancel := context.WithTimeout(context.Background(), livenessRPCTimeout)
-			alive, probeErr := b.SessionLikelyAlive(probeCtx, harness.TerminalID(session.SessionID))
-			cancel()
-			if probeErr == nil && !alive {
-				b.notifySharedHostSessionLost(session)
-				return
-			}
-			select {
-			case <-stopCh:
-				return
-			case <-time.After(monitorRetryInterval):
-			}
-		}
-	}()
-}
-
-func (b *WorkerBackend) runLifecycleMonitor(session *workerSession, stopCh <-chan struct{}) error {
-	callCtx, cancel := withDefaultRPCTimeout(context.Background())
-	conn, enc, dec, err := b.connectAuthed(callCtx, session)
-	cancel()
-	if err != nil {
-		return err
-	}
-	defer conn.Close()
-
-	stopDone := make(chan struct{})
-	go func() {
-		select {
-		case <-stopCh:
-			_ = conn.Close()
-		case <-stopDone:
-		}
-	}()
-	defer close(stopDone)
-
-	watchReqID := b.nextReqID("watch")
-	if err := writeRequest(enc, watchReqID, ptyworker.MethodWatch, map[string]any{}); err != nil {
-		return err
-	}
-
-	var handshakeTimedOut atomic.Bool
-	handshakeTimer := time.AfterFunc(watchResponseTimeout, func() {
-		handshakeTimedOut.Store(true)
-		_ = conn.Close()
-	})
-	defer handshakeTimer.Stop()
-
-	for {
-		frameType, res, _, err := readFrame(dec)
-		if err != nil {
-			select {
-			case <-stopCh:
-				return nil
-			default:
-			}
-			if handshakeTimedOut.Load() {
-				return errLifecycleWatchHandshakeTimeout
-			}
-			return err
-		}
-		if frameType != "res" || res.ID != watchReqID {
-			continue
-		}
-		if !res.OK {
-			if isLifecycleWatchUnsupported(res.Error) {
-				return errLifecycleWatchUnsupported
-			}
-			return b.rpcError(session.SessionID, res.Error)
-		}
-		handshakeTimer.Stop()
-		break
-	}
-
-	for {
-		frameType, _, evt, err := readFrame(dec)
-		if err != nil {
-			select {
-			case <-stopCh:
-				return nil
-			default:
-			}
-			return err
-		}
-		if frameType != "evt" {
-			continue
-		}
-		b.handleLifecycleEvent(session, evt)
-	}
 }
 
 func (b *WorkerBackend) handleLifecycleEvent(session *workerSession, evt ptyworker.EventEnvelope) {
@@ -1479,35 +1298,6 @@ func (b *WorkerBackend) handleLifecycleEvent(session *workerSession, evt ptywork
 			strings.TrimSpace(*evt.Reason),
 			strings.TrimSpace(*evt.ExitSignal),
 		)
-	}
-}
-
-func isLifecycleWatchUnsupported(rpcErr *ptyworker.RPCError) bool {
-	if rpcErr == nil {
-		return false
-	}
-	if rpcErr.Code == ptyworker.ErrUnsupportedVersion {
-		return true
-	}
-	if rpcErr.Code != ptyworker.ErrBadRequest {
-		return false
-	}
-	return strings.Contains(strings.ToLower(rpcErr.Message), "unknown method")
-}
-
-func (b *WorkerBackend) stopMonitor(session *workerSession) {
-	session.mu.Lock()
-	stopCh := session.monitorStop
-	doneCh := session.monitorDone
-	session.monitorStop = nil
-	session.monitorDone = nil
-	session.mu.Unlock()
-
-	if stopCh != nil {
-		close(stopCh)
-	}
-	if doneCh != nil {
-		<-doneCh
 	}
 }
 

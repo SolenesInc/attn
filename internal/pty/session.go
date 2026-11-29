@@ -107,11 +107,6 @@ type Session struct {
 	lastSignalMu sync.RWMutex
 	lastSignal   *Observation
 
-	quiescing        atomic.Bool
-	quiesced         chan struct{}
-	handoffCarryover []byte
-	initialCarryover []byte
-
 	exitMu     sync.RWMutex
 	running    bool
 	exitCode   *int
@@ -300,11 +295,7 @@ func nextCoalescedReadAdmitted(
 }
 
 func (s *Session) readLoop(onExit func(exitCode int, signal string), logf func(string, ...interface{})) {
-	handedOver := false
 	defer func() {
-		if handedOver {
-			return
-		}
 		s.closePTMX()
 		removeShellOverlay(s.cleanupDir)
 	}()
@@ -327,10 +318,6 @@ func (s *Session) readLoop(onExit func(exitCode int, signal string), logf func(s
 	go readUntilError()
 
 	carryover := make([]byte, 0, 64)
-	if len(s.initialCarryover) > 0 {
-		carryover = append(carryover, s.initialCarryover...)
-		s.initialCarryover = nil
-	}
 
 	for {
 		batch, err := nextCoalescedReadAdmitted(
@@ -409,16 +396,6 @@ func (s *Session) readLoop(onExit func(exitCode int, signal string), logf func(s
 			s.deliveryMu.Unlock()
 		}
 		if err != nil {
-			if errors.Is(err, os.ErrDeadlineExceeded) {
-				if s.quiescing.Load() {
-					handedOver = true
-					s.handoffCarryover = append([]byte(nil), carryover...)
-					close(s.quiesced)
-					return
-				}
-				go readUntilError()
-				continue
-			}
 			if !errors.Is(err, io.EOF) && !errors.Is(err, os.ErrClosed) && logf != nil {
 				logf("pty read error for session %s: %v", s.id, err)
 			}

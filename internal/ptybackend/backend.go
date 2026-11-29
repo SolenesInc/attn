@@ -278,10 +278,6 @@ type RecoverableRuntime interface {
 	SessionLivenessProber
 }
 
-type ModeProvider interface {
-	PTYBackendMode() string
-}
-
 type TerminalTextProvider interface {
 	ReadText(ctx context.Context, id harness.TerminalID, mode string, lines int) (pty.ReadTextInfo, error)
 	WaitBlock(ctx context.Context, id harness.TerminalID, params pty.WaitBlockParams) (pty.WaitBlockResult, error)

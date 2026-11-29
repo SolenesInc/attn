@@ -169,7 +169,7 @@ func (d *Daemon) handleSupportSnapshot(client *wsClient, msg *protocol.SupportSn
 		DaemonInstanceID:      d.daemonInstanceID,
 		DaemonStartedAtUnixMs: int(d.startedAt.UnixMilli()),
 		CapturedAtUnixMs:      int(time.Now().UnixMilli()),
-		Backend:               d.ptyBackendMode(),
+		Backend:               "shared",
 		WarningCodes:          warningCodes,
 		TraceCapacity:         supportInputTraceCapacity,
 		TraceTotal:            int(total),
@@ -181,7 +181,7 @@ func (d *Daemon) handleSupportSnapshot(client *wsClient, msg *protocol.SupportSn
 func (d *Daemon) supportRuntimeEvidence(ctx context.Context, runtimeID protocol.TerminalID, attached bool) protocol.SupportRuntimeEvidence {
 	evidence := protocol.SupportRuntimeEvidence{
 		RuntimeID: runtimeID,
-		Backend:   d.ptyBackendMode(),
+		Backend:   "shared",
 		Attached:  attached,
 	}
 	if buildProvider, ok := d.ptyBackend.(ptybackend.TerminalBuildProvider); ok {

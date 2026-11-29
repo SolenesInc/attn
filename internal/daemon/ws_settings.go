@@ -15,7 +15,6 @@ import (
 	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/headless"
 	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/ptybackend"
 	"github.com/victorarias/attn/internal/setting"
 )
 
@@ -295,13 +294,6 @@ func (d *Daemon) daemonSettingsSnapshot() map[string]interface{} {
 	settings[setting.BroutState.Key] = d.broutEndpointState()
 	d.addUpdateSettings(settings)
 	return settings
-}
-
-func (d *Daemon) ptyBackendMode() string {
-	if provider, ok := d.ptyBackend.(ptybackend.ModeProvider); ok {
-		return provider.PTYBackendMode()
-	}
-	return "unknown"
 }
 
 func settingShapesCrewLaunch(key string) bool {

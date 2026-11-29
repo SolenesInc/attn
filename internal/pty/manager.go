@@ -272,12 +272,11 @@ func (m *Manager) Spawn(opts SpawnOptions) error {
 		cols:           opts.Cols,
 		rows:           opts.Rows,
 		ptmx:           ptmx,
-		inputs:         newInputQueue(nil),
+		inputs:         newInputQueue(),
 		child:          &childProcess{cmd: cmd, pid: cmd.Process.Pid},
 		subscribers:    make(map[string]*sessionSubscriber),
 		running:        true,
 		exited:         make(chan struct{}),
-		quiesced:       make(chan struct{}),
 		startedAt:      time.Now(),
 		theme:          opts.Theme,
 		cleanupDir:     overlayDir,
@@ -560,6 +559,16 @@ func (m *Manager) getSession(id string) (*Session, error) {
 		return nil, fmt.Errorf("%w: %s", ErrSessionNotFound, id)
 	}
 	return session, nil
+}
+
+func titleSignalsOfLaunch(kind harness.TitleKind, agent string) harness.TitleKind {
+	if kind != harness.TitlesNone {
+		return kind
+	}
+	if facts, ok := builtin.FactsFor(agent); ok {
+		return facts.Signals.Titles
+	}
+	return harness.TitlesNone
 }
 
 func launchAgent(agent string, external bool) (string, error) {

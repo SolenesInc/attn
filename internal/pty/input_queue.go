@@ -31,19 +31,14 @@ type inputQueue struct {
 	chunks      []*inputChunk
 	waiting     int
 	failure     error
-	paused      bool
 	withdrawing bool
 	writing     bool
 	stopped     bool
 }
 
-func newInputQueue(pending []byte) *inputQueue {
+func newInputQueue() *inputQueue {
 	q := &inputQueue{}
 	q.changed.L = &q.mu
-	if len(pending) > 0 {
-		q.chunks = []*inputChunk{{data: pending}}
-		q.waiting = len(pending)
-	}
 	return q
 }
 
@@ -79,7 +74,7 @@ func (q *inputQueue) next() ([]byte, bool) {
 	defer q.mu.Unlock()
 	q.writing = false
 	q.changed.Broadcast()
-	for !q.stopped && (q.paused || q.withdrawing || len(q.chunks) == 0) {
+	for !q.stopped && (q.withdrawing || len(q.chunks) == 0) {
 		q.changed.Wait()
 	}
 	if q.stopped {
@@ -138,21 +133,6 @@ func (q *inputQueue) withdraw(chunk *inputChunk, interrupt, resume func()) bool 
 	return true
 }
 
-func (q *inputQueue) pauseAndCopyPending(interrupt func()) []byte {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	q.paused = true
-	interrupt()
-	for q.writing && !q.stopped {
-		q.changed.Wait()
-	}
-	pending := make([]byte, 0, q.waiting)
-	for _, chunk := range q.chunks {
-		pending = append(pending, chunk.data...)
-	}
-	return pending
-}
-
 func (q *inputQueue) stop() {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -196,10 +176,6 @@ func (s *Session) placeInput(data []byte, within time.Duration) error {
 		return fmt.Errorf("the program in this terminal is not reading its input: this write did not finish within %d ms, and attn withdrew what it had not written", within.Milliseconds())
 	}
 	return <-settled
-}
-
-func (s *Session) pauseInputForHandoff() []byte {
-	return s.inputs.pauseAndCopyPending(func() { _ = s.ptmx.SetWriteDeadline(time.Unix(1, 0)) })
 }
 
 func (s *Session) replyToProgram(reply []byte) {

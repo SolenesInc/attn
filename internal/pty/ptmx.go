@@ -22,13 +22,6 @@ func pollablePTMX(f *os.File) (*os.File, error) {
 	return out, nil
 }
 
-func adoptPTMX(fd int) (*os.File, error) {
-	if err := syscall.SetNonblock(fd, true); err != nil {
-		return nil, fmt.Errorf("set adopted pty master non-blocking: %w", err)
-	}
-	return os.NewFile(uintptr(fd), "ptmx"), nil
-}
-
 func (s *Session) withPTMXFd(fn func(fd uintptr) error) error {
 	conn, err := s.ptmx.SyscallConn()
 	if err != nil {

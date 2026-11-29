@@ -260,25 +260,11 @@ func TestSharedHost_OneLifecycleStreamCoversMultipleSessions(t *testing.T) {
 
 	backend.sharedMonitorMu.Lock()
 	monitorCount := len(backend.sharedMonitors)
-	fallback := false
-	for _, monitor := range backend.sharedMonitors {
-		fallback = monitor.fallback
-	}
 	backend.sharedMonitorMu.Unlock()
-	if monitorCount != 1 || fallback {
-		t.Fatalf("shared lifecycle monitors = %d, fallback = %t; want one host stream", monitorCount, fallback)
+	if monitorCount != 1 {
+		t.Fatalf("shared lifecycle monitors = %d, want one host stream", monitorCount)
 	}
 	for _, id := range ids {
-		session, err := backend.getSession(id)
-		if err != nil {
-			t.Fatal(err)
-		}
-		session.mu.Lock()
-		perSessionMonitor := session.monitorStop != nil
-		session.mu.Unlock()
-		if perSessionMonitor {
-			t.Fatalf("session %s has a per-session lifecycle stream", id)
-		}
 		if err := backend.Input(context.Background(), harness.TerminalID(id), []byte("\n")); err != nil {
 			t.Fatalf("Input(%s): %v", id, err)
 		}

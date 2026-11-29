@@ -54,7 +54,6 @@ type sharedHostMonitor struct {
 	stop        chan struct{}
 	done        chan struct{}
 	stopOnce    sync.Once
-	fallback    bool
 	stopping    bool
 }
 
@@ -253,12 +252,7 @@ func (b *WorkerBackend) startSharedHostMonitor(session *workerSession) {
 			b.sharedMonitorMu.Unlock()
 			return
 		}
-		fallback := monitor.fallback
 		b.sharedMonitorMu.Unlock()
-		if fallback {
-			b.startSessionMonitor(session)
-			return
-		}
 		go b.syncSharedSessionLifecycle(session)
 		return
 	}
@@ -275,7 +269,7 @@ func (b *WorkerBackend) startSharedHostMonitor(session *workerSession) {
 func (b *WorkerBackend) serveSharedHostMonitor(monitor *sharedHostMonitor) {
 	defer func() {
 		b.sharedMonitorMu.Lock()
-		if b.sharedMonitors[monitor.incarnation] == monitor && !monitor.fallback {
+		if b.sharedMonitors[monitor.incarnation] == monitor {
 			delete(b.sharedMonitors, monitor.incarnation)
 		}
 		b.sharedMonitorMu.Unlock()
@@ -292,11 +286,6 @@ func (b *WorkerBackend) serveSharedHostMonitor(monitor *sharedHostMonitor) {
 
 		err := b.runSharedHostMonitor(monitor)
 		if err == nil {
-			return
-		}
-		if errors.Is(err, errLifecycleWatchUnsupported) || errors.Is(err, errLifecycleWatchHandshakeTimeout) {
-			b.cfg.Logf("shared PTY host lifecycle stream unavailable at %s; falling back to per-session streams", monitor.incarnation.socketPath)
-			b.installSharedHostMonitorFallback(monitor)
 			return
 		}
 		select {
@@ -377,7 +366,7 @@ func (b *WorkerBackend) runSharedHostMonitor(monitor *sharedHostMonitor) error {
 			}
 			select {
 			case <-timedOut:
-				return errLifecycleWatchHandshakeTimeout
+				return fmt.Errorf("watch_all handshake timed out after %s", watchResponseTimeout)
 			default:
 				return err
 			}
@@ -386,9 +375,6 @@ func (b *WorkerBackend) runSharedHostMonitor(monitor *sharedHostMonitor) error {
 			continue
 		}
 		if !res.OK {
-			if isLifecycleWatchUnsupported(res.Error) {
-				return errLifecycleWatchUnsupported
-			}
 			return b.rpcError("", res.Error)
 		}
 		handshakeTimer.Stop()
@@ -408,19 +394,6 @@ func (b *WorkerBackend) runSharedHostMonitor(monitor *sharedHostMonitor) error {
 		if frameType == "evt" {
 			b.handleSharedLifecycleEvent(monitor.incarnation, evt)
 		}
-	}
-}
-
-func (b *WorkerBackend) installSharedHostMonitorFallback(monitor *sharedHostMonitor) {
-	b.sharedMonitorMu.Lock()
-	if b.sharedStopping || monitor.stopping || b.sharedMonitors[monitor.incarnation] != monitor {
-		b.sharedMonitorMu.Unlock()
-		return
-	}
-	monitor.fallback = true
-	b.sharedMonitorMu.Unlock()
-	for _, session := range b.sharedHostSessions(monitor.incarnation) {
-		b.startSessionMonitor(session)
 	}
 }
 
