@@ -210,7 +210,6 @@ impl Button {
         let face = Face {
             inset: if square { Space::S0 } else { self.size.inset() },
             joined: self.joined,
-            whole: self.whole,
             ..if !self.disabled {
                 Face::BARE
             } else if self.look == Look::Primary {
@@ -246,23 +245,23 @@ impl Button {
         });
         let label = move |_, _| {
             let label = match shown {
-                Shown::Words(shown) => {
-                    giving_way(door::gap(row().items_center(), Space::S4), whole)
-                        .children(leading)
-                        .child(match quiet {
-                            Some(quiet) => {
-                                let at_least = width_of(&shown, role);
-                                door::gap(row().items_center(), Space::S4)
-                                    .shrink()
-                                    .min_w(0.0)
-                                    .child(words(shown, role, ink).min_w(at_least))
-                                    .child(quiet)
-                            }
-                            None if whole => words(shown, role, ink),
-                            None => most(words(shown, role, ink).truncate()),
-                        })
-                        .children(trailing)
-                }
+                Shown::Words(shown) => door::gap(row().items_center(), Space::S4)
+                    .shrink()
+                    .min_w(0.0)
+                    .children(leading)
+                    .child(match quiet {
+                        Some(quiet) => {
+                            let at_least = width_of(&shown, role);
+                            door::gap(row().items_center(), Space::S4)
+                                .shrink()
+                                .min_w(0.0)
+                                .child(words(shown, role, ink).min_w(at_least))
+                                .child(quiet)
+                        }
+                        None if whole => words(shown, role, ink),
+                        None => most(words(shown, role, ink).truncate()),
+                    })
+                    .children(trailing),
                 Shown::Mark(mark, size) => door::control_mark(mark, size).color(ink),
             };
             face.around(label)
@@ -331,7 +330,6 @@ struct Face {
     edge: Color,
     inset: Space,
     joined: Option<Join>,
-    whole: bool,
     strength: f32,
 }
 
@@ -341,12 +339,15 @@ impl Face {
         edge: Color::TRANSPARENT,
         inset: Space::S0,
         joined: None,
-        whole: false,
         strength: 1.0,
     };
 
     fn around(self, label: El) -> El {
-        let face = giving_way(row().w_full().h_full(), self.whole)
+        let face = row()
+            .w_full()
+            .h_full()
+            .shrink()
+            .min_w(0.0)
             .items_center()
             .justify_center()
             .fill(self.fill)

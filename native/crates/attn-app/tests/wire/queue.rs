@@ -2447,7 +2447,7 @@ fn crowded_bar(on_desktop: bool) -> (World, InitialStateMessage) {
 }
 
 #[test]
-fn no_part_of_the_title_bar_covers_another_in_the_smallest_window_at_every_text_size() {
+fn no_part_of_the_title_bar_covers_another_in_a_narrow_or_wide_window_at_every_text_size() {
     for (scale, collapsed) in ["1", "1.25", "1.5"]
         .into_iter()
         .flat_map(|scale| [(scale, true), (scale, false)])
@@ -2492,51 +2492,12 @@ fn no_part_of_the_title_bar_covers_another_in_the_smallest_window_at_every_text_
                 "{scale}: the waiting pill shows"
             );
         }
-        let elements = world.runtime().elements();
-        let window = elements
-            .iter()
-            .find(|e| e.key.as_deref() == Some("titlebar"))
-            .map(|e| e.rect[0] + e.rect[2])
-            .expect("the title bar shows");
-        let pieces: Vec<_> = elements
-            .iter()
-            .filter(|e| {
-                !e.exiting
-                    && e.opacity > 0.0
-                    && e.rect[2] > 0.0
-                    && e.path.contains("titlebar")
-                    && (e.focusable || e.key.as_deref().is_some_and(|k| k.ends_with(".waiting")))
-            })
-            .collect();
-        for piece in &pieces {
-            let [x, _, w, _] = piece.rect;
-            assert!(
-                x >= 0.0 && x + w <= window + 0.5,
-                "{scale} collapsed {collapsed}: {:?} lies past the window at {x}..{}",
-                piece.key,
-                x + w
+        for width in TITLE_BAR_WIDTHS {
+            world.resize((width, 600.0));
+            assert_no_title_bar_part_covers_another(
+                &world,
+                &format!("{scale} collapsed {collapsed} at {width}"),
             );
-        }
-        for (i, a) in pieces.iter().enumerate() {
-            for b in &pieces[i + 1..] {
-                let among_chips = |e: &&rune::ElementInfo| e.path.contains("queue-bar.desktops/");
-                if a.path.starts_with(&b.path)
-                    || b.path.starts_with(&a.path)
-                    || (among_chips(a) && among_chips(b))
-                {
-                    continue;
-                }
-                let ([ax, ay, aw, ah], [bx, by, bw, bh]) = (a.rect, b.rect);
-                let apart = ax + aw <= bx + 0.5
-                    || bx + bw <= ax + 0.5
-                    || ay + ah <= by + 0.5
-                    || by + bh <= ay + 0.5;
-                assert!(
-                    apart,
-                    "{scale} collapsed {collapsed}: {:?} at {:?} covers {:?} at {:?}",
-                    a.key, a.rect, b.key, b.rect
-                );
-            }
         }
         if collapsed {
             world.resize((2400.0, 900.0));
@@ -2551,6 +2512,61 @@ fn no_part_of_the_title_bar_covers_another_in_the_smallest_window_at_every_text_
             assert!(
                 profile > 100.0,
                 "{scale}: the profile pill says its name again: {profile}"
+            );
+        }
+    }
+}
+
+/// The smallest window, and one where the waiting pill shows its crumbs cut short beside the
+/// desktop chips and the critical notification.
+const TITLE_BAR_WIDTHS: [f32; 2] = [800.0, 1200.0];
+
+fn assert_no_title_bar_part_covers_another(world: &World, at: &str) {
+    let elements = world.runtime().elements();
+    let window = elements
+        .iter()
+        .find(|e| e.key.as_deref() == Some("titlebar"))
+        .map(|e| e.rect[0] + e.rect[2])
+        .expect("the title bar shows");
+    let pieces: Vec<_> = elements
+        .iter()
+        .filter(|e| {
+            !e.exiting
+                && e.opacity > 0.0
+                && e.rect[2] > 0.0
+                && e.path.contains("titlebar")
+                && (e.focusable
+                    || e.text.is_some()
+                    || e.key.as_deref().is_some_and(|k| k.ends_with(".waiting")))
+        })
+        .collect();
+    for piece in &pieces {
+        let [x, _, w, _] = piece.rect;
+        assert!(
+            x >= 0.0 && x + w <= window + 0.5,
+            "{at}: {:?} lies past the window at {x}..{}",
+            piece.key,
+            x + w
+        );
+    }
+    for (i, a) in pieces.iter().enumerate() {
+        for b in &pieces[i + 1..] {
+            let among_chips = |e: &&rune::ElementInfo| e.path.contains("queue-bar.desktops/");
+            if a.path.starts_with(&b.path)
+                || b.path.starts_with(&a.path)
+                || (among_chips(a) && among_chips(b))
+            {
+                continue;
+            }
+            let ([ax, ay, aw, ah], [bx, by, bw, bh]) = (a.rect, b.rect);
+            let apart = ax + aw <= bx + 0.5
+                || bx + bw <= ax + 0.5
+                || ay + ah <= by + 0.5
+                || by + bh <= ay + 0.5;
+            assert!(
+                apart,
+                "{at}: {:?} {:?} at {:?} covers {:?} {:?} at {:?}",
+                a.key, a.text, a.rect, b.key, b.text, b.rect
             );
         }
     }
