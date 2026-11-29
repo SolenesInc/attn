@@ -1,0 +1,1 @@
+An agent now gets one inbox doorbell for all of its mailboxes, at most once every 5 minutes, instead of one per mailbox. A Chief, a crew member or a tender that reads several mailboxes is no longer rung twice for the same unread batch. Answers, quick captures and messages sent as the user are still typed at once.
