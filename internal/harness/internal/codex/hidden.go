@@ -432,7 +432,7 @@ func (r *codexShared) sessionClosed(sessionID protocol.SessionID, profile, relea
 }
 
 func (r *codexShared) restore(profile, conversation string) error {
-	if transcript.FindArchivedCodexTranscript(conversation) == "" {
+	if transcript.FindArchivedCodexTranscript(codexHome(harness.UserEnv(r.host)), conversation) == "" {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), codexServerStartLimit)

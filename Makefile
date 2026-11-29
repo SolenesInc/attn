@@ -35,9 +35,10 @@ endif
 # missing here on 2026-08-17, so `install INSTANCE=<name>` handed the instance's
 # binary the production data dir and it adopted the production daemon.
 INSTANCE_ROUTING_VARS = ATTN_DATA_DIR ATTN_SOCKET_PATH ATTN_DB_PATH ATTN_CONFIG_PATH ATTN_PLUGIN_DIR ATTN_WS_PORT
-# Routing env that must NOT leak from a parent attn terminal into an isolated
-# instance daemon we (re)start. Shared by every non-default instance install.
-INSTANCE_DAEMON_UNSET = $(foreach var,$(INSTANCE_ROUTING_VARS),-u $(var)) -u ATTN_WRAPPER_PATH -u ATTN_INSIDE_APP -u ATTN_TERMINAL_ID -u ATTN_SESSION_ID -u ATTN_AGENT
+# What a command make sends to INSTANCE must not inherit from a shell routed to
+# another instance or inside another instance's session, so ATTN_INSTANCE
+# selects its target. A daemon it starts drops the session's variables itself.
+INSTANCE_SELECT_UNSET = $(foreach var,$(INSTANCE_ROUTING_VARS),-u $(var)) -u ATTN_WRAPPER_PATH -u ATTN_INSIDE_APP -u ATTN_TERMINAL_ID -u ATTN_SESSION_ID -u ATTN_AGENT
 # An install takes INSTANCE=<name> as the intent and drops the inherited routing,
 # but the shell it ran from still points somewhere else — say so, because every
 # other attn command in that shell will refuse (config.ValidateInstanceRouting).
@@ -346,15 +347,15 @@ run: install
 	fi; \
 	echo "Launched $$app_path"
 
-INSTALL_APP_TREE = INSTANCE="$(INSTANCE)" ATTN_BIN="$(CURDIR)/$(OUTPUT)" WORKTREE="$(CURDIR)" \
-	INSTANCE_DAEMON_UNSET="$(INSTANCE_DAEMON_UNSET)" INSTANCE_ROUTING_VARS="$(INSTANCE_ROUTING_VARS)" \
+INSTALL_APP_TREE = INSTANCE="$(INSTANCE)" BUILT_ATTN="$(CURDIR)/$(OUTPUT)" WORKTREE="$(CURDIR)" \
+	INSTANCE_SELECT_UNSET="$(INSTANCE_SELECT_UNSET)" INSTANCE_ROUTING_VARS="$(INSTANCE_ROUTING_VARS)" \
 	bash ./scripts/install-app-tree.sh
 
 # The Linux platforms this machine builds for its fleet, from the INSTANCE's
 # daemon: the home's own platform when this machine is not the home, and each
 # ssh outpost's. Empty when no daemon answers, its build predates
 # fleet_platforms, or self_update_enabled is off.
-FLEET_PLATFORMS = $(if $(INSTANCE),env $(INSTANCE_DAEMON_UNSET) ATTN_INSTANCE="$(INSTANCE)") "$(abspath $(DAEMON_OUTPUT))" update status --json 2>/dev/null \
+FLEET_PLATFORMS = $(if $(INSTANCE),env $(INSTANCE_SELECT_UNSET) ATTN_INSTANCE="$(INSTANCE)") "$(abspath $(DAEMON_OUTPUT))" update status --json 2>/dev/null \
 	| jq -r '(.fleet_platforms // []) as $$fleet | (if .outpost then $$fleet else $$fleet[1:] end) | unique | map(select(startswith("linux/"))) | .[]'
 
 # The INSTANCE's daemon installs the staged tree the way the app's Update does:
@@ -363,7 +364,7 @@ FLEET_PLATFORMS = $(if $(INSTANCE),env $(INSTANCE_DAEMON_UNSET) ATTN_INSTANCE="$
 # the home's outposts first and switches the home. Exit 3 means it runs no such update, such as with
 # self_update_enabled off or no daemon (attn update start --help lists them), and
 # make installs the tree itself.
-UPDATE_START = $(if $(INSTANCE),env $(INSTANCE_DAEMON_UNSET) ATTN_INSTANCE="$(INSTANCE)") "$(abspath $(DAEMON_OUTPUT))" update start \
+UPDATE_START = $(if $(INSTANCE),env $(INSTANCE_SELECT_UNSET) ATTN_INSTANCE="$(INSTANCE)") "$(abspath $(DAEMON_OUTPUT))" update start \
 	--staged "$(CURDIR)" $(foreach outpost,$(WITHOUT),--without "$(outpost)")
 
 # Install-only (no open). `make install` = prod; `make install INSTANCE=agent7`
@@ -376,7 +377,7 @@ install: ensure-codesign-identity build build-pty-host
 	for platform in $$($(FLEET_PLATFORMS)); do \
 		log="dist/outpost/$${platform#linux/}.log"; mkdir -p dist/outpost; \
 		echo ">>> Building outpost binaries for $$platform beside the app; log at $$log"; \
-		INSTANCE="$(INSTANCE)" INSTANCE_DAEMON_UNSET="$(INSTANCE_DAEMON_UNSET)" \
+		INSTANCE="$(INSTANCE)" INSTANCE_SELECT_UNSET="$(INSTANCE_SELECT_UNSET)" \
 			bash ./scripts/build-outpost-binaries.sh "$$platform" >"$$log" 2>&1 & \
 		builds="$$builds $$!:$$platform:$$log"; \
 	done; \
@@ -428,7 +429,7 @@ install-daemon: ensure-codesign-identity build build-pty-host
 	fi; \
 	if [ -n "$$instance" ]; then \
 		$(WARN_LEAKED_ROUTING); \
-		env $(INSTANCE_DAEMON_UNSET) ATTN_INSTANCE="$$instance" "$$app_binary" daemon ensure >/dev/null; \
+		env $(INSTANCE_SELECT_UNSET) ATTN_INSTANCE="$$instance" "$$app_binary" daemon ensure >/dev/null; \
 		: "Same provenance record as the full install: a daemon-only install is"; \
 		: "still this worktree claiming the instance."; \
 		"$$attn" instance set-origin "$$instance" --worktree "$(CURDIR)" >/dev/null || true; \

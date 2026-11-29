@@ -243,7 +243,7 @@ func (h codexHarness) Admit(ref harness.ConversationRef) error {
 }
 
 func (h codexHarness) resumable(id string) bool {
-	return strings.TrimSpace(id) != "" && transcript.FindCodexTranscriptForResume(id) != ""
+	return strings.TrimSpace(id) != "" && transcript.FindCodexTranscriptForResume(codexHome(harness.UserEnv(h.host)), id) != ""
 }
 
 func (h codexHarness) Check(_ context.Context, refs []harness.ConversationRef) map[harness.ConversationRef]harness.Availability {
@@ -302,7 +302,7 @@ func (h codexHarness) Locate(ref harness.ConversationRef) string {
 	if id == "" || !h.Facts().Signals.StopsReadable {
 		return ""
 	}
-	return strings.TrimSpace(transcript.FindCodexTranscriptForResume(id))
+	return strings.TrimSpace(transcript.FindCodexTranscriptForResume(codexHome(harness.UserEnv(h.host)), id))
 }
 
 func (codexHarness) IDFromPath(string) string { return "" }

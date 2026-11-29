@@ -14,8 +14,8 @@ import (
 )
 
 // installHomeUnit has systemd start this daemon at boot on a Linux machine that becomes the home (D8). Nothing dials
-// a home, so nothing else would start it. The unit carries the login PATH and ssh agent socket this daemon has, so
-// the home runs gh and reaches its outposts with the user's keys (F13). It restarts the daemon whenever it ends,
+// a home, so nothing else would start it. The unit carries this daemon's birth environment with the login PATH and
+// ssh agent socket, so the home runs gh and reaches its outposts with the user's keys (F13). It restarts the daemon whenever it ends,
 // and its daemon waits for this one to exit after the commit.
 func (d *Daemon) installHomeUnit(ctx context.Context, start bool) error {
 	if runtime.GOOS != "linux" {
@@ -29,19 +29,13 @@ func (d *Daemon) installHomeUnit(ctx context.Context, start bool) error {
 	if err != nil {
 		return err
 	}
-	env := map[string]string{"ATTN_DATA_DIR": d.dataRoot}
+	env := append(os.Environ(), "ATTN_DATA_DIR="+d.dataRoot)
 	if instance := config.Instance(); instance != "" {
-		env["ATTN_INSTANCE"] = instance
+		env = append(env, "ATTN_INSTANCE="+instance)
 	}
 	for _, pair := range d.loginEnv.Latest(ctx) {
-		key, value, _ := strings.Cut(pair, "=")
-		if key == "PATH" || key == "SSH_AUTH_SOCK" {
-			env[key] = value
-		}
-	}
-	if _, ok := env["SSH_AUTH_SOCK"]; !ok {
-		if socket := os.Getenv("SSH_AUTH_SOCK"); socket != "" {
-			env["SSH_AUTH_SOCK"] = socket
+		if key, _, _ := strings.Cut(pair, "="); key == "PATH" || key == "SSH_AUTH_SOCK" {
+			env = append(env, pair)
 		}
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {

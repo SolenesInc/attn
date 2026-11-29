@@ -25,8 +25,8 @@ func (r *codexShared) runningSocket(profile string) string {
 	return s.socket
 }
 
-func codexUserMCPServers() ([]string, error) {
-	raw, err := os.ReadFile(codexConfigPath())
+func codexUserMCPServers(configPath string) ([]string, error) {
+	raw, err := os.ReadFile(configPath)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
@@ -37,7 +37,7 @@ func codexUserMCPServers() ([]string, error) {
 		MCPServers map[string]toml.Primitive `toml:"mcp_servers"`
 	}
 	if _, err := toml.Decode(string(raw), &config); err != nil {
-		return nil, fmt.Errorf("read the MCP servers in %s: %w", codexConfigPath(), err)
+		return nil, fmt.Errorf("read the MCP servers in %s: %w", configPath, err)
 	}
 	names := make([]string, 0, len(config.MCPServers))
 	for name := range config.MCPServers {
@@ -48,14 +48,15 @@ func codexUserMCPServers() ([]string, error) {
 }
 
 func (h codexHarness) Run(ctx context.Context, req harness.OneShotRequest) (harness.OneShotResult, error) {
+	user := harness.UserEnv(h.host)
 	if socket := h.shared.runningSocket(req.Profile); socket != "" {
-		return runOneShotOnSharedCodex(ctx, socket, req)
+		return runOneShotOnSharedCodex(ctx, socket, codexConfigPath(user), req)
 	}
 	executable, err := h.host.Executable(h.Facts(), "")
 	if err != nil {
 		return harness.OneShotResult{}, fmt.Errorf("resolve codex executable: %w", err)
 	}
-	return headless.RunOneShot(ctx, codexCLI{}, executable, req)
+	return headless.RunOneShot(ctx, codexCLI{}, executable, user, req)
 }
 
 func (h codexHarness) Models(ctx context.Context) (harness.Models, error) {
@@ -63,11 +64,11 @@ func (h codexHarness) Models(ctx context.Context) (harness.Models, error) {
 	if err != nil {
 		return harness.Models{}, err
 	}
-	return harness.DiscoverModels(ctx, codexCLI{}, executable)
+	return harness.DiscoverModels(ctx, codexModelDiscoverer{host: h.host}, executable)
 }
 
-func runOneShotOnSharedCodex(ctx context.Context, socket string, req harness.OneShotRequest) (harness.OneShotResult, error) {
-	servers, err := codexUserMCPServers()
+func runOneShotOnSharedCodex(ctx context.Context, socket, configPath string, req harness.OneShotRequest) (harness.OneShotResult, error) {
+	servers, err := codexUserMCPServers(configPath)
 	if err != nil {
 		return harness.OneShotResult{}, err
 	}

@@ -19,6 +19,7 @@ import (
 	"github.com/victorarias/attn/internal/stepclock"
 
 	"github.com/victorarias/attn/internal/codenav"
+	"github.com/victorarias/attn/internal/daemonctl"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/plugins"
 	"github.com/victorarias/attn/internal/procreap"
@@ -315,20 +316,12 @@ func (s *Stack) terminate() {
 
 func (s *Stack) env() []string {
 	var env []string
-	for _, pair := range os.Environ() {
-		if !ownedByAttnOrAnAgent(pair) {
+	for _, pair := range daemonctl.BirthEnv(os.Environ()) {
+		if !strings.HasPrefix(pair, "ATTN_") {
 			env = append(env, pair)
 		}
 	}
 	return append(env, s.Vars...)
-}
-
-func ownedByAttnOrAnAgent(pair string) bool {
-	key, _, _ := strings.Cut(pair, "=")
-	return key == "CLAUDECODE" ||
-		strings.HasPrefix(key, "ATTN_") ||
-		strings.HasPrefix(key, "CLAUDE_CODE_") ||
-		strings.HasPrefix(key, "CODEX_")
 }
 
 func (s *Stack) reap() {

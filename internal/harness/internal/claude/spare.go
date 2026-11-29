@@ -62,7 +62,7 @@ func startClaudeSpare(ctx context.Context, host harness.Host, executable, workDi
 	cmd := exec.Command(executable, claudeSpareArgs()...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Dir = workDir
-	cmd.Env = append(claudeHeadlessEnv.Environment(), "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1")
+	cmd.Env = append(claudeHeadlessEnv.Environment(harness.UserEnv(host)), "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1")
 	var stderr headless.BoundedOutput
 	cmd.Stderr = &stderr
 	stdin, err := cmd.StdinPipe()

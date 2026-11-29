@@ -510,7 +510,7 @@ func TestARelaunchThatCannotResumeKeepsTheSessionAndAdoptsItsNewConversation(t *
 	codex.Prompted()
 	codex.Reply("It races the tax lookup. <!-- attn:state=idle -->")
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-	lost := transcript.FindCodexTranscriptForResume(codex.ConversationID)
+	lost := transcript.FindCodexTranscriptForResume(os.Getenv("CODEX_HOME"), codex.ConversationID)
 	if lost == "" {
 		t.Fatalf("no rollout for codex conversation %s", codex.ConversationID)
 	}

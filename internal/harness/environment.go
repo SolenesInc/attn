@@ -5,6 +5,8 @@ import (
 	"os"
 	"slices"
 	"strings"
+
+	"github.com/victorarias/attn/internal/launchenv"
 )
 
 const ServerCallerPrefix = "server-env:"
@@ -89,4 +91,14 @@ func ResolveTerminalFromEnv(callers ...CallerEnv) (TerminalID, error) {
 		return "", fmt.Errorf("conflicting caller variables: %s; keep only the current server's root conversation", strings.Join(names, ", "))
 	}
 	return caller, nil
+}
+
+// UserEnv is the environment a program the user starts from their shell sees: attn's own, under the login shell's,
+// as a session gets it. A daemon started by launchd, systemd or attn daemon ensure has only its birth environment, so
+// what the user's shell profile sets reaches the daemon's own reads through here.
+func UserEnv(h Host) []string {
+	if h == nil {
+		return os.Environ()
+	}
+	return launchenv.MergeEnvironment(os.Environ(), h.LoginEnv())
 }

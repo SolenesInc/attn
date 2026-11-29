@@ -32,17 +32,15 @@ func HomeUnitPath() (string, error) {
 	return filepath.Join(dir, "systemd", "user", HomeUnitName()), nil
 }
 
-// HomeUnitText runs this binary's daemon for the data folder in env, restarting it whenever it ends. The daemon it
-// starts waits for any other daemon of the folder to exit instead of failing, so the unit never restarts in a loop.
-// systemd stops only the daemon, so the PTY host it started, and every shell, outlives a restart.
-func HomeUnitText(executable string, env map[string]string) string {
+// HomeUnitText runs this binary's daemon for the data folder in env, with env's BirthEnv, restarting it whenever it
+// ends. The daemon it starts waits for any other daemon of the folder to exit instead of failing, so the unit never
+// restarts in a loop. systemd stops only the daemon, so the PTY host it started, and every shell, outlives a restart.
+func HomeUnitText(executable string, env []string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "[Unit]\nDescription=attn home\nStartLimitIntervalSec=0\n\n[Service]\nExecStart=%s daemon\n", systemdQuote(executable))
 	fmt.Fprintf(&b, "Environment=%s\n", systemdQuote(homeUnitEnv+"=1"))
-	for _, key := range []string{"ATTN_INSTANCE", "ATTN_DATA_DIR", "PATH", "SSH_AUTH_SOCK"} {
-		if value, ok := env[key]; ok {
-			fmt.Fprintf(&b, "Environment=%s\n", systemdQuote(key+"="+value))
-		}
+	for _, entry := range BirthEnv(env) {
+		fmt.Fprintf(&b, "Environment=%s\n", systemdQuote(entry))
 	}
 	b.WriteString("Restart=always\nRestartSec=2\nKillMode=process\n\n[Install]\nWantedBy=default.target\n")
 	return b.String()

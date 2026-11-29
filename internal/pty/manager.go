@@ -17,7 +17,6 @@ import (
 	"time"
 
 	creackpty "github.com/creack/pty"
-	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/ghosttyvt"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/harness/builtin"
@@ -650,8 +649,6 @@ func buildSpawnEnv(opts SpawnOptions, agent, wrapperPath string) []string {
 
 	env = MergeEnvironment(env, opts.LoginShellEnv)
 	env = filterEnvKeys(env, pausepoint.EnvPoints, pausepoint.EnvSocket)
-
-	env = config.WithoutAgentSessionIdentityEnv(env)
 
 	env = filterEnvKeys(env, "NO_COLOR")
 

@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -14,6 +13,7 @@ import (
 
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/headless"
+	"github.com/victorarias/attn/internal/launchenv"
 	"github.com/victorarias/attn/internal/toolhome"
 )
 
@@ -136,7 +136,7 @@ func (codexCLI) RunHeadlessTask(ctx context.Context, request headless.TaskReques
 		args = append(args, "--output-schema", schemaPath)
 	}
 	args = append(args, codexPromptFromStdin)
-	result, stdout, err := headless.RunCommand(ctx, request.Executable, args, request.Prompt, request.WorkDir, "codex", codexHeadlessEnv, codexReportedFailure)
+	result, stdout, err := headless.RunCommand(ctx, request.Executable, args, request.Prompt, request.WorkDir, "codex", codexHeadlessEnv, request.UserEnv, codexReportedFailure)
 	if err != nil {
 		return result, err
 	}
@@ -352,8 +352,8 @@ func generateConfigOverrides(opts harness.DirectLaunchOpts, remote string) []str
 var codexHeadlessEnv = headless.Env{
 	Names:    []string{"CODEX_HOME", "CODEX_ACCESS_TOKEN", "CODEX_API_KEY", "CODEX_CA_CERTIFICATE"},
 	Prefixes: []string{"OPENAI_", "AZURE_OPENAI_", "AWS_", "GOOGLE_"},
-	Extra: func([]string) []string {
-		if strings.TrimSpace(os.Getenv("CODEX_HOME")) != "" {
+	Extra: func(filtered []string) []string {
+		if strings.TrimSpace(launchenv.Lookup(filtered, "CODEX_HOME")) != "" {
 			return nil
 		}
 		if homeDir, err := toolhome.Dir(); err == nil && strings.TrimSpace(homeDir) != "" {

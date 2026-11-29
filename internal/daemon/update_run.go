@@ -405,7 +405,7 @@ func (d *Daemon) failUpdateRun(run store.UpdateRun, cause string) {
 }
 
 func (d *Daemon) updateEnvironment(plan selfupdate.Plan) []string {
-	env := config.EnvOutsideSessions(pty.MergeEnvironment(os.Environ(), d.latestLoginEnv()))
+	env := pty.MergeEnvironment(os.Environ(), d.latestLoginEnv())
 	return append(env, "REPOSITORY_PATH="+plan.Repository)
 }
 

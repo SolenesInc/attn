@@ -1,9 +1,12 @@
 package main_test
 
 import (
+	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -129,4 +132,94 @@ func TestDaemonEnsureStartsOneDaemonForRacingCallersAndSaysWhyOneCannotStart(t *
 	if _, got := ensure(); got.Code != 1 || !strings.Contains(got.Stderr, "missing its Unix listener") {
 		t.Errorf("attn daemon ensure over a daemon that lost its socket exited %d with stderr %q, want a refusal naming the missing listener", got.Code, got.Stderr)
 	}
+}
+
+func TestADaemonThatEnsureStartsCarriesNothingOfItsCallersSession(t *testing.T) {
+	t.Parallel()
+	s := testworld.NewStack(t)
+	s.Vars = append(s.Vars, "ATTN_INSTANCE=born-clean")
+	caller := []string{
+		"ATTN_TERMINAL_ID=caller-terminal", "ATTN_SESSION_ID=caller-session", "ATTN_AGENT=claude", "ATTN_INSIDE_APP=1",
+		"ATTN_AGENT_CREDENTIAL=caller-credential", "ATTN_CLAUDE_MOD_SOCKET=/caller/mod.sock", "ATTN_RUNTIME_LIFECYCLE=caller-run",
+		"ATTN_SESSION_HOME=" + s.Path("caller-home"), "ATTN_SESSION_BINARY=/caller/attnd",
+		"CLAUDECODE=1", "CLAUDE_CODE_SESSION_ID=caller-conversation", "CLAUDE_CODE_MESSAGING_SOCKET=/caller/messaging.sock",
+		"CLAUDE_CODE_MESSAGING_TOKEN=caller-token", "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1", "CLAUDE_PID=4242",
+		"CODEX_THREAD_ID=caller-thread", "CODEX_SANDBOX=seatbelt", "LOOM_AGENT_SESSION=caller-loom",
+		"MAKEFLAGS=-j8", "MAKELEVEL=1", "WORKTREE=/caller/worktree", "INSTANCE=caller", "XDG_SESSION_ID=caller-login",
+	}
+	t.Cleanup(func() { s.Attn("daemon", "stop") })
+	if got := s.Run(testworld.Invocation{Args: []string{"daemon", "ensure"}, Env: caller}); got.Code != 0 || !strings.Contains(got.Stdout, `"started"`) {
+		t.Fatalf("attn daemon ensure from a session's shell: %+v; want started", got)
+	}
+	pid, err := os.ReadFile(filepath.Join(s.Dir, "attn.pid"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	daemonEnv := processEnvironment(t, strings.TrimSpace(string(pid)))
+	for _, entry := range caller {
+		name, _, _ := strings.Cut(entry, "=")
+		if _, ok := daemonEnv[name]; ok {
+			t.Errorf("the daemon inherited its caller's %s", name)
+		}
+	}
+	if daemonEnv["ATTN_INSTANCE"] != "born-clean" || daemonEnv["ATTN_DATA_DIR"] != s.Dir {
+		t.Errorf("the daemon runs instance %q in %q, want born-clean in %s", daemonEnv["ATTN_INSTANCE"], daemonEnv["ATTN_DATA_DIR"], s.Dir)
+	}
+	if again := s.Attn("daemon", "ensure"); again.Code != 0 || !strings.Contains(again.Stdout, `"already_running"`) {
+		t.Fatalf("attn daemon ensure from the instance's own environment: %+v; want the started daemon", again)
+	}
+
+	app := s.App()
+	shell := s.Spawn(app, fakeagent.Harness(protocol.SessionAgentShell), s.Path("shell"))
+	written := s.Path("session.env")
+	app.TypeLine(shell, "env > "+written+"; printf '__env_%s\\n' written")
+	app.AwaitScreen(shell, "__env_written")
+	raw, err := os.ReadFile(written)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessionEnv := map[string]string{}
+	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+		if name, value, ok := strings.Cut(line, "="); ok {
+			sessionEnv[name] = value
+		}
+	}
+	for _, entry := range caller {
+		name, value, _ := strings.Cut(entry, "=")
+		if got, ok := sessionEnv[name]; ok && (got == value || !strings.HasPrefix(name, "ATTN_")) {
+			t.Errorf("a session the daemon started has its caller's %s=%s", name, got)
+		}
+	}
+	if sessionEnv["ATTN_INSTANCE"] != "born-clean" {
+		t.Errorf("the session routes to instance %q, want born-clean", sessionEnv["ATTN_INSTANCE"])
+	}
+	t.Logf("daemon environment: %s", strings.Join(slices.Sorted(maps.Keys(daemonEnv)), " "))
+	t.Logf("session environment: %s", strings.Join(slices.Sorted(maps.Keys(sessionEnv)), " "))
+}
+
+func processEnvironment(t *testing.T, pid string) map[string]string {
+	t.Helper()
+	env := map[string]string{}
+	if runtime.GOOS == "linux" {
+		raw, err := os.ReadFile("/proc/" + pid + "/environ")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, entry := range strings.Split(string(raw), "\x00") {
+			if name, value, ok := strings.Cut(entry, "="); ok {
+				env[name] = value
+			}
+		}
+		return env
+	}
+	out, err := exec.Command("ps", "eww", "-o", "command=", "-p", pid).Output()
+	if err != nil {
+		t.Fatalf("ps eww %s: %v", pid, err)
+	}
+	for _, word := range strings.Fields(string(out)) {
+		if name, value, ok := strings.Cut(word, "="); ok && name != "" && strings.ToUpper(name[:1]) == name[:1] {
+			env[name] = value
+		}
+	}
+	return env
 }

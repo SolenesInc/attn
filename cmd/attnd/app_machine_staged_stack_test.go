@@ -34,8 +34,10 @@ func newStagedAppMachine(t *testing.T, arm func(*stagedAppMachine)) *stagedAppMa
 	for _, s := range []*testworld.Stack{w.home, w.box} {
 		s.RunFrom(w.old)
 	}
-	for _, s := range []*testworld.Stack{laptop.stack, w.home, w.box} {
+	for _, s := range []*testworld.Stack{w.home, w.box} {
 		s.Vars = append(s.Vars, "SHELL=/bin/bash")
+	}
+	for _, s := range []*testworld.Stack{laptop.stack, w.home, w.box} {
 		w.ssh.Use(s.World)
 	}
 	laptop.stack.InstallsOnOutposts(laptop.target, "")

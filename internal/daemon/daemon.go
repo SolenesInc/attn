@@ -491,12 +491,6 @@ func (d *Daemon) RemoveLegacyStateFile() {
 	}
 }
 
-func (d *Daemon) ScrubInheritedAgentSessionEnv() {
-	if scrubbed := config.ScrubInheritedAgentSessionEnv(); len(scrubbed) > 0 {
-		d.logf("scrubbed inherited agent session env before startup: %v", scrubbed)
-	}
-}
-
 func (d *Daemon) signalStarted() {
 	d.startedOnce.Do(func() {
 		if d.startedCh == nil {

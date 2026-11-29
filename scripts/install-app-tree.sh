@@ -2,8 +2,8 @@
 set -euo pipefail
 
 instance="${INSTANCE:-}"
-attn="${ATTN_BIN:?ATTN_BIN must name the attn binary that resolves instance paths}"
-daemon_unset="${INSTANCE_DAEMON_UNSET:?INSTANCE_DAEMON_UNSET must carry the env -u flags}"
+attn="${BUILT_ATTN:?BUILT_ATTN must name the attn binary that resolves instance paths}"
+select_unset="${INSTANCE_SELECT_UNSET:?INSTANCE_SELECT_UNSET must carry the env -u flags}"
 routing_vars="${INSTANCE_ROUTING_VARS:?INSTANCE_ROUTING_VARS must list the routing variables}"
 worktree="${WORKTREE:-$PWD}"
 
@@ -48,7 +48,7 @@ if [[ -n "${instance}" ]]; then
     echo ">>> this shell still routes elsewhere — select the instance with attn instance-env"
   fi
   # shellcheck disable=SC2086 # the unset flags are a word list by construction
-  env ${daemon_unset} ATTN_INSTANCE="${instance}" "${app_binary}" daemon ensure >/dev/null
+  env ${select_unset} ATTN_INSTANCE="${instance}" "${app_binary}" daemon ensure >/dev/null
   # Install time is the only moment the worktree behind an instance is known
   # for certain, so record it here for cleanup tooling to read back.
   "${attn}" instance set-origin "${instance}" --worktree "${worktree}" >/dev/null || true

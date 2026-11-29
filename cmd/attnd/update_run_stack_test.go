@@ -115,12 +115,20 @@ func newSourceInstall(t *testing.T, vars ...string) *sourceInstall {
 	target := testworld.AttnSourceBinaryFrom(t, "2.0.0", install.checkout)
 	install.target = target
 	stack.RunFrom(filepath.Join(install.tree, "bin", "attn"))
-	stack.Vars = append(stack.Vars, append([]string{
-		"XDG_DATA_HOME=" + dataHome,
-		"TARGET_DIR=" + filepath.Dir(target),
-		"BUILT=" + install.built,
-		"TREE=" + install.tree,
-	}, vars...)...)
+	var profile strings.Builder
+	for _, pair := range append([]string{"TARGET_DIR=" + filepath.Dir(target), "BUILT=" + install.built, "TREE=" + install.tree}, vars...) {
+		if strings.HasPrefix(pair, "ATTN_") {
+			stack.Vars = append(stack.Vars, pair)
+			continue
+		}
+		name, value, _ := strings.Cut(pair, "=")
+		fmt.Fprintf(&profile, "export %s='%s'\n", name, value)
+	}
+	profilePath := filepath.Join(stack.Dir, "profile")
+	writeFixtureFile(t, profilePath, profile.String(), 0o644)
+	shell := filepath.Join(stack.Dir, "login-shell")
+	writeFixtureFile(t, shell, "#!/bin/sh\n. '"+profilePath+"'\nexec /bin/sh \"$@\"\n", 0o755)
+	stack.Vars = append(stack.Vars, "XDG_DATA_HOME="+dataHome, "SHELL="+shell)
 	return install
 }
 

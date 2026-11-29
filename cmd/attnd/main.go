@@ -164,7 +164,6 @@ func runDaemon() {
 	}
 	d.RecoverGUIPath()
 	d.RemoveLegacyStateFile()
-	d.ScrubInheritedAgentSessionEnv()
 	startResult := make(chan error, 1)
 	go func() {
 		startResult <- d.Start()

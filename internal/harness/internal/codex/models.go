@@ -8,15 +8,20 @@ import (
 	"os/exec"
 	"time"
 
+	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/protocol"
 )
 
-func (codexCLI) DiscoverHarnessModels(ctx context.Context, executable, cwd string) ([]protocol.HarnessModel, error) {
+type codexModelDiscoverer struct {
+	host harness.Host
+}
+
+func (d codexModelDiscoverer) DiscoverHarnessModels(ctx context.Context, executable, cwd string) ([]protocol.HarnessModel, error) {
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, resolveExecutable(executable), "app-server")
 	cmd.Dir = cwd
-	cmd.Env = codexHeadlessEnv.Environment()
+	cmd.Env = codexHeadlessEnv.Environment(harness.UserEnv(d.host))
 	cmd.Stderr = io.Discard
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {

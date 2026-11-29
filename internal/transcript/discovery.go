@@ -12,28 +12,23 @@ import (
 	"github.com/victorarias/attn/internal/toolhome"
 )
 
-func FindCodexTranscriptForResume(resumeID string) string {
+func FindCodexTranscriptForResume(codexHome, resumeID string) string {
 	resumeID = strings.TrimSpace(resumeID)
-	if resumeID == "" {
+	if resumeID == "" || codexHome == "" {
 		return ""
 	}
-	sessionsDir := codexSessionsDir()
-	if sessionsDir == "" {
-		return ""
-	}
-	if path := findCodexTranscriptForResumeIn(sessionsDir, resumeID, readFirstJSONLLine); path != "" {
+	if path := findCodexTranscriptForResumeIn(filepath.Join(codexHome, "sessions"), resumeID, readFirstJSONLLine); path != "" {
 		return path
 	}
-	return FindArchivedCodexTranscript(resumeID)
+	return FindArchivedCodexTranscript(codexHome, resumeID)
 }
 
-func FindArchivedCodexTranscript(resumeID string) string {
+func FindArchivedCodexTranscript(codexHome, resumeID string) string {
 	resumeID = strings.TrimSpace(resumeID)
-	sessionsDir := codexSessionsDir()
-	if resumeID == "" || sessionsDir == "" {
+	if resumeID == "" || codexHome == "" {
 		return ""
 	}
-	return findCodexTranscriptForResumeIn(filepath.Join(filepath.Dir(sessionsDir), "archived_sessions"), resumeID, readFirstJSONLLine)
+	return findCodexTranscriptForResumeIn(filepath.Join(codexHome, "archived_sessions"), resumeID, readFirstJSONLLine)
 }
 
 func findCodexTranscriptForResumeIn(sessionsDir, resumeID string, readLine func(string) ([]byte, error)) string {
@@ -68,17 +63,6 @@ func readFirstJSONLLine(path string) ([]byte, error) {
 	}
 	defer f.Close()
 	return bufio.NewReader(f).ReadBytes('\n')
-}
-
-func codexSessionsDir() string {
-	if codexHome := strings.TrimSpace(os.Getenv("CODEX_HOME")); codexHome != "" {
-		return filepath.Join(codexHome, "sessions")
-	}
-	homeDir, err := toolhome.Dir()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(homeDir, ".codex", "sessions")
 }
 
 func FindClaudeTranscript(sessionID string) string {

@@ -59,7 +59,7 @@ func (h codexHarness) askSessionInstructions(ctx context.Context, target protoco
 	}
 	path = strings.TrimSpace(path)
 	if _, err := os.Stat(path); path == "" || err != nil {
-		path = strings.TrimSpace(transcript.FindCodexTranscriptForResume(resumeID))
+		path = strings.TrimSpace(transcript.FindCodexTranscriptForResume(codexHome(harness.UserEnv(h.host)), resumeID))
 	}
 	if path == "" {
 		return nil, &Error{Code: "transcript_unavailable", Message: "The target transcript is unavailable"}

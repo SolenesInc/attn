@@ -14,6 +14,7 @@ import (
 
 	"github.com/victorarias/attn/internal/git"
 	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/launchenv"
 	"github.com/victorarias/attn/internal/toolhome"
 )
 
@@ -36,7 +37,7 @@ func (h claudeHarness) settleFolderTrust(req harness.LaunchRequest) error {
 	unattended := !req.Unattended.IsZero()
 	cwd := git.CanonicalizePath(req.Dir)
 	checkout := readClaudeCheckout(cwd)
-	config := claudeConfigPath()
+	config := claudeConfigPath(harness.UserEnv(h.host))
 	projects, err := readClaudeProjects(config)
 	if err != nil {
 		if unattended {
@@ -113,8 +114,8 @@ func claudeHasTrust(projects map[string]claudeProject, cwd string, checkout clau
 	}
 }
 
-func claudeConfigPath() string {
-	if dir := strings.TrimSpace(os.Getenv("CLAUDE_CONFIG_DIR")); dir != "" {
+func claudeConfigPath(env []string) string {
+	if dir := strings.TrimSpace(launchenv.Lookup(env, "CLAUDE_CONFIG_DIR")); dir != "" {
 		return filepath.Join(dir, ".claude.json")
 	}
 	home, err := toolhome.Dir()

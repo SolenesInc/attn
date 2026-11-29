@@ -158,7 +158,7 @@ func (claudeCLI) RunHeadlessTask(ctx context.Context, request headless.TaskReque
 	defer removeInstructions()
 	args := claudeHeadlessArgs(request, instructionsPath)
 
-	result, stdout, err := headless.RunCommand(ctx, request.Executable, args, request.Prompt, request.WorkDir, "claude", claudeHeadlessEnv, claudeReportedFailure)
+	result, stdout, err := headless.RunCommand(ctx, request.Executable, args, request.Prompt, request.WorkDir, "claude", claudeHeadlessEnv, request.UserEnv, claudeReportedFailure)
 	if err != nil {
 		if text := parseClaudeFinalText(stdout); text != "" {
 			result.FailureOutput = strings.TrimSpace("result: " + text + "\n" + result.FailureOutput)

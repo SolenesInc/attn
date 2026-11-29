@@ -6,13 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"os/exec"
 	"strings"
 	"syscall"
 	"time"
 
 	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/launchenv"
 	"github.com/victorarias/attn/internal/protocol"
 )
 
@@ -34,9 +34,10 @@ func discoverModels(ctx context.Context, host harness.Host, executable, workDir 
 		"--settings", `{"disableAllHooks":true}`, "--tools", "",
 	)
 	cmd.Dir = workDir
-	cmd.Env = claudeHeadlessEnv.Environment()
+	user := harness.UserEnv(host)
+	cmd.Env = claudeHeadlessEnv.Environment(user)
 	for _, name := range []string{"CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN"} {
-		if value, ok := os.LookupEnv(name); ok {
+		if value := launchenv.Lookup(user, name); value != "" {
 			cmd.Env = append(cmd.Env, name+"="+value)
 		}
 	}

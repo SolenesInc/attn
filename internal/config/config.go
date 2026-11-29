@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -438,18 +437,12 @@ func validateDaemonDatabaseIsolation(socketPath string) error {
 	)
 }
 
-// EnvOutsideSessions removes what marks a process as a session's child, so a
-// process the daemon starts can replace the daemon as a person's terminal can.
-func EnvOutsideSessions(env []string) []string {
-	drop := []string{sessionHomeEnv, sessionBinaryEnv, "ATTN_WRAPPER_PATH", "ATTN_INSIDE_APP", "ATTN_TERMINAL_ID", "ATTN_SESSION_ID", "ATTN_AGENT"}
-	kept := make([]string, 0, len(env))
-	for _, entry := range env {
-		name, _, _ := strings.Cut(entry, "=")
-		if !slices.Contains(drop, name) {
-			kept = append(kept, entry)
-		}
-	}
-	return kept
+// SessionScopedEnv names the variables attn sets for one session, terminal or run. A daemon never starts with them.
+var SessionScopedEnv = []string{
+	sessionHomeEnv, sessionBinaryEnv,
+	"ATTN_TERMINAL_ID", "ATTN_SESSION_ID", "ATTN_AGENT", "ATTN_INSIDE_APP", "ATTN_WRAPPER_PATH",
+	"ATTN_AGENT_CREDENTIAL", "ATTN_CLAUDE_MOD_SOCKET", "ATTN_RUNTIME_LIFECYCLE",
+	"ATTN_HOST", "ATTN_PTY_HOST_NAME", "ATTN_CODEX_SHARED_PROFILE",
 }
 
 func InstanceOriginPath(dataDir string) string { return filepath.Join(dataDir, "origin.json") }

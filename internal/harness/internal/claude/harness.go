@@ -81,7 +81,9 @@ func (claudeHarness) Terminal(harness.TerminalID, harness.TerminalEvent) {}
 
 func (claudeHarness) End(context.Context, harness.Ending) {}
 
-func (claudeHarness) TrustFolder(dir string) error { return trustClaudeFolder(claudeConfigPath(), dir) }
+func (h claudeHarness) TrustFolder(dir string) error {
+	return trustClaudeFolder(claudeConfigPath(harness.UserEnv(h.host)), dir)
+}
 
 func (claudeHarness) Plan(req harness.LaunchRequest) (harness.Planned, error) {
 	conversation := harness.ResumedOrTerminal(req)

@@ -16,6 +16,14 @@ eval "$(attn instance-env --unset)"
   session inherits `ATTN_SOCKET_PATH` and `ATTN_DB_PATH`, which beat
   `ATTN_DATA_DIR`. Select a named instance inside a session, or use
   `config.ScopeTestEnvironment` in tests.
+- Whoever starts a daemon, it starts with its birth environment
+  (`daemonctl.BirthEnv`): the variables a login session gets from the OS,
+  except those naming that login session, such as `XDG_SESSION_ID`; `DEBUG`;
+  and every `ATTN_*` except those attn sets for one session or terminal. No
+  other variable of the starting shell reaches the daemon, and its sessions
+  get the user's variables from the login shell. A daemon that a systemd unit
+  starts also inherits the systemd user manager's environment, which
+  `systemctl --user import-environment` can fill with a shell's variables.
 - `attn` (Rust CLI) and `attnd` (Go daemon) install side by side; never
   copy one without the other (`make build` writes both).
 - **Install & run:** `make install-daemon INSTANCE=<name>` (Go only),

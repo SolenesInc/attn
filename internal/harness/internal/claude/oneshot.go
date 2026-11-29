@@ -13,7 +13,7 @@ func (h claudeHarness) Run(ctx context.Context, req harness.OneShotRequest) (har
 	if err != nil {
 		return harness.OneShotResult{}, fmt.Errorf("resolve claude executable: %w", err)
 	}
-	return headless.RunOneShot(ctx, claudeCLI{}, executable, req)
+	return headless.RunOneShot(ctx, claudeCLI{}, executable, harness.UserEnv(h.host), req)
 }
 
 func (h claudeHarness) Models(ctx context.Context) (harness.Models, error) {

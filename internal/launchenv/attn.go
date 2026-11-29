@@ -137,3 +137,14 @@ func MergeEnvironment(base, overlay []string) []string {
 	}
 	return merged
 }
+
+// Lookup is name's value in env as a process started with env sees it: the last entry for name wins.
+func Lookup(env []string, name string) string {
+	value := ""
+	for _, entry := range env {
+		if key, v, ok := strings.Cut(entry, "="); ok && key == name {
+			value = v
+		}
+	}
+	return value
+}

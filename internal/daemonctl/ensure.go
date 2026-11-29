@@ -26,9 +26,10 @@ import (
 )
 
 const (
-	stopTimeout    = 5 * time.Second
-	readyFDEnv     = "ATTN_DAEMON_READY_FD"
-	startupTimeout = 60 * time.Second
+	stopTimeout            = 5 * time.Second
+	readyFDEnv             = "ATTN_DAEMON_READY_FD"
+	harnessWSListenerFDEnv = "ATTN_HARNESS_WS_LISTENER_FD"
+	startupTimeout         = 60 * time.Second
 	// A tripwire for a daemon that stays silent. A resumed daemon answered within 397 ms under a CPU
 	// quota, and a healthy daemon on a loaded CI runner took 7 s to bring up a shell (run 42555759849).
 	healthTimeout = 15 * time.Second
@@ -253,12 +254,12 @@ func spawnDaemon(binaryPath string) (daemonProcess, error) {
 	}
 	cmd := exec.Command(binaryPath, "daemon")
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	cmd.Env = append(os.Environ(),
+	cmd.Env = append(BirthEnv(os.Environ()),
 		"ATTN_WRAPPER_PATH="+launchenv.AttnBeside(binaryPath),
 		fmt.Sprintf("%s=%d", readyFDEnv, 3),
 	)
 	cmd.ExtraFiles = []*os.File{writer}
-	if rawFD := os.Getenv("ATTN_HARNESS_WS_LISTENER_FD"); rawFD != "" {
+	if rawFD := os.Getenv(harnessWSListenerFDEnv); rawFD != "" {
 		if os.Getenv("ATTN_HARNESS_DATA_DIR") == "" {
 			reader.Close()
 			writer.Close()
@@ -280,7 +281,7 @@ func spawnDaemon(binaryPath string) (daemonProcess, error) {
 		file := os.NewFile(uintptr(duplicate), "harness-websocket-listener")
 		defer file.Close()
 		cmd.ExtraFiles = append(cmd.ExtraFiles, file)
-		cmd.Env = append(cmd.Env, "ATTN_HARNESS_WS_LISTENER_FD=4")
+		cmd.Env = append(cmd.Env, harnessWSListenerFDEnv+"=4")
 	}
 	if rawFD := os.Getenv("ATTN_HARNESS_LIFELINE_FD"); rawFD != "" {
 		if os.Getenv("ATTN_HARNESS_DATA_DIR") == "" {

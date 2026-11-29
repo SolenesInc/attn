@@ -64,6 +64,7 @@ func RunCommand(
 	workDir string,
 	provider string,
 	env Env,
+	user []string,
 	reportedFailure func(stdout []byte) string,
 ) (TaskResult, []byte, error) {
 	if !Enabled() {
@@ -76,7 +77,7 @@ func RunCommand(
 	if dir := strings.TrimSpace(workDir); dir != "" {
 		cmd.Dir = dir
 	}
-	cmd.Env = env.Environment()
+	cmd.Env = env.Environment(user)
 	cmd.Stdin = strings.NewReader(prompt)
 	var stdout, stderr BoundedOutput
 	cmd.Stdout = &stdout
@@ -144,7 +145,7 @@ func WriteSystemPrompt(request TaskRequest) (string, func(), error) {
 	return path, remove, nil
 }
 
-// Env is the part of attn's environment a provider's headless run keeps, beyond the base every run keeps.
+// Env is the part of the user's environment a provider's headless run keeps, beyond the base every run keeps.
 type Env struct {
 	Names    []string
 	Prefixes []string
@@ -158,14 +159,14 @@ var baseNames = []string{
 	"HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "all_proxy", "no_proxy",
 }
 
-func (e Env) Environment() []string {
+func (e Env) Environment(user []string) []string {
 	allowedExact := make(map[string]bool, len(baseNames)+len(e.Names))
 	for _, name := range append(append([]string{}, baseNames...), e.Names...) {
 		allowedExact[name] = true
 	}
 	allowedPrefixes := append([]string{"LC_"}, e.Prefixes...)
-	env := make([]string, 0, len(os.Environ()))
-	for _, entry := range os.Environ() {
+	env := make([]string, 0, len(user))
+	for _, entry := range user {
 		name, _, ok := strings.Cut(entry, "=")
 		if !ok {
 			continue
@@ -235,6 +236,8 @@ type TaskRequest struct {
 	OutputSchema json.RawMessage
 
 	SystemPrompt string
+
+	UserEnv []string
 }
 
 type TaskResult struct {
@@ -254,7 +257,7 @@ type TaskProvider interface {
 }
 
 // RunOneShot answers req with the harness CLI at executable, its tools off, in a scratch folder when req.Dir is "".
-func RunOneShot(ctx context.Context, provider TaskProvider, executable string, req harness.OneShotRequest) (harness.OneShotResult, error) {
+func RunOneShot(ctx context.Context, provider TaskProvider, executable string, user []string, req harness.OneShotRequest) (harness.OneShotResult, error) {
 	dir := req.Dir
 	if dir == "" {
 		scratch, err := os.MkdirTemp("", "attn-one-shot-*")
@@ -275,6 +278,7 @@ func RunOneShot(ctx context.Context, provider TaskProvider, executable string, r
 		MaxTurns:        req.Bound.MaxTurns,
 		MaxBudgetUSD:    req.Bound.MaxCostUSD,
 		OutputSchema:    req.Schema,
+		UserEnv:         user,
 	})
 	return harness.OneShotResult{
 		Text:          run.Text,

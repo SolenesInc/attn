@@ -14,6 +14,7 @@ import (
 
 	"github.com/victorarias/attn/internal/git"
 	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/launchenv"
 	"github.com/victorarias/attn/internal/toolhome"
 )
 
@@ -27,7 +28,7 @@ type codexFolderTrust struct {
 }
 
 func (r *codexShared) readCodexFolderTrust(path, profile string) (codexFolderTrust, error) {
-	config, err := readCodexTrust(codexConfigPath())
+	config, err := readCodexTrust(codexConfigPath(harness.UserEnv(r.host)))
 	if err != nil {
 		return codexFolderTrust{}, err
 	}
@@ -85,7 +86,7 @@ func (t codexFolderTrust) known() bool {
 func (h codexHarness) trustCodexFolder(folder string) error {
 	h.trust.Lock()
 	defer h.trust.Unlock()
-	config, err := readCodexTrust(codexConfigPath())
+	config, err := readCodexTrust(codexConfigPath(harness.UserEnv(h.host)))
 	if err != nil {
 		return err
 	}
@@ -98,7 +99,7 @@ func (h codexHarness) trustCodexFolder(folder string) error {
 func (h codexHarness) refuseUnknownCodexFolder(cwd, profile string) error {
 	h.trust.Lock()
 	defer h.trust.Unlock()
-	config, err := readCodexTrust(codexConfigPath())
+	config, err := readCodexTrust(codexConfigPath(harness.UserEnv(h.host)))
 	if err != nil {
 		return err
 	}
@@ -121,15 +122,22 @@ func checkUnattendedCodexFolder(path string, config *codexTrustConfig, workedDir
 	return nil
 }
 
-func codexConfigPath() string {
-	if home := strings.TrimSpace(os.Getenv("CODEX_HOME")); home != "" {
-		return filepath.Join(home, "config.toml")
+func codexHome(env []string) string {
+	if home := strings.TrimSpace(launchenv.Lookup(env, "CODEX_HOME")); home != "" {
+		return home
 	}
 	home, err := toolhome.Dir()
 	if err != nil {
 		return ""
 	}
-	return filepath.Join(home, ".codex", "config.toml")
+	return filepath.Join(home, ".codex")
+}
+
+func codexConfigPath(env []string) string {
+	if home := codexHome(env); home != "" {
+		return filepath.Join(home, "config.toml")
+	}
+	return ""
 }
 
 type codexTrustConfig struct {

@@ -11,7 +11,7 @@ app builds. The binaries stay in dist/outpost/linux_<arch>.
 
 Environment:
   INSTANCE               the instance whose cache receives the build
-  INSTANCE_DAEMON_UNSET  the env -u flags that drop inherited routing, as the
+  INSTANCE_SELECT_UNSET  the env -u flags that drop inherited routing, as the
                          Makefile passes them for a named instance"
 
 case "${1:-}" in
@@ -28,7 +28,7 @@ readonly attnd="$PWD/attnd"
 put=("$attnd")
 if [[ -n "${INSTANCE:-}" ]]; then
   # shellcheck disable=SC2206 # the unset flags are a word list by construction
-  put=(env ${INSTANCE_DAEMON_UNSET:?INSTANCE_DAEMON_UNSET must carry the env -u flags} ATTN_INSTANCE="$INSTANCE" "$attnd")
+  put=(env ${INSTANCE_SELECT_UNSET:?INSTANCE_SELECT_UNSET must carry the env -u flags} ATTN_INSTANCE="$INSTANCE" "$attnd")
 fi
 
 identity="$("$attnd" --build-info-json)"

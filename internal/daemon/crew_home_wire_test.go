@@ -2,6 +2,7 @@ package daemon_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -525,6 +526,59 @@ func TestWakingAMemberTrustsItsHomeInTheHarnessConfig(t *testing.T) {
 	w.Launched(string(startCrew(t, cli, "Trellis", "claude").SessionID))
 	if resolved, _ := filepath.EvalSymlinks(chosen); trusted(resolved) {
 		t.Fatalf("a folder the user chose was trusted without asking: %s", resolved)
+	}
+}
+
+func TestWakingAMemberTrustsItsHomeInTheConfigTheLoginShellNames(t *testing.T) {
+	w := &world{World: prepareWorld(t, fakeagent.Claude, fakeagent.Codex)}
+	writeCrewHomes(t, w)
+	claudeConfig, codexHome := w.Path("login-claude"), w.Path("login-codex")
+	for _, dir := range []string{claudeConfig, codexHome} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(claudeConfig, ".claude.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	profile := w.Path("profile")
+	if err := os.WriteFile(profile, []byte(fmt.Sprintf("export CLAUDE_CONFIG_DIR='%s'\nexport CODEX_HOME='%s'\n", claudeConfig, codexHome)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	shell := w.Path("login-shell")
+	if err := fakeagent.WriteExecutable(shell, []byte("#!/bin/sh\n. '"+profile+"'\nexec /bin/sh \"$@\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SHELL", shell)
+	w.start()
+	cli := w.Client()
+
+	claudeHome, err := filepath.EvalSymlinks(crewRosterMember(t, cli, "keel").HomeDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Launched(string(startCrew(t, cli, "Keel", "claude").SessionID))
+	raw, err := os.ReadFile(filepath.Join(claudeConfig, ".claude.json"))
+	if err != nil {
+		t.Fatalf("Claude's config in the folder the login shell names: %v", err)
+	}
+	var claude struct {
+		Projects map[string]struct{ HasTrustDialogAccepted bool }
+	}
+	if err := json.Unmarshal(raw, &claude); err != nil || !claude.Projects[claudeHome].HasTrustDialogAccepted {
+		t.Fatalf("Claude's config in %s doesn't trust Keel's home %s: %s %v", claudeConfig, claudeHome, raw, err)
+	}
+
+	alder := crewRosterMember(t, cli, "alder").HomeDir
+	w.LeaveCodexFolderTrustUnanswered(alder)
+	resolvedAlder, err := filepath.EvalSymlinks(alder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Launched(string(startCrew(t, cli, "Alder", "codex").SessionID))
+	codexConfig, err := os.ReadFile(filepath.Join(codexHome, "config.toml"))
+	if err != nil || !strings.Contains(string(codexConfig), resolvedAlder) || !strings.Contains(string(codexConfig), `trust_level = "trusted"`) {
+		t.Fatalf("Codex's config in %s doesn't trust Alder's home %s: %s %v", codexHome, alder, codexConfig, err)
 	}
 }
 
