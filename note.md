@@ -1,0 +1,1 @@
+Fixes a flaky standby test that turned main red: it let a harvest made while tender resumes were off resume the tender once they were allowed, before the test's second child existed. The product behavior is unchanged.
