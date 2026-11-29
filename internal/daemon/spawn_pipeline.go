@@ -486,6 +486,9 @@ func (d *Daemon) executeSpawn(req *spawnRequest, plan *spawnPlan) *spawnOutcome 
 func (d *Daemon) spawnSessionRecord(req *spawnRequest) *protocol.Session {
 	session := buildSpawnSessionRecord(req.msg, req.agent, req.cwd, req.label, req.profile.ID, req.existingSession, req.policy.startsLaunching, req.isShell, !req.isShell && d.factsOrNone(req.agent).Signals.LaunchesWorking, req.parentSessionID, nil)
 	session.Host = req.msg.Host
+	if req.policy.command != nil {
+		session.CommandTerminal = protocol.Ptr(true)
+	}
 	return session
 }
 

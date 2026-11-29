@@ -332,8 +332,8 @@ func (s *Store) addCheckedLocked(session *protocol.Session, rejectTeardown bool)
 	}
 	_, err = s.db.Exec(`
 		INSERT INTO sessions
-		(id, user_label, agent, directory, profile_id, parent_session_id, priority, created_at, host)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		(id, user_label, agent, directory, profile_id, parent_session_id, priority, created_at, host, command_terminal)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			user_label = excluded.user_label,
 			agent = excluded.agent,
@@ -349,6 +349,7 @@ func (s *Store) addCheckedLocked(session *protocol.Session, rejectTeardown bool)
 		boolToInt(protocol.Deref(session.Priority)),
 		string(protocol.TimestampNow()),
 		s.StoredHost(session.Host),
+		boolToInt(protocol.Deref(session.CommandTerminal)),
 	)
 	if err != nil {
 		return fmt.Errorf("insert session %s: %w", session.ID, err)

@@ -272,7 +272,11 @@ func (d *Daemon) sessionModels(session *protocol.Session, intent store.LaunchInt
 	if err != nil {
 		d.logf("session %s: reading the main loop's model: %v", session.ID, err)
 	}
-	return sessionModels{reported: reported, requested: intent.Model}
+	requested := intent.Model
+	if _, launch, err := d.storedLaunchRequest(session.ID); requested == "" && err == nil {
+		requested = protocol.Deref(launch.Spawn.Model)
+	}
+	return sessionModels{reported: reported, requested: requested}
 }
 
 func (d *Daemon) withdrawVent(sessionID protocol.SessionID, id string) (protocol.VentWithdrawResult, error) {
