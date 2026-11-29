@@ -5146,13 +5146,15 @@ fn settings_page_states(dark: bool) {
     );
     click(&mut world, Target::key("settings.updates.start"));
     snap(&mut world, "settings-updates-refused", dark);
-    settings_section(
+    let mut world = settings_world(
         dark,
         "updates",
         "updates",
         &[("update_install_kind", "source")],
         |_| {},
+        |_| {},
     );
+    snap(&mut world, "settings-updates-source", dark);
     let mut world = settings_world(
         dark,
         "connectivity",
