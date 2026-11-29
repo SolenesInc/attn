@@ -89,11 +89,6 @@ func (d *Daemon) seedWaitRequest(msg *seedWaitRequest, setter who.Actor) (*proto
 	var closing protocol.SessionID
 	if closeSelf {
 		closing = caller.ID
-	}
-	if err := d.refuseWaitThatCannotWake(seed, closing); err != nil {
-		return nil, nil, err
-	}
-	if closeSelf {
 		if err := d.unreadWakeRefusal(caller, seed.ID, &wait); err != nil {
 			return nil, nil, err
 		}
@@ -105,6 +100,9 @@ func (d *Daemon) seedWaitRequest(msg *seedWaitRequest, setter who.Actor) (*proto
 				return nil, nil, err
 			}
 		}
+	}
+	if err := d.refuseWaitThatCannotWake(seed, closing); err != nil {
+		return nil, nil, err
 	}
 	result, err := d.writeSeedWait(seedID, &wait, setter, watched)
 	if err != nil || !closeSelf {

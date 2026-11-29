@@ -976,7 +976,7 @@ func TestWaitingSeedsListWithTheirPullRequestWatchesAndTheGardenFollowsTheWatch(
 		growing := plantSeedAs(t, cli, watcher, "Ship the readiness check")
 		moveDelegationSeed(t, cli, watcher, growing, "tend", "")
 		asTender := cli.WithGardenProfile("", protocol.SessionID(tender))
-		if _, err := asTender.SeedWait(waiting, client.SeedWaitOptions{Note: waitNote, In: "20m"}); err != nil {
+		if _, err := asTender.SeedWait(waiting, client.SeedWaitOptions{Note: waitNote, In: "20m", Stay: true}); err != nil {
 			t.Fatalf("seed wait %s: %v", waiting, err)
 		}
 		watchPullRequestAs(t, cli, watcher, growing, protocol.PullRequestWatchModeGreen, "")
