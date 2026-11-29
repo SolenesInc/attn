@@ -7,8 +7,16 @@ back.
 ## Opening an agent
 
 Cmd+N (Ctrl+Shift+N on Linux), or New at the top of the sidebar, opens the
-launcher for a new agent. Cmd+T (Ctrl+Shift+T on Linux) opens it with a shell
-picked. An empty desktop shows the launcher in place of its tiles.
+launcher: pick a harness or a plain shell, type a project or a path, and press
+Enter. Cmd+T (Ctrl+Shift+T on Linux) opens it with a shell picked. An empty
+desktop shows the launcher in place of its tiles.
+
+Attn runs Claude Code, Codex, and Sigma, and other harnesses through plugins.
+See [Harnesses](harnesses.md) for what each harness supports, and
+[Writing a harness plugin](writing-harness-plugins.md) to add one. Sigma is
+experimental: turn on **Sigma** in **Settings → Experimental** to offer it, and
+see [Using Sigma](using-sigma.md). You get each harness as its makers built it,
+and you can still use its bare CLI whenever you want.
 
 - Type a project or a path, and use ↑ and ↓ to move through the list. Enter
   starts on the selected row. The launcher searches your recent projects, and
@@ -38,13 +46,6 @@ which stay for you to keep or clean up.
 Opening a pull request in a worktree from Home starts the same way. When the
 pull request's branch already has a worktree, the agent starts in that
 worktree.
-
-Attn runs Claude Code, Codex, and Sigma, and other harnesses through plugins.
-See [Harnesses](harnesses.md) for what each harness supports, and
-[Writing a harness plugin](writing-harness-plugins.md) to add one. Sigma is
-experimental: turn on **Sigma** in **Settings → Experimental** to offer it, and
-see [Using Sigma](using-sigma.md). You get each harness as its makers built it,
-and you can still use its bare CLI whenever you want.
 
 With an outpost added, the same launcher starts agents on any machine. [Start on
 an outpost from the launcher](using-outposts.md#start-on-an-outpost-from-the-launcher)

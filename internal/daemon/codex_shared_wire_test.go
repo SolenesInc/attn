@@ -212,6 +212,28 @@ func TestASharedCodexLaunchWhoseTerminalCannotStartLetsItsAppServerStop(t *testi
 	w.CodexServer().AwaitStopped()
 }
 
+func TestClosingASharedCodexLaunchWhileItsAppServerBootsLetsTheAppServerStop(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app := w.App()
+	cwd := w.Path("shop")
+	if err := os.MkdirAll(cwd, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	w.SetCodexFolderTrust(cwd, "trusted")
+	id := protocol.SessionID(uuid.NewString())
+
+	boot := w.HoldNextCodexServerBoot()
+	app.Send(protocol.SpawnSessionMessage{
+		Cmd: protocol.CmdSpawnSession, ID: id, Agent: string(fakeagent.Codex), Cwd: cwd,
+		ProfileID: app.SelectedProfile(), Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30,
+	})
+	boot.Await()
+	app.Send(protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: id})
+	boot.Release()
+	testworld.Await(app, protocol.EventSessionUnregistered, func(m protocol.SessionUnregisteredMessage) bool { return m.Session.ID == id })
+	w.CodexServer().AwaitStopped()
+}
+
 func TestASharedCodexCrewMemberStartsWithItsAwarenessDirsAsWorkspaceRoots(t *testing.T) {
 	w := newCrewWorld(t, fakeagent.Codex)
 	cli := w.Client()

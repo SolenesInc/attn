@@ -3,10 +3,8 @@ title: The launcher
 summary: Pick a project, a worktree and a machine in one dialog, and start an agent or a terminal.
 order: 4
 guide:
-  - link: sessions#the-launcher
-    label: The launcher, the full guide
   - link: sessions#opening-an-agent
-    label: Opening an agent
+    label: The launcher, the full guide
   - link: sessions#worktrees
     label: Worktrees
   - link: using-outposts#start-on-an-outpost-from-the-launcher
@@ -18,8 +16,6 @@ guide:
 Type a project or a path, choose where the agent works, and press Enter. You pick the path, the repository and the worktree in a single dialog.
 
 ## How you use it
-
-Search for "launcher" in Settings and turn it on first.
 
 Cmd+N (Ctrl+Shift+N on Linux) opens the launcher for a new agent. Cmd+T (Ctrl+Shift+T on Linux) opens it with a shell picked.
 

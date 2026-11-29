@@ -363,7 +363,7 @@ export const scenarioCatalog = [
   {
     id: 'native-session-creation',
     runnerId: 'NATIVE-SESSION-CREATION',
-    label: 'The native launcher on an empty desktop and the picker on both new-session keys start terminals in typed folders',
+    label: 'The native launcher, on an empty desktop and as the dialog both new-session keys open, starts terminals in typed folders',
     command: ['node', 'scripts/real-app-harness/scenario-native-session-creation.mjs'],
   },
   {

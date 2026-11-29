@@ -188,6 +188,7 @@ mod wire {
     mod markdown_annotations;
     mod markdown_ids;
     mod migration_failure;
+    mod new_agent;
     mod notebook;
     mod notifications;
     mod opener;
@@ -196,7 +197,6 @@ mod wire {
     mod overview;
     mod palette;
     mod performance;
-    mod picker;
     mod presence;
     mod profile;
     mod queue;

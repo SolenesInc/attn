@@ -553,7 +553,6 @@ func (r *codexShared) terminalDropped(t harness.TerminalID) {
 		r.closeView(t)
 		r.host.Life().Go("codexServerIdle", func() {
 			r.profileReleased(v.profile)
-			pausepoint.At(pausepoint.CodexViewReleaseChecked)
 		})
 	}
 }

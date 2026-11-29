@@ -158,7 +158,7 @@ func (d *Daemon) validateSpawnPrelock(msg *protocol.SpawnSessionMessage, policy 
 			return nil, &spawnRejection{err: err}
 		}
 	}
-	if conversation := protocol.Deref(msg.ResumeSessionID); conversation != "" && hasPluginDriver && !d.factsOrNone(agent).Options.Resume {
+	if conversation := protocol.Deref(msg.ResumeSessionID); conversation != "" && hasPluginDriver && !pluginDriver.Capabilities["resume"] && !pluginDriver.Capabilities["server_binding"] {
 		return nil, &spawnRejection{err: fmt.Errorf("agent %q cannot pick up conversation %s: its driver does not support resume", agent, conversation)}
 	}
 	profile, err := d.liveLaunchProfile(msg.ProfileID)

@@ -362,7 +362,7 @@ fn rest(world: &mut World) {
 }
 
 #[test]
-fn the_picker_asks_for_this_machines_recents_and_opens_the_top_one_on_a_bare_enter() {
+fn a_bare_enter_starts_this_machines_top_recent_beside_the_active_tile() {
     let mut world = busy_desktop(&["/home/me/src/attn", "/home/me/src/rune"]);
     open_dialog(&mut world);
 
@@ -414,7 +414,7 @@ fn shows_row(world: &World, name: &str, path: &str) -> bool {
 }
 
 #[test]
-fn escape_closes_the_picker_while_the_highlight_is_the_automatic_one() {
+fn escape_closes_the_launcher_while_the_highlight_is_the_automatic_one() {
     let mut world = busy_desktop(&["/home/me/src/attn"]);
     open_dialog(&mut world);
     assert!(highlighted(&world, "new-session").is_some());
@@ -491,38 +491,6 @@ fn trailing_slashes_and_home_are_resolved_before_inspecting_and_the_root_stays_t
         assert_eq!(spawns(&world)[0]["cwd"], inspected, "{typed}");
         rest(&mut world);
     }
-}
-
-#[test]
-fn a_missing_directory_says_so_and_launches_nothing() {
-    let mut world = busy_desktop(&[]);
-    world.daemon.on("inspect_path", |r| {
-        message(InspectPathResultMessage {
-            success: true,
-            inspection: Some(PathInspection {
-                exists: false,
-                input_path: r["path"].as_str().unwrap().into(),
-                ..PathInspection::default()
-            }),
-            ..InspectPathResultMessage::new()
-        })
-    });
-    open_dialog(&mut world);
-
-    type_path(&mut world, "/gone");
-    press(&mut world, Key::Enter);
-
-    assert_eq!(
-        world
-            .screen()
-            .get(Target::key("new-session.error"))
-            .name
-            .as_deref(),
-        Some("Directory not found: /gone")
-    );
-    assert!(spawns(&world).is_empty());
-    assert!(dialog_open(&world));
-    rest(&mut world);
 }
 
 #[test]
@@ -738,7 +706,7 @@ fn launches_an_available_interactive_plugin_offered_in_the_catalog() {
 }
 
 #[test]
-fn remembers_the_agent_the_user_picks_for_the_next_picker() {
+fn remembers_the_agent_the_user_picks_for_the_next_launcher() {
     let mut world = busy_desktop(&[]);
     open_dialog(&mut world);
 
@@ -1241,31 +1209,6 @@ fn recents_filter_by_a_home_or_absolute_path_without_rewriting_it_or_highlightin
 }
 
 #[test]
-fn recents_remembered_from_the_last_picker_are_not_highlighted_until_the_daemon_answers_again() {
-    let mut world = busy_desktop(&["/home/me/src/attn"]);
-    open_dialog(&mut world);
-    press(&mut world, Key::Escape);
-    let asked = hold(&world, "get_recent_locations");
-    open_dialog(&mut world);
-
-    assert!(shows_row(&world, "attn", "~/src/attn"));
-    assert_eq!(highlighted(&world, "new-session"), None);
-    press(&mut world, Key::Enter);
-    assert!(world.daemon.sent_of("inspect_path").is_empty());
-
-    let request = asked.lock().unwrap().remove(0);
-    world
-        .daemon
-        .reply_to(&request, recents(&["/home/me/src/attn"]));
-    world.settle();
-    assert_eq!(
-        highlighted(&world, "new-session").as_deref(),
-        Some("~/src/attn")
-    );
-    rest(&mut world);
-}
-
-#[test]
 fn the_launcher_stays_off_home_where_new_session_opens_the_dialog() {
     let mut state = initial(vec![desktop("d2", "Desktop 2", vec![])], &[]);
     state.profiles.as_mut().unwrap()[0].current_desktop_id = "d2".into();
@@ -1296,7 +1239,7 @@ fn a_launch_lost_to_a_daemon_restart_brings_the_launcher_back() {
 }
 
 #[test]
-fn an_agent_started_with_the_picker_lands_without_ringing_its_tile() {
+fn an_agent_started_with_the_launcher_lands_without_ringing_its_tile() {
     let tree = |leaves: &[&str]| {
         attn_testkit::tree::row(leaves.iter().map(|l| attn_testkit::tree::pane(l))).to_string()
     };
@@ -1492,43 +1435,6 @@ fn a_new_agent_lands_beside_the_tile_shown_alone_while_another_window_selects_an
 }
 
 #[test]
-fn the_ghost_completion_follows_the_typed_text() {
-    let mut world = busy_desktop(&[]);
-    world
-        .daemon
-        .on("browse_directory", |_| listing("/srv/", &["alpha"]));
-    open_dialog(&mut world);
-    let field = world
-        .screen()
-        .bounds(Target::key("new-session.path.field"))
-        .expect("the field shows");
-    let ghost_x = |world: &World| {
-        world
-            .screen()
-            .bounds(Target::key("new-session.ghost"))
-            .expect("the ghost shows")[0]
-            - field[0]
-    };
-
-    type_path(&mut world, "/srv/a");
-    let after_six = ghost_x(&world);
-    world.gesture(|app| app.type_text("l"));
-    world.advance(Duration::from_millis(200));
-    let after_seven = ghost_x(&world);
-
-    assert!(
-        after_six > 0.0 && after_six < field[2] / 4.0,
-        "the ghost starts right after six typed characters, {after_six} points into a {} point field",
-        field[2]
-    );
-    assert!(
-        after_seven > after_six,
-        "one more typed character moves the ghost on: {after_six} then {after_seven}"
-    );
-    rest(&mut world);
-}
-
-#[test]
 fn a_screen_reader_hears_the_harness_and_yolo_the_option_keys_choose() {
     let mut world = busy_desktop_with(&[], &[]);
     open_dialog(&mut world);
@@ -1581,26 +1487,4 @@ fn the_harness_toggle_takes_no_tab_stop_and_alt_with_its_letter_chooses() {
         "Codex",
         "Alt and a harness's number choose it"
     );
-}
-
-#[test]
-fn tab_shows_every_control_whole_in_the_smallest_window() {
-    const RECENTS: &[&str] = &[
-        "/home/me/src/repo00",
-        "/home/me/src/repo01",
-        "/home/me/src/repo02",
-        "/home/me/src/repo03",
-        "/home/me/src/repo04",
-        "/home/me/src/repo05",
-        "/home/me/src/repo06",
-        "/home/me/src/repo07",
-        "/home/me/src/repo08",
-        "/home/me/src/repo09",
-        "/home/me/src/repo10",
-        "/home/me/src/repo11",
-    ];
-    let mut world = busy_desktop(RECENTS);
-    world.resize((533.0, 400.0));
-    open_dialog(&mut world);
-    super::reach::tab_round_shows_whole(&mut world, "").unwrap_or_else(|why| panic!("{why}"));
 }

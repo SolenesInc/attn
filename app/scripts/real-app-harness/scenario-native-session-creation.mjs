@@ -11,7 +11,7 @@ import { UiAutomationClient } from './uiAutomationClient.mjs';
 const options = parseCommonArgs(process.argv.slice(2));
 const runner = createScenarioRunner(options, {
   scenarioId: 'NATIVE-SESSION-CREATION', tier: 'tier1-local-shell', prefix: 'native-session-creation',
-  metadata: { focus: 'In the native app an empty desktop shows the launcher and the new-session key focuses it, the launcher starts a terminal in a typed folder, and on a desktop with a tile both new-session keys open the picker, the second splitting below, without the app taking focus' },
+  metadata: { focus: 'In the native app an empty desktop shows the launcher and the new-session key focuses it, the launcher starts a terminal in a typed folder, and on a desktop with a tile both new-session keys open the launcher dialog, the second splitting below, without the app taking focus' },
 });
 const client = new UiAutomationClient({ appPath: options.appPath });
 const observer = new DaemonObserver({ wsUrl: options.wsUrl });
@@ -49,7 +49,7 @@ async function launchTerminal(which, dir) {
   await driver.pressKey('Enter');
   const session = await observer.waitForSession({ directory: dir, timeoutMs: 30_000 });
   runner.registerCleanup(`unregister_${path.basename(dir)}`, () => observer.unregisterSession(session.id));
-  runner.assert(session.agent === 'shell', 'the picker started a terminal', session);
+  runner.assert(session.agent === 'shell', 'the launcher started a terminal', session);
   return session;
 }
 
@@ -78,16 +78,16 @@ try {
     await driver.waitFor({ key: 'launcher.path.field' });
     const field = await states('launcher.path.field');
     runner.assert(field.includes('focused'), 'the new-session key focuses the launcher on the desktop', field);
-    runner.assert((await driver.find({ key: 'new-session' })) == null, 'no picker dialog opens over an empty desktop');
+    runner.assert((await driver.find({ key: 'new-session' })) == null, 'no launcher dialog opens over an empty desktop');
     first = await launchTerminal('launcher', folder('first'));
     await driver.waitFor({ key: 'launcher' }, { gone: true });
     await observer.waitForDesktopOf(first.id, (entry) => entry.id === desktop.id, 'the terminal lands on the empty desktop');
   });
 
-  await runner.step('the_new_session_key_opens_the_picker_beside_a_tile', async () => {
+  await runner.step('the_new_session_key_opens_the_launcher_beside_a_tile', async () => {
     await driver.run('session.new');
     const dialog = await driver.waitFor({ key: 'new-session' });
-    runner.assert(dialog.name === 'New Session Location', 'the picker is titled for a new session', dialog);
+    runner.assert(dialog.name === 'New agent', 'the launcher dialog is titled for a new agent', dialog);
     await driver.pressKey('Escape');
     await driver.waitFor({ key: 'new-session' }, { gone: true });
   });
@@ -96,7 +96,7 @@ try {
   await runner.step('the_split_key_starts_a_terminal_below', async () => {
     await driver.run('session.newHorizontal');
     await driver.waitFor({ key: 'new-session' });
-    await driver.screenshot(path.join(runner.runDir, 'native-new-session-picker.png'));
+    await driver.screenshot(path.join(runner.runDir, 'native-new-session-launcher.png'));
     second = await launchTerminal('new-session', folder('second'));
     await driver.waitFor({ key: 'new-session' }, { gone: true });
     const split = await observer.waitForDesktopOf(second.id, (entry) => entry.id === desktop.id && entry.tree_json.includes('horizontal'), 'the second terminal splits the desktop below');

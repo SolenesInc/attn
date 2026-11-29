@@ -80,7 +80,6 @@ const (
 	SessionAgentReloadAttempted    = "session-agent-reload-attempted"
 	AgentLaunchCommitReporting     = "agent-launch-commit-reporting"
 	ConversationReadinessProbed    = "conversation-readiness-probed"
-	CodexViewReleaseChecked        = "codex-view-release-checked"
 	ConversationCandidateTurn      = "conversation-candidate-turn"
 	ConversationDecision           = "conversation-decision"
 	ConversationOwnerResolved      = "conversation-owner-resolved"
