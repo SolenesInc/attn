@@ -25,11 +25,12 @@ printf %s "$TYPESAFE_API_KEY" | attn settings set brout.typesafe_key -
 ```
 
 Attn sends TypeSafe one test request first. If TypeSafe refuses the key or
-gives no answer within 5 seconds, the set fails with TypeSafe's error, which
-the row shows under the field, and Attn keeps the key it had. Attn keeps the
-key in your home machine's keychain when it finds one, and in attn's database
-otherwise. The row and settings, on the home and on outposts, show only where
-it is: `set (keychain)` or `set (attn database)`.
+gives no answer within 5 seconds, the set fails with TypeSafe's error, shown
+under the field, and Attn keeps the key it had. Attn keeps the key in your home
+machine's keychain when it finds one, and in attn's database otherwise. Nothing
+shows the key itself: Settings says under the field where Attn keeps it, and
+`attn settings get brout.typesafe_key`, on the home and on outposts, prints
+`set (keychain)` or `set (attn database)`.
 
 ## Watch the supervisor
 
@@ -60,8 +61,8 @@ placeholder works, because Attn ignores the one a request carries.
 The API has no authentication, so Attn serves it only on a loopback address.
 Attn keeps no log of the requests it serves.
 
-The row in **Settings → Experimental**, and
-`attn settings get brout.state`, say whether the API is up on your machine:
+`attn settings get brout.state`, and the line under the key's field in
+**Settings → Experimental**, say whether the API is up on your machine:
 
 - `serving 127.0.0.1:7979` on the home, and
   `serving 127.0.0.1:7979, forwarding to <home>` on an outpost.

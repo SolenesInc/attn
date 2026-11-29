@@ -268,4 +268,5 @@ fn while_the_home_checks_a_key_the_row_says_so_and_enter_keeps_a_second_key_unse
         &(KEY.to_owned(), BAD.to_owned()),
         "the second key waited in the field"
     );
+    rest(&mut world);
 }
