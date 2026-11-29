@@ -1,5 +1,6 @@
 //! The tile of a session whose launch has not started its terminal yet: quiet at first, then the
-//! launch's steps, and a failed step with Retry, Change… and Close, until the terminal replaces it.
+//! launch's steps on a card, and a failed step's error under it with Retry, Change…, Open terminal
+//! and Close, until the terminal replaces it.
 
 use std::collections::HashMap;
 
@@ -8,7 +9,7 @@ use attn_protocol::{
     LaunchChoices, LaunchStep, RetryLaunchMessage, Session, SessionLaunch, UnregisterMessage,
 };
 use attn_ui::Tokens;
-use attn_ui::blocks::{Block, Checklist, Head, Inline, Notice, Prose, Reader, StepMark, Surface};
+use attn_ui::blocks::{Checklist, LaunchCard, Prose, StepMark};
 use attn_ui::system::{Button, Look, Size};
 use rune::{El, Key, KeyEvent, Tx, col};
 
@@ -158,24 +159,45 @@ pub(crate) fn tile(
     if failure.is_none() && !tiles.listed(&session.id) {
         return root;
     }
-    let head = Head::new(
-        format!("launch.{}.title", session.id),
-        format!("Starting {title}"),
-    )
-    .lead(place(session, facts));
-    let page = Reader::new()
-        .head(head)
-        .push(steps(session, launch, facts, tiles.now_ms, t))
-        .push_all(failure.map(|step| failed_notice(&session.id, step, t)))
-        .push_all(
-            failure
-                .and(made_worktree(session, launch, facts))
-                .map(|line| line.build(t)),
-        )
-        .bare(t);
-    root.child(Surface::gutter(
-        col().w_full().max_w(attn_ui::blocks::DOCUMENT).child(page),
-    ))
+    let harness = harness_name(session, launch, facts);
+    let heading = match failure {
+        Some(_) => format!("{harness} did not start"),
+        None => format!("Starting {harness}"),
+    };
+    let card = LaunchCard::new(format!("launch.{}", session.id), heading)
+        .place(place(session, facts))
+        .steps(steps(session, launch, facts, tiles.now_ms));
+    let card = match failure {
+        Some(_) => {
+            let [retry, change, terminal, close] = actions(&session.id, t);
+            let card = card
+                .action(retry)
+                .action(change)
+                .action(terminal)
+                .close(close);
+            match made_worktree(session, launch, facts) {
+                Some(note) => card.note(note),
+                None => card,
+            }
+        }
+        None => card,
+    };
+    root.child(card.build(t))
+}
+
+/// The name of the harness `launch` starts, as the catalog or its terminal step gives it.
+fn harness_name(session: &Session, launch: &SessionLaunch, facts: &Facts) -> String {
+    crate::harness::catalog::by_id(&facts.harnesses, &session.agent)
+        .map(|h| h.name.clone())
+        .or_else(|| {
+            launch
+                .steps
+                .iter()
+                .find(|s| s.kind == "terminal")
+                .and_then(|s| s.label.strip_prefix("Start "))
+                .map(str::to_owned)
+        })
+        .unwrap_or_else(|| session.agent.clone())
 }
 
 /// What Close does to the worktree the failed launch made: removes it, unless a terminal runs in it.
@@ -188,9 +210,9 @@ fn made_worktree(session: &Session, launch: &SessionLaunch, facts: &Facts) -> Op
             && (other.directory == made || other.directory.starts_with(&inside))
     });
     let said = if used {
-        "Close keeps the worktree this start made while a terminal runs in it:"
+        "Close keeps this worktree while a terminal runs in it:"
     } else {
-        "Close removes the worktree this start made, with everything in it:"
+        "Close removes this worktree and everything in it:"
     };
     Some(Prose::hint(format!("launch.{}.made", session.id), said).code(made.to_owned()))
 }
@@ -202,13 +224,7 @@ fn place(session: &Session, facts: &Facts) -> String {
     }
 }
 
-fn steps(
-    session: &Session,
-    launch: &SessionLaunch,
-    facts: &Facts,
-    now_ms: i64,
-    t: &Tokens,
-) -> Block {
+fn steps(session: &Session, launch: &SessionLaunch, facts: &Facts, now_ms: i64) -> Checklist {
     let warning = crate::outpost::notice(session, facts);
     let mut list = Checklist::new(format!("launch.{}.steps", session.id), "Steps");
     for (i, step) in launch.steps.iter().enumerate() {
@@ -225,8 +241,11 @@ fn steps(
         {
             list = list.warning(warning.clone());
         }
+        if mark == StepMark::Failed {
+            list = list.error(format!("launch.{}.failed", session.id), error_of(step));
+        }
     }
-    list.build(t)
+    list
 }
 
 /// How long a step that ended took: under a second in milliseconds, under ten to a tenth.
@@ -248,32 +267,27 @@ fn running_for(step: &LaunchStep, now_ms: i64) -> Option<String> {
     Some(crate::view::values::duration(seconds))
 }
 
-fn failed_notice(session: &str, step: &LaunchStep, t: &Tokens) -> Block {
-    let error = step
-        .error
+fn error_of(step: &LaunchStep) -> String {
+    step.error
         .clone()
         .filter(|e| !e.is_empty())
-        .unwrap_or_else(|| format!("{} failed", step.label));
-    let actions = Inline::joined().children(actions(session, t));
-    Notice::error(format!("launch.{session}.failed"), error)
-        .action(actions)
-        .build(t)
+        .unwrap_or_else(|| format!("{} failed", step.label))
 }
 
-/// What a failed launch offers, in order.
-fn actions(session: &str, t: &Tokens) -> Vec<El> {
+/// What a failed launch offers, in order: Retry, Change…, Open terminal and Close.
+fn actions(session: &str, t: &Tokens) -> [El; 4] {
     let (retried, changed, closed) = (session.to_owned(), session.to_owned(), session.to_owned());
     let opened = session.to_owned();
     let retry = Button::new("Retry")
         .look(Look::Primary)
         .size(Size::Compact)
-        .shortcut("Enter")
+        .keycap("Enter")
         .on_press_tx(move |state: &mut State, tx: &mut Tx| retry(state, &retried, tx))
         .build(t)
         .key(format!("launch.{session}.retry"));
     let change = Button::new("Change…")
         .size(Size::Compact)
-        .shortcut("C")
+        .keycap("C")
         .on_press_tx(move |state: &mut State, tx: &mut Tx| {
             crate::launcher::change(state, &changed, tx)
         })
@@ -281,17 +295,17 @@ fn actions(session: &str, t: &Tokens) -> Vec<El> {
         .key(format!("launch.{session}.change"));
     let terminal = Button::new("Open terminal")
         .size(Size::Compact)
-        .shortcut("T")
+        .keycap("T")
         .on_press_tx(move |state: &mut State, tx: &mut Tx| open_terminal(state, &opened, tx))
         .build(t)
         .key(format!("launch.{session}.terminal"));
     let close = Button::new("Close")
         .size(Size::Compact)
-        .shortcut("Esc")
+        .keycap("Esc")
         .on_press_tx(move |state: &mut State, tx: &mut Tx| close(state, &closed, tx))
         .build(t)
         .key(format!("launch.{session}.close"));
-    vec![retry.into(), change.into(), terminal.into(), close.into()]
+    [retry.into(), change.into(), terminal.into(), close.into()]
 }
 
 /// Opens a shell beside the failed launch of `session`, in the worktree it made, or else the folder

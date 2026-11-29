@@ -1,8 +1,13 @@
-use rune::{El, col, row};
+use rune::{El, ScrollSpec, col, row};
+use rune_kit::ScrollBar;
 
 use super::block::{Block, Kind};
 use crate::Tokens;
-use crate::system::{IconSize, Said, Space, Type, door, glyph, words};
+use crate::system::{IconSize, Radius, Said, Size, Space, Type, door, glyph, words};
+
+/// The lines of an error its well shows before it scrolls, so a long log leaves what follows the
+/// steps in sight.
+const ERROR_LINES: f32 = 12.0;
 
 /// Where a step of a [`Checklist`] stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,10 +35,11 @@ struct Step {
     mark: StepMark,
     time: Option<String>,
     warning: Option<Said>,
+    error: Option<(String, String)>,
 }
 
 /// A run's steps in order, one to a line: a mark for where each stands, its name, and its time
-/// at the line's end. A step can carry a warning under its name.
+/// at the line's end. A step can carry a warning under its name, and a failed one its error.
 pub struct Checklist {
     key: String,
     label: String,
@@ -64,6 +70,7 @@ impl Checklist {
             mark,
             time,
             warning: None,
+            error: None,
         });
         self
     }
@@ -72,6 +79,14 @@ impl Checklist {
     pub fn warning(mut self, said: impl Into<Said>) -> Self {
         if let Some(step) = self.steps.last_mut() {
             step.warning = Some(said.into());
+        }
+        self
+    }
+
+    /// Why the last step failed, under its name in a well keyed `key`, read exactly as given.
+    pub fn error(mut self, key: impl Into<String>, error: impl Into<String>) -> Self {
+        if let Some(step) = self.steps.last_mut() {
+            step.error = Some((key.into(), error.into()));
         }
         self
     }
@@ -100,10 +115,15 @@ fn line(step: Step, t: &Tokens) -> El {
             t.text_secondary,
         ),
         StepMark::Failed => (
-            glyph(crate::glyph::TIMES, IconSize::Small, t.error),
-            t.text_primary,
+            glyph(crate::glyph::TIMES, IconSize::Regular, t.error),
+            t.error,
         ),
     };
+    let mark = row()
+        .w(IconSize::Regular.pt())
+        .h(door::line_height(Type::Body))
+        .center()
+        .child(mark.a11y_hidden());
     let label = format!("{}, {}", step.said.text(), step.mark.named());
     let name = col().grow(1.0).shrink().min_w(0.0).child(
         words(step.said, Type::Body, ink)
@@ -111,18 +131,22 @@ fn line(step: Step, t: &Tokens) -> El {
             .truncate()
             .min_w(0.0),
     );
-    let name = match step.warning {
-        Some(warning) => door::gap(name, Space::S2).child(
+    let name = door::gap(name, Space::S4)
+        .children(step.warning.map(|warning| {
             words(warning, Type::Small, t.warning)
                 .key(format!("{}.warning", step.key))
-                .wrap(),
-        ),
-        None => name,
-    };
+                .wrap()
+        }))
+        .children(step.error.map(|(key, error)| well(key, error, t)));
     let time = step.time.map(|time| {
-        words(time, Type::Mono, t.text_tertiary)
-            .key(format!("{}.time", step.key))
-            .a11y_hidden()
+        door::on_band(
+            words(time, Type::Mono, t.text_tertiary)
+                .key(format!("{}.time", step.key))
+                .a11y_hidden(),
+            Type::Mono,
+            Size::Small,
+        )
+        .h(door::line_height(Type::Body))
     });
     door::gap(
         row()
@@ -133,7 +157,30 @@ fn line(step: Step, t: &Tokens) -> El {
             .items_start(),
         Space::S8,
     )
-    .child(mark.a11y_hidden())
+    .child(mark)
     .child(name)
     .children(time)
+}
+
+/// `error` in Mono on a well washed in the error's tone, scrolling past [`ERROR_LINES`].
+fn well(key: String, error: String, t: &Tokens) -> El {
+    let said = words(error.clone(), Type::Mono, t.text_primary)
+        .wrap_anywhere()
+        .selectable(true);
+    let well = col()
+        .key(key)
+        .role("alert")
+        .label(error)
+        .w_full()
+        .max_h(ERROR_LINES * door::line_height(Type::Mono) + 2.0 * Space::S8.pt())
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        })
+        .child(door::inset(col().w_full(), Space::S12, Space::S8).child(said))
+        .scroll_bar_styled(crate::scroll_bar(t));
+    door::corner(
+        well.fill(t.error.alpha(0.08))
+            .border(1.0, t.error.alpha(0.35)),
+        Radius::Control,
+    )
 }

@@ -106,6 +106,12 @@ pub(crate) fn hint_colors(ink: Color) -> [Color; 3] {
     [ink, ink.alpha(0.4), ink.alpha(0.06)]
 }
 
+/// An outlined cap in `ink` on a filled surface, such as a Primary button's: washed stronger
+/// than [`hint_colors`], whose frame and face vanish on the fill.
+pub(crate) fn on_fill_colors(ink: Color) -> [Color; 3] {
+    [ink, ink.alpha(0.45), ink.alpha(0.12)]
+}
+
 /// Groups of outlined keys in a row ending on its end, each whole or gone: a group that does not
 /// fit after those before it leaves, the last first, down to none.
 pub fn giving_way(groups: impl IntoIterator<Item = El>) -> El {

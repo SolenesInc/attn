@@ -6,9 +6,9 @@ use rune::{Cx, El, Playground, Story, TextEdit, Tx, col, el};
 use rune_kit::TextInput;
 
 use crate::blocks::{
-    Block, Card, Checklist, FloatingPanel, Head, IdLabel, IdMark, IdPlace, Inline, Notice, Reader,
-    Settling, SettlingChip, Stack, Status, StepMark, Surface, Tabs, TerminalBar, TileHeader,
-    Verdict, VerdictChip, drag_ghost, drop_target, id_list, id_scrim, lantern, name_in_place,
+    Block, Card, Checklist, FloatingPanel, IdLabel, IdMark, IdPlace, Inline, LaunchCard, Notice,
+    Prose, Settling, SettlingChip, Stack, Status, StepMark, Tabs, TerminalBar, TileHeader, Verdict,
+    VerdictChip, drag_ghost, drop_target, id_list, id_scrim, lantern, name_in_place,
     terminal_notices, terminal_status, tip,
 };
 use crate::colors::scheme_for;
@@ -420,8 +420,8 @@ fn status_story(s: &Tiles, cx: &mut Cx<Tiles>) -> El {
     )
 }
 
-/// A session's tile while its launch runs: its steps, and in "Failed" or a long variant, the
-/// failed step with Retry and Close.
+/// A session's tile while its launch runs: its steps on a card, and in "Failed" or a long variant,
+/// the failed step's error under it with Retry, Change…, Open terminal and Close.
 fn launch_story(s: &Tiles, cx: &mut Cx<Tiles>) -> El {
     let t = tokens(cx);
     let key = "story.tile.launch";
@@ -453,44 +453,48 @@ fn launch_story(s: &Tiles, cx: &mut Cx<Tiles>) -> El {
             (!failed).then(|| "3s".into()),
         );
     let steps = if failed {
-        steps
+        steps.error(format!("{key}.failed"), error)
     } else {
         steps.warning(format!("{LONG_HOST} not responding"))
     };
-    let steps = steps
-        .step(
-            format!("{key}.step.2"),
-            "Start Claude Code",
-            StepMark::Pending,
-            None,
-        )
-        .build(&t);
-    let failure = failed.then(|| {
-        let retry = Button::new("Retry")
-            .look(Look::Primary)
-            .size(Size::Compact)
-            .shortcut("Enter")
-            .on_press_tx(pressed)
-            .build(&t)
-            .key(format!("{key}.retry"));
-        let close = Button::new("Close")
-            .size(Size::Compact)
-            .shortcut("Esc")
-            .on_press_tx(pressed)
-            .build(&t)
-            .key(format!("{key}.close"));
-        Notice::error(format!("{key}.failed"), error)
-            .action(Inline::joined().child(retry.into()).child(close.into()))
-            .build(&t)
-    });
+    let steps = steps.step(
+        format!("{key}.step.2"),
+        "Start Claude Code",
+        StepMark::Pending,
+        None,
+    );
     let place = if s.long { LONG_DOCUMENT } else { "~/src/shop" };
-    let body = Reader::new()
-        .head(Head::new(format!("{key}.title"), "Starting shop").lead(place))
-        .push(steps)
-        .push_all(failure)
-        .bare(&t)
-        .key(key);
-    terminal(s, &t, vec![Surface::gutter(col().w_full().child(body))])
+    let title = if failed {
+        "Claude Code did not start"
+    } else {
+        "Starting Claude Code"
+    };
+    let card = LaunchCard::new(key, title).place(place).steps(steps);
+    let card = if failed {
+        let button = |name: &'static str, cap: &str, look: Look, part: &str| {
+            Button::new(name)
+                .look(look)
+                .size(Size::Compact)
+                .keycap(cap)
+                .on_press_tx(pressed)
+                .build(&t)
+                .key(format!("{key}.{part}"))
+        };
+        card.action(button("Retry", "Enter", Look::Primary, "retry"))
+            .action(button("Change…", "C", Look::Plain, "change"))
+            .action(button("Open terminal", "T", Look::Plain, "terminal"))
+            .close(button("Close", "Esc", Look::Plain, "close"))
+            .note(
+                Prose::hint(
+                    format!("{key}.made"),
+                    "Close removes this worktree and everything in it:",
+                )
+                .code(format!("~/src/shop--{branch}")),
+            )
+    } else {
+        card
+    };
+    terminal(s, &t, vec![card.build(&t)])
 }
 
 fn tabs_story(s: &Tiles, cx: &mut Cx<Tiles>) -> El {

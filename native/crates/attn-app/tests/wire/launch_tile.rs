@@ -145,7 +145,7 @@ fn a_failed_launch_that_made_a_worktree_says_close_removes_it() {
 
     let line = close_line(&world);
     assert!(
-        line.contains("Close removes the worktree this start made") && line.contains(MADE),
+        line.contains("Close removes this worktree and everything in it") && line.contains(MADE),
         "the tile says what Close removes: {line}\n{}",
         world.screen()
     );
@@ -165,7 +165,7 @@ fn a_failed_launch_says_close_keeps_its_worktree_while_a_terminal_runs_in_it() {
 
     let line = close_line(&world);
     assert!(
-        line.contains("Close keeps the worktree this start made while a terminal runs in it")
+        line.contains("Close keeps this worktree while a terminal runs in it")
             && line.contains(MADE),
         "the tile says Close keeps the worktree: {line}\n{}",
         world.screen()

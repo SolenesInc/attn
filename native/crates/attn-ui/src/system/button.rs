@@ -40,6 +40,7 @@ pub struct Button {
     quiet: Option<(Said, Said)>,
     at_most: Option<f32>,
     trailing: Option<El>,
+    keycap: Option<String>,
     whole: bool,
     press: Option<Press>,
     button: KitButton,
@@ -74,6 +75,7 @@ impl Button {
             quiet: None,
             at_most: None,
             trailing: None,
+            keycap: None,
             whole: false,
             press: None,
         }
@@ -179,6 +181,15 @@ impl Button {
         self
     }
 
+    /// The key that presses it too, as its help reads it and as a cap after its words, for a
+    /// surface whose keys are its buttons' own, such as a failed start's Retry on Enter.
+    pub fn keycap(mut self, key: impl Into<String>) -> Self {
+        let key = key.into();
+        self.button = self.button.shortcut(key.clone());
+        self.keycap = Some(key);
+        self
+    }
+
     pub fn on_press<S: 'static>(mut self, press: impl Fn(&mut S) + 'static) -> Self {
         self.press = Some(Box::new(move |b: KitButton| b.on_press(press)));
         self
@@ -228,6 +239,17 @@ impl Button {
             }
         };
         let shown = self.shown;
+        let cap = self.keycap.map(|key| {
+            let cap = crate::keycap::Keys::ledged(&[key]);
+            match self.look {
+                Look::Primary => {
+                    let [ink, edge, fill] = crate::keycap::on_fill_colors(ink);
+                    cap.colors(ink, edge, fill)
+                }
+                _ => cap,
+            }
+            .build(t)
+        });
         let (leading, trailing) = (self.leading, self.trailing);
         let role = Type::Control;
         let whole = self.whole;
@@ -261,7 +283,8 @@ impl Button {
                         None if whole => words(shown, role, ink),
                         None => most(words(shown, role, ink).truncate()),
                     })
-                    .children(trailing),
+                    .children(trailing)
+                    .children(cap),
                 Shown::Mark(mark, size) => door::control_mark(mark, size).color(ink),
             };
             face.around(label)

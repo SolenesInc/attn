@@ -334,7 +334,8 @@ fn a_filters_list_stands_no_wider_than_its_lines_need() {
 }
 
 #[test]
-fn a_launch_tiles_steps_keep_their_times_at_their_ends_and_its_failure_keeps_its_actions_inside() {
+fn a_launch_tiles_steps_keep_their_times_at_their_ends_its_error_stands_under_its_step_and_its_buttons_on_its_card()
+ {
     for variant in ["Rest", "Failed", "Long", "Smallest long"] {
         let rt = story("Tiles/Launch", variant);
         let tile = element(&rt, "story.tile");
@@ -366,14 +367,29 @@ fn a_launch_tiles_steps_keep_their_times_at_their_ends_and_its_failure_keeps_its
             continue;
         }
         let failed = element(&rt, "story.tile.launch.failed");
-        for key in ["story.tile.launch.retry", "story.tile.launch.close"] {
+        assert!(
+            left(&failed) >= left(&long) - 0.5 && top(&failed) >= bottom(&long) - 0.5,
+            "{variant}: the error at {:?} does not stand under the name of the step that failed at {:?}",
+            failed.rect,
+            long.rect
+        );
+        let card = element(&rt, "story.tile.launch.card");
+        for key in [
+            "story.tile.launch.retry",
+            "story.tile.launch.change",
+            "story.tile.launch.terminal",
+            "story.tile.launch.close",
+            "story.tile.launch.made",
+        ] {
             let part = element(&rt, key);
             assert!(
-                left(&part) >= left(&failed)
-                    && right(&part) <= right(&failed)
-                    && bottom(&part) <= bottom(&failed),
-                "{variant}: {key} at {:?} stands outside the failure at {:?}",
+                left(&part) >= left(&card)
+                    && right(&part) <= right(&card)
+                    && top(&part) >= bottom(&failed)
+                    && bottom(&part) <= bottom(&card),
+                "{variant}: {key} at {:?} stands off the card at {:?} or above the error at {:?}",
                 part.rect,
+                card.rect,
                 failed.rect
             );
         }

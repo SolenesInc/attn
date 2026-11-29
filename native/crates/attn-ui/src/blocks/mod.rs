@@ -30,6 +30,7 @@ mod id_labels;
 pub mod inspector;
 mod key_line;
 mod lane;
+mod launch_card;
 mod list;
 mod match_code;
 mod measure;
@@ -97,6 +98,7 @@ pub use key_line::{
     HintFit, Hints, KeyFit, KeyLine, key_choice, key_choice_width, key_hint, key_tab,
 };
 pub use lane::{Lane, board, lanes};
+pub use launch_card::LaunchCard;
 pub use list::List;
 pub use match_code::MatchCode;
 pub use menu::Menu;

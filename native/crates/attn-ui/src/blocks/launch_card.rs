@@ -1,0 +1,133 @@
+use rune::{El, ScrollSpec, col, el, row};
+use rune_kit::ScrollBar;
+
+use super::checklist::Checklist;
+use super::prose::Prose;
+use super::surface::Surface;
+use crate::Tokens;
+use crate::system::{Said, Space, Type, door, words};
+
+/// The card's widest, inset included: a failed start's four buttons in one row with room
+/// between Open terminal and Close.
+const MEASURE: f32 = 560.0;
+/// How far down a tall tile the card stands at most, so it reads as the tile's own.
+const DROP: f32 = 160.0;
+
+/// A start that has not shown its terminal yet, on one card high in its tile: what it starts and
+/// where, its steps, and once a step failed, the buttons that deal with it under them.
+pub struct LaunchCard {
+    key: String,
+    title: Said,
+    place: Option<String>,
+    steps: Option<Checklist>,
+    actions: Vec<El>,
+    close: Option<El>,
+    note: Option<Prose>,
+}
+
+impl LaunchCard {
+    /// The card keyed `{key}.card`, under `title`, keyed `{key}.title`.
+    pub fn new(key: impl Into<String>, title: impl Into<Said>) -> LaunchCard {
+        LaunchCard {
+            key: key.into(),
+            title: title.into(),
+            place: None,
+            steps: None,
+            actions: Vec::new(),
+            close: None,
+            note: None,
+        }
+    }
+
+    /// Where it starts, such as a folder, read exactly as given.
+    pub fn place(mut self, place: impl Into<String>) -> Self {
+        self.place = Some(place.into());
+        self
+    }
+
+    pub fn steps(mut self, steps: Checklist) -> Self {
+        self.steps = Some(steps);
+        self
+    }
+
+    /// A button that deals with a failed step, after those before it: the first is the main one.
+    pub fn action(mut self, button: impl Into<El>) -> Self {
+        self.actions.push(button.into());
+        self
+    }
+
+    /// The button that gives the start up, at the end of the buttons' row.
+    pub fn close(mut self, button: impl Into<El>) -> Self {
+        self.close = Some(button.into());
+        self
+    }
+
+    /// What closing does, under the buttons.
+    pub fn note(mut self, note: Prose) -> Self {
+        self.note = Some(note);
+        self
+    }
+
+    pub fn build(self, t: &Tokens) -> El {
+        let head = door::gap(col().w_full(), Space::S2)
+            .child(
+                words(self.title, Type::Heading, t.text_primary)
+                    .key(format!("{}.title", self.key))
+                    .wrap(),
+            )
+            .children(
+                self.place
+                    .map(|place| words(place, Type::Small, t.text_tertiary).wrap_anywhere()),
+            );
+        let steps = self
+            .steps
+            .map(|steps| door::ruled_above(steps.build(t).el, Space::S16, t.border_subtle));
+        let foot = (!self.actions.is_empty() || self.close.is_some()).then(|| {
+            let buttons = door::gaps(
+                row().w_full().flex_wrap().items_center(),
+                Space::S8,
+                Space::S8,
+            )
+            .children(self.actions)
+            .child(el().grow(1.0))
+            .children(self.close);
+            let foot = door::gap(col().w_full(), Space::S8)
+                .child(buttons)
+                .children(self.note.map(|note| note.el(t)));
+            door::ruled_above(foot, Space::S16, t.border_subtle)
+        });
+        let body = door::gap(col().w_full(), Space::S16)
+            .child(head)
+            .children(steps)
+            .children(foot);
+        let card = Surface::card(
+            door::inset(col().w_full(), Space::S24, Space::S24).child(body),
+            t,
+        )
+        .key(format!("{}.card", self.key));
+        let placed = col()
+            .w_full()
+            .shrink()
+            .min_h(0.0)
+            .scroll(ScrollSpec {
+                stick_bottom: false,
+            })
+            .child(door::sides(
+                col()
+                    .w_full()
+                    .max_w(MEASURE + 2.0 * Space::S16.pt())
+                    .self_center()
+                    .child(card),
+                Space::S16,
+                Space::S16,
+            ))
+            .scroll_bar_styled(crate::scroll_bar(t));
+        col()
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .child(el().grow(1.0).max_h(DROP))
+            .child(placed)
+            .child(el().grow(3.0))
+    }
+}
