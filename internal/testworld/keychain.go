@@ -14,26 +14,33 @@ import (
 // Keychain is a fake of the machine's keychain, which a world's daemon uses in place of its own. It starts present
 // and accepting writes. Its items are named service/user, as go-keyring names them.
 type Keychain struct {
-	URL     string
-	mu      sync.Mutex
-	absent  bool
-	refusal string
-	items   map[string]string
+	URL        string
+	mu         sync.Mutex
+	absent     bool
+	refusal    string
+	readsHang  bool
+	reads      int
+	items      map[string]string
+	testEnding chan struct{}
 }
 
 // UseKeychain gives the world's daemon a fake keychain. A world without one finds no keychain.
 func (w *World) UseKeychain() *Keychain {
 	w.T.Helper()
-	k := newKeychain(w.T)
+	k := StartKeychain(w.T)
 	w.Vars = append(w.Vars, config.TestKeychainEnv+"="+k.URL)
 	return k
 }
 
-func newKeychain(t testing.TB) *Keychain {
-	k := &Keychain{items: map[string]string{}}
+// StartKeychain starts a fake keychain that an in-process daemon finds once the test sets config.TestKeychainEnv to
+// its URL. A read that never answers returns when the test ends, so start it after the daemon, whose stop waits for
+// that read.
+func StartKeychain(t testing.TB) *Keychain {
+	k := &Keychain{items: map[string]string{}, testEnding: make(chan struct{})}
 	server := httptest.NewServer(http.HandlerFunc(k.serve))
 	k.URL = server.URL
 	t.Cleanup(server.Close)
+	t.Cleanup(func() { close(k.testEnding) })
 	return k
 }
 
@@ -43,6 +50,17 @@ func (k *Keychain) Restore() { k.set(func() { k.absent, k.refusal = false, "" })
 
 // Refuse has the keychain refuse each write and delete with message, as a locked or full keychain would.
 func (k *Keychain) Refuse(message string) { k.set(func() { k.refusal = message }) }
+
+// NeverAnswerReads has each read wait until the test ends, as a keychain waiting on an unlock prompt nobody answers
+// does. Writes and deletes still answer.
+func (k *Keychain) NeverAnswerReads() { k.set(func() { k.readsHang = true }) }
+
+// Reads counts the item reads the keychain has received.
+func (k *Keychain) Reads() int {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.reads
+}
 
 func (k *Keychain) set(change func()) {
 	k.mu.Lock()
@@ -59,8 +77,14 @@ func (k *Keychain) Items() map[string]string {
 
 func (k *Keychain) serve(w http.ResponseWriter, r *http.Request) {
 	k.mu.Lock()
-	absent, refusal := k.absent, k.refusal
+	absent, refusal, readsHang := k.absent, k.refusal, k.readsHang
+	if r.URL.Path != "/" && r.Method == http.MethodGet {
+		k.reads++
+	}
 	k.mu.Unlock()
+	if r.URL.Path != "/" && r.Method == http.MethodGet && readsHang {
+		<-k.testEnding
+	}
 	if r.URL.Path == "/" {
 		if absent {
 			http.NotFound(w, r)

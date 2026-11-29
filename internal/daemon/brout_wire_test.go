@@ -267,3 +267,31 @@ func TestSettingTheTypeSafeKeyProvesItFirst(t *testing.T) {
 		t.Errorf("clearing the key sent %d more requests, want none", len(calls)-2)
 	}
 }
+
+func TestAKeychainReadThatNeverAnswersHoldsNoCheckpoint(t *testing.T) {
+	w, app, judged := supervisorWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
+	keychain := testworld.StartKeychain(t)
+	t.Setenv(config.TestKeychainEnv, keychain.URL)
+	keychain.NeverAnswerReads()
+	typesafe := testworld.StartSystemOne(t)
+	t.Setenv(config.TypeSafeURLEnv, typesafe.URL)
+	setSetting(t, app, "brout.typesafe_key", typeSafeKey)
+	if shown := w.App().Initial.Settings["brout.typesafe_key"]; shown != setting.SecretInKeychain {
+		t.Fatalf("settings show the key as %q, want %s", shown, setting.SecretInKeychain)
+	}
+
+	session, _ := stopsQuietlyAndWaitsForItsVerdict(t, w, app)
+
+	if n := judgedCount(judged); n != 1 {
+		t.Errorf("the headless call ran %d times while the keychain read hung, want 1", n)
+	}
+	if verdict := onlyVerdict(t, w, session); verdict.Decider != headlessDecider {
+		t.Errorf("the decision log holds %+v, want the verdict by %s", verdict, headlessDecider)
+	}
+	if calls := typesafe.Calls(); len(calls) != 1 {
+		t.Errorf("TypeSafe got %d requests, want only the key's test request", len(calls))
+	}
+	if reads := keychain.Reads(); reads != 1 {
+		t.Errorf("the keychain got %d reads, want the one still in flight", reads)
+	}
+}
