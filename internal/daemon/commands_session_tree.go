@@ -156,6 +156,9 @@ func waitsFor(seed protocol.SeedRow, now time.Time) string {
 	if protocol.Deref(wait.ResumeBlocked) != "" {
 		return "resume blocked"
 	}
+	if wait.Check != nil && wait.Check.State == protocol.WakeCheckStateAtRisk {
+		return "wake at risk"
+	}
 	until := wait.Deadline
 	if at, err := time.Parse(time.RFC3339, wait.Deadline); err == nil {
 		until = shortClock(at.Local(), now)
@@ -165,7 +168,9 @@ func waitsFor(seed protocol.SeedRow, now time.Time) string {
 		awaited = append(awaited, "PR "+pr.PRID[strings.LastIndex(pr.PRID, "#"):])
 	}
 	for _, c := range wait.Conditions {
-		awaited = append(awaited, c.Target)
+		if c.Kind == protocol.SeedWaitConditionKindSeedCloses {
+			awaited = append(awaited, c.Target)
+		}
 	}
 	if len(awaited) == 0 {
 		return "until " + until

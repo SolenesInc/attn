@@ -497,6 +497,10 @@ func (d *Daemon) branchCanBeRecreated(execution garden.Execution) (string, bool,
 }
 
 func (d *Daemon) continuationForSeed(seed garden.Seed) *seedContinuation {
+	return d.continuationChecked(seed, d.conversationResumable)
+}
+
+func (d *Daemon) continuationChecked(seed garden.Seed, checkLocalResume func(harness.ConversationRef) harness.Availability) *seedContinuation {
 	execution, _, _ := d.normalizedSeedContinuation(seed)
 	place := d.executionPlace(execution)
 	switch {
@@ -507,7 +511,7 @@ func (d *Daemon) continuationForSeed(seed garden.Seed) *seedContinuation {
 			inspectDirectory: func(execution garden.Execution) (string, error) {
 				return d.inspectContinuationDirectory(execution), nil
 			},
-			checkResume: d.conversationResumable,
+			checkResume: checkLocalResume,
 		})
 	default:
 		return d.continuationWithChecks(seed, unknownContinuationMachine())

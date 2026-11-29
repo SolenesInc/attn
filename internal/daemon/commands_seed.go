@@ -557,7 +557,7 @@ func (d *Daemon) runSeedWatch(c command.Caller, seed string, unwatch bool) (any,
 func (d *Daemon) runSeedWait(_ context.Context, c command.Caller, args command.SeedWaitArgs) (any, error) {
 	note := strings.TrimSpace(args.Next)
 	switch {
-	case args.Clear && (note != "" || args.Stay || args.In != "" || args.At != "" || len(args.SeedCloses) > 0):
+	case args.Clear && (note != "" || args.Stay || args.In != "" || args.At != "" || len(args.SeedCloses) > 0 || len(args.PullRequests) > 0):
 		return nil, command.Refuse(command.CodeClearWithWait, "{clear} takes no note, deadline, condition or {stay}")
 	case args.In != "" && args.At != "":
 		return nil, command.Refuse(command.CodeInAndAt, "pass {in} or {at}, not both")
@@ -566,7 +566,7 @@ func (d *Daemon) runSeedWait(_ context.Context, c command.Caller, args command.S
 	case !args.Clear && note == "":
 		return nil, command.Refuse(command.CodeNeedsNext, "{next} says what to do when the wait ends")
 	}
-	msg := seedWaitRequest{Cmd: cmdSeedWait, SeedID: args.Seed, Stay: args.Stay, Clear: args.Clear,
+	msg := seedWaitRequest{Cmd: cmdSeedWait, SeedID: args.Seed, Stay: args.Stay, Clear: args.Clear, PullRequestURLs: args.PullRequests,
 		WaitRequest: garden.WaitRequest{Note: note, In: args.In, At: args.At, SeedCloses: args.SeedCloses}}
 	msg.SourceSessionID, msg.ProfileID = gardenScope(c)
 	if err := d.scoped(&msg, msg.Cmd); err != nil {

@@ -23,6 +23,7 @@ type watchedPullRequestGitHub struct {
 	state, reviewDecision, mergeStateStatus string
 	merged, feedbackFails, codexThumbsUp    bool
 	opinions, comments                      []map[string]any
+	failedChecks                            []string
 }
 
 type watchedPullRequest struct {
@@ -58,6 +59,13 @@ func serveWatchedPullRequest(t *testing.T, initial watchedPullRequestGitHub) *wa
 		if gh.codexThumbsUp {
 			reactions = append(reactions, map[string]any{"content": "THUMBS_UP", "user": map[string]any{"__typename": "Bot", "login": "chatgpt-codex-connector"}})
 		}
+		checks := []any{}
+		for _, name := range gh.failedChecks {
+			checks = append(checks, map[string]any{"__typename": "CheckRun", "id": "check-" + name, "name": name, "status": "COMPLETED", "conclusion": "FAILURE"})
+		}
+		commits := []any{map[string]any{"commit": map[string]any{"statusCheckRollup": map[string]any{"contexts": map[string]any{
+			"nodes": checks, "pageInfo": map[string]any{"hasNextPage": false, "endCursor": ""},
+		}}}}}
 		var answer any = map[string]any{"total_count": 0, "items": []any{}}
 		switch {
 		case strings.Contains(string(body), "PullRequestReadiness"):
@@ -67,7 +75,7 @@ func serveWatchedPullRequest(t *testing.T, initial watchedPullRequestGitHub) *wa
 				"headRefOid": "head-a", "headRefName": "pr-readiness", "mergeStateStatus": mergeStateStatus, "reviewDecision": gh.reviewDecision,
 				"reactions": map[string]any{"nodes": reactions}, "latestOpinionatedReviews": map[string]any{"nodes": gh.opinions},
 				"reviews": map[string]any{"nodes": gh.opinions}, "reviewRequests": map[string]any{"nodes": []any{}},
-				"commits": map[string]any{"nodes": []any{}},
+				"commits": map[string]any{"nodes": commits},
 			}}}}
 		case strings.Contains(string(body), "PullRequestFeedback") && gh.feedbackFails:
 			answer = map[string]any{"errors": []any{map[string]any{"message": "review threads unavailable"}}}

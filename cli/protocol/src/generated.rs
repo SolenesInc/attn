@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "231e46217e6d";
+pub const PROTOCOL_VERSION: &str = "36882e574a8d";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -11136,6 +11136,8 @@ pub struct SeedWaitResult {
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SeedWaitView {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check: Option<WakeCheck>,
     #[serde(deserialize_with = "null_as_default")]
     pub conditions: Vec<SeedWaitCondition>,
     pub deadline: String,
@@ -14759,6 +14761,13 @@ pub struct WaitTender {
     pub label: String,
     pub session_id: SessionID,
 }
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WakeCheck {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    pub state: WakeCheckState,
+}
+pub type WakeCheckState = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WakeTurnMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -79,12 +79,13 @@ func (c *Client) SeedAuthorization(seedID, text string, clear bool) (*protocol.S
 }
 
 type SeedWaitOptions struct {
-	Note       string
-	In         string
-	At         string
-	SeedCloses []string
-	Stay       bool
-	Clear      bool
+	Note         string
+	In           string
+	At           string
+	SeedCloses   []string
+	PullRequests []string
+	Stay         bool
+	Clear        bool
 }
 
 type SeedTransitionOptions struct {
@@ -288,7 +289,7 @@ func (c *Client) SeedEdit(seedID, body, baseBodySHA256, note string) (*protocol.
 }
 
 func (c *Client) SeedWait(seedID string, opts SeedWaitOptions) (*protocol.SeedWaitResult, error) {
-	args := map[string]any{"seed": seedID, "next": opts.Note, "in": opts.In, "at": opts.At, "seed_closes": opts.SeedCloses, "stay": opts.Stay, "clear": opts.Clear}
+	args := map[string]any{"seed": seedID, "next": opts.Note, "in": opts.In, "at": opts.At, "seed_closes": opts.SeedCloses, "pull_requests": opts.PullRequests, "stay": opts.Stay, "clear": opts.Clear}
 	return commandResult[protocol.SeedWaitResult](c, "seed wait", "", args)
 }
 

@@ -408,7 +408,7 @@ that blocks its own, or another agent sets a wait on its seed instead of keeping
 its session open:
 
 ```sh
-attn seed wait s-7k3f9m --in 6h -m "Review is pending on #123. When it is approved, merge (approved by the user up front), then follow the deploy."
+attn seed wait s-7k3f9m --in 6h --pr https://github.com/owner/repo/pull/123 -m "Review is pending on #123. When it is approved, merge (approved by the user up front), then follow the deploy."
 attn seed wait s-7k3f9m --at 2026-12-05T09:00:00+01:00 --seed-closes s-3jq0n8 -m "Review s-3jq0n8's report, then dispatch the next child."
 ```
 
@@ -423,11 +423,18 @@ chain, the Chief and you can also set or clear it, and then no session closes.
 The wait ends at its deadline, or earlier on any of these:
 
 - a seed named with `--seed-closes` is harvested or withered
+- an update from a pull request named with `--pr`, such as failed checks, a
+  review or the merge
 - a message to the seed's id (`attn agent msg <seed-id>`)
 - your answer to an ask about the seed, or the ask's default falling due
-- an update from a pull request watch on the seed (`attn pr watch <url> --seed <id>`)
+- an update from any other pull request watch on the seed (`attn pr watch <url> --seed <id>`)
 - news about the seed itself or one of its direct children, such as a move, its
   unblock, or a note sent with `--ring`
+
+`--pr` watches the pull request for the seed, as `attn pr watch <url> --seed <id>`
+does, and moves the agent's own watch on that pull request to the seed. So the
+watch outlives the agent's closed session, and a state that already holds when
+the agent waits, such as checks that already failed, wakes it too.
 
 Other updates, such as notes, check reports and moves further down the plot,
 wait in the seed's mailbox until the agent wakes. Attn checks deadlines once a
@@ -461,16 +468,23 @@ when your answer would then reach no agent: the ask is about no seed, or the
 setting below does not resume closed agents. The agent stays open, waiting for
 you.
 
+Attn refuses a wait that it already knows cannot wake the agent, and says how
+to fix it: the agent's closed session has no conversation to resume, its
+worktree is gone or its outpost is unreachable, or a retired crew member tends
+the seed. When one of these happens after the wait was set, or a pull request
+the wait names sends its updates to a session instead of the seed, the wait
+shows as wake at risk, with the reason. Attn sends no notification for it.
+
 `attn seed show` prints a seed's open wait, or its last wait and how that
 ended. `attn seed ls --waiting` lists the seeds with an open wait. Each row
 shows the note, the deadline and the seeds it waits on, the pull requests the
-seed watches with their readiness, and why Attn can't resume the agent when it
-is blocked.
+seed watches with their readiness, why Attn can't resume the agent when it
+is blocked, and why a wake is at risk.
 
 `attn session list --tree` keeps a closed agent whose seed waits under the
 agent that delegated to it, with the state `waiting`. Its seed column names
-what it waits for: "resume blocked", or the pull requests and seeds it waits
-on and "until" its deadline.
+what it waits for: "resume blocked", "wake at risk", or the pull requests and
+seeds it waits on and "until" its deadline.
 
 ```
 Default (profile-b156a44b-2749-4a0f-9302-f6874ff272be)
