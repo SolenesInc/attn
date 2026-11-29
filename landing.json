@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.13.0",
+  "base": "e8599956c5d1c1bfffbb501ba64fd7a488ca6fad",
+  "head": "7a07a04794ccc3619787975d96f58bf7a3294ce3",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 681.829,
+    "ranOn": "7a07a04794ccc3619787975d96f58bf7a3294ce3"
+  },
+  "noMediaReason": "CLI and make output only; the evidence is the stack logs and the daemon logs on the seed",
+  "recordings": []
+}
