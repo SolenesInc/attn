@@ -126,11 +126,12 @@ The sidebar on the left lists your desktops and the tiles on them. Cmd+B
 
 ## Start an agent
 
-Cmd+N (Ctrl+Shift+N on Linux) starts an agent: pick a harness or a plain shell,
-pick a directory, and start. The agent opens on the desktop you're on, beside
-the tile you're looking at. Cmd+Shift+N (Ctrl+Alt+N on Linux) opens the agent
-below that tile instead. Cmd+T (Ctrl+Shift+T on Linux) opens the same picker
-with a plain shell chosen.
+Cmd+N (Ctrl+Shift+N on Linux) opens the launcher: pick a harness or a plain
+shell, type a project or a path, and press Enter. The agent's tile opens on the
+desktop you're on, beside the tile you're looking at, and shows its start until
+the agent runs. Cmd+Shift+N (Ctrl+Alt+N on Linux) opens the agent below that
+tile instead. Cmd+T (Ctrl+Shift+T on Linux) opens the same launcher with a plain
+shell chosen.
 
 ## Know who needs you
 

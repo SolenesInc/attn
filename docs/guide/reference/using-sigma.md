@@ -6,7 +6,7 @@ the Sigma terminal UI, `sigma exec` and Attn. If the server crashes, it resumes
 the runs the crash interrupted.
 
 Sigma is experimental. Turn on **Sigma** in **Settings → Experimental** to offer
-it in the picker, for delegations and in `attn delegate --agent sigma`. Turning
+it in the launcher, for delegations and in `attn delegate --agent sigma`. Turning
 it off stops new Sigma sessions; the ones that are open keep working.
 
 Attn runs the `sigma` that `attn settings set sigma_executable <path>` names,

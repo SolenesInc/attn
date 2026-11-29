@@ -1,7 +1,7 @@
 # Writing a harness plugin
 
 A harness plugin adds an agent harness to Attn. Once the plugin is installed,
-the harness shows in the new-agent picker, and in `attn delegate --agent`
+the harness shows in the new-agent launcher, and in `attn delegate --agent`
 when it takes an initial prompt, and Attn launches it in a terminal like Claude Code and Codex. Attn needs no change and
 no restart. You write the plugin in TypeScript with
 [`@victorarias/attn-plugin`](https://www.npmjs.com/package/@victorarias/attn-plugin),
@@ -32,16 +32,16 @@ attn plugin install .
 
 The plugin's name and the harness's ID are two things: the name is the
 installed folder and what `attn plugin remove` takes, and the ID is what the
-picker shows. Install runs `bun install` in a copy, so `package.json` has to
+launcher shows. Install runs `bun install` in a copy, so `package.json` has to
 name a version of `@victorarias/attn-plugin` that exists. `attn plugin install`
 also takes a `.tgz` archive or a Git URL. Use `attn plugin link .` while you
 develop, so Attn runs your directory in place, and `attn plugin reload
 my-harness` to pick up a change. [Replace, reload and update](#replace-reload-and-update)
 says how each works while sessions run.
 
-Open the picker with Cmd+N. Your ID is a choice in the "Session agent" group.
+Open the launcher with Cmd+N. Your ID is a choice in the "Session agent" group.
 `attn delegate --agent my-agent` starts it from a shell, and
-`attn settings set new_session_agent my-agent` makes it the harness the picker starts with.
+`attn settings set new_session_agent my-agent` makes it the harness the launcher starts with.
 Attn runs the argv your `spawn` handler returned, in the terminal, in the
 folder you picked.
 

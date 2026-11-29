@@ -59,6 +59,12 @@ stays in the section and shows **offline**.
 A computer that runs an older attn sends no crew data, so the phone lists its
 members with its other agents and shows no members between sessions.
 
+## Agents that are starting
+
+An agent that is starting is listed under **Other agents** with the step its
+start is on, such as making its worktree. If the start fails, the row says which
+step failed and why.
+
 ## Notifications
 
 The phone notifies you when an agent stops after your prompt or a

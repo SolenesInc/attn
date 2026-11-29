@@ -388,8 +388,8 @@ reads go to the outpost, so they need its connection.
 
 ## Start on an outpost from the launcher
 
-With [the launcher](sessions.md#the-launcher) on and an outpost added, the
-launcher starts agents and shells on any machine.
+With an outpost added, [the launcher](sessions.md#opening-an-agent) starts
+agents and shells on any machine.
 
 Recent projects from every machine share one list. Each row shows its machine,
 This Mac included. **Enter** and **Tab** on a row act on the row's machine.

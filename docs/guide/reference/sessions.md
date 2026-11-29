@@ -7,26 +7,12 @@ back.
 ## Opening an agent
 
 Cmd+N (Ctrl+Shift+N on Linux), or New at the top of the sidebar, opens the
-picker. Pick a harness or a plain shell, then a directory. In a git repository,
-Tab moves on to where the agent works: a new worktree (type to name its
-branch), the main checkout, or a worktree that already exists. Enter starts it.
-
-Attn runs Claude Code, Codex, and Sigma, and other harnesses through plugins.
-See [Harnesses](harnesses.md) for what each harness supports, and
-[Writing a harness plugin](writing-harness-plugins.md) to add one. Sigma is
-experimental: turn on **Sigma** in **Settings → Experimental** to offer it, and
-see [Using Sigma](using-sigma.md). You get each harness as its makers built it,
-and you can still use its bare CLI whenever you want.
-
-### The launcher
-
-**Launcher 2.0** in **Settings → Experimental**, off by default, replaces the
-picker with one dialog for the path, the repository and the worktree. Cmd+N
-(Ctrl+Shift+N on Linux) opens it for a new agent, and Cmd+T (Ctrl+Shift+T on
-Linux) opens it with a shell picked.
+launcher for a new agent. Cmd+T (Ctrl+Shift+T on Linux) opens it with a shell
+picked. An empty desktop shows the launcher in place of its tiles.
 
 - Type a project or a path, and use ↑ and ↓ to move through the list. Enter
-  starts on the selected row.
+  starts on the selected row. The launcher searches your recent projects, and
+  lists folders once the text starts with `~` or `/`.
 - For an agent, Tab on a repository opens its worktree choices. Type to name a
   new worktree, or pick the main checkout or a worktree that already exists.
 - Tab on any other row, and on every row in a terminal launcher, puts the row's
@@ -40,8 +26,26 @@ including the keys that switch the harness. Got it or × puts it away for good,
 and the footer then shows **? tips**. ? in an empty field, or **Launcher tips**
 in the command palette, brings it back, and ? in an empty field hides it again.
 
-With an outpost added, the same dialog starts agents on any machine. [Start on an
-outpost from the launcher](using-outposts.md#start-on-an-outpost-from-the-launcher)
+Enter closes the launcher, and the new agent's tile takes its place at once. The
+tile shows each step of the start, such as making the worktree and running its
+hooks, then becomes the agent's terminal. If a start fails, the tile stays and
+says which step failed and why. **Retry** starts it again as it was,
+**Change…** opens the launcher on the same start so you can pick another
+folder, worktree or harness, and **Close** drops it.
+
+Opening a pull request in a worktree from Home starts the same way. When the
+pull request's branch already has a worktree, the agent starts in that
+worktree.
+
+Attn runs Claude Code, Codex, and Sigma, and other harnesses through plugins.
+See [Harnesses](harnesses.md) for what each harness supports, and
+[Writing a harness plugin](writing-harness-plugins.md) to add one. Sigma is
+experimental: turn on **Sigma** in **Settings → Experimental** to offer it, and
+see [Using Sigma](using-sigma.md). You get each harness as its makers built it,
+and you can still use its bare CLI whenever you want.
+
+With an outpost added, the same launcher starts agents on any machine. [Start on
+an outpost from the launcher](using-outposts.md#start-on-an-outpost-from-the-launcher)
 covers machine paths and what happens when a machine is unreachable.
 
 ## Worktrees
@@ -340,5 +344,5 @@ Keys in the ledger:
 <details>
 <summary>What happens when I delete a worktree myself?</summary>
 
-Delete… on its row in the Worktrees tab, Cmd+Backspace (Ctrl+Backspace on Linux) on it in the picker, or `attn worktree delete <path>`, removes the checkout and closes every session still running in it. Attn also deletes the worktree's local branch, even when the branch isn't merged, unless an open seed can still continue from the branch. For a worktree with uncommitted changes, Attn asks you to confirm "Delete, losing changes" (`--force` on the CLI), and the Removed list records the deletion as made at your request.
+Delete… on its row in the Worktrees tab, Cmd+Backspace (Ctrl+Backspace on Linux) on it in the launcher's worktree choices, or `attn worktree delete <path>`, removes the checkout and closes every session still running in it. Attn also deletes the worktree's local branch, even when the branch isn't merged, unless an open seed can still continue from the branch. For a worktree with uncommitted changes, Attn asks you to confirm "Delete, losing changes" (`--force` on the CLI), and the Removed list records the deletion as made at your request.
 </details>

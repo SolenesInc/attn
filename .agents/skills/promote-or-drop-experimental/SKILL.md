@@ -86,12 +86,12 @@ Git history and the existing sections of `CHANGELOG.md` are records. Leave them.
 ## Walk every surface
 
 Search for the key, the Go and TypeScript identifiers, and the display name.
-This example is for `new_session_launcher_enabled`, displayed as Launcher 2.0. The first
-search matches `new_session_launcher_enabled`, `NewSessionLauncherEnabled` and `newSessionLauncherEnabled`:
+This example is for `garden_v2_enabled`, displayed as Garden v2. The first
+search matches `garden_v2_enabled`, `GardenV2Enabled` and `gardenV2Enabled`:
 
 ```sh
-git grep -il -E 'new_?session_?launcher_?enabled'
-git grep -il 'launcher 2.0' -- docs website .agents internal/prompts mobile
+git grep -il -E 'garden_?v2_?enabled'
+git grep -il 'garden v2' -- docs website .agents internal/prompts mobile
 ```
 
 Stop when the first search returns only files you meant to keep. Check each

@@ -9,14 +9,14 @@ sweep never takes it, delete a worktree now, and read what the sweep removed.
 
 ## Sub-features
 
-- `worktree-create`: a delegation, the new session dialog or opening a pull request makes a worktree, and attn tracks that repository from then on.
+- `worktree-create`: a delegation, the launcher's Where list or opening a pull request makes a worktree, and attn tracks that repository from then on.
 - `worktree-list`: every worktree of every tracked repository, with its branch, state and why the sweep keeps it.
 - `worktree-keep`: pin a worktree so the sweep never reclaims it, and unpin it.
 - `worktree-sweep`: the background pass that reclaims merged, clean, idle worktrees nothing holds, on by default.
 - `worktree-refresh`: run a pass now instead of on the hourly tick.
-- `worktree-delete`: remove a worktree now. A dirty worktree needs force, and its sessions close with it.
+- `worktree-delete`: remove a worktree now, from the Worktrees list, the shell or the launcher's Where list. A dirty worktree needs force, and its sessions close with it.
 - `worktree-log`: what the sweep or a person removed, and why, and the repositories the sweep stopped tracking because their folder is gone. attn also adds a note about each removal to the seeds that worked there.
-- `worktree-names`: the generated branch name the new session dialog offers for a new worktree.
+- `worktree-names`: the generated branch name the launcher offers for a new worktree until you type another.
 
 ## How to get to it
 
@@ -25,7 +25,7 @@ sweep never takes it, delete a worktree now, and read what the sweep removed.
 - Palette (`native/crates/attn-app/src/palette/commands.rs`): `worktrees` ("Open worktrees") opens the Worktrees list.
 - ⌘⇧L (`sessions.open`, `native/crates/attn-app/src/keymap.rs`) opens the ledger surface on Sessions, and `]` switches to Worktrees (`native/crates/attn-app/src/ledger/worktrees/`). A worktree session's row there has "Show worktree" (`native/crates/attn-app/src/ledger/mod.rs`), unless the session ran on an outpost. The surface itself is [ledger.md](ledger.md)'s.
 - The Worktrees list (`native/crates/attn-app/src/ledger/worktrees/view.rs`): Active and Removed scopes (`ledger.scope.active`, `ledger.scope.removed`), the query (`repo:` and words), "refresh" (`ledger.refresh`), and per row Keep or Unpin, "Sessions here", "Go to <session>" for each live session, and "Delete…", which asks for "Delete for real" or, when dirty, "Delete, losing changes".
-- ⌘N (`session.new`): the new session dialog's worktree chooser, with the repository's worktrees and a new worktree form with a generated branch name, "Pick another name", and a start from the default or the current branch (`new-session.repo.*`). The dialog is [agent-launch.md](agent-launch.md)'s.
+- ⌘N (`session.new`): the launcher's Where list, which Tab opens on a repository (`native/crates/attn-app/src/launcher/`). It offers a new worktree from the default branch, and from the branch the main checkout is on when that differs, under a heading that names the generated branch name. Below them are the main checkout and each existing worktree. ⌘⌫ on an existing worktree asks to delete it: `y` deletes, `n` or Escape keeps it, and a dirty worktree asks again to force the delete. The launcher is [agent-launch.md](agent-launch.md)'s.
 - The home screen's "New worktree session" on a pull request card, driven in [pull-requests.md](pull-requests.md).
 - **Settings → Files and locations** (`native/crates/attn-app/src/settings/desktop.rs`): the "Reclaim merged worktrees in the background" switch, `settings.switch.worktree_sweep_enabled`, and the Projects Directory, `settings.setting.projects_directory`.
 - Where people see what agents do: the list names the live sessions running in each worktree and the open seeds that point at the worktree, and attn adds a note to a seed's log when attn removes the seed's worktree.
@@ -61,7 +61,7 @@ Preconditions:
 ```
 
 - Start the agent with `wsctl add-session --cwd $W/repo --agent claude --label wt-owner --id wt-owner --place`. `<terminal>` is the `runtime_id` of the agent's pane in `wsctl list`.
-- The chooser's keys start `new-session.repo.`: `row.<n>` for each destination, `form` for the new worktree form, `name.field` for its branch name, `reroll` for "Pick another name" and `start.default` and `start.current` for where it starts.
+- The Where list is `new-session.where`, with one `new-session.where.row.<n>` per row, counting from 0: the new worktree rows first (`from main`), then `main checkout`, then the existing worktrees by branch. The heading `new-session.where.new` names the new worktree's branch, and the field `new-session.path.field` holds the name you type.
 - The Worktrees list keys a row `ledger.row.<path>` with the path written out, its words `ledger.row.<path>.meta`, its first verb `ledger.row.<path>.verb`, its More button `ledger.row.<path>.more`, and the menu that `.` or More opens, `ledger.row.<path>-menu`, with its items `ledger.row.<path>.menu.<n>`, counting from 0. The open menu holds the keyboard: arrows and Enter or a digit run a verb, and Escape closes it and gives the keyboard back to the list. A repository's heading is `ledger.group.<repository>`, with the repository's path written out, and a removal's row is `ledger.row.<entry id>`.
 
 `<delegated>` below is the delegated worktree's path, as `./attn worktree list --repo $W/repo --json` prints it. `<delegate>` is the delegate's session id and `<seed>` the delegation's seed id.
@@ -70,8 +70,9 @@ Preconditions:
 - **Refresh and read why it is kept.** Run `./attn worktree refresh`. It prints ``refreshing worktree state in the background; `attn worktree list` shows the result``. Re-read `./attn worktree list --repo $W/repo` until the `drive-wt` row's WHY names the delegate session as `... is running in it`, with SWEEP `kept_live_session`.
 - **The sweep reclaims a merged worktree.** Run `git -C $W/repo worktree add -q -b drive-merged $W/wt-merged main`, then `./attn worktree refresh`. Re-read `./attn worktree log --repo $W/repo` until it lists `$W/wt-merged` with ACTION `removed` and WHY `merged (ancestor) and clean, idle 0 days`. The folder is gone.
 - **Turn the sweep off and on.** Run `./attn settings set worktree_sweep_enabled false`. It prints `worktree_sweep_enabled = false`. Add `git -C $W/repo worktree add -q -b drive-held $W/wt-held main` and run `./attn worktree refresh`: the `drive-held` row's WHY reads `eligible now; the sweep is off (Settings › Files and locations › Worktree sweep)`. Press `mod+,` and `settings.nav.desktop`: `bridge tree` shows `settings.switch.worktree_sweep_enabled` unchecked. Press it: `./attn settings get worktree_sweep_enabled` prints `true`. Close Settings with `Escape`. The next `./attn worktree refresh` removes `$W/wt-held`.
-- **A new worktree from the new session dialog.** Press `bridge key '{"chord":"mod+n"}'`, type `$W/repo` written out with `bridge type` and press `enter`. `bridge wait '{"target":{"key":"new-session.repo.form"}}'` answers, and `bridge tree` shows `new-session.repo.name.field` holding an adjective-animal name. Run `bridge press '{"target":{"key":"new-session.repo.reroll"}}'`, then press `ctrl+r`: each gives a new name. The tree marks `new-session.repo.start.default` `checked`. Press `enter`: after a few seconds a session starts in a new worktree on that branch, `./attn worktree list --repo $W/repo` lists it, and `wsctl list` shows the session in it.
-- **Open an existing worktree.** Press `mod+n`, type `$W/repo` and press `enter`, then `down` past `new-session.repo.row.0`, the main checkout, until the tree marks the new worktree's `new-session.repo.row.<n>` `selected`, and press `enter`: a session starts in that worktree, and `./attn worktree list --repo $W/repo` lists no new one. Close that second session with `wsctl rm-session --id <second>`. `<new>` below is the worktree the first step made, as `./attn worktree list --repo $W/repo --json` prints its path, and `<session>` is the first step's session.
+- **A new worktree from the launcher.** Press `bridge key '{"chord":"mod+n"}'`, type `$W/repo` written out with `bridge type` and press `tab`. `bridge wait '{"target":{"key":"new-session.where"}}'` answers, `new-session.where.new` reads `New worktree · <name> · type to rename` with an adjective-animal name, and `new-session.where.row.0` is named `from main`. Type `drive-new` with `bridge type`: the heading reads `New worktree · drive-new` and the tree marks `new-session.where.row.0` `selected`. Press `enter`: the dialog closes at once, the session's tile is placed, and the session starts in `$W/repo--drive-new` on the branch `drive-new`. `./attn worktree list --repo $W/repo` lists it, and `wsctl list` shows the session in it.
+- **Open an existing worktree.** Press `mod+n`, type `$W/repo` and press `tab`, then type `drive-new`: the tree marks the `new-session.where.row.<n>` named `drive-new` `selected`. Press `enter`: a session starts in that worktree, and `./attn worktree list --repo $W/repo` lists no new one. Close that second session with `wsctl rm-session --id <second>`. `<new>` below is the worktree the first step made, as `./attn worktree list --repo $W/repo --json` prints its path, and `<session>` is the first step's session.
+- **Delete from the launcher.** Run `git -C $W/repo worktree add -q -b drive-launcher $W/wt-launcher main`. Press `mod+n`, type `$W/repo`, press `tab` and type `drive-launcher`: its row is `selected`. Press `mod+backspace`: the row is named `Delete drive-launcher?`, described as `<W>/wt-launcher (y/n)`, and `new-session.hints` offers `y` and `n`. Press `n`: the row reads `drive-launcher` again. Press `mod+backspace` and `y`: the row leaves the list, the folder is gone, and `./attn worktree log --repo $W/repo` lists `$W/wt-launcher` with ACTION `deleted`. Press `escape` three times to close the launcher.
 - **Open the list from the palette.** Press `mod+shift+k`, type `open worktrees` and press `enter`. `bridge wait '{"target":{"key":"ledger.row.<new>"}}'` answers, where `<new>` is the worktree the first step made. Its row is `selected` under `ledger.group.<W>/repo`, focus is on `ledger.list`, and `ledger.row.<new>.meta` holds its branch, `1 live session` and the sweep's word. Capture `bridge shot '{"path":"<P>/native-worktrees.png"}'`, with `<P>` written out.
 - **Keep from the app.** Press `enter`: `bridge wait` until `ledger.row.<new>.verb` is named `Unpin`, the meta holds `kept`, and `./attn worktree list --repo $W/repo --json` shows `"pinned": true` for it. Press `enter` again: the verb is named `Keep`.
 - **Sessions here and Go to.** Press `.`: `ledger.row.<new>.menu.1` is named `Sessions here` and `menu.2` `Go to <session>`. Press `2`: the ledger shows Sessions, `ledger.query.field` holds `dir:<new>`, and the only row is the session. Press `]`, then `3` on the worktree's row: the ledger closes and `bridge state '{"of":"window"}'` shows the session on screen.
@@ -93,8 +94,8 @@ Preconditions:
   - `./attn seed notes <seed>` after the delete
   - `./attn worktree list --repo $W/repo --json` after each refresh, start, keep and delete
   - `./attn worktree log --repo $W/repo --json` at the end
-  - `bridge tree` with the form open, after each new name and after each step of the Worktrees list
-  - `bridge shot '{"path":"<P>/worktrees.png"}'` with the list open and `<P>/worktree-form.png` with the form open, where `<P>` is the folder's path written out
+  - `bridge tree` with the Where list open, after typing the name, after each step of the delete and after each step of the Worktrees list
+  - `bridge shot '{"path":"<P>/worktrees.png"}'` with the list open and `<P>/worktree-where.png` with the Where list open, where `<P>` is the folder's path written out
 
   Name each file for its way in, such as `worktrees-palette-tree.txt`.
 
@@ -106,11 +107,11 @@ Preconditions:
 - **Profiles**: worktrees belong to the machine, not to a profile. The list covers every tracked repository, and a live session in any profile keeps the worktree it runs in.
 - **Performance and idle cost**: a pass reads git state for every worktree of every tracked repository. The pass does not inspect a worktree younger than the idle floor deeply.
 - **Harnesses**: a plugin can create and remove worktrees in place of git. See [harnesses.md](harnesses.md) for plugins.
-- **Keyboard and native input**: in the list, ↑ and ↓ (or j and k) move, Enter runs the first verb (Keep or Unpin), `.` or → opens the other verbs, 1 to 9 pick the nth verb, `/` filters, `y` copies the path, `[` and `]` switch lists, and Escape backs out. In the new session dialog's new worktree form, Ctrl+R picks another name.
+- **Keyboard and native input**: in the list, ↑ and ↓ (or j and k) move, Enter runs the first verb (Keep or Unpin), `.` or → opens the other verbs, 1 to 9 pick the nth verb, `/` filters, `y` copies the path, `[` and `]` switch lists, and Escape backs out. In the launcher's Where list, typing names the new worktree, ↑ and ↓ choose a row, Enter starts there, ⌘Enter starts a terminal there, ⌘⌫ asks to delete the highlighted existing worktree, and Escape, or Backspace in an empty name, goes back to the path.
 
 ## Tests
 
-- Wire: `native/crates/attn-app/tests/wire/ledger/worktrees.rs`, `internal/daemon/worktree_*_wire_test.go`, `internal/daemon/worktree_wire_test.go`, `internal/daemon/plugin_worktree_wire_test.go`, `internal/daemon/delegate_checkout_wire_test.go`.
+- Wire: `native/crates/attn-app/tests/wire/ledger/worktrees.rs`, `native/crates/attn-app/tests/wire/launcher.rs` (the Where list), `internal/daemon/launch_worktree_wire_test.go`, `internal/daemon/worktree_*_wire_test.go`, `internal/daemon/worktree_wire_test.go`, `internal/daemon/plugin_worktree_wire_test.go`, `internal/daemon/delegate_checkout_wire_test.go`.
 - Stack: `cmd/attnd/session_reopen_outpost_stack_test.go`.
 - Kernel: `internal/git/worktree_test.go`.
 
@@ -123,6 +124,7 @@ Preconditions:
 - Only tracked repositories are listed. A `git worktree add` in a repository attn never created a worktree in stays invisible, however often you refresh.
 - On macOS, `/tmp` is a link to `/private/tmp`, and attn prints and matches real paths. Build the folder with `pwd -P` as above, or the paths you pass and the paths it prints differ.
 - Deleting a worktree closes every session running in it, the delegate included. Delete the delegated worktree last.
+- The launcher remembers where each repository's last agent start went. After the start in a new worktree, a bare Enter on that repository's recent row makes another new worktree, and the Where list opens with the new worktree row highlighted. Type the branch of an existing worktree to highlight its row.
 - A delegation inside Git needs a complete checkout form, and `--new-worktree --branch` with `--from` is one. From a plain shell instead of an agent, the delegation also needs `--source-session`. Use `--agent codex --model default` for the baseline mock. `--agent shell` is normalized to Codex, and `--model none` is a literal model name, not a request for no model.
 - The delegated worktree is held twice, by its live session and by the delegation's open seed. Closing the session alone leaves it kept as `an open seed points at it`. The reason names no seed, because the Worktrees surface shows it to every profile.
 - The verbs a row offers depend on its sessions: each live session adds a "Go to <session>" before "Delete…". Count the verbs, or read the row's menu, before pressing a digit.
