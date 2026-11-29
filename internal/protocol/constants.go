@@ -133,6 +133,7 @@ const (
 	CmdHomeUpdateNotice           = "home_update_notice"
 	CmdStageFleet                 = "stage_fleet"
 	CmdSupplyOutpostBuild         = "supply_outpost_build"
+	CmdUpdateFromSource           = "update_from_source"
 	CmdUpdateRequest              = "update_request"
 	CmdStartUpdate                = "start_update"
 	CmdDeclineUpdate              = "decline_update"

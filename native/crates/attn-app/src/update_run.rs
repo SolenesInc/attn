@@ -85,8 +85,13 @@ pub(crate) struct HomeSays {
     pub(crate) action: Option<RowAction>,
 }
 
-/// What a run this app machine keeps for its home says, or None for any other run.
+/// What a run this app machine keeps for its home, or the home's run of the build it pushed,
+/// says. None for any other run, such as this machine's own update from its source, whose
+/// phases tell more while it builds.
 pub(crate) fn home_says(run: &UpdateRun) -> Option<HomeSays> {
+    if !matches!(run.install_kind.as_str(), "home" | "fleet") {
+        return None;
+    }
     let home = row(run, "home")?;
     let this = row(run, "app_machine");
     let builds = || {
@@ -178,17 +183,19 @@ pub(crate) fn home_says(run: &UpdateRun) -> Option<HomeSays> {
     })
 }
 
-/// The run the app shows. While the home is away, that is this machine's own update of the home
-/// while it goes or after it failed; otherwise it is the home's run.
+/// The run the app shows. While the home is away, that is this machine's own run while it goes
+/// or after it failed. Otherwise it is the later of the home's run and this machine's own update
+/// from its source, which brings the home along; its update of the home gives way to the home's.
 pub(crate) fn current(state: &State) -> Option<&UpdateRun> {
+    let own = state.facts.machine.update_run.as_deref();
+    let home = state.facts.update_run.as_ref().as_ref();
     match &state.facts.connection {
-        Connection::HomeUnreachable(_) => state
-            .facts
-            .machine
-            .update_run
-            .as_deref()
-            .filter(|run| run.install_kind == "home" && run.phase != "done"),
-        _ => state.facts.update_run.as_ref().as_ref(),
+        Connection::HomeUnreachable(_) => own.filter(|run| run.phase != "done"),
+        _ => match (own.filter(|run| run.install_kind != "home"), home) {
+            (Some(own), Some(home)) if home.created_at >= own.created_at => Some(home),
+            (Some(own), _) => Some(own),
+            (None, home) => home,
+        },
     }
 }
 

@@ -886,9 +886,12 @@ enum UpdatePhase {
 
 // target_build is empty until the build has been made. log_path names the
 // build log, and a failed run's outcome names it too. requesters are the
-// sessions that receive the final inbox notice.
+// sessions that receive the final inbox notice. created_at is when the run
+// started, in RFC 3339 UTC with milliseconds, so runs of two machines order
+// as text.
 model UpdateRun {
   id: string;
+  created_at?: string;
   target_build: string;
   install_kind: string;
   phase: UpdatePhase;
@@ -970,6 +973,18 @@ model SupplyOutpostBuildMessage {
   cmd: "supply_outpost_build";
   host: string;
   platform: string;
+}
+
+// The home asks a machine that dials it, for the user's app that machine
+// relays, to update attn from its source: that machine built its own source
+// build, and only it can build its app. Its run builds, stages the home and
+// the home's outposts, switches the home and installs the build there. The
+// reply is that machine's run.
+@extension("x-on", #{ machine: "host" })
+model UpdateFromSourceMessage {
+  cmd: "update_from_source";
+  host: string;
+  without_outposts?: string[];
 }
 
 // The home tells an outpost that an update is under way, just before it

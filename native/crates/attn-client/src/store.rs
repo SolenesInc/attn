@@ -455,8 +455,9 @@ pub struct AppMachine {
     pub terminals: Arc<Vec<TerminalBinding>>,
     /// This machine's settings, as its own daemon last listed them.
     pub settings: Arc<BTreeMap<String, String>>,
-    /// This machine's own latest update run, such as its update of its home, which the home
-    /// cannot show while it refuses this machine.
+    /// This machine's own latest update run: its update of its home, which the home cannot show
+    /// while it refuses this machine and which the home's next answer settles, or its update from
+    /// its source, which brings the home along.
     pub update_run: Option<Arc<UpdateRun>>,
 }
 
@@ -704,7 +705,11 @@ impl Store {
     pub(crate) fn apply_initial_state(&self, state: InitialStateMessage) {
         self.change(|facts| {
             facts.connection = Connection::Connected;
-            facts.machine.update_run = None;
+            facts.machine.update_run = facts
+                .machine
+                .update_run
+                .take()
+                .filter(|run| run.install_kind != "home");
             facts.daemon_instance = state.daemon_instance_id.unwrap_or_default();
             facts.sessions = Arc::new(state.sessions.unwrap_or_default());
             facts.shared_codex = Arc::new(Some(SharedCodex {

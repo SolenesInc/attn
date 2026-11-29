@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -46,6 +47,7 @@ func updateRunToProtocol(run *store.UpdateRun) *protocol.UpdateRun {
 	}
 	wire := &protocol.UpdateRun{
 		ID:          run.ID,
+		CreatedAt:   protocol.Ptr(run.CreatedAt.UTC().Format("2006-01-02T15:04:05.000Z07:00")),
 		TargetBuild: run.TargetBuild,
 		InstallKind: run.InstallKind,
 		Phase:       protocol.UpdatePhase(run.Phase),
@@ -111,11 +113,54 @@ func (d *Daemon) projectUpdateRun() {
 }
 
 func (d *Daemon) updatePlan() (selfupdate.Plan, error) {
-	return selfupdate.NewPlan(d.install(), d.dataRoot, config.InstanceOriginWorktree(d.dataRoot))
+	return selfupdate.NewPlan(d.ownInstall(), d.dataRoot, config.InstanceOriginWorktree(d.dataRoot))
+}
+
+// ownInstall is how this machine's own attn was installed. A machine that dials its home installs its own build
+// as the install it is, though the home counts it an outpost.
+func (d *Daemon) ownInstall() selfupdate.Install {
+	install := d.install()
+	if d.dialsHome() {
+		install.Facts.Enrolled = false
+		install = selfupdate.Detect(install.Facts)
+	}
+	return install
+}
+
+// updateBuilder is the machine that builds this home's update, or "" when this home builds its own or cannot update,
+// as err says. A source build this home cannot plan is one that a machine dialing it built and pushed, and only such
+// a machine can build the fleet's next one: via, the machine relaying the user's app, else one that dials and is
+// reachable, else one that dials.
+func (d *Daemon) updateBuilder(via string) (string, error) {
+	_, err := d.updatePlan()
+	if err == nil || buildinfo.Channel != "source" {
+		return "", err
+	}
+	if via != "" {
+		return via, nil
+	}
+	machines, listErr := d.store.ListOutposts()
+	if listErr != nil {
+		return "", errors.Join(err, listErr)
+	}
+	builder := ""
+	for _, machine := range machines {
+		if !machine.Reverse() {
+			continue
+		}
+		if _, _, unreachable := d.outpostConn(machine.ID); unreachable == nil {
+			return machine.ID, nil
+		}
+		builder = cmp.Or(builder, machine.ID)
+	}
+	if builder == "" {
+		return "", err
+	}
+	return builder, nil
 }
 
 func (d *Daemon) handleUpdateRequest(conn net.Conn, msg *protocol.UpdateRequestMessage) {
-	if _, err := d.updatePlan(); err != nil {
+	if _, err := d.updateBuilder(""); err != nil {
 		d.sendError(conn, err.Error())
 		return
 	}
@@ -203,15 +248,33 @@ func updateRequestTrigger(requests []store.UpdateRequest) string {
 }
 
 func (d *Daemon) handleStartUpdate(client *wsClient, msg *protocol.StartUpdateMessage) {
-	result := protocol.StartUpdateResultMessage{Event: protocol.EventStartUpdateResult, RequestID: msg.RequestID, Success: true}
-	run, err := d.startUpdate(msg.WithoutOutposts, protocol.Deref(msg.StagedDir))
-	if err != nil {
-		result.Success = false
-		result.Error = protocol.Ptr(err.Error())
-	} else {
-		result.Run = updateRunToProtocol(run)
+	answer := func(run *protocol.UpdateRun, err error) {
+		result := protocol.StartUpdateResultMessage{Event: protocol.EventStartUpdateResult, RequestID: msg.RequestID, Success: err == nil, Run: run}
+		if err != nil {
+			result.Error = protocol.Ptr(err.Error())
+		}
+		d.sendToClient(client, result)
 	}
-	d.sendToClient(client, result)
+	if machine, _ := d.updateBuilder(client.relayedFrom()); machine != "" {
+		d.life.Go("updateFromSource", func() { answer(d.askToUpdateFromSource(machine, msg.WithoutOutposts)) })
+		return
+	}
+	run, err := d.startUpdate(msg.WithoutOutposts, protocol.Deref(msg.StagedDir))
+	answer(updateRunToProtocol(run), err)
+}
+
+// askToUpdateFromSource has machine run the update and answers its run. The agents that asked for an update join
+// this home's run once machine stages its outposts (stageFleet), which closes their notification; until then a run
+// that fails on machine leaves their request open for the next.
+func (d *Daemon) askToUpdateFromSource(machine string, without []string) (*protocol.UpdateRun, error) {
+	run, err := Call[protocol.UpdateRun](d.life.Context(), d.router(), protocol.UpdateFromSourceMessage{Cmd: protocol.CmdUpdateFromSource, Host: machine, WithoutOutposts: without})
+	if rejected := (*bridge.CallRejected)(nil); errors.As(err, &rejected) {
+		return nil, fmt.Errorf("%s: %s", d.outpostName(machine), rejected.Reason)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", d.outpostName(machine), err)
+	}
+	return &run, nil
 }
 
 func (d *Daemon) handleStartStagedUpdate(conn net.Conn, msg *protocol.StartUpdateMessage) {
@@ -229,9 +292,31 @@ func (d *Daemon) handleStartStagedUpdate(conn net.Conn, msg *protocol.StartUpdat
 
 // startUpdate gets the build first, unless stagedDir already holds one.
 func (d *Daemon) startUpdate(without []string, stagedDir string) (*store.UpdateRun, error) {
-	if d.dialsHome() && stagedDir == "" {
+	switch {
+	case stagedDir != "":
+		return d.startRun(without, func() (selfupdate.Plan, error) { return d.stagedPlan(stagedDir) })
+	case d.dialsHome():
 		return d.startManualHomeUpdate()
+	default:
+		return d.startRun(without, d.updatePlan)
 	}
+}
+
+// updateFromSource runs on a machine that dials its home, for the app it relays there: it builds this machine's
+// newest source, and its run brings the home and the home's outposts to that build before it installs it here.
+func (d *Daemon) updateFromSource(_ context.Context, msg protocol.UpdateFromSourceMessage) (protocol.UpdateRun, error) {
+	if !d.dialsHome() {
+		return protocol.UpdateRun{}, errors.New("this machine does not dial its home, so the home updates itself")
+	}
+	run, err := d.startRun(msg.WithoutOutposts, d.updatePlan)
+	if err != nil {
+		return protocol.UpdateRun{}, err
+	}
+	return *updateRunToProtocol(run), nil
+}
+
+// startRun joins the open run, or starts one with the plan it makes.
+func (d *Daemon) startRun(without []string, makePlan func() (selfupdate.Plan, error)) (*store.UpdateRun, error) {
 	d.updateRuns.mu.Lock()
 	defer d.updateRuns.mu.Unlock()
 	if run := d.latestUpdateRun(); run != nil && run.Open() {
@@ -240,10 +325,7 @@ func (d *Daemon) startUpdate(without []string, stagedDir string) (*store.UpdateR
 		}
 		return d.latestUpdateRun(), nil
 	}
-	plan, err := d.updatePlan()
-	if stagedDir != "" {
-		plan, err = d.stagedPlan(stagedDir)
-	}
+	plan, err := makePlan()
 	if err != nil {
 		return nil, err
 	}
@@ -265,15 +347,9 @@ func (d *Daemon) startUpdate(without []string, stagedDir string) (*store.UpdateR
 }
 
 // stagedPlan refuses a tree whose daemon is the build this daemon is, as after a change to the app alone: its
-// outposts have nothing to stage, and make installs the tree itself. A machine that dials its home installs its own
-// tree as the install it is.
+// outposts have nothing to stage, and make installs the tree itself.
 func (d *Daemon) stagedPlan(stagedDir string) (selfupdate.Plan, error) {
-	install := d.install()
-	if d.dialsHome() {
-		install.Facts.Enrolled = false
-		install = selfupdate.Detect(install.Facts)
-	}
-	plan, err := selfupdate.NewStagedPlan(install, stagedDir)
+	plan, err := selfupdate.NewStagedPlan(d.ownInstall(), stagedDir)
 	if err != nil {
 		return plan, err
 	}

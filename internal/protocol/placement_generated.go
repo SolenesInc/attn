@@ -202,6 +202,7 @@ var Placements = map[string][]Placement{
 	"tile_documents_watch":           {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 	"transcript_activity":            {Placement{LocatorSession, "session_id"}},
 	"unregister":                     {Placement{LocatorHome, ""}},
+	"update_from_source":             {Placement{LocatorMachine, "host"}},
 	"update_outpost":                 {Placement{LocatorHome, ""}},
 	"update_request":                 {Placement{LocatorHome, ""}},
 	"update_status":                  {Placement{LocatorHome, ""}},
@@ -2440,6 +2441,18 @@ func (m UnregisterMessage) Placement() Placement {
 
 func (m UnregisterMessage) Locate() string {
 	return ""
+}
+
+func (UpdateFromSourceMessage) CommandName() string {
+	return "update_from_source"
+}
+
+func (m UpdateFromSourceMessage) Placement() Placement {
+	return Placement{LocatorMachine, "host"}
+}
+
+func (m UpdateFromSourceMessage) Locate() string {
+	return string(m.Host)
 }
 
 func (UpdateOutpostMessage) CommandName() string {

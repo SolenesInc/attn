@@ -313,6 +313,44 @@ fn the_app_on_the_machine_that_started_the_run_calls_its_row_this_mac() {
 }
 
 #[test]
+fn update_on_a_machine_that_dials_its_home_waits_while_this_machine_builds_and_offers_it_again_after_a_failure()
+ {
+    let (daemon, _) = accepting(&[
+        ("update_install_kind", "source"),
+        ("update_current_version", "0.16.0"),
+    ]);
+    daemon.on("start_update", |_| ());
+    let machine = Daemon::of_this_machine(&daemon).state(InitialStateMessage {
+        protocol_version: Some(attn_protocol::PROTOCOL_VERSION.into()),
+        ..InitialStateMessage::new()
+    });
+    let mut world =
+        World::start_relaying(daemon.relaying_to("mac-1", "oma"), machine, (1400.0, 900.0));
+    on_updates(&mut world);
+    click(&mut world, "settings.updates.start");
+    assert_eq!(world.daemon.sent_of("start_update").len(), 1);
+
+    let own = |phase: &str| UpdateChangedMessage {
+        run: UpdateRun {
+            install_kind: "source".into(),
+            created_at: Some("2026-11-29T21:01:00.000Z".into()),
+            ..run(phase)
+        },
+        ..UpdateChangedMessage::new()
+    };
+    let machine = world.machine.as_ref().expect("this machine's daemon");
+    machine.emit(own("preparing"));
+    world.settle();
+    assert_eq!(action(&world), Some(("Updating…".into(), true)));
+
+    let machine = world.machine.as_ref().expect("this machine's daemon");
+    machine.emit(own("failed"));
+    world.settle();
+    assert_eq!(action(&world), Some(("Update attn".into(), false)));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
 fn update_on_this_macs_row_names_the_home_it_updates() {
     let (daemon, _) = accepting(&[
         ("update_install_kind", "outpost"),

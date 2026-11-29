@@ -203,6 +203,51 @@ func TestAStagedTreeOnAnAppMachineStagesItsHomeAndTheHomesOutpostBeforeAnyMachin
 	t.Logf("update start printed:\n%s\nthe home's run: %s", result.Stdout, protocol.Deref(fleet.Outcome))
 }
 
+// The home runs the build the app machine cross-built for it, outside any app tree and away from its checkout, so
+// only the app machine can build main for the fleet, whichever app the user presses Update in.
+func TestUpdateFromAnyAppAtAHomeTheAppMachineBuiltForBuildsMainThereAndBringsTheHomeAndItsOutpostToIt(t *testing.T) {
+	for _, from := range []struct {
+		name string
+		app  func(*stagedAppMachine) *testworld.Peer
+	}{
+		{"the app the app machine relays", func(w *stagedAppMachine) *testworld.Peer { return w.stack.App() }},
+		{"an app at the home", func(w *stagedAppMachine) *testworld.Peer { return w.homeApp }},
+	} {
+		t.Run(from.name, func(t *testing.T) {
+			w := newStagedAppMachine(t, func(*stagedAppMachine) {})
+			shells := w.spawnShells(t)
+			requester := shells[0].id
+			requestUpdateBecause(t, w.home, requester, "needs main")
+
+			run := startUpdate(t, from.app(w))
+			if run.InstallKind != "source" {
+				t.Fatalf("Update started a %s run, want the app machine's source run", run.InstallKind)
+			}
+			w.awaitOwnRestart()
+			redial := w.stack.FireTimers(bridge.RetryTimer)
+			w.home.AwaitDaemonReplaced()
+			own := finalRun(w.stack.MachineApp())
+			redial()
+			if own.Phase != protocol.UpdatePhaseDone || !strings.Contains(protocol.Deref(own.Outcome), "runs it too") {
+				t.Fatalf("the app machine's run: %s %q %+v", own.Phase, protocol.Deref(own.Outcome), own.Outposts)
+			}
+			if built := string(fileBytes(t, w.built)); !strings.Contains(built, w.originHead) {
+				t.Fatalf("the app machine built %q, want origin's main %s", built, w.originHead)
+			}
+			w.box.AwaitDaemonReplaced()
+			app := w.home.App()
+			fleet := w.requireFleetSwitched(t, app)
+			w.requireSameShells(t, app, shells)
+			if !slices.Contains(fleet.Requesters, requester) {
+				t.Fatalf("the home's run left out the agent that asked for the update: %v", fleet.Requesters)
+			}
+			if inbox := inboxText(t, w.home, requester); !strings.Contains(inbox, "attn update finished") {
+				t.Fatalf("the agent that asked heard nothing of the update: %s", inbox)
+			}
+		})
+	}
+}
+
 func TestAnAppMachineThatInstalledWithItsHomeAwayStagesTheHomesOutpostBeforeTheHomeSwitches(t *testing.T) {
 	var homeStaged *testworld.Pause
 	w := newStagedAppMachine(t, func(w *stagedAppMachine) { homeStaged = w.stack.PauseAt(pausepoint.HomeUpdateStaged) })

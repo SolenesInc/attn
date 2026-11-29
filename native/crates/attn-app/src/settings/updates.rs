@@ -65,12 +65,7 @@ pub(crate) fn updatable(settings: &BTreeMap<String, String>) -> bool {
 }
 
 fn running(state: &State) -> bool {
-    state
-        .facts
-        .update_run
-        .as_ref()
-        .as_ref()
-        .is_some_and(|run| !matches!(run.phase.as_str(), "done" | "failed"))
+    update_run::current(state).is_some_and(update_run::is_open)
 }
 
 fn start(state: &mut State, tx: &mut Tx) {

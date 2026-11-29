@@ -127,7 +127,9 @@ no **Re-pair**, and **Update** and **Connect in a terminal** refuse and say so.
 
 Installing a new build on the machine that dials the home updates the home and
 the home's outposts to that build. `make` and `make install` on the machine do
-it in this order:
+it, and so does **Update attn** in the app or the command palette on a machine
+built from source, after it builds origin's `main` in the machine's checkout.
+The update goes in this order:
 
 1. The machine sends the home's Linux `attn` and `attn-pty-host` over ssh,
    with the binaries for each platform the home's outposts run, and asks the
@@ -155,7 +157,8 @@ source is away, the update of that outpost fails, names that machine and
 installs nothing.
 
 The app shows the run in the banner and **Settings → Updates** from the start
-of staging: a row for the home, one for the machine and one for each
+of staging, and the banner also shows the build that **Update attn** starts
+with. The run has a row for the home, one for the machine and one for each
 outpost, each with its own action. While the home refuses the machine's build,
 the app names both builds and offers the machine's update of the home with its
 action, in one band over the desk, or on **Can't reach** when the app has no

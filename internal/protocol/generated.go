@@ -15830,6 +15830,17 @@ const UpdateFailureReasonNotBack UpdateFailureReason = "not_back"
 const UpdateFailureReasonRefused UpdateFailureReason = "refused"
 const UpdateFailureReasonUnreachable UpdateFailureReason = "unreachable"
 
+type UpdateFromSourceMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Host corresponds to the JSON schema field "host".
+	Host string `json:"host"`
+
+	// WithoutOutposts corresponds to the JSON schema field "without_outposts".
+	WithoutOutposts []string `json:"without_outposts,omitempty,omitzero"`
+}
+
 type UpdateMachineRole string
 
 const UpdateMachineRoleAppMachine UpdateMachineRole = "app_machine"
@@ -15920,6 +15931,9 @@ type UpdateRequestResult struct {
 }
 
 type UpdateRun struct {
+	// CreatedAt corresponds to the JSON schema field "created_at".
+	CreatedAt *string `json:"created_at,omitempty,omitzero"`
+
 	// ID corresponds to the JSON schema field "id".
 	ID string `json:"id"`
 

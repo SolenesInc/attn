@@ -692,6 +692,9 @@ func (d *Daemon) stageFleet(msg protocol.StageFleetMessage) (protocol.StageFleet
 		run.TargetBuild = target.String()
 		err = d.store.SetUpdateRunTarget(run.ID, run.TargetBuild)
 	}
+	if err == nil {
+		err = d.attachPendingRequests(run.ID)
+	}
 	d.updateRuns.mu.Unlock()
 	if err != nil {
 		return protocol.StageFleetResult{}, err

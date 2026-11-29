@@ -126,6 +126,7 @@ var messageDecoders = map[string]func([]byte) (any, error){
 	CmdHomeUpdateNotice:           decodeInto[HomeUpdateNoticeMessage],
 	CmdStageFleet:                 decodeInto[StageFleetMessage],
 	CmdSupplyOutpostBuild:         decodeInto[SupplyOutpostBuildMessage],
+	CmdUpdateFromSource:           decodeInto[UpdateFromSourceMessage],
 	CmdUpdateRequest:              decodeInto[UpdateRequestMessage],
 	CmdStartUpdate:                decodeInto[StartUpdateMessage],
 	CmdDeclineUpdate:              decodeInto[DeclineUpdateMessage],

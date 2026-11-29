@@ -788,6 +788,86 @@ fn desktop_chords_switch_desktops_from_every_control_of_a_banner() {
 }
 
 #[test]
+fn a_machine_that_dials_its_home_shows_its_own_build_and_its_failure_until_the_home_runs_a_later_update()
+ {
+    let at = |minute: u32| Some(format!("2026-11-29T21:{minute:02}:00.000Z"));
+    let home = daemon(
+        &[],
+        Some(UpdateRun {
+            created_at: at(0),
+            ..run("h0", "done", vec![])
+        }),
+    );
+    let here = attn_testkit::Daemon::of_this_machine(&home).state(InitialStateMessage {
+        protocol_version: Some(attn_protocol::PROTOCOL_VERSION.into()),
+        ..InitialStateMessage::new()
+    });
+    let mut world = World::start_relaying(home.relaying_to("mac-1", "oma"), here, (1400.0, 900.0));
+    let own = |phase: &str, rows: Vec<UpdateOutpostProgress>| UpdateChangedMessage {
+        run: UpdateRun {
+            install_kind: "source".into(),
+            created_at: at(1),
+            ..run("mac-run", phase, rows)
+        },
+        ..UpdateChangedMessage::new()
+    };
+    let here = world.machine.as_ref().expect("this machine's daemon");
+    here.emit(own("preparing", vec![]));
+    world.settle();
+    assert_eq!(
+        name(&world, "update-run.text").as_deref(),
+        Some("Building the update.")
+    );
+
+    let here = world.machine.as_ref().expect("this machine's daemon");
+    here.emit(own(
+        "staging",
+        vec![machine(
+            "home",
+            "staging",
+            "0.16.0",
+            None,
+            Some("sending"),
+            None,
+        )],
+    ));
+    world.settle();
+    assert_eq!(
+        name(&world, "update-run.outpost.home").as_deref(),
+        Some("oma: Copying it over.")
+    );
+
+    let here = world.machine.as_ref().expect("this machine's daemon");
+    here.emit(own("failed", vec![]));
+    world.settle();
+    assert_eq!(
+        name(&world, "update-run.text").as_deref(),
+        Some("The update failed."),
+        "the home answers throughout, and the failure is this machine's"
+    );
+
+    change(
+        &mut world,
+        UpdateRun {
+            install_kind: "fleet".into(),
+            created_at: at(5),
+            target_build: "0.16.1 (source git:0.16.1, protocol p)".into(),
+            ..run(
+                "fleet",
+                "applying",
+                vec![machine("home", "staged", "0.16.0", None, None, None)],
+            )
+        },
+    );
+    assert_eq!(
+        name(&world, "update-run.text").as_deref(),
+        Some("Updating oma to 0.16.1")
+    );
+    world.advance(Duration::from_secs(1));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
 fn an_app_machine_updating_its_home_names_the_home_and_the_build() {
     let world = showing(home_run(
         "staging",

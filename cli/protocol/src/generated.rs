@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "a71b69eb1c43";
+pub const PROTOCOL_VERSION: &str = "153dfa73a10d";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -13975,6 +13975,23 @@ impl UpdateChangedMessage {
     }
 }
 pub type UpdateFailureReason = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct UpdateFromSourceMessage {
+    pub cmd: String,
+    pub host: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub without_outposts: Option<Vec<String>>,
+}
+
+impl UpdateFromSourceMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "update_from_source".to_string(),
+            ..Self::default()
+        }
+    }
+}
 pub type UpdateMachineRole = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct UpdateOutpostMessage {
@@ -14052,6 +14069,8 @@ pub struct UpdateRequestResult {
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct UpdateRun {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<String>,
     pub id: String,
     pub install_kind: String,
     pub log_path: String,
