@@ -472,7 +472,7 @@ func (d *Daemon) ringSessionLocked(session protocol.SessionID, bell *doorbell, o
 		receipt.Detail = agentMessageQueuedDetail(errInboxNoPromptReader)
 		return receipt, nil
 	}
-	if bell.pending != nil && !d.pendingInboxTargetMatches(bell.pending, session) {
+	if bell.pending != nil && (!d.pendingInboxTargetMatches(bell.pending, session) || finishingStart && !bell.pending.FinishingStart) {
 		if err := d.clearPendingDoorbell(session, bell); err != nil {
 			return receipt, err
 		}
