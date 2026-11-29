@@ -9,6 +9,7 @@ import {
   LoadPairings,
   PairWithCode,
   SavePairings,
+  RevokePairing,
   ScanCode,
   StartCrewMember,
   linkTo,
@@ -79,6 +80,7 @@ const paired = (...pairings: ReadonlyArray<Pairing>): AppModel => ({
   foreground: true,
   homes: pairings.map(home),
   crewStarts: {},
+  forgets: {},
   pairingFlow: 'idle',
   pairingMessage: '',
   typedCode: '',
@@ -138,6 +140,14 @@ const expectNoStartOffered = (s: S, name: string) =>
   )
 
 const keel = Locator.text('Keel', { exact: true })
+
+const welcomed = (pairing: Pairing, api: number) =>
+  AppMessage.WelcomedByHome({
+    pairingId: pairing.id,
+    api,
+    homeName: pairing.homeName,
+    profileName: pairing.profileName,
+  })
 
 const sessions = (pairing: Pairing, list: ReadonlyArray<QueueSession>) =>
   AppMessage.ReceivedSessions({ pairingId: pairing.id, sessions: list })
@@ -286,28 +296,89 @@ describe('the queue merges every pairing into one list', () => {
         ['Write docs', 'Mac · work', 'working'],
         ['Mac · personal', 'Mac is offline', 'offline'],
       ])
+      press(s, Locator.inside(nth(testId('queue-entry'), -1), role('button', 'Forget'))).expectNone()
+      s.expect(role('alert')).toHaveText(
+        'Mac is not connected, so it cannot revoke this phone now. Its notifications keep arriving until you revoke this phone in attn → Settings → Phones on Mac.',
+      )
+      press(s, role('button', 'Keep'))
+      s.expect(role('alert')).toBeAbsent()
+      expectEntries(s, [
+        ['Write docs', 'Mac · work', 'working'],
+        ['Mac · personal', 'Mac is offline', 'offline'],
+      ])
       press(s, Locator.inside(nth(testId('queue-entry'), -1), role('button', 'Forget')))
+      press(s, role('button', 'Forget anyway'))
         .expectExact(SavePairings.make({ pairings: [work] }))
         .resolve(SavePairings, AppMessage.SucceededSavePairings())
       expectEntries(s, [['Write docs', 'Mac · work', 'working']])
     }),
   )
 
-  it.effect('drops a forgotten pairing from the queue', () =>
+  it.effect('revokes a pairing on its home before it drops the pairing from the phone', () =>
     Effect.gen(function* () {
+      const revoke = RevokePairing.make({ pairingId: personal.id })
       const s = yield* Scene.make(AppNoDeps, {})
       s.given({ ...paired(personal, work), screen: 'pairings' })
+        .subscription(link(personal), welcomed(personal, 13))
         .subscription(
           link(personal),
           sessions(personal, [session('a', 'Land the fix', 'waiting', minutesAgo(2))]),
         )
         .subscription(link(work), sessions(work, [session('b', 'Write docs', 'working')]))
-      press(s, Locator.inside(nth(testId('pairing-row'), 0), role('button', 'Forget'))).resolve(
-        SavePairings,
-        AppMessage.SucceededSavePairings(),
-      )
+      press(s, Locator.inside(nth(testId('pairing-row'), 0), role('button', 'Forget')))
+        .expectExact(revoke)
+        .keepPending(revoke)
+      const forgetting = Locator.inside(nth(testId('pairing-row'), 0), role('button', 'Forgetting…'))
+      assert.deepStrictEqual(s.all(forgetting)[0]?.props?.['accessibilityState'], { disabled: true })
+      assert.strictEqual(s.all(testId('pairing-row')).length, 2)
+      s.resolve(revoke, AppMessage.SucceededRevokePairing({ pairingId: personal.id }))
+        .expectExact(SavePairings.make({ pairings: [work] }))
+        .resolve(SavePairings, AppMessage.SucceededSavePairings())
       press(s, role('tab', 'Queue'))
       expectEntries(s, [['Write docs', 'Mac · work', 'working']])
+    }),
+  )
+
+  it.effect(
+    'keeps the pairing and says what keeps arriving when the home refuses the revoke or is too old for it',
+    () =>
+      Effect.gen(function* () {
+        const revoke = RevokePairing.make({ pairingId: personal.id })
+        const s = yield* Scene.make(AppNoDeps, {})
+        s.given({ ...paired(personal, work), screen: 'pairings' })
+          .subscription(link(personal), welcomed(personal, 13))
+          .subscription(link(work), welcomed(work, 12))
+        press(s, Locator.inside(nth(testId('pairing-row'), 0), role('button', 'Forget')))
+          .expectExact(revoke)
+          .resolve(
+            revoke,
+            AppMessage.FailedRevokePairing({ pairingId: personal.id, message: 'Mac went offline' }),
+          )
+        s.expect(Locator.inside(nth(testId('pairing-row'), 0), role('alert'))).toHaveText(
+          'Mac did not revoke this phone: Mac went offline. Its notifications keep arriving until you revoke this phone in attn → Settings → Phones on Mac.',
+        )
+        press(s, Locator.inside(nth(testId('pairing-row'), -1), role('button', 'Forget'))).expectNone()
+        s.expect(Locator.inside(nth(testId('pairing-row'), -1), role('alert'))).toHaveText(
+          'attn on Mac is too old to revoke this phone from here. Its notifications keep arriving until you revoke this phone in attn → Settings → Phones on Mac.',
+        )
+        assert.strictEqual(s.all(testId('pairing-row')).length, 2)
+      }),
+  )
+
+  it.effect('forgets at once a pairing its home already ended', () =>
+    Effect.gen(function* () {
+      const s = yield* Scene.make(AppNoDeps, {})
+      s.given({ ...paired(personal, work), screen: 'pairings' }).subscription(
+        link(personal),
+        AppMessage.ClosedByHome({
+          pairingId: personal.id,
+          reason: 'Mac no longer allows this phone; pair it again from Settings → Phones',
+        }),
+      )
+      press(s, Locator.inside(nth(testId('pairing-row'), 0), role('button', 'Forget')))
+        .expectExact(SavePairings.make({ pairings: [work] }))
+        .resolve(SavePairings, AppMessage.SucceededSavePairings())
+      assert.strictEqual(s.all(testId('pairing-row')).length, 1)
     }),
   )
 })

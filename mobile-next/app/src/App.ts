@@ -5,7 +5,7 @@ import * as Component from '@effect/ui/Component'
 import * as Subscription from '@effect/ui/Subscription'
 import * as UiSchema from '@effect/ui/UiSchema'
 import { Pairing, linkTarget, type LinkTarget } from 'attn-phone-core/pairing'
-import type { LinkEvent } from 'attn-phone-core/link'
+import { homeForgetApi, type LinkEvent } from 'attn-phone-core/link'
 import {
   CrewMemberBetweenSessions,
   Home,
@@ -25,6 +25,12 @@ import { Phone } from './Phone'
 
 const PairingFlow = Schema.Literals(['idle', 'scanning', 'pairing', 'failed'])
 
+const Forget = Schema.Union([
+  Schema.Struct({ status: Schema.Literal('revoking') }),
+  Schema.Struct({ status: Schema.Literal('unrevoked'), message: Schema.String }),
+])
+type Forget = typeof Forget.Type
+
 export const CrewStart = Schema.Union([
   Schema.Struct({ status: Schema.Literal('starting') }),
   Schema.Struct({ status: Schema.Literal('refused'), message: Schema.String }),
@@ -39,6 +45,7 @@ export const AppModel = Schema.Struct({
   foreground: Schema.Boolean,
   homes: Schema.Array(Home),
   crewStarts: Schema.Record(Schema.String, CrewStart),
+  forgets: Schema.Record(Schema.String, Forget),
   pairingFlow: PairingFlow,
   pairingMessage: Schema.String,
   typedCode: Schema.String,
@@ -78,6 +85,10 @@ export const AppMessage = UiSchema.TaggedEnum({
   PressedQueueTab: {},
   PressedPairingsTab: {},
   PressedForget: { pairingId: Schema.String },
+  PressedForgetAnyway: { pairingId: Schema.String },
+  PressedKeepPairing: { pairingId: Schema.String },
+  SucceededRevokePairing: { pairingId: Schema.String },
+  FailedRevokePairing: { pairingId: Schema.String, message: Schema.String },
   PressedMemberBetweenSessions: { pairingId: Schema.String, crewMember: Schema.String },
   SucceededStartCrewMember: { key: Schema.String },
   FailedStartCrewMember: { key: Schema.String, message: Schema.String },
@@ -178,6 +189,29 @@ export class StartCrewMember extends Command.Service<StartCrewMember>()('attn/St
   )
 }
 
+export class RevokePairing extends Command.Service<RevokePairing>()('attn/RevokePairing', {
+  args: { pairingId: Schema.String },
+  success: AppMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      return ({ pairingId }) =>
+        phone.request(pairingId, { cmd: 'pairing_revoke' }).pipe(
+          Effect.match({
+            onSuccess: (reply) =>
+              reply.event !== 'pairing_revoke_result'
+                ? AppMessage.FailedRevokePairing({ pairingId, message: `the home answered ${reply.event}` })
+                : reply.error
+                  ? AppMessage.FailedRevokePairing({ pairingId, message: reply.error })
+                  : AppMessage.SucceededRevokePairing({ pairingId }),
+            onFailure: ({ message }) => AppMessage.FailedRevokePairing({ pairingId, message }),
+          }),
+        )
+    }),
+  )
+}
+
 const newHome = (pairing: Pairing): Home => ({
   pairing,
   api: 0,
@@ -196,6 +230,24 @@ const updateHome = (homes: ReadonlyArray<Home>, pairingId: string, change: (home
 
 const save = (homes: ReadonlyArray<Home>) =>
   SavePairings.make({ pairings: homes.map((home) => home.pairing) })
+
+const withForget = (forgets: AppModel['forgets'], pairingId: string, forget: Forget | null) => {
+  const { [pairingId]: _, ...others } = forgets
+  return forget === null ? others : { ...others, [pairingId]: forget }
+}
+
+const forgotten = (model: AppModel, pairingId: string) => ({
+  homes: model.homes.filter((home) => home.pairing.id !== pairingId),
+  forgets: withForget(model.forgets, pairingId, null),
+})
+
+const keepsNotifying = (home: Home) =>
+  `Its notifications keep arriving until you revoke this phone in attn → Settings → Phones on ${home.pairing.homeName}.`
+
+const whyUnrevoked = (home: Home) =>
+  home.status === 'online'
+    ? `attn on ${home.pairing.homeName} is too old to revoke this phone from here. ${keepsNotifying(home)}`
+    : `${home.pairing.homeName} is not connected, so it cannot revoke this phone now. ${keepsNotifying(home)}`
 
 const startsStillBetweenSessions = (
   starts: AppModel['crewStarts'],
@@ -474,17 +526,44 @@ const BetweenSessionsEntry = (
   )
 }
 
-const QuietButton = (h: H, palette: Palette, label: string, onPress: AppMessage) =>
-  Pressable(h, { onPress, props: { pressedStyle: { opacity: 0.5 }, hitSlop: 8 } })
+const QuietButton = (h: H, palette: Palette, label: string, onPress: AppMessage, disabled = false) =>
+  Pressable(h, { onPress, props: { disabled, pressedStyle: { opacity: 0.5 }, hitSlop: 8 } })
     .prop('accessibilityRole', 'button')
     .prop('accessibilityLabel', label)
-    .children(h.text.style({ fontSize: 14, color: palette.accent, fontWeight: '600' }).children(label))
+    .prop('accessibilityState', { disabled })
+    .children(
+      h.text
+        .style({ fontSize: 14, color: disabled ? palette.muted : palette.accent, fontWeight: '600' })
+        .children(label),
+    )
 
-const HomeEntry = (h: H, palette: Palette, row: HomeRow) =>
+const ForgetWarning = (h: H, palette: Palette, forget: Forget | undefined) =>
+  forget?.status === 'unrevoked'
+    ? Line(h, palette.error, forget.message).prop('accessibilityRole', 'alert')
+    : null
+
+const ForgetButtons = (h: H, palette: Palette, pairingId: string, forget: Forget | undefined) =>
+  forget?.status === 'unrevoked'
+    ? h.view
+        .style({ flexDirection: 'row', gap: 16 })
+        .children(
+          QuietButton(h, palette, 'Keep', AppMessage.PressedKeepPairing({ pairingId })),
+          QuietButton(h, palette, 'Forget anyway', AppMessage.PressedForgetAnyway({ pairingId })),
+        )
+    : QuietButton(
+        h,
+        palette,
+        forget?.status === 'revoking' ? 'Forgetting…' : 'Forget',
+        AppMessage.PressedForget({ pairingId }),
+        forget?.status === 'revoking',
+      )
+
+const HomeEntry = (h: H, palette: Palette, row: HomeRow, forget: Forget | undefined) =>
   Row(h, palette, row.key, undefined).children(
     Main(h).children(
       Title(h, palette, palette.offline, where(row.pairing, null), false),
       row.reason ? Line(h, palette.muted, row.reason) : null,
+      ForgetWarning(h, palette, forget),
     ),
     Side(h).children(
       Badge(
@@ -494,7 +573,7 @@ const HomeEntry = (h: H, palette: Palette, row: HomeRow) =>
         row.status === 'unreachable' || row.status === 'closed' ? palette.error : palette.offline,
         false,
       ),
-      QuietButton(h, palette, 'Forget', AppMessage.PressedForget({ pairingId: row.pairing.id })),
+      ForgetButtons(h, palette, row.pairing.id, forget),
     ),
   )
 
@@ -600,7 +679,9 @@ const QueueScreen = (h: H, model: AppModel, palette: Palette) => {
       palette,
       'Offline',
       queue.offline.map((row) =>
-        row.kind === 'home' ? HomeEntry(h, palette, row) : SessionEntry(h, palette, row, model.now),
+        row.kind === 'home'
+          ? HomeEntry(h, palette, row, model.forgets[row.pairing.id])
+          : SessionEntry(h, palette, row, model.now),
       ),
     ),
   )
@@ -633,8 +714,9 @@ const PairingsScreen = (h: H, model: AppModel, palette: Palette) => {
                 Main(h).children(
                   Title(h, palette, palette.text, where(home.pairing, null), false),
                   Line(h, palette.muted, homeStatusText(home)),
+                  ForgetWarning(h, palette, model.forgets[home.pairing.id]),
                 ),
-                QuietButton(h, palette, 'Forget', AppMessage.PressedForget({ pairingId: home.pairing.id })),
+                ForgetButtons(h, palette, home.pairing.id, model.forgets[home.pairing.id]),
               ),
           ),
         ),
@@ -643,7 +725,7 @@ const PairingsScreen = (h: H, model: AppModel, palette: Palette) => {
       : h.text
           .style({ fontSize: 13, color: palette.muted, marginHorizontal: 4 })
           .children(
-            'Forget removes a pairing from this phone. To stop this phone reaching a home, revoke it in attn → Settings → Phones.',
+            'Forget revokes this phone on its home, which stops the home’s notifications, then removes the pairing from this phone.',
           ),
     PrimaryButton(
       h,
@@ -718,6 +800,7 @@ export const AppNoDeps = AppDef.make({
       foreground: true,
       homes: [],
       crewStarts: {},
+      forgets: {},
       pairingFlow: 'idle',
       pairingMessage: '',
       typedCode: '',
@@ -815,8 +898,42 @@ export const AppNoDeps = AppDef.make({
     PressedQueueTab: ($) => $.evolve({ screen: 'queue' }),
     PressedPairingsTab: ($) => $.evolve({ screen: 'pairings' }),
     PressedForget: ($, { pairingId }) => {
-      const homes = $.model.homes.filter((home) => home.pairing.id !== pairingId)
-      return $.evolve({ homes }).run(save(homes))
+      const home = $.model.homes.find((candidate) => candidate.pairing.id === pairingId)
+      if (!home || home.status === 'closed') {
+        const fields = forgotten($.model, pairingId)
+        return $.evolve(fields).run(save(fields.homes))
+      }
+      if ($.model.forgets[pairingId]?.status === 'revoking') return $.model
+      return home.status === 'online' && home.api >= homeForgetApi
+        ? $.evolve({
+            forgets: (forgets) => withForget(forgets, pairingId, { status: 'revoking' }),
+          }).run(RevokePairing.make({ pairingId }))
+        : $.evolve({
+            forgets: (forgets) =>
+              withForget(forgets, pairingId, { status: 'unrevoked', message: whyUnrevoked(home) }),
+          })
+    },
+    PressedForgetAnyway: ($, { pairingId }) => {
+      const fields = forgotten($.model, pairingId)
+      return $.evolve(fields).run(save(fields.homes))
+    },
+    PressedKeepPairing: ($, { pairingId }) =>
+      $.evolve({ forgets: (forgets) => withForget(forgets, pairingId, null) }),
+    SucceededRevokePairing: ($, { pairingId }) => {
+      const fields = forgotten($.model, pairingId)
+      return $.evolve(fields).run(save(fields.homes))
+    },
+    FailedRevokePairing: ($, { pairingId, message }) => {
+      const home = $.model.homes.find((candidate) => candidate.pairing.id === pairingId)
+      return home && $.model.forgets[pairingId]
+        ? $.evolve({
+            forgets: (forgets) =>
+              withForget(forgets, pairingId, {
+                status: 'unrevoked',
+                message: `${home.pairing.homeName} did not revoke this phone: ${message}. ${keepsNotifying(home)}`,
+              }),
+          })
+        : $.model
     },
     PressedMemberBetweenSessions: ($, { pairingId, crewMember }) => {
       const key = crewRowKey(pairingId, crewMember)
@@ -892,6 +1009,7 @@ export const App = AppNoDeps.pipe(
       ScanCode.layer,
       PairWithCode.layer,
       StartCrewMember.layer,
+      RevokePairing.layer,
     ).pipe(Layer.provideMerge(Phone.layer)),
   ),
 )
