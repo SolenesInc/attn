@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Failed launch opens its shell outside the worktree",
+  "at": "2026-11-29T18:33:47.376Z",
+  "detail": "At a6939347a, after an outpost worktree is created or an existing local worktree is adopted, a terminal-step failure followed by Open terminal starts the shell in the original repository. The failed tile chooses launch.cwd before session.directory when made_worktree is absent. The daemon omits made_worktree for outpost and adopted/shared worktrees, while launchInWorktree records the actual worktree in session.directory. The documented action promises that worktree. Use the actual launch directory when available and preserve the original-directory fallback for failures before worktree placement. Independently confirmed by code trace; isolated wire reproduction pending. Review seed s-gn5wq2, note n-bqj36w.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/launch_tile.rs",
+    "line": 318
+  },
+  "culprit": "e1ee12d966067d959a391a294b6888512ce3d47e"
+}
