@@ -157,7 +157,7 @@ func (d *Daemon) startJobQueue(home bool) error {
 		d.registerSessionPullRequestRefreshCron(runner)
 		d.registerConversationKeepCron(runner)
 		d.registerHomeCrons(runner)
-		d.registerSeedReminderCron(runner)
+		d.registerSeedWaitDeadlineCron(runner)
 		d.registerAskDefaultCron(runner)
 		if err := runner.RegisterCron(
 			automationScheduleKind,

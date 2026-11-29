@@ -611,12 +611,12 @@ func (f *dataSetFacts) askFrom(a *protocol.Ask, holder *protocol.Session) string
 		return name
 	}
 	if holder == nil {
-		if tender := f.standbyTender(a); tender != nil {
+		if tender := f.waitingTender(a); tender != nil {
 			name := tender.Label
 			if name == "" {
 				name = f.harnessName(tender.Agent)
 			}
-			return name + " · on standby"
+			return name + " · waiting"
 		}
 	}
 	switch seedID := protocol.Deref(a.SeedID); {
@@ -628,12 +628,12 @@ func (f *dataSetFacts) askFrom(a *protocol.Ask, holder *protocol.Session) string
 	return "Closed agent"
 }
 
-func (f *dataSetFacts) standbyTender(a *protocol.Ask) *protocol.StandbyTender {
+func (f *dataSetFacts) waitingTender(a *protocol.Ask) *protocol.StandbyTender {
 	seed := f.seed(protocol.Deref(a.SeedID))
-	if seed == nil || seed.Standby == nil {
+	if seed == nil || seed.Wait == nil || seed.Wait.Ended != nil {
 		return nil
 	}
-	return seed.Standby.Tender
+	return seed.Wait.Tender
 }
 
 func crewDisplayName(id string) string {

@@ -6,16 +6,14 @@ use crate::command::{self, Arg, Command, Family, Parsed};
 use crate::commands::{Run, absolute, print_json, print_stdout};
 use attn::garden::plot::{Check, parse_plot_spec};
 use attn::garden::section::section;
-use attn::go::quote::quote;
 use attn_protocol::go_values::NOTE_KIND_HANDOFF;
 use attn_protocol::go_values::prompts::AUTHORING_AGENT_SEED_GUIDE;
 use attn_protocol::{
     SeedArtifactTransferResult, SeedAuthorizationResult, SeedBedAssignResult, SeedBedDeleteResult,
     SeedBedListResult, SeedBedResult, SeedCheckResult, SeedEditResult, SeedExportResult,
     SeedLinkResult, SeedListResult, SeedNoteResult, SeedNotesResult, SeedPlantResult,
-    SeedPlotResult, SeedPulseResult, SeedReadyResult, SeedReminderResult, SeedRollbackResult,
-    SeedSearchResult, SeedSendToChiefResult, SeedShowResult, SeedStandbyResult,
-    SeedTransitionResult, SeedWatchResult,
+    SeedPlotResult, SeedPulseResult, SeedReadyResult, SeedRollbackResult, SeedSearchResult,
+    SeedSendToChiefResult, SeedShowResult, SeedTransitionResult, SeedWaitResult, SeedWatchResult,
 };
 use serde::Serialize;
 use serde_json::{Value as Json, json};
@@ -101,7 +99,7 @@ impl Family for Seed {
 
     fn before_send(&self, cmd: &Command, parsed: &mut Parsed) -> Result<(), Stop> {
         match cmd.name {
-            "standby" => {
+            "wait" => {
                 if !parsed.on("clear") && !parsed.on("stay") {
                     command::outlive_close_of_own_session();
                 }
@@ -119,7 +117,7 @@ impl Family for Seed {
         reply: &Reply,
     ) -> Result<(), Stop> {
         match cmd.name {
-            "standby" | "export" => self.present(run, cmd, parsed, reply),
+            "wait" | "export" => self.present(run, cmd, parsed, reply),
             _ => command::print_result(run, self, cmd, &command::result(reply)),
         }
     }
@@ -133,7 +131,7 @@ impl Family for Seed {
     ) -> Result<(), Stop> {
         let result = command::result(reply);
         let out = match cmd.name {
-            "standby" => return standby(run, cmd, parsed, &result),
+            "wait" => return wait(run, cmd, parsed, &result),
             "export" => return export(run, cmd, parsed, &result),
             "prime" => render::prime(&command::decode::<SeedReadyResult>(
                 run, &Seed, cmd, &result,
@@ -153,7 +151,7 @@ impl Family for Seed {
                     bed: parsed.text("bed").trim().to_string(),
                     flat: parsed.on("flat"),
                     stale: parsed.on("stale"),
-                    standby: parsed.on("standby"),
+                    waiting: parsed.on("waiting"),
                 },
             ),
             "show" => show(parsed, &command::decode(run, &Seed, cmd, &result)?)?,
@@ -172,7 +170,6 @@ impl Family for Seed {
                 &command::decode::<SeedWatchResult>(run, &Seed, cmd, &result)?,
                 cmd.name == "unwatch",
             ),
-            "remind" => remind(&command::decode(run, &Seed, cmd, &result)?),
             "edit" => {
                 let result: SeedEditResult = command::decode(run, &Seed, cmd, &result)?;
                 format!(
@@ -365,23 +362,8 @@ fn note(parsed: &Parsed, result: &SeedNoteResult) -> String {
     out
 }
 
-fn remind(result: &SeedReminderResult) -> String {
-    let line = if let Some(reminder) = &result.seed.reminder {
-        format!(
-            "{} reminder {}",
-            result.seed.id,
-            render::reminder_line(reminder)
-        )
-    } else if result.changed {
-        format!("{} reminder cleared.", result.seed.id)
-    } else {
-        format!("{} has no reminder.", result.seed.id)
-    };
-    format!("{line}\n")
-}
-
-fn standby(run: &mut Run<'_>, cmd: &Command, parsed: &Parsed, result: &Reply) -> Result<(), Stop> {
-    let raw: SeedStandbyResult = command::decode(run, &Seed, cmd, result)?;
+fn wait(run: &mut Run<'_>, cmd: &Command, parsed: &Parsed, result: &Reply) -> Result<(), Stop> {
+    let raw: SeedWaitResult = command::decode(run, &Seed, cmd, result)?;
     if let Some(close) = raw
         .close
         .as_ref()
@@ -393,26 +375,16 @@ fn standby(run: &mut Run<'_>, cmd: &Command, parsed: &Parsed, result: &Reply) ->
         return command::print_result(run, &Seed, cmd, result);
     }
     let mut out = String::new();
-    if let Some(standby) = &raw.seed.standby {
-        let _ = writeln!(
-            out,
-            "{} on standby: {}",
-            raw.seed.id,
-            quote(standby.note.as_bytes())
-        );
-    } else if raw.changed {
-        let _ = writeln!(out, "{} is off standby.", raw.seed.id);
-    } else {
-        let _ = writeln!(out, "{} was not on standby.", raw.seed.id);
-    }
-    let timed = parsed.has("in") || parsed.has("at");
-    if let Some(reminder) = raw.seed.reminder.as_ref().filter(|_| timed) {
-        let _ = writeln!(
-            out,
-            "{} reminder {}",
-            raw.seed.id,
-            render::reminder_line(reminder)
-        );
+    match raw.seed.wait.as_ref() {
+        Some(wait) if wait.ended.is_none() => {
+            let _ = writeln!(out, "{} waits {}", raw.seed.id, render::wait_line(wait));
+        }
+        _ if raw.changed => {
+            let _ = writeln!(out, "{}'s wait ended; nobody was woken.", raw.seed.id);
+        }
+        _ => {
+            let _ = writeln!(out, "{} had no open wait.", raw.seed.id);
+        }
     }
     if let Some(close) = &raw.close {
         render::agent_close(&mut out, close);

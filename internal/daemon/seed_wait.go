@@ -1,0 +1,592 @@
+package daemon
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/victorarias/attn/internal/docstore"
+	"github.com/victorarias/attn/internal/garden"
+	"github.com/victorarias/attn/internal/inbox"
+	"github.com/victorarias/attn/internal/jobs"
+	"github.com/victorarias/attn/internal/pausepoint"
+	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/setting"
+	"github.com/victorarias/attn/internal/store"
+	"github.com/victorarias/attn/internal/who"
+)
+
+const (
+	seedWaitDeadlineKind        = "seed_wait_deadline"
+	seedWaitDeadlineTick        = time.Minute
+	seedWaitDeadlineTickTimeout = 2 * time.Minute
+	seedWaitDeadlineSource      = "seed-wait-deadline"
+	seedWaitDeadlineHint        = "wait deadline"
+	seedWaitConditionSource     = "seed-wait-condition"
+	seedWaitConditionHint       = "wait condition"
+)
+
+type seedWaitRequest struct {
+	Cmd             string              `json:"cmd"`
+	SeedID          string              `json:"seed_id"`
+	ProfileID       *string             `json:"profile_id,omitempty"`
+	SourceSessionID *protocol.SessionID `json:"source_session_id,omitempty"`
+	garden.WaitRequest
+	Stay  bool
+	Clear bool
+}
+
+func (d *Daemon) seedWaitRequest(msg *seedWaitRequest, setter who.Actor) (*protocol.SeedWaitResult, *agentCloseRequest, error) {
+	seedID := strings.TrimSpace(msg.SeedID)
+	if msg.Clear {
+		result, err := d.writeSeedWait(seedID, nil, setter)
+		return result, nil, err
+	}
+	wait, err := garden.ParseWait(seedID, msg.WaitRequest, setter, d.clock.Now())
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, awaited := range wait.SeedsAwaited() {
+		target, _, err := d.readSeed(awaited)
+		if err != nil {
+			return nil, nil, err
+		}
+		if garden.Closed(target.Status) {
+			return nil, nil, protocol.Refuse(protocol.RefusalWrongState, "%s is already %s, so --seed-closes %s would never end the wait", target.ID, target.Status, target.ID)
+		}
+	}
+	seed, _, err := d.readSeed(seedID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if seed.Tender.IsZero() {
+		return nil, nil, protocol.Refuse(protocol.RefusalWrongState, "nobody tends %s, so nobody could wake when its wait ends; tend it first: {attn seed tend %s}", seed.ID, seed.ID)
+	}
+	caller := d.store.Get(protocol.TrimID(protocol.Deref(msg.SourceSessionID)))
+	ownSession := caller != nil && seed.Tender == d.partyOfSession(caller.ID)
+	closeSelf := ownSession && !msg.Stay && d.sessionCloseError(caller.ID) == nil
+	if closeSelf {
+		if err := d.unreadWakeRefusal(caller, seed.ID, &wait); err != nil {
+			return nil, nil, err
+		}
+		if err := d.refuseClosingWaitWithHeldAsks(caller.ID, seed.ID); err != nil {
+			return nil, nil, err
+		}
+		if d.on(setting.GardenV2Enabled) {
+			if err := d.refuseGrowingSeedsSelfClose(caller, seed.ID); err != nil {
+				return nil, nil, err
+			}
+		}
+	}
+	result, err := d.writeSeedWait(seedID, &wait, setter)
+	if err != nil || !closeSelf {
+		return result, nil, err
+	}
+	return result, &agentCloseRequest{
+		SourceSessionID: caller.ID,
+		TargetSessionID: string(caller.ID),
+		Reason:          garden.TrimReason(fmt.Sprintf("Waiting on %s until %s: %s", seed.ID, wait.Deadline.Format(time.RFC3339), wait.Note)),
+		Compact:         protocol.Ptr(d.conversation(caller.ID).CanCompact() == nil),
+	}, nil
+}
+
+func (d *Daemon) writeSeedWait(seedID string, wait *garden.Wait, setter who.Actor) (*protocol.SeedWaitResult, error) {
+	schema, err := d.seedsCollection()
+	if err != nil {
+		return nil, err
+	}
+	const attempts = 3
+	for range attempts {
+		seed, doc, err := d.readSeed(seedID)
+		if err != nil {
+			return nil, err
+		}
+		current, err := d.seedWait(seed)
+		if err != nil {
+			return nil, err
+		}
+		if wait == nil && current == nil {
+			return &protocol.SeedWaitResult{Seed: d.seedWire(seed, doc)}, nil
+		}
+		if wait != nil && seed.Status != garden.StatusGrowing {
+			return nil, protocol.Refuse(protocol.RefusalWrongState,
+				"%s is %s; only a growing seed waits, because a wait keeps its tender's claim", seed.ID, seed.Status)
+		}
+		if err := d.checkSeedStanding(seed, setter, "set or clear its wait"); err != nil {
+			return nil, err
+		}
+		change := seedChange{author: setter}
+		change.cause, _ = d.sessionOfActor(setter)
+		body := "Ended the wait without waking anyone."
+		if wait != nil {
+			change.wait = wait
+			body = fmt.Sprintf("Waiting until %s%s. The tender wakes then, or sooner on a message to the seed, an answer to an ask about it, an update from a pull request watch addressed to it, or news about the seed or a direct child, with this note:\n%s",
+				wait.Deadline.Format(time.RFC3339), awaitedSeedsClause(*wait), wait.Note)
+		} else {
+			change.end = &garden.WaitEnd{At: d.clock.Now().UTC(), Cause: garden.WaitEndCanceled, Detail: "cleared by " + d.actorView(setter).Name}
+		}
+		change.entries = []seedMoveNote{{
+			Note:              garden.Note{Seed: seed.ID, Kind: garden.NoteKindNote, Body: body, Author: setter},
+			CausedBySessionID: change.cause,
+		}}
+		d.lockGardenRoles()
+		written, _, err := d.writeSeedChange(*schema, seed, doc.Rev, change)
+		d.unlockGardenRoles()
+		if docstore.IsConflict(err) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		d.unblockTenderResume(seed.ID)
+		return &protocol.SeedWaitResult{Seed: d.seedWire(seed, written), Changed: true}, nil
+	}
+	return nil, protocol.Refuse(protocol.RefusalConflict,
+		"%s was rewritten under all %d attempts to save its wait; read it again with `{attn seed show %s}`", seedID, attempts, seedID)
+}
+
+func awaitedSeedsClause(wait garden.Wait) string {
+	awaited := wait.SeedsAwaited()
+	if len(awaited) == 0 {
+		return ""
+	}
+	return ", or until " + strings.Join(awaited, " or ") + " closes"
+}
+
+func (d *Daemon) endSeedWait(seedID string, setAt time.Time, end garden.WaitEnd) {
+	schema, err := d.seedsCollection()
+	if err != nil {
+		d.logf("seed wait: end the wait of %s: %v", seedID, err)
+		return
+	}
+	const attempts = 3
+	for range attempts {
+		seed, doc, err := d.readSeed(seedID)
+		if err != nil {
+			return
+		}
+		if row, err := d.store.SeedWait(seedID); err != nil || !row.Open() || !row.SetAt.Equal(setAt) {
+			return
+		}
+		d.lockGardenRoles()
+		_, _, err = d.writeSeedChange(*schema, seed, doc.Rev, seedChange{author: who.Attn(), end: &end})
+		d.unlockGardenRoles()
+		if docstore.IsConflict(err) {
+			continue
+		}
+		if err != nil {
+			d.logf("seed wait: end the wait of %s: %v", seedID, err)
+		}
+		return
+	}
+}
+
+func (d *Daemon) endWaitsOnRead(read []inbox.Item) {
+	ended := map[string]bool{}
+	for _, item := range read {
+		seedID, seedMail := item.To.TenderOf()
+		if !seedMail || ended[seedID] {
+			continue
+		}
+		seed, _, err := d.readSeed(seedID)
+		if err != nil {
+			continue
+		}
+		wait, err := d.seedWait(seed)
+		if err != nil || wait == nil {
+			continue
+		}
+		end, wakes, err := d.waitEndOf(seed, *wait, item)
+		if err != nil {
+			d.logf("seed wait: read what %s's mail means for its wait: %v", seedID, err)
+			continue
+		}
+		if !wakes {
+			continue
+		}
+		ended[seedID] = true
+		end.Woke = seed.Tender
+		d.endSeedWait(seedID, wait.SetAt, end)
+	}
+}
+
+func (d *Daemon) endWaitsOnReadDeliveries(read []store.InboxDelivery) {
+	items := make([]inbox.Item, len(read))
+	for i, delivery := range read {
+		items[i] = delivery.Item.Item
+	}
+	d.endWaitsOnRead(items)
+}
+
+func (d *Daemon) endWaitsOnReadItems(ids []string) {
+	items, err := d.store.InboxItemsByID(ids)
+	if err != nil {
+		d.logf("seed wait: read the items a ring typed: %v", err)
+		return
+	}
+	d.endWaitsOnRead(items)
+}
+
+func (d *Daemon) waitEndOf(seed garden.Seed, wait store.SeedWait, item inbox.Item) (garden.WaitEnd, bool, error) {
+	end := garden.WaitEnd{At: d.clock.Now().UTC()}
+	switch {
+	case item.Kind == inbox.Notice && item.Source == seedWaitDeadlineSource:
+		if item.ID != seedWaitDeadlineItemID(seed.ID, wait.Wait) {
+			return end, false, nil
+		}
+		end.Cause = garden.WaitEndDeadline
+	case item.Kind == inbox.Notice && item.Hint == seedWaitConditionHint:
+		end.Cause, end.Detail = garden.WaitEndCondition, item.Source+" closed"
+	case item.Kind == inbox.Notice && item.Hint == pullRequestWatchHint:
+		end.Cause, end.Detail = garden.WaitEndCondition, "a pull request watch update"
+	case item.Kind == inbox.PeerMessage:
+		end.Cause = garden.WaitEndMessage
+	case item.Kind == inbox.AskAnswer:
+		end.Cause, end.Detail = garden.WaitEndAnswer, "the answer to "+item.Source
+	case item.Kind == inbox.Notice && item.Source == askDefaultSource:
+		end.Cause, end.Detail = garden.WaitEndAnswer, "the default of an ask"
+	case item.Kind == inbox.SeedUpdate:
+		about, err := d.newsAboutSeedOrChild(seed.ID, item.Source)
+		if err != nil || !about {
+			return end, false, err
+		}
+		end.Cause, end.Detail = garden.WaitEndNews, strings.TrimSpace(item.Source+" "+item.Hint)
+	default:
+		return end, false, nil
+	}
+	return end, true, nil
+}
+
+func (d *Daemon) newsAboutSeedOrChild(seedID, about string) (bool, error) {
+	if about == seedID {
+		return true, nil
+	}
+	child, _, err := d.readSeed(about)
+	if refusal := protocol.RefusalOf(err); refusal != nil && *refusal == protocol.RefusalNotFound {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	parent, ok := garden.ParentOf(child)
+	return ok && parent == seedID, nil
+}
+
+func (d *Daemon) unreadWakeRefusal(session *protocol.Session, seedID string, wait *garden.Wait) error {
+	waiting, err := d.store.OpenWaitsTendedBy(session.ProfileID, d.partyOfSession(session.ID))
+	if err != nil {
+		return err
+	}
+	check := map[string]*garden.Wait{}
+	if seedID != "" {
+		check[seedID] = wait
+	}
+	for _, id := range waiting {
+		if _, seen := check[id]; !seen {
+			check[id] = nil
+		}
+	}
+	for id, next := range check {
+		unread, err := d.unreadWakes(id, next)
+		if err != nil {
+			return err
+		}
+		if unread > 0 {
+			return protocol.Refuse(protocol.RefusalWrongState,
+				"%s has %d unread item(s) in its mailbox that would end its wait at once, and a session never closes on mail it has not read; read them with `{attn agent inbox}`, then wait", id, unread)
+		}
+	}
+	return nil
+}
+
+func (d *Daemon) unreadWakes(seedID string, next *garden.Wait) (int, error) {
+	seed, _, err := d.readSeed(seedID)
+	if err != nil {
+		return 0, err
+	}
+	var wait store.SeedWait
+	if next != nil {
+		wait = store.SeedWait{ProfileID: seed.ProfileID, Tender: seed.Tender, Wait: *next}
+	} else {
+		open, err := d.seedWait(seed)
+		if err != nil || open == nil {
+			return 0, err
+		}
+		wait = *open
+	}
+	deliveries, err := d.store.UnreadInboxDeliveries(who.ToTenderOf(seedID))
+	if err != nil {
+		return 0, err
+	}
+	unread := 0
+	for _, delivery := range deliveries {
+		_, wakes, err := d.waitEndOf(seed, wait, delivery.Item.Item)
+		if err != nil {
+			return 0, err
+		}
+		if wakes {
+			unread++
+		}
+	}
+	return unread, nil
+}
+
+func (d *Daemon) registerSeedWaitDeadlineCron(runner *jobs.Runner) {
+	if err := runner.RegisterCron(
+		seedWaitDeadlineKind,
+		seedWaitDeadlineTick,
+		d.seedWaitDeadlineHandler,
+		jobs.HandlerConfig{Timeout: seedWaitDeadlineTickTimeout},
+	); err != nil {
+		d.logf("seed waits: register the deadline tick: %v", err)
+	}
+}
+
+func (d *Daemon) seedWaitDeadlineHandler(context.Context, *jobs.Job) (any, error) {
+	d.postDueSeedWaitDeadlines(d.clock.Now())
+	return nil, nil
+}
+
+func (d *Daemon) postDueSeedWaitDeadlines(now time.Time) {
+	if d.isRecovering() {
+		return
+	}
+	release, held := d.life.Hold("postDueSeedWaitDeadlines")
+	if !held {
+		return
+	}
+	defer release()
+	due, err := d.store.DueSeedWaits(now)
+	if err != nil {
+		d.logf("seed waits: list the waits past their deadline: %v", err)
+		return
+	}
+	for _, seedID := range due {
+		pausepoint.At(pausepoint.SeedWaitDue)
+		if err := d.postSeedWaitDeadline(seedID); err != nil {
+			d.logf("seed waits: post the deadline of %s: %v", seedID, err)
+		}
+	}
+}
+
+func (d *Daemon) postSeedWaitDeadline(seedID string) error {
+	seed, _, err := d.readSeed(seedID)
+	if err != nil {
+		return err
+	}
+	row, err := d.store.SeedWait(seedID)
+	if err != nil || !row.Open() {
+		return err
+	}
+	pausepoint.At(pausepoint.SeedWaitRead)
+	wait := waitOf(seed, row)
+	if wait == nil {
+		cause := garden.WaitEndNewTender
+		if seed.Status != garden.StatusGrowing {
+			cause = garden.WaitEndSeedClosed
+		}
+		d.endSeedWait(seedID, row.SetAt, garden.WaitEnd{At: d.clock.Now().UTC(), Cause: cause})
+		return nil
+	}
+	item := seedWaitDeadlineItem(seed, wait.Wait, d.actorView(wait.SetBy).Name)
+	if posted, err := d.store.InboxItemsByID([]string{item.ID}); err != nil || len(posted) > 0 {
+		return err
+	}
+	savedAt := time.Now()
+	posted, err := d.store.PostWaitDeadline(item, seedID, wait.SetAt, savedAt)
+	if err != nil || !posted {
+		return err
+	}
+	d.deliverSavedInbox(item.To, item.ID, savedAt)
+	return nil
+}
+
+func seedWaitDeadlineItemID(seedID string, wait garden.Wait) string {
+	return uuid.NewSHA1(uuid.NameSpaceURL, []byte(strings.Join([]string{
+		seedWaitDeadlineSource, seedID, wait.SetAt.Format(time.RFC3339Nano), wait.Deadline.Format(time.RFC3339),
+	}, "\x00"))).String()
+}
+
+func seedWaitDeadlineItem(seed garden.Seed, wait garden.Wait, setBy string) inbox.Item {
+	text := fmt.Sprintf("The wait on seed %s %q reached its deadline, %s", seed.ID, seed.Title, wait.Deadline.Format(time.RFC3339))
+	if setBy != "" {
+		text += ", set by " + setBy
+	}
+	text += "."
+	if awaited := wait.SeedsAwaited(); len(awaited) > 0 {
+		text += " " + strings.Join(awaited, " and ") + " did not close before it."
+	}
+	text += " Nothing else ended the wait first. Its note:\n" + wait.Note
+	return inbox.Item{
+		ID: seedWaitDeadlineItemID(seed.ID, wait), To: who.ToTenderOf(seed.ID), Kind: inbox.Notice,
+		Key: garden.WaitDeadlineKey, Source: seedWaitDeadlineSource, Hint: seedWaitDeadlineHint, Text: text,
+	}
+}
+
+func (d *Daemon) postAwaitedSeedClosed(closed garden.Seed) {
+	if !garden.Closed(closed.Status) {
+		return
+	}
+	waiting, err := d.store.WaitsNaming(closed.ID)
+	if err != nil {
+		d.logf("seed waits: list the waits on %s closing: %v", closed.ID, err)
+		return
+	}
+	for _, seedID := range waiting {
+		row, err := d.store.SeedWait(seedID)
+		if err != nil || !row.Open() {
+			continue
+		}
+		id := uuid.NewSHA1(uuid.NameSpaceURL, []byte(strings.Join([]string{
+			seedWaitConditionSource, seedID, row.SetAt.Format(time.RFC3339Nano), closed.ID,
+		}, "\x00"))).String()
+		text := fmt.Sprintf("%s %q was %s, which the wait on seed %s waited for.", closed.ID, closed.Title, closed.Status, seedID)
+		if reason := strings.TrimSpace(closed.Reason); reason != "" {
+			text += " Its reason: " + reason
+		}
+		item := inbox.Item{ID: id, To: who.ToTenderOf(seedID), Kind: inbox.Notice, Source: closed.ID, Hint: seedWaitConditionHint, Text: text}
+		if _, err := d.store.PutInbox(item, time.Now()); err != nil {
+			d.logf("seed waits: tell %s that %s closed: %v", seedID, closed.ID, err)
+			continue
+		}
+		d.kickInboxAfterCommit(item.To)
+	}
+}
+
+func waitOf(seed garden.Seed, row *store.SeedWait) *store.SeedWait {
+	if !row.Open() || seed.Status != garden.StatusGrowing || row.Tender != seed.Tender {
+		return nil
+	}
+	return row
+}
+
+func (d *Daemon) seedWait(seed garden.Seed) (*store.SeedWait, error) {
+	row, err := d.store.SeedWait(seed.ID)
+	if err != nil {
+		return nil, err
+	}
+	return waitOf(seed, row), nil
+}
+
+func (g gardenRead) waitView(seed garden.Seed) *protocol.SeedWaitView {
+	row, found := g.parties.waits[seed.ID]
+	if !found {
+		return nil
+	}
+	open := waitOf(seed, &row) != nil
+	if !open && row.Ended == nil {
+		return nil
+	}
+	view := &protocol.SeedWaitView{
+		Note:         row.Note,
+		Deadline:     row.Deadline.UTC().Format(time.RFC3339),
+		Conditions:   make([]protocol.SeedWaitCondition, len(row.Conditions)),
+		SetAt:        formatGardenTime(row.SetAt),
+		SetBy:        g.parties.actor(row.SetBy),
+		Wakes:        g.waitWakes(seed.Tender),
+		PullRequests: make([]protocol.SeedWatchedPullRequest, 0, len(g.watches[seed.ID])),
+	}
+	for i, c := range row.Conditions {
+		view.Conditions[i] = protocol.SeedWaitCondition{Kind: c.Kind, Target: c.Target}
+	}
+	if row.Ended != nil {
+		view.Ended = &protocol.SeedWaitEnd{At: formatGardenTime(row.Ended.At), Cause: row.Ended.Cause}
+		if row.Ended.Detail != "" {
+			view.Ended.Detail = protocol.Ptr(row.Ended.Detail)
+		}
+		if !row.Ended.Woke.IsZero() {
+			view.Ended.Woke = protocol.Ptr(g.parties.view(row.Ended.Woke))
+		}
+		return view
+	}
+	for _, w := range g.watches[seed.ID] {
+		view.PullRequests = append(view.PullRequests, protocol.SeedWatchedPullRequest{
+			PRID: w.Watch.PRID, URL: w.Record.URL, State: w.Record.State, ReadinessState: w.Watch.ReadinessState,
+		})
+	}
+	if blocked := g.daemon.tenderResumes.blockedReason(seed.ID); blocked != "" {
+		view.ResumeBlocked = protocol.Ptr(blocked)
+	}
+	view.Tender = g.waitingTender(seed.Tender)
+	return view
+}
+
+func (g gardenRead) waitWakes(tender who.Party) protocol.SeedWaitWakes {
+	if _, member := tender.Member(); member {
+		return protocol.SeedWaitWakesMember
+	}
+	if sessionID, isSession := tender.Session(); isSession && g.parties.sessions[sessionID].open {
+		return protocol.SeedWaitWakesOpenSession
+	}
+	return protocol.SeedWaitWakesClosedSession
+}
+
+func (g gardenRead) waitingTender(tender who.Party) *protocol.StandbyTender {
+	entry := g.daemon.closedSessionOf(g.parties, tender)
+	if entry == nil {
+		return nil
+	}
+	sessionID := entry.ID
+	view := &protocol.StandbyTender{SessionID: sessionID, Label: entry.Label, Agent: entry.Agent}
+	dispatchers := g.daemon.gardenDispatchersBySession()
+	if dispatcher, dispatched := dispatchers[sessionID]; dispatched {
+		view.Dispatcher = protocol.Ptr(g.parties.actor(dispatcher))
+		view.DispatcherSessionID, view.ClosedDispatchers = g.daemon.chainAbove(dispatcher, dispatchers, g.parties)
+	}
+	return view
+}
+
+func (d *Daemon) closedSessionOf(p parties, party who.Party) *protocol.SessionLedgerEntry {
+	sessionID, isSession := party.Session()
+	if !isSession || p.sessions[sessionID].open {
+		return nil
+	}
+	entry := d.store.SessionLedgerEntry(sessionID)
+	if entry == nil || protocol.Deref(entry.ClosedAt) == "" {
+		return nil
+	}
+	return entry
+}
+
+func (d *Daemon) isWaitingTender(p parties, party who.Party) bool {
+	for seedID, row := range p.waits {
+		if row.Tender != party {
+			continue
+		}
+		if seed, _, err := d.readSeed(seedID); err == nil && waitOf(seed, &row) != nil {
+			return d.closedSessionOf(p, party) != nil
+		}
+	}
+	return false
+}
+
+func (d *Daemon) publishWaitViewChanged(addresses ...who.Address) {
+	for _, a := range addresses {
+		if seedID, seedMail := a.TenderOf(); seedMail {
+			d.publishFact(FactSeedStandbyViewChanged, seedID, nil)
+		}
+	}
+}
+
+func (d *Daemon) projectWaitViewChanged(seedID string) {
+	row, err := d.store.SeedWait(seedID)
+	if err != nil {
+		d.logf("seed wait: read the wait of %s to refresh the garden: %v", seedID, err)
+		return
+	}
+	if row.Open() {
+		d.projectGardenSeeds()
+	}
+}
+
+func (g gardenRead) waiting(seeds []garden.Seed) []garden.Seed {
+	var out []garden.Seed
+	for _, seed := range seeds {
+		if g.parties.waiting(seed) {
+			out = append(out, seed)
+		}
+	}
+	return out
+}

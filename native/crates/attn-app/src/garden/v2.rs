@@ -311,7 +311,7 @@ impl<'a> AttentionIndex<'a> {
         } else if self.ask_seeds.contains(seed.id.as_str()) {
             return Attention::Waiting;
         }
-        if seed.standby.as_ref().is_some_and(|s| {
+        if super::model::open_wait(seed).is_some_and(|s| {
             s.resume_blocked
                 .as_deref()
                 .is_some_and(|r| !r.trim().is_empty())
@@ -328,7 +328,7 @@ impl<'a> AttentionIndex<'a> {
             "growing" => {
                 if seed.claimed {
                     Attention::Live
-                } else if seed.standby.is_some() {
+                } else if super::model::open_wait(seed).is_some() {
                     Attention::Parked
                 } else {
                     Attention::Quiet

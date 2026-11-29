@@ -81,14 +81,14 @@ func TestAnAskIsStrandedWhileNoAgentWouldTakeItsAnswer(t *testing.T) {
 	moveDelegationSeed(t, cli, string(delegated.SessionID), seed, "tend", "")
 	awaitAskStranded(t, app, asked.ID, false)
 	setSetting(t, app, "garden.tender_resume", "off")
-	if _, err := standbyAs(t, cli, delegated, false); err != nil {
-		t.Fatalf("the tender's standby --stay: %v", err)
+	if _, err := waitAs(t, cli, delegated, false); err != nil {
+		t.Fatalf("the tender's wait --stay: %v", err)
 	}
 	if closed := closeFromApp(app, string(delegated.SessionID)); !closed.Accepted {
-		t.Fatalf("the user's close of the tender on standby: %+v", closed)
+		t.Fatalf("the user's close of the waiting tender: %+v", closed)
 	}
 	awaitAskStranded(t, app, asked.ID, true)
-	setSetting(t, app, "garden.tender_resume", "any")
+	setSetting(t, app, "garden.tender_resume", "on")
 	awaitAskStranded(t, app, asked.ID, false)
 	phoneStranded(false)
 }

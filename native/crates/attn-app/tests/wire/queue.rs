@@ -1257,7 +1257,7 @@ fn a_row_snoozes_its_agent_for_the_time_the_menu_shows() {
             "Until tomorrow",
             "Until Saturday",
             "Until Monday",
-            "Standby until…",
+            "Wait until…",
         ]
     );
 
@@ -1272,21 +1272,21 @@ fn a_row_snoozes_its_agent_for_the_time_the_menu_shows() {
 }
 
 #[test]
-fn standby_from_the_snooze_menu_puts_the_agent_on_standby_until_the_choice() {
+fn wait_from_the_snooze_menu_makes_the_agent_wait_until_the_choice() {
     let mut world = World::start(Daemon::scripted().state(the_queue()));
 
     world.gesture(|app| app.click(Target::role("button").name("Snooze t-new")));
-    world.gesture(|app| app.click(Target::role("menu-item").name("Standby until…")));
+    world.gesture(|app| app.click(Target::role("menu-item").name("Wait until…")));
     assert!(
         world
             .screen()
-            .find(Target::role("menu").name("Standby t-new until"))
+            .find(Target::role("menu").name("Wait t-new until"))
             .is_some()
     );
     world.gesture(|app| app.click(Target::role("menu-item").name("For 30 minutes")));
 
     assert_eq!(
-        untils(&world, "standby_session"),
+        untils(&world, "wait_session"),
         [("t-new".to_owned(), "2026-11-12T09:30:00.000Z".to_owned())]
     );
     assert!(untils(&world, "snooze_turn").is_empty());

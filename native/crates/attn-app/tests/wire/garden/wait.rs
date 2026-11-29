@@ -1,9 +1,9 @@
-use attn_protocol::{SeedReminder, SeedStandbyView, SeedWatchedPullRequest};
+use attn_protocol::{SeedWaitCondition, SeedWaitEnd, SeedWaitView, SeedWatchedPullRequest};
 use attn_testkit::WALL_START_MS;
 
 use super::*;
 
-const REMINDER_MS: i64 = WALL_START_MS + 30 * 60 * 1000;
+const DEADLINE_MS: i64 = WALL_START_MS + 30 * 60 * 1000;
 
 fn watching(readiness: &str, state: &str) -> SeedWatchedPullRequest {
     SeedWatchedPullRequest {
@@ -14,7 +14,7 @@ fn watching(readiness: &str, state: &str) -> SeedWatchedPullRequest {
     }
 }
 
-fn on_standby(pull_request: SeedWatchedPullRequest, resume_blocked: Option<&str>) -> Seed {
+fn waiting(pull_request: SeedWatchedPullRequest, resume_blocked: Option<&str>) -> Seed {
     with(seed("s-stand1", "merge the readiness check"), |s| {
         s.status = "growing".into();
         s.claimed = true;
@@ -23,8 +23,13 @@ fn on_standby(pull_request: SeedWatchedPullRequest, resume_blocked: Option<&str>
             r#ref: "member:trellis".into(),
             session_id: None,
         });
-        s.standby = Some(SeedStandbyView {
+        s.wait = Some(SeedWaitView {
             note: "Merge once approved".into(),
+            deadline: "2026-11-12T09:30:00Z".into(),
+            conditions: vec![SeedWaitCondition {
+                kind: "seed_closes".into(),
+                target: "s-rollout".into(),
+            }],
             pull_requests: vec![pull_request],
             resume_blocked: resume_blocked.map(str::to_owned),
             set_at: "2026-11-05T09:00:00Z".into(),
@@ -32,19 +37,23 @@ fn on_standby(pull_request: SeedWatchedPullRequest, resume_blocked: Option<&str>
                 name: "the user".into(),
                 r#ref: "user".into(),
             },
-            tender: None,
-        });
-        s.reminder = Some(SeedReminder {
-            at: "2026-11-12T09:30:00Z".into(),
-            message: "check the rollout".into(),
-            ..SeedReminder::default()
+            wakes: "member".into(),
+            ..SeedWaitView::default()
         });
     })
 }
 
-fn resumed(seed: Seed) -> Seed {
+fn ended(seed: Seed) -> Seed {
     with(seed, |s| {
-        s.standby = None;
+        if let Some(wait) = s.wait.as_mut() {
+            wait.ended = Some(SeedWaitEnd {
+                at: "2026-11-12T09:10:00Z".into(),
+                cause: "condition".into(),
+                ..SeedWaitEnd::default()
+            });
+            wait.pull_requests.clear();
+            wait.resume_blocked = None;
+        }
         s.rev += 1;
     })
 }
@@ -55,9 +64,9 @@ fn growing() -> Seed {
     })
 }
 
-fn reminder() -> String {
-    let at = rune::time::LocalTime::at(REMINDER_MS);
-    format!("reminder {}:{:02}", at.hour, at.minute)
+fn deadline() -> String {
+    let at = rune::time::LocalTime::at(DEADLINE_MS);
+    format!("until {}:{:02}", at.hour, at.minute)
 }
 
 fn words_in(world: &World, key: &str) -> Vec<String> {
@@ -80,7 +89,7 @@ fn row(world: &World, id: &str) -> Vec<String> {
 fn marker(world: &World, id: &str) -> Option<(String, String)> {
     let node = world
         .screen()
-        .find(Target::key(format!("garden.row.{id}.standby")))?;
+        .find(Target::key(format!("garden.row.{id}.wait")))?;
     Some((node.name?, node.description.unwrap_or_default()))
 }
 
@@ -96,25 +105,23 @@ fn says(words: &[String], what: &str) -> bool {
 }
 
 #[test]
-fn marks_a_standby_card_with_its_note_pull_request_and_reminder_and_follows_the_watch() {
-    let mut world = open_board(vec![
-        on_standby(watching("blocked", "open"), None),
-        growing(),
-    ]);
+fn marks_a_waiting_card_with_its_note_pull_request_seed_and_deadline_and_follows_the_watch() {
+    let mut world = open_board(vec![waiting(watching("blocked", "open"), None), growing()]);
     let shown = card(&world, "s-stand1");
     for words in [
-        "standby",
+        "waiting",
         "#123 blocked",
+        "s-rollout closes",
         "Merge once approved",
-        &reminder(),
+        &deadline(),
     ] {
         assert!(says(&shown, words), "{words} in {shown:?}");
     }
-    assert!(!says(&card(&world, "s-grow11"), "standby"));
+    assert!(!says(&card(&world, "s-grow11"), "waiting"));
 
     push(
         &mut world,
-        vec![on_standby(watching("ready", "open"), None), growing()],
+        vec![waiting(watching("ready", "open"), None), growing()],
     );
     let shown = card(&world, "s-stand1");
     assert!(
@@ -124,15 +131,15 @@ fn marks_a_standby_card_with_its_note_pull_request_and_reminder_and_follows_the_
 
     push(
         &mut world,
-        vec![on_standby(watching("", "merged"), None), growing()],
+        vec![waiting(watching("", "merged"), None), growing()],
     );
     assert!(says(&card(&world, "s-stand1"), "#123 merged"));
     assert!(world.runtime_is_at_rest());
 }
 
 #[test]
-fn a_card_drops_its_marker_when_standby_ends_and_says_why_a_resume_is_blocked_while_it_is() {
-    let standing = on_standby(watching("blocked", "open"), None);
+fn a_card_drops_its_marker_when_the_wait_ends_and_says_why_a_resume_is_blocked_while_it_is() {
+    let standing = waiting(watching("blocked", "open"), None);
     let mut world = open_board(vec![standing.clone()]);
     assert!(
         !card(&world, "s-stand1")
@@ -142,7 +149,7 @@ fn a_card_drops_its_marker_when_standby_ends_and_says_why_a_resume_is_blocked_wh
 
     push(
         &mut world,
-        vec![on_standby(
+        vec![waiting(
             watching("blocked", "open"),
             Some("worktree removed"),
         )],
@@ -162,51 +169,55 @@ fn a_card_drops_its_marker_when_standby_ends_and_says_why_a_resume_is_blocked_wh
             .any(|w| w.starts_with("resume blocked"))
     );
 
-    push(&mut world, vec![resumed(standing)]);
+    push(&mut world, vec![ended(standing)]);
     let shown = card(&world, "s-stand1");
-    for gone in ["standby", "Merge once approved", "#123 blocked"] {
+    for gone in [
+        "waiting",
+        "Merge once approved",
+        "#123 blocked",
+        "s-rollout closes",
+    ] {
         assert!(!says(&shown, gone), "{gone} in {shown:?}");
     }
     assert!(world.runtime_is_at_rest());
 }
 
 #[test]
-fn marks_a_standby_row_with_its_note_pull_request_reminder_and_blocked_resume_in_the_tooltip() {
-    let mut world = open_garden(vec![
-        on_standby(watching("blocked", "open"), None),
-        growing(),
-    ]);
+fn marks_a_waiting_row_with_its_note_pull_request_seed_deadline_and_blocked_resume_in_the_tooltip()
+{
+    let mut world = open_garden(vec![waiting(watching("blocked", "open"), None), growing()]);
     let (word, details) = marker(&world, "s-stand1").expect("the row is marked");
-    assert_eq!(word, "standby");
+    assert_eq!(word, "waiting");
     for line in [
         "Merge once approved",
         "victorarias/attn#123 blocked",
-        &reminder(),
+        "s-rollout closes",
+        &deadline(),
     ] {
         assert!(details.lines().any(|l| l == line), "{line} in {details:?}");
     }
     assert_eq!(marker(&world, "s-grow11"), None);
     assert!(says(&row(&world, "s-grow11"), "growing"));
 
-    let blocked = on_standby(watching("blocked", "open"), Some("worktree removed"));
+    let blocked = waiting(watching("blocked", "open"), Some("worktree removed"));
     push(&mut world, vec![blocked.clone(), growing()]);
     let (word, details) = marker(&world, "s-stand1").expect("the row is marked");
-    assert_eq!(word, "standby · resume blocked");
+    assert_eq!(word, "waiting · resume blocked");
     assert!(
         details
             .lines()
             .any(|l| l == "resume blocked: worktree removed")
     );
 
-    push(&mut world, vec![resumed(blocked), growing()]);
+    push(&mut world, vec![ended(blocked), growing()]);
     assert_eq!(marker(&world, "s-stand1"), None);
     assert!(says(&row(&world, "s-stand1"), "growing"));
     assert!(world.runtime_is_at_rest());
 }
 
 #[test]
-fn keeps_a_standby_rows_dependency_blockers_beside_its_marker_until_the_blocker_closes() {
-    let standing = on_standby(watching("blocked", "open"), None);
+fn keeps_a_waiting_rows_dependency_blockers_beside_its_marker_until_the_blocker_closes() {
+    let standing = waiting(watching("blocked", "open"), None);
     let blocker = with(seed("s-block1", "the prerequisite"), |s| {
         s.edges.push(edge("blocks", "s-stand1"))
     });
@@ -234,11 +245,11 @@ fn keeps_a_standby_rows_dependency_blockers_beside_its_marker_until_the_blocker_
     assert!(says(&row(&world, "s-other1"), "blocked by 1"));
     assert_eq!(marker(&world, "s-other1"), None);
 
-    let resume_blocked = on_standby(watching("blocked", "open"), Some("worktree removed"));
+    let resume_blocked = waiting(watching("blocked", "open"), Some("worktree removed"));
     push(&mut world, garden(resume_blocked.clone(), blocker.clone()));
     assert_eq!(
         marker(&world, "s-stand1").map(|(word, _)| word).as_deref(),
-        Some("standby · resume blocked")
+        Some("waiting · resume blocked")
     );
     assert!(says(&row(&world, "s-stand1"), "blocked by 1"));
 
@@ -252,17 +263,17 @@ fn keeps_a_standby_rows_dependency_blockers_beside_its_marker_until_the_blocker_
 }
 
 #[test]
-fn keeps_only_the_seeds_on_standby_under_the_standby_lens_and_lets_one_go_when_standby_ends() {
-    let standing = on_standby(watching("blocked", "open"), None);
-    let waiting = with(seed("s-wait11", "not started yet"), |s| s.ready = true);
-    let mut world = open_garden(vec![standing.clone(), growing(), waiting.clone()]);
+fn keeps_only_waiting_seeds_under_the_waiting_lens_and_lets_one_go_when_its_wait_ends() {
+    let standing = waiting(watching("blocked", "open"), None);
+    let ready = with(seed("s-wait11", "not started yet"), |s| s.ready = true);
+    let mut world = open_garden(vec![standing.clone(), growing(), ready.clone()]);
     assert!(
         rows(&world)
             .iter()
             .any(|r| r.starts_with("ship the other thing"))
     );
 
-    type_query(&mut world, "is:standby");
+    type_query(&mut world, "is:waiting");
     let listed = rows(&world);
     assert!(
         listed
@@ -273,7 +284,7 @@ fn keeps_only_the_seeds_on_standby_under_the_standby_lens_and_lets_one_go_when_s
     assert!(!listed.iter().any(|r| r.starts_with("ship the other thing")));
     assert!(!listed.iter().any(|r| r.starts_with("not started yet")));
 
-    push(&mut world, vec![resumed(standing), growing(), waiting]);
+    push(&mut world, vec![ended(standing), growing(), ready]);
     assert!(
         !rows(&world)
             .iter()

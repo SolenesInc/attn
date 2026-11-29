@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "537a7d4033fd";
+pub const PROTOCOL_VERSION: &str = "6ba0519c63d1";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -2482,10 +2482,10 @@ pub struct CommandUsage {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CompactingCloseBeginMessage {
     pub cmd: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub on_standby: Option<Vec<String>>,
     pub reason: String,
     pub session_id: SessionID,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waiting: Option<Vec<String>>,
 }
 
 impl CompactingCloseBeginMessage {
@@ -2500,9 +2500,9 @@ impl CompactingCloseBeginMessage {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CompactingCloseCheckMessage {
     pub cmd: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub on_standby: Option<Vec<String>>,
     pub session_id: SessionID,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waiting: Option<Vec<String>>,
 }
 
 impl CompactingCloseCheckMessage {
@@ -2517,10 +2517,10 @@ impl CompactingCloseCheckMessage {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CompactingCloseFinishMessage {
     pub cmd: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub on_standby: Option<Vec<String>>,
     pub reason: String,
     pub session_id: SessionID,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waiting: Option<Vec<String>>,
 }
 
 impl CompactingCloseFinishMessage {
@@ -9909,13 +9909,9 @@ pub struct Seed {
     pub ready: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reminder: Option<SeedReminder>,
     pub rev: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shared_checks: Option<Vec<SeedSharedCheck>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub standby: Option<SeedStandbyView>,
     pub state_changed_at: String,
     pub state_changed_at_exact: bool,
     pub status: String,
@@ -9927,6 +9923,8 @@ pub struct Seed {
     pub updated_at: String,
     #[serde(deserialize_with = "null_as_default")]
     pub vars: Vec<SeedVar>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wait: Option<SeedWaitView>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SeedArtifact {
@@ -10745,15 +10743,11 @@ pub struct SeedPlantResult {
     pub ready: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reminder: Option<SeedReminder>,
     pub rev: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shared_checks: Option<Vec<SeedSharedCheck>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub similar: Option<Vec<SeedSimilar>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub standby: Option<SeedStandbyView>,
     pub state_changed_at: String,
     pub state_changed_at_exact: bool,
     pub status: String,
@@ -10765,6 +10759,8 @@ pub struct SeedPlantResult {
     pub updated_at: String,
     #[serde(deserialize_with = "null_as_default")]
     pub vars: Vec<SeedVar>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wait: Option<SeedWaitView>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SeedPlotProgress {
@@ -10812,18 +10808,6 @@ pub struct SeedRelation {
     pub seed_id: String,
     pub status: String,
     pub title: String,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct SeedReminder {
-    pub at: String,
-    pub message: String,
-    pub set_at: String,
-    pub set_by: ActorView,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct SeedReminderResult {
-    pub changed: bool,
-    pub seed: Seed,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SeedResumeMessage {
@@ -10901,16 +10885,14 @@ pub struct SeedRow {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pulse_at: Option<String>,
     pub ready: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reminder: Option<SeedReminder>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub standby: Option<SeedStandbyView>,
     pub status: String,
     pub step_slug: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tender: Option<PartyView>,
     pub title: String,
     pub updated_at: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wait: Option<SeedWaitView>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SeedSearchHit {
@@ -11040,25 +11022,6 @@ pub struct SeedSinceExpired {
     pub retention_seconds: i64,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct SeedStandbyResult {
-    pub changed: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub close: Option<AgentCloseResult>,
-    pub seed: Seed,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct SeedStandbyView {
-    pub note: String,
-    #[serde(deserialize_with = "null_as_default")]
-    pub pull_requests: Vec<SeedWatchedPullRequest>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub resume_blocked: Option<String>,
-    pub set_at: String,
-    pub set_by: ActorView,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tender: Option<StandbyTender>,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SeedTransitionMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub assignee: Option<String>,
@@ -11148,6 +11111,48 @@ pub struct SeedVar {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub required: Option<bool>,
 }
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SeedWaitCondition {
+    pub kind: SeedWaitConditionKind,
+    pub target: String,
+}
+pub type SeedWaitConditionKind = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SeedWaitEnd {
+    pub at: String,
+    pub cause: SeedWaitEndCause,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub woke: Option<PartyView>,
+}
+pub type SeedWaitEndCause = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SeedWaitResult {
+    pub changed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub close: Option<AgentCloseResult>,
+    pub seed: Seed,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SeedWaitView {
+    #[serde(deserialize_with = "null_as_default")]
+    pub conditions: Vec<SeedWaitCondition>,
+    pub deadline: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended: Option<SeedWaitEnd>,
+    pub note: String,
+    #[serde(deserialize_with = "null_as_default")]
+    pub pull_requests: Vec<SeedWatchedPullRequest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resume_blocked: Option<String>,
+    pub set_at: String,
+    pub set_by: ActorView,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tender: Option<StandbyTender>,
+    pub wakes: SeedWaitWakes,
+}
+pub type SeedWaitWakes = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SeedWatchResult {
     pub changed: bool,
@@ -12807,22 +12812,6 @@ pub struct StageFleetResult {
     pub missing_platforms: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run: Option<UpdateRun>,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct StandbySessionMessage {
-    pub cmd: String,
-    pub session_id: SessionID,
-    pub until: String,
-}
-
-impl StandbySessionMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self {
-            cmd: "standby_session".to_string(),
-            ..Self::default()
-        }
-    }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct StandbyTender {
@@ -14753,6 +14742,22 @@ pub struct ViewVersionListing {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub saved_by: Option<String>,
     pub version: i64,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WaitSessionMessage {
+    pub cmd: String,
+    pub session_id: SessionID,
+    pub until: String,
+}
+
+impl WaitSessionMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "wait_session".to_string(),
+            ..Self::default()
+        }
+    }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WakeTurnMessage {

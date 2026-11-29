@@ -10,7 +10,7 @@ use attn_protocol::{
 };
 use attn_protocol::{
     GardenSeedsUpdatedMessage, PartyView, Seed, SeedDocument, SeedDocumentGetResultMessage,
-    SeedStandbyView, StandbyTender,
+    SeedWaitView, StandbyTender,
 };
 use attn_testkit::{Daemon, Target, WALL_START_MS, World, message};
 use rune::{Key, KeyEvent, Mods};
@@ -979,19 +979,16 @@ fn an_ask_about_a_seed_nobody_live_tends_waits_for_its_next_tender() {
 }
 
 #[test]
-fn an_ask_whose_tender_is_on_standby_names_it_and_says_whether_an_answer_resumes_it() {
+fn an_ask_whose_tender_waits_names_it_and_says_whether_an_answer_resumes_it() {
     for (resume, blocked, says) in [
         (None, None, "Your answer resumes it."),
+        (Some("on"), None, "Your answer resumes it."),
         (Some("any"), None, "Your answer resumes it."),
-        (
-            Some("watches"),
-            None,
-            "Your answer waits until a reminder or pull request update resumes it.",
-        ),
+        (Some("watches"), None, "Your answer resumes it."),
         (
             Some("off"),
             None,
-            "Seed mail does not resume it, so your answer waits for it.",
+            "Seed mail does not resume it, so your answer waits in its seed's mailbox.",
         ),
         (
             None,
@@ -1000,8 +997,10 @@ fn an_ask_whose_tender_is_on_standby_names_it_and_says_whether_an_answer_resumes
         ),
     ] {
         let mut seed = migration(Some("delegate"));
-        seed.standby = Some(SeedStandbyView {
+        seed.wait = Some(SeedWaitView {
             note: "Waits for the user".into(),
+            deadline: "2026-11-12T12:00:00Z".into(),
+            wakes: "closed_session".into(),
             resume_blocked: blocked.map(str::to_owned),
             tender: Some(StandbyTender {
                 session_id: "delegate".into(),
@@ -1009,7 +1008,7 @@ fn an_ask_whose_tender_is_on_standby_names_it_and_says_whether_an_answer_resumes
                 agent: "claude".into(),
                 ..StandbyTender::default()
             }),
-            ..SeedStandbyView::default()
+            ..SeedWaitView::default()
         });
         let mut state = one_desktop(vec![api_working()]);
         state.seeds = Some(vec![seed]);
@@ -1020,7 +1019,7 @@ fn an_ask_whose_tender_is_on_standby_names_it_and_says_whether_an_answer_resumes
         let mut world = start_on(state, vec![landing()], &settings);
         open_sheet(&mut world);
 
-        assert_eq!(name(&world, "asks.from"), "Migrate the cache · on standby");
+        assert_eq!(name(&world, "asks.from"), "Migrate the cache · waiting");
         assert_eq!(name(&world, "asks.resumes"), says, "{resume:?} {blocked:?}");
         assert!(!has(&world, "asks.open-agent"));
         assert!(!has(&world, "asks.snooze"));
@@ -1028,23 +1027,25 @@ fn an_ask_whose_tender_is_on_standby_names_it_and_says_whether_an_answer_resumes
 }
 
 #[test]
-fn a_follow_up_to_a_tender_on_standby_says_whether_it_resumes_it() {
+fn a_follow_up_to_a_waiting_tender_says_whether_it_resumes_it() {
     for (resume, says) in [
         (None, "Follow-up resumes Migrate the cache"),
         (
             Some("off"),
-            "Follow-up waits for Migrate the cache · on standby",
+            "Follow-up waits for Migrate the cache · waiting",
         ),
     ] {
         let mut seed = migration(Some("delegate"));
-        seed.standby = Some(SeedStandbyView {
+        seed.wait = Some(SeedWaitView {
+            deadline: "2026-11-12T12:00:00Z".into(),
+            wakes: "closed_session".into(),
             tender: Some(StandbyTender {
                 session_id: "delegate".into(),
                 label: "Migrate the cache".into(),
                 agent: "claude".into(),
                 ..StandbyTender::default()
             }),
-            ..SeedStandbyView::default()
+            ..SeedWaitView::default()
         });
         let mut state = one_desktop(vec![api_working()]);
         state.seeds = Some(vec![seed]);

@@ -38,7 +38,7 @@ or restore a backup taken before the upgrade with `attn db restore`.
   new field without an error. The migration makes that build refuse the
   database. Builds from before the refusal, v0.12.0 and older, ignore the
   migration and still erase the field, so state that must survive them lives in
-  its own table, as `seed_reminders` does. When older rows can supply the new
+  its own table, as `seed_waits` does. When older rows can supply the new
   field's ownership or state, backfill those rows in a Go migration instead of
   keeping permanent runtime fallback logic. Test the migration against a
   pre-migration database with `newStoreAtVersion` or `OpenDBAtSchemaVersion`.

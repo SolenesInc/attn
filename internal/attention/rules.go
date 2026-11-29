@@ -105,7 +105,7 @@ func wakeRegistered(f Facts) bool {
 	}
 	return slices.ContainsFunc(f.Wakes, func(w Wake) bool {
 		switch w.Kind {
-		case WakeStandby, WakeReminder, WakeSnooze:
+		case WakeWait, WakeSnooze:
 			return true
 		case WakeWatchedSeed:
 			return w.TenderLive != nil && *w.TenderLive

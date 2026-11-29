@@ -57,8 +57,7 @@ func (d *Daemon) seedCommands() map[string]command.Handler {
 		"seed unwatch": command.Typed(func(ctx context.Context, c command.Caller, a command.SeedUnwatchArgs) (any, error) {
 			return d.runSeedWatch(c, a.Seed, true)
 		}),
-		"seed remind":        command.Typed(d.runSeedRemind),
-		"seed standby":       command.Typed(d.runSeedStandby),
+		"seed wait":          command.Typed(d.runSeedWait),
 		"seed export":        command.Typed(d.runSeedExport),
 		"seed edit":          command.Typed(d.runSeedEdit),
 		"seed rollback":      command.Typed(d.runSeedRollback),
@@ -256,8 +255,8 @@ func (d *Daemon) runSeedList(_ context.Context, c command.Caller, args command.S
 	if plot != "" && args.Stale {
 		return nil, command.Refuse(command.CodePlotAndStale, "{plot} lists every child of the plot and {stale} narrows the whole garden; pass one of them")
 	}
-	if args.Standby && (plot != "" || args.Stale) {
-		return nil, command.Refuse(command.CodeStandbyWithScope, "{standby} narrows the whole garden to seeds on standby; pass it without {plot} or {stale}")
+	if args.Waiting && (plot != "" || args.Stale) {
+		return nil, command.Refuse(command.CodeWaitingWithScope, "{waiting} narrows the whole garden to seeds with an open wait; pass it without {plot} or {stale}")
 	}
 	if bed != "" && plot != "" {
 		return nil, command.Refuse(command.CodeBedWithPlot, "{plot} lists every child of one plot and {bed} filters across beds; pass one of them")
@@ -266,8 +265,8 @@ func (d *Daemon) runSeedList(_ context.Context, c command.Caller, args command.S
 	switch {
 	case plot != "":
 		msg.Plot = protocol.Ptr(plot)
-	case args.Standby:
-		msg.Standby = protocol.Ptr(true)
+	case args.Waiting:
+		msg.Waiting = protocol.Ptr(true)
 	default:
 		msg.Stale = optionalTrue(args.Stale)
 		if raw := strings.TrimSpace(args.Window); raw != "" {
@@ -555,53 +554,34 @@ func (d *Daemon) runSeedWatch(c command.Caller, seed string, unwatch bool) (any,
 	return d.seedWatch(&msg)
 }
 
-func (d *Daemon) runSeedRemind(_ context.Context, c command.Caller, args command.SeedRemindArgs) (any, error) {
-	text := strings.TrimSpace(args.Message)
-	switch {
-	case args.Clear && (args.In != "" || args.At != "" || text != ""):
-		return nil, command.Refuse(command.CodeClearWithReminder, "{clear} takes no time or message")
-	case !args.Clear && (args.In == "") == (args.At == ""):
-		return nil, command.Refuse(command.CodeNeedsTime, "pass one of {in} or {at}, or {clear}")
-	case !args.Clear && text == "":
-		return nil, command.Refuse(command.CodeNeedsMessage, "{message} names what the reminder says")
-	}
-	msg := seedReminderRequest{Cmd: cmdSeedReminder, SeedID: args.Seed, In: optionalText(args.In), At: optionalText(args.At), Message: optionalText(text), Clear: optionalTrue(args.Clear)}
-	msg.SourceSessionID, msg.ProfileID = gardenScope(c)
-	if err := d.scoped(&msg, msg.Cmd); err != nil {
-		return nil, err
-	}
-	result, err := d.seedReminderRequest(&msg, d.sessionOrOwner(c.Session))
-	if err != nil {
-		return nil, gardenFailure("remind", err)
-	}
-	return result, nil
-}
-
-func (d *Daemon) runSeedStandby(_ context.Context, c command.Caller, args command.SeedStandbyArgs) (any, error) {
+func (d *Daemon) runSeedWait(_ context.Context, c command.Caller, args command.SeedWaitArgs) (any, error) {
 	note := strings.TrimSpace(args.Next)
 	switch {
-	case args.Clear && (note != "" || args.Stay || args.In != "" || args.At != ""):
-		return nil, command.Refuse(command.CodeClearWithStandby, "{clear} takes no note, time or {stay}")
+	case args.Clear && (note != "" || args.Stay || args.In != "" || args.At != "" || len(args.SeedCloses) > 0):
+		return nil, command.Refuse(command.CodeClearWithWait, "{clear} takes no note, deadline, condition or {stay}")
 	case args.In != "" && args.At != "":
 		return nil, command.Refuse(command.CodeInAndAt, "pass {in} or {at}, not both")
+	case !args.Clear && args.In == "" && args.At == "":
+		return nil, command.Refuse(command.CodeNeedsDeadline, "every wait has a deadline: pass {in} or {at}")
 	case !args.Clear && note == "":
-		return nil, command.Refuse(command.CodeNeedsNext, "{next} says what to do when mail resumes you")
+		return nil, command.Refuse(command.CodeNeedsNext, "{next} says what to do when the wait ends")
 	}
-	msg := seedStandbyRequest{Cmd: cmdSeedStandby, SeedID: args.Seed, Note: optionalText(note), In: optionalText(args.In), At: optionalText(args.At), Stay: optionalTrue(args.Stay), Clear: optionalTrue(args.Clear)}
+	msg := seedWaitRequest{Cmd: cmdSeedWait, SeedID: args.Seed, Stay: args.Stay, Clear: args.Clear,
+		WaitRequest: garden.WaitRequest{Note: note, In: args.In, At: args.At, SeedCloses: args.SeedCloses}}
 	msg.SourceSessionID, msg.ProfileID = gardenScope(c)
 	if err := d.scoped(&msg, msg.Cmd); err != nil {
 		return nil, err
 	}
-	result, closeSelf, err := d.seedStandbyRequest(&msg, d.sessionOrOwner(c.Session))
+	result, closeSelf, err := d.seedWaitRequest(&msg, d.sessionOrOwner(c.Session))
 	if err != nil {
-		return nil, gardenFailure("standby", err)
+		return nil, gardenFailure("wait", err)
 	}
 	if closeSelf == nil {
 		return result, nil
 	}
 	closed, closing, refusal := d.beginAgentClose(closeSelf)
 	if refusal != nil {
-		return nil, fmt.Errorf("%s is on standby, but the session did not close: %s", result.Seed.ID, refusal.message)
+		return nil, fmt.Errorf("%s waits, but the session did not close: %s", result.Seed.ID, refusal.message)
 	}
 	result.Close = closed
 	if protocol.Deref(closed.PendingCompact) {

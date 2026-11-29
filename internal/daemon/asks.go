@@ -670,7 +670,7 @@ func (d *Daemon) askTaker(a store.Ask) string {
 		return d.crewMemberName(key.String())
 	}
 	seedID, _ := a.To.TenderOf()
-	return fmt.Sprintf("the tender of %s, whom an answer resumes from standby", seedID)
+	return fmt.Sprintf("the tender of %s, whom an answer wakes from its wait", seedID)
 }
 
 func (d *Daemon) askerName(id protocol.SessionID) string {
@@ -743,8 +743,8 @@ func (d *Daemon) refuseReleaseWithOpenAsks(seedID, then string) error {
 }
 
 type heldAsksError struct {
-	standbySeedID string
-	asks          []store.Ask
+	waitSeedID string
+	asks       []store.Ask
 }
 
 func (e *heldAsksError) Refusal() protocol.Refusal { return protocol.RefusalWrongState }
@@ -760,11 +760,11 @@ func (e *heldAsksError) Mentioned() string {
 			asks[i] = fmt.Sprintf("%s (%q)", ask.ID, ask.Subject)
 		}
 	}
-	return fmt.Sprintf("this session has %d open ask(s) to the user: %s. A session that waits on the user stays open, so the user can find it: end your turn, and attn types the answer into this conversation. If the user told you to close and the ask is about %s, run `{attn seed standby %s --stay -m \"…\"}`, then `{attn agent close --self -m \"…\"}`",
-		len(asks), strings.Join(asks, ", "), e.standbySeedID, e.standbySeedID)
+	return fmt.Sprintf("this session has %d open ask(s) to the user: %s. A session that waits on the user stays open, so the user can find it: end your turn, and attn types the answer into this conversation. If the user told you to close and the ask is about %s, run `{attn seed wait %s -m \"…\" --in <duration> --stay}`, then `{attn agent close --self -m \"…\"}`",
+		len(asks), strings.Join(asks, ", "), e.waitSeedID, e.waitSeedID)
 }
 
-func (d *Daemon) refuseClosingStandbyWithHeldAsks(sessionID protocol.SessionID, standbySeedID string) error {
+func (d *Daemon) refuseClosingWaitWithHeldAsks(sessionID protocol.SessionID, waitSeedID string) error {
 	stored, err := d.store.Asks()
 	if err != nil {
 		return fmt.Errorf("reading the open asks of %s: %w", sessionID, err)
@@ -777,7 +777,7 @@ func (d *Daemon) refuseClosingStandbyWithHeldAsks(sessionID protocol.SessionID, 
 		}
 	}
 	if len(open) > 0 {
-		return &heldAsksError{standbySeedID: standbySeedID, asks: open}
+		return &heldAsksError{waitSeedID: waitSeedID, asks: open}
 	}
 	return nil
 }
@@ -841,20 +841,20 @@ func (d *Daemon) whyStranded(a store.Ask, closing protocol.SessionID) string {
 	if err != nil {
 		return fmt.Sprintf("attn cannot read %s: %v", seedID, err)
 	}
-	standby, err := d.seedStandby(seed)
+	wait, err := d.seedWait(seed)
 	switch {
 	case err != nil:
-		return fmt.Sprintf("attn cannot read the standby of %s: %v", seedID, err)
-	case standby == nil && seed.Tender.IsZero():
+		return fmt.Sprintf("attn cannot read the wait of %s: %v", seedID, err)
+	case wait == nil && seed.Tender.IsZero():
 		return fmt.Sprintf("nobody tends %s", seedID)
-	case standby == nil:
-		return fmt.Sprintf("the session tending %s has closed, and the seed is not on standby", seedID)
+	case wait == nil:
+		return fmt.Sprintf("the session tending %s has closed, and the seed has no open wait", seedID)
 	}
-	if chosen := d.tenderResumeSetting(seed.ProfileID); chosen != tenderResumeAny {
-		return fmt.Sprintf("%s is on standby, but garden.tender_resume=%s does not resume its tender for an answer", seedID, chosen)
+	if !d.tenderResumeOn(seed.ProfileID) {
+		return fmt.Sprintf("%s waits, but garden.tender_resume=off resumes no closed tender", seedID)
 	}
 	if blocked := d.tenderResumes.blockedReason(seed.ID); blocked != "" {
-		return fmt.Sprintf("%s is on standby, but attn cannot resume its tender: %s", seedID, blocked)
+		return fmt.Sprintf("%s waits, but attn cannot resume its tender: %s", seedID, blocked)
 	}
 	return ""
 }

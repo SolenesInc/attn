@@ -300,7 +300,7 @@ func (d *Daemon) deliverMailboxLocked(a who.Address, wake *mailboxWake) (inbox.R
 		return d.startMemberForMailLocked(a, wake, memberID, attempt, now)
 	}
 	if seedID, seed := a.TenderOf(); seed {
-		return d.resumeStandbyTenderLocked(a, seedID, wake, now)
+		return d.resumeWaitingTenderLocked(a, seedID, wake, now)
 	}
 	receipt.Detail = "queued (recipient is gone; waits for it to return)"
 	return receipt, nil
@@ -557,7 +557,7 @@ func (d *Daemon) ringSessionLocked(session protocol.SessionID, bell *doorbell, o
 			d.publishFact(FactSeedAuthorizationTyped, seedID, map[string]string{"profile_id": holder.ProfileID, "read_at": readAt})
 		}
 		if !placement.Held && len(ring.Typed) > 0 {
-			d.endStandbyOnceMailRead(ringAddresses...)
+			d.endWaitsOnReadItems(ring.Typed)
 		}
 		if !bellWaitsForPrompt {
 			bell.opening = nil
@@ -642,7 +642,7 @@ func (d *Daemon) settleInboxRing(_ context.Context, msg protocol.InboxRingSettle
 			return struct{}{}, fmt.Errorf("inbox ring %s: %w", msg.DeliveryID, err)
 		}
 		if len(msg.Ring.Typed) > 0 {
-			d.endStandbyOnceMailRead(addresses...)
+			d.endWaitsOnReadItems(msg.Ring.Typed)
 		}
 		return struct{}{}, nil
 	}

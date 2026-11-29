@@ -27,7 +27,7 @@ var jsonDaemonResults = map[string]any{
 	"callout anchors":    protocol.CalloutAnchorsResult{AppShowingProfile: true},
 	"delegate":           map[string]any{"state": "completed", "result": map[string]any{"session_id": "s-1"}},
 	"review check":       protocol.ReviewCheckResult{},
-	"seed standby":       protocol.SeedStandbyResult{},
+	"seed wait":          protocol.SeedWaitResult{},
 	"seed export":        protocol.SeedExportResult{Text: protocol.Ptr("# seed\n")},
 	"view export":        protocol.ViewExportResult{View: "x", Files: protocol.RecordString{}},
 	"session snooze":     protocol.SessionSnoozeResult{},

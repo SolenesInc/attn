@@ -31,8 +31,8 @@ pub(crate) const SHEET: &str = "asks.sheet";
 const CREW_DAEMON_ID: &str = "attn";
 const TENDER_RESUME: &str = "garden.tender_resume";
 
-/// The closed agent on standby that tends an ask's seed, and what an answer does for it.
-pub(crate) struct Standby<'a> {
+/// The closed agent that tends an ask's waiting seed, and what an answer does for it.
+pub(crate) struct Waiting<'a> {
     pub tender: &'a StandbyTender,
     pub answer: String,
     pub resumes: bool,
@@ -581,13 +581,13 @@ impl Kind {
     }
 }
 
-/// One row of the sheet's list: the ask, the agent that holds it or the closed agent on
-/// standby that its answer resumes, how the sheet names that agent, and whether its answer
+/// One row of the sheet's list: the ask, the agent that holds it or the closed waiting agent
+/// that its answer resumes, how the sheet names that agent, and whether its answer
 /// goes to the Chief because no agent would take it.
 pub(crate) struct Item<'a> {
     pub ask: &'a Ask,
     pub holder: Option<&'a Session>,
-    pub standby: Option<Standby<'a>>,
+    pub waiting: Option<Waiting<'a>>,
     pub from: String,
     pub to_chief: bool,
     pub questions: usize,
@@ -606,9 +606,9 @@ impl<'a> Lists<'a> {
     pub(crate) fn of(facts: &'a Facts, now_ms: i64) -> Lists<'a> {
         let item = |ask: &'a Ask| {
             let holder = holder(ask, facts);
-            let standby = holder
+            let waiting = holder
                 .is_none()
-                .then(|| standby_tender(ask, facts))
+                .then(|| waiting_tender(ask, facts))
                 .flatten();
             Item {
                 ask,
@@ -616,10 +616,10 @@ impl<'a> Lists<'a> {
                 from: from(
                     ask,
                     holder,
-                    standby.as_ref().map(|s| s.tender),
+                    waiting.as_ref().map(|s| s.tender),
                     &facts.harnesses,
                 ),
-                standby,
+                waiting,
                 to_chief: to_chief(ask, facts),
                 questions: questions(ask).count(),
                 snoozed_until: None,
@@ -726,19 +726,19 @@ fn to_chief(ask: &Ask, facts: &Facts) -> bool {
     stranded(ask) && crate::chief::of(facts).is_some()
 }
 
-/// The closed agent on standby that tends the ask's seed, and whether an answer resumes it:
-/// a blocked resume and the `garden.tender_resume` setting can leave the answer waiting.
-fn standby_tender<'a>(ask: &Ask, facts: &'a Facts) -> Option<Standby<'a>> {
+/// The closed agent that tends the ask's waiting seed, and whether an answer resumes it: a
+/// blocked resume and the `garden.tender_resume` setting can leave the answer waiting.
+fn waiting_tender<'a>(ask: &Ask, facts: &'a Facts) -> Option<Waiting<'a>> {
     let seed = ask.seed_id.as_ref()?;
-    let standby = facts
-        .garden
-        .of(&facts.profiles.selected)
-        .iter()
-        .find(|s| &s.id == seed)?
-        .standby
-        .as_ref()?;
-    let tender = standby.tender.as_ref()?;
-    let blocked = standby.resume_blocked.as_deref().unwrap_or_default();
+    let wait = crate::garden::model::open_wait(
+        facts
+            .garden
+            .of(&facts.profiles.selected)
+            .iter()
+            .find(|s| &s.id == seed)?,
+    )?;
+    let tender = wait.tender.as_ref()?;
+    let blocked = wait.resume_blocked.as_deref().unwrap_or_default();
     let (answer, resumes) = if !blocked.is_empty() {
         (
             format!("Resume blocked: {blocked}. Your answer waits for it."),
@@ -747,17 +747,13 @@ fn standby_tender<'a>(ask: &Ask, facts: &'a Facts) -> Option<Standby<'a>> {
     } else {
         match facts.settings.get(TENDER_RESUME).map(String::as_str) {
             Some("off") => (
-                "Seed mail does not resume it, so your answer waits for it.".into(),
-                false,
-            ),
-            Some("watches") => (
-                "Your answer waits until a reminder or pull request update resumes it.".into(),
+                "Seed mail does not resume it, so your answer waits in its seed's mailbox.".into(),
                 false,
             ),
             _ => ("Your answer resumes it.".into(), true),
         }
     };
-    Some(Standby {
+    Some(Waiting {
         tender,
         answer,
         resumes,
@@ -767,7 +763,7 @@ fn standby_tender<'a>(ask: &Ask, facts: &'a Facts) -> Option<Standby<'a>> {
 fn from(
     ask: &Ask,
     holder: Option<&Session>,
-    standby: Option<&StandbyTender>,
+    waiting: Option<&StandbyTender>,
     harnesses: &[attn_protocol::Harness],
 ) -> String {
     if holder.is_some_and(|s| s.chief_of_staff == Some(true)) {
@@ -780,9 +776,9 @@ fn from(
             None => format!("{name} (between sessions)"),
         };
     }
-    if let (None, Some(tender)) = (holder, standby) {
+    if let (None, Some(tender)) = (holder, waiting) {
         return format!(
-            "{} · on standby",
+            "{} · waiting",
             crate::desktop::agent_card::dormant_name(tender, harnesses)
         );
     }
@@ -799,7 +795,7 @@ fn next_tender_of(seed: &str, ask: &Ask) -> String {
 }
 
 /// Says where a follow-up the daemon took went: to the Chief, to the session holding the ask, to
-/// the tender on standby it resumes, or, with none of them, who it waits for.
+/// the waiting tender it resumes, or, with none of them, who it waits for.
 fn follow_up_notice(ask: &Ask, chief: bool, holder: Option<&str>, facts: &Facts) -> String {
     if chief {
         return "Follow-up sent to Chief".into();
@@ -813,14 +809,14 @@ fn follow_up_notice(ask: &Ask, chief: bool, holder: Option<&str>, facts: &Facts)
             None => "Follow-up sent".into(),
         };
     }
-    let waits_for = match (standby_tender(ask, facts), &ask.crew_member, &ask.seed_id) {
-        (Some(standby), _, _) if standby.resumes => {
-            let name = crate::desktop::agent_card::dormant_name(standby.tender, &facts.harnesses);
+    let waits_for = match (waiting_tender(ask, facts), &ask.crew_member, &ask.seed_id) {
+        (Some(waiting), _, _) if waiting.resumes => {
+            let name = crate::desktop::agent_card::dormant_name(waiting.tender, &facts.harnesses);
             return format!("Follow-up resumes {name}");
         }
-        (Some(standby), _, _) => format!(
-            "{} · on standby",
-            crate::desktop::agent_card::dormant_name(standby.tender, &facts.harnesses)
+        (Some(waiting), _, _) => format!(
+            "{} · waiting",
+            crate::desktop::agent_card::dormant_name(waiting.tender, &facts.harnesses)
         ),
         (None, Some(member), _) => format!("{}'s next session", crew_display_name(member)),
         (None, None, Some(seed)) => next_tender_of(seed, ask),

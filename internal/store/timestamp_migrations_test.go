@@ -19,6 +19,7 @@ import (
 	"github.com/victorarias/attn/internal/garden"
 	"github.com/victorarias/attn/internal/layouttree"
 	"github.com/victorarias/attn/internal/profiles"
+	"github.com/victorarias/attn/internal/who"
 )
 
 func TestTimestampedMigrationsApplyInEitherArrivalOrder(t *testing.T) {
@@ -420,7 +421,7 @@ func TestAnUpgradeMovesArmedRemindersOutOfSeedsAndBuildsWithTheGuardStillRefuse(
 	at := now.Add(time.Hour)
 	withReminder := func(id, message string) []byte {
 		t.Helper()
-		plain, err := garden.Seed{ID: id, ProfileID: profile.Manifest.ProfileID, Title: id, Status: garden.StatusPlanted}.Encode()
+		plain, err := garden.Seed{ID: id, ProfileID: profile.Manifest.ProfileID, Title: id, Status: garden.StatusGrowing, Tender: who.Session("tender-1")}.Encode()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -429,7 +430,7 @@ func TestAnUpgradeMovesArmedRemindersOutOfSeedsAndBuildsWithTheGuardStillRefuse(
 			t.Fatal(err)
 		}
 		if message != "" {
-			body["reminder"] = garden.Reminder{At: at, Message: message, SetAt: now}
+			body["reminder"] = map[string]any{"at": at, "message": message, "set_at": now}
 			body["remind_at"] = at.Unix()
 		}
 		encoded, err := json.Marshal(body)
@@ -451,11 +452,11 @@ func TestAnUpgradeMovesArmedRemindersOutOfSeedsAndBuildsWithTheGuardStillRefuse(
 	if err != nil {
 		t.Fatal(err)
 	}
-	armed, err := upgraded.SeedReminder("s-armed")
-	if err != nil || armed == nil || armed.Message != "Check the rollout" || !armed.At.Equal(at) {
-		t.Fatalf("the upgraded seed's reminder = %+v, %v; want the one it held", armed, err)
+	armed, err := upgraded.SeedWait("s-armed")
+	if err != nil || !armed.Open() || armed.Note != "Check the rollout" || !armed.Deadline.Equal(at) {
+		t.Fatalf("the upgraded seed's wait = %+v, %v; want the reminder it held as a wait", armed, err)
 	}
-	if plain, err := upgraded.SeedReminder("s-plain"); err != nil || plain != nil {
+	if plain, err := upgraded.SeedWait("s-plain"); err != nil || plain != nil {
 		t.Fatalf("the seed without a reminder holds %+v, %v", plain, err)
 	}
 	doc, found, err := upgraded.GetDocument(schema, "s-armed")

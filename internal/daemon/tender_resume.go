@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/garden"
-	seedEvents "github.com/victorarias/attn/internal/garden/events"
 	"github.com/victorarias/attn/internal/inbox"
 	"github.com/victorarias/attn/internal/prompts"
 	"github.com/victorarias/attn/internal/protocol"
@@ -29,30 +28,8 @@ const (
 
 var errTenderOutpostLost = errors.New("the tender's outpost did not answer the resume's checks")
 
-type tenderResumeSetting string
-
-const (
-	tenderResumeAny     tenderResumeSetting = "any"
-	tenderResumeWatches tenderResumeSetting = "watches"
-	tenderResumeOff     tenderResumeSetting = "off"
-)
-
-func parseTenderResumeSetting(value string) (tenderResumeSetting, error) {
-	switch setting := tenderResumeSetting(strings.ToLower(strings.TrimSpace(value))); setting {
-	case "":
-		return tenderResumeAny, nil
-	case tenderResumeAny, tenderResumeWatches, tenderResumeOff:
-		return setting, nil
-	}
-	return "", fmt.Errorf("garden.tender_resume is any, watches or off, not %q", value)
-}
-
-func (d *Daemon) tenderResumeSetting(profileID string) tenderResumeSetting {
-	setting, err := parseTenderResumeSetting(d.store.ProfileSetting(profileID, setting.GardenTenderResume.Key))
-	if err != nil {
-		return tenderResumeAny
-	}
-	return setting
+func (d *Daemon) tenderResumeOn(profileID string) bool {
+	return strings.ToLower(strings.TrimSpace(d.store.ProfileSetting(profileID, setting.GardenTenderResume.Key))) != "off"
 }
 
 type tenderResumeLedger struct {
@@ -137,8 +114,8 @@ type tenderResumeDelivery struct {
 	channel bool
 }
 
-func newTenderResume(session protocol.SessionID, seed garden.Seed, standby *garden.Standby, channel bool) *tenderResumeDelivery {
-	return &tenderResumeDelivery{session: session, seedID: seed.ID, title: seed.Title, note: standby.Note, channel: channel}
+func newTenderResume(session protocol.SessionID, seed garden.Seed, wait *store.SeedWait, channel bool) *tenderResumeDelivery {
+	return &tenderResumeDelivery{session: session, seedID: seed.ID, title: seed.Title, note: wait.Note, channel: channel}
 }
 
 func (d *Daemon) memberTenderResume(seedID string, session protocol.SessionID) (*tenderResumeDelivery, error) {
@@ -146,11 +123,11 @@ func (d *Daemon) memberTenderResume(seedID string, session protocol.SessionID) (
 	if err != nil {
 		return nil, err
 	}
-	standby, err := d.seedStandby(seed)
-	if err != nil || standby == nil {
+	wait, err := d.seedWait(seed)
+	if err != nil || wait == nil {
 		return nil, err
 	}
-	return newTenderResume(session, seed, standby, false), nil
+	return newTenderResume(session, seed, wait, false), nil
 }
 
 type tenderResumeTripwire struct{ reopensAt time.Time }
@@ -160,108 +137,54 @@ func (e tenderResumeTripwire) Error() string {
 		tenderResumeLimit, tenderResumeWindow, tenderResumeLimit, tenderResumeWindow, e.reopensAt.UTC().Format(time.RFC3339))
 }
 
-type seedMail int
-
-const (
-	seedNews seedMail = iota
-	seedAwaited
-	seedSentMail
-)
-
-func (d *Daemon) sortSeedMail(seed garden.Seed, deliveries []store.InboxDelivery) ([]seedMail, error) {
-	sorted := make([]seedMail, len(deliveries))
-	var seeds []garden.Seed
-	for i, delivery := range deliveries {
-		item := delivery.Item.Item
-		switch {
-		case watchOrReminder(item):
-			sorted[i] = seedAwaited
-		case item.Kind != inbox.SeedUpdate:
-			sorted[i] = seedSentMail
-		case item.Source == seed.ID && seedEvents.ChangeUnblocks(item.Hint):
-			sorted[i] = seedAwaited
-		case seedEvents.ChangeCloses(item.Hint):
-			if seeds == nil {
-				read, err := d.readGarden()
-				if err != nil {
-					return nil, err
-				}
-				seeds = read.seeds
-			}
-			if closedTheLastChild(seeds, seed.ID, item.Source) {
-				sorted[i] = seedAwaited
-			}
-		}
-	}
-	return sorted, nil
-}
-
-func closedTheLastChild(seeds []garden.Seed, plotID, childID string) bool {
-	child := slices.IndexFunc(seeds, func(s garden.Seed) bool { return s.ID == childID })
-	if child < 0 {
-		return false
-	}
-	parent, ok := garden.ParentOf(seeds[child])
-	return ok && parent == plotID && len(garden.OpenChildren(seeds, plotID)) == 0
-}
-
-func (d *Daemon) seedMailResumes(a who.Address, seed garden.Seed) (*store.InboxDelivery, string, error) {
-	chosen := d.tenderResumeSetting(seed.ProfileID)
-	if chosen == tenderResumeOff {
-		return nil, fmt.Sprintf("queued: %s is on standby, and garden.tender_resume=%s does not resume its tender for this mail", seed.ID, chosen), nil
-	}
+func (d *Daemon) firstUnreadWake(a who.Address, seed garden.Seed, wait store.SeedWait) (*store.InboxDelivery, error) {
 	deliveries, err := d.store.UnreadInboxDeliveries(a)
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
-	sorted, err := d.sortSeedMail(seed, deliveries)
-	if err != nil {
-		return nil, "", err
-	}
-	sent := false
 	for i, delivery := range deliveries {
 		if delivery.Item.Attempts >= inbox.MaxAttempts {
 			continue
 		}
-		if sorted[i] == seedAwaited || chosen == tenderResumeAny && sorted[i] == seedSentMail {
-			return &deliveries[i], "", nil
+		_, wakes, err := d.waitEndOf(seed, wait, delivery.Item.Item)
+		if err != nil {
+			return nil, err
 		}
-		sent = sent || sorted[i] == seedSentMail
+		if wakes {
+			return &deliveries[i], nil
+		}
 	}
-	if sent {
-		return nil, fmt.Sprintf("queued: %s is on standby, and garden.tender_resume=%s does not resume its tender for this mail", seed.ID, chosen), nil
-	}
-	return nil, fmt.Sprintf("queued: %s is on standby, and its seed updates wait in its mailbox until its tender resumes", seed.ID), nil
+	return nil, nil
 }
 
-func watchOrReminder(item inbox.Item) bool {
-	return item.Kind == inbox.Notice && (item.Hint == reminderHint || item.Hint == pullRequestWatchHint)
-}
-
-func (d *Daemon) resumeStandbyTenderLocked(a who.Address, seedID string, wake *mailboxWake, now time.Time) (inbox.Receipt, error) {
+func (d *Daemon) resumeWaitingTenderLocked(a who.Address, seedID string, wake *mailboxWake, now time.Time) (inbox.Receipt, error) {
 	receipt := inbox.Receipt{Detail: "queued (seed has no reachable tender; waits for its next tender)"}
 	seed, _, err := d.readSeed(seedID)
 	if err != nil {
 		return receipt, err
 	}
-	standby, err := d.seedStandby(seed)
+	wait, err := d.seedWait(seed)
 	if err != nil {
 		return receipt, err
 	}
 	sessionID, session := seed.Tender.Session()
-	if !session || standby == nil {
+	if !session || wait == nil {
 		return receipt, nil
 	}
-	resuming, queued, err := d.seedMailResumes(a, seed)
+	if !d.tenderResumeOn(seed.ProfileID) {
+		receipt.Detail = fmt.Sprintf("queued: %s waits, and garden.tender_resume=off resumes no closed tender", seed.ID)
+		return receipt, nil
+	}
+	resuming, err := d.firstUnreadWake(a, seed, *wait)
 	if err != nil {
 		return receipt, err
 	}
 	if resuming == nil {
-		receipt.Detail = queued
+		receipt.Detail = fmt.Sprintf("queued: nothing in %s's mailbox ends its wait, so the mail waits there until its tender wakes", seed.ID)
 		return receipt, nil
 	}
 	waitForOutpost := func() (inbox.Receipt, error) {
-		receipt.Detail = fmt.Sprintf("queued: %s is on standby, and its tender's outpost %s is unreachable; attn tries again when it is back, or in %s", seed.ID, d.outpostName(d.sessionHost(sessionID)), inbox.AttemptDelay)
+		receipt.Detail = fmt.Sprintf("queued: %s waits, and its tender's outpost %s is unreachable; attn tries again when it is back, or in %s", seed.ID, d.outpostName(d.sessionHost(sessionID)), inbox.AttemptDelay)
 		d.armMailboxWakeLocked(a, wake, inbox.AttemptDelay)
 		return receipt, nil
 	}
@@ -279,7 +202,7 @@ func (d *Daemon) resumeStandbyTenderLocked(a who.Address, seedID string, wake *m
 	}
 	bell := d.lockDoorbell(sessionID)
 	defer d.releaseDoorbell(sessionID, bell)
-	bell.opening = &inboxOpening{address: a, tenderResume: newTenderResume(sessionID, seed, standby, channel)}
+	bell.opening = &inboxOpening{address: a, tenderResume: newTenderResume(sessionID, seed, wait, channel)}
 	var outcome *seedResumeOutcome
 	var count int
 	err = d.worktreeMaintenance.ProtectFromAutomaticCleanup(context.Background(), func(protection foregroundCleanupProtection) error {
@@ -337,11 +260,11 @@ func (d *Daemon) resumeStandbyTenderLocked(a who.Address, seedID string, wake *m
 		return receipt, nil
 	}
 	d.kickInbox(a)
-	receipt.Detail = fmt.Sprintf("reopened session %s, the tender of %s on standby; the mail is delivered once it reads input", shortSessionID(outcome.SessionID), seed.ID)
+	receipt.Detail = fmt.Sprintf("reopened session %s, the waiting tender of %s; the mail is delivered once it reads input", shortSessionID(outcome.SessionID), seed.ID)
 	return receipt, nil
 }
 
-func (d *Daemon) kickStandbyTendersOn(host string) {
+func (d *Daemon) kickWaitingTendersOn(host string) {
 	addresses, err := d.store.UnreadInboxAddresses()
 	if err != nil {
 		d.logf("inbox: outpost %s back: %v", host, err)
@@ -386,8 +309,8 @@ func (d *Daemon) seedMailCause(a who.Address) string {
 func describeInboxItem(item store.InboxItem) string {
 	what := strings.TrimSpace(item.Hint)
 	switch {
-	case item.Kind == inbox.Notice && item.Hint == reminderHint:
-		what = "a reminder"
+	case item.Kind == inbox.Notice && item.Source == seedWaitDeadlineSource:
+		what = "its wait's deadline"
 	case item.Kind == inbox.PeerMessage:
 		what = "a message"
 	case item.Kind == inbox.SeedUpdate:
@@ -399,14 +322,14 @@ func describeInboxItem(item store.InboxItem) string {
 }
 
 func (d *Daemon) blockTenderResume(a who.Address, seed garden.Seed, reason string) string {
-	detail := fmt.Sprintf("queued: %s is on standby, but attn cannot resume its tender: %s", seed.ID, reason)
+	detail := fmt.Sprintf("queued: %s waits, but attn cannot resume its tender: %s", seed.ID, reason)
 	if !d.tenderResumes.block(seed.ID, reason) {
 		return detail
 	}
-	d.publishStandbyViewChanged(who.ToTenderOf(seed.ID))
+	d.publishWaitViewChanged(who.ToTenderOf(seed.ID))
 	item := d.seedMailCause(a)
 	d.logf("tender resume: seed %s blocked for %s: %s", seed.ID, item, reason)
-	body := fmt.Sprintf("attn could not resume this seed's tender for %s: %s. The mail waits in the seed's mailbox, and attn does not retry this resume by itself.", item, reason)
+	body := fmt.Sprintf("attn could not resume this seed's tender for %s: %s. The mail waits in the seed's mailbox, the wait stays open, and attn does not retry this resume by itself.", item, reason)
 	_, memberTender := seed.Tender.Member()
 	sessionTender, _ := seed.Tender.Session()
 	if _, err := d.appendSeedNote(seed.ID, body, who.Attn(), garden.NoteKindNote, nil, !memberTender, sessionTender); err != nil {
@@ -416,7 +339,7 @@ func (d *Daemon) blockTenderResume(a who.Address, seed garden.Seed, reason strin
 		Kind:       notificationKindResumeBlocked,
 		Severity:   store.NotificationCritical,
 		Title:      fmt.Sprintf("%s could not resume its tender", seed.ID),
-		Body:       fmt.Sprintf("%s %q is on standby and got %s, but attn could not resume its tender: %s", seed.ID, seed.Title, item, reason),
+		Body:       fmt.Sprintf("%s %q waits and got %s, but attn could not resume its tender: %s", seed.ID, seed.Title, item, reason),
 		Impact:     "The mail waits in the seed's mailbox until someone tends the seed.",
 		Actions:    []store.NotificationAction{{Kind: notificationActionOpenSeed, Label: "Open seed", TargetID: protocol.SessionID(seed.ID)}},
 		SourceKind: "seed",
@@ -433,7 +356,7 @@ func (d *Daemon) blockTenderResume(a who.Address, seed garden.Seed, reason strin
 
 func (d *Daemon) unblockTenderResume(seedID string) {
 	if d.tenderResumes.unblock(seedID) {
-		d.publishStandbyViewChanged(who.ToTenderOf(seedID))
+		d.publishWaitViewChanged(who.ToTenderOf(seedID))
 	}
 }
 

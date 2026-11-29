@@ -21,9 +21,8 @@ use attn_protocol::{
     SeedAuthorization, SeedAuthorizationResult, SeedAuthorizationUpdate, SeedBedAssignResult,
     SeedBedDeleteResult, SeedBedListResult, SeedBedResult, SeedBoardRow, SeedClosedAsk,
     SeedClosedCount, SeedHarvestCondition, SeedListResult, SeedNote, SeedOpenAsk, SeedPlotProgress,
-    SeedPulseResult, SeedReadyResult, SeedRelation, SeedReminder, SeedRow, SeedSearchResult,
-    SeedShowResult, SeedSimilar, SeedSinceExpired, SeedStandbyView, SeedTransitionResult,
-    SeedWatchResult,
+    SeedPulseResult, SeedReadyResult, SeedRelation, SeedRow, SeedSearchResult, SeedShowResult,
+    SeedSimilar, SeedSinceExpired, SeedTransitionResult, SeedWaitView, SeedWatchResult,
 };
 use std::collections::{BTreeMap, HashSet};
 use std::fmt::Write;
@@ -351,17 +350,11 @@ fn row_tally(row: &SeedRow) -> attn_protocol::SeedCheckTally {
     row.check_tally.clone().unwrap_or_default()
 }
 
-fn reminder_suffix(reminder: Option<&SeedReminder>) -> String {
-    reminder.map_or_else(String::new, |r| {
-        format!("  [reminder {}]", short_stamp(&r.at))
-    })
-}
-
-fn standby_suffix(standby: Option<&SeedStandbyView>, reminder: Option<&SeedReminder>) -> String {
-    let Some(standby) = standby else {
-        return reminder_suffix(reminder);
+fn wait_suffix(wait: Option<&SeedWaitView>) -> String {
+    let Some(wait) = wait.filter(|w| w.ended.is_none()) else {
+        return String::new();
     };
-    let mut waits: Vec<String> = standby
+    let mut awaited: Vec<String> = wait
         .pull_requests
         .iter()
         .map(|pr| {
@@ -375,14 +368,16 @@ fn standby_suffix(standby: Option<&SeedStandbyView>, reminder: Option<&SeedRemin
                 .to_string()
         })
         .collect();
-    if let Some(reminder) = reminder {
-        waits.push(format!("reminder {}", short_stamp(&reminder.at)));
+    awaited.extend(
+        wait.conditions
+            .iter()
+            .map(|c| format!("{} closes", c.target)),
+    );
+    let mut line = format!("waiting until {}", short_stamp(&wait.deadline));
+    if !awaited.is_empty() {
+        let _ = write!(line, ": {}", awaited.join(", "));
     }
-    let mut line = "standby".to_string();
-    if !waits.is_empty() {
-        let _ = write!(line, ": {}", waits.join(", "));
-    }
-    if let Some(blocked) = standby.resume_blocked.as_deref().filter(|b| !b.is_empty()) {
+    if let Some(blocked) = wait.resume_blocked.as_deref().filter(|b| !b.is_empty()) {
         let _ = write!(line, " · resume blocked: {blocked}");
     }
     format!("  [{line}]")
@@ -407,7 +402,7 @@ fn row_suffix(row: &SeedRow) -> String {
         bed_suffix(row.bed.as_deref()),
         plot_suffix(row.plot_progress.as_ref()),
         tally_short(&row_tally(row)),
-        standby_suffix(row.standby.as_ref(), row.reminder.as_ref())
+        wait_suffix(row.wait.as_ref())
     )
 }
 
@@ -416,7 +411,7 @@ pub struct ListView {
     pub bed: String,
     pub flat: bool,
     pub stale: bool,
-    pub standby: bool,
+    pub waiting: bool,
 }
 
 pub fn list(result: &SeedListResult, view: &ListView) -> String {
@@ -443,8 +438,8 @@ pub fn list(result: &SeedListResult, view: &ListView) -> String {
         }
         out.push_str(if view.stale {
             "none — every open seed has moved inside the window\n"
-        } else if view.standby {
-            "no seed is on standby — its tender puts one there with `attn seed standby <id> -m \"<what to do next>\"`\n"
+        } else if view.waiting {
+            "no seed waits — its tender sets a wait with `attn seed wait <id> -m \"<what to do next>\" --in <duration>`\n"
         } else {
             "the garden is empty — `attn seed plant \"what this is\"` puts something in it\n"
         });
@@ -791,13 +786,37 @@ pub fn authorization_reply(
     }
 }
 
-pub fn reminder_line(reminder: &SeedReminder) -> String {
-    format!(
-        "at {}: {}  set by {}",
-        short_stamp(&reminder.at),
-        q(&reminder.message),
-        or_dash(&actor_label(&reminder.set_by))
-    )
+pub fn wait_line(wait: &SeedWaitView) -> String {
+    let mut line = format!("until {}", short_stamp(&wait.deadline));
+    for condition in &wait.conditions {
+        let _ = write!(line, " or {} closes", condition.target);
+    }
+    let _ = write!(
+        line,
+        ": {}  set by {}",
+        q(&wait.note),
+        or_dash(&actor_label(&wait.set_by))
+    );
+    line
+}
+
+pub fn wait_end_line(wait: &SeedWaitView) -> Option<String> {
+    let ended = wait.ended.as_ref()?;
+    let mut line = format!(
+        "{} at {}",
+        ended.cause.replace('_', " "),
+        short_stamp(&ended.at)
+    );
+    if let Some(detail) = ended.detail.as_deref().filter(|d| !d.is_empty()) {
+        let _ = write!(line, " ({detail})");
+    }
+    match &ended.woke {
+        Some(woke) => {
+            let _ = write!(line, ", woke {}", or_dash(&party_label(Some(woke))));
+        }
+        None => line.push_str(", woke nobody"),
+    }
+    Some(line)
 }
 
 fn board_holder(reference: &str, name: &str) -> String {
@@ -945,18 +964,17 @@ fn header(seed: &Seed, watching: bool) -> String {
             authorization_summary(authorization)
         );
     }
-    if let Some(reminder) = &seed.reminder {
-        let _ = writeln!(rows, "reminder\t{}", reminder_line(reminder));
-    }
-    if let Some(standby) = &seed.standby {
-        let _ = writeln!(
-            rows,
-            "standby\t{}  set by {}",
-            q(&standby.note),
-            or_dash(&actor_label(&standby.set_by))
-        );
-        if let Some(blocked) = standby.resume_blocked.as_deref().filter(|b| !b.is_empty()) {
-            let _ = writeln!(rows, "resume blocked\t{blocked}");
+    if let Some(wait) = &seed.wait {
+        let _ = writeln!(rows, "wait\t{}", wait_line(wait));
+        match wait_end_line(wait) {
+            Some(ended) => {
+                let _ = writeln!(rows, "wait ended\t{ended}");
+            }
+            None => {
+                if let Some(blocked) = wait.resume_blocked.as_deref().filter(|b| !b.is_empty()) {
+                    let _ = writeln!(rows, "resume blocked\t{blocked}");
+                }
+            }
         }
     }
     if seed.ready {

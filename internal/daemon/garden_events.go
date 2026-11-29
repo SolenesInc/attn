@@ -365,7 +365,7 @@ func (r gardenEventRoles) ResolveSeedRole(seedID string, role events.Role) ([]st
 			return []string{who.Member(member.Key).Address().String()}, nil
 		}
 		sessionID, err := r.daemon.gardenTenderSession(seed)
-		if err != nil || sessionID == "" && !r.parties.onStandby(seed) {
+		if err != nil || sessionID == "" && !r.parties.waiting(seed) {
 			return nil, err
 		}
 		return []string{who.ToTenderOf(seed.ID).String()}, nil

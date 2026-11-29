@@ -348,7 +348,7 @@ without `effect`.
 
 A command's `effect` is the strongest effect any of its calls can have. `read`
 changes nothing but the caller's own read position and state that reading is
-meant to settle, as `agent inbox` ends a standby, and hands out no credential.
+meant to settle, as `agent inbox` ends a wait, and hands out no credential.
 `record` adds to the work record, replaces what the caller recorded for its own
 work, such as a seed's pulse, or speaks to the user or to an agent the caller
 works with, which may wake that agent; it deletes nothing else, closes nothing

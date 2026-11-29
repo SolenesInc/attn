@@ -422,12 +422,12 @@ fn slot(column: Column) -> usize {
     COLUMNS.iter().position(|c| *c == column).unwrap_or(0)
 }
 
-fn standby_marker(standby: &model::Standby, t: &Tokens) -> El {
+fn wait_marker(wait: &model::Wait, t: &Tokens) -> El {
     let quiet = |said: String| words(said, Type::Small, t.text_secondary);
     let line = Byline::new()
         .wrap()
-        .push(words("standby", Type::Small, t.warning))
-        .push_all(standby.pull_requests.iter().map(|pr| {
+        .push(words("waiting", Type::Small, t.warning))
+        .push_all(wait.pull_requests.iter().map(|pr| {
             let ready = pr.word == "ready";
             words(
                 format!("{} {}", pr.number, pr.word),
@@ -436,19 +436,20 @@ fn standby_marker(standby: &model::Standby, t: &Tokens) -> El {
             )
             .help(pr.title.clone())
         }))
-        .push_all(standby.reminder_words().map(quiet))
+        .push_all(wait.seeds_closing.iter().cloned().map(quiet))
+        .push_all(wait.deadline_words().map(quiet))
         .build(t);
     Stack::tight()
         .child(line)
-        .children((!standby.note.is_empty()).then(|| {
-            words(standby.note.clone(), Type::Small, t.text_secondary)
-                .help(standby.note.clone())
+        .children((!wait.note.is_empty()).then(|| {
+            words(wait.note.clone(), Type::Small, t.text_secondary)
+                .help(wait.note.clone())
                 .single_line()
                 .truncate()
         }))
-        .children(standby.blocked_words().map(|said| {
+        .children(wait.blocked_words().map(|said| {
             words(said, Type::Small, t.warning)
-                .help(standby.resume_blocked.clone())
+                .help(wait.resume_blocked.clone())
                 .single_line()
                 .truncate()
         }))
@@ -1181,7 +1182,7 @@ fn column_view(
                             },
                             ctx.now_ms,
                         ),
-                        standby: model::standby_of(seed, ctx.now_ms),
+                        wait: model::wait_of(seed, ctx.now_ms),
                         v2: ctx.v2.on,
                         attention: ctx.v2.attention_of(seed),
                         show_bed: ctx.v2.on && ctx.v2.bed == BedFilter::All,
@@ -1284,7 +1285,7 @@ fn card_look(
             },
             state.window.now_ms,
         ),
-        standby: model::standby_of(seed, state.window.now_ms),
+        wait: model::wait_of(seed, state.window.now_ms),
         v2: place.v2.on,
         attention: place.v2.attention_of(seed),
         show_bed: place.v2.on && place.v2.bed == BedFilter::All,
@@ -1320,7 +1321,7 @@ struct CardLook {
     blockers: usize,
     tender: String,
     age: String,
-    standby: Option<model::Standby>,
+    wait: Option<model::Wait>,
     v2: bool,
     attention: Attention,
     show_bed: bool,
@@ -1395,7 +1396,7 @@ fn card_face(seed: &Arc<Seed>, look: &CardLook, t: &Tokens) -> El {
             .push(head)
             .push_all(pulse)
             .push_all(readiness)
-            .push_all(look.standby.as_ref().map(|s| standby_marker(s, t)))
+            .push_all(look.wait.as_ref().map(|s| wait_marker(s, t)))
             .push(foot)
             .build(t)
     } else {
@@ -1414,7 +1415,7 @@ fn card_face(seed: &Arc<Seed>, look: &CardLook, t: &Tokens) -> El {
             .control("button", seed.title.clone())
             .standing(standing)
             .push(words(seed.title.clone(), Type::Body, t.text_primary).wrap())
-            .push_all(look.standby.as_ref().map(|s| standby_marker(s, t)))
+            .push_all(look.wait.as_ref().map(|s| wait_marker(s, t)))
             .push(facts.build(t))
             .build(t)
     };

@@ -78,19 +78,13 @@ func (c *Client) SeedAuthorization(seedID, text string, clear bool) (*protocol.S
 	return resp.SeedAuthorizationResult, nil
 }
 
-type SeedReminderOptions struct {
-	In      string
-	At      string
-	Message string
-	Clear   bool
-}
-
-type SeedStandbyOptions struct {
-	Note  string
-	In    string
-	At    string
-	Stay  bool
-	Clear bool
+type SeedWaitOptions struct {
+	Note       string
+	In         string
+	At         string
+	SeedCloses []string
+	Stay       bool
+	Clear      bool
 }
 
 type SeedTransitionOptions struct {
@@ -272,8 +266,8 @@ func (c *Client) SeedList(sessionID protocol.SessionID, stale bool, staleWindowS
 	return commandResult[protocol.SeedListResult](c, "seed ls", sessionID, args)
 }
 
-func (c *Client) SeedListStandby(sessionID protocol.SessionID) (*protocol.SeedListResult, error) {
-	return commandResult[protocol.SeedListResult](c, "seed ls", sessionID, map[string]any{"standby": true})
+func (c *Client) SeedListWaiting(sessionID protocol.SessionID) (*protocol.SeedListResult, error) {
+	return commandResult[protocol.SeedListResult](c, "seed ls", sessionID, map[string]any{"waiting": true})
 }
 
 func (c *Client) SeedShow(sessionID protocol.SessionID, seedID string) (*protocol.SeedShowResult, error) {
@@ -293,14 +287,9 @@ func (c *Client) SeedEdit(seedID, body, baseBodySHA256, note string) (*protocol.
 	return commandResult[protocol.SeedEditResult](c, "seed edit", "", args)
 }
 
-func (c *Client) SeedReminder(seedID string, opts SeedReminderOptions) (*protocol.SeedReminderResult, error) {
-	args := map[string]any{"seed": seedID, "in": opts.In, "at": opts.At, "message": opts.Message, "clear": opts.Clear}
-	return commandResult[protocol.SeedReminderResult](c, "seed remind", "", args)
-}
-
-func (c *Client) SeedStandby(seedID string, opts SeedStandbyOptions) (*protocol.SeedStandbyResult, error) {
-	args := map[string]any{"seed": seedID, "next": opts.Note, "in": opts.In, "at": opts.At, "stay": opts.Stay, "clear": opts.Clear}
-	return commandResult[protocol.SeedStandbyResult](c, "seed standby", "", args)
+func (c *Client) SeedWait(seedID string, opts SeedWaitOptions) (*protocol.SeedWaitResult, error) {
+	args := map[string]any{"seed": seedID, "next": opts.Note, "in": opts.In, "at": opts.At, "seed_closes": opts.SeedCloses, "stay": opts.Stay, "clear": opts.Clear}
+	return commandResult[protocol.SeedWaitResult](c, "seed wait", "", args)
 }
 
 func (c *Client) SeedRollback(seedID string, version *int) (*protocol.SeedRollbackResult, error) {

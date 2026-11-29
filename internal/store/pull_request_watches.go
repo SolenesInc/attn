@@ -196,8 +196,8 @@ func (s *Store) PullRequestWatchesTo(to who.Address) ([]WatchedPullRequest, erro
 	return s.watchedPullRequests(`w.address=?`, to.String())
 }
 
-func (s *Store) PullRequestWatchesToSeedsOnStandby() (map[string][]WatchedPullRequest, error) {
-	watched, err := s.watchedPullRequests(`w.address IN (SELECT 'seed:' || seed_id FROM seed_standby)`)
+func (s *Store) PullRequestWatchesToWaitingSeeds() (map[string][]WatchedPullRequest, error) {
+	watched, err := s.watchedPullRequests(`w.address IN (SELECT 'seed:' || seed_id FROM seed_waits WHERE ended = '')`)
 	if err != nil {
 		return nil, err
 	}

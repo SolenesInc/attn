@@ -15,7 +15,7 @@ import (
 type parties struct {
 	sessions map[protocol.SessionID]sessionParty
 	members  map[string]memberParty
-	standby  map[string]store.SeedStandby
+	waits    map[string]store.SeedWait
 }
 
 type sessionParty struct {
@@ -71,7 +71,7 @@ func (d *Daemon) readParties() (parties, error) {
 		out.sessions[claim.ID] = party
 	}
 	out.members = d.readMemberParties(out.sessions)
-	out.standby, err = d.store.SeedsOnStandby()
+	out.waits, err = d.store.SeedWaits()
 	return out, err
 }
 
@@ -124,12 +124,12 @@ func (p parties) claimHolds(seed garden.Seed) bool {
 	if seed.Tender.IsZero() {
 		return false
 	}
-	return p.holds(seed.Tender) || p.onStandby(seed)
+	return p.holds(seed.Tender) || p.waiting(seed)
 }
 
-func (p parties) onStandby(seed garden.Seed) bool {
-	row, found := p.standby[seed.ID]
-	return found && standbyOf(seed, &row) != nil
+func (p parties) waiting(seed garden.Seed) bool {
+	row, found := p.waits[seed.ID]
+	return found && waitOf(seed, &row) != nil
 }
 
 func (p parties) view(party who.Party) protocol.PartyView {

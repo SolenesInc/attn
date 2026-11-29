@@ -375,7 +375,7 @@ fn unasked_refusal(reply: &Reply) -> Option<String> {
     };
     match cmd {
         "unregister" => Some(format!("Could not close that session: {}", or_failed())),
-        "settle_turn" | "snooze_turn" | "standby_session" | "wake_turn" | "cancel_countdown"
+        "settle_turn" | "snooze_turn" | "wait_session" | "wake_turn" | "cancel_countdown"
         | "spawn_session" => Some(or_failed()),
         _ => None,
     }

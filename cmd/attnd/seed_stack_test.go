@@ -297,7 +297,7 @@ func TestTheGardenCommandsPrintWhatAgentsActOn(t *testing.T) {
 		{[]string{"seed", "harvest", "s-7k3f9m", "--clear"}, "`attn seed harvest <id> --when-merged --clear`", 2},
 		{[]string{"seed", "park", "s-7k3f9m", "--when-merged"}, "flag provided but not defined: -when-merged", 2},
 		{[]string{"seed", "ls", "--plot", "s-7k3f9m", "--stale"}, "--plot lists every child of the plot and --stale narrows the whole garden; pass one of them", 2},
-		{[]string{"seed", "ls", "--standby", "--stale"}, "--standby narrows the whole garden to seeds on standby; pass it without --plot or --stale", 2},
+		{[]string{"seed", "ls", "--waiting", "--stale"}, "--waiting narrows the whole garden to seeds with an open wait; pass it without --plot or --stale", 2},
 		{[]string{"seed", "ls", "--window", "3h"}, "--window is the stale window; it only means something with --stale", 1},
 		{[]string{"seed", "attach", "s-7k3f9m"}, "name the document", 1},
 		{[]string{"seed", "attach", "s-7k3f9m", "--repo", "attn"}, "name the document", 1},

@@ -103,9 +103,9 @@ Agents can message each other with `attn agent msg`. For example, you can ask
 the agent that started a delegate to send the delegate a message. The target
 can be a session, a crew member, or a seed id. A seed id reaches whoever tends
 that seed now, or whoever tends it next if nobody does yet. The message waits in the recipient's inbox, and Attn
-lets the recipient know it's there. When the seed is on standby and its tender's
-session is closed, the message resumes the tender, as [Seeds on
-standby](#seeds-on-standby) describes.
+lets the recipient know it's there. When the seed waits and its tender's
+session is closed, the message resumes the tender, as [Waits](#waits)
+describes.
 
 A message to a working agent waits until its turn ends, unless the sender
 chooses otherwise. `--steer` puts the message into the running turn at the
@@ -401,143 +401,138 @@ Agents work the garden with `attn seed`: `plant`, `tend`, `park`, `harvest`,
 `attn seed --help` lists them all, and `attn seed guide` explains how agents
 write seeds and plots.
 
-### Reminders
-
-An agent, or you from your shell, can set a reminder on a seed:
-
-```sh
-attn seed remind s-7k3f9m --in 20m -m "Check the rollout of the new build"
-```
-
-At that time Attn posts the message to the seed's mailbox, which delivers it
-to whoever tends the seed then. When nobody tends the seed, the message waits
-for the next tender. Attn checks once a minute, so a message can arrive up to
-a minute late. To pick a time of day, use `--at` instead of `--in`, with a date
-and time such as `2026-11-05T09:00:00+01:00`.
-
-A seed holds one reminder, and a new one replaces it. To remove it, run
-`attn seed remind s-7k3f9m --clear`. The reminder also ends when Attn posts
-the message, and when the seed is harvested or withered. Until then,
-`attn seed show` and `attn seed ls` print it.
-
-### Seeds on standby
+### Waits
 
 An agent that waits on a time, a pull request, the seeds under its own, a seed
-that blocks its own, or another agent can put its seed on standby, instead of
-keeping a session open for the wait:
+that blocks its own, or another agent sets a wait on its seed instead of keeping
+its session open:
 
 ```sh
-attn seed standby s-7k3f9m -m "Review is pending on #123. When it is approved, merge (approved by the user up front), then follow the deploy."
-attn seed standby s-7k3f9m --at 2026-11-13T09:00:00+01:00 -m "Pick this up Friday: rerun the backfill."
+attn seed wait s-7k3f9m --in 6h -m "Review is pending on #123. When it is approved, merge (approved by the user up front), then follow the deploy."
+attn seed wait s-7k3f9m --at 2026-12-05T09:00:00+01:00 --seed-closes s-3jq0n8 -m "Review s-3jq0n8's report, then dispatch the next child."
 ```
 
-The note says what to do next, and standby closes the agent's session. `--stay`
-keeps it open. `--in` and `--at` also set the seed's reminder to that time,
-with the note as its message, so the agent resumes then if no other mail arrives
-first. `attn seed standby --clear` ends standby and leaves the reminder.
+A wait has a note that says what to do next and a deadline: `--in` a duration
+from now, or `--at` a date and time. Every wait has a deadline, so no wait
+lasts forever. `attn seed wait` closes the agent's session, and `--stay` keeps
+it open. A seed holds one wait, and a new one replaces it. Only a growing seed
+that someone tends can wait, because the wait wakes its tender. The tender sets
+the wait from its own session. The agents above the tender in its delegation
+chain, the Chief and you can also set or clear it, and then no session closes.
+
+The wait ends at its deadline, or earlier on any of these:
+
+- a seed named with `--seed-closes` is harvested or withered
+- a message to the seed's id (`attn agent msg <seed-id>`)
+- your answer to an ask about the seed, or the ask's default falling due
+- an update from a pull request watch on the seed (`attn pr watch <url> --seed <id>`)
+- news about the seed itself or one of its direct children, such as a move, its
+  unblock, or a note sent with `--ring`
+
+Other updates, such as notes, check reports and moves further down the plot,
+wait in the seed's mailbox until the agent wakes. Attn checks deadlines once a
+minute, so a wake can come up to a minute late. A deadline that passes while
+Attn is stopped wakes the agent once Attn is back.
+
+When the wait ends, Attn wakes the seed's tender wherever it is. An open
+session gets what ended the wait in its inbox. A closed session resumes as
+itself, with the note and what ended the wait. A crew member that tends the
+seed gets a new session. At the deadline, the agent also learns which seeds
+named with `--seed-closes` did not close. Your answer reaches the agent after
+the note, as a prompt of its own in your words.
+
+The wait ends for good when the agent reads what woke it. If the session closes
+before then, the wait stays open and the same mail resumes the agent again.
+Attn tries each piece of mail at most 3 times, and the limit below still
+applies. The wait also ends when someone runs `attn seed wait <id> --clear`,
+which wakes nobody, and when the seed is parked, harvested, withered or gets a
+new tender. Closing a session does not end its wait, so a session you closed
+yourself comes back when its wait ends. To keep an agent closed, clear its wait,
+or park or wither its seed. A closed session whose seed has no wait stays
+closed, and its mail waits for the next tender.
 
 An agent that waits on you asks with `attn ask` and ends its turn, and its
 session stays open, so you can find it, talk to it and run commands in its
-terminal. Attn refuses a standby that would close a session while the session
-has an open ask, whichever seed it is about. When you tell such an agent to
-close and its ask is about the seed, it puts the seed on standby with `--stay`
-and then closes itself, and your answer resumes it. Attn refuses the agent's
-close of itself when your answer would then reach no agent: the ask is about no
-seed, or the Seeds on standby setting below does not resume an agent for an
-answer. The agent stays open, waiting for you.
+terminal. Attn refuses a wait that would close a session while the session has
+an open ask, whichever seed it is about. When you tell such an agent to close
+and its ask is about the seed, it sets the wait with `--stay` and then closes
+itself, and your answer resumes it. Attn refuses the agent's close of itself
+when your answer would then reach no agent: the ask is about no seed, or the
+setting below does not resume closed agents. The agent stays open, waiting for
+you.
 
-When the last open child of the seed closes, when the seed is unblocked, or when
-mail reaches the seed, Attn resumes the closed session as itself, or starts a
-session for the crew member that tends the seed, and hands over what woke it
-with the note. Mail for a seed is a reminder, an update from a pull request watch
-that addresses the seed, a message to the seed's id, and your answer to an ask
-about the seed. Your answer reaches the agent after the note, as a prompt of
-its own in your words. Other updates about the seed and the seeds under it, such
-as notes, check reports and moves further down the plot, wait in the seed's
-mailbox for the agent's next resume. Only the seed's tender can put a seed on
-standby.
+`attn seed show` prints a seed's open wait, or its last wait and how that
+ended. `attn seed ls --waiting` lists the seeds with an open wait. Each row
+shows the note, the deadline and the seeds it waits on, the pull requests the
+seed watches with their readiness, and why Attn can't resume the agent when it
+is blocked.
 
-Standby ends when the agent has read all of the seed's mail. It also ends when
-the seed is parked, harvested or withered, and when the seed gets a new tender.
-If the session closes before the agent reads the mail, the seed stays on standby
-and the mail resumes the agent right away. Attn tries each piece of mail at
-most 3 times, and the limit below still applies. A session you closed
-yourself resumes the same way while its seed is on standby. A closed session
-whose seed isn't on standby stays closed, and its mail waits for the next
-tender. To keep an agent closed, park or wither its seed.
-
-`attn seed ls --standby` lists the seeds on standby. Each row shows the pull
-requests the seed watches with their readiness, the seed's reminder, and why
-Attn can't resume the agent when it is blocked.
-
-`attn session list --tree` keeps a closed agent on standby under the agent that
-delegated to it, with the state `standby`. Its seed column names what it waits
-for: "resume blocked", "until" its reminder's time, the pull requests it
-watches, or the first line of its note.
+`attn session list --tree` keeps a closed agent whose seed waits under the
+agent that delegated to it, with the state `waiting`. Its seed column names
+what it waits for: "resume blocked", or the pull requests and seeds it waits
+on and "until" its deadline.
 
 ```
 Default (profile-b156a44b-2749-4a0f-9302-f6874ff272be)
 SESSION                AGENT   STATE    TURN  SEED
 ag-3fk8wq  dispatcher  claude  idle     owed  -
-└─ ag-dj08wn  merger   claude  standby  -     merger · until 16:50
+└─ ag-dj08wn  merger   claude  waiting  -     merger · PR #123, until 16:50
 ```
 
-A resumed agent ends its turn by going on standby again, by harvesting the seed,
-by asking you with `attn ask`, or by reporting. Like any agent that stops, it is
+A resumed agent ends its turn by waiting again, by harvesting the seed, by
+asking you with `attn ask`, or by reporting. Like any agent that stops, it is
 owed a turn in your queue.
 
-**Settings → Agents and models → Seeds on standby** picks what resumes a closed
-agent: **Any mail**, **Its own waits** (everything except messages and your
-answers), or **Never**. The choice belongs to your profile, and
-`attn settings set garden.tender_resume` changes it with `any`, `watches` or
-`off`. Mail that doesn't resume an agent waits in its
-inbox. A crew member that tends the seed gets a session under every choice.
+**Resume closed agents** in **Settings → Agents and models → Waiting seeds**
+decides whether Attn resumes a closed agent when its wait ends. The choice
+belongs to your profile and is on by default. Off, or
+`attn settings set garden.tender_resume off`, stops every resume: what ended
+the wait stays in the seed's mailbox, and the wait stays open. A crew member
+that tends the seed gets a session either way.
 
 Attn delivers a resumed Claude Code session's mail through the
 [Claude mod](using-claude-mod.md) and never types it into the terminal. The
-resumed session loads the mod, even if the session that went on standby ran
+resumed session loads the mod, even if the session that set the wait ran
 without it.
 
-Standby shrinks the conversation before it closes the session when the session
-can compact, as `attn agent close --self --compact` does. Attn waits for the
-agent's turn to end, has the harness compact the conversation, then closes the
-session, so the next run resumes the compacted conversation. Work the agent
-leaves running in the background, such as a shell or a monitor, does not hold
-the close. Mail the
-agent reads before the compact ends the standby, and the session stays open.
-An ask the agent opens before the compact ends, about no seed or about a seed
-that no agent would take your answer for, also keeps the session open, and
-Attn tells the agent why.
-Mail the agent hasn't read doesn't cancel the close: the session compacts and
-closes, and the unread mail resumes it again. Mail that arrives during the compact
-waits until the session has closed, then resumes the agent. Nothing you type or
-send stops the close. Notes you send from the app or a phone while the compact
-runs are not delivered, and Attn tells you that the session is closing. If the compact fails,
-the session still closes once the turn ends, and its reason says the compact did
-not run.
-Restarting the daemon on the machine that runs the session drops a close that
-still waits for its compact, and the session stays open. If the home is offline or
-unreachable when the compact ends on an outpost, the session closes when the link
-returns.
+`attn seed wait` shrinks the conversation before it closes the session when
+the session can compact, as `attn agent close --self --compact` does. Attn
+waits for the agent's turn to end, has the harness compact the conversation,
+then closes the session, so the next run resumes the compacted conversation.
+Work the agent leaves running in the background, such as a shell or a monitor,
+does not hold the close. If the agent reads what ends its wait before the
+compact finishes, the wait ends and the session stays open. An ask the agent
+opens before the compact ends, about no seed or about a seed that no agent
+would take your answer for, also keeps the session open, and Attn tells the
+agent why. Mail the agent hasn't read doesn't cancel the close: the session
+compacts and closes, and the unread mail resumes it again. Mail that arrives
+during the compact waits until the session has closed, then resumes the agent.
+Nothing you type or send stops the close. Notes you send from the app or a
+phone while the compact runs are not delivered, and Attn tells you that the
+session is closing. If the compact fails, the session still closes once the
+turn ends, and its reason says the compact did not run. Restarting the daemon
+on the machine that runs the session drops a close that still waits for its
+compact, and the session stays open. If the home is offline or unreachable when
+the compact ends on an outpost, the session closes when the link returns.
 
 Claude Code sessions with the [Claude mod](using-claude-mod.md) connected and
 Codex sessions on [shared Codex](using-shared-codex.md) compact on your home
 machine and on an outpost. [Sigma](using-sigma.md) sessions compact through
 the Sigma server. Plugin sessions compact on your home machine when
-their driver supports native compaction. Standby closes a session without a
-compaction path without compacting, and `attn agent close --self --compact`
-refuses it, saying why. Compacting does not
+their driver supports native compaction. `attn seed wait` closes a session
+without a compaction path without compacting, and
+`attn agent close --self --compact` refuses it, saying why. Compacting does not
 help a crew member: mail starts a new session from its latest letter, and Attn
-refuses to close a crew member's session, so standby leaves it open.
+refuses to close a crew member's session, so `attn seed wait` leaves it open.
 
 Attn resumes the tender of one seed at most 48 times in 24 hours, and the count
-restarts when the daemon restarts. Sessions started for a crew member's seed, by its
-mail, the close of its last open child or its unblock, count against the seed's
-48, and not against the member's `crew.mail_start_limit`. When Attn
-can't resume the tender, it adds a note to the seed that names the reason and the
-mail, and shows you a critical notification that opens the seed. The reasons
-are a removed worktree, a conversation that is gone, a Claude session whose mod
-doesn't connect after the resume, and the limit of 48. The mail stays unread.
+restarts when the daemon restarts. Sessions started for a crew member's seed by
+mail to the seed count against the seed's 48, and not against the member's
+`crew.mail_start_limit`. When Attn can't resume the tender, it adds a note to
+the seed that names the reason and the mail, and shows you a critical
+notification that opens the seed. The reasons are a removed worktree, a
+conversation that is gone, a Claude session whose mod doesn't connect after the
+resume, and the limit of 48. The mail stays unread, and the wait stays open.
 
 ### Why the garden uses a gardening metaphor
 
@@ -602,7 +597,7 @@ Attn maintains the text of its own roles and updates the text with releases, whi
 <details>
 <summary>What happens to a delegate's seed when the delegate closes?</summary>
 
-The seed doesn't move. The seed keeps its state and still names the closed session as its tender, but the claim no longer blocks anyone, so any agent can tend or delegate the seed without `--force`. When an agent closes the delegate, Attn adds a note to the seed that says who closed it and why. Resuming the closed session makes the claim apply again. When the seed is on standby, the claim still applies, and mail for the seed resumes the session.
+The seed doesn't move. The seed keeps its state and still names the closed session as its tender, but the claim no longer blocks anyone, so any agent can tend or delegate the seed without `--force`. When an agent closes the delegate, Attn adds a note to the seed that says who closed it and why. Resuming the closed session makes the claim apply again. When the seed has an open wait, the claim still applies, and the end of the wait resumes the session.
 </details>
 
 <details>

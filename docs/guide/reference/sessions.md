@@ -114,10 +114,9 @@ the desktop it was last on. When that desktop is gone, the FAQ "Where does an
 agent open when I resume it?" in [Desktop flow](desktops.md) says where it
 opens.
 
-Attn also resumes a closed session on its own when the session tends a seed that
-is on standby and the seed's wait ends: mail reaches the seed, its last open
-child closes, or it is unblocked. [Seeds on
-standby](delegation.md#seeds-on-standby) says which and when.
+Attn also resumes a closed session on its own when the session tends a seed and
+the seed's wait ends: its deadline passes, or a message, an answer or news about
+the seed comes first. [Waits](delegation.md#waits) says which and when.
 
 Attn keeps a copy of some conversations that Claude Code would delete. The FAQ
 "Which conversations does Attn keep a copy of?" says which. To keep a copy

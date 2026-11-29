@@ -144,8 +144,11 @@ var settingValidators = map[*setting.Setting]func(*Daemon, string, string) error
 		return err
 	},
 	setting.GardenTenderResume: func(d *Daemon, key, value string) error {
-		_, err := parseTenderResumeSetting(value)
-		return err
+		switch strings.ToLower(strings.TrimSpace(value)) {
+		case "", "on", "off":
+			return nil
+		}
+		return fmt.Errorf("garden.tender_resume is on or off, not %q", value)
 	},
 	setting.KeybindingsConfig: func(d *Daemon, key, value string) error {
 		return validateKeybindingsConfig(value)

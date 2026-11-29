@@ -386,7 +386,7 @@ func buildWireProjections() []projection {
 		},
 		{
 			filter: bus.Filter{FactSeedStandbyViewChanged},
-			apply:  func(d *Daemon, ev bus.Event) { d.projectStandbyViewChanged(ev.Subject) },
+			apply:  func(d *Daemon, ev bus.Event) { d.projectWaitViewChanged(ev.Subject) },
 		},
 		{
 			filter: bus.Filter{FactDelegationPreferencesChanged},

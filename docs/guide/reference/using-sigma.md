@@ -205,7 +205,7 @@ longer holds a conversation Attn has followed, Attn says so instead of offering
 a resume.
 
 An agent can compact its conversation just before it closes itself, as
-[Seeds on standby](delegation.md#seeds-on-standby) describes. Attn waits for
+[Waits](delegation.md#waits) describes. Attn waits for
 the run to end, then asks Sigma to compact the conversation. When Sigma finds
 nothing to compact, the session closes as if it had compacted.
 

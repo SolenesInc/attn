@@ -53,12 +53,12 @@ func (d *Daemon) sessionTree(ctx context.Context, c command.Caller, profileID st
 		if !inView(profile.ID) {
 			continue
 		}
-		onStandby, err := d.runSeedList(ctx, command.Caller{Profile: profile.ID}, command.SeedLsArgs{Standby: true})
+		waiting, err := d.runSeedList(ctx, command.Caller{Profile: profile.ID}, command.SeedLsArgs{Waiting: true})
 		if err != nil {
-			return nil, fmt.Errorf("read seeds on standby in profile %s: %w", profile.ID, err)
+			return nil, fmt.Errorf("read the waiting seeds in profile %s: %w", profile.ID, err)
 		}
-		for _, seed := range onStandby.(*protocol.SeedListResult).Seeds {
-			if seed.Standby != nil && seed.Standby.Tender != nil {
+		for _, seed := range waiting.(*protocol.SeedListResult).Seeds {
+			if seed.Wait != nil && seed.Wait.Tender != nil {
 				node := dormantTreeNode(profile.ID, seed, time.Now())
 				nodes = append(nodes, node)
 				byID[node.session.ID] = node
@@ -132,14 +132,14 @@ func (d *Daemon) treeSeedSlug(ctx context.Context, slugsByProfile map[string]map
 }
 
 func dormantTreeNode(profileID string, seed protocol.SeedRow, now time.Time) *sessionTreeNode {
-	tender := seed.Standby.Tender
+	tender := seed.Wait.Tender
 	return &sessionTreeNode{
 		session: protocol.Session{
 			ID: tender.SessionID, Label: tender.Label, Agent: protocol.SessionAgent(tender.Agent), ProfileID: profileID,
-			State: "standby", SeedID: protocol.Ptr(seed.ID),
+			State: "waiting", SeedID: protocol.Ptr(seed.ID),
 			DispatcherSessionID: tender.DispatcherSessionID, Dispatcher: tender.Dispatcher, ClosedDispatchers: tender.ClosedDispatchers,
 		},
-		seedSlug: seed.StepSlug + " · " + standbyWaitsFor(seed, now),
+		seedSlug: seed.StepSlug + " · " + waitsFor(seed, now),
 	}
 }
 
@@ -151,25 +151,26 @@ func closedTreeNode(closed protocol.ClosedDispatcher) *sessionTreeNode {
 	}}
 }
 
-func standbyWaitsFor(seed protocol.SeedRow, now time.Time) string {
-	standby := seed.Standby
-	if protocol.Deref(standby.ResumeBlocked) != "" {
+func waitsFor(seed protocol.SeedRow, now time.Time) string {
+	wait := seed.Wait
+	if protocol.Deref(wait.ResumeBlocked) != "" {
 		return "resume blocked"
 	}
-	if seed.Reminder != nil {
-		if at, err := time.Parse(time.RFC3339, seed.Reminder.At); err == nil {
-			return "until " + shortClock(at.Local(), now)
-		}
+	until := wait.Deadline
+	if at, err := time.Parse(time.RFC3339, wait.Deadline); err == nil {
+		until = shortClock(at.Local(), now)
 	}
-	if len(standby.PullRequests) > 0 {
-		numbers := make([]string, len(standby.PullRequests))
-		for i, pr := range standby.PullRequests {
-			numbers[i] = "PR " + pr.PRID[strings.LastIndex(pr.PRID, "#"):]
-		}
-		return strings.Join(numbers, ", ")
+	var awaited []string
+	for _, pr := range wait.PullRequests {
+		awaited = append(awaited, "PR "+pr.PRID[strings.LastIndex(pr.PRID, "#"):])
 	}
-	note, _, _ := strings.Cut(standby.Note, "\n")
-	return note
+	for _, c := range wait.Conditions {
+		awaited = append(awaited, c.Target)
+	}
+	if len(awaited) == 0 {
+		return "until " + until
+	}
+	return strings.Join(awaited, ", ") + ", until " + until
 }
 
 func shortClock(at, now time.Time) string {

@@ -25,8 +25,7 @@ const (
 	CodeBuiltIn                     = "built_in"
 	CodeClearWithPR                 = "clear_with_pr"
 	CodeClearWithReason             = "clear_with_reason"
-	CodeClearWithReminder           = "clear_with_reminder"
-	CodeClearWithStandby            = "clear_with_standby"
+	CodeClearWithWait               = "clear_with_wait"
 	CodeClearWithoutWhenMerged      = "clear_without_when_merged"
 	CodeCloseReasonRequired         = "close_reason_required"
 	CodeConflict                    = "conflict"
@@ -56,11 +55,10 @@ const (
 	CodeModelUnavailable            = "model_unavailable"
 	CodeNavOff                      = "nav_off"
 	CodeNeedsBed                    = "needs_bed"
-	CodeNeedsMessage                = "needs_message"
+	CodeNeedsDeadline               = "needs_deadline"
 	CodeNeedsNext                   = "needs_next"
 	CodeNeedsPulse                  = "needs_pulse"
 	CodeNeedsStatement              = "needs_statement"
-	CodeNeedsTime                   = "needs_time"
 	CodeNoAlternative               = "no_alternative"
 	CodeNoDocument                  = "no_document"
 	CodeNoQuestion                  = "no_question"
@@ -96,7 +94,6 @@ const (
 	CodeSessionOrCrewMemberNotFound = "session_or_crew_member_not_found"
 	CodeSinceAndSection             = "since_and_section"
 	CodeStaleExport                 = "stale_export"
-	CodeStandbyWithScope            = "standby_with_scope"
 	CodeSteerAndInterrupt           = "steer_and_interrupt"
 	CodeStepNeedsText               = "step_needs_text"
 	CodeStepTooLong                 = "step_too_long"
@@ -115,6 +112,7 @@ const (
 	CodeUnknownKey                  = "unknown_key"
 	CodeUnknownSession              = "unknown_session"
 	CodeValidation                  = "validation"
+	CodeWaitingWithScope            = "waiting_with_scope"
 	CodeWindowWithoutStale          = "window_without_stale"
 	CodeWordsAndClear               = "words_and_clear"
 	CodeWriteFailed                 = "write_failed"
@@ -127,7 +125,7 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"agent list":              {needsSession: false, anyone: true, sessionFlag: true, runsWithoutDaemon: false},
 		"agent peek":              {needsSession: false, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"session_not_found": "Pass a name or id agent_list shows, or the name of a crew member in session.", "ambiguous_session": "Pass the id of the session you mean, or more of the full id; agent_list carries full ids.", "crew_member_asleep": "Start the member with crew_start first, or message it with agent_msg, which starts it."}},
 		"agent msg":               {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, caller: "sender", fixes: map[string]string{"no_sender": "Pass {session}, or run it inside an attn session.", "steer_and_interrupt": "Pass {steer} or {interrupt}, not both.", "as_user_with_steer": "A steer cannot be the user's words. Drop {steer}, or pass {interrupt}.", "session_or_crew_member_not_found": "Pass a name or id agent_list shows, a crew member's name, or a seed id.", "ambiguous_session": "Pass the id of the session you mean, or more of the full id; agent_list carries full ids."}},
-		"agent close":             {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"no_sender": "Pass {session}, or run it inside an attn session.", "close_reason_required": "Pass {reason}: why this session is done.", "session_not_found": "Pass a name or id agent_list shows, or {self} to close yourself.", "growing_seeds_held": "Harvest, park, wither, or put each growing seed on standby, then close again."}},
+		"agent close":             {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"no_sender": "Pass {session}, or run it inside an attn session.", "close_reason_required": "Pass {reason}: why this session is done.", "session_not_found": "Pass a name or id agent_list shows, or {self} to close yourself.", "growing_seeds_held": "Harvest, park, wither, or set a wait on each growing seed, then close again."}},
 		"agent reload":            {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"no_sender": "Pass {session}, or run it inside an attn session."}},
 		"agent inbox":             {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"no_session": "Pass {session}, or run it inside an attn session.", "message_not_found": "Pass the id of a message your inbox notified you about.", "message_not_notified": "Read it after its notification lands."}},
 		"agent msg-status":        {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"no_session": "Pass {session}, or run it inside an attn session.", "message_not_found": "Pass the id agent_msg answered for a message you sent."}},
@@ -220,7 +218,7 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"seed link":               {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"seed unlink":             {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"seed ready":              {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
-		"seed ls":                 {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"window_without_stale": "Pass {window} together with {stale}, or leave it out.", "plot_and_stale": "Pass {plot} or {stale}, not both.", "standby_with_scope": "Pass {standby} alone.", "bed_with_plot": "Pass {bed} or {plot}, not both.", "bad_window": "Say the window as a duration like 72h or a number of days like 14d."}},
+		"seed ls":                 {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"window_without_stale": "Pass {window} together with {stale}, or leave it out.", "plot_and_stale": "Pass {plot} or {stale}, not both.", "waiting_with_scope": "Pass {waiting} alone.", "bed_with_plot": "Pass {bed} or {plot}, not both.", "bad_window": "Say the window as a duration like 72h or a number of days like 14d."}},
 		"seed show":               {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"since_and_section": "Pass {since} or {section}, not both.", "bad_bookmark": "Pass the bookmark number a read of the seed printed."}},
 		"seed notes":              {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"bad_bookmark": "Pass the bookmark number a read of the seed printed."}},
 		"seed prime":              {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
@@ -243,8 +241,7 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"seed check reopen":       {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"seed watch":              {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"seed unwatch":            {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
-		"seed remind":             {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"clear_with_reminder": "Pass {clear} alone.", "needs_time": "Pass one of {in} or {at}, or {clear}.", "needs_message": "Pass what the reminder says in {message}."}},
-		"seed standby":            {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"clear_with_standby": "Pass {clear} alone.", "in_and_at": "Pass {in} or {at}, not both.", "needs_next": "Pass what to do when mail resumes you in {next}."}},
+		"seed wait":               {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"clear_with_wait": "Pass {clear} alone.", "in_and_at": "Pass {in} or {at}, not both.", "needs_deadline": "Pass the deadline in {in} or {at}.", "needs_next": "Pass what to do when the wait ends in {next}."}},
 		"seed export":             {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"seed edit":               {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_exported": "Export the seed, edit the file, and pass its whole text as {body}.", "not_stamped": "Pass the exported text whole as {body}, its first stamp line included.", "other_seed": "Export the seed you name in {seed}, reapply your change to that export, and pass it as {body}.", "invalid_body": "Keep text below the stamp line, within the body size limit."}},
 		"seed rollback":           {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
@@ -836,7 +833,7 @@ type SeedLsArgs struct {
 	Plot    string `json:"plot,omitempty"`
 	Stale   bool   `json:"stale,omitempty"`
 	Window  string `json:"window,omitempty"`
-	Standby bool   `json:"standby,omitempty"`
+	Waiting bool   `json:"waiting,omitempty"`
 	Bed     string `json:"bed,omitempty"`
 	Flat    bool   `json:"flat,omitempty"`
 }
@@ -981,21 +978,14 @@ type SeedUnwatchArgs struct {
 	Seed string `json:"seed,omitempty"`
 }
 
-type SeedRemindArgs struct {
-	Seed    string `json:"seed,omitempty"`
-	In      string `json:"in,omitempty"`
-	At      string `json:"at,omitempty"`
-	Message string `json:"message,omitempty"`
-	Clear   bool   `json:"clear,omitempty"`
-}
-
-type SeedStandbyArgs struct {
-	Seed  string `json:"seed,omitempty"`
-	Next  string `json:"next,omitempty"`
-	In    string `json:"in,omitempty"`
-	At    string `json:"at,omitempty"`
-	Stay  bool   `json:"stay,omitempty"`
-	Clear bool   `json:"clear,omitempty"`
+type SeedWaitArgs struct {
+	Seed       string   `json:"seed,omitempty"`
+	Next       string   `json:"next,omitempty"`
+	In         string   `json:"in,omitempty"`
+	At         string   `json:"at,omitempty"`
+	SeedCloses []string `json:"seed_closes,omitempty"`
+	Stay       bool     `json:"stay,omitempty"`
+	Clear      bool     `json:"clear,omitempty"`
 }
 
 type SeedExportArgs struct {

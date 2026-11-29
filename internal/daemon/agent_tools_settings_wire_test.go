@@ -35,7 +35,7 @@ func TestASettingsCallerReadsAndChangesNothingOfAnotherProfile(t *testing.T) {
 	app := w.App()
 	setSetting(t, app, "agent_tools_enabled", "true")
 	const key = "garden.tender_resume"
-	if _, err := w.Client().SetSetting(client.SettingsCaller{Profile: "Default"}, key, "watches"); err != nil {
+	if _, err := w.Client().SetSetting(client.SettingsCaller{Profile: "Default"}, key, "on"); err != nil {
 		t.Fatal(err)
 	}
 	sideApp := w.AppOn(createProfile(app, "Side").ID)
@@ -76,7 +76,7 @@ func TestASettingsCallerReadsAndChangesNothingOfAnotherProfile(t *testing.T) {
 		}
 	}
 	defaults, err := w.Client().Settings(client.SettingsCaller{Profile: "Default"}, key, false)
-	if err != nil || protocol.Deref(defaults.Entries[0].Value) != "watches" {
-		t.Fatalf("Side's calls changed Default's %s: %+v, %v, want watches", key, defaults, err)
+	if err != nil || protocol.Deref(defaults.Entries[0].Value) != "on" {
+		t.Fatalf("Side's calls changed Default's %s: %+v, %v, want on", key, defaults, err)
 	}
 }

@@ -10,8 +10,7 @@ const (
 	cmdSeedShow     = "seed_show"
 	cmdSeedEdit     = "seed_edit"
 	cmdSeedRollback = "seed_rollback"
-	cmdSeedReminder = "seed_reminder"
-	cmdSeedStandby  = "seed_standby"
+	cmdSeedWait     = "seed_wait"
 	cmdSeedNotes    = "seed_notes"
 	cmdSeedWatch    = "seed_watch"
 	cmdSeedLink     = "seed_link"
@@ -62,7 +61,7 @@ type seedListRequest struct {
 	SourceSessionID    *protocol.SessionID `json:"source_session_id,omitempty"`
 	Stale              *bool               `json:"stale,omitempty"`
 	StaleWindowSeconds *int                `json:"stale_window_seconds,omitempty"`
-	Standby            *bool               `json:"standby,omitempty"`
+	Waiting            *bool               `json:"waiting,omitempty"`
 }
 
 type seedSearchRequest struct {
@@ -97,29 +96,6 @@ type seedRollbackRequest struct {
 	SeedID          string              `json:"seed_id"`
 	SourceSessionID *protocol.SessionID `json:"source_session_id,omitempty"`
 	Version         *int                `json:"version,omitempty"`
-}
-
-type seedReminderRequest struct {
-	At              *string             `json:"at,omitempty"`
-	Clear           *bool               `json:"clear,omitempty"`
-	Cmd             string              `json:"cmd"`
-	In              *string             `json:"in,omitempty"`
-	Message         *string             `json:"message,omitempty"`
-	ProfileID       *string             `json:"profile_id,omitempty"`
-	SeedID          string              `json:"seed_id"`
-	SourceSessionID *protocol.SessionID `json:"source_session_id,omitempty"`
-}
-
-type seedStandbyRequest struct {
-	At              *string             `json:"at,omitempty"`
-	Clear           *bool               `json:"clear,omitempty"`
-	Cmd             string              `json:"cmd"`
-	In              *string             `json:"in,omitempty"`
-	Note            *string             `json:"note,omitempty"`
-	ProfileID       *string             `json:"profile_id,omitempty"`
-	SeedID          string              `json:"seed_id"`
-	SourceSessionID *protocol.SessionID `json:"source_session_id,omitempty"`
-	Stay            *bool               `json:"stay,omitempty"`
 }
 
 type seedNotesRequest struct {

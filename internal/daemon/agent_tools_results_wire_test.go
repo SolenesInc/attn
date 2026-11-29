@@ -75,8 +75,7 @@ func TestEverySeedCommandReturnsToAScriptWhatItsCLIPrints(t *testing.T) {
 	call("seed_check_restore", map[string]any{"seed": x, "id": "C1"})
 	call("seed_watch", map[string]any{"seed": y})
 	call("seed_unwatch", map[string]any{"seed": y})
-	call("seed_remind", map[string]any{"seed": x, "in": "1h", "message": "Check CI"})
-	call("seed_standby", map[string]any{"seed": x, "in": "1h", "next": "Read the CI result.", "stay": true})
+	call("seed_wait", map[string]any{"seed": x, "in": "1h", "next": "Read the CI result.", "stay": true})
 	call("seed_authorization", map[string]any{"seed": x, "words": "Ask before pushing."})
 
 	var exported struct {
@@ -127,9 +126,9 @@ return refused`)
 		}
 	}
 	seed := plantForTools(t, w)
-	standby := agent.mustCall(t, "seed_standby", map[string]any{"seed": seed, "in": "1h"})
-	if text := resultText(standby); !standby.IsError || text != "needs_next: next says what to do when mail resumes you\nFix: Pass what to do when mail resumes you in next." {
-		t.Errorf("seed_standby without next answered %q, want the handler's needs_next refusal naming the arg next, with the catalog's fix", text)
+	wait := agent.mustCall(t, "seed_wait", map[string]any{"seed": seed, "in": "1h"})
+	if text := resultText(wait); !wait.IsError || text != "needs_next: next says what to do when the wait ends\nFix: Pass what to do when the wait ends in next." {
+		t.Errorf("seed_wait without next answered %q, want the handler's needs_next refusal naming the arg next, with the catalog's fix", text)
 	}
 
 	unknown := agent.mustCall(t, "seed_show", map[string]any{"seed": "s-zzzzzz"})
@@ -248,15 +247,15 @@ func TestARefusalNamesTheToolToAToolCallerAndTheCommandToTheCLI(t *testing.T) {
 	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(session))}
 	seed := plantForTools(t, w)
 
-	refused := agent.mustCall(t, "seed_standby", map[string]any{"seed": seed, "next": "Resume the rollout.", "stay": true})
-	want := "not_tender: seed standby: only " + seed + "'s tender can put it on standby, from its own session; tend it first: `seed_tend({seed: \"" + seed + "\"})`"
+	refused := agent.mustCall(t, "seed_wait", map[string]any{"seed": seed, "next": "Resume the rollout.", "in": "1h", "stay": true})
+	want := "wrong_state: seed wait: nobody tends " + seed + ", so nobody could wake when its wait ends; tend it first: `seed_tend({seed: \"" + seed + "\"})`"
 	if text := resultText(refused); !refused.IsError || text != want {
-		t.Errorf("seed_standby on a seed nobody tends answered\n%q\nwant\n%q", text, want)
+		t.Errorf("seed_wait on a seed nobody tends answered\n%q\nwant\n%q", text, want)
 	}
 
-	err := w.Client().RunCommand("seed standby", protocol.SessionID(session), map[string]any{"seed": seed, "next": "Resume the rollout.", "stay": true}, &struct{}{})
-	cli := "only " + seed + "'s tender can put it on standby, from its own session; tend it first: attn seed tend " + seed
+	err := w.Client().RunCommand("seed wait", protocol.SessionID(session), map[string]any{"seed": seed, "next": "Resume the rollout.", "in": "1h", "stay": true}, &struct{}{})
+	cli := "nobody tends " + seed + ", so nobody could wake when its wait ends; tend it first: attn seed tend " + seed
 	if err == nil || !strings.HasSuffix(err.Error(), cli) {
-		t.Errorf("seed standby through run_command answered %v, want it to end with %q", err, cli)
+		t.Errorf("seed wait through run_command answered %v, want it to end with %q", err, cli)
 	}
 }

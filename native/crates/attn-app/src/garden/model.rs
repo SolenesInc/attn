@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use attn_protocol::{Seed, SeedCheck, SeedCheckTally, Session};
+use attn_protocol::{Seed, SeedCheck, SeedCheckTally, SeedWaitView, Session};
 
 /// The garden's seeds by id, with each plot's children, each seed's inbound relations and how
 /// many open seeds block it. A plot whose crown the push left out leaves its children as roots.
@@ -313,18 +313,19 @@ pub(crate) fn pull_request_ref(id: &str) -> (String, String) {
     (pull_request, number)
 }
 
-/// What a seed on standby waits on, as its marker shows it: the note, each watched pull
-/// request by its number and the word for where it stands, when the reminder rings, and why
-/// the agent cannot resume.
+/// What a seed's open wait waits on, as its marker shows it: the note, each watched pull
+/// request by its number and the word for where it stands, each seed whose closing ends it,
+/// when its deadline comes, and why the agent cannot resume.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct Standby {
+pub(crate) struct Wait {
     pub(crate) note: String,
     pub(crate) pull_requests: Vec<WatchedPullRequest>,
-    pub(crate) reminder_at: String,
+    pub(crate) seeds_closing: Vec<String>,
+    pub(crate) deadline: String,
     pub(crate) resume_blocked: String,
 }
 
-/// A pull request a standby seed watches: its number, the word for where it stands, and its
+/// A pull request a waiting seed watches: its number, the word for where it stands, and its
 /// name with the repository.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct WatchedPullRequest {
@@ -333,11 +334,16 @@ pub(crate) struct WatchedPullRequest {
     pub(crate) title: String,
 }
 
-pub(crate) fn standby_of(seed: &Seed, now_ms: i64) -> Option<Standby> {
-    let standby = seed.standby.as_ref()?;
-    Some(Standby {
-        note: standby.note.clone(),
-        pull_requests: standby
+/// The seed's wait while it is open; an ended wait is not a waiting seed.
+pub(crate) fn open_wait(seed: &Seed) -> Option<&SeedWaitView> {
+    seed.wait.as_ref().filter(|wait| wait.ended.is_none())
+}
+
+pub(crate) fn wait_of(seed: &Seed, now_ms: i64) -> Option<Wait> {
+    let wait = open_wait(seed)?;
+    Some(Wait {
+        note: wait.note.clone(),
+        pull_requests: wait
             .pull_requests
             .iter()
             .map(|pr| {
@@ -354,26 +360,29 @@ pub(crate) fn standby_of(seed: &Seed, now_ms: i64) -> Option<Standby> {
                 }
             })
             .collect(),
-        reminder_at: crate::sidebar::queue::wake_time_short(
-            seed.reminder.as_ref().map(|r| r.at.as_str()),
-            now_ms,
-        ),
-        resume_blocked: standby.resume_blocked.clone().unwrap_or_default(),
+        seeds_closing: wait
+            .conditions
+            .iter()
+            .filter(|c| c.kind == "seed_closes")
+            .map(|c| format!("{} closes", c.target))
+            .collect(),
+        deadline: crate::sidebar::queue::wake_time_short(Some(wait.deadline.as_str()), now_ms),
+        resume_blocked: wait.resume_blocked.clone().unwrap_or_default(),
     })
 }
 
-impl Standby {
+impl Wait {
     /// The marker's one word, and whether the agent cannot resume.
     pub(crate) fn word(&self) -> &'static str {
         if self.resume_blocked.is_empty() {
-            "standby"
+            "waiting"
         } else {
-            "standby · resume blocked"
+            "waiting · resume blocked"
         }
     }
 
-    pub(crate) fn reminder_words(&self) -> Option<String> {
-        (!self.reminder_at.is_empty()).then(|| format!("reminder {}", self.reminder_at))
+    pub(crate) fn deadline_words(&self) -> Option<String> {
+        (!self.deadline.is_empty()).then(|| format!("until {}", self.deadline))
     }
 
     pub(crate) fn blocked_words(&self) -> Option<String> {
@@ -381,29 +390,26 @@ impl Standby {
             .then(|| format!("resume blocked: {}", self.resume_blocked))
     }
 
-    /// What the seed waits on in a few words: a blocked resume, the reminder, the pull
-    /// requests, or else the note's first line.
+    /// What the seed waits on in a few words: a blocked resume, the pull requests and seeds
+    /// whose closing ends it, the note's first line, or else its deadline.
     pub(crate) fn waits(&self) -> String {
         if !self.resume_blocked.is_empty() {
             return "resume blocked".into();
         }
-        if !self.reminder_at.is_empty() {
-            return format!("until {}", self.reminder_at);
+        let conditions: Vec<String> = self
+            .pull_requests
+            .iter()
+            .map(|pr| format!("PR {}", pr.number))
+            .chain(self.seeds_closing.iter().cloned())
+            .collect();
+        if !conditions.is_empty() {
+            return conditions.join(", ");
         }
-        if !self.pull_requests.is_empty() {
-            return self
-                .pull_requests
-                .iter()
-                .map(|pr| format!("PR {}", pr.number))
-                .collect::<Vec<_>>()
-                .join(", ");
+        let note = self.note.lines().next().unwrap_or_default().trim();
+        if !note.is_empty() {
+            return note.to_owned();
         }
-        self.note
-            .lines()
-            .next()
-            .unwrap_or_default()
-            .trim()
-            .to_owned()
+        self.deadline_words().unwrap_or_default()
     }
 
     /// Everything the marker stands for, one line each, for its tooltip.
@@ -412,7 +418,8 @@ impl Standby {
             .then(|| self.note.clone())
             .into_iter()
             .chain(self.pull_requests.iter().map(|pr| pr.title.clone()))
-            .chain(self.reminder_words())
+            .chain(self.seeds_closing.iter().cloned())
+            .chain(self.deadline_words())
             .chain(self.blocked_words())
             .collect::<Vec<_>>()
             .join("\n")

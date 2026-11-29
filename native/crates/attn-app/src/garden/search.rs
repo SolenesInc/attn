@@ -2,7 +2,7 @@ use attn_protocol::Seed;
 
 /// Values `is:` accepts. Anything else is named back at the reader.
 pub(crate) const IS_VALUES: [&str; 7] = [
-    "open", "closed", "any", "ready", "blocked", "parked", "standby",
+    "open", "closed", "any", "ready", "blocked", "parked", "waiting",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -126,7 +126,7 @@ pub(crate) fn satisfies_lens(seed: &Seed, is: &[&str], lookups: &impl Lookups) -
         "ready" => seed.ready && !closed,
         "blocked" => !closed && lookups.blockers_of(seed) > 0,
         "parked" => seed.status == "parked",
-        "standby" => seed.standby.is_some() && !closed,
+        "waiting" => super::model::open_wait(seed).is_some() && !closed,
         _ => false,
     })
 }

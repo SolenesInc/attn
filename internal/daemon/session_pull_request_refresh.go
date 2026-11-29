@@ -602,7 +602,7 @@ func (d *Daemon) endPullRequestWatches(
 		for _, delivery := range deliveries {
 			d.deliverPullRequestMailbox(delivery)
 		}
-		d.publishStandbyViewChanged(watch.To)
+		d.publishWaitViewChanged(watch.To)
 		changed = append(changed, string(watch.SessionID))
 		if holder := d.inboxHolder(watch.To); holder != nil && holder.ID != watch.SessionID {
 			changed = append(changed, string(holder.ID))
@@ -671,7 +671,7 @@ func (d *Daemon) processPullRequestWatches(
 			d.schedulePullRequestSettle(watch, *transition.Evaluation.SettlingUntil, now)
 		}
 		if projectionChanged {
-			d.publishStandbyViewChanged(watch.To)
+			d.publishWaitViewChanged(watch.To)
 			changed = append(changed, string(watch.SessionID))
 			if holder := d.inboxHolder(watch.To); holder != nil && holder.ID != watch.SessionID {
 				changed = append(changed, string(holder.ID))

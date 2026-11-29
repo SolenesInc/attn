@@ -56,7 +56,7 @@ func TestEveryTextAttnTypesToASessionWithToolsWritesItsCommandsAsCalls(t *testin
 		"session/peer-message-steer":          prompts.RenderText("session", "peer-message-steer", peer),
 		"session/peer-message-interrupt":      prompts.RenderText("session", "peer-message-interrupt", peer),
 		"session/tender-resume":               prompts.RenderText("session", "tender-resume", seedValues(prompts.Values{"note": "Merge once approved."})),
-		"session/standby-request":             prompts.RenderText("session", "standby-request", prompts.Values{"until": "2026-11-26T09:00:00+01:00", "agent_tools": "true"}),
+		"session/wait-request":                prompts.RenderText("session", "wait-request", prompts.Values{"until": "2026-11-26T09:00:00+01:00", "agent_tools": "true"}),
 		"delegation/authorization-update":     prompts.RenderText("delegation", "authorization-update", seedValues(prompts.Values{"authorization": "Push to main.", "previous": "Ask first."})),
 		"delegation/authorization-cleared":    prompts.RenderText("delegation", "authorization-cleared", seedValues(prompts.Values{"previous": "Push to main."})),
 		"an automation's opening":             prompts.RenderText("automation", "opening", seedValues(prompts.Values{"brief": "Review the queue change.", "input_path": "/tmp/input", "check_ids": "C1", "local_review": "false", "has_target": "false"})),
@@ -236,8 +236,8 @@ func TestOnlyASessionLaunchedWithTheToolsIsToldToCallThem(t *testing.T) {
 			})
 			texts["the bell in the inbox"] = inboxContents(readInbox(t, cli, tender.id, 0).Items)
 			tender.reply("Read it. <!-- attn:state=waiting_input -->")
-			typed("a standby request", func() {
-				app.Send(protocol.StandbySessionMessage{Cmd: protocol.CmdStandbySession, SessionID: protocol.SessionID(tender.id), Until: time.Now().Add(2 * time.Hour)})
+			typed("a wait request", func() {
+				app.Send(protocol.WaitSessionMessage{Cmd: protocol.CmdWaitSession, SessionID: protocol.SessionID(tender.id), Until: time.Now().Add(2 * time.Hour)})
 			})
 			tender.reply("Not yet. <!-- attn:state=waiting_input -->")
 			typed("an authorization change", func() {

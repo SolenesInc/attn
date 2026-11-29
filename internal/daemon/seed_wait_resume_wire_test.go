@@ -15,37 +15,15 @@ import (
 	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/claudemod"
 	"github.com/victorarias/attn/internal/client"
-	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/garden"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sessionmonitor"
-	"github.com/victorarias/attn/internal/store"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-const standbyNote = "On approval: merge the pull request."
-
-func standbyAs(t *testing.T, cli *client.Client, delegated *protocol.DelegateResult, closes bool) (*protocol.SeedStandbyResult, error) {
-	t.Helper()
-	return cli.WithGardenProfile(protocol.Deref(delegated.ProfileID), delegated.SessionID).
-		SeedStandby(delegated.SeedID, client.SeedStandbyOptions{Note: standbyNote, Stay: !closes})
-}
-
-func awaitStandbyEnded(t *testing.T, app *testworld.Peer, mark int, seed string) {
-	t.Helper()
-	testworld.AwaitSince(app, mark, protocol.EventGardenSeedsChanged, func(m protocol.GardenSeedsChangedMessage) bool {
-		for _, s := range m.Seeds {
-			if s.ID == seed && s.Standby == nil {
-				return true
-			}
-		}
-		return false
-	})
-}
-
-func TestSeedMailReopensACodexTenderOnStandbyAsItselfWithItsNote(t *testing.T) {
+func TestSeedMailReopensAWaitingCodexTenderAsItselfWithItsNote(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
 	registerSessions(t, w, cli, "sender")
@@ -54,12 +32,12 @@ func TestSeedMailReopensACodexTenderOnStandbyAsItselfWithItsNote(t *testing.T) {
 	session, seed := delegated.SessionID, delegated.SeedID
 	first := w.Launched(string(session))
 	first.Prompted()
-	set, err := standbyAs(t, cli, delegated, true)
+	set, err := waitAs(t, cli, delegated, true)
 	if err != nil {
-		t.Fatalf("seed standby: %v", err)
+		t.Fatalf("seed wait: %v", err)
 	}
-	if set.Seed.Standby == nil || set.Seed.Standby.Note != standbyNote {
-		t.Fatalf("seed standby = %+v, want the seed on standby with its note", set)
+	if set.Seed.Wait == nil || set.Seed.Wait.Note != waitNote {
+		t.Fatalf("seed wait = %+v, want the seed waiting with its note", set)
 	}
 	endsTurnAndCloses(t, w, set, first)
 
@@ -70,13 +48,13 @@ func TestSeedMailReopensACodexTenderOnStandbyAsItselfWithItsNote(t *testing.T) {
 		t.Fatalf("the wake ran %s %q, want it resuming conversation %s", relaunched.Harness, relaunched.Argv, first.ConversationID)
 	}
 	got := relaunched.DeliveredPrompt()
-	if !strings.Contains(got, standbyNote) || !strings.Contains(got, seed) {
-		t.Fatalf("the woken tender received %q, want the standby note of %s", got, seed)
+	if !strings.Contains(got, waitNote) || !strings.Contains(got, seed) {
+		t.Fatalf("the woken tender received %q, want the wait note of %s", got, seed)
 	}
 	if mail := seedMail(t, cli, string(session), seed); len(mail) != 1 || mail[0].Content != "the pull request is approved" {
 		t.Fatalf("the woken tender's seed mailbox holds %+v, want the message", mail)
 	}
-	awaitStandbyEnded(t, app, mark, seed)
+	awaitWaitEnded(t, app, mark, seed)
 	if reopened := showSession(t, cli, string(session)); protocol.Deref(reopened.ClosedAt) != "" {
 		t.Errorf("the ledger still shows %s closed after the wake", session)
 	}
@@ -91,15 +69,15 @@ func TestATenderClosedBeforeReadingItsSeedMailIsResumedAgainForIt(t *testing.T) 
 	session, seed := delegated.SessionID, delegated.SeedID
 	first := w.Launched(string(session))
 	first.Prompted()
-	onStandbyAndClosed(t, w, cli, delegated, first)
+	waitingAndClosed(t, w, cli, delegated, first)
 
 	sendAgentMessage(t, cli, "sender", seed, "the pull request is approved")
 	woken := w.Launched(string(session))
-	if got := woken.DeliveredPrompt(); !strings.Contains(got, standbyNote) {
-		t.Fatalf("the woken tender received %q, want the standby note", got)
+	if got := woken.DeliveredPrompt(); !strings.Contains(got, waitNote) {
+		t.Fatalf("the woken tender received %q, want the wait note", got)
 	}
-	if shown := lifeShow(t, cli, seed); shown.Seed.Standby == nil {
-		t.Fatalf("%s left standby once its mail rang, before the tender read it", seed)
+	if shown := lifeShow(t, cli, seed); !waitOpen(shown.Seed) {
+		t.Fatalf("%s ended its wait once its mail rang, before the tender read it", seed)
 	}
 
 	closePane(app, sessionPane{session: string(session)})
@@ -108,15 +86,15 @@ func TestATenderClosedBeforeReadingItsSeedMailIsResumedAgainForIt(t *testing.T) 
 	if !again.Resumed || again.ConversationID != first.ConversationID {
 		t.Fatalf("after the close the tender ran %s %q, want it resuming conversation %s", again.Harness, again.Argv, first.ConversationID)
 	}
-	if got := again.DeliveredPrompt(); !strings.Contains(got, standbyNote) {
-		t.Fatalf("the tender woken again received %q, want the standby note", got)
+	if got := again.DeliveredPrompt(); !strings.Contains(got, waitNote) {
+		t.Fatalf("the tender woken again received %q, want the wait note", got)
 	}
 
 	mark := len(app.Log())
 	if mail := seedMail(t, cli, string(session), seed); len(mail) != 1 || mail[0].Content != "the pull request is approved" {
 		t.Fatalf("the tender woken again reads %+v, want the unread message", mail)
 	}
-	awaitStandbyEnded(t, app, mark, seed)
+	awaitWaitEnded(t, app, mark, seed)
 }
 
 func TestATenderResumedBeforeItsCloseReleasedTheConversationKeepsItUnarchived(t *testing.T) {
@@ -130,7 +108,7 @@ func TestATenderResumedBeforeItsCloseReleasedTheConversationKeepsItUnarchived(t 
 	first.Prompted()
 	releasing := w.PauseAt(pausepoint.SessionCloseReleasing)
 	released := w.PauseAt(pausepoint.SessionCloseReleased)
-	onStandbyAndClosed(t, w, cli, delegated, first)
+	waitingAndClosed(t, w, cli, delegated, first)
 	releasing.Await()
 
 	sendAgentMessage(t, cli, "sender", seed, "the pull request is approved")
@@ -138,8 +116,8 @@ func TestATenderResumedBeforeItsCloseReleasedTheConversationKeepsItUnarchived(t 
 	if !woken.Resumed || woken.ConversationID != first.ConversationID {
 		t.Fatalf("the wake ran %s %q, want it resuming conversation %s", woken.Harness, woken.Argv, first.ConversationID)
 	}
-	if got := woken.DeliveredPrompt(); !strings.Contains(got, standbyNote) {
-		t.Fatalf("the woken tender received %q, want the standby note", got)
+	if got := woken.DeliveredPrompt(); !strings.Contains(got, waitNote) {
+		t.Fatalf("the woken tender received %q, want the wait note", got)
 	}
 	releasing.Release()
 	released.Await()
@@ -160,8 +138,8 @@ func TestAResumedCodexTenderGetsItsMailOnlyOnceItHasBooted(t *testing.T) {
 	first.Prompted()
 	first.Reply("Opened the pull request. Should I wait for its review? <!-- attn:state=waiting_input -->")
 	closing := testworld.AwaitSession(app, string(session), func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
-	if _, err := standbyAs(t, cli, delegated, true); err != nil {
-		t.Fatalf("seed standby: %v", err)
+	if _, err := waitAs(t, cli, delegated, true); err != nil {
+		t.Fatalf("seed wait: %v", err)
 	}
 
 	boot := w.HoldNextBoot()
@@ -173,16 +151,16 @@ func TestAResumedCodexTenderGetsItsMailOnlyOnceItHasBooted(t *testing.T) {
 	}
 	boot.Release()
 	relaunched := w.Launched(string(session))
-	if got := relaunched.DeliveredPrompt(); !strings.Contains(got, standbyNote) {
-		t.Fatalf("the woken Codex took %q, want the standby note once it booted", got)
+	if got := relaunched.DeliveredPrompt(); !strings.Contains(got, waitNote) {
+		t.Fatalf("the woken Codex took %q, want the wait note once it booted", got)
 	}
 	seedMail(t, cli, string(session), seed)
-	awaitStandbyEnded(t, app, mark, seed)
+	awaitWaitEnded(t, app, mark, seed)
 	relaunched.Reply("Reading it. <!-- attn:state=idle -->")
 	nothingElsePrompted(t, app, relaunched, string(session))
 }
 
-func TestOnlySeedMailForASeedOnStandbyReopensAClosedTender(t *testing.T) {
+func TestOnlyAWakeForAWaitingSeedReopensAClosedTender(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
 	registerSessions(t, w, cli, "sender")
@@ -190,32 +168,32 @@ func TestOnlySeedMailForASeedOnStandbyReopensAClosedTender(t *testing.T) {
 	idle := seedResumeDelegate(t, w, fakeagent.Codex, "idle")
 	w.Launched(string(idle.SessionID)).Prompted()
 	closePane(app, sessionPane{session: string(idle.SessionID)})
-	if sent := sendAgentMessage(t, cli, "sender", idle.SeedID, "for a seed that is not on standby"); sent.Status != protocol.AgentMsgStatusQueued {
-		t.Fatalf("mail for a closed tender whose seed is not on standby = %+v, want it queued", sent)
+	if sent := sendAgentMessage(t, cli, "sender", idle.SeedID, "for a seed that is not waiting"); sent.Status != protocol.AgentMsgStatusQueued {
+		t.Fatalf("mail for a closed tender whose seed is not waiting = %+v, want it queued", sent)
 	}
-	stillClosed(t, cli, idle, "mail for a seed that is not on standby")
+	stillClosed(t, cli, idle, "mail for a seed that is not waiting")
 
 	direct := seedResumeDelegate(t, w, fakeagent.Codex, "direct")
 	working := w.Launched(string(direct.SessionID))
 	working.Prompted()
-	if _, err := standbyAs(t, cli, direct, false); err != nil {
-		t.Fatalf("seed standby: %v", err)
+	if _, err := waitAs(t, cli, direct, false); err != nil {
+		t.Fatalf("seed wait: %v", err)
 	}
-	working.Reply("On standby. <!-- attn:state=idle -->")
+	working.Reply("Waiting. <!-- attn:state=idle -->")
 	app.TypeLine(string(direct.SessionID), "keep working")
 	working.Prompted()
 	if sent := sendAgentMessage(t, cli, "sender", string(direct.SessionID), "to the session, not the seed"); sent.Status != protocol.AgentMsgStatusQueued {
 		t.Fatalf("a session: message to the working tender = %+v, want it queued", sent)
 	}
 	closePane(app, sessionPane{session: string(direct.SessionID)})
-	stillClosed(t, cli, direct, "a session: message to a tender whose seed is on standby")
+	stillClosed(t, cli, direct, "a session: message to a tender whose seed is waiting")
 
 	delegated := seedResumeDelegate(t, w, fakeagent.Codex, "api")
 	session, seed := delegated.SessionID, delegated.SeedID
 	first := w.Launched(string(session))
 	first.Prompted()
-	if _, err := standbyAs(t, cli, delegated, false); err != nil {
-		t.Fatalf("seed standby: %v", err)
+	if _, err := waitAs(t, cli, delegated, false); err != nil {
+		t.Fatalf("seed wait: %v", err)
 	}
 	closePane(app, sessionPane{session: string(session)})
 
@@ -225,13 +203,13 @@ func TestOnlySeedMailForASeedOnStandbyReopensAClosedTender(t *testing.T) {
 	if !relaunched.Resumed || relaunched.ConversationID != first.ConversationID {
 		t.Fatalf("the wake ran %s %q, want it resuming conversation %s", relaunched.Harness, relaunched.Argv, first.ConversationID)
 	}
-	if got := relaunched.DeliveredPrompt(); !strings.Contains(got, standbyNote) {
-		t.Fatalf("the tender the user closed received %q, want the standby note", got)
+	if got := relaunched.DeliveredPrompt(); !strings.Contains(got, waitNote) {
+		t.Fatalf("the tender the user closed received %q, want the wait note", got)
 	}
 	seedMail(t, cli, string(session), seed)
-	awaitStandbyEnded(t, app, mark, seed)
-	stillClosed(t, cli, idle, "mail for a seed that is not on standby")
-	stillClosed(t, cli, direct, "a session: message to a tender whose seed is on standby")
+	awaitWaitEnded(t, app, mark, seed)
+	stillClosed(t, cli, idle, "mail for a seed that is not waiting")
+	stillClosed(t, cli, direct, "a session: message to a tender whose seed is waiting")
 }
 
 func TestSeedMailReachesAResumedClaudeTenderThroughItsModAfterTheFirstPoll(t *testing.T) {
@@ -244,7 +222,7 @@ func TestSeedMailReachesAResumedClaudeTenderThroughItsModAfterTheFirstPoll(t *te
 	first := w.Launched(string(session))
 	first.Prompted()
 	w.awaitTimer(claudemod.PollHoldTimer)
-	onStandbyAndClosed(t, w, cli, delegated, first)
+	waitingAndClosed(t, w, cli, delegated, first)
 
 	boot := w.HoldNextBoot()
 	mark := len(app.Log())
@@ -259,11 +237,11 @@ func TestSeedMailReachesAResumedClaudeTenderThroughItsModAfterTheFirstPoll(t *te
 		t.Fatalf("the wake ran %s %q, want it resuming conversation %s", relaunched.Harness, relaunched.Argv, first.ConversationID)
 	}
 	got := relaunched.Prompted()
-	if !relaunched.ThroughMod || !strings.Contains(got, standbyNote) {
-		t.Fatalf("the woken Claude took %q (through the mod: %t), want the standby note through the mod", got, relaunched.ThroughMod)
+	if !relaunched.ThroughMod || !strings.Contains(got, waitNote) {
+		t.Fatalf("the woken Claude took %q (through the mod: %t), want the wait note through the mod", got, relaunched.ThroughMod)
 	}
 	seedMail(t, cli, string(session), seed)
-	awaitStandbyEnded(t, app, mark, seed)
+	awaitWaitEnded(t, app, mark, seed)
 	nothingElsePrompted(t, app, relaunched, string(session))
 }
 
@@ -277,7 +255,7 @@ func TestAResumedClaudeTenderWhoseModMissesItsFirstPollGetsNoTypedMail(t *testin
 	first := w.Launched(string(session))
 	first.Prompted()
 	w.awaitTimer(claudemod.PollHoldTimer)
-	onStandbyAndClosed(t, w, cli, delegated, first)
+	waitingAndClosed(t, w, cli, delegated, first)
 
 	boot := w.HoldNextBoot()
 	sendAgentMessage(t, cli, "sender", seed, "the pull request is approved")
@@ -296,15 +274,15 @@ func TestAResumedClaudeTenderWhoseModMissesItsFirstPollGetsNoTypedMail(t *testin
 	boot.Release()
 	relaunched := w.Launched(string(session))
 	got := relaunched.Prompted()
-	if !relaunched.ThroughMod || !strings.Contains(got, standbyNote) {
-		t.Fatalf("the woken Claude took %q (through the mod: %t), want the standby note through the mod once it polls", got, relaunched.ThroughMod)
+	if !relaunched.ThroughMod || !strings.Contains(got, waitNote) {
+		t.Fatalf("the woken Claude took %q (through the mod: %t), want the wait note through the mod once it polls", got, relaunched.ThroughMod)
 	}
 	seedMail(t, cli, string(session), seed)
-	awaitStandbyEnded(t, app, mark, seed)
+	awaitWaitEnded(t, app, mark, seed)
 	nothingElsePrompted(t, app, relaunched, string(session))
 }
 
-func TestAnAnswerTheModHoldsKeepsTheSeedOnStandbyUntilClaudeTakesIt(t *testing.T) {
+func TestAnAnswerTheModHoldsKeepsTheWaitOpenUntilClaudeTakesIt(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "asks_enabled", "true")
@@ -314,8 +292,8 @@ func TestAnAnswerTheModHoldsKeepsTheSeedOnStandbyUntilClaudeTakesIt(t *testing.T
 	run := w.Launched(session)
 	run.Prompted()
 	w.awaitTimer(claudemod.PollHoldTimer)
-	if _, err := standbyAs(t, cli, delegated, false); err != nil {
-		t.Fatalf("seed standby: %v", err)
+	if _, err := waitAs(t, cli, delegated, false); err != nil {
+		t.Fatalf("seed wait: %v", err)
 	}
 	workingOn(t, app, run, session, "write the essay")
 
@@ -326,21 +304,21 @@ func TestAnAnswerTheModHoldsKeepsTheSeedOnStandbyUntilClaudeTakesIt(t *testing.T
 	testworld.Await(app, protocol.EventAsksUpdated, func(m protocol.AsksUpdatedMessage) bool { return len(m.Asks) == 1 })
 	answerCacheAsk(t, app, asked.ID)
 	modEvent(t, run, fakeagent.ModEventHeld, cacheAnswerText)
-	if shown := lifeShow(t, cli, seed); shown.Seed.Standby == nil {
-		t.Fatalf("%s left standby while the mod held its answer", seed)
+	if shown := lifeShow(t, cli, seed); !waitOpen(shown.Seed) {
+		t.Fatalf("%s ended its wait while the mod held its answer", seed)
 	}
 
 	stoppedByEsc(t, app, run, session)
 	modEvent(t, run, fakeagent.ModEventRefusedStop, cacheAnswerText)
-	if shown := lifeShow(t, cli, seed); shown.Seed.Standby == nil {
-		t.Fatalf("%s left standby after Esc returned its answer unread", seed)
+	if shown := lifeShow(t, cli, seed); !waitOpen(shown.Seed) {
+		t.Fatalf("%s ended its wait after Esc returned its answer unread", seed)
 	}
 
 	mark := len(app.Log())
 	workingOn(t, app, run, session, "carry on")
 	modEvent(t, run, fakeagent.ModEventHeld, cacheAnswerText)
 	submittedAtTurnEnd(t, run, cacheAnswerText, true)
-	awaitStandbyEnded(t, app, mark, seed)
+	awaitWaitEnded(t, app, mark, seed)
 }
 
 func TestAnAnswerThatResumesAClaudeTenderReachesItAsTheUserAfterTheResumeNote(t *testing.T) {
@@ -358,11 +336,11 @@ func TestAnAnswerThatResumesAClaudeTenderReachesItAsTheUserAfterTheResumeNote(t 
 		t.Fatalf("ask about %s: %v", seed, err)
 	}
 	testworld.Await(app, protocol.EventAsksUpdated, func(m protocol.AsksUpdatedMessage) bool { return len(m.Asks) == 1 })
-	if _, err := standbyAs(t, cli, delegated, false); err != nil {
-		t.Fatalf("seed standby: %v", err)
+	if _, err := waitAs(t, cli, delegated, false); err != nil {
+		t.Fatalf("seed wait: %v", err)
 	}
 	closeSession(t, cli, session, "The user told me to close.")
-	stillClosed(t, cli, delegated, "closing after standby --stay")
+	stillClosed(t, cli, delegated, "closing after wait --stay")
 
 	mark := len(app.Log())
 	answerCacheAsk(t, app, asked.ID)
@@ -370,22 +348,22 @@ func TestAnAnswerThatResumesAClaudeTenderReachesItAsTheUserAfterTheResumeNote(t 
 	if !woken.Resumed || woken.ConversationID != first.ConversationID {
 		t.Fatalf("the answer ran %s %q, want it resuming conversation %s", woken.Harness, woken.Argv, first.ConversationID)
 	}
-	if got := woken.Prompted(); !strings.Contains(got, standbyNote) || strings.Contains(got, cacheAnswerText) || !woken.ThroughMod || woken.AsUser {
-		t.Fatalf("the woken Claude first took %q (through the mod: %t, as the user: %t), want the standby note alone in attn's voice", got, woken.ThroughMod, woken.AsUser)
+	if got := woken.Prompted(); !strings.Contains(got, waitNote) || strings.Contains(got, cacheAnswerText) || !woken.ThroughMod || woken.AsUser {
+		t.Fatalf("the woken Claude first took %q (through the mod: %t, as the user: %t), want the wait note alone in attn's voice", got, woken.ThroughMod, woken.AsUser)
 	}
-	if shown := lifeShow(t, cli, seed); shown.Seed.Standby == nil {
-		t.Fatalf("%s left standby before its tender took the answer", seed)
+	if shown := lifeShow(t, cli, seed); !waitOpen(shown.Seed) {
+		t.Fatalf("%s ended its wait before its tender took the answer", seed)
 	}
 	modEvent(t, woken, fakeagent.ModEventHeld, cacheAnswerText)
 	woken.Reply("Reading my mail. <!-- attn:state=waiting_input -->")
-	if got := woken.Prompted(); !strings.Contains(got, cacheAnswerText) || strings.Contains(got, standbyNote) || !woken.ThroughMod || !woken.AsUser {
+	if got := woken.Prompted(); !strings.Contains(got, cacheAnswerText) || strings.Contains(got, waitNote) || !woken.ThroughMod || !woken.AsUser {
 		t.Fatalf("at the turn's end Claude took %q (through the mod: %t, as the user: %t), want the answer alone as the user", got, woken.ThroughMod, woken.AsUser)
 	}
-	awaitStandbyEnded(t, app, mark, seed)
+	awaitWaitEnded(t, app, mark, seed)
 	nothingElsePrompted(t, app, woken, session)
 }
 
-func TestAnAnswerReturnedBeforeItsPlacementAnswersStaysUnreadOnStandby(t *testing.T) {
+func TestAnAnswerReturnedBeforeItsPlacementAnswersKeepsTheWaitOpen(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "asks_enabled", "true")
@@ -395,8 +373,8 @@ func TestAnAnswerReturnedBeforeItsPlacementAnswersStaysUnreadOnStandby(t *testin
 	run := w.Launched(session)
 	run.Prompted()
 	w.awaitTimer(claudemod.PollHoldTimer)
-	if _, err := standbyAs(t, cli, delegated, false); err != nil {
-		t.Fatalf("seed standby: %v", err)
+	if _, err := waitAs(t, cli, delegated, false); err != nil {
+		t.Fatalf("seed wait: %v", err)
 	}
 	workingOn(t, app, run, session, "write the essay")
 
@@ -412,18 +390,18 @@ func TestAnAnswerReturnedBeforeItsPlacementAnswersStaysUnreadOnStandby(t *testin
 	stoppedByEsc(t, app, run, session)
 	answering.Release()
 	modEvent(t, run, fakeagent.ModEventRefusedStop, cacheAnswerText)
-	if shown := lifeShow(t, cli, seed); shown.Seed.Standby == nil {
-		t.Fatalf("%s left standby though the mod returned its answer before the placement answered", seed)
+	if shown := lifeShow(t, cli, seed); !waitOpen(shown.Seed) {
+		t.Fatalf("%s ended its wait though the mod returned its answer before the placement answered", seed)
 	}
 
 	mark := len(app.Log())
 	workingOn(t, app, run, session, "carry on")
 	modEvent(t, run, fakeagent.ModEventHeld, cacheAnswerText)
 	submittedAtTurnEnd(t, run, cacheAnswerText, true)
-	awaitStandbyEnded(t, app, mark, seed)
+	awaitWaitEnded(t, app, mark, seed)
 }
 
-func TestAClaudeTenderWhoseModIsGoneGoesOnStandbyAndItsResumeLoadsTheMod(t *testing.T) {
+func TestAClaudeTenderWhoseModIsGoneWaitsAndItsResumeLoadsTheMod(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	registerSessions(t, w, cli, "sender")
@@ -432,25 +410,25 @@ func TestAClaudeTenderWhoseModIsGoneGoesOnStandbyAndItsResumeLoadsTheMod(t *test
 	run.Prompted()
 	typedClaude(w, run)
 
-	set, err := standbyAs(t, cli, delegated, true)
+	set, err := waitAs(t, cli, delegated, true)
 	if err != nil {
-		t.Fatalf("seed standby from a Claude session whose mod is gone: %v", err)
+		t.Fatalf("seed wait from a Claude session whose mod is gone: %v", err)
 	}
 	if set.Close == nil || protocol.Deref(set.Close.PendingCompact) {
-		t.Fatalf("seed standby from a Claude session that cannot compact = %+v, want it closed without a compact", set.Close)
+		t.Fatalf("seed wait from a Claude session that cannot compact = %+v, want it closed without a compact", set.Close)
 	}
-	stillClosed(t, cli, delegated, "seed standby without a compact")
+	stillClosed(t, cli, delegated, "seed wait without a compact")
 	mark := len(app.Log())
 	sendAgentMessage(t, cli, "sender", delegated.SeedID, "the pull request is approved")
 	relaunched := w.Launched(string(delegated.SessionID))
-	if got := relaunched.Prompted(); !relaunched.ThroughMod || !strings.Contains(got, standbyNote) {
-		t.Fatalf("the resumed Claude took %q (through the mod: %t), want the standby note through the mod", got, relaunched.ThroughMod)
+	if got := relaunched.Prompted(); !relaunched.ThroughMod || !strings.Contains(got, waitNote) {
+		t.Fatalf("the resumed Claude took %q (through the mod: %t), want the wait note through the mod", got, relaunched.ThroughMod)
 	}
 	seedMail(t, cli, string(delegated.SessionID), delegated.SeedID)
-	awaitStandbyEnded(t, app, mark, delegated.SeedID)
+	awaitWaitEnded(t, app, mark, delegated.SeedID)
 }
 
-func TestStandbyCloseWaitsUntilTheTenderHasReadItsSeedMail(t *testing.T) {
+func TestAClosingWaitIsRefusedUntilTheTenderHasReadItsWakingMail(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	cli := w.Client()
 	registerSessions(t, w, cli, "sender")
@@ -460,28 +438,28 @@ func TestStandbyCloseWaitsUntilTheTenderHasReadItsSeedMail(t *testing.T) {
 	tender.Prompted()
 	sendAgentMessage(t, cli, "sender", seed, "read me before you close")
 
-	_, err := standbyAs(t, cli, delegated, true)
+	_, err := waitAs(t, cli, delegated, true)
 	if err == nil || !strings.Contains(err.Error(), "attn agent inbox") {
-		t.Fatalf("seed standby with unread seed mail = %v, want a refusal naming attn agent inbox", err)
+		t.Fatalf("seed wait with unread seed mail = %v, want a refusal naming attn agent inbox", err)
 	}
-	if shown := lifeShow(t, cli, seed); shown.Seed.Standby != nil {
-		t.Fatalf("the refused standby left %+v on the seed", shown.Seed.Standby)
+	if shown := lifeShow(t, cli, seed); waitOpen(shown.Seed) {
+		t.Fatalf("the refused wait left %+v on the seed", shown.Seed.Wait)
 	}
 	if open := showSession(t, cli, string(session)); protocol.Deref(open.ClosedAt) != "" {
-		t.Fatalf("the refused standby closed %s", session)
+		t.Fatalf("the refused wait closed %s", session)
 	}
 
 	if mail := seedMail(t, cli, string(session), seed); len(mail) != 1 || mail[0].Content != "read me before you close" {
 		t.Fatalf("the tender's seed mailbox holds %+v, want the message", mail)
 	}
-	set, err := standbyAs(t, cli, delegated, true)
-	if err != nil || set.Seed.Standby == nil {
-		t.Fatalf("seed standby after reading = %+v, %v, want the seed on standby", set, err)
+	set, err := waitAs(t, cli, delegated, true)
+	if err != nil || set.Seed.Wait == nil {
+		t.Fatalf("seed wait after reading = %+v, %v, want the seed waiting", set, err)
 	}
 	endsTurnAndCloses(t, w, set, tender)
 }
 
-func TestATenderWithAnOpenAskStaysOpenUnlessItStaysOnStandbyAndClosesItself(t *testing.T) {
+func TestATenderWithAnOpenAskStaysOpenUnlessItWaitsWithStayAndClosesItself(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "asks_enabled", "true")
@@ -493,53 +471,53 @@ func TestATenderWithAnOpenAskStaysOpenUnlessItStaysOnStandbyAndClosesItself(t *t
 		t.Fatalf("ask about %s: %v", seed, err)
 	}
 
-	_, err = standbyAs(t, cli, delegated, true)
-	for _, want := range []string{asked.ID, asked.Subject, "end your turn", "attn seed standby " + seed + " --stay", "attn agent close --self"} {
+	_, err = waitAs(t, cli, delegated, true)
+	for _, want := range []string{asked.ID, asked.Subject, "end your turn", "attn seed wait " + seed + " -m", "--stay", "attn agent close --self"} {
 		if err == nil || !strings.Contains(err.Error(), want) {
-			t.Fatalf("a closing standby with an open ask = %v, want a refusal naming %q", err, want)
+			t.Fatalf("a closing wait with an open ask = %v, want a refusal naming %q", err, want)
 		}
 	}
-	if shown := lifeShow(t, cli, seed); shown.Seed.Standby != nil {
-		t.Fatalf("the refused standby left %+v on the seed", shown.Seed.Standby)
+	if shown := lifeShow(t, cli, seed); waitOpen(shown.Seed) {
+		t.Fatalf("the refused wait left %+v on the seed", shown.Seed.Wait)
 	}
 	if open := showSession(t, cli, session); protocol.Deref(open.ClosedAt) != "" {
-		t.Fatalf("the refused standby closed %s", session)
+		t.Fatalf("the refused wait closed %s", session)
 	}
 
-	set, err := standbyAs(t, cli, delegated, false)
-	if err != nil || set.Close != nil || set.Seed.Standby == nil {
-		t.Fatalf("standby --stay with an open ask = %+v, %v; want the seed on standby and the session open", set, err)
+	set, err := waitAs(t, cli, delegated, false)
+	if err != nil || set.Close != nil || set.Seed.Wait == nil {
+		t.Fatalf("wait --stay with an open ask = %+v, %v; want the seed waiting and the session open", set, err)
 	}
 	if open := showSession(t, cli, session); protocol.Deref(open.ClosedAt) != "" {
-		t.Fatalf("standby --stay closed %s", session)
+		t.Fatalf("wait --stay closed %s", session)
 	}
 	closeSession(t, cli, session, "The user told me to close.")
-	stillClosed(t, cli, delegated, "closing after standby --stay")
-	if shown := lifeShow(t, cli, seed); shown.Seed.Standby == nil {
-		t.Fatalf("%s left standby when its tender closed itself", seed)
+	stillClosed(t, cli, delegated, "closing after wait --stay")
+	if shown := lifeShow(t, cli, seed); !waitOpen(shown.Seed) {
+		t.Fatalf("%s ended its wait when its tender closed itself", seed)
 	}
 
 	unasked := seedResumeDelegate(t, w, fakeagent.Codex, "web")
-	onStandbyAndClosed(t, w, cli, unasked, w.Launched(string(unasked.SessionID)))
+	waitingAndClosed(t, w, cli, unasked, w.Launched(string(unasked.SessionID)))
 }
 
-func TestAClosingStandbyRefusesWhileTheSessionHoldsAnOpenAskAboutAnotherSeedOrNoSeed(t *testing.T) {
+func TestAClosingWaitRefusesWhileTheSessionHoldsAnOpenAskAboutAnotherSeedOrNoSeed(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "asks_enabled", "true")
 	refusedAndOpen := func(session, seed string, asked *protocol.Ask, about string) {
 		t.Helper()
-		_, err := cli.WithGardenProfile("", protocol.SessionID(session)).SeedStandby(seed, client.SeedStandbyOptions{Note: standbyNote})
-		for _, want := range []string{asked.ID, asked.Subject, about, "end your turn", "attn seed standby " + seed + " --stay", "attn agent close --self"} {
+		_, err := cli.WithGardenProfile("", protocol.SessionID(session)).SeedWait(seed, client.SeedWaitOptions{Note: waitNote, In: waitDeadline})
+		for _, want := range []string{asked.ID, asked.Subject, about, "end your turn", "attn seed wait " + seed + " -m", "--stay", "attn agent close --self"} {
 			if err == nil || !strings.Contains(err.Error(), want) {
-				t.Fatalf("a closing standby on %s while %s holds %s = %v, want a refusal naming %q", seed, session, asked.ID, err, want)
+				t.Fatalf("a closing wait on %s while %s holds %s = %v, want a refusal naming %q", seed, session, asked.ID, err, want)
 			}
 		}
-		if shown := lifeShow(t, cli, seed); shown.Seed.Standby != nil {
-			t.Fatalf("the refused standby left %+v on %s", shown.Seed.Standby, seed)
+		if shown := lifeShow(t, cli, seed); waitOpen(shown.Seed) {
+			t.Fatalf("the refused wait left %+v on %s", shown.Seed.Wait, seed)
 		}
 		if open := showSession(t, cli, session); protocol.Deref(open.ClosedAt) != "" {
-			t.Fatalf("the refused standby closed %s", session)
+			t.Fatalf("the refused wait closed %s", session)
 		}
 	}
 
@@ -563,213 +541,6 @@ func TestAClosingStandbyRefusesWhileTheSessionHoldsAnOpenAskAboutAnotherSeedOrNo
 	tended := plantSeedAs(t, cli, solo, "Pick the cache store")
 	moveDelegationSeed(t, cli, solo, tended, "tend", "")
 	refusedAndOpen(solo, tended, seedless, "open ask(s) to the user")
-}
-
-func TestStandbyForATimeSetsTheSeedsReminderAndItsFiringResumesTheClosedTenderWithTheNote(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	app, cli := w.App(), w.Client()
-	delegated := seedResumeDelegate(t, w, fakeagent.Codex, "api")
-	session, seed := string(delegated.SessionID), delegated.SeedID
-	tender := w.Launched(session)
-	tender.Prompted()
-
-	mark := len(app.Log())
-	set, err := cli.WithGardenProfile(protocol.Deref(delegated.ProfileID), delegated.SessionID).
-		SeedStandby(seed, client.SeedStandbyOptions{Note: standbyNote, In: "5m"})
-	if err != nil {
-		t.Fatalf("seed standby --in 5m: %v", err)
-	}
-	if set.Seed.Reminder == nil || set.Seed.Reminder.Message != standbyNote {
-		t.Fatalf("seed standby --in 5m left reminder %+v, want one with the standby note", set.Seed.Reminder)
-	}
-	shown := testworld.AwaitSince(app, mark, protocol.EventGardenSeedsChanged, func(m protocol.GardenSeedsChangedMessage) bool {
-		return slices.ContainsFunc(m.Seeds, func(s protocol.Seed) bool { return s.ID == seed && (s.Standby != nil || s.Reminder != nil) })
-	})
-	for _, s := range shown.Seeds {
-		if s.ID == seed && (s.Standby == nil || s.Reminder == nil) {
-			t.Fatalf("the garden first showed %s with standby %+v and reminder %+v, want both from one change", seed, s.Standby, s.Reminder)
-		}
-	}
-	endsTurnAndCloses(t, w, set, tender)
-
-	w.tickSchedulesUntil("the reminder fires", func() bool { return lifeShow(t, cli, seed).Seed.Reminder == nil })
-	resumed := w.Launched(session)
-	if !resumed.Resumed || resumed.ConversationID != tender.ConversationID {
-		t.Fatalf("the reminder ran %s %q, want it resuming conversation %s", resumed.Harness, resumed.Argv, tender.ConversationID)
-	}
-	if got := resumed.DeliveredPrompt(); !strings.Contains(got, standbyNote) {
-		t.Fatalf("the tender resumed by the reminder received %q, want its standby note", got)
-	}
-	if mail := seedMail(t, cli, session, seed); len(mail) != 1 || !strings.Contains(mail[0].Content, standbyNote) {
-		t.Fatalf("the resumed tender's seed mailbox holds %+v, want the reminder carrying the note", mail)
-	}
-}
-
-func TestStandbyWithStayKeepsTheSessionOpenAndItsClearLeavesTheReminder(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	cli := w.Client()
-	delegated := seedResumeDelegate(t, w, fakeagent.Codex, "api")
-	w.Launched(string(delegated.SessionID)).Prompted()
-	asTender := cli.WithGardenProfile(protocol.Deref(delegated.ProfileID), delegated.SessionID)
-	const at = "2099-01-02T09:00:00Z"
-
-	set, err := asTender.SeedStandby(delegated.SeedID, client.SeedStandbyOptions{Note: standbyNote, At: at, Stay: true})
-	if err != nil {
-		t.Fatalf("seed standby --at --stay: %v", err)
-	}
-	if set.Close != nil || set.Seed.Standby == nil || set.Seed.Reminder == nil || set.Seed.Reminder.At != at {
-		t.Fatalf("seed standby --at --stay = %+v, want the seed on standby with its reminder at %s and no close", set, at)
-	}
-	if open := showSession(t, cli, string(delegated.SessionID)); protocol.Deref(open.ClosedAt) != "" {
-		t.Fatalf("seed standby --stay closed %s", delegated.SessionID)
-	}
-
-	cleared, err := asTender.SeedStandby(delegated.SeedID, client.SeedStandbyOptions{Clear: true})
-	if err != nil {
-		t.Fatalf("seed standby --clear: %v", err)
-	}
-	if cleared.Seed.Standby != nil || cleared.Seed.Reminder == nil || cleared.Seed.Reminder.At != at {
-		t.Fatalf("seed standby --clear = %+v, want standby ended and the reminder at %s kept", cleared.Seed, at)
-	}
-}
-
-func remindAs(t *testing.T, cli *client.Client, delegated *protocol.DelegateResult, in, message string) {
-	t.Helper()
-	if _, err := cli.WithGardenProfile(protocol.Deref(delegated.ProfileID), delegated.SessionID).
-		SeedReminder(delegated.SeedID, client.SeedReminderOptions{In: in, Message: message}); err != nil {
-		t.Fatalf("seed remind %s: %v", delegated.SeedID, err)
-	}
-}
-
-func onStandbyAndClosed(t *testing.T, w *world, cli *client.Client, delegated *protocol.DelegateResult, tender *fakeagent.Run) {
-	t.Helper()
-	set, err := standbyAs(t, cli, delegated, true)
-	if err != nil {
-		t.Fatalf("seed standby %s: %v", delegated.SeedID, err)
-	}
-	endsTurnAndCloses(t, w, set, tender)
-}
-
-func endsTurnAndCloses(t *testing.T, w *world, set *protocol.SeedStandbyResult, tender *fakeagent.Run) {
-	t.Helper()
-	if set.Close == nil {
-		t.Fatalf("seed standby = %+v, want the session closing", set)
-	}
-	session := string(set.Close.TargetSessionID)
-	if protocol.Deref(set.Close.PendingCompact) {
-		app := w.App()
-		tender.Reply("On standby. <!-- attn:state=idle -->")
-		awaitClosed(app, session)
-	}
-	if closed := showSession(t, w.Client(), session); protocol.Deref(closed.ClosedAt) == "" {
-		t.Fatalf("seed standby left %s open", session)
-	}
-}
-
-func stillClosed(t *testing.T, cli *client.Client, delegated *protocol.DelegateResult, what string) {
-	t.Helper()
-	if entry := showSession(t, cli, string(delegated.SessionID)); protocol.Deref(entry.ClosedAt) == "" {
-		t.Fatalf("%s reopened the tender of %s", what, delegated.SeedID)
-	}
-}
-
-func seedPullRequestReadiness(t *testing.T, cli *client.Client, seed string) string {
-	t.Helper()
-	watched, err := cli.PullRequests("sender", seed)
-	if err != nil {
-		t.Fatalf("pull requests watched for %s: %v", seed, err)
-	}
-	if len(watched) != 1 {
-		return ""
-	}
-	return protocol.Deref(watched[0].ReadinessState)
-}
-
-func TestTheTenderResumeSettingDecidesWhichSeedMailResumesATenderOnStandby(t *testing.T) {
-	serveWatchedPullRequest(t, watchedPullRequestGitHub{state: "OPEN"})
-	w := newWorld(t, fakeagent.Codex)
-	app, cli := w.App(), w.Client()
-	registerSessions(t, w, cli, "sender")
-	recordPullRequest(t, cli, "sender", watchedPullRequestURL)
-	runs, resumed := map[string]*fakeagent.Run{}, map[string]*fakeagent.Run{}
-	launch := func(dir string) *protocol.DelegateResult {
-		delegated := seedResumeDelegate(t, w, fakeagent.Codex, dir)
-		run := w.Launched(string(delegated.SessionID))
-		run.Prompted()
-		runs[delegated.SeedID] = run
-		return delegated
-	}
-	peerUnderWatches := launch("peer-under-watches")
-	underOff := launch("under-off")
-	reminderUnderWatches := launch("reminder-under-watches")
-	pullRequestUnderOff := launch("pull-request-under-off")
-	pullRequestUnderWatches := launch("pull-request-under-watches")
-	pullRequestUnderAny := launch("pull-request-under-any")
-	remindAs(t, cli, underOff, "5m", "Check the rollout")
-	remindAs(t, cli, reminderUnderWatches, "12m", "Check the canary")
-	for _, delegated := range []*protocol.DelegateResult{peerUnderWatches, underOff, reminderUnderWatches, pullRequestUnderOff, pullRequestUnderWatches, pullRequestUnderAny} {
-		onStandbyAndClosed(t, w, cli, delegated, runs[delegated.SeedID])
-	}
-	pullRequestReadyFor := func(delegated *protocol.DelegateResult) func() bool {
-		if err := cli.WatchSessionPullRequest("sender", delegated.SeedID, watchedPullRequestURL, protocol.PullRequestWatchModeGreen, ""); err != nil {
-			t.Fatalf("watch the pull request for %s: %v", delegated.SeedID, err)
-		}
-		return func() bool { return seedPullRequestReadiness(t, cli, delegated.SeedID) == "ready" }
-	}
-	woken := func(delegated *protocol.DelegateResult, by string) []protocol.AgentInboxItem {
-		t.Helper()
-		run := w.Launched(string(delegated.SessionID))
-		if first := runs[delegated.SeedID]; !run.Resumed || run.ConversationID != first.ConversationID {
-			t.Fatalf("%s ran %s %q, want it resuming conversation %s", by, run.Harness, run.Argv, first.ConversationID)
-		}
-		if got := run.DeliveredPrompt(); !strings.Contains(got, standbyNote) {
-			t.Fatalf("the tender woken by %s received %q, want its standby note", by, got)
-		}
-		resumed[delegated.SeedID] = run
-		return seedMail(t, cli, string(delegated.SessionID), delegated.SeedID)
-	}
-	pullRequestNotice := func(m protocol.AgentInboxItem) bool {
-		return strings.Contains(m.Content, "Pull request monitor: ready")
-	}
-
-	setSetting(t, app, "garden.tender_resume", "watches")
-	if sent := sendAgentMessage(t, cli, "sender", peerUnderWatches.SeedID, "a peer message"); !strings.Contains(sent.Detail, "garden.tender_resume=watches") {
-		t.Fatalf("a peer message under watches = %+v, want it queued naming the setting", sent)
-	}
-	stillClosed(t, cli, peerUnderWatches, "a peer message under garden.tender_resume=watches")
-
-	setSetting(t, app, "garden.tender_resume", "off")
-	readyUnderOff := pullRequestReadyFor(pullRequestUnderOff)
-	w.tickSchedulesUntil("the first reminder fires and the pull request update arrives", func() bool {
-		return lifeShow(t, cli, underOff.SeedID).Seed.Reminder == nil && readyUnderOff()
-	})
-	for _, delegated := range []*protocol.DelegateResult{underOff, pullRequestUnderOff} {
-		if sent := sendAgentMessage(t, cli, "sender", delegated.SeedID, "a peer message"); !strings.Contains(sent.Detail, "garden.tender_resume=off") {
-			t.Fatalf("a peer message to %s after its notice under off = %+v, want it queued naming the setting", delegated.SeedID, sent)
-		}
-		stillClosed(t, cli, delegated, "a notice and a peer message under garden.tender_resume=off")
-	}
-
-	setSetting(t, app, "garden.tender_resume", "watches")
-	w.tickSchedulesUntil("the second reminder fires", func() bool { return lifeShow(t, cli, reminderUnderWatches.SeedID).Seed.Reminder == nil })
-	if mail := woken(reminderUnderWatches, "the reminder under watches"); len(mail) != 1 || protocol.Deref(mail[0].SourceID) != "seed-reminder" {
-		t.Fatalf("the tender woken under watches holds %+v, want its reminder", mail)
-	}
-	w.tickSchedulesUntil("the pull request update arrives under watches", pullRequestReadyFor(pullRequestUnderWatches))
-	if mail := woken(pullRequestUnderWatches, "the pull request update under watches"); len(mail) != 1 || !pullRequestNotice(mail[0]) {
-		t.Fatalf("the tender woken under watches holds %+v, want the pull request update", mail)
-	}
-
-	setSetting(t, app, "garden.tender_resume", "any")
-	w.tickSchedulesUntil("the pull request update arrives under any", pullRequestReadyFor(pullRequestUnderAny))
-	if mail := woken(pullRequestUnderAny, "the pull request update under any"); len(mail) != 1 || !pullRequestNotice(mail[0]) {
-		t.Fatalf("the tender woken under any holds %+v, want the pull request update", mail)
-	}
-	onStandbyAndClosed(t, w, cli, reminderUnderWatches, resumed[reminderUnderWatches.SeedID])
-	sendAgentMessage(t, cli, "sender", reminderUnderWatches.SeedID, "a peer message under any")
-	if mail := woken(reminderUnderWatches, "a peer message under any"); len(mail) != 1 || mail[0].Content != "a peer message under any" {
-		t.Fatalf("the tender woken under any holds %+v, want the peer message", mail)
-	}
 }
 
 func resumeBlockedNotice(t *testing.T, app *testworld.Peer, cli *client.Client, seed, reason string) {
@@ -847,7 +618,7 @@ func TestTheFortyNinthTenderResumeInADayIsRefusedLoudlyAndTheMailWaitsForTheWind
 	})
 }
 
-func TestSeedMailResumesACrewMemberTenderOnStandbyWithItsNote(t *testing.T) {
+func TestAWakeResumesAWaitingCrewMemberWithItsNote(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
@@ -864,8 +635,8 @@ func TestSeedMailResumesACrewMemberTenderOnStandbyWithItsNote(t *testing.T) {
 		first := protocol.Deref(crewRosterMember(t, cli, "trellis").BindingSession)
 		w.bootBubbleClaude(t, string(first)).reply("Ready. <!-- attn:state=idle -->")
 		readInbox(t, cli, string(first), 0)
-		if _, err := cli.WithGardenProfile("", first).SeedStandby(seed, client.SeedStandbyOptions{Note: standbyNote}); err != nil {
-			t.Fatalf("the member puts %s on standby: %v", seed, err)
+		if _, err := cli.WithGardenProfile("", first).SeedWait(seed, client.SeedWaitOptions{Note: waitNote, In: waitDeadline}); err != nil {
+			t.Fatalf("the member puts %s waiting: %v", seed, err)
 		}
 		if _, err := cli.CrewHandoff(first, "Sleep until seed mail", false); err != nil {
 			t.Fatal(err)
@@ -877,14 +648,14 @@ func TestSeedMailResumesACrewMemberTenderOnStandbyWithItsNote(t *testing.T) {
 		}
 		day := w.bootBubbleClaude(t, string(sent.TargetSessionID))
 		day.reply("Ready. <!-- attn:state=idle -->")
-		if day.promptsContaining(standbyNote) != 1 || day.promptsContaining(seed) == 0 {
-			t.Fatalf("the woken member took %q, want the standby note of %s once", day.prompts(), seed)
+		if day.promptsContaining(waitNote) != 1 || day.promptsContaining(seed) == 0 {
+			t.Fatalf("the woken member took %q, want the wait note of %s once", day.prompts(), seed)
 		}
 		if mail := seedMail(t, cli, day.id, seed); len(mail) != 1 || mail[0].Content != "the pull request is approved" {
 			t.Fatalf("the woken member's seed mailbox holds %+v, want the message", mail)
 		}
-		if standby := lifeShow(t, cli, seed).Seed.Standby; standby != nil {
-			t.Errorf("after the woken member read its mail %s still shows standby %+v", seed, standby)
+		if wait := lifeShow(t, cli, seed).Seed.Wait; wait == nil || wait.Ended == nil {
+			t.Errorf("after the woken member read its mail %s still shows wait %+v", seed, wait)
 		}
 	})
 }
@@ -896,7 +667,7 @@ func TestATenderResumeRefusedForARemovedWorktreeNotesAndNotifiesTheReason(t *tes
 	delegated := seedResumeDelegate(t, w, fakeagent.Codex, "api")
 	tender := w.Launched(string(delegated.SessionID))
 	tender.Prompted()
-	onStandbyAndClosed(t, w, cli, delegated, tender)
+	waitingAndClosed(t, w, cli, delegated, tender)
 	if err := os.RemoveAll(delegated.Directory); err != nil {
 		t.Fatal(err)
 	}
@@ -910,87 +681,15 @@ func TestATenderResumeRefusedForARemovedWorktreeNotesAndNotifiesTheReason(t *tes
 	resumeBlockedNotice(t, app, cli, delegated.SeedID, reason)
 	testworld.AwaitSince(app, mark, protocol.EventGardenSeedsChanged, func(m protocol.GardenSeedsChangedMessage) bool {
 		return slices.ContainsFunc(m.Seeds, func(s protocol.Seed) bool {
-			return s.ID == delegated.SeedID && s.Standby != nil && strings.Contains(protocol.Deref(s.Standby.ResumeBlocked), reason)
+			return s.ID == delegated.SeedID && s.Wait != nil && strings.Contains(protocol.Deref(s.Wait.ResumeBlocked), reason)
 		})
 	})
-	if standby := lifeShow(t, cli, delegated.SeedID).Seed.Standby; standby == nil || !strings.Contains(protocol.Deref(standby.ResumeBlocked), reason) {
-		t.Errorf("the seed's standby is %+v, want resume_blocked naming %q", standby, reason)
+	if wait := lifeShow(t, cli, delegated.SeedID).Seed.Wait; wait == nil || !strings.Contains(protocol.Deref(wait.ResumeBlocked), reason) {
+		t.Errorf("the seed's wait is %+v, want resume_blocked naming %q", wait, reason)
 	}
 }
 
-func TestStandbyEndsWhenTheSeedMovesAndOutlivesAnOlderBuildRewritingTheSeed(t *testing.T) {
-	w := newWorld(t, fakeagent.Codex)
-	cli := w.Client()
-	registerSessions(t, w, cli, "sender")
-	onStandby := func(dir string) *protocol.DelegateResult {
-		delegated := seedResumeDelegate(t, w, fakeagent.Codex, dir)
-		w.Launched(string(delegated.SessionID)).Prompted()
-		if _, err := standbyAs(t, cli, delegated, false); err != nil {
-			t.Fatalf("seed standby %s: %v", delegated.SeedID, err)
-		}
-		return delegated
-	}
-	kept := onStandby("kept")
-	for _, move := range []struct{ verb, reason string }{{"park", "waiting on review"}, {"harvest", "shipped"}, {"wither", ""}} {
-		delegated := onStandby(move.verb)
-		lifeMove(t, cli, string(delegated.SessionID), delegated.SeedID, move.verb, move.reason, "")
-		if standby := lifeShow(t, cli, delegated.SeedID).Seed.Standby; standby != nil {
-			t.Errorf("after %s, %s still shows standby %+v", move.verb, delegated.SeedID, standby)
-		}
-	}
-	retended := onStandby("retended")
-	if _, err := cli.SeedTransition("sender", retended.SeedID, "tend", "", true, client.SeedTransitionOptions{}); err != nil {
-		t.Fatalf("sender takes over %s: %v", retended.SeedID, err)
-	}
-	if standby := lifeShow(t, cli, retended.SeedID).Seed.Standby; standby != nil {
-		t.Errorf("after a new tender took %s it still shows standby %+v", retended.SeedID, standby)
-	}
-	if _, err := cli.SeedTransition(retended.SessionID, retended.SeedID, "tend", "", true, client.SeedTransitionOptions{}); err != nil {
-		t.Fatalf("the first tender takes %s back: %v", retended.SeedID, err)
-	}
-	if standby := lifeShow(t, cli, retended.SeedID).Seed.Standby; standby != nil {
-		t.Errorf("after its first tender took %s back it shows standby %+v again", retended.SeedID, standby)
-	}
-
-	w.stop()
-	older, err := store.NewWithDB(config.DBPath())
-	if err != nil {
-		t.Fatal(err)
-	}
-	schema, found, err := older.DocumentCollection(garden.Namespace, garden.CollectionSeeds)
-	if err != nil || !found {
-		t.Fatalf("the seeds collection = %v, %v", found, err)
-	}
-	doc, _, err := older.GetDocument(*schema, kept.SeedID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var body map[string]any
-	if err := json.Unmarshal(doc.Body, &body); err != nil {
-		t.Fatal(err)
-	}
-	for _, field := range []string{"standby", "standby_at"} {
-		delete(body, field)
-	}
-	body["title"] = "Renamed by the older build"
-	rewritten, err := json.Marshal(body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := older.PutDocument(*schema, kept.SeedID, rewritten, time.Now(), &doc.Rev); err != nil {
-		t.Fatal(err)
-	}
-	if err := older.Close(); err != nil {
-		t.Fatal(err)
-	}
-	w.start()
-
-	if standby := lifeShow(t, w.Client(), kept.SeedID).Seed.Standby; standby == nil || standby.Note != standbyNote {
-		t.Fatalf("after an older build rewrote %s it shows standby %+v, want it still on standby with its note", kept.SeedID, standby)
-	}
-}
-
-func TestAClosedTenderHoldsOnlyItsSeedOnStandby(t *testing.T) {
+func TestAClosedTenderHoldsOnlyItsWaitingSeed(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	cli := w.Client()
 	registerSessions(t, w, cli, "sender")
@@ -1004,7 +703,7 @@ func TestAClosedTenderHoldsOnlyItsSeedOnStandby(t *testing.T) {
 	}
 	other := planted.ID
 	lifeMove(t, cli, tender, other, "tend", "", "")
-	onStandbyAndClosed(t, w, cli, delegated, tenderRun)
+	waitingAndClosed(t, w, cli, delegated, tenderRun)
 
 	ready, err := cli.SeedReady("sender", "", true)
 	if err != nil {
@@ -1015,10 +714,10 @@ func TestAClosedTenderHoldsOnlyItsSeedOnStandby(t *testing.T) {
 		listed[row.ID] = true
 	}
 	if listed[seed] {
-		t.Fatalf("seed ready lists %s while it is on standby for its closed tender", seed)
+		t.Fatalf("seed ready lists %s while it is waiting for its closed tender", seed)
 	}
 	if !listed[other] {
-		t.Fatalf("seed ready leaves out %s, which its closed tender tends without standby", other)
+		t.Fatalf("seed ready leaves out %s, which its closed tender tends without wait", other)
 	}
 	if tended := lifeMove(t, cli, "sender", other, "tend", "", ""); tended.Tender == nil || !strings.Contains(string(tended.Tender.Ref), "sender") {
 		t.Fatalf("after sender tends %s without --force it is tended by %+v, want sender", other, tended.Tender)
@@ -1027,26 +726,26 @@ func TestAClosedTenderHoldsOnlyItsSeedOnStandby(t *testing.T) {
 		t.Fatalf("an unrelated session tending %s got %v, want a refusal naming its tender %s", seed, err, tender)
 	}
 	if _, err := cli.WithGardenProfile(protocol.Deref(delegated.ProfileID), "sender").
-		SeedStandby(seed, client.SeedStandbyOptions{Clear: true}); err == nil {
-		t.Fatalf("an unrelated session cleared the standby of %s", seed)
+		SeedWait(seed, client.SeedWaitOptions{Clear: true}); err == nil {
+		t.Fatalf("an unrelated session cleared the wait of %s", seed)
 	}
-	if standby := lifeShow(t, cli, seed).Seed.Standby; standby == nil {
-		t.Fatalf("the refused moves ended the standby of %s", seed)
+	if wait := lifeShow(t, cli, seed).Seed.Wait; wait == nil {
+		t.Fatalf("the refused moves ended the wait of %s", seed)
 	}
 
 	if _, err := cli.SeedTransition("sender", seed, "tend", "", true, client.SeedTransitionOptions{}); err != nil {
 		t.Fatalf("an unrelated session tending %s with --force: %v", seed, err)
 	}
 	shown := lifeShow(t, cli, seed).Seed
-	if shown.Standby != nil {
-		t.Errorf("after a forced takeover %s still shows standby %+v", seed, shown.Standby)
+	if waitOpen(shown) {
+		t.Errorf("after a forced takeover %s still shows wait %+v", seed, shown.Wait)
 	}
 	if shown.Tender == nil || !strings.Contains(string(shown.Tender.Ref), "sender") {
 		t.Errorf("after a forced takeover %s is tended by %+v, want sender", seed, shown.Tender)
 	}
 }
 
-func TestTheSessionAboveAClosedTenderOnStandbyMovesItsSeedWithoutForce(t *testing.T) {
+func TestTheSessionAboveAClosedWaitingTenderMovesItsSeedWithoutForce(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	cli := w.Client()
 	registerSessions(t, w, cli, "parent")
@@ -1064,7 +763,7 @@ func TestTheSessionAboveAClosedTenderOnStandbyMovesItsSeedWithoutForce(t *testin
 	}
 	tender := w.Launched(string(delegated.SessionID))
 	tender.Prompted()
-	onStandbyAndClosed(t, w, cli, delegated, tender)
+	waitingAndClosed(t, w, cli, delegated, tender)
 
 	parked := lifeMove(t, cli, "parent", delegated.SeedID, "park", "", "")
 	if parked.Status != garden.StatusParked {
@@ -1072,84 +771,81 @@ func TestTheSessionAboveAClosedTenderOnStandbyMovesItsSeedWithoutForce(t *testin
 	}
 }
 
-func standbyPullRequests(m protocol.GardenSeedsChangedMessage, seed string, want func([]protocol.SeedWatchedPullRequest) bool) bool {
+func waitPullRequests(m protocol.GardenSeedsChangedMessage, seed string, want func([]protocol.SeedWatchedPullRequest) bool) bool {
 	for _, s := range m.Seeds {
-		if s.ID == seed && s.Standby != nil && want(s.Standby.PullRequests) {
+		if s.ID == seed && s.Wait != nil && want(s.Wait.PullRequests) {
 			return true
 		}
 	}
 	return false
 }
 
-func TestSeedsOnStandbyListWithTheirPullRequestWatchesAndTheGardenFollowsTheWatch(t *testing.T) {
+func TestWaitingSeedsListWithTheirPullRequestWatchesAndTheGardenFollowsTheWatch(t *testing.T) {
 	gh := serveWatchedPullRequest(t, watchedPullRequestGitHub{state: "OPEN", mergeStateStatus: "BLOCKED"})
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		setSetting(t, app, "garden.tender_resume", "off")
 		watcher := w.Spawn(app, fakeagent.Codex, w.Path("watcher"))
 		tender := w.Spawn(app, fakeagent.Codex, w.Path("tender"))
-		onStandby := plantSeedAs(t, cli, tender, "Merge the readiness check once approved")
-		moveDelegationSeed(t, cli, tender, onStandby, "tend", "")
+		waiting := plantSeedAs(t, cli, tender, "Merge the readiness check once approved")
+		moveDelegationSeed(t, cli, tender, waiting, "tend", "")
 		growing := plantSeedAs(t, cli, watcher, "Ship the readiness check")
 		moveDelegationSeed(t, cli, watcher, growing, "tend", "")
 		asTender := cli.WithGardenProfile("", protocol.SessionID(tender))
-		if _, err := asTender.SeedReminder(onStandby, client.SeedReminderOptions{In: "20m", Message: "Check the canary"}); err != nil {
-			t.Fatalf("seed remind %s: %v", onStandby, err)
-		}
-		if _, err := asTender.SeedStandby(onStandby, client.SeedStandbyOptions{Note: standbyNote}); err != nil {
-			t.Fatalf("seed standby %s: %v", onStandby, err)
+		if _, err := asTender.SeedWait(waiting, client.SeedWaitOptions{Note: waitNote, In: "20m"}); err != nil {
+			t.Fatalf("seed wait %s: %v", waiting, err)
 		}
 		watchPullRequestAs(t, cli, watcher, growing, protocol.PullRequestWatchModeGreen, "")
-		readiness := func() string { return protocol.Deref(onlySeedPullRequest(t, cli, watcher, onStandby).ReadinessState) }
+		readiness := func() string { return protocol.Deref(onlySeedPullRequest(t, cli, watcher, waiting).ReadinessState) }
 
 		mark := len(app.Log())
-		watchPullRequestAs(t, cli, watcher, onStandby, protocol.PullRequestWatchModeGreen, "")
+		watchPullRequestAs(t, cli, watcher, waiting, protocol.PullRequestWatchModeGreen, "")
 		testworld.AwaitSince(app, mark, protocol.EventGardenSeedsChanged, func(m protocol.GardenSeedsChangedMessage) bool {
-			return standbyPullRequests(m, onStandby, func(prs []protocol.SeedWatchedPullRequest) bool {
+			return waitPullRequests(m, waiting, func(prs []protocol.SeedWatchedPullRequest) bool {
 				return len(prs) == 1 && prs[0].URL == watchedPullRequestURL
 			})
 		})
 		w.advance(time.Second)
 		if got := readiness(); got != "blocked" {
-			t.Fatalf("the watch of %s reads %q, want the pull request blocked", onStandby, got)
+			t.Fatalf("the watch of %s reads %q, want the pull request blocked", waiting, got)
 		}
 
 		mark = len(app.Log())
 		gh.set(func(gh *watchedPullRequestGitHub) { gh.mergeStateStatus = "CLEAN" })
 		w.advance(protocol.HeatHotInterval)
 		if got := readiness(); got != "ready" {
-			t.Fatalf("the watch of %s reads %q after the pull request cleared, want it ready", onStandby, got)
+			t.Fatalf("the watch of %s reads %q after the pull request cleared, want it ready", waiting, got)
 		}
 		testworld.AwaitSince(app, mark, protocol.EventGardenSeedsChanged, func(m protocol.GardenSeedsChangedMessage) bool {
-			return standbyPullRequests(m, onStandby, func(prs []protocol.SeedWatchedPullRequest) bool {
+			return waitPullRequests(m, waiting, func(prs []protocol.SeedWatchedPullRequest) bool {
 				return len(prs) == 1 && prs[0].ReadinessState == "ready"
 			})
 		})
 
-		listed, err := cli.SeedListStandby(protocol.SessionID(watcher))
+		listed, err := cli.SeedListWaiting(protocol.SessionID(watcher))
 		if err != nil {
-			t.Fatalf("seed ls --standby: %v", err)
+			t.Fatalf("seed ls --waiting: %v", err)
 		}
-		if len(listed.Seeds) != 1 || listed.Total != 1 || listed.Seeds[0].ID != onStandby {
-			t.Fatalf("seed ls --standby = %+v, want only %s and not %s, whose pull request watch does not put it on standby", listed.Seeds, onStandby, growing)
+		if len(listed.Seeds) != 1 || listed.Total != 1 || listed.Seeds[0].ID != waiting {
+			t.Fatalf("seed ls --waiting = %+v, want only %s and not %s, whose pull request watch does not put it waiting", listed.Seeds, waiting, growing)
 		}
 		row := listed.Seeds[0]
-		if row.Standby == nil || row.Standby.Note != standbyNote {
-			t.Fatalf("the standby row of %s = %+v, want its note", row.ID, row.Standby)
+		if row.Wait == nil || row.Wait.Note != waitNote {
+			t.Fatalf("the wait row of %s = %+v, want its note", row.ID, row.Wait)
 		}
-		if prs := row.Standby.PullRequests; len(prs) != 1 || prs[0].PRID == "" || prs[0].URL != watchedPullRequestURL || prs[0].State != "open" || prs[0].ReadinessState != "ready" {
-			t.Fatalf("the standby row of %s watches %+v, want the open pull request read ready", row.ID, prs)
+		if prs := row.Wait.PullRequests; len(prs) != 1 || prs[0].PRID == "" || prs[0].URL != watchedPullRequestURL || prs[0].State != "open" || prs[0].ReadinessState != "ready" {
+			t.Fatalf("the wait row of %s watches %+v, want the open pull request read ready", row.ID, prs)
 		}
-		if row.Reminder == nil || row.Reminder.Message != "Check the canary" {
-			t.Fatalf("the standby row of %s carries reminder %+v, want its reminder", row.ID, row.Reminder)
+		if deadline, err := time.Parse(time.RFC3339, row.Wait.Deadline); err != nil || !deadline.After(time.Now()) {
+			t.Fatalf("the wait row of %s has deadline %q, want its deadline 20 minutes after it was set", row.ID, row.Wait.Deadline)
 		}
 
 		mark = len(app.Log())
-		if err := cli.UnwatchSessionPullRequest(protocol.SessionID(watcher), onStandby, watchedPullRequestURL); err != nil {
-			t.Fatalf("unwatch the pull request for %s: %v", onStandby, err)
+		if err := cli.UnwatchSessionPullRequest(protocol.SessionID(watcher), waiting, watchedPullRequestURL); err != nil {
+			t.Fatalf("unwatch the pull request for %s: %v", waiting, err)
 		}
 		testworld.AwaitSince(app, mark, protocol.EventGardenSeedsChanged, func(m protocol.GardenSeedsChangedMessage) bool {
-			return standbyPullRequests(m, onStandby, func(prs []protocol.SeedWatchedPullRequest) bool { return len(prs) == 0 })
+			return waitPullRequests(m, waiting, func(prs []protocol.SeedWatchedPullRequest) bool { return len(prs) == 0 })
 		})
 
 		synctest.Wait()
@@ -1161,7 +857,7 @@ func TestSeedsOnStandbyListWithTheirPullRequestWatchesAndTheGardenFollowsTheWatc
 		}
 		synctest.Wait()
 		if pushes := gardenPushesSince(app, mark); pushes != 0 {
-			t.Fatalf("a pull request watched only by %s, which is not on standby, pushed the Garden %d times while %s is on standby", growing, pushes, onStandby)
+			t.Fatalf("a pull request watched only by %s, which is not waiting, pushed the Garden %d times while %s is waiting", growing, pushes, waiting)
 		}
 	})
 }
@@ -1175,23 +871,6 @@ func gardenPushesSince(app *testworld.Peer, mark int) int {
 		}
 	}
 	return pushes
-}
-
-func pluginTenderOnStandby(t *testing.T, w *world, capabilities map[string]bool) (*driverPeer, *protocol.DelegateResult) {
-	t.Helper()
-	app, cli := w.App(), w.Client()
-	registerSessions(t, w, cli, "sender")
-	driver := connectDriver(t, w, "snipe-plugin", "snipe", capabilities)
-	awaitDriverAvailable(app, "snipe")
-	delegations := make(chan *protocol.DelegateResult, 1)
-	go func() { delegations <- seedResumeDelegate(t, w, scriptedAgent, "tender") }()
-	run := driver.launched()
-	delegated := <-delegations
-	driver.mustReport("session.report_metadata", map[string]any{
-		"session_id": run.SessionID, "run_id": run.RunID, "seq": 1,
-		"metadata": map[string]string{"native_id": "saved-conversation"}, "resume_session_id": "saved-conversation",
-	})
-	return driver, delegated
 }
 
 type resumeStorage struct {
@@ -1231,8 +910,8 @@ func serveResumeStorage(t *testing.T, driver *driverPeer) *resumeStorage {
 
 func noResumeBlocked(t *testing.T, app *testworld.Peer, cli *client.Client, seed string) {
 	t.Helper()
-	if standby := lifeShow(t, cli, seed).Seed.Standby; standby == nil || protocol.Deref(standby.ResumeBlocked) != "" {
-		t.Fatalf("the standby of %s is %+v, want it on standby with no blocked wake", seed, standby)
+	if wait := lifeShow(t, cli, seed).Seed.Wait; wait == nil || protocol.Deref(wait.ResumeBlocked) != "" {
+		t.Fatalf("the wait of %s is %+v, want it waiting with no blocked wake", seed, wait)
 	}
 	if slices.ContainsFunc(listNotifications(app).Notifications, func(n protocol.Notification) bool { return n.Severity == protocol.NotificationSeverityCritical }) {
 		t.Fatal("a failure that can fix itself raised a critical notification")
@@ -1249,8 +928,8 @@ func retriedResumeDeliversTheOriginalMail(t *testing.T, w *world, driver *driver
 		t.Fatal(err)
 	}
 	synctest.Wait()
-	if typed := strings.Join(w.terminal(session).Submitted(), "\n"); !strings.Contains(typed, standbyNote) {
-		t.Fatalf("the woken tender received %q, want the standby note", typed)
+	if typed := strings.Join(w.terminal(session).Submitted(), "\n"); !strings.Contains(typed, waitNote) {
+		t.Fatalf("the woken tender received %q, want the wait note", typed)
 	}
 	if mail := seedMail(t, w.Client(), session, seed); len(mail) != 1 || mail[0].Content != "the pull request is approved" {
 		t.Fatalf("the woken tender reads %+v, want the original mail", mail)
@@ -1260,8 +939,8 @@ func retriedResumeDeliversTheOriginalMail(t *testing.T, w *world, driver *driver
 func TestATenderResumeThatFailsToLaunchRetriesAndDeliversTheOriginalMail(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
-		driver, delegated := pluginTenderOnStandby(t, w, map[string]bool{"resume": true, "initial_prompt": true, "state_reporting": true})
-		onStandbyAndClosed(t, w, cli, delegated, nil)
+		driver, delegated := pluginTender(t, w, map[string]bool{"resume": true, "initial_prompt": true, "state_reporting": true})
+		waitingAndClosed(t, w, cli, delegated, nil)
 
 		w.terms.RefuseNextSpawn(errors.New("PTY temporarily unavailable"))
 		sent := sendAgentMessage(t, cli, "sender", delegated.SeedID, "the pull request is approved")
@@ -1281,9 +960,9 @@ func TestATenderResumeThatFailsToLaunchRetriesAndDeliversTheOriginalMail(t *test
 func TestATenderResumeWhoseInspectionFailsRetriesAndDeliversTheOriginalMail(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
-		driver, delegated := pluginTenderOnStandby(t, w, map[string]bool{"resume": true, "resume_availability": true, "initial_prompt": true, "state_reporting": true})
+		driver, delegated := pluginTender(t, w, map[string]bool{"resume": true, "resume_availability": true, "initial_prompt": true, "state_reporting": true})
 		storage := serveResumeStorage(t, driver)
-		onStandbyAndClosed(t, w, cli, delegated, nil)
+		waitingAndClosed(t, w, cli, delegated, nil)
 
 		storage.stalled.Store(true)
 		sending := make(chan *protocol.AgentMsgResult, 1)
@@ -1308,9 +987,9 @@ func TestATenderResumeWhoseInspectionFailsRetriesAndDeliversTheOriginalMail(t *t
 func TestATenderResumeForAConversationThePluginReportsGoneStaysBlockedWithoutRetrying(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
-		driver, delegated := pluginTenderOnStandby(t, w, map[string]bool{"resume": true, "resume_availability": true, "initial_prompt": true, "state_reporting": true})
+		driver, delegated := pluginTender(t, w, map[string]bool{"resume": true, "resume_availability": true, "initial_prompt": true, "state_reporting": true})
 		storage := serveResumeStorage(t, driver)
-		onStandbyAndClosed(t, w, cli, delegated, nil)
+		waitingAndClosed(t, w, cli, delegated, nil)
 
 		storage.available.Store(false)
 		reason := "the plugin's storage lost it"
@@ -1327,8 +1006,8 @@ func TestATenderResumeForAConversationThePluginReportsGoneStaysBlockedWithoutRet
 		default:
 		}
 		stillClosed(t, cli, delegated, "a blocked wake")
-		if standby := lifeShow(t, cli, delegated.SeedID).Seed.Standby; standby == nil || !strings.Contains(protocol.Deref(standby.ResumeBlocked), reason) {
-			t.Fatalf("the standby of %s is %+v, want resume_blocked naming %q", delegated.SeedID, standby, reason)
+		if wait := lifeShow(t, cli, delegated.SeedID).Seed.Wait; wait == nil || !strings.Contains(protocol.Deref(wait.ResumeBlocked), reason) {
+			t.Fatalf("the wait of %s is %+v, want resume_blocked naming %q", delegated.SeedID, wait, reason)
 		}
 	})
 }
@@ -1337,13 +1016,13 @@ func TestAnAnswerWaitsForTheRetryOfATenderResumeThatFailedToLaunch(t *testing.T)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		setSetting(t, app, "asks_enabled", "true")
-		driver, delegated := pluginTenderOnStandby(t, w, map[string]bool{"resume": true, "initial_prompt": true, "state_reporting": true})
+		driver, delegated := pluginTender(t, w, map[string]bool{"resume": true, "initial_prompt": true, "state_reporting": true})
 		asked, err := cli.AskOpen(delegated.SessionID, "", cacheAsk, "", w.Path("tender"))
 		if err != nil {
 			t.Fatalf("ask: %v", err)
 		}
-		if _, err := standbyAs(t, cli, delegated, false); err != nil {
-			t.Fatalf("seed standby --stay: %v", err)
+		if _, err := waitAs(t, cli, delegated, false); err != nil {
+			t.Fatalf("seed wait --stay: %v", err)
 		}
 		closeSession(t, cli, string(delegated.SessionID), "The user told me to close.")
 
@@ -1371,8 +1050,8 @@ func TestAnAnswerWaitsForTheRetryOfATenderResumeThatFailedToLaunch(t *testing.T)
 			t.Fatal(err)
 		}
 		synctest.Wait()
-		if typed := strings.Join(w.terminal(string(delegated.SessionID)).Submitted(), "\n"); !strings.Contains(typed, standbyNote) || !strings.Contains(typed, "Postgres") {
-			t.Fatalf("the woken tender received %q, want the standby note and the answer", typed)
+		if typed := strings.Join(w.terminal(string(delegated.SessionID)).Submitted(), "\n"); !strings.Contains(typed, waitNote) || !strings.Contains(typed, "Postgres") {
+			t.Fatalf("the woken tender received %q, want the wait note and the answer", typed)
 		}
 	})
 }
@@ -1380,8 +1059,8 @@ func TestAnAnswerWaitsForTheRetryOfATenderResumeThatFailedToLaunch(t *testing.T)
 func TestATenderResumeThatFailsOnItsLastAttemptIsBlockedUntilNewMailResumesIt(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
-		driver, delegated := pluginTenderOnStandby(t, w, map[string]bool{"resume": true, "initial_prompt": true, "state_reporting": true})
-		onStandbyAndClosed(t, w, cli, delegated, nil)
+		driver, delegated := pluginTender(t, w, map[string]bool{"resume": true, "initial_prompt": true, "state_reporting": true})
+		waitingAndClosed(t, w, cli, delegated, nil)
 
 		reason := "PTY temporarily unavailable"
 		w.terms.RefuseNextSpawn(errors.New(reason))
@@ -1400,8 +1079,8 @@ func TestATenderResumeThatFailsOnItsLastAttemptIsBlockedUntilNewMailResumesIt(t 
 		synctest.Wait()
 		stillClosed(t, cli, delegated, "the last failed attempt")
 		resumeBlockedNotice(t, app, cli, delegated.SeedID, reason)
-		if standby := lifeShow(t, cli, delegated.SeedID).Seed.Standby; standby == nil || !strings.Contains(protocol.Deref(standby.ResumeBlocked), reason) {
-			t.Fatalf("the standby of %s is %+v, want resume_blocked naming %q", delegated.SeedID, standby, reason)
+		if wait := lifeShow(t, cli, delegated.SeedID).Seed.Wait; wait == nil || !strings.Contains(protocol.Deref(wait.ResumeBlocked), reason) {
+			t.Fatalf("the wait of %s is %+v, want resume_blocked naming %q", delegated.SeedID, wait, reason)
 		}
 
 		sendAgentMessage(t, cli, "sender", delegated.SeedID, "the checks passed too")
@@ -1411,8 +1090,8 @@ func TestATenderResumeThatFailsOnItsLastAttemptIsBlockedUntilNewMailResumesIt(t 
 			t.Fatal(err)
 		}
 		synctest.Wait()
-		if standby := lifeShow(t, cli, delegated.SeedID).Seed.Standby; standby == nil || protocol.Deref(standby.ResumeBlocked) != "" {
-			t.Fatalf("after new mail woke the tender the standby is %+v, want no blocked wake", standby)
+		if wait := lifeShow(t, cli, delegated.SeedID).Seed.Wait; wait == nil || protocol.Deref(wait.ResumeBlocked) != "" {
+			t.Fatalf("after new mail woke the tender the wait is %+v, want no blocked wake", wait)
 		}
 		if mail := seedMail(t, cli, string(delegated.SessionID), delegated.SeedID); len(mail) != 2 {
 			t.Fatalf("the woken tender reads %+v, want both messages", mail)
@@ -1420,20 +1099,20 @@ func TestATenderResumeThatFailsOnItsLastAttemptIsBlockedUntilNewMailResumesIt(t 
 	})
 }
 
-func TestAnAnswerResumesATenderOnStandbyAtOnceAfterAnEarlierAnswerResumedIt(t *testing.T) {
+func TestAnAnswerResumesAWaitingTenderAtOnceAfterAnEarlierAnswerResumedIt(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		setSetting(t, app, "asks_enabled", "true")
-		driver, delegated := pluginTenderOnStandby(t, w, map[string]bool{"resume": true, "initial_prompt": true, "state_reporting": true})
+		driver, delegated := pluginTender(t, w, map[string]bool{"resume": true, "initial_prompt": true, "state_reporting": true})
 		session := string(delegated.SessionID)
-		asksThenStandsByClosed := func() string {
+		asksThenWaitsClosed := func() string {
 			t.Helper()
 			asked, err := cli.AskOpen(delegated.SessionID, delegated.SeedID, cacheAsk, "", w.Path("tender"))
 			if err != nil {
 				t.Fatalf("ask about %s: %v", delegated.SeedID, err)
 			}
-			if _, err := standbyAs(t, cli, delegated, false); err != nil {
-				t.Fatalf("seed standby: %v", err)
+			if _, err := waitAs(t, cli, delegated, false); err != nil {
+				t.Fatalf("seed wait: %v", err)
 			}
 			if _, err := cli.AgentClose(session, delegated.SessionID, "the user told me to close"); err != nil {
 				t.Fatalf("close the tender: %v", err)
@@ -1449,7 +1128,7 @@ func TestAnAnswerResumesATenderOnStandbyAtOnceAfterAnEarlierAnswerResumedIt(t *t
 			select {
 			case resumed = <-driver.launches:
 			default:
-				t.Fatalf("%s did not resume the tender on standby at once", what)
+				t.Fatalf("%s did not resume the tender waiting at once", what)
 			}
 			if err := driver.state(resumed, 1, "waiting_input"); err != nil {
 				t.Fatal(err)
@@ -1460,26 +1139,26 @@ func TestAnAnswerResumesATenderOnStandbyAtOnceAfterAnEarlierAnswerResumedIt(t *t
 			}
 		}
 
-		answerCacheAsk(t, app, asksThenStandsByClosed())
+		answerCacheAsk(t, app, asksThenWaitsClosed())
 		resumedAndTypedTheAnswer("the first answer")
 
-		second := asksThenStandsByClosed()
+		second := asksThenWaitsClosed()
 		w.advance(2 * time.Minute)
 		answerCacheAsk(t, app, second)
 		resumedAndTypedTheAnswer("the answer 2 minutes after the first resume")
 	})
 }
 
-func standbyTenderIn(m protocol.GardenSeedsChangedMessage, seed string, want func(*protocol.StandbyTender) bool) bool {
+func waitTenderIn(m protocol.GardenSeedsChangedMessage, seed string, want func(*protocol.StandbyTender) bool) bool {
 	for _, s := range m.Seeds {
-		if s.ID == seed && s.Standby != nil && want(s.Standby.Tender) {
+		if s.ID == seed && s.Wait != nil && want(s.Wait.Tender) {
 			return true
 		}
 	}
 	return false
 }
 
-func TestTheStandbyViewNamesItsTenderWithItsDispatcherOnlyWhileTheTenderIsClosed(t *testing.T) {
+func TestTheWaitViewNamesItsTenderWithItsDispatcherOnlyWhileTheTenderIsClosed(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
 	registerSessions(t, w, cli, "parent")
@@ -1499,24 +1178,24 @@ func TestTheStandbyViewNamesItsTenderWithItsDispatcherOnlyWhileTheTenderIsClosed
 	first := w.Launched(string(session))
 	first.Prompted()
 
-	if _, err := standbyAs(t, cli, delegated, false); err != nil {
-		t.Fatalf("seed standby --stay: %v", err)
+	if _, err := waitAs(t, cli, delegated, false); err != nil {
+		t.Fatalf("seed wait --stay: %v", err)
 	}
-	if standby := lifeShow(t, cli, seed).Seed.Standby; standby == nil || standby.Tender != nil {
-		t.Fatalf("the standby of %s while its tender's session is open = %+v, want it on standby with no tender", seed, standby)
+	if wait := lifeShow(t, cli, seed).Seed.Wait; wait == nil || wait.Tender != nil {
+		t.Fatalf("the wait of %s while its tender's session is open = %+v, want it waiting with no tender", seed, wait)
 	}
 
 	mark := len(app.Log())
-	onStandbyAndClosed(t, w, cli, delegated, first)
+	waitingAndClosed(t, w, cli, delegated, first)
 	testworld.AwaitSince(app, mark, protocol.EventGardenSeedsChanged, func(m protocol.GardenSeedsChangedMessage) bool {
-		return standbyTenderIn(m, seed, func(tender *protocol.StandbyTender) bool { return tender != nil })
+		return waitTenderIn(m, seed, func(tender *protocol.StandbyTender) bool { return tender != nil })
 	})
-	tender := lifeShow(t, cli, seed).Seed.Standby.Tender
+	tender := lifeShow(t, cli, seed).Seed.Wait.Tender
 	if tender == nil || tender.SessionID != session || tender.Agent != string(fakeagent.Codex) || tender.Label == "" {
-		t.Fatalf("the standby tender of %s = %+v, want closed session %s running codex, with its label", seed, tender, session)
+		t.Fatalf("the wait tender of %s = %+v, want closed session %s running codex, with its label", seed, tender, session)
 	}
 	if protocol.Deref(tender.DispatcherSessionID) != "parent" || tender.Dispatcher == nil || !strings.Contains(string(tender.Dispatcher.Ref), "parent") {
-		t.Fatalf("the standby tender of %s is dispatched by %+v (session %q), want the live session parent", seed, tender.Dispatcher, protocol.Deref(tender.DispatcherSessionID))
+		t.Fatalf("the wait tender of %s is dispatched by %+v (session %q), want the live session parent", seed, tender.Dispatcher, protocol.Deref(tender.DispatcherSessionID))
 	}
 
 	mark = len(app.Log())
@@ -1524,14 +1203,14 @@ func TestTheStandbyViewNamesItsTenderWithItsDispatcherOnlyWhileTheTenderIsClosed
 	sendAgentMessage(t, cli, "sender", seed, "the pull request is approved")
 	w.Launched(string(session))
 	testworld.AwaitSince(app, mark, protocol.EventGardenSeedsChanged, func(m protocol.GardenSeedsChangedMessage) bool {
-		return standbyTenderIn(m, seed, func(tender *protocol.StandbyTender) bool { return tender == nil })
+		return waitTenderIn(m, seed, func(tender *protocol.StandbyTender) bool { return tender == nil })
 	})
-	if standby := lifeShow(t, cli, seed).Seed.Standby; standby == nil || standby.Tender != nil {
-		t.Fatalf("the standby of %s after its tender resumed = %+v, want it on standby with no tender until the tender reads its mail", seed, standby)
+	if wait := lifeShow(t, cli, seed).Seed.Wait; wait == nil || wait.Tender != nil {
+		t.Fatalf("the wait of %s after its tender resumed = %+v, want it waiting with no tender until the tender reads its mail", seed, wait)
 	}
 }
 
-func TestALiveDelegateNamesItsDispatcherWhileThatDispatcherIsAClosedTenderOnStandby(t *testing.T) {
+func TestALiveDelegateNamesItsDispatcherWhileThatDispatcherIsAClosedWaitingTender(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
 	registerSessions(t, w, cli, "parent")
@@ -1559,29 +1238,29 @@ func TestALiveDelegateNamesItsDispatcherWhileThatDispatcherIsAClosedTenderOnStan
 	testworld.AwaitSession(app, string(leaf.SessionID), namesMiddle)
 
 	mark := len(app.Log())
-	onStandbyAndClosed(t, w, cli, middle, middleRun)
+	waitingAndClosed(t, w, cli, middle, middleRun)
 	testworld.AwaitSince(app, mark, protocol.EventGardenSeedsChanged, func(m protocol.GardenSeedsChangedMessage) bool {
-		return standbyTenderIn(m, middle.SeedID, func(tender *protocol.StandbyTender) bool { return tender != nil })
+		return waitTenderIn(m, middle.SeedID, func(tender *protocol.StandbyTender) bool { return tender != nil })
 	})
 	testworld.AwaitSessionSince(app, mark, string(leaf.SessionID), namesMiddle)
 
 	fresh := w.ConnectApp()
 	for _, s := range fresh.Initial.Sessions {
 		if s.ID == leaf.SessionID && !namesMiddle(s) {
-			t.Fatalf("a client connecting while %s is on standby sees %s dispatched by session %q, want %s", middle.SessionID, leaf.SessionID, protocol.Deref(s.DispatcherSessionID), middle.SessionID)
+			t.Fatalf("a client connecting while %s is waiting sees %s dispatched by session %q, want %s", middle.SessionID, leaf.SessionID, protocol.Deref(s.DispatcherSessionID), middle.SessionID)
 		}
 	}
-	tender := lifeShow(t, cli, middle.SeedID).Seed.Standby.Tender
+	tender := lifeShow(t, cli, middle.SeedID).Seed.Wait.Tender
 	if tender == nil || tender.SessionID != middle.SessionID || protocol.Deref(tender.DispatcherSessionID) != "parent" {
-		t.Fatalf("the standby tender of %s = %+v, want closed session %s under parent", middle.SeedID, tender, middle.SessionID)
+		t.Fatalf("the wait tender of %s = %+v, want closed session %s under parent", middle.SeedID, tender, middle.SessionID)
 	}
 
 	if closed := closeFromApp(app, "parent"); !closed.Accepted {
 		t.Fatalf("close parent: %s", protocol.Deref(closed.Error))
 	}
 	awaitClosed(app, "parent")
-	tender = lifeShow(t, cli, middle.SeedID).Seed.Standby.Tender
+	tender = lifeShow(t, cli, middle.SeedID).Seed.Wait.Tender
 	if tender == nil || protocol.Deref(tender.DispatcherSessionID) != "parent" || len(tender.ClosedDispatchers) != 1 || tender.ClosedDispatchers[0].Entry.ID != "parent" {
-		t.Fatalf("once parent closed, the standby tender of %s = %+v, want it under closed parent", middle.SeedID, tender)
+		t.Fatalf("once parent closed, the wait tender of %s = %+v, want it under closed parent", middle.SeedID, tender)
 	}
 }

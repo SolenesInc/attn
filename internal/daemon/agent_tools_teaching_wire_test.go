@@ -8,7 +8,7 @@ import (
 	"github.com/victorarias/attn/internal/hooks"
 )
 
-const seedCLITeaching = "`attn seed standby`"
+const seedCLITeaching = "`attn seed wait`"
 
 var gardenRulesNoToolTeaches = []string{
 	"Never make the user decode an id.",

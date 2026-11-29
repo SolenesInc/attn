@@ -10,8 +10,6 @@ usage seed show
 usage seed edit
 usage seed rollback
 usage seed authorization
-usage seed remind
-usage seed standby
 usage seed send-to-chief
 usage seed export
 usage seed tend
@@ -98,10 +96,6 @@ read seed ls --stale --window 14d --json
 read seed ls --stale --window nope
 read seed ls --stale --window 0s
 read seed ls --window 72h
-read seed ls --standby
-read seed ls --standby --json
-read seed ls --standby --stale
-read seed ls --standby --plot s-000000
 read seed ls --plot s-000000 --stale
 read seed ls --plot s-000000
 read seed ready --plot s-000000
@@ -134,19 +128,6 @@ read seed authorization a b c
 read seed authorization s-000000 "   "
 read seed authorization s-000000 words --clear
 read seed authorization s-000000
-read seed remind
-read seed remind s-000000
-read seed remind s-000000 --in 20m
-read seed remind s-000000 --in 20m --at 2030-01-01T00:00:00Z -m x
-read seed remind s-000000 --clear --in 20m
-read seed remind s-000000 --clear -m x
-read seed remind s-000000 --in nope -m x
-read seed standby
-read seed standby s-000000
-read seed standby s-000000 --clear -m x
-read seed standby s-000000 --clear --stay
-read seed standby s-000000 -m x --in 5m --at 2099-01-01T00:00:00Z
-read seed standby s-000000 -m x
 read seed send-to-chief
 read seed send-to-chief a b
 read seed send-to-chief s-000000
@@ -289,13 +270,8 @@ write seed unwatch $c
 write seed unwatch $c --json
 write seed unwatch $p
 write seed unwatch $p
-write seed remind $p --at 2030-01-01T00:00:00Z -m "look"
-write seed remind $p --at 2030-01-01T00:00:00Z -m "look" --json
-write seed remind $p --in 20m -m "soon"
 write seed show $p
 write seed ls --plot $p
-write seed remind $p --clear
-write seed remind $p --clear --json
 write seed authorization $p
 write seed authorization $p "Ask before pushing."
 write seed authorization $p "Ask before pushing."

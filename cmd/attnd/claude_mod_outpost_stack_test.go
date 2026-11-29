@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -498,8 +499,8 @@ func TestSeedMailResumesAnOutpostClaudeTenderThroughTheMod(t *testing.T) {
 		t.Fatalf("seed tend exited %d: %s", tend.Code, tend.Stderr)
 	}
 	const note = "On approval: merge the pull request."
-	if standby := m.outpost.Run(testworld.Invocation{Args: []string{"seed", "standby", seed.ID, "-m", note}, Terminal: string(m.terminal)}); standby.Code != 0 {
-		t.Fatalf("seed standby on the outpost exited %d: %s", standby.Code, standby.Stderr)
+	if wait := m.outpost.Run(testworld.Invocation{Args: []string{"seed", "wait", seed.ID, "-m", note, "--in", "6h"}, Terminal: string(m.terminal)}); wait.Code != 0 {
+		t.Fatalf("seed wait on the outpost exited %d: %s", wait.Code, wait.Stderr)
 	}
 	testworld.Await(app, protocol.EventSessionClosed, func(e protocol.WebSocketEvent) bool {
 		return e.SessionLedgerEntry != nil && string(e.SessionLedgerEntry.ID) == m.session
@@ -510,16 +511,16 @@ func TestSeedMailResumesAnOutpostClaudeTenderThroughTheMod(t *testing.T) {
 	woken := next()
 	got := woken.Prompted()
 	if !woken.ThroughMod || !strings.Contains(got, note) {
-		t.Fatalf("the woken Claude took %q (through the mod: %t), want the standby note through the mod", got, woken.ThroughMod)
+		t.Fatalf("the woken Claude took %q (through the mod: %t), want the wait note through the mod", got, woken.ThroughMod)
 	}
 }
 
-func TestAHeldAnswerKeepsAnOutpostTendersSeedOnStandbyUntilClaudeTakesIt(t *testing.T) {
+func TestAHeldAnswerKeepsAnOutpostTendersWaitOpenUntilClaudeTakesIt(t *testing.T) {
 	m := newOutpostMod(t)
 	app := m.pair.App
 	var seed protocol.Seed
 	m.outpost.Run(testworld.Invocation{Args: []string{"seed", "plant", "Merge the discount field", "--json"}, Terminal: string(m.terminal)}).JSON(t, &seed)
-	for _, args := range [][]string{{"seed", "tend", seed.ID}, {"seed", "standby", seed.ID, "-m", "On approval: merge the pull request.", "--stay"}} {
+	for _, args := range [][]string{{"seed", "tend", seed.ID}, {"seed", "wait", seed.ID, "-m", "On approval: merge the pull request.", "--in", "6h", "--stay"}} {
 		if done := m.outpost.Run(testworld.Invocation{Args: args, Terminal: string(m.terminal)}); done.Code != 0 {
 			t.Fatalf("%v on the outpost exited %d: %s", args, done.Code, done.Stderr)
 		}
@@ -538,14 +539,14 @@ func TestAHeldAnswerKeepsAnOutpostTendersSeedOnStandbyUntilClaudeTakesIt(t *test
 		t.Fatalf("answering failed: %s", protocol.Deref(answered.Error))
 	}
 	m.modEvent(t, fakeagent.ModEventHeld, words)
-	if shown := showSeed(t, m.home, outpostModSender, seed.ID); shown.Seed.Standby == nil {
-		t.Fatalf("%s left standby while the mod held its answer", seed.ID)
+	if shown := showSeed(t, m.home, outpostModSender, seed.ID); !waitOpen(shown.Seed) {
+		t.Fatalf("%s ended its wait while the mod held its answer", seed.ID)
 	}
 
 	m.esc(t, "the answer")
 	m.modEvent(t, fakeagent.ModEventRefusedStop, words)
-	if shown := showSeed(t, m.home, outpostModSender, seed.ID); shown.Seed.Standby == nil {
-		t.Fatalf("%s left standby after Esc returned its answer unread", seed.ID)
+	if shown := showSeed(t, m.home, outpostModSender, seed.ID); !waitOpen(shown.Seed) {
+		t.Fatalf("%s ended its wait after Esc returned its answer unread", seed.ID)
 	}
 
 	mark := len(app.Log())
@@ -553,11 +554,6 @@ func TestAHeldAnswerKeepsAnOutpostTendersSeedOnStandbyUntilClaudeTakesIt(t *test
 	m.modEvent(t, fakeagent.ModEventHeld, words)
 	m.submittedAtTurnEnd(t, words, true)
 	testworld.AwaitSince(app, mark, protocol.EventGardenSeedsChanged, func(changed protocol.GardenSeedsChangedMessage) bool {
-		for _, s := range changed.Seeds {
-			if s.ID == seed.ID && s.Standby == nil {
-				return true
-			}
-		}
-		return false
+		return slices.ContainsFunc(changed.Seeds, func(s protocol.Seed) bool { return s.ID == seed.ID && waitEnded(s) })
 	})
 }

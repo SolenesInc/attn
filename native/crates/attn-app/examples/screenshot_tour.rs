@@ -2209,7 +2209,7 @@ fn settings_page(dark: bool) {
     snap(&mut world, "settings", dark);
 }
 
-/// The Agents page: its switches, the default agent and the seeds-on-standby choices.
+/// The Agents page: its switches, the default agent and the waiting-seeds choice.
 fn settings_agents(dark: bool) {
     let mut world = with_document(dark);
     press(&mut world, Action::UiOpenSettings);
@@ -8357,7 +8357,7 @@ fn session_chain_lone(dark: bool) {
 
 /// A chain of nine agents four levels deep pinned beside the sidebar: delegates named after their
 /// dispatcher's worktree, every badge, a role with no icon whose name runs past any width, an
-/// agent on an outpost, and a closed delegate on standby whose resume is blocked. The picked agent
+/// agent on an outpost, and a closed waiting delegate whose resume is blocked. The picked agent
 /// waits for the user with a seed, a pull request and an ask.
 fn session_chain_wide(dark: bool) {
     let mut world = popover_world(
@@ -8458,8 +8458,10 @@ fn session_chain_wide(dark: bool) {
             };
             let notices = Seed {
                 step_slug: "notices-land-in-the-inbox".into(),
-                standby: Some(attn_protocol::SeedStandbyView {
+                wait: Some(attn_protocol::SeedWaitView {
                     note: "Merge once CI is green".into(),
+                    deadline: "2026-11-12T13:30:00Z".into(),
+                    wakes: "closed_session".into(),
                     resume_blocked: Some("the harness is not installed here".into()),
                     set_at: "2026-11-12T07:30:00Z".into(),
                     tender: Some(attn_protocol::StandbyTender {

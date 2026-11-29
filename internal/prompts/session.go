@@ -59,7 +59,7 @@ var attnMapRows = []attnMapRow{
 	{"pr", []string{"pr"}},
 	{"agent", []string{"agent"}},
 	{"session", []string{"session"}},
-	{"seed-standby", []string{"seed"}},
+	{"seed-wait", []string{"seed"}},
 	{"terminal", []string{"terminal"}},
 	{"open", []string{"open"}},
 	{"showing", []string{"skill"}},

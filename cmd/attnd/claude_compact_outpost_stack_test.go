@@ -52,7 +52,7 @@ func newRealOutpostClaude(t *testing.T, willClose bool, vars ...string) *realOut
 		work = outpost.Path("shop")
 		configDir = filepath.Join(outpost.Dir, "toolhome", ".claude")
 		writeClaudeConfig(t, claude, configDir, work)
-		if err := os.WriteFile(filepath.Join(configDir, "settings.json"), []byte(`{"permissions":{"allow":["Bash(attn agent inbox)","Bash(attn agent close:*)","Bash(attn seed standby:*)"]}}`), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(configDir, "settings.json"), []byte(`{"permissions":{"allow":["Bash(attn agent inbox)","Bash(attn agent close:*)","Bash(attn seed wait:*)"]}}`), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		outpost.Vars = append(outpost.Vars,
@@ -151,7 +151,7 @@ func TestARealClaudeOnAnOutpostClosesAfterTheHomeLinkReturnsWhenItWasDownForTheC
 	c.compactedAfter(t, "once its conversation is compacted")
 }
 
-func TestARealClaudeOnAnOutpostOnStandbyCompactsClosesAndResumesOnSeedMailWithItsConversation(t *testing.T) {
+func TestARealWaitingClaudeOnAnOutpostCompactsClosesAndResumesOnSeedMailWithItsConversation(t *testing.T) {
 	t.Parallel()
 	c := newRealOutpostClaude(t, true)
 	app := c.pair.App
@@ -161,14 +161,15 @@ func TestARealClaudeOnAnOutpostOnStandbyCompactsClosesAndResumesOnSeedMailWithIt
 		t.Fatalf("seed tend exited %d: %s", tend.Code, tend.Stderr)
 	}
 	const note = "On approval: merge the pull request."
+	const deadline = "2099-01-01T00:00:00Z"
 	c.model.RunBashAfter(outpostCompactRing, outpostCompactRing)
-	c.model.RunBashAfter(outpostCompactAsked, `attn seed standby `+seed.ID+` -m "`+note+`"`)
+	c.model.RunBashAfter(outpostCompactAsked, `attn seed wait `+seed.ID+` -m "`+note+`" --at `+deadline)
 
 	c.mail(t, c.session, outpostCompactAsked)
-	c.closesWith(t, app, "On standby for "+seed.ID+": "+note)
+	c.closesWith(t, app, "Waiting on "+seed.ID+" until "+deadline+": "+note)
 	c.compactedAfter(t, seed.ID)
-	if shown := showSeed(t, c.home, outpostModSender, seed.ID); shown.Seed.Standby == nil {
-		t.Fatalf("%s left standby when its tender closed", seed.ID)
+	if shown := showSeed(t, c.home, outpostModSender, seed.ID); !waitOpen(shown.Seed) {
+		t.Fatalf("%s ended its wait when its tender closed", seed.ID)
 	}
 
 	mark, appMark := c.model.Mark(), len(app.Log())
@@ -178,7 +179,7 @@ func TestARealClaudeOnAnOutpostOnStandbyCompactsClosesAndResumesOnSeedMailWithIt
 		t.Fatalf("the woken conversation's first request opens with %q, want Claude's compact summary", opening)
 	}
 	testworld.AwaitSince(app, appMark, protocol.EventGardenSeedsChanged, func(changed protocol.GardenSeedsChangedMessage) bool {
-		return slices.ContainsFunc(changed.Seeds, func(s protocol.Seed) bool { return s.ID == seed.ID && s.Standby == nil })
+		return slices.ContainsFunc(changed.Seeds, func(s protocol.Seed) bool { return s.ID == seed.ID && waitEnded(s) })
 	})
 }
 
@@ -280,15 +281,15 @@ func TestADraftTypedWhileAnOutpostsFinishedCompactWaitsForTheHomeDoesNotStopTheC
 	}
 }
 
-func TestAnOutpostSessionWhoseSeedLeftStandbyStaysOpenInsteadOfCompacting(t *testing.T) {
+func TestAnOutpostSessionWhoseSeedsWaitWasClearedStaysOpenInsteadOfCompacting(t *testing.T) {
 	m := newOutpostMod(t)
 	m.workingOn(t, m.app, "write the essay")
 	var seed protocol.Seed
 	m.outpost.Run(testworld.Invocation{Args: []string{"seed", "plant", "Merge the discount field", "--json"}, Terminal: string(m.terminal)}).JSON(t, &seed)
 	for _, args := range [][]string{
 		{"seed", "tend", seed.ID},
-		{"seed", "standby", seed.ID, "-m", "On approval: merge."},
-		{"seed", "standby", seed.ID, "--clear"},
+		{"seed", "wait", seed.ID, "-m", "On approval: merge.", "--in", "6h"},
+		{"seed", "wait", seed.ID, "--clear"},
 	} {
 		if done := m.outpost.Run(testworld.Invocation{Args: args, Terminal: string(m.terminal)}); done.Code != 0 {
 			t.Fatalf("%v on the outpost exited %d: %s", args, done.Code, done.Stderr)

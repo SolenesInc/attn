@@ -12,15 +12,15 @@ import (
 	"github.com/victorarias/attn/internal/sessionmonitor"
 )
 
-func (d *Daemon) handleStandbySession(msg *protocol.StandbySessionMessage) error {
+func (d *Daemon) handleWaitSession(msg *protocol.WaitSessionMessage) error {
 	sessionID := protocol.TrimID(msg.SessionID)
 	if d.store.Get(sessionID) == nil {
 		return fmt.Errorf("unknown live session %s", sessionID)
 	}
 	if !msg.Until.After(time.Now()) {
-		return fmt.Errorf("session %s: standby until %s is in the past; choose a future time", sessionID, msg.Until.Format(time.RFC3339))
+		return fmt.Errorf("session %s: a wait until %s is in the past; choose a future time", sessionID, msg.Until.Format(time.RFC3339))
 	}
-	request := prompts.RenderText("session", "standby-request", prompts.Values{
+	request := prompts.RenderText("session", "wait-request", prompts.Values{
 		"until":       msg.Until.Local().Format(time.RFC3339),
 		"agent_tools": strconv.FormatBool(d.sessionCarriesAgentTools(sessionID)),
 	})
@@ -28,7 +28,7 @@ func (d *Daemon) handleStandbySession(msg *protocol.StandbySessionMessage) error
 	delivery.ExpectedConversation = d.store.GetSessionConversation(sessionID).NativeID
 	attempt := d.placeDelivery(context.Background(), sessionID, delivery)
 	if attempt.Stage != sessionmonitor.Placed {
-		return fmt.Errorf("session %s: could not ask the agent to go on standby: %w", sessionID, attempt.Err)
+		return fmt.Errorf("session %s: could not ask the agent to wait: %w", sessionID, attempt.Err)
 	}
 	return nil
 }

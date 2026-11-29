@@ -5,9 +5,9 @@ Answer with one verdict:
 - OPEN: the user's attention is needed now.
   - The agent asks the user something, offers a choice, or needs an action only the user can take, such as an approval, an install, a login, or a resume after a usage limit.
   - The agent finished work and its result reaches the user only through this session: `result_goes_to` is `user`, or the run was started by the user, and nothing else will report it.
-  - The agent says it will continue when something happens, but nothing registered will deliver that event: no background task that wakes it, no live delegate that reports to it, no standby, reminder, snooze or watched pull request.
+  - The agent says it will continue when something happens, but nothing registered will deliver that event: no background task that wakes it, no live delegate that reports to it, no wait on its seed, no snooze and no watched pull request.
   - The agent has waited far longer than the job it waits on should take, such as a CI or landing wait past an hour, or a loop polling a service that may be down.
-- QUIET: something registered will move the agent, or it is making progress: a background task with a bounded job, a live delegate that reports to this agent, standby, a reminder, a snooze, a watched pull request, or model requests in the last few minutes.
+- QUIET: something registered will move the agent, or it is making progress: a background task with a bounded job, a live delegate that reports to this agent, a wait on its seed, a snooze, a watched pull request, or model requests in the last few minutes.
 - FINISHED: nothing is left for the agent or the user. A delegated agent whose stake is harvested or withered and whose dispatcher gets that update, work handed to another session that reports to the user itself, or a report the user already read with nothing new after it.
 
 How to read the facts:

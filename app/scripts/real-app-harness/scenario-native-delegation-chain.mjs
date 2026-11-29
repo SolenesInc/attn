@@ -88,9 +88,9 @@ try {
     writeMockAgentFixture(runner.sessionDir, {
       name: 'Role identity check',
       turns: [
-        { includes: 'go on standby', actions: [
+        { includes: 'go wait', actions: [
           { type: 'capture', name: 'seed', pattern: '(s-[a-z0-9]+)' },
-          { type: 'attn', args: ['seed', 'standby', '{{seed}}', '-m', 'Merge once CI is green'] }] },
+          { type: 'attn', args: ['seed', 'wait', '{{seed}}', '-m', 'Merge once CI is green', '--in', '1h'] }] },
         { includes: 'role identity', actions: [{ type: 'reply', text: 'Ready to inspect the delegation chain.', state: 'idle' }] },
       ],
     });
@@ -180,27 +180,27 @@ try {
     await driver.state('window', { expect: { on_screen: child }, timeoutMs: 15_000 });
   });
 
-  await runner.step('a_delegate_on_standby_stays_in_the_chain_and_opens_its_seed', async () => {
+  await runner.step('a_waiting_delegate_stays_in_the_chain_and_opens_its_seed', async () => {
     const seed = seedOf.get(child);
-    observer.send({ cmd: 'pty_input', id: observer.terminalOf(child), data: `go on standby ${seed}\r`, source: 'automation' });
-    await observer.waitFor(() => !observer.getSession(child), 'the delegate closes on standby', 30_000);
+    observer.send({ cmd: 'pty_input', id: observer.terminalOf(child), data: `go wait ${seed}\r`, source: 'automation' });
+    await observer.waitFor(() => !observer.getSession(child), 'the delegate closes to wait', 30_000);
     await driver.click({ key: `sidebar.session.${builder}` });
     await driver.state('window', { expect: { on_screen: builder }, timeoutMs: 15_000 });
     const card = `sidebar.session.${builder}.chain.popover`;
     await driver.click({ key: `sidebar.session.${builder}.chain` });
     await driver.waitFor({ key: card });
-    const dormant = 'Check keyboard flow · on standby · Merge once CI is green';
+    const dormant = 'Check keyboard flow · waiting · Merge once CI is green';
     const dispatcher = (await chainRows(card)).find((r) => /\.agent\.\d+$/.test(r.key) && r.name.startsWith('Build chain navigator'));
     const under = Number(dispatcher.key.split('.').pop()) + 1;
     await driver.waitFor({ key: `${card}.agent.${under}`, name: dormant }, { timeoutMs: 15_000 });
-    await shot('standby-chain');
+    await shot('waiting-chain');
     await driver.pressKey('Down');
-    await picked(card, 'Check keyboard flow · on standby');
+    await picked(card, 'Check keyboard flow · waiting');
     await driver.pressKey('Enter');
     await driver.waitFor({ key: card }, { gone: true });
     await observer.waitFor(() => JSON.stringify(observer.desktopOf(builder) ?? {}).includes(seed),
       'Enter opens the seed beside its dispatcher', 15_000);
-    await shot('standby-seed-opened');
+    await shot('waiting-seed-opened');
   });
 
   await runner.step('a_deleted_role_keeps_the_agents_launched_with_it', async () => {

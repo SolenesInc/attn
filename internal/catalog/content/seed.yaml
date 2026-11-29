@@ -25,8 +25,8 @@ groups:
         - {need: "Record progress, report delegated work, prove a check", tools: [seed_note, seed_check_report], references: [delegated-agent]}
         - {need: "Finish, pause, abandon or give back a seed", tools: [seed_harvest, seed_park, seed_wither, seed_replant]}
         - {need: "Track new work, find existing work, split a plan", tools: [seed_search, seed_plant, seed_plot, seed_link], references: [garden]}
-        - {need: "Change a seed's body, checks, files or reminders", tools: [seed_edit, seed_check_add, seed_attach, seed_remind]}
-        - {need: "Wait for a time, a pull request, or your seed's children or blocker, with your session closed", tools: [seed_standby], references: [garden]}
+        - {need: "Change a seed's body, checks or files", tools: [seed_edit, seed_check_add, seed_attach]}
+        - {need: "Wait with your session closed until a deadline, or until your seed's children, blocker or mail wake you first", tools: [seed_wait], references: [garden]}
         - {need: "Update a seed's pulse or bed", tools: [seed_pulse, seed_bed_ls, seed_bed_assign]}
       notes: |
         An update about a seed asks you to read what changed. Act only when it needs you or the user.
@@ -56,7 +56,7 @@ groups:
           - a session above the tender in the delegation chain
           - the profile's chief
 
-          A move also needs no `--force` after the tender's session ends, because a session's claim lapses when the session ends, unless the seed is on standby. The claim holds again if the session resumes. A crew member's claim lasts across the member's sessions.
+          A move also needs no `--force` after the tender's session ends, because a session's claim lapses when the session ends, unless the seed has an open wait. The claim holds again if the session resumes. A crew member's claim lasts across the member's sessions.
 
           Everyone else needs `--force`, and the log records that they used it. A call without a live session has no standing. A move records who acted and whose claim ended, and prints the audit note and the sessions attn rang. A delegate hears the move through the delegate's delegation watch.
 
@@ -86,16 +86,18 @@ groups:
 
           A bell carries the seed, what moved, and the read that shows it: `attn seed show <id> --since <N>`, where N is the bookmark just before the first change the bell covers. Later changes join the unread bell, and the same read returns them too. Any `show` or `notes` of the seed resets the bell for the next meaningful move. You cannot recall updates already read or handed to an agent.
         commands: [seed watch, seed unwatch]
-      - title: Standby
+      - title: Waits
         text: |
-          Standby closes your session for a wait that needs nobody in it: a time, a pull request, the last open seed under yours, a seed that blocks yours, or another agent. A move of any other seed does not resume you: to wait on one, set a reminder, or ask its tender to message your seed when it is done. If you tend no seed for the work, plant one first. A wait on the user is different. Ask with `attn ask` and end your turn. Your session stays open, so the user can find you, talk to you and run commands in your terminal, and attn types the answer into this conversation. While you have an open ask, about this seed, another seed or none, attn refuses a standby that would close you, and names each ask. When the user tells you to close while an ask about the seed is open, run `attn seed standby <id> --stay -m "…"`, then `attn agent close --self`: the seed stays on standby, and the answer resumes you.
+          A wait closes your session until its deadline, or until something about the seed wakes you first. Wait with `attn seed wait <id> -m "<what to do next>" --in <duration>`, or `--at <time>`. Every wait has a deadline: pick the time after which you should look again even if nothing happened. `--seed-closes <id>` also ends the wait when that seed is harvested or withered, and repeats. A wait also ends early on a message to your seed (`attn agent msg <seed-id>`), an answer to an ask about it, an update from a pull request watch addressed to it, and news about the seed itself or one of its direct children, such as a move, its unblock or a note sent with `--ring`. News further down the plot waits in the seed's mailbox until you wake. If you tend no seed for the work, plant one first.
 
-          Only the seed's tender puts it on standby, from its own session, with a note that says what to do next. The seed stays claimed while the session is closed. `--in` and `--at` also set the seed's reminder, so the session resumes at that time if nothing else arrives first. A seed holds one reminder; `attn seed remind` sets one without closing the session.
+          Only the seed's tender waits from its own session, and `attn seed wait` closes that session unless you pass `--stay`. The seed stays claimed while the session is closed. When the wait ends, attn rings your open session with what ended it, resumes your closed session with the note, or starts a session for a crew member. A deadline names the conditions that did not happen. A seed holds one wait, and a new one replaces it. The wait ends when you read what woke you, when you run `attn seed wait <id> --clear`, and when the seed is parked, harvested, withered or gets a new tender. Closing your session does not end it. `attn seed show` prints the open wait, or the last one and how it ended. The seed's dispatcher, the profile's chief and the user can also set or clear its wait, and no session closes. attn refuses a wait on a seed nobody tends, because nobody could wake.
 
-          attn resumes a session on standby when the last open child of its seed closes, when its seed is unblocked, and for seed mail. Seed mail is a reminder, a message sent with `attn agent msg <seed-id>`, an answer to an ask about the seed, or an update from a PR watch on the seed. Every other update about the seed and the seeds under it, such as a note, a check report or a move further down the plot, waits in the seed's mailbox until you resume. The setting `garden.tender_resume` chooses what resumes a session: `any` (the default), `watches` (all of these except messages and answers) or `off`. attn resumes a tender at most 48 times per seed in 24 hours. When it cannot resume one, it notes the reason on the seed and notifies the user, and the mail stays unread.
+          A wait on the user is different. Ask with `attn ask` and end your turn. Your session stays open, so the user can find you, talk to you and run commands in your terminal, and attn types the answer into this conversation. While you have an open ask, about this seed, another seed or none, attn refuses a wait that would close you, and names each ask. When the user tells you to close while an ask about the seed is open, run `attn seed wait <id> --stay -m "…" --in <duration>`, then `attn agent close --self`: the answer ends the wait and resumes you.
 
-          The note is the first thing the resumed session reads, so write down anything the user approved up front, such as "merge once approved". The resumed session should act without waiting for the user: go on standby again, harvest, ask with `attn ask`, or report on the seed.
-        commands: [seed remind, seed standby]
+          attn resumes a tender at most 48 times per seed in 24 hours, and never while the setting `garden.tender_resume` is `off`. When it cannot resume one, it notes the reason on the seed and notifies the user, and the wait stays open.
+
+          The note is the first thing the resumed session reads, so write down anything the user approved up front, such as "merge once approved". The resumed session should act without waiting for the user: wait again, harvest, ask with `attn ask`, or report on the seed.
+        commands: [seed wait]
       - title: Bodies and authorization
         text: |
           To change a body, export it, edit the file, and submit it with `attn seed edit`. EDITING A BODY in `attn seed guide` gives the steps and explains how to roll back an edit.
@@ -230,19 +232,19 @@ commands:
     grant: own
     effect: read
     doc: |
-      Lists the garden, newest first, with children nested under their plot, without bodies or checks; `seed_show` reads one seed whole. `plot` lists every child of one plot, oldest first, harvested and withered included. `stale` narrows to open seeds whose log has not moved for `window` (default {stale_window}): a query for your judgment, never a reaper. `standby` narrows to seeds on standby, each with the pull requests it watches and their readiness, its reminder, and why a resume is blocked when one is. `bed` narrows to seeds whose effective bed matches that curated bed (or `unassigned`) when `garden_v2_enabled` is on.
+      Lists the garden, newest first, with children nested under their plot, without bodies or checks; `seed_show` reads one seed whole. `plot` lists every child of one plot, oldest first, harvested and withered included. `stale` narrows to open seeds whose log has not moved for `window` (default {stale_window}): a query for your judgment, never a reaper. `waiting` narrows to seeds with an open wait, each with its note, deadline and conditions, the pull requests it watches and their readiness, and why a resume is blocked when one is. `bed` narrows to seeds whose effective bed matches that curated bed (or `unassigned`) when `garden_v2_enabled` is on.
     args:
       - {name: plot, type: seed, cli: "--plot", placeholder: "<plot>", one_of: filter, doc: "list every child of this plot"}
       - {name: stale, type: bool, cli: "--stale", one_of: filter, doc: "only open seeds whose log has not moved"}
       - {name: window, type: window, cli: "--window", doc: "the stale window, like 72h or 14d (with --stale)"}
-      - {name: standby, type: bool, cli: "--standby", one_of: filter, doc: "only seeds on standby"}
+      - {name: waiting, type: bool, cli: "--waiting", one_of: filter, doc: "only seeds with an open wait"}
       - {name: bed, type: text, cli: "--bed", placeholder: "<bed|unassigned>", doc: "only seeds in this bed, or unassigned (requires garden_v2_enabled)"}
       - {name: flat, type: bool, cli: "--flat", doc: "print a listing without nesting"}
     result: SeedListResult
     errors:
       - {code: window_without_stale, fix: 'Pass {window} together with {stale}, or leave it out.'}
       - {code: plot_and_stale, usage: true, fix: 'Pass {plot} or {stale}, not both.'}
-      - {code: standby_with_scope, usage: true, fix: 'Pass {standby} alone.'}
+      - {code: waiting_with_scope, usage: true, fix: 'Pass {waiting} alone.'}
       - {code: bed_with_plot, usage: true, fix: 'Pass {bed} or {plot}, not both.'}
       - {code: bad_window, fix: 'Say the window as a duration like 72h or a number of days like 14d.'}
 
@@ -595,59 +597,37 @@ commands:
       - {name: seed, type: seed, required: true, cli: pos}
     result: SeedWatchResult
 
-  - name: seed remind
-    summary: set a reminder that posts a message to the seed's mailbox
-    runs: home
-    grant: full
-    effect: act
-    doc: |
-      Sets a reminder: at that time attn posts `message` to the seed's mailbox, which delivers it to whoever tends the seed then. When nobody tends it, the message waits for the next tender, who reads it with `agent_inbox`. `in` counts from now; `at` takes an RFC3339 time; one of them is required unless `clear`. attn checks once a minute, so a message can arrive up to a minute late. A seed holds one reminder, and a new one replaces it. The reminder ends when attn posts the message, when `clear` removes it, and when the seed is harvested or withered. `seed_show` and `seed_ls` print it until then. While someone tends the seed, only the tender, sessions above it in the delegation chain, the profile's chief and the user can set or clear its reminder; anyone can while nobody holds the claim, and nobody can force it.
-    args:
-      - {name: seed, type: seed, required: true, cli: pos}
-      - {name: in, type: duration, cli: "--in", one_of: when, unless: clear, doc: "how long from now until the reminder: 20m, 2h or 1h30m"}
-      - {name: at, type: time, cli: "--at", one_of: when, unless: clear, doc: "the time of the reminder, as an RFC3339 time such as 2026-11-05T09:00:00+01:00"}
-      - {name: message, type: text, cli: "-m", stdin: true, placeholder: '"<message>"', unless: clear, doc: "the message to post; required unless --clear"}
-      - {name: clear, type: bool, cli: "--clear", doc: "remove the reminder"}
-    result: SeedReminderResult
-    receipt: [changed, seed.id, seed.step_slug, seed.reminder.at]
-    errors:
-      - {code: clear_with_reminder, usage: true, fix: 'Pass {clear} alone.'}
-      - {code: needs_time, usage: true, fix: 'Pass one of {in} or {at}, or {clear}.'}
-      - {code: needs_message, usage: true, fix: 'Pass what the reminder says in {message}.'}
-    examples:
-      - {seed: s-7k3f9m, in: 20m, message: "Check the rollout of the new build"}
-      - {seed: s-7k3f9m, at: "2026-11-05T09:00:00+01:00", message: "Ask for the review"}
-      - {seed: s-7k3f9m, clear: true}
-
-  - name: seed standby
-    summary: wait with this session closed for seed mail, the seed's last open child or its unblock
+  - name: seed wait
+    summary: wait with this session closed until a deadline, or until something about the seed happens first
     runs: home
     grant: full
     effect: act
     upfront: true
     doc: |
-      Puts a seed you tend on standby with `next`, a note saying what to do next, and closes this session. When the seed's last open child closes, when the seed is unblocked, or when mail reaches the seed, attn resumes the session and delivers the note; for a crew member it starts a session. `in` and `at` also set the seed's reminder to that time, with the note as its message, as `seed_remind` does. When the session can compact, attn compacts it before closing; end your turn right after the command. `stay` keeps this session open.
+      Sets the seed's wait: `next`, a note saying what to do next, and a deadline, `in` from now or `at` an RFC3339 time. attn wakes the seed's tender when the wait ends: it rings the tender's open session with what ended the wait, resumes its closed session with the note, or starts a session for a crew member. The wait ends at the deadline; when a seed named by `seed_closes` is harvested or withered; on a message to the seed, an answer to an ask about it, or an update from a pull request watch addressed to it; and on news about the seed itself or one of its direct children. attn checks deadlines once a minute, so a wake can come up to a minute late, and a deadline that passes while attn is stopped wakes the tender once attn is back. When the tender is this session, the command closes it, after a compact when the session can compact; end your turn right after the command. `stay` keeps it open.
 
-      attn refuses while the seed has mail you have not read; read it with `agent_inbox` first. attn also refuses to close the session while it has an open ask, about this seed, another seed or none, and names each ask: a wait on the user keeps the session open, so ask with `ask` and end your turn. When the user tells you to close while an ask about the seed is open, put the seed on standby with `stay`, then run `{attn agent close --self}`: the seed stays on standby, and the answer resumes you. When `garden_v2_enabled` is on, attn also refuses without `stay` while this session still tends another growing seed that is not on standby, leaving this seed unchanged: finish or park the others first, or pass `stay` on earlier seeds before putting the last one on standby to close.
+      When the command would close this session, attn refuses while this seed, or another seed you tend that waits, has unread mail that would end its wait at once; read it with `agent_inbox` first. attn also refuses to close the session while it has an open ask, about this seed, another seed or none, and names each ask: a wait on the user keeps the session open, so ask with `ask` and end your turn. When the user tells you to close while an ask about the seed is open, wait with `stay`, then run `{attn agent close --self}`: the answer ends the wait and resumes you. When `garden_v2_enabled` is on, attn also refuses without `stay` while this session still tends another growing seed with no open wait, leaving this seed unchanged: finish or park the others first, or pass `stay` on earlier seeds before the last one closes the session.
 
-      Only the seed's tender sets standby, from its own session, and the seed stays claimed while the session is closed. A new standby replaces the note. Standby ends once you have read all of the seed's mail, and when the seed is parked, harvested, withered or gets a new tender. If the session closes before reading the mail, the mail resumes it again. `clear` ends standby and leaves the reminder.
+      Only a growing seed waits, and only while someone tends it. Its tender sets the wait from its own session; the sessions above the tender in the delegation chain, the profile's chief and the user can set or clear it too, and no session closes. A new wait replaces the open one. The wait ends when the tender reads what woke it, with `clear`, which wakes nobody, and when the seed is parked, harvested, withered or gets a new tender. Closing the tender's session does not end it. `seed_show` prints the open wait, or the last one and how it ended.
     args:
       - {name: seed, type: seed, required: true, cli: pos}
-      - {name: next, type: text, cli: "-m", stdin: true, placeholder: '"<what to do next>"', unless: clear, doc: "what to do when the session resumes; required unless --clear"}
-      - {name: in, type: duration, cli: "--in", one_of: when, doc: "also resume after this long: 20m, 2h or 1h30m"}
-      - {name: at, type: time, cli: "--at", one_of: when, doc: "also resume at this time, as an RFC3339 time such as 2026-11-05T09:00:00+01:00"}
-      - {name: stay, type: bool, cli: "--stay", doc: "keep this session open on standby"}
-      - {name: clear, type: bool, cli: "--clear", doc: "end standby; the reminder stays"}
-    result: SeedStandbyResult
-    receipt: [changed, seed.id, seed.step_slug, seed.status, seed.reminder.at, seed.standby.set_at, seed.standby.pull_requests, seed.standby.resume_blocked, close.target_session_id, close.pending_compact]
+      - {name: next, type: text, cli: "-m", stdin: true, placeholder: '"<what to do next>"', unless: clear, doc: "what to do when the wait ends; required unless --clear"}
+      - {name: in, type: duration, cli: "--in", one_of: when, unless: clear, doc: "the deadline, as how long from now: 20m, 2h or 1h30m"}
+      - {name: at, type: time, cli: "--at", one_of: when, unless: clear, doc: "the deadline, as an RFC3339 time such as 2026-11-05T09:00:00+01:00"}
+      - {name: seed_closes, type: text, list: true, cli: "--seed-closes", placeholder: "<seed>", doc: "also end the wait when this seed is harvested or withered; repeats"}
+      - {name: stay, type: bool, cli: "--stay", doc: "keep this session open while the seed waits"}
+      - {name: clear, type: bool, cli: "--clear", doc: "end the wait without waking anyone"}
+    result: SeedWaitResult
+    receipt: [changed, seed.id, seed.step_slug, seed.status, seed.wait.deadline, seed.wait.wakes, seed.wait.resume_blocked, close.target_session_id, close.pending_compact]
     errors:
-      - {code: clear_with_standby, usage: true, fix: 'Pass {clear} alone.'}
+      - {code: clear_with_wait, usage: true, fix: 'Pass {clear} alone.'}
       - {code: in_and_at, usage: true, fix: 'Pass {in} or {at}, not both.'}
-      - {code: needs_next, usage: true, fix: 'Pass what to do when mail resumes you in {next}.'}
+      - {code: needs_deadline, usage: true, fix: 'Pass the deadline in {in} or {at}.'}
+      - {code: needs_next, usage: true, fix: 'Pass what to do when the wait ends in {next}.'}
     examples:
-      - {seed: s-7k3f9m, at: "2026-11-13T09:00:00+01:00", next: "The user asked to pick this up Friday: rerun the backfill, then report the counts."}
-      - {seed: s-7k3f9m, next: "Review is pending on #123. When it is approved, merge (the user approved this up front), then follow the deploy."}
-      - {seed: s-7k3f9m, next: "Waiting for the user to try the build.", stay: true}
+      - {seed: s-7k3f9m, in: 6h, next: "Review is pending on #123. When it is approved, merge (the user approved this up front), then follow the deploy."}
+      - {seed: s-7k3f9m, at: "2026-12-05T11:30:00Z", seed_closes: [s-3jq0n8], next: "Review s-3jq0n8's report, then dispatch the next child."}
+      - {seed: s-7k3f9m, in: 2h, next: "Waiting for the user to try the build.", stay: true}
       - {seed: s-7k3f9m, clear: true}
 
   - name: seed export

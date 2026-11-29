@@ -729,14 +729,14 @@ fn article(state: &State, item: &Item<'_>, measure: Option<f32>, t: &Tokens) -> 
     let ask = item.ask;
     let prose = Prose::of(state, ask, measure, t);
     let mut blocks = Vec::new();
-    if let Some(standby) = item
-        .standby
+    if let Some(waiting) = item
+        .waiting
         .as_ref()
         .filter(|_| ask.reply.is_none() && !item.to_chief)
     {
         blocks.push(Block::custom(
             "asks.resumes.block",
-            words(standby.answer.clone(), Type::Small, t.text_secondary).key("asks.resumes"),
+            words(waiting.answer.clone(), Type::Small, t.text_secondary).key("asks.resumes"),
         ));
     }
     if let Some(re) = &ask.re {
@@ -826,11 +826,11 @@ fn article(state: &State, item: &Item<'_>, measure: Option<f32>, t: &Tokens) -> 
             .wide(),
         });
     }
-    let note_placeholder = match (item.holder, &item.standby, &ask.seed_id) {
+    let note_placeholder = match (item.holder, &item.waiting, &ask.seed_id) {
         _ if item.to_chief => "Anything else for the Chief?".to_owned(),
-        (None, Some(standby), _) => format!(
+        (None, Some(waiting), _) => format!(
             "Anything else for {}?",
-            crate::desktop::agent_card::dormant_name(standby.tender, &state.facts.harnesses)
+            crate::desktop::agent_card::dormant_name(waiting.tender, &state.facts.harnesses)
         ),
         (None, None, Some(_)) => "Anything else for its next tender?".to_owned(),
         _ => format!("Anything else for {}?", item.from),

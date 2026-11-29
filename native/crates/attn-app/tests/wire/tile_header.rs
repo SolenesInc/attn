@@ -5,7 +5,7 @@ use attn_protocol::{
     ActorView, AutomationProvenance, ClosedDispatcher, CommandUsage, Desktop, DesktopPane,
     GetCommandUsageResultMessage, InitialStateMessage, OutpostInfo, OutpostsUpdatedMessage,
     Profile, ProfileArrangementChangedMessage, PullRequestProvenance,
-    RecordCommandUsageResultMessage, Seed, SeedStandbyView, Session, SessionAttention,
+    RecordCommandUsageResultMessage, Seed, SeedWaitView, Session, SessionAttention,
     SessionDelegationRole, SessionLedgerEntry, SessionPullRequest, SessionStateChangedMessage,
     SessionUsage, SessionUsageModel, StandbyTender,
 };
@@ -1227,18 +1227,20 @@ fn session_actor(id: &str) -> ActorView {
     }
 }
 
-fn delegate_of_standby_tender(id: &str, label: &str, tender: &str) -> Session {
+fn delegate_of_waiting_tender(id: &str, label: &str, tender: &str) -> Session {
     Session {
         dispatcher: Some(session_actor(tender)),
         ..delegate_of(id, label, tender)
     }
 }
 
-fn on_standby(id: &str, tender: &str, label: &str, dispatcher: &str) -> Seed {
+fn waiting(id: &str, tender: &str, label: &str, dispatcher: &str) -> Seed {
     let mut seed = super::garden::seed(id, "Publish the plugin SDK");
-    seed.standby = Some(SeedStandbyView {
+    seed.wait = Some(SeedWaitView {
         note: "Waits for the npm login\nthen publishes 0.4.0".into(),
+        deadline: "2026-11-17T15:00:00Z".into(),
         set_at: "2026-11-17T09:00:00Z".into(),
+        wakes: "closed_session".into(),
         tender: Some(StandbyTender {
             session_id: format!("s-{tender}"),
             label: label.into(),
@@ -1247,20 +1249,20 @@ fn on_standby(id: &str, tender: &str, label: &str, dispatcher: &str) -> Seed {
             dispatcher: Some(session_actor(dispatcher)),
             ..StandbyTender::default()
         }),
-        ..SeedStandbyView::default()
+        ..SeedWaitView::default()
     });
     seed
 }
 
 #[test]
-fn a_closed_agent_on_standby_stays_under_its_dispatcher_in_the_chain_and_opens_its_seed() {
+fn a_closed_waiting_agent_stays_under_its_dispatcher_in_the_chain_and_opens_its_seed() {
     let mut world = start_from(InitialStateMessage {
         desktops: Some(vec![desktop("a")]),
         sessions: Some(vec![
             session("a", "ledger sweep", None),
             session("b", "docs", None),
         ]),
-        seeds: Some(vec![on_standby(
+        seeds: Some(vec![waiting(
             "s-publish",
             "gone",
             "Publish the plugin SDK",
@@ -1271,7 +1273,7 @@ fn a_closed_agent_on_standby_stays_under_its_dispatcher_in_the_chain_and_opens_i
     assert_eq!(
         role_button(&world),
         Some("Show delegation chain for ledger sweep".into()),
-        "a dispatcher whose only delegate is on standby keeps its chain"
+        "a dispatcher whose only delegate waits keeps its chain"
     );
     assert_eq!(
         chip(&world, "sidebar.session.s-a").as_deref(),
@@ -1284,7 +1286,7 @@ fn a_closed_agent_on_standby_stays_under_its_dispatcher_in_the_chain_and_opens_i
         chain(&world).expect("a press pins the chain"),
         [
             "ledger sweep · Unknown harness · current",
-            "Publish the plugin SDK · on standby · Waits for the npm login",
+            "Publish the plugin SDK · waiting · Waits for the npm login",
         ]
     );
     assert_eq!(
@@ -1312,15 +1314,15 @@ fn a_closed_agent_on_standby_stays_under_its_dispatcher_in_the_chain_and_opens_i
 }
 
 #[test]
-fn a_live_delegate_of_an_agent_on_standby_finds_its_chain_through_the_dormant_row() {
+fn a_live_delegate_of_a_waiting_agent_finds_its_chain_through_the_dormant_row() {
     let mut world = start_from(InitialStateMessage {
         desktops: Some(vec![desktop("a")]),
         sessions: Some(vec![
-            delegate_of_standby_tender("a", "release notes", "gone"),
+            delegate_of_waiting_tender("a", "release notes", "gone"),
             session("b", "docs", None),
             session("root", "root session", None),
         ]),
-        seeds: Some(vec![on_standby(
+        seeds: Some(vec![waiting(
             "s-publish",
             "gone",
             "Publish the plugin SDK",

@@ -1090,12 +1090,12 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) {
 				}
 			}
 		})
-	case protocol.CmdStandbySession:
-		standby := msg.(*protocol.StandbySessionMessage)
-		d.offPumpInSessionOrder(client, protocol.TrimID(standby.SessionID), func() {
-			if err := d.handleStandbySession(standby); err != nil {
-				d.logf("standby request rejected: %v", err)
-				d.sendCommandError(client, protocol.CmdStandbySession, err.Error())
+	case protocol.CmdWaitSession:
+		wait := msg.(*protocol.WaitSessionMessage)
+		d.offPumpInSessionOrder(client, protocol.TrimID(wait.SessionID), func() {
+			if err := d.handleWaitSession(wait); err != nil {
+				d.logf("wait request rejected: %v", err)
+				d.sendCommandError(client, protocol.CmdWaitSession, err.Error())
 			}
 		})
 	case protocol.CmdCancelCountdown:

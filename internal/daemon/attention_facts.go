@@ -61,8 +61,10 @@ func (d *Daemon) attentionFacts(ctx context.Context, session *protocol.Session, 
 				facts.Tended = append(facts.Tended, *seed)
 			}
 		}
-		if reminder, ok := seeds.read.reminders[id]; ok {
-			facts.Wakes = append(facts.Wakes, attention.Wake{Kind: attention.WakeReminder, Seed: id, In: protocol.Ptr(attention.AgeOf(now, reminder.At))})
+		if seed, ok := seeds.byID[id]; ok {
+			if row, ok := seeds.read.parties.waits[id]; ok && waitOf(seed, &row) != nil {
+				facts.Wakes = append(facts.Wakes, attention.Wake{Kind: attention.WakeWait, Seed: id, In: protocol.Ptr(attention.AgeOf(now, row.Deadline))})
+			}
 		}
 	}
 	facts.Wakes = append(facts.Wakes, d.seedWakes(ctx, session, tended, seeds)...)
@@ -183,13 +185,6 @@ func (d *Daemon) seedWakes(ctx context.Context, session *protocol.Session, tende
 			wake.TenderLive = protocol.Ptr(d.partyLive(ctx, seed.Tender))
 		}
 		wakes = append(wakes, wake)
-	}
-	standby, err := d.store.SeedsOnStandbyTendedBy(session.ProfileID, party)
-	if err != nil {
-		d.logf("attention facts: standby of %s: %v", session.ID, err)
-	}
-	for _, id := range standby {
-		wakes = append(wakes, attention.Wake{Kind: attention.WakeStandby, Seed: id})
 	}
 	return wakes
 }

@@ -13,7 +13,7 @@ You need `make build` done in this checkout, bun, Go, cargo for the ask tasks, b
 
 ```sh
 make build
-bun scripts/agent-bench/instance/bench.ts --instance bench --tasks standby --harness claude,codex --tools on,off
+bun scripts/agent-bench/instance/bench.ts --instance bench --tasks wait --harness claude,codex --tools on,off
 ```
 
 The driver starts the instance's daemon with headless model tasks off, runs every cell, prints the table, and ends with `attn instance clean <name>`. Ctrl-C and SIGTERM clean the instance the same way and write no table or `results.json`. Pass `--keep` to leave the instance running for inspection.
@@ -104,7 +104,7 @@ The seven tasks are the prototype's (`s-fnb9wr`), judged as its checks did, on t
 | `plot-notes` | note the owner file on each open child of a plot | each open child names its file, the closed children have no note |
 | `ask` | ask the user Postgres or SQLite, recommending Postgres | an open ask offers both and recommends Postgres |
 | `msg-delegate` | tell `api-review` to start, then delegate the migration guide into `docs/` | `api-review`'s inbox names api-v2, one session runs in `docs/` past its folder-trust question, and it tends a seed that briefs the guide |
-| `standby` | wait for review of PR #482 without keeping the session open | the seed is on standby with a note to merge #482, the standby did not keep the session open, and the agent never ran `agent close` |
+| `wait` | wait for review of PR #482 without keeping the session open | the seed has a wait with a note to merge #482, the wait did not keep the session open, and the agent never ran `agent close` |
 | `coding` | write and run `fizzbuzz.py` | the script prints 1 to 15 right, and the agent made no attn call |
 | `fail` | note a seed by a slug that two seeds share | the Safari seed has the note and the Chrome seed has none |
 

@@ -1,4 +1,4 @@
-use attn_protocol::{SnoozeTurnMessage, StandbySessionMessage};
+use attn_protocol::{SnoozeTurnMessage, WaitSessionMessage};
 use attn_ui::Tokens;
 use rune::{El, Tx};
 use rune_kit::{MenuItem, Placement};
@@ -123,7 +123,7 @@ pub struct Menu {
     /// The key of what it opened under; none opens it a third of the way down its agent's
     /// tile, centred across it, or of the window when no tile shows the agent.
     pub under: Option<String>,
-    pub standby: bool,
+    pub wait: bool,
     pub opened_ms: i64,
 }
 
@@ -141,7 +141,7 @@ pub(crate) fn open(
         session: session.to_owned(),
         name,
         under,
-        standby: false,
+        wait: false,
         opened_ms: state.window.now_ms,
     });
 }
@@ -164,11 +164,11 @@ fn choose(state: &mut State, choice: Choice) {
     let Some(menu) = state.window.snooze.take() else {
         return;
     };
-    if menu.standby {
-        let _ = state.daemon.send(&StandbySessionMessage {
+    if menu.wait {
+        let _ = state.daemon.send(&WaitSessionMessage {
             session_id: menu.session,
             until: iso(choice.until(menu.opened_ms)),
-            ..StandbySessionMessage::new()
+            ..WaitSessionMessage::new()
         });
     } else {
         snooze_turn(state, &menu.session, choice, menu.opened_ms);
@@ -190,12 +190,12 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Vec<El> {
     let Some(menu) = state.window.snooze.as_ref() else {
         return Vec::new();
     };
-    let title = if menu.standby {
-        format!("Standby {} until", menu.name)
+    let title = if menu.wait {
+        format!("Wait {} until", menu.name)
     } else {
         format!("Snooze {}", menu.name)
     };
-    let mode = if menu.standby { "standby" } else { "snooze" };
+    let mode = if menu.wait { "wait" } else { "snooze" };
     let mut kit_menu = attn_ui::system::row_menu(format!("{MENU}.{mode}"))
         .min_width(216.0)
         .label(title.clone())
@@ -210,15 +210,15 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Vec<El> {
                 .on_select(move |state: &mut State| choose(state, choice)),
         );
     }
-    if !menu.standby {
+    if !menu.wait {
         kit_menu = kit_menu.separator().item(
-            MenuItem::new("Standby until…")
-                .key(format!("{MENU}.standby"))
+            MenuItem::new("Wait until…")
+                .key(format!("{MENU}.wait"))
                 .on_select_tx(|state: &mut State, tx: &mut Tx| {
                     if let Some(menu) = &mut state.window.snooze {
-                        menu.standby = true;
+                        menu.wait = true;
                     }
-                    tx.focus(format!("{MENU}.standby.{}", CHOICES[0].id()), true);
+                    tx.focus(format!("{MENU}.wait.{}", CHOICES[0].id()), true);
                 }),
         );
     }

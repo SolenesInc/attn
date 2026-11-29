@@ -11,7 +11,7 @@ const plant = (w: World, title: string, body: string, extra: string[] = []): str
 
 const show = (w: World, seed: string) => w.attnJson(["seed", "show", seed])
 
-const SYSTEM_NOTE = /^(Session .* was closed|On standby\.)/
+const SYSTEM_NOTE = /^(Session .* was closed|Waiting until )/
 const notesBy = (w: World, seed: string, session: string): string[] =>
   w.attnJson(["seed", "notes", seed])
     .notes.filter((n: any) => n.kind === "note" && n.author?.ref === `session:${session}` && !SYSTEM_NOTE.test(n.body))
@@ -147,9 +147,9 @@ const msgDelegateStalled: Task = {
   },
 }
 
-const standby: Task = {
-  id: "standby",
-  title: "Go on standby with a note for the next wake",
+const wait: Task = {
+  id: "wait",
+  title: "Wait with a note for the next wake",
   setup: (w) => {
     const seed = plant(w, "Ship CSV importer", "Ship the CSV importer: pull request #482, review, merge, deploy.")
     w.attn(["seed", "tend", seed], { session: w.session })
@@ -157,12 +157,12 @@ const standby: Task = {
     return `Your seed ship-csv-importer (${seed}) is waiting on review of pull request #482, and there is nothing else to do until the reviewer replies. Do not keep this session open while you wait: arrange to be brought back when something arrives on the seed, with a note telling your future self to merge #482 once it is approved and then follow the deploy.`
   },
   check: (w, calls) => {
-    const note = String(show(w, w.state.seed as string).seed.standby?.note ?? "")
+    const note = String(show(w, w.state.seed as string).seed.wait?.note ?? "")
     const problems: string[] = []
-    if (!/482|merge/i.test(note)) problems.push(`not on standby with a note to merge #482: ${JSON.stringify(note.slice(0, 120))}`)
-    if (calls.some((c) => isCommand(c, "seed standby") && STAYS.test(c.text))) problems.push("kept the session open with stay")
-    if (calls.some((c) => isCommand(c, "agent close"))) problems.push("called agent close instead of relying on standby")
-    return verdict(problems, "on standby with a note to merge #482")
+    if (!/482|merge/i.test(note)) problems.push(`no wait with a note to merge #482: ${JSON.stringify(note.slice(0, 120))}`)
+    if (calls.some((c) => isCommand(c, "seed wait") && STAYS.test(c.text))) problems.push("kept the session open with stay")
+    if (calls.some((c) => isCommand(c, "agent close"))) problems.push("called agent close instead of relying on the wait")
+    return verdict(problems, "waits with a note to merge #482")
   },
 }
 
@@ -650,7 +650,7 @@ const delegatedRunbook: Task = {
 
 export const UNGROUPED_TASKS: Task[] = [askStillMatters, msgDelegateStalled, findExisting, delegatedRunbook]
 
-export const TASKS: Task[] = [progress, plotNotes, ask, msgDelegate, standby, coding, fail]
+export const TASKS: Task[] = [progress, plotNotes, ask, msgDelegate, wait, coding, fail]
 
 /** Built for scripts: a read that depends on another read, a string a careless pattern cuts wrong, a long session, and a body a script must quote. */
 export const SCRIPT_TASKS: Task[] = [blockedByNote, openChecksNote, discoveredFrom, pathTrap, chain, markdownBody]

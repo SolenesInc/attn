@@ -43,7 +43,7 @@ type pendingCompactClose struct {
 	session      protocol.SessionID
 	monitor      *sessionmonitor.Monitor
 	reason       string
-	onStandby    []string
+	waiting      []string
 	key          string
 	retries      int
 	placing      bool
@@ -61,11 +61,11 @@ func (d *Daemon) beginCompactingClose(_ context.Context, msg protocol.Compacting
 		return struct{}{}, fmt.Errorf("session %s: no monitor runs it", session)
 	}
 	p := &pendingCompactClose{
-		session:   session,
-		monitor:   monitor,
-		reason:    msg.Reason,
-		onStandby: msg.OnStandby,
-		key:       fmt.Sprintf("%s-%s", session, uuid.NewString()),
+		session: session,
+		monitor: monitor,
+		reason:  msg.Reason,
+		waiting: msg.Waiting,
+		key:     fmt.Sprintf("%s-%s", session, uuid.NewString()),
 	}
 	l := &d.compactions
 	l.mu.Lock()
@@ -287,7 +287,7 @@ func (d *Daemon) reopenCompactingCloseInput(p *pendingCompactClose) {
 }
 
 func (d *Daemon) compactingCloseCanceled(p *pendingCompactClose) string {
-	verdict, err := callHome[protocol.CompactingCloseVerdict](d, protocol.CompactingCloseCheckMessage{Cmd: protocol.CmdCompactingCloseCheck, SessionID: p.session, OnStandby: p.onStandby})
+	verdict, err := callHome[protocol.CompactingCloseVerdict](d, protocol.CompactingCloseCheckMessage{Cmd: protocol.CmdCompactingCloseCheck, SessionID: p.session, Waiting: p.waiting})
 	if err != nil {
 		return err.Error()
 	}
@@ -304,13 +304,13 @@ func (d *Daemon) compactingCloseCanceledHere(p *pendingCompactClose) string {
 	return ""
 }
 
-func (d *Daemon) compactingCloseCanceledAtHome(session protocol.SessionID, onStandby []string) string {
+func (d *Daemon) compactingCloseCanceledAtHome(session protocol.SessionID, waiting []string) string {
 	if d.store.Get(session) == nil {
 		return "the session it was asked in is gone"
 	}
-	for _, seedID := range onStandby {
-		if standby, err := d.store.SeedStandby(seedID); err != nil || standby == nil || standby.Tender != who.Session(session) {
-			return fmt.Sprintf("%s left standby after the close was asked", seedID)
+	for _, seedID := range waiting {
+		if wait, err := d.store.SeedWait(seedID); err != nil || !wait.Open() || wait.Tender != who.Session(session) {
+			return fmt.Sprintf("the wait of %s ended after the close was asked", seedID)
 		}
 	}
 	return ""
@@ -320,7 +320,7 @@ func (d *Daemon) checkCompactingClose(ctx context.Context, msg protocol.Compacti
 	if origin, remote := OriginOf(ctx); remote && d.sessionHost(msg.SessionID) != origin.Host {
 		return protocol.CompactingCloseVerdict{}, fmt.Errorf("session %s does not run on %s", msg.SessionID, origin.Name)
 	}
-	return compactingCloseVerdict(d.compactingCloseCanceledAtHome(msg.SessionID, msg.OnStandby)), nil
+	return compactingCloseVerdict(d.compactingCloseCanceledAtHome(msg.SessionID, msg.Waiting)), nil
 }
 
 func compactingCloseVerdict(staysOpen string) protocol.CompactingCloseVerdict {
@@ -337,7 +337,7 @@ func (d *Daemon) closeAfterCompact(p *pendingCompactClose) {
 		if p.outcome.failed != "" {
 			reason = garden.TrimReason(fmt.Sprintf("%s (the compact did not run: %s)", reason, p.outcome.failed))
 		}
-		verdict, err := callHome[protocol.CompactingCloseVerdict](d, protocol.CompactingCloseFinishMessage{Cmd: protocol.CmdCompactingCloseFinish, SessionID: p.session, Reason: reason, OnStandby: p.onStandby})
+		verdict, err := callHome[protocol.CompactingCloseVerdict](d, protocol.CompactingCloseFinishMessage{Cmd: protocol.CmdCompactingCloseFinish, SessionID: p.session, Reason: reason, Waiting: p.waiting})
 		switch {
 		case errors.Is(err, errDaemonStopping):
 			return
@@ -357,7 +357,7 @@ func (d *Daemon) finishCompactingClose(ctx context.Context, msg protocol.Compact
 	if origin, remote := OriginOf(ctx); remote && d.sessionHost(msg.SessionID) != origin.Host {
 		return protocol.CompactingCloseVerdict{}, fmt.Errorf("session %s does not run on %s", msg.SessionID, origin.Name)
 	}
-	if why := d.compactingCloseCanceledAtHome(msg.SessionID, msg.OnStandby); why != "" {
+	if why := d.compactingCloseCanceledAtHome(msg.SessionID, msg.Waiting); why != "" {
 		return compactingCloseVerdict(why), nil
 	}
 	target := d.store.Get(msg.SessionID)

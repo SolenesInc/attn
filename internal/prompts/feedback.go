@@ -11,8 +11,8 @@ func feedbackEvents() []Event {
 		On("inbox-phone-silent", "cli_output", "After the items, when a notification started the reader's run, its stop still opens a turn, and phone access is on, so only the phone stays silent.", Use("session.inbox-phone-silent", "content/session/inbox-phone-silent.md")),
 		On("inbox-quiet", "cli_output", "After the items, when a notification started the reader's run and quiet notifications keep its stop out of the queue.", Use("session.inbox-quiet", "content/session/inbox-quiet.md")),
 		On("inbox-item", "cli_output", "An inbox item other than a peer message or maintenance prompt.", template("session.inbox-item", "content/session/inbox-item.md", TextField("content", "Rendered inbox item."))),
-		On("tender-resume", "user_message", "Typed before the seed mail that resumed the closed session tending a seed on standby. Carries the standby note and the ways to end the turn.", toolsOr(tenderResume("session.tender-resume-tools", "content/session/tender-resume-tools.md"), tenderResume("session.tender-resume", "content/session/tender-resume.md"))),
-		On("standby-request", "user_message", "Typed into a session when the user picks Standby until… for it in the app. Asks the agent to put the seed it tends on standby until that time.", toolsOr(template("session.standby-request-tools", "content/session/standby-request-tools.md", standbyUntil), template("session.standby-request", "content/session/standby-request.md", standbyUntil))),
+		On("tender-resume", "user_message", "Typed before the wake that resumed the closed session tending a waiting seed. Carries the wait's note and the ways to end the turn.", toolsOr(tenderResume("session.tender-resume-tools", "content/session/tender-resume-tools.md"), tenderResume("session.tender-resume", "content/session/tender-resume.md"))),
+		On("wait-request", "user_message", "Typed into a session when the user picks Wait until… for it in the app. Asks the agent to set a wait with that deadline on the seed it tends.", toolsOr(template("session.wait-request-tools", "content/session/wait-request-tools.md", waitUntil), template("session.wait-request", "content/session/wait-request.md", waitUntil))),
 		On("start-cause-message", "message_fragment", "inboxStartCause: an unread peer message that started the recipient's run. Names the sender, never the body.", template("session.start-cause-message", "content/session/start-cause-message.md", TextField("sender", "Sender name."))),
 		On("start-cause-automation", "message_fragment", "inboxStartCause: an unread run of an automation addressed to the recipient that started its session. Names the automation, never its message.", Use("session.start-cause-automation", "content/session/start-cause-automation.md", Bind("definition", Quoted(TextField("definition", "Automation name."))))),
 		On("start-cause-more", "message_fragment", "inboxStartCause: the unread items past the listing's tripwire.", template("session.start-cause-more", "content/session/start-cause-more.md", TextField("count", "Items not listed."))),
@@ -26,7 +26,7 @@ func feedbackEvents() []Event {
 }
 
 var (
-	standbyUntil = TextField("until", "The RFC3339 time the user picked.")
+	waitUntil    = TextField("until", "The RFC3339 time the user picked.")
 	peerReplyTo  = TextField("reply_to", "Reply target.")
 	peerReplyCLI = template("session.peer-reply", "content/session/peer-reply.md", peerReplyTo)
 	peerReply    = toolsOr(template("session.peer-reply-tools", "content/session/peer-reply-tools.md", peerReplyTo), peerReplyCLI)
@@ -37,7 +37,7 @@ func peerMessage(id, source string, reply Node) Node {
 }
 
 func tenderResume(id, source string) Node {
-	return template(id, source, TextField("seed_id", "Seed id."), TextField("seed_title", "Seed title."), TextField("note", "The standby note."))
+	return template(id, source, TextField("seed_id", "Seed id."), TextField("seed_title", "Seed title."), TextField("note", "The wait's note."))
 }
 
 func resourceRecipient() Recipient {

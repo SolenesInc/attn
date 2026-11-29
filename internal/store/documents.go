@@ -416,7 +416,7 @@ func (s *Store) CommitGardenDispatchWritesWithEvents(
 ) ([]DocumentWriteResult, []int64, error) {
 	subscribeWatches := subscribe(watches, now)
 	return s.commitDocumentWrites(commits, events, now, false, func(tx *sql.Tx) (bool, error) {
-		if err := keepSeedStandbyOnlyFor(tx, seedID, tender); err != nil {
+		if err := endSeedWait(tx, seedID, WaitEndingFor(tender, now)); err != nil {
 			return false, err
 		}
 		return subscribeWatches(tx)

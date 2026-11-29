@@ -92,7 +92,7 @@ func TestACompactingCloseAskedDuringAnApprovalCompactsOnceTheTurnEnds(t *testing
 	}
 }
 
-func TestSeedStandbyCompactsTheSharedCodexTenderBeforeItCloses(t *testing.T) {
+func TestSeedWaitCompactsTheSharedCodexTenderBeforeItCloses(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
 	if err := os.MkdirAll(w.Path("api"), 0o755); err != nil {
@@ -106,22 +106,22 @@ func TestSeedStandbyCompactsTheSharedCodexTenderBeforeItCloses(t *testing.T) {
 	conversation := tender.ConversationID
 
 	set, err := cli.WithGardenProfile(protocol.Deref(delegated.ProfileID), delegated.SessionID).
-		SeedStandby(delegated.SeedID, client.SeedStandbyOptions{Note: standbyNote})
+		SeedWait(delegated.SeedID, client.SeedWaitOptions{Note: waitNote, In: waitDeadline})
 	if err != nil {
-		t.Fatalf("seed standby: %v", err)
+		t.Fatalf("seed wait: %v", err)
 	}
-	if set.Seed.Standby == nil || set.Close == nil || !protocol.Deref(set.Close.PendingCompact) {
-		t.Fatalf("seed standby = %+v, want the seed on standby and the close pending its compact", set)
+	if !waitOpen(set.Seed) || set.Close == nil || !protocol.Deref(set.Close.PendingCompact) {
+		t.Fatalf("seed wait = %+v, want the seed waiting and the close pending its compact", set)
 	}
 	if got := w.CodexServer().Compactions(conversation); got != 0 {
-		t.Fatalf("the conversation compacted %d times during the turn that set the standby", got)
+		t.Fatalf("the conversation compacted %d times during the turn that set the wait", got)
 	}
-	stillOpen(t, cli, session, "during the turn that set the standby")
+	stillOpen(t, cli, session, "during the turn that set the wait")
 
-	tender.Reply("On standby. <!-- attn:state=idle -->")
+	tender.Reply("Waiting. <!-- attn:state=idle -->")
 	closed := awaitClosed(app, session)
-	if reason := protocol.Deref(closed.CloseReason); !strings.Contains(reason, "On standby for "+delegated.SeedID) {
-		t.Errorf("the tender closed for %q, want the standby reason", reason)
+	if reason := protocol.Deref(closed.CloseReason); !strings.Contains(reason, "Waiting on "+delegated.SeedID) {
+		t.Errorf("the tender closed for %q, want the wait reason", reason)
 	}
 	if got := w.CodexServer().Compactions(conversation); got != 1 {
 		t.Errorf("the conversation compacted %d times before the close, want once", got)

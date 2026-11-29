@@ -30,17 +30,15 @@ func plainSeedEvents(occurrences ...seedEvents.Occurrence) []seedEvent {
 }
 
 type seedChange struct {
-	author     who.Actor
-	cause      protocol.SessionID
-	born       []string
-	events     []seedEvent
-	entries    []seedMoveNote
-	typed      *inbox.Item
-	withdrawn  *store.InboxKey
-	arm        *garden.Reminder
-	disarm     bool
-	standby    *garden.Standby
-	endStandby bool
+	author    who.Actor
+	cause     protocol.SessionID
+	born      []string
+	events    []seedEvent
+	entries   []seedMoveNote
+	typed     *inbox.Item
+	withdrawn *store.InboxKey
+	wait      *garden.Wait
+	end       *garden.WaitEnd
 }
 
 type seedChangeLog struct {
@@ -181,8 +179,7 @@ func (d *Daemon) writeSeedChangeProtected(
 		var eventSeqs []int64
 		written, eventSeqs, err = d.store.CommitSeedChange(commits, log.events, store.SeedChangeEffects{
 			SeedID: seed.ID, Post: change.typed, Withdraw: change.withdrawn,
-			Arm: change.arm, Disarm: change.disarm || garden.Closed(seed.Status),
-			Standby: change.standbyFor(seed), StandbyKeptFor: change.standbyKeptFor(seed),
+			Wait: change.waitFor(seed), End: change.waitEnding(seed, now),
 		}, now)
 		if err != nil {
 			var conflict *docstore.ConflictError
@@ -195,6 +192,7 @@ func (d *Daemon) writeSeedChangeProtected(
 		}
 		if garden.Closed(seed.Status) {
 			d.tenderResumes.forget(seed.ID)
+			defer d.postAwaitedSeedClosed(seed)
 		}
 		d.coalesceSnapshots(func() {
 			for i, commit := range commits {
@@ -212,18 +210,24 @@ func (d *Daemon) writeSeedChangeProtected(
 		"minted %d note ids and every one was taken, which a working random source does not do: %v", mintAttempts, lastErr)
 }
 
-func (c seedChange) standbyKeptFor(seed garden.Seed) who.Party {
-	if c.endStandby || seed.Status != garden.StatusGrowing {
-		return who.Party{}
+func (c seedChange) waitEnding(seed garden.Seed, now time.Time) *store.WaitEnding {
+	switch {
+	case c.wait != nil:
+		return nil
+	case c.end != nil:
+		return &store.WaitEnding{End: *c.end}
+	case seed.Status != garden.StatusGrowing:
+		return &store.WaitEnding{End: garden.WaitEnd{At: now.UTC(), Cause: garden.WaitEndSeedClosed, Detail: seed.ID + " " + seed.Status}}
 	}
-	return seed.Tender
+	ending := store.WaitEndingFor(seed.Tender, now)
+	return &ending
 }
 
-func (c seedChange) standbyFor(seed garden.Seed) *store.SeedStandby {
-	if c.standby == nil {
+func (c seedChange) waitFor(seed garden.Seed) *store.SeedWait {
+	if c.wait == nil {
 		return nil
 	}
-	return &store.SeedStandby{ProfileID: seed.ProfileID, Tender: seed.Tender, Standby: *c.standby}
+	return &store.SeedWait{ProfileID: seed.ProfileID, Tender: seed.Tender, Wait: *c.wait}
 }
 
 func (c seedChange) occurrences() []seedEvents.Occurrence {

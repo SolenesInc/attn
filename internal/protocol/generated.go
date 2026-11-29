@@ -2903,39 +2903,39 @@ type CompactingCloseBeginMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
 
-	// OnStandby corresponds to the JSON schema field "on_standby".
-	OnStandby []string `json:"on_standby,omitempty,omitzero"`
-
 	// Reason corresponds to the JSON schema field "reason".
 	Reason string `json:"reason"`
 
 	// SessionID corresponds to the JSON schema field "session_id".
 	SessionID SessionID `json:"session_id"`
+
+	// Waiting corresponds to the JSON schema field "waiting".
+	Waiting []string `json:"waiting,omitempty,omitzero"`
 }
 
 type CompactingCloseCheckMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
 
-	// OnStandby corresponds to the JSON schema field "on_standby".
-	OnStandby []string `json:"on_standby,omitempty,omitzero"`
-
 	// SessionID corresponds to the JSON schema field "session_id".
 	SessionID SessionID `json:"session_id"`
+
+	// Waiting corresponds to the JSON schema field "waiting".
+	Waiting []string `json:"waiting,omitempty,omitzero"`
 }
 
 type CompactingCloseFinishMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
 
-	// OnStandby corresponds to the JSON schema field "on_standby".
-	OnStandby []string `json:"on_standby,omitempty,omitzero"`
-
 	// Reason corresponds to the JSON schema field "reason".
 	Reason string `json:"reason"`
 
 	// SessionID corresponds to the JSON schema field "session_id".
 	SessionID SessionID `json:"session_id"`
+
+	// Waiting corresponds to the JSON schema field "waiting".
+	Waiting []string `json:"waiting,omitempty,omitzero"`
 }
 
 type CompactingCloseVerdict struct {
@@ -10943,17 +10943,11 @@ type Seed struct {
 	// Reason corresponds to the JSON schema field "reason".
 	Reason *string `json:"reason,omitempty,omitzero"`
 
-	// Reminder corresponds to the JSON schema field "reminder".
-	Reminder *SeedReminder `json:"reminder,omitempty,omitzero"`
-
 	// Rev corresponds to the JSON schema field "rev".
 	Rev int `json:"rev"`
 
 	// SharedChecks corresponds to the JSON schema field "shared_checks".
 	SharedChecks []SeedSharedCheck `json:"shared_checks,omitempty,omitzero"`
-
-	// Standby corresponds to the JSON schema field "standby".
-	Standby *SeedStandbyView `json:"standby,omitempty,omitzero"`
 
 	// StateChangedAt corresponds to the JSON schema field "state_changed_at".
 	StateChangedAt string `json:"state_changed_at"`
@@ -10982,6 +10976,9 @@ type Seed struct {
 
 	// Vars corresponds to the JSON schema field "vars".
 	Vars []SeedVar `json:"vars"`
+
+	// Wait corresponds to the JSON schema field "wait".
+	Wait *SeedWaitView `json:"wait,omitempty,omitzero"`
 }
 
 type SeedArtifact struct {
@@ -12076,9 +12073,6 @@ type SeedPlantResult struct {
 	// Reason corresponds to the JSON schema field "reason".
 	Reason *string `json:"reason,omitempty,omitzero"`
 
-	// Reminder corresponds to the JSON schema field "reminder".
-	Reminder *SeedReminder `json:"reminder,omitempty,omitzero"`
-
 	// Rev corresponds to the JSON schema field "rev".
 	Rev int `json:"rev"`
 
@@ -12087,9 +12081,6 @@ type SeedPlantResult struct {
 
 	// Similar corresponds to the JSON schema field "similar".
 	Similar []SeedSimilar `json:"similar,omitempty,omitzero"`
-
-	// Standby corresponds to the JSON schema field "standby".
-	Standby *SeedStandbyView `json:"standby,omitempty,omitzero"`
 
 	// StateChangedAt corresponds to the JSON schema field "state_changed_at".
 	StateChangedAt string `json:"state_changed_at"`
@@ -12118,6 +12109,9 @@ type SeedPlantResult struct {
 
 	// Vars corresponds to the JSON schema field "vars".
 	Vars []SeedVar `json:"vars"`
+
+	// Wait corresponds to the JSON schema field "wait".
+	Wait *SeedWaitView `json:"wait,omitempty,omitzero"`
 }
 
 type SeedPlotProgress struct {
@@ -12200,28 +12194,6 @@ type SeedRelation struct {
 
 	// Title corresponds to the JSON schema field "title".
 	Title string `json:"title"`
-}
-
-type SeedReminder struct {
-	// At corresponds to the JSON schema field "at".
-	At string `json:"at"`
-
-	// Message corresponds to the JSON schema field "message".
-	Message string `json:"message"`
-
-	// SetAt corresponds to the JSON schema field "set_at".
-	SetAt string `json:"set_at"`
-
-	// SetBy corresponds to the JSON schema field "set_by".
-	SetBy ActorView `json:"set_by"`
-}
-
-type SeedReminderResult struct {
-	// Changed corresponds to the JSON schema field "changed".
-	Changed bool `json:"changed"`
-
-	// Seed corresponds to the JSON schema field "seed".
-	Seed Seed `json:"seed"`
 }
 
 type SeedResumeMessage struct {
@@ -12321,12 +12293,6 @@ type SeedRow struct {
 	// Ready corresponds to the JSON schema field "ready".
 	Ready bool `json:"ready"`
 
-	// Reminder corresponds to the JSON schema field "reminder".
-	Reminder *SeedReminder `json:"reminder,omitempty,omitzero"`
-
-	// Standby corresponds to the JSON schema field "standby".
-	Standby *SeedStandbyView `json:"standby,omitempty,omitzero"`
-
 	// Status corresponds to the JSON schema field "status".
 	Status string `json:"status"`
 
@@ -12341,6 +12307,9 @@ type SeedRow struct {
 
 	// UpdatedAt corresponds to the JSON schema field "updated_at".
 	UpdatedAt string `json:"updated_at"`
+
+	// Wait corresponds to the JSON schema field "wait".
+	Wait *SeedWaitView `json:"wait,omitempty,omitzero"`
 }
 
 type SeedSearchHit struct {
@@ -12525,37 +12494,6 @@ type SeedSinceExpired struct {
 	RetentionSeconds int `json:"retention_seconds"`
 }
 
-type SeedStandbyResult struct {
-	// Changed corresponds to the JSON schema field "changed".
-	Changed bool `json:"changed"`
-
-	// Close corresponds to the JSON schema field "close".
-	Close *AgentCloseResult `json:"close,omitempty,omitzero"`
-
-	// Seed corresponds to the JSON schema field "seed".
-	Seed Seed `json:"seed"`
-}
-
-type SeedStandbyView struct {
-	// Note corresponds to the JSON schema field "note".
-	Note string `json:"note"`
-
-	// PullRequests corresponds to the JSON schema field "pull_requests".
-	PullRequests []SeedWatchedPullRequest `json:"pull_requests"`
-
-	// ResumeBlocked corresponds to the JSON schema field "resume_blocked".
-	ResumeBlocked *string `json:"resume_blocked,omitempty,omitzero"`
-
-	// SetAt corresponds to the JSON schema field "set_at".
-	SetAt string `json:"set_at"`
-
-	// SetBy corresponds to the JSON schema field "set_by".
-	SetBy ActorView `json:"set_by"`
-
-	// Tender corresponds to the JSON schema field "tender".
-	Tender *StandbyTender `json:"tender,omitempty,omitzero"`
-}
-
 type SeedTransitionMessage struct {
 	// Assignee corresponds to the JSON schema field "assignee".
 	Assignee *string `json:"assignee,omitempty,omitzero"`
@@ -12662,6 +12600,92 @@ type SeedVar struct {
 	// Required corresponds to the JSON schema field "required".
 	Required *bool `json:"required,omitempty,omitzero"`
 }
+
+type SeedWaitCondition struct {
+	// Kind corresponds to the JSON schema field "kind".
+	Kind SeedWaitConditionKind `json:"kind"`
+
+	// Target corresponds to the JSON schema field "target".
+	Target string `json:"target"`
+}
+
+type SeedWaitConditionKind string
+
+const SeedWaitConditionKindSeedCloses SeedWaitConditionKind = "seed_closes"
+
+type SeedWaitEnd struct {
+	// At corresponds to the JSON schema field "at".
+	At string `json:"at"`
+
+	// Cause corresponds to the JSON schema field "cause".
+	Cause SeedWaitEndCause `json:"cause"`
+
+	// Detail corresponds to the JSON schema field "detail".
+	Detail *string `json:"detail,omitempty,omitzero"`
+
+	// Woke corresponds to the JSON schema field "woke".
+	Woke *PartyView `json:"woke,omitempty,omitzero"`
+}
+
+type SeedWaitEndCause string
+
+const SeedWaitEndCauseAnswer SeedWaitEndCause = "answer"
+const SeedWaitEndCauseCanceled SeedWaitEndCause = "canceled"
+const SeedWaitEndCauseCondition SeedWaitEndCause = "condition"
+const SeedWaitEndCauseDeadline SeedWaitEndCause = "deadline"
+const SeedWaitEndCauseMessage SeedWaitEndCause = "message"
+const SeedWaitEndCauseNewTender SeedWaitEndCause = "new_tender"
+const SeedWaitEndCauseNews SeedWaitEndCause = "news"
+const SeedWaitEndCauseSeedClosed SeedWaitEndCause = "seed_closed"
+
+type SeedWaitResult struct {
+	// Changed corresponds to the JSON schema field "changed".
+	Changed bool `json:"changed"`
+
+	// Close corresponds to the JSON schema field "close".
+	Close *AgentCloseResult `json:"close,omitempty,omitzero"`
+
+	// Seed corresponds to the JSON schema field "seed".
+	Seed Seed `json:"seed"`
+}
+
+type SeedWaitView struct {
+	// Conditions corresponds to the JSON schema field "conditions".
+	Conditions []SeedWaitCondition `json:"conditions"`
+
+	// Deadline corresponds to the JSON schema field "deadline".
+	Deadline string `json:"deadline"`
+
+	// Ended corresponds to the JSON schema field "ended".
+	Ended *SeedWaitEnd `json:"ended,omitempty,omitzero"`
+
+	// Note corresponds to the JSON schema field "note".
+	Note string `json:"note"`
+
+	// PullRequests corresponds to the JSON schema field "pull_requests".
+	PullRequests []SeedWatchedPullRequest `json:"pull_requests"`
+
+	// ResumeBlocked corresponds to the JSON schema field "resume_blocked".
+	ResumeBlocked *string `json:"resume_blocked,omitempty,omitzero"`
+
+	// SetAt corresponds to the JSON schema field "set_at".
+	SetAt string `json:"set_at"`
+
+	// SetBy corresponds to the JSON schema field "set_by".
+	SetBy ActorView `json:"set_by"`
+
+	// Tender corresponds to the JSON schema field "tender".
+	Tender *StandbyTender `json:"tender,omitempty,omitzero"`
+
+	// Wakes corresponds to the JSON schema field "wakes".
+	Wakes SeedWaitWakes `json:"wakes"`
+}
+
+type SeedWaitWakes string
+
+const SeedWaitWakesClosedSession SeedWaitWakes = "closed_session"
+const SeedWaitWakesMember SeedWaitWakes = "member"
+const SeedWaitWakesOpenSession SeedWaitWakes = "open_session"
 
 type SeedWatchResult struct {
 	// Changed corresponds to the JSON schema field "changed".
@@ -14551,17 +14575,6 @@ type StageFleetResult struct {
 
 	// Run corresponds to the JSON schema field "run".
 	Run *UpdateRun `json:"run,omitempty,omitzero"`
-}
-
-type StandbySessionMessage struct {
-	// Cmd corresponds to the JSON schema field "cmd".
-	Cmd string `json:"cmd"`
-
-	// SessionID corresponds to the JSON schema field "session_id".
-	SessionID SessionID `json:"session_id"`
-
-	// Until corresponds to the JSON schema field "until".
-	Until time.Time `json:"until"`
 }
 
 type StandbyTender struct {
@@ -16867,6 +16880,17 @@ type ViewVersionListing struct {
 
 	// Version corresponds to the JSON schema field "version".
 	Version int `json:"version"`
+}
+
+type WaitSessionMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID SessionID `json:"session_id"`
+
+	// Until corresponds to the JSON schema field "until".
+	Until time.Time `json:"until"`
 }
 
 type WakeTurnMessage struct {

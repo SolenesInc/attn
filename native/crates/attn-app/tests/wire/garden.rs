@@ -26,10 +26,10 @@ mod pictures;
 mod scale;
 mod search;
 mod seed_chip;
-mod standby;
 mod terminal_seeds;
 mod tile;
 mod v2;
+mod wait;
 
 const PROFILE: &str = "work";
 
@@ -338,7 +338,7 @@ pub(super) fn search_reply(
                 "closed" => is_closed(s),
                 "ready" => s.ready && !is_closed(s),
                 "parked" => s.status == "parked",
-                "standby" => s.standby.is_some() && !is_closed(s),
+                "waiting" => s.wait.as_ref().is_some_and(|w| w.ended.is_none()) && !is_closed(s),
                 _ => false,
             })
         };

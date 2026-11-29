@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/victorarias/attn/internal/docstore"
 	"github.com/victorarias/attn/internal/protocol"
@@ -97,42 +96,6 @@ type HarvestCondition struct {
 	URL         string    `json:"url"`
 	SetAt       string    `json:"set_at"`
 	SetBy       who.Actor `json:"set_by,omitzero"`
-}
-
-type Reminder struct {
-	At      time.Time `json:"at"`
-	Message string    `json:"message"`
-	SetAt   time.Time `json:"set_at"`
-	SetBy   who.Actor `json:"set_by,omitzero"`
-}
-
-type Standby struct {
-	Note  string
-	SetAt time.Time
-	SetBy who.Actor
-}
-
-const MaxStandbyNoteBytes = 8 << 10
-
-func ValidateStandby(s Standby, seedID string) error {
-	note := strings.TrimSpace(s.Note)
-	if note == "" {
-		return protocol.Refuse(protocol.RefusalInvalidInput, "standby needs a note saying what to do when mail arrives: {attn seed standby %s -m \"<what to do next>\"}", seedID)
-	}
-	if n := len(note); n > MaxStandbyNoteBytes {
-		return protocol.Refuse(protocol.RefusalLimit, "that standby note is %d bytes and the limit is %d; put the detail on the seed with {attn seed note} and point the note at it", n, MaxStandbyNoteBytes)
-	}
-	return nil
-}
-
-func ValidateReminder(r Reminder, seedID string) error {
-	if strings.TrimSpace(r.Message) == "" {
-		return protocol.Refuse(protocol.RefusalInvalidInput, "a reminder needs the message it posts: {attn seed remind %s --in 20m -m \"…\"}", seedID)
-	}
-	if r.At.IsZero() {
-		return protocol.Refuse(protocol.RefusalInvalidInput, "a reminder needs a time: {attn seed remind %s --in 20m} or --at <RFC3339 time>", seedID)
-	}
-	return nil
 }
 
 func ValidateHarvestCondition(c HarvestCondition) error {

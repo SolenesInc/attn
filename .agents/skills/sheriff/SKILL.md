@@ -274,8 +274,8 @@ live-author routing in Step 4 are settled passes, even while `main` is red or CI
 is running.
 
 Do not wait on CI or on a delegate from an earlier run, because that delegate's
-ring goes to the earlier run. Never put your seed on standby
-(`seed_standby`). While `main` stays red, the automation starts a fresh run
+ring goes to the earlier run. Never set a wait on your seed
+(`seed_wait`). While `main` stays red, the automation starts a fresh run
 at least every 30 minutes, even when CI shows the same red run, and that run's
 Step 0 reclaims a live-author repair that stalled.
 

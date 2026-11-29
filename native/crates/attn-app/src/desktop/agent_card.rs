@@ -16,8 +16,8 @@ use crate::State;
 use crate::action::Action;
 use crate::sidebar::model::{AgentState, display_name, harness_label};
 
-/// An agent a card shows: a live session, a closed one that tends a seed on standby and
-/// resumes when mail reaches it, or a closed one as the ledger holds it, with its place in a
+/// An agent a card shows: a live session, a closed one that tends a waiting seed and
+/// resumes when its wait ends, or a closed one as the ledger holds it, with its place in a
 /// chain when it closed above agents still at work.
 #[derive(Clone, Copy)]
 pub(crate) enum Link<'a> {
@@ -210,12 +210,12 @@ pub(super) fn goes(link: Link<'_>, state: &State) -> Vec<Go> {
     }
 }
 
-/// The seed a closed session tends, or waits for on standby, or last tended.
+/// The seed a closed session tends, or waits on, or last tended.
 fn seed_of_closed<'a>(facts: &'a Facts, session: &str) -> Option<&'a Seed> {
     let tends = |seed: &Seed| {
         let tender = seed.tender.as_ref().and_then(|t| t.session_id.as_deref());
-        let standby = seed.standby.as_ref().and_then(|s| s.tender.as_ref());
-        tender == Some(session) || standby.is_some_and(|t| t.session_id == session)
+        let waiting = crate::garden::model::open_wait(seed).and_then(|w| w.tender.as_ref());
+        tender == Some(session) || waiting.is_some_and(|t| t.session_id == session)
     };
     let seeds = facts.garden.of(&facts.profiles.selected);
     seeds
@@ -392,14 +392,14 @@ pub(super) fn who(key: Option<&str>, card: &Card<'_>, state: &State, t: &Tokens)
             (face, meta, said, ink)
         }
         Link::Dormant(seed, tender) => {
-            let waits = crate::garden::model::standby_of(seed, now_ms)
+            let waits = crate::garden::model::wait_of(seed, now_ms)
                 .map(|s| s.waits())
                 .filter(|w| !w.is_empty())
                 .unwrap_or_else(|| harness_label(&facts.harnesses, &tender.agent));
             (
                 dot(t.text_muted, DotShape::Hollow, DotSize::Regular),
                 vec![about_line(waits, t)],
-                "on standby".to_owned(),
+                "waiting".to_owned(),
                 t.text_tertiary,
             )
         }
@@ -474,7 +474,7 @@ pub(super) fn doing(card: &Card<'_>, state: &State, t: &Tokens) -> Option<El> {
             t.text_secondary,
         ),
         Link::Dormant(seed, _) => (
-            crate::garden::model::standby_of(seed, now_ms)?.blocked_words()?,
+            crate::garden::model::wait_of(seed, now_ms)?.blocked_words()?,
             t.warning,
         ),
         Link::Closed(entry, _) if crate::ledger::resuming(state, entry) => {
@@ -537,7 +537,7 @@ pub(super) fn select(state: &mut State, session: &str, tx: &mut Tx) {
     crate::dispatch(state, Action::OpenAgent { session }, tx);
 }
 
-/// How attn names a closed agent on standby.
+/// How attn names a closed agent that waits.
 pub(crate) fn dormant_name(tender: &StandbyTender, harnesses: &[attn_protocol::Harness]) -> String {
     if tender.label.is_empty() {
         harness_label(harnesses, &tender.agent)

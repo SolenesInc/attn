@@ -247,7 +247,7 @@ func TestSessionTreeKeepsAgentReadsInTheirProfileWithoutConsumingSeedNotificatio
 	t.Fatalf("tree consumed the pending seed notification: %+v", inbox.Items)
 }
 
-func TestSessionTreeShowsAClosedDelegateOnStandbyUnderItsDispatcherWithWhatItWaitsForAndItsLiveDelegates(t *testing.T) {
+func TestSessionTreeShowsAClosedWaitingDelegateUnderItsDispatcherWithWhatItWaitsForAndItsLiveDelegates(t *testing.T) {
 	t.Parallel()
 	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	s.Start()
@@ -281,9 +281,9 @@ func TestSessionTreeShowsAClosedDelegateOnStandbyUnderItsDispatcherWithWhatItWai
 	run.Reply("Waiting on CI. <!-- attn:state=waiting_input -->")
 	testworld.AwaitSession(app, result.SessionID, func(x protocol.Session) bool { return x.State == protocol.SessionStateWaitingInput })
 
-	standby := s.Run(testworld.Invocation{Session: result.SessionID, Args: []string{"seed", "standby", result.SeedID, "-m", "Merge once CI is green\nThen tell the orchestrator."}})
-	if standby.Code != 0 {
-		t.Fatalf("seed standby exited %d: %s", standby.Code, standby.Stderr)
+	wait := s.Run(testworld.Invocation{Session: result.SessionID, Args: []string{"seed", "wait", result.SeedID, "-m", "Merge once CI is green\nThen tell the orchestrator.", "--in", "6h"}})
+	if wait.Code != 0 {
+		t.Fatalf("seed wait exited %d: %s", wait.Code, wait.Stderr)
 	}
 	testworld.Await(app, protocol.EventSessionClosed, func(e protocol.WebSocketEvent) bool {
 		return e.SessionLedgerEntry != nil && string(e.SessionLedgerEntry.ID) == result.SessionID
@@ -302,8 +302,8 @@ func TestSessionTreeShowsAClosedDelegateOnStandbyUnderItsDispatcherWithWhatItWai
 	if row == "" || !strings.Contains(got.Stdout, "\n"+shortID(source)+"  orchestrator") {
 		t.Fatalf("tree is missing the dormant row under the orchestrator:\n%s", got.Stdout)
 	}
-	if fields := strings.Fields(row); !strings.Contains(row, "claude") || !slices.Contains(fields, "standby") || !strings.HasSuffix(row, "· Merge once CI is green") {
-		t.Errorf("the dormant row is missing its harness, standby state or what it waits for: %s", row)
+	if fields := strings.Fields(row); !strings.Contains(row, "claude") || !slices.Contains(fields, "waiting") || !strings.Contains(row, "· until ") {
+		t.Errorf("the dormant row is missing its harness, waiting state or the deadline it waits until: %s", row)
 	}
 	if !strings.Contains(got.Stdout, row+"\n   └─ "+shortID(fixer.SessionID)+"  fixer") {
 		t.Errorf("tree is missing the merger's live delegate under its dormant row:\n%s", got.Stdout)

@@ -106,8 +106,8 @@ func (d *Daemon) beginAgentClose(msg *agentCloseRequest) (*protocol.AgentCloseRe
 		}
 	}
 	if rule == protocol.AgentCloseRuleSelf {
-		if err := d.unreadStandbyMailRefusal(target, ""); err != nil {
-			return nil, sessionCloseInFlight{}, &agentCloseRefusal{"standby_mail_unread", err.Error()}
+		if err := d.unreadWakeRefusal(target, "", nil); err != nil {
+			return nil, sessionCloseInFlight{}, &agentCloseRefusal{"wake_mail_unread", err.Error()}
 		}
 		if err := d.refuseStrandingSelfClose(target.ID); err != nil {
 			return nil, sessionCloseInFlight{}, &agentCloseRefusal{"asks_stranded", err.Error()}
@@ -123,11 +123,11 @@ func (d *Daemon) beginAgentClose(msg *agentCloseRequest) (*protocol.AgentCloseRe
 	}
 
 	if compact {
-		onStandby, err := d.store.SeedsOnStandbyTendedBy(target.ProfileID, d.partyOfSession(target.ID))
+		waiting, err := d.store.OpenWaitsTendedBy(target.ProfileID, d.partyOfSession(target.ID))
 		if err != nil {
 			return nil, sessionCloseInFlight{}, &agentCloseRefusal{"close_failed", err.Error()}
 		}
-		if _, err := Call[struct{}](context.Background(), d.router(), protocol.CompactingCloseBeginMessage{Cmd: protocol.CmdCompactingCloseBegin, SessionID: target.ID, Reason: reason, OnStandby: onStandby}); err != nil {
+		if _, err := Call[struct{}](context.Background(), d.router(), protocol.CompactingCloseBeginMessage{Cmd: protocol.CmdCompactingCloseBegin, SessionID: target.ID, Reason: reason, Waiting: waiting}); err != nil {
 			return nil, sessionCloseInFlight{}, &agentCloseRefusal{"close_failed", err.Error()}
 		}
 		return &protocol.AgentCloseResult{
@@ -207,7 +207,7 @@ func (d *Daemon) resolveAgentCloseTarget(msg *agentCloseRequest, caller *protoco
 	}
 }
 
-func (d *Daemon) refuseGrowingSeedsSelfClose(session *protocol.Session, goingOnStandby string) error {
+func (d *Daemon) refuseGrowingSeedsSelfClose(session *protocol.Session, startingToWait string) error {
 	all, err := d.rememberedGardenSeeds()
 	if err != nil {
 		if docstore.IsUndeclaredCollection(err) {
@@ -218,14 +218,14 @@ func (d *Daemon) refuseGrowingSeedsSelfClose(session *protocol.Session, goingOnS
 	tender := who.Session(session.ID)
 	var held []string
 	for _, seed := range all.seeds {
-		if seed.ProfileID != session.ProfileID || seed.Status != garden.StatusGrowing || seed.Tender != tender || seed.ID == goingOnStandby {
+		if seed.ProfileID != session.ProfileID || seed.Status != garden.StatusGrowing || seed.Tender != tender || seed.ID == startingToWait {
 			continue
 		}
-		standby, err := d.seedStandby(seed)
+		wait, err := d.seedWait(seed)
 		if err != nil {
-			return fmt.Errorf("reading standby for %s: %w", seed.ID, err)
+			return fmt.Errorf("reading the wait of %s: %w", seed.ID, err)
 		}
-		if standby != nil {
+		if wait != nil {
 			continue
 		}
 		held = append(held, fmt.Sprintf("%s (%s)", seed.ID, seed.Title))
@@ -233,18 +233,18 @@ func (d *Daemon) refuseGrowingSeedsSelfClose(session *protocol.Session, goingOnS
 	if len(held) == 0 {
 		return nil
 	}
-	if goingOnStandby != "" {
+	if startingToWait != "" {
 		return protocol.Refuse(protocol.RefusalWrongState,
-			"%s was not placed on standby because closing this session leaves %d other growing seed(s) untended: %s. Finish or park them first, or keep the session open while putting earlier seeds on standby (`{attn seed standby <id> --stay -m \"…\"}`) before putting the last seed on standby to close",
-			goingOnStandby, len(held), strings.Join(held, ", "))
+			"%s does not wait yet, because closing this session leaves %d other growing seed(s) untended: %s. Finish or park them first, or keep the session open while earlier seeds wait (`{attn seed wait <id> --stay -m \"…\" --in <duration>}`) before the last seed's wait closes it",
+			startingToWait, len(held), strings.Join(held, ", "))
 	}
-	standbyHint := "`{attn seed standby <id> -m \"…\"}`"
+	waitHint := "`{attn seed wait <id> -m \"…\" --in <duration>}`"
 	if len(held) > 1 {
-		standbyHint = "`{attn seed standby <id> --stay -m \"…\"}` for earlier seeds and `{attn seed standby <id> -m \"…\"}` on the last"
+		waitHint = "`{attn seed wait <id> --stay -m \"…\" --in <duration>}` for earlier seeds and `{attn seed wait <id> -m \"…\" --in <duration>}` on the last"
 	}
 	return protocol.Refuse(protocol.RefusalWrongState,
 		"closing this session leaves %d growing seed(s) untended: %s. Finish or hand off each seed first with `{attn seed harvest <id> -m \"…\"}`, `{attn seed park <id> -m \"…\"}`, `{attn seed wither <id> -m \"…\"}`, or %s",
-		len(held), strings.Join(held, ", "), standbyHint)
+		len(held), strings.Join(held, ", "), waitHint)
 }
 
 func (d *Daemon) noteCloseOnTendedSeeds(
@@ -264,12 +264,12 @@ func (d *Daemon) noteCloseOnTendedSeeds(
 		if seed.ProfileID != target.ProfileID || seed.Tender != tender {
 			continue
 		}
-		standby, err := d.seedStandby(seed)
+		wait, err := d.seedWait(seed)
 		if err != nil {
-			d.logf("agent close: reading the standby of %s: %v", seed.ID, err)
+			d.logf("agent close: reading the wait of %s: %v", seed.ID, err)
 		}
-		onStandby := standby != nil
-		if autoPark && seed.Status == garden.StatusGrowing && !onStandby {
+		waiting := wait != nil
+		if autoPark && seed.Status == garden.StatusGrowing && !waiting {
 			comment := agentCloseAutoParkNote(target, caller, rule, reason)
 			ask := garden.Ask{Actor: d.partyOfSession(caller.ID).Actor(), CauseSession: caller.ID}
 			if _, _, _, err := d.applySeedTransitionDetailed(seed.ID, garden.VerbPark, ask, comment); err == nil {
@@ -279,7 +279,7 @@ func (d *Daemon) noteCloseOnTendedSeeds(
 				d.logf("agent close: auto-parking %s after closing %s: %v", seed.ID, target.ID, err)
 			}
 		}
-		body := agentCloseSeedNote(target, caller, rule, reason, onStandby)
+		body := agentCloseSeedNote(target, caller, rule, reason, waiting)
 		if _, err := d.appendSeedNote(seed.ID, body, d.partyOfSession(caller.ID).Actor(), garden.NoteKindNote, nil, false, caller.ID); err != nil {
 			d.logf("agent close: noting the close of %s on %s: %v", target.ID, seed.ID, err)
 			continue
@@ -318,11 +318,11 @@ func agentCloseSessionRef(session *protocol.Session) string {
 	return shortSessionID(session.ID)
 }
 
-func agentCloseSeedNote(target, caller *protocol.Session, rule protocol.AgentCloseRule, reason string, onStandby bool) string {
+func agentCloseSeedNote(target, caller *protocol.Session, rule protocol.AgentCloseRule, reason string, waiting bool) string {
 	closer := agentCloseCloser(caller, rule)
 	next := "so whoever comes next takes it or parks it"
-	if onStandby {
-		next = "and the seed is on standby, so its next seed mail, the close of its last open child or its unblock reopens that session"
+	if waiting {
+		next = "and the seed has an open wait, so the end of that wait reopens that session"
 	}
 	return fmt.Sprintf(
 		"Session %s was closed by %s while tending this seed. Reason: %s\n\n"+

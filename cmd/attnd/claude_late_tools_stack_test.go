@@ -52,7 +52,7 @@ func newClaudeBehindToolsProxy(t *testing.T) *claudeBehindToolsProxy {
 	c.work = s.Path("shop")
 	c.configDir = filepath.Join(s.Dir, "toolhome", ".claude")
 	writeClaudeConfig(t, claude, c.configDir, c.work)
-	if err := os.WriteFile(filepath.Join(c.configDir, "settings.json"), []byte(`{"permissions":{"allow":["Bash(attn agent inbox)","Bash(attn seed standby:*)"]}}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(c.configDir, "settings.json"), []byte(`{"permissions":{"allow":["Bash(attn agent inbox)","Bash(attn seed wait:*)"]}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	upstream, err := url.Parse("http://" + s.WSAddr)
@@ -188,7 +188,7 @@ func TestMailThatResumesARealClaudeWaitsForAttnsToolsWhenTheirServerComesUpLate(
 	}
 	const note = "On approval: merge the pull request."
 	const ring = "agent_inbox()"
-	model.RunBashAfter(ring, "attn seed standby "+seed.ID+" -m \""+note+"\"")
+	model.RunBashAfter(ring, "attn seed wait "+seed.ID+" -m \""+note+"\" --in 6h")
 	if sent := s.Run(testworld.Invocation{Args: []string{"agent", "msg", tender, "wait for the review"}, Session: reviewer}); sent.Code != 0 {
 		t.Fatalf("attn agent msg exited %d: %s%s", sent.Code, sent.Stdout, sent.Stderr)
 	}

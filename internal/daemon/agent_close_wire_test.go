@@ -180,8 +180,8 @@ func TestGardenV2GuardsSelfCloseOnGrowingSeedsAndAutoParksOnDispatcherClose(t *t
 
 	_, err := cli.AgentClose(worker, protocol.SessionID(worker), "trying to leave early")
 	agentCloseRefused(t, err, "growing_seeds_held", seedA)
-	if !strings.Contains(err.Error(), seedB) || !strings.Contains(err.Error(), "attn seed park") || !strings.Contains(err.Error(), "attn seed standby <id> --stay") {
-		t.Fatalf("CLI self-close refusal = %q, want both seeds, park hint, and --stay standby hint", err.Error())
+	if !strings.Contains(err.Error(), seedB) || !strings.Contains(err.Error(), "attn seed park") || !strings.Contains(err.Error(), "attn seed wait <id> --stay") {
+		t.Fatalf("CLI self-close refusal = %q, want both seeds, park hint, and --stay wait hint", err.Error())
 	}
 
 	workerTools := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(worker))}
@@ -190,27 +190,27 @@ func TestGardenV2GuardsSelfCloseOnGrowingSeedsAndAutoParksOnDispatcherClose(t *t
 		t.Fatal("MCP agent_close --self succeeded while tending growing seeds")
 	}
 	mcpText := resultText(mcpRefusal)
-	if !strings.HasPrefix(mcpText, "growing_seeds_held: ") || !strings.Contains(mcpText, seedA) || !strings.Contains(mcpText, "`seed_park({seed: ") || !strings.Contains(mcpText, "`seed_standby({seed: \"<id>\", stay: true, ") || !strings.Contains(mcpText, "Fix: Harvest, park, wither, or put each growing seed on standby, then close again.") {
+	if !strings.HasPrefix(mcpText, "growing_seeds_held: ") || !strings.Contains(mcpText, seedA) || !strings.Contains(mcpText, "`seed_park({seed: ") || !strings.Contains(mcpText, "`seed_wait({seed: \"<id>\", stay: true, ") || !strings.Contains(mcpText, "Fix: Harvest, park, wither, or set a wait on each growing seed, then close again.") {
 		t.Fatalf("MCP self-close refusal = %q, want growing_seeds_held with park and stay: true calls, and catalog fix", mcpText)
 	}
 
-	_, standbyErr := cli.WithGardenProfile("", protocol.SessionID(worker)).SeedStandby(seedA, client.SeedStandbyOptions{Note: "wait for CI"})
-	if standbyErr == nil || !strings.Contains(standbyErr.Error(), "was not placed on standby") || !strings.Contains(standbyErr.Error(), "--stay") {
-		t.Fatalf("seed standby without --stay while a second growing seed was held = %v, want refusal naming --stay and unchanged seed", standbyErr)
+	_, waitErr := cli.WithGardenProfile("", protocol.SessionID(worker)).SeedWait(seedA, client.SeedWaitOptions{Note: "wait for CI", In: "1h"})
+	if waitErr == nil || !strings.Contains(waitErr.Error(), "does not wait yet") || !strings.Contains(waitErr.Error(), "--stay") {
+		t.Fatalf("seed wait without --stay while a second growing seed was held = %v, want refusal naming --stay and unchanged seed", waitErr)
 	}
-	if shown := lifeShow(t, cli, seedA).Seed; shown.Standby != nil {
-		t.Fatalf("refused standby half-committed standby on %s: %+v", seedA, shown.Standby)
+	if shown := lifeShow(t, cli, seedA).Seed; shown.Wait != nil {
+		t.Fatalf("refused wait half-committed a wait on %s: %+v", seedA, shown.Wait)
 	}
 
-	if _, err := cli.WithGardenProfile("", protocol.SessionID(worker)).SeedStandby(seedA, client.SeedStandbyOptions{Note: "wait for CI", Stay: true}); err != nil {
-		t.Fatalf("seed standby --stay on %s: %v", seedA, err)
+	if _, err := cli.WithGardenProfile("", protocol.SessionID(worker)).SeedWait(seedA, client.SeedWaitOptions{Note: "wait for CI", In: "1h", Stay: true}); err != nil {
+		t.Fatalf("seed wait --stay on %s: %v", seedA, err)
 	}
 	lifeMove(t, cli, worker, seedB, "park", "pausing before close", "")
-	if _, err := cli.AgentClose(worker, protocol.SessionID(worker), "seedA on standby, seedB parked"); err != nil {
-		t.Fatalf("self-close after standby+park refused: %v", err)
+	if _, err := cli.AgentClose(worker, protocol.SessionID(worker), "seedA waits, seedB parked"); err != nil {
+		t.Fatalf("self-close after wait+park refused: %v", err)
 	}
-	if shown := lifeShow(t, cli, seedA).Seed; shown.Status != "growing" || shown.Standby == nil {
-		t.Fatalf("standby seed after self-close = status %q standby %+v, want growing on standby", shown.Status, shown.Standby)
+	if shown := lifeShow(t, cli, seedA).Seed; shown.Status != "growing" || !waitOpen(shown) {
+		t.Fatalf("waiting seed after self-close = status %q wait %+v, want growing and waiting", shown.Status, shown.Wait)
 	}
 
 	cwd := w.Path("dispatcher", "sub")
@@ -224,10 +224,10 @@ func TestGardenV2GuardsSelfCloseOnGrowingSeedsAndAutoParksOnDispatcherClose(t *t
 		t.Fatalf("delegate at %s: %v", activeSeed, err)
 	}
 	w.Launched(string(delegated.SessionID))
-	standbySeed := plantSeedAs(t, cli, string(delegated.SessionID), "Kept on standby across dispatcher close")
-	lifeMove(t, cli, string(delegated.SessionID), standbySeed, "tend", "", "")
-	if _, err := cli.WithGardenProfile("", delegated.SessionID).SeedStandby(standbySeed, client.SeedStandbyOptions{Note: "waiting on PR", Stay: true}); err != nil {
-		t.Fatalf("standby on %s: %v", standbySeed, err)
+	waitingSeed := plantSeedAs(t, cli, string(delegated.SessionID), "Kept waiting across dispatcher close")
+	lifeMove(t, cli, string(delegated.SessionID), waitingSeed, "tend", "", "")
+	if _, err := cli.WithGardenProfile("", delegated.SessionID).SeedWait(waitingSeed, client.SeedWaitOptions{Note: "waiting on PR", In: "1h", Stay: true}); err != nil {
+		t.Fatalf("wait on %s: %v", waitingSeed, err)
 	}
 
 	dispatcherTools := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(dispatcher))}
@@ -243,9 +243,9 @@ func TestGardenV2GuardsSelfCloseOnGrowingSeedsAndAutoParksOnDispatcherClose(t *t
 	if len(parked.Notes) == 0 || !strings.Contains(parked.Notes[0].Body, "switching approach") || !strings.Contains(parked.Notes[0].Body, "parked automatically") {
 		t.Fatalf("auto-parked seed notes = %+v, want close reason and auto-park explanation", parked.Notes)
 	}
-	kept := lifeShow(t, cli, standbySeed).Seed
-	if kept.Status != "growing" || kept.Standby == nil {
-		t.Fatalf("standby seed after dispatcher close = status %q standby %+v, want growing on standby", kept.Status, kept.Standby)
+	kept := lifeShow(t, cli, waitingSeed).Seed
+	if kept.Status != "growing" || !waitOpen(kept) {
+		t.Fatalf("waiting seed after dispatcher close = status %q wait %+v, want growing and waiting", kept.Status, kept.Wait)
 	}
 
 	setSetting(t, app, "garden_v2_enabled", "false")

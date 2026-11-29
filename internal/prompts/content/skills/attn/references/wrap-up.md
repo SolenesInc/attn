@@ -47,10 +47,10 @@ When nothing is left to raise, run:
 
 attn refuses this close when you are a session a crew member works in, the
 Chief's included. Those sessions stay open after the wrap-up. attn also refuses
-it while a seed you tend is on standby and has unread mail. Read the mail with
-`attn agent inbox`, then close. The close is immediate, so write everything
-first. attn adds the reason as a note on each seed you still tend, and the
-session stays in the ledger.
+it while a seed you tend waits and has unread mail that would end its wait.
+Read the mail with `attn agent inbox`, then close. The close is immediate, so
+write everything first. attn adds the reason as a note on each seed you still
+tend, and the session stays in the ledger.
 
-A seed you tend that is on standby stays on standby after you close, so its next
-mail resumes your session. To stop that, run `attn seed standby <id> --clear`.
+A wait on a seed you tend stays open after you close, so attn resumes your
+session when the wait ends. To stop that, run `attn seed wait <id> --clear`.

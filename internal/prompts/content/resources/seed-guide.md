@@ -233,10 +233,11 @@ HANDOFFS AND STEERING
                                             and waits when none is reachable
     attn seed show <id> --since <N>         only what was saved after bookmark N.
                                             show and notes print the bookmark to use next
-    attn seed standby <id> -m "…"           close your session until the seed gets mail,
-                                            for a wait on a time, a PR or another agent.
-                                            The note goes to whoever takes the mail.
-                                            --at sets a reminder too; --stay keeps you open.
+    attn seed wait <id> -m "…" --in 2h      close your session until the deadline, or until
+                                            news about the seed, a message or an answer
+                                            wakes you first. --at takes a time instead;
+                                            --seed-closes <id> also wakes you when that seed
+                                            closes; --stay keeps you open.
                                             To wait on the user, ask with attn ask and end
                                             your turn: attn refuses to close you over an open ask
 
@@ -245,5 +246,5 @@ do not intend to continue. State the outcome, the evidence, and the next action.
 Put long reasoning in an attached artifact, not in the note. Noting does not end
 your session, so keep working unless you are blocked or done.
 
-A standby note is a handoff to your own next session. It says what to do next,
+A wait's note is a handoff to your own next session. It says what to do next,
 and what the user approved up front.

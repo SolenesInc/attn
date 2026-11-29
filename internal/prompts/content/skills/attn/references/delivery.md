@@ -21,10 +21,10 @@ does not stop you earlier. Otherwise, when only the merge remains, report the
 pull request, arm harvest with `--when-merged`, as Harvesting on a merge
 (`attn skill --reference garden`) describes, and wait for the user.
 
-A seed that waits on a review, a merge or a rollout can wait on standby instead
-of a session held open, as Standby (`attn skill --reference garden`) describes. Standby
-grants nothing. A merge or a push needs the same permission as it did before
-standby, so write what the user approved into the standby note.
+A seed that waits on a review, a merge or a rollout can wait with its session
+closed instead of a session held open, as Waits (`attn skill --reference garden`)
+describes. A wait grants nothing. A merge or a push needs the same permission as
+it did before the wait, so write what the user approved into the wait's note.
 
 ## Trunk
 

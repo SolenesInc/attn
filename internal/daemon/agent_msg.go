@@ -239,7 +239,7 @@ func agentMessageQueuedDetail(err error) string {
 		return "queued (the user stopped the target; lands after the user's next prompt there)"
 	}
 	if errors.Is(err, sessionmonitor.ErrSessionClosing) {
-		return "queued (target is compacting before it closes; lands once it has closed, under its standby rules)"
+		return "queued (target is compacting before it closes; lands once it has closed, and wakes it again if its seed waits)"
 	}
 	return queuedNotTakingInput
 }

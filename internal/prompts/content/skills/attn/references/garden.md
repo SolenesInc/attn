@@ -22,7 +22,7 @@ Keep the shared plan in the parent, and give each child the work prompt your lau
 Every change to a seed adds an entry to the seed's log: notes, handoffs, moves, links, edits, checks, attachments and answers. `attn seed show <id>` prints a bookmark under the seed's header, `bookmark  attn seed show <id> --since <N>`, then the newest entries. `attn seed notes <id>` lists the whole log and ends with its own bookmark line. Run a bookmark later to get only the entries saved after N, on the seed and every seed below it, each labeled with its seed. That read ends with a new bookmark. Keep the bookmark from your last read and read since that bookmark, instead of reading the whole seed again. When a bookmark is older than the entries the event log keeps, the read says so and gives the full seed instead.
 
 - `attn seed ready [--plot <plot> | --all] [--json]`: what you can tend right now
-- `attn seed ls [--plot <plot> | --stale | --standby] [--window <d>] [--bed <bed|unassigned>] [--flat] [--json]`: the garden, newest first, with children nested under their plot
+- `attn seed ls [--plot <plot> | --stale | --waiting] [--window <d>] [--bed <bed|unassigned>] [--flat] [--json]`: the garden, newest first, with children nested under their plot
 - `attn seed show <id> [--since <bookmark> | --section <heading|id>] [--json]`: one seed, news first
 - `attn seed notes <id> [--since <bookmark>] [--kind <kind>] [--limit <n>] [--json]`: the whole log, newest first
 - `attn seed prime`: the standing garden contract and this session's garden position
@@ -36,7 +36,7 @@ The moves are tend, park, harvest, wither and replant. A move needs no `--force`
 - a session above the tender in the delegation chain
 - the profile's chief
 
-A move also needs no `--force` after the tender's session ends, because a session's claim lapses when the session ends, unless the seed is on standby. The claim holds again if the session resumes. A crew member's claim lasts across the member's sessions.
+A move also needs no `--force` after the tender's session ends, because a session's claim lapses when the session ends, unless the seed has an open wait. The claim holds again if the session resumes. A crew member's claim lasts across the member's sessions.
 
 Everyone else needs `--force`, and the log records that they used it. A call without a live session has no standing. A move records who acted and whose claim ended, and prints the audit note and the sessions attn rang. A delegate hears the move through the delegate's delegation watch.
 
@@ -90,18 +90,19 @@ A bell carries the seed, what moved, and the read that shows it: `attn seed show
 - `attn seed watch <id> [--json]`: watch this seed and its descendants
 - `attn seed unwatch <id> [--json]`: remove this seed's subscription
 
-## Standby
+## Waits
 
-Standby closes your session for a wait that needs nobody in it: a time, a pull request, the last open seed under yours, a seed that blocks yours, or another agent. A move of any other seed does not resume you: to wait on one, set a reminder, or ask its tender to message your seed when it is done. If you tend no seed for the work, plant one first. A wait on the user is different. Ask with `attn ask` and end your turn. Your session stays open, so the user can find you, talk to you and run commands in your terminal, and attn types the answer into this conversation. While you have an open ask, about this seed, another seed or none, attn refuses a standby that would close you, and names each ask. When the user tells you to close while an ask about the seed is open, run `attn seed standby <id> --stay -m "…"`, then `attn agent close --self`: the seed stays on standby, and the answer resumes you.
+A wait closes your session until its deadline, or until something about the seed wakes you first. Wait with `attn seed wait <id> -m "<what to do next>" --in <duration>`, or `--at <time>`. Every wait has a deadline: pick the time after which you should look again even if nothing happened. `--seed-closes <id>` also ends the wait when that seed is harvested or withered, and repeats. A wait also ends early on a message to your seed (`attn agent msg <seed-id>`), an answer to an ask about it, an update from a pull request watch addressed to it, and news about the seed itself or one of its direct children, such as a move, its unblock or a note sent with `--ring`. News further down the plot waits in the seed's mailbox until you wake. If you tend no seed for the work, plant one first.
 
-Only the seed's tender puts it on standby, from its own session, with a note that says what to do next. The seed stays claimed while the session is closed. `--in` and `--at` also set the seed's reminder, so the session resumes at that time if nothing else arrives first. A seed holds one reminder; `attn seed remind` sets one without closing the session.
+Only the seed's tender waits from its own session, and `attn seed wait` closes that session unless you pass `--stay`. The seed stays claimed while the session is closed. When the wait ends, attn rings your open session with what ended it, resumes your closed session with the note, or starts a session for a crew member. A deadline names the conditions that did not happen. A seed holds one wait, and a new one replaces it. The wait ends when you read what woke you, when you run `attn seed wait <id> --clear`, and when the seed is parked, harvested, withered or gets a new tender. Closing your session does not end it. `attn seed show` prints the open wait, or the last one and how it ended. The seed's dispatcher, the profile's chief and the user can also set or clear its wait, and no session closes. attn refuses a wait on a seed nobody tends, because nobody could wake.
 
-attn resumes a session on standby when the last open child of its seed closes, when its seed is unblocked, and for seed mail. Seed mail is a reminder, a message sent with `attn agent msg <seed-id>`, an answer to an ask about the seed, or an update from a PR watch on the seed. Every other update about the seed and the seeds under it, such as a note, a check report or a move further down the plot, waits in the seed's mailbox until you resume. The setting `garden.tender_resume` chooses what resumes a session: `any` (the default), `watches` (all of these except messages and answers) or `off`. attn resumes a tender at most 48 times per seed in 24 hours. When it cannot resume one, it notes the reason on the seed and notifies the user, and the mail stays unread.
+A wait on the user is different. Ask with `attn ask` and end your turn. Your session stays open, so the user can find you, talk to you and run commands in your terminal, and attn types the answer into this conversation. While you have an open ask, about this seed, another seed or none, attn refuses a wait that would close you, and names each ask. When the user tells you to close while an ask about the seed is open, run `attn seed wait <id> --stay -m "…" --in <duration>`, then `attn agent close --self`: the answer ends the wait and resumes you.
 
-The note is the first thing the resumed session reads, so write down anything the user approved up front, such as "merge once approved". The resumed session should act without waiting for the user: go on standby again, harvest, ask with `attn ask`, or report on the seed.
+attn resumes a tender at most 48 times per seed in 24 hours, and never while the setting `garden.tender_resume` is `off`. When it cannot resume one, it notes the reason on the seed and notifies the user, and the wait stays open.
 
-- `attn seed remind <id> (--in <duration> | --at <time>) -m "<message>" | remind <id> --clear [--json]`: set a reminder that posts a message to the seed's mailbox
-- `attn seed standby <id> -m "<what to do next>" [--in <duration> | --at <time>] [--stay] | standby <id> --clear [--json]`: wait with this session closed for seed mail, the seed's last open child or its unblock
+The note is the first thing the resumed session reads, so write down anything the user approved up front, such as "merge once approved". The resumed session should act without waiting for the user: wait again, harvest, ask with `attn ask`, or report on the seed.
+
+- `attn seed wait <id> -m "<what to do next>" (--in <duration> | --at <time>) [--seed-closes <seed>]... [--stay] | wait <id> --clear [--json]`: wait with this session closed until a deadline, or until something about the seed happens first
 
 ## Bodies and authorization
 

@@ -976,7 +976,7 @@ struct RowLook {
     id_hit: bool,
     home: Option<String>,
     tender: String,
-    standby: Option<model::Standby>,
+    wait: Option<model::Wait>,
     v2: bool,
     attention: Attention,
     show_bed: bool,
@@ -1065,7 +1065,7 @@ fn row_look(items: &RowItems, i: usize, ctx: &RowListCtx) -> RowLook {
         } else {
             model::tender_of(seed, &ctx.names)
         },
-        standby: model::standby_of(seed, ctx.now_ms),
+        wait: model::wait_of(seed, ctx.now_ms),
         v2: ctx.v2.on,
         attention: ctx.v2.attention_of(seed),
         show_bed: ctx.show_bed,
@@ -1123,7 +1123,7 @@ fn seed_row(seed: &Arc<Seed>, look: &RowLook, t: &Tokens) -> El {
             selected: look.selected,
             pick: look.pick,
             attention: look.attention,
-            standby: look.standby.clone(),
+            wait: look.wait.clone(),
             show_bed: look.show_bed,
             short_age: look.short_age.clone(),
         };
@@ -1155,19 +1155,19 @@ fn seed_row(seed: &Arc<Seed>, look: &RowLook, t: &Tokens) -> El {
             )
             .title_el(title)
             .selected(look.selected || look.active);
-        if let Some(standby) = &look.standby {
+        if let Some(wait) = &look.wait {
             row = row.aside(
                 words(
-                    standby.word(),
+                    wait.word(),
                     Type::Small,
-                    if standby.resume_blocked.is_empty() {
+                    if wait.resume_blocked.is_empty() {
                         t.brand
                     } else {
                         t.warning
                     },
                 )
-                .key(format!("{key}.standby"))
-                .help(standby.details()),
+                .key(format!("{key}.wait"))
+                .help(wait.details()),
             );
         } else if let Some((signal, tone)) = model::signal(seed, look.blockers)
             && !(armed.is_some() && signal == "parked")
@@ -1199,7 +1199,7 @@ fn seed_row(seed: &Arc<Seed>, look: &RowLook, t: &Tokens) -> El {
                 std::mem::take(&mut facts).said(fact, t)
             };
         };
-        if seed.standby.is_some() && look.blockers > 0 {
+        if model::open_wait(seed).is_some() && look.blockers > 0 {
             say(format!("blocked by {}", look.blockers));
         }
         if !look.tender.is_empty() {
@@ -1269,7 +1269,7 @@ struct V2RowLook {
     selected: bool,
     pick: Pick,
     attention: Attention,
-    standby: Option<model::Standby>,
+    wait: Option<model::Wait>,
     show_bed: bool,
     short_age: String,
 }
@@ -1290,15 +1290,15 @@ fn seed_row_v2(seed: &Arc<Seed>, look: &V2RowLook, t: &Tokens) -> El {
                 .key(format!("{key}.pulse"))
                 .single_line()
                 .truncate()
-        } else if let Some(standby) = &look.standby {
-            let ink = if standby.resume_blocked.is_empty() {
+        } else if let Some(wait) = &look.wait {
+            let ink = if wait.resume_blocked.is_empty() {
                 t.text_tertiary
             } else {
                 t.warning
             };
-            words(standby.waits(), Type::Small, ink)
-                .key(format!("{key}.standby"))
-                .help(standby.details())
+            words(wait.waits(), Type::Small, ink)
+                .key(format!("{key}.wait"))
+                .help(wait.details())
                 .single_line()
                 .truncate()
         } else if look.attention == Attention::Quiet {
@@ -1651,8 +1651,8 @@ fn build_v2_line(line: &V2Line, ctx: &V2ListCtx, t: &Tokens) -> El {
             .build(t),
         V2Line::Seed { seed, attention } => {
             let has_pulse = seed.pulse.as_deref().is_some_and(|p| !p.trim().is_empty());
-            let standby = (!has_pulse)
-                .then(|| model::standby_of(seed, ctx.now_ms))
+            let wait = (!has_pulse)
+                .then(|| model::wait_of(seed, ctx.now_ms))
                 .flatten();
             let short_age = if seed.plot_progress.is_none() {
                 let age_iso = if seed.updated_at.is_empty() {
@@ -1669,7 +1669,7 @@ fn build_v2_line(line: &V2Line, ctx: &V2ListCtx, t: &Tokens) -> El {
                 selected: seed.id == ctx.selected,
                 pick: ctx.pick,
                 attention: *attention,
-                standby,
+                wait,
                 show_bed: ctx.show_bed,
                 short_age,
             };

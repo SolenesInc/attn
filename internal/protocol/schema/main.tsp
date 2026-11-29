@@ -246,8 +246,8 @@ model Session {
   crew_member_name?: string;    // That member's name, present with crew_member.
   delegated_from_chief?: boolean; // True when this session was delegated from the chief of staff (recorded by the Garden dispatch)
   seed_id?: string;             // The seed this session reports to: the crown a delegation was dispatched at, or the seed planted for it. Read from the session's dispatch record at broadcast, never stored on the session — the record is the single answer to what a session reports to. Absent for a session no delegation bound.
-  dispatcher_session_id?: SessionID; // The session for this session's dispatcher, resolved from its dispatch record at broadcast and never stored on the session: the live session, the closed session while that dispatcher is a standby tender, or the first of closed_dispatchers. Absent when nothing resolves.
-  closed_dispatchers?: ClosedDispatcher[]; // The closed sessions above this one in its delegation chain, nearest first, up to a dispatcher that is live, a standby tender, or no session. Absent while the dispatcher is live.
+  dispatcher_session_id?: SessionID; // The session for this session's dispatcher, resolved from its dispatch record at broadcast and never stored on the session: the live session, the closed session while that dispatcher is a waiting tender, or the first of closed_dispatchers. Absent when nothing resolves.
+  closed_dispatchers?: ClosedDispatcher[]; // The closed sessions above this one in its delegation chain, nearest first, up to a dispatcher that is live, a waiting tender, or no session. Absent while the dispatcher is live.
   dispatcher?: ActorView;       // Who dispatched this session, read from the dispatch record; present even when no live session resolves.
   delegation_role?: SessionDelegationRole;
   turn_owed?: boolean;          // True when the user owes this session a turn. Derived at broadcast from the turn stamps plus the queue's exclusions (shell, chief); never stored, and never recomputed by a client.
@@ -1944,12 +1944,12 @@ model SnoozeTurnMessage {
   until: string;
 }
 
-// StandbySessionMessage asks the session's agent to go on standby until an
-// instant: the daemon types a prompt into the session, and the agent puts the
-// seed it tends on standby until then, which closes the session. `until` is
-// computed by the client for the same reason as a snooze's.
-model StandbySessionMessage {
-  cmd: "standby_session";
+// WaitSessionMessage asks the session's agent to wait until an instant: the
+// daemon types a prompt into the session, and the agent sets a wait on the seed
+// it tends with that deadline, which closes the session. `until` is computed
+// by the client for the same reason as a snooze's.
+model WaitSessionMessage {
+  cmd: "wait_session";
   session_id: SessionID;
   until: utcDateTime;
 }
@@ -6826,10 +6826,9 @@ model Seed {
   "reason"?: string;
   // Present while the seed is armed to harvest itself when a pull request merges.
   "harvest_when"?: SeedHarvestCondition;
-  // Present while a reminder is set on the seed.
-  "reminder"?: SeedReminder;
-  // Present while the seed is on standby: its tender waits for seed mail.
-  "standby"?: SeedStandbyView;
+  // The seed's wait: open while its tender waits, or the last one with how it
+  // ended. Absent when the seed never waited, and when a later tender took it.
+  "wait"?: SeedWaitView;
   // The user's instructions for this task: the steps agents take beyond the
   // project's guidance without asking, and the steps they stop before.
   // Delegation openings deliver it.
@@ -6865,45 +6864,73 @@ model SeedRow {
   // Absent when it has none.
   "check_tally"?: SeedCheckTally;
   "harvest_when"?: SeedHarvestCondition;
-  "reminder"?: SeedReminder;
-  "standby"?: SeedStandbyView;
+  "wait"?: SeedWaitView;
   "created_at": string;
   "updated_at": string;
 }
 
-// A time and a message set on a seed. At that time attn posts the message to
-// the seed mailbox and clears the reminder.
-model SeedReminder {
-  // RFC3339, UTC.
-  "at": string;
-  "message": string;
-  "set_at": string;
-  "set_by": ActorView;
-}
-
-// A seed on standby: its tender set a note saying what to do next, and seed
-// mail resumes the tender. The tender reading all of the seed's mail ends it.
-model SeedStandbyView {
+// A seed's wait: what its tender waits for, with a note saying what to do
+// next. attn wakes the tender when the wait ends.
+model SeedWaitView {
   "note": string;
+  // RFC3339, UTC. The wait ends then if nothing ended it first.
+  "deadline": string;
+  // Events that end the wait early, besides mail and news about the seed.
+  "conditions": SeedWaitCondition[];
   "set_at": string;
   "set_by": ActorView;
-  // The pull requests the seed's mailbox watches.
+  // How the wake reaches the tender now: typed into its open session, by
+  // resuming its closed session, or by starting a session for a crew member.
+  "wakes": SeedWaitWakes;
+  // The pull requests watched for the seed's mailbox.
   "pull_requests": SeedWatchedPullRequest[];
   // Why the last tender resume could not happen and will not retry by itself.
   // Absent while nothing blocks a resume.
   "resume_blocked"?: string;
-  // The closed session attn resumes when mail reaches the seed. Absent while
-  // the tender's session is open, and when a crew member tends the seed.
+  // The closed session attn resumes when the wait ends. Absent while the
+  // tender's session is open, and when a crew member tends the seed.
   "tender"?: StandbyTender;
+  // Present once the wait ended.
+  "ended"?: SeedWaitEnd;
 }
 
-// A closed session that tends a seed on standby, as chain views show it under
+enum SeedWaitWakes { OpenSession: "open_session", ClosedSession: "closed_session", Member: "member" }
+
+enum SeedWaitConditionKind { SeedCloses: "seed_closes" }
+
+enum SeedWaitEndCause {
+  Deadline: "deadline",
+  Condition: "condition",
+  Message: "message",
+  Answer: "answer",
+  News: "news",
+  Canceled: "canceled",
+  SeedClosed: "seed_closed",
+  NewTender: "new_tender",
+}
+
+model SeedWaitCondition {
+  // seed_closes: the target seed is harvested or withered.
+  "kind": SeedWaitConditionKind;
+  "target": string;
+}
+
+model SeedWaitEnd {
+  "at": string;
+  "cause": SeedWaitEndCause;
+  // What ended it, such as "s-3jq0n8 harvested".
+  "detail"?: string;
+  // The tender the end woke. Absent when the end woke nobody.
+  "woke"?: PartyView;
+}
+
+// A closed session that tends a seed with an open wait, as chain views show it under
 // its dispatcher.
 model StandbyTender {
   "session_id": SessionID;
   "label": string;
   "agent": string;
-  // Set while the dispatcher's session is live, a standby tender, or the first of closed_dispatchers.
+  // Set while the dispatcher's session is live, a waiting tender, or the first of closed_dispatchers.
   "dispatcher_session_id"?: SessionID;
   // The agent that dispatched the tender. Absent when nobody dispatched it.
   "dispatcher"?: ActorView;
@@ -6911,7 +6938,7 @@ model StandbyTender {
   "closed_dispatchers"?: ClosedDispatcher[];
 }
 
-// A closed session that still has a live agent, or a closed one on standby, below it in a
+// A closed session that still has a live agent, or a closed waiting one, below it in a
 // delegation chain. Chain views keep it in place so the chain above it stays whole.
 model ClosedDispatcher {
   entry: SessionLedgerEntry;
@@ -7418,18 +7445,12 @@ model SeedAuthorizationMessage {
   "clear"?: boolean;
 }
 
-model SeedStandbyResult {
+model SeedWaitResult {
   "seed": Seed;
-  // False when --clear found no standby.
+  // False when --clear found no open wait.
   "changed": boolean;
-  // Present when the standby closed the calling session.
+  // Present when the wait closed the calling session.
   "close"?: AgentCloseResult;
-}
-
-model SeedReminderResult {
-  "seed": Seed;
-  // False when --clear found no reminder.
-  "changed": boolean;
 }
 
 model SeedAuthorizationResult {
@@ -9044,7 +9065,7 @@ model SessionListResult {
   // Present when the request asked for it. Closed rows only; a live row is
   // never reopenable and the surface renders it without a verdict.
   reopen?: SessionReopenEntry[];
-  // session list --tree: every live session, and each closed agent on standby,
+  // session list --tree: every live session, and each closed agent with an open wait,
   // nested under its dispatcher, one group per profile. Entries is empty then.
   tree?: SessionTreeProfile[];
 }
@@ -10263,7 +10284,7 @@ model CompactingCloseBeginMessage {
   cmd: "compacting_close_begin";
   session_id: SessionID;
   reason: string;
-  on_standby?: string[];
+  waiting?: string[];
 }
 
 // That machine asks the home whether the close still stands before it places the compact.
@@ -10271,7 +10292,7 @@ model CompactingCloseBeginMessage {
 model CompactingCloseCheckMessage {
   cmd: "compacting_close_check";
   session_id: SessionID;
-  on_standby?: string[];
+  waiting?: string[];
 }
 
 // That machine asks the home to close the session once the compact has an outcome.
@@ -10280,7 +10301,7 @@ model CompactingCloseFinishMessage {
   cmd: "compacting_close_finish";
   session_id: SessionID;
   reason: string;
-  on_standby?: string[];
+  waiting?: string[];
 }
 
 model CompactingCloseVerdict { stays_open?: string; }

@@ -90,10 +90,25 @@ fn resume_choice(world: &World, name: &str) -> Node {
         .unwrap_or_else(|| panic!("no {name} resume choice"))
 }
 
+/// Clicks Off in the resume choice, whose name and key the asks motion's Off shares.
+fn click_resume_off(world: &mut World) {
+    let [x, y, w, h] = world
+        .runtime()
+        .elements()
+        .into_iter()
+        .find(|e| {
+            e.key.as_deref() == Some("segment1")
+                && e.path.contains("settings.choice.garden.tender_resume")
+        })
+        .expect("the resume choice's Off is laid out")
+        .visible;
+    world.gesture(|app| app.click_at((x + w / 2.0, y + h / 2.0)));
+}
+
 fn verdicts(world: &World) -> Vec<String> {
     world
         .screen()
-        .children(Target::key("settings.standby.cases"))
+        .children(Target::key("settings.wait.cases"))
         .into_iter()
         .filter_map(|n| n.name)
         .collect()
@@ -159,10 +174,8 @@ fn ringing_on_my_own_pr_comments_turns_on_and_back_off() {
     let mut world = on_agents(&[("pull_requests.own_comments", "quiet")]);
     let key = toggle("pull_requests.own_comments");
     assert_eq!(
-        node(&world, "settings.block.seeds-on-standby")
-            .name
-            .as_deref(),
-        Some("Seeds on standby")
+        node(&world, "settings.block.waiting-seeds").name.as_deref(),
+        Some("Waiting seeds")
     );
     let switch = node(&world, &key);
     assert_eq!(switch.role, "switch");
@@ -202,76 +215,76 @@ fn a_profile_that_rings_shows_the_switch_on_and_turning_it_off_saves_quiet() {
 }
 
 #[test]
-fn the_resume_choice_saves_and_says_which_mail_resumes_a_standby_agent() {
-    let mut world = on_agents(&[("garden.tender_resume", "any")]);
-    assert!(resume_choice(&world, "Any mail").is("checked"));
-    assert_eq!(
-        verdicts(&world),
-        [
-            "Resumes PR #123 got approved",
-            "Resumes Its reminder came up",
-            "Resumes The last open child of its seed closed",
-            "Resumes Its seed got unblocked",
-            "Resumes Another agent messaged the seed",
-            "Resumes You answered its ask",
-        ]
-    );
+fn the_resume_choice_saves_and_says_what_ends_a_wait_and_whether_it_resumes_a_closed_agent() {
+    let mut world = on_agents(&[("garden.tender_resume", "off")]);
+    world.resize((960.0, 1400.0));
+    assert!(resume_choice(&world, "Off").is("checked"));
+    let cases = [
+        "Its deadline came",
+        "A seed it waits on closed",
+        "PR #123 got approved",
+        "Another agent messaged the seed",
+        "You answered its ask",
+        "News came about its seed or a direct child",
+    ];
+    let said = |verdict: &str| -> Vec<String> {
+        cases
+            .iter()
+            .map(|case| format!("{verdict} {case}"))
+            .collect()
+    };
+    assert_eq!(verdicts(&world), said("Waits"));
 
-    press_named(&mut world, "radio-button", "Its own waits");
-    assert!(resume_choice(&world, "Its own waits").is("checked"));
-    assert_eq!(
-        verdicts(&world),
-        [
-            "Resumes PR #123 got approved",
-            "Resumes Its reminder came up",
-            "Resumes The last open child of its seed closed",
-            "Resumes Its seed got unblocked",
-            "Waits Another agent messaged the seed",
-            "Waits You answered its ask",
-        ]
-    );
+    press_named(&mut world, "radio-button", "On");
+    assert!(resume_choice(&world, "On").is("checked"));
+    assert_eq!(verdicts(&world), said("Resumes"));
 
-    press_named(&mut world, "radio-button", "Never");
-    assert_eq!(
-        verdicts(&world),
-        [
-            "Waits PR #123 got approved",
-            "Waits Its reminder came up",
-            "Waits The last open child of its seed closed",
-            "Waits Its seed got unblocked",
-            "Waits Another agent messaged the seed",
-            "Waits You answered its ask",
-        ]
-    );
+    click_resume_off(&mut world);
+    assert!(resume_choice(&world, "Off").is("checked"));
+    assert_eq!(verdicts(&world), said("Waits"));
     assert_eq!(
         writes(&world),
         saved(&[
-            ("garden.tender_resume", "watches"),
+            ("garden.tender_resume", "on"),
             ("garden.tender_resume", "off"),
         ])
     );
-    let crew =
-        "attn always starts a session for a crew member who tends the seed, whatever you pick.";
-    assert!(
-        world
-            .screen()
-            .descendants(Target::key("settings.block.seeds-on-standby"))
-            .iter()
-            .any(|n| n.name.as_deref() == Some(crew))
-    );
+    let block = world
+        .screen()
+        .descendants(Target::key("settings.block.waiting-seeds"));
+    for line in [
+        "Off never resumes a closed session: the wake waits in the seed's mailbox.",
+        "attn always starts a session for a crew member who tends the seed, whatever you pick.",
+    ] {
+        assert!(
+            block.iter().any(|n| {
+                [n.name.as_deref(), n.description.as_deref()]
+                    .into_iter()
+                    .flatten()
+                    .any(|said| said.contains(line))
+            }),
+            "{line}"
+        );
+    }
     rest(&mut world);
 }
 
 #[test]
-fn the_saved_resume_choice_shows_and_a_profile_without_one_resumes_on_any_mail() {
+fn the_saved_resume_choice_shows_and_a_profile_without_one_or_with_an_older_value_resumes() {
     let mut world = on_agents(&[("garden.tender_resume", "off")]);
-    assert!(resume_choice(&world, "Never").is("checked"));
-    assert!(!resume_choice(&world, "Any mail").is("checked"));
+    assert!(resume_choice(&world, "Off").is("checked"));
+    assert!(!resume_choice(&world, "On").is("checked"));
     rest(&mut world);
 
-    let mut world = on_agents(&[]);
-    assert!(resume_choice(&world, "Any mail").is("checked"));
-    rest(&mut world);
+    for stored in [None, Some("any"), Some("watches")] {
+        let settings: Vec<(&str, &str)> = stored
+            .map(|value| ("garden.tender_resume", value))
+            .into_iter()
+            .collect();
+        let mut world = on_agents(&settings);
+        assert!(resume_choice(&world, "On").is("checked"), "{stored:?}");
+        rest(&mut world);
+    }
 }
 
 #[test]
@@ -1291,8 +1304,8 @@ fn a_saved_override_with_a_missing_rate_or_an_unknown_field_says_it_is_invalid_a
 
 #[test]
 fn a_choice_keeps_to_its_own_width_and_the_default_agent_leaves_its_description_the_row() {
-    let mut world = on_agents(&both(&[("garden.tender_resume", "any")]));
-    let block = world.rect("settings.block.seeds-on-standby");
+    let mut world = on_agents(&both(&[("garden.tender_resume", "on")]));
+    let block = world.rect("settings.block.waiting-seeds");
     let choice = world.rect("settings.choice.garden.tender_resume");
     assert!(
         choice[2] < block[2] / 2.0,

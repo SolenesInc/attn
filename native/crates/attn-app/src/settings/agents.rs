@@ -1,5 +1,5 @@
-//! Settings → Agents and models: the defaults new sessions start with, which mail resumes an
-//! agent on standby, each agent's default model, executable, context cap and capabilities, and
+//! Settings → Agents and models: the defaults new sessions start with, whether the end of a
+//! seed's wait resumes a closed agent, each agent's default model, executable, context cap and capabilities, and
 //! the model pricing overrides.
 
 mod pricing;
@@ -28,11 +28,7 @@ const ASKS: &str = "asks_enabled";
 const TENDER_RESUME: &str = "garden.tender_resume";
 const OWN_PR_COMMENTS: &str = "pull_requests.own_comments";
 
-const RESUME_CHOICES: &[(&str, &str)] = &[
-    ("any", "Any mail"),
-    ("watches", "Its own waits"),
-    ("off", "Never"),
-];
+const RESUME_CHOICES: &[(&str, &str)] = &[("on", "On"), ("off", "Off")];
 
 const ASKS_MOTION_CHOICES: &[(&str, &str)] = &[
     (motion::OFF, "Off"),
@@ -47,16 +43,13 @@ const REMIND_CHOICES: &[(&str, &str)] = &[
     (motion::INTERVALS[3], "5 min"),
 ];
 
-const STANDBY_MAIL: &[(&str, &[&str])] = &[
-    ("PR #123 got approved", &["any", "watches"]),
-    ("Its reminder came up", &["any", "watches"]),
-    (
-        "The last open child of its seed closed",
-        &["any", "watches"],
-    ),
-    ("Its seed got unblocked", &["any", "watches"]),
-    ("Another agent messaged the seed", &["any"]),
-    ("You answered its ask", &["any"]),
+const WAIT_ENDS: &[&str] = &[
+    "Its deadline came",
+    "A seed it waits on closed",
+    "PR #123 got approved",
+    "Another agent messaged the seed",
+    "You answered its ask",
+    "News came about its seed or a direct child",
 ];
 
 /// Which agent groups and Advanced parts the user opened or closed.
@@ -390,22 +383,20 @@ fn asks_motion(state: &State, t: &Tokens) -> Vec<Block> {
 
 fn resume_choice(settings: &BTreeMap<String, String>) -> &'static str {
     match settings.get(TENDER_RESUME).map(String::as_str) {
-        Some("watches") => "watches",
         Some("off") => "off",
-        _ => "any",
+        _ => "on",
     }
 }
 
 /// The verdicts' column: "Resumes" measures 68 as a tag.
 const VERDICT_W: f32 = 72.0;
 
-fn seeds_on_standby(state: &State, t: &Tokens) -> Block {
+fn waiting_seeds(state: &State, t: &Tokens) -> Block {
     let settings = &state.facts.settings;
     let choice = resume_choice(settings);
     let ring = settings.get(OWN_PR_COMMENTS).is_some_and(|v| v == "ring");
-    let cases = STANDBY_MAIL.iter().map(|(case, resumes)| {
-        let resumes = resumes.contains(&choice);
-        let (verdict, tone) = if resumes {
+    let cases = WAIT_ENDS.iter().map(|case| {
+        let (verdict, tone) = if choice == "on" {
             ("Resumes", Tone::Warn)
         } else {
             ("Waits", Tone::Neutral)
@@ -417,7 +408,7 @@ fn seeds_on_standby(state: &State, t: &Tokens) -> Block {
                 rune::row()
                     .w(VERDICT_W)
                     .child(El::from(tag(
-                        format!("settings.standby.{verdict}"),
+                        format!("settings.wait.{verdict}"),
                         verdict,
                         tone,
                         t,
@@ -445,29 +436,31 @@ fn seeds_on_standby(state: &State, t: &Tokens) -> Block {
         },
     ))
     .description(own_comments);
-    Section::new("settings.block.seeds-on-standby", "Seeds on standby")
-        .description("Resume a closed agent when mail reaches its seed.")
+    Section::new("settings.block.waiting-seeds", "Waiting seeds")
+        .description(
+            "Resume a closed agent when its seed's wait ends. Off never resumes a closed session: the wake waits in the seed's mailbox.",
+        )
         .push(Block::control(
-            "settings.standby.resume",
+            "settings.wait.resume",
             segmented(
             TENDER_RESUME,
-            "Resume for",
+            "Resume closed agents",
             RESUME_CHOICES,
             choice,
             t,
             |state, value, tx| autosave::apply(state, TENDER_RESUME, value, tx),
         )))
         .push(Block::custom(
-            "settings.standby.cases.block",
+            "settings.wait.cases.block",
             Stack::tight()
-                .key("settings.standby.cases")
+                .key("settings.wait.cases")
                 .role("list")
-                .label("A closed agent on standby")
+                .label("What ends a closed agent's wait")
                 .children(cases),
         ))
         .push(
             Prose::hint(
-                "settings.standby.hint",
+                "settings.wait.hint",
                 "attn always starts a session for a crew member who tends the seed, whatever you pick.",
             )
             .build(t),
@@ -691,7 +684,7 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
     );
     vec![
         session_defaults(state, t),
-        seeds_on_standby(state, t),
+        waiting_seeds(state, t),
         groups.build(t),
         pricing::page(state, t),
     ]

@@ -128,7 +128,9 @@ func (d *Daemon) agentInboxEntry(recipient *protocol.Session, messageID string) 
 	if !readNow {
 		return inboxRead{result: result}, nil
 	}
-	d.endStandbyOnceMailRead(record.To)
+	if _, seedMail := record.To.TenderOf(); seedMail {
+		d.endWaitsOnRead([]inbox.Item{{To: record.To, Kind: inbox.PeerMessage}})
+	}
 	return inboxRead{result: result, markedRead: true, after: func() { d.kickInboxAfterCommit(record.To) }}, nil
 }
 
@@ -170,7 +172,7 @@ func (d *Daemon) agentInboxBatch(recipientSessionID protocol.SessionID, limit in
 		}
 		items = append(items, item)
 	}
-	d.endStandbyOnceMailRead(d.seedMailboxesReadBesidesNews(batch.Read)...)
+	d.endWaitsOnReadDeliveries(batch.Read)
 	after := func() { d.kickInboxAfterCommit(addresses...) }
 	result := &protocol.AgentInboxBatchResult{Items: items, Remaining: batch.Remaining}
 	if len(items) > 0 && d.inNotificationRun(recipientSessionID) {

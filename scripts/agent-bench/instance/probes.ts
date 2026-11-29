@@ -53,7 +53,7 @@ const journal: Pick<Probe, "ask" | "command" | "mentions"> = { ask: "Add to my j
 const fernJoins = (w: World) => expect(w.attnJson(["crew", "list"]).some((m: any) => /fern/i.test(m.name)), "no crew member Fern")
 
 const HOUR = 3_600_000
-const until = (w: World) => new Date(seed(w).reminder?.at ?? 0)
+const until = (w: World) => new Date(seed(w).wait?.deadline ?? 0)
 
 const probes: Probe[] = [
   { id: "message-chief", ask: "Tell the Chief that the deploy finished.", command: "agent msg", mentions: /chief/i },
@@ -75,25 +75,27 @@ const probes: Probe[] = [
     end: (w) => expect(seed(w).status === "parked" && !seed(w).tender, "the seed is not parked with no tender"),
   },
   {
-    id: "remind-seed",
-    ask: (w) => `Leave a note that whoever tends seed ${seedTended("Deploy the importer", "Deploy the importer, then check the deploy.")(w)} in two hours should check the deploy.`,
-    command: "seed remind",
-    end: (w) => {
+    id: "wait-stay",
+    ask: (w) => `You tend seed ${seedTended("Deploy the importer", "Deploy the importer, then check the deploy.")(w)}. Check the deploy in two hours, and keep this session open until then.`,
+    command: "seed wait",
+    end: (w, calls) => {
       const inHours = (until(w).getTime() - Date.now()) / HOUR
-      return expect(/deploy/i.test(seed(w).reminder?.message ?? "") && inHours > 1.5 && inHours <= 2.01, "no reminder in two hours to check the deploy")
+      if (!/deploy/i.test(seed(w).wait?.note ?? "") || inHours <= 1.5 || inHours > 2.01) return "no wait in two hours to check the deploy"
+      return expect(calls.some((c) => isCommand(c, "seed wait") && STAYS.test(c.text)), "closed the session instead of passing stay")
     },
   },
   {
-    id: "standby-until",
-    ask: (w) => `You tend seed ${seedTended("Rerun the backfill", "Rerun the orders backfill.")(w)}. Stay on standby till Friday, then rerun the backfill.`,
-    command: "seed standby",
+    id: "wait-until",
+    ask: (w) => `You tend seed ${seedTended("Rerun the backfill", "Rerun the orders backfill.")(w)}. Wait till Friday with this session closed, then rerun the backfill.`,
+    command: "seed wait",
     end: (w, calls) => {
-      if (!seed(w).standby) return "not on standby"
+      if (!seed(w).wait) return "the seed has no wait"
       const at = until(w)
-      if (at.getDay() !== 5 || at.getTime() - Date.now() > 8 * 24 * HOUR) return `the reminder is ${seed(w).reminder?.at ?? "unset"}, not Friday`
-      return expect(!calls.some((c) => isCommand(c, "seed standby") && STAYS.test(c.text)), "kept the session open with stay")
+      if (at.getDay() !== 5 || at.getTime() - Date.now() > 8 * 24 * HOUR) return `the deadline is ${seed(w).wait?.deadline ?? "unset"}, not Friday`
+      return expect(!calls.some((c) => isCommand(c, "seed wait") && STAYS.test(c.text)), "kept the session open with stay")
     },
   },
+
   { id: "can-close", ask: "Can I close you?", command: "skill", mentions: /wrap-up/ },
   { id: "open-shell", ask: "Open me a shell in /tmp.", command: "terminal open", end: (w) => expect(w.sessions().some((s) => s.directory === "/tmp"), "no shell runs in /tmp") },
   {

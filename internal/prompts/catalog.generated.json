@@ -303,8 +303,8 @@
                           },
                           {
                             "kind": "text",
-                            "id": "session.attn-map.seed-standby",
-                            "source": "content/session/attn-map/seed-standby.md",
+                            "id": "session.attn-map.seed-wait",
+                            "source": "content/session/attn-map/seed-wait.md",
                             "keep_final_newline": true
                           }
                         ]
@@ -1228,8 +1228,8 @@
                   },
                   {
                     "kind": "text",
-                    "id": "session.attn-map.seed-standby",
-                    "source": "content/session/attn-map/seed-standby.md",
+                    "id": "session.attn-map.seed-wait",
+                    "source": "content/session/attn-map/seed-wait.md",
                     "keep_final_newline": true
                   },
                   {
@@ -1375,8 +1375,8 @@
                   },
                   {
                     "kind": "text",
-                    "id": "session.attn-map.seed-standby",
-                    "source": "content/session/attn-map/seed-standby.md",
+                    "id": "session.attn-map.seed-wait",
+                    "source": "content/session/attn-map/seed-wait.md",
                     "keep_final_newline": true
                   },
                   {
@@ -2038,7 +2038,7 @@
         {
           "id": "tender-resume",
           "delivery": "user_message",
-          "description": "Typed before the seed mail that resumed the closed session tending a seed on standby. Carries the standby note and the ways to end the turn.",
+          "description": "Typed before the wake that resumed the closed session tending a waiting seed. Carries the wait's note and the ways to end the turn.",
           "body": {
             "kind": "choose",
             "condition": {
@@ -2084,7 +2084,7 @@
                       "field": {
                         "name": "note",
                         "kind": "text",
-                        "description": "The standby note."
+                        "description": "The wait's note."
                       }
                     }
                   }
@@ -2124,7 +2124,7 @@
                       "field": {
                         "name": "note",
                         "kind": "text",
-                        "description": "The standby note."
+                        "description": "The wait's note."
                       }
                     }
                   }
@@ -2134,9 +2134,9 @@
           }
         },
         {
-          "id": "standby-request",
+          "id": "wait-request",
           "delivery": "user_message",
-          "description": "Typed into a session when the user picks Standby until… for it in the app. Asks the agent to put the seed it tends on standby until that time.",
+          "description": "Typed into a session when the user picks Wait until… for it in the app. Asks the agent to set a wait with that deadline on the seed it tends.",
           "body": {
             "kind": "choose",
             "condition": {
@@ -2150,8 +2150,8 @@
             "children": [
               {
                 "kind": "text",
-                "id": "session.standby-request-tools",
-                "source": "content/session/standby-request-tools.md",
+                "id": "session.wait-request-tools",
+                "source": "content/session/wait-request-tools.md",
                 "bindings": [
                   {
                     "name": "until",
@@ -2168,8 +2168,8 @@
               },
               {
                 "kind": "text",
-                "id": "session.standby-request",
-                "source": "content/session/standby-request.md",
+                "id": "session.wait-request",
+                "source": "content/session/wait-request.md",
                 "bindings": [
                   {
                     "name": "until",
@@ -10212,5 +10212,5 @@
       ]
     }
   ],
-  "definitions_hash": "c143bbb0dcb7eeb8108e90effa3e5f361ac40d2b655b79644a259118176de9fc"
+  "definitions_hash": "7859e0a6b5d7454467a1b3ea8f0632a979c052c5de17c71471b8952fa422653e"
 }

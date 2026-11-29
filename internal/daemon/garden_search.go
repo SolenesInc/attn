@@ -182,8 +182,8 @@ func satisfiesSearchLens(read gardenRead, seed garden.Seed, isValues []string, b
 			if seed.Status == garden.StatusParked {
 				return true
 			}
-		case "standby":
-			if read.standbyView(seed) != nil && !closed {
+		case "waiting":
+			if read.parties.waiting(seed) {
 				return true
 			}
 		}

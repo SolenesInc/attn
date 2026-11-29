@@ -202,7 +202,7 @@ unarchives the conversation and resumes it in a new shared tile. A typed
 `/resume <id>` and a tender resume for a seed do the same.
 
 An agent can compact a shared session's conversation just before it closes
-itself, as [Seeds on standby](delegation.md#seeds-on-standby) describes. A plain
+itself, as [Waits](delegation.md#waits) describes. A plain
 Codex session can't.
 
 ## Limits

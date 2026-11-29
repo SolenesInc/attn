@@ -39,16 +39,19 @@ fn dispatched_by_party(session: &Session) -> bool {
         .is_some_and(|d| d.r#ref.starts_with("member:") || d.r#ref.starts_with("session:"))
 }
 
-/// The seeds on standby whose tender is a closed session.
-fn on_standby(facts: &Facts) -> impl Iterator<Item = (&Seed, &StandbyTender)> {
+/// The waiting seeds whose tender is a closed session.
+fn waiting(facts: &Facts) -> impl Iterator<Item = (&Seed, &StandbyTender)> {
     facts
         .garden
         .of(&facts.profiles.selected)
         .iter()
-        .filter_map(|seed| Some((seed.as_ref(), seed.standby.as_ref()?.tender.as_ref()?)))
+        .filter_map(|seed| {
+            let wait = crate::garden::model::open_wait(seed)?;
+            Some((seed.as_ref(), wait.tender.as_ref()?))
+        })
 }
 
-/// The closed sessions the daemon names above a live agent or one on standby, where they hold
+/// The closed sessions the daemon names above a live agent or a waiting one, where they hold
 /// its chain together.
 fn closed_above(facts: &Facts) -> impl Iterator<Item = &ClosedDispatcher> {
     let above_live = facts
@@ -56,15 +59,15 @@ fn closed_above(facts: &Facts) -> impl Iterator<Item = &ClosedDispatcher> {
         .iter()
         .flat_map(|s| s.closed_dispatchers.iter().flatten());
     let above_dormant =
-        on_standby(facts).flat_map(|(_, tender)| tender.closed_dispatchers.iter().flatten());
+        waiting(facts).flat_map(|(_, tender)| tender.closed_dispatchers.iter().flatten());
     above_live.chain(above_dormant)
 }
 
-/// Every agent a chain can show: the live sessions, the closed tenders of seeds on standby, and
+/// Every agent a chain can show: the live sessions, the closed tenders of waiting seeds, and
 /// the closed sessions above either.
 fn links(facts: &Facts) -> Vec<Link<'_>> {
     let mut seen: HashSet<&str> = facts.sessions.iter().map(|s| s.id.as_str()).collect();
-    let dormant: Vec<Link<'_>> = on_standby(facts)
+    let dormant: Vec<Link<'_>> = waiting(facts)
         .filter(|(_, tender)| seen.insert(tender.session_id.as_str()))
         .map(|(seed, tender)| Link::Dormant(seed, tender))
         .collect();
@@ -94,7 +97,7 @@ pub(crate) fn closed_entry<'a>(id: &str, state: &'a State) -> Option<&'a Session
 }
 
 /// Whether `session` sits in a delegation chain: it has a role, a dispatcher or delegates,
-/// live or on standby.
+/// live or waiting.
 pub(crate) fn shown(session: &Session, facts: &Facts) -> bool {
     let dispatches = |dispatcher: Option<&str>| dispatcher == Some(session.id.as_str());
     session.delegation_role.is_some()
@@ -104,7 +107,7 @@ pub(crate) fn shown(session: &Session, facts: &Facts) -> bool {
             .sessions
             .iter()
             .any(|s| dispatches(s.dispatcher_session_id.as_deref()))
-        || on_standby(facts).any(|(_, t)| dispatches(t.dispatcher_session_id.as_deref()))
+        || waiting(facts).any(|(_, t)| dispatches(t.dispatcher_session_id.as_deref()))
         || closed_above(facts).any(|c| dispatches(c.dispatcher_session_id.as_deref()))
 }
 
@@ -557,20 +560,17 @@ fn agent_row(
                 .on_press_tx(move |state: &mut State, tx: &mut Tx| select(state, &id, tx))
         }
         Link::Dormant(seed, _) => {
-            let standby = crate::garden::model::standby_of(seed, now_ms);
-            let waits = standby
-                .as_ref()
-                .map(|s| s.waits())
-                .filter(|w| !w.is_empty());
-            let kind = std::iter::once("on standby".to_owned())
+            let wait = crate::garden::model::wait_of(seed, now_ms);
+            let waits = wait.as_ref().map(|s| s.waits()).filter(|w| !w.is_empty());
+            let kind = std::iter::once("waiting".to_owned())
                 .chain(waits)
                 .collect::<Vec<_>>()
                 .join(" · ");
-            let blocked = standby.is_some_and(|s| !s.resume_blocked.is_empty());
+            let blocked = wait.is_some_and(|s| !s.resume_blocked.is_empty());
             let said = if blocked {
                 words("resume blocked", Type::Small, t.warning)
             } else {
-                words("standby", Type::Small, t.text_tertiary)
+                words("waiting", Type::Small, t.text_tertiary)
             };
             let opens = (seed.id.clone(), pop.beside().map(str::to_owned));
             ListRow::new(key.clone(), format!("{} · {kind}", agent.card.name))
@@ -685,7 +685,7 @@ struct Target {
     goes: Vec<Go>,
 }
 
-/// What Enter does on an agent's row: opens the agent, opens the seed of one on standby, or
+/// What Enter does on an agent's row: opens the agent, opens the seed of a waiting one, or
 /// resumes a closed one.
 fn opens(link: Link<'_>, state: &State) -> Option<Pick> {
     match link {

@@ -60,14 +60,14 @@ which version in that warning and needs a fix for it.
 A session that was running when you upgraded to a version of Attn with the mod
 always on keeps being typed into until you reload it.
 
-Attn never types the mail for a session it resumes because its seed is on
-standby. Attn waits for the mod's first connection and delivers through it, as
-[Seeds on standby](delegation.md#seeds-on-standby) describes.
+Attn never types the mail for a session it resumes because its seed's wait
+ended. Attn waits for the mod's first connection and delivers through it, as
+[Waits](delegation.md#waits) describes.
 
 ## Compacting before a close
 
 An agent can compact its conversation through the mod just before it closes
-itself, as [Seeds on standby](delegation.md#seeds-on-standby) describes. Claude
+itself, as [Waits](delegation.md#waits) describes. Claude
 compacts in its own way, as `/compact` does. A Claude session without the mod
 can't. Typing into the session while it compacts does not stop the close.
 

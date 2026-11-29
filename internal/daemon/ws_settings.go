@@ -208,7 +208,7 @@ func (d *Daemon) withProfileSettings(base map[string]interface{}, profileID stri
 		settings[setting.NotebookRoot.Key] = own
 	}
 	settings[setting.PullRequestOwnComments.Key] = string(d.pullRequestOwnComments(profileID))
-	settings[setting.GardenTenderResume.Key] = string(d.tenderResumeSetting(profileID))
+	settings[setting.GardenTenderResume.Key] = map[bool]string{true: "on", false: "off"}[d.tenderResumeOn(profileID)]
 	if root, err := d.notebookRoot(profileID); err == nil {
 		settings[setting.NotebookRootEffective.Key] = root
 	}

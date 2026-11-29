@@ -206,15 +206,14 @@ func (d *Daemon) readSeed(id string) (garden.Seed, docstore.Document, error) {
 }
 
 type gardenRead struct {
-	daemon    *Daemon
-	parties   parties
-	seeds     []garden.Seed
-	docs      map[string]docstore.Document
-	beds      map[string]garden.Bed
-	ready     map[string]bool
-	plots     garden.PlotTree
-	reminders map[string]garden.Reminder
-	watches   map[string][]store.WatchedPullRequest
+	daemon  *Daemon
+	parties parties
+	seeds   []garden.Seed
+	docs    map[string]docstore.Document
+	beds    map[string]garden.Bed
+	ready   map[string]bool
+	plots   garden.PlotTree
+	watches map[string][]store.WatchedPullRequest
 }
 
 type gardenSeeds struct {
@@ -250,13 +249,9 @@ func (d *Daemon) readGarden(profileID ...string) (gardenRead, error) {
 	if err != nil {
 		return gardenRead{}, err
 	}
-	reminders, err := d.store.SeedReminders()
-	if err != nil {
-		return gardenRead{}, err
-	}
 	var watches map[string][]store.WatchedPullRequest
-	if len(parties.standby) > 0 {
-		if watches, err = d.store.PullRequestWatchesToSeedsOnStandby(); err != nil {
+	if len(parties.waits) > 0 {
+		if watches, err = d.store.PullRequestWatchesToWaitingSeeds(); err != nil {
 			return gardenRead{}, err
 		}
 	}
@@ -270,7 +265,7 @@ func (d *Daemon) readGarden(profileID ...string) (gardenRead, error) {
 		}
 	}
 	seeds := all.inProfile(profile)
-	out := gardenRead{daemon: d, parties: parties, seeds: seeds.seeds, docs: seeds.docs, beds: bedsByID, plots: seeds.plots, ready: map[string]bool{}, reminders: reminders, watches: watches}
+	out := gardenRead{daemon: d, parties: parties, seeds: seeds.seeds, docs: seeds.docs, beds: bedsByID, plots: seeds.plots, ready: map[string]bool{}, watches: watches}
 	for _, seed := range garden.Ready(out.seeds, parties.claimHolds) {
 		out.ready[seed.ID] = true
 	}
@@ -424,8 +419,7 @@ func (g gardenRead) row(seed garden.Seed, doc docstore.Document) protocol.SeedRo
 		PlotProgress: g.progress(seed.ID),
 		CheckTally:   checkTallyToProtocol(g.plots.EffectiveCheckTally(seed.ID)),
 		HarvestWhen:  harvestConditionView(g.parties, seed.HarvestWhen),
-		Reminder:     g.reminderView(seed),
-		Standby:      g.standbyView(seed),
+		Wait:         g.waitView(seed),
 		CreatedAt:    doc.CreatedAt.UTC().Format(time.RFC3339),
 		UpdatedAt:    doc.UpdatedAt.UTC().Format(time.RFC3339),
 	}
@@ -552,8 +546,7 @@ func (g gardenRead) seedToProtocol(seed garden.Seed, doc docstore.Document) prot
 		out.Reason = protocol.Ptr(seed.Reason)
 	}
 	out.HarvestWhen = harvestConditionView(g.parties, seed.HarvestWhen)
-	out.Reminder = g.reminderView(seed)
-	out.Standby = g.standbyView(seed)
+	out.Wait = g.waitView(seed)
 	out.Authorization = g.daemon.seedAuthorizationView(g.parties, seed.Authorization)
 	for _, e := range seed.Edges {
 		out.Edges = append(out.Edges, protocol.SeedEdge{Kind: e.Kind, To: e.To})
@@ -590,19 +583,6 @@ func harvestConditionView(parties parties, condition *garden.HarvestCondition) *
 		SetAt:       condition.SetAt,
 		Reason:      protocol.Ptr(condition.Reason),
 		SetBy:       parties.actor(condition.SetBy),
-	}
-}
-
-func (g gardenRead) reminderView(seed garden.Seed) *protocol.SeedReminder {
-	reminder, armed := g.reminders[seed.ID]
-	if !armed || garden.Closed(seed.Status) {
-		return nil
-	}
-	return &protocol.SeedReminder{
-		At:      reminder.At.UTC().Format(time.RFC3339),
-		Message: reminder.Message,
-		SetAt:   formatGardenTime(reminder.SetAt),
-		SetBy:   g.parties.actor(reminder.SetBy),
 	}
 }
 
@@ -1028,8 +1008,8 @@ func (d *Daemon) seedList(msg *seedListRequest) (*protocol.SeedListResult, error
 		result.Total = len(seeds)
 		result.StaleWindowSeconds = protocol.Ptr(int(window / time.Second))
 	}
-	if protocol.Deref(msg.Standby) {
-		seeds = read.onStandby(seeds)
+	if protocol.Deref(msg.Waiting) {
+		seeds = read.waiting(seeds)
 		result.Total = len(seeds)
 	}
 	if bedFilter := strings.TrimSpace(protocol.Deref(msg.Bed)); bedFilter != "" {
@@ -1784,7 +1764,7 @@ func (d *Daemon) dispatcherSession(dispatcher who.Actor, parties parties) (proto
 	if !isParty || !isSession {
 		return "", nil
 	}
-	if d.isStandbyTender(parties, party) {
+	if d.isWaitingTender(parties, party) {
 		return sessionID, nil
 	}
 	if entry := d.closedSessionOf(parties, party); entry != nil {

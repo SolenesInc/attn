@@ -257,7 +257,7 @@ func (d *Daemon) consumeSeedBell(sessionID protocol.SessionID, seedID string) {
 		d.logf("garden bell: consuming session=%s seed=%s: %v", sessionID, seedID, err)
 		return
 	}
-	d.endStandbyOnceMailRead(d.seedMailboxesReadBesidesNews(seedMail)...)
+	d.endWaitsOnReadDeliveries(seedMail)
 	if len(consumed) > 0 {
 		d.kickInboxAfterCommit(consumed...)
 	}

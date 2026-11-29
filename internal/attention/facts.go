@@ -148,8 +148,7 @@ type WakeKind string
 const (
 	WakeWatchedSeed WakeKind = "watched_seed"
 	WakeAsk         WakeKind = "ask"
-	WakeStandby     WakeKind = "standby"
-	WakeReminder    WakeKind = "reminder"
+	WakeWait        WakeKind = "wait"
 	WakeSnooze      WakeKind = "snooze"
 )
 

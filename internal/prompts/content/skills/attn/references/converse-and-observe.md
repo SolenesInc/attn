@@ -26,12 +26,12 @@ pass an id: a name does not say who the caller is.
 `attn session list --tree` shows every live session under its dispatcher, with
 short ids, labels, harnesses, states, owed or snoozed turns, and seed slugs. Use
 it to see which agents belong to the same delegation chain before you act on
-them. A closed agent with a live or standby agent below it keeps its place with
+them. A closed agent with a live or waiting agent below it keeps its place with
 the state `closed`, so the chain stays whole when an agent in its middle closes.
 A delegate whose dispatcher attn cannot show appears at the root, with a label
-that says so. A closed agent whose seed is on standby stays in the tree
-with the state `standby`, and its seed column adds what it waits for: a blocked
-resume, its reminder's time, its watched pull requests, or its note. Shells stay at the root with their split provenance labeled. A crew
+that says so. A closed agent whose seed has an open wait stays in the tree
+with the state `waiting`, and its seed column adds what it waits for: a blocked
+resume, or the pull requests and seeds it waits on and its deadline. Shells stay at the root with their split provenance labeled. A crew
 dispatcher follows the member's current session. Inside attn, the tree is
 limited to your session's profile. Outside attn, the tree includes all
 profiles. `--profile <id>` narrows either view. Ledger filters and paging do
@@ -197,21 +197,22 @@ what you need, such as the seed log, the last message, and the diff.
 To close yourself, run `attn agent close --self -m "reason"`. You do not need
 your id. The command ends your session mid-command, so write everything you
 meant to write before you run it. attn refuses the command while a seed you
-tend is on standby and has unread mail, and names `attn agent inbox`.
+tend waits and has unread mail that would end its wait, and names
+`attn agent inbox`.
 
 To compact your conversation first, add `--compact`. attn waits for your turn to
 end, has the harness compact the conversation, then closes you, so end your turn
 right after the command. You get no turn after the compact. If the compact
 fails, you still close, and the reason says the compact did not run. The harness
 decides what the compact keeps, so put what your next turn needs in a seed note
-or the standby note. `--compact` goes only with `--self`. Claude Code sessions
+or the note of your wait. `--compact` goes only with `--self`. Claude Code sessions
 with the Claude mod, Codex sessions on the shared app server and Sigma
 sessions compact on the home machine or an outpost. Plugin
 sessions compact on the home machine when
 their driver supports native compaction. attn refuses a session without a
 compaction path, and the refusal says why. Compact when you will resume as yourself.
-`attn seed standby` already compacts when it closes you
-(`attn seed standby --help`). A
+`attn seed wait` already compacts when it closes you
+(`attn seed wait --help`). A
 crew member cannot close itself, and its next session starts fresh from
 its letter, so a compact before a member's letter carries nothing over.
 
