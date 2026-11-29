@@ -64,6 +64,17 @@ type LaunchRequest struct {
 	Owner string
 }
 
+func (r LaunchRequest) Normalize(facts Facts) LaunchRequest {
+	if !r.Unattended.IsZero() {
+		r.Options.AutoApprove = true
+		r.Options.Model, r.Options.Effort = r.Unattended.Model, r.Unattended.Effort
+	}
+	if !facts.Options.Resume {
+		r.Conversation, r.Picker = "", false
+	}
+	return r
+}
+
 // Reason is why a terminal launches the harness.
 type Reason string
 

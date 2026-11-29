@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -41,11 +40,11 @@ func addDirArgs(dirs []string) []string {
 	return args
 }
 
-func buildCommand(opts harness.DirectLaunchOpts, remote string, overrides []string) *exec.Cmd {
-	args := []string{}
-	if opts.ResumeSessionID != "" {
-		args = append(args, "resume", opts.ResumeSessionID)
-	} else if opts.ResumePicker {
+func buildArgs(executable string, req harness.LaunchRequest, remote string, overrides []string) []string {
+	args := []string{executable}
+	if req.Conversation != "" {
+		args = append(args, "resume", req.Conversation)
+	} else if req.Picker {
 		args = append(args, "resume")
 	}
 	if remote != "" {
@@ -59,27 +58,27 @@ func buildCommand(opts harness.DirectLaunchOpts, remote string, overrides []stri
 		args = append(args, "-c", override)
 	}
 
-	args = append(args, "-C", opts.CWD)
+	args = append(args, "-C", req.Dir)
 	if remote == "" {
-		args = append(args, addDirArgs(opts.AwarenessDirs)...)
-		args = append(args, codexPermissionArgs(opts)...)
+		args = append(args, addDirArgs(req.AwarenessDirs)...)
+		args = append(args, codexPermissionArgs(req.Options)...)
 	}
-	if model := strings.TrimSpace(opts.Model); model != "" {
+	if model := strings.TrimSpace(req.Options.Model); model != "" {
 		args = append(args, "--model", model)
 	}
-	args = append(args, codexContextWindowCapArgs(opts.AutoCompactWindow)...)
-	if effort := strings.TrimSpace(opts.Effort); effort != "" {
+	args = append(args, codexContextWindowCapArgs(req.Options.ContextCap)...)
+	if effort := strings.TrimSpace(req.Options.Effort); effort != "" {
 		args = append(args, "-c", `model_reasoning_effort="`+effort+`"`)
 	}
-	if strings.TrimSpace(opts.InitialPrompt) != "" {
-		args = append(args, "--", opts.InitialPrompt)
+	if strings.TrimSpace(req.InitialPrompt) != "" {
+		args = append(args, "--", req.InitialPrompt)
 	}
 
-	return exec.Command(opts.Executable, args...)
+	return args
 }
 
-func codexPermissionArgs(opts harness.DirectLaunchOpts) []string {
-	if opts.YoloMode {
+func codexPermissionArgs(opts harness.LaunchOptions) []string {
+	if opts.Yolo {
 		return []string{"--dangerously-bypass-approvals-and-sandbox"}
 	}
 	if opts.AutoApprove {
@@ -88,28 +87,25 @@ func codexPermissionArgs(opts harness.DirectLaunchOpts) []string {
 	return nil
 }
 
-func buildEnv(opts harness.DirectLaunchOpts) []string {
+func buildEnv(req harness.LaunchRequest, socketPath, wrapperPath string, tools *harness.AgentTools) []string {
 	env := []string{
-		"ATTN_TERMINAL_ID=" + string(opts.TerminalID),
+		"ATTN_TERMINAL_ID=" + string(req.Terminal),
 		"ATTN_AGENT=" + codexID,
 	}
-	if wrapper := strings.TrimSpace(opts.WrapperPath); wrapper != "" {
+	if wrapper := strings.TrimSpace(wrapperPath); wrapper != "" {
 		env = append(env, "ATTN_WRAPPER_PATH="+wrapper)
 	}
-	if opts.SocketPath != "" {
-		env = append(env, "ATTN_SOCKET_PATH="+opts.SocketPath)
+	if socketPath != "" {
+		env = append(env, "ATTN_SOCKET_PATH="+socketPath)
 	}
-	if opts.AgentTools != nil {
-		env = append(env, harness.AgentCredentialEnv+"="+opts.AgentTools.Credential)
-	}
-	if opts.Executable != "" && opts.Executable != codexDefaultExecutable {
-		env = append(env, codexExecutableEnvVar+"="+opts.Executable)
+	if tools != nil {
+		env = append(env, harness.AgentCredentialEnv+"="+tools.Credential)
 	}
 	return env
 }
 
-func BuildArgsForPromptTest(opts harness.DirectLaunchOpts) []string {
-	return buildCommand(opts, "", generateConfigOverrides(opts, "")).Args
+func BuildArgsForPromptTest(req harness.LaunchRequest, socketPath, wrapperPath string) []string {
+	return buildArgs(codexDefaultExecutable, req, "", generateConfigOverrides(req, socketPath, wrapperPath, "", nil))
 }
 
 func HeadlessArgs(request headless.TaskRequest, window int, instructionsPath string) []string {
@@ -358,14 +354,14 @@ func codexToolFreeHeadlessArgs(request headless.TaskRequest, window int, instruc
 	return append(args, codexInstructionsArgs(instructionsPath)...)
 }
 
-func generateConfigOverrides(opts harness.DirectLaunchOpts, remote string) []string {
+func generateConfigOverrides(req harness.LaunchRequest, socketPath, wrapperPath, remote string, tools *harness.AgentTools) []string {
 	var overrides []string
-	if opts.Guidance.Crew != "" && remote == "" {
+	if req.Guidance.Crew != "" && remote == "" {
 		overrides = append(overrides, "features.memories=false", "memories.generate_memories=false")
 	}
 	if remote == "" {
-		overrides = append(overrides, GenerateCodexConfigOverrides(string(opts.TerminalID), opts.SocketPath, opts.WrapperPath, opts.EffectiveGuidance())...)
-		if tools := opts.AgentTools; tools != nil {
+		overrides = append(overrides, GenerateCodexConfigOverrides(string(req.Terminal), socketPath, wrapperPath, req.Guidance)...)
+		if tools != nil {
 			for _, setting := range CodexAgentToolServer(tools.URL, CodexSetting{Key: "bearer_token_env_var", Value: harness.AgentCredentialEnv}) {
 				overrides = append(overrides, setting.Override())
 			}

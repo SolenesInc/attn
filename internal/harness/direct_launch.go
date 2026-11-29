@@ -6,40 +6,11 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-
-	"github.com/victorarias/attn/internal/prompts"
-	"github.com/victorarias/attn/internal/protocol"
 )
 
 const AgentCredentialEnv = "ATTN_AGENT_CREDENTIAL"
 
 var ApprovedAgentTools = []string{"attn_record", "skill", "ask"}
-
-type DirectLaunchOpts struct {
-	TerminalID        protocol.TerminalID
-	CWD               string
-	InitialPrompt     string
-	ResumeSessionID   string
-	ResumePicker      bool
-	YoloMode          bool
-	AutoApprove       bool
-	Model             string
-	Effort            string
-	AutoCompactWindow int
-	Executable        string
-	SocketPath        string
-	WrapperPath       string
-	Guidance          prompts.Launch
-	AwarenessDirs     []string
-	AgentTools        *AgentTools
-	SharedAgentTools  *AgentTools
-}
-
-func (o DirectLaunchOpts) EffectiveGuidance() prompts.Launch {
-	g := o.Guidance
-	g.AgentTools = o.AgentTools != nil || o.SharedAgentTools != nil
-	return g
-}
 
 func ResolveExecutable(envVar, configured, fallback string) string {
 	if v := strings.TrimSpace(configured); v != "" {

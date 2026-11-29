@@ -18,25 +18,26 @@ func TestLegacyPromptCompatibility(t *testing.T) {
 	out := map[string]string{}
 	for mask := 0; mask < 16; mask += 2 {
 		for _, resume := range []bool{false, true} {
-			opts := harness.DirectLaunchOpts{TerminalID: "session-id", CWD: "/tmp/work", InitialPrompt: "Task λ {{literal}}\nsecond line", WrapperPath: "/tmp/attn", SocketPath: "/tmp/attn.sock", Guidance: prompts.Launch{Garden: mask&4 != 0}}
+			req := harness.LaunchRequest{Terminal: "session-id", Dir: "/tmp/work", InitialPrompt: "Task λ {{literal}}\nsecond line", Guidance: prompts.Launch{Garden: mask&4 != 0}}
 			if mask&2 != 0 {
-				opts.Guidance.SelfReportPullRequests = true
+				req.Guidance.SelfReportPullRequests = true
 			}
 			if mask&8 != 0 {
-				opts.Guidance.Crew = "Crew λ {{literal}}"
+				req.Guidance.Crew = "Crew λ {{literal}}"
 			}
 			if resume {
-				opts.ResumeSessionID = "resume-id"
+				req.Conversation = "resume-id"
 			}
 			for _, tc := range []struct {
 				name string
-				args func(harness.DirectLaunchOpts) []string
+				args func(harness.LaunchRequest) []string
 			}{
-				{name: "claude", args: func(o harness.DirectLaunchOpts) []string { return claude.BuildArgsForPromptTest(o, "{}") }},
-				{name: "codex", args: codex.BuildArgsForPromptTest},
+				{name: "claude", args: func(r harness.LaunchRequest) []string { return claude.BuildArgsForPromptTest(r, "{}") }},
+				{name: "codex", args: func(r harness.LaunchRequest) []string {
+					return codex.BuildArgsForPromptTest(r, "/tmp/attn.sock", "/tmp/attn")
+				}},
 			} {
-				opts.Executable = tc.name
-				raw, err := json.Marshal(tc.args(opts))
+				raw, err := json.Marshal(tc.args(req))
 				if err != nil {
 					t.Fatal(err)
 				}

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -68,15 +67,11 @@ func addDirArgs(dirs []string) []string {
 	return args
 }
 
-func buildCommand(opts harness.DirectLaunchOpts, advisor, hookSettings string, mod claudeModSpec) *exec.Cmd {
-	args := []string{}
+func buildArgs(executable string, req harness.LaunchRequest, hookSettings string, tools *harness.AgentTools, mod claudeModSpec) []string {
+	args := []string{executable}
 
-	useSessionID := true
-	if opts.ResumeSessionID != "" || opts.ResumePicker {
-		useSessionID = false
-	}
-	if useSessionID {
-		args = append(args, "--session-id", string(opts.TerminalID))
+	if req.Conversation == "" && !req.Picker {
+		args = append(args, "--session-id", string(req.Terminal))
 	}
 
 	if strings.TrimSpace(hookSettings) != "" {
@@ -85,66 +80,63 @@ func buildCommand(opts harness.DirectLaunchOpts, advisor, hookSettings string, m
 	if mod.Dir != "" {
 		args = append(args, "--plugin-dir", mod.Dir)
 	}
-	if opts.AgentTools != nil {
-		args = append(args, "--mcp-config", claudeAgentToolsConfig(opts.AgentTools.URL))
+	if tools != nil {
+		args = append(args, "--mcp-config", claudeAgentToolsConfig(tools.URL))
 	}
-	guidance := opts.EffectiveGuidance()
+	guidance := req.Guidance
 	guidance.ClaudeCodePeerTools = true
 	if instructions := guidance.Instructions(); instructions != "" {
 		args = append(args, "--append-system-prompt", instructions)
 	}
 
-	args = append(args, addDirArgs(opts.AwarenessDirs)...)
+	args = append(args, addDirArgs(req.AwarenessDirs)...)
 
-	if model := strings.TrimSpace(opts.Model); model != "" {
+	if model := strings.TrimSpace(req.Options.Model); model != "" {
 		args = append(args, "--model", model)
 	}
-	if effort := strings.TrimSpace(opts.Effort); effort != "" {
+	if effort := strings.TrimSpace(req.Options.Effort); effort != "" {
 		args = append(args, "--effort", effort)
 	}
-	if advisor != "" {
+	if advisor := req.Unattended.Advisor; advisor != "" {
 		args = append(args, "--advisor", advisor)
 	}
 
-	if opts.ResumeSessionID != "" {
-		args = append(args, "-r", opts.ResumeSessionID)
-	} else if opts.ResumePicker {
+	if req.Conversation != "" {
+		args = append(args, "-r", req.Conversation)
+	} else if req.Picker {
 		args = append(args, "-r")
 	}
-	if opts.YoloMode {
+	if req.Options.Yolo {
 		args = append(args, "--dangerously-skip-permissions")
-	} else if opts.AutoApprove {
+	} else if req.Options.AutoApprove {
 		args = append(args, "--permission-mode", "auto")
 	}
-	if strings.TrimSpace(opts.InitialPrompt) != "" {
-		args = append(args, "--", opts.InitialPrompt)
+	if strings.TrimSpace(req.InitialPrompt) != "" {
+		args = append(args, "--", req.InitialPrompt)
 	}
 
-	return exec.Command(opts.Executable, args...)
+	return args
 }
 
-func buildEnv(opts harness.DirectLaunchOpts, mod claudeModSpec) []string {
+func buildEnv(req harness.LaunchRequest, tools *harness.AgentTools, mod claudeModSpec) []string {
 	env := []string{"CLAUDE_CODE_DISABLE_AGENT_VIEW=1"}
 	if mod.Socket != "" {
 		env = append(env, claudeModSocketEnv+"="+mod.Socket)
 	}
-	if opts.Guidance.Crew != "" {
+	if req.Guidance.Crew != "" {
 		env = append(env, "CLAUDE_CODE_DISABLE_AUTO_MEMORY=1")
 	}
-	if opts.AgentTools != nil {
-		env = append(env, harness.AgentCredentialEnv+"="+opts.AgentTools.Credential)
+	if tools != nil {
+		env = append(env, harness.AgentCredentialEnv+"="+tools.Credential)
 	}
-	if opts.AutoCompactWindow > 0 {
-		env = append(env, "CLAUDE_CODE_AUTO_COMPACT_WINDOW="+strconv.Itoa(opts.AutoCompactWindow))
-	}
-	if opts.Executable != "" && opts.Executable != claudeDefaultExecutable {
-		env = append(env, claudeExecutableEnvVar+"="+opts.Executable)
+	if req.Options.ContextCap > 0 {
+		env = append(env, "CLAUDE_CODE_AUTO_COMPACT_WINDOW="+strconv.Itoa(req.Options.ContextCap))
 	}
 	return env
 }
 
-func BuildArgsForPromptTest(opts harness.DirectLaunchOpts, hookSettings string) []string {
-	return buildCommand(opts, "", hookSettings, claudeModSpec{}).Args
+func BuildArgsForPromptTest(req harness.LaunchRequest, hookSettings string) []string {
+	return buildArgs(claudeDefaultExecutable, req, hookSettings, nil, claudeModSpec{})
 }
 
 func HeadlessArgs(request headless.TaskRequest, instructionsPath string) []string {
@@ -387,21 +379,21 @@ func claudeHasBareModeAuthentication() bool {
 	return false
 }
 
-func prepareLaunch(opts harness.DirectLaunchOpts) error {
-	if strings.TrimSpace(opts.ResumeSessionID) == "" {
+func prepareLaunch(req harness.LaunchRequest) error {
+	if strings.TrimSpace(req.Conversation) == "" {
 		return nil
 	}
-	return copyTranscriptForResume(opts.ResumeSessionID, opts.CWD)
+	return copyTranscriptForResume(req.Conversation, req.Dir)
 }
 
-func generateHooksConfig(opts harness.DirectLaunchOpts) string {
+func generateHooksConfig(req harness.LaunchRequest, socketPath, wrapperPath string, hasTools bool) string {
 	var allow []string
-	if opts.AgentTools != nil {
+	if hasTools {
 		for _, tool := range harness.ApprovedAgentTools {
 			allow = append(allow, "mcp__"+claudeAgentToolsServer+"__"+tool)
 		}
 	}
-	return hooks.Generate(string(opts.TerminalID), opts.SocketPath, opts.WrapperPath, claudeSettingsEnv(opts), allow)
+	return hooks.Generate(string(req.Terminal), socketPath, wrapperPath, claudeSettingsEnv(req.Options.ContextCap), allow)
 }
 
 const claudeAgentToolsServer = "attn"
@@ -426,12 +418,12 @@ func claudeAgentToolsConfig(url string) string {
 	return string(data)
 }
 
-func claudeSettingsEnv(opts harness.DirectLaunchOpts) map[string]string {
-	if opts.AutoCompactWindow <= 0 {
+func claudeSettingsEnv(contextCap int) map[string]string {
+	if contextCap <= 0 {
 		return nil
 	}
 	return map[string]string{
-		"CLAUDE_CODE_AUTO_COMPACT_WINDOW": strconv.Itoa(opts.AutoCompactWindow),
+		"CLAUDE_CODE_AUTO_COMPACT_WINDOW": strconv.Itoa(contextCap),
 	}
 }
 

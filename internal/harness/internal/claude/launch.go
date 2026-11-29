@@ -7,7 +7,6 @@ import (
 
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/launchenv"
-	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
 )
 
@@ -42,36 +41,19 @@ func claudeExplicitExecutable(req harness.LaunchRequest) string {
 }
 
 func (h claudeHarness) directCommand(req harness.LaunchRequest, explicit string, tools *harness.AgentTools, mod claudeModSpec) (harness.Command, error) {
-	executable := explicit
-	if executable == "" {
-		executable = claudeDefaultExecutable
-	}
-	spawn := harness.DirectLaunchOpts{
-		TerminalID: protocol.TerminalID(req.Terminal), CWD: req.Dir, InitialPrompt: req.InitialPrompt,
-		ResumeSessionID: req.Conversation, ResumePicker: req.Picker,
-		YoloMode: req.Options.Yolo, AutoApprove: req.Options.AutoApprove,
-		Model: req.Options.Model, Effort: req.Options.Effort, AutoCompactWindow: req.Options.ContextCap,
-		Executable: executable, SocketPath: h.host.DaemonSocket(),
-		WrapperPath: launchenv.ActiveAttnExecutable(),
-		Guidance:    req.Guidance, AwarenessDirs: req.AwarenessDirs,
-		AgentTools: tools,
-	}
-	advisor := ""
-	if unattended := req.Unattended; !unattended.IsZero() {
-		spawn.AutoApprove = true
-		spawn.Model, spawn.Effort = unattended.Model, unattended.Effort
-		advisor = unattended.Advisor
-	}
 	facts := h.Facts()
-	if !facts.Options.Resume {
-		spawn.ResumeSessionID, spawn.ResumePicker = "", false
-	}
-	if err := prepareLaunch(spawn); err != nil {
+	req = req.Normalize(facts)
+	req.Guidance.AgentTools = tools != nil
+	if err := prepareLaunch(req); err != nil {
 		return harness.Command{}, fmt.Errorf("prepare %s: %w", claudeID, err)
 	}
 	hookSettings := ""
 	if facts.Signals.ReportsTools {
-		hookSettings = generateHooksConfig(spawn)
+		hookSettings = generateHooksConfig(req, h.host.DaemonSocket(), launchenv.ActiveAttnExecutable(), tools != nil)
 	}
-	return harness.DirectCommand(claudeExecutableEnvVar, explicit, buildCommand(spawn, advisor, hookSettings, mod).Args, buildEnv(spawn, mod)), nil
+	executable := explicit
+	if executable == "" {
+		executable = claudeDefaultExecutable
+	}
+	return harness.DirectCommand(claudeExecutableEnvVar, explicit, buildArgs(executable, req, hookSettings, tools, mod), buildEnv(req, tools, mod)), nil
 }
