@@ -464,6 +464,31 @@ func (c *Client) UpdateStatus() (*protocol.UpdateStatus, error) {
 	return resp.UpdateStatus, nil
 }
 
+// UpdateStatusOf is attn update status for a caller that follows run, which a machine that dials its home answers
+// itself.
+func (c *Client) UpdateStatusOf(run string) (*protocol.UpdateStatus, error) {
+	resp, err := c.send(protocol.UpdateStatusMessage{Cmd: protocol.CmdUpdateStatus, RunID: protocol.Ptr(run)})
+	if err != nil {
+		return nil, err
+	}
+	if resp.UpdateStatus == nil {
+		return nil, errors.New("daemon returned no update status")
+	}
+	return resp.UpdateStatus, nil
+}
+
+func (c *Client) StageFleet(msg protocol.StageFleetMessage) (*protocol.StageFleetResult, error) {
+	msg.Cmd = protocol.CmdStageFleet
+	resp, err := c.send(msg)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StageFleetResult == nil {
+		return nil, errors.New("daemon returned no stage_fleet result")
+	}
+	return resp.StageFleetResult, nil
+}
+
 func (c *Client) StartStagedUpdate(stagedDir string, without []string) (*protocol.UpdateRun, error) {
 	resp, err := c.send(protocol.StartUpdateMessage{Cmd: protocol.CmdStartUpdate, StagedDir: protocol.Ptr(stagedDir), WithoutOutposts: without})
 	if err != nil {

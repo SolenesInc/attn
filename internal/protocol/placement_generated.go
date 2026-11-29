@@ -177,6 +177,7 @@ var Placements = map[string][]Placement{
 	"set_session_resume_id":          {Placement{LocatorHere, ""}},
 	"set_setting":                    {Placement{LocatorSetting, "key"}},
 	"snooze_turn":                    {Placement{LocatorHome, ""}},
+	"stage_fleet":                    {Placement{LocatorHere, ""}},
 	"start_update":                   {Placement{LocatorHere, ""}},
 	"state":                          {Placement{LocatorHere, ""}},
 	"stop":                           {Placement{LocatorHere, ""}},
@@ -199,7 +200,6 @@ var Placements = map[string][]Placement{
 	"tile_documents_watch":           {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 	"transcript_activity":            {Placement{LocatorSession, "session_id"}},
 	"unregister":                     {Placement{LocatorHome, ""}},
-	"update_fleet":                   {Placement{LocatorHome, ""}},
 	"update_outpost":                 {Placement{LocatorHome, ""}},
 	"update_request":                 {Placement{LocatorHome, ""}},
 	"update_status":                  {Placement{LocatorHome, ""}},
@@ -2122,6 +2122,18 @@ func (m SnoozeTurnMessage) Locate() string {
 	return ""
 }
 
+func (StageFleetMessage) CommandName() string {
+	return "stage_fleet"
+}
+
+func (m StageFleetMessage) Placement() Placement {
+	return Placement{LocatorHere, ""}
+}
+
+func (m StageFleetMessage) Locate() string {
+	return ""
+}
+
 func (StartUpdateMessage) CommandName() string {
 	return "start_update"
 }
@@ -2401,18 +2413,6 @@ func (m UnregisterMessage) Placement() Placement {
 }
 
 func (m UnregisterMessage) Locate() string {
-	return ""
-}
-
-func (UpdateFleetMessage) CommandName() string {
-	return "update_fleet"
-}
-
-func (m UpdateFleetMessage) Placement() Placement {
-	return Placement{LocatorHome, ""}
-}
-
-func (m UpdateFleetMessage) Locate() string {
 	return ""
 }
 

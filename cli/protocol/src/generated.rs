@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "33b1527d955d";
+pub const PROTOCOL_VERSION: &str = "9a745d71f2c8";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -9363,6 +9363,8 @@ pub struct Response {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub settings_list: Option<SettingsListResult>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stage_fleet_result: Option<StageFleetResult>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub update_request_result: Option<UpdateRequestResult>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub update_run: Option<UpdateRun>,
@@ -12740,6 +12742,32 @@ impl SpawnSessionMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct StageFleetMessage {
+    pub build: String,
+    pub cmd: String,
+    pub from_machine: String,
+    pub from_name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub without_outposts: Option<Vec<String>>,
+}
+
+impl StageFleetMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "stage_fleet".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct StageFleetResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub missing_platforms: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<UpdateRun>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct StandbySessionMessage {
     pub cmd: String,
     pub session_id: SessionID,
@@ -13774,20 +13802,6 @@ impl UpdateChangedMessage {
     }
 }
 pub type UpdateFailureReason = String;
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct UpdateFleetMessage {
-    pub cmd: String,
-}
-
-impl UpdateFleetMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self {
-            cmd: "update_fleet".to_string(),
-            ..Self::default()
-        }
-    }
-}
 pub type UpdateMachineRole = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct UpdateOutpostMessage {
@@ -13907,6 +13921,8 @@ pub struct UpdateStatus {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct UpdateStatusMessage {
     pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_id: Option<String>,
 }
 
 impl UpdateStatusMessage {
@@ -15286,6 +15302,9 @@ impl ResponseField for SessionReopenResult {
 }
 impl ResponseField for SessionShowResult {
     const FIELD: &'static str = "session_show_result";
+}
+impl ResponseField for StageFleetResult {
+    const FIELD: &'static str = "stage_fleet_result";
 }
 impl ResponseField for UpdateRequestResult {
     const FIELD: &'static str = "update_request_result";

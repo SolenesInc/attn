@@ -18,19 +18,29 @@ import (
 const updateUsage = `usage: attn update status [--json]
        attn update request [--reason <text>] [--profile <name|id>]
        attn update start --staged <dir> [--without <outpost>]...
+       attn update stage-fleet --build <json> --from-machine <id> --from-name <name> [--without <outpost>]...
 
 status shows how attn was installed, the current build, what is available, and
 the current update run. On an outpost, the home answers.
 
 start installs the staged tree in <dir>, a checkout after make build-app, the
 way the app's Update does: it stages every outpost but those named with
---without, then restarts attn on the new build and switches the outposts.
+--without, then restarts attn on the new build and switches the outposts. On a
+machine that dials its home, it stages the home and the home's outposts
+instead, switches the home's binaries, and then restarts attn here; the home
+restarts on the build at this machine's next dial and switches its outposts.
 make install runs it. It prints the run's rows as they change, and exits 0
 when the run is done, 1 when it failed, and 3 when this attn runs no such
 update: self_update_enabled is off, no daemon answers, the daemon is an older
 build, the staged daemon is the build it already runs (only the app changed),
-or this machine dials its home or is a release install. Then nothing changed,
-and make install installs the tree itself.
+or this is a release install. Then nothing changed, and make install installs
+the tree itself.
+
+stage-fleet is what start runs at the home over ssh on a machine that dials
+its home: the home stages the build on its outposts and switches them once it
+restarts on that build. It prints JSON: the home's run, or the outpost
+platforms whose binaries the home lacks, which the machine sends before it
+asks again.
 
 request asks the user to update attn. The user decides in the app; the asking
 session gets an inbox notice when the update finishes. The request belongs to
@@ -44,6 +54,10 @@ func runUpdate() {
 	}
 	if len(os.Args) >= 3 && os.Args[2] == "start" {
 		runUpdateStart()
+		return
+	}
+	if len(os.Args) >= 3 && os.Args[2] == "stage-fleet" {
+		runUpdateStageFleet()
 		return
 	}
 	if len(os.Args) < 3 || os.Args[2] != "status" {
@@ -182,7 +196,7 @@ func followUpdateRun(c *client.Client, run protocol.UpdateRun, w io.Writer) int 
 			return 1
 		}
 		time.Sleep(updateFollowInterval)
-		status, err := c.UpdateStatus()
+		status, err := c.UpdateStatusOf(run.ID)
 		if err != nil {
 			if unansweredSince.IsZero() {
 				unansweredSince = time.Now()
@@ -200,6 +214,26 @@ func followUpdateRun(c *client.Client, run protocol.UpdateRun, w io.Writer) int 
 		}
 		run = *status.Run
 	}
+}
+
+func runUpdateStageFleet() {
+	flags := flag.NewFlagSet("update stage-fleet", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	build := flags.String("build", "", "")
+	fromMachine := flags.String("from-machine", "", "")
+	fromName := flags.String("from-name", "", "")
+	var without stringSliceFlag
+	flags.Var(&without, "without", "")
+	if err := flags.Parse(os.Args[3:]); err != nil || flags.NArg() != 0 || *build == "" || *fromMachine == "" || *fromName == "" {
+		fmt.Fprintln(os.Stderr, updateUsage)
+		os.Exit(2)
+	}
+	result, err := client.New("").StageFleet(protocol.StageFleetMessage{Build: *build, FromMachine: *fromMachine, FromName: *fromName, WithoutOutposts: without})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "attn update stage-fleet: %v\n", err)
+		os.Exit(1)
+	}
+	_ = json.NewEncoder(os.Stdout).Encode(result)
 }
 
 func runUpdateRequest() {

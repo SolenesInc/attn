@@ -394,57 +394,6 @@ func requireRefusedForBuild(t *testing.T, s *testworld.Stack) {
 	}
 }
 
-func TestAFleetRunCutByTheNextSwitchOfTheHomeDoesNotStandInForTheNextOne(t *testing.T) {
-	base := testworld.AttnBinary(t)
-	var fleetStarted *testworld.Pause
-	w := newAppMachineWorld(t, base, func(w *appMachineWorld) { fleetStarted = w.home.PauseAt(pausepoint.FleetUpdateStarted) })
-	box, _ := w.addBox(base)
-
-	w.installOnLaptop(testworld.AttnUpdateBinary(t, "2.0.0-first", "source", ""))
-	fleetStarted.Take()
-	w.home.AwaitDaemonReplaced()
-	recovery := w.home.PauseAt(pausepoint.DaemonStartupRecovery)
-	second := testworld.AttnUpdateBinary(t, "2.0.0-second", "source", "")
-	<-w.installOnLaptop(second)
-	recovery.Take()()
-	fleetStarted.Take()()
-	fleet := homeRunOf(t, w.home.App(), "fleet")
-	boxRow := machineRowOf(t, fleet, protocol.UpdateMachineRoleOutpost)
-	if fleet.Phase != protocol.UpdatePhaseDone || !strings.Contains(fleet.TargetBuild, "2.0.0-second") || boxRow.State != protocol.UpdateOutpostStateDone {
-		t.Fatalf("the home's run for its outposts after the second switch: %s %s %q, box %+v", fleet.Phase, fleet.TargetBuild, protocol.Deref(fleet.Outcome), boxRow)
-	}
-	requireSameFile(t, "the outpost's attn", w.ssh.InstallPath(box), second)
-	box.AwaitDaemonReplaced()
-}
-
-func TestAFleetUpdateWhoseSourceMachineLeftNamesItOnTheOutpostsRow(t *testing.T) {
-	base := testworld.AttnBinary(t)
-	var fleetStarted *testworld.Pause
-	w := newAppMachineWorld(t, base, func(w *appMachineWorld) { fleetStarted = w.home.PauseAt(pausepoint.FleetUpdateStarted) })
-	box, _ := w.addBox(base)
-	before := homeFileBytes(t, w.ssh.InstallPath(box))
-	boxBuild := updateStatusOf(t, box)
-
-	w.installOnLaptop(testworld.AttnUpdateBinary(t, "2.0.0-source-left", "source", ""))
-	resume := fleetStarted.Take()
-	w.home.AwaitDaemonReplaced()
-	w.laptop.Stop()
-	w.ssh.MachineCommand(box, "uname", "echo Linux aarch64")
-	resume()
-	fleet := homeRunOf(t, w.home.App(), "fleet")
-	row := machineRowOf(t, fleet, protocol.UpdateMachineRoleOutpost)
-	detail := protocol.Deref(row.Detail)
-	if row.State != protocol.UpdateOutpostStateFailed || protocol.Deref(row.Reason) != protocol.UpdateFailureReasonNoBuild || !strings.Contains(detail, w.name) || !strings.Contains(detail, "linux/arm64") || protocol.Deref(row.Action) != "Update outpost" || !strings.Contains(protocol.Deref(row.Build), boxBuild.Version) {
-		t.Fatalf("the outpost whose platform only the away source machine builds: %+v (%s)", row, detail)
-	}
-	status := w.home.Attn("update", "status")
-	requireStdout(t, status, "(no build)", w.name, "; Update outpost")
-	t.Log(strings.TrimSpace(status.Stdout))
-	if !bytes.Equal(homeFileBytes(t, w.ssh.InstallPath(box)), before) {
-		t.Fatal("the outpost got an install")
-	}
-}
-
 // releaseOf serves binary as the Linux assets of version, with a host that cannot run.
 func releaseOf(t *testing.T, version string, binary *string) string {
 	t.Helper()
@@ -863,5 +812,58 @@ func TestUpdateStatusListsTheHomesPlatformThenEachSSHOutpostItProbed(t *testing.
 	t.Logf("fleet platforms with the box refused by build: %v", status.FleetPlatforms)
 	if want := []string{own, "linux/arm64"}; !slices.Equal(status.FleetPlatforms, want) {
 		t.Fatalf("fleet platforms after the home probed the box = %v, want %v", status.FleetPlatforms, want)
+	}
+}
+
+func TestStageFleetOpensOneRunForEachBuildTheHomeWillRestartOn(t *testing.T) {
+	home := testworld.NewStack(t)
+	home.Start()
+	if set := home.Attn("settings", "set", "self_update_enabled", "true"); set.Code != 0 {
+		t.Fatalf("turn on self-update: %+v", set)
+	}
+	printed := home.Attn("--build-info-json")
+	var info struct {
+		Version     string `json:"version"`
+		Fingerprint string `json:"sourceFingerprint"`
+		Protocol    string `json:"protocolVersion"`
+	}
+	if err := json.Unmarshal([]byte(printed.Stdout), &info); err != nil {
+		t.Fatalf("--build-info-json printed %q: %v", printed.Stdout, err)
+	}
+	stage := func(build bridge.Build) protocol.StageFleetResult {
+		t.Helper()
+		raw, err := json.Marshal(build)
+		if err != nil {
+			t.Fatal(err)
+		}
+		staged := home.Attn("update", "stage-fleet", "--build", string(raw), "--from-machine", "m-laptop", "--from-name", "laptop")
+		var result protocol.StageFleetResult
+		if staged.Code != 0 || json.Unmarshal([]byte(staged.Stdout), &result) != nil {
+			t.Fatalf("stage-fleet of %s: %+v", build, staged)
+		}
+		return result
+	}
+	running := bridge.Build{Version: info.Version, SourceFingerprint: info.Fingerprint, ProtocolVersion: info.Protocol}
+	if result := stage(running); result.Run != nil {
+		t.Fatalf("stage-fleet of the build the home runs opened run %s in %s, which no restart would finish", result.Run.ID, result.Run.Phase)
+	}
+	if run := updateStatusOf(t, home).Run; run != nil {
+		t.Fatalf("the home shows run %s after a stage-fleet of the build it runs", run.ID)
+	}
+
+	first := stage(bridge.Build{Version: "2.0.0", SourceFingerprint: "git:2.0.0", ProtocolVersion: info.Protocol}).Run
+	if first == nil || first.Phase != protocol.UpdatePhaseApplying {
+		t.Fatalf("stage-fleet of a new build: %+v", first)
+	}
+	again := stage(bridge.Build{Version: "2.0.0", SourceFingerprint: "git:2.0.0", ProtocolVersion: info.Protocol}).Run
+	if again == nil || again.ID != first.ID {
+		t.Fatalf("a second stage-fleet of the same build opened another run: %+v, first %s", again, first.ID)
+	}
+	next := stage(bridge.Build{Version: "3.0.0", SourceFingerprint: "git:3.0.0", ProtocolVersion: info.Protocol}).Run
+	if next == nil || next.ID == first.ID || next.Phase != protocol.UpdatePhaseApplying || !strings.Contains(next.TargetBuild, "3.0.0") {
+		t.Fatalf("stage-fleet of a newer build before the home switched: %+v, first %s", next, first.ID)
+	}
+	if shown := updateStatusOf(t, home).Run; shown == nil || shown.ID != next.ID {
+		t.Fatalf("the home shows %+v, not the run for the newer build %s", shown, next.ID)
 	}
 }

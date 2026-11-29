@@ -51,6 +51,7 @@ var CommandMeta = map[string]CommandMetadata{
 	protocol.CmdUpdateStatus:               commandMetadata(false, true),
 	protocol.CmdUpdateRequest:              commandMetadata(false, true),
 	protocol.CmdStartUpdate:                commandMetadata(false, true),
+	protocol.CmdStageFleet:                 commandMetadata(false, true),
 	protocol.CmdDeclineUpdate:              commandMetadata(false, true),
 	protocol.CmdResolveSessions:            commandMetadata(false, true),
 	protocol.CmdSessionReopen:              commandMetadata(false, true),

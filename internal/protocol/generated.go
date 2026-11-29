@@ -10268,6 +10268,9 @@ type Response struct {
 	// SettingsList corresponds to the JSON schema field "settings_list".
 	SettingsList *SettingsListResult `json:"settings_list,omitempty,omitzero"`
 
+	// StageFleetResult corresponds to the JSON schema field "stage_fleet_result".
+	StageFleetResult *StageFleetResult `json:"stage_fleet_result,omitempty,omitzero"`
+
 	// UpdateRequestResult corresponds to the JSON schema field
 	// "update_request_result".
 	UpdateRequestResult *UpdateRequestResult `json:"update_request_result,omitempty,omitzero"`
@@ -14485,6 +14488,31 @@ type SpawnSessionMessage struct {
 	YoloMode *bool `json:"yolo_mode,omitempty,omitzero"`
 }
 
+type StageFleetMessage struct {
+	// Build corresponds to the JSON schema field "build".
+	Build string `json:"build"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// FromMachine corresponds to the JSON schema field "from_machine".
+	FromMachine string `json:"from_machine"`
+
+	// FromName corresponds to the JSON schema field "from_name".
+	FromName string `json:"from_name"`
+
+	// WithoutOutposts corresponds to the JSON schema field "without_outposts".
+	WithoutOutposts []string `json:"without_outposts,omitempty,omitzero"`
+}
+
+type StageFleetResult struct {
+	// MissingPlatforms corresponds to the JSON schema field "missing_platforms".
+	MissingPlatforms []string `json:"missing_platforms,omitempty,omitzero"`
+
+	// Run corresponds to the JSON schema field "run".
+	Run *UpdateRun `json:"run,omitempty,omitzero"`
+}
+
 type StandbySessionMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -15577,11 +15605,6 @@ const UpdateFailureReasonNotBack UpdateFailureReason = "not_back"
 const UpdateFailureReasonRefused UpdateFailureReason = "refused"
 const UpdateFailureReasonUnreachable UpdateFailureReason = "unreachable"
 
-type UpdateFleetMessage struct {
-	// Cmd corresponds to the JSON schema field "cmd".
-	Cmd string `json:"cmd"`
-}
-
 type UpdateMachineRole string
 
 const UpdateMachineRoleAppMachine UpdateMachineRole = "app_machine"
@@ -15747,6 +15770,9 @@ type UpdateStatus struct {
 type UpdateStatusMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
+
+	// RunID corresponds to the JSON schema field "run_id".
+	RunID *string `json:"run_id,omitempty,omitzero"`
 }
 
 type Vent struct {

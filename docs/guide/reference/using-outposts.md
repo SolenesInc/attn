@@ -131,20 +131,36 @@ no **Re-pair**, and **Update** and **Connect in a terminal** refuse and say so.
 
 With the experimental setting `self_update_enabled` on, which the home decides
 like every feature switch, installing a new build on the machine that dials the
-home updates the home to that build. The machine does so once for each build you install, and only
-when the home still runs the build the two last shared. The machine sends the
-home's Linux `attn` and `attn-pty-host` over ssh, and the home switches to them
-and restarts. The home then updates the outposts it dials, in the same run, one
-attempt each. Running shells keep their processes.
+home updates the home and the home's outposts to that build. `make` and
+`make install` on the machine do it in this order:
 
-A machine built from source builds the home's binaries itself, so it needs the
-same Zig and Rust targets as a home built from source. It also sends the
-binaries each outpost of the home needs. When an outpost of the home needs a
-build for another platform and the machine that holds the source is away, the
-update of that outpost fails, names that machine and installs nothing.
+1. The machine sends the home's Linux `attn` and `attn-pty-host` over ssh,
+   with the binaries for each platform the home's outposts run, and asks the
+   home to stage the build on its outposts. Every machine still runs the old
+   build, and the home and its outposts hold the new one beside it.
+2. The home switches its binaries. Its daemon keeps running.
+3. The machine installs the build and restarts. At the machine's next dial the
+   home restarts on the build and switches its outposts, one attempt each.
 
-Once the home is back, the app shows the home's run in the banner and
-**Settings → Updates**: a row for the home, one for the machine and one for each
+Running shells keep their processes. With `self_update_enabled` off or no
+daemon running, `make install` installs the build on the machine alone.
+
+When ssh can't reach the home, the machine installs the build alone and the
+home's row says unreachable. The machine then updates the home and its
+outposts when the home answers again, the same way. It does so once for each
+build you install, and only when the home still runs the build the two last
+shared. A home on a build from before this staging updates without its
+outposts, which then wait for **Update outposts**.
+
+A machine built from source builds the binaries itself, so it needs the same
+Zig and Rust targets as a home built from source. While the home is away, it
+builds the platforms the home last reported. When the home later updates an
+outpost on a platform it has no build for and the machine that holds the
+source is away, the update of that outpost fails, names that machine and
+installs nothing.
+
+The app shows the run in the banner and **Settings → Updates** from the start
+of staging: a row for the home, one for the machine and one for each
 outpost, each with its own action. While the home refuses the machine's build,
 the app names both builds and offers the machine's update of the home with its
 action, in one band over the desk, or on **Can't reach** when the app has no

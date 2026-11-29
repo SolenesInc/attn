@@ -157,6 +157,23 @@ func (c *Client) PutCache(ctx context.Context, binaries outpostbuild.Binaries, b
 	return nil
 }
 
+// UnknownCommandExit is how attn exits for a command it does not know, as a home on a build before stage-fleet does.
+const UnknownCommandExit = 2
+
+// StageFleet runs attn update stage-fleet at the home: the home stages build on its outposts, or names the outpost
+// platforms its build cache lacks. It returns the command's JSON answer.
+func (c *Client) StageFleet(ctx context.Context, build bridge.Build, from Pusher, without []string) ([]byte, error) {
+	raw, err := json.Marshal(build)
+	if err != nil {
+		return nil, err
+	}
+	command := c.locate() + `exec "${target%/*}/attnd" update stage-fleet --build ` + shellWord(string(raw)) + ` --from-machine ` + shellWord(from.MachineID) + ` --from-name ` + shellWord(from.Name)
+	for _, outpost := range without {
+		command += ` --without ` + shellWord(outpost)
+	}
+	return c.Run(ctx, command)
+}
+
 // shellWord quotes value for the double-quoted context of a remote script, which holds no single quotes.
 func shellWord(value string) string {
 	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, `$`, `\$`, "`", "\\`").Replace(value) + `"`

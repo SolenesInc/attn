@@ -136,7 +136,6 @@ const (
 	HomeUpdateSwitched             = "home-update-switched"
 	HomeUpdateStaging              = "home-update-staging"
 	HomeUpdateStaged               = "home-update-staged"
-	FleetUpdateStarted             = "fleet-update-started"
 	HomeBridged                    = "home-bridged"
 	OutpostUpdateSwitched          = "outpost-update-switched"
 	UpdateRunFinished              = "update-run-finished"

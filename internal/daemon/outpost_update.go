@@ -253,17 +253,24 @@ func (d *Daemon) reconnectOutpostOnHomeBuild(ctx context.Context, row store.Mach
 	}
 }
 
-func (d *Daemon) outpostBinaries(ctx context.Context, build bridge.Build, platform string, phase func(string)) (outpostbuild.Binaries, error) {
+// heldOutpostBinaries are the binaries of build for platform that this machine already holds.
+func (d *Daemon) heldOutpostBinaries(build bridge.Build, platform string) (outpostbuild.Binaries, bool) {
 	if config.Instance() != "" || os.Getenv("ATTN_HARNESS_DATA_DIR") != "" {
 		attn := os.Getenv("ATTN_HARNESS_OUTPOST_BINARY")
 		if attn != "" {
-			return outpostbuild.Binaries{Attn: attn, Attnd: filepath.Join(filepath.Dir(attn), "attnd"), Host: os.Getenv("ATTN_HARNESS_OUTPOST_HOST_BINARY")}, nil
+			return outpostbuild.Binaries{Attn: attn, Attnd: filepath.Join(filepath.Dir(attn), "attnd"), Host: os.Getenv("ATTN_HARNESS_OUTPOST_HOST_BINARY")}, true
 		}
 	}
-	cache := filepath.Join(config.DataDir(), "outpost-builds")
-	if cached, ok := outpostbuild.Cached(cache, build, platform); ok {
-		return cached, nil
+	return outpostbuild.Cached(outpostBuildCache(), build, platform)
+}
+
+func outpostBuildCache() string { return filepath.Join(config.DataDir(), "outpost-builds") }
+
+func (d *Daemon) outpostBinaries(ctx context.Context, build bridge.Build, platform string, phase func(string)) (outpostbuild.Binaries, error) {
+	if held, ok := d.heldOutpostBinaries(build, platform); ok {
+		return held, nil
 	}
+	cache := outpostBuildCache()
 	if source, ok := outpostbuild.SourceOf(config.DataDir(), build); ok && source.MachineID != d.store.MachineID() {
 		return d.sourceBinaries(ctx, cache, source, platform, phase)
 	}

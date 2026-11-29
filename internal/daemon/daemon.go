@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"bufio"
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -2981,12 +2982,22 @@ func (d *Daemon) handleConnectionContext(ctx context.Context, conn net.Conn) {
 		if place.Locator == protocol.LocatorHome {
 			status := d.enrollmentStatus()
 			if !status.IsHome() {
-				if _, asksStatus := msg.(*protocol.UpdateStatusMessage); asksStatus && (d.answerUpdateStatusFromNotice(conn) || d.answerUpdateStatusAwayFromHome(ctx, conn)) {
+				asked, asksStatus := msg.(*protocol.UpdateStatusMessage)
+				if asksStatus && (d.answerOwnUpdateRun(ctx, conn, asked) || d.answerUpdateStatusFromNotice(conn) || d.answerUpdateStatusAwayFromHome(ctx, conn)) {
 					return
 				}
-				if err := d.router().Forward(ctx, data, forwardRequest{Caller: caller, CallerProfile: callerProfile}, bufferedSocket{Conn: conn, reader: reader}, conn); err != nil {
+				var answer bytes.Buffer
+				out := io.Writer(conn)
+				if asksStatus {
+					out = io.MultiWriter(conn, &answer)
+				}
+				if err := d.router().Forward(ctx, data, forwardRequest{Caller: caller, CallerProfile: callerProfile}, bufferedSocket{Conn: conn, reader: reader}, out); err != nil {
 					pausepoint.At(pausepoint.HomeForwardFailed)
 					d.sendForwardFailure(conn, cmd, err)
+					return
+				}
+				if asksStatus {
+					d.recordHeardFleet(answer.Bytes())
 				}
 				return
 			}
@@ -3066,6 +3077,8 @@ func (d *Daemon) handleConnectionContext(ctx context.Context, conn net.Conn) {
 		d.handleUpdateRequest(conn, msg.(*protocol.UpdateRequestMessage))
 	case protocol.CmdStartUpdate:
 		d.handleStartStagedUpdate(conn, msg.(*protocol.StartUpdateMessage))
+	case protocol.CmdStageFleet:
+		d.handleStageFleet(conn, msg.(*protocol.StageFleetMessage))
 	case protocol.CmdDeclineUpdate:
 		d.sendError(conn, "only the attn app can decline an update")
 	case protocol.CmdSessionReopen:

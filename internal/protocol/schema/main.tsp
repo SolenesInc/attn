@@ -835,9 +835,12 @@ model SessionListMessage {
 
 // Reports how attn was installed and whether an update is available. The home
 // answers, so on an outpost the reply is the home's, naming the outpost.
+// run_id names the run the caller follows: a machine that dials its home
+// answers that run from itself, since the home holds only its own runs.
 @extension("x-on", #{ home: true })
 model UpdateStatusMessage {
   cmd: "update_status";
+  run_id?: string;
 }
 
 model UpdateStatus {
@@ -929,12 +932,25 @@ model UpdateOutpostProgress {
   action?: string;
 }
 
-// The app machine asks its home, now on the app machine's build, to bring its
-// outposts to that build in the same run. The run gets a row for the home and
-// for the app machine.
-@extension("x-on", #{ home: true })
-model UpdateFleetMessage {
-  cmd: "update_fleet";
+// An app machine that pushes its build to its home has the home stage that
+// build on each of its ssh outposts, over ssh with attn update stage-fleet.
+// build is the build's JSON. When the home's outpost build cache lacks a
+// platform its outposts run, nothing is staged and the answer names the
+// platforms, which the app machine sends and then asks again. Otherwise the
+// home opens a fleet run, stages the outposts but those in without_outposts,
+// and switches them once it starts on the build.
+@extension("x-on", #{ here: true })
+model StageFleetMessage {
+  cmd: "stage_fleet";
+  build: string;
+  from_machine: string;
+  from_name: string;
+  without_outposts?: string[];
+}
+
+model StageFleetResult {
+  run?: UpdateRun;
+  missing_platforms?: string[];
 }
 
 // The home asks the machine that holds its build's source to put that build's
@@ -8196,6 +8212,7 @@ model Response {
   update_status?: UpdateStatus;
   update_request_result?: UpdateRequestResult;
   update_run?: UpdateRun;
+  stage_fleet_result?: StageFleetResult;
   session_reopen_result?: SessionReopenResult;
   codex_status_result?: CodexStatusResult;
   quick_capture_result?: QuickCaptureResult;

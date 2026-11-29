@@ -164,6 +164,10 @@ func (d *Daemon) startOutpostDial(row store.Machine) {
 }
 
 func (d *Daemon) fleetPlatforms() []string {
+	return append([]string{runtime.GOOS + "/" + runtime.GOARCH}, d.outpostPlatforms()...)
+}
+
+func (d *Daemon) outpostPlatforms() []string {
 	r := &d.outposts
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -174,7 +178,18 @@ func (d *Daemon) fleetPlatforms() []string {
 		}
 	}
 	slices.Sort(outposts)
-	return append([]string{runtime.GOOS + "/" + runtime.GOARCH}, outposts...)
+	return outposts
+}
+
+// missingOutpostPlatforms are the platforms of this home's outposts whose binaries of build it does not hold.
+func (d *Daemon) missingOutpostPlatforms(build bridge.Build) []string {
+	var missing []string
+	for _, platform := range d.outpostPlatforms() {
+		if _, ok := d.heldOutpostBinaries(build, platform); !ok {
+			missing = append(missing, platform)
+		}
+	}
+	return missing
 }
 
 func (d *Daemon) noteOutpostPlatform(id, platform string) {

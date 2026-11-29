@@ -121,6 +121,10 @@ func (d *Daemon) stageOutpost(ctx context.Context, run store.UpdateRun, row stor
 	return build, nil, nil
 }
 
+func isOutpostRow(row store.UpdateRunOutpost) bool {
+	return row.Role == "" || row.Role == store.UpdateRoleOutpost
+}
+
 func probedBuild(probe outpostssh.Probe) string {
 	if probe.Build == nil {
 		return ""
@@ -144,7 +148,7 @@ func (d *Daemon) sendOutpostNotices(ctx context.Context, run store.UpdateRun, ta
 		return
 	}
 	for _, outpost := range latest.Outposts {
-		if outpost.State != store.UpdateOutpostStaged {
+		if !isOutpostRow(outpost) || outpost.State != store.UpdateOutpostStaged {
 			continue
 		}
 		notice, cancel := context.WithTimeout(ctx, homeUpdateNoticeTimeout)
@@ -207,7 +211,7 @@ func (d *Daemon) switchOutposts(run store.UpdateRun) string {
 	}
 	var wait sync.WaitGroup
 	for _, outpost := range latest.Outposts {
-		if outpost.State != store.UpdateOutpostStaged && outpost.State != store.UpdateOutpostSwitching {
+		if !isOutpostRow(outpost) || outpost.State != store.UpdateOutpostStaged && outpost.State != store.UpdateOutpostSwitching {
 			continue
 		}
 		row, err := d.machineByID(outpost.ID)
@@ -236,6 +240,7 @@ func (d *Daemon) switchOutposts(run store.UpdateRun) string {
 	var skipped, failed, notBack []string
 	for _, outpost := range final.Outposts {
 		switch {
+		case !isOutpostRow(outpost):
 		case outpost.State == store.UpdateOutpostSkipped:
 			skipped = append(skipped, outpost.Name)
 		case outpost.State == store.UpdateOutpostFailed && outpost.Reason == string(protocol.UpdateFailureReasonNotBack):

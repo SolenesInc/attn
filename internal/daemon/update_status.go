@@ -116,6 +116,16 @@ func (d *Daemon) addUpdateSettings(settings map[string]any) {
 }
 
 func (d *Daemon) handleUpdateStatus(ctx context.Context, conn net.Conn) {
+	d.answerUpdateStatus(conn, func(status *protocol.UpdateStatus) {
+		if origin, remote := OriginOf(ctx); remote {
+			status.HomeKind = protocol.Ptr(status.Kind)
+			status.Kind = string(selfupdate.Outpost)
+			status.Outpost = protocol.Ptr(origin.Name)
+		}
+	})
+}
+
+func (d *Daemon) answerUpdateStatus(conn net.Conn, as func(*protocol.UpdateStatus)) {
 	if !d.on(setting.SelfUpdateEnabled) {
 		d.sendError(conn, setting.SelfUpdateEnabled.Refusal().Error())
 		return
@@ -123,10 +133,6 @@ func (d *Daemon) handleUpdateStatus(ctx context.Context, conn net.Conn) {
 	status := d.updateStatus()
 	status.Run = d.latestUpdateRunForApp()
 	status.FleetPlatforms = d.fleetPlatforms()
-	if origin, remote := OriginOf(ctx); remote {
-		status.HomeKind = protocol.Ptr(status.Kind)
-		status.Kind = string(selfupdate.Outpost)
-		status.Outpost = protocol.Ptr(origin.Name)
-	}
+	as(&status)
 	_ = json.NewEncoder(conn).Encode(protocol.Response{Ok: true, UpdateStatus: &status})
 }

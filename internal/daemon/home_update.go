@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -9,6 +10,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -181,7 +183,6 @@ func (d *Daemon) homeRefusedByBuild(destination string, home bridge.Identity, re
 	updates := d.on(setting.SelfUpdateEnabled)
 	switch {
 	case shared && record.Build == home.Build && record.Build != self && updates:
-		d.forgetSharedBuild()
 		if _, err := d.startHomeUpdate(destination, d.homeRow(home)); err != nil {
 			d.logf("update home %s: %v", home.Name, err)
 		}
@@ -322,7 +323,6 @@ func (d *Daemon) startManualHomeUpdate() (*store.UpdateRun, error) {
 	} else {
 		return nil, protocol.Refuse(protocol.RefusalWrongState, "this machine is not refused by its home's build, so there is nothing to push; outposts update from the home")
 	}
-	d.forgetSharedBuild()
 	return d.startHomeUpdate(status.Dial, home)
 }
 
@@ -353,6 +353,7 @@ func (d *Daemon) startHomeUpdate(destination string, homeRow store.UpdateRunOutp
 	if run := d.latestUpdateRun(); run != nil && run.Open() {
 		return run, nil
 	}
+	d.forgetSharedBuild()
 	run, err := d.createUpdateRun(installKindHome)
 	if err != nil {
 		return nil, err
@@ -382,13 +383,13 @@ func (d *Daemon) runHomeUpdate(run store.UpdateRun, destination string, row stor
 		row.State, row.Detail = store.UpdateOutpostStaging, detail
 		d.setUpdateRow(run, row)
 	}
-	remote, binaries, err := d.stageHome(staging, destination, step)
+	home, err := d.stageHomeAndFleet(staging, destination, d.bridgeIdentity().Build, nil, step)
 	if err == nil {
 		pausepoint.At(pausepoint.HomeUpdateStaged)
 		d.setUpdatePhase(run, protocol.UpdatePhaseApplying)
 		row.State, row.Detail = store.UpdateOutpostSwitching, ""
 		d.setUpdateRow(run, row)
-		err = d.switchHome(ctx, remote, binaries)
+		err = d.switchHome(ctx, home)
 	}
 	if err != nil {
 		d.logf("update run %s: home %s failed (%s): %v", run.ID, row.Name, reasonOf(err), err)
@@ -404,59 +405,123 @@ func (d *Daemon) runHomeUpdate(run store.UpdateRun, destination string, row stor
 	d.logf("update run %s: home %s is back on %s", run.ID, row.Name, d.bridgeIdentity().Build)
 	row.State, row.Detail, row.Build = store.UpdateOutpostDone, "", d.bridgeIdentity().Build.String()
 	d.setUpdateRow(run, row)
-	d.setUpdatePhase(run, protocol.UpdatePhaseOutposts)
-	summary := "attn is now running " + row.Build + " on " + row.Name + "."
-	if fleet, err := Call[protocol.UpdateRun](ctx, d.router(), protocol.UpdateFleetMessage{Cmd: protocol.CmdUpdateFleet}); err != nil {
-		summary += " Its outposts were not updated: " + err.Error()
-	} else {
-		summary += " Its outposts update in run " + fleet.ID + "."
-	}
-	d.finishUpdateRun(run, protocol.UpdatePhaseDone, summary)
+	d.finishUpdateRun(run, protocol.UpdatePhaseDone, "attn is now running "+row.Build+" on "+row.Name+". Its outposts switch to it in the home's run.")
 }
 
-// stageHome sends this machine's build to its home and has the home check it. Nothing on the home changes.
-func (d *Daemon) stageHome(ctx context.Context, destination string, step func(string)) (*outpostssh.Client, outpostbuild.Binaries, error) {
+// stagedHome is a home that holds a build this machine sent it, with the home's outposts staged for that build too.
+type stagedHome struct {
+	remote   *outpostssh.Client
+	binaries outpostbuild.Binaries
+	build    bridge.Build
+}
+
+// stageHomeAndFleet stages build on the home at destination, then has the home stage it on its outposts. Nothing
+// switches.
+func (d *Daemon) stageHomeAndFleet(ctx context.Context, destination string, build bridge.Build, without []string, step func(string)) (stagedHome, error) {
 	remote := d.homeSSH(destination)
 	if err := remote.EnsureMaster(ctx); err != nil {
-		return nil, outpostbuild.Binaries{}, fault(string(protocol.UpdateFailureReasonUnreachable), err)
+		return stagedHome{}, fault(string(protocol.UpdateFailureReasonUnreachable), err)
 	}
 	probe, err := remote.Probe(ctx)
 	if err != nil {
-		return nil, outpostbuild.Binaries{}, sshFault(err)
+		return stagedHome{}, sshFault(err)
 	}
 	status := d.enrollmentStatus()
 	if !probe.Enrollment.IsHome() || probe.Enrollment.HomeID != status.HomeID {
-		return nil, outpostbuild.Binaries{}, fault(string(protocol.UpdateFailureReasonRefused), fmt.Errorf("%s is not the home of this machine (%s); it reports %s", destination, status.HomeID, probe.Enrollment.Describe()))
+		return stagedHome{}, fault(string(protocol.UpdateFailureReasonRefused), fmt.Errorf("%s is not the home of this machine (%s); it reports %s", destination, status.HomeID, probe.Enrollment.Describe()))
 	}
-	self := d.bridgeIdentity().Build
-	binaries, err := d.outpostBinaries(ctx, self, probe.Platform, step)
+	binaries, err := d.outpostBinaries(ctx, build, probe.Platform, step)
 	if err != nil {
-		return nil, outpostbuild.Binaries{}, fault(string(protocol.UpdateFailureReasonNoBuild), err)
+		return stagedHome{}, fault(string(protocol.UpdateFailureReasonNoBuild), err)
 	}
-	if err := remote.Stage(ctx, binaries, self, step); err != nil {
-		return nil, outpostbuild.Binaries{}, sshFault(err)
+	if err := remote.Stage(ctx, binaries, build, step); err != nil {
+		return stagedHome{}, sshFault(err)
 	}
-	return remote, binaries, nil
+	step("staging its outposts")
+	if err := d.stageFleetAtHome(ctx, remote, build, without, step); err != nil {
+		return stagedHome{}, err
+	}
+	return stagedHome{remote: remote, binaries: binaries, build: build}, nil
 }
 
-// switchHome installs the staged build on the home and redials it. The home restarts on the new build when the
-// dial runs the new attn, and its terminals live on in the shared PTY host.
-func (d *Daemon) switchHome(ctx context.Context, remote *outpostssh.Client, binaries outpostbuild.Binaries) error {
-	self := d.bridgeIdentity()
-	bridged := d.homeBridgedSignal()
-	if conn := d.homeBridge(); conn != nil && conn.Peer().Build == self.Build {
-		return nil
+// stageFleetAtHome has the home stage build on its outposts. The home never connects to this machine, so it answers
+// each outpost platform its build cache lacks, and this machine sends that platform and asks again. A home whose attn
+// predates stage-fleet stages nothing, and its outposts take Update outposts at the home once it switched.
+func (d *Daemon) stageFleetAtHome(ctx context.Context, remote *outpostssh.Client, build bridge.Build, without []string, step func(string)) error {
+	from := outpostssh.Pusher{MachineID: d.store.MachineID(), Name: d.bridgeIdentity().Name}
+	var sent []string
+	for {
+		answer, err := remote.StageFleet(ctx, build, from, without)
+		var refused *outpostssh.Error
+		if errors.As(err, &refused) && refused.ExitCode == outpostssh.UnknownCommandExit {
+			d.logf("update to %s: the home's attn predates stage-fleet, so its outposts stay on their build until Update outposts at the home", build)
+			return nil
+		}
+		if err != nil {
+			return sshFault(err)
+		}
+		var result protocol.StageFleetResult
+		if err := json.Unmarshal(answer, &result); err != nil {
+			return fault(string(protocol.UpdateFailureReasonRefused), fmt.Errorf("the home answered the request to stage its outposts with %q: %w", answer, err))
+		}
+		if len(result.MissingPlatforms) == 0 {
+			return nil
+		}
+		for _, platform := range result.MissingPlatforms {
+			if slices.Contains(sent, platform) {
+				return fault(string(protocol.UpdateFailureReasonRefused), fmt.Errorf("the home still lacks the %s binaries this machine sent it", platform))
+			}
+			step("sending its outposts' " + platform + " binaries")
+			binaries, err := d.outpostBinaries(ctx, build, platform, step)
+			if err != nil {
+				return fault(string(protocol.UpdateFailureReasonNoBuild), err)
+			}
+			if err := remote.PutCache(ctx, binaries, build, platform); err != nil {
+				return sshFault(err)
+			}
+			sent = append(sent, platform)
+		}
 	}
-	if err := remote.Switch(ctx, binaries, self.Build, true, &outpostssh.Pusher{MachineID: d.store.MachineID(), Name: self.Name}); err != nil {
+}
+
+// switchHomeBinaries makes the staged build the home's installed one. The home's daemon keeps running until this
+// machine's next dial runs the new attn, which restarts it.
+func (d *Daemon) switchHomeBinaries(ctx context.Context, home stagedHome) error {
+	if err := home.remote.Switch(ctx, home.binaries, home.build, true, &outpostssh.Pusher{MachineID: d.store.MachineID(), Name: d.bridgeIdentity().Name}); err != nil {
 		return sshFault(err)
 	}
 	pausepoint.At(pausepoint.HomeUpdateSwitched)
+	return nil
+}
+
+// switchHome switches the home to this machine's build and redials it. The home restarts on the new build when the
+// dial runs the new attn, and its terminals live on in the shared PTY host.
+func (d *Daemon) switchHome(ctx context.Context, home stagedHome) error {
+	if conn := d.homeBridge(); conn != nil && conn.Peer().Build == d.bridgeIdentity().Build {
+		return nil
+	}
+	if err := d.switchHomeBinaries(ctx, home); err != nil {
+		return err
+	}
+	d.kickHomeDial()
+	return d.awaitHomeOnThisBuild(ctx)
+}
+
+func (d *Daemon) kickHomeDial() {
 	r := &d.outpost
 	r.mu.Lock()
 	dial := r.dial
 	r.mu.Unlock()
 	if dial != nil {
 		dial.kick()
+	}
+}
+
+func (d *Daemon) awaitHomeOnThisBuild(ctx context.Context) error {
+	self := d.bridgeIdentity().Build
+	bridged := d.homeBridgedSignal()
+	if conn := d.homeBridge(); conn != nil && conn.Peer().Build == self {
+		return nil
 	}
 	wait := stepclock.NewTimer(HomeRejoinTimer, rejoinOnNewBuild)
 	defer wait.Stop()
@@ -466,58 +531,188 @@ func (d *Daemon) switchHome(ctx context.Context, remote *outpostssh.Client, bina
 	case <-ctx.Done():
 		return ctx.Err()
 	case <-wait.C():
-		return fault(string(protocol.UpdateFailureReasonNotBack), fmt.Errorf("switched to %s and did not connect on it within %s", self.Build, rejoinOnNewBuild))
+		return fault(string(protocol.UpdateFailureReasonNotBack), fmt.Errorf("switched to %s and did not connect on it within %s", self, rejoinOnNewBuild))
 	}
 }
 
+// stageHomeForRun stages run's build on this machine's home and its outposts before this machine installs it. A home
+// that cannot be reached is skipped: this machine installs alone and updates the home when the home refuses its build.
+func (d *Daemon) stageHomeForRun(ctx context.Context, run store.UpdateRun, build bridge.Build, without []string) (*stagedHome, store.UpdateRunOutpost, error) {
+	row := d.knownHomeRow()
+	if row.Build == build.String() {
+		row.State, row.Detail = store.UpdateOutpostDone, "already runs this build"
+		d.setUpdateRow(run, row)
+		return nil, row, nil
+	}
+	step := func(detail string) {
+		row.State, row.Detail = store.UpdateOutpostStaging, detail
+		d.setUpdateRow(run, row)
+	}
+	step("connecting")
+	home, err := d.stageHomeAndFleet(ctx, d.enrollmentStatus().Dial, build, without, step)
+	switch {
+	case err != nil && reasonOf(err) == string(protocol.UpdateFailureReasonUnreachable):
+		row.State, row.Reason, row.Action = store.UpdateOutpostSkipped, reasonOf(err), ""
+		row.Detail = "Unreachable: " + err.Error() + "; this machine updates it once it answers"
+		d.setUpdateRow(run, row)
+		return nil, row, nil
+	case err != nil:
+		d.setUpdateRow(run, failedRow(row, err))
+		return nil, row, err
+	}
+	row.State, row.Detail = store.UpdateOutpostStaged, ""
+	d.setUpdateRow(run, row)
+	return &home, row, nil
+}
+
+func (d *Daemon) knownHomeRow() store.UpdateRunOutpost {
+	if conn := d.homeBridge(); conn != nil {
+		return d.homeRow(conn.Peer())
+	}
+	r := &d.outpost
+	r.mu.Lock()
+	refusedBy := r.refusedBy
+	r.mu.Unlock()
+	if refusedBy != nil {
+		return d.homeRow(*refusedBy)
+	}
+	status := d.enrollmentStatus()
+	return store.UpdateRunOutpost{ID: status.HomeID, Name: status.Dial, Role: store.UpdateRoleHome}
+}
+
+func (d *Daemon) dialsHome() bool {
+	status := d.enrollmentStatus()
+	return status.IsOutpost() && status.Dial != ""
+}
+
 // answerUpdateStatusAwayFromHome answers attn update status on an app machine whose bridge to its home is down,
-// from this machine's own run: the home cannot answer, and this machine's run holds its row and the home's.
-func (d *Daemon) answerUpdateStatusAwayFromHome(ctx context.Context, conn net.Conn) bool {
+// from this machine's own run: the home cannot answer, and this machine's run holds its row and the home's. The
+// fleet is the one the home last answered, so make still builds for it.
+func (d *Daemon) answerUpdateStatusAwayFromHome(_ context.Context, conn net.Conn) bool {
 	state, _, _ := d.outpostSettings()
 	if d.enrollmentStatus().Dial == "" || state == "bridged" {
+		return false
+	}
+	heard, ok := d.readHeardFleet()
+	d.answerUpdateStatus(conn, func(status *protocol.UpdateStatus) {
+		if ok {
+			status.Kind, status.HomeKind, status.Outpost, status.FleetPlatforms = string(selfupdate.Outpost), protocol.Ptr(heard.HomeKind), protocol.Ptr(heard.Outpost), heard.Platforms
+		}
+	})
+	return true
+}
+
+// answerOwnUpdateRun answers attn update status that follows a run of this machine that dials its home: the home
+// holds only its own runs.
+func (d *Daemon) answerOwnUpdateRun(ctx context.Context, conn net.Conn, msg *protocol.UpdateStatusMessage) bool {
+	run := d.latestUpdateRun()
+	if msg.RunID == nil || run == nil || run.ID != *msg.RunID {
 		return false
 	}
 	d.handleUpdateStatus(ctx, conn)
 	return true
 }
 
-// updateFleet runs at the home once an app machine has brought it to the app machine's build: it brings the
-// outposts to that build in the same run, one attempt each.
-func (d *Daemon) updateFleet(ctx context.Context, _ protocol.UpdateFleetMessage) (protocol.UpdateRun, error) {
-	origin, remote := OriginOf(ctx)
-	if !remote || !d.isOutpostConn(origin.Host, origin.bridge) {
-		return protocol.UpdateRun{}, errors.New("update_fleet comes from an app machine over its bridge")
+// heardFleet is what this app machine's home last answered about its fleet, for make while the home is away.
+type heardFleet struct {
+	HomeKind  string   `json:"home_kind"`
+	Outpost   string   `json:"outpost"`
+	Platforms []string `json:"platforms"`
+}
+
+func (d *Daemon) heardFleetPath() string { return filepath.Join(d.dataRoot, "home-fleet.json") }
+
+func (d *Daemon) readHeardFleet() (heardFleet, bool) {
+	data, err := os.ReadFile(d.heardFleetPath())
+	if err != nil {
+		return heardFleet{}, false
+	}
+	var heard heardFleet
+	return heard, json.Unmarshal(data, &heard) == nil && len(heard.Platforms) > 0
+}
+
+// recordHeardFleet keeps the fleet from the home's answer to attn update status.
+func (d *Daemon) recordHeardFleet(answer []byte) {
+	var response protocol.Response
+	if json.Unmarshal(answer, &response) != nil || response.UpdateStatus == nil || len(response.UpdateStatus.FleetPlatforms) == 0 {
+		return
+	}
+	status := response.UpdateStatus
+	heard := heardFleet{HomeKind: protocol.Deref(status.HomeKind), Outpost: protocol.Deref(status.Outpost), Platforms: status.FleetPlatforms}
+	data, err := json.Marshal(heard)
+	if err != nil {
+		return
+	}
+	if current, err := os.ReadFile(d.heardFleetPath()); err == nil && bytes.Equal(current, data) {
+		return
+	}
+	err = os.WriteFile(d.heardFleetPath()+".tmp", data, 0o600)
+	if err == nil {
+		err = os.Rename(d.heardFleetPath()+".tmp", d.heardFleetPath())
+	}
+	if err != nil {
+		d.logf("record the fleet the home answered: %v", err)
+	}
+}
+
+// handleStageFleet answers attn update stage-fleet, which an app machine runs at this home over ssh.
+func (d *Daemon) handleStageFleet(conn net.Conn, msg *protocol.StageFleetMessage) {
+	result, err := d.stageFleet(*msg)
+	if err != nil {
+		d.sendError(conn, err.Error())
+		return
+	}
+	_ = json.NewEncoder(conn).Encode(protocol.Response{Ok: true, StageFleetResult: &result})
+}
+
+// stageFleet runs at the home for the app machine that pushes build to it: the outposts stage build while this home
+// runs its own, and reconcileUpdateRun switches them once the app machine's dial restarts this home on build.
+func (d *Daemon) stageFleet(msg protocol.StageFleetMessage) (protocol.StageFleetResult, error) {
+	var target bridge.Build
+	if err := json.Unmarshal([]byte(msg.Build), &target); err != nil {
+		return protocol.StageFleetResult{}, fmt.Errorf("build: %w", err)
+	}
+	if target == d.bridgeIdentity().Build {
+		return protocol.StageFleetResult{}, nil
+	}
+	if missing := d.missingOutpostPlatforms(target); len(missing) > 0 {
+		return protocol.StageFleetResult{MissingPlatforms: missing}, nil
+	}
+	if latest := d.latestUpdateRun(); latest != nil && latest.Open() {
+		switch {
+		case latest.InstallKind != installKindFleet:
+			return protocol.StageFleetResult{}, fmt.Errorf("an update of this home is under way (run %s)", latest.ID)
+		case latest.TargetBuild != target.String():
+			d.finishUpdateRun(*latest, protocol.UpdatePhaseFailed, fmt.Sprintf("%s pushed build %s before this home switched to %s", msg.FromName, target, latest.TargetBuild))
+		case latest.Phase == string(protocol.UpdatePhaseApplying):
+			return protocol.StageFleetResult{Run: updateRunToProtocol(latest)}, nil
+		default:
+			return protocol.StageFleetResult{}, fmt.Errorf("the outposts are still staging for %s in run %s", msg.FromName, latest.ID)
+		}
 	}
 	d.updateRuns.mu.Lock()
-	if latest := d.latestUpdateRun(); latest != nil && latest.Open() {
-		d.updateRuns.mu.Unlock()
-		return *updateRunToProtocol(latest), nil
-	}
 	run, err := d.createUpdateRun(installKindFleet)
+	if err == nil {
+		run.TargetBuild = target.String()
+		err = d.store.SetUpdateRunTarget(run.ID, run.TargetBuild)
+	}
+	d.updateRuns.mu.Unlock()
 	if err != nil {
-		d.updateRuns.mu.Unlock()
-		return protocol.UpdateRun{}, err
+		return protocol.StageFleetResult{}, err
 	}
 	self := d.bridgeIdentity()
-	run.TargetBuild = self.Build.String()
-	if err := d.store.SetUpdateRunTarget(run.ID, run.TargetBuild); err != nil {
-		d.updateRuns.mu.Unlock()
-		return protocol.UpdateRun{}, err
+	d.setUpdateRow(run, store.UpdateRunOutpost{ID: d.store.MachineID(), Name: self.Name, Role: store.UpdateRoleHome, State: store.UpdateOutpostStaged, Build: self.Build.String(), Detail: "staged by " + msg.FromName + "; it restarts on the build at that machine's next dial"})
+	d.setUpdateRow(run, store.UpdateRunOutpost{ID: msg.FromMachine, Name: msg.FromName, Role: store.UpdateRoleAppMachine, State: store.UpdateOutpostStaged})
+	d.setUpdatePhase(run, protocol.UpdatePhaseStaging)
+	staging, cancel := context.WithTimeout(d.life.Context(), selfupdate.BuildTimeoutFromEnv())
+	defer cancel()
+	if failed := d.stageOutposts(staging, run, target, msg.WithoutOutposts, msg.FromMachine); len(failed) > 0 {
+		cause := "could not stage " + strings.Join(failed, "; ") + ". Nothing switched"
+		d.failUpdateRun(run, cause)
+		return protocol.StageFleetResult{}, errors.New(cause)
 	}
-	d.setUpdateRow(run, store.UpdateRunOutpost{ID: d.store.MachineID(), Name: self.Name, Role: store.UpdateRoleHome, State: store.UpdateOutpostDone, Build: run.TargetBuild, Detail: "updated from " + origin.Name})
-	d.setUpdateRow(run, store.UpdateRunOutpost{ID: origin.Host, Name: origin.Name, Role: store.UpdateRoleAppMachine, State: store.UpdateOutpostDone, Build: run.TargetBuild})
-	d.updateRuns.mu.Unlock()
-	d.life.Go("updateFleet", func() {
-		pausepoint.At(pausepoint.FleetUpdateStarted)
-		staging, cancel := context.WithTimeout(d.life.Context(), selfupdate.BuildTimeoutFromEnv())
-		defer cancel()
-		d.setUpdatePhase(run, protocol.UpdatePhaseStaging)
-		d.stageOutposts(staging, run, self.Build, nil, origin.Host)
-		d.setUpdatePhase(run, protocol.UpdatePhaseOutposts)
-		summary := d.switchOutposts(run)
-		d.finishUpdateRun(run, protocol.UpdatePhaseDone, "attn is now running "+run.TargetBuild+" on "+self.Name+"."+summary)
-	})
-	return *updateRunToProtocol(d.latestUpdateRun()), nil
+	d.setUpdatePhase(run, protocol.UpdatePhaseApplying)
+	return protocol.StageFleetResult{Run: updateRunToProtocol(d.latestUpdateRun())}, nil
 }
 
 // supplyOutpostBuild runs on the app machine that holds its build's source: it sends the build's binaries for an

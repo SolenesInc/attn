@@ -240,10 +240,7 @@ func (d *Daemon) startUpdate(without []string, stagedDir string) (*store.UpdateR
 	if !d.on(setting.SelfUpdateEnabled) {
 		return nil, setting.SelfUpdateEnabled.Refusal()
 	}
-	if status := d.enrollmentStatus(); status.IsOutpost() && status.Dial != "" {
-		if stagedDir != "" {
-			return nil, errors.New("this machine dials its home, so it installs a staged tree itself and then updates the home")
-		}
+	if d.dialsHome() && stagedDir == "" {
 		return d.startManualHomeUpdate()
 	}
 	d.updateRuns.mu.Lock()
@@ -279,9 +276,15 @@ func (d *Daemon) startUpdate(without []string, stagedDir string) (*store.UpdateR
 }
 
 // stagedPlan refuses a tree whose daemon is the build this daemon is, as after a change to the app alone: its
-// outposts have nothing to stage, and make installs the tree itself.
+// outposts have nothing to stage, and make installs the tree itself. A machine that dials its home installs its own
+// tree as the install it is.
 func (d *Daemon) stagedPlan(stagedDir string) (selfupdate.Plan, error) {
-	plan, err := selfupdate.NewStagedPlan(d.install(), stagedDir)
+	install := d.install()
+	if d.dialsHome() {
+		install.Facts.Enrolled = false
+		install = selfupdate.Detect(install.Facts)
+	}
+	plan, err := selfupdate.NewStagedPlan(install, stagedDir)
 	if err != nil {
 		return plan, err
 	}
@@ -441,10 +444,21 @@ func (d *Daemon) runUpdate(run store.UpdateRun, plan selfupdate.Plan, without []
 	limit := selfupdate.BuildTimeoutFromEnv()
 	staging, cancelStaging := context.WithTimeout(ctx, limit)
 	defer cancelStaging()
-	if failed := d.stageOutposts(staging, run, target, without, ""); len(failed) > 0 {
+	var home *stagedHome
+	var homeRow store.UpdateRunOutpost
+	var failed []string
+	if d.dialsHome() {
+		var err error
+		if home, homeRow, err = d.stageHomeForRun(staging, run, target, without); err != nil {
+			failed = []string{homeRow.Name + ": " + err.Error()}
+		}
+	} else {
+		failed = d.stageOutposts(staging, run, target, without, "")
+	}
+	if len(failed) > 0 {
 		cause := "could not stage " + strings.Join(failed, "; ") + ". attn did not restart"
 		if errors.Is(staging.Err(), context.DeadlineExceeded) {
-			cause = fmt.Sprintf("staging outposts did not finish within its %s limit (%s). attn did not restart", limit, selfupdate.BuildTimeoutEnv)
+			cause = fmt.Sprintf("staging did not finish within its %s limit (%s). attn did not restart", limit, selfupdate.BuildTimeoutEnv)
 		}
 		d.failUpdateRun(run, cause)
 		return
@@ -452,6 +466,15 @@ func (d *Daemon) runUpdate(run store.UpdateRun, plan selfupdate.Plan, without []
 	pausepoint.At(pausepoint.UpdateOutpostsStaged)
 	d.noticeOutposts(ctx, run, target)
 	d.setUpdatePhase(run, protocol.UpdatePhaseApplying)
+	if home != nil {
+		homeRow.State, homeRow.Detail = store.UpdateOutpostSwitching, "restarts on the build at this machine's next dial"
+		d.setUpdateRow(run, homeRow)
+		if err := d.switchHomeBinaries(ctx, *home); err != nil {
+			d.setUpdateRow(run, failedRow(homeRow, err))
+			d.failUpdateRun(run, fmt.Sprintf("could not switch %s: %v. attn did not restart", homeRow.Name, err))
+			return
+		}
+	}
 	if err := d.startUpdateHelper(run, plan, env, log); err != nil {
 		d.failUpdateRun(run, err.Error())
 	}
@@ -523,10 +546,14 @@ func (d *Daemon) startUpdateHelper(run store.UpdateRun, plan selfupdate.Plan, en
 }
 
 // failRunOfOtherMachines fails a home or fleet run that a restart cut, before a bridge can join it: its work
-// belongs to a machine on the other end, which starts it again.
+// belongs to a machine on the other end, which starts it again. A fleet run whose build this daemon now is has
+// reached its switch, and reconcileUpdateRun finishes it.
 func (d *Daemon) failRunOfOtherMachines() {
 	run := d.latestUpdateRun()
 	if run == nil || !run.Open() || (run.InstallKind != installKindHome && run.InstallKind != installKindFleet) {
+		return
+	}
+	if run.InstallKind == installKindFleet && run.TargetBuild == d.bridgeIdentity().Build.String() {
 		return
 	}
 	interrupted := fault(string(protocol.UpdateFailureReasonInterrupted), errors.New("attn on this machine restarted before the update finished"))
@@ -566,6 +593,40 @@ func (d *Daemon) reconcileUpdateRun() {
 	}
 	d.setUpdatePhase(*run, protocol.UpdatePhaseHomeRestarted)
 	d.setUpdatePhase(*run, protocol.UpdatePhaseOutposts)
-	summary := d.switchOutposts(*run)
+	summary := d.settleMachineRows(*run) + d.switchOutposts(*run)
 	d.finishUpdateRun(*run, protocol.UpdatePhaseDone, "attn is now running "+running+"."+summary)
+	d.kickHomeDial()
+}
+
+// settleMachineRows ends the home and app machine rows of a run this daemon's build reached: a staged one switched
+// with this restart, and a home switched for this machine's build is done once it connects on it. A skipped home
+// refuses this machine's build at the next dial, which starts its update.
+func (d *Daemon) settleMachineRows(run store.UpdateRun) string {
+	running := d.bridgeIdentity().Build.String()
+	var summary strings.Builder
+	for _, row := range run.Outposts {
+		if row.Role != store.UpdateRoleHome && row.Role != store.UpdateRoleAppMachine {
+			continue
+		}
+		switch row.State {
+		case store.UpdateOutpostStaged:
+			row.State, row.Detail, row.Build = store.UpdateOutpostDone, "", running
+		case store.UpdateOutpostSwitching:
+			if err := d.awaitHomeOnThisBuild(d.life.Context()); err != nil {
+				row.Build = running
+				row = failedRow(row, err)
+				summary.WriteString(" " + row.Name + " switched and did not connect again: " + err.Error() + ".")
+			} else {
+				row.State, row.Detail, row.Build = store.UpdateOutpostDone, "", running
+				summary.WriteString(" " + row.Name + " runs it too.")
+			}
+		case store.UpdateOutpostSkipped:
+			summary.WriteString(" " + row.Name + " was unreachable; this machine updates it once it answers.")
+			continue
+		default:
+			continue
+		}
+		d.setUpdateRow(run, row)
+	}
+	return summary.String()
 }

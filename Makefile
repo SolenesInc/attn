@@ -359,7 +359,8 @@ FLEET_PLATFORMS = $(if $(INSTANCE),env $(INSTANCE_DAEMON_UNSET) ATTN_INSTANCE="$
 
 # The INSTANCE's daemon installs the staged tree the way the app's Update does:
 # it stages each outpost but those named in WITHOUT, restarts on the new build
-# and switches them. Exit 3 means it runs no such update, such as with
+# and switches them. On a machine that dials its home it stages the home and
+# the home's outposts first and switches the home. Exit 3 means it runs no such update, such as with
 # self_update_enabled off or no daemon (attn update start --help lists them), and
 # make installs the tree itself.
 UPDATE_START = $(if $(INSTANCE),env $(INSTANCE_DAEMON_UNSET) ATTN_INSTANCE="$(INSTANCE)") "$(abspath $(DAEMON_OUTPUT))" update start \
