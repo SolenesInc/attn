@@ -3064,8 +3064,10 @@ func (d *Daemon) handleConnectionContext(ctx context.Context, conn net.Conn) {
 		d.handleUpdateStatus(ctx, conn)
 	case protocol.CmdUpdateRequest:
 		d.handleUpdateRequest(conn, msg.(*protocol.UpdateRequestMessage))
-	case protocol.CmdStartUpdate, protocol.CmdDeclineUpdate:
-		d.sendError(conn, "only the attn app can start or decline an update; run `attn update request` to ask the user")
+	case protocol.CmdStartUpdate:
+		d.handleStartStagedUpdate(conn, msg.(*protocol.StartUpdateMessage))
+	case protocol.CmdDeclineUpdate:
+		d.sendError(conn, "only the attn app can decline an update")
 	case protocol.CmdSessionReopen:
 		d.handleSessionReopen(conn, msg.(*protocol.SessionReopenMessage))
 	case protocol.CmdJoinHome:

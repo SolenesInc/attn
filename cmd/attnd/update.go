@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/protocol"
@@ -15,9 +17,20 @@ import (
 
 const updateUsage = `usage: attn update status [--json]
        attn update request [--reason <text>] [--profile <name|id>]
+       attn update start --staged <dir> [--without <outpost>]...
 
 status shows how attn was installed, the current build, what is available, and
 the current update run. On an outpost, the home answers.
+
+start installs the staged tree in <dir>, a checkout after make build-app, the
+way the app's Update does: it stages every outpost but those named with
+--without, then restarts attn on the new build and switches the outposts.
+make install runs it. It prints the run's rows as they change, and exits 0
+when the run is done, 1 when it failed, and 3 when this attn runs no such
+update: self_update_enabled is off, no daemon answers, the daemon is an older
+build, the staged daemon is the build it already runs (only the app changed),
+or this machine dials its home or is a release install. Then nothing changed,
+and make install installs the tree itself.
 
 request asks the user to update attn. The user decides in the app; the asking
 session gets an inbox notice when the update finishes. The request belongs to
@@ -27,6 +40,10 @@ with --profile.`
 func runUpdate() {
 	if len(os.Args) >= 3 && os.Args[2] == "request" {
 		runUpdateRequest()
+		return
+	}
+	if len(os.Args) >= 3 && os.Args[2] == "start" {
+		runUpdateStart()
 		return
 	}
 	if len(os.Args) < 3 || os.Args[2] != "status" {
@@ -107,6 +124,82 @@ func updateRowLine(row protocol.UpdateOutpostProgress) string {
 		line += "; " + action
 	}
 	return line
+}
+
+const (
+	noStagedUpdateExit = 3
+	// A status read is one socket round trip, and a row changes every few seconds at most.
+	updateFollowInterval = 250 * time.Millisecond
+)
+
+func runUpdateStart() {
+	flags := flag.NewFlagSet("update start", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	staged := flags.String("staged", "", "")
+	var without stringSliceFlag
+	flags.Var(&without, "without", "")
+	if err := flags.Parse(os.Args[3:]); err != nil || flags.NArg() != 0 || *staged == "" {
+		fmt.Fprintln(os.Stderr, updateUsage)
+		os.Exit(2)
+	}
+	dir, err := filepath.Abs(*staged)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "attn update start: %v\n", err)
+		os.Exit(2)
+	}
+	c := client.New("")
+	run, err := c.StartStagedUpdate(dir, without)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "attn update start: attn here runs no staged update: %v\n", err)
+		os.Exit(noStagedUpdateExit)
+	}
+	os.Exit(followUpdateRun(c, *run, os.Stdout))
+}
+
+// followUpdateRun prints the run's phase and rows as they change, across the
+// daemon's restart, and returns the exit code of how the run ended.
+func followUpdateRun(c *client.Client, run protocol.UpdateRun, w io.Writer) int {
+	shown := map[string]string{}
+	show := func(key, line string) {
+		if shown[key] != line {
+			shown[key] = line
+			fmt.Fprintln(w, line)
+		}
+	}
+	unansweredLimit := selfupdate.StepTimeoutFromEnv()
+	var unansweredSince time.Time
+	for {
+		show("", "Update run: "+string(run.Phase))
+		for _, row := range run.Outposts {
+			show(row.ID, "  "+updateRowLine(row))
+		}
+		switch run.Phase {
+		case protocol.UpdatePhaseDone:
+			fmt.Fprintln(w, protocol.Deref(run.Outcome))
+			return 0
+		case protocol.UpdatePhaseFailed:
+			fmt.Fprintln(w, protocol.Deref(run.Outcome))
+			return 1
+		}
+		time.Sleep(updateFollowInterval)
+		status, err := c.UpdateStatus()
+		if err != nil {
+			if unansweredSince.IsZero() {
+				unansweredSince = time.Now()
+			}
+			if time.Since(unansweredSince) > unansweredLimit {
+				fmt.Fprintf(w, "attn has not answered for %s (%s): %v. The run's log is %s\n", unansweredLimit, selfupdate.StepTimeoutEnv, err, run.LogPath)
+				return 1
+			}
+			continue
+		}
+		unansweredSince = time.Time{}
+		if status.Run == nil || status.Run.ID != run.ID {
+			fmt.Fprintf(w, "attn no longer shows this update run; its log is %s\n", run.LogPath)
+			return 1
+		}
+		run = *status.Run
+	}
 }
 
 func runUpdateRequest() {

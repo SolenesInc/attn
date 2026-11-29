@@ -680,6 +680,19 @@ func resolvedPath(path string) string {
 	return path
 }
 
+func instanceAppRunning(r instanceResolved) bool {
+	raw, err := os.ReadFile(appPIDFilePath(r.DataDir))
+	if err != nil {
+		return false
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+	if err != nil || pid <= 0 {
+		return false
+	}
+	own, _, _ := appPIDOwnership(r, pid)
+	return own == pidOurs || own == pidUnidentified
+}
+
 func appPIDFilePath(dataDir string) string {
 	return filepath.Join(dataDir, "app.pid")
 }

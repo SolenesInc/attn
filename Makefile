@@ -357,10 +357,19 @@ INSTALL_APP_TREE = INSTANCE="$(INSTANCE)" ATTN_BIN="$(CURDIR)/$(OUTPUT)" WORKTRE
 FLEET_PLATFORMS = $(if $(INSTANCE),env $(INSTANCE_DAEMON_UNSET) ATTN_INSTANCE="$(INSTANCE)") "$(abspath $(DAEMON_OUTPUT))" update status --json 2>/dev/null \
 	| jq -r '(.fleet_platforms // []) as $$fleet | (if .outpost then $$fleet else $$fleet[1:] end) | unique | map(select(startswith("linux/"))) | .[]'
 
+# The INSTANCE's daemon installs the staged tree the way the app's Update does:
+# it stages each outpost but those named in WITHOUT, restarts on the new build
+# and switches them. Exit 3 means it runs no such update, such as with
+# self_update_enabled off or no daemon (attn update start --help lists them), and
+# make installs the tree itself.
+UPDATE_START = $(if $(INSTANCE),env $(INSTANCE_DAEMON_UNSET) ATTN_INSTANCE="$(INSTANCE)") "$(abspath $(DAEMON_OUTPUT))" update start \
+	--staged "$(CURDIR)" $(foreach outpost,$(WITHOUT),--without "$(outpost)")
+
 # Install-only (no open). `make install` = prod; `make install INSTANCE=agent7`
 # = the isolated agent7 bundle. Resources resolved from `attn instance resolve`.
 # The outposts' binaries build while the app builds, and a failed one only
-# leaves Update to build it.
+# leaves Update to build it. `make install WITHOUT=<outpost>` leaves an outpost
+# out of the update.
 install: ensure-codesign-identity build build-pty-host
 	@set -e; builds=""; \
 	for platform in $$($(FLEET_PLATFORMS)); do \
@@ -377,7 +386,8 @@ install: ensure-codesign-identity build build-pty-host
 		else echo ">>> Outpost binaries for $$platform failed; Update builds them instead. Last lines of $$log:"; tail -n 20 "$$log"; fi; \
 	done; \
 	exit $$app
-	@$(INSTALL_APP_TREE)
+	@status=0; $(UPDATE_START) || status=$$?; \
+	if [ "$$status" -eq 3 ]; then $(INSTALL_APP_TREE); else exit "$$status"; fi
 
 install-staged:
 	@$(INSTALL_APP_TREE)

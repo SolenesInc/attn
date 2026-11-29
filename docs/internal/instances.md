@@ -23,6 +23,12 @@ eval "$(attn instance-env --unset)"
   for release profile), `make run INSTANCE=<name>` (opens unfocused). Run full
   macOS installs outside the sandbox so signing uses `security find-identity`
   instead of ad-hoc signing (preserving macOS privacy grants).
+- **Install through the update run:** with `self_update_enabled` on and the
+  instance's daemon running, `make install INSTANCE=<name>` installs the
+  worktree with `attn update start --staged`, the way the app's Update does,
+  instead of copying the app itself. `WITHOUT=<outpost>` leaves an outpost out.
+  `attn update start --help` gives the exit codes and when make installs the
+  tree itself.
 - **GitHub polling:** named instances disable real GitHub polling by default;
   pass `ATTN_GITHUB_POLLING=on` when testing against real GitHub.
 - **UI automation:** enabled automatically on named instances; set

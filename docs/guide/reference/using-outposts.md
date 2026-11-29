@@ -204,14 +204,9 @@ it instead of starting another.
 The home connects over ssh, gets its matching Linux `attn` and
 `attn-pty-host`, sends them, verifies them, and reconnects. A home built from
 source cross-compiles both, so it needs Zig and Rust with the outpost's Linux
-target, such as `rustup target add x86_64-unknown-linux-gnu`. With
-`self_update_enabled` on, `make install` on the home builds them while it
-builds the app, for each Linux platform an outpost reported since the home last
-started, and prints where each build's log is. An Add or Update after that
-install sends those binaries at once. For an outpost the home has not reached
-since it started, or when that build failed, the home builds them when you
-choose Add or Update.
-The first build takes about a minute. Later builds reuse Go's build cache and
+target, such as `rustup target add x86_64-unknown-linux-gnu`. When you choose
+Add or Update, the home builds them unless `make install` already did
+([Update the outposts with make](#update-the-outposts-with-make)). The first build takes about a minute. Later builds reuse Go's build cache and
 rebuild the host, which takes about 30 seconds. If either binary can't be
 downloaded or built, the update fails with the reason and installs nothing. A
 failed build shows the compiler's error in the banner, and **Details** names the
@@ -241,6 +236,31 @@ error says to update the outpost from its home. Installing the host restarts the
 Running shells keep their processes.
 
 Keep the data folders, because they hold the pairing identities and work. To return to an older build after a build migrated the database, you may need to restore a backup with `attn db restore`.
+
+### Update the outposts with make
+
+With `self_update_enabled` on, `make` and `make install` on the home update
+its outposts with it. While `make` builds the app, it also builds the Linux
+binaries for each platform an outpost reported since the home last started,
+and prints where each build's log is. Then the home takes the build the way
+**Update attn** does: it stages the build on every reachable outpost at once
+while the home keeps running, restarts on the new build, and switches each
+outpost. An outpost that can't be reached is skipped and keeps its build until
+you choose **Update**. An outpost is offline only while the home restarts, a
+few seconds. `make` prints each outpost's row as it changes, the same rows
+**Settings → Updates** shows, and ends when the run does.
+
+If staging an outpost fails, the run stops before the home restarts. `make`
+fails and names the outpost, and the home keeps its build. To update without
+that outpost, run `make install WITHOUT=<name>`, naming the outpost as the app
+does, and update it later with **Update**. `make install` reopens the app only
+when it was running.
+
+`make install` installs the build itself, as it did before, when the home runs
+no such update: with `self_update_enabled` off or no daemon running, when the
+change touches only the app, which the outposts don't run, and in the cases
+`attn update start --help` lists. With the setting off or no daemon, it builds
+no Linux binaries, and the outposts wait for **Update outposts**.
 
 ## Open a shell on an outpost
 

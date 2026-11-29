@@ -128,6 +128,7 @@ func reasonOf(err error) string {
 }
 
 func (d *Daemon) setUpdateRow(run store.UpdateRun, row store.UpdateRunOutpost) {
+	d.logf("update run %s: %s %s %s %s", run.ID, cmp.Or(row.Role, store.UpdateRoleOutpost), row.Name, row.State, row.Detail)
 	if err := d.store.SetUpdateRunOutpost(run.ID, row); err != nil {
 		d.logf("update run %s: record %s: %v", run.ID, row.Name, err)
 	}

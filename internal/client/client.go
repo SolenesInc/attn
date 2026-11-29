@@ -464,6 +464,17 @@ func (c *Client) UpdateStatus() (*protocol.UpdateStatus, error) {
 	return resp.UpdateStatus, nil
 }
 
+func (c *Client) StartStagedUpdate(stagedDir string, without []string) (*protocol.UpdateRun, error) {
+	resp, err := c.send(protocol.StartUpdateMessage{Cmd: protocol.CmdStartUpdate, StagedDir: protocol.Ptr(stagedDir), WithoutOutposts: without})
+	if err != nil {
+		return nil, err
+	}
+	if resp.UpdateRun == nil {
+		return nil, errors.New("daemon returned no update run")
+	}
+	return resp.UpdateRun, nil
+}
+
 func (c *Client) RequestUpdate(caller protocol.SessionID, profile, reason string) (*protocol.UpdateRequestResult, error) {
 	msg := protocol.UpdateRequestMessage{Cmd: protocol.CmdUpdateRequest}
 	if profile != "" {

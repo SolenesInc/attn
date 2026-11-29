@@ -56,12 +56,14 @@ func LimitedStep(ctx context.Context, what string, step func(context.Context) er
 }
 
 // Plan is how one install gets and applies a build. Dir is where make runs.
+// A staged plan finds the build already in Dir.
 type Plan struct {
 	Kind       Kind
 	Repository string
 	Dir        string
 	Instance   string
 	Root       string
+	staged     bool
 }
 
 // InstallRoot is the app tree this instance installs to, the one
@@ -132,11 +134,24 @@ func NewPlan(install Install, dataDir, originWorktree string) (Plan, error) {
 	return plan, nil
 }
 
+// NewStagedPlan installs the staged tree in stagedDir, as make install-staged
+// does from a checkout after make build-app.
+func NewStagedPlan(install Install, stagedDir string) (Plan, error) {
+	if install.Kind != Source && install.Kind != NamedInstance {
+		return Plan{}, fmt.Errorf("a %s install does not install a staged tree", install.Kind.Label())
+	}
+	root, err := InstallRoot(install.Facts.Executable, install.Facts.Instance)
+	if err != nil {
+		return Plan{}, err
+	}
+	return Plan{Kind: install.Kind, Repository: stagedDir, Dir: stagedDir, Instance: install.Facts.Instance, Root: root, staged: true}, nil
+}
+
 // Checkout puts Dir at the build to make and returns its commit. A source
 // install always builds origin's main; a named instance builds its worktree
 // as it stands and returns no commit.
 func (p Plan) Checkout(ctx context.Context, env []string, log io.Writer) (string, error) {
-	if p.Kind != Source {
+	if p.Kind != Source || p.staged {
 		return "", nil
 	}
 	fetch := func(ctx context.Context) error {
@@ -169,6 +184,9 @@ func (p Plan) Checkout(ctx context.Context, env []string, log io.Writer) (string
 }
 
 func (p Plan) Build(ctx context.Context, env []string, log io.Writer) error {
+	if p.staged {
+		return nil
+	}
 	return runIn(ctx, p.Dir, append(env, "REPOSITORY_PATH="+p.Repository), log, "make", p.makeArgs("build-app")...)
 }
 
@@ -183,6 +201,8 @@ func MakeArgs(target, instance string) []string {
 	}
 	return args
 }
+
+func (p Plan) Staged() bool { return p.staged }
 
 func (p Plan) StagedDaemon() string {
 	if p.Kind == ReleaseApp {

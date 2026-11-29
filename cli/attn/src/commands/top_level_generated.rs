@@ -65,7 +65,7 @@ pub const TOP_LEVEL: &[TopLevel] = &[
     TopLevel { name: "terminal", usage: "terminal <command>", summary: "open a shell, read a terminal, move between desktops", hidden: false },
     TopLevel { name: "ticket", usage: "ticket", summary: "the retired name of seed; points at the seed command", hidden: true },
     TopLevel { name: "turn", usage: "turn open|settle", summary: "put yourself in the user's queue, or take yourself out", hidden: false },
-    TopLevel { name: "update", usage: "update status [--json]", summary: "how attn was installed and whether an update is available", hidden: false },
+    TopLevel { name: "update", usage: "update status [--json] | request | start --staged <dir>", summary: "how attn was installed, whether an update is available, and installing a staged tree", hidden: false },
     TopLevel { name: "vent", usage: "vent [withdraw]", summary: "report what got in your way", hidden: false },
     TopLevel { name: "version", usage: "version [--json]", summary: "print version, channel and commit", hidden: false },
     TopLevel { name: "view", usage: "view <command>", summary: "keep, change, duplicate, hide, or show a view", hidden: false },

@@ -972,14 +972,19 @@ model UpdateRequestResult {
   joined_run?: UpdateRun;
 }
 
-// The app only: the socket refuses it, so an agent cannot start a run.
+// The app starts a run that gets its own build. The socket accepts only a run
+// with staged_dir, which installs a tree that is already built, as make
+// install does, and answers it in update_run.
 // update_request_id is empty when the user started the update directly.
+// staged_dir names a staged tree, such as a checkout after make build-app.
+// without_outposts names outposts by id, or by name in a staged run.
 @extension("x-on", #{ here: true })
 model StartUpdateMessage {
   cmd: "start_update";
   request_id?: string;
   update_request_id?: string;
   without_outposts?: string[];
+  staged_dir?: string;
 }
 
 model StartUpdateResultMessage {
@@ -8190,6 +8195,7 @@ model Response {
   home_move?: HomeMove;
   update_status?: UpdateStatus;
   update_request_result?: UpdateRequestResult;
+  update_run?: UpdateRun;
   session_reopen_result?: SessionReopenResult;
   codex_status_result?: CodexStatusResult;
   quick_capture_result?: QuickCaptureResult;

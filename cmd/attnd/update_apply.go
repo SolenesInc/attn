@@ -21,6 +21,7 @@ import (
 type updateApply struct {
 	run, kind, dir, root, instance string
 	dataDir                        string
+	staged, appWasRunning          bool
 }
 
 func runUpdateApply() {
@@ -31,6 +32,7 @@ func runUpdateApply() {
 	flags.StringVar(&apply.dir, "dir", "", "")
 	flags.StringVar(&apply.root, "root", "", "")
 	flags.StringVar(&apply.instance, "instance", "", "")
+	flags.BoolVar(&apply.staged, "staged", false, "")
 	flags.String("app", "", "ignored: an older daemon still passes the installed app shell")
 	_ = flags.Parse(os.Args[2:])
 	if err := config.ValidateSessionHome(); err != nil {
@@ -70,6 +72,7 @@ func (a updateApply) execute() error {
 	if err := selfupdate.WriteRestartMarker(a.dataDir, "attn is restarting to apply an update"); err != nil {
 		return a.fail(fmt.Sprintf("could not write the restart marker: %v", err))
 	}
+	a.appWasRunning = !a.staged || instanceAppRunning(a.app())
 	build := a.installed()
 	if err := build.keepOld(); err != nil {
 		return a.fail(err.Error())
@@ -114,16 +117,28 @@ func (a updateApply) rollBack(build installedBuild, cause error) error {
 	return fmt.Errorf("%s", failure)
 }
 
+func (a updateApply) app() instanceResolved {
+	app := resolveInstance(a.instance)
+	app.AppPath, app.AppExecutable = a.root, config.AppExecutableInTree(a.root)
+	return app
+}
+
+// relaunchApp reopens the app, as make run opens it: a named instance's app in
+// the background, never taking focus. The app started any run but a staged
+// one, so only a staged run asks whether the app was running.
 func (a updateApply) relaunchApp() error {
 	app := config.AppExecutableInTree(a.root)
-	if _, err := os.Stat(app); err != nil {
+	if _, err := os.Stat(app); err != nil || !a.appWasRunning {
 		return nil
 	}
 	var cmd *exec.Cmd
-	if runtime.GOOS == "darwin" {
-		cmd = exec.Command("open", a.root)
-	} else {
+	switch {
+	case runtime.GOOS != "darwin":
 		cmd = exec.Command("setsid", app)
+	case a.instance != "":
+		cmd = exec.Command("open", "-g", "--env", "MAC_APP_QUIET=1", a.root)
+	default:
+		cmd = exec.Command("open", a.root)
 	}
 	return cmd.Start()
 }
@@ -190,9 +205,7 @@ func (b *appBundle) daemon() string {
 func (b *appBundle) keepOld() error { return nil }
 
 func (b *appBundle) replace() error {
-	app := resolveInstance("")
-	app.AppPath, app.AppExecutable = b.apply.root, config.AppExecutableInTree(b.apply.root)
-	if _, err := stopInstanceApp(app); err != nil {
+	if _, err := stopInstanceApp(b.apply.app()); err != nil {
 		return fmt.Errorf("could not quit the app: %w", err)
 	}
 	if err := selfupdate.ExchangePaths(b.staged(), b.apply.root); err != nil {

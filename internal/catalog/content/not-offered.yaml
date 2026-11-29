@@ -7,7 +7,7 @@ commands:
   - {name: instance, usage: "<status|resolve|list>", summary: "show / resolve the active instance's resources", offered: false, reason: *installation}
   - {name: instance-env, usage: "<instance|--unset>", summary: "print shell commands for selecting an instance", offered: false, reason: *installation}
   - {name: db, usage: "<command>", summary: "database maintenance (restore from backup)", offered: false, reason: *installation}
-  - {name: update, usage: "status [--json]", summary: "how attn was installed and whether an update is available", offered: false, reason: *installation}
+  - {name: update, usage: "status [--json] | request | start --staged <dir>", summary: "how attn was installed, whether an update is available, and installing a staged tree", offered: false, reason: *installation}
   - {name: enrollment, usage: "<command>", summary: "this data folder's enrollment: status, join, leave", offered: false, reason: *installation}
   - {name: home, usage: "<command>", summary: "move the home to a connected outpost: move, status, rollback", offered: false, reason: *installation}
   - {name: plugin, usage: "<command>", summary: "install, link, reload, update, list or remove plugins", offered: false, reason: *installation}

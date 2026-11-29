@@ -212,7 +212,7 @@ func updateRequestTrigger(requests []store.UpdateRequest) string {
 
 func (d *Daemon) handleStartUpdate(client *wsClient, msg *protocol.StartUpdateMessage) {
 	result := protocol.StartUpdateResultMessage{Event: protocol.EventStartUpdateResult, RequestID: msg.RequestID, Success: true}
-	run, err := d.startUpdate(msg.WithoutOutposts)
+	run, err := d.startUpdate(msg.WithoutOutposts, protocol.Deref(msg.StagedDir))
 	if err != nil {
 		result.Success = false
 		result.Error = protocol.Ptr(err.Error())
@@ -222,11 +222,28 @@ func (d *Daemon) handleStartUpdate(client *wsClient, msg *protocol.StartUpdateMe
 	d.sendToClient(client, result)
 }
 
-func (d *Daemon) startUpdate(without []string) (*store.UpdateRun, error) {
+func (d *Daemon) handleStartStagedUpdate(conn net.Conn, msg *protocol.StartUpdateMessage) {
+	if protocol.Deref(msg.StagedDir) == "" {
+		d.sendError(conn, "only the attn app can start an update that gets its own build; run `attn update request` to ask the user")
+		return
+	}
+	run, err := d.startUpdate(msg.WithoutOutposts, *msg.StagedDir)
+	if err != nil {
+		d.sendError(conn, err.Error())
+		return
+	}
+	_ = json.NewEncoder(conn).Encode(protocol.Response{Ok: true, UpdateRun: updateRunToProtocol(run)})
+}
+
+// startUpdate gets the build first, unless stagedDir already holds one.
+func (d *Daemon) startUpdate(without []string, stagedDir string) (*store.UpdateRun, error) {
 	if !d.on(setting.SelfUpdateEnabled) {
 		return nil, setting.SelfUpdateEnabled.Refusal()
 	}
 	if status := d.enrollmentStatus(); status.IsOutpost() && status.Dial != "" {
+		if stagedDir != "" {
+			return nil, errors.New("this machine dials its home, so it installs a staged tree itself and then updates the home")
+		}
 		return d.startManualHomeUpdate()
 	}
 	d.updateRuns.mu.Lock()
@@ -238,6 +255,9 @@ func (d *Daemon) startUpdate(without []string) (*store.UpdateRun, error) {
 		return d.latestUpdateRun(), nil
 	}
 	plan, err := d.updatePlan()
+	if stagedDir != "" {
+		plan, err = d.stagedPlan(stagedDir)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -256,6 +276,24 @@ func (d *Daemon) startUpdate(without []string) (*store.UpdateRun, error) {
 	d.publishFact(FactUpdateChanged, run.ID, nil)
 	d.life.Go("runUpdate", func() { d.runUpdate(run, plan, without) })
 	return d.latestUpdateRun(), nil
+}
+
+// stagedPlan refuses a tree whose daemon is the build this daemon is, as after a change to the app alone: its
+// outposts have nothing to stage, and make installs the tree itself.
+func (d *Daemon) stagedPlan(stagedDir string) (selfupdate.Plan, error) {
+	plan, err := selfupdate.NewStagedPlan(d.install(), stagedDir)
+	if err != nil {
+		return plan, err
+	}
+	staged, err := selfupdate.ReadStagedBuild(d.life.Context(), plan.StagedDaemon())
+	if err != nil {
+		return plan, err
+	}
+	target := bridge.Build{Version: staged.Version, SourceFingerprint: staged.SourceFingerprint, ProtocolVersion: staged.ProtocolVersion}
+	if running := d.bridgeIdentity().Build; target.String() == running.String() {
+		return plan, fmt.Errorf("the staged daemon is the build attn already runs, %s", running)
+	}
+	return plan, nil
 }
 
 func (d *Daemon) attachPendingRequests(runID string) error {
@@ -331,6 +369,7 @@ func (d *Daemon) tellRequester(requester, id, text string) {
 }
 
 func (d *Daemon) setUpdatePhase(run store.UpdateRun, phase protocol.UpdatePhase) {
+	d.logf("update run %s: %s", run.ID, phase)
 	if err := d.store.SetUpdateRunPhase(run.ID, string(phase)); err != nil {
 		d.logf("update run %s: set phase %s: %v", run.ID, phase, err)
 	}
@@ -338,6 +377,7 @@ func (d *Daemon) setUpdatePhase(run store.UpdateRun, phase protocol.UpdatePhase)
 }
 
 func (d *Daemon) finishUpdateRun(run store.UpdateRun, phase protocol.UpdatePhase, outcome string) {
+	d.logf("update run %s %s: %s", run.ID, phase, outcome)
 	d.updateRuns.mu.Lock()
 	err := d.store.FinishUpdateRun(run.ID, string(phase), outcome, time.Now())
 	requesters := run.Requesters
@@ -356,7 +396,6 @@ func (d *Daemon) finishUpdateRun(run store.UpdateRun, phase protocol.UpdatePhase
 }
 
 func (d *Daemon) failUpdateRun(run store.UpdateRun, cause string) {
-	d.logf("update run %s failed: %s", run.ID, cause)
 	_ = os.Remove(selfupdate.RestartMarkerPath(d.dataRoot))
 	d.withdrawOutpostNotices(run)
 	d.finishUpdateRun(run, protocol.UpdatePhaseFailed, fmt.Sprintf("%s. Log: %s", strings.TrimSuffix(cause, "."), run.LogPath))
@@ -460,6 +499,9 @@ func (d *Daemon) getUpdateBuild(ctx context.Context, run store.UpdateRun, plan s
 
 func (d *Daemon) startUpdateHelper(run store.UpdateRun, plan selfupdate.Plan, env []string, log *os.File) error {
 	args := []string{"_update-apply", "--run", run.ID, "--kind", string(plan.Kind), "--dir", plan.Dir, "--root", plan.Root, "--instance", plan.Instance}
+	if plan.Staged() {
+		args = append(args, "--staged")
+	}
 	helper := exec.Command(plan.StagedDaemon(), args...)
 	helper.Dir = d.dataRoot
 	helper.Env = env

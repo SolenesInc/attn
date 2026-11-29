@@ -10272,6 +10272,9 @@ type Response struct {
 	// "update_request_result".
 	UpdateRequestResult *UpdateRequestResult `json:"update_request_result,omitempty,omitzero"`
 
+	// UpdateRun corresponds to the JSON schema field "update_run".
+	UpdateRun *UpdateRun `json:"update_run,omitempty,omitzero"`
+
 	// UpdateStatus corresponds to the JSON schema field "update_status".
 	UpdateStatus *UpdateStatus `json:"update_status,omitempty,omitzero"`
 
@@ -14520,6 +14523,9 @@ type StartUpdateMessage struct {
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`
+
+	// StagedDir corresponds to the JSON schema field "staged_dir".
+	StagedDir *string `json:"staged_dir,omitempty,omitzero"`
 
 	// UpdateRequestID corresponds to the JSON schema field "update_request_id".
 	UpdateRequestID *string `json:"update_request_id,omitempty,omitzero"`

@@ -36,9 +36,9 @@ func (d *Daemon) failUpdateOutpost(run store.UpdateRun, row store.Machine, build
 	d.setUpdateRow(run, failed)
 }
 
-// stageOutposts readies every outpost before the home switches and returns the
-// failures that must stop a run in which the home has not restarted yet. The
-// app machine that started the run has a row of its own.
+// stageOutposts readies every outpost at once before the home switches and
+// returns the failures that must stop a run in which the home has not
+// restarted yet. The app machine that started the run has a row of its own.
 func (d *Daemon) stageOutposts(ctx context.Context, run store.UpdateRun, target bridge.Build, without []string, appMachine string) []string {
 	if !d.outpostsEnabled() {
 		return nil
@@ -47,12 +47,13 @@ func (d *Daemon) stageOutposts(ctx context.Context, run store.UpdateRun, target 
 	if err != nil {
 		return []string{fmt.Sprintf("the outposts: %v", err)}
 	}
-	var failed []string
-	for _, row := range rows {
+	failures := make([]string, len(rows))
+	var wait sync.WaitGroup
+	for i, row := range rows {
 		if row.ID == appMachine {
 			continue
 		}
-		if slices.Contains(without, row.ID) {
+		if slices.Contains(without, row.ID) || slices.Contains(without, row.Name) {
 			d.setUpdateRow(run, store.UpdateRunOutpost{ID: row.ID, Name: row.Name, Role: store.UpdateRoleOutpost, State: store.UpdateOutpostSkipped, Detail: "Left out of this update.", Action: actionUpdateOutpost})
 			continue
 		}
@@ -65,18 +66,26 @@ func (d *Daemon) stageOutposts(ctx context.Context, run store.UpdateRun, target 
 			continue
 		}
 		d.setUpdateOutpost(run, row, store.UpdateOutpostStaging, "connecting")
-		build, skip, err := d.stageOutpost(ctx, run, row, target)
-		switch {
-		case skip != nil:
-			d.setUpdateRow(run, store.UpdateRunOutpost{ID: row.ID, Name: row.Name, Role: store.UpdateRoleOutpost, State: store.UpdateOutpostSkipped, Detail: "Unreachable: " + skip.Error(), Reason: string(protocol.UpdateFailureReasonUnreachable), Action: actionUpdateOutpost})
-		case err != nil:
-			d.failUpdateOutpost(run, row, build, err)
-			failed = append(failed, row.Name+": "+err.Error())
-		default:
-			d.setUpdateOutpost(run, row, store.UpdateOutpostStaged, "")
+		wait.Add(1)
+		if !d.life.Go("stageOutpost:"+row.ID, func() {
+			defer wait.Done()
+			build, skip, err := d.stageOutpost(ctx, run, row, target)
+			switch {
+			case skip != nil:
+				d.setUpdateRow(run, store.UpdateRunOutpost{ID: row.ID, Name: row.Name, Role: store.UpdateRoleOutpost, State: store.UpdateOutpostSkipped, Detail: "Unreachable: " + skip.Error(), Reason: string(protocol.UpdateFailureReasonUnreachable), Action: actionUpdateOutpost})
+			case err != nil:
+				d.failUpdateOutpost(run, row, build, err)
+				failures[i] = row.Name + ": " + err.Error()
+			default:
+				d.setUpdateOutpost(run, row, store.UpdateOutpostStaged, "")
+			}
+		}) {
+			wait.Done()
+			failures[i] = row.Name + ": attn on this machine is stopping"
 		}
 	}
-	return failed
+	wait.Wait()
+	return slices.DeleteFunc(failures, func(failure string) bool { return failure == "" })
 }
 
 // stageOutpost returns the build the outpost runs once it answers, skip when it cannot be reached, and err, with

@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "3be4a8d8cdb0";
+pub const PROTOCOL_VERSION: &str = "33b1527d955d";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -9365,6 +9365,8 @@ pub struct Response {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub update_request_result: Option<UpdateRequestResult>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update_run: Option<UpdateRun>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub update_status: Option<UpdateStatus>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worktree_keep_result: Option<WorktreeKeepResult>,
@@ -12770,6 +12772,8 @@ pub struct StartUpdateMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub staged_dir: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub update_request_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
