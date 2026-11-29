@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/brout/decision"
 )
 
@@ -41,6 +42,15 @@ func StartSystemOne(t testing.TB) *SystemOne {
 	s.server = httptest.NewServer(mux)
 	t.Cleanup(s.Stop)
 	s.URL = s.server.URL
+	return s
+}
+
+// UseTypeSafe gives the world's daemon a fake TypeSafe, so it can set the TypeSafe key, which it proves with a
+// request first.
+func (w *World) UseTypeSafe() *SystemOne {
+	w.T.Helper()
+	s := StartSystemOne(w.T)
+	w.Vars = append(w.Vars, config.TypeSafeURLEnv+"="+s.URL)
 	return s
 }
 

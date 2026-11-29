@@ -56,6 +56,7 @@ func storedSecrets(t *testing.T, s *testworld.Stack) map[string]string {
 func TestASecretGoesToTheKeychainWhenTheHomeFindsOneAndToTheDatabaseWhenItFindsNone(t *testing.T) {
 	home := testworld.NewStack(t, testworld.WithoutAgentKit())
 	keychain := home.UseKeychain()
+	home.UseTypeSafe()
 	home.Start()
 	key := setting.BroutTypeSafeKey.Key
 	item := keychainItem(t, home, key)
@@ -110,6 +111,7 @@ func TestASecretGoesToTheKeychainWhenTheHomeFindsOneAndToTheDatabaseWhenItFindsN
 func TestAHomeMoveCarriesTheSecretAndEachNewHomeKeepsItWhereItKeepsSecrets(t *testing.T) {
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
 	keychain := home.UseKeychain()
+	home.UseTypeSafe()
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	pair.SSH.Use(outpost.World)
 	pair.SSH.Route("oldhome", home)
@@ -186,6 +188,7 @@ func TestAHomeMoveCarriesTheSecretAndEachNewHomeKeepsItWhereItKeepsSecrets(t *te
 func TestAMoveTheTargetNeverKeepsLeavesNoSecretInItsKeychain(t *testing.T) {
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
 	keychain := outpost.UseKeychain()
+	home.UseTypeSafe()
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	pair.SSH.Use(outpost.World)
 	pair.SSH.Route("oldhome", home)

@@ -545,6 +545,7 @@ func TestHomeMoveTakesTheWholeHomeAlong(t *testing.T) {
 	for _, s := range []*testworld.Stack{home, outpost, third} {
 		s.Vars = append(s.Vars, "SHELL=/bin/bash", "ATTN_CLOUD_URL="+cloud.HomeURL)
 	}
+	home.UseTypeSafe()
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	pair.SSH.Use(outpost.World)
 	pair.SSH.Route("oldhome", home)

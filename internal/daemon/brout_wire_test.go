@@ -12,6 +12,7 @@ import (
 	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -253,8 +254,8 @@ func TestSettingTheTypeSafeKeyProvesItFirst(t *testing.T) {
 
 	typesafe.Choose(nil)
 	setSetting(t, app, "brout.typesafe_key", typeSafeKey)
-	if shown := w.App().Initial.Settings["brout.typesafe_key"]; shown != "set" {
-		t.Errorf("after TypeSafe answered, settings show the key as %q, want set", shown)
+	if shown := w.App().Initial.Settings["brout.typesafe_key"]; shown != setting.SecretInDatabase {
+		t.Errorf("after TypeSafe answered, settings show the key as %q, want %s", shown, setting.SecretInDatabase)
 	}
 	calls := typesafe.Calls()
 	if len(calls) != 2 || calls[0].Authorization != "Bearer a-wrong-key" || calls[1].Authorization != "Bearer "+typeSafeKey {

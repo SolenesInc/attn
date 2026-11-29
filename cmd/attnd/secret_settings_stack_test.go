@@ -68,6 +68,7 @@ func settingEntry(t *testing.T, s *testworld.Stack, key string) protocol.Setting
 
 func TestASecretSettingShowsOnlyAsSetAndItsValueStaysInTheHomesDatabase(t *testing.T) {
 	home, outpost := testworld.NewStack(t, testworld.WithoutAgentKit()), testworld.NewStack(t, testworld.WithoutAgentKit())
+	home.UseTypeSafe()
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	pair.Start()
 	requireStdout(t, home.Attn("settings", "set", "analytics.enabled", "true"), "true")
