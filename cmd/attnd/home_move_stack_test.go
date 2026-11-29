@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"os/user"
@@ -548,6 +550,7 @@ func TestHomeMoveTakesTheWholeHomeAlong(t *testing.T) {
 		s.Vars = append(s.Vars, "SHELL=/bin/bash", "ATTN_CLOUD_URL="+cloud.HomeURL)
 	}
 	home.UseTypeSafe()
+	typesafe := outpost.UseTypeSafe()
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	pair.SSH.Use(outpost.World)
 	pair.SSH.Route("oldhome", home)
@@ -638,6 +641,7 @@ func TestHomeMoveTakesTheWholeHomeAlong(t *testing.T) {
 
 	const movedKey = "ts-moved-5c1e9a3b7f"
 	requireStdout(t, setSecretFromStdin(home, setting.BroutTypeSafeKey.Key, movedKey), setting.BroutTypeSafeKey.Key+" = set")
+	servedBeforeTheMove := awaitBroutServing(t, app)
 	requireStdout(t, home.Attn("settings", "set", "views_enabled", "true"), "true")
 	writeView(t, home.Path("made"), needsMe+"\n:::question size\nWhich size?\n- [ ] 48 px\n- [ ] 64 px\n:::\n", map[string]string{"rows.json": `[{"name": "first"}]`})
 	requireStdout(t, home.Attn("view", "keep", home.Path("made"), "--name", "needs-me"), "kept needs-me as version 1")
@@ -769,6 +773,21 @@ func TestHomeMoveTakesTheWholeHomeAlong(t *testing.T) {
 			if !strings.HasPrefix(file, rollback) && !strings.HasPrefix(file, "backups"+string(filepath.Separator)) {
 				t.Errorf("the old home holds the key in %s, outside the database a rollback restores and its backups", file)
 			}
+		}
+	})
+	t.Run("the new home serves brout's API with the moved key, and the old home has closed its listener", func(t *testing.T) {
+		if status := askBrout(t, awaitBroutServing(t, newHome)); status != http.StatusOK {
+			t.Fatalf("the new home's endpoint answered %d", status)
+		}
+		if calls := typesafe.Calls(); calls[len(calls)-1].Authorization != "Bearer "+movedKey {
+			t.Errorf("TypeSafe got %q from the new home's endpoint, want the moved key", calls[len(calls)-1].Authorization)
+		}
+		if got := home.Attn("settings", "get", setting.BroutState.Key); got.Stdout != "off: this machine is an outpost\n" {
+			t.Errorf("brout.state on the old home = %+v, want off because it is an outpost", got)
+		}
+		if conn, err := net.Dial("tcp", servedBeforeTheMove); err == nil {
+			conn.Close()
+			t.Errorf("the old home's endpoint at %s still accepts connections", servedBeforeTheMove)
 		}
 	})
 	t.Run("the home's unsent analytics move with its analytics token", func(t *testing.T) {

@@ -223,6 +223,7 @@ type Daemon struct {
 	compactions              compactionLedger
 	attention                attentionCheckpoints
 	brout                    broutRouter
+	broutEndpoint            broutEndpoint
 	homeReports              homeReportQueue
 	returned                 returnedInputs
 	clientCommands           map[string]registeredClientCommand
@@ -1650,6 +1651,7 @@ func (d *Daemon) stop() {
 	if d.diagServer != nil {
 		_ = d.diagServer.Close()
 	}
+	d.closeBroutEndpoint()
 	d.stopHarnesses()
 	// Work begun before the stop finishes; later exits and failures are the teardown's, not outcomes.
 	// PTYs shut next so no real exit lands between the drain and the shutdown.

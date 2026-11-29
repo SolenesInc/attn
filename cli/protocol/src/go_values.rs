@@ -190,6 +190,8 @@ pub const SETTINGS: &[Setting] = &[
     Setting { key: "code_navigation_<origin>_<language>", machine: false, secret: false, default_on: false },
     Setting { key: "code_review_setup_offer_<repository>", machine: false, secret: false, default_on: false },
     Setting { key: "brout.typesafe_key", machine: false, secret: true, default_on: false },
+    Setting { key: "brout.listen", machine: true, secret: false, default_on: false },
+    Setting { key: "brout.state", machine: true, secret: false, default_on: false },
     Setting { key: "reviewer_model", machine: false, secret: false, default_on: false },
     Setting { key: "<harness>_executable", machine: true, secret: false, default_on: false },
     Setting { key: "new_session_yolo_<location>", machine: false, secret: false, default_on: false },

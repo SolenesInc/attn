@@ -26,7 +26,7 @@ func requireGuide(t *testing.T, s *testworld.Stack) {
 	requireStdout(t, index, "attn guide <topic>", "Tutorials", "Reference",
 		"getting-started", "building-with-roles",
 		"queue", "sessions", "desktops", "delegation", "crew", "automations", "annotations",
-		"telemetry", "using-outposts", "using-shared-codex", "using-sigma",
+		"telemetry", "using-outposts", "using-shared-codex", "using-sigma", "using-brout",
 		"Before you install", "Why did my desktop disappear?")
 
 	requireStdout(t, s.Attn("guide", "getting-started"), "# Getting started", "The home screen, with the Chief at the top of the sidebar")

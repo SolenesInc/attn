@@ -132,6 +132,9 @@ func (d *Daemon) settingChanged(key, value string) {
 	if key == setting.BroutTypeSafeKey.Key {
 		d.buildBroutRouter(true)
 	}
+	if key == setting.BroutListen.Key {
+		d.configureBroutEndpoint()
+	}
 	if key == setting.AnalyticsEnabled.Key || key == setting.AnalyticsSharingEnabled.Key {
 		if !d.analyticsSharing() {
 			d.analyticsUpload.withdraw()
@@ -294,6 +297,7 @@ func (d *Daemon) daemonSettingsSnapshot() map[string]interface{} {
 	settings[setting.OutpostState.Key] = state
 	settings[setting.OutpostHome.Key] = home
 	settings[setting.OutpostLastError.Key] = lastError
+	settings[setting.BroutState.Key] = d.broutEndpointState()
 	d.addUpdateSettings(settings)
 	return settings
 }

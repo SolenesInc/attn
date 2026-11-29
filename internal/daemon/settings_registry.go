@@ -35,6 +35,7 @@ func (d *Daemon) on(s *setting.Setting) bool {
 
 var settingValidators = map[*setting.Setting]func(*Daemon, string, string) error{
 	setting.BroutTypeSafeKey: func(d *Daemon, key, value string) error { return d.validateTypeSafeKey(value) },
+	setting.BroutListen:      func(d *Daemon, key, value string) error { return validateBroutListen(value) },
 	setting.ClaudeExecutable: func(d *Daemon, key, value string) error { return d.validateExecutableSetting(value) },
 	setting.CodexExecutable:  func(d *Daemon, key, value string) error { return d.validateExecutableSetting(value) },
 	setting.ModelTierOverrides: func(d *Daemon, key, value string) error {
