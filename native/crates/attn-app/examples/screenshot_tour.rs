@@ -1411,7 +1411,7 @@ fn supervisor_chip(dark: bool, finished: bool) {
                 profile_id: PROFILE.into(),
                 closed_at: Some("2026-11-27T21:00:00Z".into()),
                 closed_by: Some("supervisor".into()),
-                close_reason: Some("settled when finished".into()),
+                close_reason: Some("it had finished and its turn was settled".into()),
                 last_seen: "2026-11-27T21:00:00Z".into(),
                 ..SessionLedgerEntry::default()
             },

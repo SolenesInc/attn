@@ -17,7 +17,10 @@ fn offer(world: &World) -> Option<String> {
 
 #[test]
 fn a_close_the_supervisor_made_offers_reopen_which_brings_the_agent_back_to_a_desktop() {
-    for reason in ["settled when finished", "stake harvested, nothing running"] {
+    for reason in [
+        "it had finished and its turn was settled",
+        "its seed docs-pass was harvested",
+    ] {
         let mut world = world();
         let asked = hold(&world, "session_reopen");
         close_event(&mut world, closed_by_supervisor(reason));
@@ -55,7 +58,10 @@ fn a_close_the_supervisor_made_offers_reopen_which_brings_the_agent_back_to_a_de
 #[test]
 fn the_reopen_offer_stays_ten_seconds() {
     let mut world = world();
-    close_event(&mut world, closed_by_supervisor("settled when finished"));
+    close_event(
+        &mut world,
+        closed_by_supervisor("it had finished and its turn was settled"),
+    );
     world.advance(Duration::from_millis(9_900));
     assert!(
         offer(&world).is_some(),
@@ -77,7 +83,7 @@ fn a_close_by_the_user_an_agent_or_attn_itself_offers_nothing() {
 #[test]
 fn a_close_the_supervisor_made_in_another_profile_offers_nothing_here() {
     let mut world = world();
-    let mut row = closed_by_supervisor("settled when finished");
+    let mut row = closed_by_supervisor("it had finished and its turn was settled");
     row.profile_id = "home".into();
     close_event(&mut world, row);
     assert_eq!(offer(&world), None);
@@ -86,7 +92,10 @@ fn a_close_the_supervisor_made_in_another_profile_offers_nothing_here() {
 #[test]
 fn a_later_close_after_opening_the_ledger_does_not_offer_an_old_close_again() {
     let mut world = world();
-    close_event(&mut world, closed_by_supervisor("settled when finished"));
+    close_event(
+        &mut world,
+        closed_by_supervisor("it had finished and its turn was settled"),
+    );
     world.advance(Duration::from_secs(11));
     assert_eq!(offer(&world), None);
     open(&mut world);
