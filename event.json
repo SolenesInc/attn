@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: wire test names this machine by platform",
+  "at": "2026-11-29T21:52:23.728Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/46311661088",
+  "repairs": "4a155bb04"
+}
