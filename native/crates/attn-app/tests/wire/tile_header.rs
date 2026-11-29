@@ -2979,6 +2979,7 @@ fn judged(mut session: Session, verdict: &str, label: Option<&str>, reason: &str
         reason: reason.into(),
         label: label.map(str::to_owned),
         at: "2026-11-27T21:00:00Z".into(),
+        ..Default::default()
     });
     session
 }

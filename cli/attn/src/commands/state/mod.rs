@@ -81,6 +81,13 @@ fn explain(result: &StateExplainResult) -> String {
             clock(&verdict.at),
             verdict.reason
         );
+        if let Some(fallback) = present(verdict.fallback.as_deref()) {
+            let _ = writeln!(
+                out,
+                "  after TypeSafe fell back ({fallback}): {}",
+                verdict.fallback_reason.as_deref().unwrap_or_default()
+            );
+        }
     }
     if let Some(facts) = &result.facts {
         let facts = serde_json::to_string_pretty(facts).unwrap_or_default();

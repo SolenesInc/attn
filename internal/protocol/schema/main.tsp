@@ -323,6 +323,8 @@ model SessionAttention {
   decider: string;
   reason: string;
   label?: string;               // Two words for the reason, such as "unread report", which the tile's chip shows. Absent or empty, the chip says "needs you" for open and "finished" for finished.
+  fallback?: string;            // Why TypeSafe gave no answer when the supervisor asked it and fell back: unavailable, rejected or unusable_answer.
+  fallback_reason?: string;     // TypeSafe's error behind the fallback, such as its status and message.
   at: string;
 }
 

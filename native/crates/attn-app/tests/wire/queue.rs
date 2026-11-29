@@ -1183,6 +1183,7 @@ fn the_settle_key_settles_a_finished_agent_on_screen_though_it_owes_no_turn() {
             reason: "Nothing is left for anyone".into(),
             label: Some("finished".into()),
             at: "2026-11-27T21:00:00Z".into(),
+            ..Default::default()
         }),
         ..session("f", "idle")
     };

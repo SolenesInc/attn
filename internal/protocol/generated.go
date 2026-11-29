@@ -13297,6 +13297,12 @@ type SessionAttention struct {
 	// Decider corresponds to the JSON schema field "decider".
 	Decider string `json:"decider"`
 
+	// Fallback corresponds to the JSON schema field "fallback".
+	Fallback *string `json:"fallback,omitempty,omitzero"`
+
+	// FallbackReason corresponds to the JSON schema field "fallback_reason".
+	FallbackReason *string `json:"fallback_reason,omitempty,omitzero"`
+
 	// Label corresponds to the JSON schema field "label".
 	Label *string `json:"label,omitempty,omitzero"`
 

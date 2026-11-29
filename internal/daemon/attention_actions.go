@@ -55,6 +55,10 @@ func sessionAttention(entry attention.LogEntry, at time.Time) protocol.SessionAt
 	if entry.Label != "" {
 		verdict.Label = protocol.Ptr(string(entry.Label))
 	}
+	if entry.Fallback != "" {
+		verdict.Fallback = protocol.Ptr(string(entry.Fallback))
+		verdict.FallbackReason = protocol.Ptr(entry.FallbackReason)
+	}
 	return verdict
 }
 

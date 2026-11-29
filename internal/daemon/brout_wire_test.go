@@ -165,6 +165,13 @@ func TestATypeSafeFailureFallsBackToTheHeadlessCallAndSaysWhy(t *testing.T) {
 			if verdict.Decider != headlessDecider || verdict.Fallback != c.fallback || !strings.Contains(verdict.FallbackReason, c.reason) {
 				t.Errorf("the decision log holds %+v, want the verdict by %s with fallback %s because %q", verdict, headlessDecider, c.fallback, c.reason)
 			}
+			explained, err := w.Client().StateExplain(session)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if v := explained.Verdict; v == nil || protocol.Deref(v.Fallback) != string(c.fallback) || !strings.Contains(protocol.Deref(v.FallbackReason), c.reason) {
+				t.Errorf("state explain shows the verdict %+v, want fallback %s because %q", v, c.fallback, c.reason)
+			}
 			w.advance(attentionFollowUpWindow)
 			verdicts, _ := runStreamOnceTheDaemonHasStopped(t, w, session)
 			if want := []string{"stop open (unread report) by " + headlessDecider + " failure= follow_up=nothing fallback=" + string(c.fallback)}; !slices.Equal(verdicts, want) {
