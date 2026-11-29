@@ -290,7 +290,12 @@ func mailIdleAgent(w *world, app *testworld.Peer, dir string) (string, *fakeagen
 
 func mailAgentAtWork(w *world, app *testworld.Peer, dir, prompt string) (string, *fakeagent.Run, protocol.Session) {
 	w.T.Helper()
-	session := w.Spawn(app, fakeagent.Claude, w.Path(dir), func(m *protocol.SpawnSessionMessage) { m.InitialPrompt = protocol.Ptr(prompt) })
+	return agentAtWork(w, app, fakeagent.Claude, dir, prompt)
+}
+
+func agentAtWork(w *world, app *testworld.Peer, harness fakeagent.Harness, dir, prompt string) (string, *fakeagent.Run, protocol.Session) {
+	w.T.Helper()
+	session := w.Spawn(app, harness, w.Path(dir), func(m *protocol.SpawnSessionMessage) { m.InitialPrompt = protocol.Ptr(prompt) })
 	agent := w.Launched(session)
 	agent.Prompted()
 	working := testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })

@@ -131,6 +131,9 @@ func codexExec(args parsedArgs) headlessRun {
 	} else {
 		run.refusal = "codex exec with an MCP server that has no command"
 	}
+	if path := args.value("--output-schema"); path != "" {
+		run.providerRefusal = codexSchemaRefusal(path)
+	}
 	thread := uuid.NewString()
 	run.answer = func(text string) error {
 		if path := args.value("--output-last-message"); path != "" {

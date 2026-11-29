@@ -120,17 +120,22 @@ func (k *Kit) failUnansweredHeadlessTasks() {
 }
 
 type headlessRun struct {
-	harness Harness
-	prompt  string
-	model   string
-	effort  string
-	refusal string
-	tools   map[string]*toolServer
-	answer  func(text string) error
-	fail    func(message string)
+	harness         Harness
+	prompt          string
+	model           string
+	effort          string
+	refusal         string
+	providerRefusal string
+	tools           map[string]*toolServer
+	answer          func(text string) error
+	fail            func(message string)
 }
 
 func (run headlessRun) serve(cfg config) int {
+	if run.providerRefusal != "" {
+		run.fail(run.providerRefusal)
+		return 1
+	}
 	control, err := dialControl(cfg, nil)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "fake %s: %v\n", run.harness, err)

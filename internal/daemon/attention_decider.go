@@ -17,7 +17,7 @@ import (
 
 const attentionHeadlessTimeout = 30 * time.Second
 
-const attentionVerdictSchema = `{"type":"object","properties":{"verdict":{"type":"string","enum":["OPEN","QUIET","FINISHED"]},"label":{"type":"string","enum":["unread report","asks you","nothing wakes it","stuck wait","finished"]},"reason":{"type":"string"}},"required":["verdict","reason"],"additionalProperties":false}`
+const attentionVerdictSchema = `{"type":"object","properties":{"verdict":{"type":"string","enum":["OPEN","QUIET","FINISHED"]},"label":{"type":["string","null"],"enum":["unread report","asks you","nothing wakes it","stuck wait","finished",null]},"reason":{"type":"string"}},"required":["verdict","label","reason"],"additionalProperties":false}`
 
 func (d *Daemon) attentionSupervisor(agent protocol.SessionAgent) attention.Supervisor {
 	return attention.Supervisor{Headless: func(ctx context.Context, f attention.Facts) (attention.Verdict, error) {
@@ -57,6 +57,9 @@ func (d *Daemon) attentionHeadless(ctx context.Context, agent protocol.SessionAg
 		Schema: json.RawMessage(attentionVerdictSchema),
 	})
 	if err != nil {
+		if output := strings.TrimSpace(result.FailureOutput); output != "" {
+			err = fmt.Errorf("%w\n%s", err, output)
+		}
 		return failed(err)
 	}
 	model := choice.Model

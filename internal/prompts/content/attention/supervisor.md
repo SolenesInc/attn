@@ -25,8 +25,8 @@ Facts:
 
 {{facts}}
 
-For OPEN or FINISHED, give the label that says why in the user's queue: `unread report` for a result the user has not read, `asks you` for a question or an action only the user can take, `nothing wakes it` for a wait nothing registered will end, `stuck wait` for a wait far past its normal length, and `finished` for FINISHED. Leave the label out for QUIET.
+For OPEN or FINISHED, give the label that says why in the user's queue: `unread report` for a result the user has not read, `asks you` for a question or an action only the user can take, `nothing wakes it` for a wait nothing registered will end, `stuck wait` for a wait far past its normal length, and `finished` for FINISHED. Give `null` as the label for QUIET.
 
 Keep the reason under 20 words.
 
-Reply with JSON only: {"verdict": "OPEN" | "QUIET" | "FINISHED", "label": "...", "reason": "..."}
+Reply with JSON only: {"verdict": "OPEN" | "QUIET" | "FINISHED", "label": "..." | null, "reason": "..."}

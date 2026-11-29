@@ -25,8 +25,13 @@ const supervisorQuestion = "Decide whether this agent's turn should open to the 
 
 func supervisorWorld(t *testing.T, answer func(*fakeagent.HeadlessTask)) (*world, *testworld.Peer, chan string) {
 	t.Helper()
+	return supervisorWorldOf(t, fakeagent.Claude, answer)
+}
+
+func supervisorWorldOf(t *testing.T, harness fakeagent.Harness, answer func(*fakeagent.HeadlessTask)) (*world, *testworld.Peer, chan string) {
+	t.Helper()
 	judged := make(chan string, 8)
-	w := newTitlingWorld(t, fakeagent.Claude)
+	w := newTitlingWorld(t, harness)
 	w.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
 		switch {
 		case strings.Contains(task.Prompt, supervisorQuestion):
@@ -111,7 +116,12 @@ func decisionLog(t *testing.T, w *world, session string) []attention.LogEntry {
 
 func settledAgent(t *testing.T, w *world, app *testworld.Peer) (string, *fakeagent.Run, protocol.Session) {
 	t.Helper()
-	session, agent, working := mailAgentAtWork(w, app, "shop", "plan the refund flow")
+	return settledAgentOf(t, w, app, fakeagent.Claude)
+}
+
+func settledAgentOf(t *testing.T, w *world, app *testworld.Peer, harness fakeagent.Harness) (string, *fakeagent.Run, protocol.Session) {
+	t.Helper()
+	session, agent, working := agentAtWork(w, app, harness, "shop", "plan the refund flow")
 	return session, agent, settleFromApp(app, runEnds(w, app, agent, working, "Planned the refund flow."))
 }
 
@@ -188,6 +198,27 @@ func TestAQuietStopIsJudgedOnceFifteenMinutesLaterAndOpensNothing(t *testing.T) 
 	}
 }
 
+func TestACodexAgentsQuietStopIsJudgedByItsOwnModel(t *testing.T) {
+	w, app, judged := supervisorWorldOf(t, fakeagent.Codex, func(task *fakeagent.HeadlessTask) {
+		task.Answer(`{"verdict":"QUIET","label":null,"reason":"a watched pull request will wake it"}`)
+	})
+	session, agent, settled := settledAgentOf(t, w, app, fakeagent.Codex)
+	working, _ := notificationRunStarts(t, app, w.Client(), agent, session, settled, "the review is in")
+	runEnds(w, app, agent, working, "Pushed the fix; watching the pull request.")
+	w.awaitTimer(daemon.AttentionStopTimer)
+	w.advance(attentionStopWait)
+	if n := judgedCount(judged); n != 1 {
+		t.Errorf("the supervisor asked Codex %d times, want 1", n)
+	}
+	logged := decisionLog(t, w, session)
+	if len(logged) != 1 || logged[0].Verdict != attention.Quiet || !strings.HasPrefix(logged[0].Decider, "headless/") || logged[0].Failure != "" {
+		t.Fatalf("the decision log holds %+v, want one quiet verdict from Codex's model", logged)
+	}
+	if logged[0].Label != "" || logged[0].Reason != "a watched pull request will wake it" {
+		t.Errorf("the quiet verdict has label %q and reason %q, want no label and the model's reason", logged[0].Label, logged[0].Reason)
+	}
+}
+
 func TestARunInTheQuietStopsWaitCancelsItsCheckpoint(t *testing.T) {
 	w, app, judged := supervisorWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(`{"verdict":"QUIET","reason":"waiting"}`) })
 	session, agent, settled := settledAgent(t, w, app)
@@ -223,6 +254,9 @@ func TestAFailedOrRefusedModelCallRecordsQuietWithNoDecider(t *testing.T) {
 		verdicts, _ := runStreamOnceTheDaemonHasStopped(t, w, session)
 		if want := []string{"stop quiet () by none failure=harness follow_up=nothing"}; !slices.Equal(verdicts, want) {
 			t.Errorf("attention records %q, want %q", verdicts, want)
+		}
+		if logged := decisionLog(t, w, session); len(logged) != 1 || !strings.Contains(logged[0].Reason, "You've hit your weekly limit") {
+			t.Errorf("the decision log holds %+v, want the harness's own failure in the reason", logged)
 		}
 	})
 	t.Run("headless tasks are off", func(t *testing.T) {
