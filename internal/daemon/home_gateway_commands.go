@@ -1,0 +1,176 @@
+package daemon
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"reflect"
+
+	"github.com/victorarias/attn/internal/cloudlink"
+	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/protocol/homegateway"
+)
+
+type homeGatewayCommand func(d *Daemon, conn *homeGatewayConn, cmd string, frame []byte) error
+
+// homeGatewayAddress holds the fields a command's answer repeats, read from a frame that may not decode as its command.
+type homeGatewayAddress struct {
+	RequestID  string `json:"request_id"`
+	TerminalID string `json:"terminal_id"`
+	AskID      string `json:"ask_id"`
+	SeedID     string `json:"seed_id"`
+	CrewMember string `json:"crew_member"`
+}
+
+var homeGatewayCommands = map[string]homeGatewayCommand{
+	"ask_answer":        homeGatewayServes((*Daemon).homeGatewayAnswerAsk, askAnswerUnread),
+	"ask_image":         homeGatewayServes((*Daemon).homeGatewayAskImage, askImageUnread),
+	"ask_seed_mentions": homeGatewayServes((*Daemon).homeGatewayAskSeedMentions, askSeedMentionsUnread),
+	"crew_start":        homeGatewayServes((*Daemon).homeGatewayCrewStartLater, crewStartUnread),
+	"seed_get":          homeGatewayServes((*Daemon).homeGatewaySeedGet, seedGetUnread),
+	"seed_note":         homeGatewayServes((*Daemon).homeGatewaySeedNote, seedResultUnread),
+	"seed_move":         homeGatewayServes((*Daemon).homeGatewaySeedMove, seedResultUnread),
+	"seed_wait_end":     homeGatewayServes((*Daemon).homeGatewaySeedWaitEnd, seedResultUnread),
+	"submit_prompt":     homeGatewayServes((*Daemon).homeGatewaySubmitPromptLater, submitPromptUnread),
+	"terminal_attach":   homeGatewayServes((*Daemon).homeGatewayTerminalAttach, terminalCommandUnread),
+	"terminal_credit":   homeGatewayServes((*Daemon).homeGatewayTerminalCredit, terminalCommandUnread),
+	"terminal_detach":   homeGatewayServes((*Daemon).homeGatewayTerminalDetach, terminalCommandUnread),
+	"terminal_input":    homeGatewayServes((*Daemon).homeGatewayTerminalInput, terminalCommandUnread),
+	"terminal_resize":   homeGatewayServes((*Daemon).homeGatewayTerminalResize, terminalCommandUnread),
+	"terminal_focus":    homeGatewayServes((*Daemon).homeGatewayTerminalFocus, terminalCommandUnread),
+	"pairing_revoke":    homeGatewayServes((*Daemon).homeGatewayRevokePairing, pairingRevokeUnread),
+}
+
+// homeGatewayServes runs a command that decodes, and answers one that does not with unread, keeping the phone connected.
+func homeGatewayServes[T any](run func(*Daemon, *homeGatewayConn, T) error, unread func(homeGatewayAddress, string) any) homeGatewayCommand {
+	return func(d *Daemon, conn *homeGatewayConn, cmd string, frame []byte) error {
+		var command T
+		if err := json.Unmarshal(frame, &command); err != nil {
+			d.logf("Home Gateway: phone %s sent %s, which does not decode: %v", conn.phone.PhoneID, frame, err)
+			var to homeGatewayAddress
+			_ = json.Unmarshal(frame, &to)
+			return homeGatewaySend(conn, unread(to, homeGatewayUnreadReason(cmd, err)))
+		}
+		return run(d, conn, command)
+	}
+}
+
+func homeGatewayUnreadReason(cmd string, err error) string {
+	var mistyped *json.UnmarshalTypeError
+	if errors.As(err, &mistyped) && mistyped.Field != "" {
+		return fmt.Sprintf("this home could not read %s: %s is a JSON %s where this home reads a JSON %s", cmd, mistyped.Field, mistyped.Value, jsonKind(mistyped.Type))
+	}
+	return fmt.Sprintf("this home could not read %s: %v", cmd, err)
+}
+
+func jsonKind(t reflect.Type) string {
+	switch t.Kind() {
+	case reflect.String:
+		return "string"
+	case reflect.Bool:
+		return "bool"
+	case reflect.Slice, reflect.Array:
+		return "array"
+	case reflect.Map, reflect.Struct:
+		return "object"
+	default:
+		return "number"
+	}
+}
+
+func askAnswerUnread(to homeGatewayAddress, why string) any {
+	return homegateway.HomeGatewayAskAnswerResult{Event: "ask_answer_result", RequestID: to.RequestID, AskID: to.AskID, Error: &why}
+}
+
+func askImageUnread(to homeGatewayAddress, why string) any {
+	return homegateway.HomeGatewayAskImageError{Event: "ask_image_error", RequestID: to.RequestID, Message: why}
+}
+
+func askSeedMentionsUnread(to homeGatewayAddress, why string) any {
+	return homegateway.HomeGatewayAskSeedMentionsResult{Event: "ask_seed_mentions_result", RequestID: to.RequestID, Mentions: []homegateway.HomeGatewaySeedMention{}, Error: &why}
+}
+
+func crewStartUnread(to homeGatewayAddress, why string) any {
+	return homegateway.HomeGatewayCrewStartResult{Event: "crew_start_result", RequestID: to.RequestID, CrewMember: to.CrewMember, Error: &why}
+}
+
+func seedGetUnread(to homeGatewayAddress, why string) any {
+	return homegateway.HomeGatewaySeedError{Event: "seed_error", RequestID: to.RequestID, Message: why}
+}
+
+func seedResultUnread(to homeGatewayAddress, why string) any {
+	return homegateway.HomeGatewaySeedResult{Event: "seed_result", RequestID: to.RequestID, SeedID: to.SeedID, Error: &why}
+}
+
+func submitPromptUnread(to homeGatewayAddress, why string) any {
+	return homegateway.SubmitResult{Event: "submit_result", RequestID: to.RequestID, Message: &why}
+}
+
+func terminalCommandUnread(to homeGatewayAddress, why string) any {
+	return homegateway.TerminalError{Event: "terminal_error", TerminalID: to.TerminalID, Message: why}
+}
+
+func pairingRevokeUnread(to homeGatewayAddress, why string) any {
+	return homegateway.HomeGatewayPairingRevokeResult{Event: "pairing_revoke_result", RequestID: to.RequestID, Error: &why}
+}
+
+func (d *Daemon) homeGatewayCrewStartLater(conn *homeGatewayConn, command homegateway.HomeGatewayCrewStart) error {
+	d.life.Go("homeGatewayCrewStart", func() { d.homeGatewayCrewStart(conn, command) })
+	return nil
+}
+
+func (d *Daemon) homeGatewaySubmitPromptLater(conn *homeGatewayConn, message homegateway.SubmitPrompt) error {
+	d.life.Go("homeGatewaySubmitPrompt", func() { d.homeGatewaySubmitPrompt(conn, message) })
+	return nil
+}
+
+func (d *Daemon) homeGatewayTerminalAttach(conn *homeGatewayConn, message homegateway.TerminalAttach) error {
+	d.homeGatewayAttach(conn, message)
+	return nil
+}
+
+func (d *Daemon) homeGatewayTerminalCredit(conn *homeGatewayConn, message homegateway.TerminalCredit) error {
+	if terminal := conn.terminal(protocol.TerminalID(message.TerminalID)); terminal != nil {
+		d.homeGatewayGrant(terminal, message.Bytes)
+	}
+	return nil
+}
+
+func (d *Daemon) homeGatewayTerminalDetach(conn *homeGatewayConn, message homegateway.TerminalDetach) error {
+	d.homeGatewayDetach(conn, protocol.TerminalID(message.TerminalID))
+	return nil
+}
+
+func (d *Daemon) homeGatewayTerminalInput(conn *homeGatewayConn, message homegateway.TerminalInput) error {
+	if d.homeGatewayAttached(conn, message.TerminalID) {
+		d.homeGatewayInput(conn, protocol.TerminalID(message.TerminalID), message.Data)
+	}
+	return nil
+}
+
+func (d *Daemon) homeGatewayTerminalResize(conn *homeGatewayConn, message homegateway.TerminalResize) error {
+	if d.homeGatewayAttached(conn, message.TerminalID) {
+		d.homeGatewayRequestSize(conn, protocol.TerminalID(message.TerminalID), message.Cols, message.Rows)
+	}
+	return nil
+}
+
+func (d *Daemon) homeGatewayTerminalFocus(conn *homeGatewayConn, message homegateway.TerminalFocus) error {
+	if d.homeGatewayAttached(conn, message.TerminalID) {
+		d.claimPtySize(conn, protocol.TerminalID(message.TerminalID))
+		d.noteTerminalFocus(protocol.TerminalID(message.TerminalID))
+	}
+	return nil
+}
+
+func (d *Daemon) homeGatewayRevokePairing(conn *homeGatewayConn, command homegateway.HomeGatewayPairingRevoke) error {
+	phone := cloudlink.Phone{ID: conn.phone.PhoneID, ProfileID: conn.phone.ProfileID}
+	result := homegateway.HomeGatewayPairingRevokeResult{Event: "pairing_revoke_result", RequestID: command.RequestID}
+	if err := d.removePhonePairing(phone); err != nil {
+		result.Error = protocol.Ptr(err.Error())
+		return homeGatewaySend(conn, result)
+	}
+	sent := homeGatewaySend(conn, result)
+	d.phonePairingRemoved(phone)
+	return errors.Join(fmt.Errorf("phone %s revoked its pairing with profile %s", phone.ID, phone.ProfileID), sent)
+}

@@ -283,60 +283,29 @@ func (d *Daemon) homeGatewayReceive(conn *homeGatewayConn) error {
 			return err
 		}
 		var message struct {
-			Cmd string `json:"cmd"`
+			Cmd       string `json:"cmd"`
+			RequestID string `json:"request_id"`
 		}
 		_ = json.Unmarshal(frame, &message)
-		switch message.Cmd {
-		case "ping":
+		if message.Cmd == "ping" {
 			select {
 			case conn.pinged <- struct{}{}:
 			default:
 			}
 			continue
-		case "ask_answer":
-			var command homegateway.HomeGatewayAskAnswerCommand
-			if err := json.Unmarshal(frame, &command); err != nil {
-				return fmt.Errorf("phone %s sent a malformed ask_answer: %w", conn.phone.PhoneID, err)
-			}
-			if err := d.homeGatewayAnswerAsk(conn, command); err != nil {
-				return err
-			}
-			continue
-		case "seed_get", "seed_note", "seed_move", "seed_wait_end":
-			if err := d.homeGatewayGardenCommand(conn, message.Cmd, frame); err != nil {
-				return err
-			}
-			continue
-		case "crew_start":
-			var command homegateway.HomeGatewayCrewStart
-			if err := json.Unmarshal(frame, &command); err != nil {
-				return fmt.Errorf("phone %s sent a malformed crew_start: %w", conn.phone.PhoneID, err)
-			}
-			d.life.Go("homeGatewayCrewStart", func() { d.homeGatewayCrewStart(conn, command) })
-			continue
-		case "ask_image":
-			var command homegateway.HomeGatewayAskImage
-			if err := json.Unmarshal(frame, &command); err != nil {
-				return fmt.Errorf("phone %s sent a malformed ask_image: %w", conn.phone.PhoneID, err)
-			}
-			if err := d.homeGatewayAskImage(conn, command); err != nil {
-				return err
-			}
-			continue
-		case "ask_seed_mentions":
-			var command homegateway.HomeGatewayAskSeedMentions
-			if err := json.Unmarshal(frame, &command); err != nil {
-				return fmt.Errorf("phone %s sent a malformed ask_seed_mentions: %w", conn.phone.PhoneID, err)
-			}
-			if err := d.homeGatewayAskSeedMentions(conn, command); err != nil {
-				return err
-			}
-			continue
 		}
-		if d.homeGatewayCommand(conn, message.Cmd, frame) {
+		if serve, served := homeGatewayCommands[message.Cmd]; served {
+			if err := serve(d, conn, message.Cmd, frame); err != nil {
+				return err
+			}
 			continue
 		}
 		d.logf("Home Gateway: phone %s sent %q, which this home does not serve", conn.phone.PhoneID, message.Cmd)
+		if message.RequestID != "" {
+			if err := homeGatewaySend(conn, homegateway.HomeGatewayUnserved{Event: "unserved", RequestID: message.RequestID, Cmd: message.Cmd}); err != nil {
+				return err
+			}
+		}
 	}
 }
 

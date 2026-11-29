@@ -669,6 +669,41 @@
     ],
     "type": "object"
   },
+  "HomeGatewayPairingRevoke": {
+    "properties": {
+      "cmd": {
+        "const": "pairing_revoke",
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayPairingRevokeResult": {
+    "properties": {
+      "error": {
+        "type": "string"
+      },
+      "event": {
+        "const": "pairing_revoke_result",
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "event",
+      "request_id"
+    ],
+    "type": "object"
+  },
   "HomeGatewayPing": {
     "properties": {
       "cmd": {
@@ -1267,6 +1302,26 @@
     "required": [
       "event",
       "sessions"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayUnserved": {
+    "properties": {
+      "cmd": {
+        "type": "string"
+      },
+      "event": {
+        "const": "unserved",
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "event",
+      "request_id",
+      "cmd"
     ],
     "type": "object"
   },

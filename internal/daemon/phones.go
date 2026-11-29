@@ -266,19 +266,29 @@ func (d *Daemon) handlePhonePairCancel(client *wsClient, msg *protocol.PhonePair
 
 func (d *Daemon) handlePhonePairingRevoke(client *wsClient, msg *protocol.PhonePairingRevokeMessage) {
 	result := protocol.PhonePairingRevokeResultMessage{Event: protocol.EventPhonePairingRevokeResult, RequestID: msg.RequestID}
-	removed, err := d.store.RemovePhonePairing(msg.DeviceID, msg.ProfileID)
-	switch {
-	case err != nil:
+	phone := cloudlink.Phone{ID: msg.DeviceID, ProfileID: msg.ProfileID}
+	if err := d.removePhonePairing(phone); err != nil {
 		result.Error = protocol.Ptr(err.Error())
-	case !removed:
-		result.Error = protocol.Ptr(fmt.Sprintf("phone %s has no pairing with profile %s", msg.DeviceID, msg.ProfileID))
-	default:
+	} else {
 		result.Success = true
-		d.logf("phones: revoked phone %s from profile %s", msg.DeviceID, msg.ProfileID)
-		if link := d.cloudLink(); link != nil {
-			link.Revoked(cloudlink.Phone{ID: msg.DeviceID, ProfileID: msg.ProfileID})
-		}
-		d.publishFact(FactPhonesChanged, msg.ProfileID, nil)
+		d.phonePairingRemoved(phone)
 	}
 	d.sendToClient(client, result)
+}
+
+func (d *Daemon) removePhonePairing(phone cloudlink.Phone) error {
+	removed, err := d.store.RemovePhonePairing(phone.ID, phone.ProfileID)
+	if err == nil && !removed {
+		err = fmt.Errorf("phone %s has no pairing with profile %s", phone.ID, phone.ProfileID)
+	}
+	return err
+}
+
+// phonePairingRemoved tells the Cloud Relay and the app that a removed pairing is gone, which ends the phone's conversation.
+func (d *Daemon) phonePairingRemoved(phone cloudlink.Phone) {
+	d.logf("phones: revoked phone %s from profile %s", phone.ID, phone.ProfileID)
+	if link := d.cloudLink(); link != nil {
+		link.Revoked(phone)
+	}
+	d.publishFact(FactPhonesChanged, phone.ProfileID, nil)
 }

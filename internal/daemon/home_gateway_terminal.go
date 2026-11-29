@@ -53,54 +53,6 @@ type homeGatewayChunk struct {
 
 func (c *homeGatewayConn) commandOrder() *terminalOrder { return &c.order }
 
-func (d *Daemon) homeGatewayCommand(conn *homeGatewayConn, cmd string, frame []byte) bool {
-	switch cmd {
-	case "terminal_attach":
-		if message, ok := decodeHomeGatewayCommand[homegateway.TerminalAttach](d, conn, frame); ok {
-			d.homeGatewayAttach(conn, message)
-		}
-	case "terminal_credit":
-		if message, ok := decodeHomeGatewayCommand[homegateway.TerminalCredit](d, conn, frame); ok {
-			if terminal := conn.terminal(protocol.TerminalID(message.TerminalID)); terminal != nil {
-				d.homeGatewayGrant(terminal, message.Bytes)
-			}
-		}
-	case "terminal_detach":
-		if message, ok := decodeHomeGatewayCommand[homegateway.TerminalDetach](d, conn, frame); ok {
-			d.homeGatewayDetach(conn, protocol.TerminalID(message.TerminalID))
-		}
-	case "terminal_input":
-		if message, ok := decodeHomeGatewayCommand[homegateway.TerminalInput](d, conn, frame); ok && d.homeGatewayAttached(conn, message.TerminalID) {
-			d.homeGatewayInput(conn, protocol.TerminalID(message.TerminalID), message.Data)
-		}
-	case "terminal_resize":
-		if message, ok := decodeHomeGatewayCommand[homegateway.TerminalResize](d, conn, frame); ok && d.homeGatewayAttached(conn, message.TerminalID) {
-			d.homeGatewayRequestSize(conn, protocol.TerminalID(message.TerminalID), message.Cols, message.Rows)
-		}
-	case "terminal_focus":
-		if message, ok := decodeHomeGatewayCommand[homegateway.TerminalFocus](d, conn, frame); ok && d.homeGatewayAttached(conn, message.TerminalID) {
-			d.claimPtySize(conn, protocol.TerminalID(message.TerminalID))
-			d.noteTerminalFocus(protocol.TerminalID(message.TerminalID))
-		}
-	case "submit_prompt":
-		if message, ok := decodeHomeGatewayCommand[homegateway.SubmitPrompt](d, conn, frame); ok {
-			d.life.Go("homeGatewaySubmitPrompt", func() { d.homeGatewaySubmitPrompt(conn, message) })
-		}
-	default:
-		return false
-	}
-	return true
-}
-
-func decodeHomeGatewayCommand[T any](d *Daemon, conn *homeGatewayConn, frame []byte) (T, bool) {
-	var message T
-	if err := json.Unmarshal(frame, &message); err != nil {
-		d.logf("Home Gateway: phone %s sent %s, which does not decode: %v", conn.phone.PhoneID, frame, err)
-		return message, false
-	}
-	return message, true
-}
-
 func (d *Daemon) homeGatewayAttached(conn *homeGatewayConn, id string) bool {
 	if conn.terminal(protocol.TerminalID(id)) != nil {
 		return true

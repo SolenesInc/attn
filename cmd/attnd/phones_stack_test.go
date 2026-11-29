@@ -152,6 +152,67 @@ func TestAPhonePairsReconnectsAndIsRevoked(t *testing.T) {
 	})
 }
 
+func TestAPhoneThatForgetsItsPairingRevokesItOnTheHomeAndGetsNoMorePushes(t *testing.T) {
+	t.Parallel()
+	cloud := testworld.StartCloud(t)
+	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
+	s.Vars = append(s.Vars, "ATTN_CLOUD_URL="+cloud.HomeURL)
+	s.Start()
+	app := s.App()
+	profile := app.SelectedProfile()
+	enableAsks(t, app)
+	setPhoneAccess(t, app, true)
+	testworld.Await(app, protocol.EventPhonesUpdated, linkConnected)
+
+	kept := pairPhone(t, app, cloud, profile, "iPad")
+	qr := testworld.ParsePhoneQR(t, beginPairing(t, app, profile, "pair-forgetting").Qr)
+	forgetting := testworld.NewPhone(t, cloud, "iPhone")
+	socket, err := forgetting.DialToPair(qr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := socket.Pair(qr); err != nil {
+		t.Fatal(err)
+	}
+	socket.Hello()
+	socket.RegisterForPush()
+	session := s.Spawn(app, fakeagent.Claude, s.Path("shop"), labelled("builder"))
+	s.Launched(session)
+
+	revoked := len(app.Log())
+	socket.Send(homegateway.HomeGatewayPairingRevoke{Cmd: "pairing_revoke", RequestID: "forget"})
+	var result homegateway.HomeGatewayPairingRevokeResult
+	for result.RequestID != "forget" {
+		message, err := socket.Next()
+		if err != nil {
+			t.Fatalf("awaiting the answer to pairing_revoke: %v", err)
+		}
+		_ = json.Unmarshal(message, &result)
+	}
+	if result.Event != "pairing_revoke_result" || result.Error != nil {
+		t.Fatalf("pairing_revoke got %+v, want a result with no error", result)
+	}
+	if code := socket.AwaitClosed(); code != cloudRelayRefused {
+		t.Fatalf("the phone's socket after its revoke closed with %d, want the Cloud Relay's %d", code, cloudRelayRefused)
+	}
+	testworld.AwaitSince(app, revoked, protocol.EventPhonesUpdated, func(m protocol.PhonesUpdatedMessage) bool {
+		_, listed := pairingOf(m, forgetting.PhoneID())
+		_, stays := pairingOf(m, kept.PhoneID())
+		return !listed && stays
+	})
+
+	openAsk(t, s, session, "Ship the discount field?")
+	last := openAsk(t, s, session, "Ship the coupon field?")
+	pushed := awaitPushesUntil(t, cloud, []*testworld.Phone{kept, forgetting}, func(p openedPush) bool {
+		return p.phone == kept.PhoneID() && p.note.AskID == last
+	})
+	for _, push := range pushed {
+		if push.phone == forgetting.PhoneID() {
+			t.Fatalf("pushes after the phone revoked its pairing = %+v, want none to %s", pushed, forgetting.PhoneID())
+		}
+	}
+}
+
 func TestARevokeReachesAPhoneBetweenItsHandshakeAndHello(t *testing.T) {
 	t.Parallel()
 	cloud := testworld.StartCloud(t)

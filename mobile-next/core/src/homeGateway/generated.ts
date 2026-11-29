@@ -1,6 +1,6 @@
 // To parse this data:
 //
-//   import { Convert, HomeGatewayAsk, HomeGatewayAskAnswer, HomeGatewayAskAnswerCommand, HomeGatewayAskAnswerResult, HomeGatewayAskChoice, HomeGatewayAskDefault, HomeGatewayAskEvent, HomeGatewayAskFile, HomeGatewayAskImage, HomeGatewayAskImageChunk, HomeGatewayAskImageError, HomeGatewayAskPart, HomeGatewayAskPlace, HomeGatewayAskQuestion, HomeGatewayAskQuestionKind, HomeGatewayAskReply, HomeGatewayAskSeedMentions, HomeGatewayAskSeedMentionsResult, HomeGatewayAskThread, HomeGatewayAsks, HomeGatewayCheckState, HomeGatewayCheckTally, HomeGatewayCrewMemberBetweenSessions, HomeGatewayCrewStart, HomeGatewayCrewStartResult, HomeGatewayGarden, HomeGatewayGardenSeeds, HomeGatewayHello, HomeGatewayLaunch, HomeGatewayPing, HomeGatewayPlotProgress, HomeGatewayPong, HomeGatewayProfile, HomeGatewayRefused, HomeGatewaySeed, HomeGatewaySeedChanged, HomeGatewaySeedCheck, HomeGatewaySeedDetail, HomeGatewaySeedError, HomeGatewaySeedGet, HomeGatewaySeedLogEntry, HomeGatewaySeedMention, HomeGatewaySeedMove, HomeGatewaySeedNoteCommand, HomeGatewaySeedResult, HomeGatewaySeedStatus, HomeGatewaySeedVerb, HomeGatewaySeedWait, HomeGatewaySeedWaitAction, HomeGatewaySeedWaitEndCommand, HomeGatewaySession, HomeGatewaySessionState, HomeGatewaySessions, HomeGatewayWaitCondition, HomeGatewayWaitConditionKind, HomeGatewayWaitEnd, HomeGatewayWaitEndCause, HomeGatewayWaitWakes, HomeGatewayWakeCheck, HomeGatewayWakeCheckState, HomeGatewayWelcome, SubmitPrompt, SubmitResult, TerminalAttach, TerminalCredit, TerminalDetach, TerminalEnded, TerminalError, TerminalFocus, TerminalInput, TerminalResize, TerminalResized, TerminalScreen } from "./generated";
+//   import { Convert, HomeGatewayAsk, HomeGatewayAskAnswer, HomeGatewayAskAnswerCommand, HomeGatewayAskAnswerResult, HomeGatewayAskChoice, HomeGatewayAskDefault, HomeGatewayAskEvent, HomeGatewayAskFile, HomeGatewayAskImage, HomeGatewayAskImageChunk, HomeGatewayAskImageError, HomeGatewayAskPart, HomeGatewayAskPlace, HomeGatewayAskQuestion, HomeGatewayAskQuestionKind, HomeGatewayAskReply, HomeGatewayAskSeedMentions, HomeGatewayAskSeedMentionsResult, HomeGatewayAskThread, HomeGatewayAsks, HomeGatewayCheckState, HomeGatewayCheckTally, HomeGatewayCrewMemberBetweenSessions, HomeGatewayCrewStart, HomeGatewayCrewStartResult, HomeGatewayGarden, HomeGatewayGardenSeeds, HomeGatewayHello, HomeGatewayLaunch, HomeGatewayPairingRevoke, HomeGatewayPairingRevokeResult, HomeGatewayPing, HomeGatewayPlotProgress, HomeGatewayPong, HomeGatewayProfile, HomeGatewayRefused, HomeGatewaySeed, HomeGatewaySeedChanged, HomeGatewaySeedCheck, HomeGatewaySeedDetail, HomeGatewaySeedError, HomeGatewaySeedGet, HomeGatewaySeedLogEntry, HomeGatewaySeedMention, HomeGatewaySeedMove, HomeGatewaySeedNoteCommand, HomeGatewaySeedResult, HomeGatewaySeedStatus, HomeGatewaySeedVerb, HomeGatewaySeedWait, HomeGatewaySeedWaitAction, HomeGatewaySeedWaitEndCommand, HomeGatewaySession, HomeGatewaySessionState, HomeGatewaySessions, HomeGatewayUnserved, HomeGatewayWaitCondition, HomeGatewayWaitConditionKind, HomeGatewayWaitEnd, HomeGatewayWaitEndCause, HomeGatewayWaitWakes, HomeGatewayWakeCheck, HomeGatewayWakeCheckState, HomeGatewayWelcome, SubmitPrompt, SubmitResult, TerminalAttach, TerminalCredit, TerminalDetach, TerminalEnded, TerminalError, TerminalFocus, TerminalInput, TerminalResize, TerminalResized, TerminalScreen } from "./generated";
 //
 //   const homeGatewayAsk = Convert.toHomeGatewayAsk(json);
 //   const homeGatewayAskAnswer = Convert.toHomeGatewayAskAnswer(json);
@@ -31,6 +31,8 @@
 //   const homeGatewayGardenSeeds = Convert.toHomeGatewayGardenSeeds(json);
 //   const homeGatewayHello = Convert.toHomeGatewayHello(json);
 //   const homeGatewayLaunch = Convert.toHomeGatewayLaunch(json);
+//   const homeGatewayPairingRevoke = Convert.toHomeGatewayPairingRevoke(json);
+//   const homeGatewayPairingRevokeResult = Convert.toHomeGatewayPairingRevokeResult(json);
 //   const homeGatewayPing = Convert.toHomeGatewayPing(json);
 //   const homeGatewayPlotProgress = Convert.toHomeGatewayPlotProgress(json);
 //   const homeGatewayPong = Convert.toHomeGatewayPong(json);
@@ -55,6 +57,7 @@
 //   const homeGatewaySession = Convert.toHomeGatewaySession(json);
 //   const homeGatewaySessionState = Convert.toHomeGatewaySessionState(json);
 //   const homeGatewaySessions = Convert.toHomeGatewaySessions(json);
+//   const homeGatewayUnserved = Convert.toHomeGatewayUnserved(json);
 //   const homeGatewayWaitCondition = Convert.toHomeGatewayWaitCondition(json);
 //   const homeGatewayWaitConditionKind = Convert.toHomeGatewayWaitConditionKind(json);
 //   const homeGatewayWaitEnd = Convert.toHomeGatewayWaitEnd(json);
@@ -561,6 +564,27 @@ export interface HomeGatewayLaunch {
     [property: string]: any;
 }
 
+export interface HomeGatewayPairingRevoke {
+    cmd:        HomeGatewayPairingRevokeCmd;
+    request_id: string;
+    [property: string]: any;
+}
+
+export enum HomeGatewayPairingRevokeCmd {
+    PairingRevoke = "pairing_revoke",
+}
+
+export interface HomeGatewayPairingRevokeResult {
+    error?:     string;
+    event:      HomeGatewayPairingRevokeResultEvent;
+    request_id: string;
+    [property: string]: any;
+}
+
+export enum HomeGatewayPairingRevokeResultEvent {
+    PairingRevokeResult = "pairing_revoke_result",
+}
+
 export interface HomeGatewayPing {
     cmd: HomeGatewayPingCmd;
     [property: string]: any;
@@ -862,6 +886,17 @@ export interface SessionElement {
     title:             string;
     waiting_since?:    Date;
     [property: string]: any;
+}
+
+export interface HomeGatewayUnserved {
+    cmd:        string;
+    event:      HomeGatewayUnservedEvent;
+    request_id: string;
+    [property: string]: any;
+}
+
+export enum HomeGatewayUnservedEvent {
+    Unserved = "unserved",
 }
 
 export interface HomeGatewayWaitCondition {
@@ -1275,6 +1310,22 @@ export class Convert {
         return JSON.stringify(uncast(value, r("HomeGatewayLaunch")), null, 2);
     }
 
+    public static toHomeGatewayPairingRevoke(json: string): HomeGatewayPairingRevoke {
+        return cast(JSON.parse(json), r("HomeGatewayPairingRevoke"));
+    }
+
+    public static homeGatewayPairingRevokeToJson(value: HomeGatewayPairingRevoke): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayPairingRevoke")), null, 2);
+    }
+
+    public static toHomeGatewayPairingRevokeResult(json: string): HomeGatewayPairingRevokeResult {
+        return cast(JSON.parse(json), r("HomeGatewayPairingRevokeResult"));
+    }
+
+    public static homeGatewayPairingRevokeResultToJson(value: HomeGatewayPairingRevokeResult): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayPairingRevokeResult")), null, 2);
+    }
+
     public static toHomeGatewayPing(json: string): HomeGatewayPing {
         return cast(JSON.parse(json), r("HomeGatewayPing"));
     }
@@ -1465,6 +1516,14 @@ export class Convert {
 
     public static homeGatewaySessionsToJson(value: HomeGatewaySessions): string {
         return JSON.stringify(uncast(value, r("HomeGatewaySessions")), null, 2);
+    }
+
+    public static toHomeGatewayUnserved(json: string): HomeGatewayUnserved {
+        return cast(JSON.parse(json), r("HomeGatewayUnserved"));
+    }
+
+    public static homeGatewayUnservedToJson(value: HomeGatewayUnserved): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayUnserved")), null, 2);
     }
 
     public static toHomeGatewayWaitCondition(json: string): HomeGatewayWaitCondition {
@@ -2064,6 +2123,15 @@ const typeMap: any = {
         { json: "error", js: "error", typ: u(undefined, "") },
         { json: "step", js: "step", typ: "" },
     ], "any"),
+    "HomeGatewayPairingRevoke": o([
+        { json: "cmd", js: "cmd", typ: r("HomeGatewayPairingRevokeCmd") },
+        { json: "request_id", js: "request_id", typ: "" },
+    ], "any"),
+    "HomeGatewayPairingRevokeResult": o([
+        { json: "error", js: "error", typ: u(undefined, "") },
+        { json: "event", js: "event", typ: r("HomeGatewayPairingRevokeResultEvent") },
+        { json: "request_id", js: "request_id", typ: "" },
+    ], "any"),
     "HomeGatewayPing": o([
         { json: "cmd", js: "cmd", typ: r("HomeGatewayPingCmd") },
     ], "any"),
@@ -2235,6 +2303,11 @@ const typeMap: any = {
         { json: "terminal_id", js: "terminal_id", typ: u(undefined, "") },
         { json: "title", js: "title", typ: "" },
         { json: "waiting_since", js: "waiting_since", typ: u(undefined, Date) },
+    ], "any"),
+    "HomeGatewayUnserved": o([
+        { json: "cmd", js: "cmd", typ: "" },
+        { json: "event", js: "event", typ: r("HomeGatewayUnservedEvent") },
+        { json: "request_id", js: "request_id", typ: "" },
     ], "any"),
     "HomeGatewayWaitCondition": o([
         { json: "kind", js: "kind", typ: r("HomeGatewayWaitConditionKind") },
@@ -2411,6 +2484,12 @@ const typeMap: any = {
     "HomeGatewayHelloCmd": [
         "hello",
     ],
+    "HomeGatewayPairingRevokeCmd": [
+        "pairing_revoke",
+    ],
+    "HomeGatewayPairingRevokeResultEvent": [
+        "pairing_revoke_result",
+    ],
     "HomeGatewayPingCmd": [
         "ping",
     ],
@@ -2475,6 +2554,9 @@ const typeMap: any = {
     ],
     "HomeGatewaySessionsEvent": [
         "sessions",
+    ],
+    "HomeGatewayUnservedEvent": [
+        "unserved",
     ],
     "HomeGatewayWelcomeEvent": [
         "welcome",

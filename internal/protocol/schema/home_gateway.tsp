@@ -7,6 +7,8 @@ using TypeSpec.JsonSchema;
 // unless the change raises HOME_GATEWAY_API_VERSION and
 // HOME_GATEWAY_OLDEST_API_VERSION to the new version.
 // Clients decode an enum member they do not know as unknown.
+// Since api 12, a command the home cannot decode gets its usual answer with an
+// error that names the field, and the conversation goes on.
 @jsonSchema
 namespace HomeGateway;
 
@@ -49,6 +51,30 @@ model HomeGatewayProfile {
 model HomeGatewayRefused {
   event: "refused";
   message: string;
+}
+
+// Since api 12: the answer to a command with a request_id that this home does
+// not serve. cmd names the command.
+model HomeGatewayUnserved {
+  event: "unserved";
+  request_id: string;
+  cmd: string;
+}
+
+// Since api 12: revokes this phone's pairing with the profile, as Revoke in
+// attn → Settings → Phones does: the home stops pushing to the phone and the
+// Cloud Relay stops admitting it. The home answers pairing_revoke_result, then
+// ends the conversation.
+model HomeGatewayPairingRevoke {
+  cmd: "pairing_revoke";
+  request_id: string;
+}
+
+// error is absent on success.
+model HomeGatewayPairingRevokeResult {
+  event: "pairing_revoke_result";
+  request_id: string;
+  error?: string;
 }
 
 enum HomeGatewaySessionState {

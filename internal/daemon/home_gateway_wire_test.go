@@ -313,6 +313,63 @@ func TestHomeGatewayAnswersEachPingSoAPhoneKnowsItsHomeIsAwake(t *testing.T) {
 	}
 }
 
+func TestHomeGatewayAnswersACommandItCannotReadOrDoesNotServeAndKeepsThePhoneConnected(t *testing.T) {
+	w := newWorld(t)
+	app := w.App()
+	setSetting(t, app, "phone_access_enabled", "true")
+	phone := connectPhone(t, w, "phone", app.SelectedProfile())
+	phone.welcomed()
+
+	for _, unread := range []struct{ frame, event, field string }{
+		{`{"cmd":"ask_answer","request_id":"r-answer","ask_id":42,"answers":[]}`, "ask_answer_result", "ask_id"},
+		{`{"cmd":"ask_image","request_id":"r-image","ask_id":"a-1","src":"shot.png","offset":"start"}`, "ask_image_error", "offset"},
+		{`{"cmd":"ask_seed_mentions","request_id":"r-mentions","ask_id":7}`, "ask_seed_mentions_result", "ask_id"},
+		{`{"cmd":"crew_start","request_id":"r-crew","crew_member":["keel"]}`, "crew_start_result", "crew_member"},
+		{`{"cmd":"seed_get","request_id":"r-get","seed_id":true}`, "seed_error", "seed_id"},
+		{`{"cmd":"seed_note","request_id":"r-note","seed_id":"s-1","body":{}}`, "seed_result", "body"},
+		{`{"cmd":"seed_move","request_id":"r-move","seed_id":"s-1","verb":"park","text":1}`, "seed_result", "text"},
+		{`{"cmd":"seed_wait_end","request_id":"r-wait","seed_id":"s-1","action":2}`, "seed_result", "action"},
+		{`{"cmd":"submit_prompt","request_id":"r-submit","session_id":"s-1","text":5}`, "submit_result", "text"},
+	} {
+		var sent struct {
+			Cmd       string `json:"cmd"`
+			RequestID string `json:"request_id"`
+		}
+		_ = json.Unmarshal([]byte(unread.frame), &sent)
+		var answer struct {
+			Event   string `json:"event"`
+			Error   string `json:"error"`
+			Message string `json:"message"`
+		}
+		if err := json.Unmarshal(phone.request(json.RawMessage(unread.frame), sent.RequestID), &answer); err != nil {
+			t.Fatal(err)
+		}
+		reason := answer.Error + answer.Message
+		if answer.Event != unread.event || !strings.Contains(reason, sent.Cmd) || !strings.Contains(reason, unread.field) {
+			t.Errorf("%s got %+v, want %s naming %s and its field %s", unread.frame, answer, unread.event, sent.Cmd, unread.field)
+		}
+	}
+
+	phone.send(json.RawMessage(`{"cmd":"terminal_attach","terminal_id":"t-1","cols":"wide","rows":24,"credit":4096}`))
+	var failed homegateway.TerminalError
+	phone.next("terminal_error", &failed)
+	if failed.TerminalID != "t-1" || !strings.Contains(failed.Message, "terminal_attach") || !strings.Contains(failed.Message, "cols") {
+		t.Errorf("a terminal_attach with words for cols got %+v, want terminal_error for t-1 naming cols", failed)
+	}
+
+	var unserved homegateway.HomeGatewayUnserved
+	if err := json.Unmarshal(phone.request(json.RawMessage(`{"cmd":"plant_seed_from_the_future","request_id":"r-future"}`), "r-future"), &unserved); err != nil {
+		t.Fatal(err)
+	}
+	if unserved.Event != "unserved" || unserved.Cmd != "plant_seed_from_the_future" {
+		t.Errorf("a command this home does not serve got %+v, want unserved naming it", unserved)
+	}
+
+	phone.send(homegateway.HomeGatewayPing{Cmd: "ping"})
+	var pong homegateway.HomeGatewayPong
+	phone.next("pong", &pong)
+}
+
 func TestHomeGatewayDropsPhonesWhenPhoneAccessTurnsOff(t *testing.T) {
 	w := newWorld(t)
 	app := w.App()

@@ -393,35 +393,3 @@ func (d *Daemon) homeGatewayEndSeedWait(conn *homeGatewayConn, command homegatew
 		return protocol.Refuse(protocol.RefusalInvalidInput, "%q is not a way the phone ends a wait; it wakes now or cancels", command.Action)
 	}
 }
-
-func (d *Daemon) homeGatewayGardenCommand(conn *homeGatewayConn, cmd string, frame []byte) error {
-	malformed := func(err error) error {
-		return fmt.Errorf("phone %s sent a malformed %s: %w", conn.phone.PhoneID, cmd, err)
-	}
-	switch cmd {
-	case "seed_get":
-		var command homegateway.HomeGatewaySeedGet
-		if err := json.Unmarshal(frame, &command); err != nil {
-			return malformed(err)
-		}
-		return d.homeGatewaySeedGet(conn, command)
-	case "seed_note":
-		var command homegateway.HomeGatewaySeedNoteCommand
-		if err := json.Unmarshal(frame, &command); err != nil {
-			return malformed(err)
-		}
-		return d.homeGatewaySeedNote(conn, command)
-	case "seed_wait_end":
-		var command homegateway.HomeGatewaySeedWaitEndCommand
-		if err := json.Unmarshal(frame, &command); err != nil {
-			return malformed(err)
-		}
-		return d.homeGatewaySeedWaitEnd(conn, command)
-	default:
-		var command homegateway.HomeGatewaySeedMove
-		if err := json.Unmarshal(frame, &command); err != nil {
-			return malformed(err)
-		}
-		return d.homeGatewaySeedMove(conn, command)
-	}
-}
