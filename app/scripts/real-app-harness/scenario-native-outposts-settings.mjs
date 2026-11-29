@@ -277,6 +277,7 @@ try {
     const splitSession = await registered;
     created.push(splitSession.id);
     split = await paneOf(splitSession.id);
+    await observer.waitFor(() => { const shown = observer.getSession(splitSession.id); return shown && !shown.launch && shown; }, 'the split to finish starting on the outpost');
     const splitOutput = await cli('terminal', 'run', split.runtime, 'printf "ATTN_HOST=%s\\n" "$ATTN_HOST"; pwd', '--wait');
     runner.assert(splitSession.host === observer.getSession(remote.session).host && splitOutput.includes('ATTN_HOST=Studio') && splitOutput.replace(/\s+/g, '').includes(startDirectory), 'the split stays on the same outpost and starts where the shell started', { splitSession, splitOutput });
     await screen(split, 'ATTN_HOST=Studio');
