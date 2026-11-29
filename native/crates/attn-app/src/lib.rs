@@ -89,7 +89,7 @@ pub use frame::{Folders, use_folders, use_prefs};
 pub use home::BuiltInView;
 pub use home::pull_requests::Role as PullRequestRole;
 pub use keymap::{Binding, Keymap, PageKey, Zoom, page_key};
-pub use requests::ReplyInbox;
+pub use requests::reply_sink;
 pub use review::places_built;
 pub use shell::{Drawer, Holder, Layer, View, Window};
 pub use terminal::{TerminalInbox, Terminals};
@@ -227,15 +227,13 @@ pub(crate) const PICTURE_SCALE: f32 = 2.0;
 
 /// Hands the window every change to a slice it reads, through `deliver`: `AppHandle::update`
 /// in the app, the world's inbox in a wire test. The window sends its commands on `daemon` and
-/// takes what the link hears about terminals from `terminals`, and answers to its requests from
-/// `replies`. Before the home answers, the window shows this machine's terminals of the profile
-/// `last_profile` keeps.
-#[allow(clippy::too_many_arguments)]
+/// takes what the link hears about terminals from `terminals`; the answers to its requests come
+/// through `deliver` too, from the sink [`reply_sink`] makes. Before the home answers, the window
+/// shows this machine's terminals of the profile `last_profile` keeps.
 pub fn bind(
     store: &Store,
     (daemon, machine): (Commands, Commands),
     terminals: TerminalInbox,
-    replies: ReplyInbox,
     wall: WallClock,
     instance: String,
     last_profile: LastProfile,
@@ -260,7 +258,6 @@ pub fn bind(
         state.daemon = daemon;
         state.terminals.links.machine = machine;
         state.terminals.inbox = terminals;
-        state.requests.inbox = replies;
     }));
     store.subscribe(READS, move |facts, changed| {
         let facts = cold::view(facts.clone(), &last_profile);
@@ -370,11 +367,10 @@ pub(crate) fn follow_terminals(state: &mut State, tx: &mut Tx) {
 }
 
 /// Connects a window to the daemon: the link starts from what `config` makes of the terminal
-/// and reply sinks, which call `wake` for each terminal event and reply, and the store's changes
-/// reach the state
-/// through `deliver`. `changed` beats once each change the link hears is in the state, a
-/// terminal's output once the window took it, so a request waiting for the screen wakes for it
-/// even in a covered window, which draws no frame.
+/// and reply sinks, the terminal sink calling `wake` for each terminal event, and the replies and
+/// the store's changes reach the state through `deliver`. `changed` beats once each change the
+/// link hears is in the state, a terminal's output once the window took it, so a request waiting
+/// for the screen wakes for it even in a covered window, which draws no frame.
 pub fn connect(
     store: &Store,
     last_profile: LastProfile,
@@ -384,17 +380,17 @@ pub fn connect(
     deliver: impl Fn(Update) + Send + Sync + 'static,
 ) -> (Links, Subscription) {
     let terminals = TerminalInbox::beating(changed.clone());
-    let replies = ReplyInbox::default();
-    let wake = Arc::new(wake);
-    let (woken, replied, replied_here) = (wake.clone(), wake.clone(), wake);
+    let deliver = Arc::new(deliver);
+    let replied = deliver.clone();
+    let replied_here = deliver.clone();
     let config = config(
-        terminals.sink(move || woken()),
-        replies.sink(move || replied()),
+        terminals.sink(wake),
+        reply_sink(move |update| replied(update)),
     );
     let (instance, wall) = (config.instance.clone(), config.wall.clone());
     let machine = config.for_machine(
         terminals.machine_sink(),
-        replies.sink(move || replied_here()),
+        reply_sink(move |update| replied_here(update)),
     );
     let links = Links {
         home: Link::start(config, store.clone()),
@@ -404,7 +400,6 @@ pub fn connect(
         store,
         links.commands(),
         terminals,
-        replies.clone(),
         wall,
         instance,
         last_profile,

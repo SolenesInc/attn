@@ -159,7 +159,6 @@ impl TileRuntime {
                 store,
                 daemon,
                 terminals.clone(),
-                attn_app::ReplyInbox::default(),
                 wall,
                 String::new(),
                 attn_app::LastProfile::default(),

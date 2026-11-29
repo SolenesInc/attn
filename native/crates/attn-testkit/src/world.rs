@@ -62,7 +62,6 @@ pub struct World {
     inbox: Arc<Mutex<Vec<attn_app::Update>>>,
     frames: Arc<Mutex<Vec<Frame>>>,
     terminals: attn_app::TerminalInbox,
-    replies: attn_app::ReplyInbox,
     clock: ManualClock,
     wall_ms: Arc<AtomicI64>,
     pulse: Pulse,
@@ -346,18 +345,18 @@ impl World {
             let pulse = pulse.clone();
             terminals.sink(move || pulse.beat())
         };
-        let replies = attn_app::ReplyInbox::default();
-        let answers = {
-            let pulse = pulse.clone();
-            replies.sink(move || pulse.beat())
+        let deliver = {
+            let (inbox, pulse) = (inbox.clone(), pulse.clone());
+            move |update| {
+                inbox.lock().unwrap().push(update);
+                pulse.beat();
+            }
         };
+        let answers = attn_app::reply_sink(deliver.clone());
         let performance = Performance::default();
         let to_app_here = terminals.machine_sink();
         let received_here = frames.clone();
-        let answers_here = {
-            let pulse = pulse.clone();
-            replies.sink(move || pulse.beat())
-        };
+        let answers_here = attn_app::reply_sink(deliver.clone());
         let config = LinkConfig {
             daemon: daemon.address().to_string(),
             reach: attn_client::Reach::Home,
@@ -393,22 +392,15 @@ impl World {
         );
         let link = Link::start(config, store.clone());
         let machine_link = Link::start(machine_config, store.clone());
-        let window = {
-            let (inbox, pulse) = (inbox.clone(), pulse.clone());
-            attn_app::bind(
-                &store,
-                (link.commands(), machine_link.commands()),
-                terminals.clone(),
-                replies.clone(),
-                wall_clock(&wall_ms),
-                instance.into(),
-                attn_app::LastProfile::in_dir(&data_dir),
-                move |update| {
-                    inbox.lock().unwrap().push(update);
-                    pulse.beat();
-                },
-            )
-        };
+        let window = attn_app::bind(
+            &store,
+            (link.commands(), machine_link.commands()),
+            terminals.clone(),
+            wall_clock(&wall_ms),
+            instance.into(),
+            attn_app::LastProfile::in_dir(&data_dir),
+            deliver,
+        );
         let env = Env {
             system_dark: true,
             scale: 2.0,
@@ -466,7 +458,6 @@ impl World {
             inbox,
             frames,
             terminals,
-            replies,
             clock,
             wall_ms,
             pulse,
@@ -723,7 +714,6 @@ impl World {
                 && self.tiles.iter().all(|t| t.idle())
                 && self.inbox.lock().unwrap().is_empty()
                 && self.terminals.is_empty()
-                && self.replies.is_empty()
                 && !self.runtime.state().pictures.decoding()
                 && !self.runtime.state().logos.loading()
             {

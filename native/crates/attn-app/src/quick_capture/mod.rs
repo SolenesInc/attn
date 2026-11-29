@@ -234,7 +234,7 @@ pub(crate) fn hand(state: &State, replies: &[Reply]) {
     if let (Some(window), false) = (&state.capture, replies.is_empty()) {
         let replies = replies.to_vec();
         window.update(Box::new(move |panel, tx| {
-            panel.requests.inbox.put(replies);
+            panel.requests.inbox.extend(replies);
             answer(panel, tx);
         }));
     }
@@ -923,7 +923,7 @@ pub(crate) fn on_message_key(panel: &mut Panel, ev: &KeyEvent, tx: &mut Tx) -> b
 /// Runs what waited on each reply the panel was handed.
 fn answer(panel: &mut Panel, tx: &mut Tx) -> bool {
     let mut changed = false;
-    for reply in panel.requests.inbox.take() {
+    for reply in std::mem::take(&mut panel.requests.inbox) {
         if let Some(then) = panel.requests.answered_by(&reply) {
             then(panel, Answer::Reply(reply), tx);
             changed = true;

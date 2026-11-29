@@ -209,7 +209,6 @@ impl crate::desktop::Opener for NativeOpener {
             &self.store,
             self.links.clone(),
             terminals,
-            crate::ReplyInbox::default(),
             self.wall.clone(),
             String::new(),
             crate::LastProfile::default(),

@@ -1,7 +1,6 @@
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
 
-use attn_client::Reply;
+use attn_client::{Reply, ReplySink};
 use rune::Tx;
 use serde::Serialize;
 
@@ -60,40 +59,19 @@ impl Refused {
     }
 }
 
-/// What the link hears in answer to the window's requests, waiting for the window's next frame.
-#[derive(Clone, Default)]
-pub struct ReplyInbox(Arc<Mutex<Vec<Reply>>>);
-
-impl ReplyInbox {
-    /// The link's reply sink: queues each reply and calls `wake` so the window takes it.
-    pub fn sink(
-        &self,
-        wake: impl Fn() + Send + Sync + 'static,
-    ) -> Box<dyn Fn(Reply) + Send + Sync> {
-        let queue = self.0.clone();
-        Box::new(move |reply| {
-            queue.lock().unwrap().push(reply);
-            wake();
-        })
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.0.lock().unwrap().is_empty()
-    }
-
-    pub(crate) fn put(&self, replies: Vec<Reply>) {
-        self.0.lock().unwrap().extend(replies);
-    }
-
-    pub(crate) fn take(&self) -> Vec<Reply> {
-        std::mem::take(&mut *self.0.lock().unwrap())
-    }
+/// The link's reply sink for a window that `deliver` hands updates: each reply joins the window's
+/// inbox in the update queue, behind the facts the link heard before it, so what waits for the
+/// reply sees those facts.
+pub fn reply_sink(deliver: impl Fn(crate::Update) + Send + Sync + 'static) -> ReplySink {
+    Box::new(move |reply| {
+        deliver(Box::new(move |state, _| state.requests.inbox.push(reply)));
+    })
 }
 
 /// A window's requests that wait for the daemon's answer, by request id: the main and tile
 /// windows', or Quick Capture's, whose state is `S`.
 pub struct Requests<S = State> {
-    pub(crate) inbox: ReplyInbox,
+    pub(crate) inbox: Vec<Reply>,
     waiting: HashMap<String, Waiting<S>>,
     sent: u64,
 }
@@ -101,7 +79,7 @@ pub struct Requests<S = State> {
 impl<S> Default for Requests<S> {
     fn default() -> Self {
         Requests {
-            inbox: ReplyInbox::default(),
+            inbox: Vec::new(),
             waiting: HashMap::new(),
             sent: 0,
         }
@@ -315,7 +293,7 @@ impl<S> Requests<S> {
 /// hands the replies it has no use for to its tile windows, whose requests the daemon answers on
 /// the main window's link. Returns whether any reply was answered or shown.
 pub(crate) fn drain(state: &mut State, tx: &mut Tx) -> bool {
-    let replies = state.requests.inbox.take();
+    let replies = std::mem::take(&mut state.requests.inbox);
     let mut answered = false;
     let mut unclaimed = Vec::new();
     for reply in replies {
@@ -391,5 +369,5 @@ pub(crate) fn forget(state: &mut State, on: attn_client::Reach, tx: &mut Tx) {
 
 /// Replies the main window handed this tile window, answered on its next frame.
 pub(crate) fn receive(state: &mut State, replies: Vec<Reply>) {
-    state.requests.inbox.put(replies);
+    state.requests.inbox.extend(replies);
 }
