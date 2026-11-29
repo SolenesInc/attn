@@ -168,7 +168,7 @@ pub(crate) enum DesktopMark {
 
 /// A side of a tile the dragged tile docks against, taking `ratio` of the split it makes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Side {
+pub(crate) enum Side {
     Left,
     Right,
     Top,
@@ -176,7 +176,7 @@ enum Side {
 }
 
 impl Side {
-    fn as_str(self) -> &'static str {
+    pub(crate) fn as_str(self) -> &'static str {
         match self {
             Side::Left => "left",
             Side::Right => "right",

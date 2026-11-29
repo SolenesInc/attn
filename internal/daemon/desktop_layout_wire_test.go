@@ -268,3 +268,55 @@ func TestMovingAPaneWithinItsDesktopResplitsAroundTheDropTarget(t *testing.T) {
 		t.Errorf("after the move the panes are %+v, want both agents kept", after.Panes)
 	}
 }
+
+func (n layoutNode) columns() []layoutNode {
+	if n.Type != "split" || n.Direction != "vertical" {
+		return []layoutNode{n}
+	}
+	return append(n.Children[0].columns(), n.Children[1].columns()...)
+}
+
+func TestATileStepsOutOfItsStackBesideASiblingAndJoinsTheBottomOfAColumnSharingItEvenly(t *testing.T) {
+	w := newWorld(t)
+	app := w.App()
+	desktop, a, c := spawnSideBySide(t, w, app, w.Path("shop"))
+	below, _, b := w.RequestSpawn(app, shellHarness, w.Path("shop"), func(m *protocol.SpawnSessionMessage) {
+		m.Placement = &protocol.SessionPlacement{
+			DesktopID: protocol.Ptr(desktop.ID), Direction: protocol.Ptr(protocol.LayoutSplitDirectionHorizontal), AnchorPaneID: protocol.Ptr(a),
+		}
+	})
+	if !below.Success {
+		t.Fatalf("opening a shell below %s failed: %s", a, protocol.Deref(below.Error))
+	}
+	awaitDesktop(app, desktop.ID, func(d protocol.Desktop) bool { return len(desktopTree(t, d).leafIDs()) == 3 })
+
+	for _, step := range []struct {
+		anchor string
+		edge   protocol.LayoutDockEdge
+		want   [][]string
+	}{
+		{a, protocol.LayoutDockEdgeRight, [][]string{{a}, {b}, {c}}},
+		{c, protocol.LayoutDockEdgeBottom, [][]string{{a}, {c, b}}},
+		{c, protocol.LayoutDockEdgeLeft, [][]string{{a}, {b}, {c}}},
+		{a, protocol.LayoutDockEdgeBottom, [][]string{{a, b}, {c}}},
+	} {
+		requestID := uuid.NewString()
+		moved := desktopRequest(app, protocol.DesktopMoveLeafMessage{
+			Cmd: protocol.CmdDesktopMoveLeaf, SourceDesktopID: desktop.ID, TargetDesktopID: protocol.Ptr(desktop.ID),
+			LeafID: b, AnchorID: protocol.Ptr(step.anchor), Edge: protocol.Ptr(step.edge), RequestID: requestID,
+		}, requestID)
+		if !moved.Success {
+			t.Fatalf("moving %s to the %s of %s failed: %s", b, step.edge, step.anchor, protocol.Deref(moved.Error))
+		}
+		var columns [][]string
+		for _, column := range desktopTree(t, changedDesktop(t, moved, desktop.ID)).columns() {
+			columns = append(columns, column.leafIDs())
+			if shares := column.stackShares(); !sharesNear(shares, slices.Repeat([]float64{1 / float64(len(shares))}, len(shares))) {
+				t.Errorf("after moving %s to the %s of %s a column shares %v, want even", b, step.edge, step.anchor, shares)
+			}
+		}
+		if !slices.EqualFunc(columns, step.want, slices.Equal) {
+			t.Fatalf("after moving %s to the %s of %s the columns are %v, want %v", b, step.edge, step.anchor, columns, step.want)
+		}
+	}
+}

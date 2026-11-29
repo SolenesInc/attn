@@ -4928,3 +4928,168 @@ fn the_palette_resizes_the_active_tile_one_step() {
         "back to a whole column: {w} to {back_w}"
     );
 }
+
+fn restacks(world: &World) -> Vec<(String, String, String)> {
+    sent(world, "desktop_move_leaf")
+        .into_iter()
+        .map(|m| {
+            let field = |k: &str| m[k].as_str().unwrap_or_default().to_owned();
+            (field("leaf_id"), field("anchor_id"), field("edge"))
+        })
+        .collect()
+}
+
+fn restack(leaf: &str, anchor: &str, edge: &str) -> (String, String, String) {
+    (leaf.to_owned(), anchor.to_owned(), edge.to_owned())
+}
+
+#[test]
+fn left_and_right_in_arrange_mode_take_a_stacked_tile_out_and_stack_a_lone_one_at_the_bottom() {
+    for (tree, active, key, want) in [
+        (
+            row([below(pane("a"), pane("b")), pane("c")]),
+            "b",
+            "right",
+            restack("b", "a", "right"),
+        ),
+        (
+            row([pane("c"), below(pane("a"), pane("b"))]),
+            "b",
+            "left",
+            restack("b", "a", "left"),
+        ),
+        (
+            row([pane("a"), pane("b"), below(pane("c"), pane("e"))]),
+            "b",
+            "right",
+            restack("b", "e", "bottom"),
+        ),
+        (
+            row([below(pane("a"), pane("e")), pane("b"), pane("c")]),
+            "b",
+            "left",
+            restack("b", "e", "bottom"),
+        ),
+    ] {
+        let mut world = start(vec![desktop(1, active, Some(tree))]);
+        press(&mut world, Action::ArrangeToggle);
+
+        world.gesture(|app| app.press(key));
+
+        assert_eq!(
+            restacks(&world),
+            std::slice::from_ref(&want),
+            "{key} gives {want:?}"
+        );
+        assert!(arranging(&world));
+    }
+}
+
+#[test]
+fn repeated_presses_walk_the_tile_across_the_row_and_it_nudges_at_the_end() {
+    let mut world = start(vec![desktop(
+        1,
+        "b",
+        Some(row([pane("a"), pane("b"), pane("c")])),
+    )]);
+    press(&mut world, Action::ArrangeToggle);
+
+    world.gesture(|app| app.press("right"));
+    arrange(
+        &mut world,
+        "work/desktop_1",
+        vec![desktop(
+            1,
+            "b",
+            Some(row([pane("a"), below(pane("c"), pane("b"))])),
+        )],
+    );
+    world.gesture(|app| app.press("right"));
+    arrange(
+        &mut world,
+        "work/desktop_1",
+        vec![desktop(
+            1,
+            "b",
+            Some(row([pane("a"), pane("c"), pane("b")])),
+        )],
+    );
+    let [x, ..] = tile_rect(&world, "b");
+    world.gesture(|app| app.press("right"));
+
+    assert_eq!(
+        restacks(&world),
+        [restack("b", "c", "bottom"), restack("b", "c", "right")]
+    );
+    assert_eq!(
+        tile_rect(&world, "b")[0],
+        x + 6.0,
+        "at the row's end it nudges"
+    );
+    world.advance(Duration::from_millis(400));
+    assert!(world.runtime_is_at_rest());
+    assert!(arranging(&world));
+}
+
+#[test]
+fn a_tile_stacked_into_a_column_off_screen_brings_it_into_view() {
+    let tree = row([pane("a"), below(pane("b"), pane("e")), pane("c"), pane("d")]);
+    let mut world = start(vec![desktop(1, "b", Some(tree))]);
+    world.daemon.on("get_command_usage", |r| {
+        super::palette::history(r, Vec::new())
+    });
+    assert!(
+        !shown(&world).contains(&"c".to_owned()),
+        "c starts off screen"
+    );
+
+    super::palette::run_command(&mut world, "stack into the right column");
+    assert_eq!(restacks(&world), [restack("b", "c", "bottom")]);
+    let joined = row([pane("a"), pane("e"), below(pane("c"), pane("b")), pane("d")]);
+    arrange(
+        &mut world,
+        "work/desktop_1",
+        vec![desktop(1, "b", Some(joined))],
+    );
+    world.advance(Duration::from_secs(1));
+
+    let shown = shown(&world);
+    assert!(
+        shown.contains(&"b".to_owned()) && shown.contains(&"c".to_owned()),
+        "the column b joined is on screen: {shown:?}"
+    );
+}
+
+#[test]
+fn the_palette_stacks_into_either_column_and_unstacks_or_says_the_tile_is_not_in_a_stack() {
+    let tree = row([pane("a"), below(pane("b"), pane("e")), pane("c")]);
+    let mut world = start(vec![desktop(1, "b", Some(tree))]);
+    world.daemon.on("get_command_usage", |r| {
+        super::palette::history(r, Vec::new())
+    });
+
+    super::palette::run_command(&mut world, "stack into the left column");
+    super::palette::run_command(&mut world, "stack into the right column");
+    super::palette::run_command(&mut world, "unstack tile");
+
+    assert_eq!(
+        restacks(&world),
+        [
+            restack("b", "a", "bottom"),
+            restack("b", "c", "bottom"),
+            restack("b", "e", "right"),
+        ]
+    );
+
+    arrange(
+        &mut world,
+        "work/desktop_1",
+        vec![desktop(1, "a", Some(row([pane("a"), pane("b")])))],
+    );
+    super::palette::run_command(&mut world, "unstack tile");
+    assert_eq!(restacks(&world).len(), 3);
+    assert_eq!(
+        notice(&world).as_deref(),
+        Some("This tile is not in a stack.")
+    );
+}

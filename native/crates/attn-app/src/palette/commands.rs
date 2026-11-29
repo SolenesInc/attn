@@ -3,7 +3,7 @@ use attn_protocol::CommandUsage;
 use attn_protocol::go_values::FEATURES;
 
 use super::{Icon, Look, Pick, Row};
-use crate::action::Resize;
+use crate::action::{Resize, Stacking};
 use crate::desktop::FocusStyle;
 use crate::setting;
 use crate::sidebar::{model, queue, width};
@@ -602,6 +602,28 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
                 step: Resize::Narrower,
             },
         ),
+        Command::new(
+            "tile-stack-left",
+            "Stack into the left column",
+            &["stack", "join", "column", "left", "arrange"],
+            Action::Restack {
+                to: Stacking::IntoLeft,
+            },
+        ),
+        Command::new(
+            "tile-stack-right",
+            "Stack into the right column",
+            &["stack", "join", "column", "right", "arrange"],
+            Action::Restack {
+                to: Stacking::IntoRight,
+            },
+        ),
+        Command::new(
+            "tile-unstack",
+            "Unstack tile",
+            &["unstack", "stack", "column", "own", "arrange"],
+            Action::Restack { to: Stacking::Out },
+        ),
     ]);
     commands.extend(
         facts
@@ -1194,6 +1216,9 @@ fn icon_of(id: &str) -> Option<Icon> {
         | "tile-shorter"
         | "tile-wider"
         | "tile-narrower"
+        | "tile-stack-left"
+        | "tile-stack-right"
+        | "tile-unstack"
         | "shelf-clear-dragged-widths"
         | "settings"
         | "customize-shortcuts"

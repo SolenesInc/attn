@@ -8,15 +8,18 @@ use attn_ui::blocks::{Foot, Inline, at_foot};
 use attn_ui::system::{Type, keys_hint, words};
 use rune::{El, Key, KeyEvent, Tx};
 
+use super::drag::Side;
 use super::layout::{self, Toward};
+use super::shelf::{self, ActiveRow};
 use crate::State;
-use crate::action::Resize;
+use crate::action::{Resize, Stacking};
 use crate::requests::Refused;
 use crate::shell::{Layer, View, Window};
 
 /// The keys the hint bar lists, each with what it does.
 const HINTS: &[(&[&str], &str)] = &[
     (&["↑", "↓"], "move"),
+    (&["←", "→"], "stack"),
     (&["⇧"], "+ arrows size"),
     (&["0"], "even"),
     (&["esc"], "done"),
@@ -86,6 +89,8 @@ pub(crate) fn key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Down => super::divider::resize(state, Resize::Taller, tx),
         Key::Right if ev.mods.shift => super::divider::resize(state, Resize::Wider, tx),
         Key::Left if ev.mods.shift => super::divider::resize(state, Resize::Narrower, tx),
+        Key::Left => stack_key(state, false, tx),
+        Key::Right => stack_key(state, true, tx),
         Key::Text(typed) if typed == "0" => super::divider::equalize_stack(state, tx),
         _ => {}
     }
@@ -125,6 +130,96 @@ pub(crate) fn move_in_stack(state: &mut State, down: bool, tx: &mut Tx) {
         },
         Refused::Prefixed("Could not move that tile"),
         |_, _, _| {},
+        tx,
+    );
+}
+
+/// ← and → in the mode: a stacked tile steps out into its own column on that side, and a tile
+/// alone in its column joins the bottom of the column beside it, so repeated presses walk the
+/// tile across the row.
+fn stack_key(state: &mut State, right: bool, tx: &mut Tx) {
+    let Some(r) = shelf::active_row(state) else {
+        return;
+    };
+    if r.row[r.at].leaf_ids.len() > 1 {
+        step_out(state, &r, right, tx);
+    } else {
+        join_beside(state, &r, right, tx);
+    }
+}
+
+/// Moves the active tile between the columns of its row as `to` says.
+pub(crate) fn restack(state: &mut State, to: Stacking, tx: &mut Tx) {
+    let Some(r) = shelf::active_row(state) else {
+        return;
+    };
+    match to {
+        Stacking::IntoLeft => join_beside(state, &r, false, tx),
+        Stacking::IntoRight => join_beside(state, &r, true, tx),
+        Stacking::Out if r.row[r.at].leaf_ids.len() > 1 => step_out(state, &r, true, tx),
+        Stacking::Out => state
+            .window
+            .notify("This tile is not in a stack.".into(), tx),
+    }
+}
+
+/// Puts the active tile at the bottom of the column on its left, or right; at the row's end it
+/// nudges.
+fn join_beside(state: &mut State, r: &ActiveRow, right: bool, tx: &mut Tx) {
+    let beside = if right {
+        r.at.checked_add(1)
+    } else {
+        r.at.checked_sub(1)
+    };
+    let Some(column) = beside.and_then(|i| r.row.get(i)) else {
+        let toward = if right { Toward::Right } else { Toward::Left };
+        super::nudge::nudge(state, &r.active, toward, tx);
+        return;
+    };
+    let Some(anchor) = column.leaf_ids.last() else {
+        return;
+    };
+    let own = &r.row[r.at];
+    match own.leaf_ids.iter().find(|l| **l != r.active) {
+        Some(stays) => shelf::follow_screen_start(state, r, stays),
+        None if right => shelf::follow_screen_start(state, r, column.first()),
+        None => {}
+    }
+    let (desktop, active, anchor) = (r.desktop.clone(), r.active.clone(), anchor.clone());
+    shelf::send_move(
+        state,
+        &desktop,
+        &desktop,
+        &active,
+        &anchor,
+        Side::Bottom.as_str(),
+        None,
+        false,
+        true,
+        "stack that tile",
+        tx,
+    );
+}
+
+/// Takes the active tile out of its stack into its own column on its left, or right.
+fn step_out(state: &mut State, r: &ActiveRow, right: bool, tx: &mut Tx) {
+    let Some(stays) = r.row[r.at].leaf_ids.iter().find(|l| **l != r.active) else {
+        return;
+    };
+    shelf::follow_screen_start(state, r, stays);
+    let side = if right { Side::Right } else { Side::Left };
+    let (desktop, active, anchor) = (r.desktop.clone(), r.active.clone(), stays.clone());
+    shelf::send_move(
+        state,
+        &desktop,
+        &desktop,
+        &active,
+        &anchor,
+        side.as_str(),
+        None,
+        false,
+        true,
+        "unstack that tile",
         tx,
     );
 }

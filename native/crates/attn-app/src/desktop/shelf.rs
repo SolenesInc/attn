@@ -949,29 +949,12 @@ pub(crate) fn clear_widths(state: &mut State, desktop: &str, leaves: &[String], 
 
 /// Carries the active tile's column one place along the row.
 pub(crate) fn carry(state: &mut State, step: i32, tx: &mut Tx) {
-    let facts = &state.facts;
-    let desk = &state.window.desk;
-    let Some(desktop) = facts.current_desktop() else {
+    let Some(r) = active_row(state) else {
         return;
     };
-    let row_state = desk.row(&desktop.id);
-    let active = desktop.active_pane_id.clone();
-    if active.is_empty() || matches!(row_state.view, View::Focused(_)) {
-        return;
-    }
-    let Some(tree) = desktop.tree().and_then(|t| t.main()) else {
-        return;
-    };
-    let row: Vec<Column> = layout::read_row(&tree)
-        .into_iter()
-        .filter(|c| c.holds(&active) || !c.leaf_ids.iter().any(|id| row_state.held.contains(id)))
-        .collect();
-    let Some(at) = layout::column_index(&row, &active) else {
-        return;
-    };
-    let Some(neighbour) = at
-        .checked_add_signed(step as isize)
-        .and_then(|i| row.get(i))
+    let Some(neighbour) =
+        r.at.checked_add_signed(step as isize)
+            .and_then(|i| r.row.get(i))
     else {
         let end = if step < 0 { "start" } else { "end" };
         state
@@ -980,22 +963,14 @@ pub(crate) fn carry(state: &mut State, step: i32, tx: &mut Tx) {
         return;
     };
     let anchor = neighbour.first().to_owned();
-    let desktop_id = desktop.id.clone();
-    if let Some(first) = &row_state.first_column
-        && step > 0
-        && layout::column_index(&row, &first.leaf) == Some(at)
-    {
-        let index = first.index;
-        state.window.desk.row_mut(&desktop_id).first_column = Some(layout::FirstColumn {
-            leaf: anchor.clone(),
-            index,
-        });
+    if step > 0 {
+        follow_screen_start(state, &r, &anchor);
     }
     let edge = if step < 0 { Edge::Left } else { Edge::Right };
     move_leaf(
         state,
-        &desktop_id,
-        &active,
+        &r.desktop,
+        &r.active,
         &anchor,
         edge,
         true,
@@ -1003,6 +978,47 @@ pub(crate) fn carry(state: &mut State, step: i32, tx: &mut Tx) {
         "carry that tile",
         tx,
     );
+}
+
+/// The current desktop's row as the moves between its columns see it: every column but those
+/// held on the shelf, and the one the active tile is in.
+pub(crate) struct ActiveRow {
+    pub desktop: String,
+    pub active: String,
+    pub row: Vec<Column>,
+    pub at: usize,
+}
+
+pub(crate) fn active_row(state: &State) -> Option<ActiveRow> {
+    let desktop = state.facts.current_desktop()?;
+    let row_state = state.window.desk.row(&desktop.id);
+    let active = desktop.active_pane_id.clone();
+    if active.is_empty() || matches!(row_state.view, View::Focused(_)) {
+        return None;
+    }
+    let tree = desktop.tree().and_then(|t| t.main())?;
+    let row: Vec<Column> = layout::read_row(&tree)
+        .into_iter()
+        .filter(|c| c.holds(&active) || !c.leaf_ids.iter().any(|id| row_state.held.contains(id)))
+        .collect();
+    let at = layout::column_index(&row, &active)?;
+    Some(ActiveRow {
+        desktop: desktop.id.clone(),
+        active,
+        row,
+        at,
+    })
+}
+
+/// Keeps the screen starting at the active tile's column when that column, first on screen,
+/// will begin with `first`.
+pub(crate) fn follow_screen_start(state: &mut State, r: &ActiveRow, first: &str) {
+    let row = state.window.desk.row_mut(&r.desktop);
+    if let Some(start) = &mut row.first_column
+        && layout::column_index(&r.row, &start.leaf) == Some(r.at)
+    {
+        start.leaf = first.to_owned();
+    }
 }
 
 /// Sends the active tile off screen to the shelf, showing the tile that takes its place.

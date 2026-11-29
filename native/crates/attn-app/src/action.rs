@@ -31,6 +31,17 @@ pub enum Resize {
     Narrower,
 }
 
+/// Where the active tile goes between the columns of its row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Stacking {
+    /// To the bottom of the column on its left.
+    IntoLeft,
+    /// To the bottom of the column on its right.
+    IntoRight,
+    /// Out of its stack, into its own column on the right.
+    Out,
+}
+
 macro_rules! actions {
     ($($variant:ident = $id:literal, $category:ident, $label:literal;)*) => {
         /// Everything a person can ask the app to do by key, menu or palette. A unit variant is
@@ -54,6 +65,9 @@ macro_rules! actions {
             MoveInStack { down: bool },
             /// Resize the active tile one step: Arrange mode's shifted arrows hold its keys.
             ResizeTile { step: Resize },
+            /// Stack the active tile into a column beside it, or take it out of its stack: Arrange
+            /// mode's left and right arrows hold its keys.
+            Restack { to: Stacking },
             /// Choose a desktop to move a tile to, in the palette.
             MoveToDesktop { desktop: String, leaf: String },
             SwitchToProfile { profile: String },
@@ -157,6 +171,7 @@ macro_rules! actions {
                     Action::MoveWithDelegates { .. } => "desktop.moveWithDelegates",
                     Action::MoveInStack { .. } => "tile.moveInStack",
                     Action::ResizeTile { .. } => "tile.resize",
+                    Action::Restack { .. } => "tile.restack",
                     Action::MoveToDesktop { .. } => "desktop.moveTo",
                     Action::SwitchToProfile { .. } => "profile.switchTo",
                     Action::RenameSession { .. } => "session.rename",
@@ -218,6 +233,9 @@ macro_rules! actions {
                     Action::ResizeTile { step: Resize::Shorter } => "Make tile shorter",
                     Action::ResizeTile { step: Resize::Wider } => "Make tile wider",
                     Action::ResizeTile { step: Resize::Narrower } => "Make tile narrower",
+                    Action::Restack { to: Stacking::IntoLeft } => "Stack into the left column",
+                    Action::Restack { to: Stacking::IntoRight } => "Stack into the right column",
+                    Action::Restack { to: Stacking::Out } => "Unstack tile",
                     Action::MoveToDesktop { .. } => "Move to desktop…",
                     Action::SwitchToProfile { .. } => "Switch to a profile",
                     Action::RenameSession { .. } => "Rename an agent",
