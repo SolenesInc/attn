@@ -3,6 +3,7 @@ package daemon_test
 import (
 	"context"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"nhooyr.io/websocket"
 
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -66,6 +68,51 @@ func TestAStateChangeReachesAnAppWhoseQueueIsFullOfAnotherSessionsOutput(t *test
 			t.Fatalf("an app behind on %s's output was disconnected instead of told %s is waiting for input", noisy.id, quiet.id)
 		case !told:
 			t.Fatalf("an app still connected after catching up on %s's output was never told %s is waiting for input", noisy.id, quiet.id)
+		}
+	})
+}
+
+func TestAnAppThatSendsAheadOfABusyDaemonStaysConnectedAndGetsEveryAnswer(t *testing.T) {
+	inBubbleHeldAt(t, []string{pausepoint.DaemonInitialStateBuilt}, func(t *testing.T, w *world, held map[string]*testworld.Pause) {
+		seed := plantSeedAs(t, w.Client(), "", "Read while the daemon is busy")
+		ctx, cancel := context.WithTimeout(context.Background(), fakeagent.HangGuard)
+		defer cancel()
+		app := transportDial(t, ctx, w)
+		evictionHello(t, ctx, app, "ahead-of-a-busy-daemon")
+		busy := held[pausepoint.DaemonInitialStateBuilt]
+		busy.Await()
+
+		const reads = 300
+		sent := make(chan error, 1)
+		go func() {
+			for i := range reads {
+				read, err := json.Marshal(protocol.SeedDocumentGetMessage{Cmd: protocol.CmdSeedDocumentGet, SeedID: seed, RequestID: strconv.Itoa(i)})
+				if err == nil {
+					err = app.Write(ctx, websocket.MessageText, read)
+				}
+				if err != nil {
+					sent <- err
+					return
+				}
+			}
+			sent <- nil
+		}()
+		synctest.Wait()
+		busy.Release()
+
+		answered := map[string]bool{}
+		for len(answered) < reads {
+			_, data, err := app.Read(ctx)
+			if err != nil {
+				t.Fatalf("the daemon dropped an app that sent %d seed reads while it was busy, after answering %d of them: %v", reads, len(answered), err)
+			}
+			var result protocol.SeedDocumentGetResultMessage
+			if json.Unmarshal(data, &result) == nil && result.Event == protocol.EventSeedDocumentGetResult {
+				answered[result.RequestID] = true
+			}
+		}
+		if err := <-sent; err != nil {
+			t.Fatalf("send the seed reads: %v", err)
 		}
 	})
 }
