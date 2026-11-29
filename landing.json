@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.13.0",
+  "base": "7849f675ccf5d4311b45961c8b775778e1d46401",
+  "head": "c9bcabd75f9e4716d74059fae59c6a9eb55c2e8b",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 779.865,
+    "ranOn": "a477d7bd3f39c18904e6ab6bfc83cb822249fb05"
+  },
+  "noMediaReason": "Daemon routing and the update band's choice of run; covered by stack and wire tests, no new screen",
+  "recordings": []
+}
