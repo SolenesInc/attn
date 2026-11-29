@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.13.0",
+  "base": "7ed94e3a328fdc902d39cb500eb7d8a488e716b2",
+  "head": "85d90562d0ad2f73b1d3651b31de340172d59f0f",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 495.55,
+    "ranOn": "85d90562d0ad2f73b1d3651b31de340172d59f0f"
+  },
+  "noMediaReason": "Linux env fix; the native-self-update scenario run on attn-linux is the evidence",
+  "recordings": []
+}
