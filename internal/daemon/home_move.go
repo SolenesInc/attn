@@ -24,6 +24,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/klauspost/compress/zstd"
 	"golang.org/x/crypto/ssh"
 
 	"github.com/victorarias/attn/internal/analytics"
@@ -664,12 +665,13 @@ type moveSteps struct {
 	step   string
 	since  time.Time
 	sent   int
+	wire   int
 	told   time.Time
 }
 
 func (s *moveSteps) begin(step string) {
 	s.end()
-	s.step, s.since, s.sent, s.told = step, time.Now(), 0, time.Time{}
+	s.step, s.since, s.sent, s.wire, s.told = step, time.Now(), 0, 0, time.Time{}
 	s.report(protocol.HomeMoveProgress{ID: s.id, Step: step})
 }
 
@@ -678,6 +680,10 @@ func (s *moveSteps) copied(n, total int) {
 	if time.Since(s.told) >= homeMoveProgressEvery {
 		s.tell(total)
 	}
+}
+
+func (s *moveSteps) wired(n int) {
+	s.wire += n
 }
 
 func (s *moveSteps) tell(total int) {
@@ -692,7 +698,7 @@ func (s *moveSteps) end() {
 	}
 	took := time.Since(s.since)
 	if s.sent > 0 {
-		s.d.logf("home move %s: %s took %s for %d bytes (%.1f MB/s)", s.id, s.step, took.Round(time.Millisecond), s.sent, float64(s.sent)/1e6/took.Seconds())
+		s.d.logf("home move %s: %s took %s for %d bytes, %d over the wire (%.1f MB/s)", s.id, s.step, took.Round(time.Millisecond), s.sent, s.wire, float64(s.sent)/1e6/took.Seconds())
 	} else {
 		s.d.logf("home move %s: %s took %s", s.id, s.step, took.Round(time.Millisecond))
 	}
@@ -881,11 +887,15 @@ func (d *Daemon) sendHomeMoveStage(ctx context.Context, conn *bridge.Conn, stage
 	}
 	stream := conn.Bulk(ctx, channel, requests)
 	defer stream.Close()
-	writer := bufio.NewWriter(stream)
+	writer := bufio.NewWriter(countedWriter{stream, steps.wired})
 	if _, err := writer.Write(append(header, '\n')); err != nil {
 		return err
 	}
-	archive := tar.NewWriter(writer)
+	compressed, err := zstd.NewWriter(writer, zstd.WithEncoderLevel(zstd.SpeedFastest), zstd.WithEncoderConcurrency(1))
+	if err != nil {
+		return err
+	}
+	archive := tar.NewWriter(compressed)
 	if err := addToArchive(archive, "attn.db", snapshot, homemove.File{Mode: 0o600}, counted); err != nil {
 		return err
 	}
@@ -895,6 +905,9 @@ func (d *Daemon) sendHomeMoveStage(ctx context.Context, conn *bridge.Conn, stage
 		}
 	}
 	if err := archive.Close(); err != nil {
+		return err
+	}
+	if err := compressed.Close(); err != nil {
 		return err
 	}
 	if err := writer.Flush(); err != nil {
@@ -1126,7 +1139,12 @@ func (d *Daemon) stageMovedHome(stage homeMoveStage, stream io.Reader) error {
 	for _, file := range record.Files {
 		expected["files/"+file.Path] = file
 	}
-	archive := tar.NewReader(stream)
+	decompressed, err := zstd.NewReader(stream, zstd.WithDecoderConcurrency(1))
+	if err != nil {
+		return err
+	}
+	defer decompressed.Close()
+	archive := tar.NewReader(decompressed)
 	received := map[string]bool{}
 	for {
 		header, err := archive.Next()

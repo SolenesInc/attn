@@ -119,7 +119,7 @@ describes.
 1. The home stops writing. It refuses every write to its database, and stops
    its jobs and its Cloud Relay link.
 2. The home sends a snapshot of its database and its data files to the target,
-   with the size and SHA-256 hash of each file. The target checks each one.
+   compressed, with the size and SHA-256 hash of each file. The target checks each one.
 3. The target prepares the new home: it keeps its own worktrees and machine
    settings, and changes the paths that point into the old home's Notebook to
    its own copies.
