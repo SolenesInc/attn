@@ -23,7 +23,7 @@ use attn_protocol::{
     Desktop, DesktopPane, DesktopTileContentMessage, DirectoryEntry, FileActivity,
     FsIndexResultMessage, GardenBed, GetCommandUsageResultMessage, GetRepoInfoResultMessage,
     Harness, HarnessModel, HarnessModelsResultMessage, InitialStateMessage,
-    InstallCodexUpdateResultMessage, LaunchDesktopResultMessage, LaunchDesktopSetting,
+    InstallCodexUpdateResultMessage, LaunchDesktopResultMessage, LaunchDesktopSetting, LaunchStep,
     Notification, NotificationListResultMessage, OutpostInfo, OutpostUpdate, PR, PartyView,
     PhoneLink, PhonesUpdatedMessage, Profile, RateLimitedMessage, RecentFilesResultMessage,
     RecentLocation, RecentLocationsResultMessage, RecordCommandUsageResultMessage,
@@ -31,11 +31,12 @@ use attn_protocol::{
     ReviewFile, ReviewFlow, ReviewFlowGroup, ReviewFlowMessage, ReviewFlowParticipant,
     ReviewNotShown, ReviewNote, ReviewRow, ReviewStop, Seed, SeedCheck, SeedContinuation,
     SeedDocument, SeedDocumentGetResultMessage, SeedEdge, SeedNote, SeedPlotProgress, Session,
-    SessionAnnotationsGetResultMessage, SessionAnnotationsSaveResultMessage, SessionLedgerEntry,
-    SessionListResult, SessionListResultMessage, SessionMessage, SessionMessagesGetResultMessage,
-    SessionPullRequest, SessionReopen, SessionReopenResultMessage, SessionUsage, SessionUsageModel,
-    SharedCodexBlocker, SharedCodexState, TerminalBinding, UpdateChangedMessage,
-    UpdateOutpostProgress, UpdateRun, Worktree, WorktreeListResult, WorktreeListResultEvent,
+    SessionAnnotationsGetResultMessage, SessionAnnotationsSaveResultMessage, SessionLaunch,
+    SessionLedgerEntry, SessionListResult, SessionListResultMessage, SessionMessage,
+    SessionMessagesGetResultMessage, SessionPullRequest, SessionReopen, SessionReopenResultMessage,
+    SessionUsage, SessionUsageModel, SharedCodexBlocker, SharedCodexState, TerminalBinding,
+    UpdateChangedMessage, UpdateOutpostProgress, UpdateRun, Worktree, WorktreeListResult,
+    WorktreeListResultEvent,
 };
 use attn_term::{FONT_SIZE, Metrics};
 use attn_testkit::tree::{below, pane, row};
@@ -2916,6 +2917,215 @@ fn tile_window(dark: bool) {
 }
 
 const SHOP: &str = "/home/me/projects/shop";
+
+/// The folder of the worktree the tour's launch tiles start in.
+const LAUNCH_WORKTREE: &str = "/home/me/projects/shop--brisk-heron";
+
+fn launch_step(kind: &str, label: &str, state: &str, started: &str, finished: &str) -> LaunchStep {
+    LaunchStep {
+        kind: kind.into(),
+        label: label.into(),
+        state: state.into(),
+        started_at: (!started.is_empty()).then(|| started.into()),
+        finished_at: (!finished.is_empty()).then(|| finished.into()),
+        ..LaunchStep::default()
+    }
+}
+
+/// A worktree start whose deps hook is at `hook`, with its error when it failed. The world's
+/// wall clock reads 09:00:00 when it starts, so a running step has run 4 s once the quiet
+/// second passes.
+fn worktree_launch(worktree: &str, hook: &str, error: Option<&str>) -> SessionLaunch {
+    let (hook_started, hook_finished) = match hook {
+        "running" => ("2026-11-12T08:59:57Z", ""),
+        "pending" => ("", ""),
+        _ => ("2026-11-12T08:59:57Z", "2026-11-12T08:59:59.400Z"),
+    };
+    let made = if worktree == "running" {
+        "running"
+    } else {
+        "done"
+    };
+    let hook = if made == "running" { "pending" } else { hook };
+    let (hook_started, hook_finished) = if hook == "pending" {
+        ("", "")
+    } else {
+        (hook_started, hook_finished)
+    };
+    SessionLaunch {
+        steps: vec![
+            launch_step(
+                "harness",
+                "Check Claude Code",
+                "done",
+                "2026-11-12T08:59:55Z",
+                "2026-11-12T08:59:55.040Z",
+            ),
+            launch_step(
+                "repository",
+                "Read shop",
+                "done",
+                "2026-11-12T08:59:55.040Z",
+                "2026-11-12T08:59:55.160Z",
+            ),
+            launch_step(
+                "worktree",
+                "Create worktree brisk-heron from main",
+                made,
+                "2026-11-12T08:59:55.160Z",
+                if made == "done" {
+                    "2026-11-12T08:59:56Z"
+                } else {
+                    ""
+                },
+            ),
+            LaunchStep {
+                error: error.map(Into::into),
+                ..launch_step(
+                    "worktree_hook",
+                    "Run deps after creating the worktree",
+                    hook,
+                    hook_started,
+                    hook_finished,
+                )
+            },
+            launch_step("terminal", "Start Claude Code", "pending", "", ""),
+        ],
+        made_worktree: (made == "done").then(|| LAUNCH_WORKTREE.into()),
+        ..SessionLaunch::default()
+    }
+}
+
+const NPM_ERROR: &str = "deps: npm install exited with status 1: npm ERR! code E401 Unable to authenticate, need: Bearer authorization";
+
+const NPM_LOG: &str = "deps: npm install exited with status 1
+npm ERR! code E401
+npm ERR! Unable to authenticate, need: Bearer authorization_uri=https://npm.pkg.github.com/login, Basic realm=\"GitHub Package Registry\"
+npm ERR! While fetching @shop/design-tokens@^4.2.0 from https://npm.pkg.github.com/@shop%2fdesign-tokens
+npm ERR! The token in /home/me/.npmrc for //npm.pkg.github.com/ has expired or lacks the read:packages scope.
+npm ERR!
+npm ERR! To log in again, run:
+npm ERR!   npm login --scope=@shop --auth-type=legacy --registry=https://npm.pkg.github.com
+npm ERR!
+npm ERR! A complete log of this run can be found in:
+npm ERR!     /home/me/.npm/_logs/2026-11-12T08_59_57_412Z-debug-0.log
+deps: the worktree's node_modules was left half installed";
+
+/// Desktop 1 with the launch tile of session s0 starting `launch`, alone or, when `beside`
+/// names a session, beside that session's terminal; `edit` adjusts the state first. A running
+/// launch is shot once its quiet second has passed.
+fn launch_tile(
+    dark: bool,
+    name: &str,
+    launch: SessionLaunch,
+    beside: Option<Session>,
+    edit: impl FnOnce(&mut InitialStateMessage),
+) {
+    let running = launch.steps.iter().any(|s| s.state == "running");
+    let mut state = initial(dark, pane("b"), Vec::new());
+    let first = first_session(&mut state);
+    first.label = "shop--brisk-heron".into();
+    first.directory = LAUNCH_WORKTREE.into();
+    first.state = "launching".into();
+    first.launch = Some(launch);
+    let mut panes = vec![agent_pane(DESKTOP, "a", "s0")];
+    let tree = match beside {
+        Some(other) => {
+            panes.push(agent_pane(DESKTOP, "b", &other.id));
+            state
+                .sessions
+                .as_mut()
+                .expect("the tour's sessions")
+                .push(other);
+            row(vec![pane("a"), pane("b")])
+        }
+        None => pane("a"),
+    };
+    state.desktops.as_mut().expect("the tour's desktops")[0] = desktop(DESKTOP, "1", tree, panes);
+    edit(&mut state);
+    let mut world = start(scripted().state(state));
+    if running {
+        world.advance(std::time::Duration::from_millis(1100));
+    }
+    snap(&mut world, name, dark);
+}
+
+/// A shell the person opened in the failed start's worktree.
+fn worktree_shell() -> Session {
+    Session {
+        id: "s9".into(),
+        label: "shell".into(),
+        agent: "shell".into(),
+        state: "idle".into(),
+        directory: LAUNCH_WORKTREE.into(),
+        profile_id: PROFILE.into(),
+        ..Session::default()
+    }
+}
+
+fn launch_tiles(dark: bool) {
+    launch_tile(
+        dark,
+        "launch-tile-running",
+        worktree_launch("done", "running", None),
+        None,
+        |_| {},
+    );
+    launch_tile(
+        dark,
+        "launch-tile-failed",
+        worktree_launch("done", "failed", Some(NPM_ERROR)),
+        None,
+        |_| {},
+    );
+    launch_tile(
+        dark,
+        "launch-tile-failed-kept",
+        worktree_launch("done", "failed", Some(NPM_ERROR)),
+        Some(worktree_shell()),
+        |_| {},
+    );
+    launch_tile(
+        dark,
+        "launch-tile-failed-split",
+        worktree_launch("done", "failed", Some(NPM_ERROR)),
+        Some(session("s9", "working")),
+        |_| {},
+    );
+    launch_tile(
+        dark,
+        "launch-tile-failed-long",
+        worktree_launch("done", "failed", Some(NPM_LOG)),
+        None,
+        |_| {},
+    );
+    let harness = SessionLaunch {
+        steps: vec![
+            LaunchStep {
+                error: Some("Claude Code is not installed on this machine: no claude on PATH (/usr/local/bin:/usr/bin:/bin)".into()),
+                ..launch_step("harness", "Check Claude Code", "failed", "2026-11-12T08:59:59Z", "2026-11-12T08:59:59.030Z")
+            },
+            launch_step("terminal", "Start Claude Code", "pending", "", ""),
+        ],
+        ..SessionLaunch::default()
+    };
+    launch_tile(dark, "launch-tile-failed-harness", harness, None, |state| {
+        first_session(state).directory = "/home/me/projects/shop".into();
+        first_session(state).label = "shop".into();
+    });
+    let mut outpost_launch = worktree_launch("running", "pending", None);
+    outpost_launch.made_worktree = None;
+    for step in &mut outpost_launch.steps[1..3] {
+        step.label = format!("{} on ai-sandbox", step.label);
+    }
+    launch_tile(dark, "launch-tile-outpost", outpost_launch, None, |state| {
+        first_session(state).host = Some("ai-sandbox".into());
+        state.outposts = Some(vec![OutpostInfo {
+            reach: "connecting".into(),
+            ..outpost("ai-sandbox", HOME_BUILD, None, None)
+        }]);
+    });
+}
 
 /// The launcher with Claude picked, the shop repository last started in its main checkout, and
 /// its two recents, shop first. Desktop 1 is empty when `empty`, else it holds terminal `a`.
@@ -9842,6 +10052,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("leader", || leader(dark));
         scene("callout", || callout(dark));
         scene("tile_window", || tile_window(dark));
+        scene("launch_tiles", || launch_tiles(dark));
         scene("launcher_dialog", || launcher_dialog(dark));
         scene("launcher_dialog_last", || launcher_dialog_last(dark));
         scene("launcher_where", || launcher_where(dark));
