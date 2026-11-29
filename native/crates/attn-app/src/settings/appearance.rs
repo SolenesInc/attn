@@ -346,7 +346,7 @@ fn layout(state: &State, t: &Tokens) -> Section {
             SettingRow::new(
                 "settings.row.narrowest-tile-cols",
                 "Narrowest tile width (columns)",
-                "A tile never gets narrower than this. A narrower width fits more tiles in the row.",
+                "The default for every desktop: a tile never gets narrower than this, and a narrower width fits more tiles in the row. Fewer and more tiles give the current desktop a width of its own.",
                 number_field(
                     state,
                     NARROWEST_TILE_COLS,
