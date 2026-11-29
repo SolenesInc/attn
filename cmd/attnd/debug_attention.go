@@ -84,5 +84,8 @@ func describeAttentionEntry(entry attention.LogEntry) string {
 	if entry.LatencyMs > 0 {
 		line += fmt.Sprintf(" (%d ms)", entry.LatencyMs)
 	}
+	if entry.Fallback != "" {
+		line += fmt.Sprintf(" fallback %s: %s", entry.Fallback, entry.FallbackReason)
+	}
 	return line
 }

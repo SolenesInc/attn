@@ -56,11 +56,16 @@ type attentionVerdictRecord struct {
 	Decider    string `json:"decider"`
 	Label      string `json:"label"`
 	Failure    string `json:"failure"`
+	Fallback   string `json:"fallback"`
 	FollowUp   string `json:"follow_up"`
 }
 
 func (r attentionVerdictRecord) String() string {
-	return r.Checkpoint + " " + r.Verdict + " (" + r.Label + ") by " + r.Decider + " failure=" + r.Failure + " follow_up=" + r.FollowUp
+	record := r.Checkpoint + " " + r.Verdict + " (" + r.Label + ") by " + r.Decider + " failure=" + r.Failure + " follow_up=" + r.FollowUp
+	if r.Fallback != "" {
+		record += " fallback=" + r.Fallback
+	}
+	return record
 }
 
 func runStreamOnceTheDaemonHasStopped(t *testing.T, w *world, session string) (verdicts []string, quietStops int) {

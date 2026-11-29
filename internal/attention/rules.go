@@ -16,12 +16,15 @@ const (
 )
 
 type Verdict struct {
-	Kind    Kind          `json:"verdict"`
-	Decider string        `json:"decider"`
-	Label   Label         `json:"label,omitempty"`
-	Reason  string        `json:"reason"`
-	Failure Failure       `json:"failure,omitempty"`
-	Latency time.Duration `json:"-"`
+	Kind           Kind               `json:"verdict"`
+	Decider        string             `json:"decider"`
+	Label          Label              `json:"label,omitempty"`
+	Reason         string             `json:"reason"`
+	Failure        Failure            `json:"failure,omitempty"`
+	Fallback       Failure            `json:"fallback,omitempty"`
+	FallbackReason string             `json:"fallback_reason,omitempty"`
+	Probabilities  map[string]float64 `json:"probabilities,omitempty"`
+	Latency        time.Duration      `json:"-"`
 }
 
 const DeciderNone = "none"
@@ -124,5 +127,9 @@ func (v Verdict) String() string {
 	if v.Label != "" {
 		kind += fmt.Sprintf(" (%s)", v.Label)
 	}
-	return fmt.Sprintf("%s by %s: %s", kind, v.Decider, v.Reason)
+	line := fmt.Sprintf("%s by %s: %s", kind, v.Decider, v.Reason)
+	if v.Fallback != "" {
+		line += fmt.Sprintf(" (fallback %s: %s)", v.Fallback, v.FallbackReason)
+	}
+	return line
 }

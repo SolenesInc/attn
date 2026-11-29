@@ -222,6 +222,7 @@ type Daemon struct {
 	tenderResumes            tenderResumeLedger
 	compactions              compactionLedger
 	attention                attentionCheckpoints
+	brout                    broutRouter
 	homeReports              homeReportQueue
 	returned                 returnedInputs
 	clientCommands           map[string]registeredClientCommand
@@ -687,6 +688,7 @@ func (d *Daemon) Start() error {
 	d.run = run
 	d.configureAnalytics()
 	d.configurePhoneAccess()
+	d.buildBroutRouter(true)
 	d.recordAnalytics(analytics.StreamSample, "daemon_start", d.run.ID, previous)
 	d.ensureCrewCollections()
 	d.importCrewHomes()

@@ -183,10 +183,13 @@ daemon starts. A background wait keeps counting from where it began, not from
 the agent's answers to the supervisor's notices, and none of these 20-minute,
 60-minute or 4-hour checkpoints falls in the 5 minutes after the daemon starts.
 Its rules decide first. When no rule
-decides, Attn makes one call to the small model that judges your sessions'
-states, through the session's harness or, for a harness with no classifier,
-Claude Code, on your harness account. The call sends what Attn knows of the
-agent at that moment and at most 4,000 characters of its last message. Attn
+decides and `brout.typesafe_key` holds a TypeSafe key, Attn asks TypeSafe,
+through brout, and gives it 5 seconds to answer. When TypeSafe gives no answer,
+or no key is set, Attn makes one call to the small model that judges your
+sessions' states, through the session's harness or, for a harness with no
+classifier, Claude Code, on your harness account. Each call sends what Attn
+knows of the agent at that moment and at most 4,000 characters of its last
+message, to TypeSafe or to your harness's model provider. Attn
 writes the record once it knows what you did next: when you start a run of the
 agent, when you settle its turn, when its session closes, or 30 minutes after
 the verdict:
@@ -194,15 +197,21 @@ the verdict:
 - `checkpoint` is `stop`, `fact_change`, `elapsed_20m`, `elapsed_60m`,
   `elapsed_4h` or `daemon_start`.
 - `verdict` is `open`, `quiet` or `finished`.
-- `decider` is `rule:` and the rule's name, `headless/` and the model's name,
-  or `none` when no rule decided and the model gave no answer. The verdict is
-  then `quiet`.
+- `decider` is `rule:` and the rule's name, `brout/` and the TypeSafe model's
+  name, `headless/` and the model's name, or `none` when no rule decided and
+  no model gave an answer. The verdict is then `quiet`.
 - `label`, for an open or finished verdict, is the two words that say why:
   `unread report`, `asks you`, `nothing wakes it`, `stuck wait` or
   `finished`.
-- `failure` says why the model gave no answer: `headless_tasks_off`,
+- `failure` says why the headless model gave no answer: `headless_tasks_off`,
   `harness` or `unusable_answer`.
-- `latency_ms` is how long the model took to answer, and 0 for a rule.
+- `fallback` says why TypeSafe gave no answer, when Attn asked it and then
+  fell back to the headless call: `unavailable` when TypeSafe could not be
+  reached, refused the key or did not answer within 5 seconds, `rejected` when
+  it refused the request, and `unusable_answer` when its answer named no
+  verdict Attn offered.
+- `latency_ms` is how long the models took to answer, including a TypeSafe
+  call that fell back, and 0 for a rule.
 - `follow_up` says what you did in the 30 minutes after the verdict: `typed`
   when you started a run of the agent, `settled` when you settled its turn
   without typing, `closed` when its session closed, and `nothing` otherwise.

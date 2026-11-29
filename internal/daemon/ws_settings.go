@@ -128,6 +128,9 @@ func (d *Daemon) settingChanged(key, value string) {
 	if key == setting.PhoneAccessEnabled.Key {
 		d.configurePhoneAccess()
 	}
+	if key == setting.BroutTypeSafeKey.Key {
+		d.buildBroutRouter(true)
+	}
 	if key == setting.AnalyticsEnabled.Key || key == setting.AnalyticsSharingEnabled.Key {
 		if !d.analyticsSharing() {
 			d.analyticsUpload.withdraw()

@@ -1,5 +1,51 @@
 package prompts
 
+type attentionOption struct{ flag, source string }
+
+var attentionVerdicts = []attentionOption{
+	{"open", "content/attention/verdict-open.md"},
+	{"quiet", "content/attention/verdict-quiet.md"},
+	{"finished", "content/attention/verdict-finished.md"},
+}
+
+var attentionLabels = []attentionOption{
+	{"unread_report", "content/attention/label-unread-report.md"},
+	{"asks_you", "content/attention/label-asks-you.md"},
+	{"nothing_wakes_it", "content/attention/label-nothing-wakes-it.md"},
+	{"stuck_wait", "content/attention/label-stuck-wait.md"},
+}
+
+func (o attentionOption) text() Node {
+	return Use("attention.option-"+o.flag, o.source)
+}
+
+func supervisorEvent() Event {
+	bindings := []Binding{Bind("facts", Input(TextField("facts", "The agent's facts as JSON.")))}
+	for _, o := range attentionLabels {
+		bindings = append(bindings, Bind(o.flag, o.text()))
+	}
+	return On("supervisor", "headless_prompt", "internal/daemon.attentionHeadless", Use("attention.supervisor", "content/attention/supervisor.md", bindings...))
+}
+
+func typeSafeVerdictEvent() Event {
+	return On("typesafe-verdict", "decision_question", "internal/daemon.attentionQuestions: the instructions of the verdict question TypeSafe answers, with the facts as its state.",
+		Use("attention.typesafe-verdict", "content/attention/typesafe-verdict.md"))
+}
+
+func typeSafeLabelEvent() Event {
+	return On("typesafe-label", "decision_question", "internal/daemon.attentionQuestions: the instructions of the label question TypeSafe answers, read for an OPEN verdict.",
+		Use("attention.typesafe-label", "content/attention/typesafe-label.md"))
+}
+
+func attentionOptionEvent() Event {
+	var options []Node
+	for _, o := range append(append([]attentionOption{}, attentionVerdicts...), attentionLabels...) {
+		options = append(options, When(Enabled(FlagField(o.flag, "Render the "+o.flag+" option.")), o.text()))
+	}
+	return On("option", "decision_question", "internal/daemon.attentionQuestions: one verdict's or label's description, a criterion TypeSafe reads and the reason of the verdict it gives.",
+		Compose(options...))
+}
+
 func waitCheckEvent() Event {
 	answer := TextField("answer", "The agent's answer to the previous check of this wait, when it answered one.")
 	return On("wait-check", "inbox_content", "A supervisor notice to an agent whose background wait passed an elapsed checkpoint.",

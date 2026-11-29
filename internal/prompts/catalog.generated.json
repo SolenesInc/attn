@@ -6100,6 +6100,194 @@
                     "description": "The agent's facts as JSON."
                   }
                 }
+              },
+              {
+                "name": "unread_report",
+                "node": {
+                  "kind": "text",
+                  "id": "attention.option-unread_report",
+                  "source": "content/attention/label-unread-report.md"
+                }
+              },
+              {
+                "name": "asks_you",
+                "node": {
+                  "kind": "text",
+                  "id": "attention.option-asks_you",
+                  "source": "content/attention/label-asks-you.md"
+                }
+              },
+              {
+                "name": "nothing_wakes_it",
+                "node": {
+                  "kind": "text",
+                  "id": "attention.option-nothing_wakes_it",
+                  "source": "content/attention/label-nothing-wakes-it.md"
+                }
+              },
+              {
+                "name": "stuck_wait",
+                "node": {
+                  "kind": "text",
+                  "id": "attention.option-stuck_wait",
+                  "source": "content/attention/label-stuck-wait.md"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "typesafe-verdict",
+          "delivery": "decision_question",
+          "description": "internal/daemon.attentionQuestions: the instructions of the verdict question TypeSafe answers, with the facts as its state.",
+          "body": {
+            "kind": "text",
+            "id": "attention.typesafe-verdict",
+            "source": "content/attention/typesafe-verdict.md"
+          }
+        },
+        {
+          "id": "typesafe-label",
+          "delivery": "decision_question",
+          "description": "internal/daemon.attentionQuestions: the instructions of the label question TypeSafe answers, read for an OPEN verdict.",
+          "body": {
+            "kind": "text",
+            "id": "attention.typesafe-label",
+            "source": "content/attention/typesafe-label.md"
+          }
+        },
+        {
+          "id": "option",
+          "delivery": "decision_question",
+          "description": "internal/daemon.attentionQuestions: one verdict's or label's description, a criterion TypeSafe reads and the reason of the verdict it gives.",
+          "body": {
+            "kind": "compose",
+            "children": [
+              {
+                "kind": "when",
+                "condition": {
+                  "field": {
+                    "name": "open",
+                    "kind": "flag",
+                    "description": "Render the open option."
+                  },
+                  "test": "enabled"
+                },
+                "children": [
+                  {
+                    "kind": "text",
+                    "id": "attention.option-open",
+                    "source": "content/attention/verdict-open.md"
+                  }
+                ]
+              },
+              {
+                "kind": "when",
+                "condition": {
+                  "field": {
+                    "name": "quiet",
+                    "kind": "flag",
+                    "description": "Render the quiet option."
+                  },
+                  "test": "enabled"
+                },
+                "children": [
+                  {
+                    "kind": "text",
+                    "id": "attention.option-quiet",
+                    "source": "content/attention/verdict-quiet.md"
+                  }
+                ]
+              },
+              {
+                "kind": "when",
+                "condition": {
+                  "field": {
+                    "name": "finished",
+                    "kind": "flag",
+                    "description": "Render the finished option."
+                  },
+                  "test": "enabled"
+                },
+                "children": [
+                  {
+                    "kind": "text",
+                    "id": "attention.option-finished",
+                    "source": "content/attention/verdict-finished.md"
+                  }
+                ]
+              },
+              {
+                "kind": "when",
+                "condition": {
+                  "field": {
+                    "name": "unread_report",
+                    "kind": "flag",
+                    "description": "Render the unread_report option."
+                  },
+                  "test": "enabled"
+                },
+                "children": [
+                  {
+                    "kind": "text",
+                    "id": "attention.option-unread_report",
+                    "source": "content/attention/label-unread-report.md"
+                  }
+                ]
+              },
+              {
+                "kind": "when",
+                "condition": {
+                  "field": {
+                    "name": "asks_you",
+                    "kind": "flag",
+                    "description": "Render the asks_you option."
+                  },
+                  "test": "enabled"
+                },
+                "children": [
+                  {
+                    "kind": "text",
+                    "id": "attention.option-asks_you",
+                    "source": "content/attention/label-asks-you.md"
+                  }
+                ]
+              },
+              {
+                "kind": "when",
+                "condition": {
+                  "field": {
+                    "name": "nothing_wakes_it",
+                    "kind": "flag",
+                    "description": "Render the nothing_wakes_it option."
+                  },
+                  "test": "enabled"
+                },
+                "children": [
+                  {
+                    "kind": "text",
+                    "id": "attention.option-nothing_wakes_it",
+                    "source": "content/attention/label-nothing-wakes-it.md"
+                  }
+                ]
+              },
+              {
+                "kind": "when",
+                "condition": {
+                  "field": {
+                    "name": "stuck_wait",
+                    "kind": "flag",
+                    "description": "Render the stuck_wait option."
+                  },
+                  "test": "enabled"
+                },
+                "children": [
+                  {
+                    "kind": "text",
+                    "id": "attention.option-stuck_wait",
+                    "source": "content/attention/label-stuck-wait.md"
+                  }
+                ]
               }
             ]
           }
@@ -10218,5 +10406,5 @@
       ]
     }
   ],
-  "definitions_hash": "f823a9096ef97e3d039cbc8a4d7f9d3d4d2fa8c8b71bd4df0fb5f6d7ded34ce6"
+  "definitions_hash": "9b9f42995ef6e4dc20c181d96a422b63266d317bb5c2ed1d4916b523cf330168"
 }

@@ -3,9 +3,12 @@ package daemon
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/victorarias/attn/internal/attention"
@@ -13,6 +16,9 @@ import (
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/prompts"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/setting"
+	"github.com/victorarias/brout/decision"
+	"github.com/victorarias/brout/router"
 )
 
 const attentionHeadlessTimeout = 30 * time.Second
@@ -20,9 +26,110 @@ const attentionHeadlessTimeout = 30 * time.Second
 const attentionVerdictSchema = `{"type":"object","properties":{"verdict":{"type":"string","enum":["OPEN","QUIET","FINISHED"]},"label":{"type":["string","null"],"enum":["unread report","asks you","nothing wakes it","stuck wait","finished",null]},"reason":{"type":"string"}},"required":["verdict","label","reason"],"additionalProperties":false}`
 
 func (d *Daemon) attentionSupervisor(agent protocol.SessionAgent) attention.Supervisor {
-	return attention.Supervisor{Headless: func(ctx context.Context, f attention.Facts) (attention.Verdict, error) {
+	s := attention.Supervisor{Headless: func(ctx context.Context, f attention.Facts) (attention.Verdict, error) {
 		return d.attentionHeadless(ctx, agent, f)
 	}}
+	if r := d.brout.router(); r != nil {
+		s.Brout = func(ctx context.Context, f attention.Facts) (attention.Verdict, error) {
+			return attentionBrout(ctx, r, f)
+		}
+	} else if d.setting(setting.BroutTypeSafeKey) != "" {
+		d.buildBroutRouter(false)
+	}
+	return s
+}
+
+type broutVerdict struct {
+	choice string
+	kind   attention.Kind
+	flag   string
+}
+
+var broutVerdicts = []broutVerdict{{"OPEN", attention.Open, "open"}, {"QUIET", attention.Quiet, "quiet"}, {"FINISHED", attention.Finished, "finished"}}
+
+type broutLabel struct {
+	label attention.Label
+	flag  string
+}
+
+var broutLabels = []broutLabel{
+	{attention.LabelUnreadReport, "unread_report"},
+	{attention.LabelAsksYou, "asks_you"},
+	{attention.LabelNothingWakesIt, "nothing_wakes_it"},
+	{attention.LabelStuckWait, "stuck_wait"},
+}
+
+func attentionOptionText(flag string) string {
+	return prompts.RenderText("attention", "option", prompts.Values{flag: "true"})
+}
+
+var attentionQuestions = sync.OnceValue(func() map[string]decision.Question {
+	jsonText := func(text string) json.RawMessage {
+		encoded, _ := json.Marshal(text)
+		return encoded
+	}
+	verdicts := make([]decision.Option, len(broutVerdicts))
+	for i, v := range broutVerdicts {
+		verdicts[i] = decision.Option{Name: v.choice, Description: jsonText(attentionOptionText(v.flag))}
+	}
+	labels := make([]decision.Option, len(broutLabels))
+	for i, l := range broutLabels {
+		labels[i] = decision.Option{Name: string(l.label), Description: jsonText(attentionOptionText(l.flag))}
+	}
+	return map[string]decision.Question{
+		"verdict": {Type: decision.Choice, Instructions: jsonText(prompts.RenderText("attention", "typesafe-verdict", nil)), Choices: verdicts},
+		"label":   {Type: decision.Choice, Instructions: jsonText(prompts.RenderText("attention", "typesafe-label", nil)), Choices: labels},
+	}
+})
+
+func attentionBrout(ctx context.Context, r *router.Router, f attention.Facts) (attention.Verdict, error) {
+	state, _ := json.Marshal(f)
+	answer, attempts, err := r.Decide(ctx, decision.Request{State: state, Questions: attentionQuestions()})
+	if err != nil {
+		return attention.Verdict{Failure: broutFailure(err)}, broutError(err, attempts)
+	}
+	verdict, ok := attentionVerdictFrom(answer)
+	if !ok {
+		return attention.Verdict{Failure: attention.FailureUnusableAnswer}, fmt.Errorf("%s answered verdict %s and label %s, not a choice attn offered",
+			answer.Model, choiceOf(answer.Answers["verdict"]), choiceOf(answer.Answers["label"]))
+	}
+	return verdict, nil
+}
+
+func broutFailure(err error) attention.Failure {
+	if failure, ok := errors.AsType[*decision.Error](err); ok && failure.Type != "unavailable" && failure.Type != "canceled" {
+		return attention.FailureRejected
+	}
+	return attention.FailureUnavailable
+}
+
+func choiceOf(answer decision.Answer) string {
+	if answer.Choice == nil {
+		return "none"
+	}
+	return strconv.Quote(*answer.Choice)
+}
+
+func attentionVerdictFrom(answer decision.Response) (attention.Verdict, bool) {
+	given := answer.Answers["verdict"]
+	at := slices.IndexFunc(broutVerdicts, func(v broutVerdict) bool { return given.Choice != nil && *given.Choice == v.choice })
+	if at < 0 {
+		return attention.Verdict{}, false
+	}
+	chosen := broutVerdicts[at]
+	verdict := attention.Verdict{Kind: chosen.kind, Decider: "brout/" + answer.Model, Reason: attentionOptionText(chosen.flag), Probabilities: given.Probabilities}
+	switch chosen.kind {
+	case attention.Finished:
+		verdict.Label = attention.LabelFinished
+	case attention.Open:
+		label := answer.Answers["label"]
+		at := slices.IndexFunc(broutLabels, func(l broutLabel) bool { return label.Choice != nil && *label.Choice == string(l.label) })
+		if at < 0 {
+			return attention.Verdict{}, false
+		}
+		verdict.Label, verdict.Reason = broutLabels[at].label, attentionOptionText(broutLabels[at].flag)
+	}
+	return verdict, true
 }
 
 func (d *Daemon) attentionHeadless(ctx context.Context, agent protocol.SessionAgent, f attention.Facts) (attention.Verdict, error) {

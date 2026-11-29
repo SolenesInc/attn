@@ -241,6 +241,7 @@ func ScopeTestEnvironment(dataDir string) {
 	os.Unsetenv("ATTN_CLIENT_TOKEN")
 	os.Unsetenv("ATTN_PPROF")
 	os.Unsetenv(AnalyticsIngestURLEnv)
+	os.Unsetenv(TypeSafeURLEnv)
 	unsetInheritedCaller()
 	unsetInheritedGitConfig()
 }
@@ -283,6 +284,7 @@ func defaultAttnDir(instance string) string {
 const (
 	AnalyticsIngestURLEnv      = "ATTN_ANALYTICS_INGEST_URL"
 	CloudURLEnv                = "ATTN_CLOUD_URL"
+	TypeSafeURLEnv             = "ATTN_TYPESAFE_URL"
 	PairingLifetimeEnv         = "ATTN_PAIRING_LIFETIME"
 	defaultAnalyticsIngestURL  = "https://attn-telemetry.caketroll.cloud"
 	unreachableAnalyticsIngest = "http://127.0.0.1:1"
@@ -296,6 +298,10 @@ func AnalyticsIngestURL() string {
 		return unreachableAnalyticsIngest
 	}
 	return defaultAnalyticsIngestURL
+}
+
+func TypeSafeURL() string {
+	return strings.TrimRight(strings.TrimSpace(os.Getenv(TypeSafeURLEnv)), "/")
 }
 
 func AnalyticsIngestOffReason() string {

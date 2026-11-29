@@ -67,6 +67,7 @@ var views = []view{
 		JSONExtractString(props, 'decider') AS decider,
 		JSONExtractString(props, 'label') AS label,
 		JSONExtractString(props, 'failure') AS failure,
+		JSONExtractString(props, 'fallback') AS fallback,
 		JSONExtractInt(props, 'latency_ms') AS latency_ms,
 		JSONExtractString(props, 'follow_up') AS follow_up,
 		` + buildColumns + `

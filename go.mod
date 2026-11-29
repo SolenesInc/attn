@@ -3,7 +3,7 @@ module github.com/victorarias/attn
 go 1.27.1
 
 require (
-	github.com/BurntSushi/toml v1.5.0
+	github.com/BurntSushi/toml v1.6.0
 	github.com/buke/quickjs-go v0.7.8
 	github.com/creack/pty v1.1.24
 	github.com/flynn/noise v1.1.0
@@ -16,6 +16,7 @@ require (
 	github.com/modelcontextprotocol/go-sdk v1.8.0
 	github.com/robfig/cron/v3 v3.0.1
 	github.com/vektah/gqlparser/v2 v2.5.58
+	github.com/victorarias/brout v0.1.1-0.20261129194432-839b54566879
 	github.com/victorarias/syncthing v0.1.12
 	github.com/yuin/goldmark v1.8.6
 	golang.org/x/crypto v0.58.0

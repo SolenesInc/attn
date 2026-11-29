@@ -17,9 +17,10 @@ func lifecycleRecipients() []Recipient {
 
 		{ID: "attention",
 			Description: "Separate model deciding whether a stopped or waiting agent's turn should open to the user.",
-			Events: []Event{On("supervisor", "headless_prompt", "internal/daemon.attentionHeadless",
-				template("attention.supervisor", "content/attention/supervisor.md",
-					TextField("facts", "The agent's facts as JSON."))),
+			Events: []Event{supervisorEvent(),
+				typeSafeVerdictEvent(),
+				typeSafeLabelEvent(),
+				attentionOptionEvent(),
 				waitCheckEvent(),
 				finishedCheckEvent(),
 				delegateCheckEvent()}},

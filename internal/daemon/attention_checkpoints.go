@@ -103,6 +103,7 @@ type attentionVerdictProps struct {
 	Decider    string               `json:"decider"`
 	Label      attention.Label      `json:"label,omitempty"`
 	Failure    attention.Failure    `json:"failure,omitempty"`
+	Fallback   attention.Failure    `json:"fallback,omitempty"`
 	LatencyMs  int64                `json:"latency_ms"`
 	FollowUp   string               `json:"follow_up"`
 }
@@ -401,7 +402,8 @@ func attentionSubjects(facts attention.Facts) []string {
 func (d *Daemon) recordAttentionVerdict(session protocol.SessionID, at time.Time, facts attention.Facts, key string, stop time.Time, verdict attention.Verdict) attention.LogEntry {
 	encoded, _ := json.Marshal(facts)
 	entry := attention.LogEntry{Kind: attention.LogVerdict, At: at, Session: session, Checkpoint: facts.Checkpoint, Key: key, Stop: stop, Subjects: attentionSubjects(facts),
-		Verdict: verdict.Kind, Decider: verdict.Decider, Label: verdict.Label, Reason: verdict.Reason, Failure: verdict.Failure, LatencyMs: verdict.Latency.Milliseconds(), Facts: encoded}
+		Verdict: verdict.Kind, Decider: verdict.Decider, Label: verdict.Label, Reason: verdict.Reason, Failure: verdict.Failure,
+		Fallback: verdict.Fallback, FallbackReason: verdict.FallbackReason, Probabilities: verdict.Probabilities, LatencyMs: verdict.Latency.Milliseconds(), Facts: encoded}
 	a := &d.attention
 	a.mu.Lock()
 	if a.judged == nil {
@@ -456,7 +458,7 @@ func (d *Daemon) recordAttentionFollowUp(session protocol.SessionID, verdictAt t
 		return
 	}
 	props := attentionVerdictProps{Checkpoint: checkpoint, Verdict: verdict.Kind, Decider: verdict.Decider, Label: verdict.Label, Failure: verdict.Failure,
-		LatencyMs: verdict.Latency.Milliseconds(), FollowUp: outcome}
+		Fallback: verdict.Fallback, LatencyMs: verdict.Latency.Milliseconds(), FollowUp: outcome}
 	if err := d.appendAnalyticsAt(analytics.StreamRun, "attention_verdict", string(session), verdictAt, props); err != nil {
 		d.logf("analytics: %v", err)
 	}
