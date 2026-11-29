@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: home-move wrap-up stack test misses the catch-up tick",
+  "at": "2026-11-29T23:15:32.773Z",
+  "url": "https://github.com/victorarias/attn/actions/runs/46317041911",
+  "repairs": "6f1f3cb07"
+}
