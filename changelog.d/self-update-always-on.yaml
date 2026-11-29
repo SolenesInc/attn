@@ -4,7 +4,10 @@ change: >
   Self-update is no longer experimental, and it has no switch. Every install
   shows **Settings → Updates** and offers **Update attn** in the app and the
   command palette wherever attn can update itself, with nothing to turn on
-  first. A home that had turned it off gets it too.
+  first. A home that had turned it off gets it too. A release install now
+  tells you about each newer release in the notifications, once, with an
+  **Update** button, and the Updates page's button names the release, such as
+  **Update to 0.17.0**.
 notes: >
   `make install` on an instance whose daemon is running now installs through
   the update run, staging the outposts first, wherever that run applies.
