@@ -319,8 +319,8 @@ func (d *Daemon) branchCommit(ctx context.Context, repo, branch string) string {
 }
 
 // removeDroppedLaunchWorktree removes the worktree a launch made when the launch is dropped before
-// its terminal started, with whatever its hooks wrote there, so a later start of the same branch
-// makes it afresh. Nothing the user wrote can be in it yet. A worktree the launch adopted instead
+// its terminal started, with everything in it, as the failed tile says before Close, so a later
+// start of the same branch makes it afresh. A worktree the launch adopted instead
 // of making, one this session does not own, and one another session is in stay. The branch goes
 // with the worktree only when the launch made the branch and nothing has moved it since. A
 // worktree on an outpost stays.
