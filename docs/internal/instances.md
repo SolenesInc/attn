@@ -6,7 +6,7 @@ Each named instance has its own data dir, socket, ports, app and bundle id.
 eval "$(attn instance-env <name>)"   # fish: attn instance-env --fish <name> | source
 attn instance                        # show active selection
 attn instance resolve --field <f>    # read paths (dataDir, wsPort, appDaemon, appCli, appLocalDataDir)
-attn instance clean <name>           # stop app/daemon/workers/hosts and remove data (--keep-app keeps app)
+attn instance clean <name>           # stop app/daemon/workers/hosts, remove data and ~/attn-notebook-<name> (--keep-app keeps app)
 eval "$(attn instance-env --unset)"
 ```
 

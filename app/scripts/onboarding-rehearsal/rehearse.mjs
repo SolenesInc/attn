@@ -195,7 +195,6 @@ function scrubInstance() {
   const bundleId = bundleIdentifierForInstance(INSTANCE);
   resetInstanceData({ instance: INSTANCE, appPath: APP_PATH });
   for (const dir of [
-    NOTEBOOK,
     WORK_NOTEBOOK,
     path.join(home, 'Library', 'WebKit', bundleId),
     path.join(home, 'Library', 'Caches', bundleId),

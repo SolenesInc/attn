@@ -17,7 +17,7 @@ with the mock agent and the mock GitHub, the doctor and the cleanup are in
 - `instance-resolve`: `attn instance resolve` prints an instance's resources as JSON, or one `--field`. Tooling reads paths from the output.
 - `instance-install`: `make install INSTANCE=<name>` builds and installs an instance's app, `make install-daemon INSTANCE=<name>` swaps only its daemon, `make run INSTANCE=<name>` installs and opens it, and `make dev` does all of it for `dev`.
 - `daemon-lifecycle`: `attn daemon ensure` starts the instance's daemon, or replaces one whose health reply identifies a different build or instance. If health is unavailable, `attn daemon ensure` leaves the daemon running and reports the daemon's PID, health timeout and restart commands. `attn daemon stop` stops it and leaves the terminals running in their PTY host or workers, so they come back with the next daemon; it names their PIDs. `attn daemon stop --terminals` also ends every terminal and agent of the instance. Every way of starting the daemon gives it the same birth environment (`docs/internal/instances.md`).
-- `instance-clean`: `attn instance clean <name>` stops the app, daemon and workers and removes the app, its local data and the data folder. `--keep-app` keeps the installed app and resets only the data. `attn instance stop-app` only quits the app.
+- `instance-clean`: `attn instance clean <name>` stops the app, daemon and workers and removes the app, its local data, the data folder and the default Notebook folder `~/attn-notebook-<name>`. `--keep-app` keeps the installed app and resets only the data. `attn instance stop-app` only quits the app.
 - `build-identity`: `attn version` names the build and its source fingerprint. The app refuses a daemon of another instance.
 - `instance-marker`: a non-production app shows `<name>` beside the profile pill in the title bar.
 - `instance-origin`: `attn instance set-origin` records the worktree an install came from, and `list` shows it.
@@ -68,7 +68,7 @@ Preconditions:
 
 ## Contexts
 
-- **Durability across restarts**: an instance's sessions, garden and settings live in its data folder and survive restarts of its daemon, app and machine. `clean` removes them. The notebook folder, `~/attn-notebook-<name>`, survives `clean`, and a later instance with the same name starts with it.
+- **Durability across restarts**: an instance's sessions, garden and settings live in its data folder and survive restarts of its daemon, app and machine. `clean` removes them and the default Notebook folder, `~/attn-notebook-<name>`. A Notebook folder that a profile's `notebook.root` names survives `clean`, and a later instance with the same name starts with it.
 - **Linux**: the app is a directory tree instead of a macOS bundle. `attn instance register-scheme` claims the deep-link scheme in the desktop database, and `make run` starts the app in the background, logging to `<data-dir>/app.log`.
 - **Profiles**: profiles live inside an instance. A new instance starts with its own profiles and sees none of production's.
 - **Compatibility across versions**: `attn profile` and `attn profile-env` were renamed to `attn instance` and `attn instance-env`, and exit 2 naming the new command. `attn daemon ensure` restarts a daemon that does not match the binary, and the CLI warns when its protocol differs from the running daemon's.

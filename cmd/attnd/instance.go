@@ -23,6 +23,7 @@ import (
 	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/daemonctl"
 	"github.com/victorarias/attn/internal/desktopentry"
+	"github.com/victorarias/attn/internal/notebook"
 	"github.com/victorarias/attn/internal/outpostssh"
 	"github.com/victorarias/attn/internal/plugins"
 	"github.com/victorarias/attn/internal/procreap"
@@ -85,6 +86,7 @@ type instanceResolved struct {
 	DeepLinkScheme string `json:"deepLinkScheme"`
 	DesktopEntry   string `json:"desktopEntry,omitempty"`
 	MockGitHubPort string `json:"mockGitHubPort"`
+	Notebook       string `json:"-"`
 }
 
 func resolveInstance(instance string) instanceResolved {
@@ -110,7 +112,16 @@ func resolveInstance(instance string) instanceResolved {
 		DeepLinkScheme: config.DeepLinkSchemeForInstance(instance),
 		DesktopEntry:   desktopEntryPath(config.AppNameForInstance(instance)),
 		MockGitHubPort: config.MockGitHubPortForInstance(instance),
+		Notebook:       namedInstanceNotebook(instance),
 	}
+}
+
+func namedInstanceNotebook(instance string) string {
+	home, err := os.UserHomeDir()
+	if instance == "" || err != nil {
+		return ""
+	}
+	return notebook.DefaultRoot(home, instance)
 }
 
 func runInstanceStatus() {
@@ -282,6 +293,13 @@ func stopAndRemoveInstance(w io.Writer, r instanceResolved, removeApp func(io.Wr
 		fmt.Fprintf(w, "  data     removed %s\n", r.DataDir)
 	} else {
 		fmt.Fprintf(w, "  data     none (%s)\n", r.DataDir)
+	}
+
+	if r.Notebook != "" && fileExists(r.Notebook) {
+		if err := os.RemoveAll(r.Notebook); err != nil {
+			return fmt.Errorf("remove Notebook %s: %w", r.Notebook, err)
+		}
+		fmt.Fprintf(w, "  notebook removed %s\n", r.Notebook)
 	}
 
 	fmt.Fprintf(w, "Cleaned instance %s.\n", r.Label)
@@ -888,7 +906,7 @@ Usage:
   attn instance resolve --instance agent7   resolve a different instance
   attn instance claim-port      give the instance a WebSocket port no other instance holds, keep it, and print it (--instance <name> for another)
   attn instance register-scheme Linux only: claim <scheme>:// for this instance's app in the desktop database
-  attn instance clean <name>    reap workers + plugin drivers, stop daemon, quit app, remove its app, app local data, data dir, shared Codex sockets, and scheme handler
+  attn instance clean <name>    reap workers + plugin drivers, stop daemon, quit app, remove its app, app local data, data dir, default Notebook folder, shared Codex sockets, and scheme handler
   attn instance clean <name> --keep-app
                                 the same, but keep the installed app and scheme handler
   attn instance stop-app        quit the active instance's app (--instance <name> for another)

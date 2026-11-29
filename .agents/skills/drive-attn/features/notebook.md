@@ -122,7 +122,7 @@ Preconditions:
 
 ## Gotchas
 
-- On a fresh instance the notebook folder does not exist until something writes to it. The first `attn journal append` creates the folder. `instance clean` leaves `~/attn-notebook-<name>` behind, so a later instance with the same name starts with old entries. Read the day's file before counting entries.
+- On a fresh instance the notebook folder does not exist until something writes to it. The first `attn journal append` creates the folder. `instance clean` removes `~/attn-notebook-<name>` but not a folder a profile's `notebook.root` names, so a later instance with the same name starts with that folder's old entries. Read the day's file before counting entries.
 - Entries are dated by the home's clock. A run across midnight writes two files.
 - Profiles with a blank `notebook.root` all use the default folder. A run in a second such profile sees the first profile's notes, by design.
 - ⌘P means the note finder while focus is inside the notebook or an editor tile, and the markdown opener everywhere else. A freshly docked editor tile is not focused until you press it.
