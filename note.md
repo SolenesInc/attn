@@ -1,0 +1,3 @@
+A `make install` on a machine that dials its home now stages the home and the home's outposts on the new build while everything keeps running on the old one. Then it switches the home and installs locally. The home restarts at the next dial and switches its outposts, so outposts are offline for a restart instead of for a whole build.
+
+The home never connects back to the app machine. `attn update stage-fleet`, run at the home over ssh, answers the outpost platforms the home's cache lacks, and the app machine pushes them. If the home doesn't answer ssh, the app machine installs alone, and the same staging runs when the home is back. `update_fleet` is gone. A home on an older build, without stage-fleet, updates without its outposts the first time.
