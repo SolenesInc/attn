@@ -106,7 +106,7 @@ func TestSeedWaitCompactsTheSharedCodexTenderBeforeItCloses(t *testing.T) {
 	conversation := tender.ConversationID
 
 	set, err := cli.WithGardenProfile(protocol.Deref(delegated.ProfileID), delegated.SessionID).
-		SeedWait(delegated.SeedID, client.SeedWaitOptions{Note: waitNote, In: waitDeadline})
+		SeedWait(delegated.SeedID, client.SeedWaitOptions{Note: waitNote, In: deadlineBeyondEveryResumeTest})
 	if err != nil {
 		t.Fatalf("seed wait: %v", err)
 	}

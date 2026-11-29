@@ -60,8 +60,16 @@ func TestAnUpgradeTurnsEveryStandbyAndReminderIntoAWaitWithADeadline(t *testing.
 	reminder("s-both", "Land it once CI is green", bothAt)
 	standby("s-alone", "Repeat on Nov 21 and 22")
 	reminder("s-remind", "Check the rollout", remindAt)
-	if _, err := older.db.Exec(`INSERT INTO profile_settings (profile_id, key, value) VALUES (?, 'garden.tender_resume', 'watches')`, profileID); err != nil {
-		t.Fatal(err)
+	tenderResume := map[string]string{profileID: "watches", "profile-any": "any", "profile-off": "off"}
+	for id, value := range tenderResume {
+		if id != profileID {
+			if _, err := older.db.Exec(`INSERT INTO profiles (id, name, created_at) VALUES (?, ?, ?)`, id, id, now.Format(time.RFC3339Nano)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := older.db.Exec(`INSERT INTO profile_settings (profile_id, key, value) VALUES (?, 'garden.tender_resume', ?)`, id, value); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := older.Close(); err != nil {
 		t.Fatal(err)
@@ -95,15 +103,17 @@ func TestAnUpgradeTurnsEveryStandbyAndReminderIntoAWaitWithADeadline(t *testing.
 	if !strings.HasPrefix(alone.Note, "Repeat on Nov 21 and 22") || !strings.Contains(alone.Note, "give it a deadline") || alone.Tender != who.Session("tender-of-s-alone") {
 		t.Errorf("a standby alone became %+v; want its note with a line asking for a deadline next time", alone)
 	}
-	due, err := upgraded.DueSeedWaits(before.Add(time.Second))
+	due, err := upgraded.DueSeedWaits(before.Add(time.Hour))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(due) != 1 || due[0] != "s-alone" {
 		t.Errorf("waits due right after the upgrade = %v; want only the standby that had no time", due)
 	}
-	if got := upgraded.ProfileSetting(profileID, "garden.tender_resume"); got != "on" {
-		t.Errorf("garden.tender_resume = %q after the upgrade; want watches, which resumed a waiting tender, read as on", got)
+	for id, want := range map[string]string{profileID: "on", "profile-any": "on", "profile-off": "off"} {
+		if got := upgraded.ProfileSetting(id, "garden.tender_resume"); got != want {
+			t.Errorf("garden.tender_resume of %s = %q after the upgrade from %q; want %q: any and watches resumed a waiting tender, off never did", id, got, tenderResume[id], want)
+		}
 	}
 	for _, table := range []string{"seed_standby", "seed_reminders"} {
 		var n int

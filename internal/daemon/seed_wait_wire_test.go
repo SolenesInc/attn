@@ -20,14 +20,12 @@ import (
 
 const waitNote = "On approval: merge the pull request."
 
-// waitDeadline is past every wake a resume test drives, so the deadline never ends one of their waits.
-
-const waitDeadline = "6h"
+const deadlineBeyondEveryResumeTest = "6h"
 
 func waitAs(t *testing.T, cli *client.Client, delegated *protocol.DelegateResult, closes bool) (*protocol.SeedWaitResult, error) {
 	t.Helper()
 	return cli.WithGardenProfile(protocol.Deref(delegated.ProfileID), delegated.SessionID).
-		SeedWait(delegated.SeedID, client.SeedWaitOptions{Note: waitNote, In: waitDeadline, Stay: !closes})
+		SeedWait(delegated.SeedID, client.SeedWaitOptions{Note: waitNote, In: deadlineBeyondEveryResumeTest, Stay: !closes})
 }
 
 func waitOpen(s protocol.Seed) bool { return s.Wait != nil && s.Wait.Ended == nil }
@@ -286,7 +284,7 @@ func TestAWaitEndsEarlyWhenASeedItWaitsOnCloses(t *testing.T) {
 		unrelated := plantSeedAs(t, cli, "verifier", "Tune the queue")
 		lifeMove(t, cli, "verifier", awaited, "tend", "", "")
 		lifeMove(t, cli, "verifier", unrelated, "tend", "", "")
-		waitAndClose(t, w, cli, delegated, client.SeedWaitOptions{Note: waitNote, In: waitDeadline, SeedCloses: []string{awaited}})
+		waitAndClose(t, w, cli, delegated, client.SeedWaitOptions{Note: waitNote, In: deadlineBeyondEveryResumeTest, SeedCloses: []string{awaited}})
 		if conditions := lifeShow(t, cli, delegated.SeedID).Seed.Wait.Conditions; len(conditions) != 1 || conditions[0].Kind != protocol.SeedWaitConditionKindSeedCloses || conditions[0].Target != awaited {
 			t.Fatalf("the wait of %s has conditions %+v, want --seed-closes %s", delegated.SeedID, conditions, awaited)
 		}
@@ -395,7 +393,7 @@ func TestAnOpenTenderEndsItsWaitByReadingAWakeButNotAGrandchildsNews(t *testing.
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := cli.WithGardenProfile("", protocol.SessionID("tender")).SeedWait(seed, client.SeedWaitOptions{Note: waitNote, In: waitDeadline, Stay: true}); err != nil {
+		if _, err := cli.WithGardenProfile("", protocol.SessionID("tender")).SeedWait(seed, client.SeedWaitOptions{Note: waitNote, In: deadlineBeyondEveryResumeTest, Stay: true}); err != nil {
 			t.Fatal(err)
 		}
 		gardenNudgeNote(t, cli, "sender", grandchild.ID, "Cited twice", true)
@@ -463,7 +461,7 @@ func TestClearingAWaitEndsItWithoutAWake(t *testing.T) {
 		}
 		synctest.Wait()
 
-		w.advance(time.Hour)
+		w.advance(30 * time.Minute)
 		select {
 		case launch := <-driver.launches:
 			t.Fatalf("the canceled wait's old deadline launched %+v", launch)
@@ -732,4 +730,38 @@ func rewriteSeedsAsOlderBuild(t *testing.T, w *world, statuses map[string]string
 	if err := older.Close(); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestAWaitEndsEarlyOnAPullRequestWatchUpdateAddressedToItsSeed(t *testing.T) {
+	serveWatchedPullRequest(t, watchedPullRequestGitHub{state: "OPEN"})
+	w := newWorld(t, fakeagent.Codex)
+	cli := w.Client()
+	registerSessions(t, w, cli, "sender")
+	recordPullRequest(t, cli, "sender", watchedPullRequestURL)
+	delegated := seedResumeDelegate(t, w, fakeagent.Codex, "pull-request-watch")
+	first := w.Launched(string(delegated.SessionID))
+	first.Prompted()
+	waitingAndClosed(t, w, cli, delegated, first)
+
+	if err := cli.WatchSessionPullRequest("sender", delegated.SeedID, watchedPullRequestURL, protocol.PullRequestWatchModeGreen, ""); err != nil {
+		t.Fatalf("watch the pull request for %s: %v", delegated.SeedID, err)
+	}
+	w.tickSchedulesUntil("the pull request reports ready", func() bool {
+		watched, err := cli.PullRequests("sender", delegated.SeedID)
+		if err != nil {
+			t.Fatalf("pull requests watched for %s: %v", delegated.SeedID, err)
+		}
+		return len(watched) == 1 && protocol.Deref(watched[0].ReadinessState) == "ready"
+	})
+	resumed := w.Launched(string(delegated.SessionID))
+	if !resumed.Resumed || resumed.ConversationID != first.ConversationID {
+		t.Fatalf("the pull request update ran %s %q, want it resuming conversation %s", resumed.Harness, resumed.Argv, first.ConversationID)
+	}
+	if got := resumed.DeliveredPrompt(); !strings.Contains(got, waitNote) {
+		t.Fatalf("the tender woken by the pull request update received %q, want its note", got)
+	}
+	if mail := seedMail(t, cli, string(delegated.SessionID), delegated.SeedID); len(mail) != 1 || !strings.Contains(mail[0].Content, "Pull request monitor: ready") {
+		t.Fatalf("the tender woken by the pull request update holds %+v, want the update", mail)
+	}
+	endedBy(t, cli, delegated.SeedID, protocol.SeedWaitEndCauseCondition, true)
 }

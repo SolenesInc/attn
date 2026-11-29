@@ -507,7 +507,7 @@ func TestAClosingWaitRefusesWhileTheSessionHoldsAnOpenAskAboutAnotherSeedOrNoSee
 	setSetting(t, app, "asks_enabled", "true")
 	refusedAndOpen := func(session, seed string, asked *protocol.Ask, about string) {
 		t.Helper()
-		_, err := cli.WithGardenProfile("", protocol.SessionID(session)).SeedWait(seed, client.SeedWaitOptions{Note: waitNote, In: waitDeadline})
+		_, err := cli.WithGardenProfile("", protocol.SessionID(session)).SeedWait(seed, client.SeedWaitOptions{Note: waitNote, In: deadlineBeyondEveryResumeTest})
 		for _, want := range []string{asked.ID, asked.Subject, about, "end your turn", "attn seed wait " + seed + " -m", "--stay", "attn agent close --self"} {
 			if err == nil || !strings.Contains(err.Error(), want) {
 				t.Fatalf("a closing wait on %s while %s holds %s = %v, want a refusal naming %q", seed, session, asked.ID, err, want)
@@ -635,7 +635,7 @@ func TestAWakeResumesAWaitingCrewMemberWithItsNote(t *testing.T) {
 		first := protocol.Deref(crewRosterMember(t, cli, "trellis").BindingSession)
 		w.bootBubbleClaude(t, string(first)).reply("Ready. <!-- attn:state=idle -->")
 		readInbox(t, cli, string(first), 0)
-		if _, err := cli.WithGardenProfile("", first).SeedWait(seed, client.SeedWaitOptions{Note: waitNote, In: waitDeadline}); err != nil {
+		if _, err := cli.WithGardenProfile("", first).SeedWait(seed, client.SeedWaitOptions{Note: waitNote, In: deadlineBeyondEveryResumeTest}); err != nil {
 			t.Fatalf("the member puts %s waiting: %v", seed, err)
 		}
 		if _, err := cli.CrewHandoff(first, "Sleep until seed mail", false); err != nil {
