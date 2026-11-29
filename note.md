@@ -1,0 +1,1 @@
+`attn crew set <member> --home <dir>` now repoints a member in session when the member's recorded home folder is missing. Before, a member whose home was deleted, renamed or unmounted could neither file its letter nor be closed. The guard stays for a home that exists. The folder is renamed after the member at its next session, as for any repoint of a member between sessions.
