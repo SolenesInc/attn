@@ -73,6 +73,13 @@ func TestGardenBelongsToTheCallingProfile(t *testing.T) {
 				return err
 			}},
 			{"link", func() error { _, err := cross.SeedLink(a.ID, "blocks", b.ID, false); return err }},
+			{"wait --seed-closes", func() error {
+				if _, err := cross.SeedTransition("default-worker", a.ID, "tend", "", false, client.SeedTransitionOptions{}); err != nil {
+					t.Fatalf("tend %s: %v", a.ID, err)
+				}
+				_, err := cross.SeedWait(a.ID, client.SeedWaitOptions{Note: "Go on once the other seed closes", In: "1h", SeedCloses: []string{b.ID}, Stay: true})
+				return err
+			}},
 			{"note", func() error {
 				_, err := cross.SeedNote("default-worker", b.ID, "cross-profile note", "", false, nil)
 				return err

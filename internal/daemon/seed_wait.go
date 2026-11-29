@@ -45,7 +45,21 @@ func (d *Daemon) seedWaitRequest(msg *seedWaitRequest, setter who.Actor) (*proto
 		result, err := d.writeSeedWait(seedID, nil, setter)
 		return result, nil, err
 	}
-	wait, err := garden.ParseWait(seedID, msg.WaitRequest, setter, d.clock.Now())
+	seed, _, err := d.readSeed(seedID)
+	if err != nil {
+		return nil, nil, err
+	}
+	request := msg.WaitRequest
+	request.SeedCloses = make([]string, len(msg.SeedCloses))
+	for i, ref := range msg.SeedCloses {
+		if request.SeedCloses[i], err = d.resolveSeedRef(ref, seed.ProfileID); err != nil {
+			return nil, nil, err
+		}
+		if err := d.requireSeedInProfile(request.SeedCloses[i], seed.ProfileID, false); err != nil {
+			return nil, nil, err
+		}
+	}
+	wait, err := garden.ParseWait(seedID, request, setter, d.clock.Now())
 	if err != nil {
 		return nil, nil, err
 	}
@@ -57,10 +71,6 @@ func (d *Daemon) seedWaitRequest(msg *seedWaitRequest, setter who.Actor) (*proto
 		if garden.Closed(target.Status) {
 			return nil, nil, protocol.Refuse(protocol.RefusalWrongState, "%s is already %s, so --seed-closes %s would never end the wait", target.ID, target.Status, target.ID)
 		}
-	}
-	seed, _, err := d.readSeed(seedID)
-	if err != nil {
-		return nil, nil, err
 	}
 	if seed.Tender.IsZero() {
 		return nil, nil, protocol.Refuse(protocol.RefusalWrongState, "nobody tends %s, so nobody could wake when its wait ends; tend it first: {attn seed tend %s}", seed.ID, seed.ID)
@@ -365,7 +375,6 @@ func (d *Daemon) postDueSeedWaitDeadlines(now time.Time) {
 		return
 	}
 	for _, seedID := range due {
-		pausepoint.At(pausepoint.SeedWaitDue)
 		if err := d.postSeedWaitDeadline(seedID); err != nil {
 			d.logf("seed waits: post the deadline of %s: %v", seedID, err)
 		}

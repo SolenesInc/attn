@@ -34,7 +34,6 @@ const (
 	GardenSeedsReading        = "garden-seeds-reading"
 	SeedRollbackRead          = "seed-rollback-read"
 	SeedBodiesAdopting        = "seed-bodies-adopting"
-	SeedWaitDue               = "seed-wait-due"
 	SeedWaitRead              = "seed-wait-read"
 
 	DaemonEnrollmentLoaded         = "daemon-enrollment-loaded"
