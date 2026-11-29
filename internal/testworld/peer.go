@@ -366,8 +366,36 @@ func (p *Peer) Watch(sessionID string) {
 // waits for its screen to show text.
 func (p *Peer) AwaitScreen(sessionID, text string) {
 	p.T.Helper()
-	AwaitSessionFromConnect(p, sessionID, func(s protocol.Session) bool { return s.Launch == nil })
+	p.awaitLaunchEnded(sessionID)
 	p.AwaitTerminalScreen(p.Terminal(sessionID), text)
+}
+
+// awaitLaunchEnded waits until the latest frame that shows the session shows it with no launch. It
+// reads frames without taking them, so other awaits still see each one.
+func (p *Peer) awaitLaunchEnded(sessionID string) {
+	p.T.Helper()
+	id := protocol.SessionID(sessionID)
+	shown, launching, scanned := false, false, 0
+	p.until(func() string { return "session " + sessionID + " to end its launch" }, func() (bool, error) {
+		for ; scanned < len(p.frames); scanned++ {
+			var carrier struct {
+				Session  *protocol.Session  `json:"session"`
+				Sessions []protocol.Session `json:"sessions"`
+			}
+			if json.Unmarshal(p.frames[scanned].raw, &carrier) != nil {
+				continue
+			}
+			if carrier.Session != nil {
+				carrier.Sessions = append(carrier.Sessions, *carrier.Session)
+			}
+			for _, s := range carrier.Sessions {
+				if s.ID == id {
+					shown, launching = true, s.Launch != nil
+				}
+			}
+		}
+		return shown && !launching, nil
+	})
 }
 
 func (p *Peer) AwaitTerminalScreen(terminal, text string) {
