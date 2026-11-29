@@ -110,6 +110,7 @@ func TestTerminalToolsAnswerWithoutWaitingOnTheShell(t *testing.T) {
 	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	s.Vars = append(s.Vars, "SHELL=/bin/bash")
 	waiting := s.PauseEvery(pausepoint.PtyWaitBlock)
+	prompted := s.PauseEvery(pausepoint.TerminalOpenCommandAtPrompt)
 	s.Start()
 	app := s.App()
 	mark := app.EventCount()
@@ -125,6 +126,8 @@ func TestTerminalToolsAnswerWithoutWaitingOnTheShell(t *testing.T) {
 	tools.structured(t, "terminal_open", map[string]any{"command": []string{"printf tool-ready"}}, &opened)
 	waiting.Await()
 	waiting.Release()
+	prompted.Await()
+	prompted.Release()
 	app.AwaitScreen(string(opened.SessionID), "tool-ready")
 	shell := string(opened.TerminalID)
 	atPrompt := s.Launch(testworld.Invocation{Session: session, Args: []string{"terminal", "wait", shell, "--until", "prompt"}})
@@ -145,14 +148,16 @@ func TestTerminalToolsAnswerWithoutWaitingOnTheShell(t *testing.T) {
 	var closing protocol.TerminalOpenResult
 	tools.structured(t, "terminal_open", map[string]any{"command": []string{"printf never-typed"}}, &closing)
 	waiting.Await()
-	tools.structured(t, "terminal_close", map[string]any{"terminal": string(closing.TerminalID)}, &protocol.TerminalCloseResult{})
 	waiting.Release()
+	prompted.Await()
+	tools.structured(t, "terminal_close", map[string]any{"terminal": string(closing.TerminalID)}, &protocol.TerminalCloseResult{})
+	prompted.Release()
 	if ring := claude.Prompted(); !strings.Contains(ring, "agent_inbox()") {
 		t.Fatalf("the opener was rung with %q, want its inbox named", ring)
 	}
 	inbox := s.Run(testworld.Invocation{Session: session, Args: []string{"agent", "inbox"}})
 	if inbox.Code != 0 || !strings.Contains(inbox.Stdout, "The command you opened terminal "+string(closing.TerminalID)+" with was not typed") {
-		t.Fatalf("the opener's inbox after its terminal closed before the first prompt = %+v, want the not-typed notice", inbox)
+		t.Fatalf("the opener's inbox after its terminal closed at the first prompt, before attn typed = %+v, want the not-typed notice", inbox)
 	}
 }
 

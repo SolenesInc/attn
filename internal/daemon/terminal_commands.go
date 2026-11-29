@@ -347,7 +347,10 @@ func (d *Daemon) runTerminalOpen(ctx context.Context, c command.Caller, a comman
 		}
 		opener := caller.ID
 		d.life.Go("type the command of an opened terminal", func() {
-			markSubmitting := func() error { return d.store.MarkTerminalOpenCommandSubmitting(terminal, time.Now()) }
+			markSubmitting := func() error {
+				pausepoint.At(pausepoint.TerminalOpenCommandAtPrompt)
+				return d.store.MarkTerminalOpenCommandSubmitting(terminal, time.Now())
+			}
 			err := d.typeFirstCommand(d.life.Context(), terminal, id, line, markSubmitting)
 			switch {
 			case err == nil:

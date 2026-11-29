@@ -74,6 +74,7 @@ const (
 	ServerFeedBaselined            = "server-feed-baselined"
 	ServerSubagentFeedBaselined    = "server-subagent-feed-baselined"
 	TerminalStarting               = "terminal-starting"
+	TerminalOpenCommandAtPrompt    = "terminal-open-command-at-prompt"
 	TerminalOpenCommandTyped       = "terminal-open-command-typed"
 	TerminalRuntimeEnding          = "terminal-runtime-ending"
 	SessionAgentReloadAttempted    = "session-agent-reload-attempted"
