@@ -1,0 +1,33 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "Preserve",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2023", "DOM"],
+    "types": ["node", "@effect/ui-native/assets"],
+    "strict": true,
+    "exactOptionalPropertyTypes": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "diagnosticSeverity": {
+          "floatingEffect": "error",
+          "experimentalApiUsage": "off",
+          "unstableApiUsage": "off"
+        }
+      }
+    ],
+    "paths": {
+      "effect": ["./node_modules/effect/dist/index"],
+      "@noble/*": ["./node_modules/@noble/*"]
+    }
+  },
+  "include": [
+    "src",
+    "metro.config.ts",
+    "vitest.config.ts",
+    "node_modules/@effect/ui-native/src/internal/reactNative.d.ts"
+  ]
+}

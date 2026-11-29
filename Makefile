@@ -185,6 +185,11 @@ $(PHONE_CORE_NODE_MODULES): mobile-next/core/package.json mobile-next/core/pnpm-
 	pnpm --dir mobile-next/core install --frozen-lockfile
 	@touch $@
 
+PHONE_APP_NODE_MODULES := mobile-next/app/node_modules/.attn-installed
+$(PHONE_APP_NODE_MODULES): mobile-next/app/package.json mobile-next/app/pnpm-lock.yaml
+	pnpm --dir mobile-next/app install --frozen-lockfile
+	@touch $@
+
 MOBILE_NODE_MODULES := mobile/node_modules/.attn-installed
 $(MOBILE_NODE_MODULES): mobile/package.json mobile/pnpm-lock.yaml $(PHONE_CORE_NODE_MODULES)
 	pnpm --dir mobile install --frozen-lockfile
@@ -269,8 +274,9 @@ lint-js: $(LINT_NODE_MODULES)
 
 check-js-tools: lint-js check-harness check-browser-runtime
 
-check-mobile: $(MOBILE_NODE_MODULES)
+check-mobile: $(MOBILE_NODE_MODULES) $(PHONE_APP_NODE_MODULES)
 	cd mobile-next/core && pnpm run check
+	cd mobile-next/app && pnpm run check
 	cd mobile && pnpm run check
 
 check-harness: $(HARNESS_NODE_MODULES)

@@ -1,0 +1,43 @@
+{
+  "name": "attn-phone",
+  "private": true,
+  "type": "module",
+  "version": "0.0.0",
+  "main": "src/main.ts",
+  "scripts": {
+    "android": "expo run:android",
+    "ios": "expo run:ios",
+    "prebuild": "expo prebuild",
+    "fmt": "prettier --write .",
+    "fmt:check": "prettier --check .",
+    "lint": "oxlint --deny-warnings src modules",
+    "typecheck": "effect-tsgo tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "check": "pnpm run fmt:check && pnpm run lint && pnpm run typecheck && pnpm run test"
+  },
+  "dependencies": {
+    "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@df04560",
+    "@effect/ui-native": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-native@df04560",
+    "@noble/curves": "2.4.0",
+    "@noble/hashes": "2.4.0",
+    "attn-phone-core": "link:../core",
+    "effect": "4.1.5",
+    "expo": "58.0.26",
+    "react": "19.3.0",
+    "react-native": "0.88.1"
+  },
+  "devDependencies": {
+    "@babel/plugin-transform-typescript": "7.29.15",
+    "@effect/tsgo": "0.63.0",
+    "@effect/vitest": "4.1.5",
+    "@noble/ciphers": "2.4.0",
+    "@types/node": "26.6.6",
+    "flow-remove-types": "2.343.0",
+    "oxlint": "1.90.0",
+    "prettier": "3.9.10",
+    "sucrase": "3.35.1",
+    "typescript": "7.0.2",
+    "vite": "8.3.5",
+    "vitest": "5.1.0"
+  }
+}

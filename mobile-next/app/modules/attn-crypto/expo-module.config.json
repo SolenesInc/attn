@@ -1,0 +1,5 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["AttnCryptoModule"] },
+  "android": { "modules": ["codes.attn.crypto.AttnCryptoModule"] }
+}

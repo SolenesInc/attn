@@ -477,6 +477,12 @@ jobs:
       - name: Format, lint, type check and test the core
         run: pnpm --dir ../mobile-next/core run check
 
+      - name: Install the Effect UI app's dependencies
+        run: pnpm --dir ../mobile-next/app install --frozen-lockfile
+
+      - name: Format, lint, type check and test the Effect UI app
+        run: pnpm --dir ../mobile-next/app run check
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 

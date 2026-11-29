@@ -1,0 +1,8 @@
+packages:
+  - .
+minimumReleaseAge: 10080
+minimumReleaseAgeExclude:
+  - flow-remove-types
+  - flow-parser
+  - flow-estree
+nodeLinker: hoisted

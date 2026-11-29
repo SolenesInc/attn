@@ -1,0 +1,88 @@
+import type { NoiseCrypto } from 'attn-phone-core/noise'
+import * as TurboModuleRegistry from 'react-native/Libraries/TurboModule/TurboModuleRegistry'
+
+type AttnCrypto = {
+  readonly randomBytes: (count: number) => Uint8Array
+  readonly x25519PublicKey: (privateKey: Uint8Array) => Uint8Array
+  readonly x25519SharedSecret: (privateKey: Uint8Array, publicKey: Uint8Array) => Uint8Array
+  readonly seal: (key: Uint8Array, nonce: Uint8Array, ad: Uint8Array, plaintext: Uint8Array) => Uint8Array
+  readonly open: (key: Uint8Array, nonce: Uint8Array, ad: Uint8Array, sealed: Uint8Array) => Uint8Array
+}
+
+type AttnKeychain = {
+  readonly get: (key: string) => Promise<string | null>
+  readonly set: (key: string, value: string) => Promise<void>
+}
+
+type AttnScanner = {
+  readonly scan: () => Promise<string | null | undefined>
+}
+
+class CodedError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message)
+  }
+}
+
+type ExpoGlobal = {
+  expo?: { modules?: Record<string, unknown> }
+  ExpoModulesCore_CodedError?: typeof CodedError
+}
+
+const expoModule = <M>(name: string): M => {
+  const global = globalThis as ExpoGlobal
+  global.ExpoModulesCore_CodedError ??= CodedError
+  if (global.expo === undefined) {
+    TurboModuleRegistry.get<{ installModules: () => void }>('ExpoModulesCore')?.installModules()
+  }
+  const found = global.expo?.modules?.[name]
+  if (found === undefined) throw new Error(`this build of attn has no native module ${name}`)
+  return found as M
+}
+
+export const crypto = (): AttnCrypto => expoModule('AttnCrypto')
+export const keychain = (): AttnKeychain => expoModule('AttnKeychain')
+export const scanner = (): AttnScanner => expoModule('AttnScanner')
+
+export const noiseCrypto = (native: AttnCrypto): NoiseCrypto => ({
+  x25519PublicKey: async (privateKey) => native.x25519PublicKey(privateKey),
+  x25519SharedSecret: async (privateKey, publicKey) => native.x25519SharedSecret(privateKey, publicKey),
+  seal: async (key, nonce, ad, plaintext) => native.seal(key, nonce, ad, plaintext),
+  open: async (key, nonce, ad, sealed) => native.open(key, nonce, ad, sealed),
+})
+
+const hex = (bytes: Uint8Array) => Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+
+export const installWebCrypto = (native: AttnCrypto) => {
+  const getRandomValues = <T extends ArrayBufferView | null>(array: T): T => {
+    if (array !== null) {
+      new Uint8Array(array.buffer, array.byteOffset, array.byteLength).set(
+        native.randomBytes(array.byteLength),
+      )
+    }
+    return array
+  }
+  const randomUUID = () => {
+    const bytes = native.randomBytes(16)
+    bytes[6] = (bytes[6]! & 0x0f) | 0x40
+    bytes[8] = (bytes[8]! & 0x3f) | 0x80
+    const text = hex(bytes)
+    return `${text.slice(0, 8)}-${text.slice(8, 12)}-${text.slice(12, 16)}-${text.slice(16, 20)}-${text.slice(20)}` as const
+  }
+  const global = globalThis as { crypto?: object }
+  global.crypto = { ...global.crypto, getRandomValues, randomUUID }
+}
+
+export const installArrayToSorted = () => {
+  if (typeof Array.prototype.toSorted === 'function') return
+  Object.defineProperty(Array.prototype, 'toSorted', {
+    value<T>(this: ReadonlyArray<T>, compare?: (a: T, b: T) => number) {
+      return this.slice().sort(compare)
+    },
+    writable: true,
+    configurable: true,
+  })
+}

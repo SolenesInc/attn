@@ -1,0 +1,5 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["AttnScannerModule"] },
+  "android": { "modules": ["codes.attn.scanner.AttnScannerModule"] }
+}
