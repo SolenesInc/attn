@@ -855,6 +855,10 @@ model UpdateStatus {
   checked_at?: string;
   check_error?: string;
   run?: UpdateRun;
+  // The home's os/arch, then each os/arch the home's ssh outposts reported
+  // when the home last probed them, once each. A machine that dials the home
+  // is not listed.
+  fleet_platforms?: string[];
 }
 
 enum UpdatePhase {

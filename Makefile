@@ -350,9 +350,33 @@ INSTALL_APP_TREE = INSTANCE="$(INSTANCE)" ATTN_BIN="$(CURDIR)/$(OUTPUT)" WORKTRE
 	INSTANCE_DAEMON_UNSET="$(INSTANCE_DAEMON_UNSET)" INSTANCE_ROUTING_VARS="$(INSTANCE_ROUTING_VARS)" \
 	bash ./scripts/install-app-tree.sh
 
+# The Linux platforms this machine builds for its fleet, from the INSTANCE's
+# daemon: the home's own platform when this machine is not the home, and each
+# ssh outpost's. Empty when no daemon answers, its build predates
+# fleet_platforms, or self_update_enabled is off.
+FLEET_PLATFORMS = $(if $(INSTANCE),env $(INSTANCE_DAEMON_UNSET) ATTN_INSTANCE="$(INSTANCE)") "$(abspath $(DAEMON_OUTPUT))" update status --json 2>/dev/null \
+	| jq -r '(.fleet_platforms // []) as $$fleet | (if .outpost then $$fleet else $$fleet[1:] end) | unique | map(select(startswith("linux/"))) | .[]'
+
 # Install-only (no open). `make install` = prod; `make install INSTANCE=agent7`
 # = the isolated agent7 bundle. Resources resolved from `attn instance resolve`.
-install: build-app
+# The outposts' binaries build while the app builds, and a failed one only
+# leaves Update to build it.
+install: ensure-codesign-identity build build-pty-host
+	@set -e; builds=""; \
+	for platform in $$($(FLEET_PLATFORMS)); do \
+		log="dist/outpost/$${platform#linux/}.log"; mkdir -p dist/outpost; \
+		echo ">>> Building outpost binaries for $$platform beside the app; log at $$log"; \
+		INSTANCE="$(INSTANCE)" INSTANCE_DAEMON_UNSET="$(INSTANCE_DAEMON_UNSET)" \
+			bash ./scripts/build-outpost-binaries.sh "$$platform" >"$$log" 2>&1 & \
+		builds="$$builds $$!:$$platform:$$log"; \
+	done; \
+	app=0; $(BUILD_APP_INSTANCE) || app=$$?; \
+	for build in $$builds; do \
+		pid="$${build%%:*}"; rest="$${build#*:}"; platform="$${rest%%:*}"; log="$${rest#*:}"; \
+		if wait "$$pid"; then echo ">>> $$(tail -n 1 "$$log")"; \
+		else echo ">>> Outpost binaries for $$platform failed; Update builds them instead. Last lines of $$log:"; tail -n 20 "$$log"; fi; \
+	done; \
+	exit $$app
 	@$(INSTALL_APP_TREE)
 
 install-staged:
@@ -538,13 +562,15 @@ check-schema:
 # `attn instance resolve`, claims the port with `attn instance claim-port`, and
 # bakes ATTN_BUILD_INSTANCE / ATTN_BUILD_WS_PORT / ATTN_BUILD_BUNDLE_ID into the
 # app so it can never point at another instance's daemon.
+BUILD_APP_INSTANCE = INSTANCE="$(INSTANCE)" ATTN_BIN="$(CURDIR)/$(OUTPUT)" \
+	ATTND_BIN="$(abspath $(DAEMON_OUTPUT))" \
+	ATTN_PTY_HOST_BIN="$(CURDIR)/$(PTY_HOST_BINARY)" \
+	VERSION='$(VERSION)' GIT_COMMIT='$(GIT_COMMIT)' BUILD_TIME='$(BUILD_TIME)' \
+	MACOS_CODESIGN_IDENTITY='$(MACOS_CODESIGN_IDENTITY)' \
+	bash ./scripts/build-app-instance.sh
+
 build-app: ensure-codesign-identity build build-pty-host
-	@INSTANCE="$(INSTANCE)" ATTN_BIN="$(CURDIR)/$(OUTPUT)" \
-		ATTND_BIN="$(abspath $(DAEMON_OUTPUT))" \
-		ATTN_PTY_HOST_BIN="$(CURDIR)/$(PTY_HOST_BINARY)" \
-		VERSION='$(VERSION)' GIT_COMMIT='$(GIT_COMMIT)' BUILD_TIME='$(BUILD_TIME)' \
-		MACOS_CODESIGN_IDENTITY='$(MACOS_CODESIGN_IDENTITY)' \
-		bash ./scripts/build-app-instance.sh
+	@$(BUILD_APP_INSTANCE)
 
 ensure-codesign-identity:
 	@identity="$(MACOS_CODESIGN_IDENTITY)"; \

@@ -15716,6 +15716,9 @@ type UpdateStatus struct {
 	// Dirty corresponds to the JSON schema field "dirty".
 	Dirty bool `json:"dirty"`
 
+	// FleetPlatforms corresponds to the JSON schema field "fleet_platforms".
+	FleetPlatforms []string `json:"fleet_platforms,omitempty,omitzero"`
+
 	// HomeKind corresponds to the JSON schema field "home_kind".
 	HomeKind *string `json:"home_kind,omitempty,omitzero"`
 

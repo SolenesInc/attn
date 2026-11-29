@@ -166,6 +166,7 @@ func (d *Daemon) prepareOutpost(ctx context.Context, row store.Machine, push *ou
 		}
 		return nil, &bridge.Refusal{Reason: "platform", Detail: err.Error()}
 	}
+	d.noteOutpostPlatform(row.ID, probe.Platform)
 	if err := probe.Enrollment.CheckHome(d.enrollmentHome()); err != nil {
 		return nil, &bridge.Refusal{Reason: "home", Detail: err.Error()}
 	}

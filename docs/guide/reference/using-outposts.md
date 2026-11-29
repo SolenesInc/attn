@@ -201,10 +201,16 @@ from the moment you choose Update until the outpost runs the home build or the
 update fails with its reason. While an update runs, choosing Update again joins
 it instead of starting another.
 
-The home connects over ssh, builds or downloads its matching Linux `attn` and
+The home connects over ssh, gets its matching Linux `attn` and
 `attn-pty-host`, sends them, verifies them, and reconnects. A home built from
-source cross-compiles both, for Add as well as Update, so it needs Zig and Rust
-with the outpost's Linux target, such as `rustup target add x86_64-unknown-linux-gnu`.
+source cross-compiles both, so it needs Zig and Rust with the outpost's Linux
+target, such as `rustup target add x86_64-unknown-linux-gnu`. With
+`self_update_enabled` on, `make install` on the home builds them while it
+builds the app, for each Linux platform an outpost reported since the home last
+started, and prints where each build's log is. An Add or Update after that
+install sends those binaries at once. For an outpost the home has not reached
+since it started, or when that build failed, the home builds them when you
+choose Add or Update.
 The first build takes about a minute. Later builds reuse Go's build cache and
 rebuild the host, which takes about 30 seconds. If either binary can't be
 downloaded or built, the update fails with the reason and installs nothing. A

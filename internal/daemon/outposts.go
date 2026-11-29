@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -35,6 +37,7 @@ type outpostDial struct {
 	lastErrorAt    string
 	connectable    bool
 	notebook       *protocol.OutpostNotebook
+	platform       string
 }
 
 const maxOutpostRetryDelay = 128 * time.Second
@@ -132,7 +135,7 @@ func (d *Daemon) startOutpostDial(row store.Machine) {
 	commands, lookupErr := d.store.UnfinishedOutpostTerminals(row.ID)
 	if previous := r.dialers[row.ID]; previous != nil {
 		run.build, run.lastError, run.lastErrorAt = previous.build, previous.lastError, previous.lastErrorAt
-		run.connectable = previous.connectable
+		run.connectable, run.platform = previous.connectable, previous.platform
 		if len(commands) > 0 && previous.state == bridge.StateRefused {
 			run.state, run.since = previous.state, previous.since
 		}
@@ -157,6 +160,29 @@ func (d *Daemon) startOutpostDial(row store.Machine) {
 	if !d.life.Go("outpostDial:"+row.ID, func() { defer close(run.done); defer cancel(); dial(ctx, row, run) }) {
 		cancel()
 		close(run.done)
+	}
+}
+
+func (d *Daemon) fleetPlatforms() []string {
+	r := &d.outposts
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var outposts []string
+	for _, run := range r.dialers {
+		if run.platform != "" && !slices.Contains(outposts, run.platform) {
+			outposts = append(outposts, run.platform)
+		}
+	}
+	slices.Sort(outposts)
+	return append([]string{runtime.GOOS + "/" + runtime.GOARCH}, outposts...)
+}
+
+func (d *Daemon) noteOutpostPlatform(id, platform string) {
+	r := &d.outposts
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if run := r.dialers[id]; run != nil {
+		run.platform = platform
 	}
 }
 

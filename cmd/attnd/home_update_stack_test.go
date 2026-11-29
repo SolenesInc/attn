@@ -8,6 +8,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -833,4 +835,33 @@ func TestAnOutpostThatSwitchedAndDidNotComeBackNamesTheBuildItSwitchedToAsUnconf
 	status := w.home.Attn("update", "status")
 	requireStdout(t, status, "(not back)", "unconfirmed", "; Update outpost")
 	t.Log(strings.TrimSpace(status.Stdout))
+}
+
+func TestUpdateStatusListsTheHomesPlatformThenEachSSHOutpostItProbed(t *testing.T) {
+	w := newAppMachineWorld(t, testworld.AttnBinary(t))
+	own := runtime.GOOS + "/" + runtime.GOARCH
+	if got := updateStatusOf(t, w.home).FleetPlatforms; !slices.Equal(got, []string{own}) {
+		t.Fatalf("fleet platforms of a home with no ssh outpost and a machine that dials it = %v, want [%s]", got, own)
+	}
+
+	box := testworld.NewStack(t)
+	box.Vars = append(box.Vars, "SHELL=/bin/bash")
+	box.Start()
+	w.ssh.Route("box", box)
+	w.ssh.MachineCommand(box, "uname", "echo Linux aarch64")
+	w.homeApp.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "box", Destination: "box"})
+	outpostState(w.homeApp, "box", protocol.OutpostStateConnected)
+
+	w.home.Stop()
+	w.home.RunFrom(testworld.AttnUpdateBinary(t, "2.0.0-fleet-platforms", "source", ""))
+	w.home.Start()
+	refused := outpostStateOnConnect(w.home.App(), "box", protocol.OutpostStateRefused)
+	if !strings.Contains(protocol.Deref(refused.LastError), "outpost runs build") {
+		t.Fatalf("the box after the home moved to another build: %+v", refused)
+	}
+	status := updateStatusOf(t, w.home)
+	t.Logf("fleet platforms with the box refused by build: %v", status.FleetPlatforms)
+	if want := []string{own, "linux/arm64"}; !slices.Equal(status.FleetPlatforms, want) {
+		t.Fatalf("fleet platforms after the home probed the box = %v, want %v", status.FleetPlatforms, want)
+	}
 }

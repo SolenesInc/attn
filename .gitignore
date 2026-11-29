@@ -23,6 +23,7 @@ coverage.out
 /pty-host/target/
 /cli/target/
 /dist/pty-host/
+/dist/outpost/
 *.tsbuildinfo
 
 # Claude Code local config. settings.json is the shared, checked-in part (repo

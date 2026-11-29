@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "8fdf7a67bec1";
+pub const PROTOCOL_VERSION: &str = "3be4a8d8cdb0";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -13887,6 +13887,8 @@ pub struct UpdateStatus {
     pub checked_at: Option<String>,
     pub commit: String,
     pub dirty: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fleet_platforms: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub home_kind: Option<String>,
     pub kind: String,
