@@ -23,22 +23,21 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func connectFarOutpost(t *testing.T, w *world, app *testworld.Peer, callHandler func(*bridge.Conn, ssh.NewChannel)) (string, *bridge.Conn, *farOutpost) {
+func connectFarOutpost(t *testing.T, w *world, app *testworld.Peer, callHandler func(*bridge.Conn, ssh.NewChannel)) (string, *bridge.Conn) {
 	t.Helper()
 	connected := make(chan *bridge.Conn, 1)
 	recovered := w.PauseAt(pausepoint.OutpostRecoveryApplied)
 	if callHandler == nil {
 		callHandler = answerBridgeCall
 	}
-	far := startFarOutpostWith(t, w, func(conn *bridge.Conn) { connected <- conn }, bridge.Handlers{daemon.BridgeCall: callHandler})
-	setSetting(t, app, "outposts_enabled", "true")
+	startFarOutpostWith(t, w, func(conn *bridge.Conn) { connected <- conn }, bridge.Handlers{daemon.BridgeCall: callHandler})
 	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: outpostAddress.String()})
 	host := testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
 		return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected
 	}).Outposts[0].ID
 	recovered.Await()
 	recovered.Release()
-	return host, <-connected, far
+	return host, <-connected
 }
 
 func TestTheHomeNeverFollowsItsOwnSymlinksForAnOutpostsWorktrees(t *testing.T) {
@@ -62,7 +61,7 @@ func TestTheHomeNeverFollowsItsOwnSymlinksForAnOutpostsWorktrees(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	host, peer, _ := connectFarOutpost(t, w, app, func(_ *bridge.Conn, incoming ssh.NewChannel) {
+	host, peer := connectFarOutpost(t, w, app, func(_ *bridge.Conn, incoming ssh.NewChannel) {
 		bridge.Answer(incoming, func(_ context.Context, payload []byte) (any, error) {
 			var envelope struct {
 				Cmd string `json:"cmd"`
@@ -155,7 +154,7 @@ func TestAClosedPreMachineOutpostSeedStillNamesItsOutpostAndDoesNotHoldTheHomesW
 	t.Setenv("ATTN_WORKTREE_SWEEP_IDLE_DAYS", "0")
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
-	host, _, _ := connectFarOutpost(t, w, app, nil)
+	host, _ := connectFarOutpost(t, w, app, nil)
 
 	shop := newRepo(t, "shop")
 	checkout := createWorktree(t, app, shop, "feat-legacy-outpost")
@@ -186,7 +185,6 @@ func TestAClosedPreMachineOutpostSeedStillNamesItsOutpostAndDoesNotHoldTheHomesW
 		})
 	}
 
-	setSetting(t, app, "outposts_enabled", "false")
 	w.stop()
 	simulatePreMachineOutpostDispatches(t, filepath.Join(w.Dir, "attn.db"), []string{closedOutpost, orphanOutpost}, orphanOutpost)
 	w.start()

@@ -45,13 +45,7 @@ func TestAnOutpostAgentsReviewTakesItsAnswerAndRecordsItsSendOnTheOutpost(t *tes
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	home.Start()
 	outpost.Start()
-	remote := outpost.App()
 	pair.Connect()
-	copied := remote.EventCount()
-	requireStdout(t, home.Attn("settings", "set", "code_review_enabled", "true"), "true")
-	testworld.AwaitSince(remote, copied, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
-		return protocol.Deref(m.ChangedKey) == "code_review_enabled"
-	})
 	app := pair.App
 	shell := home.Spawn(app, fakeagent.Harness(protocol.SessionAgentShell), outpost.Path("shell"), func(m *protocol.SpawnSessionMessage) { m.Host = &pair.Host })
 

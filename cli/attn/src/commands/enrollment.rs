@@ -30,9 +30,8 @@ commands:
         join the home at the ssh destination by dialing it over ssh, for a
         machine the home cannot reach, such as a laptop. The home lists the
         machine under --name, or under its short host name, and refuses home
-        or a name another of its machines has, ignoring case. The home needs
-        remote_home_enabled and outposts_enabled on. This machine needs
-        remote_home_enabled on and, while it is its own home, no open session.
+        or a name another of its machines has, ignoring case. While this
+        machine is its own home, it needs to have no open session.
         Waits for the first dial and prints its outcome. Run it again to dial
         now. On an enrolled machine, the destination must hold the same home,
         as after the home moved: this machine then dials its home there.

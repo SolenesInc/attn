@@ -36,7 +36,6 @@ import (
 	"github.com/victorarias/attn/internal/outpostssh"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/store"
 )
 
@@ -401,9 +400,6 @@ func (d *Daemon) handleHomeMoveRollback(ctx context.Context, conn net.Conn) {
 }
 
 func (d *Daemon) homeMoveCommand(ctx context.Context, msg *protocol.HomeMoveMessage, report func(protocol.HomeMoveProgress)) (move protocol.HomeMove, exit bool, err error) {
-	if !d.on(setting.RemoteHomeEnabled) {
-		return protocol.HomeMove{}, false, protocol.Refuse(protocol.RefusalWrongState, "remote_home_enabled is off; run {attn settings set remote_home_enabled true} before you move the home")
-	}
 	status := d.enrollmentStatus()
 	if !status.IsHome() {
 		return protocol.HomeMove{}, false, protocol.Refuse(protocol.RefusalWrongState, "this machine is an outpost of home %s; run {attn home move} on the machine that is the home", status.HomeID)

@@ -182,19 +182,6 @@ func TestASentReviewListsTheUsersEditsApartFromTheNotesWithBothTexts(t *testing.
 	}
 }
 
-func TestReviewEditIsRefusedWithCodeReviewOff(t *testing.T) {
-	r := openCalcReview(t)
-	setSetting(t, r.app, "code_review_enabled", "false")
-	calc := filepath.Join(r.repo, "calc.go")
-	refused := requestReviewEdit(r.app, r.document, "calc.go", sha(calcNow), 4, 4, "\ttotal := a + b")
-	if refused.Success || !strings.Contains(protocol.Deref(refused.Error), "code_review_enabled") {
-		t.Errorf("review_edit with code review off answered %+v, want a refusal naming code_review_enabled", refused)
-	}
-	if got := readFile(t, calc); got != calcNow {
-		t.Errorf("calc.go after the refused edit is %q, want it untouched", got)
-	}
-}
-
 func TestTwoEditsOfAFileAgainstTheSameHashWriteOneAndReportTheOtherAsAConflict(t *testing.T) {
 	r := openCalcReview(t)
 	notes := filepath.Join(r.repo, "notes.txt")

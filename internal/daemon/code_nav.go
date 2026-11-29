@@ -382,10 +382,6 @@ func (d *Daemon) handleCodeNavWS(client *wsClient, msg *protocol.CodeNavMessage)
 	})
 }
 
-func codeNavOff() string {
-	return fmt.Sprintf("attn nav is off: code navigation is part of experimental code review. Turn it on with `attn settings set %s true`.", setting.CodeReviewEnabled.Key)
-}
-
 // repositoryRoot is the top of the repository that holds dir.
 func (d *Daemon) repositoryRoot(ctx context.Context, dir string) (string, error) {
 	return gitValue(ctx, d.gitExecution(), reviewTask, func(ctx context.Context, client *attngit.Client) (string, error) {
@@ -439,10 +435,6 @@ func (d *Daemon) navCommands() map[string]command.Handler {
 	}
 }
 
-func codeNavOffRefusal() error {
-	return command.Refuse(command.CodeNavOff, "%s", codeNavOff())
-}
-
 func (d *Daemon) callerRepository(ctx context.Context, c command.Caller, given string) (string, error) {
 	if given == "" {
 		folder, _ := d.callerFolder(c)
@@ -453,9 +445,6 @@ func (d *Daemon) callerRepository(ctx context.Context, c command.Caller, given s
 }
 
 func (d *Daemon) runNavCheck(ctx context.Context, c command.Caller, a command.NavCheckArgs) (any, error) {
-	if !d.on(setting.CodeReviewEnabled) {
-		return nil, codeNavOffRefusal()
-	}
 	cut := strings.LastIndex(a.At, ":")
 	if cut < 0 {
 		return nil, command.Usage("expected <path>:<line>")
@@ -548,9 +537,6 @@ func definitionElsewhere(locations []protocol.CodeNavLocation, path string, line
 }
 
 func (d *Daemon) runNavStatus(ctx context.Context, c command.Caller, a command.NavStatusArgs) (any, error) {
-	if !d.on(setting.CodeReviewEnabled) {
-		return nil, codeNavOffRefusal()
-	}
 	given, err := d.callerRepository(ctx, c, a.Repository)
 	if err != nil {
 		return nil, err
@@ -590,9 +576,6 @@ func (d *Daemon) runNavStatus(ctx context.Context, c command.Caller, a command.N
 }
 
 func (d *Daemon) runNavLink(ctx context.Context, c command.Caller, a command.NavLinkArgs) (any, error) {
-	if !d.on(setting.CodeReviewEnabled) {
-		return nil, codeNavOffRefusal()
-	}
 	program, _, err := d.callerPath(ctx, c, callerFile("program", a.Program))
 	if err != nil {
 		return nil, err
@@ -628,9 +611,6 @@ func (d *Daemon) runNavLink(ctx context.Context, c command.Caller, a command.Nav
 }
 
 func (d *Daemon) runNavUnlink(ctx context.Context, c command.Caller, a command.NavUnlinkArgs) (any, error) {
-	if !d.on(setting.CodeReviewEnabled) {
-		return nil, codeNavOffRefusal()
-	}
 	if !filepath.IsLocal(a.Name) || strings.ContainsRune(a.Name, filepath.Separator) {
 		return nil, fmt.Errorf("nav unlink: %q is not a program name", a.Name)
 	}
@@ -645,9 +625,6 @@ func (d *Daemon) runNavUnlink(ctx context.Context, c command.Caller, a command.N
 }
 
 func (d *Daemon) runNavDefine(ctx context.Context, c command.Caller, repositoryDir, language, definition string) (any, error) {
-	if !d.on(setting.CodeReviewEnabled) {
-		return nil, codeNavOffRefusal()
-	}
 	repository, err := d.callerRepository(ctx, c, repositoryDir)
 	if err != nil {
 		return nil, err

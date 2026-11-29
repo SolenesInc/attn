@@ -59,9 +59,6 @@ func outposts(args []string) error {
 	if err := json.Unmarshal(data, &initial); err != nil {
 		return err
 	}
-	if initial.Settings["outposts_enabled"] != "true" {
-		return errors.New("outposts_enabled is off")
-	}
 	snapshot := protocol.OutpostsUpdatedMessage{Event: protocol.EventOutpostsUpdated, Outposts: initial.Outposts}
 	if snapshot.Outposts == nil {
 		snapshot.Outposts = []protocol.OutpostInfo{}

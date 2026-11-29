@@ -236,7 +236,7 @@ fn profile(current: &str) -> Profile {
     }
 }
 
-/// What a world starts with: settings beyond Claude saved and Outposts on,
+/// What a world starts with: settings beyond Claude saved,
 /// the outposts attached, and what the sandbox has installed.
 struct Setup {
     settings: Vec<(String, String)>,
@@ -275,13 +275,10 @@ fn local_with(overrides: &[(&str, &str)]) -> Vec<Harness> {
 
 /// A desktop with an agent and `setup`'s outposts attached; ⌘N not pressed.
 fn world(setup: Setup) -> World {
-    let mut settings: BTreeMap<String, String> = [
-        ("new_session_agent", "claude"),
-        ("outposts_enabled", "true"),
-    ]
-    .iter()
-    .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
-    .collect();
+    let mut settings: BTreeMap<String, String> = [("new_session_agent", "claude")]
+        .iter()
+        .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+        .collect();
     settings.extend(setup.settings);
     let state = InitialStateMessage {
         selected_profile_id: Some("work".into()),
@@ -1047,65 +1044,62 @@ fn a_start_left_to_the_background_lands_on_the_desktop_it_was_picked_on() {
 
 #[test]
 fn without_outposts_the_launcher_says_this_mac_is_checking_and_asks_nothing_of_machines() {
-    for (outposts, enabled) in [(vec![], "true"), (vec![sandbox()], "false")] {
-        let mut world = open(Setup {
-            settings: vec![("outposts_enabled".into(), enabled.into())],
-            local_harnesses: Some(local_with(&[("claude", "checking")])),
-            outposts,
-            ..Setup::default()
-        });
-        world.daemon.on("get_recent_locations", |_| {
-            message(RecentLocationsResultMessage {
-                success: true,
-                home_path: Some(HOME.into()),
-                recent_locations: vec![recent(None, REPO, true, 2), recent(None, NOTES, false, 0)],
-                ..RecentLocationsResultMessage::new()
-            })
-        });
-        press(&mut world, Key::Escape);
-        press_action(&mut world, &Action::SessionNew);
-        let claude = harness(&world, "claude");
-        assert!(!claude.is("disabled"));
-        assert_eq!(
-            claude.description.as_deref(),
-            Some("Checking for Claude Code on this machine")
-        );
-        assert!(
-            world
-                .screen()
-                .find(Target::key("new-session.row.0.machine"))
-                .is_none()
-        );
+    let mut world = open(Setup {
+        local_harnesses: Some(local_with(&[("claude", "checking")])),
+        outposts: vec![],
+        ..Setup::default()
+    });
+    world.daemon.on("get_recent_locations", |_| {
+        message(RecentLocationsResultMessage {
+            success: true,
+            home_path: Some(HOME.into()),
+            recent_locations: vec![recent(None, REPO, true, 2), recent(None, NOTES, false, 0)],
+            ..RecentLocationsResultMessage::new()
+        })
+    });
+    press(&mut world, Key::Escape);
+    press_action(&mut world, &Action::SessionNew);
+    let claude = harness(&world, "claude");
+    assert!(!claude.is("disabled"));
+    assert_eq!(
+        claude.description.as_deref(),
+        Some("Checking for Claude Code on this machine")
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::key("new-session.row.0.machine"))
+            .is_none()
+    );
 
-        type_path(&mut world, "note");
-        type_path(&mut world, "~/projects/");
-        type_path(&mut world, "");
-        press(&mut world, Key::Tab);
-        type_path(&mut world, "fix");
-        press(&mut world, Key::Enter);
+    type_path(&mut world, "note");
+    type_path(&mut world, "~/projects/");
+    type_path(&mut world, "");
+    press(&mut world, Key::Tab);
+    type_path(&mut world, "fix");
+    press(&mut world, Key::Enter);
 
-        assert_eq!(
-            spawns(&world),
-            [(REPO.into(), "claude".into(), String::new())]
-        );
-        assert_eq!(
-            world.daemon.sent_of("spawn_session")[0]["worktree"]["branch"],
-            "fix"
-        );
-        assert!(world.daemon.sent_of("agent_catalog").is_empty());
-        assert!(world.daemon.sent().iter().all(|r| r.get("host").is_none()));
-        let asked = world.daemon.sent_of("get_recent_locations");
-        assert!(asked.iter().all(|r| r["home_only"] == true), "{enabled}");
-        assert_eq!(
-            browses(&world),
-            [
-                ("~/".to_owned(), String::new()),
-                ("~/projects/".to_owned(), String::new())
-            ],
-            "only the folders typed on the way to ~/projects/"
-        );
-        rest(&mut world);
-    }
+    assert_eq!(
+        spawns(&world),
+        [(REPO.into(), "claude".into(), String::new())]
+    );
+    assert_eq!(
+        world.daemon.sent_of("spawn_session")[0]["worktree"]["branch"],
+        "fix"
+    );
+    assert!(world.daemon.sent_of("agent_catalog").is_empty());
+    assert!(world.daemon.sent().iter().all(|r| r.get("host").is_none()));
+    let asked = world.daemon.sent_of("get_recent_locations");
+    assert!(asked.iter().all(|r| r["home_only"] == true));
+    assert_eq!(
+        browses(&world),
+        [
+            ("~/".to_owned(), String::new()),
+            ("~/projects/".to_owned(), String::new())
+        ],
+        "only the folders typed on the way to ~/projects/"
+    );
+    rest(&mut world);
 }
 
 #[test]

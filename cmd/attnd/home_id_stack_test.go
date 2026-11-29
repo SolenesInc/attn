@@ -123,7 +123,9 @@ func TestAHomeIDOutlivesTheDaemonThatRanTheHome(t *testing.T) {
 		}
 	})
 	home.StartRelease()
-	app := enableOutposts(t, home)
+	app := home.App()
+	requireStdout(t, home.Attn("settings", "set", "outposts_enabled", "true"), "true")
+	testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool { return len(m.Outposts) == 0 })
 	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: "outpost"})
 	row := awaitOutpostInstall(app)
 	if row.Update.Phase != protocol.OutpostUpdatePhaseDone || row.State != protocol.OutpostStateConnected {
@@ -246,7 +248,7 @@ func TestAHomeIDOutlivesTheDaemonThatRanTheHome(t *testing.T) {
 	stranger.InstallsOnOutposts(current, "")
 	ssh.Use(stranger.World)
 	stranger.Start()
-	strangerApp := enableOutposts(t, stranger)
+	strangerApp := stranger.App()
 	strangerApp.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "taken", Destination: "outpost"})
 	taken := outpostState(strangerApp, "taken", protocol.OutpostStateRefused)
 	for _, word := range []string{"paired to home", id, homeID(t, stranger), "attn enrollment leave"} {
@@ -318,7 +320,9 @@ func TestAHomeAndItsOutpostRollBackToTheBuildBeforeHomeIDsAndUpgradeAgain(t *tes
 		}
 	})
 	home.StartRelease()
-	app := enableOutposts(t, home)
+	app := home.App()
+	requireStdout(t, home.Attn("settings", "set", "outposts_enabled", "true"), "true")
+	testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool { return len(m.Outposts) == 0 })
 	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: "outpost"})
 	row := awaitOutpostInstall(app)
 	if row.Update.Phase != protocol.OutpostUpdatePhaseDone || row.State != protocol.OutpostStateConnected {

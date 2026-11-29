@@ -28,7 +28,6 @@ func openCalcReview(t *testing.T) openReview {
 	t.Helper()
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
-	setSetting(t, app, "code_review_enabled", "true")
 	session := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
 	agent := w.Launched(session)
 	typedClaude(w, agent)
@@ -190,20 +189,5 @@ func TestAReviewThatCannotBeDeliveredTypesNothingAndKeepsTheDraft(t *testing.T) 
 	}
 	if got := r.agent.Prompted(); !strings.HasPrefix(got, "# Review") {
 		t.Errorf("the agent's first prompt was %q, want only the review sent after the approval", got)
-	}
-}
-
-func TestReviewMarksAreRefusedWithCodeReviewOff(t *testing.T) {
-	r := openCalcReview(t)
-	saveDocumentAnnotations(r.app, r.doc, []protocol.MarkdownAnnotation{codeMark("q1", "question", "Why?", 7, 4, 4, "    sum := a + b")})
-	setSetting(t, r.app, "code_review_enabled", "false")
-
-	for _, send := range []reviewSend{{onlyIDs: []string{"q1"}}, {verdict: "approve"}} {
-		if got := submitReview(r.app, r.doc, r.session, send); got.Success || !strings.Contains(protocol.Deref(got.Error), "code_review_enabled") {
-			t.Errorf("%+v with code review off = %+v, want refused naming the setting", send, got)
-		}
-	}
-	if err := r.w.Client().ReviewAnswer(r.document, "q1", "x"); err == nil || !strings.Contains(err.Error(), "code_review_enabled") {
-		t.Errorf("review answer with code review off = %v, want refused naming the setting", err)
 	}
 }

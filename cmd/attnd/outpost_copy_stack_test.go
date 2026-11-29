@@ -249,7 +249,7 @@ func TestARemoteShellExitReachesItsHomeAfterTheOutpostStopsListening(t *testing.
 	app.AwaitScreen(id, "armed")
 
 	mark := len(app.Log())
-	requireStdout(t, home.Attn("settings", "set", "outposts_enabled", "false"))
+	pair.Disconnect()
 	outpostStateSince(app, "outpost", protocol.OutpostStateLost, mark)
 	remote.Stop()
 	handled := remote.PauseAt(pausepoint.PtyExitHandled)
@@ -260,7 +260,8 @@ func TestARemoteShellExitReachesItsHomeAfterTheOutpostStopsListening(t *testing.
 	handled.Release()
 
 	mark = len(app.Log())
-	requireStdout(t, home.Attn("settings", "set", "outposts_enabled", "true"))
+	pair.Reconnect()
+	defer home.FireTimers(bridge.RetryTimer)()
 	prepared.Await()
 	reported.Await()
 	reported.Release()
@@ -421,7 +422,7 @@ func TestAnOutpostLeavesItsCopiedSessionsToTheHomeAcrossAReboot(t *testing.T) {
 		}
 	}
 	mark := len(app.Log())
-	requireStdout(t, home.Attn("settings", "set", "outposts_enabled", "false"))
+	pair.Disconnect()
 	outpostStateSince(app, "outpost", protocol.OutpostStateLost, mark)
 	remote.Reboot()
 	remote.Start()

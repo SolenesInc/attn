@@ -699,10 +699,7 @@ fn with_the_home_on_another_machine_the_editor_is_this_machines_and_saves_on_its
 #[test]
 fn with_the_home_on_another_machine_the_folder_chooser_asks_only_the_home_even_for_a_folder_it_lacks()
  {
-    let (daemon, _) = accepting(&[
-        ("projects_directory", "/home/me/old"),
-        ("outposts_enabled", "true"),
-    ]);
+    let (daemon, _) = accepting(&[("projects_directory", "/home/me/old")]);
     let daemon = daemon.relaying_to("mac", "oma");
     daemon.on("get_recent_locations", |_| {
         message(RecentLocationsResultMessage {

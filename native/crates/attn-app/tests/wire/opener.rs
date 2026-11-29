@@ -88,9 +88,6 @@ fn start(setup: Setup) -> World {
     if setup.small {
         settings.insert("uiScale".to_owned(), "1.5".to_owned());
     }
-    if !setup.outposts.is_empty() {
-        settings.insert("outposts_enabled".to_owned(), "true".to_owned());
-    }
     if !setup.notebook.is_empty() {
         settings.insert(
             "notebook.root.effective".to_owned(),
@@ -719,7 +716,7 @@ fn each_recent_file_names_its_machine_and_its_latest_touch_only_while_an_outpost
     assert_eq!(
         rows(&alone),
         ["plan.md docs/plan.md"],
-        "with outposts off, an outpost's files are not listed"
+        "with no outpost, an outpost's files are not listed"
     );
     assert_eq!(row_parts(&alone, "machine"), [None]);
 }

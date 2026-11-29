@@ -13,7 +13,6 @@ import (
 	"github.com/victorarias/attn/internal/delegationprefs"
 	"github.com/victorarias/attn/internal/prompts"
 	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/who"
 )
 
@@ -90,9 +89,6 @@ func (d *Daemon) handleCodeNavSetupWS(client *wsClient, msg *protocol.CodeNavSet
 // else the harness they picked for new sessions. It answers once the agent
 // runs, so a launch that fails reaches the reader with its reason.
 func (d *Daemon) startCodeNavSetup(ctx context.Context, msg *protocol.CodeNavSetupMessage, by who.Actor) (protocol.SessionID, error) {
-	if !d.on(setting.CodeReviewEnabled) {
-		return "", errors.New(codeNavOff())
-	}
 	if msg.State != codenav.StateMissing && msg.State != codenav.StateFailed {
 		return "", fmt.Errorf("setup is for a language with no working server; %s is %s", msg.Language, msg.State)
 	}

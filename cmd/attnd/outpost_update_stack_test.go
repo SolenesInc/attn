@@ -43,7 +43,7 @@ func TestSSHAddInstallsFromNothingAndUpdateRetriesFailure(t *testing.T) {
 				ssh.MachineCommand(remote, "chmod", "echo install-denied >&2; exit 1")
 			}
 			home.Start()
-			app := enableOutposts(t, home)
+			app := home.App()
 			app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: "fresh-outpost"})
 			row := awaitOutpostInstall(app)
 			if fail {
@@ -74,7 +74,7 @@ func TestSSHUpdateKeepsShellAndReconnectNeverInstalls(t *testing.T) {
 	ssh.Use(home.World)
 	ssh.Route("update-outpost", remote)
 	home.Start()
-	app := enableOutposts(t, home)
+	app := home.App()
 	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: "update-outpost"})
 	row := awaitOutpostInstall(app)
 	if row.Update.Phase != protocol.OutpostUpdatePhaseDone {
@@ -197,7 +197,7 @@ func TestAnUpdateCarriesTheHostToAnOutpostAndATerminalInTheHostSurvivesIt(t *tes
 		}
 	})
 	home.Start()
-	app := enableOutposts(t, home)
+	app := home.App()
 	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: "host-outpost"})
 	row := awaitOutpostInstall(app)
 	if row.Update.Phase != protocol.OutpostUpdatePhaseDone || row.State != protocol.OutpostStateConnected {
@@ -285,7 +285,7 @@ func TestAddInstallsTheMissingHostOnAnOutpostAtTheHomeBuild(t *testing.T) {
 		t.Fatal(err)
 	}
 	home.Start()
-	app := enableOutposts(t, home)
+	app := home.App()
 	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: "matching-outpost"})
 	row := awaitOutpostInstall(app)
 	if row.Update.Phase != protocol.OutpostUpdatePhaseDone || row.State != protocol.OutpostStateConnected || protocol.Deref(row.HostMissing) {
@@ -302,7 +302,7 @@ func TestAddInstallsTheMissingHostOnAnOutpostAtTheHomeBuild(t *testing.T) {
 func TestAPairedOutpostWithoutTheHostRefusesNewTerminalsUntilUpdateInstallsIt(t *testing.T) {
 	ssh, remote, home := outpostWithMatchingBuild(t)
 	home.Start()
-	app := enableOutposts(t, home)
+	app := home.App()
 	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: "matching-outpost"})
 	row := awaitOutpostInstall(app)
 	if row.Update.Phase != protocol.OutpostUpdatePhaseDone || protocol.Deref(row.HostMissing) {
@@ -373,7 +373,7 @@ func TestAReleaseHomeDownloadsTheHostWithAttnAndInstallsNothingWithoutIt(t *test
 		t.Fatal(err)
 	}
 	home.Start()
-	app := enableOutposts(t, home)
+	app := home.App()
 	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: "release-outpost"})
 	row := awaitOutpostInstall(app)
 	outcome := protocol.Deref(row.Update.Outcome)
@@ -408,7 +408,7 @@ func TestASourceHomeWithoutRustNamesTheToolchainAndInstallsNothing(t *testing.T)
 		t.Fatal(err)
 	}
 	home.Start()
-	app := enableOutposts(t, home)
+	app := home.App()
 	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: "rustless-outpost"})
 	row := awaitOutpostInstall(app)
 	outcome := protocol.Deref(row.Update.Outcome)
@@ -457,7 +457,7 @@ func TestSSHInstallRefusalsKeepTheBinary(t *testing.T) {
 				t.Fatal(err)
 			}
 			home.Start()
-			app := enableOutposts(t, home)
+			app := home.App()
 			app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: "refused-outpost"})
 			row := awaitOutpostInstall(app)
 			if row.Update.Phase != protocol.OutpostUpdatePhaseFailed || !strings.Contains(protocol.Deref(row.Update.Outcome), tc.reason) {
@@ -565,7 +565,7 @@ func TestSSHRemoveForgetsAfterRemoteStopFailure(t *testing.T) {
 	remote.Start()
 	ssh.Route("stop-failure", remote)
 	home.Start()
-	app := enableOutposts(t, home)
+	app := home.App()
 	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: "stop-failure"})
 	row := awaitOutpostInstall(app)
 	if row.Update.Phase != protocol.OutpostUpdatePhaseDone {
@@ -604,7 +604,7 @@ func TestSSHUnpairedAddFinishesAfterAuthentication(t *testing.T) {
 			home.InstallsOnOutposts(testworld.AttnBinary(t), "")
 			ssh.Fail("first-auth", "Host key verification failed.")
 			home.Start()
-			app := enableOutposts(t, home)
+			app := home.App()
 			app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: "first-auth"})
 			refused := outpostState(app, "outpost", protocol.OutpostStateRefused)
 			if refused.HostKeyFingerprint != nil || refused.DaemonID != nil {
@@ -636,28 +636,4 @@ func TestSSHUnpairedAddFinishesAfterAuthentication(t *testing.T) {
 			t.Logf("restart=%v: ssh refusal -> master created out of band -> installed and paired, no Update", restart)
 		})
 	}
-}
-
-func TestSSHDisablingOutpostsCancelsUnpairedAdd(t *testing.T) {
-	ssh := testworld.NewSSH(t)
-	remote, home := testworld.NewStack(t), testworld.NewStack(t)
-	ssh.Use(home.World)
-	ssh.Route("held-add", remote)
-	if err := os.Remove(ssh.InstallPath(remote)); err != nil {
-		t.Fatal(err)
-	}
-	home.InstallsOnOutposts(testworld.AttnBinary(t), "")
-	release := ssh.Pause("held-add")
-	defer release()
-	home.Start()
-	app := enableOutposts(t, home)
-	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: "held-add"})
-	ssh.AwaitPausedRequest("held-add")
-	requireStdout(t, home.Attn("settings", "set", "outposts_enabled", "false"), "false")
-	release()
-	ssh.Drain("held-add")
-	if _, err := os.Stat(ssh.InstallPath(remote)); !os.IsNotExist(err) {
-		t.Fatalf("disabled Add installed a binary: %v", err)
-	}
-	t.Log("Outposts off cancelled the pending unpaired Add; the external requests drained and no binary was installed")
 }

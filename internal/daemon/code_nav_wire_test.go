@@ -90,7 +90,6 @@ func TestAShownReviewAnswersDefinitionUsesAndTypeAndItsServerStopsOnceNoReviewIs
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "code_review_enabled", "true")
 	repo := navigatedRepo(t)
 	linkFakeLanguageServer(t, w, cli)
 	document := w.Path("reviews", "calc.md")
@@ -150,7 +149,6 @@ func TestAnswersFollowFilesChangedOnDiskAfterTheServerReadThem(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "code_review_enabled", "true")
 	repo := navigatedRepo(t)
 	linkFakeLanguageServer(t, w, cli)
 	document := w.Path("reviews", "calc.md")
@@ -204,7 +202,6 @@ func TestAServerOnThePathThatNoTestInstalledIsMissingToAReview(t *testing.T) {
 	t.Setenv("PATH", onPath+string(os.PathListSeparator)+os.Getenv("PATH"))
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "code_review_enabled", "true")
 	repo := navigatedRepo(t)
 	document := w.Path("reviews", "calc.md")
 	if _, err := cli.ReviewStart(document, repo, "HEAD~1"); err != nil {
@@ -225,7 +222,6 @@ func TestALanguageWithNoServerIsMissingAndTheReviewStillReads(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "code_review_enabled", "true")
 	repo := navigatedRepo(t)
 	linkFakeLanguageServer(t, w, cli)
 	if err := os.WriteFile(filepath.Join(repo, "add.zig"), []byte("fn add(a: i32, b: i32) i32 {\n    return a + b;\n}\n"), 0o644); err != nil {
@@ -290,7 +286,6 @@ func TestAnAnswerOutsideTheRepositoryOpensThatFileAndNoOtherOutsideFile(t *testi
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "code_review_enabled", "true")
 	repo := navigatedRepo(t)
 	linkFakeLanguageServer(t, w, cli)
 	library := w.Path("library")
@@ -342,7 +337,6 @@ func TestAPrepareRunsBeforeTheServerStartsAndAgainOnlyOnceItsInputsChange(t *tes
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "code_review_enabled", "true")
 	repo := navigatedRepo(t)
 	commitFile(t, repo, "go.mod", "module calc\n")
 	linkFakeLanguageServer(t, w, cli)
@@ -403,7 +397,6 @@ func TestAStartingServerSaysWhenItsStartBeganAndAReadyOneDoesNot(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "code_review_enabled", "true")
 	repo := navigatedRepo(t)
 	commitFile(t, repo, "go.mod", "module calc\n")
 	linkFakeLanguageServer(t, w, cli)
@@ -450,7 +443,6 @@ func TestAStartingServerSaysWhenItsStartBeganAndAReadyOneDoesNot(t *testing.T) {
 func TestAServerThatRejectsInitializeFailsAtOnceWithItsReasonAndLeavesNoProcess(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
-	setSetting(t, app, "code_review_enabled", "true")
 	repo := navigatedRepo(t)
 	linkFakeLanguageServer(t, w, cli)
 	if _, err := cli.CodeNavDefine(repo, "go", `{"command": ["gopls"], "extensions": [".go"], "settings": {"reject": "unknown option: staticcheck"}}`); err != nil {
@@ -492,7 +484,6 @@ func TestTheSetupKeyStartsAnAgentWithTheBriefAndAPassingNavCheckMakesTheShownRev
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "code_review_enabled", "true")
 	repo := navigatedRepo(t)
 	document := w.Path("reviews", "calc.md")
 	if _, err := cli.ReviewStart(document, repo, "HEAD~1"); err != nil {
@@ -564,7 +555,6 @@ func TestASetupRefusesASecondAgentWhileItLaunchesAndKeepsItsAgentWhenTheAppThatA
 	launched := w.PauseAt(pausepoint.AgentTerminalStarted)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "code_review_enabled", "true")
 	repo := navigatedRepo(t)
 	document := w.Path("reviews", "calc.md")
 	if _, err := cli.ReviewStart(document, repo, "HEAD~1"); err != nil {
@@ -598,7 +588,6 @@ func TestTheSetupKeyAgainAfterItsAgentWentIdleStartsAnotherAgentInTheSameCheckou
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "code_review_enabled", "true")
 	repo := navigatedRepo(t)
 	document := w.Path("reviews", "calc.md")
 	if _, err := cli.ReviewStart(document, repo, "HEAD~1"); err != nil {
@@ -635,7 +624,6 @@ func TestAReviewOfALanguageWithNoDefinitionShowsItMissingUntilOneIsSet(t *testin
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "code_review_enabled", "true")
 	repo := reviewRepo(t)
 	commitFile(t, repo, "Calc.java", "class Calc {\n  int twice(int a) {\n    return a + a;\n  }\n}\n")
 	runGit(t, repo, "remote", "add", "origin", "https://example.test/calc.git")
@@ -664,8 +652,7 @@ func TestAReviewOfALanguageWithNoDefinitionShowsItMissingUntilOneIsSet(t *testin
 
 func TestNavCheckPassesOnlyOnADefinitionElsewhereThanTheAskedName(t *testing.T) {
 	w := newWorld(t)
-	app, cli := w.App(), w.Client()
-	setSetting(t, app, "code_review_enabled", "true")
+	cli := w.Client()
 	repo := navigatedRepo(t)
 	linkFakeLanguageServer(t, w, cli)
 
@@ -685,7 +672,6 @@ func TestAReviewKeepsItsSetupAgentAcrossADaemonRestart(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "code_review_enabled", "true")
 	repo := navigatedRepo(t)
 	document := w.Path("reviews", "calc.md")
 	if _, err := cli.ReviewStart(document, repo, "HEAD~1"); err != nil {

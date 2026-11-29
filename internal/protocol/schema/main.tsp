@@ -4160,7 +4160,7 @@ model TileDocument {
   content: string;
   version: safeint;
   error?: string;
-  // Present for a review document while code_review_enabled is on.
+  // Present for a review document.
   review?: ReviewBundle;
   // Present for a view while views_enabled is on.
   view?: ViewDocument;

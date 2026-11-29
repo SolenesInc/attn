@@ -48,10 +48,7 @@ func newAppMachineWorld(t *testing.T, build string, arm ...func(*appMachineWorld
 		s.Start()
 	}
 	w.ssh.Route("home", w.home)
-	w.homeApp = enableOutposts(t, w.home)
-	for _, s := range []*testworld.Stack{w.home, w.laptop} {
-		requireStdout(t, s.Attn("settings", "set", "remote_home_enabled", "true"), "true")
-	}
+	w.homeApp = w.home.App()
 	w.name = "laptop"
 	mark := w.homeApp.EventCount()
 	requireStdout(t, w.laptop.Attn("enrollment", "join", "--name", w.name, "home"), "dial:       home (bridged)")
@@ -323,7 +320,6 @@ func TestAnAppMachineWhoseBuildDidNotChangeStartsNoUpdateOfAHomeAhead(t *testing
 			w.ssh.Use(second.World)
 			secondFinished := second.PassesOf(pausepoint.UpdateRunFinished)
 			second.Start()
-			requireStdout(t, second.Attn("settings", "set", "remote_home_enabled", "true"), "true")
 			requireStdout(t, second.Attn("enrollment", "join", "--name", "second", "home"), "dial:       home (bridged)")
 
 			next := tc.next(t)

@@ -160,9 +160,6 @@ func (d *Daemon) notebookSyncPeers() (home string, isHome bool, peers []string, 
 		}
 		return home, false, peers, nil
 	}
-	if !d.outpostsEnabled() {
-		return home, true, nil, nil
-	}
 	rows, err := d.store.ListOutposts()
 	if err != nil {
 		return "", true, nil, err

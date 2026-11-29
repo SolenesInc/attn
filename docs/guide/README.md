@@ -27,14 +27,14 @@ the app still shows an older word, the page tells you which label to look for.
 | [chief](reference/chief.md) | The agent that looks after your other agents, and its first day with you |
 | [automations](reference/automations.md) | Agents that start on a schedule, on an event, or when you run them |
 | [annotations](reference/annotations.md) | Comments on what an agent wrote, sent back as one message |
-| [code-review](reference/code-review.md) | Experimental: an agent presents its change as a review you read, mark and send back with a verdict |
+| [code-review](reference/code-review.md) | An agent presents its change as a review you read, mark and send back with a verdict |
 | [colors](reference/colors.md) | Color schemes, and overriding single colors on top of one |
 | [quick-capture](reference/quick-capture.md) | Send a message and files to the Chief or a crew member from any Mac app |
 | [callouts](reference/callouts.md) | Agents pointing at parts of the app, one step at a time |
 | [phone-app](reference/phone-app.md) | Experimental: install the iPhone app from TestFlight and pair it with a profile |
 | [telemetry](reference/telemetry.md) | What analytics records and shares |
-| [using-outposts](reference/using-outposts.md) | Experimental: connect computers, run remote terminals, and sync profile Notebooks |
-| [remote-home](reference/remote-home.md) | Experimental: move the home to a connected outpost and back |
+| [using-outposts](reference/using-outposts.md) | Connect computers, run remote terminals, and sync profile Notebooks |
+| [remote-home](reference/remote-home.md) | Move the home to a connected outpost and back |
 | [using-shared-codex](reference/using-shared-codex.md) | Codex terminals sharing one app-server |
 | [using-claude-mod](reference/using-claude-mod.md) | Delivering messages to Claude sessions through a Claude Code mod instead of typing |
 | [writing-harness-plugins](reference/writing-harness-plugins.md) | Add your own harness with a plugin: install it, what attn asks of it, and the wire for any language |

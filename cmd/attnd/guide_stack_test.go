@@ -98,11 +98,11 @@ func TestHelpListsEveryCommandAndReferenceAndEachCommandExplainsItself(t *testin
 		}
 	}
 
-	launchedWithEveryGatedRow := prompts.Launch{CodeReview: true}.Instructions()
+	launched := prompts.Launch{}.Instructions()
 	for _, reference := range attnskill.SkillReferenceNames() {
-		if reference == "onboarding" || strings.Contains(help, "`"+reference+"`") || strings.Contains(launchedWithEveryGatedRow, "| `"+reference+"` |") {
+		if reference == "onboarding" || strings.Contains(help, "`"+reference+"`") || strings.Contains(launched, "| `"+reference+"` |") {
 			continue
 		}
-		t.Errorf("neither attn --help nor the attn map of an agent launched with every setting-gated row names the reference %q, so no agent can find it", reference)
+		t.Errorf("neither attn --help nor the attn map of a launched agent names the reference %q, so no agent can find it", reference)
 	}
 }

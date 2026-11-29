@@ -769,7 +769,7 @@ func TestAnOutpostOnTheReleaseKeepsItsTerminalsWhenTheHomeAddsAndUpdatesIt(t *te
 
 	home.InstallsOnOutposts(current, currentHost)
 	home.Start()
-	app := enableOutposts(t, home)
+	app := home.App()
 	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: "release-outpost"})
 	row := awaitOutpostInstall(app)
 	if row.Update.Phase != protocol.OutpostUpdatePhaseDone || row.State != protocol.OutpostStateConnected {

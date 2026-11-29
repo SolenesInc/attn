@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
@@ -142,7 +143,7 @@ func TestGardenReadsNeverAskTheOutpostAndResumeRefusesWithWhatItFindsThere(t *te
 	}
 
 	mark := w.pair.App.EventCount()
-	requireStdout(t, w.home.Attn("settings", "set", "outposts_enabled", "false"), "false")
+	w.pair.Disconnect()
 	outpostReachSince(w.pair.App, mark, "outpost", protocol.OutpostReachUnreachable)
 	card := w.card(t)
 	if card.ResumeAvailable || card.DirectoryState != "unreachable" || !strings.Contains(protocol.Deref(card.ResumeReason), "unreachable") {
@@ -154,8 +155,10 @@ func TestGardenReadsNeverAskTheOutpostAndResumeRefusesWithWhatItFindsThere(t *te
 	refused(`outpost "outpost" is unreachable`)
 
 	mark = w.pair.App.EventCount()
-	requireStdout(t, w.home.Attn("settings", "set", "outposts_enabled", "true"), "true")
+	w.pair.Reconnect()
+	stopRetries := w.home.FireTimers(bridge.RetryTimer)
 	outpostReachSince(w.pair.App, mark, "outpost", protocol.OutpostReachReachable)
+	stopRetries()
 	if card := w.card(t); !card.ResumeAvailable || card.DirectoryState != "unchecked" {
 		t.Fatalf("card after the outpost came back=%+v", card)
 	}

@@ -22,7 +22,7 @@ func TestEveryCommandThatTakesAMachineReadsItsNameByOneRule(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "garden_v2_enabled", "true")
-	far, _, _ := connectFarOutpost(t, w, app, answerPlainFolders)
+	far, _ := connectFarOutpost(t, w, app, answerPlainFolders)
 	caller := protocol.SessionID(w.Spawn(app, fakeagent.Claude, w.Path("shop")))
 
 	var opened protocol.TerminalOpenResult
@@ -101,7 +101,6 @@ func TestHomeNamesTheHomeBesideAnOlderOutpostNamedHome(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
 	setSetting(t, app, "garden_v2_enabled", "true")
-	setSetting(t, app, "outposts_enabled", "true")
 	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "legacy", Destination: "user@legacy.example"})
 	added := testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool { return len(m.Outposts) == 1 })
 	legacy := added.Outposts[0].ID

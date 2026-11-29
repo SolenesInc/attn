@@ -33,10 +33,11 @@ fn the_app_says_hello_with_its_token_and_shows_the_daemon_state() {
             "client_hello",
             "senders_get",
             "notification_list",
+            "home_move_status",
             "set_terminal_theme",
             "set_client_presence"
         ],
-        "the app says hello, then asks which program waits to pair, counts its notifications, gives the daemon its terminal colors and says the user is at Home once the handshake completes"
+        "the app says hello, then asks which program waits to pair, counts its notifications, reads the last home move, gives the daemon its terminal colors and says the user is at Home once the handshake completes"
     );
     let hello = &hello[0];
     assert_eq!(hello["client_kind"], "native-app");

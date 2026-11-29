@@ -27,14 +27,14 @@ crew_in_data_dir=$(sqlite3 "$data/attn.db.copying" "SELECT 'UPDATE doc_' || id |
 sqlite3 "$data/attn.db.copying" <<SQL
 BEGIN;
 $drops
-DELETE FROM settings WHERE key IN ('notebook.root', 'worktree_sweep_enabled', 'outposts_enabled', 'analytics.sharing_enabled');
+DELETE FROM settings WHERE key IN ('notebook.root', 'worktree_sweep_enabled', 'analytics.sharing_enabled');
 INSERT INTO settings (key, value) VALUES
   ('notebook.root', '$data/notebook-scratch'),
   ('worktree_sweep_enabled', 'false'),
-  ('outposts_enabled', 'false'),
   ('analytics.sharing_enabled', 'false');
 INSERT OR IGNORE INTO machines (id, name, transport, destination, added_at) VALUES
-  ('copy-source', 'copy source', 'ssh', 'copy-source.invalid', strftime('%Y-%m-%dT%H:%M:%SZ', 'now'));
+  ('copy-source', 'copy source', 'reverse', 'copy-source.invalid', strftime('%Y-%m-%dT%H:%M:%SZ', 'now'));
+UPDATE machines SET transport = 'reverse' WHERE transport = 'ssh';
 UPDATE sessions SET host = 'copy-source', copied_from = '', lifetime = 'terminal';
 DELETE FROM delegation_operations WHERE state IN ('accepted', 'preparing');
 UPDATE automation_runs SET state = 'cancelled', cancel_reason = 'copied' WHERE state = 'pending';
@@ -47,4 +47,4 @@ SQL
 sqlite3 "$data/attn.db.copying" ".backup '$data/attn.db'"
 rm -f "$data/attn.db.copying" "$data/attn.db.copying-wal" "$data/attn.db.copying-shm"
 
-sqlite3 "$data/attn.db" "SELECT key || '=' || value FROM settings WHERE key IN ('notebook.root', 'worktree_sweep_enabled', 'outposts_enabled', 'analytics.sharing_enabled') ORDER BY key; SELECT 'profile notebook.root=' || value FROM profile_settings WHERE key = 'notebook.root'; SELECT count(*) || ' automations enabled' FROM automation_definitions WHERE enabled != 0; SELECT count(*) || ' sessions on this machine' FROM sessions WHERE host != 'copy-source';"
+sqlite3 "$data/attn.db" "SELECT key || '=' || value FROM settings WHERE key IN ('notebook.root', 'worktree_sweep_enabled', 'analytics.sharing_enabled') ORDER BY key; SELECT 'profile notebook.root=' || value FROM profile_settings WHERE key = 'notebook.root'; SELECT count(*) || ' automations enabled' FROM automation_definitions WHERE enabled != 0; SELECT count(*) || ' sessions on this machine' FROM sessions WHERE host != 'copy-source';"

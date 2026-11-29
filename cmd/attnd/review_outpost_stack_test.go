@@ -54,13 +54,7 @@ func TestTheFileViewAndSearchOfAnOutpostsReviewReadTheOutpostsRepository(t *test
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	home.Start()
 	outpost.Start()
-	remote := outpost.App()
 	pair.Connect()
-	copied := remote.EventCount()
-	requireStdout(t, home.Attn("settings", "set", "code_review_enabled", "true"), "true")
-	testworld.AwaitSince(remote, copied, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
-		return protocol.Deref(m.ChangedKey) == "code_review_enabled"
-	})
 	app := pair.App
 
 	fileID := uuid.NewString()

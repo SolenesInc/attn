@@ -17,7 +17,6 @@ import (
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/setting"
 )
 
 const appRelayChannel = "attn-app"
@@ -42,8 +41,7 @@ func appRelayFrom(ctx context.Context) *appRelay {
 }
 
 // relaysApps says whether this daemon passes its apps to its home. A machine that dials its home is an app machine
-// whose home runs elsewhere (attn enrollment join, behind remote_home_enabled); the home decides whether it serves
-// the app.
+// whose home runs elsewhere (attn enrollment join).
 func (d *Daemon) relaysApps() bool {
 	status := d.enrollmentStatus()
 	return status.IsOutpost() && status.Dial != ""
@@ -61,16 +59,16 @@ func (d *Daemon) relayAppToHome(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer release()
-	changed, served := d.homeStateChanges(), d.homeServesAppsAgain()
+	changed := d.homeStateChanges()
 	home := d.homeBridge()
 	if home == nil {
-		d.answerAwayFromHome(w, r, changed, nil, nil)
+		d.answerAwayFromHome(w, r, changed, nil)
 		return
 	}
 	credentials, _ := json.Marshal(appRelayCredentials{ClientToken: d.clientToken, BrowserHostToken: config.BrowserHostToken()})
 	channel, requests, err := home.Open(r.Context(), appRelayChannel, credentials)
 	if err != nil {
-		d.answerAwayFromHome(w, r, changed, served, err)
+		d.answerAwayFromHome(w, r, changed, err)
 		return
 	}
 	defer channel.Close()
@@ -103,7 +101,7 @@ func (d *Daemon) relayAppToHome(w http.ResponseWriter, r *http.Request) {
 	<-sent
 }
 
-func (d *Daemon) answerAwayFromHome(w http.ResponseWriter, r *http.Request, changed, served <-chan struct{}, refused error) {
+func (d *Daemon) answerAwayFromHome(w http.ResponseWriter, r *http.Request, changed <-chan struct{}, refused error) {
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{OriginPatterns: localOriginPatterns})
 	if err != nil {
 		d.logf("app relay: WebSocket accept error: %v", err)
@@ -173,7 +171,6 @@ func (d *Daemon) answerAwayFromHome(w http.ResponseWriter, r *http.Request, chan
 	})
 	select {
 	case <-changed:
-	case <-served:
 	case <-retried:
 		d.redialHome()
 	case <-ctx.Done():
@@ -257,9 +254,6 @@ func (d *Daemon) serveRelayedApp(machine string, conn *bridge.Conn, incoming ssh
 	switch {
 	case json.Unmarshal(incoming.ExtraData(), &credentials) != nil || credentials.ClientToken == "":
 		_ = incoming.Reject(ssh.Prohibited, "an app relay carries the app machine's client token")
-		return
-	case !d.on(setting.RemoteHomeEnabled):
-		_ = incoming.Reject(ssh.Prohibited, "home "+d.bridgeIdentity().Name+" does not serve apps on other machines; run attn settings set remote_home_enabled true there")
 		return
 	case !d.isOutpostConn(machine, conn):
 		_ = incoming.Reject(ssh.Prohibited, "outpost bridge was replaced")

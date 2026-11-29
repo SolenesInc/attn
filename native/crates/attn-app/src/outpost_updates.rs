@@ -16,7 +16,6 @@ use crate::outpost::{needs_update, update_cause, update_text, updating};
 
 /// The Tauri app's key, so a dismissal carries over from it.
 const CLOSED_PREF: &str = "attn.outpost_updates.dismissed_home_build";
-const OUTPOSTS_ENABLED: &str = "outposts_enabled";
 
 #[derive(Default)]
 pub(crate) struct Banner {
@@ -49,7 +48,7 @@ impl Updates<'_> {
 fn updates(state: &State) -> Option<Updates<'_>> {
     let facts = &state.facts;
     let home = facts.home_build.as_str();
-    if home.is_empty() || !crate::setting::on(&facts.settings, OUTPOSTS_ENABLED) {
+    if home.is_empty() {
         return None;
     }
     let different: Vec<_> = facts

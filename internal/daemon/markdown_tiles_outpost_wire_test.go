@@ -67,7 +67,6 @@ func TestAnUnchangedOutpostTileCostsTheHomeNoBridgeCalls(t *testing.T) {
 		startFarOutpostWith(t, w, nil, bridge.Handlers{daemon.BridgeCall: counted.answer})
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
-		setSetting(t, app, "outposts_enabled", "true")
 		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: outpostAddress.String()})
 		host := testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
 			return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected
@@ -103,7 +102,6 @@ func TestTheOutpostStopsWatchingWhenTheLastAppLeaves(t *testing.T) {
 		startFarOutpostWith(t, w, nil, bridge.Handlers{daemon.BridgeCall: counted.answer})
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
-		setSetting(t, app, "outposts_enabled", "true")
 		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: outpostAddress.String()})
 		host := testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
 			return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected
@@ -177,7 +175,6 @@ func TestAnOutpostTileSaysWhenItsOutpostIsUnreachableAndRecoversWithTheCurrentFi
 		far := startFarOutpostWith(t, w, nil, bridge.Handlers{daemon.BridgeCall: file.answer})
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
-		setSetting(t, app, "outposts_enabled", "true")
 		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: outpostAddress.String()})
 		host := testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
 			return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected
@@ -217,7 +214,6 @@ func TestTheAppReadsAMarkdownFileFromTheMachineThatHoldsItWithoutATile(t *testin
 		counted := &countedOutpostCalls{calls: map[string]int{}}
 		startFarOutpostWith(t, w, nil, bridge.Handlers{daemon.BridgeCall: counted.answer})
 		app := w.App()
-		setSetting(t, app, "outposts_enabled", "true")
 		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: outpostAddress.String()})
 		host := testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
 			return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected

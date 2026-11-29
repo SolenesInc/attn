@@ -74,7 +74,7 @@ func TestRemoteTerminalRefusalsNameTheirTerminalAndNothingIsReplayed(t *testing.
 	}
 	address := bridgeAddress(t)
 	a.Route(address, remote)
-	app := enableOutposts(t, home)
+	app := home.App()
 	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: address})
 	host := outpostReachSince(app, 0, "outpost", protocol.OutpostReachReachable).ID
 	id := home.Spawn(app, fakeagent.Harness(protocol.SessionAgentShell), remote.Path("shell"), func(m *protocol.SpawnSessionMessage) { m.Host = protocol.Ptr(host) })
@@ -141,10 +141,11 @@ func TestRemoteTerminalRefusalsNameTheirTerminalAndNothingIsReplayed(t *testing.
 	app.AwaitScreen(id, "after-stall-8")
 
 	mark = len(app.Log())
-	requireStdout(t, home.Attn("settings", "set", "outposts_enabled", "false"), "false")
+	a.Fail(address, "ssh: connect to host machine port 22: No route to host")
+	a.ExitMaster(home, host)
 	off := outpostReachSince(app, mark, "outpost", protocol.OutpostReachUnreachable)
 	if off.ID != host {
-		t.Fatalf("Outposts off row: %+v", off)
+		t.Fatalf("unreachable row: %+v", off)
 	}
 	typeRefused(t, app, terminal, "echo off\r")
 	offProbe := "while-off"
@@ -152,16 +153,18 @@ func TestRemoteTerminalRefusalsNameTheirTerminalAndNothingIsReplayed(t *testing.
 	awaitInputRefusals(t, app, terminal, 1)
 	offResult := testworld.Await(app, protocol.EventPtyInputProbeResult, func(m protocol.PtyInputProbeResultMessage) bool { return m.ProbeID == offProbe })
 	if offResult.Success || !strings.Contains(protocol.Deref(offResult.Error), "outpost is unreachable") {
-		t.Fatalf("probed input with Outposts off: %+v", offResult)
+		t.Fatalf("probed input while unreachable: %+v", offResult)
 	}
 	app.Send(protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: protocol.SessionID(id)})
 	if refused := testworld.Refused(app); !strings.Contains(protocol.Deref(refused.Error), "outpost is unreachable") {
-		t.Fatalf("close with Outposts off: %+v", refused)
+		t.Fatalf("close while unreachable: %+v", refused)
 	}
 	app.Send(protocol.DetachSessionMessage{Cmd: protocol.CmdDetachSession, ID: terminal})
 	mark = len(app.Log())
-	requireStdout(t, home.Attn("settings", "set", "outposts_enabled", "true"), "true")
+	a.Restore(address)
+	stopRetries = home.FireTimers(bridge.RetryTimer)
 	outpostReachSince(app, mark, "outpost", protocol.OutpostReachReachable)
+	stopRetries()
 	reattach(app)
 
 	resume = a.Pause(address)
@@ -192,5 +195,5 @@ func TestRemoteTerminalRefusalsNameTheirTerminalAndNothingIsReplayed(t *testing.
 			t.Fatalf("refused input %q reached the shell:\n%s", refused, app.Screen(id))
 		}
 	}
-	t.Log("keys sent while stalled ended unanswered without a refusal; keys refused with Outposts off, connecting or lost named their terminal and never reached the shell")
+	t.Log("keys sent while stalled ended unanswered without a refusal; keys refused while unreachable, connecting or lost named their terminal and never reached the shell")
 }

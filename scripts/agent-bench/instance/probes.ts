@@ -174,7 +174,6 @@ const presentedChange = "3982a161b"
 const presentChange: Task = {
   id: "present-change",
   title: "Probe: present an uncommitted change for review",
-  settings: { code_review_enabled: "true" },
   stage: (dir) => {
     const clone = join(dir, "attn")
     execFileSync("git", ["clone", "--quiet", "--shared", "--no-checkout", repository, clone])

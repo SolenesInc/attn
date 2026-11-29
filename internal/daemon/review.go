@@ -12,15 +12,10 @@ import (
 	attngit "github.com/victorarias/attn/internal/git"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/review"
-	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/store"
 )
 
 var reviewTask = gitTask{Kind: gitTaskReview, Lane: gitInteractive}
-
-func reviewOff() string {
-	return fmt.Sprintf("attn review is off: code review is experimental. Turn it on with `attn settings set %s true`.", setting.CodeReviewEnabled.Key)
-}
 
 func (d *Daemon) resolveReview(ctx context.Context, document, content string) (protocol.ReviewBundle, error) {
 	return gitValue(ctx, d.gitExecution(), reviewTask, func(ctx context.Context, client *attngit.Client) (protocol.ReviewBundle, error) {
@@ -36,14 +31,7 @@ func (d *Daemon) reviewCommands() map[string]command.Handler {
 	}
 }
 
-func reviewOffRefusal() error {
-	return command.Refuse(command.CodeReviewOff, "%s", reviewOff())
-}
-
 func (d *Daemon) runReviewStart(ctx context.Context, c command.Caller, a command.ReviewStartArgs) (any, error) {
-	if !d.on(setting.CodeReviewEnabled) {
-		return nil, reviewOffRefusal()
-	}
 	repository, err := d.callerRepository(ctx, c, a.Repository)
 	if err != nil {
 		return nil, err
@@ -63,9 +51,6 @@ func (d *Daemon) runReviewStart(ctx context.Context, c command.Caller, a command
 }
 
 func (d *Daemon) runReviewCheck(ctx context.Context, c command.Caller, a command.ReviewCheckArgs) (any, error) {
-	if !d.on(setting.CodeReviewEnabled) {
-		return nil, reviewOffRefusal()
-	}
 	document, found, err := d.callerPath(ctx, c, callerFile("document", a.Document))
 	if err != nil {
 		return nil, err
@@ -83,9 +68,6 @@ func (d *Daemon) runReviewCheck(ctx context.Context, c command.Caller, a command
 }
 
 func (d *Daemon) reviewDocumentHere(document string) (string, error) {
-	if !d.on(setting.CodeReviewEnabled) {
-		return "", errors.New(reviewOff())
-	}
 	content, err := readMarkdownFile(filepath.Clean(document))
 	if err != nil {
 		return "", err
@@ -153,9 +135,6 @@ func (d *Daemon) markReviewSent(ctx context.Context, msg protocol.ReviewSentMess
 }
 
 func (d *Daemon) runReviewAnswer(ctx context.Context, c command.Caller, a command.ReviewAnswerArgs) (any, error) {
-	if !d.on(setting.CodeReviewEnabled) {
-		return nil, reviewOffRefusal()
-	}
 	if a.Document == "" {
 		return nil, command.Usage("{document} <document> is required")
 	}

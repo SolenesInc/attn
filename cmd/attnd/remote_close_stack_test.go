@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
@@ -97,14 +98,16 @@ func TestAnInterruptedOutpostCodexCloseReleasesItsServerAfterReconnect(t *testin
 	closing := make(chan error, 1)
 	go func() { closing <- home.Client().Unregister(protocol.SessionID(id)) }()
 	drained.Await()
-	requireStdout(t, home.Attn("settings", "set", "outposts_enabled", "false"), "false")
+	pair.Disconnect()
 	if err := <-closing; err == nil {
 		t.Fatal("close succeeded after losing its drain reply")
 	}
 	drained.Release()
 	mark := len(pair.App.Log())
-	requireStdout(t, home.Attn("settings", "set", "outposts_enabled", "true"), "true")
+	pair.Reconnect()
+	stopRetries := home.FireTimers(bridge.RetryTimer)
 	outpostStateSince(pair.App, "outpost", protocol.OutpostStateConnected, mark)
+	stopRetries()
 	if err := home.Client().Unregister(protocol.SessionID(id)); err != nil {
 		t.Fatal(err)
 	}

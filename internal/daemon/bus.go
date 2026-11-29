@@ -133,7 +133,7 @@ func wireProjections() []projection {
 
 func buildWireProjections() []projection {
 	return []projection{
-		{filter: bus.Filter{FactOutpostChanged}, apply: func(d *Daemon, _ bus.Event) { d.projectOutpostReach() }},
+		{filter: bus.Filter{FactOutpostChanged}, apply: func(d *Daemon, _ bus.Event) { d.projectOutpostsUpdated() }},
 		{filter: bus.Filter{FactOutpostChanged, FactWorktreeCreated, FactWorktreeDeleted}, apply: func(d *Daemon, _ bus.Event) { d.projectWakeChecks() }},
 		{filter: bus.Filter{FactUpdateChanged}, apply: func(d *Daemon, _ bus.Event) { d.projectUpdateRun() }},
 		{filter: homeGatewayFacts, apply: func(d *Daemon, _ bus.Event) { d.homeGateway.nudge() }},
@@ -369,9 +369,6 @@ func buildWireProjections() []projection {
 			filter: bus.Filter{FactSettingChanged},
 			apply: func(d *Daemon, ev bus.Event) {
 				d.projectSettingsUpdated(ev.Subject)
-				if ev.Subject == setting.OutpostsEnabled.Key {
-					d.projectOutpostReach()
-				}
 				if settingShapesCrewLaunch(ev.Subject) {
 					d.projectCrewRoster()
 				}

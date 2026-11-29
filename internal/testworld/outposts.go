@@ -35,9 +35,6 @@ func (p *OutpostPair) Start() {
 }
 func (p *OutpostPair) Connect() {
 	p.Home.T.Helper()
-	if result := p.Home.Attn("settings", "set", "outposts_enabled", "true"); result.Code != 0 {
-		p.Home.T.Fatalf("enable outposts: %+v", result)
-	}
 	p.App = p.Home.App()
 	p.Host = p.Enroll("outpost", p.Destination, p.Outpost)
 }

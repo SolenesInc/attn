@@ -150,10 +150,12 @@ pub(super) fn arrive(state: &mut State) {
 /// Reads this machine's move again whenever the connection changes, and clears the typed
 /// destination once a list holds the machine just added, unless the person typed another since.
 pub(super) fn follow(state: &mut State, changed: Slices, tx: &mut Tx) {
-    let away = matches!(state.facts.connection, Connection::HomeUnreachable(_));
     if changed.intersects(Slices::CONNECTION) {
         follow_connection(state);
-        if remote_home(state) || away {
+        if matches!(
+            state.facts.connection,
+            Connection::Connected | Connection::HomeUnreachable(_)
+        ) {
             read_last_move(state, tx);
         }
     }
@@ -343,14 +345,6 @@ fn connect_in_terminal(state: &mut State, id: &str, tx: &mut Tx) {
         },
         tx,
     );
-}
-
-fn remote_home(state: &State) -> bool {
-    state
-        .facts
-        .settings
-        .get("remote_home_enabled")
-        .is_some_and(|on| on == "true")
 }
 
 fn move_answer(answer: &Answer) -> Result<HomeMove, String> {
@@ -1092,8 +1086,7 @@ fn toggle_details(state: &mut State, id: &str) {
 /// The name a move to the machine `id` says, when the home can move there now.
 fn can_make_home(state: &State, id: &str) -> Option<String> {
     let outpost = state.facts.outposts.iter().find(|o| o.id == id)?;
-    let ready = remote_home(state)
-        && connected(state)
+    let ready = connected(state)
         && outpost.state == "connected"
         && state.window.settings.machines.moving.is_none();
     ready.then(|| machine_name(state, outpost))

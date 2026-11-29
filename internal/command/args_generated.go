@@ -53,7 +53,6 @@ const (
 	CodeMessageNotFound             = "message_not_found"
 	CodeMessageNotNotified          = "message_not_notified"
 	CodeModelUnavailable            = "model_unavailable"
-	CodeNavOff                      = "nav_off"
 	CodeNeedsBed                    = "needs_bed"
 	CodeNeedsDeadline               = "needs_deadline"
 	CodeNeedsNext                   = "needs_next"
@@ -87,7 +86,6 @@ const (
 	CodePRWithoutWhenMerged         = "pr_without_when_merged"
 	CodeReferenceNeedsPath          = "reference_needs_path"
 	CodeReposAndClear               = "repos_and_clear"
-	CodeReviewOff                   = "review_off"
 	CodeReviewerWithoutFormalReview = "reviewer_without_formal_review"
 	CodeRevisionConflict            = "revision_conflict"
 	CodeSessionNotFound             = "session_not_found"
@@ -192,12 +190,12 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"handoff":                 {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"letter_and_retry": "Pass {letter} or {retry}, not both."}},
 		"journal append":          {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"list":                    {needsSession: false, anyone: true, sessionFlag: false, runsWithoutDaemon: false},
-		"nav status":              {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"nav_off": "Ask the user to turn on the experimental setting code_review_enabled."}},
-		"nav check":               {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"nav_off": "Ask the user to turn on the experimental setting code_review_enabled."}},
-		"nav link":                {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"nav_off": "Ask the user to turn on the experimental setting code_review_enabled."}},
-		"nav unlink":              {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"nav_off": "Ask the user to turn on the experimental setting code_review_enabled."}},
-		"nav set":                 {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"nav_off": "Ask the user to turn on the experimental setting code_review_enabled."}},
-		"nav rm":                  {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"nav_off": "Ask the user to turn on the experimental setting code_review_enabled."}},
+		"nav status":              {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
+		"nav check":               {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
+		"nav link":                {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
+		"nav unlink":              {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
+		"nav set":                 {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
+		"nav rm":                  {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"onboarding":              {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"onboarding done":         {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"onboarding again":        {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
@@ -209,9 +207,9 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"pr unwatch":              {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, sessionTarget: true},
 		"pr status":               {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false, sessionTarget: true},
 		"presence":                {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
-		"review start":            {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"review_off": "Ask the user to turn on the experimental setting code_review_enabled."}},
-		"review check":            {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"review_off": "Ask the user to turn on the experimental setting code_review_enabled."}},
-		"review answer":           {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"review_off": "Ask the user to turn on the experimental setting code_review_enabled.", "no_question": "Answer a question that is still open on the document."}},
+		"review start":            {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
+		"review check":            {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
+		"review answer":           {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"no_question": "Answer a question that is still open on the document."}},
 		"seed search":             {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"seed plant":              {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"seed plot":               {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_a_plot": "Pass a plot payload: a JSON object with title, body, checks and children, as {attn seed guide} describes."}},

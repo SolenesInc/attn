@@ -19,8 +19,8 @@ func (d *Daemon) changeOutpost(action, id, name, address string) error {
 	r := &d.outposts
 	r.actions.Lock()
 	defer r.actions.Unlock()
-	if !d.outpostsEnabled() {
-		return protocol.Refuse(protocol.RefusalWrongState, "outposts_enabled is off; run {attn settings set outposts_enabled true} before you %s an outpost", action)
+	if !d.enrollmentStatus().IsHome() {
+		return protocol.Refuse(protocol.RefusalWrongState, "this machine is an outpost; %s an outpost at its home", action)
 	}
 	if action == "add" {
 		name = strings.TrimSpace(name)
@@ -152,7 +152,7 @@ func (d *Daemon) outpostsUpdatedMessage() *protocol.OutpostsUpdatedMessage {
 		d.logf("outposts snapshot: %v", err)
 		return message
 	}
-	enabled := d.outpostsEnabled()
+	home := d.enrollmentStatus().IsHome()
 	r := &d.outposts
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -173,7 +173,7 @@ func (d *Daemon) outpostsUpdatedMessage() *protocol.OutpostsUpdatedMessage {
 			info.Update = &state
 		}
 		run := r.dialers[row.ID]
-		_, info.Reach = outpostReach(enabled, run)
+		_, info.Reach = outpostReach(home, run)
 		if run != nil {
 			if run.connectable {
 				info.Connectable = protocol.Ptr(true)
@@ -198,16 +198,12 @@ func (d *Daemon) outpostsUpdatedMessage() *protocol.OutpostsUpdatedMessage {
 				info.LastErrorAt = protocol.Ptr(run.lastErrorAt)
 			}
 		}
-		if !enabled {
+		if !home {
 			info.State = protocol.OutpostStateLost
 		}
 		message.Outposts = append(message.Outposts, info)
 	}
 	return message
-}
-
-func (d *Daemon) projectOutpostReach() {
-	d.projectOutpostsUpdated()
 }
 
 func (d *Daemon) projectOutpostsUpdated() {

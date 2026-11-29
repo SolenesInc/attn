@@ -8,7 +8,6 @@ import (
 
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sessionmonitor"
-	"github.com/victorarias/attn/internal/setting"
 )
 
 func (d *Daemon) handleMarkdownAnnotationsSubmit(client *wsClient, msg *protocol.MarkdownAnnotationsSubmitMessage) {
@@ -57,10 +56,6 @@ func (d *Daemon) handleMarkdownAnnotationsSubmit(client *wsClient, msg *protocol
 	verdict := protocol.Deref(msg.Verdict)
 	asking := len(msg.OnlyIds) > 0
 	if verdict != "" || asking {
-		if !d.on(setting.CodeReviewEnabled) {
-			fail("markdown_annotations_submit: " + reviewOff())
-			return
-		}
 		if errText := reviewSendProblem(source, targetSession, verdict, asking); errText != "" {
 			fail("markdown_annotations_submit: " + errText)
 			return

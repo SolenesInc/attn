@@ -606,11 +606,8 @@ fn the_palette_turns_to_commands_on_a_leading_angle_and_its_keys_turn_or_close_i
 
     world.gesture(|app| app.type_text(">home"));
     assert_eq!(palette_named(&world).as_deref(), Some("Commands"));
-    assert_eq!(
-        titles(&world),
-        ["Home", "Turn on Remote home", "Turn on Views"]
-    );
-    assert!(text_of(&world, "palette.count").is_some_and(|c| c.starts_with("3 of ")));
+    assert_eq!(titles(&world), ["Home", "Turn on Views"]);
+    assert!(text_of(&world, "palette.count").is_some_and(|c| c.starts_with("2 of ")));
 
     press_action(&mut world, Action::UiActionMenu);
     assert_eq!(query(&world), "home");
@@ -1644,13 +1641,9 @@ fn a_feature_toggle_shows_only_for_a_search_and_flips_its_setting() {
     press(&mut world, Key::Escape);
 
     run_command(&mut world, "turn off garden v2");
-    run_command(&mut world, "turn on outposts");
     assert_eq!(
         settings_sent(&world),
-        [
-            ("garden_v2_enabled".to_owned(), "false".to_owned()),
-            ("outposts_enabled".to_owned(), "true".to_owned())
-        ]
+        [("garden_v2_enabled".to_owned(), "false".to_owned())]
     );
     rest(&mut world);
 }

@@ -17,7 +17,6 @@ func (d *Daemon) prepareLaunchContext(sessionID protocol.SessionID, selfReportPu
 		Asks:                   d.launchedWithAsks(sessionID),
 		Vent:                   vents.Vent,
 		ToolVents:              vents.ToolVents,
-		CodeReview:             d.on(setting.CodeReviewEnabled),
 		Views:                  d.on(setting.ViewsEnabled),
 		SelfReportPullRequests: selfReportPullRequests,
 	}

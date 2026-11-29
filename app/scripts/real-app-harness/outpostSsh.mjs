@@ -17,6 +17,13 @@ export async function outpostSsh(root) {
   const controlRoot = path.join(root, 'masters');
   fs.mkdirSync(controlRoot);
   const env = { PATH: `${bin}:${process.env.PATH}`, ATTN_TESTWORLD_SSH_ROUTES: routesFile, ATTN_TESTWORLD_SSH_CONTROL_ROOT: controlRoot };
+  const exitMasters = async () => {
+    if (!fs.existsSync(controlRoot)) return;
+    for (const entry of fs.readdirSync(controlRoot)) {
+      if (!entry.endsWith('.sock')) continue;
+      await exec(binary, ['-o', `ControlPath=${path.join(controlRoot, entry)}`, '-O', 'exit', 'unused'], { env: { ...process.env, ...env } }).catch(() => {});
+    }
+  };
   const save = () => { fs.writeFileSync(`${routesFile}.next`, JSON.stringify(routes)); fs.renameSync(`${routesFile}.next`, routesFile); };
   save();
   return {
@@ -79,11 +86,12 @@ export async function outpostSsh(root) {
     requireConfirmation(destination) {
       routes[destination] = `prompt:${routes[destination]}`; save();
     },
+    async drop() {
+      await exitMasters();
+      for (const connection of connections) connection.destroy();
+    },
     async close() {
-      if (fs.existsSync(controlRoot)) for (const entry of fs.readdirSync(controlRoot)) {
-        if (!entry.endsWith('.sock')) continue;
-        await exec(binary, ['-o', `ControlPath=${path.join(controlRoot, entry)}`, '-O', 'exit', 'unused'], { env: { ...process.env, ...env } }).catch(() => {});
-      }
+      await exitMasters();
       for (const child of children) { child.kill('SIGTERM'); await once(child, 'exit'); }
       for (const connection of connections) connection.destroy();
       for (const server of servers) await new Promise(resolve => server.close(resolve));

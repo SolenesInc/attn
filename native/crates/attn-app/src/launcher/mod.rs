@@ -29,7 +29,6 @@ pub(crate) use address::{
 };
 pub(crate) use view::{age, age_column, framed, machine_tag, quiet};
 
-const OUTPOSTS_ENABLED: &str = "outposts_enabled";
 /// Whether the user put the launcher's tips away: `dismissed`, or empty once `?` or the
 /// palette brought them back.
 pub(crate) const TIPS_PREF: &str = "attn.launcher.tips_dismissed";
@@ -248,13 +247,9 @@ fn matching_folders<'a>(entries: &'a [DirectoryEntry], fragment: &str) -> Vec<&'
     starts.into_iter().chain(rest).collect()
 }
 
-/// The outposts a launcher offers: those attached, while the Outposts switch is on.
+/// The outposts a launcher offers.
 pub(crate) fn outposts(state: &State) -> &[OutpostInfo] {
-    if crate::setting::on(&state.facts.settings, OUTPOSTS_ENABLED) {
-        &state.facts.outposts
-    } else {
-        &[]
-    }
+    &state.facts.outposts
 }
 
 pub(crate) fn outpost<'a>(outposts: &'a [OutpostInfo], host: &str) -> Option<&'a OutpostInfo> {

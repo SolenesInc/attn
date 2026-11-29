@@ -203,7 +203,6 @@ func (f *outpostFiles) connect(t *testing.T, w *world) (far *farOutpost, app *te
 	far = startFarOutpostWith(t, w, nil, bridge.Handlers{daemon.BridgeCall: f.answer})
 	app = w.App()
 	placeSessions(t, w, app, w.Client(), "s1")
-	setSetting(t, app, "outposts_enabled", "true")
 	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: outpostAddress.String()})
 	host := testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
 		return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected

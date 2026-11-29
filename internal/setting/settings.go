@@ -20,24 +20,6 @@ var (
 		Since:   "2026-11-24",
 		Search:  "garden v2 beds lens now triage pulse close guard growing seed park wait",
 	})
-	OutpostsEnabled = feature("outposts_enabled", "Connect to outposts from this home: true or false. Experimental; off by default.", Info{
-		Name:    "Outposts",
-		Summary: "Connect this home to attn on other computers.",
-		Group:   Connections,
-		Applies: Now,
-		Stage:   Experimental,
-		Since:   "2026-10-27",
-		Search:  "remote computers bridge ssh",
-	})
-	RemoteHomeEnabled = feature("remote_home_enabled", "Let a machine join this home by dialing it, and let this machine dial a home on another machine: true or false. Experimental; off by default.", Info{
-		Name:    "Remote home",
-		Summary: "Let attn on other computers dial into this home, and let this one dial a home.",
-		Group:   Connections,
-		Applies: Now,
-		Stage:   Experimental,
-		Since:   "2026-11-27",
-		Search:  "reverse outpost join dial mac home",
-	})
 	PhoneAccessEnabled = feature("phone_access_enabled", "Let paired phones reach this home's sessions: true or false. Off by default.", Info{
 		Name:    "Phone access",
 		Summary: "Let phones you pair see this home's agents.",
@@ -57,15 +39,6 @@ var (
 		Stage:   Experimental,
 		Since:   "2026-10-24",
 		Search:  "telemetry vents record",
-	})
-	CodeReviewEnabled = feature("code_review_enabled", "Let agents present a change for review as a review document: true or false. Experimental; off by default.", Info{
-		Name:    "Code review",
-		Summary: "Agents present a change as a review document that resolves against its repository.",
-		Group:   Agents,
-		Applies: Now,
-		Stage:   Experimental,
-		Since:   "2026-11-10",
-		Search:  "review diff change walkthrough attn review",
 	})
 	AgentToolsEnabled = feature("agent_tools_enabled", "Serve attn's commands to agents as MCP tools: true or false. Experimental; off by default.", Info{
 		Name:    "Agent tools",

@@ -33,7 +33,6 @@ func TestAnAgentOpensADocumentOrASeedWithTheOpenTool(t *testing.T) {
 	}
 	awaitDocumentContent(app, document)
 
-	setSetting(t, app, "code_review_enabled", "true")
 	review := filepath.Join(w.Path("shop"), "review.md")
 	if err := os.WriteFile(review, []byte("---\nattn: review\n---\n# Broken\n\n### nowhere.go:1-2\n"), 0o644); err != nil {
 		t.Fatal(err)

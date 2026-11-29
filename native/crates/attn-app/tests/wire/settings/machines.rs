@@ -2,8 +2,8 @@ use attn_app::Action;
 use attn_protocol::{
     AttachResultMessage, CrewMember, InitialStateMessage, OutpostInfo, OutpostNotebook,
     OutpostUpdate, OutpostsUpdatedMessage, Profile, ProfileActionResultMessage, Session,
-    SessionRegisteredMessage, SettingsUpdatedMessage, SpawnResultMessage, TerminalBinding,
-    TerminalBindingsUpdatedMessage, UpdateChangedMessage, UpdateOutpostProgress, UpdateRun,
+    SessionRegisteredMessage, SpawnResultMessage, TerminalBinding, TerminalBindingsUpdatedMessage,
+    UpdateChangedMessage, UpdateOutpostProgress, UpdateRun,
 };
 use attn_testkit::{Daemon, Target, World, message};
 use rune::Key;
@@ -53,7 +53,6 @@ fn initial(outposts: Vec<OutpostInfo>) -> InitialStateMessage {
             name: "Work".into(),
             ..Profile::default()
         }]),
-        settings: Some([("outposts_enabled".into(), "true".into())].into()),
         outposts: Some(outposts),
         home_build: Some(HOME_BUILD.into()),
         ..InitialStateMessage::new()
@@ -131,21 +130,9 @@ fn disabled(world: &World, key: &str) -> bool {
 }
 
 #[test]
-fn turning_outposts_on_shows_the_empty_list_and_off_marks_the_page_again() {
-    let daemon = Daemon::scripted().state(InitialStateMessage {
-        settings: Some(Default::default()),
-        ..initial(vec![])
-    });
-    let mut world = World::start(daemon);
+fn the_list_names_this_machine_as_the_home() {
+    let mut world = World::start(home(vec![]));
     on_machines(&mut world);
-    assert!(shows(&world, "settings.nav-off.machines"));
-
-    world.daemon.emit(SettingsUpdatedMessage {
-        settings: Some([("outposts_enabled".into(), "true".into())].into()),
-        ..SettingsUpdatedMessage::new()
-    });
-    world.settle();
-    assert!(!shows(&world, "settings.nav-off.machines"));
     assert_eq!(
         named(&world, HOME_ROW).as_deref(),
         Some(if attn_testkit::mac() {
@@ -157,19 +144,6 @@ fn turning_outposts_on_shows_the_empty_list_and_off_marks_the_page_again() {
     assert_eq!(
         named(&world, &format!("{HOME_ROW}.home")).as_deref(),
         Some("home")
-    );
-
-    world.daemon.emit(SettingsUpdatedMessage {
-        settings: Some([("outposts_enabled".into(), "false".into())].into()),
-        ..SettingsUpdatedMessage::new()
-    });
-    world.settle();
-    assert!(shows(&world, "settings.nav-off.machines"));
-    assert!(
-        !world
-            .screen()
-            .get(Target::key("settings.feature.outposts_enabled"))
-            .is("checked")
     );
 }
 
@@ -828,39 +802,6 @@ fn a_first_install_that_failed_with_no_known_build_still_offers_the_update() {
 }
 
 #[test]
-fn a_home_that_comes_back_with_outposts_off_drops_the_old_rows_for_its_own() {
-    let mut world = World::start(home(vec![]));
-    on_machines(&mut world);
-    list(&mut world, vec![studio()]);
-    world.daemon.answer_hello_with(InitialStateMessage {
-        settings: Some([("outposts_enabled".into(), "false".into())].into()),
-        outposts: None,
-        ..initial(vec![])
-    });
-    world.reconnect();
-    world.settle();
-    assert!(shows(&world, "settings.nav-off.machines"));
-
-    world.daemon.emit(SettingsUpdatedMessage {
-        settings: Some([("outposts_enabled".into(), "true".into())].into()),
-        ..SettingsUpdatedMessage::new()
-    });
-    world.settle();
-    assert!(!shows(&world, ROW));
-    list(
-        &mut world,
-        vec![OutpostInfo {
-            name: "New studio".into(),
-            ..studio()
-        }],
-    );
-    assert_eq!(named(&world, ROW).as_deref(), Some("New studio"));
-    for cmd in ["add_outpost", "repair_outpost", "remove_outpost"] {
-        assert!(world.daemon.sent_of(cmd).is_empty());
-    }
-}
-
-#[test]
 fn a_connection_terminal_stays_out_of_the_queue_and_home_in_either_flow() {
     for queue in ["true", "false"] {
         let connection = Session {
@@ -909,17 +850,10 @@ fn remote_home_from(state: InitialStateMessage) -> Daemon {
     daemon
 }
 
-/// A home with remote_home_enabled on, whose daemon keeps the desk while it dials its home.
+/// A home whose daemon keeps the desk while it dials its home.
 fn remote_home_state(outposts: Vec<OutpostInfo>) -> InitialStateMessage {
     InitialStateMessage {
         daemon_instance_id: Some("laptop-daemon".into()),
-        settings: Some(
-            [
-                ("outposts_enabled".into(), "true".into()),
-                ("remote_home_enabled".into(), "true".into()),
-            ]
-            .into(),
-        ),
         ..initial(outposts)
     }
 }
@@ -1077,11 +1011,7 @@ fn move_home_here_checks_the_machine_names_what_fails_and_moves_once_the_checks_
 }
 
 #[test]
-fn move_home_here_shows_only_while_remote_home_is_on_and_the_machine_is_connected() {
-    let mut world = World::start(home(vec![studio()]));
-    on_studio(&mut world);
-    assert!(!shows(&world, &part("move")), "remote_home_enabled is off");
-
+fn move_home_here_shows_only_while_the_machine_is_connected() {
     let mut world = World::start(remote_home(vec![refused()]));
     on_studio(&mut world);
     assert!(

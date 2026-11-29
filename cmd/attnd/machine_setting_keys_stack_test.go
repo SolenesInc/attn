@@ -79,7 +79,7 @@ func TestAnOutpostThatLeavesKeepsItsOwnLocalSettingsAcrossARestart(t *testing.T)
 	spawnOwn("before-enroll")
 	pair.Connect()
 	mark := pair.App.EventCount()
-	requireStdout(t, home.Attn("settings", "set", "outposts_enabled", "false"), "false")
+	pair.Disconnect()
 	testworld.AwaitSince(pair.App, mark, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
 		return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateLost
 	})

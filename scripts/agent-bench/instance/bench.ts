@@ -221,15 +221,14 @@ async function startDaemon(codeMode: boolean) {
   daemonEnv = env
   attnRaw(["daemon", "ensure"])
   if (!started && outposts.length > 0) {
-    setting("outposts_enabled", "true")
     for (const o of outposts) {
       const added = json(wsctl(["outposts", "--add", o.name, "--destination", o.ssh, "--until", "connected"], OUTPOST_ADD_MS).trim().split("\n").at(-1)!)
       addedOutposts.push(added.outposts.find((row: { name: string }) => row.name === o.name).id)
     }
     if (outpostToolHome) {
-      setting("outposts_enabled", "false")
+      attnRaw(["daemon", "stop"])
       for (const o of outposts) useOutpostToolHome(o, outpostToolHome)
-      setting("outposts_enabled", "true")
+      attnRaw(["daemon", "ensure"])
       await outpostsConnected()
     }
   }
@@ -261,11 +260,10 @@ async function outpostsConnected() {
   }
 }
 
-/** A dial in flight starts the daemon that a removal stops, so a removal waits for it. A setup that failed may have left
- * Outposts off, which refuses a removal. The wait is a tripwire: attn-linux connects within 2 s. */
+/** A dial in flight starts the daemon that a removal stops, so a removal waits for it. The wait is a tripwire: attn-linux
+ * connects within 2 s. */
 const REMOVE_WAIT_MS = 30_000
 function connectBeforeRemoving() {
-  run(attnBinary, ["settings", "set", "outposts_enabled", "true"], daemonEnv)
   for (const deadline = Date.now() + REMOVE_WAIT_MS; Date.now() < deadline; Bun.sleepSync(POLL_MS)) {
     const r = run(wsctlBinary, ["outposts"], daemonEnv)
     if (r.status === 0 && allConnected(json(r.stdout.trim().split("\n").at(-1)!).outposts)) return

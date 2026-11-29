@@ -7,11 +7,9 @@ import (
 	"strings"
 	"syscall"
 	"testing"
-	"time"
 
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/fakeagent"
-	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/procwait"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -24,12 +22,11 @@ type reverseWorld struct {
 	app          *testworld.Peer
 	name         string
 	homeName     string
-	copied       <-chan struct{}
 }
 
 func newReverseWorld(t *testing.T, opts ...testworld.StackOption) *reverseWorld {
 	t.Helper()
-	return newReverseWorldWith(t, func(w *reverseWorld) { w.copied = w.laptop.PassesOf(pausepoint.CopyBatchApplied) }, opts...)
+	return newReverseWorldWith(t, func(*reverseWorld) {}, opts...)
 }
 
 func newReverseWorldWith(t *testing.T, prepare func(*reverseWorld), opts ...testworld.StackOption) *reverseWorld {
@@ -42,10 +39,7 @@ func newReverseWorldWith(t *testing.T, prepare func(*reverseWorld), opts ...test
 		s.Start()
 	}
 	w.ssh.Route("home", w.home)
-	w.app = enableOutposts(t, w.home)
-	for _, s := range []*testworld.Stack{w.home, w.laptop} {
-		requireStdout(t, s.Attn("settings", "set", "remote_home_enabled", "true"), "true")
-	}
+	w.app = w.home.App()
 	w.name = "laptop"
 	homeName, err := os.Hostname()
 	if err != nil {
@@ -69,19 +63,6 @@ func (w *reverseWorld) join() protocol.OutpostInfo {
 	return outpostStateSince(w.app, w.name, protocol.OutpostStateConnected, mark)
 }
 
-// awaitCopiedSetting waits until the laptop's copy of the home's setting key reads value, reading it again after
-// each copy batch the laptop applies.
-func (w *reverseWorld) awaitCopiedSetting(key, value string) {
-	w.t.Helper()
-	for strings.TrimSpace(w.laptop.Attn("settings", "get", key).Stdout) != value {
-		select {
-		case <-w.copied:
-		case <-time.After(fakeagent.HangGuard):
-			w.t.Fatalf("the laptop's copy of %s did not read %q within %s", key, value, fakeagent.HangGuard)
-		}
-	}
-}
-
 func (w *reverseWorld) status() string {
 	w.t.Helper()
 	result := w.laptop.Attn("enrollment", "status")
@@ -89,24 +70,6 @@ func (w *reverseWorld) status() string {
 		w.t.Fatalf("enrollment status exited %d: %s", result.Code, result.Stderr)
 	}
 	return result.Stdout
-}
-
-// awaitHomeUnreachable waits until an app on s is told the home is unreachable in a way match accepts, connecting
-// again each time s closes the connection at a change.
-func awaitHomeUnreachable(t *testing.T, s *testworld.Stack, match func(protocol.HomeUnreachableMessage) bool) {
-	t.Helper()
-	for {
-		p := s.ConnectApp()
-		first := testworld.AwaitEvent(p, "initial_state or home_unreachable", func(e protocol.WebSocketEvent) bool {
-			return e.Event == protocol.EventInitialState || e.Event == protocol.EventHomeUnreachable
-		})
-		if first.Event == protocol.EventHomeUnreachable && match(lastHomeUnreachable(t, p)) {
-			p.Close()
-			return
-		}
-		p.Closed()
-		p.Close()
-	}
 }
 
 func lastHomeUnreachable(t *testing.T, p *testworld.Peer) protocol.HomeUnreachableMessage {
@@ -176,7 +139,6 @@ func TestAReverseOutpostDialsItsHomeAndRedialsAfterEitherRestarts(t *testing.T) 
 	second := testworld.NewStack(t)
 	w.ssh.Use(second.World)
 	second.Start()
-	requireStdout(t, second.Attn("settings", "set", "remote_home_enabled", "true"), "true")
 	for _, taken := range []struct{ name, refusal string }{
 		{"LAPTOP", "already has the name \"laptop\""},
 		{"Home", "is reserved for the home"},
@@ -205,14 +167,11 @@ func TestAReverseOutpostDialsItsHomeAndRedialsAfterEitherRestarts(t *testing.T) 
 	third := testworld.NewStack(t)
 	w.ssh.Use(third.World)
 	third.Start()
-	requireStdout(t, third.Attn("settings", "set", "remote_home_enabled", "true"), "true")
-	requireStdout(t, box.Attn("settings", "get", "remote_home_enabled"), "true")
 	intoOutpost := third.Attn("enrollment", "join", "box")
 	if intoOutpost.Code == 0 || !strings.Contains(intoOutpost.Stderr, "so no machine can dial it as its home") {
 		t.Fatalf("join into an outpost: exit %d, %s%s", intoOutpost.Code, intoOutpost.Stdout, intoOutpost.Stderr)
 	}
 	w.ssh.Route("third", third)
-	requireStdout(t, third.Attn("settings", "set", "outposts_enabled", "true"), "true")
 	intoItself := third.Attn("enrollment", "join", "third")
 	if intoItself.Code == 0 || !strings.Contains(intoItself.Stderr, "this machine's own daemon") {
 		t.Fatalf("join into itself: exit %d, %s%s", intoItself.Code, intoItself.Stdout, intoItself.Stderr)
@@ -319,8 +278,6 @@ func TestAReverseOutpostShowsItsDialAndBothWaysOutEndIt(t *testing.T) {
 	row := w.join()
 	requireLines(t, "status while bridged", w.status(), "dial:       home (bridged)", "enrolled to ")
 
-	requireStdout(t, w.home.Attn("settings", "set", "remote_home_enabled", "false"), "false")
-	w.awaitCopiedSetting("remote_home_enabled", "false")
 	w.ssh.Fail("home", "ssh: connect to host home port 22: No route to host")
 	w.ssh.ExitMaster(w.laptop, protocol.Deref(row.DaemonID))
 	awaitHomeDial(t, w.laptop, "dialing")
@@ -334,24 +291,8 @@ func TestAReverseOutpostShowsItsDialAndBothWaysOutEndIt(t *testing.T) {
 	stopRetries()
 	requireLines(t, "status while ssh refuses", w.status(), "dial:       home (refused)", "Permission denied")
 
-	w.ssh.Restore("home")
-	stopRetries = w.laptop.FireTimers(bridge.RetryTimer)
-	awaitHomeUnreachable(t, w.laptop, func(told protocol.HomeUnreachableMessage) bool {
-		return strings.Contains(protocol.Deref(told.Reason), "does not take machines that dial it")
-	})
-	stopRetries()
-	refused := w.status()
-	requireLines(t, "status while the home refuses", refused, "dial:       home (refused)", "does not take machines that dial it", "remote_home_enabled true")
-	t.Logf("refused:\n%s", refused)
-	for _, r := range w.home.App().Initial.Outposts {
-		if r.ID == row.ID && r.State == protocol.OutpostStateConnecting {
-			t.Fatalf("the home shows connecting for a machine whose dial it refused: %+v", r)
-		}
-	}
-
-	requireStdout(t, w.home.Attn("settings", "set", "remote_home_enabled", "true"), "true")
 	mark := w.app.EventCount()
-	requireStdout(t, w.laptop.Attn("enrollment", "join", "--name", w.name, "home"), "dial:       home")
+	w.ssh.Restore("home")
 	stopRetries = w.laptop.FireTimers(bridge.RetryTimer)
 	outpostStateSince(w.app, w.name, protocol.OutpostStateConnected, mark)
 	stopRetries()
@@ -418,9 +359,22 @@ func TestJoinRefusesWhileTheMachineHasOpenSessionsAndLeaveBringsItsOwnHomeBack(t
 	box := testworld.NewStack(t)
 	box.Start()
 	w.ssh.Route("box", box)
-	lp := enableOutposts(t, w.laptop)
+	lp := w.laptop.App()
 	lp.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "box", Destination: "box"})
-	outpostState(lp, "box", protocol.OutpostStateConnected)
+	boxID := outpostState(lp, "box", protocol.OutpostStateConnected).ID
+	onBox := box.App()
+	for action, command := range map[string]any{
+		"add":    protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "other", Destination: "other"},
+		"remove": protocol.RemoveOutpostMessage{Cmd: protocol.CmdRemoveOutpost, ID: boxID},
+		"repair": protocol.RepairOutpostMessage{Cmd: protocol.CmdRepairOutpost, ID: boxID},
+		"update": protocol.UpdateOutpostMessage{Cmd: protocol.CmdUpdateOutpost, ID: boxID},
+	} {
+		onBox.Send(command)
+		if refused := testworld.Refused(onBox); !strings.Contains(protocol.Deref(refused.Error), "this machine is an outpost; "+action+" an outpost at its home") {
+			t.Fatalf("%s on an outpost answered %q, want a refusal that sends it to its home", action, protocol.Deref(refused.Error))
+		}
+	}
+	t.Log("an outpost refuses outpost commands and names its home as the place for them")
 	var seed struct {
 		ID string `json:"id"`
 	}
@@ -461,16 +415,15 @@ func TestJoinRefusesWhileTheMachineHasOpenSessionsAndLeaveBringsItsOwnHomeBack(t
 	}
 	w.join()
 	t.Log("after its session closed, the machine joined the home")
-	w.awaitCopiedSetting("outposts_enabled", "true")
 	awaitOutpostSettingSince(boxApp, mark, "off")
 	dialed := w.ssh.MasterAttemptsTo("box")
-	t.Log("while enrolled, the machine stops bridging its own outpost, though it reads the home's outposts_enabled=true")
+	t.Log("while enrolled, the machine stops bridging its own outpost")
 	homeMark := w.app.EventCount()
 	w.laptop.Stop()
 	w.laptop.Start()
 	outpostStateSince(w.app, w.name, protocol.OutpostStateConnected, homeMark)
 	if again := w.ssh.MasterAttemptsTo("box"); again != dialed {
-		t.Fatalf("the enrolled machine dialed its own outpost %d more times, after the home's copy of outposts_enabled or its restart", again-dialed)
+		t.Fatalf("the enrolled machine dialed its own outpost %d more times, after its restart", again-dialed)
 	}
 	left := boxApp.EventCount()
 	requireStdout(t, w.laptop.Attn("enrollment", "leave"), "no longer enrolled")

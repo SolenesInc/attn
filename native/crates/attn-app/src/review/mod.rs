@@ -1,6 +1,6 @@
 //! A review document's tile body: the change an agent presents, read by keyboard. The daemon
-//! sends a markdown tile its review bundle only while `code_review_enabled` is on, so a tile
-//! with a bundle is a review and one without is plain markdown.
+//! sends a markdown tile a review bundle only for a review document, so a tile with a bundle
+//! is a review and one without is plain markdown.
 
 mod blocks;
 mod diagram;

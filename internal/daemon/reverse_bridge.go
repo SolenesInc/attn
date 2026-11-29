@@ -21,7 +21,6 @@ import (
 	"github.com/victorarias/attn/internal/enrollment"
 	"github.com/victorarias/attn/internal/outpostssh"
 	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/store"
 )
@@ -166,12 +165,6 @@ func (d *Daemon) recognizeReverseMachine(hostKey, joining string) (*store.Machin
 		moved := cmp.Or(status.HomeName, status.HomeID)
 		return nil, &bridge.Refusal{Reason: "disabled", Detail: fmt.Sprintf("%s is an outpost of %s, so no machine can dial it as its home; on this machine, run attn enrollment join with the ssh destination of %s", home, moved, moved)}
 	}
-	if !d.on(setting.RemoteHomeEnabled) {
-		return nil, &bridge.Refusal{Reason: "disabled", Detail: fmt.Sprintf("home %s does not take machines that dial it; run attn settings set remote_home_enabled true there", home)}
-	}
-	if !d.outpostsEnabled() {
-		return nil, &bridge.Refusal{Reason: "disabled", Detail: fmt.Sprintf("home %s has outposts off; run attn settings set outposts_enabled true there", home)}
-	}
 	rows, err := d.store.ListOutposts()
 	if err != nil {
 		return nil, &bridge.Refusal{Reason: "identity", Detail: fmt.Sprintf("home %s cannot read its machines: %v", home, err)}
@@ -232,7 +225,7 @@ func (d *Daemon) deliverReverseArrival(id string, arrival reverseArrival) {
 	r.actions.Lock()
 	defer r.actions.Unlock()
 	rows, err := d.store.ListOutposts()
-	if err != nil || !slices.ContainsFunc(rows, func(row store.Machine) bool { return row.ID == id }) || !d.outpostsEnabled() || !d.on(setting.RemoteHomeEnabled) {
+	if err != nil || !slices.ContainsFunc(rows, func(row store.Machine) bool { return row.ID == id }) || !d.enrollmentStatus().IsHome() {
 		arrival.close()
 		return
 	}
@@ -553,8 +546,6 @@ func (d *Daemon) joinHome(ctx context.Context, destination, name string) (protoc
 		return d.homeDialState(), nil
 	case status.IsOutpost():
 		return d.pointHomeDialAt(ctx, status, current, destination)
-	case !d.on(setting.RemoteHomeEnabled):
-		return protocol.HomeDial{}, protocol.Refuse(protocol.RefusalWrongState, "remote_home_enabled is off; run {attn settings set remote_home_enabled true} before you join a home")
 	}
 	if names := d.openSessionNames(); len(names) > 0 {
 		return protocol.HomeDial{}, protocol.Refuse(protocol.RefusalWrongState, "this machine is its own home and has %d open session(s): %s; close them before it joins a home", len(names), strings.Join(names, ", "))

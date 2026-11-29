@@ -68,10 +68,6 @@ func (d *Daemon) applySetting(_ context.Context, msg protocol.SetSettingMessage)
 	if spec.Scope == setting.PerProfile {
 		return d.applyProfileSetting(spec, msg)
 	}
-	if spec == setting.OutpostsEnabled && d.on(spec) == setting.ParseBool(msg.Value) {
-		entry := d.settingEntry(spec, msg.Key, d.settingValue(spec, msg.Key, nil, ""))
-		return &entry, nil
-	}
 	if spec.Kind == setting.Bool && strings.TrimSpace(msg.Value) != "" {
 		msg.Value = strconv.FormatBool(setting.ParseBool(msg.Value))
 	}
@@ -108,9 +104,6 @@ func (d *Daemon) applyProfileSetting(spec *setting.Setting, msg protocol.SetSett
 }
 
 func (d *Daemon) settingChanged(key, value string) {
-	if key == setting.OutpostsEnabled.Key {
-		d.configureOutposts()
-	}
 	if key == setting.ViewsEnabled.Key {
 		d.homeDesktopsListingChanged()
 	}
@@ -293,7 +286,6 @@ func (d *Daemon) daemonSettingsSnapshot() map[string]interface{} {
 	settings[setting.CrewMailStartLimit.Key] = strconv.Itoa(crewStarts.Limit)
 	settings[setting.CrewMailStartWindowSeconds.Key] = strconv.Itoa(int(crewStarts.Window / time.Second))
 
-	settings[setting.OutpostsEnabled.Key] = strconv.FormatBool(d.on(setting.OutpostsEnabled))
 	state, home, lastError := d.outpostSettings()
 	settings[setting.OutpostState.Key] = state
 	settings[setting.OutpostHome.Key] = home

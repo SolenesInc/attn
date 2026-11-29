@@ -94,7 +94,7 @@ func saveGardenOwnedPathBed(t *testing.T, app *testworld.Peer, id *string, name 
 
 func connectGardenOwnedPathPeer(t *testing.T, w *world, app *testworld.Peer) (string, *bridge.Conn) {
 	t.Helper()
-	host, peer, _ := connectFarOutpost(t, w, app, func(_ *bridge.Conn, incoming ssh.NewChannel) {
+	return connectFarOutpost(t, w, app, func(_ *bridge.Conn, incoming ssh.NewChannel) {
 		bridge.Answer(incoming, func(_ context.Context, raw []byte) (any, error) {
 			var request protocol.CheckoutInspectMessage
 			if err := json.Unmarshal(raw, &request); err != nil {
@@ -108,7 +108,6 @@ func connectGardenOwnedPathPeer(t *testing.T, w *world, app *testworld.Peer) (st
 			return struct{}{}, nil
 		})
 	})
-	return host, peer
 }
 
 func assertOwnedPathRoute(t *testing.T, w *world, peer *bridge.Conn, dir, want string) {

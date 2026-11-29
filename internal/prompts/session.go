@@ -19,7 +19,6 @@ var (
 	asksEnabled            = FlagField("asks_enabled", "Include ask guidance when the session launched with asks.")
 	ventEnabled            = FlagField("vent_enabled", "Include vent guidance when the session launched with usage analytics on.")
 	toolVentsEnabled       = FlagField("tool_vents_enabled", "Offer tool vents when the session launched with analytics.tool_vents on.")
-	codeReviewEnabled      = FlagField("code_review_enabled", "List presenting a change for review when the session launched with code_review_enabled on.")
 	viewsEnabled           = FlagField("views_enabled", "List views when the session launched with views_enabled on.")
 	crewPriming            = ProducedBy(Trimmed(TextField("crew_priming", "Rendered crew identity and predecessor letter, supplied by internal/crew.")), "crew/priming")
 )
@@ -69,6 +68,8 @@ var attnMapRows = []attnMapRow{
 	{"crew", []string{"crew"}},
 	{"automation", []string{"automation"}},
 	{"settings", []string{"settings"}},
+	{"review", []string{"review"}},
+	{"nav", []string{"nav"}},
 }
 
 func attnMapFamilies(rows []attnMapRow) []string {
@@ -105,12 +106,10 @@ func attnMapNode(launch, tools bool) Node {
 		parts = append(parts, attnMapPart("ask-reference"), attnMapPart("table"))
 		return Trim(Join("", append(parts, attnMapTable(attnMapRows, false)...)...))
 	}
-	reviewRows := []attnMapRow{{"review", []string{"review"}}, {"nav", []string{"nav"}}}
 	viewRows := []attnMapRow{{"view", []string{"view"}}}
-	everyRow := slices.Concat(attnMapRows, reviewRows, viewRows)
+	everyRow := slices.Concat(attnMapRows, viewRows)
 	parts = append(parts, cliTeaching(attnMapPart("table"), attnMapFamilies(everyRow)...))
 	parts = append(parts, attnMapTable(attnMapRows, true)...)
-	parts = append(parts, When(Enabled(codeReviewEnabled), Join("", attnMapTable(reviewRows, true)...)))
 	parts = append(parts, When(Enabled(viewsEnabled), Join("", attnMapTable(viewRows, true)...)))
 	return Trim(Join("", parts...))
 }
@@ -216,7 +215,6 @@ type Launch struct {
 	Asks                   bool
 	Vent                   bool
 	ToolVents              bool
-	CodeReview             bool
 	Views                  bool
 	Crew                   string
 	AgentTools             bool
@@ -232,7 +230,6 @@ func (l Launch) Values() Values {
 		asksEnabled.Name:            strconv.FormatBool(l.Asks),
 		ventEnabled.Name:            strconv.FormatBool(l.Vent),
 		toolVentsEnabled.Name:       strconv.FormatBool(l.ToolVents),
-		codeReviewEnabled.Name:      strconv.FormatBool(l.CodeReview),
 		viewsEnabled.Name:           strconv.FormatBool(l.Views),
 		crewPriming.Name:            l.Crew,
 		agentToolsCarried.Name:      strconv.FormatBool(l.AgentTools),

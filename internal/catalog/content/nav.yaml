@@ -7,7 +7,7 @@ groups:
       rows:
         - {need: "Set up code navigation for a language", tools: [nav_status, nav_set], references: [code-navigation]}
     doc: |
-      Code navigation in a review: definition, uses and type of a name, answered by a language server that attn starts on the machine that holds the files and stops once no shown review needs it. Built-in definitions: go (gopls), typescript (typescript-language-server --stdio), rust (rust-analyzer), python (pyright-langserver --stdio). `attn skill --reference code-navigation` says how to find, install and define a server. Needs the experimental setting code_review_enabled.
+      Code navigation in a review: definition, uses and type of a name, answered by a language server that attn starts on the machine that holds the files and stops once no shown review needs it. Built-in definitions: go (gopls), typescript (typescript-language-server --stdio), rust (rust-analyzer), python (pyright-langserver --stdio). `attn skill --reference code-navigation` says how to find, install and define a server.
     reference:
       name: code-navigation
       title: "Code navigation"
@@ -50,8 +50,6 @@ commands:
     args:
       - {name: repository, type: path, cli: "--repository", placeholder: "<dir>", doc: "a directory inside the repository; defaults to the current directory, or for a tool the folder the session started in"}
     result: CodeNavStatusResult
-    errors:
-      - {code: nav_off, fix: "Ask the user to turn on the experimental setting code_review_enabled."}
 
   - name: nav check
     summary: resolve a definition on a line, starting the server when it is not running
@@ -65,8 +63,6 @@ commands:
       - {name: wait, type: bool, cli: internal, doc: "wait for a starting server to answer; the CLI always waits"}
       - {name: repository, type: path, cli: "--repository", placeholder: "<dir>", doc: "a directory inside the repository; defaults to the current directory, or for a tool the folder the session started in"}
     result: CodeNavCheckResult
-    errors:
-      - {code: nav_off, fix: "Ask the user to turn on the experimental setting code_review_enabled."}
     examples:
       - {at: "internal/daemon/review.go:42"}
 
@@ -81,8 +77,6 @@ commands:
       - {name: program, type: path, required: true, cli: pos, placeholder: "<program>", doc: "the server's program"}
       - {name: as, type: name, cli: "--as", doc: "the name to link it as; the program's file name by default"}
     result: CodeNavLinkResult
-    errors:
-      - {code: nav_off, fix: "Ask the user to turn on the experimental setting code_review_enabled."}
 
   - name: nav unlink
     summary: remove a link
@@ -94,8 +88,6 @@ commands:
     args:
       - {name: name, type: name, required: true, cli: pos, doc: "the linked name, as `nav_status` lists it"}
     result: CodeNavLinkResult
-    errors:
-      - {code: nav_off, fix: "Ask the user to turn on the experimental setting code_review_enabled."}
 
   - name: nav set
     summary: set how to launch the server for a language
@@ -109,8 +101,6 @@ commands:
       - {name: definition, type: text, required: true, cli: pos, placeholder: "<definition>", doc: "the definition, as JSON"}
       - {name: repository, type: path, cli: "--repository", placeholder: "<dir>", doc: "a directory inside the repository; defaults to the current directory, or for a tool the folder the session started in"}
     result: CodeNavDefineResult
-    errors:
-      - {code: nav_off, fix: "Ask the user to turn on the experimental setting code_review_enabled."}
 
   - name: nav rm
     summary: remove the definition set for a language
@@ -123,5 +113,3 @@ commands:
       - {name: language, type: name, required: true, cli: pos, placeholder: "<language>", doc: "the language whose set definition goes"}
       - {name: repository, type: path, cli: "--repository", placeholder: "<dir>", doc: "a directory inside the repository; defaults to the current directory, or for a tool the folder the session started in"}
     result: CodeNavDefineResult
-    errors:
-      - {code: nav_off, fix: "Ask the user to turn on the experimental setting code_review_enabled."}

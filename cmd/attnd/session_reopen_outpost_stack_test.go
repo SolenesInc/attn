@@ -128,12 +128,14 @@ func TestLedgerResumeNamesAnUnavailableOutpostAndNeverReopensItsRecord(t *testin
 		t.Logf("resume refused, ledger remains closed on %s: %v", pair.Host, err)
 	}
 	mark := pair.App.EventCount()
-	requireStdout(t, home.Attn("settings", "set", "outposts_enabled", "false"), "false")
+	pair.Disconnect()
 	outpostReachSince(pair.App, mark, "outpost", protocol.OutpostReachUnreachable)
 	checkRefusal(false, "outpost", "unreachable")
 	mark = pair.App.EventCount()
-	requireStdout(t, home.Attn("settings", "set", "outposts_enabled", "true"), "true")
+	pair.Reconnect()
+	stopRetries := home.FireTimers(bridge.RetryTimer)
 	outpostReachSince(pair.App, mark, "outpost", protocol.OutpostReachReachable)
+	stopRetries()
 	if err := os.Rename(cwd, cwd+".saved"); err != nil {
 		t.Fatal(err)
 	}

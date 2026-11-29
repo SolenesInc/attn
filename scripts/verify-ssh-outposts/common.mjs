@@ -67,7 +67,6 @@ export async function world(o) {
     fs.mkdirSync(notebookRoot, { recursive: true });
     await attn('settings', 'set', 'notebook.root', notebookRoot);
     W.R.notebook = outpostNotebookCopy(W.R.notebookBase, path.resolve(notebookRoot));
-    await attn('settings', 'set', 'outposts_enabled', 'true');
     receipt('home started', { pid: W.home.pid, data: W.macData });
   };
   W.waitOutpost = async (predicate, description, timeout = 300_000) => W.observer.outposts.find(predicate) || W.observer.waitForMessage(message => message.event === 'outposts_updated' && message.outposts.find(predicate), description, timeout);

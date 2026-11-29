@@ -15,8 +15,7 @@ const HELP: &str = r"usage: attn home <command>
 
 The home is the machine whose daemon owns the sessions, the Garden and the
 settings. A move gives that role to a connected outpost and makes this machine
-an outpost of it, keeping every session, terminal and seed. It needs
-remote_home_enabled on.
+an outpost of it, keeping every session, terminal and seed.
 
 commands:
   move [--check] [--via <ssh-destination>] [--json] <machine>

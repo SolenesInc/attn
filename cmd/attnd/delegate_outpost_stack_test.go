@@ -121,11 +121,13 @@ func TestDelegationAndTerminalOpenDefaultToTheCallersMachine(t *testing.T) {
 	checkReceipts("after launch")
 	exchangePrompt("before reconnect")
 	mark := pair.App.EventCount()
-	requireStdout(t, home.Attn("settings", "set", "outposts_enabled", "false"), "false")
+	pair.Disconnect()
 	outpostReachSince(pair.App, mark, "outpost", protocol.OutpostReachUnreachable)
 	mark = pair.App.EventCount()
-	requireStdout(t, home.Attn("settings", "set", "outposts_enabled", "true"), "true")
+	pair.Reconnect()
+	stopRetries := home.FireTimers(bridge.RetryTimer)
 	outpostReachSince(pair.App, mark, "outpost", protocol.OutpostReachReachable)
+	stopRetries()
 	exchangePrompt("after reconnect")
 	checkReceipts("after reconnect")
 	for _, restart := range []struct {
@@ -198,11 +200,13 @@ func TestADelegationWritesItsOutpostFailureNoteOnceAcrossReconnectAndRestarts(t 
 	}
 	checkNote("after failure")
 	mark := pair.App.EventCount()
-	requireStdout(t, home.Attn("settings", "set", "outposts_enabled", "false"), "false")
+	pair.Disconnect()
 	outpostReachSince(pair.App, mark, "outpost", protocol.OutpostReachUnreachable)
 	mark = pair.App.EventCount()
-	requireStdout(t, home.Attn("settings", "set", "outposts_enabled", "true"), "true")
+	pair.Reconnect()
+	stopRetries := home.FireTimers(bridge.RetryTimer)
 	outpostReachSince(pair.App, mark, "outpost", protocol.OutpostReachReachable)
+	stopRetries()
 	checkNote("after reconnect")
 	for _, restarted := range []struct {
 		name  string
@@ -354,19 +358,15 @@ func TestDelegationSelectsTheTargetMachineAndCreatesItsWorktreeThere(t *testing.
 	if err != nil || len(listed.Worktrees) != 0 {
 		t.Fatalf("home worktree registry: %+v, %v", listed, err)
 	}
-	for _, host := range []string{"missing-host", "outpost"} {
-		if host == "outpost" {
-			requireStdout(t, home.Attn("settings", "set", "outposts_enabled", "false"), "false")
-		}
-		operation, err := home.Client().StartDelegation(protocol.DelegateMessage{
-			Cmd: protocol.CmdDelegate, RequestID: "refused-" + host, Host: &host, Cwd: repo, Agent: protocol.Ptr("claude"),
-			Assignment: protocol.DelegateAssignment{Kind: protocol.DelegateAssignmentKindNew, Brief: protocol.Ptr("Must not be accepted")},
-		})
-		if operation != nil || err == nil || !strings.Contains(err.Error(), host) {
-			t.Fatalf("host=%s accepted=%+v error=%v", host, operation, err)
-		}
-		t.Logf("accept refusal: %s", err)
+	host := "missing-host"
+	operation, err := home.Client().StartDelegation(protocol.DelegateMessage{
+		Cmd: protocol.CmdDelegate, RequestID: "refused-" + host, Host: &host, Cwd: repo, Agent: protocol.Ptr("claude"),
+		Assignment: protocol.DelegateAssignment{Kind: protocol.DelegateAssignmentKindNew, Brief: protocol.Ptr("Must not be accepted")},
+	})
+	if operation != nil || err == nil || !strings.Contains(err.Error(), host) {
+		t.Fatalf("host=%s accepted=%+v error=%v", host, operation, err)
 	}
+	t.Logf("accept refusal: %s", err)
 }
 
 func TestAnInterruptedDelegationKeepsItsOutpostAcrossAHomeRestart(t *testing.T) {

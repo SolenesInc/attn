@@ -13,7 +13,7 @@ const { values: o } = parseArgs({ options: {
 } });
 if (!['idle', 'bulk'].includes(o.mode)) throw new Error('--mode idle|bulk');
 const W = await world(o);
-const { receipt, remote, attn } = W;
+const { receipt, remote } = W;
 receipt('driver started', { pid: process.pid });
 let stopping = false;
 process.once('SIGTERM', () => { stopping = true; });
@@ -129,9 +129,10 @@ async function sampleUntil(stop) {
   if (inputTraces.size !== seq) throw new Error(`trace_capacity=${traceCapacity}, captured_inputs=${inputTraces.size}, sent_inputs=${seq}`);
 }
 async function heartbeatGaps() {
-  const closed = W.waitOutpost(r => r.id === W.outpost.id && r.reach !== 'reachable', 'bridge closed by outposts_enabled=false', 60_000);
-  await attn('settings', 'set', 'outposts_enabled', 'false');
-  await closed;
+  const since = W.observer.outposts.find(r => r.id === W.outpost.id)?.state_since;
+  const redialed = W.waitOutpost(r => r.id === W.outpost.id && r.state === 'connected' && r.state_since !== since, 'bridge closed and redialed by Re-pair', 60_000);
+  W.observer.send({ cmd: 'repair_outpost', id: W.outpost.id });
+  await redialed;
   const read = async () => ({
     home: fs.readFileSync(path.join(W.macData, 'daemon.log'), 'utf8').split('\n').filter(l => l.includes('bridge closed: largest heartbeat gap')),
     outpost: (await remote(`grep 'bridge closed: largest heartbeat gap' ${quote(W.R.data + '/daemon.log')} || true`)).split('\n').filter(Boolean) });

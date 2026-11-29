@@ -399,7 +399,7 @@ export const scenarioCatalog = [
   {
     id: 'native-outposts-settings',
     runnerId: 'NATIVE-OUTPOSTS-SETTINGS',
-    label: 'Native outposts: opt in, add and answer ssh, remote shell, split and agent, stalled, unreachable and connecting tiles, offline queue, Home and palette, Re-pair and Remove',
+    label: 'Native outposts: add and answer ssh, remote shell, split and agent, stalled, unreachable and connecting tiles, offline queue, Home and palette, Re-pair and Remove',
     command: ['node', 'scripts/real-app-harness/scenario-native-outposts-settings.mjs'],
   },
   {

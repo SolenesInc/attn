@@ -57,7 +57,7 @@ func TestARetriedOutpostLaunchAdoptsTheWorktreeWhoseAfterHookFailedAndRunsTheHoo
 	}
 }
 
-func TestAFailedLaunchOnAnOutpostOwesATurnAndStaysRetryableThroughARefusedRetry(t *testing.T) {
+func TestAFailedLaunchOnAnOutpostOwesATurnAndStaysRetryable(t *testing.T) {
 	home := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
@@ -84,13 +84,6 @@ func TestAFailedLaunchOnAnOutpostOwesATurnAndStaysRetryableThroughARefusedRetry(
 	}
 	testworld.AwaitSession(app, id, failedAtMachine)
 
-	setSetting(t, app, "outposts_enabled", "false")
-	if retried := retryLaunch(app, id); retried.Success {
-		t.Fatalf("retry_launch with outposts off = %+v, want a refusal", retried)
-	}
-	testworld.AwaitSession(app, id, failedAtMachine)
-
-	setSetting(t, app, "outposts_enabled", "true")
 	mark = len(app.Log())
 	pair.Reconnect()
 	stopRetries := home.FireTimers(bridge.RetryTimer)

@@ -2327,9 +2327,6 @@ fn opener_outposts(dark: bool, scoped: bool) {
     let mut world = popover_world(
         dark,
         |state| {
-            if let Some(settings) = state.settings.as_mut() {
-                settings.insert("outposts_enabled".into(), "true".into());
-            }
             state.outposts = Some(vec![
                 outpost("outpost-ai", "ai-sandbox", "connected", "reachable"),
                 outpost("outpost-field", "field-lab", "lost", "unreachable"),
@@ -3316,9 +3313,6 @@ fn launcher_missing_harness(dark: bool) {
         state_since: "2026-11-13T08:00:00Z".into(),
         ..OutpostInfo::default()
     }]);
-    if let Some(settings) = state.settings.as_mut() {
-        settings.insert("outposts_enabled".into(), "true".into());
-    }
     let daemon = launcher_serving(state);
     daemon
         .on("get_recent_locations", |_: &Request| {
@@ -3404,9 +3398,6 @@ fn launcher_outposts_from(dark: bool, inline: bool, typed: Option<&str>, relayin
         outpost("outpost-ai", "ai-sandbox", "connected", "reachable"),
         outpost("outpost-field", "field-lab", "lost", "unreachable"),
     ]);
-    if let Some(settings) = state.settings.as_mut() {
-        settings.insert("outposts_enabled".into(), "true".into());
-    }
     let daemon = launcher_serving(state);
     let daemon = if relaying {
         daemon.relaying_to("mac", "oma")
@@ -3671,9 +3662,6 @@ fn analytics_populated(dark: bool, smallest: bool, chosen: Chosen) {
     }
 }
 
-/// Outposts turned on, so their pages show their on switches.
-const SWITCHED_ON: &[(&str, &str)] = &[("outposts_enabled", "true")];
-
 /// A Settings page with its buttons, fields and switches: the settings `settings` set and the
 /// daemon answering as `answer` scripts it, reached through the settings search for `search`.
 fn settings_section(
@@ -3695,10 +3683,7 @@ fn settings_machines_move(dark: bool) {
         dark,
         "machines",
         "machines",
-        &[
-            ("outposts_enabled", "true"),
-            ("remote_home_enabled", "true"),
-        ],
+        &[],
         |state| {
             state.home_build = Some(build.into());
             state.outposts = Some(vec![OutpostInfo {
@@ -3758,7 +3743,7 @@ fn settings_machines_remove_dial_in(dark: bool) {
         dark,
         "machines",
         "machines",
-        SWITCHED_ON,
+        &[],
         |state| {
             state.outposts = Some(vec![OutpostInfo {
                 id: "laptop".into(),
@@ -3812,8 +3797,8 @@ fn settings_world(
 }
 
 /// A Settings page scrolled to its end.
-fn settings_bottom(dark: bool, section: &str, search: &str, settings: &[(&str, &str)]) {
-    let mut world = settings_world(dark, section, search, settings, |_| {}, |_| {});
+fn settings_bottom(dark: bool, section: &str, search: &str) {
+    let mut world = settings_world(dark, section, search, &[], |_| {}, |_| {});
     world.gesture(|app| app.update(|_, tx| tx.scroll_to_bottom_instant("settings.body")));
     snap(&mut world, &format!("settings-{section}-bottom"), dark);
 }
@@ -5083,7 +5068,7 @@ fn settings_page_states(dark: bool) {
         "auto_settle_arm_seconds",
         "9999",
     );
-    settings_bottom(dark, "desktop", "files", &[]);
+    settings_bottom(dark, "desktop", "files");
     settings_refused(
         dark,
         "backgroundAgents",
@@ -5091,7 +5076,7 @@ fn settings_page_states(dark: bool) {
         "activity.intervals#watching",
         "45",
     );
-    settings_bottom(dark, "backgroundAgents", "background agents", &[]);
+    settings_bottom(dark, "backgroundAgents", "background agents");
     let mut world = settings_world(
         dark,
         "hygiene",
@@ -5120,7 +5105,7 @@ fn settings_page_states(dark: bool) {
     );
     world.gesture(|app| app.update(|_, tx| tx.scroll_to_bottom_instant("settings.body")));
     snap(&mut world, "settings-hygiene-muted", dark);
-    settings_bottom(dark, "hygiene", "attention queue", &[]);
+    settings_bottom(dark, "hygiene", "attention queue");
     let mut world = settings_world(
         dark,
         "updates",
@@ -5303,7 +5288,7 @@ fn settings_missing_states(dark: bool) {
         dark,
         "machines",
         "machines",
-        SWITCHED_ON,
+        &[],
         |_| {},
         |daemon| {
             daemon.on("add_outpost", |_: &Request| {
@@ -5399,7 +5384,7 @@ fn settings_smallest_pages(dark: bool) {
         dark,
         "machines",
         "machines",
-        SWITCHED_ON,
+        &[],
         |state| {
             state.outposts = Some(vec![attn_protocol::OutpostInfo {
                 id: "outpost-1".into(),
@@ -5494,7 +5479,7 @@ fn settings_smallest_pages(dark: bool) {
         dark,
         "phones",
         "phones",
-        SWITCHED_ON,
+        &[],
         |_| {},
         |daemon| {
             daemon.on("phones_get", |_: &Request| {
@@ -6339,9 +6324,6 @@ fn asks_panel_column(dark: bool) {
         state_since: "2026-11-13T08:00:00Z".into(),
         ..OutpostInfo::default()
     }]);
-    if let Some(settings) = state.settings.as_mut() {
-        settings.insert("outposts_enabled".into(), "true".into());
-    }
     state.asks = Some(vec![Ask {
         id: "a-shop".into(),
         session_id: "s0".into(),
@@ -9378,14 +9360,11 @@ fn outpost(id: &str, build: &str, phase: Option<&str>, outcome: Option<&str>) ->
     }
 }
 
-/// The outpost updates band over the window, with outposts on and `outposts` listed.
+/// The outpost updates band over the window, with `outposts` listed.
 fn outposts_banner(dark: bool, name: &str, outposts: Vec<OutpostInfo>) {
     let mut world = popover_world(
         dark,
         |state| {
-            if let Some(settings) = state.settings.as_mut() {
-                settings.insert("outposts_enabled".into(), "true".into());
-            }
             state.home_build = Some(HOME_BUILD.into());
             state.outposts = Some(outposts);
         },
@@ -10222,17 +10201,17 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
             settings_delegation_table(dark)
         });
         scene("settings_bottom", || {
-            settings_bottom(dark, "general", "appearance", &[])
+            settings_bottom(dark, "general", "appearance")
         });
         scene("settings_section", || {
-            settings_section(dark, "machines", "machines", SWITCHED_ON, |_| {})
+            settings_section(dark, "machines", "machines", &[], |_| {})
         });
         scene("settings_machines_move", || settings_machines_move(dark));
         scene("settings_machines_remove_dial_in", || {
             settings_machines_remove_dial_in(dark)
         });
         scene("settings_section", || {
-            settings_section(dark, "experimental", "experimental", SWITCHED_ON, |_| {})
+            settings_section(dark, "experimental", "experimental", &[], |_| {})
         });
         scene("settings_phones", || settings_phones(dark));
         scene("settings_section", || {
@@ -10256,10 +10235,10 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("settings_connectivity", || settings_connectivity(dark));
         scene("settings_models", || settings_models(dark));
         scene("settings_bottom", || {
-            settings_bottom(dark, "agents", "agents", &[])
+            settings_bottom(dark, "agents", "agents")
         });
         scene("settings_bottom", || {
-            settings_bottom(dark, "experimental", "experimental", SWITCHED_ON)
+            settings_bottom(dark, "experimental", "experimental")
         });
         scene("settings_page_states", || settings_page_states(dark));
         scene("settings_missing_states", || settings_missing_states(dark));

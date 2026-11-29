@@ -36,7 +36,6 @@ type outpostRuntime struct {
 	listen      func(string, string) (net.Listener, error)
 	dial        *homeDial
 	changed     chan struct{}
-	servesApps  chan struct{}
 	refusedBy   *bridge.Identity
 	homeBridged chan struct{}
 }
@@ -56,27 +55,6 @@ func (r *outpostRuntime) wakeHomeWaitersLocked() {
 	if r.changed != nil {
 		close(r.changed)
 		r.changed = nil
-	}
-}
-
-// homeServesAppsAgain is closed when a copy from the home says it serves apps on other machines.
-func (d *Daemon) homeServesAppsAgain() <-chan struct{} {
-	r := &d.outpost
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.servesApps == nil {
-		r.servesApps = make(chan struct{})
-	}
-	return r.servesApps
-}
-
-func (d *Daemon) homeServesApps() {
-	r := &d.outpost
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.servesApps != nil {
-		close(r.servesApps)
-		r.servesApps = nil
 	}
 }
 
@@ -140,6 +118,7 @@ func (d *Daemon) outpostServerConfig(dial string) bridge.ServerConfig {
 			}
 			before := d.settingValues()
 			r.mu.Lock()
+			wasHome := r.enrollment.IsHome()
 			tookHomeID := r.enrollment.AwaitsHomeID()
 			status, err := enrollment.RecordHome(d.dataRoot, enrollment.Home{ID: home.HomeID, DaemonID: home.DaemonID, Name: home.Name, MachineID: home.MachineID, PeerMachineID: home.PeerMachineID}, dial)
 			if err == nil && !tookHomeID {
@@ -160,6 +139,9 @@ func (d *Daemon) outpostServerConfig(dial string) bridge.ServerConfig {
 				return &bridge.Refusal{Reason: "home", Detail: err.Error()}
 			}
 			d.refreshChangedSettings(before)
+			if wasHome {
+				d.configureOutposts()
+			}
 			d.refreshJobQueueRole()
 			return nil
 		},

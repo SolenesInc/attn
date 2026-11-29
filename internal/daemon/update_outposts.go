@@ -40,7 +40,7 @@ func (d *Daemon) failUpdateOutpost(run store.UpdateRun, row store.Machine, build
 // returns the failures that must stop a run in which the home has not
 // restarted yet. The app machine that started the run has a row of its own.
 func (d *Daemon) stageOutposts(ctx context.Context, run store.UpdateRun, target bridge.Build, without []string, appMachine string) []string {
-	if !d.outpostsEnabled() {
+	if !d.enrollmentStatus().IsHome() {
 		return nil
 	}
 	rows, err := d.store.ListOutposts()

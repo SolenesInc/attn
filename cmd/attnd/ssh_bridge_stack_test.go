@@ -69,7 +69,7 @@ func TestSSHFailuresRefusedAndLost(t *testing.T) {
 			ssh.Use(home.World)
 			ssh.Fail("machine", tc.stderr)
 			home.Start()
-			app := enableOutposts(t, home)
+			app := home.App()
 			app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "machine", Destination: "machine"})
 			row := outpostState(app, "machine", tc.state)
 			if strings.TrimSpace(protocol.Deref(row.LastError)) != strings.TrimSpace(tc.stderr) {
@@ -86,7 +86,7 @@ func TestSSHFailuresRefusedAndLost(t *testing.T) {
 func TestLegacyBridgeAddressRequiresAddByDestination(t *testing.T) {
 	home := testworld.NewStack(t)
 	home.Start()
-	app := enableOutposts(t, home)
+	app := home.App()
 	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "legacy", Destination: "example.com:7777"})
 	expected := "added by bridge address example.com:7777; remove it and add it again by the name you use with ssh"
 	first := outpostState(app, "legacy", protocol.OutpostStateRefused)

@@ -49,14 +49,6 @@ func outpostStateOnConnect(p *testworld.Peer, name string, state protocol.Outpos
 	return outpostState(p, name, state)
 }
 
-func enableOutposts(t *testing.T, s *testworld.Stack) *testworld.Peer {
-	t.Helper()
-	p := s.App()
-	requireStdout(t, s.Attn("settings", "set", "outposts_enabled", "true"), "true")
-	testworld.Await[protocol.OutpostsUpdatedMessage](p, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool { return len(m.Outposts) == 0 })
-	return p
-}
-
 func TestOutpostsPairRestartRefuseSecondHomeAndRelease(t *testing.T) {
 	ssh := testworld.NewSSH(t)
 	remote, home, second := testworld.NewStack(t), testworld.NewStack(t), testworld.NewStack(t)
@@ -73,7 +65,7 @@ func TestOutpostsPairRestartRefuseSecondHomeAndRelease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := enableOutposts(t, home)
+	p := home.App()
 	t.Cleanup(func() {
 		if t.Failed() {
 			for _, r := range home.App().Initial.Outposts {
@@ -106,7 +98,7 @@ func TestOutpostsPairRestartRefuseSecondHomeAndRelease(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	q := enableOutposts(t, second)
+	q := second.App()
 	q.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "taken", Destination: address})
 	taken := outpostState(q, "taken", protocol.OutpostStateRefused)
 	for _, word := range []string{"paired to home", homeID(t, home), homeID(t, second), "attn enrollment leave"} {
@@ -150,39 +142,6 @@ func TestOutpostsPairRestartRefuseSecondHomeAndRelease(t *testing.T) {
 	}
 }
 
-func TestOutpostsDisabledCommandsAndRetainedRows(t *testing.T) {
-	s := testworld.NewStack(t)
-	ssh := testworld.NewSSH(t)
-	ssh.Use(s.World)
-	s.Start()
-	p := s.App()
-	for _, command := range []any{protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "x", Destination: "offline"}, protocol.RemoveOutpostMessage{Cmd: protocol.CmdRemoveOutpost, ID: "missing"}, protocol.RepairOutpostMessage{Cmd: protocol.CmdRepairOutpost, ID: "missing"}} {
-		p.Send(command)
-		refused := testworld.Refused(p)
-		if !strings.Contains(protocol.Deref(refused.Error), "outposts_enabled") {
-			t.Fatalf("disabled command: %+v", refused)
-		}
-	}
-	p = enableOutposts(t, s)
-	p.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "unreachable", Destination: "offline"})
-	row := outpostState(p, "unreachable", protocol.OutpostStateLost)
-	if !strings.Contains(protocol.Deref(row.LastError), "Could not resolve hostname") {
-		t.Fatalf("missing agent: %+v", row)
-	}
-	requireStdout(t, s.Attn("settings", "set", "outposts_enabled", "false"), "false")
-	if off := outpostState(p, "unreachable", protocol.OutpostStateLost); off.ID != row.ID || off.Reach != protocol.OutpostReachUnreachable {
-		t.Fatalf("row while Outposts is off: %+v", off)
-	}
-	s.Stop()
-	s.Start()
-	p = s.App()
-	requireStdout(t, s.Attn("settings", "set", "outposts_enabled", "true"), "true")
-	again := outpostState(p, "unreachable", protocol.OutpostStateLost)
-	if again.ID != row.ID {
-		t.Fatalf("switch lost row: %+v -> %+v", row, again)
-	}
-}
-
 func TestOutpostsAddInstallsOverAnotherBuild(t *testing.T) {
 	ssh := testworld.NewSSH(t)
 	remote, home := testworld.NewStack(t), testworld.NewStack(t)
@@ -195,7 +154,7 @@ func TestOutpostsAddInstallsOverAnotherBuild(t *testing.T) {
 	remote.Start()
 	ssh.Route("other-build", remote)
 	home.Start()
-	app := enableOutposts(t, home)
+	app := home.App()
 	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: "other-build"})
 	row := outpostState(app, "outpost", protocol.OutpostStateConnected)
 	if !strings.Contains(protocol.Deref(row.Build), "after-add") {
@@ -214,7 +173,7 @@ func TestOutpostsFrozenPeerStallsLosesAndRecovers(t *testing.T) {
 	}
 	address := bridgeAddress(t)
 	a.Route(address, remote)
-	p := enableOutposts(t, home)
+	p := home.App()
 	p.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "frozen", Destination: address})
 	first := outpostState(p, "frozen", protocol.OutpostStateConnected)
 	mark := p.EventCount()
@@ -256,7 +215,7 @@ func TestOutpostsChangedIdentityRequiresRepair(t *testing.T) {
 			home.Start()
 			address := bridgeAddress(t)
 			a.Route(address, old)
-			p := enableOutposts(t, home)
+			p := home.App()
 			p.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "replaced", Destination: address})
 			first := outpostState(p, "replaced", protocol.OutpostStateConnected)
 			old.Stop()
@@ -315,7 +274,7 @@ func TestOutpostsAddressAliasDoesNotReplaceTheWorkingBridge(t *testing.T) {
 	}
 	address := bridgeAddress(t)
 	a.Route(address, remote)
-	p := enableOutposts(t, home)
+	p := home.App()
 	p.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "original", Destination: address})
 	first := outpostState(p, "original", protocol.OutpostStateConnected)
 	shell := home.Spawn(p, fakeagent.Harness(protocol.SessionAgentShell), remote.Path("shell"), func(m *protocol.SpawnSessionMessage) { m.Host = &first.ID })
@@ -361,7 +320,7 @@ func TestAShellFromBeforeTheHomeAddedItsMachineTakesInputThereWithoutTheBridge(t
 	shell := remote.Spawn(direct, fakeagent.Harness(protocol.SessionAgentShell), remote.Path("shell"))
 	direct.AwaitScreen(shell, "$")
 
-	app := enableOutposts(t, home)
+	app := home.App()
 	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: address})
 	connected := outpostState(app, "outpost", protocol.OutpostStateConnected)
 	mark := len(app.Log())
@@ -414,7 +373,7 @@ func TestAShellFromBeforeTheHomeAddedItsMachineStaysOnItsMachineAcrossARestart(t
 	direct.AwaitScreen(shell, "$")
 	direct.Close()
 
-	app := enableOutposts(t, home)
+	app := home.App()
 	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: address})
 	outpostState(app, "outpost", protocol.OutpostStateConnected)
 	remote.Stop()

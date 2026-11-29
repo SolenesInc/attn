@@ -72,10 +72,6 @@ fn daemon_with(
     let arranged = desktops.clone();
     let message: InitialStateMessage = queue(state(vec![remote, local], desktops));
     let mut message = message;
-    message
-        .settings
-        .get_or_insert_default()
-        .insert("outposts_enabled".into(), "true".into());
     for (key, value) in settings {
         message
             .settings

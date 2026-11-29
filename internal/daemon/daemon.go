@@ -677,7 +677,7 @@ func (d *Daemon) Start() error {
 		return fmt.Errorf("start reverse bridge socket: %w", err)
 	}
 	d.configureHomeDial()
-	if d.outpostsEnabled() {
+	if d.enrollmentStatus().IsHome() {
 		d.configureOutposts()
 	}
 	run, previous, err := d.beginRun(time.Now())

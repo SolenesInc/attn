@@ -508,64 +508,46 @@
                         ]
                       },
                       {
-                        "kind": "when",
+                        "kind": "choose",
                         "condition": {
                           "field": {
-                            "name": "code_review_enabled",
+                            "name": "agent_tools",
                             "kind": "flag",
-                            "description": "List presenting a change for review when the session launched with code_review_enabled on."
+                            "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
                           },
                           "test": "enabled"
                         },
                         "children": [
                           {
-                            "kind": "join",
-                            "children": [
-                              {
-                                "kind": "choose",
-                                "condition": {
-                                  "field": {
-                                    "name": "agent_tools",
-                                    "kind": "flag",
-                                    "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
-                                  },
-                                  "test": "enabled"
-                                },
-                                "children": [
-                                  {
-                                    "kind": "compose"
-                                  },
-                                  {
-                                    "kind": "text",
-                                    "id": "session.attn-map.review",
-                                    "source": "content/session/attn-map/review.md",
-                                    "keep_final_newline": true
-                                  }
-                                ]
-                              },
-                              {
-                                "kind": "choose",
-                                "condition": {
-                                  "field": {
-                                    "name": "agent_tools",
-                                    "kind": "flag",
-                                    "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
-                                  },
-                                  "test": "enabled"
-                                },
-                                "children": [
-                                  {
-                                    "kind": "compose"
-                                  },
-                                  {
-                                    "kind": "text",
-                                    "id": "session.attn-map.nav",
-                                    "source": "content/session/attn-map/nav.md",
-                                    "keep_final_newline": true
-                                  }
-                                ]
-                              }
-                            ]
+                            "kind": "compose"
+                          },
+                          {
+                            "kind": "text",
+                            "id": "session.attn-map.review",
+                            "source": "content/session/attn-map/review.md",
+                            "keep_final_newline": true
+                          }
+                        ]
+                      },
+                      {
+                        "kind": "choose",
+                        "condition": {
+                          "field": {
+                            "name": "agent_tools",
+                            "kind": "flag",
+                            "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                          },
+                          "test": "enabled"
+                        },
+                        "children": [
+                          {
+                            "kind": "compose"
+                          },
+                          {
+                            "kind": "text",
+                            "id": "session.attn-map.nav",
+                            "source": "content/session/attn-map/nav.md",
+                            "keep_final_newline": true
                           }
                         ]
                       },
@@ -1285,6 +1267,18 @@
                     "id": "session.attn-map.settings",
                     "source": "content/session/attn-map/settings.md",
                     "keep_final_newline": true
+                  },
+                  {
+                    "kind": "text",
+                    "id": "session.attn-map.review",
+                    "source": "content/session/attn-map/review.md",
+                    "keep_final_newline": true
+                  },
+                  {
+                    "kind": "text",
+                    "id": "session.attn-map.nav",
+                    "source": "content/session/attn-map/nav.md",
+                    "keep_final_newline": true
                   }
                 ]
               }
@@ -1431,6 +1425,18 @@
                     "kind": "text",
                     "id": "session.attn-map.settings",
                     "source": "content/session/attn-map/settings.md",
+                    "keep_final_newline": true
+                  },
+                  {
+                    "kind": "text",
+                    "id": "session.attn-map.review",
+                    "source": "content/session/attn-map/review.md",
+                    "keep_final_newline": true
+                  },
+                  {
+                    "kind": "text",
+                    "id": "session.attn-map.nav",
+                    "source": "content/session/attn-map/nav.md",
                     "keep_final_newline": true
                   }
                 ]
@@ -10212,5 +10218,5 @@
       ]
     }
   ],
-  "definitions_hash": "7859e0a6b5d7454467a1b3ea8f0632a979c052c5de17c71471b8952fa422653e"
+  "definitions_hash": "f823a9096ef97e3d039cbc8a4d7f9d3d4d2fa8c8b71bd4df0fb5f6d7ded34ce6"
 }

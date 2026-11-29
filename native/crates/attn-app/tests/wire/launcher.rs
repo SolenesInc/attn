@@ -1568,7 +1568,6 @@ fn alpha_machines(names: &[&str]) -> OutpostsUpdatedMessage {
 fn searching_alpha(machines: &[&str]) -> World {
     let mut settings = settings("main_repo");
     settings.push(("uiScale".to_owned(), "1.5".to_owned()));
-    settings.push(("outposts_enabled".to_owned(), "true".to_owned()));
     let mut world = World::start_sized(
         machine(
             &PLACES,
@@ -1670,7 +1669,6 @@ fn build_folders() -> Vec<String> {
 fn with_outposts(scale: &str, recent: &[String]) -> World {
     let mut settings = settings("main_repo");
     settings.push(("uiScale".to_owned(), scale.to_owned()));
-    settings.push(("outposts_enabled".to_owned(), "true".to_owned()));
     let recent: Vec<&str> = recent.iter().map(String::as_str).collect();
     let mut world = World::start_sized(
         machine(

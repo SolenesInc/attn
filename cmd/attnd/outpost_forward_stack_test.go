@@ -111,7 +111,7 @@ func TestOutpostForwardPreservesHalfCloseAndReportsBridgeLoss(t *testing.T) {
 	requireStdout(t, home.Attn("doc", "define", "tests/router", "tasks"), "tasks")
 	watch := outpost.Launch(testworld.Invocation{Args: []string{"doc", "watch", "tests/router", "tasks", "--json"}})
 	watch.AwaitStdout(`"documents": []`)
-	requireStdout(t, home.Attn("settings", "set", "outposts_enabled", "false"))
+	pair.Disconnect()
 	result := watch.Wait()
 	name, err := os.Hostname()
 	if err != nil {

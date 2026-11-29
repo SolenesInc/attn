@@ -100,7 +100,6 @@ func TestFeedbackDuringASigmaApprovalReachesSigmaAsASteerAfterADaemonRestart(t *
 func TestDocumentAnnotationsAndReviewQuestionsDuringASigmaApprovalReachSigmaAsSteers(t *testing.T) {
 	w := newWorld(t, fakeagent.Sigma)
 	app, session, conversation, server := sigmaInARun(t, w)
-	setSetting(t, app, "code_review_enabled", "true")
 	doc := fileAnnotatedDocument("/notes/plan.md")
 	global := protocol.MarkdownAnnotation{ID: "g1", Type: "global", Text: protocol.Ptr("tighten the intro"), CreatedAt: 1}
 	question := protocol.MarkdownAnnotation{ID: "q1", Type: "question", Text: protocol.Ptr("Why this order?"), CreatedAt: 2,

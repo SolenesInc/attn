@@ -101,21 +101,14 @@ func TestCrewLaunchesWithQuickCaptureGuidance(t *testing.T) {
 	}
 }
 
-func TestAnAgentIsTaughtToPresentAReviewOnlyWhenItLaunchedWithCodeReviewOn(t *testing.T) {
+func TestAnAgentIsTaughtToPresentAReview(t *testing.T) {
 	const reviewRow = "`attn review` | `review` |"
 	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
 	app := w.App()
 	for _, harness := range []fakeagent.Harness{fakeagent.Claude, fakeagent.Codex} {
-		off := w.Spawn(app, harness, w.Path(string(harness)+"-off"))
-		if guidance := launchGuidance(t, w, w.Launched(off)); strings.Contains(guidance, reviewRow) || !strings.Contains(guidance, "| `attn open` | `markdown` |") {
-			t.Fatalf("%s launched with code_review_enabled off: want the map without the review row:\n%s", harness, guidance)
-		}
-	}
-	setSetting(t, app, "code_review_enabled", "true")
-	for _, harness := range []fakeagent.Harness{fakeagent.Claude, fakeagent.Codex} {
-		on := w.Spawn(app, harness, w.Path(string(harness)+"-on"))
-		if guidance := launchGuidance(t, w, w.Launched(on)); !strings.Contains(guidance, reviewRow) {
-			t.Fatalf("%s launched with code_review_enabled on: want the review row in the map:\n%s", harness, guidance)
+		session := w.Spawn(app, harness, w.Path(string(harness)))
+		if guidance := launchGuidance(t, w, w.Launched(session)); !strings.Contains(guidance, reviewRow) {
+			t.Fatalf("%s launched without the review row in the map:\n%s", harness, guidance)
 		}
 	}
 }

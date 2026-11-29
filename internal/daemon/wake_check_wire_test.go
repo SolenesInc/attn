@@ -8,9 +8,7 @@ import (
 
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/fakeagent"
-	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/testworld"
 )
 
 func wakeCheckOf(t *testing.T, cli *client.Client, seed string) protocol.WakeCheck {
@@ -92,45 +90,6 @@ func TestAPullRequestWaitWithNoWatchForItsSeedIsAtRiskUntilTheSeedWatchesItAgain
 		t.Fatalf("watch the pull request for %s again: %v", seed, err)
 	}
 	wakesOK(t, cli, seed, "the watch was addressed to the seed again")
-}
-
-func TestAWaitWhoseTendersOutpostIsUnreachableIsAtRiskUntilItIsBack(t *testing.T) {
-	w := newWorld(t)
-	app, cli := w.App(), w.Client()
-	host, _, far := connectFarOutpost(t, w, app, nil)
-	const tender = "outpost-tender"
-	if err := w.InjectSessionOn(host, tender, "far work", w.Path("far"), "claude"); err != nil {
-		t.Fatal(err)
-	}
-	far.runs(app.Terminal(tender))
-	seed := plantSeedAs(t, cli, tender, "Wait on the outpost")
-	moveDelegationSeed(t, cli, tender, seed, "tend", "")
-	if _, err := cli.WithGardenProfile("", protocol.SessionID(tender)).SeedWait(seed, client.SeedWaitOptions{Note: waitNote, In: "6h", Stay: true}); err != nil {
-		t.Fatalf("seed wait on the outpost: %v", err)
-	}
-	wakesOK(t, cli, seed, "the wait was set")
-
-	mark := len(app.Log())
-	setSetting(t, app, "outposts_enabled", "false")
-	reason := "outpost \"far\" is unreachable"
-	testworld.AwaitSince(app, mark, protocol.EventGardenSeedsChanged, func(m protocol.GardenSeedsChangedMessage) bool {
-		return slices.ContainsFunc(m.Seeds, func(s protocol.Seed) bool {
-			return s.ID == seed && s.Wait != nil && s.Wait.Check != nil && strings.Contains(protocol.Deref(s.Wait.Check.Reason), reason)
-		})
-	})
-	atRisk(t, cli, seed, reason)
-
-	mark = len(app.Log())
-	recovered := w.PauseEvery(pausepoint.OutpostRecoveryApplied)
-	setSetting(t, app, "outposts_enabled", "true")
-	recovered.Await()
-	recovered.Release()
-	testworld.AwaitSince(app, mark, protocol.EventGardenSeedsChanged, func(m protocol.GardenSeedsChangedMessage) bool {
-		return slices.ContainsFunc(m.Seeds, func(s protocol.Seed) bool {
-			return s.ID == seed && s.Wait != nil && s.Wait.Check != nil && s.Wait.Check.State == protocol.WakeCheckStateOk
-		})
-	})
-	wakesOK(t, cli, seed, "the outpost came back")
 }
 
 func TestATenderWaitingOnItsPullRequestWithItsSessionClosedIsResumedWhenTheChecksFail(t *testing.T) {

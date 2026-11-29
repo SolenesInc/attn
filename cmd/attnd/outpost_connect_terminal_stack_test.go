@@ -18,7 +18,7 @@ func TestSSHConnectInATerminalSurvivesHomeRestartAndConnectsAfterAnAnswer(t *tes
 	pair.SSH.RequireConfirmation(pair.Destination)
 	home.Start()
 	logSSHFailure(t, home, remote, pair.SSH)
-	app := enableOutposts(t, home)
+	app := home.App()
 	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: pair.Destination})
 	row := outpostState(app, "outpost", protocol.OutpostStateRefused)
 	if !protocol.Deref(row.Connectable) || protocol.Deref(row.LastError) != "Host key verification failed.\n" {
@@ -108,7 +108,7 @@ func TestSSHConnectionTerminalFailureCanBeRetried(t *testing.T) {
 	t.Cleanup(func() { remote.Attn("daemon", "stop") })
 	home.Start()
 	logSSHFailure(t, home, remote, pair.SSH)
-	app := enableOutposts(t, home)
+	app := home.App()
 	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: pair.Destination})
 	row := outpostState(app, "outpost", protocol.OutpostStateRefused)
 	open := func() protocol.Session {
@@ -152,7 +152,7 @@ func TestSSHConnectionTerminalResumeAsksAgainInItsTile(t *testing.T) {
 	t.Cleanup(func() { remote.Attn("daemon", "stop") })
 	home.Start()
 	logSSHFailure(t, home, remote, pair.SSH)
-	app := enableOutposts(t, home)
+	app := home.App()
 	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: pair.Destination})
 	row := outpostState(app, "outpost", protocol.OutpostStateRefused)
 	app.Send(protocol.ConnectOutpostInTerminalMessage{Cmd: protocol.CmdConnectOutpostInTerminal, ID: row.ID, RequestID: "connect-outpost"})
@@ -200,43 +200,33 @@ func TestSSHConnectionTerminalResumeAsksAgainInItsTile(t *testing.T) {
 	t.Log("no -> exit 255; Resume reruns ssh in the same tile, which holds the outpost's connection; yes -> connected; Resume after connecting says why it cannot")
 }
 
-func TestSSHConnectionTerminalIsCancelledByOffAndRemove(t *testing.T) {
-	for _, action := range []string{"off", "remove"} {
-		t.Run(action, func(t *testing.T) {
-			home, remote := testworld.NewStack(t), testworld.NewStack(t)
-			pair := testworld.PrepareOutpostPair(t, home, remote)
-			pair.SSH.Route(pair.Destination, remote)
-			pair.SSH.RequireConfirmation(pair.Destination)
-			home.Start()
-			app := enableOutposts(t, home)
-			app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: pair.Destination})
-			row := outpostState(app, "outpost", protocol.OutpostStateRefused)
-			app.Send(protocol.ConnectOutpostInTerminalMessage{Cmd: protocol.CmdConnectOutpostInTerminal, ID: row.ID, RequestID: "connect-outpost"})
-			opened := testworld.Await(app, protocol.EventSessionRegistered, func(m protocol.SessionRegisteredMessage) bool { return m.Session.Label == "Connect to outpost" }).Session
-			app.AwaitScreen(string(opened.ID), "Are you sure you want to continue connecting (yes/no)?")
-			if action == "off" {
-				if result := home.Attn("settings", "set", "outposts_enabled", "false"); result.Code != 0 {
-					t.Fatalf("off: %+v", result)
-				}
-			} else {
-				app.Send(protocol.RemoveOutpostMessage{Cmd: protocol.CmdRemoveOutpost, ID: row.ID})
-				warning := testworld.Await(app, protocol.EventCommandError, func(m protocol.CommandErrorMessage) bool { return protocol.Deref(m.Cmd) == protocol.CmdRemoveOutpost })
-				if !strings.Contains(warning.Error, "may still be running") {
-					t.Fatalf("missing remote-stop warning while authentication is unanswered: %+v", warning)
-				}
-				testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool { return len(m.Outposts) == 0 })
-				t.Log(warning.Error)
-			}
-			testworld.Await(app, protocol.EventSessionUnregistered, func(m protocol.SessionUnregisteredMessage) bool { return m.Session.ID == opened.ID })
-			for _, session := range home.App().Initial.Sessions {
-				if session.ID == opened.ID {
-					t.Fatal("connection process remains after cancellation")
-				}
-			}
-			assertConnectionTerminalAbsentFromLedger(t, app, opened.ID)
-			t.Log(action + " cancels the pending ssh prompt and removes its tile")
-		})
+func TestSSHConnectionTerminalIsCancelledByRemove(t *testing.T) {
+	home, remote := testworld.NewStack(t), testworld.NewStack(t)
+	pair := testworld.PrepareOutpostPair(t, home, remote)
+	pair.SSH.Route(pair.Destination, remote)
+	pair.SSH.RequireConfirmation(pair.Destination)
+	home.Start()
+	app := home.App()
+	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: pair.Destination})
+	row := outpostState(app, "outpost", protocol.OutpostStateRefused)
+	app.Send(protocol.ConnectOutpostInTerminalMessage{Cmd: protocol.CmdConnectOutpostInTerminal, ID: row.ID, RequestID: "connect-outpost"})
+	opened := testworld.Await(app, protocol.EventSessionRegistered, func(m protocol.SessionRegisteredMessage) bool { return m.Session.Label == "Connect to outpost" }).Session
+	app.AwaitScreen(string(opened.ID), "Are you sure you want to continue connecting (yes/no)?")
+	app.Send(protocol.RemoveOutpostMessage{Cmd: protocol.CmdRemoveOutpost, ID: row.ID})
+	warning := testworld.Await(app, protocol.EventCommandError, func(m protocol.CommandErrorMessage) bool { return protocol.Deref(m.Cmd) == protocol.CmdRemoveOutpost })
+	if !strings.Contains(warning.Error, "may still be running") {
+		t.Fatalf("missing remote-stop warning while authentication is unanswered: %+v", warning)
 	}
+	testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool { return len(m.Outposts) == 0 })
+	t.Log(warning.Error)
+	testworld.Await(app, protocol.EventSessionUnregistered, func(m protocol.SessionUnregisteredMessage) bool { return m.Session.ID == opened.ID })
+	for _, session := range home.App().Initial.Sessions {
+		if session.ID == opened.ID {
+			t.Fatal("connection process remains after cancellation")
+		}
+	}
+	assertConnectionTerminalAbsentFromLedger(t, app, opened.ID)
+	t.Log("remove cancels the pending ssh prompt and removes its tile")
 }
 
 func TestSSHConnectionTerminalMayExitBeforeItsTileIsOpened(t *testing.T) {
@@ -252,7 +242,7 @@ func TestSSHConnectionTerminalMayExitBeforeItsTileIsOpened(t *testing.T) {
 			pair.SSH.Fail(pair.Destination, "Host key verification failed.")
 			t.Cleanup(func() { remote.Attn("daemon", "stop") })
 			home.Start()
-			app := enableOutposts(t, home)
+			app := home.App()
 			app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: pair.Destination})
 			row := outpostState(app, "outpost", protocol.OutpostStateRefused)
 			if success {

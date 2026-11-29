@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os/exec"
 	"syscall"
@@ -85,8 +86,8 @@ func (d *Daemon) retryOutpostCommand(msg *protocol.SpawnSessionMessage, policy i
 }
 
 func (d *Daemon) outpostCommandTarget(id string) (store.Machine, protocol.SessionID, bool, error) {
-	if !d.outpostsEnabled() {
-		return store.Machine{}, "", false, fmt.Errorf("outposts_enabled is off; turn Outposts on before connecting in a terminal")
+	if !d.enrollmentStatus().IsHome() {
+		return store.Machine{}, "", false, errors.New("this machine is an outpost; connect to an outpost in a terminal at its home")
 	}
 	rows, err := d.store.ListOutposts()
 	if err != nil {

@@ -171,8 +171,9 @@ func TestNotebookSyncKeepsBothMachinesFilesAndMovesAsideAnUnknownOutpost(t *test
 		t.Logf("%s create, edit and delete arrived; receiver kept edited content in notebook-trash", direction.prefix)
 	}
 
-	requireStdout(t, home.Attn("settings", "set", "outposts_enabled", "false"))
-	requireStdout(t, home.Attn("settings", "get", "notebook_sync_state"), "off")
+	mark := pair.App.EventCount()
+	pair.Disconnect()
+	outpostStateSince(pair.App, "outpost", protocol.OutpostStateLost, mark)
 	writeNotebookFile(t, home, "disabled-home.md", "home only")
 	writeFileAt(t, filepath.Join(copied, "disabled-outpost.md"), "outpost only")
 	requireStdout(t, outpost.Attn("enrollment", "leave"), "no longer enrolled")
@@ -185,7 +186,7 @@ func TestNotebookSyncKeepsBothMachinesFilesAndMovesAsideAnUnknownOutpost(t *test
 			t.Fatalf("disabled sync delivered %s: %v", check, err)
 		}
 	}
-	t.Log("Outposts off disconnected home; leave dropped outpost index and retained the copy; listener off reports sync off")
+	t.Log("leave while disconnected dropped the outpost's index and retained the copy; listener off reports sync off")
 }
 
 func TestOutpostSeedTransfersUseItsNotebookAndWaitForTheHome(t *testing.T) {
@@ -737,10 +738,13 @@ func TestNotebookConflictsAndMissingMarkerAreVisibleAfterReconnect(t *testing.T)
 	pair.Start()
 	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
 	copied := reportedCopy(t, outpost, plant(t, home, "Copy probe").ID)
-	requireStdout(t, home.Attn("settings", "set", "outposts_enabled", "false"))
+	mark := pair.App.EventCount()
+	pair.Disconnect()
+	outpostStateSince(pair.App, "outpost", protocol.OutpostStateLost, mark)
 	writeNotebookFile(t, home, "conflict.md", "home edit")
 	writeFileAt(t, filepath.Join(copied, "conflict.md"), "outpost edit")
-	requireStdout(t, home.Attn("settings", "set", "outposts_enabled", "true"))
+	pair.Reconnect()
+	defer home.FireTimers(bridge.RetryTimer)()
 	testworld.Await(pair.App, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
 		for _, row := range m.Outposts {
 			if row.ID == pair.Host && row.Notebook != nil && protocol.Deref(row.Notebook.Conflicts) == 1 {

@@ -59,7 +59,7 @@ func TestTerminalRunWaitsForTheFirstPromptAfterReload(t *testing.T) {
 				}
 				address := bridgeAddress(t)
 				agent.Route(address, machine)
-				app = enableOutposts(t, home)
+				app = home.App()
 				app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: address})
 				host = outpostState(app, "outpost", protocol.OutpostStateConnected).ID
 			} else {

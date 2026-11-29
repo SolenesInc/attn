@@ -1,10 +1,8 @@
 # Remote home
 
-Moving the home is experimental. The home is the machine whose daemon owns your
-sessions, the Garden, the queue and the settings. A move gives that role to an
-outpost that is connected to the home now, and makes the old home an outpost of
-the new one. Turn on `remote_home_enabled` at the home first
-(**Settings → Experimental**, or `attn settings set remote_home_enabled true`).
+The home is the machine whose daemon owns your sessions, the Garden, the queue
+and the settings. A move gives that role to an outpost that is connected to the
+home now, and makes the old home an outpost of the new one.
 
 The machine you move to must already run Attn as an outpost of this home. See
 [Using outposts](using-outposts.md) to add one.

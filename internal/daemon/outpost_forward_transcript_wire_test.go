@@ -22,7 +22,6 @@ func TestOutpostForwardFrozenTranscript(t *testing.T) {
 	startFarOutpost(t, w, func(conn *bridge.Conn) { connected <- conn })
 	t.Cleanup(w.stop)
 	app := w.App()
-	setSetting(t, app, "outposts_enabled", "true")
 	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: outpostAddress.String()})
 	testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
 		return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected

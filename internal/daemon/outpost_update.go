@@ -31,8 +31,8 @@ func (d *Daemon) handleUpdateOutpost(client *wsClient, id string) {
 	r := &d.outposts
 	r.actions.Lock()
 	defer r.actions.Unlock()
-	if !d.outpostsEnabled() {
-		d.sendCommandError(client, protocol.CmdUpdateOutpost, "outposts_enabled is off")
+	if !d.enrollmentStatus().IsHome() {
+		d.sendCommandError(client, protocol.CmdUpdateOutpost, "this machine is an outpost; update an outpost at its home")
 		return
 	}
 	row, err := d.machineByID(id)

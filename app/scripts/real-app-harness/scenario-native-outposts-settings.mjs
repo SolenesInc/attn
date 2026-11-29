@@ -22,7 +22,7 @@ const instance = currentHarnessInstance();
 if (!instance) throw new Error('Outposts settings verification requires a named instance');
 const runner = createScenarioRunner(options, {
   scenarioId: 'NATIVE-OUTPOSTS-SETTINGS', tier: 'local', prefix: 'native-outposts-settings', allowRealAgents: false,
-  metadata: { focus: 'In the native app: opt in and add an outpost, answer ssh in a connection terminal, a remote shell, its split and a remote agent, stalled, unreachable and connecting tiles with refused typing that is never replayed, offline queue, Home and palette, and Re-pair and Remove' },
+  metadata: { focus: 'In the native app: add an outpost, answer ssh in a connection terminal, a remote shell, its split and a remote agent, stalled, unreachable and connecting tiles with refused typing that is never replayed, offline queue, Home and palette, and Re-pair and Remove' },
 });
 const root = fs.mkdtempSync(path.join(os.platform() === 'darwin' ? '/private/tmp' : os.tmpdir(), 'attn-bridge-'));
 const ssh = await outpostSsh(root);
@@ -54,15 +54,11 @@ async function choose(id = studioId, details = false) {
 
 async function removeScenarioOutposts() {
   const rows = observer.outposts.filter((item) => ['Studio', 'Studio alias'].includes(item.name) && item.destination.startsWith('scenario-outpost'));
-  if (rows.length === 0) return;
-  const previous = observer.getSetting('outposts_enabled');
-  await run(binary, ['settings', 'set', 'outposts_enabled', 'true']);
   for (const item of rows) {
     const removed = receive((list) => list.every((entry) => entry.id !== item.id));
     observer.send({ cmd: 'remove_outpost', id: item.id });
     await removed;
   }
-  await run(binary, ['settings', 'set', 'outposts_enabled', previous]);
 }
 async function port() {
   const server = net.createServer();
@@ -183,7 +179,7 @@ try {
   await driver.setWindowBounds({ x: 0, y: 0, width: 1900, height: 1000 });
   await removeScenarioOutposts();
   runner.registerCleanup('remove_scenario_outposts', removeScenarioOutposts);
-  for (const [key, value] of [['outposts_enabled', 'false'], ['queue_mode_enabled', 'false'], ['auto_settle_enabled', 'false']]) {
+  for (const [key, value] of [['queue_mode_enabled', 'false'], ['auto_settle_enabled', 'false']]) {
     const previous = observer.getSetting(key);
     runner.registerCleanup(`restore_${key}`, () => run(binary, ['settings', 'set', key, previous]));
     await run(binary, ['settings', 'set', key, value]);
@@ -206,13 +202,7 @@ try {
   let caller, callerEnv, remote, split, agent;
   const cli = async (...args) => (await run(binary, args, callerEnv)).stdout;
 
-  await runner.step('keyboard_opt_in_and_add', async () => {
-    await driver.pressKey(OPEN_SETTINGS);
-    await driver.waitFor({ key: 'settings.nav-off.machines' });
-    await driver.click({ key: 'settings.nav.experimental' });
-    await driver.click({ key: 'settings.feature.outposts_enabled' });
-    await driver.waitFor({ key: 'settings.nav-off.machines' }, { gone: true });
-    await shot('00-experimental');
+  await runner.step('keyboard_add', async () => {
     await openOutposts();
     const refused = receive((rows) => rows.some((item) => item.name === 'Studio' && item.state === 'refused' && item.connectable));
     await add('Studio', address);
@@ -490,9 +480,6 @@ try {
     await empty;
     for (const tile of [remote, split, agent]) created.splice(created.indexOf(tile.session), 1);
     await driver.waitFor(row(''), { gone: true });
-    await driver.click({ key: 'settings.nav.experimental' });
-    await driver.click({ key: 'settings.feature.outposts_enabled' });
-    await driver.waitFor({ key: 'settings.nav-off.machines' });
     await closeSettings();
   });
   console.log(JSON.stringify(await runner.finishSuccess(), null, 2));

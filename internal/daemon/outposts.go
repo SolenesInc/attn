@@ -18,7 +18,6 @@ import (
 	"github.com/victorarias/attn/internal/outpostssh"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/store"
 )
@@ -65,10 +64,6 @@ type outpostsRuntime struct {
 	arrivals map[string]chan reverseArrival
 }
 
-func (d *Daemon) outpostsEnabled() bool {
-	return d.enrollmentStatus().IsHome() && d.on(setting.OutpostsEnabled)
-}
-
 func (d *Daemon) configureOutposts() {
 	r := &d.outposts
 	r.actions.Lock()
@@ -98,15 +93,15 @@ func (d *Daemon) configureOutposts() {
 		return
 	}
 	d.configureNotebookSync()
-	enabled := d.outpostsEnabled()
-	if !enabled {
+	home := d.enrollmentStatus().IsHome()
+	if !home {
 		for _, row := range rows {
 			d.closeOutpostCommand(row.ID)
 		}
 	}
 	d.coalesceSnapshots(func() {
 		for _, row := range rows {
-			if enabled {
+			if home {
 				d.startOutpostDial(row)
 			} else if row.Reverse() {
 				d.forgetReverseArrivals(row.ID)

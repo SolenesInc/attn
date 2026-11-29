@@ -147,7 +147,6 @@ func newMovingPair(t *testing.T) *movingPair {
 	healthyMachine(t, home)
 	healthyMachine(t, outpost)
 	pair.Start()
-	requireStdout(t, home.Attn("settings", "set", "remote_home_enabled", "true"))
 	m := &movingPair{OutpostPair: pair, t: t, shellH: fakeagent.Harness(protocol.SessionAgentShell)}
 	m.onHome = home.Spawn(pair.App, m.shellH, home.Path("shell"))
 	m.onOut = home.Spawn(pair.App, m.shellH, outpost.Path("shell"), func(msg *protocol.SpawnSessionMessage) { msg.Host = &pair.Host })
@@ -349,7 +348,6 @@ func TestHomeMoveBackKeepsTheClosedSessionsOfTheMachineItReturnsTo(t *testing.T)
 	healthyMachine(t, home)
 	healthyMachine(t, outpost)
 	pair.Start()
-	requireStdout(t, home.Attn("settings", "set", "remote_home_enabled", "true"))
 	homeMachine := role(t, home).MachineID
 	id := string(home.Spawn(pair.App, fakeagent.Claude, home.Path("work")))
 	run := home.Launched(id)
@@ -418,7 +416,6 @@ func TestHomeMoveRollbackKeepsOneHomeAtATime(t *testing.T) {
 	healthyMachine(t, home)
 	healthyMachine(t, outpost)
 	pair.Start()
-	requireStdout(t, home.Attn("settings", "set", "remote_home_enabled", "true"))
 	setPhoneAccess(t, pair.App, true)
 	testworld.Await(pair.App, protocol.EventPhonesUpdated, linkConnected)
 	awaitMachineNotebook(t, pair.App, pair.Host, protocol.OutpostNotebookStateInSync)
@@ -462,7 +459,6 @@ func TestARolledBackHomeShowsItsWaitAndASecondRollbackEndsIt(t *testing.T) {
 	healthyMachine(t, home)
 	healthyMachine(t, outpost)
 	pair.Start()
-	requireStdout(t, home.Attn("settings", "set", "remote_home_enabled", "true"))
 	setPhoneAccess(t, pair.App, true)
 	testworld.Await(pair.App, protocol.EventPhonesUpdated, linkConnected)
 	awaitMachineNotebook(t, pair.App, pair.Host, protocol.OutpostNotebookStateInSync)
@@ -558,7 +554,6 @@ func TestHomeMoveTakesTheWholeHomeAlong(t *testing.T) {
 	pair.Start()
 	app := pair.App
 	thirdID := pair.Enroll("third", "third", third)
-	requireStdout(t, home.Attn("settings", "set", "remote_home_enabled", "true"))
 	requireStdout(t, home.Attn("settings", "set", "analytics.enabled", "true"), "true")
 	homeMachine := role(t, home).MachineID
 
@@ -869,7 +864,6 @@ func newNotebookPathsHome(t *testing.T) *notebookPathsHome {
 	healthyMachine(t, home)
 	healthyMachine(t, outpost)
 	pair.Start()
-	requireStdout(t, home.Attn("settings", "set", "remote_home_enabled", "true"))
 	setPhoneAccess(t, pair.App, true)
 	testworld.Await(pair.App, protocol.EventPhonesUpdated, linkConnected)
 
@@ -1002,7 +996,6 @@ func TestHomeMovePreflightRefusesNamingTheCause(t *testing.T) {
 	streamOpen := home.PauseAt(pausepoint.NotebookStreamOpen)
 	third.Start()
 	pair.Start()
-	requireStdout(t, home.Attn("settings", "set", "remote_home_enabled", "true"))
 	thirdID := pair.Enroll("third", "third", third)
 	check := func() protocol.HomeMove {
 		return homeMoveJSON(t, home, "move", "outpost", "--via", "oldhome", "--check")
@@ -1065,7 +1058,6 @@ func TestAFailedChecksFixIsTypedInAShellOnTheTargetThatTheCheckHoldsUntilItPasse
 	healthyMachine(t, home)
 	healthyMachine(t, outpost)
 	pair.Start()
-	requireStdout(t, home.Attn("settings", "set", "remote_home_enabled", "true"))
 	awaitMachineNotebook(t, pair.App, pair.Host, protocol.OutpostNotebookStateInSync)
 	loginctl := filepath.Join(outpost.Dir, "machine-bin", "loginctl")
 	setLinger := func(answer string) {
@@ -1137,7 +1129,6 @@ func TestAFailedChecksFixIsTypedInAShellOnTheTargetThatTheCheckHoldsUntilItPasse
 	spare.Vars = append(spare.Vars, "SHELL=/bin/bash")
 	pair.SSH.Use(spare.World)
 	spare.Start()
-	requireStdout(t, spare.Attn("settings", "set", "remote_home_enabled", "true"), "true")
 	mark := pair.App.EventCount()
 	requireStdout(t, spare.Attn("enrollment", "join", "--name", "spare", "oldhome"), "dial:       oldhome (bridged)")
 	spareHost := outpostStateSince(pair.App, "spare", protocol.OutpostStateConnected, mark).ID
@@ -1209,7 +1200,6 @@ func newCrashingPair(t *testing.T, homeCrash, targetCrash string) *movingPair {
 	startWith(outpost, targetCrash)
 	startWith(home, homeCrash)
 	pair.Connect()
-	requireStdout(t, home.Attn("settings", "set", "remote_home_enabled", "true"))
 	m := &movingPair{OutpostPair: pair, t: t, shellH: fakeagent.Harness(protocol.SessionAgentShell)}
 	m.onHome = home.Spawn(pair.App, m.shellH, home.Path("shell"))
 	m.onOut = home.Spawn(pair.App, m.shellH, outpost.Path("shell"), func(msg *protocol.SpawnSessionMessage) { msg.Host = &pair.Host })
@@ -1532,7 +1522,6 @@ func TestHomeMoveToAMachineThatDialsTheHome(t *testing.T) {
 		third := testworld.NewStack(t)
 		w.ssh.Use(third.World)
 		third.Start()
-		requireStdout(t, third.Attn("settings", "set", "remote_home_enabled", "true"), "true")
 		requireStdout(t, third.Attn("enrollment", "join", "--name", "third", "home"), "dial:       home (bridged)")
 		thirdMachine := role(t, third).MachineID
 		awaitMachineNotebook(t, w.app, thirdMachine, protocol.OutpostNotebookStateInSync)
@@ -1607,7 +1596,6 @@ func TestTheNewHomesUnitStartsItAloneAndItsAutomationsRun(t *testing.T) {
 	healthyMachine(t, outpost)
 	outpost.Vars = append(outpost.Vars, "DISPLAY=:42", "XAUTHORITY="+outpost.Path("login.Xauthority"))
 	pair.Start()
-	requireStdout(t, home.Attn("settings", "set", "remote_home_enabled", "true"))
 	spec := outpost.Path("check.yaml")
 	work := outpost.Path("work")
 	if err := os.MkdirAll(work, 0o755); err != nil {
@@ -1701,7 +1689,6 @@ func TestTheNewHomeRunsUnderItsUnitWhateverStartsFirst(t *testing.T) {
 		third := testworld.NewStack(t)
 		w.ssh.Use(third.World)
 		third.Start()
-		requireStdout(t, third.Attn("settings", "set", "remote_home_enabled", "true"), "true")
 		requireStdout(t, third.Attn("enrollment", "join", "--name", "third", "home"), "dial:       home (bridged)")
 		thirdMachine := role(t, third).MachineID
 		laptop := w.join().ID

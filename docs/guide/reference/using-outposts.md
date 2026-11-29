@@ -1,6 +1,6 @@
 # Using outposts
 
-Outposts are experimental. An outpost is another computer running Attn, such as
+An outpost is another computer running Attn, such as
 a Linux machine or a cloud VM, connected to your home: the home connects to it
 over ssh, or it dials the home. Your home is the Attn
 on the Mac where you use the app, until you move the home to an outpost, as
@@ -36,7 +36,7 @@ To add an outpost:
 
 1. Run `ssh <destination>` in your terminal and answer any authentication or
    host-key prompts. Attn's background commands never prompt.
-2. On the home, open **Settings → Machines** and turn on **Outposts**.
+2. On the home, open **Settings → Machines**.
 3. Under **Add a machine**, enter the **ssh destination** and click **Add**. Name is optional and defaults to the destination. The name `home`
    is reserved, and Attn refuses a name that another machine already has,
    ignoring case.
@@ -53,10 +53,7 @@ identity, and the outpost accepts only that home until you release it.
 ## Join a home from the outpost
 
 A machine that the home can't reach with ssh, such as a laptop behind NAT or
-often asleep, can join the home by dialing it. Turn on the experimental setting
-`remote_home_enabled` (**Settings → Experimental**, or
-`attn settings set remote_home_enabled true`) on both machines, and turn on
-**Outposts** at the home.
+often asleep, can join the home by dialing it.
 
 1. Install attn on the machine yourself. The home never installs or updates it.
    The home's `attn` must be in its install folder or on the `PATH` of a
@@ -72,8 +69,8 @@ short host name, or under the name you pass with `--name`, and shows it as lost
 while it isn't dialing. The machine dials while its daemon runs. After a failed dial it waits longer each time, up to 30 seconds,
 and it dials at once when it wakes from sleep. `attn enrollment status` on the
 machine shows the dial as `dialing`, `bridged` or `refused`, with the last
-error. The home refuses a dial while `remote_home_enabled` or Outposts is off
-there, while it already has the machine as an outpost it dials, after you
+error. The home refuses a dial while it is itself an outpost of another home,
+while it already has the machine as an outpost it dials, after you
 removed the machine, and when the machine's name is `home` or one another of
 its machines has, ignoring case. A machine on the same computer as the home has
 the home's host name, so join it with `--name`.
@@ -185,9 +182,7 @@ machine answers while the home is unreachable.
 Home settings, such as model defaults and automatic settlement, apply on every
 outpost. Each outpost keeps a read-only copy and reads it locally, including
 while the home is unreachable. `attn settings set` on an outpost changes a home
-setting at the home, except `outposts_enabled`, which you change at the home
-because the outpost reaches the home over that bridge. The copy updates when the
-bridge delivers the change.
+setting at the home. The copy updates when the bridge delivers the change.
 `attn settings list` marks the outpost's home settings `set at the home`.
 Profile settings, such as a profile's Notebook folder `notebook.root`, live
 only at the home. On an outpost, `attn settings get notebook.root` refuses and
@@ -500,9 +495,8 @@ and `.DS_Store` do not sync. Other dotfiles remain content. Attn writes its
 marker under `.attn` and adds no `.stfolder` or `.stignore`. If the marker or root
 is removed later, sync stops with an error instead of spreading deletions.
 
-The sync engine runs at the home while Outposts is on and a paired outpost remains.
-On an outpost it runs while enrolled, including while disconnected. Turning the
-home switch off stops the home's engine and keeps the home's index. Removing an
+The sync engine runs at the home while a paired outpost remains.
+On an outpost it runs while enrolled, including while disconnected. Removing an
 outpost drops that device from the home. `attn enrollment leave` stops the
 outpost's engine and drops the outpost's index, and keeps the files of each
 copy. At the next pairing, Attn treats each copy as a first sync again. On the
@@ -525,8 +519,8 @@ hidden in a local shell. `ssh_only = true` does not detect `ATTN_HOST`.
 
 ## Work while an outpost is offline
 
-A terminal is offline when its outpost's connection is lost or refused, or when
-Outposts is off. Each offline terminal stays in place. Its state dot becomes
+A terminal is offline when its outpost's connection is lost or refused. Each
+offline terminal stays in place. Its state dot becomes
 hollow and crossed, and its sidebar and home screen rows have a faint red tint.
 A strip over the terminal shows "<name> unreachable · typing is not sent" without
 changing the terminal's size. Attn does not send typing or resizes, and refuses
@@ -545,7 +539,7 @@ at a safe prompt, with the usual protection for a recently typed draft.
 
 While the home is connecting to an outpost, each tile shows
 "Connecting to <name> · typing is not sent". The tiles show this message after the home
-starts, when you turn Outposts on, and when you add or re-pair an outpost. The
+starts, and when you add or re-pair an outpost. The
 terminal's sidebar, queue and home screen rows keep their usual appearance.
 
 A stalled outpost's tiles show "<name> not responding". The connection stays open and still sends typing, without waiting for earlier keys to be answered. If the connection ends before a key's answer arrives, Attn cannot tell whether that key ran, and the tile does not flash for it. Attn may have handed that key to the bridge, so the key can still reach the outpost when the outpost comes back. Look at the shell before you retype.
@@ -613,6 +607,3 @@ its next dial, which may be when it wakes, the home refuses it, and it leaves
 the home, stops those shells and becomes its own home again. To end that
 sooner, run `attn enrollment leave` on the machine. Run there first, `leave`
 stops the dialing, and the row stays at the home as lost until you remove it.
-
-Turning Outposts off disconnects every outpost and keeps the list for next
-time. Their terminals show offline until you turn Outposts on again.

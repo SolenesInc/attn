@@ -60,7 +60,6 @@ func TestAReviewDocumentReachesItsTileWithTheStopsRowsAndFollowsTheirFiles(t *te
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
-		setSetting(t, app, "code_review_enabled", "true")
 		repo := reviewRepo(t)
 		document := w.Path("reviews", "calc.md")
 
@@ -114,7 +113,6 @@ func TestAReviewDocumentsProblemsReachWhoeverOpensOrChecksIt(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "code_review_enabled", "true")
 	repo := reviewRepo(t)
 	document := w.Path("reviews", "calc.md")
 	if _, err := cli.ReviewStart(document, repo, "HEAD"); err != nil {
@@ -160,7 +158,6 @@ func requestReviewSearch(app *testworld.Peer, document, query string) protocol.R
 func TestTheFileViewReadsAWholeFileOfTheReviewAndSearchFindsItsFilesAndLines(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
-	setSetting(t, app, "code_review_enabled", "true")
 	repo := reviewRepo(t)
 	if err := os.WriteFile(filepath.Join(repo, "notes.txt"), []byte("the sum of two\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -253,7 +250,6 @@ func TestSearchFindsLinesWithAGitThatPredatesGrepMaxCount(t *testing.T) {
 
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
-	setSetting(t, app, "code_review_enabled", "true")
 	repo := reviewRepo(t)
 	if err := os.WriteFile(filepath.Join(repo, "crowded.txt"), []byte(strings.Repeat("crowd\n", review.MaxSearchHitsInFile+5)), 0o644); err != nil {
 		t.Fatal(err)
@@ -277,7 +273,6 @@ func TestTheFileViewFollowsARenameTheReviewSnapshotHoldsLikeItsStop(t *testing.T
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
-		setSetting(t, app, "code_review_enabled", "true")
 		repo := newRepo(t, "calc")
 		commitFile(t, repo, "calc.go", reviewedFileAtBase)
 		runGit(t, repo, "mv", "calc.go", "math.go")
@@ -313,56 +308,4 @@ func TestTheFileViewFollowsARenameTheReviewSnapshotHoldsLikeItsStop(t *testing.T
 			t.Errorf("the file view shows %q for the stop's lines, the stop shows %q; want the same rows", rows[2:], stopRows)
 		}
 	})
-}
-
-func TestWithCodeReviewOffAReviewDocumentIsPlainMarkdownAndReviewRefuses(t *testing.T) {
-	w := newWorld(t)
-	app, cli := w.App(), w.Client()
-	placeSessions(t, w, app, cli, "s1")
-	repo := reviewRepo(t)
-	document := w.Path("reviews", "calc.md")
-	if err := os.MkdirAll(filepath.Dir(document), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	body := "---\nattn: review\nframe: brief\nrepository: " + repo + "\nhead: HEAD\n---\n# Add\n\n### calc.go:3-40\n"
-	if err := os.WriteFile(document, []byte(body), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	for name, refused := range map[string]func() error{
-		"review start": func() error { _, err := cli.ReviewStart(document, repo, "HEAD"); return err },
-		"review check": func() error { _, err := cli.ReviewCheck(document); return err },
-		"nav status":   func() error { _, err := cli.CodeNavStatus(repo); return err },
-		"nav check":    func() error { _, err := cli.CodeNavCheck(repo, "calc.go", 3); return err },
-		"nav link":     func() error { _, err := cli.CodeNavLink("/bin/sh"); return err },
-		"nav unlink":   func() error { return cli.CodeNavUnlink("sh") },
-		"nav set": func() error {
-			_, err := cli.CodeNavDefine(repo, "zig", `{"command":["zls"],"extensions":[".zig"]}`)
-			return err
-		},
-	} {
-		if err := refused(); err == nil || !strings.Contains(err.Error(), "code_review_enabled") {
-			t.Errorf("%s with code review off answered %v, want a refusal naming code_review_enabled", name, err)
-		}
-	}
-	if file := requestReviewFile(app, document, "calc.go"); file.Success || !strings.Contains(protocol.Deref(file.Error), "code_review_enabled") {
-		t.Errorf("review_file with code review off answered %+v, want a refusal naming code_review_enabled", file)
-	}
-	if search := requestReviewSearch(app, document, "sum"); search.Success || !strings.Contains(protocol.Deref(search.Error), "code_review_enabled") {
-		t.Errorf("review_search with code review off answered %+v, want a refusal naming code_review_enabled", search)
-	}
-	if nav := requestCodeNav(app, document, "calc.go", 3, 5, "definition"); nav.Success || !strings.Contains(protocol.Deref(nav.Error), "code_review_enabled") {
-		t.Errorf("code_nav with code review off answered %+v, want a refusal naming code_review_enabled", nav)
-	}
-	if setup := requestCodeNavSetup(app, protocol.CodeNavSetupMessage{DesktopID: "desktop_1", Document: document, Repository: repo, Language: "go", File: "calc.go", State: "missing"}); setup.Success || !strings.Contains(protocol.Deref(setup.Error), "code_review_enabled") {
-		t.Errorf("code_nav_setup with code review off answered %+v, want a refusal naming code_review_enabled", setup)
-	}
-	problems, err := cli.OpenMarkdown(document, "s1")
-	if err != nil || len(problems) != 0 {
-		t.Fatalf("opening the document answered problems %+v, error %v; want it opened with none", problems, err)
-	}
-	tile := awaitDocumentContent(app, document)
-	if protocol.Deref(tile.Content) != body || tile.Review != nil {
-		t.Errorf("the tile got content %q and review %+v, want the document as written and no review", protocol.Deref(tile.Content), tile.Review)
-	}
 }

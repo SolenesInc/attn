@@ -1084,7 +1084,7 @@ fn the_overview_hold_and_vim_keys_switches_are_off_until_set_and_save_both_ways(
 
 #[test]
 fn experimental_lists_each_feature_by_group_with_how_many_are_on_and_its_switch_saves_both_ways() {
-    let (daemon, _) = accepting(&[("outposts_enabled", "true")]);
+    let (daemon, _) = accepting(&[("sigma_enabled", "true")]);
     let mut world = World::start(daemon);
     open(&mut world);
     click(&mut world, "settings.nav.experimental");
@@ -1100,7 +1100,7 @@ fn experimental_lists_each_feature_by_group_with_how_many_are_on_and_its_switch_
         })
         .filter_map(|n| n.name)
         .collect();
-    assert!(groups.contains(&"Connections, 1 of 3 on".to_owned()));
+    assert!(groups.contains(&"Agents, 1 of 3 on".to_owned()));
     assert!(
         world
             .screen()
@@ -1160,35 +1160,10 @@ fn experimental_lists_each_feature_by_group_with_how_many_are_on_and_its_switch_
 }
 
 #[test]
-fn a_feature_page_carries_its_switch_and_is_dimmed_while_the_feature_is_off() {
+fn the_phones_page_says_what_turning_phone_access_off_does() {
     let (daemon, _) = accepting(&[]);
     let mut world = World::start(daemon);
     open(&mut world);
-    assert!(
-        world
-            .screen()
-            .find(Target::key("settings.nav-off.machines"))
-            .is_some()
-    );
-
-    click(&mut world, "settings.nav.machines");
-    let switch = world
-        .screen()
-        .get(Target::key("settings.feature.outposts_enabled"));
-    assert!(!switch.is("checked"));
-
-    click(&mut world, "settings.feature.outposts_enabled");
-    assert_eq!(
-        writes(&world),
-        [("outposts_enabled".to_owned(), "true".to_owned())]
-    );
-    assert!(
-        world
-            .screen()
-            .find(Target::key("settings.nav-off.machines"))
-            .is_none()
-    );
-
     click(&mut world, "settings.nav.phones");
     assert_eq!(
         named(&world, "settings.feature-note.phone_access_enabled").as_deref(),

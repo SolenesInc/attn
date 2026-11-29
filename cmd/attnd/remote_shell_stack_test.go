@@ -144,7 +144,7 @@ func TestRemoteShellSurvivesBridgeLossAndDaemonRestarts(t *testing.T) {
 	}
 	address := bridgeAddress(t)
 	a.Route(address, remote)
-	app := enableOutposts(t, home)
+	app := home.App()
 	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: address})
 	host := outpostState(app, "outpost", protocol.OutpostStateConnected).ID
 	caller := home.Spawn(app, fakeagent.Claude, home.Path("caller"))
@@ -303,7 +303,7 @@ func TestRemovingAnOutpostClosesItsTerminals(t *testing.T) {
 			}
 			address := bridgeAddress(t)
 			a.Route(address, remote)
-			app := enableOutposts(t, home)
+			app := home.App()
 			app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: address})
 			host := outpostState(app, "outpost", protocol.OutpostStateConnected).ID
 			id := home.Spawn(app, fakeagent.Harness(protocol.SessionAgentShell), remote.Path("shell"), func(m *protocol.SpawnSessionMessage) { m.Host = protocol.Ptr(host) })
@@ -378,7 +378,7 @@ func TestRemoteWaitLetsInputFinishTheShell(t *testing.T) {
 	}
 	address := bridgeAddress(t)
 	a.Route(address, remote)
-	app := enableOutposts(t, home)
+	app := home.App()
 	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: address})
 	host := outpostState(app, "outpost", protocol.OutpostStateConnected).ID
 	caller := home.Spawn(app, fakeagent.Claude, home.Path("agent"))
@@ -420,7 +420,7 @@ func TestReconnectDeliversACloseCommittedWhileTheBridgeBreaks(t *testing.T) {
 	}
 	address := bridgeAddress(t)
 	a.Route(address, remote)
-	app := enableOutposts(t, home)
+	app := home.App()
 	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: address})
 	host := outpostState(app, "outpost", protocol.OutpostStateConnected).ID
 	id := home.Spawn(app, fakeagent.Harness(protocol.SessionAgentShell), remote.Path("shell"), func(m *protocol.SpawnSessionMessage) { m.Host = &host })
@@ -477,7 +477,7 @@ func TestRemoteInputKeepsItsBytesAndProbesWithoutBlockingALocalTile(t *testing.T
 	}
 	address := bridgeAddress(t)
 	a.Route(address, remote)
-	app := enableOutposts(t, home)
+	app := home.App()
 	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: address})
 	host := outpostState(app, "outpost", protocol.OutpostStateConnected).ID
 	id := home.Spawn(app, fakeagent.Harness(protocol.SessionAgentShell), remote.Path("shell"), func(m *protocol.SpawnSessionMessage) { m.Host = &host })
@@ -550,7 +550,7 @@ func TestRemoteTileActionsDoNotBlockALocalTile(t *testing.T) {
 			}
 			address := bridgeAddress(t)
 			a.Route(address, remote)
-			app := enableOutposts(t, home)
+			app := home.App()
 			app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: address})
 			host := outpostState(app, "outpost", protocol.OutpostStateConnected).ID
 			spawned, desktop, tile := home.RequestSpawn(app, fakeagent.Harness(protocol.SessionAgentShell), remote.Path("shell"), func(m *protocol.SpawnSessionMessage) { m.Host = &host })
@@ -624,7 +624,7 @@ func TestRemoteReloadDoesNotSendQueuedInputToTheReplacementShell(t *testing.T) {
 	}
 	address := bridgeAddress(t)
 	a.Route(address, remote)
-	app := enableOutposts(t, home)
+	app := home.App()
 	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: address})
 	host := outpostState(app, "outpost", protocol.OutpostStateConnected).ID
 	id := home.Spawn(app, fakeagent.Harness(protocol.SessionAgentShell), remote.Path("shell"), func(m *protocol.SpawnSessionMessage) { m.Host = &host })

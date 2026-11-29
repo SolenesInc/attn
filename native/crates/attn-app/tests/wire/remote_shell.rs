@@ -81,12 +81,12 @@ fn solo(desktop: &str, slot: i64, session: &str, runtime: &str) -> Desktop {
 
 /// The remote shell `remote` on desktop d1, with terminal r1, and the local shells beside it
 /// on desktops of their own: `local` with terminal r2, then `other` with r3.
-fn start(outposts: Vec<OutpostInfo>, enabled: bool) -> World {
-    start_as(outposts, enabled, "idle")
+fn start(outposts: Vec<OutpostInfo>) -> World {
+    start_as(outposts, "idle")
 }
 
 /// As `start`, with the remote shell in `remote_state`.
-fn start_as(outposts: Vec<OutpostInfo>, enabled: bool, remote_state: &str) -> World {
+fn start_as(outposts: Vec<OutpostInfo>, remote_state: &str) -> World {
     let desktops = vec![
         solo("d1", 1, "remote", "r1"),
         solo("d2", 2, "local", "r2"),
@@ -106,7 +106,6 @@ fn start_as(outposts: Vec<OutpostInfo>, enabled: bool, remote_state: &str) -> Wo
         ]),
         desktops: Some(desktops),
         outposts: Some(outposts),
-        settings: Some([("outposts_enabled".to_owned(), enabled.to_string())].into()),
         ..InitialStateMessage::new()
     });
     daemon.on("desktop_set_current", move |r| {
@@ -230,7 +229,7 @@ fn screen_text(world: &mut World, runtime: &str) -> String {
 fn an_unreachable_outposts_shell_keeps_its_screen_is_marked_offline_and_refuses_typing_close_split_and_reload()
  {
     for state in ["lost", "refused"] {
-        let mut world = start(vec![connected()], true);
+        let mut world = start(vec![connected()]);
         world.open_desktop();
         output(&mut world, "r1", 1, b"last remote screen");
 
@@ -310,42 +309,8 @@ fn an_unreachable_outposts_shell_keeps_its_screen_is_marked_offline_and_refuses_
 }
 
 #[test]
-fn an_unreachable_shell_reads_offline_on_home_and_says_its_screen_is_on_the_outpost_while_outposts_is_off()
- {
-    let mut world = start(vec![lost()], false);
-    assert_eq!(
-        name_of(&world, "home.session.remote.state").as_deref(),
-        Some("offline")
-    );
-    assert_ne!(
-        name_of(&world, "home.session.local.state").as_deref(),
-        Some("offline")
-    );
-
-    world.open_desktop();
-    assert_eq!(
-        name_of(&world, "tile.t-remote.host").as_deref(),
-        Some("studio")
-    );
-    assert_eq!(
-        strip(&world).as_deref(),
-        Some("studio unreachable · typing is not sent The screen is on studio.")
-    );
-    world.gesture(|app| app.type_text("x"));
-    assert!(flash(&world).is_some());
-    press(&mut world, &Action::SessionClose);
-    assert!(attaches(&world).is_empty(), "nothing attaches to it");
-    assert!(sent_input(&world).is_empty());
-    assert!(world.daemon.sent_of("desktop_close_tile").is_empty());
-    assert_eq!(
-        notice(&world).as_deref(),
-        Some("studio is unreachable; this needs it now")
-    );
-}
-
-#[test]
 fn a_shell_whose_host_has_no_outpost_row_is_unreachable() {
-    let mut world = start(vec![], true);
+    let mut world = start(vec![]);
     world.open_desktop();
 
     assert_eq!(
@@ -360,7 +325,7 @@ fn a_shell_whose_host_has_no_outpost_row_is_unreachable() {
 
 #[test]
 fn a_stalled_shell_says_it_is_not_responding_still_takes_typing_and_clears_on_recovery() {
-    let mut world = start(vec![stalled()], true);
+    let mut world = start(vec![stalled()]);
     world.open_desktop();
 
     assert_ne!(
@@ -386,7 +351,7 @@ fn a_stalled_shell_says_it_is_not_responding_still_takes_typing_and_clears_on_re
 
 #[test]
 fn a_connecting_shell_says_typing_is_not_sent_and_attaches_once_reachable() {
-    let mut world = start(vec![connecting()], true);
+    let mut world = start(vec![connecting()]);
     world.open_desktop();
 
     assert_ne!(
@@ -437,7 +402,7 @@ fn a_connecting_shell_says_typing_is_not_sent_and_attaches_once_reachable() {
 
 #[test]
 fn a_shell_drawn_unreachable_says_its_screen_is_on_the_outpost_and_attaches_on_recovery() {
-    let mut world = start(vec![lost()], true);
+    let mut world = start(vec![lost()]);
     world.open_desktop();
 
     assert!(attaches(&world).is_empty());
@@ -460,7 +425,7 @@ fn a_shell_drawn_unreachable_says_its_screen_is_on_the_outpost_and_attaches_on_r
 
 #[test]
 fn a_shell_drawn_while_connecting_that_turns_unreachable_says_its_screen_is_on_the_outpost() {
-    let mut world = start(vec![connecting()], true);
+    let mut world = start(vec![connecting()]);
     world.open_desktop();
 
     outposts(&mut world, vec![lost()]);
@@ -473,7 +438,7 @@ fn a_shell_drawn_while_connecting_that_turns_unreachable_says_its_screen_is_on_t
 
 #[test]
 fn an_unreachable_shell_neither_flashes_nor_sends_the_wheel() {
-    let mut world = start(vec![connected()], true);
+    let mut world = start(vec![connected()]);
     world.open_desktop();
     output(&mut world, "r1", 1, b"\x1b[?1000h\x1b[?1006h");
     outposts(&mut world, vec![lost()]);
@@ -486,7 +451,7 @@ fn an_unreachable_shell_neither_flashes_nor_sends_the_wheel() {
 
 #[test]
 fn a_stalled_bridge_that_turns_lost_keeps_the_refused_count_and_sends_the_wheel_once_back() {
-    let mut world = start(vec![stalled()], true);
+    let mut world = start(vec![stalled()]);
     world.open_desktop();
     world.gesture(|app| app.type_text("ls"));
     let typed = sent_input(&world).len();
@@ -520,7 +485,7 @@ fn a_stalled_bridge_that_turns_lost_keeps_the_refused_count_and_sends_the_wheel_
 
 #[test]
 fn the_count_of_keys_not_sent_waits_while_its_tile_is_on_another_desktop() {
-    let mut world = start(vec![stalled()], true);
+    let mut world = start(vec![stalled()]);
     world.open_desktop();
     world.gesture(|app| app.type_text("x"));
     refuse(&mut world, "pty_input");
@@ -540,7 +505,7 @@ fn the_count_of_keys_not_sent_waits_while_its_tile_is_on_another_desktop() {
 
 #[test]
 fn a_re_pair_waits_through_connecting_before_attaching_again() {
-    let mut world = start(vec![connected()], true);
+    let mut world = start(vec![connected()]);
     world.open_desktop();
     assert_eq!(attaches(&world), ["r1"]);
 
@@ -558,7 +523,7 @@ fn a_re_pair_waits_through_connecting_before_attaching_again() {
 
 #[test]
 fn an_attach_answered_after_the_outpost_was_lost_leaves_the_recovered_terminal_typing() {
-    let mut world = start(vec![connected()], true);
+    let mut world = start(vec![connected()]);
     world.daemon.on("attach_session", |_| ());
     world.open_desktop();
     assert_eq!(attaches(&world), ["r1"]);
@@ -584,7 +549,7 @@ fn an_attach_answered_after_the_outpost_was_lost_leaves_the_recovered_terminal_t
 
 #[test]
 fn a_recoverable_shell_on_an_unreachable_outpost_closes_but_neither_reloads_nor_splits() {
-    let mut world = start_as(vec![lost()], true, "recoverable");
+    let mut world = start_as(vec![lost()], "recoverable");
     world.open_desktop();
 
     world.gesture(|app| {

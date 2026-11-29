@@ -95,15 +95,12 @@ try {
       }
     } catch {}
   });
-  const previous = observer.getSetting('outposts_enabled');
-  runner.registerCleanup('restore_switch', () => run(binary, ['settings', 'set', 'outposts_enabled', previous], homeEnv));
   runner.registerCleanup('remove_outpost', async () => {
     if (!outpostId || !observer.outposts.some((r) => r.id === outpostId)) return;
     const done = observer.waitForMessage((m) => m.event === 'outposts_updated' && m.outposts.length === 0, 'removed outpost');
     observer.send({ cmd: 'remove_outpost', id: outpostId });
     await done;
   });
-  await run(binary, ['settings', 'set', 'outposts_enabled', 'true'], homeEnv);
   await openOutposts();
   await runner.step('failed_add_offers_banner_update', async () => {
     const refused = receive((r) => r.name === 'Update studio' && r.state === 'refused' && r.update?.phase === 'failed');
@@ -126,10 +123,9 @@ try {
   await runner.step('missing_build_offers_row_update', async () => {
     await driver.waitFor({ key: 'outpost-updates.countdown' });
     await driver.waitFor(BANNER, { gone: true });
-    await run(binary, ['settings', 'set', 'outposts_enabled', 'false'], homeEnv);
     fs.unlinkSync(target);
     const refused = receive((r) => r.id === outpostId && r.state === 'refused' && r.build === 'nothing installed');
-    await run(binary, ['settings', 'set', 'outposts_enabled', 'true'], homeEnv);
+    await ssh.drop();
     await refused;
     await openOutposts();
     await driver.click(row(''));

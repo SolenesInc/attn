@@ -46,6 +46,7 @@ const OPEN_SETTINGS = mac ? 'mod+,' : 'mod+shift+,';
 const children = [];
 const rows = [];
 let row = '';
+const destination = 'scenario-outpost';
 const receive = (predicate) => observer.waitForMessage(message => message.event === 'outposts_updated' && message.outposts.find(item => item.name === 'Studio' && predicate(item.notebook)), 'Notebook state', observer.connectTimeoutMs);
 async function showOutposts() {
   await driver.waitFor({ key: 'settings-dialog' });
@@ -65,7 +66,15 @@ async function shows(part, says, notebook) {
   const shown = await driver.find({ key });
   runner.assert(shown?.name?.includes(says), `the row's Notebook ${part} says ${says}`, shown);
 }
-const off = (gone) => driver.waitFor({ key: 'settings.nav-off.machines' }, { gone });
+async function holdRedial() {
+  const release = ssh.holdRequests(destination);
+  runner.registerCleanup('release_redial', release);
+  const connecting = observer.waitForMessage(message => message.event === 'outposts_updated' && message.outposts.some(item => item.name === 'Studio' && item.state === 'connecting'), 'Studio redialing', observer.connectTimeoutMs);
+  if (!(await driver.find({ key: `${row}.repair` }))) await driver.click({ key: row });
+  await driver.click({ key: `${row}.repair` });
+  await connecting;
+  return release;
+}
 const shot = (name) => driver.screenshot(path.join(runner.runDir, `${name}.png`));
 function start(command, args, childEnv, stdio) {
   const child = spawn(command, args, { env: childEnv, stdio });
@@ -103,29 +112,24 @@ try {
   const outpost = start(binary, ['daemon'], remoteEnv, ['ignore', log, log, 'pipe']); fs.closeSync(log);
   const [ready] = await once(outpost.stdio[3], 'data');
   runner.assert(ready.toString().includes('ready'), 'outpost ready');
-  const destination = 'scenario-outpost';
   await ssh.route(destination, remoteEnv, binary);
   await run(binary, ['daemon', 'stop']);
   await launchFreshAppAndConnect(client, observer);
   const previousRoot = observer.getSetting('notebook.root');
   await run(binary, ['settings', 'set', 'notebook.root', homeRoot]);
   runner.registerCleanup('restore_home_root', async () => {
-    await run(binary, ['settings', 'set', 'outposts_enabled', 'true']);
     const owned = observer.outposts.find(item => item.destination === destination);
     if (owned) {
       const removed = observer.waitForMessage(message => message.event === 'outposts_updated' && !message.outposts.some(item => item.id === owned.id), 'removed scenario outpost');
       observer.send({ cmd: 'remove_outpost', id: owned.id });
       await removed;
     }
-    await run(binary, ['settings', 'set', 'outposts_enabled', 'false']);
     await run(binary, ['settings', 'set', 'notebook.root', previousRoot]);
   });
   observer.ws.on('message', raw => {
     try { const message = JSON.parse(raw.toString()); if (message.event === 'outposts_updated') rows.push(message); } catch {}
   });
   await driver.pressKey(OPEN_SETTINGS);
-  await run(binary, ['settings', 'set', 'outposts_enabled', 'true']);
-  await off(true);
   await showOutposts();
   await runner.step('first_sync_and_saved_previous_folder', async () => {
     const first = receive(notebook => notebook?.state === 'first_sync' && notebook.need_items > 0 && notebook.previous_root).then(found => { outpost.kill('SIGSTOP'); return found; });
@@ -144,14 +148,11 @@ try {
     await shot('02-in-sync');
   });
   await runner.step('conflicting_offline_edits_keep_both_versions', async () => {
-    await run(binary, ['settings', 'set', 'outposts_enabled', 'false']);
-    await off(false);
+    const release = await holdRedial();
     fs.writeFileSync(path.join(homeRoot, 'conflict.md'), 'home edit');
     fs.writeFileSync(path.join(outpostCopy, 'conflict.md'), 'outpost edit');
     const conflicted = receive(notebook => notebook?.conflicts === 1);
-    await run(binary, ['settings', 'set', 'outposts_enabled', 'true']);
-    await off(true);
-    await showOutposts();
+    release();
     await conflicted;
     await shows('conflicts', '1 conflict copy');
     const copies = fs.readdirSync(homeRoot).filter(name => name.includes('.sync-conflict-'));
@@ -168,13 +169,10 @@ try {
     await driver.waitFor({ key: `${row}.notebook.conflicts` }, { gone: true });
     await shows('state', 'Notebook: in sync', { state: 'in_sync' });
 
-    await run(binary, ['settings', 'set', 'outposts_enabled', 'false']);
-    await off(false);
+    const release = await holdRedial();
     fs.unlinkSync(path.join(outpostCopy, '.attn', 'notebook-sync'));
     const failed = receive(notebook => notebook?.state === 'error' && notebook.error?.includes('folder marker missing'));
-    await run(binary, ['settings', 'set', 'outposts_enabled', 'true']);
-    await off(true);
-    await showOutposts();
+    release();
     const studio = await failed;
     runner.assert(studio.notebook.error.includes('folder marker missing'), 'sync error names the cause', studio);
     await shows('state', 'folder marker missing', { state: 'error', error: { $includes: 'folder marker missing' } });

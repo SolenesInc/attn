@@ -8,7 +8,7 @@ import { spawn, execFile } from 'node:child_process';
 import { once } from 'node:events';
 import { promisify } from 'node:util';
 import { outpostSsh } from './outpostSsh.mjs';
-import { launchFreshAppAndConnect, parseCommonArgs, queueDaemonSettingRestore, writeDaemonSettings } from './common.mjs';
+import { launchFreshAppAndConnect, parseCommonArgs, queueDaemonSettingRestore } from './common.mjs';
 import { UiAutomationClient } from './uiAutomationClient.mjs';
 import { DaemonObserver } from './daemonObserver.mjs';
 import { stepClock } from './stepClock.mjs';
@@ -48,25 +48,12 @@ async function port() {
 }
 const studio = () => observer.outposts.find((item) => item.destination === destination);
 const receive = (predicate) => observer.waitForMessage((event) => event.event === 'outposts_updated' && predicate(event.outposts.find((item) => item.destination === destination)) && event, 'outpost state', observer.connectTimeoutMs);
-/** Runs `work` with outposts on and leaves outposts_enabled as it was: the runner restores settings before cleanups run. */
-async function withOutpostsOn(work) {
-  const was = observer.getSetting('outposts_enabled') || '';
-  if (was === 'true') return work();
-  await run(binary, ['settings', 'set', 'outposts_enabled', 'true']);
-  try {
-    return await work();
-  } finally {
-    await writeDaemonSettings([{ key: 'outposts_enabled', value: was }]);
-  }
-}
 async function removeOutpost() {
   const owned = studio();
   if (!owned) return;
-  await withOutpostsOn(async () => {
-    const removed = receive((row) => !row);
-    observer.send({ cmd: 'remove_outpost', id: owned.id });
-    await removed;
-  });
+  const removed = receive((row) => !row);
+  observer.send({ cmd: 'remove_outpost', id: owned.id });
+  await removed;
 }
 /** Starts a session that the daemon places first, and resolves its pane before the launch ends. */
 async function launch(fields, desktopId) {
@@ -122,10 +109,8 @@ try {
   await run(binary, ['daemon', 'stop']);
   await launchFreshAppAndConnect(client, observer);
   await driver.setWindowBounds({ x: 0, y: 0, width: 1600, height: 1000 });
-  for (const [key, value] of [['outposts_enabled', 'true'], ['queue_mode_enabled', 'false']]) {
-    queueDaemonSettingRestore(observer, key);
-    await run(binary, ['settings', 'set', key, value]);
-  }
+  queueDaemonSettingRestore(observer, 'queue_mode_enabled');
+  await run(binary, ['settings', 'set', 'queue_mode_enabled', 'false']);
   await removeOutpost();
   runner.registerCleanup('remove_outpost', removeOutpost);
   runner.registerCleanup('continue_outpost', () => outpost.kill('SIGCONT'));
@@ -147,12 +132,8 @@ try {
     const open = created.filter((id) => observer.getSession(id));
     if (open.length === 0) return;
     outpost.kill('SIGCONT');
-    const reconnected = observer.getSetting('outposts_enabled') !== 'true' && receive((row) => row?.state === 'connected');
-    await withOutpostsOn(async () => {
-      await reconnected;
-      for (const id of open) observer.send({ cmd: 'unregister', id });
-      await observer.waitFor(() => open.every((id) => !observer.getSession(id)), 'the scenario\'s sessions closed', 30_000);
-    });
+    for (const id of open) observer.send({ cmd: 'unregister', id });
+    await observer.waitFor(() => open.every((id) => !observer.getSession(id)), 'the scenario\'s sessions closed', 30_000);
   };
   runner.registerCleanup('close_created_sessions', closeCreated);
 

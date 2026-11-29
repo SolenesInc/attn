@@ -147,7 +147,7 @@ func TestOutpostAgentsQueueMessagesOfflineAndRecoverAcrossBothRestarts(t *testin
 	testworld.AwaitSession(app, id, func(s protocol.Session) bool { return len(s.PullRequests) == 0 })
 	sender := home.Spawn(app, fakeagent.Harness("shell"), home.Path("sender"))
 	mark := app.EventCount()
-	requireStdout(t, home.Attn("settings", "set", "outposts_enabled", "false"), "false")
+	pair.Disconnect()
 	outpostReachSince(app, mark, "outpost", protocol.OutpostReachUnreachable)
 	if err := home.Client().SnoozeSession("", protocol.SessionID(id), time.Now().Add(time.Hour)); err == nil || !strings.Contains(err.Error(), "outpost is unreachable") {
 		t.Fatalf("offline snooze = %v", err)
@@ -158,8 +158,10 @@ func TestOutpostAgentsQueueMessagesOfflineAndRecoverAcrossBothRestarts(t *testin
 	}
 	t.Logf("offline message: %s", message.Detail)
 	mark = app.EventCount()
-	requireStdout(t, home.Attn("settings", "set", "outposts_enabled", "true"), "true")
+	pair.Reconnect()
+	stopRetries := home.FireTimers(bridge.RetryTimer)
 	outpostReachSince(app, mark, "outpost", protocol.OutpostReachReachable)
+	stopRetries()
 	if prompt := outpost.CodexServer().Prompted(agent.ConversationID); !strings.Contains(prompt, "attn") {
 		t.Fatalf("queued inbox ring = %q", prompt)
 	}
@@ -326,9 +328,9 @@ func TestAHiddenOutpostCodexStaysLiveWhileOfflineAndCanBeShownAgain(t *testing.T
 	app.TypeLine(id, "/new")
 	agent.Prompted()
 	testworld.AwaitSession(app, id, func(s protocol.Session) bool { return protocol.Deref(s.Hidden) })
-	if off := home.Attn("settings", "set", "outposts_enabled", "false"); off.Code != 0 {
-		t.Fatal(off)
-	}
+	lost := len(app.Log())
+	pair.Disconnect()
+	outpostReachSince(app, lost, "outpost", protocol.OutpostReachUnreachable)
 	for _, restarted := range []bool{false, true} {
 		if restarted {
 			home.Stop()
@@ -341,10 +343,10 @@ func TestAHiddenOutpostCodexStaysLiveWhileOfflineAndCanBeShownAgain(t *testing.T
 		t.Logf("hidden live session %s refuses offline close (home restarted=%v)", id, restarted)
 	}
 	mark := len(app.Log())
-	if on := home.Attn("settings", "set", "outposts_enabled", "true"); on.Code != 0 {
-		t.Fatal(on)
-	}
+	pair.Reconnect()
+	stopRetries := home.FireTimers(bridge.RetryTimer)
 	outpostReachSince(app, mark, "outpost", protocol.OutpostReachReachable)
+	stopRetries()
 	reported.Await()
 	spawned := testworld.Request(app, protocol.SpawnSessionMessage{Cmd: protocol.CmdSpawnSession, ID: "show-hidden", Agent: "codex", Cwd: outpost.Path("agent"), Host: protocol.Ptr(pair.Host), ProfileID: app.SelectedProfile(), ResumeSessionID: protocol.Ptr(original), Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30}, protocol.EventSpawnResult, func(r protocol.SpawnResultMessage) bool { return string(r.ID) == id || r.ID == "show-hidden" })
 	if !spawned.Success || string(spawned.ID) != id {
@@ -731,7 +733,9 @@ func TestOneOfTwoRemoteCodexTerminalsCanExitWhileItsConversationKeepsRunning(t *
 				t.Fatal("second terminal reused the first")
 			}
 			if offline {
-				requireStdout(t, home.Attn("settings", "set", "outposts_enabled", "false"), "false")
+				lost := len(app.Log())
+				pair.Disconnect()
+				outpostStateSince(app, "outpost", protocol.OutpostStateLost, lost)
 			}
 			mark := len(app.Log())
 			second.Exit(0)
@@ -752,7 +756,8 @@ func TestOneOfTwoRemoteCodexTerminalsCanExitWhileItsConversationKeepsRunning(t *
 				exitHandled.Release()
 				outpost.Stop()
 				outpost.Start()
-				requireStdout(t, home.Attn("settings", "set", "outposts_enabled", "true"), "true")
+				pair.Reconnect()
+				defer home.FireTimers(bridge.RetryTimer)()
 			}
 			if reload {
 				reported.Await()
@@ -884,7 +889,7 @@ func TestEnrollmentLeavesHomeJobsIdleUntilTheMachineLeaves(t *testing.T) {
 	if kept.State != "queued" || kept.Attempts != 0 {
 		t.Fatalf("enrolled home job was consumed: %+v", kept)
 	}
-	requireStdout(t, home.Attn("settings", "set", "outposts_enabled", "false"), "false")
+	pair.Disconnect()
 	requireStdout(t, outpost.Attn("enrollment", "leave"), "no longer enrolled")
 	ran := awaitTask("session_activity", func(task protocol.Task) bool { return task.ID == failed.ID && task.Attempts > 0 })
 	t.Logf("home job %s stayed queued at attempt 0 while a machine job ran; after leave: %s, attempt %d", ran.ID, ran.State, ran.Attempts)
@@ -904,7 +909,7 @@ func TestLeavingEnrollmentBeforeRecoveryStopsTheOutpostsSharedCodex(t *testing.T
 	agent.Reply("Ready. <!-- attn:state=waiting_input -->")
 	testworld.AwaitSession(pair.App, id, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) })
 	server := outpost.CodexServer()
-	requireStdout(t, home.Attn("settings", "set", "outposts_enabled", "false"), "false")
+	pair.Disconnect()
 	outpost.Stop()
 	recovery := outpost.PauseAt(pausepoint.DaemonStartupRecovery)
 	outpost.StartHeldAt(recovery)
@@ -960,7 +965,7 @@ func TestOutpostConversationHistorySurvivesConversationMovesWhileDisconnected(t 
 			mark := len(app.Log())
 			app.Send(protocol.PtyInputMessage{Cmd: protocol.CmdPtyInput, ID: terminal, Data: input})
 			observed.Await()
-			requireStdout(t, home.Attn("settings", "set", "outposts_enabled", "false"))
+			pair.Disconnect()
 			outpostStateSince(app, "outpost", protocol.OutpostStateLost, mark)
 			pendingAt := time.Now()
 			observed.Release()
@@ -986,8 +991,10 @@ func TestOutpostConversationHistorySurvivesConversationMovesWhileDisconnected(t 
 				outpost.Start()
 			}
 			connectionMark := app.EventCount()
-			requireStdout(t, home.Attn("settings", "set", "outposts_enabled", "true"))
+			pair.Reconnect()
+			stopRetries = home.FireTimers(bridge.RetryTimer)
 			outpostReachSince(app, connectionMark, "outpost", protocol.OutpostReachReachable)
+			stopRetries()
 			var next *protocol.Session
 			if scenario == "resume-closed" {
 				next = testworld.AwaitSince(app, mark, protocol.EventSessionRegistered, func(e protocol.WebSocketEvent) bool { return e.Session != nil && string(e.Session.ID) == first }).Session
@@ -1080,7 +1087,7 @@ func TestAResumedOutpostConversationSurvivesRecoveryBeforeItsCopyArrives(t *test
 	agent.Reply("Second ready. <!-- attn:state=waiting_input -->")
 	testworld.AwaitSession(app, string(second.ID), func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) && s.Usage != nil })
 	mark := len(app.Log())
-	requireStdout(t, home.Attn("settings", "set", "outposts_enabled", "false"), "false")
+	pair.Disconnect()
 	outpostStateSince(app, "outpost", protocol.OutpostStateLost, mark)
 	agent.Input("/resume " + original)
 	agent.Prompted()
@@ -1088,7 +1095,8 @@ func TestAResumedOutpostConversationSurvivesRecoveryBeforeItsCopyArrives(t *test
 	agent.Prompted()
 	agent.Reply(reply)
 	mark = len(app.Log())
-	requireStdout(t, home.Attn("settings", "set", "outposts_enabled", "true"), "true")
+	pair.Reconnect()
+	defer home.FireTimers(bridge.RetryTimer)()
 	started.Await()
 	decision.Await()
 	decision.Release()

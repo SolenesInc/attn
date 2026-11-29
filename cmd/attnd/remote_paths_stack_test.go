@@ -25,7 +25,7 @@ func TestARemoteShellsDirectoryIsNeverReadOnTheHomesDisk(t *testing.T) {
 	}
 	address := bridgeAddress(t)
 	a.Route(address, remote)
-	app := enableOutposts(t, home)
+	app := home.App()
 	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: address})
 	host := outpostState(app, "outpost", protocol.OutpostStateConnected).ID
 	onOutpost := func(m *protocol.SpawnSessionMessage) { m.Host = protocol.Ptr(host) }

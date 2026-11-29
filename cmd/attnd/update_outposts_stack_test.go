@@ -37,9 +37,6 @@ func addOutpostToInstall(t *testing.T, install *outpostedInstall, beforeUpdate f
 	install.ssh.Route(outpostedDestination, install.remote)
 	install.stack.InstallsOnOutposts(old, "")
 	install.stack.Start()
-	if result := install.stack.Attn("settings", "set", "outposts_enabled", "true"); result.Code != 0 {
-		t.Fatalf("turn on outposts_enabled: %+v", result)
-	}
 	app := install.stack.App()
 	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: outpostedDestination})
 	row := awaitOutpost(app, func(row protocol.OutpostInfo) bool { return row.State == protocol.OutpostStateConnected })

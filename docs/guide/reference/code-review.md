@@ -6,18 +6,6 @@ agent. You read it, mark lines with notes and questions, fix a line yourself,
 and send the agent one review with a verdict. You never leave attn, and the code
 comes in the order that explains the change, not in file order.
 
-Code review is experimental and off by default.
-
-## Turn it on
-
-Open **Settings → Experimental** and turn on **Code review**, or run:
-
-```sh
-attn settings set code_review_enabled true
-```
-
-Agents you start or reload after that know how to present a change.
-
 ## Ask for a review
 
 Tell the agent "present the change" or "let's review it". The agent writes a

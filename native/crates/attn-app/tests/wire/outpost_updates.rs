@@ -4,7 +4,6 @@ use std::time::Duration;
 use attn_app::whats_new::{RELEASE, SEEN_PREF};
 use attn_protocol::{
     InitialStateMessage, OutpostInfo, OutpostUpdate, OutpostsUpdatedMessage, Profile,
-    SettingsUpdatedMessage,
 };
 use attn_testkit::{Daemon, Target, World};
 use rune::prefs::Prefs;
@@ -68,7 +67,6 @@ fn initial(outposts: Vec<OutpostInfo>, home_build: &str) -> InitialStateMessage 
             name: "Work".into(),
             ..Profile::default()
         }]),
-        settings: Some([("outposts_enabled".into(), "true".into())].into()),
         outposts: Some(outposts),
         home_build: Some(home_build.into()),
         ..InitialStateMessage::new()
@@ -315,19 +313,12 @@ fn outposts_updating_at_the_same_step_are_named_together() {
 }
 
 #[test]
-fn the_band_stays_hidden_with_every_outpost_current_or_with_outposts_off() {
+fn the_band_stays_hidden_with_every_outpost_current() {
     let current = OutpostInfo {
         build: Some(HOME_BUILD.into()),
         ..old()
     };
-    let (mut world, _prefs) = start(vec![current]);
-    assert_eq!(banner(&world), None);
-
-    world.daemon.emit(SettingsUpdatedMessage {
-        settings: Some([("outposts_enabled".to_owned(), "false".to_owned())].into()),
-        ..SettingsUpdatedMessage::new()
-    });
-    list(&mut world, vec![old()]);
+    let (world, _prefs) = start(vec![current]);
     assert_eq!(banner(&world), None);
 }
 

@@ -50,10 +50,6 @@ func newStagedAppMachine(t *testing.T, arm func(*stagedAppMachine)) *stagedAppMa
 	w.ssh.Route("home", w.home)
 	w.ssh.Route("box", w.box)
 	w.ssh.MachineCommand(w.box, "uname", "echo Linux aarch64")
-	for _, key := range []string{"outposts_enabled", "remote_home_enabled"} {
-		requireAttn(t, w.home, "settings", "set", key, "true")
-	}
-	requireAttn(t, laptop.stack, "settings", "set", "remote_home_enabled", "true")
 	w.homeApp = w.home.App()
 	if joined := requireAttn(t, laptop.stack, "enrollment", "join", "--name", "laptop", "home"); !strings.Contains(joined, "(bridged)") {
 		t.Fatalf("the app machine joined its home without a bridge: %s", joined)

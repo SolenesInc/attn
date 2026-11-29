@@ -72,15 +72,17 @@ func TestAMessageForAnOfflineOutpostSigmaSessionArrivesAfterItReconnects(t *test
 	testworld.AwaitSession(app, id, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) })
 	sender := pair.Home.Spawn(app, fakeagent.Harness("shell"), pair.Home.Path("sender"))
 	mark := app.EventCount()
-	requireStdout(t, pair.Home.Attn("settings", "set", "outposts_enabled", "false"), "false")
+	pair.Disconnect()
 	outpostReachSince(app, mark, "outpost", protocol.OutpostReachUnreachable)
 	message, err := pair.Home.Client().AgentMsg(id, protocol.SessionID(sender), "continue when connected")
 	if err != nil || message == nil || !strings.Contains(message.Detail, "outpost, which is unreachable") {
 		t.Fatalf("offline message = %+v, %v", message, err)
 	}
 	mark = app.EventCount()
-	requireStdout(t, pair.Home.Attn("settings", "set", "outposts_enabled", "true"), "true")
+	pair.Reconnect()
+	stopRetries := pair.Home.FireTimers(bridge.RetryTimer)
 	outpostReachSince(app, mark, "outpost", protocol.OutpostReachReachable)
+	stopRetries()
 	if prompt := server.Prompted(conversation).Text; !strings.Contains(prompt, "attn") {
 		t.Fatalf("queued inbox ring = %q", prompt)
 	}
@@ -329,7 +331,7 @@ func TestAnOutpostSigmaWorkerCreatedWhileOfflineAdoptsWhenTheBridgeReturnsAndSur
 
 	outpostMark := outpostApp.EventCount()
 	mark = pair.App.EventCount()
-	requireStdout(t, pair.Home.Attn("settings", "set", "outposts_enabled", "false"), "false")
+	pair.Disconnect()
 	outpostReachSince(pair.App, mark, "outpost", protocol.OutpostReachUnreachable)
 	testworld.AwaitSince(outpostApp, outpostMark, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
 		return m.Settings["outpost_state"] == "off"
@@ -341,8 +343,10 @@ func TestAnOutpostSigmaWorkerCreatedWhileOfflineAdoptsWhenTheBridgeReturnsAndSur
 	deferred.Release()
 
 	mark = pair.App.EventCount()
-	requireStdout(t, pair.Home.Attn("settings", "set", "outposts_enabled", "true"), "true")
+	pair.Reconnect()
+	reconnecting := pair.Home.FireTimers(bridge.RetryTimer)
 	outpostReachSince(pair.App, mark, "outpost", protocol.OutpostReachReachable)
+	reconnecting()
 
 	adopted := awaitHomeAdoptedSession(pair.App, "offline audit")
 	workerID := string(adopted.ID)

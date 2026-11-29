@@ -46,13 +46,7 @@ func TestAnOutpostsReviewNavigatesOnTheOutpostAndItsNextStartReapsAServerAKilled
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	home.Start()
 	outpost.Start()
-	remote := outpost.App()
 	pair.Connect()
-	copied := remote.EventCount()
-	requireStdout(t, home.Attn("settings", "set", "code_review_enabled", "true"), "true")
-	testworld.AwaitSince(remote, copied, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
-		return protocol.Deref(m.ChangedKey) == "code_review_enabled"
-	})
 	fake := fakeagent.InstallLanguageServer(t, testworld.FakeAgentBinary(t), outpost.Path("installed"))
 	requireStdout(t, outpost.Attn("nav", "link", fake), "linked")
 
@@ -95,7 +89,6 @@ func TestAnOutpostStopsTheLanguageServerOfAReviewTheHomeShowedWhenTheHomeIsGoneA
 	remote := outpost.App()
 	pair.Connect()
 	copied := remote.EventCount()
-	requireStdout(t, home.Attn("settings", "set", "code_review_enabled", "true"), "true")
 	requireStdout(t, home.Attn("settings", "set", "code_navigation_idle_stop_seconds", "0"), "0")
 	testworld.AwaitSince(remote, copied, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
 		return protocol.Deref(m.ChangedKey) == "code_navigation_idle_stop_seconds"
@@ -169,14 +162,6 @@ func showOnOutpost(home *testworld.Stack, pair *testworld.OutpostPair, dir, docu
 	pair.App.AwaitScreen(shell, "__opened_yes")
 }
 
-func enableCodeReview(t *testing.T, home *testworld.Stack, remote *testworld.Peer, copied int) {
-	t.Helper()
-	requireStdout(t, home.Attn("settings", "set", "code_review_enabled", "true"), "true")
-	testworld.AwaitSince(remote, copied, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
-		return protocol.Deref(m.ChangedKey) == "code_review_enabled"
-	})
-}
-
 func TestSetupFromAnOutpostsReviewRunsItsAgentOnTheOutpostAndAPassingNavCheckThereMakesTheReviewReady(t *testing.T) {
 	home, outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude)), testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	repo := filepath.Join(outpost.Path("work"), "repo")
@@ -189,9 +174,7 @@ func TestSetupFromAnOutpostsReviewRunsItsAgentOnTheOutpostAndAPassingNavCheckThe
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	home.Start()
 	outpost.Start()
-	remote := outpost.App()
 	pair.Connect()
-	enableCodeReview(t, home, remote, remote.EventCount())
 	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
 
 	showOnOutpost(home, pair, outpost.Path("shell"), document)
@@ -239,9 +222,7 @@ func TestAnOutpostsReviewOfALanguageWithNoDefinitionTurnsReadyOnceTheHomeSetsOne
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	home.Start()
 	outpost.Start()
-	remote := outpost.App()
 	pair.Connect()
-	enableCodeReview(t, home, remote, remote.EventCount())
 
 	showOnOutpost(home, pair, outpost.Path("shell"), document)
 	awaitOutpostNavigation(pair.App, pair.Host, document, "java", inState("missing"))
