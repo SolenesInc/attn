@@ -17,9 +17,13 @@ The machine you move to must already run Attn as an outpost of this home. See
   new home.
 - The new home keeps its own worktrees, machine settings and unsent analytics.
 - Each machine keeps its daemon id, its agent key and its bridge host key.
-- The new home uses its own copy of each Notebook folder. Each profile's
-  `notebook.root` points at that copy, and a crew member whose home was inside a
-  Notebook folder moves with it. No Notebook copy is renamed.
+- The new home uses its own copy of each Notebook folder, and each profile's
+  `notebook.root` points at that copy. A path the home keeps inside a Notebook
+  folder points at the same place in the copy: a crew member's home, launch
+  folder and context folders, an automation's folder, repository folders and
+  executable, and `projects_directory`. This holds for a crew member in
+  session too. Paths outside the Notebook stay as they are, and no Notebook
+  copy is renamed.
 - Other outposts connect to the new home without leaving or re-pairing. A
   machine that dials the home, such as a Mac, is refused by the old home with
   the new home's name. Run `attn enrollment join` there with the new home's ssh

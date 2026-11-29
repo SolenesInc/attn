@@ -772,21 +772,6 @@ func TestHomeMoveTakesTheWholeHomeAlong(t *testing.T) {
 			}
 		}
 	})
-	t.Run("crew homes in the Notebook follow it to its copy on the new home", func(t *testing.T) {
-		if len(move.Remaps) != 1 {
-			t.Fatalf("remaps: %+v", move.Remaps)
-		}
-		var members []protocol.CrewMember
-		outpost.Attn("crew", "list", "--json").JSON(t, &members)
-		for _, member := range members {
-			if !strings.HasPrefix(member.HomeDir, move.Remaps[0].To+string(filepath.Separator)) {
-				t.Errorf("%s's home is %s, outside the new home's Notebook %s", member.Name, member.HomeDir, move.Remaps[0].To)
-			}
-		}
-		if len(members) == 0 {
-			t.Fatal("the new home lists no crew member")
-		}
-	})
 	t.Run("a machine that joins the new home names its Notebook copy as one that joined before the move", func(t *testing.T) {
 		fourth := testworld.NewStack(t)
 		fourth.Vars = append(fourth.Vars, "SHELL=/bin/bash")
@@ -815,6 +800,161 @@ func TestHomeMoveTakesTheWholeHomeAlong(t *testing.T) {
 			}
 		}
 	})
+}
+
+func automationPath(t *testing.T, s *testworld.Stack, id int) string {
+	t.Helper()
+	shown := s.Attn("automation", "show", strconv.Itoa(id))
+	if shown.Code != 0 {
+		t.Fatalf("automation show %d: %s", id, shown.Stderr)
+	}
+	for _, line := range strings.Split(shown.Stdout, "\n") {
+		if path, found := strings.CutPrefix(strings.TrimSpace(line), "path: "); found {
+			return path
+		}
+	}
+	t.Fatalf("automation %d shows no path:\n%s", id, shown.Stdout)
+	return ""
+}
+
+func applyDirectoryAutomation(t *testing.T, s *testworld.Stack, name, dir string) int {
+	t.Helper()
+	spec := s.Path(strings.ToLower(name) + ".yaml")
+	raw := fmt.Sprintf("api_version: attn.dev/automations/v1alpha1\nname: %s\ntrigger: {type: manual}\nprompt: Check.\nlaunch: {driver: claude}\nlocation: {type: directory, path: %q}\n", name, dir)
+	if err := os.WriteFile(spec, []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var applied protocol.AutomationDefinitionSummary
+	s.Attn("automation", "apply", "--file", spec).JSON(t, &applied)
+	return applied.ID
+}
+
+// notebookPathsHome is a home whose Chief is in session with its home and launch folder inside the Notebook, with
+// one automation that runs inside the Notebook and one that runs outside it.
+type notebookPathsHome struct {
+	home, outpost         *testworld.Stack
+	pair                  *testworld.OutpostPair
+	chief, chiefTerminal  string
+	chiefHome, launch     string
+	notes, site, outside  string
+	inNotebook, elsewhere int
+}
+
+func newNotebookPathsHome(t *testing.T) *notebookPathsHome {
+	cloud := testworld.StartCloud(t)
+	home, outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude)), testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
+	for _, s := range []*testworld.Stack{home, outpost} {
+		s.Vars = append(s.Vars, "SHELL=/bin/bash", "ATTN_CLOUD_URL="+cloud.HomeURL)
+	}
+	pair := testworld.PrepareOutpostPair(t, home, outpost)
+	pair.SSH.Use(outpost.World)
+	pair.SSH.Route("oldhome", home)
+	healthyMachine(t, home)
+	healthyMachine(t, outpost)
+	pair.Start()
+	requireStdout(t, home.Attn("settings", "set", "remote_home_enabled", "true"))
+	setPhoneAccess(t, pair.App, true)
+	testworld.Await(pair.App, protocol.EventPhonesUpdated, linkConnected)
+
+	h := &notebookPathsHome{home: home, outpost: outpost, pair: pair}
+	h.chief = startMember(t, home, "chief")
+	h.chiefTerminal = home.Terminal(h.chief)
+	h.chiefHome = crewRoster(t, home)["chief"].HomeDir
+	notebook := filepath.Dir(filepath.Dir(h.chiefHome))
+	h.launch = filepath.Join(notebook, "projects", "chief-desk")
+	h.notes = filepath.Join(notebook, "notes")
+	h.site = filepath.Join(notebook, "projects", "site")
+	h.outside = home.Path("shop")
+	for _, dir := range []string{h.launch, h.notes, h.site, h.outside} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "README.md"), []byte("here\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	requireStdout(t, home.Attn("crew", "set", "chief", "--cwd", h.launch, "--awareness-dir", h.notes, "--awareness-dir", h.outside))
+	requireStdout(t, home.Attn("settings", "set", "projects_directory", filepath.Join(notebook, "projects")))
+	h.inNotebook = applyDirectoryAutomation(t, home, "Site", h.site)
+	h.elsewhere = applyDirectoryAutomation(t, home, "Shop", h.outside)
+	awaitMachineNotebook(t, pair.App, pair.Host, protocol.OutpostNotebookStateInSync)
+	return h
+}
+
+// move moves the home to the outpost and answers the outpost's copy of the old home's Notebook.
+func (h *notebookPathsHome) move(t *testing.T) string {
+	t.Helper()
+	move := homeMoveJSON(t, h.home, "move", "outpost", "--via", "oldhome")
+	if notebook := filepath.Dir(filepath.Dir(h.chiefHome)); move.Step != "committed" || move.Error != nil || len(move.Remaps) != 1 || move.Remaps[0].From != notebook {
+		t.Fatalf("move: %s", describeMove(move))
+	}
+	h.home.AwaitStopped()
+	h.outpost.AwaitStopped()
+	return move.Remaps[0].To
+}
+
+func (h *notebookPathsHome) requirePaths(t *testing.T, s *testworld.Stack, notebook string) {
+	t.Helper()
+	member := crewRoster(t, s)["chief"]
+	if want := filepath.Join(notebook, "crew", filepath.Base(h.chiefHome)); member.HomeDir != want {
+		t.Errorf("the Chief's home is %s, want %s", member.HomeDir, want)
+	}
+	if want := filepath.Join(notebook, "projects", "chief-desk"); protocol.Deref(member.Cwd) != want {
+		t.Errorf("the Chief launches in %s, want %s", protocol.Deref(member.Cwd), want)
+	}
+	if want := []string{filepath.Join(notebook, "notes"), h.outside}; !slices.Equal(member.AwarenessDirs, want) {
+		t.Errorf("the Chief's context folders are %v, want %v", member.AwarenessDirs, want)
+	}
+	requireStdout(t, s.Attn("settings", "get", "projects_directory"), filepath.Join(notebook, "projects"))
+	if got, want := automationPath(t, s, h.inNotebook), filepath.Join(notebook, "projects", "site"); got != want {
+		t.Errorf("the Site automation runs in %s, want %s", got, want)
+	}
+	if got := automationPath(t, s, h.elsewhere); got != h.outside {
+		t.Errorf("the Shop automation runs in %s, want it unchanged at %s", got, h.outside)
+	}
+}
+
+func TestHomeMoveCarriesPathsInTheNotebookToItsCopy(t *testing.T) {
+	h := newNotebookPathsHome(t)
+	copied := h.move(t)
+	h.home.Start()
+	h.outpost.Start()
+	awaitConnected(t, h.outpost.App(), role(t, h.home).MachineID)
+
+	t.Run("the new home, rebuilt as it commits, names the Notebook copy for each path inside the Notebook and leaves the rest", func(t *testing.T) {
+		h.requirePaths(t, h.outpost, copied)
+	})
+	t.Run("the Chief, in session through the move, hands off on the new home", func(t *testing.T) {
+		handedOff := h.home.Run(testworld.Invocation{Args: []string{"handoff", "-m", "-"}, Terminal: h.chiefTerminal, Stdin: "Dear next Chief,\nthe home moved.\n"})
+		requireStdout(t, handedOff, "letter is filed at "+filepath.Join(copied, "crew", filepath.Base(h.chiefHome)), "between sessions")
+	})
+}
+
+func TestARolledBackHomeMoveGivesBackThePathsInTheNotebook(t *testing.T) {
+	h := newNotebookPathsHome(t)
+	pair := h.pair
+	copied := h.move(t)
+	pair.SSH.Fail("oldhome", "ssh: connect to host oldhome port 22: No route to host")
+	pair.SSH.Fail(pair.Destination, "ssh: connect to host outpost port 22: No route to host")
+	h.home.Start()
+	h.outpost.Start()
+	awaitLinked(h.outpost.App())
+	h.requirePaths(t, h.outpost, copied)
+
+	if back := homeMoveJSON(t, h.home, "rollback"); back.Step != "rolling-back" {
+		t.Fatalf("rollback: %s", describeMove(back))
+	}
+	h.home.AwaitStopped()
+	h.home.Start()
+	redialOnce(h.home, func() { pair.SSH.Restore(pair.Destination) })
+	h.outpost.AwaitStopped()
+	h.outpost.Start()
+	defer h.home.FireTimers(bridge.RetryTimer)()
+	awaitLinked(h.home.App())
+	if !role(t, h.home).IsHome() {
+		t.Fatalf("the old home after the rollback: %+v", role(t, h.home))
+	}
+	h.requirePaths(t, h.home, filepath.Dir(filepath.Dir(h.chiefHome)))
 }
 
 func refusedChecks(move protocol.HomeMove) map[string]string {

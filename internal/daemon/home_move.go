@@ -1386,33 +1386,6 @@ func keepNotebookAsCopy(dataRoot string) error {
 	return os.Rename(temp, path)
 }
 
-// followMovedNotebook points each crew member whose home was in a Notebook folder of the old home at that folder's
-// copy here. A member in session keeps its home until a later start, when its session has ended.
-func (d *Daemon) followMovedNotebook() {
-	record, found, err := homemove.Latest(d.dataRoot)
-	if err != nil || !found || record.Side != homemove.SideTo || record.Step != homemove.StepApplied || len(record.Notebook) == 0 {
-		return
-	}
-	members, documents, err := d.readCrewMembers()
-	if err != nil {
-		d.logf("home move %s: read crew homes: %v", record.ID, err)
-		return
-	}
-	for _, member := range members {
-		home := member.HomeDir(d.dataRoot)
-		for _, remap := range record.Notebook {
-			moved := rebaseCrewPath(remap.From, remap.To, home)
-			if moved == home {
-				continue
-			}
-			if _, _, err := d.repointCrewHome(member, documents[member.ID].Rev, moved); err != nil {
-				d.logf("home move %s: %s's home stays at %s: %v", record.ID, member.Name, home, err)
-			}
-			break
-		}
-	}
-}
-
 // finishMoveOnBridge records the old home's move done once it has bridged to the new home.
 func (d *Daemon) finishMoveOnBridge(home string) {
 	record, found, err := homemove.Latest(d.dataRoot)

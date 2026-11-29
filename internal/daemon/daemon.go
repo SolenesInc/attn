@@ -840,7 +840,6 @@ func (d *Daemon) Start() error {
 		d.resumePendingDelegations()
 		d.reviveRecoverableAgents("")
 		d.startAttentionCheckpoints()
-		d.followMovedNotebook()
 		d.fenceHeldHome()
 	})
 

@@ -61,7 +61,7 @@ type MovedHome struct {
 // BuildMovedHome writes, at out, the new home's database for this machine, the target, from a snapshot of the
 // home's and this machine's own database at machineDB: the two machines' rows trade roles by id, this machine's own
 // tables, session runtime and machine settings replace the home's, its unsent analytics join the home's as forwarded
-// records, and Notebook roots move to their copies here. No other row changes, so every stored machine reference
+// records, and Notebook roots and the home-bound paths inside them move to their copies here. No other row changes, so every stored machine reference
 // stays valid. The analytics stay the home's, as the analytics token that moves with the home names their sequences.
 func BuildMovedHome(ctx context.Context, m MovedHome, snapshot, machineDB, out string) error {
 	if m.HomeTransport != "ssh" && m.HomeTransport != TransportReverse {
@@ -140,6 +140,9 @@ func BuildMovedHome(ctx context.Context, m MovedHome, snapshot, machineDB, out s
 					return err
 				}
 			}
+		}
+		if err := rewriteHomeBoundPaths(tx, m.Remaps); err != nil {
+			return fmt.Errorf("move home-bound paths into the Notebook copies: %w", err)
 		}
 		return nil
 	})
