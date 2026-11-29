@@ -20,7 +20,7 @@ does to the queue.
 - `msg-status`: the sender checks whether its message is queued, notified or read, how a running turn took it, that the running turn still holds it (it reads `notified` until then), or that it arrived as the next prompt instead, and whether it went as the user.
 - `inbox-read`: read up to 20 unread items, oldest first, or read a rung peer message again by id.
 - `mailbox`: address a crew member, the chief or a seed, so the item follows whoever holds that job.
-- `ring`: one prompt per address with unread items, with at most 3 attempts per item, 5 minutes apart.
+- `ring`: one doorbell per session for every mailbox it reads, with at most 3 attempts per item, 5 minutes apart. The 5 minutes count from the session's last doorbell, whichever of its mailboxes it rang for. What attn types, such as an answer, a quick capture or a message sent as the user or with a turn, is typed at once. A plain message waits for the read or the next doorbell. A read ends the session's doorbell, so the next item rings at once, and a session that was never rung, such as a crew member's next day, is rung at once.
 - `inbox-guidance`: what attn tells agents about messages and rings.
 - `claude-mod-delivery`: rings, annotations and returned user words reach a Claude session through the mod in `internal/claudemod/mod/`, and attn types only when the mod is not connected ([using-claude-mod](../../../../docs/guide/reference/using-claude-mod.md)).
 
@@ -40,7 +40,7 @@ does to the queue.
 
 ### Triggers
 
-- An item lands, an outstanding ring ends, or the agent reaches a safe prompt: attn rings the address, retrying every 5 minutes up to 3 attempts per item (`internal/daemon/inbox_delivery.go`, `internal/daemon/inbox.go`).
+- An item lands, an outstanding ring ends, or the agent reaches a safe prompt: attn rings the session that reads the address, retrying every 5 minutes up to 3 attempts per item (`ringSessionLocked` in `internal/daemon/inbox_delivery.go`, `internal/daemon/inbox.go`).
 - An item for a crew member between sessions starts a session for the member first. [crew.md](crew.md) has the recipe that drives it.
 - An item for a seed on standby whose tender is a closed session resumes that session first, when `garden.tender_resume` allows the item. Nobody holds a closed session's mailbox, so attn does not wait 5 minutes before the next resume, and standby ends only once the tender has read the mail ([garden.md](garden.md)). A tender with an open ask does not close through standby, so an answer usually reaches an open session; a tender that put its seed on standby with `--stay` and then closed itself is resumed by the answer.
 - Seed updates ([garden.md](garden.md)), PR watch updates ([pull-requests.md](pull-requests.md)), answers ([asks.md](asks.md)), quick captures ([quick-capture.md](quick-capture.md)), authorization changes ([delegation.md](delegation.md)), crew notices ([crew.md](crew.md)) and the attention supervisor's notices ([queue-flow.md](queue-flow.md)) arrive through this inbox. Drive the events that cause them in each feature's file.
@@ -99,7 +99,7 @@ Preconditions:
 
 ## Tests
 
-- Wire: `internal/daemon/agent_msg_wire_test.go`, `internal/daemon/agent_mailbox_wire_test.go`, `internal/daemon/inbox_attempts_wire_test.go`, `internal/daemon/garden_nudges_wire_test.go`, `internal/daemon/garden_bells_wire_test.go`, `internal/daemon/automation_bells_wire_test.go`, `internal/daemon/chief_nudge_quiet_wire_test.go`, `internal/daemon/plugin_inbox_wire_test.go`.
+- Wire: `internal/daemon/agent_msg_wire_test.go`, `internal/daemon/agent_mailbox_wire_test.go`, `internal/daemon/inbox_attempts_wire_test.go`, `internal/daemon/inbox_doorbell_wire_test.go` (one doorbell per session), `internal/daemon/garden_nudges_wire_test.go`, `internal/daemon/garden_bells_wire_test.go`, `internal/daemon/automation_bells_wire_test.go`, `internal/daemon/chief_nudge_quiet_wire_test.go`, `internal/daemon/plugin_inbox_wire_test.go`.
 - Wire, with a fake mod: `internal/daemon/claude_mod_wire_test.go`, `internal/daemon/agent_msg_turn_wire_test.go` (steer, interrupt and as-user).
 - Stack: `cmd/attnd/agent_stack_test.go`, `cmd/attnd/mailbox_restart_stack_test.go`, `internal/daemon/conversation_drop_delivery_stack_test.go`.
 - Stack, with the real mod in the real `claude` against a mock model API: `cmd/attnd/claude_mod_stack_test.go`, on the home and on an outpost. It skips when `claude` is not on `PATH`.

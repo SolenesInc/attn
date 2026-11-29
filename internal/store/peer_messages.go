@@ -105,7 +105,7 @@ func (s *Store) ReadPeerMessage(id string, readBy protocol.SessionID, addresses 
 	if changed == 0 {
 		return inbox.PeerRecord{}, false, ErrPeerMessageNotNotified
 	}
-	if err := acknowledgeInbox(tx, record.To); err != nil {
+	if err := acknowledgeRead(tx, protocol.SessionID(readBy), record.To); err != nil {
 		return inbox.PeerRecord{}, false, err
 	}
 	record.ReadAt = stamp
@@ -194,7 +194,7 @@ func deliverPeerAs(db interface {
 }
 
 // PlaceHeldRing records that the harness placed the items it held from the ring stamped stamp, and how a running turn took them when it did.
-func (s *Store) PlaceHeldRing(to who.Address, items []string, stamp string, takenAs *protocol.PeerTurn) error {
+func (s *Store) PlaceHeldRing(addresses []who.Address, items []string, stamp string, takenAs *protocol.PeerTurn) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	tx, err := s.db.Begin()
@@ -207,7 +207,7 @@ func (s *Store) PlaceHeldRing(to who.Address, items []string, stamp string, take
 			return err
 		}
 	}
-	if _, err := tx.Exec(`UPDATE inbox_items SET held=0 WHERE address=? AND read_at=? AND id IN (SELECT value FROM json_each(?))`, to.String(), stamp, jsonStrings(items)); err != nil {
+	if _, err := tx.Exec(`UPDATE inbox_items SET held=0 WHERE address IN (SELECT value FROM json_each(?)) AND read_at=? AND id IN (SELECT value FROM json_each(?))`, inboxAddressJSON(addresses), stamp, jsonStrings(items)); err != nil {
 		return err
 	}
 	return tx.Commit()

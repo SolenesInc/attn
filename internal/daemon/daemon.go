@@ -233,7 +233,8 @@ type Daemon struct {
 	pluginHarnesses          builtin.PluginHarnesses
 	attachmentMu             sync.Mutex
 	inboxMu                  sync.Mutex
-	inboxStates              map[who.Address]*inboxDeliveryState
+	mailboxWakes             map[who.Address]*mailboxWake
+	doorbells                map[protocol.SessionID]*doorbell
 	inboxUnsubscribe         func()
 	monitorPolicyUnsubscribe func()
 	askTerminalsUnsubscribe  func()

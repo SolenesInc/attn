@@ -10194,6 +10194,8 @@ model SessionPlaceResult {
 // All the home needs to take back one inbox ring, carried by the placement so it survives a home restart.
 model InboxRingRecord {
   address: string;
+  addresses?: string[];
+  session_id?: SessionID;
   profile_id: string;
   stamp: string;
   typed?: string[];

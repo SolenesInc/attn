@@ -58,7 +58,7 @@ func TestMigration168PreservesInboxHistoryAndWatchAddresses(t *testing.T) {
 		}
 	}
 	var outstanding string
-	if err := db.QueryRow("SELECT outstanding_at FROM inbox_delivery WHERE address='session:day-a'").Scan(&outstanding); err != nil || outstanding != "2026-09-12T12:01:00Z" {
+	if err := db.QueryRow("SELECT rung_at FROM inbox_doorbells WHERE session_id='day-a'").Scan(&outstanding); err != nil || outstanding != "2026-09-12T12:01:00Z" {
 		t.Fatalf("migrated outstanding=%q err=%v", outstanding, err)
 	}
 	var version int

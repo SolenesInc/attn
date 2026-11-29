@@ -62,6 +62,7 @@ type crewStartRequest struct {
 	RequestedBy string
 	UserStarted bool
 	Cause       string
+	SessionID   protocol.SessionID
 }
 
 func (d *Daemon) crewLaunchDir(member crew.Member) (string, error) {
@@ -292,7 +293,10 @@ func (d *Daemon) crewStartSessionLocked(name, agent string, autonomous bool, bef
 		}
 	}
 
-	sessionID := protocol.SessionID(uuid.NewString())
+	sessionID := request.SessionID
+	if sessionID == "" {
+		sessionID = protocol.SessionID(uuid.NewString())
+	}
 	if _, err := d.claimCrewBinding(member.ID, sessionID); err != nil {
 		return nil, err
 	}

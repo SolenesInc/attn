@@ -183,7 +183,7 @@ func watchOrReminder(item inbox.Item) bool {
 	return item.Kind == inbox.Notice && (item.Hint == reminderHint || item.Hint == pullRequestWatchHint)
 }
 
-func (d *Daemon) resumeStandbyTenderLocked(a who.Address, seedID string, state *inboxDeliveryState, now time.Time) (inbox.Receipt, error) {
+func (d *Daemon) resumeStandbyTenderLocked(a who.Address, seedID string, wake *mailboxWake, now time.Time) (inbox.Receipt, error) {
 	receipt := inbox.Receipt{Detail: "queued (seed has no reachable tender; waits for its next tender)"}
 	seed, _, err := d.readSeed(seedID)
 	if err != nil {
@@ -207,7 +207,7 @@ func (d *Daemon) resumeStandbyTenderLocked(a who.Address, seedID string, state *
 	}
 	waitForOutpost := func() (inbox.Receipt, error) {
 		receipt.Detail = fmt.Sprintf("queued: %s is on standby, and its tender's outpost %s is unreachable; attn tries again when it is back, or in %s", seed.ID, d.outpostName(d.sessionHost(sessionID)), inbox.AttemptDelay)
-		d.armInboxLocked(a, state, inbox.AttemptDelay)
+		d.armMailboxWakeLocked(a, wake, inbox.AttemptDelay)
 		return receipt, nil
 	}
 	if d.unreachableSessionHost(sessionID) != "" {
@@ -219,9 +219,12 @@ func (d *Daemon) resumeStandbyTenderLocked(a who.Address, seedID string, state *
 	}
 	if reopensAt, tripped := d.tenderResumes.reopensAt(seed.ID, d.clock.Now()); tripped {
 		receipt.Detail = d.blockTenderResume(a, seed, tenderResumeTripwire{reopensAt: reopensAt}.Error())
-		d.armInboxLocked(a, state, reopensAt.Sub(d.clock.Now()))
+		d.armMailboxWakeLocked(a, wake, reopensAt.Sub(d.clock.Now()))
 		return receipt, nil
 	}
+	bell := d.lockDoorbell(sessionID)
+	defer d.releaseDoorbell(sessionID, bell)
+	bell.opening = &inboxOpening{address: a, tenderResume: newTenderResume(sessionID, seed, standby, channel)}
 	var outcome *seedResumeOutcome
 	var count int
 	err = d.worktreeMaintenance.ProtectFromAutomaticCleanup(context.Background(), func(protection foregroundCleanupProtection) error {
@@ -230,7 +233,7 @@ func (d *Daemon) resumeStandbyTenderLocked(a who.Address, seedID string, state *
 			d.logf("tender resume: seed %s waits for its tender's outpost: %s", seed.ID, continuation.ResumeReason)
 			return errTenderOutpostLost
 		}
-		started, stampErr := d.store.StampInboxAttempt(a, now)
+		started, stampErr := d.store.StampInboxWake(a, sessionID, now)
 		if stampErr != nil {
 			return stampErr
 		}
@@ -247,6 +250,9 @@ func (d *Daemon) resumeStandbyTenderLocked(a who.Address, seedID string, state *
 		})
 		return resumeErr
 	})
+	if err != nil || outcome.AlreadyRunning {
+		bell.opening = nil
+	}
 	if errors.Is(err, errTenderOutpostLost) {
 		return waitForOutpost()
 	}
@@ -265,7 +271,7 @@ func (d *Daemon) resumeStandbyTenderLocked(a who.Address, seedID string, state *
 			return receipt, nil
 		}
 		receipt.Detail = err.Error()
-		d.armInboxLocked(a, state, inbox.AttemptDelay)
+		d.armMailboxWakeLocked(a, wake, inbox.AttemptDelay)
 		return receipt, nil
 	}
 	d.unblockTenderResume(seed.ID)
@@ -275,8 +281,6 @@ func (d *Daemon) resumeStandbyTenderLocked(a who.Address, seedID string, state *
 		receipt.Detail = "notified the running tender of " + seed.ID
 		return receipt, nil
 	}
-	state.startedSession = outcome.SessionID
-	state.tenderResume = newTenderResume(outcome.SessionID, seed, standby, channel)
 	d.kickInbox(a)
 	receipt.Detail = fmt.Sprintf("reopened session %s, the tender of %s on standby; the mail is delivered once it reads input", shortSessionID(outcome.SessionID), seed.ID)
 	return receipt, nil
@@ -386,29 +390,16 @@ func (d *Daemon) tenderResumeText(delivery *tenderResumeDelivery) string {
 }
 
 func (d *Daemon) tenderResumeModMissed(session protocol.SessionID, reason string) {
-	addresses, err := d.inboxAddressesOf(session)
+	bell := d.lockDoorbell(session)
+	defer d.releaseDoorbell(session, bell)
+	opening := bell.opening
+	if opening == nil || opening.tenderResume == nil || !opening.tenderResume.channel {
+		return
+	}
+	seed, _, err := d.readSeed(opening.tenderResume.seedID)
 	if err != nil {
-		d.logf("tender resume: addresses of %s: %v", session, err)
+		d.logf("tender resume: %s: %v", opening.tenderResume.seedID, err)
 		return
 	}
-	for _, a := range addresses {
-		if _, seedMail := a.TenderOf(); seedMail {
-			d.blockResumeWithoutChannel(a, session, reason)
-		}
-	}
-}
-
-func (d *Daemon) blockResumeWithoutChannel(a who.Address, session protocol.SessionID, reason string) {
-	state := d.lockInboxState(a)
-	defer state.unlock()
-	delivery := state.tenderResume
-	if delivery == nil || !delivery.channel || delivery.session != session || state.startedSession != session {
-		return
-	}
-	seed, _, err := d.readSeed(delivery.seedID)
-	if err != nil {
-		d.logf("tender resume: %s: %v", delivery.seedID, err)
-		return
-	}
-	d.blockTenderResume(a, seed, reason)
+	d.blockTenderResume(opening.address, seed, reason)
 }

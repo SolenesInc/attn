@@ -33,7 +33,7 @@ func TestPluginRunRouteMigrationKeepsLegacyOwnershipWithoutGuessingTheRoute(t *t
 	}
 	defer s.Close()
 	var pending, outstanding string
-	if err := s.db.QueryRow(`SELECT pending_input,outstanding_at FROM inbox_delivery WHERE address='session:active'`).Scan(&pending, &outstanding); err != nil {
+	if err := s.db.QueryRow(`SELECT pending_input,rung_at FROM inbox_doorbells WHERE session_id='active'`).Scan(&pending, &outstanding); err != nil {
 		t.Fatal(err)
 	}
 	if pending != "" || outstanding != "2026-11-11T10:00:00Z" {

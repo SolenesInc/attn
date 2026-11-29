@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -34,25 +35,56 @@ func sessionReadsInboxDoorbells(session *protocol.Session) bool {
 	return session != nil && !strings.EqualFold(strings.TrimSpace(session.Agent), protocol.AgentShellValue)
 }
 
-type inboxDeliveryState struct {
-	gate           chan struct{}
-	timer          *time.Timer
-	stopped        bool
-	startedSession protocol.SessionID
-	tenderResume   *tenderResumeDelivery
-	pending        *inboxRing
-	rang           protocol.SessionID
+type inboxGate chan struct{}
+
+func (g inboxGate) lock()   { g <- struct{}{} }
+func (g inboxGate) unlock() { <-g }
+
+type gatedInboxState interface {
+	comparable
+	inboxGate() inboxGate
 }
 
-func (s *inboxDeliveryState) lock()   { s.gate <- struct{}{} }
-func (s *inboxDeliveryState) unlock() { <-s.gate }
+type mailboxWake struct {
+	gate    inboxGate
+	timer   *time.Timer
+	stopped bool
+}
+
+type doorbell struct {
+	gate    inboxGate
+	timer   *time.Timer
+	stopped bool
+	pending *inboxRing
+	opening *inboxOpening
+}
+
+type inboxOpening struct {
+	address      who.Address
+	memberID     string
+	tenderResume *tenderResumeDelivery
+}
+
+func (w *mailboxWake) inboxGate() inboxGate { return w.gate }
+func (b *doorbell) inboxGate() inboxGate    { return b.gate }
 
 type inboxRing struct {
 	Message            protocol.SessionPlaceMessage `json:"message"`
 	FinishingStart     bool                         `json:"finishing_start"`
+	Opened             string                       `json:"opened,omitempty"`
 	BellWaitsForPrompt bool                         `json:"bell_waits_for_prompt"`
 	HeldUntil          time.Time                    `json:"held_until"`
 	At                 time.Time                    `json:"at"`
+}
+
+func (r *inboxRing) opened() (who.Address, error) {
+	if !r.FinishingStart {
+		return who.Address{}, nil
+	}
+	if r.Opened != "" {
+		return who.ParseAddress(r.Opened)
+	}
+	return who.ParseAddress(r.Message.Ring.Address)
 }
 
 func (d *Daemon) pendingInboxTargetMatches(pending *inboxRing, session protocol.SessionID) bool {
@@ -63,29 +95,74 @@ func (d *Daemon) pendingInboxTargetMatches(pending *inboxRing, session protocol.
 	return expected == "" || (d.store.GetAgentDriverRun(session).RunID == expected && (protocol.Deref(pending.Message.ExpectedConversation) == "" || d.store.GetSessionConversation(session).NativeID == protocol.Deref(pending.Message.ExpectedConversation)))
 }
 
-func (d *Daemon) clearPendingInbox(a who.Address, state *inboxDeliveryState) error {
-	if state.pending != nil && protocol.Deref(state.pending.Message.ExpectedDriverRun) != "" {
-		if err := d.store.ClearPendingInboxInput(a); err != nil {
+func lockInboxState[K comparable, S gatedInboxState](mu *sync.Mutex, states *map[K]S, key K, fresh func() S) S {
+	for {
+		mu.Lock()
+		if *states == nil {
+			*states = make(map[K]S)
+		}
+		state, found := (*states)[key]
+		if !found {
+			state = fresh()
+			(*states)[key] = state
+		}
+		mu.Unlock()
+		state.inboxGate().lock()
+		mu.Lock()
+		current := (*states)[key] == state
+		mu.Unlock()
+		if current {
+			return state
+		}
+		state.inboxGate().unlock()
+	}
+}
+
+func forgetInboxState[K comparable, S gatedInboxState](mu *sync.Mutex, states *map[K]S, key K, state S) {
+	mu.Lock()
+	defer mu.Unlock()
+	if (*states)[key] == state {
+		delete(*states, key)
+	}
+}
+
+func (d *Daemon) lockMailboxWake(a who.Address) *mailboxWake {
+	return lockInboxState(&d.inboxMu, &d.mailboxWakes, a, func() *mailboxWake { return &mailboxWake{gate: make(inboxGate, 1)} })
+}
+
+func (d *Daemon) lockDoorbell(session protocol.SessionID) *doorbell {
+	return lockInboxState(&d.inboxMu, &d.doorbells, session, func() *doorbell { return &doorbell{gate: make(inboxGate, 1)} })
+}
+
+func (d *Daemon) forgetIdleDoorbell(session protocol.SessionID, bell *doorbell) {
+	if bell.timer == nil && bell.pending == nil && bell.opening == nil {
+		forgetInboxState(&d.inboxMu, &d.doorbells, session, bell)
+	}
+}
+
+func (d *Daemon) releaseDoorbell(session protocol.SessionID, bell *doorbell) {
+	d.forgetIdleDoorbell(session, bell)
+	bell.gate.unlock()
+}
+
+func (d *Daemon) clearPendingDoorbell(session protocol.SessionID, bell *doorbell) error {
+	if bell.pending != nil && protocol.Deref(bell.pending.Message.ExpectedDriverRun) != "" {
+		if err := d.store.ClearPendingDoorbellInput(session); err != nil {
 			return err
 		}
 	}
-	state.pending = nil
+	bell.pending = nil
 	return nil
 }
 
-func (d *Daemon) inboxState(a who.Address) *inboxDeliveryState {
-	d.inboxMu.Lock()
-	defer d.inboxMu.Unlock()
-	if d.inboxStates == nil {
-		d.inboxStates = make(map[who.Address]*inboxDeliveryState)
+func (d *Daemon) savePendingDoorbell(session protocol.SessionID, pending *inboxRing) error {
+	raw, err := json.Marshal(pending)
+	if err != nil {
+		return err
 	}
-	state := d.inboxStates[a]
-	if state == nil {
-		state = &inboxDeliveryState{gate: make(chan struct{}, 1)}
-		d.inboxStates[a] = state
-	}
-	return state
+	return d.store.SavePendingDoorbellInput(session, string(raw))
 }
+
 func (d *Daemon) kickInbox(a who.Address) {
 	d.life.Go("inbox", func() {
 		select {
@@ -147,46 +224,49 @@ func (d *Daemon) inboxHolder(a who.Address) *protocol.Session {
 	holder, _, _ := d.inboxRecipient(a)
 	return holder
 }
-func (d *Daemon) lockInboxState(a who.Address) *inboxDeliveryState {
-	for {
-		state := d.inboxState(a)
-		state.lock()
-		d.inboxMu.Lock()
-		current := d.inboxStates[a] == state
-		d.inboxMu.Unlock()
-		if current {
-			return state
-		}
-		state.unlock()
-	}
-}
 func (d *Daemon) deliverInbox(a who.Address) (inbox.Receipt, error) {
 	if d.isRecovering() {
 		d.kickInbox(a)
 		return inbox.Receipt{Detail: "queued until daemon recovery completes"}, nil
 	}
-	state := d.lockInboxState(a)
-	defer state.unlock()
-	return d.deliverInboxLocked(a, state)
+	wake := d.lockMailboxWake(a)
+	defer wake.gate.unlock()
+	return d.deliverMailboxLocked(a, wake)
 }
-func (d *Daemon) deliverInboxLocked(a who.Address, state *inboxDeliveryState) (inbox.Receipt, error) {
-	receipt := inbox.Receipt{}
-	defer func() {
-		if state.timer != nil || state.startedSession != "" || state.pending != nil {
+
+func (d *Daemon) kickDoorbell(session protocol.SessionID) {
+	d.life.Go("inbox", func() {
+		select {
+		case <-d.recoverySettledSignal():
+		case <-d.life.Done():
 			return
 		}
-		d.inboxMu.Lock()
-		if d.inboxStates[a] == state {
-			delete(d.inboxStates, a)
+		if _, err := d.ringSession(session, true); err != nil {
+			d.logf("inbox: session %s: %v", session, err)
 		}
-		d.inboxMu.Unlock()
+	})
+}
+
+func (d *Daemon) deliverMailboxLocked(a who.Address, wake *mailboxWake) (inbox.Receipt, error) {
+	receipt := inbox.Receipt{}
+	defer func() {
+		if wake.timer == nil {
+			forgetInboxState(&d.inboxMu, &d.mailboxWakes, a, wake)
+		}
 	}()
-	if state.timer != nil {
-		state.timer.Stop()
-		state.timer = nil
+	if wake.timer != nil {
+		wake.timer.Stop()
+		wake.timer = nil
 	}
-	if state.stopped || d.life.Ended() {
+	if wake.stopped || d.life.Ended() {
 		return receipt, nil
+	}
+	holder, memberID, err := d.inboxRecipient(a)
+	if err != nil {
+		return receipt, err
+	}
+	if holder != nil {
+		return d.ringSession(holder.ID, memberID == "")
 	}
 	{
 		d.lockGardenRoles()
@@ -197,11 +277,155 @@ func (d *Daemon) deliverInboxLocked(a who.Address, state *inboxDeliveryState) (i
 		}
 	}
 	attempt, err := d.store.InboxAttempt(a)
+	if err != nil || attempt.Unread == 0 || attempt.Live == 0 {
+		return receipt, err
+	}
+	now := time.Now()
+	_, seedMail := a.TenderOf()
+	if due := inbox.Due(attempt.Last, now); due.After(now) && (attempt.Typed == 0 || seedMail) {
+		d.armMailboxWakeLocked(a, wake, due.Sub(now))
+		receipt.Detail = agentMessageQueuedDetail(errInboxDoorbellOutstanding)
+		if memberID != "" {
+			if member, _, err := d.crewMember(memberID); err == nil {
+				ledger := d.crewStartLedger()
+				ledger.Stamps = parseStartStamps(member.MailStarts)
+				if _, refusal := ledger.Allows(member.Name, now); refusal != nil {
+					receipt.Detail = refusal.Error()
+				}
+			}
+		}
+		return receipt, nil
+	}
+	if memberID != "" {
+		return d.startMemberForMailLocked(a, wake, memberID, attempt, now)
+	}
+	if seedID, seed := a.TenderOf(); seed {
+		return d.resumeStandbyTenderLocked(a, seedID, wake, now)
+	}
+	receipt.Detail = "queued (recipient is gone; waits for it to return)"
+	return receipt, nil
+}
+
+func (d *Daemon) startMemberForMailLocked(a who.Address, wake *mailboxWake, member string, attempt store.InboxAttempt, now time.Time) (inbox.Receipt, error) {
+	receipt := inbox.Receipt{}
+	if d.reviveMembersInterruptedSession(member) {
+		d.kickInbox(a)
+		return receipt, nil
+	}
+	cause, err := d.inboxStartCause(a)
 	if err != nil {
 		return receipt, err
 	}
-	if state.pending == nil {
-		raw, err := d.store.PendingInboxInput(a)
+	seedID, seedMail := a.TenderOf()
+	session := protocol.SessionID(uuid.NewString())
+	bell := d.lockDoorbell(session)
+	defer d.releaseDoorbell(session, bell)
+	bell.opening = &inboxOpening{address: a, memberID: member}
+	d.crewStartMu.Lock()
+	result, err := d.crewStartSessionLocked(member, "", attempt.FromUser == 0 && !seedMail, func() error {
+		if seedMail {
+			if reopensAt, tripped := d.tenderResumes.reopensAt(seedID, d.clock.Now()); tripped {
+				return tenderResumeTripwire{reopensAt: reopensAt}
+			}
+		}
+		started, err := d.store.StampInboxWake(a, session, now)
+		if err != nil {
+			return err
+		}
+		if !started {
+			return errInboxNoUnread
+		}
+		d.logInboxExhaustion(a)
+		if seedMail {
+			count := d.tenderResumes.charge(seedID, d.clock.Now())
+			d.unblockTenderResume(seedID)
+			d.logf("tender resume: seed %s started %s for %s (resume %d of %d in %s)", seedID, d.crewMemberName(member), d.seedMailCause(a), count, tenderResumeLimit, tenderResumeWindow)
+		}
+		return nil
+	}, crewStartRequest{RequestedBy: d.inboxStartRequester(a), Cause: cause, SessionID: session})
+	d.crewStartMu.Unlock()
+	if err != nil || result.AlreadyInSession {
+		bell.opening = nil
+		if forgetErr := d.store.ForgetDoorbell(session); forgetErr != nil {
+			return receipt, forgetErr
+		}
+	}
+	if errors.Is(err, errInboxNoUnread) {
+		return receipt, nil
+	}
+	if tripwire := (tenderResumeTripwire{}); errors.As(err, &tripwire) {
+		seed, _, readErr := d.readSeed(seedID)
+		if readErr != nil {
+			return receipt, readErr
+		}
+		receipt.Detail = d.blockTenderResume(a, seed, tripwire.Error())
+		d.armMailboxWakeLocked(a, wake, tripwire.reopensAt.Sub(d.clock.Now()))
+		return receipt, nil
+	}
+	if retired := (errRetiredMember{}); errors.As(err, &retired) || errors.As(err, new(errMemberHasNoHarness)) {
+		receipt.Detail = err.Error()
+		return receipt, nil
+	}
+	if err != nil {
+		d.logf("inbox: mail start for %s refused: %v", a, err)
+		receipt.Detail = err.Error()
+		d.armMailboxWakeLocked(a, wake, inbox.AttemptDelay)
+		return receipt, nil
+	}
+	if result.AlreadyInSession {
+		d.kickInbox(a)
+		return receipt, nil
+	}
+	if seedMail {
+		if bell.opening.tenderResume, err = d.memberTenderResume(seedID, session); err != nil {
+			return receipt, err
+		}
+	}
+	receipt.Detail = d.memberStartQueuedDetail(member, session)
+	return receipt, nil
+}
+
+func (d *Daemon) ringSession(session protocol.SessionID, outstanding bool) (inbox.Receipt, error) {
+	bell := d.lockDoorbell(session)
+	defer bell.gate.unlock()
+	return d.ringSessionLocked(session, bell, outstanding)
+}
+
+func (d *Daemon) ringSessionLocked(session protocol.SessionID, bell *doorbell, outstanding bool) (inbox.Receipt, error) {
+	receipt := inbox.Receipt{}
+	defer d.forgetIdleDoorbell(session, bell)
+	if bell.timer != nil {
+		bell.timer.Stop()
+		bell.timer = nil
+	}
+	if bell.stopped || d.life.Ended() {
+		return receipt, nil
+	}
+	holder := d.store.Get(session)
+	if holder == nil {
+		bell.opening = nil
+		return receipt, d.clearPendingDoorbell(session, bell)
+	}
+	addresses, err := d.inboxAddressesOf(session)
+	if err != nil {
+		return receipt, err
+	}
+	d.lockGardenRoles()
+	for _, a := range addresses {
+		if err = d.discardIneligibleGardenSeedBellsLocked(a); err != nil {
+			break
+		}
+	}
+	d.unlockGardenRoles()
+	if err != nil {
+		return receipt, err
+	}
+	attempt, err := d.store.SessionInbox(session, addresses)
+	if err != nil {
+		return receipt, err
+	}
+	if bell.pending == nil {
+		raw, err := d.store.PendingDoorbellInput(session)
 		if err != nil {
 			return receipt, err
 		}
@@ -210,142 +434,37 @@ func (d *Daemon) deliverInboxLocked(a who.Address, state *inboxDeliveryState) (i
 			if err := json.Unmarshal([]byte(raw), &pending); err != nil {
 				return receipt, err
 			}
-			state.pending = &pending
+			bell.pending = &pending
 		}
 	}
 	if attempt.Unread == 0 {
-		if err := d.clearPendingInbox(a, state); err != nil {
-			return receipt, err
-		}
-		state.startedSession, state.tenderResume = "", nil
+		bell.opening = nil
+		return receipt, d.clearPendingDoorbell(session, bell)
+	}
+	if host := d.unreachableSessionHost(session); host != "" {
+		name := d.outpostName(host)
+		receipt.Detail = fmt.Sprintf("queued: %s is on %s, which is unreachable; it rings when %s is back", holder.Label, name, name)
 		return receipt, nil
 	}
-	holder, memberID, err := d.inboxRecipient(a)
-	if err != nil {
-		return receipt, err
-	}
-	if holder != nil {
-		if host := d.unreachableSessionHost(holder.ID); host != "" {
-			name := d.outpostName(host)
-			receipt.Detail = fmt.Sprintf("queued: %s is on %s, which is unreachable; it rings when %s is back", holder.Label, name, name)
-			return receipt, nil
-		}
-	}
-	finishingStart := holder != nil && holder.ID == state.startedSession
-	if holder == nil || !finishingStart {
-		state.startedSession, state.tenderResume = "", nil
-	}
-	tenderResume := state.tenderResume
-	if finishingStart && tenderResume != nil && tenderResume.channel && !d.channelUp(holder.ID) {
+	opening := bell.opening
+	finishingStart := opening != nil
+	if finishingStart && opening.tenderResume != nil && opening.tenderResume.channel && !d.channelUp(session) {
 		receipt.Detail = fmt.Sprintf("queued: %s is reopening, and its mail waits for the Claude Code mod's first poll", sessionDisplayName(holder))
 		return receipt, nil
 	}
 	var bellHeldUntil time.Time
 	if !finishingStart {
-		if attempt.Live == 0 && (holder == nil || attempt.Typed == 0) {
+		if attempt.Live == 0 && attempt.Typed == 0 {
 			return receipt, nil
 		}
 		now := time.Now()
 		due := inbox.Due(attempt.Last, now)
-		_, seedMail := a.TenderOf()
-		if seedMail && holder == nil && state.rang != "" {
-			due, state.rang = now, ""
-		}
-		nobodyToType := seedMail && holder == nil
-		if due.After(now) && attempt.Typed > 0 && !nobodyToType {
+		if due.After(now) && attempt.Typed > 0 {
 			bellHeldUntil = due
 		} else if due.After(now) {
-			d.armInboxLocked(a, state, due.Sub(now))
-			receipt.Outstanding = holder != nil && memberID == ""
+			d.armDoorbellLocked(session, bell, due.Sub(now))
+			receipt.Outstanding = outstanding
 			receipt.Detail = agentMessageQueuedDetail(errInboxDoorbellOutstanding)
-			if memberID != "" && holder == nil {
-				if member, _, err := d.crewMember(memberID); err == nil {
-					ledger := d.crewStartLedger()
-					ledger.Stamps = parseStartStamps(member.MailStarts)
-					if _, refusal := ledger.Allows(member.Name, now); refusal != nil {
-						receipt.Detail = refusal.Error()
-					}
-				}
-			}
-			return receipt, nil
-		}
-		if holder == nil {
-			if member := memberID; member != "" {
-				if d.reviveMembersInterruptedSession(member) {
-					d.kickInbox(a)
-					return receipt, nil
-				}
-				cause, err := d.inboxStartCause(a)
-				if err != nil {
-					return receipt, err
-				}
-				seedID, seedMail := a.TenderOf()
-				d.crewStartMu.Lock()
-				result, err := d.crewStartSessionLocked(member, "", attempt.FromUser == 0 && !seedMail, func() error {
-					if seedMail {
-						if reopensAt, tripped := d.tenderResumes.reopensAt(seedID, d.clock.Now()); tripped {
-							return tenderResumeTripwire{reopensAt: reopensAt}
-						}
-					}
-					started, err := d.store.StampInboxAttempt(a, now)
-					if err != nil {
-						return err
-					}
-					if !started {
-						return errInboxNoUnread
-					}
-					d.logInboxExhaustion(a)
-					if seedMail {
-						count := d.tenderResumes.charge(seedID, d.clock.Now())
-						d.unblockTenderResume(seedID)
-						d.logf("tender resume: seed %s started %s for %s (resume %d of %d in %s)", seedID, d.crewMemberName(member), d.seedMailCause(a), count, tenderResumeLimit, tenderResumeWindow)
-					}
-					return nil
-				}, crewStartRequest{RequestedBy: d.inboxStartRequester(a), Cause: cause})
-				d.crewStartMu.Unlock()
-				if errors.Is(err, errInboxNoUnread) {
-					return receipt, nil
-				}
-				if tripwire := (tenderResumeTripwire{}); errors.As(err, &tripwire) {
-					seed, _, readErr := d.readSeed(seedID)
-					if readErr != nil {
-						return receipt, readErr
-					}
-					receipt.Detail = d.blockTenderResume(a, seed, tripwire.Error())
-					d.armInboxLocked(a, state, tripwire.reopensAt.Sub(d.clock.Now()))
-					return receipt, nil
-				}
-				if retired := (errRetiredMember{}); errors.As(err, &retired) || errors.As(err, new(errMemberHasNoHarness)) {
-					state.startedSession = ""
-					receipt.Detail = err.Error()
-					return receipt, nil
-				}
-				if err != nil {
-					state.startedSession = ""
-					d.logf("inbox: mail start for %s refused: %v", a, err)
-					receipt.Detail = err.Error()
-					d.armInboxLocked(a, state, inbox.AttemptDelay)
-					return receipt, nil
-				}
-				if result.AlreadyInSession {
-					state.startedSession = ""
-					d.kickInbox(a)
-					return receipt, nil
-				}
-				state.startedSession = result.SessionID
-				if seedMail {
-					if state.tenderResume, err = d.memberTenderResume(seedID, result.SessionID); err != nil {
-						return receipt, err
-					}
-				}
-				receipt.Detail = d.memberStartQueuedDetail(member, result.SessionID)
-				return receipt, nil
-			}
-			if seedID, seed := a.TenderOf(); seed {
-				return d.resumeStandbyTenderLocked(a, seedID, state, now)
-			} else {
-				receipt.Detail = "queued (recipient is gone; waits for it to return)"
-			}
 			return receipt, nil
 		}
 	}
@@ -353,25 +472,29 @@ func (d *Daemon) deliverInboxLocked(a who.Address, state *inboxDeliveryState) (i
 		receipt.Detail = agentMessageQueuedDetail(errInboxNoPromptReader)
 		return receipt, nil
 	}
-	if state.pending != nil && !d.pendingInboxTargetMatches(state.pending, holder.ID) {
-		if err := d.clearPendingInbox(a, state); err != nil {
+	if bell.pending != nil && !d.pendingInboxTargetMatches(bell.pending, session) {
+		if err := d.clearPendingDoorbell(session, bell); err != nil {
 			return receipt, err
 		}
 	}
-	pending := state.pending
+	pending := bell.pending
 	fresh := pending == nil
 	if pending == nil {
 		holderState, holderReason := d.stateWithReason(holder)
 		bellWaitsForPrompt := attempt.Typed > 0 && !sessionmonitor.PromptReady(holderState, holderReason)
-		paste, err := d.inboxPaste(a, holder.ProfileID, bellHeldUntil.IsZero() && !bellWaitsForPrompt, sessionmonitor.RunsIn(holderState), d.sessionCarriesAgentTools(holder.ID))
+		paste, err := d.inboxPaste(addresses, holder.ProfileID, bellHeldUntil.IsZero() && !bellWaitsForPrompt, sessionmonitor.RunsIn(holderState), d.sessionCarriesAgentTools(session))
 		if err != nil {
 			return receipt, err
 		}
-		if finishingStart && tenderResume != nil {
-			if len(paste.typed) > 0 {
-				paste = inboxPaste{text: d.tenderResumeText(tenderResume)}
-			} else {
-				paste.text = d.tenderResumeText(tenderResume) + "\n\n" + paste.text
+		opened := ""
+		if finishingStart {
+			opened = opening.address.String()
+			if opening.tenderResume != nil {
+				if len(paste.typed) > 0 {
+					paste = inboxPaste{text: d.tenderResumeText(opening.tenderResume)}
+				} else {
+					paste.text = d.tenderResumeText(opening.tenderResume) + "\n\n" + paste.text
+				}
 			}
 		}
 		input := sessionmonitor.MaintenanceInput(sessionmonitor.InboxRing, uuid.NewString(), paste.text, paste.when())
@@ -379,48 +502,54 @@ func (d *Daemon) deliverInboxLocked(a who.Address, state *inboxDeliveryState) (i
 		input.UserWords = paste.userWords
 		input.Turn = sessionmonitor.TurnUse(paste.turn)
 		at := time.Now()
-		input.Ring = &protocol.InboxRingRecord{Address: a.String(), ProfileID: holder.ProfileID, Stamp: store.InboxRingStamp(at), Typed: paste.typed, Notified: paste.notified, Captures: paste.captures, AuthorizedSeeds: paste.authorizedSeeds, Turn: paste.turn}
-		run := d.store.GetAgentDriverRun(holder.ID)
+		input.Ring = &protocol.InboxRingRecord{Address: who.ToSession(session).String(), Addresses: inboxAddressStrings(addresses), SessionID: protocol.Ptr(session), ProfileID: holder.ProfileID, Stamp: store.InboxRingStamp(at), Typed: paste.typed, Notified: paste.notified, Captures: paste.captures, AuthorizedSeeds: paste.authorizedSeeds, Turn: paste.turn}
+		run := d.store.GetAgentDriverRun(session)
 		if run.Route == "direct" && run.RunID != "" {
 			input.ExpectedDriverRun = run.RunID
-			input.ExpectedConversation = d.store.GetSessionConversation(holder.ID).NativeID
+			input.ExpectedConversation = d.store.GetSessionConversation(session).NativeID
 		}
-		pending = &inboxRing{Message: input.Message(holder.ID), FinishingStart: finishingStart, BellWaitsForPrompt: bellWaitsForPrompt, HeldUntil: bellHeldUntil, At: at}
+		pending = &inboxRing{Message: input.Message(session), FinishingStart: finishingStart, Opened: opened, BellWaitsForPrompt: bellWaitsForPrompt, HeldUntil: bellHeldUntil, At: at}
 		if input.ExpectedDriverRun != "" {
-			raw, err := json.Marshal(pending)
-			if err != nil {
-				return receipt, err
-			}
-			if err := d.store.SavePendingInboxInput(a, string(raw)); err != nil {
+			if err := d.savePendingDoorbell(session, pending); err != nil {
 				return receipt, err
 			}
 		}
-		state.pending = pending
+		bell.pending = pending
 	}
 	if protocol.Deref(pending.Message.ExpectedDriverRun) != "" && protocol.Deref(pending.Message.ExpectedConversation) == "" {
-		if native := d.store.GetSessionConversation(holder.ID).NativeID; native != "" {
+		if native := d.store.GetSessionConversation(session).NativeID; native != "" {
 			pending.Message.ExpectedConversation = protocol.Ptr(native)
-			raw, err := json.Marshal(pending)
-			if err != nil {
-				return receipt, err
-			}
-			if err := d.store.SavePendingInboxInput(a, string(raw)); err != nil {
+			if err := d.savePendingDoorbell(session, pending); err != nil {
 				return receipt, err
 			}
 		}
 	}
 	ring := pending.Message.Ring
+	ringAddresses, err := d.heldRingAddresses(*ring)
+	if err != nil {
+		return receipt, err
+	}
+	opened, err := pending.opened()
+	if err != nil {
+		return receipt, err
+	}
 	finishingStart, bellWaitsForPrompt, bellHeldUntil := pending.FinishingStart, pending.BellWaitsForPrompt, pending.HeldUntil
-	placement := d.placeDelivery(context.Background(), holder.ID, sessionmonitor.DeliveryFromMessage(pending.Message))
+	placement := d.placeDelivery(context.Background(), session, sessionmonitor.DeliveryFromMessage(pending.Message))
 	if placement.Stage == sessionmonitor.Placed {
-		readAt, err := d.store.RingInbox(a, finishingStart, ring.Typed, placement.Held, holder.ID, ring.Notified, pending.At)
+		readAt, err := d.store.RingSession(session, ringAddresses, opened, ring.Typed, placement.Held, ring.Notified, pending.At)
 		pausepoint.Done(pausepoint.InboxRingRecorded, err)
 		if err != nil {
 			return receipt, err
 		}
-		state.pending = nil
-		state.tenderResume = nil
-		state.rang = holder.ID
+		bell.pending = nil
+		if bell.opening != nil {
+			bell.opening.tenderResume = nil
+		}
+		if _, seedMail := opened.TenderOf(); seedMail {
+			if err := d.store.EndInboxWake(opened); err != nil {
+				return receipt, err
+			}
+		}
 		for _, captureID := range ring.Captures {
 			d.publishQuickCaptureRead(holder.ProfileID, captureID, readAt)
 		}
@@ -428,21 +557,21 @@ func (d *Daemon) deliverInboxLocked(a who.Address, state *inboxDeliveryState) (i
 			d.publishFact(FactSeedAuthorizationTyped, seedID, map[string]string{"profile_id": holder.ProfileID, "read_at": readAt})
 		}
 		if !placement.Held {
-			d.endStandbyOnceMailRead(a)
+			d.endStandbyOnceMailRead(ringAddresses...)
 		}
 		if !bellWaitsForPrompt {
-			state.startedSession = ""
+			bell.opening = nil
 		}
 		if !finishingStart {
-			d.logInboxExhaustion(a)
+			d.logDoorbellExhaustion(session, ringAddresses)
 		}
 		if ring.Notified {
-			d.armInboxLocked(a, state, inbox.AttemptDelay)
+			d.armDoorbellLocked(session, bell, inbox.AttemptDelay)
 		} else if !bellHeldUntil.IsZero() {
-			d.armInboxLocked(a, state, time.Until(bellHeldUntil))
+			d.armDoorbellLocked(session, bell, time.Until(bellHeldUntil))
 		}
-		if remaining, err := d.store.InboxAttempt(a); err == nil && remaining.Typed > 0 {
-			d.kickInbox(a)
+		if remaining, err := d.store.SessionInbox(session, addresses); err == nil && remaining.Typed > 0 {
+			d.kickDoorbell(session)
 		}
 		receipt.Rang = true
 		receipt.Detail = "notified " + sessionDisplayName(holder)
@@ -466,16 +595,16 @@ func (d *Daemon) deliverInboxLocked(a who.Address, state *inboxDeliveryState) (i
 		if err := d.store.DropPeerTurn(ring.Typed, receipt.Detail); err != nil {
 			return receipt, err
 		}
-		if err := d.clearPendingInbox(a, state); err != nil {
+		if err := d.clearPendingDoorbell(session, bell); err != nil {
 			return receipt, err
 		}
 		receipt.Typed = ring.Typed
-		d.kickInbox(a)
+		d.kickDoorbell(session)
 		return receipt, nil
 	}
 	var callError *placementCallError
 	if placement.Stage == sessionmonitor.Failed || (!errors.As(placement.Err, &callError) && !placement.Uncertain && (fresh || protocol.Deref(pending.Message.ExpectedDriverRun) == "")) {
-		if err := d.clearPendingInbox(a, state); err != nil {
+		if err := d.clearPendingDoorbell(session, bell); err != nil {
 			return receipt, err
 		}
 	}
@@ -483,12 +612,12 @@ func (d *Daemon) deliverInboxLocked(a who.Address, state *inboxDeliveryState) (i
 	if ring.Turn != nil && errors.Is(placement.Err, sessionmonitor.ErrBlockedByApproval) {
 		receipt.Detail = fmt.Sprintf("queued (target is waiting on an approval; your %s reaches its turn once the question closes, or waits for the turn to end)", *ring.Turn)
 	}
-	if receipt.Detail == queuedNotTakingInput && finishingStart && memberID != "" {
-		receipt.Detail = d.memberStartQueuedDetail(memberID, holder.ID)
+	if receipt.Detail == queuedNotTakingInput && finishingStart && opening != nil && opening.memberID != "" {
+		receipt.Detail = d.memberStartQueuedDetail(opening.memberID, session)
 	}
 	delay, retry := sessionmonitor.RetryDelay(placement.Err)
 	if retry {
-		d.armInboxLocked(a, state, delay)
+		d.armDoorbellLocked(session, bell, delay)
 	}
 	return receipt, nil
 }
@@ -501,17 +630,18 @@ type inboxRingReturned struct {
 
 func (d *Daemon) settleInboxRing(_ context.Context, msg protocol.InboxRingSettleMessage) (settled struct{}, err error) {
 	defer func() { pausepoint.Done(pausepoint.InboxRingSettled, err) }()
-	address, err := d.heldRingAddress(msg.Ring.Address)
+	addresses, err := d.heldRingAddresses(msg.Ring)
 	if err != nil {
 		return struct{}{}, fmt.Errorf("inbox ring %s: %w", msg.DeliveryID, err)
 	}
-	state := d.lockInboxState(address)
-	defer state.unlock()
+	session := d.heldRingSession(msg.Ring, addresses)
+	bell := d.lockDoorbell(session)
+	defer d.releaseDoorbell(session, bell)
 	if msg.Outcome == protocol.InboxRingOutcomePlaced {
-		if err := d.store.PlaceHeldRing(address, msg.Ring.Typed, msg.Ring.Stamp, msg.TakenAs); err != nil {
+		if err := d.store.PlaceHeldRing(addresses, msg.Ring.Typed, msg.Ring.Stamp, msg.TakenAs); err != nil {
 			return struct{}{}, fmt.Errorf("inbox ring %s: %w", msg.DeliveryID, err)
 		}
-		d.endStandbyOnceMailRead(address)
+		d.endStandbyOnceMailRead(addresses...)
 		return struct{}{}, nil
 	}
 	if msg.Ring.Turn != nil {
@@ -519,17 +649,51 @@ func (d *Daemon) settleInboxRing(_ context.Context, msg protocol.InboxRingSettle
 			return struct{}{}, fmt.Errorf("inbox ring %s: %w", msg.DeliveryID, err)
 		}
 	}
-	if state.pending != nil && state.pending.Message.DeliveryID == msg.DeliveryID {
-		if err := d.clearPendingInbox(address, state); err != nil {
+	if bell.pending != nil && bell.pending.Message.DeliveryID == msg.DeliveryID {
+		if err := d.clearPendingDoorbell(session, bell); err != nil {
 			return struct{}{}, err
 		}
 	}
-	if err := d.store.ReturnInboxRing(address, msg.Ring.Typed, msg.Ring.Notified, msg.Ring.Stamp); err != nil {
-		return struct{}{}, fmt.Errorf("return ring to %s: %w", address, err)
+	if err := d.store.ReturnInboxRing(session, addresses, msg.Ring.Typed, msg.Ring.Notified, msg.Ring.Stamp); err != nil {
+		return struct{}{}, fmt.Errorf("return ring to %s: %w", session, err)
 	}
-	d.publishFact(FactInboxRingReturned, address.String(), inboxRingReturned{ProfileID: msg.Ring.ProfileID, Captures: msg.Ring.Captures, AuthorizedSeeds: msg.Ring.AuthorizedSeeds})
-	d.kickInbox(address)
+	d.publishFact(FactInboxRingReturned, who.Session(session).Address().String(), inboxRingReturned{ProfileID: msg.Ring.ProfileID, Captures: msg.Ring.Captures, AuthorizedSeeds: msg.Ring.AuthorizedSeeds})
+	d.kickDoorbell(session)
 	return struct{}{}, nil
+}
+
+func (d *Daemon) heldRingAddresses(ring protocol.InboxRingRecord) ([]who.Address, error) {
+	recorded := ring.Addresses
+	if len(recorded) == 0 {
+		recorded = []string{ring.Address}
+	}
+	addresses := make([]who.Address, 0, len(recorded))
+	for _, value := range recorded {
+		address, err := d.heldRingAddress(value)
+		if err != nil {
+			return nil, err
+		}
+		addresses = append(addresses, address)
+	}
+	return addresses, nil
+}
+
+func (d *Daemon) heldRingSession(ring protocol.InboxRingRecord, addresses []who.Address) protocol.SessionID {
+	if ring.SessionID != nil {
+		return *ring.SessionID
+	}
+	if holder := d.inboxHolder(addresses[0]); holder != nil {
+		return holder.ID
+	}
+	return ""
+}
+
+func inboxAddressStrings(addresses []who.Address) []string {
+	values := make([]string, len(addresses))
+	for i, a := range addresses {
+		values[i] = a.String()
+	}
+	return values
 }
 
 func (d *Daemon) heldRingAddress(recorded string) (who.Address, error) {
@@ -595,8 +759,8 @@ func (p inboxPaste) when() sessionmonitor.Placement {
 	return sessionmonitor.WhenWorkingOrPromptReady
 }
 
-func (d *Daemon) inboxPaste(a who.Address, profileID string, bell, working, tools bool) (inboxPaste, error) {
-	deliveries, err := d.store.UnreadInboxDeliveries(a)
+func (d *Daemon) inboxPaste(addresses []who.Address, profileID string, bell, working, tools bool) (inboxPaste, error) {
+	deliveries, err := d.store.UnreadInboxDeliveries(addresses...)
 	if err != nil {
 		return inboxPaste{}, err
 	}
@@ -659,6 +823,12 @@ func (d *Daemon) peerPaste(item string, message inbox.Message, working, tools bo
 	}
 	return paste
 }
+func (d *Daemon) logDoorbellExhaustion(session protocol.SessionID, addresses []who.Address) {
+	attempt, err := d.store.SessionInbox(session, addresses)
+	if err == nil && attempt.Unread > 0 && attempt.Live == 0 {
+		d.logf("inbox: stopped ringing session %s after %d attempts (inbox.MaxAttempts=%d); %d unread wait for a read or a new item", session, inbox.MaxAttempts, inbox.MaxAttempts, attempt.Unread)
+	}
+}
 func (d *Daemon) logInboxExhaustion(a who.Address) {
 	attempt, err := d.store.InboxAttempt(a)
 	if err == nil && attempt.Unread > 0 && attempt.Live == 0 {
@@ -668,23 +838,42 @@ func (d *Daemon) logInboxExhaustion(a who.Address) {
 func (d *Daemon) memberStartQueuedDetail(memberID string, sessionID protocol.SessionID) string {
 	return fmt.Sprintf("started %s in session %s; notification queued until it reaches a safe prompt", d.crewMemberName(memberID), shortSessionID(sessionID))
 }
-func (d *Daemon) armInboxLocked(a who.Address, state *inboxDeliveryState, delay time.Duration) {
-	if state.timer != nil {
-		state.timer.Stop()
+func (d *Daemon) armMailboxWakeLocked(a who.Address, wake *mailboxWake, delay time.Duration) {
+	if wake.timer != nil {
+		wake.timer.Stop()
 	}
 	var timer *time.Timer
 	timer = d.life.AfterFunc("inbox", delay, func() {
-		state.lock()
-		defer state.unlock()
-		if state.timer != timer || state.stopped {
+		wake.gate.lock()
+		defer wake.gate.unlock()
+		if wake.timer != timer || wake.stopped {
 			return
 		}
-		state.timer = nil
-		if _, err := d.deliverInboxLocked(a, state); err != nil {
+		wake.timer = nil
+		if _, err := d.deliverMailboxLocked(a, wake); err != nil {
 			d.logf("inbox: %s: %v", a, err)
 		}
 	})
-	state.timer = timer
+	wake.timer = timer
+}
+
+func (d *Daemon) armDoorbellLocked(session protocol.SessionID, bell *doorbell, delay time.Duration) {
+	if bell.timer != nil {
+		bell.timer.Stop()
+	}
+	var timer *time.Timer
+	timer = d.life.AfterFunc("inbox", delay, func() {
+		bell.gate.lock()
+		defer bell.gate.unlock()
+		if bell.timer != timer || bell.stopped {
+			return
+		}
+		bell.timer = nil
+		if _, err := d.ringSessionLocked(session, bell, true); err != nil {
+			d.logf("inbox: session %s: %v", session, err)
+		}
+	})
+	bell.timer = timer
 }
 func (d *Daemon) recoverInbox() {
 	addresses, err := d.store.UnreadInboxAddresses()
@@ -698,7 +887,7 @@ func (d *Daemon) recoverInbox() {
 }
 func (d *Daemon) kickSessionInbox(sessionID protocol.SessionID, state string) {
 	if sessionmonitor.PhaseAllows(sessionmonitor.WhenWorkingOrPromptReady, protocol.SessionState(state)) {
-		d.kickSessionInboxAddresses(sessionID)
+		d.kickDoorbell(sessionID)
 	}
 }
 func (d *Daemon) kickSeedInboxes() {
@@ -737,18 +926,31 @@ func (d *Daemon) subscribeInboxFacts() {
 }
 func (d *Daemon) stopInbox() {
 	d.inboxMu.Lock()
-	states := make([]*inboxDeliveryState, 0, len(d.inboxStates))
-	for _, state := range d.inboxStates {
-		states = append(states, state)
+	wakes := make([]*mailboxWake, 0, len(d.mailboxWakes))
+	for _, wake := range d.mailboxWakes {
+		wakes = append(wakes, wake)
+	}
+	bells := make([]*doorbell, 0, len(d.doorbells))
+	for _, bell := range d.doorbells {
+		bells = append(bells, bell)
 	}
 	d.inboxMu.Unlock()
-	for _, state := range states {
-		state.lock()
-		state.stopped = true
-		if state.timer != nil {
-			state.timer.Stop()
-			state.timer = nil
+	for _, wake := range wakes {
+		wake.gate.lock()
+		wake.stopped = true
+		if wake.timer != nil {
+			wake.timer.Stop()
+			wake.timer = nil
 		}
-		state.unlock()
+		wake.gate.unlock()
+	}
+	for _, bell := range bells {
+		bell.gate.lock()
+		bell.stopped = true
+		if bell.timer != nil {
+			bell.timer.Stop()
+			bell.timer = nil
+		}
+		bell.gate.unlock()
 	}
 }

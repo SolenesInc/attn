@@ -618,15 +618,15 @@ func TestAPartialInboxReadAcknowledgesEveryHeldAddress(t *testing.T) {
 			t.Fatal(err)
 		}
 		day.reply("Later. <!-- attn:state=idle -->")
-		if got := day.promptsContaining(inboxDoorbell); got != 2 {
-			t.Fatalf("separate address rings=%d", got)
+		if got := day.promptsContaining(inboxDoorbell); got != 1 {
+			t.Fatalf("one session's mailboxes rang %d doorbells inside the attempt delay, want one", got)
 		}
 		items := readInbox(t, cli, day.id, 1).Items
 		if len(items) != 1 || items[0].Address != "member:chief" {
 			t.Fatalf("partial read=%+v", items)
 		}
 		synctest.Wait()
-		if got := day.promptsContaining(inboxDoorbell); got != 3 {
+		if got := day.promptsContaining(inboxDoorbell); got != 2 {
 			t.Fatalf("unread seed address was not acknowledged: %d", got)
 		}
 	})

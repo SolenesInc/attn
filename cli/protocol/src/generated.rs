@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "9a745d71f2c8";
+pub const PROTOCOL_VERSION: &str = "76c8e390fc6e";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -6193,11 +6193,15 @@ pub type InboxRingOutcome = String;
 pub struct InboxRingRecord {
     pub address: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub addresses: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub authorized_seeds: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub captures: Option<Vec<String>>,
     pub notified: bool,
     pub profile_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<SessionID>,
     pub stamp: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turn: Option<PeerTurn>,

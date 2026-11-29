@@ -6821,6 +6821,9 @@ type InboxRingRecord struct {
 	// Address corresponds to the JSON schema field "address".
 	Address string `json:"address"`
 
+	// Addresses corresponds to the JSON schema field "addresses".
+	Addresses []string `json:"addresses,omitempty,omitzero"`
+
 	// AuthorizedSeeds corresponds to the JSON schema field "authorized_seeds".
 	AuthorizedSeeds []string `json:"authorized_seeds,omitempty,omitzero"`
 
@@ -6832,6 +6835,9 @@ type InboxRingRecord struct {
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
 	ProfileID string `json:"profile_id"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID *SessionID `json:"session_id,omitempty,omitzero"`
 
 	// Stamp corresponds to the JSON schema field "stamp".
 	Stamp string `json:"stamp"`

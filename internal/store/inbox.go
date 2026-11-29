@@ -120,8 +120,7 @@ func normalizeAgentInboxLimit(limit int) int {
 	return limit
 }
 
-func (s *Store) UnreadInboxDeliveries(to who.Address) ([]InboxDelivery, error) {
-	recipientSessionID := to.String()
+func (s *Store) UnreadInboxDeliveries(addresses ...who.Address) ([]InboxDelivery, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -132,9 +131,9 @@ func (s *Store) UnreadInboxDeliveries(to who.Address) ([]InboxDelivery, error) {
 		       COALESCE(p.body, ''), COALESCE(p.created_at, ''), COALESCE(p.turn, ''), COALESCE(p.as_user, 0)
 		FROM inbox_items i
 		LEFT JOIN peer_messages p ON i.kind = ? AND p.id = i.source_id
-		WHERE i.address = ? AND i.read_at = ''
+		WHERE i.address IN (SELECT value FROM json_each(?)) AND i.read_at = ''
 		ORDER BY i.created_at, i.id
-	`, inbox.PeerMessage, recipientSessionID)
+	`, inbox.PeerMessage, inboxAddressJSON(addresses))
 	if err != nil {
 		return nil, fmt.Errorf("list unread inbox items: %w", err)
 	}
@@ -217,10 +216,8 @@ func (s *Store) ReadInbox(addresses []who.Address, readBy protocol.SessionID, li
 		deliveries[i].Item.ReadBy = string(readBy)
 	}
 
-	for _, address := range addresses {
-		if err := acknowledgeInbox(tx, address); err != nil {
-			return nil, 0, err
-		}
+	if err := acknowledgeRead(tx, readBy, addresses...); err != nil {
+		return nil, 0, err
 	}
 	var remaining int
 	if err := tx.QueryRow(`
@@ -253,7 +250,7 @@ func (s *Store) ReadGardenSeedInboxItems(to who.Address, readBy protocol.Session
 		return false, err
 	}
 	if changed > 0 {
-		if err := acknowledgeInbox(tx, to); err != nil {
+		if err := acknowledgeRead(tx, readBy, to); err != nil {
 			return false, err
 		}
 	}
@@ -374,7 +371,34 @@ func (s *Store) InboxAttempt(to who.Address) (InboxAttempt, error) {
 	return result, err
 }
 
-func (s *Store) StampInboxAttempt(to who.Address, at time.Time) (bool, error) {
+func (s *Store) SessionInbox(session protocol.SessionID, addresses []who.Address) (InboxAttempt, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	result := InboxAttempt{}
+	var last string
+	if err := s.db.QueryRow(`SELECT COALESCE((SELECT rung_at FROM inbox_doorbells WHERE session_id=?),'')`, session).Scan(&last); err != nil {
+		return result, err
+	}
+	result.Last, _ = time.Parse(time.RFC3339Nano, last)
+	err := s.db.QueryRow(`
+		SELECT COUNT(*),
+		       COALESCE(SUM(i.attempts < ?),0),
+		       COALESCE(SUM(i.kind IN (SELECT value FROM json_each(?)) OR p.turn <> '' OR p.as_user),0),
+		       COALESCE(SUM(i.kind IN (SELECT value FROM json_each(?)) OR p.as_user),0)
+		FROM inbox_items i
+		LEFT JOIN peer_messages p ON i.kind = ? AND p.id = i.source_id
+		WHERE i.address IN (SELECT value FROM json_each(?)) AND i.read_at=''`, inbox.MaxAttempts, typedKindsJSON(), typedKindsJSON(), inbox.PeerMessage, inboxAddressJSON(addresses)).Scan(&result.Unread, &result.Live, &result.Typed, &result.FromUser)
+	return result, err
+}
+
+func (s *Store) EndInboxWake(a who.Address) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, err := s.db.Exec(`DELETE FROM inbox_delivery WHERE address=?`, a.String())
+	return err
+}
+
+func (s *Store) StampInboxWake(to who.Address, session protocol.SessionID, at time.Time) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	tx, err := s.db.Begin()
@@ -393,39 +417,44 @@ func (s *Store) StampInboxAttempt(to who.Address, at time.Time) (bool, error) {
 	if err := setInboxOutstanding(tx, to, at); err != nil {
 		return false, err
 	}
+	if _, err := tx.Exec(`INSERT INTO inbox_doorbells(session_id,rung_at) VALUES(?,?) ON CONFLICT(session_id) DO UPDATE SET rung_at=excluded.rung_at`, session, InboxRingStamp(at)); err != nil {
+		return false, err
+	}
 	return true, tx.Commit()
+}
+
+func (s *Store) ForgetDoorbell(session protocol.SessionID) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, err := s.db.Exec(`DELETE FROM inbox_doorbells WHERE session_id=?`, session)
+	return err
 }
 func InboxRingStamp(at time.Time) string { return at.UTC().Format(sortableTimeFormat) }
 
-func (s *Store) PendingInboxInput(to who.Address) (string, error) {
+func (s *Store) PendingDoorbellInput(session protocol.SessionID) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var raw string
-	err := s.db.QueryRow(`SELECT COALESCE((SELECT pending_input FROM inbox_delivery WHERE address=?),'')`, to.String()).Scan(&raw)
+	err := s.db.QueryRow(`SELECT COALESCE((SELECT pending_input FROM inbox_doorbells WHERE session_id=?),'')`, session).Scan(&raw)
 	return raw, err
 }
 
-func (s *Store) SavePendingInboxInput(to who.Address, raw string) error {
+func (s *Store) SavePendingDoorbellInput(session protocol.SessionID, raw string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, err := s.db.Exec(`INSERT INTO inbox_delivery(address,outstanding_at,pending_input) VALUES(?,'',?) ON CONFLICT(address) DO UPDATE SET pending_input=excluded.pending_input`, to.String(), raw)
+	_, err := s.db.Exec(`INSERT INTO inbox_doorbells(session_id,rung_at,pending_input) VALUES(?,'',?) ON CONFLICT(session_id) DO UPDATE SET pending_input=excluded.pending_input`, session, raw)
 	return err
 }
 
-func clearPendingInboxInput(tx *sql.Tx, to who.Address) error {
-	result, err := tx.Exec(`UPDATE inbox_delivery SET pending_input='' WHERE address=? AND pending_input<>''`, to.String())
-	if err != nil {
+func clearPendingDoorbellInput(tx *sql.Tx, session protocol.SessionID) error {
+	if _, err := tx.Exec(`UPDATE inbox_doorbells SET pending_input='' WHERE session_id=?`, session); err != nil {
 		return err
 	}
-	changed, err := result.RowsAffected()
-	if err != nil || changed == 0 {
-		return err
-	}
-	_, err = tx.Exec(`DELETE FROM inbox_delivery WHERE address=? AND outstanding_at=''`, to.String())
+	_, err := tx.Exec(`DELETE FROM inbox_doorbells WHERE session_id=? AND rung_at='' AND pending_input=''`, session)
 	return err
 }
 
-func (s *Store) ClearPendingInboxInput(to who.Address) error {
+func (s *Store) ClearPendingDoorbellInput(session protocol.SessionID) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	tx, err := s.db.Begin()
@@ -433,35 +462,36 @@ func (s *Store) ClearPendingInboxInput(to who.Address) error {
 		return err
 	}
 	defer tx.Rollback()
-	if err := clearPendingInboxInput(tx, to); err != nil {
+	if err := clearPendingDoorbellInput(tx, session); err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
-func (s *Store) RingInbox(to who.Address, finishingStart bool, typed []string, held bool, readBy protocol.SessionID, notified bool, at time.Time) (string, error) {
+func (s *Store) RingSession(session protocol.SessionID, addresses []who.Address, opened who.Address, typed []string, held bool, notified bool, at time.Time) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	stamp := InboxRingStamp(at)
+	addressJSON := inboxAddressJSON(addresses)
 	tx, err := s.db.Begin()
 	if err != nil {
 		return "", err
 	}
 	defer tx.Rollback()
 	for _, id := range typed {
-		if _, err := tx.Exec(`UPDATE inbox_items SET notified_at=CASE WHEN notified_at='' THEN ? ELSE notified_at END,read_at=?,read_by=?,held=? WHERE id=? AND address=? AND read_at=''`, stamp, stamp, readBy, held, id, to.String()); err != nil {
+		if _, err := tx.Exec(`UPDATE inbox_items SET notified_at=CASE WHEN notified_at='' THEN ? ELSE notified_at END,read_at=?,read_by=?,held=? WHERE id=? AND address IN (SELECT value FROM json_each(?)) AND read_at=''`, stamp, stamp, session, held, id, addressJSON); err != nil {
 			return "", fmt.Errorf("read typed inbox item %s: %w", id, err)
 		}
 	}
-	if err := clearPendingInboxInput(tx, to); err != nil {
+	if err := clearPendingDoorbellInput(tx, session); err != nil {
 		return "", err
 	}
 	var unread bool
-	if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM inbox_items WHERE address=? AND read_at='')`, to.String()).Scan(&unread); err != nil {
+	if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM inbox_items WHERE address IN (SELECT value FROM json_each(?)) AND read_at='')`, addressJSON).Scan(&unread); err != nil {
 		return "", err
 	}
 	if !unread {
-		if err := acknowledgeInbox(tx, to); err != nil {
+		if err := acknowledgeRead(tx, session, addresses...); err != nil {
 			return "", err
 		}
 		return stamp, tx.Commit()
@@ -469,8 +499,11 @@ func (s *Store) RingInbox(to who.Address, finishingStart bool, typed []string, h
 	if !notified {
 		return stamp, tx.Commit()
 	}
-	// A wake's completion charges only items added since the wake began.
-	result, err := tx.Exec(`UPDATE inbox_items SET attempts=attempts+CASE WHEN attempts<? AND (NOT ? OR attempts=0) THEN 1 ELSE 0 END,attempted_at=?,notified_at=CASE WHEN notified_at='' THEN ? ELSE notified_at END WHERE address=? AND read_at=''`, inbox.MaxAttempts, finishingStart, stamp, stamp, to.String())
+	openedAddress := ""
+	if !opened.IsZero() {
+		openedAddress = opened.String()
+	}
+	result, err := tx.Exec(`UPDATE inbox_items SET attempts=attempts+CASE WHEN attempts<? AND (address<>? OR attempts=0) THEN 1 ELSE 0 END,attempted_at=?,notified_at=CASE WHEN notified_at='' THEN ? ELSE notified_at END WHERE address IN (SELECT value FROM json_each(?)) AND read_at=''`, inbox.MaxAttempts, openedAddress, stamp, stamp, addressJSON)
 	if err != nil {
 		return "", err
 	}
@@ -479,30 +512,35 @@ func (s *Store) RingInbox(to who.Address, finishingStart bool, typed []string, h
 		return "", err
 	}
 	if changed > 0 {
-		if err := setInboxOutstanding(tx, to, at); err != nil {
+		if _, err := tx.Exec(`INSERT INTO inbox_doorbells(session_id,rung_at) VALUES(?,?) ON CONFLICT(session_id) DO UPDATE SET rung_at=excluded.rung_at`, session, stamp); err != nil {
 			return "", err
 		}
 	}
 	return stamp, tx.Commit()
 }
-func (s *Store) ReturnInboxRing(to who.Address, typed []string, notified bool, stamp string) error {
+
+func (s *Store) ReturnInboxRing(session protocol.SessionID, addresses []who.Address, typed []string, notified bool, stamp string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	addressJSON := inboxAddressJSON(addresses)
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
 	for _, id := range typed {
-		if _, err := tx.Exec(`UPDATE inbox_items SET read_at='',read_by='',held=0,notified_at=CASE WHEN notified_at=? THEN '' ELSE notified_at END WHERE id=? AND address=? AND read_at=?`, stamp, id, to.String(), stamp); err != nil {
+		if _, err := tx.Exec(`UPDATE inbox_items SET read_at='',read_by='',held=0,notified_at=CASE WHEN notified_at=? THEN '' ELSE notified_at END WHERE id=? AND address IN (SELECT value FROM json_each(?)) AND read_at=?`, stamp, id, addressJSON, stamp); err != nil {
 			return fmt.Errorf("return typed inbox item %s: %w", id, err)
 		}
 	}
 	if notified {
-		if _, err := tx.Exec(`UPDATE inbox_items SET attempts=MAX(attempts-1,0),attempted_at='',notified_at=CASE WHEN notified_at=? THEN '' ELSE notified_at END WHERE address=? AND read_at='' AND attempted_at=?`, stamp, to.String(), stamp); err != nil {
+		if _, err := tx.Exec(`UPDATE inbox_items SET attempts=MAX(attempts-1,0),attempted_at='',notified_at=CASE WHEN notified_at=? THEN '' ELSE notified_at END WHERE address IN (SELECT value FROM json_each(?)) AND read_at='' AND attempted_at=?`, stamp, addressJSON, stamp); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(`DELETE FROM inbox_delivery WHERE address=? AND outstanding_at=?`, to.String(), stamp); err != nil {
+		if _, err := tx.Exec(`UPDATE inbox_doorbells SET rung_at='' WHERE session_id=? AND rung_at=?`, session, stamp); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`DELETE FROM inbox_doorbells WHERE session_id=? AND rung_at='' AND pending_input=''`, session); err != nil {
 			return err
 		}
 	}
@@ -512,11 +550,19 @@ func setInboxOutstanding(tx *sql.Tx, to who.Address, at time.Time) error {
 	_, err := tx.Exec(`INSERT INTO inbox_delivery(address,outstanding_at) VALUES(?,?) ON CONFLICT(address) DO UPDATE SET outstanding_at=excluded.outstanding_at`, to.String(), at.UTC().Format(sortableTimeFormat))
 	return err
 }
-func acknowledgeInbox(tx *sql.Tx, to who.Address) error {
-	if _, err := tx.Exec(`DELETE FROM inbox_delivery WHERE address=? AND pending_input=''`, to.String()); err != nil {
+
+func acknowledgeRead(tx *sql.Tx, reader protocol.SessionID, addresses ...who.Address) error {
+	if _, err := tx.Exec(`DELETE FROM inbox_delivery WHERE address IN (SELECT value FROM json_each(?))`, inboxAddressJSON(addresses)); err != nil {
 		return err
 	}
-	_, err := tx.Exec(`UPDATE inbox_delivery SET outstanding_at='' WHERE address=?`, to.String())
+	return endDoorbell(tx, reader)
+}
+
+func endDoorbell(tx *sql.Tx, session protocol.SessionID) error {
+	if _, err := tx.Exec(`DELETE FROM inbox_doorbells WHERE session_id=? AND pending_input=''`, session); err != nil {
+		return err
+	}
+	_, err := tx.Exec(`UPDATE inbox_doorbells SET rung_at='' WHERE session_id=?`, session)
 	return err
 }
 func (s *Store) UnreadInboxAddresses() ([]who.Address, error) {
@@ -546,7 +592,7 @@ func (s *Store) PendingSeedInboxAddresses() ([]who.Address, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	rows, err := s.db.Query(`SELECT address FROM inbox_items WHERE address >= 'seed:' AND address < 'seed;' AND read_at=''
-		UNION SELECT address FROM inbox_delivery WHERE address >= 'seed:' AND address < 'seed;' AND (outstanding_at<>'' OR pending_input<>'') ORDER BY address`)
+		UNION SELECT address FROM inbox_delivery WHERE address >= 'seed:' AND address < 'seed;' AND outstanding_at<>'' ORDER BY address`)
 	if err != nil {
 		return nil, err
 	}
@@ -598,7 +644,7 @@ func (s *Store) ReadInboxItem(id, readBy string, addresses []who.Address, at tim
 			item.NotifiedAt = stamp
 		}
 		item.ReadAt, item.ReadBy = stamp, readBy
-		if err := acknowledgeInbox(tx, item.To); err != nil {
+		if err := acknowledgeRead(tx, protocol.SessionID(readBy), item.To); err != nil {
 			return InboxItem{}, false, err
 		}
 	}
