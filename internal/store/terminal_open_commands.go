@@ -1,6 +1,7 @@
 package store
 
 import (
+	"errors"
 	"time"
 
 	"github.com/victorarias/attn/internal/inbox"
@@ -41,10 +42,20 @@ func (s *Store) TerminalOpenCommands() ([]TerminalOpenCommand, error) {
 	return commands, rows.Err()
 }
 
-func (s *Store) MarkTerminalOpenCommandSubmitting(terminal protocol.TerminalID, at time.Time) error {
+var ErrTerminalClosedBeforeTyping = errors.New("the terminal closed before attn typed the command")
+
+func (s *Store) MarkTerminalOpenCommandSubmitting(terminal protocol.TerminalID, session protocol.SessionID, at time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, err := s.db.Exec(`UPDATE terminal_open_commands SET submitting_at = ? WHERE terminal_id = ?`, at.UTC().Format(sortableTimeFormat), terminal)
+	result, err := s.db.Exec(`UPDATE terminal_open_commands SET submitting_at = ? WHERE terminal_id = ?
+		AND EXISTS (SELECT 1 FROM sessions WHERE id = ? AND closed_at = '')`, at.UTC().Format(sortableTimeFormat), terminal, session)
+	if err != nil {
+		return err
+	}
+	claimed, err := result.RowsAffected()
+	if err == nil && claimed == 0 {
+		err = ErrTerminalClosedBeforeTyping
+	}
 	return err
 }
 
