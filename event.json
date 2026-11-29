@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A whole Button's inner rows keep their content's min width, so the queue bar's waiting pill spills its crumbs over the title bar",
+  "at": "2026-11-29T17:14:45.121Z",
+  "severity": "p1",
+  "source": "agent",
+  "location": {
+    "path": "native/crates/attn-ui/src/system/button.rs",
+    "line": 245
+  },
+  "culprit": "dc28cb93378b26a93c6850b17fa486d11295166b"
+}
