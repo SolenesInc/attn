@@ -2628,6 +2628,130 @@ fn equalizing_shares_the_active_stack_evenly_again_and_says_when_the_tile_is_not
     );
 }
 
+fn arranging(world: &World) -> bool {
+    world.screen().find(Target::key("arrange.hints")).is_some()
+}
+
+/// The tiles Arrange mode outlines as the one it arranges.
+fn outlined(world: &World) -> Vec<String> {
+    marked_by(world, ".arranging")
+}
+
+#[test]
+fn arrange_mode_comes_on_by_chord_or_palette_and_goes_off_every_way_out() {
+    let tree = row([below(pane("a"), pane("b")), pane("c")]);
+    let desktops = vec![
+        desktop(1, "a", Some(tree.clone())),
+        desktop(2, "d", Some(pane("d"))),
+    ];
+    let mut world = start(desktops.clone());
+    world.daemon.on("get_command_usage", |r| {
+        super::palette::history(r, Vec::new())
+    });
+    assert!(!arranging(&world));
+
+    press(&mut world, Action::ArrangeToggle);
+    assert!(arranging(&world), "the chord turns it on");
+    assert_eq!(outlined(&world), ["a"]);
+    assert_eq!(veil(&world, "b"), 0.5);
+    assert_eq!(veil(&world, "c"), 0.5);
+    assert!(
+        world.runtime_is_at_rest(),
+        "nothing repaints while it is on"
+    );
+
+    world.gesture(|app| app.press("escape"));
+    assert!(!arranging(&world), "Esc turns it off");
+    assert!(outlined(&world).is_empty());
+
+    super::palette::run_command(&mut world, "arrange tiles");
+    assert!(arranging(&world), "the palette row turns it on");
+    world.gesture(|app| app.press("enter"));
+    assert!(!arranging(&world), "Return turns it off");
+
+    press(&mut world, Action::ArrangeToggle);
+    press(&mut world, Action::ArrangeToggle);
+    assert!(!arranging(&world), "the chord again turns it off");
+
+    press(&mut world, Action::ArrangeToggle);
+    click(&mut world, "terminal.r-c");
+    assert!(!arranging(&world), "a click on a terminal turns it off");
+
+    press(&mut world, Action::ArrangeToggle);
+    world.leave_window();
+    assert!(!arranging(&world), "leaving the window turns it off");
+
+    press(&mut world, Action::ArrangeToggle);
+    assert!(arranging(&world));
+    press(&mut world, Action::DesktopSelect2);
+    arrange(&mut world, "work/desktop_2", desktops);
+    assert!(!arranging(&world), "another desktop turns it off");
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn keys_in_arrange_mode_never_reach_the_terminal() {
+    let mut world = start(vec![desktop(1, "a", Some(row([pane("a"), pane("b")])))]);
+    press(&mut world, Action::ArrangeToggle);
+
+    world.gesture(|app| app.type_text("x"));
+    for key in ["down", "shift+left", "space", "backspace"] {
+        world.gesture(|app| app.press(key));
+    }
+    assert!(arranging(&world));
+    assert!(world.daemon.sent_of("pty_input").is_empty());
+
+    world.gesture(|app| app.press("escape"));
+    world.gesture(|app| app.type_text("x"));
+    assert_eq!(
+        world.daemon.sent_of("pty_input").len(),
+        1,
+        "out of the mode, keys type again"
+    );
+}
+
+#[test]
+fn the_walk_keys_and_a_header_click_choose_another_tile_in_arrange_mode() {
+    let tree = row([below(pane("a"), pane("b")), pane("c")]);
+    let mut world = start(vec![desktop(1, "a", Some(tree.clone()))]);
+    press(&mut world, Action::ArrangeToggle);
+
+    press(&mut world, Action::TerminalFocusRight);
+    assert_eq!(
+        sent(&world, "desktop_show_leaf"),
+        [json(r#"{"desktop_id":"work/desktop_1","leaf_id":"c"}"#)]
+    );
+    arrange(
+        &mut world,
+        "work/desktop_1",
+        vec![desktop(1, "c", Some(tree.clone()))],
+    );
+    assert!(arranging(&world), "walking keeps the mode on");
+    assert_eq!(outlined(&world), ["c"]);
+
+    click(&mut world, "tile.b.header");
+    assert_eq!(
+        sent(&world, "desktop_show_leaf").last(),
+        Some(&json(r#"{"desktop_id":"work/desktop_1","leaf_id":"b"}"#))
+    );
+    assert!(arranging(&world), "a header click keeps the mode on");
+}
+
+#[test]
+fn zero_in_arrange_mode_equalizes_the_active_tiles_stack() {
+    let tree = row([below(pane("a"), below(pane("b"), pane("c"))), pane("d")]);
+    let mut world = start(vec![desktop(1, "b", Some(tree))]);
+    press(&mut world, Action::ArrangeToggle);
+
+    world.gesture(|app| app.type_text("0"));
+    let cleared: Vec<Value> = sent(&world, "desktop_set_split_ratio")
+        .iter()
+        .map(|r| r["split_id"].clone())
+        .collect();
+    assert_eq!(cleared, [json!("horizontal:a"), json!("horizontal:b")]);
+    assert!(arranging(&world));
+}
+
 #[test]
 fn a_double_click_on_a_stacks_divider_shares_the_stack_evenly_again_and_a_single_click_changes_nothing()
  {

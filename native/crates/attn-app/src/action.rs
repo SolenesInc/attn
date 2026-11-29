@@ -329,6 +329,7 @@ actions! {
     TilePopOut = "tile.popOut", Panes, "Pop out or bring back tile";
     TerminalFind = "terminal.find", Panes, "Find in terminal or document";
     TerminalLabelIds = "terminal.labelIds", Panes, "Label ids, links and commands on screen";
+    ArrangeToggle = "arrange.toggle", Panes, "Arrange tiles";
 
     MarkdownSendAnnotations = "markdown.sendAnnotations", Markdown, "Send annotations to session";
     TerminalSendAnnotations = "terminal.sendAnnotations", Markdown, "Send terminal annotations to session";

@@ -166,6 +166,8 @@ pub enum Layer {
     ShortcutEditor,
     /// The desktop overview.
     Overview,
+    /// Arrange mode over the current desktop's tiles; `Desk::arranging` holds which.
+    Arrange,
     /// The ledger of sessions; `Window::ledger` holds it.
     Ledger,
     /// The notifications panel; `Window::notifications` holds it.
@@ -380,6 +382,7 @@ impl Window {
 
     /// Lets go of what the window showed, for Home; following waits there for the next turn.
     pub(crate) fn leave_for_home(&mut self, following: bool) {
+        crate::desktop::arrange::end(self);
         self.desk.header_pop = Default::default();
         self.follow_next_turn = following;
         self.desk.awaited = None;
@@ -661,7 +664,7 @@ pub(crate) fn view(state: &State, cx: &mut Cx<State>) -> El {
         .w_full()
         .h_full()
         .fill(t.bg_app)
-        .on_window_focus(crate::terminal::window_focused)
+        .on_window_focus(window_focused)
         .on_paste_content(crate::keys::on_paste)
         .child(title_bar(state, cx, &t))
         .children(
@@ -777,11 +780,11 @@ fn title_bar(state: &State, cx: &Cx<State>, t: &Tokens) -> El {
 }
 
 /// Whether something holds the window so that the title bar's controls fade: every layer but the
-/// notifications panel and the overview, and the garden over the whole window.
+/// notifications panel, the overview and Arrange mode, and the garden over the whole window.
 fn title_bar_covered(state: &State) -> bool {
     !matches!(
         state.window.layer,
-        None | Some(Layer::Notifications | Layer::Overview)
+        None | Some(Layer::Notifications | Layer::Overview | Layer::Arrange)
     ) || crate::garden::mode(state) == crate::garden::Mode::Full
 }
 
@@ -959,6 +962,7 @@ fn layers(state: &State, t: &Tokens, scale: f32) -> Vec<El> {
             t,
         ));
     }
+    layers.extend(crate::desktop::arrange::hint_bar(state, t));
     if let Some(notice) = &window.notice {
         layers.push(match &notice.offer {
             None => told(notice, t),
@@ -1019,7 +1023,7 @@ fn over_tiles(state: &State, t: &Tokens, scale: f32) -> Vec<El> {
         Some(Layer::BannerDetails(band, shown)) => {
             banner_details(state, band, shown, t, &mut layers)
         }
-        Some(Layer::Overview) | None => {}
+        Some(Layer::Overview | Layer::Arrange) | None => {}
     }
     layers.extend(crate::home::pull_requests::merge_confirmation(state, t));
     layers.extend(crate::view::confirmation(state, t));
@@ -1043,6 +1047,14 @@ fn over_tiles(state: &State, t: &Tokens, scale: f32) -> Vec<El> {
     layers.extend(crate::picker::worktree_setup(state, t));
     crate::sender_pairing::view(state, t, &mut layers);
     layers
+}
+
+/// The window came to the front or went: a window left behind ends Arrange mode.
+fn window_focused(state: &mut State, focused: bool, tx: &mut Tx) {
+    crate::terminal::window_focused(state, focused, tx);
+    if !focused {
+        crate::desktop::arrange::end(&mut state.window);
+    }
 }
 
 /// Closes what reads words over the tiles, so what an id in them opens shows.

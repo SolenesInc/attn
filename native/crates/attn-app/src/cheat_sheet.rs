@@ -181,6 +181,17 @@ const SECTIONS: &[Section] = &[
         ],
     },
     Section {
+        key: "Arrange",
+        title: "Arrange",
+        lines: &[
+            noted("Arrange tiles", &[Of(Action::ArrangeToggle)], |_| {
+                "Plain keys arrange the active tile; the walk keys choose another.".into()
+            }),
+            line("Equalize the stack", &[Typed("arrange.equalize", &["0"])]),
+            line("Done", &[Typed("arrange.done", &["Esc"])]),
+        ],
+    },
+    Section {
         key: "Markdown",
         title: "Markdown & Annotations",
         lines: &[

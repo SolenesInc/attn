@@ -4,6 +4,7 @@
 mod actions;
 pub(crate) mod agent_card;
 pub(crate) mod annotating;
+pub(crate) mod arrange;
 pub(crate) mod arrival;
 pub(crate) mod chain;
 mod close;
@@ -123,6 +124,9 @@ pub struct Desk {
     pub(crate) rects: HashMap<String, [f32; 4]>,
     pub(crate) peeks: peek::Peeks,
     pub(crate) hold: Option<overview::Hold>,
+    /// The desktop Arrange mode arranges, which counts only while `Layer::Arrange` is the
+    /// window's layer.
+    pub(crate) arranging: Option<String>,
     pub(crate) header_pop: header_pop::HeaderPop,
     /// The drain under each tile header whose agent's turn counts down to settling, by session.
     pub(crate) settling: HashMap<String, crate::sidebar::Countdown>,

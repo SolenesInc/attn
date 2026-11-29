@@ -160,6 +160,9 @@ fn route(state: &mut State, ev: &KeyEvent, trace: &TraceId, tx: &mut Tx) -> bool
     if !field && crate::desktop::overview_key(state, ev, tx) {
         return true;
     }
+    if !field && crate::desktop::arrange::key(state, ev, tx) {
+        return true;
+    }
     if !field && crate::markdown::annotating::on_key(state, ev, tx) {
         return true;
     }

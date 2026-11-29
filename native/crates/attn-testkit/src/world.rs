@@ -503,6 +503,12 @@ impl World {
         self.settle();
     }
 
+    /// The person goes to another app's window, so the main window loses focus.
+    pub fn leave_window(&mut self) {
+        self.runtime.window_focus(false);
+        self.settle();
+    }
+
     /// Presses `ev` as macOS's menu bar hands the window the key of a standard item, such as
     /// Window > Close's ⌘W or Edit > Redo's ⇧⌘Z, then settles. True when the app left the key,
     /// so the item acts: Close closes the window, and with the only window the app quits.

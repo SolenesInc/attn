@@ -309,6 +309,7 @@ pub fn bind(
                 state.keymap = keymap;
             }
             state.window.follow(&state.facts);
+            desktop::arrange::follow(state);
             if desktop::shown_alone(state) != alone {
                 tx.instant();
             }

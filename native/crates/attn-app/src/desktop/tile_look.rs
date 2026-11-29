@@ -42,6 +42,14 @@ pub(super) const SOFT_GAP: f32 = 8.0;
 const SOFT_BACKDROP: f32 = 0.3;
 /// The rail down the active tile's left edge.
 const RAIL_PX: f32 = 3.0;
+/// How Arrange mode dims every tile but the one it arranges: a veil over its body, and its
+/// header faded.
+const ARRANGING_VEIL: f32 = 0.5;
+const ARRANGING_HEADER: f32 = 0.55;
+/// The dashed outline of the tile Arrange mode arranges, and the glow inside it.
+const OUTLINE_PX: f32 = 2.0;
+const OUTLINE_DASH: (f32, f32) = (8.0, 5.0);
+const OUTLINE_GLOW: (f32, f32) = (4.0, 0.18);
 
 /// How the active tile stands out among several. Dim leaves it at that: only the others
 /// fade. Rail draws a brand line down its left edge, and spotlight lifts it on a shadow with a
@@ -98,6 +106,8 @@ pub(super) struct Screen {
     pub focus: bool,
     /// The tile fills a window of its own, where it is the one the keyboard acts on.
     pub lone: bool,
+    /// Arrange mode is on: the active tile is outlined and every other tile veiled.
+    pub arranging: bool,
 }
 
 impl Screen {
@@ -159,7 +169,7 @@ impl Look {
     pub(super) fn frame(&self, tile: El, t: &Tokens) -> El {
         let opacity = if self.dragged {
             DRAGGED
-        } else if !self.agent && !self.active {
+        } else if !self.agent && !self.active && !self.screen.arranging {
             if self.screen.zoomed {
                 ZOOMED_FADED
             } else {
@@ -202,14 +212,20 @@ impl Look {
         }
     }
 
-    /// The veil over an agent's body, below its header, there while the agent is inactive.
+    fn arranged_around(&self) -> bool {
+        self.screen.arranging && !self.active && !self.dragged
+    }
+
+    /// The veil over an agent's body, below its header, there while the agent is inactive, and
+    /// over every tile's body but the active one's in Arrange mode.
     pub(super) fn veil(&self, key: &str, below: f32, t: &Tokens) -> Option<El> {
-        let strength = match (self.dimmed(), self.screen.zoomed) {
-            (false, _) => 0.0,
-            (true, false) => VEIL,
-            (true, true) => ZOOMED_VEIL,
+        let strength = match (self.arranged_around(), self.dimmed(), self.screen.zoomed) {
+            (true, ..) => ARRANGING_VEIL,
+            (false, false, _) => 0.0,
+            (false, true, false) => VEIL,
+            (false, true, true) => ZOOMED_VEIL,
         };
-        self.agent.then(|| {
+        (self.agent || self.screen.arranging).then(|| {
             el().key(format!("{key}.veil"))
                 .pin(Some(0.0), Some(below), Some(0.0), Some(0.0))
                 .paint_order(1)
@@ -217,6 +233,32 @@ impl Look {
                 .fill(t.bg_tile)
                 .opacity(strength)
                 .opacity_motion(fade())
+        })
+    }
+
+    /// The dashed outline round the tile Arrange mode arranges.
+    pub(super) fn outline(&self, key: &str, t: &Tokens) -> Option<El> {
+        (self.screen.arranging && self.active).then(|| {
+            let (dash, gap) = OUTLINE_DASH;
+            let (glow, alpha) = OUTLINE_GLOW;
+            let outline = el()
+                .key(format!("{key}.arranging"))
+                .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                .paint_order(3)
+                .inert()
+                .border(OUTLINE_PX, t.brand)
+                .border_dash(dash, gap)
+                .box_shadow(Shadow {
+                    spread: glow,
+                    color: t.brand.alpha(alpha),
+                    inset: true,
+                    ..Shadow::default()
+                });
+            if self.screen.soft {
+                attn_ui::system::rounded(outline, attn_ui::system::Radius::Card)
+            } else {
+                outline
+            }
         })
     }
 
@@ -294,6 +336,11 @@ impl Look {
                 header.gradient(lit(HEADER_BRAND.0, HEADER_SHEEN), lit(HEADER_BRAND.1, 0.0))
             }
             None => header.fill(t.bg_elevated),
+        };
+        let header = if self.arranged_around() {
+            header.opacity(ARRANGING_HEADER).opacity_motion(fade())
+        } else {
+            header
         };
         if !self.agent {
             return header;

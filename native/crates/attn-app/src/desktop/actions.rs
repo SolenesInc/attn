@@ -83,6 +83,7 @@ pub(crate) fn run(state: &mut State, action: &Action, tx: &mut Tx) -> bool {
         ShelfFewerTiles => super::shelf::step_width(state, true, tx),
         ShelfMoreTiles => super::shelf::step_width(state, false, tx),
         DesktopOverview => super::overview::toggle(state, tx),
+        ArrangeToggle => super::arrange::toggle(state, tx),
         SessionOrchestrator => show_dispatcher(state, tx),
         TerminalOpen => focus_active(state, tx),
         TilePopOut => super::windows::toggle(state, tx),

@@ -84,6 +84,7 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32) -> El {
     let sublines = desktop.map_or_else(Vec::new, |d| sublines(d, facts, desk, keep.as_deref()));
     let focus_style = super::FocusStyle::chosen();
     let soft_tiles = super::tile_look::soft_chosen();
+    let arranging = super::arrange::open(state);
     let reads = (
         (
             version(&facts.desktops),
@@ -103,7 +104,7 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32) -> El {
             desk.peeks.unsent(),
             sublines.clone(),
         ),
-        (*t, scale.to_bits(), focus_style, soft_tiles),
+        (*t, scale.to_bits(), focus_style, soft_tiles, arranging),
     );
     let settles = desktop.map_or_else(Vec::new, |d| settles(d, facts));
     let keys = header_keys(state);
@@ -203,7 +204,7 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32) -> El {
                     t,
                     scale,
                     state.window.now_ms,
-                    focus_style,
+                    (focus_style, arranging),
                     state.window.follow_next_turn,
                 ),
             ))
@@ -570,6 +571,7 @@ pub(super) fn lone(
             zoomed: false,
             focus: false,
             lone: true,
+            arranging: false,
         },
         holder: state.window.keyboard.as_ref(),
         terminals: &state.terminals,
@@ -629,7 +631,13 @@ fn screen(
     (settles, keys, sublines): HeaderReads,
     holder: Option<&Holder>,
     (terminals, pictures, notebook, seeds, marks, browsers, (hints, view_tiles)): Stores,
-    (t, scale, now_ms, focus_style, following): (&Tokens, f32, i64, super::FocusStyle, bool),
+    (t, scale, now_ms, (focus_style, arranging), following): (
+        &Tokens,
+        f32,
+        i64,
+        (super::FocusStyle, bool),
+        bool,
+    ),
 ) -> El {
     match desktop {
         None => empty(t, "No desktop"),
@@ -678,6 +686,7 @@ fn screen(
                         zoomed: view == super::layout::View::Zoomed,
                         focus: matches!(view, super::layout::View::Focused(_)),
                         lone: false,
+                        arranging,
                     },
                     holder,
                     terminals,
@@ -1188,6 +1197,7 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
         .child(body)
         .children(look.veil(&key, below, t))
         .children(look.marks(&key, t))
+        .children(look.outline(&key, t))
         .children(super::arrival::overlay(cx.rings, &leaf.id, t));
     look.frame(frame, t)
         .child(attn_ui::blocks::tile_content(content))
@@ -1942,6 +1952,7 @@ fn terminal_slot(
             let mods = report_mods(tx.mods());
             match d.phase {
                 rune::Phase::Down => {
+                    super::arrange::end(&mut state.window);
                     crate::annotations::draft::pressed_anywhere(state, tx);
                     let button = match tx.button() {
                         PointerButton::Middle => mouse::MIDDLE,
