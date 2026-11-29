@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.13.0",
+  "base": "c9bcabd75f9e4716d74059fae59c6a9eb55c2e8b",
+  "head": "4f1ab7cd7ffc0cedc7801093bce49c1debfcefd6",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 342.373,
+    "ranOn": "057574a54d73c32fb41111e31b92f45179fb6b3a"
+  },
+  "noMediaReason": "daemon recovery fix with a stack test; no visual surface",
+  "recordings": []
+}
