@@ -1,0 +1,3 @@
+An agent that opens a terminal with a command, then closes it before attn types the command, now always gets the "was not typed" notice. Before this, a shell that had already drawn its first prompt got the command typed into it as it closed, and the opener heard nothing. That is what kept TestTerminalToolsAnswerWithoutWaitingOnTheShell red on main.
+
+The claim before typing now succeeds only while the terminal's session is open, so the store decides between the claim and the close. The test holds the command between the prompt and the claim with a new pause point, so it takes CI's order on every machine: it fails 10 of 10 runs without the fix and passes 10 of 10 with it.
