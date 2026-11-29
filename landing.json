@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.13.0",
+  "base": "de385933d8baa339586fd0768128dc3063a62608",
+  "head": "fb1c528c2ab3dfa3982c6a094812d361b964b53b",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 146.597,
+    "ranOn": "fb1c528c2ab3dfa3982c6a094812d361b964b53b"
+  },
+  "acknowledgedFlake": {
+    "test": "cargo attn-app --test wire",
+    "owner": "s-4xwtmc"
+  },
+  "recordings": []
+}
