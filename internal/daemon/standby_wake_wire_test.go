@@ -134,12 +134,12 @@ func TestTheTenderResumeSettingDecidesWhetherTheTendersOwnWorkResumesIt(t *testi
 		synctest.Wait()
 		stillClosed(t, cli, delegated, "the last child's harvest under garden.tender_resume=off")
 
-		setSetting(t, app, "garden.tender_resume", "watches")
 		underWatches := plantSeedAs(t, cli, "verifier", "Review the fix")
 		if _, err := cli.SeedLink(underWatches, "part-of", delegated.SeedID, false); err != nil {
 			t.Fatal(err)
 		}
 		lifeMove(t, cli, "verifier", underWatches, "tend", "", "")
+		setSetting(t, app, "garden.tender_resume", "watches")
 		lifeMove(t, cli, "verifier", underWatches, "harvest", "Reviewed", "")
 		if mail := resumedForItsOwnWork(t, w, driver, delegated, "the last child's harvest under garden.tender_resume=watches"); !strings.Contains(mail, underWatches+" moved: harvested") {
 			t.Fatalf("the resumed tender reads %q, want the harvest of %s", mail, underWatches)
