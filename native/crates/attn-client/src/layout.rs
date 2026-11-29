@@ -46,6 +46,8 @@ pub struct Leaf {
     pub kind: LeafKind,
     pub wanted_cols: Option<u32>,
     pub wanted_area_cols: Option<u32>,
+    /// Whether the stack this leaf heads folds every tile but the one in use to its header.
+    pub accordion: bool,
     /// Where the leaf's own window sits while it is popped out.
     pub window: Option<Frame>,
 }
@@ -127,8 +129,7 @@ impl Node {
             }
             column => {
                 let kept = column.without_popped()?;
-                let first = column.leaves()[0];
-                Some(kept.with_first_width(first.wanted_cols, first.wanted_area_cols))
+                Some(kept.with_first_traits(column.leaves()[0]))
             }
         }
     }
@@ -156,13 +157,14 @@ impl Node {
         }
     }
 
-    fn with_first_width(mut self, cols: Option<u32>, area: Option<u32>) -> Node {
+    fn with_first_traits(mut self, of: &Leaf) -> Node {
         let mut node = &mut self;
         loop {
             match node {
                 Node::Leaf(leaf) => {
-                    leaf.wanted_cols = cols;
-                    leaf.wanted_area_cols = area;
+                    leaf.wanted_cols = of.wanted_cols;
+                    leaf.wanted_area_cols = of.wanted_area_cols;
+                    leaf.accordion = of.accordion;
                     return self;
                 }
                 Node::Split(split) => node = &mut split.children[0],
@@ -495,6 +497,7 @@ fn parse_leaf(v: &Value, id: &str, kind: LeafKind) -> Leaf {
         kind,
         wanted_cols,
         wanted_area_cols: wanted_cols.and(positive_u32(v.get("wanted_area_cols"))),
+        accordion: v.get("accordion").and_then(Value::as_bool).unwrap_or(false),
         window,
     }
 }
@@ -543,12 +546,13 @@ fn parse_node(v: &Value) -> Option<Node> {
 }
 
 /// One column of the row: the leaves stacked in it, top to bottom, and the width a divider
-/// drag asked for, which its first leaf carries.
+/// drag asked for and whether it folds as an accordion, which its first leaf carries.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Column {
     pub leaf_ids: Vec<String>,
     pub wanted_cols: Option<u32>,
     pub wanted_area_cols: Option<u32>,
+    pub accordion: bool,
     pub node: Node,
 }
 
@@ -584,6 +588,7 @@ pub fn read_row(tree: &Node) -> Vec<Column> {
                 leaf_ids: leaves.iter().map(|l| l.id.clone()).collect(),
                 wanted_cols: leaves[0].wanted_cols,
                 wanted_area_cols: leaves[0].wanted_area_cols,
+                accordion: leaves[0].accordion,
                 node: column.clone(),
             }]
         }
@@ -1270,6 +1275,7 @@ mod tests {
             kind: LeafKind::Pane,
             wanted_cols: None,
             wanted_area_cols: None,
+            accordion: false,
             window: None,
         })
     }

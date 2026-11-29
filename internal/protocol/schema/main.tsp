@@ -3984,6 +3984,18 @@ model DesktopMoveInStackMessage {
   down: boolean;
 }
 
+// Folds every tile of leaf_id's stack but the one in use to its header when on,
+// and unfolds them when off. The stack keeps the setting as it moves, and loses
+// it when one tile is left. Turning it on for a tile alone in its column is
+// refused.
+model DesktopSetAccordionMessage {
+  cmd: "desktop_set_accordion";
+  request_id: string;
+  desktop_id: string;
+  leaf_id: string;
+  on: boolean;
+}
+
 // Sets the wanted width of leaf_id's column. The width applies only while the
 // tile area is at least area_cols wide, the area it was set at. An area_cols of
 // 0 applies it wherever it fits the area.

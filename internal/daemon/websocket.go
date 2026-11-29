@@ -846,6 +846,8 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) {
 		d.handleDesktopSetSplitRatio(client, msg.(*protocol.DesktopSetSplitRatioMessage))
 	case protocol.CmdDesktopMoveInStack:
 		d.handleDesktopMoveInStack(client, msg.(*protocol.DesktopMoveInStackMessage))
+	case protocol.CmdDesktopSetAccordion:
+		d.handleDesktopSetAccordion(client, msg.(*protocol.DesktopSetAccordionMessage))
 	case protocol.CmdDesktopSetWantedCols:
 		d.handleDesktopSetWantedCols(client, msg.(*protocol.DesktopSetWantedColsMessage))
 	case protocol.CmdDesktopSetNarrowestCols:

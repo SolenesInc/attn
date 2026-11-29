@@ -30,6 +30,7 @@ pub struct TileHeader {
     items: Vec<El>,
     subline: Option<(String, Vec<El>, f32)>,
     track: Option<El>,
+    folded: bool,
 }
 
 impl TileHeader {
@@ -55,6 +56,7 @@ impl TileHeader {
             items: Vec::new(),
             subline: None,
             track: None,
+            folded: false,
         }
     }
 
@@ -65,6 +67,18 @@ impl TileHeader {
         } else {
             TILE_HEADLINE + RULE
         }
+    }
+
+    /// How tall a folded header's one line stands.
+    pub fn folded_height() -> f32 {
+        AGENT_HEADLINE
+    }
+
+    /// A header folded to its one line, as a tile folded in an accordion stack shows it: the
+    /// line fills whatever height the tile has, with no rule under it.
+    pub fn folded(mut self) -> Self {
+        self.folded = true;
+        self
     }
 
     /// The room a headline leaves its title and chips in a tile `width` wide, past its insets
@@ -187,7 +201,9 @@ impl TileHeader {
     pub fn build(self) -> El {
         let height = TileHeader::height(self.agent);
         let headline = row().w_full().items_center();
-        let headline = if self.agent {
+        let headline = if self.folded {
+            door::inset(headline.h_full(), AGENT_INSET, Space::S0)
+        } else if self.agent {
             door::inset(headline.h(AGENT_HEADLINE), AGENT_INSET, Space::S0)
         } else {
             door::sides(headline.h(TILE_HEADLINE), TILE_START, TILE_END)
@@ -237,8 +253,13 @@ impl TileHeader {
         let header = col()
             .key(format!("{}.header", self.key))
             .keeps_press_from_within()
-            .w_full()
-            .h(height)
+            .w_full();
+        let header = if self.folded {
+            header.h_full()
+        } else {
+            header.h(height)
+        };
+        let header = header
             .hover_group()
             .child(headline)
             .children(subline)

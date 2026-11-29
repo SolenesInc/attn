@@ -280,7 +280,7 @@ fn split_rect(state: &State, desktop: &str, split: &str) -> Option<[f32; 4]> {
     let (tree, plan) = desk.plan(facts, shown)?;
     let view = desk.row(desktop).view;
     let rendered = plan.rendered(&tree, &view, &shown.active_pane_id);
-    let placed = desk.placement(&rendered);
+    let placed = desk.placement(desktop, &rendered);
     let [x, y, w, h] = placed.splits.into_iter().find(|s| s.id == split)?.rect;
     Some([area.x + x, area.y + y, w, h])
 }
@@ -518,17 +518,18 @@ fn step_width(state: &mut State, wider: bool, tx: &mut Tx) {
     save_widths(state, &drag.desktop, &drag.pending, wanted, tx);
 }
 
-/// Shares the active tile's stack evenly again, forgetting every height dragged in it.
+/// Shares the active tile's stack evenly again, forgetting every height dragged in it, and
+/// unfolds it.
 pub(crate) fn equalize_stack(state: &mut State, tx: &mut Tx) {
     let Some((desktop, leaf)) = state.window.acting(&state.facts) else {
         return;
     };
-    let splits = desktop
+    let (splits, accordion) = desktop
         .tree()
         .and_then(|tree| {
             let row = layout::read_row(tree);
             let column = &row[layout::column_index(&row, &leaf)?];
-            Some(stack_splits(&column.node))
+            Some((stack_splits(&column.node), column.accordion))
         })
         .unwrap_or_default();
     if splits.is_empty() {
@@ -539,9 +540,12 @@ pub(crate) fn equalize_stack(state: &mut State, tx: &mut Tx) {
     }
     let desktop = desktop.id.clone();
     share_again(state, &desktop, &splits);
+    if accordion {
+        super::accordion::set(state, &desktop, &leaf, false, tx);
+    }
 }
 
-fn stack_splits(node: &Node) -> Vec<String> {
+pub(super) fn stack_splits(node: &Node) -> Vec<String> {
     match node {
         Node::Split(split) if split.direction == Direction::Horizontal => {
             std::iter::once(split.id.clone())

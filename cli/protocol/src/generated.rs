@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "231e46217e6d";
+pub const PROTOCOL_VERSION: &str = "9a8c143e6b70";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -4036,6 +4036,24 @@ impl DesktopResetHomeMessage {
     pub fn new() -> Self {
         Self {
             cmd: "desktop_reset_home".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct DesktopSetAccordionMessage {
+    pub cmd: String,
+    pub desktop_id: String,
+    pub leaf_id: String,
+    pub on: bool,
+    pub request_id: String,
+}
+
+impl DesktopSetAccordionMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "desktop_set_accordion".to_string(),
             ..Self::default()
         }
     }

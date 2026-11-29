@@ -5145,3 +5145,159 @@ fn a_resize_in_a_squeezed_stack_never_moves_a_divider_the_other_way() {
         "taller never makes the tile shorter"
     );
 }
+
+/// Agents a, b and c stacked beside d, the stack an accordion.
+fn accordion(active: &str) -> Desktop {
+    let mut tree = row([below(pane("a"), below(pane("b"), pane("c"))), pane("d")]);
+    tree["children"][0]["children"][0]["accordion"] = true.into();
+    desktop(1, active, Some(tree))
+}
+
+fn heights(world: &World) -> Vec<f32> {
+    ["a", "b", "c"].map(|l| tile_rect(world, l)[3]).to_vec()
+}
+
+fn accordions(world: &World) -> Vec<(String, bool)> {
+    sent(world, "desktop_set_accordion")
+        .into_iter()
+        .map(|m| {
+            (
+                m["leaf_id"].as_str().unwrap().to_owned(),
+                m["on"].as_bool().unwrap(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_in_arrange_mode_or_the_palette_turns_the_accordion_on_and_off_and_a_lone_tile_has_no_stack() {
+    let mut world = start(vec![desktop(
+        1,
+        "b",
+        Some(row([
+            below(pane("a"), below(pane("b"), pane("c"))),
+            pane("d"),
+        ])),
+    )]);
+    world.daemon.on("get_command_usage", |r| {
+        super::palette::history(r, Vec::new())
+    });
+    press(&mut world, Action::ArrangeToggle);
+    world.gesture(|app| app.press("a"));
+    assert!(arranging(&world));
+
+    arrange(&mut world, "work/desktop_1", vec![accordion("b")]);
+    super::palette::run_command(&mut world, "accordion stack");
+    assert_eq!(
+        accordions(&world),
+        [("b".into(), true), ("b".into(), false)]
+    );
+
+    arrange(&mut world, "work/desktop_1", vec![accordion("d")]);
+    super::palette::run_command(&mut world, "accordion stack");
+    assert_eq!(accordions(&world).len(), 2);
+    assert_eq!(
+        notice(&world).as_deref(),
+        Some("This tile is not in a stack.")
+    );
+}
+
+#[test]
+fn an_accordion_stack_folds_every_tile_but_the_one_in_use_to_one_line_with_no_dividers() {
+    let world = start(vec![accordion("b")]);
+    let [a, b, c] = ["a", "b", "c"].map(|l| tile_rect(&world, l));
+    let column = c[1] + c[3] - a[1];
+
+    assert_eq!((a[3], c[3]), (FOLDED, FOLDED), "a and c fold to one line");
+    assert_eq!(b[3], column - 2.0 * FOLDED, "b takes the rest of the stack");
+    assert_eq!(
+        (b[1], c[1]),
+        (a[1] + FOLDED, b[1] + b[3]),
+        "each keeps its place"
+    );
+    for split in ["horizontal:a", "horizontal:b"] {
+        assert!(
+            world
+                .runtime()
+                .presented(&format!("divider.{split}"))
+                .is_none(),
+            "{split} shows no divider"
+        );
+    }
+    assert!(world.runtime().presented("divider.row:a").is_some());
+    assert!(
+        shows(&world, "Agent a") && shows(&world, "Agent c"),
+        "folded tiles keep their titles"
+    );
+}
+
+/// A folded tile's place: its header's 30pt line in the softer look's 8pt gap.
+const FOLDED: f32 = 38.0;
+
+#[test]
+fn the_walk_keys_and_a_click_on_a_folded_header_open_the_tile_they_reach() {
+    let mut world = start(vec![accordion("b")]);
+
+    press(&mut world, Action::TerminalFocusUp);
+    click(&mut world, "tile.c.header");
+    assert_eq!(
+        sent(&world, "desktop_show_leaf")
+            .iter()
+            .map(|r| r["leaf_id"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["a", "c"]
+    );
+
+    arrange(&mut world, "work/desktop_1", vec![accordion("a")]);
+    world.advance(Duration::from_secs(1));
+    assert!(heights(&world)[0] > FOLDED && heights(&world)[1..] == [FOLDED, FOLDED]);
+
+    arrange(&mut world, "work/desktop_1", vec![accordion("c")]);
+    world.advance(Duration::from_secs(1));
+    assert!(heights(&world)[..2] == [FOLDED, FOLDED] && heights(&world)[2] > FOLDED);
+
+    arrange(&mut world, "work/desktop_1", vec![accordion("d")]);
+    world.advance(Duration::from_secs(1));
+    assert!(
+        heights(&world)[..2] == [FOLDED, FOLDED] && heights(&world)[2] > FOLDED,
+        "the stack keeps the tile used last open while another column is in use"
+    );
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn a_waiting_agent_stays_folded_until_the_jump_key_opens_it() {
+    let mut state = initial(vec![accordion("b")]);
+    for session in state.sessions.iter_mut().flatten() {
+        if session.id == "s-c" {
+            session.state = "waiting_input".into();
+            session.turn_opened_at = Some(super::queue::ago(5));
+        }
+    }
+    let mut world = World::start_sized(Daemon::scripted().state(state), TWO_FIT);
+    world.open_desktop();
+    assert_eq!(
+        heights(&world)[2],
+        FOLDED,
+        "waiting leaves the agent folded"
+    );
+
+    press(&mut world, Action::SessionJumpToWaiting);
+    let jumped = world.daemon.sent_of("desktop_show_session");
+    assert_eq!(jumped.len(), 1);
+    assert_eq!(jumped[0]["session_id"], "s-c");
+    arrange(&mut world, "work/desktop_1", vec![accordion("c")]);
+    world.advance(Duration::from_secs(1));
+    assert!(heights(&world)[..2] == [FOLDED, FOLDED] && heights(&world)[2] > FOLDED);
+}
+
+#[test]
+fn equalizing_an_accordion_stack_turns_the_accordion_off() {
+    let mut world = start(vec![accordion("b")]);
+    press(&mut world, Action::ArrangeToggle);
+
+    world.gesture(|app| app.press("0"));
+
+    assert_eq!(accordions(&world), [("b".into(), false)]);
+    assert_eq!(sent(&world, "desktop_set_split_ratio").len(), 2);
+}

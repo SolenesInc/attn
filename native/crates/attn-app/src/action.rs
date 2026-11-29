@@ -68,6 +68,9 @@ macro_rules! actions {
             /// Stack the active tile into a column beside it, or take it out of its stack: Arrange
             /// mode's left and right arrows hold its keys.
             Restack { to: Stacking },
+            /// Turn the accordion on or off for the active tile's stack: A in Arrange mode is
+            /// its key.
+            AccordionStack {},
             /// Choose a desktop to move a tile to, in the palette.
             MoveToDesktop { desktop: String, leaf: String },
             SwitchToProfile { profile: String },
@@ -172,6 +175,7 @@ macro_rules! actions {
                     Action::MoveInStack { .. } => "tile.moveInStack",
                     Action::ResizeTile { .. } => "tile.resize",
                     Action::Restack { .. } => "tile.restack",
+                    Action::AccordionStack {} => "tile.accordionStack",
                     Action::MoveToDesktop { .. } => "desktop.moveTo",
                     Action::SwitchToProfile { .. } => "profile.switchTo",
                     Action::RenameSession { .. } => "session.rename",
@@ -236,6 +240,7 @@ macro_rules! actions {
                     Action::Restack { to: Stacking::IntoLeft } => "Stack into the left column",
                     Action::Restack { to: Stacking::IntoRight } => "Stack into the right column",
                     Action::Restack { to: Stacking::Out } => "Unstack tile",
+                    Action::AccordionStack {} => "Accordion stack",
                     Action::MoveToDesktop { .. } => "Move to desktop…",
                     Action::SwitchToProfile { .. } => "Switch to a profile",
                     Action::RenameSession { .. } => "Rename an agent",

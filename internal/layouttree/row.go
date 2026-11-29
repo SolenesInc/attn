@@ -89,36 +89,36 @@ func mostRecentlyUsedLeaf(column Node, live map[string]bool, history []string) s
 	return ""
 }
 
-func SetWantedWidth(tree Node, leafID string, width WantedWidth) (Node, bool) {
+func SetColumnTraits(tree Node, leafID string, traits ColumnTraits) (Node, bool) {
 	at, ok := ColumnOf(tree, leafID)
 	if !ok {
 		return tree, false
 	}
 	stack := LeafIDs(Columns(tree)[at])
 	for _, id := range stack {
-		var wanted WantedWidth
+		var carried ColumnTraits
 		if id == stack[0] {
-			wanted = width
+			carried = traits
 		}
 		target := isLeafWithID(id)
 		tree, _ = rewriteFirst(tree, func(candidate Node) (Node, bool) {
 			if !target(candidate) {
 				return candidate, false
 			}
-			candidate.WantedWidth = wanted
+			candidate.ColumnTraits = carried
 			return candidate, true
 		})
 	}
 	return tree, true
 }
 
-func columnWantedWidth(tree Node, leafID string) WantedWidth {
+func ColumnTraitsOf(tree Node, leafID string) ColumnTraits {
 	at, ok := ColumnOf(tree, leafID)
 	if !ok {
-		return WantedWidth{}
+		return ColumnTraits{}
 	}
 	first, _ := findLeaf(tree, LeafIDs(Columns(tree)[at])[0])
-	return first.WantedWidth
+	return first.ColumnTraits
 }
 
 func takeLeafFromColumn(tree Node, leafID string) (rest, leaf Node, ok bool) {
@@ -126,15 +126,10 @@ func takeLeafFromColumn(tree Node, leafID string) (rest, leaf Node, ok bool) {
 	if !ok {
 		return tree, Node{}, false
 	}
-	wanted := columnWantedWidth(tree, leafID)
-	at, _ := ColumnOf(tree, leafID)
-	stayers := slices.DeleteFunc(LeafIDs(Columns(tree)[at]), func(id string) bool { return id == leafID })
-	rest, _ = Remove(tree, leafID)
-	if len(stayers) == 0 {
-		return rest, leaf, true
+	if at, _ := ColumnOf(tree, leafID); len(LeafIDs(Columns(tree)[at])) > 1 {
+		leaf.ColumnTraits = ColumnTraits{}
 	}
-	leaf.WantedWidth = WantedWidth{}
-	rest, _ = SetWantedWidth(rest, stayers[0], wanted)
+	rest, _ = Remove(tree, leafID)
 	return rest, leaf, true
 }
 
@@ -275,7 +270,7 @@ func MoveInStack(tree Node, leafID string, down bool) (Node, bool) {
 	if to < 0 || to >= len(items) {
 		return tree, false
 	}
-	wanted := columnWantedWidth(tree, leafID)
+	traits := ColumnTraitsOf(tree, leafID)
 	items[from], items[to] = items[to], items[from]
 	restacked := restack(items, ids, locked)
 	next, _ := rewriteFirst(tree, func(candidate Node) (Node, bool) {
@@ -284,7 +279,7 @@ func MoveInStack(tree Node, leafID string, down bool) (Node, bool) {
 		}
 		return restacked, true
 	})
-	next, _ = SetWantedWidth(next, leafID, wanted)
+	next, _ = SetColumnTraits(next, leafID, traits)
 	return Rebalance(next), true
 }
 

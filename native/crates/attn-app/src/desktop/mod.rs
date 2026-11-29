@@ -1,6 +1,7 @@
 //! Desktops and their tiles: the row the daemon arranges, which part of it this window shows,
 //! and what the window does to it.
 
+mod accordion;
 mod actions;
 pub(crate) mod agent_card;
 pub(crate) mod annotating;
@@ -307,13 +308,21 @@ impl Desk {
         gives_way
     }
 
-    /// Where the tile area lays out `rendered`, the screen it shows, from the area's top left
-    /// corner: each split at the ratio this window shows.
-    pub(crate) fn placement(&self, rendered: &Node) -> layout::Placement {
+    /// Where the tile area lays out `rendered`, the screen `desktop` shows, from the area's top
+    /// left corner: each split at the ratio this window shows, and each accordion stack folded.
+    pub(crate) fn placement(&self, desktop: &str, rendered: &Node) -> layout::Placement {
         let (w, h) = self.area().map_or((0.0, 0.0), |a| (a.w, a.h));
-        layout::place(rendered, (w, h), view::DIVIDER_PX, &|split| {
+        let mut placed = layout::place(rendered, (w, h), view::DIVIDER_PX, &|split| {
             self.shown_ratio(split)
-        })
+        });
+        let folded = self.folded(desktop, rendered);
+        accordion::fold(&mut placed, rendered, &folded);
+        placed
+    }
+
+    /// The tiles of `rendered`, the screen `desktop` shows, folded in an accordion stack.
+    pub(crate) fn folded(&self, desktop: &str, rendered: &Node) -> Vec<String> {
+        accordion::folded(rendered, &self.row(desktop).focus_order)
     }
 
     /// The share `split` gives its first child in this window: a ratio it shows ahead of the

@@ -624,6 +624,12 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
             &["unstack", "stack", "column", "own", "arrange"],
             Action::Restack { to: Stacking::Out },
         ),
+        Command::new(
+            "tile-accordion-stack",
+            "Accordion stack",
+            &["accordion", "fold", "collapse", "stack", "arrange"],
+            Action::AccordionStack {},
+        ),
     ]);
     commands.extend(
         facts
@@ -1219,6 +1225,7 @@ fn icon_of(id: &str) -> Option<Icon> {
         | "tile-stack-left"
         | "tile-stack-right"
         | "tile-unstack"
+        | "tile-accordion-stack"
         | "shelf-clear-dragged-widths"
         | "settings"
         | "customize-shortcuts"

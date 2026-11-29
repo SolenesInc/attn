@@ -779,7 +779,14 @@ func (d *Daemon) handleDesktopMoveInStack(client *wsClient, msg *protocol.Deskto
 
 func (d *Daemon) handleDesktopSetWantedCols(client *wsClient, msg *protocol.DesktopSetWantedColsMessage) {
 	d.runProfileAction(client, msg.Cmd, msg.RequestID, func() (profileActionOutcome, error) {
-		desktop, err := d.store.SetDesktopWantedWidth(msg.DesktopID, msg.LeafID, layouttree.WantedWidth{WantedCols: int(msg.Cols), WantedAreaCols: int(msg.AreaCols)})
+		desktop, err := d.store.SetDesktopWantedWidth(msg.DesktopID, msg.LeafID, int(msg.Cols), int(msg.AreaCols))
+		return d.desktopChanged(desktop), err
+	})
+}
+
+func (d *Daemon) handleDesktopSetAccordion(client *wsClient, msg *protocol.DesktopSetAccordionMessage) {
+	d.runProfileAction(client, msg.Cmd, msg.RequestID, func() (profileActionOutcome, error) {
+		desktop, err := d.store.SetDesktopAccordion(msg.DesktopID, msg.LeafID, msg.On)
 		return d.desktopChanged(desktop), err
 	})
 }

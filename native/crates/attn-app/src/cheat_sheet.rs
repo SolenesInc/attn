@@ -191,6 +191,7 @@ const SECTIONS: &[Section] = &[
             line("Taller, shorter", &[Typed("arrange.height", &["⇧↓", "⇧↑"])]),
             line("Wider, narrower", &[Typed("arrange.width", &["⇧→", "⇧←"])]),
             line("Stack or unstack", &[Typed("arrange.stack", &["←", "→"])]),
+            line("Accordion stack", &[Typed("arrange.accordion", &["A"])]),
             line("Equalize the stack", &[Typed("arrange.equalize", &["0"])]),
             line("Done", &[Typed("arrange.done", &["Esc"])]),
         ],

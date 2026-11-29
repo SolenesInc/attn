@@ -730,7 +730,7 @@ func TestAColumnKeepsItsWantedWidthOnItsFirstTile(t *testing.T) {
 			want: "b=100 a",
 		},
 		{
-			name: "a column stacked below gives up its width, which does not come back",
+			name: "a column stacked below gives up its width, which does not come back when the stack's first tile closes",
 			start: func(row rowDesktop) {
 				row.dockBrowser("a", "", right)
 				row.dockBrowser("b", "a", right)
@@ -744,7 +744,7 @@ func TestAColumnKeepsItsWantedWidthOnItsFirstTile(t *testing.T) {
 					row.t.Fatal(protocol.Deref(removed.Error))
 				}
 			},
-			want: "b",
+			want: "b=100",
 		},
 	} {
 		t.Run(change.name, func(t *testing.T) {

@@ -89,6 +89,7 @@ type layoutNode struct {
 	ShowRequests   int                       `json:"show_requests"`
 	WantedCols     int                       `json:"wanted_cols"`
 	WantedAreaCols int                       `json:"wanted_area_cols"`
+	Accordion      bool                      `json:"accordion"`
 	Window         *protocol.TileWindowFrame `json:"window"`
 	SplitID        string                    `json:"split_id"`
 	Direction      string                    `json:"direction"`

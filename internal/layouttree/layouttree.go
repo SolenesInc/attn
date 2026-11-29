@@ -35,9 +35,10 @@ const (
 	TileKindNotebook TileKind = "notebook"
 )
 
-type WantedWidth struct {
-	WantedCols     int `json:"wanted_cols,omitempty"`
-	WantedAreaCols int `json:"wanted_area_cols,omitempty"`
+type ColumnTraits struct {
+	WantedCols     int  `json:"wanted_cols,omitempty"`
+	WantedAreaCols int  `json:"wanted_area_cols,omitempty"`
+	Accordion      bool `json:"accordion,omitempty"`
 }
 
 type Node struct {
@@ -48,7 +49,7 @@ type Node struct {
 	TileParams    string             `json:"tile_params,omitempty"`
 	TileSessionID protocol.SessionID `json:"tile_session_id,omitempty"`
 	ShowRequests  int                `json:"show_requests,omitempty"`
-	WantedWidth
+	ColumnTraits
 	Window      *TileWindow `json:"window,omitempty"`
 	SplitID     string      `json:"split_id,omitempty"`
 	Direction   Direction   `json:"direction,omitempty"`
@@ -264,14 +265,23 @@ func SetSplitRatio(node Node, splitID string, ratio float64) (Node, bool) {
 	return Rebalance(next), true
 }
 
-func Remove(node Node, paneID string) (Node, bool) {
-	next, removed, empty := removeNode(node, paneID)
+func Remove(node Node, leafID string) (Node, bool) {
+	traits := ColumnTraitsOf(node, leafID)
+	var stayers []string
+	if at, ok := ColumnOf(node, leafID); ok {
+		stayers = slices.DeleteFunc(LeafIDs(Columns(node)[at]), func(id string) bool { return id == leafID })
+	}
+	next, removed, empty := removeNode(node, leafID)
 	if !removed {
 		return node, false
 	}
 	if empty {
 		return Node{}, true
 	}
+	if len(stayers) == 0 {
+		return next, true
+	}
+	next, _ = SetColumnTraits(next, stayers[0], traits)
 	return next, true
 }
 
@@ -486,20 +496,20 @@ func tileToDock(node Node, anchorID, tileID, tileKind, tileParams string, tileSe
 	if tileID == "" || tileKind == "" || anchorID == "" || anchorID == tileID || HasPane(node, tileID) {
 		return node, Node{}, false
 	}
-	var wanted WantedWidth
+	var traits ColumnTraits
 	var showRequests int
 	var window *TileWindow
 	cleaned = node
 	if rest, existing, found := takeLeafFromColumn(node, tileID); found {
 		cleaned = rest
-		wanted = existing.WantedWidth
+		traits = existing.ColumnTraits
 		showRequests = existing.ShowRequests
 		window = existing.Window
 		if tileSessionID == "" {
 			tileSessionID = existing.TileSessionID
 		}
 	}
-	return cleaned, Node{Type: "tile", TileID: tileID, TileKind: tileKind, TileParams: strings.TrimSpace(tileParams), TileSessionID: tileSessionID, ShowRequests: showRequests, WantedWidth: wanted, Window: window}, true
+	return cleaned, Node{Type: "tile", TileID: tileID, TileKind: tileKind, TileParams: strings.TrimSpace(tileParams), TileSessionID: tileSessionID, ShowRequests: showRequests, ColumnTraits: traits, Window: window}, true
 }
 
 type placement struct {
@@ -519,7 +529,7 @@ func newPlacement(direction Direction, before bool, splitID string, ratio float6
 }
 
 func insertBesideLeaf(node Node, anchorID string, at placement, incoming Node) (Node, bool) {
-	wanted := columnWantedWidth(node, anchorID)
+	traits := ColumnTraitsOf(node, anchorID)
 	anchor := isLeafWithID(anchorID)
 	next, ok := rewriteFirst(node, func(candidate Node) (Node, bool) {
 		if !anchor(candidate) {
@@ -530,7 +540,7 @@ func insertBesideLeaf(node Node, anchorID string, at placement, incoming Node) (
 	if !ok || at.direction != DirectionHorizontal {
 		return next, ok
 	}
-	return SetWantedWidth(next, anchorID, wanted)
+	return SetColumnTraits(next, anchorID, traits)
 }
 
 func placeLeaf(layout Node, anchorID string, at placement, incoming Node) (Node, bool) {

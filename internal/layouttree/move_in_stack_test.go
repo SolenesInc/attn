@@ -40,8 +40,8 @@ func TestMovingATileInItsStackTradesPlacesWithItsNeighbourAndKeepsEveryHeight(t 
 				stack, _ = SetSplitRatio(stack, id, rapid.Float64Range(0.05, 0.95).Draw(t, "ratio "+id))
 			}
 		}
-		left := Node{Type: "pane", PaneID: "left", WantedWidth: WantedWidth{WantedCols: 70}}
-		stack, _ = SetWantedWidth(Node{Type: "split", SplitID: "row", Direction: DirectionVertical, Ratio: 0.3, RatioLocked: true, RatioMode: RatioModePreferred, Children: []Node{left, stack}}, "p0", WantedWidth{WantedCols: 90})
+		left := Node{Type: "pane", PaneID: "left", ColumnTraits: ColumnTraits{WantedCols: 70}}
+		stack, _ = SetColumnTraits(Node{Type: "split", SplitID: "row", Direction: DirectionVertical, Ratio: 0.3, RatioLocked: true, RatioMode: RatioModePreferred, Children: []Node{left, stack}}, "p0", ColumnTraits{WantedCols: 90})
 		tree := stack
 		order := LeafIDs(Columns(tree)[1])
 		leaf := rapid.SampledFrom(order).Draw(t, "leaf")
@@ -85,11 +85,11 @@ func TestMovingATileInItsStackTradesPlacesWithItsNeighbourAndKeepsEveryHeight(t 
 		if !anyLocked(column) {
 			checkChainsShareEqually(t, column)
 		}
-		if got := columnWantedWidth(next, leaf); got.WantedCols != 90 {
+		if got := ColumnTraitsOf(next, leaf); got.WantedCols != 90 {
 			t.Fatalf("the column wants %d columns, want 90", got.WantedCols)
 		}
 		if first, _ := findLeaf(next, want[0]); first.WantedCols != 90 {
-			t.Fatalf("the stack's first tile %s holds %+v, want the column's width", want[0], first.WantedWidth)
+			t.Fatalf("the stack's first tile %s holds %+v, want the column's width", want[0], first.ColumnTraits)
 		}
 		if l, _ := findLeaf(next, "left"); l.WantedCols != 70 || next.Ratio != 0.3 || next.SplitID != "row" {
 			t.Fatalf("the other column changed: %+v", next)

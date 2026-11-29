@@ -21,6 +21,7 @@ const HINTS: &[(&[&str], &str)] = &[
     (&["↑", "↓"], "move"),
     (&["←", "→"], "stack"),
     (&["⇧"], "+ arrows size"),
+    (&["A"], "accordion"),
     (&["0"], "even"),
     (&["esc"], "done"),
 ];
@@ -92,6 +93,7 @@ pub(crate) fn key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Left => stack_key(state, false, tx),
         Key::Right => stack_key(state, true, tx),
         Key::Text(typed) if typed == "0" => super::divider::equalize_stack(state, tx),
+        Key::Text(typed) if typed.eq_ignore_ascii_case("a") => super::accordion::toggle(state, tx),
         _ => {}
     }
     true

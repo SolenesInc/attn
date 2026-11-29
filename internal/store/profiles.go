@@ -1446,16 +1446,36 @@ func (s *Store) RemoveLeaf(desktopID, leafID string) (profiles.Desktop, error) {
 	})
 }
 
-func (s *Store) SetDesktopWantedWidth(desktopID, leafID string, width layouttree.WantedWidth) (profiles.Desktop, error) {
-	if width.WantedCols < 0 {
-		return profiles.Desktop{}, profiles.Errorf(profiles.CodeInvalid, "wanted width %d for leaf %q is negative; send a width in cols, or 0 to clear it", width.WantedCols, leafID)
+func (s *Store) SetDesktopWantedWidth(desktopID, leafID string, cols, areaCols int) (profiles.Desktop, error) {
+	if cols < 0 {
+		return profiles.Desktop{}, profiles.Errorf(profiles.CodeInvalid, "wanted width %d for leaf %q is negative; send a width in cols, or 0 to clear it", cols, leafID)
 	}
 	return s.editDesktopInTx(desktopID, func(tx *sql.Tx, desktop profiles.Desktop) (profiles.Desktop, error) {
-		next, ok := layouttree.SetWantedWidth(desktop.Tree, leafID, width)
+		traits := layouttree.ColumnTraitsOf(desktop.Tree, leafID)
+		traits.WantedCols, traits.WantedAreaCols = cols, areaCols
+		next, ok := layouttree.SetColumnTraits(desktop.Tree, leafID, traits)
 		if !ok {
 			return desktop, profiles.Errorf(profiles.CodeNotFound, "leaf %q does not belong to desktop %s", leafID, desktopID)
 		}
 		desktop.Tree = next
+		return desktop, nil
+	})
+}
+
+// SetDesktopAccordion folds every tile of leafID's stack but the one in use to its header, or
+// unfolds them.
+func (s *Store) SetDesktopAccordion(desktopID, leafID string, on bool) (profiles.Desktop, error) {
+	return s.EditDesktopArrangement(desktopID, func(desktop profiles.Desktop) (profiles.Desktop, error) {
+		at, ok := layouttree.ColumnOf(desktop.Tree, leafID)
+		if !ok {
+			return desktop, profiles.Errorf(profiles.CodeNotFound, "leaf %q does not belong to desktop %s", leafID, desktopID)
+		}
+		if on && len(layouttree.LeafIDs(layouttree.Columns(desktop.Tree)[at])) < 2 {
+			return desktop, profiles.Errorf(profiles.CodeInvalid, "leaf %q is not in a stack on desktop %s", leafID, desktopID)
+		}
+		traits := layouttree.ColumnTraitsOf(desktop.Tree, leafID)
+		traits.Accordion = on
+		desktop.Tree, _ = layouttree.SetColumnTraits(desktop.Tree, leafID, traits)
 		return desktop, nil
 	})
 }

@@ -597,6 +597,7 @@ pub(super) fn lone(
         marks: (&state.drafts, &state.readings),
         browsers: &state.browser,
         stale: &stale_builds(&state.facts.sessions, &state.window.desk),
+        folded: &[],
         forks: &super::fork_offer::offers(
             &state.facts.sessions,
             &state.facts.desktops,
@@ -670,6 +671,7 @@ fn screen(
                 );
                 let terminal_colors = crate::color_scheme(&facts.settings).colors(t.dark).terminal;
                 let acting = desk.acting_leaf(desktop);
+                let folded = desk.folded(&desktop.id, &rendered);
                 let cx = TileCx {
                     desktop,
                     seeds,
@@ -721,8 +723,9 @@ fn screen(
                     now_ms,
                     chrome_leading: 0.0,
                     following,
+                    folded: &folded,
                 };
-                let placed = desk.placement(&rendered);
+                let placed = desk.placement(&desktop.id, &rendered);
                 let held = desk.held_divider(&placed);
                 let shown = super::row_slide::ShownRow::of(
                     &plan,
@@ -834,6 +837,8 @@ struct TileCx<'a> {
     chrome_leading: f32,
     /// Whether the user follows the next turn, which a view's follow switch shows.
     following: bool,
+    /// The tiles folded to one line in an accordion stack.
+    folded: &'a [String],
 }
 
 /// The screen's tiles and dividers as siblings pinned where `placed` lays them, so a tile that
@@ -1013,7 +1018,8 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
         desktop: desktop.id.clone(),
         pane: leaf.id.clone(),
     };
-    let body = match (&leaf.kind, pane_of(desktop, &leaf.id)) {
+    let folded = cx.folded.contains(&leaf.id);
+    let body = (!folded).then(|| match (&leaf.kind, pane_of(desktop, &leaf.id)) {
         (LeafKind::Pane, Some(pane))
             if let Some(session) = cx.sessions.iter().find(|s| s.id == pane.session_id)
                 && let Some(launch) = session.launch.as_ref() =>
@@ -1175,7 +1181,7 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
             crate::browser::page_area(&browser_page(desktop, leaf), t)
         }
         (LeafKind::Tile { kind, .. }, _) => empty(t, tile_kind_label(kind)),
-    };
+    });
     let look = super::tile_look::Look::of(
         matches!(leaf.kind, LeafKind::Pane),
         active,
@@ -1207,9 +1213,13 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
         .w_full()
         .grow(1.0)
         .min_h(0.0)
-        .child(header(leaf, &title, &look, cx))
-        .child(body)
-        .children(look.veil(&key, below, t))
+        .child(if folded {
+            folded_header(leaf, &title, &look, cx)
+        } else {
+            header(leaf, &title, &look, cx)
+        })
+        .children(body)
+        .children(look.veil(&key, below, t).filter(|_| !folded))
         .children(look.marks(&key, t))
         .children(look.outline(&key, t))
         .children(super::arrival::overlay(cx.rings, &leaf.id, t));
@@ -1533,6 +1543,64 @@ fn header(leaf: &Leaf, title: &str, look: &super::tile_look::Look, cx: &TileCx) 
     };
     look.header(header.build(), t)
 }
+
+/// The header of a tile folded in an accordion stack: one line of its mark, its title and its
+/// short id. An agent waiting on the user has its mark glow, so it is seen while folded.
+fn folded_header(leaf: &Leaf, title: &str, look: &super::tile_look::Look, cx: &TileCx) -> El {
+    let t = cx.t;
+    let key = format!("tile.{}", leaf.id);
+    let session = pane_of(cx.desktop, &leaf.id)
+        .and_then(|pane| cx.sessions.iter().find(|s| s.id == pane.session_id));
+    let header = match session {
+        Some(_) => TileHeader::agent(&key),
+        None => TileHeader::tile(&key),
+    }
+    .folded()
+    .leading(cx.chrome_leading)
+    .title(title.to_owned(), look.title(t));
+    let header = match session {
+        Some(session) => {
+            let agent = crate::sidebar::AgentRow::of(session, cx.facts, false);
+            let mark = crate::sidebar::state_mark(&key, &agent, attn_ui::system::DotSize::Small, t);
+            let waiting = matches!(
+                agent.state,
+                crate::sidebar::AgentState::WaitingInput
+                    | crate::sidebar::AgentState::PendingApproval
+            );
+            let mark = if waiting {
+                glowing(mark, crate::sidebar::state_color(agent.state, t), t)
+            } else {
+                mark
+            };
+            header.mark(mark).push(
+                attn_ui::system::words(
+                    short(&session.id).into_owned(),
+                    attn_ui::system::Type::Mono,
+                    t.text_tertiary,
+                )
+                .single_line(),
+            )
+        }
+        None => header,
+    };
+    look.header(header.build(), t)
+}
+
+/// `mark` with a round halo of `ink` around it.
+fn glowing(mark: El, ink: rune::Color, t: &Tokens) -> El {
+    let (reach, blur) = FOLDED_GLOW;
+    let alpha = if t.dark { 0.6 } else { 0.35 };
+    let glow = attn_ui::system::rounded(rune::el(), attn_ui::system::Radius::Round)
+        .pin(Some(-reach), Some(-reach), Some(-reach), Some(-reach))
+        .fill(ink.alpha(alpha))
+        .blur(blur)
+        .inert();
+    rune::el().child(glow).child(mark)
+}
+
+/// The halo behind a waiting agent's mark in a folded header: how far it reaches past the mark,
+/// and how far it blurs, in points.
+const FOLDED_GLOW: (f32, f32) = (3.0, 6.0);
 
 /// The agent header's second line: its seed, its delegation role, the machine it runs on, its usage, where
 /// it came from, and its short id, which copies the whole id.

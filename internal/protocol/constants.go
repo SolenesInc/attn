@@ -328,6 +328,7 @@ const (
 	CmdDesktopSetWantedCols    = "desktop_set_wanted_cols"
 	CmdDesktopSetNarrowestCols = "desktop_set_narrowest_cols"
 	CmdDesktopMoveInStack      = "desktop_move_in_stack"
+	CmdDesktopSetAccordion     = "desktop_set_accordion"
 	CmdDesktopPopOutLeaf       = "desktop_pop_out_leaf"
 	CmdDesktopBringBackLeaf    = "desktop_bring_back_leaf"
 	CmdDesktopDockTile         = "desktop_dock_tile"

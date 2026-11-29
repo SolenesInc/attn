@@ -42,6 +42,7 @@ pub(crate) fn run(state: &mut State, action: &Action, tx: &mut Tx) -> bool {
         MoveInStack { down } => super::arrange::move_in_stack(state, *down, tx),
         ResizeTile { step } => super::divider::resize(state, *step, tx),
         Restack { to } => super::arrange::restack(state, *to, tx),
+        AccordionStack {} => super::accordion::toggle(state, tx),
         SortDesktops { profile } => sort(state, profile, tx),
         PutHomeBack { profile } => put_home_back(state, profile, tx),
         CloseDesktop { desktop } => super::close::request(state, desktop, tx),
