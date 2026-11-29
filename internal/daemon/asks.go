@@ -902,7 +902,7 @@ var askStrandingFacts = bus.Filter{
 	FactSessionClosed,
 	FactSessionUnregistered,
 	FactDocumentChanged,
-	FactSeedStandbyViewChanged,
+	FactSeedWaitViewChanged,
 	FactSettingChanged,
 }
 
@@ -916,7 +916,7 @@ func (d *Daemon) mayStrandShownAsks(ev bus.Event) bool {
 			return false
 		}
 		shown, err = d.store.HasAsksTo(who.ToTenderOf(seedID))
-	case FactSeedStandbyViewChanged:
+	case FactSeedWaitViewChanged:
 		shown, err = d.store.HasAsksTo(who.ToTenderOf(ev.Subject))
 	case FactSettingChanged:
 		if ev.Subject != setting.GardenTenderResume.Key {

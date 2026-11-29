@@ -49,7 +49,7 @@ const (
 
 var attentionFactChanges = bus.Filter{
 	"garden.seed.harvested", "garden.seed.withered", "garden.seed.parked", "garden.seed.replanted", "garden.seed.tended",
-	FactSeedStandbyViewChanged, FactSessionClosed,
+	FactSeedWaitViewChanged, FactSessionClosed,
 }
 
 type attentionCheckpoints struct {

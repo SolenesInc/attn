@@ -12675,7 +12675,7 @@ type SeedWaitView struct {
 	SetBy ActorView `json:"set_by"`
 
 	// Tender corresponds to the JSON schema field "tender".
-	Tender *StandbyTender `json:"tender,omitempty,omitzero"`
+	Tender *WaitTender `json:"tender,omitempty,omitzero"`
 
 	// Wakes corresponds to the JSON schema field "wakes".
 	Wakes SeedWaitWakes `json:"wakes"`
@@ -14575,27 +14575,6 @@ type StageFleetResult struct {
 
 	// Run corresponds to the JSON schema field "run".
 	Run *UpdateRun `json:"run,omitempty,omitzero"`
-}
-
-type StandbyTender struct {
-	// Agent corresponds to the JSON schema field "agent".
-	Agent string `json:"agent"`
-
-	// ClosedDispatchers corresponds to the JSON schema field "closed_dispatchers".
-	ClosedDispatchers []ClosedDispatcher `json:"closed_dispatchers,omitempty,omitzero"`
-
-	// Dispatcher corresponds to the JSON schema field "dispatcher".
-	Dispatcher *ActorView `json:"dispatcher,omitempty,omitzero"`
-
-	// DispatcherSessionID corresponds to the JSON schema field
-	// "dispatcher_session_id".
-	DispatcherSessionID *SessionID `json:"dispatcher_session_id,omitempty,omitzero"`
-
-	// Label corresponds to the JSON schema field "label".
-	Label string `json:"label"`
-
-	// SessionID corresponds to the JSON schema field "session_id".
-	SessionID SessionID `json:"session_id"`
 }
 
 type StartUpdateMessage struct {
@@ -16891,6 +16870,27 @@ type WaitSessionMessage struct {
 
 	// Until corresponds to the JSON schema field "until".
 	Until time.Time `json:"until"`
+}
+
+type WaitTender struct {
+	// Agent corresponds to the JSON schema field "agent".
+	Agent string `json:"agent"`
+
+	// ClosedDispatchers corresponds to the JSON schema field "closed_dispatchers".
+	ClosedDispatchers []ClosedDispatcher `json:"closed_dispatchers,omitempty,omitzero"`
+
+	// Dispatcher corresponds to the JSON schema field "dispatcher".
+	Dispatcher *ActorView `json:"dispatcher,omitempty,omitzero"`
+
+	// DispatcherSessionID corresponds to the JSON schema field
+	// "dispatcher_session_id".
+	DispatcherSessionID *SessionID `json:"dispatcher_session_id,omitempty,omitzero"`
+
+	// Label corresponds to the JSON schema field "label".
+	Label string `json:"label"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID SessionID `json:"session_id"`
 }
 
 type WakeTurnMessage struct {

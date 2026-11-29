@@ -10,7 +10,7 @@ use attn_protocol::{
 };
 use attn_protocol::{
     GardenSeedsUpdatedMessage, PartyView, Seed, SeedDocument, SeedDocumentGetResultMessage,
-    SeedWaitView, StandbyTender,
+    SeedWaitView, WaitTender,
 };
 use attn_testkit::{Daemon, Target, WALL_START_MS, World, message};
 use rune::{Key, KeyEvent, Mods};
@@ -1002,11 +1002,11 @@ fn an_ask_whose_tender_waits_names_it_and_says_whether_an_answer_resumes_it() {
             deadline: "2026-11-12T12:00:00Z".into(),
             wakes: "closed_session".into(),
             resume_blocked: blocked.map(str::to_owned),
-            tender: Some(StandbyTender {
+            tender: Some(WaitTender {
                 session_id: "delegate".into(),
                 label: "Migrate the cache".into(),
                 agent: "claude".into(),
-                ..StandbyTender::default()
+                ..WaitTender::default()
             }),
             ..SeedWaitView::default()
         });
@@ -1039,11 +1039,11 @@ fn a_follow_up_to_a_waiting_tender_says_whether_it_resumes_it() {
         seed.wait = Some(SeedWaitView {
             deadline: "2026-11-12T12:00:00Z".into(),
             wakes: "closed_session".into(),
-            tender: Some(StandbyTender {
+            tender: Some(WaitTender {
                 session_id: "delegate".into(),
                 label: "Migrate the cache".into(),
                 agent: "claude".into(),
-                ..StandbyTender::default()
+                ..WaitTender::default()
             }),
             ..SeedWaitView::default()
         });

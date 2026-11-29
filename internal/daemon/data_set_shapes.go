@@ -628,7 +628,7 @@ func (f *dataSetFacts) askFrom(a *protocol.Ask, holder *protocol.Session) string
 	return "Closed agent"
 }
 
-func (f *dataSetFacts) waitingTender(a *protocol.Ask) *protocol.StandbyTender {
+func (f *dataSetFacts) waitingTender(a *protocol.Ask) *protocol.WaitTender {
 	seed := f.seed(protocol.Deref(a.SeedID))
 	if seed == nil || seed.Wait == nil || seed.Wait.Ended != nil {
 		return nil

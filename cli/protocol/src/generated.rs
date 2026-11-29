@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "6ba0519c63d1";
+pub const PROTOCOL_VERSION: &str = "231e46217e6d";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -11149,7 +11149,7 @@ pub struct SeedWaitView {
     pub set_at: String,
     pub set_by: ActorView,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tender: Option<StandbyTender>,
+    pub tender: Option<WaitTender>,
     pub wakes: SeedWaitWakes,
 }
 pub type SeedWaitWakes = String;
@@ -12812,18 +12812,6 @@ pub struct StageFleetResult {
     pub missing_platforms: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run: Option<UpdateRun>,
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct StandbyTender {
-    pub agent: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub closed_dispatchers: Option<Vec<ClosedDispatcher>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub dispatcher: Option<ActorView>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub dispatcher_session_id: Option<SessionID>,
-    pub label: String,
-    pub session_id: SessionID,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct StartUpdateMessage {
@@ -14758,6 +14746,18 @@ impl WaitSessionMessage {
             ..Self::default()
         }
     }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WaitTender {
+    pub agent: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub closed_dispatchers: Option<Vec<ClosedDispatcher>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dispatcher: Option<ActorView>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dispatcher_session_id: Option<SessionID>,
+    pub label: String,
+    pub session_id: SessionID,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WakeTurnMessage {

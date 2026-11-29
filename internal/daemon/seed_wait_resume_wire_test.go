@@ -1149,7 +1149,7 @@ func TestAnAnswerResumesAWaitingTenderAtOnceAfterAnEarlierAnswerResumedIt(t *tes
 	})
 }
 
-func waitTenderIn(m protocol.GardenSeedsChangedMessage, seed string, want func(*protocol.StandbyTender) bool) bool {
+func waitTenderIn(m protocol.GardenSeedsChangedMessage, seed string, want func(*protocol.WaitTender) bool) bool {
 	for _, s := range m.Seeds {
 		if s.ID == seed && s.Wait != nil && want(s.Wait.Tender) {
 			return true
@@ -1188,7 +1188,7 @@ func TestTheWaitViewNamesItsTenderWithItsDispatcherOnlyWhileTheTenderIsClosed(t 
 	mark := len(app.Log())
 	waitingAndClosed(t, w, cli, delegated, first)
 	testworld.AwaitSince(app, mark, protocol.EventGardenSeedsChanged, func(m protocol.GardenSeedsChangedMessage) bool {
-		return waitTenderIn(m, seed, func(tender *protocol.StandbyTender) bool { return tender != nil })
+		return waitTenderIn(m, seed, func(tender *protocol.WaitTender) bool { return tender != nil })
 	})
 	tender := lifeShow(t, cli, seed).Seed.Wait.Tender
 	if tender == nil || tender.SessionID != session || tender.Agent != string(fakeagent.Codex) || tender.Label == "" {
@@ -1203,7 +1203,7 @@ func TestTheWaitViewNamesItsTenderWithItsDispatcherOnlyWhileTheTenderIsClosed(t 
 	sendAgentMessage(t, cli, "sender", seed, "the pull request is approved")
 	w.Launched(string(session))
 	testworld.AwaitSince(app, mark, protocol.EventGardenSeedsChanged, func(m protocol.GardenSeedsChangedMessage) bool {
-		return waitTenderIn(m, seed, func(tender *protocol.StandbyTender) bool { return tender == nil })
+		return waitTenderIn(m, seed, func(tender *protocol.WaitTender) bool { return tender == nil })
 	})
 	if wait := lifeShow(t, cli, seed).Seed.Wait; wait == nil || wait.Tender != nil {
 		t.Fatalf("the wait of %s after its tender resumed = %+v, want it waiting with no tender until the tender reads its mail", seed, wait)
@@ -1240,7 +1240,7 @@ func TestALiveDelegateNamesItsDispatcherWhileThatDispatcherIsAClosedWaitingTende
 	mark := len(app.Log())
 	waitingAndClosed(t, w, cli, middle, middleRun)
 	testworld.AwaitSince(app, mark, protocol.EventGardenSeedsChanged, func(m protocol.GardenSeedsChangedMessage) bool {
-		return waitTenderIn(m, middle.SeedID, func(tender *protocol.StandbyTender) bool { return tender != nil })
+		return waitTenderIn(m, middle.SeedID, func(tender *protocol.WaitTender) bool { return tender != nil })
 	})
 	testworld.AwaitSessionSince(app, mark, string(leaf.SessionID), namesMiddle)
 

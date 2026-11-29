@@ -102,7 +102,7 @@ const (
 	FactDocumentCollectionRemoved    = "document.collection.removed"
 	FactDocumentCollectionRedeclared = "document.collection.redeclared"
 
-	FactSeedStandbyViewChanged = "seed.standby_view.changed"
+	FactSeedWaitViewChanged = "seed.wait_view.changed"
 
 	FactCrewRegistered         = "crew.registered"
 	FactCrewBound              = "crew.bound"
@@ -385,7 +385,7 @@ func buildWireProjections() []projection {
 			apply:  func(d *Daemon, _ bus.Event) { d.projectNotificationsUpdated() },
 		},
 		{
-			filter: bus.Filter{FactSeedStandbyViewChanged},
+			filter: bus.Filter{FactSeedWaitViewChanged},
 			apply:  func(d *Daemon, ev bus.Event) { d.projectWaitViewChanged(ev.Subject) },
 		},
 		{

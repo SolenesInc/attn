@@ -1,9 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use attn_client::Facts;
-use attn_protocol::{
-    ActorView, ClosedDispatcher, Seed, Session, SessionLedgerEntry, StandbyTender,
-};
+use attn_protocol::{ActorView, ClosedDispatcher, Seed, Session, SessionLedgerEntry, WaitTender};
 use attn_ui::Tokens;
 use attn_ui::blocks::{Block, HeaderPiece, Inline, Popover, Prose, Stack};
 use attn_ui::system::{
@@ -40,7 +38,7 @@ fn dispatched_by_party(session: &Session) -> bool {
 }
 
 /// The waiting seeds whose tender is a closed session.
-fn waiting(facts: &Facts) -> impl Iterator<Item = (&Seed, &StandbyTender)> {
+fn waiting(facts: &Facts) -> impl Iterator<Item = (&Seed, &WaitTender)> {
     facts
         .garden
         .of(&facts.profiles.selected)

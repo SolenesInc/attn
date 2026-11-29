@@ -7,7 +7,7 @@ use attn_protocol::{
     Profile, ProfileArrangementChangedMessage, PullRequestProvenance,
     RecordCommandUsageResultMessage, Seed, SeedWaitView, Session, SessionAttention,
     SessionDelegationRole, SessionLedgerEntry, SessionPullRequest, SessionStateChangedMessage,
-    SessionUsage, SessionUsageModel, StandbyTender,
+    SessionUsage, SessionUsageModel, WaitTender,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Target, World, key_event, message};
@@ -1241,13 +1241,13 @@ fn waiting(id: &str, tender: &str, label: &str, dispatcher: &str) -> Seed {
         deadline: "2026-11-17T15:00:00Z".into(),
         set_at: "2026-11-17T09:00:00Z".into(),
         wakes: "closed_session".into(),
-        tender: Some(StandbyTender {
+        tender: Some(WaitTender {
             session_id: format!("s-{tender}"),
             label: label.into(),
             agent: "claude".into(),
             dispatcher_session_id: Some(format!("s-{dispatcher}")),
             dispatcher: Some(session_actor(dispatcher)),
-            ..StandbyTender::default()
+            ..WaitTender::default()
         }),
         ..SeedWaitView::default()
     });

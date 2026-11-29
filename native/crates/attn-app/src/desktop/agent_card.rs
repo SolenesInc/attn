@@ -1,8 +1,6 @@
 use attn_client::Facts;
 use attn_protocol::session_id::short;
-use attn_protocol::{
-    ActorView, ClosedDispatcher, Seed, Session, SessionLedgerEntry, StandbyTender,
-};
+use attn_protocol::{ActorView, ClosedDispatcher, Seed, Session, SessionLedgerEntry, WaitTender};
 use attn_ui::blocks::{Inline, Stack};
 use attn_ui::system::{
     Button, DotShape, DotSize, IconSize, Size, Type, dot, glyph, icon, keycaps, tinted_pill, words,
@@ -22,7 +20,7 @@ use crate::sidebar::model::{AgentState, display_name, harness_label};
 #[derive(Clone, Copy)]
 pub(crate) enum Link<'a> {
     Live(&'a Session),
-    Dormant(&'a Seed, &'a StandbyTender),
+    Dormant(&'a Seed, &'a WaitTender),
     Closed(&'a SessionLedgerEntry, Option<&'a ClosedDispatcher>),
 }
 
@@ -538,7 +536,7 @@ pub(super) fn select(state: &mut State, session: &str, tx: &mut Tx) {
 }
 
 /// How attn names a closed agent that waits.
-pub(crate) fn dormant_name(tender: &StandbyTender, harnesses: &[attn_protocol::Harness]) -> String {
+pub(crate) fn dormant_name(tender: &WaitTender, harnesses: &[attn_protocol::Harness]) -> String {
     if tender.label.is_empty() {
         harness_label(harnesses, &tender.agent)
     } else {

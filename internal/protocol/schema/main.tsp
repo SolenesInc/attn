@@ -6889,7 +6889,7 @@ model SeedWaitView {
   "resume_blocked"?: string;
   // The closed session attn resumes when the wait ends. Absent while the
   // tender's session is open, and when a crew member tends the seed.
-  "tender"?: StandbyTender;
+  "tender"?: WaitTender;
   // Present once the wait ended.
   "ended"?: SeedWaitEnd;
 }
@@ -6926,7 +6926,7 @@ model SeedWaitEnd {
 
 // A closed session that tends a seed with an open wait, as chain views show it under
 // its dispatcher.
-model StandbyTender {
+model WaitTender {
   "session_id": SessionID;
   "label": string;
   "agent": string;

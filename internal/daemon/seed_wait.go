@@ -533,13 +533,13 @@ func (g gardenRead) waitWakes(tender who.Party) protocol.SeedWaitWakes {
 	return protocol.SeedWaitWakesClosedSession
 }
 
-func (g gardenRead) waitingTender(tender who.Party) *protocol.StandbyTender {
+func (g gardenRead) waitingTender(tender who.Party) *protocol.WaitTender {
 	entry := g.daemon.closedSessionOf(g.parties, tender)
 	if entry == nil {
 		return nil
 	}
 	sessionID := entry.ID
-	view := &protocol.StandbyTender{SessionID: sessionID, Label: entry.Label, Agent: entry.Agent}
+	view := &protocol.WaitTender{SessionID: sessionID, Label: entry.Label, Agent: entry.Agent}
 	dispatchers := g.daemon.gardenDispatchersBySession()
 	if dispatcher, dispatched := dispatchers[sessionID]; dispatched {
 		view.Dispatcher = protocol.Ptr(g.parties.actor(dispatcher))
@@ -575,7 +575,7 @@ func (d *Daemon) isWaitingTender(p parties, party who.Party) bool {
 func (d *Daemon) publishWaitViewChanged(addresses ...who.Address) {
 	for _, a := range addresses {
 		if seedID, seedMail := a.TenderOf(); seedMail {
-			d.publishFact(FactSeedStandbyViewChanged, seedID, nil)
+			d.publishFact(FactSeedWaitViewChanged, seedID, nil)
 		}
 	}
 }

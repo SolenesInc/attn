@@ -8464,7 +8464,7 @@ fn session_chain_wide(dark: bool) {
                     wakes: "closed_session".into(),
                     resume_blocked: Some("the harness is not installed here".into()),
                     set_at: "2026-11-12T07:30:00Z".into(),
-                    tender: Some(attn_protocol::StandbyTender {
+                    tender: Some(attn_protocol::WaitTender {
                         session_id: "s-gone".into(),
                         label: "attn--native-rewrite-settings-notices".into(),
                         agent: "claude".into(),

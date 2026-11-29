@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, HashMap};
 use attn_client::Facts;
 use attn_protocol::{
     Ask, AskAnswer, AskAnswerMessage, AskDefault, AskFollowUpMessage, AskQuestion, Session,
-    StandbyTender,
+    WaitTender,
 };
 use rune::{TextEdit, Tx};
 
@@ -33,7 +33,7 @@ const TENDER_RESUME: &str = "garden.tender_resume";
 
 /// The closed agent that tends an ask's waiting seed, and what an answer does for it.
 pub(crate) struct Waiting<'a> {
-    pub tender: &'a StandbyTender,
+    pub tender: &'a WaitTender,
     pub answer: String,
     pub resumes: bool,
 }
@@ -763,7 +763,7 @@ fn waiting_tender<'a>(ask: &Ask, facts: &'a Facts) -> Option<Waiting<'a>> {
 fn from(
     ask: &Ask,
     holder: Option<&Session>,
-    waiting: Option<&StandbyTender>,
+    waiting: Option<&WaitTender>,
     harnesses: &[attn_protocol::Harness],
 ) -> String {
     if holder.is_some_and(|s| s.chief_of_staff == Some(true)) {

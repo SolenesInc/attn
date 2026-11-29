@@ -445,7 +445,6 @@ Temporary debt. Read the old name as the new term. Never write the old name.
 - thread (Codex) → conversation
 - role (as an address), seat → mailbox
 - nudge (inbox) → ring
-- standby (StandbyTender, seed.standby_view.changed) → wait
 - queue mode, queue flow → attention queue flow
 - queue (the user's) → attention queue
 - queue sidebar → attention queue sidebar
