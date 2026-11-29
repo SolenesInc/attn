@@ -1,0 +1,1 @@
+Settings → Experimental now has a TypeSafe key field under the attention supervisor: paste a key and Save (TypeSafe checks it first, and a refusal shows under the field), Clear it, and see where the home keeps it and whether brout's API serves on this machine. The app drops the key as soon as the set goes out.
