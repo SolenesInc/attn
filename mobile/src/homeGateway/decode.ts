@@ -4,6 +4,10 @@ import {
   HomeGatewayCheckState,
   HomeGatewaySeedStatus,
   HomeGatewaySessionState,
+  HomeGatewayWaitConditionKind,
+  HomeGatewayWaitEndCause,
+  HomeGatewayWaitWakes,
+  HomeGatewayWakeCheckState,
   type HomeGatewayAskAnswerResult,
   type HomeGatewayAskEvent,
   type HomeGatewayAskImageChunk,
@@ -60,6 +64,14 @@ const seedStatuses = new Set<string>(Object.values(HomeGatewaySeedStatus))
 
 const checkStates = new Set<string>(Object.values(HomeGatewayCheckState))
 
+const waitWakes = new Set<string>(Object.values(HomeGatewayWaitWakes))
+
+const wakeCheckStates = new Set<string>(Object.values(HomeGatewayWakeCheckState))
+
+const waitEndCauses = new Set<string>(Object.values(HomeGatewayWaitEndCause))
+
+const waitConditionKinds = new Set<string>(Object.values(HomeGatewayWaitConditionKind))
+
 function known(members: Set<string>, unknown: string, value: unknown): unknown {
   return typeof value === 'string' && !members.has(value) ? unknown : value
 }
@@ -85,8 +97,31 @@ function withKnownQuestionKinds(ask: Record<string, unknown>): unknown {
   return { ...ask, parts }
 }
 
-function withKnownStatus(seed: Record<string, unknown>): unknown {
-  return seed ? { ...seed, status: known(seedStatuses, HomeGatewaySeedStatus.Unknown, seed.status) } : seed
+type Fields = Record<string, unknown>
+
+function withKnown(record: unknown, field: string, members: Set<string>, unknown: string): unknown {
+  const fields = record as Fields | undefined
+  return fields ? { ...fields, [field]: known(members, unknown, fields[field]) } : record
+}
+
+function withKnownWait(wait: Fields): unknown {
+  return {
+    ...wait,
+    wakes: known(waitWakes, HomeGatewayWaitWakes.Unknown, wait.wakes),
+    conditions: Array.isArray(wait.conditions)
+      ? wait.conditions.map((condition) =>
+          withKnown(condition, 'kind', waitConditionKinds, HomeGatewayWaitConditionKind.Unknown),
+        )
+      : wait.conditions,
+    check: withKnown(wait.check, 'state', wakeCheckStates, HomeGatewayWakeCheckState.Unknown),
+    ended: withKnown(wait.ended, 'cause', waitEndCauses, HomeGatewayWaitEndCause.Unknown),
+  }
+}
+
+function withKnownStatus(seed: Fields): unknown {
+  if (!seed) return seed
+  const withStatus = { ...seed, status: known(seedStatuses, HomeGatewaySeedStatus.Unknown, seed.status) }
+  return seed.wait ? { ...withStatus, wait: withKnownWait(seed.wait as Fields) } : withStatus
 }
 
 function withKnownStatuses(seeds: unknown): unknown {

@@ -27,6 +27,7 @@ const online = (api = 6): Model => ({
   drafts: {},
   answering: {},
   crewStarts: {},
+  waitRequests: {},
   images: {},
   diagrams: {},
   zoom: null,
@@ -74,6 +75,7 @@ const seed = (id: string, title: string, fields: Partial<GardenSeed> = {}): Gard
   checks: null,
   stateChangedAt: now - 60_000,
   reason: null,
+  wait: null,
   ...fields,
 })
 

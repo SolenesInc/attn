@@ -1,6 +1,6 @@
 // To parse this data:
 //
-//   import { Convert, HomeGatewayAsk, HomeGatewayAskAnswer, HomeGatewayAskAnswerCommand, HomeGatewayAskAnswerResult, HomeGatewayAskChoice, HomeGatewayAskDefault, HomeGatewayAskEvent, HomeGatewayAskFile, HomeGatewayAskImage, HomeGatewayAskImageChunk, HomeGatewayAskImageError, HomeGatewayAskPart, HomeGatewayAskPlace, HomeGatewayAskQuestion, HomeGatewayAskQuestionKind, HomeGatewayAskReply, HomeGatewayAskSeedMentions, HomeGatewayAskSeedMentionsResult, HomeGatewayAskThread, HomeGatewayAsks, HomeGatewayCheckState, HomeGatewayCheckTally, HomeGatewayCrewMemberBetweenSessions, HomeGatewayCrewStart, HomeGatewayCrewStartResult, HomeGatewayGarden, HomeGatewayGardenSeeds, HomeGatewayHello, HomeGatewayLaunch, HomeGatewayPing, HomeGatewayPlotProgress, HomeGatewayPong, HomeGatewayProfile, HomeGatewayRefused, HomeGatewaySeed, HomeGatewaySeedChanged, HomeGatewaySeedCheck, HomeGatewaySeedDetail, HomeGatewaySeedError, HomeGatewaySeedGet, HomeGatewaySeedLogEntry, HomeGatewaySeedMention, HomeGatewaySeedMove, HomeGatewaySeedNoteCommand, HomeGatewaySeedResult, HomeGatewaySeedStatus, HomeGatewaySeedVerb, HomeGatewaySession, HomeGatewaySessionState, HomeGatewaySessions, HomeGatewayWelcome, SubmitPrompt, SubmitResult, TerminalAttach, TerminalCredit, TerminalDetach, TerminalEnded, TerminalError, TerminalFocus, TerminalInput, TerminalResize, TerminalResized, TerminalScreen } from "./generated";
+//   import { Convert, HomeGatewayAsk, HomeGatewayAskAnswer, HomeGatewayAskAnswerCommand, HomeGatewayAskAnswerResult, HomeGatewayAskChoice, HomeGatewayAskDefault, HomeGatewayAskEvent, HomeGatewayAskFile, HomeGatewayAskImage, HomeGatewayAskImageChunk, HomeGatewayAskImageError, HomeGatewayAskPart, HomeGatewayAskPlace, HomeGatewayAskQuestion, HomeGatewayAskQuestionKind, HomeGatewayAskReply, HomeGatewayAskSeedMentions, HomeGatewayAskSeedMentionsResult, HomeGatewayAskThread, HomeGatewayAsks, HomeGatewayCheckState, HomeGatewayCheckTally, HomeGatewayCrewMemberBetweenSessions, HomeGatewayCrewStart, HomeGatewayCrewStartResult, HomeGatewayGarden, HomeGatewayGardenSeeds, HomeGatewayHello, HomeGatewayLaunch, HomeGatewayPing, HomeGatewayPlotProgress, HomeGatewayPong, HomeGatewayProfile, HomeGatewayRefused, HomeGatewaySeed, HomeGatewaySeedChanged, HomeGatewaySeedCheck, HomeGatewaySeedDetail, HomeGatewaySeedError, HomeGatewaySeedGet, HomeGatewaySeedLogEntry, HomeGatewaySeedMention, HomeGatewaySeedMove, HomeGatewaySeedNoteCommand, HomeGatewaySeedResult, HomeGatewaySeedStatus, HomeGatewaySeedVerb, HomeGatewaySeedWait, HomeGatewaySeedWaitAction, HomeGatewaySeedWaitEndCommand, HomeGatewaySession, HomeGatewaySessionState, HomeGatewaySessions, HomeGatewayWaitCondition, HomeGatewayWaitConditionKind, HomeGatewayWaitEnd, HomeGatewayWaitEndCause, HomeGatewayWaitWakes, HomeGatewayWakeCheck, HomeGatewayWakeCheckState, HomeGatewayWelcome, SubmitPrompt, SubmitResult, TerminalAttach, TerminalCredit, TerminalDetach, TerminalEnded, TerminalError, TerminalFocus, TerminalInput, TerminalResize, TerminalResized, TerminalScreen } from "./generated";
 //
 //   const homeGatewayAsk = Convert.toHomeGatewayAsk(json);
 //   const homeGatewayAskAnswer = Convert.toHomeGatewayAskAnswer(json);
@@ -49,9 +49,19 @@
 //   const homeGatewaySeedResult = Convert.toHomeGatewaySeedResult(json);
 //   const homeGatewaySeedStatus = Convert.toHomeGatewaySeedStatus(json);
 //   const homeGatewaySeedVerb = Convert.toHomeGatewaySeedVerb(json);
+//   const homeGatewaySeedWait = Convert.toHomeGatewaySeedWait(json);
+//   const homeGatewaySeedWaitAction = Convert.toHomeGatewaySeedWaitAction(json);
+//   const homeGatewaySeedWaitEndCommand = Convert.toHomeGatewaySeedWaitEndCommand(json);
 //   const homeGatewaySession = Convert.toHomeGatewaySession(json);
 //   const homeGatewaySessionState = Convert.toHomeGatewaySessionState(json);
 //   const homeGatewaySessions = Convert.toHomeGatewaySessions(json);
+//   const homeGatewayWaitCondition = Convert.toHomeGatewayWaitCondition(json);
+//   const homeGatewayWaitConditionKind = Convert.toHomeGatewayWaitConditionKind(json);
+//   const homeGatewayWaitEnd = Convert.toHomeGatewayWaitEnd(json);
+//   const homeGatewayWaitEndCause = Convert.toHomeGatewayWaitEndCause(json);
+//   const homeGatewayWaitWakes = Convert.toHomeGatewayWaitWakes(json);
+//   const homeGatewayWakeCheck = Convert.toHomeGatewayWakeCheck(json);
+//   const homeGatewayWakeCheckState = Convert.toHomeGatewayWakeCheckState(json);
 //   const homeGatewayWelcome = Convert.toHomeGatewayWelcome(json);
 //   const submitPrompt = Convert.toSubmitPrompt(json);
 //   const submitResult = Convert.toSubmitResult(json);
@@ -439,6 +449,7 @@ export interface Seed {
     status:           HomeGatewaySeedStatus;
     tender?:          string;
     title:            string;
+    wait?:            Wait;
     waits_for:        string[];
     [property: string]: any;
 }
@@ -467,6 +478,70 @@ export enum HomeGatewaySeedStatus {
     Planted = "planted",
     Unknown = "unknown",
     Withered = "withered",
+}
+
+export interface Wait {
+    check?:          Check;
+    conditions:      ConditionElement[];
+    deadline:        Date;
+    ended?:          Ended;
+    note:            string;
+    resume_blocked?: string;
+    tender_session?: string;
+    wakes:           HomeGatewayWaitWakes;
+    [property: string]: any;
+}
+
+export interface Check {
+    reason?: string;
+    state:   HomeGatewayWakeCheckState;
+    [property: string]: any;
+}
+
+export enum HomeGatewayWakeCheckState {
+    AtRisk = "at_risk",
+    Ok = "ok",
+    Unknown = "unknown",
+}
+
+export interface ConditionElement {
+    kind:   HomeGatewayWaitConditionKind;
+    target: string;
+    [property: string]: any;
+}
+
+export enum HomeGatewayWaitConditionKind {
+    PullRequest = "pull_request",
+    SeedCloses = "seed_closes",
+    Unknown = "unknown",
+}
+
+export interface Ended {
+    at:      Date;
+    cause:   HomeGatewayWaitEndCause;
+    detail?: string;
+    woke?:   string;
+    [property: string]: any;
+}
+
+export enum HomeGatewayWaitEndCause {
+    Answer = "answer",
+    Canceled = "canceled",
+    Condition = "condition",
+    Deadline = "deadline",
+    Message = "message",
+    NewTender = "new_tender",
+    News = "news",
+    SeedClosed = "seed_closed",
+    Unknown = "unknown",
+    WakeNow = "wake_now",
+}
+
+export enum HomeGatewayWaitWakes {
+    ClosedSession = "closed_session",
+    Member = "member",
+    OpenSession = "open_session",
+    Unknown = "unknown",
 }
 
 export interface HomeGatewayHello {
@@ -544,6 +619,7 @@ export interface HomeGatewaySeed {
     status:           HomeGatewaySeedStatus;
     tender?:          string;
     title:            string;
+    wait?:            Wait;
     waits_for:        string[];
     [property: string]: any;
 }
@@ -691,6 +767,36 @@ export enum HomeGatewaySeedResultEvent {
     SeedResult = "seed_result",
 }
 
+export interface HomeGatewaySeedWait {
+    check?:          Check;
+    conditions:      ConditionElement[];
+    deadline:        Date;
+    ended?:          Ended;
+    note:            string;
+    resume_blocked?: string;
+    tender_session?: string;
+    wakes:           HomeGatewayWaitWakes;
+    [property: string]: any;
+}
+
+export interface HomeGatewaySeedWaitEndCommand {
+    action:     HomeGatewaySeedWaitAction;
+    cmd:        HomeGatewaySeedWaitEndCommandCmd;
+    request_id: string;
+    seed_id:    string;
+    [property: string]: any;
+}
+
+export enum HomeGatewaySeedWaitAction {
+    Cancel = "cancel",
+    Unknown = "unknown",
+    WakeNow = "wake_now",
+}
+
+export enum HomeGatewaySeedWaitEndCommandCmd {
+    SeedWaitEnd = "seed_wait_end",
+}
+
 export interface HomeGatewaySession {
     agent:             string;
     chief?:            boolean;
@@ -755,6 +861,26 @@ export interface SessionElement {
     terminal_id?:      string;
     title:             string;
     waiting_since?:    Date;
+    [property: string]: any;
+}
+
+export interface HomeGatewayWaitCondition {
+    kind:   HomeGatewayWaitConditionKind;
+    target: string;
+    [property: string]: any;
+}
+
+export interface HomeGatewayWaitEnd {
+    at:      Date;
+    cause:   HomeGatewayWaitEndCause;
+    detail?: string;
+    woke?:   string;
+    [property: string]: any;
+}
+
+export interface HomeGatewayWakeCheck {
+    reason?: string;
+    state:   HomeGatewayWakeCheckState;
     [property: string]: any;
 }
 
@@ -1293,6 +1419,30 @@ export class Convert {
         return JSON.stringify(uncast(value, r("HomeGatewaySeedVerb")), null, 2);
     }
 
+    public static toHomeGatewaySeedWait(json: string): HomeGatewaySeedWait {
+        return cast(JSON.parse(json), r("HomeGatewaySeedWait"));
+    }
+
+    public static homeGatewaySeedWaitToJson(value: HomeGatewaySeedWait): string {
+        return JSON.stringify(uncast(value, r("HomeGatewaySeedWait")), null, 2);
+    }
+
+    public static toHomeGatewaySeedWaitAction(json: string): HomeGatewaySeedWaitAction {
+        return cast(JSON.parse(json), r("HomeGatewaySeedWaitAction"));
+    }
+
+    public static homeGatewaySeedWaitActionToJson(value: HomeGatewaySeedWaitAction): string {
+        return JSON.stringify(uncast(value, r("HomeGatewaySeedWaitAction")), null, 2);
+    }
+
+    public static toHomeGatewaySeedWaitEndCommand(json: string): HomeGatewaySeedWaitEndCommand {
+        return cast(JSON.parse(json), r("HomeGatewaySeedWaitEndCommand"));
+    }
+
+    public static homeGatewaySeedWaitEndCommandToJson(value: HomeGatewaySeedWaitEndCommand): string {
+        return JSON.stringify(uncast(value, r("HomeGatewaySeedWaitEndCommand")), null, 2);
+    }
+
     public static toHomeGatewaySession(json: string): HomeGatewaySession {
         return cast(JSON.parse(json), r("HomeGatewaySession"));
     }
@@ -1315,6 +1465,62 @@ export class Convert {
 
     public static homeGatewaySessionsToJson(value: HomeGatewaySessions): string {
         return JSON.stringify(uncast(value, r("HomeGatewaySessions")), null, 2);
+    }
+
+    public static toHomeGatewayWaitCondition(json: string): HomeGatewayWaitCondition {
+        return cast(JSON.parse(json), r("HomeGatewayWaitCondition"));
+    }
+
+    public static homeGatewayWaitConditionToJson(value: HomeGatewayWaitCondition): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayWaitCondition")), null, 2);
+    }
+
+    public static toHomeGatewayWaitConditionKind(json: string): HomeGatewayWaitConditionKind {
+        return cast(JSON.parse(json), r("HomeGatewayWaitConditionKind"));
+    }
+
+    public static homeGatewayWaitConditionKindToJson(value: HomeGatewayWaitConditionKind): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayWaitConditionKind")), null, 2);
+    }
+
+    public static toHomeGatewayWaitEnd(json: string): HomeGatewayWaitEnd {
+        return cast(JSON.parse(json), r("HomeGatewayWaitEnd"));
+    }
+
+    public static homeGatewayWaitEndToJson(value: HomeGatewayWaitEnd): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayWaitEnd")), null, 2);
+    }
+
+    public static toHomeGatewayWaitEndCause(json: string): HomeGatewayWaitEndCause {
+        return cast(JSON.parse(json), r("HomeGatewayWaitEndCause"));
+    }
+
+    public static homeGatewayWaitEndCauseToJson(value: HomeGatewayWaitEndCause): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayWaitEndCause")), null, 2);
+    }
+
+    public static toHomeGatewayWaitWakes(json: string): HomeGatewayWaitWakes {
+        return cast(JSON.parse(json), r("HomeGatewayWaitWakes"));
+    }
+
+    public static homeGatewayWaitWakesToJson(value: HomeGatewayWaitWakes): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayWaitWakes")), null, 2);
+    }
+
+    public static toHomeGatewayWakeCheck(json: string): HomeGatewayWakeCheck {
+        return cast(JSON.parse(json), r("HomeGatewayWakeCheck"));
+    }
+
+    public static homeGatewayWakeCheckToJson(value: HomeGatewayWakeCheck): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayWakeCheck")), null, 2);
+    }
+
+    public static toHomeGatewayWakeCheckState(json: string): HomeGatewayWakeCheckState {
+        return cast(JSON.parse(json), r("HomeGatewayWakeCheckState"));
+    }
+
+    public static homeGatewayWakeCheckStateToJson(value: HomeGatewayWakeCheckState): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayWakeCheckState")), null, 2);
     }
 
     public static toHomeGatewayWelcome(json: string): HomeGatewayWelcome {
@@ -1809,6 +2015,7 @@ const typeMap: any = {
         { json: "status", js: "status", typ: r("HomeGatewaySeedStatus") },
         { json: "tender", js: "tender", typ: u(undefined, "") },
         { json: "title", js: "title", typ: "" },
+        { json: "wait", js: "wait", typ: u(undefined, r("Wait")) },
         { json: "waits_for", js: "waits_for", typ: a("") },
     ], "any"),
     "Checks": o([
@@ -1823,6 +2030,30 @@ const typeMap: any = {
         { json: "ready", js: "ready", typ: 0 },
         { json: "total", js: "total", typ: 0 },
         { json: "withered", js: "withered", typ: 0 },
+    ], "any"),
+    "Wait": o([
+        { json: "check", js: "check", typ: u(undefined, r("Check")) },
+        { json: "conditions", js: "conditions", typ: a(r("ConditionElement")) },
+        { json: "deadline", js: "deadline", typ: Date },
+        { json: "ended", js: "ended", typ: u(undefined, r("Ended")) },
+        { json: "note", js: "note", typ: "" },
+        { json: "resume_blocked", js: "resume_blocked", typ: u(undefined, "") },
+        { json: "tender_session", js: "tender_session", typ: u(undefined, "") },
+        { json: "wakes", js: "wakes", typ: r("HomeGatewayWaitWakes") },
+    ], "any"),
+    "Check": o([
+        { json: "reason", js: "reason", typ: u(undefined, "") },
+        { json: "state", js: "state", typ: r("HomeGatewayWakeCheckState") },
+    ], "any"),
+    "ConditionElement": o([
+        { json: "kind", js: "kind", typ: r("HomeGatewayWaitConditionKind") },
+        { json: "target", js: "target", typ: "" },
+    ], "any"),
+    "Ended": o([
+        { json: "at", js: "at", typ: Date },
+        { json: "cause", js: "cause", typ: r("HomeGatewayWaitEndCause") },
+        { json: "detail", js: "detail", typ: u(undefined, "") },
+        { json: "woke", js: "woke", typ: u(undefined, "") },
     ], "any"),
     "HomeGatewayHello": o([
         { json: "api", js: "api", typ: 0 },
@@ -1869,6 +2100,7 @@ const typeMap: any = {
         { json: "status", js: "status", typ: r("HomeGatewaySeedStatus") },
         { json: "tender", js: "tender", typ: u(undefined, "") },
         { json: "title", js: "title", typ: "" },
+        { json: "wait", js: "wait", typ: u(undefined, r("Wait")) },
         { json: "waits_for", js: "waits_for", typ: a("") },
     ], "any"),
     "HomeGatewaySeedChanged": o([
@@ -1946,6 +2178,22 @@ const typeMap: any = {
         { json: "request_id", js: "request_id", typ: "" },
         { json: "seed_id", js: "seed_id", typ: "" },
     ], "any"),
+    "HomeGatewaySeedWait": o([
+        { json: "check", js: "check", typ: u(undefined, r("Check")) },
+        { json: "conditions", js: "conditions", typ: a(r("ConditionElement")) },
+        { json: "deadline", js: "deadline", typ: Date },
+        { json: "ended", js: "ended", typ: u(undefined, r("Ended")) },
+        { json: "note", js: "note", typ: "" },
+        { json: "resume_blocked", js: "resume_blocked", typ: u(undefined, "") },
+        { json: "tender_session", js: "tender_session", typ: u(undefined, "") },
+        { json: "wakes", js: "wakes", typ: r("HomeGatewayWaitWakes") },
+    ], "any"),
+    "HomeGatewaySeedWaitEndCommand": o([
+        { json: "action", js: "action", typ: r("HomeGatewaySeedWaitAction") },
+        { json: "cmd", js: "cmd", typ: r("HomeGatewaySeedWaitEndCommandCmd") },
+        { json: "request_id", js: "request_id", typ: "" },
+        { json: "seed_id", js: "seed_id", typ: "" },
+    ], "any"),
     "HomeGatewaySession": o([
         { json: "agent", js: "agent", typ: "" },
         { json: "chief", js: "chief", typ: u(undefined, true) },
@@ -1987,6 +2235,20 @@ const typeMap: any = {
         { json: "terminal_id", js: "terminal_id", typ: u(undefined, "") },
         { json: "title", js: "title", typ: "" },
         { json: "waiting_since", js: "waiting_since", typ: u(undefined, Date) },
+    ], "any"),
+    "HomeGatewayWaitCondition": o([
+        { json: "kind", js: "kind", typ: r("HomeGatewayWaitConditionKind") },
+        { json: "target", js: "target", typ: "" },
+    ], "any"),
+    "HomeGatewayWaitEnd": o([
+        { json: "at", js: "at", typ: Date },
+        { json: "cause", js: "cause", typ: r("HomeGatewayWaitEndCause") },
+        { json: "detail", js: "detail", typ: u(undefined, "") },
+        { json: "woke", js: "woke", typ: u(undefined, "") },
+    ], "any"),
+    "HomeGatewayWakeCheck": o([
+        { json: "reason", js: "reason", typ: u(undefined, "") },
+        { json: "state", js: "state", typ: r("HomeGatewayWakeCheckState") },
     ], "any"),
     "HomeGatewayWelcome": o([
         { json: "api", js: "api", typ: 0 },
@@ -2118,6 +2380,34 @@ const typeMap: any = {
         "unknown",
         "withered",
     ],
+    "HomeGatewayWakeCheckState": [
+        "at_risk",
+        "ok",
+        "unknown",
+    ],
+    "HomeGatewayWaitConditionKind": [
+        "pull_request",
+        "seed_closes",
+        "unknown",
+    ],
+    "HomeGatewayWaitEndCause": [
+        "answer",
+        "canceled",
+        "condition",
+        "deadline",
+        "message",
+        "new_tender",
+        "news",
+        "seed_closed",
+        "unknown",
+        "wake_now",
+    ],
+    "HomeGatewayWaitWakes": [
+        "closed_session",
+        "member",
+        "open_session",
+        "unknown",
+    ],
     "HomeGatewayHelloCmd": [
         "hello",
     ],
@@ -2164,6 +2454,14 @@ const typeMap: any = {
     ],
     "HomeGatewaySeedResultEvent": [
         "seed_result",
+    ],
+    "HomeGatewaySeedWaitAction": [
+        "cancel",
+        "unknown",
+        "wake_now",
+    ],
+    "HomeGatewaySeedWaitEndCommandCmd": [
+        "seed_wait_end",
     ],
     "HomeGatewaySessionState": [
         "idle",

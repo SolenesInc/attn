@@ -27,6 +27,15 @@ import { attachZoom } from './asks/zoom'
 import { fromBase64Url } from './bytes'
 import { GardenSeed, SeedDetail, Verb, fromHomeGatewayDetail, fromHomeGatewaySeed } from './garden/seed'
 import { gardenScreen, seedScreen, type GardenActions } from './garden/view'
+import {
+  WaitAction,
+  WaitRequest,
+  endedWaitRow,
+  openWaitRow,
+  waitKey,
+  waitSections,
+  type WaitActions,
+} from './garden/wait'
 import { phoneKeys } from './phoneKeys'
 import { homeGardenApi, homeTerminalApi, pairWithHome, runLink, type Link, type LinkEvent } from './link'
 import {
@@ -142,6 +151,7 @@ export const Model = Schema.Struct({
   drafts: Schema.Record(Schema.String, Draft),
   answering: Schema.Record(Schema.String, AnswerState),
   crewStarts: Schema.Record(Schema.String, CrewStart),
+  waitRequests: Schema.Record(Schema.String, WaitRequest),
   images: Schema.Record(Schema.String, ImageState),
   diagrams: Schema.Record(Schema.String, DiagramState),
   zoom: Schema.NullOr(Zoom),
@@ -205,6 +215,12 @@ export const Message = defineMessageUnion({
   ClickedConfirmMove: {},
   MovedSeed: { key: Schema.String },
   FailedMove: { key: Schema.String, message: Schema.String },
+  ClickedWakeNow: { pairingId: Schema.String, seedId: Schema.String },
+  ClickedCancelWait: { pairingId: Schema.String, seedId: Schema.String },
+  ClickedKeepWaiting: { pairingId: Schema.String, seedId: Schema.String },
+  ClickedConfirmCancelWait: { pairingId: Schema.String, seedId: Schema.String },
+  EndedWait: { key: Schema.String },
+  RefusedWaitEnd: { key: Schema.String, message: Schema.String },
   ClickedAsk: { pairingId: Schema.String, askId: Schema.String },
   ClickedBack: {},
   PickedChoice: { key: Schema.String, label: Schema.String },
@@ -565,6 +581,16 @@ export const MoveSeed = Command.define('MoveSeed', {
     ),
 })
 
+export const EndWait = Command.define('EndWait', {
+  args: { key: Schema.String, pairingId: Schema.String, seedId: Schema.String, action: WaitAction },
+  messages: [Message.EndedWait, Message.RefusedWaitEnd],
+  execute: ({ key, pairingId, seedId, action }) =>
+    Effect.tryPromise(() => seedResult(pairingId, { cmd: 'seed_wait_end', seed_id: seedId, action })).pipe(
+      Effect.map(() => Message.EndedWait({ key })),
+      Effect.catch(({ cause }) => Effect.succeed(Message.RefusedWaitEnd({ key, message: errorText(cause) }))),
+    ),
+})
+
 const SendKey = Command.define('SendKey', {
   args: { key: Schema.Literals(terminalKeys), homeName: Schema.String },
   messages: [Message.CompletedCommand, Message.ChangedTerminalStatus],
@@ -609,6 +635,24 @@ const startsStillBetweenSessions = (
   return Object.fromEntries(
     Object.entries(starts).filter(([key]) => !key.startsWith(prefix) || stillBetweenSessions.has(key)),
   )
+}
+
+const withWaitRequest = (model: Model, key: string, request: WaitRequest | null): Model =>
+  modifyFields(model, {
+    waitRequests: (requests) => {
+      const { [key]: _, ...others } = requests
+      return request === null ? others : { ...others, [key]: request }
+    },
+  })
+
+const sendWaitEnd = (model: Model, pairingId: string, seedId: string, action: WaitAction) => {
+  const key = waitKey(pairingId, seedId)
+  return model.waitRequests[key]?.status === 'sending'
+    ? { model }
+    : {
+        model: withWaitRequest(model, key, { status: 'sending', action }),
+        commands: [EndWait({ key, pairingId, seedId, action })],
+      }
 }
 
 const updateHome = (model: Model, pairingId: string, change: (home: Home) => Home): Model =>
@@ -1227,6 +1271,19 @@ export const update = (model: Model, message: Message): Update.Return<Model, Mes
             commands: [StartCrewMember({ key, pairingId, crewMember })],
           }
     },
+    ClickedWakeNow: ({ pairingId, seedId }) => sendWaitEnd(model, pairingId, seedId, 'wake_now'),
+    ClickedCancelWait: ({ pairingId, seedId }) =>
+      model.waitRequests[waitKey(pairingId, seedId)]?.status === 'sending'
+        ? { model }
+        : { model: withWaitRequest(model, waitKey(pairingId, seedId), { status: 'confirming_cancel' }) },
+    ClickedKeepWaiting: ({ pairingId, seedId }) => ({
+      model: withWaitRequest(model, waitKey(pairingId, seedId), null),
+    }),
+    ClickedConfirmCancelWait: ({ pairingId, seedId }) => sendWaitEnd(model, pairingId, seedId, 'cancel'),
+    EndedWait: ({ key }) => ({ model: withWaitRequest(model, key, null) }),
+    RefusedWaitEnd: ({ key, message }) => ({
+      model: withWaitRequest(model, key, { status: 'refused', message }),
+    }),
     AcceptedStart: ({ key }) => ({
       model: modifyFields(model, {
         crewStarts: (starts) => Object.fromEntries(Object.entries(starts).filter(([start]) => start !== key)),
@@ -1323,6 +1380,7 @@ export const init: Runtime.ApplicationInit<Model, Message> = () => ({
     drafts: {},
     answering: {},
     crewStarts: {},
+    waitRequests: {},
     images: {},
     diagrams: {},
     zoom: null,
@@ -1526,7 +1584,10 @@ export const subscriptions = Subscription.make<Model, Message>()((entry) => ({
           model.foreground &&
           (model.screen === 'seed' ||
             model.homes.some(
-              (home) => home.asks.length > 0 || home.sessions.some((s) => s.waitingSince !== null),
+              (home) =>
+                home.asks.length > 0 ||
+                home.sessions.some((s) => s.waitingSince !== null) ||
+                (home.garden ?? []).some((seed) => seed.wait !== null),
             )),
       }),
       dependenciesToStream: ({ ticking }) => (ticking ? tickStream : Stream.empty),
@@ -1796,11 +1857,30 @@ export const askRows = (homes: ReadonlyArray<Home>): ReadonlyArray<AskRow> =>
     .filter((row) => row.ask.reply === null)
     .toSorted((a, b) => a.ask.createdAt - b.ask.createdAt || a.key.localeCompare(b.key))
 
+const waitActions: WaitActions<Message> = {
+  wakeNow: (pairingId, seedId) => Message.ClickedWakeNow({ pairingId, seedId }),
+  cancel: (pairingId, seedId) => Message.ClickedCancelWait({ pairingId, seedId }),
+  confirmCancel: (pairingId, seedId) => Message.ClickedConfirmCancelWait({ pairingId, seedId }),
+  keepWaiting: (pairingId, seedId) => Message.ClickedKeepWaiting({ pairingId, seedId }),
+}
+
+const waitedAgo = (since: number, now: number) => {
+  const waited = waitedFor(since, now)
+  return waited === 'now' ? 'just now' : `${waited} ago`
+}
+
 const queueView = (model: Model, h: HtmlBuilder<Message>): Html => {
   if (!model.loaded) return h.div([h.Class('empty')], [])
   if (model.homes.length === 0) return pairHint(h)
   const queue = buildQueue(model.homes)
   const asks = askRows(model.homes)
+  const waits = waitSections(
+    model.homes.map((home) => ({
+      pairing: home.pairing,
+      live: home.status === 'online',
+      garden: home.garden,
+    })),
+  )
   const actions = askActions(model)
   const sessions = (rows: ReadonlyArray<SessionRow>) => rows.map((row) => sessionRow(row, model.now, h))
   const entries =
@@ -1809,6 +1889,8 @@ const queueView = (model: Model, h: HtmlBuilder<Message>): Html => {
     queue.waiting.length +
     queue.working.length +
     queue.rest.length +
+    waits.open.length +
+    waits.ended.length +
     queue.offline.length
   const nothing = entries === 0 && model.homes.every((home) => home.listed)
   return h.div(
@@ -1829,9 +1911,21 @@ const queueView = (model: Model, h: HtmlBuilder<Message>): Html => {
         asks.map((row) => askRow(row, waitedFor(row.ask.createdAt, model.now), actions, h)),
         h,
       ),
-      section('Waiting', sessions(queue.waiting), h),
+      section('Your turn', sessions(queue.waiting), h),
       section('Working', sessions(queue.working), h),
       section('Other agents', sessions(queue.rest), h),
+      section(
+        'Waiting',
+        waits.open.map((row) =>
+          openWaitRow(row, model.waitRequests[row.key], model.now, where(row.pairing, null), waitActions, h),
+        ),
+        h,
+      ),
+      section(
+        'Ended today',
+        waits.ended.map((row) => endedWaitRow(row, model.now, where(row.pairing, null), waitedAgo, h)),
+        h,
+      ),
       section(
         'Offline',
         queue.offline.map((row) => (row.kind === 'home' ? homeRow(row, h) : sessionRow(row, model.now, h))),

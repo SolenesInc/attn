@@ -10,7 +10,7 @@ using TypeSpec.JsonSchema;
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 11;
+const HOME_GATEWAY_API_VERSION = 12;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -478,6 +478,78 @@ model HomeGatewaySeed {
   state_changed_at: utcDateTime;
   // Why it was harvested or withered.
   reason?: string;
+  // Since api 12: what the seed's tender waits for, while the wait is open and
+  // for a day after it ended.
+  wait?: HomeGatewaySeedWait;
+}
+
+// Since api 12: a seed's wait, as the desktop's Waiting section shows it.
+// tender_session names the closed session a wake resumes; it is absent while
+// the tender's session is open and when a crew member tends the seed.
+// tender_session, resume_blocked and check are absent once the wait ended.
+model HomeGatewaySeedWait {
+  note: string;
+  deadline: utcDateTime;
+  conditions: HomeGatewayWaitCondition[];
+  wakes: HomeGatewayWaitWakes;
+  tender_session?: string;
+  resume_blocked?: string;
+  check?: HomeGatewayWakeCheck;
+  ended?: HomeGatewayWaitEnd;
+}
+
+enum HomeGatewayWaitWakes {
+  open_session,
+  closed_session,
+  member,
+  wakes_unknown: "unknown",
+}
+
+// target is the seed id for seed_closes, and the pull request, such as
+// github.com:owner/repo#12, for pull_request.
+model HomeGatewayWaitCondition {
+  kind: HomeGatewayWaitConditionKind;
+  target: string;
+}
+
+enum HomeGatewayWaitConditionKind {
+  seed_closes,
+  pull_request,
+  condition_unknown: "unknown",
+}
+
+// reason says why a wake could not reach the tender now, and how to fix it.
+model HomeGatewayWakeCheck {
+  state: HomeGatewayWakeCheckState;
+  reason?: string;
+}
+
+enum HomeGatewayWakeCheckState {
+  ok,
+  at_risk,
+  wake_check_unknown: "unknown",
+}
+
+// detail says what ended it, such as "s-3jq0n8 harvested"; woke names the
+// tender the end woke, absent when it woke nobody.
+model HomeGatewayWaitEnd {
+  at: utcDateTime;
+  cause: HomeGatewayWaitEndCause;
+  detail?: string;
+  woke?: string;
+}
+
+enum HomeGatewayWaitEndCause {
+  deadline,
+  condition,
+  message,
+  answer,
+  news,
+  wake_now,
+  canceled,
+  seed_closed,
+  new_tender,
+  cause_unknown: "unknown",
 }
 
 // Reads one seed of the pairing's profile. The home answers seed_detail, or
@@ -571,6 +643,22 @@ model HomeGatewaySeedMove {
   seed_id: string;
   verb: HomeGatewaySeedVerb;
   text: string;
+}
+
+// Since api 12: ends a seed's open wait as the user, as the desktop's Waiting
+// section does: wake_now wakes the tender now with the wait's note, and cancel
+// ends the wait without waking anyone. The home answers seed_result.
+model HomeGatewaySeedWaitEndCommand {
+  cmd: "seed_wait_end";
+  request_id: string;
+  seed_id: string;
+  action: HomeGatewaySeedWaitAction;
+}
+
+enum HomeGatewaySeedWaitAction {
+  wake_now,
+  cancel,
+  action_unknown: "unknown",
 }
 
 // error is absent on success; the seed's change reaches the phone as garden

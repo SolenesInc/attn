@@ -46,6 +46,7 @@ const online = (...pairings: ReadonlyArray<Pairing>): Model => ({
   drafts: {},
   answering: {},
   crewStarts: {},
+  waitRequests: {},
   images: {},
   diagrams: {},
   zoom: null,

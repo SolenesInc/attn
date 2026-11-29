@@ -1,8 +1,8 @@
 # The phone app
 
 The attn phone app shows your agents on an iPhone: your crew, the queue of agents
-waiting for you and the ones working, and the Garden, where you read seeds, add
-notes and move them. The phone reaches your computer through Attn Cloud, which relays
+waiting for you and the ones working, the agents waiting on their own work, and
+the Garden, where you read seeds, add notes and move them. The phone reaches your computer through Attn Cloud, which relays
 end-to-end encrypted traffic it cannot read. Phone access is experimental and
 off by default.
 
@@ -64,6 +64,24 @@ members with its other agents and shows no members between sessions.
 An agent that is starting is listed under **Other agents** with the step its
 start is on, such as making its worktree. If the start fails, the row says which
 step failed and why.
+
+## Agents waiting on their work
+
+An agent that runs `attn seed wait` sleeps until something it named happens
+or its deadline comes. The **Waiting** section of the **Queue** tab lists these
+waits, soonest deadline first, as the computer's Waiting section does. Each row
+shows the seed, the agent, the note it left itself, what else ends the wait
+early, how the agent wakes, and how long until the deadline. A row in red says
+why waking the agent would fail now.
+
+- Tap **Wake now** to wake the agent at once with its note. A row whose
+  resume is blocked offers no Wake now; resume it or hand it over on the
+  computer.
+- Tap **Cancel**, then **Cancel wait**, to end the wait without waking anyone.
+
+**Ended today** lists the waits that ended in the last day, with what ended each
+and whom it woke. The agents whose turn it is are listed under **Your turn**.
+A computer that runs an older attn sends no waits.
 
 ## Notifications
 

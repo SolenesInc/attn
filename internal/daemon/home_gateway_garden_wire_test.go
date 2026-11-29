@@ -266,6 +266,79 @@ func TestHomeGatewayShowsThePairedProfilesGardenAndTendsItAsTheDesktopDoes(t *te
 	}
 }
 
+func (p *testPhone) endWait(seedID string, action homegateway.HomeGatewaySeedWaitAction) string {
+	p.t.Helper()
+	requestID := uuid.NewString()
+	return p.seedCommand(homegateway.HomeGatewaySeedWaitEndCommand{Cmd: "seed_wait_end", RequestID: requestID, SeedID: seedID, Action: action}, requestID)
+}
+
+func (p *testPhone) showsWait(seedID string, match func(*homegateway.HomeGatewaySeedWait) bool) homegateway.HomeGatewaySeedWait {
+	p.t.Helper()
+	seeds := gardenByID(p.showsGarden(func(seeds []homegateway.HomeGatewaySeed) bool {
+		wait := gardenByID(seeds)[seedID].Wait
+		return wait != nil && match(wait)
+	}))
+	return *seeds[seedID].Wait
+}
+
+func TestThePhoneShowsASeedsWaitAndWakesOrCancelsItAsTheWaitingSectionDoes(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app, cli := w.App(), w.Client()
+	setSetting(t, app, "phone_access_enabled", "true")
+	delegated := seedResumeDelegate(t, w, fakeagent.Codex, "api")
+	session, seed := string(delegated.SessionID), delegated.SeedID
+	tender := w.Launched(session)
+	tender.Prompted()
+	asTender := cli.WithGardenProfile(protocol.Deref(delegated.ProfileID), delegated.SessionID)
+	if _, err := asTender.SeedWait(seed, client.SeedWaitOptions{Note: waitNote, In: "6h", Stay: true}); err != nil {
+		t.Fatalf("seed wait --stay: %v", err)
+	}
+	closePane(app, sessionPane{session: session})
+	awaitClosed(app, session)
+
+	phone := connectPhone(t, w, "phone", protocol.Deref(delegated.ProfileID))
+	phone.welcomed()
+	open := phone.showsWait(seed, func(wait *homegateway.HomeGatewaySeedWait) bool {
+		return wait.Ended == nil && wait.Wakes == homegateway.HomeGatewayWaitWakesClosedSession
+	})
+	if open.Note != waitNote || !open.Deadline.Equal(w.clock.Now().Add(6*time.Hour).Truncate(time.Second).UTC()) || protocol.Deref(open.TenderSession) == "" ||
+		open.Check == nil || open.Check.State != homegateway.HomeGatewayWakeCheckStateOk {
+		t.Fatalf("the phone shows the wait as %+v, want its note, its deadline, the closed session it resumes and a wake check that is ok", open)
+	}
+
+	if failure := phone.endWait(seed, homegateway.HomeGatewaySeedWaitActionWakeNow); failure != "" {
+		t.Fatalf("Wake now from the phone: %s", failure)
+	}
+	resumed := w.Launched(session)
+	if !resumed.Resumed || resumed.ConversationID != tender.ConversationID || !strings.Contains(resumed.DeliveredPrompt(), waitNote) {
+		t.Fatalf("Wake now ran %s %q delivering %q, want it resuming conversation %s with the note", resumed.Harness, resumed.Argv, resumed.DeliveredPrompt(), tender.ConversationID)
+	}
+	if mail := seedMail(t, cli, session, seed); len(mail) != 1 {
+		t.Fatalf("the woken tender's seed mailbox holds %+v, want the wake", mail)
+	}
+	woken := phone.showsWait(seed, func(wait *homegateway.HomeGatewaySeedWait) bool { return wait.Ended != nil })
+	if woken.Ended.Cause != homegateway.HomeGatewayWaitEndCauseWakeNow || protocol.Deref(woken.Ended.Woke) == "" || woken.Check != nil {
+		t.Fatalf("after Wake now the phone shows %+v, want it ended by wake_now, naming who woke", woken.Ended)
+	}
+
+	if _, err := asTender.SeedWait(seed, client.SeedWaitOptions{Note: "Check again tomorrow.", In: "20h", Stay: true}); err != nil {
+		t.Fatalf("seed wait again: %v", err)
+	}
+	phone.showsWait(seed, func(wait *homegateway.HomeGatewaySeedWait) bool {
+		return wait.Ended == nil && wait.Note == "Check again tomorrow."
+	})
+	if failure := phone.endWait(seed, homegateway.HomeGatewaySeedWaitActionCancel); failure != "" {
+		t.Fatalf("Cancel from the phone: %s", failure)
+	}
+	canceled := phone.showsWait(seed, func(wait *homegateway.HomeGatewaySeedWait) bool { return wait.Ended != nil })
+	if canceled.Ended.Cause != homegateway.HomeGatewayWaitEndCauseCanceled || canceled.Ended.Woke != nil {
+		t.Fatalf("after Cancel the phone shows %+v, want it canceled, waking nobody", canceled.Ended)
+	}
+	if failure := phone.endWait(seed, homegateway.HomeGatewaySeedWaitActionWakeNow); !strings.Contains(failure, "no longer waits") {
+		t.Fatalf("Wake now on an ended wait answered %q, want the home to say it no longer waits", failure)
+	}
+}
+
 func TestHomeGatewaySendsASeedsNewestLogThatFitsAFrameAndSaysWhenItsBodyCannot(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()

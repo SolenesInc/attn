@@ -478,6 +478,9 @@ type HomeGatewaySeed struct {
 	// Title corresponds to the JSON schema field "title".
 	Title string `json:"title"`
 
+	// Wait corresponds to the JSON schema field "wait".
+	Wait *HomeGatewaySeedWait `json:"wait,omitempty,omitzero"`
+
 	// WaitsFor corresponds to the JSON schema field "waits_for".
 	WaitsFor []string `json:"waits_for"`
 }
@@ -645,6 +648,52 @@ const HomeGatewaySeedVerbReplant HomeGatewaySeedVerb = "replant"
 const HomeGatewaySeedVerbUnknown HomeGatewaySeedVerb = "unknown"
 const HomeGatewaySeedVerbWither HomeGatewaySeedVerb = "wither"
 
+type HomeGatewaySeedWait struct {
+	// Check corresponds to the JSON schema field "check".
+	Check *HomeGatewayWakeCheck `json:"check,omitempty,omitzero"`
+
+	// Conditions corresponds to the JSON schema field "conditions".
+	Conditions []HomeGatewayWaitCondition `json:"conditions"`
+
+	// Deadline corresponds to the JSON schema field "deadline".
+	Deadline time.Time `json:"deadline"`
+
+	// Ended corresponds to the JSON schema field "ended".
+	Ended *HomeGatewayWaitEnd `json:"ended,omitempty,omitzero"`
+
+	// Note corresponds to the JSON schema field "note".
+	Note string `json:"note"`
+
+	// ResumeBlocked corresponds to the JSON schema field "resume_blocked".
+	ResumeBlocked *string `json:"resume_blocked,omitempty,omitzero"`
+
+	// TenderSession corresponds to the JSON schema field "tender_session".
+	TenderSession *string `json:"tender_session,omitempty,omitzero"`
+
+	// Wakes corresponds to the JSON schema field "wakes".
+	Wakes HomeGatewayWaitWakes `json:"wakes"`
+}
+
+type HomeGatewaySeedWaitAction string
+
+const HomeGatewaySeedWaitActionCancel HomeGatewaySeedWaitAction = "cancel"
+const HomeGatewaySeedWaitActionUnknown HomeGatewaySeedWaitAction = "unknown"
+const HomeGatewaySeedWaitActionWakeNow HomeGatewaySeedWaitAction = "wake_now"
+
+type HomeGatewaySeedWaitEndCommand struct {
+	// Action corresponds to the JSON schema field "action".
+	Action HomeGatewaySeedWaitAction `json:"action"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SeedID corresponds to the JSON schema field "seed_id".
+	SeedID string `json:"seed_id"`
+}
+
 type HomeGatewaySession struct {
 	// Agent corresponds to the JSON schema field "agent".
 	Agent string `json:"agent"`
@@ -705,6 +754,68 @@ type HomeGatewaySessions struct {
 	// Sessions corresponds to the JSON schema field "sessions".
 	Sessions []HomeGatewaySession `json:"sessions"`
 }
+
+type HomeGatewayWaitCondition struct {
+	// Kind corresponds to the JSON schema field "kind".
+	Kind HomeGatewayWaitConditionKind `json:"kind"`
+
+	// Target corresponds to the JSON schema field "target".
+	Target string `json:"target"`
+}
+
+type HomeGatewayWaitConditionKind string
+
+const HomeGatewayWaitConditionKindPullRequest HomeGatewayWaitConditionKind = "pull_request"
+const HomeGatewayWaitConditionKindSeedCloses HomeGatewayWaitConditionKind = "seed_closes"
+const HomeGatewayWaitConditionKindUnknown HomeGatewayWaitConditionKind = "unknown"
+
+type HomeGatewayWaitEnd struct {
+	// At corresponds to the JSON schema field "at".
+	At time.Time `json:"at"`
+
+	// Cause corresponds to the JSON schema field "cause".
+	Cause HomeGatewayWaitEndCause `json:"cause"`
+
+	// Detail corresponds to the JSON schema field "detail".
+	Detail *string `json:"detail,omitempty,omitzero"`
+
+	// Woke corresponds to the JSON schema field "woke".
+	Woke *string `json:"woke,omitempty,omitzero"`
+}
+
+type HomeGatewayWaitEndCause string
+
+const HomeGatewayWaitEndCauseAnswer HomeGatewayWaitEndCause = "answer"
+const HomeGatewayWaitEndCauseCanceled HomeGatewayWaitEndCause = "canceled"
+const HomeGatewayWaitEndCauseCondition HomeGatewayWaitEndCause = "condition"
+const HomeGatewayWaitEndCauseDeadline HomeGatewayWaitEndCause = "deadline"
+const HomeGatewayWaitEndCauseMessage HomeGatewayWaitEndCause = "message"
+const HomeGatewayWaitEndCauseNewTender HomeGatewayWaitEndCause = "new_tender"
+const HomeGatewayWaitEndCauseNews HomeGatewayWaitEndCause = "news"
+const HomeGatewayWaitEndCauseSeedClosed HomeGatewayWaitEndCause = "seed_closed"
+const HomeGatewayWaitEndCauseUnknown HomeGatewayWaitEndCause = "unknown"
+const HomeGatewayWaitEndCauseWakeNow HomeGatewayWaitEndCause = "wake_now"
+
+type HomeGatewayWaitWakes string
+
+const HomeGatewayWaitWakesClosedSession HomeGatewayWaitWakes = "closed_session"
+const HomeGatewayWaitWakesMember HomeGatewayWaitWakes = "member"
+const HomeGatewayWaitWakesOpenSession HomeGatewayWaitWakes = "open_session"
+const HomeGatewayWaitWakesUnknown HomeGatewayWaitWakes = "unknown"
+
+type HomeGatewayWakeCheck struct {
+	// Reason corresponds to the JSON schema field "reason".
+	Reason *string `json:"reason,omitempty,omitzero"`
+
+	// State corresponds to the JSON schema field "state".
+	State HomeGatewayWakeCheckState `json:"state"`
+}
+
+type HomeGatewayWakeCheckState string
+
+const HomeGatewayWakeCheckStateAtRisk HomeGatewayWakeCheckState = "at_risk"
+const HomeGatewayWakeCheckStateOk HomeGatewayWakeCheckState = "ok"
+const HomeGatewayWakeCheckStateUnknown HomeGatewayWakeCheckState = "unknown"
 
 type HomeGatewayWelcome struct {
 	// API corresponds to the JSON schema field "api".

@@ -10,6 +10,7 @@ import {
   SendPrompt,
   TerminalMount,
   StartCrewMember,
+  EndWait,
   subscriptions,
   update,
   view,
@@ -18,6 +19,8 @@ import {
 import type { Pairing } from './pairing'
 import { notificationsOff } from './push'
 import type { QueueSession } from './queue'
+import type { GardenSeed } from './garden/seed'
+import type { SeedWait } from './garden/wait'
 
 const personal: Pairing = {
   id: 'mac/p-personal',
@@ -72,6 +75,7 @@ const paired = (...pairings: ReadonlyArray<Pairing>): Model => ({
   drafts: {},
   answering: {},
   crewStarts: {},
+  waitRequests: {},
   images: {},
   diagrams: {},
   zoom: null,
@@ -372,7 +376,7 @@ describe('the crew stays anchored at the top', () => {
           crewBetweenSessions: [betweenSessions('alder', 'Alder')],
         }),
       ),
-      expectSectionHeadings(['Crew · 3', 'Waiting · 1']),
+      expectSectionHeadings(['Crew · 3', 'Your turn · 1']),
       expectEntries([
         ['Tendril', 'Chief', 'idle'],
         ['Alder', 'between sessions'],
@@ -392,7 +396,7 @@ describe('the crew stays anchored at the top', () => {
           crewBetweenSessions: [betweenSessions('alder', 'Alder')],
         }),
       ),
-      expectSectionHeadings(['Crew · 3', 'Waiting · 1']),
+      expectSectionHeadings(['Crew · 3', 'Your turn · 1']),
       expectEntries([['Tendril'], ['Alder'], ['Keel', 'waiting', '5m'], ['plain agent']]),
       Scene.expect(Scene.text('2 waiting')).toExist(),
     )
@@ -525,7 +529,7 @@ describe('the crew stays anchored at the top', () => {
           ],
         }),
       ),
-      expectSectionHeadings(['Waiting · 1', 'Working · 1', 'Other agents · 1']),
+      expectSectionHeadings(['Your turn · 1', 'Working · 1', 'Other agents · 1']),
       Scene.expect(Scene.text('between sessions')).not.toExist(),
     )
   })
@@ -1113,3 +1117,231 @@ const connectingTo = (homeName: string) =>
     Scene.expect(Scene.text('This session is gone.')).not.toExist(),
     Scene.expect(Scene.testId('home-offline')).not.toExist(),
   ] as const
+
+describe('agents waiting on their seeds', () => {
+  const online = (model: Model): Model => ({
+    ...model,
+    homes: model.homes.map((home) => ({ ...home, status: 'online', api: 12, listed: true })),
+  })
+  const openWait = (fields: Partial<SeedWait> = {}): SeedWait => ({
+    note: 'When #958 is green, land it.',
+    deadline: now + 3 * 60 * 60_000,
+    conditions: [],
+    wakes: 'open_session',
+    tenderSession: null,
+    resumeBlocked: null,
+    atRisk: null,
+    ended: null,
+    ...fields,
+  })
+  const waiting = (id: string, title: string, tender: string, wait: SeedWait): GardenSeed => ({
+    id,
+    slug: title.toLowerCase().replaceAll(' ', '-'),
+    title,
+    status: 'growing',
+    tender,
+    claimed: true,
+    ready: false,
+    plotId: null,
+    waitsFor: [],
+    progress: null,
+    checks: null,
+    stateChangedAt: minutesAgo(30),
+    reason: null,
+    wait,
+  })
+  const garden = (...seeds: ReadonlyArray<GardenSeed>) =>
+    Scene.Subscription.emit(Message.ReceivedGarden({ pairingId: personal.id, seeds }))
+  const expectWaits = (expected: ReadonlyArray<ReadonlyArray<string>>) =>
+    Scene.tap<Model, Message>((simulation) => {
+      const shown = Scene.getAllByTestId('wait-entry')(simulation.html).map(Scene.textContent)
+      expect(shown).toHaveLength(expected.length)
+      expected.forEach((parts, index) => {
+        for (const part of parts) expect(shown[index]).toContain(part)
+      })
+    })
+  const land = waiting('s-land', 'Land the release', 'Release builder', openWait())
+  const landKey = `${personal.id}/wait/s-land`
+  const wake = EndWait({ key: landKey, pairingId: personal.id, seedId: 's-land', action: 'wake_now' })
+  const cancel = EndWait({ key: landKey, pairingId: personal.id, seedId: 's-land', action: 'cancel' })
+
+  it('lists who waits, for what, until when and who wakes, soonest first, with the waits that ended today below', () => {
+    Scene.scene(
+      { update, view },
+      Scene.given(online(paired(personal))),
+      garden(
+        waiting(
+          's-docs',
+          'Publish the docs',
+          'Docs writer',
+          openWait({
+            note: 'Publish once the review lands.',
+            conditions: [{ kind: 'pull_request', target: 'github.com:o/r#958' }],
+            wakes: 'closed_session',
+            tenderSession: 'Docs writer session',
+          }),
+        ),
+        waiting(
+          's-flake',
+          'Bisect the flake',
+          'Bisector',
+          openWait({
+            note: 'Rerun the bisect.',
+            deadline: now + 20 * 60_000,
+            conditions: [{ kind: 'seed_closes', target: 's-3jq0n8' }],
+            atRisk: 'the worktree /src/flake is gone',
+          }),
+        ),
+        waiting(
+          's-old',
+          'Review the plan',
+          'Planner',
+          openWait({
+            ended: { at: minutesAgo(90), cause: 'condition', detail: 's-3jq0n8 harvested', woke: 'Planner' },
+          }),
+        ),
+      ),
+      expectSectionHeadings(['Waiting · 2', 'Ended today · 1']),
+      expectWaits([
+        [
+          'Bisect the flake',
+          'Bisector',
+          'Rerun the bisect.',
+          'or when s-3jq0n8 closes',
+          'Wakes its open session',
+          'Wake at risk: the worktree /src/flake is gone',
+          'at risk',
+          'in 20m',
+        ],
+        [
+          'Publish the docs',
+          'Docs writer',
+          'Publish once the review lands.',
+          'or on news from o/r#958',
+          'Resumes Docs writer session',
+          'waiting',
+          'in 3h',
+        ],
+        [
+          'Review the plan',
+          'Planner',
+          'Condition met: s-3jq0n8 harvested',
+          'Woke Planner',
+          'ended',
+          '1h ago',
+        ],
+      ]),
+    )
+  })
+
+  it('wakes the tender through the home, and shows the wait ended once the home says so', () => {
+    Scene.scene(
+      { update, view },
+      Scene.given(online(paired(personal))),
+      garden(land),
+      Scene.click(Scene.role('button', { name: 'Wake now' })),
+      Scene.Command.expectExact(wake),
+      expectWaits([['Land the release', 'Waking…']]),
+      Scene.Command.resolve(wake, Message.EndedWait({ key: landKey })),
+      garden({
+        ...land,
+        wait: openWait({ ended: { at: now, cause: 'wake_now', detail: null, woke: 'Release builder' } }),
+      }),
+      expectSectionHeadings(['Ended today · 1']),
+      expectWaits([['Land the release', 'Woken now', 'Woke Release builder', 'just now']]),
+    )
+  })
+
+  it('asks before canceling, keeps the wait on Keep waiting, and cancels on Cancel wait', () => {
+    Scene.scene(
+      { update, view },
+      Scene.given(online(paired(personal))),
+      garden(land),
+      Scene.click(Scene.role('button', { name: 'Cancel' })),
+      Scene.Command.expectNone(),
+      expectWaits([['End the wait without waking anyone?']]),
+      Scene.click(Scene.role('button', { name: 'Keep waiting' })),
+      Scene.expect(Scene.role('button', { name: 'Wake now' })).toExist(),
+
+      Scene.click(Scene.role('button', { name: 'Cancel' })),
+      Scene.click(Scene.role('button', { name: 'Cancel wait' })),
+      Scene.Command.expectExact(cancel),
+      expectWaits([['Canceling…']]),
+      Scene.Command.resolve(cancel, Message.EndedWait({ key: landKey })),
+      garden({
+        ...land,
+        wait: openWait({ ended: { at: now, cause: 'canceled', detail: 'cleared by the user', woke: null } }),
+      }),
+      expectWaits([['Land the release', 'Canceled: cleared by the user', 'Woke nobody']]),
+    )
+  })
+
+  it("shows the home's reason when it refuses, and offers Wake now again", () => {
+    const reason = 's-land no longer waits'
+    Scene.scene(
+      { update, view },
+      Scene.given(online(paired(personal))),
+      garden(land),
+      Scene.click(Scene.role('button', { name: 'Wake now' })),
+      Scene.Command.resolve(wake, Message.RefusedWaitEnd({ key: landKey, message: reason })),
+      expectWaits([['Land the release', reason]]),
+      Scene.click(Scene.role('button', { name: 'Wake now' })),
+      Scene.Command.expectExact(wake),
+      Scene.Command.resolve(wake, Message.EndedWait({ key: landKey })),
+    )
+  })
+
+  it('names each wait as the desktop does, and offers only Cancel when the resume is blocked', () => {
+    Scene.scene(
+      { update, view },
+      Scene.given(online(paired(personal))),
+      garden(
+        waiting(
+          's-docs',
+          'Publish the docs',
+          'ag-3xk9pq',
+          openWait({
+            wakes: 'closed_session',
+            tenderSession: 'Docs writer',
+            resumeBlocked: 'its harness is gone',
+          }),
+        ),
+        waiting(
+          's-moved',
+          'Move the seed',
+          'New tender',
+          openWait({ ended: { at: minutesAgo(5), cause: 'new_tender', detail: null, woke: null } }),
+        ),
+        waiting(
+          's-woke',
+          'Review the plan',
+          'ag-7mm2kd',
+          openWait({ ended: { at: minutesAgo(9), cause: 'deadline', detail: null, woke: 'Planner' } }),
+        ),
+      ),
+      expectWaits([
+        ['Publish the docsDocs writer · ', 'Resume blocked: its harness is gone'],
+        ['Move the seeds-moved · ', 'Woke nobody'],
+        ['Review the planPlanner · ', 'Woke Planner'],
+      ]),
+      Scene.tap<Model, Message>((simulation) => {
+        const shown = Scene.getAllByTestId('wait-entry')(simulation.html).map(Scene.textContent).join('\n')
+        expect(shown).not.toMatch(/ag-|New tender/)
+      }),
+      Scene.expect(Scene.role('button', { name: 'Wake now' })).not.toExist(),
+      Scene.expect(Scene.role('button', { name: 'Cancel' })).toExist(),
+    )
+  })
+
+  it('offers neither Wake now nor Cancel while the home is offline', () => {
+    Scene.scene(
+      { update, view },
+      Scene.given(online(paired(personal))),
+      garden(land),
+      Scene.Subscription.emit(Message.WentOffline({ pairingId: personal.id })),
+      expectWaits([['Land the release', 'offline']]),
+      Scene.expect(Scene.role('button', { name: 'Wake now' })).not.toExist(),
+      Scene.expect(Scene.role('button', { name: 'Cancel' })).not.toExist(),
+    )
+  })
+})

@@ -33,7 +33,7 @@ func (d *Daemon) homeGatewaySendGarden(conn *homeGatewayConn) error {
 			continue
 		}
 		ids = append(ids, seed.ID)
-		seeds[seed.ID] = read.homeGatewaySeed(seed)
+		seeds[seed.ID] = read.homeGatewaySeed(seed, conn.api)
 	}
 	return d.homeGatewaySendGardenWindow(conn, ids, seeds)
 }
@@ -127,7 +127,7 @@ var homeGatewaySeedStatuses = map[string]homegateway.HomeGatewaySeedStatus{
 	garden.StatusWithered:  homegateway.HomeGatewaySeedStatusWithered,
 }
 
-func (g gardenRead) homeGatewaySeed(seed garden.Seed) homegateway.HomeGatewaySeed {
+func (g gardenRead) homeGatewaySeed(seed garden.Seed, api int) homegateway.HomeGatewaySeed {
 	wire := g.seedWithoutBody(seed, g.docs[seed.ID])
 	status, ok := homeGatewaySeedStatuses[wire.Status]
 	if !ok {
@@ -151,6 +151,9 @@ func (g gardenRead) homeGatewaySeed(seed garden.Seed) homegateway.HomeGatewaySee
 	if plot, ok := garden.ParentOf(seed); ok {
 		out.PlotID = protocol.Ptr(plot)
 	}
+	if api >= homeGatewayWaitAPI {
+		out.Wait = homeGatewayWait(wire.Wait)
+	}
 	if p := wire.PlotProgress; p != nil {
 		out.Progress = &homegateway.HomeGatewayPlotProgress{Total: p.Total, Done: p.Done, Withered: p.Withered, Growing: p.Growing, Parked: p.Parked, Ready: p.Ready, Blocked: p.Blocked}
 		if p.Checks != nil {
@@ -172,6 +175,40 @@ func (g gardenRead) homeGatewaySeed(seed garden.Seed) homegateway.HomeGatewaySee
 		out.Checks = &tally
 	}
 	return out
+}
+
+func homeGatewayWait(view *protocol.SeedWaitView) *homegateway.HomeGatewaySeedWait {
+	if view == nil {
+		return nil
+	}
+	out := &homegateway.HomeGatewaySeedWait{
+		Note:          view.Note,
+		Deadline:      gatewayTime(view.Deadline),
+		Conditions:    make([]homegateway.HomeGatewayWaitCondition, len(view.Conditions)),
+		Wakes:         homegateway.HomeGatewayWaitWakes(view.Wakes),
+		ResumeBlocked: view.ResumeBlocked,
+	}
+	for i, c := range view.Conditions {
+		out.Conditions[i] = homegateway.HomeGatewayWaitCondition{Kind: homegateway.HomeGatewayWaitConditionKind(c.Kind), Target: c.Target}
+	}
+	if view.Tender != nil {
+		out.TenderSession = protocol.Ptr(view.Tender.Label)
+	}
+	if view.Check != nil {
+		out.Check = &homegateway.HomeGatewayWakeCheck{State: homegateway.HomeGatewayWakeCheckState(view.Check.State), Reason: view.Check.Reason}
+	}
+	if end := view.Ended; end != nil {
+		out.Ended = &homegateway.HomeGatewayWaitEnd{At: gatewayTime(end.At), Cause: homegateway.HomeGatewayWaitEndCause(end.Cause), Detail: end.Detail}
+		if end.Woke != nil {
+			out.Ended.Woke = protocol.Ptr(end.Woke.Name)
+		}
+	}
+	return out
+}
+
+func gatewayTime(text string) time.Time {
+	at, _ := time.Parse(time.RFC3339Nano, text)
+	return at.UTC()
 }
 
 func (d *Daemon) homeGatewayProfileSeed(conn *homeGatewayConn, id string) (garden.Seed, error) {
@@ -214,7 +251,7 @@ func (d *Daemon) homeGatewaySeedDetail(conn *homeGatewayConn, command homegatewa
 	detail := homegateway.HomeGatewaySeedDetail{
 		Event:     "seed_detail",
 		RequestID: command.RequestID,
-		Seed:      read.homeGatewaySeed(seed),
+		Seed:      read.homeGatewaySeed(seed, conn.api),
 		Body:      body,
 		Checks:    []homegateway.HomeGatewaySeedCheck{},
 		Children:  []homegateway.HomeGatewaySeed{},
@@ -232,7 +269,7 @@ func (d *Daemon) homeGatewaySeedDetail(conn *homeGatewayConn, command homegatewa
 		detail.Checks = append(detail.Checks, homegateway.HomeGatewaySeedCheck{ID: check.ID, Text: check.Text, State: state, From: check.From})
 	}
 	for _, child := range plotChildren(read, seed.ID) {
-		detail.Children = append(detail.Children, read.homeGatewaySeed(child))
+		detail.Children = append(detail.Children, read.homeGatewaySeed(child, conn.api))
 	}
 	for _, note := range notes {
 		createdAt, _ := time.Parse(time.RFC3339Nano, note.CreatedAt)
@@ -334,6 +371,29 @@ func (d *Daemon) homeGatewayMoveSeed(conn *homeGatewayConn, command homegateway.
 	return err
 }
 
+func (d *Daemon) homeGatewaySeedWaitEnd(conn *homeGatewayConn, command homegateway.HomeGatewaySeedWaitEndCommand) error {
+	result := homegateway.HomeGatewaySeedResult{Event: "seed_result", RequestID: command.RequestID, SeedID: command.SeedID}
+	if err := d.homeGatewayEndSeedWait(conn, command); err != nil {
+		result.Error = protocol.Ptr(err.Error())
+	}
+	return homeGatewaySend(conn, result)
+}
+
+func (d *Daemon) homeGatewayEndSeedWait(conn *homeGatewayConn, command homegateway.HomeGatewaySeedWaitEndCommand) error {
+	if _, err := d.homeGatewayProfileSeed(conn, command.SeedID); err != nil {
+		return err
+	}
+	switch command.Action {
+	case homegateway.HomeGatewaySeedWaitActionWakeNow:
+		return d.wakeSeedWaitNow(command.SeedID)
+	case homegateway.HomeGatewaySeedWaitActionCancel:
+		_, err := d.writeSeedWait(command.SeedID, nil, conn.caller, nil)
+		return err
+	default:
+		return protocol.Refuse(protocol.RefusalInvalidInput, "%q is not a way the phone ends a wait; it wakes now or cancels", command.Action)
+	}
+}
+
 func (d *Daemon) homeGatewayGardenCommand(conn *homeGatewayConn, cmd string, frame []byte) error {
 	malformed := func(err error) error {
 		return fmt.Errorf("phone %s sent a malformed %s: %w", conn.phone.PhoneID, cmd, err)
@@ -351,6 +411,12 @@ func (d *Daemon) homeGatewayGardenCommand(conn *homeGatewayConn, cmd string, fra
 			return malformed(err)
 		}
 		return d.homeGatewaySeedNote(conn, command)
+	case "seed_wait_end":
+		var command homegateway.HomeGatewaySeedWaitEndCommand
+		if err := json.Unmarshal(frame, &command); err != nil {
+			return malformed(err)
+		}
+		return d.homeGatewaySeedWaitEnd(conn, command)
 	default:
 		var command homegateway.HomeGatewaySeedMove
 		if err := json.Unmarshal(frame, &command); err != nil {

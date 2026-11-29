@@ -1,5 +1,6 @@
 import type { HomeGatewaySeed, HomeGatewaySeedDetail } from '../homeGateway/generated'
 import { Schema } from 'effect'
+import { SeedWait, fromHomeGatewayWait } from './wait'
 
 export const SeedStatus = Schema.Literals([
   'planted',
@@ -36,6 +37,7 @@ export const GardenSeed = Schema.Struct({
   checks: Schema.NullOr(Schema.Struct({ confirmed: Schema.Finite, total: Schema.Finite })),
   stateChangedAt: Schema.Finite,
   reason: Schema.NullOr(Schema.String),
+  wait: Schema.NullOr(SeedWait),
 })
 export type GardenSeed = typeof GardenSeed.Type
 
@@ -79,6 +81,7 @@ export const fromHomeGatewaySeed = (seed: HomeGatewaySeed): GardenSeed => ({
   checks: seed.checks ?? null,
   stateChangedAt: seed.state_changed_at.getTime(),
   reason: seed.reason ?? null,
+  wait: seed.wait ? fromHomeGatewayWait(seed.wait) : null,
 })
 
 export const fromHomeGatewayDetail = (detail: HomeGatewaySeedDetail): SeedDetail => ({

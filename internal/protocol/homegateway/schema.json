@@ -812,6 +812,9 @@
       "title": {
         "type": "string"
       },
+      "wait": {
+        "$ref": "HomeGatewaySeedWait.json"
+      },
       "waits_for": {
         "items": {
           "type": "string"
@@ -1109,6 +1112,77 @@
     ],
     "type": "string"
   },
+  "HomeGatewaySeedWait": {
+    "properties": {
+      "check": {
+        "$ref": "HomeGatewayWakeCheck.json"
+      },
+      "conditions": {
+        "items": {
+          "$ref": "HomeGatewayWaitCondition.json"
+        },
+        "type": "array"
+      },
+      "deadline": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "ended": {
+        "$ref": "HomeGatewayWaitEnd.json"
+      },
+      "note": {
+        "type": "string"
+      },
+      "resume_blocked": {
+        "type": "string"
+      },
+      "tender_session": {
+        "type": "string"
+      },
+      "wakes": {
+        "$ref": "HomeGatewayWaitWakes.json"
+      }
+    },
+    "required": [
+      "note",
+      "deadline",
+      "conditions",
+      "wakes"
+    ],
+    "type": "object"
+  },
+  "HomeGatewaySeedWaitAction": {
+    "enum": [
+      "wake_now",
+      "cancel",
+      "unknown"
+    ],
+    "type": "string"
+  },
+  "HomeGatewaySeedWaitEndCommand": {
+    "properties": {
+      "action": {
+        "$ref": "HomeGatewaySeedWaitAction.json"
+      },
+      "cmd": {
+        "const": "seed_wait_end",
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "seed_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "seed_id",
+      "action"
+    ],
+    "type": "object"
+  },
   "HomeGatewaySession": {
     "properties": {
       "agent": {
@@ -1195,6 +1269,97 @@
       "sessions"
     ],
     "type": "object"
+  },
+  "HomeGatewayWaitCondition": {
+    "properties": {
+      "kind": {
+        "$ref": "HomeGatewayWaitConditionKind.json"
+      },
+      "target": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "kind",
+      "target"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayWaitConditionKind": {
+    "enum": [
+      "seed_closes",
+      "pull_request",
+      "unknown"
+    ],
+    "type": "string"
+  },
+  "HomeGatewayWaitEnd": {
+    "properties": {
+      "at": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "cause": {
+        "$ref": "HomeGatewayWaitEndCause.json"
+      },
+      "detail": {
+        "type": "string"
+      },
+      "woke": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "at",
+      "cause"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayWaitEndCause": {
+    "enum": [
+      "deadline",
+      "condition",
+      "message",
+      "answer",
+      "news",
+      "wake_now",
+      "canceled",
+      "seed_closed",
+      "new_tender",
+      "unknown"
+    ],
+    "type": "string"
+  },
+  "HomeGatewayWaitWakes": {
+    "enum": [
+      "open_session",
+      "closed_session",
+      "member",
+      "unknown"
+    ],
+    "type": "string"
+  },
+  "HomeGatewayWakeCheck": {
+    "properties": {
+      "reason": {
+        "type": "string"
+      },
+      "state": {
+        "$ref": "HomeGatewayWakeCheckState.json"
+      }
+    },
+    "required": [
+      "state"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayWakeCheckState": {
+    "enum": [
+      "ok",
+      "at_risk",
+      "unknown"
+    ],
+    "type": "string"
   },
   "HomeGatewayWelcome": {
     "properties": {

@@ -4,6 +4,10 @@ import {
   HomeGatewayCheckState,
   HomeGatewaySeedStatus,
   HomeGatewaySessionState,
+  HomeGatewayWaitConditionKind,
+  HomeGatewayWaitEndCause,
+  HomeGatewayWaitWakes,
+  HomeGatewayWakeCheckState,
 } from './generated'
 import { decodeHomeGatewayEvent } from './decode'
 
@@ -105,6 +109,55 @@ describe('decodeHomeGatewayEvent', () => {
       seed: { status: HomeGatewaySeedStatus.Unknown },
       children: [{ status: HomeGatewaySeedStatus.Harvested }],
       checks: [{ id: 'C1', state: HomeGatewayCheckState.Unknown }],
+    })
+  })
+
+  it("decodes the members of a seed's wait this build does not know as unknown", () => {
+    const wait = {
+      note: 'Land it when green.',
+      deadline: '2026-11-02T18:00:00Z',
+      conditions: [
+        { kind: 'pull_request', target: 'github.com:o/r#958' },
+        { kind: 'calendar', target: 'Friday' },
+      ],
+      wakes: 'pager',
+      check: { state: 'shaky', reason: 'unknown' },
+      ended: { at: '2026-11-02T12:00:00Z', cause: 'eclipse' },
+    }
+    expect(
+      decodeHomeGatewayEvent(
+        JSON.stringify({
+          event: 'garden_seeds',
+          seeds: [
+            {
+              id: 's-1',
+              slug: 'land-it',
+              title: 'Land it',
+              status: 'growing',
+              claimed: true,
+              ready: false,
+              waits_for: [],
+              state_changed_at: '2026-11-02T10:00:00Z',
+              wait,
+            },
+          ],
+        }),
+      ),
+    ).toMatchObject({
+      seeds: [
+        {
+          wait: {
+            deadline: new Date('2026-11-02T18:00:00Z'),
+            conditions: [
+              { kind: HomeGatewayWaitConditionKind.PullRequest },
+              { kind: HomeGatewayWaitConditionKind.Unknown },
+            ],
+            wakes: HomeGatewayWaitWakes.Unknown,
+            check: { state: HomeGatewayWakeCheckState.Unknown },
+            ended: { cause: HomeGatewayWaitEndCause.Unknown },
+          },
+        },
+      ],
     })
   })
 

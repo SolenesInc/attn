@@ -1018,3 +1018,63 @@ ul.log {
 .follows summary {
   cursor: pointer;
 }
+
+.row.wait {
+  align-items: flex-start;
+}
+
+.wait-note {
+  margin-top: 2px;
+  font-size: 14px;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.wait-risk {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--error);
+  overflow-wrap: anywhere;
+}
+
+.row.wait.at-risk .badge {
+  color: var(--error);
+  border-color: currentColor;
+}
+
+.wait-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.wait-controls .muted {
+  font-size: 13px;
+}
+
+button.wait-button {
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  font-weight: 600;
+}
+
+button.wait-button.wake {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+button.wait-button.danger {
+  color: var(--error);
+  border-color: currentColor;
+}
+
+.row.wait.ended .row-title {
+  color: var(--muted);
+}

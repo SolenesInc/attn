@@ -68,6 +68,8 @@ var homeGatewayStates = map[protocol.SessionState]homegateway.HomeGatewaySession
 
 const homeGatewayLaunchAPI = 11
 
+const homeGatewayWaitAPI = 12
+
 func homeGatewayLaunch(steps []protocol.LaunchStep) *homegateway.HomeGatewayLaunch {
 	for _, step := range steps {
 		if step.State != protocol.LaunchStepStateDone {
@@ -300,7 +302,7 @@ func (d *Daemon) homeGatewayReceive(conn *homeGatewayConn) error {
 				return err
 			}
 			continue
-		case "seed_get", "seed_note", "seed_move":
+		case "seed_get", "seed_note", "seed_move", "seed_wait_end":
 			if err := d.homeGatewayGardenCommand(conn, message.Cmd, frame); err != nil {
 				return err
 			}
