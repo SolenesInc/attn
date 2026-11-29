@@ -246,10 +246,12 @@ func ScopeTestEnvironment(dataDir string) {
 }
 
 func unsetInheritedCaller() {
+	for _, name := range SessionScopedEnv {
+		os.Unsetenv(name)
+	}
 	for _, entry := range os.Environ() {
 		name, _, _ := strings.Cut(entry, "=")
-		switch {
-		case name == "ATTN_TERMINAL_ID", name == "ATTN_SESSION_ID", name == "ATTN_CODEX_SHARED_PROFILE", strings.HasSuffix(name, "_ROOT_CONVERSATION"):
+		if strings.HasSuffix(name, "_ROOT_CONVERSATION") {
 			os.Unsetenv(name)
 		}
 	}
