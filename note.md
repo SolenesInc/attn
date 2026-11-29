@@ -1,0 +1,5 @@
+A home move's checks now list every path the home's records name, grouped: what follows the Notebook to the target's copy, what the target already has, and what won't work there. After the move, the home keeps a live list of the paths it lacks: in Settings → Machines with **Choose folder…**, in `attn home paths` (an agent tool too), and as a count with **Fix paths** on the move's band, which replaces the ask-the-Chief button. An edit now keeps a folder its record already names even while that folder is missing, so each path can be fixed on its own.
+
+![The home's fix list](https://land-feed.caketroll.cloud/m/SolenesInc/attn/0296f386ac17f8cdf000db96b00261ed3ca5f1ed233ccc61d25fef365185f8b0.png)
+![A move's check, grouping the paths on the target](https://land-feed.caketroll.cloud/m/SolenesInc/attn/ac6c5c54cbd97ce1f19e06f85a262afa81dc07ab808fc52f1fb3730b6158c09c.png)
+![The row clears once the CLI fixes it](https://land-feed.caketroll.cloud/m/SolenesInc/attn/dae986e898f7135be30e2764de158079f59a8abe3d7746f6166ed8c53d947bbe.png)
