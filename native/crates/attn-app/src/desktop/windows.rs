@@ -421,6 +421,7 @@ pub(crate) fn run_from(state: &mut State, desktop: &str, leaf: &str, action: Act
         | ShelfEqualizeStack
         | ArrangeToggle
         | MoveInStack { .. }
+        | ResizeTile { .. }
         | ShelfFewerTiles
         | ShelfMoreTiles
         | TerminalToggleZoom

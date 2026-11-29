@@ -172,10 +172,14 @@ impl Node {
 
     /// The share `split` gives its first side, when the tree holds that split.
     pub fn split_ratio(&self, split: &str) -> Option<f32> {
+        self.split(split).map(|s| s.ratio)
+    }
+
+    pub fn split(&self, id: &str) -> Option<&Split> {
         match self {
             Node::Leaf(_) => None,
-            Node::Split(s) if s.id == split => Some(s.ratio),
-            Node::Split(s) => s.children.iter().find_map(|c| c.split_ratio(split)),
+            Node::Split(s) if s.id == id => Some(s),
+            Node::Split(s) => s.children.iter().find_map(|c| c.split(id)),
         }
     }
 

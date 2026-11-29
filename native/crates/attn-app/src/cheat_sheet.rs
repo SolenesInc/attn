@@ -188,6 +188,8 @@ const SECTIONS: &[Section] = &[
                 "Plain keys arrange the active tile; the walk keys choose another.".into()
             }),
             line("Move in the stack", &[Typed("arrange.move", &["↑", "↓"])]),
+            line("Taller, shorter", &[Typed("arrange.height", &["⇧↓", "⇧↑"])]),
+            line("Wider, narrower", &[Typed("arrange.width", &["⇧→", "⇧←"])]),
             line("Equalize the stack", &[Typed("arrange.equalize", &["0"])]),
             line("Done", &[Typed("arrange.done", &["Esc"])]),
         ],
@@ -307,22 +309,11 @@ fn spoken(keymap: &Keymap, caps: &[String]) -> String {
     })
 }
 
-/// The sheet's sections in two columns, as `.shortcuts-body { column-count: 2 }` balances
-/// them: the first column takes sections until it holds half the rows. The vim keys show while
-/// `vim` is on.
+/// The sheet's sections in two columns: Desktops & Sessions, the longest, alone in the first,
+/// and every other section in the second. The vim keys show while `vim` is on.
 pub(crate) fn columns(keymap: &Keymap, vim: bool, t: &Tokens) -> [Vec<Block>; 2] {
     let sections: Vec<&Section> = SECTIONS.iter().chain(vim.then_some(&VIM)).collect();
-    let rows: usize = sections.iter().map(|s| s.lines.len()).sum();
-    let mut first = 0;
-    let mut split = 0;
-    for section in &sections {
-        if first * 2 >= rows {
-            break;
-        }
-        first += section.lines.len();
-        split += 1;
-    }
-    let (left, right) = sections.split_at(split);
+    let (left, right) = sections.split_at(1);
     [left, right].map(|sections| {
         sections
             .iter()

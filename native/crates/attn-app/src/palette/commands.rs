@@ -3,6 +3,7 @@ use attn_protocol::CommandUsage;
 use attn_protocol::go_values::FEATURES;
 
 use super::{Icon, Look, Pick, Row};
+use crate::action::Resize;
 use crate::desktop::FocusStyle;
 use crate::setting;
 use crate::sidebar::{model, queue, width};
@@ -568,6 +569,38 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
             "Move tile down in stack",
             &["stack", "move", "down", "order", "arrange"],
             Action::MoveInStack { down: true },
+        ),
+        Command::new(
+            "tile-taller",
+            "Make tile taller",
+            &["resize", "height", "grow", "bigger", "arrange"],
+            Action::ResizeTile {
+                step: Resize::Taller,
+            },
+        ),
+        Command::new(
+            "tile-shorter",
+            "Make tile shorter",
+            &["resize", "height", "shrink", "smaller", "arrange"],
+            Action::ResizeTile {
+                step: Resize::Shorter,
+            },
+        ),
+        Command::new(
+            "tile-wider",
+            "Make tile wider",
+            &["resize", "width", "grow", "bigger", "arrange"],
+            Action::ResizeTile {
+                step: Resize::Wider,
+            },
+        ),
+        Command::new(
+            "tile-narrower",
+            "Make tile narrower",
+            &["resize", "width", "shrink", "smaller", "arrange"],
+            Action::ResizeTile {
+                step: Resize::Narrower,
+            },
         ),
     ]);
     commands.extend(
@@ -1157,6 +1190,10 @@ fn icon_of(id: &str) -> Option<Icon> {
         | "arrange-tiles"
         | "tile-move-up-in-stack"
         | "tile-move-down-in-stack"
+        | "tile-taller"
+        | "tile-shorter"
+        | "tile-wider"
+        | "tile-narrower"
         | "shelf-clear-dragged-widths"
         | "settings"
         | "customize-shortcuts"

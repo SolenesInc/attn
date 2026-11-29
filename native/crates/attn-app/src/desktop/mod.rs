@@ -312,8 +312,14 @@ impl Desk {
     pub(crate) fn placement(&self, rendered: &Node) -> layout::Placement {
         let (w, h) = self.area().map_or((0.0, 0.0), |a| (a.w, a.h));
         layout::place(rendered, (w, h), view::DIVIDER_PX, &|split| {
-            self.ratios.get(&split.id).map_or(split.ratio, |o| o.ratio)
+            self.shown_ratio(split)
         })
+    }
+
+    /// The share `split` gives its first child in this window: a ratio it shows ahead of the
+    /// daemon, else the daemon's.
+    pub(crate) fn shown_ratio(&self, split: &layout::Split) -> f32 {
+        self.ratios.get(&split.id).map_or(split.ratio, |o| o.ratio)
     }
 
     /// The split whose divider a drag holds.

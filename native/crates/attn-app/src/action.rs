@@ -22,6 +22,15 @@ impl Category {
     }
 }
 
+/// One step of resizing the active tile.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Resize {
+    Taller,
+    Shorter,
+    Wider,
+    Narrower,
+}
+
 macro_rules! actions {
     ($($variant:ident = $id:literal, $category:ident, $label:literal;)*) => {
         /// Everything a person can ask the app to do by key, menu or palette. A unit variant is
@@ -43,6 +52,8 @@ macro_rules! actions {
             /// Trade the active tile's place with its neighbour in its stack: Arrange mode's
             /// arrows hold its keys.
             MoveInStack { down: bool },
+            /// Resize the active tile one step: Arrange mode's shifted arrows hold its keys.
+            ResizeTile { step: Resize },
             /// Choose a desktop to move a tile to, in the palette.
             MoveToDesktop { desktop: String, leaf: String },
             SwitchToProfile { profile: String },
@@ -145,6 +156,7 @@ macro_rules! actions {
                     Action::GoToDesktop { .. } => "desktop.goTo",
                     Action::MoveWithDelegates { .. } => "desktop.moveWithDelegates",
                     Action::MoveInStack { .. } => "tile.moveInStack",
+                    Action::ResizeTile { .. } => "tile.resize",
                     Action::MoveToDesktop { .. } => "desktop.moveTo",
                     Action::SwitchToProfile { .. } => "profile.switchTo",
                     Action::RenameSession { .. } => "session.rename",
@@ -202,6 +214,10 @@ macro_rules! actions {
                     Action::MoveWithDelegates { .. } => "Move with delegates to a desktop",
                     Action::MoveInStack { down: false } => "Move tile up in stack",
                     Action::MoveInStack { down: true } => "Move tile down in stack",
+                    Action::ResizeTile { step: Resize::Taller } => "Make tile taller",
+                    Action::ResizeTile { step: Resize::Shorter } => "Make tile shorter",
+                    Action::ResizeTile { step: Resize::Wider } => "Make tile wider",
+                    Action::ResizeTile { step: Resize::Narrower } => "Make tile narrower",
                     Action::MoveToDesktop { .. } => "Move to desktop…",
                     Action::SwitchToProfile { .. } => "Switch to a profile",
                     Action::RenameSession { .. } => "Rename an agent",

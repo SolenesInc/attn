@@ -2690,6 +2690,29 @@ fn a_stacks_divider_dragged_to_the_bottom_stops_where_the_lower_tile_keeps_its_h
 }
 
 #[test]
+fn a_stacks_divider_dragged_to_the_bottom_leaves_every_tile_below_it_its_whole_header() {
+    let tree = row([below(pane("a"), below(pane("c"), pane("e"))), pane("b")]);
+    let mut world = start(vec![desktop(1, "a", Some(tree))]);
+    let presented = |world: &World, key: &str| world.runtime().presented(key).unwrap().0;
+
+    let (x, y) = divider_at(&world, "horizontal:a");
+    let bottom = presented(&world, "tile.e")[1] + presented(&world, "tile.e")[3];
+    world.gesture(|app| {
+        app.drag_from((x, y), (x, bottom - 1.0));
+        app.release((x, bottom - 1.0));
+    });
+
+    for leaf in ["c", "e"] {
+        let [_, tile_y, _, tile_h] = presented(&world, &format!("tile.{leaf}"));
+        let [_, header_y, _, header_h] = presented(&world, &format!("tile.{leaf}.header"));
+        assert!(
+            header_y >= tile_y && header_y + header_h <= tile_y + tile_h + 0.5,
+            "{leaf}'s header stays whole: tile {tile_y}+{tile_h}, header {header_y}+{header_h}"
+        );
+    }
+}
+
+#[test]
 fn equalizing_shares_the_active_stack_evenly_again_and_says_when_the_tile_is_not_in_one() {
     let tree = row([below(pane("a"), below(pane("b"), pane("c"))), pane("d")]);
     let mut world = start(vec![desktop(1, "b", Some(tree.clone()))]);
@@ -4664,4 +4687,244 @@ fn with_reduced_motion_a_move_with_nowhere_to_go_leaves_the_tile_still() {
 
     assert_eq!(y(&world), rest);
     assert!(moves_in_stack(&world).is_empty());
+}
+
+#[test]
+fn scratch_resize_probe() {
+    let b = |w: &World, l: &str| w.screen().bounds(Target::key(format!("tile.{l}"))).unwrap();
+    let tree = row([below(pane("a"), below(pane("b"), pane("c"))), pane("d")]);
+    let mut world = start(vec![desktop(1, "b", Some(tree))]);
+    press(&mut world, Action::ArrangeToggle);
+    eprintln!(
+        "P0 a={:?} b={:?} c={:?} d={:?}",
+        b(&world, "a"),
+        b(&world, "b"),
+        b(&world, "c"),
+        b(&world, "d")
+    );
+    world.gesture(|app| app.press("shift+down"));
+    eprintln!(
+        "P1 a={:?} b={:?} c={:?} sent={:?}",
+        b(&world, "a"),
+        b(&world, "b"),
+        b(&world, "c"),
+        sent(&world, "desktop_set_split_ratio")
+    );
+    world.gesture(|app| app.press("shift+right"));
+    world.advance(std::time::Duration::from_millis(600));
+    eprintln!(
+        "P2 b={:?} d={:?} sent={:?}",
+        b(&world, "b"),
+        b(&world, "d"),
+        sent(&world, "desktop_set_wanted_cols")
+    );
+    for i in 0..12 {
+        world.gesture(|app| app.press("shift+down"));
+        eprintln!("S{i} b={:?} c={:?}", b(&world, "b"), b(&world, "c"));
+    }
+    eprintln!("N {}", sent(&world, "desktop_set_split_ratio").len());
+}
+
+#[test]
+fn scratch_resize_probe2() {
+    let b = |w: &World, l: &str| w.screen().bounds(Target::key(format!("tile.{l}"))).unwrap();
+    let tree = below(pane("a"), below(pane("b"), pane("c")));
+    let mut world = start(vec![desktop(1, "a", Some(tree))]);
+    press(&mut world, Action::ArrangeToggle);
+    for i in 0..8 {
+        world.gesture(|app| app.press("shift+down"));
+        world.advance(std::time::Duration::from_millis(600));
+        eprintln!(
+            "S{i} a={:?} b={:?} c={:?}",
+            b(&world, "a"),
+            b(&world, "b"),
+            b(&world, "c")
+        );
+    }
+    eprintln!("N {:?}", sent(&world, "desktop_set_split_ratio"));
+}
+
+fn tile_rect(world: &World, leaf: &str) -> [f32; 4] {
+    world
+        .screen()
+        .bounds(Target::key(format!("tile.{leaf}")))
+        .unwrap()
+}
+
+#[test]
+fn shift_and_up_or_down_in_arrange_mode_resize_the_active_tile_by_an_eighth_of_its_column() {
+    let tree = row([below(pane("a"), below(pane("b"), pane("c"))), pane("d")]);
+    let mut world = start(vec![desktop(1, "b", Some(tree))]);
+    let [_, top, _, _] = tile_rect(&world, "a");
+    let [_, c_y, _, c_h] = tile_rect(&world, "c");
+    let step = (c_y + c_h - top) / 8.0;
+    let (b_h, c_h) = (tile_rect(&world, "b")[3], tile_rect(&world, "c")[3]);
+    press(&mut world, Action::ArrangeToggle);
+
+    world.gesture(|app| app.press("shift+down"));
+
+    assert_eq!(tile_rect(&world, "b")[3], b_h + step);
+    assert_eq!(tile_rect(&world, "c")[3], c_h - step);
+    let ratios = sent(&world, "desktop_set_split_ratio");
+    assert_eq!(ratios.len(), 1);
+    assert_eq!(ratios[0]["split_id"], "horizontal:b");
+
+    world.gesture(|app| app.press("shift+up"));
+
+    assert_eq!(tile_rect(&world, "b")[3], b_h);
+    assert_eq!(sent(&world, "desktop_set_split_ratio")[1]["ratio"], 0.5);
+    assert!(arranging(&world));
+}
+
+#[test]
+fn the_bottom_tile_of_a_stack_grows_from_its_upper_edge() {
+    let tree = below(pane("a"), below(pane("b"), pane("c")));
+    let mut world = start(vec![desktop(1, "c", Some(tree))]);
+    let [_, c_y, _, c_h] = tile_rect(&world, "c");
+    let b_h = tile_rect(&world, "b")[3];
+    press(&mut world, Action::ArrangeToggle);
+
+    world.gesture(|app| app.press("shift+down"));
+
+    let [_, y, _, h] = tile_rect(&world, "c");
+    assert!(h > c_h, "c grows: {c_h} to {h}");
+    assert_eq!(y + h, c_y + c_h, "its lower edge stays");
+    assert_eq!(tile_rect(&world, "b")[3], b_h - (h - c_h));
+    assert_eq!(
+        sent(&world, "desktop_set_split_ratio")[0]["split_id"],
+        "horizontal:b"
+    );
+}
+
+#[test]
+fn shift_and_right_or_left_widen_and_narrow_the_active_column_by_ten_terminal_columns() {
+    for active in ["a", "b"] {
+        let mut world = start(vec![desktop(1, active, Some(row([pane("a"), pane("b")])))]);
+        let before = tile_rect(&world, active)[2];
+        press(&mut world, Action::ArrangeToggle);
+
+        world.gesture(|app| app.press("shift+right"));
+
+        let wider = tile_rect(&world, active)[2];
+        let widths = sent(&world, "desktop_set_wanted_cols");
+        let cols = |leaf: &str| {
+            widths
+                .iter()
+                .find(|w| w["leaf_id"] == leaf)
+                .map(|w| w["cols"].as_i64().unwrap())
+        };
+        let other = if active == "a" { "b" } else { "a" };
+        let taken = cols(active).unwrap() - cols(other).unwrap();
+        assert!(
+            (19..=20).contains(&taken),
+            "{active} takes ten columns from {other}, to a whole column: {taken}"
+        );
+        assert!(wider > before, "{active} widens: {before} to {wider}");
+
+        world.gesture(|app| app.press("shift+left"));
+
+        let column = (wider - before) / 10.0;
+        let back = tile_rect(&world, active)[2];
+        assert!(
+            (back - before).abs() < column,
+            "{active} narrows back to a whole column: {before} to {back}"
+        );
+    }
+}
+
+#[test]
+fn a_resize_with_no_room_nudges_the_tile_toward_that_edge_and_sends_nothing() {
+    for (tree, key, offset) in [
+        (row([pane("a"), pane("b")]), "shift+down", [0.0, 6.0]),
+        (row([pane("a"), pane("b")]), "shift+up", [0.0, -6.0]),
+        (below(pane("a"), pane("b")), "shift+right", [6.0, 0.0]),
+        (below(pane("a"), pane("b")), "shift+left", [-6.0, 0.0]),
+    ] {
+        let mut world = start(vec![desktop(1, "a", Some(tree))]);
+        let [x, y, _, _] = tile_rect(&world, "a");
+        press(&mut world, Action::ArrangeToggle);
+
+        world.gesture(|app| app.press(key));
+
+        let [nx, ny, _, _] = tile_rect(&world, "a");
+        assert_eq!([nx - x, ny - y], offset, "{key}");
+        assert!(sent(&world, "desktop_set_split_ratio").is_empty(), "{key}");
+        assert!(sent(&world, "desktop_set_wanted_cols").is_empty(), "{key}");
+        world.advance(Duration::from_millis(400));
+        assert!(world.runtime_is_at_rest());
+    }
+}
+
+#[test]
+fn taller_steps_stop_where_every_tile_below_keeps_its_header_and_then_nudge() {
+    let tree = below(pane("a"), below(pane("b"), pane("c")));
+    let mut world = start(vec![desktop(1, "a", Some(tree))]);
+    press(&mut world, Action::ArrangeToggle);
+    let header_fits = |world: &World, leaf: &str| {
+        let [_, tile_y, _, tile_h] = tile_rect(world, leaf);
+        let [_, header_y, _, header_h] = world
+            .screen()
+            .bounds(Target::key(format!("tile.{leaf}.header")))
+            .unwrap();
+        header_y >= tile_y && header_y + header_h <= tile_y + tile_h + 0.5
+    };
+
+    for _ in 0..8 {
+        world.gesture(|app| app.press("shift+down"));
+        world.advance(Duration::from_millis(400));
+    }
+
+    assert_eq!(sent(&world, "desktop_set_split_ratio").len(), 4);
+    assert!(header_fits(&world, "b") && header_fits(&world, "c"));
+    let y = tile_rect(&world, "a")[1];
+    world.gesture(|app| app.press("shift+down"));
+    assert_eq!(tile_rect(&world, "a")[1], y + 6.0, "it nudges");
+    assert_eq!(sent(&world, "desktop_set_split_ratio").len(), 4);
+}
+
+#[test]
+fn equalizing_undoes_height_steps() {
+    let tree = row([below(pane("a"), below(pane("b"), pane("c"))), pane("d")]);
+    let mut world = start(vec![desktop(1, "b", Some(tree))]);
+    let even = tile_rect(&world, "b")[3];
+    press(&mut world, Action::ArrangeToggle);
+    world.gesture(|app| app.press("shift+down"));
+    world.gesture(|app| app.press("shift+down"));
+    assert!(tile_rect(&world, "b")[3] > even);
+
+    world.gesture(|app| app.press("0"));
+
+    assert_eq!(tile_rect(&world, "b")[3], even);
+    let cleared: Vec<Value> = sent(&world, "desktop_set_split_ratio")
+        .into_iter()
+        .filter(|r| r["ratio"] == 0.0)
+        .map(|r| r["split_id"].clone())
+        .collect();
+    assert_eq!(cleared, ["horizontal:a", "horizontal:b"]);
+}
+
+#[test]
+fn the_palette_resizes_the_active_tile_one_step() {
+    let tree = row([below(pane("a"), pane("b")), pane("c")]);
+    let mut world = start(vec![desktop(1, "a", Some(tree))]);
+    world.daemon.on("get_command_usage", |r| {
+        super::palette::history(r, Vec::new())
+    });
+    let [_, _, w, h] = tile_rect(&world, "a");
+
+    super::palette::run_command(&mut world, "make tile taller");
+    super::palette::run_command(&mut world, "make tile wider");
+
+    let [_, _, nw, nh] = tile_rect(&world, "a");
+    assert!(nh > h && nw > w, "{w}x{h} to {nw}x{nh}");
+
+    super::palette::run_command(&mut world, "make tile shorter");
+    super::palette::run_command(&mut world, "make tile narrower");
+
+    let [_, _, back_w, back_h] = tile_rect(&world, "a");
+    assert_eq!(back_h, h);
+    assert!(
+        (back_w - w).abs() < (nw - w) / 10.0,
+        "back to a whole column: {w} to {back_w}"
+    );
 }

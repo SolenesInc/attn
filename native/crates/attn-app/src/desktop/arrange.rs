@@ -10,11 +10,17 @@ use rune::{El, Key, KeyEvent, Tx};
 
 use super::layout::{self, Toward};
 use crate::State;
+use crate::action::Resize;
 use crate::requests::Refused;
 use crate::shell::{Layer, View, Window};
 
 /// The keys the hint bar lists, each with what it does.
-const HINTS: &[(&[&str], &str)] = &[(&["↑", "↓"], "move"), (&["0"], "even"), (&["esc"], "done")];
+const HINTS: &[(&[&str], &str)] = &[
+    (&["↑", "↓"], "move"),
+    (&["⇧"], "+ arrows size"),
+    (&["0"], "even"),
+    (&["esc"], "done"),
+];
 
 /// Whether Arrange mode is on in this window: its layer is the window's, over the desktop it
 /// started on, which the window still shows.
@@ -76,6 +82,10 @@ pub(crate) fn key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         }
         Key::Up if !ev.mods.shift => move_in_stack(state, false, tx),
         Key::Down if !ev.mods.shift => move_in_stack(state, true, tx),
+        Key::Up => super::divider::resize(state, Resize::Shorter, tx),
+        Key::Down => super::divider::resize(state, Resize::Taller, tx),
+        Key::Right if ev.mods.shift => super::divider::resize(state, Resize::Wider, tx),
+        Key::Left if ev.mods.shift => super::divider::resize(state, Resize::Narrower, tx),
         Key::Text(typed) if typed == "0" => super::divider::equalize_stack(state, tx),
         _ => {}
     }

@@ -1,17 +1,27 @@
 //! Dragging the divider between two tiles: between screen columns it sets their widths,
-//! anywhere else the share the split gives its first tile.
+//! anywhere else the share the split gives its first tile. Arrange mode's resize keys move the
+//! active tile's divider one step at a time, as a drag would.
 
 use attn_protocol::{DesktopSetSplitRatioMessage, DesktopSetWantedColsMessage};
 use attn_ui::blocks::TileHeader;
 use rune::{Drag, Phase, Tx};
 
-use super::layout::{self, ColumnDragStart, Direction, FirstColumn, Node};
+use super::Desk;
+use super::layout::{self, ColumnDragStart, Direction, FirstColumn, Node, Toward};
 use crate::State;
+use crate::action::Resize;
 
 /// How far the pointer travels across a column divider before the press becomes a drag.
 const ACTIVATION: f32 = 4.0;
 /// How close the daemon's ratio has to be to the dragged one to count as the same.
 const RATIO_SAME: f32 = 0.005;
+/// How far one resize key moves a stacked tile's edge, as a share of its column's height.
+/// Measured on 2026-11-29 in a 1600×1000 window: a 960pt column steps 120pt, so a tile of three
+/// even 320pt tiles reaches its neighbour's floor in three steps.
+const HEIGHT_STEP: f32 = 1.0 / 8.0;
+/// How far one resize key moves a column's edge, in terminal columns. Measured on 2026-11-29 in
+/// a 1600×1000 window: a 680pt column of two grows 86pt, to 85 columns beside 66.
+const WIDTH_STEP_COLS: f32 = 10.0;
 
 /// A column divider being dragged, and what the row was when it started, to put back on a
 /// cancel.
@@ -28,6 +38,30 @@ pub(crate) struct ColumnDrag {
     active: bool,
 }
 
+impl ColumnDrag {
+    /// Takes the divider right of screen column `divider` of `desktop`, over the widths this
+    /// window already asked for.
+    fn new(
+        state: &State,
+        desktop: String,
+        split: &str,
+        divider: usize,
+        start: ColumnDragStart,
+    ) -> ColumnDrag {
+        let row = state.window.desk.row(&desktop);
+        ColumnDrag {
+            desktop,
+            split: split.to_owned(),
+            divider,
+            start,
+            start_x: 0.0,
+            pending: row.pending_widths,
+            first_column: row.first_column,
+            active: false,
+        }
+    }
+}
+
 /// A split's ratio this window shows ahead of the daemon: while its divider is dragged, and
 /// after, until the daemon's ratio is the same or changes from `base`.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -41,20 +75,23 @@ pub(crate) struct RatioOverride {
 /// inside a column.
 fn column_divider(state: &State, desktop: &str, split: &str) -> Option<(usize, ColumnDragStart)> {
     let leaf = split.strip_prefix("row:")?;
+    let start = column_start(state, desktop)?;
+    let at = start.screen[..start.screen.len().saturating_sub(1)]
+        .iter()
+        .position(|c| c.first() == leaf)?;
+    Some((at, start))
+}
+
+/// The columns `desktop` shows and their widths, as a column divider would start moving them.
+fn column_start(state: &State, desktop: &str) -> Option<ColumnDragStart> {
     let facts = &state.facts;
     let d = facts.desktops.iter().find(|d| d.id == desktop)?;
     let (_, plan) = state.window.desk.plan(facts, d)?;
-    let at = plan.screen[..plan.screen.len().saturating_sub(1)]
-        .iter()
-        .position(|c| c.first() == leaf)?;
-    Some((
-        at,
-        ColumnDragStart {
-            screen: plan.screen,
-            widths: plan.widths,
-            first_column: plan.first_column,
-        },
-    ))
+    Some(ColumnDragStart {
+        screen: plan.screen,
+        widths: plan.widths,
+        first_column: plan.first_column,
+    })
 }
 
 /// A split divider being dragged.
@@ -83,16 +120,10 @@ pub(crate) fn gesture(
         };
         match column_divider(state, &desktop, split) {
             Some((divider, start)) => {
-                let row = state.window.desk.row(&desktop);
+                let drag = ColumnDrag::new(state, desktop, split, divider, start);
                 state.window.desk.column_drag = Some(ColumnDrag {
-                    desktop,
-                    split: split.to_owned(),
-                    divider,
-                    start,
                     start_x: d.window_point()[0],
-                    pending: row.pending_widths,
-                    first_column: row.first_column,
-                    active: false,
+                    ..drag
                 });
                 tx.live_only();
             }
@@ -128,7 +159,7 @@ fn column_gesture(state: &mut State, d: &mut Drag, tx: &mut Tx) {
             };
             drag.active |= (x - drag.start_x).abs() >= ACTIVATION;
             if drag.active {
-                follow_column(state, &drag, x);
+                follow_column(state, &drag, x - drag.start_x);
             } else {
                 tx.live_only();
             }
@@ -152,44 +183,58 @@ fn column_gesture(state: &mut State, d: &mut Drag, tx: &mut Tx) {
                 }
                 return;
             }
-            let wanted = follow_column(state, &drag, x);
-            let area_cols = state
-                .window
-                .desk
-                .area()
-                .map_or(0, |a| (a.w / a.px_per_col).floor() as i64);
-            for (leaf, cols) in wanted {
-                let (desktop, before) = (drag.desktop.clone(), drag.pending.clone());
-                let refused = leaf.clone();
-                state.ask(
-                    |id| DesktopSetWantedColsMessage {
-                        request_id: id,
-                        desktop_id: drag.desktop.clone(),
-                        leaf_id: leaf,
-                        cols: cols as i64,
-                        area_cols: if cols > 0 { area_cols } else { 0 },
-                        ..DesktopSetWantedColsMessage::new()
-                    },
-                    move |state: &mut State, answer, tx: &mut Tx| {
-                        if let Err(error) = answer.outcome() {
-                            let row = state.window.desk.row_mut(&desktop);
-                            row.pending_widths.retain(|(l, _)| *l != refused);
-                            row.pending_widths
-                                .extend(before.into_iter().filter(|(l, _)| *l == refused));
-                            state
-                                .window
-                                .notify(format!("Could not save that width: {error}"), tx);
-                        }
-                    },
-                    tx,
-                );
-            }
+            let wanted = follow_column(state, &drag, x - drag.start_x);
+            save_widths(state, &drag.desktop, &drag.pending, wanted, tx);
         }
     }
 }
 
-/// Lays the row out as the divider at `x` asks, returning the widths it asks for.
-fn follow_column(state: &mut State, drag: &ColumnDrag, x: f32) -> Vec<(String, u32)> {
+/// Asks the daemon to keep the widths a divider asked for on `desktop`, putting back the
+/// widths this window asked for `before` for any column it refuses.
+fn save_widths(
+    state: &mut State,
+    desktop: &str,
+    before: &[(String, u32)],
+    wanted: Vec<(String, u32)>,
+    tx: &mut Tx,
+) {
+    let area_cols = state
+        .window
+        .desk
+        .area()
+        .map_or(0, |a| (a.w / a.px_per_col).floor() as i64);
+    for (leaf, cols) in wanted {
+        let (desktop, before) = (desktop.to_owned(), before.to_vec());
+        let target = desktop.clone();
+        let refused = leaf.clone();
+        state.ask(
+            |id| DesktopSetWantedColsMessage {
+                request_id: id,
+                desktop_id: target,
+                leaf_id: leaf,
+                cols: cols as i64,
+                area_cols: if cols > 0 { area_cols } else { 0 },
+                ..DesktopSetWantedColsMessage::new()
+            },
+            move |state: &mut State, answer, tx: &mut Tx| {
+                if let Err(error) = answer.outcome() {
+                    let row = state.window.desk.row_mut(&desktop);
+                    row.pending_widths.retain(|(l, _)| *l != refused);
+                    row.pending_widths
+                        .extend(before.into_iter().filter(|(l, _)| *l == refused));
+                    state
+                        .window
+                        .notify(format!("Could not save that width: {error}"), tx);
+                }
+            },
+            tx,
+        );
+    }
+}
+
+/// Lays the row out as the column divider `drag` holds asks when moved `distance` points,
+/// returning the widths it asks for.
+fn follow_column(state: &mut State, drag: &ColumnDrag, distance: f32) -> Vec<(String, u32)> {
     let facts = &state.facts;
     let desk = &state.window.desk;
     let Some(desktop) = facts.desktops.iter().find(|d| d.id == drag.desktop) else {
@@ -201,7 +246,7 @@ fn follow_column(state: &mut State, drag: &ColumnDrag, x: f32) -> Vec<(String, u
     let result = layout::apply_column_drag(
         &drag.start,
         drag.divider,
-        x - drag.start_x,
+        distance,
         &desktop.active_pane_id,
         &measures,
     );
@@ -248,6 +293,50 @@ fn stacked_floor() -> f32 {
     TileHeader::height(true) + super::tile_look::SOFT_GAP
 }
 
+/// How far the divider of `split` on `desktop`, `span` points long, can move as the share of
+/// its first child: far enough to leave a column its narrowest width, or every tile stacked on
+/// either side its floor.
+fn divider_bounds(
+    state: &State,
+    desktop: &str,
+    split: &str,
+    direction: Direction,
+    span: f32,
+) -> Option<(f32, f32)> {
+    if direction == Direction::Vertical {
+        return Some(layout::ratio_bounds(layout::TILE_MIN_WIDTH, span));
+    }
+    let d = state.facts.desktops.iter().find(|d| d.id == desktop)?;
+    let split = d.tree()?.split(split)?;
+    let desk = &state.window.desk;
+    let [first, second] = &*split.children;
+    let (above, below) = (stacked_need(desk, first), stacked_need(desk, second));
+    let (min, max) = (above / span, 1.0 - below / span);
+    if min <= max {
+        Some((min, max))
+    } else {
+        let even = above / (above + below);
+        Some((even, even))
+    }
+}
+
+/// The shortest `node` can be with every tile in it keeping the stacked floor, at the ratios
+/// this window shows.
+fn stacked_need(desk: &Desk, node: &Node) -> f32 {
+    let Node::Split(split) = node else {
+        return stacked_floor();
+    };
+    let [first, second] = &*split.children;
+    let (first, second) = (stacked_need(desk, first), stacked_need(desk, second));
+    match split.direction {
+        Direction::Horizontal => {
+            let ratio = desk.shown_ratio(split);
+            (first / ratio).max(second / (1.0 - ratio))
+        }
+        Direction::Vertical => first.max(second),
+    }
+}
+
 fn ratio_gesture(state: &mut State, d: &mut Drag, tx: &mut Tx, drag: &RatioDrag) {
     let (desktop, split, direction) = (drag.desktop.as_str(), drag.split.as_str(), drag.direction);
     let Some(rect) = split_rect(state, desktop, split) else {
@@ -262,11 +351,9 @@ fn ratio_gesture(state: &mut State, d: &mut Drag, tx: &mut Tx, drag: &RatioDrag)
         Direction::Vertical => (px - rect[0], rect[2]),
         Direction::Horizontal => (py - rect[1], rect[3]),
     };
-    let least = match direction {
-        Direction::Vertical => layout::TILE_MIN_WIDTH,
-        Direction::Horizontal => stacked_floor(),
+    let Some((min, max)) = divider_bounds(state, desktop, split, direction, span) else {
+        return;
     };
-    let (min, max) = layout::ratio_bounds(least, span);
     let ratio = if span > 0.0 {
         (offset / span).clamp(min, max)
     } else {
@@ -293,24 +380,143 @@ fn ratio_gesture(state: &mut State, d: &mut Drag, tx: &mut Tx, drag: &RatioDrag)
                 share_again(state, desktop, &[split.to_owned()]);
             }
         }
-        Phase::Up => {
-            overrides.insert(
-                split.to_owned(),
-                RatioOverride {
-                    ratio,
-                    base,
-                    dragging: false,
-                },
-            );
-            let _ = state.daemon.send(&DesktopSetSplitRatioMessage {
-                request_id: super::request_id(),
-                desktop_id: desktop.to_owned(),
-                split_id: split.to_owned(),
-                ratio: ratio as f64,
-                ..DesktopSetSplitRatioMessage::new()
-            });
+        Phase::Up => hold_ratio(state, desktop, split, ratio, base),
+    }
+}
+
+/// Shows `ratio` on `split` of `desktop` at once, ahead of the daemon's `base`, and asks
+/// the daemon to keep it.
+fn hold_ratio(state: &mut State, desktop: &str, split: &str, ratio: f32, base: f32) {
+    state.window.desk.ratios.insert(
+        split.to_owned(),
+        RatioOverride {
+            ratio,
+            base,
+            dragging: false,
+        },
+    );
+    let _ = state.daemon.send(&DesktopSetSplitRatioMessage {
+        request_id: super::request_id(),
+        desktop_id: desktop.to_owned(),
+        split_id: split.to_owned(),
+        ratio: ratio as f64,
+        ..DesktopSetSplitRatioMessage::new()
+    });
+}
+
+/// Resizes the active tile one step, as dragging its divider that far would.
+pub(crate) fn resize(state: &mut State, step: Resize, tx: &mut Tx) {
+    match step {
+        Resize::Taller => step_height(state, true, tx),
+        Resize::Shorter => step_height(state, false, tx),
+        Resize::Wider => step_width(state, true, tx),
+        Resize::Narrower => step_width(state, false, tx),
+    }
+}
+
+/// Moves the active tile's edge in its stack one step: its lower edge, or for the bottom tile
+/// its upper edge, so a taller step always grows the tile. At the stacked floor, or alone in
+/// its column, the tile nudges.
+fn step_height(state: &mut State, taller: bool, tx: &mut Tx) {
+    let Some((desktop, leaf)) = state.window.acting(&state.facts) else {
+        return;
+    };
+    let desktop_id = desktop.id.clone();
+    let edge = desktop.tree().and_then(|tree| {
+        let row = layout::read_row(tree);
+        let column = &row[layout::column_index(&row, &leaf)?];
+        let Node::Split(top) = &column.node else {
+            return None;
+        };
+        Some((top.id.clone(), stack_edge(&column.node, &leaf)?))
+    });
+    let next = edge.and_then(|(column, (split, above))| {
+        let column_height = split_rect(state, &desktop_id, &column)?[3];
+        let span = split_rect(state, &desktop_id, &split)?[3];
+        if span <= 0.0 {
+            return None;
+        }
+        let base = daemon_ratio(state, &desktop_id, &split).unwrap_or(0.5);
+        let shown = state
+            .window
+            .desk
+            .ratios
+            .get(&split)
+            .map_or(base, |o| o.ratio);
+        let step = column_height * HEIGHT_STEP / span;
+        let (min, max) = divider_bounds(state, &desktop_id, &split, Direction::Horizontal, span)?;
+        let ratio = if taller == above {
+            shown + step
+        } else {
+            shown - step
+        }
+        .clamp(min, max);
+        ((ratio - shown).abs() > RATIO_SAME).then_some((split, ratio, base))
+    });
+    match next {
+        Some((split, ratio, base)) => hold_ratio(state, &desktop_id, &split, ratio, base),
+        None => {
+            let toward = if taller { Toward::Down } else { Toward::Up };
+            super::nudge::nudge(state, &leaf, toward, tx);
         }
     }
+}
+
+/// The split whose divider is `leaf`'s lower edge in the stack `node`, or its upper edge when
+/// it is the bottom tile, and whether `leaf` lies above that divider.
+fn stack_edge(node: &Node, leaf: &str) -> Option<(String, bool)> {
+    let mut path = Vec::new();
+    let mut at = node;
+    while let Node::Split(split) = at
+        && split.direction == Direction::Horizontal
+    {
+        let above = split.children[0].has_leaf(leaf);
+        path.push((split.id.clone(), above));
+        at = &split.children[usize::from(!above)];
+    }
+    let lower = path.iter().rev().find(|(_, above)| *above);
+    lower.or_else(|| path.last()).cloned()
+}
+
+/// Moves the active tile's column edge one step: its right edge, or for the last column on
+/// screen its left edge. A wider step takes room from the columns past that edge down to their
+/// narrowest and no further, so no column leaves the screen. At a floor, or alone on screen,
+/// the tile nudges.
+fn step_width(state: &mut State, wider: bool, tx: &mut Tx) {
+    let Some((desktop, leaf)) = state.window.acting(&state.facts) else {
+        return;
+    };
+    let desktop_id = desktop.id.clone();
+    let measures = state.window.desk.measures(&state.facts, desktop);
+    let step = column_start(state, &desktop_id)
+        .zip(measures)
+        .and_then(|(start, m)| {
+            let at = start.screen.iter().position(|c| c.holds(&leaf))?;
+            let divider = if at + 1 < start.screen.len() {
+                at
+            } else {
+                at.checked_sub(1)?
+            };
+            let spare = |i: usize| (start.widths[i] - m.narrowest_px).max(0.0);
+            let beyond: f32 = if divider == at {
+                (at + 1..start.screen.len()).map(spare).sum()
+            } else {
+                (0..at).map(spare).sum()
+            };
+            let room = if wider { beyond } else { spare(at) };
+            let amount = (WIDTH_STEP_COLS * m.px_per_col).min(room);
+            let outward = if divider == at { amount } else { -amount };
+            let distance = if wider { outward } else { -outward };
+            (amount >= m.px_per_col).then_some((start, divider, distance))
+        });
+    let Some((start, divider, distance)) = step else {
+        let toward = if wider { Toward::Right } else { Toward::Left };
+        super::nudge::nudge(state, &leaf, toward, tx);
+        return;
+    };
+    let drag = ColumnDrag::new(state, desktop_id, "", divider, start);
+    let wanted = follow_column(state, &drag, distance);
+    save_widths(state, &drag.desktop, &drag.pending, wanted, tx);
 }
 
 /// Shares the active tile's stack evenly again, forgetting every height dragged in it.
