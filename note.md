@@ -1,0 +1,3 @@
+The attention supervisor now gets real verdicts for Codex agents. OpenAI's strict structured outputs refused the verdict schema because `label` was optional, so every Codex checkpoint failed with `invalid_json_schema` and fell back to a quiet verdict with decider `none` (about 29% of verdicts since 2026-11-28). The label is now required and nullable, and the prompt asks for `null` on QUIET; real `codex exec` and `claude -p` both accept it.
+
+A failed verdict's reason in `attention-decisions.jsonl` now carries the harness's own failure output (tail-limited), not only "exit status 1". Analytics still records only the failure label.
