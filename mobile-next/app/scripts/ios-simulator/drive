@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+usage: scripts/ios-simulator/drive [--home SSH_HOST --profile PROFILE_ID] [--udid UDID] [--out DIR] [STEP...]
+
+Builds mobile-next/app's iOS release build with a UI test bundle, runs it in an
+iOS Simulator without opening a window, and saves a screenshot after each step.
+
+Steps, always run in this order (default: pair relaunch forget):
+  pair      pastes a pairing code into Pairings and waits for the live queue
+  relaunch  restarts the app and waits for the queue and an online pairing
+  forget    taps Forget, which revokes this phone on its home
+
+pair asks the home's daemon for a code over SSH (--home, --profile), with
+hold-pairing-code.mjs, which holds the code's window open while the phone
+pairs. Setting ATTN_PAIR_CODE to a code's text skips that.
+
+Run `pnpm run prebuild` first, and set DEVELOPER_DIR to an Xcode newer than
+26.3. --udid picks the simulator; by default the script makes and boots one
+named attn-phone-proof. Screenshots and logs go to --out (default: a new
+directory under $TMPDIR).
+EOF
+}
+
+here=$(cd "$(dirname "$0")" && pwd)
+app_dir=$(cd "$here/../.." && pwd)
+ios=$app_dir/ios
+home='' profile='' udid='' out=''
+steps=()
+while [ $# -gt 0 ]; do
+  case $1 in
+    --home) home=$2; shift 2 ;;
+    --profile) profile=$2; shift 2 ;;
+    --udid) udid=$2; shift 2 ;;
+    --out) out=$2; shift 2 ;;
+    -h | --help) usage; exit 0 ;;
+    pair | relaunch | forget) steps+=("$1"); shift ;;
+    *) usage >&2; exit 64 ;;
+  esac
+done
+[ ${#steps[@]} -gt 0 ] || steps=(pair relaunch forget)
+[ -d "$ios/attn.xcworkspace" ] || { echo "no $ios/attn.xcworkspace: run pnpm run prebuild first" >&2; exit 1; }
+out=${out:-$(mktemp -d "${TMPDIR:-/tmp}/attn-ios-proof.XXXX")}
+mkdir -p "$out"
+export LANG=en_US.UTF-8
+export DEVELOPER_DIR=${DEVELOPER_DIR:-$(xcode-select -p)}
+echo "Xcode: $(xcodebuild -version | head -1), proof: $out"
+
+if [ -z "$udid" ]; then
+  udid=$(xcrun simctl list devices available | sed -n 's/^ *attn-phone-proof (\([0-9A-F-]*\)).*/\1/p' | head -1)
+  [ -n "$udid" ] || udid=$(xcrun simctl create attn-phone-proof 'iPhone 17 Pro')
+fi
+xcrun simctl boot "$udid" 2>/dev/null || true
+
+pod_bin=$(readlink -f "$(command -v pod)")
+pod_gems=$(dirname "$(dirname "$pod_bin")")/libexec
+if [ -d "$pod_gems/gems" ]; then export GEM_HOME=$pod_gems; fi
+ruby "$here/add-ui-tests.rb" "$ios" "$here/PhoneProof.swift"
+
+build=(-workspace "$ios/attn.xcworkspace" -scheme attnProof -configuration Release -destination "id=$udid" -derivedDataPath "$ios/build-proof")
+xcodebuild build-for-testing "${build[@]}" CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual >"$out/build.log" 2>&1 ||
+  { grep -E ' error: |^error:' "$out/build.log" | head -20 >&2; echo "build failed: $out/build.log" >&2; exit 1; }
+
+code=${ATTN_PAIR_CODE:-}
+holder=''
+trap '[ -z "$holder" ] || kill "$holder" 2>/dev/null || true' EXIT
+if [[ " ${steps[*]} " == *' pair '* && -z "$code" ]]; then
+  [ -n "$home" ] && [ -n "$profile" ] || { echo "pair needs --home and --profile, or ATTN_PAIR_CODE" >&2; exit 64; }
+  held=$out/.pairing-code
+  ssh -o BatchMode=yes "$home" node --input-type=module - "$profile" <"$here/hold-pairing-code.mjs" >"$held" 2>&1 &
+  holder=$!
+  for _ in $(seq 1 120); do
+    grep -q '^QR ' "$held" && break
+    kill -0 "$holder" 2>/dev/null || break
+    sleep 1
+  done
+  code=$(sed -n 's/^QR //p' "$held")
+  grep -v '^QR ' "$held" >&2 || true
+  rm -f "$held"
+  [ -n "$code" ] || { echo "the home gave no pairing code" >&2; exit 1; }
+fi
+
+only=()
+for step in "${steps[@]}"; do
+  case $step in
+    pair) only+=(-only-testing:attnProof/PhoneProof/test1Pair) ;;
+    relaunch) only+=(-only-testing:attnProof/PhoneProof/test2Relaunch) ;;
+    forget) only+=(-only-testing:attnProof/PhoneProof/test3Forget) ;;
+  esac
+done
+status=0
+TEST_RUNNER_ATTN_PAIR_CODE=$code TEST_RUNNER_ATTN_PROOF_DIR=$out \
+  xcodebuild test-without-building "${build[@]}" "${only[@]}" -resultBundlePath "$out/proof.xcresult" >"$out/test.log" 2>&1 || status=$?
+grep -E 'error:|Test Case .*(passed|failed)' "$out/test.log" || true
+ls "$out"/*.png 2>/dev/null || true
+exit $status

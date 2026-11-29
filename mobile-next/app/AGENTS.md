@@ -29,7 +29,21 @@ app Firebase knows.
 - `android.minSdkVersion` is 33 (`plugins/withMinSdk.cjs`): X25519 comes from
   the platform's `XDH` KeyAgreement, which starts at API 33.
 - iOS needs an Xcode newer than 26.3. Under 26.3 (Swift 6.2), Expo SDK 58's
-  `expo-modules-jsi` fails Swift's data-race check on `slot`.
+  `expo-modules-jsi` fails Swift's data-race check on `slot`. When
+  `xcode-select` still names an older Xcode, set `DEVELOPER_DIR` to the newer
+  one's `Contents/Developer`.
+- CocoaPods under Ruby 4 fails `pod install`, and so `pnpm run prebuild`, with
+  `Unicode Normalization not appropriate for ASCII-8BIT` unless `LANG` is
+  `en_US.UTF-8`.
+- `react-native-webview` hosted through `Native.defineView` without React
+  needs what React's `<WebView>` does for it, and each platform needs
+  something different. Android delivers messages through a callable JS module,
+  so the app registers `RNCWebViewMessagingModule` with
+  `RN$registerCallableModule`. iOS delivers them as the `topMessage` event, but
+  holds every navigation until JS answers `topShouldStartLoadWithRequest` with
+  the `RNCWebViewModule` TurboModule's
+  `shouldStartLoadWithLockIdentifier(true, lockIdentifier)`. Without that
+  answer the page never loads and nothing reports an error.
 - Android's code scanner (`play-services-code-scanner` 16.1.0) reports system
   back as an `INTERNAL` failure, and only its own close button as a cancel, so
   `attn-scanner` takes `INTERNAL` as a cancel.
@@ -56,6 +70,12 @@ app Firebase knows.
   ```sh
   xcodebuild -workspace attn.xcworkspace -scheme attn -configuration Release -sdk iphonesimulator -derivedDataPath build CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual
   ```
+
+- iOS Simulator against a real home, with no Simulator window:
+  `scripts/ios-simulator/drive --home <home's SSH host> --profile <profile id>`
+  builds the release app with a UI test bundle, pastes a code it asks the home
+  for into Pairings, waits for the live queue, relaunches, and taps Forget,
+  saving a screenshot after each step. `--help` lists the steps and options.
 
 - Pairings also takes the code's text, for an emulator or Simulator that cannot
   see the code on your computer.
