@@ -988,17 +988,14 @@ fn header(seed: &Seed, watching: bool) -> String {
     }
     if let Some(wait) = &seed.wait {
         let _ = writeln!(rows, "wait\t{}", wait_line(wait));
-        match wait_end_line(wait) {
-            Some(ended) => {
-                let _ = writeln!(rows, "wait ended\t{ended}");
+        if let Some(ended) = wait_end_line(wait) {
+            let _ = writeln!(rows, "wait ended\t{ended}");
+        } else {
+            if let Some(blocked) = wait.resume_blocked.as_deref().filter(|b| !b.is_empty()) {
+                let _ = writeln!(rows, "resume blocked\t{blocked}");
             }
-            None => {
-                if let Some(blocked) = wait.resume_blocked.as_deref().filter(|b| !b.is_empty()) {
-                    let _ = writeln!(rows, "resume blocked\t{blocked}");
-                }
-                if let Some(risk) = wake_risk(wait) {
-                    let _ = writeln!(rows, "wake at risk\t{risk}");
-                }
+            if let Some(risk) = wake_risk(wait) {
+                let _ = writeln!(rows, "wake at risk\t{risk}");
             }
         }
     }
