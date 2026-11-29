@@ -119,12 +119,15 @@ const renderer = <Message>(
     ...(context.followLink ? [h.OnClick(context.followLink, { propagation: 'Stop' })] : []),
   ]
 
+  const placeText = (place: { readonly machine: string; readonly path: string }): string =>
+    [place.machine, place.path].filter(Boolean).join(' · ')
+
   const link = (href: string, node: Nodes): Html => {
     const file = context.files?.get(href)
     return file
       ? h.span(
           [h.Class('md-file'), h.DataAttribute('testid', 'ask-file')],
-          [...children(node, true), ' ', h.code([], [`${file.machine} · ${file.path}`])],
+          [...children(node, true), ' ', h.code([], [placeText(file)])],
         )
       : h.a(linkAttributes(href), children(node, true))
   }
@@ -135,6 +138,7 @@ const renderer = <Message>(
     commands: NonNullable<MarkdownContext<Message>['commands']>,
   ) => {
     const place = commands.place(address)
+    const shownPlace = place ? placeText(place) : ''
     const copied = commands.copied(text)
     return h.div(
       [h.Class('md-command'), h.DataAttribute('testid', 'ask-command')],
@@ -147,14 +151,7 @@ const renderer = <Message>(
               [h.Class('md-command-copy'), h.OnClick(commands.copy(text))],
               [copied && copied.failure === null ? 'Copied' : 'Copy'],
             ),
-            ...(place
-              ? [
-                  h.code(
-                    [h.DataAttribute('testid', 'ask-command-place')],
-                    [`${place.machine} · ${place.path}`],
-                  ),
-                ]
-              : []),
+            ...(shownPlace ? [h.code([h.DataAttribute('testid', 'ask-command-place')], [shownPlace])] : []),
           ],
         ),
         copied?.failure
@@ -188,7 +185,7 @@ const renderer = <Message>(
           return diagram(node.value)
         }
         return context.commands && SHELLS.has(node.lang ?? '')
-          ? command(node.value, node.meta?.trim() ?? '', context.commands)
+          ? command(node.value, node.meta?.trim().split(/\s+/, 1)[0] ?? '', context.commands)
           : h.pre([], [h.code([], [node.value])])
       case 'break':
         return h.br([])

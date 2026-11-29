@@ -214,10 +214,10 @@ export class FakeSocket implements Listener {
     })
   }
 
-  close() {
+  close(code = 1000) {
     if (this.closed) return
     this.closed = true
-    queueMicrotask(() => this.onclose?.({ code: 1000 }))
+    queueMicrotask(() => this.onclose?.({ code }))
   }
 }
 

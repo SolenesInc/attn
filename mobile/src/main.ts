@@ -33,7 +33,7 @@ import {
   fromHomeGatewaySeed,
 } from 'attn-phone-core/garden/seed'
 import { gardenScreen, seedScreen, type GardenActions } from './garden/view'
-import { WaitAction, WaitRequest, waitKey, waitSections } from 'attn-phone-core/garden/wait'
+import { WaitAction, WaitRequest, endedWaitShownMs, waitKey, waitSections } from 'attn-phone-core/garden/wait'
 import { endedWaitRow, openWaitRow, type WaitActions } from './garden/wait'
 import * as appleCrypto from './appleCrypto'
 import { phoneKeys } from './phoneKeys'
@@ -268,7 +268,7 @@ export const Message = defineMessageUnion({
   AttachedZoom: {},
   WentOffline: { pairingId: Schema.String },
   LostHome: { pairingId: Schema.String, reason: Schema.String },
-  ClosedByHome: { pairingId: Schema.String, reason: Schema.String },
+  ClosedByHome: { pairingId: Schema.String, reason: Schema.String, revoked: Schema.Boolean },
   ClickedScan: {},
   ScannedCode: { code: Schema.String },
   CancelledScan: {},
@@ -468,7 +468,7 @@ export const RevokePairing = Command.define('RevokePairing', {
     ),
 })
 
-const ReleaseImages = Command.define('ReleaseImages', {
+export const ReleaseImages = Command.define('ReleaseImages', {
   args: { urls: Schema.Array(Schema.String) },
   messages: [Message.ReleasedImages],
   execute: ({ urls }) =>
@@ -725,6 +725,7 @@ const newHome = (pairing: Pairing): Home => ({
   link: 0,
   status: 'connecting',
   reason: '',
+  revoked: false,
   sessions: [],
   crewBetweenSessions: [],
   listed: false,
@@ -742,11 +743,30 @@ const withForget = (model: Model, pairingId: string, forget: Forget | null): Mod
     },
   })
 
+const withoutPrefix = <V>(record: Readonly<Record<string, V>>, prefix: string): Record<string, V> =>
+  Object.fromEntries(Object.entries(record).filter(([key]) => !key.startsWith(prefix)))
+
 const forgetPairing = (model: Model, pairingId: string) => {
   const homes = model.homes.filter((home) => home.pairing.id !== pairingId)
+  const imagePrefix = `${pairingId}\n`
+  const released = Object.entries(model.images).flatMap(([key, shown]) =>
+    key.startsWith(imagePrefix) && shown.status === 'loaded' ? [shown.url] : [],
+  )
+  const activePushHomes = new Set(homes.map((home) => pushHomeKey(home.pairing.cloud, home.pairing.homeId)))
   return {
-    model: modifyFields(withForget(model, pairingId, null), { homes: () => homes }),
-    commands: [saved(homes)],
+    model: modifyFields(withForget(model, pairingId, null), {
+      homes: () => homes,
+      images: (images) => withoutPrefix(images, imagePrefix),
+      waitRequests: (requests) => withoutPrefix(requests, waitKey(pairingId, '')),
+      crewStarts: (starts) => withoutPrefix(starts, crewRowKey(pairingId, '')),
+      composers: (composers) => withoutPrefix(composers, `${pairingId}/`),
+      seedNotes: (notes) => withoutPrefix(notes, seedKey(pairingId, '')),
+      drafts: (drafts) => withoutPrefix(drafts, askKey(pairingId, '')),
+      answering: (answering) => withoutPrefix(answering, askKey(pairingId, '')),
+      pushRefusals: (refusals) =>
+        Object.fromEntries(Object.entries(refusals).filter(([key]) => activePushHomes.has(key))),
+    }),
+    commands: [saved(homes), ...(released.length > 0 ? [ReleaseImages({ urls: released })] : [])],
   }
 }
 
@@ -891,12 +911,29 @@ const loadSeed = (model: Model, detail: SeedDetail): Update.Return<Model, Messag
   }
 }
 
+const requestsStillWaiting = (
+  requests: Model['waitRequests'],
+  pairingId: string,
+  seeds: ReadonlyArray<GardenSeed>,
+): Model['waitRequests'] => {
+  const prefix = waitKey(pairingId, '')
+  const stillOpen = new Set(
+    seeds.flatMap((seed) => (seed.wait && seed.wait.ended === null ? [waitKey(pairingId, seed.id)] : [])),
+  )
+  return Object.fromEntries(
+    Object.entries(requests).filter(([key]) => !key.startsWith(prefix) || stillOpen.has(key)),
+  )
+}
+
 const receiveGarden = (
   model: Model,
   pairingId: string,
   seeds: ReadonlyArray<GardenSeed>,
 ): Update.Return<Model, Message> => {
-  const received = updateHome(model, pairingId, (home) => ({ ...home, garden: seeds }))
+  const received = modifyFields(
+    updateHome(model, pairingId, (home) => ({ ...home, garden: seeds })),
+    { waitRequests: (requests) => requestsStillWaiting(requests, pairingId, seeds) },
+  )
   const open = openSeedOf(model)
   const page = model.seedPage
   if (model.screen !== 'seed' || open?.pairingId !== pairingId || page.status !== 'loaded')
@@ -988,7 +1025,13 @@ export const update = (model: Model, message: Message): Update.Return<Model, Mes
         now: () => Date.now(),
         homes: (homes) =>
           foreground
-            ? homes.map((home) => ({ ...home, status: 'connecting' as const, reason: '', listed: false }))
+            ? homes.map((home) => ({
+                ...home,
+                status: 'connecting' as const,
+                reason: '',
+                revoked: false,
+                listed: false,
+              }))
             : homes.map((home) => ({ ...home, link: 0 })),
       }),
     }),
@@ -996,13 +1039,18 @@ export const update = (model: Model, message: Message): Update.Return<Model, Mes
       model: updateHome(model, pairingId, (home) => ({ ...home, link })),
     }),
     WelcomedByHome: ({ pairingId, api, homeName, profileName }) => {
-      const welcomed = updateHome(model, pairingId, (home) => ({
-        ...home,
-        api,
-        status: 'online',
-        reason: '',
-        pairing: { ...home.pairing, homeName, profileName },
-      }))
+      const welcomed = withForget(
+        updateHome(model, pairingId, (home) => ({
+          ...home,
+          api,
+          status: 'online',
+          reason: '',
+          revoked: false,
+          pairing: { ...home.pairing, homeName, profileName },
+        })),
+        pairingId,
+        null,
+      )
       const renamed = model.homes.some(
         (home) =>
           home.pairing.id === pairingId &&
@@ -1025,6 +1073,7 @@ export const update = (model: Model, message: Message): Update.Return<Model, Mes
           ...home,
           status: 'online',
           reason: '',
+          revoked: false,
           sessions,
           crewBetweenSessions,
           listed: true,
@@ -1285,13 +1334,23 @@ export const update = (model: Model, message: Message): Update.Return<Model, Mes
         ...home,
         status: 'home_offline',
         reason: `${home.pairing.homeName} is offline`,
+        revoked: false,
       })),
     }),
     LostHome: ({ pairingId, reason }) => ({
-      model: updateHome(model, pairingId, (home) => ({ ...home, status: 'unreachable', reason })),
+      model: updateHome(model, pairingId, (home) => ({
+        ...home,
+        status: 'unreachable',
+        reason,
+        revoked: false,
+      })),
     }),
-    ClosedByHome: ({ pairingId, reason }) => ({
-      model: updateHome(model, pairingId, (home) => ({ ...home, status: 'closed', reason })),
+    ClosedByHome: ({ pairingId, reason, revoked }) => ({
+      model: withForget(
+        updateHome(model, pairingId, (home) => ({ ...home, status: 'closed', reason, revoked })),
+        pairingId,
+        null,
+      ),
     }),
     ClickedScan: () =>
       Capacitor.isNativePlatform()
@@ -1313,7 +1372,7 @@ export const update = (model: Model, message: Message): Update.Return<Model, Mes
     Paired: ({ pairing }) => {
       const homes = [...model.homes.filter((home) => home.pairing.id !== pairing.id), newHome(pairing)]
       return {
-        model: modifyFields(model, {
+        model: modifyFields(withForget(model, pairing.id, null), {
           homes: () => homes,
           pairingFlow: () => 'idle' as const,
           pairingMessage: () => `Paired with ${pairing.homeName} · ${pairing.profileName}`,
@@ -1332,7 +1391,7 @@ export const update = (model: Model, message: Message): Update.Return<Model, Mes
     ClickedPairingsTab: () => ({ model: modifyFields(model, { screen: () => 'pairings' as const }) }),
     ClickedRemovePairing: ({ pairingId }) => {
       const home = model.homes.find((candidate) => candidate.pairing.id === pairingId)
-      if (!home || home.status === 'closed') return forgetPairing(model, pairingId)
+      if (!home || (home.status === 'closed' && home.revoked)) return forgetPairing(model, pairingId)
       if (model.forgets[pairingId]?.status === 'revoking') return { model }
       if (home.status === 'online' && home.api >= homeForgetApi) {
         return {
@@ -1527,7 +1586,7 @@ const linkMessage = (pairingId: string, event: LinkEvent): Message => {
     case 'Lost':
       return Message.LostHome({ pairingId, reason: event.reason })
     case 'Closed':
-      return Message.ClosedByHome({ pairingId, reason: event.reason })
+      return Message.ClosedByHome({ pairingId, reason: event.reason, revoked: event.revoked })
   }
 }
 
@@ -1688,7 +1747,11 @@ export const subscriptions = Subscription.make<Model, Message>()((entry) => ({
               (home) =>
                 home.asks.length > 0 ||
                 home.sessions.some((s) => s.waitingSince !== null) ||
-                (home.garden ?? []).some((seed) => seed.wait !== null),
+                (home.garden ?? []).some(
+                  (seed) =>
+                    seed.wait !== null &&
+                    (seed.wait.ended === null || model.now - seed.wait.ended.at < endedWaitShownMs),
+                ),
             )),
       }),
       dependenciesToStream: ({ ticking }) => (ticking ? tickStream : Stream.empty),
@@ -1729,6 +1792,9 @@ const launchLine = (launch: SessionLaunch | null, h: HtmlBuilder<Message>): Html
 
 const launchFailed = (session: QueueSession) => session.launch !== null && session.launch.error !== null
 
+const sessionStateText = (session: QueueSession) =>
+  launchFailed(session) ? 'failed' : stateLabel[session.state]
+
 const sessionRow = (row: SessionRow, now: number, h: HtmlBuilder<Message>, title?: Html): Html =>
   h.li(
     [
@@ -1753,10 +1819,7 @@ const sessionRow = (row: SessionRow, now: number, h: HtmlBuilder<Message>, title
       h.div(
         [h.Class('row-side')],
         [
-          h.span(
-            [h.Class('badge')],
-            [!row.live ? 'offline' : launchFailed(row.session) ? 'failed' : stateLabel[row.session.state]],
-          ),
+          h.span([h.Class('badge')], [!row.live ? 'offline' : sessionStateText(row.session)]),
           row.live && row.session.waitingSince !== null
             ? h.span([h.Class('age')], [waitedFor(row.session.waitingSince, now)])
             : h.empty,
@@ -2009,6 +2072,7 @@ const queueView = (model: Model, h: HtmlBuilder<Message>): Html => {
       live: home.status === 'online',
       garden: home.garden,
     })),
+    model.now,
   )
   const actions = askActions(model)
   const sessions = (rows: ReadonlyArray<SessionRow>) => rows.map((row) => sessionRow(row, model.now, h))
@@ -2297,7 +2361,7 @@ const sessionView = (model: Model, h: HtmlBuilder<Message>): Html => {
           h.div(
             [h.Class('row-where')],
             [
-              `${live ? stateLabel[session.state] : connecting ? 'connecting…' : 'offline'} · ${where(home.pairing, session.host)}`,
+              `${live ? sessionStateText(session) : connecting ? 'connecting…' : 'offline'} · ${where(home.pairing, session.host)}`,
             ],
           ),
         ],
@@ -2318,31 +2382,44 @@ const sessionView = (model: Model, h: HtmlBuilder<Message>): Html => {
       ],
     )
   }
+  if (!session.terminalId) {
+    return h.div(
+      [h.Class('session-screen')],
+      [
+        header,
+        h.div(
+          [h.Class('terminal-host empty muted')],
+          [session.launch ? launchLine(session.launch, h) : 'This session has no terminal.'],
+        ),
+        live || connecting
+          ? h.empty
+          : h.p(
+              [h.Class('terminal-status error'), h.DataAttribute('testid', 'home-offline')],
+              [home.reason || `${home.pairing.homeName} is not connected.`],
+            ),
+      ],
+    )
+  }
   return h.div(
     [h.Class('session-screen')],
     [
       header,
-      !session.terminalId
-        ? h.div(
-            [h.Class('terminal-host empty muted')],
-            [session.launch ? launchLine(session.launch, h) : 'This session has no terminal.'],
-          )
-        : home.link === 0
-          ? h.div([h.Class('terminal-host empty muted')], [`Connecting to ${home.pairing.homeName}…`])
-          : h.keyed('div')(
-              `${open.pairingId}/${session.terminalId}`,
-              [
-                h.Class('terminal-host'),
-                h.OnMount(
-                  TerminalMount({
-                    pairingId: open.pairingId,
-                    terminalId: session.terminalId,
-                    link: home.link,
-                  }),
-                ),
-              ],
-              [],
-            ),
+      home.link === 0
+        ? h.div([h.Class('terminal-host empty muted')], [`Connecting to ${home.pairing.homeName}…`])
+        : h.keyed('div')(
+            `${open.pairingId}/${session.terminalId}`,
+            [
+              h.Class('terminal-host'),
+              h.OnMount(
+                TerminalMount({
+                  pairingId: open.pairingId,
+                  terminalId: session.terminalId,
+                  link: home.link,
+                }),
+              ),
+            ],
+            [],
+          ),
       live || connecting
         ? h.empty
         : h.p(

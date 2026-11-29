@@ -65,6 +65,7 @@ const online = (...pairings: ReadonlyArray<Pairing>): Model => ({
     link: 1,
     status: 'online',
     reason: '',
+    revoked: false,
     sessions: [],
     crewBetweenSessions: [],
     listed: true,
@@ -225,6 +226,39 @@ describe('asks on the phone', () => {
       Scene.click(Scene.role('button', { name: '‹ Queue' })),
       Scene.click(Scene.first(Scene.all.testId('ask-entry'))),
       Scene.expectAll(Scene.all.testId('ask-command-copy-error')).toHaveCount(0),
+    )
+  })
+
+  it('uses the first fence token as the command address, falls back to runsAt, and omits an empty machine name', () => {
+    const checks = {
+      ...ask('a-meta', 1, [
+        {
+          markdown:
+            'See [the plan](notes/plan.md).\n\n```sh far:/srv/shop title="check"\nmake check\n```\n\n```sh title="deploy"\n./deploy.sh\n```\n\n```bash local:/tmp/app\npwd\n```',
+          question: null,
+        },
+        { markdown: null, question: choiceQuestion },
+      ]),
+      files: [{ text: 'notes/plan.md', machine: '', path: '/srv/shop/notes/plan.md' }],
+      commands: [
+        { text: 'far:/srv/shop', machine: 'far', path: '/srv/shop' },
+        { text: 'local:/tmp/app', machine: '', path: '/tmp/app' },
+      ],
+      runsAt: { machine: 'far', path: '/far/agent' },
+    }
+    Scene.scene(
+      { update, view },
+      Scene.given(online(personal)),
+      arrive(personal, [checks]),
+      Scene.click(Scene.first(Scene.all.testId('ask-entry'))),
+      Scene.tap((simulation) => {
+        expect(entries('ask-file', simulation.html)).toEqual(['the plan /srv/shop/notes/plan.md'])
+        expect(entries('ask-command-place', simulation.html)).toEqual([
+          'far · /srv/shop',
+          'far · /far/agent',
+          '/tmp/app',
+        ])
+      }),
     )
   })
 

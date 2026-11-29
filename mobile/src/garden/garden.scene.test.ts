@@ -47,6 +47,7 @@ const online = (api = 6): Model => ({
       link: 1,
       status: 'online',
       reason: '',
+      revoked: false,
       sessions: [],
       crewBetweenSessions: [],
       listed: true,

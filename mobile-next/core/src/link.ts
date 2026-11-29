@@ -74,7 +74,7 @@ export type LinkEvent =
   | { readonly _tag: 'SeedChanged'; readonly seedId: string }
   | { readonly _tag: 'HomeOffline' }
   | { readonly _tag: 'Lost'; readonly reason: string }
-  | { readonly _tag: 'Closed'; readonly reason: string }
+  | { readonly _tag: 'Closed'; readonly reason: string; readonly revoked: boolean }
 
 type Pairing = { readonly pairingId: string; readonly secret: Uint8Array }
 
@@ -161,7 +161,7 @@ const openSocket = (
   pairing: Pairing | undefined,
   onEvent: (event: LinkEvent) => void,
   onTerminal: (event: TerminalEvent) => void,
-  onEnd: (reason: string, final: boolean) => void,
+  onEnd: (reason: string, final: boolean, revoked: boolean) => void,
 ): Socket => {
   const url = phoneAddress(home)
   const socket = new WebSocket(`${url}?device_sign_pub=${toBase64Url(keys.signPub)}`)
@@ -205,7 +205,7 @@ const openSocket = (
     for (const request of pending.values()) request.reject(new Error(reason))
     pending.clear()
   }
-  const end = (reason: string, final = false) => {
+  const end = (reason: string, revoked = false) => {
     if (ended) return
     ended = true
     clearTimeout(deadline)
@@ -213,7 +213,7 @@ const openSocket = (
     clearInterval(heartbeat)
     socket.close()
     failPending(refusal ?? reason)
-    onEnd(refusal ?? reason, final || refusal !== undefined)
+    onEnd(refusal ?? reason, revoked || refusal !== undefined, revoked && refusal === undefined)
   }
   let queue: Promise<void> = Promise.resolve()
   const inOrder = (task: () => Promise<void> | void) => {
@@ -393,9 +393,11 @@ const openSocket = (
     })
   }
   socket.onclose = (event) =>
-    end(
-      closeReason(home, url, event, connId !== 0, pairing !== undefined),
-      event.code === 4000 || event.code === 4403,
+    inOrder(() =>
+      end(
+        closeReason(home, url, event, connId !== 0, pairing !== undefined),
+        event.code === 4000 || event.code === 4403,
+      ),
     )
   armDeadline()
 
@@ -486,9 +488,9 @@ export const runLink = (
         }
       },
       onTerminal,
-      (reason, final) => {
+      (reason, final, revoked) => {
         api = 0
-        if (final) return onEvent({ _tag: 'Closed', reason })
+        if (final) return onEvent({ _tag: 'Closed', reason, revoked })
         onEvent({ _tag: 'Lost', reason })
         retry = setTimeout(attempt, retryMs)
         retryMs = Math.min(retryMs * 2, maxRetryMs)

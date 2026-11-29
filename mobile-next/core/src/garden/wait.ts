@@ -91,7 +91,9 @@ export type WaitingHome = {
   readonly garden: ReadonlyArray<GardenSeed> | null
 }
 
-export const waitSections = (homes: ReadonlyArray<WaitingHome>): WaitSections => {
+export const endedWaitShownMs = 24 * 60 * 60_000
+
+export const waitSections = (homes: ReadonlyArray<WaitingHome>, now: number): WaitSections => {
   const rows = homes.flatMap((home) =>
     (home.garden ?? []).flatMap((seed): ReadonlyArray<WaitRow> =>
       seed.wait
@@ -112,7 +114,7 @@ export const waitSections = (homes: ReadonlyArray<WaitingHome>): WaitSections =>
       .filter((row) => row.wait.ended === null)
       .toSorted((a, b) => a.wait.deadline - b.wait.deadline || a.key.localeCompare(b.key)),
     ended: rows
-      .filter((row) => row.wait.ended !== null)
+      .filter((row) => row.wait.ended !== null && now - row.wait.ended.at < endedWaitShownMs)
       .toSorted((a, b) => (b.wait.ended?.at ?? 0) - (a.wait.ended?.at ?? 0) || a.key.localeCompare(b.key)),
   }
 }

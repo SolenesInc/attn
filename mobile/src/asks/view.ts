@@ -303,7 +303,7 @@ export const askScreen = <Message>(
     files: new Map(ask.files.map((file) => [file.text, file])),
     commands: {
       place: (address: string) =>
-        address ? (ask.commands.find((command) => command.text === address) ?? null) : ask.runsAt,
+        (address ? ask.commands.find((command) => command.text === address) : undefined) ?? ask.runsAt,
       copy: actions.copy,
       copied: actions.copied,
     },

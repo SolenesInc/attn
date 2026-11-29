@@ -65,6 +65,7 @@ const home = (pairing: Pairing): Home => ({
   link: 0,
   status: 'connecting',
   reason: '',
+  revoked: false,
   sessions: [],
   crewBetweenSessions: [],
   listed: false,
@@ -253,7 +254,10 @@ describe('the queue merges every pairing into one list', () => {
       s.given(paired(personal, linux))
         .subscription(link(personal), sessions(personal, [session('a', 'Land the fix', 'working')]))
         .subscription(link(linux), sessions(linux, [session('b', 'Bisect flake', 'working')]))
-        .subscription(link(personal), AppMessage.ClosedByHome({ pairingId: personal.id, reason }))
+        .subscription(
+          link(personal),
+          AppMessage.ClosedByHome({ pairingId: personal.id, reason, revoked: true }),
+        )
       expectEntries(s, [
         ['Bisect flake', 'Box · default', 'working'],
         ['Mac · personal', reason, 'not allowed'],
@@ -365,20 +369,58 @@ describe('the queue merges every pairing into one list', () => {
       }),
   )
 
-  it.effect('forgets at once a pairing its home already ended', () =>
+  it.effect('forgets at once a pairing its home already ended, but warns on a non-revoked refusal', () =>
     Effect.gen(function* () {
       const s = yield* Scene.make(AppNoDeps, {})
-      s.given({ ...paired(personal, work), screen: 'pairings' }).subscription(
-        link(personal),
-        AppMessage.ClosedByHome({
-          pairingId: personal.id,
-          reason: 'Mac no longer allows this phone; pair it again from Settings → Phones',
-        }),
-      )
+      s.given({ ...paired(personal, work), screen: 'pairings' })
+        .subscription(
+          link(personal),
+          AppMessage.ClosedByHome({
+            pairingId: personal.id,
+            reason: 'Mac no longer allows this phone; pair it again from Settings → Phones',
+            revoked: true,
+          }),
+        )
+        .subscription(
+          link(work),
+          AppMessage.ClosedByHome({
+            pairingId: work.id,
+            reason: 'Mac refused this phone: Phone access is off',
+            revoked: false,
+          }),
+        )
       press(s, Locator.inside(nth(testId('pairing-row'), 0), role('button', 'Forget')))
         .expectExact(SavePairings.make({ pairings: [work] }))
         .resolve(SavePairings, AppMessage.SucceededSavePairings())
       assert.strictEqual(s.all(testId('pairing-row')).length, 1)
+      press(s, Locator.inside(nth(testId('pairing-row'), 0), role('button', 'Forget'))).expectNone()
+      s.expect(role('alert')).toHaveText(
+        'Mac is not connected, so it cannot revoke this phone now. Its notifications keep arriving until you revoke this phone in attn → Settings → Phones on Mac.',
+      )
+      assert.strictEqual(s.all(testId('pairing-row')).length, 1)
+    }),
+  )
+
+  it.effect('clears a stale forget warning when the home reconnects or closes', () =>
+    Effect.gen(function* () {
+      const s = yield* Scene.make(AppNoDeps, {})
+      s.given({ ...paired(personal, work), screen: 'pairings' })
+        .subscription(link(personal), AppMessage.WentOffline({ pairingId: personal.id }))
+        .subscription(link(work), AppMessage.WentOffline({ pairingId: work.id }))
+      press(s, Locator.inside(nth(testId('pairing-row'), 0), role('button', 'Forget')))
+      press(s, Locator.inside(nth(testId('pairing-row'), -1), role('button', 'Forget')))
+      assert.strictEqual(s.all(role('alert')).length, 2)
+      s.subscription(link(personal), welcomed(personal, 13))
+      assert.strictEqual(s.all(role('alert')).length, 1)
+      s.subscription(
+        link(work),
+        AppMessage.ClosedByHome({
+          pairingId: work.id,
+          reason: 'Mac ended this pairing; to use it again, pair from Settings → Phones',
+          revoked: true,
+        }),
+      )
+      s.expect(role('alert')).toBeAbsent()
     }),
   )
 })
@@ -807,7 +849,7 @@ describe('pairing again', () => {
       const s = yield* Scene.make(AppNoDeps, {})
       s.given(paired(personal)).subscription(
         link(personal),
-        AppMessage.ClosedByHome({ pairingId: personal.id, reason: 'Mac ended this pairing' }),
+        AppMessage.ClosedByHome({ pairingId: personal.id, reason: 'Mac ended this pairing', revoked: true }),
       )
       const before = s.subscriptions
       const again = { ...personal, pairedAt: personal.pairedAt + 60_000 }

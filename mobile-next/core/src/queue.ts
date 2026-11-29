@@ -54,6 +54,7 @@ export const Home = Schema.Struct({
   link: Schema.Finite,
   status: LinkStatus,
   reason: Schema.String,
+  revoked: Schema.Boolean,
   sessions: Schema.Array(QueueSession),
   crewBetweenSessions: Schema.Array(CrewMemberBetweenSessions),
   listed: Schema.Boolean,

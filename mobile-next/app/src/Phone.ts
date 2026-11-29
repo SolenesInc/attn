@@ -123,6 +123,7 @@ export class Phone extends Context.Service<
                 Queue.offer(queue, {
                   _tag: 'Closed' as const,
                   reason: `attn could not read this phone’s keys: ${phoneError(error.cause).message}`,
+                  revoked: false,
                 }),
               ),
               Effect.andThen(Effect.never),

@@ -74,7 +74,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   },
   WentOffline: { pairingId: Schema.String },
   LostHome: { pairingId: Schema.String, reason: Schema.String },
-  ClosedByHome: { pairingId: Schema.String, reason: Schema.String },
+  ClosedByHome: { pairingId: Schema.String, reason: Schema.String, revoked: Schema.Boolean },
   PressedScan: {},
   ScannedCode: { code: Schema.String },
   CancelledScan: {},
@@ -218,6 +218,7 @@ const newHome = (pairing: Pairing): Home => ({
   link: 0,
   status: 'connecting',
   reason: '',
+  revoked: false,
   sessions: [],
   crewBetweenSessions: [],
   listed: false,
@@ -236,9 +237,13 @@ const withForget = (forgets: AppModel['forgets'], pairingId: string, forget: For
   return forget === null ? others : { ...others, [pairingId]: forget }
 }
 
+const withoutPrefix = <V>(record: Readonly<Record<string, V>>, prefix: string): Record<string, V> =>
+  Object.fromEntries(Object.entries(record).filter(([key]) => !key.startsWith(prefix)))
+
 const forgotten = (model: AppModel, pairingId: string) => ({
   homes: model.homes.filter((home) => home.pairing.id !== pairingId),
   forgets: withForget(model.forgets, pairingId, null),
+  crewStarts: withoutPrefix(model.crewStarts, crewRowKey(pairingId, '')),
 })
 
 const keepsNotifying = (home: Home) =>
@@ -284,7 +289,7 @@ const linkMessage = (pairingId: string, event: LinkEvent): AppMessage | null => 
     case 'Lost':
       return AppMessage.LostHome({ pairingId, reason: event.reason })
     case 'Closed':
-      return AppMessage.ClosedByHome({ pairingId, reason: event.reason })
+      return AppMessage.ClosedByHome({ pairingId, reason: event.reason, revoked: event.revoked })
     default:
       return null
   }
@@ -821,7 +826,13 @@ export const AppNoDeps = AppDef.make({
             foreground,
             homes: (homes) =>
               foreground
-                ? homes.map((home) => ({ ...home, status: 'connecting' as const, reason: '', listed: false }))
+                ? homes.map((home) => ({
+                    ...home,
+                    status: 'connecting' as const,
+                    reason: '',
+                    revoked: false,
+                    listed: false,
+                  }))
                 : homes,
           })
     },
@@ -838,9 +849,10 @@ export const AppNoDeps = AppDef.make({
         api,
         status: 'online',
         reason: '',
+        revoked: false,
         pairing: { ...home.pairing, homeName, profileName },
       }))
-      const welcomed = $.evolve({ homes })
+      const welcomed = $.evolve({ homes, forgets: (forgets) => withForget(forgets, pairingId, null) })
       return renamed ? welcomed.run(save(homes)) : welcomed
     },
     ReceivedSessions: ($, { pairingId, sessions, crewBetweenSessions = [] }) =>
@@ -850,6 +862,7 @@ export const AppNoDeps = AppDef.make({
             ...home,
             status: 'online',
             reason: '',
+            revoked: false,
             sessions,
             crewBetweenSessions,
             listed: true,
@@ -863,16 +876,24 @@ export const AppNoDeps = AppDef.make({
             ...home,
             status: 'home_offline',
             reason: `${home.pairing.homeName} is offline`,
+            revoked: false,
           })),
       }),
     LostHome: ($, { pairingId, reason }) =>
       $.evolve({
         homes: (homes) =>
-          updateHome(homes, pairingId, (home) => ({ ...home, status: 'unreachable', reason })),
+          updateHome(homes, pairingId, (home) => ({
+            ...home,
+            status: 'unreachable',
+            reason,
+            revoked: false,
+          })),
       }),
-    ClosedByHome: ($, { pairingId, reason }) =>
+    ClosedByHome: ($, { pairingId, reason, revoked }) =>
       $.evolve({
-        homes: (homes) => updateHome(homes, pairingId, (home) => ({ ...home, status: 'closed', reason })),
+        homes: (homes) =>
+          updateHome(homes, pairingId, (home) => ({ ...home, status: 'closed', reason, revoked })),
+        forgets: (forgets) => withForget(forgets, pairingId, null),
       }),
     PressedScan: ($) => $.evolve({ pairingFlow: 'scanning', pairingMessage: '' }).run(ScanCode.make()),
     ScannedCode: ($, { code }) => $.evolve({ pairingFlow: 'pairing' }).run(PairWithCode.make({ code })),
@@ -888,6 +909,7 @@ export const AppNoDeps = AppDef.make({
       const homes = [...$.model.homes.filter((home) => home.pairing.id !== pairing.id), newHome(pairing)]
       return $.evolve({
         homes,
+        forgets: (forgets) => withForget(forgets, pairing.id, null),
         pairingFlow: 'idle',
         pairingMessage: `Paired with ${pairing.homeName} · ${pairing.profileName}`,
         typedCode: '',
@@ -899,7 +921,7 @@ export const AppNoDeps = AppDef.make({
     PressedPairingsTab: ($) => $.evolve({ screen: 'pairings' }),
     PressedForget: ($, { pairingId }) => {
       const home = $.model.homes.find((candidate) => candidate.pairing.id === pairingId)
-      if (!home || home.status === 'closed') {
+      if (!home || (home.status === 'closed' && home.revoked)) {
         const fields = forgotten($.model, pairingId)
         return $.evolve(fields).run(save(fields.homes))
       }

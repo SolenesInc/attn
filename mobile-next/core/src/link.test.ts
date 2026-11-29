@@ -242,16 +242,57 @@ describe('a phone starts a crew member on its home', () => {
 })
 
 describe('a phone that forgets its pairing', () => {
-  it('hears that its home revoked it', async () => {
+  it('hears that its home revoked it even when the relay closes before the reply finishes decrypting', async () => {
     await connect()
     const reply = link.request({ cmd: 'pairing_revoke' })
     await vi.advanceTimersByTimeAsync(1)
     const asked = cloudRelay.commands.find((command) => command.cmd === 'pairing_revoke')!
 
+    const release = nobleCrypto.holdDecryption()
     cloudRelay.sockets[0]!.toPhone({ event: 'pairing_revoke_result', request_id: asked.request_id })
+    await vi.advanceTimersByTimeAsync(1)
+    cloudRelay.sockets[0]!.close(4403)
+    await vi.advanceTimersByTimeAsync(1)
+    release()
     await vi.advanceTimersByTimeAsync(1)
 
     await expect(reply).resolves.toMatchObject({ event: 'pairing_revoke_result' })
+    expect(events.at(-1)).toEqual({
+      _tag: 'Closed',
+      reason: 'Mac no longer allows this phone; pair it again from Settings → Phones',
+      revoked: true,
+    })
+  })
+})
+
+describe('a home that refuses a phone', () => {
+  it('keeps the refusal message and marks the pairing unrevoked even when the relay closes before decrypt finishes', async () => {
+    await connect()
+    const release = nobleCrypto.holdDecryption()
+    cloudRelay.sockets[0]!.toPhone({ event: 'refused', message: 'Phone access is off' })
+    await vi.advanceTimersByTimeAsync(1)
+    cloudRelay.sockets[0]!.close(4000)
+    await vi.advanceTimersByTimeAsync(1)
+    release()
+    await vi.advanceTimersByTimeAsync(1)
+
+    expect(events.at(-1)).toEqual({
+      _tag: 'Closed',
+      reason: 'Mac refused this phone: Phone access is off',
+      revoked: false,
+    })
+  })
+
+  it('marks a 4000 close without a refusal as revoked', async () => {
+    await connect()
+    cloudRelay.sockets[0]!.close(4000)
+    await vi.advanceTimersByTimeAsync(1)
+
+    expect(events.at(-1)).toEqual({
+      _tag: 'Closed',
+      reason: 'Mac ended this pairing; to use it again, pair from Settings → Phones',
+      revoked: true,
+    })
   })
 })
 
