@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: Wire test hardcodes this Mac; fails on Linux CI",
+  "at": "2026-11-29T21:52:30.740Z",
+  "fixesBug": "dace3698c56cbea99c9e765344c9a08ab8f07526"
+}
