@@ -11,9 +11,9 @@ app Firebase knows.
   `attn-push`, `attn-scanner`) and in `plugins/`.
 - Android push needs `google-services.json` in this folder, which stays out of
   git; `app.json` names it, so prebuild reads it. Victor keeps it as the
-  secret `firebase/attn-google-services-json`. `attn-push` keeps its own sealed copy of the
-  phone's Noise secret, because FCM starts its messaging service without the
-  app's JS.
+  secret `firebase/attn-google-services-json`. FCM starts the messaging service without the app's
+  JS, so `attn-push` reads the phone's Noise secret from `attn-keychain`'s
+  `device-keys` entry, which `src/Phone.ts` writes.
 - Expo's permissions manager is not set up in this app, so `attn-push` asks for
   `POST_NOTIFICATIONS` through React Native's `PermissionAwareActivity`.
 - Core declares its own `effect` and `@noble/*`. One copy must serve both, so

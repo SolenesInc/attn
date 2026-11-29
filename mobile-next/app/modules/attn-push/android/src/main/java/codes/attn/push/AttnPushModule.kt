@@ -25,10 +25,7 @@ class AttnPushModule : Module() {
 
     OnNewIntent { intent -> Tap.from(intent)?.let { sendEvent("onTap", it) } }
 
-    AsyncFunction("prepare") { noiseSecret: ByteArray ->
-      NoiseSecret.save(context, noiseSecret)
-      mapOf("platform" to "fcm")
-    }
+    AsyncFunction("target") { mapOf("platform" to "fcm") }
 
     AsyncFunction("requestPermission") { promise: Promise ->
       val permission = Manifest.permission.POST_NOTIFICATIONS

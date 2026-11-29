@@ -168,7 +168,8 @@ export class Phone extends Context.Service<
             Effect.tryPromise({
               try: async () => {
                 const push = native.push()
-                const target = await push.prepare((await phoneKeys()).noiseSecret)
+                if (push === undefined) return null
+                const target = await push.target()
                 if (!(await push.requestPermission()).granted) {
                   Queue.offerUnsafe(queue, { _tag: 'Refused', message: notificationsOff(device.os) })
                   return null
@@ -197,13 +198,14 @@ export class Phone extends Context.Service<
             Effect.try({
               try: () => {
                 const push = native.push()
+                if (push === undefined) return undefined
                 const launched = push.launchTap()
                 if (launched !== null) Queue.offerUnsafe(queue, tapOf(launched))
                 return push.addListener('onTap', (tap) => Queue.offerUnsafe(queue, tapOf(tap)))
               },
               catch: phoneError,
             }),
-            (taps) => Effect.sync(() => taps.remove()),
+            (taps) => Effect.sync(() => taps?.remove()),
           ).pipe(Effect.ignore, Effect.andThen(Effect.never)),
         ),
         registerPush: (home, token) =>

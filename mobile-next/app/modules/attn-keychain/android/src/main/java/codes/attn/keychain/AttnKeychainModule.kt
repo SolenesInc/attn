@@ -16,7 +16,7 @@ import javax.crypto.spec.GCMParameterSpec
 
 class AttnKeychainModule : Module() {
   private val files by lazy {
-    SealedFiles(appContext.reactContext ?: throw CodedException("the app has no context yet"), "attn-keychain", "codes.attn.keychain")
+    SealedFiles(appContext.reactContext ?: throw CodedException("the app has no context yet"))
   }
 
   override fun definition() = ModuleDefinition {
@@ -34,8 +34,8 @@ class AttnKeychainModule : Module() {
   }
 }
 
-class SealedFiles(context: Context, directoryName: String, private val alias: String) {
-  private val directory = File(context.noBackupFilesDir, directoryName).apply { mkdirs() }
+class SealedFiles(context: Context) {
+  private val directory = File(context.noBackupFilesDir, "attn-keychain").apply { mkdirs() }
 
   fun read(key: String): ByteArray? {
     val file = AtomicFile(File(directory, key))
@@ -75,6 +75,7 @@ class SealedFiles(context: Context, directoryName: String, private val alias: St
   }
 
   private companion object {
+    const val alias = "codes.attn.keychain"
     const val transformation = "AES/GCM/NoPadding"
     const val ivBytes = 12
   }

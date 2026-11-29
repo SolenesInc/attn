@@ -11,6 +11,8 @@ import codes.attn.crypto.Hpke
 import codes.attn.keychain.SealedFiles
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import java.security.GeneralSecurityException
+import org.json.JSONException
 import org.json.JSONObject
 
 class AttnMessagingService : FirebaseMessagingService() {
@@ -77,31 +79,18 @@ class PushNote(json: JSONObject) {
   companion object {
     private val info = "attn push v1".toByteArray()
 
-    fun open(context: Context, ciphertext: String): PushNote? {
-      val secret = NoiseSecret.read(context) ?: return null
-      val sealed = try {
-        Base64.decode(ciphertext, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
-      } catch (error: IllegalArgumentException) {
-        return null
-      }
-      val plaintext = Hpke.open(secret, info, sealed) ?: return null
-      return try {
-        PushNote(JSONObject(plaintext.toString(Charsets.UTF_8)))
-      } catch (error: org.json.JSONException) {
-        null
-      }
+    fun open(context: Context, ciphertext: String): PushNote? = try {
+      val keys = SealedFiles(context).read("device-keys")?.let { JSONObject(it.toString(Charsets.UTF_8)) }
+      keys?.let { Hpke.open(base64Url(it.getString("noise")), info, base64Url(ciphertext)) }
+        ?.let { PushNote(JSONObject(it.toString(Charsets.UTF_8))) }
+    } catch (error: GeneralSecurityException) {
+      null
+    } catch (error: JSONException) {
+      null
+    } catch (error: IllegalArgumentException) {
+      null
     }
-  }
-}
 
-internal object NoiseSecret {
-  private fun files(context: Context) = SealedFiles(context, "attn-push", "codes.attn.push")
-
-  fun save(context: Context, secret: ByteArray) = files(context).write("noise-secret", secret)
-
-  fun read(context: Context): ByteArray? = try {
-    files(context).read("noise-secret")
-  } catch (error: java.security.GeneralSecurityException) {
-    null
+    private fun base64Url(text: String) = Base64.decode(text, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
   }
 }

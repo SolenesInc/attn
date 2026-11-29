@@ -665,7 +665,6 @@ func (r *fakeCloudRelay) registerPushToken(w http.ResponseWriter, req *http.Requ
 	w.Write([]byte("{}"))
 }
 
-// pushService is the push service a token registration names, as its signature covers it: the APNs environment, or fcm.
 func pushService(platform string, environment *string, token string) (string, string) {
 	switch platform {
 	case "apns":

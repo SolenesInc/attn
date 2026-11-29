@@ -26,7 +26,7 @@ export type PushTarget =
 export type NativeTap = Readonly<Record<'home_id' | 'profile_id' | 'session_id' | 'ask_id', string>>
 
 type AttnPush = {
-  readonly prepare: (noiseSecret: Uint8Array) => Promise<PushTarget>
+  readonly target: () => Promise<PushTarget>
   readonly requestPermission: () => Promise<{ readonly granted: boolean }>
   readonly token: () => Promise<string>
   readonly launchTap: () => NativeTap | null
@@ -50,21 +50,25 @@ type ExpoGlobal = {
   ExpoModulesCore_CodedError?: typeof CodedError
 }
 
-const expoModule = <M>(name: string): M => {
+const installedModule = <M>(name: string): M | undefined => {
   const global = globalThis as ExpoGlobal
   global.ExpoModulesCore_CodedError ??= CodedError
   if (global.expo === undefined) {
     TurboModuleRegistry.get<{ installModules: () => void }>('ExpoModulesCore')?.installModules()
   }
-  const found = global.expo?.modules?.[name]
+  return global.expo?.modules?.[name] as M | undefined
+}
+
+const expoModule = <M>(name: string): M => {
+  const found = installedModule<M>(name)
   if (found === undefined) throw new Error(`this build of attn has no native module ${name}`)
-  return found as M
+  return found
 }
 
 export const crypto = (): AttnCrypto => expoModule('AttnCrypto')
 export const keychain = (): AttnKeychain => expoModule('AttnKeychain')
 export const scanner = (): AttnScanner => expoModule('AttnScanner')
-export const push = (): AttnPush => expoModule('AttnPush')
+export const push = (): AttnPush | undefined => installedModule('AttnPush')
 
 export const noiseCrypto = (native: AttnCrypto): NoiseCrypto => ({
   x25519PublicKey: async (privateKey) => native.x25519PublicKey(privateKey),
