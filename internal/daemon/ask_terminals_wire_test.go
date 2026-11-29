@@ -1,6 +1,7 @@
 package daemon_test
 
 import (
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -8,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/protocol/homegateway"
 	"github.com/victorarias/attn/internal/testworld"
@@ -275,4 +277,56 @@ func TestAnAppSwitchingBackToAProfileGetsTheShellsItsAsksHoldAfterTheProfilesArr
 		t.Fatalf("switching back to profile %s sent no arrangement answering request %s", home, id)
 	}
 	testworld.AwaitSince(app, mark+answer+1, protocol.EventTerminalBindingsUpdated, holds)
+}
+
+func TestAnAppHearsAnAskHoldAShellOnlyOnceItCanAttachTheShellsTerminal(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app, cli := w.App(), w.Client()
+	setSetting(t, app, "asks_enabled", "true")
+	asker := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
+	asked, err := cli.AskOpen(protocol.SessionID(asker), "", cacheAsk, "", w.Path("shop"))
+	if err != nil {
+		t.Fatalf("ask: %v", err)
+	}
+	cwd := w.Path("shell")
+	if err := os.MkdirAll(cwd, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	heldBy := func(bindings []protocol.TerminalBinding, shell protocol.SessionID) []protocol.TerminalID {
+		var held []protocol.TerminalID
+		for _, b := range bindings {
+			if b.SessionID == shell && protocol.Deref(b.AskID) == asked.ID {
+				held = append(held, b.TerminalID)
+			}
+		}
+		return held
+	}
+	attaches := func(p *testworld.Peer, shell protocol.SessionID, terminal protocol.TerminalID) {
+		t.Helper()
+		result := testworld.Request(p, protocol.AttachSessionMessage{Cmd: protocol.CmdAttachSession, ID: terminal},
+			protocol.EventAttachResult, func(r protocol.AttachResultMessage) bool { return r.ID == terminal })
+		if !result.Success {
+			t.Fatalf("ask %s holds terminal %s of shell %s, and attaching it was refused: %s", asked.ID, terminal, shell, protocol.Deref(result.Error))
+		}
+	}
+
+	starting := w.PauseAt(pausepoint.TerminalStarting)
+	shell := protocol.SessionID(uuid.NewString())
+	app.Send(protocol.SpawnSessionMessage{
+		Cmd: protocol.CmdSpawnSession, ID: shell, Agent: protocol.AgentShellValue, Cwd: cwd,
+		ProfileID: app.SelectedProfile(), Placement: &protocol.SessionPlacement{AskID: protocol.Ptr(asked.ID)}, Cols: 80, Rows: 24,
+	})
+	starting.Await()
+	connecting := w.App()
+	for _, terminal := range heldBy(connecting.Initial.TerminalBindings, shell) {
+		attaches(connecting, shell, terminal)
+	}
+	t.Log("(1) while the shell's terminal has yet to start, an app that connects hears of no terminal of it that it cannot attach")
+
+	starting.Release()
+	bound := testworld.Await(app, protocol.EventTerminalBindingsUpdated, func(m protocol.TerminalBindingsUpdatedMessage) bool {
+		return len(heldBy(m.TerminalBindings, shell)) > 0
+	})
+	attaches(connecting, shell, heldBy(bound.TerminalBindings, shell)[0])
+	t.Log("(2) once the app hears the ask hold the shell, it attaches the shell's terminal")
 }
