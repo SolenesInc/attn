@@ -1,0 +1,1 @@
+Fixed the flaky TestARunThatPrintsWhatItPrintedLastTimeSendsTheTileNothing. It counted a re-send of the first run's identical tile, which can arrive late because a tile read takes its version before the run's values. The test now lets the first run settle before it counts. No product change.
