@@ -1,5 +1,5 @@
 import { registerPlugin } from '@capacitor/core'
-import { fromBase64, toBase64 } from './bytes'
+import { fromBase64, toBase64 } from 'attn-phone-core/bytes'
 
 type AppleCryptoPlugin = {
   x25519PublicKey(options: { privateKey: string }): Promise<{ value: string }>

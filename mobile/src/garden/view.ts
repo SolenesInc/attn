@@ -1,8 +1,8 @@
 import type { Html, HtmlBuilder } from 'foldkit/html'
-import { verbsFor } from './verbs'
+import { verbsFor } from 'attn-phone-core/garden/verbs'
 import { renderMarkdown, type MarkdownContext } from '../asks/markdown'
-import type { Pairing } from '../pairing'
-import type { LinkStatus } from '../queue'
+import type { Pairing } from 'attn-phone-core/pairing'
+import type { LinkStatus } from 'attn-phone-core/queue'
 import {
   gardenSections,
   verbSpecs,
@@ -10,7 +10,7 @@ import {
   type PlotProgress,
   type SeedDetail,
   type Verb,
-} from './seed'
+} from 'attn-phone-core/garden/seed'
 
 export type GardenHome = {
   readonly pairing: Pairing

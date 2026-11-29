@@ -1,6 +1,6 @@
 import { CapacitorHttp, registerPlugin } from '@capacitor/core'
 import { ed25519 } from '@noble/curves/ed25519.js'
-import { toBase64Url } from './bytes'
+import { toBase64Url } from 'attn-phone-core/bytes'
 import { phoneKeys } from './phoneKeys'
 
 export type ApnsEnvironment = 'sandbox' | 'production'

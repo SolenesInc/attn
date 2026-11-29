@@ -13,8 +13,8 @@ import {
   view,
   type Model,
 } from '../main'
-import type { Pairing } from '../pairing'
-import type { Part, PhoneAsk, Question } from './ask'
+import type { Pairing } from 'attn-phone-core/pairing'
+import type { Part, PhoneAsk, Question } from 'attn-phone-core/asks/ask'
 
 const personal: Pairing = {
   id: 'mac/p-personal',

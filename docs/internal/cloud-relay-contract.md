@@ -6,7 +6,7 @@ A Cloud Relay connects a phone to the attn daemon on a person's computer. The da
 
 Each home has one Cloud Relay, named by its `home_id`. Every socket of that home, and of its devices, ends in that Cloud Relay.
 
-attn owns this contract, because attn's clients are what it binds: the daemon's cloud link (`internal/cloudlink`) and the phone app (`mobile/`). Any server that behaves as this document says is a Cloud Relay.
+attn owns this contract, because attn's clients are what it binds: the daemon's cloud link (`internal/cloudlink`) and the phone's link (`mobile-next/core/src/link.ts`, which the phone app in `mobile/` runs). Any server that behaves as this document says is a Cloud Relay.
 
 To check a Cloud Relay, run the conformance suite against a fresh Cloud Relay of your own, because each run uses up the day's new homes:
 

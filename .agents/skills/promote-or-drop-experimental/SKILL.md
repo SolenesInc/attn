@@ -104,7 +104,7 @@ assumes off.
 | CLI | `attn settings`, including `list --features`, and any command that refuses while the feature is off |
 | Agent guidance | `FlagField` in `internal/prompts/session.go`, content under `internal/prompts/content`, and scenarios in `internal/prompts/scenarios`; then `make generate-prompts` |
 | Outposts | Home settings copy to outposts, so check for code that reads the copy or a remote that sets it |
-| Phone | `mobile/`, and the daemon's phone gateway |
+| Phone | `mobile/`, `mobile-next/core`, and the daemon's phone gateway |
 | User docs | `docs/guide/README.md`, whose rows say "Experimental:", `docs/guide/reference/`, and `website/src/content/features/` |
 | Maintainer docs | `docs/internal/`, and `.agents/skills/drive-attn/features/`, both the feature's file and its entry in `README.md` |
 | Tests | Go wire and stack tests, the app's wire tests including `native/crates/attn-app/tests/wire/settings.rs`, and `app/scripts/real-app-harness` scenarios and `scenarioCatalog.mjs`, and `app/scripts/onboarding-rehearsal` |

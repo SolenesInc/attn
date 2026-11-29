@@ -1,0 +1,38 @@
+{
+  "name": "attn-phone-core",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "verify:ghostty-vt": "bash ../../scripts/ensure-ghostty-vt-wasm.sh vendor/ghostty-vt/ghostty-vt.wasm",
+    "fmt": "prettier --write .",
+    "fmt:check": "prettier --check .",
+    "lint": "oxlint --deny-warnings --ignore-pattern src/homeGateway/generated.ts src",
+    "typecheck": "effect-tsgo tsc --noEmit -p tsconfig.json",
+    "test": "pnpm run verify:ghostty-vt && vitest run",
+    "check": "pnpm run fmt:check && pnpm run lint && pnpm run typecheck && pnpm run test"
+  },
+  "dependencies": {
+    "@noble/curves": "2.4.0",
+    "@noble/hashes": "2.4.0",
+    "decode-named-character-reference": "1.3.0",
+    "effect": "4.1.2",
+    "mdast-util-from-markdown": "2.0.2",
+    "mdast-util-gfm": "3.1.0",
+    "micromark-extension-gfm": "3.0.0"
+  },
+  "devDependencies": {
+    "@effect/tsgo": "0.63.0",
+    "@noble/ciphers": "2.4.0",
+    "@types/mdast": "4.0.4",
+    "@types/node": "^26.6.6",
+    "happy-dom": "21.0.4",
+    "oxlint": "1.90.0",
+    "prettier": "3.9.10",
+    "typescript": "7.0.2",
+    "vite": "8.3.5",
+    "vitest": "4.1.12"
+  }
+}

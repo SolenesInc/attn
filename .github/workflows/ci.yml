@@ -471,6 +471,12 @@ jobs:
         with:
           version: 9
 
+      - name: Install the core's dependencies
+        run: pnpm --dir ../mobile-next/core install --frozen-lockfile
+
+      - name: Format, lint, type check and test the core
+        run: pnpm --dir ../mobile-next/core run check
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 

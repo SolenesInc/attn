@@ -35,7 +35,7 @@ var leakOneParts = []string{"Keeper", "SpareStarter", "Targets", "ScreenReader",
 
 var sharedParts = []string{"OneShot", "Trust", "CallerResolver", "Transcript", "FolderTrustReader"}
 
-var appRoots = []string{"pty-host", "native", "cli", "mobile"}
+var appRoots = []string{"pty-host", "native", "cli", "mobile", "mobile-next"}
 
 var appSkippedDirs = map[string]bool{"node_modules": true, "target": true, "dist": true, "build": true, ".git": true, "Pods": true, "DerivedData": true}
 
@@ -55,7 +55,7 @@ func (f finding) String() string {
 }
 
 func main() {
-	appsOnly := flag.Bool("apps", false, "check only pty-host/, native/, cli/ and mobile/")
+	appsOnly := flag.Bool("apps", false, "check only pty-host/, native/, cli/, mobile/ and mobile-next/")
 	list := flag.Bool("list", false, "print every finding outside the allow-list, listed or not")
 	update := flag.Bool("update", false, "remove the listed violations that are gone; never adds one")
 	flag.Parse()

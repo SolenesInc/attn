@@ -4,6 +4,7 @@ import { toBase64Url } from '../bytes'
 import type { PhoneKeys } from '../phoneKeys'
 import { runLink, type Link } from '../link'
 import { FakeCloudRelay, socketsOf } from '../test/fakeCloudRelay'
+import * as nobleCrypto from '../test/nobleCrypto'
 import { ImageRefused, chunkWindow, fetchAskImage } from './images'
 
 let cloudRelay: FakeCloudRelay
@@ -20,6 +21,7 @@ const keys: PhoneKeys = {
 
 const connect = async () => {
   link = runLink(
+    nobleCrypto,
     {
       cloud: 'https://cloud.example',
       homeId: 'home',

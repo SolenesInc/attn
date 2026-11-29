@@ -4,11 +4,12 @@ import { ed25519, x25519 } from '@noble/curves/ed25519.js'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { toBase64Url } from './bytes'
-import { relayToken, type PhoneKeys } from './phoneKeys'
-import { pairWithHome, runLink, type LinkEvent } from './link'
+import { toBase64Url } from 'attn-phone-core/bytes'
+import { relayToken, type PhoneKeys } from 'attn-phone-core/phoneKeys'
+import { pairWithHome, runLink, type LinkEvent } from 'attn-phone-core/link'
 import { pushTokenMessage, registerForPush } from './push'
-import { FakeCloudRelay, FakeSocket, frame } from './test/fakeCloudRelay'
+import { FakeCloudRelay, FakeSocket, frame } from 'attn-phone-core/test/fakeCloudRelay'
+import * as nobleCrypto from 'attn-phone-core/test/nobleCrypto'
 
 vi.mock('@capacitor/core', async (actual) => ({
   ...(await actual<typeof import('@capacitor/core')>()),
@@ -69,6 +70,7 @@ describe('the phone speaks the Cloud Relay contract vectors', () => {
     vi.stubGlobal('WebSocket', ScriptedSocket)
     events.length = 0
     closeLink = runLink(
+      nobleCrypto,
       {
         cloud: 'https://cloud.example',
         homeId: vectors.home_id,
@@ -149,7 +151,7 @@ describe('the phone pairs with the relay token the contract specifies', () => {
   })
 
   it('sends the token after the signature only while pairing', async () => {
-    const paired = pairWithHome(home, keys, pairing)
+    const paired = pairWithHome(nobleCrypto, home, keys, pairing)
     paired.catch(() => {})
     ScriptedSocket.latest.onmessage?.({ data: wire('challenge') })
     await vi.advanceTimersByTimeAsync(1)
@@ -159,7 +161,7 @@ describe('the phone pairs with the relay token the contract specifies', () => {
   })
 
   it('tells the person to show a new code when the Cloud Relay refuses it', async () => {
-    const paired = pairWithHome(home, keys, pairing)
+    const paired = pairWithHome(nobleCrypto, home, keys, pairing)
     ScriptedSocket.latest.onclose?.({ code: 4403 })
     await expect(paired).rejects.toThrow(
       'this pairing code no longer works; show a new one in Settings → Phones on Mac',

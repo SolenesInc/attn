@@ -16,7 +16,7 @@ not edit.
 ## Run the lint
 
 1. Run `make lint-harness`. It checks Go code and `pty-host/`, `native/`,
-   `cli/`, and `mobile/`.
+   `cli/`, `mobile/`, and `mobile-next/`.
 2. Report each failure as a finding. Never add a line to
    `scripts/harnesslint/allow.txt` or `scripts/harnesslint/violations.txt` to
    pass the lint: the allow list needs the user's approval, and the violation

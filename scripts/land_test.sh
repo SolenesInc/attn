@@ -325,6 +325,11 @@ printf 'export {};\n' >mobile/src/example.ts
 gate 'Mobile change'
 expect_checks 'lint-harness-apps check-mobile' sync
 
+mkdir -p mobile-next/core/src
+printf 'export {};\n' >mobile-next/core/src/example.ts
+gate 'Phone core change'
+expect_checks 'lint-harness-apps check-mobile' sync
+
 mkdir -p pty-host/src
 printf '\n' >pty-host/src/example.rs
 gate 'PTY host change'

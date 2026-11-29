@@ -1,5 +1,5 @@
 import type { Html, HtmlBuilder } from 'foldkit/html'
-import type { Pairing } from '../pairing'
+import type { Pairing } from 'attn-phone-core/pairing'
 import {
   answersInOneTap,
   askFrom,
@@ -11,10 +11,11 @@ import {
   type PhoneAsk,
   type RepliedAnswer,
   type Question,
-} from './ask'
-import { plainInline, renderInline, renderMarkdown, type MarkdownContext } from './markdown'
-import { createSeedMentionIndex } from './seedMentions'
-import type { HomeGatewaySeedMention } from '../homeGateway/generated'
+} from 'attn-phone-core/asks/ask'
+import { plainInline } from 'attn-phone-core/asks/markdown'
+import { renderInline, renderMarkdown, type MarkdownContext } from './markdown'
+import { createSeedMentionIndex } from 'attn-phone-core/asks/seedMentions'
+import type { HomeGatewaySeedMention } from 'attn-phone-core/homeGateway/generated'
 
 export type AskRow = {
   readonly key: string

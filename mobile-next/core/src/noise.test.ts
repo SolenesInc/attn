@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { hexToBytes, bytesToHex } from '@noble/hashes/utils.js'
 import { describe, expect, it } from 'vitest'
 import { HandshakeKind, startHandshake } from './noise'
+import * as nobleCrypto from './test/nobleCrypto'
 
 type Vector = {
   name: string
@@ -21,7 +22,7 @@ type Vector = {
 }
 
 const vectors: Array<Vector> = JSON.parse(
-  readFileSync(new URL('../../internal/cloudlink/testdata/noise_vectors.json', import.meta.url), 'utf8'),
+  readFileSync(new URL('../../../internal/cloudlink/testdata/noise_vectors.json', import.meta.url), 'utf8'),
 )
 const text = new TextEncoder()
 
@@ -29,6 +30,7 @@ describe('the Noise initiator speaks the home responder vectors', () => {
   it.each(vectors.map((vector) => [vector.name, vector] as const))('%s', async (_, vector) => {
     const kind = vector.kind === 2 ? HandshakeKind.pair : HandshakeKind.paired
     const { firstFrame, finish } = await startHandshake(
+      nobleCrypto,
       {
         kind,
         staticPrivate: hexToBytes(vector.device_static_private),
@@ -53,6 +55,7 @@ describe('the Noise initiator speaks the home responder vectors', () => {
   it('refuses a home reply forged without the pairing secret', async () => {
     const vector = vectors.find((each) => each.kind === 2)!
     const { finish } = await startHandshake(
+      nobleCrypto,
       {
         kind: HandshakeKind.pair,
         staticPrivate: hexToBytes(vector.device_static_private),

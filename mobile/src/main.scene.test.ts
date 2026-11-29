@@ -16,11 +16,11 @@ import {
   view,
   type Model,
 } from './main'
-import type { Pairing } from './pairing'
+import type { Pairing } from 'attn-phone-core/pairing'
 import { notificationsOff } from './push'
-import type { QueueSession } from './queue'
-import type { GardenSeed } from './garden/seed'
-import type { SeedWait } from './garden/wait'
+import type { QueueSession } from 'attn-phone-core/queue'
+import type { GardenSeed } from 'attn-phone-core/garden/seed'
+import type { SeedWait } from 'attn-phone-core/garden/wait'
 
 const personal: Pairing = {
   id: 'mac/p-personal',

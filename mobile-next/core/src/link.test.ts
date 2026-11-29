@@ -11,7 +11,7 @@ import {
   type LinkEvent,
 } from './link'
 import { FakeCloudRelay, socketsOf } from './test/fakeCloudRelay'
-import { holdDecryption } from './test/nobleCrypto'
+import * as nobleCrypto from './test/nobleCrypto'
 
 let cloudRelay: FakeCloudRelay
 let events: Array<LinkEvent>
@@ -29,6 +29,7 @@ const keys: PhoneKeys = {
 
 const connect = async () => {
   link = runLink(
+    nobleCrypto,
     {
       cloud: 'https://cloud.example',
       homeId: 'home',
@@ -103,7 +104,7 @@ describe('a phone that closes its link', () => {
   it('reports nothing the home sent once it has closed, even when that message was still being decrypted', async () => {
     await connect()
     expect(tags()).toEqual(['Welcomed', 'Sessions'])
-    const release = holdDecryption()
+    const release = nobleCrypto.holdDecryption()
     cloudRelay.sessions(cloudRelay.sockets[0]!, [])
     await vi.advanceTimersByTimeAsync(1)
 

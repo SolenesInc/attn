@@ -19,35 +19,41 @@ import {
   emptyDraft,
   fromHomeGatewayAsk,
   type Answer,
-} from './asks/ask'
-import { ImageRefused, fetchAskImage } from './asks/images'
-import { keepParsed, visualsOf, type DiagramView, type ImageView } from './asks/markdown'
+} from 'attn-phone-core/asks/ask'
+import { ImageRefused, fetchAskImage } from 'attn-phone-core/asks/images'
+import { keepParsed, visualsOf, type DiagramView, type ImageView } from 'attn-phone-core/asks/markdown'
 import { askRow, askScreen, type AskActions, type AskRow } from './asks/view'
 import { attachZoom } from './asks/zoom'
-import { fromBase64Url } from './bytes'
-import { GardenSeed, SeedDetail, Verb, fromHomeGatewayDetail, fromHomeGatewaySeed } from './garden/seed'
-import { gardenScreen, seedScreen, type GardenActions } from './garden/view'
+import { fromBase64Url } from 'attn-phone-core/bytes'
 import {
-  WaitAction,
-  WaitRequest,
-  endedWaitRow,
-  openWaitRow,
-  waitKey,
-  waitSections,
-  type WaitActions,
-} from './garden/wait'
+  GardenSeed,
+  SeedDetail,
+  Verb,
+  fromHomeGatewayDetail,
+  fromHomeGatewaySeed,
+} from 'attn-phone-core/garden/seed'
+import { gardenScreen, seedScreen, type GardenActions } from './garden/view'
+import { WaitAction, WaitRequest, waitKey, waitSections } from 'attn-phone-core/garden/wait'
+import { endedWaitRow, openWaitRow, type WaitActions } from './garden/wait'
+import * as appleCrypto from './appleCrypto'
 import { phoneKeys } from './phoneKeys'
-import { homeGardenApi, homeTerminalApi, pairWithHome, runLink, type Link, type LinkEvent } from './link'
+import {
+  homeGardenApi,
+  homeTerminalApi,
+  pairWithHome,
+  runLink,
+  type Link,
+  type LinkEvent,
+} from 'attn-phone-core/link'
 import {
   LinkTarget,
   Pairing,
   linkTarget,
-  loadPairings,
   pairingFromCode,
   pairingId,
   readPairingCode,
-  savePairings,
-} from './pairing'
+} from 'attn-phone-core/pairing'
+import { loadPairings, savePairings } from './pairing'
 import { readPushTap, registerForPush, watchPushTokens } from './push'
 import {
   Home,
@@ -63,8 +69,13 @@ import {
   type HomeRow,
   type SessionLaunch,
   type SessionRow,
-} from './queue'
-import { activeTerminal, mountTerminal, terminalKeys, type TerminalKey } from './terminal/terminal'
+} from 'attn-phone-core/queue'
+import {
+  activeTerminal,
+  mountTerminal,
+  terminalKeys,
+  type TerminalKey,
+} from 'attn-phone-core/terminal/terminal'
 
 // MODEL
 
@@ -328,6 +339,7 @@ const PairWithCode = Command.define('PairWithCode', {
       const pairingCode = readPairingCode(code)
       const keys = await phoneKeys()
       const welcome = await pairWithHome(
+        appleCrypto,
         {
           cloud: pairingCode.cloud,
           homeId: pairingCode.home_id,
@@ -1437,7 +1449,7 @@ const linkStream = (pairing: LinkTarget) =>
     Effect.acquireRelease(
       Effect.promise(async () => {
         const keys = await phoneKeys()
-        const link = runLink(pairing, keys, (event) =>
+        const link = runLink(appleCrypto, pairing, keys, (event) =>
           Queue.offerUnsafe(queue, linkMessage(pairing.id, event)),
         )
         liveLinks.set(pairing.id, link)

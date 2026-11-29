@@ -1,8 +1,8 @@
 import { Scene } from 'foldkit'
 import { describe, expect, it } from 'vitest'
 import { AddNote, GetSeed, Message, MoveSeed, update, view, type Model } from '../main'
-import type { Pairing } from '../pairing'
-import type { GardenSeed, SeedDetail } from './seed'
+import type { Pairing } from 'attn-phone-core/pairing'
+import type { GardenSeed, SeedDetail } from 'attn-phone-core/garden/seed'
 
 const personal: Pairing = {
   id: 'mac/p-personal',

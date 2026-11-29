@@ -10,7 +10,7 @@ import type {
 import { HOME_GATEWAY_API_VERSION } from './homeGateway/version'
 import { fromBase64, fromBase64Url, toBase64Url } from './bytes'
 import { relayToken, signChallenge, type PhoneKeys } from './phoneKeys'
-import { HandshakeKind, startHandshake, type Transport } from './noise'
+import { HandshakeKind, startHandshake, type NoiseCrypto, type Transport } from './noise'
 
 export const connectTimeoutMs = 10_000
 export const pingIntervalMs = 15_000
@@ -154,6 +154,7 @@ const closeReason = (
 }
 
 const openSocket = (
+  noiseCrypto: NoiseCrypto,
   home: Home,
   keys: PhoneKeys,
   pairing: Pairing | undefined,
@@ -243,6 +244,7 @@ const openSocket = (
       ? { pairing_id: pairing.pairingId, device_name: keys.name }
       : { profile_id: home.profileId }
     const started = await startHandshake(
+      noiseCrypto,
       {
         kind: pairing ? HandshakeKind.pair : HandshakeKind.paired,
         staticPrivate: keys.noiseSecret,
@@ -417,7 +419,12 @@ type Attached = { request: TerminalRequest; readonly sink: TerminalSink }
 const olderHome = (homeName: string) =>
   `attn on ${homeName} is too old to open terminals from a phone; update it to the latest attn`
 
-export const runLink = (home: Home, keys: PhoneKeys, onEvent: (event: LinkEvent) => void): Link => {
+export const runLink = (
+  noiseCrypto: NoiseCrypto,
+  home: Home,
+  keys: PhoneKeys,
+  onEvent: (event: LinkEvent) => void,
+): Link => {
   let retryMs = firstRetryMs
   let retry: ReturnType<typeof setTimeout> | undefined
   let socket: Socket | undefined
@@ -455,6 +462,7 @@ export const runLink = (home: Home, keys: PhoneKeys, onEvent: (event: LinkEvent)
 
   const attempt = () => {
     socket = openSocket(
+      noiseCrypto,
       home,
       keys,
       undefined,
@@ -513,12 +521,14 @@ export const runLink = (home: Home, keys: PhoneKeys, onEvent: (event: LinkEvent)
 }
 
 export const pairWithHome = (
+  noiseCrypto: NoiseCrypto,
   home: Home,
   keys: PhoneKeys,
   pairing: Pairing,
 ): Promise<{ homeName: string; profileName: string }> =>
   new Promise((resolve, reject) => {
     const { close } = openSocket(
+      noiseCrypto,
       home,
       keys,
       pairing,

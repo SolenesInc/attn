@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'mobile/**'
+      - 'mobile-next/core/**'
       - 'internal/protocol/schema/home_gateway.tsp'
       - 'ghostty-vt.pin'
       - 'ghostty-vt-wasm.lock'
