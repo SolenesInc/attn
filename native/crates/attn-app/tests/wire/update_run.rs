@@ -384,10 +384,7 @@ fn tab_reaches_the_buttons_of_a_failed_run() {
 
 #[test]
 fn the_palette_updates_attn_where_the_daemon_can_update_it_and_says_why_it_was_refused() {
-    let updatable = [
-        ("self_update_enabled", "true"),
-        ("update_install_kind", "release_app"),
-    ];
+    let updatable = [("update_install_kind", "release_app")];
     let mut world = start(&updatable, None);
     world.daemon.on("start_update", |_| {
         message(StartUpdateResultMessage {
@@ -410,20 +407,9 @@ fn the_palette_updates_attn_where_the_daemon_can_update_it_and_says_why_it_was_r
         Some("attn is already up to date")
     );
 
-    for settings in [
-        [
-            ("self_update_enabled", "false"),
-            ("update_install_kind", "release_app"),
-        ],
-        [
-            ("self_update_enabled", "true"),
-            ("update_install_kind", "outpost"),
-        ],
-    ] {
-        let mut world = start(&settings, None);
-        open_palette_on(&mut world, "update attn");
-        assert!(!has(&world, "palette.row.command:update-attn"));
-    }
+    let mut world = start(&[("update_install_kind", "outpost")], None);
+    open_palette_on(&mut world, "update attn");
+    assert!(!has(&world, "palette.row.command:update-attn"));
 }
 
 fn open_palette_on(world: &mut World, query: &str) {

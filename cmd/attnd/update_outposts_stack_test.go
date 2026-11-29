@@ -12,7 +12,6 @@ import (
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -38,10 +37,8 @@ func addOutpostToInstall(t *testing.T, install *outpostedInstall, beforeUpdate f
 	install.ssh.Route(outpostedDestination, install.remote)
 	install.stack.InstallsOnOutposts(old, "")
 	install.stack.Start()
-	for _, key := range []string{setting.SelfUpdateEnabled.Key, "outposts_enabled"} {
-		if result := install.stack.Attn("settings", "set", key, "true"); result.Code != 0 {
-			t.Fatalf("turn on %s: %+v", key, result)
-		}
+	if result := install.stack.Attn("settings", "set", "outposts_enabled", "true"); result.Code != 0 {
+		t.Fatalf("turn on outposts_enabled: %+v", result)
 	}
 	app := install.stack.App()
 	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: outpostedDestination})

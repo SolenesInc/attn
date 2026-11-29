@@ -52,11 +52,10 @@ func (s Stage) String() string {
 type Group string
 
 const (
-	Agents       Group = "Agents"
-	Interface    Group = "Interface"
-	Connections  Group = "Connections"
-	Data         Group = "Data"
-	UnderTheHood Group = "Under the hood"
+	Agents      Group = "Agents"
+	Interface   Group = "Interface"
+	Connections Group = "Connections"
+	Data        Group = "Data"
 )
 
 type Applies string

@@ -50,16 +50,11 @@ func newAppMachineWorld(t *testing.T, build string, arm ...func(*appMachineWorld
 	w.ssh.Route("home", w.home)
 	w.homeApp = enableOutposts(t, w.home)
 	for _, s := range []*testworld.Stack{w.home, w.laptop} {
-		for _, key := range []string{"remote_home_enabled", "self_update_enabled"} {
-			requireStdout(t, s.Attn("settings", "set", key, "true"), "true")
-		}
+		requireStdout(t, s.Attn("settings", "set", "remote_home_enabled", "true"), "true")
 	}
 	w.name = "laptop"
 	mark := w.homeApp.EventCount()
 	requireStdout(t, w.laptop.Attn("enrollment", "join", "--name", w.name, "home"), "dial:       home (bridged)")
-	if machine := w.laptop.MachineApp(); machine.Initial.Settings["self_update_enabled"] != "true" {
-		testworld.Await(machine, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool { return m.Settings["self_update_enabled"] == "true" })
-	}
 	w.row = outpostStateSince(w.homeApp, w.name, protocol.OutpostStateConnected, mark)
 	t.Cleanup(func() {
 		if t.Failed() {
@@ -328,9 +323,7 @@ func TestAnAppMachineWhoseBuildDidNotChangeStartsNoUpdateOfAHomeAhead(t *testing
 			w.ssh.Use(second.World)
 			secondFinished := second.PassesOf(pausepoint.UpdateRunFinished)
 			second.Start()
-			for _, key := range []string{"remote_home_enabled", "self_update_enabled"} {
-				requireStdout(t, second.Attn("settings", "set", key, "true"), "true")
-			}
+			requireStdout(t, second.Attn("settings", "set", "remote_home_enabled", "true"), "true")
 			requireStdout(t, second.Attn("enrollment", "join", "--name", "second", "home"), "dial:       home (bridged)")
 
 			next := tc.next(t)
@@ -818,9 +811,6 @@ func TestUpdateStatusListsTheHomesPlatformThenEachSSHOutpostItProbed(t *testing.
 func TestStageFleetOpensOneRunForEachBuildTheHomeWillRestartOn(t *testing.T) {
 	home := testworld.NewStack(t)
 	home.Start()
-	if set := home.Attn("settings", "set", "self_update_enabled", "true"); set.Code != 0 {
-		t.Fatalf("turn on self-update: %+v", set)
-	}
 	printed := home.Attn("--build-info-json")
 	var info struct {
 		Version     string `json:"version"`

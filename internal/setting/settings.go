@@ -67,15 +67,6 @@ var (
 		Since:   "2026-10-24",
 		Search:  "telemetry vents record",
 	})
-	SelfUpdateEnabled = feature("self_update_enabled", "Let attn report and manage its own updates: true or false. Experimental; off by default.", Info{
-		Name:    "Self-update",
-		Summary: "See how attn was installed and whether an update is available.",
-		Group:   UnderTheHood,
-		Applies: Now,
-		Stage:   Experimental,
-		Since:   "2026-11-08",
-		Search:  "update upgrade version release install",
-	})
 	CodeReviewEnabled = feature("code_review_enabled", "Let agents present a change for review as a review document: true or false. Experimental; off by default.", Info{
 		Name:    "Code review",
 		Summary: "Agents present a change as a review document that resolves against its repository.",

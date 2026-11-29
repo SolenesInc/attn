@@ -9,7 +9,6 @@ use attn_testkit::{Daemon, Target, World, message};
 use super::{accepting, click, named, open};
 
 const RELEASE_APP: &[(&str, &str)] = &[
-    ("self_update_enabled", "true"),
     ("update_install_kind", "release_app"),
     ("update_current_version", "0.13.0"),
     ("update_current_commit", "abcdef1234567"),
@@ -56,7 +55,6 @@ fn shows_the_daemon_reported_install_build_and_available_release() {
 #[test]
 fn shows_why_availability_is_unknown_after_a_failed_check() {
     let (daemon, _) = accepting(&[
-        ("self_update_enabled", "true"),
         ("update_install_kind", "release_binary"),
         ("update_current_version", "0.13.0"),
         ("update_current_commit", "abcdef1"),
@@ -138,7 +136,6 @@ fn a_refused_start_says_why_until_the_next_press() {
 #[test]
 fn an_install_attn_cannot_update_offers_no_update() {
     let (daemon, _) = accepting(&[
-        ("self_update_enabled", "true"),
         ("update_install_kind", "outpost"),
         ("update_current_version", "0.13.0"),
         ("update_current_commit", "abcdef1"),
@@ -166,7 +163,6 @@ fn an_app_machine_lists_its_home_and_itself_with_why_and_the_one_action() {
         action: action.map(Into::into),
     };
     let (daemon, _) = accepting(&[
-        ("self_update_enabled", "true"),
         ("update_install_kind", "outpost"),
         ("update_current_version", "0.16.1"),
     ]);
@@ -258,7 +254,6 @@ fn an_app_machine_lists_its_home_and_itself_with_why_and_the_one_action() {
 #[test]
 fn the_app_on_the_machine_that_started_the_run_calls_its_row_this_mac() {
     let (daemon, _) = accepting(&[
-        ("self_update_enabled", "true"),
         ("update_install_kind", "outpost"),
         ("update_current_version", "0.16.1"),
     ]);
@@ -296,7 +291,6 @@ fn the_app_on_the_machine_that_started_the_run_calls_its_row_this_mac() {
 #[test]
 fn update_on_this_macs_row_names_the_home_it_updates() {
     let (daemon, _) = accepting(&[
-        ("self_update_enabled", "true"),
         ("update_install_kind", "outpost"),
         ("update_current_version", "0.16.1"),
     ]);

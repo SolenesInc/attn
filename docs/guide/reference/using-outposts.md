@@ -61,8 +61,7 @@ often asleep, can join the home by dialing it. Turn on the experimental setting
 1. Install attn on the machine yourself. The home never installs or updates it.
    The home's `attn` must be in its install folder or on the `PATH` of a
    non-interactive ssh login.
-   To have the machine update the home to each build you install on it, also
-   turn on `self_update_enabled` at the home; see
+   Each build you install on the machine also updates the home; see
    [Update the home from the machine that dials it](#update-the-home-from-the-machine-that-dials-it).
 2. Run `ssh <home-destination>` once and answer any prompts.
 3. On the machine, run `attn enrollment join <home-destination>`. It waits for
@@ -129,10 +128,9 @@ no **Re-pair**, and **Update** and **Connect in a terminal** refuse and say so.
 
 ## Update the home from the machine that dials it
 
-With the experimental setting `self_update_enabled` on, which the home decides
-like every feature switch, installing a new build on the machine that dials the
-home updates the home and the home's outposts to that build. `make` and
-`make install` on the machine do it in this order:
+Installing a new build on the machine that dials the home updates the home and
+the home's outposts to that build. `make` and `make install` on the machine do
+it in this order:
 
 1. The machine sends the home's Linux `attn` and `attn-pty-host` over ssh,
    with the binaries for each platform the home's outposts run, and asks the
@@ -142,8 +140,8 @@ home updates the home and the home's outposts to that build. `make` and
 3. The machine installs the build and restarts. At the machine's next dial the
    home restarts on the build and switches its outposts, one attempt each.
 
-Running shells keep their processes. With `self_update_enabled` off or no
-daemon running, `make install` installs the build on the machine alone.
+Running shells keep their processes. With no daemon running, `make install`
+installs the build on the machine alone.
 
 When ssh can't reach the home, the machine installs the build alone and the
 home's row says unreachable. The machine then updates the home and its
@@ -255,16 +253,16 @@ Keep the data folders, because they hold the pairing identities and work. To ret
 
 ### Update the outposts with make
 
-With `self_update_enabled` on, `make` and `make install` on the home update
-its outposts with it. While `make` builds the app, it also builds the Linux
-binaries for each platform an outpost reported since the home last started,
-and prints where each build's log is. Then the home takes the build the way
-**Update attn** does: it stages the build on every reachable outpost at once
-while the home keeps running, restarts on the new build, and switches each
-outpost. An outpost that can't be reached is skipped and keeps its build until
-you choose **Update**. An outpost is offline only while the home restarts, a
-few seconds. `make` prints each outpost's row as it changes, the same rows
-**Settings → Updates** shows, and ends when the run does.
+`make` and `make install` on the home update its outposts with it. While
+`make` builds the app, it also builds the Linux binaries for each platform an
+outpost reported since the home last started, and prints where each build's
+log is. Then the home takes the build the way **Update attn** does: it stages
+the build on every reachable outpost at once while the home keeps running,
+restarts on the new build, and switches each outpost. An outpost that can't be
+reached is skipped and keeps its build until you choose **Update**. An outpost
+is offline only while the home restarts, a few seconds. `make` prints each
+outpost's row as it changes, the same rows **Settings → Updates** shows, and
+ends when the run does.
 
 If staging an outpost fails, the run stops before the home restarts. `make`
 fails and names the outpost, and the home keeps its build. To update without
@@ -273,10 +271,10 @@ does, and update it later with **Update**. `make install` reopens the app only
 when it was running.
 
 `make install` installs the build itself, as it did before, when the home runs
-no such update: with `self_update_enabled` off or no daemon running, when the
-change touches only the app, which the outposts don't run, and in the cases
-`attn update start --help` lists. With the setting off or no daemon, it builds
-no Linux binaries, and the outposts wait for **Update outposts**.
+no such update: with no daemon running, when the change touches only the app,
+which the outposts don't run, and in the cases `attn update start --help`
+lists. With no daemon, it builds no Linux binaries, and the outposts wait for
+**Update outposts**.
 
 ## Open a shell on an outpost
 

@@ -15,7 +15,6 @@ import (
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/selfupdate"
-	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -139,9 +138,6 @@ func (i *sourceInstall) expectRestart() {
 func (i *sourceInstall) start(t *testing.T) *testworld.Peer {
 	t.Helper()
 	i.stack.Start()
-	if result := i.stack.Attn("settings", "set", setting.SelfUpdateEnabled.Key, "true"); result.Code != 0 {
-		t.Fatalf("turn on self-update: %+v", result)
-	}
 	app := i.stack.App()
 	i.stack.FreeWSPort()
 	return app

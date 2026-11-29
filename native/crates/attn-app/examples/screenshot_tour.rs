@@ -4520,7 +4520,6 @@ fn settings_updates(dark: bool) {
         "updates",
         "updates",
         &[
-            ("self_update_enabled", "true"),
             ("update_install_kind", "release_app"),
             ("update_current_version", "0.13.0"),
             ("update_current_commit", "abcdef1234567"),
@@ -5029,7 +5028,6 @@ fn settings_page_states(dark: bool) {
         "updates",
         "updates",
         &[
-            ("self_update_enabled", "true"),
             ("update_install_kind", "release_app"),
             ("update_current_version", "0.13.0"),
             ("update_current_commit", "abcdef1234567"),
@@ -5055,10 +5053,7 @@ fn settings_page_states(dark: bool) {
         dark,
         "updates",
         "updates",
-        &[
-            ("self_update_enabled", "true"),
-            ("update_install_kind", "source"),
-        ],
+        &[("update_install_kind", "source")],
         |_| {},
     );
     let mut world = settings_world(

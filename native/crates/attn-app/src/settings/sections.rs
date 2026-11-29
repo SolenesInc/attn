@@ -163,13 +163,12 @@ pub(crate) const GROUPS: &[Group] = &[
     Group {
         label: "System",
         items: &[
-            Item {
-                section: Section::Updates,
-                label: "Updates",
-                description: "How attn was installed and what is available.",
-                keywords: "update upgrade version release install build",
-                feature: Some("self_update_enabled"),
-            },
+            item(
+                Section::Updates,
+                "Updates",
+                "How attn was installed and what is available.",
+                "update upgrade version release install build",
+            ),
             item(
                 Section::Experimental,
                 "Experimental",

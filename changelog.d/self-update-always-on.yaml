@@ -1,0 +1,11 @@
+kind: changed
+area: updates
+change: >
+  Self-update is no longer experimental, and it has no switch. Every install
+  shows **Settings → Updates** and offers **Update attn** in the app and the
+  command palette wherever attn can update itself, with nothing to turn on
+  first. A home that had turned it off gets it too.
+notes: >
+  `make install` on an instance whose daemon is running now installs through
+  the update run, staging the outposts first, wherever that run applies.
+  `make install-staged` still installs a staged tree directly.

@@ -126,10 +126,6 @@ func (d *Daemon) handleUpdateStatus(ctx context.Context, conn net.Conn) {
 }
 
 func (d *Daemon) answerUpdateStatus(conn net.Conn, as func(*protocol.UpdateStatus)) {
-	if !d.on(setting.SelfUpdateEnabled) {
-		d.sendError(conn, setting.SelfUpdateEnabled.Refusal().Error())
-		return
-	}
 	status := d.updateStatus()
 	status.Run = d.latestUpdateRunForApp()
 	status.FleetPlatforms = d.fleetPlatforms()

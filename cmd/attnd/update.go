@@ -31,10 +31,9 @@ instead, switches the home's binaries, and then restarts attn here; the home
 restarts on the build at this machine's next dial and switches its outposts.
 make install runs it. It prints the run's rows as they change, and exits 0
 when the run is done, 1 when it failed, and 3 when this attn runs no such
-update: self_update_enabled is off, no daemon answers, the daemon is an older
-build, the staged daemon is the build it already runs (only the app changed),
-or this is a release install. Then nothing changed, and make install installs
-the tree itself.
+update: no daemon answers, the daemon is an older build, the staged daemon is
+the build it already runs (only the app changed), or this is a release
+install. Then nothing changed, and make install installs the tree itself.
 
 stage-fleet is what start runs at the home over ssh on a machine that dials
 its home: the home stages the build on its outposts and switches them once it

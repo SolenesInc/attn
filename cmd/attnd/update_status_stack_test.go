@@ -47,9 +47,6 @@ func awaitSetting(app *testworld.Peer, key string) any {
 
 func updateStatus(t *testing.T, stack *testworld.Stack) protocol.UpdateStatus {
 	t.Helper()
-	if result := stack.Attn("settings", "set", setting.SelfUpdateEnabled.Key, "true"); result.Code != 0 {
-		t.Fatalf("turn on self-update: %+v", result)
-	}
 	result := stack.Attn("update", "status", "--json")
 	if result.Code != 0 {
 		t.Fatalf("attn update status: %+v", result)
@@ -76,15 +73,6 @@ func inMacAppBundle(t *testing.T, binary string) string {
 		}
 	}
 	return filepath.Join(dir, "attn")
-}
-
-func TestUpdateStatusIsOffUntilTheFeatureIsOn(t *testing.T) {
-	stack := testworld.NewStack(t, testworld.WithoutAgentKit())
-	stack.Start()
-	result := stack.Attn("update", "status")
-	if result.Code == 0 || !strings.Contains(result.Stderr, setting.SelfUpdateEnabled.Key) {
-		t.Fatalf("attn update status with the feature off: %+v", result)
-	}
 }
 
 func TestUpdateStatusNamesEachInstallKind(t *testing.T) {
@@ -125,9 +113,6 @@ func TestUpdateStatusOnAnOutpostAnswersFromTheHome(t *testing.T) {
 	home, outpost := testworld.NewStack(t, testworld.WithoutAgentKit()), testworld.NewStack(t, testworld.WithoutAgentKit())
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	pair.Start()
-	if result := home.Attn("settings", "set", setting.SelfUpdateEnabled.Key, "true"); result.Code != 0 {
-		t.Fatalf("turn on self-update: %+v", result)
-	}
 	result := outpost.Attn("update", "status", "--json")
 	if result.Code != 0 {
 		t.Fatalf("attn update status on the outpost: %+v", result)

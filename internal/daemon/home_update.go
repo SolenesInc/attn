@@ -23,7 +23,6 @@ import (
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/selfupdate"
-	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/store"
 )
@@ -180,23 +179,20 @@ func (d *Daemon) homeRefusedByBuild(destination string, home bridge.Identity, re
 	record, recorded := d.readSharedBuild()
 	shared := recorded && record.HomeID == status.HomeID
 	d.logf("home %s refused build %s with its build %s; the build they last shared: %s", home.Name, self, home.Build, record.Build)
-	updates := d.on(setting.SelfUpdateEnabled)
 	switch {
-	case shared && record.Build == home.Build && record.Build != self && updates:
+	case shared && record.Build == home.Build && record.Build != self:
 		if _, err := d.startHomeUpdate(destination, d.homeRow(home)); err != nil {
 			d.logf("update home %s: %v", home.Name, err)
 		}
 		return refusal
 	case shared && record.Build == self:
 		action := catchUpAction(home.Build)
-		if updates {
-			d.recordHomeDifference(home, true, action)
-		}
+		d.recordHomeDifference(home, true, action)
 		return &bridge.Refusal{Peer: &home, Reason: "build", Detail: fmt.Sprintf("%s runs build %s, newer than this machine's %s; update this machine: %s", home.Name, home.Build, self, cmp.Or(action, rebuildFromWorktree))}
-	case updates:
+	default:
 		d.recordHomeDifference(home, false, "")
+		return refusal
 	}
-	return refusal
 }
 
 // catchUpAction brings this machine to home's build: the release's page, the command that builds a commit, or

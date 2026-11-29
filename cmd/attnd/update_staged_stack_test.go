@@ -11,7 +11,6 @@ import (
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -101,27 +100,15 @@ func TestAStagedTreeStagesTheOutpostWhileTheHomeRunsTheOldBuildThenSwitchesBothK
 	t.Logf("update start printed:\n%s", result.Stdout)
 }
 
-func TestAStagedTreeWithNoDaemonOrSelfUpdateOffExitsThreeAndChangesNothing(t *testing.T) {
+func TestAStagedTreeWithNoDaemonExitsThreeAndChangesNothing(t *testing.T) {
 	install := newSourceInstall(t)
 	oldHome := fileBytes(t, filepath.Join(install.tree, "bin", "attnd"))
 	checkout := stagedCheckout(t, install)
 	if result := startStagedUpdate(install, checkout).Wait(); result.Code != 3 {
 		t.Fatalf("update start with no daemon: %+v", result)
 	}
-
-	install.stack.Start()
-	result := startStagedUpdate(install, checkout).Wait()
-	if result.Code != 3 || !strings.Contains(result.Stderr, setting.SelfUpdateEnabled.Key) {
-		t.Fatalf("update start with %s off: %+v", setting.SelfUpdateEnabled.Key, result)
-	}
 	if !bytes.Equal(fileBytes(t, filepath.Join(install.tree, "bin", "attnd")), oldHome) {
 		t.Fatal("the install changed")
-	}
-	if turnedOn := install.stack.Attn("settings", "set", setting.SelfUpdateEnabled.Key, "true"); turnedOn.Code != 0 {
-		t.Fatalf("turn on self-update: %+v", turnedOn)
-	}
-	if status := updateStatus(t, install.stack); status.Run != nil || status.Version != "1.0.0" {
-		t.Fatalf("status after the refused start: %+v", status)
 	}
 }
 

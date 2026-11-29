@@ -25,7 +25,6 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/pty"
 	"github.com/victorarias/attn/internal/selfupdate"
-	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/store"
 	"github.com/victorarias/attn/internal/who"
 )
@@ -94,9 +93,6 @@ func (d *Daemon) latestUpdateRun() *store.UpdateRun {
 // latestUpdateRunForApp leaves out an update of the home that ended before the home last answered this machine,
 // since the home's own run tells the rest.
 func (d *Daemon) latestUpdateRunForApp() *protocol.UpdateRun {
-	if !d.on(setting.SelfUpdateEnabled) {
-		return nil
-	}
 	run := d.latestUpdateRun()
 	if run != nil && run.InstallKind == installKindHome && !run.Open() {
 		if shared, ok := d.readSharedBuild(); ok && shared.At.After(run.FinishedAt) {
@@ -119,10 +115,6 @@ func (d *Daemon) updatePlan() (selfupdate.Plan, error) {
 }
 
 func (d *Daemon) handleUpdateRequest(conn net.Conn, msg *protocol.UpdateRequestMessage) {
-	if !d.on(setting.SelfUpdateEnabled) {
-		d.sendError(conn, setting.SelfUpdateEnabled.Refusal().Error())
-		return
-	}
 	if _, err := d.updatePlan(); err != nil {
 		d.sendError(conn, err.Error())
 		return
@@ -237,9 +229,6 @@ func (d *Daemon) handleStartStagedUpdate(conn net.Conn, msg *protocol.StartUpdat
 
 // startUpdate gets the build first, unless stagedDir already holds one.
 func (d *Daemon) startUpdate(without []string, stagedDir string) (*store.UpdateRun, error) {
-	if !d.on(setting.SelfUpdateEnabled) {
-		return nil, setting.SelfUpdateEnabled.Refusal()
-	}
 	if d.dialsHome() && stagedDir == "" {
 		return d.startManualHomeUpdate()
 	}
