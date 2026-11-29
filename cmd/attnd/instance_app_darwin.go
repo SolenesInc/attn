@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os/exec"
 	"strconv"
@@ -46,8 +47,17 @@ func stopAppWithoutPIDFile(r instanceResolved, pidPath string) (string, error) {
 	return "quit " + r.BundleID, nil
 }
 
+// osascriptUnknownApplication is the error osascript gives for a bundle id
+// LaunchServices never registered, as a bundle that was never opened is. A
+// running app is registered, so that bundle runs nowhere.
+const osascriptUnknownApplication = "(-1728)"
+
 func appIsRunning(bundleID string) (bool, error) {
 	out, err := exec.Command("osascript", "-e", fmt.Sprintf("application id %q is running", bundleID)).Output()
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) && strings.Contains(string(exitErr.Stderr), osascriptUnknownApplication) {
+		return false, nil
+	}
 	if err != nil {
 		return false, err
 	}
