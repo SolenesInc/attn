@@ -28,19 +28,16 @@ decision for the user. If the request did not say, ask with `attn ask`.
 
 ### Promote, with a switch
 
-1. In the `feature(...)` entry, set `Stage: OnByDefault` and `Where` to the
-   Settings page that holds the switch. The feature then leaves the
-   Experimental page, and a stored `false` keeps working.
+1. In the `feature(...)` entry, set `Stage` to `OnByDefault` or
+   `OffByDefault`, as the user decides, and `Where` to the Settings page that
+   holds the switch. The feature then leaves the Experimental page, and a
+   stored value keeps working. `Refusal()` names that page.
 2. Name the feature on that page's entry in
-   `native/crates/attn-app/src/settings/sections.rs`, as Outposts does with
+   `native/crates/attn-app/src/settings/sections.rs`, as Analytics does with
    `feature_item`, so the page head carries its switch. A feature with its own
    page keeps that page and its switch.
-3. Remove "experimental" and "off by default" from `Description`, `Summary` and
-   the docs.
-
-`Stage` has no value for a promoted feature that stays off by default, and
-`Refusal()` would send people to the Experimental page. If the user wants that,
-change the `Stage` model first.
+3. Remove "experimental" from `Description`, `Summary` and the docs, and
+   "off by default" too for `OnByDefault`.
 
 ### Drop
 
@@ -145,11 +142,12 @@ database copied from real data or one that holds a stored value for the key.
 Show these results in your report:
 
 - `attn settings list --all` and `attn settings get <key>` agree with the
-  outcome: the key is gone, or it is on with its switch outside Experimental.
+  outcome: the key is gone, or it holds its `Stage`'s default with its switch
+  outside Experimental.
 - For a removal, the row is gone after the migration runs:
   `SELECT * FROM settings WHERE key = '<key>'` returns nothing.
 - For a promotion, the feature works on a fresh database and on one that stored
-  `false`, which stays off only when the switch remains.
+  a value. With a switch, the stored value stays.
 
 Land with the `land-on-main` skill. Write commit messages that say what users
 observe, because the release notes come from them.

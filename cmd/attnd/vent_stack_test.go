@@ -23,6 +23,7 @@ func TestAnAgentVentsOncePerTurnAndWithdrawsWithoutWritingTheOutbox(t *testing.T
 	before := s.Spawn(app, fakeagent.Claude, s.Path("before"))
 	s.Launched(before)
 	turnOnAnalytics(t, app)
+	turnOn(t, app, "sigma_enabled")
 	session := s.Spawn(app, fakeagent.Claude, s.Path("shop"), func(m *protocol.SpawnSessionMessage) { m.InitialPrompt = protocol.Ptr("fix the build") })
 	agent := s.Launched(session)
 	agent.Prompted()
@@ -50,7 +51,7 @@ func TestAnAgentVentsOncePerTurnAndWithdrawsWithoutWritingTheOutbox(t *testing.T
 		t.Fatalf("the app shows %+v, want %s from %s", got, first, session)
 	}
 	if c := got.Context; c.Harness != "claude" || protocol.Deref(c.HarnessVersion) != fakeagent.ClaudeVersion ||
-		!slices.Contains(c.Experimental, "analytics.enabled") || c.Build.Protocol != protocol.ProtocolVersion {
+		!slices.Equal(c.Experimental, []string{"sigma_enabled"}) || c.Build.Protocol != protocol.ProtocolVersion {
 		t.Errorf("the vent's context is %+v, want the harness, its version, the experimental settings at launch and the build", c)
 	}
 
@@ -121,9 +122,14 @@ func TestAnAgentVentsOncePerTurnAndWithdrawsWithoutWritingTheOutbox(t *testing.T
 
 func turnOnAnalytics(t *testing.T, app *testworld.Peer) {
 	t.Helper()
-	enabled := testworld.Request(app, protocol.SetSettingMessage{Cmd: protocol.CmdSetSetting, Key: "analytics.enabled", Value: "true", RequestID: protocol.Ptr("analytics")},
-		protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool { return protocol.Deref(m.RequestID) == "analytics" })
+	turnOn(t, app, "analytics.enabled")
+}
+
+func turnOn(t *testing.T, app *testworld.Peer, key string) {
+	t.Helper()
+	enabled := testworld.Request(app, protocol.SetSettingMessage{Cmd: protocol.CmdSetSetting, Key: key, Value: "true", RequestID: protocol.Ptr(key)},
+		protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool { return protocol.Deref(m.RequestID) == key })
 	if !protocol.Deref(enabled.Success) {
-		t.Fatalf("turn analytics on: %s", protocol.Deref(enabled.Error))
+		t.Fatalf("turn %s on: %s", key, protocol.Deref(enabled.Error))
 	}
 }

@@ -40,6 +40,7 @@ const (
 	NotAFeature Stage = iota
 	Experimental
 	OnByDefault
+	OffByDefault
 )
 
 func (s Stage) String() string {
@@ -48,6 +49,8 @@ func (s Stage) String() string {
 		return "experimental"
 	case OnByDefault:
 		return "on by default"
+	case OffByDefault:
+		return "off by default"
 	default:
 		return ""
 	}
@@ -130,10 +133,10 @@ func add(s *Setting) *Setting {
 
 func feature(key, description string, info Info) *Setting {
 	s := &Setting{Info: info, Key: key, Class: Home, Kind: Bool, Description: description}
+	if info.Stage != Experimental && info.Where == "" {
+		panic(key + " left Experimental and must say where its switch lives")
+	}
 	if info.Stage == OnByDefault {
-		if info.Where == "" {
-			panic(key + " is on by default and must say where its switch lives")
-		}
 		s.Default = On
 	}
 	return add(s)
@@ -153,7 +156,7 @@ func Features() []*Setting {
 
 func (s *Setting) Refusal() error {
 	page := "Experimental"
-	if s.Stage == OnByDefault {
+	if s.Stage != Experimental {
 		page = s.Where
 	}
 	return fmt.Errorf("%s is off. Turn it on in Settings → %s → %s (%s)", s.Name, page, s.Name, s.Key)

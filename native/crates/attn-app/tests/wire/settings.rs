@@ -395,13 +395,15 @@ fn search_leaves_the_sections_whose_words_match_and_says_when_none_do() {
     assert_eq!(nav(&world), ["Files and locations"]);
     assert_eq!(state(&mut world)["search"], "sweep");
 
-    for feature in ["Garden v2", "Outposts", "Phone access", "Usage analytics"] {
+    for feature in ["Garden v2", "Phone access", "Views"] {
         retype(&mut world, "settings.search.field", feature);
         assert!(
             nav(&world).contains(&"Experimental".to_owned()),
             "{feature} finds Experimental"
         );
     }
+    retype(&mut world, "settings.search.field", "Usage analytics");
+    assert_eq!(nav(&world), ["Analytics"]);
     retype(&mut world, "settings.search.field", "iphone");
     assert!(nav(&world).contains(&"Phones".to_owned()));
 
@@ -1101,12 +1103,15 @@ fn experimental_lists_each_feature_by_group_with_how_many_are_on_and_its_switch_
         .filter_map(|n| n.name)
         .collect();
     assert!(groups.contains(&"Agents, 1 of 3 on".to_owned()));
-    assert!(
-        world
-            .screen()
-            .find(Target::key("settings.feature.asks_enabled"))
-            .is_none()
-    );
+    for promoted in ["asks_enabled", "analytics.enabled"] {
+        assert!(
+            world
+                .screen()
+                .find(Target::key(format!("settings.feature.{promoted}")))
+                .is_none(),
+            "{promoted} has left Experimental"
+        );
+    }
     assert!(
         world
             .screen()
@@ -1140,7 +1145,7 @@ fn experimental_lists_each_feature_by_group_with_how_many_are_on_and_its_switch_
         );
     }
 
-    for setting in ["garden_v2_enabled", "analytics.enabled"] {
+    for setting in ["garden_v2_enabled", "views_enabled"] {
         let switch = format!("settings.feature.{setting}");
         assert!(!world.screen().get(Target::key(&switch)).is("checked"));
         click(&mut world, &switch);

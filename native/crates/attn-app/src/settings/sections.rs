@@ -243,6 +243,13 @@ impl Item {
                 .map(|h| format!("{} {}", h.id, h.name))
                 .collect::<Vec<_>>()
                 .join(" ")
+        } else if let Some(key) = self.feature {
+            FEATURES
+                .iter()
+                .filter(|f| f.key == key)
+                .map(|f| format!("{} {}", f.name, f.search))
+                .collect::<Vec<_>>()
+                .join(" ")
         } else {
             String::new()
         };

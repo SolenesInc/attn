@@ -30,13 +30,14 @@ var (
 		Since:   "2026-11-02",
 		Search:  "mobile iphone pair",
 	})
-	AnalyticsEnabled = feature("analytics.enabled", "Record usage analytics on this home and its outposts: true or false. Experimental; off by default.", Info{
+	AnalyticsEnabled = feature("analytics.enabled", "Record usage analytics on this home and its outposts: true or false. Off by default.", Info{
 		Name:    "Usage analytics",
 		Summary: "Keep a redacted record of how attn is used, here and on outposts.",
 		Note:    "Nothing is sent unless you turn on sharing.",
 		Group:   Data,
 		Applies: Now,
-		Stage:   Experimental,
+		Stage:   OffByDefault,
+		Where:   "Analytics",
 		Since:   "2026-10-24",
 		Search:  "telemetry vents record",
 	})
