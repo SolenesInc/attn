@@ -35,6 +35,13 @@ type launchPlacement struct {
 	terminal harness.TerminalID
 }
 
+func (p *launchPlacement) holder() terminalHolder {
+	if p == nil {
+		return terminalHolder{}
+	}
+	return terminalHolder{ask: p.askID, moveCheck: p.moveCheck}
+}
+
 func (p *launchPlacement) targetDesktop(profile profiles.Profile) string {
 	if p.desktopID != "" {
 		return p.desktopID

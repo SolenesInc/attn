@@ -49,7 +49,7 @@ and offers Resume. When an agent quits cleanly, attn closes the session.
 
 ### Triggers
 
-- A spawn places the tile at once, runs the start's steps on it and starts the harness. A start that fails after the tile is placed keeps its session on the tile for Retry, Change… or Close. A spawn the daemon refuses before placing it leaves no session behind (`internal/daemon/spawn_pipeline.go`, `internal/daemon/launch.go`, `internal/daemon/agent_machine.go`).
+- A spawn places the tile at once, runs the start's steps on it and starts the harness. A shell an ask or a move check holds has no tile, so the home binds it once its terminal runs (`ask-commands` in [asks.md](asks.md)). A start that fails after the tile is placed keeps its session on the tile for Retry, Change… or Close. A spawn the daemon refuses before placing it leaves no session behind (`internal/daemon/spawn_pipeline.go`, `internal/daemon/launch.go`, `internal/daemon/agent_machine.go`).
 - When a process quits cleanly, the daemon closes its session. After any other exit, or an explicit stop, the tile keeps its last screen (`internal/daemon/exit_screen.go`).
 - After the first prompt a background model titles the session, unless a person named it (`internal/daemon/session_title.go`, prompts in `internal/prompts/content/session-title/`).
 

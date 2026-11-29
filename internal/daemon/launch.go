@@ -126,7 +126,7 @@ func (d *Daemon) storedLaunchRequest(id protocol.SessionID) (store.SessionLaunch
 }
 
 func (d *Daemon) placesFirst(req *spawnRequest) bool {
-	return req.existingSession == nil && !req.addsTerminal
+	return req.existingSession == nil && !req.addsTerminal && !req.placement.holder().holds()
 }
 
 func (d *Daemon) launchSteps(req *spawnRequest) []launchStep {
