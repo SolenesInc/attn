@@ -220,7 +220,9 @@ command that fails and keeps the env file, so you can run the script again.
 Close a terminal that sourced the env file.
 
 `clean` quits the app, stops the daemon, reaps the daemon's workers, shared
-PTY hosts and plugin drivers, and removes the app and the data folder.
+PTY hosts and plugin drivers, and removes the app, the data folder and the
+instance's notebook folder, `~/attn-notebook-<name>`, with whatever the run
+wrote to the notebook or attached to seeds.
 `clean` refuses the default (production) instance. Never pass `--force` to
 `clean`. If `clean` reports a live app, run `./attn instance stop-app` in the
 instance shell and run `clean.sh` again. If `clean` reports anything else it
@@ -228,11 +230,7 @@ could not stop, leave the process alone and bring `clean`'s output to the
 user. Never stop that process by a PID you looked up or by its name, and never
 delete a data folder by hand.
 
-`clean` leaves the instance's notebook folder, `~/attn-notebook-<name>`, in
-place, with whatever the run wrote to the notebook or attached to seeds. A
-later instance with the same name starts with that folder. Proof in your own
-folder or on your stake survives cleaning. Check that the proof is still
-there after cleaning.
+Keep proof in your own folder or on your stake, which cleaning leaves alone.
 
 ## The feature map
 
