@@ -7,6 +7,17 @@ func lifecycleRecipients() []Recipient {
 			Description: "Chief",
 			Events:      []Event{On("seed-assignment", "user_message", "User assigned a seed to the chief to choose its working context.", template("chief.seed-assignment", "content/chief/seed-assignment.md", seedID))}},
 
+		{ID: "home",
+			Description: "The agent attn home fix hands the home's missing paths to.",
+			Events: []Event{
+				On("fix-seed", "seed_body", "The body of the seed attn home fix plants from the fix list.",
+					template("home.fix-seed", "content/home/fix-seed.md",
+						TextField("machine", "The home's machine."),
+						TextField("paths", "The fix list, one entry per path with what breaks and the command that changes it."))),
+				On("fix-assigned", "cli_output", "attn home fix --crew gave the fix seed to a crew member; a note on the seed that rings the member, which reads it in attn seed show.",
+					template("home.fix-assigned", "content/home/fix-assigned.md", seedID)),
+			}},
+
 		{ID: "turn-classifier",
 			Description: "Separate model deciding whether a turn needs user input.",
 			Events: []Event{

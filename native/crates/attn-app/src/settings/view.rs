@@ -54,6 +54,9 @@ pub(crate) fn dialog(state: &State, t: &Tokens, scale: f32, layers: &mut Vec<El>
     delegation::overlay(state, t, layers);
     route::overlay(state, t, layers);
     agents::overlay(state, t, layers);
+    if state.window.settings.section == super::Section::Machines {
+        super::machines::agent::overlay(state, t, layers);
+    }
 }
 
 /// The field that narrows the navigation to the sections whose words it holds.

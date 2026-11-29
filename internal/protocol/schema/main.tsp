@@ -2361,8 +2361,20 @@ model HomePath {
   fix: string;
 }
 
-// The fix list: the home-bound paths that don't exist on the home's machine.
-model HomePathsResult { paths: HomePath[]; }
+// The fix list: the home-bound paths that don't exist on the home's machine. fix_seed is the profile's open seed
+// attn home fix planted from the list, while it is open.
+model HomePathsResult { paths: HomePath[]; fix_seed?: string; }
+
+// What attn home fix did. seed is the profile's fix seed, with its step_slug. tender is who works on it: the crew
+// member's name, or the new agent's session for a delegation. open says the seed was already open and tended, so
+// nothing was handed off; session_id is the delegation's session.
+model HomeFixResult {
+  seed: string;
+  step_slug: string;
+  tender: string;
+  open: boolean;
+  session_id?: SessionID;
+}
 
 // Sent by the app when it reaches the home and on Check again: the home answers with its fix list as
 // home_paths_result. The home also sends home_paths_result, without request_id, whenever a crew member, an
@@ -2374,6 +2386,20 @@ model HomePathsResultMessage {
   event: "home_paths_result";
   request_id?: string;
   ...HomePathsResult;
+}
+
+// Sent by Fix with an agent under the fix list: the home runs attn home fix for the app's profile, handing the fix
+// seed to the crew member whose id member names, or to a new agent on the home without it, and answers
+// home_fix_result.
+@extension("x-on", #{ home: true })
+model HomeFixMessage { cmd: "home_fix"; request_id: string; member?: string; }
+
+model HomeFixResultMessage {
+  event: "home_fix_result";
+  request_id: string;
+  success: boolean;
+  error?: string;
+  result?: HomeFixResult;
 }
 
 // Sent by Choose folder… on a row of the fix list: the home saves path as the field of the record through the
@@ -10113,6 +10139,7 @@ alias DaemonEvent =
   | HomeMoveProgressMessage
   | HomePathsResultMessage
   | HomePathSetResultMessage
+  | HomeFixResultMessage
   | ProfilesChangedMessage
   | ProfileArrangementChangedMessage
   | DesktopTileContentMessage

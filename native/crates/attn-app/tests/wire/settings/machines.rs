@@ -2310,3 +2310,171 @@ fn a_refused_fix_shell_is_forgotten_once_the_checks_run_again() {
         Some("Open in terminal")
     );
 }
+
+/// Everything the node keyed `key` and the nodes in it are named.
+fn said_in(world: &World, key: &str) -> String {
+    let screen = world.screen();
+    let own = screen.find(Target::key(key)).and_then(|n| n.name);
+    own.into_iter()
+        .chain(
+            screen
+                .descendants(Target::key(key))
+                .into_iter()
+                .filter_map(|n| n.name),
+        )
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn member(id: &str, name: &str, in_session: bool) -> attn_protocol::CrewMember {
+    attn_protocol::CrewMember {
+        id: id.into(),
+        name: name.into(),
+        profile_id: "work".into(),
+        binding_session: in_session.then(|| format!("{id}-session")),
+        ..attn_protocol::CrewMember::default()
+    }
+}
+
+#[test]
+fn fix_with_an_agent_hands_the_list_to_a_new_agent_or_a_member_and_shows_its_work_on_the_list() {
+    let blog = json!({"record": "crew", "id": "writer", "name": "Writer", "field": "cwd", "path": "/Users/me/Documents/blog",
+        "state": "missing", "remote": "github.com/me/blog", "effect": "Writer can't start.", "fix": "attn crew set Writer --cwd <folder>"});
+    let api = json!({"record": "automation", "id": "3", "name": "Deps", "field": "location.path", "path": "/Users/me/code/api",
+        "state": "missing", "effect": "Deps's runs fail.", "fix": "attn automation set 3 --path location.path=<folder>"});
+    let daemon = home(vec![]);
+    let listed = (blog.clone(), api.clone());
+    daemon.on("home_paths", move |_| {
+        json!({"event": "home_paths_result", "paths": [listed.0.clone(), listed.1.clone()]})
+    });
+    daemon.on("home_fix", |r| {
+        json!({"event": "home_fix_result", "request_id": r["request_id"], "success": true,
+            "result": {"seed": "s-fix1", "step_slug": "fix-paths", "tender": "Scout", "open": false}})
+    });
+    let mut world = World::start(daemon);
+    world.daemon.emit(attn_protocol::CrewUpdatedMessage {
+        members: vec![
+            member("chief", "Chief", true),
+            member("scout", "Scout", false),
+            member("writer", "Writer", false),
+        ],
+        ..attn_protocol::CrewUpdatedMessage::new()
+    });
+    on_machines(&mut world);
+    let fix = "settings.machine.home.fix";
+    let menu = "settings.machines.fix.agents";
+    assert!(
+        !shows(&world, "home-move.chief"),
+        "the Chief button is gone"
+    );
+
+    click(&mut world, &format!("{fix}.agent.choose"));
+    for (item, said) in [
+        ("new", "Starts on this Mac with this list"),
+        ("member.chief", "In session"),
+        ("member.scout", "Closed · starts with this list"),
+        ("member.writer", "Can’t start until its folder is fixed"),
+    ] {
+        let key = format!("{menu}.{item}");
+        let described = world.screen().get(Target::key(&key)).description;
+        assert_eq!(described.as_deref(), Some(said), "{key}");
+    }
+    assert!(
+        disabled(&world, &format!("{menu}.member.writer")),
+        "a closed member whose own launch folder is on the list can't take it"
+    );
+    assert!(!disabled(&world, &format!("{menu}.member.scout")));
+    click(&mut world, &format!("{menu}.member.scout"));
+    assert_eq!(sent(&world, "home_fix")[0]["member"], json!("scout"));
+    assert!(
+        !shows(&world, &format!("{menu}.new")),
+        "choosing closes the menu"
+    );
+
+    click(&mut world, &format!("{fix}.agent.choose"));
+    click(&mut world, &format!("{menu}.new"));
+    assert_eq!(sent(&world, "home_fix")[1].get("member"), None);
+
+    world
+        .daemon
+        .emit(json!({"event": "home_paths_result", "paths": [blog, api], "fix_seed": "s-fix1"}));
+    world
+        .daemon
+        .emit(message(attn_protocol::GardenSeedsUpdatedMessage {
+            profile_id: "work".into(),
+            total: 1,
+            seeds: vec![attn_protocol::Seed {
+                id: "s-fix1".into(),
+                profile_id: "work".into(),
+                title: "Fix the home's paths that don't work on this Mac".into(),
+                step_slug: "fix-paths".into(),
+                status: "growing".into(),
+                pulse: Some("Pointed Deps at ~/code/api; asked where the blog is".into()),
+                tender: Some(attn_protocol::PartyView {
+                    r#ref: "member:scout".into(),
+                    name: "Scout".into(),
+                    session_id: Some("scout-session".into()),
+                }),
+                ..attn_protocol::Seed::default()
+            }],
+            ..attn_protocol::GardenSeedsUpdatedMessage::new()
+        }));
+    world.daemon.emit(attn_protocol::AsksUpdatedMessage {
+        profile_id: "work".into(),
+        asks: vec![attn_protocol::Ask {
+            id: "a-blog".into(),
+            subject: "Where is /Users/me/Documents/blog on this Mac?".into(),
+            seed_id: Some("s-fix1".into()),
+            session_id: "scout-session".into(),
+            ..attn_protocol::Ask::default()
+        }],
+        ..attn_protocol::AsksUpdatedMessage::new()
+    });
+    world.settle();
+    assert_eq!(
+        named(&world, &format!("{fix}.agent.who")).as_deref(),
+        Some("Scout is fixing these")
+    );
+    assert!(
+        said_in(&world, &format!("{fix}.agent.pulse"))
+            .contains("Pointed Deps at ~/code/api; asked where the blog is")
+    );
+    assert!(shows(&world, &format!("{fix}.agent.open")));
+    assert!(
+        !shows(&world, &format!("{fix}.agent.choose")),
+        "while an agent works on the list, the menu gives way to its line"
+    );
+    assert!(
+        said_in(&world, &format!("{fix}.0.asked"))
+            .contains("Scout asked you: Where is /Users/me/Documents/blog on this Mac?"),
+        "the ask shows on the row whose path it names"
+    );
+    assert!(shows(&world, &format!("{fix}.0.answer")));
+    assert!(!shows(&world, &format!("{fix}.1.asked")));
+
+    world
+        .daemon
+        .emit(message(attn_protocol::GardenSeedsUpdatedMessage {
+            profile_id: "work".into(),
+            total: 1,
+            seeds: vec![attn_protocol::Seed {
+                id: "s-fix1".into(),
+                profile_id: "work".into(),
+                step_slug: "fix-paths".into(),
+                status: "growing".into(),
+                tender: Some(attn_protocol::PartyView {
+                    r#ref: "session:gone".into(),
+                    name: "gone".into(),
+                    session_id: Some("gone".into()),
+                }),
+                ..attn_protocol::Seed::default()
+            }],
+            ..attn_protocol::GardenSeedsUpdatedMessage::new()
+        }));
+    world.settle();
+    assert!(
+        !shows(&world, &format!("{fix}.agent.who"))
+            && shows(&world, &format!("{fix}.agent.choose")),
+        "a seed whose agent's session closed goes back to Fix with an agent"
+    );
+}

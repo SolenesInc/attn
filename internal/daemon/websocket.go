@@ -1193,6 +1193,8 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) {
 		d.life.Go("handleHomePathsWS", func() { d.handleHomePathsWS(client, msg.(*protocol.HomePathsMessage)) })
 	case protocol.CmdHomePathSet:
 		d.life.Go("handleHomePathSetWS", func() { d.handleHomePathSetWS(client, msg.(*protocol.HomePathSetMessage)) })
+	case protocol.CmdHomeFix:
+		d.life.Go("handleHomeFixWS", func() { d.handleHomeFixWS(client, msg.(*protocol.HomeFixMessage)) })
 	case protocol.CmdListPlugins:
 		d.handleListPluginsWS(client)
 	case protocol.CmdInstallPlugin:

@@ -6213,6 +6213,69 @@
       ]
     },
     {
+      "id": "home",
+      "description": "The agent attn home fix hands the home's missing paths to.",
+      "events": [
+        {
+          "id": "fix-seed",
+          "delivery": "seed_body",
+          "description": "The body of the seed attn home fix plants from the fix list.",
+          "body": {
+            "kind": "text",
+            "id": "home.fix-seed",
+            "source": "content/home/fix-seed.md",
+            "bindings": [
+              {
+                "name": "machine",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "machine",
+                    "kind": "text",
+                    "description": "The home's machine."
+                  }
+                }
+              },
+              {
+                "name": "paths",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "paths",
+                    "kind": "text",
+                    "description": "The fix list, one entry per path with what breaks and the command that changes it."
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "fix-assigned",
+          "delivery": "cli_output",
+          "description": "attn home fix --crew gave the fix seed to a crew member; a note on the seed that rings the member, which reads it in attn seed show.",
+          "body": {
+            "kind": "text",
+            "id": "home.fix-assigned",
+            "source": "content/home/fix-assigned.md",
+            "bindings": [
+              {
+                "name": "seed_id",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "seed_id",
+                    "kind": "text",
+                    "description": "The session's stake, if it has one."
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
       "id": "attention",
       "description": "Separate model deciding whether a stopped or waiting agent's turn should open to the user.",
       "events": [
@@ -10541,5 +10604,5 @@
       ]
     }
   ],
-  "definitions_hash": "2d83daebcb3a9b466141ba7548962768d3e6c1dd50b7e221fe6b5a9728c80552"
+  "definitions_hash": "fb7a9126c20a723f9869862e72d9b1e076438f2848240f45b3198a02725b3c9d"
 }

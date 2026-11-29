@@ -191,7 +191,11 @@ func (d *Daemon) homePathsCommands() map[string]command.Handler {
 			if err != nil {
 				return nil, err
 			}
-			return protocol.HomePathsResult{Paths: paths}, nil
+			result := protocol.HomePathsResult{Paths: paths}
+			if profile, err := d.resolveGardenProfile(c.Session, c.Profile, ""); err == nil {
+				result.FixSeed = d.fixSeedID(profile.ID)
+			}
+			return result, nil
 		}),
 	}
 }
@@ -202,7 +206,15 @@ func (d *Daemon) handleHomePathsWS(client *wsClient, msg *protocol.HomePathsMess
 		d.logf("home paths: %v", err)
 		paths = []protocol.HomePath{}
 	}
-	d.sendToClient(client, protocol.HomePathsResultMessage{Event: protocol.EventHomePathsResult, RequestID: msg.RequestID, Paths: paths})
+	d.sendToClient(client, protocol.HomePathsResultMessage{Event: protocol.EventHomePathsResult, RequestID: msg.RequestID, Paths: paths, FixSeed: d.fixSeedID(d.profileForClient(client))})
+}
+
+// fixSeedID is the profile's open fix seed, as the fix list names it.
+func (d *Daemon) fixSeedID(profile string) *string {
+	if seed, _ := d.openFixSeed(profile); seed != nil {
+		return protocol.Ptr(seed.ID)
+	}
+	return nil
 }
 
 // homePathsPush runs one read of the fix list at a time off the bus, since a stat can hang on a mount, and reads
@@ -234,7 +246,7 @@ func (d *Daemon) pushHomePaths() {
 		if paths, err := d.homeFixList(""); err != nil {
 			d.logf("home paths: %v", err)
 		} else {
-			d.broadcastMessage(protocol.HomePathsResultMessage{Event: protocol.EventHomePathsResult, Paths: paths})
+			d.sendHomePathsToEachApp(paths)
 		}
 		push.mu.Lock()
 		if !push.again {
@@ -245,6 +257,23 @@ func (d *Daemon) pushHomePaths() {
 		push.again = false
 		push.mu.Unlock()
 	}
+}
+
+// sendHomePathsToEachApp sends every app the fix list with its profile's fix seed.
+func (d *Daemon) sendHomePathsToEachApp(paths []protocol.HomePath) {
+	if d.wsHub == nil {
+		return
+	}
+	seeds := map[string]*string{}
+	d.wsHub.ForEachClient(func(client *wsClient) {
+		profile := d.profileForClient(client)
+		seed, read := seeds[profile]
+		if !read {
+			seed = d.fixSeedID(profile)
+			seeds[profile] = seed
+		}
+		d.sendToClient(client, protocol.HomePathsResultMessage{Event: protocol.EventHomePathsResult, Paths: paths, FixSeed: seed})
+	})
 }
 
 func (d *Daemon) handleHomePathSetWS(client *wsClient, msg *protocol.HomePathSetMessage) {

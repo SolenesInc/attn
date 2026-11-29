@@ -215,6 +215,8 @@ const (
 	EventHomePathsResult          = "home_paths_result"
 	CmdHomePathSet                = "home_path_set"
 	EventHomePathSetResult        = "home_path_set_result"
+	CmdHomeFix                    = "home_fix"
+	EventHomeFixResult            = "home_fix_result"
 	CmdHomeDialStatus             = "home_dial_status"
 	CmdRetryHome                  = "retry_home"
 	CmdListPlugins                = "list_plugins"

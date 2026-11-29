@@ -1,5 +1,5 @@
 # The home family. move, status and rollback operate the installation, so the
-# CLI runs them outside the command layer; paths is a read any agent may run.
+# CLI runs them outside the command layer; paths is a read any agent may run, and fix hands the list to an agent.
 groups:
   - name: home
     usage: "<command>"
@@ -7,15 +7,16 @@ groups:
     map:
       rows:
         - {need: "List the home's paths that don't work on its machine, as after a move", tools: [home_paths]}
+        - {need: "Hand those paths to an agent or a crew member to fix", tools: [home_fix]}
     doc: |
       The home is the machine whose daemon owns the sessions, the Garden and the settings. A move gives that role to a connected outpost and makes this machine an outpost of it, keeping every session, terminal and seed.
 
-      The home's crew members, automations and projects folder name folders on the home's machine. A move points each one inside the Notebook at the new machine's copy of it, and keeps each one the new machine also has. The rest don't exist there: `home_paths` lists them, and keeps listing each until it is fixed.
+      The home's crew members, automations and projects folder name folders on the home's machine. A move points each one inside the Notebook at the new machine's copy of it, and keeps each one the new machine also has. The rest don't exist there: `home_paths` lists them, and keeps listing each until it is fixed. `home_fix` hands the list to an agent as a seed.
     flags:
       - {name: profile, placeholder: "<name|id>", doc: "the profile whose crew and automations `home paths` lists; inside attn, your session's profile applies, and outside, every profile's"}
     sections:
       - title: Commands
-        commands: [home move, home status, home rollback, home paths]
+        commands: [home move, home status, home rollback, home paths, home fix]
 
 commands:
   - name: home move
@@ -48,5 +49,17 @@ commands:
     grant: full
     effect: read
     doc: |
-      Lists the paths your profile's crew members and automations, and the projects folder, name that don't exist on the home's machine. Each says what breaks while it is missing and the command that points the record at another folder, and names the git remote the folder was a clone of when a move of the home read one. A path leaves the list as soon as it exists or its record names another.
+      Lists the paths your profile's crew members and automations, and the projects folder, name that don't exist on the home's machine. Each says what breaks while it is missing and the command that points the record at another folder, and names the git remote the folder was a clone of when a move of the home read one. A path leaves the list as soon as it exists or its record names another. While a seed `home fix` planted is open, the list names it.
     result: HomePathsResult
+
+  - name: home fix
+    summary: hand the home's paths that don't exist on its machine to an agent to fix
+    runs: home
+    grant: full
+    effect: act
+    doc: |
+      Plants a seed from the list `home paths` prints, in your profile, and hands it to a new agent on the home, or with `crew` to that crew member, who tends it and gets it in its mailbox. A closed member starts to read it. The agent points each record at the folder on the home's machine that holds the same thing, with the command its row names, asks you about any folder it can't identify, and harvests the seed when the list is empty. While that seed is open and tended, `home fix` names it instead of planting another; a fix seed nobody tends is handed off again. Refuses when the list is empty, and refuses a closed member whose own home or launch folder is on the list, since it can't start.
+    args:
+      - {name: crew, type: name, cli: "--crew", placeholder: "<member>", doc: "the crew member to hand the seed to, instead of a new agent"}
+    result: HomeFixResult
+    receipt: [seed, step_slug, tender, open, session_id]

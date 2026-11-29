@@ -96,6 +96,7 @@ var Placements = map[string][]Placement{
 	"get_screen_snapshot":            {Placement{LocatorTerminal, "id"}},
 	"get_settings":                   {Placement{LocatorHere, ""}},
 	"home_dial_status":               {Placement{LocatorHere, ""}},
+	"home_fix":                       {Placement{LocatorHome, ""}},
 	"home_move":                      {Placement{LocatorHome, ""}},
 	"home_move_rollback":             {Placement{LocatorHere, ""}},
 	"home_move_status":               {Placement{LocatorHere, ""}},
@@ -1102,6 +1103,18 @@ func (m HomeDialStatusMessage) Placement() Placement {
 }
 
 func (m HomeDialStatusMessage) Locate() string {
+	return ""
+}
+
+func (HomeFixMessage) CommandName() string {
+	return "home_fix"
+}
+
+func (m HomeFixMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m HomeFixMessage) Locate() string {
 	return ""
 }
 

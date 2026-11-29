@@ -40,4 +40,13 @@ pub const COMMANDS: &[Command] = &[
         args: &[
         ],
     },
+    Command {
+        name: "fix",
+        result: true,
+        runs_without_daemon: false,
+        usage: &[],
+        args: &[
+            Arg { name: "crew", cli: Cli::Flag("crew"), value: Value::Text, source: Source::Given, required: false, list: false },
+        ],
+    },
 ];

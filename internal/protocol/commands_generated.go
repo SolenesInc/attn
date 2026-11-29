@@ -75,6 +75,7 @@ var CommandRuns = map[string]Locator{
 	"guide":                   LocatorHere,
 	"handoff":                 LocatorHome,
 	"home paths":              LocatorHome,
+	"home fix":                LocatorHome,
 	"journal append":          LocatorHome,
 	"list":                    LocatorHome,
 	"nav status":              LocatorHere,

@@ -6666,6 +6666,51 @@ type HomeDialStatusMessage struct {
 	Cmd string `json:"cmd"`
 }
 
+type HomeFixMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Member corresponds to the JSON schema field "member".
+	Member *string `json:"member,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
+type HomeFixResult struct {
+	// Open corresponds to the JSON schema field "open".
+	Open bool `json:"open"`
+
+	// Seed corresponds to the JSON schema field "seed".
+	Seed string `json:"seed"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID *SessionID `json:"session_id,omitempty,omitzero"`
+
+	// StepSlug corresponds to the JSON schema field "step_slug".
+	StepSlug string `json:"step_slug"`
+
+	// Tender corresponds to the JSON schema field "tender".
+	Tender string `json:"tender"`
+}
+
+type HomeFixResultMessage struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Result corresponds to the JSON schema field "result".
+	Result *HomeFixResult `json:"result,omitempty,omitzero"`
+
+	// Success corresponds to the JSON schema field "success".
+	Success bool `json:"success"`
+}
+
 type HomeMove struct {
 	// Agents corresponds to the JSON schema field "agents".
 	Agents []HomeMoveAgent `json:"agents,omitempty,omitzero"`
@@ -6917,6 +6962,9 @@ type HomePathsMessage struct {
 }
 
 type HomePathsResult struct {
+	// FixSeed corresponds to the JSON schema field "fix_seed".
+	FixSeed *string `json:"fix_seed,omitempty,omitzero"`
+
 	// Paths corresponds to the JSON schema field "paths".
 	Paths []HomePath `json:"paths"`
 }
@@ -6924,6 +6972,9 @@ type HomePathsResult struct {
 type HomePathsResultMessage struct {
 	// Event corresponds to the JSON schema field "event".
 	Event string `json:"event"`
+
+	// FixSeed corresponds to the JSON schema field "fix_seed".
+	FixSeed *string `json:"fix_seed,omitempty,omitzero"`
 
 	// Paths corresponds to the JSON schema field "paths".
 	Paths []HomePath `json:"paths"`

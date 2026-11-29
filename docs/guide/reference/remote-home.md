@@ -164,7 +164,8 @@ after the handoff.
 
 The command exits 1 when a check fails or the move fails.
 
-`attn home paths` lists the paths that don't work on the home's machine. See
+`attn home paths` lists the paths that don't work on the home's machine, and
+`attn home fix` hands them to an agent. See
 [Paths that don't work on the home](#paths-that-dont-work-on-the-home).
 
 On any machine, `attn home status` prints that machine's latest move and its
@@ -197,6 +198,35 @@ attn crew set writer --cwd <folder>
 attn automation set 4 --path location.path=<folder>
 attn settings set projects_directory <folder>
 ```
+
+### Hand the paths to an agent
+
+**Fix with an agent…** under the list hands every path in it to one agent, as
+a seed in your profile's Garden. **New agent** starts an agent on the home's
+machine with your delegation fallback model (**Settings → Delegation**). A crew
+member gets the seed in its mailbox and starts if it is closed. A closed member
+whose own home or launch folder is on the list can't start, so the menu greys
+it out.
+
+The agent points each record at the folder on the home's machine that holds the
+same thing, and clones a repository the machine doesn't have into the projects
+folder. It never creates an empty folder to clear a row. When it can't tell
+which folder holds the same thing, it asks you. While it works, the list shows
+who is on it, the seed, and the one-line status the agent keeps on the seed,
+with **Open** to go to the agent.
+An ask that names a path shows on that path's row with **Answer**. Each row
+clears as its path works, and the agent harvests the seed once the list is
+empty.
+
+From the CLI:
+
+```sh
+attn home fix
+attn home fix --crew scout
+```
+
+While the seed is open and someone tends it, `attn home fix` names it instead of
+planting another, and `attn home paths` names it under the list.
 
 ## What happens during a move
 

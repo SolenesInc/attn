@@ -206,6 +206,7 @@ var messageDecoders = map[string]func([]byte) (any, error){
 	CmdHomeMoveRollback:           decodeInto[HomeMoveRollbackMessage],
 	CmdHomePaths:                  decodeInto[HomePathsMessage],
 	CmdHomePathSet:                decodeInto[HomePathSetMessage],
+	CmdHomeFix:                    decodeInto[HomeFixMessage],
 	CmdHomeDialStatus:             decodeInto[HomeDialStatusMessage],
 	CmdRetryHome:                  decodeInto[RetryHomeMessage],
 	CmdListPlugins:                decodeInto[ListPluginsMessage],

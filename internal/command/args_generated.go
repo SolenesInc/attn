@@ -189,6 +189,7 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"guide":                   {needsSession: false, anyone: true, sessionFlag: false, runsWithoutDaemon: true, fixes: map[string]string{"no_such_topic": "Use one of the topics `guide` without `topic` lists."}},
 		"handoff":                 {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"letter_and_retry": "Pass {letter} or {retry}, not both."}},
 		"home paths":              {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
+		"home fix":                {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"journal append":          {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"list":                    {needsSession: false, anyone: true, sessionFlag: false, runsWithoutDaemon: false},
 		"nav status":              {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
@@ -691,6 +692,10 @@ type HandoffArgs struct {
 }
 
 type HomePathsArgs struct {
+}
+
+type HomeFixArgs struct {
+	Crew string `json:"crew,omitempty"`
 }
 
 type JournalAppendArgs struct {

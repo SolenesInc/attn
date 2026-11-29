@@ -8,17 +8,17 @@ use attn_protocol::{
     ClientHelloMessage, CommandErrorMessage, CrewUpdatedMessage, FsChangedMessage,
     GardenBedsUpdatedMessage, GardenSeedsChangedMessage, GardenSeedsUpdatedMessage,
     GetScreenSnapshotResultMessage, GitHubHostsUpdatedMessage, GitOperationStartedMessage,
-    HarnessCatalogMessage, HomePathsResultMessage, HomeUnreachableMessage, InitialStateMessage,
-    InstallCodexUpdateResultMessage, KittyImageResultMessage, KittyPlacementsMessage,
-    NotificationListResultMessage, NotificationsUpdatedMessage, OutpostsUpdatedMessage,
-    PROTOCOL_VERSION, PRsUpdatedMessage, PluginsUpdatedMessage, ProfileArrangementChangedMessage,
-    ProfilesChangedMessage, PtyDesyncMessage, PtyResizedMessage, QuickCaptureReadMessage,
-    QuickCaptureUnreadMessage, RateLimitedMessage, ReposUpdatedMessage, RuntimeRespawnedMessage,
-    SessionClosedMessage, SessionExitedMessage, SessionMessagesChangedMessage,
-    SessionRegisteredMessage, SessionUnregisteredMessage, SessionsUpdatedMessage,
-    SettingsUpdatedMessage, SharedCodexChangedMessage, TerminalBindingsUpdatedMessage,
-    UpdateChangedMessage, VentsUpdatedMessage, WorktreeStateChangedEvent, WorktreeSweptEvent,
-    go_values,
+    HarnessCatalogMessage, HomePathsResult, HomePathsResultMessage, HomeUnreachableMessage,
+    InitialStateMessage, InstallCodexUpdateResultMessage, KittyImageResultMessage,
+    KittyPlacementsMessage, NotificationListResultMessage, NotificationsUpdatedMessage,
+    OutpostsUpdatedMessage, PROTOCOL_VERSION, PRsUpdatedMessage, PluginsUpdatedMessage,
+    ProfileArrangementChangedMessage, ProfilesChangedMessage, PtyDesyncMessage, PtyResizedMessage,
+    QuickCaptureReadMessage, QuickCaptureUnreadMessage, RateLimitedMessage, ReposUpdatedMessage,
+    RuntimeRespawnedMessage, SessionClosedMessage, SessionExitedMessage,
+    SessionMessagesChangedMessage, SessionRegisteredMessage, SessionUnregisteredMessage,
+    SessionsUpdatedMessage, SettingsUpdatedMessage, SharedCodexChangedMessage,
+    TerminalBindingsUpdatedMessage, UpdateChangedMessage, VentsUpdatedMessage,
+    WorktreeStateChangedEvent, WorktreeSweptEvent, go_values,
 };
 use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
@@ -870,7 +870,10 @@ impl Task {
             }
             "home_paths_result" => {
                 let message: HomePathsResultMessage = parse(&header.event, text)?;
-                self.store.set_home_paths(message.paths);
+                self.store.set_home_paths(HomePathsResult {
+                    paths: message.paths,
+                    fix_seed: message.fix_seed,
+                });
                 None
             }
             "quick_capture_read" => {

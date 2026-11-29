@@ -8,8 +8,8 @@ use crate::command::{self, Command, Family, Parsed};
 use attn::go::flag::{Flag, FlagDefault, FlagError, FlagSet};
 use attn::go::json;
 use attn_protocol::{
-    HomeMove, HomeMoveAgent, HomeMoveMessage, HomeMoveProgress, HomeMoveRollbackMessage,
-    HomeMoveStatusMessage, HomePath, HomePathsResult,
+    HomeFixResult, HomeMove, HomeMoveAgent, HomeMoveMessage, HomeMoveProgress,
+    HomeMoveRollbackMessage, HomeMoveStatusMessage, HomePath, HomePathsResult,
 };
 use serde::Serialize;
 use std::collections::HashMap;
@@ -68,6 +68,11 @@ impl Family for Home {
         _parsed: &Parsed,
         reply: &Reply,
     ) -> Result<(), Stop> {
+        if cmd.name == "fix" {
+            let fixed: HomeFixResult = command::decode(run, self, cmd, &command::result(reply))?;
+            print_stdout(&fix_said(&fixed));
+            return Ok(());
+        }
         let result: HomePathsResult = command::decode(run, self, cmd, &command::result(reply))?;
         if result.paths.is_empty() {
             print_stdout("every path the home's records name exists on this machine\n");
@@ -77,9 +82,31 @@ impl Family for Home {
         for path in &result.paths {
             fix_row(&mut out, "", path);
         }
+        if let Some(seed) = &result.fix_seed {
+            let _ = writeln!(
+                out,
+                "seed {seed} hands these to an agent: attn seed show {seed}"
+            );
+        }
         print_stdout(&out);
         Ok(())
     }
+}
+
+/// What attn home fix says it did with the fix seed.
+fn fix_said(fixed: &HomeFixResult) -> String {
+    let seed = format!("{} ({})", fixed.seed, fixed.step_slug);
+    let said = match (&fixed.session_id, fixed.open) {
+        (_, true) => format!(
+            "{} is already open, and {} is fixing the paths: attn seed show {}",
+            fixed.seed, fixed.tender, fixed.seed
+        ),
+        (Some(session), false) => {
+            format!("started a new agent on the home, session {session}, with seed {seed}")
+        }
+        (None, false) => format!("gave seed {seed} to {}", fixed.tender),
+    };
+    format!("{said}\nattn home paths lists what is left\n")
 }
 
 fn json_flag() -> Flag<'static> {

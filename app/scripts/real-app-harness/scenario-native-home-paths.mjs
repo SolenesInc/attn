@@ -7,10 +7,11 @@ import { spawn, execFile } from 'node:child_process';
 import { once } from 'node:events';
 import { promisify } from 'node:util';
 import { outpostSsh } from './outpostSsh.mjs';
-import { launchFreshAppAndConnect, parseCommonArgs } from './common.mjs';
+import { launchFreshAppAndConnect, parseCommonArgs, queueDaemonSettingRestore } from './common.mjs';
 import { UiAutomationClient } from './uiAutomationClient.mjs';
 import { DaemonObserver } from './daemonObserver.mjs';
 import { createScenarioRunner } from './scenarioRunner.mjs';
+import { MOCK_AGENT_MODEL, writeMockAgentFixture } from './mockAgent.mjs';
 import { currentHarnessInstance, instanceCliEnv } from './harnessInstance.mjs';
 import { appCliInTree, createWindowDriver } from './platform.mjs';
 
@@ -19,7 +20,7 @@ const instance = currentHarnessInstance();
 if (!instance) throw new Error('Home paths verification requires a named instance');
 const runner = createScenarioRunner(options, {
   scenarioId: 'NATIVE-HOME-PATHS', tier: 'local', prefix: 'native-home-paths', allowRealAgents: false,
-  metadata: { focus: 'Settings → Machines lists the home\'s paths that don\'t work on its machine, a move\'s check groups the paths on its target, and a fix through the CLI clears the row live' },
+  metadata: { focus: 'Settings → Machines lists the home\'s paths that don\'t work on its machine, a move\'s check groups the paths on its target, a fix through the CLI clears the row live, and Fix with an agent hands the list to a crew member whose fix and pulse show on it' },
 });
 const root = fs.mkdtempSync(path.join(os.platform() === 'darwin' ? '/private/tmp' : os.tmpdir(), 'attn-paths-'));
 const ssh = await outpostSsh(root);
@@ -53,7 +54,23 @@ async function port() {
   return value;
 }
 const ours = (p) => p.record === 'automation' && p.id === String(automationId);
-const label = () => `${automationName} · folder`;
+const label = (name = automationName) => `${name} · folder`;
+const json = async (...args) => JSON.parse((await run([...args, '--json'])).stdout);
+async function applyAutomation(name, folder) {
+  const spec = path.join(root, `${name.replace(/\W+/g, '-')}.yaml`);
+  fs.writeFileSync(spec, `api_version: attn.dev/automations/v1alpha1\nname: ${name}\ntrigger: {type: manual}\nprompt: Check the shop.\nlaunch: {driver: claude}\nlocation: {type: directory, path: ${JSON.stringify(folder)}}\n`);
+  fs.mkdirSync(folder, { recursive: true });
+  const { id } = await json('automation', 'apply', '--file', spec);
+  runner.registerCleanup(`delete_automation_${id}`, () => run(['automation', 'delete', String(id)]));
+  fs.rmSync(folder, { recursive: true, force: true });
+  return id;
+}
+async function rowOf(name) {
+  const listed = (await json('home', 'paths')).paths;
+  const at = listed.findIndex((p) => p.record === 'automation' && p.name === name);
+  runner.assert(at >= 0, `attn home paths lists ${name}`, listed);
+  return `settings.machine.home.fix.${at}`;
+}
 async function openMachines() {
   if (!(await driver.find({ key: 'settings-dialog' }))) await driver.pressKey(OPEN_SETTINGS);
   await driver.waitFor({ key: 'settings-dialog' });
@@ -108,11 +125,7 @@ try {
   fs.mkdirSync(kept);
   await exec('git', ['init', '-q', clone]);
   await exec('git', ['-C', clone, 'remote', 'add', 'origin', 'https://github.com/alice/shop.git']);
-  const spec = path.join(root, 'shop.yaml');
-  fs.writeFileSync(spec, `api_version: attn.dev/automations/v1alpha1\nname: ${automationName}\ntrigger: {type: manual}\nprompt: Check the shop.\nlaunch: {driver: claude}\nlocation: {type: directory, path: ${JSON.stringify(clone)}}\n`);
-  automationId = JSON.parse((await run(['automation', 'apply', '--file', spec, '--json'])).stdout).id;
-  runner.registerCleanup('delete_scenario_automation', () => run(['automation', 'delete', String(automationId)]));
-  fs.rmSync(clone, { recursive: true, force: true });
+  automationId = await applyAutomation(automationName, clone);
 
   const fix = 'settings.machine.home.fix';
   let fixRow = '';
@@ -160,6 +173,69 @@ try {
     const listed = JSON.parse((await run(['home', 'paths', '--json'])).stdout).paths;
     runner.assert(!listed.some(ours), 'attn home paths no longer lists it', listed);
     await shot('03-fixed');
+  });
+
+  await runner.step('fix_with_an_agent_hands_the_list_to_a_member_whose_fix_and_pulse_show_on_it', async () => {
+    const [mended, left] = ['Scenario docs', 'Scenario blog'];
+    const mendedId = await applyAutomation(mended, path.join(root, 'docs'));
+    await applyAutomation(left, path.join(root, 'blog'));
+    const leftRow = await rowOf(left);
+    const member = `Mender${runner.runId.replace(/[^a-z0-9]/gi, '').slice(-6)}`;
+    queueDaemonSettingRestore(observer, 'garden_v2_enabled');
+    await run(['settings', 'set', 'garden_v2_enabled', 'true']);
+    const desk = path.join(root, 'mender');
+    const pulse = `Pointed ${mended} at ${kept}; the blog is next`;
+    writeMockAgentFixture(desk, {
+      name: 'Home paths fixer', minimumWorkingMs: 0,
+      turns: [{ includes: 'moved: tended', actions: [
+        { type: 'capture', name: 'seed', pattern: '(s-[a-z0-9]+) moved: tended' },
+        { type: 'attn', args: ['agent', 'inbox'] },
+        { type: 'attn', args: ['seed', 'show', '{{seed}}'] },
+        { type: 'attn', args: ['automation', 'set', String(mendedId), '--path', `location.path=${kept}`] },
+        { type: 'attn', args: ['seed', 'pulse', '{{seed}}', '-m', pulse] },
+        { type: 'reply', text: 'Fixed one path.', state: 'idle' },
+      ] }],
+      defaultActions: [{ type: 'reply', text: 'Ready.', state: 'idle' }],
+    });
+    const created = await json('crew', 'create', member, '--agent', 'claude', '--profile', observer.profileId);
+    runner.registerCleanup('retire_mender', () => run(['crew', 'retire', member, '--profile', observer.profileId]));
+    await run(['crew', 'set', member, '--cwd', desk, '--agent', 'claude', '--model', MOCK_AGENT_MODEL, '--profile', observer.profileId]);
+    await openMachines();
+    await driver.waitFor({ key: `${leftRow}.name`, name: label(left) });
+    runner.assert(!(await driver.find({ key: 'home-move.chief' })), 'nothing offers Ask the Chief');
+    await driver.click({ key: `${fix}.agent.choose` });
+    const item = `settings.machines.fix.agents.member.${created.id}`;
+    await driver.waitFor({ key: item });
+    await shot('04-fix-with-an-agent');
+    await driver.click({ key: item });
+    await driver.waitFor({ key: `${fix}.agent.who`, name: `${member} is fixing these` }, { timeoutMs: 30_000 });
+    runner.registerFailureEvidence('mender_screen', async () => {
+      const bound = (await json('crew', 'list', '--profile', observer.profileId)).members?.find((m) => m.id === created.id)?.binding_session;
+      runner.assert(true, 'the member\'s session at failure', { bound });
+      const peek = bound ? (await run(['agent', 'peek', bound]).catch((e) => e)).stdout : 'no session';
+      const inbox = (await run(['seed', 'show', (await json('home', 'paths')).fix_seed ?? '']).catch((e) => e));
+      fs.writeFileSync(path.join(runner.runDir, 'failure-mender.txt'), `${peek}\n---\n${inbox.stdout ?? ''}${inbox.stderr ?? ''}`);
+    });
+    const seed = (await json('home', 'paths')).fix_seed;
+    runner.assert(Boolean(seed), 'attn home paths names the fix seed');
+    runner.registerCleanup('wither_fix_seed', () => run(['seed', 'wither', seed, '--force', '-m', 'Scenario complete', '--profile', observer.profileId]));
+    runner.registerCleanup('end_mender_session', async () => {
+      const bound = (await json('crew', 'list', '--profile', observer.profileId)).members?.find((m) => m.id === created.id)?.binding_session;
+      if (!bound || !observer.getSession(bound)) return;
+      const desktop = observer.desktopOf(bound)?.id;
+      await run(['handoff', '--session', bound, '-m', 'Home paths scenario finished.']);
+      await observer.waitFor(() => !observer.getSession(bound), `${member}'s session to end`, 30_000);
+      if (desktop) await observer.closeDesktop(desktop);
+    });
+    await driver.waitFor({ key: `${fix}.agent.pulse`, name: `“${pulse}”` }, { timeoutMs: 30_000 });
+    const still = await rowOf(left);
+    await driver.waitFor({ key: `${still}.name`, name: label(left) });
+    const listed = (await json('home', 'paths')).paths;
+    runner.assert(!listed.some((p) => p.record === 'automation' && p.id === String(mendedId)), 'the path the member fixed left the list', listed);
+    const rows = await Promise.all(listed.map((_, i) => named(`${fix}.${i}.name`)));
+    runner.assert(!rows.includes(label(mended)) && rows.includes(label(left)), 'the app dropped the fixed row without a reopen and kept the other', rows);
+    runner.assert(!(await driver.find({ key: `${fix}.agent.choose` })), 'the agent\'s line replaces Fix with an agent');
+    await shot('05-agent-fixing');
   });
   console.log(JSON.stringify(await runner.finishSuccess(), null, 2));
 } catch (error) {

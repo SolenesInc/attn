@@ -4,8 +4,8 @@ use std::sync::{Arc, Mutex, Weak};
 use crate::layout::{Leaf, Node};
 use attn_protocol::{
     Ask, AuthorState, CrewMember, DaemonWarning, DesktopTileContentMessage, GardenBed,
-    GardenClosedCounts, GitOperation, Harness, HomePath, InitialStateMessage, OutpostInfo, PR,
-    PairedSender, PhonesUpdatedMessage, PluginInfo, PluginIssue, Profile, RepoState, Seed,
+    GardenClosedCounts, GitOperation, Harness, HomePathsResult, InitialStateMessage, OutpostInfo,
+    PR, PairedSender, PhonesUpdatedMessage, PluginInfo, PluginIssue, Profile, RepoState, Seed,
     SenderPairingRequest, SendersUpdatedMessage, Session, SessionLedgerEntry, SharedCodexState,
     TerminalBinding, UpdateRun, Vent, Worktree, WorktreeSweepEntry,
 };
@@ -96,9 +96,9 @@ pub struct Facts {
     /// The phones' link to Attn Cloud, their pairings and the pairing codes shown; `None` until
     /// the daemon first lists them.
     pub phones: Arc<Option<PhonesUpdatedMessage>>,
-    /// The home's paths that don't exist on its machine; `None` until the home first lists them on
-    /// this connection.
-    pub home_paths: Arc<Option<Vec<HomePath>>>,
+    /// The home's paths that don't exist on its machine, with the selected profile's open seed that
+    /// hands them to an agent; `None` until the home first lists them on this connection.
+    pub home_paths: Arc<Option<HomePathsResult>>,
     /// The programs paired to send as the selected profile; `None` until the daemon first
     /// lists them.
     pub senders: Arc<Option<Vec<PairedSender>>>,
@@ -1006,7 +1006,7 @@ impl Store {
         });
     }
 
-    pub(crate) fn set_home_paths(&self, paths: Vec<HomePath>) {
+    pub(crate) fn set_home_paths(&self, paths: HomePathsResult) {
         self.change(|facts| {
             facts.home_paths = Arc::new(Some(paths));
             Slices::HOME_PATHS

@@ -26,6 +26,7 @@ use crate::State;
 use crate::action::Action;
 use crate::requests::Answer;
 
+pub(crate) mod agent;
 pub(crate) mod fix;
 
 const NOT_CONNECTED: &str = "Connect to the home daemon to change machines.";
@@ -63,6 +64,7 @@ pub(crate) struct Machines {
     /// Why the last Roll back or Stop waiting from the band failed.
     band_error: Option<String>,
     fixes: fix::Fixes,
+    fixer: agent::Fixer,
 }
 
 /// A move of the home to one machine, from its checks until it ends.
@@ -155,8 +157,8 @@ fn home_paths(state: &State) -> &[HomePath] {
         .facts
         .home_paths
         .as_ref()
-        .as_deref()
-        .unwrap_or_default()
+        .as_ref()
+        .map_or(&[], |listed| listed.paths.as_slice())
 }
 
 /// Reads this machine's move again whenever the connection changes, and clears the typed
@@ -1401,7 +1403,7 @@ fn path_label(path: &HomePath) -> String {
 }
 
 /// A home path's row: what it is, where it points, the repository it was a clone of, and what breaks.
-fn path_row(key: String, path: &HomePath, end: Option<El>, t: &Tokens) -> El {
+fn path_row(key: String, path: &HomePath, asked: Option<El>, end: Vec<El>, t: &Tokens) -> El {
     let label = path_label(path);
     let place = Inline::tight()
         .child(
@@ -1423,11 +1425,16 @@ fn path_row(key: String, path: &HomePath, end: Option<El>, t: &Tokens) -> El {
                 .label(label),
         )
         .child(
-            Stack::tight().grow(1.0).min_w(0.0).child(place).child(
-                words(path.effect.clone(), Type::Small, t.text_tertiary)
-                    .key(format!("{key}.effect"))
-                    .wrap(),
-            ),
+            Stack::tight()
+                .grow(1.0)
+                .min_w(0.0)
+                .child(place)
+                .child(
+                    words(path.effect.clone(), Type::Small, t.text_tertiary)
+                        .key(format!("{key}.effect"))
+                        .wrap(),
+                )
+                .children(asked),
         )
         .children(end)
 }
@@ -1464,10 +1471,15 @@ fn paths_on(key: &str, name: &str, paths: &[HomePath], t: &Tokens) -> Block {
             .role("alert")
             .wrap()
     });
-    let rows = missing
-        .iter()
-        .enumerate()
-        .map(|(i, path)| path_row(format!("{key}.paths.missing.{i}"), path, None, t));
+    let rows = missing.iter().enumerate().map(|(i, path)| {
+        path_row(
+            format!("{key}.paths.missing.{i}"),
+            path,
+            None,
+            Vec::new(),
+            t,
+        )
+    });
     let hint = (!missing.is_empty()).then(|| {
         words(
             "You fix these after the move.",
@@ -1508,8 +1520,14 @@ fn fix_list(state: &State, key: &str, t: &Tokens) -> Option<Block> {
         home_name(state),
         paths.len()
     );
+    let fixing = agent::seed(state).map(|seed| agent::tender(seed));
     let rows = paths.iter().enumerate().map(|(i, path)| {
         let row = format!("{key}.fix.{i}");
+        let ask = agent::ask_on(state, path);
+        let asked = ask
+            .zip(fixing.as_deref())
+            .map(|(ask, tender)| agent::asked(&row, tender, ask, t));
+        let answer = ask.map(|ask| agent::answer(format!("{row}.answer"), ask, t));
         let choose = (path.field != "launch.executable").then(|| {
             let path = path.clone();
             action(
@@ -1522,7 +1540,13 @@ fn fix_list(state: &State, key: &str, t: &Tokens) -> Option<Block> {
                 },
             )
         });
-        path_row(row, path, choose, t)
+        path_row(
+            row,
+            path,
+            asked,
+            answer.into_iter().chain(choose).collect(),
+            t,
+        )
     });
     let again = action(
         format!("{key}.fix.again"),
@@ -1538,6 +1562,7 @@ fn fix_list(state: &State, key: &str, t: &Tokens) -> Option<Block> {
         Stack::tight()
             .key(format!("{key}.fix"))
             .role("status")
+            .children(agent::line(state, key, paths, t))
             .child(
                 words(title.clone(), Type::Label, t.text_tertiary)
                     .key(format!("{key}.fix.title"))
@@ -1545,17 +1570,21 @@ fn fix_list(state: &State, key: &str, t: &Tokens) -> Option<Block> {
             )
             .children(rows)
             .child(
-                Inline::loose().w_full().child(again).child(
-                    words(
-                        "A row clears as soon as its path works, whoever fixed it.",
-                        Type::Small,
-                        t.text_tertiary,
-                    )
-                    .key(format!("{key}.fix.hint"))
-                    .wrap()
-                    .shrink()
-                    .min_w(0.0),
-                ),
+                Inline::loose()
+                    .w_full()
+                    .children(agent::trigger(state, key, !online, t))
+                    .child(again)
+                    .child(
+                        words(
+                            "A row clears as soon as its path works, whoever fixed it.",
+                            Type::Small,
+                            t.text_tertiary,
+                        )
+                        .key(format!("{key}.fix.hint"))
+                        .wrap()
+                        .shrink()
+                        .min_w(0.0),
+                    ),
             ),
     ))
 }
