@@ -1396,7 +1396,7 @@ func (d *Daemon) recoverMissingSession(sessionID protocol.SessionID, machine mac
 	if d.serverOwns(sessionID) || d.hasLaunch(sessionID) {
 		return
 	}
-	if sessionUpdatedAfter(session, rules.startedAt) {
+	if sessionUpdatedAfter(session, rules.startedAt) || d.terminals().startedAfter(sessionID, rules.startedAt) {
 		report.SkippedRecent++
 		return
 	}
@@ -1423,6 +1423,11 @@ func (d *Daemon) recoverMissingSession(sessionID protocol.SessionID, machine mac
 		if session.State == protocol.SessionStateRecoverable {
 			return
 		}
+		where := "this machine"
+		if rules.host != "" {
+			where = "outpost " + rules.host
+		}
+		d.logf("recovery: session %s has no running terminal on %s; it is recoverable", sessionID, where)
 		d.recoverSessionState(sessionID)
 		report.StateUpdated++
 		report.MarkedRecoverable++

@@ -520,8 +520,11 @@ func (d *Daemon) startSessionTerminal(session *protocol.Session, terminal harnes
 		}
 	}
 	d.expectTerminal(terminal, session.ID)
-	_, err = Call[struct{}](context.Background(), d.router(), msg)
-	return err
+	if _, err := Call[struct{}](context.Background(), d.router(), msg); err != nil {
+		return err
+	}
+	d.terminals().noteStarted(terminal, time.Now())
+	return nil
 }
 
 func (d *Daemon) executeAddedTerminal(req *spawnRequest, plan *spawnPlan) *spawnOutcome {

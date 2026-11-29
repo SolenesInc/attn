@@ -28,6 +28,7 @@ type terminal struct {
 	holder   terminalHolder
 	shownSeq uint64
 	lastKey  time.Time
+	started  time.Time
 }
 
 func (d *Daemon) terminals() *terminalRegistry {
@@ -152,6 +153,7 @@ func (r *terminalRegistry) sync(bindings []store.TerminalBinding) {
 			continue
 		}
 		bound[id] = struct{}{}
+		expected := r.expected[id]
 		delete(r.expected, id)
 		entry := r.byID[id]
 		if entry == nil {
@@ -160,7 +162,7 @@ func (r *terminalRegistry) sync(bindings []store.TerminalBinding) {
 		}
 		if entry.shows != session {
 			r.shown++
-			entry.shows, entry.shownSeq = session, r.shown
+			entry.shows, entry.shownSeq, entry.started = session, r.shown, expected.started
 		}
 		entry.copied = binding.Copied
 		entry.holder = terminalHolder{ask: binding.AskID, moveCheck: binding.MoveCheck}
@@ -197,6 +199,7 @@ func (r *terminalRegistry) Showing(t harness.TerminalID) (harness.SessionID, boo
 type expectedTerminal struct {
 	session harness.SessionID
 	copied  bool
+	started time.Time
 }
 
 func (r *terminalRegistry) expect(t harness.TerminalID, s harness.SessionID, copied bool) {
@@ -250,6 +253,33 @@ func (r *terminalRegistry) noteKey(t harness.TerminalID, at time.Time) {
 	if entry := r.byID[t]; entry != nil {
 		entry.lastKey = at
 	}
+}
+
+func (r *terminalRegistry) noteStarted(t harness.TerminalID, at time.Time) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if entry := r.byID[t]; entry != nil {
+		entry.started = at
+	} else if expected, ok := r.expected[t]; ok {
+		expected.started = at
+		r.expected[t] = expected
+	}
+}
+
+func (r *terminalRegistry) startedAfter(s harness.SessionID, cutoff time.Time) bool {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	for _, entry := range r.byID {
+		if entry.shows == s && entry.started.After(cutoff) {
+			return true
+		}
+	}
+	for _, expected := range r.expected {
+		if expected.session == s && expected.started.After(cutoff) {
+			return true
+		}
+	}
+	return false
 }
 
 func (r *terminalRegistry) lastKeyOf(t harness.TerminalID) time.Time {

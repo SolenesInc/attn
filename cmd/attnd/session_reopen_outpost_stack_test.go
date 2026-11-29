@@ -1,6 +1,7 @@
 package main_test
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -373,5 +374,113 @@ func TestClosingAnOutpostsSharedCodexLeavesTheHomesRunning(t *testing.T) {
 	testworld.AwaitSession(pair.App, atHome, func(s protocol.Session) bool { return s.Usage != nil })
 	if servers := home.CodexServers(); len(servers) != 1 || syscall.Kill(homeServer, 0) != nil {
 		t.Fatalf("the home's Codex app-server (pid %d) stopped; the home has started %v", homeServer, servers)
+	}
+}
+
+func TestLedgerReopenDuringAnOutpostsReconnectRecoveryKeepsTheAgentRunning(t *testing.T) {
+	for _, scenario := range []struct {
+		name    string
+		harness fakeagent.Harness
+		shared  bool
+	}{
+		{"claude", fakeagent.Claude, false}, {"shared codex", fakeagent.Codex, true},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			harness := scenario.harness
+			home := testworld.NewStack(t)
+			outpost := testworld.NewStack(t, testworld.WithAgents(harness))
+			recoveryStarted := home.PauseEvery(pausepoint.OutpostRecoveryStarted)
+			recoveryReported := home.PauseEvery(pausepoint.OutpostRecoveryReported)
+			reviving := home.PauseEvery(pausepoint.RecoverableAgentsReviving)
+			linking := home.PauseEvery(pausepoint.SessionLinkSetting)
+			pair := testworld.PrepareOutpostPair(t, home, outpost)
+			pair.Start()
+			recoveryStarted.Await()
+			recoveryStarted.Release()
+			recoveryReported.Await()
+			recoveryReported.Release()
+			reviving.Await()
+			reviving.Release()
+			reviving.Await()
+			reviving.Release()
+			awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
+			if scenario.shared {
+				shareOutpostCodex(t, pair)
+			}
+			cwd := outpost.Path("agent")
+			outpost.SetCodexFolderTrust(cwd, "trusted")
+			spawned := make(chan string, 1)
+			go func() {
+				spawned <- home.Spawn(pair.App, harness, cwd, func(m *protocol.SpawnSessionMessage) { m.Host = &pair.Host })
+			}()
+			linking.Await()
+			linking.Release()
+			id := <-spawned
+			first := outpost.LaunchedCarrying(pair.App.Terminal(id))
+			pair.App.TypeLine(id, "first work")
+			first.Prompted()
+			reply := "Done. <!-- attn:state=waiting_input -->"
+			first.Reply(reply)
+			testworld.AwaitSession(pair.App, id, func(s protocol.Session) bool { return s.Usage != nil && s.Usage.TotalTokens == 2*len(reply) })
+			if err := home.Client().Unregister(protocol.SessionID(id)); err != nil {
+				t.Fatal(err)
+			}
+			testworld.Await(pair.App, protocol.EventSessionClosed, func(e protocol.WebSocketEvent) bool {
+				return e.SessionLedgerEntry != nil && string(e.SessionLedgerEntry.ID) == id
+			})
+			if scenario.shared {
+				outpost.CodexServer().AwaitStopped()
+			}
+			mark := len(pair.App.Log())
+			outpost.Stop()
+			outpostReachSince(pair.App, mark, "outpost", protocol.OutpostReachUnreachable)
+			terminalCopied := outpost.PauseEvery(pausepoint.TerminalCopyApplied)
+			mark = pair.App.EventCount()
+			outpost.Start()
+			stopRetries := home.FireTimers(bridge.RetryTimer)
+			outpostReachSince(pair.App, mark, "outpost", protocol.OutpostReachReachable)
+			stopRetries()
+			recoveryStarted.Await()
+			reopenedSince := pair.App.EventCount()
+			reopenErr := make(chan error, 1)
+			go func() {
+				_, err := home.Client().SessionReopen(client.SessionReopenOptions{SessionID: protocol.SessionID(id)})
+				reopenErr <- err
+			}()
+			linking.Await()
+			recoveryStarted.Release()
+			recoveryReported.Await()
+			linking.Release()
+			terminalCopied.Await()
+			terminalCopied.Release()
+			if err := <-reopenErr; err != nil {
+				t.Fatal(err)
+			}
+			second := outpost.LaunchedCarrying(pair.App.Terminal(id))
+			recoveryReported.Release()
+			reviving.Await()
+			reviving.Release()
+			pair.App.TypeLine(id, "second work")
+			second.Prompted()
+			second.Reply(reply)
+			testworld.AwaitSession(pair.App, id, func(s protocol.Session) bool { return s.Usage != nil && s.Usage.TotalTokens == 4*len(reply) })
+			for _, raw := range pair.App.Log()[reopenedSince:] {
+				var carrier struct {
+					Session  *protocol.Session  `json:"session"`
+					Sessions []protocol.Session `json:"sessions"`
+				}
+				if json.Unmarshal(raw, &carrier) != nil {
+					continue
+				}
+				if carrier.Session != nil {
+					carrier.Sessions = append(carrier.Sessions, *carrier.Session)
+				}
+				for _, s := range carrier.Sessions {
+					if string(s.ID) == id && s.State == protocol.SessionStateRecoverable {
+						t.Fatalf("the reopened agent showed as recoverable while it ran: %s", raw)
+					}
+				}
+			}
+		})
 	}
 }
