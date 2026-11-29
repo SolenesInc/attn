@@ -126,6 +126,12 @@ export const scenarioCatalog = [
     command: ['node', 'scripts/real-app-harness/scenario-native-desktop-order.mjs'],
   },
   {
+    id: 'native-waiting-section',
+    runnerId: 'NATIVE-WAITING-SECTION',
+    label: "Home's Sessions view lists a delegate that closed into a wait under Waiting, draws nothing while idle, and Wake now resumes it and moves its row under Ended waits",
+    command: ['node', 'scripts/real-app-harness/scenario-native-waiting-section.mjs'],
+  },
+  {
     id: 'native-home-desktop',
     runnerId: 'NATIVE-HOME-DESKTOP',
     label: 'With views on, Home is a desktop at the top of the native sidebar: the Home key shows it, a digit leaves it, it moves and the palette puts it back, and a restart opens on it',
