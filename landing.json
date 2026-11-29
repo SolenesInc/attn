@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.13.0",
+  "base": "3be355552b4716c256ea995054799186652c7a4b",
+  "head": "81ad07e63dfa7e70ea81c3f327bae0fc8a2297ff",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 298.402,
+    "ranOn": "81ad07e63dfa7e70ea81c3f327bae0fc8a2297ff"
+  },
+  "noMediaReason": "daemon and CLI change with no visual surface; the live check output is on seed s-cd5w1m",
+  "recordings": []
+}
