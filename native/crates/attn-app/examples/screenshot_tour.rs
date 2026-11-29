@@ -17,21 +17,20 @@ use attn_protocol::{
     AutomationDefinitionsResultMessage, AutomationProvenance, AutomationRunSummary,
     AutomationRunsResultMessage, AutomationSchedulePreviewResultMessage,
     BrowseDirectoryResultMessage, BusConsumerStatus, BusStatusResultMessage,
-    CalloutShowRequestMessage, CalloutStep, CreateWorktreeResultMessage, CrewCharterDocument,
-    CrewCharterGetResultMessage, CrewHandoffsGetResultMessage, CrewMember, DelegationChoice,
-    DelegationFallback, DelegationPreferences, DelegationPreferencesResultMessage, DelegationRole,
-    DelegationSelection, Desktop, DesktopPane, DesktopTileContentMessage, DirectoryEntry,
-    FileActivity, FsIndexResultMessage, GardenBed, GetCommandUsageResultMessage,
-    GetRepoInfoResultMessage, Harness, HarnessModel, HarnessModelsResultMessage,
-    InitialStateMessage, InspectPathResultMessage, InstallCodexUpdateResultMessage,
-    LaunchDesktopResultMessage, LaunchDesktopSetting, Notification, NotificationListResultMessage,
-    OutpostInfo, OutpostUpdate, PR, PartyView, PathInspection, PhoneLink, PhonesUpdatedMessage,
-    Profile, RateLimitedMessage, RecentFilesResultMessage, RecentLocation,
-    RecentLocationsResultMessage, RecordCommandUsageResultMessage, RefreshPRsResultMessage,
-    RepoInfo, ResolveSessionsResultMessage, ResolvedSession, ReviewBundle, ReviewFile, ReviewFlow,
-    ReviewFlowGroup, ReviewFlowMessage, ReviewFlowParticipant, ReviewNotShown, ReviewNote,
-    ReviewRow, ReviewStop, Seed, SeedCheck, SeedContinuation, SeedDocument,
-    SeedDocumentGetResultMessage, SeedEdge, SeedNote, SeedPlotProgress, Session,
+    CalloutShowRequestMessage, CalloutStep, CrewCharterDocument, CrewCharterGetResultMessage,
+    CrewHandoffsGetResultMessage, CrewMember, DelegationChoice, DelegationFallback,
+    DelegationPreferences, DelegationPreferencesResultMessage, DelegationRole, DelegationSelection,
+    Desktop, DesktopPane, DesktopTileContentMessage, DirectoryEntry, FileActivity,
+    FsIndexResultMessage, GardenBed, GetCommandUsageResultMessage, GetRepoInfoResultMessage,
+    Harness, HarnessModel, HarnessModelsResultMessage, InitialStateMessage,
+    InstallCodexUpdateResultMessage, LaunchDesktopResultMessage, LaunchDesktopSetting,
+    Notification, NotificationListResultMessage, OutpostInfo, OutpostUpdate, PR, PartyView,
+    PhoneLink, PhonesUpdatedMessage, Profile, RateLimitedMessage, RecentFilesResultMessage,
+    RecentLocation, RecentLocationsResultMessage, RecordCommandUsageResultMessage,
+    RefreshPRsResultMessage, RepoInfo, ResolveSessionsResultMessage, ResolvedSession, ReviewBundle,
+    ReviewFile, ReviewFlow, ReviewFlowGroup, ReviewFlowMessage, ReviewFlowParticipant,
+    ReviewNotShown, ReviewNote, ReviewRow, ReviewStop, Seed, SeedCheck, SeedContinuation,
+    SeedDocument, SeedDocumentGetResultMessage, SeedEdge, SeedNote, SeedPlotProgress, Session,
     SessionAnnotationsGetResultMessage, SessionAnnotationsSaveResultMessage, SessionLedgerEntry,
     SessionListResult, SessionListResultMessage, SessionMessage, SessionMessagesGetResultMessage,
     SessionPullRequest, SessionReopen, SessionReopenResultMessage, SessionUsage, SessionUsageModel,
@@ -2918,17 +2917,13 @@ fn tile_window(dark: bool) {
 
 const SHOP: &str = "/home/me/projects/shop";
 
-/// Launcher 2.0 on: Claude picked, the shop repository last started in its main checkout, and
+/// The launcher with Claude picked, the shop repository last started in its main checkout, and
 /// its two recents, shop first. Desktop 1 is empty when `empty`, else it holds terminal `a`.
 fn launcher_daemon(dark: bool, empty: bool) -> Daemon {
-    launcher_daemon_with(dark, empty, true)
+    launcher_serving(launcher_state(dark, empty))
 }
 
-fn launcher_daemon_with(dark: bool, empty: bool, launcher_2: bool) -> Daemon {
-    launcher_serving(launcher_state(dark, empty, launcher_2))
-}
-
-fn launcher_state(dark: bool, empty: bool, launcher_2: bool) -> InitialStateMessage {
+fn launcher_state(dark: bool, empty: bool) -> InitialStateMessage {
     let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
     if let Some(desktops) = state.desktops.as_mut() {
         desktops[0].tree_json = pane("a").to_string();
@@ -2940,10 +2935,6 @@ fn launcher_state(dark: bool, empty: bool, launcher_2: bool) -> InitialStateMess
     }
     if let Some(settings) = state.settings.as_mut() {
         for (key, value) in [
-            (
-                "new_session_launcher_enabled",
-                if launcher_2 { "true" } else { "false" },
-            ),
             ("new_session_agent", "claude"),
             ("projects_directory", "/home/me/projects"),
             (
@@ -3074,7 +3065,7 @@ fn launcher_where(dark: bool) {
     snap(&mut world, "launcher-where", dark);
 }
 
-/// Launcher 2.0 browsing the projects folder, with the rest of its first folder ghosted after
+/// The launcher browsing the projects folder, with the rest of its first folder ghosted after
 /// what was typed.
 fn launcher_browse(dark: bool) {
     let mut world = start(launcher_daemon(dark, false));
@@ -3084,7 +3075,7 @@ fn launcher_browse(dark: bool) {
     snap(&mut world, "launcher-browse", dark);
 }
 
-/// Launcher 2.0 after a click on the YOLO switch's caption, which turns it on.
+/// The launcher after a click on the YOLO switch's caption, which turns it on.
 fn launcher_yolo_caption(dark: bool) {
     let mut world = start(launcher_daemon(dark, false));
     press(&mut world, Action::SessionNew);
@@ -3102,10 +3093,10 @@ fn launcher_yolo_caption(dark: bool) {
     snap(&mut world, "launcher-yolo-caption", dark);
 }
 
-/// Launcher 2.0 on a recent on ai-sandbox, which lacks Claude, the harness chosen.
+/// The launcher on a recent on ai-sandbox, which lacks Claude, the harness chosen.
 fn launcher_missing_harness(dark: bool) {
     const SANDBOX: &str = "outpost-ai";
-    let mut state = launcher_state(dark, false, true);
+    let mut state = launcher_state(dark, false);
     state.outposts = Some(vec![OutpostInfo {
         id: SANDBOX.into(),
         name: "ai-sandbox".into(),
@@ -3175,7 +3166,7 @@ fn shown(name: &str) -> String {
     }
 }
 
-/// Launcher 2.0 with two outposts, ai-sandbox connected and field-lab lost, and recents on
+/// The launcher with two outposts, ai-sandbox connected and field-lab lost, and recents on
 /// both and on this machine, in its dialog or, when `inline`, on an empty desktop. With `typed`,
 /// browsing that folder on ai-sandbox.
 fn launcher_outposts(dark: bool, inline: bool, typed: Option<&str>) {
@@ -3198,7 +3189,7 @@ fn launcher_outposts_from(dark: bool, inline: bool, typed: Option<&str>, relayin
         state_since: "2026-11-13T08:00:00Z".into(),
         ..OutpostInfo::default()
     };
-    let mut state = launcher_state(dark, inline, true);
+    let mut state = launcher_state(dark, inline);
     state.outposts = Some(vec![
         outpost("outpost-ai", "ai-sandbox", "connected", "reachable"),
         outpost("outpost-field", "field-lab", "lost", "unreachable"),
@@ -3269,107 +3260,6 @@ fn launcher_outposts_from(dark: bool, inline: bool, typed: Option<&str>, relayin
         None => "launcher-outposts",
     };
     snap(&mut world, name, dark);
-}
-
-/// The classic picker's new worktree in a repository whose default and current branches differ
-/// only at their ends; with `worktrees` to open, scrolled down to the last of them.
-fn picker_start_from(dark: bool, worktrees: usize) {
-    let daemon = launcher_daemon_with(dark, false, false);
-    daemon
-        .on("inspect_path", |r: &Request| {
-            let path = r["path"].as_str().unwrap_or_default().to_owned();
-            message(InspectPathResultMessage {
-                success: true,
-                inspection: Some(PathInspection {
-                    exists: true,
-                    is_directory: true,
-                    input_path: path.clone(),
-                    repo_root: Some(path.clone()),
-                    resolved_path: path,
-                    home_path: Some("/home/me".into()),
-                }),
-                ..InspectPathResultMessage::new()
-            })
-        })
-        .on("get_repo_info", move |_: &Request| {
-            message(GetRepoInfoResultMessage {
-                success: true,
-                info: Some(RepoInfo {
-                    repo: SHOP.into(),
-                    current_branch: "release/customer-platform-2026.21".into(),
-                    default_branch: "release/customer-platform-2026.12".into(),
-                    worktrees: (1..=worktrees)
-                        .map(|i| {
-                            let branch = format!("release/customer-platform-2026.21-hotfix-{i}");
-                            Worktree {
-                                path: format!("{SHOP}--hotfix-{i}"),
-                                main_repo: SHOP.into(),
-                                branch,
-                                ..Worktree::default()
-                            }
-                        })
-                        .collect(),
-                    ..RepoInfo::default()
-                }),
-                ..GetRepoInfoResultMessage::new()
-            })
-        });
-    let mut world = start(daemon);
-    press(&mut world, Action::SessionNew);
-    world.gesture(|app| app.type_text("shop"));
-    world.advance(std::time::Duration::from_millis(200));
-    tap(&mut world, Key::Enter);
-    if worktrees == 0 {
-        snap(&mut world, "picker-start-from", dark);
-        return;
-    }
-    for _ in 0..=worktrees {
-        tap(&mut world, Key::Down);
-    }
-    snap(&mut world, "picker-start-from-worktrees", dark);
-}
-
-/// The classic new-session picker, Launcher 2.0 off: its harness toggle and its key footer.
-fn picker_dialog(dark: bool) {
-    let mut world = start(launcher_daemon_with(dark, false, false));
-    press(&mut world, Action::SessionNew);
-    snap(&mut world, "picker-dialog", dark);
-}
-
-/// The classic picker with no harness ever picked, after Enter: the toggle asks for one.
-fn picker_no_harness(dark: bool) {
-    let mut state = launcher_state(dark, false, false);
-    if let Some(settings) = state.settings.as_mut() {
-        settings.remove("new_session_agent");
-    }
-    let daemon = launcher_serving(state);
-    daemon.on("inspect_path", |r: &Request| {
-        let path = r["path"].as_str().unwrap_or_default().to_owned();
-        message(InspectPathResultMessage {
-            success: true,
-            inspection: Some(PathInspection {
-                exists: true,
-                is_directory: true,
-                input_path: path.clone(),
-                resolved_path: path,
-                home_path: Some("/home/me".into()),
-                ..PathInspection::default()
-            }),
-            ..InspectPathResultMessage::new()
-        })
-    });
-    let mut world = start(daemon);
-    press(&mut world, Action::SessionNew);
-    world.settle();
-    world.gesture(|app| app.press("enter"));
-    world.settle();
-    snap(&mut world, "picker-no-harness", dark);
-}
-
-/// The classic picker an empty desktop shows in place of its tiles: no Esc hint.
-fn picker_empty_desktop(dark: bool) {
-    let mut world = start(launcher_daemon_with(dark, true, false));
-    snap(&mut world, "picker-empty-desktop", dark);
 }
 
 fn shortcuts(dark: bool) {
@@ -3571,11 +3461,8 @@ fn analytics_populated(dark: bool, smallest: bool, chosen: Chosen) {
     }
 }
 
-/// Outposts and Launcher 2.0 turned on, so their pages show their on switches.
-const SWITCHED_ON: &[(&str, &str)] = &[
-    ("outposts_enabled", "true"),
-    ("new_session_launcher_enabled", "true"),
-];
+/// Outposts turned on, so their pages show their on switches.
+const SWITCHED_ON: &[(&str, &str)] = &[("outposts_enabled", "true")];
 
 /// A Settings page with its buttons, fields and switches: the settings `settings` set and the
 /// daemon answering as `answer` scripts it, reached through the settings search for `search`.
@@ -9798,43 +9685,6 @@ fn codex_banners(dark: bool) {
     );
 }
 
-/// The classic picker's new worktree in the api project that git refused, opened from the corner.
-fn session_not_created(dark: bool) {
-    let daemon = launcher_daemon_with(dark, false, false);
-    daemon
-        .on("inspect_path", |r: &Request| {
-            let path = r["path"].as_str().unwrap_or_default().to_owned();
-            message(InspectPathResultMessage {
-                success: true,
-                inspection: Some(PathInspection {
-                    exists: true,
-                    is_directory: true,
-                    input_path: path.clone(),
-                    repo_root: Some(path.clone()),
-                    resolved_path: path,
-                    home_path: Some("/home/me".into()),
-                }),
-                ..InspectPathResultMessage::new()
-            })
-        })
-        .on("create_worktree", |_: &Request| {
-            message(CreateWorktreeResultMessage {
-                success: false,
-                error: Some("fatal: a branch named 'taken' already exists".into()),
-                ..CreateWorktreeResultMessage::new()
-            })
-        });
-    let mut world = start(daemon);
-    press(&mut world, Action::SessionNew);
-    world.gesture(|app| app.type_text("api"));
-    world.advance(std::time::Duration::from_millis(200));
-    tap(&mut world, Key::Enter);
-    world.gesture(|app| app.type_text("taken"));
-    tap(&mut world, Key::Enter);
-    click(&mut world, Target::key("worktree-setup"));
-    snap(&mut world, "session-not-created", dark);
-}
-
 /// The overview over a row of terminal `a`, the document, a stack of an agent over a seed, a
 /// browser and an agent that waits, between a desktop above and an empty one below; then with the
 /// empty desktop previewed.
@@ -9999,10 +9849,6 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("launcher_browse", || launcher_browse(dark));
         scene("automation_hour", || automation_hour(dark));
         scene("automation_time_zones", || automation_time_zones(dark));
-        scene("picker_dialog", || picker_dialog(dark));
-        scene("picker_no_harness", || picker_no_harness(dark));
-        scene("picker_start_from", || picker_start_from(dark, 0));
-        scene("picker_start_from_worktrees", || picker_start_from(dark, 4));
         scene("launcher_yolo_caption", || launcher_yolo_caption(dark));
         scene("launcher_missing_harness", || {
             launcher_missing_harness(dark)
@@ -10014,7 +9860,6 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("launcher_outposts_browse", || {
             launcher_outposts(dark, false, Some("~/projects/"))
         });
-        scene("picker_empty_desktop", || picker_empty_desktop(dark));
         scene("shortcuts", || shortcuts(dark));
         scene("agent_palette", || agent_palette(dark));
         scene("profile_switcher", || profile_switcher(dark));
@@ -10243,7 +10088,6 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("desktop_naming", || desktop_naming(dark));
         scene("crew_smallest", || crew_smallest(dark));
         scene("shared_codex_restart", || shared_codex_restart(dark));
-        scene("session_not_created", || session_not_created(dark));
         scene("outposts_banners", || outposts_banners(dark));
         scene("update_banners", || update_banners(dark));
         scene("codex_banners", || codex_banners(dark));

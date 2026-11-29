@@ -1632,12 +1632,9 @@ fn retype_field(world: &mut World, key: &str, text: &str) {
 
 #[test]
 fn a_feature_toggle_shows_only_for_a_search_and_flips_its_setting() {
-    let mut world = World::start(daemon(
-        one_agent(&[("new_session_launcher_enabled", "true")]),
-        vec![],
-    ));
+    let mut world = World::start(daemon(one_agent(&[("garden_v2_enabled", "true")]), vec![]));
     press_action(&mut world, Action::UiCommandPalette);
-    assert!(!titles(&world).iter().any(|t| t.contains("Launcher 2.0")));
+    assert!(!titles(&world).iter().any(|t| t.contains("Garden v2")));
     let count = text_of(&world, "palette.count").unwrap();
     let (shown, all) = count.split_once(" of ").unwrap();
     assert!(
@@ -1646,15 +1643,12 @@ fn a_feature_toggle_shows_only_for_a_search_and_flips_its_setting() {
     );
     press(&mut world, Key::Escape);
 
-    run_command(&mut world, "turn off launcher 2.0");
+    run_command(&mut world, "turn off garden v2");
     run_command(&mut world, "turn on outposts");
     assert_eq!(
         settings_sent(&world),
         [
-            (
-                "new_session_launcher_enabled".to_owned(),
-                "false".to_owned()
-            ),
+            ("garden_v2_enabled".to_owned(), "false".to_owned()),
             ("outposts_enabled".to_owned(), "true".to_owned())
         ]
     );

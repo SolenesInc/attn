@@ -12,7 +12,7 @@ pub enum FinderSize {
     /// A file or a note by its name over its path: a project's whole path shows.
     Narrow,
     /// Rows with columns after the name, such as a place's branch, machine and age: the
-    /// launcher and the classic picker.
+    /// launcher.
     Wide,
     /// The palette: as wide as `Wide`, its rows an agent's slot, state, age and keys, opened
     /// lower, under the tile headers, so the window's top stays in view.

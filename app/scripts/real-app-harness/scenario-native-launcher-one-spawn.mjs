@@ -13,7 +13,7 @@ import { UiAutomationClient } from './uiAutomationClient.mjs';
 const options = parseCommonArgs(process.argv.slice(2));
 const runner = createScenarioRunner(options, {
   scenarioId: 'NATIVE-LAUNCHER-ONE-SPAWN', tier: 'tier1-local-shell', prefix: 'native-launcher-one-spawn', allowRealAgents: false,
-  metadata: { focus: 'With launch tiles on, Launcher 2.0 on an empty desktop picks a repository, names a new worktree and starts a terminal there with one spawn: it closes at Enter, and the session\'s tile becomes the terminal in the new worktree. An agent the launcher starts in a new worktree is named after the worktree, so its first prompt can title it' },
+  metadata: { focus: 'The launcher on an empty desktop picks a repository, names a new worktree and starts a terminal there with one spawn: it closes at Enter, and the session\'s tile becomes the terminal in the new worktree. An agent the launcher starts in a new worktree is named after the worktree, so its first prompt can title it' },
 });
 const client = new UiAutomationClient({ appPath: options.appPath });
 const observer = new DaemonObserver({ wsUrl: options.wsUrl });
@@ -37,7 +37,7 @@ try {
   await runner.step('launch_app', async () => {
     await launchFreshAppAndConnect(client, observer);
     await driver.setWindowBounds({ x: 0, y: 0, width: 1600, height: 1000 });
-    for (const [key, value] of [['new_session_launcher_enabled', 'true'], ['launch_tile_enabled', 'true'], ['queue_mode_enabled', 'false']]) {
+    for (const [key, value] of [['queue_mode_enabled', 'false']]) {
       queueDaemonSettingRestore(observer, key);
       observer.send({ cmd: 'set_setting', key, value });
       await observer.waitFor(() => observer.getSetting(key) === value, `${key} is ${value}`);

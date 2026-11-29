@@ -856,8 +856,12 @@ fn hints(state: &State, launcher: &Launcher, terminal: bool, t: &Tokens) -> El {
         if !super::tips_shown() {
             hints.push(Hint::keys("", "?", " tips"));
         }
-        hints
-            .push(Hint::keys("", "Esc", if place.is_some() { " back" } else { " close" }).at_end());
+        let escape = match (place, launcher.which) {
+            (Some(_), _) => Some(" back"),
+            (None, Which::Dialog) => Some(" close"),
+            (None, Which::Inline) => None,
+        };
+        hints.extend(escape.map(|does| Hint::keys("", "Esc", does).at_end()));
     }
     let w = launcher.which.key();
     finder::footer(t, w, hints)

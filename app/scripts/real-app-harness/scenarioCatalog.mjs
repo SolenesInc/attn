@@ -375,7 +375,7 @@ export const scenarioCatalog = [
   {
     id: 'native-launcher-one-spawn',
     runnerId: 'NATIVE-LAUNCHER-ONE-SPAWN',
-    label: 'With launch tiles on, Launcher 2.0 names a new worktree of a repository and starts a terminal there with one spawn: it closes at Enter and the tile becomes the terminal',
+    label: 'The launcher names a new worktree of a repository and starts a terminal there with one spawn: it closes at Enter and the tile becomes the terminal',
     command: ['node', 'scripts/real-app-harness/scenario-native-launcher-one-spawn.mjs'],
   },
   {

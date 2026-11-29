@@ -151,24 +151,22 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
         )
         .describe("Replay the tour of the new look and how to switch back"),
     );
-    if crate::picker::launcher_2(&facts.settings) {
-        commands.push(
-            Command::new(
-                "launcher-tips",
-                "Launcher tips",
-                &[
-                    "launcher",
-                    "tips",
-                    "help",
-                    "new agent",
-                    "onboarding",
-                    "keys",
-                ],
-                Action::OpenLauncherTips,
-            )
-            .describe("Show the new agent launcher's tips again"),
-        );
-    }
+    commands.push(
+        Command::new(
+            "launcher-tips",
+            "Launcher tips",
+            &[
+                "launcher",
+                "tips",
+                "help",
+                "new agent",
+                "onboarding",
+                "keys",
+            ],
+            Action::OpenLauncherTips,
+        )
+        .describe("Show the new agent launcher's tips again"),
+    );
     commands.push(
         Command::new(
             "create-diagnostic-report",

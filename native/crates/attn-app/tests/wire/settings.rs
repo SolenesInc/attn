@@ -395,12 +395,7 @@ fn search_leaves_the_sections_whose_words_match_and_says_when_none_do() {
     assert_eq!(nav(&world), ["Files and locations"]);
     assert_eq!(state(&mut world)["search"], "sweep");
 
-    for feature in [
-        "Launcher 2.0",
-        "Outposts",
-        "Phone access",
-        "Usage analytics",
-    ] {
+    for feature in ["Garden v2", "Outposts", "Phone access", "Usage analytics"] {
         retype(&mut world, "settings.search.field", feature);
         assert!(
             nav(&world).contains(&"Experimental".to_owned()),
@@ -1119,7 +1114,7 @@ fn experimental_lists_each_feature_by_group_with_how_many_are_on_and_its_switch_
         );
     }
 
-    for setting in ["new_session_launcher_enabled", "analytics.enabled"] {
+    for setting in ["garden_v2_enabled", "analytics.enabled"] {
         let switch = format!("settings.feature.{setting}");
         assert!(!world.screen().get(Target::key(&switch)).is("checked"));
         click(&mut world, &switch);

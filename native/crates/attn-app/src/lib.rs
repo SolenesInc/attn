@@ -441,7 +441,7 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     view::keep_writing(state, now, tx);
     annotations::draft::follow(state, tx);
     let expired = annotations::draft::expire(state, now) | annotations::draft::due(state, now, tx);
-    let browsed = picker::browse_due(state, tx) | launcher::tick(state, tx);
+    let browsed = launcher::tick(state, tx);
     let launched = picker::follow(state, tx)
         | launch_desktop::poll(state, tx)
         | launcher::follow_highlight(state, answered, tx);

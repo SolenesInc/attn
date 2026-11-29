@@ -1,4 +1,4 @@
-//! Launcher 2.0 with outposts attached: recents from every machine, `<machine>:` addresses,
+//! The launcher with outposts attached: recents from every machine, `<machine>:` addresses,
 //! each machine's harnesses, and starts on a machine that stops answering.
 
 use std::collections::BTreeMap;
@@ -236,7 +236,7 @@ fn profile(current: &str) -> Profile {
     }
 }
 
-/// What a world starts with: the settings past Launcher 2.0, Claude saved and Outposts on,
+/// What a world starts with: settings beyond Claude saved and Outposts on,
 /// the outposts attached, and what the sandbox has installed.
 struct Setup {
     settings: Vec<(String, String)>,
@@ -273,10 +273,9 @@ fn local_with(overrides: &[(&str, &str)]) -> Vec<Harness> {
     list
 }
 
-/// A desktop with an agent, Launcher 2.0 on and `setup`'s outposts attached; ⌘N not pressed.
+/// A desktop with an agent and `setup`'s outposts attached; ⌘N not pressed.
 fn world(setup: Setup) -> World {
     let mut settings: BTreeMap<String, String> = [
-        ("new_session_launcher_enabled", "true"),
         ("new_session_agent", "claude"),
         ("outposts_enabled", "true"),
     ]
@@ -1013,43 +1012,6 @@ fn a_harness_an_outpost_lacks_reads_as_missing_there_while_this_mac_checks_for_i
 }
 
 #[test]
-fn a_start_on_a_stalled_machine_counts_the_wait_and_escape_lets_it_finish_in_the_background() {
-    let mut world = open(Setup::default());
-    let held = hold(&world, "spawn_session");
-    press(&mut world, Key::Enter);
-    emit_outposts(&mut world, vec![stalled(), field_lab()]);
-    world.advance(Duration::from_secs(4));
-
-    assert_eq!(
-        text_of(&world, "new-session.progress").as_deref(),
-        Some("Starting on ai-sandbox… no answer for 4s")
-    );
-    assert!(hints(&world).contains("Esc keep waiting in the background"));
-    press(&mut world, Key::Escape);
-    assert!(!dialog_open(&world));
-
-    let spawn = held.lock().unwrap().remove(0);
-    assert_eq!(
-        (spawn["cwd"].as_str(), host(&spawn).as_str()),
-        (Some(REPO), SANDBOX)
-    );
-    world.daemon.reply_to(
-        &spawn,
-        message(SpawnResultMessage {
-            id: spawn["id"].as_str().unwrap().into(),
-            success: false,
-            error: Some("ai-sandbox is unreachable; this needs it now".into()),
-            ..SpawnResultMessage::new()
-        }),
-    );
-    world.settle();
-    assert_eq!(
-        text_of(&world, "notice.text").as_deref(),
-        Some("Starting on ai-sandbox failed: ai-sandbox is unreachable; this needs it now")
-    );
-}
-
-#[test]
 fn a_start_left_to_the_background_lands_on_the_desktop_it_was_picked_on() {
     let mut world = open(Setup {
         settings: vec![(
@@ -1435,7 +1397,8 @@ fn the_status_line_says_how_a_slow_and_an_unreachable_machine_answer() {
 }
 
 #[test]
-fn a_typed_start_on_a_stalled_machine_finishes_in_the_background_after_escape() {
+fn a_typed_start_on_a_stalled_machine_counts_the_wait_and_escape_lets_it_finish_in_the_background()
+{
     let mut world = world(Setup::default());
     let held = hold(&world, "inspect_path");
     press_action(&mut world, &Action::SessionNew);
@@ -1443,6 +1406,12 @@ fn a_typed_start_on_a_stalled_machine_finishes_in_the_background_after_escape() 
     press(&mut world, Key::Enter);
     emit_outposts(&mut world, vec![stalled(), field_lab()]);
     world.advance(Duration::from_secs(4));
+
+    assert_eq!(
+        text_of(&world, "new-session.progress").as_deref(),
+        Some("Starting on ai-sandbox… no answer for 4s")
+    );
+    assert!(hints(&world).contains("Esc keep waiting in the background"));
     press(&mut world, Key::Escape);
     assert!(!dialog_open(&world));
 

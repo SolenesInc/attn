@@ -1048,7 +1048,6 @@ fn over_tiles(state: &State, t: &Tokens, scale: f32) -> Vec<El> {
     crate::context_cap::view(state, t, &mut layers);
     layers.extend(crate::desktop::width_label(state, t));
     layers.extend(crate::desktop::drag_overlay(state, t));
-    layers.extend(crate::picker::worktree_setup(state, t));
     crate::sender_pairing::view(state, t, &mut layers);
     layers
 }

@@ -922,7 +922,7 @@ fn restore_defaults_drops_every_rebind_and_puts_back_the_default_dock() {
 }
 
 fn new_session_dialog(world: &World) -> bool {
-    shows(world, "dialog", "New Session Location")
+    shows(world, "dialog", "New agent")
 }
 
 #[test]

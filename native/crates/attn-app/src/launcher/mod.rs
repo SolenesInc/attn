@@ -1,5 +1,4 @@
-//! Launcher 2.0, the new-session launcher the `new_session_launcher_enabled` setting turns on:
-//! one screen that searches recent projects, browses folders once the text starts with `~` or
+//! The new-session launcher: one screen that searches recent projects, browses folders once the text starts with `~` or
 //! `/`, and offers a repository's destinations (the Where list) before it starts an agent or a
 //! terminal. With outposts attached, every recent, folder and start belongs to a machine, and
 //! `<machine>:` in front of the text aims it at one.
@@ -31,7 +30,6 @@ pub(crate) use address::{
 pub(crate) use view::{age, age_column, framed, machine_tag, quiet};
 
 const OUTPOSTS_ENABLED: &str = "outposts_enabled";
-const LAUNCH_TILE: &str = "launch_tile_enabled";
 /// Whether the user put the launcher's tips away: `dismissed`, or empty once `?` or the
 /// palette brought them back.
 pub(crate) const TIPS_PREF: &str = "attn.launcher.tips_dismissed";
@@ -1688,16 +1686,11 @@ pub(crate) fn dismiss_tips(_: &mut State) {
 }
 
 /// The palette's Launcher tips: the tips show again, in the launcher ⌘N opens or focuses.
-/// Returns false while Launcher 2.0 is off.
-pub(crate) fn show_tips(state: &mut State, tx: &mut Tx) -> bool {
-    if !crate::picker::launcher_2(&state.facts.settings) {
-        return false;
-    }
+pub(crate) fn show_tips(state: &mut State, tx: &mut Tx) {
     keep_tips(true);
     if state.window.launching.launcher(Which::Dialog).is_none() {
         crate::picker::new_session(state, Direction::Vertical, None, tx);
     }
-    true
 }
 
 /// Escape: a start under way stays, unless its outpost stopped answering, when it finishes in
@@ -2211,10 +2204,9 @@ fn to_destination(
     }
 }
 
-/// Starts the session in `path`, in a new `worktree` of it when one is named. With launch tiles
-/// on, the launcher goes at once and the session's tile shows how its start goes; otherwise it
-/// waits for the start. Once the session started, writes where the repository's start on its
-/// machine went.
+/// Starts the session in `path`, in a new `worktree` of it when one is named. The launcher goes
+/// at once and the session's tile shows how its start goes. Once the session started, writes
+/// where the repository's start on its machine went.
 fn begin(
     state: &mut State,
     start: Start,
@@ -2223,7 +2215,6 @@ fn begin(
     memory: Option<(String, Memory)>,
     tx: &mut Tx,
 ) {
-    let closes = crate::setting::on(&state.facts.settings, LAUNCH_TILE);
     let (which, opening, replaces) = (start.which, start.opening, start.replaces.clone());
     let spawn = start.spawn(path, worktree);
     let Some(id) = spawn_then(
@@ -2236,9 +2227,6 @@ fn begin(
                 {
                     remember(state, &repo, start.host.as_deref(), memory);
                 }
-                if this(state, start.which, start.opening).is_some() {
-                    background(state, start.which, tx);
-                }
             }
             Err(error) => failed(state, &start, Some(id), error, tx),
         },
@@ -2249,7 +2237,7 @@ fn begin(
     if let Some(failed) = replaces {
         crate::picker::replace(state, id, failed);
     }
-    if closes && this(state, which, opening).is_some() {
+    if this(state, which, opening).is_some() {
         crate::picker::leave_for_tile(state, which, tx);
     }
 }

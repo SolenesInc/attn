@@ -266,7 +266,7 @@ fn failed_worktree() -> SessionLaunch {
     }
 }
 
-/// The failed launch's tile beside nothing else, with Launcher 2.0 and launch tiles on and
+/// The failed launch's tile beside nothing else, and
 /// shop on `topic`, defaulting to `origin/main`. Starts are held.
 fn changing() -> World {
     changing_with(vec![])
@@ -274,18 +274,7 @@ fn changing() -> World {
 
 /// As [`changing`], with shop's `worktrees`.
 fn changing_with(worktrees: Vec<Worktree>) -> World {
-    let daemon = Daemon::scripted().state(InitialStateMessage {
-        settings: Some(
-            [
-                ("new_session_launcher_enabled", "true"),
-                ("launch_tile_enabled", "true"),
-            ]
-            .into_iter()
-            .map(|(k, v)| (k.to_owned(), v.to_owned()))
-            .collect(),
-        ),
-        ..state(failed_worktree())
-    });
+    let daemon = Daemon::scripted().state(state(failed_worktree()));
     daemon.on("get_repo_info", move |_| {
         message(GetRepoInfoResultMessage {
             success: true,

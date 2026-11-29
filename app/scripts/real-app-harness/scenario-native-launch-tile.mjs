@@ -122,7 +122,7 @@ try {
   await run(binary, ['daemon', 'stop']);
   await launchFreshAppAndConnect(client, observer);
   await driver.setWindowBounds({ x: 0, y: 0, width: 1600, height: 1000 });
-  for (const [key, value] of [['launch_tile_enabled', 'true'], ['outposts_enabled', 'true'], ['queue_mode_enabled', 'false']]) {
+  for (const [key, value] of [['outposts_enabled', 'true'], ['queue_mode_enabled', 'false']]) {
     queueDaemonSettingRestore(observer, key);
     await run(binary, ['settings', 'set', key, value]);
   }

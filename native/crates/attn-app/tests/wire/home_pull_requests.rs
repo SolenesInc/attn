@@ -2,12 +2,11 @@ use std::time::Duration;
 
 use attn_app::Action;
 use attn_protocol::{
-    AuthorState, AuthorsUpdatedMessage, CreateWorktreeResultMessage, EnsureRepoResultMessage,
-    FetchPRDetailsResultMessage, GitHubHostsUpdatedMessage, InitialStateMessage, PR,
-    PRActionResultMessage, PRsUpdatedMessage, RateLimitedMessage, RefreshPRsResultMessage,
-    RepoState, ReposUpdatedMessage, SpawnResultMessage,
+    AuthorState, AuthorsUpdatedMessage, FetchPRDetailsResultMessage, GitHubHostsUpdatedMessage,
+    InitialStateMessage, PR, PRActionResultMessage, PRsUpdatedMessage, RateLimitedMessage,
+    RefreshPRsResultMessage, RepoState, ReposUpdatedMessage, SpawnResultMessage,
 };
-use attn_testkit::{Answer, Target, World, message};
+use attn_testkit::{Target, World, message};
 use rune::{Key, KeyEvent, Mods};
 
 use super::queue::one_desktop;
@@ -747,79 +746,7 @@ fn with_projects_and(mut state: InitialStateMessage, more: &[(&str, &str)]) -> I
     state
 }
 
-fn ensured(request: &attn_testkit::Request, success: bool) -> serde_json::Value {
-    message(EnsureRepoResultMessage {
-        success: Some(success),
-        error: (!success).then(|| "clone failed: no access".into()),
-        target_path: request["target_path"].as_str().map(str::to_owned),
-        ..EnsureRepoResultMessage::new()
-    })
-}
-
-#[test]
-fn a_new_worktree_session_from_home_checks_out_the_prs_branch_and_starts_the_agent_in_it() {
-    let mut world = start(
-        with_projects(one_desktop(vec![])),
-        vec![pr("r1", 10, "reviewer", "review this")],
-    );
-    world
-        .daemon
-        .on("fetch_pr_details", |r| {
-            message(FetchPRDetailsResultMessage {
-                success: true,
-                prs: Some(vec![PR {
-                    head_branch: Some("feature".into()),
-                    ..pr(r["id"].as_str().unwrap(), 10, "reviewer", "review this")
-                }]),
-                ..FetchPRDetailsResultMessage::new()
-            })
-        })
-        .on("ensure_repo", |r| ensured(r, true))
-        .on("create_worktree_from_branch", |_| {
-            message(CreateWorktreeResultMessage {
-                success: true,
-                path: Some("/home/me/projects/attn--feature".into()),
-                ..CreateWorktreeResultMessage::new()
-            })
-        })
-        .on("spawn_session", |r| {
-            message(SpawnResultMessage {
-                id: r["id"].as_str().unwrap().into(),
-                success: true,
-                ..SpawnResultMessage::new()
-            })
-        });
-    assert_eq!(
-        name(&world, "home.pr.r1.new").as_deref(),
-        Some("New worktree session")
-    );
-
-    click(&mut world, "home.pr.r1.new");
-
-    let fetched = world.daemon.sent_of("fetch_pr_details");
-    assert_eq!(fetched.len(), 1);
-    assert_eq!(fetched[0]["id"], "r1");
-    let ensured = world.daemon.sent_of("ensure_repo");
-    assert_eq!(ensured.len(), 1);
-    assert_eq!(ensured[0]["target_path"], "/home/me/projects/attn");
-    assert_eq!(
-        ensured[0]["clone_url"],
-        "https://github.com/victorarias/attn.git"
-    );
-    let created = world.daemon.sent_of("create_worktree_from_branch");
-    assert_eq!(created.len(), 1);
-    assert_eq!(created[0]["main_repo"], "/home/me/projects/attn");
-    assert_eq!(created[0]["branch"], "origin/feature");
-    let spawned = world.daemon.sent_of("spawn_session");
-    assert_eq!(spawned.len(), 1);
-    assert_eq!(spawned[0]["cwd"], "/home/me/projects/attn--feature");
-    assert_eq!(spawned[0]["label"], "attn#10");
-    assert_eq!(spawned[0]["agent"], "claude");
-    assert_eq!(spawned[0]["placement"]["desktop_id"], "d1");
-    assert!(!has(&world, "worktree-setup"));
-}
-
-/// A pull request whose branch is known, and a daemon that checks it out and starts its agent.
+/// A pull request whose branch is known, and a daemon that starts its agent.
 fn ready_to_check_out(state: InitialStateMessage) -> World {
     let world = start(
         state,
@@ -828,23 +755,13 @@ fn ready_to_check_out(state: InitialStateMessage) -> World {
             ..pr("r1", 10, "reviewer", "review this")
         }],
     );
-    world
-        .daemon
-        .on("ensure_repo", |r| ensured(r, true))
-        .on("create_worktree_from_branch", |_| {
-            message(CreateWorktreeResultMessage {
-                success: true,
-                path: Some("/home/me/projects/attn--feature".into()),
-                ..CreateWorktreeResultMessage::new()
-            })
+    world.daemon.on("spawn_session", |r| {
+        message(SpawnResultMessage {
+            id: r["id"].as_str().unwrap().into(),
+            success: true,
+            ..SpawnResultMessage::new()
         })
-        .on("spawn_session", |r| {
-            message(SpawnResultMessage {
-                id: r["id"].as_str().unwrap().into(),
-                success: true,
-                ..SpawnResultMessage::new()
-            })
-        });
+    });
     world
 }
 
@@ -899,15 +816,9 @@ fn a_new_worktree_session_with_no_harness_picked_yet_asks_which_and_starts_the_o
             ("Codex".to_owned(), false, false)
         ]
     );
-    for cmd in [
-        "fetch_pr_details",
-        "ensure_repo",
-        "create_worktree_from_branch",
-        "spawn_session",
-    ] {
+    for cmd in ["fetch_pr_details", "spawn_session"] {
         assert!(world.daemon.sent_of(cmd).is_empty(), "{cmd}");
     }
-    assert!(!has(&world, "worktree-setup"));
 
     key(&mut world, Key::Down);
     key(&mut world, Key::Enter);
@@ -915,7 +826,8 @@ fn a_new_worktree_session_with_no_harness_picked_yet_asks_which_and_starts_the_o
     assert_eq!(saved_picks(&world), [serde_json::json!("codex")]);
     let spawned = world.daemon.sent_of("spawn_session");
     assert_eq!(spawned.len(), 1);
-    assert_eq!(spawned[0]["cwd"], "/home/me/projects/attn--feature");
+    assert_eq!(spawned[0]["cwd"], "/home/me/projects/attn");
+    assert_eq!(spawned[0]["worktree"]["branch"], "origin/feature");
     assert_eq!(spawned[0]["agent"], "codex");
     assert!(harness_menu(&world).is_empty());
 }
@@ -951,137 +863,6 @@ fn the_caret_or_h_on_a_pr_asks_which_harness_with_the_last_pick_marked_and_start
     assert_eq!(spawned[0]["agent"], "codex");
 }
 
-#[test]
-fn a_new_worktree_session_names_the_pr_and_the_step_it_is_on() {
-    let mut world = start(
-        with_projects(one_desktop(vec![])),
-        vec![PR {
-            head_branch: Some("feature".into()),
-            ..pr("r1", 10, "reviewer", "review this")
-        }],
-    );
-    world.daemon.on("ensure_repo", |r| ensured(r, true));
-
-    click(&mut world, "home.pr.r1.new");
-
-    assert_eq!(
-        name(&world, "worktree-setup").as_deref(),
-        Some("Creating worktree: attn#10")
-    );
-    assert!(world.daemon.sent_of("fetch_pr_details").is_empty());
-}
-
-/// The reason the failed corner opens to, dismissed after reading, or the notice when no
-/// corner showed.
-fn reason_shown(world: &mut World) -> Option<String> {
-    if !has(world, "worktree-setup") {
-        return name(world, "notice.text");
-    }
-    click(world, "worktree-setup");
-    let reason = name(world, "worktree-setup.error");
-    click(world, "worktree-setup.dismiss");
-    reason
-}
-
-#[test]
-fn a_new_worktree_session_that_cannot_finish_says_why_starts_nothing_and_can_be_tried_again() {
-    let steps = [
-        "fetch_pr_details",
-        "ensure_repo",
-        "create_worktree_from_branch",
-        "spawn_session",
-    ];
-    let unknown = pr("r1", 10, "reviewer", "review this");
-    let known = PR {
-        head_branch: Some("feature".into()),
-        ..unknown.clone()
-    };
-    let mut world = start(with_projects(one_desktop(vec![])), vec![unknown.clone()]);
-    let try_it = |world: &mut World, case: &str, said: &str, sent: &[&str]| {
-        let before: Vec<usize> = steps
-            .iter()
-            .map(|c| world.daemon.sent_of(c).len())
-            .collect();
-        click(world, "home.pr.r1.new");
-        let reason = reason_shown(world);
-        assert!(
-            reason.as_deref().is_some_and(|r| r.contains(said)),
-            "{case}: {reason:?}"
-        );
-        let went: Vec<&str> = steps
-            .iter()
-            .zip(before)
-            .filter(|(cmd, n)| world.daemon.sent_of(cmd).len() > *n)
-            .map(|(cmd, _)| *cmd)
-            .collect();
-        assert_eq!(went, sent, "{case}");
-    };
-
-    world.daemon.answer_in_turn(
-        "fetch_pr_details",
-        [
-            Answer::Reply(message(FetchPRDetailsResultMessage {
-                success: false,
-                error: Some("API rate limit exceeded".into()),
-                ..FetchPRDetailsResultMessage::new()
-            })),
-            Answer::Reply(message(FetchPRDetailsResultMessage {
-                success: true,
-                prs: Some(vec![unknown]),
-                ..FetchPRDetailsResultMessage::new()
-            })),
-        ],
-    );
-    world.settle();
-    try_it(
-        &mut world,
-        "fetching details fails",
-        "Failed to fetch PR details. API rate limit exceeded",
-        &["fetch_pr_details"],
-    );
-    try_it(
-        &mut world,
-        "GitHub has no branch",
-        "PR branch information not available.",
-        &["fetch_pr_details"],
-    );
-
-    world.daemon.emit(PRsUpdatedMessage {
-        prs: Some(vec![known]),
-        ..PRsUpdatedMessage::new()
-    });
-    world.daemon.on("ensure_repo", |r| ensured(r, false));
-    world.settle();
-    try_it(
-        &mut world,
-        "the clone fails",
-        "Failed to clone repository victorarias/attn.",
-        &["ensure_repo"],
-    );
-
-    world
-        .daemon
-        .on("ensure_repo", |r| ensured(r, true))
-        .on("create_worktree_from_branch", |_| {
-            message(CreateWorktreeResultMessage {
-                success: false,
-                error: Some("fatal: 'feature' already exists".into()),
-                ..CreateWorktreeResultMessage::new()
-            })
-        });
-    try_it(
-        &mut world,
-        "the worktree exists",
-        "A worktree for this branch may already exist.",
-        &["ensure_repo", "create_worktree_from_branch"],
-    );
-}
-
-/// A daemon that places a session's tile before its launch runs.
-fn with_launch_tiles(state: InitialStateMessage) -> InitialStateMessage {
-    with_projects_and(state, &[LAST_PICK, ("launch_tile_enabled", "true")])
-}
-
 fn branch_fetched(request: &attn_testkit::Request) -> serde_json::Value {
     message(FetchPRDetailsResultMessage {
         success: true,
@@ -1099,10 +880,9 @@ fn branch_fetched(request: &attn_testkit::Request) -> serde_json::Value {
 }
 
 #[test]
-fn with_launch_tiles_a_new_worktree_session_from_home_is_one_launch_that_clones_and_checks_out_the_prs_branch()
- {
+fn a_new_worktree_session_from_home_is_one_launch_that_clones_and_checks_out_the_prs_branch() {
     let mut world = start(
-        with_launch_tiles(one_desktop(vec![])),
+        with_projects(one_desktop(vec![])),
         vec![pr("r1", 10, "reviewer", "review this")],
     );
     world
@@ -1136,18 +916,14 @@ fn with_launch_tiles_a_new_worktree_session_from_home_is_one_launch_that_clones_
     assert_eq!(spawned[0]["label"], "attn#10");
     assert_eq!(spawned[0]["agent"], "claude");
     assert_eq!(spawned[0]["placement"]["desktop_id"], "d1");
-    for cmd in ["ensure_repo", "create_worktree_from_branch"] {
-        assert!(world.daemon.sent_of(cmd).is_empty(), "{cmd}");
-    }
-    assert!(!has(&world, "worktree-setup"));
     assert!(world.runtime_is_at_rest());
 }
 
 #[test]
-fn with_launch_tiles_a_new_worktree_session_that_cannot_start_says_why() {
+fn a_new_worktree_session_that_cannot_start_says_why_and_can_be_tried_again() {
     let unknown = pr("r1", 10, "reviewer", "review this");
     let mut world = start(
-        with_launch_tiles(one_desktop(vec![])),
+        with_projects(one_desktop(vec![])),
         vec![PR {
             head_branch: Some("feature".into()),
             ..unknown.clone()
@@ -1169,7 +945,7 @@ fn with_launch_tiles_a_new_worktree_session_that_cannot_start_says_why() {
     );
 
     world.daemon.emit(PRsUpdatedMessage {
-        prs: Some(vec![unknown]),
+        prs: Some(vec![unknown.clone()]),
         ..PRsUpdatedMessage::new()
     });
     world.daemon.on("fetch_pr_details", |_| {
@@ -1187,8 +963,22 @@ fn with_launch_tiles_a_new_worktree_session_that_cannot_start_says_why() {
         "{:?}",
         name(&world, "notice.text")
     );
+
+    world.daemon.on("fetch_pr_details", move |_| {
+        message(FetchPRDetailsResultMessage {
+            success: true,
+            prs: Some(vec![unknown.clone()]),
+            ..FetchPRDetailsResultMessage::new()
+        })
+    });
+    click(&mut world, "home.pr.r1.new");
+    assert!(
+        name(&world, "notice.text")
+            .is_some_and(|n| n.contains("PR branch information not available.")),
+        "{:?}",
+        name(&world, "notice.text")
+    );
     assert_eq!(world.daemon.sent_of("spawn_session").len(), 1);
-    assert!(!has(&world, "worktree-setup"));
     world.advance(Duration::from_secs(7));
     assert!(!has(&world, "notice.text"));
     assert!(world.runtime_is_at_rest());
@@ -1325,7 +1115,7 @@ fn home_with(smallest: bool, prs: Vec<PR>) -> World {
         "merge_pr",
         "mute_pr",
         "mute_author",
-        "ensure_repo",
+        "spawn_session",
     ] {
         daemon.on(cmd, |_| ());
     }
@@ -1570,7 +1360,7 @@ const ACTION_COMMANDS: [&str; 5] = [
     "merge_pr",
     "mute_pr",
     "mute_author",
-    "ensure_repo",
+    "spawn_session",
 ];
 
 fn acted(world: &World) -> Vec<&'static str> {

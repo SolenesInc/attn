@@ -1,4 +1,4 @@
-//! Launcher 2.0, which ⌘N and an empty desktop show while `new_session_launcher_enabled` is on.
+//! The new-session launcher, which ⌘N and an empty desktop show.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -25,7 +25,6 @@ const HOME: &str = "/home/me";
 const REPO: &str = "/home/me/projects/shop";
 const TREE: &str = "/home/me/projects/shop--feature";
 const OTHER: &str = "/home/me/projects/other";
-const LAUNCHER: (&str, &str) = ("new_session_launcher_enabled", "true");
 
 fn memory_key(repo: &str) -> String {
     format!("new_session_destination_local_{repo}")
@@ -214,15 +213,13 @@ fn inspected(path: &str, exists: bool) -> Value {
 
 fn settings(memory: &str) -> Vec<(String, String)> {
     vec![
-        (LAUNCHER.0.to_owned(), LAUNCHER.1.to_owned()),
         ("new_session_agent".to_owned(), "claude".to_owned()),
         ("projects_directory".to_owned(), format!("{HOME}/projects")),
         (memory_key(REPO), memory.to_owned()),
     ]
 }
 
-/// ⌘N over a desktop with one agent, Launcher 2.0 on, the shop repository last started in
-/// `memory`.
+/// ⌘N over a desktop with one agent, the shop repository last started in `memory`.
 fn open_with(memory: &str, default_branch: &str) -> World {
     let mut world = World::start(machine(
         &[REPO],
@@ -743,57 +740,26 @@ fn mod_enter_on_a_new_worktree_opens_a_terminal_there_without_remembering() {
 }
 
 #[test]
-fn new_terminal_picks_terminal_for_one_opening_in_either_launcher() {
-    for enabled in ["true", "false"] {
-        let mut world = World::start(machine(
-            &[],
-            shop("main"),
-            &[
-                (LAUNCHER.0.to_owned(), enabled.to_owned()),
-                ("new_session_agent".to_owned(), "claude".to_owned()),
-            ],
-            vec![desktop("d1", "Desktop 1", vec![pane("d1", "p1")])],
-        ));
-        world.open_desktop();
-        press_action(&mut world, &Action::SessionNewTerminal);
-        let checked = |world: &World, name: &str| {
-            world
-                .screen()
-                .find(Target::role("radio-button").name(name))
-                .is_some_and(|n| n.is("checked"))
-        };
-        assert!(checked(&world, "Terminal"), "{enabled}");
-        press(&mut world, Key::Escape);
-        press_action(&mut world, &Action::SessionNew);
-        assert!(checked(&world, "Claude Code"), "{enabled}");
-        assert!(world.daemon.sent_of("set_setting").is_empty(), "{enabled}");
-        rest(&mut world);
-    }
-}
-
-#[test]
-fn a_refused_branch_name_leaves_the_form_and_says_why() {
-    let mut world = open("main_repo");
-    open_where(&mut world);
-    type_path(&mut world, "new-session", "duplicate");
-    world.daemon.on("spawn_session", |r| {
-        message(SpawnResultMessage {
-            id: r["id"].as_str().unwrap().into(),
-            success: false,
-            error: Some("a branch named 'duplicate' already exists".into()),
-            ..SpawnResultMessage::new()
-        })
-    });
-
-    press(&mut world, Key::Enter);
-
-    assert_eq!(field(&world, "new-session"), "duplicate");
-    assert!(alert(&world).is_some_and(|a| a.contains("already exists")));
-    assert_eq!(
-        selected(&world, "new-session.where.row.").as_deref(),
-        Some("from origin/main")
-    );
-    assert!(memory_writes(&world).is_empty());
+fn new_terminal_picks_terminal_for_one_opening() {
+    let mut world = World::start(machine(
+        &[],
+        shop("main"),
+        &[("new_session_agent".to_owned(), "claude".to_owned())],
+        vec![desktop("d1", "Desktop 1", vec![pane("d1", "p1")])],
+    ));
+    world.open_desktop();
+    press_action(&mut world, &Action::SessionNewTerminal);
+    let checked = |world: &World, name: &str| {
+        world
+            .screen()
+            .find(Target::role("radio-button").name(name))
+            .is_some_and(|n| n.is("checked"))
+    };
+    assert!(checked(&world, "Terminal"));
+    press(&mut world, Key::Escape);
+    press_action(&mut world, &Action::SessionNew);
+    assert!(checked(&world, "Claude Code"));
+    assert!(world.daemon.sent_of("set_setting").is_empty());
     rest(&mut world);
 }
 
@@ -894,6 +860,28 @@ fn n_keeps_the_worktree_and_other_keys_do_nothing_while_deletion_asks() {
             .is_none()
     );
     assert!(world.daemon.sent_of("delete_worktree").is_empty());
+    rest(&mut world);
+}
+
+#[test]
+fn a_delete_lost_to_a_daemon_restart_says_so_and_hands_the_where_list_back_to_the_keyboard() {
+    let mut world = open("main_repo");
+    open_where(&mut world);
+    type_path(&mut world, "new-session", "feature");
+    world
+        .daemon
+        .answer_in_turn("delete_worktree", [Answer::Hold]);
+    chord(&mut world, "mod+backspace");
+    letter(&mut world, "y");
+
+    world.reconnect();
+
+    assert_eq!(alert(&world).as_deref(), Some("Failed to delete worktree"));
+    chord(&mut world, "mod+backspace");
+    assert_eq!(
+        selected(&world, "new-session.where.row.").as_deref(),
+        Some("Delete feature?")
+    );
     rest(&mut world);
 }
 
@@ -1016,7 +1004,20 @@ fn on_empty_desktop(settings: &[(String, String)]) -> World {
     world
 }
 
-/// What the empty desktop's launcher hints: the classic picker selects, Launcher 2.0 starts.
+#[test]
+fn only_the_dialog_offers_escape_since_an_empty_desktop_has_nothing_to_close() {
+    let world = on_empty_desktop(&settings("main_repo"));
+    assert!(
+        !inline_hints(&world).contains("Esc"),
+        "{}",
+        inline_hints(&world)
+    );
+
+    let world = open("main_repo");
+    assert!(hints(&world).contains("Esc close"), "{}", hints(&world));
+}
+
+/// What the empty desktop's launcher hints.
 fn inline_hints(world: &World) -> String {
     world
         .screen()
@@ -1035,17 +1036,8 @@ fn launcher_focused(world: &World) -> bool {
 }
 
 #[test]
-fn the_empty_desktops_launcher_follows_the_setting_keeps_the_keyboard_and_never_goes_on_escape() {
+fn the_empty_desktops_launcher_keeps_the_keyboard_and_never_goes_on_escape() {
     let mut world = on_empty_desktop(&[("new_session_agent".to_owned(), "claude".to_owned())]);
-    assert!(inline_hints(&world).contains("Enter select"));
-    world.daemon.emit(SettingsUpdatedMessage {
-        settings: Some(BTreeMap::from([(
-            LAUNCHER.0.to_owned(),
-            LAUNCHER.1.to_owned(),
-        )])),
-        ..SettingsUpdatedMessage::new()
-    });
-    world.settle();
     assert!(inline_hints(&world).contains("Enter start"));
 
     type_path(&mut world, "launcher", REPO);
@@ -2189,10 +2181,8 @@ impl Opening {
 
 /// The smallest window at 150% text with Claude and Codex, which run YOLO, and `plugins`, each
 /// named too long to share a line, the launcher showing where `opening` puts it.
-fn smallest_at_largest_text(launcher: bool, opening: Opening, plugins: &[&'static str]) -> World {
+fn smallest_at_largest_text(opening: Opening, plugins: &[&'static str]) -> World {
     let mut settings = settings("main_repo");
-    settings.retain(|(key, _)| key != LAUNCHER.0);
-    settings.push((LAUNCHER.0.to_owned(), launcher.to_string()));
     settings.push(("uiScale".to_owned(), "1.5".to_owned()));
     let desktops = match opening {
         Opening::Dialog => vec![desktop("d1", "Desktop 1", vec![pane("d1", "p1")])],
@@ -2222,29 +2212,23 @@ fn smallest_at_largest_text(launcher: bool, opening: Opening, plugins: &[&'stati
     world
 }
 
-fn with_long_named_plugins(launcher: bool) -> World {
-    smallest_at_largest_text(launcher, Opening::Dialog, &LONG_NAMED)
+fn with_long_named_plugins() -> World {
+    smallest_at_largest_text(Opening::Dialog, &LONG_NAMED)
 }
 
 #[test]
 fn the_chosen_harness_yolo_and_the_first_recent_show_whole_from_opening_in_the_smallest_window() {
-    for launcher in [true, false] {
-        for opening in [Opening::Dialog, Opening::EmptyDesktop] {
-            for plugins in [&[][..], &LONG_NAMED[..]] {
-                shows_its_controls_and_first_recent_whole(launcher, opening, plugins);
-            }
+    for opening in [Opening::Dialog, Opening::EmptyDesktop] {
+        for plugins in [&[][..], &LONG_NAMED[..]] {
+            shows_its_controls_and_first_recent_whole(opening, plugins);
         }
     }
 }
 
 /// With the harnesses stacked, the YOLO switch is past the band's end, and its scroll and ⌥Q
 /// reach it.
-fn shows_its_controls_and_first_recent_whole(
-    launcher: bool,
-    opening: Opening,
-    plugins: &[&'static str],
-) {
-    let mut world = smallest_at_largest_text(launcher, opening, plugins);
+fn shows_its_controls_and_first_recent_whole(opening: Opening, plugins: &[&'static str]) {
+    let mut world = smallest_at_largest_text(opening, plugins);
     let w = opening.key();
     let whole_in_the_band: &[&str] = if plugins.is_empty() {
         &["agent.claude", "yolo", "yolo.keys"]
@@ -2255,10 +2239,7 @@ fn shows_its_controls_and_first_recent_whole(
         if when == "after typing" {
             type_path(&mut world, w, "alpha");
         }
-        let how = format!(
-            "launcher {launcher}, {opening:?} with {} plugins, {when}",
-            plugins.len()
-        );
+        let how = format!("{opening:?} with {} plugins, {when}", plugins.len());
         let bounds = |key: String| {
             world
                 .screen()
@@ -2284,43 +2265,38 @@ fn shows_its_controls_and_first_recent_whole(
 
 #[test]
 fn harnesses_that_stack_leave_the_recents_in_view_and_each_one_reachable() {
-    for launcher in [true, false] {
-        let mut world = with_long_named_plugins(launcher);
-        let list = world
-            .screen()
-            .bounds(Target::key(LOCATIONS.0))
-            .expect("the locations are laid out");
-        let first = world
-            .screen()
-            .bounds(Target::key(format!("{}0", LOCATIONS.1)))
-            .expect("the first recent is laid out");
-        assert!(
-            inside(first, list),
-            "launcher {launcher}: the first recent {first:?} shows whole in the list {list:?}"
-        );
+    let mut world = with_long_named_plugins();
+    let list = world
+        .screen()
+        .bounds(Target::key(LOCATIONS.0))
+        .expect("the locations are laid out");
+    let first = world
+        .screen()
+        .bounds(Target::key(format!("{}0", LOCATIONS.1)))
+        .expect("the first recent is laid out");
+    assert!(
+        inside(first, list),
+        "the first recent {first:?} shows whole in the list {list:?}"
+    );
 
-        for (chord, agent) in [
-            ("alt+t", "shell"),
-            ("alt+1", "claude"),
-            ("alt+2", "codex"),
-            ("alt+3", "review-0"),
-            ("alt+4", "review-1"),
-            ("alt+5", "review-2"),
-        ] {
-            let chord = Chord::parse(chord).unwrap();
-            world.gesture(|app| app.key(key_event(&chord)));
-            shows_whole_in_its_band(&world, launcher, agent);
-        }
+    for (chord, agent) in [
+        ("alt+t", "shell"),
+        ("alt+1", "claude"),
+        ("alt+2", "codex"),
+        ("alt+3", "review-0"),
+        ("alt+4", "review-1"),
+        ("alt+5", "review-2"),
+    ] {
+        let chord = Chord::parse(chord).unwrap();
+        world.gesture(|app| app.key(key_event(&chord)));
+        shows_whole_in_its_band(&world, agent);
     }
 }
 
-fn shows_whole_in_its_band(world: &World, launcher: bool, agent: &str) {
+fn shows_whole_in_its_band(world: &World, agent: &str) {
     let key = format!("new-session.agent.{agent}");
     let option = world.screen().get(Target::key(key.clone()));
-    assert!(
-        option.is("checked"),
-        "launcher {launcher}: {agent} is chosen"
-    );
+    assert!(option.is("checked"), "{agent} is chosen");
     let band = world
         .screen()
         .bounds(Target::key("new-session.controls"))
@@ -2328,14 +2304,14 @@ fn shows_whole_in_its_band(world: &World, launcher: bool, agent: &str) {
     let shown = world.screen().bounds(Target::key(key)).unwrap();
     assert!(
         inside(shown, band),
-        "launcher {launcher}: {agent} {shown:?} shows whole in its band {band:?}"
+        "{agent} {shown:?} shows whole in its band {band:?}"
     );
 }
 
 const TIPS: &str = "new-session.tips";
 
-/// A prefs file for someone who met this release's tour and its banner, and never Launcher
-/// 2.0's tips.
+/// A prefs file for someone who met this release's tour and its banner, and never the
+/// launcher's tips.
 fn before_tips(dir: &Path) -> PathBuf {
     let path = dir.join("prefs.json");
     let mut prefs = Prefs::at(&path);
@@ -2488,7 +2464,7 @@ fn a_question_mark_and_enter_in_a_typed_path_reach_the_field_while_the_tips_show
 }
 
 #[test]
-fn the_launcher_tips_command_opens_the_launcher_with_its_tips_and_only_launcher_2_offers_it() {
+fn the_launcher_tips_command_opens_the_launcher_with_its_tips() {
     let mut world = World::start(with_history(machine(
         &[REPO],
         shop("origin/main"),
@@ -2523,34 +2499,14 @@ fn the_launcher_tips_command_opens_the_launcher_with_its_tips_and_only_launcher_
     );
     assert!(empty.screen().find(Target::key("launcher.tips")).is_some());
     assert!(launcher_focused(&empty));
-
-    let mut classic = World::start(with_history(machine(
-        &[REPO],
-        shop("origin/main"),
-        &[],
-        vec![desktop("d1", "Desktop 1", vec![pane("d1", "p1")])],
-    )));
-    classic.open_desktop();
-    press_action(&mut classic, &Action::UiCommandPalette);
-    classic.gesture(|app| app.type_text("Launcher"));
-    let offered = super::palette::titles(&classic);
-    assert!(
-        !offered.is_empty() && !offered.contains(&"Launcher tips".to_owned()),
-        "{offered:?}"
-    );
 }
 
-const TILES: (&str, &str) = ("launch_tile_enabled", "true");
-
-/// ⌘N with Launcher 2.0 and launch tiles on, the shop repository's Where list open, every
-/// start held so no reply comes.
-fn open_with_tiles() -> World {
-    let mut tiles = settings("main_repo");
-    tiles.push((TILES.0.to_owned(), TILES.1.to_owned()));
+/// ⌘N with the shop repository's Where list open, every start held so no reply comes.
+fn open_where_held() -> World {
     let mut world = World::start(machine(
         &[REPO],
         shop("origin/main"),
-        &tiles,
+        &settings("main_repo"),
         vec![desktop("d1", "Desktop 1", vec![pane("d1", "p1")])],
     ));
     world.open_desktop();
@@ -2568,8 +2524,8 @@ fn notice(world: &World) -> Option<String> {
 }
 
 #[test]
-fn with_launch_tiles_enter_on_a_new_worktree_sends_one_spawn_and_closes_before_any_reply() {
-    let mut world = open_with_tiles();
+fn enter_on_a_new_worktree_sends_one_spawn_and_closes_before_any_reply() {
+    let mut world = open_where_held();
     type_path(&mut world, "new-session", "fix-login");
     let before = world.daemon.sent().len();
 
@@ -2597,10 +2553,8 @@ fn with_launch_tiles_enter_on_a_new_worktree_sends_one_spawn_and_closes_before_a
 }
 
 #[test]
-fn with_launch_tiles_an_empty_desktops_launcher_leaves_at_enter_without_saying_starting() {
-    let mut tiles = settings("main_repo");
-    tiles.push((TILES.0.to_owned(), TILES.1.to_owned()));
-    let mut world = on_empty_desktop(&tiles);
+fn an_empty_desktops_launcher_leaves_at_enter() {
+    let mut world = on_empty_desktop(&settings("main_repo"));
     world.daemon.answer_in_turn("spawn_session", [Answer::Hold]);
     press(&mut world, Key::Tab);
     type_path(&mut world, "launcher", "fix-login");
@@ -2608,12 +2562,6 @@ fn with_launch_tiles_an_empty_desktops_launcher_leaves_at_enter_without_saying_s
     press(&mut world, Key::Enter);
 
     assert!(world.screen().find(Target::key("launcher")).is_none());
-    assert!(
-        world
-            .screen()
-            .find(Target::key("launcher.starting"))
-            .is_none()
-    );
     let spawned = world.daemon.sent_of("spawn_session").remove(0);
     world.daemon.emit(arrangement(
         "d2",
@@ -2639,8 +2587,8 @@ fn with_launch_tiles_an_empty_desktops_launcher_leaves_at_enter_without_saying_s
 }
 
 #[test]
-fn with_launch_tiles_a_start_that_cannot_reach_the_daemon_keeps_the_launcher_saying_why() {
-    let mut world = open_with_tiles();
+fn a_start_that_cannot_reach_the_daemon_keeps_the_launcher_saying_why() {
+    let mut world = open_where_held();
     type_path(&mut world, "new-session", "fix-login");
     world.daemon.refuse_connections(true);
     world.daemon.disconnect();
@@ -2660,8 +2608,8 @@ fn with_launch_tiles_a_start_that_cannot_reach_the_daemon_keeps_the_launcher_say
 }
 
 #[test]
-fn with_launch_tiles_a_refused_start_says_why_in_a_notice_and_a_failed_tile_says_nothing_more() {
-    let mut world = open_with_tiles();
+fn a_refused_start_says_why_in_a_notice_and_a_failed_tile_says_nothing_more() {
+    let mut world = open_where_held();
     type_path(&mut world, "new-session", "fix-login");
     press(&mut world, Key::Enter);
     let refused = world.daemon.sent_of("spawn_session").remove(0);
@@ -2679,8 +2627,9 @@ fn with_launch_tiles_a_refused_start_says_why_in_a_notice_and_a_failed_tile_says
         notice(&world).as_deref(),
         Some("Starting on This Mac failed: unknown agent \"claude\"")
     );
+    assert!(memory_writes(&world).is_empty());
 
-    let mut world = open_with_tiles();
+    let mut world = open_where_held();
     type_path(&mut world, "new-session", "slow-hook");
     press(&mut world, Key::Enter);
     let held = world.daemon.sent_of("spawn_session").remove(0);
@@ -2718,9 +2667,8 @@ fn with_launch_tiles_a_refused_start_says_why_in_a_notice_and_a_failed_tile_says
 }
 
 #[test]
-fn with_launch_tiles_a_failed_launch_whose_tile_stays_leaves_the_launcher_closed_and_remembers_the_start()
- {
-    let mut world = open_with_tiles();
+fn a_failed_launch_whose_tile_stays_leaves_the_launcher_closed_and_remembers_the_start() {
+    let mut world = open_where_held();
     type_path(&mut world, "new-session", "fix-login");
     press(&mut world, Key::Enter);
     let held = world.daemon.sent_of("spawn_session").remove(0);
@@ -2809,17 +2757,16 @@ fn a_profile_switch_right_after_enter_leaves_a_worktree_start_in_the_profile_and
         current_desktop_id: "h1".into(),
         ..Profile::default()
     };
-    let mut tiles = settings("main_repo");
-    tiles.push((TILES.0.to_owned(), TILES.1.to_owned()));
+    let settings = settings("main_repo");
     let daemon = machine(
         &[REPO],
         shop("origin/main"),
-        &tiles,
+        &settings,
         vec![desktop("d1", "Desktop 1", vec![pane("d1", "p1")])],
     );
     let mut state = initial(
         vec![desktop("d1", "Desktop 1", vec![pane("d1", "p1")])],
-        &tiles,
+        &settings,
     );
     state.profiles.as_mut().unwrap().push(home.clone());
     let selected = home.clone();

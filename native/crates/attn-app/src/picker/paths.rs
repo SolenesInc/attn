@@ -42,32 +42,6 @@ pub(crate) fn normalize(path: &str, home: &str) -> String {
     expanded.trim_end_matches('/').into()
 }
 
-/// The path field's text when the picker opens: the projects folder, ready to browse.
-pub(crate) fn initial_input(projects: &str, home: &str) -> String {
-    if projects.is_empty() {
-        return String::new();
-    }
-    let shown = display(projects, home);
-    if shown.ends_with('/') {
-        shown
-    } else {
-        format!("{shown}/")
-    }
-}
-
-/// A repository chooser's own way of shortening a path: the home it can see in the path.
-pub(crate) fn tildify(path: &str) -> String {
-    for root in ["/Users/", "/home/"] {
-        if let Some(rest) = path.strip_prefix(root) {
-            let user = rest.split('/').next().unwrap_or_default();
-            if !user.is_empty() {
-                return format!("~{}", &rest[user.len()..]);
-            }
-        }
-    }
-    path.into()
-}
-
 pub(crate) fn starts_with_ignoring_case(candidate: &str, input: &str) -> bool {
     candidate.to_lowercase().starts_with(&input.to_lowercase())
 }

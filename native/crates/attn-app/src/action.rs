@@ -154,7 +154,7 @@ macro_rules! actions {
             CreateDesktop,
             /// Replay the tour of what this release brings.
             OpenWhatsNew,
-            /// Show Launcher 2.0's tips again and open the launcher.
+            /// Show the launcher's tips again and open the launcher.
             OpenLauncherTips,
             /// Save a report for tracing a stuck terminal.
             CreateDiagnosticReport,
