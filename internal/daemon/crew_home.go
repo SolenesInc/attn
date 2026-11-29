@@ -123,7 +123,7 @@ func (d *Daemon) relocateCrewHome(member crew.Member, revision int64, parent, na
 func (d *Daemon) repointCrewHome(member crew.Member, revision int64, dir string) (crew.Member, int64, error) {
 	d.crewStartMu.Lock()
 	defer d.crewStartMu.Unlock()
-	if d.crewBindingLive(member) {
+	if d.crewBindingLive(member) && crewHomeExists(member.HomeDir(d.dataRoot)) {
 		return member, revision, protocol.Refuse(protocol.RefusalConflict, "%s is in session and works from its home; close its session first: {attn crew close %s}", member.Name, member.Name)
 	}
 	home, err := d.crewHomeAt(member, dir)
@@ -153,6 +153,11 @@ func (d *Daemon) repointCrewHome(member crew.Member, revision int64, dir string)
 		d.logf("crew: %s's home stays at %s until its next session renames it: %v", moved.Name, moved.Home, err)
 	}
 	return named, revision, nil
+}
+
+func crewHomeExists(home string) bool {
+	_, err := os.Stat(home)
+	return !errors.Is(err, os.ErrNotExist)
 }
 
 func (d *Daemon) crewHomeAt(member crew.Member, dir string) (string, error) {

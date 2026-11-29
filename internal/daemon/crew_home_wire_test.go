@@ -425,6 +425,42 @@ func TestAHomeMovedAwayIsRepointedAndStartsThere(t *testing.T) {
 	crewErrorContains(t, err, "Keel is in session", "attn crew close Keel")
 }
 
+func TestAMemberInSessionWhoseHomeIsMissingIsRepointedAndHandsOff(t *testing.T) {
+	w := newCrewWorld(t, fakeagent.Claude)
+	cli := w.Client()
+	home := moveCrewHome(t, w, "Keel").Member.HomeDir
+	awake := startCrew(t, cli, "Keel", "")
+	run := w.Launched(string(awake.SessionID))
+	run.Prompted()
+	run.Reply("Ready. <!-- attn:state=idle -->")
+
+	_, err := repointCrewHome(cli, "Keel", home)
+	crewErrorContains(t, err, "Keel is in session", "attn crew close Keel")
+
+	aside := filepath.Join(w.Path("tidied"), "keel-old")
+	if err := os.MkdirAll(filepath.Dir(aside), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(home, aside); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cli.CrewHandoff(awake.SessionID, "Written from a missing home.", false); err == nil {
+		t.Fatal("a handoff from a member whose home is missing succeeded")
+	}
+	repointed, err := repointCrewHome(cli, "Keel", aside)
+	if err != nil || repointed.HomeDir != aside {
+		t.Fatalf("repoint of a member in session with a missing home: %+v %v", repointed, err)
+	}
+	crewHandoff(t, cli, string(awake.SessionID), "Written from the repointed home.", false)
+	letters, err := os.ReadDir(filepath.Join(aside, crew.HandoffsDirName))
+	if err != nil || len(letters) == 0 {
+		t.Fatalf("letters in the repointed home: %v %v", letters, err)
+	}
+	if got := crewRosterMember(t, cli, "keel"); got.BindingSession != nil {
+		t.Fatalf("Keel still in session after its handoff: %+v", got)
+	}
+}
+
 func TestARepointBringsAHomeBackIntoTheDataFolder(t *testing.T) {
 	w := newCrewWorld(t, fakeagent.Claude)
 	cli := w.Client()

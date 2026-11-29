@@ -66,8 +66,10 @@ If a member's home goes missing, Attn refuses to start a session for the member 
 member's charter and names the path. Other members keep working. Put the folder back, or,
 if you moved or renamed it on purpose, run
 `attn crew set <member> --home <folder>`, without other settings. The folder
-must hold the member's `CHARTER.md`, and the member must be between sessions. Attn renames
-the folder after the member if the folder's name differs. As with `move-home`, Attn
+must hold the member's `CHARTER.md`. The member must be between sessions, unless its recorded
+home is missing: then a member in session can be pointed at the folder, so it can file its
+letter and close. Attn renames the folder after the member if the folder's name differs,
+once the member is between sessions. As with `move-home`, Attn
 also moves a working or awareness folder inside the old home, and updates the
 member's past sessions.
 
