@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.13.0",
+  "base": "5f1cdbb70de162b58b683f07180ee0448baae6a5",
+  "head": "a6939347ad0d1e038680ae1631108a2dea8c195a",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 271.531,
+    "ranOn": "88edd12e86c7edd490b675f11a072cb1ed814889"
+  },
+  "noMediaReason": "The screenshot shows the app before the restart; the proof is the connection samples and daemon log on the seed",
+  "recordings": []
+}
