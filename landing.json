@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.13.0",
+  "base": "d4b98f35f164743e67ffab0069d65f16be2866bb",
+  "head": "3be355552b4716c256ea995054799186652c7a4b",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 226.883,
+    "ranOn": "3be355552b4716c256ea995054799186652c7a4b"
+  },
+  "noMediaReason": "Daemon-only fix; the seed's screenshot shows the bug, not the fix. The regression wire test is the proof.",
+  "recordings": []
+}
