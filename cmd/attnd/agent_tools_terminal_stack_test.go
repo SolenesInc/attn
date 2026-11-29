@@ -145,6 +145,7 @@ func TestTerminalToolsAnswerWithoutWaitingOnTheShell(t *testing.T) {
 	var closing protocol.TerminalOpenResult
 	tools.structured(t, "terminal_open", map[string]any{"command": []string{"printf never-typed"}}, &closing)
 	waiting.Await()
+	app.AwaitScreen(string(closing.SessionID), "$ ")
 	tools.structured(t, "terminal_close", map[string]any{"terminal": string(closing.TerminalID)}, &protocol.TerminalCloseResult{})
 	waiting.Release()
 	if ring := claude.Prompted(); !strings.Contains(ring, "agent_inbox()") {
