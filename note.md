@@ -1,0 +1,1 @@
+A waiting crew member now wakes only on mail that ends its wait, as a session tender does. A grandchild's news stays unread in the seed's mailbox until the wait ends, instead of starting a member session and leaving the wait open. `garden.tender_resume=off` still lets crew members start, as its description promises.
