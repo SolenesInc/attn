@@ -25,6 +25,7 @@ export type MarkdownContext<Message> = {
   readonly commands?: {
     readonly place: (address: string) => { readonly machine: string; readonly path: string } | null
     readonly copy: (text: string) => Message
+    readonly copied: (text: string) => { readonly failure: string | null } | null
   }
 }
 
@@ -134,6 +135,7 @@ const renderer = <Message>(
     commands: NonNullable<MarkdownContext<Message>['commands']>,
   ) => {
     const place = commands.place(address)
+    const copied = commands.copied(text)
     return h.div(
       [h.Class('md-command'), h.DataAttribute('testid', 'ask-command')],
       [
@@ -141,7 +143,10 @@ const renderer = <Message>(
         h.div(
           [h.Class('md-command-bar')],
           [
-            h.button([h.Class('md-command-copy'), h.OnClick(commands.copy(text))], ['Copy']),
+            h.button(
+              [h.Class('md-command-copy'), h.OnClick(commands.copy(text))],
+              [copied && copied.failure === null ? 'Copied' : 'Copy'],
+            ),
             ...(place
               ? [
                   h.code(
@@ -152,6 +157,12 @@ const renderer = <Message>(
               : []),
           ],
         ),
+        copied?.failure
+          ? h.p(
+              [h.Class('error'), h.DataAttribute('testid', 'ask-command-copy-error')],
+              [`Not copied: ${copied.failure}`],
+            )
+          : h.empty,
       ],
     )
   }

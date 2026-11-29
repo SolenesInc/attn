@@ -50,6 +50,8 @@ const online = (...pairings: ReadonlyArray<Pairing>): Model => ({
   images: {},
   diagrams: {},
   zoom: null,
+  copied: null,
+  forgets: {},
   openSession: null,
   composers: {},
   terminalStatus: '',
@@ -203,7 +205,26 @@ describe('asks on the phone', () => {
       }),
       Scene.click(Scene.first(Scene.all.role('button', { name: 'Copy' }))),
       Scene.Command.expectExact(CopyText({ text: 'make check' })),
-      Scene.Command.resolve(CopyText({ text: 'make check' }), Message.CopiedText()),
+      Scene.Command.resolve(CopyText({ text: 'make check' }), Message.CopiedText({ text: 'make check' })),
+      Scene.tap((simulation) => {
+        expect(
+          Scene.getAllByRole('button', { name: /^Cop/ })(simulation.html).map(Scene.textContent),
+        ).toEqual(['Copied', 'Copy'])
+      }),
+      Scene.click(Scene.last(Scene.all.role('button', { name: 'Copy' }))),
+      Scene.Command.resolve(
+        CopyText({ text: 'ls -la' }),
+        Message.FailedCopy({ text: 'ls -la', message: 'Write permission denied.' }),
+      ),
+      Scene.tap((simulation) => {
+        expect(
+          Scene.getAllByRole('button', { name: /^Cop/ })(simulation.html).map(Scene.textContent),
+        ).toEqual(['Copy', 'Copy'])
+      }),
+      Scene.expect(Scene.testId('ask-command-copy-error')).toHaveText('Not copied: Write permission denied.'),
+      Scene.click(Scene.role('button', { name: '‹ Queue' })),
+      Scene.click(Scene.first(Scene.all.testId('ask-entry'))),
+      Scene.expectAll(Scene.all.testId('ask-command-copy-error')).toHaveCount(0),
     )
   })
 
@@ -391,7 +412,7 @@ describe('asks on the phone', () => {
     )
   })
 
-  it('says no agent will get a stranded answer, and sends it to the Chief when the profile has one', () => {
+  it('says no agent will get a stranded answer, and that the Chief gets it when the profile has one', () => {
     const lost = { ...ask('a-lost', 3, [{ markdown: null, question: choiceQuestion }]), stranded: true }
     const sent = (toChief: boolean) =>
       Scene.Command.resolve(
@@ -426,7 +447,7 @@ describe('asks on the phone', () => {
       ),
       arrive(personal, [lost]),
       Scene.click(Scene.first(Scene.all.testId('ask-entry'))),
-      Scene.expect(Scene.testId('ask-stranded')).toHaveText('No agent will get this answer'),
+      Scene.expect(Scene.testId('ask-stranded')).toHaveText('The asker is gone. The Chief gets your answer.'),
       Scene.expect(Scene.testId('ask-send')).toHaveText('Send to Chief'),
       Scene.click(Scene.role('radio', { name: /Redis/ })),
       sent(true),
@@ -456,7 +477,7 @@ describe('asks on the phone', () => {
     )
   })
 
-  it('leaves a file question to the native app and shows the files sent to it once replied', () => {
+  it('leaves a file question to attn on the computer and shows the files sent to it once replied', () => {
     const fileAsk = ask('a-file', 2, [
       { markdown: null, question: choiceQuestion },
       {
@@ -477,7 +498,7 @@ describe('asks on the phone', () => {
       Scene.given(online(personal)),
       arrive(personal, [fileAsk]),
       Scene.click(Scene.first(Scene.all.testId('ask-entry'))),
-      Scene.expect(Scene.testId('ask-file-elsewhere')).toHaveText('Answer this in the native app.'),
+      Scene.expect(Scene.testId('ask-file-elsewhere')).toHaveText('Answer this in attn on your computer.'),
       arrive(personal, [
         {
           ...fileAsk,

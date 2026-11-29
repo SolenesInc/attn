@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   KeepFocus,
   Message,
+  RevokePairing,
   RegisterPush,
   pushHomeKey,
   SavePairings,
@@ -79,6 +80,8 @@ const paired = (...pairings: ReadonlyArray<Pairing>): Model => ({
   images: {},
   diagrams: {},
   zoom: null,
+  copied: null,
+  forgets: {},
   openSession: null,
   composers: {},
   terminalStatus: '',
@@ -309,16 +312,32 @@ describe('the queue merges every pairing into one list', () => {
       Scene.click(
         Scene.within(Scene.last(Scene.all.testId('queue-entry')), Scene.role('button', { name: 'Forget' })),
       ),
+      Scene.expect(Scene.testId('forget-warning')).toHaveText(
+        'Mac is not connected, so it cannot revoke this phone now. Its notifications keep arriving until you revoke this phone in attn → Settings → Phones on Mac.',
+      ),
+      Scene.click(Scene.role('button', { name: 'Keep' })),
+      Scene.expectAll(Scene.all.testId('forget-warning')).toHaveCount(0),
+      expectEntries([
+        ['Write docs', 'Mac · work', 'working'],
+        ['Mac · personal', 'Mac is offline', 'offline'],
+      ]),
+      Scene.click(
+        Scene.within(Scene.last(Scene.all.testId('queue-entry')), Scene.role('button', { name: 'Forget' })),
+      ),
+      Scene.click(Scene.role('button', { name: 'Forget anyway' })),
       Scene.Command.expectExact(SavePairings({ pairings: [work] })),
       Scene.Command.resolve(SavePairings, Message.SavedPairings()),
       expectEntries([['Write docs', 'Mac · work', 'working']]),
     )
   })
 
-  it('drops a forgotten pairing from the queue', () => {
+  it('revokes a pairing on its home before it drops the pairing from the phone', () => {
     Scene.scene(
       { update, view },
       Scene.given({ ...paired(personal, work), screen: 'pairings' }),
+      Scene.Subscription.emit(
+        Message.WelcomedByHome({ pairingId: personal.id, api: 12, homeName: 'Mac', profileName: 'personal' }),
+      ),
       Scene.Subscription.emit(
         Message.ReceivedSessions({
           pairingId: personal.id,
@@ -331,9 +350,73 @@ describe('the queue merges every pairing into one list', () => {
       Scene.click(
         Scene.within(Scene.first(Scene.all.testId('pairing-row')), Scene.role('button', { name: 'Forget' })),
       ),
+      Scene.Command.expectExact(RevokePairing({ pairingId: personal.id })),
+      Scene.expect(
+        Scene.within(
+          Scene.first(Scene.all.testId('pairing-row')),
+          Scene.role('button', { name: 'Forgetting…' }),
+        ),
+      ).toBeDisabled(),
+      Scene.expectAll(Scene.all.testId('pairing-row')).toHaveCount(2),
+      Scene.Command.resolve(RevokePairing, Message.RevokedPairing({ pairingId: personal.id })),
+      Scene.Command.expectExact(SavePairings({ pairings: [work] })),
       Scene.Command.resolve(SavePairings, Message.SavedPairings()),
       Scene.click(Scene.role('button', { name: 'Queue' })),
       expectEntries([['Write docs', 'Mac · work', 'working']]),
+    )
+  })
+
+  it('keeps the pairing and says what keeps arriving when the home refuses the revoke or is too old for it', () => {
+    Scene.scene(
+      { update, view },
+      Scene.given({ ...paired(personal, work), screen: 'pairings' }),
+      Scene.Subscription.emit(
+        Message.WelcomedByHome({ pairingId: personal.id, api: 12, homeName: 'Mac', profileName: 'personal' }),
+      ),
+      Scene.Subscription.emit(
+        Message.WelcomedByHome({ pairingId: work.id, api: 11, homeName: 'Mac', profileName: 'work' }),
+      ),
+      Scene.click(
+        Scene.within(Scene.first(Scene.all.testId('pairing-row')), Scene.role('button', { name: 'Forget' })),
+      ),
+      Scene.Command.resolve(
+        RevokePairing({ pairingId: personal.id }),
+        Message.FailedRevoke({ pairingId: personal.id, message: 'Mac went offline' }),
+      ),
+      Scene.expect(
+        Scene.within(Scene.first(Scene.all.testId('pairing-row')), Scene.testId('forget-warning')),
+      ).toHaveText(
+        'Mac did not revoke this phone: Mac went offline. Its notifications keep arriving until you revoke this phone in attn → Settings → Phones on Mac.',
+      ),
+      Scene.click(
+        Scene.within(Scene.last(Scene.all.testId('pairing-row')), Scene.role('button', { name: 'Forget' })),
+      ),
+      Scene.Command.expectNone(),
+      Scene.expect(
+        Scene.within(Scene.last(Scene.all.testId('pairing-row')), Scene.testId('forget-warning')),
+      ).toHaveText(
+        'attn on Mac is too old to revoke this phone from here. Its notifications keep arriving until you revoke this phone in attn → Settings → Phones on Mac.',
+      ),
+      Scene.expectAll(Scene.all.testId('pairing-row')).toHaveCount(2),
+    )
+  })
+
+  it('forgets at once a pairing its home already ended', () => {
+    Scene.scene(
+      { update, view },
+      Scene.given({ ...paired(personal, work), screen: 'pairings' }),
+      Scene.Subscription.emit(
+        Message.ClosedByHome({
+          pairingId: personal.id,
+          reason: 'Mac no longer allows this phone; pair it again from Settings → Phones',
+        }),
+      ),
+      Scene.click(
+        Scene.within(Scene.first(Scene.all.testId('pairing-row')), Scene.role('button', { name: 'Forget' })),
+      ),
+      Scene.Command.expectExact(SavePairings({ pairings: [work] })),
+      Scene.Command.resolve(SavePairings, Message.SavedPairings()),
+      Scene.expectAll(Scene.all.testId('pairing-row')).toHaveCount(1),
     )
   })
 })

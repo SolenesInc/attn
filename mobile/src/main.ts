@@ -38,6 +38,7 @@ import { endedWaitRow, openWaitRow, type WaitActions } from './garden/wait'
 import * as appleCrypto from './appleCrypto'
 import { phoneKeys } from './phoneKeys'
 import {
+  homeForgetApi,
   homeGardenApi,
   homeTerminalApi,
   pairWithHome,
@@ -138,6 +139,14 @@ const PushToken = Schema.Struct({
   environment: Schema.Literals(['sandbox', 'production']),
 })
 
+const Forget = Schema.Union([
+  Schema.Struct({ status: Schema.Literal('revoking') }),
+  Schema.Struct({ status: Schema.Literal('unrevoked'), message: Schema.String }),
+])
+export type Forget = typeof Forget.Type
+
+const Copied = Schema.Struct({ ask: OpenAskId, text: Schema.String, failure: Schema.NullOr(Schema.String) })
+
 export const CrewStart = Schema.Union([
   Schema.Struct({ status: Schema.Literal('starting') }),
   Schema.Struct({ status: Schema.Literal('refused'), message: Schema.String }),
@@ -166,6 +175,8 @@ export const Model = Schema.Struct({
   images: Schema.Record(Schema.String, ImageState),
   diagrams: Schema.Record(Schema.String, DiagramState),
   zoom: Schema.NullOr(Zoom),
+  copied: Schema.NullOr(Copied),
+  forgets: Schema.Record(Schema.String, Forget),
   loaded: Schema.Boolean,
   foreground: Schema.Boolean,
   homes: Schema.Array(Home),
@@ -248,7 +259,8 @@ export const Message = defineMessageUnion({
   FailedDiagram: { code: Schema.String, message: Schema.String },
   ReleasedImages: {},
   ClickedCopy: { text: Schema.String },
-  CopiedText: {},
+  CopiedText: { text: Schema.String },
+  FailedCopy: { text: Schema.String, message: Schema.String },
   ClickedZoomImage: { url: Schema.String, alt: Schema.String },
   ClickedZoomDiagram: { svg: Schema.String },
   FollowedLink: {},
@@ -267,6 +279,10 @@ export const Message = defineMessageUnion({
   ClickedQueueTab: {},
   ClickedPairingsTab: {},
   ClickedRemovePairing: { pairingId: Schema.String },
+  RevokedPairing: { pairingId: Schema.String },
+  FailedRevoke: { pairingId: Schema.String, message: Schema.String },
+  ClickedForgetAnyway: { pairingId: Schema.String },
+  ClickedKeepPairing: { pairingId: Schema.String },
   SavedPairings: {},
   Ticked: { now: Schema.Finite },
   ClickedSession: { pairingId: Schema.String, sessionId: Schema.String },
@@ -428,11 +444,27 @@ export const LoadImage = Command.define('LoadImage', {
 
 export const CopyText = Command.define('CopyText', {
   args: { text: Schema.String },
-  messages: [Message.CopiedText],
+  messages: [Message.CopiedText, Message.FailedCopy],
   execute: ({ text }) =>
     Effect.tryPromise(() => navigator.clipboard.writeText(text)).pipe(
-      Effect.ignore,
-      Effect.as(Message.CopiedText()),
+      Effect.map(() => Message.CopiedText({ text })),
+      Effect.catch(({ cause }) => Effect.succeed(Message.FailedCopy({ text, message: errorText(cause) }))),
+    ),
+})
+
+export const RevokePairing = Command.define('RevokePairing', {
+  args: { pairingId: Schema.String },
+  messages: [Message.RevokedPairing, Message.FailedRevoke],
+  execute: ({ pairingId }) =>
+    Effect.tryPromise(async () => {
+      const reply = await linkTo(pairingId).request({ cmd: 'pairing_revoke' })
+      if (reply.event !== 'pairing_revoke_result') throw new Error(`the home answered ${reply.event}`)
+      if (reply.error) throw new Error(reply.error)
+    }).pipe(
+      Effect.map(() => Message.RevokedPairing({ pairingId })),
+      Effect.catch(({ cause }) =>
+        Effect.succeed(Message.FailedRevoke({ pairingId, message: errorText(cause) })),
+      ),
     ),
 })
 
@@ -701,6 +733,33 @@ const newHome = (pairing: Pairing): Home => ({
 })
 
 const saved = (homes: ReadonlyArray<Home>) => SavePairings({ pairings: homes.map((home) => home.pairing) })
+
+const withForget = (model: Model, pairingId: string, forget: Forget | null): Model =>
+  modifyFields(model, {
+    forgets: (forgets) => {
+      const { [pairingId]: _, ...others } = forgets
+      return forget === null ? others : { ...others, [pairingId]: forget }
+    },
+  })
+
+const forgetPairing = (model: Model, pairingId: string) => {
+  const homes = model.homes.filter((home) => home.pairing.id !== pairingId)
+  return {
+    model: modifyFields(withForget(model, pairingId, null), { homes: () => homes }),
+    commands: [saved(homes)],
+  }
+}
+
+const keepsNotifying = (home: Home) =>
+  `Its notifications keep arriving until you revoke this phone in attn → Settings → Phones on ${home.pairing.homeName}.`
+
+const whyUnrevoked = (home: Home) =>
+  home.status === 'online'
+    ? `attn on ${home.pairing.homeName} is too old to revoke this phone from here. ${keepsNotifying(home)}`
+    : `${home.pairing.homeName} is not connected, so it cannot revoke this phone now. ${keepsNotifying(home)}`
+
+const withCopied = (model: Model, text: string, failure: string | null): Model =>
+  modifyFields(model, { copied: () => (model.openAsk ? { ask: model.openAsk, text, failure } : null) })
 
 const openAskOf = (model: Model) => {
   const open = model.openAsk
@@ -1093,6 +1152,7 @@ export const update = (model: Model, message: Message): Update.Return<Model, Mes
           screen: () => 'ask' as const,
           openAsk: () => ({ pairingId, askId }),
           seedTrail: () => [],
+          copied: () => null,
         }),
         mentions: [],
         mentionError: '',
@@ -1205,8 +1265,12 @@ export const update = (model: Model, message: Message): Update.Return<Model, Mes
         : model,
     }),
     ReleasedImages: () => ({ model }),
-    ClickedCopy: ({ text }) => ({ model, commands: [CopyText({ text })] }),
-    CopiedText: () => ({ model }),
+    ClickedCopy: ({ text }) => ({
+      model: modifyFields(model, { copied: () => null }),
+      commands: [CopyText({ text })],
+    }),
+    CopiedText: ({ text }) => ({ model: withCopied(model, text, null) }),
+    FailedCopy: ({ text, message }) => ({ model: withCopied(model, text, message) }),
     ClickedZoomImage: ({ url, alt }) => ({
       model: modifyFields(model, { zoom: () => ({ kind: 'image' as const, url, alt }) }),
     }),
@@ -1267,9 +1331,32 @@ export const update = (model: Model, message: Message): Update.Return<Model, Mes
     }),
     ClickedPairingsTab: () => ({ model: modifyFields(model, { screen: () => 'pairings' as const }) }),
     ClickedRemovePairing: ({ pairingId }) => {
-      const homes = model.homes.filter((home) => home.pairing.id !== pairingId)
-      return { model: modifyFields(model, { homes: () => homes }), commands: [saved(homes)] }
+      const home = model.homes.find((candidate) => candidate.pairing.id === pairingId)
+      if (!home || home.status === 'closed') return forgetPairing(model, pairingId)
+      if (model.forgets[pairingId]?.status === 'revoking') return { model }
+      if (home.status === 'online' && home.api >= homeForgetApi) {
+        return {
+          model: withForget(model, pairingId, { status: 'revoking' }),
+          commands: [RevokePairing({ pairingId })],
+        }
+      }
+      return { model: withForget(model, pairingId, { status: 'unrevoked', message: whyUnrevoked(home) }) }
     },
+    RevokedPairing: ({ pairingId }) => forgetPairing(model, pairingId),
+    FailedRevoke: ({ pairingId, message }) => {
+      const home = model.homes.find((candidate) => candidate.pairing.id === pairingId)
+      return {
+        model:
+          home && model.forgets[pairingId]
+            ? withForget(model, pairingId, {
+                status: 'unrevoked',
+                message: `${home.pairing.homeName} did not revoke this phone: ${message}. ${keepsNotifying(home)}`,
+              })
+            : model,
+      }
+    },
+    ClickedForgetAnyway: ({ pairingId }) => forgetPairing(model, pairingId),
+    ClickedKeepPairing: ({ pairingId }) => ({ model: withForget(model, pairingId, null) }),
     SavedPairings: () => ({ model }),
     Ticked: ({ now }) => ({ model: modifyFields(model, { now: () => now }) }),
     ClickedMemberBetweenSessions: ({ pairingId, crewMember }) => {
@@ -1396,6 +1483,8 @@ export const init: Runtime.ApplicationInit<Model, Message> = () => ({
     images: {},
     diagrams: {},
     zoom: null,
+    copied: null,
+    forgets: {},
     loaded: false,
     foreground: document.visibilityState === 'visible',
     homes: [],
@@ -1731,6 +1820,35 @@ const betweenSessionsRow = (
   )
 }
 
+const forgetWarning = (forget: Forget | undefined, h: HtmlBuilder<Message>): Html =>
+  forget?.status === 'unrevoked'
+    ? h.p([h.Class('row-where error'), h.DataAttribute('testid', 'forget-warning')], [forget.message])
+    : h.empty
+
+const forgetButtons = (
+  pairingId: string,
+  forget: Forget | undefined,
+  h: HtmlBuilder<Message>,
+): ReadonlyArray<Html> =>
+  forget?.status === 'unrevoked'
+    ? [
+        h.button([h.Class('quiet'), h.OnClick(Message.ClickedKeepPairing({ pairingId }))], ['Keep']),
+        h.button(
+          [h.Class('quiet danger'), h.OnClick(Message.ClickedForgetAnyway({ pairingId }))],
+          ['Forget anyway'],
+        ),
+      ]
+    : [
+        h.button(
+          [
+            h.Class('quiet'),
+            h.Disabled(forget?.status === 'revoking'),
+            h.OnClick(Message.ClickedRemovePairing({ pairingId })),
+          ],
+          [forget?.status === 'revoking' ? 'Forgetting…' : 'Forget'],
+        ),
+      ]
+
 const homeStatusLabel: Record<HomeRow['status'], string> = {
   connecting: 'connecting…',
   home_offline: 'offline',
@@ -1738,7 +1856,7 @@ const homeStatusLabel: Record<HomeRow['status'], string> = {
   closed: 'not allowed',
 }
 
-const homeRow = (row: HomeRow, h: HtmlBuilder<Message>): Html =>
+const homeRow = (row: HomeRow, forget: Forget | undefined, h: HtmlBuilder<Message>): Html =>
   h.li(
     [h.Key(row.key), h.Class(`row home ${row.status}`), h.DataAttribute('testid', 'queue-entry')],
     [
@@ -1747,16 +1865,14 @@ const homeRow = (row: HomeRow, h: HtmlBuilder<Message>): Html =>
         [
           h.div([h.Class('row-title')], [where(row.pairing, null)]),
           row.reason ? h.div([h.Class('row-where')], [row.reason]) : h.empty,
+          forgetWarning(forget, h),
         ],
       ),
       h.div(
         [h.Class('row-side')],
         [
           h.span([h.Class('badge')], [homeStatusLabel[row.status]]),
-          h.button(
-            [h.Class('quiet'), h.OnClick(Message.ClickedRemovePairing({ pairingId: row.pairing.id }))],
-            ['Forget'],
-          ),
+          ...forgetButtons(row.pairing.id, forget, h),
         ],
       ),
     ],
@@ -1792,6 +1908,16 @@ const askActions = (model: Model): AskActions<Message> => ({
   acceptRecommended: Message.ClickedAcceptRecommended(),
   send: Message.ClickedSend(),
   copy: (text) => Message.ClickedCopy({ text }),
+  copied: (text) => {
+    const { copied, openAsk } = model
+    return copied &&
+      openAsk &&
+      copied.text === text &&
+      copied.ask.pairingId === openAsk.pairingId &&
+      copied.ask.askId === openAsk.askId
+      ? { failure: copied.failure }
+      : null
+  },
   followLink: Message.FollowedLink(),
 })
 
@@ -1940,7 +2066,11 @@ const queueView = (model: Model, h: HtmlBuilder<Message>): Html => {
       ),
       section(
         'Offline',
-        queue.offline.map((row) => (row.kind === 'home' ? homeRow(row, h) : sessionRow(row, model.now, h))),
+        queue.offline.map((row) =>
+          row.kind === 'home'
+            ? homeRow(row, model.forgets[row.pairing.id], h)
+            : sessionRow(row, model.now, h),
+        ),
         h,
       ),
     ],
@@ -1985,12 +2115,10 @@ const pairingsView = (model: Model, h: HtmlBuilder<Message>): Html =>
                 [
                   h.div([h.Class('row-title')], [where(home.pairing, null)]),
                   h.div([h.Class('row-where')], [homeStatusText(home)]),
+                  forgetWarning(model.forgets[home.pairing.id], h),
                 ],
               ),
-              h.button(
-                [h.Class('quiet'), h.OnClick(Message.ClickedRemovePairing({ pairingId: home.pairing.id }))],
-                ['Forget'],
-              ),
+              h.div([h.Class('row-side')], forgetButtons(home.pairing.id, model.forgets[home.pairing.id], h)),
             ],
           ),
         ),
@@ -1999,7 +2127,7 @@ const pairingsView = (model: Model, h: HtmlBuilder<Message>): Html =>
         ? h.p(
             [h.Class('muted small')],
             [
-              'Forget removes a pairing from this phone. To stop this phone reaching a home, revoke it in attn → Settings → Phones.',
+              'Forget revokes this phone on its home, which stops the home’s notifications, then removes the pairing from this phone.',
             ],
           )
         : h.empty,

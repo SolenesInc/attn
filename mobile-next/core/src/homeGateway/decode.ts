@@ -17,6 +17,7 @@ import {
   type HomeGatewayCrewStartResult,
   type HomeGatewayGarden,
   type HomeGatewayGardenSeeds,
+  type HomeGatewayPairingRevokeResult,
   type HomeGatewayPong,
   type HomeGatewayRefused,
   type HomeGatewaySeedDetail,
@@ -24,6 +25,7 @@ import {
   type HomeGatewaySeedError,
   type HomeGatewaySeedResult,
   type HomeGatewaySessions,
+  type HomeGatewayUnserved,
   type HomeGatewayWelcome,
   type SubmitResult,
   type TerminalEnded,
@@ -55,6 +57,8 @@ export type HomeGatewayEvent =
   | HomeGatewaySeedError
   | HomeGatewaySeedResult
   | HomeGatewayCrewStartResult
+  | HomeGatewayPairingRevokeResult
+  | HomeGatewayUnserved
 
 const sessionStates = new Set<string>(Object.values(HomeGatewaySessionState))
 
@@ -204,6 +208,10 @@ export function decodeHomeGatewayEvent(frame: string): HomeGatewayEvent | null {
       return Convert.toHomeGatewaySeedResult(frame)
     case 'crew_start_result':
       return Convert.toHomeGatewayCrewStartResult(frame)
+    case 'pairing_revoke_result':
+      return Convert.toHomeGatewayPairingRevokeResult(frame)
+    case 'unserved':
+      return Convert.toHomeGatewayUnserved(frame)
     default:
       return null
   }

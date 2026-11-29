@@ -1070,7 +1070,8 @@ button.wait-button.wake {
   color: #fff;
 }
 
-button.wait-button.danger {
+button.wait-button.danger,
+button.quiet.danger {
   color: var(--error);
   border-color: currentColor;
 }

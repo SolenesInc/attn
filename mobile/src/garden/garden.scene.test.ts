@@ -31,6 +31,8 @@ const online = (api = 6): Model => ({
   images: {},
   diagrams: {},
   zoom: null,
+  copied: null,
+  forgets: {},
   openSession: null,
   composers: {},
   terminalStatus: '',

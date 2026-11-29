@@ -240,3 +240,26 @@ describe('a phone starts a crew member on its home', () => {
     })
   })
 })
+
+describe('a phone asks its home for a command the home does not serve', () => {
+  it('fails that request naming the command and the home, and stays connected', async () => {
+    await connect()
+    const reply = link.request({ cmd: 'plant_seed_from_the_future' })
+    const failed = expect(reply).rejects.toThrow(
+      'attn on Mac does not serve plant_seed_from_the_future; update attn there',
+    )
+    await vi.advanceTimersByTimeAsync(1)
+    const asked = cloudRelay.commands.find((command) => command.cmd === 'plant_seed_from_the_future')!
+
+    cloudRelay.sockets[0]!.toPhone({
+      event: 'unserved',
+      request_id: asked.request_id,
+      cmd: 'plant_seed_from_the_future',
+    })
+    await vi.advanceTimersByTimeAsync(1)
+
+    await failed
+    expect(tags()).toEqual(['Welcomed', 'Sessions'])
+    expect(cloudRelay.sockets).toHaveLength(1)
+  })
+})

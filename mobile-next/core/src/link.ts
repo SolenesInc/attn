@@ -18,6 +18,7 @@ export const pongDeadlineMs = 10_000
 const homePingApi = 2
 export const homeTerminalApi = 4
 export const homeGardenApi = 6
+export const homeForgetApi = 12
 const outputFrame = 0x01
 const firstRetryMs = 100
 const maxRetryMs = 10_000
@@ -327,10 +328,18 @@ const openSocket = (
       case 'ask_seed_mentions_result':
       case 'ask_image_chunk':
       case 'ask_image_error':
-      case 'crew_start_result': {
+      case 'crew_start_result':
+      case 'pairing_revoke_result': {
         const request = pending.get(event.request_id)
         pending.delete(event.request_id)
         return request?.resolve(event)
+      }
+      case 'unserved': {
+        const request = pending.get(event.request_id)
+        pending.delete(event.request_id)
+        return request?.reject(
+          new Error(`attn on ${home.homeName} does not serve ${event.cmd}; update attn there`),
+        )
       }
       case undefined:
         return

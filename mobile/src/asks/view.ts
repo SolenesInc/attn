@@ -37,6 +37,7 @@ export type AskActions<Message> = MarkdownContext<Message> & {
   readonly acceptRecommended: Message
   readonly send: Message
   readonly copy: (text: string) => Message
+  readonly copied: (text: string) => { readonly failure: string | null } | null
 }
 
 export type OpenAsk = {
@@ -246,7 +247,7 @@ const questionCard = <Message>(
           : question.kind === 'file'
             ? h.p(
                 [h.Class('muted'), h.DataAttribute('testid', 'ask-file-elsewhere')],
-                ['Answer this in the native app.'],
+                ['Answer this in attn on your computer.'],
               )
             : question.kind === 'unknown'
               ? h.p(
@@ -304,6 +305,7 @@ export const askScreen = <Message>(
       place: (address: string) =>
         address ? (ask.commands.find((command) => command.text === address) ?? null) : ask.runsAt,
       copy: actions.copy,
+      copied: actions.copied,
     },
   }
   let index = 0
@@ -339,7 +341,11 @@ export const askScreen = <Message>(
       ask.stranded && !ask.reply
         ? h.p(
             [h.Class('stranded'), h.DataAttribute('testid', 'ask-stranded')],
-            ['No agent will get this answer'],
+            [
+              row.toChief
+                ? 'The asker is gone. The Chief gets your answer.'
+                : 'No agent will get this answer',
+            ],
           )
         : h.empty,
       ...body,
