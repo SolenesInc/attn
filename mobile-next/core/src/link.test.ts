@@ -241,6 +241,20 @@ describe('a phone starts a crew member on its home', () => {
   })
 })
 
+describe('a phone that forgets its pairing', () => {
+  it('hears that its home revoked it', async () => {
+    await connect()
+    const reply = link.request({ cmd: 'pairing_revoke' })
+    await vi.advanceTimersByTimeAsync(1)
+    const asked = cloudRelay.commands.find((command) => command.cmd === 'pairing_revoke')!
+
+    cloudRelay.sockets[0]!.toPhone({ event: 'pairing_revoke_result', request_id: asked.request_id })
+    await vi.advanceTimersByTimeAsync(1)
+
+    await expect(reply).resolves.toMatchObject({ event: 'pairing_revoke_result' })
+  })
+})
+
 describe('a phone asks its home for a command the home does not serve', () => {
   it('fails that request naming the command and the home, and stays connected', async () => {
     await connect()
