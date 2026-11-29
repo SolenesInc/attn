@@ -75,6 +75,25 @@ func TestAClientWhoseSocketStopsAcceptingWritesIsDropped(t *testing.T) {
 	})
 }
 
+func TestAClientThatSendsReadsAndStopsReadingTheAnswersIsDropped(t *testing.T) {
+	inBubble(t, func(t *testing.T, w *world) {
+		seed := plantSeedAs(t, w.Client(), "", "Read and walk away")
+		stalled := evictionStalledClient(t, w, "stopped-reading-answers")
+		go func() {
+			for i := range 300 {
+				read, err := json.Marshal(protocol.SeedDocumentGetMessage{Cmd: protocol.CmdSeedDocumentGet, SeedID: seed, RequestID: strconv.Itoa(i)})
+				if err != nil || stalled.Write(context.Background(), websocket.MessageText, read) != nil {
+					return
+				}
+			}
+		}()
+		synctest.Wait()
+		w.advance(16 * time.Second)
+
+		evictionDrain(t, stalled)
+	})
+}
+
 func TestAClientThatStopsAnsweringPingsIsDropped(t *testing.T) {
 	inBubble(t, func(t *testing.T, w *world) {
 		ctx, cancel := context.WithTimeout(context.Background(), fakeagent.HangGuard)

@@ -72,6 +72,41 @@ func TestAStateChangeReachesAnAppWhoseQueueIsFullOfAnotherSessionsOutput(t *test
 	})
 }
 
+func TestAPromptTypedByAnAppBehindOnATerminalsOutputReachesTheAgent(t *testing.T) {
+	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+		app := w.App()
+		noisy := w.bubbleClaude(t, app, "noisy")
+		quiet := w.bubbleClaude(t, app, "quiet")
+		app.TypeLine(quiet.id, "tidy the imports")
+
+		ctx, cancel := context.WithTimeout(context.Background(), fakeagent.HangGuard)
+		defer cancel()
+		behind := transportDial(t, ctx, w)
+		evictionHello(t, ctx, behind, "behind")
+		send := func(message any) {
+			t.Helper()
+			data, err := json.Marshal(message)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := behind.Write(ctx, websocket.MessageText, data); err != nil {
+				t.Fatalf("send %T from the lagging app: %v", message, err)
+			}
+			synctest.Wait()
+		}
+		send(protocol.AttachSessionMessage{Cmd: protocol.CmdAttachSession, ID: protocol.TerminalID(noisy.self)})
+		app.Send(protocol.PtyInputMessage{Cmd: protocol.CmdPtyInput, ID: protocol.TerminalID(noisy.self), Data: strings.Repeat("x", 1000)})
+		synctest.Wait()
+		quiet.reply("Which alias should stay? <!-- attn:state=waiting_input -->")
+
+		send(protocol.PtyInputMessage{Cmd: protocol.CmdPtyInput, ID: protocol.TerminalID(noisy.self), Data: "stop printing\r"})
+
+		if noisy.promptsContaining("stop printing") != 1 {
+			t.Fatalf("a prompt typed by an app behind on %s's output did not reach %s; it got %q", noisy.id, noisy.id, noisy.prompts())
+		}
+	})
+}
+
 func TestAnAppThatSendsAheadOfABusyDaemonStaysConnectedAndGetsEveryAnswer(t *testing.T) {
 	inBubbleHeldAt(t, []string{pausepoint.DaemonInitialStateBuilt}, func(t *testing.T, w *world, held map[string]*testworld.Pause) {
 		seed := plantSeedAs(t, w.Client(), "", "Read while the daemon is busy")
@@ -99,6 +134,7 @@ func TestAnAppThatSendsAheadOfABusyDaemonStaysConnectedAndGetsEveryAnswer(t *tes
 		}()
 		synctest.Wait()
 		busy.Release()
+		synctest.Wait()
 
 		answered := map[string]bool{}
 		for len(answered) < reads {
