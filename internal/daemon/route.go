@@ -147,11 +147,15 @@ func (d *Daemon) homeUnreachable(name string) error {
 	return &homeUnreachableError{home: name, message: name + " is unreachable; this needs it now"}
 }
 
-func (d *Daemon) homeConn(status enrollment.Status) (*bridge.Conn, string, error) {
-	name := status.HomeName
-	if name == "" {
-		name = status.CopiedFrom()
+func homeName(status enrollment.Status) string {
+	if status.HomeName != "" {
+		return status.HomeName
 	}
+	return status.CopiedFrom()
+}
+
+func (d *Daemon) homeConn(status enrollment.Status) (*bridge.Conn, string, error) {
+	name := homeName(status)
 	if conn := d.homeBridge(); conn != nil {
 		return conn, name, nil
 	}

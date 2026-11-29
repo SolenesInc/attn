@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -641,7 +640,7 @@ func TestHomeMoveTakesTheWholeHomeAlong(t *testing.T) {
 
 	const movedKey = "ts-moved-5c1e9a3b7f"
 	requireStdout(t, setSecretFromStdin(home, setting.BroutTypeSafeKey.Key, movedKey), setting.BroutTypeSafeKey.Key+" = set")
-	servedBeforeTheMove := awaitBroutServing(t, app)
+	awaitBroutServing(t, app)
 	requireStdout(t, home.Attn("settings", "set", "views_enabled", "true"), "true")
 	writeView(t, home.Path("made"), needsMe+"\n:::question size\nWhich size?\n- [ ] 48 px\n- [ ] 64 px\n:::\n", map[string]string{"rows.json": `[{"name": "first"}]`})
 	requireStdout(t, home.Attn("view", "keep", home.Path("made"), "--name", "needs-me"), "kept needs-me as version 1")
@@ -775,19 +774,17 @@ func TestHomeMoveTakesTheWholeHomeAlong(t *testing.T) {
 			}
 		}
 	})
-	t.Run("the new home serves brout's API with the moved key, and the old home has closed its listener", func(t *testing.T) {
+	t.Run("the new home serves brout's API with the moved key, and the old home forwards to it", func(t *testing.T) {
 		if status := askBrout(t, awaitBroutServing(t, newHome)); status != http.StatusOK {
 			t.Fatalf("the new home's endpoint answered %d", status)
 		}
-		if calls := typesafe.Calls(); calls[len(calls)-1].Authorization != "Bearer "+movedKey {
-			t.Errorf("TypeSafe got %q from the new home's endpoint, want the moved key", calls[len(calls)-1].Authorization)
+		if got := lastTypeSafeKey(typesafe); got != "Bearer "+movedKey {
+			t.Errorf("TypeSafe got %q from the new home's endpoint, want the moved key", got)
 		}
-		if got := home.Attn("settings", "get", setting.BroutState.Key); got.Stdout != "off: this machine is an outpost\n" {
-			t.Errorf("brout.state on the old home = %+v, want off because it is an outpost", got)
-		}
-		if conn, err := net.Dial("tcp", servedBeforeTheMove); err == nil {
-			conn.Close()
-			t.Errorf("the old home's endpoint at %s still accepts connections", servedBeforeTheMove)
+		calls := len(typesafe.Calls())
+		forwarding := awaitBroutServed(t, home.App(), 0, true)
+		if status := askBrout(t, forwarding.address); status != http.StatusOK || len(typesafe.Calls()) != calls+1 || lastTypeSafeKey(typesafe) != "Bearer "+movedKey {
+			t.Errorf("the old home's endpoint, forwarding to %s, answered %d with TypeSafe called through %q, want the new home's answer", forwarding.forwardingTo, status, lastTypeSafeKey(typesafe))
 		}
 	})
 	t.Run("the home's unsent analytics move with its analytics token", func(t *testing.T) {

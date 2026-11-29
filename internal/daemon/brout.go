@@ -1,8 +1,10 @@
 package daemon
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"strconv"
@@ -10,7 +12,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/config"
+	"github.com/victorarias/attn/internal/enrollment"
 	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/brout/decision"
@@ -18,6 +22,7 @@ import (
 	"github.com/victorarias/brout/provider/systemone"
 	"github.com/victorarias/brout/router"
 	"github.com/victorarias/brout/server"
+	"golang.org/x/crypto/ssh"
 )
 
 const (
@@ -142,10 +147,12 @@ func lastAttempt(attempts []router.Attempt) router.Attempt {
 	return attempts[len(attempts)-1]
 }
 
+const bridgeBrout = "brout"
+
 type broutEndpoint struct {
 	configuring sync.Mutex
 	mu          sync.Mutex
-	server      *http.Server
+	listener    net.Listener
 	address     string
 	state       string
 }
@@ -154,17 +161,23 @@ func (d *Daemon) configureBroutEndpoint() {
 	e := &d.broutEndpoint
 	e.configuring.Lock()
 	defer e.configuring.Unlock()
-	address, off := d.broutEndpointAddress()
+	status := d.enrollmentStatus()
+	address, off := d.broutEndpointAddress(status)
 	e.mu.Lock()
-	serving := e.server != nil && e.address == address
+	listening := e.listener != nil && e.address == address
 	e.mu.Unlock()
-	if serving {
-		return
-	}
-	e.stop()
 	state := "off: " + off
+	if !listening {
+		e.stopListening()
+	}
 	if off == "" {
-		state = d.startBroutEndpoint(address)
+		bound, err := d.listenBrout(address)
+		state = "serving " + bound
+		if err != nil {
+			state = "off: " + err.Error()
+		} else if !status.IsHome() {
+			state += ", forwarding to " + homeName(status)
+		}
 	}
 	e.mu.Lock()
 	changed := e.state != state
@@ -176,13 +189,14 @@ func (d *Daemon) configureBroutEndpoint() {
 	}
 }
 
-func (d *Daemon) broutEndpointAddress() (address, off string) {
+func (d *Daemon) broutEndpointAddress(status enrollment.Status) (address, off string) {
+	keySet := d.setting(setting.BroutTypeSafeKey) != ""
 	switch {
-	case !d.enrollmentStatus().IsHome():
-		return "", "this machine is an outpost"
-	case d.brout.router() == nil && d.setting(setting.BroutTypeSafeKey) == "":
+	case !status.IsHome() && !keySet:
+		return "", setting.BroutTypeSafeKey.Key + " is empty at " + homeName(status)
+	case status.IsHome() && d.brout.router() == nil && !keySet:
 		return "", setting.BroutTypeSafeKey.Key + " is empty"
-	case d.brout.router() == nil:
+	case status.IsHome() && d.brout.router() == nil:
 		return "", "the TypeSafe key has not been read"
 	}
 	address = d.broutListen()
@@ -202,37 +216,143 @@ func (d *Daemon) broutListen() string {
 	return setting.BroutListen.Default
 }
 
-func (d *Daemon) startBroutEndpoint(address string) string {
-	listener, err := net.Listen("tcp", address)
-	if err != nil {
-		return "off: " + err.Error()
-	}
-	srv := &http.Server{Handler: d.broutHandler()}
-	if !d.life.Go("broutEndpoint", func() { _ = srv.Serve(listener) }) {
-		_ = listener.Close()
-		return "off: the daemon is stopping"
-	}
+func (d *Daemon) listenBrout(address string) (string, error) {
 	e := &d.broutEndpoint
 	e.mu.Lock()
-	e.server, e.address = srv, address
+	current := e.listener
 	e.mu.Unlock()
-	return "serving " + listener.Addr().String()
+	if current != nil {
+		return current.Addr().String(), nil
+	}
+	listener, err := net.Listen("tcp", address)
+	if err != nil {
+		return "", err
+	}
+	if !d.life.Go("broutEndpoint", func() { d.acceptBrout(listener) }) {
+		_ = listener.Close()
+		return "", errors.New("the daemon is stopping")
+	}
+	e.mu.Lock()
+	e.listener, e.address = listener, address
+	e.mu.Unlock()
+	return listener.Addr().String(), nil
+}
+
+func (d *Daemon) acceptBrout(listener net.Listener) {
+	for {
+		conn, err := listener.Accept()
+		if err != nil {
+			if !errors.Is(err, net.ErrClosed) {
+				d.logf("brout endpoint: stopped accepting at %s: %v", listener.Addr(), err)
+			}
+			return
+		}
+		if d.enrollmentStatus().IsHome() {
+			d.serveBrout(conn, "")
+			continue
+		}
+		if !d.life.Go("broutForward", func() { d.forwardBrout(conn.(*net.TCPConn)) }) {
+			_ = conn.Close()
+		}
+	}
+}
+
+func (d *Daemon) forwardBrout(local *net.TCPConn) {
+	status := d.enrollmentStatus()
+	home, name, err := d.homeConn(status)
+	if err == nil {
+		var channel ssh.Channel
+		var requests <-chan *ssh.Request
+		channel, requests, err = home.Open(d.life.Context(), bridgeBrout, nil)
+		if err == nil {
+			goTransport(func() { ssh.DiscardRequests(requests) })
+			splice(home.Context(), local, channel)
+			return
+		}
+		if refused, ok := errors.AsType[*bridge.CallRejected](err); ok {
+			err = fmt.Errorf("%s refused brout's API: %s", name, refused.Reason)
+		} else {
+			err = d.homeUnreachable(name)
+		}
+	}
+	d.serveBrout(local, err.Error())
+}
+
+func (d *Daemon) broutBridgeHandler(host string) func(*bridge.Conn, ssh.NewChannel) {
+	return func(conn *bridge.Conn, incoming ssh.NewChannel) {
+		if !d.life.Go("broutStream", func() {
+			if !d.isOutpostConn(host, conn) {
+				_ = incoming.Reject(ssh.Prohibited, "outpost bridge was replaced")
+				return
+			}
+			server, relay, err := socketPair()
+			if err != nil {
+				_ = incoming.Reject(ssh.ResourceShortage, err.Error())
+				return
+			}
+			channel, requests, err := incoming.Accept()
+			if err != nil {
+				_ = server.Close()
+				_ = relay.Close()
+				return
+			}
+			goTransport(func() { ssh.DiscardRequests(requests) })
+			d.serveBrout(server, "")
+			splice(conn.Context(), relay, channel)
+		}) {
+			_ = incoming.Reject(ssh.ResourceShortage, "daemon is stopping")
+		}
+	}
+}
+
+type halfCloser interface {
+	io.ReadWriteCloser
+	CloseWrite() error
+}
+
+func splice(ctx context.Context, a, b halfCloser) {
+	stop := context.AfterFunc(ctx, func() {
+		_ = a.Close()
+		_ = b.Close()
+	})
+	defer stop()
+	bEnded := make(chan struct{})
+	goTransport(func() {
+		defer close(bEnded)
+		_, _ = io.Copy(a, b)
+		_ = a.CloseWrite()
+	})
+	_, _ = io.Copy(b, a)
+	_ = b.CloseWrite()
+	<-bEnded
+	_ = a.Close()
+	_ = b.Close()
+}
+
+func (d *Daemon) serveBrout(conn net.Conn, unavailable string) {
+	if !d.life.Go("broutConnection", func() {
+		stop := context.AfterFunc(d.life.Context(), func() { _ = conn.Close() })
+		defer stop()
+		_ = (&http.Server{Handler: d.broutHandler(unavailable)}).Serve(newOneConnListener(conn))
+	}) {
+		_ = conn.Close()
+	}
 }
 
 func (d *Daemon) closeBroutEndpoint() {
 	e := &d.broutEndpoint
 	e.configuring.Lock()
 	defer e.configuring.Unlock()
-	e.stop()
+	e.stopListening()
 }
 
-func (e *broutEndpoint) stop() {
+func (e *broutEndpoint) stopListening() {
 	e.mu.Lock()
-	srv := e.server
-	e.server, e.address = nil, ""
+	listener := e.listener
+	e.listener, e.address = nil, ""
 	e.mu.Unlock()
-	if srv != nil {
-		_ = srv.Close()
+	if listener != nil {
+		_ = listener.Close()
 	}
 }
 
@@ -243,18 +363,27 @@ func (d *Daemon) broutEndpointState() string {
 	return e.state
 }
 
-func (d *Daemon) broutHandler() http.Handler {
+func (d *Daemon) broutHandler(unavailable string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if unavailable != "" {
+			w.Header().Set("Connection", "close")
+			writeBroutUnavailable(w, unavailable)
+			return
+		}
 		current := d.brout.router()
 		if current == nil {
-			body, _ := decision.Encode(&decision.Error{Type: "unavailable", Message: "this attn home has no TypeSafe key"})
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusServiceUnavailable)
-			_, _ = w.Write(body)
+			writeBroutUnavailable(w, "this attn home has no TypeSafe key")
 			return
 		}
 		server.New(server.Options{Router: current}).ServeHTTP(w, r)
 	})
+}
+
+func writeBroutUnavailable(w http.ResponseWriter, reason string) {
+	body, _ := decision.Encode(&decision.Error{Type: "unavailable", Message: reason})
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusServiceUnavailable)
+	_, _ = w.Write(body)
 }
 
 func validateBroutListen(value string) error {

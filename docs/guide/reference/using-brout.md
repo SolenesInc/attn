@@ -7,8 +7,8 @@ your home, and two things use it:
 
 - While `attention_supervisor` is on, the [attention supervisor](queue.md)
   asks TypeSafe about an agent before it asks your harness's small model.
-- Other programs on your home machine send System One requests to Attn, the
-  way they would to a brout you run yourself.
+- Other programs on any of your Attn machines send System One requests to
+  Attn, the way they would to a brout you run yourself.
 
 Setting the key is your consent to send TypeSafe what Attn knows of each agent
 the supervisor judges while it is on, with at most 4,000 characters of the
@@ -38,10 +38,14 @@ verdict on one agent.
 
 ## Use brout from other programs
 
-While the home has a key, its daemon serves brout's API at
-`http://127.0.0.1:7979`: `POST /v1/systemone` and `GET /v1/models`. It is
-the same API a brout you run serves, and it answers with your home's key, so
-your programs need no key of their own. The TypeSafe SDKs reach it with:
+While the home has a key, the daemon on each of your Attn machines serves
+brout's API at `http://127.0.0.1:7979`: `POST /v1/systemone` and
+`GET /v1/models`. It is the same API a brout you run serves, and it answers
+with your home's key, so your programs need no key of their own. On an
+outpost, Attn sends each request to the home over the outpost's bridge, and
+the key stays on the home. While an outpost can't reach its home, it answers
+`503` with brout's `unavailable` error, which names the home. The TypeSafe
+SDKs reach it with:
 
 ```sh
 export TYPESAFE_BASE_URL=http://127.0.0.1:7979
@@ -55,19 +59,22 @@ Attn keeps no log of the requests it serves.
 
 `attn settings get brout.state` says whether the API is up:
 
-- `serving 127.0.0.1:7979` while it serves.
-- `off:` and the reason otherwise, such as `off: brout.typesafe_key is empty`,
-  `off: brout.listen is off`, or the error from a port another program holds:
+- `serving 127.0.0.1:7979` on the home, and
+  `serving 127.0.0.1:7979, forwarding to <home>` on an outpost.
+- `off:` and the reason otherwise, such as `off: brout.typesafe_key is empty`
+  (`is empty at <home>` on an outpost), `off: brout.listen is off`, or the
+  error from a port another program holds:
   `off: listen tcp 127.0.0.1:7979: bind: address already in use`.
 
 ## Manage the key and the address
 
 - To stop every call to TypeSafe, clear the key:
   `attn settings set brout.typesafe_key ""`. The supervisor then uses your
-  harness's model alone, and the API stops serving.
+  harness's model alone, and the API stops serving on every machine.
 - When a brout you run already holds port 7979, set `brout.listen` to
   another loopback address and port, such as `127.0.0.1:7980`, or to `off`.
   An empty `brout.listen` goes back to `127.0.0.1:7979`. `brout.listen` is
   a setting of each machine, so it stays when the home moves.
 - After [`attn home move`](remote-home.md), the new home decides with the key
-  and serves the API. You set nothing up again. The old home stops serving.
+  and serves the API, and the old home, now an outpost, forwards to it. You
+  set nothing up again.
