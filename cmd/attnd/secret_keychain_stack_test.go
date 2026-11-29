@@ -1,0 +1,185 @@
+package main_test
+
+import (
+	"database/sql"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/victorarias/attn/internal/enrollment"
+	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/setting"
+	"github.com/victorarias/attn/internal/testworld"
+)
+
+func keychainItem(t *testing.T, s *testworld.Stack, key string) string {
+	t.Helper()
+	id, err := os.ReadFile(filepath.Join(s.Dir, enrollment.DaemonIDFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return "attn/" + strings.TrimSpace(string(id)) + "/" + key
+}
+
+func requireShown(t *testing.T, s *testworld.Stack, key, want string) {
+	t.Helper()
+	if got := s.Attn("settings", "get", key); got.Code != 0 || got.Stdout != want+"\n" {
+		t.Fatalf("settings get %s = %+v, want %q", key, got, want)
+	}
+}
+
+func storedSecrets(t *testing.T, s *testworld.Stack) map[string]string {
+	t.Helper()
+	db, err := sql.Open("sqlite3", "file:"+filepath.Join(s.Dir, "attn.db")+"?mode=ro")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	rows, err := db.Query(`SELECT key, value FROM secrets`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	stored := map[string]string{}
+	for rows.Next() {
+		var key, value string
+		if err := rows.Scan(&key, &value); err != nil {
+			t.Fatal(err)
+		}
+		stored[key] = value
+	}
+	return stored
+}
+
+func TestASecretGoesToTheKeychainWhenTheHomeFindsOneAndToTheDatabaseWhenItFindsNone(t *testing.T) {
+	home := testworld.NewStack(t, testworld.WithoutAgentKit())
+	keychain := home.UseKeychain()
+	home.Start()
+	key := setting.BroutTypeSafeKey.Key
+	item := keychainItem(t, home, key)
+	const inKeychain, refused, inDatabase = "ts-keychain-4e1a9c7b2d", "ts-refused-0b6d3f8e1c", "ts-database-7c2e5a9d4f"
+
+	requireStdout(t, setSecretFromStdin(home, key, inKeychain), key+" = "+setting.SecretInKeychain)
+	requireShown(t, home, key, setting.SecretInKeychain)
+	if got := home.App().Initial.Settings[key]; got != setting.SecretInKeychain {
+		t.Fatalf("the app's settings payload shows %s as %v", key, got)
+	}
+	if items := keychain.Items(); len(items) != 1 || items[item] != inKeychain {
+		t.Fatalf("the keychain holds %v, want %s", items, item)
+	}
+
+	keychain.Refuse("the login keyring is locked")
+	if set := setSecretFromStdin(home, key, refused); set.Code == 0 || !strings.Contains(set.Stderr, "the login keyring is locked") {
+		t.Fatalf("a set the keychain refuses: %+v", set)
+	}
+	requireShown(t, home, key, setting.SecretInKeychain)
+	if set := home.Attn("settings", "set", key, ""); set.Code == 0 || !strings.Contains(set.Stderr, "the login keyring is locked") {
+		t.Fatalf("a clear the keychain refuses: %+v", set)
+	}
+	if items := keychain.Items(); items[item] != inKeychain {
+		t.Fatalf("the keychain holds %v after it refused", items)
+	}
+	keychain.Restore()
+
+	requireStdout(t, home.Attn("settings", "set", key, ""), key+" = ")
+	requireShown(t, home, key, "")
+	if items := keychain.Items(); len(items) != 0 {
+		t.Fatalf("clearing the key left %v in the keychain", items)
+	}
+
+	keychain.Remove()
+	requireStdout(t, setSecretFromStdin(home, key, refused), key+" = "+setting.SecretInDatabase)
+	requireStdout(t, home.Attn("settings", "set", key, ""), key+" = ")
+	requireStdout(t, setSecretFromStdin(home, key, inDatabase), key+" = "+setting.SecretInDatabase)
+	requireShown(t, home, key, setting.SecretInDatabase)
+	if items := keychain.Items(); len(items) != 0 {
+		t.Fatalf("with no keychain found, the keychain holds %v", items)
+	}
+
+	home.Stop()
+	if held := filesHolding(t, home.Dir, inKeychain); len(held) != 0 {
+		t.Fatalf("the key set into the keychain is in %v", held)
+	}
+	if stored := storedSecrets(t, home); len(stored) != 1 || stored[key] != inDatabase {
+		t.Fatalf("the database's secrets: %v", stored)
+	}
+}
+
+func TestAHomeMoveCarriesTheSecretAndEachNewHomeKeepsItWhereItKeepsSecrets(t *testing.T) {
+	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
+	keychain := home.UseKeychain()
+	pair := testworld.PrepareOutpostPair(t, home, outpost)
+	pair.SSH.Use(outpost.World)
+	pair.SSH.Route("oldhome", home)
+	healthyMachine(t, home)
+	healthyMachine(t, outpost)
+	pair.Start()
+	requireStdout(t, home.Attn("settings", "set", "remote_home_enabled", "true"))
+	homeMachine := role(t, home).MachineID
+	key := setting.BroutTypeSafeKey.Key
+	item := keychainItem(t, home, key)
+	const value = "ts-moving-9d3b7e1f5a"
+	requireStdout(t, setSecretFromStdin(home, key, value), key+" = "+setting.SecretInKeychain)
+
+	awaitMachineNotebook(t, pair.App, pair.Host, protocol.OutpostNotebookStateInSync)
+	moving := home.Attn("home", "move", "outpost", "--via", "oldhome", "--json")
+	var move protocol.HomeMove
+	if err := json.Unmarshal([]byte(moving.Stdout), &move); err != nil || move.Step != "committed" || move.Error != nil {
+		t.Fatalf("move: %+v (%v)", moving, err)
+	}
+	home.AwaitStopped()
+	outpost.AwaitStopped()
+	home.Start()
+	outpost.Start()
+	if !role(t, outpost).IsHome() {
+		t.Fatalf("the outpost is not the home after the move: %+v", role(t, outpost))
+	}
+	requireShown(t, outpost, key, setting.SecretInDatabase)
+	if stored := storedSecrets(t, outpost); stored[key] != value {
+		t.Fatalf("the new home's database holds %v", stored)
+	}
+	if stored := storedSecrets(t, home); len(stored) != 0 {
+		t.Fatalf("the old home's live database holds %v", stored)
+	}
+	if items := keychain.Items(); items[item] != value {
+		t.Fatalf("the old home's keychain item, which a rollback restores, is gone: %v", items)
+	}
+
+	app := outpost.App()
+	awaitConnected(t, app, homeMachine)
+	awaitMachineNotebook(t, app, homeMachine, protocol.OutpostNotebookStateInSync)
+	result := testworld.Request(app, protocol.HomeMoveMessage{Cmd: protocol.CmdHomeMove, Machine: homeMachine, Via: protocol.Ptr("outpost"), RequestID: protocol.Ptr("back")},
+		protocol.EventHomeMoveResult, func(r protocol.HomeMoveResultMessage) bool { return r.RequestID == "back" })
+	if !result.Success || result.HomeMove == nil || result.HomeMove.Step != "committed" || result.HomeMove.Error != nil {
+		t.Fatalf("move back: %+v", result)
+	}
+	back := protocol.Deref(result.HomeMove.ID)
+	outpost.AwaitStopped()
+	home.AwaitStopped()
+	outpost.Start()
+	home.Start()
+	if !role(t, home).IsHome() {
+		t.Fatalf("the home did not move back: %+v", role(t, home))
+	}
+	requireShown(t, home, key, setting.SecretInKeychain)
+	if items := keychain.Items(); len(items) != 1 || items[item] != value {
+		t.Fatalf("the keychain after the move back holds %v", items)
+	}
+	if stored := storedSecrets(t, home); len(stored) != 0 {
+		t.Fatalf("the home that keeps the key in its keychain holds %v in its database", stored)
+	}
+
+	home.Stop()
+	outpost.Stop()
+	if held := filesHolding(t, home.Dir, value); len(held) != 0 {
+		t.Fatalf("the home that keeps the key in its keychain holds it in %v", held)
+	}
+	rollback := filepath.Join("home-move", back, "pre-move") + string(filepath.Separator)
+	for _, file := range filesHolding(t, outpost.Dir, value) {
+		if !strings.HasPrefix(file, rollback) && !strings.HasPrefix(file, "backups"+string(filepath.Separator)) {
+			t.Errorf("the former home holds the key in %s, outside the database a rollback restores and its backups", file)
+		}
+	}
+}

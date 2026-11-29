@@ -32,6 +32,9 @@ const (
 const (
 	On        = "true"
 	SecretSet = "set"
+	// A secret setting's row says which store holds its value, and settings show the row.
+	SecretInKeychain = "set (keychain)"
+	SecretInDatabase = "set (attn database)"
 )
 
 type Stage int

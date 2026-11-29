@@ -92,20 +92,18 @@ func TestASecretSettingShowsOnlyAsSetAndItsValueStaysInTheHomesDatabase(t *testi
 	}
 
 	requireStdout(t, setSecretFromStdin(home, key, fromHome+"\n"), key+" = set")
-	if got := home.Attn("settings", "get", key); got.Stdout != "set\n" {
-		t.Fatalf("settings get %s = %+v, want set", key, got)
-	}
-	if entry := settingEntry(t, home, key); protocol.Deref(entry.Value) != "set" {
+	requireShown(t, home, key, setting.SecretInDatabase)
+	if entry := settingEntry(t, home, key); protocol.Deref(entry.Value) != setting.SecretInDatabase {
 		t.Fatalf("settings list --json shows %s as %+v", key, entry)
 	}
 	if table := home.Attn("settings", "list"); !strings.Contains(table.Stdout, key) || strings.Contains(table.Stdout, fromHome) {
 		t.Fatalf("settings list:\n%s", table.Stdout)
 	}
-	if got := home.App().Initial.Settings[key]; got != "set" {
+	if got := home.App().Initial.Settings[key]; got != setting.SecretInDatabase {
 		t.Fatalf("the app's settings payload shows %s as %v", key, got)
 	}
-	shownOnOutpost("set")
-	if entry := settingEntry(t, outpost, key); protocol.Deref(entry.Value) != "set" || !protocol.Deref(entry.SetAtHome) {
+	shownOnOutpost(setting.SecretInDatabase)
+	if entry := settingEntry(t, outpost, key); protocol.Deref(entry.Value) != setting.SecretInDatabase || !protocol.Deref(entry.SetAtHome) {
 		t.Fatalf("settings list --json on the outpost shows %s as %+v", key, entry)
 	}
 

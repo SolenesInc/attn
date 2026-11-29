@@ -29,13 +29,16 @@ func (s *Store) Fence() (lift func()) {
 	return func() { s.writes.documents.fenced.Store(false) }
 }
 
-// Snapshot writes a consistent copy of this database to path.
+// Snapshot writes a consistent copy of this database to path, holding the value of every secret, the ones this home
+// keeps in its keychain too.
 func (s *Store) Snapshot(path string) error {
 	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	_, err := s.db.Exec("VACUUM INTO ?", path)
-	return err
+	if _, err := s.db.Exec("VACUUM INTO ?", path); err != nil {
+		return err
+	}
+	return s.carryKeychainSecrets(path)
 }
 
 // PathRemap moves a Notebook root and the profiles that use it to the target's copy of that folder.
@@ -63,7 +66,9 @@ type MovedHome struct {
 // tables, session runtime and machine settings replace the home's, its unsent analytics join the home's as forwarded
 // records, and Notebook roots and the home-bound paths inside them move to their copies here. No other row changes, so every stored machine reference
 // stays valid. The analytics stay the home's, as the analytics token that moves with the home names their sequences.
-func BuildMovedHome(ctx context.Context, m MovedHome, snapshot, machineDB, out string) error {
+// Each secret goes into this machine's keychain, in the items of daemon keychainOf, when it has one, and stays in the database
+// otherwise.
+func BuildMovedHome(ctx context.Context, m MovedHome, snapshot, machineDB, out, keychainOf string) error {
 	if m.HomeTransport != "ssh" && m.HomeTransport != TransportReverse {
 		return fmt.Errorf("the old home cannot be reached as %q", m.HomeTransport)
 	}
@@ -144,6 +149,9 @@ func BuildMovedHome(ctx context.Context, m MovedHome, snapshot, machineDB, out s
 		if err := rewriteHomeBoundPaths(tx, m.Remaps); err != nil {
 			return fmt.Errorf("move home-bound paths into the Notebook copies: %w", err)
 		}
+		if err := keepMovedSecrets(tx, keychainOf); err != nil {
+			return fmt.Errorf("keep the home's secrets on this machine: %w", err)
+		}
 		return nil
 	})
 }
@@ -209,6 +217,9 @@ func rewriteAttached(ctx context.Context, path, other, name string, rewrite func
 		return fmt.Errorf("attach %s: %w", other, err)
 	}
 	defer conn.ExecContext(context.Background(), `DETACH DATABASE `+name)
+	if _, err := conn.ExecContext(ctx, `PRAGMA main.secure_delete = ON`); err != nil {
+		return err
+	}
 	if err := conn.Raw(func(raw any) error { raw.(*sqliteConnection).writesCopies = true; return nil }); err != nil {
 		return err
 	}

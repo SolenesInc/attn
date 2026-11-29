@@ -71,20 +71,21 @@ func (d *Daemon) applySetting(_ context.Context, msg protocol.SetSettingMessage)
 	if spec.Kind == setting.Bool && strings.TrimSpace(msg.Value) != "" {
 		msg.Value = strconv.FormatBool(setting.ParseBool(msg.Value))
 	}
-	if err := d.storeSetting(spec, d.storedSettingKey(msg.Key), msg.Value); err != nil {
+	shown, err := d.storeSetting(spec, d.storedSettingKey(msg.Key), msg.Value)
+	if err != nil {
 		return nil, err
 	}
-	d.settingChanged(msg.Key, spec.Shown(msg.Value))
+	d.settingChanged(msg.Key, shown)
 
 	entry := d.settingEntry(spec, msg.Key, d.settingValue(spec, msg.Key, nil, ""))
 	return &entry, nil
 }
 
-func (d *Daemon) storeSetting(spec *setting.Setting, key, value string) error {
+func (d *Daemon) storeSetting(spec *setting.Setting, key, value string) (string, error) {
 	if spec.Kind == setting.Secret {
 		return d.store.SetSecret(key, value)
 	}
-	return d.store.SetSettingChecked(key, value)
+	return value, d.store.SetSettingChecked(key, value)
 }
 
 func (d *Daemon) applyProfileSetting(spec *setting.Setting, msg protocol.SetSettingMessage) (*protocol.SettingEntry, error) {

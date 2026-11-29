@@ -242,6 +242,7 @@ func ScopeTestEnvironment(dataDir string) {
 	os.Unsetenv("ATTN_PPROF")
 	os.Unsetenv(AnalyticsIngestURLEnv)
 	os.Unsetenv(TypeSafeURLEnv)
+	os.Setenv(TestKeychainEnv, NoKeychain)
 	unsetInheritedCaller()
 	unsetInheritedGitConfig()
 }
@@ -280,6 +281,13 @@ func defaultAttnDir(instance string) string {
 	}
 	return base
 }
+
+// TestKeychainEnv points the daemon at a test's fake keychain by its URL, or at none with NoKeychain, so a test never
+// reaches the machine's own keychain.
+const (
+	TestKeychainEnv = "ATTN_TEST_KEYCHAIN"
+	NoKeychain      = "none"
+)
 
 const (
 	AnalyticsIngestURLEnv      = "ATTN_ANALYTICS_INGEST_URL"

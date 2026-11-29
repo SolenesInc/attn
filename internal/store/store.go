@@ -58,6 +58,8 @@ type Store struct {
 	emptyDesktop           func(emptiedAt time.Time)
 	homeListed             atomic.Bool
 	terminalBindings       func([]TerminalBinding)
+	keychainOf             string
+	secretWrites           sync.Mutex
 }
 
 type AgentDriverReportCursor struct {

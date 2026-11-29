@@ -60,6 +60,7 @@ func (d *Daemon) openStore() error {
 		return fmt.Errorf("opening the database at %s: %w (details in %s)", dbPath, err, markerPath)
 	}
 	d.store = opened
+	d.store.KeepSecretsInKeychainOf(d.daemonInstanceID)
 	if upgrade.BackupPath != "" || upgrade.From < upgrade.To {
 		d.logf("database %s applied schema migrations (previous v%d, build requires v%d); backup %s", dbPath, upgrade.From, upgrade.To, upgrade.BackupPath)
 	}

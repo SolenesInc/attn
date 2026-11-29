@@ -173,7 +173,7 @@ func (d *Daemon) releaseMoveHold() {
 
 // settleHomeMoveAtStart runs before the store opens: a committed move is applied, a requested rollback is done.
 func (d *Daemon) settleHomeMoveAtStart() error {
-	if err := rebuildMovedHome(d.dataRoot); err != nil {
+	if err := rebuildMovedHome(d.dataRoot, d.daemonInstanceID); err != nil {
 		return err
 	}
 	record, applied, err := homemove.Apply(d.dataRoot, config.DBPath())
@@ -202,7 +202,7 @@ func (d *Daemon) settleHomeMoveAtStart() error {
 
 // rebuildMovedHome builds the new home's database again from the staged snapshot and this machine's database as it
 // is now, before a committed move swaps it in, so nothing this machine wrote after it staged the move is lost.
-func rebuildMovedHome(dataRoot string) error {
+func rebuildMovedHome(dataRoot, daemonID string) error {
 	record, found, err := homemove.Latest(dataRoot)
 	if err != nil || !found || record.Side != homemove.SideTo || record.Step != homemove.StepCommitted {
 		return err
@@ -220,7 +220,7 @@ func rebuildMovedHome(dataRoot string) error {
 		own = kept
 	}
 	rebuilt := staged + ".rebuilt"
-	if err := store.BuildMovedHome(context.Background(), moved, snapshot, own, rebuilt); err != nil {
+	if err := store.BuildMovedHome(context.Background(), moved, snapshot, own, rebuilt, daemonID); err != nil {
 		return fmt.Errorf("build the new home's database for move %s: %w", record.ID, err)
 	}
 	return os.Rename(rebuilt, staged)
@@ -1194,7 +1194,7 @@ func (d *Daemon) stageMovedHome(stage homeMoveStage, stream io.Reader) error {
 	}
 	moved := stage.Home
 	moved.TargetStream = d.analyticsStreamAtHome()
-	if err := store.BuildMovedHome(d.life.Context(), moved, snapshot, config.DBPath(), homemove.StagedDatabase(d.dataRoot, record.ID)); err != nil {
+	if err := store.BuildMovedHome(d.life.Context(), moved, snapshot, config.DBPath(), homemove.StagedDatabase(d.dataRoot, record.ID), d.daemonInstanceID); err != nil {
 		return fmt.Errorf("build the new home's database: %w", err)
 	}
 	encoded, err := json.Marshal(moved)

@@ -132,6 +132,7 @@ func prepareIn(t testing.TB, dir, wrapper string, harnesses []fakeagent.Harness,
 		// (Fedora). A world's shells keep the titles their tests write.
 		"PROMPT_COMMAND=:",
 		codenav.SearchPathEnv + "=",
+		config.TestKeychainEnv + "=" + config.NoKeychain,
 	}
 	if w.kit != nil {
 		w.Vars = append(w.Vars, w.kit.Env()...)
