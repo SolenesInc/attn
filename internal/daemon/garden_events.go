@@ -297,6 +297,7 @@ type gardenEventRoles struct {
 	daemon        *Daemon
 	parties       parties
 	subscriptions gardenSubscriptions
+	forRetention  bool
 }
 
 func (d *Daemon) readGardenEventRoles(seedIDs ...string) (gardenEventRoles, error) {
@@ -354,24 +355,27 @@ func (r gardenEventRoles) ResolveSeedRole(seedID string, role events.Role) ([]st
 		if !exists {
 			return nil, nil
 		}
-		if r.parties.waiting(seed) {
-			return []string{who.ToTenderOf(seed.ID).String()}, nil
-		}
+		seedMailbox := who.ToTenderOf(seed.ID).String()
 		if _, member := seed.Tender.Member(); member {
 			member, found, err := r.daemon.seedTenderMember(seed)
-			if err != nil {
+			if err != nil || !found {
 				return nil, err
 			}
-			if !found {
-				return nil, nil
+			memberMailbox := who.Member(member.Key).Address().String()
+			switch {
+			case r.forRetention:
+				return []string{memberMailbox, seedMailbox}, nil
+			case r.parties.waiting(seed):
+				return []string{seedMailbox}, nil
+			default:
+				return []string{memberMailbox}, nil
 			}
-			return []string{who.Member(member.Key).Address().String()}, nil
 		}
 		sessionID, err := r.daemon.gardenTenderSession(seed)
-		if err != nil || sessionID == "" {
+		if err != nil || sessionID == "" && !r.parties.waiting(seed) {
 			return nil, err
 		}
-		return []string{who.ToTenderOf(seed.ID).String()}, nil
+		return []string{seedMailbox}, nil
 	case events.CoveringWatchers:
 		coverage, err := r.subscriptions.coverageChecked(seedID)
 		if err != nil {
@@ -406,6 +410,7 @@ func (d *Daemon) discardIneligibleGardenSeedBellsLocked(to who.Address) error {
 	if err != nil {
 		return err
 	}
+	resolver.forRetention = true
 	var discarded []string
 	for _, item := range items {
 		eligible, err := gardenSeedEventModel().RecipientEligible(item.BellName, item.SeedID, to.String(), resolver)
