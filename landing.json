@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.13.0",
+  "base": "87278fdc14a1865e6620e13cc855f8fcfecc55eb",
+  "head": "dc6d7f979700f2c82c8155ff33fae7e6a4196762",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 147.719,
+    "ranOn": "dc6d7f979700f2c82c8155ff33fae7e6a4196762"
+  },
+  "noMediaReason": "daemon and store change with no visible surface; proven by stack tests",
+  "recordings": []
+}
