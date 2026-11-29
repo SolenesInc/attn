@@ -69,7 +69,6 @@ func newWrapUpHome(t *testing.T, dialsHome bool) *wrapUpHome {
 	due := time.Now().UTC().Add(150 * time.Second)
 	h.tick = applyScheduledAutomation(t, home, "Tick", fmt.Sprintf("%d %d * * *", due.Minute(), due.Hour()), work)
 	advanceBridged(home, time.Minute)
-	home.AwaitJobsSettled()
 	if runs := automationRunStates(t, home, h.tick); len(runs) != 0 {
 		t.Fatalf("Tick ran before the move began: %v", runs)
 	}
@@ -153,7 +152,6 @@ func TestAHomeMoveWrapsUpTheHomesAgentsBeforeItMoves(t *testing.T) {
 
 	t.Run("no automation run starts and no crew member starts while the move wraps up", func(t *testing.T) {
 		advanceBridged(h.home, 3*time.Minute)
-		h.home.AwaitJobsSettled()
 		if runs := automationRunStates(t, h.home, h.tick); len(runs) != 0 {
 			t.Errorf("Tick ran during the wrap-up: %v", runs)
 		}
@@ -197,7 +195,6 @@ func TestAHomeMoveWrapsUpTheHomesAgentsBeforeItMoves(t *testing.T) {
 	})
 	t.Run("the daily tick that fell due during the wrap-up fires on the new home by its catch_up", func(t *testing.T) {
 		advanceBridged(h.outpost, 3*time.Minute)
-		h.outpost.AwaitJobsSettled()
 		if runs := automationRunStates(t, h.outpost, h.tick); len(runs) != 1 || runs[0] != "delivered" {
 			t.Errorf("Tick on the new home ran %v, want the one tick it missed while the move wrapped up", runs)
 		}
@@ -212,7 +209,6 @@ func TestCancellingAMoveThatWrapsUpLiftsTheHoldAndStartsOnlyTheChiefAgain(t *tes
 	handOff(t, h.home, h.chief, "Chief")
 	mover.AwaitStderr("Chief: wrote its letter and closed")
 	advanceBridged(h.home, 3*time.Minute)
-	h.home.AwaitJobsSettled()
 	if runs := automationRunStates(t, h.home, h.tick); len(runs) != 0 {
 		t.Fatalf("Tick ran during the wrap-up: %v", runs)
 	}
@@ -237,7 +233,6 @@ func TestCancellingAMoveThatWrapsUpLiftsTheHoldAndStartsOnlyTheChiefAgain(t *tes
 		t.Errorf("the home after the cancel: %+v", role(t, h.home))
 	}
 	advanceBridged(h.home, time.Minute)
-	h.home.AwaitJobsSettled()
 	if runs := automationRunStates(t, h.home, h.tick); len(runs) != 1 {
 		t.Errorf("Tick ran %v once the cancel lifted the hold, want the one daily tick it missed", runs)
 	}
@@ -451,13 +446,15 @@ func TestTheNativeAppWrapsUpAMoveWithOpenAndStopRunAndTheMoveGoesOnOnceTheyEnd(t
 }
 
 // advanceBridged moves s's clock by d in steps short of bridge.LostAfter, each awaiting the heartbeat that re-arms the
-// bridge's lost timer, so the bridge to the other machine stays up across the advance.
+// bridge's lost timer, so the bridge to the other machine stays up across the advance, and the jobs the step made due,
+// so a cron re-arms from the moment it fired rather than from a later step.
 func advanceBridged(s *testworld.Stack, d time.Duration) {
 	s.T.Helper()
 	for d > 0 {
 		step := min(d, bridge.LostAfter-time.Second)
 		s.Advance(step)
 		s.AwaitTimer(bridge.LostTimer)
+		s.AwaitJobsSettled()
 		d -= step
 	}
 }
