@@ -65,6 +65,7 @@ pub(crate) struct Form {
     pub(crate) agent: String,
     pub(crate) model: String,
     pub(crate) effort: String,
+    pub(crate) advisor: String,
     pub(crate) name: TextEdit,
     pub(crate) prompt: TextEdit,
     pub(crate) directory: TextEdit,
@@ -243,6 +244,7 @@ impl Form {
             agent: String::new(),
             model: String::new(),
             effort: String::new(),
+            advisor: String::new(),
             name: TextEdit::default(),
             prompt: TextEdit::default(),
             directory: TextEdit::default(),
@@ -286,6 +288,7 @@ impl Form {
         self.agent = values.agent;
         self.model = values.model;
         self.effort = values.effort;
+        self.advisor = values.advisor;
         self.name = TextEdit::new(values.name);
         self.prompt = TextEdit::new(values.prompt);
         self.directory = TextEdit::new(values.directory);
@@ -320,6 +323,7 @@ impl Form {
             agent: self.agent.clone(),
             model: self.model.clone(),
             effort: self.effort.clone(),
+            advisor: self.advisor.clone(),
             executable: self.executable.text.clone(),
             location: self.location,
             directory: self.directory.text.clone(),
@@ -374,8 +378,7 @@ impl Form {
         harnesses: &[attn_protocol::Harness],
     ) -> serde_json::Value {
         let values = self.values();
-        let takes_executable = crate::harness::catalog::options(harnesses, &values.agent)
-            .is_some_and(|o| o.automation_executable);
+        let takes = takes(harnesses, &values.agent);
         serde_json::json!({
             "present": true,
             "mode": self.mode(),
@@ -387,7 +390,7 @@ impl Form {
                 Load::Failed(_) => "load-error",
             },
             "loadError": match &self.load { Load::Failed(e) => e.as_str(), _ => "" },
-            "spec": model::spec(&values, takes_executable),
+            "spec": model::spec(&values, &takes),
             "errors": self.errors.iter().map(|(f, m)| (f.path(), m.clone())).collect::<BTreeMap<_, _>>(),
             "saving": self.saving,
             "saveBlocked": self.save_blocked(),
@@ -413,6 +416,13 @@ pub(crate) fn form_mut(state: &mut State) -> Option<&mut Form> {
 /// The form, while it is still the opening that asked.
 fn opened_as(state: &mut State, opening: u64) -> Option<&mut Form> {
     form_mut(state).filter(|f| f.opening == opening)
+}
+
+/// The launch options `agent` takes, or none when the catalog does not list it.
+fn takes(harnesses: &[attn_protocol::Harness], agent: &str) -> attn_protocol::HarnessOptions {
+    crate::harness::catalog::options(harnesses, agent)
+        .cloned()
+        .unwrap_or_default()
 }
 
 /// Opens the form for a new automation, or for `definition` and reads it.
@@ -541,9 +551,7 @@ pub(crate) fn save(state: &mut State, tx: &mut Tx) {
     let launch_desktop = f.launch_desktop.clone();
     let profile = Some(f.profile.clone()).filter(|p| !p.is_empty());
     let opening = f.opening;
-    let takes_executable = crate::harness::catalog::options(&state.facts.harnesses, &values.agent)
-        .is_some_and(|o| o.automation_executable);
-    let spec = model::spec(&values, takes_executable).to_string();
+    let spec = model::spec(&values, &takes(&state.facts.harnesses, &values.agent)).to_string();
     state.ask(
         |request_id| AutomationApplyMessage {
             request_id: Some(request_id),

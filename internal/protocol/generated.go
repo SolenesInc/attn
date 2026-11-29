@@ -6565,6 +6565,9 @@ type HarnessOptions struct {
 	// Activity corresponds to the JSON schema field "activity".
 	Activity bool `json:"activity"`
 
+	// Advisor corresponds to the JSON schema field "advisor".
+	Advisor bool `json:"advisor"`
+
 	// AutoApprove corresponds to the JSON schema field "auto_approve".
 	AutoApprove bool `json:"auto_approve"`
 

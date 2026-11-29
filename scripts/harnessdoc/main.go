@@ -191,6 +191,11 @@ func renderTable(host *stubHost, harnesses []harness.Harness) string {
 			plugin: "No",
 		},
 		{
+			label:  "Automation advisor model",
+			cell:   func(h harness.Harness) string { return yesNo(h.Facts().Options.Advisor) },
+			plugin: "No",
+		},
+		{
 			label: "One-shot calls (background tasks and `attn model`)",
 			cell: func(h harness.Harness) string {
 				_, ok := harness.As[harness.OneShot](h)

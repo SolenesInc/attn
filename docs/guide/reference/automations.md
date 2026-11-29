@@ -30,6 +30,7 @@ Ctrl+Alt+K on Linux). Click **New automation** and fill in:
 
 - **Name**, and the **Trigger** with its settings (below).
 - **Runs as**. The harness, model, effort, and launch desktop where its agents start. Automations offer every harness that supports auto-approve (see [Harnesses](harnesses.md)). By default, runs start on an unnumbered desktop named after the automation, created when a run starts and removed 30 seconds after its last run ends and you leave it.
+- **Advisor**, for Claude Code. A second model the agent consults on hard calls, such as Opus advising a Sonnet run. **Off** by default. Claude Code ignores an advisor less capable than the agent's own model.
 - **Prompt**. The instruction the agent receives. Details of the occurrence,
   such as the pull request, arrive separately as data, and Attn never changes the prompt with them.
 
@@ -57,8 +58,8 @@ For **PR review requested**, list repositories to include or exclude as
 every repository you can reach counts. Each review runs in a fresh worktree
 checked out at the pull request's head commit, so your own clone is never
 touched. Each pull request has one agent: when you are asked to review the pull
-request again, the same agent picks it up. When you change the prompt, harness, model
-or effort, the next review starts a new agent on the pull request's seed.
+request again, the same agent picks it up. When you change the prompt, harness, model,
+effort or advisor, the next review starts a new agent on the pull request's seed.
 Attn ignores requests that already exist when you enable the automation.
 
 **Advanced** holds the settings most automations leave alone. Its summary shows
@@ -66,7 +67,7 @@ the ones you changed:
 
 - **Agent**, for a schedule. **New each run** starts a new agent for every run.
   **Same agent** sends every run to one agent and resumes that agent if it was
-  closed. When you change the prompt, harness, model, effort or folder, the next
+  closed. When you change the prompt, harness, model, effort, advisor or folder, the next
   run starts a new agent on the same seed. The new agent continues from the
   seed's state. Attn leaves the old agent running, and you can still open it.
   After a run on the new agent succeeds, the new agent is the seed's tender. If
@@ -205,6 +206,15 @@ location:
 ```
 
 `launch.driver` accepts any offered harness that supports auto-approve: `claude`, `codex`, or `sigma` while [Sigma](using-sigma.md) is on.
+
+`launch.advisor` names the **Advisor**, as an alias such as `opus` or a full model id. Only `claude` takes one:
+
+```yaml
+launch:
+  driver: claude
+  model: sonnet
+  advisor: opus
+```
 
 ## Details
 

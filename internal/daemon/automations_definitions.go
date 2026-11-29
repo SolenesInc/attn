@@ -45,7 +45,7 @@ func (d *Daemon) validateAutomationSpec(raw string) (automation.DefinitionSpec, 
 	if err := d.validateHarnessModelEffort(spec.Launch.Driver, spec.Launch.Model, spec.Launch.Effort); err != nil {
 		return spec, nil, err
 	}
-	if err := d.factsOrNone(spec.Launch.Driver).Accept(harness.Request{AutoApprove: true, AutomationExecutable: spec.Launch.Executable != ""}); err != nil {
+	if err := d.factsOrNone(spec.Launch.Driver).Accept(harness.Request{AutoApprove: true, AutomationExecutable: spec.Launch.Executable != "", Advisor: spec.Launch.Advisor != ""}); err != nil {
 		return spec, nil, err
 	}
 	saved, _ := d.savedDefinition(spec.ID)

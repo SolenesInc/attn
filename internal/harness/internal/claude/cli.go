@@ -68,7 +68,7 @@ func addDirArgs(dirs []string) []string {
 	return args
 }
 
-func buildCommand(opts harness.DirectLaunchOpts, hookSettings string, mod claudeModSpec) *exec.Cmd {
+func buildCommand(opts harness.DirectLaunchOpts, advisor, hookSettings string, mod claudeModSpec) *exec.Cmd {
 	args := []string{}
 
 	useSessionID := true
@@ -101,6 +101,9 @@ func buildCommand(opts harness.DirectLaunchOpts, hookSettings string, mod claude
 	}
 	if effort := strings.TrimSpace(opts.Effort); effort != "" {
 		args = append(args, "--effort", effort)
+	}
+	if advisor != "" {
+		args = append(args, "--advisor", advisor)
 	}
 
 	if opts.ResumeSessionID != "" {
@@ -141,7 +144,7 @@ func buildEnv(opts harness.DirectLaunchOpts, mod claudeModSpec) []string {
 }
 
 func BuildArgsForPromptTest(opts harness.DirectLaunchOpts, hookSettings string) []string {
-	return buildCommand(opts, hookSettings, claudeModSpec{}).Args
+	return buildCommand(opts, "", hookSettings, claudeModSpec{}).Args
 }
 
 func HeadlessArgs(request headless.TaskRequest, instructionsPath string) []string {

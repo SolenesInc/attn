@@ -34,6 +34,7 @@ pub(crate) fn harness(id: &str, name: &str) -> Harness {
     }
     if id == "claude" {
         options.keeps_conversations = true;
+        options.advisor = true;
     }
     if id == "sigma" {
         options.auto_approve_unreviewed = true;

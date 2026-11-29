@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
+use attn_protocol::HarnessOptions;
 use serde_json::{Map, Value, json};
 
 pub(crate) const API_VERSION: &str = "attn.dev/automations/v1alpha1";
@@ -94,6 +95,7 @@ pub(crate) struct Values {
     pub(crate) agent: String,
     pub(crate) model: String,
     pub(crate) effort: String,
+    pub(crate) advisor: String,
     pub(crate) executable: String,
     pub(crate) location: Location,
     pub(crate) directory: String,
@@ -230,7 +232,7 @@ fn deduped(entries: &[String]) -> Vec<String> {
         .collect()
 }
 
-fn launch(values: &Values, takes_executable: bool) -> Value {
+fn launch(values: &Values, takes: &HarnessOptions) -> Value {
     let mut launch = Map::new();
     launch.insert("driver".into(), json!(values.agent));
     let model = values.model.trim();
@@ -241,7 +243,10 @@ fn launch(values: &Values, takes_executable: bool) -> Value {
     if !values.effort.is_empty() {
         launch.insert("effort".into(), json!(values.effort));
     }
-    if !executable.is_empty() && takes_executable {
+    if !values.advisor.is_empty() && takes.advisor {
+        launch.insert("advisor".into(), json!(values.advisor));
+    }
+    if !executable.is_empty() && takes.automation_executable {
         launch.insert("executable".into(), json!(executable));
     }
     Value::Object(launch)
@@ -319,8 +324,9 @@ fn location(values: &Values) -> Value {
     json!({"type": "repository_worktree", "repository_sources": sources})
 }
 
-/// The definition `values` make, as the daemon reads it.
-pub(crate) fn spec(values: &Values, takes_executable: bool) -> Value {
+/// The definition `values` make, as the daemon reads it, with the launch options the harness
+/// `takes`.
+pub(crate) fn spec(values: &Values, takes: &HarnessOptions) -> Value {
     let mut spec = Map::new();
     spec.insert("api_version".into(), json!(API_VERSION));
     if values.id != 0 {
@@ -329,7 +335,7 @@ pub(crate) fn spec(values: &Values, takes_executable: bool) -> Value {
     spec.insert("name".into(), json!(values.name));
     spec.insert("trigger".into(), trigger(values));
     spec.insert("prompt".into(), json!(values.prompt));
-    spec.insert("launch".into(), launch(values, takes_executable));
+    spec.insert("launch".into(), launch(values, takes));
     spec.insert("location".into(), location(values));
     Value::Object(spec)
 }
@@ -384,6 +390,7 @@ pub(crate) fn values_of(spec_json: &str, local_zone: &str) -> Result<Values, Str
         agent: string(&launch["driver"]),
         model: string(&launch["model"]),
         effort: string(&launch["effort"]),
+        advisor: string(&launch["advisor"]),
         executable: string(&launch["executable"]),
         ..Values::default()
     };
@@ -463,9 +470,13 @@ mod tests {
     }
 
     fn round_trip(values: &Values) -> Value {
-        let written = spec(values, false);
+        let written = spec(values, &HarnessOptions::default());
         let back = values_of(&written.to_string(), "UTC").expect("reads back");
-        assert_eq!(spec(&back, false), written, "spec survives a round trip");
+        assert_eq!(
+            spec(&back, &HarnessOptions::default()),
+            written,
+            "spec survives a round trip"
+        );
         written
     }
 
@@ -503,7 +514,7 @@ mod tests {
             repository: "GitHub.com/Acme/Widgets".into(),
             path: "/src/widgets".into(),
         }];
-        let written = spec(&values, false);
+        let written = spec(&values, &HarnessOptions::default());
         assert_eq!(
             written["trigger"]["repositories"],
             json!({"include": ["github.com/acme/widgets"], "exclude": ["github.com/acme/legacy"]})
@@ -516,7 +527,7 @@ mod tests {
         values.include.clear();
         values.exclude.clear();
         assert!(
-            super::spec(&values, false)["trigger"]
+            super::spec(&values, &HarnessOptions::default())["trigger"]
                 .get("repositories")
                 .is_none()
         );
@@ -599,7 +610,7 @@ mod tests {
             values.model = model.into();
             values.effort = effort.into();
             assert!(validate(&values).is_empty());
-            let launch = &spec(&values, false)["launch"];
+            let launch = &spec(&values, &HarnessOptions::default())["launch"];
             assert_eq!(launch["model"].as_str().unwrap_or(""), model);
             assert_eq!(launch["effort"].as_str().unwrap_or(""), effort);
         }

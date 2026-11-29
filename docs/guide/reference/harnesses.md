@@ -19,6 +19,7 @@ Attn hosts coding agent CLIs as they are. Claude Code, Codex, and Sigma are buil
 | Effort pin | Yes | Yes | Yes | Declared (`effort_pin`) |
 | Model discovery | Yes | Yes | Yes | Declared (`model_discovery` or `server_binding`) |
 | Context window cap | Yes | Yes | No | No |
+| Automation advisor model | Yes | No | No | No |
 | One-shot calls (background tasks and `attn model`) | Yes | Yes | Yes | No |
 | Session activity lines | Yes | Yes | Yes | With `server_binding` and `watch` ability |
 | Lost-terminal state recovery | From terminal claims | From terminal claims | From server | From terminal claims, or from server (`server_binding`) |

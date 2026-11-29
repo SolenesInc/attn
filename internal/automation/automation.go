@@ -54,6 +54,7 @@ type LaunchSpec struct {
 	Driver     string `yaml:"driver" json:"driver"`
 	Model      string `yaml:"model,omitempty" json:"model,omitempty"`
 	Effort     string `yaml:"effort,omitempty" json:"effort,omitempty"`
+	Advisor    string `yaml:"advisor,omitempty" json:"advisor,omitempty"`
 	Executable string `yaml:"executable,omitempty" json:"executable,omitempty"`
 }
 type LocationSpec struct {
@@ -528,6 +529,7 @@ func Effective(spec DefinitionSpec, revision int) (Snapshot, error) {
 		Agent:               spec.Launch.Driver,
 		Model:               spec.Launch.Model,
 		Effort:              spec.Launch.Effort,
+		Advisor:             spec.Launch.Advisor,
 		Executable:          spec.Launch.Executable,
 		ApprovalProductMode: launchcontract.ApprovalAuto,
 		ApprovalDriverMode:  launchcontract.ApprovalAuto,

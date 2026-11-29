@@ -54,6 +54,17 @@ pub(crate) fn route_chip(
     route::field_chip(state, t, target, label)
 }
 
+/// The models `harness` offers, once discovered.
+pub(crate) fn discovered_models<'a>(
+    state: &'a State,
+    harness: &str,
+    discovery: bool,
+) -> &'a [attn_protocol::HarnessModel] {
+    catalogs::of(state, harness, discovery)
+        .catalog
+        .map_or(&[], |c| c.models.as_slice())
+}
+
 /// The model picker a route chip outside the dialog opened.
 pub(crate) fn route_overlay(state: &State, t: &attn_ui::Tokens, layers: &mut Vec<rune::El>) {
     route::overlay(state, t, layers);

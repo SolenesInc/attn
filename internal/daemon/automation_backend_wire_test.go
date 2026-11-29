@@ -3,6 +3,7 @@ package daemon_test
 import (
 	"fmt"
 	"os"
+	"slices"
 	"testing"
 
 	"github.com/victorarias/attn/internal/fakeagent"
@@ -37,5 +38,8 @@ location: {type: directory, path: %q}
 		if !containsAutomationFlag(agent.Argv, flag[0], flag[1]) {
 			t.Errorf("the agent was launched with %q, want %s %s", agent.Argv, flag[0], flag[1])
 		}
+	}
+	if slices.Contains(agent.Argv, "--advisor") {
+		t.Errorf("the agent was launched with %q, want no advisor for an automation that names none", agent.Argv)
 	}
 }

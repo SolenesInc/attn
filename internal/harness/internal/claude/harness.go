@@ -47,6 +47,7 @@ func Facts() harness.Facts {
 			EffortPin:            true,
 			ContextCap:           true,
 			Picker:               true,
+			Advisor:              true,
 		},
 		Executable: harness.Executable{Default: claudeDefaultExecutable, Env: claudeExecutableEnvVar},
 		SkillDirs: func(_ func(string) string, homeDir string) ([]string, error) {

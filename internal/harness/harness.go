@@ -354,6 +354,8 @@ type Options struct {
 	EffortPin             bool
 	ContextCap            bool
 	Picker                bool
+	// Advisor: a launch can name a second model the agent consults.
+	Advisor bool
 }
 
 // Request is the launch options a caller asks of a harness.
@@ -365,6 +367,7 @@ type Request struct {
 	AutoApprove          bool
 	AutomationExecutable bool
 	ContextCap           bool
+	Advisor              bool
 }
 
 // Accept refuses the first option in r that the harness does not take.
@@ -379,6 +382,7 @@ func (f Facts) Accept(r Request) error {
 		{r.Yolo, f.Options.Yolo, "does not support yolo launches"},
 		{r.AutoApprove, f.Options.AutoApprove, "does not support automation automatic approval"},
 		{r.ContextCap, f.Options.ContextCap, "takes no context-window cap"},
+		{r.Advisor, f.Options.Advisor, "takes no advisor model"},
 	} {
 		if option.asked && !option.taken {
 			return fmt.Errorf("agent %q %s", f.ID, option.refusal)

@@ -32,6 +32,8 @@ func TestEveryHarnessAnswersTheContractWithItsFake(t *testing.T) {
 	})
 
 	terminalOptions := harness.Options{Resume: true, Yolo: true, AutoApprove: true, AutomationExecutable: true, InitialPrompt: true, LaunchInstructions: true, ModelPin: true, EffortPin: true, ContextCap: true, Picker: true}
+	claudeOptions := terminalOptions
+	claudeOptions.Advisor = true
 	codexOptions := terminalOptions
 	codexOptions.AutomationExecutable = false
 	sigmaOptions := terminalOptions
@@ -39,7 +41,7 @@ func TestEveryHarnessAnswersTheContractWithItsFake(t *testing.T) {
 	home := conformance.Home
 	conformance.Run(t, w.daemon.Harnesses(), []conformance.Row{
 		{
-			Facts: harness.Facts{ID: "claude", DisplayName: "Claude Code", Logo: adapterLogo(t, 1200, "../harness/internal/claude/logo.svg"), Options: terminalOptions, Executable: harness.Executable{Default: "claude", Env: "ATTN_CLAUDE_EXECUTABLE"}, CacheTTL: time.Hour, Tiers: map[modeltiers.Tier]harness.ModelChoice{modeltiers.Light: {Model: "haiku"}, modeltiers.Standard: {Model: "sonnet"}, modeltiers.Deep: {Model: "opus"}}, CrewModel: "fable", ModelDiscovery: true, Activity: true, AgentTools: true, ConversationIsSession: true,
+			Facts: harness.Facts{ID: "claude", DisplayName: "Claude Code", Logo: adapterLogo(t, 1200, "../harness/internal/claude/logo.svg"), Options: claudeOptions, Executable: harness.Executable{Default: "claude", Env: "ATTN_CLAUDE_EXECUTABLE"}, CacheTTL: time.Hour, Tiers: map[modeltiers.Tier]harness.ModelChoice{modeltiers.Light: {Model: "haiku"}, modeltiers.Standard: {Model: "sonnet"}, modeltiers.Deep: {Model: "opus"}}, CrewModel: "fable", ModelDiscovery: true, Activity: true, AgentTools: true, ConversationIsSession: true,
 				Signals: harness.Signals{TurnStarts: harness.TurnStartsReported, ReportsTools: true, ReportsBackgroundTasks: true, ReportsSteps: true, Heartbeat: 1500 * time.Millisecond, Titles: harness.TitlesClaude, StopsReadable: true, StopsClassified: true, ForkStart: "fork"}},
 			SkillDirs: []string{home + "/.claude/skills"},
 			Offered:   true,

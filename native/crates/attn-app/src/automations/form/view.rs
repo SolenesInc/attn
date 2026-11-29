@@ -451,7 +451,7 @@ fn launch(state: &State, f: &Form, t: &Tokens) -> Vec<Block> {
     if overridden(state, f) {
         hint.push_str(" Use model and effort IDs accepted by the executable override.");
     }
-    vec![
+    let mut blocks = vec![
         FieldBlock::new(desktop.select_key(), "Desktop")
             .control(choice)
             .error(unread)
@@ -466,7 +466,56 @@ fn launch(state: &State, f: &Form, t: &Tokens) -> Vec<Block> {
             .hint(hint)
             .error(field_error(f, Field::Agent))
             .build(t),
-    ]
+    ];
+    if let Some(advisor) = advisor_choice(state, f) {
+        blocks.push(
+            FieldBlock::new(key("advisor-field"), "Advisor")
+                .control(choice_trigger(f, &advisor, t))
+                .hint("A second model the agent consults on hard calls.")
+                .build(t),
+        );
+    }
+    blocks
+}
+
+/// The advisor list, for a harness that takes one: Off, then the models the harness offers,
+/// with a stored advisor the catalog lacks at the end.
+fn advisor_choice(state: &State, f: &Form) -> Option<Choice> {
+    let takes = crate::harness::catalog::options(&state.facts.harnesses, &f.agent)?;
+    if !takes.advisor {
+        return None;
+    }
+    let models = crate::settings::discovered_models(
+        state,
+        &f.agent,
+        takes.discovery && !overridden(state, f),
+    );
+    let mut ids = vec![String::new()];
+    let mut options = vec!["Off".to_owned()];
+    for m in models {
+        ids.push(m.id.clone());
+        options.push(if m.name.is_empty() {
+            m.id.clone()
+        } else {
+            m.name.clone()
+        });
+    }
+    if !ids.contains(&f.advisor) {
+        ids.push(f.advisor.clone());
+        options.push(f.advisor.clone());
+    }
+    let current = ids.iter().position(|id| *id == f.advisor).unwrap_or(0);
+    Some(Choice {
+        key: key("advisor"),
+        label: "Advisor",
+        options,
+        current,
+        pick: Rc::new(move |state: &mut State, i: usize| {
+            if let Some(f) = form_mut(state) {
+                f.advisor = ids[i].clone();
+            }
+        }),
+    })
 }
 
 fn prompt(f: &Form, t: &Tokens) -> Block {
@@ -1132,6 +1181,10 @@ pub(crate) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
     }
     zone_suggestions(f, t, layers);
     let Some(open) = &f.open_select else { return };
+    if let Some(advisor) = advisor_choice(state, f).filter(|c| &c.key == open) {
+        select(f, advisor).build(kit(t), layers);
+        return;
+    }
     let Some(schedule) = f.schedule().1 else {
         return;
     };

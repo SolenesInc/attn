@@ -543,7 +543,7 @@ func TestAManualRunStartsOneAgentOnTheDefinitionsContractWithItsInputKeptApart(t
 name: "  Nightly check  "
 trigger: {type: manual}
 prompt: "  Report the message field.  "
-launch: {driver: claude, model: sonnet, effort: high}
+launch: {driver: claude, model: sonnet, effort: high, advisor: opus}
 location: {type: directory, path: %q}
 `, w.Path("check")))
 	awaitAutomationChanged(app, 1)
@@ -557,7 +557,7 @@ location: {type: directory, path: %q}
 	awaitAutomationChanged(app, 1)
 	session := protocol.Deref(first.Run.SessionID)
 	agent := w.Launched(string(session))
-	for _, flag := range [][]string{{"--model", "sonnet"}, {"--effort", "high"}, {"--permission-mode", "auto"}} {
+	for _, flag := range [][]string{{"--model", "sonnet"}, {"--effort", "high"}, {"--advisor", "opus"}, {"--permission-mode", "auto"}} {
 		if !containsAutomationFlag(agent.Argv, flag[0], flag[1]) {
 			t.Errorf("the agent was launched with %q, want %s %s", agent.Argv, flag[0], flag[1])
 		}
@@ -673,5 +673,37 @@ func TestAutomationIDsAreAssignedAcrossProfilesAndNeverReused(t *testing.T) {
 	third := applyAutomation(t, w.Client(), manualAutomation(w, "Third."))
 	if third.ID <= second.ID {
 		t.Fatalf("deleted ID reused after restart: %d then %d", second.ID, third.ID)
+	}
+}
+
+func TestOnlyAHarnessThatTakesAnAdvisorMayNameOneForAnAutomation(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
+	app, cli := w.App(), w.Client()
+	advisor := map[string]bool{}
+	testworld.Await(app, protocol.EventHarnessCatalog, func(m protocol.HarnessCatalogMessage) bool {
+		for _, id := range []string{"claude", "codex"} {
+			h, ok := testworld.FindHarness(m.Harnesses, id)
+			if !ok || !h.Offered {
+				return false
+			}
+			advisor[id] = h.Options.Advisor
+		}
+		return true
+	})
+	if !advisor["claude"] || advisor["codex"] {
+		t.Errorf("the app sees advisor %v, want only claude to take one", advisor)
+	}
+	if err := os.MkdirAll(w.Path("check"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_, err := cli.AutomationApply(fmt.Sprintf(`api_version: attn.dev/automations/v1alpha1
+name: Nightly check
+trigger: {type: manual}
+prompt: Report.
+launch: {driver: codex, model: gpt-5.5, advisor: gpt-6.1-sol}
+location: {type: directory, path: %q}
+`, w.Path("check")))
+	if err == nil || !strings.Contains(err.Error(), `agent "codex" takes no advisor model`) {
+		t.Errorf("applying a codex automation with an advisor answered %v, want the advisor refused", err)
 	}
 }

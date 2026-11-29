@@ -913,6 +913,7 @@ fn a_stored_launch_saves_unchanged_whatever_the_catalog_reports() {
         json!({"driver": "codex", "effort": "future-effort"}),
         json!({"driver": "codex"}),
         json!({"driver": "claude", "model": "override-model", "effort": "override-effort", "executable": "/opt/alternate-claude"}),
+        json!({"driver": "claude", "advisor": "retired-advisor"}),
     ] {
         let spec = with(manual_spec("PR reviewer"), "launch", launch.clone());
         let mut world = open_edit(definition(1, "PR reviewer"), spec);
@@ -991,6 +992,29 @@ fn a_new_automation_starts_without_a_harness_and_saves_the_model_and_effort_pick
     assert_eq!(
         applied(&world)[0].0["launch"],
         json!({"driver": "claude", "model": "opus", "effort": "high"})
+    );
+}
+
+#[test]
+fn only_a_harness_that_takes_an_advisor_offers_one_and_the_advisor_picked_is_saved() {
+    let mut world = open_new();
+    assert!(!has(&world, &key("advisor-trigger")));
+    choose_harness(&mut world, "Codex");
+    assert!(!has(&world, &key("advisor-trigger")));
+    harness_catalogs::open_route(&mut world, "Automation model");
+    harness_catalogs::preview_harness(&mut world, "Claude");
+    harness_catalogs::pick_model(&mut world, "Sonnet 5.5");
+    if harness_catalogs::picker_open(&world) {
+        world.gesture(|app| app.press("escape"));
+    }
+    assert_eq!(value(&world, "advisor-trigger"), "Off");
+    choose(&mut world, "advisor", "Opus 5.5");
+    assert_eq!(value(&world, "advisor-trigger"), "Opus 5.5");
+    fill_manual(&mut world);
+    press(&mut world, "save");
+    assert_eq!(
+        applied(&world)[0].0["launch"],
+        json!({"driver": "claude", "model": "sonnet", "advisor": "opus"})
     );
 }
 

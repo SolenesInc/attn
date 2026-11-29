@@ -56,9 +56,11 @@ func (h claudeHarness) directCommand(req harness.LaunchRequest, explicit string,
 		Guidance:    req.Guidance, AwarenessDirs: req.AwarenessDirs,
 		AgentTools: tools,
 	}
+	advisor := ""
 	if unattended := req.Unattended; !unattended.IsZero() {
 		spawn.AutoApprove = true
 		spawn.Model, spawn.Effort = unattended.Model, unattended.Effort
+		advisor = unattended.Advisor
 	}
 	facts := h.Facts()
 	if !facts.Options.Resume {
@@ -71,5 +73,5 @@ func (h claudeHarness) directCommand(req harness.LaunchRequest, explicit string,
 	if facts.Signals.ReportsTools {
 		hookSettings = generateHooksConfig(spawn)
 	}
-	return harness.DirectCommand(claudeExecutableEnvVar, explicit, buildCommand(spawn, hookSettings, mod).Args, buildEnv(spawn, mod)), nil
+	return harness.DirectCommand(claudeExecutableEnvVar, explicit, buildCommand(spawn, advisor, hookSettings, mod).Args, buildEnv(spawn, mod)), nil
 }
