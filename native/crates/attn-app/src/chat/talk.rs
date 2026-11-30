@@ -218,9 +218,7 @@ fn answered(state: &mut State, session: &str, request: &str, answer: Answer, tx:
     };
     let notice = match said.what {
         What::Words(text) => {
-            if talk.draft.text.trim().is_empty() {
-                talk.draft.replace_text(text);
-            }
+            give_back(&mut talk.draft, [text]);
             format!("Could not send to the chat: {why}")
         }
         What::Answer { approval, .. } => {
@@ -242,14 +240,12 @@ pub(super) fn stop(state: &mut State, session: &str, tx: &mut Tx) {
             ..ChatStopMessage::new()
         },
         Refused::Prefixed("Could not stop the chat"),
-        move |state, reply, _| give_back(state, &session_of_stop, reply),
+        move |state, reply, _| stopped(state, &session_of_stop, reply),
         tx,
     );
 }
 
-/// Puts the person's words that waited for a stopped run back in the composer, ahead of what it
-/// holds, as Sigma's own composer does.
-fn give_back(state: &mut State, session: &str, reply: attn_client::Reply) {
+fn stopped(state: &mut State, session: &str, reply: attn_client::Reply) {
     let withdrawn = reply
         .parse::<ChatResultMessage>()
         .and_then(|result| result.withdrawn)
@@ -257,13 +253,18 @@ fn give_back(state: &mut State, session: &str, reply: attn_client::Reply) {
     if withdrawn.is_empty() {
         return;
     }
-    let draft = &mut talk_of(state, session).draft;
+    give_back(&mut talk_of(state, session).draft, withdrawn);
+    changed(state);
+}
+
+/// Puts words that did not reach the chat back in the composer, ahead of what it holds, as
+/// Sigma's own composer does.
+fn give_back(draft: &mut TextEdit, words: impl IntoIterator<Item = String>) {
     let typed = draft.text.trim().to_owned();
-    let words = withdrawn
+    let words = words
         .into_iter()
         .chain((!typed.is_empty()).then_some(typed));
     draft.replace_text(words.collect::<Vec<_>>().join("\n\n"));
-    changed(state);
 }
 
 fn continue_run(state: &mut State, session: &str, tx: &mut Tx) {

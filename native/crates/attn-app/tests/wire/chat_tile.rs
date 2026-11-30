@@ -704,6 +704,26 @@ fn escape_stops_the_run_giving_back_the_words_that_waited_and_the_continue_chord
 }
 
 #[test]
+fn a_send_the_chat_refuses_puts_its_words_back_ahead_of_the_words_typed_meanwhile() {
+    let daemon = Daemon::scripted();
+    daemon.answer_in_turn("chat_send", [Answer::Hold]);
+    let mut world = opened(daemon);
+    world.gesture(|app| app.type_text("first message"));
+    world.settle();
+    press(&mut world, Key::Enter);
+    let request = world.daemon.sent_of("chat_send").remove(0);
+    world.gesture(|app| app.type_text("second draft"));
+    world.settle();
+
+    world.daemon.reply_to(
+        &request,
+        json!({"event": "chat_result", "success": false, "error": "studio is unreachable"}),
+    );
+    world.settle();
+    assert_eq!(composed(&world), "first message\n\nsecond draft");
+}
+
+#[test]
 fn a_call_the_chat_asks_about_waits_for_the_words_being_written_then_return_allows_it_and_escape_denies_the_next()
  {
     let daemon = Daemon::scripted();
