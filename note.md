@@ -1,0 +1,1 @@
+The PTY upgrade tests now build the update they install with a source fingerprint, as every shipped build has. Without one, `attn daemon ensure` falls back to comparing protocol versions, so once v0.17.0 shipped with main's protocol it kept the release's daemon and the job went red with no code change. Users were never affected: shipped builds always carry a fingerprint.
