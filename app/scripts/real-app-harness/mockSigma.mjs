@@ -312,7 +312,7 @@ class Server {
         return conversation.summary();
       }
       case 'conversation/list':
-        return [...this.conversations.values()].map((c) => ({ id: c.id, ended: c.ended }));
+        return [...this.conversations.values()].map((c) => ({ id: c.id, ended: c.ended, model: { provider: c.provider, model: c.model, ...(c.effort ? { effort: c.effort } : {}) } }));
       case 'conversation/submit': {
         const conversation = this.conversation(params.conversation);
         if (!conversation.requests.has(params.requestId)) {

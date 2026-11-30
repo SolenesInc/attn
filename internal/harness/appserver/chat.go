@@ -51,18 +51,22 @@ func (c *Client) ChatApprove(ctx context.Context, session protocol.SessionID, ap
 }
 
 // ChatModel switches the model and effort the session's conversation asks next: model as the catalog names it, listed
-// or not, and an empty effort for the model's default. It answers the provider the model is on.
-func (c *Client) ChatModel(ctx context.Context, session protocol.SessionID, model, effort string) (provider string, err error) {
-	l, _, err := c.timelineOf(session)
+// or not, or empty to keep the model it runs, and an empty effort for the model's default. It answers the model it
+// chose, as the catalog names it, and its provider.
+func (c *Client) ChatModel(ctx context.Context, session protocol.SessionID, model, effort string) (chosen, provider string, err error) {
+	l, conversation, err := c.timelineOf(session)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	selection, err := l.selection(ctx, model)
+	selection, err := l.selection(ctx, conversation, model)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	selection.Effort = effort
-	return selection.Provider, c.chatCall(ctx, session, "conversation/select_model", map[string]any{"selection": selection}, nil)
+	if selection.Model != "" {
+		chosen = catalogID(selection.Provider, selection.Model)
+	}
+	return chosen, selection.Provider, c.chatCall(ctx, session, "conversation/select_model", map[string]any{"selection": selection}, nil)
 }
 
 func (c *Client) chatCall(ctx context.Context, session protocol.SessionID, method string, params map[string]any, answer any) error {

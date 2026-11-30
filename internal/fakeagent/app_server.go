@@ -240,6 +240,18 @@ func ServerTargets(cwd string) []ServerTarget {
 	}
 }
 
+// serverListedConversation is a conversation as conversation/list answers it, its model as Sigma's ModelSelection.
+type serverListedConversation struct {
+	*ServerConversation
+	Selection serverModelSelection `json:"model"`
+}
+
+type serverModelSelection struct {
+	Provider string `json:"provider"`
+	Model    string `json:"model,omitempty"`
+	Effort   string `json:"effort,omitempty"`
+}
+
 type ServerConversation struct {
 	ID            string            `json:"id"`
 	Cwd           string            `json:"cwd"`
@@ -617,9 +629,9 @@ func (s *appServer) handle(c *appServerConn, id uint64, method string, raw json.
 		if s.refuseList != "" {
 			return nil, s.refuseList
 		}
-		convs := make([]*ServerConversation, 0, len(s.convs))
+		convs := make([]serverListedConversation, 0, len(s.convs))
 		for _, conv := range s.convs {
-			convs = append(convs, conv)
+			convs = append(convs, serverListedConversation{ServerConversation: conv, Selection: serverModelSelection{Provider: conv.Provider, Model: conv.Model, Effort: conv.Effort}})
 		}
 		return convs, ""
 	case "conversation/submit":

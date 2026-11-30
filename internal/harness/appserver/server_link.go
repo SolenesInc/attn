@@ -201,13 +201,17 @@ func catalogID(provider, model string) string {
 
 type serverSelection struct {
 	Provider string `json:"provider"`
-	Model    string `json:"model"`
+	Model    string `json:"model,omitempty"`
 	Effort   string `json:"effort,omitempty"`
 }
 
 // selection is how the server names the model id: the provider and model of the entry models/list gives it, or for a
-// model the server takes but does not list, the provider and model catalogID would have written it from.
-func (l *Link) selection(ctx context.Context, id string) (serverSelection, error) {
+// model the server takes but does not list, the provider and model catalogID would have written it from. An empty id
+// names the model the conversation runs now.
+func (l *Link) selection(ctx context.Context, conversation, id string) (serverSelection, error) {
+	if id == "" {
+		return l.currentSelection(ctx, conversation)
+	}
 	var providers []serverProviderModels
 	if err := l.Call(ctx, "models/list", RefreshParams(false), &providers); err != nil {
 		return serverSelection{}, err
@@ -234,6 +238,23 @@ func (l *Link) selection(ctx context.Context, id string) (serverSelection, error
 		names[i] = s.Provider
 	}
 	return serverSelection{}, fmt.Errorf("%s could name a model of %s, so attn can't tell which provider it means", id, strings.Join(names, " or "))
+}
+
+func (l *Link) currentSelection(ctx context.Context, conversation string) (serverSelection, error) {
+	var listed []listedConversation
+	if err := l.Call(ctx, "conversation/list", nil, &listed); err != nil {
+		return serverSelection{}, err
+	}
+	for _, each := range listed {
+		if each.ID != conversation {
+			continue
+		}
+		if each.Model == nil {
+			return serverSelection{}, fmt.Errorf("the %s server doesn't say which model conversation %s runs", l.b.name, conversation)
+		}
+		return serverSelection{Provider: each.Model.Provider, Model: each.Model.Model}, nil
+	}
+	return serverSelection{}, fmt.Errorf("the %s server doesn't list conversation %s", l.b.name, conversation)
 }
 
 func (l *Link) Targets(ctx context.Context, cwd string) ([]protocol.ExecutionTarget, error) {

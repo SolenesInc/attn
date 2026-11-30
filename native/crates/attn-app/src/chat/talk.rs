@@ -589,12 +589,7 @@ fn model_target(session: &str) -> RouteTarget {
             let session = id.strip_prefix("chat.")?;
             let (host, agent) = machine_and_agent(state, session)?;
             let model = state.facts.chats.get(session)?.state()?.get("model")?;
-            let provider = model.get("provider").and_then(Value::as_str);
-            let asked = model.get("model").and_then(Value::as_str);
-            let named = models(state, &host, &agent)
-                .iter()
-                .find(|m| Some(m.provider.as_str()) == provider && m.family.as_deref() == asked)
-                .map_or_else(|| asked.unwrap_or_default().to_owned(), |m| m.id.clone());
+            let named = running_model(state, session)?;
             let effort = model.get("effort").and_then(Value::as_str).unwrap_or("");
             let rules = Rules {
                 host,
@@ -603,6 +598,7 @@ fn model_target(session: &str) -> RouteTarget {
                     .map(RouteHarness::from)
                     .collect(),
                 fixed_harness: true,
+                model_required: true,
                 ..Rules::default()
             };
             Some((Route::new(&agent, &named, effort), rules))
@@ -613,16 +609,21 @@ fn model_target(session: &str) -> RouteTarget {
             };
             let host =
                 machine_and_agent(state, &session).map_or_else(String::new, |(host, _)| host);
+            let keeps_model = running_model(state, &session).as_deref() == Some(&route.model);
             let provider = models(state, &host, &route.harness)
                 .iter()
-                .find(|m| m.id == route.model)
+                .find(|m| !keeps_model && m.id == route.model)
                 .map(|m| m.provider.clone())
                 .filter(|provider| !provider.is_empty());
             state.act(
                 |request_id| ChatModelMessage {
                     request_id,
                     session_id: session,
-                    model: route.model,
+                    model: if keeps_model {
+                        String::new()
+                    } else {
+                        route.model
+                    },
                     effort: Some(route.effort).filter(|effort| !effort.is_empty()),
                     provider,
                     ..ChatModelMessage::new()
@@ -633,6 +634,21 @@ fn model_target(session: &str) -> RouteTarget {
             );
         },
     }
+}
+
+/// The model the chat of `session` runs on: its catalog id, or the server's own name for a model
+/// the catalog doesn't list.
+fn running_model(state: &State, session: &str) -> Option<String> {
+    let (host, agent) = machine_and_agent(state, session)?;
+    let model = state.facts.chats.get(session)?.state()?.get("model")?;
+    let provider = model.get("provider").and_then(Value::as_str);
+    let asked = model.get("model").and_then(Value::as_str);
+    Some(
+        models(state, &host, &agent)
+            .iter()
+            .find(|m| Some(m.provider.as_str()) == provider && m.family.as_deref() == asked)
+            .map_or_else(|| asked.unwrap_or_default().to_owned(), |m| m.id.clone()),
+    )
 }
 
 /// The machine `session` runs on, empty for the home, and its harness.

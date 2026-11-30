@@ -10778,12 +10778,13 @@ model ChatApproveMessage {
 }
 
 // Switches a chat's model and effort for its next request: model as
-// harness_models names it, or an id typed for a model the chat's server takes
-// but does not list, effort absent for the model's own default. The home keeps
-// them as the last chat choice on a provider (chat_model_<harness>_<provider>
-// and chat_effort_<harness>_<provider>), which a chat the user starts there
-// starts on: provider, the provider of the harness_models entry picked, or
-// without it, the provider the chat's harness reads from the id.
+// harness_models names it, an id typed for a model the chat's server takes
+// but does not list, or empty to keep the model the chat runs and change only
+// the effort; effort absent for the model's own default. The home keeps them
+// as the last chat choice on a provider (chat_model_<harness>_<provider> and
+// chat_effort_<harness>_<provider>), which a chat the user starts there starts
+// on: provider, the provider of the harness_models entry picked, or without
+// it, the provider of the model the chat's harness chose.
 @extension("x-on", #{ session: "session_id" })
 model ChatModelMessage {
   cmd: "chat_model";

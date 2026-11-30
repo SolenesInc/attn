@@ -14,6 +14,7 @@ import (
 // chatAnswer is the owner's answer to a call on a chat's server.
 type chatAnswer struct {
 	Accepted *bool  `json:"accepted,omitempty"`
+	Model    string `json:"model,omitempty"`
 	Provider string `json:"provider,omitempty"`
 }
 
@@ -47,19 +48,19 @@ func (d *Daemon) handleChatModel(client *wsClient, msg *protocol.ChatModelMessag
 		if err != nil {
 			return answer, err
 		}
-		d.rememberChatModel(msg, answer.Provider)
+		d.rememberChatModel(msg, answer)
 		return answer, nil
 	})
 }
 
-func (d *Daemon) rememberChatModel(msg *protocol.ChatModelMessage, resolved string) {
-	provider := cmp.Or(protocol.Deref(msg.Provider), resolved)
+func (d *Daemon) rememberChatModel(msg *protocol.ChatModelMessage, chosen chatAnswer) {
+	provider, model := cmp.Or(protocol.Deref(msg.Provider), chosen.Provider), cmp.Or(msg.Model, chosen.Model)
 	session := d.store.Get(protocol.TrimID(msg.SessionID))
-	if provider == "" || session == nil {
+	if provider == "" || model == "" || session == nil {
 		return
 	}
 	agent := string(session.Agent)
-	for key, value := range map[string]string{chatModelSetting(agent, provider).Key: msg.Model, chatEffortSetting(agent, provider).Key: protocol.Deref(msg.Effort)} {
+	for key, value := range map[string]string{chatModelSetting(agent, provider).Key: model, chatEffortSetting(agent, provider).Key: protocol.Deref(msg.Effort)} {
 		if _, err := d.setSetting(&protocol.SetSettingMessage{Cmd: protocol.CmdSetSetting, Key: key, Value: value}); err != nil {
 			d.logf("chat_model: remember %s for new %s chats on %s: %v", key, agent, provider, err)
 		}
@@ -101,8 +102,8 @@ func (d *Daemon) approveChat(ctx context.Context, msg protocol.ChatApproveMessag
 }
 
 func (d *Daemon) chooseChatModel(ctx context.Context, msg protocol.ChatModelMessage) (chatAnswer, error) {
-	provider, err := d.appServer.ChatModel(ctx, msg.SessionID, msg.Model, protocol.Deref(msg.Effort))
-	return chatAnswer{Provider: provider}, err
+	model, provider, err := d.appServer.ChatModel(ctx, msg.SessionID, msg.Model, protocol.Deref(msg.Effort))
+	return chatAnswer{Model: model, Provider: provider}, err
 }
 
 // chatLaunchModel is the model and effort a chat the user starts runs on: the model the launch named, or with none

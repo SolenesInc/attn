@@ -473,7 +473,7 @@ tree), then streams `{conversation, status, ended?}` changes.
 `status` is `working`, `waiting` for approval, or `idle`.
 `ended` has `outcome` (`answered`, `interrupted`, or a failure), optional
 `message`, `said`, and, with numbered recovery, `completion`.
-`conversation/list` returns `[{id, title?, ended?, fork?, lineage?}]`. `ended`
+`conversation/list` returns `[{id, title?, ended?, fork?, lineage?, model?}]`. `model` is `{provider, model?, effort?}`, what the conversation runs, which a chat's effort-only change keeps. `ended`
 recovers the last run. `fork: {of, at}` names the conversation a fork came from
 and the last entry it inherits. `lineage: {parent, root, title, task?}` places
 a child conversation under the conversation that started it and the root of its
@@ -575,7 +575,8 @@ calls let the person talk in the chat.
   model the person picked. For an id the person typed that `models/list` does
   not give, Attn reads it as `provider/id` against the providers the list
   names, and refuses an id that names none of them or that more than one could
-  name.
+  name. When the person changes only the effort, Attn sends back the
+  `provider` and `model` that `conversation/list` gives the conversation.
 
 ## The wire, for any language
 

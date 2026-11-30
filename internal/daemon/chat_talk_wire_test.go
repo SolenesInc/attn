@@ -179,3 +179,20 @@ func TestAChatSwitchesToAModelItsServerTakesButDoesNotListAndTheNextChatOnThatPr
 		t.Fatalf("the next chat on claude asks %s/%s at %q, want the typed claude/default at high", got.Provider, got.Model, got.Effort)
 	}
 }
+
+func TestAChatOnAModelItsServerDoesNotListChangesOnlyItsEffortAndKeepsTheModel(t *testing.T) {
+	w := newWorld(t, fakeagent.Sigma)
+	app := w.App()
+	setSetting(t, app, "default_model_sigma", "claude/opus")
+	session, server := workingSigmaChat(t, w, app, "find the flaky checkout test")
+	requireTalked(t, "choose claude/default", talkToChat(app, "typed", protocol.ChatModelMessage{Cmd: protocol.CmdChatModel, RequestID: "typed", SessionID: protocol.SessionID(session), Model: "claude/default", Effort: protocol.Ptr("high")}))
+
+	effortOnly := protocol.ChatModelMessage{Cmd: protocol.CmdChatModel, RequestID: "effort", SessionID: protocol.SessionID(session), Effort: protocol.Ptr("low")}
+	requireTalked(t, "change only the effort", talkToChat(app, "effort", effortOnly))
+	if got := server.Started(session); got.Provider != "claude" || got.Model != "default" || got.Effort != "low" {
+		t.Fatalf("the chat asks %s/%s at %q, want claude/default at low", got.Provider, got.Model, got.Effort)
+	}
+	if got := server.Started(w.Spawn(app, fakeagent.Sigma, w.Path("next"))); got.Provider != "claude" || got.Model != "default" || got.Effort != "low" {
+		t.Fatalf("the next chat on claude asks %s/%s at %q, want claude/default at low", got.Provider, got.Model, got.Effort)
+	}
+}

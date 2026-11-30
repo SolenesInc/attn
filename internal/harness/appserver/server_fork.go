@@ -30,6 +30,7 @@ type listedConversation struct {
 		Title  string `json:"title"`
 		Task   string `json:"task"`
 	} `json:"lineage"`
+	Model *serverSelection `json:"model"`
 }
 
 func (c listedConversation) kind() conversationKind {

@@ -79,6 +79,8 @@ pub(crate) struct Rules {
     pub(crate) inherited: Option<Route>,
     /// The route runs one-shot calls, so a model that cannot answer one is refused.
     pub(crate) one_shot: bool,
+    /// The route always runs a model, so the picker offers no harness default.
+    pub(crate) model_required: bool,
 }
 
 impl Rules {
@@ -364,6 +366,11 @@ fn display_name(m: &HarnessModel) -> String {
 }
 
 impl View<'_> {
+    /// Whether the picker lists the harness default first for `query`.
+    fn offers_default(&self, query: &str) -> bool {
+        (query.is_empty() || !self.can_pin_model) && !self.rules.model_required
+    }
+
     /// The models the picker lists for `query`: the harness's aliases, then each tier from the
     /// one the work needs, with a stored model the catalog lacks in its tier's place.
     pub(crate) fn options(&self, query: &str) -> Vec<ModelOption> {
@@ -1255,7 +1262,7 @@ fn model_list(p: &Picker, view: &View, t: &Tokens) -> El {
     let mut index = 0;
     let mut floor = 0.0;
     let mut floored = 0;
-    if query.is_empty() || !view.can_pin_model {
+    if view.offers_default(&query) {
         let next = view.with_model(None);
         let selected = view.value.model.is_empty();
         let mut item = option(
@@ -1608,7 +1615,7 @@ fn harness_keys(rules: &Rules) -> Vec<(String, bool)> {
 fn model_keys(p: &Picker, view: &View) -> Vec<(String, bool)> {
     let mut keys = Vec::new();
     let mut index = 0;
-    if p.query.text.is_empty() || !view.can_pin_model {
+    if view.offers_default(&p.query.text) {
         keys.push((
             format!("settings.route-picker.model.{index}"),
             !view.pins_unavailable,
@@ -1625,7 +1632,7 @@ fn model_keys(p: &Picker, view: &View) -> Vec<(String, bool)> {
 
 fn selected_key(p: &Picker, view: &View) -> Option<String> {
     let mut index = 0;
-    if p.query.text.is_empty() || !view.can_pin_model {
+    if view.offers_default(&p.query.text) {
         if view.value.model.is_empty() {
             return Some(format!("settings.route-picker.model.{index}"));
         }
