@@ -12,7 +12,7 @@ use serde_json::Value;
 pub(crate) struct Data<'a> {
     top: Vec<(Option<&'a str>, &'a Value)>,
     files: HashMap<&'a str, &'a Value>,
-    sources: HashMap<&'a str, (&'a str, &'a str)>,
+    sources: HashMap<(&'a str, &'a str), (&'a str, &'a str)>,
 }
 
 impl<'a> Data<'a> {
@@ -22,11 +22,15 @@ impl<'a> Data<'a> {
         let sources = (view.sources.iter())
             .map(|s| {
                 let notice = s.notice.as_deref().unwrap_or_default();
-                (s.id.as_str(), (s.state.as_str(), notice))
+                ((s.kind.as_str(), s.id.as_str()), (s.state.as_str(), notice))
             })
             .collect();
         for values in &view.values {
-            let Some(source) = view.sources.iter().find(|s| s.id == values.source) else {
+            let Some(source) = view
+                .sources
+                .iter()
+                .find(|s| s.kind == values.kind && s.id == values.source)
+            else {
                 continue;
             };
             if source.data {
@@ -117,9 +121,9 @@ impl<'a> Scope<'a> {
             .collect()
     }
 
-    /// How the source `id` stands, and what it says when it is not ok.
-    pub(crate) fn source(&self, id: &str) -> Option<(&'a str, String)> {
-        let (state, notice) = self.data.sources.get(id)?;
+    /// How the source `(kind, id)` stands, and what it says when it is not ok.
+    pub(crate) fn source(&self, kind: &str, id: &str) -> Option<(&'a str, String)> {
+        let (state, notice) = self.data.sources.get(&(kind, id))?;
         Some((state, (*notice).to_owned()))
     }
 

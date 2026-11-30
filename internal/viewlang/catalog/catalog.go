@@ -145,14 +145,14 @@ var Parts = []Part{
 		{Name: "file", Kind: FileArg, Source: true, Doc: "a JSON or JSON Lines file in the view's folder"},
 		{Name: "store", Kind: TextArg, Source: true, Doc: "the name of a store owned by a kept view (lowercase letters, digits, and dashes). Its body lists fields as `name: type`, one per line, using lowercase letters, digits, and _. Do not declare `id`, `created_at`, or `updated_at`, which every item already has. Values appear under the store's name, and a view can own one store. `store=\"view/set\"` reads another kept view's store. It takes no body, and only the view that owns the store changes its items"},
 		{Name: "as", Kind: TextArg, Placeholder: "field", Doc: "the field the values appear under"},
-	}, Body: FieldsBody, Keys: "r reruns", TopOnly: true, Example: "data.md"},
+	}, Body: FieldsBody, Keys: "r starts", TopOnly: true, Example: "data.md"},
 	{Name: "status", Colons: 3, Summary: "A state mark with its word.", Args: []Arg{{Name: "field", Kind: FieldArg, Required: true, Doc: "the field that holds the state"}}, Example: "status.md"},
 	{Name: "facts", Colons: 3, Summary: "Lines of label and value, one `label | value` per line.", Body: FactsBody, Example: "facts.md"},
 	{Name: "list", Colons: 3, Summary: "One row per item, written as slots, one `slot: value` per line.", Args: []Arg{
 		itemsArg,
 		{Name: "foldable", Kind: FlagArg, Doc: "the heading above the list folds it"},
 		{Name: "count", Kind: FlagArg, Doc: "the heading above the list shows how many items it has"},
-	}, Body: SlotsBody, Slots: rowSlots, Keys: "j and k move, ↩ runs press, and a row control's letter runs that control on the highlighted row", Reports: "the row's answers", Example: "list.md"},
+	}, Body: SlotsBody, Slots: rowSlots, Keys: "j and k move, ↩ runs press, a row control's letter runs that control on the highlighted row, and a group-controls letter runs that control on the highlighted heading", Reports: "the row's answers", Example: "list.md"},
 	{Name: "table", Colons: 3, Summary: "One table line per item. The body is a markdown table whose one row is the template for each item.", Args: []Arg{itemsArg}, Body: TableBody, Keys: "j and k move", Example: "table.md"},
 	{Name: "chart", Colons: 3, Summary: "A line chart of the items.", Args: []Arg{
 		itemsArg,

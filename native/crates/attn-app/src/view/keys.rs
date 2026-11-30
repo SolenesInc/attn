@@ -25,8 +25,13 @@ use crate::State;
 /// A place the highlight can rest.
 #[derive(Clone)]
 enum Stop {
-    /// A list's foldable heading, by the list's key.
-    Fold(String),
+    /// A list's heading: foldable, or offering `group-controls`, in the items around it.
+    Fold {
+        key: String,
+        foldable: bool,
+        list: Box<ViewPart>,
+        trail: Vec<(Value, String)>,
+    },
     Row(String),
     /// A list's row: the list, and the items it is inside of, each with its row, then its own.
     ListRow {
@@ -52,7 +57,7 @@ enum Stop {
 impl Stop {
     fn key(&self) -> String {
         match self {
-            Stop::Fold(list) => format!("{list}.head"),
+            Stop::Fold { key, .. } => format!("{key}.head"),
             Stop::Row(key)
             | Stop::ListRow { key, .. }
             | Stop::Steps { key, .. }
@@ -202,8 +207,19 @@ fn stops(
                 .and_then(|above| parts[above].markdown.as_ref())
                 .is_some_and(|prose| draw::last_heading(&scope.text(&prose.text)).is_some());
             let shown = !items.is_empty() || list.slots.empty.is_some();
-            if headed && shown && list.foldable == Some(true) {
-                out.push(Stop::Fold(key.clone()));
+            let foldable = list.foldable == Some(true);
+            let has_group_controls = list
+                .slots
+                .group_controls
+                .as_deref()
+                .is_some_and(|calls| !calls.is_empty());
+            if headed && shown && (foldable || has_group_controls) {
+                out.push(Stop::Fold {
+                    key: key.clone(),
+                    foldable,
+                    list: Box::new(part.clone()),
+                    trail: trail.to_vec(),
+                });
             }
             if !state.folded.contains(&key) {
                 out.extend(items.iter().enumerate().map(|(n, item)| {
@@ -529,16 +545,40 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             let Some(at) = at else { return false };
             highlight(state, &tile, &found, at.saturating_sub(1), tx)
         }
-        (Key::Enter, _, Some(Stop::Fold(list))) => {
-            toggle_fold(state, &tile, &list);
+        (
+            Key::Enter,
+            _,
+            Some(Stop::Fold {
+                key,
+                foldable: true,
+                ..
+            }),
+        ) => {
+            toggle_fold(state, &tile, &key);
             true
         }
-        (Key::Left, _, Some(Stop::Fold(list))) => {
-            fold(state, &tile, &list, true);
+        (
+            Key::Left,
+            _,
+            Some(Stop::Fold {
+                key,
+                foldable: true,
+                ..
+            }),
+        ) => {
+            fold(state, &tile, &key, true);
             true
         }
-        (Key::Right, _, Some(Stop::Fold(list))) => {
-            fold(state, &tile, &list, false);
+        (
+            Key::Right,
+            _,
+            Some(Stop::Fold {
+                key,
+                foldable: true,
+                ..
+            }),
+        ) => {
+            fold(state, &tile, &key, false);
             true
         }
         (Key::Enter, _, Some(Stop::Steps { key, rows, .. })) => {
@@ -615,7 +655,7 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         }
         (Key::Enter, _, Some(Stop::Row(_))) => true,
         (Key::Text(_), letter, here) if letter.len() == 1 => {
-            let on_row = match &here {
+            let on_stop = match &here {
                 Some(Stop::ListRow { list, trail, .. }) => {
                     let calls = (list.list.as_ref())
                         .and_then(|l| l.slots.controls.clone())
@@ -628,10 +668,22 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                         tx,
                     )
                 }
+                Some(Stop::Fold { list, trail, .. }) => {
+                    let calls = (list.list.as_ref())
+                        .and_then(|l| l.slots.group_controls.clone())
+                        .unwrap_or_default();
+                    run_keyed(
+                        state,
+                        &place,
+                        (list.line, trail),
+                        |commands| commands.lettered(&calls, letter).cloned(),
+                        tx,
+                    )
+                }
                 _ => false,
             };
             let typed_into = lines.iter().find(|(_, own)| own.to_string() == letter);
-            on_row
+            on_stop
                 || header.iter().any(|(line, calls)| {
                     run_keyed(
                         state,

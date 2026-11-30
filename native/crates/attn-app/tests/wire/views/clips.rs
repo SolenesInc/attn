@@ -15,6 +15,7 @@ fn check_transcripts() -> ViewDocument {
         sources: vec![source("clips.jsonl", false)],
         values: vec![ViewValues {
             source: "clips.jsonl".into(),
+            kind: "file".into(),
             values: json!([
                 {"id": "clip-03", "file": "clips/03.wav", "transcript": "book a table for two"},
                 {"id": "clip-05", "file": "clips/05.wav", "transcript": "at eight"},

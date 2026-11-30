@@ -143,7 +143,7 @@ func (h *wsHub) deliverArrangementLocked(client *wsClient, message outboundMessa
 	return outcome
 }
 
-func desktopTileContentMessage(key desktopTileKey, document tileDocument, held *heldTileDocument) protocol.DesktopTileContentMessage {
+func desktopTileContentMessage(key desktopTileKey, document tileDocument, held *heldTileDocument, view *protocol.ViewDocument) protocol.DesktopTileContentMessage {
 	message := protocol.DesktopTileContentMessage{
 		Event:     protocol.EventDesktopTileContent,
 		DesktopID: key.desktopID,
@@ -152,11 +152,11 @@ func desktopTileContentMessage(key desktopTileKey, document tileDocument, held *
 		Path:      document.path,
 		Content:   held.content,
 		Review:    held.review,
-		View:      held.view,
+		View:      view,
 	}
-	if held.view != nil {
+	if view != nil {
 		message.Answers = held.answers
-		message.ViewCommands = held.commands
+		message.ViewCommands = pruneViewCommands(held.commands, view)
 	}
 	if document.host != "" {
 		message.Host = protocol.Ptr(document.host)
@@ -194,9 +194,11 @@ func (d *Daemon) deliverDesktopTileContent() {
 	connected := map[*wsClient]bool{}
 	shown := map[tileDocument][]string{}
 	wanted := map[dataSetKey]bool{}
+	shapedViews := map[tileDocument][]*protocol.ViewDocument{}
+	unshaped := map[tileDocument]bool{}
 	for _, client := range clients {
 		connected[client] = true
-		d.deliverToClient(client, shown, wanted)
+		d.deliverToClient(client, shown, wanted, shapedViews, unshaped)
 	}
 	d.dataSets.want(wanted)
 	for client := range delivery.delivered {
@@ -211,6 +213,9 @@ func (d *Daemon) deliverDesktopTileContent() {
 			delivery.signalHostLocked(document.host)
 			continue
 		}
+		if len(held.commands) > 0 && !unshaped[document] && len(shapedViews[document]) > 0 {
+			held.commands = pruneViewCommands(held.commands, shapedViews[document]...)
+		}
 		slices.Sort(profiles)
 		if profiles = slices.Compact(profiles); !slices.Equal(profiles, held.profiles) {
 			held.profiles = profiles
@@ -219,7 +224,13 @@ func (d *Daemon) deliverDesktopTileContent() {
 	}
 }
 
-func (d *Daemon) deliverToClient(client *wsClient, shown map[tileDocument][]string, wanted map[dataSetKey]bool) {
+func (d *Daemon) deliverToClient(
+	client *wsClient,
+	shown map[tileDocument][]string,
+	wanted map[dataSetKey]bool,
+	shapedViews map[tileDocument][]*protocol.ViewDocument,
+	unshaped map[tileDocument]bool,
+) {
 	delivery := &d.desktopTiles
 	client.arrangementMu.Lock()
 	defer client.arrangementMu.Unlock()
@@ -241,14 +252,17 @@ func (d *Daemon) deliverToClient(client *wsClient, shown map[tileDocument][]stri
 		}
 		view, revision, shaped := d.withDataSets(held.view, held.kept, profileID)
 		if !shaped {
+			unshaped[tile.document] = true
 			continue
+		}
+		if view != nil {
+			shapedViews[tile.document] = append(shapedViews[tile.document], view)
 		}
 		want := deliveredTileFile{document: tile.document, serial: held.serial, dataSets: revision}
 		if delivered[tile.key] == want {
 			continue
 		}
-		message := desktopTileContentMessage(tile.key, tile.document, held)
-		message.View = view
+		message := desktopTileContentMessage(tile.key, tile.document, held, view)
 		message.Review = d.withCodeNavSetups(tile.document.host, message.Review)
 		if !d.sendToClient(client, message) {
 			continue
@@ -432,7 +446,7 @@ func (d *Daemon) failTileDocuments(host string, err error) {
 func (d *Daemon) failTileDocumentsLocked(host string, err error) {
 	for document, held := range d.desktopTiles.documents {
 		if document.host == host {
-			held.content, held.review, held.view, held.err = "", nil, nil, err
+			held.content, held.review, held.view, held.commands, held.err = "", nil, nil, nil, err
 			held.serial++
 		}
 	}
@@ -491,6 +505,9 @@ func (d *Daemon) readStaleTileDocumentLocked(document tileDocument, held *heldTi
 		if delivery.documents[document] == held {
 			held.version = max(target, answer.Version)
 			held.content, held.review, held.view, held.answers, held.err = answer.Content, answer.Review, answer.View, answers, err
+			if answer.View == nil {
+				held.commands = nil
+			}
 			held.serial++
 			d.readStaleTileDocumentLocked(document, held)
 		}

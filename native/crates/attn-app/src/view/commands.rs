@@ -36,8 +36,8 @@ pub(crate) struct Commands<'a> {
 pub(crate) type Keyed = Box<dyn Fn(&mut State, &mut Tx)>;
 
 /// The commands the keys reach in `parts`, in order: those of the view's own `:::entry` lines, of
-/// `:::controls` and of the rows of each list, inside `::::each` too. A `::::one-by-one` item's
-/// rows are never highlighted, so its controls take no letter.
+/// `:::controls` and of the headings and rows of each list, inside `::::each` too. A
+/// `::::one-by-one` item's rows are never highlighted, so its controls take no letter.
 fn keyed_calls(parts: &[ViewPart], outermost: bool, out: &mut Vec<ViewCommandCall>) {
     for part in parts {
         if outermost {
@@ -50,7 +50,13 @@ fn keyed_calls(parts: &[ViewPart], outermost: bool, out: &mut Vec<ViewCommandCal
         );
         out.extend(
             (part.list.iter())
-                .flat_map(|l| l.slots.controls.iter().flatten())
+                .flat_map(|l| {
+                    l.slots
+                        .group_controls
+                        .iter()
+                        .flatten()
+                        .chain(l.slots.controls.iter().flatten())
+                })
                 .cloned(),
         );
         if let Some(each) = &part.each {
@@ -255,8 +261,12 @@ impl<'a> Commands<'a> {
     /// How the last run of `call` from here went.
     fn last_run(&self, call: &ViewCommandCall) -> Phase<'a> {
         let rows = (!self.rows.is_empty()).then_some(&self.rows);
-        let last = (self.ran.iter())
-            .find(|r| r.command == call.command && r.part == self.part && r.rows.as_ref() == rows);
+        let last = (self.ran.iter()).find(|r| {
+            r.command == call.command
+                && r.args.as_deref().unwrap_or_default() == call.args.as_slice()
+                && r.part == self.part
+                && r.rows.as_ref() == rows
+        });
         match last.map(|r| (r.phase.as_str(), r.error.as_deref())) {
             Some(("busy", _)) => Phase::Busy,
             Some(("done", _)) => Phase::Done,

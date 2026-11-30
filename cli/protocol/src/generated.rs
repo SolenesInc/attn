@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "2567cbdfb9b5";
+pub const PROTOCOL_VERSION: &str = "ffcd83c361bf";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -14687,6 +14687,8 @@ pub struct ViewColumn {
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ViewCommand {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub args: Option<Vec<String>>,
     pub command: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -15320,6 +15322,7 @@ pub struct ViewTemplatePiece {
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ViewValues {
+    pub kind: ViewSourceKind,
     pub source: String,
     pub values: serde_json::Value,
 }

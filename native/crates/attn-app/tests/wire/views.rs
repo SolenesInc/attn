@@ -136,10 +136,12 @@ fn every_static_part() -> ViewDocument {
     view.values = vec![
         ViewValues {
             source: "release.json".into(),
+            kind: "file".into(),
             values: release(),
         },
         ViewValues {
             source: "takes.jsonl".into(),
+            kind: "file".into(),
             values: takes(),
         },
     ];
@@ -253,6 +255,7 @@ fn three_transcripts() -> ViewDocument {
         sources: vec![source("clips.jsonl", false)],
         values: vec![ViewValues {
             source: "clips.jsonl".into(),
+            kind: "file".into(),
             values: json!([
                 {"id": "clip-1", "file": "clip-1.m4a", "transcript": "one said"},
                 {"id": "clip-2", "file": "clip-2.m4a", "transcript": "two said"},
@@ -908,6 +911,7 @@ fn ci_view(state: &str, source: &str, values: Option<Value>) -> ViewDocument {
         values: values
             .map(|values| ViewValues {
                 source: "scripts/main-status.sh".into(),
+                kind: "run".into(),
                 values,
             })
             .into_iter()
@@ -1016,6 +1020,7 @@ fn show_ran(world: &mut World, view: ViewDocument, ran: Vec<ViewCommand>) {
 fn ran(command: &str, phase: &str, error: Option<&str>) -> ViewCommand {
     ViewCommand {
         command: command.into(),
+        args: None,
         part: 14,
         rows: Some(vec!["j2".into()]),
         phase: phase.into(),
@@ -1349,6 +1354,7 @@ fn todo_view(store: &str, notice: Option<&str>) -> ViewDocument {
         }],
         values: vec![ViewValues {
             source: "items".into(),
+            kind: "store".into(),
             values: json!([
                 {"id": "a1", "text": "buy milk", "done": false},
                 {"id": "b2", "text": "call the plumber", "done": true},
@@ -1463,4 +1469,147 @@ fn a_store_command_of_a_view_not_kept_says_to_keep_it_and_sends_nothing() {
         "{:#?}",
         shown(&world)
     );
+}
+
+#[test]
+fn sibling_controls_of_the_same_command_show_independent_phases_by_args() {
+    let mut world = start();
+    let mut view = todo_view("ok", None);
+    let list_part = view
+        .parts
+        .iter_mut()
+        .find(|p| p.list.is_some())
+        .expect("todo view has a list");
+    let list_line = list_part.line;
+    list_part.list.as_mut().unwrap().slots.controls = Some(vec![
+        attn_protocol::ViewCommandCall {
+            command: "set".into(),
+            args: vec!["status".into(), "open".into()],
+        },
+        attn_protocol::ViewCommandCall {
+            command: "set".into(),
+            args: vec!["status".into(), "done".into()],
+        },
+    ]);
+
+    show_ran(
+        &mut world,
+        view.clone(),
+        vec![
+            ViewCommand {
+                command: "set".into(),
+                args: Some(vec!["status".into(), "open".into()]),
+                part: list_line,
+                rows: Some(vec!["a1".into()]),
+                phase: "busy".into(),
+                error: None,
+            },
+            ViewCommand {
+                command: "set".into(),
+                args: Some(vec!["status".into(), "done".into()]),
+                part: list_line,
+                rows: Some(vec!["a1".into()]),
+                phase: "failed".into(),
+                error: Some("bad status".into()),
+            },
+        ],
+    );
+    let first = highlighted(&world).expect("the first item is highlighted");
+    let open = control(&world, &format!("{first}.set.status.open"));
+    let done = control(&world, &format!("{first}.set.status.done"));
+    assert_eq!(open.name.as_deref(), Some("Set…"));
+    assert!(open.is("disabled"));
+    assert_eq!(done.name.as_deref(), Some("Set failed"));
+    assert_eq!(done.description.as_deref(), Some("bad status"));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn sources_with_the_same_id_and_different_kinds_keep_their_own_values_and_state() {
+    let mut world = start();
+    let parts: Vec<attn_protocol::ViewPart> = serde_json::from_value(json!([
+        {"name": "data", "line": 1, "data": {"attn": "sessions"}},
+        {"name": "data", "line": 3, "data": {"store": "sessions", "as": "saved"}},
+        {"name": "markdown", "line": 5, "markdown": {"text": [
+            {"text": "live="}, {"field": ["live"]},
+            {"text": " saved="}, {"field": ["saved", "note"]}
+        ]}}
+    ]))
+    .unwrap();
+    let view = ViewDocument {
+        language: 1,
+        parts: parts.clone(),
+        sources: vec![
+            ViewSource {
+                id: "sessions".into(),
+                kind: "attn".into(),
+                data: true,
+                state: "ok".into(),
+                ..ViewSource::default()
+            },
+            ViewSource {
+                id: "sessions".into(),
+                kind: "store".into(),
+                data: true,
+                r#as: Some("saved".into()),
+                state: "ok".into(),
+                ..ViewSource::default()
+            },
+        ],
+        values: vec![
+            ViewValues {
+                source: "sessions".into(),
+                kind: "attn".into(),
+                values: json!({"live": "from-attn"}),
+            },
+            ViewValues {
+                source: "sessions".into(),
+                kind: "store".into(),
+                values: json!({"note": "from-store"}),
+            },
+        ],
+        ..ViewDocument::default()
+    };
+    show(&mut world, view);
+    assert!(
+        says(&world, "live=from-attn") && says(&world, "saved=from-store"),
+        "{:#?}",
+        shown(&world)
+    );
+
+    let failed_attn = ViewDocument {
+        language: 1,
+        parts,
+        sources: vec![
+            ViewSource {
+                id: "sessions".into(),
+                kind: "attn".into(),
+                data: true,
+                state: "failed".into(),
+                notice: Some("attn unavailable".into()),
+                ..ViewSource::default()
+            },
+            ViewSource {
+                id: "sessions".into(),
+                kind: "store".into(),
+                data: true,
+                r#as: Some("saved".into()),
+                state: "ok".into(),
+                ..ViewSource::default()
+            },
+        ],
+        values: vec![ViewValues {
+            source: "sessions".into(),
+            kind: "store".into(),
+            values: json!({"note": "from-store"}),
+        }],
+        ..ViewDocument::default()
+    };
+    show(&mut world, failed_attn);
+    assert!(
+        says(&world, "attn unavailable") && says(&world, "saved=from-store"),
+        "{:#?}",
+        shown(&world)
+    );
+    assert!(world.runtime_is_at_rest());
 }

@@ -553,7 +553,7 @@ func newViewScope(view *protocol.ViewDocument) viewScope {
 	scope := viewScope{files: map[string]any{}}
 	for _, values := range view.Values {
 		for _, source := range view.Sources {
-			if source.ID != values.Source {
+			if source.Kind != values.Kind || source.ID != values.Source {
 				continue
 			}
 			if source.Data {

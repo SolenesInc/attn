@@ -16610,6 +16610,9 @@ type ViewColumn struct {
 }
 
 type ViewCommand struct {
+	// Args corresponds to the JSON schema field "args".
+	Args []string `json:"args,omitempty,omitzero"`
+
 	// Command corresponds to the JSON schema field "command".
 	Command string `json:"command"`
 
@@ -17471,6 +17474,9 @@ type ViewTemplatePiece struct {
 }
 
 type ViewValues struct {
+	// Kind corresponds to the JSON schema field "kind".
+	Kind ViewSourceKind `json:"kind"`
+
 	// Source corresponds to the JSON schema field "source".
 	Source string `json:"source"`
 

@@ -166,6 +166,7 @@ fn shows(world: &mut World, view: BuiltInView, values: Value) {
         }],
         values: vec![ViewValues {
             source: view.name().into(),
+            kind: "attn".into(),
             values,
         }],
         ..ViewDocument::default()
@@ -1048,4 +1049,45 @@ fn a_wait_whose_resume_is_blocked_resumes_here_or_opens_its_seed_with_the_handov
         Some("/work/attn"),
         "the handover is drafted from the seed's last agent"
     );
+}
+
+#[test]
+fn a_group_controls_letter_runs_from_its_heading_by_keyboard() {
+    let mut world = start(state(
+        beside_a_terminal(),
+        vec![session("busy", "working")],
+        &VIEWS_AND_QUEUE,
+    ));
+    world.daemon.on(
+        "view_run",
+        |r| json!({"event": "view_run_result", "request_id": r["request_id"], "success": true}),
+    );
+    shows(&mut world, BuiltInView::PullRequests, pull_requests());
+    run_palette_command(&mut world, "Show Pull requests in a tile");
+
+    let mute_key = the_control(&world, BuiltInView::PullRequests, "Mute repo");
+    let help = world
+        .screen()
+        .get(Target::key(mute_key))
+        .description
+        .unwrap_or_default();
+    let letter = help
+        .split_whitespace()
+        .last()
+        .filter(|s| s.len() == 1)
+        .expect("Mute repo shows its shortcut letter in its tooltip")
+        .to_ascii_lowercase();
+
+    // First stop is the first PR row in Yours; j moves to the Review group heading.
+    world.gesture(|app| app.type_text("j"));
+    world.settle();
+    world.gesture(|app| app.type_text(&letter));
+    world.settle();
+
+    assert_eq!(
+        runs(&world),
+        [(json!("mute-repo"), json!(["victorarias/attn"]))],
+        "pressing {letter} on the group heading did not run mute-repo"
+    );
+    assert!(world.runtime_is_at_rest());
 }

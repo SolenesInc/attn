@@ -122,7 +122,7 @@ Store commands for a kept view with a store, such as `press: toggle done` and `:
 - `toggle <field>`: switches the row's yes-no field.
 - `remove`: removes the row.
 
-A view defines its own commands in `:::commands`. Each command names a program and its arguments, which run on the view's machine in the view's folder without a shell. Fields such as `{id}` in the arguments take values from the pressed row, and each reaches the program as a single argument regardless of its characters. `:::entry` passes the typed text as the last argument. Putting `confirm="Rerun {name}?"` before the program asks the user to confirm first. A command runs only after the user starts the view's commands with `r` on the tile. Its control shows while the command runs, and then whether it succeeded or failed. Each control outside `::::one-by-one` shows a shortcut letter: the first letter of its command name that the tile does not reserve (j, k, r, e, s, f, x) and no earlier command in the view took, so `rerun` gets u. A row control's letter acts on the highlighted row, and a `:::controls` letter works from anywhere in the view. A `:::entry` outside `::::each` gets a letter the same way to focus its input line, and Escape leaves the line. A view's own command cannot reuse the name of one of attn's view commands or a store command.
+A view defines its own commands in `:::commands`. Each command names a program and its arguments, which run on the view's machine in the view's folder without a shell. Fields such as `{id}` in the arguments take values from the pressed row, and each reaches the program as a single argument regardless of its characters. `:::entry` passes the typed text as the last argument. Putting `confirm="Rerun {name}?"` before the program asks the user to confirm first. A command runs only after the user starts the view's commands with `r` on the tile. Its control shows while the command runs, and then whether it succeeded or failed. Each control outside `::::one-by-one` shows a shortcut letter: the first letter of its command name that the tile does not reserve (j, k, r, e, s, f, x) and no earlier command in the view took, so `rerun` gets u. A row control's letter acts on the highlighted row, a `group-controls` letter acts on the highlighted heading, and a `:::controls` letter works from anywhere in the view. A `:::entry` outside `::::each` gets a letter the same way to focus its input line, and Escape leaves the line. A view's own command cannot reuse the name of one of attn's view commands or a store command.
 
 `attn view guide <part>` returns one part's page: its arguments, slots, keys, what it reports, and an example.
 
@@ -294,7 +294,7 @@ Arguments:
 - `store=<store>`: the name of a store owned by a kept view (lowercase letters, digits, and dashes). Its body lists fields as `name: type`, one per line, using lowercase letters, digits, and _. Do not declare `id`, `created_at`, or `updated_at`, which every item already has. Values appear under the store's name, and a view can own one store. `store="view/set"` reads another kept view's store. It takes no body, and only the view that owns the store changes its items.
 - `as=<field>`: the field the values appear under.
 
-Keys: r reruns.
+Keys: r starts.
 
 Goes at the top level of a view, not inside a four-colon part.
 
@@ -367,7 +367,7 @@ Slots:
 - `group-aside`: text at the end of the heading above the list.
 - `group-controls`: the commands the heading above the list offers, separated by commas.
 
-Keys: j and k move, ↩ runs press, and a row control's letter runs that control on the highlighted row.
+Keys: j and k move, ↩ runs press, a row control's letter runs that control on the highlighted row, and a group-controls letter runs that control on the highlighted heading.
 
 Reports: the row's answers.
 

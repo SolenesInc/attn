@@ -308,7 +308,7 @@ func (d *Daemon) withDataSets(view *protocol.ViewDocument, kept keptViewKey, pro
 		if source.Kind == protocol.ViewSourceKindStore && source.As == nil {
 			source.As = protocol.Ptr(source.ID)
 		}
-		filled.Values = append(filled.Values, protocol.ViewValues{Source: source.ID, Values: set.decoded})
+		filled.Values = append(filled.Values, protocol.ViewValues{Source: source.ID, Kind: source.Kind, Values: set.decoded})
 	}
 	return &filled, revision, true
 }

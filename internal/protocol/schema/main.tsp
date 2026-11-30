@@ -4373,6 +4373,9 @@ model ViewRunResultMessage {
 // A view command that a control ran, in the part and rows it ran from.
 model ViewCommand {
   command: string;
+  // The command's arguments as the control names them, which tell two
+  // controls of one command apart.
+  args?: string[];
   part: int32;
   rows?: string[];
   phase: ViewCommandPhase;
@@ -4432,6 +4435,7 @@ enum ViewSourceState {
 
 model ViewValues {
   source: string;
+  kind: ViewSourceKind;
   values: unknown;
 }
 

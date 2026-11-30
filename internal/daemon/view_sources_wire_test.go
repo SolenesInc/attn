@@ -280,3 +280,29 @@ func TestAScriptWrittenAfterTheViewOpenedStartsWithTheUsersKey(t *testing.T) {
 		})
 	})
 }
+
+func TestOneShotRunCommandRunsOnceAndStaysOkWithoutRerunning(t *testing.T) {
+	inBubble(t, func(t *testing.T, w *world) {
+		app, cli := w.App(), w.Client()
+		placeSessions(t, w, app, cli, "s1")
+		setSetting(t, app, "views_enabled", "true")
+		folder := w.Path("oneshot")
+		view := filepath.Join(folder, "view.md")
+		writeViewFolder(t, folder, map[string]string{"view.md": "# main\n\n:::data run=\"scripts/status.sh\"\n:::\n\n:::status state\n:::\n"})
+		writeStatusScript(t, folder, statusScript)
+		opened := openLiveView(t, app, cli, view)
+
+		mark := len(app.Log())
+		startView(app, opened)
+		live := awaitRunTile(app, view, mark, func(v *protocol.ViewDocument) bool {
+			return viewValues(v)["scripts/status.sh"] == `{"runs":1,"state":"green"}`
+		})
+		if runCommandState(live.View) != "started " || viewSourceStates(live.View)["scripts/status.sh"] != "ok " {
+			t.Errorf("after starting one-shot run the view is %q with source %q, want started and ok", runCommandState(live.View), viewSourceStates(live.View)["scripts/status.sh"])
+		}
+		w.advance(time.Minute)
+		if runs := viewRuns(t, folder); runs != 1 {
+			t.Fatalf("one-shot run executed %d times, want 1", runs)
+		}
+	})
+}

@@ -421,7 +421,7 @@ pub(crate) fn data(part: &ViewPart, doors: &Doors<'_>) -> Block {
     else {
         return Block::custom(doors.room.key.clone(), col());
     };
-    match doors.values.source(id) {
+    match doors.values.source(kind, id) {
         Some(("unavailable", _)) => {
             not_yet(&doors.room.key, &format!("{kind}=\"{id}\""), doors.room.t)
         }
@@ -512,6 +512,14 @@ pub(crate) fn facts(part: &ViewPart, doors: &Doors<'_>) -> Block {
         .build(doors.room.t)
 }
 
+fn control_key(key: &str, call: &ViewCommandCall) -> String {
+    if call.args.is_empty() {
+        format!("{key}.{}", call.command)
+    } else {
+        format!("{key}.{}.{}", call.command, call.args.join("."))
+    }
+}
+
 /// A command a part offers, drawn as a button that shows how its last run here stands, and
 /// stays off until its command can run.
 fn control(
@@ -521,7 +529,7 @@ fn control(
     t: &Tokens,
 ) -> El {
     let name = super::commands::named(&call.command);
-    let key = format!("{key}.{}", call.command);
+    let key = control_key(key, call);
     if let Some(on) = commands.on(call) {
         let press = commands.press(call, scope, Some(&key));
         return El::from(
@@ -577,7 +585,7 @@ fn icon_control(
     let attn = attn_protocol::attn_command(&call.command)?;
     let mark = super::commands::glyph(attn.glyph?)?;
     let name = super::commands::named(&call.command);
-    let key = format!("{key}.{}", call.command);
+    let key = control_key(key, call);
     let (mark, ink, help, busy, disabled) = match commands.phase(call) {
         Phase::Unavailable(why) => (mark, None, why, false, true),
         Phase::Busy => (mark, None, format!("{name} is running"), true, false),
@@ -786,7 +794,7 @@ pub(crate) fn list(part: &ViewPart, doors: &Doors<'_>) -> Block {
 /// The notice of a part whose items come from a file that could not be read.
 fn items_failed(items: &attn_protocol::ViewItems, doors: &Doors<'_>) -> Option<Block> {
     let file = items.file.as_ref()?;
-    match doors.values.source(file)? {
+    match doors.values.source("file", file)? {
         ("failed", said) => Some(notice(&doors.room.key, &said, doors.room.t)),
         _ => None,
     }

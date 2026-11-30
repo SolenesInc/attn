@@ -234,3 +234,190 @@ func TestAKeptToDoViewKeepsItemsChangedFromItsTileAndByAnAgentAcrossARestart(t *
 		t.Fatalf("a view kept again under a deleted view's name lists %+v, want an empty store", listed.Items)
 	}
 }
+
+func TestSiblingStoreControlsKeepIndependentPhasesAndPruneOnRowRemovalAndReload(t *testing.T) {
+	inBubble(t, func(t *testing.T, w *world) {
+		app, cli := w.App(), w.Client()
+		placeSessions(t, w, app, cli, "s1")
+		setSetting(t, app, "views_enabled", "true")
+		must := func(name string, args, out any) {
+			t.Helper()
+			if out == nil {
+				out = &json.RawMessage{}
+			}
+			if err := cli.RunCommand(name, "s1", args, out); err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+		}
+
+		const boardView = `# Board
+
+:::data store="items"
+text: text
+status: text
+:::
+
+:::list items
+title: {text}
+aside: {status}
+controls: set status open, set status done, remove
+:::
+`
+		folder := w.Path("board")
+		writeViewFolder(t, folder, map[string]string{"view.md": boardView})
+		must("view keep", command.ViewKeepArgs{Path: folder, Name: "board"}, nil)
+		var shown protocol.ViewShowResult
+		must("view show", command.ViewShowArgs{View: "board", Desktop: currentDesktop(t, w).ID}, &shown)
+
+		var added protocol.ViewDataAddResult
+		must("view data add", command.ViewDataAddArgs{View: "board", Set: "items", Item: json.RawMessage(`{"text": "ship", "status": "todo"}`)}, &added)
+		itemID := added.Item.(map[string]any)["id"].(string)
+
+		tile := testworld.AwaitSince(app, 0, protocol.EventDesktopTileContent, func(e protocol.DesktopTileContentMessage) bool {
+			return e.TileID == shown.TileID && e.View != nil && len(e.View.Values) > 0 && strings.Contains(string(mustMarshal(t, e.View.Values)), itemID)
+		})
+		list := partLine(t, tile.View, func(p protocol.ViewPart) bool { return p.List != nil })
+
+		hasCommand := func(cmds []protocol.ViewCommand, cmd string, args []string, phase protocol.ViewCommandPhase) bool {
+			return slices.ContainsFunc(cmds, func(c protocol.ViewCommand) bool {
+				return c.Command == cmd && slices.Equal(c.Args, args) && c.Phase == phase
+			})
+		}
+
+		mark := len(app.Log())
+		if ran := requestViewRun(app, protocol.ViewRunMessage{DesktopID: tile.DesktopID, TileID: tile.TileID, Command: "set", Args: []string{"status", "open"}, Part: list, Rows: []string{itemID}}); !ran.Success {
+			t.Fatalf("set status open: %s", protocol.Deref(ran.Error))
+		}
+		testworld.AwaitSince(app, mark, protocol.EventDesktopTileContent, func(e protocol.DesktopTileContentMessage) bool {
+			return e.TileID == shown.TileID && hasCommand(e.ViewCommands, "set", []string{"status", "open"}, protocol.ViewCommandPhaseDone)
+		})
+
+		mark = len(app.Log())
+		if ran := requestViewRun(app, protocol.ViewRunMessage{DesktopID: tile.DesktopID, TileID: tile.TileID, Command: "set", Args: []string{"status", "done"}, Part: list, Rows: []string{itemID}}); !ran.Success {
+			t.Fatalf("set status done: %s", protocol.Deref(ran.Error))
+		}
+		both := testworld.AwaitSince(app, mark, protocol.EventDesktopTileContent, func(e protocol.DesktopTileContentMessage) bool {
+			return e.TileID == shown.TileID &&
+				hasCommand(e.ViewCommands, "set", []string{"status", "open"}, protocol.ViewCommandPhaseDone) &&
+				hasCommand(e.ViewCommands, "set", []string{"status", "done"}, protocol.ViewCommandPhaseDone)
+		})
+		if len(both.ViewCommands) != 2 {
+			t.Fatalf("ViewCommands = %+v, want 2 separate entries for sibling set controls", both.ViewCommands)
+		}
+
+		mark = len(app.Log())
+		if ran := requestViewRun(app, protocol.ViewRunMessage{DesktopID: tile.DesktopID, TileID: tile.TileID, Command: "remove", Part: list, Rows: []string{itemID}}); !ran.Success {
+			t.Fatalf("remove: %s", protocol.Deref(ran.Error))
+		}
+		testworld.AwaitSince(app, mark, protocol.EventDesktopTileContent, func(e protocol.DesktopTileContentMessage) bool {
+			return e.TileID == shown.TileID && e.View != nil && !strings.Contains(string(mustMarshal(t, e.View.Values)), itemID) && len(e.ViewCommands) == 0
+		})
+
+		var added2 protocol.ViewDataAddResult
+		must("view data add", command.ViewDataAddArgs{View: "board", Set: "items", Item: json.RawMessage(`{"text": "polish", "status": "todo"}`)}, &added2)
+		itemID2 := added2.Item.(map[string]any)["id"].(string)
+		testworld.AwaitSince(app, mark, protocol.EventDesktopTileContent, func(e protocol.DesktopTileContentMessage) bool {
+			return e.TileID == shown.TileID && e.View != nil && strings.Contains(string(mustMarshal(t, e.View.Values)), itemID2)
+		})
+		mark = len(app.Log())
+		if ran := requestViewRun(app, protocol.ViewRunMessage{DesktopID: tile.DesktopID, TileID: tile.TileID, Command: "set", Args: []string{"status", "open"}, Part: list, Rows: []string{itemID2}}); !ran.Success {
+			t.Fatalf("set status open on item 2: %s", protocol.Deref(ran.Error))
+		}
+		testworld.AwaitSince(app, mark, protocol.EventDesktopTileContent, func(e protocol.DesktopTileContentMessage) bool {
+			return e.TileID == shown.TileID && hasCommand(e.ViewCommands, "set", []string{"status", "open"}, protocol.ViewCommandPhaseDone)
+		})
+
+		edited := w.Path("board-edited")
+		writeViewFolder(t, edited, map[string]string{
+			"view.md": "<!-- attn-view 1 board@1 -->\n" + strings.Replace(boardView, "controls: set status open, set status done, remove", "controls: remove", 1),
+		})
+		mark = len(app.Log())
+		must("view edit", command.ViewEditArgs{View: "board", From: edited}, nil)
+		testworld.AwaitSince(app, mark, protocol.EventDesktopTileContent, func(e protocol.DesktopTileContentMessage) bool {
+			return e.TileID == shown.TileID && e.View != nil && len(e.ViewCommands) == 0
+		})
+	})
+}
+
+func TestViewValuesDistinguishSourcesWithSameIDAndDifferentKinds(t *testing.T) {
+	inBubble(t, func(t *testing.T, w *world) {
+		app, cli := w.App(), w.Client()
+		placeSessions(t, w, app, cli, "s1")
+		setSetting(t, app, "views_enabled", "true")
+		must := func(name string, args, out any) {
+			t.Helper()
+			if out == nil {
+				out = &json.RawMessage{}
+			}
+			if err := cli.RunCommand(name, "s1", args, out); err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+		}
+
+		const dualView = `# Dual
+
+:::data store="sessions" as="saved"
+note: text
+:::
+
+:::data attn="sessions"
+:::
+
+:::list saved
+title: {note}
+controls: set note updated
+:::
+`
+		folder := w.Path("dual")
+		writeViewFolder(t, folder, map[string]string{"view.md": dualView})
+		must("view keep", command.ViewKeepArgs{Path: folder, Name: "dual"}, nil)
+		var shown protocol.ViewShowResult
+		must("view show", command.ViewShowArgs{View: "dual", Desktop: currentDesktop(t, w).ID}, &shown)
+
+		var added protocol.ViewDataAddResult
+		must("view data add", command.ViewDataAddArgs{View: "dual", Set: "sessions", Item: json.RawMessage(`{"note": "initial"}`)}, &added)
+		itemID := added.Item.(map[string]any)["id"].(string)
+
+		tile := testworld.AwaitSince(app, 0, protocol.EventDesktopTileContent, func(e protocol.DesktopTileContentMessage) bool {
+			if e.TileID != shown.TileID || e.View == nil {
+				return false
+			}
+			var hasAttn, hasStore bool
+			for _, v := range e.View.Values {
+				if v.Source == "sessions" && v.Kind == protocol.ViewSourceKindAttn {
+					hasAttn = true
+				}
+				if v.Source == "sessions" && v.Kind == protocol.ViewSourceKindStore && strings.Contains(string(mustMarshal(t, v.Values)), itemID) {
+					hasStore = true
+				}
+			}
+			return hasAttn && hasStore
+		})
+
+		list := partLine(t, tile.View, func(p protocol.ViewPart) bool { return p.List != nil })
+		mark := len(app.Log())
+		if ran := requestViewRun(app, protocol.ViewRunMessage{DesktopID: tile.DesktopID, TileID: tile.TileID, Command: "set", Args: []string{"note", "updated"}, Part: list, Rows: []string{itemID}}); !ran.Success {
+			t.Fatalf("set note updated on store with same id as attn source: %s", protocol.Deref(ran.Error))
+		}
+		testworld.AwaitSince(app, mark, protocol.EventDesktopTileContent, func(e protocol.DesktopTileContentMessage) bool {
+			if e.TileID != shown.TileID || e.View == nil {
+				return false
+			}
+			for _, v := range e.View.Values {
+				if v.Source == "sessions" && v.Kind == protocol.ViewSourceKindStore && strings.Contains(string(mustMarshal(t, v.Values)), `"note":"updated"`) {
+					return true
+				}
+			}
+			return false
+		})
+	})
+}
+
+func mustMarshal(t *testing.T, v any) []byte {
+	t.Helper()
+	raw, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}

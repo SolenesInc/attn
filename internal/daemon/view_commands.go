@@ -17,16 +17,22 @@ import (
 	"github.com/victorarias/attn/internal/who"
 )
 
-// viewCommandKey is one control's run: a command, the part that offers it and
-// the rows it is in.
+// viewCommandKey is one control's run: a command, its arguments, the part that
+// offers it and the rows it is in.
 type viewCommandKey struct {
 	command string
+	args    string
 	part    int
 	rows    string
 }
 
 func keyOfViewCommand(command protocol.ViewCommand) viewCommandKey {
-	return viewCommandKey{command: command.Command, part: command.Part, rows: strings.Join(command.Rows, "\x00")}
+	return viewCommandKey{
+		command: command.Command,
+		args:    strings.Join(command.Args, "\x00"),
+		part:    command.Part,
+		rows:    strings.Join(command.Rows, "\x00"),
+	}
 }
 
 func (d *Daemon) handleViewRun(client *wsClient, msg *protocol.ViewRunMessage) {
@@ -54,7 +60,7 @@ func (d *Daemon) runView(profileID string, msg *protocol.ViewRunMessage) error {
 	if err != nil {
 		return err
 	}
-	ran := protocol.ViewCommand{Command: msg.Command, Part: msg.Part, Rows: msg.Rows, Phase: protocol.ViewCommandPhaseBusy}
+	ran := protocol.ViewCommand{Command: msg.Command, Args: msg.Args, Part: msg.Part, Rows: msg.Rows, Phase: protocol.ViewCommandPhaseBusy}
 	if !d.setViewCommandPhase(tile.document, ran, true) {
 		return fmt.Errorf("%s is still running", msg.Command)
 	}
@@ -285,7 +291,7 @@ func (d *Daemon) setViewCommandPhase(document tileDocument, ran protocol.ViewCom
 	delivery := &d.desktopTiles
 	delivery.mu.Lock()
 	held := delivery.documents[document]
-	if held == nil {
+	if held == nil || held.view == nil {
 		delivery.mu.Unlock()
 		return !starting
 	}
@@ -304,6 +310,50 @@ func (d *Daemon) setViewCommandPhase(document tileDocument, ran protocol.ViewCom
 	delivery.mu.Unlock()
 	d.nudgeDesktopTileContent()
 	return true
+}
+
+func viewCommandShown(view *protocol.ViewDocument, scope viewScope, command protocol.ViewCommand) bool {
+	if view == nil {
+		return false
+	}
+	if _, found := viewCallOf(view.Parts, &protocol.ViewRunMessage{Command: command.Command, Args: command.Args, Part: command.Part}); !found {
+		return false
+	}
+	rowScope, found := viewCallScope(view.Parts, scope, command.Part, command.Rows)
+	if !found {
+		return false
+	}
+	if _, isAttns := catalog.FindCommand(command.Command); isAttns {
+		listed, _ := rowScope.field([]string{"commands"}).([]any)
+		return slices.Contains(listed, any(command.Command))
+	}
+	return true
+}
+
+func pruneViewCommands(commands []protocol.ViewCommand, views ...*protocol.ViewDocument) []protocol.ViewCommand {
+	if len(commands) == 0 {
+		return nil
+	}
+	scopes := make([]viewScope, len(views))
+	for i, view := range views {
+		if view != nil {
+			scopes[i] = newViewScope(view)
+		}
+	}
+	var kept []protocol.ViewCommand
+	for _, command := range commands {
+		if command.Phase == protocol.ViewCommandPhaseBusy {
+			kept = append(kept, command)
+			continue
+		}
+		for i, view := range views {
+			if viewCommandShown(view, scopes[i], command) {
+				kept = append(kept, command)
+				break
+			}
+		}
+	}
+	return kept
 }
 
 // runOwnViewCommand runs a view's own command with the arguments the home

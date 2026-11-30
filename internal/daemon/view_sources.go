@@ -301,7 +301,10 @@ func (d *Daemon) followViewRuns(path string) bool {
 			ctx, stop := context.WithCancel(d.life.Context())
 			run.command, run.script, run.stop, run.failure = r.command, r.script, stop, ""
 			command, script := r.command, r.script
-			d.life.Go("viewRun", func() { d.rerunViewCommand(ctx, path, run, command, script) })
+			d.life.Go("viewRun", func() {
+				defer stop()
+				d.rerunViewCommand(ctx, path, run, command, script)
+			})
 			changed = true
 		case state != protocol.ViewRunStateStarted && run.stop != nil:
 			run.halt()
@@ -358,7 +361,6 @@ func (d *Daemon) rerunViewCommand(ctx context.Context, path string, run *viewRun
 			d.reportTileDocuments(d.tileDocuments.bump([]string{path}))
 		}
 		if command.every <= 0 {
-			<-ctx.Done()
 			return
 		}
 		next := began.Add(command.every)
@@ -529,7 +531,7 @@ func (d *Daemon) viewSources(path string, parts []protocol.ViewPart, commands []
 			}
 			budget -= size
 			source.State = protocol.ViewSourceStateOk
-			values = append(values, protocol.ViewValues{Source: source.ID, Values: read})
+			values = append(values, protocol.ViewValues{Source: source.ID, Kind: source.Kind, Values: read})
 		case protocol.ViewSourceKindRun:
 			if !slices.ContainsFunc(commands, func(c viewCommand) bool { return c.line == source.ID }) {
 				source.State, source.Notice = protocol.ViewSourceStateUnavailable, protocol.Ptr("attn runs it once its problem is fixed")
@@ -554,7 +556,7 @@ func (d *Daemon) viewSources(path string, parts []protocol.ViewPart, commands []
 				source.State, source.Notice = protocol.ViewSourceStateFailed, protocol.Ptr(fmt.Sprintf("%s printed more than the %d bytes a view's sources hold together", source.ID, maxViewDataBytes))
 			default:
 				budget -= run.size
-				values = append(values, protocol.ViewValues{Source: source.ID, Values: run.values})
+				values = append(values, protocol.ViewValues{Source: source.ID, Kind: source.Kind, Values: run.values})
 			}
 		case protocol.ViewSourceKindAttn, protocol.ViewSourceKindStore:
 			source.State = protocol.ViewSourceStateWaiting

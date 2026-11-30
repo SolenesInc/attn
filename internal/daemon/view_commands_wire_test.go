@@ -260,7 +260,7 @@ func TestUnsnoozeOnHomesSessionsWakesTheAgentAndOnlyWhereItApplies(t *testing.T)
 		}
 		testworld.AwaitSession(app, "s1", func(s protocol.Session) bool { return s.TurnSnoozedUntil == nil })
 		testworld.AwaitSince(app, mark, protocol.EventDesktopTileContent, func(m protocol.DesktopTileContentMessage) bool {
-			return m.TileID == "tile-view-sessions" && m.View != nil && !sessionsShows(t, m.View, "snoozed", "s1") && viewCommandPhase(m, "unsnooze") == "done"
+			return m.TileID == "tile-view-sessions" && m.View != nil && !sessionsShows(t, m.View, "snoozed", "s1") && viewCommandPhase(m, "unsnooze") == ""
 		})
 	})
 }
@@ -307,7 +307,7 @@ func TestDismissingWhatsNewOnHomesAttnTileHidesItsLineForThisRelease(t *testing.
 			t.Fatalf("dismiss-whats-new on the line: %s", protocol.Deref(ran.Error))
 		}
 		testworld.AwaitSince(app, mark, protocol.EventDesktopTileContent, func(m protocol.DesktopTileContentMessage) bool {
-			return m.TileID == "tile-view-attn" && m.View != nil && len(whatsNewShown(t, m.View)) == 0 && viewCommandPhase(m, "dismiss-whats-new") == "done"
+			return m.TileID == "tile-view-attn" && m.View != nil && len(whatsNewShown(t, m.View)) == 0 && viewCommandPhase(m, "dismiss-whats-new") == ""
 		})
 	})
 }
@@ -424,7 +424,9 @@ func TestAPullRequestsViewApprovesMergesAndMutesARepoThroughGitHub(t *testing.T)
 		if ran := runViewCommandOn(t, app, shown, "mute-repo", review, repo); !ran.Success {
 			t.Fatalf("mute-repo on the repository's group: %s", protocol.Deref(ran.Error))
 		}
-		awaitRunTile(app, view, mark, func(v *protocol.ViewDocument) bool { return len(pullRequestsOf(t, v).Review) == 0 })
+		testworld.AwaitSince(app, mark, protocol.EventDesktopTileContent, func(m protocol.DesktopTileContentMessage) bool {
+			return m.Path == view && m.View != nil && len(pullRequestsOf(t, m.View).Review) == 0 && viewCommandPhase(m, "mute-repo") == ""
+		})
 	})
 }
 
