@@ -234,6 +234,56 @@ expect historical-jobs-unavailable 0 "113 1
 recovered 110 1
 window 2026-11-23T22:00Z"
 
+fixture unacquired-macos-push-ahead-of-green \
+  ci-macos.yml-push '[
+    {"databaseId":71,"attempt":1,"conclusion":"failure"},
+    {"databaseId":70,"attempt":1,"conclusion":"success"}
+  ]' \
+  71 '{"attempt":1,"conclusion":"failure","jobs":[
+    {"name":"Changes","conclusion":"success","runner_name":"GitHub Actions 1000156678","steps":[{}]},
+    {"name":"Native release preflight","conclusion":"cancelled","runner_name":"","steps":[]},
+    {"name":"App acceptance macOS (native)","conclusion":"cancelled","runner_name":"","steps":[]},
+    {"name":"Full macOS run","conclusion":"skipped","runner_name":null,"steps":[]},
+    {"name":"macOS acceptance","conclusion":"success","runner_name":"GitHub Actions 1000156703","steps":[{}]}
+  ]}' \
+  70 '{"attempt":1,"conclusion":"success","jobs":[]}'
+expect unacquired-macos-push-ahead-of-green 0 ""
+now="2026-11-23T22 30" expect unacquired-macos-push-ahead-of-green 0 ""
+
+fixture unacquired-macos-push-and-full \
+  ci-macos.yml-push '[
+    {"databaseId":72,"attempt":1,"conclusion":"failure"},
+    {"databaseId":69,"attempt":1,"conclusion":"failure"}
+  ]' \
+  ci-macos.yml-all '[
+    {"databaseId":73,"event":"schedule","attempt":1,"conclusion":"failure"}
+  ]' \
+  72 '{"attempt":1,"conclusion":"failure","jobs":[
+    {"name":"Native release preflight","conclusion":"cancelled","runner_name":"","steps":[]},
+    {"name":"App acceptance macOS (native)","conclusion":"cancelled","runner_name":"","steps":[]},
+    {"name":"macOS acceptance","conclusion":"success","runner_name":"GitHub Actions 1000156703","steps":[{}]}
+  ]}' \
+  69 '{"attempt":1,"conclusion":"failure","jobs":[
+    {"name":"Native","conclusion":"failure","runner_name":"GitHub Actions 1","steps":[{}]},
+    {"name":"macOS acceptance","conclusion":"failure","runner_name":"GitHub Actions 2","steps":[{}]}
+  ]}' \
+  73 '{"attempt":1,"conclusion":"failure","jobs":[
+    {"name":"App acceptance macOS (native)","conclusion":"cancelled","runner_name":"","steps":[]},
+    {"name":"Full macOS run","conclusion":"failure","runner_name":"GitHub Actions 3","steps":[{}]}
+  ]}'
+expect unacquired-macos-push-and-full 0 "69 1
+73 1
+window 2026-11-23T22:00Z"
+
+fixture startup-failure ci.yml-push '[
+    {"databaseId":81,"attempt":1,"conclusion":"startup_failure"},
+    {"databaseId":80,"attempt":1,"conclusion":"success"}
+  ]' \
+  81 '{"attempt":1,"conclusion":"startup_failure","jobs":[]}' \
+  80 '{"attempt":1,"conclusion":"success","jobs":[]}'
+expect startup-failure 0 "81 1
+window 2026-11-23T22:00Z"
+
 fixture undecided ci.yml-push '[{"databaseId":6,"attempt":1,"conclusion":"cancelled"}]' \
   6 '{"attempt":1,"conclusion":"cancelled","jobs":[]}'
 expect undecided 1 ""

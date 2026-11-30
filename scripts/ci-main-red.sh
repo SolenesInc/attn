@@ -6,9 +6,11 @@ run_limit=20
 listing_limit=50
 sheriff_takeover_minutes=30
 found_red=""
+job_conclusions_dir="$(mktemp -d "${TMPDIR:-/tmp}/attn-ci-main-red.XXXXXX")"
+trap 'rm -rf "$job_conclusions_dir"' EXIT
 
 report_failures() {
-  local workflow="$1" kind="$2" runs run attempt conclusion failed_jobs
+  local workflow="$1" kind="$2" runs run attempt conclusion failed_run job_conclusions
   local fields=databaseId,attempt,status,conclusion events event listing
   local row='[.databaseId, .attempt, .conclusion] | @tsv'
   local current="" passed_after=""
@@ -29,26 +31,33 @@ report_failures() {
   )"
   [ -n "$runs" ] || return 0
   while IFS=$'\t' read -r run attempt conclusion; do
+    [ "$conclusion" = success ] || fetch_job_conclusions "$run" "$attempt" &
+  done <<<"$runs"
+  wait
+  while IFS=$'\t' read -r run attempt conclusion; do
+    if [ "$conclusion" = success ]; then
+      current="${current:-green}"
+      passed_after=1
+      continue
+    fi
+    if [ "$current" = red ] && [ -z "$passed_after" ]; then
+      continue
+    fi
     case "$conclusion" in
-      success)
-        current="${current:-green}"
-        passed_after=1
-        continue
-        ;;
-      failure|timed_out) ;;
-      *)
-        if [ "$current" = red ] && [ -z "$passed_after" ]; then
-          continue
-        fi
-        if ! failed_jobs="$(gh api --paginate \
-          "repos/{owner}/{repo}/actions/runs/$run/attempts/$attempt/jobs?per_page=100" \
-          --jq '.jobs[] | select(.conclusion | IN("failure", "timed_out")) | .conclusion')"; then
-          [ -n "$current" ] && continue
-          return 1
-        fi
-        [ -n "$failed_jobs" ] || continue
-        ;;
+      failure|timed_out|startup_failure) failed_run=1 ;;
+      *) failed_run="" ;;
     esac
+    if [ -f "$job_conclusions_dir/$run" ]; then
+      job_conclusions="$(<"$job_conclusions_dir/$run")"
+    elif [ -n "$failed_run" ]; then
+      job_conclusions=""
+    else
+      [ -n "$current" ] && continue
+      return 1
+    fi
+    grep -qxE 'failure|timed_out' <<<"$job_conclusions" ||
+      { [ -n "$failed_run" ] && [ -z "$job_conclusions" ]; } ||
+      continue
     if [ -n "$passed_after" ]; then
       printf 'recovered %s %s\n' "$run" "$attempt"
     elif [ -z "$current" ]; then
@@ -60,6 +69,15 @@ report_failures() {
   [ -n "$current" ] && return 0
   echo "ci-main-red: none of main's last $run_limit completed $kind $workflow runs passed or failed a job; raise run_limit in scripts/ci-main-red.sh" >&2
   return 1
+}
+
+fetch_job_conclusions() {
+  local run="$1" attempt="$2" conclusions
+  if conclusions="$(gh api --paginate \
+    "repos/{owner}/{repo}/actions/runs/$run/attempts/$attempt/jobs?per_page=100" \
+    --jq '.jobs[].conclusion')"; then
+    printf '%s' "$conclusions" >"$job_conclusions_dir/$run"
+  fi
 }
 
 report_failures ci.yml push
