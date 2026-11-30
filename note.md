@@ -1,0 +1,1 @@
+The glossary now names the **courier**, which carries one thing that changes (today a chat's timeline) to one window or phone, and says a courier carries the timeline. The wording is the user's, approved for the courier that landed in 992065b23.
