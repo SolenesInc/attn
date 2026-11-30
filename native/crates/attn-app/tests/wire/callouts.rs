@@ -188,7 +188,7 @@ fn the_window_answers_with_the_anchors_it_shows_and_draws_the_card_below_a_title
     assert_eq!(card.name.as_deref(), Some("Callout from Fern"));
     assert!(card.is("focused"), "the card takes the keyboard");
     let screen = world.screen();
-    let target = screen.bounds(Target::key("titlebar.garden")).unwrap();
+    let target = world.runtime().presented("titlebar.garden").unwrap().0;
     let ring = ring(&world).unwrap();
     assert_eq!(
         ring,
