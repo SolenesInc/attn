@@ -87,7 +87,7 @@ const PREVIOUS_TAB: &str = "mod+shift+[";
 
 /// ⌘W, where Linux leaves plain Ctrl and a letter to the shell, as it closes a tile.
 fn close_tab_chord() -> &'static str {
-    if rune::Platform::current() == rune::Platform::Mac {
+    if rune::KeyPlatform::current() == rune::KeyPlatform::Mac {
         "mod+w"
     } else {
         "mod+shift+w"
@@ -97,12 +97,12 @@ fn close_tab_chord() -> &'static str {
 fn chord_label(spec: &str) -> String {
     rune::Chord::parse(spec)
         .into_iter()
-        .map(|chord| chord.label_on(rune::Platform::current()))
+        .map(|chord| chord.label_on(rune::KeyPlatform::current()))
         .collect()
 }
 
 fn send_chord() -> &'static str {
-    if rune::Platform::current() == rune::Platform::Mac {
+    if rune::KeyPlatform::current() == rune::KeyPlatform::Mac {
         "⌘↩"
     } else {
         "Ctrl+↩"
@@ -1447,7 +1447,7 @@ fn drop_zone(ask: &str, question: &str, files: &[&attach::File], dropping: bool,
             .build(t)
             .key(drop_key(question)),
     );
-    let paste = if rune::Platform::current() == rune::Platform::Mac {
+    let paste = if rune::KeyPlatform::current() == rune::KeyPlatform::Mac {
         "Drop a file here, or ⌘V pastes a screenshot"
     } else {
         "Drop a file here, or Ctrl+V pastes a screenshot"
@@ -1520,7 +1520,7 @@ fn attach_button(ask: &str, t: &Tokens) -> El {
 /// The files an answer will carry on its note, each with its remove button, then Attach file.
 fn drafted_files(ask: &str, files: &[&attach::File], t: &Tokens) -> El {
     let pick = attach_button(ask, t);
-    let paste = if rune::Platform::current() == rune::Platform::Mac {
+    let paste = if rune::KeyPlatform::current() == rune::KeyPlatform::Mac {
         "⌘V pastes a screenshot"
     } else {
         "Ctrl+V pastes a screenshot"
@@ -1972,7 +1972,7 @@ pub(crate) fn panel_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let pressed = |spec: &str| {
         rune::Chord::parse(spec)
             .into_iter()
-            .any(|chord| chord.matches_tx_on(ev, tx, rune::Platform::current()))
+            .any(|chord| chord.matches_tx_on(ev, tx, rune::KeyPlatform::current()))
     };
     if pressed(NEXT_TAB) {
         return super::panel::step(state, 1, tx);

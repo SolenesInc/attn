@@ -191,7 +191,11 @@ fn painted(t: &Tokens) -> rune_kit::Kit {
         size: 12.0,
         ..kit.ty.small_medium
     };
-    kit.standard_menu = standard_menu();
+    kit.standard_menu = Some(standard_menu());
+    kit.metrics.menu = Some(rune_kit::MenuMetrics {
+        standard_padding: system::Space::S4.pt(),
+        ..rune_kit::MenuMetrics::kit(&kit)
+    });
     kit.standard_menu_label = Some(rune_kit::MenuLabel {
         font: system::door::style(system::Type::Small),
         ink: t.text_secondary,
@@ -226,7 +230,6 @@ fn standard_menu() -> rune_kit::StandardMenu {
     rune_kit::StandardMenu {
         edge_alpha: 1.0,
         radius: system::Radius::Card.pt(),
-        inset: system::Space::S4.pt(),
         row_padding: (row.inset().pt(), (row.height() - line) / 2.0),
         row_radius: system::Radius::Control.pt(),
     }

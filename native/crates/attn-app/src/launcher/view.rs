@@ -5,7 +5,7 @@ use attn_ui::system::{
     icon, icon_button, keycaps_width, tag, words,
 };
 use attn_ui::{Tokens, icon};
-use rune::{El, Platform, Span, Tx, col, row};
+use rune::{El, KeyPlatform, Span, Tx, col, row};
 use rune_kit::ScrollBar;
 use rune_kit::TextInput;
 
@@ -21,12 +21,12 @@ use crate::picker::{
 fn keycaps(spec: &str) -> Vec<String> {
     rune::Chord::parse(spec)
         .expect("a launcher chord parses")
-        .keycaps_on(Platform::current())
+        .keycaps_on(KeyPlatform::current())
 }
 
 /// `spec` as this platform writes the chord: `⌥Q` on a Mac, `Alt+Q` elsewhere.
 fn combo(spec: &str) -> String {
-    let joint = if Platform::current() == Platform::Mac {
+    let joint = if KeyPlatform::current() == KeyPlatform::Mac {
         ""
     } else {
         "+"
@@ -37,7 +37,7 @@ fn combo(spec: &str) -> String {
 /// `key` after the platform's command modifier, as the footer writes it: `⌘Enter` on a Mac,
 /// `Ctrl+Enter` elsewhere.
 fn accel(key: &str) -> String {
-    let modifier = if Platform::current() == Platform::Mac {
+    let modifier = if KeyPlatform::current() == KeyPlatform::Mac {
         "⌘"
     } else {
         "Ctrl+"

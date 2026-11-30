@@ -7,8 +7,8 @@ use attn_ui::blocks::{IdLabel, IdMark, IdPlace, id_list, id_scrim, lantern, name
 use attn_ui::colors::TerminalColors;
 use attn_ui::{Glyph, Tokens};
 use rune::{
-    ChordKey, El, ElementInfo, Key, KeyEvent, Mods, Platform, Runtime, ShownLink, Transition, Tx,
-    el,
+    ChordKey, El, ElementInfo, Key, KeyEvent, KeyPlatform, Mods, Runtime, ShownLink, Transition,
+    Tx, el,
 };
 
 use crate::State;
@@ -481,7 +481,7 @@ fn letter(ev: &KeyEvent, tx: &Tx) -> Option<char> {
             crate::keys::chord_of(ev.mods, ChordKey::Char(*l)).matches_tx_on(
                 ev,
                 tx,
-                Platform::current(),
+                KeyPlatform::current(),
             )
         })
 }

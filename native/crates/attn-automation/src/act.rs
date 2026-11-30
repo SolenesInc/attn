@@ -150,7 +150,7 @@ pub fn act<S: 'static>(
     payload: &Value,
 ) -> Attempt {
     match action {
-        "ping" => Attempt::Done(json!({"pong": true, "frontendReady": hooks.ready(rt.state())})),
+        "ping" => Attempt::Done(json!({"pong": true, "frontendReady": hooks.ready(&rt.state)})),
         "tree" => Attempt::Done(rt.accessibility_json()),
         "at_rest" => {
             let leaving: Vec<String> = rt
@@ -319,7 +319,7 @@ pub fn act<S: 'static>(
                 expect,
             } = args!(action, payload);
             let waits = includes.is_some() || expect.is_some();
-            match hooks.state(rt.state_mut(), &of) {
+            match hooks.state(&mut rt.state, &of) {
                 Err(why) => Attempt::Fail(format!("state {of:?}: {why}")),
                 Ok(None) if waits => Attempt::Wait(format!("state {of:?} to be there")),
                 Ok(None) => Attempt::Fail(format!("state {of:?} is not there yet")),
@@ -565,7 +565,7 @@ mod tests {
         };
         rt.frame(0.016);
         assert_eq!(receipt["matched"], true, "{receipt}");
-        assert!(*rt.state(), "the link was followed");
+        assert!(rt.state, "the link was followed");
     }
 
     fn tall_section(_: &bool, _: &mut Cx<bool>) -> El {
@@ -604,7 +604,7 @@ mod tests {
         };
         rt.frame(1.0);
         assert_eq!(receipt["matched"], true, "{receipt}");
-        assert!(*rt.state(), "the button was pressed");
+        assert!(rt.state, "the button was pressed");
     }
 
     #[test]
@@ -641,7 +641,7 @@ mod tests {
         };
         rt.frame(0.016);
         assert_eq!(receipt["target"]["role"], "list-box-option", "{receipt}");
-        assert!(*rt.state(), "the option that shows was pressed");
+        assert!(rt.state, "the option that shows was pressed");
     }
 
     #[test]
@@ -677,7 +677,7 @@ mod tests {
         };
         rt.frame(0.016);
         assert_eq!(receipt["matched"], true, "{receipt}");
-        assert!(*rt.state(), "the save that shows was pressed");
+        assert!(rt.state, "the save that shows was pressed");
     }
 
     #[test]

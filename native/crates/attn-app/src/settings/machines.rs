@@ -1663,7 +1663,7 @@ fn home_name(state: &State) -> String {
 }
 
 pub(crate) fn this_machine() -> &'static str {
-    if rune::Platform::current() == rune::Platform::Mac {
+    if rune::KeyPlatform::current() == rune::KeyPlatform::Mac {
         "this Mac"
     } else {
         "this machine"
@@ -1671,7 +1671,7 @@ pub(crate) fn this_machine() -> &'static str {
 }
 
 fn this_machine_title() -> String {
-    if rune::Platform::current() == rune::Platform::Mac {
+    if rune::KeyPlatform::current() == rune::KeyPlatform::Mac {
         "This Mac".to_owned()
     } else {
         "This machine".to_owned()

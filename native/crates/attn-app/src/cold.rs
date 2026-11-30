@@ -118,7 +118,7 @@ pub(crate) fn view(mut facts: Facts, last: &LastProfile) -> Facts {
     let tree = row(panes.iter().map(|p| p.pane_id.as_str()));
     let desktop = attn_protocol::Desktop {
         id: ROW.to_owned(),
-        name: if rune::Platform::current() == rune::Platform::Mac {
+        name: if rune::KeyPlatform::current() == rune::KeyPlatform::Mac {
             "This Mac"
         } else {
             "This machine"

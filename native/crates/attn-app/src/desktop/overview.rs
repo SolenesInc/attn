@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use attn_client::Desktop;
 use attn_protocol::{DesktopCreateMessage, DesktopMoveLeafMessage, ProfileActionResultMessage};
-use rune::{Key, KeyEvent, Mods, Platform, Tx};
+use rune::{Key, KeyEvent, KeyPlatform, Mods, Tx};
 
 use super::layout::{self, Column, Toward};
 use crate::action::Action;
@@ -426,7 +426,7 @@ pub(crate) fn create(state: &mut State, tx: &mut Tx) {
 
 pub(crate) fn held_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let cancels = ev.key == Key::Escape
-        && Platform::current() != Platform::Mac
+        && KeyPlatform::current() != KeyPlatform::Mac
         && open(state).is_some_and(|overview| overview.held_by().is_some());
     if cancels {
         dismiss(state, tx);

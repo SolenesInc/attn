@@ -107,7 +107,7 @@ impl Agents {
 
 /// What the harness toggle says once a start found no harness chosen, with the keys that choose one.
 pub(crate) fn choose_one() -> String {
-    let keys = if rune::Platform::current() == rune::Platform::Mac {
+    let keys = if rune::KeyPlatform::current() == rune::KeyPlatform::Mac {
         "⌥1–⌥9"
     } else {
         "Alt+1–Alt+9"

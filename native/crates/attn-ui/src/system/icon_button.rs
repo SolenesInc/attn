@@ -298,6 +298,6 @@ fn busy_dots(ink: Color) -> El {
     door::gap(row().items_center(), Space::S2).children([0.0, 0.16, 0.32].map(|delay| {
         door::corner(el().size(SIDE, SIDE), Radius::Round)
             .fill(ink)
-            .sequence(Sequence::new(BOUNCE).delay(delay).repeat())
+            .sequence(Sequence::new(BOUNCE).delay(delay).repeating())
     }))
 }

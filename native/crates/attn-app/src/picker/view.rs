@@ -156,7 +156,7 @@ pub(crate) fn harness_toggle(
     let needed = asked && !options.iter().any(|o| o.chosen);
     let legend = rune::Chord::parse("alt+t")
         .expect("the Alt chord parses")
-        .keycaps_on(rune::Platform::current())
+        .keycaps_on(rune::KeyPlatform::current())
         .swap_remove(0);
     let segments = options.into_iter().map(|option| {
         let picked = option.agent.clone();
@@ -233,7 +233,7 @@ pub(crate) fn yolo_control(which: Which, yolo: &Yolo, keys: String, t: &Tokens) 
 fn spoken(spec: &str) -> String {
     rune::Chord::parse(spec)
         .expect("a picker chord parses")
-        .label_on(rune::Platform::current())
+        .label_on(rune::KeyPlatform::current())
 }
 
 /// What the toggle says while the harness catalog has not arrived yet.
