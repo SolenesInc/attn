@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.13.0",
+  "base": "a387dc004707dc8e91b4c6f6f9b3e1e17726a147",
+  "head": "fbb00350201356f410ee0e67341783a6c390f70b",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 263.901,
+    "ranOn": "fbb00350201356f410ee0e67341783a6c390f70b"
+  },
+  "noMediaReason": "The only visible change is a temporary Chat placeholder in the chat pane, which the chat tile (s-cn2767) replaces; a native wire test covers it",
+  "recordings": []
+}
