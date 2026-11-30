@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "New shells stay blank, drop splits or lose typing in App acceptance",
+  "at": "2026-11-30T02:18:31.229Z",
+  "url": "https://github.com/victorarias/attn/actions/runs/46320448782",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "9103d6244d88d921468a9f3c231155cec8455376"
+}
