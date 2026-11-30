@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.13.0",
+  "base": "dcb29175e8770ec8a463768d85297bd93ebabaab",
+  "head": "6c16ff88c3621c92420b9676329f02915bf5f179",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 289.471,
+    "ranOn": "6c16ff88c3621c92420b9676329f02915bf5f179"
+  },
+  "acknowledgedFlake": {
+    "test": "wire::connection::a_network_change_asks_the_daemon_at_once_and_a_cut_link_is_left_after_the_first_ask_s_deadline",
+    "owner": "s-t3jywm"
+  },
+  "recordings": []
+}

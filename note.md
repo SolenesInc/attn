@@ -1,0 +1,3 @@
+`session.cost.changed` now fires at most once per session per 30 s while an agent works, and the analytics mirror leaves it out.
+
+It was 41% of the production bus and tripped the loud-producer warning (2,170/h): one fact per model response, each re-sending the whole session to every client. The first usage change after a quiet spell still reaches the cost badge at once; later changes catch up when the 30 s window ends, and every other session fact still carries the current usage. Replaying the last 24 h of the production bus: 7,320 facts instead of 19,976, busiest hour 949 instead of 2,493. Analytics loses nothing it reads: no ingest view read the fact, and run records carry each run's tokens and cost.
