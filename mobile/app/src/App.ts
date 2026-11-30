@@ -1677,6 +1677,20 @@ const Tab = (h: H, palette: Palette, label: string, on: boolean, onPress: AppMes
         .children(label),
     )
 
+// Past the tallest bottom inset: the 34 pt home indicator on a Face ID iPhone,
+// 48 dp of Android's three-button navigation.
+const bottomInsetReach = 200
+
+const TabBarSurfacePastBottomEdge = (h: H, palette: Palette) =>
+  h.view.style({
+    position: 'absolute',
+    top: '100%',
+    left: 0,
+    right: 0,
+    height: bottomInsetReach,
+    backgroundColor: palette.surface,
+  })
+
 const ZoomView = (h: H, model: AppModel, palette: Palette) =>
   model.zoom === null
     ? null
@@ -2340,6 +2354,7 @@ export const AppNoDeps = AppDef.make({
             backgroundColor: palette.surface,
           })
           .children(
+            TabBarSurfacePastBottomEdge(h, palette),
             Tab(
               h,
               palette,
