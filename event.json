@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: native connection ping tests fail under load",
+  "at": "2026-11-30T02:11:45.355Z",
+  "url": "https://github.com/victorarias/attn/actions/runs/46333034281",
+  "repairs": "b987971c7"
+}
