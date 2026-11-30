@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.13.0",
+  "base": "34b309938392101bdfa101ca4e80ef3bd85cbef0",
+  "head": "3bde413cbc87faf2c5e1c7f924f43335bce7641e",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 142.278,
+    "ranOn": "3bde413cbc87faf2c5e1c7f924f43335bce7641e"
+  },
+  "fixesBugs": [
+    "de0052a"
+  ],
+  "noMediaReason": "The clip is C20's scenario recording from the earlier landing; this fix is shown by the gallery sheet and wire test",
+  "recordings": []
+}
