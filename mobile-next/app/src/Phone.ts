@@ -2,7 +2,16 @@ import * as Native from '@effect/ui-native/Native'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { ImageRefused, fetchAskImageData } from 'attn-phone-core/asks/images'
 import { fromBase64Url, toBase64, toBase64Url } from 'attn-phone-core/bytes'
-import { pairWithHome, runLink, type Link, type LinkEvent, type Reply } from 'attn-phone-core/link'
+import {
+  pairWithHome,
+  runLink,
+  type Link,
+  type LinkEvent,
+  type OpenTerminal,
+  type Reply,
+  type TerminalRequest,
+  type TerminalSink,
+} from 'attn-phone-core/link'
 import { Pairing, pairingFromCode, readPairingCode, type LinkTarget } from 'attn-phone-core/pairing'
 import { phoneKeysFromSecrets, type PhoneKeys } from 'attn-phone-core/phoneKeys'
 import { Clock, Context, Data, Effect, Layer, Queue, Schema, Stream } from 'effect'
@@ -41,6 +50,14 @@ const tapOf = (tap: native.NativeTap): PushTap => ({
   askId: tap.ask_id,
 })
 
+type Attachment = {
+  readonly pairingId: string
+  readonly terminalId: string
+  request: TerminalRequest
+  readonly sink: TerminalSink
+  open: OpenTerminal | null
+}
+
 const StoredPairings = Schema.fromJsonString(Schema.Array(Pairing))
 const pairingsKey = 'pairings'
 const keysKey = 'device-keys'
@@ -63,6 +80,12 @@ export class Phone extends Context.Service<
       src: string,
     ) => Effect.Effect<string, PhoneError | ImageRefusedError>
     readonly copy: (text: string) => Effect.Effect<void, PhoneError>
+    readonly attachTerminal: (
+      pairingId: string,
+      terminalId: string,
+      request: TerminalRequest,
+      sink: TerminalSink,
+    ) => OpenTerminal
   }
 >()('attn/Phone') {
   static readonly layer = Layer.effect(
@@ -73,6 +96,12 @@ export class Phone extends Context.Service<
       const noise = native.noiseCrypto(native.crypto())
       const deviceName = device.os === 'ios' ? 'iPhone' : 'Android'
       const links = new Map<string, Link>()
+      const attachments = new Set<Attachment>()
+      const attachOn = (link: Link, attachment: Attachment) => {
+        attachment.open = link.openTerminal(attachment.terminalId, attachment.request, attachment.sink)
+      }
+      const attachmentsOf = (pairingId: string) =>
+        [...attachments].filter((attachment) => attachment.pairingId === pairingId)
 
       const loadOrCreateKeys = async (): Promise<PhoneKeys> => {
         const stored = await keychain.get(keysKey)
@@ -154,12 +183,15 @@ export class Phone extends Context.Service<
                 Effect.map((keys) => {
                   const link = runLink(noise, target, keys, (event) => Queue.offerUnsafe(queue, event))
                   links.set(target.id, link)
+                  for (const attachment of attachmentsOf(target.id)) attachOn(link, attachment)
                   return link
                 }),
               ),
               (link) =>
                 Effect.sync(() => {
-                  if (links.get(target.id) === link) links.delete(target.id)
+                  if (links.get(target.id) !== link) return link.close()
+                  links.delete(target.id)
+                  for (const attachment of attachmentsOf(target.id)) attachment.open = null
                   link.close()
                 }),
             ).pipe(
@@ -268,6 +300,25 @@ export class Phone extends Context.Service<
             },
             catch: phoneError,
           }),
+        attachTerminal: (pairingId, terminalId, request, sink) => {
+          const attachment: Attachment = { pairingId, terminalId, request, sink, open: null }
+          attachments.add(attachment)
+          const link = links.get(pairingId)
+          if (link !== undefined) attachOn(link, attachment)
+          return {
+            input: (data) => attachment.open?.input(data) ?? false,
+            grant: (bytes) => attachment.open?.grant(bytes),
+            resize: (next) => {
+              attachment.request = next
+              attachment.open?.resize(next)
+            },
+            close: () => {
+              attachments.delete(attachment)
+              attachment.open?.close()
+              attachment.open = null
+            },
+          }
+        },
       }
     }),
   )

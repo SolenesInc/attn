@@ -1,0 +1,35 @@
+import type { TerminalScreen } from 'attn-phone-core/homeGateway/generated'
+import type { TerminalKey } from 'attn-phone-core/terminal/keys'
+
+export type ToPage =
+  | { readonly t: 'screen'; readonly screen: TerminalScreen }
+  | { readonly t: 'output'; readonly data: string }
+  | { readonly t: 'resized'; readonly cols: number; readonly rows: number }
+  | { readonly t: 'ended' }
+  | { readonly t: 'failed'; readonly message: string }
+  | { readonly t: 'key'; readonly key: TerminalKey }
+
+export type FromPage =
+  | { readonly t: 'open'; readonly cols: number; readonly rows: number }
+  | { readonly t: 'resize'; readonly cols: number; readonly rows: number }
+  | { readonly t: 'input'; readonly data: string }
+  | { readonly t: 'grant'; readonly bytes: number }
+  | { readonly t: 'status'; readonly text: string }
+  | { readonly t: 'tap' }
+
+const chunk = 0x2000
+
+export const bytesToBase64 = (bytes: Uint8Array): string => {
+  let binary = ''
+  for (let at = 0; at < bytes.length; at += chunk) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(at, at + chunk) as unknown as Array<number>)
+  }
+  return btoa(binary)
+}
+
+export const base64ToBytes = (text: string): Uint8Array => {
+  const binary = atob(text)
+  const bytes = new Uint8Array(binary.length)
+  for (let at = 0; at < binary.length; at++) bytes[at] = binary.charCodeAt(at)
+  return bytes
+}

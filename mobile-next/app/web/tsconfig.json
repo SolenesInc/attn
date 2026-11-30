@@ -1,0 +1,11 @@
+{
+  "extends": "../../core/tsconfig.json",
+  "compilerOptions": {
+    "types": ["vite/client", "node"],
+    "paths": {
+      "effect": ["../node_modules/effect/dist/index"],
+      "@noble/*": ["../node_modules/@noble/*"]
+    }
+  },
+  "include": ["."]
+}

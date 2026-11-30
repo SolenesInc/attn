@@ -3,3 +3,4 @@ android
 ios
 pnpm-lock.yaml
 src/diagram/mermaid.generated.ts
+src/terminal/page.generated.ts

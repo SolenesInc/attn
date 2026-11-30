@@ -47,24 +47,31 @@ app Firebase knows.
   lacks what React's `<WebView>` does for it, and each platform lacks
   something different. Android delivers the page's messages through a callable
   JS module, `RNCWebViewMessagingModule`, which JS must register with
-  `RN$registerCallableModule`. iOS delivers them as the `topMessage` event, but
-  holds every navigation until JS answers `topShouldStartLoadWithRequest` with
-  the `RNCWebViewModule` TurboModule's
+  `RN$registerCallableModule`. React Native keeps one module per name, so a
+  second registration silently takes the first one's messages. iOS delivers
+  them as the `topMessage` event, but holds every navigation until JS answers
+  `topShouldStartLoadWithRequest` with the `RNCWebViewModule` TurboModule's
   `shouldStartLoadWithLockIdentifier(true, lockIdentifier)`. Without that
   answer the page never loads and nothing reports an error.
+  `src/webViewMessages.ts` does both for every WebView in the app, routing
+  messages by the view's `messagingModuleName`. `Native.defineView` keys a
+  view by its tag, so each kind of WebView needs a tag of its own.
 - Android's code scanner (`play-services-code-scanner` 16.1.0) reports system
   back as an `INTERNAL` failure, and only its own close button as a cancel, so
   `attn-scanner` takes `INTERNAL` as a cancel.
 - The Keychain service on iOS is `codes.attn.mobile`, the same as `mobile/`,
   so the cutover keeps the phone's keys and pairings.
+- The session's terminal is core's terminal running in a WebView
+  (`src/terminal/`). `web/terminal-page.ts` builds `web/terminal.ts`, with the
+  ghostty-vt wasm inlined, into one HTML string in the gitignored
+  `src/terminal/page.generated.ts`, as `web/diagram.ts` builds the Mermaid
+  page; `metro.config.ts` and `pnpm run check` run both. `web/tsconfig.json`
+  type-checks `web/` against the DOM, which the app's own tsconfig leaves
+  out.
 - `patches/` fixes the Effect UI preview build. React Native measures text
   nested in text (`RCTVirtualText`) as an empty rect, so the kit refused every
   press on an inline link. Drop the patch once Effect UI measures the outer
   text itself.
-- Every WebView goes through `src/webViewMessages.ts`. Android sends messages
-  to the callable module `RNCWebViewMessagingModule`, under the view's
-  `messagingModuleName`. iOS sends them as `topMessage`, and holds every load,
-  the first one included, until JS answers `topShouldStartLoadWithRequest`.
 
 ## Running it
 
@@ -77,7 +84,9 @@ app Firebase knows.
   adb install -r app/build/outputs/apk/release/app-release.apk
   ```
 
-  A phone takes `arm64-v8a` in place of `x86_64`.
+  A phone takes `arm64-v8a` in place of `x86_64`. A release build's WebView
+  has no DevTools socket; to inspect the terminal page over CDP, build with
+  `webviewDebuggingEnabled: true` in its view's defaults.
 
 - iOS Simulator: build in `ios/` after `pnpm run prebuild`, then
   `xcrun simctl install` and `launch` the app. Sign it ad hoc: the Simulator's
@@ -97,5 +106,6 @@ app Firebase knows.
   see the code on your computer.
   [Phones](../../.agents/skills/drive-attn/features/phones.md) says how to get
   a code from your own home and keep it alive while the phone pairs.
-- `pnpm run check` runs format, lint, type check and the scene tests;
-  `make check-mobile` runs it with core and `mobile/`.
+- `pnpm run check` builds the pages, then runs format, lint, type
+  check and the scene tests; `make check-mobile` runs it with core and
+  `mobile/`.

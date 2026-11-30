@@ -1,3 +1,5 @@
+import { Keyboard } from '@effect/ui-native/kit'
+import * as Component from '@effect/ui/Component'
 import { Locator, Scene } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
 import type { Pairing } from 'attn-phone-core/pairing'
@@ -12,6 +14,8 @@ import {
   SavePairings,
   RevokePairing,
   ScanCode,
+  SendKey,
+  SendPrompt,
   StartCrewMember,
   notificationTaps,
   pushTokens,
@@ -33,6 +37,7 @@ import {
   work,
   type S,
 } from './scenes'
+import { TerminalIsland } from './terminal/Island'
 
 const shownEntries = (s: S) => s.all(testId('queue-entry')).map(Locator.textOf)
 
@@ -57,6 +62,23 @@ const expectNoStartOffered = (s: S, name: string) =>
   )
 
 const keel = Locator.text('Keel', { exact: true })
+
+const composer = Locator.tag('input')
+
+const propOf = (s: S, locator: Locator.Locator, name: string): unknown => s.get(locator).props?.[name]
+
+const disabled = (s: S, locator: Locator.Locator) =>
+  (propOf(s, locator, 'accessibilityState') as { disabled?: boolean } | undefined)?.disabled === true
+
+const typeInto = (s: S, text: string) => s.fire(Locator.tag('input'), 'input', { value: text })
+
+const openSession = (s: S, row: Locator.Locator, terminalId: string) =>
+  press(s, row).expectMount(TerminalIsland({ pairingId: personal.id, terminalId }))
+
+const dismissKeyboard = (s: S) => s.resolve(Keyboard.Dismiss.make(), undefined)
+
+const backToQueue = (s: S) =>
+  dismissKeyboard(press(s, role('button', '‹ Queue')).expectExact(Keyboard.Dismiss.make()))
 
 describe('the queue merges every pairing into one list', () => {
   it.effect('puts waiting agents first, longest waiting first, across homes and profiles', () =>
@@ -520,6 +542,9 @@ describe('starting a member between sessions from the phone', () => {
         }),
       )
       expectEntries(s, [['Keel', 'launching']])
+
+      openSession(s, keel, 't-keel')
+      s.expect(composer).toExist()
     }),
   )
 
@@ -535,6 +560,24 @@ describe('starting a member between sessions from the phone', () => {
         }),
       )
       expectEntries(s, [['Keel']])
+      s.expect(Locator.text('Keel day')).toBeAbsent()
+    }),
+  )
+
+  it.effect('names the member, not the session title, at the top of the session a crew row opens', () =>
+    Effect.gen(function* () {
+      const s = yield* Scene.make(AppNoDeps, {})
+      s.given(paired(personal)).subscription(
+        link(personal),
+        AppMessage.ReceivedSessions({
+          pairingId: personal.id,
+          sessions: [{ ...member('s-keel', 'keel', 'Keel', 'idle'), terminalId: 't-keel' }],
+          crewBetweenSessions: [],
+        }),
+      )
+      openSession(s, keel, 't-keel')
+      s.expect(role('button', '‹ Queue')).toExist()
+      s.expect(Locator.text('Keel', { exact: true })).toExist()
       s.expect(Locator.text('Keel day')).toBeAbsent()
     }),
   )
@@ -868,6 +911,196 @@ describe('push notifications', () => {
         AppMessage.TappedNotification({ pairingId: personal.id, sessionId: 'a', askId: '' }),
       )
       assert.strictEqual(Locator.textOf(s.all(role('header'))[0]!), 'Queue')
+    }),
+  )
+})
+
+describe('answering an agent from the phone', () => {
+  const withSessions = (api: number) => (s: S) =>
+    s
+      .given(paired(personal))
+      .subscription(link(personal), welcomed(personal, api))
+      .subscription(
+        link(personal),
+        sessions(personal, [
+          { ...session('a', 'Land the fix', 'waiting', minutesAgo(2)), terminalId: 't-a' },
+          { ...session('b', 'Write docs', 'waiting', minutesAgo(1)), terminalId: 't-b' },
+        ]),
+      )
+  const landTheFix = Locator.text('Land the fix', { exact: true })
+  const writeDocs = Locator.text('Write docs', { exact: true })
+  const send = role('button', 'Send')
+  const prompt = (text: string) =>
+    SendPrompt.make({ key: `${personal.id}/a`, pairingId: personal.id, sessionId: 'a', text })
+
+  it.effect('keeps the words in the composer until the home delivers them', () =>
+    Effect.gen(function* () {
+      const s = yield* Scene.make(AppNoDeps, {})
+      withSessions(4)(s)
+      openSession(s, landTheFix, 't-a')
+      typeInto(s, 'Yes, land it.')
+      press(s, send).resolve(
+        prompt('Yes, land it.'),
+        AppMessage.FailedPrompt({
+          key: `${personal.id}/a`,
+          message: 'session input blocked by pending approval',
+        }),
+      )
+      assert.strictEqual(propOf(s, Locator.tag('input'), 'value'), 'Yes, land it.')
+      s.expect(Locator.text('session input blocked by pending approval')).toExist()
+      press(s, send).resolve(
+        prompt('Yes, land it.'),
+        AppMessage.DeliveredPrompt({ key: `${personal.id}/a`, text: 'Yes, land it.' }),
+      )
+      assert.strictEqual(propOf(s, Locator.tag('input'), 'value'), '')
+      s.expect(Locator.text('session input blocked by pending approval')).toBeAbsent()
+    }),
+  )
+
+  it.effect('keeps each session’s draft while the person moves between sessions', () =>
+    Effect.gen(function* () {
+      const s = yield* Scene.make(AppNoDeps, {})
+      withSessions(4)(s)
+      openSession(s, landTheFix, 't-a')
+      typeInto(s, 'Half a thought')
+      backToQueue(s)
+      openSession(s, writeDocs, 't-b')
+      assert.strictEqual(propOf(s, Locator.tag('input'), 'value'), '')
+      typeInto(s, 'Ship the docs.')
+      backToQueue(s)
+      openSession(s, landTheFix, 't-a')
+      assert.strictEqual(propOf(s, Locator.tag('input'), 'value'), 'Half a thought')
+    }),
+  )
+
+  it.effect('keeps words typed while an earlier prompt was being delivered', () =>
+    Effect.gen(function* () {
+      const s = yield* Scene.make(AppNoDeps, {})
+      withSessions(4)(s)
+      openSession(s, writeDocs, 't-b')
+      typeInto(s, 'Ship the docs.')
+      press(s, send).keepPending(SendPrompt)
+      typeInto(s, 'And the changelog.')
+      s.resolve(
+        SendPrompt.make({
+          key: `${personal.id}/b`,
+          pairingId: personal.id,
+          sessionId: 'b',
+          text: 'Ship the docs.',
+        }),
+        AppMessage.DeliveredPrompt({ key: `${personal.id}/b`, text: 'Ship the docs.' }),
+      )
+      assert.strictEqual(propOf(s, Locator.tag('input'), 'value'), 'And the changelog.')
+      assert.isFalse(disabled(s, send))
+    }),
+  )
+
+  it.effect('sends a key to the terminal, and turns the keys off where no terminal shows', () =>
+    Effect.gen(function* () {
+      const s = yield* Scene.make(AppNoDeps, {})
+      s.given(paired(personal))
+        .subscription(link(personal), welcomed(personal, 4))
+        .subscription(
+          link(personal),
+          sessions(personal, [
+            { ...session('a', 'Land the fix', 'waiting', minutesAgo(2)), terminalId: 't-a' },
+            session('c', 'No terminal yet', 'working', minutesAgo(1)),
+          ]),
+        )
+      openSession(s, landTheFix, 't-a')
+      press(s, role('button', '^C')).resolve(SendKey.make({ key: 'CtrlC' }), Component.noop)
+      s.expect(testId('terminal-status')).toBeAbsent()
+      backToQueue(s)
+      press(s, Locator.text('No terminal yet', { exact: true }))
+      s.expect(Locator.text('This session has no terminal.')).toExist()
+      assert.isTrue(disabled(s, role('button', '^C')))
+    }),
+  )
+
+  it.effect('goes back to the queue on Android Back from a session', () =>
+    Effect.gen(function* () {
+      const s = yield* Scene.make(AppNoDeps, {})
+      withSessions(4)(s)
+      openSession(s, landTheFix, 't-a')
+      dismissKeyboard(
+        s
+          .subscription('@effect/ui-native/kit/BackHandler', AppMessage.PressedBack())
+          .expectExact(Keyboard.Dismiss.make()),
+      )
+      assert.strictEqual(Locator.textOf(s.all(role('header'))[0]!), 'Queue')
+    }),
+  )
+
+  it.effect('shows what the terminal says, and what it could not send', () =>
+    Effect.gen(function* () {
+      const s = yield* Scene.make(AppNoDeps, {})
+      withSessions(4)(s)
+      openSession(s, landTheFix, 't-a')
+      s.mounted(TerminalIsland, { _tag: 'Status', text: 'opening…' })
+      s.expect(testId('terminal-status')).toHaveText('opening…')
+      s.mounted(TerminalIsland, { _tag: 'NotSent' })
+      s.expect(testId('terminal-status')).toHaveText('Not sent: Mac is not connected.')
+      s.mounted(TerminalIsland, { _tag: 'Status', text: '' })
+      s.expect(testId('terminal-status')).toBeAbsent()
+    }),
+  )
+
+  it.effect('says the home is not connected and turns the keys and Send off until it is back', () =>
+    Effect.gen(function* () {
+      const s = yield* Scene.make(AppNoDeps, {})
+      withSessions(4)(s)
+      openSession(s, landTheFix, 't-a')
+      typeInto(s, 'Yes')
+      s.subscription(
+        link(personal),
+        AppMessage.LostHome({ pairingId: personal.id, reason: 'Mac: no answer for 10 s; reconnecting' }),
+      )
+      s.expect(testId('home-offline')).toHaveText(
+        'Mac: no answer for 10 s; reconnecting. Keys and Send work again when it is back.',
+      )
+      assert.isTrue(disabled(s, role('button', '^C')))
+      assert.isTrue(disabled(s, send))
+      s.subscription(link(personal), welcomed(personal, 4))
+      s.expect(testId('home-offline')).toBeAbsent()
+      assert.isFalse(disabled(s, role('button', '^C')))
+      s.expectMount(TerminalIsland({ pairingId: personal.id, terminalId: 't-a' }))
+    }),
+  )
+
+  it.effect('offers Hide to close the keyboard only while the keyboard is open', () =>
+    Effect.gen(function* () {
+      const s = yield* Scene.make(AppNoDeps, {})
+      withSessions(4)(s)
+      openSession(s, landTheFix, 't-a')
+      s.expect(role('button', 'Hide')).toBeAbsent()
+      s.subscription('@effect/ui-native/kit/Keyboard', AppMessage.ChangedKeyboard({ height: 336 }))
+      dismissKeyboard(press(s, role('button', 'Hide')).expectExact(Keyboard.Dismiss.make()))
+      s.subscription('@effect/ui-native/kit/Keyboard', AppMessage.ChangedKeyboard({ height: 0 }))
+      s.expect(role('button', 'Hide')).toBeAbsent()
+    }),
+  )
+
+  it.effect('closes the keyboard when the person taps the terminal, and only then', () =>
+    Effect.gen(function* () {
+      const s = yield* Scene.make(AppNoDeps, {})
+      withSessions(4)(s)
+      openSession(s, landTheFix, 't-a')
+      s.mounted(TerminalIsland, { _tag: 'Tapped' }).expectNone()
+      s.subscription('@effect/ui-native/kit/Keyboard', AppMessage.ChangedKeyboard({ height: 336 }))
+      dismissKeyboard(s.mounted(TerminalIsland, { _tag: 'Tapped' }).expectExact(Keyboard.Dismiss.make()))
+    }),
+  )
+
+  it.effect('says why when the home is too old to open terminals', () =>
+    Effect.gen(function* () {
+      const s = yield* Scene.make(AppNoDeps, {})
+      withSessions(3)(s)
+      press(s, landTheFix)
+      s.expect(testId('terminal')).toBeAbsent()
+      s.expect(
+        Locator.text('attn on Mac is too old to open terminals from a phone. Update it to the latest attn.'),
+      ).toExist()
+      assert.isTrue(disabled(s, role('button', '^C')))
     }),
   )
 })

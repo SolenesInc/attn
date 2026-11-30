@@ -1,3 +1,4 @@
+import type { TerminalKey } from './keys'
 import { WebGlTerminalRenderer } from './render/GhosttyWebGlRenderer'
 import { enableGraphemeClustering } from './render/terminalGraphemeMode'
 import type { GhosttyTerminal } from './ghostty'
@@ -9,7 +10,7 @@ import {
   getTerminalTheme,
 } from './render/terminalSizing'
 import { applicationWheelInput, scrolledViewportCells } from './render/ghosttyScroll'
-import { terminalCreditBytes, type Link, type OpenTerminal, type TerminalRequest } from '../link'
+import { terminalCreditBytes, type OpenTerminal, type OpenTerminalOn, type TerminalRequest } from '../link'
 import {
   afterOutput,
   atBottom,
@@ -20,9 +21,6 @@ import {
   type ScrollFrame,
   type ScrollPosition,
 } from './scroll'
-
-export const terminalKeys = ['Esc', 'Up', 'Down', 'Enter', '1', '2', '3', 'Tab', 'CtrlC', 'ShiftTab'] as const
-export type TerminalKey = (typeof terminalKeys)[number]
 
 export type MountedTerminal = { readonly sendKey: (key: TerminalKey) => boolean }
 
@@ -46,8 +44,7 @@ const colorNumber = (value: string) => Number.parseInt(value.slice(1), 16)
 
 export const mountTerminal = (
   element: HTMLElement,
-  link: Link,
-  terminalId: string,
+  openTerminal: OpenTerminalOn,
   onStatus: (text: string) => void,
   onTap: () => void,
 ): (() => void) => {
@@ -148,7 +145,7 @@ export const mountTerminal = (
     return renderer.fitDimensions(stableWidth, stableHeight)
   }
 
-  const send = (data: string) => open?.send({ cmd: 'terminal_input', terminal_id: terminalId, data }) ?? false
+  const send = (data: string) => open?.input(data) ?? false
 
   const start = async () => {
     const ghostty = await loadGhostty()
@@ -165,7 +162,7 @@ export const mountTerminal = (
       palette: getTerminalAnsiPalette('dark'),
     }
     onStatus('opening…')
-    open = link.openTerminal(terminalId, requested, {
+    open = openTerminal(requested, {
       screen: (screen, ansi) => {
         terminal?.free()
         terminal = ghostty.createTerminal(screen.cols, screen.rows, config)

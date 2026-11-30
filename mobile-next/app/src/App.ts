@@ -1,7 +1,18 @@
-import { Appearance, AppState, BackHandler, Linking, Modal, Pressable, SafeArea } from '@effect/ui-native/kit'
+import {
+  Appearance,
+  AppState,
+  BackHandler,
+  Keyboard,
+  KeyboardAvoidingView,
+  Linking,
+  Modal,
+  Pressable,
+  SafeArea,
+} from '@effect/ui-native/kit'
 import * as Native from '@effect/ui-native/Native'
 import * as Command from '@effect/ui/Command'
 import * as Component from '@effect/ui/Component'
+import * as Mount from '@effect/ui/Mount'
 import * as Subscription from '@effect/ui/Subscription'
 import {
   answersInOneTap,
@@ -32,7 +43,7 @@ import {
   waitSections,
   type WaitRequest,
 } from 'attn-phone-core/garden/wait'
-import { homeForgetApi, homeGardenApi, type LinkEvent } from 'attn-phone-core/link'
+import { homeForgetApi, homeGardenApi, homeTerminalApi, type LinkEvent } from 'attn-phone-core/link'
 import { Pairing, linkTarget, pairingId as pairingIdOf, type LinkTarget } from 'attn-phone-core/pairing'
 import {
   buildQueue,
@@ -49,6 +60,7 @@ import {
   type SessionLaunch,
   type SessionRow,
 } from 'attn-phone-core/queue'
+import { terminalKeys, type TerminalKey } from 'attn-phone-core/terminal/keys'
 import { Clock, Effect, Layer, Schema, Stream } from 'effect'
 import { AskEntry, AskScreen, type AskRow } from './AskScreen'
 import { EndedWaitEntry, GardenList, OpenWaitEntry, SeedScreen } from './GardenScreen'
@@ -62,7 +74,9 @@ import {
   type Forget,
   type ImageState,
   type NoteDraft,
+  type Composer,
   type OpenSeedId,
+  type OpenSession,
 } from './model'
 import { ImageRefusedError, Phone, type PushEvent } from './Phone'
 import { PushToken, pushHomeKey, type PushHome } from './push'
@@ -84,6 +98,7 @@ import {
   type H,
   type Palette,
 } from './ui'
+import { TerminalIsland, TerminalWebView, pressKey, type IslandEvent } from './terminal/Island'
 import { readRendered, rendererPage, webView, zoomPage } from './WebView'
 
 export { AppMessage, AppModel, CrewStart } from './model'
@@ -497,6 +512,54 @@ const withKey = <V>(
   const { [key]: _, ...others } = record
   return value === null ? others : { ...others, [key]: value }
 }
+
+export class SendPrompt extends Command.Service<SendPrompt>()('attn/SendPrompt', {
+  args: { key: Schema.String, pairingId: Schema.String, sessionId: Schema.String, text: Schema.String },
+  success: AppMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      return ({ key, pairingId, sessionId, text }) =>
+        phone.request(pairingId, { cmd: 'submit_prompt', session_id: sessionId, text }).pipe(
+          Effect.match({
+            onSuccess: (reply) =>
+              reply.event !== 'submit_result'
+                ? AppMessage.FailedPrompt({ key, message: replyFailure(reply.event) })
+                : reply.delivered
+                  ? AppMessage.DeliveredPrompt({ key, text })
+                  : AppMessage.FailedPrompt({ key, message: reply.message || 'Not sent.' }),
+            onFailure: ({ message }) => AppMessage.FailedPrompt({ key, message }),
+          }),
+        )
+    }),
+  )
+}
+
+export class SendKey extends Command.Service<SendKey>()('attn/SendKey', {
+  args: { key: Schema.Literals(terminalKeys) },
+}) {
+  static readonly layer = this.toLayer(
+    Effect.succeed(({ key }: { readonly key: TerminalKey }) => Effect.sync(() => pressKey(key))),
+  )
+}
+
+const hideKeyboard = Keyboard.Dismiss.make().pipe(Command.asNoop)
+
+const emptyComposer: Composer = { text: '', sending: false, note: '' }
+
+const composerKey = (open: OpenSession) => `${open.pairingId}/${open.sessionId}`
+
+const withComposer = (
+  composers: AppModel['composers'],
+  key: string,
+  change: (composer: Composer) => Composer,
+): AppModel['composers'] => {
+  const next = change(composers[key] ?? emptyComposer)
+  return withKey(composers, key, next.text === '' && !next.sending && next.note === '' ? null : next)
+}
+
+const notConnected = (homeName: string) => `Not sent: ${homeName} is not connected.`
 
 const withoutPrefix = <V>(record: Readonly<Record<string, V>>, prefix: string): Record<string, V> =>
   Object.fromEntries(Object.entries(record).filter(([key]) => !key.startsWith(prefix)))
@@ -945,7 +1008,12 @@ const SessionEntry = (h: H, palette: Palette, row: SessionRow, now: number, titl
           : session.state === 'working'
             ? palette.working
             : palette.muted
-  return Row(h, palette, row.key, undefined).children(
+  return Row(
+    h,
+    palette,
+    row.key,
+    AppMessage.PressedSession({ pairingId: row.pairing.id, sessionId: session.id }),
+  ).children(
     Main(h).children(
       Title(
         h,
@@ -1324,6 +1392,7 @@ const OpenSeedScreen = (h: H, model: AppModel, palette: Palette) => {
 const screenTitle = {
   queue: 'Queue',
   pairings: 'Pairings',
+  session: 'Session',
   ask: 'Ask',
   garden: 'Garden',
   seed: 'Seed',
@@ -1341,6 +1410,227 @@ const backLabel = (model: AppModel): string | null => {
 }
 
 const waitingCount = (model: AppModel) => waitingAgents(buildQueue(model.homes)) + askRows(model.homes).length
+
+const openHome = (model: AppModel) =>
+  model.homes.find((home) => home.pairing.id === model.openSession?.pairingId)
+
+const unlistedSessionText = (model: AppModel, home: Home | undefined): string => {
+  if (!home) return model.loaded ? 'This session is gone.' : 'Connecting…'
+  if (home.listed) return 'This session is gone.'
+  return home.status === 'connecting' || home.status === 'online'
+    ? `Connecting to ${home.pairing.homeName}…`
+    : home.reason
+}
+
+const keyLabels: Record<TerminalKey, string> = {
+  Esc: 'Esc',
+  Up: '↑',
+  Down: '↓',
+  Enter: '⏎',
+  '1': '1',
+  '2': '2',
+  '3': '3',
+  Tab: 'Tab',
+  CtrlC: '^C',
+  ShiftTab: '⇧Tab',
+}
+
+const islandMessage =
+  (homeName: string) =>
+  (event: IslandEvent): AppMessage => {
+    switch (event._tag) {
+      case 'Status':
+        return AppMessage.ChangedTerminalStatus({ text: event.text })
+      case 'Tapped':
+        return AppMessage.TappedTerminal()
+      case 'NotSent':
+        return AppMessage.ChangedTerminalStatus({ text: notConnected(homeName) })
+    }
+  }
+
+const barLooks = {
+  key: { box: { flex: 1, minWidth: 0 }, text: { fontFamily: 'monospace' } },
+  hide: { box: { flexGrow: 0, flexShrink: 0, paddingHorizontal: 10 }, text: { fontWeight: '600' } },
+} as const
+
+const BarButton = (
+  h: H,
+  palette: Palette,
+  look: keyof typeof barLooks,
+  label: string,
+  onPress: AppMessage,
+  disabled: boolean,
+) =>
+  Pressable(h, { onPress, props: { disabled, pressedStyle: { backgroundColor: palette.line } } })
+    .key(label)
+    .prop('accessibilityRole', 'button')
+    .prop('accessibilityLabel', label)
+    .prop('accessibilityState', { disabled })
+    .style({
+      ...barLooks[look].box,
+      paddingVertical: 10,
+      alignItems: 'center',
+      borderRadius: 8,
+      backgroundColor: palette.surface,
+      opacity: disabled ? 0.4 : 1,
+    })
+    .children(
+      h.text
+        .prop('numberOfLines', 1)
+        .prop('adjustsFontSizeToFit', true)
+        .style({ ...barLooks[look].text, fontSize: 14, color: palette.text })
+        .children(label),
+    )
+
+const SessionPlaceholder = (h: H, palette: Palette, text: string) =>
+  h.view
+    .style({ flex: 1, justifyContent: 'center', padding: 24 })
+    .children(h.text.style({ fontSize: 15, color: palette.muted, textAlign: 'center' }).children(text))
+
+const SessionScreen = (h: H, model: AppModel, palette: Palette) => {
+  const open = model.openSession
+  const home = openHome(model)
+  const session = home?.sessions.find((candidate) => candidate.id === open?.sessionId)
+  const back = QuietButton(h, palette, '‹ Queue', AppMessage.PressedBack())
+  const live = home?.status === 'online' && session?.offline === false
+  const connecting = home?.status === 'connecting' && session?.offline === false
+  const header = (title: ReturnType<typeof Main> | null) =>
+    h.view
+      .style({
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+        paddingHorizontal: 12,
+        paddingVertical: 8,
+        borderBottomWidth: 1,
+        borderBottomColor: palette.line,
+      })
+      .children(back, title)
+  if (!open || !home || !session) {
+    return h.view
+      .style({ flex: 1 })
+      .children(header(null), SessionPlaceholder(h, palette, unlistedSessionText(model, home)))
+  }
+  const composer = model.composers[composerKey(open)] ?? emptyComposer
+  const tooOld = home.api > 0 && home.api < homeTerminalApi
+  const showsTerminal = !tooOld && session.terminalId !== null
+  const terminal = tooOld
+    ? SessionPlaceholder(
+        h,
+        palette,
+        `attn on ${home.pairing.homeName} is too old to open terminals from a phone. Update it to the latest attn.`,
+      )
+    : session.terminalId === null
+      ? SessionPlaceholder(h, palette, session.launch ? session.launch.step : 'This session has no terminal.')
+      : TerminalWebView(open.pairingId, session.terminalId)
+          .key(`${open.pairingId}/${session.terminalId}`)
+          .prop('testID', 'terminal')
+          .style({ flex: 1, backgroundColor: '#1e1e1e' })
+          .onMount(
+            TerminalIsland({ pairingId: open.pairingId, terminalId: session.terminalId }).pipe(
+              Mount.map(islandMessage(home.pairing.homeName)),
+            ),
+          )
+  return KeyboardAvoidingView(h, {
+    view: (avoiding) =>
+      avoiding.root(h.view.style({ flex: 1 })).children(
+        header(
+          Main(h).children(
+            Title(
+              h,
+              palette,
+              palette.text,
+              session.crewMemberName ?? (session.title || session.id),
+              session.chief,
+            ),
+            Line(
+              h,
+              palette.muted,
+              `${live ? stateLabel[session.state] : connecting ? 'connecting…' : 'offline'} · ${where(home.pairing, session.host)}`,
+            ),
+          ),
+        ),
+        terminal,
+        live || connecting
+          ? null
+          : h.text
+              .prop('testID', 'home-offline')
+              .style({ fontSize: 13, color: palette.error, paddingHorizontal: 12, paddingTop: 6 })
+              .children(
+                `${home.reason || `${home.pairing.homeName} is not connected`}. Keys and Send work again when it is back.`,
+              ),
+        model.terminalStatus
+          ? h.text
+              .prop('testID', 'terminal-status')
+              .style({ fontSize: 13, color: palette.muted, paddingHorizontal: 12, paddingTop: 6 })
+              .children(model.terminalStatus)
+          : null,
+        h.view
+          .style({ flexDirection: 'row', gap: 4, paddingHorizontal: 6, paddingTop: 6 })
+          .children(
+            model.keyboardHeight > 0
+              ? BarButton(h, palette, 'hide', 'Hide', AppMessage.PressedHideKeyboard(), false)
+              : null,
+            ...terminalKeys.map((key) =>
+              BarButton(
+                h,
+                palette,
+                'key',
+                keyLabels[key],
+                AppMessage.PressedKey({ key }),
+                !(live && showsTerminal),
+              ),
+            ),
+          ),
+        composer.note
+          ? h.text
+              .prop('accessibilityRole', 'alert')
+              .style({ fontSize: 13, color: palette.error, paddingHorizontal: 12, paddingTop: 6 })
+              .children(composer.note)
+          : null,
+        h.view.style({ flexDirection: 'row', alignItems: 'flex-end', gap: 8, padding: 8 }).children(
+          h.input
+            .value(composer.text)
+            .placeholder('Reply to the agent…')
+            .prop('multiline', true)
+            .prop('accessibilityLabel', 'Reply to the agent')
+            .prop('placeholderTextColor', palette.muted)
+            .style({
+              flex: 1,
+              maxHeight: 120,
+              borderWidth: 1,
+              borderColor: palette.line,
+              borderRadius: 12,
+              paddingHorizontal: 12,
+              paddingVertical: 8,
+              fontSize: 15,
+              color: palette.text,
+              backgroundColor: palette.surface,
+            })
+            .on('input', ({ value }) => AppMessage.ChangedComposer({ value })),
+          Pressable(h, {
+            onPress: AppMessage.SubmittedComposer(),
+            props: { disabled: composer.sending || !live, pressedStyle: { opacity: 0.7 } },
+          })
+            .prop('accessibilityRole', 'button')
+            .prop('accessibilityLabel', composer.sending ? 'Sending…' : 'Send')
+            .prop('accessibilityState', { disabled: composer.sending || !live })
+            .style({
+              backgroundColor: palette.accent,
+              opacity: composer.sending || !live ? 0.5 : 1,
+              borderRadius: 12,
+              paddingVertical: 10,
+              paddingHorizontal: 16,
+            })
+            .children(
+              h.text
+                .style({ color: 'white', fontSize: 15, fontWeight: '600' })
+                .children(composer.sending ? 'Sending…' : 'Send'),
+            ),
+        ),
+      ),
+  })
+}
 
 const Tab = (h: H, palette: Palette, label: string, on: boolean, onPress: AppMessage) =>
   Pressable(h, { onPress })
@@ -1420,6 +1710,10 @@ const ScreenView = (h: H, model: AppModel, palette: Palette) => {
 
 export const initialModel: AppModel = {
   screen: 'queue',
+  openSession: null,
+  composers: {},
+  terminalStatus: '',
+  keyboardHeight: 0,
   dark: false,
   loaded: false,
   unreadablePairings: '',
@@ -1600,6 +1894,8 @@ export const AppNoDeps = AppDef.make({
             : showSeed(model, model.seedTrail.slice(0, -1))
         return $.set(out.model).run(...(out.commands ?? []))
       }
+      if (model.screen === 'session')
+        return $.evolve({ screen: 'queue', openSession: null }).run(hideKeyboard)
       return $.evolve({ screen: 'queue', openAsk: null })
     },
     PressedForget: ($, { pairingId }) => {
@@ -1866,16 +2162,61 @@ export const AppNoDeps = AppDef.make({
     FailedPush: ($, { homeKey, message }) =>
       $.evolve({ pushRefusals: (refusals) => ({ ...refusals, [homeKey]: message }) }),
     TappedNotification: ($, { pairingId, askId }) => {
-      if (askId === '') return $.evolve({ screen: 'queue', openAsk: null, seedTrail: [], zoom: null })
-      const out = openAsk({ ...$.model, zoom: null }, pairingId, askId)
+      if (askId === '')
+        return $.evolve({ screen: 'queue', openSession: null, openAsk: null, seedTrail: [], zoom: null })
+      const out = openAsk({ ...$.model, openSession: null, zoom: null }, pairingId, askId)
       return $.set(out.model).run(...(out.commands ?? []))
     },
+    PressedSession: ($, { pairingId, sessionId }) =>
+      $.evolve({ screen: 'session', openSession: { pairingId, sessionId }, terminalStatus: '' }),
+    ChangedComposer: ($, { value }) => {
+      const open = $.model.openSession
+      return open === null
+        ? $.model
+        : $.evolve({
+            composers: (composers) =>
+              withComposer(composers, composerKey(open), (composer) => ({ ...composer, text: value })),
+          })
+    },
+    SubmittedComposer: ($) => {
+      const open = $.model.openSession
+      if (open === null) return $.model
+      const key = composerKey(open)
+      const composer = $.model.composers[key] ?? emptyComposer
+      if (composer.sending || composer.text.trim() === '') return $.model
+      return $.evolve({
+        composers: (composers) =>
+          withComposer(composers, key, () => ({ ...composer, sending: true, note: '' })),
+      }).run(SendPrompt.make({ key, ...open, text: composer.text }))
+    },
+    DeliveredPrompt: ($, { key, text }) =>
+      $.evolve({
+        composers: (composers) =>
+          withComposer(composers, key, (composer) =>
+            composer.text === text ? emptyComposer : { ...composer, sending: false, note: '' },
+          ),
+      }),
+    FailedPrompt: ($, { key, message }) =>
+      $.evolve({
+        composers: (composers) =>
+          withComposer(composers, key, (composer) => ({ ...composer, sending: false, note: message })),
+      }),
+    PressedKey: ($, { key }) => $.run(SendKey.make({ key })),
+    PressedHideKeyboard: ($) => $.run(hideKeyboard),
+    TappedTerminal: ($) => ($.model.keyboardHeight > 0 ? $.run(hideKeyboard) : $.model),
+    ChangedKeyboard: ($, { height }) => $.evolve({ keyboardHeight: height }),
+    ChangedTerminalStatus: ($, { text }) => $.evolve({ terminalStatus: text }),
   },
   subscriptions: ({ model }) => [
     AppState.onChange((state) => AppMessage.ChangedAppState({ state })),
     Appearance.onChange((scheme) => AppMessage.ChangedColorScheme({ scheme })),
-    (model.screen === 'ask' || model.screen === 'seed' || model.zoom !== null) &&
+    (model.screen === 'session' ||
+      model.screen === 'ask' ||
+      model.screen === 'seed' ||
+      model.zoom !== null) &&
       BackHandler.onPress(AppMessage.PressedBack()),
+    model.screen === 'session' &&
+      Keyboard.onChange((keyboard) => AppMessage.ChangedKeyboard({ height: keyboard?.height ?? 0 })),
     ...(model.foreground ? model.homes.map((home) => linkTo(linkTarget(home.pairing))) : []),
     model.foreground && ticks(model) && clock,
     pushTokens,
@@ -1883,6 +2224,11 @@ export const AppNoDeps = AppDef.make({
   ],
   view: (h, model) => {
     const palette = model.dark ? dark : light
+    if (model.screen === 'session') {
+      return SafeArea(h)
+        .style({ flex: 1, backgroundColor: palette.page })
+        .children(SessionScreen(h, model, palette))
+    }
     const back = backLabel(model)
     const waiting = waitingCount(model)
     return SafeArea(h)
@@ -1970,6 +2316,8 @@ export const App = AppNoDeps.pipe(
       StartCrewMember.layer,
       RevokePairing.layer,
       RegisterPush.layer,
+      SendPrompt.layer,
+      SendKey.layer,
       SendAnswer.layer,
       GetAskSeedMentions.layer,
       LoadImage.layer,

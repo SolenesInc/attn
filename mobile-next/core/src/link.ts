@@ -111,11 +111,13 @@ const decodeOutputFrame = (plaintext: Uint8Array): TerminalEvent => {
 export type TerminalRequest = { readonly cols: number; readonly rows: number }
 
 export type OpenTerminal = {
-  readonly send: (message: object) => boolean
+  readonly input: (data: string) => boolean
   readonly grant: (bytes: number) => void
   readonly resize: (request: TerminalRequest) => void
   readonly close: () => void
 }
+
+export type OpenTerminalOn = (request: TerminalRequest, sink: TerminalSink) => OpenTerminal
 
 export type Link = Omit<Socket, 'send'> & {
   readonly openTerminal: (terminalId: string, request: TerminalRequest, sink: TerminalSink) => OpenTerminal
@@ -512,7 +514,8 @@ export const runLink = (
       else attach(terminalId, attached)
       const current = () => terminals.get(terminalId) === attached
       return {
-        send: (message) => current() && (socket?.send(message) ?? false),
+        input: (data) =>
+          current() && (socket?.send({ cmd: 'terminal_input', terminal_id: terminalId, data }) ?? false),
         grant: (bytes) => {
           if (current()) socket?.send({ cmd: 'terminal_credit', terminal_id: terminalId, bytes })
         },

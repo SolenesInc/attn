@@ -4,6 +4,7 @@ import { GardenSeed, SeedDetail, Verb } from 'attn-phone-core/garden/seed'
 import { WaitRequest } from 'attn-phone-core/garden/wait'
 import { Pairing } from 'attn-phone-core/pairing'
 import { CrewMemberBetweenSessions, Home, QueueSession } from 'attn-phone-core/queue'
+import { terminalKeys } from 'attn-phone-core/terminal/keys'
 import { Schema } from 'effect'
 import { PushToken } from './push'
 
@@ -83,8 +84,18 @@ const Copied = Schema.Struct({ text: Schema.String, failure: Schema.NullOr(Schem
 
 export const SeedMention = Schema.Struct({ text: Schema.String, seed_id: Schema.String })
 
+export const Composer = Schema.Struct({ text: Schema.String, sending: Schema.Boolean, note: Schema.String })
+export type Composer = typeof Composer.Type
+
+export const OpenSession = Schema.Struct({ pairingId: Schema.String, sessionId: Schema.String })
+export type OpenSession = typeof OpenSession.Type
+
 export const AppModel = Schema.Struct({
-  screen: Schema.Literals(['queue', 'pairings', 'ask', 'garden', 'seed']),
+  screen: Schema.Literals(['queue', 'pairings', 'session', 'ask', 'garden', 'seed']),
+  openSession: Schema.NullOr(OpenSession),
+  composers: Schema.Record(Schema.String, Composer),
+  terminalStatus: Schema.String,
+  keyboardHeight: Schema.Finite,
   dark: Schema.Boolean,
   loaded: Schema.Boolean,
   unreadablePairings: Schema.String,
@@ -223,5 +234,15 @@ export const AppMessage = UiSchema.TaggedEnum({
   RegisteredPush: { homeKey: Schema.String },
   FailedPush: { homeKey: Schema.String, message: Schema.String },
   TappedNotification: { pairingId: Schema.String, sessionId: Schema.String, askId: Schema.String },
+  PressedSession: { pairingId: Schema.String, sessionId: Schema.String },
+  ChangedComposer: { value: Schema.String },
+  SubmittedComposer: {},
+  DeliveredPrompt: { key: Schema.String, text: Schema.String },
+  FailedPrompt: { key: Schema.String, message: Schema.String },
+  PressedKey: { key: Schema.Literals(terminalKeys) },
+  PressedHideKeyboard: {},
+  TappedTerminal: {},
+  ChangedKeyboard: { height: Schema.Finite },
+  ChangedTerminalStatus: { text: Schema.String },
 })
 export type AppMessage = typeof AppMessage.Type

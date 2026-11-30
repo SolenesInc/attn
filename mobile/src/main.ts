@@ -45,6 +45,7 @@ import {
   runLink,
   type Link,
   type LinkEvent,
+  type OpenTerminalOn,
 } from 'attn-phone-core/link'
 import {
   LinkTarget,
@@ -71,12 +72,8 @@ import {
   type SessionLaunch,
   type SessionRow,
 } from 'attn-phone-core/queue'
-import {
-  activeTerminal,
-  mountTerminal,
-  terminalKeys,
-  type TerminalKey,
-} from 'attn-phone-core/terminal/terminal'
+import { terminalKeys, type TerminalKey } from 'attn-phone-core/terminal/keys'
+import { activeTerminal, mountTerminal } from 'attn-phone-core/terminal/terminal'
 
 // MODEL
 
@@ -2232,7 +2229,8 @@ export const TerminalMount = Mount.defineStream('TerminalMount', {
             status('This home is not connected.')
             return () => {}
           }
-          return mountTerminal(element as HTMLElement, link, terminalId, status, () =>
+          const open: OpenTerminalOn = (request, sink) => link.openTerminal(terminalId, request, sink)
+          return mountTerminal(element as HTMLElement, open, status, () =>
             Queue.offerUnsafe(queue, Message.TappedTerminal()),
           )
         }),
