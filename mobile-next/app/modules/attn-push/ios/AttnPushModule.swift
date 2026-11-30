@@ -66,7 +66,13 @@ final class Pushes: @unchecked Sendable {
   private var tapListener: (([String: String]) -> Void)?
 
   func listenForTaps(_ listener: (([String: String]) -> Void)?) {
-    lock.withLock { tapListener = listener }
+    let missed = lock.withLock { () -> [String: String]? in
+      tapListener = listener
+      guard listener != nil else { return nil }
+      defer { launchTap = nil }
+      return launchTap
+    }
+    if let missed { listener?(missed) }
   }
 
   func awaitToken(_ promise: Promise) {

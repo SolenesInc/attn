@@ -90,7 +90,28 @@ final class PhoneProof: XCTestCase {
     expectLiveQueue("push-tap-queue")
   }
 
-  func test5Forget() {
+  func test5Ask() throws {
+    app.launch()
+    expectLiveQueue("asks-queue")
+    let entry = element("identifier == 'ask-entry'")
+    guard entry.waitForExistence(timeout: 30) else { throw XCTSkip("the paired profile has no open ask") }
+    entry.tap()
+    XCTAssertTrue(element("identifier == 'ask-screen'").waitForExistence(timeout: 30), "the ask did not open")
+    shot("ask")
+  }
+
+  func test6Garden() {
+    app.launch()
+    tab("Garden")
+    let entry = element("identifier == 'seed-entry'")
+    XCTAssertTrue(entry.waitForExistence(timeout: 60), "the garden shows no seed")
+    shot("garden")
+    entry.tap()
+    XCTAssertTrue(element("identifier == 'seed-screen'").waitForExistence(timeout: 30), "the seed did not open")
+    shot("seed")
+  }
+
+  func test7Forget() {
     app.launch()
     tab("Pairings")
     XCTAssertTrue(element("identifier == 'pairing-row'").waitForExistence(timeout: 30), "no pairing")
