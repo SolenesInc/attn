@@ -294,16 +294,17 @@ type Daemon struct {
 
 	openTileMu sync.Mutex
 
-	desktopTiles    desktopTileDelivery
-	keptViewFolders keptViewFolders
-	shipping        sync.Mutex
-	tileDocuments   tileDocumentWatch
-	viewRuns        viewRuns
-	dataSets        dataSets
-	costWindows     sessionCostWindows
-	codeNav         *codenav.Manager
-	codeNavOutside  codeNavOutside
-	codeNavSetups   codeNavSetups
+	desktopTiles     desktopTileDelivery
+	keptViewFolders  keptViewFolders
+	shipping         sync.Mutex
+	viewStoreSchemas viewStoreSchemaCache
+	tileDocuments    tileDocumentWatch
+	viewRuns         viewRuns
+	dataSets         dataSets
+	costWindows      sessionCostWindows
+	codeNav          *codenav.Manager
+	codeNavOutside   codeNavOutside
+	codeNavSetups    codeNavSetups
 
 	browserControl         appRequests[browserControlResult]
 	calloutRequests        appRequests[calloutReply]

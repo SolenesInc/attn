@@ -45,21 +45,21 @@ func (d *Daemon) viewAnswersKey(document tileDocument) store.HostPath {
 	return store.HostPath{Host: d.machineFor(document.host).ID(), Path: document.path}
 }
 
-// viewFilesOwner owns the files the user gives the view at key: the view
-// itself, as its drafts are keyed.
-func viewFilesOwner(key store.HostPath) protocol.AttachmentOwner {
-	return protocol.AttachmentOwner{Kind: protocol.AttachmentOwnerKindView, ID: key.Host + ":" + key.Path}
+// viewFilesOwner owns the files the user gives the view at key in profileID:
+// the view itself in that profile, as its drafts are keyed.
+func viewFilesOwner(profileID string, key store.HostPath) protocol.AttachmentOwner {
+	return protocol.AttachmentOwner{Kind: protocol.AttachmentOwnerKindView, ID: profileID + ":" + key.Host + ":" + key.Path}
 }
 
-// viewAnswers is what the user answered the view in document, with the files
-// the answers give.
-func (d *Daemon) viewAnswers(document tileDocument) (protocol.ViewAnswers, error) {
+// viewAnswers is what the user answered the view in document in profileID,
+// with the files the answers give.
+func (d *Daemon) viewAnswers(profileID string, document tileDocument) (protocol.ViewAnswers, error) {
 	key := d.viewAnswersKey(document)
-	answers, err := d.store.ViewAnswers(key)
+	answers, err := d.store.ViewAnswers(profileID, key)
 	if err != nil {
 		return answers, err
 	}
-	answers.Owner = viewFilesOwner(key)
+	answers.Owner = viewFilesOwner(profileID, key)
 	answers.Files = []protocol.Attachment{}
 	for _, draft := range answers.Drafts {
 		for _, id := range draft.Attachments {
@@ -67,7 +67,7 @@ func (d *Daemon) viewAnswers(document tileDocument) (protocol.ViewAnswers, error
 			if err != nil {
 				return answers, err
 			}
-			if a != nil && a.Owner == answers.Owner {
+			if a != nil && a.ProfileID == profileID && a.Owner == answers.Owner {
 				answers.Files = append(answers.Files, a.Attachment)
 			}
 		}
@@ -75,13 +75,14 @@ func (d *Daemon) viewAnswers(document tileDocument) (protocol.ViewAnswers, error
 	return answers, nil
 }
 
-// showsViewOwning says whether a tile shows the view whose files owner owns.
-func (d *Daemon) showsViewOwning(owner protocol.AttachmentOwner) bool {
+// showsViewOwning says whether a tile of profileID shows the view whose files
+// owner owns.
+func (d *Daemon) showsViewOwning(profileID string, owner protocol.AttachmentOwner) bool {
 	delivery := &d.desktopTiles
 	delivery.mu.Lock()
 	defer delivery.mu.Unlock()
 	for document, held := range delivery.documents {
-		if held.view != nil && viewFilesOwner(d.viewAnswersKey(document)) == owner {
+		if held.view != nil && slices.Contains(held.profiles, profileID) && viewFilesOwner(profileID, d.viewAnswersKey(document)) == owner {
 			return true
 		}
 	}
@@ -110,22 +111,22 @@ func (d *Daemon) answerView(profileID string, msg *protocol.ViewAnswerMessage) e
 		return errors.New("a step is on a row: name it")
 	}
 	key := d.viewAnswersKey(tile.document)
-	if err := d.checkViewFiles(profileID, viewFilesOwner(key), msg.Answer.Attachments); err != nil {
+	if err := d.checkViewFiles(profileID, viewFilesOwner(profileID, key), msg.Answer.Attachments); err != nil {
 		return err
 	}
-	before, err := d.store.ViewAnswers(key)
+	before, err := d.store.ViewAnswers(profileID, key)
 	if err != nil {
 		return err
 	}
-	if err := d.store.SaveViewAnswer(key, msg.Answer); err != nil {
+	if err := d.store.SaveViewAnswer(profileID, key, msg.Answer); err != nil {
 		return err
 	}
 	for _, draft := range before.Drafts {
 		if protocol.Deref(draft.Row) == protocol.Deref(msg.Answer.Row) && protocol.Deref(draft.Part) == protocol.Deref(msg.Answer.Part) {
-			d.discardViewFiles(draft.Attachments, msg.Answer.Attachments)
+			d.discardViewFiles(profileID, draft.Attachments, msg.Answer.Attachments)
 		}
 	}
-	d.viewAnswersChanged(tile.document)
+	d.viewAnswersChanged(profileID, tile.document)
 	return nil
 }
 
@@ -149,7 +150,7 @@ func (d *Daemon) checkViewFiles(profileID string, owner protocol.AttachmentOwner
 
 // discardViewFiles forgets the files of an answer the user replaced that the
 // new answer does not keep, unless a send already gave them to the agent.
-func (d *Daemon) discardViewFiles(replaced, kept []string) {
+func (d *Daemon) discardViewFiles(profileID string, replaced, kept []string) {
 	d.attachmentMu.Lock()
 	defer d.attachmentMu.Unlock()
 	for _, id := range replaced {
@@ -157,7 +158,7 @@ func (d *Daemon) discardViewFiles(replaced, kept []string) {
 			continue
 		}
 		a, err := d.store.Attachment(id)
-		if err != nil || a == nil || a.State == store.AttachmentCommitted {
+		if err != nil || a == nil || a.ProfileID != profileID || a.State == store.AttachmentCommitted {
 			continue
 		}
 		a.State = store.AttachmentDiscarded
@@ -171,9 +172,10 @@ func (d *Daemon) discardViewFiles(replaced, kept []string) {
 	}
 }
 
-// viewAnswersChanged gives the tiles that show document its answers again.
-func (d *Daemon) viewAnswersChanged(document tileDocument) {
-	answers, err := d.viewAnswers(document)
+// viewAnswersChanged gives the tiles of profileID that show document its
+// answers again.
+func (d *Daemon) viewAnswersChanged(profileID string, document tileDocument) {
+	answers, err := d.viewAnswers(profileID, document)
 	if err != nil {
 		d.logf("view answers of %s: %v", document.path, err)
 		return
@@ -181,15 +183,22 @@ func (d *Daemon) viewAnswersChanged(document tileDocument) {
 	delivery := &d.desktopTiles
 	delivery.mu.Lock()
 	if held := delivery.documents[document]; held != nil && held.serial > 0 {
-		held.answers = &answers
-		held.serial++
+		if held.answers == nil {
+			held.answers = map[string]*protocol.ViewAnswers{}
+		}
+		if held.answerSerial == nil {
+			held.answerSerial = map[string]int{}
+		}
+		held.answers[profileID] = &answers
+		held.answerSerial[profileID]++
 	}
 	delivery.mu.Unlock()
 	d.nudgeDesktopTileContent()
 }
 
 // heldView is the view the home last read for document, if any tile shows
-// it, with attn's data sets as profileID sees them, as its tiles show it.
+// it, with profileID's started commands and attn's data sets as profileID sees
+// them, as its tiles show it.
 func (d *Daemon) heldView(document tileDocument, profileID string) *protocol.ViewDocument {
 	delivery := &d.desktopTiles
 	delivery.mu.Lock()
@@ -199,6 +208,10 @@ func (d *Daemon) heldView(document tileDocument, profileID string) *protocol.Vie
 		view, kept = held.view, held.kept
 	}
 	delivery.mu.Unlock()
+	if view == nil {
+		return nil
+	}
+	view = d.scopeViewCommands(view, document, profileID)
 	if filled, _, shaped := d.withDataSets(view, kept, profileID); shaped {
 		return filled
 	}
@@ -228,11 +241,11 @@ func (d *Daemon) sendView(profileID string, msg *protocol.ViewSendMessage) (prot
 		return protocol.ViewSent{}, fmt.Errorf("%s is not shown as a view, so there is nothing to send", tile.document.path)
 	}
 	key := d.viewAnswersKey(tile.document)
-	answers, err := d.viewAnswers(tile.document)
+	answers, err := d.viewAnswers(profileID, tile.document)
 	if err != nil {
 		return protocol.ViewSent{}, err
 	}
-	if err := d.store.CommitViewFiles(answers.Owner, answers.Files); err != nil {
+	if err := d.store.CommitViewFiles(profileID, answers.Owner, answers.Files); err != nil {
 		return protocol.ViewSent{}, err
 	}
 	now := time.Now().UTC()
@@ -261,10 +274,10 @@ func (d *Daemon) sendView(profileID string, msg *protocol.ViewSendMessage) (prot
 			d.handBackTurn(holder.ID)
 		}
 	}
-	if err := d.store.RecordViewSent(key, sent); err != nil {
+	if err := d.store.RecordViewSent(profileID, key, sent); err != nil {
 		return sent, err
 	}
-	d.viewAnswersChanged(tile.document)
+	d.viewAnswersChanged(profileID, tile.document)
 	return sent, nil
 }
 
@@ -552,15 +565,21 @@ type viewScope struct {
 func newViewScope(view *protocol.ViewDocument) viewScope {
 	scope := viewScope{files: map[string]any{}}
 	for _, values := range view.Values {
+		value := values.Values
+		if raw, isRaw := value.(json.RawMessage); isRaw {
+			var decoded any
+			_ = json.Unmarshal(raw, &decoded)
+			value = decoded
+		}
 		for _, source := range view.Sources {
 			if source.Kind != values.Kind || source.ID != values.Source {
 				continue
 			}
 			if source.Data {
-				scope.data = append(scope.data, viewScopeData{as: protocol.Deref(source.As), value: values.Values})
+				scope.data = append(scope.data, viewScopeData{as: protocol.Deref(source.As), value: value})
 			}
 			if source.Kind == protocol.ViewSourceKindFile {
-				scope.files[source.ID] = values.Values
+				scope.files[source.ID] = value
 			}
 		}
 	}

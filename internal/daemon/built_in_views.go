@@ -33,7 +33,8 @@ func (d *Daemon) builtInViewDocument(profileID, name string) (tileDocument, erro
 }
 
 // shipBuiltInView writes what attn ships as its view name into the profile's
-// folder for it, unless the folder already holds each of its files.
+// folder for it, unless the folder already holds exactly its files (plus any
+// sent responses).
 func (d *Daemon) shipBuiltInView(profileID, name string) error {
 	d.shipping.Lock()
 	defer d.shipping.Unlock()
@@ -42,10 +43,28 @@ func (d *Daemon) shipBuiltInView(profileID, name string) error {
 	if err != nil {
 		return err
 	}
+	responses := filepath.Base(viewResponsesPath(filepath.Join(folder, views.ViewFile)))
 	held := true
-	for name, content := range files {
-		current, err := os.ReadFile(filepath.Join(folder, name))
+	for fileName, content := range files {
+		current, err := os.ReadFile(filepath.Join(folder, fileName))
 		held = held && err == nil && bytes.Equal(current, content)
+	}
+	if held {
+		_ = filepath.WalkDir(folder, func(path string, entry os.DirEntry, walkErr error) error {
+			if walkErr != nil {
+				held = false
+				return filepath.SkipAll
+			}
+			if entry.IsDir() {
+				return nil
+			}
+			rel, relErr := filepath.Rel(folder, path)
+			if relErr != nil || (rel != responses && files[rel] == nil) {
+				held = false
+				return filepath.SkipAll
+			}
+			return nil
+		})
 	}
 	if held {
 		return nil

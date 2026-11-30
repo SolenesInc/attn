@@ -254,11 +254,10 @@ func schemaOfThisBuild(path string) error {
 // moveHomeHeldViews has the new home place again each kept view the home
 // holds, and keys what the user answered in it by the new home.
 func moveHomeHeldViews(tx *sql.Tx, from, to string) error {
-	const held = `SELECT folder || '/' || '` + viewFileName + `' FROM main.views WHERE machine_id = '' AND folder != ''`
 	for _, statement := range []string{
-		`UPDATE main.view_drafts SET host = ?2 WHERE host = ?1 AND path IN (` + held + `)`,
-		`UPDATE main.view_sends SET host = ?2 WHERE host = ?1 AND path IN (` + held + `)`,
-		`UPDATE main.attachments SET owner_id = ?2 || substr(owner_id, length(?1) + 1) WHERE owner_kind = 'view' AND substr(owner_id, length(?1) + 2) IN (` + held + `) AND substr(owner_id, 1, length(?1) + 1) = ?1 || ':'`,
+		`UPDATE main.view_drafts SET host = ?2 WHERE host = ?1 AND EXISTS (SELECT 1 FROM main.views v WHERE v.machine_id = '' AND v.folder != '' AND v.profile_id = main.view_drafts.profile_id AND v.folder || '/' || '` + viewFileName + `' = main.view_drafts.path)`,
+		`UPDATE main.view_sends SET host = ?2 WHERE host = ?1 AND EXISTS (SELECT 1 FROM main.views v WHERE v.machine_id = '' AND v.folder != '' AND v.profile_id = main.view_sends.profile_id AND v.folder || '/' || '` + viewFileName + `' = main.view_sends.path)`,
+		`UPDATE main.attachments SET owner_id = profile_id || ':' || ?2 || ':' || substr(owner_id, length(profile_id) + length(?1) + 3) WHERE owner_kind = 'view' AND substr(owner_id, 1, length(profile_id) + length(?1) + 2) = profile_id || ':' || ?1 || ':' AND EXISTS (SELECT 1 FROM main.views v WHERE v.machine_id = '' AND v.folder != '' AND v.profile_id = main.attachments.profile_id AND v.folder || '/' || '` + viewFileName + `' = substr(main.attachments.owner_id, length(main.attachments.profile_id) + length(?1) + 3))`,
 	} {
 		if _, err := tx.Exec(statement, from, to); err != nil {
 			return fmt.Errorf("%s: %w", statement, err)

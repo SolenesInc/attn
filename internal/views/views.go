@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"unicode/utf8"
 
@@ -122,6 +123,13 @@ func Edited(name string, current int, kept, folder Files, missing []string) (Fil
 	checked := viewlang.Check(string(view))
 	if len(checked.Problems) > 0 {
 		return nil, problems(checked.Problems)
+	}
+	if BuiltIn(name) {
+		for _, part := range checked.Parts {
+			if part.Data != nil && part.Data.Store != nil && !strings.Contains(*part.Data.Store, "/") {
+				return nil, refuse(CodeBuiltIn, "%s is one of attn's own views, which cannot keep a store; fork it with view_fork to give it a store, or read another kept view's store as \"view/set\"", name)
+			}
+		}
 	}
 	saved := Files{}
 	for file, content := range folder {

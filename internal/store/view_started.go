@@ -34,29 +34,22 @@ func (s *Store) StartViewCommands(profileID, view, machineID string, commands []
 }
 
 // StartedViewCommands is the commands started for the view on machineID in
-// any of the profiles.
-func (s *Store) StartedViewCommands(view, machineID string, profileIDs []string) ([]StartedViewCommand, error) {
+// profileID.
+func (s *Store) StartedViewCommands(profileID, view, machineID string) ([]StartedViewCommand, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	var started []StartedViewCommand
-	for _, profileID := range profileIDs {
-		rows, err := s.db.Query(`SELECT line, script_sha256 FROM view_started WHERE profile_id = ? AND view = ? AND machine_id = ? ORDER BY line`, profileID, view, machineID)
-		if err != nil {
-			return nil, err
-		}
-		for rows.Next() {
-			var command StartedViewCommand
-			if err := rows.Scan(&command.Line, &command.ScriptSHA256); err != nil {
-				rows.Close()
-				return nil, err
-			}
-			started = append(started, command)
-		}
-		err = rows.Err()
-		rows.Close()
-		if err != nil {
-			return nil, err
-		}
+	rows, err := s.db.Query(`SELECT line, script_sha256 FROM view_started WHERE profile_id = ? AND view = ? AND machine_id = ? ORDER BY line`, profileID, view, machineID)
+	if err != nil {
+		return nil, err
 	}
-	return started, nil
+	defer rows.Close()
+	var started []StartedViewCommand
+	for rows.Next() {
+		var command StartedViewCommand
+		if err := rows.Scan(&command.Line, &command.ScriptSHA256); err != nil {
+			return nil, err
+		}
+		started = append(started, command)
+	}
+	return started, rows.Err()
 }

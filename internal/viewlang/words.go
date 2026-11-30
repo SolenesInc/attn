@@ -12,22 +12,43 @@ type out = map[string]any
 type token struct {
 	key   string
 	value string
+	start int
 }
 
 func (t token) keyed() bool { return t.key != "" }
 
+func (t token) word() string {
+	if t.keyed() {
+		return t.key + "=" + t.value
+	}
+	return t.value
+}
+
 func tokenize(text string) ([]token, error) {
 	var tokens []token
-	rest := strings.TrimSpace(text)
-	for rest != "" {
+	text = strings.TrimRight(text, " \t\r\n")
+	i := 0
+	for i < len(text) {
+		for i < len(text) && (text[i] == ' ' || text[i] == '\t') {
+			i++
+		}
+		if i >= len(text) {
+			break
+		}
+		start := i
+		rest := text[i:]
 		end := strings.IndexAny(rest, " \t\"")
 		if end < 0 {
-			tokens = append(tokens, splitToken(rest))
+			t := splitToken(rest)
+			t.start = start
+			tokens = append(tokens, t)
 			break
 		}
 		if rest[end] != '"' {
-			tokens = append(tokens, splitToken(rest[:end]))
-			rest = strings.TrimSpace(rest[end:])
+			t := splitToken(rest[:end])
+			t.start = start
+			tokens = append(tokens, t)
+			i += end
 			continue
 		}
 		closing := strings.IndexByte(rest[end+1:], '"')
@@ -39,10 +60,30 @@ func tokenize(text string) ([]token, error) {
 		if after != "" && after[0] != ' ' && after[0] != '\t' {
 			return nil, fmt.Errorf("%q needs a space after its closing quote", rest[:end+2+closing])
 		}
-		tokens = append(tokens, splitToken(word))
-		rest = strings.TrimSpace(after)
+		t := splitToken(word)
+		t.start = start
+		tokens = append(tokens, t)
+		i += end + 2 + closing
 	}
 	return tokens, nil
+}
+
+func splitOutsideQuotes(text string, sep byte) []string {
+	var parts []string
+	quoted := false
+	start := 0
+	for i := 0; i < len(text); i++ {
+		switch text[i] {
+		case '"':
+			quoted = !quoted
+		case sep:
+			if !quoted {
+				parts = append(parts, text[start:i])
+				start = i + 1
+			}
+		}
+	}
+	return append(parts, text[start:])
 }
 
 func splitToken(word string) token {

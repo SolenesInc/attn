@@ -186,16 +186,16 @@ func (d *Daemon) openMarkdownTile(host, path string, callerSessionID protocol.Se
 	if err != nil {
 		return "", "", found, d.tileDocumentError(host, err)
 	}
+	location, err := d.currentAgent(callerSessionID)
+	if err != nil {
+		return "", "", found, err
+	}
 	switch {
 	case opened.Review != nil:
 		found.problems = opened.Review.Problems
 	case opened.View != nil:
-		found.problems = openProblems(d.withUnkeptStoreProblem(opened.View, document))
-		found.commands = opened.View.Commands
-	}
-	location, err := d.currentAgent(callerSessionID)
-	if err != nil {
-		return "", "", found, err
+		found.problems = openProblems(d.withUnkeptStoreProblem(opened.View, document, location.profileID))
+		found.commands = d.scopeViewCommands(opened.View, document, location.profileID).Commands
 	}
 	d.openTileMu.Lock()
 	defer d.openTileMu.Unlock()

@@ -59,7 +59,7 @@ commands:
     effect: read
     upfront: true
     doc: |
-      Reads a built-in or kept view by `view` name, or a view file by `path`, as the daemon checks it now. Returns the view file's text, its problems, its sources (with current values and read times), and its commands (with whether the user started them). Runs nothing.
+      Reads a built-in or kept view by `view` name, or a view file by `path`, as the daemon checks it now. Returns the view file's text, its problems, its sources (with current state and values), and its commands (with whether the user started them). Runs nothing.
     args:
       - {name: view, type: name, cli: pos, one_of: target, doc: "a view's name"}
       - {name: path, type: path, cli: "--path", one_of: target, placeholder: "<file.md>", doc: "a view file"}
@@ -122,6 +122,7 @@ commands:
       - {code: other_view, fix: "Save the folder as the view named in its first line, or export {view} and reapply your change."}
       - {code: stale_export, fix: "Export again into another folder and reapply your change. Nothing was saved."}
       - {code: has_problems, fix: "Fix each listed line, then call view_edit again. Nothing was saved."}
+      - {code: built_in, fix: "Built-in views do not have stores. Fork the view with view_fork to give it a store, or read another kept view's store as \"view/set\"."}
       - {code: too_large, fix: "Keep large files out of the view's folder, or reference them from a source's rows."}
 
   - name: view restore

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -35,12 +36,17 @@ const viewStoresNamespace = "views/"
 func (s viewStore) namespace() string  { return viewStoresNamespace + s.profileID }
 func (s viewStore) collection() string { return s.view + "_" + s.set }
 
+func (k keptViewKey) forProfile(profileID string) keptViewKey {
+	if k.profileID != profileID {
+		return keptViewKey{}
+	}
+	return k
+}
+
 // storeOfSource is the store a store= source names in a view kept as kept:
 // "view/set" names another kept view's, a bare set the view's own.
 func storeOfSource(id string, kept keptViewKey, profileID string) (viewStore, error) {
-	if kept.name != "" {
-		profileID = kept.profileID
-	}
+	kept = kept.forProfile(profileID)
 	if owner, set, shared := strings.Cut(id, "/"); shared {
 		return viewStore{profileID: profileID, view: owner, set: set}, nil
 	}
@@ -68,15 +74,15 @@ func ownsViewStore(view *protocol.ViewDocument) bool {
 }
 
 // withUnkeptStoreProblem is view with the problem a store of its own has
-// while document is not a kept view.
-func (d *Daemon) withUnkeptStoreProblem(view *protocol.ViewDocument, document tileDocument) *protocol.ViewDocument {
+// while document is not a kept view in profileID.
+func (d *Daemon) withUnkeptStoreProblem(view *protocol.ViewDocument, document tileDocument, profileID string) *protocol.ViewDocument {
 	if view == nil {
 		return view
 	}
 	if !ownsViewStore(view) {
 		return view
 	}
-	if kept, err := d.keptViewOf(document); err != nil || kept.name != "" {
+	if kept, err := d.keptViewOf(document); err != nil || kept.forProfile(profileID).name != "" {
 		return view
 	}
 	line := 0
@@ -118,8 +124,36 @@ func (d *Daemon) keptViewOf(document tileDocument) (keptViewKey, error) {
 	return keptViewKey{profileID: view.ProfileID, name: view.Name}, nil
 }
 
+type cachedViewStoreSchema struct {
+	version int
+	fields  map[string][]protocol.ViewStoreField
+}
+
+type viewStoreSchemaCache struct {
+	mu    sync.Mutex
+	views map[keptViewKey]cachedViewStoreSchema
+}
+
+func (d *Daemon) evictViewStoreSchema(profileID, view string) {
+	c := &d.viewStoreSchemas
+	c.mu.Lock()
+	delete(c.views, keptViewKey{profileID: profileID, name: view})
+	c.mu.Unlock()
+}
+
+func (d *Daemon) evictProfileViewStoreSchemas(profileID string) {
+	c := &d.viewStoreSchemas
+	c.mu.Lock()
+	for key := range c.views {
+		if key.profileID == profileID {
+			delete(c.views, key)
+		}
+	}
+	c.mu.Unlock()
+}
+
 // viewStoreFields is the fields the newest version of the store's view
-// declares for it.
+// declares for it, cached by (profileID, view, version).
 func (d *Daemon) viewStoreFields(s viewStore) ([]protocol.ViewStoreField, error) {
 	view, kept, err := d.store.KeptView(s.profileID, s.view)
 	if err != nil {
@@ -128,16 +162,31 @@ func (d *Daemon) viewStoreFields(s viewStore) ([]protocol.ViewStoreField, error)
 	if !kept {
 		return nil, command.Refuse(command.CodeNotFound, "this profile keeps no view %s", s.view)
 	}
-	text, err := d.store.ViewFile(s.profileID, s.view, view.Version, views.ViewFile)
-	if err != nil {
-		return nil, err
-	}
-	var fields []protocol.ViewStoreField
-	eachViewPart(viewlang.Check(string(text)).Parts, func(part protocol.ViewPart) {
-		if data := part.Data; data != nil && data.Fields != nil && protocol.Deref(data.Store) == s.set {
-			fields = data.Fields
+	key := keptViewKey{profileID: s.profileID, name: s.view}
+	c := &d.viewStoreSchemas
+	c.mu.Lock()
+	cached, ok := c.views[key]
+	c.mu.Unlock()
+	if !ok || cached.version != view.Version {
+		text, err := d.store.ViewFile(s.profileID, s.view, view.Version, views.ViewFile)
+		if err != nil {
+			return nil, err
 		}
-	})
+		parsed := map[string][]protocol.ViewStoreField{}
+		eachViewPart(viewlang.Check(string(text)).Parts, func(part protocol.ViewPart) {
+			if data := part.Data; data != nil && data.Fields != nil && data.Store != nil {
+				parsed[*data.Store] = data.Fields
+			}
+		})
+		cached = cachedViewStoreSchema{version: view.Version, fields: parsed}
+		c.mu.Lock()
+		if c.views == nil {
+			c.views = map[keptViewKey]cachedViewStoreSchema{}
+		}
+		c.views[key] = cached
+		c.mu.Unlock()
+	}
+	fields := cached.fields[s.set]
 	if fields == nil {
 		return nil, command.Refuse(command.CodeNotFound, "%s keeps no store %s", s.view, s.set)
 	}
@@ -315,11 +364,7 @@ func viewStoreValue(text string, field protocol.ViewStoreField) (any, error) {
 }
 
 // addViewStoreItem adds an item with values, every other field empty.
-func (d *Daemon) addViewStoreItem(s viewStore, values map[string]any) (map[string]any, error) {
-	fields, err := d.viewStoreFields(s)
-	if err != nil {
-		return nil, err
-	}
+func (d *Daemon) addViewStoreItem(s viewStore, fields []protocol.ViewStoreField, values map[string]any) (map[string]any, error) {
 	body := map[string]any{}
 	for _, field := range fields {
 		body[field.Name] = emptyViewStoreValue(field.Type)
@@ -442,20 +487,20 @@ func viewStoreRun(view *protocol.ViewDocument, msg *protocol.ViewRunMessage, kep
 	if !owns {
 		return nil, fmt.Errorf("%s changes the view's own store, and this view shows no store of its own", msg.Command)
 	}
-	s, err := storeOfSource(source.ID, kept, "")
+	s, err := storeOfSource(source.ID, kept, kept.profileID)
 	if err != nil {
 		return nil, err
 	}
-	field := func(d *Daemon) (protocol.ViewStoreField, error) {
+	field := func(d *Daemon) (protocol.ViewStoreField, []protocol.ViewStoreField, error) {
 		fields, err := d.viewStoreFields(s)
 		if err != nil {
-			return protocol.ViewStoreField{}, err
+			return protocol.ViewStoreField{}, nil, err
 		}
 		i := slices.IndexFunc(fields, func(f protocol.ViewStoreField) bool { return len(call.Args) > 0 && f.Name == call.Args[0] })
 		if i < 0 {
-			return protocol.ViewStoreField{}, fmt.Errorf("the store has no field %s", strings.Join(call.Args, " "))
+			return protocol.ViewStoreField{}, nil, fmt.Errorf("the store has no field %s", strings.Join(call.Args, " "))
 		}
-		return fields[i], nil
+		return fields[i], fields, nil
 	}
 	if msg.Command == "add" {
 		text := strings.TrimSpace(protocol.Deref(msg.Text))
@@ -463,7 +508,7 @@ func viewStoreRun(view *protocol.ViewDocument, msg *protocol.ViewRunMessage, kep
 			if text == "" {
 				return errors.New("type the item first")
 			}
-			f, err := field(d)
+			f, fields, err := field(d)
 			if err != nil {
 				return err
 			}
@@ -471,7 +516,7 @@ func viewStoreRun(view *protocol.ViewDocument, msg *protocol.ViewRunMessage, kep
 			if err != nil {
 				return err
 			}
-			_, err = d.addViewStoreItem(s, map[string]any{f.Name: value})
+			_, err = d.addViewStoreItem(s, fields, map[string]any{f.Name: value})
 			return err
 		}, nil
 	}
@@ -484,7 +529,7 @@ func viewStoreRun(view *protocol.ViewDocument, msg *protocol.ViewRunMessage, kep
 		if msg.Command == "remove" {
 			return d.removeViewStoreItem(s, id)
 		}
-		f, err := field(d)
+		f, _, err := field(d)
 		if err != nil {
 			return err
 		}
@@ -581,7 +626,7 @@ func (d *Daemon) runViewDataAdd(_ context.Context, c command.Caller, a command.V
 	if err != nil {
 		return nil, err
 	}
-	item, err := d.addViewStoreItem(s, values)
+	item, err := d.addViewStoreItem(s, fields, values)
 	if err != nil {
 		return nil, err
 	}

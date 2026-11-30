@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -194,10 +195,15 @@ func savedVersion(c command.Caller, note string) store.ViewVersion {
 }
 
 // replaced places the view's newest version, and takes the folder off the
-// machine that held view before, when the new version runs elsewhere.
+// machine that held view before, when placement succeeded on another machine.
 func (d *Daemon) replaced(ctx context.Context, view store.KeptView) {
-	d.placed(ctx, view.ProfileID, view.Name)
-	if now, kept, err := d.store.KeptView(view.ProfileID, view.Name); err == nil && kept && d.machineFor(now.MachineID).ID() != d.machineFor(view.MachineID).ID() {
+	if err := d.placeKeptView(ctx, view.ProfileID, view.Name); err != nil {
+		d.logf("kept view %s: %v", view.Name, err)
+		return
+	}
+	if now, kept, err := d.store.KeptView(view.ProfileID, view.Name); err == nil && kept &&
+		now.Folder != "" && now.FolderVersion == now.Version &&
+		d.machineFor(now.MachineID).ID() != d.machineFor(view.MachineID).ID() {
 		d.removeKeptViewFolder(ctx, view)
 	}
 }
@@ -239,6 +245,9 @@ func (d *Daemon) runViewKeep(ctx context.Context, c command.Caller, a command.Vi
 	} else if err != nil {
 		return nil, err
 	}
+	d.evictViewStoreSchema(profile.ID, a.Name)
+	d.noteViewsChanged()
+	d.dataSets.dirtyView(profile.ID, a.Name)
 	d.placed(ctx, profile.ID, a.Name)
 	return protocol.ViewKeepResult{View: a.Name, Version: 1}, nil
 }
@@ -277,6 +286,8 @@ func (d *Daemon) runViewEdit(ctx context.Context, c command.Caller, a command.Vi
 	} else if err != nil {
 		return nil, err
 	}
+	d.noteViewsChanged()
+	d.dataSets.dirtyView(profile.ID, view.name)
 	d.saved(ctx, profile.ID, view)
 	return protocol.ViewEditResult{View: view.name, Version: version, PreviousVersion: view.version()}, nil
 }
@@ -319,6 +330,8 @@ func (d *Daemon) runViewRestore(ctx context.Context, c command.Caller, a command
 	} else if err != nil {
 		return nil, err
 	}
+	d.noteViewsChanged()
+	d.dataSets.dirtyView(profile.ID, view.name)
 	d.saved(ctx, profile.ID, view)
 	return protocol.ViewRestoreResult{View: view.name, Version: protocol.Ptr(version), RestoredFrom: protocol.Ptr(restore)}, nil
 }
@@ -336,11 +349,28 @@ func (d *Daemon) restoreOriginal(profileID string, view namedView, version *int6
 		if err := d.discardKeptViewFiles(*view.kept); err != nil {
 			return nil, err
 		}
+		if _, err := d.deleteViewStores(*view.kept); err != nil {
+			return nil, err
+		}
 		if err := d.store.DeleteView(*view.kept, d.machineFor(view.kept.MachineID).ID()); err != nil {
 			return nil, err
 		}
+		d.evictViewStoreSchema(profileID, view.name)
+		d.noteViewsChanged()
+		d.dataSets.dirtyView(profileID, view.name)
 		if err := d.shipBuiltInView(profileID, view.name); err != nil {
 			return nil, err
+		}
+		if folder, err := keptViewFolder(profileID, view.name); err == nil {
+			doc := tileDocument{path: filepath.Join(folder, views.ViewFile)}
+			d.tileDocuments.bump([]string{doc.path})
+			d.desktopTiles.mu.Lock()
+			if held := d.desktopTiles.documents[doc]; held != nil {
+				held.kept = keptViewKey{}
+			}
+			d.desktopTiles.signalHostLocked(doc.host)
+			d.desktopTiles.mu.Unlock()
+			d.viewAnswersChanged(profileID, doc)
 		}
 	}
 	return protocol.ViewRestoreResult{View: view.name, Original: protocol.Ptr(true)}, nil
@@ -372,6 +402,9 @@ func (d *Daemon) runViewFork(ctx context.Context, c command.Caller, a command.Vi
 	} else if err != nil {
 		return nil, err
 	}
+	d.evictViewStoreSchema(profile.ID, a.Name)
+	d.noteViewsChanged()
+	d.dataSets.dirtyView(profile.ID, a.Name)
 	d.placed(ctx, profile.ID, a.Name)
 	return protocol.ViewForkResult{View: a.Name, From: view.name, Version: 1}, nil
 }
@@ -413,6 +446,9 @@ func (d *Daemon) runViewDelete(ctx context.Context, c command.Caller, a command.
 	if err := d.store.DeleteView(view, d.machineFor(view.MachineID).ID()); err != nil {
 		return nil, err
 	}
+	d.evictViewStoreSchema(profile.ID, view.Name)
+	d.noteViewsChanged()
+	d.dataSets.dirtyView(profile.ID, view.Name)
 	d.removeKeptViewFolder(ctx, view)
 	return protocol.ViewDeleteResult{View: view.Name, Closed: closed, Stores: stores}, nil
 }
@@ -658,7 +694,10 @@ func (d *Daemon) runViewRead(ctx context.Context, c command.Caller, a command.Vi
 	if answer.View == nil {
 		return nil, fmt.Errorf("%s is not a view: it opens no part of the view language", document.path)
 	}
-	answer.View = d.withUnkeptStoreProblem(answer.View, document)
+	answer.View = d.withUnkeptStoreProblem(answer.View, document, profile.ID)
+	answer.View = d.scopeViewCommands(answer.View, document, profile.ID)
+	kept, _ := d.keptViewOf(document)
+	answer.View = d.withLiveDataSets(answer.View, kept.forProfile(profile.ID), profile.ID)
 	result.Path, result.Text = document.path, answer.Content
 	result.Language, result.Problems, result.Sources, result.Values, result.Commands = answer.View.Language, answer.View.Problems, answer.View.Sources, answer.View.Values, answer.View.Commands
 	return result, nil

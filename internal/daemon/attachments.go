@@ -111,7 +111,7 @@ func (d *Daemon) checkAttachmentOwner(profileID string, owner protocol.Attachmen
 		}
 		return nil
 	case protocol.AttachmentOwnerKindView:
-		if !d.showsViewOwning(owner) {
+		if !d.showsViewOwning(profileID, owner) {
 			return fmt.Errorf("no tile shows the view %s", owner.ID)
 		}
 		return nil

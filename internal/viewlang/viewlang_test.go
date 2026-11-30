@@ -101,3 +101,124 @@ func expect(t *testing.T, path, got string) {
 		t.Errorf("%s differs.\ngot:\n%s\nwant:\n%s", path, got, want)
 	}
 }
+
+func TestViewlangSharedStoreDefaultAsLocalProgramsAndCallTokenization(t *testing.T) {
+	cases := []struct {
+		name        string
+		markdown    string
+		wantProblem string
+		checkParts  func(t *testing.T, parts []protocol.ViewPart)
+	}{
+		{
+			name: "shared store without as defaults to set name after slash",
+			markdown: `:::data store="todo/items"
+:::
+
+:::list items
+title: {text}
+:::
+`,
+		},
+		{
+			name: "own command rejects absolute program path",
+			markdown: `:::commands
+bad: /bin/echo hi
+:::
+`,
+			wantProblem: `outside the view's folder`,
+		},
+		{
+			name: "own command rejects parent traversal program path",
+			markdown: `:::commands
+bad: ../outside.sh hi
+:::
+`,
+			wantProblem: `outside the view's folder`,
+		},
+		{
+			name: "own command accepts bare program name and local relative path",
+			markdown: `:::commands
+run-gh: gh pr list
+run-local: scripts/rerun.sh {id}
+run-dot: ./poke.sh {id}
+:::
+`,
+		},
+		{
+			name: "call tokenizes quoted multi-word args and key=value args in entry, press, controls",
+			markdown: `:::data store="items"
+status: text
+:::
+
+:::entry set status "in progress"
+Hint
+:::
+
+:::list items
+title: {status}
+press: set status "in progress"
+controls: set status "a, b", set status key=val, remove
+:::
+
+:::controls
+set status "done now"
+:::
+`,
+			checkParts: func(t *testing.T, parts []protocol.ViewPart) {
+				t.Helper()
+				var entryArgs, pressArgs, controlsArgs []string
+				var slotControls []protocol.ViewCommandCall
+				for _, p := range parts {
+					if p.Entry != nil {
+						entryArgs = p.Entry.Command.Args
+					}
+					if p.List != nil {
+						if p.List.Slots.Press != nil {
+							pressArgs = p.List.Slots.Press.Args
+						}
+						slotControls = p.List.Slots.Controls
+					}
+					if p.Controls != nil && len(p.Controls.Controls) == 1 {
+						controlsArgs = p.Controls.Controls[0].Args
+					}
+				}
+				if got := strings.Join(entryArgs, "|"); got != "status|in progress" {
+					t.Errorf("entry args = %v, want [status \"in progress\"]", entryArgs)
+				}
+				if got := strings.Join(pressArgs, "|"); got != "status|in progress" {
+					t.Errorf("press args = %v, want [status \"in progress\"]", pressArgs)
+				}
+				if len(slotControls) != 3 {
+					t.Fatalf("slot controls = %+v, want 3 calls", slotControls)
+				}
+				if got := strings.Join(slotControls[0].Args, "|"); got != "status|a, b" {
+					t.Errorf("slot control 0 args = %v, want [status \"a, b\"]", slotControls[0].Args)
+				}
+				if got := strings.Join(slotControls[1].Args, "|"); got != "status|key=val" {
+					t.Errorf("slot control 1 args = %v, want [status key=val]", slotControls[1].Args)
+				}
+				if got := strings.Join(controlsArgs, "|"); got != "status|done now" {
+					t.Errorf("controls args = %v, want [status \"done now\"]", controlsArgs)
+				}
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			checked := viewlang.Check(tc.markdown)
+			if tc.wantProblem == "" {
+				if len(checked.Problems) > 0 {
+					t.Fatalf("unexpected problems:\n%s", problems(checked))
+				}
+				if tc.checkParts != nil {
+					tc.checkParts(t, checked.Parts)
+				}
+				return
+			}
+			if len(checked.Problems) == 0 || !strings.Contains(problems(checked), tc.wantProblem) {
+				t.Fatalf("problems = %q, want one containing %q", problems(checked), tc.wantProblem)
+			}
+		})
+	}
+}

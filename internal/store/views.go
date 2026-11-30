@@ -273,11 +273,11 @@ func (s *Store) SetViewFolder(profileID, name, host, folder string, version int)
 	if was != "" && was != folder {
 		from, to := path.Join(was, viewFileName), path.Join(folder, viewFileName)
 		for _, statement := range []string{
-			`UPDATE view_drafts SET path = ?3 WHERE host = ?1 AND path = ?2`,
-			`UPDATE view_sends SET path = ?3 WHERE host = ?1 AND path = ?2`,
-			`UPDATE attachments SET owner_id = ?1 || ':' || ?3 WHERE owner_kind = 'view' AND owner_id = ?1 || ':' || ?2`,
+			`UPDATE view_drafts SET path = ?4 WHERE profile_id = ?1 AND host = ?2 AND path = ?3`,
+			`UPDATE view_sends SET path = ?4 WHERE profile_id = ?1 AND host = ?2 AND path = ?3`,
+			`UPDATE attachments SET owner_id = ?1 || ':' || ?2 || ':' || ?4 WHERE profile_id = ?1 AND owner_kind = 'view' AND owner_id = ?1 || ':' || ?2 || ':' || ?3`,
 		} {
-			if _, err := tx.Exec(statement, host, from, to); err != nil {
+			if _, err := tx.Exec(statement, profileID, host, from, to); err != nil {
 				return err
 			}
 		}
@@ -304,8 +304,8 @@ func (s *Store) DeleteView(view KeptView, host string) error {
 		{`DELETE FROM view_versions WHERE profile_id = ? AND name = ?`, []any{view.ProfileID, view.Name}},
 		{`DELETE FROM views WHERE profile_id = ? AND name = ?`, []any{view.ProfileID, view.Name}},
 		{`DELETE FROM view_started WHERE profile_id = ? AND view = ? AND machine_id = ?`, []any{view.ProfileID, file, host}},
-		{`DELETE FROM view_drafts WHERE host = ? AND path = ?`, []any{host, file}},
-		{`DELETE FROM view_sends WHERE host = ? AND path = ?`, []any{host, file}},
+		{`DELETE FROM view_drafts WHERE profile_id = ? AND host = ? AND path = ?`, []any{view.ProfileID, host, file}},
+		{`DELETE FROM view_sends WHERE profile_id = ? AND host = ? AND path = ?`, []any{view.ProfileID, host, file}},
 	} {
 		if _, err := tx.Exec(statement.sql, statement.args...); err != nil {
 			return err

@@ -24,7 +24,7 @@ import (
 // machine up to its newest version: one placement at a time per view.
 type keptViewFolders struct {
 	mu      sync.Mutex
-	placing map[keptViewKey]bool
+	placing map[keptViewKey]chan struct{}
 }
 
 type keptViewKey struct {
@@ -159,6 +159,7 @@ func (d *Daemon) writeViewFolder(_ context.Context, msg protocol.ViewFolderWrite
 		}
 		return nil
 	})
+	d.tileDocuments.bump([]string{filepath.Join(folder, views.ViewFile)})
 	return protocol.ViewFolderWritten{Folder: folder}, err
 }
 
@@ -182,7 +183,7 @@ func viewPrograms(encoded string) ([]string, error) {
 // discardKeptViewFiles lets go of the files the user gave the kept view's
 // answers and no send gave an agent.
 func (d *Daemon) discardKeptViewFiles(view store.KeptView) error {
-	answers, err := d.store.ViewAnswers(store.HostPath{Host: d.machineFor(view.MachineID).ID(), Path: view.ViewFile()})
+	answers, err := d.store.ViewAnswers(view.ProfileID, store.HostPath{Host: d.machineFor(view.MachineID).ID(), Path: view.ViewFile()})
 	if err != nil {
 		return err
 	}
@@ -190,7 +191,7 @@ func (d *Daemon) discardKeptViewFiles(view store.KeptView) error {
 	for _, draft := range answers.Drafts {
 		given = append(given, draft.Attachments...)
 	}
-	d.discardViewFiles(given, nil)
+	d.discardViewFiles(view.ProfileID, given, nil)
 	return nil
 }
 
@@ -217,23 +218,43 @@ func writeFileAtomically(path string, content []byte, mode os.FileMode) error {
 }
 
 // placeKeptView brings the folder of the kept view on its machine up to its
-// newest version, and tells the tiles that show it.
+// newest version, and tells the tiles that show it. Concurrent callers for
+// the same kept view wait for the placement in flight rather than returning
+// before it finishes.
 func (d *Daemon) placeKeptView(ctx context.Context, profileID, name string) error {
+	return d.placeKeptViewWith(ctx, profileID, name, true)
+}
+
+func (d *Daemon) placeKeptViewWith(ctx context.Context, profileID, name string, wait bool) error {
 	key := keptViewKey{profileID: profileID, name: name}
 	folders := &d.keptViewFolders
-	folders.mu.Lock()
-	if folders.placing[key] {
+	var done chan struct{}
+	for {
+		folders.mu.Lock()
+		inFlight := folders.placing[key]
+		if inFlight == nil {
+			if folders.placing == nil {
+				folders.placing = map[keptViewKey]chan struct{}{}
+			}
+			done = make(chan struct{})
+			folders.placing[key] = done
+			folders.mu.Unlock()
+			break
+		}
 		folders.mu.Unlock()
-		return nil
+		if !wait {
+			return nil
+		}
+		select {
+		case <-inFlight:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
 	}
-	if folders.placing == nil {
-		folders.placing = map[keptViewKey]bool{}
-	}
-	folders.placing[key] = true
-	folders.mu.Unlock()
 	defer func() {
 		folders.mu.Lock()
 		delete(folders.placing, key)
+		close(done)
 		folders.mu.Unlock()
 	}()
 	for {
@@ -257,7 +278,11 @@ func (d *Daemon) placeKeptView(ctx context.Context, profileID, name string) erro
 		if err := d.store.SetViewFolder(profileID, name, d.machineFor(view.MachineID).ID(), written.Folder, view.Version); err != nil {
 			return err
 		}
-		d.dataSets.nudge()
+		d.desktopTiles.mu.Lock()
+		d.desktopTiles.viewsSeq++
+		d.desktopTiles.signalHostLocked(host)
+		d.desktopTiles.mu.Unlock()
+		d.dataSets.dirtyView(profileID, name)
 		d.nudgeDesktopTileContent()
 	}
 }
@@ -265,8 +290,16 @@ func (d *Daemon) placeKeptView(ctx context.Context, profileID, name string) erro
 // placeKeptViewLater places the kept view's folder off the caller's path,
 // for a tile that shows a view whose machine lags its newest version.
 func (d *Daemon) placeKeptViewLater(profileID, name string) {
+	key := keptViewKey{profileID: profileID, name: name}
+	folders := &d.keptViewFolders
+	folders.mu.Lock()
+	already := folders.placing[key] != nil
+	folders.mu.Unlock()
+	if already {
+		return
+	}
 	d.life.Go("placeKeptView", func() {
-		if err := d.placeKeptView(d.life.Context(), profileID, name); err != nil {
+		if err := d.placeKeptViewWith(d.life.Context(), profileID, name, false); err != nil {
 			d.logf("kept view %s: %v", name, err)
 		}
 	})

@@ -56,7 +56,7 @@ func (d *Daemon) runView(profileID string, msg *protocol.ViewRunMessage) error {
 	if view == nil {
 		return fmt.Errorf("%s is not shown as a view", tile.document.path)
 	}
-	run, err := viewCommandOf(view, msg, d.heldKeptView(tile.document))
+	run, err := viewCommandOf(view, msg, d.heldKeptView(tile.document).forProfile(profileID))
 	if err != nil {
 		return err
 	}
@@ -179,7 +179,7 @@ func attnViewCommand(command catalog.Command, scope viewScope) (viewCommandRun, 
 			if err := d.store.SetSettingChecked(setting.WhatsNewDismissed.Key, field("id")); err != nil {
 				return err
 			}
-			d.dataSets.nudge()
+			d.dataSets.dirtySet("", "app")
 			return nil
 		}
 	default:

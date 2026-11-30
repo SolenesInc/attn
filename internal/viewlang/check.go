@@ -415,11 +415,7 @@ func (c *checker) args(part catalog.Part, rest string, line int, sc *shape) (out
 		arg := positional[0]
 		positional = positional[1:]
 		if arg.Kind == catalog.CommandArg {
-			words := []string{t.value}
-			for _, more := range tokens[i+1:] {
-				words = append(words, more.value)
-			}
-			values[arg.Name] = strings.Join(words, " ")
+			values[arg.Name] = strings.TrimSpace(rest[t.start:])
 			i = len(tokens)
 			continue
 		}
@@ -846,7 +842,7 @@ func (c *checker) slots(b document.Block, line int, part catalog.Part, items, sc
 			}
 		case catalog.CommandsSlot:
 			calls := []any{}
-			for _, one := range strings.Split(value, ",") {
+			for _, one := range splitOutsideQuotes(value, ',') {
 				if call, ok := c.call(l.line, strings.TrimSpace(one)); ok {
 					calls = append(calls, call)
 				}
@@ -938,10 +934,18 @@ func storeCommand(name string) (catalog.StoreCommand, bool) {
 }
 
 func (c *checker) call(line int, text string) (any, bool) {
-	words := strings.Fields(text)
-	if len(words) == 0 {
+	tokens, err := tokenize(text)
+	if err != nil {
+		c.report(line, "Close each quote, and put a space between arguments.", "%s", err.Error())
+		return nil, false
+	}
+	if len(tokens) == 0 {
 		c.report(line, "Name a command, such as \"open\".", "a command is missing")
 		return nil, false
+	}
+	words := make([]string, len(tokens))
+	for i, t := range tokens {
+		words[i] = t.word()
 	}
 	name, args := words[0], words[1:]
 	known := c.knownCommands()
@@ -1029,7 +1033,13 @@ func (c *checker) source(line int, part catalog.Part, args map[string]string) st
 	if name := args["as"]; name != "" {
 		return name
 	}
-	return args["store"]
+	if store := args["store"]; store != "" {
+		if _, set, shared := strings.Cut(store, "/"); shared {
+			return set
+		}
+		return store
+	}
+	return ""
 }
 
 func (c *checker) storeBody(b document.Block, args map[string]string) ([]out, *shape) {
@@ -1140,16 +1150,17 @@ func (c *checker) ownCommands(b document.Block) []out {
 			c.report(l.line, "Write the program after the colon, then its arguments.", "%q names no program", name)
 			continue
 		}
+		program := tokens[0].word()
+		if !filepath.IsLocal(program) {
+			c.report(l.line, "Run a program by its name, such as \"gh\", or put it in the view's folder and name it from there, such as \"scripts/rerun.sh\".", "%q runs %q, which is outside the view's folder", name, program)
+			continue
+		}
 		args := []any{}
 		for _, t := range tokens[1:] {
-			word := t.value
-			if t.keyed() {
-				word = t.key + "=" + t.value
-			}
-			args = append(args, c.template(l.line, word, unknown))
+			args = append(args, c.template(l.line, t.word(), unknown))
 		}
 		c.own[name] = l.line
-		command["program"], command["args"] = tokens[0].value, args
+		command["program"], command["args"] = program, args
 		commands = append(commands, command)
 	}
 	return commands

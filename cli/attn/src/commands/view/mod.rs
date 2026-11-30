@@ -200,8 +200,19 @@ fn read(view: &ViewReadResult) -> String {
             problem.line, problem.text, problem.fix
         );
     }
+    for source in &view.sources {
+        let _ = write!(
+            out,
+            "source: {}={} ({})",
+            source.kind, source.id, source.state
+        );
+        if let Some(notice) = source.notice.as_deref().filter(|n| !n.is_empty()) {
+            let _ = write!(out, ": {notice}");
+        }
+        out.push('\n');
+    }
     for command in &view.commands {
-        let _ = writeln!(out, "command: {} ({:?})", command.line, command.state);
+        let _ = writeln!(out, "command: {} ({})", command.line, command.state);
     }
     out
 }

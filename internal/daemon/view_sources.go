@@ -145,6 +145,7 @@ func viewScript(folder string, files []string) string {
 // viewCommandState is how a command stands against the commands the user
 // started for its view, and, when it changed, what changed.
 func viewCommandState(folder string, command viewCommand, files []string, script string, started []protocol.ViewStartedCommand, lines []string) (protocol.ViewRunState, *string) {
+	matchedLine := false
 	for _, s := range started {
 		if s.Line != command.line {
 			continue
@@ -152,6 +153,9 @@ func viewCommandState(folder string, command viewCommand, files []string, script
 		if s.ScriptSHA256 == script {
 			return protocol.ViewRunStateStarted, nil
 		}
+		matchedLine = true
+	}
+	if matchedLine {
 		return protocol.ViewRunStateChanged, protocol.Ptr(viewScriptChange(folder, command, files))
 	}
 	if was, replaced := replacedViewLine(started, lines); replaced {
