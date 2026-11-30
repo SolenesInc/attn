@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.13.0",
+  "base": "492d311752b73653aa3fc33708ee88deb67faa6b",
+  "head": "2d369405ae8f591b44aafc3f83908db5be3a896d",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 12.343,
+    "ranOn": "2d369405ae8f591b44aafc3f83908db5be3a896d"
+  },
+  "noMediaReason": "A one-line Info.plist setting; the change shows only on an iPhone in dark mode, which no runner here has",
+  "recordings": []
+}
