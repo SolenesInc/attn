@@ -8,6 +8,7 @@ import {
   Modal,
   Pressable,
   SafeArea,
+  StatusBar,
 } from '@effect/ui-native/kit'
 import * as Native from '@effect/ui-native/Native'
 import * as Command from '@effect/ui/Command'
@@ -2226,6 +2227,7 @@ export const AppNoDeps = AppDef.make({
   subscriptions: ({ model }) => [
     AppState.onChange((state) => AppMessage.ChangedAppState({ state })),
     Appearance.onChange((scheme) => AppMessage.ChangedColorScheme({ scheme })),
+    StatusBar.configure({ style: model.dark ? 'light-content' : 'dark-content' }),
     (model.screen === 'session' ||
       model.screen === 'ask' ||
       model.screen === 'seed' ||
