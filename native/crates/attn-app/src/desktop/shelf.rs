@@ -392,19 +392,7 @@ fn view(state: &State, shelf: Option<Shelf>, t: &Tokens) -> Option<El> {
     let id = &shelf.desktop;
     let (x, width) = shelf.row.framed();
     let frame = blocks::Shelf::frame(FRAME, x, width, t)
-        .on_pointer_move_local(|state: &mut State, p, tx: &mut Tx| {
-            let hover = &mut state.window.desk.width_control;
-            if hover.frame || p.pressing {
-                tx.live_only();
-                return;
-            }
-            hover.frame = true;
-        })
-        .on_hover_change(|state: &mut State, inside, _: &mut Tx| {
-            if !inside {
-                state.window.desk.width_control.frame = false;
-            }
-        });
+        .on_layout_tx(|state: &mut State, rect, tx: &mut Tx| record(state, FRAME, rect, tx));
     let drop = desk.drag.as_ref().and_then(|d| d.shelf_mark());
     let marked = |key: &str| drop.filter(|(marked, _)| *marked == key).map(|(_, e)| e);
     let count = |side: CountSide| {
@@ -421,6 +409,12 @@ fn view(state: &State, shelf: Option<Shelf>, t: &Tokens) -> Option<El> {
     });
     Some(
         owner()
+            .on_pointer_move_local(pointer_moved)
+            .on_hover_change(|state: &mut State, inside, _: &mut Tx| {
+                if !inside {
+                    state.window.desk.width_control.frame = false;
+                }
+            })
             .role("toolbar")
             .label("Shelf")
             .on_layout_tx(|state: &mut State, rect, tx: &mut Tx| record(state, "shelf", rect, tx))
@@ -430,6 +424,27 @@ fn view(state: &State, shelf: Option<Shelf>, t: &Tokens) -> Option<El> {
             .children(entries)
             .children(count(CountSide::After)),
     )
+}
+
+/// The pointer moved over the shelf: moving onto its frame with no button held shows the width
+/// control, which a frame that comes under a still pointer, or a release where the pointer
+/// stopped, does not; moving off the frame hides it.
+fn pointer_moved(state: &mut State, p: rune::PointerEvent, tx: &mut Tx) {
+    let at = (p.window_x, p.window_y);
+    let over_frame = state
+        .window
+        .desk
+        .rects
+        .get(FRAME)
+        .is_some_and(|&[x, y, w, h]| (x..x + w).contains(&at.0) && (y..y + h).contains(&at.1));
+    let hover = &mut state.window.desk.width_control;
+    let still = hover.pointer.replace(at) == Some(at);
+    let frame = over_frame && (hover.frame || !(still || p.pressing));
+    if hover.frame == frame {
+        tx.live_only();
+        return;
+    }
+    hover.frame = frame;
 }
 
 /// The shelf's row, which runs its entries' drags.
@@ -602,6 +617,7 @@ fn count(count: &ShelfCount, drop: Option<Edge>, t: &Tokens) -> El {
 pub(crate) struct WidthControlHover {
     pub(crate) frame: bool,
     pub(crate) control: bool,
+    pointer: Option<(f32, f32)>,
 }
 
 /// The width control: under the shelf's frame while the pointer is over the frame or over it,
