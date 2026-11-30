@@ -256,7 +256,7 @@ fn select(state: &mut State, key: String, tx: &mut Tx) {
 fn reveal(state: &State, tx: &mut Tx) {
     let items = listed(state);
     let index = current(&items, state.window.settings.analytics.selected.as_deref());
-    tx.scroll_into_view_in(view::LIST, format!("item{index}"));
+    tx.scroll_into_view(format!("{}.rows/item{index}", view::LIST));
 }
 
 fn step(state: &mut State, by: isize, tx: &mut Tx) {

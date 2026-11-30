@@ -302,24 +302,16 @@ fn reveal(state: &mut State, tx: &mut Tx) {
         .into_iter()
         .find(|k| k.starts_with("sidebar."))
     {
-        let mut in_automations = false;
         if step.anchor == "agent"
             && let Some(session) = step.session_id.as_deref()
+            && crate::sidebar::automations(state)
+                .finished
+                .iter()
+                .any(|r| r.row.id == session)
         {
-            let automations = crate::sidebar::automations(state);
-            if automations.finished.iter().any(|r| r.row.id == session) {
-                state.window.automations_finished_open = true;
-                in_automations = true;
-            } else if automations.active.iter().any(|r| r.row.id == session) {
-                in_automations = true;
-            }
+            state.window.automations_finished_open = true;
         }
-        let container = if in_automations || key.starts_with(crate::sidebar::crew::CLASSIC_ROW) {
-            "sidebar.scroll"
-        } else {
-            crate::sidebar::DESKTOP_LIST
-        };
-        tx.scroll_into_view_in(container, key);
+        tx.scroll_into_view_in("sidebar.scroll", key);
     }
 }
 

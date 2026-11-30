@@ -509,7 +509,7 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     };
     if let Some(item) = to.and_then(|i| tile.items.get(i)) {
         tile.selected = Some(item.key.clone());
-        tx.scroll_row_into_view_in(list_key(&pane), item.key.clone());
+        tx.scroll_row_into_view_in(view_key(&pane), item.key.clone());
     }
     true
 }
