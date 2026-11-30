@@ -10832,6 +10832,113 @@ model ChatResultMessage {
   accepted?: boolean;
 }
 
+// What a chat harness's provider needs on a machine, as the harness's server
+// lists it: ready, signed_out (installed, not signed in) or unavailable (not
+// installed, or not usable there; message says why and what to do).
+enum ChatProviderStatus { ready, signed_out, unavailable }
+
+// A provider of a chat harness's server on one machine. sign_in lists the
+// ways attn can sign in to it there, the preferred first; empty when the
+// provider signs in by itself, as agy does, and message says how.
+model ChatProvider {
+  id: string;
+  kind: string;
+  status: ChatProviderStatus;
+  account?: string;
+  version?: string;
+  message?: string;
+  sign_in: string[];
+}
+
+// Lists the providers of agent's server on host. refresh rereads what the
+// server caches, as after a terminal that installed or signed in to one ends.
+@extension("x-on", #{ machine: "host" })
+model ChatProvidersMessage {
+  cmd: "chat_providers";
+  request_id: string;
+  host: string;
+  agent: string;
+  refresh?: boolean;
+}
+model ChatProvidersResult {
+  providers: ChatProvider[];
+}
+
+// Answers chat_providers and chat_sign_out with the providers as they are
+// after it.
+model ChatProvidersResultMessage {
+  event: "chat_providers_result";
+  request_id: string;
+  host: string;
+  agent: string;
+  providers?: ChatProvider[];
+  success: boolean;
+  error?: string;
+}
+
+enum ChatSignInPhase { starting, waiting, verifying, succeeded, failed, cancelled, signed_out }
+
+// One sign-in to a provider. While it waits, it names what the person does:
+// command, run with env in a terminal on the machine, then answered with
+// chat_sign_in_answer exited; or url to open, with code to enter for a
+// device sign-in. message says who it signed in as, or why it failed.
+model ChatSignIn {
+  provider: string;
+  flow: string;
+  phase: ChatSignInPhase;
+  command?: string[];
+  env?: Record<string>;
+  url?: string;
+  code?: string;
+  message?: string;
+}
+
+// Starts signing in to provider of agent's server on host, or answers the
+// sign-in already running for it.
+@extension("x-on", #{ machine: "host" })
+model ChatSignInMessage {
+  cmd: "chat_sign_in";
+  request_id: string;
+  host: string;
+  agent: string;
+  provider: string;
+}
+
+// Tells the sign-in flow how its terminal command ended (exited, true for a
+// zero exit), or cancels it, then answers once the sign-in has ended. With
+// neither, it only waits for the end, as for a browser that calls back.
+@extension("x-on", #{ machine: "host" })
+model ChatSignInAnswerMessage {
+  cmd: "chat_sign_in_answer";
+  request_id: string;
+  host: string;
+  agent: string;
+  provider: string;
+  flow: string;
+  exited?: boolean;
+  cancel?: boolean;
+}
+
+// Answers chat_sign_in with the sign-in as it starts, and
+// chat_sign_in_answer with it as it ended.
+model ChatSignInResultMessage {
+  event: "chat_sign_in_result";
+  request_id: string;
+  sign_in?: ChatSignIn;
+  success: boolean;
+  error?: string;
+}
+
+// Signs out of provider of agent's server on host.
+@extension("x-on", #{ machine: "host" })
+model ChatSignOutMessage {
+  cmd: "chat_sign_out";
+  request_id: string;
+  host: string;
+  agent: string;
+  provider: string;
+}
+
 model TranscriptActivityResult {
   available: boolean;
   modified_at?: string;

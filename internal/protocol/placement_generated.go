@@ -53,7 +53,11 @@ var Placements = map[string][]Placement{
 	"chat_approve":                   {Placement{LocatorSession, "session_id"}},
 	"chat_continue":                  {Placement{LocatorSession, "session_id"}},
 	"chat_model":                     {Placement{LocatorSession, "session_id"}},
+	"chat_providers":                 {Placement{LocatorMachine, "host"}},
 	"chat_rows":                      {Placement{LocatorSession, "session_id"}},
+	"chat_sign_in":                   {Placement{LocatorMachine, "host"}},
+	"chat_sign_in_answer":            {Placement{LocatorMachine, "host"}},
+	"chat_sign_out":                  {Placement{LocatorMachine, "host"}},
 	"chat_start":                     {Placement{LocatorMachine, "host"}},
 	"chat_stop":                      {Placement{LocatorSession, "session_id"}},
 	"chat_watch":                     {Placement{LocatorSession, "session_id"}},
@@ -565,6 +569,18 @@ func (m ChatModelMessage) Locate() string {
 	return string(m.SessionID)
 }
 
+func (ChatProvidersMessage) CommandName() string {
+	return "chat_providers"
+}
+
+func (m ChatProvidersMessage) Placement() Placement {
+	return Placement{LocatorMachine, "host"}
+}
+
+func (m ChatProvidersMessage) Locate() string {
+	return string(m.Host)
+}
+
 func (ChatRowsMessage) CommandName() string {
 	return "chat_rows"
 }
@@ -575,6 +591,42 @@ func (m ChatRowsMessage) Placement() Placement {
 
 func (m ChatRowsMessage) Locate() string {
 	return string(m.SessionID)
+}
+
+func (ChatSignInMessage) CommandName() string {
+	return "chat_sign_in"
+}
+
+func (m ChatSignInMessage) Placement() Placement {
+	return Placement{LocatorMachine, "host"}
+}
+
+func (m ChatSignInMessage) Locate() string {
+	return string(m.Host)
+}
+
+func (ChatSignInAnswerMessage) CommandName() string {
+	return "chat_sign_in_answer"
+}
+
+func (m ChatSignInAnswerMessage) Placement() Placement {
+	return Placement{LocatorMachine, "host"}
+}
+
+func (m ChatSignInAnswerMessage) Locate() string {
+	return string(m.Host)
+}
+
+func (ChatSignOutMessage) CommandName() string {
+	return "chat_sign_out"
+}
+
+func (m ChatSignOutMessage) Placement() Placement {
+	return Placement{LocatorMachine, "host"}
+}
+
+func (m ChatSignOutMessage) Locate() string {
+	return string(m.Host)
 }
 
 func (ChatStartMessage) CommandName() string {

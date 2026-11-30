@@ -112,6 +112,13 @@ binding says. attn's courier carries the watch (`internal/courier`,
   `unavailable`) and `ephemeral` (every driver except `agy`) `[30eaeca]`.
   Claude provider health/models are cached from one Claude start until
   `refresh: true` (~0.8–1.1 s) or Sigma sign-in `[9fbd582]`.
+- **Sign-in (`auth/*`):** Claude signs in only by `terminal`. `auth/start`
+  answers a waiting state whose interaction is
+  `{_tag: "terminal", command: [<claude executable>, "auth", "login"], env}`,
+  with `env` the provider's own from `SIGMA_HOME/config.toml`. The flow ends
+  only on `auth/respond` `terminal_exited`; success clears Claude's cached
+  health. `agy` lists no sign-in methods. `auth/watch` streams one `AuthState`
+  per item: each provider's last sign-in state, then every change `[ee11f13]`.
 - **Unlisted models:** a provider takes models `models/list` leaves out.
   Claude's list omits Claude Code's `default` alias, and
   `conversation/select_model {provider: "claude", model: "default"}` succeeds

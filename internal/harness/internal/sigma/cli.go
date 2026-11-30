@@ -50,7 +50,7 @@ func serverDeclaration() appserver.Declaration {
 		HomeEnv:                  "SIGMA_HOME",
 		DefaultHome:              ".sigma",
 		SocketName:               "sigma.sock",
-		Abilities:                []appserver.Ability{appserver.AbilityCompact, appserver.AbilityWatch, appserver.AbilitySteer, appserver.AbilityInterrupt, appserver.AbilityQuestionSafe, appserver.AbilityTimeline},
+		Abilities:                []appserver.Ability{appserver.AbilityCompact, appserver.AbilityWatch, appserver.AbilitySteer, appserver.AbilityInterrupt, appserver.AbilityQuestionSafe, appserver.AbilityTimeline, appserver.AbilityAccounts},
 		CallerConversationEnv:    "SIGMA_ROOT_CONVERSATION",
 		CallerConversationHeader: "Sigma-Root-Conversation",
 		OnClose:                  "interrupt",

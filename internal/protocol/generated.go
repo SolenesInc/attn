@@ -2445,6 +2445,80 @@ type ChatModelMessage struct {
 	SessionID SessionID `json:"session_id"`
 }
 
+type ChatProvider struct {
+	// Account corresponds to the JSON schema field "account".
+	Account *string `json:"account,omitempty,omitzero"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Kind corresponds to the JSON schema field "kind".
+	Kind string `json:"kind"`
+
+	// Message corresponds to the JSON schema field "message".
+	Message *string `json:"message,omitempty,omitzero"`
+
+	// SignIn corresponds to the JSON schema field "sign_in".
+	SignIn []string `json:"sign_in"`
+
+	// Status corresponds to the JSON schema field "status".
+	Status ChatProviderStatus `json:"status"`
+
+	// Version corresponds to the JSON schema field "version".
+	Version *string `json:"version,omitempty,omitzero"`
+}
+
+type ChatProviderStatus string
+
+const ChatProviderStatusReady ChatProviderStatus = "ready"
+const ChatProviderStatusSignedOut ChatProviderStatus = "signed_out"
+const ChatProviderStatusUnavailable ChatProviderStatus = "unavailable"
+
+type ChatProvidersMessage struct {
+	// Agent corresponds to the JSON schema field "agent".
+	Agent string `json:"agent"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Host corresponds to the JSON schema field "host".
+	Host string `json:"host"`
+
+	// Refresh corresponds to the JSON schema field "refresh".
+	Refresh *bool `json:"refresh,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
+type ChatProvidersResult struct {
+	// Providers corresponds to the JSON schema field "providers".
+	Providers []ChatProvider `json:"providers"`
+}
+
+type ChatProvidersResultMessage struct {
+	// Agent corresponds to the JSON schema field "agent".
+	Agent string `json:"agent"`
+
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Host corresponds to the JSON schema field "host".
+	Host string `json:"host"`
+
+	// Providers corresponds to the JSON schema field "providers".
+	Providers []ChatProvider `json:"providers,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Success corresponds to the JSON schema field "success".
+	Success bool `json:"success"`
+}
+
 type ChatResultMessage struct {
 	// Accepted corresponds to the JSON schema field "accepted".
 	Accepted *bool `json:"accepted,omitempty,omitzero"`
@@ -2508,6 +2582,119 @@ type ChatSendMessage struct {
 
 	// Text corresponds to the JSON schema field "text".
 	Text string `json:"text"`
+}
+
+type ChatSignIn struct {
+	// Code corresponds to the JSON schema field "code".
+	Code *string `json:"code,omitempty,omitzero"`
+
+	// Command corresponds to the JSON schema field "command".
+	Command []string `json:"command,omitempty,omitzero"`
+
+	// Env corresponds to the JSON schema field "env".
+	Env RecordString `json:"env,omitempty,omitzero"`
+
+	// Flow corresponds to the JSON schema field "flow".
+	Flow string `json:"flow"`
+
+	// Message corresponds to the JSON schema field "message".
+	Message *string `json:"message,omitempty,omitzero"`
+
+	// Phase corresponds to the JSON schema field "phase".
+	Phase ChatSignInPhase `json:"phase"`
+
+	// Provider corresponds to the JSON schema field "provider".
+	Provider string `json:"provider"`
+
+	// URL corresponds to the JSON schema field "url".
+	URL *string `json:"url,omitempty,omitzero"`
+}
+
+type ChatSignInAnswerMessage struct {
+	// Agent corresponds to the JSON schema field "agent".
+	Agent string `json:"agent"`
+
+	// Cancel corresponds to the JSON schema field "cancel".
+	Cancel *bool `json:"cancel,omitempty,omitzero"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Exited corresponds to the JSON schema field "exited".
+	Exited *bool `json:"exited,omitempty,omitzero"`
+
+	// Flow corresponds to the JSON schema field "flow".
+	Flow string `json:"flow"`
+
+	// Host corresponds to the JSON schema field "host".
+	Host string `json:"host"`
+
+	// Provider corresponds to the JSON schema field "provider".
+	Provider string `json:"provider"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
+type ChatSignInMessage struct {
+	// Agent corresponds to the JSON schema field "agent".
+	Agent string `json:"agent"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Host corresponds to the JSON schema field "host".
+	Host string `json:"host"`
+
+	// Provider corresponds to the JSON schema field "provider".
+	Provider string `json:"provider"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
+type ChatSignInPhase string
+
+const ChatSignInPhaseCancelled ChatSignInPhase = "cancelled"
+const ChatSignInPhaseFailed ChatSignInPhase = "failed"
+const ChatSignInPhaseSignedOut ChatSignInPhase = "signed_out"
+const ChatSignInPhaseStarting ChatSignInPhase = "starting"
+const ChatSignInPhaseSucceeded ChatSignInPhase = "succeeded"
+const ChatSignInPhaseVerifying ChatSignInPhase = "verifying"
+const ChatSignInPhaseWaiting ChatSignInPhase = "waiting"
+
+type ChatSignInResultMessage struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SignIn corresponds to the JSON schema field "sign_in".
+	SignIn *ChatSignIn `json:"sign_in,omitempty,omitzero"`
+
+	// Success corresponds to the JSON schema field "success".
+	Success bool `json:"success"`
+}
+
+type ChatSignOutMessage struct {
+	// Agent corresponds to the JSON schema field "agent".
+	Agent string `json:"agent"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Host corresponds to the JSON schema field "host".
+	Host string `json:"host"`
+
+	// Provider corresponds to the JSON schema field "provider".
+	Provider string `json:"provider"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
 }
 
 type ChatStartMessage struct {

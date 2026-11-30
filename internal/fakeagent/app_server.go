@@ -202,6 +202,8 @@ type ServerProvider struct {
 	Models    []ServerModel `json:"models"`
 	Status    string        `json:"status"`
 	Ephemeral *bool         `json:"ephemeral,omitempty"`
+	SignIn    []string      `json:"signIn,omitempty"`
+	Account   string        `json:"account,omitempty"`
 }
 
 func (p ServerProvider) ephemeralRefusal() string {
@@ -354,6 +356,8 @@ type appServer struct {
 	answers       int
 	providers     []ServerProvider
 	healthRead    map[string]string
+	auth          map[string]map[string]any
+	authWatchers  []authWatcher
 	ephemeral     map[ephemeralKey]*rpcPeer
 }
 
@@ -462,6 +466,7 @@ func (s *appServer) serveConn(c *appServerConn) {
 					s.mu.Lock()
 					s.unwatchLocked(c, &interrupted.RequestID)
 					s.unwatchTimelinesLocked(c, &interrupted.RequestID)
+					s.unwatchAuthLocked(c, &interrupted.RequestID)
 					s.mu.Unlock()
 				}
 			}
@@ -472,7 +477,7 @@ func (s *appServer) serveConn(c *appServerConn) {
 			continue
 		}
 		result, failure := s.handle(c, *f.ID, f.Method, f.Params)
-		if failure == replyLost || ((f.Method == "status/watch" || f.Method == "conversation/watch" || f.Method == "timeline/watch") && failure == "") {
+		if failure == replyLost || ((f.Method == "status/watch" || f.Method == "conversation/watch" || f.Method == "timeline/watch" || f.Method == "auth/watch") && failure == "") {
 			continue
 		}
 		c.reply(*f.ID, result, failure)
@@ -488,6 +493,7 @@ func (s *appServer) serveConn(c *appServerConn) {
 	}
 	s.unwatchLocked(c, nil)
 	s.unwatchTimelinesLocked(c, nil)
+	s.unwatchAuthLocked(c, nil)
 	s.mu.Unlock()
 	s.idleSoon()
 }
@@ -535,6 +541,9 @@ func (s *appServer) handle(c *appServerConn, id uint64, method string, raw json.
 		} `json:"selection"`
 	}
 	_ = json.Unmarshal(raw, &p)
+	if result, failure, handled := s.handleAuth(c, id, method, raw); handled {
+		return result, failure
+	}
 	if p.Steer != nil && !s.flavor.steers {
 		return nil, "InvalidParams: conversation/submit takes no steer"
 	}
@@ -578,11 +587,7 @@ func (s *appServer) handle(c *appServerConn, id uint64, method string, raw json.
 		}
 		snapshots := []map[string]any{}
 		for _, p := range s.providers {
-			snapshot := map[string]any{"id": p.ID, "driver": p.ID, "signIn": []string{}, "health": map[string]any{"status": s.healthRead[p.ID], "checkedAt": 0}}
-			if p.Ephemeral != nil {
-				snapshot["ephemeral"] = *p.Ephemeral
-			}
-			snapshots = append(snapshots, snapshot)
+			snapshots = append(snapshots, s.snapshotLocked(p))
 		}
 		return snapshots, ""
 	case "targets/list":

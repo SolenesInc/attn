@@ -1353,6 +1353,18 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) {
 		d.answerChat(client, answer.SessionID, answer.RequestID, *answer)
 	case protocol.CmdChatModel:
 		d.handleChatModel(client, msg.(*protocol.ChatModelMessage))
+	case protocol.CmdChatProviders:
+		m := *msg.(*protocol.ChatProvidersMessage)
+		d.handleChatProviders(client, m, m.RequestID, m.Host, m.Agent)
+	case protocol.CmdChatSignOut:
+		m := *msg.(*protocol.ChatSignOutMessage)
+		d.handleChatProviders(client, m, m.RequestID, m.Host, m.Agent)
+	case protocol.CmdChatSignIn:
+		m := *msg.(*protocol.ChatSignInMessage)
+		d.handleChatSignIn(client, m, m.RequestID)
+	case protocol.CmdChatSignInAnswer:
+		m := *msg.(*protocol.ChatSignInAnswerMessage)
+		d.handleChatSignIn(client, m, m.RequestID)
 	case protocol.CmdDetachSession:
 		detach := msg.(*protocol.DetachSessionMessage)
 		d.inTerminalOrder(client, detach.ID, func() { d.handleDetachSessionWS(client, detach) })

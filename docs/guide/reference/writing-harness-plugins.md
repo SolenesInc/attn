@@ -329,6 +329,7 @@ ignored.
 | `interrupt` | `conversation/interrupt` that stops the run in flight at once, then a `conversation/submit` that starts the next run | passes on another agent's `attn agent msg --interrupt`: it interrupts the run, submits the message without `steer`, then submits again the inputs the interrupt withdrew. Without it, Attn holds the message until the run ends |
 | `question_safe` | input while a call waits on an approval or a question | delivers input during that wait instead of holding it until the wait ends. Another agent's interrupt still waits for the wait to end |
 | `timeline` | `timeline/watch`, `timeline/rows`, `conversation/continue`, `approval/resolve` and `conversation/select_model`, as the timeline binding below describes | lets a protocol client follow a session's chat with `chat_watch`, read older rows with `chat_rows`, and continue the chat, answer its approvals and switch its model |
+| `accounts` | `providers/list`, `auth/start`, `auth/respond`, `auth/cancel`, `auth/logout` and `auth/watch`, as Sigma's protocol defines them | lets a protocol client list the server's providers on a machine with `chat_providers`, sign in to one with `chat_sign_in` and `chat_sign_in_answer`, and sign out with `chat_sign_out` |
 
 The executable, optional executable override, home variable and default home
 resolve in the daemon's machine and login environment. `socketName` is a filename inside that home. `callerConversationEnv` names the

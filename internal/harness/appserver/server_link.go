@@ -2,6 +2,7 @@ package appserver
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -172,6 +173,19 @@ func (l *Link) Call(ctx context.Context, method string, params, answer any) erro
 	}
 	defer release()
 	return c.Call(ctx, method, params, answer)
+}
+
+func (l *Link) stream(ctx context.Context, method string, params any, each func(json.RawMessage)) error {
+	p, err := l.connection()
+	if err != nil {
+		return err
+	}
+	c, release, err := p.borrow(ctx, l, true)
+	if err != nil {
+		return err
+	}
+	defer release()
+	return c.Stream(ctx, method, params, each)
 }
 
 func (l *Link) models(ctx context.Context, refresh bool) ([]protocol.HarnessModel, error) {
