@@ -1,0 +1,3 @@
+Restored `mobile/core`'s platform-free TypeScript boundary by moving browser DOM/WebGL2/Vite terminal modules into `mobile/app/web/terminal/`, removing the unused `Blob` wrapper and duplicate base64 decoder from `mobile/core/src/asks/images.ts`, moving phone key secret generation and push-token signing into `mobile/core`, and dropping `DOM`/`DOM.Iterable`/`vite/client` from `mobile/core/tsconfig.json`.
+
+Added wait/seed parity on the phone app: tapping open or ended wait rows opens `SeedScreen` (returning to `‹ Queue`), `SeedScreen` renders `seed.wait` with controls, `resume_blocked` supersedes `at_risk` with computer guidance when blocked, `HomeGatewayAsk.{files,commands,runs_at}` document their additive api 10 availability, and `AskScreen` uses `homeAskMentionsApi`.
