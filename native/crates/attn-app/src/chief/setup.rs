@@ -30,6 +30,7 @@ pub(crate) struct Draft {
     /// Whether the focus has been inside the setup: from then on, the focus leaving it closes
     /// it.
     held: bool,
+    holder: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -279,13 +280,26 @@ impl Form {
         !self.checking && !self.no_harness
     }
 
+    fn radios_shown(&self, group: Group) -> bool {
+        self.shows_route() && !self.busy && (group != Group::Model || self.model_error.is_none())
+    }
+
+    fn offers_recheck(&self) -> bool {
+        !self.checking && (!self.shows_route() || self.model_error.is_some())
+    }
+
+    fn still_shows(&self, key: &str) -> bool {
+        match radio_group(key) {
+            Some(g) => self.radios_shown(g) && self.group(g).iter().any(|c| c.key == key),
+            None if key == RECHECK => self.offers_recheck(),
+            None => true,
+        }
+    }
+
     /// Where the setup puts the focus it owes: the checked radio of `group` while that group is
     /// drawn and enabled, else the primary action, else the link that checks again.
     fn focus_target(&self, group: Option<Group>) -> Option<String> {
-        let drawn = |g: &Group| {
-            self.shows_route() && !self.busy && (*g != Group::Model || self.model_error.is_none())
-        };
-        let radio = group.filter(drawn).and_then(|g| {
+        let radio = group.filter(|g| self.radios_shown(*g)).and_then(|g| {
             self.group(g)
                 .iter()
                 .find(|c| c.checked)
@@ -294,7 +308,7 @@ impl Form {
         radio.or_else(|| {
             if self.shows_route() && self.can_save {
                 Some(PRIMARY.to_owned())
-            } else if !self.shows_route() && !self.checking || self.model_error.is_some() {
+            } else if self.offers_recheck() {
                 Some(RECHECK.to_owned())
             } else {
                 None
@@ -344,6 +358,7 @@ pub(super) fn poll(state: &mut State, tx: &mut Tx) -> bool {
             wants_focus: true,
             last_radio: None,
             held: false,
+            holder: None,
         });
         changed = true;
     }
@@ -376,22 +391,28 @@ fn radio_group(key: &str) -> Option<Group> {
 }
 
 /// Gives the setup the focus it owes on opening, gives a radio the user had focused back once
-/// its group is drawn again, and takes the focus back when it falls to nothing, as when the
-/// control holding it goes: each frame until the focus lands, since the setup draws after it
+/// its group is drawn again, and takes the focus back when it falls to nothing or the control
+/// holding it goes, wherever Rune handed it on: each frame until the focus lands, since the setup draws after it
 /// asks. While no control can take it yet the setup itself holds it, and that settles nothing.
 /// The focus moving anywhere else settles both, and moving out of the setup once it held the
 /// focus closes the setup.
 fn follow_focus(state: &mut State, form: &Form, created: bool, tx: &mut Tx) -> bool {
-    let focused = tx.focused().map(str::to_owned);
     let anchor = super::row_key(state).unwrap_or_default();
     let within = |f: &str, root: &str| f == root || f.starts_with(&format!("{root}."));
+    let Some(draft) = state.window.chief.draft.as_mut() else {
+        return false;
+    };
+    let focused = tx.focused().map(str::to_owned);
+    let holder_went = draft
+        .holder
+        .as_deref()
+        .is_some_and(|h| focused.as_deref() != Some(h) && !form.still_shows(h));
+    let focused = focused.filter(|_| !holder_went);
+    draft.holder = focused.clone().filter(|f| within(f, POP));
     let inside = focused.as_deref().is_some_and(|f| within(f, POP));
     let unsettled = focused
         .as_deref()
         .is_none_or(|f| f == POP || within(f, &anchor));
-    let Some(draft) = state.window.chief.draft.as_mut() else {
-        return false;
-    };
     if draft.held && !inside && !unsettled {
         super::dismiss(state, false, tx);
         return true;
