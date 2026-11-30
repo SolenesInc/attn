@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "fix-with-an-agent wire test expects 'this Mac' on Linux",
+  "at": "2026-11-30T00:55:01.120Z",
+  "severity": "p1",
+  "source": "agent",
+  "location": {
+    "path": "native/crates/attn-app/tests/wire/settings/machines.rs",
+    "line": 2423
+  },
+  "culprit": "ab32a57516313f10af6ea1965ec3bd6e401a29e0"
+}
