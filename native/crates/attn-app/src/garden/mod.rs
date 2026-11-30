@@ -1522,7 +1522,10 @@ pub(crate) fn field_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 at.saturating_sub(1)
             };
             state.window.garden.walked = (answers.question, next);
-            tx.scroll_row_into_view_in(view::RESULTS, view::row_key(&answers.ids[next]));
+            tx.scroll_row_into_view_in(
+                BODY,
+                format!("{}/{}", view::RESULTS, view::row_key(&answers.ids[next])),
+            );
             if ev.key == Key::Down && next + 5 >= answers.ids.len() {
                 load_more_search(state, tx);
             }
