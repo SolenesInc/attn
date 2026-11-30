@@ -539,7 +539,7 @@ func TestAMarkdownFileAnAppServerAgentEditsThroughAFileURLIsARecentFileAtItsPath
 		writeMarkdownFile(t, notes)
 		promptUntilWorking(app, session, view, server, "write my notes")
 		server.ToolCall(view.ConversationID, writeMarkdownCall((&url.URL{Scheme: "file", Path: notes}).String()))
-		awaitServerFeed(w, app, session, view.ConversationID, server, 100)
+		awaitServerFeed(app, session, view.ConversationID, server, 100)
 		if got := paths(recentFiles(app, 0)); !slices.Equal(got, []string{notes}) {
 			t.Fatalf("recent files = %q, want the notes the agent wrote at %s", got, notes)
 		}
@@ -556,7 +556,7 @@ func TestAMarkdownFileAnAppServerAgentEditsIsARecentFile(t *testing.T) {
 		promptUntilWorking(app, session, view, server, "write the plan")
 		server.ToolCall(view.ConversationID, writeMarkdownCall("docs/plan.md"))
 		server.ToolCall(view.ConversationID, writeMarkdownCall("main.go"))
-		awaitServerFeed(w, app, session, view.ConversationID, server, 100)
+		awaitServerFeed(app, session, view.ConversationID, server, 100)
 		files := recentFiles(app, 0)
 		if got := paths(files); !slices.Equal(got, []string{plan}) || files[0].Source != "edited" || string(protocol.Deref(files[0].SessionID)) != session {
 			t.Fatalf("recent files = %+v, want the plan the agent wrote, edited by %s", files, session)

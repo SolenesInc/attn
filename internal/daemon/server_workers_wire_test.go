@@ -234,7 +234,6 @@ func TestClosedAppServerWorkerStaysClosedWhileIdleAndReopensWhenItRunsAgain(t *t
 		testworld.AwaitSession(app, workerID, func(s protocol.Session) bool {
 			return s.State == protocol.SessionStateWorking && !protocol.Deref(s.Hidden)
 		})
-		w.endCostWindow()
 		awaitUsageTokens(app, workerID, 200)
 		workerTile := w.Launched(workerID)
 		server.Reply("reopen-worker", "Done. <!-- attn:state=idle -->")

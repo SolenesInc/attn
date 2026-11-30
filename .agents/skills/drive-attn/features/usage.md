@@ -34,7 +34,7 @@ the session compacts at a token budget they choose.
 
 ### Triggers
 
-- As a harness writes its transcript, attn adds each new turn's usage to the session, native subagents included. The first change after a quiet spell reaches the badge at once; while the agent keeps working, the badge catches up at most once every 30 s (`SessionCostFactWindow`). When a price setting changes, attn prices the usage again and the badge shows it at once (`internal/daemon/session_cost.go`).
+- As a harness writes its transcript, attn adds each new turn's usage to the session, native subagents included. The first change after a quiet spell reaches the badge at once; while the agent keeps working, the badge catches up at most once every 30 s (`sessionmonitor.CostFactWindow`). When a price setting changes, attn prices the usage again and the badge shows it at once (`internal/daemon/session_cost.go`).
 - When a session's cap is set or cleared, the daemon relaunches the session's agent with the new compaction window (`internal/daemon/session_context_cap.go`).
 
 ## Driving it

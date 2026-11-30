@@ -129,6 +129,7 @@ func (w *world) start() {
 	if !w.bubbled && w.clock == nil {
 		w.clock = stepclock.New()
 		w.OnTranscriptWrite(w.readTranscripts)
+		testworld.EndEachSessionCostWindow(w.T, w.clock)
 	}
 	if w.pauses != nil {
 		w.pauses.Reopen()

@@ -208,6 +208,16 @@ func (h *Hub) command(ctx context.Context, command, answer string, asked func(*p
 	return nil
 }
 
+// FireEach fires each timer named name as soon as any process arms it, until ctx ends. Like Fire, it is for a timer whose
+// moment is no promise, and it neither waits for nor moves the AwaitTimer mark.
+func (h *Hub) FireEach(ctx context.Context, name Name) {
+	for h.pending.awaitArmed(ctx, &h.mu, name) {
+		if h.Fire(ctx, name) != nil {
+			return
+		}
+	}
+}
+
 // AwaitTimer waits until any process has a timer named name pending, armed or reset after the last Advance or AwaitTimer.
 // When ctx ends first it returns false with the timers pending then, as "name duration".
 func (h *Hub) AwaitTimer(ctx context.Context, name Name) ([]string, bool) {

@@ -25,6 +25,23 @@ func listenForClock(t testing.TB, dir string) *stepclock.Hub {
 	return hub
 }
 
+// EndEachSessionCostWindow ends each session cost window as soon as the daemon opens it, until the test ends. A stepped
+// clock never lets the window pass on its own, and only the throttle's own tests wait on it.
+func EndEachSessionCostWindow(t testing.TB, clock interface {
+	FireEach(context.Context, stepclock.Name)
+}) {
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		clock.FireEach(ctx, sessionmonitor.CostFactTimer)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+	})
+}
+
 // Advance moves the stepped clock of the daemon and every process it started.
 func (s *Stack) Advance(d time.Duration) {
 	s.T.Helper()

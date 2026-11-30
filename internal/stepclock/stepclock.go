@@ -240,6 +240,14 @@ func (c *Clock) fireLocked(due func(*timer) bool) {
 	running.Wait()
 }
 
+// FireEach fires each timer named name as soon as it is armed, until ctx ends. Like Fire, it is for a timer whose moment is
+// no promise, and it neither waits for nor moves the AwaitTimer mark.
+func (c *Clock) FireEach(ctx context.Context, name Name) {
+	for c.pending.awaitArmed(ctx, &c.mu, name) {
+		c.Fire(name)
+	}
+}
+
 // AwaitTimer waits until a timer named name, armed or reset after the last Advance or AwaitTimer, is pending.
 // When ctx ends first it returns false with the timers pending then, as "name duration".
 func (c *Clock) AwaitTimer(ctx context.Context, name Name) ([]string, bool) {
@@ -310,6 +318,25 @@ func (p *pending[K]) await(ctx context.Context, mu *sync.Mutex, name Name) ([]st
 		case <-ctx.Done():
 			slices.Sort(seen)
 			return seen, false
+		}
+	}
+}
+
+func (p *pending[K]) awaitArmed(ctx context.Context, mu *sync.Mutex, name Name) bool {
+	for {
+		mu.Lock()
+		for _, t := range p.timers {
+			if t.name == name {
+				mu.Unlock()
+				return true
+			}
+		}
+		changed := p.changed
+		mu.Unlock()
+		select {
+		case <-changed:
+		case <-ctx.Done():
+			return false
 		}
 	}
 }

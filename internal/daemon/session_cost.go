@@ -3,19 +3,11 @@ package daemon
 import (
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sessioncost"
-	"github.com/victorarias/attn/internal/stepclock"
+	"github.com/victorarias/attn/internal/sessionmonitor"
 )
-
-// SessionCostFactWindow spaces one session's session.cost.changed facts. A working agent's usage grows about every
-// 8 s (p50 on the production bus, 2026-11-01); replaying that bus's 24 h to 2026-11-29 through a 30 s window cut its
-// cost facts from 19,976 to 7,320 and its busiest hour from 2,493 to 949.
-const SessionCostFactWindow = 30 * time.Second
-
-const SessionCostFactTimer stepclock.Name = "session-cost-fact"
 
 type sessionCostWindows struct {
 	mu   sync.Mutex
@@ -42,7 +34,7 @@ func (d *Daemon) publishSessionCostChanged(session protocol.SessionID) {
 
 func (d *Daemon) publishCostAndOpenWindow(session protocol.SessionID) {
 	d.publishFact(FactSessionCostChanged, string(session), nil)
-	d.clock.AfterFunc(SessionCostFactTimer, SessionCostFactWindow, func() {
+	d.clock.AfterFunc(sessionmonitor.CostFactTimer, sessionmonitor.CostFactWindow, func() {
 		d.life.Go("sessionCostWindowEnd", func() { d.endSessionCostWindow(session) })
 	})
 }

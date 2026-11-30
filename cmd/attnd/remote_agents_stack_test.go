@@ -14,7 +14,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/victorarias/attn/internal/bridge"
-	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
@@ -996,7 +995,6 @@ func TestOutpostConversationHistorySurvivesConversationMovesWhileDisconnected(t 
 			stopRetries = home.FireTimers(bridge.RetryTimer)
 			outpostReachSince(app, connectionMark, "outpost", protocol.OutpostReachReachable)
 			stopRetries()
-			stopCostWindows := home.FireTimers(daemon.SessionCostFactTimer)
 			var next *protocol.Session
 			if scenario == "resume-closed" {
 				next = testworld.AwaitSince(app, mark, protocol.EventSessionRegistered, func(e protocol.WebSocketEvent) bool { return e.Session != nil && string(e.Session.ID) == first }).Session
@@ -1027,7 +1025,6 @@ func TestOutpostConversationHistorySurvivesConversationMovesWhileDisconnected(t 
 			ready := testworld.AwaitSessionSince(app, mark, string(next.ID), func(s protocol.Session) bool {
 				return protocol.Deref(s.TurnOwed) && s.Usage != nil && s.Usage.TotalTokens == want
 			})
-			stopCostWindows()
 			closed := testworld.AwaitSince(app, mark, protocol.EventSessionClosed, func(e protocol.WebSocketEvent) bool {
 				return e.SessionLedgerEntry != nil && string(e.SessionLedgerEntry.ID) == current
 			}).SessionLedgerEntry
@@ -1109,7 +1106,6 @@ func TestAResumedOutpostConversationSurvivesRecoveryBeforeItsCopyArrives(t *test
 	applied.Await()
 	applied.Release()
 	outcome.Release()
-	home.FirePending(daemon.SessionCostFactTimer)
 	ready := testworld.AwaitSessionSince(app, mark, first, func(s protocol.Session) bool {
 		return protocol.Deref(s.TurnOwed) && s.Usage != nil && s.Usage.TotalTokens == 4*len(reply)
 	})

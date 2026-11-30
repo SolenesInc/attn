@@ -428,7 +428,6 @@ func TestACodexSessionsFactsNameItsRootRolloutsModelOverASubagents(t *testing.T)
 	research := strings.Repeat("The refund flow reads the ledger. ", 10)
 	codex.Subagent(research)
 	tokens += 2 * len(research)
-	w.endCostWindow()
 	awaitUsageTokens(app, session, tokens)
 	if model, _ := ventModelsOf(t, w.Client(), session); model != "gpt-6.1-sol" {
 		t.Errorf("a vent carries model %q, want the root rollout's gpt-6.1-sol", model)
