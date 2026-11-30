@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.13.0",
+  "base": "fcf78c0a906674476ae450a21a7dba9fadc1ed3b",
+  "head": "ddb144a2699a6b3b023b73e71499d8598ab840ed",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 17.137,
+    "ranOn": "ddb144a2699a6b3b023b73e71499d8598ab840ed"
+  },
+  "noMediaReason": "logic change covered by scene tests; no real notification tap on this host (no FCM config, emulator stopped)",
+  "recordings": []
+}

@@ -1,0 +1,1 @@
+Tapping a notification for a waiting agent in the Effect UI phone app now opens that agent's session, as `mobile/` does, instead of only bringing the queue forward. When the tap launches the app, the session shows as connecting until its home lists it.
