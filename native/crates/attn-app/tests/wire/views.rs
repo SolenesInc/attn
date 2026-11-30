@@ -495,17 +495,9 @@ fn the_overview_shows_a_view_tile_by_its_card() {
     let mut world = start();
     show(&mut world, every_static_part());
     press_action(&mut world, &Action::DesktopOverview);
-    let screen = world.screen();
-    assert!(
-        screen
-            .find(Target::key("overview.miniature.m.card"))
-            .is_some()
-    );
-    assert!(
-        screen
-            .find(Target::key("overview.miniature.m.picture"))
-            .is_none()
-    );
+    let runtime = world.runtime();
+    assert!(runtime.presented("overview.miniature.m.card").is_some());
+    assert!(runtime.presented("overview.miniature.m.picture").is_none());
 }
 
 #[test]

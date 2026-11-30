@@ -507,9 +507,11 @@ fn the_waiting_peeks_columns_keep_clear_of_each_other_in_the_smallest_window_at_
             "{scale}"
         );
         let shown = |row: &str, part: &str| {
-            let [kx, ky, kw, kh] = screen
-                .bounds(Target::key(format!("{row}.keys")))
-                .unwrap_or_else(|| panic!("{scale}: {row} has keys"));
+            let [kx, ky, kw, kh] = world
+                .runtime()
+                .presented(&format!("{row}.keys"))
+                .unwrap_or_else(|| panic!("{scale}: {row} has keys"))
+                .0;
             let [x, y, w, h] = screen
                 .bounds(Target::key(format!("{row}.{part}")))
                 .unwrap_or_else(|| panic!("{scale}: {row} has its {part} key"));

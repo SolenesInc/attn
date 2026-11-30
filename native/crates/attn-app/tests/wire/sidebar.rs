@@ -451,16 +451,16 @@ fn dragging_a_desktop_shows_where_it_lands_and_the_release_places_it_between_its
     });
     assert!(
         world
-            .screen()
-            .find(Target::key("sidebar.desktop.d3.seam"))
+            .runtime()
+            .presented("sidebar.desktop.d3.seam")
             .is_none(),
         "inside the threshold it is still a press"
     );
     world.gesture(|app| app.runtime.pointer_move(x, below[1] - rect[1] + y - 8.0));
     assert!(
         world
-            .screen()
-            .find(Target::key("sidebar.desktop.d3.seam"))
+            .runtime()
+            .presented("sidebar.desktop.d3.seam")
             .is_some()
     );
     world.gesture(|app| app.runtime.pointer_up(x, below[1] - rect[1] + y - 8.0));
@@ -478,8 +478,8 @@ fn dragging_a_desktop_shows_where_it_lands_and_the_release_places_it_between_its
     );
     assert!(
         world
-            .screen()
-            .find(Target::key("sidebar.desktop.d3.seam"))
+            .runtime()
+            .presented("sidebar.desktop.d3.seam")
             .is_none()
     );
     let (last, _) = world
@@ -685,9 +685,10 @@ fn an_agent_row_leads_with_its_harness_logo_until_the_user_turns_logos_off() {
     assert_eq!(lead(&world), ("Claude Code · working".into(), 16.0, 16.0));
     let name_x = |world: &World| {
         world
-            .screen()
-            .bounds(Target::key("sidebar.session.s1.name"))
-            .unwrap()[0]
+            .runtime()
+            .presented("sidebar.session.s1.name")
+            .unwrap()
+            .0[0]
     };
     let with_logo = name_x(&world);
 
@@ -999,7 +1000,11 @@ fn a_run_row_with_a_long_name_and_definition_keeps_room_for_the_name_and_shows_i
     let screen = world.screen();
     let bounds = |key: &str| screen.bounds(Target::key(key)).expect(key);
     let [row_x, _, row_w, _] = bounds("sidebar.session.run-a");
-    let [name_x, _, name_w, _] = bounds("sidebar.session.run-a.name");
+    let [name_x, _, name_w, _] = world
+        .runtime()
+        .presented("sidebar.session.run-a.name")
+        .unwrap()
+        .0;
     let [number_x, _, number_w, _] = bounds("sidebar.session.run-a.run.number");
     assert!(
         name_w >= 4.0 * 13.0,
@@ -1486,7 +1491,7 @@ fn an_agent_row_ends_its_marks_at_its_right_edge_and_omits_desktop_priority_and_
         )],
     )));
     let screen = world.screen();
-    let bounds = |key: &str| screen.bounds(Target::key(key)).expect(key);
+    let bounds = |key: &str| world.runtime().presented(key).expect(key).0;
     let [row_x, _, row_w, _] = bounds("sidebar.session.a");
     let [chain_x, _, chain_w, _] = bounds("sidebar.session.a.chain");
     let [pr_x, _, pr_w, _] = bounds("sidebar.session.a.pr");
@@ -1522,10 +1527,8 @@ fn an_agent_row_ends_its_marks_at_its_right_edge_and_omits_desktop_priority_and_
         "desktop flow shows only the state mark and pull request badge, omitting priority and delegation pills"
     );
     assert_eq!(
-        screen
-            .find(Target::key("sidebar.session.a.name"))
-            .and_then(|n| n.name),
-        Some("Rework the ledger's sweep across every profile".into()),
+        screen.get(Target::key("sidebar.session.a")).name,
+        Some("Open Rework the ledger's sweep across every profile".into()),
     );
 
     let mut world = world;
@@ -2763,8 +2766,8 @@ fn dragging_a_stacked_desktop_keeps_folded_desktops_in_the_saved_order() {
     });
     assert!(
         world
-            .screen()
-            .find(Target::key("sidebar.session.side-d.seam"))
+            .runtime()
+            .presented("sidebar.session.side-d.seam")
             .is_some(),
         "bottom seam attaches to the last stacked desktop's row, not the trailing empty pill"
     );

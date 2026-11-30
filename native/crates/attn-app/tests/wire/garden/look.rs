@@ -14,9 +14,10 @@ fn pressed(world: &World, key: &str) -> bool {
 
 fn bounds(world: &World, key: &str) -> [f32; 4] {
     world
-        .screen()
-        .bounds(Target::key(key))
+        .runtime()
+        .presented(key)
         .unwrap_or_else(|| panic!("{key} is on screen"))
+        .0
 }
 
 #[test]
