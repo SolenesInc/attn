@@ -561,11 +561,7 @@ func (d *Daemon) joinHome(ctx context.Context, destination, name string) (protoc
 	if err != nil && d.enrollmentStatus().Dial != destination {
 		d.stopHomeDial(dial)
 	}
-	state := d.homeDialState()
-	if err == nil {
-		state.State = "bridged"
-	}
-	return state, err
+	return d.homeDialState(), err
 }
 
 // pointHomeDialAt points an enrolled machine's dial at destination, which must reach the same home, as it does once the
@@ -586,9 +582,7 @@ func (d *Daemon) pointHomeDialAt(ctx context.Context, status enrollment.Status, 
 		}
 		return d.homeDialState(), protocol.Refuse(protocol.RefusalWrongState, "this machine is enrolled to home %s and %s did not take it: %v; to join another home, run {attn enrollment leave} first", status.HomeID, destination, err)
 	}
-	state := d.homeDialState()
-	state.State = "bridged"
-	return state, nil
+	return d.homeDialState(), nil
 }
 
 func (d *Daemon) homeDialState() protocol.HomeDial {

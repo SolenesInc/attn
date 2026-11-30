@@ -98,6 +98,7 @@ go ./cmd/attnd TestARingTheModReturnsAfterTheHomeDaemonRestartsIsUnread
 go ./cmd/attnd TestARingIsNotTypedWhenTheDaemonDiesBeforeRecordingWhatTheModHolds
 go ./cmd/attnd TestMailArrivingWhileAnOutpostModRedialsAfterARestartWaitsForTheMod
 go ./cmd/attnd TestAClaudeWhoseModNeverComesBackAfterARestartIsTypedInto
+go ./cmd/attnd TestAReverseOutpostDialsItsHomeAndRedialsAfterEitherRestarts
 go ./cmd/attnd TestARingCaughtWhileTheModDropsAfterARestartIsTypedInto
 go ./cmd/attnd TestAnOutpostLostDuringTheResumesDirectoryCheckResumesTheTenderWhenItReturns
 go ./internal/daemon TestTheDaemonAnswersWhileTheLoginShellRuns

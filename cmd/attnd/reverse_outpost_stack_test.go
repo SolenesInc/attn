@@ -10,6 +10,7 @@ import (
 
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/procwait"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -121,13 +122,15 @@ func pidOf(t *testing.T, path string) string {
 }
 
 func TestAReverseOutpostDialsItsHomeAndRedialsAfterEitherRestarts(t *testing.T) {
-	w := newReverseWorld(t, testworld.WithAgents(fakeagent.Claude))
+	var redialed <-chan struct{}
+	w := newReverseWorldWith(t, func(w *reverseWorld) { redialed = w.laptop.PassesOf(pausepoint.HomeBridged) }, testworld.WithAgents(fakeagent.Claude))
 	box := testworld.NewStack(t)
 	box.Vars = append(box.Vars, "SHELL=/bin/bash")
 	box.Start()
 	w.ssh.Route("box", box)
 
 	row := w.join()
+	<-redialed
 	if row.DaemonID == nil || row.HostKeyFingerprint == nil {
 		t.Fatalf("the joined machine's row is not pinned: %+v", row)
 	}
@@ -239,6 +242,7 @@ func TestAReverseOutpostDialsItsHomeAndRedialsAfterEitherRestarts(t *testing.T) 
 	stopRetries := w.laptop.FireTimers(bridge.RetryTimer)
 	outpostStateSince(w.app, w.name, protocol.OutpostStateConnected, mark)
 	stopRetries()
+	<-redialed
 	requireLines(t, "status after the home restarted", w.status(), "dial:       home (bridged)")
 	w.app.TypeLine(shell, "echo $$ > "+pidPath+"; echo after-home-$((3+3))")
 	w.app.AwaitScreen(shell, "after-home-6")

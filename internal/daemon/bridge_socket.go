@@ -207,6 +207,7 @@ func (d *Daemon) acceptOutpostBridge(run *outpostListener, conn *bridge.Conn) {
 	previous := run.conn
 	run.conn = conn
 	r.mu.Unlock()
+	d.updateOutpostListenerState(run, conn, "bridged", nil)
 	if previous != nil {
 		_ = previous.Close()
 	}
