@@ -162,6 +162,7 @@ type Daemon struct {
 	analyticsOnSince        atomic.Pointer[time.Time]
 	appIdentity             atomic.Pointer[appIdentity]
 	lastPresentAt           time.Time
+	lastUsedAt              time.Time
 	presenceMu              sync.RWMutex
 	crewLifecycleState      *crewLifecycleMemo
 	crewMemoOnce            sync.Once

@@ -38,6 +38,7 @@ type phonesRuntime struct {
 	link        *cloudlink.Link
 	stop        context.CancelFunc
 	done        chan struct{}
+	pushes      *phonePushes
 	whyUnlinked string
 }
 
@@ -75,21 +76,22 @@ func (d *Daemon) startCloudLink() {
 	link := cloudlink.New(cloudlink.Config{CloudURL: cloudURL(), HomeName: homeDisplayName(), Identity: identity, Home: phoneHome{d}, PairingLifetime: pairingLifetime()})
 	ctx, cancel := context.WithCancel(d.life.Context())
 	done := make(chan struct{})
+	pushes := newPhonePushes(d, link)
 	if !d.life.Go("cloudLink", func() {
 		defer close(done)
-		link.Run(ctx)
+		runJoined(func() { link.Run(ctx) }, func() { pushes.run(ctx) })
 	}) {
 		cancel()
 		return
 	}
-	d.phones.link, d.phones.stop, d.phones.done = link, cancel, done
-	d.registerPhonePush()
+	d.phones.link, d.phones.stop, d.phones.done, d.phones.pushes = link, cancel, done, pushes
+	d.registerPhonePush(pushes)
 }
 
 func (d *Daemon) stopCloudLink(whyUnlinked string) {
 	d.phones.mu.Lock()
 	stop, done := d.phones.stop, d.phones.done
-	d.phones.link, d.phones.stop, d.phones.done = nil, nil, nil
+	d.phones.link, d.phones.stop, d.phones.done, d.phones.pushes = nil, nil, nil, nil
 	d.phones.whyUnlinked = whyUnlinked
 	d.phones.mu.Unlock()
 	if stop == nil {

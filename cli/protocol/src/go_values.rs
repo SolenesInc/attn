@@ -138,6 +138,7 @@ pub const SETTINGS: &[Setting] = &[
     Setting { key: "capture.shortcut", machine: true, secret: false, default_on: false },
     Setting { key: "queue_show_hidden_sessions", machine: false, secret: false, default_on: true },
     Setting { key: "queue_quiet_notifications", machine: false, secret: false, default_on: true },
+    Setting { key: "phone_hold_while_active", machine: false, secret: false, default_on: true },
     Setting { key: "analytics.sharing_enabled", machine: false, secret: false, default_on: false },
     Setting { key: "analytics.share_vents", machine: false, secret: false, default_on: false },
     Setting { key: "analytics.tool_vents", machine: false, secret: false, default_on: false },

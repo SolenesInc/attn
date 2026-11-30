@@ -6,6 +6,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -13,14 +15,17 @@ import (
 	"github.com/victorarias/attn/internal/bus"
 	"github.com/victorarias/attn/internal/cloudlink"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/statemarker"
 	"github.com/victorarias/attn/internal/stepclock"
+	"github.com/victorarias/attn/internal/store"
 )
 
 const (
 	phonePushConsumer = "phone_push"
 
 	PhonePushLinkWaitTimer stepclock.Name = "phone-push-link-wait"
+	PhonePushReleaseTimer  stepclock.Name = "phone-push-release"
 )
 
 // phonePushFreshFor drops a push for a wait or ask that began longer ago, so a daemon restart or a consumer that
@@ -61,21 +66,53 @@ type phonePushNote struct {
 }
 
 type phonePushes struct {
+	d               *Daemon
+	link            *cloudlink.Link
+	startedAt       time.Time
+	events          chan phonePushEvent
+	holdChanged     chan struct{}
 	pushedEpisode   map[protocol.SessionID]string
 	pushedAgentTurn map[protocol.SessionID]string
 }
 
+type phonePushEvent struct {
+	fact    bus.Event
+	handled chan error
+}
+
+func newPhonePushes(d *Daemon, link *cloudlink.Link) *phonePushes {
+	return &phonePushes{
+		d:               d,
+		link:            link,
+		startedAt:       d.clock.Now(),
+		events:          make(chan phonePushEvent),
+		holdChanged:     make(chan struct{}, 1),
+		pushedEpisode:   map[protocol.SessionID]string{},
+		pushedAgentTurn: map[protocol.SessionID]string{},
+	}
+}
+
 var phonePushFacts = bus.Filter{FactSessionStateChanged, FactAskOpened}
 
-func (d *Daemon) registerPhonePush() {
+func (d *Daemon) registerPhonePush(pushes *phonePushes) {
 	if d.eventBus == nil {
 		return
 	}
-	pushes := &phonePushes{pushedEpisode: map[protocol.SessionID]string{}, pushedAgentTurn: map[protocol.SessionID]string{}}
-	if err := d.eventBus.Register(phonePushConsumer, phonePushFacts, func(ctx context.Context, ev bus.Event) error {
-		return d.pushToPhones(ctx, pushes, ev)
-	}); err != nil {
+	if err := d.eventBus.Register(phonePushConsumer, phonePushFacts, pushes.handle); err != nil {
 		d.logf("phone push: %v", err)
+	}
+}
+
+func (d *Daemon) phoneHoldChanged() {
+	d.phones.mu.Lock()
+	pushes := d.phones.pushes
+	d.phones.mu.Unlock()
+	if pushes == nil {
+		return
+	}
+	select {
+	case pushes.holdChanged <- struct{}{}:
+	default:
 	}
 }
 
@@ -88,37 +125,177 @@ func (d *Daemon) unregisterPhonePush() {
 	}
 }
 
-func (d *Daemon) pushToPhones(ctx context.Context, pushes *phonePushes, ev bus.Event) error {
-	link := d.cloudLink()
-	if link == nil {
-		return nil
+func (p *phonePushes) handle(ctx context.Context, ev bus.Event) error {
+	event := phonePushEvent{fact: ev, handled: make(chan error, 1)}
+	select {
+	case p.events <- event:
+	case <-ctx.Done():
+		return ctx.Err()
 	}
+	select {
+	case err := <-event.handled:
+		return err
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (p *phonePushes) run(ctx context.Context) {
+	for ctx.Err() == nil {
+		next := p.releaseHeld(ctx)
+		var due <-chan time.Time
+		stop := func() bool { return false }
+		if next.after > 0 {
+			timer := p.d.clock.NewTimer(PhonePushReleaseTimer, next.after)
+			due, stop = timer.C(), timer.Stop
+		}
+		select {
+		case event := <-p.events:
+			event.handled <- p.push(ctx, event.fact)
+		case <-p.holdChanged:
+			if !p.d.on(setting.PhoneHoldWhileActive) {
+				p.startedAt = time.Time{}
+			}
+		case <-due:
+		case <-next.connect:
+		case <-ctx.Done():
+		}
+		stop()
+	}
+}
+
+type phonePushRelease struct {
+	after   time.Duration
+	connect <-chan struct{}
+}
+
+func (p *phonePushes) releaseHeld(ctx context.Context) phonePushRelease {
+	d := p.d
+	limit := d.presenceIdleLimit()
+	held, err := d.store.HeldPhonePushes()
+	if err != nil {
+		d.logf("phone push: reading held pushes: %v", err)
+		return phonePushRelease{after: limit}
+	}
+	if len(held) == 0 {
+		return phonePushRelease{}
+	}
+	if wait := p.untilRelease(limit); wait > 0 {
+		return phonePushRelease{after: wait}
+	}
+	if d.isRecovering() {
+		return phonePushRelease{after: limit}
+	}
+	var next phonePushRelease
+	for _, h := range held {
+		connect := p.link.NextConnect()
+		err := p.releaseOne(ctx, h)
+		switch {
+		case errors.Is(err, cloudlink.ErrLinkDown):
+			d.logf("phone push: %s %s stays held until the link returns: %v", h.Fact, h.Subject, err)
+			return phonePushRelease{connect: connect}
+		case err != nil:
+			d.logf("phone push: %s %s stays held: %v", h.Fact, h.Subject, err)
+			next.after = limit
+		}
+	}
+	return next
+}
+
+func (p *phonePushes) untilRelease(limit time.Duration) time.Duration {
+	since := p.startedAt
+	if p.d.on(setting.PhoneHoldWhileActive) {
+		since = latest(since, p.d.appLastUsed())
+	}
+	if since.IsZero() {
+		return 0
+	}
+	return limit - p.d.clock.Now().Sub(since)
+}
+
+func (p *phonePushes) releaseOne(ctx context.Context, h store.HeldPhonePush) error {
+	note, ok, err := p.note(ctx, h.Fact, h.Subject, h.Kind)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		p.d.logf("phone push: dropped held %s %s: it no longer needs a push", h.Fact, h.Subject)
+		return p.d.store.RemoveHeldPhonePush(h.Fact, h.Subject)
+	}
+	if err := p.d.sendNote(p.link, note, map[string]bool{}); err != nil {
+		return err
+	}
+	return p.sent(note, h.Fact, h.Subject)
+}
+
+func (p *phonePushes) sent(note phonePushNote, fact, subject string) error {
+	if note.episode != "" {
+		p.pushedEpisode[protocol.SessionID(note.SessionID)] = note.episode
+	}
+	if note.agentTurn != "" {
+		p.pushedAgentTurn[protocol.SessionID(note.SessionID)] = note.agentTurn
+	}
+	return p.d.store.RemoveHeldPhonePush(fact, subject)
+}
+
+func (p *phonePushes) userActive() bool {
+	used := p.d.appLastUsed()
+	return p.d.on(setting.PhoneHoldWhileActive) && !used.IsZero() && p.d.clock.Now().Sub(used) < p.d.presenceIdleLimit()
+}
+
+func (p *phonePushes) awaitsRelease(ev bus.Event) (bool, error) {
+	if p.untilRelease(p.d.presenceIdleLimit()) <= 0 {
+		return false, nil
+	}
+	held, err := p.d.store.HeldPhonePushes()
+	if err != nil {
+		return false, fmt.Errorf("reading held pushes: %w", err)
+	}
+	return slices.ContainsFunc(held, func(h store.HeldPhonePush) bool { return h.Fact == ev.Name && h.Subject == ev.Subject }), nil
+}
+
+func (p *phonePushes) push(ctx context.Context, ev bus.Event) error {
+	d := p.d
 	reached := map[string]bool{}
 	waited := false
 	for {
-		nextConnect := link.NextConnect()
-		note, ok := d.phoneNote(ctx, pushes, ev)
+		nextConnect := p.link.NextConnect()
+		note, ok, err := p.note(ctx, ev.Name, ev.Subject, "")
+		if err != nil && !errors.Is(err, errPhonePushUnsettled) {
+			d.logf("phone push: %s %s: %v", ev.Name, ev.Subject, err)
+		}
 		if !ok {
+			if ev.Name == FactSessionStateChanged && d.answeredAtWork(protocol.SessionID(ev.Subject)) {
+				return d.store.RemoveHeldPhonePush(ev.Name, ev.Subject)
+			}
 			if waited {
 				d.logf("phone push: dropped %s %s after waiting for the link: it no longer needs a push", ev.Name, ev.Subject)
 			}
 			return nil
 		}
-		linkDown := d.sendNote(link, note, reached)
-		if linkDown == nil {
-			if note.episode != "" {
-				pushes.pushedEpisode[protocol.SessionID(note.SessionID)] = note.episode
+		hold := p.userActive()
+		if !hold {
+			if hold, err = p.awaitsRelease(ev); err != nil {
+				return err
 			}
-			if note.agentTurn != "" {
-				pushes.pushedAgentTurn[protocol.SessionID(note.SessionID)] = note.agentTurn
-			}
+		}
+		if hold {
+			d.logf("phone push: held %s %s while the user is active", note.Kind, ev.Subject)
+			return d.store.HoldPhonePush(store.HeldPhonePush{Fact: ev.Name, Subject: ev.Subject, Kind: note.Kind})
+		}
+		unsent := d.sendNote(p.link, note, reached)
+		if unsent == nil {
+			return p.sent(note, ev.Name, ev.Subject)
+		}
+		if !errors.Is(unsent, cloudlink.ErrLinkDown) {
+			d.logf("phone push: %s %s: %v", note.Kind, note.SessionID, unsent)
 			return nil
 		}
 		patience := note.freshUntil.Sub(d.clock.Now())
-		d.logf("phone push: waiting up to %s for the link to send %s %s: %v", patience, note.Kind, note.SessionID, linkDown)
+		d.logf("phone push: waiting up to %s for the link to send %s %s: %v", patience, note.Kind, note.SessionID, unsent)
 		if err := d.awaitConnect(ctx, nextConnect, patience); err != nil {
 			if errors.Is(err, errPhonePushExpired) {
-				d.logf("phone push: dropped %s %s: the link stayed down past the %s freshness limit: %v", note.Kind, note.SessionID, phonePushFreshFor, linkDown)
+				d.logf("phone push: dropped %s %s: the link stayed down past the %s freshness limit: %v", note.Kind, note.SessionID, phonePushFreshFor, unsent)
 				return nil
 			}
 			return err
@@ -127,7 +304,10 @@ func (d *Daemon) pushToPhones(ctx context.Context, pushes *phonePushes, ev bus.E
 	}
 }
 
-var errPhonePushExpired = errors.New("the note outlived its freshness limit")
+var (
+	errPhonePushExpired   = errors.New("the note outlived its freshness limit")
+	errPhonePushUnsettled = errors.New("the session's state is still changing")
+)
 
 func (d *Daemon) awaitConnect(ctx context.Context, nextConnect <-chan struct{}, patience time.Duration) error {
 	expired := d.clock.NewTimer(PhonePushLinkWaitTimer, patience)
@@ -142,21 +322,20 @@ func (d *Daemon) awaitConnect(ctx context.Context, nextConnect <-chan struct{}, 
 	}
 }
 
-func (d *Daemon) phoneNote(ctx context.Context, pushes *phonePushes, ev bus.Event) (phonePushNote, bool) {
-	switch ev.Name {
+func (p *phonePushes) note(ctx context.Context, fact, subject, heldKind string) (phonePushNote, bool, error) {
+	switch fact {
 	case FactSessionStateChanged:
-		return d.waitingNote(ctx, pushes, protocol.SessionID(ev.Subject))
+		return p.waitingNote(ctx, protocol.SessionID(subject), heldKind)
 	case FactAskOpened:
-		return d.askNote(ev.Subject)
+		return p.d.askNote(subject, heldKind)
 	}
-	return phonePushNote{}, false
+	return phonePushNote{}, false, nil
 }
 
-func (d *Daemon) sendNote(link *cloudlink.Link, note phonePushNote, reached map[string]bool) (linkDown error) {
+func (d *Daemon) sendNote(link *cloudlink.Link, note phonePushNote, reached map[string]bool) error {
 	pairings, err := phoneHome{d}.Pairings()
 	if err != nil {
-		d.logf("phone push: reading pairings: %v", err)
-		return nil
+		return fmt.Errorf("reading pairings: %w", err)
 	}
 	note.V, note.HomeID, note.HomeName = 1, link.Status().HomeID, link.HomeName()
 	if profile, err := d.store.GetProfile(note.ProfileID); err == nil {
@@ -164,8 +343,7 @@ func (d *Daemon) sendNote(link *cloudlink.Link, note phonePushNote, reached map[
 	}
 	plaintext, err := json.Marshal(note)
 	if err != nil {
-		d.logf("phone push: encoding the note: %v", err)
-		return nil
+		return fmt.Errorf("encoding the note: %w", err)
 	}
 	for _, pairing := range pairings {
 		if pairing.ProfileID != note.ProfileID || reached[pairing.PhoneID] {
@@ -185,15 +363,16 @@ func (d *Daemon) sendNote(link *cloudlink.Link, note phonePushNote, reached map[
 	return nil
 }
 
-func (d *Daemon) waitingNote(ctx context.Context, pushes *phonePushes, sessionID protocol.SessionID) (phonePushNote, bool) {
+func (p *phonePushes) waitingNote(ctx context.Context, sessionID protocol.SessionID, heldKind string) (phonePushNote, bool, error) {
+	d := p.d
 	var session *protocol.Session
 	if stored := d.store.Get(sessionID); stored != nil {
 		session = d.sessionForBroadcast(stored)
 	}
 	if session == nil || !protocol.Deref(session.TurnOwed) {
-		delete(pushes.pushedEpisode, sessionID)
-		delete(pushes.pushedAgentTurn, sessionID)
-		return phonePushNote{}, false
+		delete(p.pushedEpisode, sessionID)
+		delete(p.pushedAgentTurn, sessionID)
+		return phonePushNote{}, false, nil
 	}
 	var kind, text string
 	askedForUser := protocol.Deref(session.TurnByAgent)
@@ -203,9 +382,11 @@ func (d *Daemon) waitingNote(ctx context.Context, pushes *phonePushes, sessionID
 	}
 	notificationStop, runFailed, sameState := d.howRunStopped(session)
 	if !sameState {
-		return phonePushNote{}, false
+		return phonePushNote{}, false, errPhonePushUnsettled
 	}
-	announced := agentTurn != "" && pushes.pushedAgentTurn[sessionID] == agentTurn
+	heldStop := heldKind == phonePushWaiting || heldKind == phonePushRunFailed
+	heldStopUnanswered := heldStop && !d.answeredAtWork(sessionID) && session.State != protocol.SessionStatePendingApproval
+	announced := agentTurn != "" && p.pushedAgentTurn[sessionID] == agentTurn
 	switch {
 	case session.State == protocol.SessionStateWaitingInput && runFailed:
 		kind = phonePushRunFailed
@@ -213,10 +394,12 @@ func (d *Daemon) waitingNote(ctx context.Context, pushes *phonePushes, sessionID
 		kind = phonePushWaiting
 	case (session.State == protocol.SessionStateWaitingInput || session.State == protocol.SessionStateIdle) && askedForUser && !announced:
 		kind = phonePushWaiting
+	case heldStopUnanswered:
+		kind = phonePushWaiting
 	case session.State == protocol.SessionStatePendingApproval:
 		kind = phonePushNeedsApproval
 	default:
-		return phonePushNote{}, false
+		return phonePushNote{}, false, nil
 	}
 	began := session.StateSince
 	if opened := protocol.Deref(session.TurnOpenedAt); protocol.Timestamp(opened).Time().After(protocol.Timestamp(began).Time()) {
@@ -224,8 +407,8 @@ func (d *Daemon) waitingNote(ctx context.Context, pushes *phonePushes, sessionID
 	}
 	episode := string(session.State) + "@" + began
 	since := protocol.Timestamp(began).Time()
-	if d.clock.Now().Sub(since) > phonePushFreshFor || pushes.pushedEpisode[sessionID] == episode {
-		return phonePushNote{}, false
+	if p.pushedEpisode[sessionID] == episode || heldKind == "" && d.clock.Now().Sub(since) > phonePushFreshFor {
+		return phonePushNote{}, false, nil
 	}
 	if kind == phonePushWaiting {
 		text = lastParagraphTail(d.lastAssistantMessage(ctx, sessionID), phonePushTextRunes)
@@ -241,27 +424,29 @@ func (d *Daemon) waitingNote(ctx context.Context, pushes *phonePushes, sessionID
 		freshUntil: since.Add(phonePushFreshFor),
 		episode:    episode,
 		agentTurn:  agentTurn,
-	}, true
+	}, true, nil
 }
 
-func (d *Daemon) askNote(askID string) (phonePushNote, bool) {
+func (d *Daemon) askNote(askID, heldKind string) (phonePushNote, bool, error) {
 	stored, err := d.store.GetAsk(askID)
 	if err != nil {
-		d.logf("phone push: reading ask %s: %v", askID, err)
-		return phonePushNote{}, false
+		if errors.Is(err, store.ErrAskGone) {
+			return phonePushNote{}, false, nil
+		}
+		return phonePushNote{}, false, fmt.Errorf("reading ask: %w", err)
 	}
 	shown, err := d.readAsk(stored)
 	if err != nil || shown.profileID == "" {
-		return phonePushNote{}, false
+		return phonePushNote{}, false, nil
 	}
 	created, err := time.Parse(time.RFC3339Nano, stored.CreatedAt)
-	if err != nil || d.clock.Now().Sub(created) > phonePushFreshFor || stored.Reply != nil {
-		return phonePushNote{}, false
+	if err != nil || stored.Reply != nil || heldKind == "" && d.clock.Now().Sub(created) > phonePushFreshFor {
+		return phonePushNote{}, false, nil
 	}
 	title := protocol.Deref(shown.wire.SeedTitle)
 	if session := d.store.Get(stored.SessionID); session != nil {
 		if turnSnoozedAt(session, d.clock.Now()) {
-			return phonePushNote{}, false
+			return phonePushNote{}, false, nil
 		}
 		title = d.phoneSessionTitle(session)
 	}
@@ -274,7 +459,12 @@ func (d *Daemon) askNote(askID string) (phonePushNote, bool) {
 		AskID:      askID,
 		collapseID: "ask-" + askID,
 		freshUntil: created.Add(phonePushFreshFor),
-	}, true
+	}, true, nil
+}
+
+func (d *Daemon) answeredAtWork(sessionID protocol.SessionID) bool {
+	view, ok := d.monitorViewFor(sessionID)
+	return ok && view.State.V.State == protocol.SessionStateWorking && view.UserRun.V
 }
 
 func (d *Daemon) phoneSessionTitle(session *protocol.Session) string {

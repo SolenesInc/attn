@@ -99,12 +99,23 @@ func (c *wsClient) presenceReport() clientPresence {
 func (d *Daemon) handleSetClientPresence(client *wsClient, msg *protocol.SetClientPresenceMessage) {
 	now := time.Now()
 	client.setPresence(msg, now)
+	if idle, ok := client.presenceReport().idleFor(); ok {
+		d.presenceMu.Lock()
+		d.lastUsedAt = latest(d.lastUsedAt, d.clock.Now().Add(-idle))
+		d.presenceMu.Unlock()
+	}
 	if client.presenceReport().tier(now, d.presenceIdleLimit()) != PresenceAway {
 		d.presenceMu.Lock()
 		d.lastPresentAt = latest(d.lastPresentAt, now)
 		d.presenceMu.Unlock()
 		d.modelCallSpare.used(d)
 	}
+}
+
+func (d *Daemon) appLastUsed() time.Time {
+	d.presenceMu.RLock()
+	defer d.presenceMu.RUnlock()
+	return d.lastUsedAt
 }
 
 func (d *Daemon) PresenceTier() PresenceTier {

@@ -129,6 +129,9 @@ func (d *Daemon) settingChanged(key, value string) {
 	if key == setting.PhoneAccessEnabled.Key {
 		d.configurePhoneAccess()
 	}
+	if key == setting.PhoneHoldWhileActive.Key || key == setting.ActivityPresenceIdleSeconds.Key {
+		d.phoneHoldChanged()
+	}
 	if key == setting.BroutTypeSafeKey.Key {
 		d.buildBroutRouter(true)
 	}

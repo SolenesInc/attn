@@ -134,7 +134,7 @@ func TestSettingsCLIReportsDefaultOnSettingsAsOnUntilStoredOff(t *testing.T) {
 	s.Start()
 	keys := []string{
 		"auto_approve_enabled", "crew.away_close_enabled", "crew.heartbeat_enabled", "headless_tasks.enabled",
-		"open_sent_files_enabled", "queue_quiet_notifications", "queue_show_hidden_sessions",
+		"open_sent_files_enabled", "phone_hold_while_active", "queue_quiet_notifications", "queue_show_hidden_sessions",
 		"sidebar_harness_logos_enabled", "worktree_sweep_enabled",
 	}
 	expect := func(want string) {
