@@ -346,7 +346,12 @@ impl Commands {
     /// answers, and reconnects when no answer comes within [`crate::liveness::DEADLINE`].
     pub fn network_changed(&self) {
         if let Some(shared) = &self.0 {
-            shared.network.send_replace(());
+            shared.count(|t| {
+                if let Parked::Reading(_) = t.parked {
+                    t.parked = Parked::Busy;
+                }
+                shared.network.send_replace(());
+            });
         }
     }
 }
@@ -615,6 +620,18 @@ impl Task {
         self.shared.count(|t| t.parked = parked);
     }
 
+    /// Parks reading until `wake` unless a network change waits to be handled, deciding under
+    /// the lock [`Commands::network_changed`] takes, so the link never shows itself reading past
+    /// a change it has not handled.
+    fn park_reading(&self, wake: Duration, network: &watch::Receiver<()>) {
+        self.shared.count(|t| {
+            t.parked = match network.has_changed() {
+                Ok(true) => Parked::Busy,
+                _ => Parked::Reading(wake),
+            };
+        });
+    }
+
     async fn session(&self) -> Ended {
         let (_watching, mut relays) = self.relays();
         if self.config.reach == Reach::Machine && relays.wait_for(|relays| *relays).await.is_err() {
@@ -663,7 +680,7 @@ impl Task {
                 .shared
                 .presence_due()
                 .map_or(alive_due, |presence| presence.min(alive_due));
-            self.park(Parked::Reading(wake));
+            self.park_reading(wake, &network);
             tokio::select! {
                 Ok(()) = relays.changed(), if self.config.reach == Reach::Machine => {
                     if !*relays.borrow_and_update() {

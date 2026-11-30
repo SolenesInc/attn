@@ -80,7 +80,7 @@ enum Out {
     Text(String),
     Binary(Vec<u8>),
     HangUp,
-    Cut,
+    Cut(std::sync::mpsc::Sender<()>),
 }
 
 struct Connection {
@@ -401,7 +401,9 @@ impl Daemon {
             log.traffic.cut = true;
         }
         drop(log);
-        let _ = open.out.send(Out::Cut);
+        let (cut, reading_stopped) = std::sync::mpsc::channel();
+        let _ = open.out.send(Out::Cut(cut));
+        let _ = reading_stopped.recv();
         self.shared.pulse.beat();
     }
 
@@ -682,7 +684,10 @@ async fn connection(shared: Arc<Shared>, mut stream: TcpStream) {
                     let _ = write.close().await;
                     break;
                 }
-                Out::Cut => std::future::pending::<()>().await,
+                Out::Cut(reading_stopped) => {
+                    let _ = reading_stopped.send(());
+                    std::future::pending::<()>().await
+                }
             },
         }
     }

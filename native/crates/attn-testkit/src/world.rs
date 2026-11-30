@@ -1334,10 +1334,9 @@ impl World {
     fn caught_up(&self, link: attn_client::Traffic, daemon: crate::daemon::Traffic) -> bool {
         match link.parked {
             Parked::Reading(wake) => {
-                let delivered = daemon.cut
-                    || link.connection == daemon.connection as u64
-                        && link.sent == daemon.received
-                        && link.received == daemon.queued;
+                let delivered = link.connection == daemon.connection as u64
+                    && (daemon.cut
+                        || link.sent == daemon.received && link.received == daemon.queued);
                 delivered && wake > self.clock.now()
             }
             Parked::Stopped => true,
