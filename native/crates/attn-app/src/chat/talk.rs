@@ -148,6 +148,27 @@ pub(super) fn answer(state: &mut State, session: &str, approval: &str, allow: bo
     deliver(state, session, &request, tx);
 }
 
+/// Answers the call from its own ask in tile `pane`, and hands the keyboard back to the composer
+/// once no other call of the chat waits.
+fn answer_here(
+    state: &mut State,
+    (pane, session): (&str, &str),
+    approval: &str,
+    allow: bool,
+    tx: &mut Tx,
+) {
+    answer(state, session, approval, allow, tx);
+    let waits = state
+        .facts
+        .chats
+        .get(session)
+        .zip(state.window.desk.chats.talks.get(session))
+        .is_some_and(|(chat, talk)| asking(chat, talk).is_some());
+    if !waits {
+        tx.focus(composer_key(pane), true);
+    }
+}
+
 fn deliver(state: &mut State, session: &str, request: &str, tx: &mut Tx) {
     let Some(what) = talk_of(state, session)
         .unanswered
@@ -399,8 +420,11 @@ fn ask(pane: &str, session: &str, asking: &Asking, t: &Tokens) -> El {
         None => format!("Allow {}?", asking.name),
     };
     let answer_with = |allow: bool| {
-        let (session, approval) = (session.to_owned(), asking.approval.clone());
-        move |state: &mut State, tx: &mut Tx| answer(state, &session, &approval, allow, tx)
+        let (pane, session, approval) =
+            (pane.to_owned(), session.to_owned(), asking.approval.clone());
+        move |state: &mut State, tx: &mut Tx| {
+            answer_here(state, (&pane, &session), &approval, allow, tx)
+        }
     };
     let allow = El::from(
         Button::new("Allow")
@@ -420,7 +444,8 @@ fn ask(pane: &str, session: &str, asking: &Asking, t: &Tokens) -> El {
     .key(format!("{}.deny", ask_key(pane)))
     .description("Escape");
     let keys = {
-        let (session, approval) = (session.to_owned(), asking.approval.clone());
+        let (pane, session, approval) =
+            (pane.to_owned(), session.to_owned(), asking.approval.clone());
         move |state: &mut State, ev: &KeyEvent, tx: &mut Tx| {
             if ev.mods.cmd || ev.mods.ctrl || ev.mods.alt || ev.mods.shift {
                 return false;
@@ -430,7 +455,7 @@ fn ask(pane: &str, session: &str, asking: &Asking, t: &Tokens) -> El {
                 Key::Escape => false,
                 _ => return false,
             };
-            answer(state, &session, &approval, allow, tx);
+            answer_here(state, (&pane, &session), &approval, allow, tx);
             true
         }
     };
