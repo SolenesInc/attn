@@ -208,6 +208,7 @@ func TestAHeldPushTheUserHandledIsNeverSent(t *testing.T) {
 			registerSessions(t, h.world, h.cli, "asker")
 			c.handle(t, h)
 			h.ask("asker", "Still here?")
+			h.awaitHeld()
 			h.advance(pushIdleLimit)
 			h.expectOnly("ask", "Still here?")
 		})
@@ -315,6 +316,7 @@ func TestAHeldStopTheUserSettledOrAnsweredIsNeverSentAfterANotificationRun(t *te
 			registerSessions(t, h.world, h.cli, "asker")
 			c.handle(h)
 			h.ask("asker", "Still here?")
+			h.awaitHeld()
 			h.advance(pushIdleLimit)
 			h.expectOnly("ask", "Still here?")
 		})
@@ -356,11 +358,14 @@ func TestAHeldStopOfAnAppServerAgentIsDroppedOnlyWhenTheUserAnsweredIt(t *testin
 					server.Prompted(view.ConversationID)
 					testworld.AwaitSessionSince(h.app, mark, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
 				}
-				h.ask("asker", "Still here?")
-				h.advance(pushIdleLimit)
 				if !answered {
-					h.phone.expect("waiting", "Should I land this?")
+					h.advance(pushIdleLimit)
+					h.expectOnly("waiting", "Should I land this?")
+					return
 				}
+				h.ask("asker", "Still here?")
+				h.awaitHeld()
+				h.advance(pushIdleLimit)
 				h.expectOnly("ask", "Still here?")
 			})
 		}
