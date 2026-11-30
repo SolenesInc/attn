@@ -124,6 +124,7 @@ var Placements = map[string][]Placement{
 	"link_rename":                    {Placement{LocatorSession, "session_id"}},
 	"model_call_log":                 {Placement{LocatorHome, ""}},
 	"model_call_report":              {Placement{LocatorHome, ""}},
+	"model_costs":                    {Placement{LocatorHome, ""}},
 	"monitor_assistant_window":       {Placement{LocatorSession, "session_id"}},
 	"monitor_command":                {Placement{LocatorSession, "session_id"}},
 	"monitor_last_assistant":         {Placement{LocatorSession, "session_id"}},
@@ -1456,6 +1457,18 @@ func (m ModelCallReportMessage) Placement() Placement {
 }
 
 func (m ModelCallReportMessage) Locate() string {
+	return ""
+}
+
+func (ModelCostsMessage) CommandName() string {
+	return "model_costs"
+}
+
+func (m ModelCostsMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m ModelCostsMessage) Locate() string {
 	return ""
 }
 

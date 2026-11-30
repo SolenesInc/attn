@@ -1147,6 +1147,8 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) {
 		d.handleDeleteWorktreeWS(client, msg.(*protocol.DeleteWorktreeMessage))
 	case protocol.CmdKeptConversationList:
 		d.handleKeptConversationListWS(client, msg.(*protocol.KeptConversationListMessage))
+	case protocol.CmdModelCosts:
+		d.life.Go("handleModelCostsWS", func() { d.handleModelCostsWS(client, msg.(*protocol.ModelCostsMessage)) })
 	case protocol.CmdKeptConversationKeep:
 		d.handleKeptConversationKeepWS(client, msg.(*protocol.KeptConversationKeepMessage))
 	case protocol.CmdKeptConversationForget:

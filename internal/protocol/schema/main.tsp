@@ -8419,6 +8419,7 @@ model Response {
   review_problems?: ReviewProblem[];
   kept_conversation_list_result?: KeptConversationListResult;
   kept_conversation_forget_result?: KeptConversationForgetResult;
+  model_costs?: ModelCosts;
   worktree_list_result?: WorktreeListResult;
   worktree_keep_result?: WorktreeKeepResult;
   worktree_sweep_log_result?: WorktreeSweepLogResult;
@@ -9805,6 +9806,7 @@ model WebSocketEvent {
   sweep_entry?: WorktreeSweepEntry;
   kept_conversation_list_result?: KeptConversationListResult;
   kept_conversation_forget_result?: KeptConversationForgetResult;
+  model_costs?: ModelCosts;
   worktree_list_result?: WorktreeListResult;
   worktree_sweep_log_result?: WorktreeSweepLogResult;
   request_id?: string;
@@ -10158,6 +10160,61 @@ model NoticeRunReportMessage {
   run: NoticeRun;
 }
 
+// What attn's model calls and the runs supervisor notices started cost over
+// the last days days, 1 to 30, for the profile. profile_id as in
+// sender_list; the app's client asks for its own profile.
+@extension("x-on", #{ home: true })
+model ModelCostsMessage {
+  cmd: "model_costs";
+  profile_id?: string;
+  days: int32;
+  request_id?: string;
+}
+
+// One task's model calls over the stretch. A paired sender's calls make one
+// row for each purpose.
+model TaskCost {
+  task: string;
+  // paired-sender rows only.
+  purpose?: string;
+  calls: safeint;
+  tokens_in: safeint;
+  tokens_out: safeint;
+  // The sum of the calls attn has a cost for.
+  cost_usd: float64;
+  // Some calls have no price, so they cost more than cost_usd.
+  has_unpriced_usage: boolean;
+}
+
+// The runs supervisor notices started over the stretch.
+model NoticeRunCost {
+  runs: safeint;
+  // The sessions the runs ran in.
+  agents: safeint;
+  // The runs whose usage is known.
+  tokens_in: safeint;
+  tokens_out: safeint;
+  cost_usd: float64;
+  // Some runs have no known cost, so they cost more than cost_usd.
+  has_unpriced_usage: boolean;
+}
+
+model ModelCosts {
+  days: int32;
+  // Costliest first.
+  tasks: TaskCost[];
+  // Absent while attention_supervisor is off.
+  notice_runs?: NoticeRunCost;
+}
+
+model ModelCostsResultEvent {
+  event: "model_costs_result";
+  request_id?: string;
+  success: boolean;
+  error?: string;
+  model_costs?: ModelCosts;
+}
+
 model SenderSession {
   id: SessionID;
   label: string;
@@ -10268,6 +10325,7 @@ alias DaemonEvent =
   | KeptConversationKeepResultEvent
   | KeptConversationForgetResultEvent
   | KeptConversationsChangedEvent
+  | ModelCostsResultEvent
   | WorktreeListResultEvent
   | WorktreeKeepResultEvent
   | WorktreeSweepLogResultEvent

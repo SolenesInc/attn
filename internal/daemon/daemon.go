@@ -3134,6 +3134,8 @@ func (d *Daemon) handleConnectionContext(ctx context.Context, conn net.Conn) {
 		d.handleSenderSessions(conn, msg.(*protocol.SenderSessionsMessage))
 	case protocol.CmdModelCallLog:
 		d.handleModelCallLog(conn, msg.(*protocol.ModelCallLogMessage), caller)
+	case protocol.CmdModelCosts:
+		d.handleModelCosts(conn, msg.(*protocol.ModelCostsMessage), caller)
 	case protocol.CmdSenderModelCall:
 		d.handleSenderModelCall(conn, msg.(*protocol.SenderModelCallMessage))
 	case protocol.CmdQuickCaptureGet, protocol.CmdQuickCaptureList:

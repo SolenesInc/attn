@@ -8439,6 +8439,48 @@ const ModelCapabilitySupportSupported ModelCapabilitySupport = "supported"
 const ModelCapabilitySupportUnknown ModelCapabilitySupport = "unknown"
 const ModelCapabilitySupportUnsupported ModelCapabilitySupport = "unsupported"
 
+type ModelCosts struct {
+	// Days corresponds to the JSON schema field "days".
+	Days int `json:"days"`
+
+	// NoticeRuns corresponds to the JSON schema field "notice_runs".
+	NoticeRuns *NoticeRunCost `json:"notice_runs,omitempty,omitzero"`
+
+	// Tasks corresponds to the JSON schema field "tasks".
+	Tasks []TaskCost `json:"tasks"`
+}
+
+type ModelCostsMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Days corresponds to the JSON schema field "days".
+	Days int `json:"days"`
+
+	// ProfileID corresponds to the JSON schema field "profile_id".
+	ProfileID *string `json:"profile_id,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID *string `json:"request_id,omitempty,omitzero"`
+}
+
+type ModelCostsResultEvent struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// ModelCosts corresponds to the JSON schema field "model_costs".
+	ModelCosts *ModelCosts `json:"model_costs,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID *string `json:"request_id,omitempty,omitzero"`
+
+	// Success corresponds to the JSON schema field "success".
+	Success bool `json:"success"`
+}
+
 type ModelTier string
 
 const ModelTierDeep ModelTier = "deep"
@@ -8690,6 +8732,26 @@ type NoticeRun struct {
 
 	// Usd corresponds to the JSON schema field "usd".
 	Usd *float64 `json:"usd,omitempty,omitzero"`
+}
+
+type NoticeRunCost struct {
+	// Agents corresponds to the JSON schema field "agents".
+	Agents int `json:"agents"`
+
+	// CostUsd corresponds to the JSON schema field "cost_usd".
+	CostUsd float64 `json:"cost_usd"`
+
+	// HasUnpricedUsage corresponds to the JSON schema field "has_unpriced_usage".
+	HasUnpricedUsage bool `json:"has_unpriced_usage"`
+
+	// Runs corresponds to the JSON schema field "runs".
+	Runs int `json:"runs"`
+
+	// TokensIn corresponds to the JSON schema field "tokens_in".
+	TokensIn int `json:"tokens_in"`
+
+	// TokensOut corresponds to the JSON schema field "tokens_out".
+	TokensOut int `json:"tokens_out"`
 }
 
 type NoticeRunReportMessage struct {
@@ -10648,6 +10710,9 @@ type Response struct {
 
 	// ModelCalls corresponds to the JSON schema field "model_calls".
 	ModelCalls []ModelCall `json:"model_calls,omitempty,omitzero"`
+
+	// ModelCosts corresponds to the JSON schema field "model_costs".
+	ModelCosts *ModelCosts `json:"model_costs,omitempty,omitzero"`
 
 	// Ok corresponds to the JSON schema field "ok".
 	Ok bool `json:"ok"`
@@ -15343,6 +15408,29 @@ type Task struct {
 	UpdatedAt string `json:"updated_at"`
 }
 
+type TaskCost struct {
+	// Calls corresponds to the JSON schema field "calls".
+	Calls int `json:"calls"`
+
+	// CostUsd corresponds to the JSON schema field "cost_usd".
+	CostUsd float64 `json:"cost_usd"`
+
+	// HasUnpricedUsage corresponds to the JSON schema field "has_unpriced_usage".
+	HasUnpricedUsage bool `json:"has_unpriced_usage"`
+
+	// Purpose corresponds to the JSON schema field "purpose".
+	Purpose *string `json:"purpose,omitempty,omitzero"`
+
+	// Task corresponds to the JSON schema field "task".
+	Task string `json:"task"`
+
+	// TokensIn corresponds to the JSON schema field "tokens_in".
+	TokensIn int `json:"tokens_in"`
+
+	// TokensOut corresponds to the JSON schema field "tokens_out".
+	TokensOut int `json:"tokens_out"`
+}
+
 type TaskListMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -17452,6 +17540,9 @@ type WebSocketEvent struct {
 
 	// LastSeq corresponds to the JSON schema field "last_seq".
 	LastSeq *int `json:"last_seq,omitempty,omitzero"`
+
+	// ModelCosts corresponds to the JSON schema field "model_costs".
+	ModelCosts *ModelCosts `json:"model_costs,omitempty,omitzero"`
 
 	// Modified corresponds to the JSON schema field "modified".
 	Modified *string `json:"modified,omitempty,omitzero"`

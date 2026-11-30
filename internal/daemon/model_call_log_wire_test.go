@@ -58,6 +58,11 @@ func paidCall(call protocol.ModelCall) string {
 
 func sendModelCall(t *testing.T, w *world, token, harness string) *protocol.SenderModelCallResult {
 	t.Helper()
+	return sendModelCallFor(t, w, token, harness, "dictation-refine")
+}
+
+func sendModelCallFor(t *testing.T, w *world, token, harness, purpose string) *protocol.SenderModelCallResult {
+	t.Helper()
 	conn, err := w.DialUnix()
 	if err != nil {
 		t.Fatal(err)
@@ -65,7 +70,7 @@ func sendModelCall(t *testing.T, w *world, token, harness string) *protocol.Send
 	defer conn.Close()
 	msg := protocol.SenderModelCallMessage{
 		Cmd: protocol.CmdSenderModelCall, Harness: protocol.Ptr(harness), Input: "hello", LimitMs: int(fakeagent.HangGuard.Milliseconds()),
-		Purpose: "dictation-refine", SenderToken: token, System: "Answer briefly.", Tier: protocol.Ptr(protocol.ModelTierLight),
+		Purpose: purpose, SenderToken: token, System: "Answer briefly.", Tier: protocol.Ptr(protocol.ModelTierLight),
 	}
 	if err := json.NewEncoder(conn).Encode(msg); err != nil {
 		t.Fatal(err)

@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "5bd7116ea709";
+pub const PROTOCOL_VERSION: &str = "bb7765a46554";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -7656,6 +7656,54 @@ impl ModelCallReportMessage {
 }
 pub type ModelCallUsdSource = String;
 pub type ModelCapabilitySupport = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ModelCosts {
+    pub days: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notice_runs: Option<NoticeRunCost>,
+    #[serde(deserialize_with = "null_as_default")]
+    pub tasks: Vec<TaskCost>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ModelCostsMessage {
+    pub cmd: String,
+    pub days: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+}
+
+impl ModelCostsMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "model_costs".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ModelCostsResultEvent {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub event: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_costs: Option<ModelCosts>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+    pub success: bool,
+}
+
+impl ModelCostsResultEvent {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            event: "model_costs_result".to_string(),
+            ..Self::default()
+        }
+    }
+}
 pub type ModelTier = String;
 pub type ModelTierSource = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -7932,6 +7980,15 @@ pub struct NoticeRun {
     pub tokens_out: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub usd: Option<f64>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct NoticeRunCost {
+    pub agents: i64,
+    pub cost_usd: f64,
+    pub has_unpriced_usage: bool,
+    pub runs: i64,
+    pub tokens_in: i64,
+    pub tokens_out: i64,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct NoticeRunReportMessage {
@@ -9761,6 +9818,8 @@ pub struct Response {
     pub kept_conversation_list_result: Option<KeptConversationListResult>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_calls: Option<Vec<ModelCall>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_costs: Option<ModelCosts>,
     pub ok: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub onboarding_result: Option<OnboardingResult>,
@@ -13477,6 +13536,17 @@ pub struct Task {
     pub updated_at: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct TaskCost {
+    pub calls: i64,
+    pub cost_usd: f64,
+    pub has_unpriced_usage: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub purpose: Option<String>,
+    pub task: String,
+    pub tokens_in: i64,
+    pub tokens_out: i64,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct TaskListMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -15268,6 +15338,8 @@ pub struct WebSocketEvent {
     pub kept_conversation_list_result: Option<KeptConversationListResult>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_seq: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_costs: Option<ModelCosts>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub modified: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

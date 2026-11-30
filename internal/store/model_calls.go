@@ -78,6 +78,33 @@ func (s *Store) ModelCalls(profileID string, filter ModelCallFilter) ([]protocol
 	return calls, rows.Err()
 }
 
+func (s *Store) TaskCosts(profileID string, since time.Time) ([]protocol.TaskCost, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	rows, err := s.db.Query(`SELECT task, purpose, COUNT(*), SUM(tokens_in), SUM(tokens_out),
+		TOTAL(CASE WHEN usd_source != 'unpriced' THEN cost_usd END) AS usd, MAX(usd_source = 'unpriced')
+		FROM model_calls WHERE profile_id = ? AND at >= ?
+		GROUP BY task, purpose ORDER BY usd DESC, COUNT(*) DESC, task, purpose`,
+		profileID, ModelCallTime(since))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	costs := []protocol.TaskCost{}
+	for rows.Next() {
+		var cost protocol.TaskCost
+		var purpose string
+		if err := rows.Scan(&cost.Task, &purpose, &cost.Calls, &cost.TokensIn, &cost.TokensOut, &cost.CostUsd, &cost.HasUnpricedUsage); err != nil {
+			return nil, err
+		}
+		if purpose != "" {
+			cost.Purpose = protocol.Ptr(purpose)
+		}
+		costs = append(costs, cost)
+	}
+	return costs, rows.Err()
+}
+
 func (s *Store) PruneModelCalls(before time.Time) (int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

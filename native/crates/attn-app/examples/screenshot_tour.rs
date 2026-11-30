@@ -3504,6 +3504,74 @@ fn tap(world: &mut World, key: Key) {
     });
 }
 
+/// Costs over the last 7 days as a copy of a real home's model call log summed them on
+/// 2026-11-30, when that home had no notice runs yet.
+fn settings_costs(dark: bool) {
+    let task =
+        |task: &str, purpose: Option<&str>, calls, tokens_in, tokens_out, cost_usd, unpriced| {
+            attn_protocol::TaskCost {
+                task: task.into(),
+                purpose: purpose.map(str::to_owned),
+                calls,
+                tokens_in,
+                tokens_out,
+                cost_usd,
+                has_unpriced_usage: unpriced,
+            }
+        };
+    let costs = attn_protocol::ModelCosts {
+        days: 7,
+        tasks: vec![
+            task(
+                "classifier",
+                None,
+                139,
+                4_399_802,
+                28_795,
+                0.176_635_9,
+                true,
+            ),
+            task(
+                "paired-sender",
+                Some("dictation-refine"),
+                18,
+                58_172,
+                6_517,
+                0.128_314_6,
+                true,
+            ),
+            task(
+                "attention-supervisor",
+                None,
+                14,
+                369_542,
+                4_883,
+                0.018_334_39,
+                false,
+            ),
+        ],
+        notice_runs: Some(attn_protocol::NoticeRunCost::default()),
+    };
+    let mut world = settings_world(
+        dark,
+        "costs",
+        "costs",
+        &[("attention_supervisor", "true")],
+        |_| {},
+        |daemon| {
+            daemon.on("model_costs", move |r: &Request| {
+                message(attn_protocol::ModelCostsResultEvent {
+                    request_id: r["request_id"].as_str().map(str::to_owned),
+                    success: true,
+                    model_costs: Some(costs.clone()),
+                    ..attn_protocol::ModelCostsResultEvent::new()
+                })
+            });
+        },
+    );
+    snap(&mut world, "settings-costs", dark);
+}
+
 fn settings_analytics(dark: bool) {
     let mut state = initial(dark, document_tile("m", "/repo/plan.md"), seeds());
     if let Some(settings) = state.settings.as_mut() {
@@ -10157,6 +10225,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("whats_new", || whats_new(dark, 1, "whats-new-more-colors"));
         scene("settings_brout", || settings_brout(dark));
         scene("settings_analytics", || settings_analytics(dark));
+        scene("settings_costs", || settings_costs(dark));
         scene("settings_analytics_populated", || {
             settings_analytics_populated(dark, false)
         });

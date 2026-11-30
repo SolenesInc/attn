@@ -54,7 +54,7 @@ fn unpriced_mark(unpriced: bool) -> &'static str {
     if unpriced { "*" } else { "" }
 }
 
-fn dollars(cost: f64) -> String {
+pub(crate) fn dollars(cost: f64) -> String {
     if cost > 0.0 && cost < 0.01 {
         return "<$0.01".into();
     }

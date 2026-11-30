@@ -72,6 +72,7 @@ var messageDecoders = map[string]func([]byte) (any, error){
 	CmdSenderSessions:             decodeInto[SenderSessionsMessage],
 	CmdSenderModelCall:            decodeInto[SenderModelCallMessage],
 	CmdModelCallLog:               decodeInto[ModelCallLogMessage],
+	CmdModelCosts:                 decodeInto[ModelCostsMessage],
 	CmdSenderUnpair:               decodeInto[SenderUnpairMessage],
 	CmdSendersGet:                 decodeInto[SendersGetMessage],
 	CmdSenderPairDecide:           decodeInto[SenderPairDecideMessage],

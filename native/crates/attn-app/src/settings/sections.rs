@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use attn_protocol::go_values::FEATURES;
 
 /// A page of the settings dialog. Its id is what the automation `state` reports and drive-attn
@@ -11,6 +13,7 @@ pub(crate) enum Section {
     Models,
     BackgroundAgents,
     Delegation,
+    Costs,
     #[default]
     Connectivity,
     Machines,
@@ -32,6 +35,8 @@ pub(crate) struct Item {
     /// The setting that turns the page's feature on: the page head carries its switch, and the
     /// page is dimmed while it is off.
     pub(crate) feature: Option<&'static str>,
+    /// The feature the page belongs to: the page is left out of the navigation while it is off.
+    shown_while: Option<&'static str>,
 }
 
 pub(crate) struct Group {
@@ -51,6 +56,7 @@ const fn item(
         description,
         keywords,
         feature: None,
+        shown_while: None,
     }
 }
 
@@ -66,6 +72,14 @@ const fn feature_item(
         description: "",
         keywords,
         feature: Some(feature),
+        shown_while: None,
+    }
+}
+
+const fn part_of(feature: &'static str, item: Item) -> Item {
+    Item {
+        shown_while: Some(feature),
+        ..item
     }
 }
 
@@ -119,6 +133,15 @@ pub(crate) const GROUPS: &[Group] = &[
                 "Delegation",
                 "",
                 "delegate roles pathfinder builder reviewer orchestrator prototyper fallback harness models effort preferences alternatives",
+            ),
+            part_of(
+                "attention_supervisor",
+                item(
+                    Section::Costs,
+                    "Costs",
+                    "What attn's own model calls cost, outside any agent session, and apart from them the runs the attention supervisor's notices started.",
+                    "costs cost spend spending money dollars usd price tokens model calls classifier session titles activity instructions attention supervisor paired senders notice runs",
+                ),
             ),
         ],
     },
@@ -207,6 +230,7 @@ impl Section {
             Section::Models => "models",
             Section::BackgroundAgents => "backgroundAgents",
             Section::Delegation => "delegation",
+            Section::Costs => "costs",
             Section::Connectivity => "connectivity",
             Section::Machines => "machines",
             Section::Phones => "phones",
@@ -230,6 +254,12 @@ impl Section {
 }
 
 impl Item {
+    /// Whether the page is in the navigation with these settings.
+    pub(crate) fn shown(&self, settings: &BTreeMap<String, String>) -> bool {
+        self.shown_while
+            .is_none_or(|key| crate::setting::on(settings, key))
+    }
+
     fn matches(&self, query: &str, harnesses: &[attn_protocol::Harness]) -> bool {
         let extra = if self.section == Section::Experimental {
             FEATURES
@@ -262,10 +292,12 @@ impl Item {
     }
 }
 
-/// The nav groups the search leaves, each with the items whose words hold the whole query.
+/// The nav groups the search leaves, each with the shown items whose words hold the whole
+/// query.
 pub(crate) fn filtered(
     search: &str,
     harnesses: &[attn_protocol::Harness],
+    settings: &BTreeMap<String, String>,
 ) -> Vec<(&'static str, Vec<&'static Item>)> {
     let query = search.trim().to_lowercase();
     GROUPS
@@ -274,6 +306,7 @@ pub(crate) fn filtered(
             let items = group
                 .items
                 .iter()
+                .filter(|item| item.shown(settings))
                 .filter(|item| query.is_empty() || item.matches(&query, harnesses))
                 .collect::<Vec<_>>();
             (group.label, items)

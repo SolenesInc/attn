@@ -16,6 +16,7 @@ pub(super) mod analytics;
 mod background;
 mod brout;
 mod bus;
+mod costs;
 mod delegation;
 mod desktop;
 pub(crate) mod harness_catalogs;

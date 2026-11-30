@@ -172,6 +172,7 @@ var CommandMeta = map[string]CommandMetadata{
 	protocol.CmdSenderSessions:             commandMetadata(false, true),
 	protocol.CmdSenderModelCall:            commandMetadata(false, true),
 	protocol.CmdModelCallLog:               commandMetadata(false, true),
+	protocol.CmdModelCosts:                 commandMetadata(false, false),
 	protocol.CmdSenderUnpair:               commandMetadata(false, true),
 	protocol.CmdSendersGet:                 commandMetadata(false, false),
 	protocol.CmdSenderPairDecide:           commandMetadata(false, true),

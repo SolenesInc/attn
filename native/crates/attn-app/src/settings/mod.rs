@@ -8,6 +8,7 @@ mod background;
 mod brout;
 mod bus;
 mod catalogs;
+mod costs;
 mod delegation;
 mod desktop;
 mod experimental;
@@ -138,6 +139,7 @@ pub(crate) struct Dialog {
     machines: machines::Machines,
     phones: phones::Phones,
     senders: senders::Senders,
+    costs: costs::Costs,
     brout: brout::Brout,
     route_picker: Option<route::Picker>,
     /// Whether what the page lists changed since it was last brought up to date: the
@@ -191,6 +193,15 @@ fn ensure_page_fields(state: &mut State) -> bool {
 /// Brings the page up to what it lists: its fields, the drafts its own fields show, the
 /// harnesses and the model catalogs. Runs once each time one of them changed.
 fn refresh(state: &mut State, tx: &mut Tx) -> bool {
+    if !state
+        .window
+        .settings
+        .section
+        .item()
+        .shown(&state.facts.settings)
+    {
+        go(state, Leave::Show(Section::Agents), tx);
+    }
     let mut shown = ensure_page_fields(state);
     shown |= background::follow(state);
     shown |= agents::follow(state);
@@ -259,6 +270,7 @@ fn arrive(state: &mut State, tx: &mut Tx) {
     machines::arrive(state);
     phones::arrive(state);
     senders::arrive(state);
+    costs::arrive(state, tx);
 }
 
 /// Closes the dialog once every field has landed; a refused field keeps it open, showing why.

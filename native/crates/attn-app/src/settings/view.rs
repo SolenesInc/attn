@@ -6,8 +6,9 @@ use rune_kit::{ScrollBar, TextInput};
 
 use super::sections::{self, Section};
 use super::{
-    agents, analytics, appearance, background, bus, controls, delegation, desktop, experimental,
-    github, hygiene, machines, models, phones, plugins, route, senders, tasks, updates,
+    agents, analytics, appearance, background, bus, controls, costs, delegation, desktop,
+    experimental, github, hygiene, machines, models, phones, plugins, route, senders, tasks,
+    updates,
 };
 use crate::State;
 use crate::setting;
@@ -74,7 +75,11 @@ fn search(state: &State, t: &Tokens) -> El {
 
 fn nav(state: &State, t: &Tokens) -> El {
     let dialog = &state.window.settings;
-    let groups = sections::filtered(&dialog.search.text, &state.facts.harnesses);
+    let groups = sections::filtered(
+        &dialog.search.text,
+        &state.facts.harnesses,
+        &state.facts.settings,
+    );
     let nav = col()
         .key("settings.nav")
         .role("navigation")
@@ -203,6 +208,7 @@ fn page(state: &State, section: Section, scale: f32, t: &Tokens) -> Vec<Block> {
         Section::Analytics => analytics::page(state, t),
         Section::BackgroundAgents => background::page(state, t),
         Section::Delegation => delegation::page(state, t),
+        Section::Costs => costs::page(state, t),
         Section::Agents => agents::page(state, t),
         Section::Models => models::page(state, t),
         Section::Updates => updates::page(state, t),
@@ -222,6 +228,7 @@ fn pills(state: &State, section: Section, t: &Tokens) -> Vec<El> {
         Section::Hygiene => hygiene::pills(state, t),
         Section::Plugins => plugins::pills(state, t),
         Section::Delegation => delegation::pill(state, t).into_iter().collect(),
+        Section::Costs => vec![costs::stretch(state, t)],
         _ => Vec::new(),
     }
 }
