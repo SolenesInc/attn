@@ -1,0 +1,3 @@
+The phone's Garden tab now opens at once. It mounts only the rows near the screen, through the kit's VirtualList. Before, it built every seed the home sends. On a copy of a real 616-seed garden in the iOS Simulator, the time from tap to first layout dropped from a median of 445 ms to 12 ms (11 taps each). The list looks as it did before, and it scrolls to the last closed seed.
+
+![Garden after](https://land-feed.caketroll.cloud/m/SolenesInc/attn/a82986b19233441ab084f117f9c8b7e71c98c2b0a5e16d7a7612490d96e4c8aa.png) ![Scrolled to the end](https://land-feed.caketroll.cloud/m/SolenesInc/attn/d4f1eef47cfc45cacdde33e7299488d9ef47a25c65cf1259d235c3fd29ab1dd0.png)
