@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P0: Refused Sigma send loses submitted text when a new draft exists",
+  "at": "2026-11-30T06:48:39.678Z",
+  "detail": "Send a message, start another draft before the response, then receive a refusal. The native app drops the unanswered text and restores it only when the composer is empty. Independent isolated native wire verification observed only the second draft. Preserve the submitted words and the new draft.\n"
+}
