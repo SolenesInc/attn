@@ -11,13 +11,17 @@ eval "$selection"
 mock_github_port=$(./attn instance resolve --field mockGitHubPort)
 tool_home=$(mktemp -d /tmp/drive-attn-toolhome.XXXX)
 mock_agent=$root/app/scripts/real-app-harness/mockAgent.mjs
+pty_host=$root/pty-host/target/release/attn-pty-host
+pty_host_export=
+[ -x "$pty_host" ] && pty_host_export="export ATTN_PTY_HOST_BINARY='$pty_host'"
 
 cat > "$env_file" <<EOF
 $selection
 cd '$root'
 unset ATTN_ANALYTICS_INGEST_URL ATTN_INSIDE_APP ATTN_TERMINAL_ID ATTN_SESSION_ID ATTN_AGENT ATTN_WRAPPER_PATH ATTN_CODEX_SHARED_PROFILE CODEX_THREAD_ID
 export ATTN_CLAUDE_EXECUTABLE='$mock_agent' ATTN_CODEX_EXECUTABLE='$mock_agent' ATTN_HEADLESS_TASKS=off
-export ATTN_TOOL_HOME=$tool_home CODEX_HOME=$tool_home/.codex SIGMA_HOME=$tool_home/.sigma
+export ATTN_TOOL_HOME=$tool_home
+$pty_host_export
 export ATTN_MOCK_GH_URL=http://127.0.0.1:$mock_github_port ATTN_MOCK_GH_TOKEN=test-token ATTN_MOCK_GH_HOST=mock.github.local
 DRIVE_ENV=$env_file
 wsctl() { go run ./scripts/wsctl "\$@"; }

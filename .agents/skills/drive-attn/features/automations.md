@@ -227,7 +227,7 @@ EOF
 ## Gotchas
 
 - A run that messages a member reads `delivered` once the message is in the member's mailbox, before any session of the member reads it. Prove it by the member's inbox. Its `member.session_id` is the member's current session, not the one that read the message.
-- A mail start needs the shared PTY host. `make build` does not build it: run `make build-pty-host` and copy `pty-host/target/release/attn-pty-host` beside `./attnd`, or the member's session is refused with `the shared terminal host is unavailable` while the run still reads `delivered`.
+- A mail start needs the shared PTY host. Build it with `make build-pty-host` before `write-env.sh`, as [../SKILL.md](../SKILL.md)'s Launch does, or the member's session is refused with `the shared terminal host is unavailable` while the run still reads `delivered`.
 
 - `location.path` must be an absolute folder that exists. Write the definition with the path filled in, as the heredoc above does. attn refuses `~` and relative paths.
 - The run's agent reads its fixture from `location.path`. For a review request the worktree is the folder, so a fixture has to be committed in the repository for the mock to say anything. Without a committed fixture, the run still delivers, silently.

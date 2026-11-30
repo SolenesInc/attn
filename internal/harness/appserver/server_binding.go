@@ -12,6 +12,7 @@ import (
 	"github.com/victorarias/attn/internal/effectrpc"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/setting"
+	"github.com/victorarias/attn/internal/toolhome"
 )
 
 type serverBinding struct {
@@ -42,23 +43,15 @@ func newServerBinding(b Binding) *serverBinding {
 }
 
 func (l *Link) home() string {
-	env := append(os.Environ(), l.c.host.LoginEnv()...)
-	lookup := func(key string) string {
-		for i := len(env) - 1; i >= 0; i-- {
-			if name, value, ok := strings.Cut(env[i], "="); ok && name == key {
-				return value
-			}
-		}
-		return ""
-	}
 	var variable, dir string
 	if p := l.b.declaration.Load(); p != nil {
 		variable, dir = p.HomeEnv, p.DefaultHome
 	}
-	if home := strings.TrimSpace(lookup(variable)); home != "" {
+	if home := strings.TrimSpace(l.environmentValue(variable)); home != "" {
 		return home
 	}
-	return filepath.Join(lookup("HOME"), dir)
+	userHome, _ := toolhome.Dir()
+	return filepath.Join(userHome, dir)
 }
 
 func (l *Link) homeEnv() string {

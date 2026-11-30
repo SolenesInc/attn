@@ -25,7 +25,7 @@ end every run with `attn instance clean`, as [Cleanup](#cleanup) says.
 Run from the repository root:
 
 ```bash
-make build                                              # ./attn from this checkout
+make build build-pty-host                               # ./attn and its shared PTY host from this checkout
 .agents/skills/drive-attn/scripts/write-env.sh <name>   # writes /tmp/drive-attn-<name>.env
 . /tmp/drive-attn-<name>.env && pnpm --dir app run real-app:mock-github ensure
 ```
@@ -56,11 +56,12 @@ The `unset` line also drops an inherited `ATTN_ANALYTICS_INGEST_URL`, so
 analytics uploads go nowhere. With the exports in the file, the daemon
 launches the mock agent for `claude` and `codex`, refuses headless model
 tasks, and talks to the mock GitHub. `ATTN_TOOL_HOME` gives the instance a
-scratch harness home, so a mock conversation that a fixture makes resumable
-lands there and not in your `~/.claude` or `~/.codex`. `CODEX_HOME` and
-`SIGMA_HOME` name Codex's and Sigma's homes under it, so a real Codex and a
-Sigma session's server keep their conversations there and not in `~/.codex` or
-`~/.sigma`. The file also defines
+scratch harness home. The daemon looks for Claude Code's, Codex's and Sigma's
+homes under it, so a mock conversation that a fixture makes resumable and a
+Sigma session's server stay there and not in your `~/.claude`, `~/.codex` or
+`~/.sigma`. A real `claude` or `codex` uses your own home unless a wrapper
+points it at the tool home, as [features/agent-tools.md](features/agent-tools.md)
+does. The file also defines
 `wsctl`, `bridge` and `DRIVE_ENV`. `DRIVE_ENV` holds the path of the file
 itself, which recipes append their variables to
 ([features/README.md](features/README.md)). Running `write-env.sh` again

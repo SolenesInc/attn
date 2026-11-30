@@ -34,6 +34,11 @@ In the index, "both" means people and agents.
 - If a feature needs more in the daemon's environment, its file says so in the
   preconditions. Append the feature's `export` line to the env file, stop the
   daemon, and start the daemon again as [../SKILL.md](../SKILL.md) describes.
+  Of the env file, only the `ATTN_*` variables reach the daemon
+  ([Instances](../../../../docs/internal/instances.md)). A variable an agent
+  needs, such as `CLAUDE_CONFIG_DIR`, goes in a wrapper that
+  `ATTN_CLAUDE_EXECUTABLE` or `ATTN_CODEX_EXECUTABLE` names, as
+  [agent-tools.md](agent-tools.md) does.
 - Never drive an instance this run did not start.
 
 ## Driving conventions

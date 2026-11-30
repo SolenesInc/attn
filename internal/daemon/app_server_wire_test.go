@@ -667,3 +667,21 @@ func TestAPluginServerThatDoesNotDeclareConversationWatchGetsNoFeed(t *testing.T
 		t.Error("the transcript of a session whose server answers no conversation/watch was readable, want it unavailable")
 	}
 }
+
+func TestAServerWithNoHomeInTheEnvironmentServesFromTheToolHome(t *testing.T) {
+	homes := map[fakeagent.Harness]struct{ variable, dir string }{
+		fakeagent.Sigma:        {"SIGMA_HOME", ".sigma"},
+		fakeagent.SampleServer: {"SAMPLE_SERVER_HOME", ".sample-server"},
+	}
+	eachAppServer(t, func(t *testing.T, h fakeagent.Harness) {
+		home := homes[h]
+		w := &world{World: prepareWorld(t, h)}
+		t.Setenv(home.variable, "")
+		w.start()
+		_, view, _ := appServerSession(t, w, w.App(), h)
+		want := filepath.Join(os.Getenv("ATTN_TOOL_HOME"), home.dir)
+		if got, _ := envEntry(view.Env, home.variable); got != want {
+			t.Fatalf("with no %s, the client ran with %s=%q, want the tool home's %q", home.variable, home.variable, got, want)
+		}
+	})
+}
