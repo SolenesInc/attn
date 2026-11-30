@@ -11,6 +11,7 @@ import (
 
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/command"
+	"github.com/victorarias/attn/internal/courier"
 	"github.com/victorarias/attn/internal/enrollment"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/pausepoint"
@@ -292,6 +293,21 @@ func (r *Router) Attach(ctx context.Context, t harness.TerminalID, subscriber st
 		return info, stream, terminalBridgeError(err)
 	}
 	return r.daemon.ptyBackend.Attach(ctx, t, subscriber, opts)
+}
+
+func (r *Router) Courier(msg protocol.ChatWatchMessage, screen courier.Screen) (bridge.CourierHold, error) {
+	conn, err := r.bridge(msg)
+	if err != nil {
+		return nil, err
+	}
+	if conn != nil {
+		stream, err := conn.Courier(r.daemon.life.Context(), bridge.CourierRequest{Session: msg.SessionID, Courier: msg.Courier, Resume: msg.Resume}, screen)
+		if err != nil {
+			return nil, err
+		}
+		return stream, nil
+	}
+	return r.daemon.carryCourier(msg.SessionID, msg.Courier, msg.Resume, screen)
 }
 
 func runs[M protocol.Placed, R any](parts map[string]machinePart, readOnly bool, run func(context.Context, M) (R, error)) {

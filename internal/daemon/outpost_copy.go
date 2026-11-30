@@ -122,6 +122,7 @@ func (d *Daemon) outpostCopyHandlers() bridge.Handlers {
 				_ = incoming.Reject(ssh.ResourceShortage, "daemon is stopping")
 			}
 		},
+		bridge.CourierChannel: d.courierBridgeHandler,
 		bridgeCallCopy: func(home *bridge.Conn, incoming ssh.NewChannel) {
 			if !d.life.Go("applyCopy", func() {
 				bridge.Answer(incoming, func(_ context.Context, request []byte) (any, error) {

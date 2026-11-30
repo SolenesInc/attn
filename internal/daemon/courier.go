@@ -3,15 +3,17 @@ package daemon
 import (
 	"context"
 
+	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/courier"
 	"github.com/victorarias/attn/internal/harness/appserver"
 	"github.com/victorarias/attn/internal/protocol"
+	"golang.org/x/crypto/ssh"
 )
 
 const courierLeftProfile = "the chat is not in the selected profile"
 
 type heldCourier struct {
-	channel *courier.Channel
+	route   bridge.CourierHold
 	profile string
 }
 
@@ -33,11 +35,7 @@ func (d *Daemon) handleChatWatch(client *wsClient, msg *protocol.ChatWatchMessag
 		ended(err.Error())
 		return
 	}
-	if host := d.sessionHost(msg.SessionID); host != "" {
-		ended("the chat runs on " + host + ", and a courier does not cross a bridge yet")
-		return
-	}
-	var channel *courier.Channel
+	var route bridge.CourierHold
 	screen := courier.Screen{
 		Send: func(m courier.Message) {
 			event := protocol.CourierEvent{Event: protocol.EventCourier, Courier: id, N: m.N, Load: m.Load}
@@ -48,46 +46,72 @@ func (d *Daemon) handleChatWatch(client *wsClient, msg *protocol.ChatWatchMessag
 		},
 		End: func(reason string) {
 			client.courierMu.Lock()
-			if client.couriers[id].channel == channel {
+			if client.couriers[id].route == route {
 				delete(client.couriers, id)
 			}
 			client.courierMu.Unlock()
 			ended(reason)
 		},
 	}
-	session := msg.SessionID
-	open := func(ctx context.Context) (courier.Source, error) { return d.appServer.Timeline(ctx, session) }
-	carried, err := d.couriers.Carry(string(session)+"/"+id, msg.Resume, screen, open)
+	carried, err := d.router().Courier(*msg, screen)
 	if err != nil {
 		ended(err.Error())
 		return
 	}
 	client.courierMu.Lock()
-	channel = carried
-	client.couriers[id] = heldCourier{channel: channel, profile: profile}
+	route = carried
+	previous := client.couriers[id].route
+	client.couriers[id] = heldCourier{route: route, profile: profile}
 	client.courierMu.Unlock()
+	if previous != nil && previous != route {
+		previous.Leave()
+	}
+}
+
+func (d *Daemon) carryCourier(session protocol.SessionID, id string, resume *int, screen courier.Screen) (bridge.CourierHold, error) {
+	open := func(ctx context.Context) (courier.Source, error) { return d.appServer.Timeline(ctx, session) }
+	channel, err := d.couriers.Carry(string(session)+"/"+id, resume, screen, open)
+	if err != nil {
+		return nil, err
+	}
+	return channel, nil
+}
+
+func (d *Daemon) courierBridgeHandler(conn *bridge.Conn, incoming ssh.NewChannel) {
+	if !d.life.Go("bridgeCourier", func() {
+		if err := conn.ServeCourier(d.life.Context(), incoming, func(req bridge.CourierRequest, screen courier.Screen) (bridge.CourierHold, error) {
+			if err := d.awaitRecovered(); err != nil {
+				return nil, err
+			}
+			return d.carryCourier(req.Session, req.Courier, req.Resume, screen)
+		}); err != nil {
+			d.logf("outpost courier: %v", err)
+		}
+	}) {
+		_ = incoming.Reject(ssh.ResourceShortage, "daemon is stopping")
+	}
 }
 
 func (d *Daemon) handleCourierAck(client *wsClient, msg *protocol.CourierAckMessage) {
-	if channel := client.courier(msg.Courier, false); channel != nil {
-		channel.Ack(msg.Applied)
+	if route := client.courier(msg.Courier, false); route != nil {
+		route.Ack(msg.Applied)
 	}
 }
 
 func (d *Daemon) handleCourierClose(client *wsClient, msg *protocol.CourierCloseMessage) {
-	if channel := client.courier(msg.Courier, true); channel != nil {
-		channel.Close()
+	if route := client.courier(msg.Courier, true); route != nil {
+		route.Close()
 	}
 }
 
-func (c *wsClient) courier(id string, forget bool) *courier.Channel {
+func (c *wsClient) courier(id string, forget bool) bridge.CourierHold {
 	c.courierMu.Lock()
 	defer c.courierMu.Unlock()
-	channel := c.couriers[id].channel
+	route := c.couriers[id].route
 	if forget {
 		delete(c.couriers, id)
 	}
-	return channel
+	return route
 }
 
 func (d *Daemon) leaveCouriers(client *wsClient) {
@@ -96,22 +120,22 @@ func (d *Daemon) leaveCouriers(client *wsClient) {
 	client.couriers = make(map[string]heldCourier)
 	client.courierMu.Unlock()
 	for _, held := range couriers {
-		held.channel.Leave()
+		held.route.Leave()
 	}
 }
 
 func (d *Daemon) endCouriersOutside(client *wsClient, profileID string) {
 	client.courierMu.Lock()
-	outside := make(map[string]*courier.Channel)
+	outside := make(map[string]bridge.CourierHold)
 	for id, held := range client.couriers {
 		if held.profile != profileID {
-			outside[id] = held.channel
+			outside[id] = held.route
 			delete(client.couriers, id)
 		}
 	}
 	client.courierMu.Unlock()
-	for id, channel := range outside {
-		channel.Close()
+	for id, route := range outside {
+		route.Close()
 		d.sendToClient(client, protocol.CourierEndedEvent{Event: protocol.EventCourierEnded, Courier: id, Reason: courierLeftProfile})
 	}
 }
