@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: main red: plugin alias server upgrade test refuses the protocol 3 fake",
+  "at": "2026-11-30T09:42:28.786Z",
+  "fixesBug": "f1d85c2d99102f2dc32078c75c9de63a01487315"
+}
