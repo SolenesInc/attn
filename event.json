@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: fix-with-an-agent wire test expects this Mac on Linux",
+  "at": "2026-11-30T00:55:21.444Z",
+  "url": "https://github.com/victorarias/attn/actions/runs/46324167247",
+  "repairs": "ab32a5751"
+}
