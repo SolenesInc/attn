@@ -1174,7 +1174,7 @@ pub(crate) fn settle(state: &mut State, tx: &mut Tx) {
         .retain(|f| desktops.iter().any(|d| d.id == f.desktop));
     super::drag::settle_drag(state);
     super::divider::settle_ratios(state);
-    super::peek::settle(state);
+    super::peek::settle(state, tx);
 }
 
 fn settle_desktop(state: &mut State, id: &str, tx: &mut Tx) {

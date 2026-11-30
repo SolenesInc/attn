@@ -2236,7 +2236,7 @@ fn terminal_slot(
 /// desktop's active tile, holding the window's keyboard. A press on the header's own surface may
 /// start a drag, so only its click takes the tile.
 fn press_tile(state: &mut State, tile: &Holder, tx: &mut Tx) {
-    super::peek::dismiss(state);
+    super::peek::dismiss(state, tx);
     super::actions::activate_pressed(state, &tile.desktop, &tile.pane, tx);
 }
 

@@ -221,28 +221,35 @@ fn follow_reply(state: &mut State, runtime: &str) {
     }
 }
 
-/// Closes the peek, keeping what its reply field holds.
-pub(crate) fn dismiss(state: &mut State) -> bool {
+/// Closes the peek, keeping what its reply field holds. A reply field with the keyboard takes
+/// it along, so the keys go back to what holds them rather than to a control beside the peek.
+pub(crate) fn dismiss(state: &mut State, tx: &mut Tx) -> bool {
     let peeks = &mut state.window.desk.peeks;
     peeks.timer = None;
-    peeks.open.take().is_some()
+    let Some(open) = peeks.open.take() else {
+        return false;
+    };
+    if tx.focused() == Some(field_key(&open.leaf).as_str()) {
+        tx.blur();
+    }
+    true
 }
 
 /// The shelf shows another row: the peek closes, keeping its reply, and the pointer is on no entry.
-pub(crate) fn leave_row(state: &mut State) {
-    dismiss(state);
+pub(crate) fn leave_row(state: &mut State, tx: &mut Tx) {
+    dismiss(state, tx);
     state.window.desk.peeks.arrived = None;
 }
 
 /// Closes the peek and forgets a reply only drafted in it.
-pub(crate) fn close(state: &mut State) -> bool {
+pub(crate) fn close(state: &mut State, tx: &mut Tx) -> bool {
     let peeks = &mut state.window.desk.peeks;
     if let Some(runtime) = peeks.open.as_ref().and_then(|o| o.runtime.as_ref())
         && matches!(peeks.replies.get(runtime), Some(Reply::Draft(_)))
     {
         peeks.replies.remove(runtime);
     }
-    dismiss(state)
+    dismiss(state, tx)
 }
 
 /// Opens or closes the peek whose moment came, and reads the open terminal's text when due.
@@ -368,7 +375,7 @@ fn start_read(state: &mut State, runtime: String, tx: &mut Tx) {
 
 /// Keeps the peek, open or about to open, and where the pointer came to, to a tile still off
 /// screen on the current desktop, and moves a reply typed to an agent that stopped back to unsent, for its tile to keep.
-pub(crate) fn settle(state: &mut State) {
+pub(crate) fn settle(state: &mut State, tx: &mut Tx) {
     let peeks = &state.window.desk.peeks;
     let peeked = match (&peeks.open, &peeks.timer) {
         (Some(open), _) => Some((&open.desktop, &open.leaf)),
@@ -385,7 +392,7 @@ pub(crate) fn settle(state: &mut State) {
     });
     let left = peeks.arrived.as_ref().is_some_and(|a| !off_screen(&a.leaf));
     if gone {
-        dismiss(state);
+        dismiss(state, tx);
     }
     if left {
         state.window.desk.peeks.arrived = None;
@@ -493,7 +500,7 @@ fn submit(state: &mut State, tx: &mut Tx) {
         _ => Reply::Draft(line),
     };
     deliver(state, runtime, title, reply, tx);
-    dismiss(state);
+    dismiss(state, tx);
 }
 
 fn title(state: &State, open: &Open) -> String {
@@ -645,7 +652,7 @@ fn open_tile(state: &mut State, tx: &mut Tx) {
             _ => {}
         }
     }
-    dismiss(state);
+    dismiss(state, tx);
     crate::sidebar::open_tile(state, &desktop, &leaf, tx);
 }
 
@@ -870,7 +877,7 @@ fn terminal(state: &State, open: &Open, runtime: &str, roomy: bool, t: &Tokens) 
         .on_submit(submit)
         .on_key(
             move |state: &mut State, ev: &rune::KeyEvent, tx: &mut Tx| match ev.key {
-                rune::Key::Escape => close(state),
+                rune::Key::Escape => close(state, tx),
                 rune::Key::Enter if read_only => {
                     submit(state, tx);
                     true
@@ -894,8 +901,8 @@ fn terminal(state: &State, open: &Open, runtime: &str, roomy: bool, t: &Tokens) 
             "Close",
             keys("esc"),
             t,
-            |state, _| {
-                close(state);
+            |state, tx| {
+                close(state, tx);
             },
         ))
         .build(t);

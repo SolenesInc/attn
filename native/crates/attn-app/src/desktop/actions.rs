@@ -957,7 +957,7 @@ fn toggle_view(state: &mut State, focus: bool, tx: &mut Tx) {
 /// Escape ends a drag, or takes the current desktop out of focus mode, before anything else hears
 /// it; false when there is none of those to end.
 pub(crate) fn escape(state: &mut State, tx: &mut Tx) -> bool {
-    if super::peek::close(state) {
+    if super::peek::close(state, tx) {
         return true;
     }
     let Some(desktop) = state.facts.current_desktop() else {
