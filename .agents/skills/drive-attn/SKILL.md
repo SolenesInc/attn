@@ -61,7 +61,10 @@ homes under it, so a mock conversation that a fixture makes resumable and a
 Sigma session's server stay there and not in your `~/.claude`, `~/.codex` or
 `~/.sigma`. A real `claude` or `codex` uses your own home unless a wrapper
 points it at the tool home, as [features/agent-tools.md](features/agent-tools.md)
-does. The file also defines
+does. The home passes `ATTN_SCRATCH_TOOL_HOME` and `ATTN_HEADLESS_TASKS` to
+every outpost it adds, so that outpost's daemon refuses headless tasks too and
+keeps its harness homes in `tool-home` inside its own data folder, as
+[features/outposts.md](features/outposts.md) says. The file also defines
 `wsctl`, `bridge` and `DRIVE_ENV`. `DRIVE_ENV` holds the path of the file
 itself, which recipes append their variables to
 ([features/README.md](features/README.md)). Running `write-env.sh` again
@@ -214,10 +217,15 @@ move on. For each instance you started:
 .agents/skills/drive-attn/scripts/clean.sh <name>
 ```
 
-The script sources the env file and runs `./attn instance clean <name>`. Then
-it stops the instance's mock GitHub, removes the scratch tool home
-(`$ATTN_TOOL_HOME`), and removes the env file. The script stops at the first
-command that fails and keeps the env file, so you can run the script again.
+The script sources the env file, reads the instance's outposts from its
+daemon and runs `./attn instance clean <name>`. Then, over ssh, it runs
+`attn instance clean <name>` on each outpost, which removes the outpost's data
+folder with its tool home, and removes the instance's install there
+(`~/.local/share/attn-outpost-instances/<name>`). It names an outpost it could
+not clean, with the commands to run there, and goes on. Then it stops the
+instance's mock GitHub, removes the scratch tool home (`$ATTN_TOOL_HOME`), and
+removes the env file. The script stops at the first other command that fails
+and keeps the env file, so you can run the script again.
 Close a terminal that sourced the env file.
 
 `clean` quits the app, stops the daemon, reaps the daemon's workers, shared

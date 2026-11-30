@@ -12,6 +12,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/victorarias/attn/internal/headless"
+	"github.com/victorarias/attn/internal/toolhome"
 )
 
 func (c *Client) InstallPath() string {
@@ -41,6 +44,12 @@ func (c *Client) command(ctx context.Context, script string) (*exec.Cmd, error) 
 	prefix := `attn_root="$HOME"; if [ -n "$ATTN_HARNESS_DATA_DIR" ] && [ -n "$ATTN_HARNESS_OUTPOST_INSTALL_ROOT" ]; then attn_root="$ATTN_HARNESS_OUTPOST_INSTALL_ROOT"; fi; `
 	if c.Instance != "" && c.Instance != "default" {
 		prefix += `export ATTN_INSTANCE="` + c.Instance + `"; `
+	}
+	if toolhome.Scratch() {
+		prefix += `export ` + toolhome.ScratchEnvVar + `=1; `
+	}
+	if headlessTasks, ok := headless.Override(); ok {
+		prefix += `export ` + headless.EnvVar + `="` + headlessTasks + `"; `
 	}
 	args := append(c.options(true), "-o", "ControlMaster=no", "-T", "-a", "-x", c.Destination, "sh -c '"+prefix+script+"'")
 	return exec.CommandContext(ctx, "ssh", args...), nil
