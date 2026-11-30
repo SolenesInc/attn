@@ -25,15 +25,21 @@ func (d *Daemon) chatProfile(client *wsClient, id protocol.SessionID) (string, e
 	return session.ProfileID, nil
 }
 
+func courierOrder(id string) protocol.TerminalID { return protocol.TerminalID("courier/" + id) }
+
 func (d *Daemon) handleChatWatch(client *wsClient, msg *protocol.ChatWatchMessage) {
+	profile, err := d.chatProfile(client, msg.SessionID)
+	if err != nil {
+		d.sendToClient(client, protocol.CourierEndedEvent{Event: protocol.EventCourierEnded, Courier: msg.Courier, Reason: err.Error()})
+		return
+	}
+	d.offPumpInTerminalOrder(client, courierOrder(msg.Courier), func() { d.watchChat(client, msg, profile) })
+}
+
+func (d *Daemon) watchChat(client *wsClient, msg *protocol.ChatWatchMessage, profile string) {
 	id := msg.Courier
 	ended := func(reason string) {
 		d.sendToClient(client, protocol.CourierEndedEvent{Event: protocol.EventCourierEnded, Courier: id, Reason: reason})
-	}
-	profile, err := d.chatProfile(client, msg.SessionID)
-	if err != nil {
-		ended(err.Error())
-		return
 	}
 	var route bridge.CourierHold
 	screen := courier.Screen{
@@ -60,10 +66,20 @@ func (d *Daemon) handleChatWatch(client *wsClient, msg *protocol.ChatWatchMessag
 	}
 	client.courierMu.Lock()
 	route = carried
+	gone := client.couriers == nil
+	outside := client.selectedProfile() != profile
 	previous := client.couriers[id].route
-	client.couriers[id] = heldCourier{route: route, profile: profile}
+	if !gone && !outside {
+		client.couriers[id] = heldCourier{route: route, profile: profile}
+	}
 	client.courierMu.Unlock()
-	if previous != nil && previous != route {
+	switch {
+	case gone:
+		route.Leave()
+	case outside:
+		route.Close()
+		ended(courierLeftProfile)
+	case previous != nil:
 		previous.Leave()
 	}
 }
@@ -93,14 +109,24 @@ func (d *Daemon) courierBridgeHandler(conn *bridge.Conn, incoming ssh.NewChannel
 }
 
 func (d *Daemon) handleCourierAck(client *wsClient, msg *protocol.CourierAckMessage) {
-	if route := client.courier(msg.Courier, false); route != nil {
-		route.Ack(msg.Applied)
-	}
+	inCourierOrder(client, msg.Courier, func() {
+		if route := client.courier(msg.Courier, false); route != nil {
+			route.Ack(msg.Applied)
+		}
+	})
 }
 
 func (d *Daemon) handleCourierClose(client *wsClient, msg *protocol.CourierCloseMessage) {
-	if route := client.courier(msg.Courier, true); route != nil {
-		route.Close()
+	inCourierOrder(client, msg.Courier, func() {
+		if route := client.courier(msg.Courier, true); route != nil {
+			route.Close()
+		}
+	})
+}
+
+func inCourierOrder(client *wsClient, id string, command func()) {
+	if !client.commandOrder().queueBehindRunning(courierOrder(id), command) {
+		command()
 	}
 }
 
@@ -117,7 +143,7 @@ func (c *wsClient) courier(id string, forget bool) bridge.CourierHold {
 func (d *Daemon) leaveCouriers(client *wsClient) {
 	client.courierMu.Lock()
 	couriers := client.couriers
-	client.couriers = make(map[string]heldCourier)
+	client.couriers = nil
 	client.courierMu.Unlock()
 	for _, held := range couriers {
 		held.route.Leave()

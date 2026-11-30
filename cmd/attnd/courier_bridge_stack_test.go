@@ -190,6 +190,19 @@ func TestAChatOnAnOutpostCrossesTheBridgeByCourierBesideATerminal(t *testing.T) 
 	slow.requireInOrder()
 	t.Logf("(3) its acknowledgement crossed the bridge to the owner, which caught it up to %d rows by n %d", len(slow.rows), slow.n)
 
+	local := pair.Home.Spawn(app, fakeagent.Harness(protocol.SessionAgentShell), pair.Home.Path("local"))
+	resume := pair.SSH.Pause(pair.Destination)
+	pair.Home.Advance(bridge.StallAfter)
+	outpostState(app, "outpost", protocol.OutpostStateStalled)
+	stalled := watchCourier(t, app, session, "stalled-screen", nil)
+	app.TypeLine(local, "echo typed-while-stalled-$((3+4))")
+	app.AwaitScreen(local, "typed-while-stalled-7")
+	resume()
+	if first := stalled.next(); first.N != 1 || !protocol.Deref(first.Fresh) {
+		t.Fatalf("the watch sent while the bridge stalled got n %d fresh %v once it recovered, want a fresh n 1", first.N, protocol.Deref(first.Fresh))
+	}
+	t.Log("(3b) a watch sent while the bridge stalled left the app's typing to a home terminal untouched, and opened once the bridge recovered")
+
 	pair.Disconnect()
 	testworld.Await(app, protocol.EventCourierEnded, func(e protocol.CourierEndedEvent) bool { return e.Courier == screen.courier })
 	server.ToolCall(conversation, courierBash("missed while the bridge was down"))

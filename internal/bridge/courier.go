@@ -29,11 +29,26 @@ type CourierHold interface {
 	Close()
 }
 
+type courierFrameKind byte
+
+const (
+	courierMessage courierFrameKind = iota
+	courierFreshMessage
+	courierEnded
+)
+
 type courierFrame struct {
-	N     int             `json:"n,omitempty"`
-	Fresh bool            `json:"fresh,omitempty"`
-	Load  json.RawMessage `json:"load,omitempty"`
-	Ended *string         `json:"ended,omitempty"`
+	kind courierFrameKind
+	n    int
+	body []byte
+}
+
+func messageFrame(m courier.Message) courierFrame {
+	kind := courierMessage
+	if m.Fresh {
+		kind = courierFreshMessage
+	}
+	return courierFrame{kind: kind, n: m.N, body: m.Load}
 }
 
 type courierReturn struct {
@@ -80,21 +95,19 @@ func (s *CourierStream) deliver(reader *bufio.Reader, screen courier.Screen, pee
 			}
 			return
 		}
-		if frame.Ended != nil {
-			screen.End(*frame.Ended)
+		if frame.kind == courierEnded {
+			screen.End(string(frame.body))
 			return
 		}
-		screen.Send(courier.Message{N: frame.N, Fresh: frame.Fresh, Load: frame.Load})
-		if !s.send(courierReturn{Credit: size}) {
-			return
-		}
+		screen.Send(courier.Message{N: frame.n, Fresh: frame.kind == courierFreshMessage, Load: frame.body})
+		s.send(courierReturn{Credit: size})
 	}
 }
 
-func (s *CourierStream) send(r courierReturn) bool {
+func (s *CourierStream) send(r courierReturn) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.enc.Encode(r) == nil
+	_ = s.enc.Encode(r)
 }
 
 func (s *CourierStream) Ack(applied int) { s.send(courierReturn{Applied: &applied}) }
@@ -175,17 +188,14 @@ func (c *Conn) ServeCourier(parent context.Context, incoming ssh.NewChannel, car
 		if !ok {
 			return nil
 		}
-		raw, err := encodeCourierFrame(frame)
-		if err != nil {
-			return err
-		}
+		raw := encodeCourierFrame(frame)
 		if err := credit.reserve(ctx, flow, len(raw)); err != nil {
 			return nil
 		}
 		if err := credit.write(ctx, flow, raw, channel); err != nil {
 			return nil
 		}
-		if frame.Ended != nil {
+		if frame.kind == courierEnded {
 			return nil
 		}
 	}
@@ -204,8 +214,8 @@ func newCourierOutbox() *courierOutbox { return &courierOutbox{wake: make(chan s
 
 func (o *courierOutbox) screen() courier.Screen {
 	return courier.Screen{
-		Send: func(m courier.Message) { o.push(courierFrame{N: m.N, Fresh: m.Fresh, Load: m.Load}) },
-		End:  func(reason string) { o.push(courierFrame{Ended: &reason}) },
+		Send: func(m courier.Message) { o.push(messageFrame(m)) },
+		End:  func(reason string) { o.push(courierFrame{kind: courierEnded, body: []byte(reason)}) },
 	}
 }
 
@@ -213,7 +223,7 @@ func (o *courierOutbox) push(frame courierFrame) {
 	o.mu.Lock()
 	if !o.ended {
 		o.frames = append(o.frames, frame)
-		o.ended = frame.Ended != nil
+		o.ended = frame.kind == courierEnded
 	}
 	o.mu.Unlock()
 	select {
@@ -240,27 +250,29 @@ func (o *courierOutbox) next(ctx context.Context) (courierFrame, bool) {
 	}
 }
 
-func encodeCourierFrame(frame courierFrame) ([]byte, error) {
-	data, err := json.Marshal(frame)
-	if err != nil {
-		return nil, err
-	}
-	raw := make([]byte, 4+len(data))
-	binary.BigEndian.PutUint32(raw, uint32(len(data)))
-	copy(raw[4:], data)
-	return raw, nil
+const courierFrameHeader = 4 + 1 + 8
+
+func encodeCourierFrame(frame courierFrame) []byte {
+	raw := make([]byte, courierFrameHeader+len(frame.body))
+	binary.BigEndian.PutUint32(raw, uint32(len(raw)-4))
+	raw[4] = byte(frame.kind)
+	binary.BigEndian.PutUint64(raw[5:], uint64(frame.n))
+	copy(raw[courierFrameHeader:], frame.body)
+	return raw
 }
 
 func readCourierFrame(reader io.Reader) (courierFrame, int, error) {
-	var header [4]byte
+	var header [courierFrameHeader]byte
 	if _, err := io.ReadFull(reader, header[:]); err != nil {
 		return courierFrame{}, 0, err
 	}
-	data := make([]byte, binary.BigEndian.Uint32(header[:]))
-	if _, err := io.ReadFull(reader, data); err != nil {
+	size := int(binary.BigEndian.Uint32(header[:4])) + 4
+	if size < courierFrameHeader {
+		return courierFrame{}, 0, fmt.Errorf("courier frame of %d bytes is shorter than its header", size)
+	}
+	body := make([]byte, size-courierFrameHeader)
+	if _, err := io.ReadFull(reader, body); err != nil {
 		return courierFrame{}, 0, err
 	}
-	var frame courierFrame
-	err := json.Unmarshal(data, &frame)
-	return frame, len(header) + len(data), err
+	return courierFrame{kind: courierFrameKind(header[4]), n: int(binary.BigEndian.Uint64(header[5:])), body: body}, size, nil
 }
