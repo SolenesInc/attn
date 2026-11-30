@@ -4,12 +4,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/ptyhost"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -31,7 +31,6 @@ func TestSigmaIsOfferedOnlyWhileSigmaEnabledIsOn(t *testing.T) {
 		t.Errorf("Sigma's options = %+v, want discovery and launch_instructions offered", sigma.Options)
 	}
 	session := w.Spawn(app, fakeagent.Sigma, w.Path("shop"))
-	view := w.Launched(session)
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 
 	setSetting(t, app, "sigma_enabled", "false")
@@ -42,12 +41,27 @@ func TestSigmaIsOfferedOnlyWhileSigmaEnabledIsOn(t *testing.T) {
 	if r := submitSessionAnnotationFeedbackAs(app, session, "after-off", "still there?"); !r.Success || r.Status != "delivered" {
 		t.Fatalf("feedback to the open Sigma session after sigma_enabled was turned off = %+v, want it delivered", r)
 	}
-	if got := w.AppServer(fakeagent.Sigma).Prompted(view.ConversationID).Text; got != "still there?" {
+	if got := w.AppServer(fakeagent.Sigma).Prompted(session).Text; got != "still there?" {
 		t.Fatalf("the open Sigma conversation took %q after sigma_enabled was turned off", got)
 	}
 }
 
-func TestASigmaSessionRunsSigmasCommandLine(t *testing.T) {
+func sigmaChat(t *testing.T, w *world, app *testworld.Peer, opts ...func(*protocol.SpawnSessionMessage)) (string, *fakeagent.AppServer) {
+	t.Helper()
+	setSetting(t, app, "sigma_enabled", "true")
+	return w.Spawn(app, fakeagent.Sigma, w.Path("shop"), opts...), w.AppServer(fakeagent.Sigma)
+}
+
+func workingSigmaChat(t *testing.T, w *world, app *testworld.Peer, prompt string, opts ...func(*protocol.SpawnSessionMessage)) (string, *fakeagent.AppServer) {
+	t.Helper()
+	opts = append(opts, func(m *protocol.SpawnSessionMessage) { m.InitialPrompt = protocol.Ptr(prompt) })
+	session, server := sigmaChat(t, w, app, opts...)
+	server.Prompted(session)
+	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	return session, server
+}
+
+func TestASigmaSessionIsAChatWhoseLaunchStartsItsConversationOnTheServer(t *testing.T) {
 	w := newWorld(t, fakeagent.Sigma)
 	app := w.App()
 	setSetting(t, app, "sigma_enabled", "true")
@@ -57,46 +71,111 @@ func TestASigmaSessionRunsSigmasCommandLine(t *testing.T) {
 		m.YoloMode = protocol.Ptr(true)
 		m.InitialPrompt = protocol.Ptr("find the flaky checkout test")
 	})
-	view := w.Launched(session)
-	view.Prompted()
-	guidance := w.AppServer(fakeagent.Sigma).Started(view.ConversationID).Instructions
-	want := []string{"--conversation", view.ConversationID, "--auto", "--provider", "openai", "--model", "gpt-5.5", "--effort", "high", "--instructions", guidance, "--", "find the flaky checkout test"}
-	at := slices.Index(view.Argv, "--conversation")
-	if at < 0 || guidance == "" || !slices.Equal(view.Argv[at:], want) {
-		t.Fatalf("Sigma ran %q, want the arguments %q", view.Argv, want)
+	server := w.AppServer(fakeagent.Sigma)
+	started := server.Started(session)
+	if started.Cwd != w.Path("shop") || started.Provider != "openai" || started.Model != "gpt-5.5" || started.Effort != "high" || started.Approvals != "auto" || started.Instructions == "" {
+		t.Fatalf("the launch started conversation %s as %+v, want it in the session's folder on openai/gpt-5.5 at high, approvals auto, with attn's instructions", session, started)
 	}
-	if got, _ := envEntry(view.Env, "SIGMA_HOME"); got == "" {
-		t.Errorf("Sigma's client ran without SIGMA_HOME, want the home its server serves")
+	if got := server.Prompted(session).Text; got != "find the flaky checkout test" {
+		t.Fatalf("the conversation took %q first, want the launch's prompt", got)
+	}
+	if pane := app.Pane(session); pane.Kind != protocol.LayoutPaneKindChat || pane.RuntimeID != "" {
+		t.Fatalf("the session shows in pane %+v, want a chat pane with no terminal", pane)
+	}
+	for _, entry := range terminalDo[protocol.TerminalListResult](t, w.Client(), "terminal ls", protocol.SessionID(session), map[string]any{"all": true}).Terminals {
+		if string(entry.SessionID) == session {
+			t.Errorf("terminal ls lists %+v for the chat, want no terminal", entry)
+		}
+	}
+	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	server.Reply(session, "The checkout test waits on a timer. <!-- attn:state=waiting_input -->")
+	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
+	if usage := awaitServerFeed(app, session, session, server, 500); usage.TotalTokens != 500 {
+		t.Errorf("the session counts %d tokens, want the server's 500", usage.TotalTokens)
+	}
+
+	if closed := closeFromApp(app, session); !closed.Accepted {
+		t.Fatal(protocol.Deref(closed.Error))
+	}
+	if reopened := reopenOverTheWebSocket(app, session); !reopened.Success {
+		t.Fatalf("reopening the closed chat: %s", protocol.Deref(reopened.Error))
+	}
+	if pane := app.Pane(session); pane.Kind != protocol.LayoutPaneKindChat {
+		t.Fatalf("the reopened session shows in pane %+v, want a chat pane", pane)
+	}
+	if r := submitSessionAnnotationFeedbackAs(app, session, "after-reopen", "and the tax test?"); !r.Success || r.Status != "delivered" {
+		t.Fatalf("feedback to the reopened chat = %+v, want it delivered", r)
+	}
+	if got := server.Prompted(session).Text; got != "and the tax test?" {
+		t.Errorf("the reopened chat's conversation took %q, want the feedback sent after the reopen", got)
 	}
 }
 
-func TestMessagesAndTheCloseInterruptReachASigmaConversationWithAnIDAndNameAuthor(t *testing.T) {
+func TestASigmaChatWhoseServerRefusesItsConversationKeepsItsFailedLaunchUntilRetry(t *testing.T) {
 	w := newWorld(t, fakeagent.Sigma)
 	app := w.App()
-	session, view, server := appServerSession(t, w, app, fakeagent.Sigma)
-	conversation := view.ConversationID
+	_, server := sigmaChat(t, w, app)
+	server.RefuseNextStart("ProviderUnavailable")
+	id := sendSpawn(t, app, fakeagent.Sigma, w.Path("tax"))
+	if result := awaitSpawnResult(app, id); result.Success || !strings.Contains(protocol.Deref(result.Error), "ProviderUnavailable") {
+		t.Fatalf("spawn_result = %+v, want the server's refusal", result)
+	}
+	failed := testworld.AwaitSession(app, id, func(s protocol.Session) bool {
+		return strings.Contains(launchShape(s.Launch), "conversation:failed") && protocol.Deref(s.TurnOwed)
+	})
+	if pane := app.Pane(id); failed.State != protocol.SessionStateLaunching || pane.Kind != protocol.LayoutPaneKindChat {
+		t.Errorf("the refused chat is %s in pane %+v, want it launching in its chat pane", failed.State, pane)
+	}
+
+	if retried := retryLaunch(app, id); !retried.Success {
+		t.Fatalf("retry_launch = %+v, want the conversation started", retried)
+	}
+	testworld.AwaitSession(app, id, func(s protocol.Session) bool { return s.Launch == nil && !protocol.Deref(s.TurnOwed) })
+	if started := server.Started(id); started.Cwd != w.Path("tax") {
+		t.Errorf("the retried launch started %+v, want conversation %s in its folder", started, id)
+	}
+}
+
+func TestASigmaSessionTheTerminalLaunchMadeOpensItsConversationAsAChat(t *testing.T) {
+	w := newWorld(t, fakeagent.Sigma)
+	app := w.App()
+	setSetting(t, app, "sigma_enabled", "true")
+	session := w.Spawn(app, fakeagent.Sigma, w.Path("shop"), func(m *protocol.SpawnSessionMessage) {
+		m.ResumeSessionID = protocol.Ptr("terminal-1")
+	})
+	if started := w.AppServer(fakeagent.Sigma).Started("terminal-1"); started.Cwd != w.Path("shop") {
+		t.Fatalf("a session resuming the conversation its terminal named started %+v, want terminal-1 opened in its folder", started)
+	}
+	if pane := app.Pane(session); pane.Kind != protocol.LayoutPaneKindChat || pane.RuntimeID != "" {
+		t.Fatalf("the session shows in pane %+v, want a chat pane with no terminal", pane)
+	}
+}
+
+func TestMessagesAndTheCloseInterruptReachASigmaChatInTheUsersOrAttnsVoice(t *testing.T) {
+	w := newWorld(t, fakeagent.Sigma)
+	app := w.App()
+	session, server := sigmaChat(t, w, app)
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 	if r := submitSessionAnnotationFeedbackAs(app, session, "feedback-1", "check the total"); !r.Success || r.Status != "delivered" {
 		t.Fatalf("feedback: %+v", r)
 	}
-	tile, _ := envEntry(view.Env, "SIGMA_AUTHOR_ID")
-	if got := server.Prompted(conversation); got.Author == "" || got.Author == "attn" || tile == "" || got.AuthorID != tile {
-		t.Fatalf("the user's feedback reached Sigma from %q (id %q), want the user's name with the id the tile's Sigma acts as (%q), so the tile counts it as its own", got.Author, got.AuthorID, tile)
+	if got := server.Prompted(session); got.Author == "" || got.Author == "attn" || got.AuthorID == "" || got.AuthorID == "attn" {
+		t.Fatalf("the user's feedback reached Sigma from %q (id %q), want the user", got.Author, got.AuthorID)
 	}
-	server.Reply(conversation, "Checked. <!-- attn:state=idle -->")
+	server.Reply(session, "Checked. <!-- attn:state=idle -->")
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 	source := w.Spawn(app, shellHarness, w.Path("peer"))
 	if _, err := w.Client().AgentMsg(session, protocol.SessionID(source), "review complete"); err != nil {
 		t.Fatal(err)
 	}
-	if got := server.Prompted(conversation); got.Author != "attn" || got.AuthorID != "attn" {
+	if got := server.Prompted(session); got.Author != "attn" || got.AuthorID != "attn" {
 		t.Fatalf("an agent message reached Sigma from %q (id %q), want attn", got.Author, got.AuthorID)
 	}
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
 	if closed := closeFromApp(app, session); !closed.Accepted {
 		t.Fatal(protocol.Deref(closed.Error))
 	}
-	server.AwaitInterrupted(conversation)
+	server.AwaitInterrupted(session)
 }
 
 func TestSigmaIsUnavailableWhenItsExecutableIsMissing(t *testing.T) {
@@ -125,23 +204,26 @@ func TestAPluginCannotRegisterTheSigmaHarness(t *testing.T) {
 	}
 }
 
-func TestASigmaSessionComesBackAfterSigmaEnabledIsTurnedOff(t *testing.T) {
+func TestAnOpenSigmaChatStillTakesFeedbackAfterARestartWithSigmaEnabledTurnedOff(t *testing.T) {
+	t.Setenv("ATTN_PTY_HOST_BINARY", testworld.SharedHostBinary(t))
 	w := newWorld(t, fakeagent.Sigma)
+	t.Cleanup(func() { ptyhost.ReapDataDir(w.Dir) })
 	app := w.App()
-	setSetting(t, app, "sigma_enabled", "true")
-	session := w.Spawn(app, fakeagent.Sigma, w.Path("shop"))
-	first := w.Launched(session)
+	session, server := sigmaChat(t, w, app)
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 	setSetting(t, app, "sigma_enabled", "false")
 
-	w.restartHoldingRevives()
+	w.restart()
 	app = w.App()
-	revived := attachRevive(app, session, 101, 37)
-	if !revived.Success || !protocol.Deref(revived.Revived) {
-		t.Fatalf("attach with revive after sigma_enabled was turned off answered %+v, want the open Sigma session back", revived)
+	testworld.AwaitSessionFromConnect(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	if pane := app.Pane(session); pane.Kind != protocol.LayoutPaneKindChat {
+		t.Fatalf("after the restart the session shows in pane %+v, want its chat pane", pane)
 	}
-	if again := w.Launched(session); again.ConversationID != first.ConversationID {
-		t.Fatalf("the revived Sigma TUI opened %s, want conversation %s", again.ConversationID, first.ConversationID)
+	if r := submitSessionAnnotationFeedbackAs(app, session, "after-restart", "still there?"); !r.Success || r.Status != "delivered" {
+		t.Fatalf("feedback to the open Sigma chat after a restart with sigma_enabled off = %+v, want it delivered", r)
+	}
+	if got := server.Prompted(session).Text; got != "still there?" {
+		t.Fatalf("the open Sigma conversation took %q after the restart", got)
 	}
 }
 
@@ -193,37 +275,22 @@ func TestAttnRolesInstallTheWorkflowSkillWhereSigmaAndItsClaudeProvidersLook(t *
 	}
 }
 
-func TestASigmaAutomationWithAnExecutableOverrideIsDeliveredAfterItsFirstAnswer(t *testing.T) {
+func TestASigmaAutomationThatNamesAnExecutableIsRefusedNamingTheSetting(t *testing.T) {
 	w := newWorld(t, fakeagent.Sigma)
-	app := w.App()
-	setSetting(t, app, "sigma_enabled", "true")
-	w.Launched(w.Spawn(app, fakeagent.Sigma, w.Path("shop")))
-	server := w.AppServer(fakeagent.Sigma)
+	setSetting(t, w.App(), "sigma_enabled", "true")
 	folder := w.Path("check")
 	if err := os.MkdirAll(folder, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	applyAutomation(t, w.Client(), fmt.Sprintf(`api_version: attn.dev/automations/v1alpha1
+	_, err := w.Client().AutomationApply(fmt.Sprintf(`api_version: attn.dev/automations/v1alpha1
 name: Nightly check
 trigger: {type: manual}
 prompt: Report the flaky tests.
 launch: {driver: sigma, executable: %q}
 location: {type: directory, path: %q}
 `, filepath.Join(w.Dir, "bin", "sigma"), folder))
-	awaitAutomationChanged(app, 1)
-	receipt := runAutomationFromApp(app, "explicit-executable")
-	if !receipt.Success || receipt.Run == nil {
-		t.Fatalf("starting the automation answered %s", describeRunAnswer(receipt))
-	}
-	sigma := w.Launched(string(protocol.Deref(receipt.Run.SessionID)))
-	if prompt := server.Prompted(sigma.ConversationID).Text; !strings.Contains(prompt, "Report the flaky tests.") {
-		t.Fatalf("Sigma received %q, want the automation's prompt", prompt)
-	}
-	server.Reply(sigma.ConversationID, "Done.")
-	server.Started(sigma.ConversationID)
-	sigma.Exit(0)
-	if run := awaitRunState(t, w, app, receipt.Run.ID, func(r protocol.AutomationRunSummary) bool { return r.State != "pending" }); run.State != "delivered" {
-		t.Fatalf("Sigma launched by its executable override answered its first turn and exited with code 0, and the run is %s with %q, want delivered", run.State, protocol.Deref(run.LastError))
+	if err == nil || !strings.Contains(err.Error(), "launch.executable") || !strings.Contains(err.Error(), "sigma_executable") {
+		t.Fatalf("apply answered %v, want a refusal naming launch.executable and sigma_executable", err)
 	}
 }
 
@@ -248,11 +315,12 @@ location: {type: directory, path: %q}
 	if !run.Success || protocol.Deref(run.Run.SessionID) == "" {
 		t.Fatalf("automation_run = %+v, want a delivered run with a session", run)
 	}
-	sigma := w.Launched(string(protocol.Deref(run.Run.SessionID)))
-	if got := sigma.Prompted(); !strings.Contains(got, "Report the flaky tests.") {
+	session := string(protocol.Deref(run.Run.SessionID))
+	server := w.AppServer(fakeagent.Sigma)
+	if got := server.Prompted(session).Text; !strings.Contains(got, "Report the flaky tests.") {
 		t.Errorf("sigma received %q, want the automation's prompt", got)
 	}
-	started := w.AppServer(fakeagent.Sigma).Started(sigma.ConversationID)
+	started := server.Started(session)
 	if started.Approvals != "auto" || started.Provider != "openai" || started.Model != "gpt-5.5" || started.Effort != "high" {
 		t.Errorf("the automation's conversation started with approvals %q and %s/%s at %s, want approvals auto and openai/gpt-5.5 at high", started.Approvals, started.Provider, started.Model, started.Effort)
 	}
@@ -287,7 +355,6 @@ func TestTheCatalogSaysWhatSigmaTakesBesideTheOtherBuiltInHarnesses(t *testing.T
 	}
 
 	session := w.Spawn(app, fakeagent.Sigma, w.Path("shop"))
-	w.Launched(session)
 	capped := testworld.Request(app, protocol.SetSessionContextWindowCapMessage{Cmd: protocol.CmdSetSessionContextWindowCap, SessionID: protocol.SessionID(session), Cap: 200000},
 		protocol.EventSessionContextWindowCapResult, func(r protocol.SessionContextWindowCapResultMessage) bool { return string(r.SessionID) == session })
 	if capped.Success {
@@ -301,23 +368,22 @@ func TestASigmaSessionStartsWithAttnsToolsWhileAgentToolsAreOn(t *testing.T) {
 	setSetting(t, app, "sigma_enabled", "true")
 	seed := plantForTools(t, w)
 
-	off := w.Launched(w.Spawn(app, fakeagent.Sigma, w.Path("shop")))
+	first := w.Spawn(app, fakeagent.Sigma, w.Path("shop"))
 	server := w.AppServer(fakeagent.Sigma)
-	todays := server.Started(off.ConversationID)
-	if slices.Contains(off.Argv, "--mcp-server") || len(todays.MCPServers) != 0 {
-		t.Fatalf("with agent_tools_enabled off Sigma ran %q and started with MCP servers %+v, want none", off.Argv, todays.MCPServers)
+	todays := server.Started(first)
+	if len(todays.MCPServers) != 0 {
+		t.Fatalf("with agent_tools_enabled off Sigma started its conversation with MCP servers %+v, want none", todays.MCPServers)
 	}
 
 	setSetting(t, app, "agent_tools_enabled", "true")
 	server.AwaitMCPRegistration("attn", true)
 	session := w.Spawn(app, fakeagent.Sigma, w.Path("shop"))
-	on := w.Launched(session)
-	started := server.Started(on.ConversationID)
+	started := server.Started(session)
 	if len(started.MCPServers) != 1 || started.MCPServers[0].Name != "attn" || started.MCPServers[0].Description == "" {
 		t.Fatalf("Sigma started the conversation with MCP servers %+v, want attn with its description", started.MCPServers)
 	}
 	credential := strings.TrimPrefix(server.MCPHeader("attn", "Authorization"), "Bearer ")
-	initialized, err := agentToolsCaller{w: w, bearer: credential, headers: map[string]string{"Sigma-Root-Conversation": on.ConversationID}}.connect(t)
+	initialized, err := agentToolsCaller{w: w, bearer: credential, headers: map[string]string{"Sigma-Root-Conversation": session}}.connect(t)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -328,232 +394,11 @@ func TestASigmaSessionStartsWithAttnsToolsWhileAgentToolsAreOn(t *testing.T) {
 	if taught := strings.Contains(todays.Instructions, seedCLITeaching); !taught || strings.Contains(started.Instructions, seedCLITeaching) {
 		t.Errorf("the garden's CLI teaching was in Sigma's launch without the tools %t and with them %t, want only without", taught, strings.Contains(started.Instructions, seedCLITeaching))
 	}
-	for _, entry := range append(slices.Clone(on.Argv), on.Env...) {
-		if strings.Contains(entry, credential) || strings.Contains(entry, "ATTN_AGENT_CREDENTIAL") {
-			t.Errorf("Sigma's client was launched with a credential in %q", entry)
-		}
-	}
-
-	called := server.CallTool(on.ConversationID, "attn_do", noteScript(seed, "From the Sigma session."))
+	called := server.CallTool(session, "attn_do", noteScript(seed, "From the Sigma session."))
 	if called.Refused != "" || called.IsError {
 		t.Fatalf("the Sigma conversation calling seed_note: refused %q, %s", called.Refused, called.Text())
 	}
 	if author, _ := newestNoteAuthor(t, w, seed); author != session {
 		t.Errorf("the Sigma conversation's note is by %s, want its session %s", author, session)
 	}
-}
-
-func TestForkInASigmaTerminalLeavesTheSessionItLeftOpenAndHidden(t *testing.T) {
-	w := newWorld(t, fakeagent.Sigma)
-	app := w.App()
-	checkout, view, server := appServerSession(t, w, app, fakeagent.Sigma)
-	original := view.ConversationID
-	terminal := app.Terminal(checkout)
-	promptUntilWorking(app, checkout, view, server, "add a discount field")
-	server.Reply(original, "Added. <!-- attn:state=waiting_input -->")
-	awaitServerFeed(app, checkout, original, server, 500)
-	testworld.AwaitSession(app, checkout, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
-
-	mark := len(app.Log())
-	typeInto(app, terminal, "/fork\r")
-	view.Prompted()
-	typeInto(app, terminal, "add a coupon field instead\r")
-	if got := view.Prompted(); got != "add a coupon field instead" {
-		t.Fatalf("the TUI sent %q after /fork, want the prompt", got)
-	}
-	coupon := awaitTerminalSessionChange(app, mark, terminal, checkout)
-	forks := server.Forks(original)
-	if len(forks) != 1 {
-		t.Fatalf("conversation %s has forks %q, want the one /fork made", original, forks)
-	}
-	fork := forks[0]
-	if got := server.Prompted(fork); got.Text != "add a coupon field instead" {
-		t.Fatalf("the fork %s took %+v, want the prompt typed after /fork", fork, got)
-	}
-	testworld.AwaitSession(app, coupon, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-	server.Reply(fork, "Added the coupon. <!-- attn:state=idle -->")
-	testworld.AwaitSession(app, coupon, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-	if usage := awaitServerFeed(app, coupon, fork, server, 300); usage.TotalTokens != 300 {
-		t.Errorf("the fork's session counts %d tokens, want only the fork's 300", usage.TotalTokens)
-	}
-	read, err := w.Client().SessionTranscript(coupon, "")
-	if err != nil || len(read.Events) == 0 || !strings.HasPrefix(protocol.Deref(read.Events[len(read.Events)-1].Text), "Added the coupon.") {
-		t.Fatalf("the transcript of %s = %+v, %v, want the fork's, ending in its reply", coupon, read.Events, err)
-	}
-
-	hidden := testworld.AwaitSession(app, checkout, func(s protocol.Session) bool { return protocol.Deref(s.Hidden) })
-	if hidden.State != protocol.SessionStateWaitingInput {
-		t.Errorf("the session the terminal left is %s, want it still waiting on the user", hidden.State)
-	}
-	if entry := ledgerShowOverTheWebSocket(app, checkout).Entry; entry == nil || protocol.Deref(entry.ClosedAt) != "" {
-		t.Errorf("the ledger shows %+v, want %s live", entry, checkout)
-	}
-	workMark := len(app.Log())
-	server.Work(original)
-	testworld.AwaitSessionSince(app, workMark, checkout, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-	if shown := queriedSession(t, w.Client(), coupon); shown.State != protocol.SessionStateIdle {
-		t.Errorf("work in the original conversation moved %s to %s, want the fork's session idle", coupon, shown.State)
-	}
-}
-
-func TestChainedForkInASigmaTerminalFollowsToTheFinalFork(t *testing.T) {
-	w := newWorld(t, fakeagent.Sigma)
-	app := w.App()
-	first, view, server := appServerSession(t, w, app, fakeagent.Sigma)
-	original := view.ConversationID
-	terminal := app.Terminal(first)
-	promptUntilWorking(app, first, view, server, "first prompt")
-	server.Reply(original, "First reply. <!-- attn:state=waiting_input -->")
-	testworld.AwaitSession(app, first, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
-
-	workMark := len(app.Log())
-	app.TypeLine(first, "second prompt")
-	view.Prompted()
-	server.Prompted(original)
-	testworld.AwaitSessionSince(app, workMark, first, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-	waitMark := len(app.Log())
-	server.Reply(original, "Second reply. <!-- attn:state=waiting_input -->")
-	testworld.AwaitSessionSince(app, waitMark, first, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
-
-	mark := len(app.Log())
-	typeInto(app, terminal, "/fork\r")
-	view.Prompted()
-	typeInto(app, terminal, "/fork\r")
-	view.Prompted()
-	typeInto(app, terminal, "third branch\r")
-	if got := view.Prompted(); got != "third branch" {
-		t.Fatalf("the TUI sent %q after two /forks, want the prompt", got)
-	}
-	intermediate := awaitTerminalSessionChange(app, mark, terminal, first)
-	moved := awaitTerminalSessionBeyond(app, mark, terminal, first, intermediate)
-	firstForks := server.Forks(original)
-	if len(firstForks) != 1 {
-		t.Fatalf("original %s has forks %q, want one intermediate fork", original, firstForks)
-	}
-	secondForks := server.Forks(firstForks[0])
-	if len(secondForks) != 1 {
-		t.Fatalf("intermediate fork %s has forks %q, want the final fork", firstForks[0], secondForks)
-	}
-	finalFork := secondForks[0]
-	if got := server.Prompted(finalFork); got.Text != "third branch" {
-		t.Fatalf("the final fork %s took %+v, want the prompt typed after two /forks", finalFork, got)
-	}
-	testworld.AwaitSession(app, moved, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-	server.Reply(finalFork, "Branched. <!-- attn:state=idle -->")
-	testworld.AwaitSession(app, moved, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-	if usage := awaitServerFeed(app, moved, finalFork, server, 250); usage.TotalTokens != 250 {
-		t.Errorf("the chained fork's session counts %d tokens, want only the fork's 250", usage.TotalTokens)
-	}
-}
-
-func TestAnIdleSigmaForkMovesTheTileWithNoInputAndAReloadReopensTheFork(t *testing.T) {
-	w := newWorld(t, fakeagent.Sigma)
-	app := w.App()
-	first, tui, server := appServerSession(t, w, app, fakeagent.Sigma)
-	terminal := app.Terminal(first)
-	original := tui.ConversationID
-	settleTwoSigmaPrompts(app, first, tui, server)
-
-	mark := len(app.Log())
-	typeInto(app, terminal, "/fork\r")
-	tui.Prompted()
-	forks := server.Forks(original)
-	if len(forks) != 1 {
-		t.Fatalf("the /fork made %v, want one fork", forks)
-	}
-	shown := awaitTerminalSessionChange(app, mark, terminal, first)
-	if run := reloadShown(t, w, app, terminal, shown); run.ConversationID != forks[0] {
-		t.Errorf("reload opened conversation %s, want the fork %s the tile showed", run.ConversationID, forks[0])
-	}
-}
-
-func TestAForkUnderTheTilesAuthorThatItsTUINeverOpenedLeavesTheTile(t *testing.T) {
-	w := newWorld(t, fakeagent.Sigma)
-	app := w.App()
-	first, tui, server := appServerSession(t, w, app, fakeagent.Sigma)
-	terminal := app.Terminal(first)
-	original := tui.ConversationID
-	settleTwoSigmaPrompts(app, first, tui, server)
-
-	server.ForkAs(original, "forked-then-quit", "attn-terminal:"+terminal)
-	run := reloadShown(t, w, app, terminal, first)
-	if shown := sessionShownIn(t, w, app, terminal); shown != first {
-		t.Errorf("the tile shows %s after a fork its TUI never opened, want %s", shown, first)
-	}
-	if run.ConversationID != original {
-		t.Errorf("reload opened conversation %s, want %s, which the tile still showed", run.ConversationID, original)
-	}
-	if offer := queriedSession(t, w.Client(), first).ForkOffer; offer != nil {
-		t.Errorf("a fork its TUI never opened left %s offering %s", first, *offer)
-	}
-}
-
-func TestAnIdleSigmaForkMadeWhileAttnWasCutOffMovesTheTileWhenAttnReconnects(t *testing.T) {
-	w := newWorld(t, fakeagent.Sigma)
-	app := w.App()
-	first, tui, server := appServerSession(t, w, app, fakeagent.Sigma)
-	terminal := app.Terminal(first)
-	original := tui.ConversationID
-	settleTwoSigmaPrompts(app, first, tui, server)
-
-	server.LoseNextSubmit(original)
-	if lost := submitSessionAnnotationFeedbackAs(app, first, "cut-off", "check the shipping total"); lost.Success && lost.Status == "delivered" {
-		t.Fatalf("feedback whose reply the server lost = %+v, want it not reported delivered", lost)
-	}
-	server.Prompted(original)
-	mark := len(app.Log())
-	typeInto(app, terminal, "/fork\r")
-	tui.Prompted()
-	forks := server.Forks(original)
-	if len(forks) != 1 {
-		t.Fatalf("the /fork made %v, want one fork", forks)
-	}
-	server.Reply(original, "The shipping total is right. <!-- attn:state=waiting_input -->")
-	shown := awaitTerminalSessionChange(app, mark, terminal, first)
-	if run := reloadShown(t, w, app, terminal, shown); run.ConversationID != forks[0] {
-		t.Errorf("the tile moved to a session on conversation %s, want the fork %s", run.ConversationID, forks[0])
-	}
-}
-
-func reloadShown(t *testing.T, w *world, app *testworld.Peer, terminal, session string) *fakeagent.Run {
-	t.Helper()
-	reloaded := testworld.Request(app, protocol.ReloadSessionMessage{Cmd: protocol.CmdReloadSession, ID: protocol.SessionID(session), Cols: 100, Rows: 30},
-		protocol.EventReloadSessionResult, func(r protocol.ReloadSessionResultMessage) bool { return string(r.ID) == session })
-	if !reloaded.Success {
-		t.Fatalf("reload %s: %s", session, protocol.Deref(reloaded.Error))
-	}
-	testworld.Await(app, protocol.EventRuntimeRespawned, func(e protocol.WebSocketEvent) bool { return protocol.Deref(e.ID) == terminal })
-	return w.Launched(session)
-}
-
-func awaitTerminalSessionBeyond(app *testworld.Peer, mark int, terminal string, left ...string) string {
-	app.T.Helper()
-	var shown string
-	testworld.AwaitSince(app, mark, protocol.EventProfileArrangementChanged, func(e protocol.ProfileArrangementChangedMessage) bool {
-		for _, desktop := range e.Desktops {
-			for _, pane := range desktop.Panes {
-				if string(pane.RuntimeID) == terminal && !slices.Contains(left, string(pane.SessionID)) {
-					shown = string(pane.SessionID)
-					return true
-				}
-			}
-		}
-		return false
-	})
-	return shown
-}
-
-func settleTwoSigmaPrompts(app *testworld.Peer, session string, tui *fakeagent.Run, server *fakeagent.AppServer) {
-	original := tui.ConversationID
-	promptUntilWorking(app, session, tui, server, "review checkout tests")
-	server.Reply(original, "The checkout tests are ready. <!-- attn:state=waiting_input -->")
-	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
-	mark := app.EventCount()
-	app.TypeLine(session, "review taxes")
-	tui.Prompted()
-	server.Prompted(original)
-	testworld.AwaitSessionSince(app, mark, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-	mark = app.EventCount()
-	server.Reply(original, "The tax tests are ready. <!-- attn:state=waiting_input -->")
-	testworld.AwaitSessionSince(app, mark, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
 }

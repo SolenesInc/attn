@@ -35,6 +35,7 @@ const (
 	methodServerStarted    = "started"
 	methodLoseNextSubmit   = "lose_next_submit"
 	methodRefuseNextSubmit = "refuse_next_submit"
+	methodRefuseNextStart  = "refuse_next_start"
 	methodQueueFromTile    = "queue_from_tile"
 	methodSubmissions      = "submissions"
 	methodCompactions      = "compactions"
@@ -48,7 +49,7 @@ type appServerFlavor struct {
 	homeVariable string
 	homeDir      string
 	rootVariable string
-	authorID     string
+	views        bool
 	socket       func(home string) string
 	hello        map[string]any
 	completions  bool
@@ -60,7 +61,7 @@ type appServerFlavor struct {
 
 var appServerFlavors = map[Harness]appServerFlavor{
 	Sigma: {
-		harness: Sigma, role: "sigma-server", homeVariable: "SIGMA_HOME", homeDir: "sg", rootVariable: "SIGMA_ROOT_CONVERSATION", authorID: "SIGMA_AUTHOR_ID",
+		harness: Sigma, role: "sigma-server", homeVariable: "SIGMA_HOME", homeDir: "sg", rootVariable: "SIGMA_ROOT_CONVERSATION",
 		socket: func(home string) string { return filepath.Join(home, "sigma.sock") },
 		hello:  map[string]any{"version": "fake", "protocol": 2},
 		steers: true, compacts: true, ephemeral: true, callerHeader: "Sigma-Root-Conversation",
@@ -69,7 +70,7 @@ var appServerFlavors = map[Harness]appServerFlavor{
 		harness: SampleServer, role: "sample-server-server", homeVariable: "SAMPLE_SERVER_HOME", homeDir: "ss", rootVariable: "SAMPLE_SERVER_ROOT_CONVERSATION",
 		socket:      func(home string) string { return filepath.Join(home, "sample-server.sock") },
 		hello:       map[string]any{"server": "sample-server", "version": "fake", "protocol": 2},
-		completions: true, callerHeader: "Sample-Server-Root-Conversation",
+		completions: true, callerHeader: "Sample-Server-Root-Conversation", views: true,
 	},
 }
 
@@ -83,6 +84,10 @@ func appServerProgram(h Harness) func(config) int {
 		if len(os.Args) > 1 && os.Args[1] == "serve" {
 			return runAppServer(cfg, flavor)
 		}
+		if !flavor.views {
+			fmt.Fprintf(os.Stderr, "%s has no command but serve\n", flavor.harness)
+			return 2
+		}
 		return serve(cfg, serverViewComposer, &serverView{flavor: flavor, args: serverViewFlags.parse(os.Args[1:])})
 	}
 }
@@ -92,7 +97,6 @@ type serverView struct {
 	args         parsedArgs
 	client       *effectrpc.Client
 	conversation string
-	stopShowing  context.CancelFunc
 }
 
 func (n *serverView) launch() launch {
@@ -133,88 +137,16 @@ func (n *serverView) begin(*terminal) error {
 		}
 	}
 	if name := n.args.value("--mcp-server"); name != "" {
-		description := n.args.value("--mcp-description")
-		if n.flavor.harness == Sigma {
-			name, description, _ = strings.Cut(name, "=")
-		}
-		start["mcpServers"] = []ServerMCPServer{{Name: name, Description: description}}
+		start["mcpServers"] = []ServerMCPServer{{Name: name, Description: n.args.value("--mcp-description")}}
 	}
-	if err := n.call("conversation/start", start); err != nil {
-		return err
-	}
-	return n.show()
-}
-
-// show says the view shows its conversation, as Sigma's TUI does once it opens one, until it moves on.
-func (n *serverView) show() error {
-	if n.flavor.harness != Sigma {
-		return nil
-	}
-	if n.stopShowing != nil {
-		n.stopShowing()
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	n.stopShowing = cancel
-	reported := make(chan struct{})
-	failed := make(chan error, 1)
-	go func() {
-		var once sync.Once
-		failed <- n.client.Stream(ctx, "client/shows", map[string]any{"conversation": n.conversation, "author": n.author()}, func(json.RawMessage) {
-			once.Do(func() { close(reported) })
-		})
-	}()
-	select {
-	case <-reported:
-		return nil
-	case err := <-failed:
-		return err
-	case <-time.After(HangGuard):
-		return errors.New("client/shows was never answered")
-	}
+	return n.call("conversation/start", start)
 }
 
 func (n *serverView) submit(prompt string) error {
-	if strings.TrimSpace(prompt) == "/fork" && n.flavor.harness == Sigma {
-		return n.fork()
-	}
 	return n.call("conversation/submit", map[string]any{"conversation": n.conversation, "requestId": uuid.NewString(), "author": n.author(), "text": prompt})
 }
 
-func (n *serverView) author() ServerAuthor {
-	if id := os.Getenv(n.flavor.authorID); n.flavor.authorID != "" && id != "" {
-		return ServerAuthor{ID: id, Name: "you"}
-	}
-	return ServerAuthor{ID: "you", Name: "you"}
-}
-
-// fork moves the view to a fork of its conversation taken just before its last prompt, as Sigma's /fork does.
-func (n *serverView) fork() error {
-	ctx, cancel := context.WithTimeout(context.Background(), HangGuard)
-	defer cancel()
-	var page struct {
-		Entries []serverEntry `json:"entries"`
-	}
-	if err := n.client.Call(ctx, "conversation/entries", map[string]any{"conversation": n.conversation, "order": "ascending", "limit": 1000}, &page); err != nil {
-		return err
-	}
-	at := int64(0)
-	for i, entry := range page.Entries {
-		if entry.Kind == "sigma.user" && i > 0 {
-			at = page.Entries[i-1].ID
-		}
-	}
-	if at == 0 {
-		return errors.New("nothing comes before the last prompt to fork from")
-	}
-	var forked struct {
-		Conversation string `json:"conversation"`
-	}
-	if err := n.client.Call(ctx, "conversation/fork", map[string]any{"conversation": n.conversation, "at": at, "author": n.author()}, &forked); err != nil {
-		return err
-	}
-	n.conversation = forked.Conversation
-	return n.show()
-}
+func (n *serverView) author() ServerAuthor { return ServerAuthor{ID: "you", Name: "you"} }
 
 func (n *serverView) reply(text string, _ bool) error {
 	return n.call(methodServerFakeReply, map[string]any{"conversation": n.conversation, "text": text})
@@ -393,18 +325,11 @@ type appServer struct {
 	timelineCut   map[string]bool
 	refuseMCP     string
 	refuseList    string
+	refuseStart   string
 	answers       int
 	providers     []ServerProvider
 	healthRead    map[string]string
 	ephemeral     map[ephemeralKey]*rpcPeer
-	shown         []serverShown
-}
-
-type serverShown struct {
-	conn         *appServerConn
-	request      uint64
-	Author       ServerAuthor `json:"author"`
-	Conversation string       `json:"conversation"`
 }
 
 func runAppServer(cfg config, flavor appServerFlavor) int {
@@ -512,7 +437,6 @@ func (s *appServer) serveConn(c *appServerConn) {
 					s.mu.Lock()
 					s.unwatchLocked(c, &interrupted.RequestID)
 					s.unwatchTimelinesLocked(c, &interrupted.RequestID)
-					s.unshowLocked(c, &interrupted.RequestID)
 					s.mu.Unlock()
 				}
 			}
@@ -546,19 +470,8 @@ func (s *appServer) serveConn(c *appServerConn) {
 	}
 	s.unwatchLocked(c, nil)
 	s.unwatchTimelinesLocked(c, nil)
-	s.unshowLocked(c, nil)
 	s.mu.Unlock()
 	s.idleSoon()
-}
-
-func (s *appServer) unshowLocked(c *appServerConn, id *uint64) {
-	kept := s.shown[:0]
-	for _, shown := range s.shown {
-		if shown.conn != c || (id != nil && shown.request != *id) {
-			kept = append(kept, shown)
-		}
-	}
-	s.shown = kept
 }
 
 const replyLost = "\x00lost"
@@ -647,6 +560,10 @@ func (s *appServer) handle(c *appServerConn, id uint64, method string, raw json.
 		conv := s.convs[p.ID]
 		if conv == nil && !targetAvailable(p.Target, p.Cwd) {
 			return nil, "TargetUnavailable"
+		}
+		if refusal := s.refuseStart; conv == nil && refusal != "" {
+			s.refuseStart = ""
+			return nil, refusal
 		}
 		if conv == nil {
 			conv = &p.ServerConversation
@@ -789,25 +706,6 @@ func (s *appServer) handle(c *appServerConn, id uint64, method string, raw json.
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		return s.timelineRowsLocked(raw)
-	case "client/shows":
-		var shows struct {
-			Author ServerAuthor `json:"author"`
-		}
-		_ = json.Unmarshal(raw, &shows)
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		if s.convs[p.Conversation] == nil {
-			return nil, "NoSuchConversation"
-		}
-		s.shown = append(s.shown, serverShown{conn: c, request: id, Author: shows.Author, Conversation: p.Conversation})
-		item := map[string]any{"_tag": "shown", "author": shows.Author, "conversation": p.Conversation}
-		for other := range s.conns {
-			if other.watch != nil {
-				other.send(map[string]any{"jsonrpc": "2.0", "chunk": true, "id": *other.watch, "result": []any{item}})
-			}
-		}
-		c.send(map[string]any{"jsonrpc": "2.0", "chunk": true, "id": id, "result": []any{map[string]any{"conversation": p.Conversation}}})
-		return nil, replyLost
 	case "status/watch":
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -821,9 +719,7 @@ func (s *appServer) handle(c *appServerConn, id uint64, method string, raw json.
 				trees = append(trees, map[string]any{"_tag": "tree", "conversation": conv.ID, "seq": s.seq, "status": conv.Status})
 			}
 		}
-		shown := make([]serverShown, 0, len(s.shown))
-		shown = append(shown, s.shown...)
-		items := []any{map[string]any{"_tag": "trees", "seq": s.seq, "trees": trees, "shown": shown}}
+		items := []any{map[string]any{"_tag": "trees", "seq": s.seq, "trees": trees, "shown": []any{}}}
 		for conversation, applied := range p.After {
 			if conv := s.convs[conversation]; s.flavor.completions && conv != nil && conv.Status == "idle" && completionOf(conv.Ended) > applied {
 				items = append(items, map[string]any{"_tag": "tree", "conversation": conversation, "status": "idle", "ended": conv.Ended})
@@ -997,8 +893,15 @@ func (s *appServer) handleKit(_ *rpcPeer, method string, raw json.RawMessage) (a
 		return s.fork(raw)
 	case methodForks:
 		return s.forks(raw)
-	case methodShowAs:
-		return s.showAs(raw)
+	case methodRefuseNextStart:
+		var refusal struct{ Code string }
+		if err := json.Unmarshal(raw, &refusal); err != nil {
+			return nil, err
+		}
+		s.mu.Lock()
+		s.refuseStart = refusal.Code
+		s.mu.Unlock()
+		return struct{}{}, nil
 	case methodRefuseList:
 		var refusal struct{ Code string }
 		if err := json.Unmarshal(raw, &refusal); err != nil {
@@ -1151,6 +1054,12 @@ func (s *AppServer) LoseNextSubmit(conversation string) {
 func (s *AppServer) QueueFromTile(conversation, text string) {
 	s.t.Helper()
 	s.call(methodQueueFromTile, serverThreadParams{ThreadID: conversation, Text: text}, nil)
+}
+
+// RefuseNextStart makes the next conversation/start of a conversation the server does not hold fail with the error tag.
+func (s *AppServer) RefuseNextStart(tag string) {
+	s.t.Helper()
+	s.call(methodRefuseNextStart, map[string]string{"code": tag}, nil)
 }
 
 // RefuseNextSubmit makes the conversation's next new conversation/submit fail with the error tag, admitting nothing.

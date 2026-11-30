@@ -263,7 +263,8 @@ func (d *Daemon) reloadLiveOrPlanResume(sessionID protocol.SessionID, cols, rows
 		return nil, errors.New("session not found")
 	}
 
-	if d.sessionHasLiveWorker(sessionID) {
+	chat := d.chat(session)
+	if !chat && d.sessionHasLiveWorker(sessionID) {
 		opts, err := d.buildReloadSpawnOptions(session)
 		if err != nil {
 			return nil, err
@@ -272,7 +273,7 @@ func (d *Daemon) reloadLiveOrPlanResume(sessionID protocol.SessionID, cols, rows
 		return nil, err
 	}
 
-	if cols <= 0 || rows <= 0 {
+	if !chat && (cols <= 0 || rows <= 0) {
 		return nil, errors.New("reload requires pty geometry when no live worker exists")
 	}
 	intent, ok := d.store.LaunchIntent(sessionID)

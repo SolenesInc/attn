@@ -248,6 +248,8 @@ type Facts struct {
 	AgentTools bool
 	// ConversationIsSession: a launch that names no conversation starts one with the session's own id.
 	ConversationIsSession bool
+	// Chat: every session is a chat. Its launch starts its conversation on the harness's server, no terminal ever runs it, and a desktop shows it in a chat pane.
+	Chat bool
 	// ServerTerminal is the terminal a session's monitor is anchored on while its conversation runs in the harness's server. Nil for a harness with no server.
 	ServerTerminal func(profile string) TerminalID
 	// ReservesServer is whether a plugin agent whose server would be named kind collides with this harness's own servers. Nil reserves none.

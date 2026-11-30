@@ -12,7 +12,7 @@ Attn hosts coding agent CLIs as they are. Claude Code, Codex, and Sigma are buil
 | Resume closed session | Yes | Yes | Yes | Declared (`resume`) |
 | YOLO approval bypass | Yes | Yes | Yes | Declared (`yolo`) |
 | Auto-approve | Yes | Yes | Yes (unreviewed) | No |
-| Automation executable override | Yes | No | Yes | No |
+| Automation executable override | Yes | No | No | No |
 | Initial prompt and delegation | Yes | Yes | Yes | Declared (`initial_prompt`) |
 | Launch guidance | Yes | Yes | Yes | Declared (`launch_instructions`) |
 | Model pin | Yes | Yes | Yes | Declared (`model_pin`) |

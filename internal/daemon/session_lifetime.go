@@ -6,6 +6,7 @@ import (
 
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/layouttree"
+	"github.com/victorarias/attn/internal/profiles"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sessionmonitor"
 	"github.com/victorarias/attn/internal/store"
@@ -66,8 +67,23 @@ func (d *Daemon) serverConversation(sessionID protocol.SessionID) string {
 	return d.store.GetSessionConversation(sessionID).NativeID
 }
 
+// chat reports whether a session is a chat, which no terminal ever runs.
+func (d *Daemon) chat(session *protocol.Session) bool {
+	return session != nil && d.factsOrNone(string(session.Agent)).Chat
+}
+
+func (d *Daemon) paneKind(session *protocol.Session) profiles.PaneKind {
+	if d.chat(session) {
+		return profiles.PaneKindChat
+	}
+	return profiles.PaneKindAgent
+}
+
 func (d *Daemon) hidden(sessionID protocol.SessionID) bool {
 	if len(d.terminals().Of(harness.SessionID(sessionID))) > 0 {
+		return false
+	}
+	if _, placed, err := d.store.SessionPlacement(sessionID); err == nil && placed {
 		return false
 	}
 	return d.store.Get(sessionID) != nil && d.serverConversation(sessionID) != ""
@@ -137,7 +153,24 @@ func (d *Daemon) spawnShowing(sessionID protocol.SessionID, cols, rows int) (*pr
 	return spawn, policy, nil
 }
 
+// showChat gives a chat no pane shows a pane; its conversation already runs on its server.
+func (d *Daemon) showChat(sessionID protocol.SessionID, beside *launchPlacement) error {
+	release := d.acquireSpawnLock(sessionID)
+	defer release()
+	session := d.store.Get(sessionID)
+	if session == nil || !d.hidden(sessionID) {
+		return nil
+	}
+	if beside == nil {
+		beside = &launchPlacement{direction: layouttree.DirectionVertical}
+	}
+	return d.placeLaunchedSession(session, beside).err
+}
+
 func (d *Daemon) showHidden(sessionID protocol.SessionID, beside *launchPlacement) error {
+	if d.chat(d.store.Get(sessionID)) {
+		return d.resumeAsMember(sessionID, func() error { return d.showChat(sessionID, beside) })
+	}
 	spawn, policy, err := d.spawnShowing(sessionID, 80, 24)
 	if err != nil {
 		return err

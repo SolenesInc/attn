@@ -218,7 +218,7 @@ func (d *Daemon) runTerminalList(_ context.Context, c command.Caller, a command.
 		terminalPositions(desktop.Tree, "", positions)
 		for _, pane := range desktop.Panes {
 			session := d.store.Get(pane.SessionID)
-			if session == nil || session.ProfileID != caller.ProfileID {
+			if pane.RuntimeID == "" || session == nil || session.ProfileID != caller.ProfileID {
 				continue
 			}
 			decorated := d.sessionForBroadcast(session)

@@ -72,24 +72,16 @@ func TestAppServerWorkerAdoptsOnceAcrossAllTriggersAndFollowsItsOwnTree(t *testi
 	eachAppServer(t, func(t *testing.T, h fakeagent.Harness) {
 		w := newWorld(t, h)
 		app := w.App()
-		if h == fakeagent.Sigma {
-			setSetting(t, app, "agent_tools_enabled", "true")
-		}
 		parent, view, server := appServerSession(t, w, app, h)
-		if h == fakeagent.Sigma {
-			server.AwaitMCPRegistration("attn", true)
-		}
 		parentConv := view.ConversationID
 		promptUntilWorking(app, parent, view, server, "start workers")
 		server.Reply(parentConv, "Started. <!-- attn:state=idle -->")
 		testworld.AwaitSession(app, parent, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 
-		seed := plantSeed(t, w, "worker note target").ID
 		server.Worker(parentConv, "worker-one", "refactor")
 
 		var wg sync.WaitGroup
 		var cliOut string
-		var mcpRes fakeagent.ServerToolResult
 		wg.Add(2)
 		go func() {
 			defer wg.Done()
@@ -99,13 +91,6 @@ func TestAppServerWorkerAdoptsOnceAcrossAllTriggersAndFollowsItsOwnTree(t *testi
 			defer wg.Done()
 			cliOut = strings.TrimSpace(server.RunTool("worker-one", `"$ATTN_WRAPPER_PATH" presence --session-id`))
 		}()
-		if h == fakeagent.Sigma {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				mcpRes = server.CallTool("worker-one", "attn_do", noteScript(seed, "From worker MCP."))
-			}()
-		}
 		wg.Wait()
 
 		adopted := awaitAdoptedSession(app, "refactor")
@@ -115,14 +100,6 @@ func TestAppServerWorkerAdoptsOnceAcrossAllTriggersAndFollowsItsOwnTree(t *testi
 		}
 		if cliOut != workerID {
 			t.Errorf("CLI presence --session-id = %q, want worker session %q", cliOut, workerID)
-		}
-		if h == fakeagent.Sigma {
-			if mcpRes.Refused != "" || mcpRes.IsError {
-				t.Fatalf("MCP seed_note from worker: refused %q, %s", mcpRes.Refused, mcpRes.Text())
-			}
-			if author, _ := newestNoteAuthor(t, w, seed); author != workerID {
-				t.Errorf("MCP note author = %q, want worker session %q", author, workerID)
-			}
 		}
 		if got := openSessionsWithLabel(t, w, "refactor"); len(got) != 1 {
 			t.Fatalf("open sessions titled refactor = %d, want 1", len(got))
@@ -155,15 +132,8 @@ func TestAppServerWorkerCallerAuthAdoptsBeforeAnyStatusEventAndExternalWorkersSt
 	eachAppServer(t, func(t *testing.T, h fakeagent.Harness) {
 		w := newWorld(t, h)
 		app := w.App()
-		if h == fakeagent.Sigma {
-			setSetting(t, app, "agent_tools_enabled", "true")
-		}
 		parent, view, server := appServerSession(t, w, app, h)
-		if h == fakeagent.Sigma {
-			server.AwaitMCPRegistration("attn", true)
-		}
 		parentConv := view.ConversationID
-		seed := plantSeed(t, w, "early caller target").ID
 
 		server.StartedElsewhere("outside-root", w.Path("shop"), "external work")
 		server.Worker("outside-root", "outside-worker", "external task")
@@ -177,23 +147,6 @@ func TestAppServerWorkerCallerAuthAdoptsBeforeAnyStatusEventAndExternalWorkersSt
 		adopted, _ := awaitVisibleWorker(w, app, "early audit")
 		if string(adopted.ID) != cliSession {
 			t.Errorf("CLI resolved %s, want adopted session %s", cliSession, adopted.ID)
-		}
-
-		if h == fakeagent.Sigma {
-			server.Worker(parentConv, "mcp-worker", "early mcp")
-			res := server.CallTool("mcp-worker", "attn_do", noteScript(seed, "Before any status item."))
-			if res.Refused != "" || res.IsError {
-				t.Fatalf("early MCP call from worker failed: refused %q, %s", res.Refused, res.Text())
-			}
-			mcpAdopted, _ := awaitVisibleWorker(w, app, "early mcp")
-			if author, _ := newestNoteAuthor(t, w, seed); author != string(mcpAdopted.ID) {
-				t.Errorf("MCP note author = %q, want adopted session %q", author, mcpAdopted.ID)
-			}
-
-			refused := server.CallTool("outside-worker", "attn_do", noteScript(seed, "Should be refused."))
-			if refused.Refused == "" {
-				t.Errorf("external worker MCP call succeeded, want refusal")
-			}
 		}
 
 		server.Worker(parentConv, "unheld-lead", "chain lead")
@@ -283,18 +236,13 @@ func TestClosedAppServerWorkerStaysClosedWhileIdleAndReopensWhenItRunsAgain(t *t
 		})
 		awaitUsageTokens(app, workerID, 200)
 		workerTile := w.Launched(workerID)
-		if h != fakeagent.Sigma {
-			server.Reply("reopen-worker", "Done. <!-- attn:state=idle -->")
-			testworld.AwaitSession(app, workerID, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-		}
+		server.Reply("reopen-worker", "Done. <!-- attn:state=idle -->")
+		testworld.AwaitSession(app, workerID, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 
 		released := w.PauseAt(pausepoint.SessionCloseReleased)
 		tornDown := w.PauseAt(pausepoint.SessionTeardownFinished)
 		if closed := closeFromApp(app, workerID); !closed.Accepted {
 			t.Fatalf("close worker: %s", protocol.Deref(closed.Error))
-		}
-		if h == fakeagent.Sigma {
-			server.AwaitInterrupted("reopen-worker")
 		}
 		workerTile.AwaitGone()
 		released.Await()
@@ -330,45 +278,39 @@ func TestClosedAppServerWorkerStaysClosedWhileIdleAndReopensWhenItRunsAgain(t *t
 	})
 }
 
-func TestForkedWorkerNeverMovesParentTileAndHiddenWorkerCanBeShownAgain(t *testing.T) {
+func TestASigmaWorkerIsAdoptedAsAChatWhoseToolCallsActAsItAndAnOutsideWorkerIsRefused(t *testing.T) {
 	w := newWorld(t, fakeagent.Sigma)
 	app := w.App()
-	parent, view, server := appServerSession(t, w, app, fakeagent.Sigma)
-	parentConv := view.ConversationID
-	parentTerminal := app.Terminal(parent)
-	settleTwoSigmaPrompts(app, parent, view, server)
+	setSetting(t, app, "agent_tools_enabled", "true")
+	parent, server := sigmaChat(t, w, app)
+	server.AwaitMCPRegistration("attn", true)
+	seed := plantSeed(t, w, "worker note target").ID
+	server.StartedElsewhere("outside-root", w.Path("shop"), "external work")
+	server.Worker("outside-root", "outside-worker", "external task")
 
-	server.ForkedWorker(parentConv, "forked-worker", "review")
-	server.Work("forked-worker")
-	adopted := awaitAdoptedSession(app, "review")
-	workerID := string(adopted.ID)
-	testworld.AwaitSession(app, workerID, func(s protocol.Session) bool {
-		return s.State == protocol.SessionStateWorking && !protocol.Deref(s.Hidden)
-	})
-	workerTile := w.Launched(workerID)
-	if shown := sessionShownIn(t, w, app, parentTerminal); shown != parent {
-		t.Fatalf("parent tile moved to %s after forked worker started, want %s", shown, parent)
+	server.Worker(parent, "mcp-worker", "early mcp")
+	called := server.CallTool("mcp-worker", "attn_do", noteScript(seed, "Before any status item."))
+	if called.Refused != "" || called.IsError {
+		t.Fatalf("the worker's seed_note before any status item: refused %q, %s", called.Refused, called.Text())
 	}
-
-	server.Reply("forked-worker", "Reviewed. <!-- attn:state=idle -->")
-	settleTwoSigmaPrompts(app, workerID, workerTile, server)
-
-	workerTerminal := app.Terminal(workerID)
-	mark := len(app.Log())
-	typeInto(app, workerTerminal, "/fork\r")
-	workerTile.Prompted()
-	awaitTerminalSessionChange(app, mark, workerTerminal, workerID)
-	testworld.AwaitSessionSince(app, mark, workerID, func(s protocol.Session) bool { return protocol.Deref(s.Hidden) })
-
-	showMark := len(app.Log())
-	shown := requestShowSession(app, workerID)
-	if !shown.Success {
-		t.Fatalf("desktop_show_session on hidden worker: %s", protocol.Deref(shown.Error))
+	worker := string(awaitAdoptedSession(app, "early mcp").ID)
+	if author, _ := newestNoteAuthor(t, w, seed); worker == parent || author != worker {
+		t.Errorf("the worker's note is by %s, want the worker's own session %s (parent %s)", author, worker, parent)
 	}
-	testworld.AwaitSessionSince(app, showMark, workerID, func(s protocol.Session) bool { return !protocol.Deref(s.Hidden) })
-	reshownTile := w.Launched(workerID)
-	if at := slices.Index(reshownTile.Argv, "--conversation"); at < 0 || reshownTile.Argv[at+1] != "forked-worker" {
-		t.Errorf("desktop_show_session worker tile ran %q, want --conversation forked-worker", reshownTile.Argv)
+	testworld.AwaitSession(app, worker, func(s protocol.Session) bool { return !protocol.Deref(s.Hidden) })
+	if pane := app.Pane(worker); pane.Kind != protocol.LayoutPaneKindChat || pane.RuntimeID != "" {
+		t.Errorf("the worker shows in pane %+v, want a chat pane with no terminal", pane)
+	}
+	server.Work("mcp-worker")
+	testworld.AwaitSession(app, worker, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	server.Reply("mcp-worker", "Audited. <!-- attn:state=idle -->")
+	testworld.AwaitSession(app, worker, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+
+	if refused := server.CallTool("outside-worker", "attn_do", noteScript(seed, "Should be refused.")); refused.Refused == "" {
+		t.Errorf("a worker of a conversation no session holds called seed_note, want it refused")
+	}
+	if outside := openSessionsWithLabel(t, w, "external task"); len(outside) != 0 {
+		t.Errorf("the outside worker was adopted into %+v, want none", outside)
 	}
 }
 

@@ -99,9 +99,10 @@ func (s *chatScreen) entries() []int64 {
 
 func chatSession(t *testing.T, w *world, app *testworld.Peer) (string, string, *fakeagent.AppServer) {
 	t.Helper()
-	session, view, server := appServerSession(t, w, app, fakeagent.Sigma)
+	session, server := sigmaChat(t, w, app)
+	server.Started(session)
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-	return session, view.ConversationID, server
+	return session, session, server
 }
 
 func bashCall(output string) fakeagent.ServerToolCall {

@@ -27,7 +27,7 @@ func (s serverConversation) compact(ctx context.Context, in harness.Input) harne
 		l.c.host.Events().Compaction(session, serverCompaction{}.outcome(in.ID, l.displayName(), err))
 		return harness.Custody{Outcome: harness.Taken, At: time.Now()}
 	}
-	params := map[string]any{"conversation": conversation, "author": l.author(harness.VoiceAttn)}
+	params := map[string]any{"conversation": conversation, "author": l.Author(harness.VoiceAttn)}
 	started := l.c.host.Life().Go(l.b.agent+"Compact", func() {
 		callCtx, cancel := context.WithTimeout(l.c.host.Life().Context(), compactTimeout)
 		defer cancel()

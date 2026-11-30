@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -17,6 +18,9 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/rankkey"
 )
+
+// errNoTerminal refuses a lookup by terminal that names none, which would match every chat pane.
+var errNoTerminal = errors.New("no terminal named: a chat pane holds none")
 
 type LeafMove struct {
 	Source      profiles.Desktop
@@ -42,7 +46,9 @@ type LeafMoveRequest struct {
 type SessionPlacementRequest struct {
 	DesktopID string
 	SessionID protocol.SessionID
-	// RuntimeID selects a terminal; absent, reuse the session binding or allocate one.
+	// Kind is the pane's kind; absent, an agent pane.
+	Kind profiles.PaneKind
+	// RuntimeID selects a terminal; absent, reuse the session binding or allocate one. A chat pane holds none.
 	RuntimeID    protocol.TerminalID
 	AnchorPaneID string
 	Direction    layouttree.Direction
@@ -1317,8 +1323,8 @@ func placeSessionInTree(tx *sql.Tx, desktop profiles.Desktop, request SessionPla
 		desktop.Tree = next
 	}
 	sessionID := protocol.TrimID(request.SessionID)
-	runtimeID := protocol.TrimID(request.RuntimeID)
-	if runtimeID == "" {
+	kind, runtimeID := cmp.Or(request.Kind, profiles.PaneKindAgent), protocol.TrimID(request.RuntimeID)
+	if runtimeID == "" && kind == profiles.PaneKindAgent {
 		err := tx.QueryRow(`SELECT terminal_id FROM terminal_bindings WHERE session_id = ? ORDER BY terminal_id LIMIT 1`, sessionID).Scan(&runtimeID)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return desktop, err
@@ -1329,7 +1335,7 @@ func placeSessionInTree(tx *sql.Tx, desktop profiles.Desktop, request SessionPla
 	}
 	desktop.Panes = append(desktop.Panes, profiles.Pane{
 		PaneID:    paneID,
-		Kind:      profiles.PaneKindAgent,
+		Kind:      kind,
 		SessionID: sessionID,
 		RuntimeID: runtimeID,
 		Title:     strings.TrimSpace(request.Title),
@@ -1749,6 +1755,9 @@ type SessionDesktopMove struct {
 }
 
 func (s *Store) MoveTerminalToDesktop(terminal protocol.TerminalID, sessionID protocol.SessionID, targetDesktopID, title string) (SessionDesktopMove, error) {
+	if terminal == "" {
+		return SessionDesktopMove{}, errNoTerminal
+	}
 	var result SessionDesktopMove
 	err := s.profilesTx(func(tx *sql.Tx, now string) error {
 		profileID, err := openSessionProfileID(tx, sessionID)
@@ -1905,6 +1914,9 @@ func removeTile(tx *sql.Tx, now string, tile sessionTile) (profiles.Desktop, err
 }
 
 func (s *Store) RemoveTerminalTile(terminal protocol.TerminalID) (desktop profiles.Desktop, removed bool, err error) {
+	if terminal == "" {
+		return profiles.Desktop{}, false, errNoTerminal
+	}
 	err = s.profilesTx(func(tx *sql.Tx, now string) error {
 		if _, err := tx.Exec(`DELETE FROM terminal_bindings WHERE terminal_id = ?`, terminal); err != nil {
 			return err

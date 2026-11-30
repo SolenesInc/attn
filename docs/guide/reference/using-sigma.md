@@ -1,9 +1,8 @@
 # Using Sigma
 
-Sigma is a harness built into Attn. Its conversations live in a server,
-independently of the terminals that show them. One server per Sigma home serves
-the Sigma terminal UI, `sigma exec` and Attn. If the server crashes, it resumes
-the runs the crash interrupted.
+Sigma is a harness built into Attn. Its conversations live in a server. One
+server per Sigma home serves Attn and `sigma exec`. If the server crashes, it
+resumes the runs the crash interrupted.
 
 Sigma is experimental. Turn on **Sigma** in **Settings → Experimental** to offer
 it in the launcher, for delegations and in `attn delegate --agent sigma`. Turning
@@ -24,10 +23,13 @@ refuses its registration, because Attn has the harness of that name.
 
 ## How a session runs
 
-- A Sigma session is a terminal tile running the Sigma TUI on one conversation.
-  Attn names a new session's conversation after the session's terminal and
-  launches `sigma --conversation <id>`, with the initial prompt, model, effort
-  and YOLO setting that you chose at launch. When you write a model as
+- A Sigma session is a chat: it runs on the Sigma server with no terminal, and
+  its tile is a chat tile. Attn starts a new session's conversation on the
+  server, named after the session, in the session's folder, with the initial
+  prompt, model, effort and YOLO setting that you chose at launch. The chat
+  tile does not draw the conversation yet: reach it with annotations and
+  messages. A session that Attn ran in a terminal before Sigma sessions became chats opens
+  as a chat on the same conversation. When you write a model as
   `provider/model`, such as `openai/gpt-5.5`, you also pick the provider. With
   YOLO, the conversation starts with approvals `auto`: every call runs without
   asking you first.
@@ -42,16 +44,6 @@ refuses its registration, because Attn has the harness of that name.
   them at launch. Sigma stores those instructions in the conversation, so a
   resumed or reloaded session keeps the instructions it started with, as a
   Claude Code session does.
-- `/fork` in a Sigma tile moves the tile to a new session for the fork, as
-  `/new` does in shared Codex. The tile moves as soon as Sigma opens the fork,
-  before you type anything, on this machine and on an outpost. A fork Sigma
-  made but never opened, such as one whose answer came after you quit, leaves
-  the tile where it was. The conversation you forked from stays with its session,
-  which stays open and hidden. The new session's transcript follows the forked
-  conversation (including the history it inherited up to the fork), while its
-  title comes from the first prompt you type in the fork and its usage, recent
-  files, and pull requests start at the fork. The fork's tile offers to open
-  the original beside it, as [Forks](sessions.md#forks) describes.
 - A delegation role that needs the attn-workflow skill installs it where Sigma
   finds skills: `skills` in the Sigma home, `skills` in `CLAUDE_CONFIG_DIR` (by
   default `~/.claude`), and `skills` in the folder of each Claude provider in
@@ -102,8 +94,8 @@ approvals surface on that session.
 A **worker** is an independent conversation that a Sigma agent starts with
 `start_worker`. Each worker starts a tree of its own, so Attn opens it as its
 own Sigma session titled by the worker's task, taking its profile, folder and
-launch settings from the session that started it and opening a tile beside it
-running `sigma --conversation <id>`. A worker session tracks its own state, files, pull requests and spend from
+launch settings from the session that started it and opening its chat tile
+beside it. A worker session tracks its own state, files, pull requests and spend from
 zero, folds its own hosted subagents into itself, and answers `attn` CLI and
 MCP calls as itself. Like any other session, it follows your
 [attention queue](queue.md#quiet-notifications) rules, so its stops (including
@@ -116,7 +108,7 @@ the outpost was offline).
 
 ## State
 
-The session's state comes from the server, not from the terminal:
+The session's state comes from the server:
 
 - **working** while a run is active in the conversation or in any hosted
   subagent under it.
@@ -139,7 +131,7 @@ restart.
 ## What Attn reads from the conversation
 
 Attn follows each open Sigma session's conversation on the server, so a session
-whose tile is closed, or whose TUI has not come back yet, still reports:
+whose tile is closed still reports:
 
 - the session's title, from the first prompt you type, or for a conversation
   started outside Attn, from its first prompt;
@@ -179,7 +171,7 @@ picker shows it disabled.
 ## Messages
 
 Annotations, messages from other agents and inbox notifications reach the
-conversation as follow-ups through the server, never typed into the terminal.
+conversation as follow-ups through the server.
 What you send arrives under your user name, and what Attn and other agents send
 arrives from `attn`. An annotation sent while a run works reaches that run at
 its next step, as a steer. An annotation never answers an approval. While the conversation's own run waits for your approval, the annotation waits
@@ -198,8 +190,7 @@ follow-up.
 Closing a session interrupts its conversation's run, and its hosted subagents
 with it, and closes the session into the ledger. Workers are sessions of their
 own and keep running when their parent session closes; closing a worker session
-interrupts that worker. Quitting the TUI with `^C` closes the session the same
-way, as quitting any other harness does. Resume the session from the Sessions
+interrupts that worker. Resume the session from the Sessions
 ledger to open its conversation in a new tile. If the server is running and no
 longer holds a conversation Attn has followed, Attn says so instead of offering
 a resume.
@@ -224,13 +215,13 @@ harnesses.
 With **Agent tools** on in **Settings → Experimental** (`agent_tools_enabled`),
 a Sigma agent also gets Attn's tools, such as `attn_do`, as the MCP server
 `attn`. Attn registers the server with the Sigma server each time it connects.
-It starts each new conversation with `--mcp-server attn=<description>` and
-appends the intent map, the text that says which command serves each need, to
+It names `attn` among each new conversation's MCP servers and appends the
+intent map, the text that says which command serves each need, to
 the conversation's instructions. Sigma sends the tree root conversation's id
 with every tool call, so a call acts as the session holding that conversation:
 a hosted subagent's call acts as its root session, and a worker's call acts as
 the worker's own session. Attn gives the credential to the Sigma server alone:
-the `sigma` client, its arguments and Sigma's database never hold it.
+Sigma's database never holds it.
 
 Sigma lists a conversation's tools when the conversation starts and keeps the
 list. A conversation started with the setting off therefore has no Attn tools

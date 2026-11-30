@@ -24,13 +24,11 @@ type Link struct {
 }
 
 type serverTree struct {
-	Tag          string        `json:"_tag"`
-	Conversation string        `json:"conversation"`
-	Status       string        `json:"status"`
-	Ended        *serverEnded  `json:"ended"`
-	Trees        []serverTree  `json:"trees"`
-	Author       serverAuthor  `json:"author"`
-	Shown        []serverShown `json:"shown"`
+	Tag          string       `json:"_tag"`
+	Conversation string       `json:"conversation"`
+	Status       string       `json:"status"`
+	Ended        *serverEnded `json:"ended"`
+	Trees        []serverTree `json:"trees"`
 }
 
 type serverEnded struct {
@@ -84,6 +82,9 @@ func (l *Link) admit(profile, host, conversation string) error {
 func (l *Link) prepareLaunch(req *harness.LaunchRequest) error {
 	if _, err := l.ensureServer(l.c.host.Life().Context(), req); err != nil {
 		return err
+	}
+	if req.Terminal == "" {
+		return nil
 	}
 	return l.c.host.Records().SaveTerminalView(harness.TerminalView{Terminal: req.Terminal, Kind: l.b.kind, Profile: req.Profile})
 }
@@ -400,7 +401,7 @@ func (l *Link) deliver(ctx context.Context, session protocol.SessionID, in harne
 	if conversation == "" {
 		return harness.Custody{Reason: fmt.Sprintf("session %s holds no %s conversation", session, l.b.name)}
 	}
-	params := map[string]any{"conversation": conversation, "requestId": in.ID, "author": l.inputAuthor(session, in.Voice), "text": in.Text}
+	params := map[string]any{"conversation": conversation, "requestId": in.ID, "author": l.Author(in.Voice), "text": in.Text}
 	took := harness.Queue
 	if l.settlesOnServer(session) {
 		took = in.Turn
@@ -425,7 +426,7 @@ func (l *Link) deliver(ctx context.Context, session protocol.SessionID, in harne
 	}
 	l.b.interrupting.Store(session, &ownInterrupt{})
 	var interrupted serverInterrupted
-	if err := call("conversation/interrupt", map[string]any{"conversation": conversation, "author": l.author(harness.VoiceAttn)}, &interrupted); err != nil {
+	if err := call("conversation/interrupt", map[string]any{"conversation": conversation, "author": l.Author(harness.VoiceAttn)}, &interrupted); err != nil {
 		l.settleOwnInterrupt(session, false)
 		return l.undelivered(conversation, err)
 	}
@@ -449,9 +450,9 @@ func (l *Link) undelivered(conversation string, err error) harness.Custody {
 
 type serverInterrupted struct {
 	Withdrawn []struct {
-		RequestID string          `json:"requestId"`
-		Author    serverAuthorRef `json:"author"`
-		Text      string          `json:"text"`
+		RequestID string `json:"requestId"`
+		Author    Author `json:"author"`
+		Text      string `json:"text"`
 	} `json:"withdrawn"`
 }
 
@@ -461,29 +462,18 @@ type ownInterrupt struct {
 	replaced bool
 }
 
-type serverAuthorRef struct {
+type Author struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 }
 
-func (l *Link) author(voice harness.Voice) serverAuthorRef {
+// Author is who attn speaks as on the server: the user by name, or attn itself.
+func (l *Link) Author(voice harness.Voice) Author {
 	name := "attn"
 	if voice == harness.VoiceUser {
 		name = userName()
 	}
-	return serverAuthorRef{ID: name, Name: name}
-}
-
-func (l *Link) inputAuthor(session protocol.SessionID, voice harness.Voice) serverAuthorRef {
-	author := l.author(voice)
-	authors := l.b.authors.Load()
-	if voice != harness.VoiceUser || authors == nil {
-		return author
-	}
-	if terminal := l.c.host.Sessions().PrimaryTerminal(session); terminal != "" {
-		author.ID = authors.Of(terminal)
-	}
-	return author
+	return Author{ID: name, Name: name}
 }
 
 func (l *Link) holdsOwnInterruptedEnd(sessionID protocol.SessionID, ended *serverEnded) bool {
@@ -556,7 +546,7 @@ func (l *Link) SessionClosed(sessionID protocol.SessionID, _ string, released st
 	if interrupt && connErr == nil {
 		ctx, cancel := context.WithTimeout(l.c.host.Life().Context(), serverCallLimit)
 		if c, release, err := p.borrow(ctx, l, false); err == nil {
-			params := map[string]any{"conversation": released, "author": l.author(harness.VoiceAttn)}
+			params := map[string]any{"conversation": released, "author": l.Author(harness.VoiceAttn)}
 			if err := c.Call(ctx, "conversation/interrupt", params, nil); err != nil {
 				l.logf("interrupting conversation %s of closed session %s: %v", released, sessionID, err)
 			}

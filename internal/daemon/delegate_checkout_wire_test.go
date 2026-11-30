@@ -250,3 +250,19 @@ func TestADelegateStillBootingHoldsItsCheckoutAgainstAnother(t *testing.T) {
 		t.Fatalf("the first delegation = %+v, %v; want it to finish in %s", result, err, repo)
 	}
 }
+
+func TestARunningSigmaChatHoldsItsCheckoutAgainstAnotherDelegation(t *testing.T) {
+	w := newWorld(t, fakeagent.Sigma)
+	app, cli := w.App(), w.Client()
+	setSetting(t, app, "sigma_enabled", "true")
+	repo := newRepo(t, "shop")
+	chat := w.Spawn(app, fakeagent.Sigma, repo)
+	w.AppServer(fakeagent.Sigma).Started(chat)
+	testworld.AwaitSession(app, chat, func(s protocol.Session) bool { return s.Launch == nil })
+
+	second := delegateCheckoutAt(repo, &protocol.DelegateCheckout{Kind: protocol.DelegateCheckoutKindReuse, Branch: "main"})
+	second.Agent = protocol.Ptr("sigma")
+	if result, err := cli.Delegate(second); err == nil || !strings.Contains(err.Error(), "checkout "+repo+" is used by active Attn session "+chat) {
+		t.Errorf("delegating into the checkout a Sigma chat runs in = %+v, %v; want it refused", result, err)
+	}
+}

@@ -239,14 +239,14 @@ func TestASharedServersCredentialActsAsTheSessionHoldingTheConversationItsHeader
 	app := w.App()
 	setSetting(t, app, "agent_tools_enabled", "true")
 	seed := plantForTools(t, w)
-	session, view, server := appServerSession(t, w, app, fakeagent.Sigma)
+	session, server := sigmaChat(t, w, app)
 	server.AwaitMCPRegistration("attn", true)
 	credential := strings.TrimPrefix(server.MCPHeader("attn", "Authorization"), "Bearer ")
 
-	agent := agentToolsCaller{w: w, bearer: credential, headers: map[string]string{"Sigma-Root-Conversation": view.ConversationID}}
+	agent := agentToolsCaller{w: w, bearer: credential, headers: map[string]string{"Sigma-Root-Conversation": session}}
 	agent.mustCall(t, "seed_note", map[string]any{"seed": seed, "text": "From the Sigma conversation."})
 	if author, _ := newestNoteAuthor(t, w, seed); author != session {
-		t.Errorf("the server's note is by %s, want %s, the session holding conversation %s", author, session, view.ConversationID)
+		t.Errorf("the server's note is by %s, want %s, the session holding its conversation", author, session)
 	}
 
 	for name, headers := range map[string]map[string]string{

@@ -1128,6 +1128,7 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
                     .children(unsent)
             }
         }
+        (LeafKind::Pane, Some(pane)) if pane.kind == "chat" => empty(t, "Chat"),
         (LeafKind::Pane, _) => empty(t, "Starting…"),
         (LeafKind::Tile { kind, session, .. }, _) if kind == "markdown" => {
             let key = attn_client::TileKey {

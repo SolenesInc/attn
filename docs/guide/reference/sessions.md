@@ -16,7 +16,8 @@ See [Harnesses](harnesses.md) for what each harness supports, and
 [Writing a harness plugin](writing-harness-plugins.md) to add one. Sigma is
 experimental: turn on **Sigma** in **Settings → Experimental** to offer it, and
 see [Using Sigma](using-sigma.md). You get each harness as its makers built it,
-and you can still use its bare CLI whenever you want.
+and you can still use its bare CLI whenever you want. A Sigma session is a chat
+instead, which Attn runs on the Sigma server.
 
 - Type a project or a path, and use ↑ and ↓ to move through the list. Enter
   starts on the selected row. The launcher searches your recent projects, and
@@ -156,8 +157,8 @@ When a harness forks the conversation a tile shows, the tile moves to the fork,
 which is a session of its own, and the conversation you forked from keeps its
 session. These commands do this:
 
-- `/fork` in [shared Codex](using-shared-codex.md#switching-conversations) and
-  in [Sigma](using-sigma.md). The original stays open and hidden.
+- `/fork` in [shared Codex](using-shared-codex.md#switching-conversations).
+  The original stays open and hidden.
 - `/branch` in Claude Code. The original closes into the Sessions ledger.
 
 `/clear`, `/new`, `/resume`, Codex's `/side` and Claude Code's background

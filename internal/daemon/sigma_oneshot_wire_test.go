@@ -105,12 +105,11 @@ func TestWhenTheBundledOpenAIProviderIsSignedOutSigmaTitlesStopsAndLightCallsGoT
 			app := w.TrustedApp()
 			setSetting(t, app, "sigma_enabled", "true")
 			setSetting(t, app, "model_calls.agent", "sigma")
-			session, view, server := appServerSession(t, w, app, fakeagent.Sigma)
-			promptUntilWorking(app, session, view, server, "the login form rejects valid passwords")
+			session, server := workingSigmaChat(t, w, app, "the login form rejects valid passwords")
 			sigmaTaskOn(t, w, home.model, "the login form rejects valid passwords").Answer("Fix login flow")
 			awaitLabel(app, session, "Fix login flow")
 
-			server.Reply(view.ConversationID, "The fix is ready. Should I deploy it to staging?")
+			server.Reply(session, "The fix is ready. Should I deploy it to staging?")
 			sigmaTaskOn(t, w, home.model, "Should I deploy it to staging?").Answer(`{"verdict":"WAITING"}`)
 			testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
 
@@ -206,12 +205,11 @@ func TestRefreshOffersTheModelsOfAProviderSignedInWhileSigmaRuns(t *testing.T) {
 
 func TestOnAHomeWithOnlySigmaASigmaSessionIsTitledAndItsStopClassifiedBySigma(t *testing.T) {
 	w, app := sigmaOnlyWorld(t)
-	session, view, server := appServerSession(t, w, app, fakeagent.Sigma)
-	promptUntilWorking(app, session, view, server, "the login form rejects valid passwords")
+	session, server := workingSigmaChat(t, w, app, "the login form rejects valid passwords")
 	sigmaTask(t, w, "the login form rejects valid passwords").Answer("Fix login flow")
 	awaitLabel(app, session, "Fix login flow")
 
-	server.Reply(view.ConversationID, "The fix is ready. Should I deploy it to staging?")
+	server.Reply(session, "The fix is ready. Should I deploy it to staging?")
 	sigmaTask(t, w, "Should I deploy it to staging?").Answer(`{"verdict":"WAITING"}`)
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
 }
@@ -220,22 +218,34 @@ func TestOnAHomeWithOnlySigmaTheActivityLineIsWrittenBySigma(t *testing.T) {
 	w, app := sigmaOnlyWorld(t)
 	setSetting(t, app, "activity.enabled", "true")
 	setSetting(t, app, "activity.config", `{"agent":"sigma"}`)
-	session, view, server := appServerSession(t, w, app, fakeagent.Sigma, func(m *protocol.SpawnSessionMessage) {
+	session, server := sigmaChat(t, w, app, func(m *protocol.SpawnSessionMessage) {
 		m.Label = protocol.Ptr("checkout")
 	})
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 	app.Send(protocol.SetClientPresenceMessage{Cmd: protocol.CmdSetClientPresence, Visible: true, DashboardVisible: true})
 
-	serverActivityTurn(t, w, app, view, server, session, "run the frontend tests", "The frontend suite is running.")
+	sigmaChatActivityTurn(t, w, app, server, session, "run the frontend tests", "The frontend suite is running.")
 	sigmaTask(t, w, "The frontend suite is running.").Answer("Running the frontend test suite.")
 	awaitActivity(app, session, "Running the frontend test suite")
 
-	serverActivityTurn(t, w, app, view, server, session, "run the whole suite", "The whole suite is running.")
+	sigmaChatActivityTurn(t, w, app, server, session, "run the whole suite", "The whole suite is running.")
 	sigmaTask(t, w, "The whole suite is running.").Fail("not logged in")
 	awaitActivityTask(app, session, func(task protocol.Task) bool { return task.State == "failed" })
 	if failed := activitySession(t, w.Client(), session); !strings.Contains(protocol.Deref(failed.Error), "authentication failed") || protocol.Deref(failed.Activity) != "Running the frontend test suite" {
 		t.Errorf("activity after Sigma failed = error %q beside line %q, want the failure beside the last good line", protocol.Deref(failed.Error), protocol.Deref(failed.Activity))
 	}
+}
+
+func sigmaChatActivityTurn(t *testing.T, w *world, app *testworld.Peer, server *fakeagent.AppServer, session, prompt, reply string) {
+	t.Helper()
+	mark := len(app.Log())
+	server.QueueFromTile(session, prompt)
+	server.Prompted(session)
+	testworld.AwaitSessionSince(app, mark, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	replied := time.Now()
+	server.Reply(session, reply+" <!-- attn:state=idle -->")
+	answerTurnVerdict(t, w, "DONE")
+	awaitIdleSince(t, app, session, replied)
 }
 
 func TestSettingsOfferSigmaForBackgroundCallsAndAnAbandonedDictationStopsItsSigmaRun(t *testing.T) {
@@ -245,7 +255,7 @@ func TestSettingsOfferSigmaForBackgroundCallsAndAnAbandonedDictationStopsItsSigm
 	}
 	setSetting(t, app, "activity.config", `{"agent":"sigma"}`)
 	setSetting(t, app, "model_calls.agent", "sigma")
-	session, _, _ := appServerSession(t, w, app, fakeagent.Sigma, func(m *protocol.SpawnSessionMessage) {
+	session, _ := sigmaChat(t, w, app, func(m *protocol.SpawnSessionMessage) {
 		m.Label = protocol.Ptr("checkout")
 	})
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })

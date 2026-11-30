@@ -180,6 +180,12 @@ func (d *Daemon) showAdoptedWorker(sessionID, parentID protocol.SessionID) {
 	if !d.hidden(sessionID) {
 		return
 	}
+	if d.chat(d.store.Get(sessionID)) {
+		if err := d.showChat(sessionID, d.placementBeside(parentID)); err != nil {
+			d.logf("show adopted worker %s: %v", sessionID, err)
+		}
+		return
+	}
 	spawn, policy, err := d.spawnShowing(sessionID, 80, 24)
 	if err != nil {
 		d.logf("show adopted worker %s: %v", sessionID, err)

@@ -114,6 +114,9 @@ func (d *Daemon) terminalLive(t harness.TerminalID) bool {
 }
 
 func (d *Daemon) sessionLive(ctx context.Context, sessionID protocol.SessionID) bool {
+	if session := d.store.Get(sessionID); d.chat(session) {
+		return session.Launch == nil
+	}
 	if d.sessionHost(sessionID) != "" {
 		if d.store.Get(sessionID) == nil {
 			return false

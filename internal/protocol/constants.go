@@ -323,6 +323,7 @@ const (
 	CmdDesktopSetActivePane    = "desktop_set_active_pane"
 	CmdDesktopShowSession      = "desktop_show_session"
 	CmdTerminalStart           = "terminal_start"
+	CmdChatStart               = "chat_start"
 	CmdTerminalRestart         = "terminal_restart"
 	CmdTerminalLaunch          = "terminal_launch"
 	CmdTerminalWrite           = "terminal_write"

@@ -149,6 +149,10 @@ func (d *Daemon) placeLaunchedSession(session *protocol.Session, placement *laun
 	if placement == nil {
 		return placementOutcome{}
 	}
+	kind := d.paneKind(session)
+	if kind == profiles.PaneKindChat && (placement.askID != "" || placement.moveCheck != "") {
+		return placementOutcome{err: fmt.Errorf("session %s is a chat, which has no terminal an ask or a move check could hold", session.ID)}
+	}
 	if placement.moveCheck != "" {
 		err := d.store.PlaceInMoveCheck(session.ID, placement.terminal, placement.moveCheck)
 		if err != nil {
@@ -170,11 +174,12 @@ func (d *Daemon) placeLaunchedSession(session *protocol.Session, placement *laun
 	var paneID string
 	var err error
 	if placement.kind != "" || placement.reopen {
-		desktop, paneID, err = d.store.PlaceBackgroundSession(session.ID, placement.terminal, placement.kind, placement.itemID, placement.reopen)
+		desktop, paneID, err = d.store.PlaceBackgroundSession(session.ID, kind, placement.terminal, placement.kind, placement.itemID, placement.reopen)
 	} else {
 		desktop, paneID, err = d.store.PlaceLaunchedSession(store.SessionPlacementRequest{
 			DesktopID:    placement.desktopID,
 			SessionID:    session.ID,
+			Kind:         kind,
 			RuntimeID:    placement.terminal,
 			AnchorPaneID: placement.anchorPaneID,
 			Direction:    placement.direction,

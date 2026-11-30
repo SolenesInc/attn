@@ -33,9 +33,9 @@ func TestTheAppGetsEveryHarnessAtConnectIncludingOneThatIsInstalledButNotOffered
 	})
 	sigma, _ := catalogEntry(catalog, "sigma")
 	if sigma.Offered || sigma.Installation != protocol.HarnessInstallationInstalled ||
-		!sigma.Options.AutoApproveUnreviewed || !sigma.Options.AutomationExecutable || sigma.Options.KeepsConversations ||
+		!sigma.Options.AutoApproveUnreviewed || sigma.Options.AutomationExecutable || sigma.Options.KeepsConversations ||
 		protocol.Deref(sigma.ActivityEffort) != "" {
-		t.Fatalf("Sigma at connect = %+v; want installed, unoffered, unreviewed auto-approve, automation executable, no default efforts", sigma)
+		t.Fatalf("Sigma at connect = %+v; want installed, unoffered, unreviewed auto-approve, no automation executable, no default efforts", sigma)
 	}
 	claude, _ := catalogEntry(catalog, "claude")
 	if !claude.Offered || !claude.Options.ExecutableSetting || !claude.Options.Resume || !claude.Options.InitialPrompt ||

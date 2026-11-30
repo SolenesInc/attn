@@ -479,6 +479,9 @@ func (s *Store) LaunchCopy(session protocol.SessionID, terminal protocol.Termina
 		return nil, err
 	}
 	row.Seq = seq
+	if terminal == "" {
+		return []protocol.CopyRow{row}, nil
+	}
 	binding := protocol.CopyRow{Table: protocol.CopyTableTerminalBindings, Key: string(terminal), Columns: map[string]any{"terminal_id": string(terminal), "session_id": string(session)}}
 	return []protocol.CopyRow{row, binding}, nil
 }

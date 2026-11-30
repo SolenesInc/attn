@@ -391,7 +391,7 @@ func loadOrCreateNumberedDesktop(tx *sql.Tx, now, profileID, id string) (profile
 	return desktop, err == nil, err
 }
 
-func (s *Store) PlaceBackgroundSession(sessionID protocol.SessionID, runtimeID protocol.TerminalID, kind string, id string, reopen bool) (profiles.Desktop, string, error) {
+func (s *Store) PlaceBackgroundSession(sessionID protocol.SessionID, pane profiles.PaneKind, runtimeID protocol.TerminalID, kind string, id string, reopen bool) (profiles.Desktop, string, error) {
 	paneID := newProfileEntityID("pane")
 	var desktop profiles.Desktop
 	err := s.profilesTx(func(tx *sql.Tx, now string) error {
@@ -425,7 +425,7 @@ func (s *Store) PlaceBackgroundSession(sessionID protocol.SessionID, runtimeID p
 		if err != nil {
 			return err
 		}
-		desktop, err = placeSessionInTree(tx, desktop, SessionPlacementRequest{SessionID: sessionID, RuntimeID: runtimeID, Title: title, Direction: layouttree.DirectionVertical, Status: profiles.PaneStatusReady}, paneID)
+		desktop, err = placeSessionInTree(tx, desktop, SessionPlacementRequest{SessionID: sessionID, Kind: pane, RuntimeID: runtimeID, Title: title, Direction: layouttree.DirectionVertical, Status: profiles.PaneStatusReady}, paneID)
 		if err != nil {
 			return err
 		}

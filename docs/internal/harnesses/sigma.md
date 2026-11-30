@@ -17,10 +17,16 @@ adding claims: [Harness behavior](../harnesses.md).
   `author: {id, name}` (string or omitted fails decode) `[dff03a5]`. TUI and
   `sigma exec` read `SIGMA_AUTHOR_ID`/`SIGMA_AUTHOR_NAME`. The server ignores
   author ids, and the TUI uses them only to decide which queued prompts are
-  editable/restored on interrupt `[43ebbba]`—so attn sets
-  `attn-terminal:<terminal>` on tiles and matches that id for user-voice
-  inputs (prompts queued before a tile reload cannot be edited from the new
-  tile).
+  editable/restored on interrupt `[43ebbba]`. attn runs no TUI, so it sends
+  the user's name as both id and name for the user's input, and `attn` for
+  its own. Conversations from before attn ran Sigma as a chat hold
+  `attn-terminal:<terminal>` authors; nothing in attn reads an author back.
+- **`conversation/start`:** takes the client's `id`, `cwd`, `approvals`
+  (`ask` | `auto`), `provider`, `model`, `effort`, `instructions`,
+  `mcpServers: [{name, description}]` and `author`. Starting with an id that
+  already names a conversation answers with that one and changes nothing
+  `[36be52f]`, so attn starts a chat's conversation on every launch,
+  resume and reload.
 - **Instructions & skills:** `conversation/start` `instructions` are fixed for
   the conversation's life (not passed to subagents; workers on the same
   provider inherit them, cross-provider workers get none) `[413f38d, a9b3461]`.
@@ -49,7 +55,8 @@ adding claims: [Harness behavior](../harnesses.md).
   changes per tree (`working`, approval wait, `idle` with `ended`) and
   `{_tag: "shown", author, conversation}` when a client opens `client/shows`
   (no end event; forgotten on server restart; TUI opens it once on screen)
-  `[e69ff71, 40fb517]`. `conversation/list` also carries `ended`.
+  `[e69ff71, 40fb517]`. `conversation/list` also carries `ended`. attn
+  ignores `shown`: no TUI of attn's opens `client/shows`.
 - **`conversation/watch` & entries:** entry ids ascend server-wide, not per
   conversation; idle watches send nothing `[a903aa0]`. Entry types:
   `sigma.user`, `sigma.mail` (`kind: new_task|message|final_answer`),
@@ -113,7 +120,7 @@ binding says. attn's courier carries the watch (`internal/courier`,
 - `mcp/register {name, url, headers}` holds the registration and headers in
   memory for the stream's life (never written to disk). New conversations name
   servers via `--mcp-server <name>=<desc>` or `conversation/start`
-  `mcpServers`.
+  `mcpServers`; attn uses `mcpServers`.
 - Sigma lists tools once at conversation start and stores them in `pi.agent`
   (inherited by subagents and forks; failures record `sigma.mcp_unlisted` and
   give no tools for the conversation's life).

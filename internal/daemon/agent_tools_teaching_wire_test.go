@@ -116,7 +116,7 @@ func TestEveryLaunchWithAsksTeachesTheirRulesAndVisualsAndLeavesTheCLIToLaunches
 	w := newWorld(t, fakeagent.Claude, fakeagent.Codex, fakeagent.Sigma)
 	app := w.App()
 	setSetting(t, app, "asks_enabled", "true")
-	offerAppServer(t, w, app, fakeagent.Sigma)
+	setSetting(t, app, "sigma_enabled", "true")
 	withTools := connectDriver(t, w, "snipe-plugin", "snipe", map[string]bool{"launch_instructions": true, "agent_tools": true, "resume": true})
 	awaitDriverAvailable(app, "snipe")
 	withoutTools := connectDriver(t, w, "plain-plugin", "plain", map[string]bool{"launch_instructions": true, "resume": true})
@@ -125,11 +125,11 @@ func TestEveryLaunchWithAsksTeachesTheirRulesAndVisualsAndLeavesTheCLIToLaunches
 	launches := func() map[string]string {
 		_, snipe := spawnDriven(w, app, withTools, w.Path("shop"))
 		_, plain := spawnDriven(w, app, withoutTools, w.Path("shop"))
-		sigmaRun := w.Launched(w.Spawn(app, fakeagent.Sigma, w.Path("shop")))
+		sigma := w.Spawn(app, fakeagent.Sigma, w.Path("shop"))
 		return map[string]string{
 			"claude":                      launchGuidance(t, w, w.Launched(w.Spawn(app, fakeagent.Claude, w.Path("shop")))),
 			"shared codex":                launchGuidance(t, w, w.Launched(w.Spawn(app, fakeagent.Codex, w.Path("shop")))),
-			"sigma":                       w.AppServer(fakeagent.Sigma).Started(sigmaRun.ConversationID).Instructions,
+			"sigma":                       w.AppServer(fakeagent.Sigma).Started(sigma).Instructions,
 			"a plugin that takes tools":   snipe.Instructions.Content,
 			"a plugin that takes no tool": plain.Instructions.Content,
 		}

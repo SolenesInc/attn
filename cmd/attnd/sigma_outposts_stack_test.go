@@ -33,42 +33,51 @@ func requireNoHomeSigmaServer(t *testing.T, pair *testworld.OutpostPair) {
 	}
 }
 
-func outpostSigmaAtWork(t *testing.T, pair *testworld.OutpostPair) (string, *fakeagent.AppServer, string) {
+func outpostSigmaAtWork(t *testing.T, pair *testworld.OutpostPair) (string, *fakeagent.AppServer) {
 	t.Helper()
-	id := spawnOnOutpost(pair, fakeagent.Sigma)
-	tui := pair.Outpost.LaunchedCarrying(pair.App.Terminal(id))
+	id := pair.Home.Spawn(pair.App, fakeagent.Sigma, pair.Outpost.Path("agent"), func(m *protocol.SpawnSessionMessage) {
+		m.Host = protocol.Ptr(pair.Host)
+		m.InitialPrompt = protocol.Ptr("work on the outpost")
+	})
 	server := pair.Outpost.AppServer(fakeagent.Sigma)
-	pair.App.TypeLine(id, "work on the outpost")
-	if got := server.Prompted(tui.ConversationID).Text; got != "work on the outpost" {
+	if got := server.Prompted(id).Text; got != "work on the outpost" {
 		t.Fatalf("the outpost's Sigma server took %q", got)
 	}
 	testworld.AwaitSession(pair.App, id, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-	return id, server, tui.ConversationID
+	return id, server
 }
 
-func spawnOnOutpost(pair *testworld.OutpostPair, h fakeagent.Harness) string {
-	return pair.Home.Spawn(pair.App, h, pair.Outpost.Path("agent"), func(m *protocol.SpawnSessionMessage) { m.Host = protocol.Ptr(pair.Host) })
+func annotateSigmaChat(t *testing.T, app *testworld.Peer, id, requestID, text string) {
+	t.Helper()
+	annotated := testworld.Request(app, protocol.SessionAnnotationsSubmitMessage{Cmd: protocol.CmdSessionAnnotationsSubmit, RequestID: requestID, SessionID: protocol.SessionID(id), Text: text},
+		protocol.EventSessionAnnotationsSubmitResult, func(r protocol.SessionAnnotationsSubmitResultMessage) bool { return r.RequestID == requestID })
+	if !annotated.Success {
+		t.Fatalf("annotation %s: %+v", requestID, annotated)
+	}
 }
 
 func TestAnOutpostSigmaSessionRunsOnTheOutpostsServerAndReportsToTheHome(t *testing.T) {
 	pair := sigmaOutpostPair(t)
-	id, server, conversation := outpostSigmaAtWork(t, pair)
-	server.Reply(conversation, "Outpost ready. <!-- attn:state=waiting_input -->")
+	id, server := outpostSigmaAtWork(t, pair)
+	server.Reply(id, "Outpost ready. <!-- attn:state=waiting_input -->")
 	session := testworld.AwaitSession(pair.App, id, func(s protocol.Session) bool {
 		return s.State == protocol.SessionStateWaitingInput && protocol.Deref(s.TurnOwed)
 	})
 	if protocol.Deref(session.Host) != pair.Host || session.Agent != "sigma" {
 		t.Fatalf("session = host %q agent %q, want sigma on %q", protocol.Deref(session.Host), session.Agent, pair.Host)
 	}
+	if pane := pair.App.Pane(id); pane.Kind != protocol.LayoutPaneKindChat || pane.RuntimeID != "" {
+		t.Fatalf("the outpost Sigma session shows in pane %+v, want a chat pane with no terminal", pane)
+	}
 	requireNoHomeSigmaServer(t, pair)
-	t.Logf("sigma terminal=%s host=%s conversation=%s state=%s; the outpost's server took the prompt, the home started none", pair.App.Terminal(id), pair.Host, conversation, session.State)
+	t.Logf("sigma chat %s on host %s is %s; the outpost's server took the prompt, the home started none", id, pair.Host, session.State)
 }
 
 func TestAMessageForAnOfflineOutpostSigmaSessionArrivesAfterItReconnects(t *testing.T) {
 	pair := sigmaOutpostPair(t)
 	app := pair.App
-	id, server, conversation := outpostSigmaAtWork(t, pair)
-	server.Reply(conversation, "Ready. <!-- attn:state=waiting_input -->")
+	id, server := outpostSigmaAtWork(t, pair)
+	server.Reply(id, "Ready. <!-- attn:state=waiting_input -->")
 	testworld.AwaitSession(app, id, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) })
 	sender := pair.Home.Spawn(app, fakeagent.Harness("shell"), pair.Home.Path("sender"))
 	mark := app.EventCount()
@@ -83,11 +92,11 @@ func TestAMessageForAnOfflineOutpostSigmaSessionArrivesAfterItReconnects(t *test
 	stopRetries := pair.Home.FireTimers(bridge.RetryTimer)
 	outpostReachSince(app, mark, "outpost", protocol.OutpostReachReachable)
 	stopRetries()
-	if prompt := server.Prompted(conversation).Text; !strings.Contains(prompt, "attn") {
+	if prompt := server.Prompted(id).Text; !strings.Contains(prompt, "attn") {
 		t.Fatalf("queued inbox ring = %q", prompt)
 	}
 	testworld.AwaitSessionSince(app, mark, id, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-	server.Reply(conversation, "Connected. <!-- attn:state=waiting_input -->")
+	server.Reply(id, "Connected. <!-- attn:state=waiting_input -->")
 	testworld.AwaitSessionSince(app, mark, id, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) })
 	requireNoHomeSigmaServer(t, pair)
 	t.Logf("offline message: %s; the ring reached the outpost's Sigma server after it reconnected", message.Detail)
@@ -95,19 +104,19 @@ func TestAMessageForAnOfflineOutpostSigmaSessionArrivesAfterItReconnects(t *test
 
 func TestAHomeRestartWhileAnOutpostSigmaSessionWorksStartsNoHomeSigmaServer(t *testing.T) {
 	pair := sigmaOutpostPair(t)
-	id, server, conversation := outpostSigmaAtWork(t, pair)
+	id, server := outpostSigmaAtWork(t, pair)
 	pair.Home.Stop()
 	pair.Home.Start()
 	app := pair.Home.App()
 	outpostStateOnConnect(app, "outpost", protocol.OutpostStateConnected)
 	testworld.AwaitSessionFromConnect(app, id, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
 	mark := app.EventCount()
-	server.Reply(conversation, "Done while the home restarted. <!-- attn:state=waiting_input -->")
+	server.Reply(id, "Done while the home restarted. <!-- attn:state=waiting_input -->")
 	testworld.AwaitSessionSince(app, mark, id, func(s protocol.Session) bool {
 		return s.State == protocol.SessionStateWaitingInput && protocol.Deref(s.TurnOwed)
 	})
-	app.TypeLine(id, "after the home restart")
-	if got := server.Prompted(conversation).Text; got != "after the home restart" {
+	annotateSigmaChat(t, app, id, "after-restart", "after the home restart")
+	if got := server.Prompted(id).Text; got != "after the home restart" {
 		t.Fatalf("the outpost's Sigma server took %q after the home restart", got)
 	}
 	requireNoHomeSigmaServer(t, pair)
@@ -116,34 +125,34 @@ func TestAHomeRestartWhileAnOutpostSigmaSessionWorksStartsNoHomeSigmaServer(t *t
 
 func TestClosingAnOutpostSigmaSessionInterruptsItsRunOnTheOutpostsServer(t *testing.T) {
 	pair := sigmaOutpostPair(t)
-	id, server, conversation := outpostSigmaAtWork(t, pair)
+	id, server := outpostSigmaAtWork(t, pair)
 	if err := pair.Home.Client().Unregister(protocol.SessionID(id)); err != nil {
 		t.Fatal(err)
 	}
 	testworld.Await(pair.App, protocol.EventSessionClosed, func(e protocol.WebSocketEvent) bool {
 		return e.SessionLedgerEntry != nil && string(e.SessionLedgerEntry.ID) == id
 	})
-	server.AwaitInterrupted(conversation)
+	server.AwaitInterrupted(id)
 	requireNoHomeSigmaServer(t, pair)
-	t.Logf("closing %s at the home interrupted conversation %s on the outpost's Sigma server", id, conversation)
+	t.Logf("closing %s at the home interrupted its conversation on the outpost's Sigma server", id)
 }
 
 func TestAnOutpostSigmaSessionThatClosesCompactingCompactsOnTheOutpostsServerAndThenCloses(t *testing.T) {
 	pair := sigmaOutpostPair(t)
-	id, server, conversation := outpostSigmaAtWork(t, pair)
-	server.AnswerNextCompaction(conversation, fakeagent.ServerCompaction{Outcome: "compacted"})
-	asked := pair.Outpost.Run(testworld.Invocation{Args: []string{"agent", "close", "--self", "--compact", "-m", compactOutpostReason}, Terminal: pair.App.Terminal(id)})
+	id, server := outpostSigmaAtWork(t, pair)
+	server.AnswerNextCompaction(id, fakeagent.ServerCompaction{Outcome: "compacted"})
+	asked := pair.Outpost.Run(testworld.Invocation{Args: []string{"agent", "close", "--self", "--compact", "-m", compactOutpostReason}, Env: []string{"SIGMA_ROOT_CONVERSATION=" + id}})
 	if asked.Code != 0 {
 		t.Fatalf("agent close --self --compact on the outpost exited %d: %s%s", asked.Code, asked.Stdout, asked.Stderr)
 	}
-	server.Reply(conversation, "Fixed and closing. <!-- attn:state=idle -->")
+	server.Reply(id, "Fixed and closing. <!-- attn:state=idle -->")
 	closed := testworld.Await(pair.App, protocol.EventSessionClosed, func(e protocol.WebSocketEvent) bool {
 		return e.SessionLedgerEntry != nil && string(e.SessionLedgerEntry.ID) == id
 	})
 	if got := protocol.Deref(closed.SessionLedgerEntry.CloseReason); got != compactOutpostReason {
 		t.Fatalf("the session closed for %q, want %q", got, compactOutpostReason)
 	}
-	if compacted, duringARun := server.Compactions(conversation); compacted != 1 || duringARun != 0 {
+	if compacted, duringARun := server.Compactions(id); compacted != 1 || duringARun != 0 {
 		t.Fatalf("the outpost's Sigma server compacted %d times, %d during a run, want once after the run", compacted, duringARun)
 	}
 	requireNoHomeSigmaServer(t, pair)
@@ -190,35 +199,26 @@ func TestAHarnessIsRefusedOnAnOutpostOnlyWhenTheOutpostsCatalogLacksIt(t *testin
 	t.Logf("refused by the outpost's catalog: %s; Claude, which the outpost offers, launches there", protocol.Deref(denied.Error))
 }
 
-func TestAnOpenOutpostSigmaSessionRevivesAfterSigmaIsTurnedOffWhileANewOneIsRefused(t *testing.T) {
+func TestAnOpenOutpostSigmaSessionStillTakesInputAfterSigmaIsTurnedOffWhileANewOneIsRefused(t *testing.T) {
 	pair := sigmaOutpostPair(t)
 	app := pair.App
-	id := spawnOnOutpost(pair, fakeagent.Sigma)
-	terminal := app.Terminal(id)
-	tui := pair.Outpost.LaunchedCarrying(terminal)
+	id, server := outpostSigmaAtWork(t, pair)
+	server.Reply(id, "Ready. <!-- attn:state=waiting_input -->")
+	testworld.AwaitSession(app, id, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) })
 	outpostApp := pair.Outpost.App()
 	mark := outpostApp.EventCount()
 	requireStdout(t, pair.Home.Attn("settings", "set", "sigma_enabled", "false"), "false")
 	testworld.AwaitSince(outpostApp, mark, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool { return m.Settings["sigma_enabled"] == "false" })
-	tui.Exit(1)
-	testworld.Await(app, protocol.EventSessionExited, func(e protocol.WebSocketEvent) bool {
-		return protocol.Deref(e.SessionID) == protocol.SessionID(id) && protocol.Deref(e.ExitCode) == 1
-	})
-	mark = app.EventCount()
-	app.Send(protocol.AttachSessionMessage{Cmd: protocol.CmdAttachSession, ID: protocol.TerminalID(terminal), AttachPolicy: protocol.Ptr(protocol.AttachPolicyRevive), Cols: protocol.Ptr(100), Rows: protocol.Ptr(30)})
-	revived := testworld.AwaitSince(app, mark, protocol.EventAttachResult, func(r protocol.AttachResultMessage) bool { return string(r.ID) == terminal })
-	if !revived.Success || !protocol.Deref(revived.Revived) {
-		t.Fatalf("reviving the open Sigma session with sigma_enabled off failed: %s", protocol.Deref(revived.Error))
-	}
-	if again := pair.Outpost.LaunchedCarrying(terminal); again.ConversationID != tui.ConversationID {
-		t.Fatalf("the revival resumed conversation %s, want %s", again.ConversationID, tui.ConversationID)
+	annotateSigmaChat(t, app, id, "after-off", "still there?")
+	if got := server.Prompted(id).Text; got != "still there?" {
+		t.Fatalf("the open outpost Sigma conversation took %q with sigma_enabled off, want the annotation", got)
 	}
 	denied, _, _ := pair.Home.RequestSpawn(app, fakeagent.Sigma, pair.Outpost.Path("new"), func(m *protocol.SpawnSessionMessage) { m.Host = protocol.Ptr(pair.Host) })
 	if want := `agent "sigma" is not available`; denied.Success || !strings.Contains(protocol.Deref(denied.Error), want) {
 		t.Fatalf("a new Sigma launch on the outpost with sigma_enabled off = %v %q, want %q", denied.Success, protocol.Deref(denied.Error), want)
 	}
 	requireNoHomeSigmaServer(t, pair)
-	t.Logf("with sigma_enabled off, %s revived on the outpost into conversation %s; a new launch was refused: %s", id, tui.ConversationID, protocol.Deref(denied.Error))
+	t.Logf("with sigma_enabled off, %s on the outpost took the annotation; a new launch was refused: %s", id, protocol.Deref(denied.Error))
 }
 
 func awaitHomeAdoptedSession(app *testworld.Peer, label string) protocol.Session {
@@ -250,9 +250,9 @@ func homeSessionsWithLabel(t *testing.T, pair *testworld.OutpostPair, label stri
 
 func TestAnOutpostSigmaWorkerAdoptsAtHomeAndActsAsItsOwnSessionOnTheOutpost(t *testing.T) {
 	pair := sigmaOutpostPair(t)
-	parent, server, parentConv := outpostSigmaAtWork(t, pair)
+	parent, server := outpostSigmaAtWork(t, pair)
 	mark := pair.App.EventCount()
-	server.Reply(parentConv, "Parent ready. <!-- attn:state=idle -->")
+	server.Reply(parent, "Parent ready. <!-- attn:state=idle -->")
 	testworld.AwaitSessionSince(pair.App, mark, parent, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 
 	var planted struct {
@@ -263,7 +263,7 @@ func TestAnOutpostSigmaWorkerAdoptsAtHomeAndActsAsItsOwnSessionOnTheOutpost(t *t
 		t.Fatal("seed plant returned empty id")
 	}
 
-	server.Worker(parentConv, "outpost-worker", "audit")
+	server.Worker(parent, "outpost-worker", "audit")
 	presence := pair.Outpost.Run(testworld.Invocation{
 		Args: []string{"presence", "--session-id"},
 		Env:  []string{"SIGMA_ROOT_CONVERSATION=outpost-worker"},
@@ -286,9 +286,8 @@ func TestAnOutpostSigmaWorkerAdoptsAtHomeAndActsAsItsOwnSessionOnTheOutpost(t *t
 	testworld.AwaitSessionFromConnect(pair.App, workerID, func(s protocol.Session) bool {
 		return !protocol.Deref(s.Hidden)
 	})
-	workerTile := pair.Outpost.LaunchedCarrying(pair.App.Terminal(workerID))
-	if workerTile.ConversationID != "outpost-worker" {
-		t.Errorf("outpost worker tile opened %q, want outpost-worker", workerTile.ConversationID)
+	if pane := pair.App.Pane(workerID); pane.Kind != protocol.LayoutPaneKindChat || pane.RuntimeID != "" {
+		t.Errorf("the outpost worker shows in pane %+v, want a chat pane with no terminal", pane)
 	}
 
 	note := pair.Outpost.Run(testworld.Invocation{
@@ -324,9 +323,9 @@ func TestAnOutpostSigmaWorkerCreatedWhileOfflineAdoptsWhenTheBridgeReturnsAndSur
 		deferred = p.Outpost.PauseAt(pausepoint.OutpostAdoptionDeferred)
 	})
 	outpostApp := pair.Outpost.App()
-	parent, server, parentConv := outpostSigmaAtWork(t, pair)
+	parent, server := outpostSigmaAtWork(t, pair)
 	mark := pair.App.EventCount()
-	server.Reply(parentConv, "Parent idle. <!-- attn:state=idle -->")
+	server.Reply(parent, "Parent idle. <!-- attn:state=idle -->")
 	testworld.AwaitSessionSince(pair.App, mark, parent, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 
 	outpostMark := outpostApp.EventCount()
@@ -337,7 +336,7 @@ func TestAnOutpostSigmaWorkerCreatedWhileOfflineAdoptsWhenTheBridgeReturnsAndSur
 		return m.Settings["outpost_state"] == "off"
 	})
 
-	server.Worker(parentConv, "offline-worker", "offline audit")
+	server.Worker(parent, "offline-worker", "offline audit")
 	server.Work("offline-worker")
 	deferred.Await()
 	deferred.Release()
@@ -356,9 +355,8 @@ func TestAnOutpostSigmaWorkerCreatedWhileOfflineAdoptsWhenTheBridgeReturnsAndSur
 	testworld.AwaitSessionFromConnect(pair.App, workerID, func(s protocol.Session) bool {
 		return s.State == protocol.SessionStateWorking && !protocol.Deref(s.Hidden)
 	})
-	workerTile := pair.Outpost.LaunchedCarrying(pair.App.Terminal(workerID))
-	if workerTile.ConversationID != "offline-worker" {
-		t.Errorf("offline worker tile opened %q, want offline-worker", workerTile.ConversationID)
+	if pane := pair.App.Pane(workerID); pane.Kind != protocol.LayoutPaneKindChat || pane.RuntimeID != "" {
+		t.Errorf("the offline-adopted worker shows in pane %+v, want a chat pane with no terminal", pane)
 	}
 	requireNoHomeSigmaServer(t, pair)
 
@@ -386,24 +384,24 @@ func TestHomeAndOutpostSigmaWorkersWithTheSameConversationIDStaySeparate(t *test
 	pair := sigmaOutpostPair(t)
 	awaitAgentAvailable(pair.App, fakeagent.Sigma)
 
-	homeParent := pair.Home.Spawn(pair.App, fakeagent.Sigma, pair.Home.Path("home-agent"))
-	homeTUI := pair.Home.LaunchedCarrying(pair.App.Terminal(homeParent))
+	homeParent := pair.Home.Spawn(pair.App, fakeagent.Sigma, pair.Home.Path("home-agent"), func(m *protocol.SpawnSessionMessage) {
+		m.InitialPrompt = protocol.Ptr("work at home")
+	})
 	homeServer := pair.Home.AppServer(fakeagent.Sigma)
-	pair.App.TypeLine(homeParent, "work at home")
-	homeServer.Prompted(homeTUI.ConversationID)
+	homeServer.Prompted(homeParent)
 	testworld.AwaitSession(pair.App, homeParent, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
 	mark := pair.App.EventCount()
-	homeServer.Reply(homeTUI.ConversationID, "Home ready. <!-- attn:state=idle -->")
+	homeServer.Reply(homeParent, "Home ready. <!-- attn:state=idle -->")
 	testworld.AwaitSessionSince(pair.App, mark, homeParent, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 
-	outpostParent, outpostServer, outpostConv := outpostSigmaAtWork(t, pair)
+	outpostParent, outpostServer := outpostSigmaAtWork(t, pair)
 	mark = pair.App.EventCount()
-	outpostServer.Reply(outpostConv, "Outpost ready. <!-- attn:state=idle -->")
+	outpostServer.Reply(outpostParent, "Outpost ready. <!-- attn:state=idle -->")
 	testworld.AwaitSessionSince(pair.App, mark, outpostParent, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 
-	homeServer.Worker(homeTUI.ConversationID, "2", "home worker")
+	homeServer.Worker(homeParent, "2", "home worker")
 	homeServer.Work("2")
-	outpostServer.Worker(outpostConv, "2", "outpost worker")
+	outpostServer.Worker(outpostParent, "2", "outpost worker")
 	outpostServer.Work("2")
 
 	homeWorker := awaitHomeAdoptedSession(pair.App, "home worker")
@@ -420,11 +418,10 @@ func TestHomeAndOutpostSigmaWorkersWithTheSameConversationIDStaySeparate(t *test
 	testworld.AwaitSessionFromConnect(pair.App, string(outpostWorker.ID), func(s protocol.Session) bool {
 		return s.State == protocol.SessionStateWorking && !protocol.Deref(s.Hidden)
 	})
-	if got := pair.Home.LaunchedCarrying(pair.App.Terminal(string(homeWorker.ID))).ConversationID; got != "2" {
-		t.Errorf("home worker tile opened %q, want 2", got)
-	}
-	if got := pair.Outpost.LaunchedCarrying(pair.App.Terminal(string(outpostWorker.ID))).ConversationID; got != "2" {
-		t.Errorf("outpost worker tile opened %q, want 2", got)
+	for _, worker := range []protocol.Session{homeWorker, outpostWorker} {
+		if pane := pair.App.Pane(string(worker.ID)); pane.Kind != protocol.LayoutPaneKindChat || pane.RuntimeID != "" {
+			t.Errorf("worker %s shows in pane %+v, want a chat pane with no terminal", worker.ID, pane)
+		}
 	}
 
 	homePresence := pair.Home.Run(testworld.Invocation{
@@ -463,17 +460,11 @@ func TestHomeAndOutpostSigmaWorkersWithTheSameConversationIDStaySeparate(t *test
 
 func TestAnAnnotationAndAReloadOfAnOutpostSigmaSessionStartNoHomeSigmaServer(t *testing.T) {
 	pair := sigmaOutpostPair(t)
-	id, server, conversation := outpostSigmaAtWork(t, pair)
-	server.Reply(conversation, "Ready. <!-- attn:state=waiting_input -->")
+	id, server := outpostSigmaAtWork(t, pair)
+	server.Reply(id, "Ready. <!-- attn:state=waiting_input -->")
 	testworld.AwaitSession(pair.App, id, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) })
-	annotated := testworld.Request(pair.App, protocol.SessionAnnotationsSubmitMessage{Cmd: protocol.CmdSessionAnnotationsSubmit, RequestID: "outpost-annotation", SessionID: protocol.SessionID(id), Text: "check the totals"},
-		protocol.EventSessionAnnotationsSubmitResult, func(r protocol.SessionAnnotationsSubmitResultMessage) bool {
-			return r.RequestID == "outpost-annotation"
-		})
-	if !annotated.Success {
-		t.Fatalf("annotation: %+v", annotated)
-	}
-	if got := server.Prompted(conversation); got.Text != "check the totals" {
+	annotateSigmaChat(t, pair.App, id, "outpost-annotation", "check the totals")
+	if got := server.Prompted(id); got.Text != "check the totals" {
 		t.Fatalf("the outpost's server took %+v, want the annotation", got)
 	}
 	reloaded := testworld.Request(pair.App, protocol.ReloadSessionMessage{Cmd: protocol.CmdReloadSession, ID: protocol.SessionID(id), Cols: 100, Rows: 30},
@@ -481,45 +472,5 @@ func TestAnAnnotationAndAReloadOfAnOutpostSigmaSessionStartNoHomeSigmaServer(t *
 	if !reloaded.Success {
 		t.Fatalf("reload: %s", protocol.Deref(reloaded.Error))
 	}
-	requireNoHomeSigmaServer(t, pair)
-}
-
-func TestAnIdleForkOfAnOutpostSigmaSessionMovesTheHomeTileToTheFork(t *testing.T) {
-	pair := sigmaOutpostPair(t)
-	id := spawnOnOutpost(pair, fakeagent.Sigma)
-	terminal := pair.App.Terminal(id)
-	tui := pair.Outpost.LaunchedCarrying(terminal)
-	server := pair.Outpost.AppServer(fakeagent.Sigma)
-	original := tui.ConversationID
-	pair.App.TypeLine(id, "work on the outpost")
-	tui.Prompted()
-	server.Prompted(original)
-	server.Reply(original, "Ready. <!-- attn:state=waiting_input -->")
-	testworld.AwaitSession(pair.App, id, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
-	mark := pair.App.EventCount()
-	pair.App.TypeLine(id, "/fork")
-	tui.Prompted()
-	forks := server.Forks(original)
-	if len(forks) != 1 {
-		t.Fatalf("the /fork made %v, want one fork", forks)
-	}
-	var shown string
-	testworld.AwaitSince(pair.App, mark, protocol.EventProfileArrangementChanged, func(e protocol.ProfileArrangementChangedMessage) bool {
-		for _, desktop := range e.Desktops {
-			for _, pane := range desktop.Panes {
-				if string(pane.RuntimeID) == terminal && string(pane.SessionID) != id {
-					shown = string(pane.SessionID)
-					return true
-				}
-			}
-		}
-		return false
-	})
-	workMark := pair.App.EventCount()
-	pair.App.TypeLine(shown, "work in the fork")
-	if got := server.Prompted(forks[0]); got.Text != "work in the fork" {
-		t.Fatalf("the fork %s took %+v, want the prompt typed in the tile", forks[0], got)
-	}
-	testworld.AwaitSessionSince(pair.App, workMark, shown, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
 	requireNoHomeSigmaServer(t, pair)
 }

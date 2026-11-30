@@ -49,7 +49,7 @@ var localFSSinks = []sinkSpec{
 
 var allowed = map[string]string{
 	"internal/daemon/session_transcript.go (*Daemon).openInspectableTranscript": "checks that the session is local or copied from the home before opening the session's transcript path",
-	"internal/daemon/terminal_machine.go (*Daemon).startTerminal":               "runs on the machine that owns the session's terminal",
+	"internal/daemon/terminal_machine.go (*Daemon).startOnMachine":              "runs on the machine that owns the session",
 }
 
 func main() {

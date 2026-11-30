@@ -25,7 +25,6 @@ type serverBinding struct {
 	kind           string
 	terminal       harness.TerminalID
 	conversationOf func(harness.TerminalID) (string, bool)
-	authors        atomic.Pointer[TerminalAuthors]
 	interrupting   sync.Map
 }
 
@@ -38,7 +37,6 @@ func newServerBinding(b Binding) *serverBinding {
 		},
 	}
 	s.declaration.Store(b.Declaration)
-	s.authors.Store(b.Authors)
 	return s
 }
 

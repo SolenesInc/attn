@@ -36,6 +36,9 @@ type SuccessionOutcome struct {
 // shows it and To's other panes close unless their terminals are Live. sc.From closes into the ledger in the
 // same transaction unless KeepFrom, along with the asks addressed to it.
 func (s *Store) CommitSuccession(sc Succession, terminal protocol.TerminalID) (SuccessionOutcome, error) {
+	if terminal == "" {
+		return SuccessionOutcome{}, errNoTerminal
+	}
 	var outcome SuccessionOutcome
 	err := s.profilesTx(func(tx *sql.Tx, now string) error {
 		var open int

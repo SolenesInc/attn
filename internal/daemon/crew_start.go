@@ -364,6 +364,9 @@ func (d *Daemon) crewSessionActuallyLive(sessionID protocol.SessionID) (bool, er
 	if d.store == nil || d.store.Get(sessionID) == nil {
 		return false, nil
 	}
+	if d.chat(d.store.Get(sessionID)) {
+		return d.sessionLive(context.Background(), sessionID), nil
+	}
 	provider, ok := d.ptyBackend.(ptybackend.SessionInfoProvider)
 	if !ok {
 		return true, nil

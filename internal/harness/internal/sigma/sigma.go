@@ -8,18 +8,22 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/victorarias/attn/internal/effectrpc"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/harness/appserver"
 	"github.com/victorarias/attn/internal/headless"
-	"github.com/victorarias/attn/internal/launchenv"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/transcript"
 )
 
 const id = "sigma"
+
+// conversationStartLimit bounds a launch's wait for its server and its conversation. Measured 2026-11-30, Sigma 0.1.0:
+// a cold server answered its socket after 0.9–2.4 s and conversation/start took 1–33 ms.
+const conversationStartLimit = 30 * time.Second
 
 //go:embed logo.svg
 var logo string
@@ -34,7 +38,7 @@ type Harness struct {
 func New(host harness.Host, servers *appserver.Client) *Harness {
 	h := &Harness{host: host}
 	declaration := serverDeclaration()
-	binding := appserver.Binding{Agent: id, Declaration: &declaration, DisplayName: func() string { return displayName }, Enabled: h.enabled, Authors: &appserver.TerminalAuthors{Of: authorOf, Terminal: terminalOf}}
+	binding := appserver.Binding{Agent: id, Declaration: &declaration, DisplayName: func() string { return displayName }, Enabled: h.enabled}
 	if err := servers.Bind(binding, nil); err != nil {
 		host.Logf("link the %s server: %v", id, err)
 	}
@@ -60,66 +64,74 @@ func (h *Harness) Conversation(facts harness.SessionFacts) harness.Conversation 
 }
 
 func (h *Harness) Plan(req harness.LaunchRequest) (harness.Planned, error) {
-	planned := h.link.Plan("", req)
-	planned.Conversation = harness.ResumedOrTerminal(req)
-	return planned, nil
+	return harness.Planned{Lifetime: harness.InServer, Conversation: harness.ConversationIs(conversationOf(req))}, nil
 }
 
-func (h *Harness) Launch(_ context.Context, req harness.LaunchRequest) (harness.Command, error) {
+func conversationOf(req harness.LaunchRequest) string {
+	if req.Conversation != "" {
+		return req.Conversation
+	}
+	return string(req.Session)
+}
+
+// Launch starts the session's conversation on Sigma's server, or finds it there when it already started, and runs nothing.
+func (h *Harness) Launch(ctx context.Context, req harness.LaunchRequest) (harness.Command, error) {
 	if err := h.link.Launch(req); err != nil {
 		return harness.Command{}, err
 	}
-	onServer := req.Lifetime == harness.InServer
-	configured, executable := "", explicitExecutable(req)
-	if executable == "" {
-		configured = strings.TrimSpace(h.host.Setting(setting.Executable.For(id)))
-		executable = configured
+	ctx, cancel := context.WithTimeout(ctx, conversationStartLimit)
+	defer cancel()
+	conversation := conversationOf(req)
+	if err := h.link.Call(ctx, "conversation/start", h.conversationStart(req, conversation), nil); err != nil {
+		return harness.Command{}, fmt.Errorf("start Sigma conversation %s: %w", conversation, err)
 	}
-	var tools *harness.AgentTools
-	var shared *harness.AgentTools
-	if onServer {
-		shared = h.link.SharedTools()
-	} else if served, ok := h.host.TerminalTools(req.Terminal); ok {
-		tools = &harness.AgentTools{URL: served.URL, Credential: served.Credential}
+	if prompt := strings.TrimSpace(req.InitialPrompt); prompt != "" {
+		submit := map[string]any{"conversation": conversation, "requestId": string(req.Session) + ":" + req.Lifecycle, "author": h.link.Author(harness.VoiceUser), "text": req.InitialPrompt}
+		if err := h.link.Call(ctx, "conversation/submit", submit, nil); err != nil {
+			return harness.Command{}, fmt.Errorf("submit the first prompt to Sigma conversation %s: %w", conversation, err)
+		}
 	}
-	command := directCommand(req, executable, tools, shared)
-	command.Executable = configured
-	if onServer {
-		command.Env = append(command.Env, h.link.HomeEnv())
-	}
-	return command, nil
+	return harness.Command{}, nil
 }
 
-func explicitExecutable(req harness.LaunchRequest) string {
-	if !req.Unattended.IsZero() {
-		return req.Unattended.Executable
-	}
-	return req.Executable
+type conversationStart struct {
+	ID           string            `json:"id"`
+	Cwd          string            `json:"cwd"`
+	Author       appserver.Author  `json:"author"`
+	Approvals    string            `json:"approvals,omitempty"`
+	Provider     string            `json:"provider,omitempty"`
+	Model        string            `json:"model,omitempty"`
+	Effort       string            `json:"effort,omitempty"`
+	Instructions string            `json:"instructions,omitempty"`
+	MCPServers   []conversationMCP `json:"mcpServers,omitempty"`
+	Target       string            `json:"target,omitempty"`
 }
 
-func directCommand(req harness.LaunchRequest, explicit string, tools *harness.AgentTools, shared *harness.AgentTools) harness.Command {
-	executable := explicit
-	if executable == "" {
-		executable = defaultExecutable
-	}
-	spawn := harness.DirectLaunchOpts{
-		TerminalID: protocol.TerminalID(req.Terminal), CWD: req.Dir, InitialPrompt: req.InitialPrompt,
-		ResumeSessionID: req.Conversation, ResumePicker: req.Picker,
-		YoloMode: req.Options.Yolo, AutoApprove: req.Options.AutoApprove,
-		Model: req.Options.Model, Effort: req.Options.Effort, AutoCompactWindow: req.Options.ContextCap,
-		Executable: executable, WrapperPath: launchenv.ActiveAttnExecutable(),
-		Guidance: req.Guidance, AwarenessDirs: req.AwarenessDirs,
-		AgentTools:       tools,
-		SharedAgentTools: shared,
-	}
+type conversationMCP struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+}
+
+func (h *Harness) conversationStart(req harness.LaunchRequest, conversation string) conversationStart {
+	auto, model, effort := req.Options.Yolo || req.Options.AutoApprove, req.Options.Model, req.Options.Effort
 	if unattended := req.Unattended; !unattended.IsZero() {
-		spawn.AutoApprove = true
-		spawn.Model, spawn.Effort = unattended.Model, unattended.Effort
+		auto, model, effort = true, unattended.Model, unattended.Effort
 	}
-	if !Facts().Options.Resume {
-		spawn.ResumeSessionID, spawn.ResumePicker = "", false
+	start := conversationStart{ID: conversation, Cwd: req.Dir, Author: h.link.Author(harness.VoiceUser), Effort: strings.TrimSpace(effort), Target: req.Options.Target}
+	if auto {
+		start.Approvals = "auto"
 	}
-	return harness.DirectCommand(executableEnvVar, explicit, buildCommand(spawn).Args, buildEnv(spawn))
+	start.Provider, start.Model = splitModel(model)
+	guidance := req.Guidance
+	tools := h.link.SharedTools()
+	guidance.AgentTools = tools != nil
+	instructions := guidance.Instructions()
+	if tools != nil {
+		start.MCPServers = []conversationMCP{{Name: tools.Name, Description: tools.Description}}
+		instructions = strings.TrimSpace(instructions + "\n\n" + tools.Instructions)
+	}
+	start.Instructions = instructions
+	return start
 }
 
 func (*Harness) Start(context.Context) error { return nil }

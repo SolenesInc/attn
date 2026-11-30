@@ -451,7 +451,7 @@ fn target(state: &State, desktop: Option<&str>, anchor: Option<&str>) -> Option<
     let spawned_from = anchor
         .as_ref()
         .and_then(|a| desktop.panes.iter().find(|p| p.pane_id == *a))
-        .filter(|p| p.kind == "agent" && !p.session_id.is_empty())
+        .filter(|p| (p.kind == "agent" || p.kind == "chat") && !p.session_id.is_empty())
         .map(|p| p.session_id.clone());
     Some(Target {
         desktop: desktop.id.clone(),

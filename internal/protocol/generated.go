@@ -2440,6 +2440,29 @@ type ChatRowsResultMessage struct {
 	Success bool `json:"success"`
 }
 
+type ChatStartMessage struct {
+	// Agent corresponds to the JSON schema field "agent".
+	Agent *string `json:"agent,omitempty,omitzero"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Copy corresponds to the JSON schema field "copy".
+	Copy []CopyRow `json:"copy,omitempty,omitzero"`
+
+	// Host corresponds to the JSON schema field "host".
+	Host string `json:"host"`
+
+	// HostName corresponds to the JSON schema field "host_name".
+	HostName *string `json:"host_name,omitempty,omitzero"`
+
+	// Launch corresponds to the JSON schema field "launch".
+	Launch string `json:"launch"`
+
+	// Session corresponds to the JSON schema field "session".
+	Session Session `json:"session"`
+}
+
 type ChatWatchMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -7901,6 +7924,7 @@ type LaunchStep struct {
 
 type LaunchStepKind string
 
+const LaunchStepKindConversation LaunchStepKind = "conversation"
 const LaunchStepKindHarness LaunchStepKind = "harness"
 const LaunchStepKindMachine LaunchStepKind = "machine"
 const LaunchStepKindNotebook LaunchStepKind = "notebook"
@@ -7940,6 +7964,7 @@ const LayoutDockEdgeTop LayoutDockEdge = "top"
 type LayoutPaneKind string
 
 const LayoutPaneKindAgent LayoutPaneKind = "agent"
+const LayoutPaneKindChat LayoutPaneKind = "chat"
 
 type LayoutSplitDirection string
 

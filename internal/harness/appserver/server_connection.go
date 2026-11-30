@@ -469,9 +469,6 @@ func (p *serverConnection) statusWatchParams() any {
 
 func (p *serverConnection) apply(c *effectrpc.Client, tree serverTree) {
 	switch tree.Tag {
-	case "shown":
-		p.followShown(c, []serverShown{{Author: tree.Author, Conversation: tree.Conversation}})
-		return
 	case "trees", "tree":
 	default:
 		return
@@ -482,7 +479,6 @@ func (p *serverConnection) apply(c *effectrpc.Client, tree serverTree) {
 		for _, t := range tree.Trees {
 			p.busy[t.Conversation] = t.Status
 		}
-		p.followShown(c, tree.Shown)
 		var last map[string]*serverEnded
 		for id, l := range p.sessions() {
 			conversation := p.c.host.Sessions().Conversation(id)

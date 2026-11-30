@@ -8,7 +8,7 @@ import (
 
 // Plan runs a launch on the server when it asks to, or when it leaves the choice open and the server takes new launches.
 func (l *Link) Plan(plugin string, req harness.LaunchRequest) harness.Planned {
-	if l == nil || plugin != "" && l.b.plugin != plugin || req.Unattended.Executable != "" {
+	if l == nil || l.b.plugin != plugin || req.Unattended.Executable != "" {
 		return harness.Planned{Lifetime: harness.InTerminal}
 	}
 	if req.Lifetime == harness.InServer || req.Lifetime == "" && l.enabledForNewLaunches() {

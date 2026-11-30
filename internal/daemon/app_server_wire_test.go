@@ -15,7 +15,7 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-var appServerHarnesses = []fakeagent.Harness{fakeagent.SampleServer, fakeagent.Sigma}
+var appServerHarnesses = []fakeagent.Harness{fakeagent.SampleServer}
 
 func eachAppServer(t *testing.T, test func(t *testing.T, h fakeagent.Harness)) {
 	for _, h := range appServerHarnesses {
@@ -392,20 +392,14 @@ func TestADelegationRoleRunsTheAppServerModelThePickerOffered(t *testing.T) {
 	})
 }
 
-func offerAppServer(t *testing.T, w *world, app *testworld.Peer, h fakeagent.Harness) {
+func offerAppServer(t *testing.T, w *world, app *testworld.Peer, _ fakeagent.Harness) {
 	t.Helper()
-	if h == fakeagent.Sigma {
-		setSetting(t, app, "sigma_enabled", "true")
-		return
-	}
 	registerSampleServerDriver(t, w, app)
 }
 
-func rejoinAppServer(t *testing.T, w *world, h fakeagent.Harness) {
+func rejoinAppServer(t *testing.T, w *world, _ fakeagent.Harness) {
 	t.Helper()
-	if h != fakeagent.Sigma {
-		registerSampleServerDriver(t, w, w.App())
-	}
+	registerSampleServerDriver(t, w, w.App())
 }
 
 func registerSampleServerDriver(t *testing.T, w *world, app *testworld.Peer) {

@@ -151,6 +151,22 @@ pub(crate) fn row(world: &mut World, y: usize) -> String {
 }
 
 #[test]
+fn a_chat_pane_holds_no_terminal_so_the_app_sizes_and_attaches_none() {
+    let chat = DesktopPane {
+        kind: "chat".into(),
+        session_id: "s1".into(),
+        ..pane("c1", "")
+    };
+    let mut world = World::start(Daemon::scripted().state(showing(vec![chat], "daemon-1")));
+    world.open_desktop();
+
+    assert_eq!(terminal_cmds(&world), Vec::<String>::new());
+    let screen = world.screen().to_string();
+    assert!(screen.contains("Chat"), "{screen}");
+    assert!(!screen.contains("Starting…"), "{screen}");
+}
+
+#[test]
 fn a_drawn_terminal_sizes_its_pty_to_its_tile_then_attaches_and_shows_its_output() {
     let mut world = World::start(one_terminal());
     world.open_desktop();

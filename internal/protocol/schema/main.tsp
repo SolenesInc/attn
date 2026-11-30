@@ -37,6 +37,7 @@ enum PRRole {
 
 enum LayoutPaneKind {
   agent,
+  chat, // A session that is a chat; the pane holds no terminal
 }
 
 // Every profile has one desktop of kind home; the daemon lists it only while views_enabled is on.
@@ -268,7 +269,7 @@ model Session {
   terminal_build_stale?: boolean; // True when the terminal host running this session was built against a different libghostty-vt than the daemon, which happens when the app updates under a running session and the terminal stays on its old host build. The two then hold different terminal implementations and stop agreeing about the grid, so the app offers a reload. Derived at broadcast from the format tag the host reports at its handshake; never stored, and absent for every same-build session, which is all of them outside an upgrade window.
   terminal_exit?: TerminalExit; // How the agent last exited while the session keeps its final screen; absent while it runs and after Resume. Joined at broadcast from the session_exit_screens table.
   succeeds?: SessionID;            // The session this one replaced in its terminal, when the harness there moved to another conversation; that session closed into the ledger, unless it is a shared Codex session, which stays open. Durable: it stays set after the predecessor is reopened.
-  hidden?: boolean;             // True while this open shared Codex session has no terminal tile: its terminal moved to another conversation. It keeps its state and takes input; desktop_show_session gives it a tile again. Derived at broadcast; absent otherwise.
+  hidden?: boolean;             // True while this open session is on no tile: a shared Codex session whose terminal moved to another conversation, or a chat no pane shows. It keeps its state and takes input; desktop_show_session gives it a tile again. Derived at broadcast; absent otherwise.
   fork_offer?: SessionID;       // The session this one was forked from, while attn offers to open it beside this one. Derived at broadcast from the daemon's memory; absent after fork_offer_open, fork_offer_dismiss, this session's close or a daemon restart.
   conversation_started?: boolean; // True once the session's agent has named the transcript of its conversation: the agent has started a conversation in the session's folder. The agent may name the transcript before it writes the file, so the transcript can still be unreadable. Absent until the agent names one.
   conversation_shared_with?: SessionID[]; // The other open sessions whose live process has this session's conversation open while this one's does too. Only for a harness that lets several processes write one conversation (Claude Code), where each process keeps its own history and the transcript splits. Derived at broadcast; absent while one process holds the conversation.
@@ -296,6 +297,7 @@ enum LaunchStepKind {
   worktree_hook,  // one plugin's handler of a worktree hook surface
   worktree,       // fetch and check out, or a worktree provider plugin
   terminal,       // start the terminal and the agent in it
+  conversation,   // start a chat's conversation on its harness's server
 }
 
 enum LaunchStepState {
@@ -641,13 +643,14 @@ model Profile {
   revision: safeint;
 }
 
-// One terminal tile on a desktop. Several tiles may show one session.
+// One session's tile on a desktop: a terminal for an agent pane, the
+// conversation for a chat pane. Several tiles may show one session.
 model DesktopPane {
   pane_id: string;
   desktop_id: string;
   kind: LayoutPaneKind;
   session_id: SessionID;
-  runtime_id: TerminalID; // The terminal the pane holds; PTY commands address it. It outlives the session shown in it.
+  runtime_id: TerminalID; // The terminal an agent pane holds; PTY commands address it. It outlives the session shown in it. Empty for a chat pane, which holds none.
   title: string;
 }
 
@@ -3797,6 +3800,21 @@ model TerminalStartMessage {
   copy?: CopyRow[];
   session: Session;
   terminal_id: TerminalID;
+  launch: string;
+  agent?: string;
+}
+
+// Starts a chat's conversation on the machine named by host (empty: the
+// home's machine), as terminal_start launches a terminal, with no terminal:
+// the machine seeds the session's monitor and its harness starts the
+// conversation on its server.
+@extension("x-on", #{ machine: "host" })
+model ChatStartMessage {
+  cmd: "chat_start";
+  host: string;
+  host_name?: string;
+  copy?: CopyRow[];
+  session: Session;
   launch: string;
   agent?: string;
 }

@@ -55,8 +55,12 @@ pub(crate) fn open(state: &mut State, tx: &mut Tx) {
         })
         .cloned()
         .collect();
-    let runtime_ids: BTreeSet<String> =
-        capture.panes.iter().map(|p| p.runtime_id.clone()).collect();
+    let runtime_ids: BTreeSet<String> = capture
+        .panes
+        .iter()
+        .map(|p| p.runtime_id.clone())
+        .filter(|id| !id.is_empty())
+        .collect();
     state.window.diagnostic_report = Some(Draft {
         capture,
         selected,

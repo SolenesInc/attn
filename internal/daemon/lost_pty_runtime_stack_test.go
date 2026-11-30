@@ -63,90 +63,6 @@ func lostRuntimeAgentAtRest(s *testworld.Stack, app *testworld.Peer, session str
 	return run
 }
 
-func TestAnAppServerSessionStillShowsItsServersStatusAfterItsTUIRuntimeDies(t *testing.T) {
-	t.Parallel()
-	s, app, session, server, conversation := appServerAtWorkApartFromItsServer(t)
-	server.AskApproval(conversation)
-	testworld.AwaitSession(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStatePendingApproval })
-
-	mark := len(app.Log())
-	s.KillRuntimeOf(app.Terminal(session))
-
-	if revived := s.Launched(session); revived.ConversationID != conversation {
-		t.Fatalf("the TUI came back on conversation %s, want %s", revived.ConversationID, conversation)
-	}
-	testworld.AwaitSessionSince(app, mark, session, func(x protocol.Session) bool { return x.State == protocol.SessionStatePendingApproval })
-	if servers := s.AppServers(fakeagent.Sigma); servers != 1 {
-		t.Errorf("AppServer servers launched = %d, want the one still waiting on the approval", servers)
-	}
-
-	mark = len(app.Log())
-	server.Work(conversation)
-	testworld.AwaitSessionSince(app, mark, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateWorking })
-	server.Reply(conversation, "Renamed. Keep the old view? <!-- attn:state=waiting_input -->")
-	testworld.AwaitSessionSince(app, mark, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateWaitingInput })
-}
-
-func TestAnAppServerSessionAtRestComesBackAtRestAfterItsTUIRuntimeDies(t *testing.T) {
-	t.Parallel()
-	s, app, session, server, conversation := appServerAtWorkApartFromItsServer(t)
-	server.Reply(conversation, "Renamed. <!-- attn:state=idle -->")
-	testworld.AwaitSession(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
-
-	mark := len(app.Log())
-	s.KillRuntimeOf(app.Terminal(session))
-
-	revived := s.Launched(session)
-	testworld.AwaitSessionSince(app, mark, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
-
-	mark = len(app.Log())
-	app.TypeLine(session, "and the view?")
-	revived.Prompted()
-	server.Prompted(conversation)
-	testworld.AwaitSessionSince(app, mark, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateWorking })
-	server.Reply(conversation, "Gone too. <!-- attn:state=idle -->")
-	testworld.AwaitSessionSince(app, mark, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
-}
-
-func TestAnAppServerSessionStillWaitsOnItsQuestionAfterItsTUIRuntimeDies(t *testing.T) {
-	t.Parallel()
-	s, app, session, server, conversation := appServerAtWorkApartFromItsServer(t)
-	server.Reply(conversation, "By date or by customer? <!-- attn:state=waiting_input -->")
-	testworld.AwaitSession(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateWaitingInput })
-
-	mark := len(app.Log())
-	s.KillRuntimeOf(app.Terminal(session))
-
-	s.Launched(session)
-	settled := testworld.AwaitSessionSince(app, mark, session, func(x protocol.Session) bool {
-		return x.State == protocol.SessionStateWaitingInput || x.State == protocol.SessionStateIdle
-	})
-	if settled.State != protocol.SessionStateWaitingInput {
-		t.Fatalf("the revived session settled %s, want it still waiting on its question", settled.State)
-	}
-}
-
-func appServerAtWorkApartFromItsServer(t *testing.T) (*testworld.Stack, *testworld.Peer, string, *fakeagent.AppServer, string) {
-	t.Helper()
-	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Sigma))
-	s.Start()
-	app := s.App()
-	setSetting(t, app, "sigma_enabled", "true")
-	s.Spawn(app, fakeagent.Sigma, s.Path("server-on-an-older-host-build"))
-	restartOnANewerHostBuild(t, s)
-	app = s.App()
-	session := s.Spawn(app, fakeagent.Sigma, s.Path("shop"))
-	tui := s.Launched(session)
-	server := s.AppServer(fakeagent.Sigma)
-	conversation := tui.ConversationID
-	mark := len(app.Log())
-	app.Type(session, "rename the orders table\r", userKeystroke)
-	tui.Prompted()
-	server.Prompted(conversation)
-	testworld.AwaitSessionSince(app, mark, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateWorking })
-	return s, app, session, server, conversation
-}
-
 func restartOnANewerHostBuild(t *testing.T, s *testworld.Stack) {
 	t.Helper()
 	s.Stop()
@@ -171,21 +87,29 @@ func nextSharedHostBuild(t *testing.T) string {
 	return next
 }
 
-func TestASigmaSessionComesBackFromAStartupWithoutItsViewRuntimeStillWaitingOnItsApproval(t *testing.T) {
-	s, app, session, server, conversation := appServerAtWorkApartFromItsServer(t)
+func TestASigmaChatComesBackFromARestartWaitingOnTheApprovalItsServerAskedWhileTheDaemonWasDown(t *testing.T) {
+	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Sigma))
+	s.Start()
+	app := s.App()
+	setSetting(t, app, "sigma_enabled", "true")
+	session := s.Spawn(app, fakeagent.Sigma, s.Path("shop"), func(m *protocol.SpawnSessionMessage) {
+		m.InitialPrompt = protocol.Ptr("rename the orders table")
+	})
+	server := s.AppServer(fakeagent.Sigma)
+	server.Prompted(session)
+	testworld.AwaitSession(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateWorking })
 	profile := app.SelectedProfile()
-	terminal := app.Terminal(session)
+
 	s.Stop()
-	s.KillRuntimeOf(terminal)
-	server.AskApproval(conversation)
+	server.AskApproval(session)
 	s.Start()
 	app = s.App()
 	kept := testworld.AwaitSessionFromConnect(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStatePendingApproval })
 	if kept.ProfileID != profile {
 		t.Fatal("startup moved the session to another profile")
 	}
-	if view := s.Launched(session); view.ConversationID != conversation {
-		t.Fatalf("the startup opened conversation %s, want %s", view.ConversationID, conversation)
+	if pane := app.Pane(session); pane.Kind != protocol.LayoutPaneKindChat || pane.RuntimeID != "" {
+		t.Fatalf("after the restart the session shows in pane %+v, want its chat pane", pane)
 	}
 	if servers := s.AppServers(fakeagent.Sigma); servers != 1 {
 		t.Fatalf("the startup started %d servers, want the existing one", servers)

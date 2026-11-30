@@ -18,7 +18,11 @@ const (
 
 type PaneKind string
 
-const PaneKindAgent PaneKind = "agent"
+const (
+	PaneKindAgent PaneKind = "agent"
+	// PaneKindChat shows a session that is a chat: it holds no terminal, so its RuntimeID is empty.
+	PaneKindChat PaneKind = "chat"
+)
 
 type PaneStatus string
 
@@ -183,8 +187,11 @@ func checkPaneRows(desktop Desktop, inTree map[string]struct{}) (map[string]stru
 			return nil, Errorf(CodeInvalid, "desktop %s: pane %s has two rows", desktop.ID, pane.PaneID)
 		}
 		rows[pane.PaneID] = struct{}{}
-		if pane.Kind != PaneKindAgent {
-			return nil, Errorf(CodeInvalid, "desktop %s: pane %s has kind %q, want %q", desktop.ID, pane.PaneID, pane.Kind, PaneKindAgent)
+		switch {
+		case pane.Kind == PaneKindChat && pane.RuntimeID != "":
+			return nil, Errorf(CodeInvalid, "desktop %s: chat pane %s holds terminal %s; a chat pane holds none", desktop.ID, pane.PaneID, pane.RuntimeID)
+		case pane.Kind != PaneKindAgent && pane.Kind != PaneKindChat:
+			return nil, Errorf(CodeInvalid, "desktop %s: pane %s has kind %q, want %q or %q", desktop.ID, pane.PaneID, pane.Kind, PaneKindAgent, PaneKindChat)
 		}
 		if protocol.TrimID(pane.SessionID) == "" {
 			return nil, Errorf(CodeInvalid, "desktop %s: pane %s names no session", desktop.ID, pane.PaneID)

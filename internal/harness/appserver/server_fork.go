@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/victorarias/attn/internal/effectrpc"
-	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/protocol"
 )
 
@@ -55,55 +54,6 @@ func (c listedConversation) workerTitle() string {
 	return strings.TrimSpace(c.Title)
 }
 
-type serverShown struct {
-	Author       serverAuthor `json:"author"`
-	Conversation string       `json:"conversation"`
-}
-
-type serverAuthor struct {
-	ID string `json:"id"`
-}
-
-func (p *serverConnection) followShown(c *effectrpc.Client, shown []serverShown) {
-	newest := make(map[string]string, len(shown))
-	var authors []string
-	for _, each := range shown {
-		if _, seen := newest[each.Author.ID]; !seen {
-			authors = append(authors, each.Author.ID)
-		}
-		newest[each.Author.ID] = each.Conversation
-	}
-	for _, author := range authors {
-		p.followTerminalOf(c, author, newest[author])
-	}
-}
-
-func (p *serverConnection) followTerminalOf(c *effectrpc.Client, author, conversation string) {
-	peers := p.peers()
-	for _, l := range peers {
-		authors := l.b.authors.Load()
-		if authors == nil {
-			continue
-		}
-		terminal, ok := authors.Terminal(author)
-		if !ok {
-			continue
-		}
-		session, showing := p.c.host.Sessions().Showing(terminal)
-		held := p.c.host.Sessions().Conversation(session)
-		if !showing || held == conversation || p.holder(conversation) != "" {
-			return
-		}
-		for _, owner := range peers {
-			if owner.runsHere(session) {
-				owner.move(terminal, harness.Move{Conversation: conversation, Forked: owner.forksFrom(c, conversation, held)})
-				return
-			}
-		}
-		return
-	}
-}
-
 func (p *serverConnection) holder(conversation string) protocol.SessionID {
 	id, _ := p.holderWithLink(conversation)
 	return id
@@ -116,31 +66,6 @@ func (p *serverConnection) holderWithLink(conversation string) (protocol.Session
 		}
 	}
 	return "", nil
-}
-
-func (l *Link) forksFrom(c *effectrpc.Client, conversation, held string) bool {
-	if held == "" {
-		return false
-	}
-	listed, ok, err := l.findListedConversation(l.c.host.Life().Context(), c, conversation)
-	if err != nil {
-		l.logf("conversation %s a terminal shows could not be listed, so its move offers no original: %v", conversation, err)
-		return false
-	}
-	return ok && listed.kind() == forkConversation && listed.Fork.Of == held
-}
-
-func (l *Link) move(terminal harness.TerminalID, to harness.Move) {
-	conversation := to.Conversation
-	wait := l.c.host.Events().Moved(harness.FromTerminal(terminal), to)
-	if wait == nil {
-		return
-	}
-	l.c.host.Life().Go("serverShown", func() {
-		if err := wait(l.c.host.Life().Context()); err != nil {
-			l.logf("terminal %s did not move to conversation %s it shows: %v", terminal, conversation, err)
-		}
-	})
 }
 
 func (p *serverConnection) listConversations(ctx context.Context, c *effectrpc.Client) ([]listedConversation, error) {

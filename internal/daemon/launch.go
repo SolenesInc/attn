@@ -162,7 +162,11 @@ func (d *Daemon) launchSteps(req *spawnRequest) []launchStep {
 		})
 	}
 	steps = append(steps, d.launchWorktreeSteps(req)...)
-	steps = append(steps, launchStep{LaunchStep: protocol.LaunchStep{Kind: protocol.LaunchStepKindTerminal, Label: "Start " + name}})
+	last := protocol.LaunchStep{Kind: protocol.LaunchStepKindTerminal, Label: "Start " + name}
+	if req.chat {
+		last = protocol.LaunchStep{Kind: protocol.LaunchStepKindConversation, Label: "Start the " + name + " conversation"}
+	}
+	steps = append(steps, launchStep{LaunchStep: last})
 	for i := range steps {
 		steps[i].State = protocol.LaunchStepStatePending
 	}
@@ -186,6 +190,7 @@ func (d *Daemon) launchHarnessName(req *spawnRequest) string {
 // and its launch, places its pane and announces it before any step runs.
 func (d *Daemon) beginLaunch(req *spawnRequest) *spawnRejection {
 	id := req.msg.ID
+	req.chat = !req.isShell && d.factsOrNone(req.agent).Chat
 	if req.policy.resumesLaunch {
 		stored, request, err := d.storedLaunchRequest(id)
 		if err != nil {
@@ -207,7 +212,9 @@ func (d *Daemon) beginLaunch(req *spawnRequest) *spawnRejection {
 	if !d.placesFirst(req) {
 		return nil
 	}
-	req.terminal = d.launchTerminal(req)
+	if !req.chat {
+		req.terminal = d.launchTerminal(req)
+	}
 	session := d.spawnSessionRecord(req)
 	if err := d.store.AddCheckedUnlessTeardown(session); err != nil {
 		return &spawnRejection{err: fmt.Errorf("persist session launch intent: %w", err)}

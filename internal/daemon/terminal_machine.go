@@ -51,6 +51,7 @@ func (d *Daemon) machineParts() map[string]machinePart {
 	runs(parts, false, d.transferSeedArtifactHere)
 	runs(parts, true, d.seedArtifactPathHere)
 	runs(parts, false, d.startTerminal)
+	runs(parts, false, d.startChat)
 	runs(parts, false, d.restartTerminal)
 	runs(parts, false, d.commitAgentLaunch)
 	runs(parts, false, d.readConversationReadiness)
@@ -100,58 +101,74 @@ func (d *Daemon) decodeLaunch(launch string) (ptybackend.SpawnOptions, error) {
 	return opts, nil
 }
 
-func (d *Daemon) startTerminal(ctx context.Context, msg protocol.TerminalStartMessage) (_ struct{}, launchErr error) {
+func (d *Daemon) startTerminal(ctx context.Context, msg protocol.TerminalStartMessage) (struct{}, error) {
+	start := machineLaunch{launch: msg.Launch, agent: msg.Agent, hostName: msg.HostName, copy: msg.Copy}
+	return struct{}{}, d.startOnMachine(ctx, msg.Session, msg.TerminalID, start)
+}
+
+func (d *Daemon) startChat(ctx context.Context, msg protocol.ChatStartMessage) (struct{}, error) {
+	start := machineLaunch{launch: msg.Launch, agent: msg.Agent, hostName: msg.HostName, copy: msg.Copy}
+	return struct{}{}, d.startOnMachine(ctx, msg.Session, "", start)
+}
+
+// startOnMachine starts a session's launch on this machine: in terminal, or, with none, as a chat whose harness
+// starts its conversation on its server.
+func (d *Daemon) startOnMachine(ctx context.Context, session protocol.Session, terminal harness.TerminalID, start machineLaunch) (launchErr error) {
 	pausepoint.At(pausepoint.TerminalStarting)
-	opts, err := d.decodeLaunch(msg.Launch)
+	opts, err := d.decodeLaunch(start.launch)
 	if err != nil {
-		return struct{}{}, err
+		return err
 	}
-	agent, err := decodeAgentLaunch(msg.Agent)
+	agent, err := decodeAgentLaunch(start.agent)
 	if err != nil {
-		return struct{}{}, err
+		return err
 	}
 	opts.LoginShellEnv, err = d.launchEnv(ctx)
 	if err != nil {
-		return struct{}{}, err
+		return err
 	}
 	startedAt := time.Now()
-	session := msg.Session
-	_, boundBefore := d.shownIn(msg.TerminalID)
-	if len(msg.Copy) > 0 {
+	boundBefore := false
+	if terminal != "" {
+		_, boundBefore = d.shownIn(terminal)
+	}
+	if len(start.copy) > 0 {
 		home := d.homeBridge()
 		if home == nil {
-			return struct{}{}, errors.New("home bridge is not connected")
+			return errors.New("home bridge is not connected")
 		}
 		launching := session.ID
 		if agent != nil && agent.AddedTerminal {
 			launching = ""
 		}
-		if err := d.applyOutpostCopyForLaunch(home.Context(), home.Peer().HomeID, msg.Copy, launching); err != nil {
-			return struct{}{}, err
+		if err := d.applyOutpostCopyForLaunch(home.Context(), home.Peer().HomeID, start.copy, launching); err != nil {
+			return err
 		}
 		if agent == nil || !agent.AddedTerminal {
 			d.forgetMonitor(session.ID)
 		}
 	}
 	pausepoint.At(pausepoint.TerminalCopyApplied)
-	opts.HostName = protocol.Deref(msg.HostName)
-	d.expectTerminal(msg.TerminalID, session.ID)
+	opts.HostName = protocol.Deref(start.hostName)
+	if terminal != "" {
+		d.expectTerminal(terminal, session.ID)
+		defer func() {
+			if launchErr == nil {
+				return
+			}
+			d.terminals().unexpect(terminal)
+			if len(start.copy) > 0 && !boundBefore {
+				if _, _, err := d.store.RemoveTerminalTile(protocol.TerminalID(terminal)); err != nil {
+					d.logf("unbind terminal %s after its launch failed: %v", terminal, err)
+				}
+			}
+			d.kickMonitorTerminals()
+		}()
+	}
 	if agent != nil && agent.PreviousLifetime == harness.InServer && agent.Lifetime != harness.InServer {
 		defer d.life.Go("linkReleasedAfterLaunch", func() { d.released(opts.Agent, agent.Profile) })
 	}
-	defer func() {
-		if launchErr == nil {
-			return
-		}
-		d.terminals().unexpect(msg.TerminalID)
-		if len(msg.Copy) > 0 && !boundBefore {
-			if _, _, err := d.store.RemoveTerminalTile(protocol.TerminalID(msg.TerminalID)); err != nil {
-				d.logf("unbind terminal %s after its launch failed: %v", msg.TerminalID, err)
-			}
-		}
-		d.kickMonitorTerminals()
-	}()
-	opts.ID = msg.TerminalID
+	opts.ID = terminal
 	identity := gitTask{Kind: gitTaskSessionIdentity, Lane: gitInteractive}
 	branchInfo, _ := d.readBranchInfo(context.Background(), identity, session.Directory)
 	if branchInfo != nil && branchInfo.Repository != "" {
@@ -160,16 +177,18 @@ func (d *Daemon) startTerminal(ctx context.Context, msg protocol.TerminalStartMe
 	applyBranchInfo(&session, branchInfo)
 	d.seedAgentMonitor(&session, opts, agent)
 	if err := d.prepareMachineAgent(session.ID, &opts, agent, false); err != nil {
-		return struct{}{}, err
+		return err
 	}
 	run, _, err := d.sessionMonitor(session.ID).ActivateLaunch()
 	if err != nil {
 		d.abortLaunch(session.ID)
-		return struct{}{}, err
+		return err
 	}
-	if agent != nil && agent.AddedTerminal {
+	switch {
+	case terminal == "":
+	case agent != nil && agent.AddedTerminal:
 		err = d.startTerminalRuntime(opts)
-	} else {
+	default:
 		err = d.spawnSessionRuntime(session.ID, opts)
 	}
 	if err != nil {
@@ -181,13 +200,13 @@ func (d *Daemon) startTerminal(ctx context.Context, msg protocol.TerminalStartMe
 			d.endAgentDriverRun(session.ID)
 		}
 		d.abortLaunch(session.ID)
-		return struct{}{}, err
+		return err
 	}
 	d.agentStarted(session.ID, agent)
-	if len(msg.Copy) > 0 {
+	if len(start.copy) > 0 {
 		d.clearExitScreenBefore(session.ID, startedAt)
 	}
-	return struct{}{}, nil
+	return nil
 }
 
 func (d *Daemon) spawnSessionRuntime(sessionID protocol.SessionID, opts ptybackend.SpawnOptions) error {

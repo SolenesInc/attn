@@ -80,13 +80,24 @@ func TestACrewMemberRunsOnSigmaWithTheOperatingModelAsItsInstructions(t *testing
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "sigma_enabled", "true")
 	setCrew(t, cli, "keel", protocol.CrewSetMessage{Agent: protocol.Ptr("sigma")})
-	day := startCrew(t, cli, "keel", "")
-	run := w.Launched(string(day.SessionID))
-	if got, want := run.Prompted(), prompts.RenderText("crew", "new-session", nil); got != want {
+	day := string(startCrew(t, cli, "keel", "").SessionID)
+	server := w.AppServer(fakeagent.Sigma)
+	if got, want := server.Prompted(day).Text, prompts.RenderText("crew", "new-session", nil); got != want {
 		t.Fatalf("wake prompt = %q, want %q", got, want)
 	}
-	instructions := slices.Index(run.Argv, "--instructions")
-	if instructions < 0 || !strings.Contains(run.Argv[instructions+1], "## How you work") {
-		t.Fatalf("the Sigma member launched without the crew priming as its instructions: %q", run.Argv)
+	if instructions := server.Started(day).Instructions; !strings.Contains(instructions, "## How you work") {
+		t.Fatalf("the Sigma member's conversation started without the crew priming as its instructions: %q", instructions)
+	}
+}
+
+func TestASecondStartOfASigmaCrewMemberFindsItsRunningChat(t *testing.T) {
+	w := newCrewWorld(t, fakeagent.Sigma)
+	app, cli := w.App(), w.Client()
+	setSetting(t, app, "sigma_enabled", "true")
+	setCrew(t, cli, "keel", protocol.CrewSetMessage{Agent: protocol.Ptr("sigma")})
+	day := startCrew(t, cli, "keel", "").SessionID
+	w.AppServer(fakeagent.Sigma).Prompted(string(day))
+	if again := startCrew(t, cli, "keel", ""); !again.AlreadyInSession || again.SessionID != day {
+		t.Fatalf("starting keel while its chat runs = %+v, want it already in session %s", again, day)
 	}
 }

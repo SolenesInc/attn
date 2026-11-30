@@ -178,10 +178,26 @@ func (p *Peer) Terminal(sessionID string) string {
 	return string(pane.RuntimeID)
 }
 
+// Pane is a pane that shows the session, of any kind, as the desktops this peer received place it. It waits for one.
+func (p *Peer) Pane(sessionID string) protocol.DesktopPane {
+	p.T.Helper()
+	var pane protocol.DesktopPane
+	p.until(func() string { return "a pane of any kind that shows session " + sessionID }, func() (bool, error) {
+		var ok bool
+		pane, ok = p.paneOfLocked(sessionID, false)
+		return ok, nil
+	})
+	return pane
+}
+
 func (p *Peer) paneShowingLocked(sessionID string) (protocol.DesktopPane, bool) {
+	return p.paneOfLocked(sessionID, true)
+}
+
+func (p *Peer) paneOfLocked(sessionID string, holdsTerminal bool) (protocol.DesktopPane, bool) {
 	for _, desktop := range p.panes {
 		for _, pane := range desktop.Panes {
-			if pane.SessionID == protocol.SessionID(sessionID) && pane.RuntimeID != "" {
+			if pane.SessionID == protocol.SessionID(sessionID) && (pane.RuntimeID != "" || !holdsTerminal) {
 				return pane, true
 			}
 		}

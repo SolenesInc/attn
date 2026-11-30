@@ -36,17 +36,19 @@ func TestAutoApproveDefaultsOnAndRespectsAnExplicitChoice(t *testing.T) {
 					t.Errorf("stored=%q: settings report auto-approve %q, want %t", stored, got, on)
 				}
 				want := on
-				run := w.Launched(w.Spawn(app, agent, w.Path("shop")))
-				mode, _ := flagValue(run.Argv, "--permission-mode")
-				auto := mode == "auto"
+				session := w.Spawn(app, agent, w.Path("shop"))
+				var auto bool
 				switch agent {
+				case fakeagent.Claude:
+					mode, _ := flagValue(w.Launched(session).Argv, "--permission-mode")
+					auto = mode == "auto"
 				case fakeagent.Codex:
-					auto = w.CodexServer().Permissions(run.ConversationID).ApprovalsReviewer == "auto_review"
+					auto = w.CodexServer().Permissions(w.Launched(session).ConversationID).ApprovalsReviewer == "auto_review"
 				case fakeagent.Sigma:
-					auto = w.AppServer(fakeagent.Sigma).Started(run.ConversationID).Approvals == "auto"
+					auto = w.AppServer(fakeagent.Sigma).Started(session).Approvals == "auto"
 				}
 				if auto != want {
-					t.Errorf("stored=%q: %s ran with auto-approve %t, want %t: %q", stored, agent, auto, want, run.Argv)
+					t.Errorf("stored=%q: %s ran with auto-approve %t, want %t", stored, agent, auto, want)
 				}
 			}
 		})
