@@ -12,7 +12,7 @@ import (
 )
 
 func (d *Daemon) keepNoticeRun(session protocol.SessionID, run sessionmonitor.Run, props runProps) {
-	kept := protocol.NoticeRun{EndedAt: store.ModelCallTime(run.EndedAt), SessionID: session, Notice: *run.Notice, DurationMs: int(props.DurationMs), Usd: props.USD}
+	kept := protocol.NoticeRun{EndedAt: store.ModelCallTime(run.EndedAt), SessionID: session, Usd: props.USD}
 	if tokens := props.Tokens; tokens != nil {
 		kept.TokensIn = protocol.Ptr(int(tokens.Input + tokens.CacheRead + tokens.CacheWrite))
 		kept.TokensOut = protocol.Ptr(int(tokens.Output))
@@ -33,6 +33,6 @@ func (d *Daemon) receiveNoticeRunReport(_ context.Context, msg protocol.NoticeRu
 
 func (d *Daemon) addNoticeRun(profile, reportID string, run protocol.NoticeRun) {
 	if err := d.store.AddNoticeRun(profile, reportID, run); err != nil {
-		d.logf("notice run: keep the %s run of session %s: %v", run.Notice.Kind, run.SessionID, err)
+		d.logf("notice run: keep the run of session %s: %v", run.SessionID, err)
 	}
 }

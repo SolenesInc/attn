@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/victorarias/attn/internal/layouttree"
 	"github.com/victorarias/attn/internal/profiles"
@@ -20,7 +21,7 @@ func TestTheHomeDesktopMigrationGivesEveryLiveProfileOneHomeAtTheTop(t *testing.
 		t.Fatal(err)
 	}
 	gone, _ := mustCreateProfile(t, old, "gone")
-	if _, _, err := old.DeleteProfile(gone.ID, gone.Revision, 0); err != nil {
+	if _, err := old.db.Exec(`UPDATE profiles SET deleted_at = ? WHERE id = ?`, time.Now().UTC().Format(sortableTimeFormat), gone.ID); err != nil {
 		t.Fatal(err)
 	}
 	before := map[string][]string{}

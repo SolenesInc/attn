@@ -2,7 +2,6 @@ package main_test
 
 import (
 	"database/sql"
-	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -96,22 +95,20 @@ func TestAnOutpostAgentsNoticeRunIsInTheHomesNoticeRunsOnceThoughItsReportArrive
 		t.Fatal(err)
 	}
 	defer db.Close()
-	rows, err := db.Query(`SELECT session_id, notice_kind, notice_checkpoint, notice_about, notice_verdict_at != '', duration_ms > 0 FROM notice_runs`)
+	rows, err := db.Query(`SELECT session_id FROM notice_runs`)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer rows.Close()
 	var noticeRuns []string
 	for rows.Next() {
-		var sessionID, kind, checkpoint, about string
-		var verdictAt, lasted bool
-		if err := rows.Scan(&sessionID, &kind, &checkpoint, &about, &verdictAt, &lasted); err != nil {
+		var sessionID string
+		if err := rows.Scan(&sessionID); err != nil {
 			t.Fatal(err)
 		}
-		noticeRuns = append(noticeRuns, fmt.Sprintf("%s %s %s about %s, verdict time %t, lasted %t", sessionID, kind, checkpoint, about, verdictAt, lasted))
+		noticeRuns = append(noticeRuns, sessionID)
 	}
-	want := fmt.Sprintf("%s finished_check stop about %s, verdict time true, lasted true", session, session)
-	if len(noticeRuns) != 1 || noticeRuns[0] != want {
-		t.Fatalf("the home's notice runs are %q, want the outpost's one run %q", noticeRuns, want)
+	if len(noticeRuns) != 1 || noticeRuns[0] != session {
+		t.Fatalf("the home's notice runs are of the sessions %q, want the outpost agent's one run, of %s", noticeRuns, session)
 	}
 }

@@ -8651,14 +8651,8 @@ type NotebookSyncVerdictMessage struct {
 }
 
 type NoticeRun struct {
-	// DurationMs corresponds to the JSON schema field "duration_ms".
-	DurationMs int `json:"duration_ms"`
-
 	// EndedAt corresponds to the JSON schema field "ended_at".
 	EndedAt string `json:"ended_at"`
-
-	// Notice corresponds to the JSON schema field "notice".
-	Notice SupervisorNotice `json:"notice"`
 
 	// SessionID corresponds to the JSON schema field "session_id".
 	SessionID SessionID `json:"session_id"`

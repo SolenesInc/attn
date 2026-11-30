@@ -10122,8 +10122,6 @@ model SupervisorNotice {
 model NoticeRun {
   ended_at: string;
   session_id: SessionID;
-  notice: SupervisorNotice;
-  duration_ms: safeint;
   // Absent when the run's usage is not known.
   tokens_in?: safeint;
   tokens_out?: safeint;

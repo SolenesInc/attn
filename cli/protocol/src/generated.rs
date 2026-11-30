@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "00309b718ef8";
+pub const PROTOCOL_VERSION: &str = "385d0ec2d743";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -7901,9 +7901,7 @@ impl NotebookSyncVerdictMessage {
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct NoticeRun {
-    pub duration_ms: i64,
     pub ended_at: String,
-    pub notice: SupervisorNotice,
     pub session_id: SessionID,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tokens_in: Option<i64>,

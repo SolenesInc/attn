@@ -10,11 +10,15 @@ import (
 func (h monitorHost) RunEnded(m *sessionmonitor.Monitor, run sessionmonitor.Run) {
 	d := h.daemon
 	session := m.Session()
+	captured := d.analyticsCapturedSince(run.StartedAt)
+	if run.Notice == nil && !captured {
+		return
+	}
 	props := d.runProps(session, run)
 	if run.Notice != nil {
 		d.keepNoticeRun(session, run, props)
 	}
-	if !d.analyticsCapturedSince(run.StartedAt) {
+	if !captured {
 		return
 	}
 	if err := d.appendAnalyticsAt(analytics.StreamRun, "run", string(session), run.EndedAt, props); err != nil {
