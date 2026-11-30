@@ -132,25 +132,34 @@ export class Phone extends Context.Service<
             : Effect.succeed(link)
         })
 
-      return {
-        loadPairings: Effect.tryPromise({
-          try: () => (keychain.getPairings ? keychain.getPairings() : keychain.get(pairingsKey)),
+      const savePairings = (pairings: ReadonlyArray<Pairing>) =>
+        Effect.tryPromise({
+          try: () => {
+            const stored = JSON.stringify(pairings)
+            return keychain.setPairings ? keychain.setPairings(stored) : keychain.set(pairingsKey, stored)
+          },
           catch: phoneError,
-        }).pipe(
-          Effect.flatMap((stored) =>
-            stored === null
-              ? Effect.succeed([])
-              : Schema.decodeEffect(StoredPairings)(stored).pipe(Effect.mapError(phoneError)),
-          ),
-        ),
-        savePairings: (pairings) =>
-          Effect.tryPromise({
-            try: () => {
-              const stored = JSON.stringify(pairings)
-              return keychain.setPairings ? keychain.setPairings(stored) : keychain.set(pairingsKey, stored)
-            },
+        })
+
+      return {
+        loadPairings: Effect.gen(function* () {
+          const lists = yield* Effect.tryPromise({
+            try: async () =>
+              keychain.getPairings
+                ? keychain.getPairings()
+                : [await keychain.get(pairingsKey)].filter((stored) => stored !== null),
             catch: phoneError,
-          }),
+          })
+          const decoded = yield* Effect.forEach(lists, (stored) =>
+            Schema.decodeEffect(StoredPairings)(stored).pipe(Effect.mapError(phoneError)),
+          )
+          const pairings = decoded
+            .flat()
+            .filter((pairing, index, all) => all.findIndex((first) => first.id === pairing.id) === index)
+          if (lists.length > 1) yield* savePairings(pairings)
+          return pairings
+        }),
+        savePairings,
         scan: Effect.tryPromise({
           try: async () => (await native.scanner().scan()) ?? null,
           catch: phoneError,

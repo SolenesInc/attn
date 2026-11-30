@@ -14,30 +14,21 @@ public class AttnKeychainModule: Module {
       try write(key, value)
     }
 
-    AsyncFunction("getPairings") { () throws -> String? in
-      try moveKeychainPairingsToCapacitorStorage()
-      return UserDefaults.standard.string(forKey: capacitorPairingsKey)
+    AsyncFunction("getPairings") { () throws -> [String] in
+      [UserDefaults.standard.string(forKey: capacitorPairingsKey), try read(keychainPairingsKey)].compactMap { $0 }
     }
 
-    AsyncFunction("setPairings") { (value: String) in
+    AsyncFunction("setPairings") { (value: String) throws in
       UserDefaults.standard.set(value, forKey: capacitorPairingsKey)
+      let status = SecItemDelete(try item(keychainPairingsKey) as CFDictionary)
+      guard status == errSecSuccess || status == errSecItemNotFound else {
+        throw KeychainFailure("deleting \(keychainPairingsKey) from the Keychain failed with OSStatus \(status)")
+      }
     }
   }
 
   private let capacitorPairingsKey = "CapacitorStorage.pairings"
   private let keychainPairingsKey = "pairings"
-
-  private func moveKeychainPairingsToCapacitorStorage() throws {
-    guard let keychainPairings = try read(keychainPairingsKey) else { return }
-    let defaults = UserDefaults.standard
-    if defaults.string(forKey: capacitorPairingsKey) == nil {
-      defaults.set(keychainPairings, forKey: capacitorPairingsKey)
-    }
-    let status = SecItemDelete(try item(keychainPairingsKey) as CFDictionary)
-    guard status == errSecSuccess || status == errSecItemNotFound else {
-      throw KeychainFailure("deleting \(keychainPairingsKey) from the Keychain failed with OSStatus \(status)")
-    }
-  }
 
   private func read(_ key: String) throws -> String? {
     var query = try item(key)

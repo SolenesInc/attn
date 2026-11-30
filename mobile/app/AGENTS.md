@@ -69,7 +69,9 @@ replaced the earlier Capacitor app in place, on Android the app Firebase knows.
   stay where the Capacitor app kept them, in `UserDefaults` as
   `CapacitorStorage.pairings`, so an older TestFlight build installed over
   this one still finds them. This app's first TestFlight builds kept pairings
-  in the Keychain, and `getPairings` moves them back.
+  in the Keychain, and a phone rolled back to the Capacitor build after one of
+  them holds a list in each store. `getPairings` returns both, the app keeps
+  every home from either list, and `setPairings` deletes the Keychain copy.
 - The session's terminal is core's terminal running in a WebView
   (`src/terminal/`). `web/terminal-page.ts` builds `web/terminal.ts`, with the
   ghostty-vt wasm inlined, into one HTML string in the gitignored
