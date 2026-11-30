@@ -36,7 +36,6 @@ const (
 	methodServerStarted    = "started"
 	methodLoseNextSubmit   = "lose_next_submit"
 	methodRefuseNextSubmit = "refuse_next_submit"
-	methodOldInterruptRows = "old_interrupt_rows"
 	methodRefuseNextStart  = "refuse_next_start"
 	methodQueueFromTile    = "queue_from_tile"
 	methodSubmissions      = "submissions"
@@ -65,13 +64,13 @@ var appServerFlavors = map[Harness]appServerFlavor{
 	Sigma: {
 		harness: Sigma, role: "sigma-server", homeVariable: "SIGMA_HOME", homeDir: "sg", rootVariable: "SIGMA_ROOT_CONVERSATION",
 		socket: func(home string) string { return filepath.Join(home, "sigma.sock") },
-		hello:  map[string]any{"version": "fake", "protocol": 2},
+		hello:  map[string]any{"version": "fake", "protocol": 3},
 		steers: true, compacts: true, ephemeral: true, callerHeader: "Sigma-Root-Conversation",
 	},
 	SampleServer: {
 		harness: SampleServer, role: "sample-server-server", homeVariable: "SAMPLE_SERVER_HOME", homeDir: "ss", rootVariable: "SAMPLE_SERVER_ROOT_CONVERSATION",
 		socket:      func(home string) string { return filepath.Join(home, "sample-server.sock") },
-		hello:       map[string]any{"server": "sample-server", "version": "fake", "protocol": 2},
+		hello:       map[string]any{"server": "sample-server", "version": "fake", "protocol": 3},
 		completions: true, callerHeader: "Sample-Server-Root-Conversation", views: true,
 	},
 }
@@ -274,7 +273,6 @@ type ServerConversation struct {
 	submitted     int
 	losesSubmit   bool
 	refusesSubmit string
-	oldInterrupts bool
 	waiting       []serverWithdrawn
 	compactions   int
 	compactedMid  int
@@ -691,11 +689,8 @@ func (s *appServer) handle(c *appServerConn, id uint64, method string, raw json.
 		}
 		withdrawn := append([]serverWithdrawn{}, conv.waiting...)
 		conv.waiting = nil
-		interrupted := map[string]any{"author": author}
-		if !conv.oldInterrupts {
-			interrupted["withdrawn"] = withdrawn
-		}
-		if p.RequestID != "" && !conv.oldInterrupts {
+		interrupted := map[string]any{"author": author, "withdrawn": withdrawn}
+		if p.RequestID != "" {
 			interrupted["requestId"] = p.RequestID
 		}
 		s.appendLocked(p.Conversation, serverEntry{Kind: "sigma.interrupted", Data: interrupted})
@@ -967,7 +962,7 @@ func (s *appServer) handleKit(_ *rpcPeer, method string, raw json.RawMessage) (a
 		}
 		conv.refusesSubmit = p.Outcome
 		return struct{}{}, nil
-	case methodAskApproval, methodWork, methodLoseNextSubmit, methodOldInterruptRows, methodSubmissions, methodServerStarted, methodCompactions, methodAnswerCompact:
+	case methodAskApproval, methodWork, methodLoseNextSubmit, methodSubmissions, methodServerStarted, methodCompactions, methodAnswerCompact:
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		conv := s.convs[p.ThreadID]
@@ -977,8 +972,6 @@ func (s *appServer) handleKit(_ *rpcPeer, method string, raw json.RawMessage) (a
 		switch method {
 		case methodLoseNextSubmit:
 			conv.losesSubmit = true
-		case methodOldInterruptRows:
-			conv.oldInterrupts = true
 		case methodSubmissions:
 			return conv.submitted, nil
 		case methodCompactions:
@@ -1167,13 +1160,6 @@ func (s *AppServer) LoseNextSubmit(conversation string) {
 	s.call(methodLoseNextSubmit, serverThreadParams{ThreadID: conversation}, nil)
 }
 
-// WriteOldInterruptRows makes the conversation's interrupted rows name only their author, as a Sigma from before
-// de69dbb writes them: without the interrupt's requestId or the inputs it withdrew, which its answer still lists.
-func (s *AppServer) WriteOldInterruptRows(conversation string) {
-	s.t.Helper()
-	s.call(methodOldInterruptRows, serverThreadParams{ThreadID: conversation}, nil)
-}
-
 // QueueFromTile submits text as the conversation's tile does while a run works: from the person at the tile, without steer, so it waits in the conversation's queue.
 func (s *AppServer) QueueFromTile(conversation, text string) {
 	s.t.Helper()
@@ -1283,7 +1269,7 @@ func (f appServerFlavor) connect(ctx context.Context, socket string) (*effectrpc
 		return nil, err
 	}
 	var hello effectrpc.ServerInfo
-	if err := c.Call(ctx, "initialize", map[string]any{"client": string(f.harness) + "-tui", "version": "fake", "protocol": 2}, &hello); err != nil {
+	if err := c.Call(ctx, "initialize", map[string]any{"client": string(f.harness) + "-tui", "version": "fake", "protocol": 3}, &hello); err != nil {
 		c.Close()
 		return nil, err
 	}

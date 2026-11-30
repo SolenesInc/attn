@@ -410,12 +410,14 @@ array. The client acknowledges each chunk with `@effect/rpc/Ack` and
 The required calls are `initialize`, `status/watch`, `conversation/list`,
 `conversation/submit`, `conversation/interrupt` and `models/list`:
 
-- `initialize {client, version, protocol: 2}` answers `{protocol: 2}`, and
+- `initialize {client, version, protocol: 3}` answers `{protocol: 3}`, and
   `server` when the declaration checks the identity. The answer carries the
-  version only: abilities come from the declaration. Attn refuses a server
-  that answers protocol 1 with a message that names the server process to
-  stop. Attn never restarts a server that is running, so the user stops it and
-  Attn starts a new one when it next needs one.
+  version only: abilities come from the declaration. Protocol 3 is the
+  first whose interrupted row names the stop's `requestId`. Attn refuses a
+  server that answers an older protocol with a message that names what it
+  speaks and the server process to stop. Attn never restarts a server that is
+  running, so the user stops it and Attn starts a new one when it next needs
+  one.
 - `conversation/submit {conversation, requestId, author: {id, name}, text,
   steer?: true}`. `steer` comes only to a server that declares `steer`.
   What the user writes comes with their user name as `id` and `name`.
@@ -438,10 +440,9 @@ The required calls are `initialize`, `status/watch`, `conversation/list`,
   `steer`, so they run after it. The user's stop names itself with a
   `requestId`, and the timeline shows it as a notice row with `event`
   `interrupted`, that `requestId`, and the inputs it withdrew as
-  `withdrawn`, in the shape the answer lists them. Attn puts the user's own
-  inputs back in the chat's composer once, from the answer or from that row,
-  whichever arrives first, so they come back also when the connection drops
-  before the answer. Attn takes its
+  `withdrawn`, in the shape the answer lists them. Attn puts the inputs of
+  that row written by the row's `author` back in the chat's composer, so they
+  come back also when the connection drops before the answer. Attn takes its
   own inbox messages among the answer's inputs back into the inbox, matched by
   the `requestId` it submitted them with, and holds its input to the
   conversation until the user's next words. When the server

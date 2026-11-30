@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "ae0bdcfc9c68";
+pub const PROTOCOL_VERSION: &str = "a0002f6f6cd6";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -2111,8 +2111,6 @@ pub struct ChatResultMessage {
     pub event: String,
     pub request_id: String,
     pub success: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub withdrawn: Option<Vec<String>>,
 }
 
 impl ChatResultMessage {

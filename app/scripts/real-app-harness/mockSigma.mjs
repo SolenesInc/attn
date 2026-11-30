@@ -297,7 +297,7 @@ class Server {
   handle(peer, id, method, params = {}) {
     switch (method) {
       case 'initialize':
-        return { version: 'mock', protocol: 2 };
+        return { version: 'mock', protocol: 3 };
       case 'models/list':
         return [{ provider: MOCK_SIGMA_MODEL.provider, models: [
           { id: MOCK_SIGMA_MODEL.id, name: 'Claude Opus 5.5', description: 'The mock Sigma model', efforts: MOCK_SIGMA_MODEL.efforts },

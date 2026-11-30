@@ -139,6 +139,42 @@ func TestASigmaChatWhoseServerRefusesItsConversationKeepsItsFailedLaunchUntilRet
 	}
 }
 
+func TestASigmaChatOnAServerSpeakingAnOlderProtocolIsRefusedNamingTheProcessToStopAndRunsOnTheNewServerOnceItStops(t *testing.T) {
+	w := newWorld(t, fakeagent.Sigma)
+	app := w.App()
+	setSetting(t, app, "sigma_enabled", "true")
+	w.AnswerProtocolAtNextBoot(2)
+	id := sendSpawn(t, app, fakeagent.Sigma, w.Path("tax"))
+	result := awaitSpawnResult(app, id)
+	old := w.AppServer(fakeagent.Sigma)
+	reason := protocol.Deref(result.Error)
+	if result.Success {
+		t.Fatal("a chat on a server answering protocol 2 launched, want it refused")
+	}
+	for _, want := range []string{"sigma initialize: ", "speaks attn-app-server protocol 2", "needs protocol 3", fmt.Sprintf("Stop pid %d", old.PID()), filepath.Join(w.Dir, "bin", "sigma") + " serve"} {
+		if !strings.Contains(reason, want) {
+			t.Errorf("the refusal %q does not say %q", reason, want)
+		}
+	}
+	testworld.AwaitSession(app, id, func(s protocol.Session) bool { return strings.Contains(launchShape(s.Launch), "conversation:failed") })
+	if n := w.AppServers(fakeagent.Sigma); n != 1 {
+		t.Errorf("attn started %d servers beside the old one, want none", n-1)
+	}
+
+	old.Crash()
+	if retried := retryLaunch(app, id); !retried.Success {
+		t.Fatalf("retry_launch once the old server stopped = %+v, want the chat started", retried)
+	}
+	current := w.AppServerAfter(fakeagent.Sigma, 1)
+	if started := current.Started(id); started.Cwd != w.Path("tax") {
+		t.Errorf("the new server started %+v, want the chat's conversation in its folder", started)
+	}
+	requireTalked(t, "a send to the chat on the new server", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(id), Text: "find the flaky checkout test"}))
+	if got := current.Prompted(id).Text; got != "find the flaky checkout test" {
+		t.Errorf("the chat's conversation took %q, want the words sent to it", got)
+	}
+}
+
 func TestASigmaSessionTheTerminalLaunchMadeOpensItsConversationAsAChat(t *testing.T) {
 	w := newWorld(t, fakeagent.Sigma)
 	app := w.App()

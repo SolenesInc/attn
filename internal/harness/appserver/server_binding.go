@@ -149,8 +149,8 @@ func (l *Link) validateServerInfo(hello effectrpc.ServerInfo, socket string, pid
 	if want.Server != "" && hello.Server != want.Server {
 		return refuseHandshake(server, fmt.Sprintf("server at %s is %q %s; binding requires identity %q", socket, hello.Server, hello.Version, want.Server))
 	}
-	if hello.Protocol == 1 {
-		return refuseHandshake(server, l.protocolOneRefusal(p, socket, pid))
+	if hello.Protocol < ProtocolVersion {
+		return refuseHandshake(server, l.olderProtocolRefusal(p, hello.Protocol, socket, pid))
 	}
 	if hello.Protocol != ProtocolVersion {
 		return refuseHandshake(server, fmt.Sprintf("server at %s is %q %s speaking protocol %d; binding requires protocol %d", socket, hello.Server, hello.Version, hello.Protocol, ProtocolVersion))
@@ -181,12 +181,12 @@ func configuredExecutable(req *harness.LaunchRequest) string {
 	return req.Executable
 }
 
-func (l *Link) protocolOneRefusal(p *Declaration, socket string, pid int) string {
+func (l *Link) olderProtocolRefusal(p *Declaration, older int, socket string, pid int) string {
 	name := l.displayName()
 	process := "that server process"
 	if pid > 0 {
 		process = fmt.Sprintf("pid %d", pid)
 	}
 	command := strings.Join(append([]string{l.executable(nil)}, p.ServeArgs...), " ")
-	return fmt.Sprintf("the %s server at %s speaks attn-app-server protocol 1, and this attn speaks only protocol %d. Stop %s (%s, %s) and update %s if it is still on protocol 1; attn starts a new one on next use", name, socket, ProtocolVersion, process, command, l.homeEnv(), name)
+	return fmt.Sprintf("the %s server at %s speaks attn-app-server protocol %d, and this attn needs protocol %d. Stop %s (%s, %s) and update %s if it is still on protocol %d; attn starts a new one on next use", name, socket, older, ProtocolVersion, process, command, l.homeEnv(), name, older)
 }
