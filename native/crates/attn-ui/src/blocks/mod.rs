@@ -80,7 +80,7 @@ pub use card::{Card, Standing};
 pub use cells::Cells;
 pub use chart::Chart;
 pub use chat::{
-    CallLine, CallMark, DiffSign, call_detail, chat_notice, chat_row, chat_rows, chat_state,
+    CallLine, CallMark, DiffSign, Kept, call_detail, chat_notice, chat_row, chat_rows, chat_state,
     person_said, within_work, work_line,
 };
 pub use checklist::{Checklist, StepMark};

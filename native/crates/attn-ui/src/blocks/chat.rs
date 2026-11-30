@@ -135,10 +135,43 @@ pub enum DiffSign {
     Kept,
 }
 
-/// What an open call shows under its line: its change, each line marked, and what it printed.
-pub fn call_detail(change: Vec<(DiffSign, String)>, output: Option<String>, t: &Tokens) -> El {
+/// How much of a call's change or output its producer kept: all of it, or only its start or
+/// its end, which the call then says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kept {
+    Whole,
+    Start,
+    End,
+}
+
+fn kept_part(body: El, kept: Kept, what: &str, t: &Tokens) -> El {
+    let cut = |part: &str| {
+        chat_notice(
+            format!("Only the {part} of {what} is shown."),
+            t.text_tertiary,
+        )
+    };
+    match kept {
+        Kept::Whole => body,
+        Kept::Start => door::gap(col().w_full(), Space::S4)
+            .child(body)
+            .child(cut("start")),
+        Kept::End => door::gap(col().w_full(), Space::S4)
+            .child(cut("end"))
+            .child(body),
+    }
+}
+
+/// What an open call shows under its line: its change, each line marked, and what it printed,
+/// each saying when its producer kept only part of it.
+pub fn call_detail(
+    change: Vec<(DiffSign, String)>,
+    change_kept: Kept,
+    output: Option<(String, Kept)>,
+    t: &Tokens,
+) -> El {
     let lines = (!change.is_empty()).then(|| {
-        col()
+        let lines = col()
             .w_full()
             .children(change.into_iter().map(|(sign, line)| {
                 let ink = match sign {
@@ -147,9 +180,13 @@ pub fn call_detail(change: Vec<(DiffSign, String)>, output: Option<String>, t: &
                     DiffSign::Kept => t.text_secondary,
                 };
                 words(line, Type::Mono, ink).w_full()
-            }))
+            }));
+        kept_part(lines, change_kept, "this change", t)
     });
-    let printed = output.map(|output| words(output, Type::Mono, t.text_secondary).w_full().wrap());
+    let printed = output.map(|(output, kept)| {
+        let printed = words(output, Type::Mono, t.text_secondary).w_full().wrap();
+        kept_part(printed, kept, "the output", t)
+    });
     let detail = door::gap(col().w_full().fill(t.bg_input), Space::S8)
         .children(lines)
         .children(printed);

@@ -123,6 +123,25 @@ fn call(id: &str, entry: i64) -> Value {
            "output": {"text": "edited src/main.rs"}})
 }
 
+fn cut_call(id: &str, entry: i64, kind: &str, diff: Option<Value>, output: &str) -> Value {
+    let mut call = json!({"_tag": "call", "id": id, "entry": entry, "kind": kind, "name": kind,
+                          "status": "done", "subject": "src/main.rs", "ms": 900,
+                          "output": {"text": output, "truncated": true}});
+    if let Some(diff) = diff {
+        call["diff"] = diff;
+    }
+    call
+}
+
+fn said_in(world: &World, key: &str) -> Vec<String> {
+    world
+        .screen()
+        .descendants(Target::key(row(key)))
+        .into_iter()
+        .filter_map(|node| node.name.or(node.value))
+        .collect()
+}
+
 fn rows() -> Value {
     json!([
         {"_tag": "user", "id": "u1", "entry": 1, "text": "Fix the bug"},
@@ -492,4 +511,56 @@ fn a_chat_still_launching_is_watched_once_its_launch_ends() {
         world.daemon.sent_of("chat_watch"),
         [json!({"cmd": "chat_watch", "session_id": SESSION, "courier": COURIER})]
     );
+}
+
+#[test]
+fn an_open_call_says_when_sigma_cut_its_change_or_output_and_which_part_it_kept() {
+    let daemon = Daemon::scripted();
+    daemon.answer_in_turn(
+        "chat_rows",
+        [Answer::Rows(json!({"rows": [
+            cut_call("c1", 2, "edit",
+                     Some(json!({"added": 300, "removed": 0, "patch": "+first kept line", "truncated": true})),
+                     "first printed line"),
+            cut_call("c2", 3, "execute", None, "last printed line"),
+            call("c3", 3),
+        ]}))],
+    );
+    let mut world = opened(daemon);
+    press(&mut world, Key::Down);
+    press(&mut world, Key::Up);
+    press(&mut world, Key::Enter);
+    assert_eq!(shown(&world), ["u1", "w1", "w1/c1", "w1/c2", "w1/c3", "a1"]);
+
+    press(&mut world, Key::Down);
+    press(&mut world, Key::Text(" ".into()));
+    let edit = said_in(&world, "w1/c1");
+    let at = |words: &str, said: &[String]| said.iter().position(|s| s == words);
+    assert!(
+        at("+first kept line", &edit) < at("Only the start of this change is shown.", &edit),
+        "a cut change keeps its first lines and says the rest is missing after them: {edit:?}"
+    );
+    assert!(
+        at("first printed line", &edit) < at("Only the start of the output is shown.", &edit),
+        "a cut output of a call that is not a command keeps its start: {edit:?}"
+    );
+    press(&mut world, Key::Text(" ".into()));
+
+    press(&mut world, Key::Down);
+    press(&mut world, Key::Text(" ".into()));
+    let command = said_in(&world, "w1/c2");
+    let notice = at("Only the end of the output is shown.", &command);
+    assert!(
+        notice.is_some() && notice < at("last printed line", &command),
+        "a command's cut output keeps its last lines and says so above them: {command:?}"
+    );
+    press(&mut world, Key::Text(" ".into()));
+
+    press(&mut world, Key::Down);
+    press(&mut world, Key::Text(" ".into()));
+    assert!(
+        says(&world, "edited src/main.rs"),
+        "a whole call shows its output"
+    );
+    assert!(!says(&world, "Only the"), "and says nothing is missing");
 }

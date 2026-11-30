@@ -3,8 +3,8 @@
 use attn_client::{Row, RowKind};
 use attn_ui::Tokens;
 use attn_ui::blocks::{
-    CallLine, CallMark, DiffSign, call_detail, chat_notice, chat_row, person_said, within_work,
-    work_line,
+    CallLine, CallMark, DiffSign, Kept, call_detail, chat_notice, chat_row, person_said,
+    within_work, work_line,
 };
 use rune::{El, col, memo};
 use rune_kit::Markdown;
@@ -166,15 +166,29 @@ fn call(value: &Value, opens: Option<bool>, t: &Tokens) -> El {
                 .collect()
         })
         .unwrap_or_default();
-    let output = value
-        .get("output")
-        .and_then(|o| o.get("text"))
-        .and_then(Value::as_str)
-        .map(str::to_owned);
-    col()
-        .w_full()
-        .child(line)
-        .child(call_detail(change, output, t))
+    let output_keeps = if text(value, "kind") == "execute" {
+        Kept::End
+    } else {
+        Kept::Start
+    };
+    let output = value.get("output").and_then(|output| {
+        let printed = output.get("text").and_then(Value::as_str)?.to_owned();
+        Some((printed, kept(output, output_keeps)))
+    });
+    col().w_full().child(line).child(call_detail(
+        change,
+        diff.map_or(Kept::Whole, |diff| kept(diff, Kept::Start)),
+        output,
+        t,
+    ))
+}
+
+fn kept(body: &Value, cut: Kept) -> Kept {
+    if body.get("truncated").and_then(Value::as_bool) == Some(true) {
+        cut
+    } else {
+        Kept::Whole
+    }
 }
 
 fn sign(line: &str) -> DiffSign {

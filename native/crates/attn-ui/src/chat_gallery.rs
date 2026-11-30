@@ -1,10 +1,10 @@
 //! The gallery's story for a chat's rows: a person's message, a work row open on its calls, an
-//! open call with its change and output, a notice, and the strip under them.
+//! open call with its change and output (cut short in `Cut`), a notice, and the strip under them.
 
 use rune::{Cx, El, Playground, Story, col};
 
 use crate::blocks::{
-    CallLine, CallMark, DiffSign, call_detail, chat_notice, chat_row, chat_rows, chat_state,
+    CallLine, CallMark, DiffSign, Kept, call_detail, chat_notice, chat_row, chat_rows, chat_state,
     person_said, within_work, work_line,
 };
 use crate::colors::scheme_for;
@@ -15,11 +15,12 @@ use crate::system::{Type, words};
 pub struct Chats {
     pub long: bool,
     pub narrow: bool,
+    pub cut: bool,
 }
 
 /// The chat stories, by name, with the keys of what they draw and the variants they add to the
 /// common ones: what the state sheets and the rule tests read.
-pub const CHAT_SUBJECTS: &[(&str, &[&str], &[&str])] = &[("Blocks/Chat", &["chat"], &[])];
+pub const CHAT_SUBJECTS: &[(&str, &[&str], &[&str])] = &[("Blocks/Chat", &["chat"], &["Cut"])];
 
 /// A subject too long for any call line: a command with its whole argument list.
 const LONG_SUBJECT: &str = "cargo test -p attn-app --test wire chat_tile -- --nocapture --test-threads 1 --include-ignored";
@@ -29,6 +30,7 @@ pub fn stories<S: 'static>(playground: Playground<S>) -> Playground<S> {
         Story::new("Blocks/Chat", Chats::default, chat)
             .variant("Rest", |_| {})
             .variant("Long", |s| s.long = true)
+            .variant("Cut", |s| s.cut = true)
             .variant("Narrow long", |s| {
                 s.narrow = true;
                 s.long = true;
@@ -111,7 +113,11 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
                     ))
                     .child(call_detail(
                         change,
-                        Some("edited src/parser.rs".to_owned()),
+                        if s.cut { Kept::Start } else { Kept::Whole },
+                        Some((
+                            "edited src/parser.rs".to_owned(),
+                            if s.cut { Kept::End } else { Kept::Whole },
+                        )),
                         &t,
                     )),
                 true,
