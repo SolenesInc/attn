@@ -1,0 +1,1 @@
+The fix list's "Fix with an agent" wire test now expects "Starts on this machine" when it acts as Linux and "Starts on this Mac" as a Mac, matching what the app shows. This turns main's Linux wire job green again after ab32a5751.
