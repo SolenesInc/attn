@@ -164,7 +164,7 @@ func (d *Daemon) showChat(sessionID protocol.SessionID, beside *launchPlacement)
 	if beside == nil {
 		beside = &launchPlacement{direction: layouttree.DirectionVertical}
 	}
-	return d.placeLaunchedSession(session, beside).err
+	return d.placeAnnouncing(session, beside, nil, FactSessionReregistered).err
 }
 
 func (d *Daemon) showHidden(sessionID protocol.SessionID, beside *launchPlacement) error {
