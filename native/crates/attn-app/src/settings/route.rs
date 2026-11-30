@@ -64,6 +64,8 @@ impl From<&attn_protocol::Harness> for RouteHarness {
 /// What a route may hold, as the surface that edits it decides.
 #[derive(Clone, Default)]
 pub(crate) struct Rules {
+    /// The machine whose models the route picks from; empty is the home.
+    pub(crate) host: String,
     pub(crate) harnesses: Vec<RouteHarness>,
     pub(crate) allow_none: bool,
     pub(crate) fixed_harness: bool,
@@ -188,7 +190,7 @@ pub(crate) fn view<'a>(state: &'a State, input: &Route, rules: &'a Rules) -> Vie
     let inherited_model = inherited.map_or("", |i| i.model.as_str());
     let harness = rules.harnesses.iter().find(|h| h.id == effective);
     let discovered = harness.map_or_else(Discovered::default, |h| {
-        catalogs::of(state, &h.id, h.discovery)
+        catalogs::at(state, &rules.host, &h.id, h.discovery)
     });
     let catalog: Option<&Catalog> = discovered.catalog;
     let pins_unavailable = rules.require_available && !harness.is_some_and(|h| h.available);
@@ -747,13 +749,18 @@ fn route_field(
 /// The harnesses whose models the page's chips and the open picker want discovered.
 pub(crate) fn discover_wanted(state: &mut State, wanted: Vec<(String, bool)>, tx: &mut Tx) -> bool {
     let mut asked = false;
-    let mut harnesses = wanted;
+    let harnesses = wanted;
     if let Some(p) = picker(state)
         && let Some((value, rules)) = (p.target.read)(state, &p.target.id)
     {
         let shown = shown_harness(p, &value, &rules);
-        if let Some(h) = rules.harnesses.iter().find(|h| h.id == shown) {
-            harnesses.push((h.id.clone(), h.discovery));
+        if let Some(h) = rules
+            .harnesses
+            .iter()
+            .find(|h| h.id == shown && h.discovery)
+        {
+            let id = h.id.clone();
+            asked |= catalogs::discover_at(state, &rules.host, &id, false, tx);
         }
     }
     for (id, discovery) in harnesses {
@@ -762,6 +769,16 @@ pub(crate) fn discover_wanted(state: &mut State, wanted: Vec<(String, bool)>, tx
         }
     }
     asked
+}
+
+/// The machine and harness whose models a field chip of `target` discovers.
+pub(crate) fn wanted_at(state: &State, target: &Target) -> Option<(String, String)> {
+    let (value, rules) = (target.read)(state, &target.id)?;
+    let h = rules
+        .harnesses
+        .iter()
+        .find(|h| h.id == value.harness && h.discovery)?;
+    Some((rules.host, h.id.clone()))
 }
 
 /// The harnesses a field chip of `target` discovers.
@@ -1142,12 +1159,13 @@ fn harness_list(shown: &Route, rules: &Rules, t: &Tokens) -> El {
 fn main(state: &State, p: &Picker, view: &View, t: &Tokens) -> El {
     let refresh = view.harness.filter(|h| h.discovery).map(|h| {
         let id = h.id.clone();
+        let host = view.rules.host.clone();
         El::from(
             system::Button::new("Refresh")
                 .look(Look::Quiet)
                 .size(Size::Compact)
                 .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                    catalogs::discover(state, &id, true, tx);
+                    catalogs::discover_at(state, &host, &id, true, tx);
                 })
                 .build(t)
                 .key("settings.route-picker.refresh"),

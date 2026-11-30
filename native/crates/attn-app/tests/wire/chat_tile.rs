@@ -893,6 +893,72 @@ fn the_picker_shows_the_model_the_chat_asks_and_a_model_picked_from_it_switches_
 }
 
 #[test]
+fn the_picker_of_a_chat_on_an_outpost_lists_the_outpost_s_models_and_never_asks_the_home() {
+    let mut harness = built_in_harnesses()[0].clone();
+    harness.id = "sigma".into();
+    harness.name = "Sigma".into();
+    harness.options.discovery = true;
+    let daemon = Daemon::scripted().harnesses(vec![harness]);
+    let models = vec![attn_protocol::HarnessModel {
+        provider: "openai".into(),
+        family: Some("gpt-5.5".into()),
+        ..super::settings::harness_catalogs::model(
+            "sigma",
+            "openai/gpt-5.5",
+            "Studio GPT-5.5",
+            None,
+            &[],
+        )
+    }];
+    daemon.on("agent_catalog", move |_| {
+        message(attn_protocol::AgentCatalogResultMessage {
+            success: true,
+            host: "studio".into(),
+            catalog: Some(attn_protocol::AgentCatalogResult {
+                machine: "studio".into(),
+                models: Some(models.clone()),
+                ..attn_protocol::AgentCatalogResult::default()
+            }),
+            ..attn_protocol::AgentCatalogResultMessage::new()
+        })
+    });
+    daemon.on("chat_model", |_| talked());
+    let mut world = start_as(
+        daemon,
+        Session {
+            host: Some("studio".into()),
+            ..sigma(None)
+        },
+    );
+    emit(&mut world, 1, true, timeline(rows(), idle()));
+
+    press_chord(&mut world, "mod+shift+m");
+    assert!(
+        super::settings::harness_catalogs::options(&world, "models")
+            .iter()
+            .any(|(name, _, _)| name.starts_with("Studio GPT-5.5")),
+        "the picker lists the outpost's models: {:?}",
+        super::settings::harness_catalogs::options(&world, "models")
+    );
+    super::settings::harness_catalogs::pick_model(&mut world, "Studio GPT-5.5");
+
+    assert!(
+        sent(&world, "agent_catalog").iter().all(|asked| *asked
+            == json!({"cmd": "agent_catalog", "host": "studio", "models_for": "sigma"}))
+            && !sent(&world, "agent_catalog").is_empty(),
+        "the chat's models are asked of its outpost: {:?}",
+        sent(&world, "agent_catalog")
+    );
+    assert_eq!(sent(&world, "harness_models"), Vec::<Value>::new());
+    assert_eq!(
+        sent(&world, "chat_model"),
+        [
+            json!({"cmd": "chat_model", "session_id": SESSION, "model": "openai/gpt-5.5", "provider": "openai"})
+        ]
+    );
+}
+
+#[test]
 fn the_model_chord_after_an_answered_call_opens_the_picker_with_the_keyboard_in_its_filter() {
     let mut sigma = built_in_harnesses()[0].clone();
     sigma.id = "sigma".into();

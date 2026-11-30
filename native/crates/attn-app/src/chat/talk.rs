@@ -544,22 +544,17 @@ fn model_target(session: &str) -> RouteTarget {
         id: format!("chat.{session}"),
         read: |state, id| {
             let session = id.strip_prefix("chat.")?;
-            let agent = state
-                .facts
-                .sessions
-                .iter()
-                .find(|s| s.id == session)?
-                .agent
-                .clone();
+            let (host, agent) = machine_and_agent(state, session)?;
             let model = state.facts.chats.get(session)?.state()?.get("model")?;
             let provider = model.get("provider").and_then(Value::as_str);
             let asked = model.get("model").and_then(Value::as_str);
-            let named = models(state, &agent)
+            let named = models(state, &host, &agent)
                 .iter()
                 .find(|m| Some(m.provider.as_str()) == provider && m.family.as_deref() == asked)
                 .map_or_else(String::new, |m| m.id.clone());
             let effort = model.get("effort").and_then(Value::as_str).unwrap_or("");
             let rules = Rules {
+                host,
                 harnesses: crate::harness::catalog::offered(&state.facts.harnesses)
                     .filter(|h| h.id == agent)
                     .map(RouteHarness::from)
@@ -573,7 +568,9 @@ fn model_target(session: &str) -> RouteTarget {
             let Some(session) = id.strip_prefix("chat.").map(str::to_owned) else {
                 return;
             };
-            let provider = models(state, &route.harness)
+            let host =
+                machine_and_agent(state, &session).map_or_else(String::new, |(host, _)| host);
+            let provider = models(state, &host, &route.harness)
                 .iter()
                 .find(|m| m.id == route.model)
                 .map(|m| m.provider.clone())
@@ -595,14 +592,23 @@ fn model_target(session: &str) -> RouteTarget {
     }
 }
 
-/// The models `agent` offers, once discovered: what a chat's chip names and picks from.
-fn models<'a>(state: &'a State, agent: &str) -> &'a [attn_protocol::HarnessModel] {
+/// The machine `session` runs on, empty for the home, and its harness.
+fn machine_and_agent(state: &State, session: &str) -> Option<(String, String)> {
+    let session = state.facts.sessions.iter().find(|s| s.id == session)?;
+    Some((
+        session.host.clone().unwrap_or_default(),
+        session.agent.clone(),
+    ))
+}
+
+/// The models `agent` offers on `host`, once discovered: what a chat's chip names and picks from.
+fn models<'a>(state: &'a State, host: &str, agent: &str) -> &'a [attn_protocol::HarnessModel] {
     let discovery = state
         .facts
         .harnesses
         .iter()
         .any(|h| h.id == agent && h.options.discovery);
-    crate::settings::discovered_models(state, agent, discovery)
+    crate::settings::discovered_models(state, host, agent, discovery)
 }
 
 /// The models of the chip of each chat shown, so they are known when its picker opens.

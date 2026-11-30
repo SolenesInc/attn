@@ -1,12 +1,17 @@
-//! Each harness's model catalog, discovered once per executable and kept while the daemon's tier
-//! overrides stay the same: the pages and the model picker share it.
+//! Each harness's model catalog on each machine, discovered once per executable and kept while
+//! the daemon's tier overrides stay the same: the pages and the model picker share it. The home
+//! is the machine named by the empty host.
 
 use std::collections::HashMap;
 
-use attn_protocol::{HarnessModel, HarnessModelsMessage, HarnessModelsResultMessage, TierDefaults};
+use attn_protocol::{
+    AgentCatalogMessage, AgentCatalogResultMessage, HarnessModel, HarnessModelsMessage,
+    HarnessModelsResultMessage, TierDefaults,
+};
 use rune::Tx;
 
 use crate::State;
+use crate::requests::Answer;
 
 pub(crate) const TIER_OVERRIDES: &str = "model_tier_overrides";
 
@@ -40,7 +45,7 @@ pub(crate) struct Entry {
 
 #[derive(Default)]
 pub(crate) struct Catalogs {
-    entries: HashMap<String, Entry>,
+    entries: HashMap<(String, String), Entry>,
     /// Rises each time the tier overrides change: every catalog is discovered again.
     generation: u64,
     overrides: Option<String>,
@@ -55,7 +60,10 @@ pub(crate) struct Discovered<'a> {
     pub(crate) error: Option<&'a str>,
 }
 
-fn executable(state: &State, harness: &str) -> String {
+fn executable(state: &State, host: &str, harness: &str) -> String {
+    if !host.is_empty() {
+        return String::new();
+    }
     state
         .facts
         .settings
@@ -64,13 +72,29 @@ fn executable(state: &State, harness: &str) -> String {
         .unwrap_or_default()
 }
 
-/// The catalog of `harness` as discovered for its executable now.
+/// The catalog of `harness` on the home as discovered for its executable now.
 pub(crate) fn of<'a>(state: &'a State, harness: &str, discovery: bool) -> Discovered<'a> {
+    at(state, "", harness, discovery)
+}
+
+/// The catalog of `harness` on `host` as discovered now.
+pub(crate) fn at<'a>(
+    state: &'a State,
+    host: &str,
+    harness: &str,
+    discovery: bool,
+) -> Discovered<'a> {
     if !discovery {
         return Discovered::default();
     }
-    let exec = executable(state, harness);
-    match state.window.settings.catalogs.entries.get(harness) {
+    let exec = executable(state, host, harness);
+    match state
+        .window
+        .settings
+        .catalogs
+        .entries
+        .get(&(host.to_owned(), harness.to_owned()))
+    {
         Some(entry) if entry.executable == exec => Discovered {
             catalog: entry.catalog.as_ref(),
             loading: entry.loading,
@@ -95,16 +119,28 @@ pub(super) fn rediscover(state: &mut State) {
     state.window.settings.catalogs.generation += 1;
 }
 
-/// Discovers `harness`'s models unless its catalog for this executable is here or on its way;
-/// `refresh` asks the harness again. Whether it asked.
+/// Discovers `harness`'s models on the home unless its catalog for this executable is here or on
+/// its way; `refresh` asks the harness again. Whether it asked.
 pub(crate) fn discover(state: &mut State, harness: &str, refresh: bool, tx: &mut Tx) -> bool {
+    discover_at(state, "", harness, refresh, tx)
+}
+
+/// As `discover`, for `harness` on `host`.
+pub(crate) fn discover_at(
+    state: &mut State,
+    host: &str,
+    harness: &str,
+    refresh: bool,
+    tx: &mut Tx,
+) -> bool {
     if state.facts.connection != attn_client::Connection::Connected || harness.is_empty() {
         return false;
     }
-    let exec = executable(state, harness);
+    let exec = executable(state, host, harness);
+    let key = (host.to_owned(), harness.to_owned());
     let catalogs = &mut state.window.settings.catalogs;
     let generation = catalogs.generation;
-    let existing = catalogs.entries.get(harness);
+    let existing = catalogs.entries.get(&key);
     if let Some(entry) = existing
         && entry.generation == generation
         && entry.executable == exec
@@ -118,7 +154,7 @@ pub(crate) fn discover(state: &mut State, harness: &str, refresh: bool, tx: &mut
     catalogs.epoch += 1;
     let epoch = catalogs.epoch;
     catalogs.entries.insert(
-        harness.to_owned(),
+        key.clone(),
         Entry {
             catalog: kept,
             error: None,
@@ -128,55 +164,90 @@ pub(crate) fn discover(state: &mut State, harness: &str, refresh: bool, tx: &mut
             epoch,
         },
     );
-    let id = harness.to_owned();
-    state.ask(
-        |request_id| HarnessModelsMessage {
-            request_id,
-            harness: id.clone(),
-            refresh: refresh.then_some(true),
-            ..HarnessModelsMessage::new()
-        },
-        {
-            let id = harness.to_owned();
-            move |state, answer, _: &mut Tx| {
-                let catalogs = &mut state.window.settings.catalogs;
-                let current = catalogs.generation;
-                let Some(entry) = catalogs.entries.get_mut(&id).filter(|e| e.epoch == epoch) else {
-                    return;
-                };
-                entry.loading = false;
-                if entry.generation != current {
-                    return;
-                }
-                match answer.outcome() {
-                    Ok(reply) => match reply.parse::<HarnessModelsResultMessage>() {
-                        Some(result) => {
-                            entry.catalog = Some(Catalog {
-                                models: result.models,
-                                detail: result.detail,
-                                tier_defaults: result.tier_defaults,
-                            });
-                            entry.error = None;
-                        }
-                        None => {
-                            entry.catalog = None;
-                            entry.error = Some("Discovering models failed".into());
-                        }
-                    },
-                    Err(why) => {
-                        entry.catalog = None;
-                        entry.error = Some(why);
-                    }
-                }
+    let settle = move |state: &mut State, found: Result<Catalog, String>| {
+        let catalogs = &mut state.window.settings.catalogs;
+        let current = catalogs.generation;
+        let Some(entry) = catalogs.entries.get_mut(&key).filter(|e| e.epoch == epoch) else {
+            return;
+        };
+        entry.loading = false;
+        if entry.generation != current {
+            return;
+        }
+        match found {
+            Ok(catalog) => {
+                entry.catalog = Some(catalog);
+                entry.error = None;
             }
-        },
-        tx,
-    );
+            Err(why) => {
+                entry.catalog = None;
+                entry.error = Some(why);
+            }
+        }
+    };
+    let id = harness.to_owned();
+    if host.is_empty() {
+        state.ask(
+            |request_id| HarnessModelsMessage {
+                request_id,
+                harness: id,
+                refresh: refresh.then_some(true),
+                ..HarnessModelsMessage::new()
+            },
+            move |state, answer, _: &mut Tx| settle(state, home_catalog(answer)),
+            tx,
+        );
+    } else {
+        let host = host.to_owned();
+        state.ask(
+            |request_id| AgentCatalogMessage {
+                host,
+                models_for: Some(id),
+                refresh_models: refresh.then_some(true),
+                request_id: Some(request_id),
+                ..AgentCatalogMessage::new()
+            },
+            move |state, answer, _: &mut Tx| settle(state, machine_catalog(answer)),
+            tx,
+        );
+    }
     true
+}
+
+fn home_catalog(answer: Answer) -> Result<Catalog, String> {
+    let result = answer
+        .outcome()?
+        .parse::<HarnessModelsResultMessage>()
+        .ok_or_else(|| "Discovering models failed".to_owned())?;
+    Ok(Catalog {
+        models: result.models,
+        detail: result.detail,
+        tier_defaults: result.tier_defaults,
+    })
+}
+
+fn machine_catalog(answer: Answer) -> Result<Catalog, String> {
+    let result = answer
+        .outcome()?
+        .parse::<AgentCatalogResultMessage>()
+        .ok_or_else(|| "Discovering models failed".to_owned())?;
+    let models = result
+        .catalog
+        .and_then(|c| c.models)
+        .ok_or_else(|| "Discovering models failed".to_owned())?;
+    Ok(Catalog {
+        models,
+        ..Catalog::default()
+    })
 }
 
 /// Whether discovery of `harness` has run in this process, so a picker opened over it follows a
 /// new executable.
 pub(crate) fn asked(state: &State, harness: &str) -> bool {
-    state.window.settings.catalogs.entries.contains_key(harness)
+    state
+        .window
+        .settings
+        .catalogs
+        .entries
+        .contains_key(&(String::new(), harness.to_owned()))
 }

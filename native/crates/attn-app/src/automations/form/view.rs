@@ -488,6 +488,7 @@ fn advisor_choice(state: &State, f: &Form) -> Option<Choice> {
     }
     let models = crate::settings::discovered_models(
         state,
+        "",
         &f.agent,
         takes.discovery && !overridden(state, f),
     );
