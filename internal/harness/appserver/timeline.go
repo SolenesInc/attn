@@ -122,7 +122,7 @@ func (t *timeline) forget() {
 	t.c.timelineMu.Unlock()
 }
 
-func (t *timeline) next(ctx context.Context) (json.RawMessage, bool, error) {
+func (t *timeline) next(ctx context.Context) ([]byte, bool, error) {
 	if t.ack != nil {
 		t.ack()
 		t.ack = nil

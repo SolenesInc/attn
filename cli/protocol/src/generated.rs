@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "8a51ea21e131";
+pub const PROTOCOL_VERSION: &str = "ce985221ab82";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -2076,14 +2076,10 @@ impl ChatRowsMessage {
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChatRowsResultMessage {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
+    pub error: String,
     pub event: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub page: Option<serde_json::Value>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
-    pub success: bool,
 }
 
 impl ChatRowsResultMessage {
@@ -2728,25 +2724,6 @@ impl CourierEndedEvent {
     pub fn new() -> Self {
         Self {
             event: "courier_ended".to_string(),
-            ..Self::default()
-        }
-    }
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct CourierEvent {
-    pub courier: String,
-    pub event: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub fresh: Option<bool>,
-    pub load: serde_json::Value,
-    pub n: i64,
-}
-
-impl CourierEvent {
-    #[must_use]
-    pub fn new() -> Self {
-        Self {
-            event: "courier".to_string(),
             ..Self::default()
         }
     }

@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/courier"
@@ -30,6 +31,10 @@ func (d *Daemon) chatProfile(client *wsClient, id protocol.SessionID) (string, e
 func courierOrder(id string) protocol.TerminalID { return protocol.TerminalID("courier/" + id) }
 
 func (d *Daemon) handleChatWatch(client *wsClient, msg *protocol.ChatWatchMessage) {
+	if len(msg.Courier) > protocol.MaxFrameID {
+		d.sendToClient(client, protocol.CourierEndedEvent{Event: protocol.EventCourierEnded, Courier: msg.Courier, Reason: fmt.Sprintf("a courier id is at most %d bytes", protocol.MaxFrameID)})
+		return
+	}
 	profile, err := d.chatProfile(client, msg.SessionID)
 	if err != nil {
 		d.sendToClient(client, protocol.CourierEndedEvent{Event: protocol.EventCourierEnded, Courier: msg.Courier, Reason: err.Error()})
@@ -65,11 +70,12 @@ func (d *Daemon) watchChat(client *wsClient, msg *protocol.ChatWatchMessage, pro
 			if !inProfile() {
 				return
 			}
-			event := protocol.CourierEvent{Event: protocol.EventCourier, Courier: id, N: m.N, Load: m.Load}
-			if m.Fresh {
-				event.Fresh = protocol.Ptr(true)
+			frame, err := protocol.EncodeCourierFrame(protocol.CourierFrame{Courier: id, N: m.N, Fresh: m.Fresh, Load: m.Deflated})
+			if err != nil {
+				d.logf("courier %s: %v", id, err)
+				return
 			}
-			d.sendToClient(client, event)
+			d.sendOutbound(client, outboundMessage{kind: messageKindBinary, payload: frame})
 		},
 		End:  func(reason string) { forget(reason, false) },
 		Lost: func(reason string) { forget(reason, true) },
@@ -187,29 +193,47 @@ func (d *Daemon) endCouriersOutside(client *wsClient, profileID string) {
 	}
 }
 
+// chatRows is the owner's answer to a chat_rows read: the server's page, deflated whole.
+type chatRows struct {
+	Page []byte `json:"page"`
+}
+
 func (d *Daemon) handleChatRowsWS(client *wsClient, msg *protocol.ChatRowsMessage) {
+	request := protocol.Deref(msg.RequestID)
+	failed := func(err error) {
+		d.sendToClient(client, &protocol.ChatRowsResultMessage{Event: protocol.EventChatRowsResult, RequestID: msg.RequestID, Error: err.Error()})
+	}
+	if len(request) > protocol.MaxFrameID {
+		failed(fmt.Errorf("a chat_rows request id is at most %d bytes", protocol.MaxFrameID))
+		return
+	}
 	profile, err := d.chatProfile(client, msg.SessionID)
 	if err != nil {
-		d.sendToClient(client, &protocol.ChatRowsResultMessage{Event: protocol.EventChatRowsResult, RequestID: msg.RequestID, Error: protocol.Ptr(err.Error())})
+		failed(err)
 		return
 	}
 	d.life.Go("handleChatRowsWS", func() {
-		result, err := Call[protocol.ChatRowsResultMessage](d.life.Context(), d.router(), *msg)
-		if err != nil {
-			result = protocol.ChatRowsResultMessage{Event: protocol.EventChatRowsResult, Error: protocol.Ptr(err.Error())}
-		}
+		rows, err := Call[chatRows](d.life.Context(), d.router(), *msg)
 		if client.selectedProfile() != profile {
 			return
 		}
-		result.RequestID = msg.RequestID
-		d.sendToClient(client, &result)
+		if err != nil {
+			failed(err)
+			return
+		}
+		frame, err := protocol.EncodeChatRowsFrame(protocol.ChatRowsFrame{RequestID: request, Page: rows.Page})
+		if err != nil {
+			failed(err)
+			return
+		}
+		d.sendOutbound(client, outboundMessage{kind: messageKindBinary, payload: frame})
 	})
 }
 
-func (d *Daemon) readChatRows(ctx context.Context, msg protocol.ChatRowsMessage) (protocol.ChatRowsResultMessage, error) {
+func (d *Daemon) readChatRows(ctx context.Context, msg protocol.ChatRowsMessage) (chatRows, error) {
 	page, err := d.appServer.ChatRows(ctx, msg.SessionID, msg.From, msg.To, msg.Limit, msg.Work)
 	if err != nil {
-		return protocol.ChatRowsResultMessage{}, err
+		return chatRows{}, err
 	}
-	return protocol.ChatRowsResultMessage{Event: protocol.EventChatRowsResult, Success: true, Page: page}, nil
+	return chatRows{Page: courier.Deflate(page)}, nil
 }

@@ -2,9 +2,7 @@ package main_test
 
 import (
 	"encoding/json"
-	"fmt"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/victorarias/attn/internal/bridge"
@@ -28,12 +26,13 @@ type courierItem struct {
 }
 
 type courierScreen struct {
-	t       *testing.T
-	app     *testworld.Peer
-	courier string
-	rows    []courierRow
-	n       int
-	held    int
+	t        *testing.T
+	app      *testworld.Peer
+	courier  string
+	rows     []courierRow
+	n        int
+	held     int
+	inflater courier.Inflater
 }
 
 func watchCourier(t *testing.T, app *testworld.Peer, session, id string, resume *int) *courierScreen {
@@ -45,7 +44,7 @@ func watchCourier(t *testing.T, app *testworld.Peer, session, id string, resume 
 func (s *courierScreen) resumeOn(app *testworld.Peer, session string) *courierScreen {
 	s.t.Helper()
 	back := watchCourier(s.t, app, session, s.courier, protocol.Ptr(s.n))
-	back.rows, back.n = slices.Clone(s.rows), s.n
+	back.rows, back.n, back.inflater = slices.Clone(s.rows), s.n, s.inflater
 	return back
 }
 
@@ -56,15 +55,19 @@ func (s *courierScreen) toBudget() {
 	}
 }
 
-func (s *courierScreen) next() protocol.CourierEvent {
+func (s *courierScreen) next() protocol.CourierFrame {
 	s.t.Helper()
-	event := testworld.Await(s.app, protocol.EventCourier, func(e protocol.CourierEvent) bool { return e.Courier == s.courier })
-	if !protocol.Deref(event.Fresh) && event.N != s.n+1 {
+	event := testworld.Await(s.app, testworld.EventCourierFrame, func(e protocol.CourierFrame) bool { return e.Courier == s.courier })
+	if !event.Fresh && event.N != s.n+1 {
 		s.t.Fatalf("courier %s sent message %d after %d", s.courier, event.N, s.n)
 	}
+	load, err := s.inflater.Inflate(event.Load, event.Fresh)
+	if err != nil {
+		s.t.Fatalf("courier %s message %d does not inflate: %v", s.courier, event.N, err)
+	}
 	var items []courierItem
-	if err := json.Unmarshal(event.Load, &items); err != nil {
-		s.t.Fatalf("courier %s message %d: %v: %s", s.courier, event.N, err, event.Load)
+	if err := json.Unmarshal(load, &items); err != nil {
+		s.t.Fatalf("courier %s message %d: %v: %s", s.courier, event.N, err, load)
 	}
 	for _, item := range items {
 		switch item.Tag {
@@ -132,17 +135,15 @@ func spawnSigmaOn(t *testing.T, home, owner *testworld.Stack, app *testworld.Pee
 
 func requireChatRows(t *testing.T, app *testworld.Peer, session string, want []courierRow) {
 	t.Helper()
-	request := fmt.Sprintf("rows-%d", app.EventCount())
-	result := testworld.Request(app, protocol.ChatRowsMessage{Cmd: protocol.CmdChatRows, SessionID: protocol.SessionID(session), Limit: protocol.Ptr(2), RequestID: &request},
-		protocol.EventChatRowsResult, func(r protocol.ChatRowsResultMessage) bool { return protocol.Deref(r.RequestID) == request })
-	if !result.Success {
-		t.Fatalf("chat_rows for the chat on the outpost failed: %s", protocol.Deref(result.Error))
+	raw, failure := testworld.ChatRows(app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session), Limit: protocol.Ptr(2)})
+	if failure != "" {
+		t.Fatalf("chat_rows for the chat on the outpost failed: %s", failure)
 	}
 	var page struct {
 		Rows []courierRow `json:"rows"`
 	}
-	if err := json.Unmarshal(result.Page, &page); err != nil {
-		t.Fatalf("chat_rows page: %v: %s", err, result.Page)
+	if err := json.Unmarshal(raw, &page); err != nil {
+		t.Fatalf("chat_rows page: %v: %s", err, raw)
 	}
 	if !slices.Equal(page.Rows, want[len(want)-2:]) {
 		t.Fatalf("chat_rows read the last two rows as %v, want %v", page.Rows, want[len(want)-2:])
@@ -158,8 +159,8 @@ func TestAChatOnAnOutpostCrossesTheBridgeByCourierBesideATerminal(t *testing.T) 
 	requireNoHomeSigmaServer(t, pair)
 
 	screen := watchCourier(t, app, session, "screen-1", nil)
-	if first := screen.next(); first.N != 1 || !protocol.Deref(first.Fresh) {
-		t.Fatalf("the first message from the outpost was n %d fresh %v, want a fresh n 1", first.N, protocol.Deref(first.Fresh))
+	if first := screen.next(); first.N != 1 || !first.Fresh {
+		t.Fatalf("the first message from the outpost was n %d fresh %v, want a fresh n 1", first.N, first.Fresh)
 	}
 	screen.ack()
 	opened := len(screen.rows)
@@ -172,8 +173,8 @@ func TestAChatOnAnOutpostCrossesTheBridgeByCourierBesideATerminal(t *testing.T) 
 	slow := watchCourier(t, pair.Home.App(), session, "slow-screen", nil)
 	slow.next()
 	const calls = 40
-	for range calls {
-		server.ToolCall(conversation, courierBash(strings.Repeat("all 412 tests passed\n", 80)))
+	for i := range calls {
+		server.ToolCall(conversation, courierBash(testworld.Incompressible(uint64(i), 1700)))
 	}
 	app.TypeLine(shell, "seq 1 20000 | tail -n 1; echo beside-$((20+22))")
 	screen.until(opened + 6 + 2*calls)
@@ -199,8 +200,8 @@ func TestAChatOnAnOutpostCrossesTheBridgeByCourierBesideATerminal(t *testing.T) 
 	app.TypeLine(local, "echo typed-while-stalled-$((3+4))")
 	app.AwaitScreen(local, "typed-while-stalled-7")
 	resume()
-	if first := stalled.next(); first.N != 1 || !protocol.Deref(first.Fresh) {
-		t.Fatalf("the watch sent while the bridge stalled got n %d fresh %v once it recovered, want a fresh n 1", first.N, protocol.Deref(first.Fresh))
+	if first := stalled.next(); first.N != 1 || !first.Fresh {
+		t.Fatalf("the watch sent while the bridge stalled got n %d fresh %v once it recovered, want a fresh n 1", first.N, first.Fresh)
 	}
 	t.Log("(3b) a watch sent while the bridge stalled left the app's typing to a home terminal untouched, and opened once the bridge recovered")
 
@@ -229,8 +230,8 @@ func TestAChatOnAnOutpostCrossesTheBridgeByCourierBesideATerminal(t *testing.T) 
 	t.Logf("(4b) the reachable outpost refused a watch on a shell session with %q, an end that names no outpost", refused.Reason)
 	back := screen.resumeOn(app, session)
 	gap := back.next()
-	if gap.N != screen.n+1 || protocol.Deref(gap.Fresh) || len(back.rows) != len(screen.rows)+2 {
-		t.Fatalf("after the bridge returned the courier sent n %d fresh %v and left %d rows, want only the gap: n %d with the 2 rows missed", gap.N, protocol.Deref(gap.Fresh), len(back.rows), screen.n+1)
+	if gap.N != screen.n+1 || gap.Fresh || len(back.rows) != len(screen.rows)+2 {
+		t.Fatalf("after the bridge returned the courier sent n %d fresh %v and left %d rows, want only the gap: n %d with the 2 rows missed", gap.N, gap.Fresh, len(back.rows), screen.n+1)
 	}
 	back.ack()
 	back.requireInOrder()
@@ -254,14 +255,14 @@ func TestAChatOnTheMachineThatDialsItsHomeReachesTheAppItRelays(t *testing.T) {
 
 	relayed := w.laptop.TrustedApp()
 	screen := watchCourier(t, relayed, session, "laptop-screen", nil)
-	if first := screen.next(); first.N != 1 || !protocol.Deref(first.Fresh) {
-		t.Fatalf("the relayed app's first message was n %d fresh %v, want a fresh n 1", first.N, protocol.Deref(first.Fresh))
+	if first := screen.next(); first.N != 1 || !first.Fresh {
+		t.Fatalf("the relayed app's first message was n %d fresh %v, want a fresh n 1", first.N, first.Fresh)
 	}
 	screen.ack()
 	opened := len(screen.rows)
 	const calls = 40
-	for range calls {
-		server.ToolCall(conversation, courierBash(strings.Repeat("all 412 tests passed\n", 80)))
+	for i := range calls {
+		server.ToolCall(conversation, courierBash(testworld.Incompressible(uint64(i), 1700)))
 	}
 	screen.toBudget()
 	sent := server.TimelineHeld(conversation)
@@ -275,8 +276,8 @@ func TestAChatOnTheMachineThatDialsItsHomeReachesTheAppItRelays(t *testing.T) {
 	relayed.Close()
 	server.ToolCall(conversation, courierBash("missed while the app was away"))
 	back := screen.resumeOn(w.laptop.TrustedApp(), session)
-	if gap := back.next(); gap.N != screen.n+1 || protocol.Deref(gap.Fresh) || len(back.rows) != len(screen.rows)+2 {
-		t.Fatalf("the relayed app that came back got n %d fresh %v and %d rows, want only the gap: n %d with the 2 rows missed", gap.N, protocol.Deref(gap.Fresh), len(back.rows), screen.n+1)
+	if gap := back.next(); gap.N != screen.n+1 || gap.Fresh || len(back.rows) != len(screen.rows)+2 {
+		t.Fatalf("the relayed app that came back got n %d fresh %v and %d rows, want only the gap: n %d with the 2 rows missed", gap.N, gap.Fresh, len(back.rows), screen.n+1)
 	}
 	back.requireInOrder()
 	requireChatRows(t, back.app, session, back.rows)
@@ -301,8 +302,11 @@ func TestAClientThatSwitchesProfileWhileACourierOpensOverTheBridgeGetsNothingMor
 	carried.Release()
 	testworld.Await(app, protocol.EventCourierEnded, func(e protocol.CourierEndedEvent) bool { return e.Courier == screen.courier })
 	for _, raw := range app.Log()[switched:] {
-		var event protocol.CourierEvent
-		if json.Unmarshal(raw, &event) == nil && event.Event == protocol.EventCourier && event.Courier == screen.courier {
+		var event struct {
+			Event   string `json:"event"`
+			Courier string
+		}
+		if json.Unmarshal(raw, &event) == nil && event.Event == testworld.EventCourierFrame && event.Courier == screen.courier {
 			t.Errorf("the client got a courier message of a chat in the profile it left: %s", raw)
 		}
 	}

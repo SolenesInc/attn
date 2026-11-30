@@ -6,6 +6,8 @@ use std::task::{Context, Poll};
 use std::thread::JoinHandle;
 
 use attn_client::Pulse;
+
+use crate::courier::{Owners, rows_frame};
 use attn_protocol::{
     Harness, HarnessCatalogMessage, HarnessOptions, InitialStateMessage, PROTOCOL_VERSION,
 };
@@ -28,6 +30,8 @@ type Handler = Box<dyn Fn(&Request) -> Vec<Value> + Send>;
 pub enum Answer {
     Reply(Value),
     Hold,
+    /// The page a `chat_rows` read answers, sent as the daemon sends it.
+    Rows(Value),
 }
 
 pub trait IntoReplies {
@@ -122,6 +126,7 @@ type Rewrite = Arc<dyn Fn(&mut Value) + Send + Sync>;
 
 struct Shared {
     script: Mutex<Script>,
+    couriers: Mutex<Owners>,
     log: Mutex<Log>,
     pulse: Pulse,
     rewrite: Mutex<Option<Rewrite>>,
@@ -161,6 +166,7 @@ impl Daemon {
     fn beating(pulse: Pulse) -> Daemon {
         crate::machine::settle();
         let shared = Arc::new(Shared {
+            couriers: Mutex::default(),
             script: Mutex::new(Script {
                 initial_state: InitialStateMessage::new(),
                 harnesses: Some(built_in_harnesses()),
@@ -361,6 +367,35 @@ impl Daemon {
             .map(|c| (c.id, c.out.clone()));
         let open = open.expect("the daemon has no open connection to emit to");
         queue(&self.shared, &open, Out::Binary(frame));
+    }
+
+    /// Makes message `n` of `courier` as its owner does, the next part of the courier's deflate
+    /// stream (a fresh message starts a new one), and pushes it to the open connection.
+    pub fn deliver(&self, courier: &str, n: i64, fresh: bool, load: &Value) {
+        let frame = self
+            .shared
+            .couriers
+            .lock()
+            .unwrap()
+            .make(courier, n, fresh, load);
+        self.emit_frame(frame);
+    }
+
+    /// Makes message `n` of `courier` as `deliver` does, and loses it on the way, as a
+    /// connection that dropped it.
+    pub fn lose(&self, courier: &str, n: i64, fresh: bool, load: &Value) {
+        self.shared
+            .couriers
+            .lock()
+            .unwrap()
+            .make(courier, n, fresh, load);
+    }
+
+    /// Pushes message `n` of `courier` again, the bytes it was made as, as an owner resumes a
+    /// courier.
+    pub fn redeliver(&self, courier: &str, n: i64) {
+        let frame = self.shared.couriers.lock().unwrap().made(courier, n);
+        self.emit_frame(frame);
     }
 
     /// Answers a request the script held.
@@ -709,6 +744,7 @@ fn receive(shared: &Shared, id: usize, text: &str) {
         return;
     };
     let mut replies = Vec::new();
+    let mut frames = Vec::new();
     let mut hang_up = false;
     if !log.connections[at].greeted {
         if cmd == "client_hello" {
@@ -746,6 +782,7 @@ fn receive(shared: &Shared, id: usize, text: &str) {
             match answers.pop_front() {
                 Some(Answer::Reply(reply)) => replies.push(reply),
                 Some(Answer::Hold) => {}
+                Some(Answer::Rows(page)) => frames.push(rows_frame(&request, &page)),
                 None => log.violations.push(format!(
                     "{cmd} arrived after the last of its answers in turn"
                 )),
@@ -762,6 +799,9 @@ fn receive(shared: &Shared, id: usize, text: &str) {
             &out,
             Out::Text(correlate(&request, reply).to_string()),
         );
+    }
+    for frame in frames {
+        queue(shared, &out, Out::Binary(frame));
     }
     if hang_up {
         let _ = out.1.send(Out::HangUp);

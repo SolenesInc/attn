@@ -92,6 +92,9 @@ func (p *Peer) read() {
 }
 
 func (p *Peer) recordOutput(data []byte) {
+	if len(data) > 0 && p.recordChatFrame(data) {
+		return
+	}
 	terminalID, seq, output, err := protocol.DecodePtyOutputFrame(data)
 	sessionID := string(terminalID)
 	if err != nil {

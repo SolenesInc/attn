@@ -508,7 +508,6 @@ const (
 	EventGetRepoInfoResult               = "get_repo_info_result"
 	EventTileAssetReadResult             = "tile_asset_read_result"
 	EventTileDocumentReadResult          = "tile_document_read_result"
-	EventCourier                         = "courier"
 	EventCourierEnded                    = "courier_ended"
 	EventChatRowsResult                  = "chat_rows_result"
 	EventReviewFileResult                = "review_file_result"

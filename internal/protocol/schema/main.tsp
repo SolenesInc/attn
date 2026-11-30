@@ -10389,7 +10389,6 @@ alias DaemonEvent =
   | RetryLaunchResultMessage
   | ReloadSessionResultMessage
   | AttachResultMessage
-  | CourierEvent
   | CourierEndedEvent
   | ChatRowsResultMessage
   | GetScreenSnapshotResultMessage
@@ -10660,11 +10659,22 @@ model TranscriptActivityMessage {
   cursor?: string;
 }
 // A screen opens a courier for a chat: the timeline of a session whose
-// harness keeps one. courier is the screen's own id for it and survives its
-// reconnects. resume is the n of the last courier message the screen
-// applied: the owner then sends only what the screen missed when it still
-// keeps the courier, and a fresh timeline otherwise. Without resume the
-// courier starts fresh.
+// harness keeps one. courier is the screen's own id for it, at most 255
+// bytes, and survives its reconnects. resume is the n of the last courier
+// message the screen applied: the owner then sends only what the screen
+// missed when it still keeps the courier, and a fresh timeline otherwise.
+// Without resume the courier starts fresh.
+//
+// Each courier message comes as binary frame 0x03, whatever the client's
+// capabilities: [0x03][id length][courier id][n: uint32 BE][flags][load].
+// n counts from 1 and grows by one; a screen applies a message only after
+// n - 1, or when flag bit 0 (fresh) is set, and a fresh message replaces what
+// the screen holds. load is the next part of the courier's raw deflate
+// stream, ending in a sync flush: a fresh message starts a new stream, so a
+// screen inflates each message it applies with the inflater it applied the
+// messages since the last fresh one with, and inflates no message it does
+// not apply. For a chat, the inflated load is the server's TimelineItem
+// array as the server sent it; no daemon reads or inflates it.
 @extension("x-on", #{ session: "session_id" })
 model ChatWatchMessage {
   cmd: "chat_watch";
@@ -10689,19 +10699,6 @@ model CourierCloseMessage {
   courier: string;
 }
 
-// One message of a courier. n counts from 1 and grows by one; a screen
-// applies a message only after n - 1, or when it is fresh. A fresh message
-// replaces what the screen holds. For a chat, load is the server's
-// TimelineItem array as the server sent it; the daemon does not read it.
-model CourierEvent {
-  event: "courier";
-  courier: string;
-  n: int32;
-  fresh?: boolean;
-  @extension("goJSONSchema", #{ type: "json.RawMessage", imports: #["encoding/json"], nillable: true })
-  load: unknown;
-}
-
 // The courier ended and sends nothing more; the screen opens it again to go
 // on. With outpost, it ended because that outpost became unreachable, and the
 // owner may still keep it: the screen watches again, resuming, once that
@@ -10716,6 +10713,11 @@ model CourierEndedEvent {
 // Reads rows of a chat outside its courier, as the server's timeline/rows
 // takes them: with from and to, that range; without from, back from to (or
 // the end) until limit rows; with work, the calls a work row stands for.
+//
+// A read that succeeds answers with binary frame 0x04: [0x04][id length]
+// [request_id, at most 255 bytes, empty without one][page], where page is
+// the server's timeline/rows answer, deflated whole as one raw deflate
+// stream with its final block.
 @extension("x-on", #{ session: "session_id" })
 model ChatRowsMessage {
   cmd: "chat_rows";
@@ -10727,14 +10729,11 @@ model ChatRowsMessage {
   work?: string;
 }
 
-// page is the server's timeline/rows answer as the server sent it.
+// A chat_rows read that failed, and why.
 model ChatRowsResultMessage {
   event: "chat_rows_result";
   request_id?: string;
-  success: boolean;
-  @extension("goJSONSchema", #{ type: "json.RawMessage", imports: #["encoding/json"], nillable: true })
-  page?: unknown;
-  error?: string;
+  error: string;
 }
 
 model TranscriptActivityResult {

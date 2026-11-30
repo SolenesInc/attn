@@ -90,8 +90,8 @@ func TestACourierChannelCarriesLoadsAsTheyAreAndEachWayOut(t *testing.T) {
 			})
 		}
 		loads := []json.RawMessage{json.RawMessage(`[ {"a": "x<y&z"} ]`), json.RawMessage("\x78\x9c\x00deflated")}
-		owner.screen.Send(courier.Message{N: 1, Fresh: true, Load: loads[0]})
-		owner.screen.Send(courier.Message{N: 2, Load: loads[1]})
+		owner.screen.Send(courier.Message{N: 1, Fresh: true, Deflated: loads[0]})
+		owner.screen.Send(courier.Message{N: 2, Deflated: loads[1]})
 		owner.screen.End("the chat closed")
 		<-closedFirst
 		synctest.Wait()
@@ -100,8 +100,8 @@ func TestACourierChannelCarriesLoadsAsTheyAreAndEachWayOut(t *testing.T) {
 		}
 		for i, want := range loads {
 			got := <-screen.messages
-			if got.N != i+1 || got.Fresh != (i == 0) || !bytes.Equal(got.Load, want) {
-				t.Fatalf("message %d reached the home as n %d fresh %v load %q, want n %d fresh %v load %q", i+1, got.N, got.Fresh, got.Load, i+1, i == 0, want)
+			if got.N != i+1 || got.Fresh != (i == 0) || !bytes.Equal(got.Deflated, want) {
+				t.Fatalf("message %d reached the home as n %d fresh %v load %q, want n %d fresh %v load %q", i+1, got.N, got.Fresh, got.Deflated, i+1, i == 0, want)
 			}
 		}
 		select {
@@ -196,7 +196,7 @@ func TestACourierPassesTheBridgesCreditBesideATerminalAndGoesAheadOfBulk(t *test
 						applied = <-owner.acks
 					}
 					sent++
-					owner.screen.Send(courier.Message{N: sent, Load: load})
+					owner.screen.Send(courier.Message{N: sent, Deflated: load})
 				}
 			})
 		}

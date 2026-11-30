@@ -48,7 +48,7 @@ func messageFrame(m courier.Message) courierFrame {
 	if m.Fresh {
 		kind = courierFreshMessage
 	}
-	return courierFrame{kind: kind, n: m.N, body: m.Load}
+	return courierFrame{kind: kind, n: m.N, body: m.Deflated}
 }
 
 type courierReturn struct {
@@ -99,7 +99,7 @@ func (s *CourierStream) deliver(reader *bufio.Reader, screen courier.Screen, pee
 			screen.End(string(frame.body))
 			return
 		}
-		screen.Send(courier.Message{N: frame.n, Fresh: frame.kind == courierFreshMessage, Load: frame.body})
+		screen.Send(courier.Message{N: frame.n, Fresh: frame.kind == courierFreshMessage, Deflated: frame.body})
 		s.send(courierReturn{Credit: size})
 	}
 }

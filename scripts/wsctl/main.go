@@ -61,6 +61,8 @@ func main() {
 		err = sendCommand(args)
 	case "chat":
 		err = chat(args)
+	case "chat-rows":
+		err = chatRows(args)
 	case "-h", "--help", "help":
 		usage()
 		return
@@ -94,7 +96,9 @@ Commands:
   request --json PAYLOAD --event EVENT [--timeout 30s]   (prints the EVENT reply carrying PAYLOAD's request_id)
   send --json PAYLOAD                 (sends a command that has no reply)
   chat --session S [--courier C] [--resume N] [--count 1] [--quiet-from N] [--quiet-for D] [--timeout 60s]
-                                      (opens a courier for a chat: prints each message, acknowledges it unless quiet, and ends after count messages or courier_ended)
+                                      (opens a courier for a chat: prints each message's bytes on the wire and inflated, acknowledges it unless quiet, and ends after count messages or courier_ended)
+  chat-rows --session S [--from N] [--to N] [--limit N] [--work W] [--out FILE] [--timeout 60s]
+                                      (reads a chat's rows: prints the reply's bytes on the wire and inflated, and writes the inflated page to FILE)
   outposts [--add NAME --destination SSH_DESTINATION | --remove ID | --repair ID | --update ID] [--until STATE | --watch]
 `, wsURL())
 }

@@ -27,6 +27,8 @@ pub enum KittyFormat {
 
 const PTY_OUTPUT: u8 = 0x01;
 const KITTY_IMAGE: u8 = 0x02;
+const COURIER: u8 = 0x03;
+const CHAT_ROWS: u8 = 0x04;
 const KITTY_FIELDS: usize = 4 + 8 + 4 + 4 + 1;
 
 impl Frame {
@@ -87,5 +89,59 @@ impl Frame {
             }
             other => Err(format!("a binary frame of unknown type 0x{other:02x}")),
         }
+    }
+}
+
+/// A binary frame of a chat: a courier's message, or the answer to a read of the chat's rows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum ChatFrame {
+    Courier {
+        courier: String,
+        n: i64,
+        fresh: bool,
+        deflated: Vec<u8>,
+    },
+    Rows {
+        request: String,
+        deflated: Vec<u8>,
+    },
+}
+
+impl ChatFrame {
+    /// `None` for a frame of another kind.
+    pub(crate) fn decode(bytes: &[u8]) -> Option<Result<ChatFrame, String>> {
+        let (&kind, rest) = bytes.split_first()?;
+        if kind != COURIER && kind != CHAT_ROWS {
+            return None;
+        }
+        Some(Self::decode_chat(kind, rest))
+    }
+
+    fn decode_chat(kind: u8, rest: &[u8]) -> Result<ChatFrame, String> {
+        let (&id_len, rest) = rest.split_first().ok_or("a chat frame without its id")?;
+        let id_len = usize::from(id_len);
+        if rest.len() < id_len {
+            return Err(format!("a chat frame too short for its {id_len}-byte id"));
+        }
+        let (id, rest) = rest.split_at(id_len);
+        let id = String::from_utf8(id.to_vec()).map_err(|_| "a chat frame id that is not UTF-8")?;
+        if kind == CHAT_ROWS {
+            return Ok(ChatFrame::Rows {
+                request: id,
+                deflated: rest.to_vec(),
+            });
+        }
+        let (n, rest) = rest
+            .split_first_chunk::<4>()
+            .ok_or("a courier frame without its number")?;
+        let (&flags, deflated) = rest
+            .split_first()
+            .ok_or("a courier frame without its flags")?;
+        Ok(ChatFrame::Courier {
+            courier: id,
+            n: i64::from(u32::from_be_bytes(*n)),
+            fresh: flags & 1 != 0,
+            deflated: deflated.to_vec(),
+        })
     }
 }

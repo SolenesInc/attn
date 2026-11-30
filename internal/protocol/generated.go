@@ -2425,19 +2425,13 @@ type ChatRowsMessage struct {
 
 type ChatRowsResultMessage struct {
 	// Error corresponds to the JSON schema field "error".
-	Error *string `json:"error,omitempty,omitzero"`
+	Error string `json:"error"`
 
 	// Event corresponds to the JSON schema field "event".
 	Event string `json:"event"`
 
-	// Page corresponds to the JSON schema field "page".
-	Page json.RawMessage `json:"page,omitempty,omitzero"`
-
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`
-
-	// Success corresponds to the JSON schema field "success".
-	Success bool `json:"success"`
 }
 
 type ChatStartMessage struct {
@@ -3137,23 +3131,6 @@ type CourierEndedEvent struct {
 
 	// Reason corresponds to the JSON schema field "reason".
 	Reason string `json:"reason"`
-}
-
-type CourierEvent struct {
-	// Courier corresponds to the JSON schema field "courier".
-	Courier string `json:"courier"`
-
-	// Event corresponds to the JSON schema field "event".
-	Event string `json:"event"`
-
-	// Fresh corresponds to the JSON schema field "fresh".
-	Fresh *bool `json:"fresh,omitempty,omitzero"`
-
-	// Load corresponds to the JSON schema field "load".
-	Load json.RawMessage `json:"load"`
-
-	// N corresponds to the JSON schema field "n".
-	N int `json:"n"`
 }
 
 type CreateWorktreeFromBranchMessage struct {

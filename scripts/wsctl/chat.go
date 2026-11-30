@@ -6,9 +6,11 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
+	"github.com/victorarias/attn/internal/courier"
 	"github.com/victorarias/attn/internal/protocol"
 	"nhooyr.io/websocket"
 )
@@ -55,18 +57,19 @@ func chat(args []string) error {
 		return err
 	}
 	fmt.Printf("courier %s\n", *id)
-	frames := make(chan []byte)
+	frames := make(chan received)
 	failed := make(chan error, 1)
 	go func() {
 		for {
-			_, data, err := conn.Read(ctx)
+			kind, data, err := conn.Read(ctx)
 			if err != nil {
 				failed <- err
 				return
 			}
-			frames <- data
+			frames <- received{binary: kind == websocket.MessageBinary, data: data}
 		}
 	}()
+	var inflater courier.Inflater
 	tick := time.NewTicker(50 * time.Millisecond)
 	defer tick.Stop()
 	began := time.Now()
@@ -80,9 +83,9 @@ func chat(args []string) error {
 			}
 			quietSince = time.Time{}
 		}
-		var data []byte
+		var got received
 		select {
-		case data = <-frames:
+		case got = <-frames:
 		case <-tick.C:
 			continue
 		case err := <-failed:
@@ -92,27 +95,22 @@ func chat(args []string) error {
 			}
 			return fmt.Errorf("read: %w", err)
 		}
-		var event struct {
-			Event   string `json:"event"`
-			Courier string `json:"courier"`
-		}
-		if json.Unmarshal(data, &event) != nil || event.Courier != *id {
-			continue
-		}
-		switch event.Event {
-		case protocol.EventCourierEnded:
-			var ended protocol.CourierEndedEvent
-			_ = json.Unmarshal(data, &ended)
-			fmt.Printf("%7.3fs ended: %s\n", time.Since(began).Seconds(), ended.Reason)
-			return nil
-		case protocol.EventCourier:
-			var m protocol.CourierEvent
-			if err := json.Unmarshal(data, &m); err != nil {
-				return err
+		if got.binary {
+			m, err := protocol.DecodeCourierFrame(got.data)
+			if err != nil || m.Courier != *id {
+				continue
+			}
+			if !m.Fresh && m.N != newest+1 {
+				fmt.Printf("%7.3fs n=%d skipped after n=%d\n", time.Since(began).Seconds(), m.N, newest)
+				continue
+			}
+			load, err := inflater.Inflate(m.Load, m.Fresh)
+			if err != nil {
+				return fmt.Errorf("inflate n=%d: %w", m.N, err)
 			}
 			seen++
 			newest = m.N
-			fmt.Printf("%7.3fs n=%d fresh=%v bytes=%d %s\n", time.Since(began).Seconds(), m.N, protocol.Deref(m.Fresh), len(m.Load), describeTimelineLoad(m.Load))
+			fmt.Printf("%7.3fs n=%d fresh=%v wire=%d load=%d %s\n", time.Since(began).Seconds(), m.N, m.Fresh, len(got.data), len(load), describeTimelineLoad(load))
 			if *quietFrom > 0 && m.N >= *quietFrom {
 				if quietSince.IsZero() {
 					quietSince = time.Now()
@@ -122,10 +120,97 @@ func chat(args []string) error {
 			if err := write(protocol.CourierAckMessage{Cmd: protocol.CmdCourierAck, Courier: *id, Applied: m.N}); err != nil {
 				return err
 			}
+			continue
+		}
+		var ended protocol.CourierEndedEvent
+		if json.Unmarshal(got.data, &ended) == nil && ended.Event == protocol.EventCourierEnded && ended.Courier == *id {
+			fmt.Printf("%7.3fs ended: %s\n", time.Since(began).Seconds(), ended.Reason)
+			return nil
 		}
 	}
 	fmt.Printf("last n=%d\n", newest)
 	return nil
+}
+
+type received struct {
+	binary bool
+	data   []byte
+}
+
+func chatRows(args []string) error {
+	fs := flag.NewFlagSet("chat-rows", flag.ExitOnError)
+	session := fs.String("session", "", "the session whose chat rows to read (required)")
+	from := fs.Int("from", 0, "the first entry of a range")
+	to := fs.Int("to", 0, "the last entry, or where a page ends")
+	limit := fs.Int("limit", 0, "how many rows a page reads back")
+	work := fs.String("work", "", "the work row whose calls to read")
+	out := fs.String("out", "", "write the inflated page to this file")
+	timeout := fs.Duration("timeout", 60*time.Second, "end after this long")
+	fs.Parse(args)
+	if *session == "" {
+		return errors.New("--session is required")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), *timeout)
+	defer cancel()
+	conn, _, err := websocket.Dial(ctx, wsURL(), nil)
+	if err != nil {
+		return fmt.Errorf("dial %s: %w", wsURL(), err)
+	}
+	conn.SetReadLimit(64 << 20)
+	defer conn.Close(websocket.StatusNormalClosure, "")
+	if _, err := hello(ctx, conn); err != nil {
+		return err
+	}
+	request := newID("wsctl-rows")
+	msg := protocol.ChatRowsMessage{Cmd: protocol.CmdChatRows, SessionID: protocol.SessionID(*session), RequestID: &request}
+	for flagValue, field := range map[*int]**int{from: &msg.From, to: &msg.To, limit: &msg.Limit} {
+		if *flagValue > 0 {
+			*field = flagValue
+		}
+	}
+	if *work != "" {
+		msg.Work = work
+	}
+	body, err := json.Marshal(msg)
+	if err != nil {
+		return err
+	}
+	began := time.Now()
+	if err := conn.Write(ctx, websocket.MessageText, body); err != nil {
+		return err
+	}
+	for {
+		kind, data, err := conn.Read(ctx)
+		if err != nil {
+			return fmt.Errorf("read: %w", err)
+		}
+		if kind != websocket.MessageBinary {
+			var failed protocol.ChatRowsResultMessage
+			if json.Unmarshal(data, &failed) == nil && failed.Event == protocol.EventChatRowsResult && protocol.Deref(failed.RequestID) == request {
+				return fmt.Errorf("chat_rows failed: %s", failed.Error)
+			}
+			continue
+		}
+		frame, err := protocol.DecodeChatRowsFrame(data)
+		if err != nil || frame.RequestID != request {
+			continue
+		}
+		arrived := time.Since(began)
+		page, err := courier.Inflate(frame.Page)
+		if err != nil {
+			return fmt.Errorf("inflate the page: %w", err)
+		}
+		var rows struct {
+			Rows   []json.RawMessage `json:"rows"`
+			Before *int              `json:"before"`
+		}
+		_ = json.Unmarshal(page, &rows)
+		fmt.Printf("%.3fs wire=%d page=%d rows=%d before=%v\n", arrived.Seconds(), len(data), len(page), len(rows.Rows), rows.Before)
+		if *out != "" {
+			return os.WriteFile(*out, page, 0o644)
+		}
+		return nil
+	}
 }
 
 func describeTimelineLoad(raw json.RawMessage) string {

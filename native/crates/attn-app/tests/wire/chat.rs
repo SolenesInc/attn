@@ -1,23 +1,22 @@
 use std::sync::Arc;
 
 use attn_client::{Chat, Live};
-use attn_protocol::{
-    ChatRowsResultMessage, CourierEndedEvent, CourierEvent, OutpostInfo, OutpostsUpdatedMessage,
-};
-use attn_testkit::{Daemon, World, message};
+use attn_protocol::{CourierEndedEvent, OutpostInfo, OutpostsUpdatedMessage};
+use attn_testkit::{Answer, Daemon, World};
 use serde_json::{Value, json};
 
 const SESSION: &str = "sess-chat";
 const COURIER: &str = "wire-client/sess-chat";
 
-fn courier(n: i64, fresh: bool, load: Value) -> CourierEvent {
-    CourierEvent {
-        courier: COURIER.into(),
-        n,
-        fresh: fresh.then_some(true),
-        load,
-        ..CourierEvent::new()
-    }
+/// Message `n` of the chat's courier, with what it carries.
+struct Courier {
+    n: i64,
+    fresh: bool,
+    load: Value,
+}
+
+fn courier(n: i64, fresh: bool, load: Value) -> Courier {
+    Courier { n, fresh, load }
 }
 
 fn timeline(rows: Value, before: Option<i64>) -> Value {
@@ -77,9 +76,16 @@ fn open(world: &mut World) {
     world.settle();
 }
 
-fn emit(world: &mut World, messages: impl IntoIterator<Item = CourierEvent>) {
-    for message in messages {
-        world.daemon.emit(message);
+fn emit(world: &mut World, messages: impl IntoIterator<Item = Courier>) {
+    for Courier { n, fresh, load } in messages {
+        world.daemon.deliver(COURIER, n, fresh, &load);
+    }
+    world.settle();
+}
+
+fn redeliver(world: &mut World, numbers: impl IntoIterator<Item = i64>) {
+    for n in numbers {
+        world.daemon.redeliver(COURIER, n);
     }
     world.settle();
 }
@@ -239,6 +245,8 @@ fn a_message_out_of_order_is_not_applied_and_the_app_watches_again() {
     let grow =
         |n: i64, text: &str| courier(n, false, change(json!([["a", ["rows", 1, "text"], text]])));
 
+    let two = grow(2, " two");
+    world.daemon.lose(COURIER, two.n, two.fresh, &two.load);
     emit(&mut world, [grow(3, " three"), grow(4, " four")]);
 
     assert_eq!(
@@ -258,7 +266,7 @@ fn a_message_out_of_order_is_not_applied_and_the_app_watches_again() {
         "and asks once, not for each message past the gap"
     );
 
-    emit(&mut world, [grow(2, " two"), grow(3, " three")]);
+    redeliver(&mut world, [2, 3]);
 
     assert_eq!(held(&world)[1]["text"], "hello two three");
     assert_eq!(acks(&world), [1, 2, 3]);
@@ -311,13 +319,8 @@ fn a_message_it_cannot_apply_makes_it_watch_for_a_fresh_timeline() {
     );
 
     let rows = json!([user("u1", 1, "hi!")]);
-    emit(
-        &mut world,
-        [
-            courier(2, false, change(json!([]))),
-            courier(3, true, timeline(rows, None)),
-        ],
-    );
+    redeliver(&mut world, [2]);
+    emit(&mut world, [courier(3, true, timeline(rows, None))]);
     assert_eq!(ids(&world), ["u1"]);
     assert_eq!(acks(&world), [1, 3], "only the fresh timeline applies");
     assert!(world.runtime_is_at_rest());
@@ -332,13 +335,9 @@ fn right_after_its_first_timeline_the_app_reads_older_rows_until_it_holds_the_wh
         20 => json!({"rows": [user("u1", 1, "first")]}),
         _ => panic!("read to {to}"),
     };
-    world.daemon.on("chat_rows", move |request| {
-        message(ChatRowsResultMessage {
-            success: true,
-            page: Some(pages(request["to"].as_i64().unwrap())),
-            ..ChatRowsResultMessage::new()
-        })
-    });
+    world
+        .daemon
+        .answer_in_turn("chat_rows", [100, 60, 20].map(|to| Answer::Rows(pages(to))));
     let mut world = world;
     open(&mut world);
     let rows = json!([user("u4", 101, "now")]);
@@ -372,16 +371,11 @@ fn right_after_its_first_timeline_the_app_reads_older_rows_until_it_holds_the_wh
 
 #[test]
 fn a_chat_closed_while_it_read_older_rows_reads_on_when_it_opens_again() {
-    use attn_testkit::Answer;
     let world = World::start(Daemon::scripted());
-    let page = message(ChatRowsResultMessage {
-        success: true,
-        page: Some(json!({"rows": [user("u1", 1, "first")]})),
-        ..ChatRowsResultMessage::new()
-    });
+    let page = json!({"rows": [user("u1", 1, "first")]});
     world
         .daemon
-        .answer_in_turn("chat_rows", [Answer::Hold, Answer::Reply(page)]);
+        .answer_in_turn("chat_rows", [Answer::Hold, Answer::Rows(page)]);
     let mut world = world;
     open(&mut world);
     let window = || timeline(json!([user("u2", 5, "now")]), Some(4));
@@ -405,7 +399,6 @@ fn a_chat_closed_while_it_read_older_rows_reads_on_when_it_opens_again() {
 
 #[test]
 fn a_fresh_timeline_that_starts_inside_what_the_app_held_shows_it_while_reading_it_again() {
-    use attn_testkit::Answer;
     let world = World::start(Daemon::scripted());
     world.daemon.answer_in_turn("chat_rows", [Answer::Hold]);
     let mut world = world;
@@ -443,21 +436,16 @@ fn a_fresh_timeline_that_starts_inside_what_the_app_held_shows_it_while_reading_
 
 #[test]
 fn a_fresh_timeline_past_what_the_app_held_reads_the_rows_it_held_and_those_after() {
-    use attn_testkit::Answer;
     let world = World::start(Daemon::scripted());
     let running = json!({"_tag": "call", "id": "c2", "entry": 2, "kind": "shell", "name": "bash", "status": "running"});
     let done = json!({"_tag": "call", "id": "c2", "entry": 2, "kind": "shell", "name": "bash", "status": "done"});
-    let span = message(ChatRowsResultMessage {
-        success: true,
-        page: Some(json!({"rows": [
-            user("u1", 1, "hi"), done, answer("a3", 3, "ran it"),
-            user("u5", 5, "away"), answer("a5", 6, "done")
-        ]})),
-        ..ChatRowsResultMessage::new()
-    });
+    let span = json!({"rows": [
+        user("u1", 1, "hi"), done, answer("a3", 3, "ran it"),
+        user("u5", 5, "away"), answer("a5", 6, "done")
+    ]});
     world
         .daemon
-        .answer_in_turn("chat_rows", [Answer::Reply(span)]);
+        .answer_in_turn("chat_rows", [Answer::Rows(span)]);
     let mut world = world;
     open(&mut world);
     let rows = json!([user("u1", 1, "hi"), running, answer("a3", 3, "ran it")]);
@@ -521,17 +509,12 @@ fn a_thought_that_leaves_the_window_stays_before_the_answer_it_led_to() {
 
 #[test]
 fn a_window_that_moves_into_a_run_reads_again_the_calls_it_no_longer_shows() {
-    use attn_testkit::Answer;
     let world = World::start(Daemon::scripted());
     let first_calls = json!({"_tag": "work", "id": "w10", "from": 10, "to": 25});
-    let page = message(ChatRowsResultMessage {
-        success: true,
-        page: Some(json!({"rows": [first_calls], "before": 1})),
-        ..ChatRowsResultMessage::new()
-    });
+    let page = json!({"rows": [first_calls], "before": 1});
     world
         .daemon
-        .answer_in_turn("chat_rows", [Answer::Reply(page)]);
+        .answer_in_turn("chat_rows", [Answer::Rows(page)]);
     let mut world = world;
     open(&mut world);
     let run = json!({"_tag": "work", "id": "w10-40", "from": 10, "to": 40});
@@ -555,16 +538,11 @@ fn a_window_that_moves_into_a_run_reads_again_the_calls_it_no_longer_shows() {
 
 #[test]
 fn a_read_lost_with_the_connection_is_asked_again_on_the_next() {
-    use attn_testkit::Answer;
     let world = World::start(Daemon::scripted());
-    let page = message(ChatRowsResultMessage {
-        success: true,
-        page: Some(json!({"rows": [user("u1", 1, "first")]})),
-        ..ChatRowsResultMessage::new()
-    });
+    let page = json!({"rows": [user("u1", 1, "first")]});
     world
         .daemon
-        .answer_in_turn("chat_rows", [Answer::Hold, Answer::Reply(page)]);
+        .answer_in_turn("chat_rows", [Answer::Hold, Answer::Rows(page)]);
     let mut world = world;
     open(&mut world);
     emit(

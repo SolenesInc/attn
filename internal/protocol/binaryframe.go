@@ -9,6 +9,10 @@ const BinaryFrameTypePtyOutput byte = 0x01
 
 const BinaryFrameTypeKittyImage byte = 0x02
 
+const BinaryFrameTypeCourier byte = 0x03
+
+const BinaryFrameTypeChatRows byte = 0x04
+
 const binaryPtyHeaderBytes = 1 + 1 + 4
 
 func PtyOutputFrameHeaderBytes(terminalID TerminalID) int {
@@ -126,4 +130,80 @@ func DecodePtyOutputFrame(frame []byte) (terminalID TerminalID, seq uint32, data
 	seq = binary.BigEndian.Uint32(frame[2+idLen:])
 	data = frame[binaryPtyHeaderBytes+idLen:]
 	return terminalID, seq, data, nil
+}
+
+const binaryCourierHeaderBytes = 1 + 1 + 4 + 1
+
+const courierFresh byte = 1
+
+// MaxFrameID is the longest courier or request id a frame carries: its length is one byte.
+const MaxFrameID = 255
+
+// CourierFrame is one message of a courier as binary frame 0x03 carries it. Load is the next part of the courier's
+// deflate stream: a fresh message starts a new stream, and each message ends with a sync flush.
+type CourierFrame struct {
+	Courier string
+	N       int
+	Fresh   bool
+	Load    []byte
+}
+
+func EncodeCourierFrame(f CourierFrame) ([]byte, error) {
+	if len(f.Courier) == 0 || len(f.Courier) > MaxFrameID {
+		return nil, fmt.Errorf("courier id length %d out of range [1,%d]", len(f.Courier), MaxFrameID)
+	}
+	frame := make([]byte, binaryCourierHeaderBytes+len(f.Courier)+len(f.Load))
+	frame[0] = BinaryFrameTypeCourier
+	frame[1] = byte(len(f.Courier))
+	offset := 2 + copy(frame[2:], f.Courier)
+	binary.BigEndian.PutUint32(frame[offset:], uint32(f.N))
+	if f.Fresh {
+		frame[offset+4] = courierFresh
+	}
+	copy(frame[offset+5:], f.Load)
+	return frame, nil
+}
+
+func DecodeCourierFrame(frame []byte) (CourierFrame, error) {
+	if len(frame) < binaryCourierHeaderBytes+1 || frame[0] != BinaryFrameTypeCourier {
+		return CourierFrame{}, fmt.Errorf("not a courier frame: %d bytes", len(frame))
+	}
+	idLen := int(frame[1])
+	if idLen == 0 || len(frame) < binaryCourierHeaderBytes+idLen {
+		return CourierFrame{}, fmt.Errorf("courier frame too short for id length %d: %d bytes", idLen, len(frame))
+	}
+	offset := 2 + idLen
+	return CourierFrame{
+		Courier: string(frame[2:offset]),
+		N:       int(binary.BigEndian.Uint32(frame[offset:])),
+		Fresh:   frame[offset+4]&courierFresh != 0,
+		Load:    frame[offset+5:],
+	}, nil
+}
+
+// ChatRowsFrame answers a chat_rows read that succeeded, as binary frame 0x04 carries it. Page is the server's
+// timeline/rows answer deflated whole, as one stream with its final block.
+type ChatRowsFrame struct {
+	RequestID string
+	Page      []byte
+}
+
+func EncodeChatRowsFrame(f ChatRowsFrame) ([]byte, error) {
+	if len(f.RequestID) > MaxFrameID {
+		return nil, fmt.Errorf("request id length %d past %d", len(f.RequestID), MaxFrameID)
+	}
+	frame := make([]byte, 2+len(f.RequestID)+len(f.Page))
+	frame[0] = BinaryFrameTypeChatRows
+	frame[1] = byte(len(f.RequestID))
+	offset := 2 + copy(frame[2:], f.RequestID)
+	copy(frame[offset:], f.Page)
+	return frame, nil
+}
+
+func DecodeChatRowsFrame(frame []byte) (ChatRowsFrame, error) {
+	if len(frame) < 2 || frame[0] != BinaryFrameTypeChatRows || len(frame) < 2+int(frame[1]) {
+		return ChatRowsFrame{}, fmt.Errorf("not a chat rows frame: %d bytes", len(frame))
+	}
+	offset := 2 + int(frame[1])
+	return ChatRowsFrame{RequestID: string(frame[2:offset]), Page: frame[offset:]}, nil
 }

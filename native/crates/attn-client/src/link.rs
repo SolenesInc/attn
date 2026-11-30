@@ -5,21 +5,20 @@ use std::time::Duration;
 
 use attn_protocol::{
     AppPerformanceResultMessage, AsksUpdatedMessage, AttachResultMessage, AuthorsUpdatedMessage,
-    ChatRowsResultMessage, ClientHelloMessage, CommandErrorMessage, CourierEndedEvent,
-    CourierEvent, CrewUpdatedMessage, FsChangedMessage, GardenBedsUpdatedMessage,
-    GardenSeedsChangedMessage, GardenSeedsUpdatedMessage, GetScreenSnapshotResultMessage,
-    GitHubHostsUpdatedMessage, GitOperationStartedMessage, HarnessCatalogMessage, HomePathsResult,
-    HomePathsResultMessage, HomeUnreachableMessage, InitialStateMessage,
-    InstallCodexUpdateResultMessage, KittyImageResultMessage, KittyPlacementsMessage,
-    NotificationListResultMessage, NotificationsUpdatedMessage, OutpostsUpdatedMessage,
-    PROTOCOL_VERSION, PRsUpdatedMessage, PluginsUpdatedMessage, ProfileArrangementChangedMessage,
-    ProfilesChangedMessage, PtyDesyncMessage, PtyResizedMessage, QuickCaptureReadMessage,
-    QuickCaptureUnreadMessage, RateLimitedMessage, ReposUpdatedMessage, RuntimeRespawnedMessage,
-    SessionClosedMessage, SessionExitedMessage, SessionMessagesChangedMessage,
-    SessionRegisteredMessage, SessionUnregisteredMessage, SessionsUpdatedMessage,
-    SettingsUpdatedMessage, SharedCodexChangedMessage, TerminalBindingsUpdatedMessage,
-    UpdateChangedMessage, VentsUpdatedMessage, WorktreeStateChangedEvent, WorktreeSweptEvent,
-    go_values,
+    ClientHelloMessage, CommandErrorMessage, CourierEndedEvent, CrewUpdatedMessage,
+    FsChangedMessage, GardenBedsUpdatedMessage, GardenSeedsChangedMessage,
+    GardenSeedsUpdatedMessage, GetScreenSnapshotResultMessage, GitHubHostsUpdatedMessage,
+    GitOperationStartedMessage, HarnessCatalogMessage, HomePathsResult, HomePathsResultMessage,
+    HomeUnreachableMessage, InitialStateMessage, InstallCodexUpdateResultMessage,
+    KittyImageResultMessage, KittyPlacementsMessage, NotificationListResultMessage,
+    NotificationsUpdatedMessage, OutpostsUpdatedMessage, PROTOCOL_VERSION, PRsUpdatedMessage,
+    PluginsUpdatedMessage, ProfileArrangementChangedMessage, ProfilesChangedMessage,
+    PtyDesyncMessage, PtyResizedMessage, QuickCaptureReadMessage, QuickCaptureUnreadMessage,
+    RateLimitedMessage, ReposUpdatedMessage, RuntimeRespawnedMessage, SessionClosedMessage,
+    SessionExitedMessage, SessionMessagesChangedMessage, SessionRegisteredMessage,
+    SessionUnregisteredMessage, SessionsUpdatedMessage, SettingsUpdatedMessage,
+    SharedCodexChangedMessage, TerminalBindingsUpdatedMessage, UpdateChangedMessage,
+    VentsUpdatedMessage, WorktreeStateChangedEvent, WorktreeSweptEvent, go_values,
 };
 use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
@@ -29,7 +28,7 @@ use tokio::sync::{mpsc, watch};
 use tokio_tungstenite::tungstenite::Message;
 
 use crate::chat::{self, Chat};
-use crate::frame::Frame;
+use crate::frame::{ChatFrame, Frame};
 use crate::liveness::{Check, Heard, Liveness};
 use crate::presence::Presence;
 use crate::{
@@ -720,9 +719,13 @@ impl Task {
                     let refusal = match message {
                         Some(Ok(Message::Text(text))) => self.apply(text.as_str(), &mut greeted, &mut away),
                         Some(Ok(Message::Binary(bytes))) => {
-                            match Frame::decode(&bytes) {
-                                Ok(frame) => (self.config.terminals)(TerminalEvent::Frame(frame)),
-                                Err(why) => eprintln!("attn-app: dropped {why}"),
+                            match ChatFrame::decode(&bytes) {
+                                Some(Ok(frame)) => self.apply_chat_frame(frame),
+                                Some(Err(why)) => eprintln!("attn-app: dropped {why}"),
+                                None => match Frame::decode(&bytes) {
+                                    Ok(frame) => (self.config.terminals)(TerminalEvent::Frame(frame)),
+                                    Err(why) => eprintln!("attn-app: dropped {why}"),
+                                },
                             }
                             None
                         }
@@ -798,6 +801,41 @@ impl Task {
         }
     }
 
+    fn apply_chat_frame(&self, frame: ChatFrame) {
+        match frame {
+            ChatFrame::Courier {
+                courier,
+                n,
+                fresh,
+                deflated,
+            } => {
+                let commands = self.store.change_chats(|chats| {
+                    let Some(chat) = chats.values_mut().find(|chat| chat.courier_id() == courier)
+                    else {
+                        return (false, Vec::new());
+                    };
+                    (true, Arc::make_mut(chat).deliver(n, fresh, &deflated))
+                });
+                self.shared.send_chats(commands);
+            }
+            ChatFrame::Rows { request, deflated } => {
+                if request.starts_with(chat::READ_PREFIX) {
+                    self.read_chat(&request, Some(&deflated));
+                }
+            }
+        }
+    }
+
+    fn read_chat(&self, request: &str, deflated: Option<&[u8]>) {
+        let commands = self.store.change_chats(|chats| {
+            let Some(chat) = chats.values_mut().find(|chat| chat.asked(request)) else {
+                return (false, Vec::new());
+            };
+            (true, Arc::make_mut(chat).read(request, deflated))
+        });
+        self.shared.send_chats(commands);
+    }
+
     fn apply(&self, text: &str, greeted: &mut bool, away: &mut bool) -> Option<Refusal> {
         let Ok(header) = serde_json::from_str::<Header>(text) else {
             eprintln!("attn-app: dropped a daemon message that is not a JSON object");
@@ -826,14 +864,7 @@ impl Task {
                 .as_deref()
                 .filter(|id| id.starts_with(chat::READ_PREFIX))
         {
-            let result: ChatRowsResultMessage = parse(&header.event, text)?;
-            let commands = self.store.change_chats(|chats| {
-                let Some(chat) = chats.values_mut().find(|chat| chat.asked(request)) else {
-                    return (false, Vec::new());
-                };
-                (true, Arc::make_mut(chat).read(request, result))
-            });
-            self.shared.send_chats(commands);
+            self.read_chat(request, None);
             return None;
         }
         if (request_id.is_some() || header.event == "command_error")
@@ -876,24 +907,6 @@ impl Task {
                     });
                     self.shared.send_chats(commands);
                 }
-                None
-            }
-            "courier" => {
-                let message: CourierEvent = parse(&header.event, text)?;
-                let commands = self.store.change_chats(|chats| {
-                    let Some(chat) = chats
-                        .values_mut()
-                        .find(|chat| chat.courier_id() == message.courier)
-                    else {
-                        return (false, Vec::new());
-                    };
-                    let fresh = message.fresh.unwrap_or(false);
-                    (
-                        true,
-                        Arc::make_mut(chat).deliver(message.n, fresh, message.load),
-                    )
-                });
-                self.shared.send_chats(commands);
                 None
             }
             "courier_ended" => {

@@ -1,9 +1,6 @@
 use std::sync::Arc;
 
-use attn_protocol::{
-    ChatRowsMessage, ChatRowsResultMessage, ChatWatchMessage, CourierAckMessage,
-    CourierCloseMessage,
-};
+use attn_protocol::{ChatRowsMessage, ChatWatchMessage, CourierAckMessage, CourierCloseMessage};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -304,15 +301,21 @@ impl Chat {
         out
     }
 
-    /// Message `n` of the chat's courier.
-    pub(crate) fn deliver(&mut self, n: i64, fresh: bool, load: Value) -> Vec<Command> {
+    /// Message `n` of the chat's courier, as the next part of its deflate stream.
+    pub(crate) fn deliver(&mut self, n: i64, fresh: bool, deflated: &[u8]) -> Vec<Command> {
         if self.live != Live::Watching {
             return Vec::new();
         }
         match self.courier.arrive(n, fresh) {
             Arrival::Skip => Vec::new(),
             Arrival::AskAgain => vec![self.watch()],
-            Arrival::Apply => match self.apply(load) {
+            Arrival::Apply => match self
+                .courier
+                .inflate(deflated, fresh)
+                .and_then(|load| serde_json::from_slice(&load).ok())
+                .ok_or(Unapplied)
+                .and_then(|load| self.apply(load))
+            {
                 Ok(()) => {
                     let mut out = vec![Command::Ack(self.courier.applied(n))];
                     out.extend(self.read_next());
@@ -332,13 +335,18 @@ impl Chat {
             .is_some_and(|asked| asked.request == request)
     }
 
-    /// The answer to the read named `request`. A read that failed is asked again with the next
-    /// message applied or on the next connection.
-    pub(crate) fn read(&mut self, request: &str, result: ChatRowsResultMessage) -> Vec<Command> {
+    /// The answer to the read named `request`: the page deflated whole, or `None` for a read
+    /// that failed, which is asked again with the next message applied or on the next
+    /// connection.
+    pub(crate) fn read(&mut self, request: &str, deflated: Option<&[u8]>) -> Vec<Command> {
         let Some(asked) = self.asked.take_if(|asked| asked.request == request) else {
             return Vec::new();
         };
-        let Some(page) = result.page.filter(|_| result.success).and_then(Page::parse) else {
+        let Some(page) = deflated
+            .and_then(|page| miniz_oxide::inflate::decompress_to_vec(page).ok())
+            .and_then(|page| serde_json::from_slice(&page).ok())
+            .and_then(Page::parse)
+        else {
             return Vec::new();
         };
         let behind = &mut self.behind;
