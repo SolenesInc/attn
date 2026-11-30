@@ -719,7 +719,7 @@ func TestSharedHost_InterruptedProbeLeavesNoTerminalBehind(t *testing.T) {
 	if err := syscall.Mkfifo(started, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	stalled := wrapHost(t, root, "stalled-probe-host", binary, "echo started > '"+started+"'; exec sleep 30")
+	stalled := wrapHost(t, root, "stalled-probe-host", binary, "IFS= read -r line; echo started > '"+started+"'; exec sleep 30")
 	var rejections int
 	backend, err := NewSharedHost(WorkerBackendConfig{
 		DataRoot: root, DaemonInstanceID: "d-stalled", BinaryPath: stalled,
