@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.13.0",
+  "base": "fc7cee494f3ec13ad2c30d3699c20113486a6a68",
+  "head": "b987971c709ae5a3069ad80783156c6a24000e7c",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 337.378,
+    "ranOn": "66de1bf170ea7df96d5ba83849a70b3e67774a89"
+  },
+  "noMediaReason": "No pixels change: the link's liveness shows only as reconnects and one stderr line",
+  "recordings": []
+}
