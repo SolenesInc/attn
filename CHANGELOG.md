@@ -33,7 +33,16 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
   later.
 - **You can see and end every wait.** The phone's queue gains a Waiting
   section with **Wake now** and **Cancel**, with the waits that ended in the
-  last day below it. With Views on, Home's Sessions view has the same section.
+  last day below it. Tap a wait to open its seed, which shows the wait's
+  status and the same controls, and says what to do on the computer when the
+  wait can't resume. With Views on, Home's Sessions view has the same
+  section.
+- **Right-click a link to copy it or open it in your browser.** In an ask, a
+  document, a seed's body or notes, a crew letter or a review, right-clicking
+  a link offers **Open link**, **Open in default browser** for a web link, and
+  **Copy link**. Copy link on a file a seed names copies that file's full
+  path, the same file Open link finds. A left click opens the link as before,
+  so an ask's web link still opens in the Asks panel's page.
 - **Sigma sessions open as a chat.** Sigma no longer has a terminal
   interface, so a Sigma session now shows in a chat tile drawn by attn. The
   tile shows your messages, answers as they stream, reasoning, and tool calls
@@ -121,10 +130,13 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
   notification tap opens the ask or session it names, and asks render
   diagrams. On both phones the app follows the system's dark mode, and on
   Android the status bar icons stay readable over light and dark pages.
-- **Swipe from the left edge to go back on the iPhone.** On a session, an
-  ask, a seed or a full-screen image, a swipe from the left edge does what
-  the ‹ button does. The page follows your finger, and it springs back if
-  you let go before halfway.
+- **Swipe back on the iPhone with the previous screen in view.** On a
+  session, an ask, a seed or a full-screen image, a swipe from the left edge
+  does what the ‹ button does. The page follows your finger with the screen
+  you came from underneath, and it springs back if you let go before halfway.
+  The screens you leave stay as they were: going back finds the Garden at the
+  same rows, and a plot keeps the move you were drafting. On Android, Back
+  goes back the same way, and on a tab's first screen it leaves the app.
 
 ### Changed
 - **Self-update is no longer experimental, and it has no switch.** Every
@@ -237,6 +249,12 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
   move or a start on a large database, the app's connection alert no longer
   flashes on and off. A link that dies without closing is noticed within
   seconds instead of up to 40.
+- **The app built from source stays open on Windows under WSLg.** On WSLg's
+  Wayland desktop, the app quit about 2 seconds after opening because its
+  window decorations crashed WSLg's compositor. It now stays up. If the app
+  loses its display server, the error now says so instead of "Exit Failure:
+  1". On Linux, `make install` also warns when libxkbcommon-x11 is missing,
+  because without it the app opens no window over X11.
 - **The queue bar's text no longer overlaps when the sidebar is hidden.** The
   waiting pill's count and crumbs stay inside the pill.
 - **The Asks list's section headers keep their first letter.** They no longer
@@ -251,6 +269,10 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
   Garden could freeze for half a second with no feedback. The tab now draws
   only the rows on screen, and on a 600-seed garden it opens in about 12 ms
   instead of 445 ms.
+- **The phone's tab bar reaches the bottom edge of the screen.** On an
+  iPhone with a home indicator, and on Android, the tab bar sat a strip above
+  the bottom edge, with the page colour showing beneath it. Its background
+  now runs to the edge, and its labels stay clear of the home indicator.
 - **Forget on the phone stops that home's notifications.** Forget now revokes
   the pairing on the home and clears that pairing's composer drafts. If the
   home can't be reached, the phone says that notifications will keep coming.
@@ -259,7 +281,8 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
   stale warning behind.
 - **Several smaller fixes in the phone app.** A session whose launch failed
   shows its error and disables Send instead of reading "launching". Copy
-  under an ask's command now says whether it worked.
+  under an ask's command now says whether it worked. The keyboard closes when
+  you move to another screen.
 
 ### Removed
 - **`attn seed standby` and `attn seed remind` are gone.** `attn seed wait`
@@ -270,6 +293,8 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
   don't carry over.
 
 <!-- changelog-commits: 9cc02060889ca1d19a5912a0c5adbeccfb333845..bfb224469d403775f16bec08212d7095ab8214c0 -->
+
+<!-- changelog-commits: bfb224469d403775f16bec08212d7095ab8214c0..31c226d41f98bb3f1733e0082166a6acf6e3aa2d -->
 
 ---
 
