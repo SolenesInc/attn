@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "0eeb7c0102bab5c3e403c257e623be066cf5fd79",
+  "head": "c1572b60febe68a0a0a8fce7a3821f42145ec738",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 197.78,
+    "ranOn": "c1572b60febe68a0a0a8fce7a3821f42145ec738"
+  },
+  "fixesBugs": [
+    "8550bf4"
+  ],
+  "noMediaReason": "Clipboard contents only; proven by the wire test, and the right-click menu cannot be driven by the automation bridge",
+  "recordings": []
+}

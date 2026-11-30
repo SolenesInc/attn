@@ -1,0 +1,1 @@
+Copy link on a bare file name in a seed's body or notes, such as `report.pdf`, now copies the path the seed's file has on this machine, the same file Open link opens, instead of the bare name. It also copies a file Open link refuses. Fixes the P1 found reviewing 0eeb7c010.
