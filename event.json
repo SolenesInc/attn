@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "TestHomeMoveKeepsTerminalsAndMovesBack reads the old home's move status before the old home records it done",
+  "at": "2026-11-30T07:59:03.341Z",
+  "severity": "p2",
+  "source": "agent",
+  "location": {
+    "path": "cmd/attnd/home_move_stack_test.go",
+    "line": 278
+  },
+  "culprit": "2113370ce24975ca7209ee34edc6b3db99c96614"
+}
