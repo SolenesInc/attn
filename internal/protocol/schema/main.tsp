@@ -10104,6 +10104,44 @@ model ModelCallReportMessage {
   call: ModelCall;
 }
 
+// Which check of the attention supervisor sent a notice.
+enum SupervisorNoticeKind { wait_check, finished_check, delegate_check }
+
+// The verdict that sent a supervisor notice.
+model SupervisorNotice {
+  kind: SupervisorNoticeKind;
+  checkpoint: string;
+  // The verdict's time, as its attention_verdict record has it.
+  verdict_at: string;
+  // The agent the verdict was about: the one the notice went to, or the
+  // delegate for a dispatcher's notice.
+  about: SessionID;
+}
+
+// A run a supervisor notice started, as the home keeps it.
+model NoticeRun {
+  ended_at: string;
+  session_id: SessionID;
+  notice: SupervisorNotice;
+  duration_ms: safeint;
+  // Absent when the run's usage is not known.
+  tokens_in?: safeint;
+  tokens_out?: safeint;
+  // Absent when the run's usage is not known or attn cannot price its model.
+  usd?: float64;
+}
+
+// An outpost tells the home about a run a supervisor notice started there.
+// id names the report: the home keeps a run once however often its report
+// arrives.
+@extension("x-on", #{ home: true })
+model NoticeRunReportMessage {
+  cmd: "notice_run_report";
+  id: string;
+  profile_id: string;
+  run: NoticeRun;
+}
+
 model SenderSession {
   id: SessionID;
   label: string;
@@ -10439,6 +10477,9 @@ model InboxRingRecord {
   captures?: string[];
   authorized_seeds?: string[];
   turn?: PeerTurn;
+  // The supervisor notice the ring delivers, when every item it delivers is
+  // one; the newest when there are several. The run the ring starts links to it.
+  notice?: SupervisorNotice;
 }
 
 enum InboxRingOutcome { Placed: "placed", Returned: "returned" }

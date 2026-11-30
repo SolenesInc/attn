@@ -9,17 +9,19 @@ import (
 type function func(name string, arguments []compiled) compiled
 
 var functions = map[string]function{
-	"length":              length,
-	"startsWith":          startsWith,
-	"concat":              concat,
-	"extract":             extract,
-	"if":                  choose,
-	"toNullable":          toNullable,
-	"dateDiff":            dateDiff,
-	"now64":               now64,
-	"toYYYYMM":            toYYYYMM,
-	"JSONExtract":         jsonExtract,
-	"JSONExtractArrayRaw": jsonExtractArrayRaw,
+	"length":     length,
+	"startsWith": startsWith,
+	"concat":     concat,
+	"extract":    extract,
+	"if":         choose,
+	"toNullable": toNullable,
+	"dateDiff":   dateDiff,
+	"now64":      now64,
+	"toYYYYMM":   toYYYYMM,
+
+	"parseDateTime64BestEffortOrNull": parseDateTime64BestEffortOrNull,
+	"JSONExtract":                     jsonExtract,
+	"JSONExtractArrayRaw":             jsonExtractArrayRaw,
 	"JSONExtractString": jsonExtractAs(dataType{kind: kindString}, func(value jsonValue) any {
 		return value.asString()
 	}),
@@ -160,6 +162,21 @@ func floorSeconds(milliseconds int64) int64 {
 func now64(name string, arguments []compiled) compiled {
 	expectArguments(name, arguments)
 	return compiled{typ: dataType{kind: kindDateTime64}, eval: func([]any) any { return time.Now().UnixMilli() }}
+}
+
+func parseDateTime64BestEffortOrNull(name string, arguments []compiled) compiled {
+	expectArguments(name, arguments, kindString, kindUInt64, kindString)
+	if precision, zone := arguments[1], constantString(name, arguments[2]); !precision.constant || precision.eval(nil) != uint64(3) || zone != "UTC" {
+		panic(unimplemented("%s at a precision other than 3 or a time zone other than UTC", name))
+	}
+	parse := strict(dataType{kind: kindDateTime64}, arguments[:1], func(values []any) any {
+		if parsed, ok := parseDateTime(values[0].(string), true); ok {
+			return parsed
+		}
+		return nil
+	})
+	parse.typ.nullable = true
+	return parse
 }
 
 func toYYYYMM(name string, arguments []compiled) compiled {

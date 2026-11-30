@@ -54,6 +54,7 @@ const (
 	ClaudeModReturnWaits           = "claude-mod-return-waits"
 	ClaudeModEnqueuing             = "claude-mod-enqueuing"
 	ModelCallReportKept            = "model-call-report-kept"
+	NoticeRunReportKept            = "notice-run-report-kept"
 	RingPlacementAnswering         = "ring-placement-answering"
 	InboxRingRecorded              = "inbox-ring-recorded"
 	InboxRingSettled               = "inbox-ring-settled"

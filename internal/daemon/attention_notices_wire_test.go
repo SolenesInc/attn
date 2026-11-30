@@ -67,8 +67,8 @@ func waitingOnADeploy(t *testing.T, w *world, supervisor bool, elapsedAnswer str
 
 func (a *waitingAgent) stopsWaiting(text string) {
 	a.t.Helper()
-	a.claude.cli = a.w.Client()
 	synctest.Wait()
+	a.claude.cli = a.w.Client()
 	a.claude.transcript.Answer(text + " <!-- attn:state=idle -->")
 	if err := a.claude.cli.SendStop(protocol.TerminalID(a.claude.self), a.claude.transcript.Path, client.StopFacts{BackgroundTasks: []protocol.BackgroundTask{a.deploy}}); err != nil {
 		a.t.Fatal(err)

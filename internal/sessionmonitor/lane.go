@@ -154,13 +154,26 @@ type Attempt struct {
 type runState struct {
 	ref          runRef
 	credited     bool
-	notification Maintenance
+	notification notification
 	launch       bool
 	prompted     bool
 }
 
+type notification struct {
+	source Maintenance
+	notice *protocol.SupervisorNotice
+}
+
+func (delivery Delivery) notification() notification {
+	took := notification{source: delivery.origin.source}
+	if delivery.Ring != nil {
+		took.notice = delivery.Ring.Notice
+	}
+	return took
+}
+
 func (r *runState) startedByNotification() bool {
-	return r.notification != "" && !r.credited
+	return r.notification.source != "" && !r.credited
 }
 
 type lane struct {
@@ -173,7 +186,7 @@ type lane struct {
 	placementEnded           *sync.Cond
 	placed                   map[string]Attempt
 	creditNextRun            bool
-	notifyNextRun            Maintenance
+	notifyNextRun            notification
 	launchNextRun            bool
 	stoppedAfterNotification bool
 	epoch                    uint64
@@ -374,7 +387,7 @@ func (m *Monitor) place(ctx context.Context, delivery Delivery) (Attempt, runRef
 	credited := l.tookLocked(delivery, epochAtPlacing)
 	if !steering && !attempt.steered {
 		if delivery.origin.kind == originMaintenance {
-			l.notificationTookLocked(delivery.origin.source, epochAtPlacing)
+			l.notificationTookLocked(delivery.notification(), epochAtPlacing)
 		}
 		if l.epoch != epochAtPlacing {
 			m.runStartedDuringPlacementLocked()
@@ -391,12 +404,12 @@ func (m *Monitor) deliveryTargetMatchesLocked(delivery Delivery) bool {
 	return delivery.ExpectedDriverRun == "" || (m.runRecord.ID == delivery.ExpectedDriverRun && (delivery.ExpectedConversation == "" || native == delivery.ExpectedConversation))
 }
 
-func (l *lane) notificationTookLocked(source Maintenance, epochAtPlacing uint64) {
+func (l *lane) notificationTookLocked(took notification, epochAtPlacing uint64) {
 	switch {
 	case l.epoch == epochAtPlacing:
-		l.notifyNextRun = source
+		l.notifyNextRun = took
 	case l.run != nil:
-		l.run.notification = source
+		l.run.notification = took
 	}
 }
 
@@ -530,7 +543,7 @@ func (l *lane) ensureRunLocked() *runState {
 	}
 	l.epoch++
 	l.run = &runState{ref: runRef{epoch: l.epoch}, credited: l.claimNextLocked(), notification: l.notifyNextRun, launch: l.launchNextRun}
-	l.notifyNextRun, l.launchNextRun = "", false
+	l.notifyNextRun, l.launchNextRun = notification{}, false
 	l.stoppedAfterNotification = false
 	return l.run
 }

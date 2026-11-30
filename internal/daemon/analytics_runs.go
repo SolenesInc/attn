@@ -9,11 +9,15 @@ import (
 
 func (h monitorHost) RunEnded(m *sessionmonitor.Monitor, run sessionmonitor.Run) {
 	d := h.daemon
+	session := m.Session()
+	props := d.runProps(session, run)
+	if run.Notice != nil {
+		d.keepNoticeRun(session, run, props)
+	}
 	if !d.analyticsCapturedSince(run.StartedAt) {
 		return
 	}
-	session := m.Session()
-	if err := d.appendAnalyticsAt(analytics.StreamRun, "run", string(session), run.EndedAt, d.runProps(session, run)); err != nil {
+	if err := d.appendAnalyticsAt(analytics.StreamRun, "run", string(session), run.EndedAt, props); err != nil {
 		d.logf("analytics: %v", err)
 	}
 }
@@ -26,19 +30,23 @@ type runTokens struct {
 }
 
 type runProps struct {
-	StartedBy     sessionmonitor.RunStart      `json:"started_by"`
-	DurationMs    int64                        `json:"duration_ms"`
-	Ended         protocol.SessionState        `json:"ended"`
-	OpenedTurn    bool                         `json:"opened_turn"`
-	QuietStop     bool                         `json:"quiet_stop"`
-	TurnRequested bool                         `json:"turn_requested"`
-	TurnAfterStop sessionmonitor.TurnAfterStop `json:"turn_after_stop"`
-	UserInputMs   *int64                       `json:"user_input_ms,omitempty"`
-	Approvals     int                          `json:"approvals"`
-	Usage         sessionmonitor.RunUsage      `json:"usage"`
-	Tokens        *runTokens                   `json:"tokens,omitempty"`
-	USD           *float64                     `json:"usd,omitempty"`
-	Session       *analytics.SessionTraits     `json:"session,omitempty"`
+	StartedBy        sessionmonitor.RunStart       `json:"started_by"`
+	NoticeKind       protocol.SupervisorNoticeKind `json:"notice_kind,omitempty"`
+	NoticeCheckpoint string                        `json:"notice_checkpoint,omitempty"`
+	NoticeVerdictAt  string                        `json:"notice_verdict_at,omitempty"`
+	NoticeAbout      protocol.SessionID            `json:"notice_about,omitempty"`
+	DurationMs       int64                         `json:"duration_ms"`
+	Ended            protocol.SessionState         `json:"ended"`
+	OpenedTurn       bool                          `json:"opened_turn"`
+	QuietStop        bool                          `json:"quiet_stop"`
+	TurnRequested    bool                          `json:"turn_requested"`
+	TurnAfterStop    sessionmonitor.TurnAfterStop  `json:"turn_after_stop"`
+	UserInputMs      *int64                        `json:"user_input_ms,omitempty"`
+	Approvals        int                           `json:"approvals"`
+	Usage            sessionmonitor.RunUsage       `json:"usage"`
+	Tokens           *runTokens                    `json:"tokens,omitempty"`
+	USD              *float64                      `json:"usd,omitempty"`
+	Session          *analytics.SessionTraits      `json:"session,omitempty"`
 }
 
 func (d *Daemon) runProps(session protocol.SessionID, run sessionmonitor.Run) runProps {
@@ -52,6 +60,9 @@ func (d *Daemon) runProps(session protocol.SessionID, run sessionmonitor.Run) ru
 		TurnAfterStop: run.TurnAfterStop,
 		Approvals:     run.Approvals,
 		Usage:         run.Usage,
+	}
+	if notice := run.Notice; notice != nil {
+		props.NoticeKind, props.NoticeCheckpoint, props.NoticeVerdictAt, props.NoticeAbout = notice.Kind, notice.Checkpoint, notice.VerdictAt, notice.About
 	}
 	if !run.UserInputAt.IsZero() {
 		props.UserInputMs = protocol.Ptr(run.UserInputAt.Sub(run.StartedAt).Milliseconds())

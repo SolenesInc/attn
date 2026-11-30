@@ -133,6 +133,7 @@ var Placements = map[string][]Placement{
 	"notebook_folders":               {Placement{LocatorHere, ""}},
 	"notebook_sync_report":           {Placement{LocatorHome, ""}},
 	"notebook_sync_verdict":          {Placement{LocatorHere, ""}},
+	"notice_run_report":              {Placement{LocatorHome, ""}},
 	"open_markdown":                  {Placement{LocatorHome, ""}},
 	"open_seed":                      {Placement{LocatorHome, ""}},
 	"open_sent_files":                {Placement{LocatorTerminal, "terminal_id"}, Placement{LocatorHome, ""}},
@@ -1562,6 +1563,18 @@ func (m NotebookSyncVerdictMessage) Placement() Placement {
 }
 
 func (m NotebookSyncVerdictMessage) Locate() string {
+	return ""
+}
+
+func (NoticeRunReportMessage) CommandName() string {
+	return "notice_run_report"
+}
+
+func (m NoticeRunReportMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m NoticeRunReportMessage) Locate() string {
 	return ""
 }
 

@@ -450,10 +450,22 @@ func TestEachRecordKindReadsBackAsTypedColumnsThroughItsView(t *testing.T) {
 			`{"task":"classifier","harness":"codex","model":"gpt-6-luna","tokens_in":1200,"tokens_out":30,"usd":0.0002,"usd_source":"priced","outcome":"answered","took_ms":2100}`),
 		record(analytics.StreamRun, 7, "model_call", "", "2026-11-10 10:31:00",
 			`{"task":"paired-sender","harness":"claude","model":"claude-haiku-4-5","tokens_in":0,"tokens_out":0,"usd_source":"unpriced","outcome":"limit","took_ms":20000,"model_ms":1500,"sender":"h:111111111111","purpose":"h:222222222222"}`),
+		{Stream: analytics.StreamRun, Seq: 8, Name: "attention_verdict", Subject: "h:aaaaaaaaaaaa", At: at("2026-11-10 10:35:00").Add(123456789),
+			Props: json.RawMessage(`{"checkpoint":"elapsed_20m","verdict":"open","decider":"headless/haiku","label":"stuck wait","latency_ms":3000,"follow_up":"nothing","tokens_in":800,"tokens_out":30,"usd":0.01,"usd_source":"reported"}`)},
+		record(analytics.StreamRun, 9, "run", "h:aaaaaaaaaaaa", "2026-11-10 10:40:00",
+			`{"started_by":"supervisor","notice_kind":"wait_check","notice_checkpoint":"elapsed_20m","notice_verdict_at":"2026-11-10T10:35:00.123456789Z","notice_about":"h:aaaaaaaaaaaa","duration_ms":60000,"ended":"idle","opened_turn":false,"quiet_stop":false,"turn_requested":false,"turn_after_stop":"none","approvals":0,"usage":"known","tokens":{"input":5,"output":90,"cache_read":2000,"cache_write":10},"usd":0.12,"session":{"harness":"claude","model":"claude-opus-5-5","model_requested":"opus","launch":"delegation"}}`),
+		record(analytics.StreamRun, 10, "run", "h:bbbbbbbbbbbb", "2026-11-10 10:22:00",
+			`{"started_by":"supervisor","notice_kind":"delegate_check","notice_checkpoint":"stop","notice_verdict_at":"2026-11-10T10:15:00Z","notice_about":"h:aaaaaaaaaaaa","duration_ms":20000,"ended":"idle","opened_turn":false,"quiet_stop":false,"turn_requested":false,"turn_after_stop":"none","approvals":0,"usage":"known","tokens":{"input":3,"output":40,"cache_read":900,"cache_write":0},"usd":0.05,"session":{"harness":"codex","model":"gpt-6-luna","launch":"user"}}`),
+		record(analytics.StreamRun, 11, "run", "h:aaaaaaaaaaaa", "2026-11-10 11:30:00",
+			`{"started_by":"user","duration_ms":90000,"ended":"waiting_input","opened_turn":true,"quiet_stop":false,"turn_requested":false,"turn_after_stop":"owed","user_input_ms":0,"approvals":0,"usage":"known","tokens":{"input":20,"output":300,"cache_read":4000,"cache_write":50},"usd":0.4,"session":{"harness":"claude","model":"claude-opus-5-5","model_requested":"opus","launch":"delegation"}}`),
+		record(analytics.StreamRun, 12, "attention_verdict", "h:aaaaaaaaaaaa", "2026-11-10 11:45:00",
+			`{"checkpoint":"elapsed_60m","verdict":"open","decider":"rule:notice_unanswered","label":"stuck wait","latency_ms":0,"follow_up":"typed"}`),
 		record(analytics.StreamCLI, 1, "seed show", "", "2026-11-01 23:59:59", `{"ok":true,"exit_code":0,"caller":"human"}`),
 		record(analytics.StreamCLI, 2, "seed harvest", "h:aaaaaaaaaaaa", "2026-11-10 10:01:00",
 			`{"ok":false,"exit_code":1,"error_kind":"refused","refusal":"not_tender","caller":"agent","harness":"claude"}`),
 		record(analytics.StreamCLI, 3, "_hook-state", "h:aaaaaaaaaaaa", "2026-11-10 10:02:00", `{"ok":true,"exit_code":0,"caller":"agent","harness":"claude"}`),
+		record(analytics.StreamCLI, 4, "_hook-tool-use", "h:aaaaaaaaaaaa", "2026-11-10 10:39:20", `{"ok":true,"exit_code":0,"caller":"agent","harness":"claude"}`),
+		record(analytics.StreamCLI, 5, "seed wait", "h:aaaaaaaaaaaa", "2026-11-10 10:39:30", `{"ok":true,"exit_code":0,"caller":"agent","harness":"claude"}`),
 		record(analytics.StreamSample, 1, "daemon_start", "h:cccccccccccc", "2026-11-10 08:00:00", `{"previous_end":"stopped","stop_reason":"source_fingerprint_mismatch","previous_run":"h:dddddddddddd"}`),
 		record(analytics.StreamSample, 2, "process", "h:cccccccccccc", "2026-11-10 09:00:00",
 			`{"goroutines":80,"workload":{"sessions":9,"agents":7,"terminals":9,"panes_drawn":4,"desktops":3,"seeds":812},"processes":[{"role":"daemon","count":1,"resident_bytes":90000000,"footprint_bytes":70000000},{"role":"webkit_content","count":2,"resident_bytes":614000000,"footprint_bytes":1137000000,"split":{"webkit_malloc_bytes":602000000,"owned_graphics_bytes":398000000,"gigacage_bytes":41000000}},{"role":"app","shell":"native","count":1,"resident_bytes":50000000,"footprint_bytes":40000000,"performance":{"period_ms":1200000,"cpu_ms":1840,"frames_drawn":3100,"frames_unchanged":12,"frames_skipped":40,"frame_ms":{"p50":1.21,"p95":3.4,"p99":7.9,"max":31.5}}}]}`),
@@ -469,9 +481,12 @@ func TestEachRecordKindReadsBackAsTypedColumnsThroughItsView(t *testing.T) {
 
 	for _, view := range []struct{ query, want string }{
 		{
-			"SELECT session, started_by, duration_ms, ended, opened_turn, quiet_stop, turn_requested, turn_after_stop, user_input_ms, approvals, usage, tokens_input, tokens_output, tokens_cache_read, tokens_cache_write, usd, harness, model, model_requested, launch, build_commit FROM runs ORDER BY at",
-			"h:aaaaaaaaaaaa\tring\t61000\twaiting_input\tfalse\ttrue\tfalse\tnone\t\\N\t0\tknown\t10\t200\t3000\t40\t0.25\tclaude\tclaude-opus-5-5\topus\tdelegation\t" + build.Commit + "\n" +
-				"h:bbbbbbbbbbbb\tuser\t5000\twaiting_input\ttrue\tfalse\tfalse\towed\t1200\t2\tunavailable\t\\N\t\\N\t\\N\t\\N\t\\N\tcodex\t\t\tuser\t" + build.Commit,
+			"SELECT session, started_by, notice_kind, notice_checkpoint, notice_verdict_at, notice_about, duration_ms, ended, opened_turn, quiet_stop, turn_requested, turn_after_stop, user_input_ms, approvals, usage, tokens_input, tokens_output, tokens_cache_read, tokens_cache_write, usd, harness, model, model_requested, launch, build_commit FROM runs ORDER BY at",
+			"h:aaaaaaaaaaaa\tring\t\t\t\\N\t\t61000\twaiting_input\tfalse\ttrue\tfalse\tnone\t\\N\t0\tknown\t10\t200\t3000\t40\t0.25\tclaude\tclaude-opus-5-5\topus\tdelegation\t" + build.Commit + "\n" +
+				"h:bbbbbbbbbbbb\tsupervisor\tdelegate_check\tstop\t2026-11-10 10:15:00.000\th:aaaaaaaaaaaa\t20000\tidle\tfalse\tfalse\tfalse\tnone\t\\N\t0\tknown\t3\t40\t900\t0\t0.05\tcodex\tgpt-6-luna\t\tuser\t" + build.Commit + "\n" +
+				"h:aaaaaaaaaaaa\tsupervisor\twait_check\telapsed_20m\t2026-11-10 10:35:00.123\th:aaaaaaaaaaaa\t60000\tidle\tfalse\tfalse\tfalse\tnone\t\\N\t0\tknown\t5\t90\t2000\t10\t0.12\tclaude\tclaude-opus-5-5\topus\tdelegation\t" + build.Commit + "\n" +
+				"h:bbbbbbbbbbbb\tuser\t\t\t\\N\t\t5000\twaiting_input\ttrue\tfalse\tfalse\towed\t1200\t2\tunavailable\t\\N\t\\N\t\\N\t\\N\t\\N\tcodex\t\t\tuser\t" + build.Commit + "\n" +
+				"h:aaaaaaaaaaaa\tuser\t\t\t\\N\t\t90000\twaiting_input\ttrue\tfalse\tfalse\towed\t0\t0\tknown\t20\t300\t4000\t50\t0.4\tclaude\tclaude-opus-5-5\topus\tdelegation\t" + build.Commit,
 		},
 		{
 			"SELECT session, verdict, failure, turn_after_stop, turn_requested, started_by, harness, launch FROM quiet_stops",
@@ -480,7 +495,9 @@ func TestEachRecordKindReadsBackAsTypedColumnsThroughItsView(t *testing.T) {
 		{
 			"SELECT session, checkpoint, verdict, decider, label, failure, fallback, latency_ms, follow_up, tokens_in, tokens_out, usd, usd_source FROM attention_verdicts ORDER BY at",
 			"h:aaaaaaaaaaaa\tstop\topen\theadless/haiku\tunread report\t\tunavailable\t5400\ttyped\t900\t40\t0.0123\treported\n" +
-				"h:bbbbbbbbbbbb\tstop\tquiet\trule:quiet\t\t\t\t0\tnothing\t\\N\t\\N\t\\N",
+				"h:bbbbbbbbbbbb\tstop\tquiet\trule:quiet\t\t\t\t0\tnothing\t\\N\t\\N\t\\N\t\n" +
+				"h:aaaaaaaaaaaa\telapsed_20m\topen\theadless/haiku\tstuck wait\t\t\t3000\tnothing\t800\t30\t0.01\treported\n" +
+				"h:aaaaaaaaaaaa\telapsed_60m\topen\trule:notice_unanswered\tstuck wait\t\t\t0\ttyped\t\\N\t\\N\t\\N",
 		},
 		{
 			"SELECT session, task, harness, model, tokens_in, tokens_out, usd, usd_source, outcome, took_ms, model_ms, sender, purpose FROM model_calls ORDER BY at",
@@ -490,7 +507,9 @@ func TestEachRecordKindReadsBackAsTypedColumnsThroughItsView(t *testing.T) {
 		{
 			"SELECT session, command, error_kind, refusal, caller, harness, ok, exit_code FROM cli_commands ORDER BY at",
 			"h:aaaaaaaaaaaa\tseed harvest\trefused\tnot_tender\tagent\tclaude\tfalse\t1\n" +
-				"h:aaaaaaaaaaaa\t_hook-state\t\t\tagent\tclaude\ttrue\t0",
+				"h:aaaaaaaaaaaa\t_hook-state\t\t\tagent\tclaude\ttrue\t0\n" +
+				"h:aaaaaaaaaaaa\t_hook-tool-use\t\t\tagent\tclaude\ttrue\t0\n" +
+				"h:aaaaaaaaaaaa\tseed wait\t\t\tagent\tclaude\ttrue\t0",
 		},
 		{
 			"SELECT daemon_run, outpost, daemon_uptime_s, role, shell, count, resident_bytes, footprint_bytes, webkit_malloc_bytes, owned_graphics_bytes, gigacage_bytes, period_ms, cpu_ms, frames_drawn, frames_unchanged, frames_skipped, frame_ms_p50, frame_ms_p95, frame_ms_p99, frame_ms_max, sessions, agents, terminals, panes_drawn, desktops, seeds FROM process_samples ORDER BY at, role",

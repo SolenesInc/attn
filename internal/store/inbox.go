@@ -83,14 +83,20 @@ func scanInboxDelivery(row inboxDeliveryScanner) (InboxDelivery, error) {
 		peerID, peerSender, body, at string
 		turn                         protocol.PeerTurn
 		asUser                       bool
+		notice                       string
 	)
 	if err := row.Scan(
 		&delivery.Item.ID, &address, &kind,
 		&delivery.Item.Source, &delivery.Item.Key, &delivery.Item.Hint,
 		&delivery.Item.Text, &delivery.Item.CreatedAt, &delivery.Item.NotifiedAt,
-		&delivery.Item.ReadAt, &delivery.Item.ReadBy, &delivery.Item.Attempts, &delivery.Item.AttemptedAt, &delivery.Item.BellName, &delivery.Item.AfterSeq, &peerID, &peerSender, &body, &at, &turn, &asUser,
+		&delivery.Item.ReadAt, &delivery.Item.ReadBy, &delivery.Item.Attempts, &delivery.Item.AttemptedAt, &delivery.Item.BellName, &delivery.Item.AfterSeq, &notice, &peerID, &peerSender, &body, &at, &turn, &asUser,
 	); err != nil {
 		return InboxDelivery{}, err
+	}
+	if notice != "" {
+		if err := json.Unmarshal([]byte(notice), &delivery.Item.Notice); err != nil {
+			return InboxDelivery{}, fmt.Errorf("inbox item %s notice: %w", delivery.Item.ID, err)
+		}
 	}
 	delivery.Item.Kind = inbox.Kind(kind)
 	var err error
@@ -155,7 +161,7 @@ type InboxBatch struct {
 }
 
 const inboxDeliveryColumns = `i.id, i.address, i.kind, i.source_id, i.coalesce_key,
-		       i.hint, i.text, i.created_at, i.notified_at, i.read_at, i.read_by, i.attempts, i.attempted_at, i.bell_name, i.after_seq,
+		       i.hint, i.text, i.created_at, i.notified_at, i.read_at, i.read_by, i.attempts, i.attempted_at, i.bell_name, i.after_seq, i.notice,
 		       COALESCE(p.id, ''), COALESCE(p.sender, ''),
 		       COALESCE(p.body, ''), COALESCE(p.created_at, ''), COALESCE(p.turn, ''), COALESCE(p.as_user, 0)`
 
@@ -373,7 +379,15 @@ func putInbox(tx *sql.Tx, item inbox.Item, at time.Time) error {
 			return err
 		}
 	}
-	_, err := tx.Exec(`INSERT INTO inbox_items(id,address,kind,source_id,coalesce_key,hint,text,created_at) VALUES(?,?,?,?,?,?,?,?)`, item.ID, item.To.String(), item.Kind, item.Source, item.Key, item.Hint, item.Text, at.UTC().Format(sortableTimeFormat))
+	notice := ""
+	if item.Notice != nil {
+		encoded, err := json.Marshal(item.Notice)
+		if err != nil {
+			return err
+		}
+		notice = string(encoded)
+	}
+	_, err := tx.Exec(`INSERT INTO inbox_items(id,address,kind,source_id,coalesce_key,hint,text,notice,created_at) VALUES(?,?,?,?,?,?,?,?,?)`, item.ID, item.To.String(), item.Kind, item.Source, item.Key, item.Hint, item.Text, notice, at.UTC().Format(sortableTimeFormat))
 	return err
 }
 func (s *Store) WithdrawInbox(to who.Address, kind inbox.Kind, key string) error {

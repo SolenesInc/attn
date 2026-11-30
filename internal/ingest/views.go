@@ -15,6 +15,10 @@ var views = []view{
 	{"runs", `SELECT
 		install_id, ` + outpost + `, subject AS session, at,
 		JSONExtractString(props, 'started_by') AS started_by,
+		JSONExtractString(props, 'notice_kind') AS notice_kind,
+		JSONExtractString(props, 'notice_checkpoint') AS notice_checkpoint,
+		parseDateTime64BestEffortOrNull(JSONExtractString(props, 'notice_verdict_at'), 3, 'UTC') AS notice_verdict_at,
+		JSONExtractString(props, 'notice_about') AS notice_about,
 		JSONExtractInt(props, 'duration_ms') AS duration_ms,
 		JSONExtractString(props, 'ended') AS ended,
 		JSONExtract(props, 'opened_turn', 'Bool') AS opened_turn,

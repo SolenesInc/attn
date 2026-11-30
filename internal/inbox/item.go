@@ -37,6 +37,7 @@ type Item struct {
 	Hint   string
 	Source string
 	Key    string
+	Notice *protocol.SupervisorNotice
 }
 
 type Message struct {

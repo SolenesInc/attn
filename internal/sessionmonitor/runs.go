@@ -13,11 +13,12 @@ import (
 type RunStart string
 
 const (
-	RunStartUser      RunStart = "user"
-	RunStartRing      RunStart = "ring"
-	RunStartHeartbeat RunStart = "heartbeat"
-	RunStartLaunch    RunStart = "launch"
-	RunStartAgent     RunStart = "agent"
+	RunStartUser       RunStart = "user"
+	RunStartRing       RunStart = "ring"
+	RunStartSupervisor RunStart = "supervisor"
+	RunStartHeartbeat  RunStart = "heartbeat"
+	RunStartLaunch     RunStart = "launch"
+	RunStartAgent      RunStart = "agent"
 )
 
 type RunUsage string
@@ -40,6 +41,7 @@ var ErrRunMessageUnavailable = errors.New("the harness reported no answer and th
 
 type Run struct {
 	StartedBy     RunStart
+	Notice        *protocol.SupervisorNotice
 	StartedAt     time.Time
 	EndedAt       time.Time
 	Ended         protocol.SessionState
@@ -81,9 +83,11 @@ func (r *runState) start() RunStart {
 	switch {
 	case r.credited:
 		return RunStartUser
-	case r.notification == InboxRing:
+	case r.notification.source == InboxRing && r.notification.notice != nil:
+		return RunStartSupervisor
+	case r.notification.source == InboxRing:
 		return RunStartRing
-	case r.notification == CrewHeartbeat:
+	case r.notification.source == CrewHeartbeat:
 		return RunStartHeartbeat
 	case r.launch:
 		return RunStartLaunch
@@ -104,7 +108,8 @@ func (m *Monitor) observeRunLocked(previous protocol.SessionState, cause Cause, 
 			return nil
 		}
 		m.runs.started++
-		m.runs.open = &trackedRun{Run: Run{StartedBy: m.input.run.start(), StartedAt: now}, number: m.runs.started, answersCapture: m.runs.started == m.runs.captureRun, startKnown: m.input.run.prompted || !m.runStartInFlightLocked(), costAtStart: m.cost, awaitsBaseline: !m.runs.unreadStop.IsZero()}
+		m.runs.open = &trackedRun{Run: Run{StartedAt: now}, number: m.runs.started, answersCapture: m.runs.started == m.runs.captureRun, startKnown: m.input.run.prompted || !m.runStartInFlightLocked(), costAtStart: m.cost, awaitsBaseline: !m.runs.unreadStop.IsZero()}
+		m.runs.open.startedBy(m.input.run)
 	case open == nil, phase == protocol.SessionStateWorking:
 	case phase == protocol.SessionStatePendingApproval:
 		if previous != protocol.SessionStatePendingApproval {
@@ -164,7 +169,8 @@ func (m *Monitor) runSteeredLocked() {
 
 func (m *Monitor) runStartedDuringPlacementLocked() {
 	if open := m.runs.open; open != nil && m.input.run != nil {
-		open.StartedBy, open.startKnown = m.input.run.start(), true
+		open.startedBy(m.input.run)
+		open.startKnown = true
 	}
 }
 
@@ -208,7 +214,14 @@ func (m *Monitor) runPromptedLocked() {
 		return
 	}
 	open.startKnown = true
-	open.StartedBy = m.input.run.start()
+	open.startedBy(m.input.run)
+}
+
+func (run *Run) startedBy(r *runState) {
+	run.StartedBy, run.Notice = r.start(), nil
+	if run.StartedBy == RunStartSupervisor {
+		run.Notice = r.notification.notice
+	}
 }
 
 func (m *Monitor) takeEndedRunsLocked(measuredFrom time.Time, unmeasured bool) []Run {

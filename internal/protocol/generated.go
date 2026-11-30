@@ -7181,6 +7181,9 @@ type InboxRingRecord struct {
 	// Captures corresponds to the JSON schema field "captures".
 	Captures []string `json:"captures,omitempty,omitzero"`
 
+	// Notice corresponds to the JSON schema field "notice".
+	Notice *SupervisorNotice `json:"notice,omitempty,omitzero"`
+
 	// Notified corresponds to the JSON schema field "notified".
 	Notified bool `json:"notified"`
 
@@ -8645,6 +8648,43 @@ type NotebookSyncVerdictMessage struct {
 
 	// Notebook corresponds to the JSON schema field "notebook".
 	Notebook OutpostNotebook `json:"notebook"`
+}
+
+type NoticeRun struct {
+	// DurationMs corresponds to the JSON schema field "duration_ms".
+	DurationMs int `json:"duration_ms"`
+
+	// EndedAt corresponds to the JSON schema field "ended_at".
+	EndedAt string `json:"ended_at"`
+
+	// Notice corresponds to the JSON schema field "notice".
+	Notice SupervisorNotice `json:"notice"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID SessionID `json:"session_id"`
+
+	// TokensIn corresponds to the JSON schema field "tokens_in".
+	TokensIn *int `json:"tokens_in,omitempty,omitzero"`
+
+	// TokensOut corresponds to the JSON schema field "tokens_out".
+	TokensOut *int `json:"tokens_out,omitempty,omitzero"`
+
+	// Usd corresponds to the JSON schema field "usd".
+	Usd *float64 `json:"usd,omitempty,omitzero"`
+}
+
+type NoticeRunReportMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// ProfileID corresponds to the JSON schema field "profile_id".
+	ProfileID string `json:"profile_id"`
+
+	// Run corresponds to the JSON schema field "run".
+	Run NoticeRun `json:"run"`
 }
 
 type Notification struct {
@@ -15103,6 +15143,26 @@ type StoredDocument struct {
 	// UpdatedAt corresponds to the JSON schema field "updated_at".
 	UpdatedAt string `json:"updated_at"`
 }
+
+type SupervisorNotice struct {
+	// About corresponds to the JSON schema field "about".
+	About SessionID `json:"about"`
+
+	// Checkpoint corresponds to the JSON schema field "checkpoint".
+	Checkpoint string `json:"checkpoint"`
+
+	// Kind corresponds to the JSON schema field "kind".
+	Kind SupervisorNoticeKind `json:"kind"`
+
+	// VerdictAt corresponds to the JSON schema field "verdict_at".
+	VerdictAt string `json:"verdict_at"`
+}
+
+type SupervisorNoticeKind string
+
+const SupervisorNoticeKindDelegateCheck SupervisorNoticeKind = "delegate_check"
+const SupervisorNoticeKindFinishedCheck SupervisorNoticeKind = "finished_check"
+const SupervisorNoticeKindWaitCheck SupervisorNoticeKind = "wait_check"
 
 type SupplyOutpostBuildMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".

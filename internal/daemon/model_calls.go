@@ -426,9 +426,14 @@ func (d *Daemon) modelCallLogFilter(msg *protocol.ModelCallLogMessage) store.Mod
 }
 
 func (d *Daemon) modelCallLogPruneHandler(_ context.Context, _ *jobs.Job) (any, error) {
-	pruned, err := d.store.PruneModelCalls(d.clock.Now().Add(-modelCallLogRetention))
+	before := d.clock.Now().Add(-modelCallLogRetention)
+	pruned, err := d.store.PruneModelCalls(before)
 	if err != nil {
 		return nil, fmt.Errorf("pruning the model call log: %w", err)
 	}
-	return map[string]any{"pruned": pruned}, nil
+	noticeRuns, err := d.store.PruneNoticeRuns(before)
+	if err != nil {
+		return nil, fmt.Errorf("pruning the notice runs: %w", err)
+	}
+	return map[string]any{"pruned": pruned, "notice_runs": noticeRuns}, nil
 }

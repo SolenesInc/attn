@@ -609,6 +609,7 @@ const (
 	CmdClaudeModReach         = "claude_mod_reach"
 	CmdClaudeModReachReport   = "claude_mod_reach_report"
 	CmdModelCallReport        = "model_call_report"
+	CmdNoticeRunReport        = "notice_run_report"
 	CmdCompactingCloseBegin   = "compacting_close_begin"
 	CmdCompactingCloseCheck   = "compacting_close_check"
 	CmdCompactingCloseFinish  = "compacting_close_finish"

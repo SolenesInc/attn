@@ -496,6 +496,7 @@ func (d *Daemon) ringSessionLocked(session protocol.SessionID, bell *doorbell, o
 		}
 		opened := ""
 		if finishingStart {
+			paste.notice = nil
 			opened = opening.address.String()
 			if opening.tenderResume != nil {
 				if len(paste.typed) > 0 {
@@ -510,7 +511,7 @@ func (d *Daemon) ringSessionLocked(session protocol.SessionID, bell *doorbell, o
 		input.UserWords = paste.userWords
 		input.Turn = sessionmonitor.TurnUse(paste.turn)
 		at := time.Now()
-		input.Ring = &protocol.InboxRingRecord{Address: who.ToSession(session).String(), Addresses: inboxAddressStrings(addresses), SessionID: protocol.Ptr(session), ProfileID: holder.ProfileID, Stamp: store.InboxRingStamp(at), Typed: paste.typed, Notified: paste.notified, Captures: paste.captures, AuthorizedSeeds: paste.authorizedSeeds, Turn: paste.turn}
+		input.Ring = &protocol.InboxRingRecord{Address: who.ToSession(session).String(), Addresses: inboxAddressStrings(addresses), SessionID: protocol.Ptr(session), ProfileID: holder.ProfileID, Stamp: store.InboxRingStamp(at), Typed: paste.typed, Notified: paste.notified, Captures: paste.captures, AuthorizedSeeds: paste.authorizedSeeds, Turn: paste.turn, Notice: paste.notice}
 		run := d.store.GetAgentDriverRun(session)
 		if run.Route == "direct" && run.RunID != "" {
 			input.ExpectedDriverRun = run.RunID
@@ -760,6 +761,7 @@ type inboxPaste struct {
 	userWords       bool
 	peer            bool
 	turn            *protocol.PeerTurn
+	notice          *protocol.SupervisorNotice
 }
 
 func (p inboxPaste) when() sessionmonitor.Placement {
@@ -817,10 +819,22 @@ func (d *Daemon) inboxPaste(addresses []who.Address, profileID string, bell, wor
 	paste.notified = bell && untyped && len(paste.typed) == 0
 	if paste.notified {
 		texts = append(texts, inboxRingText(tools))
+		paste.notice = onlySupervisorNotices(deliveries)
 	}
 	paste.text = strings.Join(texts, "\n\n")
 	paste.userWords = len(paste.typed) > 0
 	return paste, nil
+}
+
+func onlySupervisorNotices(deliveries []store.InboxDelivery) *protocol.SupervisorNotice {
+	var newest *protocol.SupervisorNotice
+	for _, delivery := range deliveries {
+		if delivery.Item.Notice == nil {
+			return nil
+		}
+		newest = delivery.Item.Notice
+	}
+	return newest
 }
 
 func (d *Daemon) peerPaste(item string, message inbox.Message, working, tools bool) inboxPaste {

@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "53ea14caa0b9";
+pub const PROTOCOL_VERSION: &str = "00309b718ef8";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -6552,6 +6552,8 @@ pub struct InboxRingRecord {
     pub authorized_seeds: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub captures: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notice: Option<SupervisorNotice>,
     pub notified: bool,
     pub profile_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -7893,6 +7895,36 @@ impl NotebookSyncVerdictMessage {
     pub fn new() -> Self {
         Self {
             cmd: "notebook_sync_verdict".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct NoticeRun {
+    pub duration_ms: i64,
+    pub ended_at: String,
+    pub notice: SupervisorNotice,
+    pub session_id: SessionID,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tokens_in: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tokens_out: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usd: Option<f64>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct NoticeRunReportMessage {
+    pub cmd: String,
+    pub id: String,
+    pub profile_id: String,
+    pub run: NoticeRun,
+}
+
+impl NoticeRunReportMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "notice_run_report".to_string(),
             ..Self::default()
         }
     }
@@ -13303,6 +13335,14 @@ pub struct StoredDocument {
     pub rev: i64,
     pub updated_at: String,
 }
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SupervisorNotice {
+    pub about: SessionID,
+    pub checkpoint: String,
+    pub kind: SupervisorNoticeKind,
+    pub verdict_at: String,
+}
+pub type SupervisorNoticeKind = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SupplyOutpostBuildMessage {
     pub cmd: String,
