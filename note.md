@@ -1,0 +1,3 @@
+A new chat now starts on the model and effort last picked in any chat of its harness, whatever provider the pick was on. With no pick yet it starts on `default_model_<harness>`, else on the harness's own default.
+
+The memory moves from `chat_model_<harness>_<provider>` to one `chat_model_<harness>` / `chat_effort_<harness>` pair, because the launcher no longer offers a provider. The launch reads no catalog, and `chat_model` loses its `provider` field. Crew, delegations and automations still read only the explicit defaults. Picks stored under the old per-provider keys are not carried over, so the first new chat after this lands starts on the default until the person picks again.
