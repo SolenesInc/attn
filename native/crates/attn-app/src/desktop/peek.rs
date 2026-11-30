@@ -855,13 +855,11 @@ fn terminal(state: &State, open: &Open, runtime: &str, roomy: bool, t: &Tokens) 
             .label(said)
             .fill(t.bg_panel)
     });
+    let read_only = matches!(reply, Some(Reply::Sending(_) | Reply::Typed { .. }));
     let field = TextInput::new(&peeks.field)
         .key(field_key(&open.leaf))
         .label("Reply")
-        .read_only(matches!(
-            reply,
-            Some(Reply::Sending(_) | Reply::Typed { .. })
-        ))
+        .read_only(read_only)
         .placeholder(if blocked.is_some() {
             "A reply cannot be sent now"
         } else {
@@ -870,9 +868,16 @@ fn terminal(state: &State, open: &Open, runtime: &str, roomy: bool, t: &Tokens) 
         .on_edit(|state: &mut State| &mut state.window.desk.peeks.field)
         .on_change(|state: &mut State, _: &mut Tx| edited(state))
         .on_submit(submit)
-        .on_key(|state: &mut State, ev: &rune::KeyEvent, _: &mut Tx| {
-            ev.key == rune::Key::Escape && close(state)
-        });
+        .on_key(
+            move |state: &mut State, ev: &rune::KeyEvent, tx: &mut Tx| match ev.key {
+                rune::Key::Escape => close(state),
+                rune::Key::Enter if read_only => {
+                    submit(state, tx);
+                    true
+                }
+                _ => false,
+            },
+        );
     let field: El = line_box(field, FieldState::Ready, t).into();
     let reply_row = Bar::new("shelf.peek.reply")
         .start(words("❯", Type::Mono, t.text_secondary))
