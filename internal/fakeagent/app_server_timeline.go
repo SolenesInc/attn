@@ -9,6 +9,8 @@ import (
 const (
 	methodTimelineHeld       = "timeline_held"
 	methodTimelineUnwatched  = "timeline_unwatched"
+	methodTimelineEnd        = "timeline_end"
+	methodTimelineWatches    = "timeline_watches"
 	timelineRowsDefaultLimit = 40
 )
 
@@ -49,6 +51,15 @@ func (s *appServer) conversationStatusLocked(conversation string) string {
 func (s *appServer) watchTimelineLocked(c *appServerConn, id uint64, conversation string) string {
 	if s.convs[conversation] == nil {
 		return "NoSuchConversation"
+	}
+	if s.timelineCount == nil {
+		s.timelineCount = make(map[string]int)
+	}
+	s.timelineCount[conversation]++
+	if s.timelineCut[conversation] {
+		c.send(map[string]any{"jsonrpc": "2.0", "id": id, "result": nil})
+		s.timelineMovedLocked()
+		return ""
 	}
 	entries := s.transcriptLocked(conversation).Entries
 	w := &timelineWatcher{conn: c, id: id, conversation: conversation, rows: len(entries), status: s.conversationStatusLocked(conversation), awaiting: true}
@@ -230,6 +241,30 @@ func (s *appServer) handleTimelineKit(method string, raw json.RawMessage) (any, 
 			return false
 		})
 		return sent, err, true
+	case methodTimelineEnd:
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if p.Text == "at_once" {
+			if s.timelineCut == nil {
+				s.timelineCut = make(map[string]bool)
+			}
+			s.timelineCut[p.ThreadID] = true
+		}
+		kept := s.timelines[:0]
+		for _, w := range s.timelines {
+			if w.conversation == p.ThreadID {
+				w.conn.send(map[string]any{"jsonrpc": "2.0", "id": w.id, "result": nil})
+				continue
+			}
+			kept = append(kept, w)
+		}
+		s.timelines = kept
+		s.timelineMovedLocked()
+		return struct{}{}, nil, true
+	case methodTimelineWatches:
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.timelineCount[p.ThreadID], nil, true
 	case methodTimelineUnwatched:
 		return struct{}{}, s.awaitTimeline("a timeline watch of "+p.ThreadID+" stayed open", func() bool { return !s.timelineWatchedLocked(p.ThreadID) }), true
 	}
@@ -249,4 +284,23 @@ func (s *AppServer) TimelineHeld(conversation string) int {
 func (s *AppServer) TimelineUnwatched(conversation string) {
 	s.t.Helper()
 	s.call(methodTimelineUnwatched, serverKitParams{ThreadID: conversation}, nil)
+}
+
+// EndTimeline ends every timeline watch of the conversation as the server does when it stops watching it, and with
+// atOnce ends each later watch of it too before sending anything.
+func (s *AppServer) EndTimeline(conversation string, atOnce bool) {
+	s.t.Helper()
+	text := ""
+	if atOnce {
+		text = "at_once"
+	}
+	s.call(methodTimelineEnd, serverKitParams{ThreadID: conversation, Text: text}, nil)
+}
+
+// TimelineWatches is how many timeline watches of the conversation this server process was asked for.
+func (s *AppServer) TimelineWatches(conversation string) int {
+	s.t.Helper()
+	var count int
+	s.call(methodTimelineWatches, serverKitParams{ThreadID: conversation}, &count)
+	return count
 }

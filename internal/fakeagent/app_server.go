@@ -389,6 +389,8 @@ type appServer struct {
 	watchers      []*serverWatcher
 	timelines     []*timelineWatcher
 	timelineMoved chan struct{}
+	timelineCount map[string]int
+	timelineCut   map[string]bool
 	refuseMCP     string
 	refuseList    string
 	answers       int

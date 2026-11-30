@@ -235,6 +235,61 @@ func TestACourierStartsFreshAfterTheOwnerRestarts(t *testing.T) {
 	}
 }
 
+func TestACourierStartsFreshWithItsNumbersGoingOnWhenItsSigmaServerComesBack(t *testing.T) {
+	w := newWorld(t, fakeagent.Sigma)
+	app := w.App()
+	session, conversation, server := chatSession(t, w, app)
+	launched := w.AppServers(fakeagent.Sigma)
+	screen := watchChat(t, app, session, "screen-1", nil)
+	screen.ack(screen.next().N)
+	server.ToolCall(conversation, bashCall("before the crash"))
+	screen.ack(screen.next().N)
+	before, rows := screen.n, len(screen.rows)
+
+	server.Crash()
+	server = w.AppServerAfter(fakeagent.Sigma, launched)
+	server.ToolCall(conversation, bashCall("after the crash"))
+
+	back := screen.next()
+	if back.N != before+1 || !protocol.Deref(back.Fresh) {
+		t.Fatalf("after its Sigma server came back the courier sent n %d fresh %v, want a fresh n %d", back.N, protocol.Deref(back.Fresh), before+1)
+	}
+	screen.ack(back.N)
+	for len(screen.rows) < rows+2 {
+		screen.ack(screen.next().N)
+	}
+	if len(screen.rows) != rows+2 {
+		t.Errorf("the screen holds %d rows, want the %d it had and the 2 of the call after the crash", len(screen.rows), rows)
+	}
+	if watches := server.TimelineWatches(conversation); watches != 1 {
+		t.Errorf("the Sigma server that came back was asked for %d timeline watches, want 1", watches)
+	}
+}
+
+func TestACourierWatchesAgainWhenSigmaEndsItsWatchAndEndsWhenTheNextWatchEndsAtOnce(t *testing.T) {
+	w := newWorld(t, fakeagent.Sigma)
+	app := w.App()
+	session, conversation, server := chatSession(t, w, app)
+	screen := watchChat(t, app, session, "screen-1", nil)
+	screen.ack(screen.next().N)
+
+	server.EndTimeline(conversation, false)
+	again := screen.next()
+	if again.N != 2 || !protocol.Deref(again.Fresh) {
+		t.Fatalf("after Sigma ended its watch the courier sent n %d fresh %v, want a fresh n 2", again.N, protocol.Deref(again.Fresh))
+	}
+	screen.ack(again.N)
+
+	server.EndTimeline(conversation, true)
+	ended := testworld.Await(app, protocol.EventCourierEnded, func(e protocol.CourierEndedEvent) bool { return e.Courier == "screen-1" })
+	if !strings.Contains(ended.Reason, "timeline ended") {
+		t.Errorf("the courier ended with %q, want it to say the timeline ended", ended.Reason)
+	}
+	if watches := server.TimelineWatches(conversation); watches != 3 {
+		t.Errorf("Sigma was asked for %d timeline watches, want 3: the first, one after it ended, and one that ended at once", watches)
+	}
+}
+
 type chatRowsPage struct {
 	Rows   []chatRow `json:"rows"`
 	Before int64     `json:"before"`
@@ -301,6 +356,24 @@ func TestClosingAChatsSessionEndsItsCourier(t *testing.T) {
 
 	app.Send(protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: protocol.SessionID(session)})
 	testworld.Await(app, protocol.EventCourierEnded, func(e protocol.CourierEndedEvent) bool { return e.Courier == "screen-1" })
+}
+
+func TestClosingAChatsSessionWhileItsSigmaServerComesBackEndsItsCourier(t *testing.T) {
+	w := newWorld(t, fakeagent.Sigma)
+	app := w.App()
+	session, _, server := chatSession(t, w, app)
+	screen := watchChat(t, app, session, "screen-1", nil)
+	screen.ack(screen.next().N)
+
+	boot := w.HoldNextBoot()
+	server.Crash()
+	boot.Await()
+	app.Send(protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: protocol.SessionID(session)})
+	ended := testworld.Await(app, protocol.EventCourierEnded, func(e protocol.CourierEndedEvent) bool { return e.Courier == "screen-1" })
+	boot.Release()
+	if !strings.Contains(ended.Reason, "session closed") {
+		t.Errorf("the courier ended with %q, want it to say the session closed", ended.Reason)
+	}
 }
 
 func TestACourierOfAServerThatKeepsNoTimelineEnds(t *testing.T) {

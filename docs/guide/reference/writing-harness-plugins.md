@@ -531,7 +531,10 @@ protocol defines `TimelineRow` and `TimelineState`.
   into that timeline. Send the next item only after attn acknowledges the one
   before it (`@effect/rpc/Ack`), and fold everything that changed meanwhile
   into that item. Attn acknowledges late while its client falls behind. When
-  the connection closes, attn watches again and expects a new timeline.
+  the connection closes, attn watches again on its next connection and expects
+  a new timeline. When the server ends a watch that sent something, attn
+  watches again at once; a watch that ends before it sends anything ends the
+  client's chat.
 - `timeline/rows {conversation, from?, to?, limit?, work?}` returns
   `{rows, before?}`: the rows of the entries from `from` to `to` or, without
   `from`, back from `to` (or the end) until `limit` rows (40 when absent).

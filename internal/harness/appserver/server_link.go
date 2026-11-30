@@ -546,7 +546,7 @@ func userName() string {
 }
 
 func (l *Link) SessionClosed(sessionID protocol.SessionID, _ string, released string) {
-	l.c.endTimelines(sessionID)
+	l.c.endTimelines(sessionID, errSessionClosed)
 	declaration := l.b.declaration.Load()
 	interrupt := declaration != nil && declaration.OnClose != "leave-running" && released != ""
 	p, connErr := l.connection()

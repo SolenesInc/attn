@@ -23,6 +23,7 @@ type serverConnection struct {
 	uses               int
 	mu                 sync.Mutex
 	control            *effectrpc.Client
+	held               chan struct{}
 	info               effectrpc.ServerInfo
 	ready              chan struct{}
 	readyClosed        bool
@@ -198,6 +199,29 @@ func (p *serverConnection) ensureLocked(ctx context.Context, l *Link, req *harne
 	}
 }
 
+// heldAfter waits until the connection holds a client other than c, or until stop closes.
+func (p *serverConnection) heldAfter(ctx context.Context, c *effectrpc.Client, stop <-chan struct{}) error {
+	for {
+		p.mu.Lock()
+		current := p.control
+		if p.held == nil {
+			p.held = make(chan struct{})
+		}
+		held := p.held
+		p.mu.Unlock()
+		if current != nil && current != c {
+			return nil
+		}
+		select {
+		case <-held:
+		case <-stop:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}
+
 func (p *serverConnection) borrow(ctx context.Context, l *Link, start bool) (*effectrpc.Client, func(), error) {
 	p.ensureMu.Lock()
 	c, err := p.ensureLocked(ctx, l, nil, start)
@@ -236,6 +260,10 @@ func (p *serverConnection) hold(c *effectrpc.Client, info effectrpc.ServerInfo) 
 	p.control, p.info = c, info
 	p.ready = make(chan struct{})
 	p.readyClosed = false
+	if p.held != nil {
+		close(p.held)
+	}
+	p.held = make(chan struct{})
 	p.mu.Unlock()
 	p.events.run(p.c, p.closeFeeds)
 	if !p.c.host.Life().Go("appServerStatus", func() { p.watch(c) }) {
@@ -401,6 +429,9 @@ func (p *serverConnection) watch(c *effectrpc.Client) {
 	for _, l := range p.sessions() {
 		if _, err := p.ensure(p.c.host.Life().Context(), l, nil, true); err != nil {
 			l.logf("reconnecting: %v", err)
+			for id := range p.sessions() {
+				p.c.endTimelines(id, fmt.Errorf("the chat's server did not come back: %w", err))
+			}
 		}
 		break
 	}
