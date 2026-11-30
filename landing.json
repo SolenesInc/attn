@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.13.0",
+  "base": "aba93f5aaada5e52a1550a03d2d6d0c8b1f0a911",
+  "head": "787ac78a5d7d67fe52a390e336f12ed60c85b5f3",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 297.772,
+    "ranOn": "787ac78a5d7d67fe52a390e336f12ed60c85b5f3"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./internal/daemon TestASigmaWorkerIsAdoptedAsAChatWhoseToolCallsActAsItAndAnOutsideWorkerIsRefused",
+    "owner": "s-vycn6q"
+  },
+  "recordings": []
+}
