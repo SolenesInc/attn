@@ -241,7 +241,6 @@ func TestSharedCodexTileKeepsWorkingWhileAnMCPServerStartsThenOpensATurnWhenItIs
 	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
 	checkout, codex, _ := sharedCodexWaiting(t, w, app)
-	testworld.AwaitSession(app, checkout, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) })
 	mark := len(app.Log())
 	app.Send(protocol.SettleTurnMessage{Cmd: protocol.CmdSettleTurn, SessionID: protocol.SessionID(checkout)})
 	testworld.AwaitSessionSince(app, mark, checkout, func(s protocol.Session) bool { return !protocol.Deref(s.TurnOwed) })

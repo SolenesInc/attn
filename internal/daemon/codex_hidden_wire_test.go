@@ -878,7 +878,9 @@ func sharedCodexWaiting(t *testing.T, w *world, app *testworld.Peer) (string, *f
 	app.TypeLine(session, "find the flaky checkout test")
 	codex.Prompted()
 	codex.Reply("It races the tax lookup. Lock it? <!-- attn:state=waiting_input -->")
-	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
+	testworld.AwaitSession(app, session, func(s protocol.Session) bool {
+		return s.State == protocol.SessionStateWaitingInput && protocol.Deref(s.TurnOwed)
+	})
 	return session, codex, terminal
 }
 
