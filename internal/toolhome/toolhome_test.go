@@ -21,6 +21,7 @@ func TestDir_EnvVarSet_ReturnsCleaned(t *testing.T) {
 
 func TestDir_EnvVarUnset_PanicsUnderTest(t *testing.T) {
 	t.Setenv(EnvVar, "")
+	t.Setenv(ScratchEnvVar, "")
 
 	defer func() {
 		r := recover()

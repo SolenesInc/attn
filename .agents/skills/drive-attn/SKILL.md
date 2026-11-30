@@ -61,10 +61,9 @@ homes under it, so a mock conversation that a fixture makes resumable and a
 Sigma session's server stay there and not in your `~/.claude`, `~/.codex` or
 `~/.sigma`. A real `claude` or `codex` uses your own home unless a wrapper
 points it at the tool home, as [features/agent-tools.md](features/agent-tools.md)
-does. The home passes `ATTN_SCRATCH_TOOL_HOME` and `ATTN_HEADLESS_TASKS` to
-every outpost it adds, so that outpost's daemon refuses headless tasks too and
-keeps its harness homes in `tool-home` inside its own data folder, as
-[features/outposts.md](features/outposts.md) says. The file also defines
+does. `ATTN_SCRATCH_TOOL_HOME` gives each outpost the instance adds a scratch
+tool home of its own, as [features/outposts.md](features/outposts.md) says.
+The file also defines
 `wsctl`, `bridge` and `DRIVE_ENV`. `DRIVE_ENV` holds the path of the file
 itself, which recipes append their variables to
 ([features/README.md](features/README.md)). Running `write-env.sh` again
