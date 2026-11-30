@@ -594,7 +594,7 @@ fn model_target(session: &str) -> RouteTarget {
             let named = models(state, &host, &agent)
                 .iter()
                 .find(|m| Some(m.provider.as_str()) == provider && m.family.as_deref() == asked)
-                .map_or_else(String::new, |m| m.id.clone());
+                .map_or_else(|| asked.unwrap_or_default().to_owned(), |m| m.id.clone());
             let effort = model.get("effort").and_then(Value::as_str).unwrap_or("");
             let rules = Rules {
                 host,

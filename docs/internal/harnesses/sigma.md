@@ -111,6 +111,10 @@ binding says. attn's courier carries the watch (`internal/courier`,
   `unavailable`) and `ephemeral` (every driver except `agy`) `[30eaeca]`.
   Claude provider health/models are cached from one Claude start until
   `refresh: true` (~0.8–1.1 s) or Sigma sign-in `[9fbd582]`.
+- **Unlisted models:** a provider takes models `models/list` leaves out.
+  Claude's list omits Claude Code's `default` alias, and
+  `conversation/select_model {provider: "claude", model: "default"}` succeeds
+  and stays on the conversation `[de98c78]`.
 - **`ephemeral/run`:** runs one tool-free prompt committing nothing to
   `conversation/list` or `usage/get`; supports concurrent calls; errors tag
   `EphemeralFailed`, `UnknownProvider`, `UnknownEffort`, `ReadOnlyServer`

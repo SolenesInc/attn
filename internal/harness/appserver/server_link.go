@@ -199,20 +199,41 @@ func catalogID(provider, model string) string {
 	return provider + "/" + model
 }
 
-// selection is how the server names the model the catalog lists as id: its provider and its own id.
-func (l *Link) selection(ctx context.Context, id string) (map[string]any, error) {
+type serverSelection struct {
+	Provider string `json:"provider"`
+	Model    string `json:"model"`
+	Effort   string `json:"effort,omitempty"`
+}
+
+// selection is how the server names the model id: the provider and model of the entry models/list gives it, or for a
+// model the server takes but does not list, the provider and model catalogID would have written it from.
+func (l *Link) selection(ctx context.Context, id string) (serverSelection, error) {
 	var providers []serverProviderModels
 	if err := l.Call(ctx, "models/list", RefreshParams(false), &providers); err != nil {
-		return nil, err
+		return serverSelection{}, err
 	}
+	var unlisted []serverSelection
 	for _, p := range providers {
 		for _, m := range p.Models {
 			if catalogID(p.Provider, m.ID) == id {
-				return map[string]any{"provider": p.Provider, "model": m.ID}, nil
+				return serverSelection{Provider: p.Provider, Model: m.ID}, nil
 			}
 		}
+		if model, named := strings.CutPrefix(id, catalogID(p.Provider, "")); named && model != "" {
+			unlisted = append(unlisted, serverSelection{Provider: p.Provider, Model: model})
+		}
 	}
-	return nil, fmt.Errorf("%s is not among the server's models", id)
+	switch len(unlisted) {
+	case 0:
+		return serverSelection{}, fmt.Errorf("%s names a model of none of the server's providers", id)
+	case 1:
+		return unlisted[0], nil
+	}
+	names := make([]string, len(unlisted))
+	for i, s := range unlisted {
+		names[i] = s.Provider
+	}
+	return serverSelection{}, fmt.Errorf("%s could name a model of %s, so attn can't tell which provider it means", id, strings.Join(names, " or "))
 }
 
 func (l *Link) Targets(ctx context.Context, cwd string) ([]protocol.ExecutionTarget, error) {

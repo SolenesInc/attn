@@ -572,7 +572,10 @@ calls let the person talk in the chat.
 - `conversation/select_model {conversation, author, selection: {provider,
   model?, effort?}}` switches the model and effort the conversation's next
   request asks. Attn sends the provider and id that `models/list` gives the
-  model the person picked.
+  model the person picked. For an id the person typed that `models/list` does
+  not give, Attn reads it as `provider/id` against the providers the list
+  names, and refuses an id that names none of them or that more than one could
+  name.
 
 ## The wire, for any language
 

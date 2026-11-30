@@ -966,6 +966,56 @@ fn the_picker_shows_the_model_the_chat_asks_and_a_model_picked_from_it_switches_
 }
 
 #[test]
+fn the_picker_of_a_chat_on_a_model_its_catalog_does_not_list_shows_that_model_and_not_the_harness_default()
+ {
+    let mut sigma = built_in_harnesses()[0].clone();
+    sigma.id = "sigma".into();
+    sigma.name = "Sigma".into();
+    sigma.options.discovery = true;
+    let daemon = Daemon::scripted().harnesses(vec![sigma]);
+    let models = vec![attn_protocol::HarnessModel {
+        provider: "claude".into(),
+        family: Some("opus".into()),
+        ..super::settings::harness_catalogs::model(
+            "sigma",
+            "claude/opus",
+            "Opus",
+            None,
+            &["low", "high"],
+        )
+    }];
+    daemon.on("harness_models", move |_| {
+        message(attn_protocol::HarnessModelsResultMessage {
+            success: true,
+            models: models.clone(),
+            ..attn_protocol::HarnessModelsResultMessage::new()
+        })
+    });
+    let mut world = start(daemon);
+    emit(
+        &mut world,
+        1,
+        true,
+        timeline(
+            rows(),
+            json!({"status": "idle", "approvals": [], "model": {"provider": "claude", "model": "default", "effort": "high"}}),
+        ),
+    );
+
+    press_chord(&mut world, "mod+shift+m");
+    let options = super::settings::harness_catalogs::options(&world, "models");
+    assert!(
+        options
+            .iter()
+            .any(|(name, selected, _)| name.starts_with("default") && *selected)
+            && !options
+                .iter()
+                .any(|(name, selected, _)| name.starts_with("Sigma default") && *selected),
+        "the picker shows the model the chat runs on as its pick: {options:?}"
+    );
+}
+
+#[test]
 fn the_picker_of_a_chat_on_an_outpost_lists_the_outpost_s_models_and_never_asks_the_home() {
     let mut harness = built_in_harnesses()[0].clone();
     harness.id = "sigma".into();

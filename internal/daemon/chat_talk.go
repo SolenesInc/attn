@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strings"
@@ -12,7 +13,8 @@ import (
 
 // chatAnswer is the owner's answer to a call on a chat's server.
 type chatAnswer struct {
-	Accepted *bool `json:"accepted,omitempty"`
+	Accepted *bool  `json:"accepted,omitempty"`
+	Provider string `json:"provider,omitempty"`
 }
 
 func (d *Daemon) registerChatParts(parts map[string]machinePart) {
@@ -45,13 +47,13 @@ func (d *Daemon) handleChatModel(client *wsClient, msg *protocol.ChatModelMessag
 		if err != nil {
 			return answer, err
 		}
-		d.rememberChatModel(msg)
+		d.rememberChatModel(msg, answer.Provider)
 		return answer, nil
 	})
 }
 
-func (d *Daemon) rememberChatModel(msg *protocol.ChatModelMessage) {
-	provider := protocol.Deref(msg.Provider)
+func (d *Daemon) rememberChatModel(msg *protocol.ChatModelMessage, resolved string) {
+	provider := cmp.Or(protocol.Deref(msg.Provider), resolved)
 	session := d.store.Get(protocol.TrimID(msg.SessionID))
 	if provider == "" || session == nil {
 		return
@@ -99,7 +101,8 @@ func (d *Daemon) approveChat(ctx context.Context, msg protocol.ChatApproveMessag
 }
 
 func (d *Daemon) chooseChatModel(ctx context.Context, msg protocol.ChatModelMessage) (chatAnswer, error) {
-	return chatAnswer{}, d.appServer.ChatModel(ctx, msg.SessionID, msg.Model, protocol.Deref(msg.Effort))
+	provider, err := d.appServer.ChatModel(ctx, msg.SessionID, msg.Model, protocol.Deref(msg.Effort))
+	return chatAnswer{Provider: provider}, err
 }
 
 // chatLaunchModel is the model and effort a chat the user starts runs on: the model the launch named, or with none
