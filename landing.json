@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.13.0",
+  "base": "13e67c55fe606a228782d7408574cd527a3714cd",
+  "head": "c9f99386e28c1cf809bbd48bbec821318e8aa0bd",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 488.918,
+    "ranOn": "f7aeb1c883d2dd5f3198f9a4cf3b97be9438f2fd"
+  },
+  "fixesBugs": [
+    "6c8379e"
+  ],
+  "noMediaReason": "no visual change: held keys reach the PTY, proven by app wire tests",
+  "recordings": []
+}
