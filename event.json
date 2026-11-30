@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: reverse outpost reads dialing after the home shows it connected",
+  "at": "2026-11-30T02:33:33.246Z",
+  "url": "https://github.com/victorarias/attn/actions/runs/46322214374"
+}
