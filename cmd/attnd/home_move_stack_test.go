@@ -261,6 +261,7 @@ func TestHomeMoveKeepsTerminalsAndMovesBack(t *testing.T) {
 	home.AwaitStopped()
 	outpost.AwaitStopped()
 	checking := outpost.PauseAt(pausepoint.HomeMoveChecking)
+	homeFinished := home.PassesOf(pausepoint.HomeMoveFinished)
 	home.Start()
 	outpost.Start()
 	if !role(t, outpost).IsHome() || role(t, home).IsHome() {
@@ -275,6 +276,7 @@ func TestHomeMoveKeepsTerminalsAndMovesBack(t *testing.T) {
 	if a, b := m.echo(app, "moved"); a != beforeH || b != beforeO {
 		t.Fatalf("pids after the move: %s->%s, %s->%s", beforeH, a, beforeO, b)
 	}
+	<-homeFinished
 	if done := homeMoveJSON(t, home, "status"); done.Step != "done" {
 		t.Fatalf("the old home's move once it bridged to the new home: %s", describeMove(done))
 	}
