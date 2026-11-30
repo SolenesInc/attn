@@ -1,0 +1,7 @@
+You can now talk to a Sigma chat from its tile. Type and send, and words sent while it works steer it. Escape stops a run, and the words still waiting come back to the composer. Ctrl+Return continues a run that ended without an answer, and Ctrl+Shift+M switches the model and effort. A call the chat asks about shows above the composer: Return allows it and Escape denies it. While you write, the call waits until you press Escape, so a Return meant for your words never allows it. Each provider's last chat model and effort are remembered, and what you write stays while the chat's desktop is hidden.
+
+The daemon's new chat commands reach Sigma through the existing link, on outposts too. A send retried under its request id submits once, and an approval counts its first answer. The packaged-app scenario `native-chat-talk` drives all of it by keyboard against the extended mock Sigma.
+
+![A call asked while the user writes waits above the composer](https://land-feed.caketroll.cloud/m/SolenesInc/attn/27a6a4678d95c1c6b2ccf90dfd879cb7244cb9628a1f66bd19fbd549943be33d.png)
+![The model chord switched the chat to another model and effort](https://land-feed.caketroll.cloud/m/SolenesInc/attn/212e0667e02121886b4fb19900eefacc1325569df684746e90abf7619270f07d.png)
+[Recording on real Sigma with a scripted model, before the approval card moved above the composer](https://land-feed.caketroll.cloud/m/SolenesInc/attn/7fb1d82eb5a4325a8b481e3e67be16fc5d3166314e914cc5e8802343d41ee055.mp4)
