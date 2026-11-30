@@ -66,7 +66,7 @@ func TestAChatStartedOnAnOutpostWithNoModelNamedStartsOnItsLastPickAndNoSigmaAtT
 	}
 	startsOn("a chat with no pick yet", first, "gpt-image", "")
 
-	r := testworld.Request(pair.App, protocol.ChatModelMessage{Cmd: protocol.CmdChatModel, RequestID: "model-1", SessionID: protocol.SessionID(first), Model: "openai/gpt-5.5", Effort: protocol.Ptr("low"), Provider: protocol.Ptr("openai")},
+	r := testworld.Request(pair.App, protocol.ChatModelMessage{Cmd: protocol.CmdChatModel, RequestID: "model-1", SessionID: protocol.SessionID(first), Model: "openai/gpt-5.5", Effort: protocol.Ptr("low")},
 		protocol.EventChatResult, func(r protocol.ChatResultMessage) bool { return r.RequestID == "model-1" })
 	if !r.Success {
 		t.Fatalf("choose a model on the outpost: %s", protocol.Deref(r.Error))

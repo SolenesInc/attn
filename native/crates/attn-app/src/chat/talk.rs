@@ -629,14 +629,7 @@ fn model_target(session: &str) -> RouteTarget {
             let Some(session) = id.strip_prefix("chat.").map(str::to_owned) else {
                 return;
             };
-            let host =
-                machine_and_agent(state, &session).map_or_else(String::new, |(host, _)| host);
             let keeps_model = running_model(state, &session).as_deref() == Some(&route.model);
-            let provider = models(state, &host, &route.harness)
-                .iter()
-                .find(|m| !keeps_model && m.id == route.model)
-                .map(|m| m.provider.clone())
-                .filter(|provider| !provider.is_empty());
             state.act(
                 |request_id| ChatModelMessage {
                     request_id,
@@ -647,7 +640,6 @@ fn model_target(session: &str) -> RouteTarget {
                         route.model
                     },
                     effort: Some(route.effort).filter(|effort| !effort.is_empty()),
-                    provider,
                     ..ChatModelMessage::new()
                 },
                 Refused::Prefixed("Could not switch the model"),

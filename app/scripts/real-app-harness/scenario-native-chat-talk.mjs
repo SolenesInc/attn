@@ -209,7 +209,7 @@ try {
   });
 
   await runner.step('the_model_chord_switches_the_model_and_effort', async () => {
-    for (const key of ['chat_model_sigma_anthropic', 'chat_effort_sigma_anthropic']) queueDaemonSettingRestore(observer, key);
+    for (const key of ['chat_model_sigma', 'chat_effort_sigma']) queueDaemonSettingRestore(observer, key);
     await driver.pressKey('mod+shift+m');
     await driver.waitFor({ key: FILTER });
     runner.assert(focusedKey(await driver.tree()) === FILTER, 'the picker opens with the keyboard in its filter', focusedKey(await driver.tree()));

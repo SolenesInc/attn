@@ -994,8 +994,7 @@ fn the_model_chord_opens_the_picker_and_a_model_typed_into_it_switches_the_chat(
 }
 
 #[test]
-fn the_picker_shows_the_model_the_chat_asks_and_a_model_picked_from_it_switches_the_chat_on_its_provider()
- {
+fn the_picker_shows_the_model_the_chat_asks_and_a_model_picked_from_it_switches_the_chat() {
     let mut sigma = built_in_harnesses()[0].clone();
     sigma.id = "sigma".into();
     sigma.name = "Sigma".into();
@@ -1039,9 +1038,7 @@ fn the_picker_shows_the_model_the_chat_asks_and_a_model_picked_from_it_switches_
 
     assert_eq!(
         sent(&world, "chat_model"),
-        [
-            json!({"cmd": "chat_model", "session_id": SESSION, "model": "openai/gpt-5.5", "provider": "openai"})
-        ]
+        [json!({"cmd": "chat_model", "session_id": SESSION, "model": "openai/gpt-5.5"})]
     );
 }
 
@@ -1201,9 +1198,7 @@ fn the_picker_of_a_chat_on_an_outpost_lists_the_outpost_s_models_and_never_asks_
     assert_eq!(sent(&world, "harness_models"), Vec::<Value>::new());
     assert_eq!(
         sent(&world, "chat_model"),
-        [
-            json!({"cmd": "chat_model", "session_id": SESSION, "model": "openai/gpt-5.5", "provider": "openai"})
-        ]
+        [json!({"cmd": "chat_model", "session_id": SESSION, "model": "openai/gpt-5.5"})]
     );
 }
 

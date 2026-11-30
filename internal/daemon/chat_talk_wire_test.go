@@ -143,57 +143,63 @@ func TestAnApprovalCountsItsFirstAnswerEitherWay(t *testing.T) {
 	}
 }
 
-func TestAModelChosenInAChatStartsTheNextChatOnItsProviderAndLeavesTheDefaultsAlone(t *testing.T) {
+func TestTheModelLastPickedInAChatStartsTheNextChatOfItsHarnessAndCrewKeepsTheDefaults(t *testing.T) {
 	w := newCrewWorld(t, fakeagent.Sigma)
 	app := w.App()
 	cli := w.Client()
-	setSetting(t, app, "default_model_sigma", "openai/gpt-image")
 	session, server := workingSigmaChat(t, w, app, "find the flaky checkout test")
-	if _, err := cli.CrewCreate("ash", "sigma"); err != nil {
-		t.Fatal(err)
-	}
-	choose := func(request, session, model, effort, provider string) {
-		t.Helper()
-		msg := protocol.ChatModelMessage{Cmd: protocol.CmdChatModel, RequestID: request, SessionID: protocol.SessionID(session), Model: model, Effort: protocol.Ptr(effort)}
-		if provider != "" {
-			msg.Provider = protocol.Ptr(provider)
+	for _, member := range []string{"ash", "rowan"} {
+		if _, err := cli.CrewCreate(member, "sigma"); err != nil {
+			t.Fatal(err)
 		}
-		requireTalked(t, "choose "+model, talkToChat(app, request, msg))
+	}
+	choose := func(request, session, model, effort string) protocol.ChatResultMessage {
+		return talkToChat(app, request, protocol.ChatModelMessage{Cmd: protocol.CmdChatModel, RequestID: request, SessionID: protocol.SessionID(session), Model: model, Effort: protocol.Ptr(effort)})
 	}
 	startsOn := func(step, id, provider, model, effort string) {
 		t.Helper()
 		if got := server.Started(id); got.Provider != provider || got.Model != model || got.Effort != effort {
-			t.Fatalf("%s: the chat asks %s/%s at %q, want %s/%s at %q", step, got.Provider, got.Model, got.Effort, provider, model, effort)
+			t.Fatalf("%s: the chat asks %q/%q at %q, want %q/%q at %q", step, got.Provider, got.Model, got.Effort, provider, model, effort)
 		}
 	}
-	named := func(model string) func(*protocol.SpawnSessionMessage) {
-		return func(m *protocol.SpawnSessionMessage) { m.Model = protocol.Ptr(model) }
+	newChat := func(name string, opts ...func(*protocol.SpawnSessionMessage)) string {
+		return w.Spawn(app, fakeagent.Sigma, w.Path(name), opts...)
+	}
+	crewStartsOn := func(step, member, provider, model, effort string) {
+		t.Helper()
+		started, err := cli.CrewStart(member, "", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		startsOn(step, string(started.SessionID), provider, model, effort)
 	}
 
-	choose("model-1", session, "openai/gpt-5.5", "high", "openai")
+	startsOn("a chat with no pick and no default", session, "", "", "")
+	setSetting(t, app, "default_model_sigma", "openai/gpt-image")
+	startsOn("a chat with no pick", newChat("default"), "openai", "gpt-image", "")
+	setSetting(t, app, "default_model_sigma", "")
+
+	requireTalked(t, "choose openai/gpt-5.5", choose("model-1", session, "openai/gpt-5.5", "high"))
 	startsOn("the chat that chose", session, "openai", "gpt-5.5", "high")
-	if r := talkToChat(app, "model-2", protocol.ChatModelMessage{Cmd: protocol.CmdChatModel, RequestID: "model-2", SessionID: protocol.SessionID(session), Model: "nobody/else"}); r.Success {
+	startsOn("a chat after the pick, with no default", newChat("next"), "openai", "gpt-5.5", "high")
+	crewStartsOn("a crew member after the pick, with no default", "ash", "", "", "")
+
+	if r := choose("model-2", session, "nobody/else", ""); r.Success {
 		t.Fatalf("a model of a provider the server lacks was chosen: %+v", r)
 	}
-	choose("model-3", session, "openai/gpt-image", "", "")
-	startsOn("a chat on the provider a typed model is on", w.Spawn(app, fakeagent.Sigma, w.Path("next")), "openai", "gpt-image", "")
+	startsOn("a chat after a refused pick", newChat("refused"), "openai", "gpt-5.5", "high")
 
-	claude := w.Spawn(app, fakeagent.Sigma, w.Path("claude"), named("claude/opus"))
+	claude := newChat("claude", func(m *protocol.SpawnSessionMessage) { m.Model = protocol.Ptr("claude/opus") })
 	startsOn("a chat that names its model", claude, "claude", "opus", "")
-	choose("model-4", claude, "claude/opus", "low", "claude")
-	startsOn("a chat on the default's provider after claude", w.Spawn(app, fakeagent.Sigma, w.Path("after")), "openai", "gpt-image", "")
-	if got := crewRosterMember(t, cli, "ash").ResolvedModel; protocol.Deref(got) != "openai/gpt-image" {
-		t.Fatalf("a crew member on the harness default resolves to %q after chats chose models, want the default openai/gpt-image", protocol.Deref(got))
-	}
-
-	setSetting(t, app, "default_model_sigma", "claude/opus")
-	startsOn("a chat once the default is on claude", w.Spawn(app, fakeagent.Sigma, w.Path("claude-2")), "claude", "opus", "low")
+	requireTalked(t, "choose claude/opus", choose("model-3", claude, "claude/opus", "low"))
+	setSetting(t, app, "default_model_sigma", "openai/gpt-image")
+	startsOn("a chat after a pick on another provider, with a default", newChat("after"), "claude", "opus", "low")
+	crewStartsOn("a crew member on the harness default", "rowan", "openai", "gpt-image", "")
 }
 
-func TestAChatSwitchesToAModelItsServerTakesButDoesNotListAndTheNextChatOnThatProviderStartsOnIt(t *testing.T) {
+func TestAChatSwitchesToAModelItsServerTakesButDoesNotListAndTheNextChatStartsOnIt(t *testing.T) {
 	w := newWorld(t, fakeagent.Sigma)
 	app := w.App()
-	setSetting(t, app, "default_model_sigma", "claude/opus")
 	session, server := workingSigmaChat(t, w, app, "find the flaky checkout test")
 
 	typed := protocol.ChatModelMessage{Cmd: protocol.CmdChatModel, RequestID: "typed", SessionID: protocol.SessionID(session), Model: "claude/default", Effort: protocol.Ptr("high")}
@@ -202,14 +208,13 @@ func TestAChatSwitchesToAModelItsServerTakesButDoesNotListAndTheNextChatOnThatPr
 		t.Fatalf("the chat asks %s/%s at %q, want claude/default at high", got.Provider, got.Model, got.Effort)
 	}
 	if got := server.Started(w.Spawn(app, fakeagent.Sigma, w.Path("next"))); got.Provider != "claude" || got.Model != "default" || got.Effort != "high" {
-		t.Fatalf("the next chat on claude asks %s/%s at %q, want the typed claude/default at high", got.Provider, got.Model, got.Effort)
+		t.Fatalf("the next chat asks %s/%s at %q, want the typed claude/default at high", got.Provider, got.Model, got.Effort)
 	}
 }
 
 func TestAChatOnAModelItsServerDoesNotListChangesOnlyItsEffortAndKeepsTheModel(t *testing.T) {
 	w := newWorld(t, fakeagent.Sigma)
 	app := w.App()
-	setSetting(t, app, "default_model_sigma", "claude/opus")
 	session, server := workingSigmaChat(t, w, app, "find the flaky checkout test")
 	requireTalked(t, "choose claude/default", talkToChat(app, "typed", protocol.ChatModelMessage{Cmd: protocol.CmdChatModel, RequestID: "typed", SessionID: protocol.SessionID(session), Model: "claude/default", Effort: protocol.Ptr("high")}))
 
@@ -219,6 +224,6 @@ func TestAChatOnAModelItsServerDoesNotListChangesOnlyItsEffortAndKeepsTheModel(t
 		t.Fatalf("the chat asks %s/%s at %q, want claude/default at low", got.Provider, got.Model, got.Effort)
 	}
 	if got := server.Started(w.Spawn(app, fakeagent.Sigma, w.Path("next"))); got.Provider != "claude" || got.Model != "default" || got.Effort != "low" {
-		t.Fatalf("the next chat on claude asks %s/%s at %q, want claude/default at low", got.Provider, got.Model, got.Effort)
+		t.Fatalf("the next chat asks %s/%s at %q, want claude/default at low", got.Provider, got.Model, got.Effort)
 	}
 }

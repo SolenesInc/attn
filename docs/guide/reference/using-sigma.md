@@ -107,9 +107,11 @@ Escape denies it.
 
 Ctrl+Shift+M (⌘⇧M), or the model chip under the composer, opens the model
 picker for the chat. Type to filter, move with the arrows, and press Space to
-pick a model, then an effort. Attn remembers your pick for its provider: a chat
-you start without naming a model starts on it, at the same effort, while
-Sigma's default model is on that provider.
+pick a model, then an effort. Attn remembers your last pick in any Sigma chat:
+a chat you start without naming a model starts on it, at the same effort.
+Before your first pick, a new chat starts on Sigma's default model from
+Settings → Agents, or with none set, on the model Sigma chooses. Crew members,
+delegations and automations never start on your pick.
 
 A tile shows the newest rows at once and reads older ones while you read; your
 place holds as they arrive above it. When Attn loses its daemon or the
