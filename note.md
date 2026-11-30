@@ -1,0 +1,1 @@
+The settings script-vs-CLI wire test now waits for the daemon's startup backup before it lists settings twice. Before, `db.last_backup_at` could change between the two reads and fail the comparison, as Daemon (4) did on the v0.17.0 release PR. The wait is the one `TestAnIdenticalDashboardRefreshWritesNothing` already had, moved into a shared helper.
