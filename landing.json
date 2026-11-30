@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "land": "0.13.0",
+  "base": "e80a21c754bb3457653123bf14a80d1f131fdf80",
+  "head": "7ebec8d48bbd5375fe7554d90840a3eadc8831bc",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 199.171,
+    "ranOn": "7ebec8d48bbd5375fe7554d90840a3eadc8831bc"
+  },
+  "fixesBugs": [
+    "ad56f5b",
+    "cd6f46c",
+    "f5fda23"
+  ],
+  "noMediaReason": "Linux app screenshots of the stop with a cut link are in the seed evidence; no visual change to land",
+  "recordings": []
+}
