@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Self-close drops supervisor-notice run accounting",
+  "at": "2026-11-30T01:08:22.682Z",
+  "detail": "A supervisor notice starts a run. If the agent closes itself while working, close drains usage and removes its monitor before the run is reported. The notice run is absent from Costs and run analytics cannot link the run to its verdict. A fresh reviewer measured one notice-run row and one analytics record on a normal stop versus zero of each on self-close in isolated synthetic wire fixtures at b987971c7. Finalize the run while its profile and available usage are still available, before discarding the monitor. Review s-zbzn5c, note n-0zj8pv.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/analytics_runs.go",
+    "line": 10
+  },
+  "culprit": "814f9d1c9c6595b8ccbbaa4e01018ec8076c7614"
+}
