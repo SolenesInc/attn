@@ -1,0 +1,3 @@
+A chat's courier no longer reaches a client that switched profile while the courier was still opening. Before, a switch during that window missed the courier, so the client kept getting the chat of the profile it had left. Now the courier's screen sends nothing once the client's selected profile is no longer the chat's. This holds for local and bridged chats alike (bug 1deb883, seed s-8hnbs6).
+
+A new pause point, `chat-watch-carried`, holds the opening so a wire test and a bridged stack test can switch profile inside that window. The fake Sigma's `TimelineCaughtUp` waits until the courier has taken a change.
