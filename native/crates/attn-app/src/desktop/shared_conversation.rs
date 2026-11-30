@@ -36,11 +36,9 @@ fn where_open(peer: &str, sessions: &[Session], desktops: &[Desktop], viewing: &
         .map(|s| s.label.as_str())
         .filter(|l| !l.is_empty())
         .map_or_else(|| "another terminal".to_owned(), |l| format!("“{l}”"));
-    let home = desktops.iter().find(|d| {
-        d.panes
-            .iter()
-            .any(|p| p.kind == "agent" && p.session_id == peer)
-    });
+    let home = desktops
+        .iter()
+        .find(|d| d.panes.iter().any(|p| !p.is_chat() && p.session_id == peer));
     match home {
         None => named,
         Some(d) if d.id == viewing => format!("{named} on this desktop"),

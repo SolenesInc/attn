@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use attn_protocol::{ChatRowsMessage, ChatWatchMessage, CourierAckMessage, CourierCloseMessage};
@@ -123,6 +124,34 @@ pub struct Chat {
     behind: Behind,
     asked: Option<Asked>,
     reads: u64,
+    unfolded: BTreeMap<String, Unfolded>,
+}
+
+/// The calls and thoughts a work row stands for, as the screen read them to unfold it.
+#[derive(Clone, Debug)]
+pub struct Unfolded {
+    /// The read still in flight, by its request id.
+    reading: Option<String>,
+    /// The last read failed; opening the work row again, or the next connection, asks again.
+    failed: bool,
+    rows: Vec<Arc<Row>>,
+}
+
+impl Unfolded {
+    /// Whether the read is still in flight.
+    pub fn reading(&self) -> bool {
+        self.reading.is_some()
+    }
+
+    /// Whether the last read failed.
+    pub fn failed(&self) -> bool {
+        self.failed
+    }
+
+    /// The rows read, oldest first, without the kinds this build does not know.
+    pub fn rows(&self) -> impl Iterator<Item = &Arc<Row>> {
+        self.rows.iter().filter(|row| row.kind.is_some())
+    }
 }
 
 /// What a courier carries for a chat: Sigma's `Timeline`.
@@ -204,6 +233,7 @@ impl Chat {
             behind: Behind::default(),
             asked: None,
             reads: 0,
+            unfolded: BTreeMap::new(),
         }
     }
 
@@ -230,14 +260,50 @@ impl Chat {
     }
 
     /// The rows the screen holds, oldest first, without the kinds this build does not know.
-    pub fn rows(&self) -> impl DoubleEndedIterator<Item = &Row> + Clone {
+    pub fn rows(&self) -> impl DoubleEndedIterator<Item = &Arc<Row>> + Clone {
         let window = self.window.iter().flat_map(|w| &w.rows);
         self.behind
             .older
             .iter()
             .chain(window)
-            .map(|row| &**row)
             .filter(|row| row.kind.is_some())
+    }
+
+    /// What the screen holds of the calls work row `work` stands for: none until it unfolds it.
+    pub fn unfolded(&self, work: &str) -> Option<&Unfolded> {
+        self.unfolded.get(work)
+    }
+
+    /// Reads the calls of work row `work`, once: none when they are read or being read, or the
+    /// chat holds no such row.
+    pub(crate) fn unfold(&mut self, work: &str) -> Option<Command> {
+        if self
+            .unfolded
+            .get(work)
+            .is_some_and(|unfolded| !unfolded.failed)
+        {
+            return None;
+        }
+        let row = self
+            .rows()
+            .find(|row| row.kind == Some(RowKind::Work) && row.id() == work)?;
+        let (from, to) = (row.first_entry()?, row.last_entry()?);
+        self.reads += 1;
+        let request = format!("{READ_PREFIX}{}:{}", self.session, self.reads);
+        let unfolded = Unfolded {
+            reading: Some(request.clone()),
+            failed: false,
+            rows: Vec::new(),
+        };
+        self.unfolded.insert(work.to_owned(), unfolded);
+        Some(Command::Read(ChatRowsMessage {
+            session_id: self.session.clone(),
+            request_id: Some(request),
+            from: Some(from),
+            to: Some(to),
+            work: Some(work.to_owned()),
+            ..ChatRowsMessage::new()
+        }))
     }
 
     /// Sigma's `TimelineState`: what is true of the conversation now.
@@ -256,7 +322,9 @@ impl Chat {
         self.live = Live::Watching;
         self.courier.start_over();
         self.forget_read();
-        vec![self.watch()]
+        let mut out = vec![self.watch()];
+        out.extend(self.unfold_again());
+        out
     }
 
     pub(crate) fn close(&mut self) -> Vec<Command> {
@@ -298,7 +366,24 @@ impl Chat {
         self.forget_read();
         let mut out = vec![self.watch()];
         out.extend(self.read_next());
+        out.extend(self.unfold_again());
         out
+    }
+
+    /// Asks again for the work rows whose read failed or went with a connection or a courier
+    /// that ended.
+    fn unfold_again(&mut self) -> Vec<Command> {
+        let unread: Vec<String> = (self.unfolded.iter())
+            .filter(|(_, unfolded)| unfolded.reading() || unfolded.failed)
+            .map(|(work, _)| work.clone())
+            .collect();
+        unread
+            .into_iter()
+            .filter_map(|work| {
+                self.unfolded.remove(&work);
+                self.unfold(&work)
+            })
+            .collect()
     }
 
     /// Message `n` of the chat's courier, as the next part of its deflate stream.
@@ -330,23 +415,31 @@ impl Chat {
     }
 
     pub(crate) fn asked(&self, request: &str) -> bool {
+        let unfolding = |unfolded: &Unfolded| unfolded.reading.as_deref() == Some(request);
         self.asked
             .as_ref()
             .is_some_and(|asked| asked.request == request)
+            || self.unfolded.values().any(unfolding)
     }
 
     /// The answer to the read named `request`: the page deflated whole, or `None` for a read
-    /// that failed, which is asked again with the next message applied or on the next
-    /// connection.
+    /// that failed. A failed read of older rows is asked again with the next message applied or
+    /// on the next connection; a failed unfold, when its work row is opened again.
     pub(crate) fn read(&mut self, request: &str, deflated: Option<&[u8]>) -> Vec<Command> {
+        if let Some(unfolded) = (self.unfolded.values_mut())
+            .find(|unfolded| unfolded.reading.as_deref() == Some(request))
+        {
+            unfolded.reading = None;
+            match Page::inflate(deflated) {
+                Some(page) => unfolded.rows = page.rows,
+                None => unfolded.failed = true,
+            }
+            return Vec::new();
+        }
         let Some(asked) = self.asked.take_if(|asked| asked.request == request) else {
             return Vec::new();
         };
-        let Some(page) = deflated
-            .and_then(|page| miniz_oxide::inflate::decompress_to_vec(page).ok())
-            .and_then(|page| serde_json::from_slice(&page).ok())
-            .and_then(Page::parse)
-        else {
+        let Some(page) = Page::inflate(deflated) else {
             return Vec::new();
         };
         let behind = &mut self.behind;
@@ -567,6 +660,13 @@ struct Page {
 }
 
 impl Page {
+    fn inflate(deflated: Option<&[u8]>) -> Option<Page> {
+        deflated
+            .and_then(|page| miniz_oxide::inflate::decompress_to_vec(page).ok())
+            .and_then(|page| serde_json::from_slice(&page).ok())
+            .and_then(Page::parse)
+    }
+
     fn parse(mut page: Value) -> Option<Page> {
         let Value::Array(rows) = page.get_mut("rows")?.take() else {
             return None;

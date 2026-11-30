@@ -12,7 +12,7 @@ pub mod setting;
 mod store;
 mod wall;
 
-pub use chat::{Chat, Live, Row, RowKind};
+pub use chat::{Chat, Live, Row, RowKind, Unfolded};
 pub use clock::{Clock, ManualClock};
 pub use frame::{Frame, KittyFormat};
 pub use link::{
@@ -25,9 +25,9 @@ pub use presence::Sight;
 pub use pulse::Pulse;
 pub use store::{
     AppMachine, CLOSES_KEPT, Closes, Connection, Desktop, Facts, Garden, GitHub, HomeUnreachable,
-    MigrationMarker, Notifications, Plugins, Profiles, PullRequests, Refusal, SWEEPS_KEPT,
-    SharedCodex, Slices, Store, Subscription, TileContent, TileContents, TileKey, WorktreePush,
-    WorktreePushes,
+    MigrationMarker, Notifications, Pane, Plugins, Profiles, PullRequests, Refusal, SWEEPS_KEPT,
+    SharedCodex, Shows, Slices, Store, Subscription, TileContent, TileContents, TileKey,
+    WorktreePush, WorktreePushes,
 };
 pub use wall::WallClock;
 

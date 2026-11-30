@@ -1,0 +1,248 @@
+use rune::{El, col, row};
+
+use crate::Tokens;
+use crate::system::{IconSize, Radius, Space, Type, door, icon, words};
+
+/// The column a chat's rows stand in, centred at a reading width with the same space between
+/// every row. The chat makes it a virtual list of its rows.
+pub fn chat_rows(key: impl Into<String>) -> El {
+    let rows = col().key(key.into()).w_full().max_w(CHAT_MEASURE);
+    door::gap(door::inset(rows, Space::S16, Space::S16), Space::S12)
+}
+
+/// How wide a chat's rows read: T3 Code's 46rem message lane, which the replayed prototype on
+/// seed s-b7122f draws its rows in.
+const CHAT_MEASURE: f32 = 736.0;
+
+/// What a person wrote, in a bubble on the right, at most `PERSON_SHARE` of the row's width.
+pub fn person_said(body: El, t: &Tokens) -> El {
+    let bubble = door::inset(
+        col().fill(t.bg_elevated).max_w_frac(PERSON_SHARE),
+        Space::S12,
+        Space::S8,
+    )
+    .child(body);
+    row()
+        .w_full()
+        .justify_end()
+        .child(door::corner(bubble, Radius::Panel))
+}
+
+/// The share of a chat's width a person's bubble takes at most, so the answer under it reads
+/// as the other voice: T3 Code's bubble, 80% of its lane.
+const PERSON_SHARE: f32 = 0.8;
+
+/// Something that happened to the conversation, between its messages, in one quiet line.
+pub fn chat_notice(said: impl Into<String>, ink: rune::Color) -> El {
+    words(said.into(), Type::Small, ink).w_full().wrap()
+}
+
+/// How a call stands, as the mark at the end of its line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CallMark {
+    Running,
+    Waiting,
+    Done,
+    Failed,
+    Interrupted,
+}
+
+/// One call of a tool on one line: what kind of call, what it did to what, its counts, and
+/// how it stands. `opens` says the call has a body the line opens, and whether it is open.
+pub struct CallLine {
+    pub kind: &'static rune::Icon,
+    pub verb: String,
+    pub subject: Option<String>,
+    pub summary: Option<String>,
+    pub added: Option<i64>,
+    pub removed: Option<i64>,
+    pub took: Option<String>,
+    pub mark: CallMark,
+    pub opens: Option<bool>,
+}
+
+impl CallLine {
+    pub fn build(self, t: &Tokens) -> El {
+        let asks = self.mark == CallMark::Waiting;
+        let ink = if asks {
+            t.text_primary
+        } else {
+            t.text_secondary
+        };
+        let mut line = door::gap(row().w_full().items_center().min_w(0.0), Space::S8)
+            .min_h(CALL_LINE)
+            .child(icon(self.kind, IconSize::Small, t.text_tertiary))
+            .child(words(self.verb, Type::Small, ink).single_line());
+        if let Some(subject) = self.subject {
+            line = line.child(
+                words(subject, Type::Mono, ink)
+                    .single_line()
+                    .truncate()
+                    .shrink()
+                    .min_w(0.0),
+            );
+        }
+        line = line.child(match self.summary {
+            Some(summary) => words(summary, Type::Small, t.text_dimmed)
+                .single_line()
+                .truncate()
+                .grow(1.0)
+                .min_w(0.0),
+            None => el_fill(),
+        });
+        if let Some(added) = self.added {
+            line = line.child(words(format!("+{added}"), Type::Mono, t.success).single_line());
+        }
+        if let Some(removed) = self.removed {
+            line = line.child(words(format!("−{removed}"), Type::Mono, t.error).single_line());
+        }
+        if let Some(took) = self.took {
+            line = line.child(words(took, Type::Mono, t.text_dimmed).single_line());
+        }
+        let (mark, mark_ink) = match self.mark {
+            CallMark::Running => (&crate::icon::WORKING, t.state_working),
+            CallMark::Waiting => (&crate::icon::NEEDS_YOU, t.state_approval),
+            CallMark::Done => (&crate::icon::CHECK, t.text_tertiary),
+            CallMark::Failed => (&crate::icon::FAILED, t.error),
+            CallMark::Interrupted => (&crate::icon::UNFOCUS, t.text_dimmed),
+        };
+        line = line.child(icon(mark, IconSize::Small, mark_ink));
+        match self.opens {
+            Some(open) => line.child(
+                icon(&crate::icon::CHEVRON_DOWN, IconSize::Small, t.text_dimmed).rotate(if open {
+                    0.0
+                } else {
+                    -std::f32::consts::FRAC_PI_2
+                }),
+            ),
+            None => line,
+        }
+    }
+}
+
+/// How tall a call's line stands, whatever its words: the prototype's 24 point line.
+const CALL_LINE: f32 = 24.0;
+
+fn el_fill() -> El {
+    rune::el().grow(1.0)
+}
+
+/// A line of an edit's change, as the unified diff marks it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DiffSign {
+    Added,
+    Removed,
+    Kept,
+}
+
+/// What an open call shows under its line: its change, each line marked, and what it printed.
+pub fn call_detail(change: Vec<(DiffSign, String)>, output: Option<String>, t: &Tokens) -> El {
+    let lines = (!change.is_empty()).then(|| {
+        col()
+            .w_full()
+            .children(change.into_iter().map(|(sign, line)| {
+                let ink = match sign {
+                    DiffSign::Added => t.success,
+                    DiffSign::Removed => t.error,
+                    DiffSign::Kept => t.text_secondary,
+                };
+                words(line, Type::Mono, ink).w_full()
+            }))
+    });
+    let printed = output.map(|output| words(output, Type::Mono, t.text_secondary).w_full().wrap());
+    let detail = door::gap(col().w_full().fill(t.bg_input), Space::S8)
+        .children(lines)
+        .children(printed);
+    door::corner(door::inset(detail, Space::S12, Space::S8), Radius::Card)
+}
+
+/// A finished run's calls folded into one line: how long it worked and what it did. `open`
+/// turns its mark, and `note` says how reading its calls goes, as "Reading…".
+pub fn work_line(
+    open: bool,
+    lead: String,
+    did: String,
+    note: Option<(&str, rune::Color)>,
+    t: &Tokens,
+) -> El {
+    let line = door::gap(row().w_full().items_center().min_w(0.0), Space::S8)
+        .min_h(CALL_LINE)
+        .child(
+            icon(&crate::icon::CHEVRON_DOWN, IconSize::Small, t.text_dimmed).rotate(if open {
+                0.0
+            } else {
+                -std::f32::consts::FRAC_PI_2
+            }),
+        )
+        .child(words(lead, Type::Name, t.text_secondary).single_line())
+        .child(
+            words(did, Type::Small, t.text_tertiary)
+                .single_line()
+                .truncate()
+                .shrink()
+                .min_w(0.0),
+        );
+    match note {
+        Some((said, ink)) => line.child(words(said.to_owned(), Type::Small, ink).single_line()),
+        None => line,
+    }
+}
+
+/// A row that a work row stands for, shown under it while it is open: set in under a rule.
+pub fn within_work(inner: El, t: &Tokens) -> El {
+    let rule = rune::el().w(1.0).h_full().fill(t.border_subtle);
+    door::gap(row().w_full().items_stretch(), Space::S12)
+        .child(rule)
+        .child(col().w_full().min_w(0.0).shrink().child(inner))
+}
+
+/// A chat's row, marked while the keyboard is on it.
+pub fn chat_row(inner: El, selected: bool, t: &Tokens) -> El {
+    let ground = if selected {
+        t.bg_selected
+    } else {
+        rune::Color::TRANSPARENT
+    };
+    door::corner(
+        door::inset(
+            col().w_full().fill(ground).child(inner),
+            Space::S8,
+            Space::S4,
+        ),
+        Radius::Control,
+    )
+}
+
+/// The strip under a chat that says how it stands: each of `said`, keyed, on one line, then
+/// `aside` at the end, the last ones giving way first.
+pub fn chat_state(
+    key: impl Into<String>,
+    said: Vec<(String, String, rune::Color)>,
+    aside: Vec<(String, String)>,
+    t: &Tokens,
+) -> El {
+    let said = said.into_iter().map(|(key, said, ink)| {
+        words(said.clone(), Type::Small, ink)
+            .key(key)
+            .label(said)
+            .single_line()
+            .truncate()
+    });
+    let aside = aside.into_iter().map(|(key, said)| {
+        words(said.clone(), Type::Mono, t.text_tertiary)
+            .key(key)
+            .label(said)
+            .single_line()
+            .truncate()
+    });
+    let strip = row()
+        .key(key.into())
+        .role("status")
+        .w_full()
+        .items_center()
+        .fill(t.bg_panel)
+        .children(said)
+        .child(el_fill())
+        .children(aside);
+    door::gap(door::inset(strip, Space::S12, Space::S6), Space::S12)
+}

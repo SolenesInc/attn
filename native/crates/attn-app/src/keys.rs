@@ -197,6 +197,9 @@ fn route(state: &mut State, ev: &KeyEvent, trace: &TraceId, tx: &mut Tx) -> bool
     if !field && crate::launch_tile::on_key(state, ev, tx) {
         return true;
     }
+    if !field && crate::chat::on_key(state, ev, tx) {
+        return true;
+    }
     if ev.key == Key::Escape && tx.focused().is_none() && crate::desktop::escape(state, tx) {
         return true;
     }

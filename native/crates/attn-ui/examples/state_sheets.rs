@@ -12,6 +12,7 @@ use std::sync::LazyLock;
 
 use attn_ui::block_gallery::BLOCK_SUBJECTS;
 use attn_ui::board_gallery::BOARD_SUBJECTS;
+use attn_ui::chat_gallery::CHAT_SUBJECTS;
 use attn_ui::chrome_gallery::CHROME_SHEETS;
 use attn_ui::colors::scheme_for;
 use attn_ui::desk_gallery::DESK_SHEETS;
@@ -818,6 +819,7 @@ fn main() {
             READING_SUBJECTS
                 .iter()
                 .chain(BOARD_SUBJECTS)
+                .chain(CHAT_SUBJECTS)
                 .map(|&(story, keys, extra)| (story, keys, at_rest(extra))),
         );
     for (story, keys, extra) in blocks {

@@ -7,6 +7,7 @@ mod automations;
 pub mod browser;
 mod calendar;
 mod callouts;
+mod chat;
 mod cheat_sheet;
 mod chief;
 mod closing;
@@ -198,6 +199,7 @@ impl State {
             .chain(review::setup::next_change(self, now_ms))
             .chain(ledger::next_change(self, now_ms))
             .chain(view::next_change(&self.facts.tile_contents, now_ms))
+            .chain(chat::next_change(self, now_ms))
             .min()
             .map(|at| match self.age_wake {
                 Some(armed) if armed.at_ms == at => armed,
@@ -342,6 +344,7 @@ pub fn bind(
             state.terminals.know_sessions(&state.facts);
             markdown::ids::follow(state);
             markdown::keys::follow(state);
+            chat::follow(state);
             crew::follow(state, tx);
             automations::follow(state, tx);
             follow_terminals(state, tx);

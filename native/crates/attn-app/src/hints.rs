@@ -527,8 +527,9 @@ fn terminals(state: &mut State) -> Vec<Pane> {
     }
     let shown: Vec<(String, String)> = crate::desktop::shown_panes(state)
         .into_iter()
-        .filter(|pane| state.terminals.draws(&pane.runtime_id))
-        .map(|pane| (pane.runtime_id.clone(), pane.session_id.clone()))
+        .filter_map(|pane| Some((pane.terminal()?, &pane.session_id)))
+        .filter(|(runtime, _)| state.terminals.draws(runtime))
+        .map(|(runtime, session)| (runtime.to_owned(), session.clone()))
         .collect();
     let pane = |(runtime, reader): (String, String)| Pane {
         spots: (state.terminals.marks_on_screen(&runtime).into_iter())

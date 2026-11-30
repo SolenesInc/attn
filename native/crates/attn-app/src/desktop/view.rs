@@ -1,6 +1,6 @@
-use attn_client::Desktop;
+use attn_client::{Desktop, Pane};
+use attn_protocol::Session;
 use attn_protocol::session_id::short;
-use attn_protocol::{DesktopPane, Session};
 use attn_term::mouse;
 use attn_ui::Tokens;
 use attn_ui::blocks::{HeaderPiece, Settling, SettlingChip, Shelf, Tabs, TileHeader};
@@ -188,6 +188,7 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
                 desktop.map(|d| crate::launch_tile::reads(facts, d)),
             ),
             state.window.follow_next_turn,
+            crate::chat::reads(state),
         ),
     );
     let launcher = desktop
@@ -576,6 +577,7 @@ pub(super) fn lone(
         mark_anchor: state.window.desk.header_pop.mark_anchor(),
         hints: state.window.hints.shown(),
         launch_tiles: &state.window.desk.launch_tiles,
+        chats: &state.window.desk.chats,
         screen: super::tile_look::Screen {
             soft: false,
             marking: None,
@@ -716,6 +718,7 @@ fn screen(
                     browsers,
                     stale: &stale,
                     launch_tiles: &desk.launch_tiles,
+                    chats: &desk.chats,
                     forks: &forks,
                     shared: &shared,
                     t,
@@ -826,6 +829,7 @@ struct TileCx<'a> {
     /// Sessions whose terminal runs an older build, with the notice still up.
     stale: &'a [String],
     launch_tiles: &'a crate::launch_tile::LaunchTiles,
+    chats: &'a crate::chat::Tiles,
     /// Forks whose original no tile shows, with what each was forked from.
     forks: &'a [(String, String)],
     /// Sessions whose conversation another terminal also has open, with where it is.
@@ -981,7 +985,7 @@ pub(crate) fn tile_kind_label(kind: &str) -> &str {
     }
 }
 
-pub(crate) fn pane_of<'a>(desktop: &'a Desktop, id: &str) -> Option<&'a DesktopPane> {
+pub(crate) fn pane_of<'a>(desktop: &'a Desktop, id: &str) -> Option<&'a Pane> {
     desktop.panes.iter().find(|p| p.pane_id == id)
 }
 
@@ -1026,30 +1030,30 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
         {
             crate::launch_tile::tile(session, launch, &title, cx.facts, cx.launch_tiles, t)
         }
-        (LeafKind::Pane, Some(pane)) if !pane.runtime_id.is_empty() => {
+        (LeafKind::Pane, Some(pane)) if let Some(runtime) = pane.terminal() => {
             let caret = held
-                .then(|| ime_caret(cx.terminals, &pane.runtime_id, cx.terminal_colors))
+                .then(|| ime_caret(cx.terminals, runtime, cx.terminal_colors))
                 .flatten();
-            let pointing_link = cx.terminals.pointing_link() == Some(pane.runtime_id.as_str())
-                || cx.terminals.pointing_mark(&pane.runtime_id);
+            let pointing_link = cx.terminals.pointing_link() == Some(runtime)
+                || cx.terminals.pointing_mark(runtime);
             let session = cx.sessions.iter().find(|s| s.id == pane.session_id);
             let slot = terminal_slot(
-                (&pane.runtime_id, &pane.session_id),
+                (runtime, &pane.session_id),
                 (&terminal_name(&title, session), held),
                 holder.clone(),
                 caret,
                 pointing_link,
                 (cx.terminal_colors, cx.scale),
             );
-            let slot = match cx.terminals.finding(&pane.runtime_id) {
-                Some(finding) => slot.child(super::find_bar::bar(&pane.runtime_id, finding, t)),
+            let slot = match cx.terminals.finding(runtime) {
+                Some(finding) => slot.child(super::find_bar::bar(runtime, finding, t)),
                 None => slot,
             };
-            let slot = match cx.terminals.filtering(&pane.runtime_id) {
+            let slot = match cx.terminals.filtering(runtime) {
                 Some(filtering) => slot.child(super::filter_panel::panel(
-                    &pane.runtime_id,
+                    runtime,
                     filtering,
-                    cx.terminals.filter_results_height(&pane.runtime_id),
+                    cx.terminals.filter_results_height(runtime),
                     t,
                 )),
                 None => slot,
@@ -1072,22 +1076,22 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
             let slot = if notices.is_empty() {
                 slot
             } else {
-                let (_, slot_h) = cx.terminals.slot_size(&pane.runtime_id).unwrap_or_default();
+                let (_, slot_h) = cx.terminals.slot_size(runtime).unwrap_or_default();
                 let rows = ROWS_UNDER_NOTICES * cx.terminals.row_height().unwrap_or_default();
                 slot.child(attn_ui::blocks::terminal_notices(
-                    format!("terminal.{}.notices", pane.runtime_id),
+                    format!("terminal.{}.notices", runtime),
                     notices,
                     (slot_h - rows).max(0.0),
                     t,
                 ))
             };
-            let slot = match cx.terminals.marking(&pane.runtime_id) {
+            let slot = match cx.terminals.marking(runtime) {
                 Some(marking) => slot.children(super::annotating::layers(
-                    &pane.runtime_id,
+                    runtime,
                     marking,
                     (
-                        cx.terminals.slot_size(&pane.runtime_id).unwrap_or_default(),
-                        super::annotating::Room::of(cx.terminals, &pane.runtime_id),
+                        cx.terminals.slot_size(runtime).unwrap_or_default(),
+                        super::annotating::Room::of(cx.terminals, runtime),
                     ),
                     (
                         held.then_some(cx.keys.send_annotations.as_deref())
@@ -1101,21 +1105,21 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
             let slot = slot.children(cx.mark_anchor.as_ref().and_then(|(place, at)| {
                 let [x, y, w, h] = at.map(f32::from_bits);
                 let anchor = || el().key(super::header_pop::mark_anchor(place));
-                let here = place.runtime() == Some(&pane.runtime_id);
+                let here = place.runtime() == Some(runtime);
                 here.then(|| anchor().absolute(x, y).w(w).h(h))
             }));
-            let slot = slot.children(cx.refusals.flash(&pane.runtime_id, t));
+            let slot = slot.children(cx.refusals.flash(runtime, t));
             let slot = slot.children(cx.hints.and_then(|shown| {
-                let size = cx.terminals.slot_size(&pane.runtime_id)?;
-                crate::hints::layer(shown, &pane.runtime_id, size, cx.terminal_colors, t)
+                let size = cx.terminals.slot_size(runtime)?;
+                crate::hints::layer(shown, runtime, size, cx.terminal_colors, t)
             }));
             let unsent = cx
                 .unsent
                 .iter()
-                .find(|(r, _)| *r == pane.runtime_id)
+                .find(|(r, _)| *r == runtime)
                 .map(|(runtime, reply)| super::peek::unsent_strip(runtime, reply, t));
             let (notice, screen_on) = reach_strip(cx, pane);
-            let refused = cx.refusals.strip(&pane.runtime_id, notice, screen_on, t);
+            let refused = cx.refusals.strip(runtime, notice, screen_on, t);
             if unsent.is_none() && refused.is_none() {
                 slot
             } else {
@@ -1128,7 +1132,13 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
                     .children(unsent)
             }
         }
-        (LeafKind::Pane, Some(pane)) if pane.kind == "chat" => empty(t, "Chat"),
+        (LeafKind::Pane, Some(pane)) if pane.is_chat() => crate::chat::body(
+            cx.chats,
+            (&pane.pane_id, &pane.session_id, held),
+            cx.facts,
+            cx.now_ms,
+            t,
+        ),
         (LeafKind::Pane, _) => empty(t, "Starting…"),
         (LeafKind::Tile { kind, session, .. }, _) if kind == "markdown" => {
             let key = attn_client::TileKey {
@@ -1323,7 +1333,7 @@ fn slides(kind: &LeafKind) -> bool {
 }
 
 /// The machine of the pane's session while the home cannot reach it.
-fn unreachable_host(cx: &TileCx, pane: &DesktopPane) -> Option<String> {
+fn unreachable_host(cx: &TileCx, pane: &Pane) -> Option<String> {
     let session = cx.sessions.iter().find(|s| s.id == pane.session_id)?;
     crate::outpost::offline(session, cx.facts)
         .then(|| super::host::outpost_of(session, cx.outposts))
@@ -1332,13 +1342,13 @@ fn unreachable_host(cx: &TileCx, pane: &DesktopPane) -> Option<String> {
 
 /// What a remote terminal's strip says of its machine, and the machine whose screen the tile
 /// has never shown.
-fn reach_strip(cx: &TileCx, pane: &DesktopPane) -> (Option<String>, Option<String>) {
+fn reach_strip(cx: &TileCx, pane: &Pane) -> (Option<String>, Option<String>) {
     let Some(session) = cx.sessions.iter().find(|s| s.id == pane.session_id) else {
         return (None, None);
     };
     let notice = crate::outpost::tile_notice(session, cx.facts);
     let unseen = crate::outpost::offline(session, cx.facts)
-        && cx.terminals.away(&pane.runtime_id) == Some(false);
+        && pane.terminal().and_then(|r| cx.terminals.away(r)) == Some(false);
     let screen_on = unseen
         .then(|| super::host::outpost_of(session, cx.outposts))
         .flatten();
@@ -1360,11 +1370,8 @@ fn reaches(
             if notice.is_none() {
                 s.host.as_ref()?;
             }
-            Some((
-                p.runtime_id.clone(),
-                notice,
-                state.terminals.away(&p.runtime_id),
-            ))
+            let runtime = p.terminal()?;
+            Some((runtime.to_owned(), notice, state.terminals.away(runtime)))
         })
         .collect()
 }

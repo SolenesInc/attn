@@ -153,7 +153,9 @@ pub(crate) fn miniatures(state: &State) -> Option<(Vec<String>, f32)> {
     let scale = arrange(state, overview, desktop, asking(state, desktop).len())
         .rows
         .scale;
-    let terminals = desktop.panes.iter().map(|p| p.runtime_id.clone()).collect();
+    let terminals = (desktop.panes.iter())
+        .filter_map(|p| p.terminal().map(str::to_owned))
+        .collect();
     (scale > 0.0).then_some((terminals, scale))
 }
 
@@ -322,13 +324,14 @@ fn picture(
         .is_some_and(|d| d.id == desktop.id);
     let drawn = match &leaf.kind {
         LeafKind::Pane => super::view::pane_of(desktop, &leaf.id)
-            .filter(|pane| state.terminals.pictured(&pane.runtime_id))
-            .map(|pane| {
+            .and_then(|pane| pane.terminal())
+            .filter(|runtime| state.terminals.pictured(runtime))
+            .map(|runtime| {
                 let scheme = crate::color_scheme(&state.facts.settings);
                 let ground = attn_ui::colors::rgb(scheme.colors(t.dark).terminal.bg);
                 let screen = el()
                     .key(format!("{key}.screen"))
-                    .effect(crate::terminal::miniature_mark(&pane.runtime_id));
+                    .effect(crate::terminal::miniature_mark(runtime));
                 Miniature::screen(screen, ground)
             }),
         LeafKind::Tile { kind, params, .. } if current => {

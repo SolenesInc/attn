@@ -1,0 +1,433 @@
+//! The chat tile: the rows of a chat as the app holds them, read by keyboard. A chat pane on a
+//! shown desktop keeps its chat's courier open; the tile lists the chat's rows, and the rows a
+//! work row stands for while it is open, in one list it reads by index.
+
+use std::borrow::Cow;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+
+use attn_client::{Chat, Live, Row, RowKind};
+use attn_ui::Tokens;
+use rune::{El, GrowthSpec, Key, KeyEvent, ScrollSpec, Tx, col};
+use rune_kit::ScrollBar;
+
+use crate::State;
+
+mod rows;
+mod state_line;
+
+pub(crate) use state_line::next_change;
+
+/// What the window keeps of each chat its tiles show, by session.
+#[derive(Default)]
+pub(crate) struct Tiles {
+    tiles: HashMap<String, Tile>,
+    /// Counts each change to what the tiles show.
+    revision: u64,
+}
+
+/// What a desktop's tiles read of its chats, for the memo that holds them.
+pub(crate) fn reads(state: &State) -> (u64, Option<i64>, bool) {
+    let chats = &state.window.desk.chats;
+    let ticking =
+        state_line::next_change(state, state.window.now_ms).map(|_| state.window.now_ms / 1000);
+    let connected = state.facts.connection == attn_client::Connection::Connected;
+    (chats.revision, ticking, connected)
+}
+
+#[derive(Default)]
+struct Tile {
+    /// The chat the list was read from; a new one is read again.
+    chat: Option<Arc<Chat>>,
+    items: Vec<Item>,
+    /// Counts each change to the keys of `items`, so the list knows its keys without reading
+    /// each again while a row only changes in place, as an answer does while it streams.
+    generation: u64,
+    /// The work rows and calls open, by their item's key.
+    open: HashSet<String>,
+    /// The item the keyboard is on, by its key.
+    selected: Option<String>,
+    estimate: f32,
+    /// The last revision an item took.
+    revisions: u64,
+}
+
+/// A row as the tile lists it: one of the chat's, or one an open work row stands for, keyed
+/// `chat.<session>.<row>`, or `chat.<session>.<work row>/<row>` for one a work row stands for.
+#[derive(Clone)]
+struct Item {
+    key: String,
+    row: Arc<Row>,
+    /// Changes whenever the row does, for the memo that draws it.
+    revision: u64,
+    within: Option<String>,
+}
+
+impl Tile {
+    fn follow(&mut self, session: &str, chat: Option<&Arc<Chat>>) -> bool {
+        let same = match (&self.chat, chat) {
+            (Some(held), Some(chat)) => Arc::ptr_eq(held, chat),
+            (None, None) => true,
+            _ => false,
+        };
+        if !same {
+            self.chat = chat.cloned();
+            self.read(session);
+        }
+        !same
+    }
+
+    fn read(&mut self, session: &str) {
+        let Some(chat) = &self.chat else {
+            self.generation += 1;
+            self.items.clear();
+            return;
+        };
+        let held: HashMap<&str, &Item> = self
+            .items
+            .iter()
+            .map(|item| (item.key.as_str(), item))
+            .collect();
+        let mut revisions = self.revisions;
+        let mut item = |key: String, row: &Arc<Row>, within: Option<String>| {
+            let revision = match held.get(key.as_str()) {
+                Some(old) if Arc::ptr_eq(&old.row, row) => old.revision,
+                _ => {
+                    revisions += 1;
+                    revisions
+                }
+            };
+            Item {
+                key,
+                row: row.clone(),
+                revision,
+                within,
+            }
+        };
+        let mut items = Vec::with_capacity(self.items.len().max(64));
+        for row in chat.rows() {
+            let id = row.id();
+            let key = format!("chat.{session}.{id}");
+            items.push(item(key.clone(), row, None));
+            let unfolded = (row.kind() == Some(RowKind::Work) && self.open.contains(&key))
+                .then(|| chat.unfolded(id))
+                .flatten();
+            for inner in unfolded.into_iter().flat_map(|unfolded| unfolded.rows()) {
+                items.push(item(
+                    format!("{key}/{}", inner.id()),
+                    inner,
+                    Some(key.clone()),
+                ));
+            }
+        }
+        drop(held);
+        self.revisions = revisions;
+        let same_keys = items.len() == self.items.len()
+            && items
+                .iter()
+                .zip(&self.items)
+                .all(|(new, old)| new.key == old.key);
+        if !same_keys {
+            self.generation += 1;
+        }
+        self.estimate = estimate(&items);
+        self.items = items;
+    }
+
+    fn at(&self, key: &str) -> Option<usize> {
+        self.items.iter().position(|item| item.key == key)
+    }
+}
+
+/// How tall a row stands before it is measured: the mean of each row's kind's typical height,
+/// so the list's height is right from the start (scroll spike, seed s-84dp0k: 0.2% off at
+/// most, where one fixed height was 75% off).
+fn estimate(items: &[Item]) -> f32 {
+    if items.is_empty() {
+        return TYPICAL_LINE;
+    }
+    let total: f32 = items.iter().map(|item| typical(&item.row)).sum();
+    total / items.len() as f32
+}
+
+/// Each kind's mean height on the scroll spike's 2,409-row history (`scroll-spike-heights.json`
+/// on seed s-84dp0k): a person's bubble 36, an answer 45, a notice 15; a call or a work row
+/// stands on its 24 point line.
+fn typical(row: &Row) -> f32 {
+    match row.kind() {
+        Some(RowKind::User) => 36.0,
+        Some(RowKind::Assistant) => 45.0,
+        Some(RowKind::Call | RowKind::Work) => 24.0,
+        _ => TYPICAL_LINE,
+    }
+}
+
+const TYPICAL_LINE: f32 = 15.0;
+
+/// Opens the courier of each chat a pane on a shown desktop holds, closes those no pane shows
+/// any more, and reads each shown chat's rows again when the chat changed.
+pub(crate) fn follow(state: &mut State) {
+    let shown: HashSet<String> = crate::desktop::terminal_panes(&state.facts, &state.window)
+        .into_iter()
+        .filter(|pane| pane.is_chat())
+        .map(|pane| pane.session_id.clone())
+        .collect();
+    let chats = &mut state.window.desk.chats;
+    let gone: Vec<String> = chats
+        .tiles
+        .keys()
+        .filter(|s| !shown.contains(*s))
+        .cloned()
+        .collect();
+    for session in gone {
+        chats.tiles.remove(&session);
+        chats.revision += 1;
+        state.daemon.close_chat(&session);
+    }
+    for session in shown {
+        let closed = state
+            .facts
+            .chats
+            .get(&session)
+            .is_some_and(|chat| *chat.live() == Live::Closed);
+        if !chats.tiles.contains_key(&session) || closed {
+            state.daemon.open_chat(&session);
+            chats.revision += 1;
+        }
+        let tile = chats.tiles.entry(session.clone()).or_default();
+        if tile.follow(&session, state.facts.chats.get(&session)) {
+            chats.revision += 1;
+        }
+    }
+}
+
+/// The scroll view tile `pane`'s chat reads in.
+fn view_key(pane: &str) -> String {
+    format!("tile.{pane}.chat")
+}
+
+fn list_key(pane: &str) -> String {
+    format!("tile.{pane}.chat.rows")
+}
+
+/// The chat `pane` shows: its rows, and the strip that says how it stands.
+pub(crate) fn body(
+    tiles: &Tiles,
+    (pane, session, held): (&str, &str, bool),
+    facts: &attn_client::Facts,
+    now_ms: i64,
+    t: &Tokens,
+) -> El {
+    let chat = facts.chats.get(session);
+    let tile = tiles.tiles.get(session);
+    let (Some(chat), Some(tile)) = (chat.filter(|chat| chat.held()), tile) else {
+        let said = match chat.map(|chat| chat.live()) {
+            Some(Live::Ended(why)) => format!("This chat can't be shown: {why}"),
+            _ => "Opening the chat…".to_owned(),
+        };
+        return col()
+            .w_full()
+            .h_full()
+            .center()
+            .child(attn_ui::system::words(
+                said,
+                attn_ui::system::Type::Body,
+                t.text_tertiary,
+            ));
+    };
+    let owned = session.to_owned();
+    let keyed = owned.clone();
+    let list = attn_ui::blocks::chat_rows(list_key(pane))
+        .growth(GrowthSpec::default())
+        .virtual_rows(
+            tile.items.len(),
+            tile.estimate,
+            move |s: &State, i| {
+                let item = s
+                    .window
+                    .desk
+                    .chats
+                    .tiles
+                    .get(&keyed)
+                    .and_then(|tile| tile.items.get(i));
+                Cow::Borrowed(item.map_or("", |item| item.key.as_str()))
+            },
+            {
+                let t = *t;
+                move |s: &State, i| rows::build(s, &owned, i, &t)
+            },
+        )
+        .virtual_rows_version(tile.generation);
+    let rows = col()
+        .key(view_key(pane))
+        .role("log")
+        .label("Chat")
+        .holds_keys(held)
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .items_center()
+        .scroll(ScrollSpec { stick_bottom: true })
+        .child(list);
+    let rows = match &tile.selected {
+        Some(item) => rows.active_descendant(item.clone()),
+        None => rows,
+    }
+    .scroll_bar_styled(attn_ui::document_scroll_bar(t));
+    col()
+        .key(format!("tile.{pane}.chat.body"))
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .fill(t.bg_tile)
+        .child(rows)
+        .child(state_line::build(pane, chat, facts, now_ms, t))
+}
+
+/// The chat whose tile holds the keyboard, on screen with nothing over it: its session and
+/// pane.
+fn held(state: &State) -> Option<(String, String)> {
+    if !state.window.tiles_in_front() {
+        return None;
+    }
+    let holder = state.window.keyboard.as_ref()?;
+    let desktop = state
+        .facts
+        .desktops
+        .iter()
+        .find(|d| d.id == holder.desktop)?;
+    let pane = desktop.panes.iter().find(|p| p.pane_id == holder.pane)?;
+    pane.is_chat()
+        .then(|| (pane.session_id.clone(), pane.pane_id.clone()))
+}
+
+/// What a key does to the chat that holds the keyboard.
+enum Read {
+    Step(isize),
+    First,
+    Last,
+    Page(i32),
+    Open,
+    Leave,
+    /// The first key of a vim sequence, waiting for its second.
+    Pending,
+}
+
+fn read_of(state: &mut State, view: &str, ev: &KeyEvent, tx: &mut Tx) -> Option<Read> {
+    if ev.mods.cmd || ev.mods.alt {
+        return None;
+    }
+    if !ev.mods.ctrl {
+        let plain = match &ev.key {
+            Key::Up => Some(Read::Step(-1)),
+            Key::Down => Some(Read::Step(1)),
+            Key::Home => Some(Read::First),
+            Key::End => Some(Read::Last),
+            Key::PageUp => Some(Read::Page(-1)),
+            Key::PageDown => Some(Read::Page(1)),
+            Key::Enter => Some(Read::Open),
+            Key::Text(typed) if typed == " " => Some(Read::Open),
+            Key::Escape => Some(Read::Leave),
+            _ => None,
+        };
+        if plain.is_some() {
+            return plain;
+        }
+    }
+    if !crate::vim::enabled(&state.facts.settings) {
+        return None;
+    }
+    match crate::vim::step(&mut state.window.vim_prefix, view, ev, tx) {
+        crate::vim::Step::Command(command) => match command {
+            crate::vim::Command::LineDown => Some(Read::Step(1)),
+            crate::vim::Command::LineUp => Some(Read::Step(-1)),
+            crate::vim::Command::Top => Some(Read::First),
+            crate::vim::Command::Bottom => Some(Read::Last),
+            crate::vim::Command::HalfPageDown => Some(Read::Page(1)),
+            crate::vim::Command::HalfPageUp => Some(Read::Page(-1)),
+            _ => None,
+        },
+        crate::vim::Step::Pending => Some(Read::Pending),
+        crate::vim::Step::None => None,
+    }
+}
+
+/// A key the window heard while nothing has focus, which the chat holding the keyboard reads
+/// by: Up and Down move along its rows, Enter or Space opens the row, Home and End go to the
+/// first row and the newest, Page Up and Page Down page, and Escape lets go of the row.
+pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if tx.focused().is_some() {
+        return false;
+    }
+    let Some((session, pane)) = held(state) else {
+        return false;
+    };
+    let view = view_key(&pane);
+    let Some(read) = read_of(state, &view, ev, tx) else {
+        return false;
+    };
+    let chats = &mut state.window.desk.chats;
+    chats.revision += 1;
+    let Some(tile) = chats.tiles.get_mut(&session) else {
+        return false;
+    };
+    let last = tile.items.len().checked_sub(1);
+    let at = tile.selected.as_deref().and_then(|key| tile.at(key));
+    let to = match read {
+        Read::Pending => return true,
+        Read::Leave => return tile.selected.take().is_some(),
+        Read::Page(pages) => {
+            tx.scroll_page(view, pages);
+            return true;
+        }
+        Read::Open => {
+            let Some(key) = tile.selected.clone() else {
+                return false;
+            };
+            toggle(state, &session, &key);
+            return true;
+        }
+        Read::First => (last.is_some()).then_some(0),
+        Read::Last => {
+            tile.selected = last
+                .and_then(|i| tile.items.get(i))
+                .map(|item| item.key.clone());
+            tx.scroll_to_bottom_instant(view);
+            return true;
+        }
+        Read::Step(by) => match (at, last) {
+            (_, None) => None,
+            (None, Some(last)) => Some(last),
+            (Some(at), Some(last)) => Some(at.saturating_add_signed(by).min(last)),
+        },
+    };
+    if let Some(item) = to.and_then(|i| tile.items.get(i)) {
+        tile.selected = Some(item.key.clone());
+        tx.scroll_row_into_view_in(list_key(&pane), item.key.clone());
+    }
+    true
+}
+
+/// Opens or closes the row `key` of the chat of `session`: a work row unfolds its calls, a call
+/// shows its change and output.
+pub(crate) fn toggle(state: &mut State, session: &str, key: &str) {
+    let chats = &mut state.window.desk.chats;
+    chats.revision += 1;
+    let Some(tile) = chats.tiles.get_mut(session) else {
+        return;
+    };
+    let Some(item) = tile.at(key).and_then(|i| tile.items.get(i)).cloned() else {
+        return;
+    };
+    tile.selected = Some(key.to_owned());
+    if !rows::opens(&item.row) {
+        return;
+    }
+    if !tile.open.remove(key) {
+        tile.open.insert(key.to_owned());
+        if item.row.kind() == Some(RowKind::Work) {
+            state.daemon.unfold_work(session, item.row.id());
+        }
+    }
+    tile.read(session);
+}

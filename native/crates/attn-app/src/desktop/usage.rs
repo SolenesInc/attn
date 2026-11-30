@@ -62,7 +62,7 @@ pub(crate) fn dollars(cost: f64) -> String {
     format!("${}.{:02}", grouped(cents / 100), cents % 100)
 }
 
-fn compact_tokens(tokens: i64) -> String {
+pub(crate) fn compact_tokens(tokens: i64) -> String {
     let compact = |divisor: f64, unit: &str| {
         let scaled = tokens as f64 / divisor;
         let digits = if scaled >= 100.0 || scaled.fract() == 0.0 {

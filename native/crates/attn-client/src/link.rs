@@ -313,6 +313,20 @@ impl Commands {
         shared.send_chats(commands);
     }
 
+    /// Reads the calls work row `work` of the chat of `session` stands for, once; the chat
+    /// holds them for as long as the app runs.
+    pub fn unfold_work(&self, session: &str, work: &str) {
+        let Some(shared) = &self.0 else { return };
+        let commands = shared.store.change_chats(|chats| {
+            let Some(chat) = chats.get_mut(session) else {
+                return (false, Vec::new());
+            };
+            let command = Arc::make_mut(chat).unfold(work);
+            (command.is_some(), command.into_iter().collect())
+        });
+        shared.send_chats(commands);
+    }
+
     /// Stops carrying the chat of `session`; the app keeps what it holds of it.
     pub fn close_chat(&self, session: &str) {
         let Some(shared) = &self.0 else { return };

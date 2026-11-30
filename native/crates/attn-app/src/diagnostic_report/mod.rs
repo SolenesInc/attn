@@ -134,8 +134,8 @@ fn capture(state: &State, tx: &Tx) -> Capture {
             desktop
                 .panes
                 .iter()
-                .filter(|pane| pane.kind == "agent")
-                .map(|pane| {
+                .filter_map(|pane| Some((pane, pane.terminal()?)))
+                .map(|(pane, runtime)| {
                     let title = if pane.title.is_empty() {
                         pane.pane_id.clone()
                     } else {
@@ -143,13 +143,13 @@ fn capture(state: &State, tx: &Tx) -> Capture {
                     };
                     Pane {
                         pane_id: pane.pane_id.clone(),
-                        runtime_id: pane.runtime_id.clone(),
+                        runtime_id: runtime.to_owned(),
                         session_id: pane.session_id.clone(),
                         session_label: label(&pane.session_id).unwrap_or_else(|| title.clone()),
                         title,
                         desktop_id: desktop.id.clone(),
                         desktop_label: desktop_title(desktop, desktops),
-                        available: state.terminals.has_output(&pane.runtime_id),
+                        available: state.terminals.has_output(runtime),
                     }
                 })
         })

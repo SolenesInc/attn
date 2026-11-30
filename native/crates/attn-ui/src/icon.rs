@@ -332,6 +332,18 @@ outline!(
     r#"<circle cx="8" cy="8" r="6"/><path d="M5.3 8.2l1.9 1.9 3.6-4"/>"#
 );
 outline!(WORKING, 16.0, "1.6", r#"<path d="M8 2a6 6 0 1 0 6 6"/>"#);
+outline!(
+    FILE,
+    16.0,
+    "1.4",
+    r#"<path d="M4 1.8h5.2L12.4 5v9.2H4z"/><path d="M9 1.8V5h3.4"/><path d="M6 8.4h4.4M6 11h4.4"/>"#
+);
+outline!(
+    PLAN,
+    16.0,
+    "1.4",
+    r#"<path d="m2.2 4.2 1.2 1.2 2-2.2M2.2 9.8l1.2 1.2 2-2.2"/><path d="M7.6 4.4h6.2M7.6 10h6.2"/>"#
+);
 
 /// Characters attn shows that no bundled font carries, drawn as that character looks.
 macro_rules! mark {

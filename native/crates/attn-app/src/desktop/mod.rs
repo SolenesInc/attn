@@ -86,6 +86,8 @@ use layout::{DEFAULT_NARROWEST_COLS, FirstColumn, Measures, Node, RowInput, RowP
 /// how its active tile shows, and the order it used tiles in.
 #[derive(Default)]
 pub struct Desk {
+    /// The chats this window's tiles show: what each lists, has open and has the keyboard on.
+    pub(crate) chats: crate::chat::Tiles,
     /// The launch tiles this window drew, and when.
     pub(crate) launch_tiles: crate::launch_tile::LaunchTiles,
     /// Sessions whose older-terminal notice the person dismissed, for the rest of the run.
@@ -547,7 +549,7 @@ pub(crate) fn drawn_desktop(state: &crate::State) -> Option<&Desktop> {
 pub(crate) fn terminal_panes<'f>(
     facts: &'f Facts,
     window: &crate::Window,
-) -> Vec<&'f attn_protocol::DesktopPane> {
+) -> Vec<&'f attn_client::Pane> {
     let popped = |desktop: &Desktop| -> Vec<String> {
         desktop
             .tree()
@@ -581,30 +583,23 @@ pub(crate) fn drawn_terminals<'f>(
 ) -> Vec<crate::terminal::Drawn<'f>> {
     terminal_panes(facts, window)
         .into_iter()
-        .filter(|pane| kept_terminal(facts, pane).is_some())
-        .map(drawn)
+        .filter_map(|pane| drawn(pane, kept_terminal(facts, pane)?))
         .collect()
 }
 
 /// The terminal `pane` holds, started or still starting: none for a pane that holds no terminal,
 /// or whose session's launch failed. A starting terminal holds what is typed until it runs.
-pub(crate) fn kept_terminal<'f>(
-    facts: &Facts,
-    pane: &'f attn_protocol::DesktopPane,
-) -> Option<&'f str> {
+pub(crate) fn kept_terminal<'f>(facts: &Facts, pane: &'f attn_client::Pane) -> Option<&'f str> {
     let failed = crate::launch_tile::launch_of(facts, &pane.session_id)
         .is_some_and(|launch| crate::launch_tile::failed(launch).is_some());
-    (!pane.runtime_id.is_empty() && !failed).then_some(pane.runtime_id.as_str())
+    pane.terminal().filter(|_| !failed)
 }
 
 /// The terminal `pane` shows once it runs: none for a pane that holds no terminal, or whose
 /// session's launch has not started it yet.
-pub(crate) fn started_terminal<'f>(
-    facts: &Facts,
-    pane: &'f attn_protocol::DesktopPane,
-) -> Option<&'f str> {
+pub(crate) fn started_terminal<'f>(facts: &Facts, pane: &'f attn_client::Pane) -> Option<&'f str> {
     let launching = crate::launch_tile::launch_of(facts, &pane.session_id).is_some();
-    (!pane.runtime_id.is_empty() && !launching).then_some(pane.runtime_id.as_str())
+    pane.terminal().filter(|_| !launching)
 }
 
 /// Every terminal a desktop, an ask or a move check holds, drawn in this window or not.
@@ -618,16 +613,16 @@ pub(crate) fn held_terminals(facts: &Facts) -> impl Iterator<Item = crate::termi
         .desktops
         .iter()
         .flat_map(|desktop| desktop.panes.iter())
-        .map(drawn)
+        .filter_map(|pane| drawn(pane, pane.terminal()?))
         .chain(held)
 }
 
-fn drawn(pane: &attn_protocol::DesktopPane) -> crate::terminal::Drawn<'_> {
-    crate::terminal::Drawn {
-        runtime: &pane.runtime_id,
+fn drawn<'f>(pane: &'f attn_client::Pane, runtime: &'f str) -> Option<crate::terminal::Drawn<'f>> {
+    Some(crate::terminal::Drawn {
+        runtime,
         session: &pane.session_id,
-        kind: &pane.kind,
-    }
+        kind: "agent",
+    })
 }
 
 /// The tiles this window shows: none at home, else the current desktop's columns on screen,
@@ -650,7 +645,7 @@ pub(crate) fn on_screen_leaves(state: &crate::State) -> Vec<String> {
     }
 }
 
-pub(crate) fn shown_panes(state: &crate::State) -> Vec<&attn_protocol::DesktopPane> {
+pub(crate) fn shown_panes(state: &crate::State) -> Vec<&attn_client::Pane> {
     let panes = terminal_panes(&state.facts, &state.window);
     if state.window.tile.is_some() {
         return panes;

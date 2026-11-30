@@ -326,7 +326,7 @@ fn session_of(facts: &Facts, runtime: &str) -> Option<String> {
         .desktops
         .iter()
         .flat_map(|d| &d.panes)
-        .find(|p| p.runtime_id == runtime)
+        .find(|p| p.terminal() == Some(runtime))
         .map(|p| p.session_id.clone())
         .filter(|s| !s.is_empty())
 }

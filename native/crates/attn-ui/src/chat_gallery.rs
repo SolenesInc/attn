@@ -1,0 +1,170 @@
+//! The gallery's story for a chat's rows: a person's message, a work row open on its calls, an
+//! open call with its change and output, a notice, and the strip under them.
+
+use rune::{Cx, El, Playground, Story, col};
+
+use crate::blocks::{
+    CallLine, CallMark, DiffSign, call_detail, chat_notice, chat_row, chat_rows, chat_state,
+    person_said, within_work, work_line,
+};
+use crate::colors::scheme_for;
+use crate::system::{Type, words};
+
+/// What a chat story shows: the state its variant sets.
+#[derive(Default)]
+pub struct Chats {
+    pub long: bool,
+    pub narrow: bool,
+}
+
+/// The chat stories, by name, with the keys of what they draw and the variants they add to the
+/// common ones: what the state sheets and the rule tests read.
+pub const CHAT_SUBJECTS: &[(&str, &[&str], &[&str])] = &[("Blocks/Chat", &["chat"], &[])];
+
+/// A subject too long for any call line: a command with its whole argument list.
+const LONG_SUBJECT: &str = "cargo test -p attn-app --test wire chat_tile -- --nocapture --test-threads 1 --include-ignored";
+
+pub fn stories<S: 'static>(playground: Playground<S>) -> Playground<S> {
+    playground.story(
+        Story::new("Blocks/Chat", Chats::default, chat)
+            .variant("Rest", |_| {})
+            .variant("Long", |s| s.long = true)
+            .variant("Narrow long", |s| {
+                s.narrow = true;
+                s.long = true;
+            }),
+    )
+}
+
+fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
+    let t = scheme_for(None).colors(cx.system_dark()).ui;
+    let said = |text: &str| {
+        words(text.to_owned(), Type::Body, t.text_primary)
+            .w_full()
+            .wrap()
+    };
+    let subject = |short: &str| {
+        if s.long {
+            LONG_SUBJECT.to_owned()
+        } else {
+            short.to_owned()
+        }
+    };
+    let call = |key: &str, verb: &str, short: &str, mark: CallMark, opens: Option<bool>| {
+        CallLine {
+            kind: &crate::icon::TERMINAL,
+            verb: verb.to_owned(),
+            subject: Some(subject(short)),
+            summary: s
+                .long
+                .then(|| "What the model said the call is for, at length".to_owned()),
+            added: (opens == Some(true)).then_some(3),
+            removed: (opens == Some(true)).then_some(2),
+            took: (mark == CallMark::Done).then(|| "1.4s".to_owned()),
+            mark,
+            opens,
+        }
+        .build(&t)
+        .key(key.to_owned())
+    };
+    let change = vec![
+        (DiffSign::Kept, " fn parse_line(line: &str) {".to_owned()),
+        (DiffSign::Removed, "-    tokens.pop();".to_owned()),
+        (DiffSign::Added, "+    out.extend(tokens);".to_owned()),
+    ];
+    let rows = chat_rows("chat")
+        .w(if s.narrow { 320.0 } else { 760.0 })
+        .child(chat_notice("Started with claude-opus-5-5", t.text_tertiary))
+        .child(
+            person_said(said("The parser drops the last token. Can you fix it?"), &t)
+                .key("chat.person"),
+        )
+        .child(chat_row(
+            work_line(
+                true,
+                "Worked for 16s".to_owned(),
+                "read 1 file · 1 edit in 1 file · ran 1 command".to_owned(),
+                None,
+                &t,
+            ),
+            false,
+            &t,
+        ))
+        .child(within_work(
+            chat_row(
+                call("chat.read", "Read", "src/parser.rs", CallMark::Done, None),
+                false,
+                &t,
+            ),
+            &t,
+        ))
+        .child(within_work(
+            chat_row(
+                col()
+                    .w_full()
+                    .child(call(
+                        "chat.edit",
+                        "Edited",
+                        "src/parser.rs",
+                        CallMark::Done,
+                        Some(true),
+                    ))
+                    .child(call_detail(
+                        change,
+                        Some("edited src/parser.rs".to_owned()),
+                        &t,
+                    )),
+                true,
+                &t,
+            ),
+            &t,
+        ))
+        .child(chat_row(
+            call(
+                "chat.running",
+                "Running",
+                "cargo test",
+                CallMark::Running,
+                Some(false),
+            ),
+            false,
+            &t,
+        ))
+        .child(chat_row(
+            call(
+                "chat.waiting",
+                "Wants to run",
+                "rm -rf target",
+                CallMark::Waiting,
+                None,
+            ),
+            false,
+            &t,
+        ))
+        .child(said("Fixed: the loop now reads to the end of the input."));
+    let strip = chat_state(
+        "chat.state",
+        vec![
+            (
+                "chat.status".to_owned(),
+                "Waiting for you: 1 approval".to_owned(),
+                t.state_approval,
+            ),
+            (
+                "chat.jobs".to_owned(),
+                "1 job in the background".to_owned(),
+                t.text_secondary,
+            ),
+        ],
+        vec![
+            ("chat.model".to_owned(), "claude-opus-5-5 · high".to_owned()),
+            ("chat.tokens".to_owned(), "48.2k tokens".to_owned()),
+        ],
+        &t,
+    );
+    col()
+        .key("chat.stage")
+        .fill(t.bg_tile)
+        .child(rows)
+        .child(strip.w(if s.narrow { 320.0 } else { 760.0 }))
+}

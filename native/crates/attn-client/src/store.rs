@@ -11,11 +11,60 @@ use attn_protocol::{
     TerminalBinding, UpdateRun, Vent, Worktree, WorktreeSweepEntry,
 };
 
-/// A desktop as the daemon sent it, with its layout tree read once on arrival.
+/// A desktop as the daemon sent it, with its layout tree and its panes read once on arrival.
 #[derive(Clone, Debug, Default)]
 pub struct Desktop {
     sent: attn_protocol::Desktop,
     tree: Option<Node>,
+    /// The desktop's panes, each read as what it shows, in place of the panes the daemon sent.
+    pub panes: Vec<Pane>,
+}
+
+/// A pane of a desktop: a session's tile, and what it shows.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Pane {
+    pub pane_id: String,
+    pub session_id: String,
+    pub title: String,
+    pub shows: Shows,
+}
+
+/// What a pane shows. A chat pane names no terminal; an agent pane names one once its session
+/// has started.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Shows {
+    #[default]
+    Starting,
+    Terminal(String),
+    Chat,
+}
+
+impl Pane {
+    fn read(sent: &attn_protocol::DesktopPane) -> Pane {
+        let shows = match (sent.kind.as_str(), sent.runtime_id.as_str()) {
+            ("chat", _) => Shows::Chat,
+            (_, "") => Shows::Starting,
+            (_, terminal) => Shows::Terminal(terminal.to_owned()),
+        };
+        Pane {
+            pane_id: sent.pane_id.clone(),
+            session_id: sent.session_id.clone(),
+            title: sent.title.clone(),
+            shows,
+        }
+    }
+
+    /// The terminal the pane shows: none for a chat, or before its session's terminal starts.
+    pub fn terminal(&self) -> Option<&str> {
+        match &self.shows {
+            Shows::Terminal(id) => Some(id),
+            Shows::Starting | Shows::Chat => None,
+        }
+    }
+
+    pub fn is_chat(&self) -> bool {
+        self.shows == Shows::Chat
+    }
 }
 
 impl Desktop {
@@ -38,7 +87,8 @@ impl Desktop {
 impl From<attn_protocol::Desktop> for Desktop {
     fn from(sent: attn_protocol::Desktop) -> Desktop {
         let tree = Node::parse(&sent.tree_json);
-        Desktop { sent, tree }
+        let panes = sent.panes.iter().map(Pane::read).collect();
+        Desktop { sent, tree, panes }
     }
 }
 

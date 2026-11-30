@@ -858,7 +858,7 @@ fn take_back_keyboard(state: &mut State, desktop: &str, leaf: &str, tx: &mut Tx)
         return false;
     }
     let active = d.active_pane_id.clone();
-    let runtime = super::view::pane_of(d, leaf).map(|p| p.runtime_id.clone());
+    let runtime = super::view::pane_of(d, leaf).and_then(|p| p.terminal().map(str::to_owned));
     let lost = runtime.is_some_and(|r| state.terminals.discard_held(&r));
     actions::give_keyboard(state, desktop, &active, tx);
     lost

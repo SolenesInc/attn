@@ -396,7 +396,7 @@ pub(crate) fn settle(state: &mut State) {
         .iter()
         .flat_map(|d| d.panes.iter())
         .filter(|p| session_of(state, &p.session_id).is_some_and(has_stopped))
-        .map(|p| p.runtime_id.clone())
+        .filter_map(|p| p.terminal().map(str::to_owned))
         .collect();
     for runtime in stopped {
         retain_typed(&mut state.window.desk.peeks.replies, &runtime);

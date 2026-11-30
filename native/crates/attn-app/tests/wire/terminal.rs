@@ -162,7 +162,7 @@ fn a_chat_pane_holds_no_terminal_so_the_app_sizes_and_attaches_none() {
 
     assert_eq!(terminal_cmds(&world), Vec::<String>::new());
     let screen = world.screen().to_string();
-    assert!(screen.contains("Chat"), "{screen}");
+    assert!(screen.contains("Opening the chat"), "{screen}");
     assert!(!screen.contains("Starting…"), "{screen}");
 }
 
@@ -1343,20 +1343,6 @@ fn pointer_motion_over_an_agent_tells_the_daemon_at_most_every_quarter_second_wh
         [once.clone(), once],
         "only while the handshake holds"
     );
-}
-
-#[test]
-fn pointer_motion_over_a_shell_tells_the_daemon_nothing() {
-    let shell = DesktopPane {
-        kind: "shell".into(),
-        ..pane("t1", "r1")
-    };
-    let mut world = World::start(Daemon::scripted().state(showing(vec![shell], "daemon-1")));
-    world.open_desktop();
-    let a = cell(&world, 0, 0);
-    world.gesture(|app| app.runtime.pointer_move(a.0, a.1));
-
-    assert!(world.daemon.sent_of("terminal_pointer_activity").is_empty());
 }
 
 #[test]

@@ -588,7 +588,7 @@ impl Window {
         crate::desktop::started_terminal(facts, self.keyboard_pane(facts)?).map(str::to_owned)
     }
 
-    fn keyboard_pane<'f>(&self, facts: &'f Facts) -> Option<&'f attn_protocol::DesktopPane> {
+    fn keyboard_pane<'f>(&self, facts: &'f Facts) -> Option<&'f attn_client::Pane> {
         let holder = self.keyboard.as_ref()?;
         let desktop = facts.desktops.iter().find(|d| d.id == holder.desktop)?;
         desktop.panes.iter().find(|p| p.pane_id == holder.pane)

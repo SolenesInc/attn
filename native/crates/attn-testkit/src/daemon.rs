@@ -354,6 +354,12 @@ impl Daemon {
         queue(&self.shared, &open, Out::Text(event.to_string()));
     }
 
+    /// Answers `request`, a `chat_rows` read held until now, with `page`, as the daemon sends a
+    /// page: deflated whole, in its own frame.
+    pub fn reply_rows(&self, request: &Request, page: &Value) {
+        self.emit_frame(rows_frame(request, page));
+    }
+
     /// Pushes a binary frame (PTY output, a kitty image) to the open connection, as the bytes
     /// go on the wire.
     pub fn emit_frame(&self, frame: Vec<u8>) {

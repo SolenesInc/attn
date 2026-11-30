@@ -26,9 +26,9 @@ refuses its registration, because Attn has the harness of that name.
 - A Sigma session is a chat: it runs on the Sigma server with no terminal, and
   its tile is a chat tile. Attn starts a new session's conversation on the
   server, named after the session, in the session's folder, with the initial
-  prompt, model, effort and YOLO setting that you chose at launch. The chat
-  tile does not draw the conversation yet: reach it with annotations and
-  messages. A session that Attn ran in a terminal before Sigma sessions became chats opens
+  prompt, model, effort and YOLO setting that you chose at launch. The
+  [chat tile](#the-chat-tile) shows the conversation; write to it with
+  annotations and messages. A session that Attn ran in a terminal before Sigma sessions became chats opens
   as a chat on the same conversation. When you write a model as
   `provider/model`, such as `openai/gpt-5.5`, you also pick the provider. With
   YOLO, the conversation starts with approvals `auto`: every call runs without
@@ -68,6 +68,33 @@ refuses its registration, because Attn has the harness of that name.
   the outpost starts and stops the same way. Its model list comes from that
   server. Install Sigma and sign in to its providers on the outpost. See
   [Using outposts](using-outposts.md#run-agents-on-an-outpost).
+
+## The chat tile
+
+A Sigma session's tile shows its conversation: what you wrote, the agent's
+answers as they stream in, what it thought, each tool call with what it acted
+on and how it stands, and notices such as a run that ended without an answer.
+A run that is over folds its calls into one line, such as "Worked for 16s",
+with what they did. Under the rows, a line says whether the conversation works
+or waits for you, and lists the approvals and background jobs that wait, its
+model and the tokens it spent.
+
+Click the tile, then read it with the keyboard:
+
+| Key | What it does |
+| --- | --- |
+| ↑ ↓ | Move to the previous or the next row |
+| Enter or Space | Open the row: a folded run's calls, or a call's change and output |
+| Home End | Go to the first row or the newest |
+| Page Up, Page Down | Page through the conversation |
+| Escape | Let go of the row |
+
+With vim keys on, `j`, `k`, `gg`, `G`, Ctrl-d and Ctrl-u work too.
+
+A tile shows the newest rows at once and reads older ones while you read; your
+place holds as they arrive above it. When Attn loses its daemon or the
+conversation's server, the tile keeps showing what it holds and says it is not
+live.
 
 ## Crew, the Chief and settings
 

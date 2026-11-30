@@ -452,7 +452,7 @@ impl InputTrace {
                 .desktops
                 .iter()
                 .flat_map(|d| &d.panes)
-                .find(|p| &p.runtime_id == runtime);
+                .find(|p| p.terminal() == Some(runtime.as_str()));
             let pane_id = pane.map(|p| p.pane_id.clone());
             let session = pane.map(|p| p.session_id.clone()).filter(|s| !s.is_empty());
             let record = json!({

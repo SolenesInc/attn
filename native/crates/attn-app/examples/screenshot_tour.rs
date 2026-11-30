@@ -8162,6 +8162,144 @@ fn markdown_reader(dark: bool) {
     snap(&mut world, "markdown-reader", dark);
 }
 
+/// A Sigma chat beside agent `a`, the chat's tile active, its rows those `load` sends; its work
+/// row's calls answer `calls` when it unfolds.
+fn chat_beside(dark: bool, load: Value, calls: Value) -> World {
+    let mut state = initial(dark, pane("c"), vec![]);
+    let chat = Session {
+        agent: "sigma".into(),
+        label: "Chat about the parser".into(),
+        ..session("chat", "idle")
+    };
+    state.sessions.get_or_insert_default().push(chat);
+    if let Some(desktops) = state.desktops.as_mut() {
+        desktops[0].panes.push(DesktopPane {
+            desktop_id: DESKTOP.into(),
+            pane_id: "c".into(),
+            session_id: "chat".into(),
+            title: "Chat about the parser".into(),
+            kind: "chat".into(),
+            ..DesktopPane::default()
+        });
+        desktops[0].active_pane_id = "c".into();
+    }
+    let daemon = scripted().state(state);
+    daemon.answer_in_turn(
+        "chat_rows",
+        [attn_testkit::Answer::Rows(json!({"rows": calls}))],
+    );
+    let mut world = start(daemon);
+    let watched = world.daemon.sent_of("chat_watch");
+    let Some(courier) = watched.first().and_then(|watch| watch["courier"].as_str()) else {
+        return world;
+    };
+    let courier = courier.to_owned();
+    world.daemon.deliver(&courier, 1, true, &load);
+    world.settle();
+    world
+}
+
+fn chat_timeline(rows: Value, state: Value) -> Value {
+    json!([{"_tag": "timeline", "timeline": {"conversation": "c1", "rows": rows, "state": state}}])
+}
+
+fn chat_state(status: &str) -> Value {
+    json!({"status": status, "since": 0, "model": {"provider": "anthropic", "model": "claude-opus-5-5", "effort": "high"},
+           "cwd": "/repo", "auto": false, "approvals": [], "inbox": [], "jobs": [], "tokens": 48210})
+}
+
+fn chat_call(id: &str, kind: &str, name: &str, subject: &str, status: &str) -> Value {
+    json!({"_tag": "call", "id": id, "entry": 3, "kind": kind, "name": name, "subject": subject,
+           "status": status, "ms": 1400})
+}
+
+const CHAT_ANSWER: &str = "The parser dropped the last token when a line ended without a newline. \
+The loop now reads to the end of the input:
+
+```rust
+while let Some(token) = tokens.next() {
+    out.push(token);
+}
+```
+
+- `parse_line` keeps the final token
+- the two new tests cover a file with and without a trailing newline";
+
+fn chat_tile(dark: bool) {
+    let mut edit = chat_call("c2", "edit", "edit", "src/parser.rs", "done");
+    edit["diff"] = json!({"added": 3, "removed": 2, "patch": " fn parse_line(line: &str) {\n-    let tokens = split(line);\n-    tokens.pop();\n+    let tokens = split(line);\n+    let mut out = Vec::new();\n+    out.extend(tokens);\n }"});
+    let mut run = chat_call("c3", "execute", "bash", "cargo test -p parser", "done");
+    run["output"] = json!({"text": "running 14 tests\ntest result: ok. 14 passed; 0 failed"});
+    let calls = json!([
+        chat_call("c1", "read", "read", "src/parser.rs", "done"),
+        edit,
+        run
+    ]);
+    let rows = json!([
+        {"_tag": "notice", "id": "n1", "entry": 0, "event": "started", "text": "Started with claude-opus-5-5"},
+        {"_tag": "user", "id": "u1", "entry": 1, "text": "The parser drops the last token of a file with no trailing newline. Can you fix it?"},
+        {"_tag": "work", "id": "w1", "from": 2, "to": 5, "calls": {"read": 1, "edit": 1, "execute": 1}, "files": 1, "ms": 16000},
+        {"_tag": "assistant", "id": "a1", "entry": 6, "text": CHAT_ANSWER},
+        {"_tag": "user", "id": "u2", "entry": 7, "text": "Thanks, and the lexer?"},
+        {"_tag": "end", "id": "e1", "entry": 8, "outcome": "failed", "message": "the provider closed the stream"},
+    ]);
+    let mut world = chat_beside(dark, chat_timeline(rows, chat_state("idle")), calls);
+    for key in [
+        Key::Home,
+        Key::Down,
+        Key::Down,
+        Key::Enter,
+        Key::Down,
+        Key::Down,
+        Key::Enter,
+    ] {
+        world.gesture(|app| {
+            app.key(KeyEvent {
+                key,
+                mods: Mods::default(),
+            })
+        });
+        world.settle();
+    }
+    snap(&mut world, "chat-tile", dark);
+}
+
+fn chat_tile_working(dark: bool) {
+    let mut state = chat_state("waiting");
+    state["approvals"] = json!([{"approval": "ap1", "call": "c5", "kind": "execute", "name": "bash", "subject": "rm -rf target", "at": 0}]);
+    state["jobs"] = json!([{"id": "j1", "kind": "command", "title": "cargo watch", "call": "c4"}]);
+    let mut waits = chat_call("c5", "execute", "bash", "rm -rf target", "waiting");
+    waits["summary"] = json!("Clear the build cache");
+    let rows = json!([
+        {"_tag": "user", "id": "u1", "entry": 1, "text": "Clean the build and run the suite again."},
+        {"_tag": "reasoning", "id": "r1", "text": "The cache holds stale artifacts from the old parser."},
+        chat_call("c4", "execute", "bash", "cargo watch -x test", "running"),
+        waits,
+        {"_tag": "assistant", "id": "a1", "text": "I'll clear the cache first, then", "streaming": true},
+    ]);
+    let mut world = chat_beside(dark, chat_timeline(rows, state), json!([]));
+    snap(&mut world, "chat-tile-working", dark);
+}
+
+fn chat_tile_opening(dark: bool) {
+    let mut state = initial(dark, pane("c"), vec![]);
+    state.sessions.get_or_insert_default().push(Session {
+        agent: "sigma".into(),
+        ..session("chat", "idle")
+    });
+    if let Some(desktops) = state.desktops.as_mut() {
+        desktops[0].panes.push(DesktopPane {
+            desktop_id: DESKTOP.into(),
+            pane_id: "c".into(),
+            session_id: "chat".into(),
+            kind: "chat".into(),
+            ..DesktopPane::default()
+        });
+    }
+    let mut world = start(scripted().state(state));
+    snap(&mut world, "chat-tile-opening", dark);
+}
+
 fn markdown_missing(dark: bool) {
     let mut world = document_alone(dark, "/repo/notes.md");
     world.daemon.emit(DesktopTileContentMessage {
@@ -10332,6 +10470,9 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("annotation_send_menu", || annotation_send_menu(dark));
         scene("markdown_reader", || markdown_reader(dark));
         scene("markdown_missing", || markdown_missing(dark));
+        scene("chat_tile", || chat_tile(dark));
+        scene("chat_tile_working", || chat_tile_working(dark));
+        scene("chat_tile_opening", || chat_tile_opening(dark));
         scene("snooze_menu", || snooze_menu(dark));
         scene("rename_session", || rename_session(dark));
         scene("session_chain_row", || session_chain_row(dark));
