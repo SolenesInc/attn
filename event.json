@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Native wire connection ping tests fail intermittently",
+  "at": "2026-11-30T02:11:48.635Z",
+  "url": "https://github.com/victorarias/attn/actions/runs/46333034281",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "b987971c709ae5a3069ad80783156c6a24000e7c"
+}
