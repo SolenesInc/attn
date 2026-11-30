@@ -2438,6 +2438,9 @@ type ChatModelMessage struct {
 	// Model corresponds to the JSON schema field "model".
 	Model string `json:"model"`
 
+	// Provider corresponds to the JSON schema field "provider".
+	Provider *string `json:"provider,omitempty,omitzero"`
+
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
 

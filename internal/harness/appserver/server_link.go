@@ -186,14 +186,33 @@ func (l *Link) models(ctx context.Context, refresh bool) ([]protocol.HarnessMode
 			if len(m.Efforts) > 0 {
 				effort = protocol.ModelCapabilitySupportSupported
 			}
-			id := m.ID
-			if p.Provider != "" {
-				id = p.Provider + "/" + m.ID
-			}
-			models = append(models, protocol.HarnessModel{Harness: l.b.agent, Provider: p.Provider, ID: id, Family: protocol.Ptr(m.ID), Name: m.Name, Description: m.Description, EffortSupport: effort, EffortLevels: append([]string{}, m.Efforts...), Access: protocol.ModelCapabilitySupportUnknown, OneShot: protocol.ModelCapabilitySupportUnknown})
+			models = append(models, protocol.HarnessModel{Harness: l.b.agent, Provider: p.Provider, ID: catalogID(p.Provider, m.ID), Family: protocol.Ptr(m.ID), Name: m.Name, Description: m.Description, EffortSupport: effort, EffortLevels: append([]string{}, m.Efforts...), Access: protocol.ModelCapabilitySupportUnknown, OneShot: protocol.ModelCapabilitySupportUnknown})
 		}
 	}
 	return models, nil
+}
+
+func catalogID(provider, model string) string {
+	if provider == "" {
+		return model
+	}
+	return provider + "/" + model
+}
+
+// selection is how the server names the model the catalog lists as id: its provider and its own id.
+func (l *Link) selection(ctx context.Context, id string) (map[string]any, error) {
+	var providers []serverProviderModels
+	if err := l.Call(ctx, "models/list", RefreshParams(false), &providers); err != nil {
+		return nil, err
+	}
+	for _, p := range providers {
+		for _, m := range p.Models {
+			if catalogID(p.Provider, m.ID) == id {
+				return map[string]any{"provider": p.Provider, "model": m.ID}, nil
+			}
+		}
+	}
+	return nil, fmt.Errorf("%s is not among the server's models", id)
 }
 
 func (l *Link) Targets(ctx context.Context, cwd string) ([]protocol.ExecutionTarget, error) {

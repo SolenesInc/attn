@@ -105,8 +105,9 @@ Escape denies it.
 
 Ctrl+Shift+M (⌘⇧M), or the model chip under the composer, opens the model
 picker for the chat. Type to filter, move with the arrows, and press Space to
-pick a model, then an effort. Your pick starts your next chats on that provider
-on the same model and effort.
+pick a model, then an effort. Attn remembers your pick for its provider: a chat
+you start without naming a model starts on it, at the same effort, while
+Sigma's default model is on that provider.
 
 A tile shows the newest rows at once and reads older ones while you read; your
 place holds as they arrive above it. When Attn loses its daemon or the

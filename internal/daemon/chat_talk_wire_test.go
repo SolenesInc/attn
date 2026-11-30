@@ -118,9 +118,13 @@ func TestAModelChosenInAChatStartsTheNextChatOnItsProviderAndLeavesTheDefaultsAl
 	if _, err := cli.CrewCreate("ash", "sigma"); err != nil {
 		t.Fatal(err)
 	}
-	choose := func(request, session, model, effort string) {
+	choose := func(request, session, model, effort, provider string) {
 		t.Helper()
-		requireTalked(t, "choose "+model, talkToChat(app, request, protocol.ChatModelMessage{Cmd: protocol.CmdChatModel, RequestID: request, SessionID: protocol.SessionID(session), Model: model, Effort: protocol.Ptr(effort)}))
+		msg := protocol.ChatModelMessage{Cmd: protocol.CmdChatModel, RequestID: request, SessionID: protocol.SessionID(session), Model: model, Effort: protocol.Ptr(effort)}
+		if provider != "" {
+			msg.Provider = protocol.Ptr(provider)
+		}
+		requireTalked(t, "choose "+model, talkToChat(app, request, msg))
 	}
 	startsOn := func(step, id, provider, model, effort string) {
 		t.Helper()
@@ -128,21 +132,26 @@ func TestAModelChosenInAChatStartsTheNextChatOnItsProviderAndLeavesTheDefaultsAl
 			t.Fatalf("%s: the chat asks %s/%s at %q, want %s/%s at %q", step, got.Provider, got.Model, got.Effort, provider, model, effort)
 		}
 	}
+	named := func(model string) func(*protocol.SpawnSessionMessage) {
+		return func(m *protocol.SpawnSessionMessage) { m.Model = protocol.Ptr(model) }
+	}
 
-	choose("model-1", session, "openai/gpt-5.5", "high")
+	choose("model-1", session, "openai/gpt-5.5", "high", "openai")
 	startsOn("the chat that chose", session, "openai", "gpt-5.5", "high")
 	if r := talkToChat(app, "model-2", protocol.ChatModelMessage{Cmd: protocol.CmdChatModel, RequestID: "model-2", SessionID: protocol.SessionID(session), Model: "nobody/else"}); r.Success {
-		t.Fatalf("a model of no provider the server has was chosen: %+v", r)
+		t.Fatalf("a model the server does not list was chosen: %+v", r)
 	}
+	choose("model-3", session, "openai/gpt-image", "", "")
 	startsOn("a chat on the default's provider", w.Spawn(app, fakeagent.Sigma, w.Path("next")), "openai", "gpt-5.5", "high")
 
-	claude := w.Spawn(app, fakeagent.Sigma, w.Path("claude"), func(m *protocol.SpawnSessionMessage) { m.Model = protocol.Ptr("claude/") })
-	startsOn("a chat on a provider nothing chose", claude, "claude", "", "")
-	choose("model-3", claude, "claude/opus", "low")
-	startsOn("a second chat on claude", w.Spawn(app, fakeagent.Sigma, w.Path("claude-2"), func(m *protocol.SpawnSessionMessage) { m.Model = protocol.Ptr("claude/") }), "claude", "opus", "low")
+	claude := w.Spawn(app, fakeagent.Sigma, w.Path("claude"), named("claude/opus"))
+	startsOn("a chat that names its model", claude, "claude", "opus", "")
+	choose("model-4", claude, "claude/opus", "low", "claude")
 	startsOn("a chat on the default's provider after claude", w.Spawn(app, fakeagent.Sigma, w.Path("after")), "openai", "gpt-5.5", "high")
-
 	if got := crewRosterMember(t, cli, "ash").ResolvedModel; protocol.Deref(got) != "openai/gpt-image" {
 		t.Fatalf("a crew member on the harness default resolves to %q after chats chose models, want the default openai/gpt-image", protocol.Deref(got))
 	}
+
+	setSetting(t, app, "default_model_sigma", "claude/opus")
+	startsOn("a chat once the default is on claude", w.Spawn(app, fakeagent.Sigma, w.Path("claude-2")), "claude", "opus", "low")
 }

@@ -2,7 +2,6 @@ package appserver
 
 import (
 	"context"
-	"strings"
 
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/protocol"
@@ -44,14 +43,16 @@ func (c *Client) ChatApprove(ctx context.Context, session protocol.SessionID, ap
 	return answer.Accepted, err
 }
 
-// ChatModel switches the model and effort the session's conversation asks next. named is a model as the server's
-// models list them, provider/model, or a provider alone for the provider's own choice; an empty effort is the model's
-// default.
-func (c *Client) ChatModel(ctx context.Context, session protocol.SessionID, named, effort string) error {
-	provider, model, _ := strings.Cut(named, "/")
-	selection := map[string]any{"provider": provider}
-	if model != "" {
-		selection["model"] = model
+// ChatModel switches the model and effort the session's conversation asks next: model as the catalog lists it, and an
+// empty effort for the model's default.
+func (c *Client) ChatModel(ctx context.Context, session protocol.SessionID, model, effort string) error {
+	l, _, err := c.timelineOf(session)
+	if err != nil {
+		return err
+	}
+	selection, err := l.selection(ctx, model)
+	if err != nil {
+		return err
 	}
 	if effort != "" {
 		selection["effort"] = effort

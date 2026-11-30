@@ -349,7 +349,7 @@ func (d *Daemon) resolveSpawnIntent(ctx context.Context, req *spawnRequest) (*sp
 		plan.spawnOpts.AgentArgv = append([]string(nil), req.policy.command.Argv...)
 	}
 	if req.chat && req.policy.userStarted && req.existingSession == nil && req.resumeSessionID == "" {
-		plan.spawnOpts.Model, plan.spawnOpts.Effort = d.chatLaunchModel(req.agent, plan.spawnOpts.Model, plan.spawnOpts.Effort)
+		plan.spawnOpts.Model, plan.spawnOpts.Effort = d.chatLaunchModel(ctx, req.agent, plan.spawnOpts.Model, plan.spawnOpts.Effort)
 	} else {
 		plan.spawnOpts.Model = d.resolveLaunchModel(req.agent, plan.spawnOpts.Model)
 		plan.spawnOpts.Effort = d.resolveLaunchEffort(req.agent, plan.spawnOpts.Effort)

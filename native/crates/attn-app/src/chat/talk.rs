@@ -552,14 +552,12 @@ fn model_target(session: &str) -> RouteTarget {
                 .agent
                 .clone();
             let model = state.facts.chats.get(session)?.state()?.get("model")?;
-            let named = match (
-                model.get("provider").and_then(Value::as_str),
-                model.get("model").and_then(Value::as_str),
-            ) {
-                (Some(provider), Some(model)) => format!("{provider}/{model}"),
-                (Some(provider), None) => format!("{provider}/"),
-                _ => String::new(),
-            };
+            let provider = model.get("provider").and_then(Value::as_str);
+            let asked = model.get("model").and_then(Value::as_str);
+            let named = models(state, &agent)
+                .iter()
+                .find(|m| Some(m.provider.as_str()) == provider && m.family.as_deref() == asked)
+                .map_or_else(String::new, |m| m.id.clone());
             let effort = model.get("effort").and_then(Value::as_str).unwrap_or("");
             let rules = Rules {
                 harnesses: crate::harness::catalog::offered(&state.facts.harnesses)
@@ -575,12 +573,18 @@ fn model_target(session: &str) -> RouteTarget {
             let Some(session) = id.strip_prefix("chat.").map(str::to_owned) else {
                 return;
             };
+            let provider = models(state, &route.harness)
+                .iter()
+                .find(|m| m.id == route.model)
+                .map(|m| m.provider.clone())
+                .filter(|provider| !provider.is_empty());
             state.act(
                 |request_id| ChatModelMessage {
                     request_id,
                     session_id: session,
                     model: route.model,
                     effort: Some(route.effort).filter(|effort| !effort.is_empty()),
+                    provider,
                     ..ChatModelMessage::new()
                 },
                 Refused::Prefixed("Could not switch the model"),
@@ -589,6 +593,16 @@ fn model_target(session: &str) -> RouteTarget {
             );
         },
     }
+}
+
+/// The models `agent` offers, once discovered: what a chat's chip names and picks from.
+fn models<'a>(state: &'a State, agent: &str) -> &'a [attn_protocol::HarnessModel] {
+    let discovery = state
+        .facts
+        .harnesses
+        .iter()
+        .any(|h| h.id == agent && h.options.discovery);
+    crate::settings::discovered_models(state, agent, discovery)
 }
 
 /// The models of the chip of each chat shown, so they are known when its picker opens.

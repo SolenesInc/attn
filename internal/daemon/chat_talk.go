@@ -45,14 +45,23 @@ func (d *Daemon) handleChatModel(client *wsClient, msg *protocol.ChatModelMessag
 		if err != nil {
 			return answer, err
 		}
-		provider := providerOf(msg.Model)
-		for key, value := range map[string]string{setting.ChatModel.For(provider).Key: msg.Model, setting.ChatEffort.For(provider).Key: protocol.Deref(msg.Effort)} {
-			if _, err := d.setSetting(&protocol.SetSettingMessage{Cmd: protocol.CmdSetSetting, Key: key, Value: value}); err != nil {
-				d.logf("chat_model: remember %s for new %s chats: %v", key, provider, err)
-			}
-		}
+		d.rememberChatModel(msg)
 		return answer, nil
 	})
+}
+
+func (d *Daemon) rememberChatModel(msg *protocol.ChatModelMessage) {
+	provider := protocol.Deref(msg.Provider)
+	session := d.store.Get(protocol.TrimID(msg.SessionID))
+	if provider == "" || session == nil {
+		return
+	}
+	agent := string(session.Agent)
+	for key, value := range map[string]string{chatModelSetting(agent, provider).Key: msg.Model, chatEffortSetting(agent, provider).Key: protocol.Deref(msg.Effort)} {
+		if _, err := d.setSetting(&protocol.SetSettingMessage{Cmd: protocol.CmdSetSetting, Key: key, Value: value}); err != nil {
+			d.logf("chat_model: remember %s for new %s chats on %s: %v", key, agent, provider, err)
+		}
+	}
 }
 
 func (d *Daemon) inChatProfile(client *wsClient, session protocol.SessionID, request string, call func(context.Context) (chatAnswer, error)) {
@@ -94,33 +103,28 @@ func (d *Daemon) chooseChatModel(ctx context.Context, msg protocol.ChatModelMess
 	return chatAnswer{}, d.appServer.ChatModel(ctx, msg.SessionID, msg.Model, protocol.Deref(msg.Effort))
 }
 
-// chatLaunchModel is the model and effort a chat the user starts runs on: the model the launch named, or for a launch
-// that names a provider alone, as provider/, or nothing, that provider's last choice in a chat, then the harness's
-// default when it names the provider. With nothing named, the provider is the default's.
-func (d *Daemon) chatLaunchModel(agent, model, effort string) (string, string) {
-	provider, named, qualified := strings.Cut(model, "/")
-	if named != "" || (!qualified && model != "") {
-		return model, d.resolveLaunchEffort(agent, effort)
+// chatLaunchModel is the model and effort a chat the user starts runs on: the model the launch named, or with none
+// named, the last choice in a chat on the provider of the harness's default model, then that default.
+func (d *Daemon) chatLaunchModel(ctx context.Context, agent, model, effort string) (string, string) {
+	fallback := d.defaultLaunchModel(agent)
+	if model != "" || fallback == "" {
+		return d.resolveLaunchModel(agent, model), d.resolveLaunchEffort(agent, effort)
 	}
-	if !qualified {
-		provider = providerOf(d.defaultLaunchModel(agent))
-	}
-	if provider == "" {
-		return "", d.resolveLaunchEffort(agent, effort)
-	}
-	if last := strings.TrimSpace(d.setting(setting.ChatModel.For(provider))); last != "" {
-		if effort == "" {
-			effort = strings.TrimSpace(d.setting(setting.ChatEffort.For(provider)))
+	if entry, listed, err := d.harnessModel(ctx, agent, fallback, func(protocol.HarnessModel) bool { return false }); err == nil && listed {
+		if last := strings.TrimSpace(d.setting(chatModelSetting(agent, entry.Provider))); last != "" {
+			if effort == "" {
+				effort = strings.TrimSpace(d.setting(chatEffortSetting(agent, entry.Provider)))
+			}
+			return last, effort
 		}
-		return last, effort
 	}
-	if fallback := d.defaultLaunchModel(agent); providerOf(fallback) == provider {
-		return fallback, d.resolveLaunchEffort(agent, effort)
-	}
-	return provider + "/", effort
+	return fallback, d.resolveLaunchEffort(agent, effort)
 }
 
-func providerOf(model string) string {
-	provider, _, _ := strings.Cut(strings.TrimSpace(model), "/")
-	return provider
+func chatModelSetting(agent, provider string) *setting.Setting {
+	return setting.ChatModel.For(agent).For(provider)
+}
+
+func chatEffortSetting(agent, provider string) *setting.Setting {
+	return setting.ChatEffort.For(agent).For(provider)
 }

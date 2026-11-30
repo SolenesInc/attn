@@ -560,8 +560,8 @@ calls let the person talk in the chat.
   its connection drops before the reply.
 - `conversation/select_model {conversation, author, selection: {provider,
   model?, effort?}}` switches the model and effort the conversation's next
-  request asks. The person picks a `provider/id` from `models/list`; without
-  `model` the provider chooses its own.
+  request asks. Attn sends the provider and id that `models/list` gives the
+  model the person picked.
 
 ## The wire, for any language
 

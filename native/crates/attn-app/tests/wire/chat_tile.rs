@@ -841,6 +841,58 @@ fn the_model_chord_opens_the_picker_and_a_model_typed_into_it_switches_the_chat(
 }
 
 #[test]
+fn the_picker_shows_the_model_the_chat_asks_and_a_model_picked_from_it_switches_the_chat_on_its_provider()
+ {
+    let mut sigma = built_in_harnesses()[0].clone();
+    sigma.id = "sigma".into();
+    sigma.name = "Sigma".into();
+    sigma.options.discovery = true;
+    let daemon = Daemon::scripted().harnesses(vec![sigma]);
+    let listed =
+        |provider: &str, id: &str, name: &str, efforts: &[&str]| attn_protocol::HarnessModel {
+            provider: provider.into(),
+            family: Some(id.into()),
+            ..super::settings::harness_catalogs::model(
+                "sigma",
+                &format!("{provider}/{id}"),
+                name,
+                None,
+                efforts,
+            )
+        };
+    let models = vec![
+        listed("script", "script-code-mode", "Code mode", &[]),
+        listed("openai", "gpt-5.5", "GPT-5.5", &["low", "high"]),
+    ];
+    daemon.on("harness_models", move |_| {
+        message(attn_protocol::HarnessModelsResultMessage {
+            success: true,
+            models: models.clone(),
+            ..attn_protocol::HarnessModelsResultMessage::new()
+        })
+    });
+    daemon.on("chat_model", |_| talked());
+    let mut world = opened(daemon);
+
+    press_chord(&mut world, "mod+shift+m");
+    assert!(
+        super::settings::harness_catalogs::options(&world, "models")
+            .iter()
+            .any(|(name, selected, _)| name.starts_with("Code mode") && *selected),
+        "the picker shows the model the chat asks: {:?}",
+        super::settings::harness_catalogs::options(&world, "models")
+    );
+    super::settings::harness_catalogs::pick_model(&mut world, "GPT-5.5");
+
+    assert_eq!(
+        sent(&world, "chat_model"),
+        [
+            json!({"cmd": "chat_model", "session_id": SESSION, "model": "openai/gpt-5.5", "provider": "openai"})
+        ]
+    );
+}
+
+#[test]
 fn the_model_chord_after_an_answered_call_opens_the_picker_with_the_keyboard_in_its_filter() {
     let mut sigma = built_in_harnesses()[0].clone();
     sigma.id = "sigma".into();
