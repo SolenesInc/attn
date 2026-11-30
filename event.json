@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: shared Codex turn and interrupted probe tests flake",
+  "at": "2026-11-30T03:08:47.472Z",
+  "url": "https://github.com/victorarias/attn/actions/runs/46337420107"
+}
