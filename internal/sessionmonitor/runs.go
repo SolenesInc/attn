@@ -29,6 +29,10 @@ const (
 	RunUsageIncomplete  RunUsage = "incomplete"
 )
 
+type RunEnd string
+
+const RunEndClosed RunEnd = "closed"
+
 type TurnAfterStop string
 
 const (
@@ -44,7 +48,7 @@ type Run struct {
 	Notice        *protocol.SupervisorNotice
 	StartedAt     time.Time
 	EndedAt       time.Time
-	Ended         protocol.SessionState
+	Ended         RunEnd
 	OpenedTurn    bool
 	QuietStop     bool
 	TurnRequested bool
@@ -116,7 +120,7 @@ func (m *Monitor) observeRunLocked(previous protocol.SessionState, cause Cause, 
 			open.Approvals++
 		}
 	default:
-		open.EndedAt, open.Ended, open.OpenedTurn = now, phase, stop.openedTurn
+		open.EndedAt, open.Ended, open.OpenedTurn = now, RunEnd(phase), stop.openedTurn
 		open.QuietStop, open.TurnAfterStop = stop.quiet, m.turnAfterStopLocked(now)
 		if open.answersCapture {
 			m.markCaptureReplyLocked()
@@ -291,6 +295,23 @@ func (m *Monitor) RunLastMessage(run Run, maxChars int) (string, error) {
 	}
 	message, err := transcript.ExtractLastAssistantMessageBetween(path, maxChars, run.StartedAt, run.EndedAt)
 	return statemarker.Strip(message), err
+}
+
+func (m *Monitor) EndRunsAtClose() {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	open := m.runs.open
+	if open == nil {
+		m.mu.Unlock()
+		return
+	}
+	open.EndedAt, open.Ended, open.TurnAfterStop = time.Now(), RunEndClosed, TurnAfterStopNone
+	m.runs.open = nil
+	run := open.measured(m.cost)
+	m.mu.Unlock()
+	m.reportRuns([]Run{run})
 }
 
 func (m *Monitor) handOverEndedRuns(measuredFrom time.Time, unmeasured bool) {

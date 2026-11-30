@@ -40,7 +40,7 @@ type runProps struct {
 	NoticeVerdictAt  string                        `json:"notice_verdict_at,omitempty"`
 	NoticeAbout      protocol.SessionID            `json:"notice_about,omitempty"`
 	DurationMs       int64                         `json:"duration_ms"`
-	Ended            protocol.SessionState         `json:"ended"`
+	Ended            sessionmonitor.RunEnd         `json:"ended"`
 	OpenedTurn       bool                          `json:"opened_turn"`
 	QuietStop        bool                          `json:"quiet_stop"`
 	TurnRequested    bool                          `json:"turn_requested"`

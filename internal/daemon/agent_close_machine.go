@@ -43,6 +43,7 @@ func (d *Daemon) closeAgentMachine(_ context.Context, msg protocol.AgentLaunchCl
 		}
 		monitor.FenceInput()
 		monitor.FinishAndSettleUsage()
+		monitor.EndRunsAtClose()
 		view := monitor.Snapshot()
 		if !monitor.Publish(view) {
 			return result, fmt.Errorf("final monitor view for %s was not saved", msg.SessionID)

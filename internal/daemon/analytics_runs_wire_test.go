@@ -459,3 +459,26 @@ func TestACrewHeartbeatThroughTheModRecordsAHeartbeatRun(t *testing.T) {
 		t.Fatalf("run records %v, want the last with started_by=heartbeat", runs)
 	}
 }
+
+func TestARunTheUserClosesIsOneRunRecordEndedClosedWithItsTokens(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app := w.App()
+	setAnalyticsEnabled(app, "true")
+	session, agent, idle := claudeAtIdle(w, app)
+	userRunStarts(app, agent, session, idle, "find the flaky test")
+	progress := "Reading the tax lookup."
+	w.OnTranscriptWrite(func() {})
+	agent.Stream(progress)
+	if closed := closeFromApp(app, session); !closed.Accepted {
+		t.Fatalf("the app closes %s: %s", session, protocol.Deref(closed.Error))
+	}
+	awaitClosed(app, session)
+
+	runs := runRecords(t, w, app, session)
+	assertRuns(t, runs, []string{
+		fmt.Sprintf("started_by=user ended=closed opened_turn=false approvals=0 usage=known tokens=%d harness=claude", claudeTokens(progress)),
+	})
+	if len(runs) == 1 && runs[0].TurnAfterStop != "none" {
+		t.Errorf("the closed run says turn_after_stop=%s, want none: a closed agent is not in the queue", runs[0].TurnAfterStop)
+	}
+}
