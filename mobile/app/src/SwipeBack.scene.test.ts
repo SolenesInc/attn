@@ -167,4 +167,12 @@ describe('an edge swipe on the iPhone goes back as ‹ does', () => {
       assert.strictEqual(screenHeader(s), 'Queue')
     }),
   )
+
+  it.effect('takes no swipe on a tab, where there is nothing to go back to', () =>
+    Effect.gen(function* () {
+      const s = yield* onIPhone(online(personal))
+      press(s, role('tab', 'Garden'))
+      assert.throws(() => startSwipe(s, role('header', 'Garden'), 8))
+    }),
+  )
 })

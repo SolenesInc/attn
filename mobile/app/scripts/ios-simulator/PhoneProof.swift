@@ -99,7 +99,8 @@ final class PhoneProof: XCTestCase {
 
   func swipeBack(from screen: XCUIElement, _ name: String) {
     swipeFromLeftEdge(across: 0.25)
-    XCTAssertTrue(screen.waitForExistence(timeout: 5), "a swipe a quarter of the way across left \(name)")
+    let stayed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: screen)
+    XCTAssertEqual(XCTWaiter().wait(for: [stayed], timeout: 2), .timedOut, "a swipe a quarter of the way across left \(name)")
     shot("\(name)-swipe-short")
     swipeFromLeftEdge(across: 0.7)
     let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: screen)
