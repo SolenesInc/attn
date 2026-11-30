@@ -903,14 +903,44 @@ describe('push notifications', () => {
       }),
   )
 
-  it.effect('brings the queue forward when a notification is tapped', () =>
+  it.effect('opens the session a notification names when it is tapped', () =>
     Effect.gen(function* () {
       const s = yield* Scene.make(AppNoDeps, {})
-      s.given({ ...paired(personal), screen: 'pairings' }).subscription(
+      s.given({ ...paired(personal), screen: 'pairings' })
+        .subscription(link(personal), welcomed(personal, 4))
+        .subscription(
+          link(personal),
+          sessions(personal, [
+            { ...session('a', 'Land the fix', 'waiting', minutesAgo(2)), terminalId: 't-a' },
+          ]),
+        )
+        .subscription(
+          notificationTaps.key,
+          AppMessage.TappedNotification({ pairingId: personal.id, sessionId: 'a', askId: '' }),
+        )
+        .expectMount(TerminalIsland({ pairingId: personal.id, terminalId: 't-a' }))
+      s.expect(Locator.text('Land the fix', { exact: true })).toExist()
+    }),
+  )
+
+  it.effect('shows the tapped session connecting when the tap launches the app', () =>
+    Effect.gen(function* () {
+      const s = yield* Scene.make(AppNoDeps, {})
+      s.keepPending(LoadPairings).subscription(
         notificationTaps.key,
         AppMessage.TappedNotification({ pairingId: personal.id, sessionId: 'a', askId: '' }),
       )
-      assert.strictEqual(Locator.textOf(s.all(role('header'))[0]!), 'Queue')
+      s.expect(Locator.text('Connecting…')).toExist()
+      s.resolve(LoadPairings, AppMessage.SucceededLoadPairings({ pairings: [personal] }))
+      s.expect(Locator.text('Connecting to Mac…')).toExist()
+      s.subscription(link(personal), welcomed(personal, 4))
+        .subscription(
+          link(personal),
+          sessions(personal, [
+            { ...session('a', 'Land the fix', 'waiting', minutesAgo(2)), terminalId: 't-a' },
+          ]),
+        )
+        .expectMount(TerminalIsland({ pairingId: personal.id, terminalId: 't-a' }))
     }),
   )
 })

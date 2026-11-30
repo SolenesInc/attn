@@ -546,6 +546,15 @@ export class SendKey extends Command.Service<SendKey>()('attn/SendKey', {
 
 const hideKeyboard = Keyboard.Dismiss.make().pipe(Command.asNoop)
 
+const sessionShown = (openSession: OpenSession) => ({
+  screen: 'session' as const,
+  openSession,
+  terminalStatus: '',
+  openAsk: null,
+  seedTrail: [],
+  zoom: null,
+})
+
 const emptyComposer: Composer = { text: '', sending: false, note: '' }
 
 const composerKey = (open: OpenSession) => `${open.pairingId}/${open.sessionId}`
@@ -2161,14 +2170,15 @@ export const AppNoDeps = AppDef.make({
       $.evolve({ pushRefusals: (refusals) => withKey(refusals, homeKey, null) }),
     FailedPush: ($, { homeKey, message }) =>
       $.evolve({ pushRefusals: (refusals) => ({ ...refusals, [homeKey]: message }) }),
-    TappedNotification: ($, { pairingId, askId }) => {
+    TappedNotification: ($, { pairingId, sessionId, askId }) => {
       if (askId === '')
-        return $.evolve({ screen: 'queue', openSession: null, openAsk: null, seedTrail: [], zoom: null })
+        return sessionId === ''
+          ? $.evolve({ screen: 'queue', openSession: null, openAsk: null, seedTrail: [], zoom: null })
+          : $.evolve(sessionShown({ pairingId, sessionId }))
       const out = openAsk({ ...$.model, openSession: null, zoom: null }, pairingId, askId)
       return $.set(out.model).run(...(out.commands ?? []))
     },
-    PressedSession: ($, { pairingId, sessionId }) =>
-      $.evolve({ screen: 'session', openSession: { pairingId, sessionId }, terminalStatus: '' }),
+    PressedSession: ($, { pairingId, sessionId }) => $.evolve(sessionShown({ pairingId, sessionId })),
     ChangedComposer: ($, { value }) => {
       const open = $.model.openSession
       return open === null
