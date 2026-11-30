@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 
 import { harnessArtifactsRoot } from './common.mjs';
 import { MOCK_AGENT_AGENTS, MOCK_AGENT_EXECUTABLE } from './mockAgent.mjs';
+import { MOCK_SIGMA_EXECUTABLE } from './mockSigma.mjs';
 import { appCliInTree } from './platform.mjs';
 import { assertFreshWorldTargetSafe } from './freshWorld.mjs';
 import { MOCK_GITHUB_URL_VAR } from './mockGitHub.mjs';
@@ -14,7 +15,7 @@ import {
   instanceCliEnv,
 } from './harnessInstance.mjs';
 
-export const TRIPWIRE_BINARIES = ['claude', 'codex'];
+export const TRIPWIRE_BINARIES = ['claude', 'codex', 'sigma'];
 
 // Not 1 and not 127: an agent binary that fails on its own, or is missing, must
 // stay distinguishable from one the tripwire refused to run.
@@ -38,7 +39,13 @@ const UNATTRIBUTED_LEDGER = 'unattributed.ledger';
 const EXECUTABLE_VARS = {
   claude: 'ATTN_CLAUDE_EXECUTABLE',
   codex: 'ATTN_CODEX_EXECUTABLE',
+  sigma: 'ATTN_SIGMA_EXECUTABLE',
 };
+
+function mockExecutable(name) {
+  if (name === 'sigma') return MOCK_SIGMA_EXECUTABLE;
+  return MOCK_AGENT_AGENTS.includes(name) ? MOCK_AGENT_EXECUTABLE : null;
+}
 
 // One dir for every scenario: the daemon outlives a scenario, so it keeps the
 // PATH and overrides of whichever run started it.
@@ -125,7 +132,7 @@ export function applyTripwireEnv(env, { dir, binaries }) {
     if (binaries.includes(name)) {
       // A mocked agent pins at the mock, not the shim, so the scenario gets an
       // agent; its shim stays on PATH, so a name-resolved exec still trips.
-      env[key] = MOCK_AGENT_AGENTS.includes(name) ? MOCK_AGENT_EXECUTABLE : path.join(dir, name);
+      env[key] = mockExecutable(name) ?? path.join(dir, name);
       continue;
     }
     // An allowed binary must resolve for real, even if an earlier scenario in
@@ -220,9 +227,9 @@ export function armAgentTripwire({
     log(`REAL AGENTS ALLOWED for ${scenarioId}: ${allowed.join(', ')} — this scenario still runs a real agent binary.`);
   }
   log(`armed for ${scenarioId}: ${binaries.length > 0 ? binaries.join(', ') : '(nothing)'} — ledger ${ledgerPath}`);
-  const mocked = binaries.filter((name) => MOCK_AGENT_AGENTS.includes(name));
-  if (mocked.length > 0) {
-    log(`${mocked.join(', ')} run the mock agent for ${scenarioId}: ${MOCK_AGENT_EXECUTABLE}`);
+  for (const name of binaries) {
+    const mock = mockExecutable(name);
+    if (mock) log(`${name} runs a mock for ${scenarioId}: ${mock}`);
   }
   if (armed) {
     log(`${HEADLESS_TASKS_VAR}=off for ${scenarioId}: the daemon refuses narration, classification and every other headless task.`);

@@ -169,7 +169,10 @@ const TYPICAL_LINE: f32 = 15.0;
 pub(crate) fn follow(state: &mut State) {
     let shown: HashSet<String> = crate::desktop::terminal_panes(&state.facts, &state.window)
         .into_iter()
-        .filter(|pane| pane.is_chat())
+        .filter(|pane| {
+            pane.is_chat()
+                && crate::launch_tile::launch_of(&state.facts, &pane.session_id).is_none()
+        })
         .map(|pane| pane.session_id.clone())
         .collect();
     let chats = &mut state.window.desk.chats;

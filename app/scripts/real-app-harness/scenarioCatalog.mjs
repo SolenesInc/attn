@@ -1,5 +1,12 @@
 export const scenarioCatalog = [
   {
+    id: 'native-chat-tile',
+    runnerId: 'NATIVE-CHAT-TILE',
+    label: 'A Sigma chat draws in its tile: an answer streams, a work row unfolds into its calls, a call opens its change and output, and Home and End reach the first and last of its rows, 2,409 of them older, all by keyboard',
+    command: ['node', 'scripts/real-app-harness/scenario-native-chat-tile.mjs'],
+    freshWorldAfter: true,
+  },
+  {
     id: 'native-sidebar-session',
     runnerId: 'NATIVE-SIDEBAR-SESSION',
     label: 'The native app launches parked, lists a shell session in its sidebar, takes a press on its row and paints the session menu row that keys reach',

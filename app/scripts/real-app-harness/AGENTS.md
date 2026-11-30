@@ -84,7 +84,12 @@ repository root.
 
 - Scenarios built on `createScenarioRunner` launch the mock agent for `claude`
   and `codex`. Script its turns with `writeMockAgentFixture` in the session cwd
-  before launch; no fixture means a silent agent. Real providers need
+  before launch; no fixture means a silent agent. For `sigma` they launch the
+  mock Sigma server, which plays recorded timeline runs that
+  `writeMockSigmaFixture` puts in the session cwd, one per submitted prompt. It
+  serves under the daemon's tool home, so a Sigma scenario turns on
+  `sigma_enabled` and restarts the daemon with its own short
+  `ATTN_TOOL_HOME`, as `scenario-native-chat-tile.mjs` does. Real providers need
   `allowRealAgents` and a reason.
 - In those scenarios the agent tripwire fails any real agent or headless model
   task. `allowRealAgents: ['codex']` exempts only the named agents; `true`

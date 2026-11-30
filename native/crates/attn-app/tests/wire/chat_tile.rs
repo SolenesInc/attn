@@ -2,7 +2,8 @@ use std::time::Duration;
 
 use attn_protocol::{
     ChatRowsResultMessage, CourierEndedEvent, Desktop, DesktopPane, InitialStateMessage,
-    OutpostInfo, OutpostsUpdatedMessage, Profile, ProfileArrangementChangedMessage, Session,
+    LaunchStep, OutpostInfo, OutpostsUpdatedMessage, Profile, ProfileArrangementChangedMessage,
+    Session, SessionLaunch, SessionStateChangedMessage,
 };
 use attn_testkit::tree::{pane, row as split};
 use attn_testkit::{Answer, Daemon, Target, World, message};
@@ -63,7 +64,23 @@ fn arrange(world: &mut World, tree: Value, revision: i64) {
     world.settle();
 }
 
+fn sigma(launch: Option<SessionLaunch>) -> Session {
+    Session {
+        id: SESSION.into(),
+        label: "Chat".into(),
+        directory: "/work/a".into(),
+        profile_id: "work".into(),
+        agent: "sigma".into(),
+        launch,
+        ..Session::default()
+    }
+}
+
 fn start(daemon: Daemon) -> World {
+    start_as(daemon, sigma(None))
+}
+
+fn start_as(daemon: Daemon, session: Session) -> World {
     let daemon = daemon.state(InitialStateMessage {
         selected_profile_id: Some("work".into()),
         profiles: Some(vec![Profile {
@@ -72,14 +89,7 @@ fn start(daemon: Daemon) -> World {
             current_desktop_id: DESKTOP.into(),
             ..Profile::default()
         }]),
-        sessions: Some(vec![Session {
-            id: SESSION.into(),
-            label: "Chat".into(),
-            directory: "/work/a".into(),
-            profile_id: "work".into(),
-            agent: "sigma".into(),
-            ..Session::default()
-        }]),
+        sessions: Some(vec![session]),
         desktops: Some(vec![desktop(pane("c"), 1)]),
         ..InitialStateMessage::new()
     });
@@ -455,5 +465,31 @@ fn older_rows_arriving_above_leave_the_row_being_read_where_it_stands() {
             .bounds(Target::key(row("u60").as_str()))
             .is_some(),
         "and shows it"
+    );
+}
+
+#[test]
+fn a_chat_still_launching_is_watched_once_its_launch_ends() {
+    let starting = SessionLaunch {
+        steps: vec![LaunchStep {
+            kind: "harness".into(),
+            label: "Start Sigma".into(),
+            state: "running".into(),
+            ..LaunchStep::default()
+        }],
+        ..SessionLaunch::default()
+    };
+    let mut world = start_as(Daemon::scripted(), sigma(Some(starting)));
+    assert!(world.daemon.sent_of("chat_watch").is_empty());
+
+    world.daemon.emit(SessionStateChangedMessage {
+        session: sigma(None),
+        ..SessionStateChangedMessage::new()
+    });
+    world.settle();
+
+    assert_eq!(
+        world.daemon.sent_of("chat_watch"),
+        [json!({"cmd": "chat_watch", "session_id": SESSION, "courier": COURIER})]
     );
 }
