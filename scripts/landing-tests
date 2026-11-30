@@ -131,6 +131,7 @@ go ./internal/daemon TestAPluginPromptReportTitlesTheSessionAndLaterTitleOverrid
 go ./internal/daemon TestEveryClientHearsOfANewSessionBeforeThePaneThatShowsIt
 go ./internal/daemon TestSharedCodexTileKeepsWorkingWhileAnMCPServerStartsThenOpensATurnWhenItIsReady
 go ./cmd/attnd TestAnOutpostsSessionTitleCallIsInTheHomesModelCallLogOnceThoughItsReportArrivesTwice
+go ./internal/daemon TestAnAgentsSteerThatTheUsersStopWithdrewWaitsUnreadUntilTheyRunTheChatAgainAndReachesTheAgentAfterThatRun
 
 group pty-host ^pty-host/|^internal/ptyhost/
 go ./internal/ptybackend TestSharedHost_ReapingAHostDuringASpawnStopsTheHostAndItsTerminal

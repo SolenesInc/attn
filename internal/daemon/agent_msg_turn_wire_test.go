@@ -411,6 +411,7 @@ func TestAnAgentsSteerThatTheUsersStopWithdrewWaitsUnreadUntilTheyRunTheChatAgai
 				t.Fatalf("the withdrawn steer reads %+v, want it unread with no turn use", status)
 			}
 
+			mark := len(app.Log())
 			if tc.again == "words" {
 				requireTalked(t, "the user's next prompt", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: chat, Text: "carry on with the cache"}))
 				if got := server.Prompted(session); got.Text != "carry on with the cache" {
@@ -418,8 +419,8 @@ func TestAnAgentsSteerThatTheUsersStopWithdrewWaitsUnreadUntilTheyRunTheChatAgai
 				}
 			} else {
 				requireTalked(t, "continue", talkToChat(app, "continue-1", protocol.ChatContinueMessage{Cmd: protocol.CmdChatContinue, RequestID: "continue-1", SessionID: chat}))
-				testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
 			}
+			testworld.AwaitSessionSince(app, mark, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
 			server.Reply(session, "Carried on. <!-- attn:state=idle -->")
 			if got := server.Prompted(session); got.Author != "attn" || !strings.Contains(got.Text, inboxDoorbell) || strings.Contains(got.Text, "slog") {
 				t.Fatalf("after the user's run Sigma took %+v, want the doorbell for the withdrawn steer", got)
