@@ -1,0 +1,1 @@
+Stepped test worlds now end each session cost window as soon as it opens, which fixes a hang on main in TestAResumedAppServerSessionSkipsPreLaunchSubagentHistoryAndCountsOnlyNewSubagentSpend (19 of 20 runs under -race before, 0 of 20 after) and the rest of its kind, and removes the per-test window endings the throttle added.
