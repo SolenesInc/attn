@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: plugin alias server upgrade test refuses the protocol 3 fake",
+  "at": "2026-11-30T09:42:18.115Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/46386558430",
+  "repairs": "79f09890d"
+}
