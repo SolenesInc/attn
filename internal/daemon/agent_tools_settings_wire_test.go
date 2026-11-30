@@ -13,6 +13,7 @@ import (
 func TestEverySettingsCommandReturnsToAScriptWhatItsCLIPrints(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
+	awaitStartupBackup(app)
 	setSetting(t, app, "agent_tools_enabled", "true")
 	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(w.Spawn(app, fakeagent.Claude, w.Path("shop"))))}
 	tools := newToolShapes(t, agent, listOfferedTools(t, agent))

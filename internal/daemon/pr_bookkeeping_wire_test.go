@@ -28,12 +28,7 @@ func TestAnIdenticalDashboardRefreshWritesNothing(t *testing.T) {
 		if prs := queryPRs(t, w.Client(), ""); len(prs) != 1 || prs[0].Title != "Add checkout" {
 			t.Fatalf("dashboard = %+v, want the pull request GitHub reported", prs)
 		}
-		if backedUpAt, _ := app.Initial.Settings["db.last_backup_at"].(string); backedUpAt == "" {
-			testworld.Await(app, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
-				backedUpAt, _ := m.Settings["db.last_backup_at"].(string)
-				return backedUpAt != ""
-			})
-		}
+		awaitStartupBackup(app)
 		synctest.Wait()
 		path := filepath.Join(w.Dir, "attn.db-wal")
 		before, err := os.ReadFile(path)
