@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage="usage: scripts/native-wire-as-linux <base>
+
+Runs, acting as Linux, the tests of each file in native/crates/attn-app/tests/wire
+that differs from <base>, as CI's \"Wire suite acting as Linux\" step runs every
+wire test. Elsewhere the wire suite acts as a Mac, so a test that expects a Mac's
+words or keys passes there and fails only on CI. scripts/land-gate.sh runs it
+after the landing tests have built the suite."
+[ "${1:-}" != --help ] || { echo "$usage"; exit 0; }
+[ "$#" -eq 1 ] || { echo "$usage" >&2; exit 2; }
+base="$1"
+
+cd "$(git rev-parse --show-toplevel)"
+
+tests=native/crates/attn-app/tests
+modules="$(git diff --name-only --diff-filter=d "$base...HEAD" -- "$tests/wire/*.rs" |
+  sed -e "s#^$tests/##" -e 's#\.rs$#::#' -e 's#/#::#g' | paste -sd' ' -)"
+[ -n "$modules" ] || exit 0
+
+echo "native-wire-as-linux: RUNE_PLATFORM=linux cargo test -p attn-app --test wire -- $modules"
+if ! (cd native && RUNE_PLATFORM=linux cargo test -p attn-app --test wire -- $modules); then
+  echo "native-wire-as-linux: these wire tests fail acting as Linux, as CI's \"Wire suite acting as Linux\" runs them. Expect the words and keys of the platform the test acts as: branch on wire::mac() or take attn_testkit::platform(), as the app branches on rune::Platform::current()" >&2
+  exit 1
+fi

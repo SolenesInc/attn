@@ -192,10 +192,11 @@ cleanup, Linux scenarios, and seed check reports).
   clone's landing runner) each catalog scenario the landing adds or changes and,
   when it changes product code, each scenario listed by a feature file it
   changes; on the landing host it runs fast compile, typecheck, lint,
-  generated-file and script checks, and the landing tests. The landing tests are
-  the `scripts/landing-tests` groups the changed paths match, the tests the
-  change touches, and every test that failed on `main` in a lane the landing
-  runs it in and has since passed there, until it has passed on 30 later `main`
+  generated-file and script checks, the landing tests, and the wire test files
+  the landing changes acting as Linux. The landing tests are the
+  `scripts/landing-tests` groups the changed paths match, the tests the change
+  touches, and every test that failed on `main` in a lane the landing runs it
+  in and has since passed there, until it has passed on 30 later `main`
   commits. `ATTN_LAND_BASELINE=1 land` runs the baseline groups alone
 - `make test`: Full Go suite (`make test-v` verbose, `make test-watch` on file
   changes), for CI or diagnosing a suite-wide failure

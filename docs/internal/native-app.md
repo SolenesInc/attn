@@ -31,7 +31,9 @@ The desktop app lives in `native/` (its own Cargo workspace on attn's
 ## Platform checks and tests
 
 - Wire tests run on Rune's windowless `Runtime` using bundled fonts only, and
-  act as macOS on every host unless `RUNE_PLATFORM=linux` is set (CI runs both).
+  act as macOS on every host unless `RUNE_PLATFORM=linux` is set. CI runs the
+  suite both ways. `scripts/native-wire-as-linux origin/main` runs the wire test
+  files you changed acting as Linux, as `land` does.
 - Branch platform behavior on `rune::Platform::current()` (and `wire::mac()` in
   tests), not `cfg(target_os = ...)`. Keep `cfg(target_os = ...)` only for real
   OS bindings (windows, WebKit, Quick Capture), and add such files as `'!'`

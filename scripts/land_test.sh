@@ -73,6 +73,12 @@ case "$3" in
 esac
 EOF
 chmod +x "$work/bin/go"
+cat >"$work/bin/cargo" <<'EOF'
+#!/usr/bin/env bash
+printf 'cargo in %s: %s RUNE_PLATFORM=%s\n' "$(basename "$PWD")" "$*" "${RUNE_PLATFORM-}" >>"$LAND_CHECK_LOG"
+exit "${LAND_CARGO_EXIT:-0}"
+EOF
+chmod +x "$work/bin/cargo"
 cat >"$work/bin/gh" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -156,6 +162,7 @@ printf 'module example.invalid/landing\n' >go.mod
 printf 'baseline\n' >README.md
 cp "$root/scripts/landing-tests" scripts/landing-tests
 cp "$root/scripts/check-cloud-relay-privacy" scripts/check-cloud-relay-privacy
+cp "$root/scripts/native-wire-as-linux" scripts/native-wire-as-linux
 cp "$root/go-cgo-cflags" go-cgo-cflags
 cat >scripts/landing-tests.sh <<'EOF'
 #!/usr/bin/env bash
@@ -319,6 +326,12 @@ expect_checks 'land --group native' 'lint-harness-apps check-native NATIVE_CLIPP
 printf '\n' >>native/crates/demo/src/lib.rs
 gate 'Native crate change'
 expect_checks 'land --group native' 'lint-harness-apps check-native NATIVE_CLIPPY=-p demo' "landing-tests $selected_units" sync
+
+mkdir -p native/crates/attn-app/tests/wire/settings
+printf '\n' >native/crates/attn-app/tests/wire.rs
+printf '\n' >native/crates/attn-app/tests/wire/settings/example.rs
+gate 'Wire test change'
+expect_checks 'land --group native' 'lint-harness-apps check-native NATIVE_CLIPPY=' "landing-tests $selected_units" 'cargo in native: test -p attn-app --test wire -- wire::settings::example:: RUNE_PLATFORM=linux' sync
 
 mkdir -p mobile/src
 printf 'export {};\n' >mobile/src/example.ts
@@ -496,6 +509,8 @@ refuses 'a changed scenario that fails on CI' LAND_SOAK_EXIT=1 app/scripts/real-
 grep -qF 'gh run view 7 --log-failed' "$work/failure" || { echo 'the failed scenario did not say how to read it' >&2; cat "$work/failure" >&2; exit 1; }
 no_land_scenario_refs
 refuses 'a failed Go compile' LAND_COMPILE_EXIT=1 internal/example/example.go
+refuses 'a changed wire test that fails acting as Linux' LAND_CARGO_EXIT=1 native/crates/attn-app/tests/wire/settings/example.rs
+grep -qF 'these wire tests fail acting as Linux' "$work/failure" || { echo 'the wire tests that failed acting as Linux left no hint' >&2; cat "$work/failure" >&2; exit 1; }
 
 records="$(git rev-parse --git-common-dir)/attn-land-scenarios"
 record_for_landing() {

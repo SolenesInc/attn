@@ -221,6 +221,7 @@ run_checks() {
     make "${targets[@]}"
   fi
   run_go_checks_beside_landing_tests
+  scripts/native-wire-as-linux "$base"
 }
 
 sync_history() {
