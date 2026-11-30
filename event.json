@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "iOS rollback and re-upgrade lose pairing state",
+  "at": "2026-11-30T04:34:08.826Z",
+  "detail": "The iOS pairing migration removes the legacy Preferences pairing list. A rollback to the retained prior TestFlight build then shows no paired homes. If the user pairs on that build and upgrades again, an existing Keychain list can cause the new Preferences changes to be discarded. Preserve pairing continuity across the supported rollback and re-upgrade, including changes made on the old build. Two independent source reviews confirmed the behavior. The source Simulator receipt verifies the first forward upgrade only. Review s-jeph8a, note n-gy7z0q.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "mobile/app/modules/attn-keychain/ios/AttnKeychainModule.swift",
+    "line": 26
+  },
+  "culprit": "13e67c55fe606a228782d7408574cd527a3714cd"
+}
