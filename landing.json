@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.13.0",
+  "base": "ddb144a2699a6b3b023b73e71499d8598ab840ed",
+  "head": "992065b2308de5b44781d6ed5204113426ee39c9",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 314.334,
+    "ranOn": "992065b2308de5b44781d6ed5204113426ee39c9"
+  },
+  "noMediaReason": "daemon and wire only: no screen changes; wsctl outputs are on seed s-9afkpb",
+  "recordings": []
+}
