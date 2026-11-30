@@ -1178,7 +1178,18 @@ fn v2_board_shows_readiness_reasons_and_harvest_conditions() {
     );
     world.gesture(|app| app.key(board()));
     click(&mut world, "board");
-    let screen = world.screen();
+    let all = world.runtime().elements();
+    let drawn_in = |key: &str| -> Vec<&str> {
+        let card = all
+            .iter()
+            .find(|e| e.key.as_deref() == Some(key))
+            .unwrap_or_else(|| panic!("{key} is drawn"));
+        let inside = format!("{}/", card.path);
+        all.iter()
+            .filter(|e| e.path.starts_with(&inside))
+            .filter_map(|e| e.text.as_deref())
+            .collect()
+    };
     for (id, reason) in [
         ("s-two002", "blocked by 1"),
         ("s-pack01", "packet"),
@@ -1187,12 +1198,8 @@ fn v2_board_shows_readiness_reasons_and_harvest_conditions() {
         ("s-pr0002", "harvests on #43"),
         ("s-pr0003", "harvests on #44"),
     ] {
-        let card = Target::key(format!("garden.board.card.{id}"));
         assert!(
-            screen
-                .descendants(card)
-                .iter()
-                .any(|row| row.name.as_deref() == Some(reason)),
+            drawn_in(&format!("garden.board.card.{id}")).contains(&reason),
             "{id} should show {reason}"
         );
     }

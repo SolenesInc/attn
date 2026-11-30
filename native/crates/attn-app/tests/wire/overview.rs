@@ -250,8 +250,9 @@ fn row_shown(world: &World) -> Vec<String> {
 
 /// Whether `leaf`'s miniature shows its icon and title in place of a picture.
 fn shows_card(world: &World, leaf: &str) -> bool {
-    let card = has(world, &format!("{}.card", miniature(leaf)));
-    let picture = has(world, &format!("{}.picture", miniature(leaf)));
+    let drawn = |key: String| world.runtime().presented(&key).is_some();
+    let card = drawn(format!("{}.card", miniature(leaf)));
+    let picture = drawn(format!("{}.picture", miniature(leaf)));
     assert_ne!(card, picture, "{leaf}'s miniature shows one of the two");
     card
 }
