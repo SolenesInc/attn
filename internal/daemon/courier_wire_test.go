@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/courier"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
@@ -385,5 +386,98 @@ func TestACourierOfAServerThatKeepsNoTimelineEnds(t *testing.T) {
 	ended := testworld.Await(app, protocol.EventCourierEnded, func(e protocol.CourierEndedEvent) bool { return e.Courier == "screen-1" })
 	if !strings.Contains(ended.Reason, "no timeline") {
 		t.Errorf("a courier of a server without a timeline ended with %q, want it to say the harness keeps no timeline", ended.Reason)
+	}
+}
+
+func chatRowsAnswer(app *testworld.Peer, session string) protocol.ChatRowsResultMessage {
+	app.T.Helper()
+	id := uuid.NewString()
+	return testworld.Request(app, protocol.ChatRowsMessage{Cmd: protocol.CmdChatRows, SessionID: protocol.SessionID(session), RequestID: &id}, protocol.EventChatRowsResult, func(r protocol.ChatRowsResultMessage) bool {
+		return protocol.Deref(r.RequestID) == id
+	})
+}
+
+func courierEnded(app *testworld.Peer, id string) protocol.CourierEndedEvent {
+	app.T.Helper()
+	return testworld.Await(app, protocol.EventCourierEnded, func(e protocol.CourierEndedEvent) bool { return e.Courier == id })
+}
+
+func TestAChatOfAnotherProfileAnswersAsIfItDidNotExist(t *testing.T) {
+	w := newWorld(t, fakeagent.Sigma)
+	app := w.App()
+	side := createProfile(app, "Side")
+	sideApp := w.AppOn(side.ID)
+	session, conversation, _ := chatSession(t, w, sideApp)
+	watchChat(t, sideApp, session, "side-screen", nil).next()
+	server := w.AppServer(fakeagent.Sigma)
+	missing := uuid.NewString()
+	asIfMissing := func(answer string) string { return strings.ReplaceAll(answer, missing, session) }
+
+	watchChat(t, app, missing, "missing-screen", nil)
+	absent := courierEnded(app, "missing-screen")
+	watchChat(t, app, session, "foreign-screen", nil)
+	foreign := courierEnded(app, "foreign-screen")
+	if foreign.Reason != asIfMissing(absent.Reason) || strings.Contains(foreign.Reason, side.ID) {
+		t.Errorf("chat_watch of profile %s's chat from another profile ended with %q, want what a missing session gets, %q", side.ID, foreign.Reason, asIfMissing(absent.Reason))
+	}
+
+	absentRows, foreignRows := chatRowsAnswer(app, missing), chatRowsAnswer(app, session)
+	if foreignRows.Success || foreignRows.Page != nil || protocol.Deref(foreignRows.Error) != asIfMissing(protocol.Deref(absentRows.Error)) || strings.Contains(protocol.Deref(foreignRows.Error), side.ID) {
+		t.Errorf("chat_rows of profile %s's chat from another profile = %+v, want what a missing session gets, %+v", side.ID, foreignRows, absentRows)
+	}
+	if watches := server.TimelineWatches(conversation); watches != 1 {
+		t.Errorf("Sigma was asked for %d timeline watches, want only the 1 of the chat's own profile", watches)
+	}
+	if !chatRowsAnswer(sideApp, session).Success {
+		t.Errorf("chat_rows from the chat's own profile failed")
+	}
+}
+
+func TestSwitchingProfileEndsTheCouriersOfChatsOutsideItAtOnce(t *testing.T) {
+	w := newWorld(t, fakeagent.Sigma)
+	app := w.App()
+	home := app.SelectedProfile()
+	side := createProfile(app, "Side")
+	session, conversation, server := chatSession(t, w, app)
+	first := watchChat(t, app, session, "screen-1", nil)
+	first.ack(first.next().N)
+	second := watchChat(t, app, session, "screen-2", nil)
+	second.ack(second.next().N)
+
+	selectProfile(app, home)
+	server.ToolCall(conversation, bashCall("still in its profile"))
+	first.ack(first.next().N)
+	second.ack(second.next().N)
+
+	selectProfile(app, side.ID)
+	for _, id := range []string{"screen-1", "screen-2"} {
+		if ended := courierEnded(app, id); strings.Contains(ended.Reason, home) {
+			t.Errorf("courier %s ended with %q, which names the profile it left", id, ended.Reason)
+		}
+	}
+	server.TimelineUnwatched(conversation)
+}
+
+func TestAChatRowsReplyInFlightWhenTheClientLeavesTheChatsProfileIsNotSent(t *testing.T) {
+	w := newWorld(t, fakeagent.Sigma)
+	app := w.App()
+	side := createProfile(app, "Side")
+	session, _, server := chatSession(t, w, app)
+	sideSession, _, _ := chatSession(t, w, w.AppOn(side.ID))
+
+	arrived, release := server.HoldNextRows()
+	held := "held-read"
+	app.Send(protocol.ChatRowsMessage{Cmd: protocol.CmdChatRows, SessionID: protocol.SessionID(session), RequestID: &held})
+	arrived()
+	selectProfile(app, side.ID)
+	release()
+	if !chatRowsAnswer(app, sideSession).Success {
+		t.Fatalf("chat_rows of the chat in the profile the client switched to failed")
+	}
+	for _, raw := range app.Log() {
+		var result protocol.ChatRowsResultMessage
+		if json.Unmarshal(raw, &result) == nil && result.Event == protocol.EventChatRowsResult && protocol.Deref(result.RequestID) == held {
+			t.Errorf("the client got the chat_rows reply of a chat in the profile it left: %s", raw)
+		}
 	}
 }

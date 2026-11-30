@@ -7,11 +7,14 @@ import (
 )
 
 const (
-	methodTimelineHeld       = "timeline_held"
-	methodTimelineUnwatched  = "timeline_unwatched"
-	methodTimelineEnd        = "timeline_end"
-	methodTimelineWatches    = "timeline_watches"
-	timelineRowsDefaultLimit = 40
+	methodTimelineHeld        = "timeline_held"
+	methodTimelineUnwatched   = "timeline_unwatched"
+	methodTimelineEnd         = "timeline_end"
+	methodTimelineWatches     = "timeline_watches"
+	methodTimelineRowsHold    = "timeline_rows_hold"
+	methodTimelineRowsArrived = "timeline_rows_arrived"
+	methodTimelineRowsRelease = "timeline_rows_release"
+	timelineRowsDefaultLimit  = 40
 )
 
 type timelineWatcher struct {
@@ -175,6 +178,12 @@ func (s *appServer) timelineWatchedLocked(conversation string) bool {
 	return false
 }
 
+type heldRowsRead struct {
+	conn   *appServerConn
+	id     uint64
+	params json.RawMessage
+}
+
 type timelineRowsParams struct {
 	Conversation string `json:"conversation"`
 	From         int64  `json:"from"`
@@ -265,6 +274,22 @@ func (s *appServer) handleTimelineKit(method string, raw json.RawMessage) (any, 
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		return s.timelineCount[p.ThreadID], nil, true
+	case methodTimelineRowsHold:
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.holdRows = true
+		return struct{}{}, nil, true
+	case methodTimelineRowsArrived:
+		return struct{}{}, s.awaitTimeline("no timeline/rows read arrived to hold", func() bool { return s.heldRows != nil }), true
+	case methodTimelineRowsRelease:
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if held := s.heldRows; held != nil {
+			s.heldRows = nil
+			answer, failure := s.timelineRowsLocked(held.params)
+			held.conn.reply(held.id, answer, failure)
+		}
+		return struct{}{}, nil, true
 	case methodTimelineUnwatched:
 		return struct{}{}, s.awaitTimeline("a timeline watch of "+p.ThreadID+" stayed open", func() bool { return !s.timelineWatchedLocked(p.ThreadID) }), true
 	}
@@ -303,4 +328,17 @@ func (s *AppServer) TimelineWatches(conversation string) int {
 	var count int
 	s.call(methodTimelineWatches, serverKitParams{ThreadID: conversation}, &count)
 	return count
+}
+
+// HoldNextRows keeps the answer to the next timeline/rows read until release. arrived waits until that read came.
+func (s *AppServer) HoldNextRows() (arrived, release func()) {
+	s.t.Helper()
+	s.call(methodTimelineRowsHold, serverKitParams{}, nil)
+	return func() {
+			s.t.Helper()
+			s.call(methodTimelineRowsArrived, serverKitParams{}, nil)
+		}, func() {
+			s.t.Helper()
+			s.call(methodTimelineRowsRelease, serverKitParams{}, nil)
+		}
 }

@@ -323,6 +323,8 @@ type appServer struct {
 	timelineMoved chan struct{}
 	timelineCount map[string]int
 	timelineCut   map[string]bool
+	holdRows      bool
+	heldRows      *heldRowsRead
 	refuseMCP     string
 	refuseList    string
 	refuseStart   string
@@ -450,14 +452,7 @@ func (s *appServer) serveConn(c *appServerConn) {
 		if failure == replyLost || ((f.Method == "status/watch" || f.Method == "conversation/watch" || f.Method == "timeline/watch") && failure == "") {
 			continue
 		}
-		reply := map[string]any{"jsonrpc": "2.0", "id": *f.ID, "result": result}
-		if failure != "" {
-			reply = map[string]any{"jsonrpc": "2.0", "id": *f.ID, "error": map[string]any{
-				"_tag": "Cause", "code": 0, "message": failure,
-				"data": []any{map[string]any{"_tag": "Fail", "error": map[string]any{"_tag": failure}}},
-			}}
-		}
-		c.send(reply)
+		c.reply(*f.ID, result, failure)
 	}
 	_ = c.conn.Close()
 	s.mu.Lock()
@@ -475,6 +470,17 @@ func (s *appServer) serveConn(c *appServerConn) {
 }
 
 const replyLost = "\x00lost"
+
+func (c *appServerConn) reply(id uint64, result any, failure string) {
+	if failure == "" {
+		c.send(map[string]any{"jsonrpc": "2.0", "id": id, "result": result})
+		return
+	}
+	c.send(map[string]any{"jsonrpc": "2.0", "id": id, "error": map[string]any{
+		"_tag": "Cause", "code": 0, "message": failure,
+		"data": []any{map[string]any{"_tag": "Fail", "error": map[string]any{"_tag": failure}}},
+	}})
+}
 
 func (c *appServerConn) send(v any) {
 	line, err := json.Marshal(v)
@@ -705,6 +711,12 @@ func (s *appServer) handle(c *appServerConn, id uint64, method string, raw json.
 	case "timeline/rows":
 		s.mu.Lock()
 		defer s.mu.Unlock()
+		if s.holdRows {
+			s.holdRows = false
+			s.heldRows = &heldRowsRead{conn: c, id: id, params: raw}
+			s.timelineMovedLocked()
+			return nil, replyLost
+		}
 		return s.timelineRowsLocked(raw)
 	case "status/watch":
 		s.mu.Lock()

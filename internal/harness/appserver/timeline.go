@@ -89,10 +89,15 @@ func (c *Client) ChatRows(ctx context.Context, session protocol.SessionID, from,
 	return answer, err
 }
 
+// NoChat is the answer for a session with no chat attn can watch.
+func NoChat(session protocol.SessionID) error {
+	return fmt.Errorf("session %s has no chat: %w", session, errNoTimeline)
+}
+
 func (c *Client) timelineOf(session protocol.SessionID) (*Link, string, error) {
 	l := c.serverHolding(session)
 	if l == nil || !l.Can(AbilityTimeline) {
-		return nil, "", fmt.Errorf("session %s has no chat: %w", session, errNoTimeline)
+		return nil, "", NoChat(session)
 	}
 	conversation := c.host.Sessions().Conversation(session)
 	if conversation == "" {

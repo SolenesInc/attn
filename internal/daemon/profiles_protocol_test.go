@@ -581,7 +581,7 @@ func TestAClientThatCannotTakeAnArrangementIsDisconnectedToResync(t *testing.T) 
 	created := w.mustSend(client, map[string]any{"cmd": protocol.CmdProfileCreate, "name": "attn"})
 
 	stalled := connectedClientWithAFullQueue(t)
-	stalled.selectProfile(created.Profile.ID)
+	w.d.selectProfile(stalled, created.Profile.ID)
 	w.d.wsHub.add(stalled)
 
 	w.d.publishArrangementChanged(created.Profile.ID)

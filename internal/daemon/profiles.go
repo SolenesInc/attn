@@ -37,10 +37,11 @@ func (o profileActionOutcome) withPaneID(paneID string) profileActionOutcome {
 	return o
 }
 
-func (c *wsClient) selectProfile(profileID string) {
-	c.identityMu.Lock()
-	defer c.identityMu.Unlock()
-	c.selectedProfileID = profileID
+func (d *Daemon) selectProfile(client *wsClient, profileID string) {
+	client.identityMu.Lock()
+	client.selectedProfileID = profileID
+	client.identityMu.Unlock()
+	d.endCouriersOutside(client, profileID)
 }
 
 func (c *wsClient) profileOr(requested *string) *string {
@@ -155,15 +156,15 @@ func (d *Daemon) scopeClientToProfile(client *wsClient, requestedProfileID strin
 	requested := strings.TrimSpace(requestedProfileID)
 	if requested != "" {
 		if profile, err := d.store.GetProfile(requested); err == nil && !profile.Deleted() {
-			client.selectProfile(profile.ID)
+			d.selectProfile(client, profile.ID)
 			return
 		}
 	}
 	if profile, err := d.store.MostRecentlyUsedProfile(); err == nil {
-		client.selectProfile(profile.ID)
+		d.selectProfile(client, profile.ID)
 		return
 	}
-	client.selectProfile("")
+	d.selectProfile(client, "")
 }
 
 func (d *Daemon) sendInitialArrangement(client *wsClient, event *protocol.InitialStateMessage) {
@@ -206,13 +207,13 @@ func (d *Daemon) fillInitialProfileState(client *wsClient, event *protocol.Initi
 	profile, desktops, seq, err := d.store.ProfileArrangementSeq(selected)
 	if err != nil {
 		d.logf("initial state: reading the arrangement of profile %s: %v, so the client starts on no profile", selected, err)
-		client.selectProfile("")
+		d.selectProfile(client, "")
 		return nil, 0
 	}
 	wire, err := d.protocolDesktops(desktops)
 	if err != nil {
 		d.logf("initial state: encoding the arrangement of profile %s: %v, so the client starts on no profile", selected, err)
-		client.selectProfile("")
+		d.selectProfile(client, "")
 		return nil, 0
 	}
 	event.SelectedProfileID = protocol.Ptr(selected)
@@ -431,7 +432,7 @@ func (d *Daemon) handleProfileDelete(client *wsClient, msg *protocol.ProfileDele
 		}
 		d.wsHub.ForEachClient(func(scoped *wsClient) {
 			if scoped.selectedProfile() == deleted.ID {
-				scoped.selectProfile(remaining.ID)
+				d.selectProfile(scoped, remaining.ID)
 				if scoped != client {
 					d.sendArrangement(scoped, "", nil)
 					d.sendProfileSnapshots(scoped)
@@ -456,7 +457,7 @@ func (d *Daemon) handleProfileSelect(client *wsClient, msg *protocol.ProfileSele
 		if err != nil {
 			return profileActionOutcome{}, err
 		}
-		client.selectProfile(profile.ID)
+		d.selectProfile(client, profile.ID)
 		return profileActionOutcome{arranges: true, publish: func() {
 			d.publishArrangementChanged(profile.ID)
 		}}, nil
@@ -603,7 +604,7 @@ func (d *Daemon) handleDesktopSetActivePane(client *wsClient, msg *protocol.Desk
 }
 
 func (d *Daemon) leafShown(client *wsClient, profile profiles.Profile, desktop profiles.Desktop, leafID string) profileActionOutcome {
-	client.selectProfile(profile.ID)
+	d.selectProfile(client, profile.ID)
 	return d.desktopChanged(desktop).withProfile(profile).withPaneID(leafID)
 }
 

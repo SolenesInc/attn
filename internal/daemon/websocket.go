@@ -19,7 +19,6 @@ import (
 
 	"github.com/victorarias/attn/internal/buildinfo"
 	"github.com/victorarias/attn/internal/config"
-	"github.com/victorarias/attn/internal/courier"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/ptybackend"
@@ -55,7 +54,7 @@ type wsClient struct {
 	terminalOrder   terminalOrder
 
 	courierMu sync.Mutex
-	couriers  map[string]*courier.Channel
+	couriers  map[string]heldCourier
 
 	admitted          sync.Once
 	saidHello         bool
@@ -563,7 +562,7 @@ func (d *Daemon) handleWS(w http.ResponseWriter, r *http.Request) {
 		webOrigin:       origin,
 		caller:          appCaller(),
 		attachedStreams: make(map[protocol.TerminalID]ptybackend.Stream),
-		couriers:        make(map[string]*courier.Channel),
+		couriers:        make(map[string]heldCourier),
 	}
 	release, held := d.life.Hold("handleWS")
 	if !held {
