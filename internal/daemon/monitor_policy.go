@@ -16,6 +16,7 @@ type monitorPolicySources struct {
 	headless   bool
 	titles     bool
 	quiet      bool
+	replays    bool
 }
 
 func (d *Daemon) monitorPolicySources() monitorPolicySources {
@@ -26,6 +27,7 @@ func (d *Daemon) monitorPolicySources() monitorPolicySources {
 		headless:   headless.Enabled(),
 		titles:     sessionAutoTitleEnabled() && d.sessionTitleExec != nil,
 		quiet:      d.quietNotifications(),
+		replays:    d.on(setting.StateReplayEnabled),
 	}
 	if members, _, err := d.readCrewMembers(); err == nil {
 		for _, member := range members {
@@ -38,7 +40,7 @@ func (d *Daemon) monitorPolicySources() monitorPolicySources {
 }
 
 func (d *Daemon) monitorPolicyFrom(sources monitorPolicySources, sessionID protocol.SessionID) sessionmonitor.Policy {
-	policy := sessionmonitor.Policy{AutoSettle: sources.autoSettle, Headless: sources.headless, QuietNotifications: sources.quiet}
+	policy := sessionmonitor.Policy{AutoSettle: sources.autoSettle, Headless: sources.headless, QuietNotifications: sources.quiet, ReplaysStates: sources.replays}
 	session := d.store.Get(sessionID)
 	if session == nil {
 		policy.Signals = d.signalsOf("")
@@ -55,7 +57,7 @@ func (d *Daemon) monitorPolicyFrom(sources monitorPolicySources, sessionID proto
 func monitorPolicySetting(key string) bool {
 	switch key {
 	case setting.AutoSettleEnabled.Key, setting.AutoSettleArmSeconds.Key, setting.AutoSettleCountdownSeconds.Key, setting.HeadlessTasksEnabled.Key,
-		setting.QueueQuietNotifications.Key, setting.QueueModeEnabled.Key:
+		setting.QueueQuietNotifications.Key, setting.QueueModeEnabled.Key, setting.StateReplayEnabled.Key:
 		return true
 	}
 	return false

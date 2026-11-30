@@ -1104,7 +1104,7 @@ fn experimental_lists_each_feature_by_group_with_how_many_are_on_and_its_switch_
         })
         .filter_map(|n| n.name)
         .collect();
-    assert!(groups.contains(&"Agents, 1 of 3 on".to_owned()));
+    assert!(groups.contains(&"Agents, 1 of 4 on".to_owned()));
     for promoted in ["asks_enabled", "analytics.enabled"] {
         assert!(
             world

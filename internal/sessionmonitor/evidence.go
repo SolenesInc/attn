@@ -51,6 +51,7 @@ func (m *Monitor) UpdateEvidence(unchanged func(*Evidence) bool, mutate func(*Ev
 	}
 	mutate(&evidence)
 	m.watch.terminal, m.evidence = evidence.TerminalEvidence, evidence.ConversationEvidence
+	m.recordUnseenRunLocked(evidence, time.Now())
 	m.resolveSoonLocked()
 	return true
 }
@@ -262,6 +263,7 @@ func (m *Monitor) Begin(launch Launch) {
 	m.mu.Lock()
 	m.directory, m.branch, m.startedAt = launch.Directory, launch.Branch, launch.StartedAt
 	m.state = StateView{Quiet: true, Sequence: m.state.Sequence + 1, State: launch.State, Since: launch.StateSince, Updated: launch.StateUpdated}
+	m.unseenRun = sessionstate.Resolution{}
 	if !launch.LastModelRequestAt.IsZero() {
 		m.lastModelRequestAt = launch.LastModelRequestAt
 	}
@@ -593,21 +595,27 @@ var ResolverOwnedStates = map[protocol.SessionState]bool{
 	protocol.SessionStateUnknown:         true,
 }
 
-func (m *Monitor) publishResolution(current protocol.SessionState, resolution sessionstate.Resolution, completion int64, dwell time.Duration, now time.Time) (resolverOwnsState bool) {
+func (m *Monitor) publishResolution(current protocol.SessionState, unseenRun sessionstate.Resolution, resolution sessionstate.Resolution, completion int64, dwell time.Duration, now time.Time) (resolverOwnsState bool) {
 	linkOwns := m.linkOwnsState()
 	resolverOwnsState = ResolverOwnedStates[current] && !linkOwns
+	var replayed []Change
+	if resolverOwnsState && unseenRun.State == protocol.SessionStateWorking && current != protocol.SessionStateWorking && resolution.State != protocol.SessionStateWorking {
+		replayed = []Change{resolverChange(unseenRun, 0)}
+	}
 	if resolution.Hold {
 		m.traceResolutionSkip(resolution, string(resolution.Reason))
+		m.applyStates(replayed)
 		return resolverOwnsState
 	}
 	if resolution.Reason == sessionstate.ReasonNoEvidence {
+		m.applyStates(replayed)
 		return resolverOwnsState
 	}
 	if linkOwns {
 		m.traceResolutionSkip(resolution, "link_owns_state")
 		return false
 	}
-	if !ResolverOwnedStates[current] || (resolution.State == current && !m.endsUnseenServerRun(completion)) {
+	if len(replayed) == 0 && (!ResolverOwnedStates[current] || (resolution.State == current && !m.endsUnseenServerRun(completion))) {
 		m.clearDwell()
 		m.mu.Lock()
 		reasoned := m.reason != string(resolution.Reason) && ResolverOwnedStates[current]
@@ -625,14 +633,10 @@ func (m *Monitor) publishResolution(current protocol.SessionState, resolution se
 	}
 	if !m.dwellReady(resolution.State, dwell, now) {
 		m.traceResolutionSkip(resolution, "dwell")
+		m.applyStates(replayed)
 		return true
 	}
-	m.ApplyState(Change{
-		State:            string(resolution.State),
-		Cause:            resolverObservation{reason: string(resolution.Reason)},
-		Origin:           Origin{Source: StateSourceResolver, Detail: resolutionDetail(resolution)},
-		ServerCompletion: completion,
-	})
+	m.applyStates(append(replayed, resolverChange(resolution, completion)))
 	return true
 }
 

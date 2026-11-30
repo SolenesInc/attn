@@ -744,3 +744,25 @@ func TestAnAgentsRequestForItsTurnOutlivesARestartBeforeItStops(t *testing.T) {
 		t.Fatal("after a restart the agent's stop opened a turn that is not the agent's")
 	}
 }
+
+func TestAClaudeRunThatEndsBeforeAttnResolvesItStillOpensTheUsersTurn(t *testing.T) {
+	w, app, cli := quietNotificationsWorld(t, true)
+	setSetting(t, app, "state_replay_enabled", "true")
+	session, agent, owed := owingIdleAgent(t, w, app, cli)
+	settled := settleFromApp(app, owed)
+
+	resolving := w.PauseAt(pausepoint.SessionResolverPass)
+	verdict := w.PauseAt(pausepoint.ClassifierVerdictApplied)
+	app.TypeLine(session, "is the review green?")
+	agent.Prompted()
+	resolving.Await()
+	agent.Reply("The review is green. <!-- attn:state=idle -->")
+	verdict.Await()
+	verdict.Release()
+	resolving.Release()
+
+	if answered := testworld.AwaitStateAfter(app, settled, func(s protocol.Session) bool { return s.StateSince != settled.StateSince }); answered.State != protocol.SessionStateIdle || !protocol.Deref(answered.TurnOwed) {
+		t.Fatalf("after a run that ended before attn resolved it, the app's first new frame shows state=%s owed=%v, want idle with the user's turn open and no working frame before it",
+			answered.State, protocol.Deref(answered.TurnOwed))
+	}
+}

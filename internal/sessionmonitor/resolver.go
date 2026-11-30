@@ -3,6 +3,7 @@ package sessionmonitor
 import (
 	"time"
 
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/sessionstate"
 )
 
@@ -38,6 +39,7 @@ func (r *Registry) Run() {
 	timer.Stop()
 	defer timer.Stop()
 	for {
+		pausepoint.At(pausepoint.SessionResolverPass)
 		if !r.host.Do("runSessionResolver", func() { r.ResolveDue(time.Now()) }) {
 			return
 		}
@@ -77,17 +79,18 @@ func (r *Registry) ResolveDue(now time.Time) {
 
 func (m *Monitor) resolve(now time.Time) time.Time {
 	m.mu.Lock()
+	m.watch.mu.Lock()
+	evidence := Evidence{m.watch.terminal, m.evidence}
+	m.watch.mu.Unlock()
 	completion := m.completions.observed
-	m.mu.Unlock()
-	evidence, _ := m.Evidence()
-	m.mu.Lock()
-	current, policy := m.state.State, sessionstate.PolicyFor(m.policy.Signals)
+	current, policy, unseenRun := m.state.State, sessionstate.PolicyFor(m.policy.Signals), m.unseenRun
+	m.unseenRun = sessionstate.Resolution{}
 	m.mu.Unlock()
 	resolution := sessionstate.Resolve(evidence.TerminalEvidence, evidence.ConversationEvidence, policy, now)
 	if sessionstate.ClassifierVerdictPending(evidence.ConversationEvidence, policy, now) {
 		completion = 0
 	}
-	owned := m.publishResolution(current, resolution, completion, sessionstate.DwellFor(resolution.State, evidence.TerminalEvidence, evidence.ConversationEvidence, policy), now)
+	owned := m.publishResolution(current, unseenRun, resolution, completion, sessionstate.DwellFor(resolution.State, evidence.TerminalEvidence, evidence.ConversationEvidence, policy), now)
 	if !owned {
 		return time.Time{}
 	}

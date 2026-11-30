@@ -429,6 +429,38 @@ func TestAnAgentsSteerThatTheUsersStopWithdrewWaitsUnreadUntilTheyRunTheChatAgai
 	}
 }
 
+func TestASteerTheUsersStopWithdrewReachesSigmaAfterAContinuedRunThatEndsBeforeAttnResolvesIt(t *testing.T) {
+	w := newWorld(t, fakeagent.Sigma)
+	app, cli := w.App(), w.Client()
+	setSetting(t, app, "state_replay_enabled", "true")
+	registerSessions(t, w, cli, "lead")
+	session, server := workingSigmaChat(t, w, app, "find the flaky checkout test")
+	sent := sendPeerMessage(t, cli, "lead", session, "New code logs through slog, not log.Printf.", "steer")
+	if sent.Status != protocol.AgentMsgStatusSteered {
+		t.Fatalf("a steer to a working Sigma = %+v, want steered", sent)
+	}
+	server.Prompted(session)
+
+	chat := protocol.SessionID(session)
+	mark := len(app.Log())
+	requireTalked(t, "stop", talkToChat(app, "stop-1", protocol.ChatStopMessage{Cmd: protocol.CmdChatStop, RequestID: "stop-1", SessionID: chat}))
+	server.AwaitInterrupted(session)
+	testworld.AwaitSessionSince(app, mark, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+
+	resolving := w.PauseAt(pausepoint.SessionResolverPass)
+	verdict := w.PauseAt(pausepoint.ClassifierVerdictApplied)
+	requireTalked(t, "continue", talkToChat(app, "continue-1", protocol.ChatContinueMessage{Cmd: protocol.CmdChatContinue, RequestID: "continue-1", SessionID: chat}))
+	resolving.Await()
+	server.Reply(session, "The provider refused the request. <!-- attn:state=idle -->")
+	verdict.Await()
+	verdict.Release()
+	resolving.Release()
+
+	if got := server.Prompted(session); got.Author != "attn" || !strings.Contains(got.Text, inboxDoorbell) || strings.Contains(got.Text, "slog") {
+		t.Fatalf("after a continued run that ended before attn resolved it, Sigma took %+v, want the doorbell for the withdrawn steer", got)
+	}
+}
+
 func TestAnInterruptStopsAWorkingSigmaAndStartsItsNextRunWithTheMessage(t *testing.T) {
 	const words = "Leave the migration for tonight."
 	for _, asUser := range []bool{false, true} {

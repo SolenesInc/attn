@@ -3,6 +3,7 @@ package sessionmonitor
 import (
 	"time"
 
+	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/statetrace"
 )
 
@@ -100,42 +101,54 @@ func (m *Monitor) ApplyState(change Change) bool {
 	if m == nil {
 		return false
 	}
-	if _, ok := EffectsOf(change.Cause); !ok {
-		m.logf("state update discarded: session=%s state=%s cause=unknown", m.Label(), change.State)
-		m.TraceChange(change, statetrace.OutcomeDiscarded, "unknown_cause")
+	return m.applyStates([]Change{change})
+}
+
+func (m *Monitor) applyStates(changes []Change) bool {
+	if len(changes) == 0 {
 		return false
 	}
-	m.mu.Lock()
-	previous := m.state.State
-	if resolver, ok := change.Cause.(resolverObservation); ok {
-		m.reason = resolver.reason
+	known := changes[:0:0]
+	for _, change := range changes {
+		if _, ok := EffectsOf(change.Cause); !ok {
+			m.logf("state update discarded: session=%s state=%s cause=unknown", m.Label(), change.State)
+			m.TraceChange(change, statetrace.OutcomeDiscarded, "unknown_cause")
+			continue
+		}
+		known = append(known, change)
 	}
-	accepted := m.changeStateLocked(change.State, change.Cause, change.RequestStartedAt, time.Now())
+	if len(known) == 0 {
+		return false
+	}
+	last := known[len(known)-1]
+	m.mu.Lock()
 	var view View
 	var endedSnooze time.Time
 	var ended []Run
+	var passedThrough []statetrace.Observation
+	accepted := false
+	for i, change := range known {
+		if !m.applyStateLocked(change, &endedSnooze, &ended) {
+			continue
+		}
+		accepted = true
+		if i < len(known)-1 {
+			if obs, ok := m.appliedObservationLocked(m.state); ok {
+				passedThrough = append(passedThrough, obs)
+			}
+		}
+	}
 	if accepted {
-		m.state.Origin = change.Origin
-		m.state.Cause = CauseName(change.Cause)
-		if effects, _ := EffectsOf(change.Cause); effects.Touch {
-			m.touchedAt = time.Now()
-		}
-		deadline := m.turn.SnoozedUntil
-		stop := runStop{quiet: m.policy.QuietNotifications && m.notificationStopLocked()}
-		stop.openedTurn = m.openTurnLocked(time.Now(), m.evidence.IdleCompaction || stop.quiet)
-		if !deadline.IsZero() && m.turn.SnoozedUntil.IsZero() {
-			endedSnooze = deadline
-		}
-		m.syncAutoSettleLocked()
-		ended = m.observeRunLocked(previous, change.Cause, stop, time.Now())
-		m.completions.applyLocked(change.ServerCompletion)
 		view = m.viewLocked()
 	}
 	m.mu.Unlock()
+	for _, obs := range passedThrough {
+		m.logf("%s", obs.LogLine(protocol.SessionID(m.Label())))
+	}
 	m.reportRuns(ended)
 	if !accepted || !m.publish(view) {
-		m.logf("state update discarded: session=%s state=%s cause=%s", m.Label(), change.State, CauseName(change.Cause))
-		m.TraceChange(change, statetrace.OutcomeDiscarded, "store_rejected")
+		m.logf("state update discarded: session=%s state=%s cause=%s", m.Label(), last.State, CauseName(last.Cause))
+		m.TraceChange(last, statetrace.OutcomeDiscarded, "store_rejected")
 		return false
 	}
 	if !endedSnooze.IsZero() && m.registry.host.Debug() {
@@ -143,7 +156,32 @@ func (m *Monitor) ApplyState(change Change) bool {
 		if !endedSnooze.After(time.Now()) {
 			cause = "expired"
 		}
-		m.logf("snooze %s: session=%s state=%s reason=%s", cause, m.Label(), change.State, view.State.V.Reason)
+		m.logf("snooze %s: session=%s state=%s reason=%s", cause, m.Label(), last.State, view.State.V.Reason)
 	}
+	return true
+}
+
+func (m *Monitor) applyStateLocked(change Change, endedSnooze *time.Time, ended *[]Run) bool {
+	previous := m.state.State
+	if resolver, ok := change.Cause.(resolverObservation); ok {
+		m.reason = resolver.reason
+	}
+	if !m.changeStateLocked(change.State, change.Cause, change.RequestStartedAt, time.Now()) {
+		return false
+	}
+	m.state.Origin = change.Origin
+	m.state.Cause = CauseName(change.Cause)
+	if effects, _ := EffectsOf(change.Cause); effects.Touch {
+		m.touchedAt = time.Now()
+	}
+	deadline := m.turn.SnoozedUntil
+	stop := runStop{quiet: m.policy.QuietNotifications && m.notificationStopLocked()}
+	stop.openedTurn = m.openTurnLocked(time.Now(), m.evidence.IdleCompaction || stop.quiet)
+	if !deadline.IsZero() && m.turn.SnoozedUntil.IsZero() {
+		*endedSnooze = deadline
+	}
+	m.syncAutoSettleLocked()
+	*ended = append(*ended, m.observeRunLocked(previous, change.Cause, stop, time.Now())...)
+	m.completions.applyLocked(change.ServerCompletion)
 	return true
 }

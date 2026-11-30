@@ -10,6 +10,7 @@ import (
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/sessionstate"
 )
 
 type pendingConversation struct {
@@ -488,6 +489,7 @@ func (m *Monitor) AdoptDropped(candidate *Monitor) {
 	}
 	conversation := m.pendingConversations[0].Conversation
 	m.conversation, m.state, m.evidence = conversation.NativeID, state, evidence
+	m.unseenRun = sessionstate.Resolution{}
 	m.conversationInput, m.turn, m.lastModelRequestAt = conversation, turn, lastModelRequestAt
 	m.input.observePhaseLocked(state.State)
 	m.armWakeLocked()

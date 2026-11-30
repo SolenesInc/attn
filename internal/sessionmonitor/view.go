@@ -243,6 +243,9 @@ func (m *Monitor) changeStateLocked(state string, cause Cause, request, now time
 			m.lastModelRequestAt = request
 		}
 	}
+	if !Resolved(cause) {
+		m.unseenRun = sessionstate.Resolution{}
+	}
 	effects, _ := EffectsOf(cause)
 	m.state = StateView{Sequence: m.state.Sequence + 1, Touch: effects.Touch, Broadcast: effects.Broadcast, Resolve: !Resolved(cause), State: protocol.SessionState(state), Since: now, Updated: now, Reason: m.reason}
 	return true

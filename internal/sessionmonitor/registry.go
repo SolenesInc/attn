@@ -120,6 +120,7 @@ type Monitor struct {
 	evidence             sessionstate.ConversationEvidence
 	resolveAt            time.Time
 	resolvePending       bool
+	unseenRun            sessionstate.Resolution
 	dwell                dwellPending
 	reason               string
 	trace                *statetrace.Ring

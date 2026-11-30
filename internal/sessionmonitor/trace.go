@@ -60,16 +60,21 @@ func (m *Monitor) Trace(obs statetrace.Observation) {
 }
 
 func (m *Monitor) traceApplied(view View) {
-	state := view.State.V
 	m.mu.Lock()
+	obs, ok := m.appliedObservationLocked(view.State.V)
+	m.mu.Unlock()
+	if ok {
+		m.logf("%s", obs.LogLine(protocol.SessionID(m.Label())))
+	}
+}
+
+func (m *Monitor) appliedObservationLocked(state StateView) (statetrace.Observation, bool) {
 	if state.Sequence <= m.appliedState {
-		m.mu.Unlock()
-		return
+		return statetrace.Observation{}, false
 	}
 	m.appliedState = state.Sequence
 	if state.Quiet {
-		m.mu.Unlock()
-		return
+		return statetrace.Observation{}, false
 	}
 	source := state.Origin.Source
 	if source == "" {
@@ -77,8 +82,7 @@ func (m *Monitor) traceApplied(view View) {
 	}
 	obs := Stamped(statetrace.Observation{Source: source, Claim: string(state.State), Detail: state.Origin.Detail, Cause: state.Cause, Outcome: statetrace.OutcomeApplied, ObservedAt: state.Origin.ObservedAt})
 	m.recordLocked(obs)
-	m.mu.Unlock()
-	m.logf("%s", obs.LogLine(protocol.SessionID(m.Label())))
+	return obs, true
 }
 
 func (m *Monitor) recordLocked(obs statetrace.Observation) {

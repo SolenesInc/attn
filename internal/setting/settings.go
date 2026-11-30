@@ -68,6 +68,15 @@ var (
 		Since:   "2026-11-28",
 		Search:  "attention supervisor verdict queue quiet stop open turn judge brout typesafe key",
 	})
+	StateReplayEnabled = feature("state_replay_enabled", "Count an agent's run that starts and ends between two of attn's state checks: it opens a turn when the run ends in a state that owes one, delivers messages that waited in the agent's inbox and records the run, while the app shows only the state the agent ended in: true or false. Experimental; off by default.", Info{
+		Name:    "Catch fast runs",
+		Summary: "Count a run that starts and ends between two of attn's state checks, so its turn and waiting messages are not lost, without showing a state the agent already left.",
+		Group:   Agents,
+		Applies: Now,
+		Stage:   Experimental,
+		Since:   "2026-11-30",
+		Search:  "resolver state replay fast run missed turn doorbell mail flicker",
+	})
 	ViewsEnabled = feature("views_enabled", "Make Home a desktop at the top of the desktops, let a tile show one of attn's views, such as Sessions or Pull requests, on any desktop, and draw a markdown file written in the view language part by part: true or false. Experimental; off by default.", Info{
 		Name:    "Views",
 		Summary: "Make Home a desktop, show attn's brand line, Sessions or Pull requests as tiles on any desktop, from the command palette, and draw view files opened with attn open.",
