@@ -228,12 +228,11 @@ func (d *Daemon) beginLaunch(req *spawnRequest) *spawnRejection {
 		return &spawnRejection{err: fmt.Errorf("persist the launch of session %s: %w", id, err)}
 	}
 	req.launch.recorded = true
-	req.placed = d.placeAnsweringRequester(session, req.placement, req.policy.requester)
+	req.placed = d.placeAnnouncing(session, req.placement, req.policy.requester, FactSessionRegistered)
 	if req.placed.err != nil {
 		d.discardSpawnSession(id)
 		return &spawnRejection{err: req.placed.err}
 	}
-	d.publishFact(FactSessionRegistered, string(id), nil)
 	return nil
 }
 

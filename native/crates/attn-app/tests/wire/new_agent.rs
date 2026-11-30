@@ -1319,14 +1319,14 @@ fn an_agent_started_from_home_comes_forward_when_its_tile_is_placed_and_a_failed
         }),
         ..Session::default()
     };
-    world.daemon.emit(arrangement(
-        "d1",
-        vec![desktop("d1", "Desktop 1", vec![pane("d1", "p1"), started])],
-    ));
     world.daemon.emit(SessionRegisteredMessage {
         session: launching("running"),
         ..SessionRegisteredMessage::new()
     });
+    world.daemon.emit(arrangement(
+        "d1",
+        vec![desktop("d1", "Desktop 1", vec![pane("d1", "p1"), started])],
+    ));
     world.settle();
 
     let window = world

@@ -1,7 +1,9 @@
 package daemon_test
 
 import (
+	"encoding/json"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -82,6 +84,48 @@ func TestALaunchTileSessionIsPlacedWithItsStepsBeforeItsTerminalStarts(t *testin
 	}
 	testworld.AwaitSession(app, id, func(s protocol.Session) bool { return s.Launch == nil })
 	w.Launched(id)
+}
+
+func TestEveryClientHearsOfANewSessionBeforeThePaneThatShowsIt(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	requester := w.App()
+	observer := w.App()
+	id := w.Spawn(requester, shellHarness, w.Path("shell"))
+	testworld.Await(observer, protocol.EventProfileArrangementChanged, func(e protocol.ProfileArrangementChangedMessage) bool {
+		return paneShowing(e.Desktops, id) != nil
+	})
+	for name, peer := range map[string]*testworld.Peer{"the requester": requester, "an observer": observer} {
+		if got, want := newSessionEvents(peer.Log(), id), []string{protocol.EventSessionRegistered, protocol.EventProfileArrangementChanged}; !slices.Equal(got, want) {
+			t.Errorf("%s heard the new shell as %v, want %v, its launch known before its pane shows", name, got, want)
+		}
+	}
+}
+
+// newSessionEvents lists, in order, the first registration of id carrying its launch and the
+// first arrangement showing its pane.
+func newSessionEvents(log []json.RawMessage, id string) []string {
+	var heard []string
+	for _, raw := range log {
+		var e struct {
+			Event    string             `json:"event"`
+			Session  *protocol.Session  `json:"session"`
+			Desktops []protocol.Desktop `json:"desktops"`
+		}
+		if json.Unmarshal(raw, &e) != nil {
+			continue
+		}
+		var step bool
+		switch e.Event {
+		case protocol.EventSessionRegistered:
+			step = e.Session != nil && string(e.Session.ID) == id && e.Session.Launch != nil
+		case protocol.EventProfileArrangementChanged:
+			step = paneShowing(e.Desktops, id) != nil
+		}
+		if step && !slices.Contains(heard, e.Event) {
+			heard = append(heard, e.Event)
+		}
+	}
+	return heard
 }
 
 func TestAUserStartedLaunchThatFailsKeepsItsSessionUntilRetry(t *testing.T) {

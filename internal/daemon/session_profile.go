@@ -132,33 +132,45 @@ func (d *Daemon) checkLaunchPlacement(profile profiles.Profile, placement *launc
 	return nil
 }
 
-func (d *Daemon) placeAnsweringRequester(session *protocol.Session, placement *launchPlacement, requester *wsClient) placementOutcome {
-	if requester == nil {
-		return d.placeLaunchedSession(session, placement)
+func (d *Daemon) placeAnnouncing(session *protocol.Session, placement *launchPlacement, requester *wsClient, announced string) placementOutcome {
+	if requester != nil {
+		requester.holdArrangements()
+		defer d.releaseArrangements(requester)
 	}
-	requester.holdArrangements()
-	defer d.releaseArrangements(requester)
-	placed := d.placeLaunchedSession(session, placement)
-	if placed.paneID != "" {
+	placed, arranged := d.storeLaunchPlacement(session, placement)
+	if placed.err != nil {
+		return placed
+	}
+	if announced != "" {
+		d.publishFact(announced, string(session.ID), nil)
+	}
+	if arranged != "" {
+		d.publishArrangementChanged(arranged)
+	}
+	if requester != nil && placed.paneID != "" {
 		d.sendArrangement(requester, string(session.ID), nil)
 	}
 	return placed
 }
 
 func (d *Daemon) placeLaunchedSession(session *protocol.Session, placement *launchPlacement) placementOutcome {
+	return d.placeAnnouncing(session, placement, nil, "")
+}
+
+func (d *Daemon) storeLaunchPlacement(session *protocol.Session, placement *launchPlacement) (placementOutcome, string) {
 	if placement == nil {
-		return placementOutcome{}
+		return placementOutcome{}, ""
 	}
 	kind := d.paneKind(session)
 	if kind == profiles.PaneKindChat && (placement.askID != "" || placement.moveCheck != "") {
-		return placementOutcome{err: fmt.Errorf("session %s is a chat, which has no terminal an ask or a move check could hold", session.ID)}
+		return placementOutcome{err: fmt.Errorf("session %s is a chat, which has no terminal an ask or a move check could hold", session.ID)}, ""
 	}
 	if placement.moveCheck != "" {
 		err := d.store.PlaceInMoveCheck(session.ID, placement.terminal, placement.moveCheck)
 		if err != nil {
 			d.logf("%v", err)
 		}
-		return placementOutcome{err: err}
+		return placementOutcome{err: err}, ""
 	}
 	if placement.askID != "" {
 		err := d.store.PlaceInAsk(session.ID, placement.terminal, placement.askID)
@@ -168,7 +180,7 @@ func (d *Daemon) placeLaunchedSession(session *protocol.Session, placement *laun
 		if err != nil {
 			d.logf("%v", err)
 		}
-		return placementOutcome{err: err}
+		return placementOutcome{err: err}, ""
 	}
 	var desktop profiles.Desktop
 	var paneID string
@@ -193,10 +205,9 @@ func (d *Daemon) placeLaunchedSession(session *protocol.Session, placement *laun
 		err = fmt.Errorf("cannot place session %s in profile %s: placing it on desktop %q beside pane %q failed: %w",
 			session.ID, session.ProfileID, placement.desktopID, placement.anchorPaneID, err)
 		d.logf("%v", err)
-		return placementOutcome{err: err}
+		return placementOutcome{err: err}, ""
 	}
-	d.publishArrangementChanged(desktop.ProfileID)
-	return placementOutcome{desktopID: desktop.ID, paneID: paneID}
+	return placementOutcome{desktopID: desktop.ID, paneID: paneID}, desktop.ProfileID
 }
 
 func (d *Daemon) announceUnplacement(sessionID protocol.SessionID) func() {

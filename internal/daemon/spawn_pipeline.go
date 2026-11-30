@@ -638,24 +638,22 @@ func (d *Daemon) commitSpawn(req *spawnRequest, plan *spawnPlan) *spawnOutcome {
 	if req.addsTerminal {
 		return d.commitAddedTerminal(req, plan, session)
 	}
-	fact := FactSessionRegistered
 	switch {
 	case req.launch.recorded:
-		fact = FactSessionLaunchChanged
+		d.publishFact(FactSessionLaunchChanged, string(session.ID), nil)
 	case req.existingSession != nil:
-		fact = FactSessionReregistered
+		d.publishFact(FactSessionReregistered, string(session.ID), nil)
 	default:
-		req.placed = d.placeAnsweringRequester(session, req.placement, req.policy.requester)
-	}
-	if req.placed.err != nil {
-		cleanupErr := errors.Join(d.killSessionRuntime(plan.spawnOpts.ID), d.removeSessionRuntime(plan.spawnOpts.ID))
-		plan.rollback(d, msg.ID)
-		if req.discardsSessionOnFailure() {
-			d.discardSpawnSession(session.ID)
+		req.placed = d.placeAnnouncing(session, req.placement, req.policy.requester, FactSessionRegistered)
+		if req.placed.err != nil {
+			cleanupErr := errors.Join(d.killSessionRuntime(plan.spawnOpts.ID), d.removeSessionRuntime(plan.spawnOpts.ID))
+			plan.rollback(d, msg.ID)
+			if req.discardsSessionOnFailure() {
+				d.discardSpawnSession(session.ID)
+			}
+			return &spawnOutcome{err: errors.Join(req.placed.err, cleanupErr)}
 		}
-		return &spawnOutcome{err: errors.Join(req.placed.err, cleanupErr)}
 	}
-	d.publishFact(fact, string(session.ID), nil)
 	if req.existingSession != nil && plan.spawnOpts.ID != "" {
 		d.publishFact(FactSessionRespawned, string(session.ID), ptyRespawn{Terminal: string(plan.spawnOpts.ID)})
 	}
@@ -688,7 +686,7 @@ func (d *Daemon) resolveRemoteRecentLocation(host, cwd string) (folder, repoRoot
 }
 
 func (d *Daemon) commitAddedTerminal(req *spawnRequest, plan *spawnPlan, session *protocol.Session) *spawnOutcome {
-	req.placed = d.placeAnsweringRequester(session, req.placement, req.policy.requester)
+	req.placed = d.placeAnnouncing(session, req.placement, req.policy.requester, "")
 	if req.placed.err != nil {
 		cleanupErr := errors.Join(d.killSessionRuntime(plan.spawnOpts.ID), d.removeSessionRuntime(plan.spawnOpts.ID))
 		plan.rollback(d, session.ID)
@@ -786,7 +784,7 @@ func (d *Daemon) runSpawnPipelineProtected(protection foregroundCleanupProtectio
 func (d *Daemon) startLaunchTerminal(ctx context.Context, req *spawnRequest) (placementOutcome, *spawnRejection) {
 	msg := req.msg
 	if req.existingSession != nil && !req.addsTerminal {
-		req.placed = d.placeAnsweringRequester(req.existingSession, req.placement, req.policy.requester)
+		req.placed = d.placeAnnouncing(req.existingSession, req.placement, req.policy.requester, "")
 		if req.placed.err != nil {
 			return req.placed, &spawnRejection{err: req.placed.err}
 		}
