@@ -433,8 +433,12 @@ impl<'a> Prose<'a> {
             if !linked {
                 return el;
             }
+            let pressed = document.clone();
             el.on_link(move |state: &mut State, href: &str, tx: &mut Tx| {
-                follow_link(state, &document, href, tx)
+                follow_link(state, &pressed, href, tx)
+            })
+            .on_link_secondary(move |_: &mut State, href: &str, at, tx: &mut Tx| {
+                links::menu(&document, href, at, follow_link, tx)
             })
         })
     }
@@ -466,6 +470,12 @@ impl<'a> Prose<'a> {
                 move |run| mentions::links(run, &names, &ids)
             })
             .style(style)
+            .on_link_secondary({
+                let document = document.clone();
+                move |_: &mut State, href: &str, at, tx: &mut Tx| {
+                    links::menu(&document, href, at, follow_link, tx)
+                }
+            })
             .on_link_tx(move |state: &mut State, href: &str, tx: &mut Tx| {
                 follow_link(state, &document, href, tx)
             })

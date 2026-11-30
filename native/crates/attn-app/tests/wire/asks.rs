@@ -2420,6 +2420,51 @@ fn a_url_that_holds_a_seeds_name_stays_one_link_that_opens_the_whole_url() {
 }
 
 #[test]
+fn a_right_click_on_an_asks_link_copies_it_or_opens_it_in_the_default_browser() {
+    use super::markdown::link_menu;
+    use super::terminal_blocks::pick;
+    use super::terminal_view::copied;
+    let url = "https://example.test/plan";
+    let mut world = start_with_seeds(
+        vec![ask(
+            "a-url",
+            "api",
+            "Links",
+            30,
+            vec![prose(&format!(
+                "See [the notes]({url}) and cache-migration."
+            ))],
+        )],
+        vec![api_working()],
+        vec![migration(None)],
+    );
+    mentions_answered(&world, &[("cache-migration", "s-cache1")]);
+    open_sheet(&mut world);
+    let notes = url.to_owned();
+
+    world.gesture(|app| app.right_click(Target::key(notes.clone())));
+    assert_eq!(
+        link_menu(&world),
+        [
+            ("Open link".to_owned(), true),
+            ("Open in default browser".to_owned(), true),
+            ("Copy link".to_owned(), true),
+        ]
+    );
+    pick(&mut world, "copy");
+    assert_eq!(copied(&mut world).as_deref(), Some(url));
+    assert!(world.opened_links().is_empty());
+
+    world.gesture(|app| app.right_click(Target::key(notes.clone())));
+    pick(&mut world, "open-default");
+    assert_eq!(world.opened_links(), [url]);
+
+    world.gesture(|app| app.right_click(Target::key("attn-seed:s-cache1")));
+    pick(&mut world, "copy");
+    assert_eq!(copied(&mut world).as_deref(), Some("s-cache1"));
+}
+
+#[test]
 fn a_prompt_and_its_choices_show_their_inline_markdown_with_links_that_open_and_answer_with_the_label_as_written()
  {
     let device = "https://auth.openai.com/codex/device";

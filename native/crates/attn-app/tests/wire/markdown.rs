@@ -6,6 +6,9 @@ use attn_protocol::{
 };
 use attn_testkit::tree::{pane, row, tile};
 use attn_testkit::{Daemon, Target, World, key_event};
+
+use super::terminal_blocks::pick;
+use super::terminal_view::copied;
 use serde_json::json;
 
 const DESKTOP: &str = "work/desktop_1";
@@ -320,6 +323,83 @@ fn a_documents_links_open_what_is_safe_to_open_and_leave_the_rest_as_text() {
             .is_some_and(|n| n.starts_with(&format!("Could not open {}: ", gone.display()))),
         "{:?}",
         notice(&world)
+    );
+    rest(&mut world);
+}
+
+/// The open context menu's link items, as `(title, enabled)`.
+pub(crate) fn link_menu(world: &World) -> Vec<(String, bool)> {
+    let menu = world.runtime().popup_menu().expect("a menu is open");
+    ["open", "open-default", "copy"]
+        .into_iter()
+        .filter_map(|id| menu.find(id))
+        .map(|item| (item.title().to_owned(), item.is_enabled()))
+        .collect()
+}
+
+#[test]
+fn a_right_click_on_a_documents_link_offers_to_open_it_open_it_in_the_browser_or_copy_it() {
+    let project = tempfile::tempdir().unwrap();
+    let root = project.path().canonicalize().unwrap();
+    std::fs::write(root.join("setup.md"), "# Setup").unwrap();
+    let readme = root.join("README.md").to_string_lossy().into_owned();
+    let mut world = start();
+    world.daemon.emit(DesktopTileContentMessage {
+        path: readme,
+        ..content("[site](https://example.test/docs) [guide](setup.md) [run](setup.command)")
+    });
+    world.settle();
+
+    world.gesture(|app| app.right_click(Target::key("https://example.test/docs")));
+    assert_eq!(
+        link_menu(&world),
+        [
+            ("Open link".to_owned(), true),
+            ("Open in default browser".to_owned(), true),
+            ("Copy link".to_owned(), true),
+        ]
+    );
+    assert!(
+        world.opened_links().is_empty(),
+        "a right-click opens nothing"
+    );
+    pick(&mut world, "copy");
+    assert_eq!(
+        copied(&mut world).as_deref(),
+        Some("https://example.test/docs")
+    );
+    world.gesture(|app| app.right_click(Target::key("https://example.test/docs")));
+    pick(&mut world, "open-default");
+    assert_eq!(world.opened_links(), ["https://example.test/docs"]);
+
+    world.gesture(|app| app.right_click(Target::key("setup.md")));
+    assert_eq!(
+        link_menu(&world),
+        [
+            ("Open link".to_owned(), true),
+            ("Copy link".to_owned(), true)
+        ]
+    );
+    pick(&mut world, "copy");
+    let guide = root.join("setup.md").to_string_lossy().into_owned();
+    assert_eq!(copied(&mut world), Some(guide.clone()));
+    world.gesture(|app| app.right_click(Target::key("setup.md")));
+    pick(&mut world, "open");
+    assert_eq!(world.opened_links(), [format!("file://{guide}")]);
+
+    world.gesture(|app| app.right_click(Target::key("setup.command")));
+    assert_eq!(
+        link_menu(&world),
+        [
+            ("Open link".to_owned(), false),
+            ("Copy link".to_owned(), true)
+        ],
+        "a link the reader does not follow still copies"
+    );
+    pick(&mut world, "copy");
+    assert_eq!(
+        copied(&mut world),
+        Some(root.join("setup.command").to_string_lossy().into_owned())
     );
     rest(&mut world);
 }

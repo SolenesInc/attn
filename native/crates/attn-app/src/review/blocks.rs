@@ -454,14 +454,20 @@ fn worded(ops: &[(Op, Word)], key: String, document: &Document, t: &Tokens) -> E
         }
         spans.push(span);
     }
-    let document = document.clone();
+    let (pressed, document) = (document.clone(), document.clone());
     let worded = linked
         .into_iter()
         .map(|(range, href)| Link::new(range, href))
         .fold(text(said), El::link)
         .on_link(
             move |state: &mut crate::State, href: &str, tx: &mut rune::Tx| {
-                crate::markdown::links::follow(state, &document, href, tx)
+                crate::markdown::links::follow(state, &pressed, href, tx)
+            },
+        )
+        .on_link_secondary(
+            move |_: &mut crate::State, href: &str, at, tx: &mut rune::Tx| {
+                use crate::markdown::links;
+                links::menu(&document, href, at, links::follow, tx)
             },
         )
         .key(key)

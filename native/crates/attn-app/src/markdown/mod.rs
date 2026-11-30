@@ -450,6 +450,12 @@ pub(crate) fn linked(
     let ids = document.ids.clone();
     pictured(markdown, &document, pictures, t)
         .text_links(move |run| ids::links(&ids, run))
+        .on_link_secondary({
+            let document = document.clone();
+            move |_: &mut State, href: &str, at, tx: &mut Tx| {
+                links::menu(&document, href, at, links::follow, tx)
+            }
+        })
         .on_link_tx(move |state: &mut State, href: &str, tx: &mut Tx| {
             links::follow(state, &document, href, tx)
         })

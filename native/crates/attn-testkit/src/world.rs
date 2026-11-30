@@ -160,6 +160,24 @@ impl<S: 'static> Driver<'_, S> {
         self.click_at((x, y));
     }
 
+    /// Right-clicks the element `target` names, as the secondary button presses and lets go on
+    /// it.
+    pub fn right_click(&mut self, target: Target) {
+        let screen = Screen(self.runtime.accessibility_json());
+        let key = screen
+            .get(target.clone())
+            .key
+            .unwrap_or_else(|| panic!("{target:?} has no key to right-click by:\n{screen}"));
+        let (x, y) = self
+            .runtime
+            .find(&key)
+            .unwrap_or_else(|| panic!("{key} is not laid out:\n{screen}"));
+        self.runtime.pointer_move(x, y);
+        self.runtime
+            .button_down(x, y, rune::PointerButton::Secondary);
+        self.runtime.button_up(x, y, rune::PointerButton::Secondary);
+    }
+
     /// Presses and lets go at `at` in window points.
     pub fn click_at(&mut self, at: (f32, f32)) {
         self.runtime.pointer_down(at.0, at.1);

@@ -10,7 +10,7 @@ use attn_protocol::{
     OpenMarkdownMessage, SeedArtifactTargetMessage, SeedArtifactTargetResultMessage,
 };
 use percent_encoding::percent_decode_str;
-use rune::Tx;
+use rune::{PointerPress, PopupItem, PopupMenu, Tx};
 
 use crate::State;
 use crate::requests::Answer;
@@ -190,6 +190,27 @@ impl Document {
         )
     }
 
+    /// What copying the link `href` puts on the clipboard: the id a seed or session link names,
+    /// the path a file link resolves to, else the link as written.
+    fn copied(&self, href: &str) -> String {
+        if let Some(subject) = super::ids::subject(href) {
+            return match subject {
+                Subject::Seed(id) | Subject::Session(id) => id,
+            };
+        }
+        if let Some(seed) = self.seed(href) {
+            return seed;
+        }
+        if let Some(placed) = self.placed(href) {
+            return placed.path.clone();
+        }
+        match resolve(&self.path, href) {
+            Some(Target::External(url)) => url,
+            Some(Target::Local(path)) => path,
+            _ => href.trim().to_owned(),
+        }
+    }
+
     fn placed(&self, href: &str) -> Option<&Placed> {
         self.placed.iter().find(|p| p.href == href)
     }
@@ -359,6 +380,42 @@ pub(crate) fn follow(state: &mut State, document: &Document, href: &str, tx: &mu
         }
         (None, _) => {}
     }
+}
+
+/// What a press on a link of a document does, as each surface follows its links.
+pub(crate) type Follow = fn(&mut State, &Document, &str, &mut Tx);
+
+/// Opens the context menu of the link `href` in `document` at `at`: open it as a click does
+/// with `follow`, open a web link in the default browser, or copy where it goes.
+pub(crate) fn menu(document: &Document, href: &str, at: PointerPress, follow: Follow, tx: &mut Tx) {
+    let web = match resolve(&document.path, href) {
+        Some(Target::External(url)) if is_web(&url) => Some(url),
+        _ => None,
+    };
+    let mut popup = PopupMenu::new()
+        .item(PopupItem::new("open", "Open link").enabled(document.verdict(href).follows));
+    if web.is_some() {
+        popup = popup.item(PopupItem::new("open-default", "Open in default browser"));
+    }
+    let popup = popup.item(PopupItem::new("copy", "Copy link"));
+    let copied = document.copied(href);
+    let (document, href) = (document.clone(), href.to_owned());
+    tx.popup_menu(
+        popup,
+        (at.x, at.y),
+        move |state: &mut State, picked, tx| match (picked, &web) {
+            (Some("open"), _) => follow(state, &document, &href, tx),
+            (Some("open-default"), Some(url)) => {
+                if let Err(why) = tx.open_url(url) {
+                    state
+                        .window
+                        .notify(format!("Could not open {url}: {why}"), tx);
+                }
+            }
+            (Some("copy"), _) => tx.copy(copied.clone()),
+            _ => {}
+        },
+    );
 }
 
 /// Opens the markdown file at `path` on the machine `host` names: in the panel beside the
