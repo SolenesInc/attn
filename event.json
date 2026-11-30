@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: typing into a starting shell tile is lost",
+  "at": "2026-11-30T02:58:20.351Z",
+  "url": "https://github.com/victorarias/attn/actions/runs/46320448782",
+  "repairs": "9103d6244"
+}
