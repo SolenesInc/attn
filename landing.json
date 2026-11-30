@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "land": "0.13.0",
+  "base": "6caa73de19d1a24c4b432a3aee3f59b8061950ba",
+  "head": "3763e57ed31172759cb5d601b529f78409491913",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 307.629,
+    "ranOn": "3763e57ed31172759cb5d601b529f78409491913"
+  },
+  "acknowledgedFlake": {
+    "test": "cargo attn-app --test wire",
+    "owner": "6caa73de1"
+  },
+  "noMediaReason": "Daemon fact order only; the scenario evidence is the Linux counts on the seed",
+  "recordings": []
+}
