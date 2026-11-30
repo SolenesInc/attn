@@ -218,6 +218,37 @@ pub(crate) enum Typed {
     Nowhere,
 }
 
+/// What the person typed for each terminal that has not attached yet, by runtime id, shared by
+/// the app's windows: it waits for the terminal wherever its tile shows next, and goes once the
+/// terminal takes it, its start fails or its machine stops streaming.
+#[derive(Clone, Default)]
+pub(crate) struct HeldInput(Arc<Mutex<HashMap<String, Keys>>>);
+
+/// What the person typed for one terminal, each write with its trace.
+type Keys = Vec<(Vec<u8>, TraceId)>;
+
+impl HeldInput {
+    fn hold(&self, id: &str, data: &[u8], trace: &TraceId) {
+        let mut held = self.0.lock().unwrap();
+        held.entry(id.to_owned())
+            .or_default()
+            .push((data.to_vec(), trace.clone()));
+    }
+
+    fn take(&self, id: &str) -> Keys {
+        self.0.lock().unwrap().remove(id).unwrap_or_default()
+    }
+
+    /// Lets go of what was held for each terminal the home's state no longer keeps, such as one
+    /// whose start failed: a window that has no home's state yet knows of none.
+    fn follow(&self, facts: &Facts) {
+        let mut held = self.0.lock().unwrap();
+        if !held.is_empty() && facts.connection == Connection::Connected {
+            held.retain(|id, _| crate::desktop::kept_terminals(facts).any(|kept| kept == id));
+        }
+    }
+}
+
 /// The terminals the window draws, each attached to its PTY while its tile is drawn.
 #[derive(Default)]
 pub struct Terminals {
@@ -251,6 +282,8 @@ pub struct Terminals {
     pub(crate) latency: latency::InputLatency,
     /// The app's input trace, which the main window hands its tile windows.
     pub(crate) trace: Arc<Mutex<InputTrace>>,
+    /// The app's held input, which the main window hands its tile windows.
+    pub(crate) held: HeldInput,
     /// What a screen reader last heard of the terminal holding the keys, while one listens.
     heard: Option<spoken::Heard>,
     /// Another window is in front of this one.
@@ -275,7 +308,6 @@ struct Term {
     /// The highest sequence this terminal has drawn, kept across attaches: an attach without a
     /// snapshot continues from it.
     watermark: Option<u32>,
-    held: Vec<(Vec<u8>, TraceId)>,
     tile: Option<Tile>,
     /// The slot the terminal draws in, in points, and the scale it draws at.
     slot: Option<((f32, f32), f32)>,
@@ -472,7 +504,6 @@ impl Term {
             place: links::Place::default(),
             recoverable: false,
             watermark: None,
-            held: Vec::new(),
             tile: None,
             slot: None,
             caret: Live::new([0.0; 4]),
@@ -591,6 +622,7 @@ impl Terminals {
         }
         self.hidden_screens
             .retain(|id, _| crate::desktop::held_terminals(facts).any(|held| held.runtime == id));
+        self.held.follow(facts);
         for (id, agent, recoverable, place, via, streams) in drawn {
             let hidden_screens = &mut self.hidden_screens;
             let theme = &self.theme;
@@ -628,13 +660,13 @@ impl Terminals {
                 (false, Phase::Attaching(_) | Phase::Retrying { .. } | Phase::Live) => {
                     if self.links.up(term.via) {
                         let _ = &self.links.to(term.via).send(&DetachSessionMessage {
-                            id,
+                            id: id.clone(),
                             ..DetachSessionMessage::new()
                         });
                     }
-                    Terminals::go_away(term);
+                    Terminals::go_away(&self.held, &id, term);
                 }
-                (false, Phase::Waiting) => Terminals::go_away(term),
+                (false, Phase::Waiting) => Terminals::go_away(&self.held, &id, term),
                 _ => {}
             }
             term.place = place;
@@ -858,9 +890,9 @@ impl Terminals {
     }
 
     /// The machine is not streaming: whatever was typed for it is dropped, never replayed.
-    fn go_away(term: &mut Term) {
+    fn go_away(held: &HeldInput, id: &str, term: &mut Term) {
         term.phase = Phase::Away;
-        term.held.clear();
+        held.take(id);
         term.sent_size = None;
         term.resize_due = None;
     }
@@ -1121,7 +1153,7 @@ impl Terminals {
             term.watermark = None;
             term.vt
                 .write(format!("\r\n[Failed to attach PTY: {error}]\r\n").as_bytes());
-            term.held.clear();
+            self.held.take(&id);
             return;
         }
         term.holding_hidden_screen = false;
@@ -1139,7 +1171,7 @@ impl Terminals {
             term.vt.write(text.as_bytes());
             Terminals::wrote(term);
             term.vt.take_responses();
-            term.held.clear();
+            self.held.take(&id);
             return;
         }
         let snapshot_bytes = result
@@ -1211,11 +1243,11 @@ impl Terminals {
         answer(&id, term, daemon);
         if result.running == Some(false) {
             term.phase = Phase::Stopped;
-            term.held.clear();
+            self.held.take(&id);
             return;
         }
         term.phase = Phase::Live;
-        for (data, trace) in std::mem::take(&mut term.held) {
+        for (data, trace) in self.held.take(&id) {
             let left = input_trace::hop_time();
             let socket_open = send_input(&id, &data, "user", Some(&trace), daemon);
             let write = Write {
@@ -1243,9 +1275,7 @@ impl Terminals {
 
     /// Drops the input typed for `id` while it attaches; whether there was any.
     pub(crate) fn discard_held(&mut self, id: &str) -> bool {
-        self.panes
-            .get_mut(id)
-            .is_some_and(|term| !std::mem::take(&mut term.held).is_empty())
+        !self.held.take(id).is_empty()
     }
 
     /// Sends what the user typed or pasted to the terminal, held while it attaches, and traces
@@ -1263,7 +1293,7 @@ impl Terminals {
         let outcome = match term.phase {
             Phase::Live => Decision::Sent,
             Phase::Waiting | Phase::Attaching(_) | Phase::Retrying { .. } => {
-                term.held.push((data.to_vec(), trace.clone()));
+                self.held.hold(id, data, trace);
                 Decision::Held
             }
             Phase::Away => Decision::Refused,

@@ -124,7 +124,8 @@ pub trait Opened {
 
 /// What a tile window needs before it shows its leaf: which leaf, its way to the main
 /// window, the main window's terminal events, whose share for this window
-/// `TerminalInbox::for_window` takes, and the app's input trace, which the window adds to.
+/// `TerminalInbox::for_window` takes, and the app's input trace and held input, which the window
+/// adds to.
 pub struct Setup {
     pub key: String,
     pub desktop: String,
@@ -132,6 +133,7 @@ pub struct Setup {
     pub main: Deliver,
     pub terminals: crate::TerminalInbox,
     trace: Arc<Mutex<InputTrace>>,
+    held: crate::terminal::HeldInput,
 }
 
 impl Setup {
@@ -144,10 +146,12 @@ impl Setup {
             leaf,
             main,
             trace,
+            held,
             ..
         } = self;
         Box::new(move |state: &mut State, tx: &mut Tx| {
             state.terminals.trace = trace;
+            state.terminals.held = held;
             state.window.hold_keyboard(&desktop, &leaf);
             state.window.tile = Some(TileWindow {
                 key,
@@ -260,6 +264,7 @@ pub(crate) fn follow(state: &mut State) {
     }
     let terminals = state.terminals.inbox.clone();
     let trace = state.terminals.trace.clone();
+    let held_input = state.terminals.held.clone();
     let pool = &mut state.window.desk.windows;
     let (Some(opener), Some(main)) = (pool.opener.clone(), pool.main.clone()) else {
         return;
@@ -355,6 +360,7 @@ pub(crate) fn follow(state: &mut State) {
                         main: main.clone(),
                         terminals: terminals.clone(),
                         trace: trace.clone(),
+                        held: held_input.clone(),
                     },
                 );
                 pool.windows.push(Pooled {

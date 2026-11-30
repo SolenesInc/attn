@@ -602,6 +602,18 @@ pub(crate) fn started_terminal<'f>(facts: &Facts, pane: &'f attn_client::Pane) -
     pane.terminal().filter(|_| !launching)
 }
 
+/// Every terminal a desktop keeps, started or still starting, or an ask or a move check holds,
+/// drawn in this window or not.
+pub(crate) fn kept_terminals(facts: &Facts) -> impl Iterator<Item = &str> {
+    let held = facts.held_terminals.iter().map(|b| b.terminal_id.as_str());
+    facts
+        .desktops
+        .iter()
+        .flat_map(|desktop| desktop.panes.iter())
+        .filter_map(|pane| kept_terminal(facts, pane))
+        .chain(held)
+}
+
 /// Every terminal a desktop, an ask or a move check holds, drawn in this window or not.
 pub(crate) fn held_terminals(facts: &Facts) -> impl Iterator<Item = crate::terminal::Drawn<'_>> {
     let held = facts.held_terminals.iter().map(|b| crate::terminal::Drawn {

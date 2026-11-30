@@ -835,6 +835,127 @@ fn keys_typed_into_a_split_whose_shell_fails_to_start_are_dropped() {
     assert!(world.runtime_is_at_rest());
 }
 
+/// The desktops once the split's pane n holds session `id`, with a second desktop to switch to.
+fn split_beside_a_second(id: &str) -> Vec<Desktop> {
+    let mut first = desktop(1, "n", Some(row([pane("a"), pane("n")])));
+    first.panes[1].session_id = id.to_owned();
+    vec![first, desktop(2, "b", Some(pane("b")))]
+}
+
+fn switch_desktop(world: &mut World, slot: u32, id: &str) {
+    press(
+        world,
+        if slot == 1 {
+            Action::DesktopSelect1
+        } else {
+            Action::DesktopSelect2
+        },
+    );
+    arrange(
+        world,
+        &format!("work/desktop_{slot}"),
+        split_beside_a_second(id),
+    );
+}
+
+fn requests_for(world: &World, cmd: &str, runtime: &str) -> usize {
+    world
+        .daemon
+        .sent_of(cmd)
+        .iter()
+        .filter(|r| r["id"] == runtime)
+        .count()
+}
+
+#[test]
+fn keys_typed_into_a_starting_tile_reach_its_shell_once_after_a_desktop_switch_there_and_back() {
+    let mut world = start(vec![desktop(1, "a", Some(pane("a")))]);
+    let id = split_while_its_shell_starts(&mut world);
+    world.gesture(|app| app.type_text("ls"));
+
+    switch_desktop(&mut world, 2, &id);
+    switch_desktop(&mut world, 1, &id);
+    launch_becomes(&mut world, &id, None);
+    world.gesture(|app| app.type_text("pwd"));
+
+    assert_eq!(typed_into(&world, "r-n"), "lspwd");
+    world.advance(Duration::from_secs(1));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn keys_typed_into_a_tile_whose_shell_starts_while_its_desktop_is_hidden_reach_it_once_it_shows() {
+    let mut world = start(vec![desktop(1, "a", Some(pane("a")))]);
+    let id = split_while_its_shell_starts(&mut world);
+    world.gesture(|app| app.type_text("ls"));
+
+    switch_desktop(&mut world, 2, &id);
+    launch_becomes(&mut world, &id, None);
+    world.advance(Duration::from_secs(1));
+    assert!(world.runtime_is_at_rest());
+    assert_eq!(
+        (
+            requests_for(&world, "attach_session", "r-n"),
+            requests_for(&world, "pty_resize", "r-n"),
+            typed_into(&world, "r-n"),
+        ),
+        (0, 0, String::new()),
+        "a hidden desktop's terminal neither attaches, claims a size nor takes keys"
+    );
+
+    switch_desktop(&mut world, 1, &id);
+    world.gesture(|app| app.type_text("pwd"));
+    assert_eq!(typed_into(&world, "r-n"), "lspwd");
+    world.advance(Duration::from_secs(1));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn keys_typed_into_a_tile_whose_shell_fails_to_start_while_its_desktop_is_hidden_are_dropped() {
+    let mut world = start(vec![desktop(1, "a", Some(pane("a")))]);
+    let id = split_while_its_shell_starts(&mut world);
+    world.gesture(|app| app.type_text("ls"));
+
+    switch_desktop(&mut world, 2, &id);
+    launch_becomes(&mut world, &id, Some(starting_shell("failed")));
+    launch_becomes(&mut world, &id, Some(starting_shell("running")));
+    launch_becomes(&mut world, &id, None);
+    switch_desktop(&mut world, 1, &id);
+    world.gesture(|app| app.type_text("pwd"));
+
+    assert_eq!(typed_into(&world, "r-n"), "pwd");
+    world.advance(Duration::from_secs(1));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn keys_typed_into_a_starting_tile_reach_its_shell_once_in_the_window_it_pops_out_to() {
+    let mut world = start(vec![desktop(1, "a", Some(pane("a")))]);
+    let id = split_while_its_shell_starts(&mut world);
+    world.gesture(|app| app.type_text("ls"));
+    let placed = |window: Option<Value>| {
+        let mut n = pane("n");
+        if let Some(window) = window {
+            n["window"] = window;
+        }
+        let mut d = desktop(1, "n", Some(row([pane("a"), n])));
+        d.panes[1].session_id = id.clone();
+        vec![d]
+    };
+
+    let frame = json!({"x": 600.0, "y": 20.0, "width": 500.0, "height": 400.0});
+    arrange(&mut world, "work/desktop_1", placed(Some(frame)));
+    launch_becomes(&mut world, &id, None);
+    let out = world.tile_windows().remove(0).key;
+    world.tile_gesture(&out, |app| app.type_text("pwd"));
+    arrange(&mut world, "work/desktop_1", placed(None));
+    world.gesture(|app| app.type_text("cd"));
+
+    assert_eq!(typed_into(&world, "r-n"), "lspwdcd");
+    world.advance(Duration::from_secs(1));
+    assert!(world.runtime_is_at_rest() && world.tile_windows_are_at_rest());
+}
+
 #[test]
 fn a_shell_opened_below_stacks_a_fourth_tile_in_a_column_of_three() {
     let tree = row([below(pane("a"), below(pane("b"), pane("c")))]);
