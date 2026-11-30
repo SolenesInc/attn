@@ -1,0 +1,3 @@
+Keys typed into a new tile while its session starts now reach its terminal once the start ends, instead of being lost; a start that fails drops them, as the user decided in ask a-ajb64q. The desktop keeps a terminal for a starting pane, so typing is held there. It attaches only when its slot is drawn, after the launch tile gives way.
+
+This is Unit 2 of the diagnosis on s-z0tmtf (after 3763e57ed). It fixes the residual native-close-pane flake, closing_a_split_keeps_the_remaining_shell_active_with_the_keyboard. The proof is two app wire tests in tests/wire/desktops.rs, and native-close-pane passed 24 of 24 on attn-linux.

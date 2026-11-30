@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.13.0",
+  "base": "6cfd32390ff4e8fc9d266cad8cb105d1605ff7bc",
+  "head": "04afbc511e3f711ca88844162987a4ffc4577216",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 305.98,
+    "ranOn": "6d5f91f13dd24f073367d71c59df3ecf26c957ed"
+  },
+  "noMediaReason": "Keys reaching a terminal; no visual change. Evidence: wire tests and Linux scenario counts on seed s-6y9yhr",
+  "recordings": []
+}
