@@ -1,0 +1,1 @@
+On the iPhone, a swipe from the left edge now goes back from a session, an ask, a seed and a full-screen image or diagram, the same way the ‹ button and Android Back do. The screen follows the finger and springs back if you let go short of halfway.
