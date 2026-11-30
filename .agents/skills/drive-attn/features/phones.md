@@ -108,7 +108,7 @@ The steps press Linux's chords. On macOS, Settings is `mod+,`.
 - Wire: `internal/daemon/phone_push_wire_test.go` (which stops push, in each flow).
 - Kernel: `internal/cloudlink/noise_vectors_test.go`, the vectors the phone's initiator checks too.
 - Conformance: `internal/cloudlink/cloudrelaytest` drives a Cloud Relay through the contract: the stand-in in `internal/testworld/standin_cloud_relay_contract_test.go`, any other with `ATTN_CLOUD_RELAY_URL=<url> go test ./internal/cloudlink/cloudrelaytest`.
-- Kernel: `internal/cloudlink/cloud_relay_vectors_test.go`, `mobile/core/src/cloudRelay.vectors.test.ts` and `mobile/app/src/push.test.ts`, the home, the phone and the phone's stand-in against one set of Cloud Relay frames and signatures, the phone's push-token body included.
+- Kernel: `internal/cloudlink/cloud_relay_vectors_test.go`, `mobile/core/src/cloudRelay.vectors.test.ts` and `mobile/app/src/push.test.ts`, the home, the phone and the phone's stand-in against one set of Cloud Relay frames and signatures, the phone's push-token bytes and body for APNs and FCM included.
 - Wire: `internal/daemon/home_gateway_old_phone_wire_test.go` replays the frozen conversation of a phone of every Home Gateway api in `internal/daemon/testdata/old_phones`. A new Home Gateway api fails it until recorded.
 - Wire: `internal/daemon/home_gateway_launch_wire_test.go` (a held launch's step at api 11 and no field at api 10, no terminal until the terminal starts, a failed step with its error).
 - Wire: `internal/daemon/home_gateway_crew_wire_test.go` (crew data on sessions, the crew between sessions by profile, a start once, a refusal with its reason, the phone named as the start's requester).

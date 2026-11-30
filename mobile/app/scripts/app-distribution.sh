@@ -28,7 +28,7 @@ GROUP=phones
 KEY_ALIAS=attn-upload
 KEY_CERT_SHA256=4c6996ba64faf73da937d7cf74bf405e432b2286900884fe4b94e5a98b50932b
 API=https://firebaseappdistribution.googleapis.com
-# Tripwire. Firebase's own CLI waits 5 minutes for an upload to process.
+# Tripwire. The first upload, versionCode 7207 (run 46353658439), processed in 5 s.
 UPLOAD_PROCESSING_LIMIT_SECONDS=900
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
