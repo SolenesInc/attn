@@ -6,6 +6,7 @@ import (
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/courier"
 	"github.com/victorarias/attn/internal/harness/appserver"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"golang.org/x/crypto/ssh"
 )
@@ -38,12 +39,16 @@ func (d *Daemon) handleChatWatch(client *wsClient, msg *protocol.ChatWatchMessag
 
 func (d *Daemon) watchChat(client *wsClient, msg *protocol.ChatWatchMessage, profile string) {
 	id := msg.Courier
+	inProfile := func() bool { return client.selectedProfile() == profile }
 	ended := func(reason string) {
 		d.sendToClient(client, protocol.CourierEndedEvent{Event: protocol.EventCourierEnded, Courier: id, Reason: reason})
 	}
 	var route bridge.CourierHold
 	screen := courier.Screen{
 		Send: func(m courier.Message) {
+			if !inProfile() {
+				return
+			}
 			event := protocol.CourierEvent{Event: protocol.EventCourier, Courier: id, N: m.N, Load: m.Load}
 			if m.Fresh {
 				event.Fresh = protocol.Ptr(true)
@@ -56,18 +61,25 @@ func (d *Daemon) watchChat(client *wsClient, msg *protocol.ChatWatchMessage, pro
 				delete(client.couriers, id)
 			}
 			client.courierMu.Unlock()
-			ended(reason)
+			if inProfile() {
+				ended(reason)
+			}
 		},
 	}
 	carried, err := d.router().Courier(*msg, screen)
 	if err != nil {
-		ended(err.Error())
+		reason := err.Error()
+		if !inProfile() {
+			reason = courierLeftProfile
+		}
+		ended(reason)
 		return
 	}
+	pausepoint.At(pausepoint.ChatWatchCarried)
 	client.courierMu.Lock()
 	route = carried
 	gone := client.couriers == nil
-	outside := client.selectedProfile() != profile
+	outside := !inProfile()
 	previous := client.couriers[id].route
 	if !gone && !outside {
 		client.couriers[id] = heldCourier{route: route, profile: profile}

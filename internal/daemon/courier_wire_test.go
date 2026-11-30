@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/courier"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/ptyhost"
 	"github.com/victorarias/attn/internal/testworld"
@@ -480,4 +481,29 @@ func TestAChatRowsReplyInFlightWhenTheClientLeavesTheChatsProfileIsNotSent(t *te
 			t.Errorf("the client got the chat_rows reply of a chat in the profile it left: %s", raw)
 		}
 	}
+}
+
+func TestAClientThatSwitchesProfileWhileACourierOpensGetsNothingMoreOfThatChat(t *testing.T) {
+	w := newWorld(t, fakeagent.Sigma)
+	carried := w.PauseAt(pausepoint.ChatWatchCarried)
+	app := w.App()
+	side := createProfile(app, "Side")
+	session, conversation, server := chatSession(t, w, app)
+	screen := watchChat(t, app, session, "screen-1", nil)
+	carried.Await()
+	screen.next()
+
+	selectProfile(app, side.ID)
+	switched := app.EventCount()
+	server.ToolCall(conversation, bashCall("after the switch"))
+	server.TimelineCaughtUp(conversation)
+	carried.Release()
+	courierEnded(app, "screen-1")
+	for _, raw := range app.Log()[switched:] {
+		var event protocol.CourierEvent
+		if json.Unmarshal(raw, &event) == nil && event.Event == protocol.EventCourier && event.Courier == "screen-1" {
+			t.Errorf("the client got a courier message of a chat in the profile it left: %s", raw)
+		}
+	}
+	server.TimelineUnwatched(conversation)
 }

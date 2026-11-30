@@ -162,6 +162,7 @@ const (
 	AttachmentRowRead              = "attachment-row-read"
 	AttachmentOwnerChecked         = "attachment-owner-checked"
 	AskFilesDiscarding             = "ask-files-discarding"
+	ChatWatchCarried               = "chat-watch-carried"
 )
 
 type armed struct {

@@ -8,6 +8,7 @@ import (
 
 const (
 	methodTimelineHeld        = "timeline_held"
+	methodTimelineCaughtUp    = "timeline_caught_up"
 	methodTimelineUnwatched   = "timeline_unwatched"
 	methodTimelineEnd         = "timeline_end"
 	methodTimelineWatches     = "timeline_watches"
@@ -169,6 +170,17 @@ func (s *appServer) timelineHeldLocked(conversation string) *timelineWatcher {
 	return nil
 }
 
+func (s *appServer) timelineCaughtUpLocked(conversation string) bool {
+	entries := len(s.transcriptLocked(conversation).Entries)
+	status := s.conversationStatusLocked(conversation)
+	for _, w := range s.timelines {
+		if w.conversation == conversation && !w.awaiting && entries == w.rows && status == w.status {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *appServer) timelineWatchedLocked(conversation string) bool {
 	for _, w := range s.timelines {
 		if w.conversation == conversation {
@@ -270,6 +282,8 @@ func (s *appServer) handleTimelineKit(method string, raw json.RawMessage) (any, 
 		s.timelines = kept
 		s.timelineMovedLocked()
 		return struct{}{}, nil, true
+	case methodTimelineCaughtUp:
+		return struct{}{}, s.awaitTimeline("no timeline watch of "+p.ThreadID+" had its watcher acknowledge all it sent", func() bool { return s.timelineCaughtUpLocked(p.ThreadID) }), true
 	case methodTimelineWatches:
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -303,6 +317,13 @@ func (s *AppServer) TimelineHeld(conversation string) int {
 	var sent int
 	s.call(methodTimelineHeld, serverKitParams{ThreadID: conversation}, &sent)
 	return sent
+}
+
+// TimelineCaughtUp waits until a timeline watch of the conversation has sent the conversation as it stands and its
+// watcher acknowledged all of it.
+func (s *AppServer) TimelineCaughtUp(conversation string) {
+	s.t.Helper()
+	s.call(methodTimelineCaughtUp, serverKitParams{ThreadID: conversation}, nil)
 }
 
 // TimelineUnwatched waits until no client watches the conversation's timeline.

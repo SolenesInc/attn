@@ -10,6 +10,7 @@ import (
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/courier"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -265,4 +266,30 @@ func TestAChatOnTheMachineThatDialsItsHomeReachesTheAppItRelays(t *testing.T) {
 	back.requireInOrder()
 	requireChatRows(t, back.app, session, back.rows)
 	t.Log("(2) the relayed app came back with its courier and number and got only the gap; chat_rows reached the laptop and answered")
+}
+
+func TestAClientThatSwitchesProfileWhileACourierOpensOverTheBridgeGetsNothingMoreOfThatChat(t *testing.T) {
+	var carried *testworld.Pause
+	pair := sigmaOutpostPair(t, func(p *testworld.OutpostPair) { carried = p.Home.PauseAt(pausepoint.ChatWatchCarried) })
+	app := pair.App
+	session, server := spawnSigmaOn(t, pair.Home, pair.Outpost, app, pair.Host)
+	conversation := session
+	side := testworld.Request(app, protocol.ProfileCreateMessage{Cmd: protocol.CmdProfileCreate, RequestID: "side", Name: "Side"}, protocol.EventProfileActionResult, func(r protocol.ProfileActionResultMessage) bool { return r.RequestID == "side" })
+	screen := watchCourier(t, app, session, "screen-1", nil)
+	carried.Await()
+	screen.next()
+
+	testworld.Request(app, protocol.ProfileSelectMessage{Cmd: protocol.CmdProfileSelect, RequestID: "select-side", ProfileID: side.Profile.ID}, protocol.EventProfileActionResult, func(r protocol.ProfileActionResultMessage) bool { return r.RequestID == "select-side" })
+	switched := app.EventCount()
+	server.ToolCall(conversation, courierBash("after the switch"))
+	server.TimelineCaughtUp(conversation)
+	carried.Release()
+	testworld.Await(app, protocol.EventCourierEnded, func(e protocol.CourierEndedEvent) bool { return e.Courier == screen.courier })
+	for _, raw := range app.Log()[switched:] {
+		var event protocol.CourierEvent
+		if json.Unmarshal(raw, &event) == nil && event.Event == protocol.EventCourier && event.Courier == screen.courier {
+			t.Errorf("the client got a courier message of a chat in the profile it left: %s", raw)
+		}
+	}
+	server.TimelineUnwatched(conversation)
 }
