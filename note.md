@@ -1,0 +1,3 @@
+An outpost that a drive-attn instance adds now keeps its harness homes in a scratch `tool-home` inside its own data folder. Before this, the outpost's daemon started over ssh with only `ATTN_INSTANCE`, so Sigma there ran on that machine's real `~/.sigma` and Claude sign-in.
+
+The home's ssh commands now pass `ATTN_SCRATCH_TOOL_HOME` and `ATTN_HEADLESS_TASKS` on to the outpost. Production sets neither, so its outposts keep their real homes. `scripts/outpost.sh` points the outpost's Claude Code, Codex and Sigma at the mock agent and a scripted Sigma, and `clean.sh` now cleans the instance on each outpost too.
