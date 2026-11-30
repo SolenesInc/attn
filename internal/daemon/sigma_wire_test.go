@@ -130,7 +130,10 @@ func TestASigmaChatWhoseServerRefusesItsConversationKeepsItsFailedLaunchUntilRet
 	if retried := retryLaunch(app, id); !retried.Success {
 		t.Fatalf("retry_launch = %+v, want the conversation started", retried)
 	}
-	testworld.AwaitSession(app, id, func(s protocol.Session) bool { return s.Launch == nil && !protocol.Deref(s.TurnOwed) })
+	retriedIdle := testworld.AwaitSession(app, id, func(s protocol.Session) bool { return s.Launch == nil && s.State == protocol.SessionStateIdle })
+	if protocol.Deref(retriedIdle.TurnOpenedAt) == protocol.Deref(failed.TurnOpenedAt) {
+		t.Errorf("the retried chat still owes the failed launch's turn, opened at %s", protocol.Deref(failed.TurnOpenedAt))
+	}
 	if started := server.Started(id); started.Cwd != w.Path("tax") {
 		t.Errorf("the retried launch started %+v, want conversation %s in its folder", started, id)
 	}
