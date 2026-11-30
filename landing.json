@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.13.0",
+  "base": "7ebec8d48bbd5375fe7554d90840a3eadc8831bc",
+  "head": "5a34962ce008b8b8373e2694afdef4afb7c6fdc5",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 228.776,
+    "ranOn": "5a34962ce008b8b8373e2694afdef4afb7c6fdc5"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./cmd/attnd TestHomeMoveKeepsTerminalsAndMovesBack",
+    "owner": "s-6rwxp1"
+  },
+  "recordings": []
+}
