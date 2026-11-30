@@ -14,8 +14,30 @@ use crate::system::{Type, words};
 #[derive(Default)]
 pub struct Chats {
     pub long: bool,
-    pub narrow: bool,
+    pub width: Width,
     pub cut: bool,
+}
+
+/// How wide the chat's tile stands.
+#[derive(Default, Clone, Copy)]
+pub enum Width {
+    /// Wide enough for the chat's whole reading measure and its inset.
+    #[default]
+    Wide,
+    /// One tile filling the smallest window, 800 by 600 at 150% text: 533 points.
+    Narrow,
+    /// That window split in two tiles side by side.
+    Smallest,
+}
+
+impl Width {
+    fn points(self) -> f32 {
+        match self {
+            Width::Wide => 760.0,
+            Width::Narrow => 533.0,
+            Width::Smallest => 533.0 / 2.0,
+        }
+    }
 }
 
 /// The chat stories, by name, with the keys of what they draw and the variants they add to the
@@ -31,8 +53,13 @@ pub fn stories<S: 'static>(playground: Playground<S>) -> Playground<S> {
             .variant("Rest", |_| {})
             .variant("Long", |s| s.long = true)
             .variant("Cut", |s| s.cut = true)
+            .variant("Narrow", |s| s.width = Width::Narrow)
             .variant("Narrow long", |s| {
-                s.narrow = true;
+                s.width = Width::Narrow;
+                s.long = true;
+            })
+            .variant("Smallest long", |s| {
+                s.width = Width::Smallest;
                 s.long = true;
             }),
     )
@@ -75,7 +102,7 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
         (DiffSign::Added, "+    out.extend(tokens);".to_owned()),
     ];
     let rows = chat_rows("chat")
-        .w(if s.narrow { 320.0 } else { 760.0 })
+        .w(s.width.points())
         .child(chat_notice("Started with claude-opus-5-5", t.text_tertiary))
         .child(
             person_said(said("The parser drops the last token. Can you fix it?"), &t)
@@ -103,6 +130,7 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
         .child(within_work(
             chat_row(
                 col()
+                    .key("chat.edit.open")
                     .w_full()
                     .child(call(
                         "chat.edit",
@@ -172,5 +200,5 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
         .key("chat.stage")
         .fill(t.bg_tile)
         .child(rows)
-        .child(strip.w(if s.narrow { 320.0 } else { 760.0 }))
+        .child(strip.w(s.width.points()))
 }

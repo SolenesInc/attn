@@ -179,7 +179,7 @@ pub fn call_detail(
                     DiffSign::Removed => t.error,
                     DiffSign::Kept => t.text_secondary,
                 };
-                words(line, Type::Mono, ink).w_full()
+                words(line, Type::Mono, ink).w_full().wrap()
             }));
         kept_part(lines, change_kept, "this change", t)
     });

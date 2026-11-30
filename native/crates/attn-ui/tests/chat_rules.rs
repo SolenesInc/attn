@@ -1,5 +1,6 @@
 //! The rules a chat's rows hold, read from the gallery's chat story.
 
+use attn_ui::system::{Type, width_of};
 use rune::{App, AppSpec, Cx, El, ElementInfo, Env, Runtime, el};
 
 const WINDOW: (f32, f32) = (1000.0, 900.0);
@@ -22,6 +23,24 @@ fn story(dark: bool, variant: &str) -> Runtime<()> {
     rt
 }
 
+fn descendants(rt: &Runtime<()>, key: &str) -> Vec<ElementInfo> {
+    let outer = rt
+        .playground_element(key)
+        .unwrap_or_else(|| panic!("no element {key} on the stage"));
+    let all = rt.elements();
+    let within = |e: &ElementInfo| {
+        let mut at = e.parent;
+        while let Some(p) = at {
+            if all[p].path == outer.path {
+                return true;
+            }
+            at = all[p].parent;
+        }
+        false
+    };
+    all.iter().filter(|e| within(e)).cloned().collect()
+}
+
 fn rect(rt: &Runtime<()>, key: &str) -> [f32; 4] {
     rt.playground_element(key)
         .unwrap_or_else(|| panic!("no element {key} on the stage"))
@@ -39,7 +58,7 @@ fn children(rt: &Runtime<()>, key: &str) -> Vec<ElementInfo> {
         .collect()
 }
 
-const VARIANTS: [&str; 3] = ["Rest", "Long", "Narrow long"];
+const VARIANTS: [&str; 5] = ["Rest", "Long", "Narrow", "Narrow long", "Smallest long"];
 
 #[test]
 fn a_call_line_stands_one_line_high_with_its_mark_at_its_end_however_long_its_subject() {
@@ -93,5 +112,38 @@ fn a_persons_message_stands_at_the_right_at_most_four_fifths_of_the_rows_width()
             bubble[2] <= (rows[2] - 2.0 * inset) * 0.8 + 0.5,
             "{variant}: {bubble:?} in {rows:?}"
         );
+    }
+}
+
+#[test]
+fn an_open_calls_change_and_output_lines_are_drawn_whole_at_every_width() {
+    for variant in VARIANTS {
+        let rt = story(true, variant);
+        let open = rect(&rt, "chat.edit.open");
+        let printed = descendants(&rt, "chat.edit.open")
+            .into_iter()
+            .filter(|e| e.text.is_some())
+            .filter(|e| {
+                !descendants(&rt, "chat.edit")
+                    .iter()
+                    .any(|l| l.path == e.path)
+            })
+            .collect::<Vec<_>>();
+        assert!(!printed.is_empty(), "{variant}: the open call prints lines");
+        let line = printed.iter().map(|e| e.rect[3]).fold(f32::MAX, f32::min);
+        for said in printed {
+            let text = said.text.clone().unwrap_or_default();
+            let one_line = said.rect[3] < 1.5 * line;
+            assert!(
+                !one_line || width_of(text.clone(), Type::Mono) <= said.rect[2] + 0.5,
+                "{variant}: {text:?} needs {} points on one line and has {}",
+                width_of(text.clone(), Type::Mono),
+                said.rect[2]
+            );
+            assert!(
+                said.rect[0] + said.rect[2] <= open[0] + open[2] + 0.5,
+                "{variant}: {text:?} ends past its open call"
+            );
+        }
     }
 }
