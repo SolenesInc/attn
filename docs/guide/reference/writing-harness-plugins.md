@@ -328,7 +328,7 @@ ignored.
 | `steer` | `steer: true` on `conversation/submit` | sends input into the run in flight at its next step instead of after the run, and passes on another agent's `attn agent msg --steer` |
 | `interrupt` | `conversation/interrupt` that stops the run in flight at once, then a `conversation/submit` that starts the next run | passes on another agent's `attn agent msg --interrupt`: it interrupts the run, submits the message without `steer`, then submits again the inputs the interrupt withdrew. Without it, Attn holds the message until the run ends |
 | `question_safe` | input while a call waits on an approval or a question | delivers input during that wait instead of holding it until the wait ends. Another agent's interrupt still waits for the wait to end |
-| `timeline` | `timeline/watch` and `timeline/rows`, as the timeline binding below describes | lets a protocol client follow a session's chat with `chat_watch` and read older rows with `chat_rows` |
+| `timeline` | `timeline/watch`, `timeline/rows`, `conversation/continue`, `approval/resolve` and `conversation/select_model`, as the timeline binding below describes | lets a protocol client follow a session's chat with `chat_watch`, read older rows with `chat_rows`, and continue the chat, answer its approvals and switch its model |
 
 The executable, optional executable override, home variable and default home
 resolve in the daemon's machine and login environment. `socketName` is a filename inside that home. `callerConversationEnv` names the
@@ -418,16 +418,23 @@ The required calls are `initialize`, `status/watch`, `conversation/list`,
   Attn starts a new one when it next needs one.
 - `conversation/submit {conversation, requestId, author: {id, name}, text,
   steer?: true}`. `steer` comes only to a server that declares `steer`.
-- `conversation/interrupt {conversation, author: {id, name}}`, sent when the
-  last session holding a conversation closes and `onClose` is `"interrupt"`,
-  and, to a server that declares `interrupt`, before the submit that carries
-  another agent's interrupt. `onClose` does not declare `interrupt`. The
-  server may answer `{withdrawn: [{requestId, author, text}]}` with the inputs
-  waiting in the conversation's queue that it withdrew. After an agent's
-  interrupt, Attn submits each again behind the message, with its `author` and
-  without `steer`, so they run after it. When the server stops the run but refuses
-  the message, Attn shows the run's interrupted end and keeps the message
-  queued.
+- `conversation/interrupt {conversation, author: {id, name}}`, sent in three
+  cases:
+  - the last session holding a conversation closes and `onClose` is
+    `"interrupt"`;
+  - the user stops a chat's run from its tile, to a server that declares
+    `timeline`;
+  - another agent's interrupt arrives, to a server that declares `interrupt`,
+    before the submit that carries it.
+
+  `onClose` does not declare `interrupt`. The server may answer
+  `{withdrawn: [{requestId, author, text}]}` with the inputs waiting in the
+  conversation's queue that it withdrew. After an agent's interrupt, Attn
+  submits each again behind the message, with its `author` and without
+  `steer`, so they run after it. After the user's stop, Attn puts the user's
+  own withdrawn inputs back in the chat's composer. When the server stops the
+  run but refuses the message, Attn shows the run's interrupted end and keeps
+  the message queued.
 
 A server that declares `compact` answers
 `conversation/compact {conversation, author: {id, name}}` once the compaction
@@ -520,9 +527,11 @@ and the list of a running server no longer holds cannot be resumed.
   worker) and never toward the session that started it.
 
 A timeline binding, one that declares `timeline`, also supports
-`timeline/watch` and `timeline/rows`. Attn passes what they answer to the
-client unread, and the chat a client draws reads the rows and state as Sigma's
-protocol defines `TimelineRow` and `TimelineState`.
+`timeline/watch`, `timeline/rows`, `conversation/continue`, `approval/resolve`
+and `conversation/select_model`. Attn passes what the watch and the rows answer
+to the client unread, and the chat a client draws reads the rows and state as
+Sigma's protocol defines `TimelineRow` and `TimelineState`. The last three
+calls let the person talk in the chat.
 
 - `timeline/watch {conversation}` streams
   `{_tag: "timeline", timeline: {conversation, rows, before?, state}}`, then
@@ -541,6 +550,18 @@ protocol defines `TimelineRow` and `TimelineState`.
   `before` names the entry just before them, to pass as `to` for the rows
   before. With a work row's id as `work`, and its `from` and `to`, it
   answers the calls that row stands for.
+- `conversation/continue {conversation, author}` runs the conversation again
+  from where its last run ended without an answer. Refuse it while a run works
+  or when nothing waits to continue; attn shows the refusal to the person.
+- `approval/resolve {conversation, approval, author, allow}` answers a call
+  that waits for the person, by the key the timeline state's `approvals` list
+  it under. Answer `{accepted: true}` for the first answer and
+  `{accepted: false}` for any later one, since attn sends an answer again when
+  its connection drops before the reply.
+- `conversation/select_model {conversation, author, selection: {provider,
+  model?, effort?}}` switches the model and effort the conversation's next
+  request asks. The person picks a `provider/id` from `models/list`; without
+  `model` the provider chooses its own.
 
 ## The wire, for any language
 

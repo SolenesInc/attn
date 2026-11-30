@@ -481,7 +481,7 @@ pub(crate) struct Target {
 }
 
 impl Target {
-    fn chip_key(&self) -> String {
+    pub(crate) fn chip_key(&self) -> String {
         format!("settings.route.{}", self.id)
     }
 }
@@ -798,7 +798,7 @@ fn shown_route(p: &Picker, value: &Route, rules: &Rules) -> Route {
     }
 }
 
-fn toggle(state: &mut State, target: Target, tx: &mut Tx) {
+pub(super) fn toggle(state: &mut State, target: Target, tx: &mut Tx) {
     if picker(state).is_some_and(|p| p.target.id == target.id) {
         close(state, tx);
         return;

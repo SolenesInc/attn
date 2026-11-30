@@ -1177,7 +1177,6 @@ fn zone_suggestions(f: &Form, t: &Tokens, layers: &mut Vec<El>) {
 pub(crate) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
     let Some(f) = form(state) else { return };
     if state.window.layer.is_none() {
-        crate::settings::route_overlay(state, t, layers);
         crate::launch_desktop::overlay(state, t, layers);
     }
     zone_suggestions(f, t, layers);

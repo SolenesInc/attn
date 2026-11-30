@@ -545,12 +545,8 @@ func (l *Link) SessionClosed(sessionID protocol.SessionID, _ string, released st
 	}
 	if interrupt && connErr == nil {
 		ctx, cancel := context.WithTimeout(l.c.host.Life().Context(), serverCallLimit)
-		if c, release, err := p.borrow(ctx, l, false); err == nil {
-			params := map[string]any{"conversation": released, "author": l.Author(harness.VoiceAttn)}
-			if err := c.Call(ctx, "conversation/interrupt", params, nil); err != nil {
-				l.logf("interrupting conversation %s of closed session %s: %v", released, sessionID, err)
-			}
-			release()
+		if _, err := l.interrupt(ctx, released, harness.VoiceAttn); err != nil {
+			l.logf("interrupting conversation %s of closed session %s: %v", released, sessionID, err)
 		}
 		cancel()
 	}
@@ -570,6 +566,22 @@ func (l *Link) SessionClosed(sessionID protocol.SessionID, _ string, released st
 		}
 		p.drainAdoption(l.c.host.Life().Context(), released)
 	}
+}
+
+// interrupt stops the run of conversation in voice's name, on a server already running: with none, nothing runs.
+func (l *Link) interrupt(ctx context.Context, conversation string, voice harness.Voice) (serverInterrupted, error) {
+	var interrupted serverInterrupted
+	p, err := l.connection()
+	if err != nil {
+		return interrupted, err
+	}
+	c, release, err := p.borrow(ctx, l, false)
+	if err != nil {
+		return interrupted, err
+	}
+	defer release()
+	err = c.Call(ctx, "conversation/interrupt", map[string]any{"conversation": conversation, "author": l.Author(voice)}, &interrupted)
+	return interrupted, err
 }
 
 func (l *Link) releaseUnlessUsed() {

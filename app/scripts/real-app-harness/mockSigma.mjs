@@ -15,12 +15,16 @@ export const MOCK_SIGMA_CONFIG = '.attn-mock-sigma.json';
 export const MOCK_SIGMA_EXECUTABLE = fileURLToPath(import.meta.url);
 export const MOCK_SIGMA_PID = 'mock-sigma.pid';
 export const MOCK_SIGMA_MODEL = { provider: 'anthropic', id: 'claude-opus-5-5', efforts: ['low', 'medium', 'high'] };
+export const MOCK_SIGMA_OTHER_MODEL = { provider: 'anthropic', id: 'claude-fable-5-2', efforts: ['low', 'medium', 'high'] };
+export const MOCK_SIGMA_ANSWERS = '.attn-mock-sigma.answers.jsonl';
 
 // Sigma's timeline/rows default page (packages/protocol, timeline/rows).
 const ROWS_LIMIT = 40;
 
 // A run's recorded changes, by Sigma's TimelineRow ops; a hold stops the run
-// before change `at` until the scenario writes releaseFile(cwd, at).
+// before change `at` until the scenario writes releaseFile(cwd, at). A run's
+// `asks` ([{at, name, subject}]) make it wait before change `at` for a
+// person's approval/resolve, which the mock appends to MOCK_SIGMA_ANSWERS.
 export function writeMockSigmaFixture(cwd, { runs, holds = [], history = [] }) {
   fs.mkdirSync(cwd, { recursive: true });
   const configPath = path.join(cwd, MOCK_SIGMA_CONFIG);
@@ -36,6 +40,12 @@ export function releaseMockSigma(cwd, at) {
   fs.writeFileSync(releaseFile(cwd, at), '', 'utf8');
 }
 
+export function mockSigmaAnswers(cwd) {
+  const file = path.join(cwd, MOCK_SIGMA_ANSWERS);
+  if (!fs.existsSync(file)) return [];
+  return fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line));
+}
+
 export function recordedRuns(file) {
   return JSON.parse(fs.readFileSync(file, 'utf8')).runs;
 }
@@ -48,19 +58,31 @@ function readFixture(cwd) {
   }
 }
 
-function waitForFile(file) {
-  if (fs.existsSync(file)) return Promise.resolve();
+function waitForFile(file, signal) {
+  if (fs.existsSync(file) || signal.aborted) return Promise.resolve();
   return new Promise((resolve) => {
-    const watcher = fs.watch(path.dirname(file), () => {
-      if (fs.existsSync(file)) {
-        watcher.close();
-        resolve();
-      }
-    });
-    if (fs.existsSync(file)) {
+    const done = () => {
       watcher.close();
+      signal.removeEventListener('abort', done);
       resolve();
-    }
+    };
+    const watcher = fs.watch(path.dirname(file), () => {
+      if (fs.existsSync(file)) done();
+    });
+    signal.addEventListener('abort', done);
+    if (fs.existsSync(file)) done();
+  });
+}
+
+function waitForAnswer(conversation, approval, signal) {
+  if (signal.aborted) return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = () => {
+      signal.removeEventListener('abort', done);
+      resolve();
+    };
+    conversation.asking.set(approval, done);
+    signal.addEventListener('abort', done);
   });
 }
 
@@ -107,6 +129,10 @@ class Conversation {
     this.status = 'idle';
     this.ended = undefined;
     this.requests = new Map();
+    this.waiting = [];
+    this.asking = new Map();
+    this.answered = new Set();
+    this.run = undefined;
     this.played = 0;
     this.calls = new Map();
     this.watchers = new Set();
@@ -186,15 +212,83 @@ class Server {
     const run = conversation.fixture.runs[conversation.played];
     if (!run) return;
     conversation.played += 1;
+    const stop = new AbortController();
+    conversation.run = stop;
     const offset = conversation.timeline.rows.length - (run.first?.rows?.length ?? 0);
     this.status(conversation, 'working');
     for (const [at, ops] of run.changes.entries()) {
-      if ((conversation.fixture.holds ?? []).includes(at)) await waitForFile(releaseFile(conversation.cwd, at));
+      if ((conversation.fixture.holds ?? []).includes(at)) await waitForFile(releaseFile(conversation.cwd, at), stop.signal);
+      for (const ask of (run.asks ?? []).filter((a) => a.at === at)) await this.ask(conversation, ask, stop.signal);
+      if (stop.signal.aborted) return;
       conversation.change(ops.map((op) => shifted(op, offset)));
       await conversation.settled();
     }
+    if (stop.signal.aborted) return;
+    conversation.run = undefined;
     const said = [...conversation.timeline.rows].reverse().find((row) => row._tag === 'assistant')?.text ?? '';
     this.status(conversation, 'idle', { outcome: 'answered', said });
+    if (conversation.waiting.length) {
+      conversation.waiting = [];
+      conversation.change([['s', ['state', 'inbox'], []]]);
+      void this.play(conversation);
+    }
+  }
+
+  async ask(conversation, { name, subject }, signal) {
+    const approval = `approval-${conversation.asking.size + conversation.answered.size + 1}`;
+    conversation.change([['s', ['state', 'approvals'], [{ approval, name, subject }]], ['s', ['state', 'status'], 'waiting']]);
+    this.status(conversation, 'waiting');
+    await waitForAnswer(conversation, approval, signal);
+    if (signal.aborted) return;
+    conversation.change([['s', ['state', 'approvals'], []], ['s', ['state', 'status'], 'working']]);
+    this.status(conversation, 'working');
+  }
+
+  resolve(conversation, { approval, allow, author }) {
+    const waiting = conversation.asking.get(approval);
+    if (!waiting) {
+      if (conversation.answered.has(approval)) return { accepted: false };
+      throw new Error('NoSuchApproval');
+    }
+    conversation.asking.delete(approval);
+    conversation.answered.add(approval);
+    fs.appendFileSync(path.join(conversation.cwd, MOCK_SIGMA_ANSWERS), `${JSON.stringify({ approval, allow, author: author?.name })}\n`, 'utf8');
+    waiting();
+    return { accepted: true };
+  }
+
+  interrupt(conversation) {
+    const withdrawn = conversation.waiting.splice(0);
+    if (conversation.run) {
+      conversation.run.abort();
+      conversation.run = undefined;
+      conversation.asking.clear();
+      const entry = Math.max(0, ...conversation.timeline.rows.map((row) => row.entry ?? 0)) + 1;
+      conversation.change([
+        ['p', ['rows'], conversation.timeline.rows.length, 0, [{ _tag: 'end', id: `e${entry}`, entry, outcome: 'interrupted' }]],
+        ['s', ['state', 'status'], 'idle'],
+        ['s', ['state', 'approvals'], []],
+        ['s', ['state', 'inbox'], []],
+      ]);
+      this.status(conversation, 'idle', { outcome: 'interrupted' });
+    }
+    return { withdrawn };
+  }
+
+  continueRun(conversation) {
+    if (conversation.status !== 'idle') throw new Error('ConversationBusy');
+    if (!conversation.ended || conversation.ended.outcome === 'answered') throw new Error('NothingToContinue');
+    void this.play(conversation);
+    return { submission: conversation.requests.size + 1 };
+  }
+
+  selectModel(conversation, { provider, model, effort }) {
+    const known = [MOCK_SIGMA_MODEL, MOCK_SIGMA_OTHER_MODEL].find((m) => m.provider === provider && (!model || m.id === model));
+    if (!known) throw new Error('UnknownModel');
+    conversation.provider = provider;
+    conversation.model = model || MOCK_SIGMA_MODEL.id;
+    conversation.effort = effort ?? '';
+    conversation.change([['s', ['state', 'model'], { provider, model: conversation.model, ...(effort ? { effort } : {}) }]]);
   }
 
   handle(peer, id, method, params = {}) {
@@ -202,7 +296,10 @@ class Server {
       case 'initialize':
         return { version: 'mock', protocol: 2 };
       case 'models/list':
-        return [{ provider: MOCK_SIGMA_MODEL.provider, models: [{ id: MOCK_SIGMA_MODEL.id, name: 'Claude Opus 5.5', description: 'The mock Sigma model', efforts: MOCK_SIGMA_MODEL.efforts }] }];
+        return [{ provider: MOCK_SIGMA_MODEL.provider, models: [
+          { id: MOCK_SIGMA_MODEL.id, name: 'Claude Opus 5.5', description: 'The mock Sigma model', efforts: MOCK_SIGMA_MODEL.efforts },
+          { id: MOCK_SIGMA_OTHER_MODEL.id, name: 'Claude Fable 5.2', description: 'The mock Sigma model to switch to', efforts: MOCK_SIGMA_OTHER_MODEL.efforts },
+        ] }];
       case 'providers/list':
         return [{ id: MOCK_SIGMA_MODEL.provider, driver: MOCK_SIGMA_MODEL.provider, signIn: [], health: { status: 'ready', checkedAt: 0 } }];
       case 'conversation/start':
@@ -216,13 +313,26 @@ class Server {
       case 'conversation/submit': {
         const conversation = this.conversation(params.conversation);
         if (!conversation.requests.has(params.requestId)) {
-          conversation.requests.set(params.requestId, conversation.requests.size + 1);
-          void this.play(conversation);
+          const submission = conversation.requests.size + 1;
+          conversation.requests.set(params.requestId, submission);
+          if (conversation.run) {
+            conversation.waiting.push({ submission, requestId: params.requestId, author: params.author, text: params.text });
+            conversation.change([['s', ['state', 'inbox'], conversation.waiting.map(({ author, text }) => ({ author, text }))]]);
+          } else {
+            void this.play(conversation);
+          }
         }
         return { submission: conversation.requests.get(params.requestId), requestId: params.requestId, status: 'placed' };
       }
       case 'conversation/interrupt':
-        return { withdrawn: [] };
+        return this.interrupt(this.conversation(params.conversation));
+      case 'conversation/continue':
+        return this.continueRun(this.conversation(params.conversation));
+      case 'conversation/select_model':
+        this.selectModel(this.conversation(params.conversation), params.selection ?? {});
+        return null;
+      case 'approval/resolve':
+        return this.resolve(this.conversation(params.conversation), params);
       case 'conversation/compact':
         return { outcome: 'nothing_to_compact' };
       case 'mcp/register':

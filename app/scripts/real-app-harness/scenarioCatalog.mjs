@@ -7,6 +7,13 @@ export const scenarioCatalog = [
     freshWorldAfter: true,
   },
   {
+    id: 'native-chat-talk',
+    runnerId: 'NATIVE-CHAT-TALK',
+    label: 'A Sigma chat is talked to from its tile, all by keyboard: words typed are sent, words sent while it works steer it, Escape stops the run and gives the waiting words back, the continue chord runs it again, Return allows and Escape denies a call, and the model chord switches the model and effort',
+    command: ['node', 'scripts/real-app-harness/scenario-native-chat-talk.mjs'],
+    freshWorldAfter: true,
+  },
+  {
     id: 'native-sidebar-session',
     runnerId: 'NATIVE-SIDEBAR-SESSION',
     label: 'The native app launches parked, lists a shell session in its sidebar, takes a press on its row and paints the session menu row that keys reach',

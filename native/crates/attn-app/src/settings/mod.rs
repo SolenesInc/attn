@@ -73,6 +73,11 @@ pub(crate) fn route_overlay(state: &State, t: &attn_ui::Tokens, layers: &mut Vec
     route::overlay(state, t, layers);
 }
 
+/// Opens the model picker over the window for `target`, or closes it when it is open on it.
+pub(crate) fn open_route_picker(state: &mut State, target: RouteTarget, tx: &mut Tx) {
+    route::toggle(state, target, tx);
+}
+
 pub(crate) fn close_route_picker(state: &mut State, tx: &mut Tx) {
     if state.window.settings.route_picker.is_some() {
         route::close(state, tx);

@@ -1030,7 +1030,8 @@ fn over_tiles(state: &State, t: &Tokens, scale: f32) -> Vec<El> {
         Some(Layer::BannerDetails(band, shown)) => {
             banner_details(state, band, shown, t, &mut layers)
         }
-        Some(Layer::Overview | Layer::Arrange) | None => {}
+        None => crate::settings::route_overlay(state, t, &mut layers),
+        Some(Layer::Overview | Layer::Arrange) => {}
     }
     layers.extend(crate::home::pull_requests::merge_confirmation(state, t));
     layers.extend(crate::view::confirmation(state, t));

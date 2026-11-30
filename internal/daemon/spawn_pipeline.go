@@ -348,12 +348,16 @@ func (d *Daemon) resolveSpawnIntent(ctx context.Context, req *spawnRequest) (*sp
 	if req.policy.command != nil {
 		plan.spawnOpts.AgentArgv = append([]string(nil), req.policy.command.Argv...)
 	}
-	plan.spawnOpts.Model = d.resolveLaunchModel(req.agent, plan.spawnOpts.Model)
+	if req.chat && req.policy.userStarted && req.existingSession == nil && req.resumeSessionID == "" {
+		plan.spawnOpts.Model, plan.spawnOpts.Effort = d.chatLaunchModel(req.agent, plan.spawnOpts.Model, plan.spawnOpts.Effort)
+	} else {
+		plan.spawnOpts.Model = d.resolveLaunchModel(req.agent, plan.spawnOpts.Model)
+		plan.spawnOpts.Effort = d.resolveLaunchEffort(req.agent, plan.spawnOpts.Effort)
+	}
 	if err := ctx.Err(); err != nil {
 		plan.rollback(d, msg.ID)
 		return nil, &spawnRejection{err: fmt.Errorf("resolve launch model: %w", err)}
 	}
-	plan.spawnOpts.Effort = d.resolveLaunchEffort(req.agent, plan.spawnOpts.Effort)
 	if !req.isShell {
 		if err := facts.Accept(harness.Request{Model: plan.spawnOpts.Model != "", Effort: plan.spawnOpts.Effort != "", Yolo: plan.spawnOpts.YoloMode}); err != nil {
 			plan.rollback(d, msg.ID)

@@ -4,11 +4,12 @@
 use rune::{Cx, El, Playground, Story, col};
 
 use crate::blocks::{
-    CallLine, CallMark, DiffSign, Kept, call_detail, chat_notice, chat_row, chat_rows, chat_state,
-    person_said, within_work, work_line,
+    CallLine, CallMark, DiffSign, Kept, call_detail, chat_ask, chat_composer, chat_dock,
+    chat_field, chat_footer, chat_notice, chat_row, chat_rows, chat_state, person_said,
+    within_work, work_line,
 };
 use crate::colors::scheme_for;
-use crate::system::{Type, words};
+use crate::system::{Button, Look, Size, Type, keys_hint, words};
 
 /// What a chat story shows: the state its variant sets.
 #[derive(Default)]
@@ -42,7 +43,8 @@ impl Width {
 
 /// The chat stories, by name, with the keys of what they draw and the variants they add to the
 /// common ones: what the state sheets and the rule tests read.
-pub const CHAT_SUBJECTS: &[(&str, &[&str], &[&str])] = &[("Blocks/Chat", &["chat"], &["Cut"])];
+pub const CHAT_SUBJECTS: &[(&str, &[&str], &[&str])] =
+    &[("Blocks/Chat", &["chat.stage"], &["Cut"])];
 
 /// A subject too long for any call line: a command with its whole argument list.
 const LONG_SUBJECT: &str = "cargo test -p attn-app --test wire chat_tile -- --nocapture --test-threads 1 --include-ignored";
@@ -196,9 +198,54 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
         ],
         &t,
     );
+    let width = s.width.points();
+    let button = |label: &'static str, key: &str, look: Look| {
+        El::from(Button::new(label).look(look).size(Size::Compact).build(&t)).key(key.to_owned())
+    };
+    let question = if s.long {
+        format!("Allow bash on {LONG_SUBJECT}?")
+    } else {
+        "Allow bash on cargo test?".to_owned()
+    };
+    let asked = chat_dock(
+        "chat.dock.ask",
+        vec![chat_ask(
+            words(question, Type::Body, t.text_primary).wrap(),
+            vec![
+                button("Allow", "chat.ask.allow", Look::Primary),
+                button("Deny", "chat.ask.deny", Look::Plain),
+                keys_hint(["↩", "esc"], "allow · deny", &t),
+            ],
+            &t,
+        )],
+        &t,
+    );
+    let writing = chat_dock(
+        "chat.dock",
+        vec![
+            chat_composer(
+                chat_field(&rune::TextEdit::default(), "Message the chat", &t).key("chat.composer"),
+                &t,
+            ),
+            chat_footer(
+                Some(words(
+                    "claude-opus-5-5 · high".to_owned(),
+                    Type::Small,
+                    t.text_secondary,
+                )),
+                vec![
+                    button("Continue", "chat.continue", Look::Plain),
+                    button("Send", "chat.send", Look::Primary),
+                ],
+            ),
+        ],
+        &t,
+    );
     col()
         .key("chat.stage")
         .fill(t.bg_tile)
         .child(rows)
-        .child(strip.w(s.width.points()))
+        .child(strip.w(width))
+        .child(asked.w(width))
+        .child(writing.w(width))
 }

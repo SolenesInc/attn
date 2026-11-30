@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -170,7 +171,7 @@ type ServerAuthor struct {
 }
 
 func parseAuthor(method string, raw json.RawMessage) (ServerAuthor, string) {
-	if method != "conversation/submit" && method != "conversation/interrupt" && method != "conversation/compact" && method != "conversation/fork" {
+	if !slices.Contains([]string{"conversation/submit", "conversation/interrupt", "conversation/compact", "conversation/fork", "conversation/continue", "conversation/select_model", "approval/resolve"}, method) {
 		return ServerAuthor{}, ""
 	}
 	var author ServerAuthor
@@ -253,6 +254,9 @@ type ServerConversation struct {
 	Lineage       *ServerLineage    `json:"lineage,omitempty"`
 	Ended         map[string]any    `json:"ended,omitempty"`
 	Status        string            `json:"status"`
+	Answers       []ServerAnswer    `json:"answers,omitempty"`
+	Continued     int               `json:"continued,omitempty"`
+	asking        []string
 	requests      map[string]int
 	submitted     int
 	losesSubmit   bool
@@ -261,6 +265,13 @@ type ServerConversation struct {
 	compactions   int
 	compactedMid  int
 	compactsWith  *ServerCompaction
+}
+
+// ServerAnswer is a person's answer that approval/resolve accepted.
+type ServerAnswer struct {
+	Approval string `json:"approval"`
+	Allow    bool   `json:"allow"`
+	Author   string `json:"author"`
 }
 
 type serverWithdrawn struct {
@@ -503,6 +514,13 @@ func (s *appServer) handle(c *appServerConn, id uint64, method string, raw json.
 		After        map[string]int64 `json:"after"`
 		Steer        *bool            `json:"steer"`
 		Refresh      bool             `json:"refresh"`
+		Approval     string           `json:"approval"`
+		Allow        bool             `json:"allow"`
+		Selection    struct {
+			Provider string `json:"provider"`
+			Model    string `json:"model"`
+			Effort   string `json:"effort"`
+		} `json:"selection"`
 	}
 	_ = json.Unmarshal(raw, &p)
 	if p.Steer != nil && !s.flavor.steers {
@@ -625,7 +643,7 @@ func (s *appServer) handle(c *appServerConn, id uint64, method string, raw json.
 			submission = conv.submitted
 			conv.requests[p.RequestID] = submission
 			s.appendLocked(p.Conversation, serverEntry{Kind: "sigma.user", Data: map[string]any{"author": author, "requestId": p.RequestID}, Model: []json.RawMessage{message("user", map[string]any{"content": p.Text})}})
-			if !steer && conv.Status != "idle" {
+			if conv.Status != "idle" {
 				conv.waiting = append(conv.waiting, serverWithdrawn{Submission: submission, RequestID: p.RequestID, Author: author, Text: p.Text})
 			}
 		}
@@ -665,6 +683,33 @@ func (s *appServer) handle(c *appServerConn, id uint64, method string, raw json.
 		s.mu.Unlock()
 		s.interruptsOf(p.Conversation) <- struct{}{}
 		return map[string]any{"withdrawn": withdrawn}, ""
+	case "approval/resolve", "conversation/continue", "conversation/select_model":
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		conv := s.convs[p.Conversation]
+		if conv == nil {
+			return nil, "NoSuchConversation"
+		}
+		switch method {
+		case "approval/resolve":
+			return s.resolveLocked(conv, p.Approval, p.Allow, author.Name)
+		case "conversation/continue":
+			if conv.Status != "idle" {
+				return nil, "ConversationBusy"
+			}
+			if conv.Ended == nil || conv.Ended["outcome"] == "answered" {
+				return nil, "NothingToContinue"
+			}
+			conv.Continued++
+			conv.submitted++
+			s.statusLocked(conv, "working", nil)
+			return map[string]any{"submission": conv.submitted}, ""
+		}
+		if s.providerLocked(p.Selection.Provider) == nil {
+			return nil, "UnknownProvider"
+		}
+		conv.Provider, conv.Model, conv.Effort = p.Selection.Provider, p.Selection.Model, p.Selection.Effort
+		return nil, ""
 	case "conversation/compact":
 		if !s.flavor.compacts {
 			return nil, "UnknownMethod"
@@ -741,6 +786,33 @@ func (s *appServer) handle(c *appServerConn, id uint64, method string, raw json.
 		return nil, ""
 	}
 	return nil, "UnknownMethod"
+}
+
+// resolveLocked counts the first answer to a call that waits; a later one, or one to a call no longer waiting, is not
+// accepted.
+func (s *appServer) resolveLocked(conv *ServerConversation, approval string, allow bool, author string) (any, string) {
+	waiting := slices.Index(conv.asking, approval)
+	if waiting < 0 {
+		if slices.ContainsFunc(conv.Answers, func(a ServerAnswer) bool { return a.Approval == approval }) {
+			return map[string]any{"accepted": false}, ""
+		}
+		return nil, "NoSuchApproval"
+	}
+	conv.asking = slices.Delete(conv.asking, waiting, waiting+1)
+	conv.Answers = append(conv.Answers, ServerAnswer{Approval: approval, Allow: allow, Author: author})
+	if len(conv.asking) == 0 {
+		s.statusLocked(conv, "working", nil)
+	}
+	return map[string]any{"accepted": true}, ""
+}
+
+func (s *appServer) providerLocked(id string) *ServerProvider {
+	for i := range s.providers {
+		if s.providers[i].ID == id {
+			return &s.providers[i]
+		}
+	}
+	return nil
 }
 
 func completionOf(ended map[string]any) int64 {
@@ -891,8 +963,14 @@ func (s *appServer) handleKit(_ *rpcPeer, method string, raw json.RawMessage) (a
 			conv.compactsWith = &ServerCompaction{Outcome: p.Outcome, Message: p.Text}
 		case methodServerStarted:
 			return conv, nil
+		case methodAskApproval:
+			s.nextCall++
+			approval := fmt.Sprintf("approval-%d", s.nextCall)
+			conv.asking = append(conv.asking, approval)
+			s.statusLocked(conv, "waiting", nil)
+			return approval, nil
 		default:
-			s.statusLocked(conv, map[string]string{methodAskApproval: "waiting", methodWork: "working"}[method], nil)
+			s.statusLocked(conv, "working", nil)
 		}
 		return struct{}{}, nil
 	case methodMCPRegistered:
@@ -1045,9 +1123,12 @@ func (s *AppServer) Fail(conversation, message string) {
 	s.call(methodFailRun, serverThreadParams{ThreadID: conversation, Text: message}, nil)
 }
 
-func (s *AppServer) AskApproval(conversation string) {
+// AskApproval makes a call of the conversation wait for a person, and returns the key approval/resolve answers it by.
+func (s *AppServer) AskApproval(conversation string) string {
 	s.t.Helper()
-	s.call(methodAskApproval, serverThreadParams{ThreadID: conversation}, nil)
+	var approval string
+	s.call(methodAskApproval, serverThreadParams{ThreadID: conversation}, &approval)
+	return approval
 }
 
 func (s *AppServer) Work(conversation string) {

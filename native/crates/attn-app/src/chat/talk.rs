@@ -1,0 +1,598 @@
+//! What the person says to a chat from its tile: words from the composer, which the tile sends
+//! again under their request until the daemon answers them; an answer to a call the chat asks
+//! about; stop and continue; and the model and effort the chat asks next.
+
+use std::collections::HashSet;
+
+use attn_client::{Chat, RowKind};
+use attn_protocol::{
+    ChatApproveMessage, ChatContinueMessage, ChatModelMessage, ChatResultMessage, ChatSendMessage,
+    ChatStopMessage,
+};
+use attn_ui::Tokens;
+use attn_ui::system::{Button, Look, Size, Type, keys_hint, words};
+use rune::{El, Key, KeyEvent, TextEdit, Tx};
+use serde_json::Value;
+
+use crate::State;
+use crate::requests::{Answer, Refused};
+use crate::settings::{Route, RouteHarness, RouteTarget, Rules};
+
+#[derive(Default)]
+pub(super) struct Talk {
+    pub(super) draft: TextEdit,
+    /// What left for the chat with no answer yet, oldest first.
+    unanswered: Vec<Said>,
+    /// The calls answered, until the chat stops asking about them.
+    answered: HashSet<String>,
+    /// The call the tile last asked about, so a new one takes the keyboard once.
+    asked: Option<String>,
+    /// Typing started a message and the composer has yet to take the keyboard, so what is typed
+    /// meanwhile goes to it.
+    pub(super) writing: bool,
+}
+
+struct Said {
+    request: String,
+    what: What,
+    /// Whether it is on its way: words not on their way go again once the app connects.
+    sent: bool,
+}
+
+#[derive(Clone)]
+enum What {
+    Words(String),
+    Answer { approval: String, allow: bool },
+}
+
+/// A call the chat waits on the person to allow.
+pub(super) struct Asking {
+    pub(super) approval: String,
+    name: String,
+    subject: Option<String>,
+}
+
+pub(super) fn composer_key(pane: &str) -> String {
+    format!("tile.{pane}.chat.composer")
+}
+
+pub(super) fn ask_key(pane: &str) -> String {
+    format!("tile.{pane}.chat.ask")
+}
+
+fn status(chat: &Chat) -> Option<&str> {
+    chat.state()?.get("status")?.as_str()
+}
+
+pub(super) fn working(chat: &Chat) -> bool {
+    status(chat) == Some("working")
+}
+
+/// Whether the chat's last run ended with no answer, so it can run again from there.
+fn ended_unanswered(chat: &Chat) -> bool {
+    status(chat) == Some("idle")
+        && chat
+            .rows()
+            .next_back()
+            .is_some_and(|row| row.kind() == Some(RowKind::End))
+}
+
+/// The first call the chat waits on that the person has not answered.
+pub(super) fn asking(chat: &Chat, talk: &Talk) -> Option<Asking> {
+    let approvals = chat.state()?.get("approvals")?.as_array()?;
+    approvals.iter().find_map(|a| {
+        let approval = a.get("approval")?.as_str()?;
+        (!talk.answered.contains(approval)).then(|| Asking {
+            approval: approval.to_owned(),
+            name: a
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or("a tool")
+                .to_owned(),
+            subject: a.get("subject").and_then(Value::as_str).map(str::to_owned),
+        })
+    })
+}
+
+fn talk_of<'a>(state: &'a mut State, session: &str) -> &'a mut Talk {
+    state
+        .window
+        .desk
+        .chats
+        .talks
+        .entry(session.to_owned())
+        .or_default()
+}
+
+fn changed(state: &mut State) {
+    state.window.desk.chats.revision += 1;
+}
+
+/// Sends what the composer holds to the chat of `session`: the chat takes it as its next
+/// message, or into the run that works.
+pub(super) fn send(state: &mut State, session: &str, tx: &mut Tx) {
+    let request = state.next_request_id();
+    let talk = talk_of(state, session);
+    let text = talk.draft.text.trim().to_owned();
+    if text.is_empty() {
+        return;
+    }
+    talk.draft.clear();
+    talk.unanswered.push(Said {
+        request: request.clone(),
+        what: What::Words(text),
+        sent: false,
+    });
+    changed(state);
+    deliver(state, session, &request, tx);
+}
+
+/// Answers the call `approval` of the chat of `session`; the chat counts the first answer.
+pub(super) fn answer(state: &mut State, session: &str, approval: &str, allow: bool, tx: &mut Tx) {
+    let request = state.next_request_id();
+    let talk = talk_of(state, session);
+    if !talk.answered.insert(approval.to_owned()) {
+        return;
+    }
+    talk.unanswered.push(Said {
+        request: request.clone(),
+        what: What::Answer {
+            approval: approval.to_owned(),
+            allow,
+        },
+        sent: false,
+    });
+    changed(state);
+    deliver(state, session, &request, tx);
+}
+
+fn deliver(state: &mut State, session: &str, request: &str, tx: &mut Tx) {
+    let Some(what) = talk_of(state, session)
+        .unanswered
+        .iter()
+        .find(|said| said.request == request)
+        .map(|said| said.what.clone())
+    else {
+        return;
+    };
+    let then = {
+        let (session, request) = (session.to_owned(), request.to_owned());
+        move |state: &mut State, answer: Answer, tx: &mut Tx| {
+            answered(state, &session, &request, answer, tx)
+        }
+    };
+    let sent = match what {
+        What::Words(text) => {
+            let message = ChatSendMessage {
+                request_id: request.to_owned(),
+                session_id: session.to_owned(),
+                text,
+                ..ChatSendMessage::new()
+            };
+            state.ask_as(request.to_owned(), &message, then, tx)
+        }
+        What::Answer { approval, allow } => {
+            let message = ChatApproveMessage {
+                request_id: request.to_owned(),
+                session_id: session.to_owned(),
+                approval,
+                allow,
+                ..ChatApproveMessage::new()
+            };
+            state.ask_as(request.to_owned(), &message, then, tx)
+        }
+    };
+    if let Some(said) = talk_of(state, session)
+        .unanswered
+        .iter_mut()
+        .find(|said| said.request == request)
+    {
+        said.sent = sent;
+    }
+}
+
+fn answered(state: &mut State, session: &str, request: &str, answer: Answer, tx: &mut Tx) {
+    let talk = talk_of(state, session);
+    let Some(at) = talk
+        .unanswered
+        .iter()
+        .position(|said| said.request == request)
+    else {
+        return;
+    };
+    let reply = match answer {
+        Answer::NotSent | Answer::Dropped => {
+            talk.unanswered[at].sent = false;
+            return;
+        }
+        Answer::Reply(reply) => reply,
+    };
+    let said = talk.unanswered.remove(at);
+    let refused = match reply.parse::<ChatResultMessage>() {
+        Some(result) if result.success => None,
+        Some(result) => Some(result.error.unwrap_or_else(|| "the chat refused it".into())),
+        None => Some(format!("{} failed", reply.event)),
+    };
+    let Some(why) = refused else {
+        return changed(state);
+    };
+    let notice = match said.what {
+        What::Words(text) => {
+            if talk.draft.text.trim().is_empty() {
+                talk.draft.replace_text(text);
+            }
+            format!("Could not send to the chat: {why}")
+        }
+        What::Answer { approval, .. } => {
+            talk.answered.remove(&approval);
+            format!("Could not answer the chat: {why}")
+        }
+    };
+    changed(state);
+    state.window.notify(notice, tx);
+}
+
+pub(super) fn stop(state: &mut State, session: &str, tx: &mut Tx) {
+    let session_of_stop = session.to_owned();
+    let session = session.to_owned();
+    state.act(
+        |request_id| ChatStopMessage {
+            request_id,
+            session_id: session,
+            ..ChatStopMessage::new()
+        },
+        Refused::Prefixed("Could not stop the chat"),
+        move |state, reply, _| give_back(state, &session_of_stop, reply),
+        tx,
+    );
+}
+
+/// Puts the person's words that waited for a stopped run back in the composer, ahead of what it
+/// holds, as Sigma's own composer does.
+fn give_back(state: &mut State, session: &str, reply: attn_client::Reply) {
+    let withdrawn = reply
+        .parse::<ChatResultMessage>()
+        .and_then(|result| result.withdrawn)
+        .unwrap_or_default();
+    if withdrawn.is_empty() {
+        return;
+    }
+    let draft = &mut talk_of(state, session).draft;
+    let typed = draft.text.trim().to_owned();
+    let words = withdrawn
+        .into_iter()
+        .chain((!typed.is_empty()).then_some(typed));
+    draft.replace_text(words.collect::<Vec<_>>().join("\n\n"));
+    changed(state);
+}
+
+fn continue_run(state: &mut State, session: &str, tx: &mut Tx) {
+    let session = session.to_owned();
+    state.act(
+        |request_id| ChatContinueMessage {
+            request_id,
+            session_id: session,
+            ..ChatContinueMessage::new()
+        },
+        Refused::Prefixed("Could not continue the chat"),
+        |_, _, _| {},
+        tx,
+    );
+}
+
+/// Sends again, under their own requests, the words and answers that left while the app could
+/// not reach the daemon or whose answer a lost connection took; keeps a newly asked call's
+/// answer in front of the keyboard of the chat `held` names.
+pub(super) fn follow(state: &mut State, held: Option<(&str, &str)>, tx: &mut Tx) {
+    let connected = state.facts.connection == attn_client::Connection::Connected;
+    let sessions: Vec<String> = state.window.desk.chats.talks.keys().cloned().collect();
+    for session in sessions {
+        let asking = state
+            .facts
+            .chats
+            .get(&session)
+            .zip(state.window.desk.chats.talks.get(&session))
+            .and_then(|(chat, talk)| asking(chat, talk))
+            .map(|asking| asking.approval);
+        let still_asked: HashSet<String> = state
+            .facts
+            .chats
+            .get(&session)
+            .and_then(|chat| chat.state()?.get("approvals")?.as_array().cloned())
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|a| a.get("approval")?.as_str().map(str::to_owned))
+            .collect();
+        let talk = talk_of(state, &session);
+        talk.answered
+            .retain(|approval| still_asked.contains(approval));
+        if talk.asked != asking {
+            talk.asked = asking.clone();
+            if let Some((held, pane)) = held
+                && held == session
+            {
+                let answered_here = tx.focused() == Some(ask_key(pane).as_str());
+                let composing = talk.writing || tx.focused() == Some(composer_key(pane).as_str());
+                match asking {
+                    Some(_) if composing => {}
+                    Some(_) => tx.focus(ask_key(pane), true),
+                    None if answered_here => tx.focus(composer_key(pane), true),
+                    None => {}
+                }
+            }
+        }
+        if !connected {
+            continue;
+        }
+        let waiting: Vec<String> = talk
+            .unanswered
+            .iter()
+            .filter(|said| !said.sent)
+            .map(|said| said.request.clone())
+            .collect();
+        for request in waiting {
+            deliver(state, &session, &request, tx);
+        }
+    }
+}
+
+/// What the person writes and answers with, under a chat's rows: the call it asks about, while
+/// it asks, else the composer and what it can do now.
+pub(super) fn dock(pane: &str, session: &str, chat: &Chat, talk: &Talk, t: &Tokens) -> El {
+    let asked = asking(chat, talk).map(|asking| ask(pane, session, &asking, t));
+    let parts = asked
+        .into_iter()
+        .chain([
+            attn_ui::blocks::chat_composer(field(pane, session, talk, t), t),
+            footer(pane, session, chat, t),
+        ])
+        .collect();
+    attn_ui::blocks::chat_dock(format!("tile.{pane}.chat.dock"), parts, t)
+}
+
+fn ask(pane: &str, session: &str, asking: &Asking, t: &Tokens) -> El {
+    let question = match &asking.subject {
+        Some(subject) => format!("Allow {} on {subject}?", asking.name),
+        None => format!("Allow {}?", asking.name),
+    };
+    let answer_with = |allow: bool| {
+        let (session, approval) = (session.to_owned(), asking.approval.clone());
+        move |state: &mut State, tx: &mut Tx| answer(state, &session, &approval, allow, tx)
+    };
+    let allow = El::from(
+        Button::new("Allow")
+            .look(Look::Primary)
+            .size(Size::Compact)
+            .on_press_tx(answer_with(true))
+            .build(t),
+    )
+    .key(format!("{}.allow", ask_key(pane)))
+    .description("Return");
+    let deny = El::from(
+        Button::new("Deny")
+            .size(Size::Compact)
+            .on_press_tx(answer_with(false))
+            .build(t),
+    )
+    .key(format!("{}.deny", ask_key(pane)))
+    .description("Escape");
+    let keys = {
+        let (session, approval) = (session.to_owned(), asking.approval.clone());
+        move |state: &mut State, ev: &KeyEvent, tx: &mut Tx| {
+            if ev.mods.cmd || ev.mods.ctrl || ev.mods.alt || ev.mods.shift {
+                return false;
+            }
+            let allow = match ev.key {
+                Key::Enter => true,
+                Key::Escape => false,
+                _ => return false,
+            };
+            answer(state, &session, &approval, allow, tx);
+            true
+        }
+    };
+    attn_ui::blocks::chat_ask(
+        words(question.clone(), Type::Body, t.text_primary).wrap(),
+        vec![allow, deny, keys_hint(["↩", "esc"], "allow · deny", t)],
+        t,
+    )
+    .key(ask_key(pane))
+    .role("alertdialog")
+    .label(question)
+    .focusable(true)
+    .on_key(keys)
+}
+
+fn field(pane: &str, session: &str, talk: &Talk, t: &Tokens) -> El {
+    let (edited, keyed, left) = (session.to_owned(), session.to_owned(), session.to_owned());
+    let pane = pane.to_owned();
+    attn_ui::blocks::chat_field(&talk.draft, "Message the chat", t)
+        .key(composer_key(&pane))
+        .label("Message")
+        .return_breaks_line()
+        .on_edit(move |state: &mut State| &mut talk_of(state, &edited).draft)
+        .on_input_change(|state: &mut State, _: &mut Tx| changed(state))
+        .on_blur(move |state: &mut State, _: &mut Tx| talk_of(state, &left).draft.focused = false)
+        .on_input_key(move |state: &mut State, ev: &KeyEvent, tx: &mut Tx| {
+            composer_keys(state, (&pane, &keyed), ev, tx)
+        })
+}
+
+const CONTINUE_CHORD: &str = "mod+enter";
+const MODEL_CHORD: &str = "mod+shift+m";
+
+fn chord(spec: &str) -> rune::Chord {
+    rune::Chord::parse(spec).expect("a chat chord parses")
+}
+
+fn chord_label(spec: &str) -> String {
+    chord(spec).label_on(rune::Platform::current())
+}
+
+/// The chat's chords, from its composer or while it holds the keyboard: the continue chord runs
+/// again a run that ended without an answer, and the model chord opens the model and effort
+/// picker.
+pub(super) fn chords(state: &mut State, session: &str, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    let Some(chat) = state.facts.chats.get(session) else {
+        return false;
+    };
+    if chord(MODEL_CHORD).matches(ev) && super::state_line::model_words(chat).is_some() {
+        crate::settings::open_route_picker(state, model_target(session), tx);
+        return true;
+    }
+    if chord(CONTINUE_CHORD).matches(ev) && ended_unanswered(chat) {
+        continue_run(state, session, tx);
+        return true;
+    }
+    false
+}
+
+/// The composer's keys: Return sends, Shift+Return breaks the line, Escape stops the run that
+/// works or else lets go of the composer, and the chat's chords.
+fn composer_keys(
+    state: &mut State,
+    (pane, session): (&str, &str),
+    ev: &KeyEvent,
+    tx: &mut Tx,
+) -> bool {
+    talk_of(state, session).writing = false;
+    if chords(state, session, ev, tx) {
+        return true;
+    }
+    if ev.mods.cmd || ev.mods.ctrl || ev.mods.alt || ev.mods.shift {
+        return false;
+    }
+    match ev.key {
+        Key::Enter => send(state, session, tx),
+        Key::Escape => {
+            let chat = state.facts.chats.get(session);
+            let waits = chat
+                .zip(state.window.desk.chats.talks.get(session))
+                .is_some_and(|(chat, talk)| asking(chat, talk).is_some());
+            match chat {
+                Some(chat) if working(chat) => stop(state, session, tx),
+                _ if waits => tx.focus(ask_key(pane), true),
+                _ => tx.blur(),
+            }
+        }
+        _ => return false,
+    }
+    true
+}
+
+fn footer(pane: &str, session: &str, chat: &Chat, t: &Tokens) -> El {
+    let target = model_target(session);
+    let model = super::state_line::model_words(chat).map(|said| {
+        let session = session.to_owned();
+        El::from(
+            Button::new(said)
+                .look(Look::Quiet)
+                .size(Size::Compact)
+                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    crate::settings::open_route_picker(state, model_target(&session), tx)
+                })
+                .build(t),
+        )
+        .key(target.chip_key())
+        .label("Model and effort")
+        .description(chord_label(MODEL_CHORD))
+    });
+    let act = |label: &'static str,
+               key: &str,
+               hint: String,
+               look: Look,
+               run: fn(&mut State, &str, &mut Tx)| {
+        let session = session.to_owned();
+        El::from(
+            Button::new(label)
+                .look(look)
+                .size(Size::Compact)
+                .on_press_tx(move |state: &mut State, tx: &mut Tx| run(state, &session, tx))
+                .build(t),
+        )
+        .key(format!("tile.{pane}.chat.{key}"))
+        .description(hint)
+    };
+    let mut acts = Vec::new();
+    if working(chat) {
+        acts.push(act("Stop", "stop", "Escape".to_owned(), Look::Plain, stop));
+    } else {
+        if ended_unanswered(chat) {
+            acts.push(act(
+                "Continue",
+                "continue",
+                chord_label(CONTINUE_CHORD),
+                Look::Plain,
+                continue_run,
+            ));
+        }
+        acts.push(act(
+            "Send",
+            "send",
+            "Return".to_owned(),
+            Look::Primary,
+            send,
+        ));
+    }
+    attn_ui::blocks::chat_footer(model, acts)
+}
+
+/// The model and effort chip of the chat of `session`: what it asks now, and the picker that
+/// switches it for its next step.
+fn model_target(session: &str) -> RouteTarget {
+    RouteTarget {
+        id: format!("chat.{session}"),
+        read: |state, id| {
+            let session = id.strip_prefix("chat.")?;
+            let agent = state
+                .facts
+                .sessions
+                .iter()
+                .find(|s| s.id == session)?
+                .agent
+                .clone();
+            let model = state.facts.chats.get(session)?.state()?.get("model")?;
+            let named = match (
+                model.get("provider").and_then(Value::as_str),
+                model.get("model").and_then(Value::as_str),
+            ) {
+                (Some(provider), Some(model)) => format!("{provider}/{model}"),
+                (Some(provider), None) => format!("{provider}/"),
+                _ => String::new(),
+            };
+            let effort = model.get("effort").and_then(Value::as_str).unwrap_or("");
+            let rules = Rules {
+                harnesses: crate::harness::catalog::offered(&state.facts.harnesses)
+                    .filter(|h| h.id == agent)
+                    .map(RouteHarness::from)
+                    .collect(),
+                fixed_harness: true,
+                ..Rules::default()
+            };
+            Some((Route::new(&agent, &named, effort), rules))
+        },
+        write: |state, id, route, tx| {
+            let Some(session) = id.strip_prefix("chat.").map(str::to_owned) else {
+                return;
+            };
+            state.act(
+                |request_id| ChatModelMessage {
+                    request_id,
+                    session_id: session,
+                    model: route.model,
+                    effort: Some(route.effort).filter(|effort| !effort.is_empty()),
+                    ..ChatModelMessage::new()
+                },
+                Refused::Prefixed("Could not switch the model"),
+                |_, _, _| {},
+                tx,
+            );
+        },
+    }
+}
+
+/// The models of the chip of each chat shown, so they are known when its picker opens.
+pub(super) fn discover(state: &mut State, sessions: &[String], tx: &mut Tx) {
+    let targets: Vec<RouteTarget> = sessions.iter().map(|s| model_target(s)).collect();
+    crate::settings::discover_routes(state, &targets, tx);
+}

@@ -38,6 +38,7 @@ func (d *Daemon) machineParts() map[string]machinePart {
 	runs(parts, false, d.tileDocumentChanged)
 	runs(parts, true, d.readTileDocument)
 	runs(parts, true, d.readChatRows)
+	d.registerChatParts(parts)
 	runs(parts, false, d.writeViewResponses)
 	runs(parts, true, d.readViewFolder)
 	runs(parts, false, d.writeViewFolder)

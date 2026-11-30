@@ -27,8 +27,8 @@ refuses its registration, because Attn has the harness of that name.
   its tile is a chat tile. Attn starts a new session's conversation on the
   server, named after the session, in the session's folder, with the initial
   prompt, model, effort and YOLO setting that you chose at launch. The
-  [chat tile](#the-chat-tile) shows the conversation; write to it with
-  annotations and messages. A session that Attn ran in a terminal before Sigma sessions became chats opens
+  [chat tile](#the-chat-tile) shows the conversation; write to it there, or
+  with annotations and messages. A session that Attn ran in a terminal before Sigma sessions became chats opens
   as a chat on the same conversation. When you write a model as
   `provider/model`, such as `openai/gpt-5.5`, you also pick the provider. With
   YOLO, the conversation starts with approvals `auto`: every call runs without
@@ -87,9 +87,26 @@ Click the tile, then read it with the keyboard:
 | Enter or Space | Open the row: a folded run's calls, or a call's change and output |
 | Home End | Go to the first row or the newest |
 | Page Up, Page Down | Page through the conversation |
-| Escape | Let go of the row |
+| Escape | Let go of the row, or of the composer |
 
 With vim keys on, `j`, `k`, `gg`, `G`, Ctrl-d and Ctrl-u work too.
+
+Under the rows, the composer takes what you type once the tile holds the
+keyboard (`i` with vim keys). Return sends it and Shift+Return breaks the line.
+Words sent while the chat works reach the run at its next step. While a run
+works, Escape stops it: what it said stays, and your words that still waited
+for the run come back to the composer, ahead of what it holds. After a run that
+ended without an answer, Ctrl+Return (⌘↩ on a Mac) runs the chat again.
+
+When the chat asks about a call, a card shows above the composer and takes the
+keyboard, unless you are writing in the composer: then Return still sends your
+words, and Escape moves to the card. On the card, Return allows the call and
+Escape denies it.
+
+Ctrl+Shift+M (⌘⇧M), or the model chip under the composer, opens the model
+picker for the chat. Type to filter, move with the arrows, and press Space to
+pick a model, then an effort. Your pick starts your next chats on that provider
+on the same model and effort.
 
 A tile shows the newest rows at once and reads older ones while you read; your
 place holds as they arrive above it. When Attn loses its daemon or the

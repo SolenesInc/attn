@@ -50,8 +50,12 @@ var Placements = map[string][]Placement{
 	"background_task_started":        {Placement{LocatorHere, ""}},
 	"browse_directory":               {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 	"caller_session":                 {Placement{LocatorHere, ""}},
+	"chat_approve":                   {Placement{LocatorSession, "session_id"}},
+	"chat_continue":                  {Placement{LocatorSession, "session_id"}},
+	"chat_model":                     {Placement{LocatorSession, "session_id"}},
 	"chat_rows":                      {Placement{LocatorSession, "session_id"}},
 	"chat_start":                     {Placement{LocatorMachine, "host"}},
+	"chat_stop":                      {Placement{LocatorSession, "session_id"}},
 	"chat_watch":                     {Placement{LocatorSession, "session_id"}},
 	"checkout_inspect":               {Placement{LocatorMachine, "host"}},
 	"claude_mod_reach":               {Placement{LocatorSession, "session_id"}},
@@ -524,6 +528,42 @@ func (m CallerSessionMessage) Locate() string {
 	return ""
 }
 
+func (ChatApproveMessage) CommandName() string {
+	return "chat_approve"
+}
+
+func (m ChatApproveMessage) Placement() Placement {
+	return Placement{LocatorSession, "session_id"}
+}
+
+func (m ChatApproveMessage) Locate() string {
+	return string(m.SessionID)
+}
+
+func (ChatContinueMessage) CommandName() string {
+	return "chat_continue"
+}
+
+func (m ChatContinueMessage) Placement() Placement {
+	return Placement{LocatorSession, "session_id"}
+}
+
+func (m ChatContinueMessage) Locate() string {
+	return string(m.SessionID)
+}
+
+func (ChatModelMessage) CommandName() string {
+	return "chat_model"
+}
+
+func (m ChatModelMessage) Placement() Placement {
+	return Placement{LocatorSession, "session_id"}
+}
+
+func (m ChatModelMessage) Locate() string {
+	return string(m.SessionID)
+}
+
 func (ChatRowsMessage) CommandName() string {
 	return "chat_rows"
 }
@@ -546,6 +586,18 @@ func (m ChatStartMessage) Placement() Placement {
 
 func (m ChatStartMessage) Locate() string {
 	return string(m.Host)
+}
+
+func (ChatStopMessage) CommandName() string {
+	return "chat_stop"
+}
+
+func (m ChatStopMessage) Placement() Placement {
+	return Placement{LocatorSession, "session_id"}
+}
+
+func (m ChatStopMessage) Locate() string {
+	return string(m.SessionID)
 }
 
 func (ChatWatchMessage) CommandName() string {

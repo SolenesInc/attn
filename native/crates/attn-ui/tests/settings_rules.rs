@@ -1313,6 +1313,7 @@ const TEXT_INPUTS: &[(&str, bool)] = &[
     ("blocks::chat::work_line(note)", false),
     ("blocks::chat::chat_state(said)", false),
     ("blocks::chat::chat_state(aside)", false),
+    ("blocks::chat::chat_field(placeholder)", false),
     ("system::group_head::GroupHead::action_keys(keys)", false),
     ("system::chip::pill_button(label)", false),
     ("system::chip::pill_surface(label)", false),

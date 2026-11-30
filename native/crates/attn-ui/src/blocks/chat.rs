@@ -283,3 +283,61 @@ pub fn chat_state(
         .children(aside);
     door::gap(door::inset(strip, Space::S12, Space::S6), Space::S12)
 }
+
+/// Where the person writes to a chat and answers it, under its rows, in the rows' reading width.
+pub fn chat_dock(key: impl Into<String>, parts: Vec<El>, t: &Tokens) -> El {
+    let lane = door::gap(col().w_full().max_w(CHAT_MEASURE), Space::S8).children(parts);
+    door::inset(
+        col()
+            .key(key.into())
+            .w_full()
+            .items_center()
+            .fill(t.bg_tile)
+            .child(lane),
+        Space::S16,
+        Space::S12,
+    )
+}
+
+/// The words a person writes to a chat, set as its rows are, `placeholder` until it holds any.
+pub fn chat_field(edit: &rune::TextEdit, placeholder: impl Into<String>, t: &Tokens) -> El {
+    crate::system::text_input(edit, Type::Body)
+        .w_full()
+        .color(t.text_primary)
+        .placeholder(placeholder.into(), t.text_muted)
+        .caret(t.text_primary, crate::kit(t).selection())
+}
+
+/// The field a person writes to a chat in, framed on the tile.
+pub fn chat_composer(field: El, t: &Tokens) -> El {
+    door::corner(
+        door::inset(
+            col()
+                .w_full()
+                .fill(t.bg_input)
+                .border(1.0, t.border_subtle)
+                .child(field),
+            Space::S12,
+            Space::S8,
+        ),
+        Radius::Panel,
+    )
+}
+
+/// A call the chat asks the person to allow, in the composer's place: the question, then its
+/// answers.
+pub fn chat_ask(question: El, answers: Vec<El>, t: &Tokens) -> El {
+    let answers = door::gap(row().items_center(), Space::S8).children(answers);
+    let card = door::gap(col().w_full().fill(t.bg_elevated), Space::S8)
+        .child(question)
+        .child(answers);
+    door::corner(door::inset(card, Space::S12, Space::S8), Radius::Panel)
+}
+
+/// The line under a chat's composer: the chip of what it runs on, then what it can do now.
+pub fn chat_footer(model: Option<El>, acts: Vec<El>) -> El {
+    door::gap(row().w_full().items_center().min_w(0.0), Space::S8)
+        .children(model)
+        .child(el_fill())
+        .children(acts)
+}

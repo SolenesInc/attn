@@ -96,6 +96,11 @@ pub(super) fn build(pane: &str, chat: &Chat, facts: &Facts, now_ms: i64, t: &Tok
     attn_ui::blocks::chat_state(key("state"), said, aside, t)
 }
 
+/// What the chat runs on, as its strip and its model chip say it.
+pub(super) fn model_words(chat: &Chat) -> Option<String> {
+    model(chat.state()?)
+}
+
 fn model(state: &Value) -> Option<String> {
     let model = state.get("model")?;
     let provider = model.get("provider").and_then(Value::as_str)?;

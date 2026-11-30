@@ -15,6 +15,7 @@ use crate::State;
 
 mod rows;
 mod state_line;
+mod talk;
 
 pub(crate) use state_line::next_change;
 
@@ -22,6 +23,9 @@ pub(crate) use state_line::next_change;
 #[derive(Default)]
 pub(crate) struct Tiles {
     tiles: HashMap<String, Tile>,
+    /// What the user writes to each chat and what left for it unanswered, by session, kept
+    /// while the session lasts so leaving its desktop loses none of it.
+    talks: HashMap<String, talk::Talk>,
     /// Counts each change to what the tiles show.
     revision: u64,
 }
@@ -166,7 +170,7 @@ const TYPICAL_LINE: f32 = 15.0;
 
 /// Opens the courier of each chat a pane on a shown desktop holds, closes those no pane shows
 /// any more, and reads each shown chat's rows again when the chat changed.
-pub(crate) fn follow(state: &mut State) {
+pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     let shown: HashSet<String> = crate::desktop::terminal_panes(&state.facts, &state.window)
         .into_iter()
         .filter(|pane| {
@@ -187,6 +191,12 @@ pub(crate) fn follow(state: &mut State) {
         chats.revision += 1;
         state.daemon.close_chat(&session);
     }
+    if state.facts.connection == attn_client::Connection::Connected {
+        let sessions = &state.facts.sessions;
+        chats
+            .talks
+            .retain(|talking, _| sessions.iter().any(|s| s.id == *talking));
+    }
     for session in shown {
         let closed = state
             .facts
@@ -197,11 +207,20 @@ pub(crate) fn follow(state: &mut State) {
             state.daemon.open_chat(&session);
             chats.revision += 1;
         }
+        chats.talks.entry(session.clone()).or_default();
         let tile = chats.tiles.entry(session.clone()).or_default();
         if tile.follow(&session, state.facts.chats.get(&session)) {
             chats.revision += 1;
         }
     }
+    let held = held(state);
+    talk::follow(
+        state,
+        held.as_ref().map(|(s, p)| (s.as_str(), p.as_str())),
+        tx,
+    );
+    let shown: Vec<String> = state.window.desk.chats.tiles.keys().cloned().collect();
+    talk::discover(state, &shown, tx);
 }
 
 /// The scroll view tile `pane`'s chat reads in.
@@ -222,8 +241,11 @@ pub(crate) fn body(
     t: &Tokens,
 ) -> El {
     let chat = facts.chats.get(session);
-    let tile = tiles.tiles.get(session);
-    let (Some(chat), Some(tile)) = (chat.filter(|chat| chat.held()), tile) else {
+    let (Some(chat), Some(tile), Some(talk)) = (
+        chat.filter(|chat| chat.held()),
+        tiles.tiles.get(session),
+        tiles.talks.get(session),
+    ) else {
         let said = match chat.map(|chat| chat.live()) {
             Some(Live::Ended(why)) => format!("This chat can't be shown: {why}"),
             _ => "Opening the chat…".to_owned(),
@@ -285,6 +307,7 @@ pub(crate) fn body(
         .fill(t.bg_tile)
         .child(rows)
         .child(state_line::build(pane, chat, facts, now_ms, t))
+        .child(talk::dock(pane, session, chat, talk, t))
 }
 
 /// The chat whose tile holds the keyboard, on screen with nothing over it: its session and
@@ -312,13 +335,27 @@ enum Read {
     Page(i32),
     Open,
     Leave,
+    /// Words typed while no row field has the keyboard, which start a message.
+    Write(String),
     /// The first key of a vim sequence, waiting for its second.
     Pending,
 }
 
-fn read_of(state: &mut State, view: &str, ev: &KeyEvent, tx: &mut Tx) -> Option<Read> {
+fn read_of(
+    state: &mut State,
+    view: &str,
+    writing: bool,
+    ev: &KeyEvent,
+    tx: &mut Tx,
+) -> Option<Read> {
     if ev.mods.cmd || ev.mods.alt {
         return None;
+    }
+    if let Key::Text(typed) = &ev.key
+        && writing
+        && !ev.mods.ctrl
+    {
+        return Some(Read::Write(typed.clone()));
     }
     if !ev.mods.ctrl {
         let plain = match &ev.key {
@@ -337,7 +374,14 @@ fn read_of(state: &mut State, view: &str, ev: &KeyEvent, tx: &mut Tx) -> Option<
             return plain;
         }
     }
-    if !crate::vim::enabled(&state.facts.settings) {
+    let vim = crate::vim::enabled(&state.facts.settings);
+    if let Key::Text(typed) = &ev.key
+        && !ev.mods.ctrl
+        && (!vim || typed == "i")
+    {
+        return Some(Read::Write(if vim { String::new() } else { typed.clone() }));
+    }
+    if !vim {
         return None;
     }
     match crate::vim::step(&mut state.window.vim_prefix, view, ev, tx) {
@@ -357,7 +401,8 @@ fn read_of(state: &mut State, view: &str, ev: &KeyEvent, tx: &mut Tx) -> Option<
 
 /// A key the window heard while nothing has focus, which the chat holding the keyboard reads
 /// by: Up and Down move along its rows, Enter or Space opens the row, Home and End go to the
-/// first row and the newest, Page Up and Page Down page, and Escape lets go of the row.
+/// first row and the newest, Page Up and Page Down page, Escape lets go of the row, and the
+/// chat's chords act as from its composer.
 pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if tx.focused().is_some() {
         return false;
@@ -365,8 +410,18 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let Some((session, pane)) = held(state) else {
         return false;
     };
+    if talk::chords(state, &session, ev, tx) {
+        return true;
+    }
     let view = view_key(&pane);
-    let Some(read) = read_of(state, &view, ev, tx) else {
+    let writing = state
+        .window
+        .desk
+        .chats
+        .talks
+        .get(&session)
+        .is_some_and(|talk| talk.writing);
+    let Some(read) = read_of(state, &view, writing, ev, tx) else {
         return false;
     };
     let chats = &mut state.window.desk.chats;
@@ -378,7 +433,27 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let at = tile.selected.as_deref().and_then(|key| tile.at(key));
     let to = match read {
         Read::Pending => return true,
-        Read::Leave => return tile.selected.take().is_some(),
+        Read::Leave => {
+            if tile.selected.take().is_some() {
+                return true;
+            }
+            let working = state
+                .facts
+                .chats
+                .get(&session)
+                .is_some_and(|c| talk::working(c));
+            if working {
+                talk::stop(state, &session, tx);
+            }
+            return working;
+        }
+        Read::Write(typed) => {
+            let talk = chats.talks.entry(session.clone()).or_default();
+            talk.writing = true;
+            talk.draft.insert(&typed);
+            tx.focus(talk::composer_key(&pane), false);
+            return true;
+        }
         Read::Page(pages) => {
             tx.scroll_page(view, pages);
             return true;

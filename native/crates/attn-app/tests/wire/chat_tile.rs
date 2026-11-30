@@ -6,7 +6,7 @@ use attn_protocol::{
     Session, SessionLaunch, SessionStateChangedMessage,
 };
 use attn_testkit::tree::{pane, row as split};
-use attn_testkit::{Answer, Daemon, Target, World, message};
+use attn_testkit::{Answer, Daemon, Target, World, built_in_harnesses, key_event, message};
 use rune::{Key, KeyEvent, Mods};
 use serde_json::{Value, json};
 
@@ -22,6 +22,12 @@ fn press(world: &mut World, key: Key) {
             mods: Mods::default(),
         })
     });
+    world.settle();
+}
+
+fn press_chord(world: &mut World, spec: &str) {
+    let chord = rune::Chord::parse(spec).expect("a test chord parses");
+    world.gesture(|app| app.key(key_event(&chord)));
     world.settle();
 }
 
@@ -563,4 +569,313 @@ fn an_open_call_says_when_sigma_cut_its_change_or_output_and_which_part_it_kept(
         "a whole call shows its output"
     );
     assert!(!says(&world, "Only the"), "and says nothing is missing");
+}
+
+const COMPOSER: &str = "tile.c.chat.composer";
+const ASK: &str = "tile.c.chat.ask";
+
+fn talked() -> Value {
+    json!({"event": "chat_result", "success": true})
+}
+
+fn accepted() -> Value {
+    json!({"event": "chat_result", "success": true, "accepted": true})
+}
+
+fn change(world: &mut World, n: i64, ops: Value) {
+    emit(world, n, false, json!([{"_tag": "change", "ops": ops}]));
+}
+
+fn sent(world: &World, cmd: &str) -> Vec<Value> {
+    world
+        .daemon
+        .sent_of(cmd)
+        .into_iter()
+        .map(|mut request| {
+            if let Some(o) = request.as_object_mut() {
+                o.remove("request_id");
+            }
+            request
+        })
+        .collect()
+}
+
+fn composed(world: &World) -> String {
+    world
+        .screen()
+        .get(Target::key(COMPOSER))
+        .value
+        .unwrap_or_default()
+}
+
+fn focused(world: &World) -> Option<String> {
+    world.screen().focused().and_then(|node| node.key)
+}
+
+#[test]
+fn words_typed_in_a_chat_are_sent_to_it_and_sent_again_under_their_request_after_the_daemon_hangs_up()
+ {
+    let daemon = Daemon::scripted();
+    daemon.answer_in_turn("chat_send", [Answer::Hold, Answer::Reply(talked())]);
+    let mut world = opened(daemon);
+
+    world.gesture(|app| app.type_text("Fix the flaky test"));
+    world.settle();
+    assert_eq!(
+        focused(&world).as_deref(),
+        Some(COMPOSER),
+        "typing in a chat writes to it"
+    );
+    assert_eq!(composed(&world), "Fix the flaky test");
+    press(&mut world, Key::Enter);
+
+    assert_eq!(
+        sent(&world, "chat_send"),
+        [json!({"cmd": "chat_send", "session_id": SESSION, "text": "Fix the flaky test"})]
+    );
+    assert_eq!(composed(&world), "", "the words left the composer");
+
+    world.daemon.disconnect();
+    world.settle();
+    assert_eq!(
+        world.daemon.sent_of("chat_send").len(),
+        1,
+        "nothing goes while the app is away"
+    );
+    world.advance(Duration::from_millis(1000));
+    world.settle();
+    let sends = world.daemon.sent_of("chat_send");
+    assert_eq!(
+        sends.len(),
+        2,
+        "the words unanswered when the daemon hung up go again"
+    );
+    assert_eq!(sends[0]["request_id"], sends[1]["request_id"]);
+    assert_eq!(sends[1]["text"], "Fix the flaky test");
+
+    world.settle();
+    assert_eq!(
+        world.daemon.sent_of("chat_send").len(),
+        2,
+        "answered words go once"
+    );
+}
+
+#[test]
+fn escape_stops_the_run_giving_back_the_words_that_waited_and_the_continue_chord_runs_it_again() {
+    let daemon = Daemon::scripted();
+    daemon.on("chat_stop", |_| {
+        json!({"event": "chat_result", "success": true, "withdrawn": ["only the payment step"]})
+    });
+    daemon.on("chat_continue", |_| talked());
+    let mut world = opened(daemon);
+    change(
+        &mut world,
+        2,
+        json!([["s", ["state", "status"], "working"]]),
+    );
+    assert!(!says(&world, "Continue"));
+    world.gesture(|app| app.type_text("and the cart"));
+    world.settle();
+
+    press(&mut world, Key::Escape);
+    assert_eq!(
+        sent(&world, "chat_stop"),
+        [json!({"cmd": "chat_stop", "session_id": SESSION})]
+    );
+    assert_eq!(composed(&world), "only the payment step\n\nand the cart");
+
+    let ended = json!({"_tag": "end", "id": "e1", "entry": 5, "outcome": "interrupted"});
+    change(
+        &mut world,
+        3,
+        json!([
+            ["s", ["rows", 3], ended],
+            ["s", ["state", "status"], "idle"]
+        ]),
+    );
+    assert!(says(&world, "Stopped before it answered"));
+    assert!(says(&world, "Continue"));
+    press_chord(&mut world, "mod+enter");
+    assert_eq!(
+        sent(&world, "chat_continue"),
+        [json!({"cmd": "chat_continue", "session_id": SESSION})]
+    );
+}
+
+#[test]
+fn a_call_the_chat_asks_about_waits_for_the_words_being_written_then_return_allows_it_and_escape_denies_the_next()
+ {
+    let daemon = Daemon::scripted();
+    daemon.on("chat_approve", |_| accepted());
+    daemon.on("chat_send", |_| talked());
+    let mut world = opened(daemon);
+    world.gesture(|app| app.type_text("half a thought"));
+    world.settle();
+
+    let asks = |id: &str| {
+        json!([
+            ["s", ["state", "status"], "waiting"],
+            ["s", ["state", "approvals"], [{"approval": id, "call": id, "kind": "execute", "name": "bash", "subject": "cargo test", "at": 1}]]
+        ])
+    };
+    change(&mut world, 2, asks("ap1"));
+    assert!(
+        says(&world, "Allow bash on cargo test?"),
+        "{}",
+        world.screen()
+    );
+    assert_eq!(
+        focused(&world).as_deref(),
+        Some(COMPOSER),
+        "a call asked while the user writes leaves the keyboard in the composer"
+    );
+    press(&mut world, Key::Enter);
+    assert_eq!(
+        sent(&world, "chat_send"),
+        [json!({"cmd": "chat_send", "session_id": SESSION, "text": "half a thought"})]
+    );
+    assert!(
+        sent(&world, "chat_approve").is_empty(),
+        "Return meant for the words never answers the call"
+    );
+
+    press(&mut world, Key::Escape);
+    assert_eq!(focused(&world).as_deref(), Some(ASK));
+    press(&mut world, Key::Enter);
+    assert_eq!(
+        sent(&world, "chat_approve"),
+        [json!({"cmd": "chat_approve", "session_id": SESSION, "approval": "ap1", "allow": true})]
+    );
+    assert!(!says(&world, "Allow bash"), "an answered call stops asking");
+    world.gesture(|app| app.type_text("more"));
+    world.settle();
+    assert_eq!(
+        composed(&world),
+        "more",
+        "typing writes in the composer again once no call waits"
+    );
+    press(&mut world, Key::Escape);
+
+    change(&mut world, 3, asks("ap2"));
+    assert_eq!(
+        focused(&world).as_deref(),
+        Some(ASK),
+        "a call asked while the user writes nothing takes the keyboard"
+    );
+    press(&mut world, Key::Escape);
+    assert_eq!(
+        sent(&world, "chat_approve")[1],
+        json!({"cmd": "chat_approve", "session_id": SESSION, "approval": "ap2", "allow": false})
+    );
+    press(&mut world, Key::Escape);
+    assert_eq!(
+        sent(&world, "chat_approve").len(),
+        2,
+        "a call answered is answered once"
+    );
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn words_being_written_stay_in_the_composer_while_the_chat_leaves_the_desktop() {
+    let mut world = opened(Daemon::scripted());
+    world.gesture(|app| app.type_text("half a thought"));
+    world.settle();
+
+    let current = |world: &mut World, desktop_id: &str, revision: i64| {
+        world.daemon.emit(ProfileArrangementChangedMessage {
+            profile: Profile {
+                id: "work".into(),
+                name: "Work".into(),
+                current_desktop_id: desktop_id.into(),
+                ..Profile::default()
+            },
+            desktops: vec![
+                desktop(pane("c"), revision),
+                Desktop {
+                    id: "work/desktop_2".into(),
+                    profile_id: "work".into(),
+                    name: "Desktop 2".into(),
+                    shortcut_slot: Some(2),
+                    order_key: "2".into(),
+                    revision,
+                    ..Desktop::default()
+                },
+            ],
+            ..ProfileArrangementChangedMessage::new()
+        });
+        world.settle();
+    };
+    current(&mut world, "work/desktop_2", 2);
+    assert!(
+        world.screen().find(Target::key(COMPOSER)).is_none(),
+        "the chat left the screen"
+    );
+    current(&mut world, DESKTOP, 3);
+    emit(&mut world, 1, true, timeline(rows(), idle()));
+
+    assert_eq!(composed(&world), "half a thought");
+}
+
+#[test]
+fn the_model_chord_opens_the_picker_and_a_model_typed_into_it_switches_the_chat() {
+    let mut sigma = built_in_harnesses()[0].clone();
+    sigma.id = "sigma".into();
+    sigma.name = "Sigma".into();
+    let daemon = Daemon::scripted().harnesses(vec![sigma]);
+    daemon.on("harness_models", |_| {
+        message(attn_protocol::HarnessModelsResultMessage::new())
+    });
+    daemon.on("chat_model", |_| talked());
+    let mut world = opened(daemon);
+
+    press_chord(&mut world, "mod+shift+m");
+    world.gesture(|app| app.type_text("openai/gpt-5.5"));
+    press(&mut world, Key::Enter);
+
+    assert_eq!(
+        sent(&world, "chat_model"),
+        [json!({"cmd": "chat_model", "session_id": SESSION, "model": "openai/gpt-5.5"})]
+    );
+}
+
+#[test]
+fn the_model_chord_after_an_answered_call_opens_the_picker_with_the_keyboard_in_its_filter() {
+    let mut sigma = built_in_harnesses()[0].clone();
+    sigma.id = "sigma".into();
+    sigma.name = "Sigma".into();
+    sigma.options.discovery = true;
+    let daemon = Daemon::scripted().harnesses(vec![sigma]);
+    daemon.on("harness_models", |_| {
+        message(attn_protocol::HarnessModelsResultMessage::new())
+    });
+    daemon.on("chat_approve", |_| accepted());
+    let mut world = opened(daemon);
+    world.gesture(|app| app.type_text("half a thought"));
+    world.settle();
+    change(
+        &mut world,
+        2,
+        json!([
+            ["s", ["state", "status"], "waiting"],
+            ["s", ["state", "approvals"], [{"approval": "ap1", "name": "bash", "subject": "cargo test"}]]
+        ]),
+    );
+    press(&mut world, Key::Escape);
+    press(&mut world, Key::Enter);
+    change(
+        &mut world,
+        3,
+        json!([
+            ["s", ["state", "status"], "idle"],
+            ["s", ["state", "approvals"], []]
+        ]),
+    );
+
+    press_chord(&mut world, "mod+shift+m");
+    assert_eq!(
+        focused(&world).as_deref(),
+        Some("settings.route-picker.filter")
+    );
 }

@@ -10391,6 +10391,7 @@ alias DaemonEvent =
   | AttachResultMessage
   | CourierEndedEvent
   | ChatRowsResultMessage
+  | ChatResultMessage
   | GetScreenSnapshotResultMessage
   | PtyOutputMessage
   | PtyInputProbeResultMessage
@@ -10734,6 +10735,71 @@ model ChatRowsResultMessage {
   event: "chat_rows_result";
   request_id?: string;
   error: string;
+}
+
+// The person's words to a chat, from its composer. The home places them on
+// the chat's session as the user's words: the chat's server takes them into
+// the run that works, or starts a run with them. The app sends the same
+// request_id again until it has an answer, and the chat takes the words of
+// one request_id once.
+model ChatSendMessage {
+  cmd: "chat_send";
+  request_id: string;
+  session_id: SessionID;
+  text: string;
+}
+
+// Stops the run of a chat. What it said stays.
+@extension("x-on", #{ session: "session_id" })
+model ChatStopMessage {
+  cmd: "chat_stop";
+  request_id: string;
+  session_id: SessionID;
+}
+
+// Runs a chat again from where its last run ended without an answer.
+@extension("x-on", #{ session: "session_id" })
+model ChatContinueMessage {
+  cmd: "chat_continue";
+  request_id: string;
+  session_id: SessionID;
+}
+
+// Answers a call of a chat that waits for the person: approval is its key in
+// the chat state's approvals. The first answer counts.
+@extension("x-on", #{ session: "session_id" })
+model ChatApproveMessage {
+  cmd: "chat_approve";
+  request_id: string;
+  session_id: SessionID;
+  approval: string;
+  allow: boolean;
+}
+
+// Switches a chat's model and effort for its next request: model as
+// harness_models names it, effort absent for the model's own default. The
+// home keeps them as the provider's last chat choice (chat_model_<provider>
+// and chat_effort_<provider>), which a chat the user starts on that provider
+// starts on.
+@extension("x-on", #{ session: "session_id" })
+model ChatModelMessage {
+  cmd: "chat_model";
+  request_id: string;
+  session_id: SessionID;
+  `model`: string;
+  effort?: string;
+}
+
+// Answers chat_send, chat_stop, chat_continue, chat_approve and chat_model.
+// accepted answers chat_approve: false when another answer came first, or
+// the call no longer waits.
+model ChatResultMessage {
+  event: "chat_result";
+  request_id: string;
+  success: boolean;
+  error?: string;
+  accepted?: boolean;
+  withdrawn?: string[];
 }
 
 model TranscriptActivityResult {

@@ -1339,6 +1339,19 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) {
 		d.handleCourierClose(client, msg.(*protocol.CourierCloseMessage))
 	case protocol.CmdChatRows:
 		d.handleChatRowsWS(client, msg.(*protocol.ChatRowsMessage))
+	case protocol.CmdChatSend:
+		d.handleChatSend(client, msg.(*protocol.ChatSendMessage))
+	case protocol.CmdChatStop:
+		stop := msg.(*protocol.ChatStopMessage)
+		d.answerChat(client, stop.SessionID, stop.RequestID, *stop)
+	case protocol.CmdChatContinue:
+		next := msg.(*protocol.ChatContinueMessage)
+		d.answerChat(client, next.SessionID, next.RequestID, *next)
+	case protocol.CmdChatApprove:
+		answer := msg.(*protocol.ChatApproveMessage)
+		d.answerChat(client, answer.SessionID, answer.RequestID, *answer)
+	case protocol.CmdChatModel:
+		d.handleChatModel(client, msg.(*protocol.ChatModelMessage))
 	case protocol.CmdDetachSession:
 		detach := msg.(*protocol.DetachSessionMessage)
 		d.inTerminalOrder(client, detach.ID, func() { d.handleDetachSessionWS(client, detach) })
