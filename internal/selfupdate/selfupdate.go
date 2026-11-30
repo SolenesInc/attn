@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 type Kind string
@@ -71,7 +72,9 @@ type Release struct {
 	URL     string
 }
 
-var releaseTag = regexp.MustCompile(`^v?(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$`)
+var releaseTag = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`^v?(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$`)
+})
 
 // FindLatest follows the /releases/latest redirect that sits beside the release
 // source's /download path. Drafts and prereleases never get that redirect.
@@ -90,7 +93,7 @@ func FindLatest(ctx context.Context, releaseSource string) (Release, error) {
 		return Release{}, fmt.Errorf("%s answered %s", latest, response.Status)
 	}
 	tag := path.Base(response.Request.URL.Path)
-	if !releaseTag.MatchString(tag) {
+	if !releaseTag().MatchString(tag) {
 		return Release{}, fmt.Errorf("%s led to %s, which names no release version", latest, response.Request.URL)
 	}
 	return Release{Version: strings.TrimPrefix(tag, "v"), URL: response.Request.URL.String()}, nil
@@ -114,7 +117,7 @@ func IsNewer(current, candidate string) bool {
 }
 
 func parseVersion(version string) ([3]int, bool) {
-	match := releaseTag.FindStringSubmatch(strings.TrimSpace(version))
+	match := releaseTag().FindStringSubmatch(strings.TrimSpace(version))
 	if match == nil {
 		return [3]int{}, false
 	}

@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -255,7 +256,9 @@ func runIn(ctx context.Context, dir string, env []string, log io.Writer, name st
 	return nil
 }
 
-var makeChatter = regexp.MustCompile(`^make(\[\d+\])?: (Entering|Leaving) directory`)
+var makeChatter = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`^make(\[\d+\])?: (Entering|Leaving) directory`)
+})
 
 func lastLine(output []byte, err error) string {
 	text := strings.TrimSpace(string(output))
@@ -264,7 +267,7 @@ func lastLine(output []byte, err error) string {
 	}
 	lines := strings.Split(text, "\n")
 	for i := len(lines) - 1; i >= 0; i-- {
-		if line := strings.TrimSpace(lines[i]); line != "" && !makeChatter.MatchString(line) {
+		if line := strings.TrimSpace(lines[i]); line != "" && !makeChatter().MatchString(line) {
 			return line
 		}
 	}
