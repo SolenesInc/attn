@@ -264,8 +264,18 @@ fn sent(world: &World, cmd: &str) -> Vec<Request> {
     world.daemon.sent_of(cmd)
 }
 
-/// What each listed row says at its end, by the part's key suffix: its machine, `.offline` and
-/// its touch.
+/// The machine each listed row's chip draws.
+fn drawn_machines(world: &World) -> Vec<Option<String>> {
+    world
+        .screen()
+        .all(Target::role("list-box-option"))
+        .into_iter()
+        .filter_map(|n| n.key.filter(|k| k.starts_with("opener.row.")))
+        .map(|key| super::drawn_words(world, &format!("{key}.machine")))
+        .collect()
+}
+
+/// What each listed row says at its end, by the part's key suffix: `.offline` and its touch.
 fn row_parts(world: &World, part: &str) -> Vec<Option<String>> {
     let screen = world.screen();
     screen
@@ -694,7 +704,7 @@ fn each_recent_file_names_its_machine_and_its_latest_touch_only_while_an_outpost
         ["notes.md /far/notes.md on Studio", "plan.md docs/plan.md"]
     );
     assert_eq!(
-        row_parts(&world, "machine"),
+        drawn_machines(&world),
         [
             Some("Studio".to_owned()),
             Some(super::this_machine_title().to_owned())
@@ -721,7 +731,7 @@ fn each_recent_file_names_its_machine_and_its_latest_touch_only_while_an_outpost
         ["plan.md docs/plan.md"],
         "with no outpost, an outpost's files are not listed"
     );
-    assert_eq!(row_parts(&alone, "machine"), [None]);
+    assert_eq!(drawn_machines(&alone), [None]);
 }
 
 #[test]
@@ -749,7 +759,7 @@ fn tab_and_shift_tab_cycle_the_machine_listed_and_backspace_on_an_empty_field_li
     assert_eq!(scope(&world).as_deref(), Some(super::this_machine_title()));
     assert_eq!(rows(&world), ["plan.md docs/plan.md"]);
     assert_eq!(
-        row_parts(&world, "machine"),
+        drawn_machines(&world),
         [None],
         "one machine's rows carry no tag"
     );
