@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Opening chat courier can deliver outside the selected profile",
+  "at": "2026-11-30T02:04:27.744Z",
+  "detail": "The async courier lifecycle does not consistently enforce the selected profile at delivery. The application must suppress prior-profile timeline delivery after a profile change, including while a watch is opening. Apply the same ownership rule to local and bridged delivery. Independently confirmed by defensive source review at 581a4acce. Runtime reproduction was not performed.\n"
+}
