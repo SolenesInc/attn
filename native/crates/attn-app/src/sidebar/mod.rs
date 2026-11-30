@@ -198,12 +198,11 @@ pub(crate) fn desktop_at(state: &State, path: &str) -> Option<String> {
     if path.split('/').any(|segment| segment == AUTOMATIONS_LIST) {
         return automation_row_at(state, path).map(|run| run.desktop);
     }
-    let path = format!("/{path}/");
     lines(state)
         .into_iter()
         .find(|l| {
-            path.contains(&format!("/{}/", l.key()))
-                || path.contains(&format!("/sidebar.group.{}/", l.desktop()))
+            path_holds(path, &l.key())
+                || path_holds(path, &format!("sidebar.group.{}", l.desktop()))
         })
         .map(|l| l.desktop().to_owned())
 }
@@ -1640,7 +1639,6 @@ pub(crate) fn show_agent(state: &mut State, session: &str, tx: &mut Tx) {
 /// What dragging a row at element path `path` in the sidebar picks up: its pane or tile, on the
 /// desktop it shows on.
 pub(crate) fn row_source_at(state: &State, path: &str) -> Option<crate::desktop::drag::Source> {
-    let path = format!("/{path}/");
     let all = lines(state);
     let mut seen_sessions: std::collections::HashMap<&str, usize> =
         std::collections::HashMap::new();
@@ -1660,7 +1658,7 @@ pub(crate) fn row_source_at(state: &State, path: &str) -> Option<crate::desktop:
         } else {
             format!("{key}#{}", occurrence + 1)
         };
-        if !path.contains(&format!("/{unique}/")) {
+        if !path_holds(path, &unique) {
             return None;
         }
         match line {
@@ -1679,11 +1677,17 @@ pub(crate) fn row_source_at(state: &State, path: &str) -> Option<crate::desktop:
     }) {
         return Some(found);
     }
-    automation_row_at(state, &path).map(|run| crate::desktop::drag::Source::Row {
+    automation_row_at(state, path).map(|run| crate::desktop::drag::Source::Row {
         desktop: run.desktop,
         leaf: run.leaf,
         label: run.row.name,
     })
+}
+
+/// Whether element path `path` runs through the element keyed `key`.
+fn path_holds(path: &str, key: &str) -> bool {
+    let segment = rune::path_segment(key);
+    path.split('/').any(|s| s == segment)
 }
 
 fn automation_row_at(state: &State, path: &str) -> Option<model::AutomationRunLine> {
