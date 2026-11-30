@@ -1,0 +1,1 @@
+`land` now runs the wire test files a landing changes a second time, acting as Linux (`scripts/native-wire-as-linux`), in about a second. A test that expects a Mac's words or keys, such as "this Mac" or Cmd-I, now fails before the push instead of turning main red in CI's "Wire suite acting as Linux" step.
