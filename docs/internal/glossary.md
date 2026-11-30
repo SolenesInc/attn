@@ -160,6 +160,8 @@ ledger (1 per profile)  every session, live and closed; like a history
                              harness would delete; like an archive
 resume                  brings a closed session back as itself, in a tile;
                         like /resume in the harness
+close (a session)       ends a live session: its terminal goes away and the
+                        session is closed. A crew member's close is one kind
 forget                  deletes attn's copy of a conversation
 ```
 
@@ -224,8 +226,8 @@ flow (1)                  how the user works with attn and their agents:
 └─ desktop flow           the user goes to their agents on their desktops;
                           like spatial work across macOS Spaces
 attention queue           agents in order of the attention they are owed
-├─ turn (at most 1 per agent)  attention that an agent is owed; opens when the
-│                              agent stops, or when it asks (attn turn open)
+├─ turn (at most 1 per agent)  attention that an agent is owed; opens at an
+│                              agent stop, or when the agent asks (attn turn open)
 └─ attention supervisor     looks after stopped and waiting agents for you:
    │                        judges whether an agent's turn opens now, from facts
    │                        and its last message, and messages the agent or its
@@ -238,11 +240,14 @@ attention queue           agents in order of the attention they are owed
    └─ finished mark (at most 1 per agent)  the supervisor's mark that an agent
                             has nothing left to do; like a "done" label. The
                             user's settle then closes the agent
+agent stop                the agent leaves working for waiting, idle or
+                          scheduled when they finish with a prompt; like the
+                          harness's Stop event
 run                       one stretch of agent work, from the moment the
-                          agent goes working to its stop; an approval wait
-                          does not end it
+                          agent goes working to their agent stop or the close
+                          of their session; an approval wait does not end it
 notification run          a run that attn's own input started, such as a ring;
-                          with quiet notifications its stop opens no turn
+                          with quiet notifications its agent stop opens no turn
 notice run                a notification run whose ring delivers only notices
                           from the attention supervisor; its cost is counted
                           apart from the supervisor's model calls
