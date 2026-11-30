@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Switching desktops drops input held for a starting terminal",
+  "at": "2026-11-30T03:32:39.395Z",
+  "detail": "Input typed into a starting terminal tile is lost if the user switches desktops before launch finishes. When the pane leaves the drawn desktop, its temporary terminal and held input are discarded. A fresh reviewer confirmed this with an isolated benign app wire check. Keep the pending input with its launch while hidden, then replay it once on successful attachment or discard it on failure. This finding is limited to desktop switching. Review s-69x857 note n-e20dqb.\n"
+}
