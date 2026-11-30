@@ -1009,9 +1009,16 @@ fn a_strip_shows_its_number_and_name_and_says_its_counts_to_a_screen_reader() {
     press(&mut world, Action::DesktopOverview);
     let strip = format!("overview.strip.{TWO}");
     let all = world.runtime().elements();
+    let inside = format!(
+        "{}/",
+        all.iter()
+            .find(|e| e.key.as_deref() == Some(strip.as_str()))
+            .expect("the strip is drawn")
+            .path
+    );
     let words: Vec<&str> = all
         .iter()
-        .filter(|e| e.path.contains(&format!("/{strip}/")))
+        .filter(|e| e.path.starts_with(&inside))
         .filter_map(|e| e.text.as_deref())
         .filter(|said| !said.is_empty())
         .collect();
