@@ -30,6 +30,7 @@ thread_local! {
 pub(super) const ROW_PREFIX: &str = "garden.row.";
 /// The list a search's answers stand in.
 pub(super) const RESULTS: &str = "garden.results";
+const RESULTS_COLUMN: &str = "garden.column.results";
 const COLUMNS_MIN: f32 = 1160.0;
 const THIRD_COLUMN_MIN: f32 = 1460.0;
 /// A list column's width.
@@ -68,6 +69,15 @@ pub(super) fn frame_width(state: &State) -> f32 {
             (state.window.width.window - attn_ui::blocks::Surface::under_bar_inset() * 2.0).max(0.0)
         }
         _ => crate::shell::Drawer::Garden.width(state.window.width.window),
+    }
+}
+
+/// The viewport the answers scroll in: their own column beside the reader, or the page.
+pub(super) fn results_viewport(state: &State) -> &'static str {
+    if columns(state) {
+        RESULTS_COLUMN
+    } else {
+        reading::VIEWPORT
     }
 }
 
@@ -1893,7 +1903,7 @@ fn columns_view(state: &State, place: &Place, t: &Tokens) -> El {
         columns = columns.child(v2::beds_rail(state, &place.v2.counts, t));
         if place.query.searches {
             columns = columns.child(column(
-                "garden.column.results".into(),
+                RESULTS_COLUMN.into(),
                 col().w_full().child(results(state, place, t)),
             ));
         } else {
@@ -1915,7 +1925,7 @@ fn columns_view(state: &State, place: &Place, t: &Tokens) -> El {
     }
     if place.query.searches {
         columns = columns.child(column(
-            "garden.column.results".into(),
+            RESULTS_COLUMN.into(),
             col().w_full().child(results(state, place, t)),
         ));
     } else if place.trail.is_empty() {
