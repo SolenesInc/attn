@@ -19,6 +19,10 @@ type chatRow struct {
 	Tag   string `json:"_tag"`
 	Entry int64  `json:"entry"`
 	Work  string `json:"work"`
+	Kind  string `json:"kind"`
+	Of    struct {
+		Data json.RawMessage `json:"data"`
+	} `json:"of"`
 }
 
 type chatItem struct {
@@ -106,6 +110,18 @@ func (s *chatScreen) apply(event protocol.CourierFrame) {
 
 func (s *chatScreen) ack(n int) {
 	s.app.Send(protocol.CourierAckMessage{Cmd: protocol.CmdCourierAck, Courier: s.courier, Applied: n})
+}
+
+// awaitRow acknowledges what the screen applied until a row that match accepts arrives.
+func (s *chatScreen) awaitRow(match func(chatRow) bool) chatRow {
+	s.t.Helper()
+	for {
+		if i := slices.IndexFunc(s.rows, match); i >= 0 {
+			return s.rows[i]
+		}
+		s.ack(s.n)
+		s.next()
+	}
 }
 
 func (s *chatScreen) entries() []int64 {

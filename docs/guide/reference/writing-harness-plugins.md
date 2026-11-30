@@ -418,8 +418,8 @@ The required calls are `initialize`, `status/watch`, `conversation/list`,
   Attn starts a new one when it next needs one.
 - `conversation/submit {conversation, requestId, author: {id, name}, text,
   steer?: true}`. `steer` comes only to a server that declares `steer`.
-- `conversation/interrupt {conversation, author: {id, name}}`, sent in three
-  cases:
+- `conversation/interrupt {conversation, author: {id, name}, requestId?}`,
+  sent in three cases:
   - the last session holding a conversation closes and `onClose` is
     `"interrupt"`;
   - the user stops a chat's run from its tile, to a server that declares
@@ -431,10 +431,14 @@ The required calls are `initialize`, `status/watch`, `conversation/list`,
   `{withdrawn: [{requestId, author, text}]}` with the inputs waiting in the
   conversation's queue that it withdrew. After an agent's interrupt, Attn
   submits each again behind the message, with its `author` and without
-  `steer`, so they run after it. After the user's stop, Attn puts the user's
-  own withdrawn inputs back in the chat's composer. When the server stops the
-  run but refuses the message, Attn shows the run's interrupted end and keeps
-  the message queued.
+  `steer`, so they run after it. The user's stop names itself with a
+  `requestId`, and the timeline shows it as a notice row with `event`
+  `interrupted`, that `requestId`, and the inputs it withdrew as
+  `withdrawn`, in the shape the answer lists them. Attn puts the inputs of
+  that row written by the row's `author` back in the chat's composer, so they
+  come back also when the connection drops before the answer. When the server
+  stops the run but refuses the message, Attn shows the run's interrupted end
+  and keeps the message queued.
 
 A server that declares `compact` answers
 `conversation/compact {conversation, author: {id, name}}` once the compaction

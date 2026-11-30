@@ -8,24 +8,14 @@ import (
 )
 
 // ChatStop stops the run of the session's conversation as the person, as closing the session stops it as attn; what
-// it said stays. It answers the person's own words that waited for the run, which the stop took back, oldest first.
-func (c *Client) ChatStop(ctx context.Context, session protocol.SessionID) ([]string, error) {
+// it said stays. The conversation's interrupted row names the stop by request, with the inputs it took back.
+func (c *Client) ChatStop(ctx context.Context, session protocol.SessionID, request string) error {
 	l, conversation, err := c.timelineOf(session)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	interrupted, err := l.interrupt(ctx, conversation, harness.VoiceUser)
-	if err != nil {
-		return nil, err
-	}
-	person := l.Author(harness.VoiceUser).ID
-	var words []string
-	for _, withdrawn := range interrupted.Withdrawn {
-		if withdrawn.Author.ID == person {
-			words = append(words, withdrawn.Text)
-		}
-	}
-	return words, nil
+	_, err = l.interrupt(ctx, conversation, harness.VoiceUser, request)
+	return err
 }
 
 // ChatContinue runs the session's conversation again from where its last run ended without an answer.

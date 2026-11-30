@@ -257,21 +257,24 @@ class Server {
     return { accepted: true };
   }
 
-  interrupt(conversation) {
+  interrupt(conversation, { author, requestId }) {
     const withdrawn = conversation.waiting.splice(0);
+    const entry = Math.max(0, ...conversation.timeline.rows.map((row) => row.entry ?? 0)) + 1;
+    const stopped = { _tag: 'notice', id: `e${entry}`, entry, event: 'interrupted', author, text: `${author.name} interrupted`, ...(requestId ? { requestId } : {}), withdrawn };
+    const rows = [stopped];
     if (conversation.run) {
       conversation.run.abort();
       conversation.run = undefined;
       conversation.asking.clear();
-      const entry = Math.max(0, ...conversation.timeline.rows.map((row) => row.entry ?? 0)) + 1;
-      conversation.change([
-        ['p', ['rows'], conversation.timeline.rows.length, 0, [{ _tag: 'end', id: `e${entry}`, entry, outcome: 'interrupted' }]],
-        ['s', ['state', 'status'], 'idle'],
-        ['s', ['state', 'approvals'], []],
-        ['s', ['state', 'inbox'], []],
-      ]);
-      this.status(conversation, 'idle', { outcome: 'interrupted' });
+      rows.push({ _tag: 'end', id: `e${entry + 1}`, entry: entry + 1, outcome: 'interrupted' });
     }
+    conversation.change([
+      ['p', ['rows'], conversation.timeline.rows.length, 0, rows],
+      ['s', ['state', 'status'], 'idle'],
+      ['s', ['state', 'approvals'], []],
+      ['s', ['state', 'inbox'], []],
+    ]);
+    if (rows.length > 1) this.status(conversation, 'idle', { outcome: 'interrupted' });
     return { withdrawn };
   }
 
@@ -325,7 +328,7 @@ class Server {
         return { submission: conversation.requests.get(params.requestId), requestId: params.requestId, status: 'placed' };
       }
       case 'conversation/interrupt':
-        return this.interrupt(this.conversation(params.conversation));
+        return this.interrupt(this.conversation(params.conversation), params);
       case 'conversation/continue':
         return this.continueRun(this.conversation(params.conversation));
       case 'conversation/select_model':

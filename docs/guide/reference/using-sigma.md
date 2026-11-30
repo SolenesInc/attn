@@ -95,8 +95,10 @@ Under the rows, the composer takes what you type once the tile holds the
 keyboard (`i` with vim keys). Return sends it and Shift+Return breaks the line.
 Words sent while the chat works reach the run at its next step. While a run
 works, Escape stops it: what it said stays, and your words that still waited
-for the run come back to the composer, ahead of what it holds. After a run that
-ended without an answer, Ctrl+Return (⌘↩ on a Mac) runs the chat again.
+for the run come back to the composer, ahead of what it holds, even when the
+connection drops before the stop's answer. Words the chat refuses come back the
+same way, and a notice says why. After a run that ended without an answer,
+Ctrl+Return (⌘↩ on a Mac) runs the chat again.
 
 When the chat asks about a call, a card shows above the composer and takes the
 keyboard, unless you are writing in the composer: then Return still sends your

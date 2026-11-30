@@ -10749,7 +10749,8 @@ model ChatSendMessage {
   text: string;
 }
 
-// Stops the run of a chat. What it said stays.
+// Stops the run of a chat. What it said stays. The chat's interrupted row names
+// the stop by request_id, with the inputs it took back.
 @extension("x-on", #{ session: "session_id" })
 model ChatStopMessage {
   cmd: "chat_stop";
@@ -10801,7 +10802,6 @@ model ChatResultMessage {
   success: boolean;
   error?: string;
   accepted?: boolean;
-  withdrawn?: string[];
 }
 
 model TranscriptActivityResult {

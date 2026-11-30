@@ -661,12 +661,28 @@ fn words_typed_in_a_chat_are_sent_to_it_and_sent_again_under_their_request_after
     );
 }
 
+/// The interrupted row of the stop `request`, which took back `withdrawn` as `[author, text]`.
+fn interrupted(request: &str, withdrawn: &[(&str, &str)]) -> Value {
+    let withdrawn: Vec<Value> = withdrawn
+        .iter()
+        .map(|(author, text)| json!({"requestId": format!("r-{text}"), "author": {"id": author, "name": author}, "text": text}))
+        .collect();
+    json!({"_tag": "notice", "id": "e5", "entry": 5, "event": "interrupted",
+           "author": {"id": "ada", "name": "ada"}, "text": "ada interrupted",
+           "requestId": request, "withdrawn": withdrawn})
+}
+
+fn stop_request(world: &World) -> String {
+    world.daemon.sent_of("chat_stop")[0]["request_id"]
+        .as_str()
+        .expect("a chat_stop names its request")
+        .to_owned()
+}
+
 #[test]
 fn escape_stops_the_run_giving_back_the_words_that_waited_and_the_continue_chord_runs_it_again() {
     let daemon = Daemon::scripted();
-    daemon.on("chat_stop", |_| {
-        json!({"event": "chat_result", "success": true, "withdrawn": ["only the payment step"]})
-    });
+    daemon.on("chat_stop", |_| talked());
     daemon.on("chat_continue", |_| talked());
     let mut world = opened(daemon);
     change(
@@ -683,17 +699,21 @@ fn escape_stops_the_run_giving_back_the_words_that_waited_and_the_continue_chord
         sent(&world, "chat_stop"),
         [json!({"cmd": "chat_stop", "session_id": SESSION})]
     );
-    assert_eq!(composed(&world), "only the payment step\n\nand the cart");
-
-    let ended = json!({"_tag": "end", "id": "e1", "entry": 5, "outcome": "interrupted"});
+    let stopped = interrupted(
+        &stop_request(&world),
+        &[("ada", "only the payment step"), ("attn", "📬 mail")],
+    );
+    let ended = json!({"_tag": "end", "id": "e6", "entry": 6, "outcome": "interrupted"});
     change(
         &mut world,
         3,
         json!([
-            ["s", ["rows", 3], ended],
+            ["s", ["rows", 3], stopped],
+            ["s", ["rows", 4], ended],
             ["s", ["state", "status"], "idle"]
         ]),
     );
+    assert_eq!(composed(&world), "only the payment step\n\nand the cart");
     assert!(says(&world, "Stopped before it answered"));
     assert!(says(&world, "Continue"));
     press_chord(&mut world, "mod+enter");
@@ -721,6 +741,39 @@ fn a_send_the_chat_refuses_puts_its_words_back_ahead_of_the_words_typed_meanwhil
     );
     world.settle();
     assert_eq!(composed(&world), "first message\n\nsecond draft");
+}
+
+#[test]
+fn a_stop_whose_answer_the_dropped_link_lost_gives_back_its_words_from_the_chat_s_row() {
+    let daemon = Daemon::scripted();
+    daemon.answer_in_turn("chat_stop", [Answer::Hold]);
+    let mut world = opened(daemon);
+    change(
+        &mut world,
+        2,
+        json!([["s", ["state", "status"], "working"]]),
+    );
+    world.gesture(|app| app.type_text("and the cart"));
+    world.settle();
+    press(&mut world, Key::Escape);
+    let request = stop_request(&world);
+
+    world.daemon.disconnect();
+    world.settle();
+    world.advance(Duration::from_millis(1000));
+    world.settle();
+    let mut after = rows().as_array().cloned().unwrap_or_default();
+    after.push(interrupted(&request, &[("ada", "only the payment step")]));
+    emit(
+        &mut world,
+        1,
+        true,
+        timeline(Value::Array(after.clone()), idle()),
+    );
+    assert_eq!(composed(&world), "only the payment step\n\nand the cart");
+
+    emit(&mut world, 1, true, timeline(Value::Array(after), idle()));
+    assert_eq!(composed(&world), "only the payment step\n\nand the cart");
 }
 
 #[test]

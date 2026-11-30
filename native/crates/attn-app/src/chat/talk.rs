@@ -27,6 +27,8 @@ pub(super) struct Talk {
     answered: HashSet<String>,
     /// The call the tile last asked about, so a new one takes the keyboard once.
     asked: Option<String>,
+    /// The stops sent whose interrupted row has yet to give back the words they took.
+    stops: Vec<String>,
     /// Typing started a message and the composer has yet to take the keyboard, so what is typed
     /// meanwhile goes to it.
     pub(super) writing: bool,
@@ -230,30 +232,69 @@ fn answered(state: &mut State, session: &str, request: &str, answer: Answer, tx:
     state.window.notify(notice, tx);
 }
 
+/// Stops the run of the chat of `session`. The words the stop takes back come back to the
+/// composer from the chat's interrupted row, so they come back also when the answer is lost.
 pub(super) fn stop(state: &mut State, session: &str, tx: &mut Tx) {
-    let session_of_stop = session.to_owned();
-    let session = session.to_owned();
-    state.act(
-        |request_id| ChatStopMessage {
-            request_id,
-            session_id: session,
-            ..ChatStopMessage::new()
-        },
+    let request = state.next_request_id();
+    talk_of(state, session).stops.push(request.clone());
+    let message = ChatStopMessage {
+        request_id: request.clone(),
+        session_id: session.to_owned(),
+        ..ChatStopMessage::new()
+    };
+    state.act_as(
+        request,
+        &message,
         Refused::Prefixed("Could not stop the chat"),
-        move |state, reply, _| stopped(state, &session_of_stop, reply),
+        |_, _, _| {},
         tx,
     );
 }
 
-fn stopped(state: &mut State, session: &str, reply: attn_client::Reply) {
-    let withdrawn = reply
-        .parse::<ChatResultMessage>()
-        .and_then(|result| result.withdrawn)
-        .unwrap_or_default();
-    if withdrawn.is_empty() {
+/// The person's words that each of `stops` took back, by stop, from the interrupted rows the
+/// chat shows: the inputs the stop withdrew that were written by whoever stopped it.
+fn taken_back(chat: &Chat, stops: &[String]) -> Vec<(String, Vec<String>)> {
+    let author = |value: &Value| value.get("author")?.get("id")?.as_str().map(str::to_owned);
+    chat.rows()
+        .filter(|row| row.kind() == Some(RowKind::Notice))
+        .filter_map(|row| {
+            let row = row.value();
+            let request = row.get("requestId")?.as_str()?;
+            if row.get("event")?.as_str()? != "interrupted" || !stops.iter().any(|s| s == request) {
+                return None;
+            }
+            let stopper = author(row);
+            let words = row
+                .get("withdrawn")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter(|input| author(input) == stopper)
+                .filter_map(|input| input.get("text")?.as_str().map(str::to_owned))
+                .collect();
+            Some((request.to_owned(), words))
+        })
+        .collect()
+}
+
+fn give_back_stopped(state: &mut State, session: &str) {
+    let taken = match (
+        state.facts.chats.get(session),
+        state.window.desk.chats.talks.get(session),
+    ) {
+        (Some(chat), Some(talk)) if !talk.stops.is_empty() => taken_back(chat, &talk.stops),
+        _ => return,
+    };
+    if taken.is_empty() {
         return;
     }
-    give_back(&mut talk_of(state, session).draft, withdrawn);
+    let talk = talk_of(state, session);
+    for (request, words) in taken {
+        talk.stops.retain(|stop| *stop != request);
+        if !words.is_empty() {
+            give_back(&mut talk.draft, words);
+        }
+    }
     changed(state);
 }
 
@@ -288,6 +329,7 @@ pub(super) fn follow(state: &mut State, held: Option<(&str, &str)>, tx: &mut Tx)
     let connected = state.facts.connection == attn_client::Connection::Connected;
     let sessions: Vec<String> = state.window.desk.chats.talks.keys().cloned().collect();
     for session in sessions {
+        give_back_stopped(state, &session);
         let asking = state
             .facts
             .chats

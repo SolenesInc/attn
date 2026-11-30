@@ -1,7 +1,7 @@
 package daemon_test
 
 import (
-	"slices"
+	"encoding/json"
 	"testing"
 
 	"github.com/victorarias/attn/internal/fakeagent"
@@ -46,20 +46,28 @@ func TestWordsSentTwiceUnderOneRequestReachTheChatOnceAndWordsSentWhileItWorksSt
 	}
 }
 
-func TestStopEndsTheChatsRunGivingBackTheWordsThatWaitedAndContinueRunsItAgain(t *testing.T) {
+func TestStopEndsTheChatsRunAndItsRowNamesTheStopWithTheWordsThatWaitedAndContinueRunsItAgain(t *testing.T) {
 	w := newWorld(t, fakeagent.Sigma)
 	app := w.App()
 	session, server := workingSigmaChat(t, w, app, "find the flaky checkout test")
 	sent := protocol.SessionID(session)
 	waiting := "only the payment step"
 	requireTalked(t, "a send while the chat works", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: sent, Text: waiting}))
+	screen := watchChat(t, app, session, "screen-1", nil)
+	screen.next()
 
-	stopped := talkToChat(app, "stop-1", protocol.ChatStopMessage{Cmd: protocol.CmdChatStop, RequestID: "stop-1", SessionID: sent})
-	requireTalked(t, "stop", stopped)
-	if !slices.Equal(stopped.Withdrawn, []string{waiting}) {
-		t.Fatalf("the stop gave back %q, want the words that waited for the run", stopped.Withdrawn)
-	}
+	requireTalked(t, "stop", talkToChat(app, "stop-1", protocol.ChatStopMessage{Cmd: protocol.CmdChatStop, RequestID: "stop-1", SessionID: sent}))
 	server.AwaitInterrupted(session)
+	row := screen.awaitRow(func(r chatRow) bool { return r.Kind == "sigma.interrupted" })
+	var stop struct {
+		RequestID string `json:"requestId"`
+		Withdrawn []struct {
+			Text string `json:"text"`
+		} `json:"withdrawn"`
+	}
+	if err := json.Unmarshal(row.Of.Data, &stop); err != nil || stop.RequestID != "stop-1" || len(stop.Withdrawn) != 1 || stop.Withdrawn[0].Text != waiting {
+		t.Fatalf("the chat's interrupted row holds %s, want the stop's request and the words that waited", row.Of.Data)
+	}
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 
 	requireTalked(t, "continue", talkToChat(app, "continue-1", protocol.ChatContinueMessage{Cmd: protocol.CmdChatContinue, RequestID: "continue-1", SessionID: sent}))

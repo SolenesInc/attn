@@ -677,6 +677,11 @@ func (s *appServer) handle(c *appServerConn, id uint64, method string, raw json.
 		}
 		withdrawn := append([]serverWithdrawn{}, conv.waiting...)
 		conv.waiting = nil
+		interrupted := map[string]any{"author": author, "withdrawn": withdrawn}
+		if p.RequestID != "" {
+			interrupted["requestId"] = p.RequestID
+		}
+		s.appendLocked(p.Conversation, serverEntry{Kind: "sigma.interrupted", Data: interrupted})
 		if conv.Status != "idle" {
 			s.statusLocked(conv, "idle", s.endedLocked(conv, map[string]any{"outcome": "interrupted"}))
 		}

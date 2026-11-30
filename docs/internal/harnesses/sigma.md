@@ -44,7 +44,9 @@ adding claims: [Harness behavior](../harnesses.md).
   busy) or its own hosted background jobs (when idle), never crossing worker
   boundaries `[e69ff71]`. Atomically withdraws queued human inputs and returns
   their text only (images and named skills are lost when re-submitted); inputs
-  arriving mid-stop are not withdrawn `[9fbd582]`.
+  arriving mid-stop are not withdrawn `[9fbd582]`. An optional `requestId`
+  names the stop: the interrupted notice row carries it and the withdrawn
+  inputs, with their authors, from the same commit `[de69dbb]`.
 - **`conversation/compact`:** waits for the next step or end of a running turn
   and returns `outcome: compacted | nothing_to_compact | failed | stopped`
   `[a903aa0]`.
