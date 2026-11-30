@@ -14,7 +14,7 @@ end
 target.build_configurations.each do |c|
   c.build_settings.merge!(
     'PRODUCT_NAME' => 'attnProof',
-    'PRODUCT_BUNDLE_IDENTIFIER' => 'codes.attn.next.proof',
+    'PRODUCT_BUNDLE_IDENTIFIER' => 'codes.attn.mobile.proof',
     'TEST_TARGET_NAME' => 'attn',
     'SWIFT_VERSION' => '5.0',
     'GENERATE_INFOPLIST_FILE' => 'YES',

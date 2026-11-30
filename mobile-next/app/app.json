@@ -3,7 +3,7 @@
     "name": "attn",
     "slug": "attn",
     "scheme": "attn",
-    "version": "0.0.1",
+    "version": "1.0",
     "orientation": "portrait",
     "newArchEnabled": true,
     "android": {
@@ -11,9 +11,10 @@
       "googleServicesFile": "./google-services.json"
     },
     "ios": {
-      "bundleIdentifier": "codes.attn.next",
+      "bundleIdentifier": "codes.attn.mobile",
       "infoPlist": {
-        "NSCameraUsageDescription": "attn scans the pairing code your computer shows."
+        "NSCameraUsageDescription": "attn scans the pairing code your computer shows.",
+        "ITSAppUsesNonExemptEncryption": false
       },
       "appleTeamId": "VMGP8G85TK"
     },

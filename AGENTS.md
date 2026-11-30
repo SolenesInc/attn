@@ -441,7 +441,7 @@ entry names:
 - Review on main or a red main => `.agents/skills/review-main` or
   `.agents/skills/sheriff`
 - Release notes, releases, or hotfixes => docs/internal/making-a-release.md
-- Phone app TestFlight builds => mobile/AGENTS.md
+- Phone app TestFlight builds => mobile-next/app/AGENTS.md
 - Installing, launching, or cleaning instances => docs/internal/instances.md
 - Checking a change live through every way into a feature => the drive-attn
   skill (.agents/skills/drive-attn) and its feature map

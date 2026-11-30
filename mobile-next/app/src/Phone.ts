@@ -133,7 +133,13 @@ export class Phone extends Context.Service<
         })
 
       return {
-        loadPairings: Effect.tryPromise({ try: () => keychain.get(pairingsKey), catch: phoneError }).pipe(
+        loadPairings: Effect.tryPromise({
+          try: async () => {
+            await keychain.moveCapacitorPairings?.()
+            return keychain.get(pairingsKey)
+          },
+          catch: phoneError,
+        }).pipe(
           Effect.flatMap((stored) =>
             stored === null
               ? Effect.succeed([])

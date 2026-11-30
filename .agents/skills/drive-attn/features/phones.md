@@ -14,7 +14,7 @@ cloud link is `internal/cloudlink` (home keys in the data directory as
 `cloud_sign_key`, `cloud_noise_key` and `cloud_home_id`), pairings are the
 `phone_pairings` table, the daemon side is `internal/daemon/phones.go`, the
 Home Gateway is `internal/daemon/home_gateway.go`, `home_gateway_asks.go`, `home_gateway_terminal.go` and `home_gateway_garden.go`, the phone
-app is `mobile/` (what TestFlight ships) and its Effect UI successor `mobile-next/app`, both running the platform-free core in `mobile-next/core`, the Home Gateway API is
+app is the Effect UI app in `mobile-next/app` (what TestFlight ships), replacing the Capacitor app in `mobile/`, both running the platform-free core in `mobile-next/core`, the Home Gateway API is
 `internal/protocol/schema/home_gateway.tsp`, and `scripts/check-home-gateway-compat`
 refuses a Home Gateway change that is not an addition, unless the change raises `HOME_GATEWAY_API_VERSION`. The phone's Noise framing is
 pinned by `internal/cloudlink/testdata/noise_vectors.json`, and the Cloud Relay frames

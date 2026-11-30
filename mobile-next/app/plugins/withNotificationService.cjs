@@ -10,8 +10,6 @@ const {
 const name = 'NotificationService'
 const source = path.join(__dirname, '..', 'modules', 'attn-push', 'notification-service', `${name}.swift`)
 
-const appIdsWithPushProvisioning = new Set(['codes.attn.mobile'])
-
 const keychainGroup = (config) => `$(AppIdentifierPrefix)${config.ios.bundleIdentifier}`
 
 const plist = (entries) => `<?xml version="1.0" encoding="UTF-8"?>
@@ -52,9 +50,7 @@ const withAppSide = (config) =>
     }),
     (config) => {
       config.modResults['keychain-access-groups'] = [keychainGroup(config)]
-      if (appIdsWithPushProvisioning.has(config.ios.bundleIdentifier)) {
-        config.modResults['aps-environment'] = 'development'
-      }
+      config.modResults['aps-environment'] = 'development'
       return config
     },
   )

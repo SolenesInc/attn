@@ -4,8 +4,7 @@ on:
   push:
     branches: [main]
     paths:
-      - 'mobile/**'
-      - 'mobile-next/core/**'
+      - 'mobile-next/**'
       - 'internal/protocol/schema/home_gateway.tsp'
       - 'ghostty-vt.pin'
       - 'ghostty-vt-wasm.lock'
@@ -35,7 +34,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           if [ "$GITHUB_EVENT_NAME" = schedule ]; then
-            mobile/scripts/testflight-due.sh >> "$GITHUB_OUTPUT"
+            mobile-next/app/scripts/testflight-due.sh >> "$GITHUB_OUTPUT"
           else
             echo due=true >> "$GITHUB_OUTPUT"
           fi
@@ -44,7 +43,7 @@ jobs:
     name: Upload to TestFlight
     needs: decide
     if: needs.decide.outputs.due == 'true'
-    runs-on: macos-15
+    runs-on: macos-26
     environment: testflight
     concurrency:
       group: testflight
@@ -52,7 +51,7 @@ jobs:
     permissions:
       contents: read
     env:
-      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     outputs:
       commit: ${{ steps.checkout.outputs.commit }}
       failure: ${{ steps.failure.outputs.reason }}
@@ -71,7 +70,7 @@ jobs:
       - name: Install pnpm
         uses: pnpm/action-setup@v4
         with:
-          version: 9
+          version: 10.24.0
 
       - name: Build, sign and upload
         env:
@@ -80,14 +79,14 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           GH_TOKEN: ${{ github.token }}
           TESTFLIGHT_FAILURE_FILE: ${{ runner.temp }}/testflight-failure
-        run: mobile/scripts/testflight.sh
+        run: mobile-next/app/scripts/testflight.sh
 
       - name: Keep the build logs
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: testflight-logs
-          path: mobile/ios/App/build/testflight-*/*.log
+          path: mobile-next/app/build/testflight-*/*.log
           retention-days: 14
           if-no-files-found: ignore
 

@@ -12,6 +12,7 @@ type AttnCrypto = {
 type AttnKeychain = {
   readonly get: (key: string) => Promise<string | null>
   readonly set: (key: string, value: string) => Promise<void>
+  readonly moveCapacitorPairings?: () => Promise<void>
 }
 
 type ExpoClipboard = {

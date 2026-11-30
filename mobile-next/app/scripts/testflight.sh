@@ -2,10 +2,9 @@
 set -euo pipefail
 
 TEAM_ID=VMGP8G85TK
-MOBILE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PROJECT="${MOBILE_DIR}/ios/App/App.xcodeproj"
+APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD_NUMBER="$(date -u +%Y%m%d.%H%M%S)"
-OUT_DIR="${MOBILE_DIR}/ios/App/build/testflight-${BUILD_NUMBER}"
+OUT_DIR="${APP_DIR}/build/testflight-${BUILD_NUMBER}"
 
 fail() {
   printf '\ntestflight: %s\n' "$*" >&2
@@ -24,6 +23,9 @@ require_command() {
 [[ "$(uname -s)" == Darwin ]] || fail "this script runs on a Mac with Xcode, not on $(uname -s)"
 require_command xcodebuild "install Xcode from the App Store and open it once"
 require_command pnpm "install pnpm (https://pnpm.io/installation)"
+case "$(xcodebuild -version | sed -n 's/^Xcode //p')" in
+  2[0-5].* | 26.[0-3] | 26.[0-3].*) fail "Expo SDK 58 needs an Xcode newer than 26.3: set DEVELOPER_DIR to one's Contents/Developer" ;;
+esac
 
 KEY_DIR="$(mktemp -d)"
 trap 'rm -rf "${KEY_DIR}"' EXIT
@@ -38,7 +40,7 @@ read_secret() {
   fi
   require_command secret "install the secret CLI from shell-config, or set ${env_name}"
   if ! error="$(secret get "${name}" 2>&1 >"${destination}")" || [[ ! -s "${destination}" ]]; then
-    fail "secret ${name} is missing or unreadable${error:+ (${error})}. Create the App Store Connect API key (see mobile/AGENTS.md), then store it with: secret put ${name}"
+    fail "secret ${name} is missing or unreadable${error:+ (${error})}. Create the App Store Connect API key (see mobile-next/app/AGENTS.md), then store it with: secret put ${name}"
   fi
 }
 
@@ -68,7 +70,7 @@ run_logged() {
     printf '\n%s failed. Its errors:\n' "${name}" >&2
     grep -E '(^|: )error:|^error|\*\* .* FAILED \*\*' "${log}" | sort -u >&2 || tail -n 30 "${log}" >&2
     if grep -q 'Error Downloading App Information' "${log}"; then
-      fail "App Store Connect has no app record for codes.attn.mobile, or the API key cannot see it. Create it once in App Store Connect (see mobile/AGENTS.md), then run this script again. The full log is ${log}"
+      fail "App Store Connect has no app record for codes.attn.mobile, or the API key cannot see it. Create it once in App Store Connect (see mobile-next/app/AGENTS.md), then run this script again. The full log is ${log}"
     fi
     if refusal="$(grep -E -m1 -A1 'Validation failed.*409|Upload limit' "${log}" | tr '\n' ' ')" && [[ -n "${refusal}" ]]; then
       fail "App Store Connect refused the upload with a 409. If its answer names the upload limit, wait a day, then upload again. Otherwise, fix what it names. The full log is ${log}. Its answer: ${refusal}"
@@ -77,16 +79,17 @@ run_logged() {
   fi
 }
 
-step "Web app"
-pnpm --dir "${MOBILE_DIR}/../mobile-next/core" install --frozen-lockfile
-pnpm --dir "${MOBILE_DIR}" install --frozen-lockfile
-pnpm --dir "${MOBILE_DIR}" run build
-(cd "${MOBILE_DIR}" && pnpm exec cap sync ios)
+step "Native project for build ${BUILD_NUMBER}"
+pnpm --dir "${APP_DIR}/../core" install --frozen-lockfile
+pnpm --dir "${APP_DIR}" install --frozen-lockfile
+cd "${APP_DIR}"
+ATTN_IOS_BUILD_NUMBER="${BUILD_NUMBER}" CI=1 LANG=en_US.UTF-8 \
+  run_logged prebuild pnpm exec expo prebuild --platform ios --clean
 
 step "Archive build ${BUILD_NUMBER}"
 run_logged archive xcodebuild archive \
-  -project "${PROJECT}" \
-  -scheme App \
+  -workspace ios/attn.xcworkspace \
+  -scheme attn \
   -configuration Release \
   -destination generic/platform=iOS \
   -archivePath "${OUT_DIR}/App.xcarchive" \
@@ -94,9 +97,10 @@ run_logged archive xcodebuild archive \
   CODE_SIGN_STYLE=Manual \
   CODE_SIGN_IDENTITY=- \
   AD_HOC_CODE_SIGNING_ALLOWED=YES \
-  PROVISIONING_PROFILE_SPECIFIER= \
-  CURRENT_PROJECT_VERSION="${BUILD_NUMBER}"
+  PROVISIONING_PROFILE_SPECIFIER=
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:CFBundleShortVersionString' "${OUT_DIR}/App.xcarchive/Info.plist")"
+ARCHIVED_BUILD="$(/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:CFBundleVersion' "${OUT_DIR}/App.xcarchive/Info.plist")"
+[[ "${ARCHIVED_BUILD}" == "${BUILD_NUMBER}" ]] || fail "the archive is build ${ARCHIVED_BUILD}, not ${BUILD_NUMBER}: prebuild did not take ATTN_IOS_BUILD_NUMBER"
 echo "archived attn ${VERSION} (${BUILD_NUMBER})"
 
 step "Sign and upload to App Store Connect"
