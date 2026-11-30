@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: iOS push Keychain group drops existing phone identity",
+  "at": "2026-11-30T00:35:11.870Z",
+  "detail": "At fcf78c0a9, iOS push switches Keychain lookups to a new explicit .push access group. Existing device identity records are stored in the previous group, so an upgraded native development installation cannot read its pairing and identity. The same group transition puts the released app's existing identity at risk in the planned same-bundle cutover. Preserve or migrate the existing identity across the access-group transition and verify an in-place upgrade on isolated test data. The separate legacy Preferences pairing-storage gap predates this commit. Confirmed by independent source trace and Apple Keychain group semantics; no signed in-place upgrade was run. Review s-vb5t6w note n-hv16jh.\n"
+}
