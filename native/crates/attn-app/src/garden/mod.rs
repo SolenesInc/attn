@@ -22,8 +22,11 @@ use attn_protocol::{
     FsExistsMessage, FsExistsResultMessage, GardenSearchHit, GardenSearchMessage,
     GardenSearchRange, GardenSearchResultMessage, GardenSeedsPageMessage,
     GardenSeedsPageResultMessage, OpenSeedMessage, OpenSeedResultMessage, Seed, SeedDocument,
-    SeedDocumentGetMessage, SeedDocumentGetResultMessage,
+    SeedDocumentGetMessage, SeedDocumentGetResultMessage, SeedWaitEndMessage,
 };
+use attn_ui::Tokens;
+use attn_ui::blocks::{Actions, Dialog};
+use attn_ui::system::{Button, Look, Size};
 use rune::{El, Key, KeyEvent, TextEdit, Tx, col};
 
 use crate::State;
@@ -34,8 +37,158 @@ use crate::shell::Drawer;
 
 pub(crate) use reading::{home_of, reads_in, tile_doc, tile_view};
 pub(crate) use tile::{Reads as TileReads, body as tile_body, climb as climb_tile, panel_body};
-pub(crate) use v2::overlay;
 pub(crate) use view::{frame_layer, panel};
+
+pub(super) struct CancelWaitConfirm {
+    pub(super) seed_id: String,
+    pub(super) tender: String,
+    pub(super) back: Option<String>,
+}
+
+pub(crate) fn modal_open(state: &State) -> bool {
+    state.window.garden.cancel_wait.is_some() || v2::modal_open(state)
+}
+
+pub(crate) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
+    v2::overlay(state, t, layers);
+    if let Some(confirm) = &state.window.garden.cancel_wait {
+        cancel_wait_dialog(confirm, t, layers);
+    }
+}
+
+pub(super) fn wake_wait_now(state: &mut State, seed_id: &str, tx: &mut Tx) {
+    let seed_id = seed_id.to_owned();
+    state.act(
+        |request_id| SeedWaitEndMessage {
+            request_id,
+            seed_id,
+            action: "wake_now".to_owned(),
+            ..SeedWaitEndMessage::new()
+        },
+        Refused::Bare,
+        |_, _, _| {},
+        tx,
+    );
+}
+
+pub(super) fn ask_cancel_wait(
+    state: &mut State,
+    seed_id: &str,
+    tender: &str,
+    back: Option<String>,
+    tx: &mut Tx,
+) {
+    state.window.garden.cancel_wait = Some(CancelWaitConfirm {
+        seed_id: seed_id.to_owned(),
+        tender: tender.to_owned(),
+        back,
+    });
+    tx.focus("garden.wait.cancel.yes", true);
+}
+
+fn dismiss_cancel_wait(state: &mut State, tx: &mut Tx) {
+    if let Some(confirm) = state.window.garden.cancel_wait.take()
+        && let Some(back) = confirm.back
+    {
+        tx.focus(back, true);
+    }
+}
+
+fn confirm_cancel_wait(state: &mut State, tx: &mut Tx) {
+    let Some(confirm) = state.window.garden.cancel_wait.take() else {
+        return;
+    };
+    if let Some(back) = confirm.back {
+        tx.focus(back, true);
+    }
+    let seed_id = confirm.seed_id;
+    state.act(
+        |request_id| SeedWaitEndMessage {
+            request_id,
+            seed_id,
+            action: "cancel".to_owned(),
+            ..SeedWaitEndMessage::new()
+        },
+        Refused::Bare,
+        |_, _, _| {},
+        tx,
+    );
+}
+
+fn cancel_wait_dialog(confirm: &CancelWaitConfirm, t: &Tokens, layers: &mut Vec<El>) {
+    let question = if confirm.tender.is_empty() {
+        format!(
+            "Cancel the wait on {}? Nothing wakes its tender then.",
+            confirm.seed_id
+        )
+    } else {
+        format!(
+            "Cancel the wait on {}? Nothing wakes {} then.",
+            confirm.seed_id, confirm.tender
+        )
+    };
+    Dialog::new("garden.wait.cancel", question)
+        .on_close_tx(dismiss_cancel_wait)
+        .actions(
+            Actions::new("garden.wait.cancel.actions")
+                .then_end()
+                .push(
+                    Button::new("Keep waiting")
+                        .on_press_tx(dismiss_cancel_wait)
+                        .build(t)
+                        .key("garden.wait.cancel.keep"),
+                )
+                .push(
+                    Button::new("Cancel wait")
+                        .look(Look::Danger)
+                        .on_press_tx(confirm_cancel_wait)
+                        .build(t)
+                        .key("garden.wait.cancel.yes"),
+                ),
+        )
+        .build(t, layers);
+}
+
+pub(super) fn wait_controls(
+    prefix: &str,
+    seed_id: &str,
+    tender: &str,
+    wait: &model::Wait,
+    t: &Tokens,
+) -> Vec<El> {
+    let mut controls = Vec::new();
+    if wait.resume_blocked.is_empty() {
+        let wake_id = seed_id.to_owned();
+        let wake_key = format!("{prefix}.wake.{seed_id}");
+        controls.push(
+            Button::new("Wake now")
+                .size(Size::Compact)
+                .look(Look::Quiet)
+                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    wake_wait_now(state, &wake_id, tx)
+                })
+                .build(t)
+                .key(wake_key)
+                .into(),
+        );
+    }
+    let cancel_id = seed_id.to_owned();
+    let cancel_tender = tender.to_owned();
+    let cancel_key = format!("{prefix}.cancel.{seed_id}");
+    let back = cancel_key.clone();
+    controls.push(
+        Button::new("Cancel wait")
+            .size(Size::Compact)
+            .look(Look::Quiet)
+            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                ask_cancel_wait(state, &cancel_id, &cancel_tender, Some(back.clone()), tx)
+            })
+            .build(t)
+            .key(cancel_key)
+            .into(),
+    );
+    controls
+}
 
 /// How many times its size the garden draws inside a window the app's text size already
 /// zooms: its own size over the app's.
@@ -212,6 +365,7 @@ pub(crate) struct Garden {
     pub(crate) lens: v2::Lens,
     pub(crate) bed_form: Option<v2::BedForm>,
     pub(crate) bed_picker: Option<v2::BedPicker>,
+    pub(super) cancel_wait: Option<CancelWaitConfirm>,
     pub(super) pages: HashMap<PageKey, PageBucket>,
     pub(super) search: SearchState,
     pending_open: Option<String>,
@@ -335,6 +489,7 @@ pub(crate) fn close(state: &mut State) {
     window.garden.full = false;
     window.garden.bed_form = None;
     window.garden.bed_picker = None;
+    window.garden.cancel_wait = None;
     window.garden.pages.clear();
     window.garden.search = SearchState::default();
     window.close_drawer(Drawer::Garden);
@@ -418,6 +573,7 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
             garden.bed = v2::BedFilter::All;
             garden.bed_form = None;
             garden.bed_picker = None;
+            garden.cancel_wait = None;
             garden.trail.clear();
             garden.wide_in = None;
             garden.pending_open = None;

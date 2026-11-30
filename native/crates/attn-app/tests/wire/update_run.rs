@@ -930,11 +930,11 @@ fn an_app_machine_behind_its_home_shows_both_builds_and_copies_the_update_comman
     ));
     assert_eq!(
         name(&world, "update-run.text").as_deref(),
-        Some("This Mac is behind oma.")
+        Some(format!("{} is behind oma.", super::this_machine_title()).as_str())
     );
     assert_eq!(
         name(&world, "update-run.note").as_deref(),
-        Some("oma 0.16.2 · this Mac 0.16.1")
+        Some(format!("oma 0.16.2 · {} 0.16.1", super::this_machine()).as_str())
     );
     assert_eq!(
         name(&world, "update-run.action").as_deref(),

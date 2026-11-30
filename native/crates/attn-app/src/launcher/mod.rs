@@ -291,7 +291,10 @@ pub(crate) fn reachable(outposts: &[OutpostInfo], host: Option<&str>) -> bool {
 /// Why an outpost cannot take a start now.
 fn unreachable_reason(outpost: Option<&OutpostInfo>, now_ms: i64) -> String {
     let Some(outpost) = outpost else {
-        return "It is no longer attached to this Mac.".into();
+        return format!(
+            "It is no longer attached to {}.",
+            crate::machine::this_machine()
+        );
     };
     match outpost.state.as_str() {
         "refused" => outpost

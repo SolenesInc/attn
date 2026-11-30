@@ -22,7 +22,7 @@ import (
 const (
 	tenderResumeLimit             = 48
 	tenderResumeWindow            = 24 * time.Hour
-	notificationKindResumeBlocked = "tender_wake_blocked"
+	notificationKindResumeBlocked = "tender_resume_blocked"
 	notificationActionOpenSeed    = "open_seed"
 )
 

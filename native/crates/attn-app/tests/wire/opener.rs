@@ -695,7 +695,10 @@ fn each_recent_file_names_its_machine_and_its_latest_touch_only_while_an_outpost
     );
     assert_eq!(
         row_parts(&world, "machine"),
-        [Some("Studio".to_owned()), Some("This Mac".to_owned())]
+        [
+            Some("Studio".to_owned()),
+            Some(super::this_machine_title().to_owned())
+        ]
     );
     let touched = row_parts(&world, "touched");
     assert!(
@@ -743,7 +746,7 @@ fn tab_and_shift_tab_cycle_the_machine_listed_and_backspace_on_an_empty_field_li
     assert_eq!(scope(&world), None);
 
     press(&mut world, "tab");
-    assert_eq!(scope(&world).as_deref(), Some("This Mac"));
+    assert_eq!(scope(&world).as_deref(), Some(super::this_machine_title()));
     assert_eq!(rows(&world), ["plan.md docs/plan.md"]);
     assert_eq!(
         row_parts(&world, "machine"),

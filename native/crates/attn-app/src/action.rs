@@ -98,8 +98,8 @@ macro_rules! actions {
             OpenInEditor { session: String },
             /// End an agent's snooze.
             WakeSession { session: String },
-            /// Reopen an agent the attention supervisor closed, from the notice that says so.
-            ReopenSession { session: String },
+            /// Resume an agent the attention supervisor closed, from the notice that says so.
+            ResumeSession { session: String },
             /// Store a daemon setting.
             SetSetting { key: String, value: String },
             /// Mark the active tile among several in this style from now on.
@@ -190,7 +190,7 @@ macro_rules! actions {
                     Action::ShowSessionSeeds { .. } => "session.showSeeds",
                     Action::OpenStake { .. } => "session.openStake",
                     Action::WakeSession { .. } => "session.wake",
-                    Action::ReopenSession { .. } => "session.reopen",
+                    Action::ResumeSession { .. } => "session.resume",
                     Action::SetSetting { .. } => "setting.set",
                     Action::SetTileFocus { .. } => "tileFocus.set",
                     Action::SetSoftTiles { .. } => "softTiles.set",
@@ -255,7 +255,7 @@ macro_rules! actions {
                     Action::ShowSessionSeeds { .. } => "Show an agent's seeds",
                     Action::OpenStake { .. } => "Open an agent's stake",
                     Action::WakeSession { .. } => "Unsnooze an agent",
-                    Action::ReopenSession { .. } => "Reopen an agent the supervisor closed",
+                    Action::ResumeSession { .. } => "Resume an agent the supervisor closed",
                     Action::SetSetting { .. } => "Change a setting",
                     Action::SetTileFocus { .. } => "Change the tile focus style",
                     Action::SetSoftTiles { .. } => "Change the look of desktop tiles",

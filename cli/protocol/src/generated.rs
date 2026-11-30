@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "ffcd83c361bf";
+pub const PROTOCOL_VERSION: &str = "57bf4b014bf5";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -11679,7 +11679,45 @@ pub struct SeedWaitEnd {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub woke: Option<PartyView>,
 }
+pub type SeedWaitEndAction = String;
 pub type SeedWaitEndCause = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SeedWaitEndMessage {
+    pub action: SeedWaitEndAction,
+    pub cmd: String,
+    pub request_id: String,
+    pub seed_id: String,
+}
+
+impl SeedWaitEndMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "seed_wait_end".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SeedWaitEndResultMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub event: String,
+    pub request_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seed: Option<Seed>,
+    pub success: bool,
+}
+
+impl SeedWaitEndResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            event: "seed_wait_end_result".to_string(),
+            ..Self::default()
+        }
+    }
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SeedWaitResult {
     pub changed: bool,

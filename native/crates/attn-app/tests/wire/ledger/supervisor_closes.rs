@@ -26,7 +26,7 @@ fn a_close_the_supervisor_made_offers_reopen_which_brings_the_agent_back_to_a_de
         close_event(&mut world, closed_by_supervisor(reason));
         assert_eq!(
             offer(&world).as_deref(),
-            Some("attn closed Docs pass Reopen"),
+            Some("attn closed Docs pass Resume"),
             "{reason}"
         );
 

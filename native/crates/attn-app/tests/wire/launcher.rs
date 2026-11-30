@@ -2623,7 +2623,13 @@ fn a_refused_start_says_why_in_a_notice_and_a_failed_tile_says_nothing_more() {
     world.settle();
     assert_eq!(
         notice(&world).as_deref(),
-        Some("Starting on This Mac failed: unknown agent \"claude\"")
+        Some(
+            format!(
+                "Starting on {} failed: unknown agent \"claude\"",
+                super::this_machine_title()
+            )
+            .as_str()
+        )
     );
     assert!(memory_writes(&world).is_empty());
 

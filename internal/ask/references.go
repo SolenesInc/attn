@@ -60,13 +60,13 @@ func References(markdown string, machines []machinename.Machine, place Place) ([
 				return ast.WalkContinue, nil
 			}
 			line := lineAt(n.Info.Segment.Start)
-			address, ok, err := machinename.ReadAddress(fields[1], machines)
+			mp, ok, err := machinename.ReadPath(fields[1], machines)
 			if err != nil {
 				refused = &document.LineError{Line: line, Message: err.Error()}
 				return ast.WalkStop, nil
 			}
 			if ok {
-				found = append(found, protocol.AskReference{Kind: protocol.AskReferenceKindCommand, Text: fields[1], Host: protocol.Ptr(address.Machine.ID), Path: cleanPath(address.Rest), Line: line})
+				found = append(found, protocol.AskReference{Kind: protocol.AskReferenceKindCommand, Text: fields[1], Host: protocol.Ptr(mp.Machine.ID), Path: cleanPath(mp.Rest), Line: line})
 			}
 		}
 		return ast.WalkContinue, nil
@@ -80,12 +80,12 @@ func fileReference(written string, machines []machinename.Machine, place Place) 
 		return protocol.AskReference{}, false, nil
 	}
 	host, rest := place.Host, target
-	address, addressed, err := machinename.ReadAddress(target, machines)
+	mp, ok, err := machinename.ReadPath(target, machines)
 	switch {
 	case err != nil:
 		return protocol.AskReference{}, false, err
-	case addressed:
-		host, rest = address.Machine.ID, address.Rest
+	case ok:
+		host, rest = mp.Machine.ID, mp.Rest
 	case scheme.MatchString(target):
 		return protocol.AskReference{}, false, nil
 	}

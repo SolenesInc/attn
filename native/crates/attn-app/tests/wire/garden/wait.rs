@@ -342,3 +342,129 @@ fn marks_a_waiting_card_and_row_whose_wake_is_at_risk_with_the_reason_until_it_c
     }
     assert!(world.runtime_is_at_rest());
 }
+
+fn click_key(world: &mut World, key: &str) {
+    world.gesture(|app| app.click(Target::key(key)));
+    world.settle();
+}
+
+#[test]
+fn a_waiting_row_in_the_drawer_offers_wake_now_and_confirmed_cancel_wait() {
+    let standing = waiting(watching("blocked", "open"), None);
+    let mut world = open_garden(vec![standing.clone(), growing()]);
+
+    assert!(
+        world
+            .screen()
+            .find(Target::key("garden.wait.wake.s-stand1"))
+            .is_some()
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::key("garden.wait.cancel.s-stand1"))
+            .is_some()
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::key("garden.wait.wake.s-grow11"))
+            .is_none()
+    );
+
+    click_key(&mut world, "garden.wait.wake.s-stand1");
+    let sent = world.daemon.sent_of("seed_wait_end");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["seed_id"], "s-stand1");
+    assert_eq!(sent[0]["action"], "wake_now");
+
+    click_key(&mut world, "garden.wait.cancel.s-stand1");
+    assert!(
+        world
+            .screen()
+            .find(
+                Target::role("dialog")
+                    .name("Cancel the wait on s-stand1? Nothing wakes Trellis then.")
+            )
+            .is_some(),
+        "Cancel wait asks before canceling:\n{}",
+        world.screen()
+    );
+    assert_eq!(world.daemon.sent_of("seed_wait_end").len(), 1);
+
+    click_key(&mut world, "garden.wait.cancel.keep");
+    assert!(world.screen().find(Target::role("dialog")).is_none());
+    assert_eq!(world.daemon.sent_of("seed_wait_end").len(), 1);
+
+    click_key(&mut world, "garden.wait.cancel.s-stand1");
+    click_key(&mut world, "garden.wait.cancel.yes");
+    let sent = world.daemon.sent_of("seed_wait_end");
+    assert_eq!(sent.len(), 2);
+    assert_eq!(sent[1]["seed_id"], "s-stand1");
+    assert_eq!(sent[1]["action"], "cancel");
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn a_waiting_board_card_and_opened_seed_offer_controls_and_omit_wake_now_when_resume_is_blocked() {
+    let standing = waiting(watching("blocked", "open"), None);
+    let mut world = open_board(vec![at_risk(standing.clone())]);
+
+    assert!(
+        world
+            .screen()
+            .find(Target::key("garden.board.wait.wake.s-stand1"))
+            .is_some()
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::key("garden.board.wait.cancel.s-stand1"))
+            .is_some()
+    );
+
+    click_key(&mut world, "garden.board.wait.wake.s-stand1");
+    let sent = world.daemon.sent_of("seed_wait_end");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["seed_id"], "s-stand1");
+    assert_eq!(sent[0]["action"], "wake_now");
+
+    let blocked = waiting(watching("blocked", "open"), Some("worktree removed"));
+    push(&mut world, vec![blocked]);
+    assert!(
+        world
+            .screen()
+            .find(Target::key("garden.board.wait.wake.s-stand1"))
+            .is_none(),
+        "resume_blocked hides Wake now on the board"
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::key("garden.board.wait.cancel.s-stand1"))
+            .is_some()
+    );
+
+    click_key(&mut world, "garden.board.wait.cancel.s-stand1");
+    click_key(&mut world, "garden.wait.cancel.yes");
+    let sent = world.daemon.sent_of("seed_wait_end");
+    assert_eq!(sent.len(), 2);
+    assert_eq!(sent[1]["seed_id"], "s-stand1");
+    assert_eq!(sent[1]["action"], "cancel");
+
+    let mut drawer = open_garden(vec![standing.clone()]);
+    click_key(&mut drawer, "garden.row.s-stand1");
+    assert!(
+        drawer
+            .screen()
+            .find(Target::key("garden.head.wait.wake.s-stand1"))
+            .is_some()
+    );
+    click_key(&mut drawer, "garden.head.wait.wake.s-stand1");
+    let sent = drawer.daemon.sent_of("seed_wait_end");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["seed_id"], "s-stand1");
+    assert_eq!(sent[0]["action"], "wake_now");
+    assert!(drawer.runtime_is_at_rest());
+    assert!(world.runtime_is_at_rest());
+}

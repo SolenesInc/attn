@@ -169,6 +169,7 @@ var messageDecoders = map[string]func([]byte) (any, error){
 	CmdGardenSearch:               decodeInto[GardenSearchMessage],
 	CmdGardenSeedsLookup:          decodeInto[GardenSeedsLookupMessage],
 	CmdSeedBedSet:                 decodeInto[SeedBedSetMessage],
+	CmdSeedWaitEnd:                decodeInto[SeedWaitEndMessage],
 	CmdStop:                       decodeInto[StopMessage],
 	CmdFilesEdited:                decodeInto[FilesEditedMessage],
 	CmdBackgroundTaskStarted:      decodeInto[BackgroundTaskStartedMessage],

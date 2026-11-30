@@ -76,7 +76,8 @@ built-in view           a view that ships with attn: attn, Sessions or Pull
 terminal                one PTY process, shown in a terminal tile or where
                         something holds it, such as an ask
 ├─ runs 1 harness or 1 shell
-├─ host (at most 1)    the outpost it runs on; no host means the home's machine
+├─ host (1)            the machine it runs on; stored as a machine id, and
+│                      omitted on the wire when it runs on the home's machine
 └─ offline             its host is unreachable (bridge lost or refused);
                        typing is not sent
 harness                 the agent CLI: Claude Code, Codex, Sigma, or one a

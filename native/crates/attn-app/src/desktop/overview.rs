@@ -392,7 +392,7 @@ fn send(state: &mut State, tx: &mut Tx) {
             request_id: id,
             ..message
         },
-        Refused::Prefixed("Could not move that pane"),
+        Refused::Prefixed("Could not move that tile"),
         |_, _, _| {},
         tx,
     );

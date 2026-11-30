@@ -1437,6 +1437,9 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) {
 		d.life.Go("handleGardenSeedsLookup", func() { d.handleGardenSeedsLookup(client, selected, lookup) })
 	case protocol.CmdSeedBedSet:
 		d.handleSeedBedSetWS(client, msg.(*protocol.SeedBedSetMessage))
+	case protocol.CmdSeedWaitEnd:
+		waitEnd := msg.(*protocol.SeedWaitEndMessage)
+		d.life.Go("handleSeedWaitEndWS", func() { d.handleSeedWaitEndWS(client, waitEnd) })
 	case protocol.CmdSessionMessagesGet:
 		messages := msg.(*protocol.SessionMessagesGetMessage)
 		d.inSessionOrder(client, messages.SessionID, func() { d.handleSessionMessagesGet(client, messages) })

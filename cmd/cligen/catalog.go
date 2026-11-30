@@ -267,10 +267,17 @@ func (g *generator) usage(group string, cmd *catalog.Command) string {
 	}
 	forms := []string{g.usageForm(verb, cmd.Args)}
 	if escape := unlessTarget(cmd); escape != "" {
+		escapeGroup := ""
+		for _, a := range cmd.Args {
+			if a.Name == escape {
+				escapeGroup = a.OneOf
+				break
+			}
+		}
 		var main, alone []catalog.Arg
 		for _, a := range cmd.Args {
 			switch {
-			case a.Name == escape:
+			case a.Name == escape || (escapeGroup != "" && a.OneOf == escapeGroup):
 				a.Required = true
 				alone = append(alone, a)
 			case a.Unless == escape:

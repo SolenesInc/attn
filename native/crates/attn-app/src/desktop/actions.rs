@@ -484,9 +484,9 @@ pub(super) fn finish_move_to_desktop(
         }
         Err(error) => {
             let what = if new {
-                "Could not move that pane to a new desktop"
+                "Could not move that tile to a new desktop"
             } else {
-                "Could not move that pane"
+                "Could not move that tile"
             };
             state.window.notify(format!("{what}: {error}"), tx);
         }
@@ -512,7 +512,7 @@ fn move_with_delegates(state: &mut State, desktop: &str, tx: &mut Tx) {
             with_delegates: Some(true),
             ..DesktopMoveLeafMessage::new()
         },
-        Refused::Prefixed("Could not move that pane"),
+        Refused::Prefixed("Could not move that tile"),
         |_, _, _| {},
         tx,
     );
@@ -602,7 +602,7 @@ fn show_leaf_only(state: &mut State, desktop: &str, leaf: &str, announced: bool,
                 let text = if take_back_ahead(state, &going, tx) {
                     lost_while_switching(&reason)
                 } else {
-                    format!("Could not show that leaf: {reason}")
+                    format!("Could not show that tile: {reason}")
                 };
                 state.window.notify(text, tx);
                 arrival::forget(state, &awaited);

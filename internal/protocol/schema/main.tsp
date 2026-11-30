@@ -8226,6 +8226,29 @@ model SeedBedSetResultMessage {
   "error"?: string;
 }
 
+enum SeedWaitEndAction {
+  WakeNow: "wake_now",
+  Cancel: "cancel",
+}
+
+// End a seed's open wait from the app: wake_now wakes its tender now with the
+// wait's note, and cancel ends the wait without waking anyone.
+@extension("x-on", #{ home: true })
+model SeedWaitEndMessage {
+  "cmd": "seed_wait_end";
+  "request_id": string;
+  "seed_id": string;
+  "action": SeedWaitEndAction;
+}
+
+model SeedWaitEndResultMessage {
+  "event": "seed_wait_end_result";
+  "request_id": string;
+  "success": boolean;
+  "seed"?: Seed;
+  "error"?: string;
+}
+
 model GardenClosedTally {
   "harvested": int32;
   "withered": int32;
@@ -10296,6 +10319,7 @@ alias DaemonEvent =
   | GardenSearchResultMessage
   | GardenSeedsLookupResultMessage
   | SeedBedSetResultMessage
+  | SeedWaitEndResultMessage
   | SeedResumeResultMessage
   | SeedSendToChiefResultMessage
   | SeedDocumentGetResultMessage

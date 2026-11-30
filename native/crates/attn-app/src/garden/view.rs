@@ -8,8 +8,8 @@ use attn_ui::blocks::{
     Actions, Bar, Block, Byline, Inline, Pane, Prose, Reader, Room, Section, Stack, Surface, Trail,
 };
 use attn_ui::system::{
-    Button, DotShape, DotSize, GroupHead, Link, ListRow, Look as ButtonLook, Part, Said, Size,
-    Type, dot, marked, search_field, words,
+    Button, DotShape, DotSize, GroupHead, Link, ListRow, Look as ButtonLook, Part, Reveal, Said,
+    Size, Type, dot, marked, search_field, words,
 };
 use attn_ui::{GlyphButton, Tokens};
 use rune::{El, GrowthSpec, ScrollSpec, Tx, col, memo, row};
@@ -1123,6 +1123,7 @@ fn seed_row(seed: &Arc<Seed>, look: &RowLook, t: &Tokens) -> El {
             selected: look.selected,
             pick: look.pick,
             attention: look.attention,
+            tender: look.tender.clone(),
             wait: look.wait.clone(),
             show_bed: look.show_bed,
             short_age: look.short_age.clone(),
@@ -1156,15 +1157,20 @@ fn seed_row(seed: &Arc<Seed>, look: &RowLook, t: &Tokens) -> El {
             .title_el(title)
             .selected(look.selected || look.active);
         if let Some(wait) = &look.wait {
-            row = row.aside(
-                words(
-                    wait.word(),
-                    Type::Small,
-                    if wait.troubled() { t.warning } else { t.brand },
+            row = row
+                .aside(
+                    words(
+                        wait.word(),
+                        Type::Small,
+                        if wait.troubled() { t.warning } else { t.brand },
+                    )
+                    .key(format!("{key}.wait"))
+                    .help(wait.details()),
                 )
-                .key(format!("{key}.wait"))
-                .help(wait.details()),
-            );
+                .controls(
+                    super::wait_controls("garden.wait", &seed.id, &look.tender, wait, t),
+                    Reveal::Quiet,
+                );
         } else if let Some((signal, tone)) = model::signal(seed, look.blockers)
             && !(armed.is_some() && signal == "parked")
         {
@@ -1265,6 +1271,7 @@ struct V2RowLook {
     selected: bool,
     pick: Pick,
     attention: Attention,
+    tender: String,
     wait: Option<model::Wait>,
     show_bed: bool,
     short_age: String,
@@ -1320,6 +1327,12 @@ fn seed_row_v2(seed: &Arc<Seed>, look: &V2RowLook, t: &Tokens) -> El {
             .dimmed(closed && !look.selected)
             .selected(look.selected)
             .subtitle_el(subtitle_el);
+        if let Some(wait) = &look.wait {
+            row = row.controls(
+                super::wait_controls("garden.wait", &seed.id, &look.tender, wait, t),
+                Reveal::Quiet,
+            );
+        }
         if let Some(progress) = &seed.plot_progress {
             row = row
                 .aside(words(
@@ -1634,6 +1647,7 @@ impl V2Line {
 struct V2ListCtx {
     pick: Pick,
     selected: String,
+    names: Rc<SessionNames>,
     show_bed: bool,
     now_ms: i64,
 }
@@ -1646,10 +1660,7 @@ fn build_v2_line(line: &V2Line, ctx: &V2ListCtx, t: &Tokens) -> El {
             .aside(words(count.to_string(), Type::Mono, t.text_muted))
             .build(t),
         V2Line::Seed { seed, attention } => {
-            let has_pulse = seed.pulse.as_deref().is_some_and(|p| !p.trim().is_empty());
-            let wait = (!has_pulse)
-                .then(|| model::wait_of(seed, ctx.now_ms))
-                .flatten();
+            let wait = model::wait_of(seed, ctx.now_ms);
             let short_age = if seed.plot_progress.is_none() {
                 let age_iso = if seed.updated_at.is_empty() {
                     &seed.created_at
@@ -1665,6 +1676,7 @@ fn build_v2_line(line: &V2Line, ctx: &V2ListCtx, t: &Tokens) -> El {
                 selected: seed.id == ctx.selected,
                 pick: ctx.pick,
                 attention: *attention,
+                tender: model::tender_of(seed, &ctx.names),
                 wait,
                 show_bed: ctx.show_bed,
                 short_age,
@@ -1787,6 +1799,7 @@ fn v2_root_list(state: &State, place: &Place, pick: Pick, t: &Tokens) -> Vec<Blo
     let ctx = Rc::new(V2ListCtx {
         pick,
         selected: place.trail.first().cloned().unwrap_or_default(),
+        names: place.names.clone(),
         show_bed: place.v2.bed == BedFilter::All,
         now_ms: place.now_ms,
     });

@@ -111,6 +111,7 @@ const (
 	CodeUnknownSession              = "unknown_session"
 	CodeValidation                  = "validation"
 	CodeWaitingWithScope            = "waiting_with_scope"
+	CodeWakeNowWithWait             = "wake_now_with_wait"
 	CodeWindowWithoutStale          = "window_without_stale"
 	CodeWordsAndClear               = "words_and_clear"
 	CodeWriteFailed                 = "write_failed"
@@ -241,7 +242,7 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"seed check reopen":       {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"seed watch":              {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"seed unwatch":            {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
-		"seed wait":               {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"clear_with_wait": "Pass {clear} alone.", "in_and_at": "Pass {in} or {at}, not both.", "needs_deadline": "Pass the deadline in {in} or {at}.", "needs_next": "Pass what to do when the wait ends in {next}."}},
+		"seed wait":               {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"clear_with_wait": "Pass {clear} alone.", "wake_now_with_wait": "Pass {wake_now} alone.", "in_and_at": "Pass {in} or {at}, not both.", "needs_deadline": "Pass the deadline in {in} or {at}.", "needs_next": "Pass what to do when the wait ends in {next}."}},
 		"seed export":             {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"seed edit":               {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_exported": "Export the seed, edit the file, and pass its whole text as {body}.", "not_stamped": "Pass the exported text whole as {body}, its first stamp line included.", "other_seed": "Export the seed you name in {seed}, reapply your change to that export, and pass it as {body}.", "invalid_body": "Keep text below the stamp line, within the body size limit."}},
 		"seed rollback":           {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
@@ -995,6 +996,7 @@ type SeedWaitArgs struct {
 	PullRequests []string `json:"pull_requests,omitempty"`
 	Stay         bool     `json:"stay,omitempty"`
 	Clear        bool     `json:"clear,omitempty"`
+	WakeNow      bool     `json:"wake_now,omitempty"`
 }
 
 type SeedExportArgs struct {

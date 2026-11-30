@@ -83,7 +83,7 @@ fn start(state: &mut State, tx: &mut Tx) {
 }
 
 /// The rows of a run that updates a home: each machine with its build or why it is not on the
-/// run's, naming as This Mac the row of `viewer`, the machine this app runs on, and, once the
+/// run's, naming as this machine the row of `viewer`, the machine this app runs on, and, once the
 /// run ended, each row's own way to catch up.
 fn machines(run: &UpdateRun, viewer: &str, t: &Tokens) -> Vec<Block> {
     if update_run::home_says(run).is_none() {
@@ -100,7 +100,7 @@ fn machines(run: &UpdateRun, viewer: &str, t: &Tokens) -> Vec<Block> {
         .map_or("the home", |row| row.name.as_str());
     for row in &run.outposts {
         let name = if !viewer.is_empty() && row.id == viewer {
-            "This Mac"
+            crate::machine::this_machine_title()
         } else {
             row.name.as_str()
         };

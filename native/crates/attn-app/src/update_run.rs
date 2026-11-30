@@ -97,7 +97,11 @@ pub(crate) fn home_says(run: &UpdateRun) -> Option<HomeSays> {
     let builds = || {
         let theirs = version(home.build.as_deref().unwrap_or_default());
         let ours = version(this.and_then(|r| r.build.as_deref()).unwrap_or_default());
-        format!("{} {theirs} · this Mac {ours}", home.name)
+        format!(
+            "{} {theirs} · {} {ours}",
+            home.name,
+            crate::machine::this_machine()
+        )
     };
     if is_open(run) {
         return Some(HomeSays {
@@ -143,7 +147,11 @@ pub(crate) fn home_says(run: &UpdateRun) -> Option<HomeSays> {
     }
     if let Some(this) = this.filter(|r| r.reason.is_some() || r.state == "skipped") {
         let head = if this.reason.as_deref() == Some("behind") {
-            format!("This Mac is behind {}.", home.name)
+            format!(
+                "{} is behind {}.",
+                crate::machine::this_machine_title(),
+                home.name
+            )
         } else {
             format!("{} runs another build.", home.name)
         };

@@ -100,7 +100,7 @@ impl Family for Seed {
     fn before_send(&self, cmd: &Command, parsed: &mut Parsed) -> Result<(), Stop> {
         match cmd.name {
             "wait" => {
-                if !parsed.on("clear") && !parsed.on("stay") {
+                if !parsed.on("clear") && !parsed.on("wake_now") && !parsed.on("stay") {
                     command::outlive_close_of_own_session();
                 }
                 Ok(())
@@ -375,15 +375,23 @@ fn wait(run: &mut Run<'_>, cmd: &Command, parsed: &Parsed, result: &Reply) -> Re
         return command::print_result(run, &Seed, cmd, result);
     }
     let mut out = String::new();
-    match raw.seed.wait.as_ref() {
-        Some(wait) if wait.ended.is_none() => {
-            let _ = writeln!(out, "{} waits {}", raw.seed.id, render::wait_line(wait));
+    if parsed.on("wake_now") {
+        if raw.changed {
+            let _ = writeln!(out, "Waking {}'s tender now.", raw.seed.id);
+        } else {
+            let _ = writeln!(out, "{}'s tender is already waking.", raw.seed.id);
         }
-        _ if raw.changed => {
-            let _ = writeln!(out, "{}'s wait ended; nobody was woken.", raw.seed.id);
-        }
-        _ => {
-            let _ = writeln!(out, "{} had no open wait.", raw.seed.id);
+    } else {
+        match raw.seed.wait.as_ref() {
+            Some(wait) if wait.ended.is_none() => {
+                let _ = writeln!(out, "{} waits {}", raw.seed.id, render::wait_line(wait));
+            }
+            _ if raw.changed => {
+                let _ = writeln!(out, "{}'s wait ended; nobody was woken.", raw.seed.id);
+            }
+            _ => {
+                let _ = writeln!(out, "{} had no open wait.", raw.seed.id);
+            }
         }
     }
     if let Some(close) = &raw.close {

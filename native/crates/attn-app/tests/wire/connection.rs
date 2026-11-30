@@ -789,7 +789,7 @@ fn an_app_machine_on_a_release_behind_its_home_opens_the_release_from_cant_reach
     ]));
     assert_eq!(
         named_key(&world, "connection.home-unreachable.update").as_deref(),
-        Some("This Mac is behind oma.")
+        Some(format!("{} is behind oma.", super::this_machine_title()).as_str())
     );
     assert_eq!(
         named_key(&world, "connection.home-unreachable.update-action").as_deref(),
@@ -846,7 +846,7 @@ fn a_home_that_refuses_this_machine_s_build_shows_the_update_band_alone() {
     );
     assert_eq!(
         named_key(&world, "update-run.note").as_deref(),
-        Some("oma 0.16.0 · this Mac 0.16.1")
+        Some(format!("oma 0.16.0 · {} 0.16.1", super::this_machine()).as_str())
     );
     world.gesture(|app| app.click(Target::key("update-run.action")));
     let machine = world.machine.as_ref().expect("this machine's daemon");

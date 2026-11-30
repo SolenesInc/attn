@@ -341,7 +341,7 @@ pub const COMMANDS: &[Command] = &[
         name: "wait",
         result: true,
         runs_without_daemon: false,
-        usage: &["clear_with_wait", "in_and_at", "needs_deadline", "needs_next"],
+        usage: &["clear_with_wait", "wake_now_with_wait", "in_and_at", "needs_deadline", "needs_next"],
         args: &[
             Arg { name: "seed", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
             Arg { name: "next", cli: Cli::Flag("m"), value: Value::Text, source: Source::Stdin, required: false, list: false },
@@ -351,6 +351,7 @@ pub const COMMANDS: &[Command] = &[
             Arg { name: "pull_requests", cli: Cli::Flag("pr"), value: Value::Text, source: Source::Given, required: false, list: true },
             Arg { name: "stay", cli: Cli::Flag("stay"), value: Value::Bool, source: Source::Given, required: false, list: false },
             Arg { name: "clear", cli: Cli::Flag("clear"), value: Value::Bool, source: Source::Given, required: false, list: false },
+            Arg { name: "wake_now", cli: Cli::Flag("wake-now"), value: Value::Bool, source: Source::Given, required: false, list: false },
         ],
     },
     Command {

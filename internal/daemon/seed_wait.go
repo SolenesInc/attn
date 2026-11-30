@@ -40,12 +40,17 @@ type seedWaitRequest struct {
 	PullRequestURLs []string
 	Stay            bool
 	Clear           bool
+	WakeNow         bool
 }
 
 func (d *Daemon) seedWaitRequest(msg *seedWaitRequest, setter who.Actor) (*protocol.SeedWaitResult, *agentCloseRequest, error) {
 	seedID := strings.TrimSpace(msg.SeedID)
 	if msg.Clear {
 		result, err := d.writeSeedWait(seedID, nil, setter, nil)
+		return result, nil, err
+	}
+	if msg.WakeNow {
+		result, err := d.wakeSeedWaitNowAs(seedID, setter)
 		return result, nil, err
 	}
 	seed, _, err := d.readSeed(seedID)
@@ -158,7 +163,7 @@ func (d *Daemon) writeSeedWait(seedID string, wait *garden.Wait, setter who.Acto
 			return nil, protocol.Refuse(protocol.RefusalWrongState,
 				"%s is %s; only a growing seed waits, because a wait keeps its tender's claim", seed.ID, seed.Status)
 		}
-		if err := d.checkSeedStanding(seed, setter, "set or clear its wait"); err != nil {
+		if err := d.checkSeedStanding(seed, setter, "set, wake or clear its wait"); err != nil {
 			return nil, err
 		}
 		change := seedChange{author: setter}
@@ -443,35 +448,81 @@ func (d *Daemon) postSeedWaitDeadline(seedID string) error {
 		d.endSeedWait(seedID, row.SetAt, garden.WaitEnd{At: d.clock.Now().UTC(), Cause: cause})
 		return nil
 	}
-	return d.postWaitWake(seedID, wait.SetAt, seedWaitDeadlineItem(seed, wait.Wait, d.actorView(wait.SetBy).Name))
+	_, err = d.postWaitWake(seedID, wait.SetAt, seedWaitDeadlineItem(seed, wait.Wait, d.actorView(wait.SetBy).Name))
+	return err
 }
 
 func (d *Daemon) wakeSeedWaitNow(seedID string) error {
-	seed, _, err := d.readSeed(seedID)
+	_, err := d.wakeSeedWaitNowAs(seedID, who.User())
+	return err
+}
+
+func (d *Daemon) wakeSeedWaitNowAs(seedID string, setter who.Actor) (*protocol.SeedWaitResult, error) {
+	seed, doc, err := d.readSeed(seedID)
 	if err != nil {
-		return err
+		return nil, err
+	}
+	if err := d.checkSeedStanding(seed, setter, "set, wake or clear its wait"); err != nil {
+		return nil, err
 	}
 	wait, err := d.seedWait(seed)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if wait == nil {
-		return protocol.Refuse(protocol.RefusalWrongState, "%s no longer waits", seedID)
+		return nil, protocol.Refuse(protocol.RefusalWrongState, "%s no longer waits", seed.ID)
 	}
-	return d.postWaitWake(seedID, wait.SetAt, seedWaitWakeNowItem(seed, wait.Wait))
+	by := ""
+	if _, isParty := setter.Party(); isParty {
+		by = d.actorView(setter).Name
+	}
+	posted, err := d.postWaitWake(seed.ID, wait.SetAt, seedWaitWakeNowItem(seed, wait.Wait, by))
+	if err != nil {
+		return nil, err
+	}
+	if updated, updatedDoc, err := d.readSeed(seed.ID); err == nil {
+		seed, doc = updated, updatedDoc
+	}
+	return &protocol.SeedWaitResult{Seed: d.seedWire(seed, doc), Changed: posted}, nil
 }
 
-func (d *Daemon) postWaitWake(seedID string, setAt time.Time, item inbox.Item) error {
+func (d *Daemon) handleSeedWaitEndWS(client *wsClient, msg *protocol.SeedWaitEndMessage) {
+	reply := protocol.SeedWaitEndResultMessage{
+		Event:     protocol.EventSeedWaitEndResult,
+		RequestID: msg.RequestID,
+	}
+	var (
+		res *protocol.SeedWaitResult
+		err error
+	)
+	switch msg.Action {
+	case protocol.SeedWaitEndActionWakeNow:
+		res, err = d.wakeSeedWaitNowAs(msg.SeedID, client.caller)
+	case protocol.SeedWaitEndActionCancel:
+		res, err = d.writeSeedWait(msg.SeedID, nil, client.caller, nil)
+	default:
+		err = protocol.Refuse(protocol.RefusalInvalidInput, "%q is not a way to end a wait; wake_now or cancel", msg.Action)
+	}
+	if err != nil {
+		reply.Error = protocol.Ptr(err.Error())
+	} else {
+		reply.Success = true
+		reply.Seed = &res.Seed
+	}
+	d.sendToClient(client, reply)
+}
+
+func (d *Daemon) postWaitWake(seedID string, setAt time.Time, item inbox.Item) (bool, error) {
 	if posted, err := d.store.InboxItemsByID([]string{item.ID}); err != nil || len(posted) > 0 {
-		return err
+		return false, err
 	}
 	savedAt := time.Now()
 	posted, err := d.store.PostWaitWake(item, seedID, setAt, savedAt)
 	if err != nil || !posted {
-		return err
+		return false, err
 	}
 	d.deliverSavedInbox(item.To, item.ID, savedAt)
-	return nil
+	return true, nil
 }
 
 func seedWaitWakeNowItemID(seedID string, wait garden.Wait) string {
@@ -480,8 +531,12 @@ func seedWaitWakeNowItemID(seedID string, wait garden.Wait) string {
 	}, "\x00"))).String()
 }
 
-func seedWaitWakeNowItem(seed garden.Seed, wait garden.Wait) inbox.Item {
-	text := fmt.Sprintf("The user woke the wait on seed %s %q now, before its deadline, %s. Its note:\n%s", seed.ID, seed.Title, wait.Deadline.Format(time.RFC3339), wait.Note)
+func seedWaitWakeNowItem(seed garden.Seed, wait garden.Wait, by string) inbox.Item {
+	actor := "The user"
+	if by != "" {
+		actor = by
+	}
+	text := fmt.Sprintf("%s woke the wait on seed %s %q now, before its deadline, %s. Its note:\n%s", actor, seed.ID, seed.Title, wait.Deadline.Format(time.RFC3339), wait.Note)
 	return inbox.Item{
 		ID: seedWaitWakeNowItemID(seed.ID, wait), To: who.ToTenderOf(seed.ID), Kind: inbox.Notice,
 		Key: garden.WaitWakeKey, Source: seedWaitWakeNowSource, Hint: seedWaitWakeNowHint, Text: text,

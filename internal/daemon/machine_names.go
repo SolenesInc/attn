@@ -39,20 +39,20 @@ func (d *Daemon) readMachine(text string) (machine, error) {
 	return d.machineFor(named.ID), nil
 }
 
-// readAddress splits text written as `<machine>:<path>`; ok is false when text names no machine.
-func (d *Daemon) readAddress(text string) (place machine, rest string, ok bool, err error) {
+// readMachinePath splits text written as `<machine>:<path>`; ok is false when text names no machine.
+func (d *Daemon) readMachinePath(text string) (place machine, rest string, ok bool, err error) {
 	machines, err := d.machineNames()
 	if err != nil {
 		return machine{}, "", false, err
 	}
-	address, ok, err := machinename.ReadAddress(text, machines)
+	mp, ok, err := machinename.ReadPath(text, machines)
 	if err != nil {
 		return machine{}, "", true, refuseMachineName(err)
 	}
 	if !ok {
 		return machine{}, "", false, nil
 	}
-	return d.machineFor(address.Machine.ID), address.Rest, true, nil
+	return d.machineFor(mp.Machine.ID), mp.Rest, true, nil
 }
 
 func refuseMachineName(err error) error {

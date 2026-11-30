@@ -422,7 +422,7 @@ fn slot(column: Column) -> usize {
     COLUMNS.iter().position(|c| *c == column).unwrap_or(0)
 }
 
-fn wait_marker(wait: &model::Wait, t: &Tokens) -> El {
+pub(super) fn wait_marker(wait: &model::Wait, t: &Tokens) -> El {
     let quiet = |said: String| words(said, Type::Small, t.text_secondary);
     let line = Byline::new()
         .wrap()
@@ -1432,6 +1432,15 @@ fn card_face(seed: &Arc<Seed>, look: &CardLook, t: &Tokens) -> El {
         });
     let mut card = Stack::tight().w_full().child(face);
     let mut actions = Inline::tight();
+    if let Some(wait) = &look.wait {
+        actions = actions.children(super::wait_controls(
+            "garden.board.wait",
+            &seed.id,
+            &look.tender,
+            wait,
+            t,
+        ));
+    }
     if model::is_plot(seed) {
         let drilled = id.clone();
         actions = actions.child(

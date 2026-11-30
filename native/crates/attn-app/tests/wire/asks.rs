@@ -1256,7 +1256,7 @@ fn a_hidden_agent_holds_its_ask_so_its_snooze_takes_the_ask_out_of_the_counts() 
     assert_eq!(rows(&world), ["a-release", "a-cache1"]);
     assert!(name(&world, "asks.row.a-cache1").starts_with("api"));
     click(&mut world, "asks.row.a-cache1");
-    assert_eq!(name(&world, "asks.snooze"), "Wake");
+    assert_eq!(name(&world, "asks.snooze"), "Unsnooze");
 }
 
 #[test]
@@ -1284,7 +1284,7 @@ fn the_sheet_snoozes_the_asking_agent_and_wakes_it_again() {
             ..api_working()
         },
     );
-    assert_eq!(name(&world, "asks.snooze"), "Wake");
+    assert_eq!(name(&world, "asks.snooze"), "Unsnooze");
 
     letter(&mut world, "s");
     let woke = world.daemon.sent_of("wake_turn");

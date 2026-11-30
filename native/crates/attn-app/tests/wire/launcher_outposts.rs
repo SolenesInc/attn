@@ -592,13 +592,14 @@ fn rest(world: &mut World) {
 fn every_machines_recents_carry_their_badge_and_only_reachable_outposts_are_asked_for_harnesses() {
     let mut world = open(Setup::default());
 
+    let here = super::this_machine_title();
     assert_eq!(
         rows(&world),
         named(&[
             ("shop", Some("ai-sandbox"), true),
-            ("shop", Some("This Mac"), false),
+            ("shop", Some(here), false),
             ("sensor-hub", Some("field-lab"), false),
-            ("notes", Some("This Mac"), false),
+            ("notes", Some(here), false),
         ])
     );
     let asked = world.daemon.sent_of("get_recent_locations");
@@ -920,14 +921,17 @@ fn a_harness_only_an_outpost_has_can_be_picked_there_and_is_refused_on_this_mac(
     chord(&mut world, "alt+2");
     assert!(harness(&world, "codex").is("checked"));
     down(&mut world, 1);
+    let here = super::this_machine_title();
     let codex = harness(&world, "codex");
     assert_eq!(
         codex.description.as_deref(),
-        Some("Codex is not installed on This Mac")
+        Some(format!("Codex is not installed on {here}").as_str())
     );
     assert!(codex.is("checked"));
     press(&mut world, Key::Enter);
-    assert!(alert(&world).is_some_and(|a| a.starts_with("Codex is not installed on This Mac.")));
+    assert!(
+        alert(&world).is_some_and(|a| a.starts_with(&format!("Codex is not installed on {here}.")))
+    );
     assert!(spawns(&world).is_empty());
 
     press(&mut world, Key::Up);
@@ -1268,10 +1272,9 @@ fn a_folder_the_target_lacks_is_found_on_another_machine_and_enter_aims_the_text
         status(&world).as_deref(),
         Some("~/notes is not on ai-sandbox")
     );
-    assert_eq!(
-        rows(&world),
-        named(&[("~/notes/ is on This Mac", Some("This Mac"), false)])
-    );
+    let here = super::this_machine_title();
+    let found = format!("~/notes/ is on {here}");
+    assert_eq!(rows(&world), named(&[(found.as_str(), Some(here), false)]));
     press(&mut world, Key::Down);
     press(&mut world, Key::Tab);
     assert_eq!(field(&world), "~/notes/");

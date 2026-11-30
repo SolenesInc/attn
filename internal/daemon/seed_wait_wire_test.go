@@ -765,3 +765,90 @@ func TestAWaitEndsEarlyOnAPullRequestWatchUpdateAddressedToItsSeed(t *testing.T)
 	}
 	endedBy(t, cli, delegated.SeedID, protocol.SeedWaitEndCauseCondition, true)
 }
+
+func TestSeedWaitWakeNowCommandWakesTenderEarlyAndValidatesArguments(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	cli := w.Client()
+	registerSessions(t, w, cli, "sender", "bystander")
+	delegated := seedResumeDelegate(t, w, fakeagent.Codex, "wake-now-cli")
+	first := w.Launched(string(delegated.SessionID))
+	first.Prompted()
+	waitingAndClosed(t, w, cli, delegated, first)
+
+	profile := protocol.Deref(delegated.ProfileID)
+	if _, err := cli.WithGardenProfile(profile, "").SeedWait(delegated.SeedID, client.SeedWaitOptions{WakeNow: true, In: "1h"}); err == nil {
+		t.Fatal("seed wait --wake-now with --in succeeded; want usage refusal")
+	}
+	if _, err := cli.WithGardenProfile(profile, "").SeedWait(delegated.SeedID, client.SeedWaitOptions{WakeNow: true, Clear: true}); err == nil {
+		t.Fatal("seed wait --wake-now with --clear succeeded; want usage refusal")
+	}
+	if _, err := cli.WithGardenProfile(profile, "bystander").SeedWait(delegated.SeedID, client.SeedWaitOptions{WakeNow: true}); err == nil {
+		t.Fatal("seed wait --wake-now by an unrelated session succeeded; want standing refusal")
+	}
+
+	woke, err := cli.WithGardenProfile(profile, "").SeedWait(delegated.SeedID, client.SeedWaitOptions{WakeNow: true})
+	if err != nil {
+		t.Fatalf("seed wait --wake-now: %v", err)
+	}
+	if !woke.Changed {
+		t.Fatalf("seed wait --wake-now returned changed=false, want true")
+	}
+	resumed := w.Launched(string(delegated.SessionID))
+	if !resumed.Resumed || resumed.ConversationID != first.ConversationID {
+		t.Fatalf("seed wait --wake-now ran %s %q, want it resuming conversation %s", resumed.Harness, resumed.Argv, first.ConversationID)
+	}
+	if got := resumed.DeliveredPrompt(); !strings.Contains(got, waitNote) {
+		t.Fatalf("the tender woken by --wake-now received %q, want its note", got)
+	}
+	if mail := seedMail(t, cli, string(delegated.SessionID), delegated.SeedID); len(mail) != 1 || protocol.Deref(mail[0].SourceID) != "seed-wait-wake-now" {
+		t.Fatalf("the tender woken by --wake-now holds %+v, want the wake-now notice", mail)
+	}
+	endedBy(t, cli, delegated.SeedID, protocol.SeedWaitEndCauseWakeNow, true)
+
+	if _, err := cli.WithGardenProfile(profile, "").SeedWait(delegated.SeedID, client.SeedWaitOptions{WakeNow: true}); err == nil {
+		t.Fatal("seed wait --wake-now on an ended wait succeeded; want wrong_state refusal")
+	}
+}
+
+func TestSeedWaitEndOverWebSocketWakesOrCancelsAWaitingSeed(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app, cli := w.App(), w.Client()
+	registerSessions(t, w, cli, "sender")
+	delegated := seedResumeDelegate(t, w, fakeagent.Codex, "ws-wait-end")
+	first := w.Launched(string(delegated.SessionID))
+	first.Prompted()
+	waitingAndClosed(t, w, cli, delegated, first)
+
+	woke := testworld.Request(app, protocol.SeedWaitEndMessage{
+		Cmd: protocol.CmdSeedWaitEnd, RequestID: "wake-1", SeedID: delegated.SeedID, Action: protocol.SeedWaitEndActionWakeNow,
+	}, protocol.EventSeedWaitEndResult, func(m protocol.SeedWaitEndResultMessage) bool { return m.RequestID == "wake-1" })
+	if !woke.Success {
+		t.Fatalf("seed_wait_end wake_now: %+v", woke)
+	}
+	resumed := w.Launched(string(delegated.SessionID))
+	if !resumed.Resumed || resumed.ConversationID != first.ConversationID {
+		t.Fatalf("seed_wait_end wake_now ran %s %q, want it resuming conversation %s", resumed.Harness, resumed.Argv, first.ConversationID)
+	}
+	if mail := seedMail(t, cli, string(delegated.SessionID), delegated.SeedID); len(mail) != 1 || protocol.Deref(mail[0].SourceID) != "seed-wait-wake-now" {
+		t.Fatalf("the tender woken by seed_wait_end holds %+v, want the wake-now notice", mail)
+	}
+	endedBy(t, cli, delegated.SeedID, protocol.SeedWaitEndCauseWakeNow, true)
+
+	again := testworld.Request(app, protocol.SeedWaitEndMessage{
+		Cmd: protocol.CmdSeedWaitEnd, RequestID: "wake-2", SeedID: delegated.SeedID, Action: protocol.SeedWaitEndActionWakeNow,
+	}, protocol.EventSeedWaitEndResult, func(m protocol.SeedWaitEndResultMessage) bool { return m.RequestID == "wake-2" })
+	if again.Success || !strings.Contains(protocol.Deref(again.Error), "no longer waits") {
+		t.Fatalf("seed_wait_end wake_now on ended wait = %+v, want error naming no longer waits", again)
+	}
+
+	if _, err := waitAs(t, cli, delegated, false); err != nil {
+		t.Fatalf("second wait: %v", err)
+	}
+	canceled := testworld.Request(app, protocol.SeedWaitEndMessage{
+		Cmd: protocol.CmdSeedWaitEnd, RequestID: "cancel-1", SeedID: delegated.SeedID, Action: protocol.SeedWaitEndActionCancel,
+	}, protocol.EventSeedWaitEndResult, func(m protocol.SeedWaitEndResultMessage) bool { return m.RequestID == "cancel-1" })
+	if !canceled.Success {
+		t.Fatalf("seed_wait_end cancel: %+v", canceled)
+	}
+	endedBy(t, cli, delegated.SeedID, protocol.SeedWaitEndCauseCanceled, false)
+}

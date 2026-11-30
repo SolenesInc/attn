@@ -418,7 +418,7 @@ lasts forever. `attn seed wait` closes the agent's session, and `--stay` keeps
 it open. A seed holds one wait, and a new one replaces it. Only a growing seed
 that someone tends can wait, because the wait wakes its tender. The tender sets
 the wait from its own session. The agents above the tender in its delegation
-chain, the Chief and you can also set or clear it, and then no session closes.
+chain, the Chief and you can also set, wake or clear it, and then no session closes.
 
 The wait ends at its deadline, or earlier on any of these:
 
@@ -451,9 +451,10 @@ the note, as a prompt of its own in your words.
 The wait ends for good when the agent reads what woke it. If the session closes
 before then, the wait stays open and the same mail resumes the agent again.
 Attn tries each piece of mail at most 3 times, and the limit below still
-applies. The wait also ends when someone runs `attn seed wait <id> --clear`,
-which wakes nobody, and when the seed is parked, harvested, withered or gets a
-new tender. Closing a session does not end its wait, so a session you closed
+applies. The wait also ends early when someone runs `attn seed wait <id> --wake-now`,
+which wakes the tender now with the wait's note, when someone runs
+`attn seed wait <id> --clear`, which wakes nobody, and when the seed is parked,
+harvested, withered or gets a new tender. Closing a session does not end its wait, so a session you closed
 yourself comes back when its wait ends. To keep an agent closed, clear its wait,
 or park or wither its seed. A closed session whose seed has no wait stays
 closed, and its mail waits for the next tender.

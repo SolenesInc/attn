@@ -299,14 +299,14 @@ fn a_failure_shows_its_evidence_and_only_the_actions_the_daemon_supplied() {
 }
 
 #[test]
-fn a_close_the_supervisor_made_says_why_and_its_reopen_brings_the_agent_back_though_the_app_never_saw_the_close()
+fn a_close_the_supervisor_made_says_why_and_its_resume_brings_the_agent_back_though_the_app_never_saw_the_close()
  {
     let mut closed = notification("supervisor_closed:docs", "info", "attn closed Docs pass");
     closed.kind = "supervisor_closed".into();
     closed.body =
-        "It closed because its seed docs-pass was harvested. Nothing is lost: Reopen brings it back."
+        "It closed because its seed docs-pass was harvested. Nothing is lost: Resume brings it back."
             .into();
-    let closed = acting(closed, &[("reopen_session", "Reopen", "docs")]);
+    let closed = acting(closed, &[("resume_session", "Resume", "docs")]);
     let mut world = start(vec![closed]);
     world
         .daemon
@@ -317,13 +317,13 @@ fn a_close_the_supervisor_made_says_why_and_its_reopen_brings_the_agent_back_tho
             &world,
             &format!("{}.preview", row("supervisor_closed:docs"))
         ),
-        "It closed because its seed docs-pass was harvested. Nothing is lost: Reopen brings it back."
+        "It closed because its seed docs-pass was harvested. Nothing is lost: Resume brings it back."
     );
 
     expand(&mut world, "supervisor_closed:docs");
-    let reopen = format!("{}.action.0", row("supervisor_closed:docs"));
-    assert_eq!(name(&world, &reopen), "Reopen");
-    click(&mut world, &reopen);
+    let resume = format!("{}.action.0", row("supervisor_closed:docs"));
+    assert_eq!(name(&world, &resume), "Resume");
+    click(&mut world, &resume);
     assert!(!has(&world, PANEL));
     let asked = world.daemon.sent_of("session_reopen");
     assert_eq!(asked.len(), 1);

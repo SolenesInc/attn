@@ -77,39 +77,39 @@ func names(machines []Machine) []string {
 	return out
 }
 
-// Address is text that names a machine and a place on it, as ssh writes it.
-type Address struct {
+// MachinePath is text that names a machine and a place on it, as ssh writes it.
+type MachinePath struct {
 	Machine Machine
 	Rest    string
 }
 
-// schemes start text that is a URL, never an address.
+// schemes start text that is a URL, never a machine path.
 var schemes = []string{"http", "https", "mailto", "attn", "file"}
 
-// ReadAddress splits `<machine>:<rest>` where rest is an absolute or `~` path. The longest machine name that
-// starts text wins, so names that hold `:` work as written. ok is false when text is not written as an address,
+// ReadPath splits `<machine>:<rest>` where rest is an absolute or `~` path. The longest machine name that
+// starts text wins, so names that hold `:` work as written. ok is false when text is not written as a machine path,
 // such as a bare path, a relative rest or a URL; err says why the machine it names is not one.
-func ReadAddress(text string, machines []Machine) (address Address, ok bool, err error) {
+func ReadPath(text string, machines []Machine) (path MachinePath, ok bool, err error) {
 	lower := strings.ToLower(text)
 	if slices.ContainsFunc(schemes, func(s string) bool { return strings.HasPrefix(lower, s+":") }) {
-		return Address{}, false, nil
+		return MachinePath{}, false, nil
 	}
 	name := longestLabel(text, machines)
 	if name == "" {
 		name, _, _ = strings.Cut(text, ":")
 		if name == "" || name == text || strings.Contains(name, "/") {
-			return Address{}, false, nil
+			return MachinePath{}, false, nil
 		}
 	}
 	rest := text[len(name)+1:]
 	if !isPath(rest) {
-		return Address{}, false, nil
+		return MachinePath{}, false, nil
 	}
 	m, err := Read(text[:len(name)], machines)
 	if err != nil {
-		return Address{}, true, err
+		return MachinePath{}, true, err
 	}
-	return Address{Machine: m, Rest: rest}, true, nil
+	return MachinePath{Machine: m, Rest: rest}, true, nil
 }
 
 func longestLabel(text string, machines []Machine) string {

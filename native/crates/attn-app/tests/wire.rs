@@ -10,6 +10,14 @@ mod wire {
         attn_testkit::mac()
     }
 
+    pub(crate) fn this_machine() -> &'static str {
+        if mac() { "this Mac" } else { "this machine" }
+    }
+
+    pub(crate) fn this_machine_title() -> &'static str {
+        if mac() { "This Mac" } else { "This machine" }
+    }
+
     /// Asserts that the element keyed `key`, mounted by the recorded cause, is opaque and
     /// unclipped on the first frame it is drawn: a refusal the person caused is seen at once.
     pub(crate) fn whole_on_its_first_frame(rec: &rune::motion_gate::Recording, key: &str) {

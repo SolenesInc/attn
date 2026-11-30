@@ -3,7 +3,9 @@ use std::sync::Arc;
 use attn_client::Facts;
 use attn_protocol::{DesktopUpdateTileMessage, Seed, SeedCheckTally, SeedDocument};
 use attn_ui::Tokens;
-use attn_ui::blocks::{Block, Byline, Entry, Head, Inline, Prose, Section, Stack, entries};
+use attn_ui::blocks::{
+    Block, Byline, Card, Entry, Head, Inline, Prose, Section, Stack, Standing, entries,
+};
 use attn_ui::system::{
     Button, FieldState, Link, Look, Said, Size, Tone, Type, area_box, dot_on_line, meter, tag,
     words,
@@ -239,6 +241,21 @@ impl Sheet<'_> {
             ) {
                 after.push(Block::custom(self.key("head.pulse.block"), strip));
             }
+        }
+        if let Some(wait) = model::wait_of(here, self.now_ms) {
+            let tender = model::tender_of(here, self.names);
+            let card = Card::new(self.key("head.wait"))
+                .standing(Standing::Resting)
+                .push(super::board::wait_marker(&wait, t))
+                .push(Inline::tight().children(super::wait_controls(
+                    &self.key("head.wait"),
+                    &here.id,
+                    &tender,
+                    &wait,
+                    t,
+                )))
+                .build(t);
+            after.push(Block::custom(self.key("head.wait.block"), card));
         }
         if let Some(reason) = here.reason.as_ref().filter(|r| !r.is_empty()) {
             after.push(Prose::empty(self.key("head.reason"), reason.clone()).build(t));

@@ -238,14 +238,11 @@ pub(crate) fn home_unreachable(
             .key("connection.home-unreachable.move")
             .child(words(rollback_said(to), Type::Body, t.text_secondary).wrap())
             .child(El::from(
-                Button::new(format!(
-                    "Roll back to {}",
-                    crate::settings::machines::this_machine()
-                ))
-                .size(Size::Compact)
-                .on_press_tx(crate::settings::machines::roll_back)
-                .build(t)
-                .key("connection.home-unreachable.roll-back"),
+                Button::new(format!("Roll back to {}", crate::machine::this_machine()))
+                    .size(Size::Compact)
+                    .on_press_tx(crate::settings::machines::roll_back)
+                    .build(t)
+                    .key("connection.home-unreachable.roll-back"),
             ));
         if let Some(why) = rollback_failed {
             moved = moved.child(

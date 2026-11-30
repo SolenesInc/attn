@@ -308,7 +308,10 @@ fn the_app_on_the_machine_that_started_the_run_calls_its_row_this_mac() {
         ..UpdateChangedMessage::new()
     });
     world.settle();
-    assert_eq!(fact(&world, "machine.mac-1"), "This Mac 0.16.1");
+    assert_eq!(
+        fact(&world, "machine.mac-1"),
+        format!("{} 0.16.1", super::super::this_machine_title())
+    );
     assert_eq!(fact(&world, "machine.h1"), "oma · home 0.16.1");
 }
 

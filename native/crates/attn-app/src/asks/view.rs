@@ -960,7 +960,7 @@ fn open_agent(session: &Session, from: &str, t: &Tokens) -> El {
 
 fn snooze_button(snoozed: bool, from: &str, t: &Tokens) -> El {
     let (said, help, mark) = if snoozed {
-        ("Wake", format!("Wake {from} (s)"), glyph::SUNRISE)
+        ("Unsnooze", format!("Unsnooze {from} (s)"), glyph::SUNRISE)
     } else {
         (
             "Snooze",
@@ -1655,7 +1655,7 @@ fn footer(state: &State, item: &Item<'_>, several: bool, t: &Tokens) -> Block {
         hints.push((&["t"], "open command"));
     }
     if snoozable.is_some() {
-        hints.push((&["s"], if snoozed { "wake" } else { "snooze" }));
+        hints.push((&["s"], if snoozed { "unsnooze" } else { "snooze" }));
     }
     let tabs = state
         .window
@@ -1750,9 +1750,9 @@ fn footer(state: &State, item: &Item<'_>, several: bool, t: &Tokens) -> Block {
             .chosen(showing_keys)
             .trailing(keycaps(["?"], t))
             .help(if showing_keys {
-                "Hide the sheet's keys (?)"
+                "Hide Asks keys (?)"
             } else {
-                "Show the sheet's keys (?)"
+                "Show Asks keys (?)"
             })
             .on_press_tx(toggle_keys)
             .build(t)

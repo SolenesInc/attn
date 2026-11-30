@@ -27,11 +27,11 @@ func closedBySupervisor(t *testing.T, app *testworld.Peer, entry protocol.Sessio
 	if by, why := protocol.Deref(entry.ClosedBy), protocol.Deref(entry.CloseReason); by != "supervisor" || why != reason {
 		t.Errorf("the ledger reads closed by %q because %q, want closed by supervisor because %q", by, why, reason)
 	}
-	reopen := protocol.NotificationAction{Kind: "reopen_session", Label: "Reopen", TargetID: string(entry.ID)}
+	resume := protocol.NotificationAction{Kind: "resume_session", Label: "Resume", TargetID: string(entry.ID)}
 	item, listed := supervisorCloseInThePanel(app, string(entry.ID))
-	if !listed || item.Title != "attn closed "+entry.Label || item.Body != "It closed because "+reason+". Nothing is lost: Reopen brings it back." ||
-		item.ReadAt != "" || len(item.Actions) != 1 || item.Actions[0] != reopen {
-		t.Errorf("the notification panel holds %+v (listed %v), want an unread item that says attn closed %q because %s and offers %+v", item, listed, entry.Label, reason, reopen)
+	if !listed || item.Title != "attn closed "+entry.Label || item.Body != "It closed because "+reason+". Nothing is lost: Resume brings it back." ||
+		item.ReadAt != "" || len(item.Actions) != 1 || item.Actions[0] != resume {
+		t.Errorf("the notification panel holds %+v (listed %v), want an unread item that says attn closed %q because %s and offers %+v", item, listed, entry.Label, reason, resume)
 	}
 }
 

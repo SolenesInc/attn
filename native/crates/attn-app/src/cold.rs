@@ -118,12 +118,7 @@ pub(crate) fn view(mut facts: Facts, last: &LastProfile) -> Facts {
     let tree = row(panes.iter().map(|p| p.pane_id.as_str()));
     let desktop = attn_protocol::Desktop {
         id: ROW.to_owned(),
-        name: if rune::Platform::current() == rune::Platform::Mac {
-            "This Mac"
-        } else {
-            "This machine"
-        }
-        .into(),
+        name: crate::machine::this_machine_title().into(),
         active_pane_id: panes.first().map(|p| p.pane_id.clone()).unwrap_or_default(),
         panes,
         tree_json: tree,

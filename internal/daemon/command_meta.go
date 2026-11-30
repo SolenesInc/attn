@@ -68,6 +68,7 @@ var CommandMeta = map[string]CommandMetadata{
 	protocol.CmdGardenBedSave:              commandMetadata(false, true),
 	protocol.CmdGardenBedDelete:            commandMetadata(false, true),
 	protocol.CmdSeedBedSet:                 commandMetadata(false, true),
+	protocol.CmdSeedWaitEnd:                commandMetadata(false, true),
 	protocol.CmdSeedResume:                 commandMetadata(false, true),
 	protocol.CmdSeedSendToChief:            commandMetadata(false, true),
 	protocol.CmdCrewCharterGet:             commandMetadata(false, true),

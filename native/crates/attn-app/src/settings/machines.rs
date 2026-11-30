@@ -1004,7 +1004,7 @@ fn rows(state: &State) -> Vec<Row<'_>> {
         },
         None => Row {
             id: HOME_ROW.to_owned(),
-            name: this_machine_title(),
+            name: crate::machine::this_machine_title().to_owned(),
             this: true,
             home: true,
             outpost: None,
@@ -1017,7 +1017,7 @@ fn rows(state: &State) -> Vec<Row<'_>> {
         Row {
             id: outpost.id.clone(),
             name: if this {
-                this_machine_title()
+                crate::machine::this_machine_title().to_owned()
             } else {
                 outpost.name.clone()
             },
@@ -1645,10 +1645,11 @@ fn checks(
     )
 }
 
-/// The machine's name as this window says it: this Mac for the machine the window runs on.
+/// The machine's name as this window says it: this Mac (or this machine) for the machine the
+/// window runs on.
 fn machine_name(state: &State, outpost: &OutpostInfo) -> String {
     if outpost.id == state.facts.machine.id {
-        this_machine().to_owned()
+        crate::machine::this_machine().to_owned()
     } else {
         outpost.name.clone()
     }
@@ -1658,23 +1659,7 @@ fn machine_name(state: &State, outpost: &OutpostInfo) -> String {
 fn home_name(state: &State) -> String {
     match &state.facts.machine.home {
         Some(home) => home.clone(),
-        None => this_machine().to_owned(),
-    }
-}
-
-pub(crate) fn this_machine() -> &'static str {
-    if rune::Platform::current() == rune::Platform::Mac {
-        "this Mac"
-    } else {
-        "this machine"
-    }
-}
-
-fn this_machine_title() -> String {
-    if rune::Platform::current() == rune::Platform::Mac {
-        "This Mac".to_owned()
-    } else {
-        "This machine".to_owned()
+        None => crate::machine::this_machine().to_owned(),
     }
 }
 

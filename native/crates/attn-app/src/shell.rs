@@ -1030,7 +1030,6 @@ pub(crate) fn covered(state: &State) -> Covered {
 fn over_tiles(state: &State, t: &Tokens, scale: f32) -> Vec<El> {
     let window = &state.window;
     let mut layers: Vec<El> = crate::garden::frame_layer(state, t).into_iter().collect();
-    crate::garden::overlay(state, t, &mut layers);
     match window.layer {
         Some(Layer::Palette(Palette::Search)) => layers.push(crate::palette::view(state, t)),
         Some(Layer::Palette(Palette::Files)) => layers.push(crate::opener::view(state, t)),
@@ -1057,6 +1056,7 @@ fn over_tiles(state: &State, t: &Tokens, scale: f32) -> Vec<El> {
         None => crate::settings::route_overlay(state, t, &mut layers),
         Some(Layer::Overview | Layer::Arrange) => {}
     }
+    crate::garden::overlay(state, t, &mut layers);
     layers.extend(crate::home::pull_requests::merge_confirmation(state, t));
     layers.extend(crate::view::confirmation(state, t));
     crate::notebook::root_picker_overlay(state, t, &mut layers);

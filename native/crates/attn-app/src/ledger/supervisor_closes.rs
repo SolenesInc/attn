@@ -1,5 +1,5 @@
 //! The way back from a close the attention supervisor made: a notice that names the agent and
-//! offers Reopen, and the Reopen of its item in the notifications panel.
+//! offers Resume, and the Resume of its item in the notifications panel.
 
 use attn_protocol::SessionLedgerEntry;
 use rune::Tx;
@@ -10,7 +10,7 @@ use crate::action::Action;
 
 const SUPERVISOR: &str = "supervisor";
 
-/// Offers Reopen for the newest close the supervisor made in the selected profile since the last
+/// Offers Resume for the newest close the supervisor made in the selected profile since the last
 /// one this took in.
 pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     let closes = &state.facts.closes;
@@ -26,19 +26,19 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
         return;
     };
     let text = format!("attn closed {}", super::title(&state.facts, entry));
-    let action = Action::ReopenSession {
+    let action = Action::ResumeSession {
         session: entry.id.clone(),
     };
     state.window.notify_offering_for(
         text,
-        "Reopen",
+        "Resume",
         action,
         crate::shell::REOPEN_NOTICE_SECONDS,
         tx,
     );
 }
 
-/// Reopens `session`, which the supervisor closed, onto a desktop, also when this app never heard
+/// Resumes `session`, which the supervisor closed, onto a desktop, also when this app never heard
 /// of the close, as after a restart.
 pub(crate) fn reopen(state: &mut State, session: &str, tx: &mut Tx) {
     let entry: Option<SessionLedgerEntry> = state

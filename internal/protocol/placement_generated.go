@@ -174,6 +174,7 @@ var Placements = map[string][]Placement{
 	"seed_note":                      {Placement{LocatorHome, ""}},
 	"seed_send_to_chief":             {Placement{LocatorHome, ""}},
 	"seed_transition":                {Placement{LocatorHome, ""}},
+	"seed_wait_end":                  {Placement{LocatorHome, ""}},
 	"sender_list":                    {Placement{LocatorHome, ""}},
 	"sender_model_call":              {Placement{LocatorHome, ""}},
 	"sender_pair":                    {Placement{LocatorHome, ""}},
@@ -2097,6 +2098,18 @@ func (m SeedTransitionMessage) Placement() Placement {
 }
 
 func (m SeedTransitionMessage) Locate() string {
+	return ""
+}
+
+func (SeedWaitEndMessage) CommandName() string {
+	return "seed_wait_end"
+}
+
+func (m SeedWaitEndMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m SeedWaitEndMessage) Locate() string {
 	return ""
 }
 

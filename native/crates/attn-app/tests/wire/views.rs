@@ -932,10 +932,11 @@ fn ci_view(state: &str, source: &str, values: Option<Value>) -> ViewDocument {
 fn a_view_names_its_command_runs_nothing_until_r_and_says_when_its_script_changed() {
     let mut world = start();
     show(&mut world, ci_view("waiting", "waiting", None));
-    for said in [
-        "This view runs a command on This Mac. It runs once you start it.",
-        "scripts/main-status.sh every 30s",
-    ] {
+    let runs_here = format!(
+        "This view runs a command on {}. It runs once you start it.",
+        super::this_machine_title()
+    );
+    for said in [runs_here.as_str(), "scripts/main-status.sh every 30s"] {
         assert!(
             says(&world, said),
             "{said:?} is not said in {:#?}",

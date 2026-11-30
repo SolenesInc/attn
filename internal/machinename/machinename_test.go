@@ -74,18 +74,18 @@ func TestNames(t *testing.T) {
 	}
 }
 
-func TestAddresses(t *testing.T) {
+func TestMachinePaths(t *testing.T) {
 	tab, machines := loadTable(t)
 	for _, c := range tab.Addresses {
-		got, ok, err := ReadAddress(c.Text, machines)
+		got, ok, err := ReadPath(c.Text, machines)
 		if c.Plain {
 			if ok || err != nil {
-				t.Fatalf("%q: read as an address on %v (%v); want plain text", c.Text, got.Machine, err)
+				t.Fatalf("%q: read as a machine path on %v (%v); want plain text", c.Text, got.Machine, err)
 			}
 			continue
 		}
 		if !ok {
-			t.Fatalf("%q: not read as an address", c.Text)
+			t.Fatalf("%q: not read as a machine path", c.Text)
 		}
 		checkOutcome(t, c, got.Machine, err)
 		if err == nil && got.Rest != c.Rest {

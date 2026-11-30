@@ -277,11 +277,11 @@ func (d *Daemon) resolveBedRepos(ctx context.Context, caller command.Caller, raw
 
 func (d *Daemon) resolveBedRepoPath(ctx context.Context, caller command.Caller, repo string) (garden.RepoPath, error) {
 	place := d.bedCallerPlace(ctx, caller)
-	named, path, addressed, err := d.readAddress(repo)
+	named, path, ok, err := d.readMachinePath(repo)
 	if err != nil {
 		return garden.RepoPath{}, err
 	}
-	if addressed {
+	if ok {
 		place, repo = named, path
 	}
 	if repo == "~" {

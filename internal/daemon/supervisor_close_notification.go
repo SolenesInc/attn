@@ -9,7 +9,7 @@ import (
 
 const (
 	notificationKindSupervisorClosed = "supervisor_closed"
-	notificationActionReopenSession  = "reopen_session"
+	notificationActionResumeSession  = "resume_session"
 )
 
 func supervisorCloseNotificationID(session protocol.SessionID) string {
@@ -26,8 +26,8 @@ func (d *Daemon) notifySupervisorClose(session protocol.SessionID, reason string
 		Kind:       notificationKindSupervisorClosed,
 		Severity:   store.NotificationInfo,
 		Title:      "attn closed " + cmp.Or(protocol.Deref(entry.MemberName), entry.Label, "untitled session"),
-		Body:       "It closed because " + reason + ". Nothing is lost: Reopen brings it back.",
-		Actions:    []store.NotificationAction{{Kind: notificationActionReopenSession, Label: "Reopen", TargetID: session}},
+		Body:       "It closed because " + reason + ". Nothing is lost: Resume brings it back.",
+		Actions:    []store.NotificationAction{{Kind: notificationActionResumeSession, Label: "Resume", TargetID: session}},
 		SourceKind: "session",
 		SourceID:   string(session),
 		ProfileID:  entry.ProfileID,

@@ -104,7 +104,7 @@ pub(crate) fn dispatch(state: &mut State, action: &crate::Action, tx: &mut Tx) -
         }
         Action::ReloadSession { session } => session_menu::reload_session(state, session, tx),
         Action::WakeSession { session } => actions::wake(state, session),
-        Action::ReopenSession { session } => {
+        Action::ResumeSession { session } => {
             crate::ledger::reopen_supervisor_close(state, session, tx)
         }
         Action::SessionPriority => actions::priority_key(state, tx),

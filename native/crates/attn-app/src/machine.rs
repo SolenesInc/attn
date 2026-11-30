@@ -7,7 +7,21 @@ use std::collections::BTreeMap;
 use attn_client::{AppMachine, Facts, Reach};
 use attn_protocol::OutpostInfo;
 
-pub(crate) const THIS_MAC: &str = "This Mac";
+pub(crate) fn this_machine() -> &'static str {
+    if rune::Platform::current() == rune::Platform::Mac {
+        "this Mac"
+    } else {
+        "this machine"
+    }
+}
+
+pub(crate) fn this_machine_title() -> &'static str {
+    if rune::Platform::current() == rune::Platform::Mac {
+        "This Mac"
+    } else {
+        "This machine"
+    }
+}
 
 #[derive(Clone, Copy)]
 pub(crate) struct Machines<'a> {
@@ -52,7 +66,8 @@ impl<'a> Machines<'a> {
 
     /// The name of the machine `host` names, this one included.
     pub(crate) fn name(&self, host: Option<&str>) -> String {
-        self.away(host).unwrap_or_else(|| THIS_MAC.to_owned())
+        self.away(host)
+            .unwrap_or_else(|| this_machine_title().to_owned())
     }
 
     /// Where the home runs, as a sentence says it: the home's machine by name, or "this machine".

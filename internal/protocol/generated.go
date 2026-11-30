@@ -13185,6 +13185,11 @@ type SeedWaitEnd struct {
 	Woke *PartyView `json:"woke,omitempty,omitzero"`
 }
 
+type SeedWaitEndAction string
+
+const SeedWaitEndActionCancel SeedWaitEndAction = "cancel"
+const SeedWaitEndActionWakeNow SeedWaitEndAction = "wake_now"
+
 type SeedWaitEndCause string
 
 const SeedWaitEndCauseAnswer SeedWaitEndCause = "answer"
@@ -13196,6 +13201,37 @@ const SeedWaitEndCauseNewTender SeedWaitEndCause = "new_tender"
 const SeedWaitEndCauseNews SeedWaitEndCause = "news"
 const SeedWaitEndCauseSeedClosed SeedWaitEndCause = "seed_closed"
 const SeedWaitEndCauseWakeNow SeedWaitEndCause = "wake_now"
+
+type SeedWaitEndMessage struct {
+	// Action corresponds to the JSON schema field "action".
+	Action SeedWaitEndAction `json:"action"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SeedID corresponds to the JSON schema field "seed_id".
+	SeedID string `json:"seed_id"`
+}
+
+type SeedWaitEndResultMessage struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Seed corresponds to the JSON schema field "seed".
+	Seed *Seed `json:"seed,omitempty,omitzero"`
+
+	// Success corresponds to the JSON schema field "success".
+	Success bool `json:"success"`
+}
 
 type SeedWaitResult struct {
 	// Changed corresponds to the JSON schema field "changed".
