@@ -243,6 +243,9 @@ run                       one stretch of agent work, from the moment the
                           does not end it
 notification run          a run that attn's own input started, such as a ring;
                           with quiet notifications its stop opens no turn
+notice run                a notification run whose ring delivers only notices
+                          from the attention supervisor; its cost is counted
+                          apart from the supervisor's model calls
 snooze                    puts off a turn until a set time
 unsnooze                  ends a snooze early
 ```
