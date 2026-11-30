@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: Mobile job frozen install lockfile mismatch",
+  "at": "2026-11-30T01:07:59.061Z",
+  "url": "https://github.com/victorarias/attn/actions/runs/46327493296",
+  "repairs": "9a4926373"
+}
