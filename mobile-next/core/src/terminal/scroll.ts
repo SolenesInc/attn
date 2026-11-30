@@ -44,12 +44,22 @@ export const drag = (
   }
 }
 
+export type ToProgram =
+  { readonly _tag: 'Wheel'; readonly lines: number } | { readonly _tag: 'Input'; readonly data: string }
+
 export const returnToBottom = (
   position: ScrollPosition,
   frame: ScrollFrame,
-): { readonly position: ScrollPosition; readonly wheelLines: number } => ({
+  scrollToBottom: string | null,
+): { readonly position: ScrollPosition; readonly toProgram: ToProgram | null } => ({
   position: atBottom,
-  wheelLines: frame.programScrolls ? position.programRowsUp : 0,
+  toProgram: !frame.programScrolls
+    ? null
+    : scrollToBottom !== null
+      ? { _tag: 'Input', data: scrollToBottom }
+      : position.programRowsUp === 0
+        ? null
+        : { _tag: 'Wheel', lines: position.programRowsUp },
 })
 
 export const afterOutput = (

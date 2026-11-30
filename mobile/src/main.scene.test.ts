@@ -70,6 +70,7 @@ const session = (
   crewMemberName: null,
   chief: false,
   launch: null,
+  scrollToBottom: null,
 })
 
 const paired = (...pairings: ReadonlyArray<Pairing>): Model => ({
@@ -612,12 +613,14 @@ describe('the queue merges every pairing into one list', () => {
       ...backToQueue('t-1'),
       Scene.click(Scene.text('Write docs')),
       keepFocus,
-      Scene.Mount.expectHas(TerminalMount({ pairingId: work.id, terminalId: 't-2', link: 1 })),
+      Scene.Mount.expectHas(
+        TerminalMount({ pairingId: work.id, terminalId: 't-2', link: 1, scrollToBottom: null }),
+      ),
       Scene.Mount.resolve(TerminalMount, Message.ChangedTerminalStatus({ text: '' })),
       Scene.type(composer, 'work draft'),
       Scene.click(Scene.role('button', { name: '‹ Queue' })),
       Scene.Mount.expectEnded(
-        TerminalMount({ pairingId: work.id, terminalId: 't-2', link: 1 }),
+        TerminalMount({ pairingId: work.id, terminalId: 't-2', link: 1, scrollToBottom: null }),
         KeepFocus(),
         KeepFocus(),
       ),
@@ -703,12 +706,14 @@ describe('the queue merges every pairing into one list', () => {
       Scene.click(Scene.role('button', { name: '‹ Queue' })),
       Scene.click(Scene.text('Write docs')),
       keepFocus,
-      Scene.Mount.expectHas(TerminalMount({ pairingId: work.id, terminalId: 't-2', link: 1 })),
+      Scene.Mount.expectHas(
+        TerminalMount({ pairingId: work.id, terminalId: 't-2', link: 1, scrollToBottom: null }),
+      ),
       Scene.Mount.resolve(TerminalMount, Message.ChangedTerminalStatus({ text: '' })),
       Scene.expect(composer).toHaveValue('work draft'),
       Scene.click(Scene.role('button', { name: '‹ Queue' })),
       Scene.Mount.expectEnded(
-        TerminalMount({ pairingId: work.id, terminalId: 't-2', link: 1 }),
+        TerminalMount({ pairingId: work.id, terminalId: 't-2', link: 1, scrollToBottom: null }),
         KeepFocus(),
         KeepFocus(),
       ),
@@ -1182,7 +1187,9 @@ describe('a session that is starting', () => {
         }),
       ),
       keepFocus,
-      Scene.Mount.expectHas(TerminalMount({ pairingId: personal.id, terminalId: 't-a', link: 1 })),
+      Scene.Mount.expectHas(
+        TerminalMount({ pairingId: personal.id, terminalId: 't-a', link: 1, scrollToBottom: null }),
+      ),
       Scene.Mount.resolve(TerminalMount, Message.ChangedTerminalStatus({ text: '' })),
       Scene.expect(Scene.text('working · Mac · personal')).toExist(),
       Scene.expect(Scene.role('button', { name: '^C' })).toExist(),
@@ -1285,7 +1292,7 @@ const openSession = (title: string, terminalId: string, link = 1) =>
   [
     Scene.click(Scene.text(title)),
     keepFocus,
-    Scene.Mount.expectHas(TerminalMount({ pairingId: personal.id, terminalId, link })),
+    Scene.Mount.expectHas(TerminalMount({ pairingId: personal.id, terminalId, link, scrollToBottom: null })),
     Scene.Mount.resolve(TerminalMount, Message.ChangedTerminalStatus({ text: '' })),
   ] as const
 
@@ -1293,7 +1300,7 @@ const backToQueue = (terminalId: string) =>
   [
     Scene.click(Scene.role('button', { name: '‹ Queue' })),
     Scene.Mount.expectEnded(
-      TerminalMount({ pairingId: personal.id, terminalId, link: 1 }),
+      TerminalMount({ pairingId: personal.id, terminalId, link: 1, scrollToBottom: null }),
       KeepFocus(),
       KeepFocus(),
     ),
@@ -1370,7 +1377,9 @@ describe('answering an agent from the phone', () => {
       Scene.Mount.expectEnded(TerminalMount),
       Scene.Subscription.emit(Message.ChangedForeground({ foreground: true })),
       Scene.Subscription.emit(Message.StartedLink({ pairingId: personal.id, link: 2 })),
-      Scene.Mount.expectHas(TerminalMount({ pairingId: personal.id, terminalId: 't-a', link: 2 })),
+      Scene.Mount.expectHas(
+        TerminalMount({ pairingId: personal.id, terminalId: 't-a', link: 2, scrollToBottom: null }),
+      ),
       Scene.Mount.resolve(TerminalMount, Message.ChangedTerminalStatus({ text: '' })),
     )
   })
@@ -1523,7 +1532,9 @@ describe('push notifications', () => {
         Message.TappedNotification({ pairingId: personal.id, sessionId: 'a', askId: '' }),
       ),
       keepFocus,
-      Scene.Mount.expectHas(TerminalMount({ pairingId: personal.id, terminalId: 't-a', link: 1 })),
+      Scene.Mount.expectHas(
+        TerminalMount({ pairingId: personal.id, terminalId: 't-a', link: 1, scrollToBottom: null }),
+      ),
       Scene.Mount.resolve(TerminalMount, Message.ChangedTerminalStatus({ text: '' })),
     )
   })
@@ -1548,7 +1559,9 @@ describe('push notifications', () => {
         Message.ReceivedSessions({ pairingId: personal.id, sessions: [{ ...started, terminalId: 't-c' }] }),
       ),
       keepFocus,
-      Scene.Mount.expectHas(TerminalMount({ pairingId: personal.id, terminalId: 't-c', link: 2 })),
+      Scene.Mount.expectHas(
+        TerminalMount({ pairingId: personal.id, terminalId: 't-c', link: 2, scrollToBottom: null }),
+      ),
       Scene.Mount.resolve(TerminalMount, Message.ChangedTerminalStatus({ text: '' })),
       Scene.expect(Scene.text('Ship the release')).toExist(),
     )
@@ -1568,7 +1581,9 @@ describe('push notifications', () => {
       Scene.expect(Scene.testId('home-offline')).not.toExist(),
       Scene.expect(Scene.text('connecting… · Mac · personal')).toExist(),
       Scene.Subscription.emit(Message.StartedLink({ pairingId: personal.id, link: 2 })),
-      Scene.Mount.expectHas(TerminalMount({ pairingId: personal.id, terminalId: 't-a', link: 2 })),
+      Scene.Mount.expectHas(
+        TerminalMount({ pairingId: personal.id, terminalId: 't-a', link: 2, scrollToBottom: null }),
+      ),
       Scene.Mount.resolve(TerminalMount, Message.ChangedTerminalStatus({ text: '' })),
       Scene.expect(Scene.testId('home-offline')).not.toExist(),
     )
@@ -1595,7 +1610,9 @@ describe('push notifications', () => {
         }),
       ),
       keepFocus,
-      Scene.Mount.expectHas(TerminalMount({ pairingId: personal.id, terminalId: 't-a', link: 1 })),
+      Scene.Mount.expectHas(
+        TerminalMount({ pairingId: personal.id, terminalId: 't-a', link: 1, scrollToBottom: null }),
+      ),
       Scene.Mount.resolve(TerminalMount, Message.ChangedTerminalStatus({ text: '' })),
     )
   })

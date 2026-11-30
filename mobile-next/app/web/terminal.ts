@@ -11,6 +11,7 @@ declare global {
 const post = (message: FromPage) => window.ReactNativeWebView.postMessage(JSON.stringify(message))
 
 let sink: TerminalSink | null = null
+let scrollToBottom: string | null = null
 
 const open: OpenTerminalOn = (request, opened) => {
   sink = opened
@@ -43,6 +44,9 @@ const receive = (event: Event) => {
       return sink?.failed(message.message)
     case 'key':
       return activeTerminal?.sendKey(message.key)
+    case 'scrollToBottom':
+      scrollToBottom = message.input
+      return
   }
 }
 
@@ -54,4 +58,5 @@ mountTerminal(
   open,
   (text) => post({ t: 'status', text }),
   () => post({ t: 'tap' }),
+  () => scrollToBottom,
 )

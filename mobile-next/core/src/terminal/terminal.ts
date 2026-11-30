@@ -47,6 +47,7 @@ export const mountTerminal = (
   openTerminal: OpenTerminalOn,
   onStatus: (text: string) => void,
   onTap: () => void,
+  scrollToBottom: () => string | null,
 ): (() => void) => {
   let disposed = false
   const viewport = document.createElement('div')
@@ -220,9 +221,12 @@ export const mountTerminal = (
   const backToBottom = (event: MouseEvent) => {
     const frame = scrollFrame()
     if (!frame) return
-    const returned = returnToBottom(position, frame)
-    position = returned.position
-    if (returned.wheelLines !== 0 && terminal?.hasMouseTracking()) wheelAt(event, returned.wheelLines)
+    const { position: bottom, toProgram } = returnToBottom(position, frame, scrollToBottom())
+    position = bottom
+    if (toProgram !== null && terminal?.hasMouseTracking()) {
+      if (toProgram._tag === 'Wheel') wheelAt(event, toProgram.lines)
+      else send(toProgram.data)
+    }
     place()
   }
   const move = (event: PointerEvent) => {

@@ -73,7 +73,7 @@ const disabled = (s: S, locator: Locator.Locator) =>
 const typeInto = (s: S, text: string) => s.fire(Locator.tag('input'), 'input', { value: text })
 
 const openSession = (s: S, row: Locator.Locator, terminalId: string) =>
-  press(s, row).expectMount(TerminalIsland({ pairingId: personal.id, terminalId }))
+  press(s, row).expectMount(TerminalIsland({ pairingId: personal.id, terminalId, scrollToBottom: null }))
 
 const dismissKeyboard = (s: S) => s.resolve(Keyboard.Dismiss.make(), undefined)
 
@@ -918,7 +918,7 @@ describe('push notifications', () => {
           notificationTaps.key,
           AppMessage.TappedNotification({ pairingId: personal.id, sessionId: 'a', askId: '' }),
         )
-        .expectMount(TerminalIsland({ pairingId: personal.id, terminalId: 't-a' }))
+        .expectMount(TerminalIsland({ pairingId: personal.id, terminalId: 't-a', scrollToBottom: null }))
       s.expect(Locator.text('Land the fix', { exact: true })).toExist()
     }),
   )
@@ -940,7 +940,7 @@ describe('push notifications', () => {
             { ...session('a', 'Land the fix', 'waiting', minutesAgo(2)), terminalId: 't-a' },
           ]),
         )
-        .expectMount(TerminalIsland({ pairingId: personal.id, terminalId: 't-a' }))
+        .expectMount(TerminalIsland({ pairingId: personal.id, terminalId: 't-a', scrollToBottom: null }))
     }),
   )
 })
@@ -1093,7 +1093,7 @@ describe('answering an agent from the phone', () => {
       s.subscription(link(personal), welcomed(personal, 4))
       s.expect(testId('home-offline')).toBeAbsent()
       assert.isFalse(disabled(s, role('button', '^C')))
-      s.expectMount(TerminalIsland({ pairingId: personal.id, terminalId: 't-a' }))
+      s.expectMount(TerminalIsland({ pairingId: personal.id, terminalId: 't-a', scrollToBottom: null }))
     }),
   )
 

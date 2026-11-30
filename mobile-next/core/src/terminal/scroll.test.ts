@@ -53,22 +53,46 @@ describe('output while the phone shows the terminal', () => {
   })
 })
 
+const ctrlEnd = '\x1b[1;5F'
+const wheel = (lines: number) => ({ _tag: 'Wheel', lines }) as const
+
 describe('a double tap returns to the latest output', () => {
   it.each([
-    ['a program that scrolls itself gets back every line swiped up', fullscreenAgent, [35, 120], 15],
-    ['minus the lines already swiped back down', fullscreenAgent, [150, -40], 11],
-    ['and nothing once it is back at the bottom', fullscreenAgent, [60, -200], 0],
-    ['the hidden screen and scrollback need no wheel', { ...shell, overflow: 40 }, [400], 0],
-  ])('%s', (_, frame, downs, wheelLines) => {
-    const returned = returnToBottom(swipe(frame, downs).position, frame)
-    expect({ wheelLines: returned.wheelLines, seen: historyRows(returned.position, frame) }).toEqual({
-      wheelLines,
+    [
+      'a program that scrolls itself gets back every line swiped up',
+      fullscreenAgent,
+      null,
+      [35, 120],
+      wheel(15),
+    ],
+    ['minus the lines already swiped back down', fullscreenAgent, null, [150, -40], wheel(11)],
+    ['and nothing once it is back at the bottom', fullscreenAgent, null, [60, -200], null],
+    [
+      'an agent that names its key to the bottom gets that key once, whatever its wheel counted',
+      fullscreenAgent,
+      ctrlEnd,
+      [100, 100, 120],
+      { _tag: 'Input', data: ctrlEnd },
+    ],
+    [
+      'and also when its wheel count is back to zero, which the agent may not be',
+      fullscreenAgent,
+      ctrlEnd,
+      [60, -60],
+      { _tag: 'Input', data: ctrlEnd },
+    ],
+    ['the hidden screen and scrollback need no wheel', { ...shell, overflow: 40 }, null, [400], null],
+    ['nor any key', { ...shell, overflow: 40 }, ctrlEnd, [400], null],
+  ])('%s', (_, frame, scrollToBottom, downs, toProgram) => {
+    const returned = returnToBottom(swipe(frame, downs).position, frame, scrollToBottom)
+    expect({ toProgram: returned.toProgram, seen: historyRows(returned.position, frame) }).toEqual({
+      toProgram,
       seen: 0,
     })
   })
 })
 
-it('sends no wheel lines to a program that stopped scrolling itself', () => {
+it('sends nothing to a program that stopped scrolling itself', () => {
   const { position } = swipe(fullscreenAgent, [150])
-  expect(returnToBottom(position, { ...shell, history: 0 }).wheelLines).toBe(0)
+  expect(returnToBottom(position, { ...shell, history: 0 }, ctrlEnd).toProgram).toBeNull()
 })

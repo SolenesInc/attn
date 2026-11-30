@@ -77,6 +77,16 @@ Rules for adding claims: [Harness behavior](../harnesses.md).
   consume it `[2.1.310]`. `--setting-sources ''` can still list skills/commands
   in print-mode init metadata; `--disable-slash-commands` empties them
   `[2.1.310]`.
+- **Wheel scrolling:** fullscreen (`CLAUDE_CODE_NO_FLICKER=1`) tracks the
+  mouse and scrolls its own view. A wheel event within 40 ms of the last moves
+  0.3 lines more than it, up to 6; 1.5 s apart starts over at 1; the first
+  event after a change of direction moves nothing. Equal wheel-ups and downs
+  therefore end elsewhere: 18 wheel-ups 60 ms apart moved 18 lines and 18
+  wheel-downs in one write moved 54. `CLAUDE_CODE_SCROLL_SPEED` sets the base
+  step and `wheelScrollAccelerationEnabled: false` stops the speed-up.
+  ctrl+End (`\x1b[1;5F`) is bound to `scroll:bottom` and returns to the latest
+  output exactly, keeping the composer's draft, so `Facts.ScrollToBottom`
+  names it `[2.1.332]`.
 
 ## Program status (OSC 7501)
 

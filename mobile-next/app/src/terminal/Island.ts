@@ -59,8 +59,14 @@ export const pressKey = (key: TerminalKey) => pressing?.(key)
 
 export const TerminalIsland = Mount.makeStream(
   'TerminalIsland',
-  { args: { pairingId: Schema.String, terminalId: Schema.String } },
-  (node: NativeNode, { pairingId, terminalId }) =>
+  {
+    args: {
+      pairingId: Schema.String,
+      terminalId: Schema.String,
+      scrollToBottom: Schema.NullOr(Schema.String),
+    },
+  },
+  (node: NativeNode, { pairingId, terminalId, scrollToBottom }) =>
     Stream.callback<IslandEvent, never, Native.Host | Phone>((queue) =>
       Effect.gen(function* () {
         const host = yield* Native.Host
@@ -84,6 +90,7 @@ export const TerminalIsland = Mount.makeStream(
             case 'open':
               open?.close()
               open = phone.attachTerminal(pairingId, terminalId, { cols: value.cols, rows: value.rows }, sink)
+              post({ t: 'scrollToBottom', input: scrollToBottom })
               return
             case 'resize':
               return open?.resize({ cols: value.cols, rows: value.rows })

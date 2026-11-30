@@ -362,6 +362,9 @@ func (d *Daemon) homeGatewaySessions(profileID string, api int) homegateway.Home
 		if api >= homeGatewayLaunchAPI {
 			out.Launch = homeGatewayLaunch(launch.Steps)
 		}
+		if bottom := d.harnessOf(session.Agent).Facts().ScrollToBottom; bottom != "" {
+			out.ScrollToBottom = protocol.Ptr(bottom)
+		}
 		sessions = append(sessions, out)
 	}
 	return homegateway.HomeGatewaySessions{Event: "sessions", Sessions: sessions, CrewBetweenSessions: roster.betweenSessions}

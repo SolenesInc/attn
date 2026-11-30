@@ -31,6 +31,9 @@ func newClaudeHarness(host harness.Host) claudeHarness {
 
 func (claudeHarness) Facts() harness.Facts { return Facts() }
 
+// Claude Code 2.1.332 binds ctrl+End to scroll:bottom. Its wheel scroll speeds up with the events' timing and drops the first event after a turn, so equal wheel-downs left it 9 to 28 lines short in 3 of 3 runs on an Android phone.
+const claudeScrollToBottom = "\x1b[1;5F"
+
 func Facts() harness.Facts {
 	return harness.ApplyCapabilityEnv(harness.Facts{
 		ID:          claudeID,
@@ -71,6 +74,7 @@ func Facts() harness.Facts {
 		Activity:              true,
 		AgentTools:            true,
 		ConversationIsSession: true,
+		ScrollToBottom:        claudeScrollToBottom,
 	})
 }
 

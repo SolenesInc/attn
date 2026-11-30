@@ -2217,9 +2217,14 @@ const pairingsView = (model: Model, h: HtmlBuilder<Message>): Html =>
 // MOUNTS
 
 export const TerminalMount = Mount.defineStream('TerminalMount', {
-  args: { pairingId: Schema.String, terminalId: Schema.String, link: Schema.Finite },
+  args: {
+    pairingId: Schema.String,
+    terminalId: Schema.String,
+    link: Schema.Finite,
+    scrollToBottom: Schema.NullOr(Schema.String),
+  },
   messages: [Message.ChangedTerminalStatus, Message.TappedTerminal],
-  execute: ({ element, pairingId, terminalId }) =>
+  execute: ({ element, pairingId, terminalId, scrollToBottom }) =>
     Stream.callback<typeof Message.ChangedTerminalStatus.Type | typeof Message.TappedTerminal.Type>((queue) =>
       Effect.acquireRelease(
         Effect.sync(() => {
@@ -2230,8 +2235,12 @@ export const TerminalMount = Mount.defineStream('TerminalMount', {
             return () => {}
           }
           const open: OpenTerminalOn = (request, sink) => link.openTerminal(terminalId, request, sink)
-          return mountTerminal(element as HTMLElement, open, status, () =>
-            Queue.offerUnsafe(queue, Message.TappedTerminal()),
+          return mountTerminal(
+            element as HTMLElement,
+            open,
+            status,
+            () => Queue.offerUnsafe(queue, Message.TappedTerminal()),
+            () => scrollToBottom,
           )
         }),
         (dispose) => Effect.sync(dispose),
@@ -2413,6 +2422,7 @@ const sessionView = (model: Model, h: HtmlBuilder<Message>): Html => {
                   pairingId: open.pairingId,
                   terminalId: session.terminalId,
                   link: home.link,
+                  scrollToBottom: session.scrollToBottom,
                 }),
               ),
             ],

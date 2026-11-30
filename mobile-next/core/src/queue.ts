@@ -35,6 +35,7 @@ export const QueueSession = Schema.Struct({
   crewMemberName: Schema.NullOr(Schema.String),
   chief: Schema.Boolean,
   launch: Schema.NullOr(SessionLaunch),
+  scrollToBottom: Schema.NullOr(Schema.String),
 })
 export type QueueSession = typeof QueueSession.Type
 
@@ -79,6 +80,7 @@ export const fromHomeGatewaySession = (session: HomeGatewaySession): QueueSessio
   crewMemberName: session.crew_member_name ?? null,
   chief: session.chief ?? false,
   launch: session.launch ? { step: session.launch.step, error: session.launch.error ?? null } : null,
+  scrollToBottom: session.scroll_to_bottom ?? null,
 })
 
 export const fromHomeGatewayCrewMemberBetweenSessions = (

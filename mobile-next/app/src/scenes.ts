@@ -44,6 +44,7 @@ export const session = (
   crewMemberName: null,
   chief: false,
   launch: null,
+  scrollToBottom: null,
 })
 
 const home = (pairing: Pairing): Home => ({

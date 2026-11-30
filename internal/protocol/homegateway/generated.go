@@ -738,6 +738,9 @@ type HomeGatewaySession struct {
 	// Offline corresponds to the JSON schema field "offline".
 	Offline bool `json:"offline"`
 
+	// ScrollToBottom corresponds to the JSON schema field "scroll_to_bottom".
+	ScrollToBottom *string `json:"scroll_to_bottom,omitempty,omitzero"`
+
 	// State corresponds to the JSON schema field "state".
 	State HomeGatewaySessionState `json:"state"`
 

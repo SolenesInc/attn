@@ -8,6 +8,7 @@ export type ToPage =
   | { readonly t: 'ended' }
   | { readonly t: 'failed'; readonly message: string }
   | { readonly t: 'key'; readonly key: TerminalKey }
+  | { readonly t: 'scrollToBottom'; readonly input: string | null }
 
 export type FromPage =
   | { readonly t: 'open'; readonly cols: number; readonly rows: number }

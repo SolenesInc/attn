@@ -1536,9 +1536,11 @@ const SessionScreen = (h: H, model: AppModel, palette: Palette) => {
           .prop('testID', 'terminal')
           .style({ flex: 1, backgroundColor: '#1e1e1e' })
           .onMount(
-            TerminalIsland({ pairingId: open.pairingId, terminalId: session.terminalId }).pipe(
-              Mount.map(islandMessage(home.pairing.homeName)),
-            ),
+            TerminalIsland({
+              pairingId: open.pairingId,
+              terminalId: session.terminalId,
+              scrollToBottom: session.scrollToBottom,
+            }).pipe(Mount.map(islandMessage(home.pairing.homeName))),
           )
   return KeyboardAvoidingView(h, {
     view: (avoiding) =>

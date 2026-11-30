@@ -13,7 +13,7 @@ using TypeSpec.JsonSchema;
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 13;
+const HOME_GATEWAY_API_VERSION = 14;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -110,6 +110,10 @@ model HomeGatewaySession {
   chief?: boolean;
   // Since api 11: the step a session's start is at, while it has a launch.
   launch?: HomeGatewayLaunch;
+  // Since api 14: the input that brings the session's agent back to its latest
+  // output after the phone scrolled it with wheel reports; absent when the
+  // agent has none, and the phone sends as many wheel-downs as it sent wheel-ups.
+  scroll_to_bottom?: string;
 }
 
 // Since api 11: the launch step that runs, or the one that failed with its error.

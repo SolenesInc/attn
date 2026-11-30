@@ -830,6 +830,7 @@ export interface HomeGatewaySession {
     id:                string;
     launch?:           Launch;
     offline:           boolean;
+    scroll_to_bottom?: string;
     state:             HomeGatewaySessionState;
     terminal_id?:      string;
     title:             string;
@@ -881,6 +882,7 @@ export interface SessionElement {
     id:                string;
     launch?:           Launch;
     offline:           boolean;
+    scroll_to_bottom?: string;
     state:             HomeGatewaySessionState;
     terminal_id?:      string;
     title:             string;
@@ -2271,6 +2273,7 @@ const typeMap: any = {
         { json: "id", js: "id", typ: "" },
         { json: "launch", js: "launch", typ: u(undefined, r("Launch")) },
         { json: "offline", js: "offline", typ: true },
+        { json: "scroll_to_bottom", js: "scroll_to_bottom", typ: u(undefined, "") },
         { json: "state", js: "state", typ: r("HomeGatewaySessionState") },
         { json: "terminal_id", js: "terminal_id", typ: u(undefined, "") },
         { json: "title", js: "title", typ: "" },
@@ -2299,6 +2302,7 @@ const typeMap: any = {
         { json: "id", js: "id", typ: "" },
         { json: "launch", js: "launch", typ: u(undefined, r("Launch")) },
         { json: "offline", js: "offline", typ: true },
+        { json: "scroll_to_bottom", js: "scroll_to_bottom", typ: u(undefined, "") },
         { json: "state", js: "state", typ: r("HomeGatewaySessionState") },
         { json: "terminal_id", js: "terminal_id", typ: u(undefined, "") },
         { json: "title", js: "title", typ: "" },
