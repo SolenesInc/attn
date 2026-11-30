@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Chat timeline does not resume after its owner bridge returns",
+  "at": "2026-11-30T02:05:36.181Z",
+  "detail": "At 581a4acce, the native chat client treats a courier ending after loss of the owner bridge as final. The timeline does not resume on return of the bridge, contrary to rich-chat plan D5. A still-open chat needs to resume from its last applied courier number when the owner returns, while closed views and sessions stay closed. The existing bridge stack test requests its own resume and does not cover this client behavior. This is a source-confirmed integration defect before the chat tile ships; no live end-to-end run was performed. Review s-kgz6q2 note n-0ty7bn.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-client/src/chat.rs",
+    "line": 270
+  },
+  "culprit": "8d9dd58d68b919b24109b1b7ba28011a9909e4e8"
+}
