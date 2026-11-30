@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Stopping a Sigma chat drops an agent steer already marked delivered",
+  "at": "2026-11-30T06:48:51.811Z",
+  "detail": "When an agent steer is queued and the user stops before Sigma consumes it, Sigma withdraws the input but attn returns only user-authored text. The agent steer is discarded after its inbox delivery was recorded. Independently source-confirmed. A cold build prevented execution of the isolated wire assertion. Preserve or requeue the steer with its original identity.\n"
+}
