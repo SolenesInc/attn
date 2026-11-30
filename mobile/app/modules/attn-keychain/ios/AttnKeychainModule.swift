@@ -7,33 +7,50 @@ public class AttnKeychainModule: Module {
     Name("AttnKeychain")
 
     AsyncFunction("get") { (key: String) throws -> String? in
-      var query = try item(key)
-      query[kSecReturnData] = true
-      query[kSecMatchLimit] = kSecMatchLimitOne
-      var found: CFTypeRef?
-      let status = SecItemCopyMatching(query as CFDictionary, &found)
-      if status == errSecItemNotFound { return nil }
-      guard status == errSecSuccess, let data = found as? Data, let value = String(data: data, encoding: .utf8) else {
-        throw KeychainFailure("reading \(key) from the Keychain failed with OSStatus \(status)")
-      }
-      return value
+      try read(key)
     }
 
     AsyncFunction("set") { (key: String, value: String) throws in
       try write(key, value)
     }
 
-    AsyncFunction("moveCapacitorPairings") { () throws in
-      let defaults = UserDefaults.standard
-      guard let capacitorPairings = defaults.string(forKey: capacitorPairingsKey) else { return }
-      if SecItemCopyMatching(try item("pairings") as CFDictionary, nil) == errSecItemNotFound {
-        try write("pairings", capacitorPairings)
-      }
-      defaults.removeObject(forKey: capacitorPairingsKey)
+    AsyncFunction("getPairings") { () throws -> String? in
+      try moveKeychainPairingsToCapacitorStorage()
+      return UserDefaults.standard.string(forKey: capacitorPairingsKey)
+    }
+
+    AsyncFunction("setPairings") { (value: String) in
+      UserDefaults.standard.set(value, forKey: capacitorPairingsKey)
     }
   }
 
   private let capacitorPairingsKey = "CapacitorStorage.pairings"
+  private let keychainPairingsKey = "pairings"
+
+  private func moveKeychainPairingsToCapacitorStorage() throws {
+    guard let keychainPairings = try read(keychainPairingsKey) else { return }
+    let defaults = UserDefaults.standard
+    if defaults.string(forKey: capacitorPairingsKey) == nil {
+      defaults.set(keychainPairings, forKey: capacitorPairingsKey)
+    }
+    let status = SecItemDelete(try item(keychainPairingsKey) as CFDictionary)
+    guard status == errSecSuccess || status == errSecItemNotFound else {
+      throw KeychainFailure("deleting \(keychainPairingsKey) from the Keychain failed with OSStatus \(status)")
+    }
+  }
+
+  private func read(_ key: String) throws -> String? {
+    var query = try item(key)
+    query[kSecReturnData] = true
+    query[kSecMatchLimit] = kSecMatchLimitOne
+    var found: CFTypeRef?
+    let status = SecItemCopyMatching(query as CFDictionary, &found)
+    if status == errSecItemNotFound { return nil }
+    guard status == errSecSuccess, let data = found as? Data, let value = String(data: data, encoding: .utf8) else {
+      throw KeychainFailure("reading \(key) from the Keychain failed with OSStatus \(status)")
+    }
+    return value
+  }
 
   private func write(_ key: String, _ value: String) throws {
     let found = try item(key)

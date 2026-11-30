@@ -134,10 +134,7 @@ export class Phone extends Context.Service<
 
       return {
         loadPairings: Effect.tryPromise({
-          try: async () => {
-            await keychain.moveCapacitorPairings?.()
-            return keychain.get(pairingsKey)
-          },
+          try: () => (keychain.getPairings ? keychain.getPairings() : keychain.get(pairingsKey)),
           catch: phoneError,
         }).pipe(
           Effect.flatMap((stored) =>
@@ -148,7 +145,10 @@ export class Phone extends Context.Service<
         ),
         savePairings: (pairings) =>
           Effect.tryPromise({
-            try: () => keychain.set(pairingsKey, JSON.stringify(pairings)),
+            try: () => {
+              const stored = JSON.stringify(pairings)
+              return keychain.setPairings ? keychain.setPairings(stored) : keychain.set(pairingsKey, stored)
+            },
             catch: phoneError,
           }),
         scan: Effect.tryPromise({

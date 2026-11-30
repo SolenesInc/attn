@@ -62,13 +62,14 @@ replaced the earlier Capacitor app in place, on Android the app Firebase knows.
 - Android's code scanner (`play-services-code-scanner` 16.1.0) reports system
   back as an `INTERNAL` failure, and only its own close button as a cancel, so
   `attn-scanner` takes `INTERNAL` as a cancel.
-- On iOS, `attn-keychain` keeps `device-keys` and `pairings` under the service
+- On iOS, `attn-keychain` keeps `device-keys` under the service
   `codes.attn.mobile` in the app's default Keychain group,
-  `$(AppIdentifierPrefix)<bundle id>`, where the Capacitor app kept
-  `device-keys` too. Moving them to another group loses the phone's identity
-  and pairings on upgrade. The Capacitor app kept its pairings in
-  `UserDefaults` as `CapacitorStorage.pairings`; `Phone.loadPairings` moves
-  them into the Keychain first.
+  `$(AppIdentifierPrefix)<bundle id>`, where the Capacitor app kept it.
+  Moving it to another group loses the phone's identity on upgrade. Pairings
+  stay where the Capacitor app kept them, in `UserDefaults` as
+  `CapacitorStorage.pairings`, so an older TestFlight build installed over
+  this one still finds them. This app's first TestFlight builds kept pairings
+  in the Keychain, and `getPairings` moves them back.
 - The session's terminal is core's terminal running in a WebView
   (`src/terminal/`). `web/terminal-page.ts` builds `web/terminal.ts`, with the
   ghostty-vt wasm inlined, into one HTML string in the gitignored
