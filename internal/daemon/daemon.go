@@ -300,6 +300,7 @@ type Daemon struct {
 	tileDocuments   tileDocumentWatch
 	viewRuns        viewRuns
 	dataSets        dataSets
+	costWindows     sessionCostWindows
 	codeNav         *codenav.Manager
 	codeNavOutside  codeNavOutside
 	codeNavSetups   codeNavSetups

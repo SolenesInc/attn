@@ -115,7 +115,7 @@ func (h *monitorHome) apply(view sessionmonitor.View, save bool) bool {
 		d.publishFact(FactSessionPullRequestChanged, string(session), sessionPullRequestFact{PRID: id})
 	}
 	if _, _, usageChanged := sessionmonitor.CostChange(previous, view); usageChanged {
-		d.publishFact(FactSessionCostChanged, string(session), nil)
+		d.publishSessionCostChanged(session)
 	}
 	d.reactMonitorView(session, previous, view)
 	return true

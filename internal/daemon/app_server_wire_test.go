@@ -496,9 +496,10 @@ func serverUsage(tokens int) map[string]any {
 	return map[string]any{"input": tokens - 20, "output": 20, "cacheRead": 0, "cacheWrite": 0, "totalTokens": tokens, "cost": map[string]any{"total": 0.01}}
 }
 
-func awaitServerFeed(app *testworld.Peer, session, conversation string, server *fakeagent.AppServer, tokens int) *protocol.SessionUsage {
+func awaitServerFeed(w *world, app *testworld.Peer, session, conversation string, server *fakeagent.AppServer, tokens int) *protocol.SessionUsage {
 	app.T.Helper()
 	server.SetUsage(conversation, "openai/gpt-5.5", serverUsage(tokens))
+	w.endCostWindow()
 	return awaitUsageTokens(app, session, tokens)
 }
 
@@ -554,7 +555,7 @@ func TestAnAppServerFeedRecordsEachEntryOnceAcrossDaemonAndServerRestarts(t *tes
 		conversation, plan := view.ConversationID, markdownFile(t, w, "plan.md")
 		promptUntilWorking(app, session, view, server, "write the plan")
 		server.ToolCall(conversation, writeMarkdownCall(plan))
-		awaitServerFeed(app, session, conversation, server, 100)
+		awaitServerFeed(w, app, session, conversation, server, 100)
 		if got := recentCount(app, plan); got != 1 {
 			t.Fatalf("plan.md after one edit counts %d, want 1", got)
 		}
@@ -566,7 +567,7 @@ func TestAnAppServerFeedRecordsEachEntryOnceAcrossDaemonAndServerRestarts(t *tes
 		server = w.AppServerAfter(h, launched)
 		w.Launched(session)
 		server.ToolCall(conversation, writeMarkdownCall(plan))
-		awaitServerFeed(app, session, conversation, server, 200)
+		awaitServerFeed(w, app, session, conversation, server, 200)
 		if got := recentCount(app, plan); got != 2 {
 			t.Fatalf("plan.md after a daemon restart and a second edit counts %d, want 2", got)
 		}
@@ -575,7 +576,7 @@ func TestAnAppServerFeedRecordsEachEntryOnceAcrossDaemonAndServerRestarts(t *tes
 		server.Crash()
 		server = w.AppServerAfter(h, launched)
 		server.ToolCall(conversation, writeMarkdownCall(plan))
-		awaitServerFeed(app, session, conversation, server, 300)
+		awaitServerFeed(w, app, session, conversation, server, 300)
 		if got := recentCount(app, plan); got != 3 {
 			t.Fatalf("plan.md after a server restart and a third edit counts %d, want 3", got)
 		}
@@ -589,7 +590,7 @@ func TestAReplacementAppServerOutlivesTheLateExitOfTheServerItReplaced(t *testin
 		session, view, server := appServerSession(t, w, app, h)
 		conversation := view.ConversationID
 		promptUntilWorking(app, session, view, server, "write the plan")
-		awaitServerFeed(app, session, conversation, server, 100)
+		awaitServerFeed(w, app, session, conversation, server, 100)
 
 		launched := w.AppServers(h)
 		replacing := w.PauseAt(pausepoint.AdapterTerminalStarting)
@@ -604,7 +605,7 @@ func TestAReplacementAppServerOutlivesTheLateExitOfTheServerItReplaced(t *testin
 		exited.Await()
 		exited.Release()
 
-		awaitServerFeed(app, session, conversation, replacement, 200)
+		awaitServerFeed(w, app, session, conversation, replacement, 200)
 		if n := w.AppServers(h); n != launched+1 {
 			t.Errorf("%d servers started after the crash, want only the replacement", n-launched)
 		}
@@ -622,7 +623,7 @@ func TestAToolThatFinishesAfterADaemonRestartStillRecordsItsFileAndPullRequest(t
 		pull := fakeagent.ServerToolCall{Name: "bash", Input: map[string]any{"command": "gh pr create --fill"}, Output: shopPull(7) + "\n"}
 		writing := server.ToolRequested(conversation, write)
 		pulling := server.ToolRequested(conversation, pull)
-		awaitServerFeed(app, session, conversation, server, 100)
+		awaitServerFeed(w, app, session, conversation, server, 100)
 
 		launched := w.AppServers(h)
 		w.restart()

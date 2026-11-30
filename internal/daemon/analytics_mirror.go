@@ -23,7 +23,7 @@ func (d *Daemon) startAnalyticsMirror(secret []byte) error {
 		return nil
 	}
 	return d.eventBus.Register(analyticsMirrorConsumer, bus.All, func(_ context.Context, ev bus.Event) error {
-		if strings.HasPrefix(ev.Name, ventFactPrefix) {
+		if strings.HasPrefix(ev.Name, ventFactPrefix) || ev.Name == FactSessionCostChanged {
 			return nil
 		}
 		return d.store.AppendAnalyticsRecord(analytics.Record{

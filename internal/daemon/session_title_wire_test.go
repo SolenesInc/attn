@@ -413,7 +413,7 @@ func TestAnAppServerConversationStartedOutsideAttnIsTitledFromItsFirstPromptWhen
 		}
 		task.Answer("Billing table migration")
 		awaitLabel(app, session, "Billing table migration")
-		awaitServerFeed(app, session, "outside-conversation", server, 100)
+		awaitServerFeed(w, app, session, "outside-conversation", server, 100)
 		if got := recentCount(app, plan); got != 0 {
 			t.Fatalf("plan.md, written 150 times before the session resumed the conversation, counts %d in recent files, want 0", got)
 		}

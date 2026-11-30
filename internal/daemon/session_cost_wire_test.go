@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
@@ -87,6 +88,7 @@ func TestSessionUsageStaysFlaggedIncompleteAcrossARestartOnceATranscriptIsLost(t
 }
 
 func awaitUsageTokens(app *testworld.Peer, session string, tokens int) *protocol.SessionUsage {
+	app.T.Helper()
 	return testworld.AwaitSession(app, session, func(s protocol.Session) bool {
 		return s.Usage != nil && s.Usage.TotalTokens == tokens
 	}).Usage
@@ -128,6 +130,12 @@ func TestCodexFastPricingSurvivesTogglesAndRestart(t *testing.T) {
 	}
 }
 
+func (w *world) endCostWindow() {
+	w.T.Helper()
+	w.awaitTimer(daemon.SessionCostFactTimer)
+	w.advance(daemon.SessionCostFactWindow)
+}
+
 func TestRootAndSubagentUsageGrowingInOneTickTellTheAppOnce(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app := w.App()
@@ -142,6 +150,7 @@ func TestRootAndSubagentUsageGrowingInOneTickTellTheAppOnce(t *testing.T) {
 		if usage := queriedSession(t, w.Client(), agent.id).Usage; usage == nil || usage.TotalTokens != 18 {
 			t.Fatalf("usage = %+v, want 18 tokens from the root and its subagent", usage)
 		}
+		w.advance(daemon.SessionCostFactWindow)
 
 		facts := producedBy(busStatus(t, app), "session.cost.changed")
 		appendLegacyCostUsage(t, subagent, "research-2", "claude-opus-4-8", 1, 2)
@@ -150,8 +159,51 @@ func TestRootAndSubagentUsageGrowingInOneTickTellTheAppOnce(t *testing.T) {
 		if usage := queriedSession(t, w.Client(), agent.id).Usage; usage == nil || usage.TotalTokens != 36 {
 			t.Fatalf("usage = %+v, want 36 tokens after both transcripts grew", usage)
 		}
+		w.advance(daemon.SessionCostFactWindow)
 		if again := producedBy(busStatus(t, app), "session.cost.changed"); again != facts+1 {
 			t.Errorf("root and subagent usage growing together published %d session.cost.changed facts, want one", again-facts)
+		}
+	})
+}
+
+func TestAWorkingAgentsUsageReachesTheAppAtOnceThenOncePerWindow(t *testing.T) {
+	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+		app := w.App()
+		agent := w.bubbleClaude(t, app, "shop")
+		facts := func() int { return producedBy(busStatus(t, app), "session.cost.changed") }
+		quiet := facts()
+
+		appendLegacyCostUsage(t, agent.transcript.Path, "call-1", "claude-opus-4-8", 3, 4)
+		w.advance(time.Second)
+		awaitUsageTokens(app, agent.id, 7)
+		if published := facts() - quiet; published != 1 {
+			t.Fatalf("the first growth after a quiet spell published %d facts, want 1 at once", published)
+		}
+
+		appendLegacyCostUsage(t, agent.transcript.Path, "call-2", "claude-opus-4-8", 5, 6)
+		w.advance(time.Second)
+		appendLegacyCostUsage(t, agent.transcript.Path, "call-3", "claude-opus-4-8", 1, 2)
+		w.advance(time.Second)
+		if published := facts() - quiet; published != 1 {
+			t.Errorf("growth inside the window published %d facts in all, want it held until the window ends", published)
+		}
+
+		w.advance(daemon.SessionCostFactWindow)
+		awaitUsageTokens(app, agent.id, 21)
+		if published := facts() - quiet; published != 2 {
+			t.Errorf("the window ended with %d facts in all, want one more carrying the held growth", published)
+		}
+
+		w.advance(daemon.SessionCostFactWindow)
+		if published := facts() - quiet; published != 2 {
+			t.Errorf("a window with no growth published %d facts in all, want none", published)
+		}
+
+		appendLegacyCostUsage(t, agent.transcript.Path, "call-4", "claude-opus-4-8", 2, 2)
+		w.advance(time.Second)
+		awaitUsageTokens(app, agent.id, 25)
+		if published := facts() - quiet; published != 3 {
+			t.Errorf("growth after a quiet window published %d facts in all, want one more at once", published)
 		}
 	})
 }
@@ -162,11 +214,13 @@ func TestAnAppServerSessionsUsageAndCostComeFromItsServerAndCountOnce(t *testing
 		app := w.App()
 		session, view, server := appServerSession(t, w, app, h)
 		promptUntilWorking(app, session, view, server, "add a discount field")
-		usage := awaitServerFeed(app, session, view.ConversationID, server, 1200)
+		usage := awaitServerFeed(w, app, session, view.ConversationID, server, 1200)
 		if len(usage.Models) != 1 || usage.Models[0].Purpose != "agent" || usage.CostUsd == nil {
 			t.Errorf("usage = %+v, want one priced agent row", usage)
 		}
-		if usage := awaitServerFeed(app, session, view.ConversationID, server, 1500); len(usage.Models) != 1 {
+		server.SetUsage(view.ConversationID, "openai/gpt-5.5", serverUsage(1500))
+		w.endCostWindow()
+		if usage := awaitUsageTokens(app, session, 1500); len(usage.Models) != 1 {
 			t.Errorf("usage after the server's total grew = %+v, want the one row replaced, not added to", usage)
 		}
 	})
@@ -181,7 +235,7 @@ func TestAnAppServerSessionsSubagentsReportFilesPullRequestsAndSpendOnceAcrossRe
 		parentDoc, plan, notes := markdownFile(t, w, "parent.md"), markdownFile(t, w, "plan.md"), markdownFile(t, w, "notes.md")
 		promptUntilWorking(app, session, view, server, "delegate the plan and pull request")
 		server.ToolCall(conversation, writeMarkdownCall(parentDoc))
-		awaitServerFeed(app, session, conversation, server, 1000)
+		awaitServerFeed(w, app, session, conversation, server, 1000)
 
 		sub, nested := "sub-1", "sub-2"
 		server.ForkedSubagent(conversation, sub, "write the plan")
@@ -191,6 +245,7 @@ func TestAnAppServerSessionsSubagentsReportFilesPullRequestsAndSpendOnceAcrossRe
 		server.SetUsage(sub, "anthropic/claude-haiku-4-5", serverUsage(400))
 		server.ToolCall(nested, writeMarkdownCall(notes))
 		server.SetUsage(nested, "openai/gpt-5.5", serverUsage(200))
+		w.endCostWindow()
 
 		usage := awaitUsageTokens(app, session, 1600)
 		if usage.CostUsd == nil {
@@ -220,6 +275,7 @@ func TestAnAppServerSessionsSubagentsReportFilesPullRequestsAndSpendOnceAcrossRe
 		server.ToolCall(sub, writeMarkdownCall(plan))
 		server.ToolCall(sub, fakeagent.ServerToolCall{Name: "bash", Input: map[string]any{"command": "gh pr create --fill"}, Output: shopPull(8) + "\n"})
 		server.SetUsage(sub, "anthropic/claude-haiku-4-5", serverUsage(550))
+		w.endCostWindow()
 
 		awaitUsageTokens(app, session, 1750)
 		now = testworld.AwaitSession(app, session, func(s protocol.Session) bool { return slices.Contains(pullNumbers(s), 8) })
@@ -254,7 +310,7 @@ func TestASigmaWorkersFilesPullRequestsAndSpendStayOutOfTheSessionThatStartedIt(
 		parentDoc, workerDoc, forkDoc, nestedDoc, subDoc := markdownFile(t, w, "parent.md"), markdownFile(t, w, "worker.md"), markdownFile(t, w, "fork.md"), markdownFile(t, w, "nested.md"), markdownFile(t, w, "sub.md")
 		promptUntilWorking(app, session, view, server, "start a worker")
 		server.ToolCall(conversation, writeMarkdownCall(parentDoc))
-		awaitServerFeed(app, session, conversation, server, 1000)
+		awaitServerFeed(w, app, session, conversation, server, 1000)
 
 		server.Worker(conversation, "worker", "refactor")
 		server.ToolCall("worker", writeMarkdownCall(workerDoc))
@@ -270,10 +326,12 @@ func TestASigmaWorkersFilesPullRequestsAndSpendStayOutOfTheSessionThatStartedIt(
 		server.Subagent(conversation, "sub", "research")
 		server.ToolCall("sub", writeMarkdownCall(subDoc))
 		server.SetUsage("sub", "anthropic/claude-haiku-4-5", serverUsage(100))
+		w.endCostWindow()
 		awaitUsageTokens(app, session, 1100)
 
 		workerSession, _ := awaitVisibleWorker(w, app, "refactor")
 		forkedSession, _ := awaitVisibleWorker(w, app, "review")
+		w.endCostWindow()
 		awaitUsageTokens(app, string(workerSession.ID), 600)
 		awaitUsageTokens(app, string(forkedSession.ID), 300)
 		testworld.AwaitSession(app, string(workerSession.ID), func(s protocol.Session) bool {

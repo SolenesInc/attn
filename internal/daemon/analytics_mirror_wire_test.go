@@ -103,6 +103,34 @@ func mirroredDocumentChanges(t *testing.T, app *testworld.Peer) []analytics.Reco
 	return records
 }
 
+func TestTheMirrorLeavesSessionCostFactsOutOfTheOutbox(t *testing.T) {
+	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+		app := w.App()
+		setAnalyticsEnabled(app, "true")
+		agent := w.bubbleClaude(t, app, "shop")
+		appendLegacyCostUsage(t, agent.transcript.Path, "call-1", "claude-opus-4-8", 3, 4)
+		w.advance(time.Second)
+		if producedBy(busStatus(t, app), "session.cost.changed") == 0 {
+			t.Fatal("the agent's usage published no session.cost.changed fact")
+		}
+
+		mirrored := map[string]int{}
+		for _, row := range listAnalyticsRecords(app, protocol.ListAnalyticsRecordsMessage{Limit: 1000, Stream: protocol.Ptr("bus")}).Records {
+			var record analytics.Record
+			if err := json.Unmarshal([]byte(row.Record), &record); err != nil {
+				t.Fatalf("outbox row %d is not a record: %v", row.ID, err)
+			}
+			mirrored[record.Name]++
+		}
+		if mirrored["session.cost.changed"] != 0 {
+			t.Errorf("the outbox holds %d session.cost.changed records, want none", mirrored["session.cost.changed"])
+		}
+		if mirrored["session.state.changed"] == 0 {
+			t.Errorf("the outbox holds no session.state.changed record, want the agent's other facts mirrored: %v", mirrored)
+		}
+	})
+}
+
 func TestListAnalyticsRecordsPagesMirroredFactsNewestFirst(t *testing.T) {
 	inBubble(t, func(t *testing.T, w *world) {
 		cli, app := w.Client(), w.App()

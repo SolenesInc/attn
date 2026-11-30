@@ -110,6 +110,7 @@ func TestAReplacedTranscriptFlagsTheUsageIncomplete(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.readTranscripts()
+	w.endCostWindow()
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool {
 		return s.Usage != nil && protocol.Deref(s.Usage.MeasurementIncomplete)
 	})

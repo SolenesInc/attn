@@ -36,7 +36,7 @@ Attn deletes records from the outbox 7 days after it writes them. While sharing 
 
 While sharing is on, Attn uploads to `https://attn-telemetry.caketroll.cloud` every 5 minutes, and once right away when you turn sharing on. Only the default instance on the default data folder uploads there.
 
-- **Records.** Every fact on Attn's event bus except `vent.*` facts, shortcuts and palette commands used, Settings sections opened, queue advances, the kind of a UI error, one record per `attn` command, one record per agent run with its harness, model and tokens, and samples of the daemon's memory, CPU time and sizes.
+- **Records.** Every fact on Attn's event bus except `vent.*` facts and `session.cost.changed`, shortcuts and palette commands used, Settings sections opened, queue advances, the kind of a UI error, one record per `attn` command, one record per agent run with its harness, model and tokens, and samples of the daemon's memory, CPU time and sizes.
 - **Build details.** The version, commit, channel, build time, operating system and architecture of the build and the app that wrote the records.
 - **An install token.** The first upload registers the install. The token identifies the install, not you. The server also keeps a keyed hash of the address each batch came from, never the address.
 - **Vents you send.** A vent record contains the whole vent, with its text. A vent's text can mention things from your work, such as a project name. A vent leaves only when you press `x` on it, unless you turn on `analytics.share_vents`.

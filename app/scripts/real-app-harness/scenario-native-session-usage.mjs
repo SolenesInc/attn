@@ -2,12 +2,16 @@
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { launchFreshAppAndConnect, parseCommonArgs } from './common.mjs';
 import { DaemonObserver } from './daemonObserver.mjs';
+import { currentHarnessInstance, instanceCliEnv, resolveHarnessResources } from './harnessInstance.mjs';
 import { writeMockAgentFixture } from './mockAgent.mjs';
-import { createWindowDriver } from './platform.mjs';
+import { appCliInTree, createWindowDriver } from './platform.mjs';
 import { createScenarioRunner } from './scenarioRunner.mjs';
+import { stepClock } from './stepClock.mjs';
 import { UiAutomationClient } from './uiAutomationClient.mjs';
 
 const options = parseCommonArgs(process.argv.slice(2));
@@ -15,11 +19,27 @@ const runner = createScenarioRunner(options, {
   scenarioId: 'NATIVE-SESSION-USAGE', tier: 'tier2-local-mock-agent', prefix: 'native-session-usage',
   metadata: { focus: 'A native tile header counts a Claude session\'s usage with its native subagents, keeps a partial dollar amount, previews the breakdown on hover and pins it from the command palette, without the app taking focus' },
 });
-const client = new UiAutomationClient({ appPath: options.appPath });
+const instance = currentHarnessInstance();
+if (!instance) throw new Error('the native session usage scenario needs a named non-production instance');
+const binary = appCliInTree(resolveHarnessResources(instance).appPath);
+const clockDir = fs.mkdtempSync(path.join(os.platform() === 'darwin' ? '/private/tmp' : os.tmpdir(), 'attn-clock-'));
+const clock = await stepClock(path.join(clockDir, 'daemon.sock'), 30_000);
+const cli = (...args) => execFileSync(binary, args.map(String), { encoding: 'utf8', env: instanceCliEnv(instance, clock.env), stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000 });
+const client = new UiAutomationClient({ appPath: options.appPath, launchEnv: clock.env });
 const observer = new DaemonObserver({ wsUrl: options.wsUrl });
 const driver = createWindowDriver({ appPath: options.appPath, client });
+runner.registerCleanup('restart_daemon', () => { try { execFileSync(binary, ['daemon', 'ensure'], { env: instanceCliEnv(instance), stdio: 'ignore' }); } catch {} });
+runner.registerCleanup('close_clock', async () => { await clock.close(); fs.rmSync(clockDir, { recursive: true, force: true }); });
+runner.registerCleanup('stop_stepped_daemon', () => { try { cli('daemon', 'stop'); } catch {} });
 runner.registerCleanup('close_observer', () => observer.close());
 runner.registerCleanup('quit_app', () => client.quitApp());
+
+const TRANSCRIPT_READ = '2s';
+const SESSION_COST_FACT_WINDOW = '30s';
+const readUsageThroughItsWindow = async () => {
+  await clock.advance(TRANSCRIPT_READ);
+  await clock.advance(SESSION_COST_FACT_WINDOW);
+};
 
 const LABEL = 'usage receipt';
 const mac = process.platform === 'darwin';
@@ -59,7 +79,12 @@ const breakdown = async (key) => {
 
 try {
   const frontmostBefore = mac ? await driver.frontmostBundleId() : null;
-  await runner.step('launch_app', () => launchFreshAppAndConnect(client, observer));
+  await runner.step('restart_stepped_daemon_and_launch', async () => {
+    await client.quitApp();
+    try { cli('daemon', 'stop'); } catch {}
+    cli('daemon', 'ensure');
+    await launchFreshAppAndConnect(client, observer);
+  });
 
   const id = crypto.randomUUID();
   const cwd = path.join(runner.sessionDir, 'agent');
@@ -91,6 +116,8 @@ try {
     await driver.typeInto(null, 'Measure this session');
     await driver.pressKey('Enter');
     await driver.state(`terminal:${runtimeId}`, { includes: 'Primary conversation measured.', timeoutMs: 30_000 });
+    await observer.waitFor(() => observer.getSession(id)?.state === 'waiting_input', 'the turn ended', 30_000);
+    await readUsageThroughItsWindow();
     const shown = await driver.waitFor({ role: 'button', name: 'Session usage 2.1k tokens, some usage has no price' });
     runner.assert(shown.key === badge().key, 'the header of the agent\'s tile carries the badge', shown);
     const dir = path.join(cwd, '.attn-mock-agent');
@@ -104,6 +131,7 @@ try {
     fs.mkdirSync(childDir, { recursive: true });
     fs.writeFileSync(path.join(childDir, 'agent-private-evaluator.jsonl'), `${claudeUsageRecord({ id: 'child-usage', model: 'private-evaluator', input: 40_000, output: 2_000 })}\n`);
     fs.appendFileSync(transcript, `${claudeUsageRecord({ id: 'priced-root-usage', model: 'claude-sonnet-5', input: 500_000, output: 20_000, cacheRead: 100_000, cacheWrite5m: 50_000 })}\n`);
+    await readUsageThroughItsWindow();
     const shown = await driver.waitFor({ role: 'button', name: 'Session usage $1.35*, some usage has no price' });
     runner.assert(shown.key === badge().key, 'the badge keeps the known dollars and marks them partial', shown);
   });

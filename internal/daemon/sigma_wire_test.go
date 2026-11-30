@@ -90,7 +90,7 @@ func TestASigmaSessionIsAChatWhoseLaunchStartsItsConversationOnTheServer(t *test
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
 	server.Reply(session, "The checkout test waits on a timer. <!-- attn:state=waiting_input -->")
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
-	if usage := awaitServerFeed(app, session, session, server, 500); usage.TotalTokens != 500 {
+	if usage := awaitServerFeed(w, app, session, session, server, 500); usage.TotalTokens != 500 {
 		t.Errorf("the session counts %d tokens, want the server's 500", usage.TotalTokens)
 	}
 

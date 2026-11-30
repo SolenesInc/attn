@@ -34,7 +34,7 @@ the session compacts at a token budget they choose.
 
 ### Triggers
 
-- As a harness writes its transcript, attn adds each new turn's usage to the session, native subagents included. When a price setting changes, attn prices the usage again (`internal/daemon/session_cost.go`).
+- As a harness writes its transcript, attn adds each new turn's usage to the session, native subagents included. The first change after a quiet spell reaches the badge at once; while the agent keeps working, the badge catches up at most once every 30 s (`SessionCostFactWindow`). When a price setting changes, attn prices the usage again and the badge shows it at once (`internal/daemon/session_cost.go`).
 - When a session's cap is set or cleared, the daemon relaunches the session's agent with the new compaction window (`internal/daemon/session_context_cap.go`).
 
 ## Driving it
@@ -76,7 +76,7 @@ Preconditions:
 
 ## Gotchas
 
-- Usage can arrive after the agent first reaches waiting. Wait for the measured `usage` line before reading the badge or opening its breakdown.
+- Usage can arrive after the agent first reaches waiting, and the badge can trail it by up to 30 s while the agent works. Wait for the measured `usage` line in `./attn session show`, which reads the current usage, then `bridge wait` on the badge's name.
 - The palette offers the usage breakdown only once the session has usage, and the badge shows nothing before the first turn ends. Measure a turn first.
 - The mock's model has no price, so on the baseline the badge shows tokens, not dollars. A dollar amount needs a price override, or usage records of a priced model added to the mock's transcript, as the `native-session-usage` scenario does.
 - `2095` is what one mock turn with one reply spends. A second turn, or a fixture with more actions, adds to it.
