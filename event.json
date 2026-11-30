@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Mobile job: ERR_PNPM_LOCKFILE_CONFIG_MISMATCH",
+  "at": "2026-11-30T01:08:02.187Z",
+  "url": "https://github.com/victorarias/attn/actions/runs/46327493296",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "9a4926373890a2ae6d4fd9b39cecffc7b32509ee"
+}
