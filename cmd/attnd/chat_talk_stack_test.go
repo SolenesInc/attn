@@ -3,6 +3,7 @@ package main_test
 import (
 	"testing"
 
+	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -50,4 +51,26 @@ func TestEachWayOfTalkingToAChatReachesItsSigmaOnAnOutpost(t *testing.T) {
 		t.Fatalf("the outpost's chat was continued %d times, want once", got)
 	}
 	requireNoHomeSigmaServer(t, pair)
+}
+
+func TestAChatStartedOnAnOutpostWithNoModelNamedStartsOnItsLastPickAndNoSigmaAtTheHome(t *testing.T) {
+	pair := sigmaOutpostPair(t)
+	setSetting(t, pair.App, "default_model_sigma", "openai/gpt-image")
+	first, server := outpostSigmaAtWork(t, pair)
+	startsOn := func(step, id, model, effort string) {
+		t.Helper()
+		if got := server.Started(id); got.Provider != "openai" || got.Model != model || got.Effort != effort {
+			t.Fatalf("%s: the outpost's chat asks %s/%s at %q, want openai/%s at %q", step, got.Provider, got.Model, got.Effort, model, effort)
+		}
+		requireNoHomeSigmaServer(t, pair)
+	}
+	startsOn("a chat with no pick yet", first, "gpt-image", "")
+
+	r := testworld.Request(pair.App, protocol.ChatModelMessage{Cmd: protocol.CmdChatModel, RequestID: "model-1", SessionID: protocol.SessionID(first), Model: "openai/gpt-5.5", Effort: protocol.Ptr("low"), Provider: protocol.Ptr("openai")},
+		protocol.EventChatResult, func(r protocol.ChatResultMessage) bool { return r.RequestID == "model-1" })
+	if !r.Success {
+		t.Fatalf("choose a model on the outpost: %s", protocol.Deref(r.Error))
+	}
+	next := pair.Home.Spawn(pair.App, fakeagent.Sigma, pair.Outpost.Path("next"), func(m *protocol.SpawnSessionMessage) { m.Host = protocol.Ptr(pair.Host) })
+	startsOn("the next chat", next, "gpt-5.5", "low")
 }

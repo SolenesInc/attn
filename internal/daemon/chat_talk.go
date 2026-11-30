@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/victorarias/attn/internal/protocol"
@@ -105,12 +106,12 @@ func (d *Daemon) chooseChatModel(ctx context.Context, msg protocol.ChatModelMess
 
 // chatLaunchModel is the model and effort a chat the user starts runs on: the model the launch named, or with none
 // named, the last choice in a chat on the provider of the harness's default model, then that default.
-func (d *Daemon) chatLaunchModel(ctx context.Context, agent, model, effort string) (string, string) {
+func (d *Daemon) chatLaunchModel(ctx context.Context, host, agent, model, effort string) (string, string) {
 	fallback := d.defaultLaunchModel(agent)
 	if model != "" || fallback == "" {
 		return d.resolveLaunchModel(agent, model), d.resolveLaunchEffort(agent, effort)
 	}
-	if entry, listed, err := d.harnessModel(ctx, agent, fallback, func(protocol.HarnessModel) bool { return false }); err == nil && listed {
+	if entry, listed := d.machineModel(ctx, host, agent, fallback); listed {
 		if last := strings.TrimSpace(d.setting(chatModelSetting(agent, entry.Provider))); last != "" {
 			if effort == "" {
 				effort = strings.TrimSpace(d.setting(chatEffortSetting(agent, entry.Provider)))
@@ -119,6 +120,19 @@ func (d *Daemon) chatLaunchModel(ctx context.Context, agent, model, effort strin
 		}
 	}
 	return fallback, d.resolveLaunchEffort(agent, effort)
+}
+
+func (d *Daemon) machineModel(ctx context.Context, host, agent, id string) (protocol.HarnessModel, bool) {
+	catalog, err := Call[protocol.AgentCatalogResult](ctx, d.router(), protocol.AgentCatalogMessage{Cmd: protocol.CmdAgentCatalog, Host: host, ModelsFor: &agent})
+	if err != nil {
+		d.logf("chat launch: the models of %s on %q: %v", agent, host, err)
+		return protocol.HarnessModel{}, false
+	}
+	i := slices.IndexFunc(catalog.Models, func(m protocol.HarnessModel) bool { return m.ID == id })
+	if i < 0 {
+		return protocol.HarnessModel{}, false
+	}
+	return catalog.Models[i], true
 }
 
 func chatModelSetting(agent, provider string) *setting.Setting {
