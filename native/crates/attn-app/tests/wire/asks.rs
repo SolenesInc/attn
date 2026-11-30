@@ -310,6 +310,16 @@ pub(super) fn name(world: &World, key: &str) -> String {
         .unwrap_or_default()
 }
 
+fn drawn_text(world: &World, key: &str) -> String {
+    world
+        .runtime()
+        .elements()
+        .into_iter()
+        .find(|e| e.key.as_deref() == Some(key))
+        .and_then(|e| e.text)
+        .unwrap_or_default()
+}
+
 pub(super) fn update_asks(world: &mut World, asks: Vec<Ask>) {
     world.daemon.emit(AsksUpdatedMessage {
         profile_id: "work".into(),
@@ -2267,9 +2277,10 @@ fn an_asker_name_on_home_stays_whole_beside_a_long_subject_while_the_row_has_roo
             vec![api_working()],
         );
         world
-            .screen()
-            .bounds(Target::key("home.ask.a-cache1.from"))
-            .unwrap()[2]
+            .runtime()
+            .presented("home.ask.a-cache1.from")
+            .unwrap()
+            .0[2]
     };
     let short = width_beside("Cache store");
     let long = width_beside(
@@ -2291,8 +2302,7 @@ fn a_long_asker_name_on_home_ends_in_an_ellipsis_and_leaves_room_for_the_subject
         ..api_working()
     };
     let world = start(vec![cache_store()], vec![asker]);
-    let screen = world.screen();
-    let bounds = |key: &str| screen.bounds(Target::key(key)).unwrap();
+    let bounds = |key: &str| world.runtime().presented(key).unwrap().0;
     let row = bounds("home.ask.a-cache1");
     let from = bounds("home.ask.a-cache1.from");
     let subject = bounds("home.ask.a-cache1.subject");
@@ -2495,7 +2505,10 @@ fn a_prompt_and_its_choices_show_their_inline_markdown_with_links_that_open_and_
         )],
         vec![api_working()],
     );
-    assert_eq!(name(&world, "home.ask.a-sign.subject"), "Sign in to Sigma");
+    assert_eq!(
+        drawn_text(&world, "home.ask.a-sign.subject"),
+        "Sign in to Sigma"
+    );
     open_sheet(&mut world);
 
     assert_eq!(name(&world, "asks.subject"), "Sign in to Sigma");
@@ -2569,7 +2582,7 @@ fn an_image_in_a_subject_prompt_or_choice_reads_as_its_alt_text_and_only_the_con
         })
     });
     assert_eq!(
-        name(&world, "home.ask.a-layout.subject"),
+        drawn_text(&world, "home.ask.a-layout.subject"),
         "Layout the subject shot"
     );
     open_sheet(&mut world);
