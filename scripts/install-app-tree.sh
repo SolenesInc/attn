@@ -34,6 +34,10 @@ cp -r "${staged}" "${app_bundle}"
 
 if [[ "$(uname -s)" != "Darwin" ]]; then
   "${attn}" instance register-scheme --instance "${instance}"
+  loadable="$(/sbin/ldconfig -p 2>/dev/null || true)"
+  if [[ "${loadable}" != *libxkbcommon-x11.so.0* ]]; then
+    echo "  x11      ! libxkbcommon-x11 missing (apt install libxkbcommon-x11-0); the app opens no window over X11 until it is installed"
+  fi
 fi
 
 if [[ -n "${instance}" ]]; then
