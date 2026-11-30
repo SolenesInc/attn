@@ -12,7 +12,7 @@ const source = path.join(__dirname, '..', 'modules', 'attn-push', 'notification-
 
 const appIdsWithPushProvisioning = new Set(['codes.attn.mobile'])
 
-const keychainGroup = (config) => `$(AppIdentifierPrefix)${config.ios.bundleIdentifier}.push`
+const keychainGroup = (config) => `$(AppIdentifierPrefix)${config.ios.bundleIdentifier}`
 
 const plist = (entries) => `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

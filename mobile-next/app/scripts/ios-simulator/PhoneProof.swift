@@ -63,6 +63,7 @@ final class PhoneProof: XCTestCase {
   func test2Relaunch() {
     app.terminate()
     app.launch()
+    allowNotifications()
     expectLiveQueue("relaunch-queue")
     tab("Pairings")
     XCTAssertTrue(element("identifier == 'pairing-row'").waitForExistence(timeout: 30), "no pairing")
