@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { toBase64Url } from './bytes'
 import { pairWithHome, runLink, type LinkEvent } from './link'
 import { relayToken, type PhoneKeys } from './phoneKeys'
+import { pushTokenMessage, signPushToken } from './push'
 import { FakeCloudRelay, FakeSocket, frame } from './test/fakeCloudRelay'
 import * as nobleCrypto from './test/nobleCrypto'
 
@@ -14,9 +15,11 @@ type Vectors = {
   sign_seed: string
   sign_pub: string
   home_id: string
+  push_token: string
+  fcm_token: string
   relay_token: { qr_secret: string; token: string; token_hash: string }
   frames: ReadonlyArray<{ name: string; type: number; conn_id: number; payload: string; bytes: string }>
-  signatures: { auth_device: Signed }
+  signatures: { auth_device: Signed; push_token: Signed; fcm_push_token: Signed }
 }
 
 const vectors: Vectors = JSON.parse(
@@ -107,6 +110,26 @@ describe('the phone speaks the Cloud Relay contract vectors', () => {
 
     await deliver('presence_offline')
     expect(events.map((event) => event._tag)).toContain('HomeOffline')
+  })
+})
+
+describe('the phone signs push tokens as the Cloud Relay contract specifies', () => {
+  it('signs APNs and FCM push tokens over the bytes the contract specifies', () => {
+    const apns = { platform: 'apns' as const, environment: 'sandbox' as const, token: vectors.push_token }
+    expect(bytesToHex(pushTokenMessage(vectors.home_id, vectors.sign_pub, apns))).toBe(
+      vectors.signatures.push_token.message,
+    )
+    expect(bytesToHex(signPushToken(keys, vectors.home_id, apns))).toBe(
+      vectors.signatures.push_token.signature,
+    )
+
+    const fcm = { platform: 'fcm' as const, token: vectors.fcm_token }
+    expect(bytesToHex(pushTokenMessage(vectors.home_id, vectors.sign_pub, fcm))).toBe(
+      vectors.signatures.fcm_push_token.message,
+    )
+    expect(bytesToHex(signPushToken(keys, vectors.home_id, fcm))).toBe(
+      vectors.signatures.fcm_push_token.signature,
+    )
   })
 })
 

@@ -1,4 +1,4 @@
-import type { TerminalKeyEvent } from './keyEncoder'
+import type { TerminalKeyEvent } from 'attn-phone-core/terminal/ghostty/keyEncoder'
 import { terminalClipboardChord } from './platform'
 import { inputTraceId } from './supportInputTrace'
 

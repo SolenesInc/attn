@@ -1,4 +1,4 @@
-import { VirtualList } from '@effect/ui-native/kit'
+import { Pressable, VirtualList } from '@effect/ui-native/kit'
 import * as Native from '@effect/ui-native/Native'
 import * as Command from '@effect/ui/Command'
 import {
@@ -15,8 +15,10 @@ import {
   conditionText,
   endedText,
   untilText,
+  waitKey,
   waiterName,
   wakesText,
+  type SeedWait,
   type WaitRequest,
   type WaitRow,
 } from 'attn-phone-core/garden/wait'
@@ -83,6 +85,7 @@ export type OpenSeed = {
   readonly page: SeedPage
   readonly note: NoteDraft
   readonly move: MoveDraft | null
+  readonly waitRequest: WaitRequest | undefined
   readonly now: number
 }
 
@@ -431,6 +434,7 @@ export const SeedScreen = (
             palette.muted,
             `${open.pairing.homeName} is not connected; this is the last copy the phone read.`,
           ),
+      SeedWaitCard(h, palette, open.pairing.id, seed, open.live, open.waitRequest, open.now, age),
       open.move
         ? MoveForm(h, palette, open.move, seed, open.live)
         : h.view
@@ -520,9 +524,33 @@ export const SeedScreen = (
     )
 }
 
-const WaitControls = (h: H, palette: Palette, row: WaitRow, request: WaitRequest | undefined) => {
-  if (!row.live) return null
-  const seeded = { pairingId: row.pairing.id, seedId: row.seed.id }
+const waitTrouble = (wait: SeedWait): string | null =>
+  wait.resumeBlocked !== null
+    ? `Resume blocked: ${wait.resumeBlocked}`
+    : wait.atRisk !== null
+      ? `Wake at risk: ${wait.atRisk}`
+      : null
+
+const waitBadge = (wait: SeedWait, live: boolean): string =>
+  !live
+    ? 'offline'
+    : wait.resumeBlocked !== null
+      ? 'resume blocked'
+      : wait.atRisk !== null
+        ? 'at risk'
+        : 'waiting'
+
+const WaitControls = (
+  h: H,
+  palette: Palette,
+  pairingId: string,
+  seedId: string,
+  wait: SeedWait,
+  live: boolean,
+  request: WaitRequest | undefined,
+) => {
+  if (!live) return null
+  const seeded = { pairingId, seedId }
   const bar = h.view.style({
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -539,7 +567,7 @@ const WaitControls = (h: H, palette: Palette, row: WaitRow, request: WaitRequest
       QuietButton(h, palette, 'Cancel wait', AppMessage.PressedConfirmCancelWait(seeded)),
     )
   return bar.children(
-    row.wait.resumeBlocked === null
+    wait.resumeBlocked === null
       ? QuietButton(h, palette, 'Wake now', AppMessage.PressedWakeNow(seeded))
       : null,
     QuietButton(h, palette, 'Cancel', AppMessage.PressedCancelWait(seeded)),
@@ -548,6 +576,74 @@ const WaitControls = (h: H, palette: Palette, row: WaitRow, request: WaitRequest
 
 const Lines = (h: H, group: string, color: string, texts: ReadonlyArray<string | null | false>) =>
   texts.flatMap((text, index) => (text ? [Line(h, color, text).key(`${group}/${index}`)] : []))
+
+const SeedWaitCard = (
+  h: H,
+  palette: Palette,
+  pairingId: string,
+  seed: GardenSeed,
+  live: boolean,
+  request: WaitRequest | undefined,
+  now: number,
+  age: (since: number, now: number) => string,
+) => {
+  const { wait } = seed
+  if (!wait) return null
+  const card = h.view.prop('testID', 'seed-wait').style({
+    backgroundColor: palette.surface,
+    borderRadius: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    gap: 2,
+  })
+  if (wait.ended) {
+    const endedAge = age(wait.ended.at, now)
+    return card.children(
+      h.view
+        .style({
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          marginBottom: 4,
+        })
+        .children(
+          Badge(h, palette, 'ended', palette.muted, false),
+          h.text
+            .style({ fontSize: 12, color: palette.muted })
+            .children(endedAge === 'now' ? 'just now' : `${endedAge} ago`),
+        ),
+      Line(h, palette.muted, [endedText[wait.ended.cause], wait.ended.detail].filter(Boolean).join(': ')),
+      Line(h, palette.muted, wait.ended.woke ? `Woke ${wait.ended.woke}` : 'Woke nobody'),
+    )
+  }
+  const risky = wait.atRisk !== null || wait.resumeBlocked !== null
+  return card.children(
+    h.view
+      .style({
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        marginBottom: 4,
+      })
+      .children(
+        Badge(
+          h,
+          palette,
+          waitBadge(wait, live),
+          live && risky ? palette.error : palette.muted,
+          live && risky,
+        ),
+        h.text.style({ fontSize: 12, color: palette.muted }).children(untilText(wait.deadline, now)),
+      ),
+    wait.note ? Line(h, palette.text, wait.note) : null,
+    ...Lines(h, 'condition', palette.muted, wait.conditions.map(conditionText)),
+    Line(h, palette.muted, wakesText(seed, wait)),
+    ...Lines(h, 'trouble', palette.error, [waitTrouble(wait)]),
+    wait.resumeBlocked !== null ? Line(h, palette.muted, 'Resume or hand over on your computer.') : null,
+    ...Lines(h, 'refused', palette.error, [request?.status === 'refused' && request.message]),
+    WaitControls(h, palette, pairingId, seed.id, wait, live, request),
+  )
+}
 
 export const OpenWaitEntry = (
   h: H,
@@ -558,31 +654,48 @@ export const OpenWaitEntry = (
 ) => {
   const { seed, wait } = row
   const risky = wait.atRisk !== null || wait.resumeBlocked !== null
-  return Row(h, palette, row.key, undefined, 'wait-entry').children(
-    Main(h).children(
-      Title(h, palette, row.live ? palette.text : palette.offline, seed.title || seed.slug, false),
-      Line(h, palette.muted, [waiterName(seed, wait), where(row.pairing)].filter(Boolean).join(' · ')),
-      wait.note ? Line(h, palette.text, wait.note) : null,
-      ...Lines(h, 'condition', palette.muted, wait.conditions.map(conditionText)),
-      Line(h, palette.muted, wakesText(seed, wait)),
-      ...Lines(h, 'trouble', palette.error, [
-        wait.atRisk && `Wake at risk: ${wait.atRisk}`,
-        wait.resumeBlocked && `Resume blocked: ${wait.resumeBlocked}`,
-        request?.status === 'refused' && request.message,
-      ]),
-      WaitControls(h, palette, row, request),
-    ),
-    Side(h).children(
-      Badge(
-        h,
-        palette,
-        !row.live ? 'offline' : risky ? 'at risk' : 'waiting',
-        risky ? palette.error : palette.muted,
-        risky,
-      ),
-      h.text.style({ fontSize: 12, color: palette.muted }).children(untilText(wait.deadline, now)),
-    ),
-  )
+  return h.view
+    .key(row.key)
+    .prop('testID', 'wait-entry')
+    .style({
+      paddingVertical: 12,
+      paddingHorizontal: 14,
+      borderBottomWidth: 1,
+      borderBottomColor: palette.line,
+    })
+    .children(
+      Pressable(h, {
+        onPress: AppMessage.PressedSeed({ pairingId: row.pairing.id, seedId: seed.id }),
+        props: { pressedStyle: { opacity: 0.7 } },
+      })
+        .prop('accessibilityRole', 'button')
+        .style({ flexDirection: 'row', alignItems: 'flex-start', gap: 12 })
+        .children(
+          Main(h).children(
+            Title(h, palette, row.live ? palette.text : palette.offline, seed.title || seed.slug, false),
+            Line(h, palette.muted, [waiterName(seed, wait), where(row.pairing)].filter(Boolean).join(' · ')),
+            wait.note ? Line(h, palette.text, wait.note) : null,
+            ...Lines(h, 'condition', palette.muted, wait.conditions.map(conditionText)),
+            Line(h, palette.muted, wakesText(seed, wait)),
+            ...Lines(h, 'trouble', palette.error, [waitTrouble(wait)]),
+            wait.resumeBlocked !== null
+              ? Line(h, palette.muted, 'Resume or hand over on your computer.')
+              : null,
+            ...Lines(h, 'refused', palette.error, [request?.status === 'refused' && request.message]),
+          ),
+          Side(h).children(
+            Badge(
+              h,
+              palette,
+              waitBadge(wait, row.live),
+              row.live && risky ? palette.error : palette.muted,
+              row.live && risky,
+            ),
+            h.text.style({ fontSize: 12, color: palette.muted }).children(untilText(wait.deadline, now)),
+          ),
+        ),
+      WaitControls(h, palette, row.pairing.id, seed.id, wait, row.live, request),
+    )
 }
 
 export const EndedWaitEntry = (
@@ -594,7 +707,13 @@ export const EndedWaitEntry = (
 ) => {
   const { seed, wait } = row
   const ended = wait.ended!
-  return Row(h, palette, row.key, undefined, 'wait-entry').children(
+  return Row(
+    h,
+    palette,
+    row.key,
+    AppMessage.PressedSeed({ pairingId: row.pairing.id, seedId: seed.id }),
+    'wait-entry',
+  ).children(
     Main(h).children(
       Title(h, palette, palette.muted, seed.title || seed.slug, false),
       Line(h, palette.muted, [waiterName(seed, wait), where(row.pairing)].filter(Boolean).join(' · ')),
@@ -699,6 +818,7 @@ export class GetSeed extends Command.Service<GetSeed>()('attn/GetSeed', {
 
 const backLabel = (owner: OwnerModel, under: AppRoute | null): string => {
   if (under?._tag === 'Ask') return '‹ Ask'
+  if (under?._tag === 'Queue') return '‹ Queue'
   if (under?._tag !== 'Seed') return '‹ Garden'
   const shown = owner.homes
     .find((home) => home.pairing.id === under.params.pairingId)
@@ -844,6 +964,7 @@ export const Seed = Native.component({
                   page: model.page,
                   note: owner.seedNotes[seedKey(pairingId, h.props.seedId)] ?? emptyNote,
                   move: model.move,
+                  waitRequest: owner.waitRequests[waitKey(pairingId, h.props.seedId)],
                   now: owner.now,
                 },
                 waitedFor,

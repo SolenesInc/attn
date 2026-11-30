@@ -1,7 +1,7 @@
 import { measureCellWidth } from './terminalSizing'
 import { ownerWindow } from '../realm'
-import { CellFlags, type GhosttyCell, type GhosttyTerminal } from '../ghostty'
-import { cursorRowInViewport, viewportBufferStart } from './ghosttyScroll'
+import { CellFlags, type GhosttyCell, type GhosttyTerminal } from 'attn-phone-core/terminal/ghostty/index'
+import { cursorRowInViewport, viewportBufferStart } from 'attn-phone-core/terminal/render/ghosttyScroll'
 import {
   GLYPH_MODE_COLOR,
   GLYPH_MODE_TINT,

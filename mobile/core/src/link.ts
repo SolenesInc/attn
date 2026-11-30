@@ -18,6 +18,7 @@ export const pongDeadlineMs = 10_000
 const homePingApi = 2
 export const homeTerminalApi = 4
 export const homeGardenApi = 6
+export const homeAskMentionsApi = 9
 export const homeForgetApi = 13
 const outputFrame = 0x01
 const firstRetryMs = 100
@@ -364,12 +365,12 @@ const openSocket = (
     if (!ended) receive(plaintext)
   }
 
-  socket.onmessage = (message: MessageEvent<ArrayBuffer | string>) => {
+  socket.onmessage = (message: MessageEvent) => {
     if (typeof message.data === 'string') {
       if (message.data === 'pong') answered()
       return
     }
-    const frame = decodeFrame(new Uint8Array(message.data))
+    const frame = decodeFrame(new Uint8Array(message.data as ArrayBuffer))
     inOrder(() => {
       switch (frame.type) {
         case FrameType.challenge:

@@ -28,7 +28,6 @@
     "@noble/ciphers": "2.4.0",
     "@types/mdast": "4.0.4",
     "@types/node": "^26.6.6",
-    "happy-dom": "21.0.4",
     "oxlint": "1.90.0",
     "prettier": "3.9.10",
     "typescript": "7.0.2",

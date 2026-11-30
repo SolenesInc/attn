@@ -4,5 +4,5 @@ import { defineConfig } from 'vitest/config'
 export default defineConfig({
   plugins: [NativeVitest.plugin({ platform: 'android' })],
   resolve: { dedupe: ['effect', '@noble/curves', '@noble/hashes'] },
-  test: { include: ['src/**/*.test.ts'] },
+  test: { include: ['src/**/*.test.ts', 'web/**/*.test.ts'] },
 })

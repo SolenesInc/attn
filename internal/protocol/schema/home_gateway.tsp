@@ -278,13 +278,16 @@ model HomeGatewayAsk {
   // Since api 10: no agent takes the answer, as the desktop's ask says. An
   // answer with to_chief goes to the profile's Chief instead.
   stranded?: boolean;
-  // The files the ask's links name, by the link destination as written. A
-  // phone shows each as its machine and path, because it opens no file.
+  // Since api 10 (additive; absent on earlier api 10 homes): the files the
+  // ask's links name, by the link destination as written. A phone shows each as
+  // its machine and path, because it opens no file.
   files?: HomeGatewayAskFile[];
-  // Where each shell command block that names a place runs, by that place as
-  // written after the block's language.
+  // Since api 10 (additive; absent on earlier api 10 homes): where each shell
+  // command block that names a place runs, by that place as written after the
+  // block's language.
   commands?: HomeGatewayAskFile[];
-  // Where a shell command block that names no place runs.
+  // Since api 10 (additive; absent on earlier api 10 homes): where a shell
+  // command block that names no place runs.
   runs_at?: HomeGatewayAskPlace;
 }
 

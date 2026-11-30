@@ -88,13 +88,17 @@ replaced the earlier Capacitor app in place, on Android the app Firebase knows.
   in the Keychain, and a phone rolled back to the Capacitor build after one of
   them holds a list in each store. `getPairings` returns both, the app keeps
   every home from either list, and `setPairings` deletes the Keychain copy.
-- The session's terminal is core's terminal running in a WebView
-  (`src/terminal/`). `web/terminal-page.ts` builds `web/terminal.ts`, with the
-  ghostty-vt wasm inlined, into one HTML string in the gitignored
+- The session's terminal runs in a WebView (`src/terminal/` and
+  `web/terminal/`, backed by core's platform-free Ghostty bindings and scroll
+  math). `web/terminal-page.ts` builds `web/terminal.ts`, with the ghostty-vt
+  wasm inlined, into one HTML string in the gitignored
   `src/terminal/page.generated.ts`, as `web/diagram.ts` builds the Mermaid
-  page; `metro.config.ts` and `pnpm run check` run both. `web/tsconfig.json`
-  type-checks `web/` against the DOM, which the app's own tsconfig leaves
-  out.
+  page. Both `metro.config.ts` and `pnpm run check` run those builds. WebKit
+  on iOS turns a double tap into `dblclick` only when the document has a
+  `dblclick` listener, so `web/terminal/terminal.ts` listens for it on its
+  document. A listener on the terminal's element alone never fires.
+  `web/tsconfig.json` type-checks `web/` against the DOM and Vite client
+  types, since `tsconfig.json` leaves `web/` out of `include`.
 - `patches/` fixes the Effect UI preview build. React Native measures text
   nested in text (`RCTVirtualText`) as an empty rect, so the kit refused every
   press on an inline link. Drop the patch once Effect UI measures the outer

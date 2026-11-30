@@ -15,6 +15,7 @@ import {
 } from 'attn-phone-core/asks/ask'
 import { plainInline } from 'attn-phone-core/asks/markdown'
 import { createSeedMentionIndex } from 'attn-phone-core/asks/seedMentions'
+import { homeAskMentionsApi } from 'attn-phone-core/link'
 import type { Pairing } from 'attn-phone-core/pairing'
 import { Effect, Schema } from 'effect'
 import { InlineMarkdown, Markdown, plainContext, type ImageShown, type MarkdownContext } from './Markdown'
@@ -495,7 +496,7 @@ type Mentions = typeof Mentions.Type
 
 const refreshMentions = (owner: OwnerModel, asked: Asked, mentions: Mentions) => {
   const home = owner.homes.find((entry) => entry.pairing.id === asked.pairingId)
-  if (!home || home.api < 9 || home.status !== 'online') return null
+  if (!home || home.api < homeAskMentionsApi || home.status !== 'online') return null
   const version = mentions.version + 1
   return { mentions: { version, list: [], error: '' }, fetch: GetAskSeedMentions.make({ ...asked, version }) }
 }

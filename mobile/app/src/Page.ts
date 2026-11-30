@@ -3,7 +3,7 @@ import * as Native from '@effect/ui-native/Native'
 import * as Subscription from '@effect/ui/Subscription'
 import { Effect, Stream } from 'effect'
 import { AppMessage, type DiagramState, type OwnerModel, type Zoom } from './model'
-import { pushHomeKey } from './push'
+import { pushHomeKey } from 'attn-phone-core/push'
 import { Empty, PrimaryButton, QuietButton, dark, light, type H, type Palette } from './ui'
 import { webView, zoomPage } from './WebView'
 

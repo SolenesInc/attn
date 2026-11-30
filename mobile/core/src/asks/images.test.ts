@@ -5,7 +5,7 @@ import type { PhoneKeys } from '../phoneKeys'
 import { runLink, type Link } from '../link'
 import { FakeCloudRelay, socketsOf } from '../test/fakeCloudRelay'
 import * as nobleCrypto from '../test/nobleCrypto'
-import { ImageRefused, chunkWindow, fetchAskImage } from './images'
+import { ImageRefused, chunkWindow, fetchAskImageData } from './images'
 
 let cloudRelay: FakeCloudRelay
 let link: Link
@@ -54,7 +54,7 @@ describe('a phone reads an ask image from its home in chunks', () => {
   it('assembles the image while keeping at most the window of chunk requests unanswered', async () => {
     await connect()
     cloudRelay.holdImageReplies = true
-    const fetched = fetchAskImage(link, 'a-1', 'shots/board.png')
+    const fetched = fetchAskImageData(link, 'a-1', 'shots/board.png')
     await vi.advanceTimersByTimeAsync(1)
     expect(cloudRelay.heldImageRequests).toHaveLength(1)
 
@@ -67,20 +67,20 @@ describe('a phone reads an ask image from its home in chunks', () => {
 
     const image = await fetched
     expect(mostUnanswered).toBe(chunkWindow)
-    expect(image.type).toBe('image/png')
-    expect(new Uint8Array(await image.arrayBuffer())).toEqual(board)
+    expect(image.mimeType).toBe('image/png')
+    expect(Buffer.compare(image.bytes, board)).toBe(0)
   })
 
   it('fails with the reason the home gave when it cannot read the image', async () => {
     await connect()
-    const failed = fetchAskImage(link, 'a-1', 'gone.png')
+    const failed = fetchAskImageData(link, 'a-1', 'gone.png')
     await expect(failed).rejects.toThrow(new ImageRefused('no copy of gone.png'))
   })
 
   it('fails the load, as one to try again, when the connection drops mid-image', async () => {
     await connect()
     cloudRelay.holdImageReplies = true
-    const fetched = fetchAskImage(link, 'a-1', 'shots/board.png')
+    const fetched = fetchAskImageData(link, 'a-1', 'shots/board.png')
     const outcome = fetched.then(
       () => 'loaded',
       (error: Error) => error,
@@ -100,6 +100,6 @@ describe('a phone reads an ask image from its home in chunks', () => {
     cloudRelay.sockets[0]!.close()
     await vi.advanceTimersByTimeAsync(1)
 
-    await expect(fetchAskImage(link, 'a-1', 'shots/board.png')).rejects.toThrow('Mac is not connected')
+    await expect(fetchAskImageData(link, 'a-1', 'shots/board.png')).rejects.toThrow('Mac is not connected')
   })
 })

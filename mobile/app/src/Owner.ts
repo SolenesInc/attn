@@ -42,7 +42,7 @@ import {
   type OpenSession,
 } from './model'
 import { ImageRefusedError, Phone, type PushEvent } from './Phone'
-import { PushToken, pushHomeKey, type PushHome } from './push'
+import { PushToken, pushHomeKey, type PushHome } from 'attn-phone-core/push'
 
 export const replyFailure = (event: string) => `the home answered ${event}`
 

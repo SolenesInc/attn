@@ -3,6 +3,11 @@ import { hkdf } from '@noble/hashes/hkdf.js'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { toBase32 } from './bytes'
 
+export type PhoneKeySecrets = {
+  readonly signSecret: Uint8Array
+  readonly noiseSecret: Uint8Array
+}
+
 export type PhoneKeys = {
   readonly signSecret: Uint8Array
   readonly signPub: Uint8Array
@@ -10,6 +15,11 @@ export type PhoneKeys = {
   readonly id: string
   readonly name: string
 }
+
+export const randomPhoneKeySecrets = (): PhoneKeySecrets => ({
+  signSecret: ed25519.utils.randomSecretKey(),
+  noiseSecret: globalThis.crypto.getRandomValues(new Uint8Array(32)),
+})
 
 export const phoneKeysFromSecrets = (
   signSecret: Uint8Array,

@@ -5,7 +5,8 @@ import type { GardenSeed, SeedDetail } from 'attn-phone-core/garden/seed'
 import type { Pairing } from 'attn-phone-core/pairing'
 import type { CrewMemberBetweenSessions, QueueSession } from 'attn-phone-core/queue'
 import { Effect } from 'effect'
-import { notificationsOff, type PushToken } from './push'
+import type { PushToken } from 'attn-phone-core/push'
+import { notificationsOff } from './Phone'
 import {
   linux,
   minutesAgo,

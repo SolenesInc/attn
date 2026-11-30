@@ -33,7 +33,7 @@ import { AppRoute } from './routes'
 import { islandName } from './terminal/Island'
 import { deliverWebViewMessage } from './webViewMessages'
 import { ImageRefusedError, Phone, PhoneError, type HomeCommand, type PushEvent } from './Phone'
-import type { PushHome, PushTap, PushToken } from './push'
+import type { PushHome, PushTap, PushToken } from 'attn-phone-core/push'
 
 export const personal: Pairing = {
   id: 'mac/p-personal',

@@ -39,6 +39,7 @@
     "@types/mdast": "4.0.4",
     "@types/node": "26.6.6",
     "flow-remove-types": "2.343.0",
+    "happy-dom": "21.0.4",
     "oxlint": "1.90.0",
     "prettier": "3.9.10",
     "sucrase": "3.35.1",

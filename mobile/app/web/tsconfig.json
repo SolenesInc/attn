@@ -1,6 +1,7 @@
 {
   "extends": "../../core/tsconfig.json",
   "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "types": ["vite/client", "node"],
     "paths": {
       "effect": ["../node_modules/effect/dist/index"],

@@ -629,6 +629,7 @@ describe('agents waiting on their seeds', () => {
             wakes: 'closed_session',
             tenderSession: 'Docs writer',
             resumeBlocked: 'its harness is gone',
+            atRisk: 'the worktree is gone',
           }),
         ),
         waiting(
@@ -647,15 +648,81 @@ describe('agents waiting on their seeds', () => {
       (w) =>
         Effect.gen(function* () {
           yield* expectWaits(w, [
-            ['Publish the docsDocs writer · ', 'Resume blocked: its harness is gone'],
+            [
+              'Publish the docsDocs writer · ',
+              'Resume blocked: its harness is gone',
+              'Resume or hand over on your computer.',
+              'resume blocked',
+            ],
             ['Move the seeds-moved · ', 'Woke nobody'],
             ['Review the planPlanner · ', 'Woke Planner'],
           ])
-          assert.notMatch((yield* w.texts(testId('wait-entry'))).join('\n'), /ag-|New tender/)
+          assert.notMatch((yield* w.texts(testId('wait-entry'))).join('\n'), /ag-|New tender|Wake at risk/)
           yield* w.expect(role('button', 'Wake now')).toBeAbsent()
           yield* w.expect(role('button', 'Cancel')).toExist()
         }),
     ),
+  )
+
+  it.effect(
+    'opens an open or ended wait row into its seed screen with wait details and controls, then returns to the queue',
+    () => {
+      const endedSeed = waiting(
+        's-old',
+        'Review the plan',
+        'Planner',
+        openWait({
+          ended: {
+            at: minutesAgo(90),
+            cause: 'condition',
+            detail: 's-3jq0n8 harvested',
+            woke: 'Planner',
+          },
+        }),
+      )
+      const detailOf = (target: GardenSeed): SeedDetail => ({
+        seed: target,
+        body: 'Wait body.',
+        bodyTooLarge: null,
+        checks: [],
+        children: [],
+        log: [],
+        logTotal: 0,
+      })
+      return withWaits([land, endedSeed], (w) =>
+        Effect.gen(function* () {
+          yield* w.press(Locator.text('Land the release'))
+          yield* loadSeed(w, detailOf(land))
+          yield* w.expect(testId('seed-screen')).toExist()
+          yield* w.expect(role('button', '‹ Queue')).toExist()
+          yield* w.expect(testId('seed-wait')).toExist()
+          yield* w.expect(Locator.text('When #958 is green, land it.')).toExist()
+
+          yield* w.press(role('button', 'Wake now'))
+          assert.deepStrictEqual(endWaits(w), [wake])
+          yield* seedResult(w, 'seed_wait_end', 's-land')
+          const woken = {
+            ...land,
+            wait: openWait({
+              ended: { at: now, cause: 'wake_now', detail: null, woke: 'Release builder' },
+            }),
+          }
+          yield* w.home(personal).garden([woken, endedSeed])
+          yield* loadSeed(w, detailOf(woken))
+          yield* w.expect(Locator.text('Woken now')).toExist()
+          yield* w.expect(Locator.text('Woke Release builder')).toExist()
+
+          yield* w.press(role('button', '‹ Queue'))
+          assert.deepStrictEqual(yield* queueHeadings(w), ['ENDED TODAY · 2'])
+
+          yield* w.press(Locator.text('Review the plan'))
+          yield* loadSeed(w, detailOf(endedSeed))
+          yield* w.expect(testId('seed-screen')).toExist()
+          yield* w.expect(Locator.text('Condition met: s-3jq0n8 harvested')).toExist()
+          yield* w.expect(Locator.text('Woke Planner')).toExist()
+        }),
+      )
+    },
   )
 
   it.effect('drops ended waits once 24 hours have passed, and forgets a request when its wait ends', () => {

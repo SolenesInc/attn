@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest'
-import { CellFlags, type GhosttyCell } from '../ghostty'
+import { CellFlags, type GhosttyCell } from 'attn-phone-core/terminal/ghostty/index'
 import { TERMINAL_FLOATS_PER_QUAD } from './terminalVertexBuffer'
 import {
   INITIAL_ATLAS_SIZE,

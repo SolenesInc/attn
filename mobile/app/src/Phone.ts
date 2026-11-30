@@ -1,5 +1,4 @@
 import * as Native from '@effect/ui-native/Native'
-import { ed25519 } from '@noble/curves/ed25519.js'
 import { ImageRefused, fetchAskImageData } from 'attn-phone-core/asks/images'
 import { fromBase64Url, toBase64, toBase64Url } from 'attn-phone-core/bytes'
 import {
@@ -13,17 +12,21 @@ import {
   type TerminalSink,
 } from 'attn-phone-core/link'
 import { Pairing, pairingFromCode, readPairingCode, type LinkTarget } from 'attn-phone-core/pairing'
-import { phoneKeysFromSecrets, type PhoneKeys } from 'attn-phone-core/phoneKeys'
+import { phoneKeysFromSecrets, randomPhoneKeySecrets, type PhoneKeys } from 'attn-phone-core/phoneKeys'
 import { Clock, Context, Data, Effect, Layer, Queue, Schema, Stream } from 'effect'
 import * as native from './native'
 import {
-  notificationsOff,
   pushTokenBody,
-  pushTokenMessage,
+  signPushToken,
   type PushHome,
   type PushTap,
   type PushToken,
-} from './push'
+} from 'attn-phone-core/push'
+
+export const notificationsOff = (os: string) =>
+  `Notifications are off for attn, so waiting agents cannot reach you. Turn them on in ${
+    os === 'ios' ? 'Settings → Notifications → attn' : 'Settings → Apps → attn → Notifications'
+  }.`
 
 export class PhoneError extends Data.TaggedError('PhoneError')<{ readonly message: string }> {}
 
@@ -109,8 +112,7 @@ export class Phone extends Context.Service<
           const { sign, noise } = JSON.parse(stored) as { sign: string; noise: string }
           return phoneKeysFromSecrets(fromBase64Url(sign), fromBase64Url(noise), deviceName)
         }
-        const signSecret = ed25519.utils.randomSecretKey()
-        const noiseSecret = globalThis.crypto.getRandomValues(new Uint8Array(32))
+        const { signSecret, noiseSecret } = randomPhoneKeySecrets()
         await keychain.set(
           keysKey,
           JSON.stringify({ sign: toBase64Url(signSecret), noise: toBase64Url(noiseSecret) }),
@@ -296,9 +298,7 @@ export class Phone extends Context.Service<
             try: async () => {
               const keys = await phoneKeys()
               const phonePub = toBase64Url(keys.signPub)
-              const sig = toBase64Url(
-                ed25519.sign(pushTokenMessage(home.homeId, phonePub, token), keys.signSecret),
-              )
+              const sig = toBase64Url(signPushToken(keys, home.homeId, token))
               const response = await fetch(`${home.cloud}/v1/homes/${home.homeId}/push-token`, {
                 method: 'POST',
                 headers: { 'content-type': 'application/json' },

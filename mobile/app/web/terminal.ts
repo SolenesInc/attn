@@ -1,5 +1,5 @@
 import type { OpenTerminalOn, TerminalSink } from 'attn-phone-core/link'
-import { activeTerminal, mountTerminal } from 'attn-phone-core/terminal/terminal'
+import { activeTerminal, mountTerminal } from './terminal/terminal'
 import { base64ToBytes, type FromPage, type ToPage } from '../src/terminal/bridge'
 
 declare global {

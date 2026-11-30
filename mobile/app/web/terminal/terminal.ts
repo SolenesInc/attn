@@ -1,7 +1,7 @@
-import type { TerminalKey } from './keys'
+import { keyBytes, type TerminalKey } from 'attn-phone-core/terminal/keys'
 import { WebGlTerminalRenderer } from './render/GhosttyWebGlRenderer'
-import { enableGraphemeClustering } from './render/terminalGraphemeMode'
-import type { GhosttyTerminal } from './ghostty'
+import { enableGraphemeClustering } from 'attn-phone-core/terminal/render/terminalGraphemeMode'
+import type { GhosttyTerminal } from 'attn-phone-core/terminal/ghostty/index'
 import { loadGhostty } from './ghostty/wasm'
 import {
   FONT_FAMILY,
@@ -9,8 +9,13 @@ import {
   getTerminalAnsiPalette,
   getTerminalTheme,
 } from './render/terminalSizing'
-import { applicationWheelInput, scrolledViewportCells } from './render/ghosttyScroll'
-import { terminalCreditBytes, type OpenTerminal, type OpenTerminalOn, type TerminalRequest } from '../link'
+import { applicationWheelInput, scrolledViewportCells } from 'attn-phone-core/terminal/render/ghosttyScroll'
+import {
+  terminalCreditBytes,
+  type OpenTerminal,
+  type OpenTerminalOn,
+  type TerminalRequest,
+} from 'attn-phone-core/link'
 import {
   afterOutput,
   atBottom,
@@ -20,7 +25,7 @@ import {
   settle,
   type ScrollFrame,
   type ScrollPosition,
-} from './scroll'
+} from 'attn-phone-core/terminal/scroll'
 
 export type MountedTerminal = { readonly sendKey: (key: TerminalKey) => boolean }
 
@@ -28,17 +33,6 @@ export let activeTerminal: MountedTerminal | null = null
 
 const fontSize = 13
 const returnCreditAt = terminalCreditBytes / 4
-
-const keyBytes: Record<Exclude<TerminalKey, 'Up' | 'Down'>, string> = {
-  Esc: '\x1b',
-  Enter: '\r',
-  '1': '1',
-  '2': '2',
-  '3': '3',
-  Tab: '\t',
-  CtrlC: '\x03',
-  ShiftTab: '\x1b[Z',
-}
 
 const colorNumber = (value: string) => Number.parseInt(value.slice(1), 16)
 

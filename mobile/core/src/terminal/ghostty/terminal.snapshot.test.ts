@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { CellFlags, Ghostty } from './index'
+import { CellFlags, loadGhosttyFromBytes, type Ghostty } from './index'
 
 const wasmPath = fileURLToPath(new URL('../../../vendor/ghostty-vt/ghostty-vt.wasm', import.meta.url))
 const fixturePath = fileURLToPath(new URL('./testdata/native-snapshot.bin', import.meta.url))
@@ -12,17 +12,7 @@ let ghostty: Ghostty
 let snapshot: Uint8Array
 
 beforeAll(async () => {
-  const mod = await WebAssembly.compile(readFileSync(wasmPath))
-  let instance: WebAssembly.Instance
-  instance = await WebAssembly.instantiate(mod, {
-    env: {
-      log: (ptr: number, len: number) => {
-        const memory = (instance.exports.memory as WebAssembly.Memory).buffer
-        console.log('[ghostty-vt]', new TextDecoder().decode(new Uint8Array(memory, ptr, len)))
-      },
-    },
-  })
-  ghostty = new Ghostty(instance)
+  ghostty = await loadGhosttyFromBytes(readFileSync(wasmPath))
   snapshot = new Uint8Array(readFileSync(fixturePath))
 })
 

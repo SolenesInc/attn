@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs'
-import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
+import { hexToBytes } from '@noble/hashes/utils.js'
 import { afterEach, assert, describe, it, vi } from '@effect/vitest'
 import { toBase64Url } from 'attn-phone-core/bytes'
+import type { PushToken } from 'attn-phone-core/push'
 import { Effect } from 'effect'
 import { Phone } from './Phone'
-import { pushTokenMessage, type PushToken } from './push'
 
 type Signed = { message: string; signature: string }
 type Vectors = {
@@ -51,13 +51,6 @@ describe('the phone registers its push token as the Cloud Relay contract specifi
   })
 
   describe.each(services)('$service', ({ token, signed, body }) => {
-    it('signs the bytes the contract specifies', () => {
-      assert.strictEqual(
-        bytesToHex(pushTokenMessage(vectors.home_id, vectors.sign_pub, token)),
-        signed.message,
-      )
-    })
-
     it.effect('posts the signed body to the push-token route', () =>
       Effect.gen(function* () {
         const deviceKeys = JSON.stringify({

@@ -6,7 +6,7 @@ import { Pairing } from 'attn-phone-core/pairing'
 import { CrewMemberBetweenSessions, Home, QueueSession } from 'attn-phone-core/queue'
 import { terminalKeys } from 'attn-phone-core/terminal/keys'
 import { Schema } from 'effect'
-import { PushToken } from './push'
+import { PushToken } from 'attn-phone-core/push'
 
 const PairingFlow = Schema.Literals(['idle', 'scanning', 'pairing', 'failed'])
 
