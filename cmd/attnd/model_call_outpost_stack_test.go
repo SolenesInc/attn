@@ -3,6 +3,7 @@ package main_test
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/victorarias/attn/internal/bridge"
@@ -17,7 +18,18 @@ func TestAnOutpostsSessionTitleCallIsInTheHomesModelCallLogOnceThoughItsReportAr
 	home := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	outpost.Vars = append(outpost.Vars, "ATTN_HEADLESS_TASKS=on")
-	outpost.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) { task.Answer("Refund flow") })
+	titleHeld := make(chan struct{})
+	outpost.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
+		if strings.Contains(task.Prompt, "Classify how this assistant message ends") {
+			select {
+			case <-titleHeld:
+			case <-t.Context().Done():
+			}
+			task.Answer(`{"verdict":"DONE"}`)
+			return
+		}
+		task.Answer("Refund flow")
+	})
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	kept := home.PauseEvery(pausepoint.ModelCallReportKept)
 	home.Start()
@@ -34,6 +46,7 @@ func TestAnOutpostsSessionTitleCallIsInTheHomesModelCallLogOnceThoughItsReportAr
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.Label == "Refund flow" })
 
 	kept.Await()
+	close(titleHeld)
 	pair.Disconnect()
 	outpostReachSince(app, 0, "outpost", protocol.OutpostReachUnreachable)
 	mark := len(app.Log())
