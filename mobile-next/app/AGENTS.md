@@ -16,11 +16,7 @@ app Firebase knows.
   service, iOS in a NotificationService extension that
   `plugins/withNotificationService.cjs` adds at prebuild. Both read the phone's
   Noise secret from `attn-keychain`'s `device-keys` entry, which `src/Phone.ts`
-  writes. On iOS that entry lives in the app's default Keychain group,
-  `$(AppIdentifierPrefix)<bundle id>`, which the extension also claims. The
-  Capacitor app in `mobile/` and every earlier build keep it there too, so
-  moving it to another group loses the phone's identity and pairings on
-  upgrade.
+  writes; on iOS the extension claims the app's Keychain group to read it.
 - Only `codes.attn.mobile` has push provisioning, so the plugin asks for
   `aps-environment` only for that bundle. A `codes.attn.next` build gets no
   push token, and Queue says notifications could not be set up.
@@ -61,8 +57,13 @@ app Firebase knows.
 - Android's code scanner (`play-services-code-scanner` 16.1.0) reports system
   back as an `INTERNAL` failure, and only its own close button as a cancel, so
   `attn-scanner` takes `INTERNAL` as a cancel.
-- The Keychain service on iOS is `codes.attn.mobile`, the same as `mobile/`,
-  so the cutover keeps the phone's keys and pairings.
+- On iOS, `attn-keychain` keeps `device-keys` and `pairings` under the service
+  `codes.attn.mobile` in the app's default Keychain group,
+  `$(AppIdentifierPrefix)<bundle id>`, where `mobile/` keeps `device-keys` too.
+  Moving them to another group loses the phone's identity and pairings on
+  upgrade. `mobile/` keeps its pairings in Capacitor Preferences, so the
+  cutover keeps the phone's identity but not its pairings unless it migrates
+  them.
 - The session's terminal is core's terminal running in a WebView
   (`src/terminal/`). `web/terminal-page.ts` builds `web/terminal.ts`, with the
   ghostty-vt wasm inlined, into one HTML string in the gitignored

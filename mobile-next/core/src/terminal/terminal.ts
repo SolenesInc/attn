@@ -246,7 +246,7 @@ export const mountTerminal = (
   viewport.addEventListener('pointerup', up)
   viewport.addEventListener('pointercancel', up)
   viewport.addEventListener('click', onTap)
-  viewport.addEventListener('dblclick', backToBottom)
+  document.addEventListener('dblclick', backToBottom)
 
   const handle: MountedTerminal = {
     sendKey: (key) => {
@@ -274,6 +274,7 @@ export const mountTerminal = (
     if (activeTerminal === handle) activeTerminal = null
     if (rafId !== null) cancelAnimationFrame(rafId)
     observer.disconnect()
+    document.removeEventListener('dblclick', backToBottom)
     open?.close()
     renderer?.dispose()
     terminal?.free()

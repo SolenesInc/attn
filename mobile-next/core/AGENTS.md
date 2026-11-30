@@ -11,6 +11,9 @@ will run the same copy.
 - `mobile/` links this package, and its Vite config dedupes `effect` and
   `@noble/*` so its bundle holds one copy of each (a second `effect` added
   110 kB). Keep those versions the same in both `package.json` files.
+- WebKit on iOS turns a double tap into `dblclick` only when the document has
+  a `dblclick` listener, so the terminal listens for it on its document; a
+  listener on the terminal's element alone never fires.
 - `make generate-types` writes `src/homeGateway/generated.ts` and
   `version.ts`.
 - `make check-mobile` installs and checks this package, then `mobile/`.

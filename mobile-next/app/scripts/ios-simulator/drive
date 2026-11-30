@@ -8,7 +8,7 @@ usage: scripts/ios-simulator/drive [--home SSH_HOST --profile PROFILE_ID] [--ses
 Builds mobile-next/app's iOS release build with a UI test bundle, runs it in an
 iOS Simulator without opening a window, and saves a screenshot after each step.
 
-Steps, always run in this order (default: pair relaunch push asks garden terminal forget):
+Steps, always run in this order (default: pair relaunch push asks garden terminal type forget):
   pair      pastes a pairing code into Pairings and waits for the live queue;
             it refuses a Simulator that is already paired
   relaunch  restarts the app and waits for the queue and an online pairing
@@ -19,6 +19,12 @@ Steps, always run in this order (default: pair relaunch push asks garden termina
   terminal  opens the terminal of the queue's session whose title has TITLE
             (--session), which makes the phone that terminal's size owner,
             so name a session of your own; skipped without --session
+  type      sends a marker from that session's composer and waits until the
+            home says it delivered it, then drags into scrollback and
+            double-taps back to the bottom; the double tap must move the
+            screen. The marker reaches the agent as a prompt, so run it on
+            your own session from the background while you are idle; skipped
+            without --session
   forget    taps Forget until no pairing is left, which revokes this phone on
             each home
 
@@ -46,11 +52,11 @@ while [ $# -gt 0 ]; do
     --udid) udid=$2; shift 2 ;;
     --out) out=$2; shift 2 ;;
     -h | --help) usage; exit 0 ;;
-    pair | relaunch | push | asks | garden | terminal | forget) steps+=("$1"); shift ;;
+    pair | relaunch | push | asks | garden | terminal | type | forget) steps+=("$1"); shift ;;
     *) usage >&2; exit 64 ;;
   esac
 done
-[ ${#steps[@]} -gt 0 ] || steps=(pair relaunch push asks garden terminal forget)
+[ ${#steps[@]} -gt 0 ] || steps=(pair relaunch push asks garden terminal type forget)
 [ -d "$ios/attn.xcworkspace" ] || { echo "no $ios/attn.xcworkspace: run pnpm run prebuild first" >&2; exit 1; }
 out=${out:-$(mktemp -d "${TMPDIR:-/tmp}/attn-ios-proof.XXXX")}
 mkdir -p "$out"
@@ -97,7 +103,7 @@ if [[ " ${steps[*]} " == *' pair '* && -z "$code" ]]; then
 fi
 
 run_test() {
-  TEST_RUNNER_ATTN_PAIR_CODE=$code TEST_RUNNER_ATTN_PROOF_DIR=$out TEST_RUNNER_ATTN_PROOF_SESSION=$session \
+  TEST_RUNNER_ATTN_PAIR_CODE=$code TEST_RUNNER_ATTN_PROOF_DIR=$out TEST_RUNNER_ATTN_PROOF_SESSION=$session TEST_RUNNER_ATTN_PROOF_MARKER=$marker \
     xcodebuild test-without-building "${build[@]}" -only-testing:"attnProof/PhoneProof/$1" \
     -resultBundlePath "$out/$1-$(date +%s).xcresult" >"$out/$1.log" 2>&1 || status=$?
   grep -E 'error:|Test Case .*(passed|failed|skipped)' "$out/$1.log" || true
@@ -108,8 +114,9 @@ push_tap() {
   xcrun simctl push "$udid" "$(node -p "require('$app_dir/app.json').expo.ios.bundleIdentifier")" "$out/tap.apns" >/dev/null
 }
 
+marker=phone-proof-$(date +%s)
 status=0
-for step in pair relaunch push asks garden terminal forget; do
+for step in pair relaunch push asks garden terminal type forget; do
   [[ " ${steps[*]} " == *" $step "* ]] || continue
   case $step in
     pair) run_test test1Pair ;;
@@ -125,7 +132,13 @@ for step in pair relaunch push asks garden terminal forget; do
       if [ -z "$session" ]; then echo "terminal: skipped, no --session"; continue; fi
       run_test test7Terminal
       ;;
-    forget) run_test test8Forget ;;
+    type)
+      if [ -z "$session" ]; then echo "type: skipped, no --session"; continue; fi
+      run_test test8Type
+      [ $status -ne 0 ] || ! cmp -s "$out/type-scrolled.png" "$out/type-bottom.png" ||
+        { echo "type: the double tap left the terminal scrolled back" >&2; status=1; }
+      ;;
+    forget) run_test test9Forget ;;
   esac
   [ $status -eq 0 ] || break
 done

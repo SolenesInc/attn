@@ -112,20 +112,63 @@ final class PhoneProof: XCTestCase {
     shot("seed")
   }
 
-  func test7Terminal() throws {
-    let title = try XCTUnwrap(env["ATTN_PROOF_SESSION"], "no session to open")
-    app.launch()
-    expectLiveQueue("terminal-queue")
-    let entry = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
-    XCTAssertTrue(entry.waitForExistence(timeout: 30), "the queue has no session \(title)")
-    for _ in 0..<20 where !entry.isHittable { app.swipeUp() }
-    entry.tap()
-    XCTAssertTrue(element("identifier == 'terminal'").waitForExistence(timeout: 30), "the session showed no terminal")
-    _ = XCTWaiter.wait(for: [XCTestExpectation(description: "the terminal paints, which no element reports")], timeout: 10)
-    shot("terminal")
+  func shotAfterPaint(_ name: String) {
+    _ = XCTWaiter.wait(for: [XCTestExpectation(description: "the terminal paints, which no element reports")], timeout: 5)
+    shot(name)
   }
 
-  func test8Forget() {
+  func sessionEntry(_ title: String) -> XCUIElement? {
+    let waits = element("label BEGINSWITH[c] 'Waiting ·' OR label BEGINSWITH[c] 'Ended today ·'")
+    let waitsTop = waits.exists ? waits.frame.minY : .infinity
+    let rows = app.buttons.matching(identifier: "queue-entry").containing(NSPredicate(format: "label CONTAINS %@", title))
+    return rows.allElementsBoundByIndex.first { $0.frame.minY < waitsTop }
+  }
+
+  func openSession(_ queueShot: String) throws -> XCUIElement {
+    let title = try XCTUnwrap(env["ATTN_PROOF_SESSION"], "no session to open")
+    app.launch()
+    expectLiveQueue(queueShot)
+    let entry = try XCTUnwrap(sessionEntry(title), "the queue has no session \(title)")
+    let visible = app.windows.firstMatch.frame.insetBy(dx: 0, dy: 120)
+    let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
+    let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+    for _ in 0..<20 where !visible.contains(entry.frame) {
+      from.press(forDuration: 0.1, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.3)
+    }
+    entry.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+    let terminal = element("identifier == 'terminal'")
+    if !terminal.waitForExistence(timeout: 30) { print(app.debugDescription) }
+    XCTAssertTrue(terminal.exists, "the session showed no terminal")
+    return terminal
+  }
+
+  func test7Terminal() throws {
+    _ = try openSession("terminal-queue")
+    shotAfterPaint("terminal")
+  }
+
+  func test8Type() throws {
+    let marker = try XCTUnwrap(env["ATTN_PROOF_MARKER"], "no marker to type")
+    let terminal = try openSession("type-queue")
+    let composer = app.textViews.matching(NSPredicate(format: "label BEGINSWITH 'Reply to the agent'")).firstMatch
+    if !composer.waitForExistence(timeout: 30) { print(app.debugDescription) }
+    XCTAssertTrue(composer.exists, "the session has no composer")
+    composer.tap()
+    composer.typeText("attn iOS proof \(marker): typed on the phone, no reply needed")
+    button("Send").tap()
+    let delivered = XCTNSPredicateExpectation(
+      predicate: NSPredicate { _, _ in !((composer.value as? String) ?? "").contains(marker) }, object: nil)
+    XCTAssertEqual(XCTWaiter().wait(for: [delivered], timeout: 300), .completed, "the home never delivered the marker")
+    if button("Hide").exists { button("Hide").tap() }
+    shotAfterPaint("type-delivered")
+    terminal.swipeDown()
+    terminal.swipeDown()
+    shotAfterPaint("type-scrolled")
+    terminal.doubleTap()
+    shotAfterPaint("type-bottom")
+  }
+
+  func test9Forget() {
     app.launch()
     tab("Pairings")
     XCTAssertTrue(element("identifier == 'pairing-row'").waitForExistence(timeout: 30), "no pairing")
