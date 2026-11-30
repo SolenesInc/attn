@@ -141,7 +141,7 @@ session                 attn's record of one conversation in one profile; like
 chat                    a session that a chat tile draws as a timeline, in
                         place of a terminal; it runs over the Sigma link
 timeline                the rows that a chat draws for 1 conversation; the
-│                       Sigma server makes it and the daemon carries it; like
+│                       Sigma server makes it and a courier carries it; like
 │                       a rendered transcript
 └─ row (0..n)           one item the user sees in a chat: a message, a tool
    │                    call or a notice
@@ -369,6 +369,11 @@ home                    the main daemon, which holds the user's state; like a
 │                      backend API
 └─ cloud link (at most 1)
                        the home's connection to its Cloud Relay
+courier                 carries 1 thing that changes, from the daemon on the
+│                       machine that has it, to 1 window or phone; it numbers
+│                       what it sends, sets the pace and resumes after a
+│                       drop; like a tracked delivery
+└─ load (1)             what it carries; today, only a chat's timeline
 machine path            `<machine>:<path>`, a path on one machine; like scp's
                         host:path
 
