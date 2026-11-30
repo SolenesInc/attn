@@ -1,0 +1,3 @@
+drive-attn's real-harness recipes (agent tools, inbox steer/interrupt, model calls) now run Claude Code and Codex through wrapper executables that export a signed-in scratch home under `$ATTN_TOOL_HOME`. The daemon's birth environment drops a `CLAUDE_CONFIG_DIR` or `CODEX_HOME` in the env file, so those agents had been running on the caller's own sign-in.
+
+A server-backed harness with no home variable (Sigma, plugin servers) now defaults to `toolhome.Dir()`, the same base as every other harness home. Production is unchanged (`$HOME`), but drive-attn instances and test worlds no longer start Sigma's server in the real `~/.sigma`.
