@@ -91,6 +91,11 @@ binding says. attn's courier carries the watch (`internal/courier`,
   6 s through a three-call run sent one 903-byte change after the ack. A tool
   call printing 3,000 lines changes the timeline by 5 to 15 KB at once. An idle
   conversation sends nothing after its timeline.
+- **Window:** a watch without `window` holds the newest entries, at least 50
+  (`min`) and at most 100 (twice `min`). Past 100, the oldest leave in one
+  change that splices rows off the front and sets `before`. A fresh watch after
+  the owner restarts starts at `min` again, so its `before` can be later than
+  the last one held.
 - **Rows:** `timeline/rows` reads a work row only with that row's `from` and
   `to`; with `work` alone it answers the conversation's last page.
 - **Before the conversation exists:** `timeline/watch` fails with

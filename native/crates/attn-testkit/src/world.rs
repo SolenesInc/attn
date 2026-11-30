@@ -1309,6 +1309,11 @@ impl World {
         std::mem::take(&mut *self.frames.lock().unwrap())
     }
 
+    /// The chat of `session` as the app's store holds it, where the chat tile reads it.
+    pub fn chat(&self, session: &str) -> Option<Arc<attn_client::Chat>> {
+        self.store.facts().chats.get(session).cloned()
+    }
+
     pub fn link(&self) -> &Link {
         self.link
             .as_ref()

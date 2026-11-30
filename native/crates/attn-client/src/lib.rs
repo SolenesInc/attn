@@ -1,4 +1,6 @@
+pub mod chat;
 mod clock;
+mod courier;
 mod frame;
 pub mod layout;
 mod link;
@@ -10,6 +12,7 @@ pub mod setting;
 mod store;
 mod wall;
 
+pub use chat::{Chat, Live, Row, RowKind};
 pub use clock::{Clock, ManualClock};
 pub use frame::{Frame, KittyFormat};
 pub use link::{

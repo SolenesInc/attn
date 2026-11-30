@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, Weak};
 
+use crate::chat::Chat;
 use crate::layout::{Leaf, Node};
 use attn_protocol::{
     Ask, AuthorState, CrewMember, DaemonWarning, DesktopTileContentMessage, GardenBed,
@@ -146,6 +147,8 @@ pub struct Facts {
     /// The installed plugins and the plugin folders that failed to load, as the daemon last
     /// listed them; empty until the first list.
     pub plugins: Arc<Plugins>,
+    /// The chats this app has shown since it started, by session, as their couriers left them.
+    pub chats: Arc<BTreeMap<String, Arc<Chat>>>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -523,7 +526,8 @@ impl Slices {
     pub const AUTOMATIONS: Slices = Slices(1 << 28);
     pub const MACHINE: Slices = Slices(1 << 29);
     pub const HOME_PATHS: Slices = Slices(1 << 30);
-    pub const ALL: Slices = Slices((1 << 31) - 1);
+    pub const CHATS: Slices = Slices(1 << 31);
+    pub const ALL: Slices = Slices(u32::MAX);
 
     pub const fn union(self, other: Slices) -> Slices {
         Slices(self.0 | other.0)
@@ -1239,6 +1243,26 @@ impl Store {
             facts.profiles = Arc::new(Profiles { all, selected });
             Slices::PROFILES
         });
+    }
+
+    /// Changes the chats as `f` does, and returns what `f` returns. `f` says whether it changed
+    /// them.
+    pub(crate) fn change_chats<R>(
+        &self,
+        f: impl FnOnce(&mut BTreeMap<String, Arc<Chat>>) -> (bool, R),
+    ) -> R {
+        let mut out = None;
+        self.change(|facts| {
+            let mut chats = (*facts.chats).clone();
+            let (changed, r) = f(&mut chats);
+            out = Some(r);
+            if !changed {
+                return Slices::NONE;
+            }
+            facts.chats = Arc::new(chats);
+            Slices::CHATS
+        });
+        out.expect("change runs its closure")
     }
 
     fn change(&self, f: impl FnOnce(&mut Facts) -> Slices) {

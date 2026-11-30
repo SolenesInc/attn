@@ -5,20 +5,21 @@ use std::time::Duration;
 
 use attn_protocol::{
     AppPerformanceResultMessage, AsksUpdatedMessage, AttachResultMessage, AuthorsUpdatedMessage,
-    ClientHelloMessage, CommandErrorMessage, CrewUpdatedMessage, FsChangedMessage,
-    GardenBedsUpdatedMessage, GardenSeedsChangedMessage, GardenSeedsUpdatedMessage,
-    GetScreenSnapshotResultMessage, GitHubHostsUpdatedMessage, GitOperationStartedMessage,
-    HarnessCatalogMessage, HomePathsResult, HomePathsResultMessage, HomeUnreachableMessage,
-    InitialStateMessage, InstallCodexUpdateResultMessage, KittyImageResultMessage,
-    KittyPlacementsMessage, NotificationListResultMessage, NotificationsUpdatedMessage,
-    OutpostsUpdatedMessage, PROTOCOL_VERSION, PRsUpdatedMessage, PluginsUpdatedMessage,
-    ProfileArrangementChangedMessage, ProfilesChangedMessage, PtyDesyncMessage, PtyResizedMessage,
-    QuickCaptureReadMessage, QuickCaptureUnreadMessage, RateLimitedMessage, ReposUpdatedMessage,
-    RuntimeRespawnedMessage, SessionClosedMessage, SessionExitedMessage,
-    SessionMessagesChangedMessage, SessionRegisteredMessage, SessionUnregisteredMessage,
-    SessionsUpdatedMessage, SettingsUpdatedMessage, SharedCodexChangedMessage,
-    TerminalBindingsUpdatedMessage, UpdateChangedMessage, VentsUpdatedMessage,
-    WorktreeStateChangedEvent, WorktreeSweptEvent, go_values,
+    ChatRowsResultMessage, ClientHelloMessage, CommandErrorMessage, CourierEndedEvent,
+    CourierEvent, CrewUpdatedMessage, FsChangedMessage, GardenBedsUpdatedMessage,
+    GardenSeedsChangedMessage, GardenSeedsUpdatedMessage, GetScreenSnapshotResultMessage,
+    GitHubHostsUpdatedMessage, GitOperationStartedMessage, HarnessCatalogMessage, HomePathsResult,
+    HomePathsResultMessage, HomeUnreachableMessage, InitialStateMessage,
+    InstallCodexUpdateResultMessage, KittyImageResultMessage, KittyPlacementsMessage,
+    NotificationListResultMessage, NotificationsUpdatedMessage, OutpostsUpdatedMessage,
+    PROTOCOL_VERSION, PRsUpdatedMessage, PluginsUpdatedMessage, ProfileArrangementChangedMessage,
+    ProfilesChangedMessage, PtyDesyncMessage, PtyResizedMessage, QuickCaptureReadMessage,
+    QuickCaptureUnreadMessage, RateLimitedMessage, ReposUpdatedMessage, RuntimeRespawnedMessage,
+    SessionClosedMessage, SessionExitedMessage, SessionMessagesChangedMessage,
+    SessionRegisteredMessage, SessionUnregisteredMessage, SessionsUpdatedMessage,
+    SettingsUpdatedMessage, SharedCodexChangedMessage, TerminalBindingsUpdatedMessage,
+    UpdateChangedMessage, VentsUpdatedMessage, WorktreeStateChangedEvent, WorktreeSweptEvent,
+    go_values,
 };
 use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
@@ -27,6 +28,7 @@ use tokio::net::TcpStream;
 use tokio::sync::{mpsc, watch};
 use tokio_tungstenite::tungstenite::Message;
 
+use crate::chat::{self, Chat};
 use crate::frame::Frame;
 use crate::liveness::{Check, Heard, Liveness};
 use crate::presence::Presence;
@@ -214,12 +216,22 @@ struct Shared {
     pulse: Pulse,
     clock: Clock,
     wall: WallClock,
+    store: Store,
+    client_id: String,
 }
 
 impl Shared {
     fn count(&self, f: impl FnOnce(&mut Traffic)) {
         f(&mut self.state.lock().unwrap().traffic);
         self.pulse.beat();
+    }
+
+    /// Sends what chats said to send. One lost with a closing connection is sent again on the
+    /// next, as the chat watches again from what it holds.
+    fn send_chats(&self, commands: Vec<chat::Command>) {
+        for command in commands {
+            let _ = self.send(serde_json::to_string(&command).expect("a chat command serializes"));
+        }
     }
 
     fn send(&self, text: String) -> Result<(), NotConnected> {
@@ -287,6 +299,34 @@ impl Commands {
         shared.send(serde_json::to_string(command).expect("a protocol command serializes"))
     }
 
+    /// Shows the chat of `session`: what the app holds of it at once, then what its courier
+    /// carries, and its older rows read in the background until the app holds it whole.
+    pub fn open_chat(&self, session: &str) {
+        let Some(shared) = &self.0 else { return };
+        let courier = format!("{}/{session}", shared.client_id);
+        let commands = shared.store.change_chats(|chats| {
+            let chat = chats
+                .entry(session.to_owned())
+                .or_insert_with(|| Arc::new(Chat::new(session.to_owned(), courier)));
+            let commands = Arc::make_mut(chat).open();
+            (!commands.is_empty(), commands)
+        });
+        shared.send_chats(commands);
+    }
+
+    /// Stops carrying the chat of `session`; the app keeps what it holds of it.
+    pub fn close_chat(&self, session: &str) {
+        let Some(shared) = &self.0 else { return };
+        let commands = shared.store.change_chats(|chats| {
+            let Some(chat) = chats.get_mut(session) else {
+                return (false, Vec::new());
+            };
+            let commands = Arc::make_mut(chat).close();
+            (!commands.is_empty(), commands)
+        });
+        shared.send_chats(commands);
+    }
+
     /// Tells the daemon what the person sees of the app, now if it changed or this connection
     /// has had no report yet, and on every heartbeat after.
     pub fn see(&self, sight: Sight) {
@@ -336,6 +376,8 @@ impl Link {
             pulse: config.pulse.clone(),
             clock: config.clock.clone(),
             wall: config.wall.clone(),
+            store: store.clone(),
+            client_id: config.client_id.clone(),
         });
         let (stop, stopped) = watch::channel(false);
         let task = Task {
@@ -761,6 +803,21 @@ impl Task {
             return None;
         }
         let request_id = header.answers().filter(|id| !id.is_empty());
+        if header.event == "chat_rows_result"
+            && let Some(request) = request_id
+                .as_deref()
+                .filter(|id| id.starts_with(chat::READ_PREFIX))
+        {
+            let result: ChatRowsResultMessage = parse(&header.event, text)?;
+            let commands = self.store.change_chats(|chats| {
+                let Some(chat) = chats.values_mut().find(|chat| chat.asked(request)) else {
+                    return (false, Vec::new());
+                };
+                (true, Arc::make_mut(chat).read(request, result))
+            });
+            self.shared.send_chats(commands);
+            return None;
+        }
         if (request_id.is_some() || header.event == "command_error")
             && let Ok(body) = serde_json::from_str(text)
         {
@@ -788,9 +845,50 @@ impl Task {
                         return None;
                     }
                 };
-                *greeted = true;
+                let reconnected = !std::mem::replace(greeted, true);
                 self.follow_analytics(state.settings.as_ref());
                 self.store.apply_initial_state(state);
+                if reconnected {
+                    let commands = self.store.change_chats(|chats| {
+                        let commands: Vec<_> = chats
+                            .values_mut()
+                            .flat_map(|chat| Arc::make_mut(chat).reconnected())
+                            .collect();
+                        (!commands.is_empty(), commands)
+                    });
+                    self.shared.send_chats(commands);
+                }
+                None
+            }
+            "courier" => {
+                let message: CourierEvent = parse(&header.event, text)?;
+                let commands = self.store.change_chats(|chats| {
+                    let Some(chat) = chats
+                        .values_mut()
+                        .find(|chat| chat.courier_id() == message.courier)
+                    else {
+                        return (false, Vec::new());
+                    };
+                    let fresh = message.fresh.unwrap_or(false);
+                    (
+                        true,
+                        Arc::make_mut(chat).deliver(message.n, fresh, message.load),
+                    )
+                });
+                self.shared.send_chats(commands);
+                None
+            }
+            "courier_ended" => {
+                let message: CourierEndedEvent = parse(&header.event, text)?;
+                self.store.change_chats(|chats| {
+                    let Some(chat) = chats
+                        .values_mut()
+                        .find(|chat| chat.courier_id() == message.courier)
+                    else {
+                        return (false, ());
+                    };
+                    (true, Arc::make_mut(chat).ended(message.reason))
+                });
                 None
             }
             "terminal_bindings_updated" => {

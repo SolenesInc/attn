@@ -158,6 +158,7 @@ mod wire {
     mod automations;
     mod browser;
     mod callouts;
+    mod chat;
     mod chief;
     mod colors;
     mod connection;

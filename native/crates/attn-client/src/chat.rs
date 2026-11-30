@@ -1,0 +1,776 @@
+use std::sync::Arc;
+
+use attn_protocol::{
+    ChatRowsMessage, ChatRowsResultMessage, ChatWatchMessage, CourierAckMessage,
+    CourierCloseMessage,
+};
+use serde::Serialize;
+use serde_json::Value;
+
+use crate::courier::{Arrival, Courier};
+
+/// The rows the first read of older rows asks for: Sigma's own page (`timeline/rows`'s default
+/// limit), past the 23 rows a chat's window shows (scroll spike, seed s-84dp0k). Each read after
+/// asks for twice the one before, so the 2,386 rows of a 301-run history are whole in 6 reads.
+const FIRST_READ: i64 = 40;
+
+/// What the request id of a read of older rows starts with.
+pub(crate) const READ_PREFIX: &str = "chat_rows:";
+
+/// A row's kind, as Sigma's timeline tags it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RowKind {
+    User,
+    Inbound,
+    Assistant,
+    Reasoning,
+    Call,
+    Work,
+    Notice,
+    End,
+}
+
+impl RowKind {
+    fn of(tag: &str) -> Option<RowKind> {
+        Some(match tag {
+            "user" => RowKind::User,
+            "inbound" => RowKind::Inbound,
+            "assistant" => RowKind::Assistant,
+            "reasoning" => RowKind::Reasoning,
+            "call" => RowKind::Call,
+            "work" => RowKind::Work,
+            "notice" => RowKind::Notice,
+            "end" => RowKind::End,
+            _ => return None,
+        })
+    }
+}
+
+/// One row of a chat, as Sigma's timeline has it: its kind is read, the rest is left for the
+/// tile to read the fields it draws.
+#[derive(Clone, Debug)]
+pub struct Row {
+    kind: Option<RowKind>,
+    value: Value,
+}
+
+impl Row {
+    fn new(value: Value) -> Row {
+        Row {
+            kind: value
+                .get("_tag")
+                .and_then(Value::as_str)
+                .and_then(RowKind::of),
+            value,
+        }
+    }
+
+    /// `None` for a kind this build does not know, which [`Chat::rows`] leaves out.
+    pub fn kind(&self) -> Option<RowKind> {
+        self.kind
+    }
+
+    pub fn id(&self) -> &str {
+        self.value
+            .get("id")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+    }
+
+    pub fn value(&self) -> &Value {
+        &self.value
+    }
+
+    /// The oldest entry the row stands for: a work row's `from`, any other row's `entry`.
+    fn first_entry(&self) -> Option<i64> {
+        let field = if self.kind == Some(RowKind::Work) {
+            "from"
+        } else {
+            "entry"
+        };
+        self.value.get(field).and_then(Value::as_i64)
+    }
+
+    /// The newest entry the row stands for: a work row's `to`, any other row's `entry`.
+    fn last_entry(&self) -> Option<i64> {
+        let field = if self.kind == Some(RowKind::Work) {
+            "to"
+        } else {
+            "entry"
+        };
+        self.value.get(field).and_then(Value::as_i64)
+    }
+}
+
+/// Whether the screen shows the chat and its courier carries it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Live {
+    Watching,
+    /// The screen stopped showing it; what it held stays.
+    Closed,
+    /// The owner ended the courier, for this reason; opening the chat again watches again.
+    Ended(String),
+}
+
+/// The timeline of a chat as one screen holds it: the window its courier carries, and the
+/// older rows read before it. It lasts as long as the app runs.
+#[derive(Clone, Debug)]
+pub struct Chat {
+    session: String,
+    courier: Courier,
+    live: Live,
+    window: Option<Window>,
+    behind: Behind,
+    asked: Option<Asked>,
+    reads: u64,
+}
+
+/// What a courier carries for a chat: Sigma's `Timeline`.
+#[derive(Clone, Debug)]
+struct Window {
+    conversation: String,
+    rows: Vec<Arc<Row>>,
+    before: Option<i64>,
+    state: Value,
+}
+
+/// What the screen holds of the chat before its window.
+#[derive(Clone, Debug, Default)]
+struct Behind {
+    /// Oldest first: read back through `chat_rows`, and those the window let go as it moved on.
+    older: Vec<Arc<Row>>,
+    history: History,
+    hole: Option<Hole>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+enum History {
+    /// No window yet, so nothing says where the older rows end.
+    #[default]
+    Unknown,
+    /// The rows of entries through `to` are still to read.
+    Older {
+        to: i64,
+        limit: i64,
+    },
+    Whole,
+}
+
+/// Entries `from` through `to`, to read again: the `replaces` older rows from `at` are what
+/// the screen last saw of them, before it stopped watching, and are shown until the read
+/// answers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Hole {
+    at: usize,
+    replaces: usize,
+    from: i64,
+    to: i64,
+}
+
+/// The read in flight, by its request id.
+#[derive(Clone, Debug)]
+struct Asked {
+    request: String,
+    reads: Reading,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Reading {
+    Hole,
+    Older,
+}
+
+/// What a chat sends the daemon.
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+pub(crate) enum Command {
+    Watch(ChatWatchMessage),
+    Ack(CourierAckMessage),
+    Close(CourierCloseMessage),
+    Read(ChatRowsMessage),
+}
+
+/// A message the screen cannot apply to what it holds.
+#[derive(Debug)]
+struct Unapplied;
+
+impl Chat {
+    pub(crate) fn new(session: String, courier: String) -> Chat {
+        Chat {
+            session,
+            courier: Courier::new(courier),
+            live: Live::Closed,
+            window: None,
+            behind: Behind::default(),
+            asked: None,
+            reads: 0,
+        }
+    }
+
+    pub fn session(&self) -> &str {
+        &self.session
+    }
+
+    pub fn live(&self) -> &Live {
+        &self.live
+    }
+
+    /// Whether the chat has had a timeline to show.
+    pub fn held(&self) -> bool {
+        self.window.is_some()
+    }
+
+    /// Whether the screen holds every row of the chat, the oldest included.
+    pub fn whole(&self) -> bool {
+        self.behind.history == History::Whole && self.behind.hole.is_none()
+    }
+
+    pub fn conversation(&self) -> Option<&str> {
+        self.window.as_ref().map(|w| w.conversation.as_str())
+    }
+
+    /// The rows the screen holds, oldest first, without the kinds this build does not know.
+    pub fn rows(&self) -> impl DoubleEndedIterator<Item = &Row> + Clone {
+        let window = self.window.iter().flat_map(|w| &w.rows);
+        self.behind
+            .older
+            .iter()
+            .chain(window)
+            .map(|row| &**row)
+            .filter(|row| row.kind.is_some())
+    }
+
+    /// Sigma's `TimelineState`: what is true of the conversation now.
+    pub fn state(&self) -> Option<&Value> {
+        self.window.as_ref().map(|w| &w.state)
+    }
+
+    pub(crate) fn courier_id(&self) -> &str {
+        self.courier.id()
+    }
+
+    pub(crate) fn open(&mut self) -> Vec<Command> {
+        if self.live == Live::Watching {
+            return Vec::new();
+        }
+        self.live = Live::Watching;
+        self.courier.start_over();
+        self.forget_read();
+        vec![self.watch()]
+    }
+
+    pub(crate) fn close(&mut self) -> Vec<Command> {
+        if self.live != Live::Watching {
+            return Vec::new();
+        }
+        self.live = Live::Closed;
+        vec![Command::Close(self.courier.close())]
+    }
+
+    pub(crate) fn ended(&mut self, reason: String) {
+        if self.live == Live::Watching {
+            self.live = Live::Ended(reason);
+        }
+    }
+
+    /// On a new connection: watch again from the last message applied, and read on.
+    pub(crate) fn reconnected(&mut self) -> Vec<Command> {
+        if self.live != Live::Watching {
+            return Vec::new();
+        }
+        self.courier.reconnected();
+        self.forget_read();
+        let mut out = vec![self.watch()];
+        out.extend(self.read_next());
+        out
+    }
+
+    /// Message `n` of the chat's courier.
+    pub(crate) fn deliver(&mut self, n: i64, fresh: bool, load: Value) -> Vec<Command> {
+        if self.live != Live::Watching {
+            return Vec::new();
+        }
+        match self.courier.arrive(n, fresh) {
+            Arrival::Skip => Vec::new(),
+            Arrival::AskAgain => vec![self.watch()],
+            Arrival::Apply => match self.apply(load) {
+                Ok(()) => {
+                    let mut out = vec![Command::Ack(self.courier.applied(n))];
+                    out.extend(self.read_next());
+                    out
+                }
+                Err(Unapplied) => {
+                    self.courier.start_over();
+                    vec![self.watch()]
+                }
+            },
+        }
+    }
+
+    pub(crate) fn asked(&self, request: &str) -> bool {
+        self.asked
+            .as_ref()
+            .is_some_and(|asked| asked.request == request)
+    }
+
+    /// The answer to the read named `request`. A read that failed is asked again with the next
+    /// message applied or on the next connection.
+    pub(crate) fn read(&mut self, request: &str, result: ChatRowsResultMessage) -> Vec<Command> {
+        let Some(asked) = self.asked.take_if(|asked| asked.request == request) else {
+            return Vec::new();
+        };
+        let Some(page) = result.page.filter(|_| result.success).and_then(Page::parse) else {
+            return Vec::new();
+        };
+        let behind = &mut self.behind;
+        match asked.reads {
+            Reading::Hole => {
+                if let Some(hole) = behind.hole.take() {
+                    behind
+                        .older
+                        .splice(hole.at..hole.at + hole.replaces, page.rows);
+                }
+            }
+            Reading::Older => {
+                let History::Older { limit, .. } = behind.history else {
+                    return Vec::new();
+                };
+                if let Some(hole) = &mut behind.hole {
+                    hole.at += page.rows.len();
+                }
+                behind.older.splice(0..0, page.rows);
+                behind.history = match page.before {
+                    Some(to) => History::Older {
+                        to,
+                        limit: limit * 2,
+                    },
+                    None => History::Whole,
+                };
+            }
+        }
+        self.read_next().into_iter().collect()
+    }
+
+    /// The read in flight went with a connection or a courier that ended; its answer, should
+    /// one come, is no longer awaited.
+    fn forget_read(&mut self) {
+        self.asked = None;
+    }
+
+    fn watch(&self) -> Command {
+        Command::Watch(ChatWatchMessage {
+            session_id: self.session.clone(),
+            courier: self.courier.id().to_owned(),
+            resume: self.courier.resume(),
+            ..ChatWatchMessage::new()
+        })
+    }
+
+    /// Reads what the screen still lacks, one read at a time: the hole first, as it lies next to
+    /// the window, then the older rows.
+    fn read_next(&mut self) -> Option<Command> {
+        if self.live != Live::Watching || self.asked.is_some() {
+            return None;
+        }
+        let (reads, from, to, limit) = match (&self.behind.hole, &self.behind.history) {
+            (Some(hole), _) => (Reading::Hole, Some(hole.from), hole.to, None),
+            (None, History::Older { to, limit }) => (Reading::Older, None, *to, Some(*limit)),
+            _ => return None,
+        };
+        self.reads += 1;
+        let request = format!("{READ_PREFIX}{}:{}", self.session, self.reads);
+        self.asked = Some(Asked {
+            request: request.clone(),
+            reads,
+        });
+        Some(Command::Read(ChatRowsMessage {
+            session_id: self.session.clone(),
+            request_id: Some(request),
+            from,
+            to: Some(to),
+            limit,
+            ..ChatRowsMessage::new()
+        }))
+    }
+
+    /// Applies a courier's load, Sigma's `TimelineItem`s, whole or not at all. Rows that come to
+    /// lie before the window, as its start moves on or a fresh window starts later, join the
+    /// older rows.
+    fn apply(&mut self, load: Value) -> Result<(), Unapplied> {
+        let Value::Array(items) = load else {
+            return Err(Unapplied);
+        };
+        let mut window = self.window.clone();
+        let mut behind = self.behind.clone();
+        let mut restarted = false;
+        for mut item in items {
+            match item.get("_tag").and_then(Value::as_str) {
+                Some("timeline") => {
+                    let next = Window::parse(item["timeline"].take())?;
+                    match (window.take(), next.before) {
+                        (Some(held), Some(start)) if held.leads_to(&next) => {
+                            restarted |= behind.replace(&held, start);
+                        }
+                        (Some(held), None) if held.leads_to(&next) => {}
+                        _ => restarted |= behind.restart(next.before),
+                    }
+                    window = Some(next);
+                }
+                Some("change") => {
+                    let Value::Array(ops) = item["ops"].take() else {
+                        return Err(Unapplied);
+                    };
+                    let held = window.as_mut().ok_or(Unapplied)?;
+                    let rows = ops.iter().any(moves_the_start).then(|| held.rows.clone());
+                    for op in ops {
+                        held.apply(op)?;
+                    }
+                    if let (Some(rows), Some(before)) = (rows, held.before) {
+                        restarted |= behind.let_go(&rows, before);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let window = window.ok_or(Unapplied)?;
+        if window.before.is_none() {
+            behind = Behind {
+                history: History::Whole,
+                ..Behind::default()
+            };
+        }
+        self.window = Some(window);
+        self.behind = behind;
+        if restarted {
+            self.forget_read();
+        }
+        Ok(())
+    }
+}
+
+impl Behind {
+    /// The rows at the front of `rows`, current until the window moved on, that lie at or before
+    /// `before` join the older rows. A work row that began there and goes on past it leaves, and
+    /// the calls it held there are read again: the window shows only those after `before`. True
+    /// when that starts the chat over.
+    fn let_go(&mut self, rows: &[Arc<Row>], before: i64) -> bool {
+        let (left, cut) = leaving(rows, before);
+        self.older.extend(left);
+        match cut {
+            Some(from) => self.open_hole(from, before, 0),
+            None => false,
+        }
+    }
+
+    /// A fresh window that starts after `start` follows `held`, which the screen may have stopped
+    /// watching a while ago: the held rows at or before `start` stay shown and are read again,
+    /// with the entries after them that the screen never saw. True when that starts the chat over.
+    fn replace(&mut self, held: &Window, start: i64) -> bool {
+        if held.before == Some(start) {
+            return false;
+        }
+        let Some(from) = held.rows.iter().find_map(|row| row.first_entry()) else {
+            return self.restart(Some(start));
+        };
+        if from > start {
+            return false;
+        }
+        let (left, _) = leaving(&held.rows, start);
+        let replaces = left.len();
+        self.older.extend(left);
+        self.open_hole(from, start, replaces)
+    }
+
+    /// Entries `from` through `to` are to read, in place of the last `replaces` older rows. A
+    /// second hole starts the chat over, and so returns true.
+    fn open_hole(&mut self, from: i64, to: i64, replaces: usize) -> bool {
+        if self.hole.is_some() {
+            return self.restart(Some(to));
+        }
+        self.hole = Some(Hole {
+            at: self.older.len() - replaces,
+            replaces,
+            from,
+            to,
+        });
+        false
+    }
+
+    /// Nothing held is known to lie before a window that starts after `before`.
+    fn restart(&mut self, before: Option<i64>) -> bool {
+        *self = Behind {
+            history: History::Older {
+                to: before.unwrap_or_default(),
+                limit: FIRST_READ,
+            },
+            ..Behind::default()
+        };
+        true
+    }
+}
+
+/// The rows at the front of `rows` that lie at or before `before`, and the first entry of the
+/// work row after them when it began there too. A row without an entry, such as a thought,
+/// stands at the entry of the row after it, the one it led to.
+fn leaving(rows: &[Arc<Row>], before: i64) -> (Vec<Arc<Row>>, Option<i64>) {
+    let mut next = None;
+    let mut entries: Vec<Option<i64>> = rows
+        .iter()
+        .rev()
+        .map(|row| {
+            next = row.last_entry().or(next);
+            next
+        })
+        .collect();
+    entries.reverse();
+    let left = entries
+        .iter()
+        .take_while(|entry| entry.is_some_and(|entry| entry <= before))
+        .count();
+    let cut = rows
+        .get(left)
+        .and_then(|row| row.first_entry())
+        .filter(|from| *from <= before);
+    (rows[..left].to_vec(), cut)
+}
+
+struct Page {
+    rows: Vec<Arc<Row>>,
+    before: Option<i64>,
+}
+
+impl Page {
+    fn parse(mut page: Value) -> Option<Page> {
+        let Value::Array(rows) = page.get_mut("rows")?.take() else {
+            return None;
+        };
+        Some(Page {
+            rows: rows
+                .into_iter()
+                .map(|row| Arc::new(Row::new(row)))
+                .collect(),
+            before: page.get("before").and_then(Value::as_i64),
+        })
+    }
+}
+
+impl Window {
+    fn parse(mut timeline: Value) -> Result<Window, Unapplied> {
+        let Value::Array(rows) = timeline.get_mut("rows").ok_or(Unapplied)?.take() else {
+            return Err(Unapplied);
+        };
+        Ok(Window {
+            conversation: timeline
+                .get("conversation")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned(),
+            rows: rows
+                .into_iter()
+                .map(|row| Arc::new(Row::new(row)))
+                .collect(),
+            before: timeline.get("before").and_then(Value::as_i64),
+            state: timeline
+                .get_mut("state")
+                .map(Value::take)
+                .unwrap_or_default(),
+        })
+    }
+
+    /// Whether `next`, a fresh window, goes on from this one: the same conversation, starting
+    /// no earlier.
+    fn leads_to(&self, next: &Window) -> bool {
+        self.conversation == next.conversation
+            && match (self.before, next.before) {
+                (Some(before), Some(start)) => before <= start,
+                (Some(_), None) => false,
+                (None, _) => true,
+            }
+    }
+
+    fn apply(&mut self, op: Value) -> Result<(), Unapplied> {
+        let Value::Array(mut parts) = op else {
+            return Err(Unapplied);
+        };
+        if parts.len() < 2 {
+            return Err(Unapplied);
+        }
+        let args = parts.split_off(2);
+        let Value::Array(path) = parts.pop().ok_or(Unapplied)? else {
+            return Err(Unapplied);
+        };
+        let edit = Edit::parse(parts.pop().as_ref().and_then(Value::as_str), args)?;
+        let Some((Value::String(top), rest)) = path.split_first() else {
+            return Err(Unapplied);
+        };
+        match top.as_str() {
+            "rows" => self.edit_rows(rest, edit),
+            "state" => edit.apply(&mut self.state, rest),
+            "before" if rest.is_empty() => {
+                self.before = match edit {
+                    Edit::Set(value) => Some(value.as_i64().ok_or(Unapplied)?),
+                    Edit::Delete => None,
+                    _ => return Err(Unapplied),
+                };
+                Ok(())
+            }
+            "conversation" if rest.is_empty() => match edit {
+                Edit::Set(Value::String(conversation)) => {
+                    self.conversation = conversation;
+                    Ok(())
+                }
+                _ => Err(Unapplied),
+            },
+            _ => Ok(()),
+        }
+    }
+
+    fn edit_rows(&mut self, path: &[Value], edit: Edit) -> Result<(), Unapplied> {
+        let Some((index, inner)) = path.split_first() else {
+            let Edit::Splice { at, delete, items } = edit else {
+                return Err(Unapplied);
+            };
+            let end = at.checked_add(delete).filter(|end| *end <= self.rows.len());
+            let end = end.ok_or(Unapplied)?;
+            let items = items.into_iter().map(|row| Arc::new(Row::new(row)));
+            self.rows.splice(at..end, items);
+            return Ok(());
+        };
+        let index = index_of(index)?;
+        if inner.is_empty() {
+            return match edit {
+                Edit::Set(row) if index < self.rows.len() => {
+                    self.rows[index] = Arc::new(Row::new(row));
+                    Ok(())
+                }
+                Edit::Set(row) if index == self.rows.len() => {
+                    self.rows.push(Arc::new(Row::new(row)));
+                    Ok(())
+                }
+                Edit::Delete if index < self.rows.len() => {
+                    self.rows.remove(index);
+                    Ok(())
+                }
+                _ => Err(Unapplied),
+            };
+        }
+        let row = Arc::make_mut(self.rows.get_mut(index).ok_or(Unapplied)?);
+        edit.apply(&mut row.value, inner)?;
+        if inner[0] == "_tag" {
+            *row = Row::new(std::mem::take(&mut row.value));
+        }
+        Ok(())
+    }
+}
+
+/// One of the ops a timeline changes by (Sigma's `TimelineOp`): set, delete, append text, and
+/// splice. Sigma's other ops never reach a timeline, so one is a message the screen cannot apply.
+enum Edit {
+    Set(Value),
+    Delete,
+    Append(String),
+    Splice {
+        at: usize,
+        delete: usize,
+        items: Vec<Value>,
+    },
+}
+
+impl Edit {
+    fn parse(kind: Option<&str>, args: Vec<Value>) -> Result<Edit, Unapplied> {
+        let mut args = args.into_iter();
+        let mut arg = || args.next().ok_or(Unapplied);
+        Ok(match kind.ok_or(Unapplied)? {
+            "s" => Edit::Set(arg()?),
+            "d" => Edit::Delete,
+            "a" => match arg()? {
+                Value::String(text) => Edit::Append(text),
+                _ => return Err(Unapplied),
+            },
+            "p" => {
+                let at = index_of(&arg()?)?;
+                let delete = index_of(&arg()?)?;
+                let Value::Array(items) = arg()? else {
+                    return Err(Unapplied);
+                };
+                Edit::Splice { at, delete, items }
+            }
+            _ => return Err(Unapplied),
+        })
+    }
+
+    fn apply(self, root: &mut Value, path: &[Value]) -> Result<(), Unapplied> {
+        if let Edit::Splice { at, delete, items } = self {
+            let Value::Array(array) = walk(root, path)? else {
+                return Err(Unapplied);
+            };
+            let end = at.checked_add(delete).filter(|end| *end <= array.len());
+            array.splice(at..end.ok_or(Unapplied)?, items);
+            return Ok(());
+        }
+        let (key, parent) = path.split_last().ok_or(Unapplied)?;
+        match walk(root, parent)? {
+            Value::Object(fields) => {
+                let Value::String(key) = key else {
+                    return Err(Unapplied);
+                };
+                match self {
+                    Edit::Set(value) => {
+                        fields.insert(key.clone(), value);
+                    }
+                    Edit::Delete => {
+                        fields.remove(key);
+                    }
+                    Edit::Append(text) => match fields.get_mut(key) {
+                        Some(Value::String(held)) => held.push_str(&text),
+                        _ => return Err(Unapplied),
+                    },
+                    Edit::Splice { .. } => return Err(Unapplied),
+                }
+            }
+            Value::Array(items) => {
+                let index = index_of(key)?;
+                match self {
+                    Edit::Set(value) if index < items.len() => items[index] = value,
+                    Edit::Set(value) if index == items.len() => items.push(value),
+                    Edit::Delete if index < items.len() => {
+                        items.remove(index);
+                    }
+                    Edit::Append(text) => match items.get_mut(index) {
+                        Some(Value::String(held)) => held.push_str(&text),
+                        _ => return Err(Unapplied),
+                    },
+                    _ => return Err(Unapplied),
+                }
+            }
+            _ => return Err(Unapplied),
+        }
+        Ok(())
+    }
+}
+
+/// Whether `op` sets or deletes the entry the window starts after.
+fn moves_the_start(op: &Value) -> bool {
+    op.get(1)
+        .and_then(Value::as_array)
+        .is_some_and(|path| path.len() == 1 && path[0] == "before")
+}
+
+fn index_of(segment: &Value) -> Result<usize, Unapplied> {
+    segment
+        .as_u64()
+        .and_then(|index| usize::try_from(index).ok())
+        .ok_or(Unapplied)
+}
+
+fn walk<'a>(mut at: &'a mut Value, path: &[Value]) -> Result<&'a mut Value, Unapplied> {
+    for segment in path {
+        at = match (at, segment) {
+            (Value::Object(fields), Value::String(key)) => fields.get_mut(key),
+            (Value::Array(items), index) => items.get_mut(index_of(index)?),
+            _ => None,
+        }
+        .ok_or(Unapplied)?;
+    }
+    Ok(at)
+}
