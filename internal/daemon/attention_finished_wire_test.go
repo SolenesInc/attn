@@ -275,3 +275,18 @@ func TestTheSupervisorLeavesADelegateThatIsStillWorkingOpenThoughItsStakeIsDone(
 		}
 	})
 }
+
+func TestDisablingTheSupervisorClearsFinishedMarks(t *testing.T) {
+	_, app, marked, _ := markedAfterAnsweringItsFinishedCheck(t)
+	session := string(marked.ID)
+	setSetting(t, app, "attention_supervisor", "false")
+	cleared := testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.Attention == nil })
+	if cleared.Attention != nil {
+		t.Fatalf("after disabling the supervisor the session still carries %+v", cleared.Attention)
+	}
+	setSetting(t, app, "attention_supervisor", "true")
+	restored := testworld.AwaitSession(app, session, markedFinished)
+	if !markedFinished(restored) {
+		t.Fatalf("after re-enabling the supervisor the session carries %+v, want finished mark", restored.Attention)
+	}
+}

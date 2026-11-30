@@ -63,7 +63,18 @@ func runDebugAttention(args []string) {
 func describeAttentionEntry(entry attention.LogEntry) string {
 	at := entry.At.Local().Format(time.DateTime)
 	switch entry.Kind {
+	case attention.LogSurfaced:
+		return fmt.Sprintf("%s %s surfaced %s by %s: %s", at, entry.Session, attentionVerdictText(entry), entry.Decider, entry.Reason)
+	case attention.LogMarked:
+		return fmt.Sprintf("%s %s marked finished by %s: %s", at, entry.Session, entry.Decider, entry.Reason)
+	case attention.LogUnmarked:
+		return fmt.Sprintf("%s %s finished mark cleared", at, entry.Session)
+	case attention.LogFinishedEnded:
+		return fmt.Sprintf("%s %s finished check ended", at, entry.Session)
 	case attention.LogNotice:
+		if entry.Checkpoint == "" {
+			return fmt.Sprintf("%s %s notice to %s", at, entry.Session, entry.To)
+		}
 		return fmt.Sprintf("%s %s %s notice to %s", at, entry.Session, entry.Checkpoint, entry.To)
 	case attention.LogWaitEnded:
 		return fmt.Sprintf("%s %s supervised wait ended", at, entry.Session)
@@ -76,11 +87,11 @@ func describeAttentionEntry(entry attention.LogEntry) string {
 		}
 		return fmt.Sprintf("%s %s follow-up %s (verdict at %s)", at, entry.Session, entry.FollowUp, verdictAt)
 	}
-	verdict := string(entry.Verdict)
-	if entry.Label != "" {
-		verdict += fmt.Sprintf(" (%s)", entry.Label)
-	}
+	verdict := attentionVerdictText(entry)
 	line := fmt.Sprintf("%s %s %s %s by %s: %s", at, entry.Session, entry.Checkpoint, verdict, entry.Decider, entry.Reason)
+	if entry.Checkpoint == "" {
+		line = fmt.Sprintf("%s %s %s by %s: %s", at, entry.Session, verdict, entry.Decider, entry.Reason)
+	}
 	if entry.LatencyMs > 0 {
 		line += fmt.Sprintf(" (%d ms)", entry.LatencyMs)
 	}
@@ -88,4 +99,12 @@ func describeAttentionEntry(entry attention.LogEntry) string {
 		line += fmt.Sprintf(" fallback %s: %s", entry.Fallback, entry.FallbackReason)
 	}
 	return line
+}
+
+func attentionVerdictText(entry attention.LogEntry) string {
+	verdict := string(entry.Verdict)
+	if entry.Label != "" {
+		verdict += fmt.Sprintf(" (%s)", entry.Label)
+	}
+	return verdict
 }

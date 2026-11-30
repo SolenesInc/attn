@@ -227,7 +227,7 @@ func (m *Monitor) surfaceLocked(now time.Time) (time.Time, error) {
 		return time.Time{}, fmt.Errorf("a turn is already owed: it opened at %s", m.turn.OpenedAt.Format(time.RFC3339Nano))
 	case m.turn.SnoozedUntil.After(now):
 		return time.Time{}, fmt.Errorf("the user snoozed the agent until %s", m.turn.SnoozedUntil.Format(time.RFC3339Nano))
-	case !attention.OpensTurn(m.state.State):
+	case !attention.OpensTurn(m.state.State) && m.state.State != protocol.SessionStateWorking:
 		return time.Time{}, fmt.Errorf("the agent is %s", m.state.State)
 	}
 	m.turn.OpenedAt = now.UTC()

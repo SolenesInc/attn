@@ -163,6 +163,9 @@ func (d *Daemon) settingChanged(key, value string) {
 	if key == setting.ActivityEnabled.Key && !setting.ParseBool(value) {
 		d.clearAllSessionActivity()
 	}
+	if key == setting.AttentionSupervisor.Key {
+		d.attentionSupervisorSettingChanged(setting.ParseBool(value))
+	}
 	if spec, ok := setting.Lookup(key); ok && spec == setting.CodeNavDefinition {
 		d.life.Go("codeNavDefinitionChanged", func() { d.reportTileDocuments(d.tileDocuments.bumpAll()) })
 	}

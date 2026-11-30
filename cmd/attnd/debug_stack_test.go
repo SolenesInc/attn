@@ -1,6 +1,7 @@
 package main_test
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -9,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/victorarias/attn/internal/attention"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -117,4 +119,53 @@ func TestDebugReadersPrintTheLogsTheyAreAskedFor(t *testing.T) {
 			t.Errorf("debug input exited %d and exported %q, want only the complete input record", r.Code, got)
 		}
 	})
+}
+
+func TestDebugAttentionPrintsEveryLogEntryKind(t *testing.T) {
+	t.Parallel()
+	s := testworld.NewStack(t)
+	at := time.Date(2026, 11, 29, 10, 0, 0, 0, time.UTC)
+	stamp := at.Local().Format(time.DateTime)
+	verdictAt := at
+	entries := []attention.LogEntry{
+		{Kind: attention.LogVerdict, At: at, Session: "s1", Checkpoint: attention.CheckpointStop, Verdict: attention.Open, Decider: "headless/haiku", Label: attention.LabelUnreadReport, Reason: "fix landed", LatencyMs: 420},
+		{Kind: attention.LogSurfaced, At: at, Session: "s1", VerdictAt: &verdictAt, Verdict: attention.Open, Decider: "rule:kept_waiting", Label: attention.LabelStuckWait, Reason: "kept waiting"},
+		{Kind: attention.LogMarked, At: at, Session: "s1", VerdictAt: &verdictAt, Verdict: attention.Finished, Decider: "headless/haiku", Label: attention.LabelFinished, Reason: "all done"},
+		{Kind: attention.LogUnmarked, At: at, Session: "s1"},
+		{Kind: attention.LogFinishedEnded, At: at, Session: "s1"},
+		{Kind: attention.LogNotice, At: at, Session: "s1", To: "s1", Checkpoint: attention.CheckpointElapsed20m},
+		{Kind: attention.LogWaitEnded, At: at, Session: "s1"},
+		{Kind: attention.LogNoticeDeadline, At: at, Session: "s1", To: "caller"},
+		{Kind: attention.LogFollowUp, At: at, Session: "s1", VerdictAt: &verdictAt, FollowUp: "settled"},
+	}
+	var raw []string
+	for _, entry := range entries {
+		line, err := json.Marshal(entry)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw = append(raw, string(line))
+	}
+	if err := os.WriteFile(filepath.Join(s.Dir, attention.DecisionLogFile), []byte(strings.Join(raw, "\n")+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	r := s.Attn("debug", "attention", "--tail", "0")
+	if r.Code != 0 {
+		t.Fatalf("debug attention exited %d: %s", r.Code, r.Stderr)
+	}
+	want := []string{
+		stamp + " s1 stop open (unread report) by headless/haiku: fix landed (420 ms)",
+		stamp + " s1 surfaced open (stuck wait) by rule:kept_waiting: kept waiting",
+		stamp + " s1 marked finished by headless/haiku: all done",
+		stamp + " s1 finished mark cleared",
+		stamp + " s1 finished check ended",
+		stamp + " s1 elapsed_20m notice to s1",
+		stamp + " s1 supervised wait ended",
+		stamp + " s1 answer window of the notice to caller ran out",
+		stamp + " s1 follow-up settled (verdict at " + stamp + ")",
+	}
+	if got := printedLines(r.Stdout); !slices.Equal(got, want) {
+		t.Errorf("debug attention printed:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
 }

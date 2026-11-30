@@ -12,6 +12,7 @@ import (
 	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/pty"
 	"github.com/victorarias/attn/internal/sessionmonitor"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -207,6 +208,9 @@ func TestAWaitGetsAtMostThreeNoticesAndKeepingOnAfterTheLastOpensTheTurn(t *test
 		if !protocol.Deref(owed.TurnOwed) || owed.Attention == nil || owed.Attention.Decider != "rule:kept_waiting" || protocol.Deref(owed.Attention.Label) != "stuck wait" {
 			t.Fatalf("after the agent kept waiting at the last check its session is %+v, want its turn open by rule:kept_waiting", owed)
 		}
+		if got := explainedVerdict(t, w, agent.claude.id); !strings.Contains(got, "rule:kept_waiting") {
+			t.Errorf("state explain prints %q, want rule:kept_waiting", got)
+		}
 		w.advance(time.Hour)
 		agent.noNotice("an hour after the last check")
 	})
@@ -228,6 +232,159 @@ func TestANoticeWithNoModelRequestWithinFiveMinutesOpensTheTurn(t *testing.T) {
 			!strings.Contains(owed.Attention.Reason, "the supervisor's 20 min check") {
 			t.Errorf("5 minutes after an unanswered notice the session is %+v, want its turn open by rule:notice_unanswered", owed)
 		}
+		if got := explainedVerdict(t, w, agent.claude.id); !strings.Contains(got, "rule:notice_unanswered") {
+			t.Errorf("state explain prints %q, want rule:notice_unanswered", got)
+		}
+	})
+}
+
+func TestAStuckForegroundWorkingAgentOpensATurnWithItsVerdict(t *testing.T) {
+	inBubbleWithAgentsAndVerdicts(t, func(t *testing.T, w *world) {
+		w.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
+			switch {
+			case strings.Contains(task.Prompt, supervisorQuestion):
+				task.Answer(stuckWaitAnswer)
+			case strings.Contains(task.Prompt, "Classify how this assistant message ends"):
+				task.Answer(`{"verdict":"DONE"}`)
+			default:
+				task.Answer("Orders migration")
+			}
+		})
+		app := w.TrustedApp()
+		setSetting(t, app, "queue_mode_enabled", "true")
+		setSetting(t, app, "attention_supervisor", "true")
+		agent := w.bubbleClaude(t, app, "shop")
+		if booted := queriedSession(t, agent.cli, agent.id); protocol.Deref(booted.TurnOwed) {
+			settleFromApp(app, booted)
+		}
+		app.TypeLine(agent.id, "migrate the orders table")
+		agent.term.ProgramStatus(pty.ProgramWorking)
+		w.advance(20 * time.Minute)
+
+		owed := queriedSession(t, agent.cli, agent.id)
+		if owed.State != protocol.SessionStateWorking || !protocol.Deref(owed.TurnOwed) || owed.Attention == nil ||
+			owed.Attention.Verdict != "open" || protocol.Deref(owed.Attention.Label) != "stuck wait" ||
+			owed.Attention.Decider != "headless/claude-haiku-fake" {
+			t.Fatalf("20 minutes into a stuck foreground tool the session is %+v (attention %+v), want working with turn_owed and the open verdict", owed, owed.Attention)
+		}
+	})
+}
+
+func TestABackgroundParkedWorkingAgentOpensATurnWhenUnansweredOrKeptWaiting(t *testing.T) {
+	parkedWaiting := func(t *testing.T, w *world, elapsedAnswer string) *waitingAgent {
+		t.Helper()
+		w.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
+			switch {
+			case strings.Contains(task.Prompt, supervisorQuestion) && strings.Contains(task.Prompt, `"checkpoint": "elapsed_`):
+				task.Answer(elapsedAnswer)
+			case strings.Contains(task.Prompt, supervisorQuestion):
+				task.Answer(quietWaitAnswer)
+			case strings.Contains(task.Prompt, "Classify how this assistant message ends"):
+				task.Answer(`{"verdict":"PARKED"}`)
+			default:
+				task.Answer("Deploy work")
+			}
+		})
+		app, cli := w.TrustedApp(), w.Client()
+		setSetting(t, app, "queue_mode_enabled", "true")
+		setSetting(t, app, "attention_supervisor", "true")
+		registerSessions(t, w, cli, "peer")
+		claude := w.bubbleClaude(t, app, "shop")
+		claude.term.OnSubmit(func(prompt string) {
+			claude.term.Heartbeat("busy", "Claude Code")
+			claude.take(prompt)
+		})
+		if booted := queriedSession(t, claude.cli, claude.id); protocol.Deref(booted.TurnOwed) {
+			settleFromApp(app, booted)
+		}
+		deploy := protocol.BackgroundTask{ID: protocol.Ptr("bdeploy"), Kind: protocol.Ptr("shell"),
+			Description: protocol.Ptr("Deploy staging"), Command: protocol.Ptr("./deploy.sh staging"), Wakes: protocol.Ptr(protocol.BackgroundTaskWakeExit)}
+		sendAgentMessage(t, cli, "peer", claude.id, "deploy staging")
+		w.advance(0)
+		agent := &waitingAgent{t: t, w: w, app: app, claude: claude, deploy: deploy, rings: claude.promptsContaining(inboxDoorbell)}
+		readInbox(t, cli, claude.id, 0)
+		synctest.Wait()
+		claude.transcript.Answer("Started the staging deploy in the background; I'll report when it ends.")
+		claude.term.Heartbeat("not_busy", "Claude Code")
+		if err := claude.cli.SendStop(protocol.TerminalID(claude.self), claude.transcript.Path, client.StopFacts{BackgroundTasks: []protocol.BackgroundTask{deploy}}); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if err := claude.cli.RecordNotification(protocol.TerminalID(claude.self), protocol.HookTurnPromptIdle, "Claude is waiting for your input"); err != nil {
+			t.Fatal(err)
+		}
+		w.advance(0)
+		parked := agent.session()
+		if parked.State != protocol.SessionStateWorking || protocol.Deref(parked.StateReason) != "background_parked" {
+			t.Fatalf("after the parked stop the session is %s (%s), want working (background_parked)", parked.State, protocol.Deref(parked.StateReason))
+		}
+		return agent
+	}
+	parkAnswer := func(a *waitingAgent, text string) {
+		a.t.Helper()
+		rings := a.claude.promptsContaining(inboxDoorbell)
+		if rings <= a.rings {
+			a.t.Fatalf("the agent took the prompts %q, want a doorbell for the notice", a.claude.prompts())
+		}
+		a.rings = rings
+		a.claude.cli = a.w.Client()
+		synctest.Wait()
+		a.claude.transcript.Answer(text)
+		a.claude.term.Heartbeat("not_busy", "Claude Code")
+		if err := a.claude.cli.SendStop(protocol.TerminalID(a.claude.self), a.claude.transcript.Path, client.StopFacts{BackgroundTasks: []protocol.BackgroundTask{a.deploy}}); err != nil {
+			a.t.Fatal(err)
+		}
+		synctest.Wait()
+		if err := a.claude.cli.RecordNotification(protocol.TerminalID(a.claude.self), protocol.HookTurnPromptIdle, "Claude is waiting for your input"); err != nil {
+			a.t.Fatal(err)
+		}
+		a.w.advance(0)
+	}
+
+	t.Run("unanswered notice while background_parked", func(t *testing.T) {
+		inBubbleWithAgentsAndVerdicts(t, func(t *testing.T, w *world) {
+			agent := parkedWaiting(t, w, stuckWaitAnswer)
+			agent.ignoresRings()
+			w.advance(20 * time.Minute)
+			agent.noticeOnly("at 20 minutes", "has run 20 min")
+			w.advance(noticeAnswerTime)
+			owed := agent.session()
+			if owed.State != protocol.SessionStateWorking || protocol.Deref(owed.StateReason) != "background_parked" ||
+				!protocol.Deref(owed.TurnOwed) || owed.Attention == nil || owed.Attention.Decider != "rule:notice_unanswered" {
+				t.Fatalf("5 minutes after an unanswered notice the parked agent is %+v (attention %+v), want working/background_parked with turn_owed by rule:notice_unanswered", owed, owed.Attention)
+			}
+			if got := explainedVerdict(t, w, agent.claude.id); !strings.Contains(got, "rule:notice_unanswered") {
+				t.Errorf("state explain prints %q, want rule:notice_unanswered", got)
+			}
+		})
+	})
+
+	t.Run("kept waiting after 4h check while background_parked", func(t *testing.T) {
+		inBubbleWithAgentsAndVerdicts(t, func(t *testing.T, w *world) {
+			agent := parkedWaiting(t, w, stuckWaitAnswer)
+			w.advance(20 * time.Minute)
+			agent.noticeOnly("at 20 minutes", "has run 20 min")
+			w.advance(time.Minute)
+			parkAnswer(agent, "Deploy is on step 4 of 6; still waiting.")
+			w.advance(39 * time.Minute)
+			agent.noticeOnly("at 60 minutes", "has run 1 h")
+			w.advance(time.Minute)
+			parkAnswer(agent, "Still on step 5 of 6; still waiting.")
+			w.advance(3*time.Hour - time.Minute)
+			agent.noticeOnly("at 4 hours", "This is attn's last check of this wait.")
+			w.advance(time.Minute)
+			parkAnswer(agent, "Still waiting on the staging deploy.")
+
+			owed := agent.session()
+			if owed.State != protocol.SessionStateWorking || protocol.Deref(owed.StateReason) != "background_parked" ||
+				!protocol.Deref(owed.TurnOwed) || owed.Attention == nil || owed.Attention.Decider != "rule:kept_waiting" ||
+				protocol.Deref(owed.Attention.Label) != "stuck wait" {
+				t.Fatalf("after keeping the wait at 4h the parked agent is %+v (attention %+v), want working/background_parked with turn_owed by rule:kept_waiting", owed, owed.Attention)
+			}
+			if got := explainedVerdict(t, w, agent.claude.id); !strings.Contains(got, "rule:kept_waiting") {
+				t.Errorf("state explain prints %q, want rule:kept_waiting", got)
+			}
+		})
 	})
 }
 
@@ -365,6 +522,9 @@ func TestTheSupervisorAsksALiveDispatcherBeforeItOpensItsDelegatesTurn(t *testin
 	if owed.Attention.Decider != "rule:dispatcher_silent" || !strings.Contains(owed.Attention.Reason, "its dispatcher made no model request") {
 		t.Errorf("5 minutes after the dispatcher's notice the delegate carries %+v, want its turn open by rule:dispatcher_silent", owed.Attention)
 	}
+	if got := explainedVerdict(t, d.w, d.delegate); !strings.Contains(got, "rule:dispatcher_silent") {
+		t.Errorf("state explain prints %q, want rule:dispatcher_silent", got)
+	}
 }
 
 func TestADispatcherThatActsOnTheNoticeLeavesTheDelegatesTurnClosed(t *testing.T) {
@@ -398,6 +558,24 @@ func TestADispatcherThatActsOnTheNoticeLeavesTheDelegatesTurnClosed(t *testing.T
 		d.w.advance(noticeAnswerTime - time.Minute)
 		if d.turnOwed() {
 			t.Errorf("the delegate's turn opened although its dispatcher answered the notice")
+		}
+	})
+	t.Run("the delegate starts working", func(t *testing.T) {
+		d := delegateStopsQuietly(t, true, "", openDelegateAnswer)
+		d.judged()
+		if notices := supervisorNotices(t, d.cli, "caller"); len(notices) != 1 {
+			t.Fatalf("the dispatcher got the notices %q, want one", notices)
+		}
+		d.w.awaitTimer(daemon.AttentionNoticeTimer)
+		d.app.TypeLine(d.delegate, "keep going on the second table")
+		d.agent.Prompted()
+		testworld.AwaitSession(d.app, d.delegate, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+		d.w.advance(noticeAnswerTime)
+		if working := queriedSession(t, d.cli, d.delegate); protocol.Deref(working.TurnOwed) || working.Attention != nil {
+			t.Errorf("a silent dispatcher opened a stale turn on a working delegate: %+v (attention %+v)", working, working.Attention)
+		}
+		if got := explainedVerdict(t, d.w, d.delegate); strings.Contains(got, "rule:dispatcher_silent") {
+			t.Errorf("state explain was overwritten with %q for a working delegate", got)
 		}
 	})
 }
@@ -708,6 +886,9 @@ func TestADelegatesTurnOpenedByItsDispatchersSilenceAndSettledStaysSettledAcross
 		w.advance(noticeAnswerTime)
 		if d.turnOwed() {
 			t.Errorf("a restart reopened the delegate's turn that its dispatcher's silence opened and the user settled")
+		}
+		if got := explainedVerdict(t, w, d.delegate.id); !strings.Contains(got, "rule:dispatcher_silent") {
+			t.Errorf("after the restart state explain prints %q, want rule:dispatcher_silent", got)
 		}
 	})
 }

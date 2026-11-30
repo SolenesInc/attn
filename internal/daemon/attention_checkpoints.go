@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"context"
 	"encoding/json"
 	"slices"
 	"sync"
@@ -13,6 +14,7 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sessionmonitor"
 	"github.com/victorarias/attn/internal/sessionstate"
+	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/stepclock"
 )
 
@@ -54,7 +56,7 @@ var attentionFactChanges = bus.Filter{
 
 type attentionCheckpoints struct {
 	mu          sync.Mutex
-	judging     sync.Mutex
+	judging     map[protocol.SessionID]chan struct{}
 	lastFactAt  time.Time
 	unsubscribe func()
 	stops       map[protocol.SessionID]stepclock.Timer
@@ -79,15 +81,53 @@ type judgedFacts struct {
 	key      string
 	stop     time.Time
 	subjects []string
+	failure  attention.Failure
 	verdict  protocol.SessionAttention
 }
 
 func judgedFrom(entry attention.LogEntry) judgedFacts {
-	return judgedFacts{key: entry.Key, stop: entry.Stop, subjects: entry.Subjects, verdict: sessionAttention(entry, entry.At)}
+	return judgedFacts{key: entry.Key, stop: entry.Stop, subjects: entry.Subjects, failure: entry.Failure, verdict: sessionAttention(entry, entry.At)}
 }
 
 func (j judgedFacts) judgedStop(checkpoint attention.Checkpoint, view sessionmonitor.View) bool {
 	return checkpoint == attention.CheckpointDaemonStart && !j.stop.IsZero() && j.stop.Equal(view.LastModelRequestAt.V)
+}
+
+func (j judgedFacts) suppresses(checkpoint attention.Checkpoint, view sessionmonitor.View, key string, supervisorOn bool) bool {
+	if supervisorOn && j.verdict.Decider == attention.DeciderNone && j.failure == attention.FailureSupervisorOff {
+		return false
+	}
+	return j.key == key || j.judgedStop(checkpoint, view)
+}
+
+func (a *attentionCheckpoints) beginJudging(ctx context.Context, session protocol.SessionID) (func(), bool) {
+	for {
+		if ctx.Err() != nil {
+			return nil, false
+		}
+		a.mu.Lock()
+		wait := a.judging[session]
+		if wait == nil {
+			done := make(chan struct{})
+			if a.judging == nil {
+				a.judging = map[protocol.SessionID]chan struct{}{}
+			}
+			a.judging[session] = done
+			a.mu.Unlock()
+			return func() {
+				a.mu.Lock()
+				delete(a.judging, session)
+				a.mu.Unlock()
+				close(done)
+			}, true
+		}
+		a.mu.Unlock()
+		select {
+		case <-wait:
+		case <-ctx.Done():
+			return nil, false
+		}
+	}
 }
 
 type attentionFollowUp struct {
@@ -310,6 +350,49 @@ func (d *Daemon) forgetAttention(session protocol.SessionID) {
 	delete(a.elapsed, session)
 	delete(a.judged, session)
 	delete(a.surfaced, session)
+	delete(a.followUps, session)
+}
+
+func (d *Daemon) attentionSupervisorSettingChanged(enabled bool) {
+	if !d.runsHomeRole() {
+		return
+	}
+	a := &d.attention
+	a.mu.Lock()
+	var marked []protocol.SessionID
+	for session, agent := range a.finished {
+		if agent != nil && agent.mark != nil {
+			marked = append(marked, session)
+		}
+	}
+	var skipped []protocol.SessionID
+	if enabled {
+		for session, judged := range a.judged {
+			if judged.verdict.Decider == attention.DeciderNone && judged.failure == attention.FailureSupervisorOff {
+				skipped = append(skipped, session)
+			}
+		}
+	}
+	a.mu.Unlock()
+	for _, session := range marked {
+		d.broadcastSessionStateChanged(session)
+	}
+	if !enabled {
+		return
+	}
+	now := d.clock.Now()
+	for _, id := range skipped {
+		if !d.attentionWatches(d.store.Get(id)) {
+			continue
+		}
+		view, _ := d.monitorViewFor(id)
+		if !stoppedWithNoTurn(view, now) {
+			continue
+		}
+		d.life.Go("attentionSupervisorEnabled", func() {
+			d.attentionCheckpoint(id, attention.CheckpointStop)
+		})
+	}
 }
 
 func (d *Daemon) startAttentionCheckpoints() {
@@ -340,30 +423,60 @@ func (d *Daemon) startAttentionCheckpoints() {
 }
 
 func (d *Daemon) attentionCheckpoint(session protocol.SessionID, checkpoint attention.Checkpoint) {
+	if !d.attentionWatches(d.store.Get(session)) {
+		return
+	}
+	ctx := d.life.Context()
+	a := &d.attention
+	release, ok := a.beginJudging(ctx, session)
+	if !ok {
+		return
+	}
+	defer release()
 	record := d.store.Get(session)
 	if !d.attentionWatches(record) {
 		return
 	}
-	a := &d.attention
-	a.judging.Lock()
-	defer a.judging.Unlock()
-	ctx := d.life.Context()
 	now := d.clock.Now()
+	view, _ := d.monitorViewFor(session)
+	if !checkpoint.Elapsed() && !stoppedWithNoTurn(view, now) {
+		return
+	}
 	facts := d.attentionFacts(ctx, record, now)
 	facts.Checkpoint = checkpoint
 	if checkpoint == attention.CheckpointDaemonStart && !a.lastFactAt.IsZero() {
 		facts.DaemonDownFor = protocol.Ptr(attention.AgeOf(a.lastFactAt, now))
 	}
-	view, _ := d.monitorViewFor(session)
 	key := attentionKey(facts, view)
 	a.mu.Lock()
 	judged := a.judged[session]
 	a.mu.Unlock()
-	if judged.key == key || judged.judgedStop(checkpoint, view) {
+	if judged.suppresses(checkpoint, view, key, d.on(setting.AttentionSupervisor)) {
 		return
 	}
 	verdict := d.attentionSupervisor(session, record.Agent).Judge(ctx, facts)
+	if ctx.Err() != nil || !d.attentionWatches(d.store.Get(session)) {
+		return
+	}
+	currentView, _ := d.monitorViewFor(session)
+	if attentionViewChanged(view, currentView) {
+		return
+	}
 	d.actOnAttentionVerdict(d.recordAttentionVerdict(session, now, facts, key, stopJudgedBy(checkpoint, view), verdict), facts)
+}
+
+func attentionViewChanged(before, after sessionmonitor.View) bool {
+	if before.State.V.State != after.State.V.State ||
+		before.State.V.Sequence != after.State.V.Sequence ||
+		before.Run.V != after.Run.V ||
+		!before.LastModelRequestAt.V.Equal(after.LastModelRequestAt.V) ||
+		!before.LastStepAt.V.Equal(after.LastStepAt.V) ||
+		waitResting(before) != waitResting(after) ||
+		waitsOnBackground(before) != waitsOnBackground(after) {
+		return true
+	}
+	bt, at := before.Turn.V, after.Turn.V
+	return !bt.OpenedAt.Equal(at.OpenedAt) || !bt.SettledAt.Equal(at.SettledAt) || !bt.SnoozedUntil.Equal(at.SnoozedUntil)
 }
 
 func stopJudgedBy(checkpoint attention.Checkpoint, view sessionmonitor.View) time.Time {
@@ -417,7 +530,33 @@ func (d *Daemon) recordAttentionVerdict(session protocol.SessionID, at time.Time
 	a.mu.Unlock()
 	d.appendAttentionLog(entry)
 	d.logf("attention: session=%s checkpoint=%s %s", session, facts.Checkpoint, verdict)
-	followUp := &attentionFollowUp{verdictAt: at, checkpoint: facts.Checkpoint, verdict: verdict}
+	d.startAttentionFollowUp(session, at, facts.Checkpoint, verdict)
+	return entry
+}
+
+func (d *Daemon) recordAttentionEscalation(entry attention.LogEntry) attention.LogEntry {
+	a := &d.attention
+	a.mu.Lock()
+	previous := a.judged[entry.Session]
+	entry.Kind = attention.LogVerdict
+	entry.Key = previous.key
+	entry.Stop = previous.stop
+	entry.Subjects = previous.subjects
+	if a.judged == nil {
+		a.judged = map[protocol.SessionID]judgedFacts{}
+	}
+	a.judged[entry.Session] = judgedFrom(entry)
+	a.mu.Unlock()
+	d.appendAttentionLog(entry)
+	verdict := attention.Verdict{Kind: entry.Verdict, Decider: entry.Decider, Label: entry.Label, Reason: entry.Reason}
+	d.logf("attention: session=%s checkpoint=%s %s", entry.Session, entry.Checkpoint, verdict)
+	d.startAttentionFollowUp(entry.Session, entry.At, entry.Checkpoint, verdict)
+	return entry
+}
+
+func (d *Daemon) startAttentionFollowUp(session protocol.SessionID, at time.Time, checkpoint attention.Checkpoint, verdict attention.Verdict) {
+	followUp := &attentionFollowUp{verdictAt: at, checkpoint: checkpoint, verdict: verdict}
+	a := &d.attention
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.followUps == nil {
@@ -427,7 +566,6 @@ func (d *Daemon) recordAttentionVerdict(session protocol.SessionID, at time.Time
 	followUp.timer = d.clock.AfterFunc(AttentionFollowUpTimer, attentionFollowUpWindow, func() {
 		d.life.Do("attentionFollowUp", func() { d.resolveAttentionFollowUp(session, followUp, followUpNothing) })
 	})
-	return entry
 }
 
 func (d *Daemon) resolveAttentionFollowUps(session protocol.SessionID, outcome string) {
