@@ -776,6 +776,86 @@ fn a_stop_whose_answer_the_dropped_link_lost_gives_back_its_words_from_the_chat_
     assert_eq!(composed(&world), "only the payment step\n\nand the cart");
 }
 
+/// A chat working, with `typed` in its composer and a stop sent whose answer the daemon holds;
+/// the stop's request.
+fn stopped_while_typing(typed: &str) -> (World, Value) {
+    let daemon = Daemon::scripted();
+    daemon.answer_in_turn("chat_stop", [Answer::Hold]);
+    let mut world = opened(daemon);
+    change(
+        &mut world,
+        2,
+        json!([["s", ["state", "status"], "working"]]),
+    );
+    world.gesture(|app| app.type_text(typed));
+    world.settle();
+    press(&mut world, Key::Escape);
+    let stop = world.daemon.sent_of("chat_stop").remove(0);
+    (world, stop)
+}
+
+fn stop_answered(world: &mut World, stop: &Value, withdrawn: &[&str]) {
+    world.daemon.reply_to(
+        stop,
+        json!({"event": "chat_result", "success": true, "withdrawn": withdrawn}),
+    );
+    world.settle();
+}
+
+#[test]
+fn a_stop_on_a_server_whose_interrupted_row_names_no_stop_gives_back_its_words_once_from_its_answer()
+ {
+    let (mut world, stop) = stopped_while_typing("and the cart");
+    let mut after = rows().as_array().cloned().unwrap_or_default();
+    after.push(
+        json!({"_tag": "notice", "id": "e5", "entry": 5, "event": "interrupted",
+                      "author": {"id": "ada", "name": "ada"}, "text": "ada interrupted"}),
+    );
+    emit(
+        &mut world,
+        1,
+        true,
+        timeline(Value::Array(after.clone()), idle()),
+    );
+    assert_eq!(composed(&world), "and the cart");
+
+    stop_answered(&mut world, &stop, &["only the payment step"]);
+    assert_eq!(composed(&world), "only the payment step\n\nand the cart");
+
+    emit(&mut world, 1, true, timeline(Value::Array(after), idle()));
+    assert_eq!(composed(&world), "only the payment step\n\nand the cart");
+}
+
+#[test]
+fn a_stop_whose_answer_and_interrupted_row_both_bring_its_words_gives_them_back_once() {
+    for answer_first in [true, false] {
+        let (mut world, stop) = stopped_while_typing("and the cart");
+        let request = stop_request(&world);
+        let mut after = rows().as_array().cloned().unwrap_or_default();
+        after.push(interrupted(&request, &[("ada", "only the payment step")]));
+        let row = |world: &mut World| {
+            emit(
+                world,
+                1,
+                true,
+                timeline(Value::Array(after.clone()), idle()),
+            );
+        };
+        if answer_first {
+            stop_answered(&mut world, &stop, &["only the payment step"]);
+            row(&mut world);
+        } else {
+            row(&mut world);
+            stop_answered(&mut world, &stop, &["only the payment step"]);
+        }
+        assert_eq!(
+            composed(&world),
+            "only the payment step\n\nand the cart",
+            "answer first: {answer_first}"
+        );
+    }
+}
+
 #[test]
 fn a_call_the_chat_asks_about_waits_for_the_words_being_written_then_return_allows_it_and_escape_denies_the_next()
  {

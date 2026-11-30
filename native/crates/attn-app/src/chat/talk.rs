@@ -27,7 +27,7 @@ pub(super) struct Talk {
     answered: HashSet<String>,
     /// The call the tile last asked about, so a new one takes the keyboard once.
     asked: Option<String>,
-    /// The stops sent whose interrupted row has yet to give back the words they took.
+    /// The stops sent whose words are yet to come back, from their answer or their interrupted row.
     stops: Vec<String>,
     /// Typing started a message and the composer has yet to take the keyboard, so what is typed
     /// meanwhile goes to it.
@@ -233,7 +233,10 @@ fn answered(state: &mut State, session: &str, request: &str, answer: Answer, tx:
 }
 
 /// Stops the run of the chat of `session`. The words the stop takes back come back to the
-/// composer from the chat's interrupted row, so they come back also when the answer is lost.
+/// composer once, from the stop's answer or the chat's interrupted row that names the stop,
+/// whichever comes first: the row brings them when the answer is lost, and the answer when the
+/// chat's server writes rows without the stop's request. An answer without words leaves the stop
+/// to its row.
 pub(super) fn stop(state: &mut State, session: &str, tx: &mut Tx) {
     let request = state.next_request_id();
     talk_of(state, session).stops.push(request.clone());
@@ -242,13 +245,35 @@ pub(super) fn stop(state: &mut State, session: &str, tx: &mut Tx) {
         session_id: session.to_owned(),
         ..ChatStopMessage::new()
     };
+    let (session, stop) = (session.to_owned(), request.clone());
     state.act_as(
         request,
         &message,
         Refused::Prefixed("Could not stop the chat"),
-        |_, _, _| {},
+        move |state, reply, _| {
+            let words = reply
+                .parse::<ChatResultMessage>()
+                .and_then(|result| result.withdrawn)
+                .unwrap_or_default();
+            if !words.is_empty() && give_back_stop(talk_of(state, &session), &stop, words) {
+                changed(state);
+            }
+        },
         tx,
     );
+}
+
+/// Gives back `words` for the stop `request` unless its words already came back; whether they
+/// came back now.
+fn give_back_stop(talk: &mut Talk, request: &str, words: Vec<String>) -> bool {
+    let Some(at) = talk.stops.iter().position(|stop| stop == request) else {
+        return false;
+    };
+    talk.stops.remove(at);
+    if !words.is_empty() {
+        give_back(&mut talk.draft, words);
+    }
+    true
 }
 
 /// The person's words that each of `stops` took back, by stop, from the interrupted rows the
@@ -290,10 +315,7 @@ fn give_back_stopped(state: &mut State, session: &str) {
     }
     let talk = talk_of(state, session);
     for (request, words) in taken {
-        talk.stops.retain(|stop| *stop != request);
-        if !words.is_empty() {
-            give_back(&mut talk.draft, words);
-        }
+        give_back_stop(talk, &request, words);
     }
     changed(state);
 }

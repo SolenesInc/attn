@@ -46,7 +46,11 @@ adding claims: [Harness behavior](../harnesses.md).
   their text only (images and named skills are lost when re-submitted); inputs
   arriving mid-stop are not withdrawn `[9fbd582]`. An optional `requestId`
   names the stop: the interrupted notice row carries it and the withdrawn
-  inputs, with their authors, from the same commit `[de69dbb]`.
+  inputs, with their authors, from the same commit `[de69dbb]`. A protocol 2
+  server from before de69dbb, which attn reuses when it already runs, takes
+  `requestId` but writes a row with only `author` and `text`, so on it the
+  person's stopped words come back only from the answer, and a stop whose
+  answer is lost loses them.
 - **`conversation/compact`:** waits for the next step or end of a running turn
   and returns `outcome: compacted | nothing_to_compact | failed | stopped`
   `[a903aa0]`.

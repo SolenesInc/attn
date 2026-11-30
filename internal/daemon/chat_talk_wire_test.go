@@ -2,6 +2,7 @@ package daemon_test
 
 import (
 	"encoding/json"
+	"slices"
 	"testing"
 
 	"github.com/victorarias/attn/internal/fakeagent"
@@ -56,7 +57,11 @@ func TestStopEndsTheChatsRunAndItsRowNamesTheStopWithTheWordsThatWaitedAndContin
 	screen := watchChat(t, app, session, "screen-1", nil)
 	screen.next()
 
-	requireTalked(t, "stop", talkToChat(app, "stop-1", protocol.ChatStopMessage{Cmd: protocol.CmdChatStop, RequestID: "stop-1", SessionID: sent}))
+	stopped := talkToChat(app, "stop-1", protocol.ChatStopMessage{Cmd: protocol.CmdChatStop, RequestID: "stop-1", SessionID: sent})
+	requireTalked(t, "stop", stopped)
+	if !slices.Equal(stopped.Withdrawn, []string{waiting}) {
+		t.Fatalf("the stop answered %q, want the words that waited for the run", stopped.Withdrawn)
+	}
 	server.AwaitInterrupted(session)
 	row := screen.awaitRow(func(r chatRow) bool { return r.Kind == "sigma.interrupted" })
 	var stop struct {
@@ -78,6 +83,27 @@ func TestStopEndsTheChatsRunAndItsRowNamesTheStopWithTheWordsThatWaitedAndContin
 
 	if r := talkToChat(app, "continue-2", protocol.ChatContinueMessage{Cmd: protocol.CmdChatContinue, RequestID: "continue-2", SessionID: sent}); r.Success || protocol.Deref(r.Error) == "" {
 		t.Fatalf("continuing a chat that works answered %+v, want its server's refusal", r)
+	}
+}
+
+func TestAStopOnASigmaWhoseInterruptedRowNamesNoStopAnswersTheUsersWordsThatWaited(t *testing.T) {
+	w := newWorld(t, fakeagent.Sigma)
+	app, cli := w.App(), w.Client()
+	registerSessions(t, w, cli, "lead")
+	session, server := workingSigmaChat(t, w, app, "find the flaky checkout test")
+	server.WriteOldInterruptRows(session)
+	sent := protocol.SessionID(session)
+	waiting := "only the payment step"
+	requireTalked(t, "a send while the chat works", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: sent, Text: waiting}))
+	server.QueueFromTile(session, "and the cart")
+	if steer := sendPeerMessage(t, cli, "lead", session, "New code logs through slog.", "steer"); steer.Status != protocol.AgentMsgStatusSteered {
+		t.Fatalf("a steer to a working Sigma = %+v, want steered", steer)
+	}
+
+	stopped := talkToChat(app, "stop-1", protocol.ChatStopMessage{Cmd: protocol.CmdChatStop, RequestID: "stop-1", SessionID: sent})
+	requireTalked(t, "stop", stopped)
+	if !slices.Equal(stopped.Withdrawn, []string{waiting}) {
+		t.Fatalf("the stop answered %q, want only the user's words that waited for the run", stopped.Withdrawn)
 	}
 }
 

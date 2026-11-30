@@ -2463,6 +2463,9 @@ type ChatResultMessage struct {
 
 	// Success corresponds to the JSON schema field "success".
 	Success bool `json:"success"`
+
+	// Withdrawn corresponds to the JSON schema field "withdrawn".
+	Withdrawn []string `json:"withdrawn,omitempty,omitzero"`
 }
 
 type ChatRowsMessage struct {

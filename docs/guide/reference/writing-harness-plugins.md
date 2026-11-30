@@ -438,9 +438,10 @@ The required calls are `initialize`, `status/watch`, `conversation/list`,
   `steer`, so they run after it. The user's stop names itself with a
   `requestId`, and the timeline shows it as a notice row with `event`
   `interrupted`, that `requestId`, and the inputs it withdrew as
-  `withdrawn`, in the shape the answer lists them. Attn puts the inputs of
-  that row written by the row's `author` back in the chat's composer, so they
-  come back also when the connection drops before the answer. Attn takes its
+  `withdrawn`, in the shape the answer lists them. Attn puts the user's own
+  inputs back in the chat's composer once, from the answer or from that row,
+  whichever arrives first, so they come back also when the connection drops
+  before the answer. Attn takes its
   own inbox messages among the answer's inputs back into the inbox, matched by
   the `requestId` it submitted them with, and holds its input to the
   conversation until the user's next words. When the server

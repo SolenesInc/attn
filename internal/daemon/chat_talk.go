@@ -13,9 +13,10 @@ import (
 
 // chatAnswer is the owner's answer to a call on a chat's server.
 type chatAnswer struct {
-	Accepted *bool  `json:"accepted,omitempty"`
-	Model    string `json:"model,omitempty"`
-	Provider string `json:"provider,omitempty"`
+	Accepted  *bool    `json:"accepted,omitempty"`
+	Model     string   `json:"model,omitempty"`
+	Provider  string   `json:"provider,omitempty"`
+	Withdrawn []string `json:"withdrawn,omitempty"`
 }
 
 func (d *Daemon) registerChatParts(parts map[string]machinePart) {
@@ -80,7 +81,7 @@ func (d *Daemon) inChatProfile(client *wsClient, session protocol.SessionID, req
 		if client.selectedProfile() != profile {
 			return
 		}
-		result.Success, result.Accepted = err == nil, answer.Accepted
+		result.Success, result.Accepted, result.Withdrawn = err == nil, answer.Accepted, answer.Withdrawn
 		if err != nil {
 			result.Error = protocol.Ptr(err.Error())
 		}
@@ -89,7 +90,8 @@ func (d *Daemon) inChatProfile(client *wsClient, session protocol.SessionID, req
 }
 
 func (d *Daemon) stopChat(ctx context.Context, msg protocol.ChatStopMessage) (chatAnswer, error) {
-	return chatAnswer{}, d.appServer.ChatStop(ctx, msg.SessionID, msg.RequestID)
+	withdrawn, err := d.appServer.ChatStop(ctx, msg.SessionID, msg.RequestID)
+	return chatAnswer{Withdrawn: withdrawn}, err
 }
 
 func (d *Daemon) continueChat(ctx context.Context, msg protocol.ChatContinueMessage) (chatAnswer, error) {

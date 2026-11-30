@@ -10797,13 +10797,15 @@ model ChatModelMessage {
 
 // Answers chat_send, chat_stop, chat_continue, chat_approve and chat_model.
 // accepted answers chat_approve: false when another answer came first, or
-// the call no longer waits.
+// the call no longer waits. withdrawn answers chat_stop: the user's words that
+// waited for the run, which the stop took back, oldest first.
 model ChatResultMessage {
   event: "chat_result";
   request_id: string;
   success: boolean;
   error?: string;
   accepted?: boolean;
+  withdrawn?: string[];
 }
 
 model TranscriptActivityResult {
