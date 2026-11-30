@@ -2508,7 +2508,7 @@ checksum = "9c4482d912d7671a7cd2089794f90ef3bb5f5f8c738230fb0fcd50fa020f0ed3"
 [[package]]
 name = "parley_engine"
 version = "0.12.0"
-source = "git+https://github.com/SolenesInc/rune?rev=08e84e9a13cb44e29e8e2af5e23f15447fbea10b#08e84e9a13cb44e29e8e2af5e23f15447fbea10b"
+source = "git+https://github.com/SolenesInc/rune?rev=356148e63ce23e910c72b07c4a5e7a4499e8b812#356148e63ce23e910c72b07c4a5e7a4499e8b812"
 dependencies = [
  "fontique",
  "harfrust",
@@ -2738,7 +2738,7 @@ dependencies = [
 [[package]]
 name = "procwatch"
 version = "0.1.0"
-source = "git+https://github.com/SolenesInc/rune?rev=08e84e9a13cb44e29e8e2af5e23f15447fbea10b#08e84e9a13cb44e29e8e2af5e23f15447fbea10b"
+source = "git+https://github.com/SolenesInc/rune?rev=356148e63ce23e910c72b07c4a5e7a4499e8b812#356148e63ce23e910c72b07c4a5e7a4499e8b812"
 dependencies = [
  "libc",
 ]
@@ -2960,7 +2960,7 @@ dependencies = [
 [[package]]
 name = "rune"
 version = "0.0.1"
-source = "git+https://github.com/SolenesInc/rune?rev=08e84e9a13cb44e29e8e2af5e23f15447fbea10b#08e84e9a13cb44e29e8e2af5e23f15447fbea10b"
+source = "git+https://github.com/SolenesInc/rune?rev=356148e63ce23e910c72b07c4a5e7a4499e8b812#356148e63ce23e910c72b07c4a5e7a4499e8b812"
 dependencies = [
  "accesskit",
  "accesskit_macos",
@@ -3039,7 +3039,7 @@ dependencies = [
 [[package]]
 name = "rune-highlights"
 version = "0.0.1"
-source = "git+https://github.com/SolenesInc/rune?rev=08e84e9a13cb44e29e8e2af5e23f15447fbea10b#08e84e9a13cb44e29e8e2af5e23f15447fbea10b"
+source = "git+https://github.com/SolenesInc/rune?rev=356148e63ce23e910c72b07c4a5e7a4499e8b812#356148e63ce23e910c72b07c4a5e7a4499e8b812"
 dependencies = [
  "unicode-ident",
  "wasmparser",
@@ -3048,7 +3048,7 @@ dependencies = [
 [[package]]
 name = "rune-kit"
 version = "0.0.1"
-source = "git+https://github.com/SolenesInc/rune?rev=08e84e9a13cb44e29e8e2af5e23f15447fbea10b#08e84e9a13cb44e29e8e2af5e23f15447fbea10b"
+source = "git+https://github.com/SolenesInc/rune?rev=356148e63ce23e910c72b07c4a5e7a4499e8b812#356148e63ce23e910c72b07c4a5e7a4499e8b812"
 dependencies = [
  "icu_normalizer",
  "pulldown-cmark",
@@ -3062,7 +3062,7 @@ dependencies = [
 [[package]]
 name = "rune-mac"
 version = "0.0.1"
-source = "git+https://github.com/SolenesInc/rune?rev=08e84e9a13cb44e29e8e2af5e23f15447fbea10b#08e84e9a13cb44e29e8e2af5e23f15447fbea10b"
+source = "git+https://github.com/SolenesInc/rune?rev=356148e63ce23e910c72b07c4a5e7a4499e8b812#356148e63ce23e910c72b07c4a5e7a4499e8b812"
 dependencies = [
  "objc2 0.5.3",
  "rune-notify",
@@ -3071,7 +3071,7 @@ dependencies = [
 [[package]]
 name = "rune-mermaid"
 version = "0.0.1"
-source = "git+https://github.com/SolenesInc/rune?rev=08e84e9a13cb44e29e8e2af5e23f15447fbea10b#08e84e9a13cb44e29e8e2af5e23f15447fbea10b"
+source = "git+https://github.com/SolenesInc/rune?rev=356148e63ce23e910c72b07c4a5e7a4499e8b812#356148e63ce23e910c72b07c4a5e7a4499e8b812"
 dependencies = [
  "rune",
 ]
@@ -3079,12 +3079,12 @@ dependencies = [
 [[package]]
 name = "rune-motion"
 version = "0.1.0"
-source = "git+https://github.com/SolenesInc/rune?rev=08e84e9a13cb44e29e8e2af5e23f15447fbea10b#08e84e9a13cb44e29e8e2af5e23f15447fbea10b"
+source = "git+https://github.com/SolenesInc/rune?rev=356148e63ce23e910c72b07c4a5e7a4499e8b812#356148e63ce23e910c72b07c4a5e7a4499e8b812"
 
 [[package]]
 name = "rune-notify"
 version = "0.0.1"
-source = "git+https://github.com/SolenesInc/rune?rev=08e84e9a13cb44e29e8e2af5e23f15447fbea10b#08e84e9a13cb44e29e8e2af5e23f15447fbea10b"
+source = "git+https://github.com/SolenesInc/rune?rev=356148e63ce23e910c72b07c4a5e7a4499e8b812#356148e63ce23e910c72b07c4a5e7a4499e8b812"
 dependencies = [
  "block2 0.5.1",
  "objc2 0.5.3",
@@ -3093,7 +3093,7 @@ dependencies = [
 [[package]]
 name = "rune-perf"
 version = "0.1.0"
-source = "git+https://github.com/SolenesInc/rune?rev=08e84e9a13cb44e29e8e2af5e23f15447fbea10b#08e84e9a13cb44e29e8e2af5e23f15447fbea10b"
+source = "git+https://github.com/SolenesInc/rune?rev=356148e63ce23e910c72b07c4a5e7a4499e8b812#356148e63ce23e910c72b07c4a5e7a4499e8b812"
 dependencies = [
  "procwatch",
  "serde_json",
@@ -3102,7 +3102,7 @@ dependencies = [
 [[package]]
 name = "rune-staging"
 version = "0.0.1"
-source = "git+https://github.com/SolenesInc/rune?rev=08e84e9a13cb44e29e8e2af5e23f15447fbea10b#08e84e9a13cb44e29e8e2af5e23f15447fbea10b"
+source = "git+https://github.com/SolenesInc/rune?rev=356148e63ce23e910c72b07c4a5e7a4499e8b812#356148e63ce23e910c72b07c4a5e7a4499e8b812"
 dependencies = [
  "wgpu",
 ]
@@ -3110,7 +3110,7 @@ dependencies = [
 [[package]]
 name = "rune-taffy"
 version = "0.0.1"
-source = "git+https://github.com/SolenesInc/rune?rev=08e84e9a13cb44e29e8e2af5e23f15447fbea10b#08e84e9a13cb44e29e8e2af5e23f15447fbea10b"
+source = "git+https://github.com/SolenesInc/rune?rev=356148e63ce23e910c72b07c4a5e7a4499e8b812#356148e63ce23e910c72b07c4a5e7a4499e8b812"
 dependencies = [
  "taffy",
 ]
@@ -3213,8 +3213,7 @@ checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 [[package]]
 name = "sctk-adwaita"
 version = "0.10.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b6277f0217056f77f1d8f49f2950ac6c278c0d607c45f5ee99328d792ede24ec"
+source = "git+https://github.com/SolenesInc/rune?rev=356148e63ce23e910c72b07c4a5e7a4499e8b812#356148e63ce23e910c72b07c4a5e7a4499e8b812"
 dependencies = [
  "log",
  "smithay-client-toolkit",
