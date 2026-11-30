@@ -65,7 +65,7 @@ fi
 echo "Previous release under test: $("$ATTN_UPGRADE_RELEASE_BIN" --version)"
 if [ -z "${ATTN_E2E_BIN:-}" ]; then
   mkdir -p "$test_root/current"
-  go build -ldflags "-X github.com/victorarias/attn/internal/buildinfo.SnapshotFormat=$(bash scripts/snapshot-format.sh)" \
+  go build -ldflags "-X github.com/victorarias/attn/internal/buildinfo.SnapshotFormat=$(bash scripts/snapshot-format.sh) -X github.com/victorarias/attn/internal/buildinfo.SourceFingerprint=$(bash scripts/source-fingerprint.sh --field fingerprint)" \
     -o "$test_root/current/attnd" ./cmd/attnd
   bash scripts/rust-cli.sh build --out "$test_root/current/attn"
   export ATTN_E2E_BIN="$test_root/current/attn"

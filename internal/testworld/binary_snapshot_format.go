@@ -9,13 +9,15 @@ import (
 
 var formatBinaries sync.Map
 
+// AttnBinaryWithSnapshotFormat is this source built with snapshot format, under a source fingerprint of its own as
+// every shipped build has, so attn daemon ensure replaces a daemon of any other build with it.
 func AttnBinaryWithSnapshotFormat(t testing.TB, format string) string {
 	t.Helper()
 	build, _ := formatBinaries.LoadOrStore(format, sync.OnceValues(func() (string, error) {
 		if processDir == "" {
 			return "", fmt.Errorf("testworld.AttnBinaryWithSnapshotFormat builds into the process directory that testworld.Main creates; call it from TestMain")
 		}
-		return buildPair(filepath.Join(processDir, "bin", "attn-format-"+format), "-w -X github.com/victorarias/attn/internal/buildinfo.SnapshotFormat="+format)
+		return buildPair(filepath.Join(processDir, "bin", "attn-format-"+format), "-w -X github.com/victorarias/attn/internal/buildinfo.SnapshotFormat="+format+" -X github.com/victorarias/attn/internal/buildinfo.SourceFingerprint=git:snapshot-format-"+format)
 	}))
 	binary, err := build.(func() (string, error))()
 	if err != nil {
