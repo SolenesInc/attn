@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Usage wait test hangs behind a held session cost window",
+  "at": "2026-11-30T02:49:55.305Z",
+  "url": "https://github.com/victorarias/attn/actions/runs/46337420107",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "6c16ff88c3621c92420b9676329f02915bf5f179"
+}
