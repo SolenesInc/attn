@@ -2,6 +2,7 @@ import {
   Appearance,
   AppState,
   BackHandler,
+  Dimensions,
   Keyboard,
   KeyboardAvoidingView,
   Linking,
@@ -80,6 +81,7 @@ import {
   type OpenSession,
 } from './model'
 import { ImageRefusedError, Phone, type PushEvent } from './Phone'
+import { SwipeBack } from './SwipeBack'
 import { PushToken, pushHomeKey, type PushHome } from './push'
 import {
   Badge,
@@ -916,6 +918,17 @@ export const notificationTaps = Subscription.make(
   ),
 )
 
+export const swipeBackWidths = Subscription.make(
+  'swipe-back-widths',
+  Stream.unwrap(
+    Effect.map(Native.Device, (device) =>
+      device.os === 'ios'
+        ? Stream.concat(Stream.fromEffect(Dimensions.get), Dimensions.changes)
+        : Stream.empty,
+    ),
+  ).pipe(Stream.map(({ window }) => AppMessage.MeasuredSwipeBack({ width: window.width }))),
+)
+
 const clock = Subscription.make(
   'clock',
   Stream.tick('30 seconds').pipe(
@@ -1664,7 +1677,7 @@ const ZoomView = (h: H, model: AppModel, palette: Palette) =>
   model.zoom === null
     ? null
     : Modal(h, { onRequestClose: AppMessage.PressedCloseZoom(), animationType: 'fade' }).children(
-        SafeArea(h)
+        SwipeBack(h, model.swipeBackWidth, 'zoom', SafeArea(h))
           .prop('testID', 'zoom')
           .style({ flex: 1, backgroundColor: palette.page })
           .children(
@@ -1730,6 +1743,7 @@ export const initialModel: AppModel = {
   composers: {},
   terminalStatus: '',
   keyboardHeight: 0,
+  swipeBackWidth: null,
   dark: false,
   loaded: false,
   unreadablePairings: '',
@@ -1900,6 +1914,8 @@ export const AppNoDeps = AppDef.make({
     PressedGardenTab: ($) =>
       $.evolve({ screen: 'garden', seedTrail: [], seedMove: null, openAsk: null, zoom: null }),
     PressedPairingsTab: ($) => $.evolve({ screen: 'pairings' }),
+    StartedSwipeBack: ($) => $.model,
+    MeasuredSwipeBack: ($, { width }) => $.evolve({ swipeBackWidth: width }),
     PressedBack: ($) => {
       const model = $.model
       if (model.zoom !== null) return $.evolve({ zoom: null })
@@ -2239,17 +2255,36 @@ export const AppNoDeps = AppDef.make({
     model.foreground && ticks(model) && clock,
     pushTokens,
     notificationTaps,
+    swipeBackWidths,
   ],
   view: (h, model) => {
     const palette = model.dark ? dark : light
     if (model.screen === 'session') {
+      const key = `session/${model.openSession?.pairingId}/${model.openSession?.sessionId}`
       return SafeArea(h)
         .style({ flex: 1, backgroundColor: palette.page })
-        .children(SessionScreen(h, model, palette))
+        .children(
+          SwipeBack(
+            h,
+            model.swipeBackWidth,
+            key,
+            h.view
+              .key(key)
+              .style({ flex: 1, backgroundColor: palette.page })
+              .children(SessionScreen(h, model, palette)),
+          ),
+        )
     }
     const back = backLabel(model)
     const waiting = waitingCount(model)
-    return SafeArea(h)
+    const key =
+      model.screen === 'ask'
+        ? `ask/${openAskKey(model)}`
+        : model.screen === 'seed'
+          ? `seed/${openSeedKey(model)}`
+          : model.screen
+    const page = h.view
+      .key(key)
       .style({ flex: 1, backgroundColor: palette.page })
       .children(
         h.view
@@ -2283,17 +2318,15 @@ export const AppNoDeps = AppDef.make({
               : null,
           ),
         h.scroll
-          .key(
-            model.screen === 'ask'
-              ? `ask/${openAskKey(model)}`
-              : model.screen === 'seed'
-                ? `seed/${openSeedKey(model)}`
-                : model.screen,
-          )
           .style({ flex: 1 })
           .prop('contentContainerStyle', { paddingHorizontal: 16, paddingBottom: 24 })
           .prop('keyboardShouldPersistTaps', 'handled')
           .children(PushNotes(h, model, palette), ScreenView(h, model, palette)),
+      )
+    return SafeArea(h)
+      .style({ flex: 1, backgroundColor: palette.page })
+      .children(
+        SwipeBack(h, back ? model.swipeBackWidth : null, key, page),
         h.view
           .style({
             flexDirection: 'row',

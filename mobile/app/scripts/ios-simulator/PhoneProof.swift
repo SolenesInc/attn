@@ -91,14 +91,45 @@ final class PhoneProof: XCTestCase {
     expectLiveQueue("push-tap-queue")
   }
 
+  func swipeFromLeftEdge(across fraction: CGFloat) {
+    let width = app.windows.firstMatch.frame.width
+    let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: 8, dy: 0))
+    from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: width * fraction, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.2)
+  }
+
+  func swipeBack(from screen: XCUIElement, _ name: String) {
+    swipeFromLeftEdge(across: 0.25)
+    XCTAssertTrue(screen.waitForExistence(timeout: 5), "a swipe a quarter of the way across left \(name)")
+    shot("\(name)-swipe-short")
+    swipeFromLeftEdge(across: 0.7)
+    let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: screen)
+    XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 10), .completed, "an edge swipe did not leave \(name)")
+    shot("\(name)-swipe-back")
+  }
+
+  func zoomFirstVisual(on screen: XCUIElement, _ name: String) {
+    let visual = element("label BEGINSWITH 'Open the' AND label ENDSWITH 'full screen'")
+    guard visual.waitForExistence(timeout: 10) else { return }
+    visual.tap()
+    let zoom = element("identifier == 'zoom'")
+    XCTAssertTrue(zoom.waitForExistence(timeout: 10), "the \(name)'s visual did not open full screen")
+    shot("\(name)-zoom")
+    swipeBack(from: zoom, "\(name)-zoom")
+    XCTAssertTrue(screen.exists, "the swipe left the \(name) with its zoom")
+  }
+
   func test5Ask() throws {
     app.launch()
     expectLiveQueue("asks-queue")
     let entry = element("identifier == 'ask-entry'")
     guard entry.waitForExistence(timeout: 30) else { throw XCTSkip("the paired profile has no open ask") }
     entry.tap()
-    XCTAssertTrue(element("identifier == 'ask-screen'").waitForExistence(timeout: 30), "the ask did not open")
+    let screen = element("identifier == 'ask-screen'")
+    XCTAssertTrue(screen.waitForExistence(timeout: 30), "the ask did not open")
     shot("ask")
+    zoomFirstVisual(on: screen, "ask")
+    swipeBack(from: screen, "ask")
+    XCTAssertTrue(element("identifier == 'ask-entry'").waitForExistence(timeout: 10), "the swipe did not return to the queue")
   }
 
   func test6Garden() {
@@ -108,8 +139,12 @@ final class PhoneProof: XCTestCase {
     XCTAssertTrue(entry.waitForExistence(timeout: 60), "the garden shows no seed")
     shot("garden")
     entry.tap()
-    XCTAssertTrue(element("identifier == 'seed-screen'").waitForExistence(timeout: 30), "the seed did not open")
+    let screen = element("identifier == 'seed-screen'")
+    XCTAssertTrue(screen.waitForExistence(timeout: 30), "the seed did not open")
     shot("seed")
+    zoomFirstVisual(on: screen, "seed")
+    swipeBack(from: screen, "seed")
+    XCTAssertTrue(element("identifier == 'seed-entry'").waitForExistence(timeout: 10), "the swipe did not return to the Garden")
   }
 
   func shotAfterPaint(_ name: String) {
@@ -143,8 +178,10 @@ final class PhoneProof: XCTestCase {
   }
 
   func test7Terminal() throws {
-    _ = try openSession("terminal-queue")
+    let terminal = try openSession("terminal-queue")
     shotAfterPaint("terminal")
+    swipeBack(from: terminal, "terminal")
+    expectLiveQueue("terminal-swipe-queue")
   }
 
   func test8Type() throws {

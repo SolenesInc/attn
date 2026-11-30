@@ -19,6 +19,11 @@ Steps, always run in this order (default: pair relaunch push asks garden termina
   terminal  opens the terminal of the queue's session whose title has TITLE
             (--session), which makes the phone that terminal's size owner,
             so name a session of your own; skipped without --session
+
+asks and garden open the first image or diagram of the ask or seed full
+screen, when it has one. asks, garden and terminal leave each screen they
+open with a swipe from the left edge: one a quarter of the way across must
+leave the screen open, and one most of the way across must go back.
   type      sends a marker from that session's composer and waits until the
             home says it delivered it, then drags into scrollback and
             double-taps back to the bottom; the double tap must move the
