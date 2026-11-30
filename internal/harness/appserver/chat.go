@@ -8,19 +8,36 @@ import (
 )
 
 // ChatStop stops the run of the session's conversation as the person, as closing the session stops it as attn; what
-// it said stays. The conversation's interrupted row names the stop by request, with the inputs it took back.
+// it said stays. The conversation's interrupted row names the stop by request, with the inputs it took back. attn's
+// rings among them go back to the inbox, and attn's input waits for the person's next words.
 func (c *Client) ChatStop(ctx context.Context, session protocol.SessionID, request string) error {
 	l, conversation, err := c.timelineOf(session)
 	if err != nil {
 		return err
 	}
-	_, err = l.interrupt(ctx, conversation, harness.VoiceUser, request)
-	return err
+	l.b.stops.stop(session)
+	interrupted, err := l.interrupt(ctx, conversation, harness.VoiceUser, request)
+	if err != nil {
+		l.b.stops.resume(session)
+		return err
+	}
+	for _, back := range l.b.stops.withdrew(session, interrupted) {
+		c.host.Events().Settled(back.id, back.ring, false, nil, nil)
+	}
+	return nil
 }
 
 // ChatContinue runs the session's conversation again from where its last run ended without an answer.
 func (c *Client) ChatContinue(ctx context.Context, session protocol.SessionID) error {
-	return c.chatCall(ctx, session, "conversation/continue", nil, nil)
+	l, _, err := c.timelineOf(session)
+	if err != nil {
+		return err
+	}
+	if err := c.chatCall(ctx, session, "conversation/continue", nil, nil); err != nil {
+		return err
+	}
+	l.b.stops.resume(session)
+	return nil
 }
 
 // ChatApprove answers the call of the session's conversation that waits for the person; accepted is false when

@@ -171,11 +171,11 @@ func (s *Store) PutPeerMessage(message inbox.Message, to who.Address) error {
 	return tx.Commit()
 }
 
-// DropPeerTurn makes the messages behind these inbox items wait for the turn to end, as messages sent without a turn use do, and keeps the sender's account of why.
+// DropPeerTurn makes the messages behind these inbox items wait undelivered for the turn to end, as messages sent without a turn use do, and keeps the sender's account of why.
 func (s *Store) DropPeerTurn(items []string, lapse string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, err := s.db.Exec(`UPDATE peer_messages SET turn='', turn_lapse=? WHERE id IN (SELECT source_id FROM inbox_items WHERE kind=? AND id IN (SELECT value FROM json_each(?)))`, lapse, inbox.PeerMessage, jsonStrings(items))
+	_, err := s.db.Exec(`UPDATE peer_messages SET turn='', turn_lapse=?, delivered_as='' WHERE id IN (SELECT source_id FROM inbox_items WHERE kind=? AND id IN (SELECT value FROM json_each(?)))`, lapse, inbox.PeerMessage, jsonStrings(items))
 	return err
 }
 

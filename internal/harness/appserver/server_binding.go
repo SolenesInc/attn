@@ -26,6 +26,7 @@ type serverBinding struct {
 	terminal       harness.TerminalID
 	conversationOf func(harness.TerminalID) (string, bool)
 	interrupting   sync.Map
+	stops          chatStops
 }
 
 func newServerBinding(b Binding) *serverBinding {

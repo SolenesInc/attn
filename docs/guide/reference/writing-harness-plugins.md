@@ -418,6 +418,10 @@ The required calls are `initialize`, `status/watch`, `conversation/list`,
   Attn starts a new one when it next needs one.
 - `conversation/submit {conversation, requestId, author: {id, name}, text,
   steer?: true}`. `steer` comes only to a server that declares `steer`.
+  What the user writes comes with their user name as `id` and `name`.
+  Everything Attn delivers itself comes with `id` `attn`, including a
+  message another agent passes on as the user's words, which keeps the user's
+  name.
 - `conversation/interrupt {conversation, author: {id, name}, requestId?}`,
   sent in three cases:
   - the last session holding a conversation closes and `onClose` is
@@ -436,7 +440,10 @@ The required calls are `initialize`, `status/watch`, `conversation/list`,
   `interrupted`, that `requestId`, and the inputs it withdrew as
   `withdrawn`, in the shape the answer lists them. Attn puts the inputs of
   that row written by the row's `author` back in the chat's composer, so they
-  come back also when the connection drops before the answer. When the server
+  come back also when the connection drops before the answer. Attn takes its
+  own inbox messages among the answer's inputs back into the inbox, matched by
+  the `requestId` it submitted them with, and holds its input to the
+  conversation until the user's next words. When the server
   stops the run but refuses the message, Attn shows the run's interrupted end
   and keeps the message queued.
 

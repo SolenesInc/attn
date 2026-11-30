@@ -229,8 +229,15 @@ worker has its own session, so messages and approvals go directly to it. Message
 end, as they do for other harnesses, unless the agent sends with
 `attn agent msg --steer`, which reaches the run at its next step, or
 `--interrupt`, which stops the run and starts the next one with the message.
-Whatever arrives while no run works starts one. A retried delivery is one
-follow-up.
+Whatever arrives while no run works starts one, unless you stopped the chat. A
+retried delivery is one follow-up.
+
+When you stop a run with Escape, Attn stops delivering its own messages, so a
+chat you stopped stays stopped. Messages from other agents, inbox notifications
+and Attn's own messages wait until you send the chat words or run it again with
+Ctrl+Return, and go to it after that run. A message from another agent that
+was still waiting in Sigma when you stopped goes back to the agent's inbox,
+unread, and arrives the same way.
 
 ## Closing and resuming
 
