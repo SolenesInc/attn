@@ -164,7 +164,7 @@ pub(crate) const GROUPS: &[Group] = &[
                 Section::Phones,
                 "Phones",
                 "phone_access_enabled",
-                "phones phone mobile iphone pair pairing qr code revoke attn cloud relay",
+                "phones phone mobile iphone pair pairing qr code revoke attn cloud relay notifications hold",
             ),
             item(
                 Section::Senders,

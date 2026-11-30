@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use super::queue::one_desktop;
 use super::sidebar::session;
+use super::terminal::{pane, showing};
 
 const HEARTBEAT: Duration = Duration::from_secs(30);
 
@@ -91,4 +92,33 @@ fn collapses_a_burst_of_input_into_a_single_report() {
 
     assert_eq!(reports(&world).len() - before, 1);
     assert_eq!(reports(&world).last().unwrap()["idle_seconds"], json!(0.0));
+}
+
+#[test]
+fn reports_input_in_a_popped_out_tile_while_the_main_window_is_covered() {
+    let mut out = attn_testkit::tree::pane("t1");
+    out["window"] = json!({"x": 10.0, "y": 20.0, "width": 900.0, "height": 500.0});
+    let desktop = attn_protocol::Desktop {
+        tree_json: attn_testkit::tree::row([out, attn_testkit::tree::pane("t2")]).to_string(),
+        active_pane_id: "t2".into(),
+        ..super::terminal::desktop(vec![pane("t1", "r1"), pane("t2", "r2")])
+    };
+    let mut world = World::start(
+        Daemon::scripted().state(attn_protocol::InitialStateMessage {
+            desktops: Some(vec![desktop]),
+            ..showing(Vec::new(), "daemon-1")
+        }),
+    );
+    world.open_desktop();
+    let window = world.tile_windows()[0].key.clone();
+    world.cover(true);
+    world.advance(Duration::from_secs(11));
+    let before = reports(&world).len();
+
+    world.tile_gesture(&window, |app| app.type_text("a"));
+
+    let after = reports(&world)[before..].to_vec();
+    assert_eq!(after.len(), 1, "{after:?}");
+    assert_eq!(after[0]["visible"], json!(false));
+    assert_eq!(after[0]["idle_seconds"], json!(0.0));
 }

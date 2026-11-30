@@ -10,14 +10,17 @@ use attn_protocol::{
     PhonePairingRevokeMessage, PhonesGetMessage, Profile,
 };
 use attn_ui::Tokens;
-use attn_ui::blocks::{Actions, Block, List, Notice, Section, Stack, Status};
+use attn_ui::blocks::{Actions, Block, List, Notice, Section, SettingRow, Stack, Status};
 use attn_ui::system::{Button, ListRow, Reveal, Size, Type, words};
 use qrcodegen::{QrCode, QrCodeEcc, QrSegment, Version};
 use rune::{El, Pixels, Tx};
 
 use super::autosave::Cause;
+use super::controls::setting_switch;
 use crate::State;
 use crate::sidebar::queue::epoch_ms;
+
+const HOLD_WHILE_ACTIVE: &str = "phone_hold_while_active";
 
 const PAIRING_LIFETIME_MINUTES: u32 = 10;
 
@@ -417,6 +420,21 @@ fn profile_block(
         .build(t)
 }
 
+fn hold_block(state: &State, t: &Tokens) -> Block {
+    let title = "Hold notifications while I'm using attn";
+    Section::new("settings.block.phones.notifications", "Notifications")
+        .push(
+            SettingRow::new(
+                format!("settings.row.{HOLD_WHILE_ACTIVE}"),
+                title.to_owned(),
+                "Your phones stay silent while you use attn on the computer, in any profile. When you stop, they get the notifications that still need you. On by default.".to_owned(),
+                setting_switch(state, HOLD_WHILE_ACTIVE, title, t),
+            )
+            .build(t),
+        )
+        .build(t)
+}
+
 pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
     let Some(phones) = state.facts.phones.as_ref() else {
         return vec![Status::new("settings.phones.loading", "Loading phones…", true).build(t)];
@@ -441,5 +459,6 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
             .iter()
             .map(|profile| profile_block(state, phones, profile, t)),
     );
+    shown.push(hold_block(state, t));
     shown
 }

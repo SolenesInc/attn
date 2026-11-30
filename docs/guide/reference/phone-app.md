@@ -115,6 +115,14 @@ once for that turn. A run that Claude Code reports as failed, such as on a usage
 limit, notifies you in any flow with "run failed" and no message text, so an
 earlier answer never reads as the result of that run.
 
+While you use attn on the computer, in any profile, the phone stays silent. When
+you have not typed, clicked or moved the pointer in attn for 90 seconds, or have
+quit it that long ago, the phone gets the notifications that still need you. An
+ask you answered or a turn you settled meanwhile sends nothing. Notifications
+held when attn's daemon restarts go out once the same time passes without input.
+To get every notification at once, turn off **Hold notifications while I'm using
+attn** in **Settings → Phones** on the computer.
+
 ## Read and tend the Garden
 
 The **Garden** tab lists the open seeds of every paired profile: plots with how
