@@ -98,8 +98,10 @@ import {
   light,
   waitedFor,
   where,
+  type Content,
   type H,
   type Palette,
+  type Scroll,
 } from './ui'
 import { TerminalIsland, TerminalWebView, pressKey, type IslandEvent } from './terminal/Island'
 import { readRendered, rendererPage, webView, zoomPage } from './WebView'
@@ -1376,9 +1378,9 @@ const OpenAskScreen = (h: H, model: AppModel, palette: Palette) => {
   )
 }
 
-const GardenTab = (h: H, model: AppModel, palette: Palette) => {
-  if (!model.loaded) return h.view
-  if (model.homes.length === 0) return PairHint(h, model, palette)
+const GardenTab = (h: H, model: AppModel, palette: Palette, scroll: Scroll, notes: Content) => {
+  if (!model.loaded) return scroll.children(notes)
+  if (model.homes.length === 0) return scroll.children(notes, PairHint(h, model, palette))
   return GardenList(
     h,
     palette,
@@ -1389,6 +1391,8 @@ const GardenTab = (h: H, model: AppModel, palette: Palette) => {
       reason: home.reason,
       tooOld: home.api > 0 && home.api < homeGardenApi,
     })),
+    scroll,
+    notes,
   )
 }
 
@@ -1723,17 +1727,22 @@ const DiagramRenderers = (h: H, model: AppModel) => {
 }
 
 const ScreenView = (h: H, model: AppModel, palette: Palette) => {
+  const scroll = h.scroll
+    .style({ flex: 1 })
+    .prop('contentContainerStyle', { paddingHorizontal: 16, paddingBottom: 24 })
+    .prop('keyboardShouldPersistTaps', 'handled')
+  const notes = PushNotes(h, model, palette)
   switch (model.screen) {
     case 'queue':
-      return QueueScreen(h, model, palette)
+      return scroll.children(notes, QueueScreen(h, model, palette))
     case 'ask':
-      return OpenAskScreen(h, model, palette)
+      return scroll.children(notes, OpenAskScreen(h, model, palette))
     case 'garden':
-      return GardenTab(h, model, palette)
+      return GardenTab(h, model, palette, scroll, notes)
     case 'seed':
-      return OpenSeedScreen(h, model, palette)
+      return scroll.children(notes, OpenSeedScreen(h, model, palette))
     case 'pairings':
-      return PairingsScreen(h, model, palette)
+      return scroll.children(notes, PairingsScreen(h, model, palette))
   }
 }
 
@@ -2317,11 +2326,7 @@ export const AppNoDeps = AppDef.make({
                   .children(`${waiting} waiting`)
               : null,
           ),
-        h.scroll
-          .style({ flex: 1 })
-          .prop('contentContainerStyle', { paddingHorizontal: 16, paddingBottom: 24 })
-          .prop('keyboardShouldPersistTaps', 'handled')
-          .children(PushNotes(h, model, palette), ScreenView(h, model, palette)),
+        ScreenView(h, model, palette),
       )
     return SafeArea(h)
       .style({ flex: 1, backgroundColor: palette.page })

@@ -1,3 +1,4 @@
+import { VirtualList } from '@effect/ui-native/kit'
 import {
   gardenSections,
   verbSpecs,
@@ -33,8 +34,10 @@ import {
   Side,
   Title,
   where,
+  type Content,
   type H,
   type Palette,
+  type Scroll,
 } from './ui'
 
 export type GardenHome = {
@@ -137,92 +140,167 @@ const unavailableText = (home: GardenHome): string => {
   return home.seeds && home.seeds.length > 0 ? `${status} Its seeds are as of the last connection.` : status
 }
 
-const HomeNotice = (h: H, palette: Palette, home: GardenHome) =>
+const homeNotice = (
+  home: GardenHome,
+): { readonly key: string; readonly text: string; readonly alarm: boolean } | null =>
   home.tooOld
-    ? Line(
-        h,
-        palette.muted,
-        `attn on ${where(home.pairing)} is too old to show the Garden. Update it to the latest attn.`,
-      ).key(`old/${home.pairing.id}`)
+    ? {
+        key: `old/${home.pairing.id}`,
+        text: `attn on ${where(home.pairing)} is too old to show the Garden. Update it to the latest attn.`,
+        alarm: false,
+      }
     : isCurrent(home)
       ? null
-      : Line(
-          h,
-          home.status === 'online' || home.status === 'connecting' ? palette.muted : palette.error,
-          unavailableText(home),
-        ).key(`away/${home.pairing.id}`)
+      : {
+          key: `away/${home.pairing.id}`,
+          text: unavailableText(home),
+          alarm: home.status !== 'online' && home.status !== 'connecting',
+        }
 
-export const GardenList = (h: H, palette: Palette, homes: ReadonlyArray<GardenHome>) => {
+type GardenItem =
+  | { readonly kind: 'notice'; readonly key: string; readonly text: string; readonly alarm: boolean }
+  | { readonly kind: 'empty'; readonly key: string }
+  | { readonly kind: 'heading'; readonly key: string; readonly title: string; readonly count: number }
+  | {
+      readonly kind: 'seed'
+      readonly key: string
+      readonly pairingId: string
+      readonly current: boolean
+      readonly seed: GardenSeed
+      readonly line: string
+      readonly first: boolean
+      readonly last: boolean
+    }
+
+const sectionTitles = [
+  ['plots', 'Plots'],
+  ['growing', 'Growing'],
+  ['ready', 'Ready'],
+  ['blocked', 'Blocked'],
+  ['parked', 'Parked'],
+  ['closed', 'Closed today'],
+] as const
+
+const gardenItems = (homes: ReadonlyArray<GardenHome>): ReadonlyArray<GardenItem> => {
   const many = homes.length > 1
-  const rows = (pick: (sections: ReturnType<typeof gardenSections>) => ReadonlyArray<GardenSeed>) =>
-    homes.flatMap((home) => {
-      const seeds = home.seeds ?? []
-      const current = isCurrent(home)
-      const titles = new Map(seeds.map((seed) => [seed.id, seed.title]))
-      return pick(gardenSections(seeds)).map((seed) =>
-        SeedEntry(
-          h,
-          palette,
-          `${home.pairing.id}/${seed.id}`,
-          seed,
-          [
-            seedLine(seed, seed.plotId ? (titles.get(seed.plotId) ?? null) : null),
-            many || !current ? where(home.pairing) : '',
-            current ? '' : staleLabel[home.status],
-          ]
-            .filter(Boolean)
-            .join(' · '),
-          current,
-          home.pairing.id,
-        ),
-      )
-    })
+  const perHome = homes.map((home) => {
+    const seeds = home.seeds ?? []
+    return {
+      home,
+      titles: new Map(seeds.map((seed) => [seed.id, seed.title])),
+      sections: gardenSections(seeds),
+    }
+  })
+  const notices = homes.flatMap((home): ReadonlyArray<GardenItem> => {
+    const notice = homeNotice(home)
+    return notice ? [{ kind: 'notice', ...notice }] : []
+  })
   const shown = homes.some((home) => (home.seeds ?? []).length > 0)
   const known = homes.every((home) => home.seeds !== null || home.tooOld)
-  return h.view.style({ gap: 6, paddingTop: 8 }).children(
-    ...homes.map((home) => HomeNotice(h, palette, home)),
-    shown || !known
-      ? null
-      : h.text
-          .style({ fontSize: 15, color: palette.muted, textAlign: 'center', paddingVertical: 32 })
-          .children('Nothing is planted.'),
-    Section(
-      h,
-      palette,
-      'Plots',
-      rows((s) => s.plots),
-    ),
-    Section(
-      h,
-      palette,
-      'Growing',
-      rows((s) => s.growing),
-    ),
-    Section(
-      h,
-      palette,
-      'Ready',
-      rows((s) => s.ready),
-    ),
-    Section(
-      h,
-      palette,
-      'Blocked',
-      rows((s) => s.blocked),
-    ),
-    Section(
-      h,
-      palette,
-      'Parked',
-      rows((s) => s.parked),
-    ),
-    Section(
-      h,
-      palette,
-      'Closed today',
-      rows((s) => s.closed),
-    ),
-  )
+  const sections = sectionTitles.flatMap(([section, title]): ReadonlyArray<GardenItem> => {
+    const rows = perHome.flatMap(({ home, titles, sections }) =>
+      sections[section].map((seed) => {
+        const current = isCurrent(home)
+        const line = [
+          seedLine(seed, seed.plotId ? (titles.get(seed.plotId) ?? null) : null),
+          many || !current ? where(home.pairing) : '',
+          current ? '' : staleLabel[home.status],
+        ]
+          .filter(Boolean)
+          .join(' · ')
+        return { home, current, seed, line }
+      }),
+    )
+    return rows.length === 0
+      ? []
+      : [
+          { kind: 'heading', key: `heading/${title}`, title, count: rows.length },
+          ...rows.map(({ home, current, seed, line }, index): GardenItem => ({
+            kind: 'seed',
+            key: `${home.pairing.id}/${seed.id}`,
+            pairingId: home.pairing.id,
+            current,
+            seed,
+            line,
+            first: index === 0,
+            last: index === rows.length - 1,
+          })),
+        ]
+  })
+  return [...notices, ...(shown || !known ? [] : [{ kind: 'empty', key: 'empty' } as const]), ...sections]
+}
+
+const GardenItemView = (h: H, palette: Palette, item: GardenItem) => {
+  switch (item.kind) {
+    case 'notice':
+      return h.view
+        .key(item.key)
+        .style({ paddingTop: 8 })
+        .children(Line(h, item.alarm ? palette.error : palette.muted, item.text))
+    case 'empty':
+      return h.view
+        .key(item.key)
+        .children(
+          h.text
+            .style({ fontSize: 15, color: palette.muted, textAlign: 'center', paddingVertical: 32 })
+            .children('Nothing is planted.'),
+        )
+    case 'heading':
+      return h.view
+        .key(item.key)
+        .style({ paddingTop: 26, paddingBottom: 6 })
+        .children(
+          h.text
+            .prop('accessibilityRole', 'header')
+            .style({
+              marginHorizontal: 4,
+              fontSize: 13,
+              fontWeight: '600',
+              letterSpacing: 0.5,
+              color: palette.muted,
+            })
+            .children(`${item.title.toUpperCase()} · ${item.count}`),
+        )
+    case 'seed':
+      return h.view
+        .key(item.key)
+        .style({
+          backgroundColor: palette.surface,
+          overflow: 'hidden',
+          borderTopLeftRadius: item.first ? 12 : 0,
+          borderTopRightRadius: item.first ? 12 : 0,
+          borderBottomLeftRadius: item.last ? 12 : 0,
+          borderBottomRightRadius: item.last ? 12 : 0,
+        })
+        .children(SeedEntry(h, palette, item.key, item.seed, item.line, item.current, item.pairingId))
+  }
+}
+
+// An iPhone 17 Pro shows a heading and about 10 rows of 60 to 75 points
+// (measured in the Simulator on a 616-seed garden); a Pro Max shows about 13.
+const rowsBeforeLayout = 20
+const rowSize = 68
+
+export const GardenList = (
+  h: H,
+  palette: Palette,
+  homes: ReadonlyArray<GardenHome>,
+  scroll: Scroll,
+  header: Content,
+) => {
+  const items = gardenItems(homes)
+  return VirtualList(h, {
+    props: { keys: items.map((item) => item.key), itemSize: rowSize, initialCount: rowsBeforeLayout },
+    view: (list) =>
+      list
+        .list(scroll)
+        .children(
+          header,
+          ...list.items.map((index) =>
+            list.item({ element: GardenItemView(h, palette, items[index]!), index }),
+          ),
+        ),
+  })
 }
 
 const checkMark: Record<SeedDetail['checks'][number]['state'], string> = {

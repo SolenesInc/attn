@@ -4,6 +4,8 @@ import type { Pairing } from 'attn-phone-core/pairing'
 import type { AppMessage } from './model'
 
 export type H = Native.H<AppMessage>
+export type Scroll = Native.ScrollElement<AppMessage, never, Native.ScrollEvents, 'scroll'>
+export type Content = Native.ViewElement<AppMessage, never, Native.ViewEvents, 'view'> | null
 
 export const light = {
   page: '#f6f6f4',

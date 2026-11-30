@@ -163,6 +163,20 @@ describe('the Garden on the phone', () => {
     }),
   )
 
+  it.effect('opens a garden of hundreds of seeds with a screenful of rows', () =>
+    Effect.gen(function* () {
+      const s = yield* scene(withApi(online(personal), 6))
+      const ready = Array.from({ length: 600 }, (_, i) => seed(`s-ready-${i}`, `Ready ${i}`))
+      openGarden(s)
+      receiveGarden(s, personal, ready)
+      const shown = seedRows(s).length
+      assert.isAbove(shown, 0)
+      assert.isAtMost(shown, 40)
+      s.expect(role('header', 'READY · 600')).toExist()
+      s.expect(Locator.text('Ready 0')).toExist()
+    }),
+  )
+
   it.effect('reads a plot, opens its child, adds a note, and parks the child with a reason', () =>
     Effect.gen(function* () {
       const s = yield* scene(withApi(online(personal), 6))
