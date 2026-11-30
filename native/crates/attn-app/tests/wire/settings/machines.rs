@@ -2419,8 +2419,9 @@ fn fix_with_an_agent_hands_the_list_to_a_new_agent_or_a_member_and_shows_its_wor
     );
 
     click(&mut world, &format!("{fix}.agent.choose"));
+    let starts_here = format!("Starts on {} with this list", this_machine());
     for (item, said) in [
-        ("new", "Starts on this Mac with this list"),
+        ("new", starts_here.as_str()),
         ("member.chief", "In session"),
         ("member.scout", "Closed · starts with this list"),
         ("member.writer", "Can’t start until its folder is fixed"),
