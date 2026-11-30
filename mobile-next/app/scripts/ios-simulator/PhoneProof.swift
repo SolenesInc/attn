@@ -111,7 +111,20 @@ final class PhoneProof: XCTestCase {
     shot("seed")
   }
 
-  func test7Forget() {
+  func test7Terminal() throws {
+    let title = try XCTUnwrap(env["ATTN_PROOF_SESSION"], "no session to open")
+    app.launch()
+    expectLiveQueue("terminal-queue")
+    let entry = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
+    XCTAssertTrue(entry.waitForExistence(timeout: 30), "the queue has no session \(title)")
+    for _ in 0..<20 where !entry.isHittable { app.swipeUp() }
+    entry.tap()
+    XCTAssertTrue(element("identifier == 'terminal'").waitForExistence(timeout: 30), "the session showed no terminal")
+    _ = XCTWaiter.wait(for: [XCTestExpectation(description: "the terminal paints, which no element reports")], timeout: 10)
+    shot("terminal")
+  }
+
+  func test8Forget() {
     app.launch()
     tab("Pairings")
     XCTAssertTrue(element("identifier == 'pairing-row'").waitForExistence(timeout: 30), "no pairing")

@@ -3,12 +3,12 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-usage: scripts/ios-simulator/drive [--home SSH_HOST --profile PROFILE_ID] [--udid UDID] [--out DIR] [STEP...]
+usage: scripts/ios-simulator/drive [--home SSH_HOST --profile PROFILE_ID] [--session TITLE] [--udid UDID] [--out DIR] [STEP...]
 
 Builds mobile-next/app's iOS release build with a UI test bundle, runs it in an
 iOS Simulator without opening a window, and saves a screenshot after each step.
 
-Steps, always run in this order (default: pair relaunch push asks garden forget):
+Steps, always run in this order (default: pair relaunch push asks garden terminal forget):
   pair      pastes a pairing code into Pairings and waits for the live queue;
             it refuses a Simulator that is already paired
   relaunch  restarts the app and waits for the queue and an online pairing
@@ -16,6 +16,9 @@ Steps, always run in this order (default: pair relaunch push asks garden forget)
             notification with simctl push, taps it and waits for the queue
   asks      opens the queue's first ask; skipped when the profile has none
   garden    opens the Garden and its first seed
+  terminal  opens the terminal of the queue's session whose title has TITLE
+            (--session), which makes the phone that terminal's size owner,
+            so name a session of your own; skipped without --session
   forget    taps Forget until no pairing is left, which revokes this phone on
             each home
 
@@ -33,20 +36,21 @@ EOF
 here=$(cd "$(dirname "$0")" && pwd)
 app_dir=$(cd "$here/../.." && pwd)
 ios=$app_dir/ios
-home='' profile='' udid='' out=''
+home='' profile='' session='' udid='' out=''
 steps=()
 while [ $# -gt 0 ]; do
   case $1 in
     --home) home=$2; shift 2 ;;
     --profile) profile=$2; shift 2 ;;
+    --session) session=$2; shift 2 ;;
     --udid) udid=$2; shift 2 ;;
     --out) out=$2; shift 2 ;;
     -h | --help) usage; exit 0 ;;
-    pair | relaunch | push | asks | garden | forget) steps+=("$1"); shift ;;
+    pair | relaunch | push | asks | garden | terminal | forget) steps+=("$1"); shift ;;
     *) usage >&2; exit 64 ;;
   esac
 done
-[ ${#steps[@]} -gt 0 ] || steps=(pair relaunch push asks garden forget)
+[ ${#steps[@]} -gt 0 ] || steps=(pair relaunch push asks garden terminal forget)
 [ -d "$ios/attn.xcworkspace" ] || { echo "no $ios/attn.xcworkspace: run pnpm run prebuild first" >&2; exit 1; }
 out=${out:-$(mktemp -d "${TMPDIR:-/tmp}/attn-ios-proof.XXXX")}
 mkdir -p "$out"
@@ -93,19 +97,19 @@ if [[ " ${steps[*]} " == *' pair '* && -z "$code" ]]; then
 fi
 
 run_test() {
-  TEST_RUNNER_ATTN_PAIR_CODE=$code TEST_RUNNER_ATTN_PROOF_DIR=$out \
+  TEST_RUNNER_ATTN_PAIR_CODE=$code TEST_RUNNER_ATTN_PROOF_DIR=$out TEST_RUNNER_ATTN_PROOF_SESSION=$session \
     xcodebuild test-without-building "${build[@]}" -only-testing:"attnProof/PhoneProof/$1" \
     -resultBundlePath "$out/$1-$(date +%s).xcresult" >"$out/$1.log" 2>&1 || status=$?
   grep -E 'error:|Test Case .*(passed|failed|skipped)' "$out/$1.log" || true
 }
 
 push_tap() {
-  printf '%s' '{"aps":{"alert":{"title":"iOS push proof","body":"waiting: does a tap open the queue?"},"sound":"default"},"home_id":"proof","profile_id":"proof","session_id":"proof","ask_id":""}' >"$out/tap.apns"
+  printf '%s' '{"aps":{"alert":{"title":"iOS push proof","body":"waiting: does a tap open the queue?"},"sound":"default"},"home_id":"proof","profile_id":"proof","session_id":"","ask_id":""}' >"$out/tap.apns"
   xcrun simctl push "$udid" "$(node -p "require('$app_dir/app.json').expo.ios.bundleIdentifier")" "$out/tap.apns" >/dev/null
 }
 
 status=0
-for step in pair relaunch push asks garden forget; do
+for step in pair relaunch push asks garden terminal forget; do
   [[ " ${steps[*]} " == *" $step "* ]] || continue
   case $step in
     pair) run_test test1Pair ;;
@@ -117,7 +121,11 @@ for step in pair relaunch push asks garden forget; do
       ;;
     asks) run_test test5Ask ;;
     garden) run_test test6Garden ;;
-    forget) run_test test7Forget ;;
+    terminal)
+      if [ -z "$session" ]; then echo "terminal: skipped, no --session"; continue; fi
+      run_test test7Terminal
+      ;;
+    forget) run_test test8Forget ;;
   esac
   [ $status -eq 0 ] || break
 done
