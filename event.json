@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: native-chat-talk leaves two chat settings changed in the serial matrix",
+  "at": "2026-11-30T07:14:07.978Z",
+  "fixesBug": "ece8a710f87f5e1d0f33f296bc0e7eb7b2740779"
+}
