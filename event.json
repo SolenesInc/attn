@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Copy link loses the resolved target of a seed artifact",
+  "at": "2026-11-30T18:39:52.845Z",
+  "detail": "A relative link to a seed-owned artifact opens the machine-resolved artifact target, but Copy link copies only the relative filename. The clipboard value cannot identify the artifact outside the current seed. An independent isolated native app wire test reproduced the mismatch, and both existing menu tests passed. Use the same machine-aware resolution for copied seed artifact targets. No native macOS popup was driven.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/markdown/links.rs",
+    "line": 195
+  },
+  "culprit": "0eeb7c0102bab5c3e403c257e623be066cf5fd79"
+}
