@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: native-chat-talk left chat model settings changed",
+  "at": "2026-11-30T07:14:00.960Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/46368956447",
+  "repairs": "e9059d87e2c8724526ef8d172a355bd0e9711370"
+}
