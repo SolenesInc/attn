@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "main red: plugin alias server upgrade test refuses the protocol 3 fake",
+  "at": "2026-11-30T09:42:25.308Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/46386558430",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "79f09890def999f87943da7cf4e4ac1710962c6f"
+}
