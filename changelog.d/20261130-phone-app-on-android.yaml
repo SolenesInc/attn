@@ -1,6 +1,0 @@
-kind: added
-area: phone app
-change: >
-  The phone app runs on Android. Testers install it through Firebase App
-  Distribution, and each new build reaches them there. The iPhone app is the
-  same new app, rebuilt natively, and still installs from TestFlight.

@@ -6,6 +6,273 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
 
 ---
 
+## [2026-11-30]
+
+### Added
+- **Arrange mode moves, stacks and resizes tiles from the keyboard.** Press
+  ⌥⌘M (Ctrl+Alt+M on Linux), or pick **Arrange tiles** in the palette. The
+  active tile gets a dashed outline, the others dim, and a hint bar lists the
+  keys. ↑ ↓ move the tile within its stack. ← → stack or unstack it toward
+  that side. Shift with an arrow resizes it one step. A folds the stack into
+  an accordion, where the tile you're on takes the height and the others fold
+  to one line. 0 shares the stack evenly. Esc, Return or a click in a terminal
+  ends the mode, and every move also has its own palette row.
+- **Each desktop can have its own tile width.** Fewer and More tiles now change
+  only the current desktop. **Use the default tile width** in the palette puts
+  it back. A new desktop starts from the default in **Settings → Appearance**.
+- **Agents wait with `attn seed wait`, and the wait always has a deadline.**
+  A wait wakes the agent tending the seed even after its session closed:
+  - at the deadline;
+  - on a message to the seed or an answer to its ask;
+  - on a pull request update (`--pr`);
+  - when a seed named with `--seed-closes` closes;
+  - on news about the seed or a direct child, such as its last child closing.
+
+  attn refuses a wait it already knows can't wake the agent, and shows
+  "wake at risk" on the Garden marker and the agent card when that changes
+  later.
+- **You can see and end every wait.** The phone's queue gains a Waiting
+  section with **Wake now** and **Cancel**, with the waits that ended in the
+  last day below it. With Views on, Home's Sessions view has the same section.
+- **Sigma sessions open as a chat.** Sigma no longer has a terminal
+  interface, so a Sigma session now shows in a chat tile drawn by attn. The
+  tile shows your messages, answers as they stream, reasoning, and tool calls
+  with their status, diffs and output. A run's calls fold into one row that
+  you can open. A strip underneath shows status, approvals, queued input,
+  jobs, model and tokens. You can read it all from the keyboard: Up/Down or
+  j/k, Enter or Space to open a row, Home/End or gg/G, and Page Up/Down. A
+  chat you opened before shows at once, and older history loads in the
+  background without moving your place. Chats stay current on slow or
+  dropping links, and also for Sigma running on another machine. When that
+  machine becomes unreachable, the tile keeps what it showed, marks it as
+  not live, and catches up once the machine is back. Sigma sessions started
+  before this release open as chats.
+- **Talk to a Sigma chat from its tile.** Type while the tile has the
+  keyboard and press Return to send. Words sent while the agent works steer
+  it. Escape stops a run and puts your waiting words back in the composer,
+  even if the connection dropped before the stop was answered. Ctrl+Return
+  continues a run that ended without an answer. When the chat asks to run
+  something, Return allows it and Escape denies it. While you are writing, a
+  Return finishes your message and never approves the call. Ctrl+Shift+M
+  opens the model and effort picker. You can also type a model the server
+  accepts but doesn't list, such as `claude/default`. A new chat starts on
+  the model and effort you last picked in any chat of that harness.
+- **Automations can message a crew member.** An automation with
+  `member: <name>` puts each run in that member's mailbox instead of starting
+  a new agent. It rings the member if it's in session, or starts a session
+  for it.
+- **Claude Code automations can use an advisor model.** Set `advisor: opus`
+  in the launch, or pick **Advisor** under "Runs as" in the form, and a Sonnet
+  run can consult Opus. The setting applies only to that automation's agent,
+  never to your own Claude Code settings.
+- **`attn model log` lists every model call attn makes.** Titles, the
+  classifier, the attention supervisor and paired senders all appear, with a
+  TASK column, `--task` to filter, and the cost. A cost attn worked out from
+  the tokens is marked `~`. The log shows the newest 100 calls, or every call
+  in a stretch of time with `--since`.
+- **Settings → Costs shows what attn's own model calls cost.** attn calls
+  models itself: to classify state, title sessions, write activity lines,
+  run the attention supervisor, and serve paired senders. The Costs page
+  under Settings → Agents totals those calls by task over 1, 7 or 30 days.
+  A `*` marks costs that couldn't be priced. The runs that the supervisor's
+  notices started are listed apart from those calls. The page shows while
+  the experimental attention supervisor is on. `attn model costs` prints
+  the same totals. A run that ends because the agent closes itself is now
+  counted too.
+- **Secret settings stay out of sight.** Only the home's daemon reads a
+  secret setting's value, and everything else shows only whether it's set.
+  attn keeps the value in the macOS Keychain or a Linux Secret Service when it
+  finds one, and in its own database otherwise. `attn settings set <key> -`
+  reads the value from stdin. The first secret is the TypeSafe key.
+- **Views let agents build tiles you work in (experimental).** With Views on
+  in **Settings → Experimental**, an agent can write a view: a markdown file
+  that `attn open` draws natively, part by part. A view can hold lists,
+  tables, charts, status, step-through checks and audio clips. You answer its
+  questions by keys, your drafts survive restarts, and Send hands the answers
+  back to the agent. Commands a view runs wait until you press r. Agents can
+  keep views with versions, give one a store of items, and change Home's
+  built-in views at your request.
+- **Home becomes a desktop of views (experimental).** With Views on, Home is a
+  desktop at the top of your list holding the attn, Sessions and Pull requests
+  views. You can rearrange it and put it back with **Put Home back to its
+  default**.
+- **The attention supervisor finds agents that need you (experimental).** With
+  `attention_supervisor` on, attn checks an agent 15 minutes after it stops
+  quietly. It also checks agents stuck on a background wait at 20 minutes,
+  60 minutes and 4 hours. Rules decide first. When they can't, a small model on
+  your harness account decides, or TypeSafe if you set its key in
+  **Settings → Experimental**.
+  - When an agent needs you, its turn opens with a reason chip on its tile.
+  - A stuck wait gets a notice in the agent's inbox first, and a delegate's
+    dispatcher is asked before you are.
+  - An agent with nothing left to do is marked finished and closes when you
+    settle it. The notifications panel says why, with **Reopen**.
+
+  `attn state explain` prints the latest verdict. While the setting is off,
+  the supervisor asks no model at all.
+- **Programs on your machines can use brout's API with the home's TypeSafe
+  key.** While the home has a key, every attn machine serves the API on
+  `127.0.0.1:7979`, and outposts forward to the home. Set `brout.listen` to
+  `off` to stop it. The new Using brout guide page covers setup.
+- **The phone app runs on Android, and the iPhone app is rebuilt natively.**
+  Android testers install it through Firebase App Distribution, and each new
+  build reaches them there. The iPhone app is now the same app and still
+  installs from TestFlight, as an update that keeps your pairings. A
+  notification tap opens the ask or session it names, and asks render
+  diagrams. On both phones the app follows the system's dark mode, and on
+  Android the status bar icons stay readable over light and dark pages.
+- **Swipe from the left edge to go back on the iPhone.** On a session, an
+  ask, a seed or a full-screen image, a swipe from the left edge does what
+  the ‹ button does. The page follows your finger, and it springs back if
+  you let go before halfway.
+
+### Changed
+- **Self-update is no longer experimental, and it has no switch.** Every
+  install shows **Settings → Updates** and offers **Update attn** in the app
+  and the command palette wherever attn can update itself, with nothing to
+  turn on first. A home that had turned it off gets it too. `make install` on
+  an instance whose daemon is running now installs through the update run,
+  staging the outposts first, wherever that run applies.
+- **A new release shows up in your notifications.** Each newer release appears
+  once in the notification feed with an **Update** button. **Settings →
+  Updates** names it: "Update to 0.17.0".
+- **`make install` keeps your outposts online until the restart.** The home
+  stages every outpost while it still runs the old build, so outposts are
+  offline only for the home's restart. Run on a machine that dials its home,
+  it stages the home and the home's outposts before anything switches.
+- **Outposts, Remote home and Code review are no longer experimental, and they
+  have no switch.** Every home connects to the outposts you add in
+  **Settings → Machines** with nothing to turn on first. A machine the home
+  can't reach joins it with `attn enrollment join`, and `attn home move` or
+  **Make home** moves the home to a connected outpost. Agents can always
+  present a change as a review document, and `attn review` and `attn nav`
+  always answer. A home that had turned any of the three off gets it too.
+- **Usage analytics is no longer experimental.** It stays off until you turn
+  it on, now with the switch at the top of **Settings → Analytics** instead of
+  **Settings → Experimental**. A home that had it on keeps it on.
+- **The new launcher is the only way to start an agent.** ⌘N, ⌘T and an empty
+  desktop open it, and it closes as soon as you press Enter. A tips card shows
+  its moves on first use. ? in an empty field and **Launcher tips** in the
+  palette bring the card back.
+- **A new agent's tile appears the moment you start it.** If the start takes
+  more than a second, the tile lists its steps: reaching the machine, making
+  the worktree, running hooks, starting the agent. If a step fails, the tile
+  shows the error and offers:
+  - **Retry** (Enter);
+  - **Change…** (C), which reopens the launcher filled from that start;
+  - **Open terminal** (T), which opens a shell where the start was working;
+  - **Close** (Esc), which removes the worktree the start made.
+
+  The tile says what Close will remove before you press it. Opening a pull
+  request in a worktree shows on its tile too, and the phone shows a starting
+  agent's step on its row.
+- **A delegation chain keeps a closed agent in its place.** When an agent in
+  the middle of a chain closes while agents below it still work, it stays as a
+  quiet "closed" row in the chain popover and in `attn session list --tree`,
+  and Enter resumes it.
+- **The Sessions ledger lists conversations and says who closed them.** Closed
+  shells, which could never be resumed, no longer fill the ledger. A session
+  that exited on its own now reads "closed by itself" instead of naming its
+  own label as the closer.
+- **Stacked tiles can be any height.** The 320-point minimum is gone. A
+  divider stops where the tile's header stays whole, and letting go keeps the
+  other tiles where they were. **Equalize stacked tiles** (⌘⌥0, or a
+  double-click on the divider) evens the stack out again.
+- **A home move wraps up your agents first.** Before it moves, the home asks
+  each crew member in session to hand off and waits for running automations,
+  which you can stop from the move's list. It holds the scheduler until the
+  move ends, then tells the Chief what it stopped. The band and `attn home
+  move` show how far the copy has come, and the copy is compressed, so it
+  takes a fraction of the time.
+- **After a move, attn lists the paths that don't work on the new home.**
+  Each path appears in three places: the move's checks, a fix list in
+  **Settings → Machines**, and `attn home paths`. This covers crew folders,
+  automation folders and the projects folder. Fix each path with **Choose
+  folder…**, or hand the whole list to an agent or crew member with **Fix
+  with an agent…** or `attn home fix`. When a move check fails for a reason a
+  command fixes, **Open in terminal** opens a shell on the target with that
+  command typed.
+- **The Asks panel reads as a column of the Asks sheet.** It has no frame of
+  its own, its header lines up with the question's, and terminals and pages
+  sit inset with their controls on the Send footer's line.
+- **attn needs a Sigma server that speaks protocol 3.** attn refuses an
+  older Sigma server left running, with a message that names the process
+  to stop, and starts a new server the next time you use Sigma. Update
+  attn and Sigma together on every machine.
+- **Busy sessions send far fewer usage updates.** A session's first usage
+  change goes out at once, then at most one update every 30 seconds. This
+  cut the daemon's event traffic by more than half on a busy day. These
+  updates are no longer uploaded to analytics, because each run's record
+  already carries its tokens and cost.
+- **attn has a new logo, app icon and banner.**
+- **The daemon download is much smaller.** attnd no longer ships its debug
+  info, which roughly halves the Linux binary. Crash tracebacks are
+  unchanged.
+
+### Fixed
+- **Agents no longer inherit the environment of whoever started the daemon.**
+  A daemon started from a terminal, `make install` or an agent's shell no
+  longer passes that shell's environment, such as an agent's messaging socket,
+  to the agents it starts. Agents get the login shell's environment, as when
+  the app starts the daemon.
+- **Update attn works from a Mac whose home is a Linux machine.** The home no
+  longer refuses with "attn cannot update itself here". The Mac builds
+  origin's `main`, updates the home and its outposts to it, then installs it.
+  `attn update request` from an agent at such a home works too.
+- **A new shell's tile is never blank.** The daemon sometimes told the app
+  about a new pane before the session in it. The shell then stayed blank,
+  and splits pressed on it were dropped. The session now always arrives
+  first.
+- **Keys typed into a starting tile reach its terminal.** Anything you type
+  while a new shell or agent starts is now held and delivered once the
+  terminal is ready, even if you switch desktops or pop the tile out in the
+  meantime. If the start fails, the keys are dropped.
+- **Open in terminal on an ask's command opens the shell.** It used to show
+  "Failed to attach PTY: session not found" when the shell ran on the app's
+  own machine while the home ran elsewhere.
+- **Sessions started into a new worktree get their title again.** The
+  launcher had named them after the repository as if you'd typed it, so attn
+  never titled them from the first prompt.
+- **The app stays connected while a busy daemon catches up.** After a home
+  move or a start on a large database, the app's connection alert no longer
+  flashes on and off. A link that dies without closing is noticed within
+  seconds instead of up to 40.
+- **The queue bar's text no longer overlaps when the sidebar is hidden.** The
+  waiting pill's count and crumbs stay inside the pill.
+- **The Asks list's section headers keep their first letter.** They no longer
+  read "NOOZED" and "EPLIED IN THE LAST DAY".
+- **`attn crew set --home` can repoint a member whose home folder is
+  missing.** Before, such a member could neither hand off nor be closed.
+- **A double tap on the phone's terminal takes it back to the latest
+  output.** In a Claude Code session you had scrolled back, the double tap
+  used to leave it partly scrolled up. It now sends the key that scrolls
+  Claude Code to the bottom, and your draft stays. This needs an updated home.
+- **The phone's Garden tab opens at once.** On a large garden, tapping
+  Garden could freeze for half a second with no feedback. The tab now draws
+  only the rows on screen, and on a 600-seed garden it opens in about 12 ms
+  instead of 445 ms.
+- **Forget on the phone stops that home's notifications.** Forget now revokes
+  the pairing on the home and clears that pairing's composer drafts. If the
+  home can't be reached, the phone says that notifications will keep coming.
+  A command the home couldn't read no longer looks to the phone like the
+  pairing ended, and Forget no longer drops the home's reply or leaves a
+  stale warning behind.
+- **Several smaller fixes in the phone app.** A session whose launch failed
+  shows its error and disables Send instead of reading "launching". Copy
+  under an ask's command now says whether it worked.
+
+### Removed
+- **`attn seed standby` and `attn seed remind` are gone.** `attn seed wait`
+  replaces both, and existing standbys and reminders become waits when you
+  update.
+- **The classic new-session picker is gone.** The new launcher replaces it.
+  The picker's Ctrl+R name reroll, its r refresh and its number keys for rows
+  don't carry over.
+
+<!-- changelog-commits: 9cc02060889ca1d19a5912a0c5adbeccfb333845..bfb224469d403775f16bec08212d7095ab8214c0 -->
+
+---
+
 ## [2026-11-28]
 
 ### Added
