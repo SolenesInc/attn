@@ -784,7 +784,7 @@ pub(crate) fn follow_focus(state: &mut State, tx: &mut Tx) -> bool {
     if focused != f.focused {
         let left = std::mem::replace(&mut f.focused, focused.clone());
         let placed = left.is_some() && f.placed == left;
-        if left.is_some() {
+        if left.is_some() && focused != f.placed {
             f.placed = None;
         }
         if let Some(which) = left.as_deref().and_then(field_of_key).filter(|_| !placed) {
