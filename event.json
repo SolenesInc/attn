@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Self-close drops supervisor-notice run accounting",
+  "at": "2026-11-30T01:08:25.638Z",
+  "detail": "A supervisor notice starts a run. If the agent closes itself while working, close drains usage and removes its monitor before the run is reported. The notice run is absent from Costs and run analytics cannot link the run to its verdict. A fresh reviewer measured one notice-run row and one analytics record on a normal stop versus zero of each on self-close in isolated synthetic wire fixtures at b987971c7. Finalize the run while its profile and available usage are still available, before discarding the monitor. Review s-zbzn5c, note n-0zj8pv.\n"
+}
