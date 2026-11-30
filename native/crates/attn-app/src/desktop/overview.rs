@@ -335,7 +335,7 @@ fn highlight(state: &mut State, leaf: &str) {
 }
 
 /// Shows `desktop`'s row in the overview.
-pub(super) fn preview(state: &mut State, desktop: &str, _: &mut Tx) {
+pub(super) fn preview(state: &mut State, desktop: &str, tx: &mut Tx) {
     let at = spot_on(state, desktop);
     let used = state.window.desk.row(desktop).focus_order;
     let seen = leaves_of(state, desktop);
@@ -349,7 +349,7 @@ pub(super) fn preview(state: &mut State, desktop: &str, _: &mut Tx) {
     overview.order.extend(unused);
     overview.at = at;
     overview.seen = seen;
-    super::peek::leave_row(state);
+    super::peek::leave_row(state, tx);
     ask_snapshots(state, desktop);
 }
 

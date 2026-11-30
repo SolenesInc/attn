@@ -3545,6 +3545,12 @@ fn the_peek_closes_when_the_pointer_leaves_and_escape_forgets_a_draft() {
     );
     escape(&mut world);
     assert!(typed(&world, "r-c").is_empty());
+    world.gesture(|app| app.type_text("x"));
+    assert_eq!(
+        typed(&world, "r-a"),
+        ["x"],
+        "the keys go back to the active agent"
+    );
     world.advance(Duration::from_secs(1));
     assert!(world.runtime_is_at_rest());
 }
