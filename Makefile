@@ -180,19 +180,14 @@ test-watch: $(GOTESTSUM) $(NATIVE_VT_DEP)
 
 # Stamped because pnpm leaves the directory's mtime behind the lockfile's,
 # which would otherwise reinstall on every run.
-PHONE_CORE_NODE_MODULES := mobile-next/core/node_modules/.attn-installed
-$(PHONE_CORE_NODE_MODULES): mobile-next/core/package.json mobile-next/core/pnpm-lock.yaml
-	pnpm --dir mobile-next/core install --frozen-lockfile
+PHONE_CORE_NODE_MODULES := mobile/core/node_modules/.attn-installed
+$(PHONE_CORE_NODE_MODULES): mobile/core/package.json mobile/core/pnpm-lock.yaml
+	pnpm --dir mobile/core install --frozen-lockfile
 	@touch $@
 
-PHONE_APP_NODE_MODULES := mobile-next/app/node_modules/.attn-installed
-$(PHONE_APP_NODE_MODULES): mobile-next/app/package.json mobile-next/app/pnpm-lock.yaml
-	pnpm --dir mobile-next/app install --frozen-lockfile
-	@touch $@
-
-MOBILE_NODE_MODULES := mobile/node_modules/.attn-installed
-$(MOBILE_NODE_MODULES): mobile/package.json mobile/pnpm-lock.yaml $(PHONE_CORE_NODE_MODULES)
-	pnpm --dir mobile install --frozen-lockfile
+PHONE_APP_NODE_MODULES := mobile/app/node_modules/.attn-installed
+$(PHONE_APP_NODE_MODULES): mobile/app/package.json mobile/app/pnpm-lock.yaml
+	pnpm --dir mobile/app install --frozen-lockfile
 	@touch $@
 
 HARNESS_NODE_MODULES := app/node_modules/.attn-installed
@@ -274,10 +269,9 @@ lint-js: $(LINT_NODE_MODULES)
 
 check-js-tools: lint-js check-harness check-browser-runtime
 
-check-mobile: $(MOBILE_NODE_MODULES) $(PHONE_APP_NODE_MODULES)
-	cd mobile-next/core && pnpm run check
-	cd mobile-next/app && pnpm run check
-	cd mobile && pnpm run check
+check-mobile: $(PHONE_CORE_NODE_MODULES) $(PHONE_APP_NODE_MODULES)
+	cd mobile/core && pnpm run check
+	cd mobile/app && pnpm run check
 
 check-harness: $(HARNESS_NODE_MODULES)
 	pnpm --dir app test
@@ -545,7 +539,7 @@ generate-types: ensure-go-jsonschema $(SCHEMA_NODE_MODULES)
 		--src internal/protocol/schema/tsp-output-home-gateway/json-schema/*.json \
 		--src-lang schema --lang typescript \
 		--no-prefer-unions --no-prefer-unknown \
-		-o mobile-next/core/src/homeGateway/generated.ts
+		-o mobile/core/src/homeGateway/generated.ts
 	node scripts/generate-home-gateway.mjs
 
 # CI check: verify generated files are up-to-date.
@@ -555,7 +549,7 @@ generate-types: ensure-go-jsonschema $(SCHEMA_NODE_MODULES)
 # diff runs and this passes silently — commit the edit if you are trying to
 # reproduce a drift failure locally.
 check-types: generate-types
-	git diff --exit-code internal/protocol/schema/view.tsp internal/viewlang/reference.md cli/protocol/src/view_parts.rs internal/protocol/generated.go internal/protocol/placement_generated.go internal/protocol/protocol_version.go internal/protocol/homegateway mobile-next/core/src/homeGateway/generated.ts mobile-next/core/src/homeGateway/version.ts cli/protocol/src/generated.rs cli/protocol/src/go_values.rs cli/testdata 'cli/attn/src/commands/*/help_generated.rs' 'cli/attn/src/commands/*/table_generated.rs' cli/attn/src/commands/top_level_generated.rs internal/protocol/commands_generated.go internal/command/args_generated.go internal/daemon/agent_tools_generated.json internal/prompts/tool_families_generated.go internal/prompts/content/skills/attn/references/garden.md docs/guide/reference/harnesses.md
+	git diff --exit-code internal/protocol/schema/view.tsp internal/viewlang/reference.md cli/protocol/src/view_parts.rs internal/protocol/generated.go internal/protocol/placement_generated.go internal/protocol/protocol_version.go internal/protocol/homegateway mobile/core/src/homeGateway/generated.ts mobile/core/src/homeGateway/version.ts cli/protocol/src/generated.rs cli/protocol/src/go_values.rs cli/testdata 'cli/attn/src/commands/*/help_generated.rs' 'cli/attn/src/commands/*/table_generated.rs' cli/attn/src/commands/top_level_generated.rs internal/protocol/commands_generated.go internal/command/args_generated.go internal/daemon/agent_tools_generated.json internal/prompts/tool_families_generated.go internal/prompts/content/skills/attn/references/garden.md docs/guide/reference/harnesses.md
 
 # Refuses a Home Gateway API change that is not an addition to the schema on origin/main.
 check-home-gateway-compat:

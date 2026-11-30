@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     paths:
-      - 'mobile-next/**'
+      - 'mobile/**'
       - 'internal/protocol/schema/home_gateway.tsp'
       - 'ghostty-vt.pin'
       - 'ghostty-vt-wasm.lock'
@@ -34,7 +34,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           if [ "$GITHUB_EVENT_NAME" = schedule ]; then
-            mobile-next/app/scripts/testflight-due.sh >> "$GITHUB_OUTPUT"
+            mobile/app/scripts/testflight-due.sh >> "$GITHUB_OUTPUT"
           else
             echo due=true >> "$GITHUB_OUTPUT"
           fi
@@ -79,14 +79,14 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           GH_TOKEN: ${{ github.token }}
           TESTFLIGHT_FAILURE_FILE: ${{ runner.temp }}/testflight-failure
-        run: mobile-next/app/scripts/testflight.sh
+        run: mobile/app/scripts/testflight.sh
 
       - name: Keep the build logs
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: testflight-logs
-          path: mobile-next/app/build/testflight-*/*.log
+          path: mobile/app/build/testflight-*/*.log
           retention-days: 14
           if-no-files-found: ignore
 

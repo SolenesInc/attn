@@ -1,12 +1,12 @@
 # The phone app
 
-The attn phone app shows your agents on an iPhone: your crew, the queue of agents
+The attn phone app shows your agents on an iPhone or an Android phone: your crew, the queue of agents
 waiting for you and the ones working, the agents waiting on their own work, and
 the Garden, where you read seeds, add notes and move them. The phone reaches your computer through Attn Cloud, which relays
 end-to-end encrypted traffic it cannot read. Phone access is experimental and
 off by default.
 
-## Install the app from TestFlight
+## Install the app on an iPhone
 
 The app is in beta and installs through Apple's TestFlight app, not the App
 Store.
@@ -24,6 +24,23 @@ TestFlight installs new builds as they come out when **Automatic Updates** is on
 for attn.codes. A TestFlight build stops opening 90 days after it was uploaded,
 so keep updates on.
 
+## Install the app on an Android phone
+
+The app is in beta and installs through Firebase App Distribution, not Google
+Play.
+
+1. Ask the person who runs attn's Firebase project to add you as a tester. Give
+   them the email address of your Google Account.
+2. On the phone, open the invitation email from Firebase App Distribution and
+   follow its link. Sign in with Google and accept the invitation.
+3. Install **App Tester** when the page offers it. Android asks you to allow
+   installs from your browser; allow them.
+4. In App Tester, open **attn**, download it and install it. Android asks once
+   more, this time to allow installs from App Tester.
+
+When a new build comes out, Firebase emails you. Open App Tester and update
+attn there. An update keeps your pairings.
+
 ## Pair the phone with a profile
 
 A pairing connects the phone to one profile of one computer. The phone sees
@@ -35,8 +52,8 @@ The app merges every pairing into one queue.
 2. Under the profile you want, click **Pair a phone**. attn shows a QR code. The code works once and expires
    after 10 minutes. Click **Show a new pairing code** for a fresh one. Click
    **Cancel**, leave **Settings → Phones**, or quit attn to end it.
-3. On the iPhone, open attn, tap **Pairings**, then **Scan a pairing code**.
-   Allow the camera when iOS asks.
+3. On the phone, open attn, tap **Pairings**, then **Scan a pairing code**.
+   Allow the camera when the phone asks.
 4. Point the camera at the QR code. The app returns to **Queue** and lists the
    profile's agents.
 

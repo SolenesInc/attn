@@ -1,0 +1,28 @@
+{
+  "expo": {
+    "name": "attn",
+    "slug": "attn",
+    "scheme": "attn",
+    "version": "1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "newArchEnabled": true,
+    "android": {
+      "package": "codes.attn.mobile",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#030409"
+      },
+      "googleServicesFile": "./google-services.json"
+    },
+    "ios": {
+      "bundleIdentifier": "codes.attn.mobile",
+      "infoPlist": {
+        "NSCameraUsageDescription": "attn scans the pairing code your computer shows.",
+        "ITSAppUsesNonExemptEncryption": false
+      },
+      "appleTeamId": "VMGP8G85TK"
+    },
+    "plugins": ["./plugins/withMinSdk.cjs", "./plugins/withNotificationService.cjs"]
+  }
+}

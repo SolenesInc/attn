@@ -1,0 +1,146 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+usage: scripts/ios-simulator/drive [--home SSH_HOST --profile PROFILE_ID] [--session TITLE] [--udid UDID] [--out DIR] [STEP...]
+
+Builds mobile/app's iOS release build with a UI test bundle, runs it in an
+iOS Simulator without opening a window, and saves a screenshot after each step.
+
+Steps, always run in this order (default: pair relaunch push asks garden terminal type forget):
+  pair      pastes a pairing code into Pairings and waits for the live queue;
+            it refuses a Simulator that is already paired
+  relaunch  restarts the app and waits for the queue and an online pairing
+  push      leaves the app on Pairings in the background, delivers a
+            notification with simctl push, taps it and waits for the queue
+  asks      opens the queue's first ask; skipped when the profile has none
+  garden    opens the Garden and its first seed
+  terminal  opens the terminal of the queue's session whose title has TITLE
+            (--session), which makes the phone that terminal's size owner,
+            so name a session of your own; skipped without --session
+  type      sends a marker from that session's composer and waits until the
+            home says it delivered it, then drags into scrollback and
+            double-taps back to the bottom; the double tap must move the
+            screen. The marker reaches the agent as a prompt, so run it on
+            your own session from the background while you are idle; skipped
+            without --session
+  forget    taps Forget until no pairing is left, which revokes this phone on
+            each home
+
+pair asks the home's daemon for a code over SSH (--home, --profile), with
+hold-pairing-code.mjs, which holds the code's window open while the phone
+pairs. Setting ATTN_PAIR_CODE to a code's text skips that.
+
+Run `pnpm run prebuild` first, and set DEVELOPER_DIR to an Xcode newer than
+26.3. --udid picks the simulator; by default the script makes and boots one
+named attn-phone-proof. Screenshots and logs go to --out (default: a new
+directory under $TMPDIR).
+EOF
+}
+
+here=$(cd "$(dirname "$0")" && pwd)
+app_dir=$(cd "$here/../.." && pwd)
+ios=$app_dir/ios
+home='' profile='' session='' udid='' out=''
+steps=()
+while [ $# -gt 0 ]; do
+  case $1 in
+    --home) home=$2; shift 2 ;;
+    --profile) profile=$2; shift 2 ;;
+    --session) session=$2; shift 2 ;;
+    --udid) udid=$2; shift 2 ;;
+    --out) out=$2; shift 2 ;;
+    -h | --help) usage; exit 0 ;;
+    pair | relaunch | push | asks | garden | terminal | type | forget) steps+=("$1"); shift ;;
+    *) usage >&2; exit 64 ;;
+  esac
+done
+[ ${#steps[@]} -gt 0 ] || steps=(pair relaunch push asks garden terminal type forget)
+[ -d "$ios/attn.xcworkspace" ] || { echo "no $ios/attn.xcworkspace: run pnpm run prebuild first" >&2; exit 1; }
+out=${out:-$(mktemp -d "${TMPDIR:-/tmp}/attn-ios-proof.XXXX")}
+mkdir -p "$out"
+export LANG=en_US.UTF-8
+xcode=$(xcodebuild -version | sed -n 's/^Xcode //p')
+case $xcode in
+  2[0-5].* | 26.[0-3] | 26.[0-3].*) echo "Xcode $xcode is too old for Expo SDK 58: set DEVELOPER_DIR to a newer Xcode's Contents/Developer" >&2; exit 1 ;;
+esac
+echo "Xcode $xcode, proof: $out"
+
+if [ -z "$udid" ]; then
+  udid=$(xcrun simctl list devices available | sed -n 's/^ *attn-phone-proof (\([0-9A-F-]*\)).*/\1/p' | head -1)
+  [ -n "$udid" ] || udid=$(xcrun simctl create attn-phone-proof 'iPhone 17 Pro')
+fi
+xcrun simctl boot "$udid" 2>/dev/null || true
+
+command -v pod >/dev/null || { echo "no pod on PATH: install CocoaPods" >&2; exit 1; }
+pod_bin=$(readlink -f "$(command -v pod)")
+pod_gems=$(dirname "$(dirname "$pod_bin")")/libexec
+if [ -d "$pod_gems/gems" ]; then export GEM_HOME=$pod_gems; fi
+ruby "$here/add-ui-tests.rb" "$ios" "$here/PhoneProof.swift"
+
+build=(-workspace "$ios/attn.xcworkspace" -scheme attnProof -configuration Release -destination "id=$udid" -derivedDataPath "$ios/build-proof")
+xcodebuild build-for-testing "${build[@]}" CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual >"$out/build.log" 2>&1 ||
+  { grep -E ' error: |^error:' "$out/build.log" | head -20 >&2; echo "build failed: $out/build.log" >&2; exit 1; }
+
+code=${ATTN_PAIR_CODE:-}
+holder=''
+trap '[ -z "$holder" ] || kill "$holder" 2>/dev/null || true' EXIT
+if [[ " ${steps[*]} " == *' pair '* && -z "$code" ]]; then
+  [ -n "$home" ] && [ -n "$profile" ] || { echo "pair needs --home and --profile, or ATTN_PAIR_CODE" >&2; exit 64; }
+  held=$out/.pairing-code
+  ssh -o BatchMode=yes "$home" node --input-type=module - "$profile" <"$here/hold-pairing-code.mjs" >"$held" 2>&1 &
+  holder=$!
+  for _ in $(seq 1 120); do
+    grep -q '^QR ' "$held" && break
+    kill -0 "$holder" 2>/dev/null || break
+    sleep 1
+  done
+  code=$(sed -n 's/^QR //p' "$held")
+  grep -v '^QR ' "$held" >&2 || true
+  rm -f "$held"
+  [ -n "$code" ] || { echo "the home gave no pairing code" >&2; exit 1; }
+fi
+
+run_test() {
+  TEST_RUNNER_ATTN_PAIR_CODE=$code TEST_RUNNER_ATTN_PROOF_DIR=$out TEST_RUNNER_ATTN_PROOF_SESSION=$session TEST_RUNNER_ATTN_PROOF_MARKER=$marker \
+    xcodebuild test-without-building "${build[@]}" -only-testing:"attnProof/PhoneProof/$1" \
+    -resultBundlePath "$out/$1-$(date +%s).xcresult" >"$out/$1.log" 2>&1 || status=$?
+  grep -E 'error:|Test Case .*(passed|failed|skipped)' "$out/$1.log" || true
+}
+
+push_tap() {
+  printf '%s' '{"aps":{"alert":{"title":"iOS push proof","body":"waiting: does a tap open the queue?"},"sound":"default"},"home_id":"proof","profile_id":"proof","session_id":"","ask_id":""}' >"$out/tap.apns"
+  xcrun simctl push "$udid" "$(node -p "require('$app_dir/app.json').expo.ios.bundleIdentifier")" "$out/tap.apns" >/dev/null
+}
+
+marker=phone-proof-$(date +%s)
+status=0
+for step in pair relaunch push asks garden terminal type forget; do
+  [[ " ${steps[*]} " == *" $step "* ]] || continue
+  case $step in
+    pair) run_test test1Pair ;;
+    relaunch) run_test test2Relaunch ;;
+    push)
+      run_test test3Background
+      [ $status -ne 0 ] || push_tap || status=$?
+      [ $status -ne 0 ] || run_test test4TapNotification
+      ;;
+    asks) run_test test5Ask ;;
+    garden) run_test test6Garden ;;
+    terminal)
+      if [ -z "$session" ]; then echo "terminal: skipped, no --session"; continue; fi
+      run_test test7Terminal
+      ;;
+    type)
+      if [ -z "$session" ]; then echo "type: skipped, no --session"; continue; fi
+      run_test test8Type
+      [ $status -ne 0 ] || ! cmp -s "$out/type-scrolled.png" "$out/type-bottom.png" ||
+        { echo "type: the double tap left the terminal scrolled back" >&2; status=1; }
+      ;;
+    forget) run_test test9Forget ;;
+  esac
+  [ $status -eq 0 ] || break
+done
+ls "$out"/*.png 2>/dev/null || true
+exit $status

@@ -1,0 +1,80 @@
+name: App Distribution
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'mobile/**'
+      - 'internal/protocol/schema/home_gateway.tsp'
+      - 'ghostty-vt.pin'
+      - 'ghostty-vt-wasm.lock'
+      - 'scripts/ensure-ghostty-vt-wasm.sh'
+      - '.github/workflows/app-distribution.yml'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  upload:
+    name: Distribute the Android build to phones
+    runs-on: ubuntu-24.04
+    environment: app-distribution
+    concurrency:
+      group: app-distribution
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    outputs:
+      commit: ${{ steps.checkout.outputs.commit }}
+    steps:
+      - name: Check out the newest main, which holds every push this build replaced
+        id: checkout
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: ./.github/actions/setup-toolchains
+        with:
+          node: 'true'
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.24.0
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install the core's and the app's dependencies
+        run: |
+          pnpm --dir mobile/core install --frozen-lockfile
+          pnpm --dir mobile/app install --frozen-lockfile
+
+      - name: Build, sign and distribute
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          ANDROID_UPLOAD_KEYSTORE: ${{ secrets.ANDROID_UPLOAD_KEYSTORE }}
+          ANDROID_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: mobile/app/scripts/app-distribution.sh
+
+  alert:
+    name: Alert Discord
+    needs: upload
+    if: failure()
+    runs-on: ubuntu-latest
+    environment: app-distribution
+    steps:
+      - name: Post what failed and the run's link
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          COMMIT: ${{ needs.upload.outputs.commit || github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          jq -n --arg what "App Distribution build of ${COMMIT:0:9} failed." --arg url "$RUN_URL" '{content: "\($what)\n\($url)"}' \
+            | curl -sS --fail-with-body -H 'Content-Type: application/json' -d @- "$DISCORD_WEBHOOK"

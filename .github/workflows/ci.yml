@@ -472,22 +472,16 @@ jobs:
           version: 10.24.0
 
       - name: Install the core's dependencies
-        run: pnpm --dir ../mobile-next/core install --frozen-lockfile
+        run: pnpm --dir core install --frozen-lockfile
 
       - name: Format, lint, type check and test the core
-        run: pnpm --dir ../mobile-next/core run check
+        run: pnpm --dir core run check
 
-      - name: Install the Effect UI app's dependencies
-        run: pnpm --dir ../mobile-next/app install --frozen-lockfile
+      - name: Install the app's dependencies
+        run: pnpm --dir app install --frozen-lockfile
 
-      - name: Format, lint, type check and test the Effect UI app
-        run: pnpm --dir ../mobile-next/app run check
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Format, lint, type check and test
-        run: pnpm run check
+      - name: Format, lint, type check and test the app
+        run: pnpm --dir app run check
 
   native:
     name: Native

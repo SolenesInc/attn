@@ -204,13 +204,13 @@ run_checks() {
   touches '^internal/protocol/(schema/home_gateway\.tsp|homegateway/)' && targets+=(check-home-gateway-compat)
   touches '^internal/prompts/|^cmd/promptgen/' && targets+=(check-prompts)
   touches '^scripts/harnesslint/' && targets+=(lint-harness)
-  touches '^(pty-host|native|cli|mobile|mobile-next)/' && targets+=(lint-harness-apps)
+  touches '^(pty-host|native|cli|mobile)/' && targets+=(lint-harness-apps)
   touches '^cli/' && targets+=(check-cli)
   touches '^app/' && targets+=(check-harness)
   touches '^app/|^sdk/|^cmd/prompt-editor/(web|test)/|^lint/|^\.oxlintrc\.json$' && targets+=(lint-js)
   touches '^native/browser-runtime/|^native/crates/attn-app/src/browser/runtime\.js$' && targets+=(check-browser-runtime)
   touches "$native_paths" && targets+=(check-native "NATIVE_CLIPPY=$(native_clippy_scope "$changed")")
-  touches '^mobile/|^mobile-next/|^internal/cloudlink/testdata/' && targets+=(check-mobile)
+  touches '^mobile/|^internal/cloudlink/testdata/' && targets+=(check-mobile)
   script_tests="$(script_tests_for "$changed")"
   if [ -n "$script_tests" ]; then
     targets+=(test-scripts "SCRIPT_TESTS=$script_tests")

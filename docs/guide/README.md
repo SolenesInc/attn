@@ -31,7 +31,7 @@ the app still shows an older word, the page tells you which label to look for.
 | [colors](reference/colors.md) | Color schemes, and overriding single colors on top of one |
 | [quick-capture](reference/quick-capture.md) | Send a message and files to the Chief or a crew member from any Mac app |
 | [callouts](reference/callouts.md) | Agents pointing at parts of the app, one step at a time |
-| [phone-app](reference/phone-app.md) | Experimental: install the iPhone app from TestFlight and pair it with a profile |
+| [phone-app](reference/phone-app.md) | Experimental: install the phone app on an iPhone or an Android phone and pair it with a profile |
 | [telemetry](reference/telemetry.md) | What analytics records and shares |
 | [using-outposts](reference/using-outposts.md) | Connect computers, run remote terminals, and sync profile Notebooks |
 | [remote-home](reference/remote-home.md) | Move the home to a connected outpost and back |

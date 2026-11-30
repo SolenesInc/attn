@@ -333,14 +333,9 @@ printf '\n' >native/crates/attn-app/tests/wire/settings/example.rs
 gate 'Wire test change'
 expect_checks 'land --group native' 'lint-harness-apps check-native NATIVE_CLIPPY=' "landing-tests $selected_units" 'cargo in native: test -p attn-app --test wire -- wire::settings::example:: RUNE_PLATFORM=linux' sync
 
-mkdir -p mobile/src
-printf 'export {};\n' >mobile/src/example.ts
-gate 'Mobile change'
-expect_checks 'lint-harness-apps check-mobile' sync
-
-mkdir -p mobile-next/core/src
-printf 'export {};\n' >mobile-next/core/src/example.ts
-gate 'Phone core change'
+mkdir -p mobile/core/src
+printf 'export {};\n' >mobile/core/src/example.ts
+gate 'Phone change'
 expect_checks 'lint-harness-apps check-mobile' sync
 
 mkdir -p pty-host/src
