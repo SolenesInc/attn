@@ -463,14 +463,11 @@ fn row_nodes(world: &World) -> Vec<Node> {
 
 /// Each row's name, its machine badge and whether it is highlighted.
 fn rows(world: &World) -> Vec<(String, Option<String>, bool)> {
-    let screen = world.screen();
     row_nodes(world)
         .into_iter()
         .map(|n| {
             let key = n.key.clone().unwrap();
-            let machine = screen
-                .find(Target::key(format!("{key}.machine")))
-                .and_then(|m| m.name);
+            let machine = super::drawn_words(world, &format!("{key}.machine"));
             (
                 n.name.clone().unwrap_or_default(),
                 machine,

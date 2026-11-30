@@ -10,6 +10,24 @@ mod wire {
         attn_testkit::mac()
     }
 
+    /// The words the window draws inside the element keyed `key`, in tree order, whether or
+    /// not the accessibility tree holds them; `None` when nothing is keyed so.
+    pub(crate) fn drawn_words(world: &attn_testkit::World, key: &str) -> Option<String> {
+        let all = world.runtime().elements();
+        let outer = all.iter().find(|e| e.key.as_deref() == Some(key))?;
+        let inside = |e: &rune::ElementInfo| {
+            std::iter::successors(Some(e), |e| e.parent.map(|p| &all[p]))
+                .any(|a| a.path == outer.path)
+        };
+        Some(
+            all.iter()
+                .filter(|e| inside(e))
+                .filter_map(|e| e.text.clone())
+                .collect::<Vec<_>>()
+                .join(" "),
+        )
+    }
+
     /// Asserts that the element keyed `key`, mounted by the recorded cause, is opaque and
     /// unclipped on the first frame it is drawn: a refusal the person caused is seen at once.
     pub(crate) fn whole_on_its_first_frame(rec: &rune::motion_gate::Recording, key: &str) {

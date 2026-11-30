@@ -1179,9 +1179,13 @@ fn row_look(world: &World, id: &str) -> RowLook {
     let row = screen
         .bounds(Target::key(format!("home.pr.{id}")))
         .unwrap_or_else(|| panic!("home.pr.{id} is listed"));
-    let title = screen
-        .bounds(Target::key(format!("home.pr.{id}.title")))
-        .unwrap_or_else(|| panic!("home.pr.{id} has its title:\n{screen}"));
+    let title = world
+        .runtime()
+        .elements()
+        .into_iter()
+        .find(|e| e.key.as_deref() == Some(format!("home.pr.{id}.title").as_str()))
+        .unwrap_or_else(|| panic!("home.pr.{id} draws its title"))
+        .rect;
     RowLook {
         height: row[3],
         title_start: title[0],
