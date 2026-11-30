@@ -1,4 +1,6 @@
+import { Keyboard } from '@effect/ui-native/kit'
 import * as Native from '@effect/ui-native/Native'
+import * as NativeRouter from '@effect/ui-native/NativeRouter'
 import { TestDevice } from '@effect/ui-native/testing'
 import * as Component from '@effect/ui/Component'
 import * as Renderer from '@effect/ui/Renderer'
@@ -27,6 +29,7 @@ import type { CrewMemberBetweenSessions, QueueSession } from 'attn-phone-core/qu
 import { Effect, Layer, Queue, Stream } from 'effect'
 import { TestClock } from 'effect/testing'
 import { AppNoDeps, appLayers } from './App'
+import { AppRoute } from './routes'
 import { islandName } from './terminal/Island'
 import { deliverWebViewMessage } from './webViewMessages'
 import { ImageRefusedError, Phone, PhoneError, type HomeCommand, type PushEvent } from './Phone'
@@ -423,10 +426,13 @@ const makeWorld = (options: Options) =>
 
     yield* TestClock.setTime(now)
     const device = yield* TestDevice.TestDevice
+    const native = yield* Native.Device
+    const keyboard = Effect.provideService(Keyboard.get, Native.Device, native)
+    yield* keyboard
     const app = AppNoDeps.pipe(
       Component.provide(Layer.merge(appLayers, host).pipe(Layer.provideMerge(Layer.succeed(Phone, phone)))),
     )
-    const play = yield* Play.make(app, {})
+    const play = yield* Play.make(app, yield* NativeRouter.props(AppRoute))
 
     const settle = TestHost.settle
     const linkEvent = (pairingId: string, event: LinkEvent) =>
@@ -497,8 +503,23 @@ const makeWorld = (options: Options) =>
     const texts = (locator: Locator.Locator) =>
       Effect.andThen(
         settle,
-        Effect.sync(() => play.root.all(locator).map((node) => Locator.textOf(node as never))),
+        Effect.sync(() => play.root.all(onScreen(locator)).map((node) => Locator.textOf(node as never))),
       )
+
+    const animate = Effect.andThen(
+      Effect.sync(() => {
+        const animated = play.root.all({
+          description: 'animated',
+          all: (root) =>
+            Locator.elements(root).filter(
+              (node) =>
+                (node as { handlers?: Record<string, unknown> }).handlers?.['animationEnd'] !== undefined,
+            ),
+        })
+        for (const node of animated) Locator.fire(node as unknown as Locator.Firable, 'animationEnd', {})
+      }),
+      settle,
+    )
 
     return {
       play,
@@ -511,23 +532,29 @@ const makeWorld = (options: Options) =>
             .sessions([])
             .pipe(Effect.andThen(home(pairing).garden([]))),
         ),
-      press: (locator: Locator.Locator) => play.fire(locator, 'press', {}),
-      type: (locator: Locator.Locator, value: string) => play.fire(locator, 'input', { value }),
-      fire: (locator: Locator.Locator, event: string, payload: unknown) => play.fire(locator, event, payload),
-      expect: (locator: Locator.Locator) => play.expect(locator),
+      press: (locator: Locator.Locator) => Effect.andThen(play.fire(onScreen(locator), 'press', {}), animate),
+      keyboardOpen: Effect.map(keyboard, (shown) => shown !== undefined),
+      pressMidSlide: (locator: Locator.Locator) =>
+        Effect.andThen(play.fire(onScreen(locator), 'press', {}), settle),
+      endSlides: animate,
+      type: (locator: Locator.Locator, value: string) =>
+        Effect.andThen(play.fire(onScreen(locator), 'input', { value }), animate),
+      fire: (locator: Locator.Locator, event: string, payload: unknown) =>
+        Effect.andThen(play.fire(onScreen(locator), event, payload), animate),
+      expect: (locator: Locator.Locator) => play.expect(onScreen(locator)),
       expectIgnored: () => play.expectIgnored(),
       texts,
       all: (locator: Locator.Locator) =>
         Effect.andThen(
           settle,
-          Effect.sync(() => play.root.all(locator)),
+          Effect.sync(() => play.root.all(onScreen(locator))),
         ),
       links: () => linkLog,
       prop: (locator: Locator.Locator, name: string) =>
         Effect.andThen(
           settle,
           Effect.sync(() => {
-            const found = play.root.all(locator)
+            const found = play.root.all(onScreen(locator))
             if (found.length !== 1)
               throw new Error(`expected one ${locator.description}, found ${found.length}`)
             return found[0]!.props?.[name]
@@ -536,7 +563,9 @@ const makeWorld = (options: Options) =>
       screenHeader: () =>
         Effect.andThen(
           settle,
-          Effect.sync(() => play.root.all(role('header')).map((node) => Locator.textOf(node as never))[0]),
+          Effect.sync(
+            () => play.root.all(onScreen(role('header'))).map((node) => Locator.textOf(node as never))[0],
+          ),
         ),
       take,
       answer,
@@ -604,6 +633,30 @@ const describeCall = (call: Call) => {
 
 export type World = Effect.Success<ReturnType<typeof makeWorld>>
 
+const coveredScreen = (node: unknown) => {
+  for (
+    let at = node as { props?: Record<string, unknown>; parent?: unknown } | undefined;
+    at;
+    at = at.parent as typeof at
+  )
+    if (at.props?.['accessibilityElementsHidden'] === true) return true
+  return false
+}
+
+const onScreen = (locator: Locator.Locator): Locator.Locator => ({
+  description: locator.description,
+  all: (root) => locator.all(root).filter((node) => !coveredScreen(node)),
+})
+
+const nativeHost = (os: 'ios' | 'android') => {
+  const host = TestHost.makeHost()
+  return {
+    ...host,
+    createElement: (tag: string) => Object.assign(host.createElement(tag), { host: { os } }),
+    runsMounts: true,
+  }
+}
+
 export const phone = <E>(options: Options, body: (w: World) => Effect.Effect<void, E, TestHost.TestHost>) =>
   Effect.gen(function* () {
     const w = yield* makeWorld(options)
@@ -611,9 +664,10 @@ export const phone = <E>(options: Options, body: (w: World) => Effect.Effect<voi
   }).pipe(
     Effect.scoped,
     Effect.provide(
-      Layer.merge(
-        TestDevice.layer(options.platform ?? 'android').pipe(Layer.provideMerge(TestHost.layer())),
-        Renderer.layer({ ...TestHost.makeHost(), runsMounts: true }),
+      Renderer.layer(nativeHost(options.platform ?? 'android')).pipe(
+        Layer.provideMerge(NativeRouter.layer({ routes: AppRoute })),
+        Layer.provideMerge(TestDevice.layer(options.platform ?? 'android')),
+        Layer.provideMerge(TestHost.layer()),
       ),
     ),
   )

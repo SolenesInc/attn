@@ -208,7 +208,6 @@ describe('the Garden on the phone', () => {
         yield* w.expect(role('button', 'Replant')).toExist()
 
         yield* w.press(role('button', '‹ Ship the phone'))
-        yield* loadSeed(w, plotDetail)
         yield* w.press(role('button', '‹ Garden'))
         yield* w.expect(role('header', 'PLOTS · 1')).toExist()
       }),
@@ -229,6 +228,30 @@ describe('the Garden on the phone', () => {
         yield* seedResult(w, 'seed_move', 's-loose', 's-loose is part of an open plot')
         yield* w.expect(Locator.text('Not moved: s-loose is part of an open plot')).toExist()
         assert.strictEqual(yield* w.prop(textbox('What got done?'), 'value'), 'Docs are tidy.')
+      }),
+    ),
+  )
+
+  it.effect('renders the diagram in an open seed, and stops wanting it once the seed is left', () =>
+    inGarden([reading], (w) =>
+      Effect.gen(function* () {
+        const drawn = { ...readingDetail, body: 'The flow:\n\n```mermaid\ngraph TD\n  A-->B\n```' }
+        yield* w.press(role('button', 'Read seeds'))
+        yield* loadSeed(w, drawn)
+        assert.strictEqual((yield* w.all(testId('diagram-renderer'))).length, 1)
+        yield* w.fire(testId('diagram-renderer'), 'message', {
+          data: JSON.stringify({ svg: '<svg viewBox="0 0 120 60" data-diagram="1"></svg>' }),
+        })
+        yield* w.expect(testId('ask-diagram')).toExist()
+        yield* w.expect(testId('diagram-renderer')).toBeAbsent()
+        yield* w.press(role('button', '‹ Garden'))
+
+        const other = { ...drawn, body: 'Another:\n\n```mermaid\ngraph LR\n  C-->D\n```' }
+        yield* w.press(role('button', 'Read seeds'))
+        yield* loadSeed(w, other)
+        yield* w.expect(testId('diagram-renderer')).toExist()
+        yield* w.press(role('button', '‹ Garden'))
+        yield* w.expect(testId('diagram-renderer')).toBeAbsent()
       }),
     ),
   )

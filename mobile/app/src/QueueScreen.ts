@@ -14,6 +14,7 @@ import { AskEntry } from './AskScreen'
 import { EndedWaitEntry, OpenWaitEntry } from './GardenScreen'
 import { AppMessage, isOwnerMessage, type CrewStart, type Forget, type OwnerModel } from './model'
 import { Owner, askRows } from './Owner'
+import { navigationOf } from './routes'
 import { Page, PairHint, PushNotes, pageScroll, paletteOf } from './Page'
 import { ForgetButtons, ForgetWarning } from './PairingsScreen'
 import {
@@ -254,7 +255,10 @@ export const Queue = Native.component({
   reads: { owner: Owner },
 }).make({
   init: () => null,
-  update: ($, message) => (isOwnerMessage(message) ? $.send(Owner, message) : $.model),
+  update: ($, message) => {
+    const go = navigationOf(message)
+    return go ? $.run(go) : isOwnerMessage(message) ? $.send(Owner, message) : $.model
+  },
   view: (h) => {
     const owner = h.reads.owner
     const palette = paletteOf(owner)

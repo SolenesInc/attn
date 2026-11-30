@@ -179,8 +179,9 @@ describe('asks on the phone', () => {
           { event: 'seed_error', message: 'Unavailable' },
         )
         yield* w.press(role('button', '‹ Ask'))
-        yield* mentioned(mentions)
         assert.strictEqual(yield* w.prop(textbox('Note'), 'value'), 'Keep my draft')
+        yield* w.expect(role('button', 'old-work')).toExist()
+        assert.strictEqual(w.sent('ask_seed_mentions').length, 1)
         yield* w.home(personal).garden([])
         yield* mentioned([])
         yield* w.expect(role('button', 'old-work')).toBeAbsent()

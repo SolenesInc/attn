@@ -1,8 +1,9 @@
-import { Modal, Pressable, SafeArea } from '@effect/ui-native/kit'
-import type * as Native from '@effect/ui-native/Native'
+import { Animation, Dimensions, Modal, Pan, Pressable, SafeArea } from '@effect/ui-native/kit'
+import * as Native from '@effect/ui-native/Native'
+import * as Subscription from '@effect/ui/Subscription'
+import { Effect, Stream } from 'effect'
 import { AppMessage, type DiagramState, type OwnerModel, type Zoom } from './model'
 import { pushHomeKey } from './push'
-import { SwipeBack } from './SwipeBack'
 import { Empty, PrimaryButton, QuietButton, dark, light, type H, type Palette } from './ui'
 import { webView, zoomPage } from './WebView'
 
@@ -99,34 +100,73 @@ export const Page = <R>(
   body: Native.NoTextInput<AppMessage, R>,
 ) => {
   const palette = paletteOf(owner)
-  return SwipeBack(
-    h,
-    'back' in heading ? owner.swipeBackWidth : null,
-    'page',
-    h.view.style({ flex: 1, backgroundColor: palette.page }).children(Header(h, palette, heading), body),
-  )
+  return h.view.style({ flex: 1, backgroundColor: palette.page }).children(Header(h, palette, heading), body)
 }
 
-export const zoomAfter = (zoom: Zoom | null, message: AppMessage): Zoom | null | undefined => {
+export const zoomAfter = (
+  message: AppMessage,
+): { readonly zoom?: Zoom | null; readonly zoomWidth?: number } | undefined => {
   switch (message._tag) {
     case 'PressedImage':
-      return { kind: 'image', url: message.url, alt: message.alt }
+      return { zoom: { kind: 'image', url: message.url, alt: message.alt } }
     case 'PressedDiagram':
-      return { kind: 'diagram', svg: message.svg }
+      return { zoom: { kind: 'diagram', svg: message.svg } }
     case 'PressedCloseZoom':
-      return null
-    case 'PressedBack':
-      return zoom === null ? undefined : null
+      return { zoom: null }
+    case 'MeasuredZoom':
+      return { zoomWidth: message.width }
+    case 'StartedZoomSwipe':
+      return {}
     default:
       return undefined
   }
 }
 
-export const ZoomView = (h: H, owner: OwnerModel, zoom: Zoom | null) => {
+// The kit's StackSwipe takes a swipe that starts this close to the left edge,
+// goes back past half the width counting 200 ms of the finger's speed, and
+// springs back with StackSlide's transition.
+const edge = 50
+const settle = Animation.spring({ stiffness: 1000, damping: 500, mass: 3, overshootClamping: true })
+const at = (x: number) => ({ transform: [{ translateX: x }] })
+
+const SwipeToClose = <B extends Native.Element<AppMessage, any, any, any, any>>(
+  h: H,
+  width: number | null,
+  view: B,
+): B => {
+  if (width === null) return view
+  const id = h.id('swipe-to-close')
+  const springBack = () => Animation.set(id, at(0), settle)
+  return Pan(h, {
+    element: view.pipe(Animation.named(id), Animation.style(at(0))),
+    props: { axis: 'x', capture: true },
+    onStart: (g) => (g.x0 < edge && g.dx > 0 ? AppMessage.StartedZoomSwipe() : undefined),
+    onMove: (g) => void Animation.set(id, at(Math.max(0, g.dx))),
+    onEnd: (g) => {
+      if (g.dx + g.vx * 200 >= width / 2) return AppMessage.PressedCloseZoom()
+      springBack()
+      return undefined
+    },
+    onCancel: () => void springBack(),
+  })
+}
+
+export const zoomWidths = Subscription.make(
+  'zoom-widths',
+  Stream.unwrap(
+    Effect.map(Native.Device, (device) =>
+      device.os === 'ios'
+        ? Stream.concat(Stream.fromEffect(Dimensions.get), Dimensions.changes)
+        : Stream.empty,
+    ),
+  ).pipe(Stream.map(({ window }) => AppMessage.MeasuredZoom({ width: window.width }))),
+)
+
+export const ZoomView = (h: H, owner: OwnerModel, zoom: Zoom | null, swipeWidth: number | null) => {
   if (zoom === null) return null
   const palette = paletteOf(owner)
   return Modal(h, { onRequestClose: AppMessage.PressedCloseZoom(), animationType: 'fade' }).children(
-    SwipeBack(h, owner.swipeBackWidth, 'zoom', SafeArea(h))
+    SwipeToClose(h, swipeWidth, SafeArea(h))
       .prop('testID', 'zoom')
       .style({ flex: 1, backgroundColor: palette.page })
       .children(

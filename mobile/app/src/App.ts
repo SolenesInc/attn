@@ -1,15 +1,15 @@
-import { Pressable, SafeArea } from '@effect/ui-native/kit'
+import { Pressable, SafeArea, Stack, StackSlide, StackSwipe } from '@effect/ui-native/kit'
 import * as Native from '@effect/ui-native/Native'
+import * as NativeRouter from '@effect/ui-native/NativeRouter'
 import * as Component from '@effect/ui/Component'
+import * as UiSchema from '@effect/ui/UiSchema'
 import { Layer, Schema } from 'effect'
-import { Ask, CopyText } from './AskScreen'
-import { Garden, MoveSeed, Seed } from './GardenScreen'
-import { AppMessage, isOwnerMessage, type OwnerModel } from './model'
+import { Ask, CopyText, GetAskSeedMentions } from './AskScreen'
+import { Garden, GetSeed, MoveSeed, Seed } from './GardenScreen'
+import { AppMessage, isOwnerMessage } from './model'
 import {
   AddNote,
   EndWait,
-  GetAskSeedMentions,
-  GetSeed,
   LoadImage,
   LoadPairings,
   Owner,
@@ -21,11 +21,13 @@ import {
   SendAnswer,
   SendPrompt,
   StartCrewMember,
+  hideKeyboard,
 } from './Owner'
 import { paletteOf } from './Page'
 import { Pairings } from './PairingsScreen'
 import { Phone } from './Phone'
 import { Queue } from './QueueScreen'
+import { AppRoute, ShowRoot, navigationOf, type TabRoot } from './routes'
 import { SendKey, Session } from './SessionScreen'
 import { readRendered, rendererPage, webView } from './WebView'
 import { dark, light, type H, type Palette } from './ui'
@@ -58,14 +60,18 @@ const TabBarSurfacePastBottomEdge = (h: H, palette: Palette) =>
 
 const TabBar = Native.component({
   name: 'TabBar',
+  props: Schema.Struct({ tab: Schema.Literals(['Queue', 'Garden', 'Pairings']) }),
   model: Schema.Null,
   message: AppMessage,
   reads: { owner: Owner },
 }).make({
   init: () => null,
-  update: ($, message) => (isOwnerMessage(message) ? $.send(Owner, message) : $.model),
+  update: ($, message) => {
+    const go = navigationOf(message)
+    return go ? $.run(go) : $.model
+  },
   view: (h) => {
-    const { screen } = h.reads.owner
+    const { tab } = h.props
     const palette = paletteOf(h.reads.owner)
     return h.view
       .style({
@@ -76,9 +82,9 @@ const TabBar = Native.component({
       })
       .children(
         TabBarSurfacePastBottomEdge(h, palette),
-        Tab(h, palette, 'Queue', screen === 'queue' || screen === 'ask', AppMessage.PressedQueueTab()),
-        Tab(h, palette, 'Garden', screen === 'garden' || screen === 'seed', AppMessage.PressedGardenTab()),
-        Tab(h, palette, 'Pairings', screen === 'pairings', AppMessage.PressedPairingsTab()),
+        Tab(h, palette, 'Queue', tab === 'Queue', AppMessage.PressedQueueTab()),
+        Tab(h, palette, 'Garden', tab === 'Garden', AppMessage.PressedGardenTab()),
+        Tab(h, palette, 'Pairings', tab === 'Pairings', AppMessage.PressedPairingsTab()),
       )
   },
 })
@@ -115,40 +121,67 @@ const DiagramRenderers = Native.component({
   },
 })
 
-const ScreenOf = (h: Native.H<never>, screen: OwnerModel['screen'], key: string) => {
-  switch (screen) {
-    case 'queue':
-      return Queue(h, { key })
-    case 'pairings':
-      return Pairings(h, { key })
-    case 'garden':
-      return Garden(h, { key })
-    case 'ask':
-      return Ask(h, { key })
-    case 'seed':
-      return Seed(h, { key })
-    case 'session':
-      return Session(h, { key })
-  }
+const RootMessage = UiSchema.TaggedEnum({ Navigated: { navigation: NativeRouter.Navigation(AppRoute) } })
+
+type Entry = NativeRouter.Stack<AppRoute>[number]
+
+const ScreenOf = (s: Native.H<never>, stack: NativeRouter.Stack<AppRoute>, entry: Entry) => {
+  const under = stack[stack.findIndex((candidate) => candidate.id === entry.id) - 1]?.route ?? null
+  return AppRoute.match(entry.route, {
+    Queue: () => Queue(s, {}),
+    Pairings: () => Pairings(s, {}),
+    Garden: () => Garden(s, {}),
+    Ask: ({ params }) => Ask(s, { props: params }),
+    Seed: ({ params }) => Seed(s, { props: { ...params, under } }),
+    Session: ({ params }) => Session(s, { props: params }),
+  })
 }
 
-export const AppNoDeps = Native.component({ name: 'App', model: Schema.Null, message: Schema.Never }).make({
-  init: () => null,
-  update: ($) => $.model,
-  view: (h) =>
+const rootOf = (stack: NativeRouter.Stack<AppRoute>): TabRoot['_tag'] => {
+  const root = stack[0]?.route._tag
+  return root === 'Garden' || root === 'Pairings' ? root : 'Queue'
+}
+
+const topOf = (stack: NativeRouter.Stack<AppRoute>) => stack.at(-1)?.route._tag
+
+export const AppNoDeps = Native.component({
+  name: 'App',
+  props: Schema.Struct({ stack: NativeRouter.Stack(AppRoute) }),
+  model: NativeRouter.Stack(AppRoute),
+  message: RootMessage,
+}).make({
+  init: ($) => $.props.stack,
+  update: {
+    Navigated: ($, { navigation }) => {
+      const stack = NativeRouter.follow(AppRoute, $.model, navigation)
+      const topChanged = $.model.at(-1)?.id !== stack.at(-1)?.id
+      return topChanged ? $.set(stack).run(hideKeyboard) : $.set(stack)
+    },
+  },
+  subscriptions: ({ model }) => [
+    NativeRouter.subscription(AppRoute, model, (navigation) => RootMessage.Navigated({ navigation })),
+  ],
+  view: (h, stack) =>
     Owner(h, {
-      view: ({ screen, screenKey, dark: isDark }) =>
-        SafeArea(h)
+      view: ({ dark: isDark }) => {
+        const inSession = topOf(stack) === 'Session'
+        return SafeArea(h)
           .style({ flex: 1, backgroundColor: (isDark ? dark : light).page })
           .children(
-            ScreenOf(h, screen, screenKey),
-            screen === 'session' ? null : TabBar(h, {}),
-            screen === 'session' ? null : DiagramRenderers(h, {}),
-          ),
+            Stack(h, {
+              entries: stack,
+              screen: (s, entry) => ScreenOf(s, stack, entry),
+              transition: StackSlide.slide({ swipeBack: StackSwipe.swipeBack() }),
+            }).key(rootOf(stack)),
+            inSession ? null : TabBar(h, { props: { tab: rootOf(stack) } }),
+            inSession ? null : DiagramRenderers(h, {}),
+          )
+      },
     }),
 })
 
 export const appLayers = Layer.mergeAll(
+  ShowRoot.layer,
   LoadPairings.layer,
   SavePairings.layer,
   ScanCode.layer,

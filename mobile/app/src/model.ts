@@ -52,15 +52,10 @@ export const Zoom = Schema.Union([
 ])
 export type Zoom = typeof Zoom.Type
 
-const OpenAskId = Schema.Struct({ pairingId: Schema.String, askId: Schema.String })
-
 const AnswerState = Schema.Union([
   Schema.Struct({ status: Schema.Literal('sending') }),
   Schema.Struct({ status: Schema.Literal('failed'), message: Schema.String }),
 ])
-
-export const OpenSeedId = Schema.Struct({ pairingId: Schema.String, seedId: Schema.String })
-export type OpenSeedId = typeof OpenSeedId.Type
 
 export const SeedPage = Schema.Union([
   Schema.Struct({ status: Schema.Literal('loading') }),
@@ -92,10 +87,7 @@ export const OpenSession = Schema.Struct({ pairingId: Schema.String, sessionId: 
 export type OpenSession = typeof OpenSession.Type
 
 export const OwnerModel = Schema.Struct({
-  screen: Schema.Literals(['queue', 'pairings', 'session', 'ask', 'garden', 'seed']),
-  openSession: Schema.NullOr(OpenSession),
   composers: Schema.Record(Schema.String, Composer),
-  swipeBackWidth: Schema.NullOr(Schema.Finite),
   dark: Schema.Boolean,
   loaded: Schema.Boolean,
   unreadablePairings: Schema.String,
@@ -107,17 +99,14 @@ export const OwnerModel = Schema.Struct({
   pairingMessage: Schema.String,
   typedCode: Schema.String,
   now: Schema.Finite,
-  openAsk: Schema.NullOr(OpenAskId),
   drafts: Schema.Record(Schema.String, Draft),
   answering: Schema.Record(Schema.String, AnswerState),
-  mentionVersion: Schema.Finite,
-  mentions: Schema.Array(SeedMention),
-  mentionError: Schema.String,
   images: Schema.Record(Schema.String, ImageState),
   diagrams: Schema.Record(Schema.String, DiagramState),
-  seedTrail: Schema.Array(OpenSeedId),
-  seedPage: SeedPage,
   seedNotes: Schema.Record(Schema.String, NoteDraft),
+  seedChanges: Schema.Record(Schema.String, Schema.Finite),
+  gardenChanges: Schema.Record(Schema.String, Schema.Finite),
+  seedMarkdowns: Schema.Array(Schema.Array(Schema.String)),
   waitRequests: Schema.Record(Schema.String, WaitRequest),
   pushToken: Schema.NullOr(PushToken),
   pushNote: Schema.String,
@@ -126,6 +115,8 @@ export const OwnerModel = Schema.Struct({
 export type OwnerModel = typeof OwnerModel.Type
 
 const Seeded = { pairingId: Schema.String, seedId: Schema.String }
+const Asked = { pairingId: Schema.String, askId: Schema.String }
+const Sessioned = { pairingId: Schema.String, sessionId: Schema.String }
 
 const ownerCases = {
   SucceededLoadPairings: { pairings: Schema.Array(Pairing) },
@@ -159,12 +150,6 @@ const ownerCases = {
   SubmittedTypedCode: {},
   SucceededPair: { pairing: Pairing },
   FailedPair: { message: Schema.String },
-  PressedQueueTab: {},
-  PressedGardenTab: {},
-  PressedPairingsTab: {},
-  PressedBack: {},
-  StartedSwipeBack: {},
-  MeasuredSwipeBack: { width: Schema.Finite },
   PressedForget: { pairingId: Schema.String },
   PressedForgetAnyway: { pairingId: Schema.String },
   PressedKeepPairing: { pairingId: Schema.String },
@@ -173,15 +158,54 @@ const ownerCases = {
   PressedMemberBetweenSessions: { pairingId: Schema.String, crewMember: Schema.String },
   SucceededStartCrewMember: { key: Schema.String },
   FailedStartCrewMember: { key: Schema.String, message: Schema.String },
-  PressedAsk: { pairingId: Schema.String, askId: Schema.String },
-  PressedChoice: { key: Schema.String, label: Schema.String },
-  UpdatedOther: { key: Schema.String, value: Schema.String },
-  UpdatedText: { key: Schema.String, value: Schema.String },
-  UpdatedAnswerNote: { value: Schema.String },
-  PressedAcceptRecommended: {},
-  PressedSend: {},
+  PressedChoice: { ...Asked, key: Schema.String, label: Schema.String },
+  UpdatedOther: { ...Asked, key: Schema.String, value: Schema.String },
+  UpdatedText: { ...Asked, key: Schema.String, value: Schema.String },
+  UpdatedAnswerNote: { ...Asked, value: Schema.String },
+  PressedAcceptRecommended: Asked,
+  PressedSend: Asked,
   SucceededSendAnswer: { pairingId: Schema.String, askId: Schema.String },
   FailedSendAnswer: { pairingId: Schema.String, askId: Schema.String, message: Schema.String },
+  SucceededLoadImage: { key: Schema.String, url: Schema.String },
+  FailedLoadImage: { key: Schema.String, message: Schema.String, retry: Schema.Boolean },
+  LoadedImageView: { key: Schema.String, width: Schema.Finite, height: Schema.Finite },
+  RenderedDiagram: { code: Schema.String, svg: Schema.String, width: Schema.Finite, height: Schema.Finite },
+  FailedDiagram: { code: Schema.String, message: Schema.String },
+  PressedLink: { url: Schema.String },
+  PressedWakeNow: Seeded,
+  PressedCancelWait: Seeded,
+  PressedKeepWaiting: Seeded,
+  PressedConfirmCancelWait: Seeded,
+  SucceededEndWait: { key: Schema.String },
+  FailedEndWait: { key: Schema.String, message: Schema.String },
+  ReceivedPushToken: { pushToken: PushToken },
+  RefusedPush: { message: Schema.String },
+  RegisteredPush: { homeKey: Schema.String },
+  FailedPush: { homeKey: Schema.String, message: Schema.String },
+  TappedNotification: { pairingId: Schema.String, sessionId: Schema.String, askId: Schema.String },
+  ChangedComposer: { ...Sessioned, value: Schema.String },
+  SubmittedComposer: Sessioned,
+  DeliveredPrompt: { key: Schema.String, text: Schema.String },
+  FailedPrompt: { key: Schema.String, message: Schema.String },
+  UpdatedSeedNote: { ...Seeded, value: Schema.String },
+  PressedAddNote: Seeded,
+  SucceededAddNote: { key: Schema.String, text: Schema.String },
+  FailedAddNote: { key: Schema.String, message: Schema.String },
+  ShowedSeeds: { markdowns: Schema.Array(Schema.Array(Schema.String)) },
+}
+
+const screenCases = {
+  PressedQueueTab: {},
+  PressedGardenTab: {},
+  PressedPairingsTab: {},
+  PressedBack: {},
+  StartedZoomSwipe: {},
+  MeasuredZoom: { width: Schema.Finite },
+  Mounted: {},
+  ChangedOwner: {},
+  PressedAsk: Asked,
+  PressedSession: Sessioned,
+  PressedSeed: Seeded,
   SucceededGetAskSeedMentions: {
     pairingId: Schema.String,
     askId: Schema.String,
@@ -194,40 +218,9 @@ const ownerCases = {
     version: Schema.Finite,
     message: Schema.String,
   },
-  SucceededLoadImage: { key: Schema.String, url: Schema.String },
-  FailedLoadImage: { key: Schema.String, message: Schema.String, retry: Schema.Boolean },
-  LoadedImageView: { key: Schema.String, width: Schema.Finite, height: Schema.Finite },
-  RenderedDiagram: { code: Schema.String, svg: Schema.String, width: Schema.Finite, height: Schema.Finite },
-  FailedDiagram: { code: Schema.String, message: Schema.String },
-  PressedLink: { url: Schema.String },
-  PressedSeed: Seeded,
   SucceededGetSeed: { ...Seeded, detail: SeedDetail },
   FailedGetSeed: { ...Seeded, message: Schema.String },
   PressedReloadSeed: {},
-  UpdatedSeedNote: { value: Schema.String },
-  PressedAddNote: {},
-  SucceededAddNote: { key: Schema.String, text: Schema.String },
-  FailedAddNote: { key: Schema.String, message: Schema.String },
-  PressedWakeNow: Seeded,
-  PressedCancelWait: Seeded,
-  PressedKeepWaiting: Seeded,
-  PressedConfirmCancelWait: Seeded,
-  SucceededEndWait: { key: Schema.String },
-  FailedEndWait: { key: Schema.String, message: Schema.String },
-  ReceivedPushToken: { pushToken: PushToken },
-  RefusedPush: { message: Schema.String },
-  RegisteredPush: { homeKey: Schema.String },
-  FailedPush: { homeKey: Schema.String, message: Schema.String },
-  TappedNotification: { pairingId: Schema.String, sessionId: Schema.String, askId: Schema.String },
-  PressedSession: { pairingId: Schema.String, sessionId: Schema.String },
-  ChangedComposer: { value: Schema.String },
-  SubmittedComposer: {},
-  DeliveredPrompt: { key: Schema.String, text: Schema.String },
-  FailedPrompt: { key: Schema.String, message: Schema.String },
-  MovedSeed: Seeded,
-}
-
-const screenCases = {
   PressedFollows: {},
   PressedCopy: { text: Schema.String },
   SucceededCopyText: { text: Schema.String },

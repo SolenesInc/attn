@@ -1,12 +1,4 @@
-import {
-  AppState,
-  Appearance,
-  BackHandler,
-  Dimensions,
-  Keyboard,
-  Linking,
-  StatusBar,
-} from '@effect/ui-native/kit'
+import { AppState, Appearance, Keyboard, Linking, StatusBar } from '@effect/ui-native/kit'
 import * as Native from '@effect/ui-native/Native'
 import * as Command from '@effect/ui/Command'
 import * as Subscription from '@effect/ui/Subscription'
@@ -24,12 +16,7 @@ import {
   type PhoneAsk,
 } from 'attn-phone-core/asks/ask'
 import { keepParsed, visualsOf } from 'attn-phone-core/asks/markdown'
-import {
-  fromHomeGatewayDetail,
-  fromHomeGatewaySeed,
-  type GardenSeed,
-  type SeedDetail,
-} from 'attn-phone-core/garden/seed'
+import { fromHomeGatewaySeed, type GardenSeed } from 'attn-phone-core/garden/seed'
 import { WaitAction, waitKey, endedWaitShownMs, type WaitRequest } from 'attn-phone-core/garden/wait'
 import { homeForgetApi, type LinkEvent } from 'attn-phone-core/link'
 import { Pairing, linkTarget, pairingId as pairingIdOf, type LinkTarget } from 'attn-phone-core/pairing'
@@ -43,6 +30,7 @@ import {
 } from 'attn-phone-core/queue'
 import { Clock, Effect, Schema, Stream } from 'effect'
 import type { AskRow } from './AskScreen'
+import { AppRoute, showRoot } from './routes'
 import {
   OwnerMessage,
   OwnerModel,
@@ -51,13 +39,12 @@ import {
   type DiagramState,
   type ImageState,
   type NoteDraft,
-  type OpenSeedId,
   type OpenSession,
 } from './model'
 import { ImageRefusedError, Phone, type PushEvent } from './Phone'
 import { PushToken, pushHomeKey, type PushHome } from './push'
 
-const replyFailure = (event: string) => `the home answered ${event}`
+export const replyFailure = (event: string) => `the home answered ${event}`
 
 export class LoadPairings extends Command.Service<LoadPairings>()('attn/LoadPairings', {
   success: OwnerMessage,
@@ -213,40 +200,6 @@ export class SendAnswer extends Command.Service<SendAnswer>()('attn/SendAnswer',
   )
 }
 
-export class GetAskSeedMentions extends Command.Service<GetAskSeedMentions>()('attn/GetAskSeedMentions', {
-  args: { pairingId: Schema.String, askId: Schema.String, version: Schema.Finite },
-  success: OwnerMessage,
-}) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const phone = yield* Phone
-      return ({ pairingId, askId, version }) =>
-        phone.request(pairingId, { cmd: 'ask_seed_mentions', ask_id: askId }).pipe(
-          Effect.match({
-            onSuccess: (reply) =>
-              reply.event !== 'ask_seed_mentions_result'
-                ? OwnerMessage.FailedGetAskSeedMentions({
-                    pairingId,
-                    askId,
-                    version,
-                    message: replyFailure(reply.event),
-                  })
-                : reply.error
-                  ? OwnerMessage.FailedGetAskSeedMentions({ pairingId, askId, version, message: reply.error })
-                  : OwnerMessage.SucceededGetAskSeedMentions({
-                      pairingId,
-                      askId,
-                      version,
-                      mentions: reply.mentions,
-                    }),
-            onFailure: ({ message }) =>
-              OwnerMessage.FailedGetAskSeedMentions({ pairingId, askId, version, message }),
-          }),
-        )
-    }),
-  )
-}
-
 const imagesOf = (pairingId: string) => `${pairingId}\n`
 
 export const imageKey = (pairingId: string, askId: string, src: string) =>
@@ -275,31 +228,6 @@ export class LoadImage extends Command.Service<LoadImage>()('attn/LoadImage', {
           }),
         )
       }
-    }),
-  )
-}
-
-export class GetSeed extends Command.Service<GetSeed>()('attn/GetSeed', {
-  args: { pairingId: Schema.String, seedId: Schema.String },
-  success: OwnerMessage,
-}) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const phone = yield* Phone
-      return ({ pairingId, seedId }) =>
-        phone.request(pairingId, { cmd: 'seed_get', seed_id: seedId }).pipe(
-          Effect.match({
-            onSuccess: (reply) =>
-              reply.event === 'seed_detail'
-                ? OwnerMessage.SucceededGetSeed({ pairingId, seedId, detail: fromHomeGatewayDetail(reply) })
-                : OwnerMessage.FailedGetSeed({
-                    pairingId,
-                    seedId,
-                    message: reply.event === 'seed_error' ? reply.message : replyFailure(reply.event),
-                  }),
-            onFailure: ({ message }) => OwnerMessage.FailedGetSeed({ pairingId, seedId, message }),
-          }),
-        )
     }),
   )
 }
@@ -388,8 +316,6 @@ const registerWith = (homes: ReadonlyArray<PushHome>, pushToken: PushToken) =>
 
 type AppCommand =
   | ReturnType<typeof SavePairings.make>
-  | ReturnType<typeof GetSeed.make>
-  | ReturnType<typeof GetAskSeedMentions.make>
   | ReturnType<typeof LoadImage.make>
   | ReturnType<typeof SendAnswer.make>
   | ReturnType<typeof EndWait.make>
@@ -450,13 +376,6 @@ export class SendPrompt extends Command.Service<SendPrompt>()('attn/SendPrompt',
 
 export const hideKeyboard = Keyboard.Dismiss.make().pipe(Command.asNoop)
 
-const sessionShown = (openSession: OpenSession) => ({
-  screen: 'session' as const,
-  openSession,
-  openAsk: null,
-  seedTrail: [],
-})
-
 export const emptyComposer: Composer = { text: '', sending: false, note: '' }
 
 export const composerKey = (open: OpenSession) => `${open.pairingId}/${open.sessionId}`
@@ -488,6 +407,8 @@ const forgotten = (model: OwnerModel, pairingId: string) => {
     images: withoutPrefix(model.images, imagesOf(pairingId)),
     waitRequests: withoutPrefix(model.waitRequests, waitKey(pairingId, '')),
     seedNotes: withoutPrefix(model.seedNotes, seedKey(pairingId, '')),
+    seedChanges: withoutPrefix(model.seedChanges, seedKey(pairingId, '')),
+    gardenChanges: withKey(model.gardenChanges, pairingId, null),
     composers: withoutPrefix(model.composers, composerKey({ pairingId, sessionId: '' })),
     drafts: withoutPrefix(model.drafts, askKey(pairingId, '')),
     answering: withoutPrefix(model.answering, askKey(pairingId, '')),
@@ -530,48 +451,43 @@ export const askRows = (homes: ReadonlyArray<Home>): ReadonlyArray<AskRow> =>
     .filter((row) => row.ask.reply === null)
     .toSorted((a, b) => a.ask.createdAt - b.ask.createdAt || a.key.localeCompare(b.key))
 
-export const openAskRowOf = (model: OwnerModel): AskRow | undefined => {
-  const open = model.openAsk
-  const home = open ? model.homes.find((candidate) => candidate.pairing.id === open.pairingId) : undefined
-  return home && open ? askRowsOf(home).find((row) => row.ask.id === open.askId) : undefined
+export const askRowOf = (model: OwnerModel, pairingId: string, askId: string): AskRow | undefined => {
+  const home = model.homes.find((candidate) => candidate.pairing.id === pairingId)
+  return home ? askRowsOf(home).find((row) => row.ask.id === askId) : undefined
 }
 
-const openAskOf = (model: OwnerModel): PhoneAsk | undefined => openAskRowOf(model)?.ask
+export const draftOf = (model: OwnerModel, key: string): Draft => model.drafts[key] ?? emptyDraft
 
-export const openAskKey = (model: OwnerModel): string | null =>
-  model.openAsk ? askKey(model.openAsk.pairingId, model.openAsk.askId) : null
+export const answeringOf = (model: OwnerModel, key: string) => model.answering[key]
 
-export const draftOf = (model: OwnerModel): Draft => {
-  const key = openAskKey(model)
-  return (key && model.drafts[key]) || emptyDraft
-}
-
-export const answeringOpenAsk = (model: OwnerModel) => {
-  const key = openAskKey(model)
-  return key ? model.answering[key] : undefined
-}
-
-const withDraft = (model: OwnerModel, change: (draft: Draft) => Draft): OwnerModel => {
-  const key = openAskKey(model)
-  if (!key || answeringOpenAsk(model)?.status === 'sending') return model
+const withDraft = (model: OwnerModel, key: string, change: (draft: Draft) => Draft): OwnerModel => {
+  if (answeringOf(model, key)?.status === 'sending') return model
   return {
     ...model,
-    drafts: { ...model.drafts, [key]: change(draftOf(model)) },
+    drafts: { ...model.drafts, [key]: change(draftOf(model, key)) },
     answering: withKey(model.answering, key, null),
   }
 }
 
-const withAnswer = (model: OwnerModel, key: string, change: (answer: Answer) => Answer): OwnerModel =>
-  withDraft(model, (draft) => ({
+const withAnswer = (
+  model: OwnerModel,
+  key: string,
+  questionKey: string,
+  change: (answer: Answer) => Answer,
+): OwnerModel =>
+  withDraft(model, key, (draft) => ({
     ...draft,
-    answers: { ...draft.answers, [key]: change(draft.answers[key] ?? emptyAnswer(key)) },
+    answers: {
+      ...draft.answers,
+      [questionKey]: change(draft.answers[questionKey] ?? emptyAnswer(questionKey)),
+    },
   }))
 
-const sendDraft = (model: OwnerModel): Out => {
-  const row = openAskRowOf(model)
-  const key = openAskKey(model)
-  if (!row || !key || answeringOpenAsk(model)?.status === 'sending') return { model }
-  const draft = draftOf(model)
+const sendDraft = (model: OwnerModel, pairingId: string, askId: string): Out => {
+  const row = askRowOf(model, pairingId, askId)
+  const key = askKey(pairingId, askId)
+  if (!row || answeringOf(model, key)?.status === 'sending') return { model }
+  const draft = draftOf(model, key)
   return {
     model: { ...model, answering: { ...model.answering, [key]: { status: 'sending' } } },
     commands: [
@@ -589,19 +505,18 @@ const sendDraft = (model: OwnerModel): Out => {
 const askMarkdowns = (ask: PhoneAsk): ReadonlyArray<string> =>
   ask.parts.flatMap((part) => [part.markdown ?? '', part.question?.context ?? ''].filter(Boolean))
 
-export const openSeedOf = (model: OwnerModel): OpenSeedId | undefined => model.seedTrail.at(-1)
-
 export const seedKey = (pairingId: string, seedId: string) => `${pairingId}/${seedId}`
 
-export const openSeedKey = (model: OwnerModel): string | null => {
-  const open = openSeedOf(model)
-  return open ? seedKey(open.pairingId, open.seedId) : null
+const wantDiagrams = (diagrams: OwnerModel['diagrams'], wanted: Iterable<string>): OwnerModel['diagrams'] => {
+  const kept: Record<string, DiagramState> = {}
+  for (const code of wanted) kept[code] = diagrams[code] ?? { status: 'loading' }
+  return kept
 }
 
-const seedMarkdowns = (model: OwnerModel): ReadonlyArray<string> =>
-  model.screen === 'seed' && model.seedPage.status === 'loaded'
-    ? [model.seedPage.detail.body, ...model.seedPage.detail.log.map((entry) => entry.body)]
-    : []
+const shownMarkdowns = (homes: ReadonlyArray<Home>, seedMarkdowns: ReadonlyArray<ReadonlyArray<string>>) => [
+  ...homes.flatMap((home) => home.asks.flatMap(askMarkdowns)),
+  ...seedMarkdowns.flat(),
+]
 
 export const emptyNote: NoteDraft = { text: '', sending: false, error: '' }
 
@@ -617,47 +532,10 @@ const withNote = (model: OwnerModel, key: string, change: (note: NoteDraft) => N
   }
 }
 
-const showSeed = (model: OwnerModel, trail: ReadonlyArray<OpenSeedId>): Out => {
-  const top = trail.at(-1)
-  return {
-    model: {
-      ...model,
-      screen: top ? 'seed' : 'garden',
-      seedTrail: trail,
-      seedPage: { status: 'loading' },
-    },
-    commands: top ? [GetSeed.make(top)] : [],
-  }
-}
-
-const refreshMentions = (model: OwnerModel): Out => {
-  const open = model.openAsk
-  const home = model.homes.find((entry) => entry.pairing.id === open?.pairingId)
-  if (!open || !home || home.api < 9 || home.status !== 'online') return { model }
-  const version = model.mentionVersion + 1
-  return {
-    model: { ...model, mentionVersion: version, mentions: [], mentionError: '' },
-    commands: [GetAskSeedMentions.make({ ...open, version })],
-  }
-}
-
-const wantDiagrams = (diagrams: OwnerModel['diagrams'], wanted: Iterable<string>): OwnerModel['diagrams'] => {
-  const kept: Record<string, DiagramState> = {}
-  for (const code of wanted) kept[code] = diagrams[code] ?? { status: 'loading' }
-  return kept
-}
-
-const shownMarkdowns = (homes: ReadonlyArray<Home>, model: OwnerModel) => [
-  ...homes.flatMap((home) => home.asks.flatMap(askMarkdowns)),
-  ...seedMarkdowns(model),
-]
-
-const loadSeed = (model: OwnerModel, detail: SeedDetail): OwnerModel => {
-  const shown: OwnerModel = { ...model, seedPage: { status: 'loaded', detail } }
-  const markdowns = shownMarkdowns(shown.homes, shown)
-  keepParsed(markdowns)
-  return { ...shown, diagrams: wantDiagrams(shown.diagrams, visualsOf(markdowns).diagrams) }
-}
+const bump = (counts: Readonly<Record<string, number>>, key: string) => ({
+  ...counts,
+  [key]: (counts[key] ?? 0) + 1,
+})
 
 const requestsStillWaiting = (
   requests: OwnerModel['waitRequests'],
@@ -673,27 +551,20 @@ const requestsStillWaiting = (
   )
 }
 
-const receiveGarden = (model: OwnerModel, pairingId: string, seeds: ReadonlyArray<GardenSeed>): Out => {
-  const received: OwnerModel = {
-    ...model,
-    homes: updateHome(model.homes, pairingId, (home) => ({ ...home, garden: seeds })),
-    waitRequests: requestsStillWaiting(model.waitRequests, pairingId, seeds),
-  }
-  const open = openSeedOf(model)
-  const page = model.seedPage
-  if (model.screen !== 'seed' || open?.pairingId !== pairingId || page.status !== 'loaded')
-    return { model: received }
-  const listed = seeds.find((seed) => seed.id === open.seedId)
-  const wasListed = model.homes
-    .find((home) => home.pairing.id === pairingId)
-    ?.garden?.some((seed) => seed.id === open.seedId)
-  const changed = listed ? JSON.stringify(listed) !== JSON.stringify(page.detail.seed) : wasListed === true
-  return { model: received, commands: changed ? [GetSeed.make(open)] : [] }
-}
+const receiveGarden = (
+  model: OwnerModel,
+  pairingId: string,
+  seeds: ReadonlyArray<GardenSeed>,
+): OwnerModel => ({
+  ...model,
+  homes: updateHome(model.homes, pairingId, (home) => ({ ...home, garden: seeds })),
+  waitRequests: requestsStillWaiting(model.waitRequests, pairingId, seeds),
+  gardenChanges: bump(model.gardenChanges, pairingId),
+})
 
 const receiveAsks = (model: OwnerModel, pairingId: string, asks: ReadonlyArray<PhoneAsk>): Out => {
   const homes = updateHome(model.homes, pairingId, (home) => ({ ...home, asks }))
-  const markdowns = shownMarkdowns(homes, model)
+  const markdowns = shownMarkdowns(homes, model.seedMarkdowns)
   keepParsed(markdowns)
   const listed = new Set(homes.flatMap((home) => home.asks.map((ask) => askKey(home.pairing.id, ask.id))))
   const ofListed = <V>(record: Readonly<Record<string, V>>) =>
@@ -816,17 +687,6 @@ export const notificationTaps = Subscription.make(
   ),
 )
 
-export const swipeBackWidths = Subscription.make(
-  'swipe-back-widths',
-  Stream.unwrap(
-    Effect.map(Native.Device, (device) =>
-      device.os === 'ios'
-        ? Stream.concat(Stream.fromEffect(Dimensions.get), Dimensions.changes)
-        : Stream.empty,
-    ),
-  ).pipe(Stream.map(({ window }) => OwnerMessage.MeasuredSwipeBack({ width: window.width }))),
-)
-
 const clock = Subscription.make(
   'clock',
   Stream.tick('30 seconds').pipe(
@@ -835,18 +695,8 @@ const clock = Subscription.make(
   ),
 )
 
-const openAsk = (model: OwnerModel, pairingId: string, askId: string): Out =>
-  refreshMentions({
-    ...model,
-    screen: 'ask',
-    openAsk: { pairingId, askId },
-    seedTrail: [],
-    mentions: [],
-    mentionError: '',
-  })
-
 const ticks = (model: OwnerModel) =>
-  model.screen === 'seed' ||
+  model.seedMarkdowns.length > 0 ||
   model.homes.some(
     (home) =>
       home.asks.length > 0 ||
@@ -858,24 +708,8 @@ const ticks = (model: OwnerModel) =>
       ),
   )
 
-const screenKeyOf = (model: OwnerModel): string => {
-  switch (model.screen) {
-    case 'ask':
-      return `ask/${openAskKey(model)}`
-    case 'seed':
-      return `seed/${openSeedKey(model)}`
-    case 'session':
-      return `session/${model.openSession?.pairingId}/${model.openSession?.sessionId}`
-    default:
-      return model.screen
-  }
-}
-
 export const initialModel: OwnerModel = {
-  screen: 'queue',
-  openSession: null,
   composers: {},
-  swipeBackWidth: null,
   dark: false,
   loaded: false,
   unreadablePairings: '',
@@ -887,17 +721,14 @@ export const initialModel: OwnerModel = {
   pairingMessage: '',
   typedCode: '',
   now: 0,
-  openAsk: null,
   drafts: {},
   answering: {},
-  mentionVersion: 0,
-  mentions: [],
-  mentionError: '',
   images: {},
   diagrams: {},
-  seedTrail: [],
-  seedPage: { status: 'loading' },
   seedNotes: {},
+  seedChanges: {},
+  gardenChanges: {},
+  seedMarkdowns: [],
   waitRequests: {},
   pushToken: null,
   pushNote: '',
@@ -908,7 +739,14 @@ export const Owner = Native.component({
   name: 'Owner',
   model: OwnerModel,
   message: OwnerMessage,
-  shares: { value: ({ model }) => model, receives: ownerTags },
+  shares: {
+    value: ({ model }) => model,
+    receives: ownerTags,
+    collects: {
+      schema: Schema.Array(Schema.String),
+      onChange: (shown) => OwnerMessage.ShowedSeeds({ markdowns: shown }),
+    },
+  },
 }).make({
   init: ($) => $.set(initialModel).run(LoadPairings.make()),
   update: {
@@ -952,12 +790,10 @@ export const Owner = Native.component({
         revoked: false,
         pairing: { ...home.pairing, homeName, profileName },
       }))
-      const open = openSeedOf($.model)
       const home = homes.find((candidate) => candidate.pairing.id === pairingId)
       return $.evolve({ homes, forgets: (forgets) => withKey(forgets, pairingId, null) }).run(
         ...(renamed ? [save(homes)] : []),
         ...(home && $.model.pushToken ? registerWith([home.pairing], $.model.pushToken) : []),
-        ...($.model.screen === 'seed' && open?.pairingId === pairingId ? [GetSeed.make(open)] : []),
       )
     },
     ReceivedSessions: ($, { pairingId, sessions, crewBetweenSessions = [] }) =>
@@ -978,23 +814,12 @@ export const Owner = Native.component({
       const out = receiveAsks($.model, pairingId, asks)
       return $.set(out.model).run(...(out.commands ?? []))
     },
-    ReceivedGarden: ($, { pairingId, seeds }) => {
-      const received = receiveGarden($.model, pairingId, seeds)
-      const out =
-        $.model.screen === 'ask' && $.model.openAsk?.pairingId === pairingId
-          ? refreshMentions(received.model)
-          : received
-      return $.set(out.model).run(...(out.commands ?? []))
-    },
-    ChangedSeed: ($, { pairingId, seedId }) => {
-      if ($.model.screen === 'ask' && $.model.openAsk?.pairingId === pairingId) {
-        const out = refreshMentions($.model)
-        return $.set(out.model).run(...(out.commands ?? []))
-      }
-      return $.model.screen === 'seed' && openSeedKey($.model) === seedKey(pairingId, seedId)
-        ? $.set($.model).run(GetSeed.make({ pairingId, seedId }))
-        : $.model
-    },
+    ReceivedGarden: ($, { pairingId, seeds }) => receiveGarden($.model, pairingId, seeds),
+    ChangedSeed: ($, { pairingId, seedId }) =>
+      $.evolve({
+        seedChanges: (changes) => bump(changes, seedKey(pairingId, seedId)),
+        gardenChanges: (changes) => bump(changes, pairingId),
+      }),
     WentOffline: ($, { pairingId }) =>
       $.evolve({
         homes: (homes) =>
@@ -1039,28 +864,9 @@ export const Owner = Native.component({
         pairingFlow: 'idle',
         pairingMessage: `Paired with ${pairing.homeName} · ${pairing.profileName}`,
         typedCode: '',
-        screen: 'queue',
-      }).run(save(homes))
+      }).run(save(homes), showRoot(AppRoute.Queue()))
     },
     FailedPair: ($, { message }) => $.evolve({ pairingFlow: 'failed', pairingMessage: message }),
-    PressedQueueTab: ($) => $.evolve({ screen: 'queue', openAsk: null }),
-    PressedGardenTab: ($) => $.evolve({ screen: 'garden', seedTrail: [], openAsk: null }),
-    PressedPairingsTab: ($) => $.evolve({ screen: 'pairings' }),
-    StartedSwipeBack: ($) => $.model,
-    MeasuredSwipeBack: ($, { width }) => $.evolve({ swipeBackWidth: width }),
-    PressedBack: ($) => {
-      const model = $.model
-      if (model.screen === 'seed') {
-        const out =
-          model.seedTrail.length === 1 && model.openAsk
-            ? refreshMentions({ ...model, screen: 'ask', seedTrail: [] })
-            : showSeed(model, model.seedTrail.slice(0, -1))
-        return $.set(out.model).run(...(out.commands ?? []))
-      }
-      if (model.screen === 'session')
-        return $.evolve({ screen: 'queue', openSession: null }).run(hideKeyboard)
-      return $.evolve({ screen: 'queue', openAsk: null })
-    },
     PressedForget: ($, { pairingId }) => {
       const home = $.model.homes.find((candidate) => candidate.pairing.id === pairingId)
       if (!home || (home.status === 'closed' && home.revoked)) {
@@ -1111,15 +917,12 @@ export const Owner = Native.component({
       $.evolve({ crewStarts: (starts) => withKey(starts, key, null) }),
     FailedStartCrewMember: ($, { key, message }) =>
       $.evolve({ crewStarts: (starts) => ({ ...starts, [key]: { status: 'refused' as const, message } }) }),
-    PressedAsk: ($, { pairingId, askId }) => {
-      const out = openAsk($.model, pairingId, askId)
-      return $.set(out.model).run(...(out.commands ?? []))
-    },
-    PressedChoice: ($, { key, label }) => {
-      const ask = openAskOf($.model)
+    PressedChoice: ($, { pairingId, askId, key, label }) => {
+      const ask = askRowOf($.model, pairingId, askId)?.ask
       const question = ask?.parts.find((part) => part.question?.key === key)?.question
-      if (!ask || !question || answeringOpenAsk($.model)?.status === 'sending') return $.model
-      const picked = withAnswer($.model, key, (answer) =>
+      if (!ask || !question || answeringOf($.model, askKey(pairingId, askId))?.status === 'sending')
+        return $.model
+      const picked = withAnswer($.model, askKey(pairingId, askId), key, (answer) =>
         question.kind === 'one'
           ? { ...answer, picked: [label], other: '' }
           : {
@@ -1130,23 +933,27 @@ export const Owner = Native.component({
             },
       )
       if (!answersInOneTap(ask)) return picked
-      const out = sendDraft(picked)
+      const out = sendDraft(picked, pairingId, askId)
       return $.set(out.model).run(...(out.commands ?? []))
     },
-    UpdatedOther: ($, { key, value }) => {
-      const question = openAskOf($.model)?.parts.find((part) => part.question?.key === key)?.question
-      return withAnswer($.model, key, (answer) =>
+    UpdatedOther: ($, { pairingId, askId, key, value }) => {
+      const question = askRowOf($.model, pairingId, askId)?.ask.parts.find(
+        (part) => part.question?.key === key,
+      )?.question
+      return withAnswer($.model, askKey(pairingId, askId), key, (answer) =>
         question?.kind === 'one' && value.trim() !== ''
           ? { ...answer, other: value, picked: [] }
           : { ...answer, other: value },
       )
     },
-    UpdatedText: ($, { key, value }) => withAnswer($.model, key, (answer) => ({ ...answer, text: value })),
-    UpdatedAnswerNote: ($, { value }) => withDraft($.model, (draft) => ({ ...draft, note: value })),
-    PressedAcceptRecommended: ($) => {
-      const ask = openAskOf($.model)
-      if (!ask || answeringOpenAsk($.model)?.status === 'sending') return $.model
-      return withDraft($.model, (draft) => ({
+    UpdatedText: ($, { pairingId, askId, key, value }) =>
+      withAnswer($.model, askKey(pairingId, askId), key, (answer) => ({ ...answer, text: value })),
+    UpdatedAnswerNote: ($, { pairingId, askId, value }) =>
+      withDraft($.model, askKey(pairingId, askId), (draft) => ({ ...draft, note: value })),
+    PressedAcceptRecommended: ($, { pairingId, askId }) => {
+      const ask = askRowOf($.model, pairingId, askId)?.ask
+      if (!ask || answeringOf($.model, askKey(pairingId, askId))?.status === 'sending') return $.model
+      return withDraft($.model, askKey(pairingId, askId), (draft) => ({
         ...draft,
         answers: {
           ...draft.answers,
@@ -1154,18 +961,15 @@ export const Owner = Native.component({
         },
       }))
     },
-    PressedSend: ($) => {
-      const out = sendDraft($.model)
+    PressedSend: ($, { pairingId, askId }) => {
+      const out = sendDraft($.model, pairingId, askId)
       return $.set(out.model).run(...(out.commands ?? []))
     },
     SucceededSendAnswer: ($, { pairingId, askId }) => {
       const key = askKey(pairingId, askId)
-      const stillOpen = $.model.openAsk?.pairingId === pairingId && $.model.openAsk.askId === askId
       return $.evolve({
         answering: (answering) => withKey(answering, key, null),
         drafts: (drafts) => withKey(drafts, key, null),
-        screen: (screen) => (stillOpen ? 'queue' : screen),
-        openAsk: (open) => (stillOpen ? null : open),
       })
     },
     FailedSendAnswer: ($, { pairingId, askId, message }) =>
@@ -1175,18 +979,6 @@ export const Owner = Native.component({
           [askKey(pairingId, askId)]: { status: 'failed' as const, message: `Not sent: ${message}` },
         }),
       }),
-    SucceededGetAskSeedMentions: ($, { pairingId, askId, version, mentions }) =>
-      $.model.openAsk?.pairingId === pairingId &&
-      $.model.openAsk.askId === askId &&
-      $.model.mentionVersion === version
-        ? $.evolve({ mentions, mentionError: '' })
-        : $.model,
-    FailedGetAskSeedMentions: ($, { pairingId, askId, version, message }) =>
-      $.model.openAsk?.pairingId === pairingId &&
-      $.model.openAsk.askId === askId &&
-      $.model.mentionVersion === version
-        ? $.evolve({ mentions: [], mentionError: message })
-        : $.model,
     SucceededLoadImage: ($, { key, url }) =>
       $.model.images[key]
         ? $.evolve({
@@ -1224,50 +1016,32 @@ export const Owner = Native.component({
           })
         : $.model,
     PressedLink: ($, { url }) => $.set($.model).run(Linking.Open.make({ url }).pipe(Command.asNoop)),
-    PressedSeed: ($, { pairingId, seedId }) => {
-      const out = showSeed($.model, [
-        ...($.model.screen === 'ask' ? [] : $.model.seedTrail),
-        { pairingId, seedId },
-      ])
-      return $.set(out.model).run(...(out.commands ?? []))
-    },
-    SucceededGetSeed: ($, { pairingId, seedId, detail }) =>
-      openSeedKey($.model) === seedKey(pairingId, seedId) ? loadSeed($.model, detail) : $.model,
-    FailedGetSeed: ($, { pairingId, seedId, message }) =>
-      openSeedKey($.model) === seedKey(pairingId, seedId) && $.model.seedPage.status !== 'loaded'
-        ? $.evolve({ seedPage: { status: 'failed' as const, message } })
-        : $.model,
-    PressedReloadSeed: ($) => {
-      const out = showSeed($.model, $.model.seedTrail)
-      return $.set(out.model).run(...(out.commands ?? []))
-    },
-    UpdatedSeedNote: ($, { value }) => {
-      const key = openSeedKey($.model)
-      return key ? withNote($.model, key, (note) => ({ ...note, text: value, error: '' })) : $.model
-    },
-    PressedAddNote: ($) => {
-      const open = openSeedOf($.model)
-      const key = openSeedKey($.model)
-      if (!open || !key) return $.model
+    UpdatedSeedNote: ($, { pairingId, seedId, value }) =>
+      withNote($.model, seedKey(pairingId, seedId), (note) => ({ ...note, text: value, error: '' })),
+    PressedAddNote: ($, { pairingId, seedId }) => {
+      const key = seedKey(pairingId, seedId)
       const note = $.model.seedNotes[key] ?? emptyNote
       if (note.sending || note.text.trim() === '') return $.model
       return $.set(withNote($.model, key, () => ({ ...note, sending: true, error: '' }))).run(
-        AddNote.make({ key, ...open, body: note.text.trim() }),
+        AddNote.make({ key, pairingId, seedId, body: note.text.trim() }),
       )
     },
     SucceededAddNote: ($, { key, text }) => {
-      const open = openSeedOf($.model)
       const noted = withNote($.model, key, (note) =>
         note.text.trim() === text ? emptyNote : { ...note, sending: false },
       )
-      return open && openSeedKey($.model) === key ? $.set(noted).run(GetSeed.make(open)) : noted
+      return { ...noted, seedChanges: bump(noted.seedChanges, key) }
     },
     FailedAddNote: ($, { key, message }) =>
       withNote($.model, key, (note) => ({ ...note, sending: false, error: `Not added: ${message}` })),
-    MovedSeed: ($, { pairingId, seedId }) =>
-      $.model.screen === 'seed' && openSeedKey($.model) === seedKey(pairingId, seedId)
-        ? $.run(GetSeed.make({ pairingId, seedId }))
-        : $.model,
+    ShowedSeeds: ($, { markdowns }) => {
+      keepParsed(shownMarkdowns($.model.homes, markdowns))
+      return $.evolve({
+        seedMarkdowns: markdowns,
+        diagrams: (diagrams) =>
+          wantDiagrams(diagrams, visualsOf(shownMarkdowns($.model.homes, markdowns)).diagrams),
+      })
+    },
     PressedWakeNow: ($, { pairingId, seedId }) => {
       const out = sendWaitEnd($.model, pairingId, seedId, 'wake_now')
       return $.set(out.model).run(...(out.commands ?? []))
@@ -1296,27 +1070,27 @@ export const Owner = Native.component({
       $.evolve({ pushRefusals: (refusals) => withKey(refusals, homeKey, null) }),
     FailedPush: ($, { homeKey, message }) =>
       $.evolve({ pushRefusals: (refusals) => ({ ...refusals, [homeKey]: message }) }),
-    TappedNotification: ($, { pairingId, sessionId, askId }) => {
-      if (askId === '')
-        return sessionId === ''
-          ? $.evolve({ screen: 'queue', openSession: null, openAsk: null, seedTrail: [] })
-          : $.evolve(sessionShown({ pairingId, sessionId }))
-      const out = openAsk({ ...$.model, openSession: null }, pairingId, askId)
-      return $.set(out.model).run(...(out.commands ?? []))
-    },
-    PressedSession: ($, { pairingId, sessionId }) => $.evolve(sessionShown({ pairingId, sessionId })),
-    ChangedComposer: ($, { value }) => {
-      const open = $.model.openSession
-      return open === null
-        ? $.model
-        : $.evolve({
-            composers: (composers) =>
-              withComposer(composers, composerKey(open), (composer) => ({ ...composer, text: value })),
-          })
-    },
-    SubmittedComposer: ($) => {
-      const open = $.model.openSession
-      if (open === null) return $.model
+    TappedNotification: ($, { pairingId, sessionId, askId }) =>
+      $.run(
+        showRoot(
+          AppRoute.Queue(),
+          askId !== ''
+            ? AppRoute.Ask({ params: { pairingId, askId } })
+            : sessionId !== ''
+              ? AppRoute.Session({ params: { pairingId, sessionId } })
+              : null,
+        ),
+      ),
+    ChangedComposer: ($, { pairingId, sessionId, value }) =>
+      $.evolve({
+        composers: (composers) =>
+          withComposer(composers, composerKey({ pairingId, sessionId }), (composer) => ({
+            ...composer,
+            text: value,
+          })),
+      }),
+    SubmittedComposer: ($, { pairingId, sessionId }) => {
+      const open = { pairingId, sessionId }
       const key = composerKey(open)
       const composer = $.model.composers[key] ?? emptyComposer
       if (composer.sending || composer.text.trim() === '') return $.model
@@ -1342,13 +1116,10 @@ export const Owner = Native.component({
     AppState.onChange((state) => OwnerMessage.ChangedAppState({ state })),
     Appearance.onChange((scheme) => OwnerMessage.ChangedColorScheme({ scheme })),
     StatusBar.configure({ style: model.dark ? 'light-content' : 'dark-content' }),
-    (model.screen === 'session' || model.screen === 'ask' || model.screen === 'seed') &&
-      BackHandler.onPress(OwnerMessage.PressedBack()),
     ...(model.foreground ? model.homes.map((home) => linkTo(linkTarget(home.pairing))) : []),
     model.foreground && ticks(model) && clock,
     pushTokens,
     notificationTaps,
-    swipeBackWidths,
   ],
-  parts: (_, model) => ({ screen: model.screen, screenKey: screenKeyOf(model), dark: model.dark }),
+  parts: (_, model) => ({ dark: model.dark }),
 })

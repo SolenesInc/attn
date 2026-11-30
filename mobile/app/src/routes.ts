@@ -1,0 +1,71 @@
+import * as Command from '@effect/ui/Command'
+import * as Route from '@effect/ui/Route'
+import * as Router from '@effect/ui/Router'
+import { Effect, Schema } from 'effect'
+import { AppMessage } from './model'
+
+export const AppRoute = Route.union({
+  Queue: Route.make('/'),
+  Pairings: Route.make('/pairings'),
+  Garden: Route.make('/garden'),
+  Ask: Route.make('/ask/:pairingId/:askId', { params: { pairingId: Schema.String, askId: Schema.String } }),
+  Seed: Route.make('/seed/:pairingId/:seedId', {
+    params: { pairingId: Schema.String, seedId: Schema.String },
+  }),
+  Session: Route.make('/session/:pairingId/:sessionId', {
+    params: { pairingId: Schema.String, sessionId: Schema.String },
+  }),
+})
+export type AppRoute = typeof AppRoute.Type
+
+export type TabRoot = Extract<AppRoute, { readonly _tag: 'Queue' | 'Pairings' | 'Garden' }>
+
+export const open = (route: AppRoute) => Router.push(AppRoute, route).pipe(Command.asNoop)
+
+export const back = Router.Back.make().pipe(Command.asNoop)
+
+export class ShowRoot extends Command.Service<ShowRoot>()('attn/ShowRoot', {
+  args: { root: AppRoute, top: Schema.NullOr(AppRoute) },
+  success: Schema.Void,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.map(
+      Router.Router,
+      (router) =>
+        ({ root, top }) =>
+          Effect.gen(function* () {
+            for (let index = router.location().index; index > 0; index--) yield* router.back
+            yield* router.replace(root)
+            if (top !== null) yield* router.push(top)
+          }),
+    ),
+  )
+}
+
+export const showRoot = (root: TabRoot, top: AppRoute | null = null) =>
+  ShowRoot.make({ root, top }).pipe(Command.asNoop)
+
+export const navigationOf = (message: AppMessage) => {
+  switch (message._tag) {
+    case 'PressedQueueTab':
+      return showRoot(AppRoute.Queue())
+    case 'PressedGardenTab':
+      return showRoot(AppRoute.Garden())
+    case 'PressedPairingsTab':
+      return showRoot(AppRoute.Pairings())
+    case 'PressedBack':
+      return back
+    case 'PressedAsk':
+      return open(AppRoute.Ask({ params: { pairingId: message.pairingId, askId: message.askId } }))
+    case 'PressedSeed':
+      return open(AppRoute.Seed({ params: { pairingId: message.pairingId, seedId: message.seedId } }))
+    case 'PressedSession':
+      return open(
+        AppRoute.Session({ params: { pairingId: message.pairingId, sessionId: message.sessionId } }),
+      )
+    default:
+      return undefined
+  }
+}
+
+export const mounted = Command.make('attn/Mounted', {}, () => Effect.succeed(AppMessage.Mounted())).make({})

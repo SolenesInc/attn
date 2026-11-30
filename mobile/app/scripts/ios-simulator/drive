@@ -16,8 +16,11 @@ Steps, always run in this order (default: pair relaunch push asks garden termina
             notification with simctl push, taps it and waits for the queue
   asks      opens the queue's first ask, then its first image or diagram full
             screen when it has one; skipped when the profile has none
-  garden    opens the Garden and its first seed, then that seed's first image
-            or diagram full screen when it has one
+  garden    scrolls far down the Garden and opens a seed there, then that
+            seed's first image or diagram full screen when it has one; after
+            the swipe back, the Garden must show the same rows. Then it opens
+            the Garden's first seed and that seed's first child, and swipes
+            back to it; skipped when that seed has no child
   terminal  opens the terminal of the queue's session whose title has TITLE
             (--session), which makes the phone that terminal's size owner,
             so name a session of your own; skipped without --session
@@ -32,7 +35,9 @@ Steps, always run in this order (default: pair relaunch push asks garden termina
 
 asks, garden and terminal leave each screen they open, and each full-screen
 view, with a swipe from the left edge: one a quarter of the way across must
-leave the screen open, and one most of the way across must go back.
+leave the screen open, and one held a little past halfway must go back when
+the finger lifts. The script screenshots the Simulator during the hold
+(NAME-swipe-hold.png), with the screen underneath in view.
 
 pair asks the home's daemon for a code over SSH (--home, --profile), with
 hold-pairing-code.mjs, which holds the code's window open while the phone
@@ -91,7 +96,20 @@ xcodebuild build-for-testing "${build[@]}" CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=
 
 code=${ATTN_PAIR_CODE:-}
 holder=''
-trap '[ -z "$holder" ] || kill "$holder" 2>/dev/null || true' EXIT
+shoot_holds() {
+  while :; do
+    for hold in "$out"/.hold-*; do
+      [ -e "$hold" ] || continue
+      sleep 1.5
+      xcrun simctl io "$udid" screenshot "$out/${hold##*/.hold-}.png" >/dev/null 2>&1 || true
+      rm -f "$hold"
+    done
+    sleep 0.2
+  done
+}
+shoot_holds &
+shooter=$!
+trap 'kill "$shooter" 2>/dev/null || true; [ -z "$holder" ] || kill "$holder" 2>/dev/null || true' EXIT
 if [[ " ${steps[*]} " == *' pair '* && -z "$code" ]]; then
   [ -n "$home" ] && [ -n "$profile" ] || { echo "pair needs --home and --profile, or ATTN_PAIR_CODE" >&2; exit 64; }
   held=$out/.pairing-code
@@ -133,7 +151,10 @@ for step in pair relaunch push asks garden terminal type forget; do
       [ $status -ne 0 ] || run_test test4TapNotification
       ;;
     asks) run_test test5Ask ;;
-    garden) run_test test6Garden ;;
+    garden)
+      run_test test6Garden
+      [ $status -ne 0 ] || run_test test6Plot
+      ;;
     terminal)
       if [ -z "$session" ]; then echo "terminal: skipped, no --session"; continue; fi
       run_test test7Terminal

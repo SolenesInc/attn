@@ -41,9 +41,14 @@ replaced the earlier Capacitor app in place, on Android the app Firebase knows.
   host and device with a fake `Phone`, the app's one boundary to the outside.
   A test plays the home, feeding link events and answering requests, and
   asserts the screen and what the home received. A Scene can't draw the
-  screens, which are child components. The test host runs no mount work
-  unless its renderer says `runsMounts`, which `world.ts` sets so the terminal
-  island attaches.
+  screens, which are child components. The test host is not a native host,
+  and `world.ts` makes up for three differences. It runs mount work and gives
+  each node the device's `os`, so the terminal island attaches and the kit's
+  `StackSwipe` takes a swipe on iOS. It runs no animations, so `world.ts` fires
+  `animationEnd` after each press, type and fire; `pressMidSlide` leaves the
+  slide running, to see the screen that slides out. Its locators see the screens
+  the app keeps mounted under the top one, so `world.ts` finds elements only
+  on the top screen.
 - The `Owner` component shares the model every screen reads. Its `parts`
   must return a few plain fields: returning the model, or anything holding its
   records, widens the root's requirements to `unknown` and breaks

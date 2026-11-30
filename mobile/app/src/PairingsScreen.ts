@@ -3,6 +3,7 @@ import type { Home } from 'attn-phone-core/queue'
 import { Schema } from 'effect'
 import { AppMessage, isOwnerMessage, type Forget, type OwnerModel } from './model'
 import { Owner } from './Owner'
+import { navigationOf } from './routes'
 import { Page, PushNotes, Unreadable, pageScroll, paletteOf } from './Page'
 import { Line, Main, PrimaryButton, QuietButton, Title, where, type H, type Palette } from './ui'
 
@@ -125,7 +126,10 @@ export const Pairings = Native.component({
   reads: { owner: Owner },
 }).make({
   init: () => null,
-  update: ($, message) => (isOwnerMessage(message) ? $.send(Owner, message) : $.model),
+  update: ($, message) => {
+    const go = navigationOf(message)
+    return go ? $.run(go) : isOwnerMessage(message) ? $.send(Owner, message) : $.model
+  },
   view: (h) => {
     const owner = h.reads.owner
     const palette = paletteOf(owner)

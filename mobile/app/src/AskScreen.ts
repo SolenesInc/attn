@@ -11,15 +11,17 @@ import {
   type PhoneAsk,
   type Question,
   type RepliedAnswer,
+  askKey,
 } from 'attn-phone-core/asks/ask'
 import { plainInline } from 'attn-phone-core/asks/markdown'
 import { createSeedMentionIndex } from 'attn-phone-core/asks/seedMentions'
 import type { Pairing } from 'attn-phone-core/pairing'
 import { Effect, Schema } from 'effect'
 import { InlineMarkdown, Markdown, plainContext, type ImageShown, type MarkdownContext } from './Markdown'
-import { AppMessage, Copied, Zoom, isOwnerMessage, type OwnerModel } from './model'
-import { Owner, answeringOpenAsk, draftOf, imageKey, openAskRowOf } from './Owner'
-import { Page, PushNotes, ZoomView, diagramShown, pageScroll, paletteOf, zoomAfter } from './Page'
+import { AppMessage, Copied, SeedMention, Zoom, isOwnerMessage, type OwnerModel } from './model'
+import { Owner, answeringOf, askRowOf, draftOf, imageKey, replyFailure } from './Owner'
+import { Page, PushNotes, ZoomView, diagramShown, pageScroll, paletteOf, zoomAfter, zoomWidths } from './Page'
+import { AppRoute, mounted, navigationOf, showRoot } from './routes'
 import { Phone } from './Phone'
 import {
   Alert,
@@ -76,9 +78,12 @@ export const AskEntry = (h: H, palette: Palette, row: AskRow, age: string) =>
 const Muted = (h: H, palette: Palette, text: string) =>
   h.text.style({ fontSize: 14, color: palette.muted }).children(text)
 
+type Asked = { readonly pairingId: string; readonly askId: string }
+
 const Choices = (
   h: H,
   palette: Palette,
+  asked: Asked,
   context: MarkdownContext,
   question: Question,
   answer: Answer,
@@ -95,7 +100,7 @@ const Choices = (
         const picked = answer.picked.includes(choice.label)
         const recommended = question.recommended === choice.label
         return Pressable(h, {
-          onPress: AppMessage.PressedChoice({ key: question.key, label: choice.label }),
+          onPress: AppMessage.PressedChoice({ ...asked, key: question.key, label: choice.label }),
           props: { disabled: sending, pressedStyle: { opacity: 0.6 } },
         })
           .key(choice.label)
@@ -150,12 +155,19 @@ const Choices = (
         value: answer.other,
         disabled: sending,
         lines: 1,
-        onInput: (value) => AppMessage.UpdatedOther({ key: question.key, value }),
+        onInput: (value) => AppMessage.UpdatedOther({ ...asked, key: question.key, value }),
       }),
     )
 }
 
-const Written = (h: H, palette: Palette, question: Question, answer: Answer, sending: boolean) =>
+const Written = (
+  h: H,
+  palette: Palette,
+  asked: Asked,
+  question: Question,
+  answer: Answer,
+  sending: boolean,
+) =>
   h.view.style({ gap: 8 }).children(
     Field(h, palette, {
       label: plainInline(question.prompt),
@@ -163,14 +175,14 @@ const Written = (h: H, palette: Palette, question: Question, answer: Answer, sen
       value: answer.text,
       disabled: sending,
       lines: 3,
-      onInput: (value) => AppMessage.UpdatedText({ key: question.key, value }),
+      onInput: (value) => AppMessage.UpdatedText({ ...asked, key: question.key, value }),
     }),
     question.recommended && answer.text.trim() === ''
       ? QuietButton(
           h,
           palette,
           'Use the suggestion',
-          AppMessage.UpdatedText({ key: question.key, value: question.recommended }),
+          AppMessage.UpdatedText({ ...asked, key: question.key, value: question.recommended }),
         )
       : null,
   )
@@ -207,6 +219,7 @@ const clockTime = (at: number, now: number): string => {
 const QuestionCard = (
   h: H,
   palette: Palette,
+  asked: Asked,
   context: MarkdownContext,
   ask: PhoneAsk,
   from: string,
@@ -240,7 +253,7 @@ const QuestionCard = (
       ask.reply
         ? Replied(h, palette, replied)
         : question.kind === 'text'
-          ? Written(h, palette, question, answer, open.sending)
+          ? Written(h, palette, asked, question, answer, open.sending)
           : question.kind === 'file'
             ? Muted(h, palette, 'Answer this in attn on your computer.').prop('testID', 'ask-file-elsewhere')
             : question.kind === 'unknown'
@@ -249,7 +262,7 @@ const QuestionCard = (
                   palette,
                   'This phone app does not know this kind of question yet; answer it on your computer.',
                 )
-              : Choices(h, palette, context, question, answer, answersInOneTap(ask), open.sending),
+              : Choices(h, palette, asked, context, question, answer, answersInOneTap(ask), open.sending),
     )
 }
 
@@ -303,6 +316,7 @@ export const AskScreen = (
       )
   }
   const { ask } = row
+  const asked = { pairingId: row.pairing.id, askId: ask.id }
   let index = 0
   const body = ask.tooLarge
     ? [
@@ -314,7 +328,7 @@ export const AskScreen = (
       ]
     : ask.parts.map((part, partIndex) =>
         part.question
-          ? QuestionCard(h, palette, context, ask, row.from, part.question, ++index, open, now)
+          ? QuestionCard(h, palette, asked, context, ask, row.from, part.question, ++index, open, now)
           : part.amendedAt === null
             ? Markdown(h, context, part.markdown ?? '').key(`part/${partIndex}`)
             : h.view
@@ -370,7 +384,7 @@ export const AskScreen = (
                 value: open.draft.note,
                 disabled: open.sending,
                 lines: 2,
-                onInput: (value) => AppMessage.UpdatedAnswerNote({ value }),
+                onInput: (value) => AppMessage.UpdatedAnswerNote({ ...asked, value }),
               }),
               open.error ? Alert(h, palette, open.error) : null,
               row.live ? null : Muted(h, palette, `${row.pairing.homeName} is not connected.`),
@@ -379,23 +393,22 @@ export const AskScreen = (
                     h,
                     palette,
                     'Accept all recommended',
-                    AppMessage.PressedAcceptRecommended(),
+                    AppMessage.PressedAcceptRecommended(asked),
                   ).prop('testID', 'ask-accept-recommended')
                 : null,
               PrimaryButton(
                 h,
                 palette,
                 open.sending ? 'Sending…' : row.toChief ? 'Send to Chief' : 'Send',
-                AppMessage.PressedSend(),
+                AppMessage.PressedSend(asked),
                 !sendable,
               ).prop('testID', 'ask-send'),
             ),
     )
 }
 
-const imageShown = (owner: OwnerModel, src: string): ImageShown => {
-  const open = owner.openAsk
-  const key = open ? imageKey(open.pairingId, open.askId, src) : ''
+const imageShown = (owner: OwnerModel, asked: Asked, src: string): ImageShown => {
+  const key = imageKey(asked.pairingId, asked.askId, src)
   const shown = owner.images[key]
   if (!shown || shown.status === 'loading') return { status: 'loading' }
   return shown.status === 'loaded' ? { ...shown, key } : { status: 'failed', message: shown.message }
@@ -404,13 +417,14 @@ const imageShown = (owner: OwnerModel, src: string): ImageShown => {
 const askContext = (
   owner: OwnerModel,
   copied: Copied | null,
+  mentions: ReadonlyArray<typeof SeedMention.Type>,
   palette: Palette,
   row: AskRow,
 ): MarkdownContext => ({
   palette,
-  image: (src) => imageShown(owner, src),
+  image: (src) => imageShown(owner, { pairingId: row.pairing.id, askId: row.ask.id }, src),
   diagram: diagramShown(owner),
-  mentions: createSeedMentionIndex(owner.mentions),
+  mentions: createSeedMentionIndex(mentions),
   openMention: (seedId) => AppMessage.PressedSeed({ pairingId: row.pairing.id, seedId }),
   files: new Map(row.ask.files.map((file) => [file.text, file])),
   commands: {
@@ -438,21 +452,119 @@ export class CopyText extends Command.Service<CopyText>()('attn/CopyText', {
   )
 }
 
+export class GetAskSeedMentions extends Command.Service<GetAskSeedMentions>()('attn/GetAskSeedMentions', {
+  args: { pairingId: Schema.String, askId: Schema.String, version: Schema.Finite },
+  success: AppMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      return ({ pairingId, askId, version }) =>
+        phone.request(pairingId, { cmd: 'ask_seed_mentions', ask_id: askId }).pipe(
+          Effect.match({
+            onSuccess: (reply) =>
+              reply.event !== 'ask_seed_mentions_result'
+                ? AppMessage.FailedGetAskSeedMentions({
+                    pairingId,
+                    askId,
+                    version,
+                    message: replyFailure(reply.event),
+                  })
+                : reply.error
+                  ? AppMessage.FailedGetAskSeedMentions({ pairingId, askId, version, message: reply.error })
+                  : AppMessage.SucceededGetAskSeedMentions({
+                      pairingId,
+                      askId,
+                      version,
+                      mentions: reply.mentions,
+                    }),
+            onFailure: ({ message }) =>
+              AppMessage.FailedGetAskSeedMentions({ pairingId, askId, version, message }),
+          }),
+        )
+    }),
+  )
+}
+
+const Mentions = Schema.Struct({
+  version: Schema.Finite,
+  list: Schema.Array(SeedMention),
+  error: Schema.String,
+})
+type Mentions = typeof Mentions.Type
+
+const refreshMentions = (owner: OwnerModel, asked: Asked, mentions: Mentions) => {
+  const home = owner.homes.find((entry) => entry.pairing.id === asked.pairingId)
+  if (!home || home.api < 9 || home.status !== 'online') return null
+  const version = mentions.version + 1
+  return { mentions: { version, list: [], error: '' }, fetch: GetAskSeedMentions.make({ ...asked, version }) }
+}
+
 export const Ask = Native.component({
   name: 'Ask',
+  props: Schema.Struct({ pairingId: Schema.String, askId: Schema.String }),
   model: Schema.Struct({
     followsOpen: Schema.Boolean,
     copied: Schema.NullOr(Copied),
     zoom: Schema.NullOr(Zoom),
+    zoomWidth: Schema.NullOr(Schema.Finite),
+    mentions: Mentions,
+    seenGarden: Schema.NullOr(Schema.Finite),
+    sending: Schema.Boolean,
   }),
   message: AppMessage,
-  reads: { owner: Owner },
+  reads: { owner: { owner: Owner, onChange: () => AppMessage.ChangedOwner() } },
 }).make({
-  init: () => ({ followsOpen: false, copied: null, zoom: null }),
+  init: ($) =>
+    $.set({
+      followsOpen: false,
+      copied: null,
+      zoom: null,
+      zoomWidth: null,
+      mentions: { version: 0, list: [], error: '' },
+      seenGarden: null,
+      sending: false,
+    }).run(mounted),
   update: ($, message) => {
-    const zoom = zoomAfter($.model.zoom, message)
-    if (zoom !== undefined) return $.evolve({ zoom })
+    const zoom = zoomAfter(message)
+    if (zoom) return $.evolve(zoom)
+    const owner = $.reads.owner
+    const asked = $.props
+    const key = askKey(asked.pairingId, asked.askId)
     switch (message._tag) {
+      case 'Mounted': {
+        const refreshed = refreshMentions(owner, asked, $.model.mentions)
+        const seen = $.evolve({
+          seenGarden: owner.gardenChanges[asked.pairingId] ?? 0,
+          sending: answeringOf(owner, key)?.status === 'sending',
+          ...(refreshed ? { mentions: refreshed.mentions } : {}),
+        })
+        return refreshed ? seen.run(refreshed.fetch) : seen
+      }
+      case 'ChangedOwner': {
+        const garden = owner.gardenChanges[asked.pairingId] ?? 0
+        const status = answeringOf(owner, key)?.status
+        const answered = $.model.sending && status === undefined
+        const refreshed =
+          $.model.seenGarden !== null && garden !== $.model.seenGarden
+            ? refreshMentions(owner, asked, $.model.mentions)
+            : null
+        if (garden === $.model.seenGarden && $.model.sending === (status === 'sending') && !answered)
+          return $.model
+        return $.evolve({
+          seenGarden: garden,
+          sending: status === 'sending',
+          ...(refreshed ? { mentions: refreshed.mentions } : {}),
+        }).run(...(refreshed ? [refreshed.fetch] : []), ...(answered ? [showRoot(AppRoute.Queue())] : []))
+      }
+      case 'SucceededGetAskSeedMentions':
+        return message.version === $.model.mentions.version
+          ? $.evolve({ mentions: { version: message.version, list: message.mentions, error: '' } })
+          : $.model
+      case 'FailedGetAskSeedMentions':
+        return message.version === $.model.mentions.version
+          ? $.evolve({ mentions: { version: message.version, list: [], error: message.message } })
+          : $.model
       case 'PressedFollows':
         return $.evolve({ followsOpen: (open) => !open })
       case 'PressedCopy':
@@ -461,15 +573,20 @@ export const Ask = Native.component({
         return $.evolve({ copied: { text: message.text, failure: null } })
       case 'FailedCopyText':
         return $.evolve({ copied: { text: message.text, failure: message.message } })
-      default:
-        return isOwnerMessage(message) ? $.send(Owner, message) : $.model
+      default: {
+        const go = navigationOf(message)
+        return go ? $.run(go) : isOwnerMessage(message) ? $.send(Owner, message) : $.model
+      }
     }
   },
+  subscriptions: ({ model }) => [model.zoom !== null && zoomWidths],
   view: (h, model) => {
     const owner = h.reads.owner
     const palette = paletteOf(owner)
-    const row = openAskRowOf(owner)
-    const answering = answeringOpenAsk(owner)
+    const { pairingId, askId } = h.props
+    const row = askRowOf(owner, pairingId, askId)
+    const key = askKey(pairingId, askId)
+    const answering = answeringOf(owner, key)
     return h.view.style({ flex: 1 }).children(
       Page(
         h,
@@ -480,12 +597,14 @@ export const Ask = Native.component({
           AskScreen(
             h,
             palette,
-            row ? askContext(owner, model.copied, palette, row) : plainContext(palette, diagramShown(owner)),
+            row
+              ? askContext(owner, model.copied, model.mentions.list, palette, row)
+              : plainContext(palette, diagramShown(owner)),
             {
               row,
-              draft: draftOf(owner),
+              draft: draftOf(owner, key),
               sending: answering?.status === 'sending',
-              error: answering?.status === 'failed' ? answering.message : owner.mentionError,
+              error: answering?.status === 'failed' ? answering.message : model.mentions.error,
               followsOpen: model.followsOpen,
             },
             owner.now,
@@ -493,7 +612,7 @@ export const Ask = Native.component({
           ),
         ),
       ),
-      ZoomView(h, owner, model.zoom),
+      ZoomView(h, owner, model.zoom, model.zoomWidth),
     )
   },
 })

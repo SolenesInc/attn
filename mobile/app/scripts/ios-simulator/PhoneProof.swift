@@ -97,12 +97,21 @@ final class PhoneProof: XCTestCase {
     from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: width * fraction, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.2)
   }
 
+  func holdHalfwayThenLetGo(_ name: String) {
+    if let dir = env["ATTN_PROOF_DIR"] {
+      try? Data().write(to: URL(fileURLWithPath: dir).appendingPathComponent(".hold-\(name)"))
+    }
+    let width = app.windows.firstMatch.frame.width
+    let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: 8, dy: 0))
+    from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: width * 0.55, dy: 0)), withVelocity: .slow, thenHoldForDuration: 3)
+  }
+
   func swipeBack(from screen: XCUIElement, _ name: String) {
     swipeFromLeftEdge(across: 0.25)
     let stayed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: screen)
     XCTAssertEqual(XCTWaiter().wait(for: [stayed], timeout: 2), .timedOut, "a swipe a quarter of the way across left \(name)")
     shot("\(name)-swipe-short")
-    swipeFromLeftEdge(across: 0.7)
+    holdHalfwayThenLetGo("\(name)-swipe-hold")
     let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: screen)
     XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 10), .completed, "an edge swipe did not leave \(name)")
     shot("\(name)-swipe-back")
@@ -133,19 +142,61 @@ final class PhoneProof: XCTestCase {
     XCTAssertTrue(element("identifier == 'ask-entry'").waitForExistence(timeout: 10), "the swipe did not return to the queue")
   }
 
+  func shownSeeds() -> [String] {
+    let window = app.windows.firstMatch.frame
+    return app.buttons.matching(identifier: "seed-entry").allElementsBoundByIndex
+      .filter { $0.exists && window.contains($0.frame) }
+      .map(\.label)
+  }
+
+  func seedEntry(_ label: String) -> XCUIElement {
+    app.buttons.matching(identifier: "seed-entry").matching(NSPredicate(format: "label == %@", label)).firstMatch
+  }
+
   func test6Garden() {
     app.launch()
     tab("Garden")
     let entry = element("identifier == 'seed-entry'")
     XCTAssertTrue(entry.waitForExistence(timeout: 60), "the garden shows no seed")
     shot("garden")
-    entry.tap()
+    let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+    let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
+    for _ in 0..<8 {
+      from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .fast, thenHoldForDuration: 0.3)
+    }
+    let far = shownSeeds()
+    XCTAssertGreaterThan(far.count, 2, "the Garden shows too few rows far down")
+    shot("garden-far")
+    seedEntry(far[far.count / 2]).tap()
     let screen = element("identifier == 'seed-screen'")
     XCTAssertTrue(screen.waitForExistence(timeout: 30), "the seed did not open")
     shot("seed")
     zoomFirstVisual(on: screen, "seed")
     swipeBack(from: screen, "seed")
-    XCTAssertTrue(element("identifier == 'seed-entry'").waitForExistence(timeout: 10), "the swipe did not return to the Garden")
+    XCTAssertTrue(entry.waitForExistence(timeout: 10), "the swipe did not return to the Garden")
+    XCTAssertEqual(shownSeeds(), far, "the Garden is not at the rows it showed before the seed opened")
+    shot("garden-back")
+  }
+
+  func test6Plot() throws {
+    app.launch()
+    tab("Garden")
+    let entry = element("identifier == 'seed-entry'")
+    XCTAssertTrue(entry.waitForExistence(timeout: 60), "the garden shows no seed")
+    let plot = entry.label
+    entry.tap()
+    let plotBack = button("‹ Garden")
+    XCTAssertTrue(plotBack.waitForExistence(timeout: 30), "the seed did not open")
+    let child = element("identifier == 'seed-entry'")
+    guard child.waitForExistence(timeout: 10) else { throw XCTSkip("the Garden's first seed \(plot) has no child") }
+    let childTitle = child.label
+    child.tap()
+    let childBack = button("‹ \(plot)")
+    XCTAssertTrue(childBack.waitForExistence(timeout: 30), "the child \(childTitle) did not open over \(plot)")
+    shot("child")
+    swipeBack(from: childBack, "child")
+    XCTAssertTrue(plotBack.exists, "the swipe did not return to the plot")
+    XCTAssertTrue(seedEntry(childTitle).exists, "the plot under its child lost its children")
   }
 
   func shotAfterPaint(_ name: String) {

@@ -6,11 +6,11 @@ import { homeTerminalApi } from 'attn-phone-core/link'
 import type { Home } from 'attn-phone-core/queue'
 import { terminalKeys, type TerminalKey } from 'attn-phone-core/terminal/keys'
 import { Effect, Schema } from 'effect'
-import { AppMessage, isOwnerMessage, type OwnerModel } from './model'
+import { AppMessage, isOwnerMessage, type OpenSession, type OwnerModel } from './model'
 import { Owner, composerKey, emptyComposer, hideKeyboard, notConnected } from './Owner'
 import { paletteOf } from './Page'
 import { launchFailed, launchText, stateLabel } from './QueueScreen'
-import { SwipeBack } from './SwipeBack'
+import { navigationOf } from './routes'
 import { TerminalIsland, TerminalWebView, pressKey, type IslandEvent } from './terminal/Island'
 import { Line, Main, QuietButton, Title, where, type H, type Palette } from './ui'
 
@@ -24,9 +24,6 @@ export class SendKey extends Command.Service<SendKey>()('attn/SendKey', {
 
 const SessionLocal = Schema.Struct({ terminalStatus: Schema.String, keyboardHeight: Schema.Finite })
 type SessionLocal = typeof SessionLocal.Type
-
-const openHome = (owner: OwnerModel) =>
-  owner.homes.find((home) => home.pairing.id === owner.openSession?.pairingId)
 
 const unlistedSessionText = (owner: OwnerModel, home: Home | undefined): string => {
   if (!home) return owner.loaded ? 'This session is gone.' : 'Connecting…'
@@ -101,10 +98,9 @@ const SessionPlaceholder = (h: H, palette: Palette, text: string) =>
     .style({ flex: 1, justifyContent: 'center', padding: 24 })
     .children(h.text.style({ fontSize: 15, color: palette.muted, textAlign: 'center' }).children(text))
 
-const SessionBody = (h: H, owner: OwnerModel, local: SessionLocal, palette: Palette) => {
-  const open = owner.openSession
-  const home = openHome(owner)
-  const session = home?.sessions.find((candidate) => candidate.id === open?.sessionId)
+const SessionBody = (h: H, owner: OwnerModel, open: OpenSession, local: SessionLocal, palette: Palette) => {
+  const home = owner.homes.find((candidate) => candidate.pairing.id === open.pairingId)
+  const session = home?.sessions.find((candidate) => candidate.id === open.sessionId)
   const back = QuietButton(h, palette, '‹ Queue', AppMessage.PressedBack())
   const live = home?.status === 'online' && session?.offline === false
   const connecting = home?.status === 'connecting' && session?.offline === false
@@ -120,7 +116,7 @@ const SessionBody = (h: H, owner: OwnerModel, local: SessionLocal, palette: Pale
         borderBottomColor: palette.line,
       })
       .children(back, title)
-  if (!open || !home || !session) {
+  if (!home || !session) {
     return h.view
       .style({ flex: 1 })
       .children(header(null), SessionPlaceholder(h, palette, unlistedSessionText(owner, home)))
@@ -227,9 +223,9 @@ const SessionBody = (h: H, owner: OwnerModel, local: SessionLocal, palette: Pale
               color: palette.text,
               backgroundColor: palette.surface,
             })
-            .on('input', ({ value }) => AppMessage.ChangedComposer({ value })),
+            .on('input', ({ value }) => AppMessage.ChangedComposer({ ...open, value })),
           Pressable(h, {
-            onPress: AppMessage.SubmittedComposer(),
+            onPress: AppMessage.SubmittedComposer(open),
             props: { disabled: composer.sending || !(live && showsTerminal), pressedStyle: { opacity: 0.7 } },
           })
             .prop('accessibilityRole', 'button')
@@ -254,6 +250,7 @@ const SessionBody = (h: H, owner: OwnerModel, local: SessionLocal, palette: Pale
 
 export const Session = Native.component({
   name: 'Session',
+  props: Schema.Struct({ pairingId: Schema.String, sessionId: Schema.String }),
   model: SessionLocal,
   message: AppMessage,
   reads: { owner: Owner },
@@ -271,8 +268,10 @@ export const Session = Native.component({
         return $.evolve({ keyboardHeight: message.height })
       case 'ChangedTerminalStatus':
         return $.evolve({ terminalStatus: message.text })
-      default:
-        return isOwnerMessage(message) ? $.send(Owner, message) : $.model
+      default: {
+        const go = navigationOf(message)
+        return go ? $.run(go) : isOwnerMessage(message) ? $.send(Owner, message) : $.model
+      }
     }
   },
   subscriptions: () => [
@@ -281,13 +280,8 @@ export const Session = Native.component({
   view: (h, model) => {
     const owner = h.reads.owner
     const palette = paletteOf(owner)
-    return SwipeBack(
-      h,
-      owner.swipeBackWidth,
-      'page',
-      h.view
-        .style({ flex: 1, backgroundColor: palette.page })
-        .children(SessionBody(h, owner, model, palette)),
-    )
+    return h.view
+      .style({ flex: 1, backgroundColor: palette.page })
+      .children(SessionBody(h, owner, h.props, model, palette))
   },
 })

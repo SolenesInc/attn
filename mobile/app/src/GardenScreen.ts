@@ -3,6 +3,7 @@ import * as Native from '@effect/ui-native/Native'
 import * as Command from '@effect/ui/Command'
 import {
   Verb,
+  fromHomeGatewayDetail,
   gardenSections,
   verbSpecs,
   type GardenSeed,
@@ -27,15 +28,25 @@ import { Markdown, plainContext, type MarkdownContext } from './Markdown'
 import {
   AppMessage,
   MoveDraft,
-  OwnerMessage,
+  SeedPage,
+  type NoteDraft,
   Zoom,
   isOwnerMessage,
-  type NoteDraft,
   type OwnerModel,
-  type SeedPage,
 } from './model'
-import { Owner, SeedResult, emptyNote, openSeedKey, openSeedOf, seedKey, seedResultMessage } from './Owner'
-import { Page, PairHint, PushNotes, ZoomView, diagramShown, pageScroll, paletteOf, zoomAfter } from './Page'
+import { Owner, SeedResult, emptyNote, replyFailure, seedKey, seedResultMessage } from './Owner'
+import {
+  Page,
+  PairHint,
+  PushNotes,
+  ZoomView,
+  diagramShown,
+  pageScroll,
+  paletteOf,
+  zoomAfter,
+  zoomWidths,
+} from './Page'
+import { AppRoute, mounted, navigationOf } from './routes'
 import { Phone } from './Phone'
 import {
   Alert,
@@ -393,6 +404,7 @@ export const SeedScreen = (
   }
   const { detail } = page
   const { seed } = detail
+  const seeded = { pairingId: open.pairing.id, seedId: seed.id }
   const status = [
     statusLabel[seed.status],
     seed.claimed && seed.tender ? `tended by ${seed.tender}` : '',
@@ -485,14 +497,14 @@ export const SeedScreen = (
         value: open.note.text,
         disabled: open.note.sending,
         lines: 2,
-        onInput: (value) => AppMessage.UpdatedSeedNote({ value }),
+        onInput: (value) => AppMessage.UpdatedSeedNote({ ...seeded, value }),
       }),
       open.note.error ? Alert(h, palette, open.note.error) : null,
       PrimaryButton(
         h,
         palette,
         open.note.sending ? 'Adding…' : 'Add note',
-        AppMessage.PressedAddNote(),
+        AppMessage.PressedAddNote(seeded),
         open.note.sending || !open.live || open.note.text.trim() === '',
       ).prop('testID', 'note-send'),
       ...detail.log.map((entry) =>
@@ -621,7 +633,10 @@ export const Garden = Native.component({
   reads: { owner: Owner },
 }).make({
   init: () => null,
-  update: ($, message) => (isOwnerMessage(message) ? $.send(Owner, message) : $.model),
+  update: ($, message) => {
+    const go = navigationOf(message)
+    return go ? $.run(go) : isOwnerMessage(message) ? $.send(Owner, message) : $.model
+  },
   view: (h) => {
     const owner = h.reads.owner
     const palette = paletteOf(owner)
@@ -657,47 +672,124 @@ export class MoveSeed extends Command.Service<MoveSeed>()('attn/MoveSeed', {
   )
 }
 
-const backLabel = (owner: OwnerModel): string => {
-  const parent = owner.seedTrail.at(-2)
-  if (!parent) return owner.openAsk ? '‹ Ask' : '‹ Garden'
-  const shown = owner.homes
-    .find((home) => home.pairing.id === parent.pairingId)
-    ?.garden?.find((seed) => seed.id === parent.seedId)
-  return `‹ ${shown?.title ?? 'Back'}`
-}
-
-const SeedBody = (h: H, owner: OwnerModel, move: MoveDraft | null, palette: Palette) => {
-  const open = openSeedOf(owner)
-  const home = owner.homes.find((candidate) => candidate.pairing.id === open?.pairingId)
-  if (!open || !home) return Line(h, palette.muted, 'This seed is gone.')
-  return SeedScreen(
-    h,
-    palette,
-    plainContext(palette, diagramShown(owner)),
-    {
-      pairing: home.pairing,
-      live: home.status === 'online',
-      page: owner.seedPage,
-      note: owner.seedNotes[seedKey(open.pairingId, open.seedId)] ?? emptyNote,
-      move,
-      now: owner.now,
-    },
-    waitedFor,
+export class GetSeed extends Command.Service<GetSeed>()('attn/GetSeed', {
+  args: { pairingId: Schema.String, seedId: Schema.String },
+  success: AppMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      return ({ pairingId, seedId }) =>
+        phone.request(pairingId, { cmd: 'seed_get', seed_id: seedId }).pipe(
+          Effect.match({
+            onSuccess: (reply) =>
+              reply.event === 'seed_detail'
+                ? AppMessage.SucceededGetSeed({ pairingId, seedId, detail: fromHomeGatewayDetail(reply) })
+                : AppMessage.FailedGetSeed({
+                    pairingId,
+                    seedId,
+                    message: reply.event === 'seed_error' ? reply.message : replyFailure(reply.event),
+                  }),
+            onFailure: ({ message }) => AppMessage.FailedGetSeed({ pairingId, seedId, message }),
+          }),
+        )
+    }),
   )
 }
 
+const backLabel = (owner: OwnerModel, under: AppRoute | null): string => {
+  if (under?._tag === 'Ask') return '‹ Ask'
+  if (under?._tag !== 'Seed') return '‹ Garden'
+  const shown = owner.homes
+    .find((home) => home.pairing.id === under.params.pairingId)
+    ?.garden?.find((seed) => seed.id === under.params.seedId)
+  return `‹ ${shown?.title ?? 'Back'}`
+}
+
+const Seen = Schema.Struct({
+  change: Schema.Finite,
+  online: Schema.Boolean,
+  listed: Schema.NullOr(Schema.String),
+})
+type Seen = typeof Seen.Type
+
+const seenOf = (owner: OwnerModel, pairingId: string, seedId: string): Seen => {
+  const home = owner.homes.find((candidate) => candidate.pairing.id === pairingId)
+  const listed = home?.garden?.find((seed) => seed.id === seedId)
+  return {
+    change: owner.seedChanges[seedKey(pairingId, seedId)] ?? 0,
+    online: home?.status === 'online',
+    listed: listed ? JSON.stringify(listed) : null,
+  }
+}
+
+const changedSince = (seen: Seen, now: Seen, page: SeedPage) =>
+  now.change !== seen.change ||
+  (now.online && !seen.online) ||
+  (page.status === 'loaded' &&
+    now.listed !== seen.listed &&
+    (now.listed === null ? seen.listed !== null : now.listed !== JSON.stringify(page.detail.seed)))
+
+const sameSeen = (seen: Seen | null, now: Seen) =>
+  seen !== null && seen.change === now.change && seen.online === now.online && seen.listed === now.listed
+
+const markdownsOf = (page: SeedPage): ReadonlyArray<string> =>
+  page.status === 'loaded' ? [page.detail.body, ...page.detail.log.map((entry) => entry.body)] : []
+
 export const Seed = Native.component({
   name: 'Seed',
-  model: Schema.Struct({ move: Schema.NullOr(MoveDraft), zoom: Schema.NullOr(Zoom) }),
+  props: Schema.Struct({ pairingId: Schema.String, seedId: Schema.String, under: Schema.NullOr(AppRoute) }),
+  model: Schema.Struct({
+    page: SeedPage,
+    move: Schema.NullOr(MoveDraft),
+    zoom: Schema.NullOr(Zoom),
+    zoomWidth: Schema.NullOr(Schema.Finite),
+    seen: Schema.NullOr(Seen),
+    under: Schema.NullOr(AppRoute),
+  }),
   message: AppMessage,
-  reads: { owner: Owner },
+  reads: {
+    owner: {
+      owner: Owner,
+      onChange: () => AppMessage.ChangedOwner(),
+      report: (model) => markdownsOf(model.page),
+    },
+  },
 }).make({
-  init: () => ({ move: null, zoom: null }),
+  init: ($) =>
+    $.set({
+      page: { status: 'loading' },
+      move: null,
+      zoom: null,
+      zoomWidth: null,
+      seen: null,
+      under: $.props.under,
+    }).run(GetSeed.make({ pairingId: $.props.pairingId, seedId: $.props.seedId }), mounted),
   update: ($, message) => {
-    const zoom = zoomAfter($.model.zoom, message)
-    if (zoom !== undefined) return $.evolve({ zoom })
-    const owner = $.reads.owner
+    const zoom = zoomAfter(message)
+    if (zoom) return $.evolve(zoom)
+    const { pairingId, seedId } = $.props
+    const open = { pairingId, seedId }
+    const key = seedKey(pairingId, seedId)
     switch (message._tag) {
+      case 'Mounted':
+      case 'ChangedOwner': {
+        const now = seenOf($.reads.owner, pairingId, seedId)
+        const seen = $.model.seen
+        if (sameSeen(seen, now)) return $.model
+        const refetch = seen !== null && changedSince(seen, now, $.model.page)
+        return refetch ? $.evolve({ seen: now }).run(GetSeed.make(open)) : $.evolve({ seen: now })
+      }
+      case 'SucceededGetSeed':
+        return message.seedId === seedId && message.pairingId === pairingId
+          ? $.evolve({ page: { status: 'loaded', detail: message.detail } })
+          : $.model
+      case 'FailedGetSeed':
+        return $.model.page.status === 'loaded'
+          ? $.model
+          : $.evolve({ page: { status: 'failed', message: message.message } })
+      case 'PressedReloadSeed':
+        return $.evolve({ page: { status: 'loading' } }).run(GetSeed.make(open))
       case 'PressedMove':
         return $.evolve({ move: { verb: message.verb, text: '', sending: false, error: '' } })
       case 'UpdatedMoveText':
@@ -707,44 +799,59 @@ export const Seed = Native.component({
       case 'PressedCancelMove':
         return $.evolve({ move: (move) => (move?.sending ? move : null) })
       case 'PressedConfirmMove': {
-        const open = openSeedOf(owner)
-        const key = openSeedKey(owner)
         const move = $.model.move
-        if (!open || !key || !move || move.sending || move.text.trim() === '') return $.model
+        if (!move || move.sending || move.text.trim() === '') return $.model
         return $.evolve({ move: { ...move, sending: true, error: '' } }).run(
           MoveSeed.make({ key, ...open, verb: move.verb, text: move.text.trim() }),
         )
       }
-      case 'SucceededMoveSeed': {
-        const open = openSeedOf(owner)
-        return open && openSeedKey(owner) === message.key
-          ? $.evolve({ move: null }).send(Owner, OwnerMessage.MovedSeed(open))
-          : $.model
-      }
+      case 'SucceededMoveSeed':
+        return message.key === key ? $.evolve({ move: null }).run(GetSeed.make(open)) : $.model
       case 'FailedMoveSeed':
-        return openSeedKey(owner) === message.key
+        return message.key === key
           ? $.evolve({
               move: (move) =>
                 move ? { ...move, sending: false, error: `Not moved: ${message.message}` } : move,
             })
           : $.model
-      default:
-        return isOwnerMessage(message) ? $.send(Owner, message) : $.model
+      default: {
+        const go = navigationOf(message)
+        return go ? $.run(go) : isOwnerMessage(message) ? $.send(Owner, message) : $.model
+      }
     }
   },
+  subscriptions: ({ model }) => [model.zoom !== null && zoomWidths],
   view: (h, model) => {
     const owner = h.reads.owner
     const palette = paletteOf(owner)
-    return h.view
-      .style({ flex: 1 })
-      .children(
-        Page(
-          h,
-          owner,
-          { back: backLabel(owner) },
-          pageScroll(h).children(PushNotes(h, owner, palette), SeedBody(h, owner, model.move, palette)),
+    const { pairingId } = h.props
+    const home = owner.homes.find((candidate) => candidate.pairing.id === pairingId)
+    return h.view.style({ flex: 1 }).children(
+      Page(
+        h,
+        owner,
+        { back: backLabel(owner, model.under) },
+        pageScroll(h).children(
+          PushNotes(h, owner, palette),
+          home
+            ? SeedScreen(
+                h,
+                palette,
+                plainContext(palette, diagramShown(owner)),
+                {
+                  pairing: home.pairing,
+                  live: home.status === 'online',
+                  page: model.page,
+                  note: owner.seedNotes[seedKey(pairingId, h.props.seedId)] ?? emptyNote,
+                  move: model.move,
+                  now: owner.now,
+                },
+                waitedFor,
+              )
+            : Line(h, palette.muted, 'This seed is gone.'),
         ),
-        ZoomView(h, owner, model.zoom),
-      )
+      ),
+      ZoomView(h, owner, model.zoom, model.zoomWidth),
+    )
   },
 })
