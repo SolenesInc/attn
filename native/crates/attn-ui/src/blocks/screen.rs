@@ -24,6 +24,6 @@ impl Screen {
             Space::S8,
         )
         .child(words(shown.into(), Type::Mono, t.text_primary).selectable(true))
-        .scroll_bar_styled(crate::scroll_bar(t).both_ways())
+        .scroll_bars_xy_styled(crate::scroll_bar(t), crate::scroll_bar(t).horizontal())
     }
 }

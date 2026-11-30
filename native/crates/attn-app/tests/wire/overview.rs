@@ -1614,7 +1614,7 @@ fn cancelling_a_held_overview_goes_back_to_the_tile_the_user_left_the_screen_fro
         let [x, y, _, _] = w.runtime().presented("overview").unwrap().0;
         w.gesture(|app| app.click_at((x + 4.0, y + 4.0)));
     })];
-    if attn_testkit::platform() != rune::Platform::Mac {
+    if attn_testkit::platform() != rune::KeyPlatform::Mac {
         ways.push(("Escape", |w| {
             let mods = chord(&Action::TerminalFocusRight).mods;
             let key = Key::Escape;

@@ -14,7 +14,7 @@ pub(crate) const BAR: f32 = 8.0;
 pub fn scroll_bar(t: &Tokens) -> ScrollBarStyle {
     ScrollBarStyle::native(t.scrollbar_thumb, t.scrollbar_hover)
         .webkit_parts(BAR, 0.0, 0.0)
-        .always()
+        .always_visible()
         .room()
 }
 
@@ -24,7 +24,7 @@ pub fn scroll_bar(t: &Tokens) -> ScrollBarStyle {
 pub fn page_scroll_bar(t: &Tokens) -> ScrollBarStyle {
     ScrollBarStyle::native(t.scrollbar_thumb, t.scrollbar_hover)
         .webkit_parts(BAR, 0.0, 0.0)
-        .always()
+        .always_visible()
 }
 
 /// A dialog list's bar, `.shortcuts-body` and `.shortcut-editor-body`: the 8 point bar with its
@@ -32,7 +32,7 @@ pub fn page_scroll_bar(t: &Tokens) -> ScrollBarStyle {
 pub fn dialog_scroll_bar(t: &Tokens) -> ScrollBarStyle {
     ScrollBarStyle::native(t.border, t.border_hover)
         .webkit_parts(8.0, 2.0, 0.0)
-        .always()
+        .always_visible()
         .room()
 }
 
@@ -41,7 +41,7 @@ pub fn dialog_scroll_bar(t: &Tokens) -> ScrollBarStyle {
 pub fn asks_scroll_bar(t: &Tokens) -> ScrollBarStyle {
     ScrollBarStyle::native(t.border, t.border_hover)
         .webkit_parts(6.0, 0.0, 0.0)
-        .always()
+        .always_visible()
         .room()
 }
 

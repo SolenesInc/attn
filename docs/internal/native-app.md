@@ -34,7 +34,7 @@ The desktop app lives in `native/` (its own Cargo workspace on attn's
   act as macOS on every host unless `RUNE_PLATFORM=linux` is set. CI runs the
   suite both ways. `scripts/native-wire-as-linux origin/main` runs the wire test
   files you changed acting as Linux, as `land` does.
-- Branch platform behavior on `rune::Platform::current()` (and `wire::mac()` in
+- Branch platform behavior on `rune::KeyPlatform::current()` (and `wire::mac()` in
   tests), not `cfg(target_os = ...)`. Keep `cfg(target_os = ...)` only for real
   OS bindings (windows, WebKit, Quick Capture), and add such files as `'!'`
   entries in `.github/ci-inputs.yml` (`native_macos`), enforced by

@@ -9,7 +9,7 @@ use attn_protocol::{
     LaunchWorktree, RecentLocation, SessionPlacement, SetSettingMessage, SpawnResultMessage,
     SpawnSessionMessage,
 };
-use rune::{Chord, KeyEvent, LiveRegion, Platform, Tx};
+use rune::{Chord, KeyEvent, KeyPlatform, LiveRegion, Tx};
 
 use crate::State;
 use crate::launcher::Launcher;
@@ -289,7 +289,7 @@ pub(crate) fn agent_key(state: &mut State, which: Which, ev: &KeyEvent, tx: &mut
     if !ev.mods.alt || ev.mods.cmd || ev.mods.ctrl {
         return false;
     }
-    let platform = Platform::current();
+    let platform = KeyPlatform::current();
     let pressed = |spec: &str| {
         Chord::parse(spec)
             .expect("a picker chord parses")

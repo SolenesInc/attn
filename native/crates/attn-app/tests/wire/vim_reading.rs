@@ -758,7 +758,7 @@ fn a_press_in_the_columns_reader_gives_it_the_keyboard_and_cmd_f_finds_in_the_se
     world.settle();
     assert_eq!(focused(&world).as_deref(), Some(READER));
 
-    let accel = if attn_testkit::platform() == rune::Platform::Mac {
+    let accel = if attn_testkit::platform() == rune::KeyPlatform::Mac {
         Mods {
             cmd: true,
             ..Mods::default()

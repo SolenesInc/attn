@@ -483,7 +483,7 @@ fn chord(spec: &str) -> rune::Chord {
 }
 
 fn chord_label(spec: &str) -> String {
-    chord(spec).label_on(rune::Platform::current())
+    chord(spec).label_on(rune::KeyPlatform::current())
 }
 
 /// The chat's chords, from its composer or while it holds the keyboard: the continue chord runs

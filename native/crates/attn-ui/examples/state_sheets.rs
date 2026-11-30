@@ -568,8 +568,7 @@ impl<S: 'static> Compositor<S> for Interface {
     fn render(&mut self, f: &mut Frame<'_, S>) {
         let (device, queue) = (f.device, f.queue);
         let clear = f.rt.clear_color();
-        let core: &mut rune::RuntimeCore = f.rt;
-        f.ui.prepare(device, queue, &mut core.text.atlas, &core.instances, f.size);
+        f.ui.prepare(device, queue, &mut f.rt.text.atlas, &f.rt.instances, f.size);
         f.ui.draw_with(f.encoder, f.target, clear, &mut |_, _| {});
     }
 }
