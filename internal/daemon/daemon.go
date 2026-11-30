@@ -32,6 +32,7 @@ import (
 	"github.com/victorarias/attn/internal/classifier"
 	"github.com/victorarias/attn/internal/codenav"
 	"github.com/victorarias/attn/internal/config"
+	"github.com/victorarias/attn/internal/courier"
 	"github.com/victorarias/attn/internal/crashpoint"
 	"github.com/victorarias/attn/internal/crew"
 	"github.com/victorarias/attn/internal/diag"
@@ -231,6 +232,7 @@ type Daemon struct {
 	catalogCommands          map[string]command.Handler
 	profileSnapshots         []harness.ProfileSnapshot
 	appServer                *appserver.Client
+	couriers                 *courier.Couriers
 	builtins                 []harness.Harness
 	pluginHarnesses          builtin.PluginHarnesses
 	attachmentMu             sync.Mutex

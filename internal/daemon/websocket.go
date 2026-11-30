@@ -19,6 +19,7 @@ import (
 
 	"github.com/victorarias/attn/internal/buildinfo"
 	"github.com/victorarias/attn/internal/config"
+	"github.com/victorarias/attn/internal/courier"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/ptybackend"
@@ -52,6 +53,9 @@ type wsClient struct {
 	attachedStreams map[protocol.TerminalID]ptybackend.Stream
 	attachMu        sync.Mutex
 	terminalOrder   terminalOrder
+
+	courierMu sync.Mutex
+	couriers  map[string]*courier.Channel
 
 	admitted          sync.Once
 	saidHello         bool
@@ -559,6 +563,7 @@ func (d *Daemon) handleWS(w http.ResponseWriter, r *http.Request) {
 		webOrigin:       origin,
 		caller:          appCaller(),
 		attachedStreams: make(map[protocol.TerminalID]ptybackend.Stream),
+		couriers:        make(map[string]*courier.Channel),
 	}
 	release, held := d.life.Hold("handleWS")
 	if !held {
@@ -762,6 +767,7 @@ func (d *Daemon) wsReadPump(client *wsClient) {
 		d.dropPendingInitialState(client)
 		d.dropFsWatchClient(client)
 		d.detachAllSessions(client)
+		d.leaveCouriers(client)
 		close(client.recv)
 		d.wsHub.remove(client)
 		d.nudgeDesktopTileContent()
@@ -1324,6 +1330,14 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) {
 		} else {
 			d.inTerminalOrder(client, attach.ID, attachNow)
 		}
+	case protocol.CmdChatWatch:
+		d.handleChatWatch(client, msg.(*protocol.ChatWatchMessage))
+	case protocol.CmdCourierAck:
+		d.handleCourierAck(client, msg.(*protocol.CourierAckMessage))
+	case protocol.CmdCourierClose:
+		d.handleCourierClose(client, msg.(*protocol.CourierCloseMessage))
+	case protocol.CmdChatRows:
+		d.handleChatRowsWS(client, msg.(*protocol.ChatRowsMessage))
 	case protocol.CmdDetachSession:
 		detach := msg.(*protocol.DetachSessionMessage)
 		d.inTerminalOrder(client, detach.ID, func() { d.handleDetachSessionWS(client, detach) })

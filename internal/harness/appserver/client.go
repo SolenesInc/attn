@@ -24,6 +24,8 @@ type Client struct {
 	mu          sync.Mutex
 	links       map[string]*Link
 	connections map[string]*serverConnection
+	timelineMu  sync.Mutex
+	timelines   map[*timeline]struct{}
 }
 
 func New(host harness.Host) *Client {

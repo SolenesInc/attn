@@ -1,0 +1,315 @@
+package daemon_test
+
+import (
+	"encoding/json"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/victorarias/attn/internal/courier"
+	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/ptyhost"
+	"github.com/victorarias/attn/internal/testworld"
+)
+
+type chatRow struct {
+	Tag   string `json:"_tag"`
+	Entry int64  `json:"entry"`
+	Work  string `json:"work"`
+}
+
+type chatItem struct {
+	Tag      string `json:"_tag"`
+	Timeline struct {
+		Rows  []chatRow `json:"rows"`
+		State struct {
+			Status string `json:"status"`
+		} `json:"state"`
+	} `json:"timeline"`
+	Ops []json.RawMessage `json:"ops"`
+}
+
+type chatScreen struct {
+	t       *testing.T
+	app     *testworld.Peer
+	courier string
+	rows    []chatRow
+	n       int
+}
+
+func watchChat(t *testing.T, app *testworld.Peer, session, id string, resume *int) *chatScreen {
+	t.Helper()
+	app.Send(protocol.ChatWatchMessage{Cmd: protocol.CmdChatWatch, SessionID: protocol.SessionID(session), Courier: id, Resume: resume})
+	return &chatScreen{t: t, app: app, courier: id}
+}
+
+func (s *chatScreen) next() protocol.CourierEvent {
+	s.t.Helper()
+	event := testworld.Await(s.app, protocol.EventCourier, func(e protocol.CourierEvent) bool { return e.Courier == s.courier })
+	s.apply(event)
+	return event
+}
+
+func (s *chatScreen) apply(event protocol.CourierEvent) {
+	s.t.Helper()
+	fresh := protocol.Deref(event.Fresh)
+	if !fresh && event.N != s.n+1 {
+		s.t.Fatalf("chat message %d followed %d", event.N, s.n)
+	}
+	var items []chatItem
+	if err := json.Unmarshal(event.Load, &items); err != nil {
+		s.t.Fatalf("chat message %d items: %v: %s", event.N, err, event.Load)
+	}
+	for _, item := range items {
+		switch item.Tag {
+		case "timeline":
+			s.rows = item.Timeline.Rows
+		case "change":
+			for _, raw := range item.Ops {
+				var op []json.RawMessage
+				_ = json.Unmarshal(raw, &op)
+				var kind string
+				_ = json.Unmarshal(op[0], &kind)
+				if kind != "p" {
+					continue
+				}
+				var inserted []chatRow
+				if err := json.Unmarshal(op[4], &inserted); err != nil {
+					s.t.Fatalf("splice in chat message %d: %v", event.N, err)
+				}
+				s.rows = append(s.rows, inserted...)
+			}
+		}
+	}
+	s.n = event.N
+}
+
+func (s *chatScreen) ack(n int) {
+	s.app.Send(protocol.CourierAckMessage{Cmd: protocol.CmdCourierAck, Courier: s.courier, Applied: n})
+}
+
+func (s *chatScreen) entries() []int64 {
+	var entries []int64
+	for _, row := range s.rows {
+		entries = append(entries, row.Entry)
+	}
+	return entries
+}
+
+func chatSession(t *testing.T, w *world, app *testworld.Peer) (string, string, *fakeagent.AppServer) {
+	t.Helper()
+	session, view, server := appServerSession(t, w, app, fakeagent.Sigma)
+	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	return session, view.ConversationID, server
+}
+
+func bashCall(output string) fakeagent.ServerToolCall {
+	return fakeagent.ServerToolCall{Name: "bash", Input: map[string]any{"command": "make test"}, Output: output}
+}
+
+func TestACourierOpensWithAFreshTimelineNumberedOneAndFollowsItsChangesInOrder(t *testing.T) {
+	w := newWorld(t, fakeagent.Sigma)
+	app := w.App()
+	session, conversation, server := chatSession(t, w, app)
+
+	screen := watchChat(t, app, session, "screen-1", nil)
+	first := screen.next()
+	if first.N != 1 || !protocol.Deref(first.Fresh) {
+		t.Fatalf("first chat message = n %d fresh %v, want n 1 fresh", first.N, protocol.Deref(first.Fresh))
+	}
+	opened := len(screen.rows)
+	screen.ack(1)
+	for i := range 3 {
+		server.ToolCall(conversation, bashCall("ok"))
+		for len(screen.rows) < opened+2*(i+1) {
+			screen.ack(screen.next().N)
+		}
+	}
+	if got := len(screen.rows); got != opened+6 {
+		t.Fatalf("screen holds %d rows after three calls, want %d", got, opened+6)
+	}
+	if !slices.IsSorted(screen.entries()) {
+		t.Errorf("rows arrived out of order: entries %v", screen.entries())
+	}
+}
+
+func TestACourierSendsAheadOnlyWithinItsBudgetAndCatchesASilentScreenUpInOneChange(t *testing.T) {
+	w := newWorld(t, fakeagent.Sigma)
+	app := w.App()
+	session, conversation, server := chatSession(t, w, app)
+
+	screen := watchChat(t, app, session, "screen-1", nil)
+	unacknowledged := len(screen.next().Load)
+	opened := len(screen.rows)
+	const calls = 40
+	for range calls {
+		server.ToolCall(conversation, bashCall(strings.Repeat("all 412 tests passed\n", 80)))
+	}
+	sent := server.TimelineHeld(conversation)
+
+	for screen.n < sent-1 {
+		unacknowledged += len(screen.next().Load)
+	}
+	if unacknowledged >= courier.SendAhead {
+		t.Errorf("the owner asked for message %d with %d bytes unacknowledged, past the %d-byte budget", sent, unacknowledged, courier.SendAhead)
+	}
+	if unacknowledged += len(screen.next().Load); unacknowledged < courier.SendAhead {
+		t.Errorf("the server held a change with %d bytes unacknowledged, under the %d-byte budget", unacknowledged, courier.SendAhead)
+	}
+
+	screen.ack(sent)
+	caughtUp := screen.next()
+	if caughtUp.N != sent+1 || protocol.Deref(caughtUp.Fresh) {
+		t.Fatalf("after the screen acknowledged %d it got n %d fresh %v, want one change numbered %d", sent, caughtUp.N, protocol.Deref(caughtUp.Fresh), sent+1)
+	}
+	if got, want := len(screen.rows), opened+2*calls; got != want {
+		t.Errorf("one change after the acknowledgement left the screen with %d rows, want every row of the chat, %d", got, want)
+	}
+}
+
+func TestAScreenThatComesBackWithItsCourierAndNumberGetsOnlyWhatItMissed(t *testing.T) {
+	w := newWorld(t, fakeagent.Sigma)
+	app := w.App()
+	session, conversation, server := chatSession(t, w, app)
+	screen := watchChat(t, app, session, "screen-1", nil)
+	screen.ack(screen.next().N)
+	server.ToolCall(conversation, bashCall("ok"))
+	screen.ack(screen.next().N)
+	held := len(screen.rows)
+
+	app.Close()
+	server.ToolCall(conversation, bashCall("missed while away"))
+	back := watchChat(t, w.App(), session, "screen-1", protocol.Ptr(screen.n))
+	back.rows, back.n = screen.rows, screen.n
+	gap := back.next()
+	if gap.N != screen.n+1 || protocol.Deref(gap.Fresh) {
+		t.Fatalf("the resumed courier sent n %d fresh %v, want the gap as n %d", gap.N, protocol.Deref(gap.Fresh), screen.n+1)
+	}
+	if got := len(back.rows); got != held+2 {
+		t.Errorf("after the gap the screen holds %d rows, want %d", got, held+2)
+	}
+	back.ack(gap.N)
+	server.ToolCall(conversation, bashCall("after the return"))
+	if after := back.next(); after.N != gap.N+1 || len(back.rows) != held+4 {
+		t.Errorf("the resumed courier went on with n %d and %d rows, want n %d and %d rows", after.N, len(back.rows), gap.N+1, held+4)
+	}
+}
+
+func TestAScreenThatComesBackAfterTheGraceTimeGetsAFreshTimeline(t *testing.T) {
+	w := newWorld(t, fakeagent.Sigma)
+	app := w.App()
+	session, conversation, server := chatSession(t, w, app)
+	screen := watchChat(t, app, session, "screen-1", nil)
+	screen.ack(screen.next().N)
+	server.ToolCall(conversation, bashCall("ok"))
+	screen.ack(screen.next().N)
+
+	app.Close()
+	w.awaitTimer(courier.GraceTimer)
+	w.clock.Fire(courier.GraceTimer)
+	server.TimelineUnwatched(conversation)
+
+	back := watchChat(t, w.App(), session, "screen-1", protocol.Ptr(screen.n))
+	if fresh := back.next(); fresh.N != 1 || !protocol.Deref(fresh.Fresh) || len(back.rows) != len(screen.rows) {
+		t.Errorf("a courier resumed past the grace time sent n %d fresh %v with %d rows, want a fresh n 1 with the %d rows of the chat", fresh.N, protocol.Deref(fresh.Fresh), len(back.rows), len(screen.rows))
+	}
+}
+
+func TestACourierStartsFreshAfterTheOwnerRestarts(t *testing.T) {
+	t.Setenv("ATTN_PTY_HOST_BINARY", testworld.SharedHostBinary(t))
+	w := newWorld(t, fakeagent.Sigma)
+	t.Cleanup(func() { ptyhost.ReapDataDir(w.Dir) })
+	app := w.App()
+	session, _, _ := chatSession(t, w, app)
+	screen := watchChat(t, app, session, "screen-1", nil)
+	screen.ack(screen.next().N)
+
+	w.restart()
+	rejoinAppServer(t, w, fakeagent.Sigma)
+	app = w.App()
+	testworld.AwaitSessionFromConnect(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	back := watchChat(t, app, session, "screen-1", protocol.Ptr(screen.n))
+	if fresh := back.next(); fresh.N != 1 || !protocol.Deref(fresh.Fresh) || len(back.rows) != len(screen.rows) {
+		t.Errorf("a courier resumed after the owner restarted sent n %d fresh %v with %d rows, want a fresh n 1 with the %d rows of the chat", fresh.N, protocol.Deref(fresh.Fresh), len(back.rows), len(screen.rows))
+	}
+}
+
+type chatRowsPage struct {
+	Rows   []chatRow `json:"rows"`
+	Before int64     `json:"before"`
+}
+
+func readChatRows(t *testing.T, app *testworld.Peer, msg protocol.ChatRowsMessage) chatRowsPage {
+	t.Helper()
+	msg.Cmd = protocol.CmdChatRows
+	msg.RequestID = protocol.Ptr(t.Name() + "-" + strings.Repeat("r", len(app.Log())%7+1))
+	result := testworld.Request(app, msg, protocol.EventChatRowsResult, func(r protocol.ChatRowsResultMessage) bool {
+		return protocol.Deref(r.RequestID) == protocol.Deref(msg.RequestID)
+	})
+	if !result.Success {
+		t.Fatalf("chat_rows failed: %s", protocol.Deref(result.Error))
+	}
+	var page chatRowsPage
+	if err := json.Unmarshal(result.Page, &page); err != nil {
+		t.Fatalf("chat_rows page: %v: %s", err, result.Page)
+	}
+	return page
+}
+
+func rowEntries(rows []chatRow) []int64 {
+	var entries []int64
+	for _, row := range rows {
+		entries = append(entries, row.Entry)
+	}
+	return entries
+}
+
+func TestChatRowsReadsAPageARangeAndAWorkRowOfTheChat(t *testing.T) {
+	w := newWorld(t, fakeagent.Sigma)
+	app := w.App()
+	session, conversation, server := chatSession(t, w, app)
+	for range 3 {
+		server.ToolCall(conversation, bashCall("ok"))
+	}
+	screen := watchChat(t, app, session, "screen-1", nil)
+	screen.next()
+	entries := screen.entries()
+	id := protocol.SessionID(session)
+
+	page := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: id, Limit: protocol.Ptr(2)})
+	if got, want := rowEntries(page.Rows), entries[len(entries)-2:]; !slices.Equal(got, want) || page.Before != entries[len(entries)-3] {
+		t.Errorf("a page of 2 read entries %v before %d, want %v before %d", got, page.Before, want, entries[len(entries)-3])
+	}
+	from, to := int(entries[1]), int(entries[3])
+	ranged := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: id, From: &from, To: &to})
+	if got, want := rowEntries(ranged.Rows), entries[1:4]; !slices.Equal(got, want) {
+		t.Errorf("the range %d to %d read entries %v, want %v", from, to, got, want)
+	}
+	work := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: id, From: &from, To: &to, Work: protocol.Ptr("work-1")})
+	if got, want := rowEntries(work.Rows), entries[1:4]; !slices.Equal(got, want) || work.Rows[0].Tag != "call" || work.Rows[0].Work != "work-1" {
+		t.Errorf("work row work-1 read %v as %q of %q, want the calls %v it stands for", got, work.Rows[0].Tag, work.Rows[0].Work, want)
+	}
+}
+
+func TestClosingAChatsSessionEndsItsCourier(t *testing.T) {
+	w := newWorld(t, fakeagent.Sigma)
+	app := w.App()
+	session, _, _ := chatSession(t, w, app)
+	screen := watchChat(t, app, session, "screen-1", nil)
+	screen.next()
+
+	app.Send(protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: protocol.SessionID(session)})
+	testworld.Await(app, protocol.EventCourierEnded, func(e protocol.CourierEndedEvent) bool { return e.Courier == "screen-1" })
+}
+
+func TestACourierOfAServerThatKeepsNoTimelineEnds(t *testing.T) {
+	w := newWorld(t, fakeagent.SampleServer)
+	app := w.App()
+	session, _, _ := appServerSession(t, w, app, fakeagent.SampleServer)
+	watchChat(t, app, session, "screen-1", nil)
+	ended := testworld.Await(app, protocol.EventCourierEnded, func(e protocol.CourierEndedEvent) bool { return e.Courier == "screen-1" })
+	if !strings.Contains(ended.Reason, "no timeline") {
+		t.Errorf("a courier of a server without a timeline ended with %q, want it to say the harness keeps no timeline", ended.Reason)
+	}
+}

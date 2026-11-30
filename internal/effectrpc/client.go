@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"sync"
@@ -14,6 +15,9 @@ const (
 	ackMethod       = "@effect/rpc/Ack"
 	interruptMethod = "@effect/rpc/Interrupt"
 )
+
+// ErrClosed is the end of every call and stream whose connection closed before it answered.
+var ErrClosed = errors.New("closed")
 
 type Error struct {
 	Server  string
@@ -52,7 +56,7 @@ type request struct {
 
 type pending struct {
 	method string
-	items  func(json.RawMessage)
+	chunk  func(items json.RawMessage, ack func())
 	done   chan message
 }
 
@@ -89,13 +93,27 @@ func (c *Client) Call(ctx context.Context, method string, params, result any) er
 }
 
 func (c *Client) Stream(ctx context.Context, method string, params any, item func(json.RawMessage)) error {
-	_, err := c.send(ctx, method, params, item)
+	return c.Watch(ctx, method, params, func(chunk json.RawMessage, ack func()) {
+		var items []json.RawMessage
+		if json.Unmarshal(chunk, &items) == nil {
+			for _, each := range items {
+				item(each)
+			}
+		}
+		ack()
+	})
+}
+
+// Watch hands each chunk of a stream to chunk as its raw array of items. The server sends the next chunk only after
+// ack, which chunk may call later and from any goroutine; chunk itself must not block.
+func (c *Client) Watch(ctx context.Context, method string, params any, chunk func(items json.RawMessage, ack func())) error {
+	_, err := c.send(ctx, method, params, chunk)
 	return err
 }
 
-func (c *Client) send(ctx context.Context, method string, params any, items func(json.RawMessage)) (json.RawMessage, error) {
+func (c *Client) send(ctx context.Context, method string, params any, chunk func(json.RawMessage, func())) (json.RawMessage, error) {
 	id := c.next.Add(1)
-	p := &pending{method: method, items: items, done: make(chan message, 1)}
+	p := &pending{method: method, chunk: chunk, done: make(chan message, 1)}
 	c.mu.Lock()
 	c.pending[id] = p
 	c.mu.Unlock()
@@ -118,7 +136,7 @@ func (c *Client) send(ctx context.Context, method string, params any, items func
 		}
 		return m.Result, nil
 	case <-c.done:
-		return nil, fmt.Errorf("the connection to %s closed", c.server)
+		return nil, fmt.Errorf("the connection to %s %w", c.server, ErrClosed)
 	case <-ctx.Done():
 		_ = c.write(request{JSONRPC: "2.0", Method: interruptMethod, Params: map[string]uint64{"requestId": id}})
 		return nil, ctx.Err()
@@ -156,14 +174,16 @@ func (c *Client) read() {
 			p.done <- m
 			continue
 		}
-		var items []json.RawMessage
-		if json.Unmarshal(m.Result, &items) == nil && p.items != nil {
-			for _, item := range items {
-				p.items(item)
+		id := *m.ID
+		ack := func() {
+			if c.write(request{JSONRPC: "2.0", Method: ackMethod, Params: map[string]uint64{"requestId": id}}) != nil {
+				_ = c.conn.Close()
 			}
 		}
-		if c.write(request{JSONRPC: "2.0", Method: ackMethod, Params: map[string]uint64{"requestId": *m.ID}}) != nil {
-			return
+		if p.chunk == nil {
+			ack()
+			continue
 		}
+		p.chunk(m.Result, ack)
 	}
 }

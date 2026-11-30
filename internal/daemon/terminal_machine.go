@@ -37,6 +37,7 @@ func (d *Daemon) machineParts() map[string]machinePart {
 	runs(parts, false, d.watchTileDocuments)
 	runs(parts, false, d.tileDocumentChanged)
 	runs(parts, true, d.readTileDocument)
+	runs(parts, true, d.readChatRows)
 	runs(parts, false, d.writeViewResponses)
 	runs(parts, true, d.readViewFolder)
 	runs(parts, false, d.writeViewFolder)

@@ -1,0 +1,280 @@
+package courier
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"sync"
+	"time"
+
+	"github.com/victorarias/attn/internal/stepclock"
+)
+
+const (
+	// Load a courier sends ahead of its screen's acknowledgements. On the three recorded Claude Code runs of seed
+	// s-b7122f (link-lab-data.json, 2026-11-30) a chat's screen 2 s away holds at most 0.8 KB unacknowledged and one 5 s
+	// away 1.7 KB, after opening at 1.8 to 4.5 KB (6 KB on a scripted 301-run conversation). A real Sigma's tool call
+	// with 3,000 lines of output changes the timeline by 5 to 15 KB at once (s-9afkpb, live-5.txt).
+	SendAhead = 16 << 10
+	// How long a courier whose screen went away stays kept. A screen notices a dead link and comes back within the
+	// bridge's loss (bridge.LostAfter, 60 s), the daemon's ping deadline (30 s and 10 s) and the app's last retry (5 s,
+	// attn-client link.rs): 105 s.
+	Grace = 2 * time.Minute
+)
+
+const GraceTimer stepclock.Name = "courier-grace"
+
+var errStopping = errors.New("attn is stopping")
+
+// Source hands a courier what it carries. It blocks until it has something newer than what it last returned, and
+// fresh marks a load that replaces everything before it. The courier calls it again only while less than SendAhead is
+// unacknowledged, and cancels ctx when it closes. An error ends the courier, with the error as its reason.
+type Source func(ctx context.Context) (load json.RawMessage, fresh bool, err error)
+
+// Message is one load of a courier, numbered from 1.
+type Message struct {
+	N     int
+	Fresh bool
+	Load  json.RawMessage
+}
+
+// Screen is where a courier's messages go, in order. Neither call may block.
+type Screen struct {
+	Send func(Message)
+	End  func(reason string)
+}
+
+type Life interface {
+	Go(name string, fn func()) bool
+	Context() context.Context
+}
+
+type Clock interface {
+	AfterFunc(name stepclock.Name, d time.Duration, f func()) stepclock.Timer
+}
+
+// Couriers holds the couriers an owner runs, by the id each screen chose, kept through a screen's absence for Grace.
+type Couriers struct {
+	life  Life
+	clock Clock
+
+	mu   sync.Mutex
+	byID map[string]*courier
+}
+
+func New(life Life, clock Clock) *Couriers {
+	return &Couriers{life: life, clock: clock, byID: make(map[string]*courier)}
+}
+
+// Channel is one screen's hold on a courier, until it leaves, closes or a newer channel resumes the courier.
+type Channel struct {
+	c      *courier
+	screen Screen
+}
+
+type courier struct {
+	cs *Couriers
+	id string
+
+	mu      sync.Mutex
+	pull    *sync.Cond
+	channel *Channel
+	sent    []Message
+	unacked int
+	next    int
+	cancel  context.CancelFunc
+	grace   stepclock.Timer
+	leaves  int
+	closed  bool
+}
+
+// Carry gives screen what courier id carries. With resume, the number of the last message the screen applied, a kept
+// courier of that id sends only what the screen missed. Otherwise open's source starts the courier over, with a fresh
+// message numbered 1.
+func (cs *Couriers) Carry(id string, resume *int, screen Screen, open func(context.Context) (Source, error)) (*Channel, error) {
+	ch := &Channel{screen: screen}
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	if c := cs.byID[id]; c != nil {
+		if resume != nil && c.resume(ch, *resume) {
+			return ch, nil
+		}
+		delete(cs.byID, id)
+		c.mu.Lock()
+		c.closeLocked()
+		c.mu.Unlock()
+	}
+	ctx, cancel := context.WithCancel(cs.life.Context())
+	source, err := open(ctx)
+	if err != nil {
+		cancel()
+		return nil, err
+	}
+	c := &courier{cs: cs, id: id, channel: ch, cancel: cancel}
+	c.pull = sync.NewCond(&c.mu)
+	ch.c = c
+	if !cs.life.Go("courier", func() { c.run(ctx, source) }) {
+		cancel()
+		return nil, errStopping
+	}
+	cs.byID[id] = c
+	return ch, nil
+}
+
+// Ack forgets the messages through applied, which lets the courier pull again once it is under SendAhead.
+func (ch *Channel) Ack(applied int) {
+	c := ch.c
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.channel != ch {
+		return
+	}
+	c.forgetThroughLocked(applied)
+}
+
+// Leave keeps the courier for Grace after its screen's link went away, so the screen can resume it.
+func (ch *Channel) Leave() {
+	c := ch.c
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.channel != ch || c.closed {
+		return
+	}
+	c.channel = nil
+	c.leaves++
+	leave := c.leaves
+	c.grace = c.cs.clock.AfterFunc(GraceTimer, Grace, func() { c.cs.expire(c, leave) })
+}
+
+// Close ends the courier now: its screen no longer shows what it carries.
+func (ch *Channel) Close() { ch.c.cs.close(ch.c, ch) }
+
+func (cs *Couriers) close(c *courier, holder *Channel) {
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.channel == holder {
+		cs.removeLocked(c)
+	}
+}
+
+func (cs *Couriers) expire(c *courier, leave int) {
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.channel == nil && c.leaves == leave {
+		cs.removeLocked(c)
+	}
+}
+
+func (cs *Couriers) end(c *courier, reason string) {
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	holder := c.channel
+	if cs.removeLocked(c) && holder != nil {
+		holder.screen.End(reason)
+	}
+}
+
+func (cs *Couriers) removeLocked(c *courier) bool {
+	if c.closed {
+		return false
+	}
+	if cs.byID[c.id] == c {
+		delete(cs.byID, c.id)
+	}
+	c.closeLocked()
+	return true
+}
+
+func (c *courier) resume(ch *Channel, applied int) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed || applied > c.next {
+		return false
+	}
+	if len(c.sent) == 0 && applied != c.next || len(c.sent) > 0 && !c.sent[0].Fresh && applied < c.sent[0].N-1 {
+		return false
+	}
+	if c.grace != nil {
+		c.grace.Stop()
+		c.grace = nil
+	}
+	c.channel = ch
+	ch.c = c
+	c.forgetThroughLocked(applied)
+	for _, m := range c.sent {
+		ch.screen.Send(m)
+	}
+	return true
+}
+
+func (c *courier) forgetThroughLocked(applied int) {
+	kept := 0
+	for kept < len(c.sent) && c.sent[kept].N <= applied {
+		c.unacked -= len(c.sent[kept].Load)
+		kept++
+	}
+	c.sent = c.sent[kept:]
+	c.pull.Broadcast()
+}
+
+func (c *courier) run(ctx context.Context, source Source) {
+	defer context.AfterFunc(ctx, func() {
+		c.mu.Lock()
+		c.pull.Broadcast()
+		c.mu.Unlock()
+	})()
+	for {
+		c.mu.Lock()
+		for !c.closed && ctx.Err() == nil && c.unacked >= SendAhead {
+			c.pull.Wait()
+		}
+		c.mu.Unlock()
+		if ctx.Err() != nil {
+			return
+		}
+		load, fresh, err := source(ctx)
+		if ctx.Err() != nil {
+			return
+		}
+		if err != nil {
+			c.cs.end(c, err.Error())
+			return
+		}
+		c.deliver(load, fresh)
+	}
+}
+
+func (c *courier) deliver(load json.RawMessage, fresh bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed {
+		return
+	}
+	c.next++
+	m := Message{N: c.next, Fresh: fresh, Load: load}
+	if fresh {
+		c.sent, c.unacked = nil, 0
+	}
+	c.sent = append(c.sent, m)
+	c.unacked += len(load)
+	if c.channel != nil {
+		c.channel.screen.Send(m)
+	}
+}
+
+func (c *courier) closeLocked() {
+	c.closed = true
+	c.channel = nil
+	c.sent = nil
+	c.cancel()
+	if c.grace != nil {
+		c.grace.Stop()
+	}
+	c.pull.Broadcast()
+}

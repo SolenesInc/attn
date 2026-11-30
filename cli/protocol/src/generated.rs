@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "434db9338b67";
+pub const PROTOCOL_VERSION: &str = "53ea14caa0b9";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -2050,6 +2050,70 @@ impl CancelCountdownMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ChatRowsMessage {
+    pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+    pub session_id: SessionID,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work: Option<String>,
+}
+
+impl ChatRowsMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "chat_rows".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ChatRowsResultMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub event: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+    pub success: bool,
+}
+
+impl ChatRowsResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            event: "chat_rows_result".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ChatWatchMessage {
+    pub cmd: String,
+    pub courier: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resume: Option<i64>,
+    pub session_id: SessionID,
+}
+
+impl ChatWatchMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "chat_watch".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CheckoutDirectory {
     pub path: String,
     pub repo_root: String,
@@ -2596,6 +2660,72 @@ pub struct CopyRow {
     pub table: CopyTable,
 }
 pub type CopyTable = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct CourierAckMessage {
+    pub applied: i64,
+    pub cmd: String,
+    pub courier: String,
+}
+
+impl CourierAckMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "courier_ack".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct CourierCloseMessage {
+    pub cmd: String,
+    pub courier: String,
+}
+
+impl CourierCloseMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "courier_close".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct CourierEndedEvent {
+    pub courier: String,
+    pub event: String,
+    pub reason: String,
+}
+
+impl CourierEndedEvent {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            event: "courier_ended".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct CourierEvent {
+    pub courier: String,
+    pub event: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fresh: Option<bool>,
+    pub load: serde_json::Value,
+    pub n: i64,
+}
+
+impl CourierEvent {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            event: "courier".to_string(),
+            ..Self::default()
+        }
+    }
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CreateWorktreeFromBranchMessage {
     pub branch: String,

@@ -10277,6 +10277,9 @@ alias DaemonEvent =
   | RetryLaunchResultMessage
   | ReloadSessionResultMessage
   | AttachResultMessage
+  | CourierEvent
+  | CourierEndedEvent
+  | ChatRowsResultMessage
   | GetScreenSnapshotResultMessage
   | PtyOutputMessage
   | PtyInputProbeResultMessage
@@ -10541,6 +10544,81 @@ model TranscriptActivityMessage {
   kind: TranscriptActivityKind;
   cursor?: string;
 }
+// A screen opens a courier for a chat: the timeline of a session whose
+// harness keeps one. courier is the screen's own id for it and survives its
+// reconnects. resume is the n of the last courier message the screen
+// applied: the owner then sends only what the screen missed when it still
+// keeps the courier, and a fresh timeline otherwise. Without resume the
+// courier starts fresh.
+@extension("x-on", #{ session: "session_id" })
+model ChatWatchMessage {
+  cmd: "chat_watch";
+  session_id: SessionID;
+  courier: string;
+  resume?: int32;
+}
+
+// The screen applied every courier message through applied. The owner pulls
+// more from what the courier carries only while what the screen has not
+// acknowledged is under its send-ahead budget.
+model CourierAckMessage {
+  cmd: "courier_ack";
+  courier: string;
+  applied: int32;
+}
+
+// The screen no longer shows what the courier carries: the owner ends it at
+// once.
+model CourierCloseMessage {
+  cmd: "courier_close";
+  courier: string;
+}
+
+// One message of a courier. n counts from 1 and grows by one; a screen
+// applies a message only after n - 1, or when it is fresh. A fresh message
+// replaces what the screen holds. For a chat, load is the server's
+// TimelineItem array as the server sent it; the daemon does not read it.
+model CourierEvent {
+  event: "courier";
+  courier: string;
+  n: int32;
+  fresh?: boolean;
+  @extension("goJSONSchema", #{ type: "json.RawMessage", imports: #["encoding/json"], nillable: true })
+  load: unknown;
+}
+
+// The courier ended and sends nothing more; the screen opens it again to go
+// on.
+model CourierEndedEvent {
+  event: "courier_ended";
+  courier: string;
+  reason: string;
+}
+
+// Reads rows of a chat outside its courier, as the server's timeline/rows
+// takes them: with from and to, that range; without from, back from to (or
+// the end) until limit rows; with work, the calls a work row stands for.
+@extension("x-on", #{ session: "session_id" })
+model ChatRowsMessage {
+  cmd: "chat_rows";
+  session_id: SessionID;
+  request_id?: string;
+  from?: int32;
+  to?: int32;
+  limit?: int32;
+  work?: string;
+}
+
+// page is the server's timeline/rows answer as the server sent it.
+model ChatRowsResultMessage {
+  event: "chat_rows_result";
+  request_id?: string;
+  success: boolean;
+  @extension("goJSONSchema", #{ type: "json.RawMessage", imports: #["encoding/json"], nillable: true })
+  page?: unknown;
+  error?: string;
+}
+
 model TranscriptActivityResult {
   available: boolean;
   modified_at?: string;

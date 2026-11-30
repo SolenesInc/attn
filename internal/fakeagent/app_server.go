@@ -367,33 +367,35 @@ type appServerConn struct {
 }
 
 type appServer struct {
-	flavor      appServerFlavor
-	cfg         config
-	control     *rpcPeer
-	listener    net.Listener
-	mu          sync.Mutex
-	initializes int
-	watches     int
-	seq         int
-	conns       map[*appServerConn]bool
-	convs       map[string]*ServerConversation
-	submissions map[string]chan ServerSubmission
-	interrupts  map[string]chan struct{}
-	idle        *time.Timer
-	offline     chan struct{}
-	mcp         map[string]mcpRegistration
-	mcpChanged  chan struct{}
-	transcripts map[string]*serverTranscript
-	nextEntry   int64
-	nextCall    int
-	watchers    []*serverWatcher
-	refuseMCP   string
-	refuseList  string
-	answers     int
-	providers   []ServerProvider
-	healthRead  map[string]string
-	ephemeral   map[ephemeralKey]*rpcPeer
-	shown       []serverShown
+	flavor        appServerFlavor
+	cfg           config
+	control       *rpcPeer
+	listener      net.Listener
+	mu            sync.Mutex
+	initializes   int
+	watches       int
+	seq           int
+	conns         map[*appServerConn]bool
+	convs         map[string]*ServerConversation
+	submissions   map[string]chan ServerSubmission
+	interrupts    map[string]chan struct{}
+	idle          *time.Timer
+	offline       chan struct{}
+	mcp           map[string]mcpRegistration
+	mcpChanged    chan struct{}
+	transcripts   map[string]*serverTranscript
+	nextEntry     int64
+	nextCall      int
+	watchers      []*serverWatcher
+	timelines     []*timelineWatcher
+	timelineMoved chan struct{}
+	refuseMCP     string
+	refuseList    string
+	answers       int
+	providers     []ServerProvider
+	healthRead    map[string]string
+	ephemeral     map[ephemeralKey]*rpcPeer
+	shown         []serverShown
 }
 
 type serverShown struct {
@@ -495,6 +497,9 @@ func (s *appServer) serveConn(c *appServerConn) {
 			continue
 		}
 		if f.ID == nil {
+			if f.Method == "@effect/rpc/Ack" {
+				s.timelineAcked(c, f.Params)
+			}
 			if f.Method == "@effect/rpc/Interrupt" {
 				s.interruptRegistration(c, f.Params)
 				var interrupted struct {
@@ -504,6 +509,7 @@ func (s *appServer) serveConn(c *appServerConn) {
 					s.interruptEphemeral(c, interrupted.RequestID)
 					s.mu.Lock()
 					s.unwatchLocked(c, &interrupted.RequestID)
+					s.unwatchTimelinesLocked(c, &interrupted.RequestID)
 					s.unshowLocked(c, &interrupted.RequestID)
 					s.mu.Unlock()
 				}
@@ -515,7 +521,7 @@ func (s *appServer) serveConn(c *appServerConn) {
 			continue
 		}
 		result, failure := s.handle(c, *f.ID, f.Method, f.Params)
-		if failure == replyLost || ((f.Method == "status/watch" || f.Method == "conversation/watch") && failure == "") {
+		if failure == replyLost || ((f.Method == "status/watch" || f.Method == "conversation/watch" || f.Method == "timeline/watch") && failure == "") {
 			continue
 		}
 		reply := map[string]any{"jsonrpc": "2.0", "id": *f.ID, "result": result}
@@ -537,6 +543,7 @@ func (s *appServer) serveConn(c *appServerConn) {
 		}
 	}
 	s.unwatchLocked(c, nil)
+	s.unwatchTimelinesLocked(c, nil)
 	s.unshowLocked(c, nil)
 	s.mu.Unlock()
 	s.idleSoon()
@@ -772,6 +779,14 @@ func (s *appServer) handle(c *appServerConn, id uint64, method string, raw json.
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		return s.entriesLocked(raw)
+	case "timeline/watch":
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return nil, s.watchTimelineLocked(c, id, p.Conversation)
+	case "timeline/rows":
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.timelineRowsLocked(raw)
 	case "client/shows":
 		var shows struct {
 			Author ServerAuthor `json:"author"`
@@ -866,6 +881,7 @@ func (s *appServer) statusLocked(conv *ServerConversation, status string, ended 
 			c.send(map[string]any{"jsonrpc": "2.0", "chunk": true, "id": *c.watch, "result": []any{item}})
 		}
 	}
+	s.pushTimelinesLocked(conv.ID)
 }
 
 func (s *appServer) submissionsOf(conversation string) chan ServerSubmission {
@@ -888,6 +904,9 @@ func (s *appServer) interruptsOf(conversation string) chan struct{} {
 
 func (s *appServer) handleKit(_ *rpcPeer, method string, raw json.RawMessage) (any, error) {
 	if result, err, handled := s.handleTranscriptKit(method, raw); handled {
+		return result, err
+	}
+	if result, err, handled := s.handleTimelineKit(method, raw); handled {
 		return result, err
 	}
 	var p serverThreadParams

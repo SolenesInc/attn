@@ -14,7 +14,7 @@ replace superseded findings rather than appending probe logs.
 - [Codex app-server](harnesses/codex-app-server.md): shared app-server,
   `--remote` TUI, drain/restarts, trust, MCP, ephemeral model calls.
 - [Sigma](harnesses/sigma.md): Sigma server (formerly Nisse), authors,
-  steering/interrupt, lineage, MCP, ephemeral runs.
+  steering/interrupt, lineage, timeline, MCP, ephemeral runs.
 
 ## Cross-harness invariants
 

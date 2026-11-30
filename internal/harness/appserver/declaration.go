@@ -21,6 +21,7 @@ const (
 	AbilitySteer        Ability = "steer"
 	AbilityInterrupt    Ability = "interrupt"
 	AbilityQuestionSafe Ability = "question_safe"
+	AbilityTimeline     Ability = "timeline"
 )
 
 type Declaration struct {
@@ -43,7 +44,7 @@ type Handshake struct {
 	Server string `json:"server,omitempty"`
 }
 
-var knownAbilities = []Ability{AbilityCompact, AbilityWatch, AbilityTargets, AbilitySteer, AbilityInterrupt, AbilityQuestionSafe}
+var knownAbilities = []Ability{AbilityCompact, AbilityWatch, AbilityTargets, AbilitySteer, AbilityInterrupt, AbilityQuestionSafe, AbilityTimeline}
 
 func (p *Declaration) UnknownAbilities() []Ability {
 	var unknown []Ability

@@ -139,6 +139,7 @@ func (s *appServer) appendLocked(conversation string, entries ...serverEntry) {
 		}
 		w.send(map[string]any{"_tag": "change", "ops": ops})
 	}
+	s.pushTimelinesLocked(conversation)
 	s.saveLocked()
 }
 

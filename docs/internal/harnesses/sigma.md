@@ -71,6 +71,25 @@ adding claims: [Harness behavior](../harnesses.md).
   are per-tool (Claude Code reads outside cwd ask in `ask` mode, run in `auto`)
   `[eb70be3]`.
 
+## Timeline
+
+`[4f16236, fdc5c6e]`. Sigma declares the `timeline` ability, and its
+`timeline/watch` and `timeline/rows` answer as the
+[plugin guide](../../guide/reference/writing-harness-plugins.md)'s timeline
+binding says. attn's courier carries the watch (`internal/courier`,
+`internal/harness/appserver/timeline.go`).
+
+- **Pace:** an unacknowledged watch keeps only the newest view
+  (`Queue.sliding(1)`) and diffs it against what it sent. A real Sigma held
+  6 s through a three-call run sent one 903-byte change after the ack. A tool
+  call printing 3,000 lines changes the timeline by 5 to 15 KB at once. An idle
+  conversation sends nothing after its timeline.
+- **Rows:** `timeline/rows` reads a work row only with that row's `from` and
+  `to`; with `work` alone it answers the conversation's last page.
+- **Before the conversation exists:** `timeline/watch` fails with
+  `NoSuchConversation`. A TUI-launched session's conversation exists only
+  once its TUI has started, after attn's spawn has returned.
+
 ## Providers, models, ephemeral calls and cache
 
 - **`providers/list` & `models/list`:** `models/list` includes signed-out

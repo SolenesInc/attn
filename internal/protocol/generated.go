@@ -2400,6 +2400,60 @@ type CancelCountdownMessage struct {
 	SessionID SessionID `json:"session_id"`
 }
 
+type ChatRowsMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// From corresponds to the JSON schema field "from".
+	From *int `json:"from,omitempty,omitzero"`
+
+	// Limit corresponds to the JSON schema field "limit".
+	Limit *int `json:"limit,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID *string `json:"request_id,omitempty,omitzero"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID SessionID `json:"session_id"`
+
+	// To corresponds to the JSON schema field "to".
+	To *int `json:"to,omitempty,omitzero"`
+
+	// Work corresponds to the JSON schema field "work".
+	Work *string `json:"work,omitempty,omitzero"`
+}
+
+type ChatRowsResultMessage struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Page corresponds to the JSON schema field "page".
+	Page json.RawMessage `json:"page,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID *string `json:"request_id,omitempty,omitzero"`
+
+	// Success corresponds to the JSON schema field "success".
+	Success bool `json:"success"`
+}
+
+type ChatWatchMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Courier corresponds to the JSON schema field "courier".
+	Courier string `json:"courier"`
+
+	// Resume corresponds to the JSON schema field "resume".
+	Resume *int `json:"resume,omitempty,omitzero"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID SessionID `json:"session_id"`
+}
+
 type CheckoutDirectory struct {
 	// Path corresponds to the JSON schema field "path".
 	Path string `json:"path"`
@@ -3028,6 +3082,53 @@ type CopyTable string
 const CopyTableSessions CopyTable = "sessions"
 const CopyTableSettings CopyTable = "settings"
 const CopyTableTerminalBindings CopyTable = "terminal_bindings"
+
+type CourierAckMessage struct {
+	// Applied corresponds to the JSON schema field "applied".
+	Applied int `json:"applied"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Courier corresponds to the JSON schema field "courier".
+	Courier string `json:"courier"`
+}
+
+type CourierCloseMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Courier corresponds to the JSON schema field "courier".
+	Courier string `json:"courier"`
+}
+
+type CourierEndedEvent struct {
+	// Courier corresponds to the JSON schema field "courier".
+	Courier string `json:"courier"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Reason corresponds to the JSON schema field "reason".
+	Reason string `json:"reason"`
+}
+
+type CourierEvent struct {
+	// Courier corresponds to the JSON schema field "courier".
+	Courier string `json:"courier"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Fresh corresponds to the JSON schema field "fresh".
+	Fresh *bool `json:"fresh,omitempty,omitzero"`
+
+	// Load corresponds to the JSON schema field "load".
+	Load json.RawMessage `json:"load"`
+
+	// N corresponds to the JSON schema field "n".
+	N int `json:"n"`
+}
 
 type CreateWorktreeFromBranchMessage struct {
 	// Branch corresponds to the JSON schema field "branch".

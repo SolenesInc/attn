@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/victorarias/attn/internal/courier"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/harness/appserver"
 	"github.com/victorarias/attn/internal/harness/builtin"
@@ -16,6 +17,7 @@ import (
 func (d *Daemon) adapt() {
 	host := d.host(appServerTerminalOwner)
 	d.appServer = appserver.New(host)
+	d.couriers = courier.New(&d.life, hostClock{d: d})
 	d.builtins = builtin.All(d.host, d.appServer)
 	d.pluginHarnesses = builtin.Plugins(host, d.appServer, pluginHost{d})
 }

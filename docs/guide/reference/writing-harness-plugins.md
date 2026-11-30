@@ -328,6 +328,7 @@ ignored.
 | `steer` | `steer: true` on `conversation/submit` | sends input into the run in flight at its next step instead of after the run, and passes on another agent's `attn agent msg --steer` |
 | `interrupt` | `conversation/interrupt` that stops the run in flight at once, then a `conversation/submit` that starts the next run | passes on another agent's `attn agent msg --interrupt`: it interrupts the run, submits the message without `steer`, then submits again the inputs the interrupt withdrew. Without it, Attn holds the message until the run ends |
 | `question_safe` | input while a call waits on an approval or a question | delivers input during that wait instead of holding it until the wait ends. Another agent's interrupt still waits for the wait to end |
+| `timeline` | `timeline/watch` and `timeline/rows`, as the timeline binding below describes | lets a protocol client follow a session's chat with `chat_watch` and read older rows with `chat_rows` |
 
 The executable, optional executable override, home variable and default home
 resolve in the daemon's machine and login environment. `socketName` is a filename inside that home. `callerConversationEnv` names the
@@ -517,6 +518,26 @@ and the list of a running server no longer holds cannot be resumed.
   has its own session, which counts its own `pi.usage`, files and pull requests
   from zero (skipping any entries inherited up to `fork.at` for a forked
   worker) and never toward the session that started it.
+
+A timeline binding, one that declares `timeline`, also supports
+`timeline/watch` and `timeline/rows`. Attn passes what they answer to the
+client unread, and the chat a client draws reads the rows and state as Sigma's
+protocol defines `TimelineRow` and `TimelineState`.
+
+- `timeline/watch {conversation}` streams
+  `{_tag: "timeline", timeline: {conversation, rows, before?, state}}`, then
+  `{_tag: "change", ops}`. An op is `["s", path, value]`, `["d", path]`,
+  `["a", path, text]` or `["p", path, at, deleteCount, items]`, on a path
+  into that timeline. Send the next item only after attn acknowledges the one
+  before it (`@effect/rpc/Ack`), and fold everything that changed meanwhile
+  into that item. Attn acknowledges late while its client falls behind. When
+  the connection closes, attn watches again and expects a new timeline.
+- `timeline/rows {conversation, from?, to?, limit?, work?}` returns
+  `{rows, before?}`: the rows of the entries from `from` to `to` or, without
+  `from`, back from `to` (or the end) until `limit` rows (40 when absent).
+  `before` names the entry just before them, to pass as `to` for the rows
+  before. With a work row's id as `work`, and its `from` and `to`, it
+  answers the calls that row stands for.
 
 ## The wire, for any language
 
