@@ -996,6 +996,62 @@ fn a_seed_tile_opens_a_file_its_body_links_from_the_seeds_own_files() {
 }
 
 #[test]
+fn a_seed_tile_copies_a_file_its_body_links_as_the_path_of_the_seeds_own_file() {
+    use attn_protocol::{SeedArtifactTargetResult, SeedArtifactTargetResultMessage};
+    let linked = || {
+        with(seed("s-link11", "Linked plan"), |s| {
+            s.body = "Read [the report](report.pdf), not [the script](run.command).\n".into()
+        })
+    };
+    let daemon = Daemon::scripted().state(InitialStateMessage {
+        profiles: Some(vec![profile()]),
+        desktops: Some(vec![desktop(
+            row(vec![pane("a"), seed_tile("s-link11")]),
+            1,
+        )]),
+        ..initial(vec![linked()], vec![session("agent", "Agent a")])
+    });
+    daemon.on("seed_document_get", move |r| {
+        document(r, linked(), Vec::new(), &[])
+    });
+    daemon.on("seed_artifact_target", |r: &Request| {
+        let target = r["relative_target"].as_str().unwrap();
+        let refused = r["purpose"] == "link" && target.ends_with(".command");
+        message(SeedArtifactTargetResultMessage {
+            request_id: r["request_id"].as_str().unwrap().into(),
+            success: !refused,
+            error: refused
+                .then(|| format!("{target:?} is not a safe Markdown document or image target")),
+            result: (!refused).then(|| SeedArtifactTargetResult {
+                relative_target: target.into(),
+                path: Some(format!("/notebook/seeds/s-link11/{target}")),
+                ..SeedArtifactTargetResult::default()
+            }),
+            ..SeedArtifactTargetResultMessage::new()
+        })
+    });
+    let mut world = World::start_sized(daemon, (1600.0, 900.0));
+    world.open_desktop();
+    world.settle();
+
+    for (link, path) in [
+        ("the report", "/notebook/seeds/s-link11/report.pdf"),
+        ("the script", "/notebook/seeds/s-link11/run.command"),
+    ] {
+        world.gesture(|app| app.right_click(Target::role("link").name(link)));
+        crate::wire::terminal_blocks::pick(&mut world, "copy");
+        world.settle();
+        assert_eq!(
+            crate::wire::terminal_view::copied(&mut world).as_deref(),
+            Some(path),
+            "copying {link} copies the file's path, as opening it finds it"
+        );
+    }
+    assert!(world.opened_links().is_empty(), "copying opens nothing");
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
 fn a_seed_tile_open_before_its_machine_joins_a_home_stops_opening_file_links_here() {
     let disk = tempfile::tempdir().unwrap();
     let report = disk.path().canonicalize().unwrap().join("report.pdf");

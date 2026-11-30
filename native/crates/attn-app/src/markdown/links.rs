@@ -190,8 +190,9 @@ impl Document {
         )
     }
 
-    /// What copying the link `href` puts on the clipboard: the id a seed or session link names,
-    /// the path a file link resolves to, else the link as written.
+    /// What copying the link `href` puts on the clipboard when it names no file of the
+    /// document's seed: the id a seed or session link names, the path a file link resolves to,
+    /// else the link as written.
     fn copied(&self, href: &str) -> String {
         if let Some(subject) = super::ids::subject(href) {
             return match subject {
@@ -285,45 +286,26 @@ pub(crate) fn follow(state: &mut State, document: &Document, href: &str, tx: &mu
         return;
     }
     if let (Some(seed_id), Some(relative_target)) = (&document.seed, document.seed_file(href)) {
-        let seed_id = seed_id.clone();
-        let host = crate::machine::Machines::of(&state.facts).app_host();
-        let at = host.clone();
-        return state.ask(
-            |request_id| SeedArtifactTargetMessage {
-                seed_id,
-                relative_target,
-                purpose: "link".into(),
-                host,
-                request_id,
-                ..SeedArtifactTargetMessage::new()
-            },
-            move |state, answer: Answer, tx| {
-                let opened = answer
-                    .outcome()
-                    .and_then(|reply| {
-                        reply
-                            .parse::<SeedArtifactTargetResultMessage>()
-                            .filter(|r| r.success)
-                            .and_then(|r| r.result?.path)
-                            .ok_or_else(|| "the daemon named no file".to_owned())
-                    })
-                    .and_then(|path| {
-                        let machines = crate::machine::Machines::of(&state.facts);
-                        match machines.refuse_open(&path, at.as_deref()) {
-                            None => tx
-                                .open_uri(&attn_term::links::file_url(&path))
-                                .map_err(|why| format!("{path}: {why}")),
-                            Some(_) if is_markdown(&path) => {
-                                open_markdown(state, path, None, None, tx);
-                                Ok(())
-                            }
-                            Some(refusal) => Err(refusal),
-                        }
-                    });
-                if let Err(why) = opened {
-                    state
-                        .window
-                        .notify(format!("Could not open the seed's file: {why}"), tx);
+        let at = crate::machine::Machines::of(&state.facts).app_host();
+        let request = SeedFile {
+            seed_id: seed_id.clone(),
+            relative_target,
+            purpose: "link",
+            verb: "open",
+        };
+        return request.ask(
+            state,
+            move |state, path, tx| {
+                let machines = crate::machine::Machines::of(&state.facts);
+                match machines.refuse_open(&path, at.as_deref()) {
+                    None => tx
+                        .open_uri(&attn_term::links::file_url(&path))
+                        .map_err(|why| format!("{path}: {why}")),
+                    Some(_) if is_markdown(&path) => {
+                        open_markdown(state, path, None, None, tx);
+                        Ok(())
+                    }
+                    Some(refusal) => Err(refusal),
                 }
             },
             tx,
@@ -398,7 +380,6 @@ pub(crate) fn menu(document: &Document, href: &str, at: PointerPress, follow: Fo
         popup = popup.item(PopupItem::new("open-default", "Open in default browser"));
     }
     let popup = popup.item(PopupItem::new("copy", "Copy link"));
-    let copied = document.copied(href);
     let (document, href) = (document.clone(), href.to_owned());
     tx.popup_menu(
         popup,
@@ -412,10 +393,88 @@ pub(crate) fn menu(document: &Document, href: &str, at: PointerPress, follow: Fo
                         .notify(format!("Could not open {url}: {why}"), tx);
                 }
             }
-            (Some("copy"), _) => tx.copy(copied.clone()),
+            (Some("copy"), _) => copy(state, &document, &href, tx),
             _ => {}
         },
     );
+}
+
+/// Copies where the link `href` in `document` goes: for a file of the document's seed, its path
+/// on this app's machine, as opening it finds it.
+fn copy(state: &mut State, document: &Document, href: &str, tx: &mut Tx) {
+    let (Some(seed_id), Some(relative_target)) = (&document.seed, document.seed_file(href)) else {
+        return tx.copy(document.copied(href));
+    };
+    let request = SeedFile {
+        seed_id: seed_id.clone(),
+        relative_target,
+        purpose: "artifact",
+        verb: "copy",
+    };
+    request.ask(
+        state,
+        |_, path, tx| {
+            tx.copy(path);
+            Ok(())
+        },
+        tx,
+    );
+}
+
+/// A file of a seed, asked for by the path it has on this app's machine, for `purpose` as the
+/// daemon's seed artifact target names it, to `verb` it.
+struct SeedFile {
+    seed_id: String,
+    relative_target: String,
+    purpose: &'static str,
+    verb: &'static str,
+}
+
+impl SeedFile {
+    /// Asks the daemon for the file's path and hands it to `then`, telling the user why when
+    /// either fails.
+    fn ask(
+        self,
+        state: &mut State,
+        then: impl FnOnce(&mut State, String, &mut Tx) -> Result<(), String> + 'static,
+        tx: &mut Tx,
+    ) {
+        let SeedFile {
+            seed_id,
+            relative_target,
+            purpose,
+            verb,
+        } = self;
+        let host = crate::machine::Machines::of(&state.facts).app_host();
+        state.ask(
+            |request_id| SeedArtifactTargetMessage {
+                seed_id,
+                relative_target,
+                purpose: purpose.into(),
+                host,
+                request_id,
+                ..SeedArtifactTargetMessage::new()
+            },
+            move |state, answer: Answer, tx| {
+                let done = answer
+                    .outcome()
+                    .and_then(|reply| {
+                        reply
+                            .parse::<SeedArtifactTargetResultMessage>()
+                            .filter(|r| r.success)
+                            .and_then(|r| r.result?.path)
+                            .ok_or_else(|| "the daemon named no file".to_owned())
+                    })
+                    .and_then(|path| then(state, path, tx));
+                if let Err(why) = done {
+                    state
+                        .window
+                        .notify(format!("Could not {verb} the seed's file: {why}"), tx);
+                }
+            },
+            tx,
+        );
+    }
 }
 
 /// Opens the markdown file at `path` on the machine `host` names: in the panel beside the
