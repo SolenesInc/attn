@@ -1,0 +1,293 @@
+import { Keyboard, KeyboardAvoidingView, Pressable } from '@effect/ui-native/kit'
+import * as Command from '@effect/ui/Command'
+import * as Mount from '@effect/ui/Mount'
+import * as Native from '@effect/ui-native/Native'
+import { homeTerminalApi } from 'attn-phone-core/link'
+import type { Home } from 'attn-phone-core/queue'
+import { terminalKeys, type TerminalKey } from 'attn-phone-core/terminal/keys'
+import { Effect, Schema } from 'effect'
+import { AppMessage, isOwnerMessage, type OwnerModel } from './model'
+import { Owner, composerKey, emptyComposer, hideKeyboard, notConnected } from './Owner'
+import { paletteOf } from './Page'
+import { launchFailed, launchText, stateLabel } from './QueueScreen'
+import { SwipeBack } from './SwipeBack'
+import { TerminalIsland, TerminalWebView, pressKey, type IslandEvent } from './terminal/Island'
+import { Line, Main, QuietButton, Title, where, type H, type Palette } from './ui'
+
+export class SendKey extends Command.Service<SendKey>()('attn/SendKey', {
+  args: { key: Schema.Literals(terminalKeys) },
+}) {
+  static readonly layer = this.toLayer(
+    Effect.succeed(({ key }: { readonly key: TerminalKey }) => Effect.sync(() => pressKey(key))),
+  )
+}
+
+const SessionLocal = Schema.Struct({ terminalStatus: Schema.String, keyboardHeight: Schema.Finite })
+type SessionLocal = typeof SessionLocal.Type
+
+const openHome = (owner: OwnerModel) =>
+  owner.homes.find((home) => home.pairing.id === owner.openSession?.pairingId)
+
+const unlistedSessionText = (owner: OwnerModel, home: Home | undefined): string => {
+  if (!home) return owner.loaded ? 'This session is gone.' : 'Connecting…'
+  if (home.listed) return 'This session is gone.'
+  return home.status === 'connecting' || home.status === 'online'
+    ? `Connecting to ${home.pairing.homeName}…`
+    : home.reason
+}
+
+const keyLabels: Record<TerminalKey, string> = {
+  Esc: 'Esc',
+  Up: '↑',
+  Down: '↓',
+  Enter: '⏎',
+  '1': '1',
+  '2': '2',
+  '3': '3',
+  Tab: 'Tab',
+  CtrlC: '^C',
+  ShiftTab: '⇧Tab',
+}
+
+const islandMessage =
+  (homeName: string) =>
+  (event: IslandEvent): AppMessage => {
+    switch (event._tag) {
+      case 'Status':
+        return AppMessage.ChangedTerminalStatus({ text: event.text })
+      case 'Tapped':
+        return AppMessage.TappedTerminal()
+      case 'NotSent':
+        return AppMessage.ChangedTerminalStatus({ text: notConnected(homeName) })
+    }
+  }
+
+const barLooks = {
+  key: { box: { flex: 1, minWidth: 0 }, text: { fontFamily: 'monospace' } },
+  hide: { box: { flexGrow: 0, flexShrink: 0, paddingHorizontal: 10 }, text: { fontWeight: '600' } },
+} as const
+
+const BarButton = (
+  h: H,
+  palette: Palette,
+  look: keyof typeof barLooks,
+  label: string,
+  onPress: AppMessage,
+  disabled: boolean,
+) =>
+  Pressable(h, { onPress, props: { disabled, pressedStyle: { backgroundColor: palette.line } } })
+    .key(label)
+    .prop('accessibilityRole', 'button')
+    .prop('accessibilityLabel', label)
+    .prop('accessibilityState', { disabled })
+    .style({
+      ...barLooks[look].box,
+      paddingVertical: 10,
+      alignItems: 'center',
+      borderRadius: 8,
+      backgroundColor: palette.surface,
+      opacity: disabled ? 0.4 : 1,
+    })
+    .children(
+      h.text
+        .prop('numberOfLines', 1)
+        .prop('adjustsFontSizeToFit', true)
+        .style({ ...barLooks[look].text, fontSize: 14, color: palette.text })
+        .children(label),
+    )
+
+const SessionPlaceholder = (h: H, palette: Palette, text: string) =>
+  h.view
+    .style({ flex: 1, justifyContent: 'center', padding: 24 })
+    .children(h.text.style({ fontSize: 15, color: palette.muted, textAlign: 'center' }).children(text))
+
+const SessionBody = (h: H, owner: OwnerModel, local: SessionLocal, palette: Palette) => {
+  const open = owner.openSession
+  const home = openHome(owner)
+  const session = home?.sessions.find((candidate) => candidate.id === open?.sessionId)
+  const back = QuietButton(h, palette, '‹ Queue', AppMessage.PressedBack())
+  const live = home?.status === 'online' && session?.offline === false
+  const connecting = home?.status === 'connecting' && session?.offline === false
+  const header = (title: ReturnType<typeof Main> | null) =>
+    h.view
+      .style({
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+        paddingHorizontal: 12,
+        paddingVertical: 8,
+        borderBottomWidth: 1,
+        borderBottomColor: palette.line,
+      })
+      .children(back, title)
+  if (!open || !home || !session) {
+    return h.view
+      .style({ flex: 1 })
+      .children(header(null), SessionPlaceholder(h, palette, unlistedSessionText(owner, home)))
+  }
+  const composer = owner.composers[composerKey(open)] ?? emptyComposer
+  const tooOld = home.api > 0 && home.api < homeTerminalApi
+  const showsTerminal = !tooOld && session.terminalId !== null
+  const terminal = tooOld
+    ? SessionPlaceholder(
+        h,
+        palette,
+        `attn on ${home.pairing.homeName} is too old to open terminals from a phone. Update it to the latest attn.`,
+      )
+    : session.terminalId === null
+      ? SessionPlaceholder(
+          h,
+          palette,
+          session.launch ? launchText(session.launch) : 'This session has no terminal.',
+        )
+      : TerminalWebView(open.pairingId, session.terminalId)
+          .key(`${open.pairingId}/${session.terminalId}`)
+          .prop('testID', 'terminal')
+          .style({ flex: 1, backgroundColor: '#1e1e1e' })
+          .onMount(
+            TerminalIsland({
+              pairingId: open.pairingId,
+              terminalId: session.terminalId,
+              scrollToBottom: session.scrollToBottom,
+            }).pipe(Mount.map(islandMessage(home.pairing.homeName))),
+          )
+  return KeyboardAvoidingView(h, {
+    view: (avoiding) =>
+      avoiding.root(h.view.style({ flex: 1 })).children(
+        header(
+          Main(h).children(
+            Title(
+              h,
+              palette,
+              palette.text,
+              session.crewMemberName ?? (session.title || session.id),
+              session.chief,
+            ),
+            Line(
+              h,
+              palette.muted,
+              `${live ? (launchFailed(session) ? 'failed' : stateLabel[session.state]) : connecting ? 'connecting…' : 'offline'} · ${where(home.pairing, session.host)}`,
+            ),
+          ),
+        ),
+        terminal,
+        live || connecting
+          ? null
+          : h.text
+              .prop('testID', 'home-offline')
+              .style({ fontSize: 13, color: palette.error, paddingHorizontal: 12, paddingTop: 6 })
+              .children(
+                `${home.reason || `${home.pairing.homeName} is not connected`}. Keys and Send work again when it is back.`,
+              ),
+        local.terminalStatus
+          ? h.text
+              .prop('testID', 'terminal-status')
+              .style({ fontSize: 13, color: palette.muted, paddingHorizontal: 12, paddingTop: 6 })
+              .children(local.terminalStatus)
+          : null,
+        h.view
+          .style({ flexDirection: 'row', gap: 4, paddingHorizontal: 6, paddingTop: 6 })
+          .children(
+            local.keyboardHeight > 0
+              ? BarButton(h, palette, 'hide', 'Hide', AppMessage.PressedHideKeyboard(), false)
+              : null,
+            ...terminalKeys.map((key) =>
+              BarButton(
+                h,
+                palette,
+                'key',
+                keyLabels[key],
+                AppMessage.PressedKey({ key }),
+                !(live && showsTerminal),
+              ),
+            ),
+          ),
+        composer.note
+          ? h.text
+              .prop('accessibilityRole', 'alert')
+              .style({ fontSize: 13, color: palette.error, paddingHorizontal: 12, paddingTop: 6 })
+              .children(composer.note)
+          : null,
+        h.view.style({ flexDirection: 'row', alignItems: 'flex-end', gap: 8, padding: 8 }).children(
+          h.input
+            .value(composer.text)
+            .placeholder('Reply to the agent…')
+            .prop('multiline', true)
+            .prop('accessibilityLabel', 'Reply to the agent')
+            .prop('placeholderTextColor', palette.muted)
+            .style({
+              flex: 1,
+              maxHeight: 120,
+              borderWidth: 1,
+              borderColor: palette.line,
+              borderRadius: 12,
+              paddingHorizontal: 12,
+              paddingVertical: 8,
+              fontSize: 15,
+              color: palette.text,
+              backgroundColor: palette.surface,
+            })
+            .on('input', ({ value }) => AppMessage.ChangedComposer({ value })),
+          Pressable(h, {
+            onPress: AppMessage.SubmittedComposer(),
+            props: { disabled: composer.sending || !(live && showsTerminal), pressedStyle: { opacity: 0.7 } },
+          })
+            .prop('accessibilityRole', 'button')
+            .prop('accessibilityLabel', composer.sending ? 'Sending…' : 'Send')
+            .prop('accessibilityState', { disabled: composer.sending || !(live && showsTerminal) })
+            .style({
+              backgroundColor: palette.accent,
+              opacity: composer.sending || !(live && showsTerminal) ? 0.5 : 1,
+              borderRadius: 12,
+              paddingVertical: 10,
+              paddingHorizontal: 16,
+            })
+            .children(
+              h.text
+                .style({ color: 'white', fontSize: 15, fontWeight: '600' })
+                .children(composer.sending ? 'Sending…' : 'Send'),
+            ),
+        ),
+      ),
+  })
+}
+
+export const Session = Native.component({
+  name: 'Session',
+  model: SessionLocal,
+  message: AppMessage,
+  reads: { owner: Owner },
+}).make({
+  init: () => ({ terminalStatus: '', keyboardHeight: 0 }),
+  update: ($, message) => {
+    switch (message._tag) {
+      case 'PressedKey':
+        return $.run(SendKey.make({ key: message.key }))
+      case 'PressedHideKeyboard':
+        return $.run(hideKeyboard)
+      case 'TappedTerminal':
+        return $.model.keyboardHeight > 0 ? $.run(hideKeyboard) : $.model
+      case 'ChangedKeyboard':
+        return $.evolve({ keyboardHeight: message.height })
+      case 'ChangedTerminalStatus':
+        return $.evolve({ terminalStatus: message.text })
+      default:
+        return isOwnerMessage(message) ? $.send(Owner, message) : $.model
+    }
+  },
+  subscriptions: () => [
+    Keyboard.onChange((keyboard) => AppMessage.ChangedKeyboard({ height: keyboard?.height ?? 0 })),
+  ],
+  view: (h, model) => {
+    const owner = h.reads.owner
+    const palette = paletteOf(owner)
+    return SwipeBack(
+      h,
+      owner.swipeBackWidth,
+      'page',
+      h.view
+        .style({ flex: 1, backgroundColor: palette.page })
+        .children(SessionBody(h, owner, model, palette)),
+    )
+  },
+})

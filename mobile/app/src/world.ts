@@ -1,0 +1,619 @@
+import * as Native from '@effect/ui-native/Native'
+import { TestDevice } from '@effect/ui-native/testing'
+import * as Component from '@effect/ui/Component'
+import * as Renderer from '@effect/ui/Renderer'
+import { Locator, Play, TestHost } from '@effect/ui/testing'
+import type { PhoneAsk } from 'attn-phone-core/asks/ask'
+import type { GardenSeed, SeedDetail } from 'attn-phone-core/garden/seed'
+import type { SeedWait } from 'attn-phone-core/garden/wait'
+import type {
+  CheckElement,
+  ConditionElement,
+  HomeGatewayAsk,
+  HomeGatewayAskQuestionKind as QuestionKind,
+  HomeGatewayCrewMemberBetweenSessions,
+  HomeGatewaySeed,
+  HomeGatewaySeedDetail,
+  HomeGatewaySeedDetailEvent,
+  HomeGatewaySeedStatus,
+  HomeGatewaySeedWait,
+  HomeGatewaySession,
+  HomeGatewaySessionState,
+  HomeGatewayWaitWakes,
+} from 'attn-phone-core/homeGateway/generated'
+import type { LinkEvent, OpenTerminal, Reply, TerminalRequest, TerminalSink } from 'attn-phone-core/link'
+import type { Pairing } from 'attn-phone-core/pairing'
+import type { CrewMemberBetweenSessions, QueueSession } from 'attn-phone-core/queue'
+import { Effect, Layer, Queue, Stream } from 'effect'
+import { TestClock } from 'effect/testing'
+import { AppNoDeps, appLayers } from './App'
+import { islandName } from './terminal/Island'
+import { deliverWebViewMessage } from './webViewMessages'
+import { ImageRefusedError, Phone, PhoneError, type HomeCommand, type PushEvent } from './Phone'
+import type { PushHome, PushTap, PushToken } from './push'
+
+export const personal: Pairing = {
+  id: 'mac/p-personal',
+  cloud: 'https://cloud.attn.codes',
+  homeId: 'mac',
+  homeNoisePub: 'key',
+  homeName: 'Mac',
+  profileId: 'p-personal',
+  profileName: 'personal',
+  pairedAt: Date.parse('2026-11-01T09:00:00Z'),
+}
+export const work: Pairing = { ...personal, id: 'mac/p-work', profileId: 'p-work', profileName: 'work' }
+export const linux: Pairing = {
+  ...personal,
+  id: 'box/p-default',
+  homeId: 'box',
+  homeName: 'Box',
+  profileId: 'p-default',
+  profileName: 'default',
+}
+
+export const now = Date.parse('2026-11-02T12:00:00Z')
+export const minutesAgo = (minutes: number) => now - minutes * 60_000
+
+export const session = (
+  id: string,
+  title: string,
+  state: QueueSession['state'],
+  waitingSince: number | null = null,
+): QueueSession => ({
+  id,
+  title,
+  agent: 'mock-agent',
+  state,
+  waitingSince,
+  host: null,
+  offline: false,
+  terminalId: null,
+  crewMember: null,
+  crewMemberName: null,
+  chief: false,
+  launch: null,
+  scrollToBottom: null,
+})
+
+export const testId = (id: string): Locator.Locator => ({
+  description: `testID ${JSON.stringify(id)}`,
+  all: (root) => Locator.elements(root).filter((node) => node.props?.['testID'] === id),
+})
+
+const matches = (shown: string, label: string | RegExp) =>
+  typeof label === 'string' ? shown === label : label.test(shown)
+
+export const role = (name: string, label?: string | RegExp): Locator.Locator => ({
+  description: `role ${name}${label === undefined ? '' : ` ${String(label)}`}`,
+  all: (root) =>
+    Locator.elements(root).filter((node) => {
+      if (node.props?.['accessibilityRole'] !== name) return false
+      if (label === undefined) return true
+      const named = node.props['accessibilityLabel']
+      return typeof named === 'string' ? matches(named, label) : matches(Locator.textOf(node), label)
+    }),
+})
+
+export const nth = (locator: Locator.Locator, index: number): Locator.Locator => ({
+  description: `${locator.description} #${index}`,
+  all: (root) => {
+    const found = locator.all(root)
+    const node = found.at(index)
+    return node === undefined ? [] : [node]
+  },
+})
+
+export const textbox = (label: string): Locator.Locator => ({
+  description: `textbox ${JSON.stringify(label)}`,
+  all: (root) =>
+    Locator.elements(root).filter(
+      (node) => node.tag === 'input' && node.props?.['accessibilityLabel'] === label,
+    ),
+})
+
+const date = (at: number) => new Date(at)
+
+const gatewayWait = (wait: SeedWait): HomeGatewaySeedWait => ({
+  note: wait.note,
+  deadline: date(wait.deadline),
+  conditions: wait.conditions.map((condition) => ({ ...condition }) as ConditionElement),
+  wakes: wait.wakes as HomeGatewayWaitWakes,
+  ...(wait.tenderSession === null ? {} : { tender_session: wait.tenderSession }),
+  ...(wait.resumeBlocked === null ? {} : { resume_blocked: wait.resumeBlocked }),
+  ...(wait.atRisk === null
+    ? {}
+    : { check: { state: 'at_risk', reason: wait.atRisk } as NonNullable<HomeGatewaySeedWait['check']> }),
+  ...(wait.ended === null
+    ? {}
+    : {
+        ended: {
+          at: date(wait.ended.at),
+          cause: wait.ended.cause,
+          ...(wait.ended.detail === null ? {} : { detail: wait.ended.detail }),
+          ...(wait.ended.woke === null ? {} : { woke: wait.ended.woke }),
+        } as NonNullable<HomeGatewaySeedWait['ended']>,
+      }),
+})
+
+const gatewaySeed = (seed: GardenSeed): HomeGatewaySeed => ({
+  id: seed.id,
+  slug: seed.slug,
+  title: seed.title,
+  status: seed.status as HomeGatewaySeedStatus,
+  claimed: seed.claimed,
+  ready: seed.ready,
+  waits_for: [...seed.waitsFor],
+  state_changed_at: date(seed.stateChangedAt),
+  ...(seed.tender === null ? {} : { tender: seed.tender }),
+  ...(seed.plotId === null ? {} : { plot_id: seed.plotId }),
+  ...(seed.progress === null ? {} : { progress: { ...seed.progress } }),
+  ...(seed.checks === null ? {} : { checks: { ...seed.checks } }),
+  ...(seed.reason === null ? {} : { reason: seed.reason }),
+  ...(seed.wait === null ? {} : { wait: gatewayWait(seed.wait) }),
+})
+
+const gatewayDetail = (detail: SeedDetail, requestId: string): HomeGatewaySeedDetail => ({
+  event: 'seed_detail' as HomeGatewaySeedDetailEvent,
+  request_id: requestId,
+  seed: gatewaySeed(detail.seed),
+  body: detail.body,
+  ...(detail.bodyTooLarge === null
+    ? {}
+    : { body_too_large_bytes: detail.bodyTooLarge.bytes, max_frame_bytes: detail.bodyTooLarge.limit }),
+  checks: detail.checks.map((check) => ({
+    id: check.id,
+    text: check.text,
+    state: check.state as CheckElement['state'],
+    ...(check.from === null ? {} : { from: check.from }),
+  })),
+  children: detail.children.map(gatewaySeed),
+  log: detail.log.map((entry) => ({
+    id: entry.id,
+    kind: entry.kind,
+    body: entry.body,
+    author: entry.author,
+    created_at: date(entry.createdAt),
+  })),
+  log_total: detail.logTotal,
+})
+
+const gatewaySession = (session: QueueSession): HomeGatewaySession => ({
+  id: session.id,
+  title: session.title,
+  agent: session.agent,
+  state: session.state as HomeGatewaySessionState,
+  offline: session.offline,
+  ...(session.waitingSince === null ? {} : { waiting_since: date(session.waitingSince) }),
+  ...(session.host === null ? {} : { host: session.host }),
+  ...(session.terminalId === null ? {} : { terminal_id: session.terminalId }),
+  ...(session.crewMember === null ? {} : { crew_member: session.crewMember }),
+  ...(session.crewMemberName === null ? {} : { crew_member_name: session.crewMemberName }),
+  ...(session.chief ? { chief: true } : {}),
+  ...(session.launch === null
+    ? {}
+    : {
+        launch: {
+          step: session.launch.step,
+          ...(session.launch.error === null ? {} : { error: session.launch.error }),
+        },
+      }),
+  ...(session.scrollToBottom === null ? {} : { scroll_to_bottom: session.scrollToBottom }),
+})
+
+const gatewayMember = (member: CrewMemberBetweenSessions): HomeGatewayCrewMemberBetweenSessions => ({
+  crew_member: member.crewMember,
+  crew_member_name: member.name,
+  ...(member.chief ? { chief: true } : {}),
+})
+
+const gatewayAsk = (ask: PhoneAsk): HomeGatewayAsk => ({
+  id: ask.id,
+  session_id: ask.sessionId,
+  subject: ask.subject,
+  created_at: date(ask.createdAt),
+  parts: ask.parts.map((part) => ({
+    ...(part.markdown === null ? {} : { markdown: part.markdown }),
+    ...(part.amendedAt === null ? {} : { amended_at: date(part.amendedAt) }),
+    ...(part.question === null
+      ? {}
+      : {
+          question: {
+            key: part.question.key,
+            kind: part.question.kind as QuestionKind,
+            prompt: part.question.prompt,
+            ...(part.question.context === null ? {} : { context: part.question.context }),
+            choices: part.question.choices.map((choice) => ({
+              label: choice.label,
+              ...(choice.description === null ? {} : { description: choice.description }),
+            })),
+            ...(part.question.recommended === null ? {} : { recommended: part.question.recommended }),
+            ...(part.question.default === null
+              ? {}
+              : {
+                  default: {
+                    choice: part.question.default.choice,
+                    due_at: date(part.question.default.dueAt),
+                  },
+                }),
+          },
+        }),
+  })),
+  ...(ask.seedSlug === null ? {} : { seed_slug: ask.seedSlug }),
+  ...(ask.seedTitle === null ? {} : { seed_title: ask.seedTitle }),
+  ...(ask.crewMember === null ? {} : { crew_member: ask.crewMember }),
+  ...(ask.chief ? { chief: true } : {}),
+  ...(ask.stranded ? { stranded: true } : {}),
+  ...(ask.re === null
+    ? {}
+    : {
+        re: {
+          ask_id: ask.re.askId,
+          ...(ask.re.subject === null ? {} : { subject: ask.re.subject }),
+          ...(ask.re.answer === null ? {} : { answer: ask.re.answer }),
+          ...(ask.re.answeredAt === null ? {} : { answered_at: date(ask.re.answeredAt) }),
+        },
+      }),
+  ...(ask.reply === null
+    ? {}
+    : {
+        reply: {
+          answers: ask.reply.answers.map((answer) => ({
+            key: answer.key,
+            picked: [...answer.picked],
+            other: answer.other,
+            text: answer.text,
+            condition: answer.condition,
+            attachment_names: [...answer.files],
+          })),
+          note: ask.reply.note,
+          attachment_names: [...ask.reply.files],
+          answered_at: date(ask.reply.answeredAt),
+        },
+      }),
+  ...(ask.tooLarge === null
+    ? {}
+    : { too_large_bytes: ask.tooLarge.bytes, max_frame_bytes: ask.tooLarge.limit }),
+  files: ask.files.map((file) => ({ ...file })),
+  commands: ask.commands.map((command) => ({ ...command })),
+  ...(ask.runsAt === null ? {} : { runs_at: { ...ask.runsAt } }),
+})
+
+type Pending<A> = {
+  readonly succeed: (value: A) => void
+  readonly fail: (error: PhoneError | ImageRefusedError) => void
+}
+
+export type Call =
+  | ({ readonly kind: 'request'; readonly pairingId: string; readonly command: HomeCommand } & Pending<Reply>)
+  | ({ readonly kind: 'loadPairings' } & Pending<ReadonlyArray<Pairing>>)
+  | ({ readonly kind: 'scan' } & Pending<string | null>)
+  | ({ readonly kind: 'pair'; readonly code: string } & Pending<Pairing>)
+  | ({ readonly kind: 'registerPush'; readonly home: PushHome; readonly token: PushToken } & Pending<void>)
+  | ({
+      readonly kind: 'fetchImage'
+      readonly pairingId: string
+      readonly askId: string
+      readonly src: string
+    } & Pending<string>)
+  | ({ readonly kind: 'copy'; readonly text: string } & Pending<void>)
+
+export type Terminal = {
+  readonly pairingId: string
+  readonly terminalId: string
+  readonly request: TerminalRequest
+  readonly sink: TerminalSink
+  readonly input: Array<string>
+  closed: boolean
+}
+
+type Options = {
+  readonly pairings?: ReadonlyArray<Pairing>
+  readonly unreadablePairings?: string
+  readonly pairingsLoad?: 'answered' | 'pending'
+  readonly platform?: 'android' | 'ios'
+}
+
+const sendingFailure = (message: string) => new PhoneError({ message })
+
+const makeWorld = (options: Options) =>
+  Effect.gen(function* () {
+    let stored: ReadonlyArray<Pairing> = options.pairings ?? []
+    const saves: Array<ReadonlyArray<Pairing>> = []
+    let saveFailure: string | null = null
+    const calls: Array<Call> = []
+    const sent: Array<{ readonly pairingId: string; readonly command: HomeCommand }> = []
+    const terminals: Array<Terminal> = []
+    const posted: Array<{ readonly node: unknown; readonly message: unknown }> = []
+    const links = new Map<string, Queue.Queue<LinkEvent>>()
+    const linkLog: Array<string> = []
+    const linkOf = (pairingId: string) =>
+      Effect.suspend(() => {
+        const known = links.get(pairingId)
+        if (known) return Effect.succeed(known)
+        return Effect.tap(Queue.unbounded<LinkEvent>(), (created) =>
+          Effect.sync(() => links.set(pairingId, created)),
+        )
+      })
+    const pushEvents = yield* Queue.unbounded<PushEvent>()
+    const taps = yield* Queue.unbounded<PushTap>()
+
+    const pending = <A, E extends PhoneError | ImageRefusedError = PhoneError>(
+      call: (answer: Pending<A>) => Call,
+    ): Effect.Effect<A, E> =>
+      Effect.callback<A, E>((resume) => {
+        calls.push(
+          call({
+            succeed: (value) => resume(Effect.succeed(value)),
+            fail: (error) => resume(Effect.fail(error as E)),
+          }),
+        )
+      })
+
+    const phone = Phone.of({
+      loadPairings:
+        options.unreadablePairings !== undefined
+          ? Effect.fail(new PhoneError({ message: options.unreadablePairings }))
+          : options.pairingsLoad === 'pending'
+            ? pending((answer) => ({ kind: 'loadPairings', ...answer }))
+            : Effect.sync(() => stored),
+      savePairings: (pairings) =>
+        Effect.suspend(() => {
+          saves.push(pairings)
+          if (saveFailure !== null) return Effect.fail(new PhoneError({ message: saveFailure }))
+          stored = pairings
+          return Effect.void
+        }),
+      scan: pending((answer) => ({ kind: 'scan', ...answer })),
+      pair: (code) => pending((answer) => ({ kind: 'pair', code, ...answer })),
+      link: (target) =>
+        Stream.unwrap(
+          Effect.map(linkOf(target.id), (link) => {
+            linkLog.push(`open ${target.id}`)
+            return Stream.fromQueue(link).pipe(
+              Stream.ensuring(Effect.sync(() => linkLog.push(`close ${target.id}`))),
+            )
+          }),
+        ),
+      request: (pairingId, command) =>
+        Effect.suspend(() => {
+          sent.push({ pairingId, command })
+          return pending((answer) => ({ kind: 'request', pairingId, command, ...answer }))
+        }),
+      pushTokens: Stream.fromQueue(pushEvents),
+      notificationTaps: Stream.fromQueue(taps),
+      registerPush: (home, token) => pending((answer) => ({ kind: 'registerPush', home, token, ...answer })),
+      fetchImage: (pairingId, askId, src) =>
+        pending<string, PhoneError | ImageRefusedError>((answer) => ({
+          kind: 'fetchImage',
+          pairingId,
+          askId,
+          src,
+          ...answer,
+        })),
+      copy: (text) => pending((answer) => ({ kind: 'copy', text, ...answer })),
+      attachTerminal: (pairingId, terminalId, request, sink): OpenTerminal => {
+        const terminal: Terminal = { pairingId, terminalId, request, sink, input: [], closed: false }
+        terminals.push(terminal)
+        return {
+          input: (data) => {
+            terminal.input.push(data)
+            return true
+          },
+          grant: () => {},
+          resize: () => {},
+          close: () => {
+            terminal.closed = true
+          },
+        }
+      },
+    })
+
+    const host = Layer.succeed(Native.Host, {
+      focus: () => {},
+      blur: () => {},
+      scrollTo: () => {},
+      scrollToEnd: () => {},
+      measure: () => undefined,
+      command: (node, name, args) => {
+        if (name === 'postMessage') posted.push({ node, message: JSON.parse(String(args?.[0])) })
+      },
+      accessibilityEvent: () => {},
+    })
+
+    yield* TestClock.setTime(now)
+    const device = yield* TestDevice.TestDevice
+    const app = AppNoDeps.pipe(
+      Component.provide(Layer.merge(appLayers, host).pipe(Layer.provideMerge(Layer.succeed(Phone, phone)))),
+    )
+    const play = yield* Play.make(app, {})
+
+    const settle = TestHost.settle
+    const linkEvent = (pairingId: string, event: LinkEvent) =>
+      linkOf(pairingId).pipe(
+        Effect.tap((link) => Queue.offer(link, event)),
+        Effect.andThen(settle),
+      )
+
+    const take = <K extends Call['kind']>(
+      kind: K,
+      matching: (call: Extract<Call, { kind: K }>) => boolean = () => true,
+    ): Extract<Call, { kind: K }> => {
+      const index = calls.findIndex(
+        (call) => call.kind === kind && matching(call as Extract<Call, { kind: K }>),
+      )
+      if (index < 0)
+        throw new Error(`no pending ${kind}; pending: ${JSON.stringify(calls.map(describeCall))}`)
+      return calls.splice(index, 1)[0] as Extract<Call, { kind: K }>
+    }
+
+    const answer = <A>(call: Pending<A>, value: A) =>
+      Effect.andThen(
+        Effect.sync(() => call.succeed(value)),
+        settle,
+      )
+    const refuse = (call: Pending<never> | Pending<any>, message: string) =>
+      Effect.andThen(
+        Effect.sync(() => call.fail(sendingFailure(message))),
+        settle,
+      )
+
+    let requestCount = 0
+    const reply = (event: Record<string, unknown>) =>
+      ({ ...event, request_id: `r-${++requestCount}` }) as Reply
+
+    const home = (pairing: Pairing) => ({
+      welcome: (api = 9, names: { homeName?: string; profileName?: string } = {}) =>
+        linkEvent(pairing.id, {
+          _tag: 'Welcomed',
+          api,
+          homeName: names.homeName ?? pairing.homeName,
+          profileName: names.profileName ?? pairing.profileName,
+        }),
+      sessions: (
+        sessions: ReadonlyArray<QueueSession>,
+        crewBetweenSessions: ReadonlyArray<CrewMemberBetweenSessions> = [],
+      ) =>
+        linkEvent(pairing.id, {
+          _tag: 'Sessions',
+          sessions: sessions.map(gatewaySession),
+          crewBetweenSessions: crewBetweenSessions.map(gatewayMember),
+        }),
+      asks: (asks: ReadonlyArray<PhoneAsk>) =>
+        linkEvent(pairing.id, { _tag: 'Asks', asks: asks.map(gatewayAsk) }),
+      garden: (seeds: ReadonlyArray<GardenSeed>) =>
+        linkEvent(pairing.id, { _tag: 'Garden', seeds: seeds.map(gatewaySeed) }),
+      seedChanged: (seedId: string) => linkEvent(pairing.id, { _tag: 'SeedChanged', seedId }),
+      offline: () => linkEvent(pairing.id, { _tag: 'HomeOffline' }),
+      lost: (reason: string) => linkEvent(pairing.id, { _tag: 'Lost', reason }),
+      closed: (reason: string, revoked = false) => linkEvent(pairing.id, { _tag: 'Closed', reason, revoked }),
+      request: (cmd: string, matching: (command: HomeCommand) => boolean = () => true) =>
+        take(
+          'request',
+          (call) => call.pairingId === pairing.id && call.command.cmd === cmd && matching(call.command),
+        ),
+    })
+
+    const texts = (locator: Locator.Locator) =>
+      Effect.andThen(
+        settle,
+        Effect.sync(() => play.root.all(locator).map((node) => Locator.textOf(node as never))),
+      )
+
+    return {
+      play,
+      device,
+      settle,
+      home,
+      online: (...pairings: ReadonlyArray<Pairing>) =>
+        Effect.forEach(pairings, (pairing) =>
+          home(pairing)
+            .sessions([])
+            .pipe(Effect.andThen(home(pairing).garden([]))),
+        ),
+      press: (locator: Locator.Locator) => play.fire(locator, 'press', {}),
+      type: (locator: Locator.Locator, value: string) => play.fire(locator, 'input', { value }),
+      fire: (locator: Locator.Locator, event: string, payload: unknown) => play.fire(locator, event, payload),
+      expect: (locator: Locator.Locator) => play.expect(locator),
+      expectIgnored: () => play.expectIgnored(),
+      texts,
+      all: (locator: Locator.Locator) =>
+        Effect.andThen(
+          settle,
+          Effect.sync(() => play.root.all(locator)),
+        ),
+      links: () => linkLog,
+      prop: (locator: Locator.Locator, name: string) =>
+        Effect.andThen(
+          settle,
+          Effect.sync(() => {
+            const found = play.root.all(locator)
+            if (found.length !== 1)
+              throw new Error(`expected one ${locator.description}, found ${found.length}`)
+            return found[0]!.props?.[name]
+          }),
+        ),
+      screenHeader: () =>
+        Effect.andThen(
+          settle,
+          Effect.sync(() => play.root.all(role('header')).map((node) => Locator.textOf(node as never))[0]),
+        ),
+      take,
+      answer,
+      refuse,
+      reply,
+      replyTo: (call: Extract<Call, { kind: 'request' }>, event: Record<string, unknown>) =>
+        answer(call, reply(event)),
+      seedDetail: (call: Extract<Call, { kind: 'request' }>, detail: SeedDetail) =>
+        answer(call, gatewayDetail(detail, `r-${++requestCount}`) as Reply),
+      refuseImage: (call: Extract<Call, { kind: 'fetchImage' }>, message: string) =>
+        Effect.andThen(
+          Effect.sync(() => call.fail(new ImageRefusedError({ message }))),
+          settle,
+        ),
+      pending: () => calls.map(describeCall),
+      sent: (cmd?: string) => sent.filter((entry) => cmd === undefined || entry.command.cmd === cmd),
+      saves: () => saves,
+      failSaves: (message: string | null) => {
+        saveFailure = message
+      },
+      pushToken: (token: PushToken) =>
+        Effect.andThen(
+          Effect.sync(() => Queue.offerUnsafe(pushEvents, { _tag: 'Token', token })),
+          settle,
+        ),
+      refusePush: (message: string) =>
+        Effect.andThen(
+          Effect.sync(() => Queue.offerUnsafe(pushEvents, { _tag: 'Refused', message })),
+          settle,
+        ),
+      tap: (tap: PushTap) =>
+        Effect.andThen(
+          Effect.sync(() => Queue.offerUnsafe(taps, tap)),
+          settle,
+        ),
+      terminals: () => terminals,
+      page: (pairing: Pairing, terminalId: string, message: object) =>
+        Effect.andThen(
+          Effect.sync(() =>
+            deliverWebViewMessage(islandName(pairing.id, terminalId), JSON.stringify(message)),
+          ),
+          settle,
+        ),
+      posted: () => posted.map((entry) => entry.message),
+    }
+  })
+
+const describeCall = (call: Call) => {
+  switch (call.kind) {
+    case 'request':
+      return { kind: call.kind, pairingId: call.pairingId, command: call.command }
+    case 'loadPairings':
+    case 'scan':
+      return { kind: call.kind }
+    case 'pair':
+      return { kind: call.kind, code: call.code }
+    case 'registerPush':
+      return { kind: call.kind, home: call.home, token: call.token }
+    case 'fetchImage':
+      return { kind: call.kind, pairingId: call.pairingId, askId: call.askId, src: call.src }
+    case 'copy':
+      return { kind: call.kind, text: call.text }
+  }
+}
+
+export type World = Effect.Success<ReturnType<typeof makeWorld>>
+
+export const phone = <E>(options: Options, body: (w: World) => Effect.Effect<void, E, TestHost.TestHost>) =>
+  Effect.gen(function* () {
+    const w = yield* makeWorld(options)
+    yield* body(w)
+  }).pipe(
+    Effect.scoped,
+    Effect.provide(
+      Layer.merge(
+        TestDevice.layer(options.platform ?? 'android').pipe(Layer.provideMerge(TestHost.layer())),
+        Renderer.layer({ ...TestHost.makeHost(), runsMounts: true }),
+      ),
+    ),
+  )

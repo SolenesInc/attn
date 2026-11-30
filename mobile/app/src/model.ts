@@ -80,7 +80,8 @@ export const MoveDraft = Schema.Struct({
 })
 export type MoveDraft = typeof MoveDraft.Type
 
-const Copied = Schema.Struct({ text: Schema.String, failure: Schema.NullOr(Schema.String) })
+export const Copied = Schema.Struct({ text: Schema.String, failure: Schema.NullOr(Schema.String) })
+export type Copied = typeof Copied.Type
 
 export const SeedMention = Schema.Struct({ text: Schema.String, seed_id: Schema.String })
 
@@ -90,12 +91,10 @@ export type Composer = typeof Composer.Type
 export const OpenSession = Schema.Struct({ pairingId: Schema.String, sessionId: Schema.String })
 export type OpenSession = typeof OpenSession.Type
 
-export const AppModel = Schema.Struct({
+export const OwnerModel = Schema.Struct({
   screen: Schema.Literals(['queue', 'pairings', 'session', 'ask', 'garden', 'seed']),
   openSession: Schema.NullOr(OpenSession),
   composers: Schema.Record(Schema.String, Composer),
-  terminalStatus: Schema.String,
-  keyboardHeight: Schema.Finite,
   swipeBackWidth: Schema.NullOr(Schema.Finite),
   dark: Schema.Boolean,
   loaded: Schema.Boolean,
@@ -111,28 +110,24 @@ export const AppModel = Schema.Struct({
   openAsk: Schema.NullOr(OpenAskId),
   drafts: Schema.Record(Schema.String, Draft),
   answering: Schema.Record(Schema.String, AnswerState),
-  followsOpen: Schema.Boolean,
   mentionVersion: Schema.Finite,
   mentions: Schema.Array(SeedMention),
   mentionError: Schema.String,
   images: Schema.Record(Schema.String, ImageState),
   diagrams: Schema.Record(Schema.String, DiagramState),
-  zoom: Schema.NullOr(Zoom),
-  copied: Schema.NullOr(Copied),
   seedTrail: Schema.Array(OpenSeedId),
   seedPage: SeedPage,
   seedNotes: Schema.Record(Schema.String, NoteDraft),
-  seedMove: Schema.NullOr(MoveDraft),
   waitRequests: Schema.Record(Schema.String, WaitRequest),
   pushToken: Schema.NullOr(PushToken),
   pushNote: Schema.String,
   pushRefusals: Schema.Record(Schema.String, Schema.String),
 })
-export type AppModel = typeof AppModel.Type
+export type OwnerModel = typeof OwnerModel.Type
 
 const Seeded = { pairingId: Schema.String, seedId: Schema.String }
 
-export const AppMessage = UiSchema.TaggedEnum({
+const ownerCases = {
   SucceededLoadPairings: { pairings: Schema.Array(Pairing) },
   FailedLoadPairings: { message: Schema.String },
   SucceededSavePairings: {},
@@ -179,7 +174,6 @@ export const AppMessage = UiSchema.TaggedEnum({
   SucceededStartCrewMember: { key: Schema.String },
   FailedStartCrewMember: { key: Schema.String, message: Schema.String },
   PressedAsk: { pairingId: Schema.String, askId: Schema.String },
-  PressedFollows: {},
   PressedChoice: { key: Schema.String, label: Schema.String },
   UpdatedOther: { key: Schema.String, value: Schema.String },
   UpdatedText: { key: Schema.String, value: Schema.String },
@@ -205,13 +199,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   LoadedImageView: { key: Schema.String, width: Schema.Finite, height: Schema.Finite },
   RenderedDiagram: { code: Schema.String, svg: Schema.String, width: Schema.Finite, height: Schema.Finite },
   FailedDiagram: { code: Schema.String, message: Schema.String },
-  PressedCopy: { text: Schema.String },
-  SucceededCopyText: { text: Schema.String },
-  FailedCopyText: { text: Schema.String, message: Schema.String },
   PressedLink: { url: Schema.String },
-  PressedImage: { url: Schema.String, alt: Schema.String },
-  PressedDiagram: { svg: Schema.String },
-  PressedCloseZoom: {},
   PressedSeed: Seeded,
   SucceededGetSeed: { ...Seeded, detail: SeedDetail },
   FailedGetSeed: { ...Seeded, message: Schema.String },
@@ -220,12 +208,6 @@ export const AppMessage = UiSchema.TaggedEnum({
   PressedAddNote: {},
   SucceededAddNote: { key: Schema.String, text: Schema.String },
   FailedAddNote: { key: Schema.String, message: Schema.String },
-  PressedMove: { verb: Verb },
-  UpdatedMoveText: { value: Schema.String },
-  PressedCancelMove: {},
-  PressedConfirmMove: {},
-  SucceededMoveSeed: { key: Schema.String },
-  FailedMoveSeed: { key: Schema.String, message: Schema.String },
   PressedWakeNow: Seeded,
   PressedCancelWait: Seeded,
   PressedKeepWaiting: Seeded,
@@ -242,10 +224,38 @@ export const AppMessage = UiSchema.TaggedEnum({
   SubmittedComposer: {},
   DeliveredPrompt: { key: Schema.String, text: Schema.String },
   FailedPrompt: { key: Schema.String, message: Schema.String },
+  MovedSeed: Seeded,
+}
+
+const screenCases = {
+  PressedFollows: {},
+  PressedCopy: { text: Schema.String },
+  SucceededCopyText: { text: Schema.String },
+  FailedCopyText: { text: Schema.String, message: Schema.String },
+  PressedImage: { url: Schema.String, alt: Schema.String },
+  PressedDiagram: { svg: Schema.String },
+  PressedCloseZoom: {},
+  PressedMove: { verb: Verb },
+  UpdatedMoveText: { value: Schema.String },
+  PressedCancelMove: {},
+  PressedConfirmMove: {},
+  SucceededMoveSeed: { key: Schema.String },
+  FailedMoveSeed: { key: Schema.String, message: Schema.String },
   PressedKey: { key: Schema.Literals(terminalKeys) },
   PressedHideKeyboard: {},
   TappedTerminal: {},
   ChangedKeyboard: { height: Schema.Finite },
   ChangedTerminalStatus: { text: Schema.String },
-})
+}
+
+export const OwnerMessage = UiSchema.TaggedEnum(ownerCases)
+export type OwnerMessage = typeof OwnerMessage.Type
+
+export const ownerTags = Object.keys(ownerCases) as ReadonlyArray<OwnerMessage['_tag']>
+
+export const AppMessage = UiSchema.TaggedEnum({ ...ownerCases, ...screenCases })
 export type AppMessage = typeof AppMessage.Type
+
+const ownerTagSet: ReadonlySet<string> = new Set(ownerTags)
+
+export const isOwnerMessage = (message: AppMessage): message is OwnerMessage => ownerTagSet.has(message._tag)

@@ -1,5 +1,8 @@
 import { VirtualList } from '@effect/ui-native/kit'
+import * as Native from '@effect/ui-native/Native'
+import * as Command from '@effect/ui/Command'
 import {
+  Verb,
   gardenSections,
   verbSpecs,
   type GardenSeed,
@@ -17,9 +20,23 @@ import {
   type WaitRow,
 } from 'attn-phone-core/garden/wait'
 import type { Pairing } from 'attn-phone-core/pairing'
+import { homeGardenApi } from 'attn-phone-core/link'
 import type { LinkStatus } from 'attn-phone-core/queue'
-import { Markdown, type MarkdownContext } from './Markdown'
-import { AppMessage, type MoveDraft, type NoteDraft, type SeedPage } from './model'
+import { Effect, Schema } from 'effect'
+import { Markdown, plainContext, type MarkdownContext } from './Markdown'
+import {
+  AppMessage,
+  MoveDraft,
+  OwnerMessage,
+  Zoom,
+  isOwnerMessage,
+  type NoteDraft,
+  type OwnerModel,
+  type SeedPage,
+} from './model'
+import { Owner, SeedResult, emptyNote, openSeedKey, openSeedOf, seedKey, seedResultMessage } from './Owner'
+import { Page, PairHint, PushNotes, ZoomView, diagramShown, pageScroll, paletteOf, zoomAfter } from './Page'
+import { Phone } from './Phone'
 import {
   Alert,
   Badge,
@@ -33,6 +50,7 @@ import {
   Section,
   Side,
   Title,
+  waitedFor,
   where,
   type Content,
   type H,
@@ -516,8 +534,8 @@ const WaitControls = (h: H, palette: Palette, row: WaitRow, request: WaitRequest
   )
 }
 
-const Lines = (h: H, color: string, texts: ReadonlyArray<string | null | false>) =>
-  texts.flatMap((text, index) => (text ? [Line(h, color, text).key(String(index))] : []))
+const Lines = (h: H, group: string, color: string, texts: ReadonlyArray<string | null | false>) =>
+  texts.flatMap((text, index) => (text ? [Line(h, color, text).key(`${group}/${index}`)] : []))
 
 export const OpenWaitEntry = (
   h: H,
@@ -533,9 +551,9 @@ export const OpenWaitEntry = (
       Title(h, palette, row.live ? palette.text : palette.offline, seed.title || seed.slug, false),
       Line(h, palette.muted, [waiterName(seed, wait), where(row.pairing)].filter(Boolean).join(' · ')),
       wait.note ? Line(h, palette.text, wait.note) : null,
-      ...Lines(h, palette.muted, wait.conditions.map(conditionText)),
+      ...Lines(h, 'condition', palette.muted, wait.conditions.map(conditionText)),
       Line(h, palette.muted, wakesText(seed, wait)),
-      ...Lines(h, palette.error, [
+      ...Lines(h, 'trouble', palette.error, [
         wait.atRisk && `Wake at risk: ${wait.atRisk}`,
         wait.resumeBlocked && `Resume blocked: ${wait.resumeBlocked}`,
         request?.status === 'refused' && request.message,
@@ -577,3 +595,156 @@ export const EndedWaitEntry = (
     ),
   )
 }
+
+const GardenBody = (h: H, owner: OwnerModel, palette: Palette, scroll: Scroll, notes: Content) => {
+  if (!owner.loaded) return scroll.children(notes)
+  if (owner.homes.length === 0) return scroll.children(notes, PairHint(h, owner, palette))
+  return GardenList(
+    h,
+    palette,
+    owner.homes.map((home) => ({
+      pairing: home.pairing,
+      seeds: home.garden,
+      status: home.status,
+      reason: home.reason,
+      tooOld: home.api > 0 && home.api < homeGardenApi,
+    })),
+    scroll,
+    notes,
+  )
+}
+
+export const Garden = Native.component({
+  name: 'Garden',
+  model: Schema.Null,
+  message: AppMessage,
+  reads: { owner: Owner },
+}).make({
+  init: () => null,
+  update: ($, message) => (isOwnerMessage(message) ? $.send(Owner, message) : $.model),
+  view: (h) => {
+    const owner = h.reads.owner
+    const palette = paletteOf(owner)
+    return Page(
+      h,
+      owner,
+      { title: 'Garden' },
+      GardenBody(h, owner, palette, pageScroll(h), PushNotes(h, owner, palette)),
+    )
+  },
+})
+
+export class MoveSeed extends Command.Service<MoveSeed>()('attn/MoveSeed', {
+  args: {
+    key: Schema.String,
+    pairingId: Schema.String,
+    seedId: Schema.String,
+    verb: Verb,
+    text: Schema.String,
+  },
+  success: AppMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      return ({ key, pairingId, seedId, verb, text }) =>
+        seedResultMessage<AppMessage>(
+          SeedResult(pairingId, { cmd: 'seed_move', seed_id: seedId, verb, text }),
+          () => AppMessage.SucceededMoveSeed({ key }),
+          (message) => AppMessage.FailedMoveSeed({ key, message }),
+        ).pipe(Effect.provideService(Phone, phone))
+    }),
+  )
+}
+
+const backLabel = (owner: OwnerModel): string => {
+  const parent = owner.seedTrail.at(-2)
+  if (!parent) return owner.openAsk ? '‹ Ask' : '‹ Garden'
+  const shown = owner.homes
+    .find((home) => home.pairing.id === parent.pairingId)
+    ?.garden?.find((seed) => seed.id === parent.seedId)
+  return `‹ ${shown?.title ?? 'Back'}`
+}
+
+const SeedBody = (h: H, owner: OwnerModel, move: MoveDraft | null, palette: Palette) => {
+  const open = openSeedOf(owner)
+  const home = owner.homes.find((candidate) => candidate.pairing.id === open?.pairingId)
+  if (!open || !home) return Line(h, palette.muted, 'This seed is gone.')
+  return SeedScreen(
+    h,
+    palette,
+    plainContext(palette, diagramShown(owner)),
+    {
+      pairing: home.pairing,
+      live: home.status === 'online',
+      page: owner.seedPage,
+      note: owner.seedNotes[seedKey(open.pairingId, open.seedId)] ?? emptyNote,
+      move,
+      now: owner.now,
+    },
+    waitedFor,
+  )
+}
+
+export const Seed = Native.component({
+  name: 'Seed',
+  model: Schema.Struct({ move: Schema.NullOr(MoveDraft), zoom: Schema.NullOr(Zoom) }),
+  message: AppMessage,
+  reads: { owner: Owner },
+}).make({
+  init: () => ({ move: null, zoom: null }),
+  update: ($, message) => {
+    const zoom = zoomAfter($.model.zoom, message)
+    if (zoom !== undefined) return $.evolve({ zoom })
+    const owner = $.reads.owner
+    switch (message._tag) {
+      case 'PressedMove':
+        return $.evolve({ move: { verb: message.verb, text: '', sending: false, error: '' } })
+      case 'UpdatedMoveText':
+        return $.evolve({
+          move: (move) => (move && !move.sending ? { ...move, text: message.value, error: '' } : move),
+        })
+      case 'PressedCancelMove':
+        return $.evolve({ move: (move) => (move?.sending ? move : null) })
+      case 'PressedConfirmMove': {
+        const open = openSeedOf(owner)
+        const key = openSeedKey(owner)
+        const move = $.model.move
+        if (!open || !key || !move || move.sending || move.text.trim() === '') return $.model
+        return $.evolve({ move: { ...move, sending: true, error: '' } }).run(
+          MoveSeed.make({ key, ...open, verb: move.verb, text: move.text.trim() }),
+        )
+      }
+      case 'SucceededMoveSeed': {
+        const open = openSeedOf(owner)
+        return open && openSeedKey(owner) === message.key
+          ? $.evolve({ move: null }).send(Owner, OwnerMessage.MovedSeed(open))
+          : $.model
+      }
+      case 'FailedMoveSeed':
+        return openSeedKey(owner) === message.key
+          ? $.evolve({
+              move: (move) =>
+                move ? { ...move, sending: false, error: `Not moved: ${message.message}` } : move,
+            })
+          : $.model
+      default:
+        return isOwnerMessage(message) ? $.send(Owner, message) : $.model
+    }
+  },
+  view: (h, model) => {
+    const owner = h.reads.owner
+    const palette = paletteOf(owner)
+    return h.view
+      .style({ flex: 1 })
+      .children(
+        Page(
+          h,
+          owner,
+          { back: backLabel(owner) },
+          pageScroll(h).children(PushNotes(h, owner, palette), SeedBody(h, owner, model.move, palette)),
+        ),
+        ZoomView(h, owner, model.zoom),
+      )
+  },
+})

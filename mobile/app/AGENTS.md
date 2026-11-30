@@ -37,6 +37,17 @@ replaced the earlier Capacitor app in place, on Android the app Firebase knows.
   `src/main.ts` installs them before anything else runs. A new core API that
   Hermes lacks fails only on a device, as `undefined is not a function` in the
   log, never in vitest.
+- The tests are Plays of the whole app: `src/world.ts` runs it on the test
+  host and device with a fake `Phone`, the app's one boundary to the outside.
+  A test plays the home, feeding link events and answering requests, and
+  asserts the screen and what the home received. A Scene can't draw the
+  screens, which are child components. The test host runs no mount work
+  unless its renderer says `runsMounts`, which `world.ts` sets so the terminal
+  island attaches.
+- The `Owner` component shares the model every screen reads. Its `parts`
+  must return a few plain fields: returning the model, or anything holding its
+  records, widens the root's requirements to `unknown` and breaks
+  `NativeApp.mount` in `src/main.ts`.
 - `android.minSdkVersion` is 33 (`plugins/withMinSdk.cjs`): X25519 comes from
   the platform's `XDH` KeyAgreement, which starts at API 33.
 - iOS needs an Xcode newer than 26.3. Under 26.3 (Swift 6.2), Expo SDK 58's
@@ -118,7 +129,7 @@ replaced the earlier Capacitor app in place, on Android the app Firebase knows.
   [Phones](../../.agents/skills/drive-attn/features/phones.md) says how to get
   a code from your own home and keep it alive while the phone pairs.
 - `pnpm run check` builds the pages, then runs format, lint, type
-  check and the scene tests; `make check-mobile` runs it after core's.
+  check and the Play tests; `make check-mobile` runs it after core's.
 
 ## TestFlight
 

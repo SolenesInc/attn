@@ -1,4 +1,6 @@
 import { Pressable } from '@effect/ui-native/kit'
+import * as Native from '@effect/ui-native/Native'
+import * as Command from '@effect/ui/Command'
 import {
   answersInOneTap,
   draftSendable,
@@ -11,9 +13,14 @@ import {
   type RepliedAnswer,
 } from 'attn-phone-core/asks/ask'
 import { plainInline } from 'attn-phone-core/asks/markdown'
+import { createSeedMentionIndex } from 'attn-phone-core/asks/seedMentions'
 import type { Pairing } from 'attn-phone-core/pairing'
-import { InlineMarkdown, Markdown, type MarkdownContext } from './Markdown'
-import { AppMessage } from './model'
+import { Effect, Schema } from 'effect'
+import { InlineMarkdown, Markdown, plainContext, type ImageShown, type MarkdownContext } from './Markdown'
+import { AppMessage, Copied, Zoom, isOwnerMessage, type OwnerModel } from './model'
+import { Owner, answeringOpenAsk, draftOf, imageKey, openAskRowOf } from './Owner'
+import { Page, PushNotes, ZoomView, diagramShown, pageScroll, paletteOf, zoomAfter } from './Page'
+import { Phone } from './Phone'
 import {
   Alert,
   Chevron,
@@ -25,6 +32,7 @@ import {
   Row,
   Side,
   Title,
+  waitedFor,
   where,
   type H,
   type Palette,
@@ -384,3 +392,108 @@ export const AskScreen = (
             ),
     )
 }
+
+const imageShown = (owner: OwnerModel, src: string): ImageShown => {
+  const open = owner.openAsk
+  const key = open ? imageKey(open.pairingId, open.askId, src) : ''
+  const shown = owner.images[key]
+  if (!shown || shown.status === 'loading') return { status: 'loading' }
+  return shown.status === 'loaded' ? { ...shown, key } : { status: 'failed', message: shown.message }
+}
+
+const askContext = (
+  owner: OwnerModel,
+  copied: Copied | null,
+  palette: Palette,
+  row: AskRow,
+): MarkdownContext => ({
+  palette,
+  image: (src) => imageShown(owner, src),
+  diagram: diagramShown(owner),
+  mentions: createSeedMentionIndex(owner.mentions),
+  openMention: (seedId) => AppMessage.PressedSeed({ pairingId: row.pairing.id, seedId }),
+  files: new Map(row.ask.files.map((file) => [file.text, file])),
+  commands: {
+    place: (address) =>
+      (address ? row.ask.commands.find((command) => command.text === address) : undefined) ?? row.ask.runsAt,
+    copied: (text) => (copied?.text === text ? { failure: copied.failure } : null),
+  },
+})
+
+export class CopyText extends Command.Service<CopyText>()('attn/CopyText', {
+  args: { text: Schema.String },
+  success: AppMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      return ({ text }) =>
+        phone.copy(text).pipe(
+          Effect.match({
+            onSuccess: () => AppMessage.SucceededCopyText({ text }),
+            onFailure: ({ message }) => AppMessage.FailedCopyText({ text, message }),
+          }),
+        )
+    }),
+  )
+}
+
+export const Ask = Native.component({
+  name: 'Ask',
+  model: Schema.Struct({
+    followsOpen: Schema.Boolean,
+    copied: Schema.NullOr(Copied),
+    zoom: Schema.NullOr(Zoom),
+  }),
+  message: AppMessage,
+  reads: { owner: Owner },
+}).make({
+  init: () => ({ followsOpen: false, copied: null, zoom: null }),
+  update: ($, message) => {
+    const zoom = zoomAfter($.model.zoom, message)
+    if (zoom !== undefined) return $.evolve({ zoom })
+    switch (message._tag) {
+      case 'PressedFollows':
+        return $.evolve({ followsOpen: (open) => !open })
+      case 'PressedCopy':
+        return $.evolve({ copied: null }).run(CopyText.make({ text: message.text }))
+      case 'SucceededCopyText':
+        return $.evolve({ copied: { text: message.text, failure: null } })
+      case 'FailedCopyText':
+        return $.evolve({ copied: { text: message.text, failure: message.message } })
+      default:
+        return isOwnerMessage(message) ? $.send(Owner, message) : $.model
+    }
+  },
+  view: (h, model) => {
+    const owner = h.reads.owner
+    const palette = paletteOf(owner)
+    const row = openAskRowOf(owner)
+    const answering = answeringOpenAsk(owner)
+    return h.view.style({ flex: 1 }).children(
+      Page(
+        h,
+        owner,
+        { back: '‹ Queue' },
+        pageScroll(h).children(
+          PushNotes(h, owner, palette),
+          AskScreen(
+            h,
+            palette,
+            row ? askContext(owner, model.copied, palette, row) : plainContext(palette, diagramShown(owner)),
+            {
+              row,
+              draft: draftOf(owner),
+              sending: answering?.status === 'sending',
+              error: answering?.status === 'failed' ? answering.message : owner.mentionError,
+              followsOpen: model.followsOpen,
+            },
+            owner.now,
+            waitedFor,
+          ),
+        ),
+      ),
+      ZoomView(h, owner, model.zoom),
+    )
+  },
+})
