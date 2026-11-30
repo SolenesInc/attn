@@ -416,11 +416,11 @@ impl Window {
         self.tile.is_some() || (self.view == View::Desktop && self.layer.is_none())
     }
 
-    /// The terminal that keys type into: the keyboard holder's, while its tiles are in front.
+    /// The terminal that keys type into: the keyboard holder's, while its tiles are in front,
+    /// which holds them while its launch starts it.
     pub(crate) fn typing_terminal(&self, facts: &Facts) -> Option<String> {
-        self.tiles_in_front()
-            .then(|| self.keyboard_terminal(facts))
-            .flatten()
+        let pane = self.tiles_in_front().then(|| self.keyboard_pane(facts))??;
+        crate::desktop::kept_terminal(facts, pane).map(str::to_owned)
     }
 
     /// The desktop and the tile this window's keys, commands and finders act on: a tile
@@ -585,10 +585,13 @@ impl Window {
 
     /// The terminal the keyboard holder shows, by its runtime id.
     pub(crate) fn keyboard_terminal(&self, facts: &Facts) -> Option<String> {
+        crate::desktop::started_terminal(facts, self.keyboard_pane(facts)?).map(str::to_owned)
+    }
+
+    fn keyboard_pane<'f>(&self, facts: &'f Facts) -> Option<&'f attn_protocol::DesktopPane> {
         let holder = self.keyboard.as_ref()?;
         let desktop = facts.desktops.iter().find(|d| d.id == holder.desktop)?;
-        let pane = desktop.panes.iter().find(|p| p.pane_id == holder.pane)?;
-        crate::desktop::started_terminal(facts, pane).map(str::to_owned)
+        desktop.panes.iter().find(|p| p.pane_id == holder.pane)
     }
 }
 

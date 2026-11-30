@@ -5,8 +5,8 @@ use attn_app::whats_new::{BANNER_PREF, RELEASE, SEEN_PREF};
 use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{
     Desktop, DesktopPane, InitialStateMessage, LaunchStep, Profile,
-    ProfileArrangementChangedMessage, Session, SessionLaunch, SessionStateChangedMessage,
-    SpawnResultMessage,
+    ProfileArrangementChangedMessage, Session, SessionLaunch, SessionRegisteredMessage,
+    SessionStateChangedMessage, SpawnResultMessage,
 };
 use attn_testkit::tree::{below, pane, row, tile};
 use attn_testkit::{Daemon, Request, Target, World, key_event};
@@ -730,6 +730,109 @@ fn a_split_whose_launch_fails_on_its_tile_says_why_there_alone() {
         "the tile shows the failure"
     );
     assert_eq!(notice(&world), None);
+}
+
+/// The shell session `id` while `launch` has yet to start its terminal, or once it has.
+fn shell_session(id: &str, launch: Option<SessionLaunch>) -> Session {
+    Session {
+        id: id.into(),
+        agent: "shell".into(),
+        state: if launch.is_some() {
+            "launching"
+        } else {
+            "idle"
+        }
+        .into(),
+        launch,
+        ..session("n")
+    }
+}
+
+fn starting_shell(state: &str) -> SessionLaunch {
+    SessionLaunch {
+        steps: vec![LaunchStep {
+            kind: "terminal".into(),
+            label: "Start shell".into(),
+            state: state.into(),
+            error: (state == "failed").then(|| "no such directory: /work/a".into()),
+            ..LaunchStep::default()
+        }],
+        ..SessionLaunch::default()
+    }
+}
+
+/// Splits the tile a, and places the split's shell as the daemon announces it: its session first,
+/// still starting, then the pane n beside a, which takes the keyboard. The id of the session.
+fn split_while_its_shell_starts(world: &mut World) -> String {
+    press(world, Action::TerminalSplitVertical);
+    let id = sent(world, "spawn_session")[0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    world.daemon.emit(SessionRegisteredMessage {
+        session: shell_session(&id, Some(starting_shell("running"))),
+        ..SessionRegisteredMessage::new()
+    });
+    let mut placed = desktop(1, "n", Some(row([pane("a"), pane("n")])));
+    placed.panes[1].session_id = id.clone();
+    arrange(world, "work/desktop_1", vec![placed]);
+    id
+}
+
+fn launch_becomes(world: &mut World, id: &str, launch: Option<SessionLaunch>) {
+    world.daemon.emit(SessionStateChangedMessage {
+        session: shell_session(id, launch),
+        ..SessionStateChangedMessage::new()
+    });
+    world.settle();
+}
+
+fn typed_into(world: &World, runtime: &str) -> String {
+    world
+        .daemon
+        .sent_of("pty_input")
+        .iter()
+        .filter(|r| r["id"] == runtime)
+        .map(|r| r["data"].as_str().unwrap_or_default().to_owned())
+        .collect()
+}
+
+#[test]
+fn keys_typed_into_a_split_while_its_shell_starts_reach_the_shell_once_it_runs() {
+    let mut world = start(vec![desktop(1, "a", Some(pane("a")))]);
+    let id = split_while_its_shell_starts(&mut world);
+
+    world.gesture(|app| app.type_text("ls"));
+    assert!(
+        world.daemon.sent_of("pty_input").is_empty(),
+        "nothing reaches a terminal that has not started"
+    );
+
+    launch_becomes(&mut world, &id, None);
+    assert_eq!(typed_into(&world, "r-n"), "ls");
+    assert_eq!(typed_into(&world, "r-a"), "");
+    world.advance(Duration::from_secs(1));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn keys_typed_into_a_split_whose_shell_fails_to_start_are_dropped() {
+    let mut world = start(vec![desktop(1, "a", Some(pane("a")))]);
+    let id = split_while_its_shell_starts(&mut world);
+    world.gesture(|app| app.type_text("ls"));
+
+    launch_becomes(&mut world, &id, Some(starting_shell("failed")));
+    launch_becomes(&mut world, &id, Some(starting_shell("running")));
+    launch_becomes(&mut world, &id, None);
+    world.gesture(|app| app.type_text("pwd"));
+
+    assert_eq!(
+        typed_into(&world, "r-n"),
+        "pwd",
+        "the keys typed before the failure are gone, and the started shell takes new ones"
+    );
+    world.advance(Duration::from_secs(1));
+    assert!(world.runtime_is_at_rest());
 }
 
 #[test]

@@ -85,7 +85,7 @@ pub(crate) fn launch_of<'f>(facts: &'f Facts, session: &str) -> Option<&'f Sessi
         .and_then(|s| s.launch.as_ref())
 }
 
-fn failed(launch: &SessionLaunch) -> Option<&LaunchStep> {
+pub(crate) fn failed(launch: &SessionLaunch) -> Option<&LaunchStep> {
     launch.steps.iter().find(|s| s.state == "failed")
 }
 

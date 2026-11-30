@@ -574,16 +574,27 @@ pub(crate) fn terminal_panes<'f>(
     }
 }
 
-/// The terminals this window draws, from the panes it keeps.
+/// The terminals this window keeps, from the panes it keeps.
 pub(crate) fn drawn_terminals<'f>(
     facts: &'f Facts,
     window: &crate::Window,
 ) -> Vec<crate::terminal::Drawn<'f>> {
     terminal_panes(facts, window)
         .into_iter()
-        .filter(|pane| started_terminal(facts, pane).is_some())
+        .filter(|pane| kept_terminal(facts, pane).is_some())
         .map(drawn)
         .collect()
+}
+
+/// The terminal `pane` holds, started or still starting: none for a pane that holds no terminal,
+/// or whose session's launch failed. A starting terminal holds what is typed until it runs.
+pub(crate) fn kept_terminal<'f>(
+    facts: &Facts,
+    pane: &'f attn_protocol::DesktopPane,
+) -> Option<&'f str> {
+    let failed = crate::launch_tile::launch_of(facts, &pane.session_id)
+        .is_some_and(|launch| crate::launch_tile::failed(launch).is_some());
+    (!pane.runtime_id.is_empty() && !failed).then_some(pane.runtime_id.as_str())
 }
 
 /// The terminal `pane` shows once it runs: none for a pane that holds no terminal, or whose
