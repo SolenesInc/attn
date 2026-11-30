@@ -1,0 +1,1 @@
+Right-click a link in an ask, a document, a seed, a crew letter or a review to open it, open a web link in the default browser instead of the in-app page, or copy where it goes. A left click still opens the link as before.
