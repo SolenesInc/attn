@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Sigma timeline delivery crosses the selected profile boundary",
+  "at": "2026-11-30T01:09:17.820Z",
+  "detail": "Sigma timeline delivery fails to enforce the active profile consistently. Timeline reads and subscriptions need to enforce profile ownership, and switching profiles must stop delivery from the prior profile, including outstanding responses. A fresh reviewer independently confirmed the isolation failure with synthetic data at b987971c7. The screen that will consume the timeline was not present at this head. Review s-25v2gk, note n-r87s1v.\n"
+}
