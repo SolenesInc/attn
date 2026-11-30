@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Sigma chat omits truncation notices on call bodies",
+  "at": "2026-11-30T04:08:22.819Z",
+  "detail": "An unfolded Sigma call renders a partial output or patch as if it were complete. The producer marks shortened bodies with a truncation flag, but the chat tile discards the flag and shows only the excerpt. A fresh reviewer independently confirmed the producer and consumer, including synthetic ordinary output and patch cases. Display a clear truncation indication on each affected body. Native screen verification is still in progress. Review s-64esgb note n-2wfbv9.\n"
+}
