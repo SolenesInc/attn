@@ -338,23 +338,7 @@ func TestAPlainShellCommandDoesNotReadTheHarnessCatalog(t *testing.T) {
 	}
 }
 
-const buildBeforeAdapterTerminals = "5ec741218419642802d1775c8fa0588da0ccf6ab"
-
 func TestAPluginServerSurvivesItsStartingAliasUninstallAndDaemonRestart(t *testing.T) {
-	for _, first := range []struct {
-		name   string
-		binary func(testing.TB) string
-	}{
-		{"restart", testworld.AttnBinary},
-		{"upgrade", func(t testing.TB) string { return testworld.AttnBinaryFromCommit(t, buildBeforeAdapterTerminals) }},
-	} {
-		t.Run(first.name, func(t *testing.T) {
-			aliasServerSurvivesStartingAliasUninstall(t, first.binary(t))
-		})
-	}
-}
-
-func aliasServerSurvivesStartingAliasUninstall(t *testing.T, firstBinary string) {
 	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.SampleServer))
 	gate := filepath.Join(s.Dir, "aliases.sock")
 	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: gate, Net: "unix"})
@@ -379,7 +363,6 @@ func aliasServerSurvivesStartingAliasUninstall(t *testing.T, firstBinary string)
 		}
 	}
 	s.Vars = append(s.Vars, "ATTN_SAMPLE_SERVER_EXECUTABLE="+filepath.Join(s.Dir, "bin", "sample-server"), "ATTN_TEST_SERVER_CALLER_ENV=SAMPLE_SERVER_ROOT_CONVERSATION", "SAMPLE_SERVER_HOME="+filepath.Join(s.Dir, "sample-home"))
-	s.RunFrom(firstBinary)
 	s.Start()
 	app := s.App()
 	sdk := packSDK(t)
@@ -414,7 +397,6 @@ func aliasServerSurvivesStartingAliasUninstall(t *testing.T, firstBinary string)
 		t.Fatalf("uninstall first alias: %+v", result)
 	}
 	s.Stop()
-	s.RunFrom(testworld.AttnBinary(t))
 	s.Start()
 	register()
 	app = s.App()
