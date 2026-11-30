@@ -1,0 +1,1 @@
+CI's Mobile job now installs with pnpm 10.24.0, the version that wrote the phone packages' lockfiles. pnpm 9 could not read the Effect UI app's patch config, and it hashes patches differently, so the job had been red since 9a4926373.
