@@ -1,0 +1,1 @@
+drive-attn's pull-requests recipe for a slow real clone now gives the daemon's git its scratch config through a `git` wrapper first on `PATH`. The daemon's birth environment drops `GIT_CONFIG_GLOBAL`, so the old line never reached it. The wrapper includes the config, so your own git config still applies.
