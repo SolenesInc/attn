@@ -171,7 +171,6 @@ Report on the seed and in the conversation:
 - the review: which readers ran, confirmed findings and their fixes, and
   findings you refuted
 - any acknowledged flake (`--ack-flake` and its `--owner` seed or fix commit),
-  any undone-commit warning you acted on, and whether you used
-  `ATTN_LAND_BASELINE=1 land` and why
+  and whether you used `ATTN_LAND_BASELINE=1 land` and why
 
 Then harvest. Do not watch CI, because the sheriff watches `main`.
