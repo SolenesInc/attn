@@ -18,6 +18,14 @@ replaced the earlier Capacitor app in place, on Android the app Firebase knows.
   writes; on iOS the extension claims the app's Keychain group to read it.
 - Expo's permissions manager is not set up in this app, so `attn-push` asks for
   `POST_NOTIFICATIONS` through React Native's `PermissionAwareActivity`.
+- The app installs Expo modules without Expo's JS (`installedModule` in
+  `src/native.ts`). On Android, `installModules()` alone never posts Expo's
+  create event; only `NativeUnimoduleProxy.getConstants()` does. Until it
+  does, Expo queues every module lifecycle event, so no `OnCreate` runs.
+- An Android notification's tap opens `attn-push`'s `TapActivity`, which keeps
+  the tap until JS listens or takes it with `launchTap`. A tap sent to
+  `MainActivity` is lost when Android recreates a killed app's activity: it
+  arrives as a new intent before React Native has a context, which drops it.
 - Core declares its own `effect` and `@noble/*`. One copy must serve both, so
   `metro.config.ts` resolves core's package imports from this app,
   `tsconfig.json` maps them with `paths`, and `vitest.config.ts` dedupes them.

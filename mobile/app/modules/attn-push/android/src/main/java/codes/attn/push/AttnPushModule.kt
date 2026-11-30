@@ -23,7 +23,9 @@ class AttnPushModule : Module() {
 
     OnDestroy { AttnMessagingService.onToken = null }
 
-    OnNewIntent { intent -> Tap.from(intent)?.let { sendEvent("onTap", it) } }
+    OnStartObserving("onTap") { Tap.listen { tap -> sendEvent("onTap", tap) } }
+
+    OnStopObserving("onTap") { Tap.listen(null) }
 
     AsyncFunction("target") { mapOf("platform" to "fcm") }
 
@@ -51,10 +53,7 @@ class AttnPushModule : Module() {
       }
     }
 
-    Function("launchTap") {
-      val intent = appContext.currentActivity?.intent ?: return@Function null
-      Tap.from(intent)?.also { Tap.clear(intent) }
-    }
+    Function("launchTap") { Tap.takeKept() }
   }
 }
 
@@ -63,6 +62,20 @@ private const val permissionRequest = 0x4174
 internal object Tap {
   private val fields = listOf("home_id", "profile_id", "session_id", "ask_id")
   private const val marker = "codes.attn.push.tap"
+  private var kept: Map<String, String>? = null
+  private var listener: ((Map<String, String>) -> Unit)? = null
+
+  @Synchronized fun listen(next: ((Map<String, String>) -> Unit)?) {
+    listener = next
+    if (next != null) takeKept()?.let(next)
+  }
+
+  @Synchronized fun tapped(tap: Map<String, String>) {
+    val current = listener
+    if (current == null) kept = tap else current(tap)
+  }
+
+  @Synchronized fun takeKept() = kept.also { kept = null }
 
   fun put(intent: Intent, note: PushNote) {
     intent.putExtra(marker, true)
@@ -75,10 +88,5 @@ internal object Tap {
   fun from(intent: Intent): Map<String, String>? {
     if (!intent.getBooleanExtra(marker, false)) return null
     return fields.associateWith { intent.getStringExtra(it) ?: "" }
-  }
-
-  fun clear(intent: Intent) {
-    intent.removeExtra(marker)
-    fields.forEach(intent::removeExtra)
   }
 }

@@ -33,8 +33,8 @@ class AttnMessagingService : FirebaseMessagingService() {
     fun show(context: Context, tag: String, note: PushNote?) {
       val manager = context.getSystemService(NotificationManager::class.java)
       manager.createNotificationChannel(NotificationChannel(channel, "Agents waiting", NotificationManager.IMPORTANCE_HIGH))
-      val open = context.packageManager.getLaunchIntentForPackage(context.packageName)!!.apply {
-        addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+      val open = Intent(context, TapActivity::class.java).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (note != null) Tap.put(this, note)
       }
       val tap = PendingIntent.getActivity(

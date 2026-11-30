@@ -63,6 +63,7 @@ const installedModule = <M>(name: string): M | undefined => {
   global.ExpoModulesCore_CodedError ??= CodedError
   if (global.expo === undefined) {
     TurboModuleRegistry.get<{ installModules: () => void }>('ExpoModulesCore')?.installModules()
+    TurboModuleRegistry.get<{ getConstants: () => unknown }>('NativeUnimoduleProxy')?.getConstants()
   }
   return global.expo?.modules?.[name] as M | undefined
 }
