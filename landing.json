@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.13.0",
+  "base": "3bde413cbc87faf2c5e1c7f924f43335bce7641e",
+  "head": "7ea48941e6815d87e8e2b3715394c19f96104a24",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 136.297,
+    "ranOn": "7ea48941e6815d87e8e2b3715394c19f96104a24"
+  },
+  "noMediaReason": "Gallery sheet and rule test show this; no app recording applies",
+  "recordings": []
+}
