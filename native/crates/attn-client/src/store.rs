@@ -1136,7 +1136,8 @@ impl Store {
     /// A profile's desktops and its current desktop, as one arrangement. The daemon sends a
     /// connection only the arrangement of the profile it scoped the connection to, so the
     /// arrangement's profile becomes the selected one, as after a switch or after the daemon
-    /// deleted the profile this window showed. The previous profile's asks and vents go with it.
+    /// deleted the profile this window showed. The previous profile's asks, vents and fix list
+    /// go with it.
     pub(crate) fn apply_arrangement(
         &self,
         profile: Profile,
@@ -1151,7 +1152,8 @@ impl Store {
                 facts.asks = Arc::default();
                 facts.held_terminals = Arc::default();
                 facts.vents = Arc::default();
-                changed |= Slices::ASKS | Slices::VENTS;
+                facts.home_paths = Arc::default();
+                changed |= Slices::ASKS | Slices::VENTS | Slices::HOME_PATHS;
             }
             match profiles.all.iter_mut().find(|p| p.id == profile.id) {
                 Some(known) => *known = profile,

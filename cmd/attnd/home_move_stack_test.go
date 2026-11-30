@@ -848,7 +848,7 @@ func automationPath(t *testing.T, s *testworld.Stack, id int) string {
 	return ""
 }
 
-func applyDirectoryAutomation(t *testing.T, s *testworld.Stack, name, dir string) int {
+func applyDirectoryAutomation(t *testing.T, s *testworld.Stack, name, dir string, args ...string) int {
 	t.Helper()
 	spec := s.Path(strings.ToLower(name) + ".yaml")
 	raw := fmt.Sprintf("api_version: attn.dev/automations/v1alpha1\nname: %s\ntrigger: {type: manual}\nprompt: Check.\nlaunch: {driver: claude}\nlocation: {type: directory, path: %q}\n", name, dir)
@@ -856,7 +856,7 @@ func applyDirectoryAutomation(t *testing.T, s *testworld.Stack, name, dir string
 		t.Fatal(err)
 	}
 	var applied protocol.AutomationDefinitionSummary
-	s.Attn("automation", "apply", "--file", spec).JSON(t, &applied)
+	s.Attn(append([]string{"automation", "apply", "--file", spec}, args...)...).JSON(t, &applied)
 	return applied.ID
 }
 

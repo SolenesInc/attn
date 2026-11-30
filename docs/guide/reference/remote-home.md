@@ -179,19 +179,20 @@ machine. After a move, a path that doesn't exist on the new home stays as it
 was, and the home lists it until it works.
 
 In the app, **Settings → Machines** lists these paths under the home's row,
-which **Fix paths** on the move's band opens. Each row says what breaks while
-the path is missing. **Choose folder…** picks a folder on the home's machine and
-saves it in the record, and the row clears. An automation's agent program is a
-file, so the row only names the command that fixes it. The list follows every
-change to a crew member, an automation or `projects_directory`, whoever made
-it. **Check again** reads it again after you change a folder outside attn, such
-as cloning a repository.
+which **Fix paths** on the move's band opens. It lists your profile's crew
+members and automations, and `projects_directory`, which every profile shares.
+Each row says what breaks while the path is missing. **Choose folder…** picks a
+folder on the home's machine and saves it in the record, and the row clears.
+An automation's agent program is a file, so the row only names the command that
+fixes it. The list follows every change to a crew member, an automation or
+`projects_directory`, whoever made it, and switching profiles shows the other
+profile's list. **Check again** reads it again after you change a folder
+outside attn, such as cloning a repository.
 
 From the CLI, run `attn home paths` on any machine of the home. Inside attn it
-lists your profile's crew members and automations, and outside it every
-profile's, unless you pass `--profile`. Each path comes with the command that
-points it at another folder, and fixing one leaves the record's other missing
-folders as they are:
+lists the same paths as the app, and outside it every profile's, unless you
+pass `--profile`. Each path comes with the command that points it at another
+folder, and fixing one leaves the record's other missing folders as they are:
 
 ```sh
 attn crew set writer --cwd <folder>

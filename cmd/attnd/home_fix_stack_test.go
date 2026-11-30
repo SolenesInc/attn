@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -144,5 +145,89 @@ func TestAMoveThatLeavesTwoClonesBehindHandsThemToAnAgentAsOneSeed(t *testing.T)
 			}
 			outpost.Launched(string(*again.SessionID)).Prompted()
 		})
+	})
+}
+
+func TestEachProfilesAppListsAndHandsOffOnlyThatProfilesPaths(t *testing.T) {
+	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
+	s.Start()
+	app := s.App()
+	shop, notes := s.Path("shop"), s.Path("notes")
+	for _, dir := range []string{shop, notes} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	applyDirectoryAutomation(t, s, "Shop", shop)
+	created := testworld.Request(app, protocol.ProfileCreateMessage{Cmd: protocol.CmdProfileCreate, RequestID: "side", Name: "Side"}, protocol.EventProfileActionResult, func(r protocol.ProfileActionResultMessage) bool { return r.RequestID == "side" })
+	if !created.Success || created.Profile == nil {
+		t.Fatalf("create Side: %+v", created)
+	}
+	applyDirectoryAutomation(t, s, "Notes", notes, "--profile", "Side")
+	sideApp := s.AppOn(created.Profile.ID)
+	for _, dir := range []string{shop, notes} {
+		if err := os.RemoveAll(dir); err != nil {
+			t.Fatal(err)
+		}
+	}
+	folders := func(paths []protocol.HomePath) []string {
+		listed := make([]string, len(paths))
+		for i, path := range paths {
+			listed[i] = path.Path
+		}
+		return listed
+	}
+	asked := func(peer *testworld.Peer, id string) []protocol.HomePath {
+		return testworld.Request(peer, protocol.HomePathsMessage{Cmd: protocol.CmdHomePaths, RequestID: protocol.Ptr(id)},
+			protocol.EventHomePathsResult, func(m protocol.HomePathsResultMessage) bool { return protocol.Deref(m.RequestID) == id }).Paths
+	}
+	shown := asked(sideApp, "side")
+
+	t.Run("each app lists only its own profile's missing folder", func(t *testing.T) {
+		if got := folders(asked(app, "default")); !slices.Equal(got, []string{shop}) {
+			t.Errorf("the Default app lists %q, want only Shop's folder %q", got, shop)
+		}
+		if got := folders(shown); !slices.Equal(got, []string{notes}) {
+			t.Errorf("the Side app lists %q, want only Notes' folder %q", got, notes)
+		}
+	})
+
+	saveDelegationPreferences(t, sideApp, protocol.DelegationPreferences{Enabled: true, Roles: []protocol.DelegationRole{},
+		Fallback: protocol.DelegationFallback{Selection: protocol.DelegationSelection{Harness: "claude"}}})
+	defaultMark, sideMark := len(app.Log()), len(sideApp.Log())
+	fixed := testworld.Request(sideApp, protocol.HomeFixMessage{Cmd: protocol.CmdHomeFix, RequestID: "fix"}, protocol.EventHomeFixResult,
+		func(m protocol.HomeFixResultMessage) bool { return m.RequestID == "fix" })
+	if !fixed.Success || fixed.Result == nil || fixed.Result.SessionID == nil {
+		t.Fatalf("Fix with an agent from the Side app: %+v", fixed)
+	}
+	s.LaunchedCarrying(sideApp.Terminal(string(*fixed.Result.SessionID))).Prompted()
+	seed := fixed.Result.Seed
+
+	t.Run("Fix with an agent hands off exactly the rows that app was shown", func(t *testing.T) {
+		var handed protocol.SeedShowResult
+		s.Attn("seed", "show", seed, "--json", "--profile", "Side").JSON(t, &handed)
+		for _, path := range shown {
+			if !strings.Contains(handed.Seed.Body, "`"+path.Path+"`") {
+				t.Errorf("the fix seed's body leaves out %s, which the Side app showed:\n%s", path.Path, handed.Seed.Body)
+			}
+		}
+		if strings.Contains(handed.Seed.Body, shop) {
+			t.Errorf("the fix seed's body hands off the Default profile's %s:\n%s", shop, handed.Seed.Body)
+		}
+	})
+
+	t.Run("the list pushed after the hand-off gives each app its own rows, and only Side's names the fix seed", func(t *testing.T) {
+		side := testworld.AwaitSince(sideApp, sideMark, protocol.EventHomePathsResult, func(m protocol.HomePathsResultMessage) bool {
+			return m.RequestID == nil && protocol.Deref(m.FixSeed) == seed
+		})
+		if got := folders(side.Paths); !slices.Equal(got, []string{notes}) {
+			t.Errorf("the Side app is pushed %q, want only %q", got, notes)
+		}
+		pushed := testworld.AwaitSince(app, defaultMark, protocol.EventHomePathsResult, func(m protocol.HomePathsResultMessage) bool {
+			return m.RequestID == nil && slices.ContainsFunc(m.Paths, func(p protocol.HomePath) bool { return p.Path == shop })
+		})
+		if got := folders(pushed.Paths); !slices.Equal(got, []string{shop}) || pushed.FixSeed != nil {
+			t.Errorf("the Default app is pushed %q with fix seed %v, want only %q and no fix seed", got, pushed.FixSeed, shop)
+		}
 	})
 }

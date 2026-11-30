@@ -201,12 +201,23 @@ func (d *Daemon) homePathsCommands() map[string]command.Handler {
 }
 
 func (d *Daemon) handleHomePathsWS(client *wsClient, msg *protocol.HomePathsMessage) {
-	paths, err := d.homeFixList("")
+	profile := d.profileForClient(client)
+	result, err := d.homePathsResult(profile)
 	if err != nil {
 		d.logf("home paths: %v", err)
-		paths = []protocol.HomePath{}
+		result = protocol.HomePathsResultMessage{Event: protocol.EventHomePathsResult, Paths: []protocol.HomePath{}, FixSeed: d.fixSeedID(profile)}
 	}
-	d.sendToClient(client, protocol.HomePathsResultMessage{Event: protocol.EventHomePathsResult, RequestID: msg.RequestID, Paths: paths, FixSeed: d.fixSeedID(d.profileForClient(client))})
+	result.RequestID = msg.RequestID
+	d.sendToClient(client, result)
+}
+
+// homePathsResult is the profile's fix list with its open fix seed, as the app shows it.
+func (d *Daemon) homePathsResult(profile string) (protocol.HomePathsResultMessage, error) {
+	paths, err := d.homeFixList(profile)
+	if err != nil {
+		return protocol.HomePathsResultMessage{}, err
+	}
+	return protocol.HomePathsResultMessage{Event: protocol.EventHomePathsResult, Paths: paths, FixSeed: d.fixSeedID(profile)}, nil
 }
 
 // fixSeedID is the profile's open fix seed, as the fix list names it.
@@ -225,7 +236,7 @@ type homePathsPush struct {
 	again   bool
 }
 
-// projectHomePaths sends the fix list to every app as a crew member, an automation or the projects folder changes.
+// projectHomePaths sends each app its profile's fix list as a crew member, an automation or the projects folder changes.
 func (d *Daemon) projectHomePaths() {
 	if !d.runsHomeRole() {
 		return
@@ -243,11 +254,7 @@ func (d *Daemon) projectHomePaths() {
 func (d *Daemon) pushHomePaths() {
 	push := &d.homePathsPush
 	for {
-		if paths, err := d.homeFixList(""); err != nil {
-			d.logf("home paths: %v", err)
-		} else {
-			d.sendHomePathsToEachApp(paths)
-		}
+		d.sendHomePathsToEachApp()
 		push.mu.Lock()
 		if !push.again {
 			push.running = false
@@ -259,20 +266,26 @@ func (d *Daemon) pushHomePaths() {
 	}
 }
 
-// sendHomePathsToEachApp sends every app the fix list with its profile's fix seed.
-func (d *Daemon) sendHomePathsToEachApp(paths []protocol.HomePath) {
+// sendHomePathsToEachApp sends every app its profile's fix list, reading each profile's list once.
+func (d *Daemon) sendHomePathsToEachApp() {
 	if d.wsHub == nil {
 		return
 	}
-	seeds := map[string]*string{}
+	results := map[string]*protocol.HomePathsResultMessage{}
 	d.wsHub.ForEachClient(func(client *wsClient) {
 		profile := d.profileForClient(client)
-		seed, read := seeds[profile]
+		result, read := results[profile]
 		if !read {
-			seed = d.fixSeedID(profile)
-			seeds[profile] = seed
+			if listed, err := d.homePathsResult(profile); err != nil {
+				d.logf("home paths for profile %s: %v", profile, err)
+			} else {
+				result = &listed
+			}
+			results[profile] = result
 		}
-		d.sendToClient(client, protocol.HomePathsResultMessage{Event: protocol.EventHomePathsResult, Paths: paths, FixSeed: seed})
+		if result != nil {
+			d.sendToClient(client, *result)
+		}
 	})
 }
 

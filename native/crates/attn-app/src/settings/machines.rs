@@ -161,9 +161,11 @@ fn home_paths(state: &State) -> &[HomePath] {
         .map_or(&[], |listed| listed.paths.as_slice())
 }
 
-/// Reads this machine's move again whenever the connection changes, and clears the typed
-/// destination once a list holds the machine just added, unless the person typed another since.
+/// Reads this machine's move and the home's paths again whenever the connection changes, reads the
+/// paths again when a profile switch drops them, and clears the typed destination once a list
+/// holds the machine just added, unless the person typed another since.
 pub(super) fn follow(state: &mut State, changed: Slices, tx: &mut Tx) {
+    let paths_dropped = changed.intersects(Slices::HOME_PATHS) && state.facts.home_paths.is_none();
     if changed.intersects(Slices::CONNECTION) {
         follow_connection(state);
         read_home_paths(state);
@@ -173,6 +175,8 @@ pub(super) fn follow(state: &mut State, changed: Slices, tx: &mut Tx) {
         ) {
             read_last_move(state, tx);
         }
+    } else if paths_dropped {
+        read_home_paths(state);
     }
     if !changed.intersects(Slices::OUTPOSTS) {
         return;

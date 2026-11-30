@@ -2337,6 +2337,56 @@ fn member(id: &str, name: &str, in_session: bool) -> attn_protocol::CrewMember {
 }
 
 #[test]
+fn switching_profiles_lists_the_new_profiles_paths_that_dont_work() {
+    let blog = json!({"record": "crew", "id": "writer", "name": "Writer", "field": "cwd", "path": "/Users/me/Documents/blog",
+        "state": "missing", "effect": "Writer can't start.", "fix": "attn crew set Writer --cwd <folder>"});
+    let api = json!({"record": "automation", "id": "3", "name": "Deps", "field": "location.path", "path": "/Users/me/code/api",
+        "state": "missing", "effect": "Deps's runs fail.", "fix": "attn automation set 3 --path location.path=<folder>"});
+    let daemon = home(vec![]);
+    daemon.on(
+        "home_paths",
+        move |_| json!({"event": "home_paths_result", "paths": [blog.clone()]}),
+    );
+    let mut world = World::start(daemon);
+    on_machines(&mut world);
+    let fix = "settings.machine.home.fix";
+    assert_eq!(
+        named(&world, &format!("{fix}.0.name")).as_deref(),
+        Some("Writer · launch folder")
+    );
+    let asked = sent(&world, "home_paths").len();
+
+    world.daemon.on(
+        "home_paths",
+        move |_| json!({"event": "home_paths_result", "paths": [api.clone()]}),
+    );
+    world
+        .daemon
+        .emit(attn_protocol::ProfileArrangementChangedMessage {
+            profile: Profile {
+                id: "side".into(),
+                name: "Side".into(),
+                ..Profile::default()
+            },
+            ..attn_protocol::ProfileArrangementChangedMessage::new()
+        });
+    world.settle();
+    assert_eq!(
+        sent(&world, "home_paths").len(),
+        asked + 1,
+        "a switch asks the home for the new profile's list"
+    );
+    assert_eq!(
+        named(&world, &format!("{fix}.0.name")).as_deref(),
+        Some("Deps · folder")
+    );
+    assert!(
+        !shows(&world, &format!("{fix}.1")),
+        "the Work profile's row is gone"
+    );
+}
+
+#[test]
 fn fix_with_an_agent_hands_the_list_to_a_new_agent_or_a_member_and_shows_its_work_on_the_list() {
     let blog = json!({"record": "crew", "id": "writer", "name": "Writer", "field": "cwd", "path": "/Users/me/Documents/blog",
         "state": "missing", "remote": "github.com/me/blog", "effect": "Writer can't start.", "fix": "attn crew set Writer --cwd <folder>"});
