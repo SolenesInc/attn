@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P0: Lost Sigma stop response discards queued user text",
+  "at": "2026-11-30T06:48:45.766Z",
+  "detail": "If the app disconnects after Sigma withdraws queued input on Stop and before chat_result arrives, the restoration callback is dropped. An isolated native wire probe reproduced the empty composer after reconnect with an idle timeline. Sigma source and tests establish withdrawal before the response. Preserve the withdrawn words across a lost response.\n"
+}
