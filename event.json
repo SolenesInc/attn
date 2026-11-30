@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Fix with an agent silently omits visible paths in other profiles",
+  "at": "2026-11-30T00:09:24.499Z",
+  "detail": "At 774daf392, the home path panel presents a list spanning profiles and offers Fix with an agent for that list. The daemon creates the handoff with only the selected profile's missing paths. An isolated two-profile stack check confirmed the handoff succeeds with only one of the two visible rows, and the other remains outside the repair agent's normal profile-scoped list. Align the panel and handoff scope while retaining profile ownership. Independent confirmation and synthetic stack output are on s-e5bfqa, note n-wvmbmm.\n"
+}
