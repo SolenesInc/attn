@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: New shells stay blank, drop splits or lose typing in App acceptance",
+  "at": "2026-11-30T02:18:34.838Z",
+  "fixesBug": "3267438c26a0a45e3a56b0668513556f5ceab411"
+}
