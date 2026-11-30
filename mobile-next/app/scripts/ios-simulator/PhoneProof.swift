@@ -28,6 +28,11 @@ final class PhoneProof: XCTestCase {
     tab.tap()
   }
 
+  func allowNotifications() {
+    let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
+    if allow.waitForExistence(timeout: 10) { allow.tap() }
+  }
+
   func expectLiveQueue(_ name: String) {
     let crew = element("label BEGINSWITH[c] 'Crew ·'")
     if !crew.waitForExistence(timeout: 90) { print(app.debugDescription) }
@@ -39,6 +44,7 @@ final class PhoneProof: XCTestCase {
   func test1Pair() throws {
     let code = try XCTUnwrap(env["ATTN_PAIR_CODE"], "no pairing code")
     app.launch()
+    allowNotifications()
     tab("Pairings")
     XCTAssertFalse(element("identifier == 'pairing-row'").waitForExistence(timeout: 5), "this Simulator is already paired: run the forget step first")
     let field = app.textViews.matching(NSPredicate(format: "label BEGINSWITH 'Pairing code'")).firstMatch
@@ -64,7 +70,27 @@ final class PhoneProof: XCTestCase {
     shot("relaunch-pairings")
   }
 
-  func test3Forget() {
+  func test3Background() {
+    app.launch()
+    tab("Pairings")
+    XCTAssertTrue(element("identifier == 'pairing-row'").waitForExistence(timeout: 30), "no pairing")
+    XCUIDevice.shared.press(.home)
+    XCTAssertTrue(app.wait(for: .runningBackground, timeout: 30), "attn did not go to the background")
+  }
+
+  func test4TapNotification() {
+    let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.005))
+      .press(forDuration: 0.1, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.7)))
+    let note = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'iOS push proof'")).firstMatch
+    XCTAssertTrue(note.waitForExistence(timeout: 30), "no notification")
+    shot("push-notification")
+    note.tap()
+    XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "the tap did not open attn")
+    expectLiveQueue("push-tap-queue")
+  }
+
+  func test5Forget() {
     app.launch()
     tab("Pairings")
     XCTAssertTrue(element("identifier == 'pairing-row'").waitForExistence(timeout: 30), "no pairing")

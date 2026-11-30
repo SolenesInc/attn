@@ -14,8 +14,9 @@
       "bundleIdentifier": "codes.attn.next",
       "infoPlist": {
         "NSCameraUsageDescription": "attn scans the pairing code your computer shows."
-      }
+      },
+      "appleTeamId": "VMGP8G85TK"
     },
-    "plugins": ["./plugins/withMinSdk.cjs"]
+    "plugins": ["./plugins/withMinSdk.cjs", "./plugins/withNotificationService.cjs"]
   }
 }

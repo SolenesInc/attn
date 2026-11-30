@@ -7,7 +7,7 @@ public class AttnKeychainModule: Module {
     Name("AttnKeychain")
 
     AsyncFunction("get") { (key: String) throws -> String? in
-      var query = item(key)
+      var query = try item(key)
       query[kSecReturnData] = true
       query[kSecMatchLimit] = kSecMatchLimitOne
       var found: CFTypeRef?
@@ -20,8 +20,9 @@ public class AttnKeychainModule: Module {
     }
 
     AsyncFunction("set") { (key: String, value: String) throws in
-      SecItemDelete(item(key) as CFDictionary)
-      var attributes = item(key)
+      let found = try item(key)
+      SecItemDelete(found as CFDictionary)
+      var attributes = found
       attributes[kSecValueData] = Data(value.utf8)
       attributes[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
       let status = SecItemAdd(attributes as CFDictionary, nil)
@@ -31,8 +32,11 @@ public class AttnKeychainModule: Module {
     }
   }
 
-  private func item(_ key: String) -> [CFString: Any] {
-    [kSecClass: kSecClassGenericPassword, kSecAttrService: "codes.attn.mobile", kSecAttrAccount: key]
+  private func item(_ key: String) throws -> [CFString: Any] {
+    guard let group = Bundle.main.object(forInfoDictionaryKey: "AttnKeychainGroup") as? String else {
+      throw KeychainFailure("Info.plist has no AttnKeychainGroup, so the notification extension could not read the keys")
+    }
+    return [kSecClass: kSecClassGenericPassword, kSecAttrService: "codes.attn.mobile", kSecAttrAccount: key, kSecAttrAccessGroup: group]
   }
 }
 

@@ -8,10 +8,12 @@ usage: scripts/ios-simulator/drive [--home SSH_HOST --profile PROFILE_ID] [--udi
 Builds mobile-next/app's iOS release build with a UI test bundle, runs it in an
 iOS Simulator without opening a window, and saves a screenshot after each step.
 
-Steps, always run in this order (default: pair relaunch forget):
+Steps, always run in this order (default: pair relaunch push forget):
   pair      pastes a pairing code into Pairings and waits for the live queue;
             it refuses a Simulator that is already paired
   relaunch  restarts the app and waits for the queue and an online pairing
+  push      leaves the app on Pairings in the background, delivers a
+            notification with simctl push, taps it and waits for the queue
   forget    taps Forget until no pairing is left, which revokes this phone on
             each home
 
@@ -38,11 +40,11 @@ while [ $# -gt 0 ]; do
     --udid) udid=$2; shift 2 ;;
     --out) out=$2; shift 2 ;;
     -h | --help) usage; exit 0 ;;
-    pair | relaunch | forget) steps+=("$1"); shift ;;
+    pair | relaunch | push | forget) steps+=("$1"); shift ;;
     *) usage >&2; exit 64 ;;
   esac
 done
-[ ${#steps[@]} -gt 0 ] || steps=(pair relaunch forget)
+[ ${#steps[@]} -gt 0 ] || steps=(pair relaunch push forget)
 [ -d "$ios/attn.xcworkspace" ] || { echo "no $ios/attn.xcworkspace: run pnpm run prebuild first" >&2; exit 1; }
 out=${out:-$(mktemp -d "${TMPDIR:-/tmp}/attn-ios-proof.XXXX")}
 mkdir -p "$out"
@@ -88,17 +90,32 @@ if [[ " ${steps[*]} " == *' pair '* && -z "$code" ]]; then
   [ -n "$code" ] || { echo "the home gave no pairing code" >&2; exit 1; }
 fi
 
-only=()
-for step in "${steps[@]}"; do
-  case $step in
-    pair) only+=(-only-testing:attnProof/PhoneProof/test1Pair) ;;
-    relaunch) only+=(-only-testing:attnProof/PhoneProof/test2Relaunch) ;;
-    forget) only+=(-only-testing:attnProof/PhoneProof/test3Forget) ;;
-  esac
-done
+run_test() {
+  TEST_RUNNER_ATTN_PAIR_CODE=$code TEST_RUNNER_ATTN_PROOF_DIR=$out \
+    xcodebuild test-without-building "${build[@]}" -only-testing:"attnProof/PhoneProof/$1" \
+    -resultBundlePath "$out/$1-$(date +%s).xcresult" >"$out/$1.log" 2>&1 || status=$?
+  grep -E 'error:|Test Case .*(passed|failed)' "$out/$1.log" || true
+}
+
+push_tap() {
+  printf '%s' '{"aps":{"alert":{"title":"iOS push proof","body":"asks: does a tap open the queue?"},"sound":"default"},"home_id":"proof","profile_id":"proof","session_id":"proof","ask_id":"proof"}' >"$out/tap.apns"
+  xcrun simctl push "$udid" "$(node -p "require('$app_dir/app.json').expo.ios.bundleIdentifier")" "$out/tap.apns" >/dev/null
+}
+
 status=0
-TEST_RUNNER_ATTN_PAIR_CODE=$code TEST_RUNNER_ATTN_PROOF_DIR=$out \
-  xcodebuild test-without-building "${build[@]}" "${only[@]}" -resultBundlePath "$out/proof-$(date +%s).xcresult" >"$out/test.log" 2>&1 || status=$?
-grep -E 'error:|Test Case .*(passed|failed)' "$out/test.log" || true
+for step in pair relaunch push forget; do
+  [[ " ${steps[*]} " == *" $step "* ]] || continue
+  case $step in
+    pair) run_test test1Pair ;;
+    relaunch) run_test test2Relaunch ;;
+    push)
+      run_test test3Background
+      [ $status -ne 0 ] || push_tap || status=$?
+      [ $status -ne 0 ] || run_test test4TapNotification
+      ;;
+    forget) run_test test5Forget ;;
+  esac
+  [ $status -eq 0 ] || break
+done
 ls "$out"/*.png 2>/dev/null || true
 exit $status
