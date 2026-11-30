@@ -89,10 +89,10 @@ func (p *pushedPhone) expect(kind, text string) {
 	}
 }
 
-func phonePushWorld(t *testing.T, queue, quiet bool) (*world, *testworld.Peer, *client.Client, *pushedPhone) {
+func phonePushWorld(t *testing.T, queue, quiet bool, others ...fakeagent.Harness) (*world, *testworld.Peer, *client.Client, *pushedPhone) {
 	t.Helper()
 	cloud := testworld.StartCloud(t)
-	w := &world{World: prepareWorld(t, fakeagent.Claude)}
+	w := &world{World: prepareWorld(t, append([]fakeagent.Harness{fakeagent.Claude}, others...)...)}
 	t.Setenv(config.CloudURLEnv, cloud.HomeURL)
 	w.start()
 	app, cli := w.TrustedApp(), w.Client()

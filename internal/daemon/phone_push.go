@@ -15,6 +15,7 @@ import (
 	"github.com/victorarias/attn/internal/bus"
 	"github.com/victorarias/attn/internal/cloudlink"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/sessionmonitor"
 	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/statemarker"
 	"github.com/victorarias/attn/internal/stepclock"
@@ -256,6 +257,11 @@ func (p *phonePushes) awaitsRelease(ev bus.Event) (bool, error) {
 
 func (p *phonePushes) push(ctx context.Context, ev bus.Event) error {
 	d := p.d
+	if handledTurn(ev) {
+		if err := d.store.RemoveHeldPhonePush(ev.Name, ev.Subject); err != nil {
+			return err
+		}
+	}
 	reached := map[string]bool{}
 	waited := false
 	for {
@@ -369,7 +375,8 @@ func (p *phonePushes) waitingNote(ctx context.Context, sessionID protocol.Sessio
 	if stored := d.store.Get(sessionID); stored != nil {
 		session = d.sessionForBroadcast(stored)
 	}
-	if session == nil || !protocol.Deref(session.TurnOwed) {
+	heldStop := heldKind == phonePushWaiting || heldKind == phonePushRunFailed
+	if session == nil || !protocol.Deref(session.TurnOwed) && (!heldStop || d.handledByUserOrAgent(session)) {
 		delete(p.pushedEpisode, sessionID)
 		delete(p.pushedAgentTurn, sessionID)
 		return phonePushNote{}, false, nil
@@ -384,7 +391,6 @@ func (p *phonePushes) waitingNote(ctx context.Context, sessionID protocol.Sessio
 	if !sameState {
 		return phonePushNote{}, false, errPhonePushUnsettled
 	}
-	heldStop := heldKind == phonePushWaiting || heldKind == phonePushRunFailed
 	heldStopUnanswered := heldStop && !d.answeredAtWork(sessionID) && session.State != protocol.SessionStatePendingApproval
 	announced := agentTurn != "" && p.pushedAgentTurn[sessionID] == agentTurn
 	switch {
@@ -460,6 +466,20 @@ func (d *Daemon) askNote(askID, heldKind string) (phonePushNote, bool, error) {
 		collapseID: "ask-" + askID,
 		freshUntil: created.Add(phonePushFreshFor),
 	}, true, nil
+}
+
+func handledTurn(ev bus.Event) bool {
+	var fact turnSettledFact
+	return ev.Name == FactSessionStateChanged && ev.Decode(&fact) == nil && handledBy(fact.SettledBy)
+}
+
+func handledBy(settler sessionmonitor.Settler) bool {
+	return settler == sessionmonitor.SettledByUser || settler == sessionmonitor.SettledByAgent
+}
+
+func (d *Daemon) handledByUserOrAgent(session *protocol.Session) bool {
+	view, ok := d.monitorViewFor(session.ID)
+	return !ok || handledBy(view.Turn.V.SettledBy) || turnSnoozedAt(session, d.clock.Now())
 }
 
 func (d *Daemon) answeredAtWork(sessionID protocol.SessionID) bool {

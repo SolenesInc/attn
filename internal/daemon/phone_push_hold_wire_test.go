@@ -2,6 +2,7 @@ package daemon_test
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -29,9 +30,9 @@ func newHeldPushWorld(t *testing.T) *heldPushWorld {
 	return heldPushWorldIn(t, true)
 }
 
-func heldPushWorldIn(t *testing.T, quiet bool) *heldPushWorld {
+func heldPushWorldIn(t *testing.T, quiet bool, others ...fakeagent.Harness) *heldPushWorld {
 	t.Helper()
-	w, app, cli, phone := phonePushWorld(t, true, quiet)
+	w, app, cli, phone := phonePushWorld(t, true, quiet, others...)
 	setSetting(t, app, "asks_enabled", "true")
 	return &heldPushWorld{world: w, app: app, cli: cli, phone: phone, home: app.SelectedProfile()}
 }
@@ -123,22 +124,25 @@ func (h *heldPushWorld) waitingAgent() (protocol.Session, *fakeagent.Run) {
 	return userRunStops(h.app, agent, settled, "anything to land?", "Should I land this? <!-- attn:state=waiting_input -->"), agent
 }
 
+func (h *heldPushWorld) failedAgent() protocol.Session {
+	h.T.Helper()
+	session, agent, owed := owingIdleAgent(h.phone.t, h.world, h.app, h.cli)
+	settled := settleFromApp(h.app, owed)
+	h.useAttn()
+	h.app.TypeLine(session, "rebase")
+	agent.Prompted()
+	working := testworld.AwaitStateAfter(h.app, settled, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	agent.ProgramStatus("state=error:app=claude-code")
+	return testworld.AwaitStateAfter(h.app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
+}
+
 func TestEveryPushWaitsWhileTheUserIsActiveAndGoesOutOnceTheyStop(t *testing.T) {
 	kinds := []struct {
 		name, text string
 		happen     func(t *testing.T, h *heldPushWorld)
 	}{
 		{"waiting", "Should I land this?", func(_ *testing.T, h *heldPushWorld) { h.waitingAgent() }},
-		{"run_failed", "", func(t *testing.T, h *heldPushWorld) {
-			session, agent, owed := owingIdleAgent(t, h.world, h.app, h.cli)
-			settled := settleFromApp(h.app, owed)
-			h.useAttn()
-			h.app.TypeLine(session, "rebase")
-			agent.Prompted()
-			working := testworld.AwaitStateAfter(h.app, settled, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-			agent.ProgramStatus("state=error:app=claude-code")
-			testworld.AwaitStateAfter(h.app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
-		}},
+		{"run_failed", "", func(_ *testing.T, h *heldPushWorld) { h.failedAgent() }},
 		{"needs_approval", "", func(t *testing.T, h *heldPushWorld) {
 			session, agent, owed := owingIdleAgent(t, h.world, h.app, h.cli)
 			settled := settleFromApp(h.app, owed)
@@ -241,6 +245,126 @@ func TestAHeldStopTheUserAnsweredIsNeverSent(t *testing.T) {
 			h.expectOnly("ask", "Still here?")
 		})
 	}
+}
+
+func (h *heldPushWorld) attnSettlesAHeldStop() (protocol.Session, protocol.Session, *fakeagent.Run) {
+	h.T.Helper()
+	stopped, agent := h.waitingAgent()
+	h.awaitHeld()
+	working, _ := notificationRunStarts(h.phone.t, h.app, h.cli, agent, string(stopped.ID), stopped, "the review is in")
+	return notificationRunSettled(h.app, working), working, agent
+}
+
+func TestAHeldStopIsStillSentWhenAttnSettledItsTurnInANotificationRun(t *testing.T) {
+	t.Run("still working", func(t *testing.T) {
+		h := newHeldPushWorld(t)
+		h.attnSettlesAHeldStop()
+		h.awaitHeld()
+		h.advance(pushIdleLimit)
+		h.expectOnly("waiting", "Should I land this?")
+	})
+	t.Run("the notification run stopped", func(t *testing.T) {
+		h := newHeldPushWorld(t)
+		_, working, agent := h.attnSettlesAHeldStop()
+		agent.Reply("Noted. <!-- attn:state=waiting_input -->")
+		testworld.AwaitStateAfter(h.app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
+		h.advance(pushIdleLimit)
+		h.expectOnly("waiting", "Noted.")
+	})
+	t.Run("after a restart", func(t *testing.T) {
+		h := newHeldPushWorld(t)
+		settled, _, _ := h.attnSettlesAHeldStop()
+		h.restart()
+		h.app, h.cli = h.TrustedApp(), h.Client()
+		h.awaitHeld()
+		testworld.AwaitSessionFromConnect(h.app, string(settled.ID), func(s protocol.Session) bool {
+			return s.State == protocol.SessionStateIdle
+		})
+		h.awaitLink()
+		h.advance(pushIdleLimit)
+		h.expectOnly("waiting", "Should I land this?")
+	})
+}
+
+func TestAHeldStopTheUserSettledOrAnsweredIsNeverSentAfterANotificationRun(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		handle func(h *heldPushWorld)
+	}{
+		{"the user settled it before the notification run", func(h *heldPushWorld) {
+			stopped, agent := h.waitingAgent()
+			h.awaitHeld()
+			settled := settleFromApp(h.app, stopped)
+			notificationRunStarts(h.phone.t, h.app, h.cli, agent, string(stopped.ID), settled, "the review is in")
+		}},
+		{"the user settled it again after attn did", func(h *heldPushWorld) {
+			settled, _, _ := h.attnSettlesAHeldStop()
+			settleFromApp(h.app, settled)
+		}},
+		{"the user answered after attn settled it", func(h *heldPushWorld) {
+			_, working, agent := h.attnSettlesAHeldStop()
+			agent.Reply("Noted. <!-- attn:state=waiting_input -->")
+			stopped := testworld.AwaitStateAfter(h.app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
+			h.app.TypeLine(string(stopped.ID), "yes")
+			agent.Prompted()
+			testworld.AwaitStateAfter(h.app, stopped, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := newHeldPushWorld(t)
+			registerSessions(t, h.world, h.cli, "asker")
+			c.handle(h)
+			h.ask("asker", "Still here?")
+			h.advance(pushIdleLimit)
+			h.expectOnly("ask", "Still here?")
+		})
+	}
+}
+
+func TestAHeldStopTheUserSettledIsNotSentAfterARestart(t *testing.T) {
+	h := newHeldPushWorld(t)
+	asker, _ := mailIdleAgent(h.world, h.app, "docs")
+	stopped := h.failedAgent()
+	h.awaitHeld()
+	settleFromApp(h.app, stopped)
+	h.ask(asker, "Still here?")
+	h.restart()
+	h.app, h.cli = h.TrustedApp(), h.Client()
+	h.awaitHeld()
+	testworld.AwaitSessionFromConnect(h.app, string(stopped.ID), func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	h.awaitLink()
+	h.advance(pushIdleLimit)
+	h.expectOnly("ask", "Still here?")
+}
+
+func TestAHeldStopOfAnAppServerAgentIsDroppedOnlyWhenTheUserAnsweredIt(t *testing.T) {
+	eachAppServer(t, func(t *testing.T, harness fakeagent.Harness) {
+		for _, answered := range []bool{true, false} {
+			t.Run(fmt.Sprintf("answered=%t", answered), func(t *testing.T) {
+				h := heldPushWorldIn(t, true, harness)
+				registerSessions(t, h.world, h.cli, "asker")
+				session, view, server := appServerSession(t, h.world, h.app, harness)
+				promptUntilWorking(h.app, session, view, server, "anything to land?")
+				h.useAttn()
+				server.Reply(view.ConversationID, "Should I land this? <!-- attn:state=waiting_input -->")
+				testworld.AwaitSession(h.app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWaitingInput })
+				h.awaitHeld()
+				if answered {
+					mark := len(h.app.Log())
+					h.app.TypeLine(session, "yes")
+					view.Prompted()
+					server.Prompted(view.ConversationID)
+					testworld.AwaitSessionSince(h.app, mark, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+				}
+				h.ask("asker", "Still here?")
+				h.advance(pushIdleLimit)
+				if !answered {
+					h.phone.expect("waiting", "Should I land this?")
+				}
+				h.expectOnly("ask", "Still here?")
+			})
+		}
+	})
 }
 
 func TestInputWithAnotherProfileSelectedHoldsAPush(t *testing.T) {
