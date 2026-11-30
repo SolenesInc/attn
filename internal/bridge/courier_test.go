@@ -47,7 +47,7 @@ func (s *homeScreen) screen() courier.Screen {
 			s.before()
 		}
 		s.messages <- m
-	}, End: func(reason string) { s.ended <- reason }}
+	}, End: func(reason string) { s.ended <- reason }, Lost: func(reason string) { s.ended <- reason }}
 }
 
 func courierOwner(w *pairWorld, held chan<- *heldCourier) bridge.Handlers {

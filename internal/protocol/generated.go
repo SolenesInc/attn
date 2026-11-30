@@ -3132,6 +3132,9 @@ type CourierEndedEvent struct {
 	// Event corresponds to the JSON schema field "event".
 	Event string `json:"event"`
 
+	// Outpost corresponds to the JSON schema field "outpost".
+	Outpost *string `json:"outpost,omitempty,omitzero"`
+
 	// Reason corresponds to the JSON schema field "reason".
 	Reason string `json:"reason"`
 }

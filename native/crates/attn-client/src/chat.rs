@@ -110,6 +110,9 @@ pub enum Live {
     Closed,
     /// The owner ended the courier, for this reason; opening the chat again watches again.
     Ended(String),
+    /// The outpost the chat runs on, by this id, became unreachable while the screen showed it;
+    /// the chat watches again from the last message applied once that outpost is reachable.
+    Away(String),
 }
 
 /// The timeline of a chat as one screen holds it: the window its courier carries, and the
@@ -250,7 +253,7 @@ impl Chat {
     }
 
     pub(crate) fn open(&mut self) -> Vec<Command> {
-        if self.live == Live::Watching {
+        if matches!(self.live, Live::Watching | Live::Away(_)) {
             return Vec::new();
         }
         self.live = Live::Watching;
@@ -260,24 +263,40 @@ impl Chat {
     }
 
     pub(crate) fn close(&mut self) -> Vec<Command> {
-        if self.live != Live::Watching {
-            return Vec::new();
-        }
+        let commands = match self.live {
+            Live::Watching => vec![Command::Close(self.courier.close())],
+            Live::Away(_) => Vec::new(),
+            Live::Closed | Live::Ended(_) => return Vec::new(),
+        };
         self.live = Live::Closed;
-        vec![Command::Close(self.courier.close())]
+        commands
     }
 
-    pub(crate) fn ended(&mut self, reason: String) {
+    pub(crate) fn ended(&mut self, reason: String, outpost: Option<String>) {
         if self.live == Live::Watching {
-            self.live = Live::Ended(reason);
+            self.live = match outpost {
+                Some(outpost) => Live::Away(outpost),
+                None => Live::Ended(reason),
+            };
         }
     }
 
     /// On a new connection: watch again from the last message applied, and read on.
     pub(crate) fn reconnected(&mut self) -> Vec<Command> {
-        if self.live != Live::Watching {
+        if !matches!(self.live, Live::Watching | Live::Away(_)) {
             return Vec::new();
         }
+        self.watch_again()
+    }
+
+    /// Whether the chat is away with one of the `reachable` outposts, and so watches again.
+    pub(crate) fn returns_with(&self, reachable: &[String]) -> bool {
+        matches!(&self.live, Live::Away(outpost) if reachable.contains(outpost))
+    }
+
+    /// Watches again from the last message applied, and reads on.
+    pub(crate) fn watch_again(&mut self) -> Vec<Command> {
+        self.live = Live::Watching;
         self.courier.reconnected();
         self.forget_read();
         let mut out = vec![self.watch()];

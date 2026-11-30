@@ -1,7 +1,9 @@
 use std::sync::Arc;
 
 use attn_client::{Chat, Live};
-use attn_protocol::{ChatRowsResultMessage, CourierEndedEvent, CourierEvent};
+use attn_protocol::{
+    ChatRowsResultMessage, CourierEndedEvent, CourierEvent, OutpostInfo, OutpostsUpdatedMessage,
+};
 use attn_testkit::{Daemon, World, message};
 use serde_json::{Value, json};
 
@@ -666,5 +668,160 @@ fn an_ended_courier_leaves_what_the_chat_held_until_it_opens_again() {
 
     open(&mut world);
     assert_eq!(watches(&world).len(), 2);
+    assert!(world.runtime_is_at_rest());
+}
+
+fn outpost(reach: &str) -> OutpostInfo {
+    OutpostInfo {
+        id: "studio".into(),
+        name: "Studio".into(),
+        destination: "studio:7777".into(),
+        state: if reach == "reachable" {
+            "connected"
+        } else {
+            "lost"
+        }
+        .into(),
+        reach: reach.into(),
+        state_since: "2026-11-30T12:00:00Z".into(),
+        ..OutpostInfo::default()
+    }
+}
+
+fn outposts(world: &mut World, reach: &str) {
+    world.daemon.emit(OutpostsUpdatedMessage {
+        outposts: vec![outpost(reach)],
+        ..OutpostsUpdatedMessage::new()
+    });
+    world.settle();
+}
+
+fn ended(world: &mut World, reason: &str, outpost: Option<&str>) {
+    world.daemon.emit(CourierEndedEvent {
+        courier: COURIER.into(),
+        reason: reason.into(),
+        outpost: outpost.map(Into::into),
+        ..CourierEndedEvent::new()
+    });
+    world.settle();
+}
+
+/// A chat at n 2 whose courier the home ended as the bridge to its outpost, Studio, closed.
+fn away() -> World {
+    let mut world = opened();
+    let grow = courier(
+        2,
+        false,
+        change(json!([["a", ["rows", 1, "text"], " two"]])),
+    );
+    emit(&mut world, [grow]);
+    ended(&mut world, "the bridge to Studio closed", Some("studio"));
+    outposts(&mut world, "unreachable");
+    world
+}
+
+#[test]
+fn a_chat_whose_outpost_went_away_watches_again_from_its_number_once_the_outpost_is_reachable() {
+    let mut world = away();
+
+    assert_eq!(
+        chat(&world).live(),
+        &Live::Away("studio".into()),
+        "the app shows what it held as not live"
+    );
+    assert_eq!(ids(&world), ["u1", "a1"], "the app keeps what it held");
+    assert_eq!(
+        watches(&world).len(),
+        1,
+        "nothing watches while Studio is unreachable"
+    );
+
+    outposts(&mut world, "reachable");
+
+    assert_eq!(
+        watches(&world).last().unwrap(),
+        &json!({"cmd": "chat_watch", "session_id": SESSION, "courier": COURIER, "resume": 2}),
+        "the app watches again from the last message it applied"
+    );
+    assert_eq!(chat(&world).live(), &Live::Watching);
+    let gap = courier(
+        3,
+        false,
+        change(json!([["a", ["rows", 1, "text"], " three"]])),
+    );
+    emit(&mut world, [gap]);
+    assert_eq!(
+        held(&world)[1]["text"],
+        "hello two three",
+        "the gap applies"
+    );
+    assert_eq!(acks(&world), [1, 2, 3]);
+    outposts(&mut world, "reachable");
+    assert_eq!(
+        watches(&world).len(),
+        2,
+        "a watching chat does not watch again"
+    );
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn a_chat_whose_outpost_went_away_takes_a_fresh_timeline_when_the_owner_no_longer_keeps_it() {
+    let mut world = away();
+    outposts(&mut world, "reachable");
+
+    let rows = json!([
+        user("u1", 1, "hi"),
+        answer("a1", 2, "hello two"),
+        user("u2", 3, "more")
+    ]);
+    emit(&mut world, [courier(1, true, timeline(rows, None))]);
+
+    assert_eq!(ids(&world), ["u1", "a1", "u2"]);
+    assert_eq!(acks(&world), [1, 2, 1]);
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn a_chat_closed_while_its_outpost_was_away_does_not_watch_again_when_it_returns() {
+    let mut world = away();
+
+    world.link().commands().close_chat(SESSION);
+    world.settle();
+    outposts(&mut world, "reachable");
+    world.reconnect();
+
+    assert_eq!(chat(&world).live(), &Live::Closed);
+    assert_eq!(watches(&world).len(), 1);
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn a_chat_whose_session_closed_does_not_watch_again_when_its_outpost_is_reachable() {
+    let mut world = opened();
+
+    ended(&mut world, "the session closed", None);
+    outposts(&mut world, "unreachable");
+    outposts(&mut world, "reachable");
+
+    assert_eq!(
+        chat(&world).live(),
+        &Live::Ended("the session closed".into())
+    );
+    assert_eq!(watches(&world).len(), 1);
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn a_chat_whose_outpost_went_away_watches_again_on_a_new_connection() {
+    let mut world = away();
+
+    world.reconnect();
+
+    assert_eq!(
+        watches(&world).last().unwrap(),
+        &json!({"cmd": "chat_watch", "session_id": SESSION, "courier": COURIER, "resume": 2}),
+        "the home says again whether Studio is reachable"
+    );
     assert!(world.runtime_is_at_rest());
 }

@@ -253,8 +253,12 @@ func (d *Daemon) outpostConn(host string) (*bridge.Conn, string, error) {
 	if conn, reach := outpostReach(d.enrollmentStatus().IsHome(), r.dialers[row.ID]); reach == protocol.OutpostReachReachable {
 		return conn, row.Name, nil
 	}
-	return nil, row.Name, fmt.Errorf("%s is unreachable; this needs it now", row.Name)
+	return nil, row.Name, &outpostUnreachableError{message: row.Name + " is unreachable; this needs it now"}
 }
+
+type outpostUnreachableError struct{ message string }
+
+func (e *outpostUnreachableError) Error() string { return e.message }
 
 func outpostReach(home bool, run *outpostDial) (*bridge.Conn, protocol.OutpostReach) {
 	if !home || run == nil || run.state == bridge.StateLost || run.state == bridge.StateRefused {
@@ -302,6 +306,9 @@ func (r *Router) Courier(msg protocol.ChatWatchMessage, screen courier.Screen) (
 	}
 	if conn != nil {
 		stream, err := conn.Courier(r.daemon.life.Context(), bridge.CourierRequest{Session: msg.SessionID, Courier: msg.Courier, Resume: msg.Resume}, screen)
+		if _, refused := errors.AsType[*bridge.CallRejected](err); err != nil && !refused {
+			return nil, &outpostUnreachableError{message: err.Error()}
+		}
 		if err != nil {
 			return nil, err
 		}

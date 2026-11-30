@@ -10703,11 +10703,14 @@ model CourierEvent {
 }
 
 // The courier ended and sends nothing more; the screen opens it again to go
-// on.
+// on. With outpost, it ended because that outpost became unreachable, and the
+// owner may still keep it: the screen watches again, resuming, once that
+// outpost is reachable.
 model CourierEndedEvent {
   event: "courier_ended";
   courier: string;
   reason: string;
+  outpost?: string;
 }
 
 // Reads rows of a chat outside its courier, as the server's timeline/rows

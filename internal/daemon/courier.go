@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"errors"
 
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/courier"
@@ -40,10 +41,25 @@ func (d *Daemon) handleChatWatch(client *wsClient, msg *protocol.ChatWatchMessag
 func (d *Daemon) watchChat(client *wsClient, msg *protocol.ChatWatchMessage, profile string) {
 	id := msg.Courier
 	inProfile := func() bool { return client.selectedProfile() == profile }
-	ended := func(reason string) {
-		d.sendToClient(client, protocol.CourierEndedEvent{Event: protocol.EventCourierEnded, Courier: id, Reason: reason})
+	outpost := d.sessionPlace(msg.SessionID).Outpost()
+	ended := func(reason string, away bool) {
+		event := protocol.CourierEndedEvent{Event: protocol.EventCourierEnded, Courier: id, Reason: reason}
+		if away && outpost != "" {
+			event.Outpost = protocol.Ptr(outpost)
+		}
+		d.sendToClient(client, event)
 	}
 	var route bridge.CourierHold
+	forget := func(reason string, away bool) {
+		client.courierMu.Lock()
+		if client.couriers[id].route == route {
+			delete(client.couriers, id)
+		}
+		client.courierMu.Unlock()
+		if inProfile() {
+			ended(reason, away)
+		}
+	}
 	screen := courier.Screen{
 		Send: func(m courier.Message) {
 			if !inProfile() {
@@ -55,24 +71,17 @@ func (d *Daemon) watchChat(client *wsClient, msg *protocol.ChatWatchMessage, pro
 			}
 			d.sendToClient(client, event)
 		},
-		End: func(reason string) {
-			client.courierMu.Lock()
-			if client.couriers[id].route == route {
-				delete(client.couriers, id)
-			}
-			client.courierMu.Unlock()
-			if inProfile() {
-				ended(reason)
-			}
-		},
+		End:  func(reason string) { forget(reason, false) },
+		Lost: func(reason string) { forget(reason, true) },
 	}
 	carried, err := d.router().Courier(*msg, screen)
 	if err != nil {
-		reason := err.Error()
 		if !inProfile() {
-			reason = courierLeftProfile
+			ended(courierLeftProfile, false)
+			return
 		}
-		ended(reason)
+		_, away := errors.AsType[*outpostUnreachableError](err)
+		ended(err.Error(), away)
 		return
 	}
 	pausepoint.At(pausepoint.ChatWatchCarried)
@@ -90,7 +99,7 @@ func (d *Daemon) watchChat(client *wsClient, msg *protocol.ChatWatchMessage, pro
 		route.Leave()
 	case outside:
 		route.Close()
-		ended(courierLeftProfile)
+		ended(courierLeftProfile, false)
 	case previous != nil:
 		previous.Leave()
 	}

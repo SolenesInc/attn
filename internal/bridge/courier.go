@@ -91,7 +91,7 @@ func (s *CourierStream) deliver(reader *bufio.Reader, screen courier.Screen, pee
 			left := s.left
 			s.mu.Unlock()
 			if !left {
-				screen.End(fmt.Sprintf("the bridge to %s closed", peer))
+				screen.Lost(fmt.Sprintf("the bridge to %s closed", peer))
 			}
 			return
 		}

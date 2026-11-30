@@ -205,13 +205,28 @@ func TestAChatOnAnOutpostCrossesTheBridgeByCourierBesideATerminal(t *testing.T) 
 	t.Log("(3b) a watch sent while the bridge stalled left the app's typing to a home terminal untouched, and opened once the bridge recovered")
 
 	pair.Disconnect()
-	testworld.Await(app, protocol.EventCourierEnded, func(e protocol.CourierEndedEvent) bool { return e.Courier == screen.courier })
-	server.ToolCall(conversation, courierBash("missed while the bridge was down"))
+	lost := testworld.Await(app, protocol.EventCourierEnded, func(e protocol.CourierEndedEvent) bool { return e.Courier == screen.courier })
 	mark := app.EventCount()
+	watchCourier(t, app, session, screen.courier, protocol.Ptr(screen.n))
+	unrouted := testworld.AwaitSince(app, mark, protocol.EventCourierEnded, func(e protocol.CourierEndedEvent) bool { return e.Courier == screen.courier })
+	server.ToolCall(conversation, courierBash("missed while the bridge was down"))
+	mark = app.EventCount()
 	pair.Reconnect()
 	stopRetries := pair.Home.FireTimers(bridge.RetryTimer)
-	outpostReachSince(app, mark, "outpost", protocol.OutpostReachReachable)
+	returned := outpostReachSince(app, mark, "outpost", protocol.OutpostReachReachable)
 	stopRetries()
+	for _, ended := range []protocol.CourierEndedEvent{lost, unrouted} {
+		if away := protocol.Deref(ended.Outpost); away != returned.ID {
+			t.Fatalf("the home ended the courier with %q naming outpost %q, want %q, the outpost whose return lets the app watch again", ended.Reason, away, returned.ID)
+		}
+	}
+	t.Logf("(4a) the bridge's drop ended the courier with %q, and a watch while the outpost was away with %q; both named outpost %s, which outposts_updated then showed reachable", lost.Reason, unrouted.Reason, returned.ID)
+	watchCourier(t, app, shell, "shell-screen", nil)
+	refused := testworld.Await(app, protocol.EventCourierEnded, func(e protocol.CourierEndedEvent) bool { return e.Courier == "shell-screen" })
+	if refused.Outpost != nil {
+		t.Fatalf("the reachable outpost refused a watch on a session with no chat (%q) and the end named outpost %q, want an end the app keeps ended", refused.Reason, *refused.Outpost)
+	}
+	t.Logf("(4b) the reachable outpost refused a watch on a shell session with %q, an end that names no outpost", refused.Reason)
 	back := screen.resumeOn(app, session)
 	gap := back.next()
 	if gap.N != screen.n+1 || protocol.Deref(gap.Fresh) || len(back.rows) != len(screen.rows)+2 {

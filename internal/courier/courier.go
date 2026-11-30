@@ -38,10 +38,12 @@ type Message struct {
 	Load  json.RawMessage
 }
 
-// Screen is where a courier's messages go, in order. Neither call may block.
+// Screen is where a courier's messages go, in order. No call may block. Lost is for a hop between the owner and
+// the screen: the way to the owner closed, and the owner may keep the courier for its grace time.
 type Screen struct {
 	Send func(Message)
 	End  func(reason string)
+	Lost func(reason string)
 }
 
 type Life interface {

@@ -321,8 +321,9 @@ impl Commands {
             let Some(chat) = chats.get_mut(session) else {
                 return (false, Vec::new());
             };
+            let shown = chat.live().clone();
             let commands = Arc::make_mut(chat).close();
-            (!commands.is_empty(), commands)
+            (chat.live() != &shown, commands)
         });
         shared.send_chats(commands);
     }
@@ -904,7 +905,10 @@ impl Task {
                     else {
                         return (false, ());
                     };
-                    (true, Arc::make_mut(chat).ended(message.reason))
+                    (
+                        true,
+                        Arc::make_mut(chat).ended(message.reason, message.outpost),
+                    )
                 });
                 None
             }
@@ -1017,7 +1021,22 @@ impl Task {
             }
             "outposts_updated" => {
                 let message: OutpostsUpdatedMessage = parse(&header.event, text)?;
+                let reachable: Vec<String> = message
+                    .outposts
+                    .iter()
+                    .filter(|outpost| outpost.reach == "reachable")
+                    .map(|outpost| outpost.id.clone())
+                    .collect();
                 self.store.set_outposts(message.outposts, message.home_name);
+                let commands = self.store.change_chats(|chats| {
+                    let commands: Vec<_> = chats
+                        .values_mut()
+                        .filter(|chat| chat.returns_with(&reachable))
+                        .flat_map(|chat| Arc::make_mut(chat).watch_again())
+                        .collect();
+                    (!commands.is_empty(), commands)
+                });
+                self.shared.send_chats(commands);
                 None
             }
             "phones_updated" => {

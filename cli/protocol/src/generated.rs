@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "bb7765a46554";
+pub const PROTOCOL_VERSION: &str = "8a51ea21e131";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -2718,6 +2718,8 @@ impl CourierCloseMessage {
 pub struct CourierEndedEvent {
     pub courier: String,
     pub event: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outpost: Option<String>,
     pub reason: String,
 }
 
