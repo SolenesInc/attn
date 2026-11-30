@@ -37,6 +37,7 @@ harness id or assume single-harness behavior.
     (Claude mod)
   - `Custody.Uncertain`, `LaunchRequest.Note` (plugin RPC)
   - `TerminalEvent.{Handed,Working,Restarting}` (shared Codex)
+  - `Facts.Chat`, which only Sigma states true (Sigma chats)
 - **Not leaks:** `Facts` fields (every adapter states all of them), CLI hook
   adapters in `cli/attn/src/hooks/{claude,codex}.rs`, and `pty-host` title
   parsers selected via spawn `TitleKind`.
