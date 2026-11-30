@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: fix-with-an-agent wire test expects 'this Mac' on Linux",
+  "at": "2026-11-30T00:55:03.619Z",
+  "fixesBug": "e090d179a35989b8dc20869c22ea16a52025e2e5"
+}
