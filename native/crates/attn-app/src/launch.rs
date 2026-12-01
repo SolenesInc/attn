@@ -69,6 +69,7 @@ impl Launch {
             app_pid: std::process::id(),
             clock: Clock::system(),
             wall: crate::WallClock::system(),
+            system: crate::system_idle::probe(),
             pulse: Pulse::default(),
             terminals,
             replies,

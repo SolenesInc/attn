@@ -118,6 +118,7 @@ native_macos:
   - '!native/crates/attn-app/src/launch.rs'
   - '!native/crates/attn-app/src/lib.rs'
   - '!native/crates/attn-app/src/main.rs'
+  - '!native/crates/attn-app/src/system_idle.rs'
   - '!native/crates/attn-app/src/tauri_settings.rs'
   - '!native/crates/attn-app/src/view/sounds.rs'
   - '!native/crates/attn-app/src/window_host.rs'

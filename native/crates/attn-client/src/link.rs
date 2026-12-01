@@ -33,7 +33,7 @@ use crate::liveness::{Check, Heard, Liveness};
 use crate::presence::Presence;
 use crate::{
     CLIENT_KIND, Clock, Connection, HomeUnreachable, MigrationMarker, Performance, Pulse, Refusal,
-    Sight, Slices, Store, WallClock, setting,
+    Sight, Slices, Store, SystemProbe, WallClock, setting,
 };
 
 const FIRST_RETRY: Duration = Duration::from_secs(1);
@@ -77,6 +77,7 @@ impl LinkConfig {
             app_pid: self.app_pid,
             clock: self.clock.clone(),
             wall: self.wall.clone(),
+            system: self.system.clone(),
             pulse: self.pulse.clone(),
             terminals,
             replies,
@@ -116,6 +117,8 @@ pub struct LinkConfig {
     pub clock: Clock,
     /// The clock the person's idle time is read on.
     pub wall: WallClock,
+    /// What the computer says of the person, read at each presence report.
+    pub system: SystemProbe,
     pub pulse: Pulse,
     /// What the daemon says about terminals, on the link's thread, in arrival order.
     pub terminals: TerminalSink,
@@ -215,6 +218,7 @@ struct Shared {
     pulse: Pulse,
     clock: Clock,
     wall: WallClock,
+    system: SystemProbe,
     store: Store,
     client_id: String,
 }
@@ -250,7 +254,7 @@ impl Shared {
         if !news(&mut state.presence, now_ms, now) || state.outbox.is_none() {
             return;
         }
-        let Some(report) = state.presence.report(now_ms, now) else {
+        let Some(report) = state.presence.report(now_ms, now, &self.system) else {
             return;
         };
         drop(state);
@@ -395,6 +399,7 @@ impl Link {
             pulse: config.pulse.clone(),
             clock: config.clock.clone(),
             wall: config.wall.clone(),
+            system: config.system.clone(),
             store: store.clone(),
             client_id: config.client_id.clone(),
         });

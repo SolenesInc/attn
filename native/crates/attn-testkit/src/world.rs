@@ -1,5 +1,5 @@
 use std::cell::{Cell, RefCell};
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
@@ -36,6 +36,43 @@ fn wall_clock(ms: &Arc<AtomicI64>) -> attn_app::WallClock {
     attn_app::WallClock::new(move || ms.load(Ordering::SeqCst))
 }
 
+/// The computer the app runs on, as its system counts the person: when they last gave any app
+/// an input, on the wall clock, and whether its screen is locked. The person launched the app
+/// when the world starts, and every input to the app is input to the computer.
+#[derive(Clone)]
+struct Computer {
+    wall_ms: Arc<AtomicI64>,
+    input_at_ms: Arc<AtomicI64>,
+    locked: Arc<AtomicBool>,
+}
+
+impl Computer {
+    fn new(wall_ms: &Arc<AtomicI64>) -> Computer {
+        Computer {
+            wall_ms: wall_ms.clone(),
+            input_at_ms: Arc::new(AtomicI64::new(wall_ms.load(Ordering::SeqCst))),
+            locked: Arc::default(),
+        }
+    }
+
+    fn heard_input(&self) {
+        self.input_at_ms
+            .store(self.wall_ms.load(Ordering::SeqCst), Ordering::SeqCst);
+    }
+
+    fn probe(&self) -> attn_client::SystemProbe {
+        let computer = self.clone();
+        attn_client::SystemProbe::new(move || {
+            let idle = computer.wall_ms.load(Ordering::SeqCst)
+                - computer.input_at_ms.load(Ordering::SeqCst);
+            attn_client::SystemPresence {
+                idle: Some(Duration::from_millis(idle.max(0) as u64)),
+                locked: computer.locked.load(Ordering::SeqCst),
+            }
+        })
+    }
+}
+
 /// The app on a windowless `Runtime`, with its real link connected to a scripted daemon over
 /// loopback. Time moves only when the test calls `advance`.
 pub struct World {
@@ -64,6 +101,7 @@ pub struct World {
     terminals: attn_app::TerminalInbox,
     clock: ManualClock,
     wall_ms: Arc<AtomicI64>,
+    computer: Computer,
     pulse: Pulse,
     store: Store,
     orders: crate::tiles::Orders,
@@ -364,6 +402,7 @@ impl World {
         let frames: Arc<Mutex<Vec<Frame>>> = Arc::default();
         let clock = ManualClock::default();
         let wall_ms = Arc::new(AtomicI64::new(WALL_START_MS));
+        let computer = Computer::new(&wall_ms);
         let received = frames.clone();
         let terminals = attn_app::TerminalInbox::default();
         let to_app = {
@@ -394,6 +433,7 @@ impl World {
             app_pid: std::process::id(),
             clock: Clock::Manual(clock.clone()),
             wall: wall_clock(&wall_ms),
+            system: computer.probe(),
             pulse: pulse.clone(),
             terminals: Box::new(move |event| {
                 if let TerminalEvent::Frame(frame) = &event {
@@ -485,6 +525,7 @@ impl World {
             terminals,
             clock,
             wall_ms,
+            computer,
             pulse,
             store,
             orders,
@@ -499,6 +540,7 @@ impl World {
 
     /// The person resizes the window to `size` points wide and tall, then settles.
     pub fn resize(&mut self, size: (f32, f32)) {
+        self.computer.heard_input();
         Driver {
             runtime: &mut self.runtime,
         }
@@ -531,6 +573,7 @@ impl World {
     /// Window > Close's ⌘W or Edit > Redo's ⇧⌘Z, then settles. True when the app left the key,
     /// so the item acts: Close closes the window, and with the only window the app quits.
     pub fn press_menu_key(&mut self, ev: KeyEvent) -> bool {
+        self.computer.heard_input();
         LEFT.set(false);
         self.runtime.key(ev);
         self.settle();
@@ -541,6 +584,7 @@ impl World {
     /// and the app and the daemon have stopped exchanging messages. Rune polls at the start of
     /// a frame, before its input, as a window's next frame after a keystroke does.
     pub fn gesture(&mut self, f: impl FnOnce(&mut Driver)) {
+        self.computer.heard_input();
         f(&mut Driver {
             runtime: &mut self.runtime,
         });
@@ -553,6 +597,7 @@ impl World {
     /// input polls before it, and no later frame comes unless what the input changed asks for
     /// one. Unlike [`Self::gesture`], no extra frame lets the app's poll see the change.
     pub fn input_at_rest(&mut self, f: impl FnOnce(&mut Driver)) {
+        self.computer.heard_input();
         f(&mut Driver {
             runtime: &mut self.runtime,
         });
@@ -563,6 +608,7 @@ impl World {
     /// window's frame took the terminals' events and before its key handler runs: output that
     /// arrived before the key left, which the window takes only on its next frame.
     pub fn type_while_earlier_output_arrives(&mut self, frame: Vec<u8>, text: &str) {
+        self.computer.heard_input();
         let (key_started, await_key) = std::sync::mpsc::channel();
         let (output_queued, await_output) = std::sync::mpsc::channel();
         BEFORE_KEY.set(Some(Box::new(move || {
@@ -617,6 +663,7 @@ impl World {
         let mut sampler = rune::motion_gate::Sampler::new(&mut self.runtime, hz);
         self.sample(&mut sampler, 0.0);
         sampler.input("gesture");
+        self.computer.heard_input();
         cause(
             &self.daemon,
             &mut Driver {
@@ -778,6 +825,17 @@ impl World {
             .fetch_add(by.as_millis() as i64, Ordering::SeqCst);
     }
 
+    /// The person gives another app an input: the computer's idle time starts over, and the app
+    /// hears nothing of it.
+    pub fn input_elsewhere(&mut self) {
+        self.computer.heard_input();
+    }
+
+    /// The person locks the computer's screen, or unlocks it.
+    pub fn lock_screen(&mut self, locked: bool) {
+        self.computer.locked.store(locked, Ordering::SeqCst);
+    }
+
     /// The system tells the app that the network changed, and the window settles.
     pub fn network_changed(&mut self) {
         self.link().commands().network_changed();
@@ -905,6 +963,7 @@ impl World {
 
     /// The person resizes tile window `key` to `size` points, then settles.
     pub fn resize_tile_window(&mut self, key: &str, size: (f32, f32)) {
+        self.computer.heard_input();
         let tile = self.tile_mut(key);
         Driver {
             runtime: &mut tile.runtime,
@@ -919,6 +978,7 @@ impl World {
 
     /// Runs a user action in tile window `key`, then settles.
     pub fn tile_gesture(&mut self, key: &str, f: impl FnOnce(&mut Driver)) {
+        self.computer.heard_input();
         f(&mut Driver {
             runtime: &mut self.tile_mut(key).runtime,
         });
@@ -1069,6 +1129,7 @@ impl World {
 
     /// Runs a user action in the Quick Capture panel, then settles.
     pub fn capture_gesture(&mut self, f: impl FnOnce(&mut Driver<attn_app::quick_capture::Panel>)) {
+        self.computer.heard_input();
         f(&mut Driver {
             runtime: &mut self.capture.runtime,
         });

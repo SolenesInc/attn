@@ -22,7 +22,13 @@ fn reports_that_home_is_on_screen_as_soon_as_it_connects_and_keeps_reporting_whi
     let mut world = launch();
     assert_eq!(
         reports(&world),
-        [json!({"cmd": "set_client_presence", "visible": true, "dashboard_visible": true})]
+        [json!({
+            "cmd": "set_client_presence",
+            "visible": true,
+            "dashboard_visible": true,
+            "system_idle_seconds": 0.0,
+            "screen_locked": false
+        })]
     );
 
     world.advance(HEARTBEAT);
@@ -49,7 +55,13 @@ fn reports_the_moment_the_window_is_hidden_without_waiting_for_the_heartbeat() {
 
     assert_eq!(
         reports(&world)[1..],
-        [json!({"cmd": "set_client_presence", "visible": false, "dashboard_visible": true})]
+        [json!({
+            "cmd": "set_client_presence",
+            "visible": false,
+            "dashboard_visible": true,
+            "system_idle_seconds": 0.0,
+            "screen_locked": false
+        })]
     );
 }
 
@@ -61,7 +73,14 @@ fn reports_leaving_home_for_an_agent() {
 
     assert_eq!(
         reports(&world).last().unwrap(),
-        &json!({"cmd": "set_client_presence", "visible": true, "dashboard_visible": false, "idle_seconds": 0.0})
+        &json!({
+            "cmd": "set_client_presence",
+            "visible": true,
+            "dashboard_visible": false,
+            "idle_seconds": 0.0,
+            "system_idle_seconds": 0.0,
+            "screen_locked": false
+        })
     );
 }
 
@@ -112,5 +131,63 @@ fn reports_the_first_input_after_a_heartbeat_at_once_and_holds_later_input_for_t
     world.gesture(|app| app.move_to((420.0, 300.0)));
     assert_eq!(reports(&world).len(), after_heartbeat + 2);
     assert_eq!(reports(&world).last().unwrap()["idle_seconds"], json!(0.0));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn every_report_says_how_long_the_computer_has_been_idle_and_whether_its_screen_is_locked() {
+    let mut world = launch();
+
+    world.advance(HEARTBEAT);
+    world.cover(true);
+
+    for report in reports(&world) {
+        assert!(report["system_idle_seconds"].is_f64(), "{report}");
+        assert!(report["screen_locked"].is_boolean(), "{report}");
+    }
+    assert_eq!(
+        reports(&world).last().unwrap()["system_idle_seconds"],
+        json!(30.0)
+    );
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn input_in_another_app_reaches_the_daemon_at_the_next_heartbeat() {
+    let mut world = launch();
+    world.advance(HEARTBEAT);
+    world.advance(Duration::from_secs(20));
+    let before = reports(&world).len();
+
+    world.input_elsewhere();
+    assert_eq!(reports(&world).len(), before, "the app hears nothing of it");
+
+    world.advance(Duration::from_secs(10));
+
+    let reports = reports(&world);
+    assert_eq!(reports.len(), before + 1);
+    let heartbeat = reports.last().unwrap();
+    assert_eq!(heartbeat["system_idle_seconds"], json!(10.0));
+    assert!(heartbeat.get("idle_seconds").is_none(), "{heartbeat}");
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn a_lock_reaches_the_daemon_at_the_next_report_and_an_unlock_at_the_one_after() {
+    let mut world = launch();
+
+    world.lock_screen(true);
+    world.advance(HEARTBEAT);
+    assert_eq!(
+        reports(&world).last().unwrap()["screen_locked"],
+        json!(true)
+    );
+
+    world.lock_screen(false);
+    world.advance(HEARTBEAT);
+    assert_eq!(
+        reports(&world).last().unwrap()["screen_locked"],
+        json!(false)
+    );
     assert!(world.runtime_is_at_rest());
 }

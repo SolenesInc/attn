@@ -21,7 +21,7 @@ pub use link::{
     context_cap_id, plugin_action, pr_action_id,
 };
 pub use performance::Performance;
-pub use presence::Sight;
+pub use presence::{Sight, SystemPresence, SystemProbe};
 pub use pulse::Pulse;
 pub use store::{
     AppMachine, CLOSES_KEPT, Closes, Connection, Desktop, Facts, Garden, GitHub, HomeUnreachable,

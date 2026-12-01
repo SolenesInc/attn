@@ -82,6 +82,7 @@ fn link_config() -> Result<impl FnOnce(TerminalSink, ReplySink) -> LinkConfig, S
         app_pid: std::process::id(),
         clock: Clock::system(),
         wall: crate::WallClock::system(),
+        system: attn_client::SystemProbe::unread(),
         pulse: Pulse::default(),
         terminals,
         replies,

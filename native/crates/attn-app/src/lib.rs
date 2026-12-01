@@ -63,6 +63,7 @@ mod settings;
 mod shell;
 mod shortcut_editor;
 pub mod sidebar;
+mod system_idle;
 #[cfg(target_os = "macos")]
 pub mod tauri_settings;
 mod terminal;

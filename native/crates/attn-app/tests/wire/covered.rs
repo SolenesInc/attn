@@ -98,6 +98,7 @@ impl App {
                 app_pid: std::process::id(),
                 clock: Clock::system(),
                 wall: attn_app::WallClock::new(|| WALL_START_MS),
+                system: attn_client::SystemProbe::unread(),
                 pulse: Pulse::default(),
                 terminals,
                 replies,
