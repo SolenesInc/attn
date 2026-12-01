@@ -281,26 +281,67 @@ fn set_current(state: &mut State, desktop: &str, refused: Refused, tx: &mut Tx) 
         .iter()
         .find(|d| d.id == desktop)
         .map(|d| d.active_pane_id.clone());
-    if let Some(leaf) =
-        active.filter(|_| state.facts.connection != attn_client::Connection::Connected)
+    if state.facts.connection != attn_client::Connection::Connected
+        && let Some(leaf) = &active
     {
-        give_keyboard(state, desktop, &leaf, tx);
-        show_here(state, desktop, &leaf, tx);
+        give_keyboard(state, desktop, leaf, tx);
+        show_here(state, desktop, leaf, tx);
         return;
     }
     state.window.desk.awaited = None;
+    if let Some(leaf) = &active {
+        give_keyboard(state, desktop, leaf, tx);
+    }
     let desktop_id = desktop.to_owned();
-    state.act(
+    let going = desktop.to_owned();
+    state.ask(
         |request_id| DesktopSetCurrentMessage {
             request_id,
             profile_id,
             desktop_id,
             ..DesktopSetCurrentMessage::new()
         },
-        refused,
-        |_, _, _| {},
+        move |state: &mut State, answer, tx: &mut Tx| {
+            if let Err(reason) = answer.outcome() {
+                refused_switch(state, &going, refused, reason, tx);
+            }
+        },
         tx,
     );
+}
+
+/// The daemon refused to go to `going`, which the keyboard may have gone ahead to.
+fn refused_switch(state: &mut State, going: &str, refused: Refused, reason: String, tx: &mut Tx) {
+    let text = if take_back_ahead(state, going, tx) {
+        Some(lost_while_switching(&reason))
+    } else {
+        refused.say(reason)
+    };
+    if let Some(text) = text {
+        state.window.notify(text, tx);
+    }
+}
+
+/// Gives the keyboard, gone ahead to `going`, back to the shown desktop's active tile, dropping
+/// what was typed for it; whether anything was dropped.
+pub(crate) fn take_back_ahead(state: &mut State, going: &str, tx: &mut Tx) -> bool {
+    let ahead = state.window.keyboard_ahead(&state.facts)
+        && state
+            .window
+            .keyboard
+            .as_ref()
+            .is_some_and(|h| h.desktop == going);
+    let Some(shown) = state.facts.current_desktop().filter(|_| ahead) else {
+        return false;
+    };
+    let (desktop, leaf) = (shown.id.clone(), shown.active_pane_id.clone());
+    give_keyboard(state, &desktop, &leaf, tx)
+}
+
+/// What the window says when the daemon refused a switch the keyboard went ahead for, and what
+/// was typed for it is dropped.
+pub(crate) fn lost_while_switching(reason: &str) -> String {
+    format!("Input typed while switching could not be delivered: {reason}")
 }
 
 /// Goes to the desktop on `slot`, creating it when missing. The current desktop's own digit
@@ -429,7 +470,9 @@ pub(super) fn finish_move_to_desktop(
                 .filter(|id| !id.is_empty())
                 .unwrap_or(moved);
             match landing {
-                Some(desktop) => give_keyboard(state, &desktop, &final_leaf, tx),
+                Some(desktop) => {
+                    give_keyboard(state, &desktop, &final_leaf, tx);
+                }
                 None => {
                     let made = parsed.and_then(|r| r.desktops?.into_iter().find(|d| d.id != from));
                     if let Some(desktop) = made {
@@ -546,7 +589,7 @@ fn show_leaf_only(state: &mut State, desktop: &str, leaf: &str, announced: bool,
         leaf: leaf.to_owned(),
     };
     arrival::expect(state, awaited.clone(), announced, tx);
-    let (desktop_id, leaf_id) = (desktop.to_owned(), leaf.to_owned());
+    let (desktop_id, leaf_id, going) = (desktop.to_owned(), leaf.to_owned(), desktop.to_owned());
     state.ask(
         |request_id| DesktopShowLeafMessage {
             request_id,
@@ -556,9 +599,12 @@ fn show_leaf_only(state: &mut State, desktop: &str, leaf: &str, announced: bool,
         },
         move |state: &mut State, answer, tx: &mut Tx| {
             if let Err(reason) = answer.outcome() {
-                state
-                    .window
-                    .notify(format!("Could not show that leaf: {reason}"), tx);
+                let text = if take_back_ahead(state, &going, tx) {
+                    lost_while_switching(&reason)
+                } else {
+                    format!("Could not show that leaf: {reason}")
+                };
+                state.window.notify(text, tx);
                 arrival::forget(state, &awaited);
             }
         },
@@ -684,11 +730,25 @@ fn is_active(state: &State, desktop: &str, leaf: &str) -> bool {
         .is_some_and(|d| d.id == desktop && d.active_pane_id == leaf)
 }
 
-/// The window's keys go to `leaf`, and off the control that had the focus.
-pub(crate) fn give_keyboard(state: &mut State, desktop: &str, leaf: &str, tx: &mut Tx) {
+/// The window's keys go to `leaf`, and off the control that had the focus. What was typed for
+/// a desktop the keyboard went ahead to and now leaves is dropped; whether anything was.
+pub(crate) fn give_keyboard(state: &mut State, desktop: &str, leaf: &str, tx: &mut Tx) -> bool {
+    let ahead = state.window.ahead_terminal(&state.facts);
     tx.blur();
-    hold_keyboard(state, desktop, leaf);
+    state.window.hold_keyboard(desktop, leaf);
+    let lost = drop_left_behind(state, ahead);
+    crate::follow_terminals(state, tx);
     crate::notebook::finder_takes_keyboard(state, leaf, tx);
+    lost
+}
+
+/// Drops what was typed for `ahead`, the terminal the keyboard went ahead to, once the keyboard
+/// left it before its desktop showed; whether anything was.
+pub(crate) fn drop_left_behind(state: &mut State, ahead: Option<String>) -> bool {
+    ahead.is_some_and(|terminal| {
+        state.window.keyboard_terminal(&state.facts).as_deref() != Some(terminal.as_str())
+            && state.terminals.discard_held(&terminal)
+    })
 }
 
 fn hold_keyboard(state: &mut State, desktop: &str, leaf: &str) {

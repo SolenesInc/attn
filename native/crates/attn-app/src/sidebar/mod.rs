@@ -1602,11 +1602,19 @@ pub(crate) fn show_agent(state: &mut State, session: &str, tx: &mut Tx) {
             let Err(reason) = answer.outcome() else {
                 return;
             };
-            state
-                .window
-                .notify(format!("Could not show that agent: {reason}"), tx);
             crate::desktop::arrival::forget(state, &awaited);
-            if state.window.shows_asked != this_show {
+            let latest = state.window.shows_asked == this_show;
+            let lost = latest
+                && shown.as_ref().is_some_and(|(desktop, _)| {
+                    crate::desktop::take_back_ahead(state, desktop, tx)
+                });
+            let text = if lost {
+                crate::desktop::lost_while_switching(&reason)
+            } else {
+                format!("Could not show that agent: {reason}")
+            };
+            state.window.notify(text, tx);
+            if !latest {
                 return;
             }
             if from_home && state.window.view == View::Desktop {
@@ -1726,7 +1734,9 @@ pub(crate) fn keyboard_to_screen(state: &mut State, tx: &mut Tx) {
         .on_screen(&state.facts)
         .and_then(|session| pane_of(state, &session));
     match pane {
-        Some((desktop, leaf)) => crate::desktop::give_keyboard(state, &desktop, &leaf, tx),
+        Some((desktop, leaf)) => {
+            crate::desktop::give_keyboard(state, &desktop, &leaf, tx);
+        }
         None => tx.blur(),
     }
 }

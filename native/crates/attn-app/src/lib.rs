@@ -309,7 +309,12 @@ pub fn bind(
                 browser::claim_keys(&keymap);
                 state.keymap = keymap;
             }
+            let ahead = state.window.ahead_terminal(&state.facts);
             state.window.follow(&state.facts);
+            if desktop::drop_left_behind(state, ahead) {
+                let text = desktop::lost_while_switching("the desktop changed");
+                state.window.notify(text, tx);
+            }
             desktop::arrange::follow(state);
             if desktop::shown_alone(state) != alone {
                 tx.instant();

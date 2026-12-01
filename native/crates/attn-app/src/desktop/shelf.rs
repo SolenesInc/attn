@@ -836,7 +836,7 @@ fn refused_move(
     }
     let lost = take_back_keyboard(state, desktop, leaf, tx);
     let text = if lost {
-        format!("Input typed while switching could not be delivered: {error}")
+        actions::lost_while_switching(error)
     } else {
         format!("Could not {what}: {error}")
     };

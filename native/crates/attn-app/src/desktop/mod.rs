@@ -48,8 +48,9 @@ use rune::Tx;
 use crate::State;
 
 pub(crate) use actions::{
-    activate, activate_started, escape, find as find_in_tile, give_keyboard, keep_away_active,
-    move_to_desktop, remove_tile, reveal_leaf, run, show_here, show_leaf, show_unseen,
+    activate, activate_started, drop_left_behind, escape, find as find_in_tile, give_keyboard,
+    keep_away_active, lost_while_switching, move_to_desktop, remove_tile, reveal_leaf, run,
+    show_here, show_leaf, show_unseen, take_back_ahead,
 };
 pub(crate) use close::{Closing, view as close_confirmation};
 pub(crate) use drag::{DesktopMark, overlay as drag_overlay};
@@ -392,6 +393,11 @@ impl Desk {
         }
     }
 
+    /// The desktop the window showed when the facts last named one.
+    pub(crate) fn shown_desktop(&self) -> Option<&str> {
+        self.shown.as_ref().map(|(_, desktop)| desktop.as_str())
+    }
+
     /// The current desktop the window last saw becomes the previous desktop when the profile
     /// moves to another one, and stops showing a tile alone; a previous desktop that went, or
     /// that is current again, is gone.
@@ -576,13 +582,19 @@ pub(crate) fn terminal_panes<'f>(
     }
 }
 
-/// The terminals this window keeps, from the panes it keeps.
+/// The terminals this window keeps, from the panes it keeps, and the terminal the keyboard went
+/// ahead to, which holds what is typed until its tile draws it.
 pub(crate) fn drawn_terminals<'f>(
     facts: &'f Facts,
     window: &crate::Window,
 ) -> Vec<crate::terminal::Drawn<'f>> {
+    let ahead = window
+        .keyboard_ahead(facts)
+        .then(|| window.keyboard_pane(facts))
+        .flatten();
     terminal_panes(facts, window)
         .into_iter()
+        .chain(ahead)
         .filter_map(|pane| drawn(pane, kept_terminal(facts, pane)?))
         .collect()
 }

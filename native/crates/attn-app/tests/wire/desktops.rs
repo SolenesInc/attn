@@ -397,6 +397,94 @@ fn an_arrow_gives_the_keyboard_to_the_tile_it_shows_before_the_daemon_answers() 
 }
 
 #[test]
+fn what_is_typed_while_a_desktop_switch_waits_for_the_daemon_reaches_the_desktop_it_goes_to() {
+    let desktops = || {
+        vec![
+            desktop(1, "a", Some(pane("a"))),
+            desktop(2, "b", Some(pane("b"))),
+        ]
+    };
+    let mut world = start(desktops());
+    world.gesture(|app| app.click(Target::role("group").name("Agent a")));
+
+    press(&mut world, Action::DesktopSelect2);
+    world.gesture(|app| app.type_text("x"));
+    world.daemon.emit(SessionStateChangedMessage {
+        session: Session {
+            state: "working".into(),
+            ..session("a")
+        },
+        ..SessionStateChangedMessage::new()
+    });
+    world.settle();
+    world.gesture(|app| app.type_text("y"));
+    arrange(&mut world, "work/desktop_2", desktops());
+
+    assert_eq!(typed_into(&world, "r-a"), "");
+    assert_eq!(typed_into(&world, "r-b"), "xy");
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn what_was_typed_for_a_desktop_another_window_switched_away_from_never_reaches_it() {
+    let desktops = || {
+        vec![
+            desktop(1, "a", Some(pane("a"))),
+            desktop(2, "b", Some(pane("b"))),
+            desktop(3, "c", Some(pane("c"))),
+        ]
+    };
+    let mut world = start(desktops());
+    world.gesture(|app| app.click(Target::role("group").name("Agent a")));
+
+    press(&mut world, Action::DesktopSelect2);
+    world.gesture(|app| app.type_text("x"));
+    arrange(&mut world, "work/desktop_3", desktops());
+    assert_eq!(
+        notice(&world).as_deref(),
+        Some("Input typed while switching could not be delivered: the desktop changed")
+    );
+    world.gesture(|app| app.type_text("y"));
+    arrange(&mut world, "work/desktop_2", desktops());
+
+    assert_eq!(typed_into(&world, "r-c"), "y");
+    assert_eq!(typed_into(&world, "r-b"), "");
+    assert_eq!(typed_into(&world, "r-a"), "");
+}
+
+#[test]
+fn a_desktop_switch_the_daemon_refuses_gives_the_keyboard_back_to_the_desktop_shown() {
+    let mut world = start(vec![
+        desktop(1, "a", Some(pane("a"))),
+        desktop(2, "b", Some(pane("b"))),
+    ]);
+    world.gesture(|app| app.click(Target::role("group").name("Agent a")));
+
+    press(&mut world, Action::DesktopSelect2);
+    world.gesture(|app| app.type_text("q"));
+    let switch = world.daemon.sent_of("desktop_set_current").pop().unwrap();
+    world.daemon.reply_to(
+        &switch,
+        json!({
+            "event": "profile_action_result",
+            "request_id": switch["request_id"],
+            "action": "desktop_set_current",
+            "success": false,
+            "error": "the desktop is gone",
+        }),
+    );
+    world.settle();
+    world.gesture(|app| app.type_text("z"));
+
+    assert_eq!(typed_into(&world, "r-b"), "");
+    assert_eq!(typed_into(&world, "r-a"), "z");
+    assert_eq!(
+        notice(&world).as_deref(),
+        Some("Input typed while switching could not be delivered: the desktop is gone")
+    );
+}
+
+#[test]
 fn a_palette_jump_and_a_sidebar_press_give_the_shown_agent_the_keyboard() {
     let tree = row([pane("a"), pane("b")]);
     let mut world = start(vec![desktop(1, "a", Some(tree))]);

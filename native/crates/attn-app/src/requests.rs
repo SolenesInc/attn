@@ -50,7 +50,7 @@ pub(crate) enum Refused {
 }
 
 impl Refused {
-    fn say(self, reason: String) -> Option<String> {
+    pub(crate) fn say(self, reason: String) -> Option<String> {
         match self {
             Refused::Prefixed(what) => Some(format!("{what}: {reason}")),
             Refused::Bare => Some(reason),

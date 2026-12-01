@@ -538,10 +538,11 @@ impl Window {
         tx.wake_at(until);
     }
 
-    /// Keeps the keyboard on a tile of the current desktop. It moves with the current desktop
-    /// and when its tile goes, to that desktop's active tile, and stays put when only the
-    /// active tile changes.
+    /// Keeps the keyboard on a tile of the current desktop, or of the desktop it went ahead to
+    /// while the shown desktop stays. It moves with the current desktop and when its tile goes,
+    /// to that desktop's active tile, and stays put when only the active tile changes.
     pub(crate) fn follow(&mut self, facts: &Facts) {
+        let was = self.desk.shown_desktop().map(str::to_owned);
         self.desk.follow(facts);
         if self.tile.is_some() {
             return;
@@ -563,24 +564,47 @@ impl Window {
                 return;
             }
         }
-        let holds = |pane: &str| {
+        let holds = |desktop: &attn_client::Desktop, pane: &str| {
             desktop.panes.iter().any(|p| p.pane_id == pane)
                 || desktop
                     .leaves()
                     .iter()
                     .any(|leaf| leaf.id == pane && leaf.tile().is_some())
         };
-        let kept = self
-            .keyboard
-            .as_ref()
-            .is_some_and(|holder| holder.desktop == desktop.id && holds(&holder.pane));
+        let kept = self.keyboard.as_ref().is_some_and(|holder| {
+            let on = if holder.desktop == desktop.id {
+                Some(desktop)
+            } else if was.as_deref() == Some(desktop.id.as_str()) {
+                facts.desktops.iter().find(|d| d.id == holder.desktop)
+            } else {
+                None
+            };
+            on.is_some_and(|d| holds(d, &holder.pane))
+        });
         if kept {
             return;
         }
-        self.keyboard = holds(&desktop.active_pane_id).then(|| Holder {
+        self.keyboard = holds(desktop, &desktop.active_pane_id).then(|| Holder {
             desktop: desktop.id.clone(),
             pane: desktop.active_pane_id.clone(),
         });
+    }
+
+    /// Whether the keyboard went ahead to a desktop that is not current yet. A tile window's
+    /// keyboard stays on its tile.
+    pub(crate) fn keyboard_ahead(&self, facts: &Facts) -> bool {
+        self.tile.is_none()
+            && self
+                .keyboard
+                .as_ref()
+                .is_some_and(|h| facts.current_desktop().is_some_and(|d| d.id != h.desktop))
+    }
+
+    /// The terminal the keyboard went ahead to, while its desktop is not current yet.
+    pub(crate) fn ahead_terminal(&self, facts: &Facts) -> Option<String> {
+        self.keyboard_ahead(facts)
+            .then(|| self.keyboard_terminal(facts))
+            .flatten()
     }
 
     /// The terminal the keyboard holder shows, by its runtime id.
@@ -588,7 +612,7 @@ impl Window {
         crate::desktop::started_terminal(facts, self.keyboard_pane(facts)?).map(str::to_owned)
     }
 
-    fn keyboard_pane<'f>(&self, facts: &'f Facts) -> Option<&'f attn_client::Pane> {
+    pub(crate) fn keyboard_pane<'f>(&self, facts: &'f Facts) -> Option<&'f attn_client::Pane> {
         let holder = self.keyboard.as_ref()?;
         let desktop = facts.desktops.iter().find(|d| d.id == holder.desktop)?;
         desktop.panes.iter().find(|p| p.pane_id == holder.pane)
