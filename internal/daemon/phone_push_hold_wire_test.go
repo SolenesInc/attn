@@ -330,6 +330,7 @@ func TestAHeldStopTheUserSettledIsNotSentAfterARestart(t *testing.T) {
 	h.awaitHeld()
 	settleFromApp(h.app, stopped)
 	h.ask(asker, "Still here?")
+	h.awaitHeld()
 	h.restart()
 	h.app, h.cli = h.TrustedApp(), h.Client()
 	h.awaitHeld()
