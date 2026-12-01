@@ -22,7 +22,7 @@ most one browser tile, and the tile's cookies and storage outlive restarts.
 
 ### People
 
-- On macOS, ⇧⌘-click on an http or https link in a tile's terminal opens the link in the desktop's browser tile and makes that tile the active one (`open_beside` in `native/crates/attn-app/src/browser/mod.rs`). A new tile docks to the right of the terminal. When the daemon refuses, the notice says `Could not open the link: <why>`. No key or palette command opens a browser tile.
+- No key or palette command opens a browser tile. On macOS, ⇧⌘-click on an http or https link in a tile's terminal opens the link in the desktop's browser tile and makes that tile the active one (`open_beside` in `native/crates/attn-app/src/browser/mod.rs`). A new tile docks to the right of the terminal. When the daemon refuses, the notice says `Could not open the link: <why>`.
 - In the tile (`native/crates/attn-app/src/browser/view.rs`): the "Browser address" field in place of the title (Enter navigates), "Reload browser", the pop-out button, "Close tile", and the page itself, clicked and typed into like any browser. On macOS the page is a `WKWebView` over the tile's page area (`native/crates/attn-app/src/browser/mac.rs`). While the page holds the keyboard, ⌘R reloads it, ⌘[ and ⌘] go back and forward, and ⌘=, ⌘- and ⌘0 zoom it (`native/crates/attn-app/src/keymap.rs`).
 - ⌘W (`session.close`) closes the browser tile while the page or its address field has focus. The File menu item "Close Pane" runs the same action (`native/crates/attn-app/src/lib.rs`).
 - The tile's row in the sidebar (`native/crates/attn-app/src/sidebar/mod.rs`): "Reload <title>" and "Close <title>" buttons, which take presses while the pointer is over the row.
