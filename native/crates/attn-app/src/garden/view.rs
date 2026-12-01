@@ -1857,7 +1857,7 @@ fn reader_pane(state: &State, place: &Place, page: El, t: &Tokens) -> El {
         .key(reading::READER)
         .focusable(true)
         .on_press_within(|_: &mut State, tx: &mut Tx| {
-            if !tx.focus_within() {
+            if !tx.focus_within(reading::READER) {
                 tx.focus(reading::READER, false);
             }
         })

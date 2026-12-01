@@ -392,9 +392,9 @@ fn view(state: &State, shelf: Option<Shelf>, t: &Tokens) -> Option<El> {
     let id = &shelf.desktop;
     let (x, width) = shelf.row.framed();
     let frame = blocks::Shelf::frame(FRAME, x, width, t)
-        .on_pointer_move_local(|state: &mut State, _, tx: &mut Tx| {
+        .on_pointer_move_local(|state: &mut State, p, tx: &mut Tx| {
             let hover = &mut state.window.desk.width_control;
-            if hover.frame || tx.pointer_held() {
+            if hover.frame || p.pressing {
                 tx.live_only();
                 return;
             }

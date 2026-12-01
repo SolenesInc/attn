@@ -41,7 +41,7 @@ pub(super) fn build(state: &State, session: &str, i: usize, t: &Tokens) -> El {
     );
     let (session, key) = (session.to_owned(), item.key.clone());
     memo(item.key.clone(), version, || {
-        let drawn = chat_row(row_of(&item.row, &key, open, reading, t), selected, t);
+        let drawn = chat_row(row_of(&item.row, open, reading, t), selected, t);
         let drawn = match opens(&item.row) {
             true => drawn
                 .role("button")
@@ -79,13 +79,13 @@ fn text<'a>(row: &'a Value, field: &str) -> &'a str {
     row.get(field).and_then(Value::as_str).unwrap_or_default()
 }
 
-fn row_of(row: &Row, key: &str, open: bool, reading: Unfolding, t: &Tokens) -> El {
+fn row_of(row: &Row, open: bool, reading: Unfolding, t: &Tokens) -> El {
     let value = row.value();
     match row.kind() {
-        Some(RowKind::User) => person_said(markdown(key, text(value, "text"), false, t), t),
+        Some(RowKind::User) => person_said(markdown(text(value, "text"), false, t), t),
         Some(RowKind::Assistant) => {
             let streaming = value.get("streaming").and_then(Value::as_bool) == Some(true);
-            markdown(key, text(value, "text"), streaming, t)
+            markdown(text(value, "text"), streaming, t)
         }
         Some(RowKind::Reasoning) => {
             let thought = text(value, "text");
@@ -112,11 +112,10 @@ fn row_of(row: &Row, key: &str, open: bool, reading: Unfolding, t: &Tokens) -> E
 
 /// Markdown as a chat reads it: every row is, so a row reads the same in view and out of it
 /// (scroll spike, seed s-84dp0k).
-fn markdown(key: &str, source: &str, streaming: bool, t: &Tokens) -> El {
+fn markdown(source: &str, streaming: bool, t: &Tokens) -> El {
     let style = attn_ui::system::note_style(t.text_primary, t);
     col().w_full().child(
         Markdown::new(source.to_owned())
-            .id(format!("{key}."))
             .streaming(streaming)
             .render(&style),
     )

@@ -432,8 +432,8 @@ impl World {
         };
         let mut runtime = attn_app::app().headless_runtime(size, env);
         runtime.check_kept_paint();
-        APP_ON_KEY.get_or_init(|| runtime.app_mut().on_key.expect("the app hears keys"));
-        runtime.app_mut().on_key = Some(heard);
+        APP_ON_KEY.get_or_init(|| runtime.on_key.expect("the app hears keys"));
+        runtime.on_key = Some(heard);
         let clipboard = rune::clipboard::memory();
         runtime.use_clipboard(&clipboard);
         let orders = crate::tiles::Orders {
@@ -741,8 +741,8 @@ impl World {
                 && self.tiles.iter().all(|t| t.idle())
                 && self.inbox.lock().unwrap().is_empty()
                 && self.terminals.is_empty()
-                && !self.runtime.state().pictures.decoding()
-                && !self.runtime.state().logos.loading()
+                && !self.runtime.state.pictures.decoding()
+                && !self.runtime.state.logos.loading()
             {
                 return;
             }
@@ -797,7 +797,7 @@ impl World {
     /// `before`th and finished its handshake.
     pub fn wait_for_reconnect(&mut self, before: usize) {
         while self.daemon.connections() == before
-            || self.runtime.state().facts.connection != Connection::Connected
+            || self.runtime.state.facts.connection != Connection::Connected
         {
             let Parked::Until(at) = self.link().traffic().parked else {
                 panic!(
@@ -897,7 +897,7 @@ impl World {
     pub fn tile_terminal_text(&mut self, key: &str, runtime_id: &str) -> Vec<String> {
         self.tile_mut(key)
             .runtime
-            .state_mut()
+            .state
             .terminals
             .screen_text(runtime_id)
             .unwrap_or_else(|| panic!("tile window {key} draws no terminal {runtime_id}"))
@@ -1236,7 +1236,7 @@ impl World {
     /// Terminal `id`'s `terminal-view` slice as the automation server reads it: what its screen
     /// holds now, whether or not a frame drew it.
     pub fn terminal_view(&mut self, id: &str) -> Option<serde_json::Value> {
-        self.runtime.state_mut().terminals.view_state(id)
+        self.runtime.state.terminals.view_state(id)
     }
 
     /// The links the app asked the system to open since the last call, which a test run
@@ -1270,7 +1270,12 @@ impl World {
     /// The paths the app asked the file manager to show since the last call, which a test run
     /// keeps instead of showing.
     pub fn revealed_paths(&mut self) -> Vec<String> {
-        self.runtime.take_reveal_requests()
+        self.runtime
+            .take_path_requests()
+            .into_iter()
+            .filter(|request| request.action == rune::PathAction::Reveal)
+            .map(|request| request.path.to_string_lossy().into_owned())
+            .collect()
     }
 
     /// The file dialog the app shows, and its title.
@@ -1307,7 +1312,7 @@ impl World {
     /// The text on a terminal's screen, by its runtime id, row by row.
     pub fn terminal_text(&mut self, runtime_id: &str) -> Vec<String> {
         self.runtime
-            .state_mut()
+            .state
             .terminals
             .screen_text(runtime_id)
             .unwrap_or_else(|| panic!("no terminal {runtime_id} is drawn"))
@@ -1316,7 +1321,7 @@ impl World {
     /// The size of a terminal's own screen, which follows its PTY.
     pub fn terminal_size(&mut self, runtime_id: &str) -> (u16, u16) {
         self.runtime
-            .state_mut()
+            .state
             .terminals
             .screen_size(runtime_id)
             .unwrap_or_else(|| panic!("no terminal {runtime_id} is drawn"))

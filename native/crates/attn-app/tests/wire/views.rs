@@ -1427,6 +1427,8 @@ fn strike(world: &mut World, code: PhysicalKeyCode, text: &str) {
                 mods: Mods::default(),
                 pressed: true,
                 repeat: false,
+                text: None,
+                consumed_mods: Mods::default(),
             },
             KeyEvent {
                 key: Key::Text(text.into()),
@@ -1439,6 +1441,8 @@ fn strike(world: &mut World, code: PhysicalKeyCode, text: &str) {
             mods: Mods::default(),
             pressed: false,
             repeat: false,
+            text: None,
+            consumed_mods: Mods::default(),
         });
     });
     world.settle();

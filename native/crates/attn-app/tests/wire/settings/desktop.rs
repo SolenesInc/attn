@@ -302,6 +302,8 @@ fn press_as_a_window_does(world: &mut World, key: Key) {
                     mods: Mods::default(),
                     pressed,
                     repeat: false,
+                    text: None,
+                    consumed_mods: Mods::default(),
                 },
                 KeyEvent {
                     key: key.clone(),

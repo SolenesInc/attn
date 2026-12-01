@@ -605,7 +605,8 @@ fn it_keeps_what_the_user_typed_into_the_find_field_composed_or_pasted_out_of_th
         })
     });
     world.gesture(|app| {
-        app.runtime.ime(Ime::Preedit("SECRET_PREEDIT".into(), None));
+        app.runtime
+            .ime(Ime::Preedit("SECRET_PREEDIT".into(), None, Vec::new()));
         app.runtime.ime(Ime::Commit("SECRET_PREEDIT".into()));
     });
     world.gesture(|app| app.runtime.paste("SECRET_CLIPBOARD"));

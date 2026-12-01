@@ -219,12 +219,12 @@ impl CaptureRuntime {
         let inbox = &self.window.inbox;
         self.window
             .decoders
-            .look(self.runtime.state().decoding(), || {
+            .look(self.runtime.state.decoding(), || {
                 !inbox.lock().unwrap().is_empty()
             });
         inbox.lock().unwrap().is_empty()
-            && (self.copies_held || !self.runtime.state().copying())
-            && !self.runtime.state().decoding()
+            && (self.copies_held || !self.runtime.state.copying())
+            && !self.runtime.state.decoding()
     }
 
     pub(crate) fn at_rest(&self) -> bool {

@@ -489,6 +489,8 @@ fn press_paste(world: &mut World, content: ClipboardContent) {
                     mods: typed.mods,
                     pressed,
                     repeat: false,
+                    text: None,
+                    consumed_mods: rune::Mods::default(),
                 },
                 typed.clone(),
                 Some('v'),

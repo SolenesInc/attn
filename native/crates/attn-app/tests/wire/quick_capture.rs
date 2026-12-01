@@ -1318,7 +1318,10 @@ fn enter_while_composing_stays_with_the_input_method() {
     let (daemon, _) = home();
     let mut world = World::start(daemon);
     open(&mut world);
-    world.capture_gesture(|d| d.runtime.ime(rune::Ime::Preedit("にほん".into(), None)));
+    world.capture_gesture(|d| {
+        d.runtime
+            .ime(rune::Ime::Preedit("にほん".into(), None, Vec::new()))
+    });
     press(&mut world, "enter");
     world.capture_gesture(|d| d.runtime.ime(rune::Ime::Commit("日本語".into())));
     press(&mut world, "shift+enter");
@@ -1750,6 +1753,8 @@ fn record_capture(world: &mut World, binding: &str) {
                 mods,
                 pressed,
                 repeat: false,
+                text: None,
+                consumed_mods: rune::Mods::default(),
             });
         }
     });

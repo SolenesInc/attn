@@ -453,10 +453,7 @@ impl<'a> Prose<'a> {
     fn reading(&self, place: &str, source: &str, framed: impl FnOnce(Markdown) -> Markdown) -> El {
         let document = self.document();
         let bars = format!("{place}.");
-        let read = Markdown::new(source)
-            .id(bars.clone())
-            .selectable(true)
-            .scroll_wide(true);
+        let read = Markdown::new(source).selectable(true).scroll_wide(true);
         let read = framed(markdown::diagrams(read, bars, self.t));
         let style = attn_ui::system::read_alone_style(self.t.text_secondary, self.measure, self.t);
         let style = match self.widths.get(place) {
@@ -1278,7 +1275,7 @@ fn choice_list(
                     super::other_edited(state, &ask_id, &q, kind)
                 })
                 .on_key(field_key)
-                .on_paste(super::paste_into_field);
+                .on_input_paste(super::paste_into_field);
             let field = El::from(line_box(input, FieldState::Ready, t))
                 .grow(1.0)
                 .min_w(0.0);
@@ -1335,7 +1332,7 @@ fn condition(ask: &str, question: &AskQuestion, answer: &Shown<'_>, t: &Tokens) 
                                 .get_or_insert_with(rune::TextEdit::default)
                         })
                         .on_key(field_key)
-                        .on_paste(super::paste_into_field);
+                        .on_input_paste(super::paste_into_field);
                     line_box(input, FieldState::Ready, t).into()
                 }
             })
@@ -1388,7 +1385,7 @@ fn written_field(
         .resizable()
         .on_edit(lens)
         .on_key(field_key)
-        .on_paste(super::paste_into_field);
+        .on_input_paste(super::paste_into_field);
     area_box(area, FieldState::Ready, t).into()
 }
 

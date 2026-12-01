@@ -1,6 +1,6 @@
 use attn_term::Cells;
 use attn_ui::colors::TerminalColors;
-use rune::{Compositor, Frame, Runtime, RuntimeCore};
+use rune::{Compositor, Frame, Runtime};
 
 use crate::State;
 use crate::markdown::ids;
@@ -31,7 +31,7 @@ impl Miniatures {
 /// The terminals whose slots the last layout holds, fitted for a display scale other than the
 /// window's. A shelved terminal keeps its fit until its tile returns and lays out again.
 fn mounted_for_other_scale(rt: &Runtime<State>) -> impl Iterator<Item = &str> {
-    rt.state()
+    rt.state
         .terminals
         .fitted_for_other_scale(rt.env.scale)
         .filter(|id| rt.find(&crate::terminal::slot_key(id)).is_some())
@@ -39,7 +39,7 @@ fn mounted_for_other_scale(rt: &Runtime<State>) -> impl Iterator<Item = &str> {
 
 /// Gives the terminals the window's theme and display scale, and returns the theme.
 fn sync_terminals(rt: &mut Runtime<State>) -> TerminalColors {
-    let theme = crate::colors(&rt.state().facts.settings, rt.env.system_dark).terminal;
+    let theme = crate::colors(&rt.state.facts.settings, rt.env.system_dark).terminal;
     let scale = rt.env.scale;
     let pending_layout = rt.has_pending_input();
     let refit: Vec<String> = if pending_layout {
@@ -48,7 +48,7 @@ fn sync_terminals(rt: &mut Runtime<State>) -> TerminalColors {
         mounted_for_other_scale(rt).map(str::to_owned).collect()
     };
     let invalidate = {
-        let state = rt.state_mut();
+        let state = &mut rt.state;
         state.terminals.set_theme(theme);
         if pending_layout {
             false
@@ -71,7 +71,7 @@ fn sync_terminals(rt: &mut Runtime<State>) -> TerminalColors {
 }
 
 fn screens_drawn(rt: &mut Runtime<State>, redrawn: bool) {
-    rt.state().terminals.echoes_drawn();
+    rt.state.terminals.echoes_drawn();
     ids_drawn(rt);
     if redrawn {
         rt.a11y_text_changed();
@@ -82,13 +82,13 @@ fn screens_drawn(rt: &mut Runtime<State>, redrawn: bool) {
 /// nothing it holds names, and takes in where the ones in words are. Returns whether that changed
 /// what the window draws.
 pub fn ids_drawn(rt: &mut Runtime<State>) -> bool {
-    if rt.state().terminals.has_unresolved_ids() {
+    if rt.state.terminals.has_unresolved_ids() {
         rt.update_if(|state, tx| {
             crate::terminal::ask_about_unresolved(state, tx);
             false
         });
     }
-    if !ids::followed(rt.state()) {
+    if !ids::followed(&rt.state) {
         return false;
     }
     let labelled = crate::hints::shown(rt);
@@ -105,8 +105,8 @@ impl Screens {
     /// terminals' screens as `render` does and uploads nothing.
     pub fn draw_without_gpu(&mut self, rt: &mut Runtime<State>) {
         sync_terminals(rt);
-        let redrawn = rt.state().terminals.undrawn();
-        rt.state_mut().terminals.grids().for_each(drop);
+        let redrawn = rt.state.terminals.undrawn();
+        rt.state.terminals.grids().for_each(drop);
         screens_drawn(rt, redrawn);
     }
 }
@@ -117,7 +117,7 @@ impl Compositor<State> for Screens {
     }
 
     fn redraws(&self, rt: &Runtime<State>) -> bool {
-        rt.state().terminals.undrawn()
+        rt.state.terminals.undrawn()
             || (!rt.has_pending_input() && mounted_for_other_scale(rt).next().is_some())
     }
 
@@ -125,8 +125,8 @@ impl Compositor<State> for Screens {
         let (device, queue, key) = (f.device, f.queue, f.device_key());
         let scale = f.rt.env.scale;
         let theme = sync_terminals(f.rt);
-        let redrawn = f.rt.state().terminals.undrawn();
-        let terminals = &mut f.rt.state_mut().terminals;
+        let redrawn = f.rt.state.terminals.undrawn();
+        let terminals = &mut f.rt.state.terminals;
         let metrics = terminals.metrics();
         self.cells.prepare(
             device,
@@ -138,13 +138,13 @@ impl Compositor<State> for Screens {
             theme,
             terminals.grids(),
         );
-        let open = crate::desktop::miniatures(f.rt.state());
+        let open = crate::desktop::miniatures(&f.rt.state);
         let closing = open.is_none();
         if let Some((terminals, scale)) = open {
             self.miniatures = Some(Miniatures { terminals, scale });
         }
         if let Some(miniatures) = &self.miniatures {
-            let terminals = &f.rt.state().terminals;
+            let terminals = &f.rt.state.terminals;
             self.small.prepare(
                 device,
                 queue,
@@ -157,8 +157,7 @@ impl Compositor<State> for Screens {
             );
         }
         let clear = f.rt.clear_color();
-        let core: &mut RuntimeCore = f.rt;
-        f.ui.prepare(device, queue, &mut core.text.atlas, &core.instances, f.size);
+        f.ui.prepare(device, queue, &mut f.rt.text.atlas, &f.rt.instances, f.size);
         let (cells, small) = (&mut self.cells, &mut self.small);
         let marks: Vec<u32> = self.miniatures.iter().flat_map(Miniatures::marks).collect();
         let mut drew_small = false;

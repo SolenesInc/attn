@@ -381,7 +381,6 @@ pub(crate) fn reader(
     }
     let bars = scroll_bars_id(&document.view, part);
     let markdown = read_as(source)
-        .id(bars.clone())
         .details(
             {
                 let nth = nth.clone();
@@ -669,7 +668,10 @@ fn framed(card: El, frame: &rune_kit::DiagramFrame<'_>, bars: &str, t: &Tokens) 
         drawing.surface,
         drawing.surface_border,
     )
-    .scroll_bar_styled(attn_ui::document_scroll_bar(t).both_ways());
+    .scroll_bars_xy_styled(
+        attn_ui::document_scroll_bar(t),
+        attn_ui::document_scroll_bar(t).horizontal(),
+    );
     Stack::tight().w_full().child(bar).child(scrolled)
 }
 

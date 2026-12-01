@@ -110,6 +110,8 @@ fn draw(cells: &mut Cells, grid: &Grid, shrink: Option<f32>, size: (u32, u32)) -
                 instance: &instance,
                 mark: MARK,
                 data: [0.0; 4],
+                opacity: 1.0,
+                fade_stops: [0.0, 0.0],
                 scale: FULL,
                 format: OFFSCREEN_FORMAT,
                 origin: [0.0, 0.0],

@@ -457,8 +457,10 @@ fn show(state: &mut State, path: &str, host: Option<&str>, how: Show, tx: &mut T
         return state.window.notify(refusal, tx);
     }
     let shown = match how {
-        Show::Open => tx.open_uri(&attn_term::links::file_url(path)),
-        Show::Reveal => tx.reveal_path(path),
+        Show::Open => tx
+            .open_uri(&attn_term::links::file_url(path))
+            .map_err(|e| e.to_string()),
+        Show::Reveal => tx.reveal_path(path).map_err(|e| e.to_string()),
     };
     if let Err(why) = shown {
         state

@@ -464,7 +464,7 @@ pub(crate) fn on_ime(state: &mut State, ime: &Ime, tx: &mut Tx) -> bool {
 
 fn composed(state: &mut State, ime: &Ime, tx: &mut Tx) -> bool {
     let composing = match ime {
-        Ime::Preedit(text, _) if !text.is_empty() => Some(text),
+        Ime::Preedit(text, _, _) if !text.is_empty() => Some(text),
         _ => None,
     };
     if composing.is_none() {
@@ -506,7 +506,7 @@ fn composed(state: &mut State, ime: &Ime, tx: &mut Tx) -> bool {
             );
             type_into(state, &id, text.as_bytes(), &trace, tx)
         }
-        Ime::Commit(_) | Ime::Enabled | Ime::Disabled => false,
+        Ime::Commit(_) | Ime::Select(_) | Ime::Enabled | Ime::Disabled => false,
     }
 }
 

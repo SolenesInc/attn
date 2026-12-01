@@ -2221,7 +2221,7 @@ fn an_asks_wide_diagram_opens_to_zoom_and_its_wide_table_scrolls_sideways() {
         .runtime()
         .elements()
         .into_iter()
-        .filter(|e| e.key.as_deref() == Some("thumb") && e.path.contains("wide-"))
+        .filter(|e| e.key.as_deref() == Some("thumb") && e.path.contains("/scroll-scroll-area/"))
         .map(|e| e.rect)
         .collect();
     assert!(
