@@ -70,12 +70,17 @@ func (d *Daemon) loadBrout() {
 	release := d.clock.Hold()
 	if !d.life.Go("broutReload", func() {
 		defer release()
+		var failed []string
 		if err := d.convertTypeSafeKey(); err != nil {
-			d.logf("brout: convert %s: %v", setting.BroutTypeSafeKey.Key, err)
+			failed = append(failed, setting.BroutTypeSafeKey.Key+": "+err.Error())
 		}
-		err := d.brout.Reload()
-		if err != nil {
-			d.logf("brout: load %s: %v", setting.BroutConfig.Key, err)
+		if err := d.brout.Reload(); err != nil {
+			failed = append(failed, setting.BroutConfig.Key+": "+err.Error())
+		}
+		var err error
+		if len(failed) > 0 {
+			err = errors.New(strings.Join(failed, "; "))
+			d.logf("brout: load: %v", err)
 		}
 		d.setBroutLoad(err)
 		d.configureBroutEndpoint()
@@ -100,7 +105,7 @@ func (d *Daemon) broutHomeOff() string {
 	case !read:
 		return setting.BroutConfig.Key + " is not read yet"
 	case err != nil:
-		return setting.BroutConfig.Key + ": " + err.Error()
+		return err.Error()
 	case len(d.brout.Routing()) == 0:
 		return "no routing entry"
 	}

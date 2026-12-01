@@ -575,6 +575,51 @@ func TestABroutDocumentTheKeychainRefusedToReadIsReadAgainAtTheNextCheckpoint(t 
 	}
 }
 
+func TestATypeSafeKeyTheKeychainRefusedToReadIsConvertedAtTheNextCheckpoint(t *testing.T) {
+	const key = "ts-older-build-6b1f3d9e2c"
+	w, _, _ := supervisorWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
+	typesafe := testworld.StartSystemOne(t)
+	t.Setenv(config.TypeSafeURLEnv, typesafe.URL)
+	keychain := testworld.StartKeychain(t)
+	t.Setenv(config.TestKeychainEnv, keychain.URL)
+	w.stop()
+	holdTypeSafeKeyAsAnOlderBuildCould(t, w, keychain, key)
+	keychain.FailReads("the login keyring is locked")
+	w.start()
+	w.awaitJobsSettled()
+	app := w.App()
+	registerSessions(t, w, w.Client(), "reviewer")
+	if state := broutState(w); !strings.HasPrefix(state, "off: "+setting.BroutTypeSafeKey.Key+": ") || !strings.Contains(state, "the login keyring is locked") {
+		t.Errorf("with the keychain refusing reads, brout.state is %q", state)
+	}
+	if !broutStored(t, w, keychain).typeSafeKeyRow {
+		t.Fatal("the failed conversion lost brout.typesafe_key")
+	}
+	keychain.Restore()
+
+	first, _ := stopsQuietlyAndWaitsForItsVerdict(t, w, app)
+	w.awaitJobsSettled()
+	doc := w.App().Initial.Settings[setting.BroutConfig.Key]
+	if want := fmt.Sprintf(`{"routing":["typesafe/jev-latest"],"providers":{"typesafe":{"base_url":%q,"api_key":true}}}`, typesafe.URL); doc != want {
+		t.Errorf("after the keychain answered brout.config is %v, want %s", doc, want)
+	}
+	if stored := broutStored(t, w, keychain); stored.typeSafeKeyRow || stored.secrets != `{"typesafe":{"api_key":"`+key+`"}}` {
+		t.Errorf("after the keychain answered the home holds %+v", stored)
+	}
+	servingBrout(t, w)
+	deciders := []string{onlyVerdict(t, w, first).Decider}
+	if deciders[0] != typeSafeDecider {
+		next, _ := stopsQuietlyAndWaitsForItsVerdict(t, w, app)
+		deciders = append(deciders, onlyVerdict(t, w, next).Decider)
+	}
+	if last := deciders[len(deciders)-1]; last != typeSafeDecider {
+		t.Errorf("the points after the keychain answered were decided by %v, want %s by the first or the next", deciders, typeSafeDecider)
+	}
+	if calls := typesafe.Calls(); len(calls) != 1 || calls[0].Authorization != "Bearer "+key {
+		t.Errorf("TypeSafe got %+v, want one call with the converted key", calls)
+	}
+}
+
 func TestAHomeRefusesBroutSecretsPastOneMacOSKeychainItem(t *testing.T) {
 	w := newWorld(t)
 	app := w.App()
