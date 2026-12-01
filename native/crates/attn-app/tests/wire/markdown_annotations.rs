@@ -1210,6 +1210,12 @@ fn the_destination_menu_lists_the_desktops_sessions_and_retargets_the_tile_at_on
     });
     world.gesture(|app| {
         app.key(rune::KeyEvent {
+            key: rune::Key::Down,
+            mods: rune::Mods::default(),
+        })
+    });
+    world.gesture(|app| {
+        app.key(rune::KeyEvent {
             key: rune::Key::Enter,
             mods: rune::Mods::default(),
         })
