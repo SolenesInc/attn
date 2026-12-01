@@ -608,6 +608,7 @@ fn an_asks_session_shows_its_card_over_the_sheet_and_a_closed_one_resumes_from_i
         "Escape on the card leaves the sheet"
     );
 
+    world.advance(Duration::from_secs(1));
     click(&mut world, TO_MAPPER);
     key(&mut world, Key::Enter);
     let request = held.lock().unwrap()[0].clone();
