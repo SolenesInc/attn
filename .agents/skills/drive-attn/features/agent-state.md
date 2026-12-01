@@ -41,7 +41,7 @@ Agents read the state of every session with `attn agent list` and
 - The harness reports through hidden verbs its hooks call: `attn _hook-session-start`, `_hook-state`, `_hook-notification`, `_hook-stop`, `_hook-stop-failure`, `_hook-compact` and `_hook-tool-use` (`cli/attn/src/hooks/mod.rs`, and Claude Code's hook settings in `internal/hooks/hooks.go`). Codex under shared Codex reports through its app-server.
 - Each session's monitor watches the agent on the machine where the agent runs and keeps the agent's state (`internal/daemon/monitors.go`, `internal/daemon/session_state.go`).
 - When a turn ends, a background model judges from the last message whether the agent waits for the user (`internal/daemon/turn.go`, prompt `internal/prompts/content/turn-classifier/classify.md`, run by `runClassifier` in `internal/daemon/monitor_home_calls.go` through the headless entry in `internal/daemon/headless.go`).
-- With activity lines on, a background model writes each agent's line while someone can see it (`internal/daemon/activity.go`, prompts in `internal/prompts/content/activity/`).
+- With activity lines on, a background model writes each agent's line while someone is at a computer that runs the app (`internal/daemon/activity.go`, prompts in `internal/prompts/content/activity/`).
 
 ## Driving it
 
@@ -105,7 +105,7 @@ Preconditions:
 - The baseline refuses background model tasks, so the turn classifier never runs. The mock decides instead: a turn with a reply ends `waiting_input`, a turn with no action ends `idle`. A real harness on the baseline can sit in a state the classifier would have changed.
 - The needs-approval step stands in for Claude Code's permission dialog through the same hook it calls. The step reports the prompt while the agent is idle because the mock repeats its busy title every half second during a turn, and busy evidence newer than the prompt outranks the prompt. A real dialog needs a real harness.
 - `wsctl input` counts as the user typing, so it opens and settles turns as typing does. The turn itself is [queue-flow.md](queue-flow.md).
-- With an agent chosen the status reads `activity: on`, and no line is ever written while background tasks are off. `presence: away` means nobody is looking, and nothing is generated then either.
+- With an agent chosen the status reads `activity: on`, and no line is ever written while background tasks are off. `presence: away` means nobody is at a computer that runs the app: no input to any app on it within `activity.presence_idle_seconds`, or its screen locked. Nothing is generated then either. An app that cannot read its computer's idle time counts input to attn alone.
 - `attn state explain` on a session whose state predates the daemon's start prints `No state observations recorded.`. Send the agent a prompt to get rows.
 - A stopped agent reads `idle`, not `recoverable`, as [agent-launch.md](agent-launch.md) explains.
 - Working but wrong: `attn agent list` lists sessions from every profile, while everything else shows one profile.

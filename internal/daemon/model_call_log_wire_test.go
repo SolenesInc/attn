@@ -133,7 +133,7 @@ func TestEveryModelCallAttnMakesIsInTheModelCallLogOnceWithItsTaskAndCost(t *tes
 	setSetting(t, app, "activity.config", `{"agent":"codex"}`)
 	setAnalyticsEnabled(app, "true")
 	w.advance(time.Second)
-	app.Send(protocol.SetClientPresenceMessage{Cmd: protocol.CmdSetClientPresence, Visible: true, DashboardVisible: true})
+	app.Send(protocol.SetClientPresenceMessage{Cmd: protocol.CmdSetClientPresence, Visible: true, DashboardVisible: true, SystemIdleSeconds: protocol.Ptr(0.0)})
 	registerSessions(t, w, w.Client(), "reviewer")
 
 	session, agent, settled := settledAgentOf(t, w, app, fakeagent.Codex)

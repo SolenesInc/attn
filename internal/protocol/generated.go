@@ -14703,6 +14703,12 @@ type SetClientPresenceMessage struct {
 	// IdleSeconds corresponds to the JSON schema field "idle_seconds".
 	IdleSeconds *float64 `json:"idle_seconds,omitempty,omitzero"`
 
+	// ScreenLocked corresponds to the JSON schema field "screen_locked".
+	ScreenLocked *bool `json:"screen_locked,omitempty,omitzero"`
+
+	// SystemIdleSeconds corresponds to the JSON schema field "system_idle_seconds".
+	SystemIdleSeconds *float64 `json:"system_idle_seconds,omitempty,omitzero"`
+
 	// Visible corresponds to the JSON schema field "visible".
 	Visible bool `json:"visible"`
 }

@@ -768,6 +768,7 @@ func (d *Daemon) wsReadPump(client *wsClient) {
 		d.detachAllSessions(client)
 		d.leaveCouriers(client)
 		close(client.recv)
+		d.presenceDeparted(client)
 		d.wsHub.remove(client)
 		d.nudgeDesktopTileContent()
 		client.conn.Close(websocket.StatusNormalClosure, "")

@@ -130,10 +130,10 @@ func TestAWorkingSessionsActivityLineIsWrittenOnlyForNewOutputAndAtMostOncePerIn
 	})
 }
 
-func watchActivity(w *world, app *testworld.Peer, visible bool, span time.Duration) {
+func watchActivity(w *world, app *testworld.Peer, atComputer bool, span time.Duration) {
 	w.T.Helper()
 	for step := 30 * time.Second; span > 0; span -= step {
-		app.Send(protocol.SetClientPresenceMessage{Cmd: protocol.CmdSetClientPresence, Visible: visible, DashboardVisible: visible, IdleSeconds: protocol.Ptr(0.0)})
+		app.Send(protocol.SetClientPresenceMessage{Cmd: protocol.CmdSetClientPresence, Visible: true, DashboardVisible: true, SystemIdleSeconds: protocol.Ptr(0.0), ScreenLocked: protocol.Ptr(!atComputer)})
 		w.advance(min(step, span))
 	}
 }

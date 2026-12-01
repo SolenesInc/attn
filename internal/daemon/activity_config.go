@@ -23,8 +23,11 @@ const (
 
 const (
 	defaultActivityPresenceIdleSeconds = 90
-	activityPresenceIdleMinSeconds     = 10
-	activityPresenceIdleMaxSeconds     = 3600
+	// Input in another app reaches the daemon only at the app's next 30 s
+	// heartbeat (measured 30.00 s apart in the daemon log, Linux, 2026-12-01),
+	// so the limit must outlast one heartbeat with room for a late one.
+	activityPresenceIdleMinSeconds = 60
+	activityPresenceIdleMaxSeconds = 3600
 )
 
 type activityConfig struct {
@@ -168,12 +171,12 @@ func (d *Daemon) activityInterval(tier PresenceTier) time.Duration {
 func (d *Daemon) presenceIdleLimit() time.Duration {
 	seconds := defaultActivityPresenceIdleSeconds
 	if d.store != nil {
-		seconds = resolveBoundedIntSetting(
+		seconds = max(activityPresenceIdleMinSeconds, resolveBoundedIntSetting(
 			d.setting(setting.ActivityPresenceIdleSeconds),
 			defaultActivityPresenceIdleSeconds,
-			activityPresenceIdleMinSeconds,
+			1,
 			activityPresenceIdleMaxSeconds,
-		)
+		))
 	}
 	return time.Duration(seconds) * time.Second
 }

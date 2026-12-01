@@ -28,7 +28,7 @@ func TestTheActivityLineSaysWhatTheAgentDidSinceTheLastLineWhileTheUserWatches(t
 		t.Fatalf("a turn ended while nobody watched queued activity task %+v", task)
 	}
 
-	app.Send(protocol.SetClientPresenceMessage{Cmd: protocol.CmdSetClientPresence, Visible: true, DashboardVisible: true})
+	app.Send(protocol.SetClientPresenceMessage{Cmd: protocol.CmdSetClientPresence, Visible: true, DashboardVisible: true, SystemIdleSeconds: protocol.Ptr(0.0)})
 	activityTurn(t, w, app, agent, session, "start on the tests", "Starting on the tests.")
 	task := w.HeadlessTask()
 	if task.Harness != fakeagent.Claude || task.Model != "claude-haiku-fake" || task.Effort != "" {
@@ -98,7 +98,7 @@ func TestAnAppServerSessionsActivityLineSaysWhatItDidSinceTheLastLine(t *testing
 		app := w.App()
 		setSetting(t, app, "activity.enabled", "true")
 		setSetting(t, app, "activity.config", `{"agent":"claude"}`)
-		app.Send(protocol.SetClientPresenceMessage{Cmd: protocol.CmdSetClientPresence, Visible: true, DashboardVisible: true})
+		app.Send(protocol.SetClientPresenceMessage{Cmd: protocol.CmdSetClientPresence, Visible: true, DashboardVisible: true, SystemIdleSeconds: protocol.Ptr(0.0)})
 		session, view, server := appServerSession(t, w, app, h, func(m *protocol.SpawnSessionMessage) {
 			m.Label = protocol.Ptr("checkout")
 		})
@@ -127,7 +127,7 @@ func TestANewSessionsFirstTurnGetsAnActivityLineOnEveryHarnessAndResumedSessions
 		app := w.App()
 		setSetting(t, app, "activity.enabled", "true")
 		setSetting(t, app, "activity.config", `{"agent":"claude"}`)
-		app.Send(protocol.SetClientPresenceMessage{Cmd: protocol.CmdSetClientPresence, Visible: true, DashboardVisible: true})
+		app.Send(protocol.SetClientPresenceMessage{Cmd: protocol.CmdSetClientPresence, Visible: true, DashboardVisible: true, SystemIdleSeconds: protocol.Ptr(0.0)})
 		session, agent := spawnActivitySession(w, app)
 
 		activityTurn(t, w, app, agent, session, "inspect the parser", "Found a bug in the parser.")
@@ -144,7 +144,7 @@ func TestANewSessionsFirstTurnGetsAnActivityLineOnEveryHarnessAndResumedSessions
 		app := w.App()
 		setSetting(t, app, "activity.enabled", "true")
 		setSetting(t, app, "activity.config", `{"agent":"claude"}`)
-		app.Send(protocol.SetClientPresenceMessage{Cmd: protocol.CmdSetClientPresence, Visible: true, DashboardVisible: true})
+		app.Send(protocol.SetClientPresenceMessage{Cmd: protocol.CmdSetClientPresence, Visible: true, DashboardVisible: true, SystemIdleSeconds: protocol.Ptr(0.0)})
 		session := w.Spawn(app, fakeagent.Codex, w.Path("shop"), func(m *protocol.SpawnSessionMessage) {
 			m.Label = protocol.Ptr("checkout")
 		})
@@ -172,14 +172,14 @@ func TestANewSessionsFirstTurnGetsAnActivityLineOnEveryHarnessAndResumedSessions
 					setSetting(t, app, "activity.enabled", "true")
 					setSetting(t, app, "activity.config", `{"agent":"claude"}`)
 					if watchBeforeSpawn {
-						app.Send(protocol.SetClientPresenceMessage{Cmd: protocol.CmdSetClientPresence, Visible: true, DashboardVisible: true})
+						app.Send(protocol.SetClientPresenceMessage{Cmd: protocol.CmdSetClientPresence, Visible: true, DashboardVisible: true, SystemIdleSeconds: protocol.Ptr(0.0)})
 					}
 					session, view, server := appServerSession(t, w, app, h, func(m *protocol.SpawnSessionMessage) {
 						m.Label = protocol.Ptr("checkout")
 					})
 					testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 					if !watchBeforeSpawn {
-						app.Send(protocol.SetClientPresenceMessage{Cmd: protocol.CmdSetClientPresence, Visible: true, DashboardVisible: true})
+						app.Send(protocol.SetClientPresenceMessage{Cmd: protocol.CmdSetClientPresence, Visible: true, DashboardVisible: true, SystemIdleSeconds: protocol.Ptr(0.0)})
 					}
 					serverActivityTurn(t, w, app, view, server, session, "inspect the parser", "Found a bug in the parser.")
 					task := w.HeadlessTask()
@@ -217,7 +217,7 @@ func TestANewSessionsFirstTurnGetsAnActivityLineOnEveryHarnessAndResumedSessions
 			session := string(resumed.ID)
 			view := w.Launched(session)
 			testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-			app.Send(protocol.SetClientPresenceMessage{Cmd: protocol.CmdSetClientPresence, Visible: true, DashboardVisible: true})
+			app.Send(protocol.SetClientPresenceMessage{Cmd: protocol.CmdSetClientPresence, Visible: true, DashboardVisible: true, SystemIdleSeconds: protocol.Ptr(0.0)})
 
 			serverActivityTurn(t, w, app, view, server, session, "first turn after resume", "Reseeded cleanly.")
 			awaitActivityTask(app, session, func(task protocol.Task) bool { return task.State == "done" })
@@ -239,8 +239,8 @@ func TestAnAppServerSessionsActivityLineCatchesUpWithARunThatEndedWhileTheUserWa
 		app, cli := w.App(), w.Client()
 		setSetting(t, app, "activity.enabled", "true")
 		setSetting(t, app, "activity.config", `{"agent":"claude"}`)
-		present := func(visible bool) {
-			app.Send(protocol.SetClientPresenceMessage{Cmd: protocol.CmdSetClientPresence, Visible: visible, DashboardVisible: visible})
+		present := func(atComputer bool) {
+			app.Send(protocol.SetClientPresenceMessage{Cmd: protocol.CmdSetClientPresence, Visible: true, DashboardVisible: true, SystemIdleSeconds: protocol.Ptr(0.0), ScreenLocked: protocol.Ptr(!atComputer)})
 			listTasks(app)
 		}
 		_, _, server := appServerSession(t, w, app, h, func(m *protocol.SpawnSessionMessage) {
@@ -337,7 +337,7 @@ func watchedActivityWorld(t *testing.T) (*world, *testworld.Peer, *client.Client
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "activity.enabled", "true")
 	setSetting(t, app, "activity.config", `{"agent":"claude"}`)
-	app.Send(protocol.SetClientPresenceMessage{Cmd: protocol.CmdSetClientPresence, Visible: true, DashboardVisible: true})
+	app.Send(protocol.SetClientPresenceMessage{Cmd: protocol.CmdSetClientPresence, Visible: true, DashboardVisible: true, SystemIdleSeconds: protocol.Ptr(0.0)})
 	session, agent := spawnActivitySession(w, app)
 	return w, app, cli, session, agent
 }

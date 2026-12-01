@@ -28,65 +28,51 @@ func (t PresenceTier) String() string {
 type clientPresence struct {
 	Visible          bool
 	DashboardVisible bool
-	IdleSeconds      float64
-	ReportedAt       time.Time
-	FirstReportAt    time.Time
+	LastInputAt      time.Time
+	LockedAt         time.Time
 }
 
-func (p clientPresence) idleFor() (time.Duration, bool) {
-	if p.IdleSeconds < 0 {
-		return 0, false
+func (p clientPresence) presentUntil(idleLimit time.Duration) time.Time {
+	if p.LastInputAt.IsZero() {
+		return time.Time{}
 	}
-	return time.Duration(p.IdleSeconds * float64(time.Second)), true
+	until := p.LastInputAt.Add(idleLimit)
+	if !p.LockedAt.IsZero() && p.LockedAt.Before(until) {
+		return p.LockedAt
+	}
+	return until
 }
 
-func (p clientPresence) watchingIdle(now time.Time) time.Duration {
-	if idle, ok := p.idleFor(); ok {
-		return idle
-	}
-	if p.FirstReportAt.IsZero() {
-		return 0
-	}
-	return now.Sub(p.FirstReportAt)
+func (p clientPresence) showsHome() bool {
+	return p.Visible && p.DashboardVisible && p.LockedAt.IsZero()
 }
 
-const presenceHeartbeatGrace = 90 * time.Second
-
-const presenceWatchingIdleLimit = 10 * time.Minute
-
-func (p clientPresence) tier(now time.Time, idleLimit time.Duration) PresenceTier {
-	if p.ReportedAt.IsZero() || now.Sub(p.ReportedAt) > presenceHeartbeatGrace {
-		return PresenceAway
+func reportedInputAt(msg *protocol.SetClientPresenceMessage, now time.Time) time.Time {
+	idle := msg.SystemIdleSeconds
+	if idle == nil {
+		idle = msg.IdleSeconds
 	}
-	if !p.Visible {
-		return PresenceAway
+	if idle == nil {
+		return time.Time{}
 	}
-	if p.DashboardVisible && p.watchingIdle(now) <= presenceWatchingIdleLimit {
-		return PresenceWatching
-	}
-	if idle, ok := p.idleFor(); ok && idle <= idleLimit {
-		return PresencePresent
-	}
-	return PresenceAway
+	return now.Add(-time.Duration(max(*idle, 0) * float64(time.Second)))
 }
 
 func (c *wsClient) setPresence(msg *protocol.SetClientPresenceMessage, now time.Time) {
-	idle := -1.0
-	if msg.IdleSeconds != nil {
-		idle = *msg.IdleSeconds
-	}
 	c.presenceMu.Lock()
 	defer c.presenceMu.Unlock()
-	firstAt := c.presence.FirstReportAt
-	if firstAt.IsZero() {
-		firstAt = now
+	var lockedAt time.Time
+	if protocol.Deref(msg.ScreenLocked) {
+		lockedAt = c.presence.LockedAt
+		if lockedAt.IsZero() {
+			lockedAt = now
+		}
 	}
 	c.presence = clientPresence{
 		Visible:          msg.Visible,
 		DashboardVisible: msg.DashboardVisible,
-		IdleSeconds:      idle,
-		ReportedAt:       now,
-		FirstReportAt:    firstAt,
+		LastInputAt:      latest(c.presence.LastInputAt, reportedInputAt(msg, now)),
+		LockedAt:         lockedAt,
 	}
 }
 
@@ -99,12 +85,29 @@ func (c *wsClient) presenceReport() clientPresence {
 func (d *Daemon) handleSetClientPresence(client *wsClient, msg *protocol.SetClientPresenceMessage) {
 	now := time.Now()
 	client.setPresence(msg, now)
-	if client.presenceReport().tier(now, d.presenceIdleLimit()) != PresenceAway {
-		d.presenceMu.Lock()
-		d.lastPresentAt = latest(d.lastPresentAt, now)
-		d.presenceMu.Unlock()
+	if now.Before(d.presentUntil()) {
 		d.modelCallSpare.used(d)
 	}
+}
+
+func (d *Daemon) presenceDeparted(client *wsClient) {
+	until := client.presenceReport().presentUntil(d.presenceIdleLimit())
+	d.presenceMu.Lock()
+	d.departedPresentUntil = latest(d.departedPresentUntil, until)
+	d.presenceMu.Unlock()
+}
+
+func (d *Daemon) presentUntil() time.Time {
+	var until time.Time
+	if d.wsHub != nil {
+		idleLimit := d.presenceIdleLimit()
+		d.wsHub.ForEachClient(func(client *wsClient) {
+			until = latest(until, client.presenceReport().presentUntil(idleLimit))
+		})
+	}
+	d.presenceMu.RLock()
+	defer d.presenceMu.RUnlock()
+	return latest(until, d.departedPresentUntil)
 }
 
 func (d *Daemon) PresenceTier() PresenceTier {
@@ -112,27 +115,18 @@ func (d *Daemon) PresenceTier() PresenceTier {
 }
 
 func (d *Daemon) presenceTier(now time.Time) PresenceTier {
-	if d.wsHub == nil {
+	if !now.Before(d.presentUntil()) {
 		return PresenceAway
 	}
-	idleLimit := d.presenceIdleLimit()
-	highest := PresenceAway
-	d.wsHub.ForEachClient(func(client *wsClient) {
-		if tier := client.presenceReport().tier(now, idleLimit); tier > highest {
-			highest = tier
-		}
-	})
-	return highest
+	if d.wsHub != nil && d.wsHub.AnyClientMatches(func(client *wsClient) bool { return client.presenceReport().showsHome() }) {
+		return PresenceWatching
+	}
+	return PresencePresent
 }
 
 func (d *Daemon) UserAwayFor(now time.Time) time.Duration {
-	if d.presenceTier(now) != PresenceAway {
-		return 0
-	}
-	d.presenceMu.RLock()
-	since := latest(d.startedAt, d.lastPresentAt)
-	d.presenceMu.RUnlock()
-	if since.IsZero() || !now.After(since) {
+	since := latest(d.startedAt, d.presentUntil())
+	if !now.After(since) {
 		return 0
 	}
 	return now.Sub(since)

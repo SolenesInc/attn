@@ -222,7 +222,7 @@ func TestOnAHomeWithOnlySigmaTheActivityLineIsWrittenBySigma(t *testing.T) {
 		m.Label = protocol.Ptr("checkout")
 	})
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-	app.Send(protocol.SetClientPresenceMessage{Cmd: protocol.CmdSetClientPresence, Visible: true, DashboardVisible: true})
+	app.Send(protocol.SetClientPresenceMessage{Cmd: protocol.CmdSetClientPresence, Visible: true, DashboardVisible: true, SystemIdleSeconds: protocol.Ptr(0.0)})
 
 	sigmaChatActivityTurn(t, w, app, server, session, "run the frontend tests", "The frontend suite is running.")
 	sigmaTask(t, w, "The frontend suite is running.").Answer("Running the frontend test suite.")

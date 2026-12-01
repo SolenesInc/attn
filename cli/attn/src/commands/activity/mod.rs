@@ -61,7 +61,7 @@ fn status(status: &ActivityStatusResult) -> String {
     let mut out = String::new();
     let _ = writeln!(out, "presence: {}", status.presence_tier);
     if status.presence_tier == "away" {
-        out.push_str("  nothing is generated while nobody can see it\n");
+        out.push_str("  nothing is generated while nobody is at a computer that runs the app\n");
     }
     if !status.enabled {
         out.push_str("activity: off (Settings › Background agents › Session activity)\n");

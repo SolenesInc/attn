@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "a0002f6f6cd6";
+pub const PROTOCOL_VERSION: &str = "2567cbdfb9b5";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -12917,6 +12917,10 @@ pub struct SetClientPresenceMessage {
     pub dashboard_visible: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub idle_seconds: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screen_locked: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub system_idle_seconds: Option<f64>,
     pub visible: bool,
 }
 

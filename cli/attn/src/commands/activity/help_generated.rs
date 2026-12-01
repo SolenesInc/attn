@@ -8,7 +8,7 @@ pub const GROUP_HELP: &str = "usage: attn activity <command>\n       attn activi
 #[rustfmt::skip]
 pub fn help(verb: &str) -> &'static str {
     match verb {
-        "" => "activity [--json]\n      Shows whether activity lines are generated and why not when they are not:\n      the presence tier (nothing is generated while nobody can see it), the\n      setting, and whether an agent is chosen to write them. Then each session\n      that generates a line, with its line, its age and why its last run failed.\n\nflags:\n  --json                         print the result as JSON\n",
+        "" => "activity [--json]\n      Shows whether activity lines are generated and why not when they are not:\n      the presence tier (nothing is generated while nobody is at a computer that\n      runs the app), the setting, and whether an agent is chosen to write them.\n      Then each session that generates a line, with its line, its age and why\n      its last run failed.\n\nflags:\n  --json                         print the result as JSON\n",
         "clear" => "clear <id>\n      Forgets one session's activity line and its read position, so the next\n      line is written from what happens next.\n",
         _ => panic!("unknown verb: {verb}"),
     }

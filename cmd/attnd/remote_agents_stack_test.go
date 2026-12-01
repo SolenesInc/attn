@@ -837,7 +837,7 @@ func TestEnrollmentLeavesHomeJobsIdleUntilTheMachineLeaves(t *testing.T) {
 		t.Fatal(cfg)
 	}
 	app := outpost.App()
-	app.Send(protocol.SetClientPresenceMessage{Cmd: protocol.CmdSetClientPresence, Visible: true, DashboardVisible: true})
+	app.Send(protocol.SetClientPresenceMessage{Cmd: protocol.CmdSetClientPresence, Visible: true, DashboardVisible: true, SystemIdleSeconds: protocol.Ptr(0.0)})
 	id := outpost.Spawn(app, fakeagent.Claude, outpost.Path("activity-local"), func(m *protocol.SpawnSessionMessage) {
 		m.Label = protocol.Ptr("activity-local")
 	})

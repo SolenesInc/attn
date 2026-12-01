@@ -141,7 +141,7 @@ var (
 	ModelCallsAgent              = add(&Setting{Key: "model_calls.agent", Class: Home, Kind: Checked, Description: "Harness that answers model calls from paired senders when a call names none: claude, codex, or sigma while it is on. Empty uses the harness for new sessions."})
 	ModelCallsModel              = add(&Setting{Key: "model_calls.model", Class: Home, Kind: Checked, Description: "Tier or model that answers model calls when a call names neither: light, standard, deep or a model id. Empty uses standard."})
 	ActivityIntervals            = add(&Setting{Key: "activity.intervals", Class: Home, Kind: Checked, Description: "Activity sampling intervals as JSON. Empty uses defaults."})
-	ActivityPresenceIdleSeconds  = add(&Setting{Key: "activity.presence_idle_seconds", Class: Home, Kind: Checked, Description: "Seconds without input before presence becomes idle."})
+	ActivityPresenceIdleSeconds  = add(&Setting{Key: "activity.presence_idle_seconds", Class: Home, Kind: Checked, Description: "Seconds without input to the computer before you count as away, from 60 to 3600. 90 by default."})
 	CrewHeartbeatEnabled         = add(&Setting{Key: "crew.heartbeat_enabled", Class: Home, Kind: Bool, Default: On, Description: "Send crew heartbeats: true or false."})
 	CrewAwayCloseEnabled         = add(&Setting{Key: "crew.away_close_enabled", Class: Home, Kind: Bool, Default: On, Description: "Close idle crew members' sessions while you are away: true or false."})
 	CrewCacheTTLSeconds          = add(&Setting{Key: "crew.cache_ttl_seconds", Class: Home, Kind: Checked, Description: "Crew prompt cache lifetime in seconds."})

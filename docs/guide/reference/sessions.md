@@ -245,8 +245,8 @@ the call fails or passes `limit_ms`, the line has `error` instead of `text`,
 and the command exits 1. Stopping the command ends the call. Headless tasks
 must be on.
 
-While a paired program exists and you used Attn or made a model call in the
-last 4 hours, Attn keeps one Claude process started and waiting, so a call
+While a paired program exists and you were at a computer that runs Attn, or
+made a model call, in the last 4 hours, Attn keeps one Claude process started and waiting, so a call
 waits only for the model. It holds 200 to 300 MB of memory and uses no CPU
 while it waits. A call to Claude when no process is waiting starts its process
 when the call arrives and waits for that start too. A call to Codex runs on
