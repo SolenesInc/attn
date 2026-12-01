@@ -31,12 +31,17 @@ pub(crate) struct Tiles {
 }
 
 /// What a desktop's tiles read of its chats, for the memo that holds them.
-pub(crate) fn reads(state: &State) -> (u64, Option<i64>, bool) {
+pub(crate) fn reads(state: &State) -> (u64, Option<i64>, bool, Option<&str>) {
     let chats = &state.window.desk.chats;
     let ticking =
         state_line::next_change(state, state.window.now_ms).map(|_| state.window.now_ms / 1000);
     let connected = state.facts.connection == attn_client::Connection::Connected;
-    (chats.revision, ticking, connected)
+    let composing = chats
+        .talks
+        .iter()
+        .find(|(_, talk)| talk.draft.focused)
+        .map(|(session, _)| session.as_str());
+    (chats.revision, ticking, connected, composing)
 }
 
 #[derive(Default)]
