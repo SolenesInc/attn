@@ -83,11 +83,12 @@ func (c *wsClient) presenceReport() clientPresence {
 }
 
 func (d *Daemon) handleSetClientPresence(client *wsClient, msg *protocol.SetClientPresenceMessage) {
-	now := time.Now()
+	now := d.clock.Now()
 	client.setPresence(msg, now)
 	if now.Before(d.presentUntil()) {
 		d.modelCallSpare.used(d)
 	}
+	d.phoneHoldChanged()
 }
 
 func (d *Daemon) presenceDeparted(client *wsClient) {
@@ -111,7 +112,7 @@ func (d *Daemon) presentUntil() time.Time {
 }
 
 func (d *Daemon) PresenceTier() PresenceTier {
-	return d.presenceTier(time.Now())
+	return d.presenceTier(d.clock.Now())
 }
 
 func (d *Daemon) presenceTier(now time.Time) PresenceTier {

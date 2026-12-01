@@ -115,6 +115,19 @@ once for that turn. A run that Claude Code reports as failed, such as on a usage
 limit, notifies you in any flow with "run failed" and no message text, so an
 earlier answer never reads as the result of that run.
 
+While you are at a computer that runs attn, the phone stays silent. You count
+as away once `activity.presence_idle_seconds` (90 by default) have passed since
+your last input to any app on that computer, or from the moment its screen
+locks, and the phone then gets the notifications that still need you. An ask
+you answered, an approval you gave, and a stop you answered or settled send
+nothing. When one of attn's own notifications runs the agent after its stop and
+takes it out of your queue, you still get that stop's notification. Held
+notifications survive a restart of attn and go out once the same time passes
+after it without input, and turning off **Phone access** drops them. To get
+every notification at once, turn off **Hold notifications while I'm at the
+computer** in **Settings → Phones** on the computer, which also sends what is
+held.
+
 ## Read and tend the Garden
 
 The **Garden** tab lists the open seeds of every paired profile: plots with how

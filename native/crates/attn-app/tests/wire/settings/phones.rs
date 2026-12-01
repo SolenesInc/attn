@@ -11,7 +11,7 @@ use serde_json::Value;
 
 use attn_app::Action;
 
-use super::{click, edged_as_error, named, open, press, press_action, tab_to};
+use super::{accepting, click, edged_as_error, named, open, press, press_action, rest, tab_to};
 
 /// Ten minutes after the world's wall clock starts: a fresh code's expiry.
 const EXPIRES_AT: &str = "2026-11-12T09:10:00Z";
@@ -172,6 +172,25 @@ fn shows_the_link_a_pairing_code_for_the_profile_then_the_paired_phone_and_revok
     assert_eq!(world.daemon.sent_of("phones_get").len(), 1);
     world.advance(Duration::from_secs(10 * 60));
     assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn holding_notifications_at_the_computer_is_on_until_the_switch_saves_false() {
+    let (daemon, settings) = accepting(&[("phone_access_enabled", "true")]);
+    daemon.on("phones_get", |_| message(phones(vec![], vec![])));
+    let mut world = World::start(daemon);
+    on_phones(&mut world);
+    let switch = "settings.switch.phone_hold_at_computer";
+    assert_eq!(
+        named(&world, switch).as_deref(),
+        Some("Hold notifications while I'm at the computer")
+    );
+    assert!(world.screen().get(Target::key(switch)).is("checked"));
+
+    click(&mut world, switch);
+    assert!(!world.screen().get(Target::key(switch)).is("checked"));
+    assert_eq!(settings.lock().unwrap()["phone_hold_at_computer"], "false");
+    rest(&mut world);
 }
 
 #[test]

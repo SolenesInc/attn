@@ -10,16 +10,19 @@ use attn_protocol::{
     PhonePairingRevokeMessage, PhonesGetMessage, Profile,
 };
 use attn_ui::Tokens;
-use attn_ui::blocks::{Actions, Block, List, Notice, Section, Stack, Status};
+use attn_ui::blocks::{Actions, Block, List, Notice, Section, SettingRow, Stack, Status};
 use attn_ui::system::{Button, ListRow, Reveal, Size, Type, words};
 use qrcodegen::{QrCode, QrCodeEcc, QrSegment, Version};
 use rune::{El, Pixels, Tx};
 
 use super::autosave::Cause;
+use super::controls::setting_switch;
 use crate::State;
 use crate::sidebar::queue::epoch_ms;
 
 const PAIRING_LIFETIME_MINUTES: u32 = 10;
+
+const HOLD_AT_COMPUTER: &str = "phone_hold_at_computer";
 
 /// Why the last pairing, cancel or revoke failed, by profile.
 #[derive(Default)]
@@ -417,6 +420,21 @@ fn profile_block(
         .build(t)
 }
 
+fn hold_block(state: &State, t: &Tokens) -> Block {
+    let title = "Hold notifications while I'm at the computer";
+    Section::new("settings.block.phones.notifications", "Notifications")
+        .push(
+            SettingRow::new(
+                format!("settings.row.{HOLD_AT_COMPUTER}"),
+                title.to_owned(),
+                "Your phones stay silent while you use a computer that runs attn. Once you step away or lock the screen, they get the notifications that still need you.".to_owned(),
+                setting_switch(state, HOLD_AT_COMPUTER, title, t),
+            )
+            .build(t),
+        )
+        .build(t)
+}
+
 pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
     let Some(phones) = state.facts.phones.as_ref() else {
         return vec![Status::new("settings.phones.loading", "Loading phones…", true).build(t)];
@@ -441,5 +459,6 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
             .iter()
             .map(|profile| profile_block(state, phones, profile, t)),
     );
+    shown.push(hold_block(state, t));
     shown
 }

@@ -121,6 +121,9 @@ func (d *Daemon) settingChanged(key, value string) {
 	if key == setting.PhoneAccessEnabled.Key {
 		d.configurePhoneAccess()
 	}
+	if key == setting.PhoneHoldAtComputer.Key || key == setting.ActivityPresenceIdleSeconds.Key {
+		d.phoneHoldChanged()
+	}
 	if key == setting.BroutListen.Key || key == setting.BroutConfig.Key {
 		d.configureBroutEndpoint()
 	}
