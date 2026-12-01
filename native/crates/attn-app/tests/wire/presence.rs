@@ -122,3 +122,23 @@ fn reports_input_in_a_popped_out_tile_while_the_main_window_is_covered() {
     assert_eq!(after[0]["visible"], json!(false));
     assert_eq!(after[0]["idle_seconds"], json!(0.0));
 }
+
+#[test]
+fn reports_the_first_input_soon_after_a_heartbeat_at_once() {
+    let mut world = launch();
+    world.advance(Duration::from_secs(32));
+    let before = reports(&world).len();
+
+    world.gesture(|app| app.move_to((400.0, 300.0)));
+    let first = reports(&world)[before..].to_vec();
+    assert_eq!(first.len(), 1, "{first:?}");
+    assert_eq!(first[0]["idle_seconds"], json!(0.0));
+
+    world.advance(Duration::from_secs(5));
+    world.gesture(|app| app.move_to((410.0, 300.0)));
+    assert_eq!(reports(&world).len(), before + 1);
+
+    world.advance(Duration::from_secs(5));
+    world.gesture(|app| app.move_to((420.0, 300.0)));
+    assert_eq!(reports(&world).len(), before + 2);
+}
