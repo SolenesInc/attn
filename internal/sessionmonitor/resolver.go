@@ -84,7 +84,6 @@ func (m *Monitor) resolve(now time.Time) time.Time {
 	m.watch.mu.Unlock()
 	completion := m.completions.observed
 	current, policy, unseenRun := m.state.State, sessionstate.PolicyFor(m.policy.Signals), m.unseenRun
-	m.unseenRun = sessionstate.Resolution{}
 	m.mu.Unlock()
 	resolution := sessionstate.Resolve(evidence.TerminalEvidence, evidence.ConversationEvidence, policy, now)
 	if sessionstate.ClassifierVerdictPending(evidence.ConversationEvidence, policy, now) {

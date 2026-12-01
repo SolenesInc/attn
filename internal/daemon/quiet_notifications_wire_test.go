@@ -766,3 +766,30 @@ func TestAClaudeRunThatEndsBeforeAttnResolvesItStillOpensTheUsersTurn(t *testing
 			answered.State, protocol.Deref(answered.TurnOwed))
 	}
 }
+
+func TestAClaudeRunThatEndsBeforeAttnResolvesItShowsNoWorkingWhileItsVerdictIsPending(t *testing.T) {
+	w, app, cli := quietNotificationsWorld(t, true)
+	setSetting(t, app, "state_replay_enabled", "true")
+	session, agent, owed := owingIdleAgent(t, w, app, cli)
+	settled := settleFromApp(app, owed)
+
+	resolving := w.PauseEvery(pausepoint.SessionResolverPass)
+	classifying := w.PauseAt(pausepoint.ClassifierVerdictReached)
+	verdict := w.PauseAt(pausepoint.ClassifierVerdictApplied)
+	app.TypeLine(session, "is the review green?")
+	agent.Prompted()
+	resolving.Await()
+	agent.Reply("The review is green. <!-- attn:state=idle -->")
+	classifying.Await()
+	resolving.Release()
+	resolving.Await()
+	classifying.Release()
+	verdict.Await()
+	verdict.Release()
+	resolving.Release()
+
+	if answered := testworld.AwaitStateAfter(app, settled, func(s protocol.Session) bool { return s.StateSince != settled.StateSince }); answered.State != protocol.SessionStateIdle || !protocol.Deref(answered.TurnOwed) {
+		t.Fatalf("after a run that ended before attn resolved it and a pass that found its verdict pending, the app's first new frame shows state=%s owed=%v, want idle with the user's turn open and no working frame before it",
+			answered.State, protocol.Deref(answered.TurnOwed))
+	}
+}

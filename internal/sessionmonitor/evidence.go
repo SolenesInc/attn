@@ -604,18 +604,18 @@ func (m *Monitor) publishResolution(current protocol.SessionState, unseenRun ses
 	}
 	if resolution.Hold {
 		m.traceResolutionSkip(resolution, string(resolution.Reason))
-		m.applyStates(replayed)
 		return resolverOwnsState
 	}
 	if resolution.Reason == sessionstate.ReasonNoEvidence {
-		m.applyStates(replayed)
 		return resolverOwnsState
 	}
 	if linkOwns {
+		m.forgetUnseenRun(unseenRun)
 		m.traceResolutionSkip(resolution, "link_owns_state")
 		return false
 	}
 	if len(replayed) == 0 && (!ResolverOwnedStates[current] || (resolution.State == current && !m.endsUnseenServerRun(completion))) {
+		m.forgetUnseenRun(unseenRun)
 		m.clearDwell()
 		m.mu.Lock()
 		reasoned := m.reason != string(resolution.Reason) && ResolverOwnedStates[current]
@@ -633,9 +633,9 @@ func (m *Monitor) publishResolution(current protocol.SessionState, unseenRun ses
 	}
 	if !m.dwellReady(resolution.State, dwell, now) {
 		m.traceResolutionSkip(resolution, "dwell")
-		m.applyStates(replayed)
 		return true
 	}
+	m.forgetUnseenRun(unseenRun)
 	m.applyStates(append(replayed, resolverChange(resolution, completion)))
 	return true
 }

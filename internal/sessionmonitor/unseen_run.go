@@ -18,6 +18,14 @@ func (m *Monitor) recordUnseenRunLocked(evidence Evidence, now time.Time) {
 	m.unseenRun = resolution
 }
 
+func (m *Monitor) forgetUnseenRun(run sessionstate.Resolution) {
+	m.mu.Lock()
+	if m.unseenRun == run {
+		m.unseenRun = sessionstate.Resolution{}
+	}
+	m.mu.Unlock()
+}
+
 func resolverChange(resolution sessionstate.Resolution, completion int64) Change {
 	return Change{
 		State:            string(resolution.State),
