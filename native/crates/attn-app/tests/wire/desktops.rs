@@ -2507,6 +2507,44 @@ fn escape_cancels_a_drag_and_a_press_that_does_not_travel_is_a_click() {
 }
 
 #[test]
+fn a_click_on_a_tiles_header_activates_it_when_the_tile_before_it_starts_a_countdown_in_the_same_frame()
+ {
+    let mut world = start(vec![four_in_a_row("a")]);
+
+    let header = world
+        .runtime()
+        .find("tile.b.header")
+        .expect("b's header is laid out");
+    world.gesture_while_daemon_sends(
+        SessionStateChangedMessage {
+            session: Session {
+                state: "waiting_input".into(),
+                turn_owed: Some(true),
+                turn_opened_at: Some(super::queue::ago(0)),
+                auto_settle_fires_at: Some(super::queue::ago(-1)),
+                ..session("a")
+            },
+            ..SessionStateChangedMessage::new()
+        },
+        |app| app.click_at(header),
+    );
+
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.a.settling"))
+            .is_some(),
+        "a's header shows its countdown"
+    );
+    assert_eq!(
+        sent(&world, "desktop_show_leaf"),
+        [json(r#"{"desktop_id":"work/desktop_1","leaf_id":"b"}"#)]
+    );
+    world.advance(Duration::from_secs(61));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
 fn an_entry_dragged_onto_a_short_tiles_top_edge_stacks_its_whole_column_there() {
     let tree = row([pane("a"), pane("b"), below(pane("c"), pane("e"))]);
     let mut world = start(vec![desktop(1, "a", Some(tree))]);
