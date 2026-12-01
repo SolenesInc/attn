@@ -47,7 +47,7 @@ sweep never takes it, delete a worktree now, and read what the sweep removed.
 
 Preconditions:
 
-- Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says, then `bridge wait '{"target":{"key":"home"}}'`. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 1600x1000x24' bash -c '…'`. The steps press the macOS chords. On Linux press `mod+shift+n` for `mod+n`, `mod+alt+l` for `mod+shift+l`, `mod+alt+k` for `mod+shift+k` and `mod+shift+,` for `mod+,`.
+- Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says, then `bridge wait '{"target":{"key":"home"}}'`. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 2560x1440x24' bash -c '…'`. The steps press the macOS chords. On Linux press `mod+shift+n` for `mod+n`, `mod+alt+l` for `mod+shift+l`, `mod+alt+k` for `mod+shift+k` and `mod+shift+,` for `mod+,`.
 - Start the daemon with `export ATTN_WORKTREE_SWEEP_IDLE_DAYS=0` appended to the env file, so a merged, clean worktree is eligible at once. Without it, the removal steps see "too young for deep inspection".
 - Make a repository on its real path, so the paths you type match the ones attn prints: run `W=$(cd "$(mktemp -d /tmp/drive-attn-worktrees.XXXX)" && pwd -P) && echo "export W=$W" >> $DRIVE_ENV`, `git init -q -b main $W/repo` and `git -C $W/repo commit -q --allow-empty -m seed`.
 - Make a proof folder with `P=$(mktemp -d /tmp/drive-attn-worktrees-proof.XXXX) && echo "export P=$P" >> $DRIVE_ENV`.

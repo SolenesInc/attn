@@ -48,7 +48,7 @@ None. Agents change what the sidebar shows without driving it: `attn session ren
 
 Preconditions:
 
-- Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says, then `bridge wait '{"target":{"key":"sidebar"}}'`. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 1600x1000x24' bash -c '…'`. The app opens on home, and the baseline starts in desktop flow.
+- Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says, then `bridge wait '{"target":{"key":"sidebar"}}'`. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 2560x1440x24' bash -c '…'`. The app opens on home, and the baseline starts in desktop flow.
 - Make a proof folder with `P=$(mktemp -d /tmp/drive-attn-sidebar.XXXX) && echo "export P=$P" >> $DRIVE_ENV` and an empty agent folder with `A=$(mktemp -d /tmp/drive-attn-sidebar-agent.XXXX) && echo "export A=$A" >> $DRIVE_ENV`.
 - Start two agents with `wsctl add-session --cwd $A --agent claude --label side-a --id side-a --place`, then the same with `side-b`. With no session the sidebar starts collapsed. The first agent expands it. Open `side-b` from its row and press `mod+alt+2` to send it to desktop 2. `bridge state '{"of":"desktops"}'` then lists two desktops: `<first desktop>` holding `side-a` and `<second desktop>` holding `side-b`.
 

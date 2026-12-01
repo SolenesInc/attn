@@ -38,7 +38,7 @@ None. An agent's attn commands act in its session's profile and cannot name anot
 
 Preconditions:
 
-- Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says. Then run `bridge wait '{"target":{"key":"home"}}'`. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 1600x1000x24' bash -c '…'`. The chords below are Linux's. On macOS, the switcher is `mod+shift+u` and the palette `mod+shift+k`.
+- Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says. Then run `bridge wait '{"target":{"key":"home"}}'`. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 2560x1440x24' bash -c '…'`. The chords below are Linux's. On macOS, the switcher is `mod+shift+u` and the palette `mod+shift+k`.
 - Make a proof folder with `P=$(mktemp -d /tmp/drive-attn-profiles.XXXX) && echo "export P=$P" >> $DRIVE_ENV`.
 - `bridge state '{"of":"profiles"}'` prints `selected` and `all`, each profile with its `id`, `name` and `revision`. `<default>` and `<drive>` below are profile ids from it. `<seed>` is the id `seed plant` prints.
 

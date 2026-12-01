@@ -73,7 +73,7 @@ Keys differ by platform. On macOS a desktop is `mod+<n>`, zoom `mod+shift+z`, fo
 
 Preconditions:
 
-- Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says. Wait with `bridge wait '{"target":{"key":"sidebar"}}'`. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 1600x1000x24' bash -c '…'` so the display outlives each step.
+- Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says. Wait with `bridge wait '{"target":{"key":"sidebar"}}'`. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 2560x1440x24' bash -c '…'` so the display outlives each step.
 - Two tiles at the default narrowest width (`narrowest_tile_cols` 66) need about 1200 points of tile area, and the window opens at 1200 by 800, which fits one. Widen it on either platform with `bridge set_window_bounds '{"logicalBounds":{"x":0,"y":0,"width":1600,"height":1000}}'`: it answers once the tiles lay out at the new size, or fails naming the size the window got.
 - Make a proof folder with `P=$(mktemp -d /tmp/drive-attn-desktops.XXXX) && echo "export P=$P" >> $DRIVE_ENV`, and save `check.yaml` in it: `api_version: attn.dev/automations/v1alpha1`, `name: Local check`, `trigger: {type: manual}`, `prompt: Check locally.`, `launch: {driver: claude}`, `location: {type: directory, path: <P>}`, one key per line, with `<P>` written out.
 - Make an agent folder with `A=$(mktemp -d /tmp/drive-attn-desktops-agent.XXXX) && echo "export A=$A" >> $DRIVE_ENV`, and save this fixture as `$A/.attn-mock-agent.json`, with `<A>` written out as the folder's path:

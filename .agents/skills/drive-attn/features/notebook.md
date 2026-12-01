@@ -48,7 +48,7 @@ writers never collide. The chief treats the notebook as its home.
 
 Preconditions:
 
-- Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says. Then run `bridge wait '{"target":{"key":"home"}}'`. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 1600x1000x24' bash -c '…'`.
+- Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says. Then run `bridge wait '{"target":{"key":"home"}}'`. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 2560x1440x24' bash -c '…'`.
 - The steps press the macOS chords. On Linux press `mod+alt+shift+n` for the editor tile (`mod+alt+n`), `mod+alt+shift+f` for fullscreen (`mod+alt+shift+n`) and `mod+shift+p` for the finder (`mod+p`).
 - Name the instance's notebook, `~/attn-notebook-<name>`, with `NB=$(./attn settings get notebook.root.effective) && printf 'export NB=%q\n' "$NB" >> "$DRIVE_ENV"`.
 - Make a proof folder with `P=$(mktemp -d /tmp/drive-attn-notebook-proof.XXXX) && echo "export P=$P" >> $DRIVE_ENV`.

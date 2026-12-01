@@ -110,7 +110,7 @@ jobs:
           SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
         run: |
           if [ "$RUNNER_OS" = Linux ]; then
-            xvfb-run -a -s '-noreset -screen 0 1600x1000x24' pnpm --dir app run real-app:serial-matrix -- --shard "$SHARD"
+            xvfb-run -a -s '-noreset -screen 0 2560x1440x24' pnpm --dir app run real-app:serial-matrix -- --shard "$SHARD"
           else
             ATTN_HARNESS_PARK_VISIBLE_PX=0 pnpm --dir app run real-app:serial-matrix -- --shard "$SHARD"
           fi

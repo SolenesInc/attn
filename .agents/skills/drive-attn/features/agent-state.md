@@ -47,7 +47,7 @@ Agents read the state of every session with `attn agent list` and
 
 Preconditions:
 
-- Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says, then `bridge wait '{"target":{"key":"home"}}'`. Stay in desktop flow, the default. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 1600x1000x24' bash -c '…'`.
+- Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says, then `bridge wait '{"target":{"key":"home"}}'`. Stay in desktop flow, the default. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 2560x1440x24' bash -c '…'`.
 - The steps press the macOS chords. On Linux press `mod+alt+h` for `mod+shift+h`, `mod+shift+k` for `mod+k` and `mod+shift+,` for `mod+,`.
 - Make a proof folder with `P=$(mktemp -d /tmp/drive-attn-state.XXXX) && echo "export P=$P" >> $DRIVE_ENV`.
 - Make an agent folder with `S=$(mktemp -d /tmp/drive-attn-state-agent.XXXX) && echo "export S=$S" >> $DRIVE_ENV`, and save this fixture as `$S/.attn-mock-agent.json`:

@@ -73,7 +73,7 @@ current while the user reads it. For review notes on a markdown tile, see
 
 Preconditions:
 
-- Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says. Then run `bridge wait '{"target":{"key":"home"}}'`. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 1600x1000x24' bash -c '…'`.
+- Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says. Then run `bridge wait '{"target":{"key":"home"}}'`. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 2560x1440x24' bash -c '…'`.
 - Widen the window with `bridge set_window_bounds '{"logicalBounds":{"x":0,"y":0,"width":1900,"height":1050}}'`. At the default width a docked document is shelved as a tab at the top of the desktop.
 - Make a proof folder with `P=$(mktemp -d /tmp/drive-attn-markdown-proof.XXXX) && echo "export P=$P" >> $DRIVE_ENV`.
 - Make an agent folder with `A=$(mktemp -d /tmp/drive-attn-markdown.XXXX) && echo "export A=$A" >> $DRIVE_ENV`. In it, save `notes.md` (`# Drive notes` and a line of text), `second.md` (`# Second file`), and `rich.md` (frontmatter with `type: note`, a `# Rich drive` heading, a `> [!NOTE]` alert and a fenced `mermaid` block holding `graph LR; A-->B`). Save this fixture as `$A/.attn-mock-agent.json`, with `<A>` written out: the mock agent runs in a folder of its own, so a relative name misses.

@@ -47,7 +47,7 @@ Appearance.
 
 Preconditions:
 
-- Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says, then `bridge wait '{"target":{"key":"home"}}'`. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 1600x1000x24' bash -c '…'`. The shell steps need only the daemon. The chords below are the macOS ones. On Linux, Settings is `mod+shift+,`, the palette `mod+alt+k` and text size `mod+shift+=`, `mod+shift+-` and `mod+shift+0`.
+- Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says, then `bridge wait '{"target":{"key":"home"}}'`. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 2560x1440x24' bash -c '…'`. The shell steps need only the daemon. The chords below are the macOS ones. On Linux, Settings is `mod+shift+,`, the palette `mod+alt+k` and text size `mod+shift+=`, `mod+shift+-` and `mod+shift+0`.
 - For the Update attn steps, install the instance from a worktree with nothing uncommitted: Update attn rebuilds a named instance from the worktree it was installed from.
 - Make a proof folder with `P=$(mktemp -d /tmp/drive-attn-settings.XXXX) && echo "export P=$P" >> $DRIVE_ENV`.
 - Make an agent folder with `A=$(mktemp -d /tmp/drive-attn-settings-agent.XXXX) && echo "export A=$A" >> $DRIVE_ENV`, and save this fixture as `$A/.attn-mock-agent.json`:

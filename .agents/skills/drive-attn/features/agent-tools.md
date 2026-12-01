@@ -50,7 +50,7 @@ The mock agent never calls a tool, so these recipes run the real harnesses with 
 
 Preconditions:
 
-- A daemon-only instance from the baseline, before `./attn daemon ensure`: run `write-env.sh <name>` and the mock GitHub as [../SKILL.md](../SKILL.md) says. For the app's switch, run `make install INSTANCE=<name>` instead of `./attn daemon ensure`, after the steps below. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 1600x1000x24' bash -c '…'`.
+- A daemon-only instance from the baseline, before `./attn daemon ensure`: run `write-env.sh <name>` and the mock GitHub as [../SKILL.md](../SKILL.md) says. For the app's switch, run `make install INSTANCE=<name>` instead of `./attn daemon ensure`, after the steps below. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 2560x1440x24' bash -c '…'`.
 - Make a proof folder with `P=$(mktemp -d /tmp/drive-attn-agent-tools.XXXX) && echo "export P=$P" >> $DRIVE_ENV`.
 - Give the real harnesses scratch homes under the tool home, signed in with copies of your own sign-in, and trust their work folders. The daemon drops a `CLAUDE_CONFIG_DIR` or `CODEX_HOME` in the env file ([README.md](README.md)), so `ATTN_CLAUDE_EXECUTABLE` and `ATTN_CODEX_EXECUTABLE` name wrappers that export each harness's home and run the real binary:
 

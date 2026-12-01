@@ -54,7 +54,7 @@ the tiles still on the old Codex.
 
 Preconditions:
 
-- Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says, then `bridge wait '{"target":{"key":"home"}}'`. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 1600x1000x24' bash -c '…'`, and press `mod+alt+k` for the palette and `mod+shift+,` for Settings where macOS has `mod+shift+k` and `mod+,`. At the repository root, run `R=$PWD && echo "export R=$R" >> $DRIVE_ENV`.
+- Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says, then `bridge wait '{"target":{"key":"home"}}'`. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 2560x1440x24' bash -c '…'`, and press `mod+alt+k` for the palette and `mod+shift+,` for Settings where macOS has `mod+shift+k` and `mod+,`. At the repository root, run `R=$PWD && echo "export R=$R" >> $DRIVE_ENV`.
 - Make a proof folder with `P=$(mktemp -d /tmp/drive-attn-codex.XXXX) && echo "export P=$P" >> $DRIVE_ENV`.
 - Make an agent folder with `C=$(mktemp -d /tmp/drive-attn-codex-agent.XXXX) && echo "export C=$C" >> $DRIVE_ENV`, and save this fixture as `$C/.attn-mock-agent.json`. Under shared Codex the mock plays only `reply` and `delay`. The setting `"approval": true` makes the mock ask before it replies:
 

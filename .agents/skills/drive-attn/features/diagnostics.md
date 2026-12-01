@@ -53,7 +53,7 @@ Use `attn debug input --tail 0` or **Create diagnostic report** when typing stop
 
 Preconditions:
 
-- Use the baseline instance. The CLI steps need only the daemon. For the palette, settings and migration steps, also use the instance's app, launched as [../SKILL.md](../SKILL.md) says. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 1600x1000x24' bash -c '…'`.
+- Use the baseline instance. The CLI steps need only the daemon. For the palette, settings and migration steps, also use the instance's app, launched as [../SKILL.md](../SKILL.md) says. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 2560x1440x24' bash -c '…'`.
 - Make a proof folder with `P=$(mktemp -d /tmp/drive-attn-diagnostics.XXXX) && echo "export P=$P" >> $DRIVE_ENV`.
 - For the report, launch the app with `RUNE_DIRS_ROOT=$P/rune` in its environment and make `$P/rune/downloads` first. Every app folder then lives under `$P`, Downloads included, so the report never reaches the real Downloads. Without the folder, the app asks where to save instead.
 

@@ -44,7 +44,7 @@ The Chief's onboarding prompt (`internal/prompts/content/skills/attn/references/
 
 Preconditions:
 
-- Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says, then `bridge wait '{"target":{"key":"home"}}'`. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 1600x1000x24' bash -c '…'`, and press `mod+shift+,` where the steps press `mod+,`.
+- Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says, then `bridge wait '{"target":{"key":"home"}}'`. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 2560x1440x24' bash -c '…'`, and press `mod+shift+,` where the steps press `mod+,`.
 - Make a proof folder with `P=$(mktemp -d /tmp/drive-attn-telemetry.XXXX) && echo "export P=$P" >> $DRIVE_ENV`.
 - For the sharing steps only, start a local attn-ingest on `127.0.0.1:8080`, as the "Running locally" section of `docs/internal/attn-ingest.md` describes. `make ingest-clickhouse` needs Docker, and `go run ./cmd/attn-ingest` needs `ATTN_INGEST_CLICKHOUSE_URL`, `ATTN_INGEST_IP_SECRET` and `ATTN_INGEST_LISTEN=127.0.0.1:8080`. Then append `export ATTN_ANALYTICS_INGEST_URL=http://127.0.0.1:8080` to the env file and start the daemon again in the instance shell. If you cannot do both, skip the sharing step and report it skipped.
 

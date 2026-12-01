@@ -202,7 +202,7 @@ function installFresh(execute, instance) {
 }
 
 function underXvfb(args) {
-  return ['xvfb-run', '-a', '-s', '-noreset -screen 0 1600x1000x24', 'pnpm', '--dir', 'app', 'run', ...args];
+  return ['xvfb-run', '-a', '-s', '-noreset -screen 0 2560x1440x24', 'pnpm', '--dir', 'app', 'run', ...args];
 }
 
 function runMatrix(options, execute) {
