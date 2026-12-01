@@ -48,14 +48,14 @@ func (p clientPresence) showsHome() bool {
 }
 
 func reportedInputAt(msg *protocol.SetClientPresenceMessage, now time.Time) time.Time {
-	idle := msg.SystemIdleSeconds
-	if idle == nil {
-		idle = msg.IdleSeconds
-	}
-	if idle == nil {
+	return latest(inputAt(msg.IdleSeconds, now), inputAt(msg.SystemIdleSeconds, now))
+}
+
+func inputAt(idleSeconds *float64, now time.Time) time.Time {
+	if idleSeconds == nil {
 		return time.Time{}
 	}
-	return now.Add(-time.Duration(max(*idle, 0) * float64(time.Second)))
+	return now.Add(-time.Duration(max(*idleSeconds, 0) * float64(time.Second)))
 }
 
 func (c *wsClient) setPresence(msg *protocol.SetClientPresenceMessage, now time.Time) {

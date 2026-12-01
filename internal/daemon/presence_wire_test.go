@@ -91,6 +91,18 @@ func TestAnAppThatCannotReadSystemIdleCountsByInputToAttn(t *testing.T) {
 	})
 }
 
+func TestInputToAttnCountsWhenTheComputerReadsLongerIdle(t *testing.T) {
+	inBubble(t, func(t *testing.T, w *world) {
+		cli := w.Client()
+		presenceReport(w.App(), protocol.SetClientPresenceMessage{Visible: true, IdleSeconds: protocol.Ptr(0.0), SystemIdleSeconds: protocol.Ptr(160.0)})
+		presenceTierIs(t, cli, "right after input to attn that the computer's idle clock missed", "present")
+		w.advance(89 * time.Second)
+		presenceTierIs(t, cli, "one second before the idle limit of attn input", "present")
+		w.advance(time.Second)
+		presenceTierIs(t, cli, "at the idle limit of attn input", "away")
+	})
+}
+
 func TestPresenceComesFromInputNotFromWhatIsOnScreen(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
