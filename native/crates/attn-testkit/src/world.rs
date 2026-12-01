@@ -643,6 +643,28 @@ impl World {
         self.settle();
     }
 
+    /// Runs a user action in the frame that takes `event`, which the daemon sends first: the
+    /// app's link has queued it for the window, and no frame drew it, when the action's input
+    /// reaches the window. Then returns as [`Self::gesture`] does.
+    pub fn gesture_while_daemon_sends(
+        &mut self,
+        event: impl serde::Serialize,
+        f: impl FnOnce(&mut Driver),
+    ) {
+        self.daemon.emit(event);
+        loop {
+            let seen = self.pulse.count();
+            if !self.inbox.lock().unwrap().is_empty() {
+                break;
+            }
+            assert!(
+                self.pulse.wait_past(seen, STUCK),
+                "the app link never queued the daemon's event"
+            );
+        }
+        self.gesture(f);
+    }
+
     /// Returns once nothing is in flight: every message each side sent has been handled, the
     /// window has drawn what the link delivered with its motion landed, and the link waits on
     /// the socket or on a time the clock has not reached.
