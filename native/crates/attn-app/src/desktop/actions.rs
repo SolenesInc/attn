@@ -335,7 +335,7 @@ pub(crate) fn take_back_ahead(state: &mut State, going: &str, tx: &mut Tx) -> bo
         return false;
     };
     let (desktop, leaf) = (shown.id.clone(), shown.active_pane_id.clone());
-    give_keyboard(state, &desktop, &leaf, tx)
+    move_keyboard(state, &desktop, &leaf, tx)
 }
 
 /// What the window says when the daemon refused a switch the keyboard went ahead for, and what
@@ -731,8 +731,15 @@ fn is_active(state: &State, desktop: &str, leaf: &str) -> bool {
 }
 
 /// The window's keys go to `leaf`, and off the control that had the focus. What was typed for
-/// a desktop the keyboard went ahead to and now leaves is dropped; whether anything was.
-pub(crate) fn give_keyboard(state: &mut State, desktop: &str, leaf: &str, tx: &mut Tx) -> bool {
+/// a desktop the keyboard went ahead to and now leaves is dropped, and the window says so.
+pub(crate) fn give_keyboard(state: &mut State, desktop: &str, leaf: &str, tx: &mut Tx) {
+    if move_keyboard(state, desktop, leaf, tx) {
+        let text = lost_while_switching("the keyboard moved on before its desktop showed");
+        state.window.notify(text, tx);
+    }
+}
+
+fn move_keyboard(state: &mut State, desktop: &str, leaf: &str, tx: &mut Tx) -> bool {
     let ahead = state.window.ahead_terminal(&state.facts);
     tx.blur();
     state.window.hold_keyboard(desktop, leaf);

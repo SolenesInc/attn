@@ -1559,7 +1559,9 @@ pub(crate) fn open_tile(state: &mut State, desktop: &str, tile: &str, tx: &mut T
 /// Shows the agent where it is and gives its terminal the keyboard.
 pub(crate) fn open_agent(state: &mut State, session: &str, tx: &mut Tx) {
     let tiled = pane_of(state, session);
-    if let Some((desktop, leaf)) = &tiled {
+    if let Some((desktop, leaf)) = &tiled
+        && !crate::desktop::is_popped(state, desktop, leaf)
+    {
         crate::desktop::give_keyboard(state, desktop, leaf, tx);
     }
     show_agent(state, session, tx);

@@ -485,6 +485,60 @@ fn a_desktop_switch_the_daemon_refuses_gives_the_keyboard_back_to_the_desktop_sh
 }
 
 #[test]
+fn what_was_typed_for_a_desktop_left_before_it_showed_is_dropped_with_a_notice() {
+    let desktops = || {
+        vec![
+            desktop(1, "a", Some(pane("a"))),
+            desktop(2, "b", Some(pane("b"))),
+            desktop(3, "c", Some(pane("c"))),
+        ]
+    };
+    let mut world = start(desktops());
+    world.gesture(|app| app.click(Target::role("group").name("Agent a")));
+
+    press(&mut world, Action::DesktopSelect2);
+    world.gesture(|app| app.type_text("x"));
+    press(&mut world, Action::DesktopSelect3);
+    arrange(&mut world, "work/desktop_3", desktops());
+    world.gesture(|app| app.type_text("z"));
+
+    assert_eq!(typed_into(&world, "r-b"), "");
+    assert_eq!(typed_into(&world, "r-c"), "z");
+    assert_eq!(
+        notice(&world).as_deref(),
+        Some(
+            "Input typed while switching could not be delivered: the keyboard moved on before its desktop showed"
+        )
+    );
+}
+
+#[test]
+fn opening_an_agent_popped_out_on_another_desktop_keeps_the_main_keyboard_on_the_agent_it_shows() {
+    let desktops = || {
+        vec![
+            desktop(1, "a", Some(pane("a"))),
+            desktop(2, "c", Some(row([pane("c"), popped(pane("b"), OUT)]))),
+        ]
+    };
+    let mut world = start(desktops());
+    world.gesture(|app| app.click(Target::role("group").name("Agent a")));
+
+    world.gesture(|app| app.click(Target::key("sidebar.session.s-b")));
+    let mut shown = desktops();
+    shown[1].active_pane_id = "b".into();
+    arrange(&mut world, "work/desktop_1", shown);
+    world.gesture(|app| app.type_text("q"));
+    let returned = vec![
+        desktop(1, "a", Some(pane("a"))),
+        desktop(2, "b", Some(row([pane("c"), pane("b")]))),
+    ];
+    arrange(&mut world, "work/desktop_2", returned);
+
+    assert_eq!(typed_into(&world, "r-a"), "q");
+    assert_eq!(typed_into(&world, "r-b"), "");
+}
+
+#[test]
 fn a_palette_jump_and_a_sidebar_press_give_the_shown_agent_the_keyboard() {
     let tree = row([pane("a"), pane("b")]);
     let mut world = start(vec![desktop(1, "a", Some(tree))]);
