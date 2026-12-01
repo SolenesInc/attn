@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "SGR releases discard the pressed button and prevent selection from completing",
+  "at": "2026-12-01T16:25:16.625Z",
+  "severity": "p1",
+  "source": "agent",
+  "location": {
+    "path": "native/crates/attn-term/src/mouse.rs",
+    "line": 51
+  },
+  "culprit": "2d574535b7d38bcc2f4331d47220ecc86c51690c"
+}
