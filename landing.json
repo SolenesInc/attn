@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "d3cad4fbe2ab7ac46a0a493bcc443b2c198debb8",
+  "head": "36ed40f3d4cb1fd9c7a994f74aaeca35f503c3a4",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 275.653,
+    "ranOn": "36ed40f3d4cb1fd9c7a994f74aaeca35f503c3a4"
+  },
+  "noMediaReason": "Cmd+Shift+click adds no new visuals: it opens the existing browser tile",
+  "recordings": []
+}
