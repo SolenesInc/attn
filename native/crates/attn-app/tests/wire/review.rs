@@ -755,7 +755,7 @@ fn frame_tabs(world: &World) -> Vec<String> {
         .filter(|n| n.role == "tab")
         .map(|n| {
             let name = n.name.clone().unwrap_or_default();
-            if n.is("checked") {
+            if n.is("selected") {
                 format!("{name} *")
             } else {
                 name
@@ -7246,7 +7246,7 @@ fn a_document_shown_alone_among_others_tabs_each_and_a_tab_shows_its_document_al
             })
             .map(|n| {
                 let name = n.name.clone().unwrap_or_default();
-                if n.is("checked") {
+                if n.is("selected") {
                     format!("{name} *")
                 } else {
                     name
