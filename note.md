@@ -1,0 +1,1 @@
+Eliminate per-frame hot-path allocations in `shell::covered`, Asks markdown prose, view ages/highlight/sounds, and popped-out tile audio tracking; fix Pull requests `h`/`H` collision, row-control shortcut fallthrough, view question-text/file/entry/confirmation edge cases, and Asks panel terminal focus, overlay gating, shell closing, and Cmd-click link routing.
