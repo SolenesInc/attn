@@ -1696,3 +1696,16 @@ fn a_shifted_link_click_the_daemon_refuses_says_why() {
     world.advance(Duration::from_secs(10));
     assert!(world.runtime_is_at_rest());
 }
+
+#[test]
+fn a_shifted_link_click_where_no_engine_runs_pages_opens_the_default_browser() {
+    let mut world = World::start_sized(daemon(row(vec![pane("a")])), (1600.0, 900.0));
+    world.open_desktop();
+    world.daemon.emit_frame(output_frame_to("r-a", 1, LINKS));
+    world.settle();
+
+    link_click(&mut world, PRINTED, true);
+    assert_eq!(world.opened_links(), ["https://example.test/page"]);
+    assert!(world.daemon.sent_of("desktop_dock_tile").is_empty());
+    rest(&mut world);
+}
