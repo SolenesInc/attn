@@ -164,7 +164,7 @@ fn an_accelerated_click_on_a_link_opens_it_instead_of_telling_a_program_that_tra
     click(&mut world, 30, 0);
     assert_eq!(
         inputs(&world),
-        [pointed("\x1b[<0;31;1M"), pointed("\x1b[<3;31;1m")]
+        [pointed("\x1b[<0;31;1M"), pointed("\x1b[<0;31;1m")]
     );
 
     accelerator(&mut world, true);

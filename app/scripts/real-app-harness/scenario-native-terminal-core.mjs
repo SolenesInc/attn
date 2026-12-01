@@ -111,7 +111,7 @@ try {
     await screen('READY');
     await driver.click(terminal());
     const clicked = await screen('#2');
-    runner.assert(clicked.some((row) => /ESC\[<0;\d+;\d+M #1/.test(row)) && clicked.some((row) => /ESC\[<3;\d+;\d+m #2/.test(row)), 'the program reads a primary press and its release in SGR', clicked);
+    runner.assert(clicked.some((row) => /ESC\[<0;\d+;\d+M #1/.test(row)) && clicked.some((row) => /ESC\[<0;\d+;\d+m #2/.test(row)), 'the program reads a primary press and its release in SGR', clicked);
     await driver.scroll(terminal(), 60);
     const wheeled = await screen('#3');
     runner.assert(wheeled.some((row) => /ESC\[<65;\d+;\d+M #3/.test(row)), 'the program reads the wheel turning down as button 65', wheeled);

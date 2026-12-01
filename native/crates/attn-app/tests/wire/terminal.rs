@@ -1178,6 +1178,11 @@ fn a_program_that_tracks_the_mouse_hears_presses_drags_and_releases_in_the_encod
         app.runtime
             .physical_input(PhysicalInput::Modifiers(Mods::default()))
     });
+    world.gesture(|app| {
+        app.runtime.pointer_move(a.0, a.1);
+        app.runtime.button_down(a.0, a.1, PointerButton::Middle);
+        app.runtime.button_up(a.0, a.1, PointerButton::Middle);
+    });
     output(&world, 2, b"\x1b[?1006l");
     world.settle();
     world.gesture(|app| {
@@ -1191,7 +1196,9 @@ fn a_program_that_tracks_the_mouse_hears_presses_drags_and_releases_in_the_encod
         [
             pointed("\x1b[<0;3;2M"),
             pointed("\x1b[<32;5;2M"),
-            pointed("\x1b[<7;5;2m"),
+            pointed("\x1b[<4;5;2m"),
+            pointed("\x1b[<1;3;2M"),
+            pointed("\x1b[<1;3;2m"),
             pointed("\x1b[M!#\""),
             pointed("\x1b[M##\""),
         ]
@@ -1252,9 +1259,9 @@ fn a_reported_press_is_released_where_the_pointer_left_the_terminal_and_when_the
         inputs(&world),
         [
             pointed("\x1b[<0;4;3M"),
-            pointed("\x1b[<3;4;3m"),
+            pointed("\x1b[<0;4;3m"),
             pointed("\x1b[<0;4;3M"),
-            pointed("\x1b[<3;4;3m"),
+            pointed("\x1b[<0;4;3m"),
         ]
     );
 }
@@ -1273,7 +1280,7 @@ fn a_terminal_that_goes_away_with_a_reported_press_releases_it() {
 
     assert_eq!(
         inputs(&world),
-        [pointed("\x1b[<0;2;2M"), pointed("\x1b[<3;2;2m")]
+        [pointed("\x1b[<0;2;2M"), pointed("\x1b[<0;2;2m")]
     );
 }
 
@@ -1525,7 +1532,7 @@ fn a_right_button_press_and_its_release_reach_a_program_that_tracks_the_mouse() 
 
     assert_eq!(
         inputs(&world),
-        [pointed("\x1b[<2;3;4M"), pointed("\x1b[<3;3;4m")]
+        [pointed("\x1b[<2;3;4M"), pointed("\x1b[<2;3;4m")]
     );
 }
 

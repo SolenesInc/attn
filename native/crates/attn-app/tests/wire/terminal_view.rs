@@ -373,7 +373,7 @@ fn a_program_that_tracks_the_mouse_hears_the_drag_unless_alt_holds_it_for_a_sele
     assert_eq!(copied(&mut world), None);
     assert_eq!(
         inputs(&world),
-        [pointed("\x1b[<0;1;1M"), pointed("\x1b[<3;5;1m")]
+        [pointed("\x1b[<0;1;1M"), pointed("\x1b[<0;5;1m")]
     );
 
     world.gesture(|app| {
