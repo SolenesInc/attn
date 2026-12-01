@@ -1,0 +1,1 @@
+The app now tells the daemon how long since your last input to any app on the computer, and whether its screen is locked, with every presence report. Typing in another app keeps you present, and locking the screen makes you away at the next heartbeat (within 30 s), on macOS; Linux X11 reports the idle time and no lock.
