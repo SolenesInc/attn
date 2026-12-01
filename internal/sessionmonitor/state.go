@@ -169,6 +169,9 @@ func (m *Monitor) applyStateLocked(change Change, endedSnooze *time.Time, ended 
 	if !m.changeStateLocked(change.State, change.Cause, change.RequestStartedAt, time.Now()) {
 		return false
 	}
+	if _, ok := change.Cause.(LinkTurn); ok && m.state.State == protocol.SessionStateWorking {
+		m.takeInitialPromptLocked(&m.evidence)
+	}
 	m.state.Origin = change.Origin
 	m.state.Cause = CauseName(change.Cause)
 	if effects, _ := EffectsOf(change.Cause); effects.Touch {

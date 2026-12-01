@@ -467,7 +467,7 @@ func (p *plugDriver) launchRun(raw json.RawMessage, resume bool) (any, error) {
 		run.plugSessionID = plugSessionID
 	}
 	argv := append([]string{filepath.Join(p.cfg.Bin, string(Plug)), "--session-id", run.plugSessionID}, plugLaunchFlags(raw)...)
-	if !resume && strings.TrimSpace(spawn.InitialPrompt) != "" {
+	if strings.TrimSpace(spawn.InitialPrompt) != "" {
 		argv = append(argv, spawn.InitialPrompt)
 	}
 	p.mu.Lock()

@@ -123,7 +123,8 @@ func (d *Daemon) seedAgentMonitor(session *protocol.Session, opts ptybackend.Spa
 	if launch.AddedTerminal {
 		return
 	}
-	fresh.InitialPromptOwed = strings.TrimSpace(launch.InitialPrompt) != "" && d.signalsOf(protocol.SessionAgent(opts.Agent)).TurnStarts == harness.TurnStartsReported
+	signals := d.signalsOf(protocol.SessionAgent(opts.Agent))
+	fresh.InitialPromptOwed = strings.TrimSpace(launch.InitialPrompt) != "" && (signals.TurnStarts == harness.TurnStartsReported || signals.StateAuthority == harness.StateByHarness)
 	seed := d.monitorLaunch(session.ID)
 	if !d.store.HasSessionRuntime(session.ID) {
 		seed = launch.Monitor

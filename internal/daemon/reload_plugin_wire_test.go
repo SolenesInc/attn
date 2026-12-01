@@ -134,3 +134,78 @@ func TestReloadingASessionWhoseHarnessIsGoneIsRefusedNamingTheHarness(t *testing
 		t.Fatalf("the refused reload left the session as agent %q, want house", got.Agent)
 	}
 }
+
+func TestAReloadedPluginSessionCarriesItsOpeningPromptUntilItStartsWorking(t *testing.T) {
+	const prompt = "Investigate the retry queue"
+	w := newWorld(t)
+	app := w.App()
+	driver := connectDriver(t, w, "snipe-plugin", "snipe", map[string]bool{
+		"initial_prompt":  true,
+		"resume":          true,
+		"state_reporting": true,
+	})
+	awaitDriverAvailable(app, "snipe")
+
+	// First launch crashes before reporting a conversation or starting work.
+	driver.mu.Lock()
+	driver.argv = []string{"/bin/sh", "-c", "exit 1"}
+	driver.mu.Unlock()
+	session := w.Spawn(app, fakeagent.Harness("snipe"), w.Path("shop"), func(m *protocol.SpawnSessionMessage) {
+		m.InitialPrompt = protocol.Ptr(prompt)
+	})
+	first := driver.launched()
+	if first.Method != "driver.spawn" || first.InitialPrompt != prompt {
+		t.Fatalf("first launch = %s prompt=%q, want driver.spawn with %q", first.Method, first.InitialPrompt, prompt)
+	}
+	testworld.Await(app, protocol.EventSessionExited, func(e protocol.SessionExitedMessage) bool {
+		return string(e.SessionID) == session
+	})
+
+	// Reload after the launch crash must still carry the opening prompt.
+	driver.mu.Lock()
+	driver.argv = []string{"/bin/cat"}
+	driver.mu.Unlock()
+	if reloaded := reloadPlug(app, session); !reloaded.Success {
+		t.Fatalf("reload after crash: %s", protocol.Deref(reloaded.Error))
+	}
+	afterCrash := driver.launched()
+	if afterCrash.Method != "driver.resume" || afterCrash.InitialPrompt != prompt {
+		t.Fatalf("reload after crash asked %s with initial_prompt=%q, want driver.resume with %q", afterCrash.Method, afterCrash.InitialPrompt, prompt)
+	}
+
+	// Reporting idle before work begins must not drop the owed prompt on a live reload.
+	if err := driver.state(afterCrash, 1, protocol.StateIdle); err != nil {
+		t.Fatal(err)
+	}
+	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	if reloaded := reloadPlug(app, session); !reloaded.Success {
+		t.Fatalf("live reload before working: %s", protocol.Deref(reloaded.Error))
+	}
+	whileBooting := driver.launched()
+	if whileBooting.Method != "driver.resume" || whileBooting.InitialPrompt != prompt {
+		t.Fatalf("live reload before working asked %s with initial_prompt=%q, want driver.resume with %q", whileBooting.Method, whileBooting.InitialPrompt, prompt)
+	}
+
+	// Once the plugin reports working, the opening prompt is taken and later reloads must not repeat it.
+	driver.mustReport("session.report_metadata", map[string]any{
+		"session_id": whileBooting.SessionID, "run_id": whileBooting.RunID, "seq": 1,
+		"metadata": map[string]string{"snipe_session_id": "native-1"}, "resume_session_id": "native-1",
+	})
+	if err := driver.state(whileBooting, 2, protocol.StateWorking); err != nil {
+		t.Fatal(err)
+	}
+	working := testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	if err := driver.state(whileBooting, 3, protocol.StateIdle); err != nil {
+		t.Fatal(err)
+	}
+	testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+
+	if reloaded := reloadPlug(app, session); !reloaded.Success {
+		t.Fatalf("reload after working: %s", protocol.Deref(reloaded.Error))
+	}
+	afterWork := driver.launched()
+	if afterWork.Method != "driver.resume" || afterWork.ResumeSessionID != "native-1" || afterWork.InitialPrompt != "" {
+		t.Fatalf("reload after working asked %s for %q with initial_prompt=%q, want driver.resume of native-1 with empty initial_prompt",
+			afterWork.Method, afterWork.ResumeSessionID, afterWork.InitialPrompt)
+	}
+}

@@ -342,11 +342,7 @@ func (m *Monitor) RecordBracket(state string) {
 			}
 			e.TurnOpen = true
 			e.TurnEverOpened = true
-			if e.InitialPromptOwed {
-				m.input.launchPromptTakenLocked()
-			}
-			e.InitialPromptOwed = false
-			m.owedInitialPrompt = ""
+			m.takeInitialPromptLocked(&e.ConversationEvidence)
 			e.LastClassifier = nil
 			if e.LastHarnessEvent != nil {
 				switch e.LastHarnessEvent.Claim {
@@ -379,6 +375,14 @@ func (m *Monitor) RecordBracket(state string) {
 			}
 		}
 	})
+}
+
+func (m *Monitor) takeInitialPromptLocked(e *sessionstate.ConversationEvidence) {
+	if e.InitialPromptOwed {
+		m.input.launchPromptTakenLocked()
+	}
+	e.InitialPromptOwed = false
+	m.owedInitialPrompt = ""
 }
 
 func recordAgentStopped(e *Evidence) {
