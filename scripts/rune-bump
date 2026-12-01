@@ -1,22 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-usage="usage: scripts/rune-bump --pick <upstream-commit>... | --branch <fork-branch> | --rev <fork-rev>
+usage="usage: scripts/rune-bump --branch <fork-branch> | --rev <fork-rev>
 
 Moves native/'s Rune pin to a new revision of the fork's main and runs the
-native suite. --pick cherry-picks the named commits of upstream's dev onto main
-and records each in FORK.md; --branch merges a fork branch into main; --rev
-pins a revision already on main. FORK.md must record every commit on main that
-upstream's dev lacks: the commit changes FORK.md, or a row lists its hash. A
-new main must pass the tests FORK.md names and attn's native suite, run in this
-checkout against it, before it is pushed to the fork's main. The pin move is
-left uncommitted."
+native suite. --branch merges a fork branch into main, such as one that merged
+upstream's dev; --rev pins a revision already on main. FORK.md must record each
+commit the move brings that is neither a merge nor upstream's: the commit
+changes FORK.md, or FORK.md's \"Our changes\" names its hash. A new main must
+pass the tests FORK.md names and attn's native suite, run in this checkout
+against it, before it is pushed to the fork's main. The pin move is left
+uncommitted."
 
 mode="" targets=() again="scripts/rune-bump $*"
 case "${1-}" in
-  --pick)
-    [ "$#" -ge 2 ] || { echo "$usage" >&2; exit 2; }
-    mode=pick; shift; targets=("$@") ;;
   --branch | --rev)
     [ "$#" -eq 2 ] && [ -n "$2" ] || { echo "$usage" >&2; exit 2; }
     mode="${1#--}"; targets=("$2") ;;
@@ -71,8 +68,11 @@ upstream_dev=refs/rune-bump/upstream/dev
 trunk=refs/rune-bump/fork/main
 git -C "$clone" rev-parse --verify --quiet "$trunk" >/dev/null || die "the fork has no main branch"
 
-ledger_section() {
-  awk -v want="## $2" '/^## / { inside = ($0 == want); next } inside && /^\|/ && !/^\|[- |]*$/' <<<"$1" | sed 1d
+section() {
+  awk -v want="## $2" '/^## / { inside = ($0 == want); next } inside' <<<"$1"
+}
+ledger_rows() {
+  section "$1" "Our changes" | awk '/^\|/ && !/^\|[- |]*$/' | sed 1d
 }
 hashes() { grep -oE '`[0-9a-f]{7,40}`' | tr -d '`' || true; }
 listed() {
@@ -84,17 +84,17 @@ listed() {
 }
 
 check_ledger() {
-  local rev="$1" fork_md listed_commits commit unlisted=""
+  local rev="$1" since="$2" fork_md listed_commits commit unlisted=""
   fork_md="$(git -C "$clone" show "$rev:FORK.md")" || die "$rev has no FORK.md"
-  listed_commits="$(ledger_section "$fork_md" "Our changes" | awk -F'|' '{ print $(NF-1) }' | hashes)"
-  for commit in $(git -C "$clone" rev-list --no-merges "$rev" "^$upstream_dev"); do
+  listed_commits="$(section "$fork_md" "Our changes" | hashes)"
+  for commit in $(git -C "$clone" rev-list --no-merges "$rev" "^$since" "^$upstream_dev"); do
     git -C "$clone" diff-tree --quiet --no-commit-id -r "$commit" -- FORK.md || continue
     listed "$commit" <<<"$listed_commits" && continue
     unlisted+="
   $(git -C "$clone" log -1 --format='%h %s' "$commit")"
   done
-  [ -z "$unlisted" ] || die "FORK.md at $rev records none of these commits on main that upstream's dev lacks:$unlisted
-a commit records itself by changing FORK.md: add or extend its row under \"Our changes\", or under \"Picked from upstream\" for a pick"
+  [ -z "$unlisted" ] || die "FORK.md at $rev records none of these commits that upstream's dev lacks:$unlisted
+a commit records itself by changing FORK.md: add or extend its row under \"Our changes\""
 }
 
 fork_md_at() { git -C "$clone" show "$1:FORK.md" 2>/dev/null || true; }
@@ -165,17 +165,8 @@ check_union_merges() {
     [ -z "$doubled" ] ||
       die "FORK.md keeps two versions of lines that $(git -C "$clone" log -1 --format='%h %s' "$merge") merged:
 $doubled
-FORK.md merges by union, so a row two branches extend, or two moves of the last reviewed upstream commit, come out twice. On the branch, make each pair into one line, commit, push it and run scripts/rune-bump --branch again"
+FORK.md merges by union, so a row two branches extend comes out twice. On the branch, make each pair into one line, commit, push it and run scripts/rune-bump --branch again"
   done
-}
-
-record_pick() {
-  local commit="$1" row last
-  row="| \`$(git -C "$clone" rev-parse --short=8 "$commit")\` | $(git -C "$clone" log -1 --format=%s "$commit" | sed 's/|/\\|/g') |"
-  last="$(awk '/^## / { inside = ($0 == "## Picked from upstream"); next } inside && /^\|/ { n = NR } END { print n }' "$worktree/FORK.md")"
-  [ -n "$last" ] || die "FORK.md has no \"Picked from upstream\" table to record $commit in"
-  ROW="$row" awk -v at="$last" '{ print } NR == at { print ENVIRON["ROW"] }' "$worktree/FORK.md" >"$logs/FORK.md"
-  cp "$logs/FORK.md" "$worktree/FORK.md"
 }
 
 if [ "$mode" = rev ]; then
@@ -183,63 +174,32 @@ if [ "$mode" = rev ]; then
     die "${targets[0]} is not a revision in the fork"
   git -C "$clone" merge-base --is-ancestor "$new" "$trunk" ||
     die "$new is not on the fork's main; pin only revisions of main"
-  step "check FORK.md lists every commit on main"
-  check_ledger "$new"
+  step "check FORK.md records each commit the pin move brings"
+  check_ledger "$new" "$old"
 else
   worktree="$logs/rune"
   run git -C "$clone" worktree add --detach "$worktree" "$trunk"
-  if [ "$mode" = pick ]; then
-    step "pick from upstream"
-    picks=()
-    for target in "${targets[@]}"; do
-      commit="$(git -C "$clone" rev-parse --verify --quiet "$target^{commit}")" &&
-        git -C "$clone" merge-base --is-ancestor "$commit" "$upstream_dev" ||
-        die "$target is not a commit on upstream's dev; pick only upstream commits"
-      picks+=("$commit")
-    done
-    git -C "$clone" merge-base --is-ancestor refs/rune-bump/fork/dev "$upstream_dev" ||
-      die "the fork's dev has commits upstream's dev lacks; dev only mirrors upstream"
-    run git -C "$clone" push "$fork" "$upstream_dev:refs/heads/dev"
-    for commit in "${picks[@]}"; do
-      if ! git -C "$worktree" cherry-pick -x "$commit" >>"$logs/pick.log" 2>&1; then
-        cat "$logs/pick.log" >&2
-        conflicts="$(git -C "$worktree" diff --name-only --diff-filter=U | tr '\n' ' ')"
-        git -C "$worktree" cherry-pick --abort >/dev/null 2>&1 || true
-        [ -n "$conflicts" ] || die "picking $commit onto main failed"
-        die "picking $commit onto main conflicts in: $conflicts
-port it by hand as docs/internal/rune-fork.md says, then run scripts/rune-bump --branch <your branch>"
-      fi
-      record_pick "$commit"
-      run git -C "$worktree" commit -q --amend --no-edit -- FORK.md
-      say "  picked $(git -C "$worktree" log -1 --format='%h %s')"
-    done
-  else
-    incoming="refs/rune-bump/fork/${targets[0]}"
-    git -C "$clone" rev-parse --verify --quiet "$incoming" >/dev/null ||
-      die "the fork has no branch ${targets[0]}"
-    for base in $(git -C "$clone" merge-base --all "$incoming" "$upstream_dev"); do
-      git -C "$clone" merge-base --is-ancestor "$base" "$trunk" ||
-        die "${targets[0]} carries commits of upstream's dev that main lacks; take upstream changes with scripts/rune-bump --pick, never by merging dev"
-    done
-    step "merge ${targets[0]} into main"
-    if ! git -C "$worktree" merge --no-edit -m "Merge ${targets[0]} into main" "$incoming" >>"$logs/merge.log" 2>&1; then
-      cat "$logs/merge.log" >&2
-      conflicts="$(git -C "$worktree" diff --name-only --diff-filter=U | tr '\n' ' ')"
-      [ -n "$conflicts" ] || die "merging ${targets[0]} into main failed"
-      die "merging ${targets[0]} into main conflicts in: $conflicts
+  incoming="refs/rune-bump/fork/${targets[0]}"
+  git -C "$clone" rev-parse --verify --quiet "$incoming" >/dev/null ||
+    die "the fork has no branch ${targets[0]}"
+  step "merge ${targets[0]} into main"
+  if ! git -C "$worktree" merge --no-edit -m "Merge ${targets[0]} into main" "$incoming" >>"$logs/merge.log" 2>&1; then
+    cat "$logs/merge.log" >&2
+    conflicts="$(git -C "$worktree" diff --name-only --diff-filter=U | tr '\n' ' ')"
+    [ -n "$conflicts" ] || die "merging ${targets[0]} into main failed"
+    die "merging ${targets[0]} into main conflicts in: $conflicts
 bring ${targets[0]} up to main, resolve, push it and run scripts/rune-bump --branch ${targets[0]} again"
-    fi
   fi
   new="$(git -C "$worktree" rev-parse HEAD)"
   say "main is now $(git -C "$worktree" log -1 --format='%h %s')"
 
-  step "check FORK.md lists every commit on main"
-  check_ledger "$new"
+  step "check FORK.md records each commit the merge brings"
+  check_ledger "$new" "$trunk"
   check_union_merges "$new"
 
   step "run the tests FORK.md lists"
-  ledger="$(ledger_section "$(cat "$worktree/FORK.md")" "Our changes" | awk -F'|' -v os="$(uname -s)" '{
-      rest = $(NF-2)
+  ledger="$(ledger_rows "$(cat "$worktree/FORK.md")" | awk -F'|' -v os="$(uname -s)" '{
+      rest = $(NF-1)
       while (match(rest, /`[^`]+`( \((macOS|Linux)\))?/)) {
         token = substr(rest, RSTART, RLENGTH)
         rest = substr(rest, RSTART + RLENGTH)

@@ -25,7 +25,7 @@ write_crate() {
 
 # A Rune with four crates and a [patch.crates-io] that patches nothing it uses,
 # forked into a main branch that carries one change, listed in FORK.md with its
-# tests and its commit.
+# tests.
 setup() {
   case_name="$1"
   work="$base/$1"
@@ -89,28 +89,21 @@ EOF
 
 ## Our changes
 
-| Change | Why it is in Rune | Test | Commits |
-|---|---|---|---|
-| The answer stays 42 (`rune/src/lib.rs`) | The answer is Rune's | `tests::the_answer_holds`, `tests::a_wrong_answer_panics` | PATCH |
-| The kit holds | Inside `Kit \| Menu` | `tests::the_kit_holds`, `tests::only_on_macos` (macOS), `tests::only_on_linux` (Linux), `tests::a_diagram_draws` | PATCH |
-| The shapes hold | Inside the diagram parser | `tests::the_shapes_hold` (rune-mermaid) | PATCH |
+| Change | Why it is in Rune | Test |
+|---|---|---|
+| The answer stays 42 (`rune/src/lib.rs`) | The answer is Rune's | `tests::the_answer_holds`, `tests::a_wrong_answer_panics` |
+| The kit holds | Inside `Kit \| Menu` | `tests::the_kit_holds`, `tests::only_on_macos` (macOS), `tests::only_on_linux` (Linux), `tests::a_diagram_draws` |
+| The shapes hold | Inside the diagram parser | `tests::the_shapes_hold` (rune-mermaid) |
 
-## Picked from upstream
+## Not carried over
 
-| Upstream commit | Subject |
-|---|---|
-
-Last upstream commit reviewed: none.
+Nothing yet.
 EOF
   printf 'FORK.md merge=union\n' >"$patch/.gitattributes"
   mkdir -p "$patch/scripts"
   printf '#!/usr/bin/env bash\n: >>"$TMPDIR/through-test-sh"\nexec cargo test "$@"\n' >"$patch/scripts/test.sh"
   chmod +x "$patch/scripts/test.sh"
   commit "$patch" "Patch the answer"
-  local sha
-  sha="$(git -C "$patch" rev-parse --short=8 HEAD)"
-  sed -i.bak "s/PATCH/\`$sha\`/" "$patch/FORK.md" && rm "$patch/FORK.md.bak"
-  commit "$patch" "Name the patch's commit in FORK.md"
   git -C "$patch" push -q origin main
   old_main="$(git -C "$patch" rev-parse HEAD)"
 
@@ -158,11 +151,21 @@ upstream_commit() {
   git -C "$up" rev-parse HEAD
 }
 
-# Adds a commit to the Commits cell of the first row of FORK.md's "Our changes".
+# Records a commit by its hash in FORK.md's "Our changes".
 list_commit() {
-  COMMIT="$2" perl -0pi -e 's/` \|\n/`, `$ENV{COMMIT}` |\n/' "$1/FORK.md"
-  grep -qF "\`$2\` |" "$1/FORK.md" || { echo "list_commit could not list $2" >&2; exit 1; }
+  COMMIT="$2" perl -0pi -e 's/\n## Not carried over/\nRecorded by hash: `$ENV{COMMIT}`.\n\n## Not carried over/' "$1/FORK.md"
+  grep -qF "\`$2\`." "$1/FORK.md" || { echo "list_commit could not list $2" >&2; exit 1; }
 }
+
+# Pushes a branch of the fork's main that merges upstream's dev, as a sync does.
+sync_branch() {
+  local src="$work/$1-src"
+  git clone -q -b main "$work/fork.git" "$src"
+  git -C "$src" checkout -q -b "$1"
+  git -C "$src" pull -q --no-rebase --no-edit "$work/upstream.git" dev
+  git -C "$src" push -q origin "$1"
+}
+upstream_dev() { git -C "$work/upstream.git" rev-parse dev; }
 
 # Commits a change to the fork's main through a clone of it. Unless told not
 # to, the same commit extends the first row of FORK.md's "Our changes".
@@ -188,22 +191,16 @@ fork_md() { git -C "$work/fork.git" show main:FORK.md; }
 pinned() { grep -oE 'rev = "[0-9a-f]{40}"' "$work/attn/native/Cargo.toml" | cut -d'"' -f2 | sort -u; }
 pin_unchanged() { git -C "$work/attn" diff --quiet; }
 
-setup pick
-first="$(upstream_commit "Upstream adds newer" "$api
-pub fn newer() {}")"
-second="$(upstream_commit "Upstream adds newest" "$api
+setup sync
+upstream_commit "Upstream adds newer" "$api
+pub fn newer() {}" >/dev/null
+upstream_commit "Upstream adds newest" "$api
 pub fn newer() {}
-pub fn newest() {}")"
-bump --pick "$first" "$second" || fail "a clean pick failed"
-[ "$(fork_rev dev)" = "$second" ] || fail "did not fast-forward the fork's dev to upstream's"
+pub fn newest() {}" >/dev/null
+sync_branch sync
+bump --branch sync || fail "a sync failed"
 git -C "$work/fork.git" merge-base --is-ancestor "$old_main" main || fail "rewrote the fork's main instead of adding to it"
-git -C "$work/fork.git" merge-base --is-ancestor dev main && fail "merged upstream's dev into main instead of picking"
-[ "$(git -C "$work/fork.git" rev-list --count "$old_main..main")" = 2 ] || fail "did not add one commit per pick"
-git -C "$work/fork.git" log -1 --format=%B main | grep -qxF "(cherry picked from commit $second)" ||
-  fail "a pick does not name the upstream commit it took"
-fork_md | grep -qF "| \`${first:0:8}\` | Upstream adds newer |" || fail "did not record the first pick in FORK.md"
-fork_md | grep -qF "| \`${second:0:8}\` | Upstream adds newest |" || fail "did not record the second pick in FORK.md"
-fork_md | sed -n '/^## Picked from upstream/,$p' | grep -qF "${first:0:8}" || fail "recorded the pick outside \"Picked from upstream\""
+git -C "$work/fork.git" merge-base --is-ancestor "$(upstream_dev)" main || fail "did not bring upstream's dev into main"
 [ "$(pinned)" = "$(fork_rev main)" ] || fail "did not pin the new main"
 grep -qF "$(fork_rev main)" "$work/attn/native/Cargo.lock" || fail "did not move native/Cargo.lock to the new main"
 [ -n "$(git -C "$work/attn" status --porcelain -- native/Cargo.toml native/Cargo.lock)" ] || fail "committed the pin move"
@@ -221,10 +218,11 @@ else
 fi
 grep -qE "test result: ok. 1 passed" "$work/out" || fail "did not show the native suite's result"
 
-setup broken-patch
-broken="$(upstream_commit "Upstream changes the answer" 'pub fn answer() -> u32 { 41 }
-pub fn greeting() -> &'"'"'static str { "hi" }')"
-bump --pick "$broken" && fail "landed a pick that fails a listed test"
+setup broken-sync
+upstream_commit "Upstream changes the answer" 'pub fn answer() -> u32 { 41 }
+pub fn greeting() -> &'"'"'static str { "hi" }' >/dev/null
+sync_branch sync
+bump --branch sync && fail "landed a sync that fails a listed test"
 [ "$(fork_rev main)" = "$old_main" ] || fail "pushed a main whose listed tests fail"
 pin_unchanged || fail "moved the pin after the fork's tests failed"
 grep -qF "run the tests FORK.md lists failed" "$work/out" || fail "did not name the step that failed"
@@ -235,8 +233,10 @@ sed -i.bak 's/tests::the_kit_holds/tests::renamed_away/' "$work/patch/FORK.md" &
 commit "$work/patch" "Name a test that does not exist"
 git -C "$work/patch" push -q origin main
 old_main="$(fork_rev main)"
-bump --pick "$(upstream_commit "Upstream moves on" "$api
-pub fn newer() {}")" && fail "accepted a FORK.md that names a test that does not run"
+upstream_commit "Upstream moves on" "$api
+pub fn newer() {}" >/dev/null
+sync_branch sync
+bump --branch sync && fail "accepted a FORK.md that names a test that does not run"
 grep -qF "tests::renamed_away" "$work/out" || fail "did not name the test FORK.md lists but did not run"
 [ "$(fork_rev main)" = "$old_main" ] || fail "pushed main though a listed test did not run"
 
@@ -264,62 +264,57 @@ pub fn newer() {}")"
 git -C "$work/main-src" fetch -q "$work/upstream.git" dev
 git -C "$work/main-src" cherry-pick -x "$picked" >/dev/null
 git -C "$work/main-src" push -q -f origin main
-bump --rev "$(fork_rev main)" && fail "pinned a main with a pick FORK.md does not record"
-grep -qF "Upstream adds newer" "$work/out" || fail "did not name the pick FORK.md lacks"
+bump --rev "$(fork_rev main)" && fail "pinned a main with a cherry-picked upstream commit FORK.md does not record"
+grep -qF "Upstream adds newer" "$work/out" || fail "did not name the cherry-picked commit FORK.md lacks"
 
 setup patch-section
 mkdir -p "$work/upstream-src/vendor/wgpu-hal/src"
 printf '[package]\nname = "wgpu-hal"\nversion = "0.1.0"\nedition = "2021"\n' >"$work/upstream-src/vendor/wgpu-hal/Cargo.toml"
 : >"$work/upstream-src/vendor/wgpu-hal/src/lib.rs"
-patching="$(upstream_commit "Upstream patches another crate" "" 'wgpu-hal = { path = "vendor/wgpu-hal" }')"
-bump --pick "$patching" && fail "moved the pin though Rune's [patch.crates-io] changed"
+upstream_commit "Upstream patches another crate" "" 'wgpu-hal = { path = "vendor/wgpu-hal" }' >/dev/null
+sync_branch sync
+bump --branch sync && fail "moved the pin though Rune's [patch.crates-io] changed"
 grep -qE "Rune's \[patch.crates-io\] at [0-9a-f]{40} differs from native/Cargo.toml's" "$work/out" || fail "did not say Rune's [patch.crates-io] changed"
 [ "$(fork_rev main)" = "$old_main" ] || fail "pushed main though native/Cargo.toml lacks Rune's new [patch.crates-io]"
 grep -qF "< wgpu-hal" "$work/out" || fail "did not show the [patch.crates-io] difference"
 pin_unchanged || fail "moved the pin though Rune's [patch.crates-io] changed"
 printf 'wgpu-hal = { git = "file://%s", rev = "%s" }\n' "$work/fork.git" "$old_main" >>"$work/attn/native/Cargo.toml"
 commit "$work/attn" "Repeat Rune's new patch"
-bump --pick "$patching" || fail "the pick failed after native/Cargo.toml repeated Rune's new [patch.crates-io]"
+bump --branch sync || fail "the sync failed after native/Cargo.toml repeated Rune's new [patch.crates-io]"
 [ "$(pinned)" = "$(fork_rev main)" ] || fail "did not pin once native/Cargo.toml repeated Rune's new [patch.crates-io]"
 
 setup conflict
+upstream_commit "Upstream rewrites the api" 'pub fn answer() -> u32 { 42 }
+pub fn greeting() -> &'"'"'static str { "hello" }' >/dev/null
+sync_branch sync
 printf '%s\n' "$api" 'pub fn patched() {}' >"$work/patch/crates/rune/src/api.rs"
+sed -i.bak "s/^| The answer stays 42/| The answer stays 42, and the api is patched/" "$work/patch/FORK.md" && rm "$work/patch/FORK.md.bak"
 commit "$work/patch" "Patch the api"
-list_commit "$work/patch" "$(git -C "$work/patch" rev-parse --short=8 HEAD)"
-commit "$work/patch" "List the api patch"
 git -C "$work/patch" push -q origin main
 old_main="$(fork_rev main)"
-bump --pick "$(upstream_commit "Upstream rewrites the api" 'pub fn answer() -> u32 { 42 }
-pub fn greeting() -> &'"'"'static str { "hello" }')" && fail "reported success though the pick conflicts"
+bump --branch sync && fail "reported success though the sync conflicts with main"
 grep -qF "conflicts in: crates/rune/src/api.rs" "$work/out" || fail "did not name the conflicting file"
-grep -qF "port it by hand" "$work/out" || fail "did not say how to take a pick that conflicts"
-[ "$(fork_rev main)" = "$old_main" ] || fail "pushed main though the pick conflicts"
-pin_unchanged || fail "moved the pin though the pick conflicts"
+grep -qF "bring sync up to main" "$work/out" || fail "did not say how to take a branch that conflicts"
+[ "$(fork_rev main)" = "$old_main" ] || fail "pushed main though the sync conflicts"
+pin_unchanged || fail "moved the pin though the sync conflicts"
 [ -z "$(git -C "$work/clone" worktree list | sed 1d)" ] || fail "left its worktree in the Rune clone"
 
 setup refusals
 bump && fail "ran without a mode"
-grep -qF "usage: scripts/rune-bump --pick" "$work/out" || fail "did not show the usage without a mode"
+grep -qF "usage: scripts/rune-bump --branch" "$work/out" || fail "did not show the usage without a mode"
+bump --pick "$old_main" && fail "took --pick, which merging upstream replaced"
+grep -qF "usage: scripts/rune-bump --branch" "$work/out" || fail "did not show the usage for --pick"
 echo "# edit" >>"$work/attn/native/Cargo.toml"
 bump --rev "$old_main" && fail "moved the pin over uncommitted changes to native/Cargo.toml"
 grep -qF "uncommitted changes" "$work/out" || fail "did not say native/ has uncommitted changes"
 git -C "$work/attn" checkout -q -- native
-bump --pick "$old_main" && fail "picked a commit that is not on upstream's dev"
-grep -qF "not a commit on upstream's dev" "$work/out" || fail "did not say the pick is not upstream's"
-git clone -q -b dev "$work/fork.git" "$work/dev-src"
-echo "// fork-only" >>"$work/dev-src/crates/rune/src/lib.rs"
-commit "$work/dev-src" "Commit on the fork's dev"
-git -C "$work/dev-src" push -q origin dev
-bump --pick "$(upstream_commit "Upstream moves on" "$api
-pub fn newer() {}")" && fail "picked though the fork's dev has commits upstream lacks"
-grep -qF "dev only mirrors upstream" "$work/out" || fail "did not say the fork's dev must only mirror upstream"
-[ "$(fork_rev main)" = "$old_main" ] || fail "pushed main though the fork's dev diverged"
 
 candidates() { git -C "$work/fork.git" for-each-ref --format='%(refname)' refs/heads/rune-bump; }
 
 setup native-red
-bump --pick "$(upstream_commit "Upstream drops the greeting" 'pub fn answer() -> u32 { 42 }')" &&
-  fail "reported success though the native suite fails"
+upstream_commit "Upstream drops the greeting" 'pub fn answer() -> u32 { 42 }' >/dev/null
+sync_branch sync
+bump --branch sync && fail "reported success though the native suite fails"
 grep -qE "the native suite fails at [0-9a-f]{40}; the fork's main stays where it was" "$work/out" || fail "did not say the native suite fails at the new rev and main stays"
 grep -qF "greeting" "$work/out" || fail "did not show the native suite's failure"
 [ "$(fork_rev main)" = "$old_main" ] || fail "pushed a main attn's native suite fails against"
@@ -396,10 +391,8 @@ git -C "$work/branch-src" fetch -q "$work/upstream.git" dev
 git -C "$work/branch-src" merge -q --no-edit FETCH_HEAD
 git -C "$work/branch-src" push -q origin topic
 git -C "$work/attn" checkout -q -- native
-merged_main="$(fork_rev main)"
-bump --branch topic && fail "merged a branch that merged upstream's dev"
-grep -qF "carries commits of upstream's dev that main lacks" "$work/out" || fail "did not say the branch merged upstream"
-[ "$(fork_rev main)" = "$merged_main" ] || fail "pushed main though the branch merged upstream"
+bump --branch topic || fail "refused a branch that merged upstream's dev"
+git -C "$work/fork.git" merge-base --is-ancestor "$(upstream_dev)" main || fail "did not bring upstream's dev into main"
 
 setup integration
 src="$work/integration-src"
@@ -409,7 +402,7 @@ mkdir -p "$src/crates/rune/tests" "$src/crates/rune-kit/tests/kit_from_outside"
 printf '#[test]\nfn the_answer_holds_from_outside() { assert_eq!(rune::answer(), 42); }\n#[test]\nfn the_greeting_holds_from_outside() { assert_eq!(rune::greeting(), "hi"); }\n' >"$src/crates/rune/tests/outside.rs"
 printf '#[cfg(feature = "mermaid")]\n#[test]\nfn a_diagram_draws_from_outside() { assert_eq!(rune_kit::kit(), 1); }\n' >"$src/crates/rune-kit/tests/kit_from_outside/main.rs"
 cat >>"$src/FORK.md.row" <<'EOF2'
-| Rune answers apps from outside | The answer is Rune's | `crates/rune/tests/outside.rs::the_answer_holds_from_outside`, `crates/rune-kit/tests/kit_from_outside/main.rs` | |
+| Rune answers apps from outside | The answer is Rune's | `crates/rune/tests/outside.rs::the_answer_holds_from_outside`, `crates/rune-kit/tests/kit_from_outside/main.rs` |
 EOF2
 sed -i.bak '/^| The shapes hold/r '"$src/FORK.md.row" "$src/FORK.md" && rm "$src/FORK.md.bak" "$src/FORK.md.row"
 commit "$src" "Test Rune from outside"
@@ -435,7 +428,7 @@ for branch in left right; do
   git clone -q -b main "$work/fork.git" "$src"
   git -C "$src" checkout -q -b "$branch"
   echo "// $branch" >>"$src/crates/rune-mermaid/src/$branch.rs"
-  printf '| The %s change | Inside Rune | `tests::the_shapes_hold` | |\n' "$branch" >"$src/row"
+  printf '| The %s change | Inside Rune | `tests::the_shapes_hold` |\n' "$branch" >"$src/row"
   sed -i.bak '/^| The shapes hold/r '"$src/row" "$src/FORK.md" && rm "$src/FORK.md.bak" "$src/row"
   commit "$src" "The $branch change"
   git -C "$src" push -q origin "$branch"
@@ -453,7 +446,7 @@ for branch in left right; do
   git clone -q -b main "$work/fork.git" "$src"
   git -C "$src" checkout -q -b "$branch"
   echo "// $branch" >>"$src/crates/rune-mermaid/src/$branch.rs"
-  sed -i.bak "s/^| The answer stays 42/| The answer stays 42, and $branch/; s/^Last upstream commit reviewed: none./Last upstream commit reviewed: $branch./" "$src/FORK.md" && rm "$src/FORK.md.bak"
+  sed -i.bak "s/^| The answer stays 42/| The answer stays 42, and $branch/; s/^Nothing yet./Not carried over: $branch./" "$src/FORK.md" && rm "$src/FORK.md.bak"
   commit "$src" "The $branch change"
   git -C "$src" push -q origin "$branch"
 done
@@ -463,13 +456,13 @@ old_main="$(fork_rev main)"
 bump --branch right && fail "merged a second branch that extends the same FORK.md row, leaving the row twice"
 grep -qF "| The answer stays 42, and left (" "$work/out" || fail "did not name main's version of the row both branches extended"
 grep -qF "| The answer stays 42, and right (" "$work/out" || fail "did not name the branch's version of the row both branches extended"
-grep -qF "Last upstream commit reviewed: right." "$work/out" || fail "did not name the reviewed-upstream line both branches moved"
+grep -qF "Not carried over: right." "$work/out" || fail "did not name a line outside the table both branches changed"
 [ "$(fork_rev main)" = "$old_main" ] || fail "pushed main with a FORK.md row twice"
 pin_unchanged || fail "moved the pin though FORK.md has a row twice"
 src="$work/right-src"
 git -C "$src" pull -q --no-rebase --no-edit origin main 2>/dev/null
 grep -qF "| The answer stays 42, and right (" "$src/FORK.md" || fail "the union merge of main into the branch lost a row"
-sed -i.bak '/^| The answer stays 42, and left (/d; s/^| The answer stays 42, and right/| The answer stays 42, and left, and right/; /^Last upstream commit reviewed: left./d' "$src/FORK.md" && rm "$src/FORK.md.bak"
+sed -i.bak '/^| The answer stays 42, and left (/d; s/^| The answer stays 42, and right/| The answer stays 42, and left, and right/; /^Not carried over: left./d' "$src/FORK.md" && rm "$src/FORK.md.bak"
 commit "$src" "Make the doubled FORK.md lines one"
 git -C "$src" push -q origin right
 bump --branch right || fail "refused a branch whose later commit made the doubled FORK.md lines one"
@@ -496,7 +489,7 @@ sed -i.bak "s/^| The answer stays 42/| The answer stays 42, and topic/" "$work/b
 commit "$work/branch-src" "Topic fix"
 git clone -q -b main "$work/fork.git" "$work/main-src"
 echo "// beside" >>"$work/main-src/crates/rune-mermaid/src/beside.rs"
-printf '| The beside change | Inside Rune | `tests::the_shapes_hold` | |\n' >"$work/main-src/row"
+printf '| The beside change | Inside Rune | `tests::the_shapes_hold` |\n' >"$work/main-src/row"
 sed -i.bak '/^| The answer stays 42/r '"$work/main-src/row" "$work/main-src/FORK.md" && rm "$work/main-src/FORK.md.bak" "$work/main-src/row"
 commit "$work/main-src" "Another Builder adds the row beside it"
 git -C "$work/main-src" push -q origin main
@@ -523,7 +516,7 @@ for branch in left right; do
   echo "// $branch" >>"$src/crates/rune-mermaid/src/$branch.rs"
   sed -i.bak "s/^| The answer stays 42/| The answer stays 42, and shared/" "$src/FORK.md" && rm "$src/FORK.md.bak"
 done
-printf '| The right change | Inside Rune | `tests::the_shapes_hold` | |\n' >"$work/right-src/row"
+printf '| The right change | Inside Rune | `tests::the_shapes_hold` |\n' >"$work/right-src/row"
 sed -i.bak '/^| The answer stays 42/r '"$work/right-src/row" "$work/right-src/FORK.md" && rm "$work/right-src/FORK.md.bak" "$work/right-src/row"
 for branch in left right; do
   commit "$work/$branch-src" "The $branch change"
@@ -532,5 +525,47 @@ done
 bump --branch left || fail "--branch failed for the first of two branches that extend one FORK.md row alike"
 git -C "$work/attn" checkout -q -- native
 bump --branch right || fail "refused a branch that extends a FORK.md row as main did and adds a row beside it"
+
+# The rebuild's adoption: a merge whose tree is a branch rebuilt on upstream's dev with a ledger
+# of its own, over a main whose older commits only the old ledger recorded by hash.
+setup adoption
+fork_change "Recorded by hash" unlisted
+list_commit "$work/main-src" "$(git -C "$work/main-src" rev-parse --short=8 HEAD)"
+commit "$work/main-src" "Record it by hash"
+git -C "$work/main-src" push -q origin main
+upstream_commit "Upstream moves on" "$api
+pub fn newer() {}" >/dev/null
+rebuild="$work/rebuild-src"
+git clone -q -b dev "$work/upstream.git" "$rebuild"
+mkdir -p "$rebuild/scripts"
+git -C "$work/main-src" show HEAD:scripts/test.sh >"$rebuild/scripts/test.sh"
+chmod +x "$rebuild/scripts/test.sh"
+printf 'FORK.md merge=union\n' >"$rebuild/.gitattributes"
+git -C "$work/main-src" show HEAD:crates/rune-mermaid/src/lib.rs >"$rebuild/crates/rune-mermaid/src/lib.rs"
+printf '#[cfg(test)]\nmod rebuilt {\n    #[test]\n    fn the_rebuild_holds() { assert_eq!(super::answer(), 42); }\n}\n' >>"$rebuild/crates/rune/src/lib.rs"
+cat >"$rebuild/FORK.md" <<'EOF'
+# The fork
+
+## Our changes
+
+| Change | Why it is in Rune | Test |
+|---|---|---|
+| The shapes hold | Inside the diagram parser | `tests::the_shapes_hold` (rune-mermaid) |
+| The answer stays 42 on upstream's dev | The answer is Rune's | `rebuilt::the_rebuild_holds` |
+
+## Not carried over
+
+The old ledger.
+EOF
+commit "$rebuild" "Rebuild the answer on upstream's dev"
+git -C "$rebuild" push -q "$work/fork.git" HEAD:refs/heads/rebuild
+git -C "$rebuild" fetch -q "$work/fork.git" main
+adoption="$(git -C "$rebuild" commit-tree "HEAD^{tree}" -p FETCH_HEAD -p HEAD -m "Rebuild main on upstream dev")"
+git -C "$rebuild" push -q "$work/fork.git" "$adoption:refs/heads/adoption"
+bump --branch adoption || fail "refused the rebuild's adoption"
+[ "$(fork_rev main)" = "$adoption" ] || fail "did not fast-forward main to the adoption"
+[ "$(pinned)" = "$adoption" ] || fail "did not pin the adoption"
+grep -qF "ok rebuilt::the_rebuild_holds" "$work/out" || fail "did not run the rebuilt ledger's tests"
+grep -qF "the_answer_holds" "$work/out" && fail "ran a test only the old ledger names"
 
 echo "rune-bump tests passed"
