@@ -583,14 +583,24 @@ fn each_harness_and_yolo_shows_its_keys_as_keycaps() {
             .unwrap()
             .label_on(attn_testkit::platform())
     };
-    for (key, spec) in [
-        ("new-session.agent.shell.keys", "alt+t"),
-        ("new-session.agent.claude.keys", "alt+1"),
-        ("new-session.agent.codex.keys", "alt+2"),
-        ("new-session.yolo.keys", "alt+q"),
+    for (harness, cap, spec) in [
+        ("shell", "T", "alt+t"),
+        ("claude", "1", "alt+1"),
+        ("codex", "2", "alt+2"),
     ] {
-        assert_eq!(caps(&world, key), spoken(spec), "{key}");
+        let segment = format!("new-session.agent.{harness}");
+        assert_eq!(
+            super::drawn_words(&world, &format!("{segment}.keys")).as_deref(),
+            Some(cap),
+            "{harness}"
+        );
+        assert_eq!(
+            world.screen().get(Target::key(&segment)).shortcut,
+            Some(spoken(spec)),
+            "{harness}"
+        );
     }
+    assert_eq!(caps(&world, "new-session.yolo.keys"), spoken("alt+q"));
     rest(&mut world);
 }
 
