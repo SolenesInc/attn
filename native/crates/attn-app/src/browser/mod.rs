@@ -974,6 +974,11 @@ fn keyboard_page(state: &State, tx: &Tx) -> Option<PageId> {
     shown.then_some(PageId::Tile(page))
 }
 
+/// Whether a page on screen holds the window's keyboard, as `keyboard_page` says.
+pub(crate) fn page_has_keys(state: &State, tx: &Tx) -> bool {
+    keyboard_page(state, tx).is_some()
+}
+
 /// Whether a page holds the window's keyboard.
 pub(crate) fn holds_keys(state: &State) -> bool {
     state.browser.focused.is_some()

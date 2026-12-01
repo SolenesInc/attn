@@ -1127,7 +1127,7 @@ fn the_page_hides_while_a_callout_shows_and_comes_back_when_it_ends() {
         "the callout's card and ring show over the page"
     );
 
-    key(&mut world, Key::Escape, Mods::default());
+    world.gesture(|app| app.click(Target::key("callout.end")));
     assert!(engine.shown().is_some());
     rest(&mut world);
 }

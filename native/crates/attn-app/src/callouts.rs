@@ -38,7 +38,8 @@ pub(crate) struct Callout {
     index: usize,
     /// Another layer covers the window: a tour waits under it, and a one-step callout ends.
     hidden: bool,
-    /// A press elsewhere let the window have the keys back, until the card is pressed again.
+    /// The window keeps the keys, until the card is pressed: the callout came while something
+    /// held them, or a press elsewhere took them back.
     released: bool,
 }
 
@@ -224,18 +225,34 @@ fn answer_show(state: &mut State, request: CalloutShowRequestMessage, tx: &mut T
     });
 }
 
+/// The keys go to a control of the window other than the card, or to a tile in front. A browser
+/// page is hidden while a callout shows, so it holds none.
+fn keys_held_elsewhere(state: &State, tx: &Tx) -> bool {
+    match tx.focused() {
+        Some(focused) => focused != CARD,
+        None => {
+            state.window.tiles_in_front()
+                && state.window.keyboard.is_some()
+                && !crate::browser::page_has_keys(state, tx)
+        }
+    }
+}
+
 fn show(state: &mut State, request: CalloutShowRequestMessage, tx: &mut Tx) {
+    let released = keys_held_elsewhere(state, tx);
     let callout = Callout {
         profile: request.profile_id,
         from: request.from,
         steps: request.steps,
         index: 0,
         hidden: false,
-        released: false,
+        released,
     };
     state.window.callout = Some(callout);
     reveal(state, tx);
-    take_keys(state, tx);
+    if !released {
+        take_keys(state, tx);
+    }
 }
 
 /// Another layer holds the window, so a callout would sit under it.
@@ -324,7 +341,7 @@ fn advance(state: &mut State, tx: &mut Tx) {
 }
 
 fn end(state: &mut State, tx: &mut Tx) {
-    if state.window.callout.take().is_some() {
+    if state.window.callout.take().is_some_and(|c| !c.released) {
         tx.blur();
     }
 }

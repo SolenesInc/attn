@@ -623,6 +623,7 @@ fn settings_on_hidden_home_is_missing_and_a_desktop_step_goes_to_the_desktop() {
     let opened = world.daemon.sent_of("desktop_set_current").len();
     show(&mut world, "go", vec![desktop_step("d2", "Go here")]);
     assert!(ring(&world).is_some());
+    click(&mut world, "callout.text");
     key(&mut world, Key::Enter);
     assert_eq!(
         shows(&world, "desktop_set_current", "desktop_id")[opened..],
