@@ -1,0 +1,6 @@
+Fix worktree launch retries, launch close races, server-lifetime revival of failed launches, and Claude background-task tracking.
+
+- Keep `req.cwd` as the source repository until after `launchSteps`/`adopt` and match done `repository` steps by kind so worktree retries (including `Existing: true` checkouts) do not re-run `readLaunchRepository` or misclassify owned worktrees as shared.
+- Guard `reviveRecoverableAgents`, `reviveSession`, and `reloadLiveOrPlanResume` with `hasLaunch`, and restore session lifetime on failed starts or harness switches so failed `codex`/`sigma` launches wait for explicit retry.
+- Register `launchRuns` before placing or retrying launches, thread cancellation through terminal/chat startup, check closing/cancellation before `endLaunch`, move remote `~` expansion into the `machine` step, record outpost worktree paths on hook failure, reuse existing branch worktrees on outposts, persist `BranchExisted`/`BranchMadeAt` before crash/claim, clean up unclaimed `Planned` worktrees on drop, drop the 30s timeout on `ProtectFromAutomaticCleanup`, and clean up prepared PTY launch files on `spawnOnSharedHost` error.
+- Gate `Claude::launched_task` by `tool_name` and preserve the earliest background-task timestamp in `sessionmonitor.Monitor`.
