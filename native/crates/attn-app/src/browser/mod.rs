@@ -16,7 +16,8 @@ use std::sync::Arc;
 
 use attn_client::{Desktop, Facts, Reply, TileKey};
 use attn_protocol::{
-    BrowserControlRequestMessage, BrowserControlResultMessage, DesktopUpdateTileMessage,
+    BrowserControlRequestMessage, BrowserControlResultMessage, DesktopDockTileMessage,
+    DesktopUpdateTileMessage,
 };
 use rune::{TextEdit, Tx};
 use serde_json::{Map, Value};
@@ -30,8 +31,11 @@ pub(crate) use view::{address_input, page_area, page_slot};
 use crate::State;
 use crate::desktop::layout::{LeafKind, Node};
 use crate::keymap::PageKey;
+use crate::requests::Refused;
 
 pub(crate) const KIND: &str = "browser";
+/// The id of a desktop's one browser tile, as the daemon names it (`internal/daemon/browser.go`).
+const TILE_ID: &str = "tile-browser";
 
 /// The daemon reads at most 32 MiB from the app (`maxTrustedAppWebSocketReadBytes` in
 /// `internal/daemon/websocket.go`); a result past this says so instead of ending the connection.
@@ -1044,6 +1048,71 @@ fn navigate_to(state: &mut State, page: &TileKey, url: &str) {
         host::with_host(|h| h.navigate(&PageId::Tile(page.clone()), url));
     }
     show_address(state, page, url);
+}
+
+/// Opens `url` in `desktop`'s browser tile and shows it: the tile it has, or a new one to the
+/// right of `leaf`.
+pub(crate) fn open_beside(
+    state: &mut State,
+    desktop: String,
+    leaf: String,
+    url: String,
+    tx: &mut Tx,
+) {
+    if state.window.tile.is_some() {
+        let update =
+            move |state: &mut State, tx: &mut Tx| open_beside(state, desktop, leaf, url, tx);
+        crate::desktop::to_main(state, Box::new(update));
+        crate::frame::raise_main();
+        return;
+    }
+    let page = TileKey {
+        desktop: desktop.clone(),
+        tile: TILE_ID.into(),
+    };
+    let refused = Refused::Prefixed("Could not open the link");
+    if !is_browser(state, &desktop, TILE_ID) {
+        state.act(
+            |request_id| DesktopDockTileMessage {
+                request_id,
+                desktop_id: desktop,
+                tile_id: TILE_ID.into(),
+                tile_kind: KIND.into(),
+                tile_params: Some(url),
+                anchor_id: Some(leaf),
+                edge: "right".into(),
+                ..DesktopDockTileMessage::new()
+            },
+            refused,
+            move |state, _, tx| show_page(state, &page, tx),
+            tx,
+        );
+        return;
+    }
+    let stored_already = stored_url(state, &page).as_ref() == Some(&url);
+    let sent = url.clone();
+    state.act(
+        |request_id| DesktopUpdateTileMessage {
+            request_id,
+            desktop_id: desktop,
+            tile_id: TILE_ID.into(),
+            tile_params: Some(sent),
+            ..DesktopUpdateTileMessage::new()
+        },
+        refused,
+        move |state, _, tx| {
+            if stored_already {
+                navigate_to(state, &page, &url);
+            }
+            show_page(state, &page, tx);
+        },
+        tx,
+    );
+}
+
+fn show_page(state: &mut State, page: &TileKey, tx: &mut Tx) {
+    state.window.show_desktop(tx);
+    crate::desktop::show_leaf(state, &page.desktop, &page.tile, tx);
 }
 
 /// The person pressed the tile's Reload button.

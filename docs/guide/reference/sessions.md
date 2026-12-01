@@ -81,6 +81,8 @@ one forever from there.
   clipboard sequence and puts the text on your clipboard, even from a remote machine.
 - Cmd-click (Ctrl-click on Linux) a path or URL to open it. A `.md` file opens
   in a markdown tile next to the agent.
+- On macOS, Cmd-Shift-click a web link to open it in Attn's browser tile, next to
+  the agent. A desktop has one browser tile, so the next link opens in the same tile.
 - Attn knows the ids of your agents and seeds. In a terminal it underlines them,
   and in a live agent's short id, its role's icon stands in place of `ag-`. Copying
   the id still gives its text, `ag-` included. Markdown tiles, seeds, crew letters

@@ -253,7 +253,7 @@ pub(crate) fn seed_file(target: &str) -> Option<String> {
         .then(|| target.to_owned())
 }
 
-fn is_web(url: &str) -> bool {
+pub(crate) fn is_web(url: &str) -> bool {
     url.split_once("://")
         .is_some_and(|(scheme, _)| matches!(scheme.to_ascii_lowercase().as_str(), "http" | "https"))
 }

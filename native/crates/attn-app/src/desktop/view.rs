@@ -15,7 +15,7 @@ use super::layout::{Direction, Leaf, LeafKind, Node};
 use crate::State;
 use crate::shell::Holder;
 use crate::sidebar::queue;
-use crate::terminal::{Release, Terminals, accelerator};
+use crate::terminal::{InApp, Release, Terminals, accelerator};
 
 /// The tile area's element.
 pub(super) const TILES: &str = "tiles";
@@ -2102,8 +2102,22 @@ fn terminal_slot(
                                 super::header_pop::open_mark(state, place, mark, tx);
                                 return;
                             }
-                            match state.terminals.open_link_at(&pressing, (d.x, d.y), tx) {
-                                Ok(Some(markdown)) => {
+                            let in_app = tx.mods().shift
+                                && !tile.desktop.is_empty()
+                                && crate::browser::hosts_pages();
+                            let opened =
+                                state
+                                    .terminals
+                                    .open_link_at(&pressing, (d.x, d.y), in_app, tx);
+                            match opened {
+                                Ok(Some(InApp::Page(url))) => crate::browser::open_beside(
+                                    state,
+                                    tile.desktop.clone(),
+                                    tile.pane.clone(),
+                                    url,
+                                    tx,
+                                ),
+                                Ok(Some(InApp::Markdown(markdown))) => {
                                     let session = state
                                         .facts
                                         .desktops

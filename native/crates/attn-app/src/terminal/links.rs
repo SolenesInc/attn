@@ -32,6 +32,12 @@ pub(super) struct Hover {
     stale: bool,
 }
 
+/// What a clicked link shows in a tile.
+pub(crate) enum InApp {
+    Markdown(String),
+    Page(String),
+}
+
 struct Found {
     target: Target,
     /// The screen rows the link covers, each with its first column and the one after its last.
@@ -104,14 +110,15 @@ impl Terminals {
     }
 
     /// A ⌘- or Ctrl-click at `at` in terminal `id` ended: the link under it opens, except a
-    /// markdown file, which comes back for the app to show. A file on another machine stays
-    /// shut, and the refusal is what to tell the person.
+    /// markdown file and, when `in_app`, a web page, which come back for the app to show. A file
+    /// on another machine stays shut, and the refusal is what to tell the person.
     pub(crate) fn open_link_at(
         &mut self,
         id: &str,
         at: (f32, f32),
+        in_app: bool,
         tx: &mut Tx,
-    ) -> Result<Option<String>, String> {
+    ) -> Result<Option<InApp>, String> {
         let Some(target) = self.clicked_at(id, at) else {
             return Ok(None);
         };
@@ -120,7 +127,10 @@ impl Terminals {
             (Open::Path(path) | Open::Markdown(path), Some(machine)) => Err(format!(
                 "{path} is on {machine}; opening files on another machine isn't supported yet"
             )),
-            (Open::Markdown(path), None) => Ok(Some(path)),
+            (Open::Markdown(path), None) => Ok(Some(InApp::Markdown(path))),
+            (Open::Url(url), _) if in_app && crate::markdown::links::is_web(&url) => {
+                Ok(Some(InApp::Page(url)))
+            }
             (opening, _) => {
                 open(opening, tx);
                 Ok(None)

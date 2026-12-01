@@ -13,7 +13,8 @@ use attn_testkit::tree::{pane, row, tile};
 use attn_testkit::{Daemon, Target, World, key_event};
 
 use super::keys::shortcut_records;
-use rune::{Key, KeyEvent, Mods};
+use super::terminal::output_frame_to;
+use rune::{Key, KeyEvent, Mods, PhysicalInput};
 use serde_json::{Value, json};
 
 const DESKTOP: &str = "work/desktop_1";
@@ -1549,4 +1550,149 @@ fn a_web_link_in_an_ask_opens_in_the_panels_own_page_and_the_browser_tile_keeps_
         matches!(tile.last(), Some(Asked::Place(Some(_)))),
         "and shows again once Asks closes: {tile:?}"
     );
+}
+
+const LINKS: &[u8] = b"see https://example.test/page. \x1b]8;;https://hidden.test/a\x1b\\docs\x1b]8;;\x1b\\ \x1b]8;;tel:+15550100\x1b\\call\x1b]8;;\x1b\\ /tmp\r\n";
+const PRINTED: u16 = 10;
+const HYPERLINK: u16 = 32;
+const PHONE: u16 = 37;
+const PATH: u16 = 42;
+
+/// The app with a web engine beside a terminal that printed `LINKS`.
+fn start_with_links(daemon: Daemon) -> (World, Engine) {
+    let (mut world, engine) = start_on(daemon);
+    world.daemon.emit_frame(output_frame_to("r-a", 1, LINKS));
+    world.settle();
+    (world, engine)
+}
+
+/// Clicks the terminal's first row at column `col` with the link key held, and Shift too.
+fn link_click(world: &mut World, col: u16, shift: bool) {
+    let mods = Mods {
+        logo: crate::wire::mac(),
+        cmd: true,
+        ctrl: !crate::wire::mac(),
+        shift,
+        ..Mods::default()
+    };
+    let (rect, _) = world
+        .runtime()
+        .presented("terminal.r-a")
+        .expect("r-a is drawn");
+    let metrics = attn_term::Metrics::of(attn_term::FONT_SIZE);
+    let (x, y) = (
+        rect[0] + (f32::from(col) + 0.5) * metrics.cell_w,
+        rect[1] + 0.5 * metrics.cell_h,
+    );
+    world.advance(Duration::from_secs(1));
+    world.gesture(|app| app.runtime.physical_input(PhysicalInput::Modifiers(mods)));
+    world.gesture(|app| {
+        app.runtime.pointer_down(x, y);
+        app.runtime.pointer_up(x, y);
+    });
+    let none = PhysicalInput::Modifiers(Mods::default());
+    world.gesture(|app| app.runtime.physical_input(none));
+}
+
+fn docks(daemon: &Daemon) {
+    for cmd in ["desktop_dock_tile", "desktop_show_leaf"] {
+        daemon.on(cmd, move |r| {
+            json!({"event": format!("{cmd}_result"), "request_id": r["request_id"], "success": true})
+        });
+    }
+}
+
+#[test]
+fn a_shifted_link_click_docks_a_browser_tile_beside_the_terminal_and_a_plain_one_opens_the_default_browser()
+ {
+    for (col, url) in [
+        (PRINTED, "https://example.test/page"),
+        (HYPERLINK, "https://hidden.test/a"),
+    ] {
+        let daemon = daemon(row(vec![pane("a")]));
+        docks(&daemon);
+        let (mut world, _) = start_with_links(daemon);
+
+        link_click(&mut world, col, false);
+        assert_eq!(world.opened_links(), [url]);
+        assert!(world.daemon.sent_of("desktop_dock_tile").is_empty());
+
+        link_click(&mut world, col, true);
+        assert_eq!(world.opened_links(), Vec::<String>::new());
+        let docked = world.daemon.sent_of("desktop_dock_tile");
+        assert_eq!(docked.len(), 1);
+        assert_eq!(docked[0]["desktop_id"], DESKTOP);
+        assert_eq!(docked[0]["tile_id"], TILE);
+        assert_eq!(docked[0]["tile_kind"], "browser");
+        assert_eq!(docked[0]["tile_params"], url);
+        assert_eq!(docked[0]["anchor_id"], "a");
+        assert_eq!(docked[0]["edge"], "right");
+        assert_eq!(
+            world.daemon.sent_of("desktop_show_leaf")[0]["leaf_id"],
+            TILE
+        );
+        rest(&mut world);
+    }
+}
+
+#[test]
+fn a_shifted_link_click_takes_the_desktops_browser_tile_to_the_page_once_where_it_is() {
+    let daemon = daemon(with_browser(START));
+    docks(&daemon);
+    let (mut world, engine) = start_with_links(daemon);
+    engine.take();
+    let navigations = |engine: &Engine| {
+        (engine.take().into_iter())
+            .filter(|asked| matches!(asked, Asked::Navigate(_)))
+            .collect::<Vec<_>>()
+    };
+    let page = "https://example.test/page";
+
+    link_click(&mut world, PRINTED, true);
+    lay_out(&mut world, with_browser(page), 2);
+    assert_eq!(stored(&world), [page]);
+    assert_eq!(navigations(&engine), [Asked::Navigate(page.into())]);
+
+    link_click(&mut world, PRINTED, true);
+    assert_eq!(
+        navigations(&engine),
+        [Asked::Navigate(page.into())],
+        "the same link loads its page again"
+    );
+    assert!(world.daemon.sent_of("desktop_dock_tile").is_empty());
+    assert_eq!(world.opened_links(), Vec::<String>::new());
+    rest(&mut world);
+}
+
+#[test]
+fn a_shifted_click_on_a_link_that_is_no_web_page_opens_it_as_a_link_click_does() {
+    let daemon = daemon(row(vec![pane("a")]));
+    docks(&daemon);
+    let (mut world, _) = start_with_links(daemon);
+    for (col, opens) in [(PHONE, "tel:+15550100"), (PATH, "file:///tmp")] {
+        for shift in [false, true] {
+            link_click(&mut world, col, shift);
+            assert_eq!(world.opened_links(), [opens]);
+        }
+    }
+    assert!(world.daemon.sent_of("desktop_dock_tile").is_empty());
+    rest(&mut world);
+}
+
+#[test]
+fn a_shifted_link_click_the_daemon_refuses_says_why() {
+    let daemon = daemon(row(vec![pane("a")]));
+    daemon.on("desktop_dock_tile", |r| {
+        json!({"event": "desktop_dock_tile_result", "request_id": r["request_id"], "success": false, "error": "no room"})
+    });
+    let (mut world, _) = start_with_links(daemon);
+    link_click(&mut world, PRINTED, true);
+    let notice = world
+        .screen()
+        .find(Target::key("notice.text"))
+        .and_then(|n| n.name);
+    assert_eq!(notice.as_deref(), Some("Could not open the link: no room"));
+    assert_eq!(world.opened_links(), Vec::<String>::new());
+    world.advance(Duration::from_secs(10));
+    assert!(world.runtime_is_at_rest());
 }
