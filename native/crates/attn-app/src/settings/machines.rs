@@ -63,7 +63,6 @@ pub(crate) struct Machines {
     told: Option<Told>,
     /// Why the last Roll back or Stop waiting from the band failed.
     band_error: Option<String>,
-    fixes: fix::Fixes,
     fixer: agent::Fixer,
 }
 

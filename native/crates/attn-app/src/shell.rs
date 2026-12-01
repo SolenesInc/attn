@@ -119,6 +119,7 @@ pub struct Window {
     pub(crate) outpost_updates: crate::outpost_updates::Banner,
     pub(crate) shared_codex: crate::harness::codex::SharedCodex,
     pub(crate) settings: crate::settings::Dialog,
+    pub(crate) shells: crate::held_shell::Shells,
     pub(crate) crew: crate::crew::Panel,
     pub(crate) crew_rows: crate::sidebar::crew::Rows,
     pub(crate) chief: crate::chief::Chief,

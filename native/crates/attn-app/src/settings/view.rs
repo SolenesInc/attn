@@ -48,7 +48,7 @@ pub(crate) fn dialog(state: &State, t: &Tokens, scale: f32, layers: &mut Vec<El>
         .size(DialogSize::Workspace)
         .autofocus()
         .on_close_tx(super::close)
-        .on_paste_content(super::machines::fix::paste)
+        .on_paste_content(crate::held_shell::paste)
         .list(content)
         .over(analytics::toast(state, t))
         .build(t, layers);
