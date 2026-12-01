@@ -102,3 +102,24 @@ fn a_later_close_after_opening_the_ledger_does_not_offer_an_old_close_again() {
     close_event(&mut world, closed(entry("api", "API work", 0), "user"));
     assert_eq!(offer(&world), None);
 }
+
+#[test]
+fn the_reopen_offer_stands_at_the_window_s_foot_and_takes_a_click_while_the_asks_sheet_is_open() {
+    let mut world = world();
+    world.gesture(|app| app.key(super::chord(super::Action::DockAsks)));
+    assert!(has(&world, "asks.frame"));
+    let asked = hold(&world, "session_reopen");
+    close_event(
+        &mut world,
+        closed_by_supervisor("its seed docs-pass was harvested"),
+    );
+
+    let drawn = |world: &World, key: &str| world.runtime().presented(key).expect(key).0;
+    let [_, _, window_w, window_h] = drawn(&world, "window");
+    let [x, y, w, h] = drawn(&world, "notice.card");
+    assert!((window_w - (x + w) - 16.0).abs() <= 1.0, "right inset");
+    assert!((window_h - (y + h) - 16.0).abs() <= 1.0, "bottom inset");
+
+    super::click(&mut world, "notice.offer");
+    assert_eq!(asked.lock().unwrap().len(), 1);
+}
