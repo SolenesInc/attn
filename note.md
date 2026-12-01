@@ -1,0 +1,1 @@
+Settings → Machines' fix shell (the shell under a failed move check) now runs on a shared `held_shell` module in the native app, keyed by what holds the terminal. Behavior is unchanged; the chat sign-in card's shell (s-k33f3z) becomes its second owner instead of a second embedding.

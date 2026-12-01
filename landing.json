@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "d3b0beb70406aef134c50ef551d1a494d3fb19d1",
+  "head": "87ef2a8fde2f0c539c56a9d7ca107e4413e78aa3",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 198.971,
+    "ranOn": "87ef2a8fde2f0c539c56a9d7ca107e4413e78aa3"
+  },
+  "noMediaReason": "behavior-preserving refactor; the 51 settings::machines wire tests pin the fix shell",
+  "recordings": []
+}
