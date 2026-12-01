@@ -1,0 +1,1 @@
+The daemon can list a chat harness's providers, sign one in, answer the sign-in and sign it out, routed to the chat's machine (`chat_providers`, `chat_sign_in`, `chat_sign_in_answer`, `chat_sign_out`). Nothing calls it yet: the sign-in card in the app (seed s-k33f3z) will, and the pasted answer and agy install follow from s-jxh5s6.
