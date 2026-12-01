@@ -161,11 +161,15 @@ pub(crate) fn harness_toggle(
     let segments = options.into_iter().map(|option| {
         let picked = option.agent.clone();
         let key = format!("{w}.agent.{}", option.agent);
+        let chord = option
+            .key
+            .as_ref()
+            .map(|k| spoken(&format!("alt+{}", k.to_lowercase())));
         let mark = Inline::tight()
             .children(option.key.as_ref().map(|k| {
                 words(k.clone(), Type::Mono, t.text_muted)
                     .key(format!("{key}.keys"))
-                    .label(spoken(&format!("alt+{}", k.to_lowercase())))
+                    .a11y_hidden()
             }))
             .children(option.checking.then(|| {
                 words("…", Type::Small, t.text_tertiary)
@@ -183,6 +187,9 @@ pub(crate) fn harness_toggle(
             });
         if let Some(title) = option.title {
             segment = segment.help(title);
+        }
+        if let Some(chord) = chord {
+            segment = segment.shortcut(chord);
         }
         segment
     });

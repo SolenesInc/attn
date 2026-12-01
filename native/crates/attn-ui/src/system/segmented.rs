@@ -26,6 +26,7 @@ pub struct Segment {
     missing: bool,
     cut_middle: bool,
     help: Option<String>,
+    shortcut: Option<String>,
     room: Option<Said>,
     trailing: Option<El>,
     press: Option<Box<dyn FnOnce(El) -> El>>,
@@ -41,6 +42,7 @@ impl Segment {
             missing: false,
             cut_middle: false,
             help: None,
+            shortcut: None,
             room: None,
             trailing: None,
             press: None,
@@ -84,6 +86,13 @@ impl Segment {
 
     pub fn help(mut self, help: impl Into<String>) -> Self {
         self.help = Some(help.into());
+        self
+    }
+
+    /// The keys that choose it, as the platform writes them, for assistive technology to read
+    /// with its name; draw them in [`Self::trailing`] for the eye.
+    pub fn shortcut(mut self, keys: impl Into<String>) -> Self {
+        self.shortcut = Some(keys.into());
         self
     }
 
@@ -146,6 +155,10 @@ impl Segment {
         };
         let option = match self.help {
             Some(help) => option.help(help.clone()).description(help),
+            None => option,
+        };
+        let option = match self.shortcut {
+            Some(keys) => option.shortcut_hint(keys),
             None => option,
         };
         if self.disabled {
