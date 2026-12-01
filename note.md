@@ -1,0 +1,1 @@
+A home whose keychain refused to read `brout.typesafe_key` at start (a locked login keychain, say) now shows `brout.state` as `off: brout.typesafe_key: <why>` instead of "no routing entry", and converts the key at the next attention checkpoint once the keychain answers, instead of staying off brout until a restart.
