@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Opening a popped-out agent misroutes the main window keyboard",
+  "at": "2026-12-01T18:09:49.853Z",
+  "detail": "The main desktop stays current when showing an agent in a popped-out tile on another desktop. Its keyboard is left aimed at that tile. Main-window input can wait invisibly and replay when the tile returns. Restore keyboard ownership for the displayed desktop on successful show. Independently checked from source and reproduced with isolated app wire probes for both platform modes.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/shell.rs",
+    "line": 574
+  },
+  "culprit": "380108f7d733ee4a217099c9c887aa520d0d5d26"
+}
