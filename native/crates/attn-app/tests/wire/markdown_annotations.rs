@@ -1880,10 +1880,14 @@ const EVERY_BLOCK: &str = "# Plan\n\n## Section heading text\n\nPlain paragraph 
 /// view, and lets go.
 fn drag_across(world: &mut World, from: &str, to: &str) {
     let at = |world: &World, name: &str| {
-        let [x, y, _, _] = world
-            .screen()
-            .bounds(Target::role("label").name(name))
-            .or_else(|| world.screen().bounds(Target::role("heading").name(name)))
+        let drawn = world.runtime().elements();
+        let [x, y, _, _] = (drawn.iter())
+            .find(|e| !e.exiting && e.text.as_deref() == Some(name))
+            .or_else(|| {
+                (drawn.iter())
+                    .find(|e| !e.exiting && e.text.as_deref().is_some_and(|t| t.starts_with(name)))
+            })
+            .map(|e| e.rect)
             .unwrap_or_else(|| panic!("no text {name:?}:\n{}", world.screen()));
         (x, y + 8.0)
     };
