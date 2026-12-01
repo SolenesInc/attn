@@ -2224,12 +2224,14 @@ fn terminal_slot(
                     tx.live_only();
                 }
             }
-        })
-        .on_wheel(move |state: &mut State, e, tx: &mut Tx| {
+        });
+    let screen = el().absolute(0.0, 0.0).w_full().h_full().on_wheel(
+        move |state: &mut State, e, tx: &mut Tx| {
             tx.live_only();
             state.terminals.wheel(&wheeling, e.dy, (e.x, e.y))
-        });
-    slot.children(caret)
+        },
+    );
+    slot.child(screen).children(caret)
 }
 
 /// A press anywhere in `tile`, on its body or a control inside, closes the peek and makes it the
