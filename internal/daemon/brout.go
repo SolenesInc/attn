@@ -71,11 +71,17 @@ func (d *Daemon) loadBrout() {
 	if !d.life.Go("broutReload", func() {
 		defer release()
 		var failed []string
-		if err := d.convertTypeSafeKey(); err != nil {
-			failed = append(failed, setting.BroutTypeSafeKey.Key+": "+err.Error())
-		}
+		conversionErr := d.convertTypeSafeKey()
 		if err := d.brout.Reload(); err != nil {
 			failed = append(failed, setting.BroutConfig.Key+": "+err.Error())
+		}
+		if conversionErr != nil {
+			conversionFailure := setting.BroutTypeSafeKey.Key + ": " + conversionErr.Error()
+			if len(d.brout.Routing()) == 0 {
+				failed = append([]string{conversionFailure}, failed...)
+			} else {
+				d.logf("brout: serving the document while %s", conversionFailure)
+			}
 		}
 		var err error
 		if len(failed) > 0 {

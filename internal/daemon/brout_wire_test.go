@@ -620,6 +620,32 @@ func TestATypeSafeKeyTheKeychainRefusedToReadIsConvertedAtTheNextCheckpoint(t *t
 	}
 }
 
+func TestADocumentTheHomeServesIsKeptWhenTheKeychainRefusesToClearTheOldTypeSafeKey(t *testing.T) {
+	const key = "ts-older-build-6b1f3d9e2c"
+	w, app, _ := supervisorWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
+	keychain := testworld.StartKeychain(t)
+	t.Setenv(config.TestKeychainEnv, keychain.URL)
+	typesafe := typeSafeAt(t, w, app)
+	w.stop()
+	holdTypeSafeKeyAsAnOlderBuildCould(t, w, keychain, key)
+	keychain.Refuse("the login keychain is locked")
+	w.start()
+	w.awaitJobsSettled()
+	registerSessions(t, w, w.Client(), "reviewer")
+
+	servingBrout(t, w)
+	session, _ := stopsQuietlyAndWaitsForItsVerdict(t, w, w.App())
+	if verdict := onlyVerdict(t, w, session); verdict.Decider != typeSafeDecider {
+		t.Errorf("the point holds %+v, want the verdict by %s", verdict, typeSafeDecider)
+	}
+	if calls := typesafe.Calls(); len(calls) != 1 || calls[0].Authorization != "Bearer "+typeSafeKey {
+		t.Errorf("TypeSafe got %+v, want one call with the document's key", calls)
+	}
+	if !broutStored(t, w, keychain).typeSafeKeyRow {
+		t.Error("the refused clear lost brout.typesafe_key, so the next start cannot retry it")
+	}
+}
+
 func TestAHomeRefusesBroutSecretsPastOneMacOSKeychainItem(t *testing.T) {
 	w := newWorld(t)
 	app := w.App()
