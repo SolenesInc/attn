@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
@@ -59,6 +60,8 @@ func main() {
 		err = request(args)
 	case "send":
 		err = sendCommand(args)
+	case "presence":
+		err = presenceReports()
 	case "chat":
 		err = chat(args)
 	case "chat-rows":
@@ -95,6 +98,7 @@ Commands:
   seed-resume --seed S         (the seed page's Resume)
   request --json PAYLOAD --event EVENT [--timeout 30s]   (prints the EVENT reply carrying PAYLOAD's request_id)
   send --json PAYLOAD                 (sends a command that has no reply)
+  presence                            (an app's connection: sends each stdin line as set_client_presence, such as {"visible":true,"system_idle_seconds":0}, and stays connected until stdin closes)
   chat --session S [--courier C] [--resume N] [--count 1] [--quiet-from N] [--quiet-for D] [--timeout 60s]
                                       (opens a courier for a chat: prints each message's bytes on the wire and inflated, acknowledges it unless quiet, and ends after count messages or courier_ended)
   chat-rows --session S [--from N] [--to N] [--limit N] [--work W] [--out FILE] [--timeout 60s]
@@ -703,4 +707,46 @@ func newUUID() string {
 	b[6] = (b[6] & 0x0f) | 0x40
 	b[8] = (b[8] & 0x3f) | 0x80
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
+}
+
+func presenceReports() error {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	conn, _, err := websocket.Dial(ctx, wsURL(), nil)
+	if err != nil {
+		return fmt.Errorf("dial %s: %w", wsURL(), err)
+	}
+	conn.SetReadLimit(16 << 20)
+	defer conn.Close(websocket.StatusNormalClosure, "")
+	if _, err := hello(ctx, conn); err != nil {
+		return err
+	}
+	go func() {
+		for {
+			if _, _, err := conn.Read(ctx); err != nil {
+				return
+			}
+		}
+	}()
+	lines := bufio.NewScanner(os.Stdin)
+	for lines.Scan() {
+		line := strings.TrimSpace(lines.Text())
+		if line == "" {
+			continue
+		}
+		report := map[string]any{}
+		if err := json.Unmarshal([]byte(line), &report); err != nil {
+			return fmt.Errorf("report %q: %w", line, err)
+		}
+		report["cmd"] = protocol.CmdSetClientPresence
+		body, err := json.Marshal(report)
+		if err != nil {
+			return err
+		}
+		if err := conn.Write(ctx, websocket.MessageText, body); err != nil {
+			return fmt.Errorf("write: %w", err)
+		}
+		fmt.Printf("%s sent %s\n", time.Now().UTC().Format(time.RFC3339Nano), body)
+	}
+	return lines.Err()
 }
