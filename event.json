@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: A second desktop switch silently discards held input",
+  "at": "2026-12-01T18:10:01.784Z",
+  "detail": "Select a desktop, type before its switch answers, then select another desktop. The first target's held input is discarded without the expected notice. Surface the loss on every keyboard move. Independently checked from source and reproduced with isolated app wire probes for both platform modes.\n"
+}
