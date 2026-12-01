@@ -37,8 +37,7 @@ pub fn modifiers(shift: bool, alt: bool, ctrl: bool) -> u8 {
     u8::from(shift) * 4 + u8::from(alt) * 8 + u8::from(ctrl) * 16
 }
 
-/// The report for `action` of `button` over the zero-based `cell`. A release carries no
-/// button; motion with none held carries [`NO_BUTTON`].
+/// The report for `action` of `button` over the zero-based `cell`.
 pub fn report(
     action: Action,
     button: Option<u8>,
@@ -48,7 +47,7 @@ pub fn report(
 ) -> String {
     let (col, row) = (u32::from(col) + 1, u32::from(row) + 1);
     let button = match action {
-        Action::Release => NO_BUTTON,
+        Action::Release if !sgr => NO_BUTTON,
         _ => button.unwrap_or(NO_BUTTON),
     };
     let code = u32::from(button) + u32::from(mods) + if action == Action::Move { 32 } else { 0 };

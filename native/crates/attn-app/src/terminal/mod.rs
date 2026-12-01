@@ -1720,14 +1720,17 @@ fn cell_at(term: &mut Term, metrics: &Metrics, at: (f32, f32)) -> Option<(u16, u
 /// Sends the release a program is owed for the press it heard, at `cell` or where it last
 /// heard the pointer.
 fn release(id: &str, term: &mut Term, cell: Option<(u16, u16)>, mods: u8, daemon: &Route) {
-    if term.pointer.reported.take().is_none() || term.phase == Phase::Away {
+    let Some(button) = term.pointer.reported.take() else {
+        return;
+    };
+    if term.phase == Phase::Away {
         return;
     }
     let Some(cell) = cell.or(term.pointer.cell.take()) else {
         return;
     };
     let sgr = term.vt.mouse_modes().sgr;
-    let report = mouse::report(Action::Release, None, cell, sgr, mods);
+    let report = mouse::report(Action::Release, Some(button), cell, sgr, mods);
     send_input(id, report.as_bytes(), "pointer", None, daemon);
 }
 
