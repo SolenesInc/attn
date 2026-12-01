@@ -1,0 +1,1 @@
+A callout no longer takes the keyboard from the session you are typing in. Click the card or press Cmd+I (Ctrl+Shift+I on Linux) to step through it; with nothing holding the keyboard, such as on Home, the card takes it as before.

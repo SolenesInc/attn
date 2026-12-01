@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "36ed40f3d4cb1fd9c7a994f74aaeca35f503c3a4",
+  "head": "b169b272034f8f9acb63b57991eedc000a041416",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 324.434,
+    "ranOn": "b169b272034f8f9acb63b57991eedc000a041416"
+  },
+  "noMediaReason": "Offscreen renders kept on the seed; the change shows as where keys go",
+  "recordings": []
+}
