@@ -351,6 +351,7 @@ fn pr_row(state: &State, pr: &PR, yours: bool, key: String, heading: Heading, t:
                     .min_w(0.0),
                 t,
             )
+            .min_w(0.0)
             .shrink()
             .shrink_first()
         }))
