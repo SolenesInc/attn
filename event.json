@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "View migration guesses ownership of legacy drafts",
+  "at": "2026-12-01T23:05:20.823Z",
+  "detail": "The migration guesses ownership of legacy drafts when their profile cannot be determined. Drafts can then disappear from the profile in which the user wrote them. Handle ambiguous legacy ownership explicitly while preserving drafts and profile isolation. Independently confirmed by source inspection. The existing migration test passes and covers records with known ownership.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/store/migrations/1796071786863068_view_answers_by_profile.sql",
+    "line": 3
+  },
+  "culprit": "ccdda80d77be650df0952673e9608f405363f8ba"
+}
