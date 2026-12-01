@@ -352,7 +352,7 @@ impl Commands {
     /// The person gave the app an input: the daemon's next report says they are not idle.
     pub fn heard_input(&self) {
         if let Some(shared) = &self.0 {
-            shared.report_presence(|presence, now_ms, now| presence.heard_input(now_ms, now));
+            shared.report_presence(|presence, now_ms, _| presence.heard_input(now_ms));
         }
     }
 

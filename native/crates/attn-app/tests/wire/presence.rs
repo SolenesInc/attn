@@ -92,3 +92,25 @@ fn collapses_a_burst_of_input_into_a_single_report() {
     assert_eq!(reports(&world).len() - before, 1);
     assert_eq!(reports(&world).last().unwrap()["idle_seconds"], json!(0.0));
 }
+
+#[test]
+fn reports_the_first_input_after_a_heartbeat_at_once_and_holds_later_input_for_ten_seconds() {
+    let mut world = launch();
+    world.advance(HEARTBEAT + Duration::from_secs(2));
+    let after_heartbeat = reports(&world).len();
+
+    world.gesture(|app| app.move_to((400.0, 300.0)));
+    let first = reports(&world)[after_heartbeat..].to_vec();
+    assert_eq!(first.len(), 1, "{first:?}");
+    assert_eq!(first[0]["idle_seconds"], json!(0.0));
+
+    world.advance(Duration::from_secs(9));
+    world.gesture(|app| app.move_to((410.0, 300.0)));
+    assert_eq!(reports(&world).len(), after_heartbeat + 1);
+
+    world.advance(Duration::from_secs(1));
+    world.gesture(|app| app.move_to((420.0, 300.0)));
+    assert_eq!(reports(&world).len(), after_heartbeat + 2);
+    assert_eq!(reports(&world).last().unwrap()["idle_seconds"], json!(0.0));
+    assert!(world.runtime_is_at_rest());
+}
