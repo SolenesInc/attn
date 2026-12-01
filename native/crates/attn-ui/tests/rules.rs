@@ -1791,18 +1791,10 @@ fn every_schemes_tags_settle_and_verdict_chips_chosen_controls_focus_rings_and_s
 
     let border_of = |rt: &Runtime<()>, key: &str| {
         let e = keyed(rt, key);
-        let [x, y, w, h] = device(e.rect);
         let edge = rt
             .instances
             .iter()
-            .find(|i| {
-                let [ix, iy, iw, ih] = i.rect;
-                [ix - x, iy - y, iw - w, ih - h]
-                    .iter()
-                    .all(|d| d.abs() < 0.5)
-                    && i.border[3] > 0.0
-                    && i.params[0] == SCALE
-            })
+            .find(|i| near(i.rect, device(e.rect)) && i.border[3] > 0.0 && i.params[0] == SCALE)
             .unwrap_or_else(|| panic!("{key} draws no 1pt border"));
         [edge.border[0], edge.border[1], edge.border[2]]
     };
