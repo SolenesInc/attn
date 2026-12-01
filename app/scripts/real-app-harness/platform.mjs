@@ -51,6 +51,8 @@ function sameExecutable(a, b) {
 }
 
 const DELETED_IMAGE_SUFFIX = ' (deleted)';
+// A macvm guest's app answered parked at the first check in every launch, locked or not (1-2 ms).
+const PARKED_LIMIT_MS = 10_000;
 
 function executableOfPid(pid, procRoot) {
   const exeLink = path.join(procRoot, String(pid), 'exe');
@@ -84,6 +86,28 @@ function spawnedOwnedPid(launch) {
   return pid;
 }
 
+async function waitForParkedWindow(driver, client, visiblePx) {
+  const screens = await driver.screens();
+  const startedAt = Date.now();
+  let seen;
+  do {
+    seen = await client.request('get_window_bounds').catch((error) => ({ error: error.message }));
+    const showing = seen.logicalBounds && Math.max(0, ...screens.map((screen) => overlapWidth(seen.logicalBounds, screen)));
+    if (showing !== undefined && showing <= visiblePx) {
+      console.log(`[RealAppHarness] Parked window after ${Date.now() - startedAt} ms: ${JSON.stringify(seen.logicalBounds)}`);
+      return;
+    }
+    await delay(150);
+  } while (Date.now() - startedAt < PARKED_LIMIT_MS);
+  throw new Error(`The app did not park its window with ${visiblePx} points on screen within ${PARKED_LIMIT_MS} ms: ${JSON.stringify({ seen, screens })}`);
+}
+
+function overlapWidth(window, screen) {
+  const overlapsVertically = window.y < screen.y + screen.height && screen.y < window.y + window.height;
+  const width = Math.min(window.x + window.width, screen.x + screen.width) - Math.max(window.x, screen.x);
+  return overlapsVertically ? Math.max(0, width) : 0;
+}
+
 const darwinPlatform = {
   os: 'darwin',
 
@@ -107,9 +131,9 @@ const darwinPlatform = {
     return new MacOSDriver(options);
   },
 
-  async placeWindow(driver, { parkPx }) {
-    if (Number.isInteger(parkPx) && parkPx > 0) {
-      await driver.parkWindow(parkPx);
+  async placeWindow(driver, { parkPx, client }) {
+    if (parkPx > 0) {
+      await waitForParkedWindow(driver, client, parkPx);
     }
   },
 
@@ -171,8 +195,12 @@ const linuxPlatform = {
   // Without a window manager (Xvfb) GTK opens the window at its 800x600
   // minimum; two split panes need the configured 1200x800 to both stay live.
   async placeWindow(driver, { pid }) {
-    const bounds = await driver.setWindowBounds({ x: 0, y: 0, width: 1200, height: 800 }, { pid });
-    await driver.parkPointerBeside(bounds);
+    try {
+      const bounds = await driver.setWindowBounds({ x: 0, y: 0, width: 1200, height: 800 }, { pid });
+      await driver.parkPointerBeside(bounds);
+    } catch (error) {
+      console.warn(`[RealAppHarness] Window placement failed: ${error?.message || error}`);
+    }
   },
 
   // xclip exits non-zero on an empty selection, so only a missing binary is

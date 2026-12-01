@@ -7,6 +7,9 @@ use rune::{App, Tx, WindowHandle, WindowOptions};
 
 use crate::State;
 
+#[cfg(target_os = "macos")]
+mod parked;
+
 const KEY: &str = "window.frame";
 
 type Saved = ((i32, i32), (u32, u32), bool, bool);
@@ -44,13 +47,14 @@ pub(crate) fn restored(app: App<State>, bundle_id: &str) -> App<State> {
             use_prefs(prefs);
         }
         use_folders(folders.clone());
+        #[cfg(target_os = "macos")]
+        parked::keep(window);
         MAIN.set(Some(window.clone()));
     })
 }
 
-/// Whether the packaged-app harness parks this app's windows at the screen's edge, where
-/// they float above other apps' windows so the system never counts them covered and their
-/// motion keeps running.
+/// Whether the packaged-app harness has this app's windows float above other apps' windows, so
+/// the system never counts the parked main window covered and its motion keeps running.
 pub(crate) fn harness_keeps_on_top() -> bool {
     std::env::var("ATTN_HARNESS_ALWAYS_ON_TOP").is_ok_and(|value| value == "1")
 }

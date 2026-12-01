@@ -126,6 +126,10 @@ export class MacOSDriver {
     console.log(`[RealAppHarness] Parked window: ${stdout.trim()}`);
   }
 
+  async screens() {
+    return JSON.parse(await this.runInputDriverCapture(['screens']));
+  }
+
   async screenshot(outputPath, opts = {}) {
     const windowArgs = opts.windowId ? ['-l', String(opts.windowId)] : [];
     await execFileAsync('/usr/sbin/screencapture', ['-x', '-o', ...windowArgs, outputPath], { timeout: 10_000 });

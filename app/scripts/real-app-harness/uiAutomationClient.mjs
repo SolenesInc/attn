@@ -60,9 +60,10 @@ export class UiAutomationClient {
     // caller's work. Opt out with ATTN_HARNESS_PARK_VISIBLE_PX=0.
     const HARNESS_PARK_VISIBLE_PX_DEFAULT = '20';
     const parkPxStr = process.env.ATTN_HARNESS_PARK_VISIBLE_PX ?? HARNESS_PARK_VISIBLE_PX_DEFAULT;
+    const parkPx = alwaysOnTop ? Math.max(0, Number.parseInt(parkPxStr, 10) || 0) : 0;
     const effectiveLaunchEnv = alwaysOnTop
-      ? { ...harnessDaemonEnv, ...this.launchEnv, ATTN_HARNESS_ALWAYS_ON_TOP: '1' }
-      : { ...harnessDaemonEnv, ...this.launchEnv };
+      ? { ...harnessDaemonEnv, ...this.launchEnv, ATTN_HARNESS_ALWAYS_ON_TOP: '1', ATTN_HARNESS_PARK_VISIBLE_PX: String(parkPx) }
+      : { ...harnessDaemonEnv, ...this.launchEnv, ATTN_HARNESS_PARK_VISIBLE_PX: '0' };
 
     const focusDriver = this.#focusDriver();
     fs.mkdirSync(this.artifactsDir, { recursive: true });
@@ -76,10 +77,12 @@ export class UiAutomationClient {
 
     await focusDriver.waitForMainWindow(10_000, 150, { pid: launched.pid }).catch(() => null);
     this.#assertAppRunning();
-    const parkPx = alwaysOnTop ? Number.parseInt(parkPxStr || '', 10) : 0;
-    await this.platform.placeWindow(focusDriver, { parkPx, pid: launched.pid }).catch((error) => {
-      console.warn(`[RealAppHarness] Window placement failed: ${error?.message || error}`);
-    });
+    try {
+      await this.platform.placeWindow(focusDriver, { parkPx, pid: launched.pid, client: this });
+    } catch (error) {
+      await this.quitApp();
+      throw new Error(`[RealAppHarness] The app was quit because its window could not be placed: ${error?.message || error}`, { cause: error });
+    }
   }
 
   #focusDriver() {

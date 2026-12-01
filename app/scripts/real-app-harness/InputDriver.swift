@@ -55,7 +55,7 @@ func parseOptions() throws -> Options {
     while index < args.count {
         let arg = args[index]
         switch arg {
-        case "activate", "activate_background", "quit_wait", "frontmost", "display_state", "windowid", "windowlist", "windowstack", "text", "key", "keycode", "move", "click", "right_click", "drag", "menu", "menu_keys", "window_park", "global_key", "global_text", "global_capture", "pointer_top_edge", "wait_window_centre", "drag_between", "permissions", "wait_frontmost", "hide", "hidden":
+        case "activate", "activate_background", "quit_wait", "frontmost", "display_state", "windowid", "windowlist", "windowstack", "text", "key", "keycode", "move", "click", "right_click", "drag", "menu", "menu_keys", "window_park", "screens", "global_key", "global_text", "global_capture", "pointer_top_edge", "wait_window_centre", "drag_between", "permissions", "wait_frontmost", "hide", "hidden":
             options.command = arg
         case "--centre":
             index += 1
@@ -168,6 +168,7 @@ func parseOptions() throws -> Options {
               InputDriver.swift menu --path "File>New Session" [--bundle-id ...]
               InputDriver.swift menu_keys [--bundle-id ...]
               InputDriver.swift window_park --visible-px 200 [--bundle-id ...] [--window-title <substring>]
+              InputDriver.swift screens
 
             --window-title matches windows owned by --bundle-id whose title CONTAINS the given
             substring (case-insensitive), such as a secondary panel; without it, the largest
@@ -898,6 +899,17 @@ func windowPark(bundleId: String, visiblePx: Int, titleSubstring: String? = nil)
     print("screen=\(Int(screenFrame.width))x\(Int(screenFrame.height)) win=\(Int(size.width))x\(Int(size.height)) from=\(Int(curPos.x)),\(Int(curPos.y)) to=\(Int(newX)),\(Int(newY))")
 }
 
+// Every screen's frame in points, with the origin at the primary screen's top-left corner, as
+// window positions are given.
+func screenFrames() throws -> [[String: CGFloat]] {
+    guard let primaryHeight = NSScreen.screens.first?.frame.height else {
+        throw DriverError.eventCreationFailed("No screen")
+    }
+    return NSScreen.screens.map {
+        ["x": $0.frame.minX, "y": primaryHeight - $0.frame.maxY, "width": $0.frame.width, "height": $0.frame.height]
+    }
+}
+
 func clickWindow(bundleId: String, relativeX: Double, relativeY: Double, right: Bool = false, titleSubstring: String? = nil, flags: CGEventFlags = []) throws {
     let bounds = try mainWindowBounds(bundleId: bundleId, titleSubstring: titleSubstring)
     let clampedX = min(max(relativeX, 0), 1)
@@ -1229,6 +1241,9 @@ do {
             throw DriverError.invalidArgument("Missing --visible-px for window_park")
         }
         try windowPark(bundleId: options.bundleId, visiblePx: visiblePx, titleSubstring: options.windowTitle)
+    case "screens":
+        let data = try JSONSerialization.data(withJSONObject: screenFrames(), options: [.sortedKeys])
+        print(String(data: data, encoding: .utf8) ?? "[]")
     default:
         throw DriverError.invalidArgument("Unsupported command")
     }

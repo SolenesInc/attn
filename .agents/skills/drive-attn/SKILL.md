@@ -85,20 +85,27 @@ shell's environment:
 . /tmp/drive-attn-<name>.env && bridge --launch --wait-ready ping   # {"frontendReady": true, "pong": true}
 ```
 
-`--launch` starts the app with the instance shell's environment and parks
-the app window at the screen's edge. Keep that default on a shared Mac. Never
-activate or unpark the window, set the parking or always-on-top variables
-yourself, or send physical input. The forbidden actions include `open`,
-`make run`, `activateApp`, `osascript ... activate`, `cliclick` and the
-driver's `menu`.
+`--launch` starts the app with the instance shell's environment. On macOS the
+app's windows float above other windows, so the app parks its main window at
+the edge of the screen. The
+[real-app harness guide](../../../app/scripts/real-app-harness/AGENTS.md) says
+how the app parks it.
+
+Keep that parked launch on a shared Mac. Never activate or unpark the window,
+set `ATTN_HARNESS_PARK_VISIBLE_PX` or `ATTN_HARNESS_ALWAYS_ON_TOP` yourself, or
+send physical input. The forbidden actions include `open`, `make run`,
+`activateApp`, `osascript ... activate`, `cliclick` and the driver's `menu`.
 Use `bridge key` for menu shortcuts. An input failure is a bridge or harness
-bug to diagnose, not permission to take focus. A scenario that requires activation or system input needs a dedicated
-display. Such a scenario cannot prove a shared-Mac recipe. On macOS,
-`make run INSTANCE=<name>` opens the app through Launch Services, which does
-not pass the env file's exports to the app. On a shared Mac, launch with
-`bridge --launch` instead. If the daemon started without those exports (the
-doctor shows a real agent's executable), or a recipe needs another variable in
-the daemon's environment, do these steps in order:
+bug to diagnose, not permission to take focus. So is a launch that quits
+because the window did not park. A scenario that requires activation or system
+input needs a dedicated display. Such a scenario cannot prove a shared-Mac
+recipe.
+
+On macOS, `make run INSTANCE=<name>` opens the app through Launch Services,
+which does not pass the env file's exports to the app. On a shared Mac, launch
+with `bridge --launch` instead. If the daemon started without those exports
+(the doctor shows a real agent's executable), or a recipe needs another
+variable in the daemon's environment, do these steps in order:
 
 1. Quit the app with `./attn instance stop-app`.
 2. Stop the daemon with

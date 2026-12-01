@@ -59,10 +59,23 @@ repository root.
 - Drive the app like a user, through `createWindowDriver({ appPath, client })`.
   It returns a `NativeAppDriver`, whose input goes through the app's automation
   server: it takes no focus and leaves the pointer alone on both platforms. The
-  driver finds, parks, places and captures the window with the platform driver.
+  driver finds, places and captures the window with the platform driver.
   Shared-Mac runs keep the parked launch and never use activation or physical
-  input; see the
+  input. See the
   [drive-attn launch rules](../../../.agents/skills/drive-attn/SKILL.md#launch).
+- The harness sets `ATTN_HARNESS_ALWAYS_ON_TOP`, so the app's windows float
+  above other windows. On macOS the app then parks its main window at the right
+  edge of the rightmost screen, even behind a locked screen.
+  `ATTN_HARNESS_PARK_VISIBLE_PX` sets how many points stay showing. The app
+  parks the window again after anything moves or resizes it, a display change,
+  a drag or `set_window_bounds` included. So `set_window_bounds` sizes the
+  window but ignores `x`. A launch whose window does not park quits the app
+  and fails. Setting either variable to 0 leaves the window where it opens, for
+  a scenario on a dedicated display or a person who wants to watch the app.
+- While the screen is locked, macOS Accessibility shows no app window. The
+  window server lists a window opened during the lock shrunk toward the screen's
+  centre. Neither gives the window's position, so read it from the app's
+  `get_window_bounds`.
 - Point every pointer action at a target, an element's key or its role and
   name: `driver.click`, `hover`, `drag` and `typeInto` take one, and `at` aims
   at a fraction of the box. The app waits for the element to show and stop
