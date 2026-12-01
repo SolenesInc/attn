@@ -1,0 +1,3 @@
+Phone pushes now wait while you are at a computer that runs attn, built on the one presence model (`presentUntil`). A stop, approval or ask that arrives while you are present is held and goes out when presence lapses (idle limit after your last input, or at once on a locked screen); anything you handled meanwhile is dropped. The switch **Hold notifications while I'm at the computer** in Settings → Phones (`phone_hold_at_computer`, on by default) turns it off and sends what is held. Rebuilt from Erika's PR #963, with her as co-author.
+
+![Settings → Phones with the hold switch](https://land-feed.caketroll.cloud/m/SolenesInc/attn/5b912ff64946c36a4c050430578995e7782b41fa7832515bbbad53ae2d9745c2.png)
