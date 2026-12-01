@@ -532,6 +532,7 @@ pub(crate) fn spawn_then(
             anchor_pane_id: target.anchor,
             ask_id: None,
             move_check: None,
+            chat_sign_in: None,
         }),
         cols: 80,
         rows: 24,

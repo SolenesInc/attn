@@ -715,8 +715,19 @@ impl Store {
         let held = held_in_place_of_panes(bindings);
         self.change(|facts| {
             let same = |a: &TerminalBinding, b: &TerminalBinding| {
-                (&a.terminal_id, &a.session_id, &a.ask_id, &a.move_check)
-                    == (&b.terminal_id, &b.session_id, &b.ask_id, &b.move_check)
+                (
+                    &a.terminal_id,
+                    &a.session_id,
+                    &a.ask_id,
+                    &a.move_check,
+                    a.chat_sign_in.as_ref().map(|s| (&s.agent, &s.provider)),
+                ) == (
+                    &b.terminal_id,
+                    &b.session_id,
+                    &b.ask_id,
+                    &b.move_check,
+                    b.chat_sign_in.as_ref().map(|s| (&s.agent, &s.provider)),
+                )
             };
             if facts.held_terminals.len() == held.len()
                 && facts
@@ -1343,6 +1354,6 @@ fn holds_tile(desktops: &[Desktop], key: &TileKey) -> bool {
 fn held_in_place_of_panes(bindings: Vec<TerminalBinding>) -> Vec<TerminalBinding> {
     bindings
         .into_iter()
-        .filter(|b| b.ask_id.is_some() || b.move_check.is_some())
+        .filter(|b| b.ask_id.is_some() || b.move_check.is_some() || b.chat_sign_in.is_some())
         .collect()
 }

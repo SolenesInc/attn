@@ -76,6 +76,7 @@ fn this_machine(home: &Daemon) -> Daemon {
         terminal_bindings: Some(vec![TerminalBinding {
             ask_id: None,
             move_check: None,
+            chat_sign_in: None,
             session_id: "here".into(),
             terminal_id: "rl".into(),
         }]),
@@ -154,6 +155,7 @@ fn laptop_state(sessions: Vec<Session>, terminals: &[(&str, &str)]) -> InitialSt
                 .map(|(session, terminal)| TerminalBinding {
                     ask_id: None,
                     move_check: None,
+                    chat_sign_in: None,
                     session_id: (*session).into(),
                     terminal_id: (*terminal).into(),
                 })
@@ -337,12 +339,14 @@ fn before_the_home_answers_the_cold_row_leaves_out_a_shell_an_ask_or_a_move_chec
         TerminalBinding {
             ask_id: Some("a-1".into()),
             move_check: None,
+            chat_sign_in: None,
             session_id: "asked".into(),
             terminal_id: "ra".into(),
         },
         TerminalBinding {
             ask_id: None,
             move_check: Some("gh".into()),
+            chat_sign_in: None,
             session_id: "fixing".into(),
             terminal_id: "rf".into(),
         },
@@ -529,6 +533,7 @@ fn one_hidden() -> (InitialStateMessage, InitialStateMessage) {
                 .map(|(session, terminal)| TerminalBinding {
                     ask_id: None,
                     move_check: None,
+                    chat_sign_in: None,
                     session_id: session.into(),
                     terminal_id: terminal.into(),
                 })
@@ -605,6 +610,7 @@ fn three_here() -> (InitialStateMessage, InitialStateMessage) {
             ids.map(|id| TerminalBinding {
                 ask_id: None,
                 move_check: None,
+                chat_sign_in: None,
                 session_id: id.into(),
                 terminal_id: format!("r{id}"),
             })
@@ -872,6 +878,7 @@ fn a_peek_at_this_machines_shelved_agent_reads_and_replies_on_its_own_daemon() {
                 .map(|id| TerminalBinding {
                     ask_id: None,
                     move_check: None,
+                    chat_sign_in: None,
                     session_id: (*id).into(),
                     terminal_id: format!("r-{id}"),
                 })

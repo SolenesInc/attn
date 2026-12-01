@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "5bc9f64fd177";
+pub const PROTOCOL_VERSION: &str = "b92d5118e8eb";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -2300,6 +2300,11 @@ impl ChatSignInMessage {
     }
 }
 pub type ChatSignInPhase = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ChatSignInPlace {
+    pub agent: String,
+    pub provider: String,
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChatSignInResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -12783,6 +12788,8 @@ pub struct SessionPlacement {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chat_sign_in: Option<ChatSignInPlace>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub desktop_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub direction: Option<LayoutSplitDirection>,
@@ -13921,6 +13928,8 @@ impl TasksChangedMessage {
 pub struct TerminalBinding {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chat_sign_in: Option<ChatSignInPlace>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub move_check: Option<String>,
     pub session_id: SessionID,

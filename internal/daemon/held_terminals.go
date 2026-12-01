@@ -72,22 +72,27 @@ func (d *Daemon) abandonHeldShell(binding store.TerminalBinding, reason string) 
 	return err
 }
 
-// terminalHolder is what holds a terminal in place of a pane: an open ask, or a failed check of a home move to the
-// terminal's machine.
+// terminalHolder is what holds a terminal in place of a pane: an open ask, a failed check of a home move to the
+// terminal's machine, or a chat sign-in on the terminal's machine.
 type terminalHolder struct {
-	ask       string
-	moveCheck string
+	ask        string
+	moveCheck  string
+	chatSignIn protocol.ChatSignInPlace
 }
 
 func (h terminalHolder) holds() bool {
-	return h.ask != "" || h.moveCheck != ""
+	return h.ask != "" || h.moveCheck != "" || h.chatSignIn != (protocol.ChatSignInPlace{})
 }
 
 func (h terminalHolder) String() string {
-	if h.ask != "" {
+	switch {
+	case h.ask != "":
 		return "in ask " + h.ask
+	case h.moveCheck != "":
+		return "held by the " + h.moveCheck + " check of a home move"
+	default:
+		return "held by the sign-in to " + h.chatSignIn.Provider + " of " + h.chatSignIn.Agent
 	}
-	return "held by the " + h.moveCheck + " check of a home move"
 }
 
 func (d *Daemon) heldInPlaceOfPanes(sessionID protocol.SessionID) bool {

@@ -192,6 +192,8 @@ func (d *Daemon) validateSpawnPrelock(msg *protocol.SpawnSessionMessage, policy 
 		placement.addsTerminal = addsTerminal
 	}
 	switch {
+	case placement != nil && msg.Placement != nil && msg.Placement.ChatSignIn != nil:
+		err = checkChatSignInPlacement(placement, isShell)
 	case placement != nil && placement.moveCheck != "":
 		err = checkMoveCheckPlacement(placement, isShell, protocol.Deref(msg.Host))
 	case placement != nil && placement.askID != "":

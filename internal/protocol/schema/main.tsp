@@ -2804,6 +2804,17 @@ model SessionPlacement {
   // the shell's terminal instead of a pane. Refused beside ask_id, desktop_id
   // or anchor_pane_id, for an agent, and without a host.
   move_check?: string;
+  // The sign-in to this provider of agent's server on the spawn's machine
+  // holds the shell's terminal instead of a pane. Refused beside ask_id,
+  // move_check, desktop_id or anchor_pane_id, and for an agent.
+  chat_sign_in?: ChatSignInPlace;
+}
+
+// A sign-in to one provider of a chat harness's server, on the machine of the
+// session whose terminal it holds.
+model ChatSignInPlace {
+  agent: string;
+  provider: string;
 }
 
 model AttachSessionMessage {
@@ -5178,6 +5189,9 @@ model TerminalBinding {
   // check passing, or when a move to any machine starts, unless a pane takes
   // it first.
   move_check?: string;
+  // The chat sign-in that holds the terminal in place of a pane, on the
+  // session's machine. The app that opened it ends it.
+  chat_sign_in?: ChatSignInPlace;
 }
 
 model TerminalBindingsUpdatedMessage {

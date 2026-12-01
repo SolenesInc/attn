@@ -31,6 +31,7 @@ type launchPlacement struct {
 	addsTerminal bool
 	askID        string
 	moveCheck    string
+	chatSignIn   protocol.ChatSignInPlace
 	// terminal is the one the launch runs in, recorded on the pane it gets.
 	terminal harness.TerminalID
 }
@@ -39,7 +40,7 @@ func (p *launchPlacement) holder() terminalHolder {
 	if p == nil {
 		return terminalHolder{}
 	}
-	return terminalHolder{ask: p.askID, moveCheck: p.moveCheck}
+	return terminalHolder{ask: p.askID, moveCheck: p.moveCheck, chatSignIn: p.chatSignIn}
 }
 
 func (p *launchPlacement) targetDesktop(profile profiles.Profile) string {
@@ -53,13 +54,31 @@ func requestedLaunchPlacement(requested *protocol.SessionPlacement) *launchPlace
 	if requested == nil {
 		return nil
 	}
-	return &launchPlacement{
+	placement := &launchPlacement{
 		desktopID:    strings.TrimSpace(protocol.Deref(requested.DesktopID)),
 		anchorPaneID: strings.TrimSpace(protocol.Deref(requested.AnchorPaneID)),
 		direction:    layoutDirection(requested.Direction),
 		askID:        strings.TrimSpace(protocol.Deref(requested.AskID)),
 		moveCheck:    strings.TrimSpace(protocol.Deref(requested.MoveCheck)),
 	}
+	if signIn := requested.ChatSignIn; signIn != nil {
+		placement.chatSignIn = protocol.ChatSignInPlace{Agent: strings.TrimSpace(signIn.Agent), Provider: strings.TrimSpace(signIn.Provider)}
+	}
+	return placement
+}
+
+func checkChatSignInPlacement(placement *launchPlacement, isShell bool) error {
+	signIn := placement.chatSignIn
+	if signIn.Agent == "" || signIn.Provider == "" {
+		return protocol.Refuse(protocol.RefusalInvalidInput, "placement rule: chat_sign_in names the agent whose server signs in and the provider it signs in to; name both")
+	}
+	if placement.askID != "" || placement.moveCheck != "" || placement.desktopID != "" || placement.anchorPaneID != "" {
+		return protocol.Refuse(protocol.RefusalInvalidInput, "placement rule: the sign-in to %s of %s holds the terminal in place of a pane, so name no ask_id, move_check, desktop_id or anchor_pane_id beside chat_sign_in", signIn.Provider, signIn.Agent)
+	}
+	if !isShell {
+		return protocol.Refuse(protocol.RefusalInvalidInput, "placement rule: a chat sign-in holds only a shell; place an agent on a desktop")
+	}
+	return nil
 }
 
 func checkMoveCheckPlacement(placement *launchPlacement, isShell bool, host string) error {
@@ -162,8 +181,15 @@ func (d *Daemon) storeLaunchPlacement(session *protocol.Session, placement *laun
 		return placementOutcome{}, ""
 	}
 	kind := d.paneKind(session)
-	if kind == profiles.PaneKindChat && (placement.askID != "" || placement.moveCheck != "") {
-		return placementOutcome{err: fmt.Errorf("session %s is a chat, which has no terminal an ask or a move check could hold", session.ID)}, ""
+	if kind == profiles.PaneKindChat && placement.holder().holds() {
+		return placementOutcome{err: fmt.Errorf("session %s is a chat, which has no terminal an ask, a move check or a chat sign-in could hold", session.ID)}, ""
+	}
+	if placement.chatSignIn != (protocol.ChatSignInPlace{}) {
+		err := d.store.PlaceInChatSignIn(session.ID, placement.terminal, placement.chatSignIn)
+		if err != nil {
+			d.logf("%v", err)
+		}
+		return placementOutcome{err: err}, ""
 	}
 	if placement.moveCheck != "" {
 		err := d.store.PlaceInMoveCheck(session.ID, placement.terminal, placement.moveCheck)

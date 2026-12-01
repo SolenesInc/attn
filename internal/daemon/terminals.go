@@ -168,7 +168,7 @@ func (r *terminalRegistry) sync(bindings []store.TerminalBinding) {
 			entry.shows, entry.shownSeq, entry.started = session, r.shown, expected.started
 		}
 		entry.copied = binding.Copied
-		entry.holder = terminalHolder{ask: binding.AskID, moveCheck: binding.MoveCheck}
+		entry.holder = terminalHolder{ask: binding.AskID, moveCheck: binding.MoveCheck, chatSignIn: binding.ChatSignIn}
 	}
 	now := time.Now()
 	for id, entry := range r.byID {
@@ -356,6 +356,9 @@ func (r *terminalRegistry) Bindings() []protocol.TerminalBinding {
 		if entry.holder.moveCheck != "" {
 			binding.MoveCheck = protocol.Ptr(entry.holder.moveCheck)
 		}
+		if signIn := entry.holder.chatSignIn; signIn != (protocol.ChatSignInPlace{}) {
+			binding.ChatSignIn = &signIn
+		}
 		bindings = append(bindings, binding)
 	}
 	slices.SortFunc(bindings, func(a, b protocol.TerminalBinding) int { return cmp.Compare(a.TerminalID, b.TerminalID) })
@@ -365,11 +368,11 @@ func (r *terminalRegistry) Bindings() []protocol.TerminalBinding {
 func (d *Daemon) terminalBindingsShownIn(profileID string, bindings []protocol.TerminalBinding) []protocol.TerminalBinding {
 	shown := slices.Clone(bindings)
 	for i, binding := range shown {
-		if binding.AskID == nil && binding.MoveCheck == nil {
+		if binding.AskID == nil && binding.MoveCheck == nil && binding.ChatSignIn == nil {
 			continue
 		}
 		if session := d.store.Get(binding.SessionID); session == nil || !askShownIn(profileID, session.ProfileID) {
-			shown[i].AskID, shown[i].MoveCheck = nil, nil
+			shown[i].AskID, shown[i].MoveCheck, shown[i].ChatSignIn = nil, nil, nil
 		}
 	}
 	return shown

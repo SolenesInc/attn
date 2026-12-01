@@ -2676,6 +2676,7 @@ fn home_refused_build(dark: bool) {
     initial.terminal_bindings = Some(vec![attn_protocol::TerminalBinding {
         ask_id: None,
         move_check: None,
+        chat_sign_in: None,
         session_id: "here".into(),
         terminal_id: "rl".into(),
     }]);
@@ -6426,6 +6427,7 @@ fn asks_panel_tabs(dark: bool, many: bool) {
     state.terminal_bindings = Some(vec![TerminalBinding {
         ask_id: Some("a-shop".into()),
         move_check: None,
+        chat_sign_in: None,
         session_id: "shell-shop".into(),
         terminal_id: "rt-shop".into(),
     }]);
@@ -6534,12 +6536,14 @@ fn asks_panel_column(dark: bool) {
         TerminalBinding {
             ask_id: Some("a-shop".into()),
             move_check: None,
+            chat_sign_in: None,
             session_id: "shell-shop".into(),
             terminal_id: "rt-shop".into(),
         },
         TerminalBinding {
             ask_id: Some("a-shop".into()),
             move_check: None,
+            chat_sign_in: None,
             session_id: "shell-sandbox".into(),
             terminal_id: "rt-sandbox".into(),
         },

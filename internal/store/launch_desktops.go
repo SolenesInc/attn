@@ -611,6 +611,7 @@ type TerminalBinding struct {
 	Copied     bool
 	AskID      string
 	MoveCheck  string
+	ChatSignIn protocol.ChatSignInPlace
 }
 
 // OnTerminalBindings hands fn every binding after each commit that can change them, under the store
@@ -626,7 +627,7 @@ func (s *Store) announceTerminalBindingsLocked() {
 	if s.terminalBindings == nil || s.db == nil {
 		return
 	}
-	rows, err := s.db.Query(`SELECT b.terminal_id, b.session_id, COALESCE(s.copied_from, '') != '', COALESCE(b.ask_id, ''), COALESCE(b.move_check, '') FROM terminal_bindings b
+	rows, err := s.db.Query(`SELECT b.terminal_id, b.session_id, COALESCE(s.copied_from, '') != '', COALESCE(b.ask_id, ''), COALESCE(b.move_check, ''), COALESCE(b.chat_sign_in_agent, ''), COALESCE(b.chat_sign_in_provider, '') FROM terminal_bindings b
  LEFT JOIN sessions s ON s.id = b.session_id
  LEFT JOIN desktop_panes p ON p.runtime_id = b.terminal_id
  ORDER BY COALESCE(p.created_at, ''), COALESCE(p.pane_id, ''), b.terminal_id`)
@@ -638,7 +639,7 @@ func (s *Store) announceTerminalBindingsLocked() {
 	var bindings []TerminalBinding
 	for rows.Next() {
 		var binding TerminalBinding
-		if err := rows.Scan(&binding.TerminalID, &binding.SessionID, &binding.Copied, &binding.AskID, &binding.MoveCheck); err != nil {
+		if err := rows.Scan(&binding.TerminalID, &binding.SessionID, &binding.Copied, &binding.AskID, &binding.MoveCheck, &binding.ChatSignIn.Agent, &binding.ChatSignIn.Provider); err != nil {
 			log.Printf("[store] listing terminal bindings: %v", err)
 			return
 		}
@@ -727,7 +728,7 @@ func appendLaunchDesktopFacts(tx *sql.Tx, desktopID string) error {
 
 func bindTerminalTx(tx *sql.Tx, terminal protocol.TerminalID, session protocol.SessionID) error {
 	_, err := tx.Exec(`INSERT INTO terminal_bindings (terminal_id, session_id) VALUES (?, ?)
- ON CONFLICT(terminal_id) DO UPDATE SET session_id = excluded.session_id, ask_id = NULL, move_check = NULL`, terminal, session)
+ ON CONFLICT(terminal_id) DO UPDATE SET session_id = excluded.session_id, ask_id = NULL, move_check = NULL, chat_sign_in_agent = NULL, chat_sign_in_provider = NULL`, terminal, session)
 	return err
 }
 
@@ -736,7 +737,7 @@ func (s *Store) PlaceInAsk(session protocol.SessionID, terminal protocol.Termina
 	return s.profilesTx(func(tx *sql.Tx, _ string) error {
 		return expectOpenAsk(tx.Exec(`INSERT INTO terminal_bindings (terminal_id, session_id, ask_id)
  SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM asks WHERE id = ? AND `+openAsk+`)
- ON CONFLICT(terminal_id) DO UPDATE SET session_id = excluded.session_id, ask_id = excluded.ask_id, move_check = NULL`, terminal, session, askID, askID))
+ ON CONFLICT(terminal_id) DO UPDATE SET session_id = excluded.session_id, ask_id = excluded.ask_id, move_check = NULL, chat_sign_in_agent = NULL, chat_sign_in_provider = NULL`, terminal, session, askID, askID))
 	})
 }
 
@@ -744,7 +745,16 @@ func (s *Store) PlaceInAsk(session protocol.SessionID, terminal protocol.Termina
 func (s *Store) PlaceInMoveCheck(session protocol.SessionID, terminal protocol.TerminalID, check string) error {
 	return s.profilesTx(func(tx *sql.Tx, _ string) error {
 		_, err := tx.Exec(`INSERT INTO terminal_bindings (terminal_id, session_id, move_check) VALUES (?, ?, ?)
- ON CONFLICT(terminal_id) DO UPDATE SET session_id = excluded.session_id, ask_id = NULL, move_check = excluded.move_check`, terminal, session, check)
+ ON CONFLICT(terminal_id) DO UPDATE SET session_id = excluded.session_id, ask_id = NULL, move_check = excluded.move_check, chat_sign_in_agent = NULL, chat_sign_in_provider = NULL`, terminal, session, check)
+		return err
+	})
+}
+
+// PlaceInChatSignIn makes the chat sign-in signIn, on session's machine, the place of session's terminal, with no pane.
+func (s *Store) PlaceInChatSignIn(session protocol.SessionID, terminal protocol.TerminalID, signIn protocol.ChatSignInPlace) error {
+	return s.profilesTx(func(tx *sql.Tx, _ string) error {
+		_, err := tx.Exec(`INSERT INTO terminal_bindings (terminal_id, session_id, chat_sign_in_agent, chat_sign_in_provider) VALUES (?, ?, ?, ?)
+ ON CONFLICT(terminal_id) DO UPDATE SET session_id = excluded.session_id, ask_id = NULL, move_check = NULL, chat_sign_in_agent = excluded.chat_sign_in_agent, chat_sign_in_provider = excluded.chat_sign_in_provider`, terminal, session, signIn.Agent, signIn.Provider)
 		return err
 	})
 }

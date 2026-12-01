@@ -2663,6 +2663,14 @@ const ChatSignInPhaseSucceeded ChatSignInPhase = "succeeded"
 const ChatSignInPhaseVerifying ChatSignInPhase = "verifying"
 const ChatSignInPhaseWaiting ChatSignInPhase = "waiting"
 
+type ChatSignInPlace struct {
+	// Agent corresponds to the JSON schema field "agent".
+	Agent string `json:"agent"`
+
+	// Provider corresponds to the JSON schema field "provider".
+	Provider string `json:"provider"`
+}
+
 type ChatSignInResultMessage struct {
 	// Error corresponds to the JSON schema field "error".
 	Error *string `json:"error,omitempty,omitzero"`
@@ -14504,6 +14512,9 @@ type SessionPlacement struct {
 	// AskID corresponds to the JSON schema field "ask_id".
 	AskID *string `json:"ask_id,omitempty,omitzero"`
 
+	// ChatSignIn corresponds to the JSON schema field "chat_sign_in".
+	ChatSignIn *ChatSignInPlace `json:"chat_sign_in,omitempty,omitzero"`
+
 	// DesktopID corresponds to the JSON schema field "desktop_id".
 	DesktopID *string `json:"desktop_id,omitempty,omitzero"`
 
@@ -15788,6 +15799,9 @@ type TasksChangedMessage struct {
 type TerminalBinding struct {
 	// AskID corresponds to the JSON schema field "ask_id".
 	AskID *string `json:"ask_id,omitempty,omitzero"`
+
+	// ChatSignIn corresponds to the JSON schema field "chat_sign_in".
+	ChatSignIn *ChatSignInPlace `json:"chat_sign_in,omitempty,omitzero"`
 
 	// MoveCheck corresponds to the JSON schema field "move_check".
 	MoveCheck *string `json:"move_check,omitempty,omitzero"`

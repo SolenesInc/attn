@@ -1786,6 +1786,7 @@ fn fix_bound(world: &mut World, session: &str, terminal: &str) {
         terminal_bindings: vec![TerminalBinding {
             ask_id: None,
             move_check: Some("linger".into()),
+            chat_sign_in: None,
             session_id: session.into(),
             terminal_id: terminal.into(),
         }],
@@ -2112,6 +2113,7 @@ fn a_fix_shell_cancelled_while_it_starts_ends_once_the_home_shows_it_bound_after
     state.terminal_bindings = Some(vec![TerminalBinding {
         ask_id: None,
         move_check: Some("linger".into()),
+        chat_sign_in: None,
         session_id: session.clone(),
         terminal_id: "rt-fix".into(),
     }]);
@@ -2259,6 +2261,7 @@ fn a_fix_shell_opened_while_disconnected_leaves_the_keys_to_the_shell_tab_reache
     state.terminal_bindings = Some(vec![TerminalBinding {
         ask_id: None,
         move_check: Some("linger".into()),
+        chat_sign_in: None,
         session_id: session.clone(),
         terminal_id: "rt-fix".into(),
     }]);
