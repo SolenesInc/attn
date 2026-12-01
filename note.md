@@ -1,0 +1,1 @@
+A failed clear of the old `brout.typesafe_key` no longer turns brout off once `brout.config` holds a routing entry. The failure is logged and the next start retries the clear. With nothing to serve, `brout.state` still reads `off: brout.typesafe_key: <why>` and the next checkpoint retries the conversion.
