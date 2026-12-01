@@ -294,6 +294,41 @@ func TestAHeldStopIsStillSentWhenAttnSettledItsTurnInANotificationRun(t *testing
 	})
 }
 
+func TestALateSettleOfAnEarlierTurnKeepsTheHeldStopOfTheNextOne(t *testing.T) {
+	for _, restarts := range []bool{false, true} {
+		t.Run(fmt.Sprintf("restarts=%t", restarts), func(t *testing.T) {
+			h := newHeldPushWorld(t)
+			asker, _ := mailIdleAgent(h.world, h.app, "docs")
+			h.ask(asker, "Handled?")
+			h.phone.expect("ask", "Handled?")
+			facts := h.PauseEvery(pausepoint.PhonePushStateHandling)
+			session, agent, owed := owingIdleAgent(t, h.world, h.app, h.cli)
+			settled := settleFromApp(h.app, owed)
+			h.useAttn()
+			stopped := userRunStops(h.app, agent, settled, "anything to land?", "Should I land this? <!-- attn:state=waiting_input -->")
+			facts.Await()
+			facts.Release()
+			h.awaitHeld()
+			facts.Await()
+			working, _ := notificationRunStarts(t, h.app, h.cli, agent, session, stopped, "the review is in")
+			notificationRunSettled(h.app, working)
+			facts.Release()
+			h.pauses.Close()
+			if restarts {
+				h.restart()
+				h.pauses.Close()
+				h.app, h.cli = h.TrustedApp(), h.Client()
+				testworld.AwaitSessionFromConnect(h.app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+				h.awaitLink()
+				h.useAttn()
+			}
+			h.answer(h.ask(asker, "Handled?"))
+			h.advance(pushIdleLimit)
+			h.expectOnly("waiting", "Should I land this?")
+		})
+	}
+}
+
 func TestAHeldStopTheUserSettledOrAnsweredIsNeverSentAfterANotificationRun(t *testing.T) {
 	for _, c := range []struct {
 		name   string

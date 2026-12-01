@@ -65,6 +65,7 @@ type phonePushNote struct {
 	freshUntil time.Time
 	episode    string
 	agentTurn  string
+	turn       time.Time
 }
 
 type phonePushes struct {
@@ -128,6 +129,9 @@ func (d *Daemon) unregisterPhonePush() {
 }
 
 func (p *phonePushes) handle(ctx context.Context, ev bus.Event) error {
+	if ev.Name == FactSessionStateChanged {
+		pausepoint.At(pausepoint.PhonePushStateHandling)
+	}
 	event := phonePushEvent{fact: ev, handled: make(chan error, 1)}
 	select {
 	case p.events <- event:
@@ -261,11 +265,6 @@ func (p *phonePushes) awaitsRelease(ev bus.Event) (bool, error) {
 
 func (p *phonePushes) push(ctx context.Context, ev bus.Event) error {
 	d := p.d
-	if handledTurn(ev) {
-		if err := d.store.RemoveHeldPhonePush(ev.Name, ev.Subject); err != nil {
-			return err
-		}
-	}
 	reached := map[string]bool{}
 	waited := false
 	for {
@@ -291,7 +290,7 @@ func (p *phonePushes) push(ctx context.Context, ev bus.Event) error {
 		}
 		if hold {
 			d.logf("phone push: held %s %s while the user is active", note.Kind, ev.Subject)
-			return d.store.HoldPhonePush(store.HeldPhonePush{Fact: ev.Name, Subject: ev.Subject, Kind: note.Kind})
+			return d.store.HoldPhonePush(store.HeldPhonePush{Fact: ev.Name, Subject: ev.Subject, Kind: note.Kind, Turn: note.turn})
 		}
 		unsent := d.sendNote(p.link, note, reached)
 		if unsent == nil {
@@ -434,6 +433,7 @@ func (p *phonePushes) waitingNote(ctx context.Context, sessionID protocol.Sessio
 		freshUntil: since.Add(phonePushFreshFor),
 		episode:    episode,
 		agentTurn:  agentTurn,
+		turn:       protocol.Timestamp(protocol.Deref(session.TurnOpenedAt)).Time(),
 	}, true, nil
 }
 
@@ -472,9 +472,14 @@ func (d *Daemon) askNote(askID, heldKind string) (phonePushNote, bool, error) {
 	}, true, nil
 }
 
-func handledTurn(ev bus.Event) bool {
-	var fact turnSettledFact
-	return ev.Name == FactSessionStateChanged && ev.Decode(&fact) == nil && handledBy(fact.SettledBy)
+func (d *Daemon) dropHeldPushOfSettledTurn(session protocol.SessionID, previous, turn sessionmonitor.TurnStamps) {
+	settled := turn.OpenedAt
+	if turn.OpenedAt.After(turn.SettledAt) {
+		settled = previous.OpenedAt
+	}
+	if err := d.store.RemoveHeldPhonePushOfTurn(FactSessionStateChanged, string(session), settled); err != nil {
+		d.logf("phone push: dropping the held push of %s: %v", session, err)
+	}
 }
 
 func handledBy(settler sessionmonitor.Settler) bool {

@@ -55,6 +55,9 @@ func (d *Daemon) reactMonitorView(session protocol.SessionID, previous, view ses
 		d.kickSessionInboxAddresses(session)
 	}
 	if settler := settledBy(previous.Turn.V, turn); settler != "" {
+		if handledBy(settler) {
+			d.dropHeldPushOfSettledTurn(session, previous.Turn.V, turn)
+		}
 		d.publishFact(FactSessionStateChanged, string(session), turnSettledFact{SettledBy: settler})
 	} else if broadcast {
 		d.broadcastSessionStateChanged(session)

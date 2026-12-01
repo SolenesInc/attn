@@ -164,6 +164,7 @@ const (
 	AttachmentOwnerChecked         = "attachment-owner-checked"
 	AskFilesDiscarding             = "ask-files-discarding"
 	ChatWatchCarried               = "chat-watch-carried"
+	PhonePushStateHandling         = "phone-push-state-handling"
 	PhonePushAskHandled            = "phone-push-ask-handled"
 )
 

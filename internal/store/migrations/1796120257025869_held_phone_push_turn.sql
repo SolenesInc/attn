@@ -1,0 +1,1 @@
+ALTER TABLE held_phone_pushes ADD COLUMN turn INTEGER NOT NULL DEFAULT 0;
