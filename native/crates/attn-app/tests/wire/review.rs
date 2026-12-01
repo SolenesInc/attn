@@ -6658,15 +6658,16 @@ fn renders_a_markdown_stop_as_a_document_with_a_light_rewording_s_words_and_a_re
             .as_deref(),
         Some("added: their; removed: all")
     );
+    let drawn = world.runtime().elements();
     let said = |key: String| {
-        world
-            .screen()
-            .descendants(Target::key(key))
-            .into_iter()
-            .filter_map(|n| n.name)
-            .fold(Vec::<String>::new(), |mut said, name| {
-                if said.last() != Some(&name) {
-                    said.push(name);
+        drawn
+            .iter()
+            .filter(|e| e.key.is_some() && e.path.split('/').any(|segment| segment == key))
+            .filter_map(|e| e.text.clone())
+            .filter(|text| !text.is_empty())
+            .fold(Vec::<String>::new(), |mut said, text| {
+                if said.last() != Some(&text) {
+                    said.push(text);
                 }
                 said
             })
@@ -6677,11 +6678,11 @@ fn renders_a_markdown_stop_as_a_document_with_a_light_rewording_s_words_and_a_re
         "Nothing else is sent until you send the review."
     );
     assert_eq!(said(format!("{}.was", blocks[4].1)), "to");
+    let gone = format!("{}.was", blocks[6].1);
     assert!(
-        world
-            .screen()
-            .find(Target::key(format!("{}.was", blocks[6].1)))
-            .is_none()
+        !drawn
+            .iter()
+            .any(|e| e.key.as_deref() == Some(gone.as_str()))
     );
     assert_eq!(
         said(format!("{}.deleted", blocks[8].1)),
