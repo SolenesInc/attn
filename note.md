@@ -1,0 +1,1 @@
+Fix cross-profile isolation for view answers, attachments, started commands, and data sets; retain and serialize unplaced kept-view tiles; eliminate unnecessary bus wakeups, SQLite queries, and view-store schema reparsing in data sets and tile delivery; and fix viewlang parsing, live `view read` sources, CLI output, and built-in view override cleanup.
