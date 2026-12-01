@@ -669,22 +669,30 @@ pub(crate) fn on_screen_leaves(state: &crate::State) -> Vec<String> {
     }
 }
 
-pub(crate) fn shown_panes(state: &crate::State) -> Vec<&attn_client::Pane> {
-    let panes = terminal_panes(&state.facts, &state.window);
-    if state.window.tile.is_some() {
+pub(crate) fn shown_panes<'f>(
+    facts: &'f Facts,
+    window: &crate::Window,
+) -> Vec<&'f attn_client::Pane> {
+    let panes = terminal_panes(facts, window);
+    if window.tile.is_some() {
         return panes;
     }
-    let Some(desktop) = state.facts.current_desktop() else {
+    if window.view != crate::shell::View::Desktop {
+        return Vec::new();
+    }
+    let Some(desktop) = facts.current_desktop() else {
         return Vec::new();
     };
-    let Some((tree, plan)) = state.window.desk.plan(&state.facts, desktop) else {
+    let Some((tree, plan)) = window.desk.plan(facts, desktop) else {
         return Vec::new();
     };
-    let view = state.window.desk.row(&desktop.id).view;
+    let view = window.desk.row(&desktop.id).view;
     let rendered = plan.rendered(&tree, &view, &desktop.active_pane_id);
+    let folded = window.desk.folded(&desktop.id, &rendered);
     rendered
         .leaves()
         .into_iter()
+        .filter(|leaf| !folded.contains(&leaf.id))
         .filter_map(|leaf| panes.iter().copied().find(|pane| pane.pane_id == leaf.id))
         .collect()
 }

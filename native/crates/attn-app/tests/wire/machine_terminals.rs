@@ -1086,3 +1086,60 @@ fn before_the_home_answers_this_machines_terminal_is_not_offline() {
         world.screen()
     );
 }
+
+#[test]
+fn switching_a_focused_terminal_between_home_and_machine_links_resends_terminal_focus() {
+    let (mut world, _answering) = start(true);
+    world.open_desktop();
+    assert_eq!(
+        ids(machine(&world), "terminal_focus")
+            .last()
+            .map(String::as_str),
+        Some("rl"),
+        "initially rides Reach::Machine"
+    );
+    let home_focus_before = ids(&world.daemon, "terminal_focus").len();
+
+    world
+        .daemon
+        .emit(attn_protocol::SessionStateChangedMessage {
+            session: Session {
+                host: None,
+                ..shell("here", None)
+            },
+            ..attn_protocol::SessionStateChangedMessage::new()
+        });
+    world.settle();
+    assert_eq!(
+        ids(&world.daemon, "terminal_focus").len(),
+        home_focus_before + 1,
+        "switching term.via from Machine to Home re-sends terminal_focus on Reach::Home"
+    );
+    assert_eq!(
+        ids(&world.daemon, "terminal_focus")
+            .last()
+            .map(String::as_str),
+        Some("rl")
+    );
+
+    let machine_focus_before = ids(machine(&world), "terminal_focus").len();
+    world
+        .daemon
+        .emit(attn_protocol::SessionStateChangedMessage {
+            session: shell("here", Some(HERE)),
+            ..attn_protocol::SessionStateChangedMessage::new()
+        });
+    world.settle();
+    assert_eq!(
+        ids(machine(&world), "terminal_focus").len(),
+        machine_focus_before + 1,
+        "switching term.via back from Home to Machine re-sends terminal_focus on Reach::Machine"
+    );
+    assert_eq!(
+        ids(machine(&world), "terminal_focus")
+            .last()
+            .map(String::as_str),
+        Some("rl")
+    );
+    assert!(world.runtime_is_at_rest());
+}

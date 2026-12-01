@@ -122,6 +122,8 @@ pub struct SharedCodex {
 #[derive(Clone, Default)]
 pub struct Facts {
     pub connection: Connection,
+    /// Counts `Reach::Home` WebSocket sessions that closed, including `Ended::Away`.
+    pub home_closes: u64,
     /// The daemon process the connection reached; a new one started every terminal's stream
     /// over.
     pub daemon_instance: String,
@@ -677,6 +679,29 @@ impl Store {
                 return Slices::NONE;
             }
             facts.connection = connection;
+            Slices::CONNECTION
+        });
+    }
+
+    pub(crate) fn set_home_unreachable(&self, away: HomeUnreachable, fresh: bool) {
+        self.change(|facts| {
+            let connection = Connection::HomeUnreachable(away);
+            let changed = facts.connection != connection;
+            facts.connection = connection;
+            if changed || fresh {
+                Slices::CONNECTION
+            } else {
+                Slices::NONE
+            }
+        });
+    }
+
+    pub(crate) fn home_closed(&self, next: Option<Connection>) {
+        self.change(|facts| {
+            facts.home_closes += 1;
+            if let Some(connection) = next {
+                facts.connection = connection;
+            }
             Slices::CONNECTION
         });
     }

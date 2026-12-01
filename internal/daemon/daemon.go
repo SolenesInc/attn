@@ -213,44 +213,47 @@ type Daemon struct {
 	spawnLocksMu          sync.Mutex
 	spawnLocks            map[protocol.SessionID]*spawnLock
 
-	terminalsOnce            sync.Once
-	ptySizes                 terminalSizes
-	routerOnce               sync.Once
-	commandsOnce             sync.Once
-	commands                 *command.Layer
-	routes                   *Router
-	terminalState            *terminalRegistry
-	noAgentSockets           bool
-	tenderResumes            tenderResumeLedger
-	compactions              compactionLedger
-	attention                attentionCheckpoints
-	brout                    *gateway.Gateway
-	broutLoad                broutLoad
-	broutEndpoint            broutEndpoint
-	homeReports              homeReportQueue
-	returned                 returnedInputs
-	clientCommands           map[string]registeredClientCommand
-	socketCommands           map[string]func(ctx context.Context, msg any) protocol.Response
-	catalogCommands          map[string]command.Handler
-	profileSnapshots         []harness.ProfileSnapshot
-	appServer                *appserver.Client
-	couriers                 *courier.Couriers
-	builtins                 []harness.Harness
-	pluginHarnesses          builtin.PluginHarnesses
-	attachmentMu             sync.Mutex
-	inboxMu                  sync.Mutex
-	mailboxWakes             map[who.Address]*mailboxWake
-	doorbells                map[protocol.SessionID]*doorbell
-	inboxUnsubscribe         func()
-	monitorPolicyUnsubscribe func()
-	askTerminalsUnsubscribe  func()
-	dataSetsUnsubscribe      func()
-	askTerminalsUnsettled    atomic.Bool
-	crewStartMu              sync.Mutex
-	crewExitedMu             sync.Mutex
-	crewExitedSessions       map[string]string
-	supportInputTraceOnce    sync.Once
-	supportInputTrace        *supportInputTraceRing
+	terminalsOnce               sync.Once
+	ptySizes                    terminalSizes
+	routerOnce                  sync.Once
+	commandsOnce                sync.Once
+	commands                    *command.Layer
+	routes                      *Router
+	terminalState               *terminalRegistry
+	noAgentSockets              bool
+	tenderResumes               tenderResumeLedger
+	compactions                 compactionLedger
+	attention                   attentionCheckpoints
+	brout                       *gateway.Gateway
+	broutLoad                   broutLoad
+	broutEndpoint               broutEndpoint
+	homeReports                 homeReportQueue
+	returned                    returnedInputs
+	clientCommands              map[string]registeredClientCommand
+	socketCommands              map[string]func(ctx context.Context, msg any) protocol.Response
+	catalogCommands             map[string]command.Handler
+	profileSnapshots            []harness.ProfileSnapshot
+	appServer                   *appserver.Client
+	couriers                    *courier.Couriers
+	builtins                    []harness.Harness
+	pluginHarnesses             builtin.PluginHarnesses
+	attachmentMu                sync.Mutex
+	inboxMu                     sync.Mutex
+	mailboxWakes                map[who.Address]*mailboxWake
+	doorbells                   map[protocol.SessionID]*doorbell
+	inboxUnsubscribe            func()
+	monitorPolicyUnsubscribe    func()
+	askTerminalsUnsubscribe     func()
+	dataSetsUnsubscribe         func()
+	askTerminalsUnsettled       atomic.Bool
+	moveCheckTerminalsMu        sync.Mutex
+	moveCheckTerminalsPending   map[protocol.TerminalID]string
+	moveCheckTerminalsUnsettled atomic.Bool
+	crewStartMu                 sync.Mutex
+	crewExitedMu                sync.Mutex
+	crewExitedSessions          map[string]string
+	supportInputTraceOnce       sync.Once
+	supportInputTrace           *supportInputTraceRing
 
 	emptyDesktops emptyDesktopRemoval
 
@@ -817,6 +820,7 @@ func (d *Daemon) Start() error {
 		}
 		d.performStartupPTYRecovery(previousRunSessions, recoveryStartedAt)
 		d.settleAskTerminals()
+		d.settleStartupMoveCheckTerminals()
 		d.recoverHarnesses(context.Background(), harness.RecoverMonitors)
 		d.reconcileOutpostCommandTerminals()
 		if d.stopping() {

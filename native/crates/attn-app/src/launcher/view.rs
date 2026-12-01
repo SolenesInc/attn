@@ -54,9 +54,15 @@ fn frame(state: &State, launcher: &Launcher, t: &Tokens) -> El {
     let which = launcher.which;
     let w = which.key();
     let terminal = launcher.agent(state) == TERMINAL;
-    let body = match &launcher.place {
-        Some(place) => where_list(state, launcher, place, t),
-        None => locations(state, launcher, terminal, t),
+    let listed = launcher
+        .place
+        .is_none()
+        .then(|| (launcher.rows(state), launcher.address(state)));
+    let listed_ref = listed.as_ref().map(|(rows, addr)| (rows.as_slice(), addr));
+    let body = match (&launcher.place, listed_ref) {
+        (Some(place), _) => where_list(state, launcher, place, t),
+        (None, Some((rows, address))) => locations(state, launcher, terminal, rows, address, t),
+        (None, None) => unreachable!(),
     };
     let mut notices = Vec::new();
     if let Some(problem) = &launcher.problem {
@@ -82,10 +88,10 @@ fn frame(state: &State, launcher: &Launcher, t: &Tokens) -> El {
         .children(
             (launcher.choosing.is_none() && super::tips_shown()).then(|| tips(state, launcher, t)),
         )
-        .child(header(state, launcher, terminal, t))
+        .child(header(state, launcher, terminal, listed_ref, t))
         .child(body)
         .children((!notices.is_empty()).then(|| finder::notices(notices)))
-        .child(hints(state, launcher, terminal, t))
+        .child(hints(state, launcher, terminal, listed_ref, t))
 }
 
 /// The harness toggle, and YOLO on the same row.
@@ -257,7 +263,13 @@ fn tips(state: &State, launcher: &Launcher, t: &Tokens) -> El {
     finder::notices(vec![Block::custom(format!("{w}.tips.slot"), card)])
 }
 
-fn header(state: &State, launcher: &Launcher, terminal: bool, t: &Tokens) -> El {
+fn header(
+    state: &State,
+    launcher: &Launcher,
+    terminal: bool,
+    listed: Option<(&[Row], &Address)>,
+    t: &Tokens,
+) -> El {
     let which = launcher.which;
     let w = which.key();
     let outposts = outposts(state);
@@ -280,11 +292,7 @@ fn header(state: &State, launcher: &Launcher, terminal: bool, t: &Tokens) -> El 
         None if outposts.is_empty() => (&launcher.query, "Project or path"),
         None => (&launcher.query, "Project, path, or machine:path"),
     };
-    let ghost = launcher
-        .place
-        .is_none()
-        .then(|| ghost(state, launcher))
-        .flatten();
+    let ghost = listed.and_then(|(rows, address)| ghost(state, launcher, rows, address));
     let chip = launcher.place.as_ref().map(|place| {
         finder::chip(
             t,
@@ -304,7 +312,7 @@ fn header(state: &State, launcher: &Launcher, terminal: bool, t: &Tokens) -> El 
             .width(None)
             .label("Path")
             .placeholder(placeholder)
-            .active_descendant(launcher.active_row_key(state))
+            .active_descendant(launcher.active_row_key(listed.map(|(rows, _)| rows)))
             .on_edit(move |state: &mut State| super::field_mut(state, which))
             .on_change(move |state: &mut State, tx: &mut Tx| super::edited(state, which, tx))
             .on_key(move |state: &mut State, ev: &rune::KeyEvent, tx: &mut Tx| {
@@ -320,12 +328,7 @@ fn header(state: &State, launcher: &Launcher, terminal: bool, t: &Tokens) -> El 
         input.build(attn_ui::kit(t)),
         ghost.map(|g| finder::ghost(format!("{w}.ghost"), &launcher.query.text, g, t.text_muted)),
     );
-    let address = launcher.address(state);
-    let status = launcher
-        .place
-        .is_none()
-        .then(|| status_line(state, launcher, &address))
-        .flatten();
+    let status = listed.and_then(|(_, address)| status_line(state, launcher, address));
     finder::query(
         t,
         finder::title(t, format!("{w}.title"), &title).label(title.clone()),
@@ -417,13 +420,18 @@ pub(crate) fn age_column(age: String, t: &Tokens) -> El {
         .child(words(age, Type::Mono, t.text_tertiary).single_line())
 }
 
-fn locations(state: &State, launcher: &Launcher, terminal: bool, t: &Tokens) -> El {
+fn locations(
+    state: &State,
+    launcher: &Launcher,
+    terminal: bool,
+    rows: &[Row],
+    address: &Address,
+    t: &Tokens,
+) -> El {
     let w = launcher.which.key();
     let outposts = outposts(state);
-    let rows = launcher.rows(state);
-    let selected = launcher.selected(&rows);
-    let address = launcher.address(state);
-    let browsed = match &address {
+    let selected = launcher.selected(rows);
+    let browsed = match address {
         Address::Browse { path, machine, .. } => {
             let host = machine.host.as_deref();
             Some((launcher.listing(state, host, &split_browse(path).0), host))
@@ -787,7 +795,13 @@ fn where_row(
     }
 }
 
-fn hints(state: &State, launcher: &Launcher, terminal: bool, t: &Tokens) -> El {
+fn hints(
+    state: &State,
+    launcher: &Launcher,
+    terminal: bool,
+    listed: Option<(&[Row], &Address)>,
+    t: &Tokens,
+) -> El {
     let mut hints: Vec<Hint> = Vec::new();
     if launcher.stalled(state).is_some() {
         hints.push(Hint::keys("", "Esc", " keep waiting in the background").at_end());
@@ -824,13 +838,12 @@ fn hints(state: &State, launcher: &Launcher, terminal: bool, t: &Tokens) -> El {
                 " start"
             },
         ));
-        if place.is_none() {
-            let rows = launcher.rows(state);
-            let selected = launcher.selected(&rows).and_then(|i| rows.get(i));
+        if let Some((rows, address)) = listed {
+            let selected = launcher.selected(rows).and_then(|i| rows.get(i));
             let typed_repo = selected.is_none()
-                && match launcher.address(state) {
+                && match address {
                     Address::Browse { path, machine, .. } => {
-                        launcher.known_repo(state, machine.host.as_deref(), &path) == Some(true)
+                        launcher.known_repo(state, machine.host.as_deref(), path) == Some(true)
                     }
                     _ => false,
                 };
@@ -930,10 +943,9 @@ fn listed_age(at_ms: i64, now_ms: i64) -> String {
 
 /// What Tab would complete the text to, past what is typed: while browsing, the highlighted
 /// folder or the first one; while searching, the highlighted machine.
-fn ghost(state: &State, launcher: &Launcher) -> Option<String> {
-    let rows = launcher.rows(state);
-    let selected = launcher.selected(&rows).and_then(|i| rows.get(i));
-    let row = match launcher.address(state) {
+fn ghost(state: &State, launcher: &Launcher, rows: &[Row], address: &Address) -> Option<String> {
+    let selected = launcher.selected(rows).and_then(|i| rows.get(i));
+    let row = match address {
         Address::Browse { .. } => match selected {
             Some(row) => Some(row).filter(|r| r.kind == Kind::Folder),
             None => rows.iter().find(|r| r.kind == Kind::Folder),

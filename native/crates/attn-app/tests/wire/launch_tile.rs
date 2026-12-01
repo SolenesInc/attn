@@ -1,11 +1,11 @@
 use std::time::Duration;
 
 use attn_protocol::{
-    DesktopPane, GetRepoInfoResultMessage, InitialStateMessage, LaunchStep, LaunchWorktree,
-    ProfileArrangementChangedMessage, RepoInfo, Session, SessionLaunch, SessionStateChangedMessage,
-    SpawnResultMessage, Worktree,
+    Desktop, DesktopPane, GetRepoInfoResultMessage, InitialStateMessage, LaunchStep,
+    LaunchWorktree, Profile, ProfileArrangementChangedMessage, RepoInfo, Session, SessionLaunch,
+    SessionStateChangedMessage, SpawnResultMessage, Worktree,
 };
-use attn_testkit::{Answer, Daemon, Target, World, message};
+use attn_testkit::{Answer, Daemon, Target, World, message, tree};
 
 use super::terminal::{desktop, pane, profile, showing};
 
@@ -547,4 +547,78 @@ fn a_refused_change_leaves_the_failed_launch_to_try_again() {
 
     assert!(world.daemon.sent_of("unregister").is_empty());
     assert!(drawn(&world, "launch.s1.failed"));
+}
+
+#[test]
+fn shift_c_and_shift_t_work_on_a_failed_launch_tile() {
+    let mut world = changing();
+    world.gesture(|app| app.press("shift+c"));
+    assert!(
+        world.screen().find(Target::key("new-session")).is_some(),
+        "shifted c opens Change launcher on a failed launch tile"
+    );
+    world.gesture(|app| app.press("escape"));
+    world.gesture(|app| app.press("escape"));
+    world.gesture(|app| app.press("escape"));
+    assert!(world.screen().find(Target::key("new-session")).is_none());
+
+    world.gesture(|app| app.press("shift+t"));
+    let spawned = world.daemon.sent_of("spawn_session");
+    assert_eq!(
+        spawned.len(),
+        1,
+        "shifted t opens a terminal beside the failed launch"
+    );
+    assert_eq!(spawned[0]["agent"], "shell");
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn a_launching_tile_on_another_desktop_does_not_tick_while_hidden() {
+    let mut initial = state(running());
+    initial.sessions.as_mut().unwrap().push(Session {
+        id: "s2".into(),
+        label: "idle".into(),
+        agent: "claude".into(),
+        state: "idle".into(),
+        directory: SHOP.into(),
+        profile_id: "work".into(),
+        ..Session::default()
+    });
+    initial.desktops.as_mut().unwrap().push(Desktop {
+        id: "d2".into(),
+        name: "Two".into(),
+        profile_id: "work".into(),
+        shortcut_slot: Some(2),
+        order_key: "2".into(),
+        active_pane_id: "t2".into(),
+        tree_json: tree::pane("t2").to_string(),
+        panes: vec![DesktopPane {
+            desktop_id: "d2".into(),
+            pane_id: "t2".into(),
+            runtime_id: "r2".into(),
+            session_id: "s2".into(),
+            kind: "agent".into(),
+            title: "idle".into(),
+        }],
+        ..Desktop::default()
+    });
+    let mut world = World::start(Daemon::scripted().state(initial));
+    world.open_desktop();
+    world.advance(Duration::from_millis(1100));
+    assert!(drawn(&world, "launch.s1.steps"));
+
+    world.daemon.emit(attn_protocol::ProfilesChangedMessage {
+        profiles: vec![Profile {
+            current_desktop_id: "d2".into(),
+            ..profile()
+        }],
+        ..attn_protocol::ProfilesChangedMessage::new()
+    });
+    world.settle();
+    world.advance(Duration::from_secs(1));
+    assert!(
+        world.runtime_rests_for(Duration::from_secs(5)),
+        "launching tile on non-drawn desktop d1 must not keep ticking while d2 is shown"
+    );
 }

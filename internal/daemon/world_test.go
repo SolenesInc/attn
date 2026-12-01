@@ -25,17 +25,18 @@ import (
 
 type world struct {
 	*testworld.World
-	bubbled     bool
-	unix        net.Listener
-	ws          net.Listener
-	diag        net.Listener
-	daemon      *daemon.WireDaemon
-	terms       *testworld.Terminals
-	gardenClock func() time.Time
-	clock       *stepclock.Clock
-	pauses      *testworld.Pauses
-	diagHost    string
-	diagPort    string
+	bubbled      bool
+	unix         net.Listener
+	ws           net.Listener
+	diag         net.Listener
+	daemon       *daemon.WireDaemon
+	terms        *testworld.Terminals
+	gardenClock  func() time.Time
+	clock        *stepclock.Clock
+	pauses       *testworld.Pauses
+	bridgeDialer func(context.Context, string, string) (net.Conn, error)
+	diagHost     string
+	diagPort     string
 }
 
 func newWorld(t testing.TB, agents ...fakeagent.Harness) *world {
@@ -137,12 +138,19 @@ func (w *world) start() {
 	if os.Getenv("ATTN_TEST_WIRE_ON_PTY_HOST") != "" && !w.bubbled && w.terms == nil {
 		w.T.Cleanup(func() { ptyhost.ReapDataDir(filepath.Dir(w.Socket)) })
 	}
-	started, err := daemon.StartWireDaemonWithTerminals(w.Socket, w.unix, w.ws, w.diag, terminals, !w.bubbled, w.clock, w.gardenClock)
+	started, err := daemon.StartWireDaemonWithTerminals(w.Socket, w.unix, w.ws, w.diag, terminals, !w.bubbled, w.clock, w.gardenClock, w.bridgeDialer)
 	if err != nil {
 		w.T.Fatalf("start daemon: %v", err)
 	}
 	w.daemon = started
 	w.T.Cleanup(w.stop)
+}
+
+func (w *world) useBridgeDialer(dial func(context.Context, string, string) (net.Conn, error)) {
+	w.bridgeDialer = dial
+	if w.daemon != nil {
+		w.daemon.UseBridgeDialer(dial)
+	}
 }
 
 // PauseAt holds the world's daemon the first time each run reaches the pause point name. A bubbled world can arm

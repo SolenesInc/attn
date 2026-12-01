@@ -96,14 +96,24 @@ fn running(launch: &SessionLaunch) -> bool {
 /// Shows the steps of the tiles quiet for long enough, and moves the running steps' times on
 /// once a second while any shows. Whether the tiles changed.
 pub(crate) fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
+    if state.window.desk.launch_tiles.tiles.is_empty() {
+        return false;
+    }
     let wall = state.wall_ms();
+    let drawn: Vec<&str> = crate::desktop::shown_panes(&state.facts, &state.window)
+        .into_iter()
+        .map(|p| p.session_id.as_str())
+        .collect();
     let facts = &state.facts;
     let tiles = &mut state.window.desk.launch_tiles;
     tiles
         .tiles
         .retain(|session, _| launch_of(facts, session).is_some());
     let mut changed = false;
-    for tile in tiles.tiles.values_mut().filter(|t| !t.listed) {
+    for (session, tile) in tiles.tiles.iter_mut() {
+        if tile.listed || !drawn.contains(&session.as_str()) {
+            continue;
+        }
         if now >= tile.drawn_at + QUIET_S {
             tile.listed = true;
             changed = true;
@@ -111,16 +121,17 @@ pub(crate) fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
             tx.wake_at(tile.drawn_at + QUIET_S);
         }
     }
-    let counting = tiles
-        .tiles
-        .iter()
-        .any(|(session, tile)| tile.listed && launch_of(facts, session).is_some_and(running));
+    let counting = tiles.tiles.iter().any(|(session, tile)| {
+        tile.listed
+            && drawn.contains(&session.as_str())
+            && launch_of(facts, session).is_some_and(running)
+    });
     if counting {
         if changed || wall >= tiles.now_ms + TICK_MS {
             tiles.now_ms = wall;
             changed = true;
         }
-        tx.wake_at(now + (tiles.now_ms + TICK_MS - wall) as f64 / 1000.0);
+        tx.wake_at(now + (tiles.now_ms + TICK_MS - wall).max(1) as f64 / 1000.0);
     }
     if changed {
         tiles.revision += 1;
@@ -398,19 +409,19 @@ pub(crate) fn close(state: &mut State, session: &str, tx: &mut Tx) {
 /// Enter retries, C changes, T opens a terminal beside and Escape closes the failed launch whose
 /// tile holds the keyboard.
 pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    if tx.focused().is_some() || ev.mods.cmd || ev.mods.ctrl || ev.mods.alt || ev.mods.shift {
+    if tx.focused().is_some() || ev.mods.cmd || ev.mods.ctrl || ev.mods.alt || ev.mods.logo {
         return false;
     }
     let Some(session) = held_failure(state) else {
         return false;
     };
     match ev.key {
-        Key::Enter => retry(state, &session, tx),
+        Key::Enter if !ev.mods.shift => retry(state, &session, tx),
         Key::Text(ref t) if t.eq_ignore_ascii_case("c") => {
             crate::launcher::change(state, &session, tx)
         }
         Key::Text(ref t) if t.eq_ignore_ascii_case("t") => open_terminal(state, &session, tx),
-        Key::Escape => close(state, &session, tx),
+        Key::Escape if !ev.mods.shift => close(state, &session, tx),
         _ => return false,
     }
     true

@@ -385,3 +385,25 @@ fn the_runs_peek_closes_with_its_last_run_and_the_chip_comes_back_closed() {
     assert!(has(&world, "queue-bar.runs"));
     assert!(!has(&world, PEEK));
 }
+
+#[test]
+fn an_offline_automation_run_owed_a_turn_stays_active_in_the_queue_sidebar() {
+    let mut offline_owed = run_of("off-owed", 1, "Nightly", true);
+    offline_owed.host = Some("outpost-offline".into());
+    let mut state = queue(one_desktop(vec![offline_owed]));
+    state.outposts = Some(vec![attn_protocol::OutpostInfo {
+        id: "outpost-offline".into(),
+        name: "box".into(),
+        destination: "box".into(),
+        state: "lost".into(),
+        reach: "unreachable".into(),
+        ..attn_protocol::OutpostInfo::default()
+    }]);
+    let world = World::start(Daemon::scripted().state(state));
+    assert!(
+        has(&world, "queue-run.off-owed"),
+        "offline owed run must stay in active runs, not buried under finished:\n{}",
+        world.screen()
+    );
+    assert!(world.runtime_is_at_rest());
+}

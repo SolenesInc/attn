@@ -653,6 +653,7 @@ impl Terminals {
                 }
                 term.watermark = None;
                 term.via = via;
+                self.focused.take_if(|f| f == &id);
             }
             term.reached |= streams;
             match (streams, term.phase) {

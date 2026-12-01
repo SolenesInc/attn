@@ -923,6 +923,7 @@ pub(super) fn split_at(
 pub(super) fn focus_leaf(state: &mut State, desktop: &str, leaf: &str, tx: &mut Tx) {
     activate(state, desktop, leaf, tx);
     state.window.desk.row_mut(desktop).view = View::Focused(leaf.to_owned());
+    super::arrange::follow(state);
     crate::sidebar::give_way_to_an_agent_alone(state, tx);
     tx.instant();
 }
@@ -947,6 +948,7 @@ fn toggle_view(state: &mut State, focus: bool, tx: &mut Tx) {
         (_, false) => View::Zoomed,
     };
     if was_alone != matches!(row.view, View::Focused(_)) {
+        super::arrange::follow(state);
         crate::sidebar::give_way_to_an_agent_alone(state, tx);
         tx.instant();
     }

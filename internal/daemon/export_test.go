@@ -31,9 +31,14 @@ type WireDaemon struct {
 
 func (w *WireDaemon) Harnesses() []harness.Harness { return w.d.harnesses() }
 
-func StartWireDaemonWithTerminals(socketPath string, unix, ws, diag net.Listener, terminals ptybackend.Backend, nativeWatch bool, clock *stepclock.Clock, gardenClock func() time.Time) (*WireDaemon, error) {
+func StartWireDaemonWithTerminals(socketPath string, unix, ws, diag net.Listener, terminals ptybackend.Backend, nativeWatch bool, clock *stepclock.Clock, gardenClock func() time.Time, bridgeDialer func(context.Context, string, string) (net.Conn, error)) (*WireDaemon, error) {
 	d := New(socketPath)
 	d.outpost.listen = func(string, string) (net.Listener, error) { return memnet.Listen(), nil }
+	if bridgeDialer != nil {
+		d.outposts.remote = func(row store.Machine) outpostRemote {
+			return &wireOutpostSSH{Client: outpostssh.For(row.Destination, "", "default"), dial: bridgeDialer, build: d.bridgeIdentity().Build}
+		}
+	}
 	d.notebookSyncWatch = nativeWatch
 	d.clock = clock
 	if gardenClock != nil {

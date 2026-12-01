@@ -57,6 +57,8 @@ pub(crate) struct Machines {
     /// Why the daemon refused the last machine command. It outlasts the page.
     command_error: Option<String>,
     moving: Option<Move>,
+    /// Monotonic token for `check_move` requests, so stale replies never clobber a newer check or an active move.
+    check_seq: u64,
     /// This machine's latest move, as its daemon last told it.
     last_move: Option<HomeMove>,
     /// How the last move from this window ended, until its band is dismissed.
@@ -82,10 +84,10 @@ struct Move {
 }
 
 enum MoveStep {
-    Checking,
+    Checking(u64),
     Checked(HomeMove),
     /// The checks run again, and the last ones show meanwhile.
-    Rechecking(HomeMove),
+    Rechecking(HomeMove, u64),
     /// How many of the move's steps have begun.
     Moving(usize),
     Failed(String),
@@ -163,15 +165,17 @@ fn home_paths(state: &State) -> &[HomePath] {
 /// Reads this machine's move and the home's paths again whenever the connection changes, reads the
 /// paths again when a profile switch drops them, and clears the typed destination once a list
 /// holds the machine just added, unless the person typed another since.
-pub(super) fn follow(state: &mut State, changed: Slices, tx: &mut Tx) {
+pub(super) fn follow(state: &mut State, changed: Slices, home_closed: bool, tx: &mut Tx) {
     let paths_dropped = changed.intersects(Slices::HOME_PATHS) && state.facts.home_paths.is_none();
     if changed.intersects(Slices::CONNECTION) {
         follow_connection(state);
         read_home_paths(state);
-        if matches!(
-            state.facts.connection,
-            Connection::Connected | Connection::HomeUnreachable(_)
-        ) {
+        if !home_closed
+            && matches!(
+                state.facts.connection,
+                Connection::Connected | Connection::HomeUnreachable(_)
+            )
+        {
             read_last_move(state, tx);
         }
     } else if paths_dropped {
@@ -391,7 +395,7 @@ fn moving_to<'a>(state: &'a mut State, id: &str) -> Option<&'a mut Move> {
 fn checked_move(state: &State) -> Option<(&str, &[attn_protocol::HomeMoveCheck])> {
     let moving = state.window.settings.machines.moving.as_ref()?;
     match &moving.step {
-        MoveStep::Checked(checked) | MoveStep::Rechecking(checked) => {
+        MoveStep::Checked(checked) | MoveStep::Rechecking(checked, _) => {
             Some((moving.id.as_str(), checked.checks.as_slice()))
         }
         _ => None,
@@ -411,10 +415,12 @@ fn machine_title(state: &State, id: &str) -> String {
 fn check_move(state: &mut State, id: &str, name: &str, tx: &mut Tx) {
     fix::forget_refusals(state);
     let machines = panel(state);
+    machines.check_seq += 1;
+    let seq = machines.check_seq;
     machines.told = None;
     machines.band_error = None;
     let shown = machines.moving.take().and_then(|moving| match moving.step {
-        MoveStep::Checked(checked) | MoveStep::Rechecking(checked) if moving.id == id => {
+        MoveStep::Checked(checked) | MoveStep::Rechecking(checked, _) if moving.id == id => {
             Some(checked)
         }
         _ => None,
@@ -422,7 +428,10 @@ fn check_move(state: &mut State, id: &str, name: &str, tx: &mut Tx) {
     machines.moving = Some(Move {
         id: id.to_owned(),
         name: name.to_owned(),
-        step: shown.map_or(MoveStep::Checking, MoveStep::Rechecking),
+        step: match shown {
+            Some(checked) => MoveStep::Rechecking(checked, seq),
+            None => MoveStep::Checking(seq),
+        },
         move_id: None,
         waited: false,
         copied: None,
@@ -438,16 +447,23 @@ fn check_move(state: &mut State, id: &str, name: &str, tx: &mut Tx) {
             ..HomeMoveMessage::new()
         },
         move |state, answer, _| {
-            if let Some(moving) = moving_to(state, &id) {
-                moving.step = match move_answer(&answer) {
-                    Ok(checked) if checked.step == "committing" => MoveStep::Failed(format!(
-                        "the move to {} didn’t finish; retry it or roll it back from its band",
-                        checked.to.unwrap_or_default()
-                    )),
-                    Ok(checked) => MoveStep::Checked(checked),
-                    Err(why) => MoveStep::Failed(why),
-                };
+            let Some(moving) = moving_to(state, &id) else {
+                return;
+            };
+            if !matches!(
+                moving.step,
+                MoveStep::Checking(current) | MoveStep::Rechecking(_, current) if current == seq
+            ) {
+                return;
             }
+            moving.step = match move_answer(&answer) {
+                Ok(checked) if checked.step == "committing" => MoveStep::Failed(format!(
+                    "the move to {} didn’t finish; retry it or roll it back from its band",
+                    checked.to.unwrap_or_default()
+                )),
+                Ok(checked) => MoveStep::Checked(checked),
+                Err(why) => MoveStep::Failed(why),
+            };
         },
         tx,
     );
@@ -1127,12 +1143,12 @@ fn move_blocks(state: &State, row: &Row, scale: f32, t: &Tokens) -> Option<(Vec<
             panel(state).moving = None;
         })
     };
-    let again = || {
+    let again = |disabled: bool| {
         let (id, name) = (row.id.clone(), name.clone());
         action(
             part("again"),
             "Check again",
-            !online,
+            !online || disabled,
             t,
             move |state, tx| {
                 check_move(state, &id, &name, tx);
@@ -1140,7 +1156,7 @@ fn move_blocks(state: &State, row: &Row, scale: f32, t: &Tokens) -> Option<(Vec<
         )
     };
     Some(match &moving.step {
-        MoveStep::Checking => (
+        MoveStep::Checking(_) => (
             vec![Status::new(part("checking"), format!("Checking {name}…"), true).build(t)],
             vec![cancel()],
         ),
@@ -1154,10 +1170,10 @@ fn move_blocks(state: &State, row: &Row, scale: f32, t: &Tokens) -> Option<(Vec<
         ),
         MoveStep::Failed(why) | MoveStep::Stopped(why) => (
             vec![Notice::error(part("failed"), format!("Move failed: {why}")).build(t)],
-            vec![again(), cancel()],
+            vec![again(false), cancel()],
         ),
-        MoveStep::Checked(checked) | MoveStep::Rechecking(checked) => {
-            let rechecking = matches!(moving.step, MoveStep::Rechecking(_));
+        MoveStep::Checked(checked) | MoveStep::Rechecking(checked, _) => {
+            let rechecking = matches!(moving.step, MoveStep::Rechecking(_, _));
             let mut under = vec![checks(state, &row.id, &key, checked, rechecking, scale, t)];
             under.extend(moving_agents(state, &key, checked, &name, t));
             if !checked.paths.is_empty() {
@@ -1181,7 +1197,7 @@ fn move_blocks(state: &State, row: &Row, scale: f32, t: &Tokens) -> Option<(Vec<
                 .on_press_tx(move |state: &mut State, tx: &mut Tx| start_move(state, &id, 0, tx))
                 .build(t)
                 .key(part("go"));
-            (under, vec![go.into(), again(), cancel()])
+            (under, vec![go.into(), again(rechecking), cancel()])
         }
     })
 }
@@ -1799,8 +1815,8 @@ fn status_line(state: &State, row: &Row) -> Option<String> {
     let moving = state.window.settings.machines.moving.as_ref();
     if let Some(moving) = moving.filter(|m| m.id == row.id) {
         return Some(match &moving.step {
-            MoveStep::Checking => "checking".to_owned(),
-            MoveStep::Checked(_) | MoveStep::Rechecking(_) => "checked".to_owned(),
+            MoveStep::Checking(_) => "checking".to_owned(),
+            MoveStep::Checked(_) | MoveStep::Rechecking(_, _) => "checked".to_owned(),
             MoveStep::Moving(_) if wrapping_up(moving) => "wrapping up agents".to_owned(),
             MoveStep::Moving(steps) => {
                 step_label((*steps).clamp(1, STEPS), &moving.name).to_lowercase()

@@ -284,10 +284,11 @@ impl Shared {
         self.pulse.beat();
     }
 
-    fn close(&self) {
+    fn close(&self) -> bool {
         let mut state = self.state.lock().unwrap();
-        state.outbox = None;
+        let was_open = state.outbox.take().is_some();
         state.presence.disconnected();
+        was_open
     }
 }
 
@@ -561,12 +562,13 @@ impl Task {
                     .await;
             }
             let mut away = false;
+            let mut closed = false;
             if start_failed.is_none() {
                 let ended = tokio::select! {
                     ended = self.session() => ended,
                     _ = stopped.wait_for(|stop| *stop) => Ended::Stopped,
                 };
-                self.shared.close();
+                closed = self.shared.close();
                 if self.config.reach == Reach::Machine {
                     self.store.set_machine_connected(false);
                 }
@@ -574,13 +576,26 @@ impl Task {
                     .performance
                     .record(false, self.config.clock.now());
                 match ended {
-                    Ended::Stopped => return,
+                    Ended::Stopped => {
+                        if closed && self.config.reach == Reach::Home {
+                            self.store.home_closed(None);
+                        }
+                        return;
+                    }
                     Ended::Refused(_) if self.config.reach == Reach::Machine => {
                         self.park(Parked::Stopped);
                         let _ = stopped.wait_for(|stop| *stop).await;
                         return;
                     }
-                    Ended::Refused(refusal) => return self.refuse(refusal, &mut stopped).await,
+                    Ended::Refused(refusal) => {
+                        if closed && self.config.reach == Reach::Home {
+                            self.store.home_closed(Some(Connection::Refused(refusal)));
+                            self.park(Parked::Stopped);
+                            let _ = stopped.wait_for(|stop| *stop).await;
+                            return;
+                        }
+                        return self.refuse(refusal, &mut stopped).await;
+                    }
                     Ended::Away => {
                         away = true;
                         retry = FIRST_RETRY;
@@ -592,9 +607,13 @@ impl Task {
                     }
                 }
             }
-            if !away && self.config.reach == Reach::Home {
-                self.store
-                    .set_connection(Connection::Reconnecting { start_failed });
+            if self.config.reach == Reach::Home {
+                let next = (!away).then_some(Connection::Reconnecting { start_failed });
+                if closed {
+                    self.store.home_closed(next);
+                } else if let Some(connection) = next {
+                    self.store.set_connection(connection);
+                }
             }
             let at = self.config.clock.now() + retry;
             self.park(Parked::Until(at));
@@ -1207,14 +1226,17 @@ impl Task {
             }
             "home_unreachable" => {
                 let told: HomeUnreachableMessage = parse(&header.event, text)?;
+                let fresh = !*away;
                 *away = true;
-                self.store
-                    .set_connection(Connection::HomeUnreachable(HomeUnreachable {
+                self.store.set_home_unreachable(
+                    HomeUnreachable {
                         home: told.home,
                         dial: told.state,
                         reason: told.reason,
                         refusal: told.refusal,
-                    }));
+                    },
+                    fresh,
+                );
                 None
             }
             "command_error" => {

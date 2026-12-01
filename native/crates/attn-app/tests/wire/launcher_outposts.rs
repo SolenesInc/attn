@@ -2020,3 +2020,42 @@ fn with_outposts_the_tips_teach_the_machine_prefix_with_a_machine_attached() {
     );
     assert_eq!(field(&world), "");
 }
+
+#[test]
+fn launcher_tick_gates_on_interval_stalled_outpost_and_visible_inline() {
+    let mut asking = world(Setup::default());
+    let _held_browse = hold(&asking, "browse_directory");
+    press_action(&mut asking, &Action::SessionNew);
+    type_path(&mut asking, "ai-sandbox:~/notes/");
+    let commits_before = asking.runtime().stats.commits;
+    asking.advance(Duration::from_millis(20));
+    assert_eq!(
+        status(&asking).as_deref(),
+        Some("asking ai-sandbox for ~/notes/ · 0 ms"),
+        "asking tick must not update before ASKING_TICK elapses"
+    );
+    assert_eq!(
+        asking.runtime().stats.commits,
+        commits_before,
+        "unrelated frame before ASKING_TICK must not repaint"
+    );
+    asking.advance(Duration::from_millis(100));
+    assert_eq!(
+        status(&asking).as_deref(),
+        Some("asking ai-sandbox for ~/notes/ · 120 ms")
+    );
+    press(&mut asking, Key::Escape);
+
+    let mut healthy = world(Setup::default());
+    let _held_inspect = hold(&healthy, "inspect_path");
+    press_action(&mut healthy, &Action::SessionNew);
+    type_path(&mut healthy, "ai-sandbox:~/projects/");
+    press(&mut healthy, Key::Enter);
+    let commits_before = healthy.runtime().stats.commits;
+    healthy.advance(Duration::from_secs(5));
+    assert_eq!(
+        healthy.runtime().stats.commits,
+        commits_before,
+        "healthy non-stalled remote start must not repaint on STARTING_TICK"
+    );
+}

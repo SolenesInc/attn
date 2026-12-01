@@ -402,6 +402,9 @@ fn hold_ratio(state: &mut State, desktop: &str, split: &str, ratio: f32, base: f
 
 /// Resizes the active tile one step, as dragging its divider that far would.
 pub(crate) fn resize(state: &mut State, step: Resize, tx: &mut Tx) {
+    if super::shown_alone(state).is_some() {
+        return;
+    }
     match step {
         Resize::Taller => step_height(state, true, tx),
         Resize::Shorter => step_height(state, false, tx),
@@ -521,13 +524,17 @@ fn step_width(state: &mut State, wider: bool, tx: &mut Tx) {
 /// Shares the active tile's stack evenly again, forgetting every height dragged in it, and
 /// unfolds it.
 pub(crate) fn equalize_stack(state: &mut State, tx: &mut Tx) {
+    if super::shown_alone(state).is_some() {
+        return;
+    }
     let Some((desktop, leaf)) = state.window.acting(&state.facts) else {
         return;
     };
     let (splits, accordion) = desktop
         .tree()
+        .and_then(|tree| tree.main())
         .and_then(|tree| {
-            let row = layout::read_row(tree);
+            let row = layout::read_row(&tree);
             let column = &row[layout::column_index(&row, &leaf)?];
             Some((stack_splits(&column.node), column.accordion))
         })

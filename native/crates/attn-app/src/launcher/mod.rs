@@ -850,8 +850,13 @@ impl Launcher {
 
     /// The key of the highlighted row, the one Enter picks, which the field names as its
     /// active row for assistive technology.
-    pub(crate) fn active_row_key(&self, state: &State) -> Option<String> {
-        self.highlighted_at(state).map(|i| self.row_key(i))
+    pub(crate) fn active_row_key(&self, rows: Option<&[Row]>) -> Option<String> {
+        let at = match (&self.place, rows) {
+            (Some(place), _) => place.highlighted_at(),
+            (None, Some(rows)) => self.selected(rows),
+            (None, None) => None,
+        };
+        at.map(|i| self.row_key(i))
     }
 
     /// Where the highlighted row of the list that shows sits now.
@@ -880,9 +885,13 @@ impl Launcher {
     /// The row a fresh look at the locations highlights: while searching, the top one once
     /// this opening's recents arrived; while browsing, none until the user moves to one.
     fn first_row(&self, state: &State) -> Option<usize> {
+        self.first_row_in(state, &self.rows(state))
+    }
+
+    fn first_row_in(&self, state: &State, rows: &[Row]) -> Option<usize> {
         match self.address(state) {
             Address::Browse { .. } => None,
-            _ if !self.fresh || self.rows(state).is_empty() => None,
+            _ if !self.fresh || rows.is_empty() => None,
             _ => Some(0),
         }
     }
@@ -1299,6 +1308,13 @@ fn request_inspection(
     );
 }
 
+fn shown_launcher(state: &State, which: Which) -> Option<&Launcher> {
+    match which {
+        Which::Dialog => state.window.launching.dialog.as_deref(),
+        Which::Inline => state.window.launching.shown_inline(),
+    }
+}
+
 /// Once a frame, before it draws, for each open launcher: a highlighted row that left gives the
 /// highlight to the first row left; a location list that shows rows with none highlighted
 /// highlights the first, as a fresh look; and a highlighted row the user could see whole stays
@@ -1314,21 +1330,25 @@ pub(crate) fn follow_highlight(state: &mut State, answered: bool, tx: &mut Tx) -
 }
 
 fn follow_highlight_of(state: &mut State, which: Which, answered: bool, tx: &mut Tx) -> bool {
-    let Some(launcher) = state.window.launching.launcher(which) else {
+    let Some(launcher) = shown_launcher(state, which) else {
         return false;
     };
-    let at = launcher.highlighted_at(state);
-    if launcher.place.is_none() {
-        let rows = launcher.rows(state);
-        if launcher.highlight.is_some() && at.is_none() {
-            select(state, which, (!rows.is_empty()).then_some(0), tx);
-            return true;
+    let at = match &launcher.place {
+        Some(place) => place.highlighted_at(),
+        None => {
+            let rows = launcher.rows(state);
+            let at = launcher.selected(&rows);
+            if launcher.highlight.is_some() && at.is_none() {
+                select(state, which, (!rows.is_empty()).then_some(0), tx);
+                return true;
+            }
+            if launcher.highlight.is_none() && launcher.first_row_in(state, &rows).is_some() {
+                select_first(state, which, tx);
+                return true;
+            }
+            at
         }
-        if launcher.highlight.is_none() && launcher.first_row(state).is_some() {
-            select_first(state, which, tx);
-            return true;
-        }
-    }
+    };
     let here = at.map(|at| (at, launcher.drawn.list.get()));
     let changed_under =
         here.is_some() && launcher.kept.is_some() && (launcher.kept != here || answered);
@@ -1465,24 +1485,26 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
 /// whether any counted.
 pub(crate) fn tick(state: &mut State, tx: &mut Tx) -> bool {
     let now_ms = state.wall_ms();
+    let clock = tx.clock();
     let mut counted = false;
     for which in [Which::Dialog, Which::Inline] {
-        let Some(launcher) = state.window.launching.launcher(which) else {
+        let Some(launcher) = shown_launcher(state, which) else {
             continue;
         };
-        let every = if launcher.asking(state) {
-            ASKING_TICK
-        } else if launcher.busy && launcher.starting.as_ref().is_some_and(|s| s.host.is_some()) {
-            STARTING_TICK
+        let every_ms = if launcher.asking(state) {
+            (ASKING_TICK * 1000.0) as i64
+        } else if launcher.stalled(state).is_some() {
+            (STARTING_TICK * 1000.0) as i64
         } else {
             continue;
         };
         let launcher = state.window.launching.launcher_mut(which).expect("open");
-        if now_ms > launcher.now_ms {
+        if now_ms >= launcher.now_ms + every_ms {
             launcher.now_ms = now_ms;
             counted = true;
         }
-        tx.wake_at(tx.clock() + every);
+        let next = (launcher.now_ms + every_ms - now_ms).max(1) as f64 / 1000.0;
+        tx.wake_at(clock + next);
     }
     counted
 }
@@ -2092,7 +2114,12 @@ fn launch(
         host: host.clone(),
         at_ms,
     });
-    if host.is_some() {
+    if state
+        .window
+        .launching
+        .launcher(which)
+        .is_some_and(|l| l.stalled(state).is_some())
+    {
         tx.wake_at(tx.clock() + STARTING_TICK);
     }
     let Some(typed) = typed else {

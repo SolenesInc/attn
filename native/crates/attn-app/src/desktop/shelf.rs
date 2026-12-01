@@ -1096,6 +1096,9 @@ pub(crate) fn send_to_shelf(state: &mut State, tx: &mut Tx) {
 /// Fewer, wider tiles or more, narrower ones: the next narrowest width that changes how many
 /// tiles fit, forgetting dragged widths when only they keep more off screen.
 pub(crate) fn step_width(state: &mut State, fewer: bool, tx: &mut Tx) {
+    if super::shown_alone(state).is_some() {
+        return;
+    }
     let facts = &state.facts;
     let desk = &state.window.desk;
     let Some(desktop) = facts.current_desktop() else {

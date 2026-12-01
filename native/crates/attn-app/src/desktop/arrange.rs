@@ -36,6 +36,7 @@ pub(crate) fn open(state: &State) -> bool {
         && window.tile.is_none()
         && arranged.is_some()
         && arranged == state.facts.current_desktop().map(|d| d.id.as_str())
+        && super::shown_alone(state).is_none()
 }
 
 /// Turns Arrange mode on over the current desktop's tiles, or off.
@@ -48,7 +49,11 @@ pub(crate) fn toggle(state: &mut State, tx: &mut Tx) {
     let Some(desktop) = state.facts.current_desktop() else {
         return;
     };
-    if window.view != View::Desktop || window.tile.is_some() || super::holds_nothing(desktop) {
+    if window.view != View::Desktop
+        || window.tile.is_some()
+        || super::holds_nothing(desktop)
+        || super::shown_alone(state).is_some()
+    {
         return;
     }
     state.window.desk.arranging = Some(desktop.id.clone());
@@ -102,6 +107,9 @@ pub(crate) fn key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 /// Trades the active tile's place with the tile above it in its stack, or below it when
 /// `down`, keeping every height; at the stack's end, or alone in its column, it nudges.
 pub(crate) fn move_in_stack(state: &mut State, down: bool, tx: &mut Tx) {
+    if super::shown_alone(state).is_some() {
+        return;
+    }
     let Some((desktop, leaf)) = state.window.acting(&state.facts) else {
         return;
     };

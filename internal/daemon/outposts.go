@@ -476,6 +476,7 @@ func (d *Daemon) syncOutpost(ctx context.Context, id string, conn *bridge.Conn) 
 		return
 	}
 	d.kickAskTerminalSettling()
+	d.kickMoveCheckTerminalSettling()
 	d.life.Go("reviveOutpostAgents:"+id, func() { d.reviveRecoverableAgents(id) })
 	theme := d.currentTerminalTheme()
 	if err := conn.Call(ctx, bridgeCall, protocol.TerminalThemeMessage{Cmd: protocol.CmdTerminalTheme, Host: id, Foreground: theme.Foreground, Background: theme.Background, Cursor: theme.Cursor, AnsiPalette: theme.ANSIPalette[:]}, nil); err != nil {

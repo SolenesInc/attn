@@ -48,6 +48,9 @@ func (d *Daemon) settleAskTerminals() {
 }
 
 func (d *Daemon) endHeldShell(binding store.TerminalBinding, reason string) error {
+	if err := d.requireSessionHost(binding.SessionID); err != nil {
+		return err
+	}
 	if !d.closeTerminal(binding.SessionID, binding.TerminalID) {
 		return nil
 	}
@@ -106,7 +109,7 @@ func (d *Daemon) heldInPlaceOfPanes(sessionID protocol.SessionID) bool {
 }
 
 // settleMoveCheckTerminals ends the shells that a check of a move to machine holds once a check run of that machine
-// finds the check passing.
+// finds the check passing or no longer applicable.
 func (d *Daemon) settleMoveCheckTerminals(machine string, checks []protocol.HomeMoveCheck) {
 	held, err := d.store.TerminalsOfMoveChecks(machine)
 	if err != nil {
@@ -114,12 +117,19 @@ func (d *Daemon) settleMoveCheckTerminals(machine string, checks []protocol.Home
 		return
 	}
 	for _, binding := range held {
-		if !slices.ContainsFunc(checks, func(c protocol.HomeMoveCheck) bool { return c.Ok && c.Name == binding.MoveCheck }) {
+		if slices.ContainsFunc(checks, func(c protocol.HomeMoveCheck) bool { return !c.Ok && c.Name == binding.MoveCheck }) {
 			continue
 		}
-		if err := d.endHeldShell(binding, "the "+binding.MoveCheck+" check of a home move to "+machine+" that held its terminal passed"); err != nil {
-			d.logf("home move: closing shell %s, whose %s check passed: %v", binding.SessionID, binding.MoveCheck, err)
+		reason := "the " + binding.MoveCheck + " check of a home move to " + machine + " that held its terminal no longer applies"
+		if slices.ContainsFunc(checks, func(c protocol.HomeMoveCheck) bool { return c.Ok && c.Name == binding.MoveCheck }) {
+			reason = "the " + binding.MoveCheck + " check of a home move to " + machine + " that held its terminal passed"
 		}
+		if err := d.endHeldShell(binding, reason); err != nil {
+			d.markMoveCheckTerminalPending(binding.TerminalID, reason)
+			d.logf("home move: closing shell %s, whose %s check settled: %v", binding.SessionID, binding.MoveCheck, err)
+			continue
+		}
+		d.clearMoveCheckTerminalPending(binding.TerminalID)
 	}
 }
 
@@ -134,6 +144,97 @@ func (d *Daemon) endMoveCheckTerminals(machine string) {
 	for _, binding := range held {
 		if err := d.abandonHeldShell(binding, "a home move to "+machine+" started, so no move is pending for the "+binding.MoveCheck+" check that held its terminal"); err != nil {
 			d.logf("home move: closing shell %s, which the %s check held: %v", binding.SessionID, binding.MoveCheck, err)
+			continue
 		}
+		d.clearMoveCheckTerminalPending(binding.TerminalID)
+	}
+}
+
+func (d *Daemon) markMoveCheckTerminalPending(id protocol.TerminalID, reason string) {
+	d.moveCheckTerminalsMu.Lock()
+	defer d.moveCheckTerminalsMu.Unlock()
+	if d.moveCheckTerminalsPending == nil {
+		d.moveCheckTerminalsPending = map[protocol.TerminalID]string{}
+	}
+	d.moveCheckTerminalsPending[id] = reason
+}
+
+func (d *Daemon) clearMoveCheckTerminalPending(id protocol.TerminalID) {
+	d.moveCheckTerminalsMu.Lock()
+	defer d.moveCheckTerminalsMu.Unlock()
+	delete(d.moveCheckTerminalsPending, id)
+}
+
+func (d *Daemon) settleStartupMoveCheckTerminals() {
+	held, err := d.store.TerminalsOfAllMoveChecks()
+	if err != nil {
+		d.logf("home move: listing the shells move checks hold at start: %v", err)
+		return
+	}
+	if len(held) == 0 {
+		return
+	}
+	d.moveCheckTerminalsMu.Lock()
+	if d.moveCheckTerminalsPending == nil {
+		d.moveCheckTerminalsPending = map[protocol.TerminalID]string{}
+	}
+	for _, binding := range held {
+		if _, exists := d.moveCheckTerminalsPending[binding.TerminalID]; !exists {
+			d.moveCheckTerminalsPending[binding.TerminalID] = "the home daemon restarted, so no move check is pending for the " + binding.MoveCheck + " check that held its terminal"
+		}
+	}
+	d.moveCheckTerminalsMu.Unlock()
+	d.settlePendingMoveCheckTerminals()
+}
+
+func (d *Daemon) kickMoveCheckTerminalSettling() {
+	if !d.moveCheckTerminalsUnsettled.CompareAndSwap(false, true) {
+		return
+	}
+	d.life.Go("settleMoveCheckTerminals", func() {
+		d.moveCheckTerminalsUnsettled.Store(false)
+		d.settlePendingMoveCheckTerminals()
+	})
+}
+
+func (d *Daemon) settlePendingMoveCheckTerminals() {
+	d.moveCheckTerminalsMu.Lock()
+	if len(d.moveCheckTerminalsPending) == 0 {
+		d.moveCheckTerminalsMu.Unlock()
+		return
+	}
+	pending := make(map[protocol.TerminalID]string, len(d.moveCheckTerminalsPending))
+	for id, reason := range d.moveCheckTerminalsPending {
+		pending[id] = reason
+	}
+	d.moveCheckTerminalsMu.Unlock()
+
+	held, err := d.store.TerminalsOfAllMoveChecks()
+	if err != nil {
+		d.logf("home move: listing the shells move checks hold to settle: %v", err)
+		return
+	}
+	live := make(map[protocol.TerminalID]struct{}, len(held))
+	for _, binding := range held {
+		live[binding.TerminalID] = struct{}{}
+	}
+	d.moveCheckTerminalsMu.Lock()
+	for id := range pending {
+		if _, ok := live[id]; !ok {
+			delete(d.moveCheckTerminalsPending, id)
+		}
+	}
+	d.moveCheckTerminalsMu.Unlock()
+
+	for _, binding := range held {
+		reason, ok := pending[binding.TerminalID]
+		if !ok {
+			continue
+		}
+		if err := d.endHeldShell(binding, reason); err != nil {
+			d.logf("home move: closing shell %s, which the %s check held: %v", binding.SessionID, binding.MoveCheck, err)
+			continue
+		}
+		d.clearMoveCheckTerminalPending(binding.TerminalID)
 	}
 }

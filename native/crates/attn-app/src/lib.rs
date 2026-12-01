@@ -84,7 +84,7 @@ use attn_client::{
 };
 use rune::{AppSpec, MenuItem, Platform, Shortcut, Titlebar, Tx};
 
-pub use action::{Action, Category};
+pub use action::{Action, Category, Resize};
 pub use calendar::{HourCycle, use_hour_cycle};
 pub use cold::LastProfile;
 pub use deep_link::open_link;
@@ -281,6 +281,7 @@ pub fn bind(
             let on_screen = desktop::arrival::on_screen(state);
             let moved = (&state.facts.machine.id, &state.facts.machine.home)
                 != (&facts.machine.id, &facts.machine.home);
+            let home_closed = facts.home_closes != state.facts.home_closes;
             let machine_lost = state.facts.machine.connected && !facts.machine.connected;
             state.facts = facts;
             desktop::keep_away_active(state);
@@ -290,8 +291,10 @@ pub fn bind(
             if cold::shows(&state.facts) || state.facts.home_desktop().is_some() {
                 state.window.view = shell::View::Desktop;
             }
-            if was && !is {
+            if home_closed || (was && !is) {
                 requests::forget(state, attn_client::Reach::Home, tx);
+            }
+            if was && !is {
                 harness::logo::disconnected(state);
                 settings::disconnected(state);
             }
@@ -343,7 +346,7 @@ pub fn bind(
             update_run::follow(state, tx);
             outpost_updates::follow(state, tx);
             harness::logo::follow(state, tx);
-            settings::follow(state, changed, tx);
+            settings::follow(state, changed, home_closed, tx);
             shortcut_editor::follow(state);
             quick_capture::shortcut::follow(state);
             sidebar::advance(state, tx);
@@ -450,11 +453,10 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     view::keep_writing(state, now, tx);
     annotations::draft::follow(state, tx);
     let expired = annotations::draft::expire(state, now) | annotations::draft::due(state, now, tx);
-    let browsed = launcher::tick(state, tx);
     let launched = picker::follow(state, tx)
         | launch_desktop::poll(state, tx)
         | launcher::follow_highlight(state, answered, tx);
-    let browsed = browsed | opener::browse_due(state, tx);
+    let browsed = launcher::tick(state, tx) | opener::browse_due(state, tx);
     let pictured = markdown::follow_images(state, now, tx)
         | harness::logo::poll(state, tx)
         | view::follow_sounds(state, tx);

@@ -368,11 +368,11 @@ func (r *terminalRegistry) Bindings() []protocol.TerminalBinding {
 func (d *Daemon) terminalBindingsShownIn(profileID string, bindings []protocol.TerminalBinding) []protocol.TerminalBinding {
 	shown := slices.Clone(bindings)
 	for i, binding := range shown {
-		if binding.AskID == nil && binding.MoveCheck == nil && binding.ChatSignIn == nil {
+		if binding.AskID == nil && binding.ChatSignIn == nil {
 			continue
 		}
 		if session := d.store.Get(binding.SessionID); session == nil || !askShownIn(profileID, session.ProfileID) {
-			shown[i].AskID, shown[i].MoveCheck, shown[i].ChatSignIn = nil, nil, nil
+			shown[i].AskID, shown[i].ChatSignIn = nil, nil
 		}
 	}
 	return shown

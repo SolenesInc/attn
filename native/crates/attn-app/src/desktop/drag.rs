@@ -488,28 +488,25 @@ fn dock_target(state: &State, drag: &LeafDrag) -> Option<Dock> {
     let (tree, plan) = desk.plan(facts, desktop)?;
     let view = desk.row(&desktop.id).view;
     let rendered = plan.rendered(&tree, &view, &desktop.active_pane_id);
-    let (w, h) = (area.w, area.h);
-    if w <= 0.0 || h <= 0.0 {
+    if area.w <= 0.0 || area.h <= 0.0 {
         return None;
     }
-    let nx = (drag.at[0] - area.x) / w;
-    let ny = (drag.at[1] - area.y) / h;
+    let lx = drag.at[0] - area.x;
+    let ly = drag.at[1] - area.y;
     let dragged = drag.source.leaf();
-    let (anchor, bounds) = rendered.bounds().into_iter().find(|(id, r)| {
-        *id != dragged
-            && nx >= r.left
-            && nx <= r.left + r.width
-            && ny >= r.top
-            && ny <= r.top + r.height
+    let placed = desk.placement(&desktop.id, &rendered);
+    let (anchor, [rx, ry, rw, rh]) = placed.leaves.into_iter().find(|(id, r)| {
+        id != dragged
+            && r[2] > 0.0
+            && r[3] > 0.0
+            && lx >= r[0]
+            && lx <= r[0] + r[2]
+            && ly >= r[1]
+            && ly <= r[1] + r[3]
     })?;
-    let rect = [
-        area.x + bounds.left * w,
-        area.y + bounds.top * h,
-        bounds.width * w,
-        bounds.height * h,
-    ];
-    let px = (nx - bounds.left) / bounds.width;
-    let py = (ny - bounds.top) / bounds.height;
+    let rect = [area.x + rx, area.y + ry, rw, rh];
+    let px = (lx - rx) / rw;
+    let py = (ly - ry) / rh;
     let (side, dist) = [
         (Side::Left, px),
         (Side::Right, 1.0 - px),
@@ -524,7 +521,7 @@ fn dock_target(state: &State, drag: &LeafDrag) -> Option<Dock> {
     let source_shows = drag.source.desktop() == desktop.id;
     if entry.is_some() && source_shows && dist >= CENTRE {
         return Some(Dock {
-            anchor: anchor.to_owned(),
+            anchor,
             side: Side::Left,
             ratio: 0.5,
             rect,
@@ -533,7 +530,7 @@ fn dock_target(state: &State, drag: &LeafDrag) -> Option<Dock> {
     }
     let ratio = snap(dist);
     Some(Dock {
-        anchor: anchor.to_owned(),
+        anchor,
         side,
         ratio,
         rect: band(rect, side, ratio),

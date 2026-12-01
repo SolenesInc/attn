@@ -5667,3 +5667,173 @@ fn equalizing_an_accordion_stack_turns_the_accordion_off() {
     assert_eq!(accordions(&world), [("b".into(), false)]);
     assert_eq!(sent(&world, "desktop_set_split_ratio").len(), 2);
 }
+
+#[test]
+fn dragging_over_an_accordion_stack_hit_tests_against_folded_placement_and_hints_skip_folded_tiles()
+{
+    let mut world = start(vec![accordion("a")]);
+    world.daemon.emit_frame(super::terminal::output_frame_to(
+        "r-a",
+        1,
+        b"check https://folded.example/only-in-a\r\n",
+    ));
+    world.settle();
+    arrange(&mut world, "work/desktop_1", vec![accordion("b")]);
+    world.advance(Duration::from_secs(1));
+    world.daemon.emit_frame(super::terminal::output_frame_to(
+        "r-b",
+        1,
+        b"check https://open.example/in-b\r\n",
+    ));
+    world.settle();
+
+    let [a, b, _c] = ["a", "b", "c"].map(|l| tile_rect(&world, l));
+    assert_eq!(a[3], FOLDED);
+    assert!(b[3] > FOLDED * 3.0);
+
+    let target_in_folded_b = (b[0] + b[2] * 0.5, a[1] + FOLDED + 12.0);
+    world.gesture(|app| app.drag_over(Target::key("tile.d.header"), target_in_folded_b));
+    assert_eq!(
+        world
+            .screen()
+            .get(Target::key("drag.target"))
+            .name
+            .as_deref(),
+        Some("b top"),
+        "point below folded header a hits open tile b, not un-folded bounds of a"
+    );
+    world.gesture(|app| app.key(rune::Key::Escape.into()));
+
+    super::terminal_labels::hold(&mut world);
+    assert!(
+        world
+            .screen()
+            .find(Target::key("terminal.r-b.hints"))
+            .is_some(),
+        "open tile b receives Hints"
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::key("terminal.r-a.hints"))
+            .is_none(),
+        "folded accordion tile a must not leak into Hints"
+    );
+    super::terminal_labels::lets_go(&mut world);
+    world.advance(Duration::from_secs(1));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn focused_view_exits_arrange_guards_layout_actions_and_gates_palette_commands() {
+    let mut world = start(vec![accordion("b")]);
+    world.daemon.on("get_command_usage", |r| {
+        super::palette::history(r, Vec::new())
+    });
+
+    let palette_titles = |world: &mut World, query: &str| -> Vec<String> {
+        press(world, Action::UiCommandPalette);
+        if !query.is_empty() {
+            world.gesture(|app| app.type_text(query));
+        }
+        let titles = super::palette::titles(world);
+        world.gesture(|app| app.key(rune::Key::Escape.into()));
+        titles
+    };
+
+    assert!(
+        palette_titles(&mut world, "accordion")
+            .iter()
+            .any(|t| t == "Unfold accordion stack"),
+        "accordion stack offers dynamic Unfold title"
+    );
+
+    press(&mut world, Action::ArrangeToggle);
+    assert!(arranging(&world));
+
+    press(&mut world, Action::TerminalToggleMaximize);
+    assert!(
+        !arranging(&world),
+        "entering View::Focused exits Arrange mode"
+    );
+
+    press(&mut world, Action::ArrangeToggle);
+    assert!(
+        !arranging(&world),
+        "ArrangeToggle is refused while View::Focused is active"
+    );
+
+    let moves_before = sent(&world, "desktop_move_in_stack").len();
+    let resizes_before = sent(&world, "desktop_set_split_ratio").len();
+    let widths_before = sent(&world, "desktop_set_column_widths").len();
+    let narrowest_before = sent(&world, "desktop_set_narrowest_cols").len();
+    let accordions_before = accordions(&world).len();
+    for action in [
+        Action::MoveInStack { down: true },
+        Action::ResizeTile {
+            step: attn_app::Resize::Wider,
+        },
+        Action::ResizeTile {
+            step: attn_app::Resize::Taller,
+        },
+        Action::AccordionStack {},
+        Action::ShelfEqualizeStack,
+        Action::ShelfFewerTiles,
+        Action::ShelfMoreTiles,
+    ] {
+        world.gesture(|app| {
+            app.runtime.update(|state, tx| {
+                attn_app::dispatch(state, action.clone(), tx);
+            });
+        });
+    }
+    assert_eq!(sent(&world, "desktop_move_in_stack").len(), moves_before);
+    assert_eq!(
+        sent(&world, "desktop_set_split_ratio").len(),
+        resizes_before
+    );
+    assert_eq!(
+        sent(&world, "desktop_set_column_widths").len(),
+        widths_before
+    );
+    assert_eq!(
+        sent(&world, "desktop_set_narrowest_cols").len(),
+        narrowest_before
+    );
+    assert_eq!(accordions(&world).len(), accordions_before);
+
+    let focused_palette = palette_titles(&mut world, "arrange");
+    assert!(
+        !focused_palette.iter().any(|t| t == "Arrange tiles"),
+        "desktop layout commands are hidden in palette while View::Focused: {focused_palette:?}"
+    );
+
+    world.gesture(|app| app.key(rune::Key::Escape.into()));
+    arrange(
+        &mut world,
+        "work/desktop_1",
+        vec![desktop(
+            1,
+            "b",
+            Some(row([
+                below(pane("a"), below(pane("b"), pane("c"))),
+                pane("d"),
+            ])),
+        )],
+    );
+    assert!(
+        palette_titles(&mut world, "accordion")
+            .iter()
+            .any(|t| t == "Fold accordion stack"),
+        "non-accordion stack offers dynamic Fold title"
+    );
+
+    press(&mut world, Action::SessionGoToDashboard);
+    let home_palette = palette_titles(&mut world, "arrange");
+    assert!(
+        !home_palette.iter().any(|t| t == "Arrange tiles"),
+        "desktop layout commands are hidden in palette on View::Home: {home_palette:?}"
+    );
+    world.advance(Duration::from_secs(1));
+    assert!(world.runtime_is_at_rest());
+}

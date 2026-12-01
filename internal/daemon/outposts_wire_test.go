@@ -56,8 +56,12 @@ func startFarOutpost(t *testing.T, w *world, connected func(*bridge.Conn)) *farO
 
 func startFarOutpostWith(t *testing.T, w *world, connected func(*bridge.Conn), handlers bridge.Handlers) *farOutpost {
 	t.Helper()
-	handlers[daemon.BridgeCallRecovery] = answerBridgeCall
-	handlers[daemon.BridgeCallCopy] = answerBridgeCall
+	if _, ok := handlers[daemon.BridgeCallRecovery]; !ok {
+		handlers[daemon.BridgeCallRecovery] = answerBridgeCall
+	}
+	if _, ok := handlers[daemon.BridgeCallCopy]; !ok {
+		handlers[daemon.BridgeCallCopy] = answerBridgeCall
+	}
 	o := &farOutpost{network: memnet.Listen()}
 	if connected == nil {
 		connected = func(*bridge.Conn) {}
@@ -78,7 +82,7 @@ func startFarOutpostWith(t *testing.T, w *world, connected func(*bridge.Conn), h
 		<-served
 		o.workers.Wait()
 	})
-	w.daemon.UseBridgeDialer(o.dial)
+	w.useBridgeDialer(o.dial)
 	return o
 }
 

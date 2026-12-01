@@ -350,7 +350,7 @@ pub(crate) fn disconnected(state: &mut State) {
 
 /// Takes the daemon's settings into the fields the user has not changed, and reads the tasks
 /// again when they changed under the Task runner page.
-pub(crate) fn follow(state: &mut State, changed: Slices, tx: &mut Tx) {
+pub(crate) fn follow(state: &mut State, changed: Slices, home_closed: bool, tx: &mut Tx) {
     let listed = Slices::SETTINGS
         | Slices::HARNESSES
         | Slices::PLUGINS
@@ -366,7 +366,7 @@ pub(crate) fn follow(state: &mut State, changed: Slices, tx: &mut Tx) {
     state.window.settings.autosave.sync(&settings);
     catalogs::follow(state);
     tasks::follow(state, tx);
-    machines::follow(state, changed, tx);
+    machines::follow(state, changed, home_closed, tx);
     phones::follow(state, changed);
 }
 

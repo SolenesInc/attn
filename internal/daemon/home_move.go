@@ -102,14 +102,15 @@ type homeMoveRequest struct {
 }
 
 type homeMovePlan struct {
-	target    store.Machine
-	conn      *bridge.Conn
-	transport string
-	dial      string
-	remaps    []store.PathRemap
-	checks    []protocol.HomeMoveCheck
-	paths     []protocol.HomePath
-	sleeps    bool
+	target        store.Machine
+	conn          *bridge.Conn
+	transport     string
+	dial          string
+	remaps        []store.PathRemap
+	checks        []protocol.HomeMoveCheck
+	paths         []protocol.HomePath
+	sleeps        bool
+	targetChecked bool
 }
 
 // exitForMove ends this daemon so the next start applies or rolls back the move recorded on disk. Whatever started it
@@ -497,7 +498,9 @@ func (d *Daemon) homeMoveCommand(ctx context.Context, msg *protocol.HomeMoveMess
 	plan := d.checkHomeMove(ctx, target, strings.TrimSpace(protocol.Deref(msg.Via)), paths)
 	refused := slices.ContainsFunc(plan.checks, func(c protocol.HomeMoveCheck) bool { return !c.Ok })
 	if refused || protocol.Deref(msg.Check) {
-		d.settleMoveCheckTerminals(target.ID, plan.checks)
+		if plan.targetChecked {
+			d.settleMoveCheckTerminals(target.ID, plan.checks)
+		}
 	} else {
 		d.endMoveCheckTerminals(target.Name)
 	}
@@ -597,6 +600,7 @@ func (d *Daemon) checkHomeMove(ctx context.Context, target store.Machine, via st
 		plan.checks = append(plan.checks, check("target", err))
 		return plan
 	}
+	plan.targetChecked = true
 	plan.checks = append(plan.checks, answer.Checks...)
 	if dialsBack {
 		plan.dial = answer.Dial

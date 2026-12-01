@@ -2532,3 +2532,129 @@ fn fix_with_an_agent_hands_the_list_to_a_new_agent_or_a_member_and_shows_its_wor
         "a seed whose agent's session closed goes back to Fix with an agent"
     );
 }
+
+#[test]
+fn a_fresh_home_unreachable_session_forgets_old_requests_and_reads_last_move_again() {
+    let daemon = remote_home(vec![studio()]);
+    let held = std::sync::Arc::new(std::sync::Mutex::new(Vec::<attn_testkit::Request>::new()));
+    let hold_status = held.clone();
+    daemon.on("home_move_status", move |r| {
+        hold_status.lock().unwrap().push(r.clone());
+        None
+    });
+    let mut world = World::start(daemon);
+    world.daemon.on("client_hello", |_| {
+        json!({"event": "home_unreachable", "home": "studio", "state": "dialing", "reason": "connection refused"})
+    });
+    redial(&mut world);
+    let first_req = held
+        .lock()
+        .unwrap()
+        .last()
+        .cloned()
+        .expect("status read on first away session");
+    let count_after_first = held.lock().unwrap().len();
+
+    redial(&mut world);
+    let second_req = held
+        .lock()
+        .unwrap()
+        .last()
+        .cloned()
+        .expect("status read on fresh away session");
+    assert_eq!(
+        held.lock().unwrap().len(),
+        count_after_first + 1,
+        "a fresh HomeUnreachable session with identical state still triggers read_last_move"
+    );
+    assert_ne!(first_req["request_id"], second_req["request_id"]);
+
+    let mut stale_reply = move_result(
+        json!({"id": "m-stale", "side": "from", "step": "applied", "to": "old-stale", "checks": [], "paths": []}),
+    );
+    stale_reply["request_id"] = first_req["request_id"].clone();
+    world.daemon.emit(stale_reply);
+    world.settle();
+    assert!(
+        !shows(&world, "home-move.text"),
+        "a reply to a request from the closed HomeUnreachable session was forgotten"
+    );
+
+    world.daemon.reply_to(
+        &second_req,
+        move_result(json!({"id": "m-fresh", "side": "from", "step": "applied", "to": "studio", "checks": [], "paths": []})),
+    );
+    world.settle();
+    assert_eq!(
+        named(&world, "home-move.text").as_deref(),
+        Some("Move failed: studio’s home didn’t start.")
+    );
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn stale_check_move_replies_are_ignored_and_check_again_disables_while_rechecking() {
+    let daemon = remote_home(vec![studio()]);
+    let held = std::sync::Arc::new(std::sync::Mutex::new(Vec::<attn_testkit::Request>::new()));
+    let hold_move = held.clone();
+    daemon.on("home_move", move |r| {
+        hold_move.lock().unwrap().push(r.clone());
+        None
+    });
+    let mut world = World::start(daemon);
+    on_studio(&mut world);
+
+    click(&mut world, &part("move"));
+    let req1 = held.lock().unwrap()[0].clone();
+    click(&mut world, &part("move.cancel"));
+    click(&mut world, &part("move"));
+    let req2 = held.lock().unwrap()[1].clone();
+
+    world.daemon.reply_to(
+        &req1,
+        json!({"event": "home_move_result", "success": false, "error": "stale failure"}),
+    );
+    world.settle();
+    assert!(
+        shows(&world, &part("move.checking")),
+        "a stale check_move reply must not clobber the active check"
+    );
+
+    world.daemon.reply_to(&req2, refused_linger());
+    world.settle();
+    assert!(shows(&world, &part("move.again")));
+    assert!(
+        !world
+            .screen()
+            .get(Target::key(part("move.again")))
+            .is("disabled")
+    );
+
+    click(&mut world, &part("move.again"));
+    let req3 = held.lock().unwrap()[2].clone();
+    assert!(
+        world
+            .screen()
+            .get(Target::key(part("move.again")))
+            .is("disabled"),
+        "Check again must be disabled while rechecking"
+    );
+
+    click(&mut world, &part("move.cancel"));
+    click(&mut world, &part("move"));
+    let req4 = held.lock().unwrap()[3].clone();
+    world.daemon.reply_to(
+        &req4,
+        move_result(json!({"step": "checked", "to": "studio", "checks": [{"name": "linger", "ok": true}], "paths": []})),
+    );
+    world.settle();
+    click(&mut world, &part("move.go"));
+
+    world.daemon.reply_to(&req3, refused_linger());
+    world.settle();
+    assert!(
+        !shows(&world, &part("move.again")),
+        "a stale check_move reply arriving after MoveStep::Moving started must be ignored"
+    );
+    assert!(world.runtime_is_at_rest());
+}

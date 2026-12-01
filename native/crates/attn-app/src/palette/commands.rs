@@ -511,124 +511,150 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
     ]);
     let width = ["shelf", "narrowest", "width", "tiles"];
     let along = ["shelf", "row", "move", "reorder"];
-    commands.extend([
-        Command::new(
-            "shelf-fewer-tiles",
-            "Fewer, wider tiles",
-            &width,
-            Action::ShelfFewerTiles,
-        ),
-        Command::new(
-            "shelf-more-tiles",
-            "More, narrower tiles",
-            &width,
-            Action::ShelfMoreTiles,
-        ),
-        Command::new(
-            "shelf-carry-left",
-            "Carry tile left along the row",
-            &along,
-            Action::ShelfCarryLeft,
-        ),
-        Command::new(
-            "shelf-carry-right",
-            "Carry tile right along the row",
-            &along,
-            Action::ShelfCarryRight,
-        ),
-        Command::new(
-            "shelf-send-to-shelf",
-            "Send tile to the shelf",
-            &["shelf", "row", "hide", "hold"],
-            Action::ShelfSendToShelf,
-        ),
-        Command::new(
-            "shelf-equalize-stack",
-            "Equalize stacked tiles",
-            &["stack", "height", "even", "equal", "divider", "reset"],
-            Action::ShelfEqualizeStack,
-        ),
-        Command::new(
-            "arrange-tiles",
-            "Arrange tiles",
-            &["arrange", "layout", "stack", "move", "resize", "tiles"],
-            Action::ArrangeToggle,
-        )
-        .describe("Arrange the active tile with plain keys until Esc")
-        .shortcut(Some(Action::ArrangeToggle)),
-        Command::new(
-            "tile-move-up-in-stack",
-            "Move tile up in stack",
-            &["stack", "move", "up", "order", "arrange"],
-            Action::MoveInStack { down: false },
-        ),
-        Command::new(
-            "tile-move-down-in-stack",
-            "Move tile down in stack",
-            &["stack", "move", "down", "order", "arrange"],
-            Action::MoveInStack { down: true },
-        ),
-        Command::new(
-            "tile-taller",
-            "Make tile taller",
-            &["resize", "height", "grow", "bigger", "arrange"],
-            Action::ResizeTile {
-                step: Resize::Taller,
-            },
-        ),
-        Command::new(
-            "tile-shorter",
-            "Make tile shorter",
-            &["resize", "height", "shrink", "smaller", "arrange"],
-            Action::ResizeTile {
-                step: Resize::Shorter,
-            },
-        ),
-        Command::new(
-            "tile-wider",
-            "Make tile wider",
-            &["resize", "width", "grow", "bigger", "arrange"],
-            Action::ResizeTile {
-                step: Resize::Wider,
-            },
-        ),
-        Command::new(
-            "tile-narrower",
-            "Make tile narrower",
-            &["resize", "width", "shrink", "smaller", "arrange"],
-            Action::ResizeTile {
-                step: Resize::Narrower,
-            },
-        ),
-        Command::new(
-            "tile-stack-left",
-            "Stack into the left column",
-            &["stack", "join", "column", "left", "arrange"],
-            Action::Restack {
-                to: Stacking::IntoLeft,
-            },
-        ),
-        Command::new(
-            "tile-stack-right",
-            "Stack into the right column",
-            &["stack", "join", "column", "right", "arrange"],
-            Action::Restack {
-                to: Stacking::IntoRight,
-            },
-        ),
-        Command::new(
-            "tile-unstack",
-            "Unstack tile",
-            &["unstack", "stack", "column", "own", "arrange"],
-            Action::Restack { to: Stacking::Out },
-        ),
-        Command::new(
-            "tile-accordion-stack",
-            "Accordion stack",
-            &["accordion", "fold", "collapse", "stack", "arrange"],
-            Action::AccordionStack {},
-        ),
-    ]);
+    if let Some((desktop, leaf)) = state.window.acting(facts)
+        && state.window.view == crate::shell::View::Desktop
+        && state.window.tile.is_none()
+        && crate::desktop::shown_alone(state).is_none()
+    {
+        let accordion_on = desktop
+            .tree()
+            .and_then(|tree| tree.main())
+            .and_then(|tree| {
+                attn_client::layout::read_row(&tree)
+                    .into_iter()
+                    .find(|c| c.holds(&leaf))
+            })
+            .is_some_and(|c| c.leaf_ids.len() > 1 && c.accordion);
+        commands.extend([
+            Command::new(
+                "shelf-fewer-tiles",
+                "Fewer, wider tiles",
+                &width,
+                Action::ShelfFewerTiles,
+            ),
+            Command::new(
+                "shelf-more-tiles",
+                "More, narrower tiles",
+                &width,
+                Action::ShelfMoreTiles,
+            ),
+            Command::new(
+                "shelf-carry-left",
+                "Carry tile left along the row",
+                &along,
+                Action::ShelfCarryLeft,
+            ),
+            Command::new(
+                "shelf-carry-right",
+                "Carry tile right along the row",
+                &along,
+                Action::ShelfCarryRight,
+            ),
+            Command::new(
+                "shelf-send-to-shelf",
+                "Send tile to the shelf",
+                &["shelf", "row", "hide", "hold"],
+                Action::ShelfSendToShelf,
+            ),
+            Command::new(
+                "shelf-equalize-stack",
+                "Equalize stacked tiles",
+                &["stack", "height", "even", "equal", "divider", "reset"],
+                Action::ShelfEqualizeStack,
+            ),
+            Command::new(
+                "arrange-tiles",
+                "Arrange tiles",
+                &["arrange", "layout", "stack", "move", "resize", "tiles"],
+                Action::ArrangeToggle,
+            )
+            .describe("Arrange the active tile with plain keys until Esc")
+            .shortcut(Some(Action::ArrangeToggle)),
+            Command::new(
+                "tile-move-up-in-stack",
+                "Move tile up in stack",
+                &["stack", "move", "up", "order", "arrange"],
+                Action::MoveInStack { down: false },
+            ),
+            Command::new(
+                "tile-move-down-in-stack",
+                "Move tile down in stack",
+                &["stack", "move", "down", "order", "arrange"],
+                Action::MoveInStack { down: true },
+            ),
+            Command::new(
+                "tile-taller",
+                "Make tile taller",
+                &["resize", "height", "grow", "bigger", "arrange"],
+                Action::ResizeTile {
+                    step: Resize::Taller,
+                },
+            ),
+            Command::new(
+                "tile-shorter",
+                "Make tile shorter",
+                &["resize", "height", "shrink", "smaller", "arrange"],
+                Action::ResizeTile {
+                    step: Resize::Shorter,
+                },
+            ),
+            Command::new(
+                "tile-wider",
+                "Make tile wider",
+                &["resize", "width", "grow", "bigger", "arrange"],
+                Action::ResizeTile {
+                    step: Resize::Wider,
+                },
+            ),
+            Command::new(
+                "tile-narrower",
+                "Make tile narrower",
+                &["resize", "width", "shrink", "smaller", "arrange"],
+                Action::ResizeTile {
+                    step: Resize::Narrower,
+                },
+            ),
+            Command::new(
+                "tile-stack-left",
+                "Stack into the left column",
+                &["stack", "join", "column", "left", "arrange"],
+                Action::Restack {
+                    to: Stacking::IntoLeft,
+                },
+            ),
+            Command::new(
+                "tile-stack-right",
+                "Stack into the right column",
+                &["stack", "join", "column", "right", "arrange"],
+                Action::Restack {
+                    to: Stacking::IntoRight,
+                },
+            ),
+            Command::new(
+                "tile-unstack",
+                "Unstack tile",
+                &["unstack", "stack", "column", "own", "arrange"],
+                Action::Restack { to: Stacking::Out },
+            ),
+            Command::new(
+                "tile-accordion-stack",
+                if accordion_on {
+                    "Unfold accordion stack"
+                } else {
+                    "Fold accordion stack"
+                },
+                &[
+                    "accordion",
+                    "fold",
+                    "unfold",
+                    "collapse",
+                    "stack",
+                    "arrange",
+                ],
+                Action::AccordionStack {},
+            ),
+        ]);
+    }
     commands.extend(
         facts
             .current_desktop()

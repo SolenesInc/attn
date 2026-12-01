@@ -79,6 +79,9 @@ fn stacked(node: &Node) -> bool {
 /// Turns the accordion on or off for the active tile's stack; a tile alone in its column says
 /// it is not in a stack.
 pub(crate) fn toggle(state: &mut State, tx: &mut Tx) {
+    if super::shown_alone(state).is_some() {
+        return;
+    }
     let Some((desktop, leaf)) = state.window.acting(&state.facts) else {
         return;
     };

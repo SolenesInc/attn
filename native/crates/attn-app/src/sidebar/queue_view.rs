@@ -123,9 +123,10 @@ fn queue_automations(state: &State, on_screen: &[String], now_ms: i64) -> QueueA
                     | AgentState::Scheduled
                     | AgentState::Recoverable
             );
+            let keep_offline_row = qa.agent.offline && qa.agent.owed;
             if wants_attention {
                 active.push((0, run.turn_opened_at.as_deref(), qa));
-            } else if live {
+            } else if live || keep_offline_row {
                 active.push((1, None, qa));
             } else if qa.agent.selected || on_screen.contains(&run.id) {
                 active.push((2, None, qa));
