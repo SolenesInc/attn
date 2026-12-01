@@ -726,10 +726,18 @@ pub(crate) fn view(state: &State, cx: &mut Cx<State>) -> El {
         cx.is_reduced_motion(),
         &t,
     )
-    .children(crate::hints::words_layers(state, &t))
+    .children(
+        crate::hints::words_layers(state, &t)
+            .into_iter()
+            .map(El::window_layer),
+    )
     .children(crate::markdown::annotating::layers(state, cx, &t))
     .children(crate::markdown::sending::layers(state, cx, &t))
-    .children(crate::callouts::layers(state, cx, &t))
+    .children(
+        crate::callouts::layers(state, cx, &t)
+            .into_iter()
+            .map(El::window_layer),
+    )
 }
 
 /// The least height the bands leave the work under them: a tile's header, 41, and four
@@ -993,7 +1001,7 @@ fn layers(state: &State, t: &Tokens, scale: f32) -> Vec<El> {
             t,
         ));
     }
-    layers.extend(crate::desktop::arrange::hint_bar(state, t));
+    layers.extend(crate::desktop::arrange::hint_bar(state, t).map(El::window_layer));
     if let Some(notice) = &window.notice {
         layers.push(match &notice.offer {
             None => told(notice, t),
@@ -1143,6 +1151,7 @@ fn told(notice: &Notice, t: &Tokens) -> El {
         toast_card(toast_glyph("!", t.error, t), said, t),
         Foot::End,
     )
+    .window_layer()
     .inert()
 }
 
@@ -1176,6 +1185,7 @@ fn offering(notice: &Notice, offer: &Offer, t: &Tokens) -> El {
         ),
         Foot::End,
     )
+    .window_layer()
 }
 
 fn toast_glyph(glyph: &str, ink: rune::Color, t: &Tokens) -> El {
@@ -1220,5 +1230,7 @@ fn floating_status(key: &str, message: String, t: &Tokens) -> El {
         .key(format!("{key}.text"))
         .role("status")
         .label(message);
-    at_foot(key, Frame::panel(t).draw_holding(status), Foot::Centre).inert()
+    at_foot(key, Frame::panel(t).draw_holding(status), Foot::Centre)
+        .window_layer()
+        .inert()
 }
