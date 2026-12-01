@@ -1,3 +1,4 @@
+mod accounts;
 mod action;
 pub mod annotations;
 mod app_actions;

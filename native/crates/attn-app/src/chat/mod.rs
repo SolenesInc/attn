@@ -14,9 +14,12 @@ use rune_kit::ScrollBar;
 use crate::State;
 
 mod rows;
+mod sign_in;
 mod state_line;
 mod talk;
 
+pub(crate) use sign_in::shells_shown as sign_in_shells_shown;
+pub(crate) use sign_in::{Signs, back_chord, hand_back as hand_back_sign_in};
 pub(crate) use state_line::next_change;
 
 /// What the window keeps of each chat its tiles show, by session.
@@ -31,12 +34,30 @@ pub(crate) struct Tiles {
 }
 
 /// What a desktop's tiles read of its chats, for the memo that holds them.
-pub(crate) fn reads(state: &State) -> (u64, Option<i64>, bool) {
+pub(crate) fn reads(state: &State) -> (u64, Option<i64>, bool, u64, Vec<(String, bool)>) {
     let chats = &state.window.desk.chats;
     let ticking =
         state_line::next_change(state, state.window.now_ms).map(|_| state.window.now_ms / 1000);
     let connected = state.facts.connection == attn_client::Connection::Connected;
-    (chats.revision, ticking, connected)
+    let shells = (sign_in::shells_shown(state).iter())
+        .map(|owner| {
+            let shown = match crate::held_shell::shown(&state.facts, &state.window.shells, owner) {
+                crate::held_shell::Shown::Held(binding) => binding.terminal_id.clone(),
+                crate::held_shell::Shown::Refused(why) => why.to_owned(),
+                crate::held_shell::Shown::Starting | crate::held_shell::Shown::None => {
+                    String::new()
+                }
+            };
+            (shown, state.window.shells.holds_keys(owner))
+        })
+        .collect();
+    (
+        chats.revision,
+        ticking,
+        connected,
+        state.window.accounts.revision,
+        shells,
+    )
 }
 
 #[derive(Default)]
@@ -221,6 +242,7 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     );
     let shown: Vec<String> = state.window.desk.chats.tiles.keys().cloned().collect();
     talk::discover(state, &shown, tx);
+    crate::accounts::follow(state, &shown, tx);
 }
 
 /// The scroll view tile `pane`'s chat reads in.
@@ -236,7 +258,7 @@ fn list_key(pane: &str) -> String {
 pub(crate) fn body(
     tiles: &Tiles,
     (pane, session, held): (&str, &str, bool),
-    facts: &attn_client::Facts,
+    (facts, signs): (&attn_client::Facts, &Signs),
     now_ms: i64,
     t: &Tokens,
 ) -> El {
@@ -307,7 +329,13 @@ pub(crate) fn body(
         .fill(t.bg_tile)
         .child(rows)
         .child(state_line::build(pane, chat, facts, now_ms, t))
-        .child(talk::dock(pane, session, chat, talk, t))
+        .child(talk::dock(
+            (pane, session),
+            chat,
+            talk,
+            sign_in::card((pane, session), facts, signs, t),
+            t,
+        ))
 }
 
 /// The chat whose tile holds the keyboard, on screen with nothing over it: its session and

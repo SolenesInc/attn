@@ -36,7 +36,7 @@ mod tile_look;
 pub(crate) mod usage;
 mod verdict;
 mod view;
-pub(crate) use view::ask_terminal;
+pub(crate) use view::{ask_terminal, embedded_terminal};
 mod windows;
 
 use std::collections::HashMap;

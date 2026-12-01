@@ -1,0 +1,497 @@
+//! The sign-in card a chat's dock shows while the chat's provider has no account on the chat's
+//! machine: Send waits, the sign-in shell runs the provider's command there, and its exit
+//! answers the sign-in.
+
+use attn_protocol::{
+    AttachResultMessage, ChatProvider, ChatProvidersResultMessage, ChatSignIn, ChatSignInPlace,
+    ChatSignInResultMessage, Desktop, OutpostInfo, OutpostsUpdatedMessage, Profile,
+    ProfileArrangementChangedMessage, Session, SessionRegisteredMessage, TerminalBinding,
+    TerminalBindingsUpdatedMessage,
+};
+use attn_testkit::{Daemon, Target, World, message};
+use rune::Key;
+use serde_json::{Value, json};
+
+use super::chat_tile::{change, emit, idle, press, rows, sigma, start_as, timeline};
+use crate::wire::terminal::output_frame_to;
+use crate::wire::terminal_blocks::ran;
+
+const CARD: &str = "tile.c.chat.sign_in";
+const COMPOSER: &str = "tile.c.chat.composer";
+const SHELL: &str = "sess-sign-in";
+
+fn part(name: &str) -> String {
+    format!("{CARD}.{name}")
+}
+
+fn providers(status: &str) -> Value {
+    message(ChatProvidersResultMessage {
+        host: String::new(),
+        agent: "sigma".into(),
+        providers: Some(vec![ChatProvider {
+            id: "script".into(),
+            kind: "script".into(),
+            status: status.into(),
+            sign_in: vec!["terminal".into()],
+            ..ChatProvider::default()
+        }]),
+        success: true,
+        ..ChatProvidersResultMessage::new()
+    })
+}
+
+fn sign_in(phase: &str, message_words: Option<&str>) -> Value {
+    message(ChatSignInResultMessage {
+        sign_in: Some(ChatSignIn {
+            provider: "script".into(),
+            flow: "flow-1".into(),
+            phase: phase.into(),
+            command: (phase == "waiting")
+                .then(|| vec!["claude".into(), "auth".into(), "login".into()]),
+            env: (phase == "waiting").then(|| {
+                [(
+                    "CLAUDE_CONFIG_DIR".to_owned(),
+                    "/home/me/.claude two".to_owned(),
+                )]
+                .into()
+            }),
+            message: message_words.map(str::to_owned),
+            ..ChatSignIn::default()
+        }),
+        success: true,
+        ..ChatSignInResultMessage::new()
+    })
+}
+
+fn on_outpost() -> Session {
+    Session {
+        host: Some("outpost-1".into()),
+        ..sigma(None)
+    }
+}
+
+/// A chat on `session`'s machine whose provider answers `status`.
+fn opened(daemon: Daemon, session: Session, status: &'static str) -> World {
+    daemon.on("chat_providers", move |_| providers(status));
+    let mut world = start_as(daemon, session);
+    emit(&mut world, 1, true, timeline(rows(), idle()));
+    world
+}
+
+fn named(world: &World, key: &str) -> Option<String> {
+    world.screen().find(Target::key(key)).and_then(|n| n.name)
+}
+
+fn shows(world: &World, key: &str) -> bool {
+    world.screen().find(Target::key(key)).is_some()
+}
+
+fn click(world: &mut World, key: &str) {
+    let key = key.to_owned();
+    world.gesture(|app| app.click(Target::key(key)));
+    world.settle();
+}
+
+fn slots(world: &World, terminal: &str) -> usize {
+    world
+        .screen()
+        .all(Target::key(format!("terminal.{terminal}")))
+        .len()
+}
+
+fn sent(world: &World, cmd: &str) -> Vec<Value> {
+    world.daemon.sent_of(cmd)
+}
+
+/// The home answers the sign-in shell's spawn: the shell's session on `host`, then its binding
+/// to the sign-in.
+fn shell_bound(world: &mut World, host: Option<&str>) {
+    world.daemon.emit(SessionRegisteredMessage {
+        session: Session {
+            id: SHELL.into(),
+            label: SHELL.into(),
+            agent: "shell".into(),
+            state: "idle".into(),
+            directory: "/home/me".into(),
+            host: host.map(str::to_owned),
+            profile_id: "work".into(),
+            ..Session::default()
+        },
+        ..SessionRegisteredMessage::new()
+    });
+    world.daemon.emit(TerminalBindingsUpdatedMessage {
+        terminal_bindings: vec![TerminalBinding {
+            ask_id: None,
+            move_check: None,
+            chat_sign_in: Some(ChatSignInPlace {
+                agent: "sigma".into(),
+                provider: "script".into(),
+            }),
+            session_id: SHELL.into(),
+            terminal_id: "rt-sign".into(),
+        }],
+        ..TerminalBindingsUpdatedMessage::new()
+    });
+    world.settle();
+}
+
+fn browser_sign_in(phase: &str) -> Value {
+    message(ChatSignInResultMessage {
+        sign_in: Some(ChatSignIn {
+            provider: "script".into(),
+            flow: "flow-1".into(),
+            phase: phase.into(),
+            url: (phase == "waiting").then(|| "https://auth.example.com/authorize?state=s1".into()),
+            ..ChatSignIn::default()
+        }),
+        success: true,
+        ..ChatSignInResultMessage::new()
+    })
+}
+
+#[test]
+fn a_signed_out_provider_shows_the_card_and_send_waits_with_the_words_kept() {
+    let mut world = opened(Daemon::scripted(), sigma(None), "signed_out");
+    let listed = sent(&world, "chat_providers");
+    assert_eq!(listed.len(), 1, "the chat's provider is listed once");
+    assert_eq!(listed[0]["agent"], "sigma");
+    assert_eq!(listed[0]["host"], "");
+    assert_eq!(
+        named(&world, &part("title")).as_deref(),
+        Some("Sign in to script")
+    );
+    assert!(shows(&world, &part("sign_in")), "{}", world.screen());
+    assert!(
+        world.runtime_is_at_rest(),
+        "the card draws nothing while it waits"
+    );
+
+    click(&mut world, COMPOSER);
+    world.gesture(|app| app.type_text("carry on"));
+    press(&mut world, Key::Enter);
+    assert_eq!(
+        sent(&world, "chat_sign_in").len(),
+        1,
+        "Return presses the card's Sign in"
+    );
+    click(&mut world, "tile.c.chat.send");
+    assert!(
+        sent(&world, "chat_send").is_empty(),
+        "Send waits for the account"
+    );
+    assert_eq!(
+        world.screen().get(Target::key(COMPOSER)).value.as_deref(),
+        Some("carry on"),
+        "the composer keeps the words"
+    );
+}
+
+#[test]
+fn a_ready_provider_shows_no_card_and_send_sends() {
+    let mut world = opened(Daemon::scripted(), sigma(None), "ready");
+    assert!(!shows(&world, CARD));
+    click(&mut world, COMPOSER);
+    world.gesture(|app| app.type_text("carry on"));
+    press(&mut world, Key::Enter);
+    assert_eq!(sent(&world, "chat_send").len(), 1);
+}
+
+#[test]
+fn a_chat_whose_provider_answers_nothing_shows_no_card_and_sends() {
+    let mut world = start_as(Daemon::scripted(), sigma(None));
+    emit(&mut world, 1, true, timeline(rows(), idle()));
+    assert!(!shows(&world, CARD));
+    click(&mut world, COMPOSER);
+    world.gesture(|app| app.type_text("carry on"));
+    press(&mut world, Key::Enter);
+    assert_eq!(sent(&world, "chat_send").len(), 1);
+}
+
+#[test]
+fn sign_in_runs_the_command_in_a_shell_on_the_chats_machine_and_its_exit_answers_the_sign_in() {
+    let daemon = Daemon::scripted();
+    daemon.on("chat_sign_in", |_| sign_in("waiting", None));
+    daemon.on("attach_session", |r| {
+        message(AttachResultMessage {
+            id: r["id"].as_str().unwrap().into(),
+            success: true,
+            running: Some(true),
+            ..AttachResultMessage::new()
+        })
+    });
+    let mut world = opened(daemon, on_outpost(), "signed_out");
+    world.daemon.emit(OutpostsUpdatedMessage {
+        outposts: vec![OutpostInfo {
+            id: "outpost-1".into(),
+            name: "studio".into(),
+            destination: "studio:7777".into(),
+            state: "connected".into(),
+            reach: "reachable".into(),
+            state_since: "2026-11-30T12:00:00Z".into(),
+            ..OutpostInfo::default()
+        }],
+        ..OutpostsUpdatedMessage::new()
+    });
+    world.settle();
+    click(&mut world, &part("sign_in"));
+    let asked = sent(&world, "chat_sign_in");
+    assert_eq!(asked.len(), 1);
+    assert_eq!(
+        (&asked[0]["host"], &asked[0]["agent"], &asked[0]["provider"]),
+        (&json!("outpost-1"), &json!("sigma"), &json!("script"))
+    );
+    let spawned = sent(&world, "spawn_session");
+    assert_eq!(spawned.len(), 1, "one sign-in shell");
+    let spawn = &spawned[0];
+    assert_eq!(spawn["agent"], "shell");
+    assert_eq!(
+        spawn["host"], "outpost-1",
+        "the shell runs on the chat's machine"
+    );
+    assert_eq!(
+        spawn["typed"],
+        "CLAUDE_CONFIG_DIR='/home/me/.claude two' claude auth login"
+    );
+    assert_eq!(
+        spawn["placement"]["chat_sign_in"],
+        json!({"agent": "sigma", "provider": "script"})
+    );
+    assert!(spawn["placement"]["desktop_id"].is_null(), "{spawn}");
+
+    shell_bound(&mut world, Some("outpost-1"));
+    assert_eq!(
+        slots(&world, "rt-sign"),
+        1,
+        "the card draws the sign-in shell"
+    );
+    assert_eq!(sent(&world, "spawn_session").len(), 1);
+
+    world.daemon.on("chat_sign_in_answer", |_| {
+        sign_in("succeeded", Some("me@example.com"))
+    });
+    world.daemon.on("chat_providers", |_| providers("ready"));
+    world
+        .daemon
+        .emit_frame(output_frame_to("rt-sign", 1, &ran("claude auth login", "")));
+    world.settle();
+    let answered = sent(&world, "chat_sign_in_answer");
+    assert_eq!(answered.len(), 1);
+    assert_eq!(answered[0]["flow"], "flow-1");
+    assert_eq!(answered[0]["exited"], true);
+    assert_eq!(answered[0]["host"], "outpost-1");
+    let listed = sent(&world, "chat_providers");
+    assert_eq!(
+        listed.last().unwrap()["refresh"],
+        true,
+        "the account is read again"
+    );
+    assert!(!shows(&world, CARD), "a ready provider shows no card");
+    assert!(
+        sent(&world, "unregister").iter().any(|r| r["id"] == SHELL),
+        "the sign-in shell ends"
+    );
+}
+
+#[test]
+fn a_sign_in_that_failed_says_why_and_tries_again() {
+    let daemon = Daemon::scripted();
+    daemon.on("chat_sign_in", |_| sign_in("waiting", None));
+    let mut world = opened(daemon, sigma(None), "signed_out");
+    click(&mut world, &part("sign_in"));
+    shell_bound(&mut world, None);
+    world.daemon.on("chat_sign_in_answer", |_| {
+        sign_in("failed", Some("Claude Code exited before it signed in."))
+    });
+    world.daemon.emit_frame(output_frame_to(
+        "rt-sign",
+        1,
+        b"\x1b]133;A\x07$ \x1b]133;B\x07claude auth login\r\n\x1b]133;C\x07\r\n\x1b]133;D;1\x07\x1b]133;A\x07$ ",
+    ));
+    world.settle();
+    assert_eq!(sent(&world, "chat_sign_in_answer")[0]["exited"], false);
+    assert_eq!(
+        named(&world, &part("said")).as_deref(),
+        Some("Claude Code exited before it signed in.")
+    );
+    click(&mut world, &part("retry"));
+    assert_eq!(
+        sent(&world, "chat_sign_in").len(),
+        2,
+        "Try again signs in again"
+    );
+}
+
+#[test]
+fn cancel_ends_the_sign_in_and_its_shell() {
+    let daemon = Daemon::scripted();
+    daemon.on("chat_sign_in", |_| sign_in("waiting", None));
+    let mut world = opened(daemon, sigma(None), "signed_out");
+    click(&mut world, &part("sign_in"));
+    shell_bound(&mut world, None);
+    click(&mut world, &part("cancel"));
+    let answered = sent(&world, "chat_sign_in_answer");
+    assert_eq!(answered.len(), 1);
+    assert_eq!(answered[0]["cancel"], true);
+    assert!(sent(&world, "unregister").iter().any(|r| r["id"] == SHELL));
+    assert!(
+        shows(&world, &part("sign_in")),
+        "the card offers to sign in again"
+    );
+}
+
+#[test]
+fn a_sign_in_shell_left_from_before_ends_and_the_card_offers_to_sign_in() {
+    let mut world = opened(Daemon::scripted(), sigma(None), "signed_out");
+    shell_bound(&mut world, None);
+    assert!(
+        sent(&world, "unregister").iter().any(|r| r["id"] == SHELL),
+        "the shell of a sign-in no longer running ends"
+    );
+    assert!(sent(&world, "chat_sign_in").is_empty());
+    assert!(shows(&world, &part("sign_in")));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn closing_the_chat_tile_cancels_its_sign_in_and_ends_the_shell() {
+    let daemon = Daemon::scripted();
+    daemon.on("chat_sign_in", |_| sign_in("waiting", None));
+    let mut world = opened(daemon, sigma(None), "signed_out");
+    click(&mut world, &part("sign_in"));
+    shell_bound(&mut world, None);
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            id: "work".into(),
+            name: "Work".into(),
+            current_desktop_id: "work/desktop_1".into(),
+            ..Profile::default()
+        },
+        desktops: vec![Desktop {
+            id: "work/desktop_1".into(),
+            profile_id: "work".into(),
+            name: "Desktop 1".into(),
+            order_key: "1".into(),
+            revision: 2,
+            ..Desktop::default()
+        }],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+    let answered = sent(&world, "chat_sign_in_answer");
+    assert_eq!(answered.len(), 1, "{answered:?}");
+    assert_eq!(answered[0]["cancel"], true);
+    assert_eq!(answered[0]["flow"], "flow-1");
+    assert!(sent(&world, "unregister").iter().any(|r| r["id"] == SHELL));
+}
+
+#[test]
+fn a_run_the_provider_signed_out_reads_the_account_again_and_brings_the_card_back() {
+    let daemon = Daemon::scripted();
+    let mut world = opened(daemon, sigma(None), "ready");
+    assert!(!shows(&world, CARD));
+    world
+        .daemon
+        .on("chat_providers", |_| providers("signed_out"));
+    let ended = json!({"_tag": "end", "id": "e5", "entry": 5, "outcome": "failed",
+                       "reason": "signed_out", "provider": "script"});
+    change(&mut world, 2, json!([["s", ["rows", 3], ended]]));
+    let listed = sent(&world, "chat_providers");
+    assert_eq!(listed.last().unwrap()["refresh"], true, "{listed:?}");
+    assert_eq!(
+        named(&world, &part("title")).as_deref(),
+        Some("script signed you out")
+    );
+    click(&mut world, "tile.c.chat.continue");
+    assert!(
+        sent(&world, "chat_continue").is_empty(),
+        "Continue waits for the account too"
+    );
+}
+
+#[test]
+fn a_sign_in_with_a_page_opens_it_on_this_machine_and_waits_for_its_end() {
+    let daemon = Daemon::scripted();
+    daemon.on("chat_sign_in", |_| browser_sign_in("waiting"));
+    let mut world = opened(daemon, on_outpost(), "signed_out");
+    click(&mut world, &part("sign_in"));
+    assert_eq!(
+        world.opened_links(),
+        vec!["https://auth.example.com/authorize?state=s1".to_owned()],
+        "the page opens in the browser on the app's machine"
+    );
+    assert!(
+        sent(&world, "spawn_session").is_empty(),
+        "a page needs no shell"
+    );
+    let waiting = sent(&world, "chat_sign_in_answer");
+    assert_eq!(waiting.len(), 1, "the app waits for the sign-in's end");
+    assert_eq!(waiting[0]["host"], "outpost-1");
+    assert!(
+        waiting[0]["exited"].is_null() && waiting[0]["cancel"].is_null(),
+        "{}",
+        waiting[0]
+    );
+    click(&mut world, &part("open"));
+    assert_eq!(
+        world.opened_links().len(),
+        1,
+        "Open the page again opens it again"
+    );
+    assert!(shows(&world, &part("cancel")));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn a_page_sign_in_that_ends_reads_the_account_again_and_the_card_goes() {
+    let daemon = Daemon::scripted();
+    daemon.on("chat_sign_in", |_| browser_sign_in("waiting"));
+    daemon.answer_in_turn("chat_sign_in_answer", [attn_testkit::Answer::Hold]);
+    let mut world = opened(daemon, sigma(None), "signed_out");
+    click(&mut world, &part("sign_in"));
+    world.daemon.on("chat_providers", |_| providers("ready"));
+    let request = sent(&world, "chat_sign_in_answer")[0]["request_id"].clone();
+    let mut ended = browser_sign_in("succeeded");
+    ended["request_id"] = request;
+    world.daemon.emit(ended);
+    world.settle();
+    assert_eq!(
+        sent(&world, "chat_providers").last().unwrap()["refresh"],
+        true
+    );
+    assert!(!shows(&world, CARD));
+}
+
+#[test]
+fn a_sign_in_shell_left_for_a_provider_that_reads_ready_ends_and_signs_in_to_nothing() {
+    let mut world = opened(Daemon::scripted(), sigma(None), "ready");
+    shell_bound(&mut world, None);
+    assert!(
+        sent(&world, "chat_sign_in").is_empty(),
+        "nothing to pick up"
+    );
+    assert!(
+        sent(&world, "unregister").iter().any(|r| r["id"] == SHELL),
+        "the shell of a ready provider ends"
+    );
+    assert!(!shows(&world, CARD));
+}
+
+#[test]
+fn a_sign_in_the_home_cancelled_offers_to_try_again() {
+    let daemon = Daemon::scripted();
+    daemon.on("chat_sign_in", |_| browser_sign_in("waiting"));
+    daemon.answer_in_turn(
+        "chat_sign_in_answer",
+        [attn_testkit::Answer::Hold, attn_testkit::Answer::Hold],
+    );
+    let mut world = opened(daemon, sigma(None), "signed_out");
+    click(&mut world, &part("sign_in"));
+    let request = sent(&world, "chat_sign_in_answer")[0]["request_id"].clone();
+    let mut ended = browser_sign_in("cancelled");
+    ended["request_id"] = request;
+    world.daemon.emit(ended);
+    world.settle();
+    assert!(shows(&world, &part("retry")), "{}", world.screen());
+    click(&mut world, &part("retry"));
+    assert_eq!(sent(&world, "chat_sign_in").len(), 2);
+}

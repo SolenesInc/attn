@@ -113,6 +113,9 @@ fn changed(state: &mut State) {
 /// Sends what the composer holds to the chat of `session`: the chat takes it as its next
 /// message, or into the run that works.
 pub(super) fn send(state: &mut State, session: &str, tx: &mut Tx) {
+    if crate::accounts::waits(state, session) {
+        return crate::accounts::press_main(state, session, tx);
+    }
     let request = state.next_request_id();
     let talk = talk_of(state, session);
     let text = talk.draft.text.trim().to_owned();
@@ -309,6 +312,9 @@ fn give_back(draft: &mut TextEdit, words: impl IntoIterator<Item = String>) {
 }
 
 fn continue_run(state: &mut State, session: &str, tx: &mut Tx) {
+    if crate::accounts::waits(state, session) {
+        return;
+    }
     let session = session.to_owned();
     state.act(
         |request_id| ChatContinueMessage {
@@ -381,13 +387,21 @@ pub(super) fn follow(state: &mut State, held: Option<(&str, &str)>, tx: &mut Tx)
 
 /// What the person writes and answers with, under a chat's rows: the call it asks about, while
 /// it asks, else the composer and what it can do now.
-pub(super) fn dock(pane: &str, session: &str, chat: &Chat, talk: &Talk, t: &Tokens) -> El {
+pub(super) fn dock(
+    (pane, session): (&str, &str),
+    chat: &Chat,
+    talk: &Talk,
+    sign_in: Option<El>,
+    t: &Tokens,
+) -> El {
+    let waits = sign_in.is_some();
     let asked = asking(chat, talk).map(|asking| ask(pane, session, &asking, t));
     let parts = asked
         .into_iter()
+        .chain(sign_in)
         .chain([
             attn_ui::blocks::chat_composer(field(pane, session, talk, t), t),
-            footer(pane, session, chat, t),
+            footer(pane, session, chat, waits, t),
         ])
         .collect();
     attn_ui::blocks::chat_dock(format!("tile.{pane}.chat.dock"), parts, t)
@@ -523,7 +537,7 @@ fn composer_keys(
     true
 }
 
-fn footer(pane: &str, session: &str, chat: &Chat, t: &Tokens) -> El {
+fn footer(pane: &str, session: &str, chat: &Chat, waits: bool, t: &Tokens) -> El {
     let target = model_target(session);
     let model = super::state_line::model_words(chat).map(|said| {
         let session = session.to_owned();
@@ -550,6 +564,7 @@ fn footer(pane: &str, session: &str, chat: &Chat, t: &Tokens) -> El {
             Button::new(label)
                 .look(look)
                 .size(Size::Compact)
+                .disabled(waits && key != "stop")
                 .on_press_tx(move |state: &mut State, tx: &mut Tx| run(state, &session, tx))
                 .build(t),
         )

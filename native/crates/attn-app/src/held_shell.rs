@@ -4,7 +4,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use attn_protocol::{SessionPlacement, SpawnSessionMessage, TerminalBinding, UnregisterMessage};
+use attn_protocol::{
+    ChatSignInPlace, SessionPlacement, SpawnSessionMessage, TerminalBinding, UnregisterMessage,
+};
 use attn_ui::Tokens;
 use rune::{El, Tx, col};
 
@@ -12,31 +14,51 @@ use crate::State;
 use crate::requests::Answer;
 
 const MOVE_CHECK: &str = "settings.machines.fix.terminal";
+const SIGN_IN: &str = "chat.sign_in.terminal";
 
 /// What holds an embedded shell's terminal in place of a pane.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Owner {
     /// The failed check named `check` of a home move to `machine`.
     MoveCheck { machine: String, check: String },
+    /// The sign-in to `provider` of the chat harness `agent` on `host`, empty for the home.
+    SignIn {
+        host: String,
+        agent: String,
+        provider: String,
+    },
 }
 
 impl Owner {
     /// The owner of the shell `binding` holds, when an owner holds one.
-    fn of(state: &State, binding: &TerminalBinding) -> Option<Owner> {
+    fn of(facts: &attn_client::Facts, binding: &TerminalBinding) -> Option<Owner> {
+        let session = (facts.sessions.iter()).find(|s| s.id == binding.session_id)?;
+        if let Some(sign_in) = &binding.chat_sign_in {
+            return Some(Owner::SignIn {
+                host: session.host.clone().unwrap_or_default(),
+                agent: sign_in.agent.clone(),
+                provider: sign_in.provider.clone(),
+            });
+        }
         let check = binding.move_check.clone()?;
-        let machine = host_of(state, &binding.session_id)?.to_owned();
+        let machine = session.host.clone()?;
         Some(Owner::MoveCheck { machine, check })
     }
 
     /// Whether an owner holds the shell of `binding`, before the window knows its session.
     fn holds(binding: &TerminalBinding) -> bool {
-        binding.move_check.is_some()
+        binding.move_check.is_some() || binding.chat_sign_in.is_some()
     }
 
     /// The key of the element that holds the keyboard for the owner's shell.
     pub(crate) fn terminal_key(&self) -> String {
         match self {
             Owner::MoveCheck { check, .. } => format!("{MOVE_CHECK}.{check}"),
+            Owner::SignIn {
+                host,
+                agent,
+                provider,
+            } => format!("{SIGN_IN}.{host}.{agent}.{provider}"),
         }
     }
 
@@ -46,13 +68,22 @@ impl Owner {
                 move_check: Some(check.clone()),
                 ..SessionPlacement::default()
             },
+            Owner::SignIn {
+                agent, provider, ..
+            } => SessionPlacement {
+                chat_sign_in: Some(ChatSignInPlace {
+                    agent: agent.clone(),
+                    provider: provider.clone(),
+                }),
+                ..SessionPlacement::default()
+            },
         }
     }
 }
 
 /// Whether the focused element is an embedded shell's.
 pub(crate) fn focused(key: Option<&str>) -> bool {
-    key.is_some_and(|key| key.starts_with(MOVE_CHECK))
+    key.is_some_and(|key| key.starts_with(MOVE_CHECK) || key.starts_with(SIGN_IN))
 }
 
 #[derive(Default)]
@@ -91,24 +122,31 @@ fn shells(state: &mut State) -> &mut Shells {
     &mut state.window.shells
 }
 
-fn host_of<'f>(state: &'f State, session: &str) -> Option<&'f str> {
-    (state.facts.sessions.iter())
-        .find(|s| s.id == session)
-        .and_then(|s| s.host.as_deref())
-}
-
 /// The shell that `owner` holds.
 pub(crate) fn held<'f>(state: &'f State, owner: &Owner) -> Option<&'f TerminalBinding> {
-    let closed = &state.window.shells.closed;
-    (state.facts.held_terminals.iter())
-        .find(|b| !closed.contains(&b.session_id) && Owner::of(state, b).as_ref() == Some(owner))
+    held_in(&state.facts, &state.window.shells, owner)
 }
 
-pub(crate) fn shown<'f>(state: &'f State, owner: &Owner) -> Shown<'f> {
-    if let Some(binding) = held(state, owner) {
+fn held_in<'f>(
+    facts: &'f attn_client::Facts,
+    shells: &Shells,
+    owner: &Owner,
+) -> Option<&'f TerminalBinding> {
+    (facts.held_terminals.iter()).find(|b| {
+        !shells.closed.contains(&b.session_id) && Owner::of(facts, b).as_ref() == Some(owner)
+    })
+}
+
+/// What `owner`'s shell shows now.
+pub(crate) fn shown<'f>(
+    facts: &'f attn_client::Facts,
+    shells: &'f Shells,
+    owner: &Owner,
+) -> Shown<'f> {
+    if let Some(binding) = held_in(facts, shells, owner) {
         return Shown::Held(binding);
     }
-    match state.window.shells.starting.get(owner) {
+    match shells.starting.get(owner) {
         Some(Spawn::Starting(_)) => Shown::Starting,
         Some(Spawn::Refused(why)) => Shown::Refused(why),
         None => Shown::None,
@@ -117,8 +155,9 @@ pub(crate) fn shown<'f>(state: &'f State, owner: &Owner) -> Shown<'f> {
 
 /// The shells the window shows now, by their owners' pages.
 fn on_screen(state: &State) -> Vec<&TerminalBinding> {
-    (crate::settings::machines::fix::owners_shown(state).iter())
-        .filter_map(|owner| held(state, owner))
+    (crate::settings::machines::fix::owners_shown(state).into_iter())
+        .chain(crate::chat::sign_in_shells_shown(state))
+        .filter_map(|owner| held(state, &owner))
         .collect()
 }
 
@@ -143,7 +182,7 @@ pub(crate) fn drawn_terminals<'f>(
 pub(crate) fn keys_terminal(state: &State) -> Option<String> {
     let keys = state.window.shells.keys.as_ref()?;
     (on_screen(state).into_iter())
-        .find(|b| Owner::of(state, b).as_ref() == Some(keys))
+        .find(|b| Owner::of(&state.facts, b).as_ref() == Some(keys))
         .map(|b| b.terminal_id.clone())
 }
 
@@ -152,9 +191,11 @@ pub(crate) fn holds(state: &State) -> bool {
     state.window.shells.keys.is_some()
 }
 
-/// Whether `owner`'s shell holds the keyboard, or will once it starts.
-pub(crate) fn holds_keys(state: &State, owner: &Owner) -> bool {
-    state.window.shells.keys.as_ref() == Some(owner)
+impl Shells {
+    /// Whether `owner`'s shell holds the keyboard, or will once it starts.
+    pub(crate) fn holds_keys(&self, owner: &Owner) -> bool {
+        self.keys.as_ref() == Some(owner)
+    }
 }
 
 /// A paste types into the embedded shell that holds the keyboard.
@@ -238,7 +279,7 @@ fn close_spawn(state: &mut State, spawn: Spawn) {
 pub(crate) fn close(state: &mut State, which: impl Fn(&Owner) -> bool, tx: &mut Tx) {
     let held: Vec<String> = (state.facts.held_terminals.iter())
         .filter(|b| !state.window.shells.closed.contains(&b.session_id))
-        .filter(|b| Owner::of(state, b).is_some_and(|owner| which(&owner)))
+        .filter(|b| Owner::of(&state.facts, b).is_some_and(|owner| which(&owner)))
         .map(|b| b.session_id.clone())
         .collect();
     let starting = &mut shells(state).starting;
@@ -284,7 +325,7 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) -> bool {
         }
     }
     let drawing: Vec<(String, Option<Owner>)> = (on_screen(state).iter())
-        .map(|b| (b.terminal_id.clone(), Owner::of(state, b)))
+        .map(|b| (b.terminal_id.clone(), Owner::of(&state.facts, b)))
         .collect();
     let terminals: Vec<String> = drawing.iter().map(|(t, _)| t.clone()).collect();
     if shells(state).drawing != terminals {
@@ -308,6 +349,21 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) -> bool {
     {
         crate::settings::machines::fix::finished_cleanly(state, tx);
     }
+    for (owner, exit) in finished {
+        if let Owner::SignIn {
+            host,
+            agent,
+            provider,
+        } = owner
+        {
+            let provider = crate::accounts::Provider {
+                host,
+                agent,
+                id: provider,
+            };
+            crate::accounts::shell_exited(state, provider, exit, tx);
+        }
+    }
     changed
 }
 
@@ -320,6 +376,7 @@ pub(crate) fn hand_back(state: &mut State, tx: &mut Tx) -> bool {
         Owner::MoveCheck { check, .. } => {
             crate::settings::machines::fix::hand_back(state, &check, tx)
         }
+        Owner::SignIn { .. } => crate::chat::hand_back_sign_in(state, &owner, tx),
     }
     true
 }
@@ -340,7 +397,7 @@ pub(crate) fn terminal(
     crate::desktop::ask_terminal(
         state,
         (&binding.terminal_id, &binding.session_id),
-        holds_keys(state, owner),
+        state.window.shells.holds_keys(owner),
         scale,
         t,
     )

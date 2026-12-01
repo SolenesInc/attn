@@ -167,6 +167,7 @@ mod wire {
     mod browser;
     mod callouts;
     mod chat;
+    mod chat_sign_in;
     mod chat_tile;
     mod chief;
     mod colors;

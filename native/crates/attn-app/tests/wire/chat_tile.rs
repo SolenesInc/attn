@@ -11,11 +11,11 @@ use rune::{Key, KeyEvent, Mods};
 use serde_json::{Value, json};
 
 const DESKTOP: &str = "work/desktop_1";
-const SESSION: &str = "sess-chat";
+pub(super) const SESSION: &str = "sess-chat";
 const COURIER: &str = "wire-client/sess-chat";
 const VIEW: &str = "tile.c.chat";
 
-fn press(world: &mut World, key: Key) {
+pub(super) fn press(world: &mut World, key: Key) {
     world.gesture(|app| {
         app.key(KeyEvent {
             key,
@@ -70,7 +70,7 @@ fn arrange(world: &mut World, tree: Value, revision: i64) {
     world.settle();
 }
 
-fn sigma(launch: Option<SessionLaunch>) -> Session {
+pub(super) fn sigma(launch: Option<SessionLaunch>) -> Session {
     Session {
         id: SESSION.into(),
         label: "Chat".into(),
@@ -86,7 +86,7 @@ fn start(daemon: Daemon) -> World {
     start_as(daemon, sigma(None))
 }
 
-fn start_as(daemon: Daemon, session: Session) -> World {
+pub(super) fn start_as(daemon: Daemon, session: Session) -> World {
     let daemon = daemon.state(InitialStateMessage {
         selected_profile_id: Some("work".into()),
         profiles: Some(vec![Profile {
@@ -104,16 +104,16 @@ fn start_as(daemon: Daemon, session: Session) -> World {
     world
 }
 
-fn emit(world: &mut World, n: i64, fresh: bool, load: Value) {
+pub(super) fn emit(world: &mut World, n: i64, fresh: bool, load: Value) {
     world.daemon.deliver(COURIER, n, fresh, &load);
     world.settle();
 }
 
-fn timeline(rows: Value, state: Value) -> Value {
+pub(super) fn timeline(rows: Value, state: Value) -> Value {
     json!([{"_tag": "timeline", "timeline": {"conversation": "c1", "rows": rows, "state": state}}])
 }
 
-fn idle() -> Value {
+pub(super) fn idle() -> Value {
     json!({"status": "idle", "tokens": 1200, "approvals": [], "model": {"provider": "script", "model": "script-code-mode"}})
 }
 
@@ -148,7 +148,7 @@ fn said_in(world: &World, key: &str) -> Vec<String> {
         .collect()
 }
 
-fn rows() -> Value {
+pub(super) fn rows() -> Value {
     json!([
         {"_tag": "user", "id": "u1", "entry": 1, "text": "Fix the bug"},
         work_row(),
@@ -582,7 +582,7 @@ fn accepted() -> Value {
     json!({"event": "chat_result", "success": true, "accepted": true})
 }
 
-fn change(world: &mut World, n: i64, ops: Value) {
+pub(super) fn change(world: &mut World, n: i64, ops: Value) {
     emit(world, n, false, json!([{"_tag": "change", "ops": ops}]));
 }
 

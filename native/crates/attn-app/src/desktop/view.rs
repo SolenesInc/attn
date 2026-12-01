@@ -209,7 +209,15 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
                     &crate::garden::TileReads::of(state),
                     (&state.drafts, &state.readings),
                     &state.browser,
-                    (state.window.hints.shown(), &state.views),
+                    (
+                        state.window.hints.shown(),
+                        &state.views,
+                        (
+                            &state.window.accounts,
+                            &state.window.shells,
+                            crate::chat::back_chord(state),
+                        ),
+                    ),
                 ),
                 (
                     t,
@@ -578,6 +586,9 @@ pub(super) fn lone(
         hints: state.window.hints.shown(),
         launch_tiles: &state.window.desk.launch_tiles,
         chats: &state.window.desk.chats,
+        accounts: &state.window.accounts,
+        shells: &state.window.shells,
+        back: crate::chat::back_chord(state),
         screen: super::tile_look::Screen {
             soft: false,
             marking: None,
@@ -635,7 +646,15 @@ type Stores<'a> = (
     &'a crate::garden::TileReads<'a>,
     (&'a crate::markdown::Drafts, &'a crate::markdown::Readings),
     &'a crate::browser::Browsers,
-    (Option<&'a crate::hints::Shown>, &'a crate::view::Tiles),
+    (
+        Option<&'a crate::hints::Shown>,
+        &'a crate::view::Tiles,
+        (
+            &'a crate::accounts::Accounts,
+            &'a crate::held_shell::Shells,
+            Option<String>,
+        ),
+    ),
 );
 
 fn screen(
@@ -644,7 +663,15 @@ fn screen(
     facts: &attn_client::Facts,
     (settles, keys, sublines): HeaderReads,
     holder: Option<&Holder>,
-    (terminals, pictures, notebook, seeds, marks, browsers, (hints, view_tiles)): Stores,
+    (
+        terminals,
+        pictures,
+        notebook,
+        seeds,
+        marks,
+        browsers,
+        (hints, view_tiles, (accounts, shells, back)),
+    ): Stores,
     (t, scale, now_ms, (focus_style, arranging, nudged), following): (
         &Tokens,
         f32,
@@ -719,6 +746,9 @@ fn screen(
                     stale: &stale,
                     launch_tiles: &desk.launch_tiles,
                     chats: &desk.chats,
+                    accounts,
+                    shells,
+                    back: back.clone(),
                     forks: &forks,
                     shared: &shared,
                     t,
@@ -830,6 +860,10 @@ struct TileCx<'a> {
     stale: &'a [String],
     launch_tiles: &'a crate::launch_tile::LaunchTiles,
     chats: &'a crate::chat::Tiles,
+    accounts: &'a crate::accounts::Accounts,
+    shells: &'a crate::held_shell::Shells,
+    /// The chord that hands the keyboard back from an embedded shell.
+    back: Option<String>,
     /// Forks whose original no tile shows, with what each was forked from.
     forks: &'a [(String, String)],
     /// Sessions whose conversation another terminal also has open, with where it is.
@@ -1135,7 +1169,17 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
         (LeafKind::Pane, Some(pane)) if pane.is_chat() => crate::chat::body(
             cx.chats,
             (&pane.pane_id, &pane.session_id, held),
-            cx.facts,
+            (
+                cx.facts,
+                &crate::chat::Signs {
+                    accounts: cx.accounts,
+                    shells: cx.shells,
+                    terminals: cx.terminals,
+                    colors: cx.terminal_colors,
+                    back: cx.back.clone(),
+                    scale: cx.scale,
+                },
+            ),
             cx.now_ms,
             t,
         ),
@@ -1959,11 +2003,22 @@ pub(crate) fn ask_terminal(
     let colors = crate::color_scheme(&state.facts.settings)
         .colors(t.dark)
         .terminal;
+    embedded_terminal(&state.terminals, &colors, (runtime, session), held, scale)
+}
+
+/// A terminal drawn inside a page or a card in place of a pane, as `ask_terminal` is.
+pub(crate) fn embedded_terminal(
+    terminals: &Terminals,
+    colors: &TerminalColors,
+    (runtime, session): (&str, &str),
+    held: bool,
+    scale: f32,
+) -> El {
     let caret = held
-        .then(|| ime_caret(&state.terminals, runtime, &colors))
+        .then(|| ime_caret(terminals, runtime, colors))
         .flatten();
     let pointing_link =
-        state.terminals.pointing_link() == Some(runtime) || state.terminals.pointing_mark(runtime);
+        terminals.pointing_link() == Some(runtime) || terminals.pointing_mark(runtime);
     let nowhere = Holder {
         desktop: String::new(),
         pane: String::new(),
@@ -1974,7 +2029,7 @@ pub(crate) fn ask_terminal(
         nowhere,
         caret,
         pointing_link,
-        (&colors, scale),
+        (colors, scale),
     )
 }
 

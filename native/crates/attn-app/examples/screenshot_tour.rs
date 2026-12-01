@@ -8206,6 +8206,16 @@ fn markdown_reader(dark: bool) {
 /// A Sigma chat beside agent `a`, the chat's tile active, its rows those `load` sends; its work
 /// row's calls answer `calls` when it unfolds.
 fn chat_beside(dark: bool, load: Value, calls: Value) -> World {
+    chat_beside_answering(dark, load, calls, |_| {})
+}
+
+/// As `chat_beside`, with `answering` setting what the daemon answers before the app connects.
+fn chat_beside_answering(
+    dark: bool,
+    load: Value,
+    calls: Value,
+    answering: impl FnOnce(&Daemon),
+) -> World {
     let mut state = initial(dark, pane("c"), vec![]);
     let chat = Session {
         agent: "sigma".into(),
@@ -8229,6 +8239,7 @@ fn chat_beside(dark: bool, load: Value, calls: Value) -> World {
         "chat_rows",
         [attn_testkit::Answer::Rows(json!({"rows": calls}))],
     );
+    answering(&daemon);
     let mut world = start(daemon);
     let watched = world.daemon.sent_of("chat_watch");
     let Some(courier) = watched.first().and_then(|watch| watch["courier"].as_str()) else {
@@ -8303,6 +8314,35 @@ fn chat_tile(dark: bool) {
         world.settle();
     }
     snap(&mut world, "chat-tile", dark);
+}
+
+/// A chat whose provider signed it out: the sign-in card above the composer, Send waiting.
+fn chat_tile_signed_out(dark: bool) {
+    let rows = json!([
+        {"_tag": "user", "id": "u1", "entry": 1, "text": "The parser drops the last token of a file with no trailing newline. Can you fix it?"},
+        {"_tag": "end", "id": "e1", "entry": 2, "outcome": "failed", "reason": "signed_out", "provider": "claude"},
+    ]);
+    let mut state = chat_state("idle");
+    state["model"]["provider"] = json!("claude");
+    let mut world = chat_beside_answering(dark, chat_timeline(rows, state), json!([]), |daemon| {
+        daemon.on("chat_providers", |_| {
+            message(attn_protocol::ChatProvidersResultMessage {
+                agent: "sigma".into(),
+                providers: Some(vec![attn_protocol::ChatProvider {
+                    id: "claude".into(),
+                    kind: "claude".into(),
+                    status: "signed_out".into(),
+                    sign_in: vec!["terminal".into()],
+                    ..attn_protocol::ChatProvider::default()
+                }]),
+                success: true,
+                ..attn_protocol::ChatProvidersResultMessage::new()
+            })
+        });
+    });
+    world.gesture(|app| app.type_text("Thanks, and the lexer?"));
+    world.settle();
+    snap(&mut world, "chat-tile-signed-out", dark);
 }
 
 fn chat_tile_working(dark: bool) {
@@ -10513,6 +10553,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("markdown_missing", || markdown_missing(dark));
         scene("chat_tile", || chat_tile(dark));
         scene("chat_tile_working", || chat_tile_working(dark));
+        scene("chat_tile_signed_out", || chat_tile_signed_out(dark));
         scene("chat_tile_opening", || chat_tile_opening(dark));
         scene("snooze_menu", || snooze_menu(dark));
         scene("rename_session", || rename_session(dark));
