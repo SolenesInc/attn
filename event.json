@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Brout stays off after a temporary migration failure",
+  "at": "2026-12-01T23:37:49.024Z",
+  "detail": "A temporary keychain read failure during legacy configuration migration can be masked by a successful empty gateway load. Brout then remains off after keychain recovery because periodic checkpoints do not retry migration. Preserve the retry and surface the conversion failure. Independently source-confirmed and measured with an isolated fake keychain.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/brout.go",
+    "line": 73
+  },
+  "culprit": "1ca8bd34fa431917aae4287ec71d08c22e683168"
+}
