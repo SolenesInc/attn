@@ -11,6 +11,7 @@ pub(crate) enum Section {
     Hygiene,
     Agents,
     Models,
+    Decision,
     BackgroundAgents,
     Delegation,
     Costs,
@@ -122,6 +123,15 @@ pub(crate) const GROUPS: &[Group] = &[
                 "Tiers describe how much intelligence a task needs. Your changes apply across profiles on this daemon; Reset restores attn’s mapping.",
                 "harness model tier light standard deep overrides defaults",
             ),
+            part_of(
+                "attention_supervisor",
+                item(
+                    Section::Decision,
+                    "Decision",
+                    "Models that answer decision questions, and where programs on your machines reach them.",
+                    "decision brout routing providers models typesafe openai systemone api key headers base url test config.toml import secrets keychain listen",
+                ),
+            ),
             item(
                 Section::BackgroundAgents,
                 "Background agents",
@@ -228,6 +238,7 @@ impl Section {
             Section::Hygiene => "hygiene",
             Section::Agents => "agents",
             Section::Models => "models",
+            Section::Decision => "decision",
             Section::BackgroundAgents => "backgroundAgents",
             Section::Delegation => "delegation",
             Section::Costs => "costs",

@@ -20,7 +20,27 @@ most 4,000 characters of the agent's last message.
 
 ## Set up
 
-Write the document as brout's `config.toml` and apply it from a terminal on
+While `attention_supervisor` is on, **Settings → Decision** manages the
+document from the app on any of your machines:
+
+- **Add provider** opens an editor for its name, protocol, base URL, API key
+  and headers. A key or header value that is set shows as set, never its
+  value, and stays as it is unless you paste a new one. When you change a
+  provider's name, protocol or base URL, the editor asks for its secrets
+  again.
+- The routing list moves each model up or down, removes it, or adds one as
+  `<provider>/<model>`. Removing a provider also removes the routing entries
+  that name it, after you confirm.
+- After each change, and when you press **Test all**, each routing entry
+  shows whether its model answered and how long it took.
+- **Import config.toml…**, on the empty page, applies a brout `config.toml`
+  as `attn brout apply` does.
+
+The **Attention supervisor** row in **Settings → Experimental** says which
+model the supervisor decides with: the first routing entry, or your harness's
+model while the list is empty.
+
+From a terminal, write the document as brout's `config.toml` and apply it on
 any of your machines:
 
 ```toml
@@ -109,8 +129,8 @@ placeholder works, because Attn ignores the one a request carries.
 The API has no authentication, so Attn serves it only on a loopback address.
 Attn keeps no log of the requests it serves.
 
-`attn settings get brout.state`, and the line under the attention supervisor
-in **Settings → Experimental**, say whether the API is up on your machine:
+`attn settings get brout.state`, and the **This machine** line in
+**Settings → Decision**, say whether the API is up on your machine:
 
 - `serving 127.0.0.1:7979` on the home, and
   `serving 127.0.0.1:7979, forwarding to <home>` on an outpost.

@@ -35,7 +35,7 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
                 .aside(format!("{on} of {} on", features.len()))
                 .push_all(features.into_iter().flat_map(|feature| {
                     let below = match feature.key {
-                        "attention_supervisor" => brout::blocks(state, t),
+                        "attention_supervisor" => brout::decides_with(state, t),
                         _ => Vec::new(),
                     };
                     std::iter::once(flag(state, feature, t)).chain(below)

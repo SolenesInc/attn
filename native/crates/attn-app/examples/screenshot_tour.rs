@@ -4697,24 +4697,112 @@ fn settings_updates(dark: bool) {
     );
 }
 
-/// The brout row under the attention supervisor in Settings → Experimental, with brout's API
-/// serving.
+/// Settings → Decision: with nothing set up, with two providers after Test all and one entry
+/// failing, with the editor open on a provider whose secrets are set, and with the daemon's
+/// refusal under the base URL; and the line under the attention supervisor in Experimental.
 fn settings_brout(dark: bool) {
-    let mut world = settings_world(
+    const TWO: &str = r#"{"routing":["typesafe/jev-latest","gateway/gpt-6-luna"],"providers":{"typesafe":{"api_key":true},"gateway":{"protocol":"openai","base_url":"https://gateway.example.com/openai","headers":{"x-api-key":true}}}}"#;
+    let answer = |daemon: &Daemon| {
+        daemon.on("brout_test", |r: &Request| {
+            let model = r["model"].as_str().unwrap_or_default().to_owned();
+            let failing = model.starts_with("gateway/");
+            let error = failing.then(|| format!("{model} answered 401: invalid API key"));
+            message(attn_protocol::BroutResultMessage {
+                request_id: r["request_id"].as_str().unwrap_or_default().to_owned(),
+                success: true,
+                test: Some(attn_protocol::BroutTestResult {
+                    model,
+                    status: if failing { 401 } else { 200 },
+                    error,
+                    duration_ms: 180,
+                }),
+                ..attn_protocol::BroutResultMessage::new()
+            })
+        });
+        daemon.on("brout_apply", |r: &Request| {
+            message(attn_protocol::BroutResultMessage {
+                request_id: r["request_id"].as_str().unwrap_or_default().to_owned(),
+                success: false,
+                error: Some(
+                    "providers.gateway needs base_url; a custom systemone provider has no default"
+                        .into(),
+                ),
+                field: Some("providers.gateway.base_url".into()),
+                ..attn_protocol::BroutResultMessage::new()
+            })
+        });
+    };
+    let mut empty = settings_world(
         dark,
-        "experimental",
-        "brout",
+        "decision",
+        "decision",
         &[
             ("attention_supervisor", "true"),
-            ("brout.state", "serving 127.0.0.1:7979"),
+            ("brout.state", "off: no routing entry"),
         ],
         |_| {},
         |_| {},
     );
+    snap(&mut empty, "settings-decision-empty", dark);
+
+    let settings = [
+        ("attention_supervisor", "true"),
+        ("brout.config", TWO),
+        ("brout.secrets", "set (keychain)"),
+        ("brout.state", "serving 127.0.0.1:7979"),
+    ];
+    let mut world = settings_world(dark, "decision", "decision", &settings, |_| {}, answer);
+    click(&mut world, Target::key("settings.brout.test-all"));
+    snap(&mut world, "settings-decision-two-providers", dark);
+
+    click(
+        &mut world,
+        Target::key("settings.brout.provider.gateway.edit"),
+    );
     world.gesture(|app| {
+        app.update(|_, tx| {
+            tx.scroll_center_in_instant("settings.body", "settings.brout.editor.api-key.field")
+        })
+    });
+    snap(&mut world, "settings-decision-editor", dark);
+
+    click(
+        &mut world,
+        Target::key("settings.brout.editor.protocol.systemone"),
+    );
+    click(
+        &mut world,
+        Target::key("settings.brout.editor.header.x-api-key"),
+    );
+    world.gesture(|app| app.type_text("hv-team-91b2"));
+    click(&mut world, Target::key("settings.brout.editor.base-url"));
+    for _ in 0.."https://gateway.example.com/openai".len() {
+        tap(&mut world, Key::Backspace);
+    }
+    click(&mut world, Target::key("settings.brout.editor.save"));
+    world.gesture(|app| {
+        app.update(|_, tx| {
+            tx.scroll_center_in_instant("settings.body", "settings.brout.editor.base-url.field")
+        })
+    });
+    snap(&mut world, "settings-decision-refusal", dark);
+
+    let mut experimental = settings_world(
+        dark,
+        "experimental",
+        "experimental",
+        &settings,
+        |_| {},
+        |_| {},
+    );
+    experimental.gesture(|app| {
         app.update(|_, tx| tx.scroll_into_view_in("settings.body", "settings.brout"))
     });
-    snap(&mut world, "settings-brout-serving", dark);
+    snap(
+        &mut experimental,
+        "settings-experimental-decides-with",
+        dark,
+    );
 }
 
 /// The daemon's refusal of every setting write, as a long one echoing a path it could not make.

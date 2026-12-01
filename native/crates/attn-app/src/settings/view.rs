@@ -6,7 +6,7 @@ use rune_kit::{ScrollBar, TextInput};
 
 use super::sections::{self, Section};
 use super::{
-    agents, analytics, appearance, background, bus, controls, costs, delegation, desktop,
+    agents, analytics, appearance, background, brout, bus, controls, costs, delegation, desktop,
     experimental, github, hygiene, machines, models, phones, plugins, route, senders, tasks,
     updates,
 };
@@ -142,9 +142,10 @@ fn body(state: &State, scale: f32, t: &Tokens) -> El {
     state.window.settings.anchors.clear();
     let section = state.window.settings.section;
     let item = section.item();
-    let summary = match item.feature {
-        Some(key) => controls::feature(key).summary,
-        None => item.description,
+    let summary = match (section, item.feature) {
+        (Section::Decision, _) => brout::lead(state),
+        (_, Some(key)) => controls::feature(key).summary.to_owned(),
+        (_, None) => item.description.to_owned(),
     };
     let mut head = Head::new("settings.heading", item.label).lead(summary);
     if let Some(note) = item
@@ -211,6 +212,7 @@ fn page(state: &State, section: Section, scale: f32, t: &Tokens) -> Vec<Block> {
         Section::Costs => costs::page(state, t),
         Section::Agents => agents::page(state, t),
         Section::Models => models::page(state, t),
+        Section::Decision => brout::page(state, t),
         Section::Updates => updates::page(state, t),
         Section::Desktop => desktop::page(state, t),
         Section::Hygiene => hygiene::page(state, t),

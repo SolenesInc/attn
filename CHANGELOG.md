@@ -6,6 +6,16 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
 
 ---
 
+## [2026-12-02]
+
+### Added
+- **Settings → Decision manages brout's providers and routing list.** While
+  the attention supervisor is on, add, edit and remove providers, reorder the
+  routing list, and see whether each model answers, from the app on any of
+  your machines. A key or header value shows only as set. **Import
+  config.toml…** applies a brout config file. The attention supervisor's row
+  in **Settings → Experimental** says which model it decides with.
+
 ## [2026-12-01]
 
 ### Changed
