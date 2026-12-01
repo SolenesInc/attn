@@ -1,0 +1,1 @@
+Reloading a state-reporting plugin session (such as Xirp via attn-snipe) that crashed or was still starting before its first turn now carries its opening prompt on `driver.resume`, and clears it once the plugin reports `working`.
