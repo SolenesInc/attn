@@ -121,7 +121,7 @@ const SECTIONS: &[Section] = &[
             noted(
                 "Delegation chain or pull requests",
                 &[Of(Action::SessionDetails)],
-                |_| "Gives a popover under the pointer the keyboard.".into(),
+                |_| "Gives a callout, or a popover under the pointer, the keyboard.".into(),
             ),
             line(
                 "Stop the countdown, or keep the next turn",

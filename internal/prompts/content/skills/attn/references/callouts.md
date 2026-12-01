@@ -16,9 +16,11 @@ Run `attn callout anchors` first, to pick an anchor the user can see. Put the ag
 
 The command returns once the app accepts the callout. Continue your work, because there is no completion callback.
 
-The user advances the callout with Enter or →. On every step except the last, either key moves to the next step. On a last step that names an agent or desktop, either key goes to it and ends the callout. Esc, the card's ×, a new callout or a profile switch ends the callout. A callout with one step also ends on another overlay or a click elsewhere.
+A callout leaves the keyboard where it is. When a session, a text field or another tile has the keys, the user clicks the card to give them to it. From a session or a tile, the user can also press Cmd+I (Ctrl+Shift+I on Linux), and press it again to give them back. When nothing has them, the card takes them.
 
-A callout with several steps lets the user try what it points at. Another overlay, such as the command palette, hides the card, and the card comes back on the same step when the overlay closes. After a click elsewhere the card stays, and Enter, → and Esc go to what the user clicked until they click the card.
+With the keys on the card, the user advances the callout with Enter or →. On every step except the last, either key moves to the next step. On a last step that names an agent or desktop, either key goes to it and ends the callout. Esc, the card's ×, a new callout or a profile switch ends the callout. A callout with one step also ends on another overlay or a click elsewhere.
+
+A callout with several steps lets the user try what it points at. Another overlay, such as the command palette, hides the card, and the card comes back on the same step when the overlay closes. After a click elsewhere the card stays, and Enter, → and Esc go to what the user clicked until they click the card or press Cmd+I.
 
 The desktop app must be showing your profile. With no such app, `attn callout anchors` still lists the directory and says so, and `attn callout show` refuses. Use `--session <id>` only when pointing from another session.
 

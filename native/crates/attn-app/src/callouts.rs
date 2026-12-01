@@ -7,7 +7,7 @@ use attn_protocol::{
     CalloutAnchorsRequestMessage, CalloutResultMessage, CalloutShowRequestMessage, CalloutStep,
 };
 use attn_ui::blocks::{Inline, Stack, pointing_ring};
-use attn_ui::system::{Type, words};
+use attn_ui::system::{Type, keys_hint, words};
 use attn_ui::{Frame, GlyphButton, Tokens, glyph};
 use rune::{Align, Cx, El, ElementInfo, Key, KeyEvent, Mods, Side, Tx, col, el};
 use rune_kit::{Button, ButtonVariant, ControlSize};
@@ -368,6 +368,21 @@ fn take_keys(state: &mut State, tx: &mut Tx) {
     }
 }
 
+/// Session Details' key gives a showing callout the keyboard, and gives the window the keys back
+/// when the callout has it. False when no callout shows.
+pub(crate) fn toggle_keyboard(state: &mut State, tx: &mut Tx) -> bool {
+    let Some(callout) = state.window.callout.as_mut().filter(|c| !c.hidden) else {
+        return false;
+    };
+    if callout.released {
+        take_keys(state, tx);
+    } else {
+        callout.released = true;
+        tx.blur();
+    }
+    true
+}
+
 fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let released = state.window.callout.as_ref().is_none_or(|c| c.released);
     if released || ev.mods != Mods::default() {
@@ -414,7 +429,7 @@ pub(crate) fn layers(state: &State, cx: &Cx<State>, t: &Tokens) -> Vec<El> {
             .filter(|r| r[2] > 0.0 && r[3] > 0.0)
             .map(|r| (key, r))
     });
-    let card = card(callout, target.is_none(), t);
+    let card = card(state, callout, target.is_none(), t);
     let Some((key, rect)) = target else {
         return vec![centered(card)];
     };
@@ -444,7 +459,7 @@ fn centered(card: El) -> El {
         )
 }
 
-fn card(callout: &Callout, unanchored: bool, t: &Tokens) -> El {
+fn card(state: &State, callout: &Callout, unanchored: bool, t: &Tokens) -> El {
     let k = attn_ui::kit(t);
     let step = callout.step();
     let action = match (
@@ -481,10 +496,20 @@ fn card(callout: &Callout, unanchored: bool, t: &Tokens) -> El {
         let label = step.label.clone().unwrap_or_else(|| step.anchor.clone());
         small(format!("{label} isn't on screen"), t.text_secondary).key("callout.unanchored")
     });
+    let (next, hint) = if callout.released {
+        let take = state
+            .keymap
+            .binding(&Action::SessionDetails)
+            .map(|keys| keys_hint(state.keymap.keycaps(keys), "use the keyboard", t));
+        (action.to_owned(), take)
+    } else {
+        let end = small("esc end".into(), t.text_secondary).a11y_hidden();
+        (format!("↵ {action}"), Some(end))
+    };
     let actions = Inline::joined()
         .w_full()
         .child(
-            Button::new(format!("↵ {action}"))
+            Button::new(next)
                 .variant(ButtonVariant::Ghost)
                 .control_size(ControlSize::Small)
                 .on_press_tx(advance)
@@ -492,7 +517,7 @@ fn card(callout: &Callout, unanchored: bool, t: &Tokens) -> El {
                 .key("callout.next"),
         )
         .child(el().grow(1.0))
-        .child(small("esc end".into(), t.text_secondary).a11y_hidden());
+        .children(hint);
     let body = Stack::tight()
         .key(CARD)
         .role("dialog")

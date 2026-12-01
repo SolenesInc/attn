@@ -10,20 +10,27 @@ desktop, and take you there in one key.
 The card shows the agent that is pointing, the step count, and the text. A ring
 marks the part of the window it points at.
 
+A callout leaves the keyboard where it is. If a session, a text field or another
+tile has the keyboard when the callout arrives, your keys keep going there. Click
+the card to give it the keyboard. From a session or a tile, you can also press
+Cmd+I (Ctrl+Shift+I on Linux), and press it again to give the keyboard back. If nothing has the keyboard, such as on
+Home, the card takes it. While the card has the keyboard:
+
 | Input | What it does |
 |---|---|
 | Enter or → | Moves to the next step |
 | Enter or → on a last step that names an agent or a desktop | Goes there and ends the callout |
 | Enter or → on any other last step | Ends the callout |
-| Esc, or **End callout** | Ends the callout |
+| Esc | Ends the callout |
 
-A profile switch also ends the callout. A callout with one step also ends when
+**End callout**, the card's ×, ends the callout whether or not the card has the
+keyboard. A profile switch also ends it. A callout with one step also ends when
 you click outside the card or open another overlay, such as Settings.
 
 A callout with several steps stays so you can try what it points at. Another
 overlay hides the card, and the card comes back on the same step when the overlay
 closes. After a click elsewhere the card stays, and Enter, → and Esc go to what
-you clicked until you click the card.
+you clicked until you click the card or press Cmd+I.
 
 ## What an agent can point at
 

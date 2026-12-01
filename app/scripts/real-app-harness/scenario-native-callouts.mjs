@@ -15,7 +15,7 @@ const options = parseCommonArgs(process.argv.slice(2));
 const instance = currentHarnessInstance();
 const runner = createScenarioRunner(options, {
   scenarioId: 'NATIVE-CALLOUTS', tier: 'tier1-local-shell', prefix: 'native-callouts',
-  metadata: { focus: 'An agent\'s callout in the native app steps through the queue sidebar, reveals and goes to an agent, falls back when its anchor is off screen, points in desktop flow, comes back after the palette, and leaves typing with the terminal when it ends, without the app taking focus' },
+  metadata: { focus: 'An agent\'s callout in the native app steps through the queue sidebar, reveals and goes to an agent, falls back when its anchor is off screen, points in desktop flow, comes back after the palette, leaves typing with the terminal until the details key gives it the keys, and gives the keys back when it ends, without the app taking focus' },
 });
 const client = new UiAutomationClient({ appPath: options.appPath });
 const observer = new DaemonObserver({ wsUrl: options.wsUrl });
@@ -36,6 +36,10 @@ async function show(...steps) {
   const output = cli('callout', 'show', ...steps);
   runner.assert(output.includes('showing a callout'), 'the CLI hears that the app shows the callout', { output });
   await driver.waitFor({ key: 'callout' });
+}
+async function showAndTakeKeys(...steps) {
+  await show(...steps);
+  await driver.run('session.details');
 }
 const reads = (words) => driver.waitFor({ key: 'callout.text', name: words });
 async function end() {
@@ -92,7 +96,7 @@ try {
 
   await runner.step('queue_sidebar_steps_and_terminal_focus', async () => {
     anchors('queue');
-    await show('sidebar', 'Your agents live here', 'queue', 'Waiting turns come first', 'desktops', 'Each desktop holds your tiles');
+    await showAndTakeKeys('sidebar', 'Your agents live here', 'queue', 'Waiting turns come first', 'desktops', 'Each desktop holds your tiles');
     await driver.waitFor({ key: 'callout.count', name: '1 of 3' });
     await shot('queue-sidebar');
     await driver.pressKey('Enter');
@@ -105,7 +109,7 @@ try {
 
   await runner.step('reveal_an_agent_and_go_there', async () => {
     runner.assert(await queueRowOf(agents[1]) === null, 'the queue lists no row for the target before the callout');
-    await show(`agent:${agents[1].id}`, 'This agent needs your attention');
+    await showAndTakeKeys(`agent:${agents[1].id}`, 'This agent needs your attention');
     await driver.waitFor({ key: 'callout.ring' });
     const revealed = await queueRowOf(agents[1]);
     runner.assert(revealed !== null, 'the callout opens the agent list on the target\'s row');
@@ -122,10 +126,10 @@ try {
     await driver.run('session.toggleSidebar');
     await driver.waitFor({ key: 'queue-bar.pill' });
     anchors('queue-bar');
-    await show('sidebar', 'The queue can stay compact');
+    await showAndTakeKeys('sidebar', 'The queue can stay compact');
     await shot('queue-bar');
     await end();
-    await show(`agent:${agents[1].id}`, 'Enter still goes to this agent');
+    await showAndTakeKeys(`agent:${agents[1].id}`, 'Enter still goes to this agent');
     await driver.waitFor({ key: 'callout.unanchored' });
     await driver.pressKey('Enter');
     await shown(agents[1]);
@@ -139,7 +143,7 @@ try {
     await driver.waitFor({ key: 'sidebar.queue' }, { gone: true });
     await driver.waitFor({ key: `sidebar.session.${agents[0].id}` });
     anchors('desktop');
-    await show('sidebar', 'Arrange agents and tiles on desktops', 'garden', 'Keep durable work in the garden');
+    await showAndTakeKeys('sidebar', 'Arrange agents and tiles on desktops', 'garden', 'Keep durable work in the garden');
     await shot('desktop-sidebar');
     await driver.pressKey('Enter');
     await reads('Keep durable work in the garden');
@@ -147,7 +151,7 @@ try {
     await driver.run('session.toggleSidebar');
     await driver.waitFor({ key: 'rail' });
     anchors('rail');
-    await show('desktops', 'Your desktops stay one key away');
+    await showAndTakeKeys('desktops', 'Your desktops stay one key away');
     await shot('desktop-rail');
     await end();
     await driver.run('session.toggleSidebar');
@@ -155,7 +159,7 @@ try {
   });
 
   await runner.step('the_callout_comes_back_after_the_palette', async () => {
-    await show('sidebar', 'Commands are still available', 'garden', 'And the garden');
+    await showAndTakeKeys('sidebar', 'Commands are still available', 'garden', 'And the garden');
     await driver.run('ui.commandPalette');
     await driver.waitFor({ key: 'palette.dialog' });
     await driver.waitFor({ key: 'callout' }, { gone: true });
@@ -167,17 +171,19 @@ try {
     await end();
   });
 
-  await runner.step('typing_goes_to_the_terminal_after_the_callout', async () => {
+  await runner.step('typing_goes_to_the_terminal_while_a_callout_shows', async () => {
     await select(agents[0]);
     await show('sidebar', 'The terminal keeps the keyboard');
-    await end();
-    await shown(agents[0]);
     const renamed = observer.waitForMessage((message) => message.event === 'session_state_changed'
       && message.session?.id === agents[0].id && message.session.label === 'Terminal keeps focus' && message,
     'typing reaches the pointing shell');
     await driver.typeInto(null, `attn session rename --session ${agents[0].id} "Terminal keeps focus"`);
     await driver.pressKey('Enter');
     await renamed;
+    await reads('The terminal keeps the keyboard');
+    await driver.run('session.details');
+    await end();
+    await shown(agents[0]);
   });
 
   const frontmostAfter = checksFocus ? await driver.frontmostBundleId() : null;

@@ -15,7 +15,7 @@ A callout is short text from an agent, shown beside a named part of the app wind
 
 ## How you use it
 
-You step through a callout with the keyboard:
+Typing stays where it was when a callout arrives. Click the card, or press Cmd+I (Ctrl+Shift+I on Linux) from a session, to step through it with the keyboard:
 
 - Enter or → moves to the next step.
 - On a last step that names an agent or a desktop, Enter or → goes there and ends the callout.

@@ -233,7 +233,15 @@ fn a_callout_that_arrives_while_you_type_leaves_the_keys_with_the_terminal() {
     assert_eq!(card(&world).as_deref(), Some("One"));
     assert!(world.daemon.sent_of("desktop_show_session").is_empty());
 
-    click(&mut world, "callout.text");
+    assert_eq!(next_name(&world).as_deref(), Some("Next"));
+
+    world.gesture(|app| app.key(chord(Action::SessionDetails)));
+    assert_eq!(next_name(&world).as_deref(), Some("↵ Next"));
+    world.gesture(|app| app.key(chord(Action::SessionDetails)));
+    world.gesture(|app| app.type_text("f"));
+    assert_eq!(inputs(&world).last(), Some(&typed("f")));
+
+    world.gesture(|app| app.key(chord(Action::SessionDetails)));
     key(&mut world, Key::Enter);
     assert_eq!(card(&world).as_deref(), Some("Two"));
     key(&mut world, Key::Enter);
