@@ -2201,6 +2201,48 @@ model SetSettingMessage {
   value: string;
 }
 
+enum BroutFormat { json, toml }
+// Replaces the home's brout document: its providers and routing list. A
+// secret given as true keeps the stored one, unless the provider's base_url
+// or protocol changed. Applying calls no provider.
+@extension("x-on", #{ home: true })
+model BroutApplyMessage {
+  cmd: "brout_apply";
+  request_id?: string;
+  document: string; // a brout config.toml, or the document as JSON
+  format: BroutFormat;
+}
+// Sends one small question to one model of the home's document.
+@extension("x-on", #{ home: true })
+model BroutTestMessage {
+  cmd: "brout_test";
+  request_id?: string;
+  "model": string; // a model id such as typesafe/jev-latest
+}
+model BroutDocument {
+  document: string;   // the stored document as JSON, with true for each secret
+  toml: string;       // the same document as config.toml text
+  ignored?: string[]; // the host fields of a TOML apply, which attn does not keep
+}
+model BroutTestResult {
+  "model": string;
+  status: safeint;    // the provider's answer, 200 when the model answered; 0 when none arrived
+  error?: string;
+  duration_ms: safeint;
+}
+model BroutTestResults {
+  results: BroutTestResult[];
+}
+model BroutResultMessage {
+  event: "brout_result";
+  request_id: string;
+  success: boolean;
+  error?: string;
+  field?: string;     // the field a refused apply names, as config.toml spells it, such as routing[1]
+  apply?: BroutDocument;
+  test?: BroutTestResult;
+}
+
 enum SettingScope { daemon, profile }
 model SettingEntry {
   key: string;

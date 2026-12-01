@@ -55,7 +55,8 @@ run in, so the instance does not mistake your shell for one of its terminals.
 The `unset` line also drops an inherited `ATTN_ANALYTICS_INGEST_URL`, so
 analytics uploads go nowhere. With the exports in the file, the daemon
 launches the mock agent for `claude` and `codex`, refuses headless model
-tasks, and talks to the mock GitHub. `ATTN_TOOL_HOME` gives the instance a
+tasks, keeps secrets such as `brout.secrets` in its database instead of your
+keychain, and talks to the mock GitHub. `ATTN_TOOL_HOME` gives the instance a
 scratch harness home. The daemon looks for Claude Code's, Codex's and Sigma's
 homes under it, so a mock conversation that a fixture makes resumable and a
 Sigma session's server stay there and not in your `~/.claude`, `~/.codex` or

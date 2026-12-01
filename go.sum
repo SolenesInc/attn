@@ -104,6 +104,8 @@ github.com/vektah/gqlparser/v2 v2.5.58 h1:yHxQ3EjU2OGuDMh6noxxmZova1HkBM3CbdGtL+
 github.com/vektah/gqlparser/v2 v2.5.58/go.mod h1:9O4Ox6Ngd3Y12bMD3w6i3CRQXh8W1oC1q0m6olCymDM=
 github.com/victorarias/brout v0.1.1-0.20261129194432-839b54566879 h1:e4bBxlZkxt9ie4JCC1uTgWfIBmmj2JWS25f5r3k0XRw=
 github.com/victorarias/brout v0.1.1-0.20261129194432-839b54566879/go.mod h1:zfGfynj23fkQEUDnzQYbAtB30kbznni/DrmcepcFG4w=
+github.com/victorarias/brout v0.1.1-0.20261201214115-649044c61301 h1:nHbNyd25x0gcGj+ZMXhhARUGO4PAd+9XB1XYkcYpWog=
+github.com/victorarias/brout v0.1.1-0.20261201214115-649044c61301/go.mod h1:usv3TaGAwbswNH0ak/eX4MpIYxFhjzmb1vIfpRXxJpM=
 github.com/victorarias/syncthing v0.1.12 h1:hfEWQyqHGs/7W+MTxgfdTR+wIfhdVO1bStoKxFZeBL0=
 github.com/victorarias/syncthing v0.1.12/go.mod h1:v5xniaa1syhAbeFr68iyNmPyA2ke9Xrbe1eaaHEht8Y=
 github.com/wlynxg/anet v0.0.5 h1:J3VJGi1gvo0JwZ/P1/Yc/8p63SoW98B5dHkYDmpgvvU=

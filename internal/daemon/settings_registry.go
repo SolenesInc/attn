@@ -34,7 +34,6 @@ func (d *Daemon) on(s *setting.Setting) bool {
 }
 
 var settingValidators = map[*setting.Setting]func(*Daemon, string, string) error{
-	setting.BroutTypeSafeKey: func(d *Daemon, key, value string) error { return d.validateTypeSafeKey(value) },
 	setting.BroutListen:      func(d *Daemon, key, value string) error { return validateBroutListen(value) },
 	setting.ClaudeExecutable: func(d *Daemon, key, value string) error { return d.validateExecutableSetting(value) },
 	setting.CodexExecutable:  func(d *Daemon, key, value string) error { return d.validateExecutableSetting(value) },
@@ -202,6 +201,9 @@ func writableSetting(key string) (*setting.Setting, error) {
 	if spec.IsFamily() && spec.Key == key {
 		return nil, fmt.Errorf("setting %s requires a concrete key; replace its placeholders", key)
 	}
+	if spec.SetBy != "" {
+		return nil, fmt.Errorf("setting %s is set with %s", key, spec.SetBy)
+	}
 	if spec.ReadOnly() {
 		return nil, fmt.Errorf("setting %s is read-only", key)
 	}
@@ -217,11 +219,6 @@ func validateSetting(d *Daemon, spec *setting.Setting, key, value string) error 
 		return validateBooleanSetting(value)
 	case setting.Checked:
 		return settingValidators[spec](d, key, value)
-	case setting.Secret:
-		if validate := settingValidators[spec]; validate != nil {
-			return validate(d, key, value)
-		}
-		return nil
 	default:
 		return nil
 	}

@@ -22,6 +22,8 @@ import (
 func (d *Daemon) machineParts() map[string]machinePart {
 	parts := map[string]machinePart{}
 	runs(parts, false, d.applySetting)
+	runs(parts, false, d.broutApply)
+	runs(parts, true, d.broutTest)
 	runs(parts, false, d.applyMonitorView)
 	runs(parts, false, d.adoptServerConversationHere)
 	runs(parts, false, d.receiveHomeUpdateNotice)

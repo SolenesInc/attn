@@ -84,7 +84,7 @@ fn explain(result: &StateExplainResult) -> String {
         if let Some(fallback) = present(verdict.fallback.as_deref()) {
             let _ = writeln!(
                 out,
-                "  after TypeSafe fell back ({fallback}): {}",
+                "  after brout fell back ({fallback}): {}",
                 verdict.fallback_reason.as_deref().unwrap_or_default()
             );
         }

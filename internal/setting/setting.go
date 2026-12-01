@@ -109,6 +109,7 @@ type Setting struct {
 	Scope       Scope
 	Default     string
 	Internal    bool
+	SetBy       string
 	Description string
 }
 

@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "b92d5118e8eb";
+pub const PROTOCOL_VERSION: &str = "80d35b9f78da";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -1684,6 +1684,86 @@ impl BackgroundTaskStartedMessage {
     }
 }
 pub type BackgroundTaskWake = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct BroutApplyMessage {
+    pub cmd: String,
+    pub document: String,
+    pub format: BroutFormat,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+}
+
+impl BroutApplyMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "brout_apply".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct BroutDocument {
+    pub document: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ignored: Option<Vec<String>>,
+    pub toml: String,
+}
+pub type BroutFormat = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct BroutResultMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub apply: Option<BroutDocument>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub event: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
+    pub request_id: String,
+    pub success: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub test: Option<BroutTestResult>,
+}
+
+impl BroutResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            event: "brout_result".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct BroutTestMessage {
+    pub cmd: String,
+    pub model: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+}
+
+impl BroutTestMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "brout_test".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct BroutTestResult {
+    pub duration_ms: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub model: String,
+    pub status: i64,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct BroutTestResults {
+    #[serde(deserialize_with = "null_as_default")]
+    pub results: Vec<BroutTestResult>,
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct BrowseDirectoryMessage {
     pub cmd: String,

@@ -2,6 +2,7 @@ pub mod activity;
 pub mod agent;
 pub mod ask;
 pub mod automation;
+pub mod brout;
 pub mod browser;
 pub mod callout;
 pub mod codex;

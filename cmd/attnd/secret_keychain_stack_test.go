@@ -56,44 +56,49 @@ func storedSecrets(t *testing.T, s *testworld.Stack) map[string]string {
 func TestASecretGoesToTheKeychainWhenTheHomeFindsOneAndToTheDatabaseWhenItFindsNone(t *testing.T) {
 	home := testworld.NewStack(t, testworld.WithoutAgentKit())
 	keychain := home.UseKeychain()
-	home.UseTypeSafe()
+	typesafe := testworld.StartSystemOne(t)
 	home.Start()
-	key := setting.BroutTypeSafeKey.Key
+	key := setting.BroutSecrets.Key
 	item := keychainItem(t, home, key)
 	const inKeychain, refused, inDatabase = "ts-keychain-4e1a9c7b2d", "ts-refused-0b6d3f8e1c", "ts-database-7c2e5a9d4f"
+	cleared := "routing = []\n"
 
-	requireStdout(t, setSecretFromStdin(home, key, inKeychain), key+" = "+setting.SecretInKeychain)
+	requireApplied(t, applyBroutAt(home, typeSafeDocument(typesafe.URL, inKeychain)))
 	requireShown(t, home, key, setting.SecretInKeychain)
 	if got := home.App().Initial.Settings[key]; got != setting.SecretInKeychain {
 		t.Fatalf("the app's settings payload shows %s as %v", key, got)
 	}
-	if items := keychain.Items(); len(items) != 1 || items[item] != inKeychain {
+	if items := keychain.Items(); len(items) != 1 || items[item] != typeSafeSecrets(inKeychain) {
 		t.Fatalf("the keychain holds %v, want %s", items, item)
 	}
 
 	keychain.Refuse("the login keyring is locked")
-	if set := setSecretFromStdin(home, key, refused); set.Code == 0 || !strings.Contains(set.Stderr, "the login keyring is locked") {
-		t.Fatalf("a set the keychain refuses: %+v", set)
+	if set := applyBroutAt(home, typeSafeDocument(typesafe.URL, refused)); set.Code == 0 || !strings.Contains(set.Stderr, "the login keyring is locked") {
+		t.Fatalf("an apply the keychain refuses: %+v", set)
 	}
 	requireShown(t, home, key, setting.SecretInKeychain)
-	if set := home.Attn("settings", "set", key, ""); set.Code == 0 || !strings.Contains(set.Stderr, "the login keyring is locked") {
+	if set := applyBroutAt(home, cleared); set.Code == 0 || !strings.Contains(set.Stderr, "the login keyring is locked") {
 		t.Fatalf("a clear the keychain refuses: %+v", set)
 	}
-	if items := keychain.Items(); items[item] != inKeychain {
+	if items := keychain.Items(); items[item] != typeSafeSecrets(inKeychain) {
 		t.Fatalf("the keychain holds %v after it refused", items)
+	}
+	if shown := home.Attn("brout", "show"); !strings.Contains(shown.Stdout, "typesafe/jev-latest") {
+		t.Fatalf("after the refused applies, attn brout show prints\n%s\nwant the document applied before", shown.Stdout)
 	}
 	keychain.Restore()
 
-	requireStdout(t, home.Attn("settings", "set", key, ""), key+" = ")
+	requireApplied(t, applyBroutAt(home, cleared))
 	requireShown(t, home, key, "")
 	if items := keychain.Items(); len(items) != 0 {
-		t.Fatalf("clearing the key left %v in the keychain", items)
+		t.Fatalf("removing the key left %v in the keychain", items)
 	}
 
 	keychain.Remove()
-	requireStdout(t, setSecretFromStdin(home, key, refused), key+" = "+setting.SecretInDatabase)
-	requireStdout(t, home.Attn("settings", "set", key, ""), key+" = ")
-	requireStdout(t, setSecretFromStdin(home, key, inDatabase), key+" = "+setting.SecretInDatabase)
+	requireApplied(t, applyBroutAt(home, typeSafeDocument(typesafe.URL, refused)))
+	requireShown(t, home, key, setting.SecretInDatabase)
+	requireApplied(t, applyBroutAt(home, cleared))
+	requireApplied(t, applyBroutAt(home, typeSafeDocument(typesafe.URL, inDatabase)))
 	requireShown(t, home, key, setting.SecretInDatabase)
 	if items := keychain.Items(); len(items) != 0 {
 		t.Fatalf("with no keychain found, the keychain holds %v", items)
@@ -101,9 +106,9 @@ func TestASecretGoesToTheKeychainWhenTheHomeFindsOneAndToTheDatabaseWhenItFindsN
 
 	home.Stop()
 	if held := filesHolding(t, home.Dir, inKeychain); len(held) != 0 {
-		t.Fatalf("the key set into the keychain is in %v", held)
+		t.Fatalf("the key applied into the keychain is in %v", held)
 	}
-	if stored := storedSecrets(t, home); len(stored) != 1 || stored[key] != inDatabase {
+	if stored := storedSecrets(t, home); len(stored) != 1 || stored[key] != typeSafeSecrets(inDatabase) {
 		t.Fatalf("the database's secrets: %v", stored)
 	}
 }
@@ -111,7 +116,7 @@ func TestASecretGoesToTheKeychainWhenTheHomeFindsOneAndToTheDatabaseWhenItFindsN
 func TestAHomeMoveCarriesTheSecretAndEachNewHomeKeepsItWhereItKeepsSecrets(t *testing.T) {
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
 	keychain := home.UseKeychain()
-	home.UseTypeSafe()
+	typesafe := testworld.StartSystemOne(t)
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	pair.SSH.Use(outpost.World)
 	pair.SSH.Route("oldhome", home)
@@ -119,10 +124,11 @@ func TestAHomeMoveCarriesTheSecretAndEachNewHomeKeepsItWhereItKeepsSecrets(t *te
 	healthyMachine(t, outpost)
 	pair.Start()
 	homeMachine := role(t, home).MachineID
-	key := setting.BroutTypeSafeKey.Key
+	key := setting.BroutSecrets.Key
 	item := keychainItem(t, home, key)
 	const value = "ts-moving-9d3b7e1f5a"
-	requireStdout(t, setSecretFromStdin(home, key, value), key+" = "+setting.SecretInKeychain)
+	requireApplied(t, applyBroutAt(home, typeSafeDocument(typesafe.URL, value)))
+	requireShown(t, home, key, setting.SecretInKeychain)
 
 	awaitMachineNotebook(t, pair.App, pair.Host, protocol.OutpostNotebookStateInSync)
 	moving := home.Attn("home", "move", "outpost", "--via", "oldhome", "--json")
@@ -138,13 +144,13 @@ func TestAHomeMoveCarriesTheSecretAndEachNewHomeKeepsItWhereItKeepsSecrets(t *te
 		t.Fatalf("the outpost is not the home after the move: %+v", role(t, outpost))
 	}
 	requireShown(t, outpost, key, setting.SecretInDatabase)
-	if stored := storedSecrets(t, outpost); stored[key] != value {
+	if stored := storedSecrets(t, outpost); stored[key] != typeSafeSecrets(value) {
 		t.Fatalf("the new home's database holds %v", stored)
 	}
 	if stored := storedSecrets(t, home); len(stored) != 0 {
 		t.Fatalf("the old home's live database holds %v", stored)
 	}
-	if items := keychain.Items(); items[item] != value {
+	if items := keychain.Items(); items[item] != typeSafeSecrets(value) {
 		t.Fatalf("the old home's keychain item, which a rollback restores, is gone: %v", items)
 	}
 
@@ -165,7 +171,7 @@ func TestAHomeMoveCarriesTheSecretAndEachNewHomeKeepsItWhereItKeepsSecrets(t *te
 		t.Fatalf("the home did not move back: %+v", role(t, home))
 	}
 	requireShown(t, home, key, setting.SecretInKeychain)
-	if items := keychain.Items(); len(items) != 1 || items[item] != value {
+	if items := keychain.Items(); len(items) != 1 || items[item] != typeSafeSecrets(value) {
 		t.Fatalf("the keychain after the move back holds %v", items)
 	}
 	if stored := storedSecrets(t, home); len(stored) != 0 {
@@ -188,7 +194,7 @@ func TestAHomeMoveCarriesTheSecretAndEachNewHomeKeepsItWhereItKeepsSecrets(t *te
 func TestAMoveTheTargetNeverKeepsLeavesNoSecretInItsKeychain(t *testing.T) {
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
 	keychain := outpost.UseKeychain()
-	home.UseTypeSafe()
+	typesafe := testworld.StartSystemOne(t)
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	pair.SSH.Use(outpost.World)
 	pair.SSH.Route("oldhome", home)
@@ -197,9 +203,10 @@ func TestAMoveTheTargetNeverKeepsLeavesNoSecretInItsKeychain(t *testing.T) {
 	outpost.Start()
 	home.StartCrashingAt("home-move-staged")
 	pair.Connect()
-	key := setting.BroutTypeSafeKey.Key
+	key := setting.BroutSecrets.Key
 	const value = "ts-rolled-back-4c8a2e"
-	requireStdout(t, setSecretFromStdin(home, key, value), key+" = "+setting.SecretInDatabase)
+	requireApplied(t, applyBroutAt(home, typeSafeDocument(typesafe.URL, value)))
+	requireShown(t, home, key, setting.SecretInDatabase)
 	item := keychainItem(t, outpost, key)
 
 	awaitMachineNotebook(t, pair.App, pair.Host, protocol.OutpostNotebookStateInSync)
@@ -220,7 +227,7 @@ func TestAMoveTheTargetNeverKeepsLeavesNoSecretInItsKeychain(t *testing.T) {
 	home.AwaitStopped()
 	outpost.AwaitStopped()
 	outpost.CrashWhileStartingAt("home-move-apply-files")
-	if items := keychain.Items(); items[item] != value {
+	if items := keychain.Items(); items[item] != typeSafeSecrets(value) {
 		t.Fatalf("the target's keychain holds %v once the move committed", items)
 	}
 	home.Start()
@@ -233,7 +240,7 @@ func TestAMoveTheTargetNeverKeepsLeavesNoSecretInItsKeychain(t *testing.T) {
 		t.Fatalf("the target that rolled the move back holds %v in its keychain", items)
 	}
 	requireShown(t, home, key, setting.SecretInDatabase)
-	if stored := storedSecrets(t, home); stored[key] != value {
+	if stored := storedSecrets(t, home); stored[key] != typeSafeSecrets(value) {
 		t.Fatalf("the home that rolled back holds %v", stored)
 	}
 }

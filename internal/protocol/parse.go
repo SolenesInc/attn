@@ -19,6 +19,8 @@ var messageDecoders = map[string]func([]byte) (any, error){
 	CmdQuickCaptureGet:            decodeInto[QuickCaptureGetMessage],
 	CmdQuickCaptureList:           decodeInto[QuickCaptureListMessage],
 	CmdAttachmentPut:              decodeInto[AttachmentPutMessage],
+	CmdBroutApply:                 decodeInto[BroutApplyMessage],
+	CmdBroutTest:                  decodeInto[BroutTestMessage],
 	CmdAttachmentGet:              decodeInto[AttachmentGetMessage],
 	CmdAttachmentDiscard:          decodeInto[AttachmentDiscardMessage],
 	CmdClientHello:                decodeInto[ClientHelloMessage],

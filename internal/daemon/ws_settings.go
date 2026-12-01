@@ -71,21 +71,13 @@ func (d *Daemon) applySetting(_ context.Context, msg protocol.SetSettingMessage)
 	if spec.Kind == setting.Bool && strings.TrimSpace(msg.Value) != "" {
 		msg.Value = strconv.FormatBool(setting.ParseBool(msg.Value))
 	}
-	shown, err := d.storeSetting(spec, d.storedSettingKey(msg.Key), msg.Value)
-	if err != nil {
+	if err := d.store.SetSettingChecked(d.storedSettingKey(msg.Key), msg.Value); err != nil {
 		return nil, err
 	}
-	d.settingChanged(msg.Key, shown)
+	d.settingChanged(msg.Key, msg.Value)
 
 	entry := d.settingEntry(spec, msg.Key, d.settingValue(spec, msg.Key, nil, ""))
 	return &entry, nil
-}
-
-func (d *Daemon) storeSetting(spec *setting.Setting, key, value string) (string, error) {
-	if spec.Kind == setting.Secret {
-		return d.store.SetSecret(key, value)
-	}
-	return value, d.store.SetSettingChecked(key, value)
 }
 
 func (d *Daemon) applyProfileSetting(spec *setting.Setting, msg protocol.SetSettingMessage) (*protocol.SettingEntry, error) {
@@ -129,10 +121,7 @@ func (d *Daemon) settingChanged(key, value string) {
 	if key == setting.PhoneAccessEnabled.Key {
 		d.configurePhoneAccess()
 	}
-	if key == setting.BroutTypeSafeKey.Key {
-		d.buildBroutRouter(true)
-	}
-	if key == setting.BroutListen.Key {
+	if key == setting.BroutListen.Key || key == setting.BroutConfig.Key {
 		d.configureBroutEndpoint()
 	}
 	if key == setting.AnalyticsEnabled.Key || key == setting.AnalyticsSharingEnabled.Key {

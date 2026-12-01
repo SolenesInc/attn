@@ -3,6 +3,7 @@ package daemon_test
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -56,11 +57,11 @@ func refusesConnections(t *testing.T, address string) {
 	}
 }
 
-func TestTheHomeServesBroutsAPIWithItsTypeSafeKey(t *testing.T) {
+func TestTheHomeServesBroutsAPIWhileItsRoutingListHasAnEntry(t *testing.T) {
 	w := newWorld(t)
 	app := w.App()
-	if state := broutState(w); state != "off: brout.typesafe_key is empty" {
-		t.Errorf("with no key, brout.state is %q", state)
+	if state := broutState(w); state != "off: no routing entry" {
+		t.Errorf("with no brout document, brout.state is %q", state)
 	}
 	typesafe := typeSafeAt(t, w, app)
 	typesafe.Choose(map[string]string{"next": "wait"})
@@ -98,16 +99,15 @@ func TestTheHomeServesBroutsAPIWithItsTypeSafeKey(t *testing.T) {
 	}
 }
 
-func TestTheBroutEndpointClosesWhenTheKeyOrBroutListenGoes(t *testing.T) {
-	t.Run("clearing the key", func(t *testing.T) {
+func TestTheBroutEndpointClosesWhenTheRoutingListEmptiesOrBroutListenGoes(t *testing.T) {
+	t.Run("emptying the routing list", func(t *testing.T) {
 		w := newWorld(t)
 		app := w.App()
-		typeSafeAt(t, w, app)
+		typesafe := typeSafeAt(t, w, app)
 		address := servingBrout(t, w)
-		setSetting(t, app, "brout.typesafe_key", "")
-		w.awaitJobsSettled()
-		if state := broutState(w); state != "off: brout.typesafe_key is empty" {
-			t.Errorf("after the key was cleared, brout.state is %q", state)
+		applyBrout(t, app, fmt.Sprintf("[providers.typesafe]\nbase_url = %q\napi_key = true\n", typesafe.URL))
+		if state := broutState(w); state != "off: no routing entry" {
+			t.Errorf("after the routing list emptied, brout.state is %q", state)
 		}
 		refusesConnections(t, address)
 	})

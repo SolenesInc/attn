@@ -183,13 +183,13 @@ daemon starts. A background wait keeps counting from where it began, not from
 the agent's answers to the supervisor's notices, and none of these 20-minute,
 60-minute or 4-hour checkpoints falls in the 5 minutes after the daemon starts.
 Its rules decide first. With `attention_supervisor` on and no rule deciding,
-when `brout.typesafe_key` holds a TypeSafe key, Attn asks TypeSafe, through
-brout, and gives it 5 seconds to answer. When TypeSafe gives no answer, or no
-key is set, Attn makes one call to the small model that judges your sessions'
+while the home's [brout document](using-brout.md) has a routing entry, Attn
+asks its models, in order, through brout, and gives them 5 seconds in all to
+answer. When none gives an answer, or the routing list is empty, Attn makes one call to the small model that judges your sessions'
 states, through the session's harness or, for a harness with no classifier,
 Claude Code, on your harness account. Each call sends what Attn knows of the
 agent at that moment and at most 4,000 characters of its last message, to
-TypeSafe or to your harness's model provider. Attn
+the routing models' providers or to your harness's model provider. Attn
 writes the record once it knows what you did next: when you start a run of the
 agent, when you settle its turn, when its session closes, or 30 minutes after
 the verdict:
@@ -197,8 +197,8 @@ the verdict:
 - `checkpoint` is `stop`, `fact_change`, `elapsed_20m`, `elapsed_60m`,
   `elapsed_4h` or `daemon_start`.
 - `verdict` is `open`, `quiet` or `finished`.
-- `decider` is `rule:` and the rule's name, `brout/` and the TypeSafe model's
-  name, `headless/` and the model's name, or `none` when no rule decided and
+- `decider` is `rule:` and the rule's name, `brout/` and the provider and
+  model that answered, `headless/` and the model's name, or `none` when no rule decided and
   no model did, because `attention_supervisor` is off or no model gave an
   answer. The verdict is then `quiet`.
 - `label`, for an open or finished verdict, is the two words that say why:
@@ -207,21 +207,21 @@ the verdict:
 - `failure` says why no model decided: `supervisor_off` when
   `attention_supervisor` is off, or, when the headless model gave no answer,
   `headless_tasks_off`, `harness` or `unusable_answer`.
-- `fallback` says why TypeSafe gave no answer, when Attn asked it and then
-  fell back to the headless call: `unavailable` when TypeSafe could not be
-  reached, refused the key or did not answer within 5 seconds, `rejected` when
-  it refused the request, and `unusable_answer` when its answer named no
+- `fallback` says why no routing model gave an answer, when Attn asked them
+  and then fell back to the headless call: `unavailable` when a model could
+  not be reached, refused the key or did not answer within the 5 seconds,
+  `rejected` when it refused the request, and `unusable_answer` when its answer named no
   verdict Attn offered.
-- `latency_ms` is how long the models took to answer, including a TypeSafe
-  call that fell back, and 0 when no model was asked.
+- `latency_ms` is how long the models took to answer, including a routing
+  model's call that fell back, and 0 when no model was asked.
 - `follow_up` says what you did in the 30 minutes after the verdict: `typed`
   when you started a run of the agent, `settled` when you settled its turn
   without typing, `closed` when its session closed, and `nothing` otherwise.
 - `tokens_in`, `tokens_out`, `usd` and `usd_source` are what the verdict's
-  model calls cost together, a TypeSafe call that fell back included, as
+  model calls cost together, a routing model's call that fell back included, as
   [Model calls](#model-calls) defines them. They are absent when no model was
-  asked. A call that reported no tokens and no cost, such as a TypeSafe call
-  that could not connect, adds nothing.
+  asked. A call that reported no tokens and no cost, such as a routing model's
+  call that could not connect, adds nothing.
 
 The facts, the message and the model's reason stay out of the record. They stay
 on your machine in the decision log, which `attn debug attention` reads.
@@ -238,7 +238,7 @@ home, and the home records each once.
   `session-activity`, `attention-supervisor`, `session-instructions` or
   `paired-sender`.
 - `harness` and `model` name what answered: a harness such as `claude` or
-  `codex`, or `brout` for TypeSafe.
+  `codex`, or `brout` for a model brout routes to.
 - `tokens_in` and `tokens_out` are the tokens the harness reported, 0 when it
   reported none.
 - `usd` is the call's cost, and `usd_source` says where it comes from:

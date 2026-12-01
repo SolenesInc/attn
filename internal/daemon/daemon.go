@@ -58,6 +58,7 @@ import (
 	"github.com/victorarias/attn/internal/store"
 	"github.com/victorarias/attn/internal/unixsock"
 	"github.com/victorarias/attn/internal/who"
+	"github.com/victorarias/brout/gateway"
 )
 
 type workerReconcileReport struct {
@@ -223,7 +224,8 @@ type Daemon struct {
 	tenderResumes            tenderResumeLedger
 	compactions              compactionLedger
 	attention                attentionCheckpoints
-	brout                    broutRouter
+	brout                    *gateway.Gateway
+	broutLoad                broutLoad
 	broutEndpoint            broutEndpoint
 	homeReports              homeReportQueue
 	returned                 returnedInputs
@@ -615,6 +617,7 @@ func (d *Daemon) Start() error {
 		d.Stop()
 	}()
 	d.loginEnv.Begin()
+	d.brout = d.newBroutGateway()
 	if d.daemonInstanceID == "" {
 		instanceID, err := enrollment.EnsureDaemonID(d.dataRoot)
 		if err != nil {
@@ -694,7 +697,7 @@ func (d *Daemon) Start() error {
 	d.run = run
 	d.configureAnalytics()
 	d.configurePhoneAccess()
-	d.buildBroutRouter(true)
+	d.reloadBrout()
 	d.recordAnalytics(analytics.StreamSample, "daemon_start", d.run.ID, previous)
 	d.ensureCrewCollections()
 	d.importCrewHomes()

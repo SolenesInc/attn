@@ -991,6 +991,8 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) {
 	case protocol.CmdAttachmentPut, protocol.CmdAttachmentGet, protocol.CmdAttachmentDiscard:
 		selected := client.selectedProfile()
 		d.life.Go("handleAttachmentWS", func() { d.handleAttachmentWS(client, selected, msg) })
+	case protocol.CmdBroutApply, protocol.CmdBroutTest:
+		d.life.Go("handleBroutWS", func() { d.handleBroutWS(client, msg) })
 	case protocol.CmdCrewStart:
 		start := msg.(*protocol.CrewStartMessage)
 		start.ProfileID = client.profileOr(start.ProfileID)

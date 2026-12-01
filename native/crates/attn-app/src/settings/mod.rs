@@ -146,7 +146,6 @@ pub(crate) struct Dialog {
     phones: phones::Phones,
     senders: senders::Senders,
     costs: costs::Costs,
-    brout: brout::Brout,
     route_picker: Option<route::Picker>,
     /// Whether what the page lists changed since it was last brought up to date: the
     /// settings, plugins, harnesses or connection, or the page itself.
@@ -327,7 +326,6 @@ pub(crate) fn flushed(state: &mut State, tx: &mut Tx) {
 fn go(state: &mut State, to: Leave, tx: &mut Tx) {
     match to {
         Leave::Close => {
-            brout::forget(state);
             if is_open(state) {
                 state.window.settings.route_picker = None;
                 state.window.layer = None;
@@ -337,7 +335,6 @@ fn go(state: &mut State, to: Leave, tx: &mut Tx) {
         Leave::Show(section) if section != state.window.settings.section => {
             state.window.settings.section = section;
             state.window.settings.route_picker = None;
-            brout::forget(state);
             ensure_page_fields(state);
             invalidate(state);
             arrive(state, tx);

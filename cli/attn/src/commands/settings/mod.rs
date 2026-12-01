@@ -9,7 +9,6 @@ use attn_protocol::go_values::{FEATURES, SETTINGS, Setting};
 use attn_protocol::{SettingEntry, SettingsListResult};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
-use std::io::Read as _;
 
 const SCOPE_PROFILE: &str = "profile";
 
@@ -47,12 +46,6 @@ impl Family for Settings {
     fn before_send(&self, cmd: &Command, parsed: &mut Parsed) -> Result<(), Stop> {
         if parsed.on("features") && (parsed.on("all") || parsed.json) {
             return Err(self.usage_error(cmd.name, "--features takes no other flag"));
-        }
-        let key = parsed.text("key");
-        if cmd.name == "set" && parsed.text("value") == "-" && lookup(key).is_some_and(|s| s.secret)
-        {
-            let value = read_secret(key).map_err(|message| self.fail(cmd.name, &message))?;
-            parsed.args.insert("value".to_string(), value.into());
         }
         Ok(())
     }
@@ -118,21 +111,6 @@ fn features_table(result: &SettingsListResult) -> String {
         );
     }
     out
-}
-
-fn read_secret(key: &str) -> Result<String, String> {
-    let mut raw = String::new();
-    std::io::stdin()
-        .read_to_string(&mut raw)
-        .map_err(|error| format!("reading stdin: {}", crate::paths::os_error_text(&error)))?;
-    let value = raw.strip_suffix('\n').unwrap_or(&raw);
-    let value = value.strip_suffix('\r').unwrap_or(value);
-    if value.is_empty() {
-        return Err(format!(
-            "read nothing from stdin; to clear {key}, run attn settings set {key} \"\""
-        ));
-    }
-    Ok(value.to_string())
 }
 
 fn is_machine(key: &str) -> bool {

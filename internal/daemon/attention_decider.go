@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/victorarias/attn/internal/attention"
@@ -19,7 +20,6 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/brout/decision"
-	"github.com/victorarias/brout/router"
 )
 
 const attentionHeadlessTimeout = 30 * time.Second
@@ -30,12 +30,11 @@ func (d *Daemon) attentionSupervisor(session protocol.SessionID, agent protocol.
 	s := attention.Supervisor{RulesOnly: !d.on(setting.AttentionSupervisor), Headless: func(ctx context.Context, f attention.Facts) (attention.Verdict, error) {
 		return d.attentionHeadless(ctx, session, agent, f)
 	}}
-	if r := d.brout.router(); r != nil {
+	d.retryFailedBroutLoad()
+	if d.broutDecides() {
 		s.Brout = func(ctx context.Context, f attention.Facts) (attention.Verdict, error) {
-			return d.attentionBrout(ctx, session, r, f)
+			return d.attentionBrout(ctx, session, f)
 		}
-	} else if d.setting(setting.BroutTypeSafeKey) != "" {
-		d.buildBroutRouter(false)
 	}
 	return s
 }
@@ -85,12 +84,26 @@ var attentionQuestions = sync.OnceValue(func() map[string]decision.Question {
 
 const broutHarness = "brout"
 
-func (d *Daemon) attentionBrout(ctx context.Context, session protocol.SessionID, r *router.Router, f attention.Facts) (attention.Verdict, error) {
+func (d *Daemon) attentionBrout(ctx context.Context, session protocol.SessionID, f attention.Facts) (attention.Verdict, error) {
 	state, _ := json.Marshal(f)
 	started := d.clock.Now()
-	answer, attempts, err := r.Decide(ctx, decision.Request{State: state, Questions: attentionQuestions()})
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var spent atomic.Bool
+	budget := d.clock.AfterFunc(BroutRequestTimer, broutRequestBudget, func() {
+		spent.Store(true)
+		cancel()
+	})
+	defer budget.Stop()
+	answer, attempts, err := d.brout.Decide(ctx, decision.Request{State: state, Questions: attentionQuestions()})
+	outcome := headlessOutcome(ctx, err)
+	if err != nil && spent.Load() {
+		err = &decision.Error{Type: "unavailable", Message: fmt.Sprintf("no routing model answered within %s", broutRequestBudget)}
+		attempts = nil
+		outcome = protocol.ModelCallOutcomeLimit
+	}
 	made := d.modelCall(headless.TaskAttentionSupervisor, broutHarness, session, started, d.clock.Now().Sub(started), answer.Model,
-		harness.OneShotResult{Usage: harness.OneShotUsage{In: answer.Usage.InputTokens, Out: answer.Usage.OutputTokens}}, headlessOutcome(ctx, err))
+		harness.OneShotResult{Usage: harness.OneShotUsage{In: answer.Usage.InputTokens, Out: answer.Usage.OutputTokens}}, outcome)
 	d.keepModelCall(d.profileOfSession(session), made)
 	cost := attention.CostOf(made)
 	if err != nil {

@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
@@ -16,7 +15,7 @@ import (
 func TestStateExplainNamesTheFallbackWhenTypeSafeRefusedTheLatestVerdict(t *testing.T) {
 	home := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	typesafe := testworld.StartSystemOne(t)
-	home.Vars = append(home.Vars, "ATTN_HEADLESS_TASKS=on", config.TypeSafeURLEnv+"="+typesafe.URL)
+	home.Vars = append(home.Vars, "ATTN_HEADLESS_TASKS=on")
 	home.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
 		switch {
 		case strings.Contains(task.Prompt, "Decide whether this agent's turn should open to the user now."):
@@ -31,9 +30,7 @@ func TestStateExplainNamesTheFallbackWhenTypeSafeRefusedTheLatestVerdict(t *test
 	app := home.App()
 	requireStdout(t, home.Attn("settings", "set", "queue_mode_enabled", "true"), "true")
 	requireStdout(t, home.Attn("settings", "set", "attention_supervisor", "true"), "true")
-	if set := home.Run(testworld.Invocation{Args: []string{"settings", "set", "brout.typesafe_key", "-"}, Stdin: "ts-stack-key"}); set.Code != 0 {
-		t.Fatalf("setting the TypeSafe key: %+v", set)
-	}
+	requireApplied(t, applyBroutAt(home, typeSafeDocument(typesafe.URL, "ts-stack-key")))
 	typesafe.Refuse(http.StatusBadRequest, "invalid_request", "criteria too long")
 
 	session := home.Spawn(app, fakeagent.Claude, home.Path("shop"))
@@ -65,7 +62,7 @@ func TestStateExplainNamesTheFallbackWhenTypeSafeRefusedTheLatestVerdict(t *test
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) && s.Attention != nil })
 	text := home.Attn("state", "explain", session).Stdout
 	if !strings.Contains(text, "latest verdict: open (unread report) by headless/claude-haiku-fake") ||
-		!strings.Contains(text, "after TypeSafe fell back (rejected): typesafe/jev-latest answered 400: invalid_request: criteria too long") {
+		!strings.Contains(text, "after brout fell back (rejected): typesafe/jev-latest answered 400: invalid_request: criteria too long") {
 		t.Errorf("state explain does not name the fallback:\n%s", text)
 	}
 	t.Logf("attn state explain:\n%s", text)

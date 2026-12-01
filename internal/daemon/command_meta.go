@@ -36,6 +36,8 @@ var CommandMeta = map[string]CommandMetadata{
 	protocol.CmdQuickCaptureGet:            commandMetadata(false, false),
 	protocol.CmdQuickCaptureList:           commandMetadata(false, false),
 	protocol.CmdAttachmentPut:              commandMetadata(false, false),
+	protocol.CmdBroutApply:                 commandMetadata(false, false),
+	protocol.CmdBroutTest:                  commandMetadata(false, false),
 	protocol.CmdAttachmentGet:              commandMetadata(false, false),
 	protocol.CmdAttachmentDiscard:          commandMetadata(false, false),
 	protocol.CmdDelegationPreferencesGet:   commandMetadata(false, false),

@@ -24,6 +24,7 @@ pub const TOP_LEVEL: &[TopLevel] = &[
     TopLevel { name: "agent", usage: "agent <command>", summary: "see what other agents are doing, message one, close or reload one", hidden: false },
     TopLevel { name: "ask", usage: "ask [list|show|amend|close]", summary: "ask the user something they answer from attn", hidden: false },
     TopLevel { name: "automation", usage: "automation <command>", summary: "run an agent on a schedule or an event", hidden: false },
+    TopLevel { name: "brout", usage: "brout <command>", summary: "the home's decision models", hidden: false },
     TopLevel { name: "browser", usage: "browser <command>", summary: "use the in-app browser", hidden: false },
     TopLevel { name: "bus", usage: "bus <command>", summary: "event bus: consumer cursors, lag, kill switch", hidden: false },
     TopLevel { name: "callout", usage: "callout <command>", summary: "point at something in the app", hidden: false },

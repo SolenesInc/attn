@@ -1,0 +1,53 @@
+# The brout family: the home's decision models. Write each doc for both surfaces, as seed.yaml says.
+groups:
+  - name: brout
+    usage: "<command>"
+    summary: "the home's decision models"
+    doc: |
+      brout's providers and routing list at the home: the decision models the attention supervisor asks before its headless call, and that every machine serves on brout.listen while the list has an entry. Run on an outpost, each command acts at the home.
+    sections:
+      - title: Commands
+        commands: [brout show, brout apply, brout test]
+
+commands:
+  - name: brout show
+    summary: print the home's brout document as config.toml
+    runs: home
+    grant: full
+    effect: read
+    anyone: true
+    offered: false
+    reason: "brout is set up by the user, from the command line or Settings"
+    doc: |
+      Prints the home's providers and routing list as a brout config.toml, with true in place of each API key and header value that is set.
+    result: BroutDocument
+
+  - name: brout apply
+    summary: replace the home's providers and routing list from a brout config.toml
+    runs: home
+    grant: full
+    effect: act
+    anyone: true
+    offered: false
+    reason: "brout is set up by the user, from the command line or Settings"
+    doc: |
+      Replaces the home's providers and routing list with those in `file`, a brout config.toml, or stdin when it is -. The next decision uses them, with no restart. A secret given as true keeps the stored one, unless its provider's base_url or protocol changed. listen and [log] belong to brout serve: apply leaves them out and says so. Applying sends no request; `attn brout test` checks that each model answers. The keys and header values go into the home's keychain, or attn's database when it has none.
+    args:
+      - {name: document, type: text, required: true, cli: pos, file: true, stdin: true, placeholder: "<file|->", doc: "the config.toml to apply; - reads stdin"}
+    errors:
+      - {code: invalid_config, fix: "Fix the field the message names and apply the file again."}
+    result: BroutDocument
+
+  - name: brout test
+    summary: send one small question to each routing model, or to one model
+    runs: home
+    grant: full
+    effect: act
+    anyone: true
+    offered: false
+    reason: "brout is set up by the user, from the command line or Settings"
+    doc: |
+      Sends one small question to `model`, or to each model in the routing list, and prints each answer's status and time: 200 when the model answered, the provider's status or 0 with the error when it did not.
+    args:
+      - {name: model, type: text, cli: pos, placeholder: "<provider/model>", doc: "a model id such as typesafe/jev-latest; every routing entry by default"}
+    result: BroutTestResults

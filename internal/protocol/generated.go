@@ -1953,6 +1953,89 @@ type BackgroundTaskWake string
 const BackgroundTaskWakeEachEvent BackgroundTaskWake = "each_event"
 const BackgroundTaskWakeExit BackgroundTaskWake = "exit"
 
+type BroutApplyMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Document corresponds to the JSON schema field "document".
+	Document string `json:"document"`
+
+	// Format corresponds to the JSON schema field "format".
+	Format BroutFormat `json:"format"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID *string `json:"request_id,omitempty,omitzero"`
+}
+
+type BroutDocument struct {
+	// Document corresponds to the JSON schema field "document".
+	Document string `json:"document"`
+
+	// Ignored corresponds to the JSON schema field "ignored".
+	Ignored []string `json:"ignored,omitempty,omitzero"`
+
+	// Toml corresponds to the JSON schema field "toml".
+	Toml string `json:"toml"`
+}
+
+type BroutFormat string
+
+const BroutFormatJson BroutFormat = "json"
+const BroutFormatToml BroutFormat = "toml"
+
+type BroutResultMessage struct {
+	// Apply corresponds to the JSON schema field "apply".
+	Apply *BroutDocument `json:"apply,omitempty,omitzero"`
+
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Field corresponds to the JSON schema field "field".
+	Field *string `json:"field,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Success corresponds to the JSON schema field "success".
+	Success bool `json:"success"`
+
+	// Test corresponds to the JSON schema field "test".
+	Test *BroutTestResult `json:"test,omitempty,omitzero"`
+}
+
+type BroutTestMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Model corresponds to the JSON schema field "model".
+	Model string `json:"model"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID *string `json:"request_id,omitempty,omitzero"`
+}
+
+type BroutTestResult struct {
+	// DurationMs corresponds to the JSON schema field "duration_ms".
+	DurationMs int `json:"duration_ms"`
+
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Model corresponds to the JSON schema field "model".
+	Model string `json:"model"`
+
+	// Status corresponds to the JSON schema field "status".
+	Status int `json:"status"`
+}
+
+type BroutTestResults struct {
+	// Results corresponds to the JSON schema field "results".
+	Results []BroutTestResult `json:"results"`
+}
+
 type BrowseDirectoryMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`

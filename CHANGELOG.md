@@ -6,6 +6,21 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
 
 ---
 
+## [2026-12-01]
+
+### Changed
+- **The attention supervisor asks the models you list, not only TypeSafe.**
+  Your home keeps one brout document, the same `config.toml` a brout you run
+  reads: its providers and the routing list, in the order to try them.
+  `attn brout apply <file>` replaces it, and the next decision uses it with
+  no restart. `attn brout show` prints it with `true` in place of each key,
+  and `attn brout test` asks each routing model one small question. brout's
+  API on each machine serves while the list has an entry. The supervisor gives
+  the list 5 seconds in all before it asks your harness's model.
+- **A TypeSafe key you set becomes your home's first brout document.** It
+  routes to `typesafe/jev-latest` with that key, and `brout.typesafe_key` is
+  gone, with the TypeSafe key's field in **Settings → Experimental**.
+
 ## [2026-11-30]
 
 ### Added

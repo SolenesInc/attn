@@ -18,8 +18,7 @@ import (
 	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/brout/decision"
-	"github.com/victorarias/brout/provider"
-	"github.com/victorarias/brout/provider/systemone"
+	"github.com/victorarias/brout/gateway"
 	"github.com/victorarias/brout/router"
 	"github.com/victorarias/brout/server"
 	"golang.org/x/crypto/ssh"
@@ -27,82 +26,94 @@ import (
 
 const (
 	// The slowest of 1,076 TypeSafe calls in the stop-classifier eval took 1.10 s (F4 on s-8jexwq).
-	broutTimeout                     = 5 * time.Second
-	BroutAttemptTimer stepclock.Name = "brout_attempt"
-	broutRoute                       = "typesafe/jev-latest"
-	broutListenOff                   = "off"
+	broutRequestBudget                = 5 * time.Second
+	BroutAttemptTimer  stepclock.Name = "brout_attempt"
+	BroutRequestTimer  stepclock.Name = "brout_request"
+	broutListenOff                    = "off"
 )
 
-type broutRouter struct {
-	mu       sync.Mutex
-	current  *router.Router
-	building bool
-	stale    bool
+func (d *Daemon) newBroutGateway() *gateway.Gateway {
+	return gateway.New(gateway.Options{Store: broutHomeStore{d}, Clock: broutClock{d.clock}})
 }
 
-func (b *broutRouter) router() *router.Router {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.current
+type broutLoad struct {
+	mu      sync.Mutex
+	read    bool
+	loading bool
+	err     error
 }
 
-func (d *Daemon) buildBroutRouter(keyChanged bool) {
-	b := &d.brout
-	b.mu.Lock()
-	if b.building {
-		b.stale = b.stale || keyChanged
-		b.mu.Unlock()
-		return
+func (d *Daemon) reloadBrout() {
+	l := &d.broutLoad
+	l.mu.Lock()
+	l.read, l.err = false, nil
+	l.mu.Unlock()
+	d.configureBroutEndpoint()
+	d.loadBrout()
+}
+
+func (d *Daemon) retryFailedBroutLoad() {
+	l := &d.broutLoad
+	l.mu.Lock()
+	failed := l.read && l.err != nil && !l.loading
+	l.mu.Unlock()
+	if failed {
+		d.loadBrout()
 	}
-	b.building = true
-	b.mu.Unlock()
+}
+
+func (d *Daemon) loadBrout() {
+	l := &d.broutLoad
+	l.mu.Lock()
+	l.loading = true
+	l.mu.Unlock()
 	release := d.clock.Hold()
-	built := d.life.Go("broutRouter", func() {
+	if !d.life.Go("broutReload", func() {
 		defer release()
-		for {
-			r := d.readBroutRouter()
-			b.mu.Lock()
-			if b.stale {
-				b.stale = false
-				b.mu.Unlock()
-				continue
-			}
-			b.current, b.building = r, false
-			b.mu.Unlock()
-			d.configureBroutEndpoint()
-			return
+		if err := d.convertTypeSafeKey(); err != nil {
+			d.logf("brout: convert %s: %v", setting.BroutTypeSafeKey.Key, err)
 		}
-	})
-	if !built {
+		err := d.brout.Reload()
+		if err != nil {
+			d.logf("brout: load %s: %v", setting.BroutConfig.Key, err)
+		}
+		d.setBroutLoad(err)
+		d.configureBroutEndpoint()
+	}) {
 		release()
-		b.mu.Lock()
-		b.building = false
-		b.mu.Unlock()
 	}
 }
 
-func (d *Daemon) readBroutRouter() *router.Router {
-	if !d.enrollmentStatus().IsHome() {
-		return nil
-	}
-	key, err := d.store.Secret(setting.BroutTypeSafeKey.Key)
-	if err != nil {
-		d.logf("brout: read the TypeSafe key: %v", err)
-		return nil
-	}
-	if key == "" {
-		return nil
-	}
-	return d.newBroutRouter(key)
+func (d *Daemon) setBroutLoad(err error) {
+	l := &d.broutLoad
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.read, l.loading, l.err = true, false, err
 }
 
-func (d *Daemon) newBroutRouter(key string) *router.Router {
-	spec := systemone.TypeSafe
-	if url := config.TypeSafeURL(); url != "" {
-		spec.BaseURL = url
+func (d *Daemon) broutHomeOff() string {
+	l := &d.broutLoad
+	l.mu.Lock()
+	read, err := l.read, l.err
+	l.mu.Unlock()
+	switch {
+	case !read:
+		return setting.BroutConfig.Key + " is not read yet"
+	case err != nil:
+		return setting.BroutConfig.Key + ": " + err.Error()
+	case len(d.brout.Routing()) == 0:
+		return "no routing entry"
 	}
-	typesafe := systemone.New("typesafe", spec, http.Header{"Authorization": {"Bearer " + key}}, &http.Client{})
-	return router.New(map[string]provider.Provider{"typesafe": typesafe}, []string{broutRoute}, broutTimeout, broutClock{d.clock})
+	return ""
+}
+
+func (d *Daemon) broutDecides() bool {
+	return d.enrollmentStatus().IsHome() && d.broutHomeOff() == ""
+}
+
+func copiedBroutRoutes(document string) bool {
+	doc, err := parseBroutDocument(document)
+	return err == nil && len(doc.Routing) > 0
 }
 
 type broutClock struct{ clock *stepclock.Clock }
@@ -111,26 +122,6 @@ func (c broutClock) Now() time.Time { return c.clock.Now() }
 
 func (c broutClock) AfterFunc(d time.Duration, f func()) func() bool {
 	return c.clock.AfterFunc(BroutAttemptTimer, d, f).Stop
-}
-
-var typeSafeKeyProbe = decision.Request{
-	State: []byte(`"attn checks a TypeSafe key."`),
-	Questions: map[string]decision.Question{"check": {Type: decision.Choice, Instructions: []byte(`"Does the text mention a key?"`),
-		Choices: []decision.Option{{Name: "yes"}, {Name: "no"}}}},
-}
-
-func (d *Daemon) validateTypeSafeKey(key string) error {
-	if key == "" {
-		return nil
-	}
-	_, attempts, err := d.newBroutRouter(key).Decide(d.life.Context(), typeSafeKeyProbe)
-	if err == nil {
-		return nil
-	}
-	if failure, ok := errors.AsType[*decision.Error](err); ok && failure.Type == "unavailable" && lastAttempt(attempts).Status == 0 {
-		return fmt.Errorf("TypeSafe did not answer: %v", broutError(err, attempts))
-	}
-	return fmt.Errorf("TypeSafe refused the key: %v", broutError(err, attempts))
 }
 
 func broutError(err error, attempts []router.Attempt) error {
@@ -190,14 +181,12 @@ func (d *Daemon) configureBroutEndpoint() {
 }
 
 func (d *Daemon) broutEndpointAddress(status enrollment.Status) (address, off string) {
-	keySet := d.setting(setting.BroutTypeSafeKey) != ""
-	switch {
-	case !status.IsHome() && !keySet:
-		return "", setting.BroutTypeSafeKey.Key + " is empty at " + homeName(status)
-	case status.IsHome() && d.brout.router() == nil && !keySet:
-		return "", setting.BroutTypeSafeKey.Key + " is empty"
-	case status.IsHome() && d.brout.router() == nil:
-		return "", "the TypeSafe key has not been read"
+	if status.IsHome() {
+		if off := d.broutHomeOff(); off != "" {
+			return "", off
+		}
+	} else if !copiedBroutRoutes(d.setting(setting.BroutConfig)) {
+		return "", "no routing entry at " + homeName(status)
 	}
 	address = d.broutListen()
 	if address == broutListenOff {
@@ -364,18 +353,18 @@ func (d *Daemon) broutEndpointState() string {
 }
 
 func (d *Daemon) broutHandler(unavailable string) http.Handler {
+	decisions := server.New(server.Options{Router: d.brout})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if unavailable != "" {
 			w.Header().Set("Connection", "close")
 			writeBroutUnavailable(w, unavailable)
 			return
 		}
-		current := d.brout.router()
-		if current == nil {
-			writeBroutUnavailable(w, "this attn home has no TypeSafe key")
+		if !d.broutDecides() {
+			writeBroutUnavailable(w, "this attn home has no routing entry")
 			return
 		}
-		server.New(server.Options{Router: current}).ServeHTTP(w, r)
+		decisions.ServeHTTP(w, r)
 	})
 }
 

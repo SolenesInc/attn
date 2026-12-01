@@ -550,8 +550,7 @@ func TestHomeMoveTakesTheWholeHomeAlong(t *testing.T) {
 	for _, s := range []*testworld.Stack{home, outpost, third} {
 		s.Vars = append(s.Vars, "SHELL=/bin/bash", "ATTN_CLOUD_URL="+cloud.HomeURL)
 	}
-	home.UseTypeSafe()
-	typesafe := outpost.UseTypeSafe()
+	typesafe := testworld.StartSystemOne(t)
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	pair.SSH.Use(outpost.World)
 	pair.SSH.Route("oldhome", home)
@@ -641,7 +640,7 @@ func TestHomeMoveTakesTheWholeHomeAlong(t *testing.T) {
 	}
 
 	const movedKey = "ts-moved-5c1e9a3b7f"
-	requireStdout(t, setSecretFromStdin(home, setting.BroutTypeSafeKey.Key, movedKey), setting.BroutTypeSafeKey.Key+" = set")
+	requireApplied(t, applyBroutAt(home, typeSafeDocument(typesafe.URL, movedKey)))
 	awaitBroutServing(t, app)
 	requireStdout(t, home.Attn("settings", "set", "views_enabled", "true"), "true")
 	writeView(t, home.Path("made"), needsMe+"\n:::question size\nWhich size?\n- [ ] 48 px\n- [ ] 64 px\n:::\n", map[string]string{"rows.json": `[{"name": "first"}]`})
@@ -762,10 +761,20 @@ func TestHomeMoveTakesTheWholeHomeAlong(t *testing.T) {
 			}
 		}
 	})
-	t.Run("a secret setting moves to the new home, and the old home keeps it only where a rollback restores it", func(t *testing.T) {
-		key := setting.BroutTypeSafeKey.Key
+	t.Run("brout's document and secrets move to the new home, and the old home keeps them only where a rollback restores them", func(t *testing.T) {
+		key := setting.BroutSecrets.Key
 		requireStdout(t, outpost.Attn("settings", "get", key), "set")
 		requireStdout(t, home.Attn("settings", "get", key), "set")
+		shown := outpost.Attn("brout", "show")
+		if shown.Code != 0 || !strings.Contains(shown.Stdout, "typesafe/jev-latest") || !strings.Contains(shown.Stdout, fmt.Sprintf("base_url = %q", typesafe.URL)) || !strings.Contains(shown.Stdout, "api_key = true") {
+			t.Fatalf("attn brout show at the new home: %+v", shown)
+		}
+		if fromOld := home.Attn("brout", "show"); fromOld.Stdout != shown.Stdout {
+			t.Errorf("attn brout show at the old home printed\n%s\nwant the new home's\n%s", fromOld.Stdout, shown.Stdout)
+		}
+		if stored := storedSecrets(t, outpost); stored[key] != typeSafeSecrets(movedKey) {
+			t.Errorf("the new home's database holds the secrets %v", stored)
+		}
 		if held := filesHolding(t, outpost.Dir, movedKey); len(held) == 0 || !onlyTheDatabase(held) {
 			t.Fatalf("the new home holds the key in %v, want only its database", held)
 		}

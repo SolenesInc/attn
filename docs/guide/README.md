@@ -36,7 +36,7 @@ the app still shows an older word, the page tells you which label to look for.
 | [using-outposts](reference/using-outposts.md) | Connect computers, run remote terminals, and sync profile Notebooks |
 | [remote-home](reference/remote-home.md) | Move the home to a connected outpost and back |
 | [using-shared-codex](reference/using-shared-codex.md) | Codex terminals sharing one app-server |
-| [using-brout](reference/using-brout.md) | A TypeSafe key for the attention supervisor, and brout's API for your other programs |
+| [using-brout](reference/using-brout.md) | The decision models the attention supervisor asks, and brout's API for your other programs |
 | [using-claude-mod](reference/using-claude-mod.md) | Delivering messages to Claude sessions through a Claude Code mod instead of typing |
 | [writing-harness-plugins](reference/writing-harness-plugins.md) | Add your own harness with a plugin: install it, what attn asks of it, and the wire for any language |
 | [using-sigma](reference/using-sigma.md) | Experimental: Sigma sessions, whose runs live in the Sigma server |

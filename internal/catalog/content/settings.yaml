@@ -8,7 +8,7 @@ groups:
       rows:
         - {need: "Read or change attn's settings", tools: [settings_list, settings_get, settings_set]}
     doc: |
-      Read and change settings. Most apply to all profiles; a few apply to one profile, and list shows which. Inside an attn session, profile settings belong to the session's profile; outside, --profile chooses one when several exist. A secret setting, such as brout.typesafe_key, shows only where attn keeps its value, as `set (keychain)` or `set (attn database)`, or empty.
+      Read and change settings. Most apply to all profiles; a few apply to one profile, and list shows which. Inside an attn session, profile settings belong to the session's profile; outside, --profile chooses one when several exist. A secret setting, such as brout.secrets, shows only where attn keeps its value, as `set (keychain)` or `set (attn database)`, or empty.
     flags:
       - {name: profile, placeholder: "<name|id>", doc: "the profile whose profile settings these are; required outside attn when several profiles exist"}
     sections:
@@ -48,7 +48,7 @@ commands:
     effect: act
     anyone: true
     doc: |
-      Changes a setting. An empty `value` restores the default of a setting that has one, or clears it where its description allows. On an outpost, a home setting is saved at the home. On the command line, `-` as a secret setting's value reads the value from stdin without its trailing newline, which keeps it out of shell history and process lists. Every other setting, and a secret set through a tool, takes `-` as the value itself.
+      Changes a setting. An empty `value` restores the default of a setting that has one, or clears it where its description allows. On an outpost, a home setting is saved at the home. A setting that another command sets, as {attn brout apply} sets brout.config and brout.secrets, is refused here.
     args:
       - {name: key, type: setting_key, required: true, cli: pos}
       - {name: value, type: clearable, required: true, cli: pos, placeholder: "<value>", doc: "the new value; empty restores the default"}

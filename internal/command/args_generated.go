@@ -45,6 +45,7 @@ const (
 	CodeIDMismatch                  = "id_mismatch"
 	CodeInAndAt                     = "in_and_at"
 	CodeInvalidBody                 = "invalid_body"
+	CodeInvalidConfig               = "invalid_config"
 	CodeInvalidCursor               = "invalid_cursor"
 	CodeInvalidEvidence             = "invalid_evidence"
 	CodeInvalidResponse             = "invalid_response"
@@ -145,6 +146,9 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"automation runs":         {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"automation cleanup":      {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"automation delete":       {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
+		"brout show":              {needsSession: false, anyone: true, sessionFlag: false, runsWithoutDaemon: false},
+		"brout apply":             {needsSession: true, anyone: true, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"invalid_config": "Fix the field the message names and apply the file again."}},
+		"brout test":              {needsSession: true, anyone: true, sessionFlag: false, runsWithoutDaemon: false},
 		"browser open":            {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"browser snapshot":        {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"browser find":            {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
@@ -425,6 +429,17 @@ type AutomationCleanupArgs struct {
 
 type AutomationDeleteArgs struct {
 	ID *int64 `json:"id,omitempty"`
+}
+
+type BroutShowArgs struct {
+}
+
+type BroutApplyArgs struct {
+	Document string `json:"document,omitempty"`
+}
+
+type BroutTestArgs struct {
+	Model string `json:"model,omitempty"`
 }
 
 type BrowserOpenArgs struct {

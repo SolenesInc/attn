@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
@@ -82,6 +83,37 @@ func askBrout(t *testing.T, address string) int {
 	return status
 }
 
+func typeSafeDocument(url, key string) string {
+	return fmt.Sprintf("routing = [\"typesafe/jev-latest\"]\n\n[providers.typesafe]\nbase_url = %q\napi_key = %q\n", url, key)
+}
+
+func noRoutingDocument(url string) string {
+	return fmt.Sprintf("routing = []\n\n[providers.typesafe]\nbase_url = %q\napi_key = true\n", url)
+}
+
+func applyBroutAt(s *testworld.Stack, document string) testworld.Result {
+	s.T.Helper()
+	return s.Run(testworld.Invocation{Args: []string{"brout", "apply", "-"}, Stdin: document})
+}
+
+func requireApplied(t *testing.T, applied testworld.Result) {
+	t.Helper()
+	requireStdout(t, applied, "applied; the next decision uses it")
+}
+
+func tryApplyBroutOverTheWire(app *testworld.Peer, document string) protocol.BroutResultMessage {
+	requestID := uuid.NewString()
+	return testworld.Request(app, protocol.BroutApplyMessage{Cmd: protocol.CmdBroutApply, RequestID: protocol.Ptr(requestID), Document: document, Format: protocol.BroutFormatToml},
+		protocol.EventBroutResult, func(m protocol.BroutResultMessage) bool { return m.RequestID == requestID })
+}
+
+func applyBroutOverTheWire(t *testing.T, app *testworld.Peer, document string) {
+	t.Helper()
+	if answer := tryApplyBroutOverTheWire(app, document); !answer.Success {
+		t.Fatalf("brout_apply over the wire: %s", protocol.Deref(answer.Error))
+	}
+}
+
 func lastTypeSafeKey(typesafe *testworld.SystemOne) string {
 	calls := typesafe.Calls()
 	if len(calls) == 0 {
@@ -92,16 +124,15 @@ func lastTypeSafeKey(typesafe *testworld.SystemOne) string {
 
 func TestAnOutpostForwardsBroutsAPIToItsHome(t *testing.T) {
 	home, outpost := testworld.NewStack(t, testworld.WithoutAgentKit()), testworld.NewStack(t, testworld.WithoutAgentKit())
-	typesafe := home.UseTypeSafe()
+	typesafe := testworld.StartSystemOne(t)
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	pair.Start()
-	key := setting.BroutTypeSafeKey.Key
-	const homeKey = "ts-endpoint-6d2b9e"
+	const homeKey, outpostKey = "ts-endpoint-6d2b9e", "ts-outpost-applied-5e8c2a"
 	remote := outpost.App()
-	if state := remote.Initial.Settings[setting.BroutState.Key]; !strings.HasPrefix(fmt.Sprint(state), "off: "+key+" is empty at ") {
-		t.Errorf("with no key at the home, the outpost's brout.state is %q, want off because the home's key is empty", state)
+	if state := remote.Initial.Settings[setting.BroutState.Key]; !strings.HasPrefix(fmt.Sprint(state), "off: no routing entry at ") {
+		t.Errorf("with no brout document at the home, the outpost's brout.state is %q, want off because the home has no routing entry", state)
 	}
-	requireStdout(t, setSecretFromStdin(home, key, homeKey), key+" = set")
+	requireApplied(t, applyBroutAt(home, typeSafeDocument(typesafe.URL, homeKey)))
 	if status := askBrout(t, awaitBroutServing(t, pair.App)); status != http.StatusOK {
 		t.Fatalf("the home's endpoint answered %d", status)
 	}
@@ -184,9 +215,9 @@ func TestAnOutpostForwardsBroutsAPIToItsHome(t *testing.T) {
 
 	t.Run("a home serving with its own key forwards to the home it joins", func(t *testing.T) {
 		joining := testworld.NewStack(t, testworld.WithoutAgentKit())
-		own := joining.UseTypeSafe()
+		own := testworld.StartSystemOne(t)
 		joining.Start()
-		requireStdout(t, setSecretFromStdin(joining, key, "ts-own-key-41c7"), key+" = set")
+		requireApplied(t, applyBroutAt(joining, typeSafeDocument(own.URL, "ts-own-key-41c7")))
 		app := joining.App()
 		awaitBroutServing(t, app)
 		mark := app.EventCount()
@@ -201,31 +232,53 @@ func TestAnOutpostForwardsBroutsAPIToItsHome(t *testing.T) {
 		}
 	})
 
-	t.Run("clearing the key at the home closes the outpost's listener", func(t *testing.T) {
+	t.Run("attn brout on the outpost shows and applies the home's document", func(t *testing.T) {
+		requireApplied(t, applyBroutAt(outpost, typeSafeDocument(typesafe.URL, outpostKey)))
+		shown := home.Attn("brout", "show")
+		if shown.Code != 0 || !strings.Contains(shown.Stdout, "base_url = "+fmt.Sprintf("%q", typesafe.URL)) || !strings.Contains(shown.Stdout, "api_key = true") || strings.Contains(shown.Stdout, outpostKey) {
+			t.Fatalf("attn brout show at the home after the outpost applied: %+v", shown)
+		}
+		if fromOutpost := outpost.Attn("brout", "show"); fromOutpost.Stdout != shown.Stdout {
+			t.Errorf("attn brout show on the outpost printed\n%s\nwant the home's\n%s", fromOutpost.Stdout, shown.Stdout)
+		}
+		tested := outpost.Attn("brout", "test")
+		if tested.Code != 0 || !strings.HasPrefix(tested.Stdout, "typesafe/jev-latest  answered 200 in ") {
+			t.Errorf("attn brout test on the outpost: %+v", tested)
+		}
+		if status := askBrout(t, served.address); status != http.StatusOK || lastTypeSafeKey(typesafe) != "Bearer "+outpostKey {
+			t.Errorf("after the outpost applied, its endpoint answered %d through %q, want the key it applied", status, lastTypeSafeKey(typesafe))
+		}
+		refused := tryApplyBroutOverTheWire(remote, fmt.Sprintf("routing = [\"gatewy/jev-latest\"]\n\n[providers.typesafe]\nbase_url = %q\napi_key = true\n", typesafe.URL))
+		if want := `routing entry "gatewy/jev-latest" names provider "gatewy", which has no [providers.gatewy] section`; refused.Success || protocol.Deref(refused.Field) != "routing[0]" || protocol.Deref(refused.Error) != want {
+			t.Errorf("a refused brout_apply from the outpost's app answered field %q error %q, want routing[0] and %q", protocol.Deref(refused.Field), protocol.Deref(refused.Error), want)
+		}
+	})
+
+	t.Run("emptying the home's routing list closes the outpost's listener", func(t *testing.T) {
 		mark := remote.EventCount()
-		requireStdout(t, home.Attn("settings", "set", key, ""), key+" = ")
-		awaitBroutStateIs(t, remote, mark, "off: "+key+" is empty at "+homeName)
+		requireApplied(t, applyBroutAt(home, noRoutingDocument(typesafe.URL)))
+		awaitBroutStateIs(t, remote, mark, "off: no routing entry at "+homeName)
 		if conn, err := net.Dial("tcp", served.address); err == nil {
 			conn.Close()
 			t.Errorf("the outpost's endpoint at %s still accepts connections", served.address)
 		}
 	})
 
-	t.Run("a keyless home that joins says its new home's key is empty", func(t *testing.T) {
+	t.Run("a home with no routing entry that joins says its new home has none", func(t *testing.T) {
 		keyless := testworld.NewStack(t, testworld.WithoutAgentKit())
 		keyless.Start()
 		app := keyless.App()
-		if state := app.Initial.Settings[setting.BroutState.Key]; state != "off: "+key+" is empty" {
-			t.Fatalf("a keyless home's brout.state is %q", state)
+		if state := app.Initial.Settings[setting.BroutState.Key]; state != "off: no routing entry" {
+			t.Fatalf("a home with no brout document has brout.state %q", state)
 		}
 		mark := app.EventCount()
 		pair.Enroll("keyless", "keyless", keyless)
-		awaitBroutStateIs(t, app, mark, "off: "+key+" is empty at "+homeName)
+		awaitBroutStateIs(t, app, mark, "off: no routing entry at "+homeName)
 	})
 
 	home.Stop()
 	outpost.Stop()
-	if held := filesHolding(t, outpost.Dir, homeKey); len(held) != 0 {
-		t.Errorf("the outpost holds the home's key in %v", held)
+	if held := filesHolding(t, outpost.Dir, homeKey, outpostKey); len(held) != 0 {
+		t.Errorf("the outpost holds a key of the home's brout document in %v", held)
 	}
 }

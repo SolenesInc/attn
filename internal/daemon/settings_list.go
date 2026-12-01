@@ -16,9 +16,10 @@ func (d *Daemon) settingEntry(spec *setting.Setting, key, value string) protocol
 	if spec.Scope == setting.PerProfile {
 		entry.Scope = protocol.SettingScopeProfile
 	}
-	if spec.ReadOnly() {
+	if spec.ReadOnly() || spec.SetBy != "" {
 		entry.ReadOnly = protocol.Ptr(true)
-	} else if spec.Class == setting.Home && !d.enrollmentStatus().IsHome() {
+	}
+	if !spec.ReadOnly() && spec.Class == setting.Home && !d.enrollmentStatus().IsHome() {
 		entry.SetAtHome = protocol.Ptr(true)
 	}
 	if strings.Contains(key, "<") {

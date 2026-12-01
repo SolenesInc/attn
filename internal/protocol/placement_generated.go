@@ -48,6 +48,8 @@ var Placements = map[string][]Placement{
 	"automation_set_enabled":         {Placement{LocatorHome, ""}},
 	"automation_validate":            {Placement{LocatorHome, ""}},
 	"background_task_started":        {Placement{LocatorHere, ""}},
+	"brout_apply":                    {Placement{LocatorHome, ""}},
+	"brout_test":                     {Placement{LocatorHome, ""}},
 	"browse_directory":               {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 	"caller_session":                 {Placement{LocatorHere, ""}},
 	"chat_approve":                   {Placement{LocatorSession, "session_id"}},
@@ -500,6 +502,30 @@ func (m BackgroundTaskStartedMessage) Placement() Placement {
 }
 
 func (m BackgroundTaskStartedMessage) Locate() string {
+	return ""
+}
+
+func (BroutApplyMessage) CommandName() string {
+	return "brout_apply"
+}
+
+func (m BroutApplyMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m BroutApplyMessage) Locate() string {
+	return ""
+}
+
+func (BroutTestMessage) CommandName() string {
+	return "brout_test"
+}
+
+func (m BroutTestMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m BroutTestMessage) Locate() string {
 	return ""
 }
 

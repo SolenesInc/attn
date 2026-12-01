@@ -16,9 +16,8 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func setSecretFromStdin(s *testworld.Stack, key, stdin string) testworld.Result {
-	s.T.Helper()
-	return s.Run(testworld.Invocation{Args: []string{"settings", "set", key, "-"}, Stdin: stdin})
+func typeSafeSecrets(key string) string {
+	return `{"typesafe":{"api_key":"` + key + `"}}`
 }
 
 func filesHolding(t *testing.T, dir string, values ...string) []string {
@@ -66,23 +65,15 @@ func settingEntry(t *testing.T, s *testworld.Stack, key string) protocol.Setting
 	return protocol.SettingEntry{}
 }
 
-func TestASecretSettingShowsOnlyAsSetAndItsValueStaysInTheHomesDatabase(t *testing.T) {
+func TestBroutsSecretsShowOnlyAsSetAndStayInTheHomesDatabase(t *testing.T) {
 	home, outpost := testworld.NewStack(t, testworld.WithoutAgentKit()), testworld.NewStack(t, testworld.WithoutAgentKit())
-	home.UseTypeSafe()
+	typesafe := testworld.StartSystemOne(t)
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	pair.Start()
 	requireStdout(t, home.Attn("settings", "set", "analytics.enabled", "true"), "true")
-	key := setting.BroutTypeSafeKey.Key
+	key := setting.BroutSecrets.Key
 	const fromHome, fromOutpost, homeWire, outpostWire = "ts-home-3f9a1c7e5d", "ts-outpost-8b2d4e6f0a", "ts-home-wire-71d0c3e9b4", "ts-outpost-wire-2a6f8c1e3d"
 	values := []string{fromHome, fromOutpost, homeWire, outpostWire}
-	setOverTheWire := func(app *testworld.Peer, value string) {
-		t.Helper()
-		answer := testworld.Request(app, protocol.SetSettingMessage{Cmd: protocol.CmdSetSetting, Key: key, Value: value, RequestID: protocol.Ptr(value)},
-			protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool { return protocol.Deref(m.RequestID) == value })
-		if !protocol.Deref(answer.Success) {
-			t.Fatalf("set_setting %s over the wire: %s", key, protocol.Deref(answer.Error))
-		}
-	}
 	remote := outpost.App()
 	shownOnOutpost := func(want string) {
 		t.Helper()
@@ -92,7 +83,7 @@ func TestASecretSettingShowsOnlyAsSetAndItsValueStaysInTheHomesDatabase(t *testi
 		}
 	}
 
-	requireStdout(t, setSecretFromStdin(home, key, fromHome+"\n"), key+" = set")
+	requireApplied(t, applyBroutAt(home, typeSafeDocument(typesafe.URL, fromHome)))
 	requireShown(t, home, key, setting.SecretInDatabase)
 	if entry := settingEntry(t, home, key); protocol.Deref(entry.Value) != setting.SecretInDatabase {
 		t.Fatalf("settings list --json shows %s as %+v", key, entry)
@@ -108,14 +99,17 @@ func TestASecretSettingShowsOnlyAsSetAndItsValueStaysInTheHomesDatabase(t *testi
 		t.Fatalf("settings list --json on the outpost shows %s as %+v", key, entry)
 	}
 
-	requireStdout(t, setSecretFromStdin(outpost, key, fromOutpost), key+" = set")
-	setOverTheWire(remote, outpostWire)
-	setOverTheWire(pair.App, homeWire)
-	requireStdout(t, home.Attn("settings", "get", key), "set")
-	if empty := setSecretFromStdin(home, key, ""); empty.Code == 0 || !strings.Contains(empty.Stderr, "read nothing from stdin") {
-		t.Fatalf("an empty stdin must not clear the key: %+v", empty)
+	requireApplied(t, applyBroutAt(outpost, typeSafeDocument(typesafe.URL, fromOutpost)))
+	applyBroutOverTheWire(t, remote, typeSafeDocument(typesafe.URL, outpostWire))
+	applyBroutOverTheWire(t, pair.App, typeSafeDocument(typesafe.URL, homeWire))
+	requireStdout(t, home.Attn("settings", "get", key), setting.SecretInDatabase)
+	if empty := applyBroutAt(home, ""); empty.Code == 0 || !strings.Contains(empty.Stderr, "the document is empty") {
+		t.Fatalf("an empty stdin must not clear the document: %+v", empty)
 	}
-	requireStdout(t, home.Attn("settings", "get", key), "set")
+	if set := home.Run(testworld.Invocation{Args: []string{"settings", "set", key, "-"}, Stdin: fromHome}); set.Code == 0 || !strings.Contains(set.Stderr, "is set with attn brout apply") {
+		t.Fatalf("settings set %s: %+v", key, set)
+	}
+	requireStdout(t, home.Attn("settings", "get", key), setting.SecretInDatabase)
 	requireStdout(t, home.Attn("settings", "set", "reviewer_model", "-"), "reviewer_model = -")
 
 	records, err := json.Marshal(analyticsRows(t, pair.App))
@@ -126,16 +120,16 @@ func TestASecretSettingShowsOnlyAsSetAndItsValueStaysInTheHomesDatabase(t *testi
 		t.Fatalf("analytics records:\n%s", records)
 	}
 
-	requireStdout(t, home.Attn("settings", "set", key, ""), key+" = ")
+	requireApplied(t, applyBroutAt(home, "routing = []\n"))
 	shownOnOutpost("")
 
 	home.Stop()
 	outpost.Stop()
 	if held := filesHolding(t, outpost.Dir, values...); len(held) != 0 {
-		t.Fatalf("the outpost holds the key in %v", held)
+		t.Fatalf("the outpost holds a key in %v", held)
 	}
 	if held := filesHolding(t, home.Dir, homeWire); len(held) == 0 || !onlyTheDatabase(held) {
-		t.Fatalf("the key the home's app set is in %v at the home, want only its database", held)
+		t.Fatalf("the key the home's app applied is in %v at the home, want only its database", held)
 	}
 	if held := filesHolding(t, home.Dir, values...); !onlyTheDatabase(held) {
 		t.Fatalf("the home holds a key outside its database, in %v", held)

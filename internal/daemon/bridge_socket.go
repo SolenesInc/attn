@@ -142,7 +142,7 @@ func (d *Daemon) outpostServerConfig(dial string) bridge.ServerConfig {
 			if wasHome {
 				d.configureOutposts()
 			}
-			d.buildBroutRouter(true)
+			d.reloadBrout()
 			d.refreshJobQueueRole()
 			return nil
 		},

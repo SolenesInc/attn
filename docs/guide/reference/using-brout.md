@@ -1,55 +1,103 @@
 # Using brout
 
-[brout](https://github.com/victorarias/brout) routes decision questions to
-TypeSafe's System One models. Attn carries brout's routing code inside its
-daemon, so you install and run nothing else. Give Attn a TypeSafe key once, at
-your home, and two things use it:
+[brout](https://github.com/victorarias/brout) routes decision questions to the
+models you list: TypeSafe's System One models, OpenAI's, or any other
+provider that speaks System One or OpenAI's decisions API. Attn carries brout's gateway inside
+its daemon, so you install and run nothing else. You keep one brout document at
+your home: its providers and its routing list, the same `config.toml` a brout
+you run reads. While the routing list has an entry, two things use it:
 
 - While `attention_supervisor` is on, the [attention supervisor](queue.md)
-  asks TypeSafe about an agent before it asks your harness's small model.
+  asks the routing list's models about an agent before it asks your harness's
+  small model.
 - Other programs on any of your Attn machines send System One requests to
   Attn, the way they would to a brout you run yourself.
 
-Setting the key is your consent to send TypeSafe what Attn knows of each agent
-the supervisor judges while it is on, with at most 4,000 characters of the
-agent's last message. [Telemetry](telemetry.md) lists what the supervisor records.
+Applying a document with a routing entry is your consent to send its models
+what Attn knows of each agent the supervisor judges while it is on, with at
+most 4,000 characters of the agent's last message.
+[Telemetry](telemetry.md) lists what the supervisor records.
 
 ## Set up
 
-Open **Settings → Experimental**, paste the key in **TypeSafe key** under
-Attention supervisor, and press **Save**. From a terminal on any of your
-machines, pipe it to `attn settings set` instead:
+Write the document as brout's `config.toml` and apply it from a terminal on
+any of your machines:
 
-```sh
-printf %s "$TYPESAFE_API_KEY" | attn settings set brout.typesafe_key -
+```toml
+routing = ["typesafe/jev-latest"]
+
+[providers.typesafe]
+api_key = "ts-..."
 ```
 
-Attn sends TypeSafe one test request first. If TypeSafe refuses the key or
-gives no answer within 5 seconds, the set fails with TypeSafe's error, shown
-under the field, and Attn keeps the key it had. Attn keeps the key in your home
-machine's keychain when it finds one, and in attn's database otherwise. Nothing
-shows the key itself: Settings says under the field where Attn keeps it, and
-`attn settings get brout.typesafe_key`, on the home and on outposts, prints
-`set (keychain)` or `set (attn database)`.
+```sh
+attn brout apply config.toml
+```
+
+`attn brout apply -` reads the document from stdin. The next decision uses
+it, with no restart. Attn checks the whole document first and refuses it with
+the field at fault, such as a routing entry that names no provider, and then
+keeps the one it had. Applying sends no request to any model:
+
+```sh
+attn brout test                       # one small question to each routing entry
+attn brout test typesafe/jev-latest   # or to one model
+```
+
+Each line says the model answered `200` and how long it took, or the
+provider's status and error.
+
+The routing list is in the order Attn tries the models, each named
+`<provider>/<model>`. brout knows the providers `typesafe`, `subq` and
+`openai`. Any other provider needs `protocol = "systemone"` and its
+`base_url`, or `protocol = "openai"`. A provider's section also takes
+`api_key` and `headers`, as brout's reference describes. `listen` and `[log]` belong to
+`brout serve`: `attn brout apply` leaves them out and says so. Attn keeps
+every key and header value itself, so `api_key_env` and `headers_env` are
+refused.
+
+## Secrets
+
+Attn keeps the document's keys and header values together in your home
+machine's keychain when it finds one, and in attn's database otherwise. They
+stay at the home, also when you apply from an outpost. Nothing shows them:
+
+- `attn brout show` prints the document with `true` in place of each key and
+  header value that is set. Edit that output and apply it again: a `true`
+  keeps the stored value, unless you changed its provider's `base_url` or
+  `protocol`, which Attn refuses, so a key never goes to a server it was not
+  given for.
+- `attn settings get brout.secrets` prints `set (keychain)` or
+  `set (attn database)`, and `brout.config` holds the document as JSON with
+  `true` for each secret. `attn settings set` refuses both:
+  `attn brout apply` sets them.
+
+A macOS keychain item holds at most 2,991 bytes, so Attn refuses a document
+whose keys and header values, written as JSON, take more on any home.
+
+A home that had a TypeSafe key in `brout.typesafe_key` starts on a document
+with that key and `routing = ["typesafe/jev-latest"]`, and the old setting
+is gone.
 
 ## Watch the supervisor
 
-`attn debug attention --since 1d` prints each verdict with the decider that
-gave it, how long it took and, when TypeSafe gave no answer, the fallback and
-why. A verdict from TypeSafe names the decider `brout/` and the model, such as
-`brout/typesafe/jev-1.14.0`. `attn state explain <agent>` shows the latest
-verdict on one agent.
+The supervisor gives the routing list 5 seconds in all, and each model at most
+4 seconds of it. `attn debug attention --since 1d` prints each verdict with
+the decider that gave it, how long it took and, when no routing model gave an
+answer, the fallback and why. A verdict from a routing model names the decider
+`brout/`, the provider and the model, such as `brout/typesafe/jev-1.14.0`.
+`attn state explain <agent>` shows the latest verdict on one agent.
 
 ## Use brout from other programs
 
-While the home has a key, the daemon on each of your Attn machines serves
-brout's API at `http://127.0.0.1:7979`: `POST /v1/systemone` and
-`GET /v1/models`. It is the same API a brout you run serves, and it answers
-with your home's key, so your programs need no key of their own. On an
-outpost, Attn sends each request to the home over the outpost's bridge, and
-the key stays on the home. While an outpost can't reach its home, it answers
-`503` with brout's `unavailable` error, which names the home. The TypeSafe
-SDKs reach it with:
+While the home's routing list has an entry, the daemon on each of your Attn
+machines serves brout's API at `http://127.0.0.1:7979`: `POST /v1/systemone`
+and `GET /v1/models`. It is the same API a brout you run serves, and it
+answers with your home's document, so your programs need no key of their own.
+On an outpost, Attn sends each request to the home over the outpost's bridge,
+and the keys stay on the home. While an outpost can't reach its home, it
+answers `503` with brout's `unavailable` error, which names the home. The
+TypeSafe SDKs reach it with:
 
 ```sh
 export TYPESAFE_BASE_URL=http://127.0.0.1:7979
@@ -61,26 +109,26 @@ placeholder works, because Attn ignores the one a request carries.
 The API has no authentication, so Attn serves it only on a loopback address.
 Attn keeps no log of the requests it serves.
 
-`attn settings get brout.state`, and the line under the key's field in
-**Settings → Experimental**, say whether the API is up on your machine:
+`attn settings get brout.state`, and the line under the attention supervisor
+in **Settings → Experimental**, say whether the API is up on your machine:
 
 - `serving 127.0.0.1:7979` on the home, and
   `serving 127.0.0.1:7979, forwarding to <home>` on an outpost.
-- `off:` and the reason otherwise, such as `off: brout.typesafe_key is empty`
-  (`is empty at <home>` on an outpost), `off: brout.listen is off`, or the
-  error from a port another program holds:
+- `off:` and the reason otherwise, such as `off: no routing entry`
+  (`no routing entry at <home>` on an outpost), `off: brout.listen is off`,
+  or the error from a port another program holds:
   `off: listen tcp 127.0.0.1:7979: bind: address already in use`.
 
-## Manage the key and the address
+## Manage the document and the address
 
-- To stop every call to TypeSafe, clear the key: press **Clear** beside the
-  key's field, or run `attn settings set brout.typesafe_key ""`. The
-  supervisor then uses your harness's model alone, and the API stops serving
-  on every machine.
+- To stop every call to the routing models, apply a document with
+  `routing = []`. The supervisor then uses your harness's model alone, and the
+  API stops serving on every machine. Leave out a provider's `api_key` and
+  `headers` to remove its secrets too.
 - When a brout you run already holds port 7979, set `brout.listen` to
   another loopback address and port, such as `127.0.0.1:7980`, or to `off`.
   An empty `brout.listen` goes back to `127.0.0.1:7979`. `brout.listen` is
   a setting of each machine, so it stays when the home moves.
-- After [`attn home move`](remote-home.md), the new home decides with the key
-  and serves the API, and the old home, now an outpost, forwards to it. You
-  set nothing up again.
+- After [`attn home move`](remote-home.md), the new home decides with the
+  document and its secrets and serves the API, and the old home, now an
+  outpost, forwards to it. You set nothing up again.

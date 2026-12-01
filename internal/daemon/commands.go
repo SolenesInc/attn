@@ -44,6 +44,7 @@ func (d *Daemon) commandLayer() *command.Layer {
 			d.prCommands(),
 			d.automationCommands(),
 			d.settingsCommands(),
+			d.broutCommands(),
 			d.homePathsCommands(),
 			d.homeFixCommands(),
 			d.catalogCommands,

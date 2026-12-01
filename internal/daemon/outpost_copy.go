@@ -235,7 +235,7 @@ func (d *Daemon) dropStaleCopy() error {
 		d.configureOutposts()
 	}
 	d.configurePhoneAccess()
-	d.buildBroutRouter(true)
+	d.reloadBrout()
 	d.refreshJobQueueRole()
 	d.pruneRuntimesWithoutSession(d.life.Context())
 	for profile, agent := range released {

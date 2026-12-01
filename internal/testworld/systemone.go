@@ -9,7 +9,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/brout/decision"
 )
 
@@ -20,37 +19,31 @@ const SystemOneModel = "jev-1.14.0"
 type SystemOne struct {
 	URL string
 
-	server *httptest.Server
-	stop   sync.Once
-	mu     sync.Mutex
-	reply  func(http.ResponseWriter, *http.Request, decision.Request)
-	calls  []SystemOneCall
+	server  *httptest.Server
+	stop    sync.Once
+	mu      sync.Mutex
+	reply   func(http.ResponseWriter, *http.Request, decision.Request)
+	calls   []SystemOneCall
+	awaited int
+	arrived chan struct{}
 }
 
 type SystemOneCall struct {
 	Authorization string
+	Header        http.Header
 	Request       decision.Request
 }
 
 // StartSystemOne starts a fake that answers each question with its first option until the test says otherwise.
 func StartSystemOne(t testing.TB) *SystemOne {
 	t.Helper()
-	s := &SystemOne{}
+	s := &SystemOne{arrived: make(chan struct{})}
 	s.Choose(nil)
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/systemone", s.serve)
 	s.server = httptest.NewServer(mux)
 	t.Cleanup(s.Stop)
 	s.URL = s.server.URL
-	return s
-}
-
-// UseTypeSafe gives the world's daemon a fake TypeSafe, so it can set the TypeSafe key, which it proves with a
-// request first.
-func (w *World) UseTypeSafe() *SystemOne {
-	w.T.Helper()
-	s := StartSystemOne(w.T)
-	w.Vars = append(w.Vars, config.TypeSafeURLEnv+"="+s.URL)
 	return s
 }
 
@@ -62,8 +55,10 @@ func (s *SystemOne) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mu.Lock()
-	s.calls = append(s.calls, SystemOneCall{Authorization: r.Header.Get("Authorization"), Request: req})
+	s.calls = append(s.calls, SystemOneCall{Authorization: r.Header.Get("Authorization"), Header: r.Header.Clone(), Request: req})
 	reply := s.reply
+	close(s.arrived)
+	s.arrived = make(chan struct{})
 	s.mu.Unlock()
 	reply(w, r, req)
 }
@@ -107,6 +102,21 @@ func (s *SystemOne) Refuse(status int, errorType, message string) {
 // Hang answers nothing until the caller gives up.
 func (s *SystemOne) Hang() {
 	s.answer(func(_ http.ResponseWriter, r *http.Request, _ decision.Request) { <-r.Context().Done() })
+}
+
+// AwaitCall waits until the next call the test has not awaited yet has arrived.
+func (s *SystemOne) AwaitCall() {
+	for {
+		s.mu.Lock()
+		if len(s.calls) > s.awaited {
+			s.awaited++
+			s.mu.Unlock()
+			return
+		}
+		arrived := s.arrived
+		s.mu.Unlock()
+		<-arrived
+	}
 }
 
 // Stop closes the fake, so a later call finds nothing listening.
