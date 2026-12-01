@@ -55,6 +55,7 @@ mod setting_row;
 mod sheet;
 mod shelf;
 mod shelf_row;
+mod sign_in_card;
 mod surface;
 mod table;
 mod tabs;
@@ -129,6 +130,7 @@ pub use shelf::{
     CountSide, MemberState, Place, Shelf, ShelfCount, ShelfEntry, ShelfMember, state_mark,
 };
 pub use shelf_row::{Laid, ShelfRow};
+pub use sign_in_card::SignInCard;
 
 /// `blocks` one under another, spaced by what they are, for a surface that is not a page.
 pub(crate) fn stacked(blocks: Vec<Block>) -> rune::El {

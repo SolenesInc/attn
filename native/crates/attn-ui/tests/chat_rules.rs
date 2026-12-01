@@ -10,6 +10,10 @@ fn view(_: &(), _: &mut Cx<()>) -> El {
 }
 
 fn story(dark: bool, variant: &str) -> Runtime<()> {
+    story_of("Blocks/Chat", dark, variant)
+}
+
+fn story_of(name: &str, dark: bool, variant: &str) -> Runtime<()> {
     let mut rt = App::new(AppSpec {
         fonts: attn_ui::FONTS,
         families: attn_ui::FAMILIES,
@@ -18,7 +22,7 @@ fn story(dark: bool, variant: &str) -> Runtime<()> {
     .playground(attn_ui::playground::<()>().enabled(true))
     .headless_runtime(WINDOW, Env::new(dark, 2.0));
     rt.frame(0.0);
-    rt.open_playground("Blocks/Chat", Some(variant));
+    rt.open_playground(name, Some(variant));
     rt.frame(0.0);
     rt
 }
@@ -144,6 +148,54 @@ fn an_open_calls_change_and_output_lines_are_drawn_whole_at_every_width() {
                 said.rect[0] + said.rect[2] <= open[0] + open[2] + 0.5,
                 "{variant}: {text:?} ends past its open call"
             );
+        }
+    }
+}
+
+#[test]
+fn the_sign_in_card_stands_as_wide_as_the_composer_and_shows_each_line_whole() {
+    let (_, _, states) = attn_ui::chat_gallery::CHAT_SUBJECTS
+        .iter()
+        .find(|(story, _, _)| *story == "Blocks/Sign-in card")
+        .expect("the sign-in card's story is a chat subject");
+    for dark in [true, false] {
+        for variant in VARIANTS.iter().chain(states.iter()) {
+            let rt = story_of("Blocks/Sign-in card", dark, variant);
+            let card = rect(&rt, "sign_in");
+            let composer = rect(&rt, "chat.composer.frame");
+            assert!(
+                (card[0] - composer[0]).abs() < 0.5 && (card[2] - composer[2]).abs() < 0.5,
+                "{variant}: the card {card:?} as wide as the composer {composer:?}"
+            );
+            let parts = descendants(&rt, "sign_in");
+            let line = parts
+                .iter()
+                .filter(|e| e.text.is_some())
+                .map(|e| e.rect[3])
+                .fold(f32::MAX, f32::min);
+            for part in parts {
+                let r = part.rect;
+                assert!(
+                    r[0] >= card[0] - 0.5
+                        && r[1] >= card[1] - 0.5
+                        && r[0] + r[2] <= card[0] + card[2] + 0.5
+                        && r[1] + r[3] <= card[1] + card[3] + 0.5,
+                    "{variant}: {:?} at {r:?} stands outside the card {card:?}",
+                    part.key
+                );
+                let Some(text) = part
+                    .text
+                    .clone()
+                    .filter(|text| r[3] < 1.5 * line && text.chars().any(char::is_alphanumeric))
+                else {
+                    continue;
+                };
+                assert!(
+                    width_of(text.clone(), Type::Small) <= r[2] + 0.5,
+                    "{variant}: {text:?} is cut to {} points",
+                    r[2]
+                );
+            }
         }
     }
 }

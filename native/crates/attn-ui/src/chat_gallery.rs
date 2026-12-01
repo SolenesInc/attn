@@ -4,12 +4,12 @@
 use rune::{Cx, El, Playground, Story, col};
 
 use crate::blocks::{
-    CallLine, CallMark, DiffSign, Kept, call_detail, chat_ask, chat_composer, chat_dock,
-    chat_field, chat_footer, chat_notice, chat_row, chat_rows, chat_state, person_said,
+    CallLine, CallMark, DiffSign, Kept, SignInCard, call_detail, chat_ask, chat_composer,
+    chat_dock, chat_field, chat_footer, chat_notice, chat_row, chat_rows, chat_state, person_said,
     within_work, work_line,
 };
 use crate::colors::scheme_for;
-use crate::system::{Button, Look, Size, Type, keys_hint, words};
+use crate::system::{Button, FieldState, Look, Size, Type, keys_hint, line_box, words};
 
 /// What a chat story shows: the state its variant sets.
 #[derive(Default)]
@@ -17,6 +17,23 @@ pub struct Chats {
     pub long: bool,
     pub width: Width,
     pub cut: bool,
+    pub card: Card,
+    pub paste: rune::TextEdit,
+}
+
+/// Which state the sign-in card's story shows.
+#[derive(Default, Clone, Copy)]
+pub enum Card {
+    #[default]
+    SignedOut,
+    SignedOutMidChat,
+    PasteCode,
+    Browser,
+    Shell,
+    Checking,
+    Failed,
+    NotInstalled,
+    Installing,
 }
 
 /// How wide the chat's tile stands.
@@ -43,14 +60,65 @@ impl Width {
 
 /// The chat stories, by name, with the keys of what they draw and the variants they add to the
 /// common ones: what the state sheets and the rule tests read.
-pub const CHAT_SUBJECTS: &[(&str, &[&str], &[&str])] =
-    &[("Blocks/Chat", &["chat.stage"], &["Cut"])];
+pub const CHAT_SUBJECTS: &[(&str, &[&str], &[&str])] = &[
+    ("Blocks/Chat", &["chat.stage"], &["Cut"]),
+    (
+        "Blocks/Sign-in card",
+        &["sign_in.stage"],
+        &[
+            "Signed out mid-chat",
+            "Paste code",
+            "Browser",
+            "Sign-in shell",
+            "Checking",
+            "Failed",
+            "Not installed",
+            "Installing",
+        ],
+    ),
+];
 
 /// A subject too long for any call line: a command with its whole argument list.
 const LONG_SUBJECT: &str = "cargo test -p attn-app --test wire chat_tile -- --nocapture --test-threads 1 --include-ignored";
 
 pub fn stories<S: 'static>(playground: Playground<S>) -> Playground<S> {
-    playground.story(
+    let card = |story: Story<Chats>, name: &'static str, card: Card| {
+        story.variant(name, move |s| s.card = card)
+    };
+    let sign_in = [
+        ("Signed out mid-chat", Card::SignedOutMidChat),
+        ("Paste code", Card::PasteCode),
+        ("Browser", Card::Browser),
+        ("Sign-in shell", Card::Shell),
+        ("Checking", Card::Checking),
+        ("Failed", Card::Failed),
+        ("Not installed", Card::NotInstalled),
+        ("Installing", Card::Installing),
+    ]
+    .into_iter()
+    .fold(
+        Story::new("Blocks/Sign-in card", Chats::default, sign_in_card).variant("Rest", |_| {}),
+        |story, (name, state)| card(story, name, state),
+    )
+    .variant("Long", |s| {
+        s.long = true;
+        s.card = Card::PasteCode;
+    })
+    .variant("Narrow", |s| {
+        s.width = Width::Narrow;
+        s.card = Card::PasteCode;
+    })
+    .variant("Narrow long", |s| {
+        s.width = Width::Narrow;
+        s.long = true;
+        s.card = Card::PasteCode;
+    })
+    .variant("Smallest long", |s| {
+        s.width = Width::Smallest;
+        s.long = true;
+        s.card = Card::PasteCode;
+    });
+    playground.story(sign_in).story(
         Story::new("Blocks/Chat", Chats::default, chat)
             .variant("Rest", |_| {})
             .variant("Long", |s| s.long = true)
@@ -248,4 +316,118 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
         .child(strip.w(width))
         .child(asked.w(width))
         .child(writing.w(width))
+}
+
+/// The sign-in card in a chat's dock above its composer, in the state the variant sets.
+fn sign_in_card(s: &Chats, cx: &mut Cx<Chats>) -> El {
+    let t = scheme_for(None).colors(cx.system_dark()).ui;
+    let width = s.width.points();
+    let button = |label: &'static str, key: &str, look: Look| {
+        El::from(Button::new(label).look(look).size(Size::Compact).build(&t)).key(key.to_owned())
+    };
+    let primary = |label: &'static str| {
+        El::from(
+            Button::new(label)
+                .look(Look::Primary)
+                .size(Size::Compact)
+                .keycap("↩")
+                .build(&t),
+        )
+        .key("sign_in.go")
+    };
+    let cancel = || keys_hint(["esc"], "cancel", &t);
+    let machine = if s.long {
+        " on build-server-in-the-basement-rack-two"
+    } else {
+        ""
+    };
+    let paste = |placeholder: &'static str| {
+        let input = rune_kit::TextInput::new(&s.paste)
+            .key("sign_in.paste")
+            .label(placeholder)
+            .placeholder(placeholder)
+            .on_edit(|s: &mut Chats| &mut s.paste);
+        crate::blocks::Inline::loose()
+            .w_full()
+            .child(
+                El::from(line_box(input, FieldState::Ready, &t))
+                    .grow(1.0)
+                    .min_w(0.0),
+            )
+            .child(button("Continue", "sign_in.continue", Look::Primary))
+    };
+    let card = match s.card {
+        Card::SignedOut => SignInCard::new("sign_in", format!("Sign in to Claude{machine}"))
+            .said("Claude Code on this machine has no account yet.")
+            .action(primary("Sign in")),
+        Card::SignedOutMidChat => SignInCard::new("sign_in", "Claude signed you out")
+            .said("Sign in again to carry on. Your chat is kept.")
+            .action(primary("Sign in")),
+        Card::PasteCode => SignInCard::new("sign_in", format!("Sign in to agy{machine}"))
+            .said(if s.long {
+                "Google's sign-in page opened in your browser. Paste the code it shows you, or the whole address of the page it lands on once you have chosen the account to use."
+            } else {
+                "Google's sign-in page opened in your browser. Paste the code it shows you."
+            })
+            .body(paste("Code from the page"))
+            .action(button("Open the page again", "sign_in.open", Look::Quiet))
+            .action(button("Copy link", "sign_in.copy", Look::Quiet))
+            .aside(cancel()),
+        Card::Browser => SignInCard::new("sign_in", format!("Sign in to ChatGPT{machine}"))
+            .said("OpenAI's sign-in page opened in your browser. If it ends on a page that does not load, paste that page's address.")
+            .body(paste("Address of the page"))
+            .action(button("Open the page again", "sign_in.open", Look::Quiet))
+            .action(button("Copy link", "sign_in.copy", Look::Quiet))
+            .aside(cancel()),
+        Card::Shell => SignInCard::new("sign_in", format!("Sign in to Claude{machine}"))
+            .said("Claude Code signs in here. Follow it, and it opens Claude's page in your browser.")
+            .body(
+                col()
+                    .key("sign_in.shell")
+                    .h(240.0)
+                    .fill(t.bg_tile)
+                    .border(1.0, t.border),
+            )
+            .aside(cancel()),
+        Card::Checking => SignInCard::new("sign_in", format!("Sign in to agy{machine}"))
+            .said("Checking the account…"),
+        Card::Failed => SignInCard::new("sign_in", format!("Sign in to agy{machine}"))
+            .said("That code did not work. The page gives a new code each time.")
+            .action(primary("Try again")),
+        Card::NotInstalled => SignInCard::new("sign_in", format!("agy is not installed{machine}"))
+            .said("attn can download it from Google and put it on this machine.")
+            .action(primary("Download agy")),
+        Card::Installing => SignInCard::new("sign_in", format!("Installing agy{machine}"))
+            .said("Downloading…")
+            .aside(cancel()),
+    };
+    let dock = chat_dock(
+        "sign_in.dock",
+        vec![
+            card.build(&t),
+            chat_composer(
+                chat_field(&rune::TextEdit::default(), "Message the chat", &t).key("chat.composer"),
+                &t,
+            )
+            .key("chat.composer.frame"),
+            chat_footer(
+                Some(words("agy".to_owned(), Type::Small, t.text_secondary)),
+                vec![
+                    El::from(
+                        Button::new("Send")
+                            .look(Look::Primary)
+                            .size(Size::Compact)
+                            .disabled(true)
+                            .build(&t),
+                    )
+                    .key("chat.send"),
+                ],
+            ),
+        ],
+        &t,
+    );
+    col()
+        .key("sign_in.stage")
+        .fill(t.bg_tile)
+        .child(dock.w(width))
 }

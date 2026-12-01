@@ -1314,6 +1314,8 @@ const TEXT_INPUTS: &[(&str, bool)] = &[
     ("blocks::chat::chat_state(said)", false),
     ("blocks::chat::chat_state(aside)", false),
     ("blocks::chat::chat_field(placeholder)", false),
+    ("blocks::sign_in_card::SignInCard::new(title)", true),
+    ("blocks::sign_in_card::SignInCard::said(said)", true),
     ("system::group_head::GroupHead::action_keys(keys)", false),
     ("system::chip::pill_button(label)", false),
     ("system::chip::pill_surface(label)", false),
