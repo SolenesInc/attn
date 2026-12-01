@@ -41,7 +41,7 @@ The editor's recorder hears only physical keys, and `bridge key` sends logical o
 
 Preconditions:
 
-- Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says, then `bridge wait '{"target":{"key":"home"}}'`. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 1600x1000x24' bash -c '…'`.
+- Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says, then `bridge wait '{"target":{"key":"home"}}'`. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 2560x1440x24' bash -c '…'`.
 - Run `./attn settings set keybindings_config ""`.
 - Make a proof folder with `P=$(mktemp -d /tmp/drive-attn-shortcuts.XXXX) && echo "export P=$P" >> $DRIVE_ENV`.
 - Send physical keys to the main window: take its `id` from `bridge native_windows` where `label` is `main`, and run `xdotool windowfocus --sync <id> key <keys>`.

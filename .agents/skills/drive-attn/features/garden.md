@@ -78,7 +78,7 @@ checks.
 
 Preconditions:
 
-- Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says. Then run `bridge wait '{"target":{"key":"home"}}'`. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 1600x1000x24' bash -c '…'`.
+- Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says. Then run `bridge wait '{"target":{"key":"home"}}'`. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 2560x1440x24' bash -c '…'`.
 - Widen the window with `bridge set_window_bounds '{"logicalBounds":{"x":0,"y":0,"width":1600,"height":1000}}'`, so a seed tile fits beside an agent instead of going off screen.
 - Make the instance's notebook folder exist. Run `./attn journal append --entry "drive-attn setup"`: it prints `appended to journal/<date>.md`.
 - Make a proof folder with `P=$(mktemp -d /tmp/drive-attn-garden.XXXX) && echo "export P=$P" >> $DRIVE_ENV`. Save `plot.json` in it: `{"title":"Recipe plot","body":"Two steps.","children":[{"title":"Draft step"},{"title":"Check step","after":["draft-step"]}]}`.

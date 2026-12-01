@@ -33,7 +33,7 @@ The card takes the keyboard when it shows only if nothing in the window holds it
 
 Preconditions:
 
-- Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says, and stay in desktop flow. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 1600x1000x24' bash -c '…'`, and use the Linux chords: `mod+alt+k` for the command palette and `mod+shift+2` for desktop 2.
+- Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says, and stay in desktop flow. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 2560x1440x24' bash -c '…'`, and use the Linux chords: `mod+alt+k` for the command palette and `mod+shift+2` for desktop 2.
 - Make a proof folder with `P=$(mktemp -d /tmp/drive-attn-callouts-proof.XXXX) && echo "export P=$P" >> $DRIVE_ENV`.
 - Make an agent folder with `A=$(mktemp -d /tmp/drive-attn-callouts.XXXX) && echo "export A=$A" >> $DRIVE_ENV`, and save this fixture as `$A/.attn-mock-agent.json`:
 

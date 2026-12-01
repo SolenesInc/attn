@@ -51,7 +51,7 @@ None. What agents do shows here. Home groups agents by their state ([agent-state
 
 Preconditions:
 
-- Use the baseline instance with its app, launched fresh as [../SKILL.md](../SKILL.md) says. Then run `bridge wait '{"target":{"key":"home"}}'`. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 1600x1000x24' bash -c '…'`.
+- Use the baseline instance with its app, launched fresh as [../SKILL.md](../SKILL.md) says. Then run `bridge wait '{"target":{"key":"home"}}'`. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 2560x1440x24' bash -c '…'`.
 - The steps press the macOS chords. On Linux press `mod+alt+k` for `mod+shift+k`, `mod+alt+h` for `mod+shift+h`, `mod+alt+e` for `mod+shift+e` and `mod+alt+b` for `mod+b`.
 - The app keeps What's new and its banner in its own prefs, `~/.config/<bundle id>/` on Linux, apart from the instance's data. A freshly installed instance greets with What's new. One that already showed this release does not, and the first step is unreached there.
 - Make a proof folder with `P=$(mktemp -d /tmp/drive-attn-home.XXXX) && echo "export P=$P" >> $DRIVE_ENV`. Make an agent folder with `A=$(mktemp -d /tmp/drive-attn-home-agent.XXXX) && echo "export A=$A" >> $DRIVE_ENV`. Save this fixture as `$A/.attn-mock-agent.json`:

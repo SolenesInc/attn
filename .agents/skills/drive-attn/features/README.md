@@ -162,7 +162,7 @@ In the index, "both" means people and agents.
   as [../SKILL.md](../SKILL.md#launch) requires. The bridge's input takes no
   focus and leaves the pointer alone.
 - On Linux, run every command that reaches the app inside one
-  `xvfb-run -a -s '-noreset -screen 0 1600x1000x24' bash -c '…'`.
+  `xvfb-run -a -s '-noreset -screen 0 2560x1440x24' bash -c '…'`.
 
 ### Waiting
 

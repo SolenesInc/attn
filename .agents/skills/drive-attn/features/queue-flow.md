@@ -78,7 +78,7 @@ queue, but the user settles a run's turn the same way in either flow.
 
 Preconditions:
 
-- Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says, then `bridge wait '{"target":{"key":"sidebar"}}'`. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 1600x1000x24' bash -c '…'`. The chords below are the macOS ones. On Linux, the keys are those under Contexts, and the palette is `mod+alt+k`. The baseline starts in desktop flow with auto-settle off.
+- Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says, then `bridge wait '{"target":{"key":"sidebar"}}'`. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 2560x1440x24' bash -c '…'`. The chords below are the macOS ones. On Linux, the keys are those under Contexts, and the palette is `mod+alt+k`. The baseline starts in desktop flow with auto-settle off.
 - Make a proof folder with `P=$(mktemp -d /tmp/drive-attn-queue.XXXX) && echo "export P=$P" >> $DRIVE_ENV`.
 - Make two agent folders with `A=$(mktemp -d /tmp/drive-attn-queue-a.XXXX) && echo "export A=$A" >> $DRIVE_ENV` and `B=$(mktemp -d /tmp/drive-attn-queue-b.XXXX) && echo "export B=$B" >> $DRIVE_ENV`. Save this fixture as `$A/.attn-mock-agent.json`:
 

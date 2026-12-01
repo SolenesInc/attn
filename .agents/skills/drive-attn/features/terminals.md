@@ -54,7 +54,7 @@ came back and close the shells. Terminals keep running when the app or the daemo
 
 Preconditions:
 
-- Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says, then `bridge wait '{"target":{"key":"sidebar"}}'`. `bridge state '{"of":"connection"}'` reads `"Connected"`. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 1600x1000x24' bash -c '…'` so the display outlives each step. The chords below are the Linux ones where they differ. On macOS, ⌘T is `mod+t`, find `mod+f`, the focus key ``mod+` ``, paste `mod+v` and the desktop keys `mod+1` and `mod+2`.
+- Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says, then `bridge wait '{"target":{"key":"sidebar"}}'`. `bridge state '{"of":"connection"}'` reads `"Connected"`. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 2560x1440x24' bash -c '…'` so the display outlives each step. The chords below are the Linux ones where they differ. On macOS, ⌘T is `mod+t`, find `mod+f`, the focus key ``mod+` ``, paste `mod+v` and the desktop keys `mod+1` and `mod+2`.
 - Use a shell on your machine with OSC 133 shell integration (fish, zsh or bash). `run --wait`, `read --last` and `wait --until prompt` need that integration.
 - Make a proof folder with `P=$(mktemp -d /tmp/drive-attn-terminals.XXXX) && echo "export P=$P" >> $DRIVE_ENV`, and a link fixture inside the checkout with `L=$PWD/README.md && echo "export L=$L" >> $DRIVE_ENV`.
 - Make an agent folder with `A=$(mktemp -d /tmp/drive-attn-terminals-agent.XXXX) && echo "export A=$A" >> $DRIVE_ENV`, and save this fixture as `$A/.attn-mock-agent.json`:

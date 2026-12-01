@@ -62,7 +62,7 @@ The keys are j, k, arrows, Home, End, Enter, `.`, `/`, `?`, `y`, digits and Esca
 
 Preconditions:
 
-- Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says. Then run `bridge wait '{"target":{"key":"home"}}'`. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 1600x1000x24' bash -c '…'`.
+- Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says. Then run `bridge wait '{"target":{"key":"home"}}'`. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 2560x1440x24' bash -c '…'`.
 - The steps press the macOS chords. On Linux press `mod+alt+l` for `mod+shift+l` and `mod+alt+k` for `mod+shift+k`.
 - Make a proof folder with `P=$(mktemp -d /tmp/drive-attn-ledger.XXXX) && echo "export P=$P" >> $DRIVE_ENV`.
 - Make an agent folder with `L=$(mktemp -d /tmp/drive-attn-ledger-agent.XXXX) && echo "export L=$L" >> $DRIVE_ENV`, and save this fixture as `$L/.attn-mock-agent.json`:
