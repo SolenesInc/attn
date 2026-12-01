@@ -329,6 +329,50 @@ func TestALateSettleOfAnEarlierTurnKeepsTheHeldStopOfTheNextOne(t *testing.T) {
 	}
 }
 
+func TestASettleAppliedTogetherWithTheNextStopKeepsThePushHeldForThatStop(t *testing.T) {
+	h := newHeldPushWorld(t)
+	asker, _ := mailIdleAgent(h.world, h.app, "docs")
+	driver := connectDriver(t, h.world, "snipe-plugin", "snipe", map[string]bool{"state_reporting": true, "message_delivery": true, "attributed_input": true})
+	session, run := spawnDriven(h.world, h.app, driver, h.Path("shop"))
+	h.ask(asker, "Handled?")
+	h.phone.expect("ask", "Handled?")
+	h.useAttn()
+	report := func(seq uint64, state string) {
+		if err := driver.state(run, seq, state); err != nil {
+			t.Fatal(err)
+		}
+	}
+	facts := h.PauseEvery(pausepoint.PhonePushStateHandling)
+	report(1, protocol.StateWorking)
+	report(2, protocol.StateWaitingInput)
+	stopped := testworld.AwaitSession(h.app, session, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) })
+	applying := h.PauseAt(pausepoint.ConversationReportReady)
+	reported := make(chan error, 1)
+	go func() {
+		reported <- driver.report("session.report_metadata", map[string]any{"session_id": run.SessionID, "run_id": run.RunID, "seq": 3,
+			"metadata": map[string]string{"native_id": "first"}, "resume_session_id": "first"})
+	}()
+	applying.Await()
+	h.app.Send(protocol.SettleTurnMessage{Cmd: protocol.CmdSettleTurn, SessionID: stopped.ID})
+	h.useAttn()
+	report(4, protocol.StateWorking)
+	report(5, protocol.StateWaitingInput)
+	facts.Await()
+	facts.Release()
+	h.awaitHeld()
+	facts.Await()
+	applying.Release()
+	if err := <-reported; err != nil {
+		t.Fatal(err)
+	}
+	if err := h.cli.RecordPullRequestCreated(protocol.SessionID(session), "https://github.com/acme/shop/pull/4"); err != nil {
+		t.Fatal(err)
+	}
+	h.advance(pushIdleLimit)
+	h.phone.expect("waiting", "")
+	facts.Release()
+}
+
 func TestAHeldStopTheUserSettledOrAnsweredIsNeverSentAfterANotificationRun(t *testing.T) {
 	for _, c := range []struct {
 		name   string
