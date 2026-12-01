@@ -69,6 +69,8 @@ itself, which recipes append their variables to
 ([features/README.md](features/README.md)). Running `write-env.sh` again
 starts the file over.
 
+On a Linux host, run `pnpm --dir app install` once first, because `bridge` and `wsctl` import `ws` from `app/node_modules` and `bridge` fails with `ERR_MODULE_NOT_FOUND` without it. The app needs an X display. Start your own X server with a PID you capture, `{ Xvfb :97 -noreset -screen 0 1600x1000x24 & echo $! > /tmp/xvfb-<name>.pid; }`, and append `export DISPLAY=:97` to the env file, so the app survives between commands. On a host with a live Wayland session, append `unset WAYLAND_DISPLAY XDG_SESSION_TYPE HYPRLAND_INSTANCE_SIGNATURE` as well. Without it, `bridge --launch` opens the app on the person's own screen and prints `Window placement failed: Linux input driver found no mapped app window`. Check `bridge native_windows` lists `main` before you drive. Stop the X server at the end with the captured PID. A command that reaches the app can also run inside one `xvfb-run -a -s '-noreset -screen 0 1600x1000x24' bash -c '…'` instead, as the feature files say.
+
 Daemon only, for CLI and protocol work:
 
 ```bash

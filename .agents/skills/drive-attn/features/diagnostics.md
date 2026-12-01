@@ -35,7 +35,7 @@ Use `attn debug input --tail 0` or **Create diagnostic report** when typing stop
 ### Agents
 
 - `attn preflight [--agent <name>] [--model <name>] [--effort <level>] [--app-path <path>] [--json]` (`cmd/attnd/preflight.go`).
-- `attn debug ls|incidents|diagnostics|input|daemon-log` with `--tail`, `--grep` and, for the daemon log, `--since` (`cmd/attnd/debug.go`).
+- `attn debug ls|incidents|diagnostics|input|daemon-log|attention` with `--tail`, `--grep` and, for the daemon log, `--since` (`cmd/attnd/debug.go`). `attn debug attention [--tail N] [--since DUR] [--session ID] [--json]` prints the attention supervisor's decision log, and says `no such file: <data dir>/attention-decisions.jsonl` until the supervisor has decided something.
 - `attn bus status [--json]`, `trim`, `disable <consumer>` and `enable <consumer>` (`cmd/attnd/bus.go`).
 - `attn db restore [path|latest]` (`cmd/attnd/db.go`).
 - No prompt attn sends names these verbs. `attn --help` lists them, and the repository's `CLAUDE.md` lists them for maintainers under Diagnostics.
