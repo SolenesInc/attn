@@ -75,6 +75,7 @@ pub(crate) fn view(
     let key_for_keys = key.to_owned();
     let key_for_width = key.to_owned();
     let key_for_outside = key.to_owned();
+    let key_for_focus = key.to_owned();
     col()
         .key(key.to_owned())
         .role("textbox")
@@ -97,6 +98,16 @@ pub(crate) fn view(
                 if mine {
                     tx.blur();
                 }
+                state.notebook.revision += 1;
+            }
+        })
+        .on_focus_change(move |state: &mut State, focused, _: &mut Tx| {
+            if let Some(editor) = access(state, &key_for_focus)
+                && editor.focused
+                && !focused
+            {
+                editor.focused = false;
+                editor.preedit = None;
                 state.notebook.revision += 1;
             }
         })

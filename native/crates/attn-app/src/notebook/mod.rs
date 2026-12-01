@@ -241,8 +241,7 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         return false;
     }
     let before = state.notebook.revision;
-    let mut changed = follow_focus(state, tx);
-    changed |= place_tiles(state, tx);
+    let mut changed = place_tiles(state, tx);
     changed |= hand_settled_to_main(state);
     changed |= bring_forward(state, tx);
     changed |= follow_watches(state, tx);
@@ -755,34 +754,6 @@ fn reveal_line(state: &mut State, key: &str, line: Option<usize>, tx: &mut Tx) {
         tx.focus(key.to_owned(), false);
     }
     state.notebook.revision += 1;
-}
-
-/// Keeps each editor's caret shown only while it has the keyboard.
-fn follow_focus(state: &mut State, tx: &Tx) -> bool {
-    let focused = tx.focused().map(str::to_owned);
-    let mut changed = false;
-    let surfaces = state
-        .notebook
-        .fullscreen
-        .iter_mut()
-        .chain(state.notebook.tiles.values_mut());
-    for surface in surfaces {
-        if let Some(model::Open {
-            draft: model::Draft::Note(editor),
-            ..
-        }) = surface.open_mut()
-        {
-            let has = focused
-                .as_deref()
-                .is_some_and(|f| f.ends_with(".editor") && editor.focused);
-            if editor.focused && !has {
-                editor.focused = false;
-                editor.preedit = None;
-                changed = true;
-            }
-        }
-    }
-    changed
 }
 
 /// A paste while a notebook editor has the keyboard goes into it.
