@@ -1,0 +1,1 @@
+Fix remote-home request cleanup and stale move-check replies, cross-profile visibility and settling of move-check fix shells, accordion drag/Arrange/Focused/Hints/queue/palette desktop bugs, and launcher and launch-tile frame/idle perf.
