@@ -459,7 +459,7 @@ func TestAServerThatAnswersAnOlderProtocolIsRefusedWithTheProcessToStop(t *testi
 		if refused.Success {
 			t.Fatal("a server answering protocol 2 listed models, want it refused")
 		}
-		for _, want := range []string{string(h) + " initialize: ", "speaks attn-app-server protocol 2", "needs protocol 3", fmt.Sprintf("Stop pid %d", w.AppServer(h).PID()), filepath.Join(w.Dir, "bin", string(h)) + " serve"} {
+		for _, want := range []string{string(h) + " initialize: ", "speaks attn-app-server protocol 2", "needs protocol 6", fmt.Sprintf("Stop pid %d", w.AppServer(h).PID()), filepath.Join(w.Dir, "bin", string(h)) + " serve"} {
 			if !strings.Contains(reason, want) {
 				t.Errorf("the refusal %q does not say %q", reason, want)
 			}

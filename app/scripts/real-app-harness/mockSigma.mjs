@@ -297,14 +297,14 @@ class Server {
   handle(peer, id, method, params = {}) {
     switch (method) {
       case 'initialize':
-        return { version: 'mock', protocol: 3 };
+        return { version: 'mock', protocol: 6 };
       case 'models/list':
         return [{ provider: MOCK_SIGMA_MODEL.provider, models: [
           { id: MOCK_SIGMA_MODEL.id, name: 'Claude Opus 5.5', description: 'The mock Sigma model', efforts: MOCK_SIGMA_MODEL.efforts },
           { id: MOCK_SIGMA_OTHER_MODEL.id, name: 'Claude Fable 5.2', description: 'The mock Sigma model to switch to', efforts: MOCK_SIGMA_OTHER_MODEL.efforts },
         ] }];
       case 'providers/list':
-        return [{ id: MOCK_SIGMA_MODEL.provider, driver: MOCK_SIGMA_MODEL.provider, signIn: [], health: { status: 'ready', checkedAt: 0 } }];
+        return [{ id: MOCK_SIGMA_MODEL.provider, name: 'Claude', driver: MOCK_SIGMA_MODEL.provider, signIn: [], health: { status: 'ready', checkedAt: 0 } }];
       case 'conversation/start':
       case 'conversation/open': {
         const conversation = this.conversations.get(params.id) ?? new Conversation(params);

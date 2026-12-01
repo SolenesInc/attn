@@ -175,7 +175,7 @@ func (l *Link) Call(ctx context.Context, method string, params, answer any) erro
 	return c.Call(ctx, method, params, answer)
 }
 
-func (l *Link) stream(ctx context.Context, method string, params any, each func(json.RawMessage)) error {
+func (l *Link) chunks(ctx context.Context, method string, params any, each func(items []json.RawMessage)) error {
 	p, err := l.connection()
 	if err != nil {
 		return err
@@ -185,7 +185,13 @@ func (l *Link) stream(ctx context.Context, method string, params any, each func(
 		return err
 	}
 	defer release()
-	return c.Stream(ctx, method, params, each)
+	return c.Watch(ctx, method, params, func(chunk json.RawMessage, ack func()) {
+		var items []json.RawMessage
+		if json.Unmarshal(chunk, &items) == nil {
+			each(items)
+		}
+		ack()
+	})
 }
 
 func (l *Link) models(ctx context.Context, refresh bool) ([]protocol.HarnessModel, error) {

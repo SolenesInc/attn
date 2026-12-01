@@ -474,3 +474,81 @@ func TestAnAnnotationAndAReloadOfAnOutpostSigmaSessionStartNoHomeSigmaServer(t *
 	}
 	requireNoHomeSigmaServer(t, pair)
 }
+
+func TestEveryChatAccountCommandForAnOutpostRunsOnTheOutpostsServer(t *testing.T) {
+	pair := sigmaOutpostPair(t, func(p *testworld.OutpostPair) {
+		p.Outpost.ServeProvidersAtNextBoot(
+			fakeagent.ServerProvider{ID: "claude", Status: "signed_out", SignIn: []string{"terminal"}, Account: "claude account"},
+			fakeagent.ServerProvider{ID: "agy", Status: "not_installed", CanInstall: true, SignIn: []string{"paste_code"}, Account: "agy account"},
+			fakeagent.ServerProvider{ID: "openai", Status: "signed_out", SignIn: []string{"browser"}, Account: "openai account"},
+		)
+	})
+	app, host := pair.App, pair.Host
+	if agy := testworld.ChatProviders(app, host, "sigma")["agy"]; agy.Status != protocol.ChatProviderStatusNotInstalled || !protocol.Deref(agy.CanInstall) {
+		t.Fatalf("agy on the outpost = %+v, want not installed and installable", agy)
+	}
+	server := pair.Outpost.AppServer(fakeagent.Sigma)
+
+	cancelled := testworld.SendChatInstall(app, host, "sigma", "agy", false)
+	server.AwaitInstall("agy")
+	if answer := testworld.AwaitChatInstall(app, testworld.SendChatInstall(app, host, "sigma", "agy", true)); answer.Install == nil || answer.Install.Phase != protocol.ChatInstallPhaseCancelled {
+		t.Fatalf("cancelling agy's install on the outpost answered %+v", answer)
+	}
+	testworld.AwaitChatInstall(app, cancelled)
+	installing := testworld.SendChatInstall(app, host, "sigma", "agy", false)
+	server.AwaitInstall("agy")
+	server.FinishInstall("agy", "succeeded")
+	if installed := testworld.AwaitChatInstall(app, installing); installed.Provider == nil || installed.Provider.Status != protocol.ChatProviderStatusSignedOut {
+		t.Fatalf("installing agy on the outpost answered %+v, want agy signed out", installed)
+	}
+
+	answers := map[string]protocol.ChatSignInAnswerMessage{
+		"agy":    {Pasted: protocol.Ptr(fakeagent.SignInCode)},
+		"openai": {},
+		"claude": {Exited: protocol.Ptr(true)},
+	}
+	for provider, answer := range answers {
+		started := testworld.StartChatSignIn(app, host, "sigma", provider)
+		if !started.Success {
+			t.Fatalf("starting %s's sign-in on the outpost: %s", provider, protocol.Deref(started.Error))
+		}
+		if provider == "claude" {
+			if again := testworld.AnswerChatSignIn(app, protocol.ChatSignInAnswerMessage{Host: host, Agent: "sigma", Provider: provider, Flow: started.SignIn.Flow, Cancel: protocol.Ptr(true)}); again.SignIn == nil || again.SignIn.Phase != protocol.ChatSignInPhaseCancelled {
+				t.Fatalf("cancelling claude's sign-in on the outpost answered %+v", again)
+			}
+			started = testworld.StartChatSignIn(app, host, "sigma", provider)
+		}
+		if provider == "openai" {
+			answer.Pasted = protocol.Ptr(fakeagent.LandedAddress(*started.SignIn.URL))
+		}
+		answer.Host, answer.Agent, answer.Provider, answer.Flow = host, "sigma", provider, started.SignIn.Flow
+		if ended := testworld.AnswerChatSignIn(app, answer); ended.SignIn == nil || ended.SignIn.Phase != protocol.ChatSignInPhaseSucceeded {
+			t.Fatalf("answering %s's sign-in on the outpost answered %+v", provider, ended)
+		}
+	}
+	for provider, p := range testworld.ChatProviders(app, host, "sigma") {
+		if p.Status != protocol.ChatProviderStatusReady {
+			t.Fatalf("%s on the outpost after signing in = %+v, want ready", provider, p)
+		}
+	}
+	if after := testworld.ChatSignOut(app, host, "sigma", "agy"); after["agy"].Status != protocol.ChatProviderStatusSignedOut {
+		t.Fatalf("agy on the outpost after signing out = %+v", after["agy"])
+	}
+	leaving := pair.Home.App()
+	abandoned := testworld.StartChatSignIn(leaving, host, "sigma", "agy")
+	if !abandoned.Success {
+		t.Fatalf("starting agy's sign-in on the outpost from a second app: %s", protocol.Deref(abandoned.Error))
+	}
+	leaving.Close()
+	if ended := testworld.AnswerChatSignIn(app, protocol.ChatSignInAnswerMessage{Host: host, Agent: "sigma", Provider: "agy", Flow: abandoned.SignIn.Flow}); ended.SignIn == nil || ended.SignIn.Phase != protocol.ChatSignInPhaseCancelled {
+		t.Fatalf("agy's sign-in on the outpost after the app that started it left answered %+v, want it cancelled", ended)
+	}
+	if removed := testworld.RemoveChatProvider(app, host, "sigma", "agy"); !removed.Success {
+		t.Fatalf("removing agy on the outpost: %s", protocol.Deref(removed.Error))
+	}
+	if agy := testworld.ChatProviders(app, host, "sigma")["agy"]; agy.Status != protocol.ChatProviderStatusNotInstalled {
+		t.Fatalf("agy on the outpost after removing = %+v, want not installed", agy)
+	}
+	requireNoHomeSigmaServer(t, pair)
+	t.Log("install, cancel, three sign-ins, a sign-out, a sign-in its app left and a remove for the outpost ran on the outpost's Sigma server; the home started none")
+}

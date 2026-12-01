@@ -39,9 +39,13 @@ func (o profileActionOutcome) withPaneID(paneID string) profileActionOutcome {
 
 func (d *Daemon) selectProfile(client *wsClient, profileID string) {
 	client.identityMu.Lock()
+	left := client.selectedProfileID != profileID
 	client.selectedProfileID = profileID
 	client.identityMu.Unlock()
 	d.endCouriersOutside(client, profileID)
+	if left {
+		d.leaveSignIns(client, false)
+	}
 }
 
 func (c *wsClient) profileOr(requested *string) *string {

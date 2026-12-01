@@ -10,9 +10,9 @@ adding claims: [Harness behavior](../harnesses.md).
   `[6fb87ec]`. TUI and `sigma exec` auto-start a detached server that exits
   30 s after its last client leaves and last run settles.
 - **Handshake & queries:** `initialize` returns `{version, protocol, readOnly,
-  pid}` `[71629ed]` with protocol 3 `[f1bea1b]`; builds from 43ebbba return 2,
-  older ones 1. `conversation/list`
-  requires a `null` payload and rejects `{}` (`Expected null`) `[43ebbba]`.
+  pid}` `[71629ed]` with protocol 6 `[68d7c43]` (3 from `[f1bea1b]`, 4 and 5
+  under Install); builds from 43ebbba return 2, older ones 1. attn requires 6.
+  `conversation/list` requires a `null` payload and rejects `{}` (`Expected null`) `[43ebbba]`.
 - **Authors:** every mutating RPC (`conversation/submit`,
   `conversation/interrupt`, `conversation/compact`, …) requires
   `author: {id, name}` (string or omitted fails decode) `[dff03a5]`. TUI and
@@ -109,16 +109,47 @@ binding says. attn's courier carries the watch (`internal/courier`,
 
 - **`providers/list` & `models/list`:** `models/list` includes signed-out
   providers. `providers/list` reports `health.status` (`ready`, `signed_out`,
-  `unavailable`) and `ephemeral` (every driver except `agy`) `[30eaeca]`.
+  `unavailable`), `ephemeral` (every driver except `agy`) `[30eaeca]`, and
+  `name`, what people see the provider called `[68d7c43]`.
   Claude provider health/models are cached from one Claude start until
   `refresh: true` (~0.8–1.1 s) or Sigma sign-in `[9fbd582]`.
 - **Sign-in (`auth/*`):** Claude signs in only by `terminal`. `auth/start`
-  answers a waiting state whose interaction is
+  answers the flow in phase `starting`, with no interaction; `auth/watch` then
+  shows it `waiting` with
   `{_tag: "terminal", command: [<claude executable>, "auth", "login"], env}`,
-  with `env` the provider's own from `SIGMA_HOME/config.toml`. The flow ends
+  with `env` the provider's own from `SIGMA_HOME/config.toml`. A running sign-in
+  or install holds the server's lifetime past the 30 s idle grace until it ends
+  or is cancelled `[d546437]`; a stalled download fails after Bun's 360 s
+  fetch timeout (measured on Bun 1.4.4), ending that hold. The flow ends
   only on `auth/respond` `terminal_exited`; success clears Claude's cached
-  health. `agy` lists no sign-in methods. `auth/watch` streams one `AuthState`
-  per item: each provider's last sign-in state, then every change `[ee11f13]`.
+  health. agy signs in by `paste_code`: `waiting` shows `{_tag: "paste_code",
+  url}` and `auth/respond` takes `{_tag: "code", text}`. ChatGPT (`openai`)
+  signs in by `browser`: the browser calls back to 127.0.0.1 on the server's
+  machine, or `auth/respond` takes `{_tag: "callback", url}`, the address a
+  browser elsewhere ended on `[b1777af]`. `auth/respond` answers `{accepted,
+  message?}`; a stale or cut-off address, or one from another sign-in, is
+  refused with a message for the person and the sign-in keeps waiting
+  `[965e71c]`. A sign-in lasts while a connection that called `auth/start` for
+  it is open and ends `cancelled` once they have all closed `[68d7c43]`, so attn
+  starts it on the server connection it keeps and holds that until the sign-in
+  ends. A run that ends because its provider is signed out, a compaction
+  included, names `reason: "signed_out"` and the provider on its end row
+  `[b1777af]`. Protocol 6. `auth/watch` streams one `AuthState` per item: each
+  provider's last sign-in state, then every change `[ee11f13]`.
+- **Install (`install/*`):** with no agy on its PATH, `providers/list` shows
+  agy `not_installed` with `canInstall`; `install/start` downloads Google's
+  agy, checks its sha512 and moves it into `SIGMA_HOME/runtime/agy`, and an agy
+  on PATH always wins. Over a program already there it answers `downloading`
+  and ends `succeeded` with no download. Each start gets a new `install` id,
+  `install/watch` streams states as `auth/watch` does, `install/cancel` stops
+  only a download, and a failed, cancelled or interrupted install leaves no
+  program `[e252627, b981990]`. Protocol 4. agy updates itself in place, so
+  Sigma never downloads over one that is there. `install/remove` deletes
+  Sigma's copy and answers agy `not_installed` with `canInstall`; a provider
+  Sigma has no program for fails `CannotInstall`, and so does agy until a
+  running install ends ("agy is being installed; cancel the install or wait
+  for it to end"). Health writes `canRemove` only on a copy Sigma installed
+  `[d546437, 8ccd031]`. Protocol 5.
 - **Unlisted models:** a provider takes models `models/list` leaves out.
   Claude's list omits Claude Code's `default` alias, and
   `conversation/select_model {provider: "claude", model: "default"}` succeeds

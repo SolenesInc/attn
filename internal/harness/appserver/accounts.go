@@ -10,14 +10,28 @@ import (
 
 type serverProvider struct {
 	ID     string   `json:"id"`
+	Name   string   `json:"name"`
 	Driver string   `json:"driver"`
 	SignIn []string `json:"signIn"`
 	Health struct {
-		Status  protocol.ChatProviderStatus `json:"status"`
-		Version string                      `json:"version"`
-		Account string                      `json:"account"`
-		Message string                      `json:"message"`
+		Status     protocol.ChatProviderStatus `json:"status"`
+		CanInstall bool                        `json:"canInstall"`
+		CanRemove  bool                        `json:"canRemove"`
+		Version    string                      `json:"version"`
+		Account    string                      `json:"account"`
+		Message    string                      `json:"message"`
 	} `json:"health"`
+}
+
+func (p serverProvider) provider() protocol.ChatProvider {
+	provider := protocol.ChatProvider{ID: p.ID, Name: p.Name, Kind: p.Driver, Status: p.Health.Status, Account: optional(p.Health.Account), Version: optional(p.Health.Version), Message: optional(p.Health.Message), SignIn: append([]string{}, p.SignIn...)}
+	if p.Health.CanInstall {
+		provider.CanInstall = protocol.Ptr(true)
+	}
+	if p.Health.CanRemove {
+		provider.CanRemove = protocol.Ptr(true)
+	}
+	return provider
 }
 
 type authState struct {
@@ -28,24 +42,17 @@ type authState struct {
 	Interaction *struct {
 		Tag     string                `json:"_tag"`
 		URL     string                `json:"url"`
-		Code    string                `json:"code"`
 		Command []string              `json:"command"`
 		Env     protocol.RecordString `json:"env"`
 	} `json:"interaction"`
 }
 
-func (s authState) ended() bool {
-	switch s.Phase {
-	case protocol.ChatSignInPhaseStarting, protocol.ChatSignInPhaseWaiting, protocol.ChatSignInPhaseVerifying:
-		return false
-	}
-	return true
-}
+func (s authState) ended() bool { return !s.Phase.Running() }
 
 func (s authState) signIn() protocol.ChatSignIn {
 	in := protocol.ChatSignIn{Provider: s.Provider, Flow: s.Flow, Phase: s.Phase, Message: optional(s.Message)}
 	if i := s.Interaction; i != nil {
-		in.URL, in.Code = optional(i.URL), optional(i.Code)
+		in.URL = optional(i.URL)
 		if i.Tag == "terminal" {
 			in.Command, in.Env = i.Command, i.Env
 		}
@@ -83,58 +90,212 @@ func (c *Client) ChatProviders(ctx context.Context, agent string, refresh bool) 
 	}
 	providers := make([]protocol.ChatProvider, len(listed))
 	for i, p := range listed {
-		providers[i] = protocol.ChatProvider{ID: p.ID, Kind: p.Driver, Status: p.Health.Status, Account: optional(p.Health.Account), Version: optional(p.Health.Version), Message: optional(p.Health.Message), SignIn: append([]string{}, p.SignIn...)}
+		providers[i] = p.provider()
 	}
 	return providers, nil
 }
 
-// ChatSignIn starts signing in to provider, in the way the server prefers, or answers the sign-in already running.
+// ChatSignIn starts signing in to provider, or joins the sign-in running for it, and answers the sign-in
+// once it shows what the person does or has ended.
 func (c *Client) ChatSignIn(ctx context.Context, agent, provider string) (protocol.ChatSignIn, error) {
 	l, err := c.accounts(agent)
 	if err != nil {
 		return protocol.ChatSignIn{}, err
 	}
-	var state authState
-	err = l.Call(ctx, "auth/start", map[string]any{"provider": provider}, &state)
-	return state.signIn(), err
+	p, err := l.connection()
+	if err != nil {
+		return protocol.ChatSignIn{}, err
+	}
+	_, release, err := p.borrow(ctx, l, true)
+	if err != nil {
+		return protocol.ChatSignIn{}, err
+	}
+	var shown authState
+	if err := l.Call(ctx, "auth/start", map[string]any{"provider": provider}, &shown); err != nil {
+		release()
+		return protocol.ChatSignIn{}, err
+	}
+	l.keepSignIn(provider, shown, release)
+	if shown.Phase != protocol.ChatSignInPhaseStarting {
+		return shown.signIn(), nil
+	}
+	shown, err = l.awaitSignIn(ctx, provider, shown.Flow, func(s authState) bool { return s.Phase != protocol.ChatSignInPhaseStarting })
+	return shown.signIn(), err
 }
 
-// ChatSignInAnswer tells the sign-in how its terminal ended, or cancels it, and answers the sign-in once it has ended.
-func (c *Client) ChatSignInAnswer(ctx context.Context, agent, provider, flow string, exited *bool, cancel bool) (protocol.ChatSignIn, error) {
+// keepSignIn keeps the server connection that started a running sign-in open until the sign-in ends, since the server
+// cancels a sign-in once every connection that started it has closed.
+func (l *Link) keepSignIn(provider string, started authState, release func()) {
+	if started.ended() {
+		release()
+		return
+	}
+	if _, kept := l.b.signIns.LoadOrStore(started.Flow, struct{}{}); kept {
+		release()
+		return
+	}
+	end := func() {
+		l.b.signIns.Delete(started.Flow)
+		release()
+	}
+	kept := l.c.host.Life().Go("keepSignIn", func() {
+		defer end()
+		if _, err := l.awaitSignIn(l.c.host.Life().Context(), provider, started.Flow, authState.ended); err != nil {
+			l.logf("keeping %s's sign-in %s open: %v", provider, started.Flow, err)
+		}
+	})
+	if !kept {
+		end()
+	}
+}
+
+// SignInAnswer is what the person did for a sign-in: the exit of its terminal, the code or address they pasted, or a
+// cancel. The zero answer only waits for the sign-in to end.
+type SignInAnswer struct {
+	Exited *bool
+	Pasted *string
+	Cancel bool
+}
+
+// ChatSignInAnswer gives the sign-in the person's answer and answers the sign-in once it has ended, or at once with the
+// sign-in still waiting and why when the server refuses the answer as not this sign-in's. A pasted answer goes to the
+// sign-in as the code its page shows or as the address its browser landed on, by how the sign-in runs.
+func (c *Client) ChatSignInAnswer(ctx context.Context, agent, provider, flow string, answer SignInAnswer) (protocol.ChatSignIn, error) {
 	l, err := c.accounts(agent)
 	if err != nil {
 		return protocol.ChatSignIn{}, err
 	}
+	var refused *authState
 	switch {
-	case cancel:
-		err = l.Call(ctx, "auth/cancel", map[string]any{"provider": provider, "flow": flow}, nil)
-	case exited != nil:
-		err = l.Call(ctx, "auth/respond", map[string]any{"provider": provider, "flow": flow, "response": map[string]any{"_tag": "terminal_exited", "success": *exited}}, nil)
+	case answer.Cancel:
+		refused, err = l.answerSignIn(ctx, "auth/cancel", map[string]any{"provider": provider, "flow": flow})
+	case answer.Exited != nil:
+		refused, err = l.respondToSignIn(ctx, provider, flow, map[string]any{"_tag": "terminal_exited", "success": *answer.Exited})
+	case answer.Pasted != nil:
+		refused, err = l.pasteIntoSignIn(ctx, provider, flow, *answer.Pasted)
 	}
-	if err != nil {
+	switch {
+	case err != nil:
 		return protocol.ChatSignIn{}, err
+	case refused != nil:
+		return refused.signIn(), nil
 	}
-	return l.signInEnd(ctx, provider, flow)
+	end, err := l.awaitSignIn(ctx, provider, flow, authState.ended)
+	return end.signIn(), err
 }
 
-func (l *Link) signInEnd(ctx context.Context, provider, flow string) (protocol.ChatSignIn, error) {
+func (l *Link) respondToSignIn(ctx context.Context, provider, flow string, response map[string]any) (*authState, error) {
+	return l.answerSignIn(ctx, "auth/respond", map[string]any{"provider": provider, "flow": flow, "response": response})
+}
+
+func (l *Link) answerSignIn(ctx context.Context, method string, params map[string]any) (refused *authState, err error) {
+	var answer struct {
+		Accepted bool   `json:"accepted"`
+		Message  string `json:"message"`
+	}
+	if err := l.Call(ctx, method, params, &answer); err != nil || answer.Accepted {
+		return nil, err
+	}
+	provider, flow := params["provider"].(string), params["flow"].(string)
+	state, err := l.awaitSignIn(ctx, provider, flow, func(authState) bool { return true })
+	switch {
+	case err != nil || state.ended():
+		return nil, err
+	case answer.Message != "":
+		state.Message = answer.Message
+		return &state, nil
+	}
+	return nil, signInGone(provider, flow)
+}
+
+func (l *Link) pasteIntoSignIn(ctx context.Context, provider, flow, pasted string) (*authState, error) {
+	running, err := l.awaitSignIn(ctx, provider, flow, func(authState) bool { return true })
+	if err != nil || running.ended() {
+		return nil, err
+	}
+	switch tag := running.interactionTag(); tag {
+	case "paste_code":
+		return l.respondToSignIn(ctx, provider, flow, map[string]any{"_tag": "code", "text": pasted})
+	case "browser":
+		return l.respondToSignIn(ctx, provider, flow, map[string]any{"_tag": "callback", "url": pasted})
+	default:
+		return nil, fmt.Errorf("%s's sign-in takes no pasted answer while it waits on %q", provider, tag)
+	}
+}
+
+func (s authState) interactionTag() string {
+	if s.Interaction == nil {
+		return ""
+	}
+	return s.Interaction.Tag
+}
+
+func signInGone(provider, flow string) error {
+	return fmt.Errorf("%s's sign-in %s is no longer running; start a new one", provider, flow)
+}
+
+// awaitSignIn watches the provider's sign-in flow until it reaches a state, and fails once another sign-in has taken
+// the flow's place.
+func (l *Link) awaitSignIn(ctx context.Context, provider, flow string, reached func(authState) bool) (authState, error) {
+	var found authState
+	var done, gone bool
+	err := watchUntil(ctx, l, "auth/watch", func(states []authState, first bool) bool {
+		switch state := latest(states, provider); {
+		case state != nil && state.Flow == flow:
+			found, done = *state, reached(*state)
+		case first || state != nil:
+			gone = true
+		}
+		return done || gone
+	})
+	switch {
+	case done:
+		return found, nil
+	case gone:
+		return found, signInGone(provider, flow)
+	case err == nil:
+		err = fmt.Errorf("the %s server ended its sign-in watch while %s's sign-in ran", l.b.name, provider)
+	}
+	return found, err
+}
+
+func latest[S interface{ provider() string }](states []S, provider string) *S {
+	var found *S
+	for i := range states {
+		if states[i].provider() == provider {
+			found = &states[i]
+		}
+	}
+	return found
+}
+
+func (s authState) provider() string { return s.Provider }
+
+func watchUntil[S any](ctx context.Context, l *Link, method string, done func(states []S, first bool) bool) error {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
-	var end *authState
-	err := l.stream(ctx, "auth/watch", nil, func(item json.RawMessage) {
-		var state authState
-		if end == nil && json.Unmarshal(item, &state) == nil && state.Provider == provider && state.Flow == flow && state.ended() {
-			end = &state
+	first, finished := true, false
+	err := l.chunks(ctx, method, nil, func(items []json.RawMessage) {
+		if finished {
+			return
+		}
+		states := make([]S, 0, len(items))
+		for _, item := range items {
+			var state S
+			if json.Unmarshal(item, &state) == nil {
+				states = append(states, state)
+			}
+		}
+		if done(states, first) {
+			finished = true
 			stop()
 		}
+		first = false
 	})
-	if end != nil {
-		return end.signIn(), nil
+	if finished {
+		return nil
 	}
-	if err == nil {
-		err = fmt.Errorf("the %s server ended its sign-in watch before %s's sign-in ended", l.b.name, provider)
-	}
-	return protocol.ChatSignIn{}, err
+	return err
 }
 
 // ChatSignOut signs out of provider.

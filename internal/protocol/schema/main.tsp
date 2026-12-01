@@ -10892,17 +10892,22 @@ model ChatResultMessage {
 }
 
 // What a chat harness's provider needs on a machine, as the harness's server
-// lists it: ready, signed_out (installed, not signed in) or unavailable (not
-// installed, or not usable there; message says why and what to do).
-enum ChatProviderStatus { ready, signed_out, unavailable }
+// lists it: ready, signed_out (installed, not signed in), not_installed (its
+// program is missing there; can_install says whether chat_install can fetch
+// it) or unavailable (not usable there; message says why and what to do).
+enum ChatProviderStatus { ready, signed_out, not_installed, unavailable }
 
-// A provider of a chat harness's server on one machine. sign_in lists the
-// ways attn can sign in to it there, the preferred first; empty when the
-// provider signs in by itself, as agy does, and message says how.
+// A provider of a chat harness's server on one machine, which people see
+// as name, as the server names it. sign_in lists the ways attn can sign in
+// to it there, the preferred first; empty when the provider signs in by
+// itself, as agy does, and message says how.
 model ChatProvider {
   id: string;
+  name: string;
   kind: string;
   status: ChatProviderStatus;
+  can_install?: boolean;
+  can_remove?: boolean;
   account?: string;
   version?: string;
   message?: string;
@@ -10939,8 +10944,10 @@ enum ChatSignInPhase { starting, waiting, verifying, succeeded, failed, cancelle
 
 // One sign-in to a provider. While it waits, it names what the person does:
 // command, run with env in a terminal on the machine, then answered with
-// chat_sign_in_answer exited; or url to open, with code to enter for a
-// device sign-in. message says who it signed in as, or why it failed.
+// chat_sign_in_answer exited; or url to open in a browser anywhere, then
+// answered with chat_sign_in_answer pasted, the code the page shows or the
+// address the browser landed on. message says who it signed in as, why it
+// failed, or, on a sign-in still waiting, why it refused the pasted answer.
 model ChatSignIn {
   provider: string;
   flow: string;
@@ -10948,12 +10955,12 @@ model ChatSignIn {
   command?: string[];
   env?: Record<string>;
   url?: string;
-  code?: string;
   message?: string;
 }
 
 // Starts signing in to provider of agent's server on host, or answers the
-// sign-in already running for it.
+// sign-in already running for it. The daemon cancels the sign-in once this
+// connection closes or selects another profile while it runs.
 @extension("x-on", #{ machine: "host" })
 model ChatSignInMessage {
   cmd: "chat_sign_in";
@@ -10963,9 +10970,12 @@ model ChatSignInMessage {
   provider: string;
 }
 
-// Tells the sign-in flow how its terminal command ended (exited, true for a
-// zero exit), or cancels it, then answers once the sign-in has ended. With
-// neither, it only waits for the end, as for a browser that calls back.
+// Answers the sign-in flow: exited tells how its terminal command ended (true
+// for a zero exit), pasted gives the code or address the person pasted for a
+// sign-in with a url, and cancel cancels it. Then answers once the sign-in has
+// ended, or at once with the sign-in still waiting when it refuses a pasted
+// answer as not its own, so the person pastes again. With none, it only waits
+// for the end, as for a browser that calls back.
 @extension("x-on", #{ machine: "host" })
 model ChatSignInAnswerMessage {
   cmd: "chat_sign_in_answer";
@@ -10975,6 +10985,7 @@ model ChatSignInAnswerMessage {
   provider: string;
   flow: string;
   exited?: boolean;
+  pasted?: string;
   cancel?: boolean;
 }
 
@@ -10996,6 +11007,56 @@ model ChatSignOutMessage {
   host: string;
   agent: string;
   provider: string;
+}
+
+// Removes the program of provider that agent's server on host installed, one
+// listed with can_remove, and answers chat_providers_result.
+@extension("x-on", #{ machine: "host" })
+model ChatRemoveMessage {
+  cmd: "chat_remove";
+  request_id: string;
+  host: string;
+  agent: string;
+  provider: string;
+}
+
+enum ChatInstallPhase { downloading, verifying, succeeded, failed, cancelled }
+
+// One install of a provider's program. message says why it failed.
+model ChatInstall {
+  provider: string;
+  phase: ChatInstallPhase;
+  message?: string;
+}
+
+// Installs provider's program for agent's server on host, or joins the
+// install already running for it; with cancel, cancels that install. Either
+// answers once the install has ended.
+@extension("x-on", #{ machine: "host" })
+model ChatInstallMessage {
+  cmd: "chat_install";
+  request_id: string;
+  host: string;
+  agent: string;
+  provider: string;
+  cancel?: boolean;
+}
+model ChatInstallResult {
+  install: ChatInstall;
+  provider: ChatProvider;
+}
+
+// Answers chat_install with the install as it ended and the provider as it
+// is after it.
+model ChatInstallResultMessage {
+  event: "chat_install_result";
+  request_id: string;
+  host: string;
+  agent: string;
+  install?: ChatInstall;
+  provider?: ChatProvider;
+  success: boolean;
+  error?: string;
 }
 
 model TranscriptActivityResult {

@@ -329,7 +329,7 @@ ignored.
 | `interrupt` | `conversation/interrupt` that stops the run in flight at once, then a `conversation/submit` that starts the next run | passes on another agent's `attn agent msg --interrupt`: it interrupts the run, submits the message without `steer`, then submits again the inputs the interrupt withdrew. Without it, Attn holds the message until the run ends |
 | `question_safe` | input while a call waits on an approval or a question | delivers input during that wait instead of holding it until the wait ends. Another agent's interrupt still waits for the wait to end |
 | `timeline` | `timeline/watch`, `timeline/rows`, `conversation/continue`, `approval/resolve` and `conversation/select_model`, as the timeline binding below describes | lets a protocol client follow a session's chat with `chat_watch`, read older rows with `chat_rows`, and continue the chat, answer its approvals and switch its model |
-| `accounts` | `providers/list`, `auth/start`, `auth/respond`, `auth/cancel`, `auth/logout` and `auth/watch`, as Sigma's protocol defines them | lets a protocol client list the server's providers on a machine with `chat_providers`, sign in to one with `chat_sign_in` and `chat_sign_in_answer`, and sign out with `chat_sign_out` |
+| `accounts` | `providers/list`, `auth/start`, `auth/respond`, `auth/cancel`, `auth/logout`, `auth/watch`, `install/start`, `install/cancel`, `install/watch` and `install/remove`, as the accounts binding below describes | lets a protocol client list the server's providers on a machine with `chat_providers`, sign in to one with `chat_sign_in` and `chat_sign_in_answer` (a terminal's exit, or a pasted code or address), sign out with `chat_sign_out`, install a missing one with `chat_install` and remove what the server installed with `chat_remove` |
 
 The executable, optional executable override, home variable and default home
 resolve in the daemon's machine and login environment. `socketName` is a filename inside that home. `callerConversationEnv` names the
@@ -411,10 +411,12 @@ array. The client acknowledges each chunk with `@effect/rpc/Ack` and
 The required calls are `initialize`, `status/watch`, `conversation/list`,
 `conversation/submit`, `conversation/interrupt` and `models/list`:
 
-- `initialize {client, version, protocol: 3}` answers `{protocol: 3}`, and
+- `initialize {client, version, protocol: 6}` answers `{protocol: 6}`, and
   `server` when the declaration checks the identity. The answer carries the
-  version only: abilities come from the declaration. Protocol 3 is the
-  first whose interrupted row names the stop's `requestId`. Attn refuses a
+  version only: abilities come from the declaration. Protocol 6 is the
+  first whose providers carry `name`, and whose sign-ins take a pasted code
+  or address and last while a connection that started them is open, as the
+  accounts binding below describes. Attn refuses a
   server that answers an older protocol with a message that names what it
   speaks and the server process to stop. Attn never restarts a server that is
   running, so the user stops it and Attn starts a new one when it next needs
@@ -580,6 +582,55 @@ calls let the person talk in the chat.
   names, and refuses an id that names none of them or that more than one could
   name. When the person changes only the effort, Attn sends back the
   `provider` and `model` that `conversation/list` gives the conversation.
+
+An accounts binding, one that declares `accounts`, lets the person sign in to
+the server's providers, sign out, and install a missing one and remove it
+again, on the server's machine. Attn holds no account state: it reads the
+server each time, and keeps no token, code or address it passes on.
+
+- `providers/list {refresh?}` returns `[{id, name, driver, signIn, health}]`,
+  with `name` what people see, such as Claude or ChatGPT.
+  `signIn` lists the ways to sign in, the preferred first: `terminal`,
+  `paste_code` or `browser`. `health` is `{status, canInstall?, canRemove?,
+  account?, version?, message?}`, with `status` `ready`, `signed_out`,
+  `not_installed` or `unavailable`, `canInstall` true when `install/start`
+  can fetch a missing provider, and `canRemove` true when the server installed
+  the program the provider runs.
+- `auth/start {provider}` starts a sign-in, or answers the one running for the
+  provider, as `{provider, flow, phase, interaction?, message?}`. `phase` is
+  `starting`, `waiting`, `verifying`, `succeeded`, `failed`, `cancelled` or
+  `signed_out`. Attn reads `auth/watch` until the flow leaves `starting`.
+- While a flow waits, `interaction` says what the person does:
+  `{_tag: "terminal", command, env}` runs in a terminal on the server's
+  machine; `{_tag: "paste_code", url}` and `{_tag: "browser", url}` open in a
+  browser anywhere. A browser on the server's machine may call back itself.
+- `auth/respond {provider, flow, response}` answers the flow with
+  `{_tag: "terminal_exited", success}`, `{_tag: "code", text}` for a
+  `paste_code` flow or `{_tag: "callback", url}` for a `browser` one, the
+  address the browser landed on. Attn chooses the tag from the waiting flow's
+  interaction. It answers `{accepted, message?}`: a server that refuses an
+  answer, such as an address from another sign-in, keeps the flow waiting and
+  says why in `message`, which attn shows the person. `auth/cancel {provider,
+  flow}` cancels it, as attn does once every client that started or joined
+  the flow has disconnected or left its profile, and answers `{accepted}`, false when the
+  flow no longer waits.
+- Attn calls `auth/start` on a connection it keeps open until the flow ends,
+  so a server may end a flow `cancelled` once every connection that started it
+  has closed.
+- `auth/logout {provider}` signs out and answers the provider as
+  `providers/list` does.
+- `auth/watch` streams each provider's last sign-in state first, then every
+  change. The server stays up while a sign-in or an install runs, even with
+  no conversation open, since the person can take minutes to answer.
+- `install/start {provider}` starts installing the provider's program, or
+  answers the install running for it, as `{provider, install, phase,
+  message?}`, where `install` is new for each start, with `phase` `downloading`, `verifying`, `succeeded`, `failed` or `cancelled`.
+  `install/cancel {provider}` cancels it and answers `{accepted}`.
+  `install/watch` streams each provider's last install state first, then
+  every change. Attn answers `chat_install` when the install ends, so a
+  failed or cancelled install must leave no partial program behind.
+- `install/remove {provider}` removes a program the server installed and
+  answers the provider as `providers/list` does, `not_installed` again.
 
 ## The wire, for any language
 

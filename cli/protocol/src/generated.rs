@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "78dac0133c1c";
+pub const PROTOCOL_VERSION: &str = "cc9ae7a5a615";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -2164,6 +2164,63 @@ impl ChatContinueMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ChatInstall {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+    pub phase: ChatInstallPhase,
+    pub provider: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ChatInstallMessage {
+    pub agent: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cancel: Option<bool>,
+    pub cmd: String,
+    pub host: String,
+    pub provider: String,
+    pub request_id: String,
+}
+
+impl ChatInstallMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "chat_install".to_string(),
+            ..Self::default()
+        }
+    }
+}
+pub type ChatInstallPhase = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ChatInstallResult {
+    pub install: ChatInstall,
+    pub provider: ChatProvider,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ChatInstallResultMessage {
+    pub agent: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub event: String,
+    pub host: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub install: Option<ChatInstall>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<ChatProvider>,
+    pub request_id: String,
+    pub success: bool,
+}
+
+impl ChatInstallResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            event: "chat_install_result".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChatModelMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2186,10 +2243,15 @@ impl ChatModelMessage {
 pub struct ChatProvider {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub can_install: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub can_remove: Option<bool>,
     pub id: String,
     pub kind: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+    pub name: String,
     #[serde(deserialize_with = "null_as_default")]
     pub sign_in: Vec<String>,
     pub status: ChatProviderStatus,
@@ -2239,6 +2301,24 @@ impl ChatProvidersResultMessage {
     pub fn new() -> Self {
         Self {
             event: "chat_providers_result".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ChatRemoveMessage {
+    pub agent: String,
+    pub cmd: String,
+    pub host: String,
+    pub provider: String,
+    pub request_id: String,
+}
+
+impl ChatRemoveMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "chat_remove".to_string(),
             ..Self::default()
         }
     }
@@ -2325,8 +2405,6 @@ impl ChatSendMessage {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChatSignIn {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub code: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub command: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub env: Option<BTreeMap<String, String>>,
@@ -2348,6 +2426,8 @@ pub struct ChatSignInAnswerMessage {
     pub exited: Option<bool>,
     pub flow: String,
     pub host: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pasted: Option<String>,
     pub provider: String,
     pub request_id: String,
 }

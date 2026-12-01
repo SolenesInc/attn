@@ -29,6 +29,7 @@ const (
 	Sigma                  = Harness("sigma")
 	SampleServer           = Harness("sample-server")
 	serverIdleGrace        = 300 * time.Millisecond
+	serverProtocol         = 6
 	methodServerFakeReply  = "attn-fake/reply"
 	methodAwaitInterrupt   = "await_interrupt"
 	methodFailRun          = "fail_run"
@@ -64,13 +65,13 @@ var appServerFlavors = map[Harness]appServerFlavor{
 	Sigma: {
 		harness: Sigma, role: "sigma-server", homeVariable: "SIGMA_HOME", homeDir: "sg", rootVariable: "SIGMA_ROOT_CONVERSATION",
 		socket: func(home string) string { return filepath.Join(home, "sigma.sock") },
-		hello:  map[string]any{"version": "fake", "protocol": 3},
+		hello:  map[string]any{"version": "fake", "protocol": serverProtocol},
 		steers: true, compacts: true, ephemeral: true, callerHeader: "Sigma-Root-Conversation",
 	},
 	SampleServer: {
 		harness: SampleServer, role: "sample-server-server", homeVariable: "SAMPLE_SERVER_HOME", homeDir: "ss", rootVariable: "SAMPLE_SERVER_ROOT_CONVERSATION",
 		socket:      func(home string) string { return filepath.Join(home, "sample-server.sock") },
-		hello:       map[string]any{"server": "sample-server", "version": "fake", "protocol": 3},
+		hello:       map[string]any{"server": "sample-server", "version": "fake", "protocol": serverProtocol},
 		completions: true, callerHeader: "Sample-Server-Root-Conversation", views: true,
 	},
 }
@@ -195,15 +196,22 @@ type ServerProviderModels struct {
 	Models   []ServerModel `json:"models"`
 }
 
-// ServerProvider is one provider of the fake server's home, as models/list and providers/list answer it.
-// Status is ready, signed_out or unavailable; a nil Ephemeral is left out, as a Sigma from before ephemeral was listed.
+// ServerProvider is one provider of the fake server's home, as models/list and providers/list answer it, named Name or
+// else its ID.
+// Status is ready, signed_out, not_installed or unavailable; a nil Ephemeral is left out, as a Sigma from before
+// ephemeral was listed. SignIn lists its sign-in methods, the first one the one auth/start runs. CanInstall says
+// install/start can put its program here while it is not_installed, and CanRemove that the server installed the program
+// it runs, which install/remove takes away; install/remove refuses a provider that cannot install.
 type ServerProvider struct {
-	ID        string        `json:"id"`
-	Models    []ServerModel `json:"models"`
-	Status    string        `json:"status"`
-	Ephemeral *bool         `json:"ephemeral,omitempty"`
-	SignIn    []string      `json:"signIn,omitempty"`
-	Account   string        `json:"account,omitempty"`
+	ID         string        `json:"id"`
+	Name       string        `json:"name,omitempty"`
+	Models     []ServerModel `json:"models"`
+	Status     string        `json:"status"`
+	Ephemeral  *bool         `json:"ephemeral,omitempty"`
+	SignIn     []string      `json:"signIn,omitempty"`
+	Account    string        `json:"account,omitempty"`
+	CanInstall bool          `json:"canInstall,omitempty"`
+	CanRemove  bool          `json:"canRemove,omitempty"`
 }
 
 func (p ServerProvider) ephemeralRefusal() string {
@@ -324,41 +332,43 @@ type appServerConn struct {
 }
 
 type appServer struct {
-	flavor        appServerFlavor
-	cfg           config
-	control       *rpcPeer
-	listener      net.Listener
-	mu            sync.Mutex
-	initializes   int
-	watches       int
-	seq           int
-	conns         map[*appServerConn]bool
-	convs         map[string]*ServerConversation
-	submissions   map[string]chan ServerSubmission
-	interrupts    map[string]chan struct{}
-	idle          *time.Timer
-	offline       chan struct{}
-	mcp           map[string]mcpRegistration
-	mcpChanged    chan struct{}
-	transcripts   map[string]*serverTranscript
-	nextEntry     int64
-	nextCall      int
-	watchers      []*serverWatcher
-	timelines     []*timelineWatcher
-	timelineMoved chan struct{}
-	timelineCount map[string]int
-	timelineCut   map[string]bool
-	holdRows      bool
-	heldRows      *heldRowsRead
-	refuseMCP     string
-	refuseList    string
-	refuseStart   string
-	answers       int
-	providers     []ServerProvider
-	healthRead    map[string]string
-	auth          map[string]map[string]any
-	authWatchers  []authWatcher
-	ephemeral     map[ephemeralKey]*rpcPeer
+	flavor          appServerFlavor
+	cfg             config
+	control         *rpcPeer
+	listener        net.Listener
+	mu              sync.Mutex
+	initializes     int
+	watches         int
+	seq             int
+	conns           map[*appServerConn]bool
+	convs           map[string]*ServerConversation
+	submissions     map[string]chan ServerSubmission
+	interrupts      map[string]chan struct{}
+	idle            *time.Timer
+	offline         chan struct{}
+	mcp             map[string]mcpRegistration
+	mcpChanged      chan struct{}
+	transcripts     map[string]*serverTranscript
+	nextEntry       int64
+	nextCall        int
+	watchers        []*serverWatcher
+	timelines       []*timelineWatcher
+	timelineMoved   chan struct{}
+	timelineCount   map[string]int
+	timelineCut     map[string]bool
+	holdRows        bool
+	heldRows        *heldRowsRead
+	refuseMCP       string
+	refuseList      string
+	refuseStart     string
+	answers         int
+	providers       []ServerProvider
+	healthRead      map[string]string
+	states          map[stateTopic]map[string]map[string]any
+	stateWatchers   []stateWatcher
+	signInOwners    map[string]map[*appServerConn]bool
+	installsStarted map[string]chan struct{}
+	ephemeral       map[ephemeralKey]*rpcPeer
 }
 
 func runAppServer(cfg config, flavor appServerFlavor) int {
@@ -466,7 +476,7 @@ func (s *appServer) serveConn(c *appServerConn) {
 					s.mu.Lock()
 					s.unwatchLocked(c, &interrupted.RequestID)
 					s.unwatchTimelinesLocked(c, &interrupted.RequestID)
-					s.unwatchAuthLocked(c, &interrupted.RequestID)
+					s.unwatchStatesLocked(c, &interrupted.RequestID)
 					s.mu.Unlock()
 				}
 			}
@@ -477,7 +487,7 @@ func (s *appServer) serveConn(c *appServerConn) {
 			continue
 		}
 		result, failure := s.handle(c, *f.ID, f.Method, f.Params)
-		if failure == replyLost || ((f.Method == "status/watch" || f.Method == "conversation/watch" || f.Method == "timeline/watch" || f.Method == "auth/watch") && failure == "") {
+		if failure == replyLost || ((f.Method == "status/watch" || f.Method == "conversation/watch" || f.Method == "timeline/watch" || f.Method == "auth/watch" || f.Method == "install/watch") && failure == "") {
 			continue
 		}
 		c.reply(*f.ID, result, failure)
@@ -493,7 +503,8 @@ func (s *appServer) serveConn(c *appServerConn) {
 	}
 	s.unwatchLocked(c, nil)
 	s.unwatchTimelinesLocked(c, nil)
-	s.unwatchAuthLocked(c, nil)
+	s.unwatchStatesLocked(c, nil)
+	s.leaveSignInsLocked(c)
 	s.mu.Unlock()
 	s.idleSoon()
 }
@@ -913,6 +924,9 @@ func (s *appServer) handleKit(_ *rpcPeer, method string, raw json.RawMessage) (a
 	if result, err, handled := s.handleTimelineKit(method, raw); handled {
 		return result, err
 	}
+	if result, err, handled := s.handleAuthKit(method, raw); handled {
+		return result, err
+	}
 	var p serverThreadParams
 	if err := json.Unmarshal(raw, &p); err != nil {
 		return nil, err
@@ -1274,7 +1288,7 @@ func (f appServerFlavor) connect(ctx context.Context, socket string) (*effectrpc
 		return nil, err
 	}
 	var hello effectrpc.ServerInfo
-	if err := c.Call(ctx, "initialize", map[string]any{"client": string(f.harness) + "-tui", "version": "fake", "protocol": 3}, &hello); err != nil {
+	if err := c.Call(ctx, "initialize", map[string]any{"client": string(f.harness) + "-tui", "version": "fake", "protocol": serverProtocol}, &hello); err != nil {
 		c.Close()
 		return nil, err
 	}

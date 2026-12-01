@@ -11,6 +11,14 @@ func TrimID[T ~string](id T) T {
 	return T(strings.TrimSpace(string(id)))
 }
 
+func (p ChatSignInPhase) Running() bool {
+	switch p {
+	case ChatSignInPhaseStarting, ChatSignInPhaseWaiting, ChatSignInPhaseVerifying:
+		return true
+	}
+	return false
+}
+
 type Timestamp string
 
 func (t Timestamp) Time() time.Time {

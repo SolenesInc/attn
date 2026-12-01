@@ -4,111 +4,226 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func chatProviders(app *testworld.Peer, msg protocol.Placed, request string) map[string]protocol.ChatProvider {
-	app.T.Helper()
-	answer := testworld.Request(app, msg, protocol.EventChatProvidersResult, func(r protocol.ChatProvidersResultMessage) bool { return r.RequestID == request })
-	if !answer.Success {
-		app.T.Fatalf("%s: %s", msg.CommandName(), protocol.Deref(answer.Error))
-	}
-	providers := map[string]protocol.ChatProvider{}
-	for _, p := range answer.Providers {
-		providers[p.ID] = p
-	}
-	return providers
+const (
+	chatAccount  = "you@example.com · Claude Max"
+	agyAccount   = "you@example.com · Google AI Pro"
+	codexAccount = "you@example.com · ChatGPT Plus"
+)
+
+func chatAccountsWorld(t *testing.T, agyStatus string) *testworld.Peer {
+	return chatAccountsServer(t, agyStatus).App()
 }
 
-func listChatProviders(app *testworld.Peer) map[string]protocol.ChatProvider {
-	app.T.Helper()
-	request := uuid.NewString()
-	return chatProviders(app, protocol.ChatProvidersMessage{Cmd: protocol.CmdChatProviders, RequestID: request, Agent: "sigma", Refresh: protocol.Ptr(true)}, request)
-}
-
-func signIn(app *testworld.Peer, msg protocol.Placed, request string) protocol.ChatSignInResultMessage {
-	app.T.Helper()
-	return testworld.Request(app, msg, protocol.EventChatSignInResult, func(r protocol.ChatSignInResultMessage) bool { return r.RequestID == request })
-}
-
-func startSignIn(app *testworld.Peer, provider string) protocol.ChatSignInResultMessage {
-	app.T.Helper()
-	request := uuid.NewString()
-	return signIn(app, protocol.ChatSignInMessage{Cmd: protocol.CmdChatSignIn, RequestID: request, Agent: "sigma", Provider: provider}, request)
-}
-
-func answerSignIn(app *testworld.Peer, provider, flow string, exited *bool, cancel bool) protocol.ChatSignIn {
-	app.T.Helper()
-	request := uuid.NewString()
-	answer := signIn(app, protocol.ChatSignInAnswerMessage{Cmd: protocol.CmdChatSignInAnswer, RequestID: request, Agent: "sigma", Provider: provider, Flow: flow, Exited: exited, Cancel: &cancel}, request)
-	if !answer.Success || answer.SignIn == nil {
-		app.T.Fatalf("answering %s's sign-in: %s", provider, protocol.Deref(answer.Error))
-	}
-	return *answer.SignIn
-}
-
-const chatAccount = "you@example.com · Claude Max"
-
-func chatAccountsWorld(t *testing.T) *testworld.Peer {
+func chatAccountsServer(t *testing.T, agyStatus string) *world {
 	w := newWorld(t, fakeagent.Sigma)
 	w.ServeProvidersAtNextBoot(
-		fakeagent.ServerProvider{ID: "claude", Status: "signed_out", Models: sigmaClaudeModels, SignIn: []string{"terminal"}, Account: chatAccount},
-		fakeagent.ServerProvider{ID: "agy", Status: "signed_out", Models: sigmaChatGPTModels},
+		fakeagent.ServerProvider{ID: "claude", Name: "Claude", Status: "signed_out", Models: sigmaClaudeModels, SignIn: []string{"terminal"}, Account: chatAccount},
+		fakeagent.ServerProvider{ID: "agy", Status: agyStatus, Models: sigmaChatGPTModels, SignIn: []string{"paste_code"}, Account: agyAccount, CanInstall: agyStatus == "not_installed"},
+		fakeagent.ServerProvider{ID: "openai", Status: "signed_out", Models: sigmaChatGPTModels, SignIn: []string{"browser"}, Account: codexAccount},
 	)
-	return w.App()
+	return w
+}
+
+func startSignIn(app *testworld.Peer, provider string) protocol.ChatSignIn {
+	app.T.Helper()
+	started := testworld.StartChatSignIn(app, "", "sigma", provider)
+	if !started.Success || started.SignIn == nil || started.SignIn.Phase != protocol.ChatSignInPhaseWaiting {
+		app.T.Fatalf("starting %s's sign-in answered %+v (%s), want it waiting", provider, started.SignIn, protocol.Deref(started.Error))
+	}
+	return *started.SignIn
+}
+
+func answerSignIn(app *testworld.Peer, in protocol.ChatSignIn, answer protocol.ChatSignInAnswerMessage) protocol.ChatSignIn {
+	app.T.Helper()
+	answer.Agent, answer.Provider, answer.Flow = "sigma", in.Provider, in.Flow
+	ended := testworld.AnswerChatSignIn(app, answer)
+	if !ended.Success || ended.SignIn == nil {
+		app.T.Fatalf("answering %s's sign-in: %s", in.Provider, protocol.Deref(ended.Error))
+	}
+	return *ended.SignIn
+}
+
+func requireSignedInAs(t *testing.T, app *testworld.Peer, ended protocol.ChatSignIn, account string) {
+	t.Helper()
+	if ended.Phase != protocol.ChatSignInPhaseSucceeded || protocol.Deref(ended.Message) != account {
+		t.Fatalf("%s's sign-in ended %+v, want it succeeded as %q", ended.Provider, ended, account)
+	}
+	if p := testworld.ChatProviders(app, "", "sigma")[ended.Provider]; p.Status != protocol.ChatProviderStatusReady || protocol.Deref(p.Account) != account {
+		t.Fatalf("%s after signing in = %+v, want ready as %q", ended.Provider, p, account)
+	}
 }
 
 func TestAChatProviderSignsInThroughItsTerminalCommandAndSignsOut(t *testing.T) {
-	app := chatAccountsWorld(t)
-	providers := listChatProviders(app)
-	if claude := providers["claude"]; claude.Status != protocol.ChatProviderStatusSignedOut || !slices.Equal(claude.SignIn, []string{"terminal"}) {
+	app := chatAccountsWorld(t, "signed_out")
+	if claude := testworld.ChatProviders(app, "", "sigma")["claude"]; claude.Name != "Claude" || claude.Status != protocol.ChatProviderStatusSignedOut || !slices.Equal(claude.SignIn, []string{"terminal"}) {
 		t.Fatalf("claude before signing in = %+v, want signed out and signing in in a terminal", claude)
 	}
 
 	started := startSignIn(app, "claude")
-	if !started.Success || started.SignIn.Phase != protocol.ChatSignInPhaseWaiting || !slices.Equal(started.SignIn.Command, []string{"claude", "auth", "login"}) {
-		t.Fatalf("starting claude's sign-in answered %+v (%s), want it waiting on its terminal command", started.SignIn, protocol.Deref(started.Error))
+	if !slices.Equal(started.Command, []string{"claude", "auth", "login"}) || started.URL != nil {
+		t.Fatalf("claude's sign-in = %+v, want its terminal command and no link", started)
 	}
-	again := startSignIn(app, "claude")
-	if !again.Success || again.SignIn.Flow != started.SignIn.Flow {
-		t.Fatalf("starting claude's sign-in again answered flow %+v, want the one already running, %s", again.SignIn, started.SignIn.Flow)
+	if again := startSignIn(app, "claude"); again.Flow != started.Flow {
+		t.Fatalf("starting claude's sign-in again answered flow %s, want the one already running, %s", again.Flow, started.Flow)
 	}
+	requireSignedInAs(t, app, answerSignIn(app, started, protocol.ChatSignInAnswerMessage{Exited: protocol.Ptr(true)}), chatAccount)
 
-	ended := answerSignIn(app, "claude", started.SignIn.Flow, protocol.Ptr(true), false)
-	if ended.Phase != protocol.ChatSignInPhaseSucceeded || protocol.Deref(ended.Message) != chatAccount {
-		t.Fatalf("after its terminal exited 0, claude's sign-in = %+v, want it succeeded as %q", ended, chatAccount)
-	}
-	if claude := listChatProviders(app)["claude"]; claude.Status != protocol.ChatProviderStatusReady || protocol.Deref(claude.Account) != chatAccount {
-		t.Fatalf("claude after signing in = %+v, want ready as %q", claude, chatAccount)
-	}
-
-	request := uuid.NewString()
-	after := chatProviders(app, protocol.ChatSignOutMessage{Cmd: protocol.CmdChatSignOut, RequestID: request, Agent: "sigma", Provider: "claude"}, request)
-	if after["claude"].Status != protocol.ChatProviderStatusSignedOut {
+	if after := testworld.ChatSignOut(app, "", "sigma", "claude"); after["claude"].Status != protocol.ChatProviderStatusSignedOut {
 		t.Fatalf("claude after signing out = %+v, want signed out", after["claude"])
 	}
 }
 
-func TestACancelledOrFailedSignInLeavesTheProviderSignedOut(t *testing.T) {
-	app := chatAccountsWorld(t)
+func TestAPastedCodeSignsInToAProviderWhoseSignInShowsALink(t *testing.T) {
+	app := chatAccountsWorld(t, "signed_out")
+	started := startSignIn(app, "agy")
+	if protocol.Deref(started.URL) == "" || started.Command != nil {
+		t.Fatalf("agy's sign-in = %+v, want a link to open and no terminal command", started)
+	}
+	requireSignedInAs(t, app, answerSignIn(app, started, protocol.ChatSignInAnswerMessage{Pasted: protocol.Ptr(fakeagent.SignInCode)}), agyAccount)
+}
+
+func TestAPastedAddressSignsInToAProviderWhoseBrowserCallsBack(t *testing.T) {
+	app := chatAccountsWorld(t, "signed_out")
+	started := startSignIn(app, "openai")
+	if protocol.Deref(started.URL) == "" {
+		t.Fatalf("openai's sign-in = %+v, want a link to open", started)
+	}
+	requireSignedInAs(t, app, answerSignIn(app, started, protocol.ChatSignInAnswerMessage{Pasted: protocol.Ptr(fakeagent.LandedAddress(*started.URL))}), codexAccount)
+}
+
+func TestAnAddressPastedFromAnEarlierSignInIsRefusedAndTheSignInWaitsForItsOwn(t *testing.T) {
+	app := chatAccountsWorld(t, "signed_out")
+	earlier := startSignIn(app, "openai")
+	answerSignIn(app, earlier, protocol.ChatSignInAnswerMessage{Cancel: protocol.Ptr(true)})
+	started := startSignIn(app, "openai")
+	refused := answerSignIn(app, started, protocol.ChatSignInAnswerMessage{Pasted: protocol.Ptr(fakeagent.LandedAddress(*earlier.URL))})
+	if refused.Phase != protocol.ChatSignInPhaseWaiting || refused.Flow != started.Flow || protocol.Deref(refused.URL) != *started.URL || protocol.Deref(refused.Message) == "" {
+		t.Fatalf("pasting an earlier sign-in's address answered %+v, want the sign-in still waiting on its link with why", refused)
+	}
+	requireSignedInAs(t, app, answerSignIn(app, started, protocol.ChatSignInAnswerMessage{Pasted: protocol.Ptr(fakeagent.LandedAddress(*started.URL))}), codexAccount)
+}
+
+func TestACancelledFailedOrWronglyAnsweredSignInLeavesTheProviderSignedOut(t *testing.T) {
+	app := chatAccountsWorld(t, "signed_out")
 	cancelled := startSignIn(app, "claude")
-	if ended := answerSignIn(app, "claude", cancelled.SignIn.Flow, nil, true); ended.Phase != protocol.ChatSignInPhaseCancelled {
+	if ended := answerSignIn(app, cancelled, protocol.ChatSignInAnswerMessage{Cancel: protocol.Ptr(true)}); ended.Phase != protocol.ChatSignInPhaseCancelled {
 		t.Fatalf("a cancelled sign-in ended %+v, want cancelled", ended)
 	}
 	failed := startSignIn(app, "claude")
-	if failed.SignIn.Flow == cancelled.SignIn.Flow {
+	if failed.Flow == cancelled.Flow {
 		t.Fatal("a sign-in after a cancelled one answered the cancelled flow")
 	}
-	if ended := answerSignIn(app, "claude", failed.SignIn.Flow, protocol.Ptr(false), false); ended.Phase != protocol.ChatSignInPhaseFailed {
+	if ended := answerSignIn(app, failed, protocol.ChatSignInAnswerMessage{Exited: protocol.Ptr(false)}); ended.Phase != protocol.ChatSignInPhaseFailed {
 		t.Fatalf("a sign-in whose terminal failed ended %+v, want failed", ended)
 	}
-	if claude := listChatProviders(app)["claude"]; claude.Status != protocol.ChatProviderStatusSignedOut {
-		t.Fatalf("claude after a cancelled and a failed sign-in = %+v, want still signed out", claude)
+	if ended := answerSignIn(app, startSignIn(app, "agy"), protocol.ChatSignInAnswerMessage{Pasted: protocol.Ptr("not the code")}); ended.Phase != protocol.ChatSignInPhaseFailed || protocol.Deref(ended.Message) == "" {
+		t.Fatalf("a sign-in given the wrong code ended %+v, want failed with why", ended)
 	}
-	if refused := startSignIn(app, "agy"); refused.Success {
-		t.Fatalf("starting a sign-in to agy, which signs in by itself, answered %+v, want it refused", refused.SignIn)
+	providers := testworld.ChatProviders(app, "", "sigma")
+	for _, id := range []string{"claude", "agy"} {
+		if providers[id].Status != protocol.ChatProviderStatusSignedOut {
+			t.Fatalf("%s after a cancelled or failed sign-in = %+v, want still signed out", id, providers[id])
+		}
+	}
+	stale := testworld.AnswerChatSignIn(app, protocol.ChatSignInAnswerMessage{Agent: "sigma", Provider: "claude", Flow: cancelled.Flow, Pasted: protocol.Ptr(fakeagent.SignInCode)})
+	if stale.Success {
+		t.Fatalf("answering a sign-in that already ended answered %+v, want it refused", stale.SignIn)
+	}
+}
+
+func TestAMissingProviderInstallsWaitsToSignInAndIsRemovedAgain(t *testing.T) {
+	w := newWorld(t, fakeagent.Sigma)
+	w.ServeProvidersAtNextBoot(
+		fakeagent.ServerProvider{ID: "agy", Status: "not_installed", Models: sigmaChatGPTModels, SignIn: []string{"paste_code"}, CanInstall: true},
+		fakeagent.ServerProvider{ID: "claude", Status: "ready", Models: sigmaChatGPTModels, SignIn: []string{"terminal"}},
+	)
+	app := w.App()
+	if agy := testworld.ChatProviders(app, "", "sigma")["agy"]; agy.Status != protocol.ChatProviderStatusNotInstalled || !protocol.Deref(agy.CanInstall) {
+		t.Fatalf("agy before installing = %+v, want not installed and installable", agy)
+	}
+
+	request := testworld.SendChatInstall(app, "", "sigma", "agy", false)
+	server := w.AppServer(fakeagent.Sigma)
+	server.AwaitInstall("agy")
+	server.FinishInstall("agy", "succeeded")
+	ended := testworld.AwaitChatInstall(app, request)
+	if !ended.Success || ended.Install.Phase != protocol.ChatInstallPhaseSucceeded || ended.Provider.Status != protocol.ChatProviderStatusSignedOut {
+		t.Fatalf("installing agy answered install %+v provider %+v (%s), want succeeded and agy signed out", ended.Install, ended.Provider, protocol.Deref(ended.Error))
+	}
+	if !protocol.Deref(ended.Provider.CanRemove) || protocol.Deref(ended.Provider.CanInstall) {
+		t.Fatalf("agy after installing = %+v, want removable and no longer installable", ended.Provider)
+	}
+
+	removed := testworld.RemoveChatProvider(app, "", "sigma", "agy")
+	var agy protocol.ChatProvider
+	for _, p := range removed.Providers {
+		if p.ID == "agy" {
+			agy = p
+		}
+	}
+	if !removed.Success || agy.Status != protocol.ChatProviderStatusNotInstalled || !protocol.Deref(agy.CanInstall) || protocol.Deref(agy.CanRemove) {
+		t.Fatalf("removing agy answered agy %+v (%s), want not installed and installable again", agy, protocol.Deref(removed.Error))
+	}
+	if refused := testworld.RemoveChatProvider(app, "", "sigma", "claude"); refused.Success || protocol.Deref(refused.Error) == "" {
+		t.Fatalf("removing claude, which the server did not install, answered %+v, want refused", refused)
+	}
+}
+
+func TestACancelledOrFailedInstallLeavesTheProviderNotInstalled(t *testing.T) {
+	w := newWorld(t, fakeagent.Sigma)
+	w.ServeProvidersAtNextBoot(fakeagent.ServerProvider{ID: "agy", Status: "not_installed", Models: sigmaChatGPTModels, SignIn: []string{"paste_code"}, CanInstall: true})
+	app := w.App()
+	if idle := testworld.AwaitChatInstall(app, testworld.SendChatInstall(app, "", "sigma", "agy", true)); idle.Success {
+		t.Fatalf("cancelling agy's install with none running answered %+v, want it refused", idle)
+	}
+
+	installing := testworld.SendChatInstall(app, "", "sigma", "agy", false)
+	server := w.AppServer(fakeagent.Sigma)
+	server.AwaitInstall("agy")
+	cancelled := testworld.AwaitChatInstall(app, testworld.SendChatInstall(app, "", "sigma", "agy", true))
+	for _, answer := range []protocol.ChatInstallResultMessage{cancelled, testworld.AwaitChatInstall(app, installing)} {
+		if !answer.Success || answer.Install.Phase != protocol.ChatInstallPhaseCancelled || answer.Provider.Status != protocol.ChatProviderStatusNotInstalled {
+			t.Fatalf("a cancelled install answered install %+v provider %+v (%s), want cancelled and agy not installed", answer.Install, answer.Provider, protocol.Deref(answer.Error))
+		}
+	}
+
+	failing := testworld.SendChatInstall(app, "", "sigma", "agy", false)
+	server.AwaitInstall("agy")
+	server.FinishInstall("agy", "failed")
+	if failed := testworld.AwaitChatInstall(app, failing); !failed.Success || failed.Install.Phase != protocol.ChatInstallPhaseFailed || protocol.Deref(failed.Install.Message) == "" || failed.Provider.Status != protocol.ChatProviderStatusNotInstalled {
+		t.Fatalf("a failed install answered install %+v provider %+v, want failed with why and agy not installed", failed.Install, failed.Provider)
+	}
+}
+
+func TestASignInIsCancelledOnceEveryClientThatStartedOrJoinedItHasLeft(t *testing.T) {
+	w := chatAccountsServer(t, "signed_out")
+	app := w.App()
+	started := startSignIn(app, "agy")
+	joiner := w.App()
+	if joined := startSignIn(joiner, "agy"); joined.Flow != started.Flow {
+		t.Fatalf("a second client signing in to agy got sign-in %s, want the running %s", joined.Flow, started.Flow)
+	}
+	joiner.Close()
+	requireSignedInAs(t, app, answerSignIn(app, started, protocol.ChatSignInAnswerMessage{Pasted: protocol.Ptr(fakeagent.SignInCode)}), agyAccount)
+
+	started = startSignIn(app, "openai")
+	other := w.App()
+	app.Close()
+	if ended := answerSignIn(other, started, protocol.ChatSignInAnswerMessage{}); ended.Phase != protocol.ChatSignInPhaseCancelled {
+		t.Fatalf("openai's sign-in after the app that started it left ended %+v, want it cancelled", ended)
+	}
+}
+
+func TestASignInIsCancelledOnceTheClientThatStartedItSwitchesProfile(t *testing.T) {
+	app := chatAccountsWorld(t, "signed_out")
+	started := startSignIn(app, "agy")
+	selectProfile(app, createProfile(app, "work").ID)
+	if ended := answerSignIn(app, started, protocol.ChatSignInAnswerMessage{}); ended.Phase != protocol.ChatSignInPhaseCancelled {
+		t.Fatalf("agy's sign-in after its app switched profile ended %+v, want it cancelled", ended)
 	}
 }

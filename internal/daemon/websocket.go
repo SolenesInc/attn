@@ -56,6 +56,8 @@ type wsClient struct {
 	courierMu sync.Mutex
 	couriers  map[string]heldCourier
 
+	signIns heldSignIns
+
 	admitted          sync.Once
 	saidHello         bool
 	clientKind        string
@@ -767,6 +769,7 @@ func (d *Daemon) wsReadPump(client *wsClient) {
 		d.dropFsWatchClient(client)
 		d.detachAllSessions(client)
 		d.leaveCouriers(client)
+		d.leaveSignIns(client, true)
 		close(client.recv)
 		d.presenceDeparted(client)
 		d.wsHub.remove(client)
@@ -1361,12 +1364,17 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) {
 	case protocol.CmdChatSignOut:
 		m := *msg.(*protocol.ChatSignOutMessage)
 		d.handleChatProviders(client, m, m.RequestID, m.Host, m.Agent)
+	case protocol.CmdChatRemove:
+		m := *msg.(*protocol.ChatRemoveMessage)
+		d.handleChatProviders(client, m, m.RequestID, m.Host, m.Agent)
 	case protocol.CmdChatSignIn:
 		m := *msg.(*protocol.ChatSignInMessage)
-		d.handleChatSignIn(client, m, m.RequestID)
+		d.handleChatSignIn(client, m, m.RequestID, signInFlow{host: m.Host, agent: m.Agent, provider: m.Provider})
 	case protocol.CmdChatSignInAnswer:
 		m := *msg.(*protocol.ChatSignInAnswerMessage)
-		d.handleChatSignIn(client, m, m.RequestID)
+		d.handleChatSignIn(client, m, m.RequestID, signInFlow{host: m.Host, agent: m.Agent, provider: m.Provider, flow: m.Flow})
+	case protocol.CmdChatInstall:
+		d.handleChatInstall(client, *msg.(*protocol.ChatInstallMessage))
 	case protocol.CmdDetachSession:
 		detach := msg.(*protocol.DetachSessionMessage)
 		d.inTerminalOrder(client, detach.ID, func() { d.handleDetachSessionWS(client, detach) })
