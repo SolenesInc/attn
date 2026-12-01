@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "533693bb82e353f1de38bb4ec2a3fdff6713c3b9",
+  "head": "1ca8bd34fa431917aae4287ec71d08c22e683168",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 414.386,
+    "ranOn": "92f27a735bfd3ad077fcf3c8009c7d1c1ee01be2"
+  },
+  "noMediaReason": "The Settings row under the attention supervisor lost its TypeSafe key field and now shows only brout.state; the native wire test settings::brout covers it, and the app's Decision page lands with s-j8kkkt",
+  "recordings": []
+}
