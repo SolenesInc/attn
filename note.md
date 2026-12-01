@@ -1,0 +1,4 @@
+drive-attn's parked app window now stays parked on macOS. The app parks its own main window at the screen's right edge when the harness asks, also behind a locked screen, and parks it again after any move or resize, such as a display change or `bridge set_window_bounds`. A launch whose window doesn't park now quits the app and fails instead of leaving it floating over your work. To watch the app, launch with `ATTN_HARNESS_PARK_VISIBLE_PX=0`.
+
+![Locked launch, after unlock, before the fix: floating on screen](https://land-feed.caketroll.cloud/m/SolenesInc/attn/fc77f9edee75b01ec526a13ed331fbd4ef05733fb0370f5430de218335008fe3.jpg)
+![Locked launch, after unlock, with the fix: parked at the edge](https://land-feed.caketroll.cloud/m/SolenesInc/attn/47da0f1725750d6d12bedfc26e2fc71e5e41ffcea79519e47ae44e8d39b21b53.jpg)
