@@ -1091,3 +1091,97 @@ fn a_group_controls_letter_runs_from_its_heading_by_keyboard() {
     );
     assert!(world.runtime_is_at_rest());
 }
+
+#[test]
+fn pull_requests_h_opens_choose_harness_anchored_to_the_row_and_does_not_collide_with_refresh() {
+    let mut initial = state(
+        beside_a_terminal(),
+        vec![session("busy", "working")],
+        &VIEWS_AND_QUEUE,
+    );
+    initial.prs = Some(vec![attn_protocol::PR {
+        id: "gh:2".into(),
+        number: 2,
+        title: "pull request 2".into(),
+        repo: "victorarias/attn".into(),
+        url: PR_URL.into(),
+        head_branch: Some("fix-2".into()),
+        ..attn_protocol::PR::default()
+    }]);
+    let mut world = start(initial);
+    world.daemon.emit(attn_protocol::HarnessCatalogMessage {
+        harnesses: vec![
+            attn_protocol::Harness {
+                id: "claude".into(),
+                name: "Claude Code".into(),
+                offered: true,
+                installation: "installed".into(),
+                ..attn_protocol::Harness::default()
+            },
+            attn_protocol::Harness {
+                id: "codex".into(),
+                name: "Codex".into(),
+                offered: true,
+                installation: "installed".into(),
+                ..attn_protocol::Harness::default()
+            },
+        ],
+        ..attn_protocol::HarnessCatalogMessage::new()
+    });
+    world.settle();
+    world.daemon.on(
+        "view_run",
+        |r| json!({"event": "view_run_result", "request_id": r["request_id"], "success": true}),
+    );
+    let mut values = pull_requests_with_urls();
+    values["review"][0]["rows"][0]["id"] = "gh:2".into();
+    values["review"][0]["rows"][0]["commands"] =
+        json!(["open", "new-session", "choose-harness", "mute"]);
+    shows(&mut world, BuiltInView::PullRequests, values);
+
+    run_palette_command(&mut world, "Show Pull requests in a tile");
+    let row = the_row(&world, BuiltInView::PullRequests, "#2 pull request 2");
+    highlight(&mut world, BuiltInView::PullRequests, &row);
+    let row_rect = world.rect(&row);
+
+    world.gesture(|app| app.type_text("h"));
+    world.settle();
+    assert!(
+        runs(&world).is_empty(),
+        "h collided with refresh instead of opening choose-harness: {:?}",
+        runs(&world)
+    );
+    let menu = world.rect("harness-menu.claude");
+    assert!(
+        menu[0] > 0.0 || menu[1] > 0.0,
+        "harness-menu anchored to empty string at {menu:?} instead of row {row_rect:?}"
+    );
+    assert!(
+        (menu[1] - (row_rect[1] + row_rect[3])).abs() < 200.0
+            || (menu[1] + menu[3] - row_rect[1]).abs() < 200.0,
+        "harness-menu {menu:?} is not anchored near row {row_rect:?}"
+    );
+
+    world.gesture(|app| app.key(plain(rune::Key::Escape)));
+    world.settle();
+    assert!(
+        world
+            .screen()
+            .find(Target::key("harness-menu.claude"))
+            .is_none(),
+        "Escape closes harness-menu"
+    );
+
+    world.gesture(|app| app.type_text("H"));
+    world.settle();
+    assert!(
+        world
+            .screen()
+            .find(Target::key("harness-menu.claude"))
+            .is_some(),
+        "uppercase H also opens choose-harness"
+    );
+    world.gesture(|app| app.key(plain(rune::Key::Escape)));
+    world.settle();
+    assert!(world.runtime_is_at_rest());
+}

@@ -323,3 +323,116 @@ fn the_keys_reach_either_clip_of_a_compare() {
         "After: Playing, 0:01 / 0:20"
     );
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_clip_in_a_popped_out_tile_window_keeps_playing_when_the_main_window_switches_desktops() {
+    let popped = |current: &str, revision: i64| {
+        let mut tile = json!({
+            "type": "tile",
+            "tile_id": "m",
+            "tile_kind": "markdown",
+            "tile_params": json!({ "path": VIEW }).to_string(),
+            "window": {"x": 60.0, "y": 60.0, "width": 900.0, "height": 700.0},
+        });
+        tile["tile_session_id"] = json!("s-a");
+        (
+            Profile {
+                id: "work".into(),
+                name: "Work".into(),
+                current_desktop_id: current.into(),
+                ..Profile::default()
+            },
+            vec![
+                Desktop {
+                    id: DESKTOP.into(),
+                    profile_id: "work".into(),
+                    name: "Desktop 1".into(),
+                    order_key: "1".into(),
+                    tree_json: row(vec![pane("a"), tile]).to_string(),
+                    active_pane_id: "a".into(),
+                    panes: vec![DesktopPane {
+                        desktop_id: DESKTOP.into(),
+                        pane_id: "a".into(),
+                        runtime_id: "r-a".into(),
+                        session_id: "s-a".into(),
+                        kind: "agent".into(),
+                        ..DesktopPane::default()
+                    }],
+                    revision,
+                    ..Desktop::default()
+                },
+                Desktop {
+                    id: "work/desktop_2".into(),
+                    profile_id: "work".into(),
+                    name: "Desktop 2".into(),
+                    order_key: "2".into(),
+                    tree_json: attn_testkit::tree::panes_in_a_row(&[]),
+                    revision,
+                    ..Desktop::default()
+                },
+            ],
+        )
+    };
+    let (profile, desktops) = popped(DESKTOP, 1);
+    let daemon = Daemon::scripted().state(InitialStateMessage {
+        selected_profile_id: Some("work".into()),
+        profiles: Some(vec![profile]),
+        sessions: Some(vec![Session {
+            id: "s-a".into(),
+            label: "Agent a".into(),
+            directory: "/work/a".into(),
+            profile_id: "work".into(),
+            ..Session::default()
+        }]),
+        desktops: Some(desktops),
+        ..InitialStateMessage::new()
+    });
+    let mut world = World::start_sized(daemon, (1600.0, 1400.0));
+    world.open_desktop();
+    answer_clips(&mut world);
+    show(&mut world, check_transcripts());
+    let window = world.tile_windows()[0].key.clone();
+    let tile_clip = |world: &World| {
+        let node = world
+            .tile_screen(&window)
+            .get(Target::key("tile.m.view.1.0.0"));
+        format!(
+            "{}: {}",
+            node.name.unwrap_or_default(),
+            node.value.unwrap_or_default()
+        )
+    };
+    assert_eq!(tile_clip(&world), "clip-03: Paused, 0:00 / 0:20");
+
+    world.tile_gesture(&window, |app| {
+        app.key(KeyEvent {
+            key: Key::Text(" ".into()),
+            mods: Mods::default(),
+        })
+    });
+    world.settle();
+    world.advance(Duration::from_millis(1200));
+    assert_eq!(tile_clip(&world), "clip-03: Playing, 0:01 / 0:20");
+
+    let (profile, desktops) = popped("work/desktop_2", 2);
+    world
+        .daemon
+        .emit(attn_protocol::ProfileArrangementChangedMessage {
+            profile,
+            desktops,
+            ..attn_protocol::ProfileArrangementChangedMessage::new()
+        });
+    world.settle();
+    world.advance(Duration::from_millis(2000));
+    assert_eq!(
+        tile_clip(&world),
+        "clip-03: Playing, 0:03 / 0:20",
+        "switching the main window's desktop unloaded a clip in a popped-out tile window"
+    );
+    assert_eq!(
+        read_clips(&world).len(),
+        1,
+        "the popped-out clip stayed loaded without re-reading"
+    );
+}

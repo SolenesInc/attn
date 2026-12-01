@@ -201,12 +201,13 @@ pub(crate) fn sheet(state: &State, t: &Tokens, scale: f32) -> El {
                 .w(RAIL_W)
                 .min_w(RAIL_W)
                 .border_sides([0.0, 1.0, 0.0, 0.0], t.border_subtle);
+            let (blocks, has_commands) = article(state, item, Some(MEASURE), t);
             let reading = Sheet::new("asks.reading", Line::plain(&item.ask.subject))
                 .head(header(state, item, t))
                 .article("asks.ask", Line::plain(&item.ask.subject))
                 .measure(MEASURE, PICTURES)
-                .push_all(article(state, item, Some(MEASURE), t))
-                .footer(footer(state, item, items.len() > 1, t))
+                .push_all(blocks)
+                .footer(footer(state, item, items.len() > 1, has_commands, t))
                 .build(t);
             let panes = row().w_full().h_full().child(rail);
             let panes = match beside_panel {
@@ -224,13 +225,14 @@ pub(crate) fn sheet(state: &State, t: &Tokens, scale: f32) -> El {
                 .scrolling_up_to(rows, t)
                 .shrink()
                 .min_h(ListRow::two_line_height());
+            let (blocks, has_commands) = article(state, item, None, t);
             let stacked = rail
                 .top(list)
                 .keeps_room(rows)
                 .article("asks.ask", Line::plain(&item.ask.subject))
                 .push(Block::custom("asks.header.block", header(state, item, t)))
-                .push_all(article(state, item, None, t))
-                .footer(footer(state, item, items.len() > 1, t))
+                .push_all(blocks)
+                .footer(footer(state, item, items.len() > 1, has_commands, t))
                 .build(t);
             let shown = match beside_panel {
                 Some(beside) => row()
@@ -396,9 +398,11 @@ fn list_row(item: &Item<'_>, selected: bool, now_ms: i64, t: &Tokens) -> El {
 /// read from the copy of them the home keeps.
 struct Prose<'a> {
     names: &'a [AskSeedMention],
+    mentions_hash: u64,
     ids: &'a Known,
     measure: Option<f32>,
     pictures: Rc<HashMap<String, Option<Image>>>,
+    pictures_revision: u64,
     widths: &'a HashMap<String, u32>,
     document: links::Document,
     t: &'a Tokens,
@@ -406,11 +410,20 @@ struct Prose<'a> {
 
 impl<'a> Prose<'a> {
     fn of(state: &'a State, ask: &Ask, measure: Option<f32>, t: &'a Tokens) -> Prose<'a> {
+        use std::hash::{Hash, Hasher};
+        let names = mentions::of(state, &ask.id);
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        for mention in names {
+            mention.seed_id.hash(&mut hasher);
+            mention.text.hash(&mut hasher);
+        }
         Prose {
-            names: mentions::of(state, &ask.id),
+            names,
+            mentions_hash: hasher.finish(),
             ids: &state.readings.ids,
             measure,
             pictures: state.pictures.of_ask(&ask.id),
+            pictures_revision: state.pictures.revision,
             widths: &state.window.asks.widths,
             document: document(state, ask),
             t,
@@ -446,40 +459,63 @@ impl<'a> Prose<'a> {
     /// `source` read as the ask's markdown at `place`, which names its scroll boxes apart from
     /// the ask's other markdown.
     fn markdown(&self, place: &str, source: &str) -> El {
-        self.reading(place, source, |read| read)
+        self.reading(place, source, (), |read| read)
     }
 
     /// `source` read at `place` as `markdown` reads it, with `framed` adding its own frames.
-    fn reading(&self, place: &str, source: &str, framed: impl FnOnce(Markdown) -> Markdown) -> El {
-        let document = self.document();
-        let bars = format!("{place}.");
-        let read = Markdown::new(source)
-            .id(bars.clone())
-            .selectable(true)
-            .scroll_wide(true);
-        let read = framed(markdown::diagrams(read, bars, self.t));
-        let style = attn_ui::system::read_alone_style(self.t.text_secondary, self.measure, self.t);
-        let style = match self.widths.get(place) {
-            Some(&width) => style.text_width(width as f32),
-            None => style,
-        };
+    fn reading(
+        &self,
+        place: &str,
+        source: &str,
+        extra: impl std::hash::Hash,
+        framed: impl FnOnce(Markdown) -> Markdown,
+    ) -> El {
+        let width = self.widths.get(place).copied();
+        let version = (
+            source,
+            &self.document.path,
+            &self.document.away,
+            &self.document.placed,
+            self.mentions_hash,
+            self.ids,
+            self.measure.map(f32::to_bits),
+            self.pictures_revision,
+            width,
+            *self.t,
+            extra,
+        );
+        let read = rune::memo(format!("{place}.reading"), version, || {
+            let document = self.document();
+            let bars = format!("{place}.");
+            let read = Markdown::new(source)
+                .id(bars.clone())
+                .selectable(true)
+                .scroll_wide(true);
+            let read = framed(markdown::diagrams(read, bars, self.t));
+            let style =
+                attn_ui::system::read_alone_style(self.t.text_secondary, self.measure, self.t);
+            let style = match width {
+                Some(width) => style.text_width(width as f32),
+                None => style,
+            };
+            markdown::pictured(read, &document, self.pictures.clone(), self.t)
+                .text_links({
+                    let (names, ids) = (self.names.to_vec(), self.ids.clone());
+                    move |run| mentions::links(run, &names, &ids)
+                })
+                .style(style)
+                .on_link_secondary({
+                    let document = document.clone();
+                    move |_: &mut State, href: &str, at, tx: &mut Tx| {
+                        links::menu(&document, href, at, follow_link, tx)
+                    }
+                })
+                .on_link_tx(move |state: &mut State, href: &str, tx: &mut Tx| {
+                    follow_link(state, &document, href, tx)
+                })
+                .build(attn_ui::kit(self.t))
+        });
         let place = place.to_owned();
-        let read = markdown::pictured(read, &document, self.pictures.clone(), self.t)
-            .text_links({
-                let (names, ids) = (self.names.to_vec(), self.ids.clone());
-                move |run| mentions::links(run, &names, &ids)
-            })
-            .style(style)
-            .on_link_secondary({
-                let document = document.clone();
-                move |_: &mut State, href: &str, at, tx: &mut Tx| {
-                    links::menu(&document, href, at, follow_link, tx)
-                }
-            })
-            .on_link_tx(move |state: &mut State, href: &str, tx: &mut Tx| {
-                follow_link(state, &document, href, tx)
-            })
-            .build(attn_ui::kit(self.t));
         col()
             .w_full()
             .on_layout_tx(move |state: &mut State, [_, _, w, _], tx: &mut Tx| {
@@ -521,7 +557,13 @@ fn part_reading(
         })
         .collect();
     let (id, open, t) = (ask.id.clone(), ask.reply.is_none(), *prose.t);
-    prose.reading(&format!("asks.part.{at}"), source, move |read| {
+    let extra = {
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        (&id, open, &bars).hash(&mut hasher);
+        hasher.finish()
+    };
+    prose.reading(&format!("asks.part.{at}"), source, extra, move |read| {
         read.code_frame(move |card, frame| {
             match bars.iter().find(|(block, _, _)| *block == frame.index) {
                 Some((_, n, place)) => col().w_full().child(
@@ -734,8 +776,9 @@ fn asker_state(state: &State, item: &Item<'_>) -> Option<String> {
     )
 }
 
-/// The ask's blocks, its prose kept to `measure` where the ask reads in a centred column.
-fn article(state: &State, item: &Item<'_>, measure: Option<f32>, t: &Tokens) -> Vec<Block> {
+/// The ask's blocks and whether any part offers a shell command, its prose kept to `measure`
+/// where the ask reads in a centred column.
+fn article(state: &State, item: &Item<'_>, measure: Option<f32>, t: &Tokens) -> (Vec<Block>, bool) {
     let ask = item.ask;
     let prose = Prose::of(state, ask, measure, t);
     let mut blocks = Vec::new();
@@ -886,7 +929,7 @@ fn article(state: &State, item: &Item<'_>, measure: Option<f32>, t: &Tokens) -> 
                 .collect();
             if !super::note_open(state, ask) {
                 blocks.push(Block::custom("asks.note.block", note_closed(&ask.id, t)));
-                return with_errors(state, ask, draft, blocks, t);
+                return (with_errors(state, ask, draft, blocks, t), commands > 0);
             }
             let (id, pressed) = (ask.id.clone(), ask.id.clone());
             blocks.push(Block::custom(
@@ -909,7 +952,7 @@ fn article(state: &State, item: &Item<'_>, measure: Option<f32>, t: &Tokens) -> 
             ));
         }
     }
-    with_errors(state, ask, draft, blocks, t)
+    (with_errors(state, ask, draft, blocks, t), commands > 0)
 }
 
 /// The ask's blocks, then why the daemon refused its answer or its draft's save, if it did.
@@ -1620,7 +1663,7 @@ fn field_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-fn footer(state: &State, item: &Item<'_>, several: bool, t: &Tokens) -> Block {
+fn footer(state: &State, item: &Item<'_>, several: bool, has_commands: bool, t: &Tokens) -> Block {
     let ask = item.ask;
     let snoozable = item
         .holder
@@ -1651,7 +1694,7 @@ fn footer(state: &State, item: &Item<'_>, several: bool, t: &Tokens) -> Block {
     if ask.reply.is_none() {
         hints.push((&["q"], "quote"));
     }
-    if ask.reply.is_none() && !super::commands::of(ask).is_empty() {
+    if ask.reply.is_none() && has_commands {
         hints.push((&["t"], "open command"));
     }
     if snoozable.is_some() {

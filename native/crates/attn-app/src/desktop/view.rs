@@ -2118,18 +2118,25 @@ fn terminal_slot(
                                     tx,
                                 ),
                                 Ok(Some(InApp::Markdown(markdown))) => {
-                                    let session = state
-                                        .facts
-                                        .desktops
-                                        .iter()
-                                        .find(|desktop| desktop.id == tile.desktop)
-                                        .and_then(|desktop| session_of_leaf(desktop, &tile.pane));
+                                    let session = (!reader.is_empty())
+                                        .then(|| reader.clone())
+                                        .or_else(|| {
+                                            state
+                                                .facts
+                                                .desktops
+                                                .iter()
+                                                .find(|desktop| desktop.id == tile.desktop)
+                                                .and_then(|desktop| {
+                                                    session_of_leaf(desktop, &tile.pane)
+                                                })
+                                        });
                                     let host = session
                                         .as_ref()
                                         .and_then(|id| {
                                             state.facts.sessions.iter().find(|s| &s.id == id)
                                         })
-                                        .and_then(|s| s.host.clone());
+                                        .and_then(|s| s.host.clone())
+                                        .filter(|h| !h.is_empty());
                                     crate::opener::open_markdown(
                                         state, markdown, host, session, tx,
                                     );

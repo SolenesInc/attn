@@ -76,6 +76,10 @@ fn shown(state: &State) -> Option<Anchor> {
     hover.at.filter(|_| open)
 }
 
+pub(crate) fn is_open(state: &State) -> bool {
+    shown(state).is_some()
+}
+
 pub(crate) fn view(state: &State, t: &Tokens) -> Option<El> {
     let anchor = shown(state)?;
     let (rows, foot) = match anchor {

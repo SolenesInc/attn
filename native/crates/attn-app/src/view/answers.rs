@@ -30,10 +30,24 @@ pub(crate) struct Writing {
 /// text last given to the home, and the text waiting for writing to pause before it is given.
 struct Written {
     place: TileKey,
+    field: String,
     edit: TextEdit,
     value: Option<String>,
-    given: String,
+    given: Option<String>,
     pending: Option<(String, f64)>,
+    saving: u64,
+    saved_at: u64,
+}
+
+impl Written {
+    fn answer_text(&self) -> Option<String> {
+        let text = &self.edit.text;
+        let unchanged = match &self.value {
+            Some(value) => value == text,
+            None => text.trim().is_empty(),
+        };
+        (!unchanged).then(|| text.clone())
+    }
 }
 
 impl Writing {
@@ -49,6 +63,7 @@ impl Writing {
         &mut self,
         place: &TileKey,
         (row, part): (&str, &str),
+        field: &str,
         starting: &str,
         value: Option<String>,
     ) -> &mut TextEdit {
@@ -56,20 +71,22 @@ impl Writing {
             .entry((row.to_owned(), part.to_owned()))
             .or_insert_with(|| Written {
                 place: place.clone(),
+                field: field.to_owned(),
                 edit: TextEdit::new(starting),
                 value,
-                given: starting.to_owned(),
+                given: Some(starting.to_owned()),
                 pending: None,
+                saving: 0,
+                saved_at: 0,
             });
+        written.field = field.to_owned();
         &mut written.edit
     }
 
-    fn given(&mut self, tile: &str, row: &str, part: &str) {
-        let at = (row.to_owned(), part.to_owned());
-        if let Some(written) = self.edits.get_mut(tile).and_then(|e| e.get_mut(&at)) {
-            written.given = written.edit.text.clone();
-            written.pending = None;
-        }
+    fn of_mut(&mut self, tile: &str, row: &str, part: &str) -> Option<&mut Written> {
+        self.edits
+            .get_mut(tile)?
+            .get_mut(&(row.to_owned(), part.to_owned()))
     }
 
     /// The answer the text written into `part` of `row` gives: the text, or none when it reads
@@ -79,15 +96,10 @@ impl Writing {
             .edits
             .get(tile)?
             .get(&(row.to_owned(), part.to_owned()))?;
-        let text = &written.edit.text;
-        let unchanged = match &written.value {
-            Some(value) => value == text,
-            None => text.trim().is_empty(),
-        };
         Some(ViewAnswer {
             part: Some(part.to_owned()),
             row: (!row.is_empty()).then(|| row.to_owned()),
-            text: (!unchanged).then(|| text.clone()),
+            text: written.answer_text(),
             ..Default::default()
         })
     }
@@ -280,13 +292,15 @@ impl<'a> Answers<'a> {
     pub(crate) fn writes(
         &self,
         part: &str,
+        field: &str,
         starting: &str,
         value: Option<String>,
     ) -> impl for<'s> Fn(&'s mut State) -> &'s mut TextEdit + 'static {
-        let (place, row, part, starting) = (
+        let (place, row, part, field, starting) = (
             self.place.clone(),
             self.row().to_owned(),
             part.to_owned(),
+            field.to_owned(),
             starting.to_owned(),
         );
         move |state: &mut State| {
@@ -294,7 +308,7 @@ impl<'a> Answers<'a> {
             state
                 .views
                 .writing
-                .edit(&place, (&row, &part), &starting, value.clone())
+                .edit(&place, (&row, &part), &field, &starting, value.clone())
         }
     }
 
@@ -318,24 +332,109 @@ fn keep_written(state: &mut State, place: &TileKey, (row, part): (&str, &str), t
     let Some(answer) = state.views.writing.answer(&place.tile, row, part) else {
         return;
     };
-    state.views.writing.given(&place.tile, row, part);
-    let kept = (content_of(state, place).and_then(|c| c.message.answers.as_ref()))
-        .and_then(|a| {
-            a.drafts.iter().find(|d| {
-                d.row.as_deref().unwrap_or_default() == row && d.part.as_deref() == Some(part)
-            })
-        })
-        .and_then(|d| d.text.clone());
-    if answer.text != kept {
-        give(state, place, answer, tx);
+    let (content_rev, kept) = match content_of(state, place) {
+        Some(c) => (
+            c.revision,
+            c.message
+                .answers
+                .as_ref()
+                .and_then(|a| {
+                    a.drafts.iter().find(|d| {
+                        d.row.as_deref().unwrap_or_default() == row
+                            && d.part.as_deref() == Some(part)
+                    })
+                })
+                .and_then(|d| d.text.clone()),
+        ),
+        None => (0, None),
+    };
+    let Some(written) = state.views.writing.of_mut(&place.tile, row, part) else {
+        return;
+    };
+    let sent_text = written.edit.text.clone();
+    written.given = Some(sent_text.clone());
+    written.pending = None;
+    written.saved_at = content_rev;
+    if written.saving == 0 && answer.text == kept {
+        return;
     }
+    written.saving += 1;
+    let place = place.clone();
+    let (desktop_id, tile_id) = (place.desktop.clone(), place.tile.clone());
+    let (row_key, part_key) = (row.to_owned(), part.to_owned());
+    state.ask(
+        move |request_id| ViewAnswerMessage {
+            request_id,
+            desktop_id,
+            tile_id,
+            answer,
+            ..ViewAnswerMessage::new()
+        },
+        move |state, answer, _| {
+            let parsed = answer.parse::<ViewAnswerResultMessage>();
+            if let Some(written) = state.views.writing.of_mut(&place.tile, &row_key, &part_key) {
+                written.saving = written.saving.saturating_sub(1);
+                if parsed.is_none() && written.given.as_deref() == Some(sent_text.as_str()) {
+                    written.given = None;
+                }
+            }
+            let refused = match parsed {
+                Some(r) if r.success => None,
+                Some(r) => Some(
+                    r.error
+                        .unwrap_or_else(|| "the daemon refused the answer".into()),
+                ),
+                None => Some("the daemon did not answer, so the answer may not be kept".into()),
+            };
+            state.views.refused(&place.tile, refused);
+        },
+        tx,
+    );
 }
 
 /// Gives the home the text written into each question once writing has paused for `PAUSE`, so
 /// an app that ends while a field still holds the keyboard keeps what was written, and wakes the
-/// window when the next is due. While the daemon is away nothing is due: the connection coming
-/// back runs the poll again.
+/// window when the next is due. Also reconciles unfocused saved entries against daemon drafts.
+/// While the daemon is away nothing is due: the connection coming back runs the poll again.
 pub(crate) fn keep_paused(state: &mut State, now: f64, tx: &mut Tx) {
+    let focused = tx.focused().map(str::to_owned);
+    let mut reconciled_changed = false;
+    for edits in state.views.writing.edits.values_mut() {
+        edits.retain(|(row, part), written| {
+            if focused.as_deref() == Some(written.field.as_str())
+                || written.saving > 0
+                || written.given.as_deref() != Some(written.edit.text.as_str())
+            {
+                return true;
+            }
+            let Some(content) = state.facts.tile_contents.get(&written.place) else {
+                return true;
+            };
+            let kept = content
+                .message
+                .answers
+                .as_ref()
+                .and_then(|a| {
+                    a.drafts.iter().find(|d| {
+                        d.row.as_deref().unwrap_or_default() == row
+                            && d.part.as_deref() == Some(part.as_str())
+                    })
+                })
+                .and_then(|d| d.text.as_deref());
+            let mine = written.answer_text();
+            if kept == mine.as_deref() {
+                return false;
+            }
+            if content.revision != written.saved_at {
+                reconciled_changed = true;
+                return false;
+            }
+            true
+        });
+    }
+    if reconciled_changed {
+        state.views.revision += 1;
+    }
     if state.facts.connection != Connection::Connected {
         return;
     }
@@ -343,7 +442,7 @@ pub(crate) fn keep_paused(state: &mut State, now: f64, tx: &mut Tx) {
     let mut wake = f64::INFINITY;
     for ((row, part), written) in state.views.writing.edits.values_mut().flatten() {
         let text = &written.edit.text;
-        if *text == written.given {
+        if written.given.as_deref() == Some(text.as_str()) {
             written.pending = None;
             continue;
         }

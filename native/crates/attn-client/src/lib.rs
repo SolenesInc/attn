@@ -27,7 +27,7 @@ pub use store::{
     AppMachine, CLOSES_KEPT, Closes, Connection, Desktop, Facts, Garden, GitHub, HomeUnreachable,
     MigrationMarker, Notifications, Pane, Plugins, Profiles, PullRequests, Refusal, SWEEPS_KEPT,
     SharedCodex, Shows, Slices, Store, Subscription, TileContent, TileContents, TileKey,
-    WorktreePush, WorktreePushes,
+    WorktreePush, WorktreePushes, view_has_ages,
 };
 pub use wall::WallClock;
 

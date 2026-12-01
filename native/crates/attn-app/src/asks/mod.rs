@@ -1058,6 +1058,7 @@ pub(crate) fn show(state: &mut State, ask: Option<&str>, tx: &mut Tx) {
 
 /// Closes the sheet, keeping the ask it shows for when it opens again.
 pub(crate) fn close(state: &mut State, tx: &mut Tx) {
+    panel::let_keys_go(state);
     if is_open(state) {
         state.window.layer = None;
     }
@@ -1085,7 +1086,23 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
         .follow_ups
         .retain(|id, _| listed.contains(id));
     let held = state.facts.held_terminals.clone();
-    state.window.asks.panels.keep(&listed, &held);
+    let shown_before = is_open(state)
+        .then(|| state.shown_ask().map(|(id, _)| id))
+        .flatten();
+    let kept = state
+        .window
+        .asks
+        .panels
+        .keep(&listed, &held, shown_before.as_deref());
+    for session in kept.unregister {
+        let _ = state.daemon.send(&attn_protocol::UnregisterMessage {
+            id: session,
+            ..attn_protocol::UnregisterMessage::new()
+        });
+    }
+    if kept.left_terminal {
+        state.window.asks.take_keyboard = true;
+    }
     saving::restore(state);
     motion::sync(state, tx);
     panel::follow_drawn(state, tx);
@@ -1107,6 +1124,9 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     }
     state.window.asks.focused_on = shown.clone();
     state.window.asks.quotable = None;
+    if panel::let_keys_go(state) {
+        crate::follow_terminals(state, tx);
+    }
     let ring = tx.by_keys() || tx.focus_visible();
     match shown_open(state) {
         Some(ask) => {

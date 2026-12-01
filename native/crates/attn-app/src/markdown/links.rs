@@ -123,7 +123,7 @@ pub(crate) struct Document {
 
 /// A link whose file the daemon placed: the link as written, its absolute path, the `host` the
 /// wire names its machine by, and that machine when it is not this app's.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Placed {
     pub(crate) href: String,
     pub(crate) path: String,

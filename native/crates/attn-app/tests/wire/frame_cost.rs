@@ -104,3 +104,56 @@ fn a_streaming_terminal_frame_does_no_work_for_the_desktops_off_screen() {
         beside_others.paints,
     );
 }
+
+#[test]
+fn typing_in_an_ask_does_not_reparse_its_markdown_prose_on_each_keystroke() {
+    let measure = |paragraphs: usize| -> u64 {
+        let mut body = String::from("# Details\n\n");
+        for i in 0..paragraphs {
+            body.push_str(&format!(
+                "Paragraph {i} with **bold**, `code`, and [a link](https://example.test/{i}).\n\n"
+            ));
+        }
+        let ask = super::asks::ask(
+            "a-prose",
+            "api",
+            "Review",
+            5,
+            vec![
+                super::asks::prose(&body),
+                super::asks::question("q1", "text", "Your thoughts?", &[]),
+            ],
+        );
+        let mut world = super::asks::start(vec![ask], vec![super::asks::api_working()]);
+        super::asks::open_sheet(&mut world);
+        world.gesture(|app| app.click(attn_testkit::Target::key("asks.q.q1.text.field")));
+        world.settle();
+        world.gesture(|app| app.type_text("a"));
+        world.settle();
+
+        let before = made_here();
+        for ch in ["b", "c", "d", "e", "f", "g", "h", "i", "j", "k"] {
+            world.gesture(|app| app.type_text(ch));
+            world.settle();
+        }
+        let after = made_here();
+        world.advance(std::time::Duration::from_secs(2));
+        let wake = world
+            .runtime()
+            .wake_deadline()
+            .map(|at| at - world.now().as_secs_f64());
+        assert!(
+            !world.runtime().animating && wake.is_none_or(|s| s > 25.0),
+            "Asks repaints while idle: animating={} wake={wake:?}",
+            world.runtime().animating
+        );
+        (after - before) / 10
+    };
+
+    let small = measure(2);
+    let large = measure(60);
+    assert!(
+        large <= small + 500,
+        "typing in an ask scaled with markdown size: {small} allocs/key (2 paragraphs) vs {large} allocs/key (60 paragraphs)"
+    );
+}

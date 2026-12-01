@@ -166,6 +166,15 @@ fn is_open(state: &State, field: &Field) -> bool {
         .is_some_and(|(open, layer)| open.key == field.key && *layer == state.window.layer)
 }
 
+pub(crate) fn has_overlay(state: &State) -> bool {
+    let picker = &state.window.launch_desktop;
+    picker.naming.is_some()
+        || picker
+            .open
+            .as_ref()
+            .is_some_and(|(_, layer)| *layer == state.window.layer)
+}
+
 fn select(state: &State, field: &Field) -> Select {
     let options = options(state, field);
     let labels: Vec<String> = options.iter().map(|(l, _)| l.clone()).collect();

@@ -863,6 +863,12 @@ fn open_url(state: &mut State, url: &str, tx: &mut Tx) {
 }
 
 /// The yes the user gives before a merge, over the window.
+impl PullRequests {
+    pub(crate) fn is_merging(&self) -> bool {
+        self.merging.is_some()
+    }
+}
+
 pub(crate) fn merge_confirmation(state: &State, t: &Tokens) -> Vec<El> {
     let Some(Merging { number, .. }) = &state.window.pull_requests.merging else {
         return Vec::new();

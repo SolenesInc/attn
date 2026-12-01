@@ -61,7 +61,9 @@ fn held(state: &State) -> Option<Doc> {
 /// Forgets the find bars of document tiles that closed, and what the views they showed
 /// remembered.
 pub(crate) fn follow(state: &mut State) {
+    let selected = &state.facts.profiles.selected;
     let markdown: std::collections::HashSet<String> = (state.facts.desktops.iter())
+        .filter(|d| selected.is_empty() || d.profile_id.is_empty() || &d.profile_id == selected)
         .flat_map(|d| d.leaves())
         .filter(|leaf| leaf.tile().is_some_and(|(kind, _)| kind == "markdown"))
         .map(|leaf| leaf.id.clone())

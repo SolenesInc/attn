@@ -160,10 +160,23 @@ pub(crate) fn seek(state: &mut State, clip: &Clip, by: f64) {
 /// view draws any more. While a clip plays, wakes the window when it plays into its next second.
 /// Returns whether a clip changed how it draws.
 pub(crate) fn follow(state: &mut State, tx: &mut Tx) -> bool {
+    let drawn_desktop = crate::desktop::drawn_desktop(state);
+    let row_state = drawn_desktop
+        .filter(|_| state.window.tile.is_none())
+        .and_then(|d| state.window.desk.row_ref(&d.id));
     let followed = hashed(&(
         state.facts.tile_contents.revision,
-        state.views.revision,
-        state.facts.current_desktop().map(|d| &d.id),
+        state.views.steps_revision,
+        std::sync::Arc::as_ptr(&state.facts.desktops) as usize,
+        drawn_desktop.map(|d| d.id.as_str()),
+        state.window.view == crate::shell::View::Home,
+        state.window.tile.as_ref().map(|t| (&t.desktop, &t.leaf)),
+        row_state.map(|r| (&r.first_column, &r.view, &r.held)),
+        state
+            .window
+            .desk
+            .area()
+            .map(|a| (a.w.to_bits(), a.px_per_col.to_bits())),
     ));
     if NO_PLAYER.is_none() && state.views.sounds.followed != Some(followed) {
         state.views.sounds.followed = Some(followed);

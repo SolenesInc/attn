@@ -442,7 +442,8 @@ impl Links {
 fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let typing = keys::keyboard_terminal(state, tx);
     let recounted = state.terminals.drain(typing.as_deref(), tx);
-    let recounted = held_shell::follow(state, tx) | recounted;
+    let recounted =
+        held_shell::follow(state, tx) | asks::panel::follow_drawn(state, tx) | recounted;
     let said = state.terminals.take_said();
     let told = said.is_some();
     if let Some(said) = said {

@@ -134,7 +134,7 @@ pub(crate) struct LeafDrag {
     pub source: Source,
     start: [f32; 2],
     at: [f32; 2],
-    active: bool,
+    pub(crate) active: bool,
     target: Option<Target>,
     /// The sidebar desktop the drag rests on, and when the window switches to it.
     entering: Option<(String, f64)>,

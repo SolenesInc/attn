@@ -322,7 +322,66 @@ pub struct TileContents {
 pub struct TileContent {
     /// The contents' revision when this arrived.
     pub revision: u64,
+    /// Whether this tile's view draws any instant as an age (`ago`).
+    pub has_ages: bool,
     pub message: Arc<DesktopTileContentMessage>,
+}
+
+fn template_has_ages(pieces: &[attn_protocol::ViewTemplatePiece]) -> bool {
+    pieces.iter().any(|p| p.format.as_deref() == Some("ago"))
+}
+
+/// Whether any of `parts` draws an instant as an age (`ago`).
+pub fn view_has_ages(parts: &[attn_protocol::ViewPart]) -> bool {
+    parts.iter().any(|part| {
+        part.markdown
+            .as_ref()
+            .is_some_and(|m| template_has_ages(&m.text))
+            || part
+                .media
+                .as_ref()
+                .is_some_and(|m| template_has_ages(&m.file) || template_has_ages(&m.label))
+            || part.compare.as_ref().is_some_and(|c| {
+                c.media
+                    .iter()
+                    .any(|m| template_has_ages(&m.file) || template_has_ages(&m.label))
+            })
+            || part
+                .tasks
+                .as_ref()
+                .is_some_and(|t| t.tasks.iter().any(|task| template_has_ages(&task.text)))
+            || part
+                .question_text
+                .as_ref()
+                .and_then(|q| q.value.as_deref())
+                .is_some_and(template_has_ages)
+            || part
+                .facts
+                .as_ref()
+                .is_some_and(|f| f.facts.iter().any(|fact| template_has_ages(&fact.value)))
+            || part.list.as_ref().is_some_and(|l| {
+                let s = &l.slots;
+                [&s.aside, &s.group_aside, &s.lead, &s.sub, &s.title]
+                    .into_iter()
+                    .flatten()
+                    .any(|pieces| template_has_ages(pieces))
+            })
+            || part
+                .table
+                .as_ref()
+                .is_some_and(|t| t.columns.iter().any(|col| template_has_ages(&col.cell)))
+            || part.commands.as_ref().is_some_and(|c| {
+                c.commands.iter().any(|cmd| {
+                    cmd.args.iter().any(|a| template_has_ages(a))
+                        || cmd.confirm.as_deref().is_some_and(template_has_ages)
+                })
+            })
+            || part.each.as_ref().is_some_and(|e| view_has_ages(&e.blocks))
+            || part
+                .one_by_one
+                .as_ref()
+                .is_some_and(|s| view_has_ages(&s.blocks))
+    })
 }
 
 impl TileContents {
@@ -1268,10 +1327,15 @@ impl Store {
             let mut contents = (*facts.tile_contents).clone();
             contents.revision += 1;
             let revision = contents.revision;
+            let has_ages = content
+                .view
+                .as_ref()
+                .is_some_and(|v| view_has_ages(&v.parts));
             contents.tiles.insert(
                 key,
                 TileContent {
                     revision,
+                    has_ages,
                     message: Arc::new(content),
                 },
             );

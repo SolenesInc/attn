@@ -69,9 +69,17 @@ pub(crate) struct Panels {
     spawns: HashMap<String, Spawn>,
     /// The shells closed or moved out of their ask's panel, until no ask holds them.
     let_go: HashSet<String>,
+    /// Shells whose tab closed while still starting, to unregister once their binding arrives.
+    closing: HashSet<String>,
     drawing: Option<String>,
     /// How wide the tab strip stands, which its tabs fit.
     strip_px: Option<f32>,
+}
+
+/// What `Panels::keep` asks the caller to follow up on.
+pub(super) struct Keep {
+    pub(super) left_terminal: bool,
+    pub(super) unregister: Vec<String>,
 }
 
 impl Panels {
@@ -81,21 +89,40 @@ impl Panels {
 
     /// Forgets the panels of asks no longer listed, and what no tab reads any more, and keeps a
     /// tab for each shell a listed ask holds, so a restarted app shows them again.
-    pub(crate) fn keep(&mut self, listed: &[String], held: &[TerminalBinding]) {
+    pub(super) fn keep(
+        &mut self,
+        listed: &[String],
+        held: &[TerminalBinding],
+        shown_ask: Option<&str>,
+    ) -> Keep {
         self.by_ask.retain(|ask, _| listed.contains(ask));
-        self.follow_terminals(listed, held);
+        let kept = self.follow_terminals(listed, held, shown_ask);
         self.forget_unread();
+        kept
     }
 
-    fn follow_terminals(&mut self, listed: &[String], held: &[TerminalBinding]) {
+    fn follow_terminals(
+        &mut self,
+        listed: &[String],
+        held: &[TerminalBinding],
+        shown_ask: Option<&str>,
+    ) -> Keep {
         let Panels {
             by_ask,
             spawns,
             let_go,
+            closing,
             ..
         } = self;
         let_go.retain(|session| held.iter().any(|b| b.session_id == *session));
+        let mut unregister = Vec::new();
         for binding in held {
+            if closing.remove(&binding.session_id) {
+                spawns.remove(&binding.session_id);
+                let_go.insert(binding.session_id.clone());
+                unregister.push(binding.session_id.clone());
+                continue;
+            }
             let Some(ask) = binding.ask_id.as_ref().filter(|ask| listed.contains(ask)) else {
                 continue;
             };
@@ -109,6 +136,7 @@ impl Panels {
                 panel.tabs.push(tab);
             }
         }
+        let mut left_terminal = false;
         for (ask, panel) in by_ask.iter_mut() {
             let holds = |session: &String| {
                 held.iter()
@@ -124,9 +152,27 @@ impl Panels {
             panel.shown = shown
                 .and_then(|shown| panel.tabs.iter().position(|tab| *tab == shown))
                 .unwrap_or_else(|| panel.shown.min(panel.tabs.len().saturating_sub(1)));
+            if panel.keys && !matches!(panel.shown(), Some(Reference::Terminal(_))) {
+                panel.keys = false;
+                if shown_ask == Some(ask.as_str()) {
+                    left_terminal = true;
+                }
+            }
             let tabs = &panel.tabs;
             (panel.commands)
                 .retain(|_, session| tabs.contains(&Reference::Terminal(session.clone())));
+        }
+        spawns.retain(|session, _| {
+            by_ask.values().any(|panel| {
+                panel
+                    .tabs
+                    .iter()
+                    .any(|tab| matches!(tab, Reference::Terminal(s) if s == session))
+            })
+        });
+        Keep {
+            left_terminal,
+            unregister,
         }
     }
 
@@ -209,6 +255,8 @@ pub(crate) fn open(state: &mut State, reference: Reference, tx: &mut Tx) {
         return;
     };
     let panel = state.window.asks.panels.by_ask.entry(ask).or_default();
+    let was_keys = panel.keys;
+    let was_shown = panel.shown().cloned();
     panel.shown = match panel.tabs.iter().position(|tab| *tab == reference) {
         Some(at) => at,
         None => {
@@ -216,10 +264,25 @@ pub(crate) fn open(state: &mut State, reference: Reference, tx: &mut Tx) {
             panel.tabs.len() - 1
         }
     };
+    let is_terminal = matches!(panel.shown(), Some(Reference::Terminal(_)));
+    let left_terminal = was_keys && !is_terminal;
+    if left_terminal {
+        panel.keys = false;
+        state.window.asks.take_keyboard = true;
+    }
     match reference {
         Reference::Markdown { host, path } => read(state, host, path, tx),
         Reference::Seed(_) => crate::garden::follow(state, tx),
-        Reference::Web(_) | Reference::Terminal(_) => {}
+        Reference::Web(_) => {}
+        Reference::Terminal(_) => {
+            if was_shown != Some(reference) {
+                crate::follow_terminals(state, tx);
+            }
+        }
+    }
+    if left_terminal {
+        super::follow(state, tx);
+        crate::follow_terminals(state, tx);
     }
 }
 
@@ -255,6 +318,7 @@ pub(crate) fn open_command(state: &mut State, ask_id: &str, n: usize, tx: &mut T
     match opened {
         Some(at) if !refused => {
             panel.shown = at;
+            crate::follow_terminals(state, tx);
             return;
         }
         Some(at) => {
@@ -288,7 +352,11 @@ pub(crate) fn open_command(state: &mut State, ask_id: &str, n: usize, tx: &mut T
         &spawn,
         move |state: &mut State, answer, _: &mut Tx| {
             if let Err(why) = answer.outcome() {
-                (state.window.asks.panels.spawns).insert(session, Spawn::Refused(why));
+                let panels = &mut state.window.asks.panels;
+                panels.closing.remove(&session);
+                if let Some(entry) = panels.spawns.get_mut(&session) {
+                    *entry = Spawn::Refused(why);
+                }
             }
         },
         tx,
@@ -297,6 +365,9 @@ pub(crate) fn open_command(state: &mut State, ask_id: &str, n: usize, tx: &mut T
 
 /// The terminal the panel of the ask on screen shows while it holds the keyboard.
 pub(crate) fn keys_terminal(state: &State) -> Option<String> {
+    if crate::shell::covered(state).asks {
+        return None;
+    }
     let panel = state.window.asks.panels.of(&shown_ask(state)?)?;
     let Reference::Terminal(session) = panel.shown().filter(|_| panel.keys)? else {
         return None;
@@ -312,17 +383,19 @@ fn take_keys(state: &mut State, tx: &mut Tx) {
     if let Some(panel) = state.window.asks.panels.by_ask.get_mut(&ask) {
         panel.keys = true;
         tx.focus(TERMINAL, false);
+        crate::follow_terminals(state, tx);
     }
 }
 
 /// The person moved the keyboard into the question, so the panel's terminal no longer holds it.
-pub(crate) fn let_keys_go(state: &mut State) {
+pub(crate) fn let_keys_go(state: &mut State) -> bool {
     let Some(ask) = shown_ask(state) else {
-        return;
+        return false;
     };
     if let Some(panel) = state.window.asks.panels.by_ask.get_mut(&ask) {
-        panel.keys = false;
+        return std::mem::take(&mut panel.keys);
     }
+    false
 }
 
 /// The panel's terminal gives the keyboard back to the question; false when it did not hold it.
@@ -338,17 +411,20 @@ pub(crate) fn hand_back(state: &mut State, tx: &mut Tx) -> bool {
     }
     state.window.asks.take_keyboard = true;
     super::follow(state, tx);
+    crate::follow_terminals(state, tx);
     true
 }
 
 /// Attaches the shells of the ask Asks now shows and lets go of the ones it showed before,
 /// once the shown ask changes or Asks opens or closes.
-pub(crate) fn follow_drawn(state: &mut State, tx: &mut Tx) {
+pub(crate) fn follow_drawn(state: &mut State, tx: &mut Tx) -> bool {
     let shown = shown_ask(state);
     if state.window.asks.panels.drawing != shown {
         state.window.asks.panels.drawing = shown;
         crate::follow_terminals(state, tx);
+        return true;
     }
+    false
 }
 
 /// The terminals the ask on screen holds, which the window keeps attached while Asks shows it.
@@ -378,7 +454,7 @@ pub(crate) fn runs_command(state: &State, ask: &str) -> bool {
 
 /// Lets go of the shell the panel of the ask on screen shows, so its tab goes at once: the
 /// ask's binding to it ends once the daemon closes it or a tile takes it.
-fn let_go_shown(state: &mut State) -> Option<String> {
+fn let_go_shown(state: &mut State) -> Option<(String, Option<Spawn>)> {
     let ask = shown_ask(state)?;
     let panels = &mut state.window.asks.panels;
     let panel = panels.by_ask.get_mut(&ask)?;
@@ -388,16 +464,18 @@ fn let_go_shown(state: &mut State) -> Option<String> {
     panel.tabs.remove(panel.shown);
     panel.shown = panel.shown.min(panel.tabs.len().saturating_sub(1));
     panel.keys = false;
-    panels.spawns.remove(&session);
-    panels.let_go.insert(session.clone());
+    let spawn = panels.spawns.remove(&session);
+    if !matches!(spawn, Some(Spawn::Refused(_))) {
+        panels.let_go.insert(session.clone());
+    }
     state.window.asks.take_keyboard = true;
-    Some(session)
+    Some((session, spawn))
 }
 
 /// Moves the shell the panel shows to a tile beside the asking agent's, or on the current
 /// desktop, where it outlives the ask.
 pub(crate) fn move_to_desktop(state: &mut State, tx: &mut Tx) {
-    let Some(session) = let_go_shown(state) else {
+    let Some((session, _)) = let_go_shown(state) else {
         return;
     };
     super::follow(state, tx);
@@ -478,11 +556,28 @@ pub(crate) fn step(state: &mut State, by: isize, tx: &mut Tx) -> bool {
     if count == 0 {
         return false;
     }
+    let was_keys = panel.keys;
+    let before = panel.shown;
     panel.shown = (panel.shown as isize + by).rem_euclid(count) as usize;
-    match panel.shown().cloned() {
+    let after = panel.shown;
+    let shown = panel.shown().cloned();
+    let left_terminal = was_keys && !matches!(shown, Some(Reference::Terminal(_)));
+    if left_terminal {
+        panel.keys = false;
+        state.window.asks.take_keyboard = true;
+    }
+    match shown {
         Some(Reference::Markdown { host, path }) => read(state, host, path, tx),
-        Some(Reference::Terminal(_)) => {}
+        Some(Reference::Terminal(_)) => {
+            if after != before {
+                crate::follow_terminals(state, tx);
+            }
+        }
         _ => crate::garden::follow(state, tx),
+    }
+    if left_terminal {
+        super::follow(state, tx);
+        crate::follow_terminals(state, tx);
     }
     true
 }
@@ -490,15 +585,22 @@ pub(crate) fn step(state: &mut State, by: isize, tx: &mut Tx) -> bool {
 /// Closes the tab the panel of the ask on screen shows, showing the one after it, and ends the
 /// shell a terminal tab shows; false when it has none.
 pub(crate) fn close_tab(state: &mut State, tx: &mut Tx) -> bool {
-    if let Some(session) = let_go_shown(state) {
+    if let Some((session, spawn)) = let_go_shown(state) {
+        let starting = matches!(spawn, Some(Spawn::Starting));
+        let refused = matches!(spawn, Some(Spawn::Refused(_)));
+        if starting {
+            state.window.asks.panels.closing.insert(session.clone());
+        }
         super::follow(state, tx);
-        if state
-            .daemon
-            .send(&UnregisterMessage {
-                id: session,
-                ..UnregisterMessage::new()
-            })
-            .is_err()
+        crate::follow_terminals(state, tx);
+        if !refused
+            && state
+                .daemon
+                .send(&UnregisterMessage {
+                    id: session,
+                    ..UnregisterMessage::new()
+                })
+                .is_err()
         {
             state.window.notify(
                 "Could not end that terminal: not connected to the daemon".into(),

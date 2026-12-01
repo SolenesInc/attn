@@ -75,6 +75,10 @@ fn current(state: &State) -> Option<&SharedCodexState> {
         .flatten()
 }
 
+pub(crate) fn is_confirming(state: &State) -> bool {
+    state.window.shared_codex.confirm.is_some() && current(state).is_some()
+}
+
 fn semver(version: &str) -> Option<(u64, u64, u64)> {
     let version = version.trim();
     let version = version.strip_prefix('v').unwrap_or(version);

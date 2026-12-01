@@ -74,6 +74,7 @@ pub(crate) fn body(
     let Some(attn_client::TileContent {
         revision,
         message: content,
+        ..
     }) = content
     else {
         return message(t, "Loading…", false);
@@ -224,7 +225,9 @@ pub(crate) fn still(
     (pictures, ids): (&Pictures, &crate::terminal::Known),
     t: &Tokens,
 ) -> Option<El> {
-    let attn_client::TileContent { revision, message } = content;
+    let attn_client::TileContent {
+        revision, message, ..
+    } = content;
     let failed = message.error.as_deref().is_some_and(|e| !e.is_empty());
     if failed || message.content.trim().is_empty() || message.view.is_some() {
         return None;

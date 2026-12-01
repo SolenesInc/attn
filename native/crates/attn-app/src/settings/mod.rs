@@ -146,7 +146,7 @@ pub(crate) struct Dialog {
     phones: phones::Phones,
     senders: senders::Senders,
     costs: costs::Costs,
-    route_picker: Option<route::Picker>,
+    pub(crate) route_picker: Option<route::Picker>,
     /// Whether what the page lists changed since it was last brought up to date: the
     /// settings, plugins, harnesses or connection, or the page itself.
     stale: bool,

@@ -74,13 +74,17 @@ fn heard_key(state: &mut State, ev: &KeyEvent, trace: &TraceId, tx: &mut Tx) -> 
     if crate::held_shell::focused(tx.focused()) && crate::held_shell::holds(state) {
         return held_shell_key(state, ev, trace, tx);
     }
-    let terminal = crate::asks::panel::keys_terminal(state);
-    match (tx.focused(), &terminal) {
-        (Some(crate::asks::panel::TERMINAL), _) | (None, Some(_)) => {
-            return ask_terminal_key(state, terminal, ev, trace, tx);
+    if !crate::shell::covered(state).asks {
+        let terminal = crate::asks::panel::keys_terminal(state);
+        match (tx.focused(), &terminal) {
+            (Some(crate::asks::panel::TERMINAL), _) | (None, Some(_)) => {
+                return ask_terminal_key(state, terminal, ev, trace, tx);
+            }
+            (Some(_), Some(_)) if crate::asks::panel::let_keys_go(state) => {
+                crate::follow_terminals(state, tx);
+            }
+            _ => {}
         }
-        (Some(_), Some(_)) => crate::asks::panel::let_keys_go(state),
-        _ => {}
     }
     let escape = ev.key == Key::Escape;
     let disarmed = escape && crate::sidebar::crew::disarm(state);
@@ -567,6 +571,9 @@ pub(crate) fn on_field_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> boo
     }
     if modal(state) {
         return false;
+    }
+    if crate::asks::is_open(state) && crate::asks::panel_key(state, ev, tx) {
+        return true;
     }
     let focus = Focus {
         field: true,

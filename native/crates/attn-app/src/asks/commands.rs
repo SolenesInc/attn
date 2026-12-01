@@ -25,6 +25,9 @@ pub(crate) struct Command {
 /// names an address runs where the ask's reference to that address resolved; any other runs at
 /// the ask's default place.
 pub(crate) fn of_part(ask: &Ask, source: &str) -> Vec<Command> {
+    if !source.contains("```") && !source.contains("~~~") {
+        return Vec::new();
+    }
     let options = Options::ENABLE_STRIKETHROUGH
         | Options::ENABLE_TABLES
         | Options::ENABLE_TASKLISTS

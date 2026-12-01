@@ -600,8 +600,8 @@ fn count(count: &ShelfCount, drop: Option<Edge>, t: &Tokens) -> El {
 /// control.
 #[derive(Default)]
 pub(crate) struct WidthControlHover {
-    frame: bool,
-    control: bool,
+    pub(crate) frame: bool,
+    pub(crate) control: bool,
 }
 
 /// The width control: under the shelf's frame while the pointer is over the frame or over it,

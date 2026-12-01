@@ -1709,3 +1709,39 @@ fn a_shifted_link_click_where_no_engine_runs_pages_opens_the_default_browser() {
     assert!(world.daemon.sent_of("desktop_dock_tile").is_empty());
     rest(&mut world);
 }
+
+#[test]
+fn an_overlay_over_asks_hides_the_panels_web_page_and_shows_it_again_after() {
+    let (mut world, engine) = start_on_an_ask_with_a_web_link();
+    world.gesture(|app| app.click(Target::key(NOTES)));
+    world.settle();
+    assert!(
+        engine.shown_of(&PageId::Asks).is_some(),
+        "the panel's web page shows while Asks is uncovered"
+    );
+
+    world.gesture(|app| app.click(Target::key("asks.snooze")));
+    world.settle();
+    assert_eq!(
+        engine.shown_of(&PageId::Asks),
+        None,
+        "opening Snooze over Asks hides the panel's web page"
+    );
+
+    world.gesture(|app| app.press("Escape"));
+    world.settle();
+    assert!(
+        engine.shown_of(&PageId::Asks).is_some(),
+        "closing Snooze shows the panel's web page again"
+    );
+    world.advance(Duration::from_secs(2));
+    let wake = world
+        .runtime()
+        .wake_deadline()
+        .map(|at| at - world.now().as_secs_f64());
+    assert!(
+        !world.runtime().animating && wake.is_none_or(|s| s > 25.0),
+        "Asks panel repaints while idle: animating={} wake={wake:?}",
+        world.runtime().animating
+    );
+}

@@ -418,6 +418,11 @@ pub(crate) fn poll(state: &mut State, tx: &mut Tx) -> bool {
     true
 }
 
+/// Whether a callout card is drawn over the window right now.
+pub(crate) fn is_shown(state: &State) -> bool {
+    state.window.callout.as_ref().is_some_and(|c| !c.hidden)
+}
+
 /// The ring around the step's target and the card beside it, over everything else.
 pub(crate) fn layers(state: &State, cx: &Cx<State>, t: &Tokens) -> Vec<El> {
     let Some(callout) = state.window.callout.as_ref().filter(|c| !c.hidden) else {

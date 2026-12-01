@@ -49,6 +49,10 @@ impl Rows {
     pub(crate) fn armed(&self) -> Option<(String, Phase)> {
         self.arm.as_ref().map(|arm| (arm.member.clone(), arm.phase))
     }
+
+    pub(crate) fn has_menu(&self) -> bool {
+        self.menu.is_some()
+    }
 }
 
 /// A member between sessions, as its row shows it.

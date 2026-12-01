@@ -409,6 +409,15 @@ pub(crate) fn form(state: &State) -> Option<&Form> {
     state.window.automations.form.as_ref()
 }
 
+pub(crate) fn has_overlay(state: &State) -> bool {
+    let Some(f) = form(state) else { return false };
+    (state.window.layer.is_none()
+        && (state.window.settings.route_picker.is_some()
+            || crate::launch_desktop::has_overlay(state)))
+        || matches!(f.zone_suggestions, ZoneSuggestions::Shown { .. })
+        || f.open_select.is_some()
+}
+
 pub(crate) fn form_mut(state: &mut State) -> Option<&mut Form> {
     state.window.automations.form.as_mut()
 }

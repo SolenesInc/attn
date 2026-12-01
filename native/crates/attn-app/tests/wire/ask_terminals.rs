@@ -600,3 +600,434 @@ fn t_opens_a_command_in_a_quote_when_it_is_the_ask_s_first() {
     assert_eq!(sent[0]["typed"], "git status");
     assert_eq!(sent[0]["cwd"], "/far/agent");
 }
+
+#[test]
+fn asks_panel_tab_shortcuts_work_while_an_asks_text_field_holds_focus() {
+    let mut world = start(far_state());
+    open_sheet(&mut world);
+    letter(&mut world, "t");
+    let first = spawns(&world)[0]["id"].as_str().unwrap().to_owned();
+    bound(&mut world, &first, "/srv/shop", "rt-1");
+    world.gesture(|app| app.key(chord(Action::DockAsks)));
+    world.settle();
+    click(&mut world, "asks.command.1.open");
+    let second = spawns(&world)[1]["id"].as_str().unwrap().to_owned();
+    world.daemon.emit(SessionRegisteredMessage {
+        session: shell(&second, "/far/agent"),
+        ..SessionRegisteredMessage::new()
+    });
+    world.daemon.emit(TerminalBindingsUpdatedMessage {
+        terminal_bindings: vec![held(&first, "rt-1"), held(&second, "rt-2")],
+        ..TerminalBindingsUpdatedMessage::new()
+    });
+    world.settle();
+
+    world.gesture(|app| app.key(chord(Action::DockAsks)));
+    world.settle();
+    click(&mut world, "asks.note.add");
+    assert!(
+        world
+            .screen()
+            .get(Target::key("asks.note.field"))
+            .is("focused"),
+        "note field holds focus"
+    );
+
+    let prev_tab = attn_testkit::key_event(&rune::Chord::parse("mod+shift+[").unwrap());
+    world.gesture(|app| app.key(prev_tab));
+    world.settle();
+    assert_eq!(
+        slots(&world, "rt-1"),
+        1,
+        "previous tab chord switched panel tab while note field held focus"
+    );
+
+    let close_tab = attn_testkit::key_event(
+        &rune::Chord::parse(if crate::wire::mac() {
+            "mod+w"
+        } else {
+            "mod+shift+w"
+        })
+        .unwrap(),
+    );
+    world.gesture(|app| app.key(close_tab));
+    world.settle();
+    let ended = world.daemon.sent_of("unregister");
+    assert_eq!(
+        ended.len(),
+        1,
+        "close tab chord closed the terminal tab from a text field"
+    );
+    assert_eq!(ended[0]["id"], first.as_str());
+    assert_asks_at_rest(&mut world);
+}
+
+fn assert_asks_at_rest(world: &mut World) {
+    world.advance(std::time::Duration::from_secs(2));
+    let wake = world
+        .runtime()
+        .wake_deadline()
+        .map(|at| at - world.now().as_secs_f64());
+    assert!(
+        !world.runtime().animating && wake.is_none_or(|s| s > 25.0),
+        "Asks repaints while idle: animating={} wake={wake:?}",
+        world.runtime().animating
+    );
+}
+
+fn scroll_ask_to_top(world: &mut World, key: &str) {
+    let [x, y, w, h] = world.rect("asks.ask");
+    for _ in 0..20 {
+        let [_, top, _, _] = world.rect(key);
+        if top >= y {
+            return;
+        }
+        let at = ((x + w / 2.0) as f32, (y + h / 2.0) as f32);
+        world.gesture(|app| {
+            app.runtime.pointer_move(at.0, at.1);
+            app.runtime.wheel(at.0, at.1, 200.0);
+        });
+    }
+}
+
+#[test]
+fn leaving_a_terminal_tab_by_stepping_opening_a_seed_or_shell_exit_hands_keys_back_to_asks() {
+    let mut state = far_state();
+    let seed = super::garden::seed("s-abc", "Ship it");
+    state.seeds = Some(vec![seed.clone()]);
+    let mut asked = asked();
+    asked.parts[0] = question("q1", "one", "Ship it?", &["Yes", "No"]);
+    asked.seed_id = Some("s-abc".into());
+    asked.seed_slug = Some("s-abc".into());
+    let mut world = start_with(state, vec![asked]);
+    let held_seed = seed.clone();
+    world.daemon.on("seed_document_get", move |r| {
+        super::garden::document_reply(r, Some(held_seed.clone()))
+    });
+    open_sheet(&mut world);
+
+    click(&mut world, "asks.open-seed");
+    assert!(has(&world, "asks.panel.tab.0"));
+    click(&mut world, "asks.command.0.open");
+    let first = spawns(&world)[0]["id"].as_str().unwrap().to_owned();
+    bound(&mut world, &first, "/srv/shop", "rt-1");
+
+    let next_tab = attn_testkit::key_event(&rune::Chord::parse("mod+shift+]").unwrap());
+    world.gesture(|app| app.key(next_tab.clone()));
+    world.settle();
+    letter(&mut world, "1");
+    assert!(
+        super::asks::checked(&world, "asks.q.q1.choice.0"),
+        "stepping off a terminal tab must return focus to Asks"
+    );
+    assert_eq!(typed(&world, "rt-1"), "");
+
+    world.gesture(|app| app.key(next_tab.clone()));
+    world.settle();
+    letter(&mut world, "2");
+    assert!(
+        super::asks::checked(&world, "asks.q.q1.choice.1"),
+        "panel.keys must stay cleared after stepping back to a terminal tab"
+    );
+    assert_eq!(typed(&world, "rt-1"), "");
+
+    click(&mut world, "terminal.rt-1");
+    scroll_ask_to_top(&mut world, "asks.open-seed");
+    click(&mut world, "asks.open-seed");
+    assert_eq!(
+        world
+            .screen()
+            .get(Target::key("asks.panel.tab.0"))
+            .value
+            .as_deref(),
+        Some("current"),
+        "asks.open-seed switched panel back to seed tab"
+    );
+    letter(&mut world, "1");
+    assert!(
+        super::asks::checked(&world, "asks.q.q1.choice.0"),
+        "panel::open onto a non-terminal tab must return focus to Asks"
+    );
+
+    world.gesture(|app| app.key(next_tab.clone()));
+    world.settle();
+    letter(&mut world, "2");
+    assert!(
+        super::asks::checked(&world, "asks.q.q1.choice.1"),
+        "panel.keys must stay cleared after panel::open left the terminal tab"
+    );
+    assert_eq!(typed(&world, "rt-1"), "");
+
+    click(&mut world, "terminal.rt-1");
+    click(&mut world, "asks.close");
+    open_sheet(&mut world);
+    letter(&mut world, "1");
+    assert!(
+        super::asks::checked(&world, "asks.q.q1.choice.0"),
+        "closing and reopening Asks must clear panel.keys"
+    );
+    assert_eq!(typed(&world, "rt-1"), "");
+
+    click(&mut world, "terminal.rt-1");
+    world.daemon.emit(TerminalBindingsUpdatedMessage {
+        terminal_bindings: vec![],
+        ..TerminalBindingsUpdatedMessage::new()
+    });
+    world.settle();
+    letter(&mut world, "2");
+    assert!(
+        super::asks::checked(&world, "asks.q.q1.choice.1"),
+        "shell exit removing the terminal tab must return focus to Asks"
+    );
+    assert_eq!(typed(&world, "rt-1"), "");
+    assert_asks_at_rest(&mut world);
+}
+
+#[test]
+fn switching_between_terminal_tabs_moves_keyboard_input_and_snooze_overlay_gates_terminal_keys() {
+    let mut world = start(far_state());
+    open_sheet(&mut world);
+    letter(&mut world, "t");
+    let first = spawns(&world)[0]["id"].as_str().unwrap().to_owned();
+    bound(&mut world, &first, "/srv/shop", "rt-1");
+    world.gesture(|app| app.key(chord(Action::DockAsks)));
+    world.settle();
+    click(&mut world, "asks.command.1.open");
+    let second = spawns(&world)[1]["id"].as_str().unwrap().to_owned();
+    world.daemon.emit(SessionRegisteredMessage {
+        session: shell(&second, "/far/agent"),
+        ..SessionRegisteredMessage::new()
+    });
+    world.daemon.emit(TerminalBindingsUpdatedMessage {
+        terminal_bindings: vec![held(&first, "rt-1"), held(&second, "rt-2")],
+        ..TerminalBindingsUpdatedMessage::new()
+    });
+    world.settle();
+
+    world.gesture(|app| app.type_text("b"));
+    world.settle();
+    assert_eq!(typed(&world, "rt-2"), "b");
+
+    let prev_tab = attn_testkit::key_event(&rune::Chord::parse("mod+shift+[").unwrap());
+    world.gesture(|app| app.key(prev_tab));
+    world.settle();
+    world.gesture(|app| app.type_text("a"));
+    world.settle();
+    assert_eq!(
+        typed(&world, "rt-1"),
+        "a",
+        "stepping between two terminal tabs routes keys to the newly shown terminal"
+    );
+
+    scroll_ask_to_top(&mut world, "asks.snooze");
+    click(&mut world, "asks.snooze");
+    assert!(
+        world
+            .screen()
+            .find(Target::key("snooze.menu.snooze-menu"))
+            .is_some(),
+        "Snooze menu opened over Asks"
+    );
+    let menu = world.rect("snooze.menu.snooze-menu");
+    world.gesture(|app| {
+        let at = ((menu[0] + 12.0) as f32, (menu[1] + 10.0) as f32);
+        app.runtime.pointer_move(at.0, at.1);
+        app.runtime.pointer_down(at.0, at.1);
+        app.runtime.pointer_up(at.0, at.1);
+    });
+    world.settle();
+    world.gesture(|app| app.type_text("x"));
+    world.settle();
+    assert_eq!(
+        typed(&world, "rt-1"),
+        "a",
+        "keys while Snooze covers Asks with no focused menu item must not leak into the ask terminal"
+    );
+    world.gesture(|app| app.press("Escape"));
+    world.settle();
+    assert!(
+        world
+            .screen()
+            .find(Target::key("snooze.menu.snooze-menu"))
+            .is_none(),
+        "Escape closed Snooze instead of being swallowed by the ask terminal"
+    );
+    assert_eq!(
+        typed(&world, "rt-1"),
+        "a",
+        "Escape while Snooze was open did not leak into the ask terminal"
+    );
+    assert_asks_at_rest(&mut world);
+}
+
+#[test]
+fn closing_a_starting_ask_shell_unregisters_it_when_its_binding_arrives_later() {
+    let mut world = start(far_state());
+    world
+        .daemon
+        .answer_in_turn("spawn_session", [attn_testkit::Answer::Hold]);
+    open_sheet(&mut world);
+
+    letter(&mut world, "t");
+    let session = spawns(&world)[0]["id"].as_str().unwrap().to_owned();
+    click(&mut world, "asks.panel.close-tab");
+    assert!(!has(&world, "asks.panel"));
+    let unregisters_before = world.daemon.sent_of("unregister").len();
+    bound(&mut world, &session, "/srv/shop", "rt-late");
+    assert!(
+        !has(&world, "asks.panel"),
+        "a closed starting shell must not reappear when its binding arrives late"
+    );
+    let unregisters = world.daemon.sent_of("unregister");
+    assert!(
+        unregisters.len() > unregisters_before
+            && unregisters.last().unwrap()["id"] == session.as_str(),
+        "late binding for a closed starting shell must be unregistered: {unregisters:?}"
+    );
+    assert_asks_at_rest(&mut world);
+}
+
+#[test]
+fn cmd_clicking_a_markdown_link_in_an_ask_shell_sends_the_shells_host_and_session() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("NOTES.md"), "# Notes\n").unwrap();
+    let root = dir.path().to_str().unwrap().to_owned();
+
+    let mut local_ask = ask(
+        ASK,
+        "api",
+        "Check local notes",
+        5,
+        vec![
+            question("q1", "single", "Ship it?", &["Yes", "No"]),
+            prose(&format!("Run:\n\n```sh mac:{root}\nls\n```\n")),
+        ],
+    );
+    local_ask.base_dir = root.clone();
+    local_ask.host = Some("mac".into());
+    local_ask.cwd = Some(root.clone());
+    local_ask.references = Some(vec![AskReference {
+        kind: "command".into(),
+        text: format!("mac:{root}"),
+        host: Some("mac".into()),
+        path: root.clone(),
+        line: 3,
+    }]);
+
+    let mut state = one_desktop(vec![Session {
+        host: Some("mac".into()),
+        directory: root.clone(),
+        ..api_working()
+    }]);
+    state.settings = Some(
+        [("asks_enabled".to_owned(), "true".to_owned())]
+            .into_iter()
+            .collect(),
+    );
+    state.asks = Some(vec![local_ask]);
+    state.outposts = Some(vec![OutpostInfo {
+        id: "mac".into(),
+        name: "mac".into(),
+        destination: "mac".into(),
+        state: "connected".into(),
+        reach: "reachable".into(),
+        ..OutpostInfo::default()
+    }]);
+    let daemon = attn_testkit::Daemon::scripted()
+        .state(state)
+        .relaying_to("mac", "oma");
+    daemon.on("open_markdown", |r| {
+        serde_json::json!({
+            "event": "open_markdown_result",
+            "request_id": r["request_id"],
+            "success": true,
+            "path": r["path"],
+            "desktop_id": "d1",
+            "tile_id": "tile-notes",
+        })
+    });
+    let machine = attn_testkit::Daemon::of_this_machine(&daemon).state(InitialStateMessage {
+        protocol_version: Some(attn_protocol::PROTOCOL_VERSION.into()),
+        daemon_instance_id: Some("mac-daemon".into()),
+        ..InitialStateMessage::new()
+    });
+    machine.on("attach_session", |r| {
+        message(AttachResultMessage {
+            id: r["id"].as_str().unwrap().into(),
+            success: true,
+            running: Some(true),
+            ..AttachResultMessage::new()
+        })
+    });
+    let mut world = World::start_relaying(daemon, machine, attn_testkit::VIEWPORT);
+    open_sheet(&mut world);
+    letter(&mut world, "t");
+    let session = spawns(&world)[0]["id"].as_str().unwrap().to_owned();
+    world.daemon.emit(SessionRegisteredMessage {
+        session: Session {
+            host: Some("mac".into()),
+            ..shell(&session, &root)
+        },
+        ..SessionRegisteredMessage::new()
+    });
+    world.daemon.emit(TerminalBindingsUpdatedMessage {
+        terminal_bindings: vec![held(&session, "rt-1")],
+        ..TerminalBindingsUpdatedMessage::new()
+    });
+    world.settle();
+    world
+        .machine
+        .as_ref()
+        .unwrap()
+        .emit_frame(output_frame_to("rt-1", 1, b"see NOTES.md\r\n"));
+    world.settle();
+
+    let (rect, _) =
+        (world.runtime().presented("terminal.rt-1")).expect("the panel draws the shell");
+    let metrics = Metrics::of(FONT_SIZE);
+    let link_at = (
+        rect[0] + 6.5 * metrics.cell_w,
+        rect[1] + 0.5 * metrics.cell_h,
+    );
+    let mods = rune::Mods {
+        logo: crate::wire::mac(),
+        cmd: true,
+        ctrl: !crate::wire::mac(),
+        ..rune::Mods::default()
+    };
+    world.gesture(|app| {
+        app.runtime
+            .physical_input(rune::PhysicalInput::Modifiers(mods));
+    });
+    world.gesture(|app| {
+        app.runtime.pointer_move(link_at.0, link_at.1);
+        app.runtime.pointer_down(link_at.0, link_at.1);
+        app.runtime.pointer_up(link_at.0, link_at.1);
+    });
+    world.gesture(|app| {
+        app.runtime
+            .physical_input(rune::PhysicalInput::Modifiers(rune::Mods::default()));
+    });
+    world.settle();
+
+    let opened = world.daemon.sent_of("open_markdown");
+    let notice = world
+        .screen()
+        .find(Target::key("notice.text"))
+        .and_then(|n| n.name);
+    let view = world.terminal_view("rt-1");
+    let machine_sent = world.machine.as_ref().unwrap().sent();
+    assert_eq!(
+        opened.len(),
+        1,
+        "expected open_markdown: {opened:?}, notice={notice:?}, opened_links={:?}, machine_sent={machine_sent:?}, view={view:?}",
+        world.opened_links()
+    );
+    assert_eq!(opened[0]["path"], format!("{root}/NOTES.md"));
+    assert_eq!(
+        opened[0]["host"], "mac",
+        "Cmd-clicking a link in an ask shell must use the shell's host, not home (None)"
+    );
+    assert_eq!(opened[0]["session_id"], session.as_str());
+    assert_asks_at_rest(&mut world);
+}

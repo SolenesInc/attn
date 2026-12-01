@@ -80,9 +80,11 @@ pub(crate) fn each_part(parts: &[ViewPart], visit: &mut impl FnMut(&ViewPart)) {
     }
 }
 
-/// Whether any of `parts` draws an instant as an age.
-pub(crate) fn ages(parts: &[ViewPart]) -> bool {
-    serde_json::to_string(parts).is_ok_and(|json| json.contains("\"format\":\"ago\""))
+fn is_question(part: &ViewPart) -> bool {
+    part.question.is_some()
+        || part.question_multi.is_some()
+        || part.question_text.is_some()
+        || part.question_file.is_some()
 }
 
 /// The markdown of `parts`' prose and pictures, with each item's values in place.
@@ -193,7 +195,7 @@ fn stops(
                 out.push(Stop::Clip(format!("{key}.{n}")));
             }
         }
-        if asked(part).is_some() || part.question_file.is_some() {
+        if is_question(part) {
             out.push(Stop::Question {
                 key: key.clone(),
                 row: row.map(str::to_owned),
@@ -281,14 +283,150 @@ fn resting_stop(view: &ViewDocument, tile: &str, state: &TileState) -> (Vec<Stop
     (found, at)
 }
 
+fn see_stop(key: &str, target: Option<&str>, first: &mut Option<String>) -> bool {
+    if first.is_none() {
+        *first = Some(key.to_owned());
+        if target.is_none() {
+            return true;
+        }
+    }
+    target == Some(key)
+}
+
+fn find_highlight(
+    parts: &[ViewPart],
+    scope: &Scope<'_>,
+    prefix: &str,
+    state: &TileState,
+    target: Option<&str>,
+    first: &mut Option<String>,
+) -> bool {
+    for (i, part) in parts.iter().enumerate() {
+        if part.problem.is_some() {
+            continue;
+        }
+        let key = format!("{prefix}.{i}");
+        if part
+            .media
+            .as_ref()
+            .is_some_and(|media| draw::sounds(&scope.text(&media.file)))
+            && see_stop(&key, target, first)
+        {
+            return true;
+        }
+        for (n, media) in part.compare.iter().flat_map(|c| &c.media).enumerate() {
+            if draw::sounds(&scope.text(&media.file))
+                && see_stop(&format!("{key}.{n}"), target, first)
+            {
+                return true;
+            }
+        }
+        if is_question(part) && see_stop(&key, target, first) {
+            return true;
+        }
+        if let Some(list) = &part.list {
+            let items = scope.items(&list.items);
+            let headed = i
+                .checked_sub(1)
+                .and_then(|above| parts[above].markdown.as_ref())
+                .is_some_and(|prose| draw::last_heading(&scope.text(&prose.text)).is_some());
+            let shown = !items.is_empty() || list.slots.empty.is_some();
+            let foldable = list.foldable == Some(true);
+            let has_group_controls = list
+                .slots
+                .group_controls
+                .as_deref()
+                .is_some_and(|calls| !calls.is_empty());
+            if headed
+                && shown
+                && (foldable || has_group_controls)
+                && see_stop(&format!("{key}.head"), target, first)
+            {
+                return true;
+            }
+            if !state.folded.contains(&key) && !items.is_empty() {
+                if first.is_none() {
+                    *first = Some(format!("{key}.row.0"));
+                    if target.is_none() {
+                        return true;
+                    }
+                }
+                if let Some(target) = target
+                    && let Some(rest) = target
+                        .strip_prefix(&key)
+                        .and_then(|rest| rest.strip_prefix(".row."))
+                    && let Ok(n) = rest.parse::<usize>()
+                    && n < items.len()
+                    && (n == 0 || !rest.starts_with('0'))
+                {
+                    return true;
+                }
+            }
+        }
+        if let Some(table) = &part.table {
+            let rows = scope.items(&table.items).len();
+            if rows > 0 {
+                if first.is_none() {
+                    *first = Some(format!("{key}.row.0"));
+                    if target.is_none() {
+                        return true;
+                    }
+                }
+                if let Some(target) = target
+                    && let Some(rest) = target
+                        .strip_prefix(&key)
+                        .and_then(|rest| rest.strip_prefix(".row."))
+                    && let Ok(n) = rest.parse::<usize>()
+                    && n < rows
+                    && (n == 0 || !rest.starts_with('0'))
+                {
+                    return true;
+                }
+            }
+        }
+        if let Some(each) = &part.each {
+            for (n, item) in scope.items(&each.items).iter().enumerate() {
+                if find_highlight(
+                    &each.blocks,
+                    &scope.within(item),
+                    &format!("{key}.{n}"),
+                    state,
+                    target,
+                    first,
+                ) {
+                    return true;
+                }
+            }
+        }
+        if part.one_by_one.is_some() && see_stop(&key, target, first) {
+            return true;
+        }
+    }
+    false
+}
+
 /// The key of the stop the highlight rests on in `view` on the tile `tile`.
 pub(super) fn resting_highlight(
     view: &ViewDocument,
     tile: &str,
     state: &TileState,
 ) -> Option<String> {
-    let (found, at) = resting_stop(view, tile, state);
-    Some(found.get(at?)?.key())
+    let data = Data::of(view);
+    let target = state.highlight.as_deref();
+    let mut first = None;
+    let matched = find_highlight(
+        &view.parts,
+        &data.scope(0),
+        &format!("tile.{tile}.view"),
+        state,
+        target,
+        &mut first,
+    );
+    if matched {
+        target.map(str::to_owned).or(first)
+    } else {
+        first
+    }
 }
 
 /// The view tile holding the keyboard, with nothing over it: its tile and its content.
@@ -511,11 +649,22 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     };
     let digit = typed.parse::<usize>().ok().filter(|d| (1..=9).contains(d));
     let waits = super::start::waits(view);
-    let header: Vec<(i64, Vec<ViewCommandCall>)> = (view.parts.iter())
-        .filter(|part| part.problem.is_none())
-        .filter_map(|part| Some((part.line, part.controls.as_ref()?.controls.clone())))
+    let header: Vec<(String, i64, Vec<ViewCommandCall>)> = (view.parts.iter().enumerate())
+        .filter(|(_, part)| part.problem.is_none())
+        .filter_map(|(i, part)| {
+            Some((
+                format!("tile.{tile}.view.{i}"),
+                part.line,
+                part.controls.as_ref()?.controls.clone(),
+            ))
+        })
         .collect();
-    let lines: Vec<(String, char)> = {
+    enum EntryKey {
+        Ready,
+        Unavailable(String),
+        Busy,
+    }
+    let lines: Vec<(String, char, EntryKey)> = {
         let ran = content.message.view_commands.as_deref().unwrap_or_default();
         let commands = Commands::of(
             &place,
@@ -527,8 +676,18 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         (view.parts.iter().enumerate())
             .filter(|(_, part)| part.problem.is_none())
             .filter_map(|(i, part)| {
-                let letter = commands.letter(&part.entry.as_ref()?.command.command)?;
-                Some((draw::field_key(&format!("tile.{tile}.view.{i}")), letter))
+                let entry = part.entry.as_ref()?;
+                let letter = commands.letter(&entry.command.command)?;
+                let phase = match commands.at(part.line).phase(&entry.command) {
+                    super::commands::Phase::Unavailable(why) => EntryKey::Unavailable(why),
+                    super::commands::Phase::Busy => EntryKey::Busy,
+                    _ => EntryKey::Ready,
+                };
+                Some((
+                    draw::field_key(&format!("tile.{tile}.view.{i}")),
+                    letter,
+                    phase,
+                ))
             })
             .collect()
     };
@@ -605,6 +764,18 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 _ => false,
             }
         }
+        (Key::Backspace | Key::Delete, _, Some(Stop::Steps { key, rows, blocks })) => {
+            let at = steps_at(state, &place, &key, &rows);
+            let file = (blocks.iter())
+                .find_map(|b| b.question_file.as_ref().filter(|_| b.problem.is_none()));
+            match (rows.get(at), file) {
+                (Some(row), Some(file)) => {
+                    answers::remove_file(state, &place, (row.clone(), file.name.clone()), tx);
+                    true
+                }
+                _ => false,
+            }
+        }
         (Key::Backspace | Key::Delete, _, Some(Stop::Question { row, part, .. }))
             if part.question_file.is_some() =>
         {
@@ -641,12 +812,13 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         {
             answer_with(state, (&place, row), (&key, &part), digit, tx)
         }
-        (Key::Enter, _, Some(Stop::ListRow { list, trail, .. })) => {
+        (Key::Enter, _, Some(Stop::ListRow { key, list, trail })) => {
             if let Some(call) = list.list.as_ref().and_then(|l| l.slots.press.as_ref()) {
                 run_keyed(
                     state,
                     &place,
                     (list.line, &trail),
+                    Some(key.as_str()),
                     |_| Some(call.clone()),
                     tx,
                 );
@@ -656,7 +828,7 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         (Key::Enter, _, Some(Stop::Row(_))) => true,
         (Key::Text(_), letter, here) if letter.len() == 1 => {
             let on_stop = match &here {
-                Some(Stop::ListRow { list, trail, .. }) => {
+                Some(Stop::ListRow { key, list, trail }) => {
                     let calls = (list.list.as_ref())
                         .and_then(|l| l.slots.controls.clone())
                         .unwrap_or_default();
@@ -664,38 +836,55 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                         state,
                         &place,
                         (list.line, trail),
+                        Some(key.as_str()),
                         |commands| commands.lettered(&calls, letter).cloned(),
                         tx,
                     )
                 }
-                Some(Stop::Fold { list, trail, .. }) => {
+                Some(Stop::Fold {
+                    key, list, trail, ..
+                }) => {
                     let calls = (list.list.as_ref())
                         .and_then(|l| l.slots.group_controls.clone())
                         .unwrap_or_default();
+                    let head = format!("{key}.head");
                     run_keyed(
                         state,
                         &place,
                         (list.line, trail),
+                        Some(head.as_str()),
                         |commands| commands.lettered(&calls, letter).cloned(),
                         tx,
                     )
                 }
                 _ => false,
             };
-            let typed_into = lines.iter().find(|(_, own)| own.to_string() == letter);
+            let typed_into = letter.chars().next().and_then(|c| {
+                lines
+                    .iter()
+                    .find(|(_, own, _)| own.eq_ignore_ascii_case(&c))
+            });
             on_stop
-                || header.iter().any(|(line, calls)| {
+                || header.iter().any(|(part_key, line, calls)| {
                     run_keyed(
                         state,
                         &place,
                         (*line, &[]),
+                        Some(part_key.as_str()),
                         |commands| commands.lettered(calls, letter).cloned(),
                         tx,
                     )
                 })
-                || typed_into.is_some_and(|(field, _)| {
-                    tx.focus(field.clone(), true);
-                    true
+                || typed_into.is_some_and(|(field, _, phase)| match phase {
+                    EntryKey::Ready => {
+                        tx.focus(field.clone(), true);
+                        true
+                    }
+                    EntryKey::Unavailable(why) => {
+                        state.views.refused(&tile, Some(why.clone()));
+                        true
+                    }
+                    EntryKey::Busy => true,
                 })
         }
         _ => false,
@@ -703,11 +892,12 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 /// Runs the command `pick` chooses from the commands of the part on `line`, in the rows of
-/// `trail`, as a press of its control would. Whether `pick` chose one.
+/// `trail`, as a press of its control would. Whether `pick` chose one that applies here.
 fn run_keyed(
     state: &mut State,
     place: &TileKey,
     (line, trail): (i64, &[(Value, String)]),
+    from: Option<&str>,
     pick: impl FnOnce(&Commands<'_>) -> Option<ViewCommandCall>,
     tx: &mut Tx,
 ) -> bool {
@@ -736,7 +926,10 @@ fn run_keyed(
         let Some(call) = pick(&commands) else {
             return false;
         };
-        commands.keyed(&call, &scope)
+        let Some(run) = commands.keyed(&call, &scope, from) else {
+            return false;
+        };
+        run
     };
     run(state, tx);
     true
@@ -836,6 +1029,7 @@ fn step(
             _ => at,
         });
     });
+    state.views.steps_revision += 1;
     if let Some(given) = given {
         answers::step(state, place, rows[at].clone(), given, tx);
     }

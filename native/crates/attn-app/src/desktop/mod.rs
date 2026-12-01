@@ -291,6 +291,10 @@ impl Desk {
         self.rows.get(desktop).cloned().unwrap_or_default()
     }
 
+    pub(crate) fn row_ref(&self, desktop: &str) -> Option<&RowState> {
+        self.rows.get(desktop)
+    }
+
     /// The tile the person acts on with the active tile's keys: the one `desktop` shows alone,
     /// or else its active tile.
     pub(crate) fn acting_leaf(&self, desktop: &Desktop) -> String {

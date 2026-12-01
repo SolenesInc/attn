@@ -698,6 +698,11 @@ fn f_chooses_the_file_of_a_one_by_one_item() {
     let chosen = a_screenshot(&world);
 
     assert_eq!(highlighted(&world).as_deref(), Some(STEPS));
+    assert!(
+        says(&world, "chooses") && says(&world, "f") && !says(&world, "↩ chooses"),
+        "one-by-one file hint should name f, not ↩: {:#?}",
+        shown(&world)
+    );
     typed(&mut world, "f");
     world.answer_file_dialog(chosen.to_str());
 
@@ -706,6 +711,18 @@ fn f_chooses_the_file_of_a_one_by_one_item() {
         given(&world).iter().map(|a| json!(a)).collect::<Vec<_>>(),
         vec![json!({"row": "clip-1", "part": "screenshot", "attachments": [put["attachment_id"]]})]
     );
+
+    press(&mut world, Key::Backspace);
+    let last = given(&world)
+        .pop()
+        .expect("Backspace cleared the file answer");
+    assert_eq!(last.row.as_deref(), Some("clip-1"));
+    assert_eq!(last.part.as_deref(), Some("screenshot"));
+    assert!(
+        last.attachments.is_none(),
+        "expected attachment removal: {last:?}"
+    );
+    assert!(world.runtime_is_at_rest());
 }
 
 #[test]
@@ -1611,6 +1628,311 @@ fn sources_with_the_same_id_and_different_kinds_keep_their_own_values_and_state(
         says(&world, "attn unavailable") && says(&world, "saved=from-store"),
         "{:#?}",
         shown(&world)
+    );
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn cmd_or_ctrl_enter_inside_question_text_sends_answers_without_adding_a_newline() {
+    let mut world = start_opened_by_a();
+    let view = three_transcripts();
+    home_keeps_answers(&world, &view);
+    show(&mut world, view);
+    press(&mut world, Key::Enter);
+    typed(&mut world, "e");
+    typed(&mut world, ", ready");
+    assert_eq!(focused(&world).as_deref(), Some(SECOND_TRANSCRIPT));
+
+    world.gesture(|app| app.press("mod+enter"));
+    world.settle();
+
+    assert_eq!(world.daemon.sent_of("view_send").len(), 1);
+    assert!(
+        !field_text(&world, SECOND_TRANSCRIPT).contains('\n'),
+        "mod+enter inserted a newline into question-text: {:?}",
+        field_text(&world, SECOND_TRANSCRIPT)
+    );
+    assert!(
+        given(&world)
+            .iter()
+            .any(|a| a.text.as_deref() == Some("two said, ready")),
+        "the text written before mod+enter was flushed and sent: {:?}",
+        given(&world)
+    );
+    press(&mut world, Key::Escape);
+    world.advance(Duration::from_secs(1));
+    let wake = world
+        .runtime()
+        .wake_deadline()
+        .map(|at| at - world.now().as_secs_f64());
+    assert!(
+        !world.runtime().animating && wake.is_none_or(|s| s > 55.0),
+        "view repaints while idle: animating={} wake={wake:?}",
+        world.runtime().animating
+    );
+}
+
+#[test]
+fn inapplicable_row_control_letter_falls_through_to_matching_header_control() {
+    let mut world = start();
+    let mut view = jobs_view(true);
+    for part in &mut view.parts {
+        if let Some(controls) = &mut part.controls {
+            controls.controls[0].command = "new-session".into();
+        }
+        if let Some(list) = &mut part.list {
+            let controls = list.slots.controls.as_mut().expect("list has row controls");
+            controls[1].command = "new-session".into();
+        }
+    }
+    view.values[0].values = json!({
+        "commands": ["new-session"],
+        "ci": {"jobs": [
+            {"id": "j1", "name": "build", "commands": ["rerun"]},
+            {"id": "j2", "name": "lint", "commands": ["rerun", "new-session"]},
+        ]}
+    });
+    show(&mut world, view);
+    assert_eq!(
+        control(&world, "tile.m.view.2.new-session")
+            .shortcut
+            .as_deref(),
+        Some("N")
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.m.view.3.row.0.new-session"))
+            .is_none(),
+        "new-session does not apply to row j1"
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.m.view.3.row.1.new-session"))
+            .is_some(),
+        "new-session applies to row j2"
+    );
+
+    typed(&mut world, "n");
+    assert!(
+        world.screen().find(Target::role("dialog")).is_some(),
+        "inapplicable row control new-session swallowed n instead of running the header control"
+    );
+    press(&mut world, Key::Escape);
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn entry_letter_and_submit_are_guarded_while_unavailable_or_busy() {
+    let mut world = start();
+    let unstarted = ViewDocument {
+        language: 1,
+        parts: parts_of(ENTRY),
+        commands: vec![ViewRunCommand {
+            line: "note: scripts/add-note.sh".into(),
+            name: Some("note".into()),
+            script_sha256: "9b0e".into(),
+            state: "waiting".into(),
+            ..ViewRunCommand::default()
+        }],
+        ..ViewDocument::default()
+    };
+    show(&mut world, unstarted);
+
+    strike(&mut world, PhysicalKeyCode::KeyN, "n");
+    assert_ne!(
+        focused(&world).as_deref(),
+        Some(NOTE),
+        "n focused an unavailable entry"
+    );
+    assert!(
+        says(&world, "note runs once you start the view's commands"),
+        "{:#?}",
+        shown(&world)
+    );
+    assert!(world.daemon.sent_of("view_run").is_empty());
+
+    let mut busy = content(Some(note_view()), None);
+    busy.view_commands = Some(vec![ViewCommand {
+        command: "note".into(),
+        args: None,
+        part: 5,
+        phase: "busy".into(),
+        rows: None,
+        error: None,
+    }]);
+    world.daemon.emit(busy);
+    world.settle();
+
+    strike(&mut world, PhysicalKeyCode::KeyN, "n");
+    assert_ne!(
+        focused(&world).as_deref(),
+        Some(NOTE),
+        "n focused a busy entry"
+    );
+    click(&mut world, Target::key(NOTE));
+    typed(&mut world, "hello");
+    press(&mut world, Key::Enter);
+    assert!(
+        world.daemon.sent_of("view_run").is_empty(),
+        "submitting a busy entry sent a second run"
+    );
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn disconnected_question_text_save_retries_on_reconnect_and_unfocused_saved_text_reconciles() {
+    let mut world = start_opened_by_a();
+    let view = three_transcripts();
+    let kept = home_keeps_answers(&world, &view);
+    show(&mut world, view.clone());
+    press(&mut world, Key::Enter);
+    typed(&mut world, "e");
+    typed(&mut world, ", offline");
+
+    let before = world.daemon.connections();
+    world.daemon.refuse_connections(true);
+    world.daemon.disconnect();
+    world.settle();
+
+    press(&mut world, Key::Escape);
+    assert!(
+        world
+            .daemon
+            .sent_of("view_answer")
+            .iter()
+            .all(|r| r["answer"]["text"].is_null()),
+        "offline blur could not reach daemon"
+    );
+
+    world.daemon.refuse_connections(false);
+    world.wait_for_reconnect(before);
+    world.advance(Duration::from_millis(450));
+    assert!(
+        given(&world)
+            .iter()
+            .any(|a| a.text.as_deref() == Some("two said, offline")),
+        "keep_paused did not retry the dropped answer after reconnect: {:?}",
+        given(&world)
+    );
+
+    let mut updated = kept.lock().unwrap().clone();
+    updated.drafts = vec![
+        serde_json::from_value(step("clip-1", "kept")).unwrap(),
+        serde_json::from_value(
+            json!({"row": "clip-2", "part": "transcript", "text": "from another window"}),
+        )
+        .unwrap(),
+    ];
+    world.daemon.emit(content(Some(view), Some(updated)));
+    world.settle();
+    assert_eq!(
+        field_text(&world, SECOND_TRANSCRIPT),
+        "from another window",
+        "unfocused saved entry did not reconcile with daemon draft"
+    );
+    world.advance(Duration::from_secs(2));
+    let wake = world
+        .runtime()
+        .wake_deadline()
+        .map(|at| at - world.now().as_secs_f64());
+    assert!(
+        !world.runtime().animating && wake.is_none_or(|s| s > 25.0),
+        "view repaints while idle: animating={} wake={wake:?}",
+        world.runtime().animating
+    );
+}
+
+#[test]
+fn closing_a_view_tile_clears_its_open_confirmation_dialog() {
+    let mut world = start();
+    show(&mut world, jobs_view(true));
+    click(&mut world, Target::key(LINT_STOP));
+    assert!(
+        world
+            .screen()
+            .find(Target::role("dialog").name("Stop lint?"))
+            .is_some()
+    );
+
+    world
+        .daemon
+        .emit(attn_protocol::ProfileArrangementChangedMessage {
+            profile: Profile {
+                id: "work".into(),
+                name: "Work".into(),
+                current_desktop_id: DESKTOP.into(),
+                ..Profile::default()
+            },
+            desktops: vec![Desktop {
+                id: DESKTOP.into(),
+                profile_id: "work".into(),
+                name: "Desktop 1".into(),
+                order_key: "1".into(),
+                tree_json: row(vec![pane("a")]).to_string(),
+                active_pane_id: "a".into(),
+                panes: vec![DesktopPane {
+                    desktop_id: DESKTOP.into(),
+                    pane_id: "a".into(),
+                    runtime_id: "r-a".into(),
+                    session_id: "s-a".into(),
+                    kind: "agent".into(),
+                    ..DesktopPane::default()
+                }],
+                revision: 2,
+                ..Desktop::default()
+            }],
+            ..attn_protocol::ProfileArrangementChangedMessage::new()
+        });
+    world.settle();
+
+    assert!(
+        world.screen().find(Target::role("dialog")).is_none(),
+        "closing the tile left its confirmation dialog open:\n{}",
+        world.screen()
+    );
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn switching_profiles_clears_an_open_view_confirmation_dialog() {
+    let mut world = start();
+    show(&mut world, jobs_view(true));
+    click(&mut world, Target::key(LINT_STOP));
+    assert!(
+        world
+            .screen()
+            .find(Target::role("dialog").name("Stop lint?"))
+            .is_some()
+    );
+
+    world
+        .daemon
+        .emit(attn_protocol::ProfileArrangementChangedMessage {
+            profile: Profile {
+                id: "personal".into(),
+                name: "Personal".into(),
+                current_desktop_id: "personal/desktop_1".into(),
+                ..Profile::default()
+            },
+            desktops: vec![Desktop {
+                id: "personal/desktop_1".into(),
+                profile_id: "personal".into(),
+                name: "Desktop 1".into(),
+                order_key: "1".into(),
+                tree_json: attn_testkit::tree::panes_in_a_row(&[]),
+                revision: 1,
+                ..Desktop::default()
+            }],
+            ..attn_protocol::ProfileArrangementChangedMessage::new()
+        });
+    world.settle();
+
+    assert!(
+        world.screen().find(Target::role("dialog")).is_none(),
+        "switching profiles left the old profile's view confirmation dialog open:\n{}",
+        world.screen()
     );
     assert!(world.runtime_is_at_rest());
 }

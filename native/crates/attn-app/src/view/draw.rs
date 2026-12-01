@@ -273,14 +273,15 @@ fn written(
         .answers
         .written(name)
         .unwrap_or_else(|| rune::TextEdit::new(&starting));
+    let field = field_key(key);
     let area = TextArea::new(&edit)
-        .key(field_key(key))
+        .key(field.clone())
         .label(prompt.to_owned())
         .placeholder("Your answer…".to_owned())
         .auto_grow(2, 12)
-        .on_edit(doors.answers.writes(name, &edit.text, value))
+        .on_edit(doors.answers.writes(name, &field, &edit.text, value))
         .on_blur(doors.answers.wrote(name))
-        .on_key(leave_field);
+        .on_key(question_field_key);
     area_box(area, FieldState::Ready, t).into()
 }
 
@@ -319,9 +320,14 @@ fn chosen_file(name: &str, doors: &Doors<'_>) -> El {
         El::from(button).key(format!("{key}.remove"))
     });
     let active = doors.tile.reaches(key);
+    let choose_key = if doors.tile.highlighted(key) {
+        "↩"
+    } else {
+        "f"
+    };
     let hint = active.then(|| match removable {
-        true => keys_hint(["↩", "⌫"], "choose · remove", t),
-        false => keys_hint(["↩"], "chooses", t),
+        true => keys_hint([choose_key, "⌫"], "choose · remove", t),
+        false => keys_hint([choose_key], "chooses", t),
     });
     Inline::loose()
         .w_full()
@@ -342,6 +348,19 @@ fn leave_field(_: &mut crate::State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
     tx.blur();
     true
+}
+
+/// Escape leaves a question-text field keeping what was written, and ⌘↩ / Ctrl+↩ sends the
+/// view's answers.
+fn question_field_key(state: &mut crate::State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    match ev.key {
+        Key::Escape => {
+            tx.blur();
+            true
+        }
+        Key::Enter if ev.mods.cmd || ev.mods.ctrl => super::send_key(state, tx),
+        _ => false,
+    }
 }
 
 /// Send, at the end of a view that asks something, and what the last send did.
@@ -974,6 +993,7 @@ pub(crate) fn entry(part: &ViewPart, doors: &Doors<'_>) -> Block {
     let empty = rune::TextEdit::new("");
     let edit = doors.commands.typed(&field).unwrap_or(&empty);
     let phase = doors.commands.phase(call);
+    let can_submit = !matches!(phase, Phase::Unavailable(_) | Phase::Busy);
     let press = doors.commands.press(call, &doors.values, Some(&field));
     let (typing, submitted) = (field.clone(), field.clone());
     let input = rune_kit::TextInput::new(edit)
@@ -985,6 +1005,9 @@ pub(crate) fn entry(part: &ViewPart, doors: &Doors<'_>) -> Block {
             (state.views.entries.entry(typing.clone())).or_insert_with(|| rune::TextEdit::new(""))
         })
         .on_submit(move |state: &mut crate::State, tx: &mut Tx| {
+            if !can_submit {
+                return;
+            }
             let text = (state.views.entries.get(&submitted))
                 .map(|e| e.text.clone())
                 .unwrap_or_default();

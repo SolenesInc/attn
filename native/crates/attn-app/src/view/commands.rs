@@ -75,12 +75,22 @@ fn letters(view: &ViewDocument) -> Vec<(String, char)> {
     let mut calls = Vec::new();
     keyed_calls(&view.parts, true, &mut calls);
     let mut letters: Vec<(String, char)> = Vec::new();
+    for call in &calls {
+        if letters.iter().any(|(name, _)| name == &call.command) {
+            continue;
+        }
+        if let Some(key) = attn_command(&call.command)
+            .and_then(|c| c.key)
+            .and_then(|k| k.chars().next())
+        {
+            letters.push((call.command.clone(), key.to_ascii_lowercase()));
+        }
+    }
     for call in calls {
         if letters.iter().any(|(name, _)| name == &call.command) {
             continue;
         }
-        if let Some(key) = attn_command(&call.command).and_then(|c| c.key) {
-            letters.extend(key.chars().next().map(|key| (call.command.clone(), key)));
+        if attn_command(&call.command).and_then(|c| c.key).is_some() {
             continue;
         }
         let free = call
@@ -110,7 +120,7 @@ pub(crate) enum Phase<'a> {
 
 /// A command the user asked to run that asks first: the question, and the run a yes sends.
 pub(crate) struct Confirming {
-    place: TileKey,
+    pub(super) place: TileKey,
     run: ViewRunMessage,
     question: String,
     yes: String,
@@ -173,9 +183,14 @@ impl<'a> Commands<'a> {
         calls: &'c [ViewCommandCall],
         typed: &str,
     ) -> Option<&'c ViewCommandCall> {
+        let mut chars = typed.chars();
+        let typed = chars.next()?.to_ascii_lowercase();
+        if chars.next().is_some() {
+            return None;
+        }
         calls.iter().find(|call| {
             self.letter(&call.command)
-                .is_some_and(|l| typed == l.to_string())
+                .is_some_and(|l| l.to_ascii_lowercase() == typed)
         })
     }
 
@@ -276,12 +291,18 @@ impl<'a> Commands<'a> {
     }
 
     /// What a key that names `call` does here: runs it as a press would, says why it cannot
-    /// run, or nothing while it runs.
-    pub(crate) fn keyed(&self, call: &ViewCommandCall, scope: &Scope<'_>) -> Keyed {
+    /// run, or nothing while it runs. Returns `None` when `call` does not apply here so the key
+    /// is not swallowed.
+    pub(crate) fn keyed(
+        &self,
+        call: &ViewCommandCall,
+        scope: &Scope<'_>,
+        from: Option<&str>,
+    ) -> Option<Keyed> {
         if !self.applies(call, scope) {
-            return Box::new(|_: &mut State, _: &mut Tx| {});
+            return None;
         }
-        match self.phase(call) {
+        Some(match self.phase(call) {
             Phase::Unavailable(why) => {
                 let tile = self.place.tile.clone();
                 Box::new(move |state: &mut State, _: &mut Tx| {
@@ -290,10 +311,12 @@ impl<'a> Commands<'a> {
             }
             Phase::Busy => Box::new(|_: &mut State, _: &mut Tx| {}),
             _ => {
-                let press = self.press(call, scope, None);
+                let anchor = from
+                    .filter(|_| attn_command(&call.command).is_some_and(|a| a.runs == Runs::InApp));
+                let press = self.press(call, scope, anchor);
                 Box::new(move |state: &mut State, tx: &mut Tx| press(state, None, tx))
             }
-        }
+        })
     }
 
     /// Runs `call` from here, with `text` when the user typed it, once the user says yes if

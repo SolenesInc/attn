@@ -34,6 +34,9 @@ pub(crate) use values::{Data, Scope};
 pub struct Tiles {
     /// Rises with every change, so the tiles a view draws in build again.
     pub(crate) revision: u64,
+    /// Rises only when a `one-by-one` changes which item it shows, so `sounds::follow` does not
+    /// re-walk every view on unrelated tile state edits or playback ticks.
+    pub(crate) steps_revision: u64,
     tiles: HashMap<String, TileState>,
     /// The text being written into each tile's questions.
     pub(crate) writing: answers::Writing,
@@ -67,6 +70,14 @@ impl Tiles {
                 .iter()
                 .any(|tile| key.starts_with(&format!("tile.{tile}.")))
         });
+        if self
+            .confirming
+            .as_ref()
+            .is_some_and(|c| !shown.contains(&c.place.tile))
+        {
+            self.confirming = None;
+            self.revision += 1;
+        }
         self.writing.keep_only(shown);
         self.choosing.keep_only(shown);
     }
@@ -226,17 +237,17 @@ fn clip(host: Option<&str>, document: &str, file: &str) -> Option<sounds::Clip> 
     }
 }
 
-/// Each view tile on the current desktop, by the revision of its content and a hash of its
+/// Each view tile this window draws, by the revision of its content and a hash of its
 /// document, with the clips it draws now: the current item's alone in a `one-by-one`.
 fn drawn_clips(state: &State) -> Vec<(TileKey, (u64, u64), Vec<sounds::Clip>)> {
-    let Some(desktop) = state.facts.current_desktop() else {
+    let Some((desktop, leaves)) = crate::desktop::drawn_leaves(state) else {
         return Vec::new();
     };
     let mut drawn = Vec::new();
     for (place, content) in &state.facts.tile_contents.tiles {
         let message = &content.message;
         let Some(view) = &message.view else { continue };
-        if place.desktop != desktop.id {
+        if place.desktop != desktop.id || !leaves.contains(&place.tile) {
             continue;
         }
         let host = message.host.as_deref().filter(|h| !h.is_empty());
@@ -372,12 +383,7 @@ fn unplaced(view: &ViewDocument) -> Vec<&attn_protocol::ViewProblem> {
 
 /// The minute the views shown draw their ages at: none when no view draws an age.
 pub(crate) fn ticks(contents: &attn_client::TileContents, now_ms: i64) -> Option<i64> {
-    let ages = (contents.tiles.values()).any(|c| {
-        c.message
-            .view
-            .as_ref()
-            .is_some_and(|v| keys::ages(&v.parts))
-    });
+    let ages = contents.tiles.values().any(|c| c.has_ages);
     ages.then_some(now_ms / 60_000)
 }
 
@@ -415,7 +421,7 @@ pub(crate) fn body(
         state.highlight = keys::resting_highlight(view, tile, &state);
     }
     let highlight = state.highlight.clone();
-    let ticks = keys::ages(&view.parts).then_some(now_ms / 60_000);
+    let ticks = content.has_ages.then_some(now_ms / 60_000);
     let place = TileKey {
         desktop: content.message.desktop_id.clone(),
         tile: tile.to_owned(),
