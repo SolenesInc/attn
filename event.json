@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: View migration guesses ownership of legacy drafts",
+  "at": "2026-12-01T23:05:24.487Z",
+  "detail": "The migration guesses ownership of legacy drafts when their profile cannot be determined. Drafts can then disappear from the profile in which the user wrote them. Handle ambiguous legacy ownership explicitly while preserving drafts and profile isolation. Independently confirmed by source inspection. The existing migration test passes and covers records with known ownership.\n"
+}
