@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "a6c23543e3c72647f45a7f2be1a65f9938233c26",
+  "head": "e56068d104cdfe9acb60e3b48fe10a238a25ebc3",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 378.327,
+    "ranOn": "e56068d104cdfe9acb60e3b48fe10a238a25ebc3"
+  },
+  "fixesBugs": [
+    "8117bb8"
+  ],
+  "noMediaReason": "The change affects PTY mouse bytes and clipboard contents. The same selection highlight appears before and after the fix.",
+  "recordings": []
+}
