@@ -633,7 +633,7 @@ fn activate_as(state: &mut State, desktop: &str, leaf: &str, announced: bool, tx
 /// As `activate`, for a press anywhere in the tile, heard as the tile's `on_press_within`: a
 /// text field in the tile the press focused keeps the focus, and a control elsewhere loses it.
 pub(crate) fn activate_pressed(state: &mut State, desktop: &str, leaf: &str, tx: &mut Tx) {
-    if !tx.focus_within() {
+    if !tx.focus_within(&format!("tile.{leaf}")) {
         tx.blur();
     }
     hold_keyboard(state, desktop, leaf);

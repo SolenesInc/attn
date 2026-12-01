@@ -345,6 +345,8 @@ fn escape_holding(app: &mut Driver, mods: Mods) {
             mods,
             pressed: true,
             repeat: false,
+            text: None,
+            consumed_mods: Mods::default(),
         },
         KeyEvent {
             key: Key::Escape,

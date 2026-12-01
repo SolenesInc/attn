@@ -140,6 +140,8 @@ fn hit(world: &mut World, key: PhysicalKeyCode, mods: Mods) {
                 mods,
                 pressed,
                 repeat: false,
+                text: None,
+                consumed_mods: Mods::default(),
             });
         }
     });
@@ -669,6 +671,8 @@ fn recording_saves_the_accelerator_and_waits_past_a_lone_modifier() {
             mods: held,
             pressed: true,
             repeat: false,
+            text: None,
+            consumed_mods: Mods::default(),
         })
     });
     assert!(writes(&world).is_empty());

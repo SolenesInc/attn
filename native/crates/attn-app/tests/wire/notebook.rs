@@ -1832,7 +1832,10 @@ fn an_input_method_composes_at_the_caret_and_only_its_commit_is_saved() {
         d.click(Target::key("notebook.editor.line.0"));
         d.press("mod+down");
     });
-    world.gesture(|d| d.runtime.ime(rune::Ime::Preedit("にほん".into(), None)));
+    world.gesture(|d| {
+        d.runtime
+            .ime(rune::Ime::Preedit("にほん".into(), None, Vec::new()))
+    });
     assert!(!editor_text(&world, "notebook.editor").contains("にほん"));
     world.gesture(|d| d.runtime.ime(rune::Ime::Commit("日本".into())));
     assert!(editor_text(&world, "notebook.editor").contains("日本"));

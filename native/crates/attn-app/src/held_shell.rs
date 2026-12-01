@@ -419,9 +419,12 @@ pub(crate) fn holding_keys(shown: El, owner: &Owner) -> El {
             crate::keys::on_key(state, ev, tx) || !matches!(ev.key, rune::Key::Modifier { .. })
         })
         .on_press_within(move |_: &mut State, tx: &mut Tx| tx.focus(pressed.clone(), false))
-        .on_focus(move |state: &mut State, _: &mut Tx| shells(state).keys = Some(focused.clone()))
-        .on_blur(move |state: &mut State, _: &mut Tx| {
-            shells(state).keys.take_if(|keys| *keys == blurred);
+        .on_focus_change(move |state: &mut State, now_focused, _: &mut Tx| {
+            if now_focused {
+                shells(state).keys = Some(focused.clone());
+            } else {
+                shells(state).keys.take_if(|keys| *keys == blurred);
+            }
         })
         .w_full()
         .grow(1.0)

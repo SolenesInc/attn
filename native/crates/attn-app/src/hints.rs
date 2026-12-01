@@ -200,8 +200,15 @@ pub(crate) fn start(state: &mut State, tx: &mut Tx) -> bool {
     let links = links_read(&keys);
     if !keys.is_empty() {
         let into = found.clone();
-        tx.find_elements(keys, move |_: &mut State, elements, _| {
-            *into.borrow_mut() = elements;
+        tx.read_elements(move |_: &mut State, all: &[ElementInfo], _| {
+            *into.borrow_mut() = keys
+                .iter()
+                .map(|key| {
+                    all.iter()
+                        .find(|e| !e.exiting && e.key.as_ref() == Some(key))
+                        .cloned()
+                })
+                .collect();
         });
     }
     tx.find_links(links, move |state: &mut State, links, tx| {
@@ -240,10 +247,10 @@ pub(crate) fn follow(state: &mut State) -> bool {
 /// The links the last frame showed that labels may take, and the elements of the ask Asks shows,
 /// while labels show.
 pub(crate) fn shown(rt: &Runtime<State>) -> Option<(Vec<ShownLink>, Vec<Option<ElementInfo>>)> {
-    if !rt.state().window.hints.on() {
+    if !rt.state.window.hints.on() {
         return None;
     }
-    let keys = elements(rt.state());
+    let keys = elements(&rt.state);
     let all = if keys.is_empty() {
         Vec::new()
     } else {

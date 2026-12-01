@@ -65,7 +65,7 @@ impl Cards {
 pub(crate) fn pointed(reading: El, cards: Cards) -> El {
     reading
         .on_pointer_move_local(move |state: &mut State, p, tx: &mut Tx| {
-            let at = (!tx.pointer_held()).then_some([p.window_x, p.window_y]);
+            let at = (!p.pressing).then_some([p.window_x, p.window_y]);
             if state.window.words.inside {
                 if !point(state, at, cards, tx) {
                     tx.live_only();

@@ -488,7 +488,15 @@ fn place_pages(state: &mut State, tx: &mut Tx) {
     }
     let mut elements: Vec<String> = keys.iter().map(view::page_key).collect();
     elements.extend(asks.then(|| crate::asks::panel::PAGE.to_owned()));
-    tx.find_elements(elements, move |state: &mut State, mut found, tx| {
+    tx.read_elements(move |state: &mut State, all: &[rune::ElementInfo], tx| {
+        let mut found: Vec<_> = elements
+            .iter()
+            .map(|key| {
+                all.iter()
+                    .find(|e| !e.exiting && e.key.as_ref() == Some(key))
+                    .cloned()
+            })
+            .collect();
         let asks_at = if asks { found.pop().flatten() } else { None };
         let dock_left = state.window.width.window - crate::shell::dock_width(state);
         let zoom = crate::settings::text_scale(&state.facts.settings);
@@ -615,32 +623,30 @@ fn follow_out(state: &mut State, tx: &mut Tx) -> bool {
         return false;
     };
     let window = state.window.tile.as_ref().map(|tile| tile.key().to_owned());
-    tx.find_elements(
-        vec![view::page_key(&page)],
-        move |state: &mut State, found, tx| {
-            let zoom = crate::settings::text_scale(&state.facts.settings);
-            let at = found
-                .into_iter()
-                .next()
-                .flatten()
-                .filter(|e| !e.inert && !e.exiting && e.opacity > 0.0)
-                .filter(|e| e.visible[2] >= 1.0 && e.visible[3] >= 1.0)
-                .map(|e| Placement {
-                    window: window.clone(),
-                    frame: e.rect.map(|v| v * zoom),
-                    visible: e.visible.map(|v| v * zoom),
-                });
-            let Some(out) = state.browser.out.as_mut().filter(|out| out.page == page) else {
-                return;
-            };
-            if out.at == at {
-                tx.live_only();
-                return;
-            }
-            out.at = at.clone();
-            report(state, page.clone(), at);
-        },
-    );
+    let key = view::page_key(&page);
+    tx.read_elements(move |state: &mut State, all: &[rune::ElementInfo], tx| {
+        let zoom = crate::settings::text_scale(&state.facts.settings);
+        let at = all
+            .iter()
+            .find(|e| !e.exiting && e.key.as_ref() == Some(&key))
+            .cloned()
+            .filter(|e| !e.inert && !e.exiting && e.opacity > 0.0)
+            .filter(|e| e.visible[2] >= 1.0 && e.visible[3] >= 1.0)
+            .map(|e| Placement {
+                window: window.clone(),
+                frame: e.rect.map(|v| v * zoom),
+                visible: e.visible.map(|v| v * zoom),
+            });
+        let Some(out) = state.browser.out.as_mut().filter(|out| out.page == page) else {
+            return;
+        };
+        if out.at == at {
+            tx.live_only();
+            return;
+        }
+        out.at = at.clone();
+        report(state, page.clone(), at);
+    });
     hand_keys(state, tx);
     false
 }

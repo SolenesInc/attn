@@ -331,7 +331,7 @@ pub(super) fn view(
                 reported.set([at.offset[0], at.viewport[0]]);
             }
         })
-        .scroll_bar_styled(attn_ui::scroll_bar(t).both_ways()),
+        .scroll_bars_xy_styled(attn_ui::scroll_bar(t), attn_ui::scroll_bar(t).horizontal()),
     };
     let line = file.line();
     let strip: Vec<El> = notes

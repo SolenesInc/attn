@@ -809,7 +809,7 @@ pub(crate) fn ime(state: &mut State, ime: &rune::Ime, tx: &mut Tx) -> bool {
         return false;
     };
     match ime {
-        rune::Ime::Preedit(text, _) => {
+        rune::Ime::Preedit(text, _, _) => {
             editor.preedit = Some(text.clone()).filter(|t| !t.is_empty())
         }
         rune::Ime::Commit(text) => {
@@ -817,7 +817,7 @@ pub(crate) fn ime(state: &mut State, ime: &rune::Ime, tx: &mut Tx) -> bool {
             editor.doc.replace(text, editor::Kind::Typing, now);
             editor.edited();
         }
-        rune::Ime::Enabled | rune::Ime::Disabled => return false,
+        rune::Ime::Select(_) | rune::Ime::Enabled | rune::Ime::Disabled => return false,
     }
     edited_editor(state, &key, tx);
     true

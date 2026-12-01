@@ -10,9 +10,9 @@ mod table;
 mod view;
 
 use attn_ui::system::Reading;
-use rune::parley::editing::{Cursor, Selection};
-use rune::parley::layout::Affinity;
 use rune::text::Span;
+use rune::text::parley::editing::{Cursor, Selection};
+use rune::text::parley::layout::Affinity;
 
 pub(crate) use doc::{Doc, Kind, Pos};
 pub(crate) use keys::{on_key, paste};
@@ -169,7 +169,10 @@ impl Editor {
         &self,
         line: usize,
         active: bool,
-    ) -> (std::rc::Rc<rune::parley::Layout<rune::text::Ink>>, Shown) {
+    ) -> (
+        std::rc::Rc<rune::text::parley::Layout<rune::text::Ink>>,
+        Shown,
+    ) {
         let (shown, spans, role) = self.text_as(line, active, None);
         (
             rune::text::layout(&shown.text, &spans, role.written(), Some(self.width)),
@@ -182,7 +185,7 @@ impl Editor {
         p: Pos,
     ) -> (
         Selection,
-        std::rc::Rc<rune::parley::Layout<rune::text::Ink>>,
+        std::rc::Rc<rune::text::parley::Layout<rune::text::Ink>>,
     ) {
         let (layout, shown) = self.laid_out(p.line, true);
         let at = shown.to_display(p.col);
@@ -254,7 +257,7 @@ impl Editor {
     pub(crate) fn within_row(
         &mut self,
         extend: bool,
-        step: impl Fn(&Selection, &rune::parley::Layout<rune::text::Ink>) -> Selection,
+        step: impl Fn(&Selection, &rune::text::parley::Layout<rune::text::Ink>) -> Selection,
     ) {
         let to = self.in_row(step);
         self.move_to(to, extend, false);
@@ -263,7 +266,7 @@ impl Editor {
     /// Where `step` takes a caret standing alone at the caret, within its row.
     pub(crate) fn in_row(
         &self,
-        step: impl Fn(&Selection, &rune::parley::Layout<rune::text::Ink>) -> Selection,
+        step: impl Fn(&Selection, &rune::text::parley::Layout<rune::text::Ink>) -> Selection,
     ) -> Pos {
         let caret = self.doc.caret;
         let (selection, layout) = self.cursor(caret);
@@ -398,7 +401,7 @@ impl Editor {
     }
 }
 
-fn line_of(layout: &rune::parley::Layout<rune::text::Ink>, cursor: Cursor) -> usize {
+fn line_of(layout: &rune::text::parley::Layout<rune::text::Ink>, cursor: Cursor) -> usize {
     let y = cursor.geometry(layout, 1.0).y0 as f32;
     layout
         .lines()

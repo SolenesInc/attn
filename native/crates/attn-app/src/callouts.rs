@@ -176,10 +176,14 @@ fn on_screen(
         .flat_map(|(i, anchor)| fixed_keys(state, anchor).into_iter().map(move |k| (i, k)))
         .collect();
     let (owners, keys): (Vec<usize>, Vec<String>) = keys.into_iter().unzip();
-    tx.find_elements(keys, move |state: &mut State, found, tx| {
+    tx.read_elements(move |state: &mut State, all: &[ElementInfo], tx| {
         let mut shown = [false; FIXED.len()];
-        for (owner, info) in owners.into_iter().zip(&found) {
-            shown[owner] |= shows(info);
+        for (owner, key) in owners.into_iter().zip(&keys) {
+            let info = all
+                .iter()
+                .find(|e| !e.exiting && e.key.as_ref() == Some(key))
+                .cloned();
+            shown[owner] |= shows(&info);
         }
         let anchors = FIXED
             .iter()

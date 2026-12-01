@@ -469,7 +469,9 @@ fn field(pane: &str, session: &str, talk: &Talk, t: &Tokens) -> El {
         .return_breaks_line()
         .on_edit(move |state: &mut State| &mut talk_of(state, &edited).draft)
         .on_input_change(|state: &mut State, _: &mut Tx| changed(state))
-        .on_blur(move |state: &mut State, _: &mut Tx| talk_of(state, &left).draft.focused = false)
+        .on_focus_lost(move |state: &mut State, _: &mut Tx| {
+            talk_of(state, &left).draft.focused = false
+        })
         .on_input_key(move |state: &mut State, ev: &KeyEvent, tx: &mut Tx| {
             composer_keys(state, (&pane, &keyed), ev, tx)
         })

@@ -1017,7 +1017,7 @@ fn wide_thumbs(world: &World) -> Vec<([f32; 4], f32)> {
         .runtime()
         .elements()
         .into_iter()
-        .filter(|e| e.key.as_deref() == Some("thumb") && e.path.contains("wide-"))
+        .filter(|e| e.key.as_deref() == Some("thumb") && e.path.contains("/scroll-scroll-area/"))
         .map(|e| (e.rect, e.opacity))
         .collect()
 }

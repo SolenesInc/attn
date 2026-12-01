@@ -342,7 +342,7 @@ fn saved_to(state: &mut State, path: PathBuf, tx: &mut Tx) {
         draft.saving = false;
     }
     close(state, tx);
-    let _ = tx.reveal_path(&path.to_string_lossy());
+    let _ = tx.reveal_path(&path);
 }
 
 fn failed(state: &mut State, why: String, tx: &mut Tx) {

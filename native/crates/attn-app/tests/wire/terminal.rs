@@ -372,9 +372,10 @@ fn an_input_method_commit_reaches_the_pty() {
     world.open_desktop();
 
     world.gesture(|app| {
-        app.runtime.ime(Ime::Preedit("´".into(), None));
+        app.runtime.ime(Ime::Preedit("´".into(), None, Vec::new()));
         app.runtime.ime(Ime::Commit("é".into()));
-        app.runtime.ime(Ime::Preedit("にほん".into(), None));
+        app.runtime
+            .ime(Ime::Preedit("にほん".into(), None, Vec::new()));
         app.runtime.ime(Ime::Commit("日本".into()));
     });
 
@@ -395,7 +396,7 @@ fn an_option_dead_key_composes_its_accent_instead_of_sending_escape() {
             rune::PhysicalKeyCode::KeyE,
             option,
             Some('e'),
-            Ime::Preedit("´".into(), None),
+            Ime::Preedit("´".into(), None, Vec::new()),
         );
         app.runtime.ime(Ime::Commit("é".into()));
     });
@@ -429,7 +430,10 @@ fn an_input_method_composes_at_the_cursor_and_opens_its_candidates_there() {
         "the first composition opens its candidates where output left the cursor: {area:?}"
     );
 
-    world.gesture(|app| app.runtime.ime(Ime::Preedit("にほn".into(), None)));
+    world.gesture(|app| {
+        app.runtime
+            .ime(Ime::Preedit("にほn".into(), None, Vec::new()))
+    });
     assert!(inputs(&world).is_empty(), "a composition sends nothing");
     let drawn = composition(&world);
     assert!(
@@ -461,7 +465,10 @@ fn a_composition_that_ends_while_a_field_has_focus_is_not_drawn_when_the_termina
     world.open_desktop();
     output(&world, 1, b"$ ");
     world.settle();
-    world.gesture(|app| app.runtime.ime(Ime::Preedit("にほ".into(), None)));
+    world.gesture(|app| {
+        app.runtime
+            .ime(Ime::Preedit("にほ".into(), None, Vec::new()))
+    });
     assert!(world.runtime().presented("terminal.r1.preedit").is_some());
 
     world

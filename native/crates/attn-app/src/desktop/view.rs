@@ -2073,7 +2073,7 @@ fn terminal_slot(
         .on_pointer_move_local(move |state: &mut State, p, tx: &mut Tx| {
             let mods = (report_mods(tx.mods()), accelerator(tx.mods()));
             let now = tx.clock();
-            let held = tx.pointer_held();
+            let held = p.pressing;
             let pointing_changed =
                 state
                     .terminals
