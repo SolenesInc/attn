@@ -26,7 +26,7 @@ pub(crate) fn unavailable(e: El) -> El {
 /// An unavailable control that draws its own strength and keeps its place on Tab, so the
 /// keyboard reaches it and reads why; it takes no press and shows no hover.
 pub(crate) fn reachable(e: El) -> El {
-    e.disabled(true)
+    e.aria_disabled(true)
         .focusable(true)
         .hover(Color::TRANSPARENT)
         .press(Color::TRANSPARENT)
