@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "8386d528998b83afcb1cac0cf92b774d54298973",
+  "head": "947755bfdbe79e9a34893f7eabdf5cc7af18701f",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 237.91,
+    "ranOn": "947755bfdbe79e9a34893f7eabdf5cc7af18701f"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./internal/daemon TestAnAgentsSteerThatTheUsersStopWithdrewWaitsUnreadUntilTheyRunTheChatAgainAndReachesTheAgentAfterThatRun",
+    "owner": "s-pn56v0"
+  },
+  "noMediaReason": "a gallery block only; the app does not draw it yet",
+  "recordings": []
+}
