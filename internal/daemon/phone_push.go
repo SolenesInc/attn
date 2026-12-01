@@ -14,6 +14,7 @@ import (
 	"github.com/victorarias/attn/internal/ask"
 	"github.com/victorarias/attn/internal/bus"
 	"github.com/victorarias/attn/internal/cloudlink"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sessionmonitor"
 	"github.com/victorarias/attn/internal/setting"
@@ -135,6 +136,9 @@ func (p *phonePushes) handle(ctx context.Context, ev bus.Event) error {
 	}
 	select {
 	case err := <-event.handled:
+		if ev.Name == FactAskOpened {
+			pausepoint.At(pausepoint.PhonePushAskHandled)
+		}
 		return err
 	case <-ctx.Done():
 		return ctx.Err()

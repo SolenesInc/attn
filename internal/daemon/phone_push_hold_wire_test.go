@@ -11,6 +11,7 @@ import (
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -23,6 +24,7 @@ type heldPushWorld struct {
 	cli   *client.Client
 	phone *pushedPhone
 	home  string
+	asks  <-chan struct{}
 }
 
 func newHeldPushWorld(t *testing.T) *heldPushWorld {
@@ -34,7 +36,7 @@ func heldPushWorldIn(t *testing.T, quiet bool, others ...fakeagent.Harness) *hel
 	t.Helper()
 	w, app, cli, phone := phonePushWorld(t, true, quiet, others...)
 	setSetting(t, app, "asks_enabled", "true")
-	return &heldPushWorld{world: w, app: app, cli: cli, phone: phone, home: app.SelectedProfile()}
+	return &heldPushWorld{world: w, app: app, cli: cli, phone: phone, home: app.SelectedProfile(), asks: w.PassesOf(pausepoint.PhonePushAskHandled)}
 }
 
 func (h *heldPushWorld) report(idle *float64) {
@@ -68,6 +70,11 @@ func (h *heldPushWorld) ask(session, subject string) string {
 	asked, err := h.cli.AskOpen(protocol.SessionID(session), "", ":::question\n"+subject+"\n- [ ] Yes\n- [ ] No\n:::\n", "", h.Path(session))
 	if err != nil {
 		h.T.Fatalf("%s asks: %v", session, err)
+	}
+	select {
+	case <-h.asks:
+	case <-time.After(fakeagent.HangGuard):
+		h.T.Fatalf("the phone pushes never handled the ask of %s", session)
 	}
 	return asked.ID
 }
@@ -233,14 +240,14 @@ func TestAHeldStopTheUserAnsweredIsNeverSent(t *testing.T) {
 			registerSessions(t, h.world, h.cli, "asker")
 			stopped, agent := h.waitingAgent()
 			h.awaitHeld()
-			if after == "done" {
-				userRunStops(h.app, agent, stopped, "yes", "Landed. <!-- attn:state=idle -->")
-			} else {
-				h.app.TypeLine(string(stopped.ID), "yes")
-				agent.Prompted()
-				testworld.AwaitStateAfter(h.app, stopped, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-			}
+			h.app.TypeLine(string(stopped.ID), "yes")
+			agent.Prompted()
+			working := testworld.AwaitStateAfter(h.app, stopped, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
 			h.ask("asker", "Still here?")
+			if after == "done" {
+				agent.Reply("Landed. <!-- attn:state=idle -->")
+				testworld.AwaitStateAfter(h.app, working, func(s protocol.Session) bool { return s.State != protocol.SessionStateWorking })
+			}
 			h.awaitHeld()
 			h.advance(pushIdleLimit)
 			h.expectOnly("ask", "Still here?")

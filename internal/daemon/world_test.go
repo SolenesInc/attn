@@ -158,7 +158,20 @@ func (w *world) PauseEvery(name string) *testworld.Pause {
 	return w.armPause(name, true)
 }
 
+// PassesOf tells the test each time the world's daemon passes the pause point name, without holding it there.
+func (w *world) PassesOf(name string) <-chan struct{} {
+	w.T.Helper()
+	w.routePauses(name)
+	return w.pauses.ArmPasses(w.T, name)
+}
+
 func (w *world) armPause(name string, every bool) *testworld.Pause {
+	w.T.Helper()
+	w.routePauses(name)
+	return w.pauses.Arm(w.T, name, every)
+}
+
+func (w *world) routePauses(name string) {
 	w.T.Helper()
 	if w.pauses == nil {
 		pauses := testworld.NewPauses()
@@ -173,7 +186,6 @@ func (w *world) armPause(name string, every bool) *testworld.Pause {
 			pauses.FailUnreached()
 		})
 	}
-	return w.pauses.Arm(w.T, name, every)
 }
 
 func (w *world) listen() {
