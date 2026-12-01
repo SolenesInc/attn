@@ -164,7 +164,11 @@ func runInstanceCase(c instanceCase, home string) (instanceWant, error) {
 	}
 	config.ReloadForTesting()
 
-	abstract := strings.NewReplacer(root, "$ROOT", home, "$HOME")
+	pairs := []string{root, "$ROOT", home, "$HOME"}
+	if rel, err := filepath.Rel(home, root); err == nil && rel != "" && rel != "." && !strings.HasPrefix(rel, "..") {
+		pairs = append([]string{"~" + string(filepath.Separator) + rel, "$ROOT"}, pairs...)
+	}
+	abstract := strings.NewReplacer(pairs...)
 	optional := func(err error) *string {
 		if err == nil {
 			return nil
