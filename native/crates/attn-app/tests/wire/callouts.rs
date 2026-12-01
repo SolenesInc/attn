@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 use super::queue::{one_desktop, plain, queue};
 use super::sidebar::{chord, desktop, pane, session, state};
+use super::terminal::{inputs, typed};
 
 const CARD: &str = "callout";
 const RING: &str = "callout.ring";
@@ -39,6 +40,14 @@ fn two_desktops() -> InitialStateMessage {
             desktop("d2", "b", "Two", vec![pane("d2", "p2", "second")]),
         ],
     )
+}
+
+fn typing_in_first() -> World {
+    let mut both = two_desktops();
+    both.desktops.as_mut().unwrap()[0].panes[0].runtime_id = "r1".into();
+    let mut world = start(both);
+    world.open_desktop();
+    world
 }
 
 fn step(anchor: &str, text: &str) -> CalloutStep {
@@ -195,6 +204,45 @@ fn the_window_answers_with_the_anchors_it_shows_and_draws_the_card_below_a_title
         drawn[1] >= target[1] + target[3],
         "the card sits below the title bar"
     );
+}
+
+#[test]
+fn a_callout_that_arrives_while_you_type_leaves_the_keys_with_the_terminal() {
+    let mut world = typing_in_first();
+    world.gesture(|app| app.type_text("ab"));
+
+    show(&mut world, "one", vec![agent("second", "Needs you")]);
+    assert_eq!(card(&world).as_deref(), Some("Needs you"));
+    world.gesture(|app| app.type_text("cd"));
+    key(&mut world, Key::Enter);
+
+    show(
+        &mut world,
+        "two",
+        vec![step("garden", "One"), agent("second", "Two")],
+    );
+    assert_eq!(card(&world).as_deref(), Some("One"));
+    world.gesture(|app| app.type_text("e"));
+    key(&mut world, Key::Right);
+    key(&mut world, Key::Escape);
+
+    assert_eq!(
+        inputs(&world),
+        ["a", "b", "c", "d", "\r", "e", "\x1b[C", "\x1b"].map(typed)
+    );
+    assert_eq!(card(&world).as_deref(), Some("One"));
+    assert!(world.daemon.sent_of("desktop_show_session").is_empty());
+
+    click(&mut world, "callout.text");
+    key(&mut world, Key::Enter);
+    assert_eq!(card(&world).as_deref(), Some("Two"));
+    key(&mut world, Key::Enter);
+    assert_eq!(card(&world), None);
+    assert_eq!(
+        shows(&world, "desktop_show_session", "session_id"),
+        ["second"]
+    );
+    assert!(world.runtime_is_at_rest());
 }
 
 #[test]
