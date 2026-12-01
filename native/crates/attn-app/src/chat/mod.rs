@@ -34,7 +34,16 @@ pub(crate) struct Tiles {
 }
 
 /// What a desktop's tiles read of its chats, for the memo that holds them.
-pub(crate) fn reads(state: &State) -> (u64, Option<i64>, bool, u64, Vec<(String, bool)>) {
+pub(crate) type Reads<'a> = (
+    u64,
+    Option<i64>,
+    bool,
+    u64,
+    Vec<(String, bool)>,
+    Option<&'a str>,
+);
+
+pub(crate) fn reads(state: &State) -> Reads<'_> {
     let chats = &state.window.desk.chats;
     let ticking =
         state_line::next_change(state, state.window.now_ms).map(|_| state.window.now_ms / 1000);
@@ -57,6 +66,11 @@ pub(crate) fn reads(state: &State) -> (u64, Option<i64>, bool, u64, Vec<(String,
         connected,
         state.window.accounts.revision,
         shells,
+        chats
+            .talks
+            .iter()
+            .find(|(_, talk)| talk.draft.focused)
+            .map(|(session, _)| session.as_str()),
     )
 }
 
