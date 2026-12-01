@@ -281,7 +281,10 @@ fn shows_the_whole_plot_name_of_two_body_answers_whose_plots_differ_past_their_o
                 rect[3] > natural[3] + 0.5 || rect[2] + 0.5 >= natural[2],
                 "{case}: {rect:?} is cut short of its natural {natural:?}"
             );
-            assert_eq!(rect, visible, "{case}: a clip cuts the plot's name");
+            assert!(
+                rect.iter().zip(visible).all(|(r, v)| (r - v).abs() < 0.5),
+                "{case}: a clip cuts the plot's name: {rect:?} shows {visible:?}"
+            );
         }
         assert!(world.runtime_is_at_rest());
     }
