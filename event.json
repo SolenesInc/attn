@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Opening a popped-out agent misroutes the main window keyboard",
+  "at": "2026-12-01T18:09:54.208Z",
+  "detail": "The main desktop stays current when showing an agent in a popped-out tile on another desktop. Its keyboard is left aimed at that tile. Main-window input can wait invisibly and replay when the tile returns. Restore keyboard ownership for the displayed desktop on successful show. Independently checked from source and reproduced with isolated app wire probes for both platform modes.\n"
+}
