@@ -40,7 +40,7 @@ type World struct {
 
 func Prepare(t testing.TB, wrapper string, harnesses ...fakeagent.Harness) *World {
 	t.Helper()
-	return prepareIn(t, worldDir(t), wrapper, harnesses, true)
+	return prepareIn(t, worldDir(t), wrapper, stackSetup{harnesses: harnesses})
 }
 
 func PrepareInLongestDataDir(t testing.TB, wrapper string, harnesses ...fakeagent.Harness) *World {
@@ -54,7 +54,7 @@ func PrepareInLongestDataDir(t testing.TB, wrapper string, harnesses ...fakeagen
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	return prepareIn(t, dir, wrapper, harnesses, true)
+	return prepareIn(t, dir, wrapper, stackSetup{harnesses: harnesses})
 }
 
 func PrepareInDataDirNamed(t testing.TB, name, wrapper string, harnesses ...fakeagent.Harness) *World {
@@ -63,7 +63,7 @@ func PrepareInDataDirNamed(t testing.TB, name, wrapper string, harnesses ...fake
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	return prepareIn(t, dir, wrapper, harnesses, true)
+	return prepareIn(t, dir, wrapper, stackSetup{harnesses: harnesses})
 }
 
 func worldDir(t testing.TB) string {
@@ -88,7 +88,7 @@ func RemoveTempDirsAfterTheDaemon(t testing.TB) {
 	t.TempDir()
 }
 
-func prepareIn(t testing.TB, dir, wrapper string, harnesses []fakeagent.Harness, withAgentKit bool) *World {
+func prepareIn(t testing.TB, dir, wrapper string, setup stackSetup) *World {
 	t.Helper()
 	production, err := config.CanonicalRuntimePath(config.DataDirForInstance(""))
 	if err != nil {
@@ -102,8 +102,8 @@ func prepareIn(t testing.TB, dir, wrapper string, harnesses []fakeagent.Harness,
 	if err := os.MkdirAll(filepath.Join(dir, "toolhome"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if withAgentKit {
-		w.kit = fakeagent.Install(t, dir, FakeAgentBinary(t), harnesses, wrapper)
+	if !setup.withoutAgentKit {
+		w.kit = fakeagent.Install(t, dir, FakeAgentBinary(t), setup.harnesses, wrapper, setup.realClaude)
 	} else {
 		if err := os.MkdirAll(filepath.Join(dir, "bin"), 0700); err != nil {
 			t.Fatal(err)

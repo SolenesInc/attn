@@ -28,12 +28,11 @@ func TestAgentMessageReachesRealClaudeThroughTheMod(t *testing.T) {
 		t.Skip("claude is not on PATH")
 	}
 	model := fakeclaudeapi.Start(t)
-	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
+	s := testworld.NewStack(t, testworld.WithRealClaude(claude))
 	work := s.Path("shop")
 	configDir := filepath.Join(s.Dir, "toolhome", ".claude")
 	writeClaudeConfig(t, claude, configDir, work)
 	s.Vars = append(s.Vars,
-		"ATTN_CLAUDE_EXECUTABLE="+claude,
 		"CLAUDE_CONFIG_DIR="+configDir,
 		"ANTHROPIC_BASE_URL="+model.URL,
 		"ANTHROPIC_API_KEY="+fakeclaudeapi.APIKey,
@@ -81,12 +80,11 @@ func TestRealClaudesFirstTurnOnItsBriefHasAttnsTools(t *testing.T) {
 		t.Skip("claude is not on PATH")
 	}
 	model := fakeclaudeapi.Start(t)
-	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
+	s := testworld.NewStack(t, testworld.WithRealClaude(claude))
 	work := s.Path("shop")
 	configDir := filepath.Join(s.Dir, "toolhome", ".claude")
 	writeClaudeConfig(t, claude, configDir, work)
 	s.Vars = append(s.Vars,
-		"ATTN_CLAUDE_EXECUTABLE="+claude,
 		"CLAUDE_CONFIG_DIR="+configDir,
 		"ANTHROPIC_BASE_URL="+model.URL,
 		"ANTHROPIC_API_KEY="+fakeclaudeapi.APIKey,
@@ -125,7 +123,7 @@ func TestRefusingAPermissionQuestionLeavesRealClaudeFreeToTakeMessages(t *testin
 				t.Skip("claude is not on PATH")
 			}
 			model := fakeclaudeapi.Start(t)
-			s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
+			s := testworld.NewStack(t, testworld.WithRealClaude(claude))
 			work := s.Path("shop")
 			configDir := filepath.Join(s.Dir, "toolhome", ".claude")
 			writeClaudeConfig(t, claude, configDir, work)
@@ -134,7 +132,6 @@ func TestRefusingAPermissionQuestionLeavesRealClaudeFreeToTakeMessages(t *testin
 				t.Fatal(err)
 			}
 			s.Vars = append(s.Vars,
-				"ATTN_CLAUDE_EXECUTABLE="+claude,
 				"CLAUDE_CONFIG_DIR="+configDir,
 				"ANTHROPIC_BASE_URL="+model.URL,
 				"ANTHROPIC_API_KEY="+fakeclaudeapi.APIKey,
@@ -280,12 +277,11 @@ func TestMailFromHomeReachesRealClaudeOnAnOutpostThroughTheMod(t *testing.T) {
 		t.Skip("claude is not on PATH")
 	}
 	model := fakeclaudeapi.Start(t)
-	home, outpost := testworld.NewStack(t), testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
+	home, outpost := testworld.NewStack(t), testworld.NewStack(t, testworld.WithRealClaude(claude))
 	work := outpost.Path("shop")
 	configDir := filepath.Join(outpost.Dir, "toolhome", ".claude")
 	writeClaudeConfig(t, claude, configDir, work)
 	outpost.Vars = append(outpost.Vars,
-		"ATTN_CLAUDE_EXECUTABLE="+claude,
 		"CLAUDE_CONFIG_DIR="+configDir,
 		"ANTHROPIC_BASE_URL="+model.URL,
 		"ANTHROPIC_API_KEY="+fakeclaudeapi.APIKey,
@@ -354,7 +350,7 @@ func realClaudeRunningATool(t *testing.T) (*testworld.Stack, *testworld.Peer, *f
 		t.Skip("claude is not on PATH")
 	}
 	model := fakeclaudeapi.Start(t)
-	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
+	s := testworld.NewStack(t, testworld.WithRealClaude(claude))
 	work := s.Path("shop")
 	configDir := filepath.Join(s.Dir, "toolhome", ".claude")
 	writeClaudeConfig(t, claude, configDir, work)
@@ -362,7 +358,6 @@ func realClaudeRunningATool(t *testing.T) (*testworld.Stack, *testworld.Peer, *f
 		t.Fatal(err)
 	}
 	s.Vars = append(s.Vars,
-		"ATTN_CLAUDE_EXECUTABLE="+claude,
 		"CLAUDE_CONFIG_DIR="+configDir,
 		"ANTHROPIC_BASE_URL="+model.URL,
 		"ANTHROPIC_API_KEY="+fakeclaudeapi.APIKey,

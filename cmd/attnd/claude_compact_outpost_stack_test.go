@@ -56,7 +56,6 @@ func newRealOutpostClaude(t *testing.T, willClose bool, vars ...string) *realOut
 			t.Fatal(err)
 		}
 		outpost.Vars = append(outpost.Vars,
-			"ATTN_CLAUDE_EXECUTABLE="+claude,
 			"CLAUDE_CONFIG_DIR="+configDir,
 			"ANTHROPIC_BASE_URL="+model.URL,
 			"ANTHROPIC_API_KEY="+fakeclaudeapi.APIKey,
@@ -64,7 +63,7 @@ func newRealOutpostClaude(t *testing.T, willClose bool, vars ...string) *realOut
 			"DISABLE_AUTOUPDATER=1",
 		)
 		outpost.Vars = append(outpost.Vars, vars...)
-	})
+	}, testworld.WithRealClaude(claude))
 	c := &realOutpostClaude{home: home, outpost: outpost, pair: pair, model: model, onOutpost: outpost.App(), ptyExit: ptyExit, configDir: configDir}
 	c.session = home.Spawn(pair.App, fakeagent.Claude, work, func(msg *protocol.SpawnSessionMessage) { msg.Host = &pair.Host })
 	c.terminal = pair.App.Terminal(c.session)

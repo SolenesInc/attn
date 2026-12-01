@@ -47,7 +47,7 @@ func newClaudeBehindToolsProxy(t *testing.T) *claudeBehindToolsProxy {
 	c.debugLog = followLines(t, fifo)
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { (*c.answer.Load())(w, r) }))
 	t.Cleanup(proxy.Close)
-	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
+	s := testworld.NewStack(t, testworld.WithRealClaude(claude))
 	c.stack = s
 	c.work = s.Path("shop")
 	c.configDir = filepath.Join(s.Dir, "toolhome", ".claude")

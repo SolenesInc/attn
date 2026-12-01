@@ -42,12 +42,18 @@ type Stack struct {
 type stackSetup struct {
 	harnesses       []fakeagent.Harness
 	withoutAgentKit bool
+	realClaude      string
 }
 
 type StackOption func(*stackSetup)
 
 func WithAgents(h ...fakeagent.Harness) StackOption {
 	return func(s *stackSetup) { s.harnesses = append(s.harnesses, h...) }
+}
+
+// WithRealClaude runs the Claude Code at executable for every Claude session in the stack.
+func WithRealClaude(executable string) StackOption {
+	return func(s *stackSetup) { s.realClaude = executable }
 }
 
 func WithoutAgentKit() StackOption {
@@ -65,7 +71,7 @@ func NewStack(t *testing.T, opts ...StackOption) *Stack {
 		opt(&setup)
 	}
 	binary := AttnBinary(t)
-	world := prepareIn(t, worldDir(t), binary, setup.harnesses, !setup.withoutAgentKit)
+	world := prepareIn(t, worldDir(t), binary, setup)
 	s := &Stack{World: world, binary: binary}
 	s.clock = listenForClock(t, s.Dir)
 	EndEachSessionCostWindow(t, s.clock)

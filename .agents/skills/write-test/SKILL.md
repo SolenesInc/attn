@@ -49,6 +49,12 @@ Each is a habit that works elsewhere and breaks a promise-only test here.
   submit to Claude). Before delivering to a new agent, await its session's
   `idle` state, not text on its screen, or delivery can return
   `skipped_pending_approval`.
+- **Running real Claude Code in a stack through `ATTN_CLAUDE_EXECUTABLE`
+  alone.** Every world links the fake agent into its `bin/` as `claude`, ahead
+  of your PATH. A version manager's wrapper, such as mise's, runs the first
+  `claude` on PATH, so the session runs the fake and the mock model sees no
+  request. Start the stack with `testworld.WithRealClaude(path)`, which leaves
+  `claude` out of `bin/`.
 - **`inBubble` cannot run real agents or watch folders.** Use a stepped-clock
   world outside a bubble (`w.advance`, `w.awaitTimer(name)`), or
   `inBubbleWithAgents` for fake terminals.

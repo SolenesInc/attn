@@ -27,7 +27,7 @@ func realModdedClaude(t *testing.T, vars ...string) (*testworld.Stack, *testworl
 		t.Skip("claude is not on PATH")
 	}
 	model := fakeclaudeapi.Start(t)
-	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
+	s := testworld.NewStack(t, testworld.WithRealClaude(claude))
 	work := s.Path("shop")
 	configDir := filepath.Join(s.Dir, "toolhome", ".claude")
 	writeClaudeConfig(t, claude, configDir, work)
@@ -35,7 +35,6 @@ func realModdedClaude(t *testing.T, vars ...string) (*testworld.Stack, *testworl
 		t.Fatal(err)
 	}
 	s.Vars = append(s.Vars,
-		"ATTN_CLAUDE_EXECUTABLE="+claude,
 		"CLAUDE_CONFIG_DIR="+configDir,
 		"ANTHROPIC_BASE_URL="+model.URL,
 		"ANTHROPIC_API_KEY="+fakeclaudeapi.APIKey,

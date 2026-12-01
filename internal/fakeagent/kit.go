@@ -34,6 +34,7 @@ type Kit struct {
 	t                testing.TB
 	cfg              config
 	binary           string
+	claude           string
 	control          net.Listener
 	mu               sync.Mutex
 	launches         map[string]chan *Run
@@ -59,7 +60,10 @@ type fake struct {
 	compactions map[string]int
 }
 
-func Install(t testing.TB, dir, binary string, harnesses []Harness, wrapper string) *Kit {
+// Install links the fake agent into dir/bin under every harness's name. A realClaude other than ""
+// runs as Claude instead, and no fake claude goes on PATH, where a version manager's wrapper for
+// realClaude would find the fake first.
+func Install(t testing.TB, dir, binary string, harnesses []Harness, wrapper, realClaude string) *Kit {
 	t.Helper()
 	toolHome := filepath.Join(dir, "toolhome")
 	cfg := config{
@@ -87,6 +91,9 @@ func Install(t testing.TB, dir, binary string, harnesses []Harness, wrapper stri
 	for _, h := range []Harness{Claude, Codex, Plug, Sigma, SampleServer} {
 		links[string(h)] = binary
 	}
+	if realClaude != "" {
+		delete(links, string(Claude))
+	}
 	mustInstall(t, cfg.Bin, links, map[string]string{configName: string(encoded)})
 	if slices.Contains(harnesses, Plug) {
 		mustInstall(t, filepath.Join(dir, "plugins", plugPluginName),
@@ -98,10 +105,13 @@ func Install(t testing.TB, dir, binary string, harnesses []Harness, wrapper stri
 		t.Fatal(err)
 	}
 	k := &Kit{
-		t: t, cfg: cfg, binary: binary, control: listener,
+		t: t, cfg: cfg, binary: binary, control: listener, claude: filepath.Join(cfg.Bin, string(Claude)),
 		launches: map[string]chan *Run{},
 		headless: make(chan *HeadlessTask, headlessTaskBacklog),
 		spares:   make(chan *Spare, headlessTaskBacklog),
+	}
+	if realClaude != "" {
+		k.claude = realClaude
 	}
 	go k.accept()
 	t.Cleanup(k.verify)
@@ -113,7 +123,7 @@ func (k *Kit) Env() []string {
 		"ATTN_TOOL_HOME=" + k.cfg.ToolHome,
 		"CODEX_HOME=" + k.cfg.CodexHome,
 		"PATH=" + k.cfg.Bin + string(os.PathListSeparator) + os.Getenv("PATH"),
-		"ATTN_CLAUDE_EXECUTABLE=" + filepath.Join(k.cfg.Bin, string(Claude)),
+		"ATTN_CLAUDE_EXECUTABLE=" + k.claude,
 		"ATTN_CODEX_EXECUTABLE=" + filepath.Join(k.cfg.Bin, string(Codex)),
 		"ATTN_SIGMA_EXECUTABLE=" + filepath.Join(k.cfg.Bin, string(Sigma)),
 		"SIGMA_HOME=" + appServerHome(filepath.Dir(k.cfg.Control), Sigma),
