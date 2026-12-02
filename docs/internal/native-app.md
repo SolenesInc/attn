@@ -87,9 +87,13 @@ schema.
   (using roles from `tree`). Combining `key` and `name` matches only while the
   element carries that name. Pointer actions wait for the target to appear and
   stop moving, scroll it into view, and return a hit receipt.
-- **Waits** (`wait`, `at_rest`, `drawn`, `state` with `includes` on a `terminal:<id>`
+- **Waits** (`wait`, `at_rest`, `state` with `includes` on a `terminal:<id>`
   slice or `expect` on any slice) time out after 30 s (`timeout_ms` overrides).
   Name every field you assert in `expect` so the wait is the assertion.
+- **`drawn`** returns once the window has drawn the runtime's latest commit, as
+  `shot` waits before it captures. A capture from outside the app shows the
+  state a read saw only after it; `NativeAppDriver.screenshot` calls it. A
+  covered or minimised window draws nothing, so the wait times out.
 - **Hosts:**
   - Named instances (or `ATTN_AUTOMATION=1`) serve automation and write
     `debug/ui-automation.json` in the app's data dir (macOS Quick Capture
