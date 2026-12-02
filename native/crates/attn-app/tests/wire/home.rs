@@ -372,6 +372,31 @@ fn following_is_not_offered_while_a_turn_is_owed() {
     assert!(!has(&world, "home.follow"));
 }
 
+/// The family each fold caret on Home draws in.
+fn caret_families(world: &World) -> Vec<Option<String>> {
+    world
+        .runtime()
+        .elements()
+        .into_iter()
+        .filter(|e| {
+            [attn_ui::glyph::CARET_DOWN, attn_ui::glyph::CARET_RIGHT]
+                .contains(&e.text.as_deref().unwrap_or_default())
+        })
+        .map(|e| e.text_style.and_then(|s| s.family))
+        .collect()
+}
+
+#[test]
+fn a_fold_caret_draws_from_the_symbols_font_the_app_carries() {
+    let mut world = home(vec![snoozed("deferred", 60)], &[]);
+    let symbols = Some("Symbols Nerd Font Mono".to_owned());
+    assert_eq!(caret_families(&world), [symbols.clone()], "closed");
+
+    expand_snoozed(&mut world);
+
+    assert_eq!(caret_families(&world), [symbols], "open");
+}
+
 #[test]
 fn snoozed_agents_sit_in_a_collapsed_group_that_lists_each_wake_time_soonest_first() {
     let mut world = home(
