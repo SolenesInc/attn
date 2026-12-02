@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "f4e395b8c623d7ea8c34f9d3efe7c291b1185c04",
+  "head": "dc31e50d555ea9ce5035c909e11474e6e18fe8f6",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 249.077,
+    "ranOn": "dc31e50d555ea9ce5035c909e11474e6e18fe8f6"
+  },
+  "noMediaReason": "Harness and automation change; scenario screenshots are the evidence, linked on the seed",
+  "recordings": []
+}
