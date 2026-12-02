@@ -544,8 +544,7 @@ impl ShelfEntry {
         let entry = recolored_at_once(ground.pressable(entry, shape.corner));
         let entry = match self.place {
             Place::Current => entry.fill(ground.rest).border(1.0, t.border_hover),
-            _ if self.stacked() => entry.fill(ground.rest),
-            _ => entry,
+            _ => entry.fill(ground.rest),
         };
         if self.stacked() {
             door::clip_round(entry, shape.corner)

@@ -1307,23 +1307,8 @@ const SIDEBAR_GOES: &str =
 const SPOTLIGHT_MARKS: &str = "the spotlight's corner marks come and go at once";
 
 const IN_VIEW_BAR: &str = "the brand bar of the row in view comes and goes at once";
-const TAKES_PLACE: &str = "a tile dragged off the shelf takes another's place";
-const CLOSES: &str = "a tile closes";
-const ROWS_TRADE_PLACES: &str = "rows that trade places slide through each other on the way";
 
 const LANDS_AT_ONCE: &[AllowRow] = &[
-    AllowRow::new("ink-overlap", "shelf/shelf.entry.", TAKES_PLACE, ROWS_TRADE_PLACES).max(2),
-    AllowRow::new("ink-overlap", "sidebar.session.", TAKES_PLACE, ROWS_TRADE_PLACES).max(2),
-    AllowRow::new("ink-overlap", "tile.b.", TAKES_PLACE, ROWS_TRADE_PLACES).max(3),
-    AllowRow::new("ink-overlap", "shelf/shelf.entry.", CLOSES, ROWS_TRADE_PLACES).max(1),
-    AllowRow::new("ink-overlap", "sidebar.session.", CLOSES, ROWS_TRADE_PLACES).max(1),
-    AllowRow::new(
-        "ink-overlap",
-        "sidebar.home.",
-        "the sidebar hides",
-        "the sidebar's words slide out under the tiles that take its room",
-    )
-    .max(1),
     AllowRow::new("pop-in", ".in-view", "", IN_VIEW_BAR).max(2),
     AllowRow::new("pop-in", ".spotlight.", "", SPOTLIGHT_MARKS).max(4),
     AllowRow::new("pop-out", ".spotlight.", "", SPOTLIGHT_MARKS).max(4),

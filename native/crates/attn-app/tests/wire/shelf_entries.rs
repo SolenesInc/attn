@@ -340,7 +340,10 @@ fn a_new_column_in_use_changes_the_entries_colours_at_once_while_the_frame_and_t
         .paint
         .iter()
         .flatten()
-        .map(|paint| paint.colors[0].a.to_bits())
+        .map(|paint| {
+            let c = paint.colors[0];
+            [c.r, c.g, c.b, c.a].map(f32::to_bits)
+        })
         .collect();
     assert!(hovered.len() > 3, "the hover fades out");
     world.advance(Duration::from_secs(1));

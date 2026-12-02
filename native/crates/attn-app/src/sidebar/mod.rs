@@ -56,6 +56,7 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Option<El> {
     Some(
         row()
             .key("sidebar.frame")
+            .paint_order(-1)
             .h_full()
             .child(sidebar)
             .child(width::handle(t))
@@ -760,6 +761,7 @@ fn desktop_groups(
                     .filter(|(target, _)| *target == at)
                     .map(|(_, seam)| seam);
                 line(state, &lines[at], occurrence, seam, &build, t)
+                    .paint_order(crate::desktop::paint_order_in_row(at - start, i - start))
             })
             .collect();
         groups.push(group.children(rows));
@@ -1124,6 +1126,7 @@ fn agent_row(
         .min_w(NAME_MIN_W);
     let mut row = ListRow::new(key.clone(), format!("Open {}", agent.name))
         .on(surface)
+        .opaque()
         .lead(lead(state, &key, agent, logos, ground, t))
         .title_el(name)
         .in_view(agent.selected)
@@ -1471,6 +1474,7 @@ fn tile_row(key: String, tile: &TileRow, in_current: bool, t: &Tokens) -> El {
         .chain([close_tile_button(&key, tile)]);
     ListRow::new(key.clone(), format!("Open {}", tile.title))
         .on(surface)
+        .opaque()
         .lead(system::icon(
             tile.icon(),
             IconSize::Regular,

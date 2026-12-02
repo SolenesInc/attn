@@ -89,6 +89,7 @@ pub struct ListRow {
     item_value: Option<String>,
     select_role: &'static str,
     surface: Option<Color>,
+    opaque: bool,
     tint: Option<Color>,
     help: Option<String>,
     asides_give_way: bool,
@@ -149,6 +150,7 @@ impl ListRow {
             item_value: None,
             select_role: "button",
             surface: None,
+            opaque: false,
             tint: None,
             help: None,
             asides_give_way: false,
@@ -642,6 +644,13 @@ impl ListRow {
         self
     }
 
+    /// The row covers what lies under it with its surface at rest, so a row that slides past
+    /// another in a reorder hides the words it passes.
+    pub fn opaque(mut self) -> Self {
+        self.opaque = true;
+        self
+    }
+
     pub fn build(self, t: &Tokens) -> El {
         self.build_with(None, t)
     }
@@ -698,6 +707,11 @@ impl ListRow {
                 (lit, lit, None)
             }
             (None, false) => (below, Color::TRANSPARENT, None),
+        };
+        let fill = if self.opaque {
+            crate::colors::mix_srgb(below, fill.alpha(1.0), fill.a)
+        } else {
+            fill
         };
         let row_key = self.key.clone();
         let part = move |e: El, name: &str| e.key(format!("{row_key}.{name}")).role("none");

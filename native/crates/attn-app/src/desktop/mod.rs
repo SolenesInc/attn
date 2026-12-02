@@ -70,7 +70,7 @@ pub(crate) use shelf::{
 };
 pub use tile_look::FocusStyle;
 pub(crate) use tile_look::{choose_soft as choose_soft_tiles, soft_chosen as soft_tiles};
-pub(crate) use view::{Room, area, session_of_leaf};
+pub(crate) use view::{Room, area, paint_order_in_row, session_of_leaf};
 pub use windows::{
     Deliver, Opened, Opener, Placement, Setup, TileWindow, on_close as tile_window_closed,
     on_quit as tile_window_quits, tile_window_leaf,

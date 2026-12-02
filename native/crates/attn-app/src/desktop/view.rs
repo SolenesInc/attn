@@ -903,15 +903,13 @@ fn laid_out(
     let tiles = placed.leaves.iter().filter_map(|(id, rect)| {
         let leaf = leaves.iter().find(|l| l.id == *id)?;
         let tile = super::nudge::apply(tile(leaf, cx), cx.nudged, &leaf.id);
-        let joins = slide != 0.0 && was.is_some_and(|was| !was.shows(id)) && slides(&leaf.kind);
-        let tile = if joins {
-            tile.transition(super::row_slide::joining(
-                slide,
-                Shelf::row_spring(),
-                tile_transition(&leaf.kind),
-            ))
-        } else {
-            tile
+        let enters = was.filter(|was| !was.shows(id));
+        let tile = match enters {
+            Some(_) if slide != 0.0 && slides(&leaf.kind) => tile.transition(
+                super::row_slide::joining(slide, Shelf::row_spring(), tile_transition(&leaf.kind)),
+            ),
+            Some(was) if was.vacates(*rect, &shown) => tile.enter_delay(TILE_EXIT_FADED),
+            _ => tile,
         };
         Some(pinned(tile, cx.screen.place(*rect)))
     });
@@ -1358,6 +1356,13 @@ fn document_controls(leaf: &Leaf, cx: &TileCx) -> Option<El> {
     ))
 }
 
+/// Where the `index`th of a row's `len` entries paints among the others: over every entry
+/// after it, so an entry that moves toward the row's start covers the ones it passes, and over
+/// an entry still leaving the row, which keeps the order it had among more entries.
+pub(crate) fn paint_order_in_row(index: usize, len: usize) -> i16 {
+    i16::MAX - (index + len) as i16
+}
+
 /// `el` and what it holds move on the row's spring: launched hard and passing their rest a
 /// little, by design.
 pub(super) fn moves_with_the_row(el: El) -> El {
@@ -1368,15 +1373,21 @@ pub(super) fn moves_with_the_row(el: El) -> El {
 /// How a tile joins and leaves the row: it grows in and shrinks out, fading, and a browser tile
 /// snaps.
 fn tile_transition(kind: &LeafKind) -> rune::Transition {
-    use rune::{Spring, SpringPair, Transition};
+    use rune::{SpringPair, Transition};
     if !slides(kind) {
         return Transition::none();
     }
     Transition::asymmetric(Transition::scale(0.9), Transition::scale(0.92)).springs(SpringPair {
         enter: Shelf::row_spring(),
-        exit: Spring::new(0.11, 0.0),
+        exit: TILE_EXIT,
     })
 }
+
+const TILE_EXIT: rune::Spring = rune::Spring::new(0.11, 0.0);
+
+/// How long a tile that takes a leaving tile's place holds its entrance, so the two headers
+/// never show at once: by then `TILE_EXIT` has faded the leaving tile to 0.8 %.
+const TILE_EXIT_FADED: f32 = 0.12;
 
 /// Whether a tile moves with the row: a browser tile's page snaps instead.
 fn slides(kind: &LeafKind) -> bool {

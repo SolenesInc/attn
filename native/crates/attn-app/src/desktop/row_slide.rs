@@ -42,6 +42,14 @@ impl ShownRow {
         self.leaves.iter().any(|(id, _)| id == leaf)
     }
 
+    /// Whether a tile this row showed and `next` no longer does lay across `rect`, so a tile
+    /// standing there in `next` takes the place of one that is leaving.
+    pub(crate) fn vacates(&self, rect: [f32; 4], next: &ShownRow) -> bool {
+        self.leaves
+            .iter()
+            .any(|(id, [x, _, w, _])| !next.shows(id) && *x < rect[0] + rect[2] && rect[0] < x + w)
+    }
+
     /// How far, in points, the screen's contents move going from `self` to `next`: as far as
     /// the first tile on both screens moves, or the area's width toward the side the screen
     /// moved from when none stays. Nothing when the row's columns or the area's width changed.

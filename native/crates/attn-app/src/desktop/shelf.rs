@@ -399,13 +399,17 @@ fn view(state: &State, shelf: Option<Shelf>, t: &Tokens) -> Option<El> {
         let marked = marked(count_key(side));
         shelf.row.count(side).map(|c| count(&c, marked, t))
     };
-    let entries = shelf.row.shown().map(|e| match e.drawn.place() {
-        Place::OffScreen => {
-            let drop = marked(&entry_key(&e.of.key));
-            off_screen(e, id, shelf.previewed, drop, t)
-        }
-        Place::OnScreen => on_screen(e, id, t),
-        Place::Current => current(e, t),
+    let len = shelf.row.shown().count();
+    let entries = shelf.row.shown().enumerate().map(|(i, e)| {
+        let entry = match e.drawn.place() {
+            Place::OffScreen => {
+                let drop = marked(&entry_key(&e.of.key));
+                off_screen(e, id, shelf.previewed, drop, t)
+            }
+            Place::OnScreen => on_screen(e, id, t),
+            Place::Current => current(e, t),
+        };
+        entry.paint_order(super::view::paint_order_in_row(i, len))
     });
     Some(
         owner()
