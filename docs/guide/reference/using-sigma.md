@@ -106,6 +106,20 @@ keyboard, unless you are writing in the composer: then Return still sends your
 words, and Escape moves to the card. On the card, Return allows the call and
 Escape denies it.
 
+When the chat's provider has no account on the chat's machine, a sign-in card
+shows above the composer, and Send and Continue wait. The composer keeps what
+you write, and Return in it presses **Sign in**. A provider that signs in with a
+command, such as Claude, runs it in a terminal the card holds, on the chat's
+machine; once the command ends and the account is there, the card goes and Send
+works. While that terminal holds the keyboard, the Settings shortcut gives the
+keyboard back to the card's **Cancel**. A provider that signs in on a web page
+opens it in your browser, on the computer you run Attn on, and **Open the page
+again** opens it again. **Cancel** stops a sign-in in the terminal or the
+browser, and closing the chat's tile stops it too. When a sign-in fails or is
+cancelled, the card says why and offers **Try again**. When a provider signs you
+out in the middle of a chat, its run ends saying so and the card comes back; the
+chat is kept.
+
 Ctrl+Shift+M (⌘⇧M), or the model chip under the composer, opens the model
 picker for the chat. Type to filter, move with the arrows, and press Space to
 pick a model, then an effort. Attn remembers your last pick in any Sigma chat:
