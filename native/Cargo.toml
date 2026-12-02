@@ -22,6 +22,7 @@ sctk-adwaita = { git = "https://github.com/SolenesInc/rune", rev = "43406f16ad90
 parley_engine = { git = "https://github.com/SolenesInc/rune", rev = "43406f16ad9078766b641751ebb4151edd01bc87" }
 accesskit_windows = { git = "https://github.com/SolenesInc/rune", rev = "43406f16ad9078766b641751ebb4151edd01bc87" }
 accesskit_atspi_common = { git = "https://github.com/SolenesInc/rune", rev = "43406f16ad9078766b641751ebb4151edd01bc87" }
+accesskit_unix = { git = "https://github.com/SolenesInc/rune", rev = "43406f16ad9078766b641751ebb4151edd01bc87" }
 accesskit_macos = { git = "https://github.com/SolenesInc/rune", rev = "43406f16ad9078766b641751ebb4151edd01bc87" }
 
 # Named instances' app: release, with the app's own crate unoptimized, so an
