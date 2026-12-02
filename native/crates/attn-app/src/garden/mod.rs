@@ -9,6 +9,7 @@ mod reading;
 pub(crate) mod search;
 mod sheet;
 mod spot;
+mod state_menu;
 mod tile;
 pub(crate) mod v2;
 mod view;
@@ -51,10 +52,13 @@ pub(crate) fn modal_open(state: &State) -> bool {
 
 pub(crate) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
     v2::overlay(state, t, layers);
+    state_menu::overlay(state, t, layers);
     if let Some(confirm) = &state.window.garden.cancel_wait {
         cancel_wait_dialog(confirm, t, layers);
     }
 }
+
+pub(crate) use state_menu::is_open as state_menu_open;
 
 pub(super) fn wake_wait_now(state: &mut State, seed_id: &str, tx: &mut Tx) {
     let seed_id = seed_id.to_owned();
@@ -365,6 +369,8 @@ pub(crate) struct Garden {
     pub(crate) lens: v2::Lens,
     pub(crate) bed_form: Option<v2::BedForm>,
     pub(crate) bed_picker: Option<v2::BedPicker>,
+    /// The seed page whose state menu is open.
+    state_menu: Option<state_menu::Open>,
     pub(super) cancel_wait: Option<CancelWaitConfirm>,
     pub(super) pages: HashMap<PageKey, PageBucket>,
     pub(super) search: SearchState,
@@ -489,6 +495,7 @@ pub(crate) fn close(state: &mut State) {
     window.garden.full = false;
     window.garden.bed_form = None;
     window.garden.bed_picker = None;
+    window.garden.state_menu = None;
     window.garden.cancel_wait = None;
     window.garden.pages.clear();
     window.garden.search = SearchState::default();
@@ -573,6 +580,7 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
             garden.bed = v2::BedFilter::All;
             garden.bed_form = None;
             garden.bed_picker = None;
+            garden.state_menu = None;
             garden.cancel_wait = None;
             garden.trail.clear();
             garden.wide_in = None;

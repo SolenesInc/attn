@@ -26,6 +26,7 @@ mod pictures;
 mod scale;
 mod search;
 mod seed_chip;
+mod state_menu;
 mod terminal_seeds;
 mod tile;
 mod v2;

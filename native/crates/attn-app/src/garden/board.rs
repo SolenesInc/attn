@@ -78,10 +78,10 @@ pub(crate) enum Verb {
     Replant,
 }
 
-const VERBS: [Verb; 4] = [Verb::Park, Verb::Harvest, Verb::Wither, Verb::Replant];
+pub(super) const VERBS: [Verb; 4] = [Verb::Park, Verb::Harvest, Verb::Wither, Verb::Replant];
 
 impl Verb {
-    fn name(self) -> &'static str {
+    pub(super) fn name(self) -> &'static str {
         match self {
             Verb::Park => "park",
             Verb::Harvest => "harvest",
@@ -94,7 +94,7 @@ impl Verb {
         VERBS.into_iter().find(|v| v.name() == name)
     }
 
-    fn label(self) -> &'static str {
+    pub(super) fn label(self) -> &'static str {
         match self {
             Verb::Park => "Park",
             Verb::Harvest => "Harvest",
@@ -104,7 +104,7 @@ impl Verb {
     }
 
     /// What the compose line asks the user to write down.
-    fn prompt(self) -> &'static str {
+    pub(super) fn prompt(self) -> &'static str {
         match self {
             Verb::Harvest => "what got done",
             Verb::Wither => "why nobody should pick this up",
@@ -113,12 +113,12 @@ impl Verb {
         }
     }
 
-    fn required(self) -> bool {
+    pub(super) fn required(self) -> bool {
         self == Verb::Harvest
     }
 
     /// Harvest and wither store the words on the seed as its reason; the other moves refuse one.
-    fn reason_on_seed(self) -> bool {
+    pub(super) fn reason_on_seed(self) -> bool {
         matches!(self, Verb::Harvest | Verb::Wither)
     }
 
@@ -464,7 +464,7 @@ fn card_key(id: &str) -> String {
     format!("{CARD_PREFIX}{id}")
 }
 
-fn held_by_other(seed: &Seed, names: &SessionNames) -> String {
+pub(super) fn held_by_other(seed: &Seed, names: &SessionNames) -> String {
     if seed.claimed {
         model::tender_of(seed, names)
     } else {
@@ -605,8 +605,7 @@ fn cancel_compose(state: &mut State, tx: &mut Tx) {
     }
 }
 
-/// Sends the composed move. Harvest and wither keep the words on the seed as its reason and a
-/// park keeps them as its comment; a replant writes them on the log first, as a note.
+/// Sends the composed move.
 fn commit(state: &mut State, tx: &mut Tx) {
     let names = model::session_names(&state.facts.sessions, &state.facts.harnesses);
     let walk = board(state);
@@ -628,13 +627,38 @@ fn commit(state: &mut State, tx: &mut Tx) {
     walk.busy = true;
     let force = !held_by_other(&seed, &names).is_empty();
     let said = (!words.is_empty()).then_some(words);
+    let id = seed.id.clone();
+    send_move(
+        state,
+        &seed,
+        verb,
+        said,
+        force,
+        move |state, outcome, tx| moved(state, &id, outcome, tx),
+        tx,
+    );
+}
+
+type Done = Box<dyn FnOnce(&mut State, Result<(), String>, &mut Tx)>;
+
+/// Moves `seed` by `verb`, taking it from another tender when `force`. Harvest and wither keep
+/// `said` on the seed as its reason and a park keeps it as its comment; a replant writes it on
+/// the log first, as a note. `done` hears how the move went.
+pub(super) fn send_move(
+    state: &mut State,
+    seed: &Seed,
+    verb: Verb,
+    said: Option<String>,
+    force: bool,
+    done: impl FnOnce(&mut State, Result<(), String>, &mut Tx) + 'static,
+    tx: &mut Tx,
+) {
     let note = said.clone().filter(|_| verb == Verb::Replant);
     let id = seed.id.clone();
-    let transition = move |state: &mut State, tx: &mut Tx| {
-        let seed_id = seed.id.clone();
+    let transition = move |state: &mut State, done: Done, tx: &mut Tx| {
         state.ask(
             |request_id| SeedTransitionMessage {
-                seed_id,
+                seed_id: id,
                 verb: verb.name().into(),
                 reason: said.clone().filter(|_| verb.reason_on_seed()),
                 comment: said.clone().filter(|_| verb == Verb::Park),
@@ -649,15 +673,16 @@ fn commit(state: &mut State, tx: &mut Tx) {
                         .map(|_| ())
                         .ok_or_else(|| "The move was refused".to_owned())
                 });
-                moved(state, &seed.id, outcome, tx);
+                done(state, outcome, tx);
             },
             tx,
         );
     };
+    let done: Done = Box::new(done);
     let Some(body) = note else {
-        return transition(state, tx);
+        return transition(state, done, tx);
     };
-    let seed_id = id.clone();
+    let seed_id = seed.id.clone();
     state.ask(
         |request_id| SeedNoteMessage {
             seed_id,
@@ -666,8 +691,8 @@ fn commit(state: &mut State, tx: &mut Tx) {
             ..SeedNoteMessage::new()
         },
         move |state, answer, tx| match answer.outcome() {
-            Ok(_) => transition(state, tx),
-            Err(reason) => moved(state, &id, Err(reason), tx),
+            Ok(_) => transition(state, done, tx),
+            Err(reason) => done(state, Err(reason), tx),
         },
         tx,
     );

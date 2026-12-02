@@ -60,7 +60,7 @@ impl Spot {
         state.window.garden.edits.get(self)
     }
 
-    fn busy(&self, state: &State) -> bool {
+    pub(super) fn busy(&self, state: &State) -> bool {
         self.edit(state).is_some_and(|e| e.busy)
     }
 
@@ -253,8 +253,29 @@ impl Spot {
         after: impl FnOnce(&mut State, &Answer, &mut Tx) + 'static,
         tx: &mut Tx,
     ) {
-        if self.busy(state) {
+        let Some(writing) = self.begin(state) else {
             return;
+        };
+        let spot = self.clone();
+        let id = id.unwrap_or_else(|| state.next_request_id());
+        let command = build(id.clone());
+        state.ask_as(
+            id,
+            &command,
+            move |state, answer, tx| {
+                after(state, &answer, tx);
+                spot.finish(state, answer.outcome().map(|_| ()), writing, &home, tx);
+            },
+            tx,
+        );
+    }
+
+    /// Marks the part's move under way, unless its own last move is, and drops the refusals
+    /// other parts' moves left; their words and their moves under way stay. Says whether the
+    /// part was being written.
+    pub(super) fn begin(&self, state: &mut State) -> Option<bool> {
+        if self.busy(state) {
+            return None;
         }
         let garden = &mut state.window.garden;
         garden
@@ -265,31 +286,33 @@ impl Spot {
         edit.busy = true;
         edit.failure = None;
         garden.revision += 1;
-        let spot = self.clone();
-        let id = id.unwrap_or_else(|| state.next_request_id());
-        let command = build(id.clone());
-        state.ask_as(
-            id,
-            &command,
-            move |state, answer, tx| {
-                after(state, &answer, tx);
-                if spot.edit(state).is_none() {
-                    return;
+        Some(writing)
+    }
+
+    /// Ends the move `begin` started: once it is done, the part's field closes and the keyboard
+    /// goes to `home`, unless the user is typing in another part; a refusal stays on the part.
+    pub(super) fn finish(
+        &self,
+        state: &mut State,
+        outcome: Result<(), String>,
+        writing: bool,
+        home: &str,
+        tx: &mut Tx,
+    ) {
+        if self.edit(state).is_none() {
+            return;
+        }
+        let moves_keyboard = self.may_move_keyboard(state, tx);
+        match outcome {
+            Ok(()) if moves_keyboard => self.close(state, home, writing, tx),
+            Ok(()) => self.forget(state),
+            Err(reason) => {
+                self.fail(state, reason);
+                if writing && moves_keyboard {
+                    tx.focus(self.field(), true);
                 }
-                let moves_keyboard = spot.may_move_keyboard(state, tx);
-                match answer.outcome() {
-                    Ok(_) if moves_keyboard => spot.close(state, &home, writing, tx),
-                    Ok(_) => spot.forget(state),
-                    Err(reason) => {
-                        spot.fail(state, reason);
-                        if writing && moves_keyboard {
-                            tx.focus(spot.field(), true);
-                        }
-                    }
-                }
-            },
-            tx,
-        );
+            }
+        }
     }
 }
 

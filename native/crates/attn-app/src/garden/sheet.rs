@@ -7,8 +7,7 @@ use attn_ui::blocks::{
     Block, Byline, Card, Entry, Head, Inline, Prose, Section, Stack, Standing, entries,
 };
 use attn_ui::system::{
-    Button, FieldState, Link, Look, Said, Size, Tone, Type, area_box, dot_on_line, meter, tag,
-    words,
+    Button, FieldState, Link, Look, Said, Size, Tone, Type, area_box, meter, tag, words,
 };
 use rune::{El, KeyEvent, TextEdit, Tx, col, memo, row};
 use rune_kit::TextArea;
@@ -133,14 +132,7 @@ impl Sheet<'_> {
     /// id, then `notes`.
     pub(super) fn head(&self, here: &Seed, aside: Vec<El>, notes: Vec<El>) -> Head {
         let t = self.t;
-        let mut facts = Byline::new().key(self.key("head.meta")).wrap().push(
-            Inline::loose()
-                .child(dot_on_line(
-                    super::view::state_color(&here.status, t),
-                    Type::Small,
-                ))
-                .child(said(here.status.clone(), t)),
-        );
+        let mut facts = Byline::new().wrap();
         if let Some((sentence, _)) = model::harvest_when(here) {
             facts = facts.push(self.harvest_when(here, sentence));
         }
@@ -188,6 +180,12 @@ impl Sheet<'_> {
             .said(model::ago(&here.created_at, self.now_ms), t)
             .id(here.id.clone(), t.text_tertiary)
             .build(t);
+        let facts = Inline::joined()
+            .key(self.key("head.meta"))
+            .w_full()
+            .child(self.state_trigger(here))
+            .child(words("·", Type::Small, t.text_dimmed).a11y_hidden())
+            .child(facts.grow(1.0).min_w(0.0));
         let gone_to = self
             .garden
             .check_focus
@@ -203,8 +201,12 @@ impl Sheet<'_> {
         } else {
             facts
         };
-        let head = Head::new(self.key("head.title"), here.title.clone())
-            .note(Stack::tight().child(facts).children(notes));
+        let head = Head::new(self.key("head.title"), here.title.clone()).note(
+            Stack::tight()
+                .child(facts)
+                .children(self.state_composer(here))
+                .children(notes),
+        );
         aside.into_iter().fold(head, Head::aside)
     }
 

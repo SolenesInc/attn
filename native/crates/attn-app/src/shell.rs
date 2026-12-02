@@ -1061,6 +1061,7 @@ pub(crate) fn covered(state: &State) -> Covered {
         || (!crate::desktop::header_pop::is_in_sheet(state)
             && window.desk.header_pop.open.is_some())
         || crate::sidebar::bar_peek::is_open(state)
+        || crate::garden::state_menu_open(state)
         || window.snooze.is_some()
         || window.harness_menu.is_some()
         || window.session_menu.is_some()
