@@ -79,7 +79,8 @@ To pin a revision already on `main`, run `scripts/rune-bump --rev <rev>`.
 A sync is the same flow with a branch that merges upstream `dev` into `main`:
 resolve the conflicts, re-fit the rows that conflict, and run
 `scripts/rune-bump --branch <sync-branch>`. The merge base of `main` and upstream
-`dev` says what has been taken. The weekly sync runs from
+`dev` says what has been taken, and `scripts/rune-upstream digest` lists what the
+next sync brings, by area. The weekly sync runs from
 `.agents/skills/rune-upstream-review`.
 
 Each sync also measures the build's memory. A cold build of the `rune` lib tests

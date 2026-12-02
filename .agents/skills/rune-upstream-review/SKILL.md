@@ -1,95 +1,154 @@
 ---
 name: rune-upstream-review
 description:
-  Use only when the weekly upstream Rune review automation starts you, or the
-  user asks which upstream Rune commits are worth picking.
+  Use only when the weekly Rune upstream automation starts you, or the user
+  asks to merge upstream Rune into attn's fork.
 ---
 
-# Review upstream Rune for picks
+# Merge upstream Rune into the fork each week
 
-attn's Rune fork takes upstream changes only by cherry-pick, as
-[The Rune fork](../../../docs/internal/rune-fork.md) says. Each week you read
-the commits upstream (`anomalyco/rune`) added to `dev` since the last review,
-and ask the user which ones attn should pick. You don't pick. The Orchestrator
-picks with `scripts/rune-bump --pick`.
+attn's Rune fork (`SolenesInc/rune`) takes upstream's changes by merging
+upstream `dev` into the fork's `main` through a branch, as
+[The Rune fork](../../../docs/internal/rune-fork.md) says. Each week you run
+that merge, carry the fork's rows across it, and land attn's pin on the result.
+Nobody reviews upstream's commits one by one: the pin moves only when every
+test `FORK.md` names and attn's native suite pass.
 
 Never open an issue, a pull request or a discussion on `anomalyco/rune`, and
-never comment there. The only change you make to the fork is moving the "Last
-upstream commit reviewed" line in its `FORK.md`, with
-`scripts/rune-upstream reviewed`.
+never comment there.
 
 Your stake is the seed named in the automation's opening message. Each weekly
 run comes to you on the same stake, so leave it open between runs.
 
-## Read the new commits
+Run on oma. Mind the traps in [The Rune fork](../../../docs/internal/rune-fork.md#traps),
+above all the GPU test deadlock: run one test command at a time.
 
-1. Run `git pull --ff-only`. If this file changed, read it again.
-2. Run `attn ask list`. If your ask from an earlier week is still open, close
-   it with `attn ask close <id> -m "This week's list replaces it"`. The line in
-   `FORK.md` moves only after the user answers, so this week's list still
-   holds that ask's commits.
-3. Run `scripts/rune-upstream list`. It fetches upstream's `dev` and the fork's
-   `main` into the Rune clone at `~/projects/rune`. Its first line names the
-   commit the list reads through. Record that commit as `<through>` in a note
-   on your stake.
-4. Read `FORK.md` on the fork's `main`
-   (`git -C ~/projects/rune show refs/rune-upstream/fork/main:FORK.md`). Its
-   "Our changes" rows tell you what attn changed in Rune and why.
+## Read what the sync brings
 
-## Choose the candidates
+1. Run `git pull --ff-only` in this folder. If this file changed, read it
+   again.
+2. Run `attn ask list`. Close last week's ask if it is still open:
+   `attn ask close <id> -m "This week's sync replaces it"`.
+3. Note the time: the sync's wall time runs from here to the landing.
+4. Run `scripts/rune-upstream digest >digest.txt`. It fetches upstream's `dev`
+   and the fork's `main` into the Rune clone at `~/projects/rune`, and lists
+   each upstream commit since their merge base with its changelog entries.
+   Attach the file to your stake with
+   `attn seed attach <stake> --path digest.txt --move`. When the digest lists no
+   commits, note that on your stake and stop.
 
-Keep a commit when it touches an area attn cares about:
+## Merge upstream on a branch
 
-- text and IME: shaping, editing, carets, selection, input methods, dead keys;
-- Linux and Wayland;
-- frame pacing: when frames are scheduled, presented or skipped, and idle CPU;
-- the code an "Our changes" row in `FORK.md` changed, because a fix there may
-  replace or break our change.
+1. Make a Rune worktree on a new branch from the fork's `main`, named for
+   today, and merge upstream's `dev` into it:
 
-Drop the rest, such as Windows, web and wasm, and the commits the list shows
-apart because they change only files `main` has deleted. To judge a commit,
-read its message and diff with `git -C ~/projects/rune show <commit>`.
+   ```sh
+   git -C ~/projects/rune worktree add -b sync-<yyyy-mm-dd> ~/projects/rune--sync-<yyyy-mm-dd> refs/rune-upstream/fork/main
+   cd ~/projects/rune--sync-<yyyy-mm-dd>
+   git merge --no-commit refs/rune-upstream/upstream/dev
+   git diff --name-only --diff-filter=U | wc -l
+   ```
 
-For each candidate, write one line on what it would give attn's native app,
-in the user's terms: what they would see or stop seeing. Say whether it
-applies alone, as the list shows. A commit that conflicts often builds on an
-earlier upstream commit; name that commit when you find it, so the pick takes
-both.
+   Note the count of conflicted files.
+2. Resolve each conflicted file:
+   - A file the fork changed and upstream changed: take upstream's version
+     with `git checkout --theirs <file>`, then write the fork's lines back at
+     upstream's new anchors. `git diff <merge-base> refs/rune-upstream/fork/main -- <file>`
+     shows the fork's lines. Writing them by hand is faster than editing
+     conflict markers.
+   - A file the fork deleted, such as upstream's own workflows: keep it
+     deleted with `git rm <file>`.
+   - A file upstream moved or split: put the fork's lines where upstream's code
+     now lives. Where Rust allows, put them in a file of the fork's own, such
+     as an inherent `impl` in its own module, so the next merge does not
+     conflict there again.
+3. Settle each row whose code the merge touched, by the rules in
+   [What goes into the fork](../../../docs/internal/rune-fork.md#what-goes-into-the-fork).
+   To drop a row that upstream now covers, delete its code, its tests and its
+   line in `FORK.md`, and move attn to upstream's name for the same thing.
+   Write down each row you drop and each clash, with the upstream commit
+   behind it.
+4. Check that the crates the fork tests build, fix what fails, and commit the
+   merge. Its message names upstream's `dev` commit.
 
-## Ask the user
+   ```sh
+   cargo check -p rune -p rune-kit -p rune-mermaid --tests --features rune-kit/markdown,rune-kit/mermaid
+   git commit -m "Merge upstream dev $(git rev-parse --short=9 refs/rune-upstream/upstream/dev) into main"
+   ```
 
-Ask once, with one `:::question-multi` that lists the candidates in upstream
-order:
+## Measure the build's memory
+
+Measure a cold build of the `rune` lib tests in the worktree with
+`rune-build-peak.sh`, attached to seed `s-34s0yf` (its folder is
+`artifact_dir` in `attn seed show s-34s0yf --json`):
 
 ```sh
-attn ask --subject "Upstream Rune picks through <through>" <<'ASK'
-I read <n> upstream Rune commits after `<last reviewed>`, through `<through>`.
-<k> touch text and IME, Linux, frame pacing or our changes; the rest are
-Windows, web or code the fork deleted.
+cargo clean -p rune
+bash <artifact_dir>/rune-build-peak.sh "$PWD" cargo test -j 8 -p rune --lib --no-run
+```
 
-:::question-multi
-Which commits should attn pick?
-- [ ] `<hash>` <subject> — <what it gives attn>; applies alone
-- [ ] `<hash>` <subject> — <what it gives attn>; needs `<earlier hash>` first
-:::
+Note `peak_anon_GB`. If it passes the limit in
+[Merge upstream](../../../docs/internal/rune-fork.md#merge-upstream), stop: ask
+the user with the measured peak and the options that section names, and do not
+move the pin.
+
+## Test the branch and move the pin
+
+1. Push the branch to the fork: `git push origin sync-<yyyy-mm-dd>`.
+2. Run the fork's own workflow on it, on Linux and macOS, and wait for it:
+
+   ```sh
+   gh workflow run fork-tests.yml --repo SolenesInc/rune --ref sync-<yyyy-mm-dd>
+   gh run list --repo SolenesInc/rune --workflow fork-tests.yml --branch sync-<yyyy-mm-dd> --limit 1
+   gh run watch --repo SolenesInc/rune --exit-status <run-id>
+   ```
+
+   The fork's `main` stays green. When a test fails, check whether it also
+   fails on upstream's `dev` alone. Fix a failure the merge caused. Fix a
+   failure upstream shipped in a new fork row with its test, when the fix is
+   small. Otherwise the sync stays red: ask the user, and do not move the pin.
+   Push each fix to the branch and run the workflow again.
+3. Make an attn worktree on a new branch from `origin/main`, and run
+   `rune-bump` from it:
+
+   ```sh
+   git fetch origin main
+   git worktree add -b rune-sync-<yyyy-mm-dd> ../attn--rune-sync-<yyyy-mm-dd> origin/main
+   cd ../attn--rune-sync-<yyyy-mm-dd>
+   scripts/rune-bump --branch sync-<yyyy-mm-dd>
+   ```
+
+   `rune-bump` runs every test `FORK.md` names and attn's native suite, and
+   pushes the fork's `main` only when both pass. When attn's native suite
+   fails because upstream renamed or reshaped what attn calls, adapt attn:
+   commit the change, drop the pin move with
+   `git checkout -- native/Cargo.toml native/Cargo.lock`, and run
+   `rune-bump` again.
+4. Commit the pin move and land it with `land`, as the `land-on-main` skill
+   says. Land soon after `rune-bump` pushes the fork's `main`.
+
+## Tell the user
+
+Tell the user once per sync, with an ask that holds no question when the pin
+landed:
+
+```sh
+attn ask --seed <stake> --subject "Rune synced to upstream <dev commit>" <<'ASK'
+attn now pins Rune `<fork main>`: upstream's `dev` through `<dev commit>`,
+<n> commits. The digest by area is [digest.txt](<path on the stake>).
+
+- Rows dropped because upstream now covers them: <row, upstream commit>
+- Clashes: <row, upstream commit, which behaviour won and why>
+- Build peak of the `rune` lib tests: <GB>
 ASK
 ```
 
-When nothing qualifies, skip the ask: say so in a note on your stake, and go
-on to the next section as if the user had picked nothing.
+When the sync stays red, ask instead: name the failing test, whether it fails
+on upstream's `dev` alone, what you tried, and the branch. Leave the pin where
+it is.
 
-End your turn. attn types the answer into this conversation.
-
-## Act on the answer
-
-1. Run `scripts/rune-upstream reviewed <through>`, with the commit from step 3,
-   not upstream's newest. It commits the moved line to the fork's `main` and
-   pushes it.
-2. When the user picked commits, plant a seed for the Orchestrator with
-   `attn seed plant "Pick upstream Rune <hashes>" --discovered-from <stake> -m "<body>"`.
-   Write the body as a work prompt. It names each commit with its line from the
-   ask, the command `scripts/rune-bump --pick <commits, oldest first>`, and
-   which commits conflict. It says to port a conflicting commit on a fork branch
-   as [The Rune fork](../../../docs/internal/rune-fork.md) describes.
-3. Note on your stake: the range you read, the commits the user picked, the
-   seed you planted, and the fork commit that moved the line.
+Then note on your stake: upstream's `dev` commit, the fork's `main` and attn's
+landed commit, the wall time, the count of conflicted files, the rows dropped,
+the clashes and the build peak. Remove the Rune worktree with
+`git -C ~/projects/rune worktree remove ~/projects/rune--sync-<yyyy-mm-dd>`
+and the attn worktree the same way.
