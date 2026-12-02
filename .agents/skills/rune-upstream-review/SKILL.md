@@ -57,7 +57,8 @@ above all the GPU test deadlock: run one test command at a time.
      shows the fork's lines. Writing them by hand is faster than editing
      conflict markers.
    - A file the fork deleted, such as upstream's own workflows: keep it
-     deleted with `git rm <file>`.
+     deleted with `git rm <file>`. Delete any workflow upstream added under
+     `.github/workflows` too: the fork runs only its own.
    - A file upstream moved or split: put the fork's lines where upstream's code
      now lives. Where Rust allows, put them in a file of the fork's own, such
      as an inherent `impl` in its own module, so the next merge does not
