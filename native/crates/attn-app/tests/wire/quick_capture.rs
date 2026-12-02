@@ -299,6 +299,8 @@ fn draft_on_disk(world: &World, profile: &str) -> Option<Value> {
         .map(|b| serde_json::from_slice(&b).unwrap())
 }
 
+const CARET_STOPS_BLINKING: Duration = Duration::from_secs(61);
+
 fn rest(world: &mut World) {
     world.advance(Duration::from_secs(6));
     assert!(world.runtime_is_at_rest());
@@ -2264,7 +2266,8 @@ fn a_drop_from_another_app_gives_the_panel_the_keyboard_back() {
     world.capture_gesture(|d| d.runtime.window_focus(true));
     type_text(&mut world, "See the notes");
     assert_eq!(message_text(&world), "See the notes");
-    rest(&mut world);
+    world.advance(CARET_STOPS_BLINKING);
+    assert!(world.runtime_is_at_rest());
 }
 
 #[test]
