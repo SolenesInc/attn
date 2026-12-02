@@ -66,7 +66,9 @@ editor and browsers all appear in a tile.
 Cmd+N (Ctrl+Shift+N on Linux) opens a new agent or shell on the current desktop,
 and Cmd+T (Ctrl+Shift+T on Linux) starts with a shell picked. Cmd+D (Ctrl+Shift+D
 on Linux) opens a shell beside the tile you're looking at, and Cmd+Shift+D
-(Ctrl+Alt+D on Linux) opens one below it.
+(Ctrl+Alt+D on Linux) opens one below it. On macOS, Cmd+Shift+B puts you in the
+address field of the desktop's browser tile, opening one beside the active tile
+when the desktop has none. A desktop has one browser tile.
 
 Drag a tile to rearrange it on the desktop. Drag it over a desktop in the
 sidebar to switch to that desktop and drop it there.

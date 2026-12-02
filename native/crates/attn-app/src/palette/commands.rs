@@ -370,6 +370,18 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
         .describe("Recently opened documents, then a fuzzy search of this session’s folder")
         .shortcut(Some(Action::FileOpen)),
     );
+    if crate::browser::hosts_pages() && facts.current_desktop().is_some() {
+        commands.push(
+            Command::new(
+                "browser-tile",
+                "Open the browser",
+                &["browser", "web", "url", "address", "page", "tile", "dock"],
+                Action::BrowserOpenTile,
+            )
+            .describe("This desktop's browser tile, with its address field ready to type")
+            .shortcut(Some(Action::BrowserOpenTile)),
+        );
+    }
     commands.push(
         Command::new(
             "notebook-tile",

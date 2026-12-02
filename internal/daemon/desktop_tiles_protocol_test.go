@@ -214,6 +214,19 @@ func TestUpdatingATileValidatesItsParamsByKind(t *testing.T) {
 	}
 }
 
+func TestABrowserTileDocksWithoutAnAddressAndTakesOneLater(t *testing.T) {
+	w := newDesktopTilesWorld(t)
+	w.apply(map[string]any{"cmd": protocol.CmdDesktopDockTile, "tile_id": "tile-browser", "tile_kind": "browser", "edge": "right"})
+	if tile := w.tile("tile-browser"); tile.TileKind != "browser" || tile.TileParams != "" {
+		t.Fatalf("an empty browser dock gave %+v", tile)
+	}
+
+	w.apply(map[string]any{"cmd": protocol.CmdDesktopUpdateTile, "tile_id": "tile-browser", "tile_params": "https://example.com/typed"})
+	if got := w.tile("tile-browser").TileParams; got != "https://example.com/typed" {
+		t.Fatalf("the typed address stored %q", got)
+	}
+}
+
 func TestAnEmptyNotebookParamClearsItsRootWhileAMissingOneIsRefused(t *testing.T) {
 	w := newDesktopTilesWorld(t)
 	w.agent("agent-a", w.profileID)
@@ -267,7 +280,6 @@ func TestDockingATileValidatesItsParamsLikeAnUpdate(t *testing.T) {
 		"a missing seed":                 {"seed", "s-thatneverwas", protocol.ProfileErrorCodeNotFound},
 		"an unknown kind":                {"spreadsheet", "/tmp/sheet.csv", protocol.ProfileErrorCodeInvalid},
 		"an empty kind":                  {"", "https://example.com", protocol.ProfileErrorCodeInvalid},
-		"a browser without a URL":        {"browser", "  ", protocol.ProfileErrorCodeInvalid},
 		"a seed without an id":           {"seed", "", protocol.ProfileErrorCodeNotFound},
 		"a markdown tile without a file": {"markdown", "", protocol.ProfileErrorCodeInvalid},
 		"a retired app view":             {"app:kanban/board", `{"board":"work"}`, protocol.ProfileErrorCodeInvalid},

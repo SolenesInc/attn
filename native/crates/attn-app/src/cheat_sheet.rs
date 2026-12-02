@@ -174,6 +174,7 @@ const SECTIONS: &[Section] = &[
             line("Zoom active pane", &[Of(Action::TerminalToggleZoom)]),
             line("Focus active pane", &[Of(Action::TerminalToggleMaximize)]),
             line("Focus utility terminal", &[Of(Action::TerminalOpen)]),
+            line("Open the browser", &[Of(Action::BrowserOpenTile)]),
             line(
                 "Fewer, wider / more, narrower tiles",
                 &[Of(Action::ShelfFewerTiles), Of(Action::ShelfMoreTiles)],

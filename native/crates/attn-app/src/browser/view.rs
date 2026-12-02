@@ -27,7 +27,7 @@ pub(crate) fn address_input(browsers: &super::Browsers, page: &TileKey, stored: 
         .label("Browser address")
         .on_edit(move |state: &mut State| state.browser.address_mut(&edited))
         .on_submit(move |state: &mut State, tx: &mut Tx| {
-            super::go_to_address(state, &submitted);
+            super::go_to_address(state, &submitted, tx);
             tx.blur();
         })
 }

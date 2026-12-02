@@ -1745,3 +1745,58 @@ fn an_overlay_over_asks_hides_the_panels_web_page_and_shows_it_again_after() {
         world.runtime().animating
     );
 }
+
+fn focused(world: &World) -> Option<String> {
+    world.screen().focused().and_then(|n| n.key)
+}
+
+#[test]
+fn the_browser_key_docks_a_browser_tile_without_an_address_and_the_typed_one_opens_its_page() {
+    let daemon = daemon(row(vec![pane("a")]));
+    docks(&daemon);
+    let (mut world, engine) = start_on(daemon);
+
+    press(&mut world, Action::BrowserOpenTile);
+    let docked = world.daemon.sent_of("desktop_dock_tile");
+    assert_eq!(docked.len(), 1);
+    assert_eq!(docked[0]["desktop_id"], DESKTOP);
+    assert_eq!(docked[0]["tile_id"], TILE);
+    assert_eq!(docked[0]["tile_kind"], "browser");
+    assert_eq!(docked[0]["edge"], "right");
+    assert!(docked[0].get("tile_params").is_none_or(Value::is_null));
+    lay_out(&mut world, row(vec![pane("a"), tile(TILE, "browser")]), 2);
+    assert_eq!(focused(&world), Some(format!("tile.{TILE}.address")));
+    assert_eq!(address(&world), "");
+    assert!(engine.asked().is_empty(), "{:?}", engine.asked());
+
+    world.gesture(|app| app.type_text("example.com/docs"));
+    key(&mut world, Key::Enter, Mods::default());
+    assert_eq!(stored(&world), ["https://example.com/docs"]);
+    lay_out(&mut world, with_browser("https://example.com/docs"), 3);
+    assert_eq!(
+        engine.asked().first(),
+        Some(&Asked::Open("https://example.com/docs".into()))
+    );
+    assert!(world.daemon.sent_of("desktop_dock_tile").len() == 1);
+    rest(&mut world);
+}
+
+#[test]
+fn the_browser_key_puts_the_keyboard_in_the_desktops_browser_tile_with_its_address_selected() {
+    let daemon = daemon(with_browser(START));
+    docks(&daemon);
+    let (mut world, engine) = start_on(daemon);
+    engine.take();
+
+    press(&mut world, Action::BrowserOpenTile);
+    assert!(world.daemon.sent_of("desktop_dock_tile").is_empty());
+    assert_eq!(focused(&world), Some(format!("tile.{TILE}.address")));
+    world.gesture(|app| app.type_text("other.example"));
+    key(&mut world, Key::Enter, Mods::default());
+    assert!(
+        engine
+            .take()
+            .contains(&Asked::Navigate("https://other.example".into()))
+    );
+    rest(&mut world);
+}

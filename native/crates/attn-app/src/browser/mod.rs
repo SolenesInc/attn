@@ -1032,7 +1032,7 @@ fn answer(state: &State, request_id: String, result: Result<String, String>) {
 
 /// The person pressed Enter in the address field: the page goes to what it says, with a scheme
 /// added when it names none.
-pub(crate) fn go_to_address(state: &mut State, page: &TileKey) {
+pub(crate) fn go_to_address(state: &mut State, page: &TileKey, tx: &mut Tx) {
     let typed = state
         .browser
         .address(page)
@@ -1044,19 +1044,24 @@ pub(crate) fn go_to_address(state: &mut State, page: &TileKey) {
     let url = normalize_address(&typed);
     *state.browser.address_mut(page) = TextEdit::new(&url);
     if state.window.tile.is_none() {
-        return navigate_to(state, page, &url);
+        return navigate_to(state, page, &url, tx);
     }
     let page = page.clone();
     crate::desktop::to_main(
         state,
-        Box::new(move |state: &mut State, _: &mut Tx| navigate_to(state, &page, &url)),
+        Box::new(move |state: &mut State, tx: &mut Tx| navigate_to(state, &page, &url, tx)),
     );
 }
 
-fn navigate_to(state: &mut State, page: &TileKey, url: &str) {
-    if let Some(known) = state.browser.pages.get_mut(page) {
-        known.url = url.to_owned();
-        host::with_host(|h| h.navigate(&PageId::Tile(page.clone()), url));
+/// A tile with a page goes to `url`; a tile without an address yet stores it, which opens its
+/// page.
+fn navigate_to(state: &mut State, page: &TileKey, url: &str, tx: &mut Tx) {
+    match state.browser.pages.get_mut(page) {
+        Some(known) => {
+            known.url = url.to_owned();
+            host::with_host(|h| h.navigate(&PageId::Tile(page.clone()), url));
+        }
+        None => store_location(state, page.clone(), url.to_owned(), tx),
     }
     show_address(state, page, url);
 }
@@ -1082,7 +1087,7 @@ pub(crate) fn open_beside(
         tile: TILE_ID.into(),
     };
     let refused = Refused::Prefixed("Could not open the link");
-    if !is_browser(state, &desktop, TILE_ID) {
+    if !has_tile(state, &page) {
         state.act(
             |request_id| DesktopDockTileMessage {
                 request_id,
@@ -1113,12 +1118,66 @@ pub(crate) fn open_beside(
         refused,
         move |state, _, tx| {
             if stored_already {
-                navigate_to(state, &page, &url);
+                navigate_to(state, &page, &url, tx);
             }
             show_page(state, &page, tx);
         },
         tx,
     );
+}
+
+/// Shows the current desktop's browser tile with its address field ready to type: the tile it
+/// has, or a new one without an address to the right of the active tile.
+pub(crate) fn open_for_address(state: &mut State, tx: &mut Tx) {
+    if !hosts_pages() {
+        return;
+    }
+    if state.window.tile.is_some() {
+        crate::desktop::to_main(state, Box::new(open_for_address));
+        crate::frame::raise_main();
+        return;
+    }
+    let Some(desktop) = state.facts.current_desktop().map(|d| d.id.clone()) else {
+        return;
+    };
+    let page = TileKey {
+        desktop: desktop.clone(),
+        tile: TILE_ID.into(),
+    };
+    if has_tile(state, &page) {
+        return show_address_field(state, &page, tx);
+    }
+    state.act(
+        |request_id| DesktopDockTileMessage {
+            request_id,
+            desktop_id: desktop,
+            tile_id: TILE_ID.into(),
+            tile_kind: KIND.into(),
+            edge: "right".into(),
+            ..DesktopDockTileMessage::new()
+        },
+        Refused::Prefixed("Could not open the browser"),
+        move |state, _, tx| show_address_field(state, &page, tx),
+        tx,
+    );
+}
+
+/// Shows the tile and puts the keyboard in its address field, with the address selected.
+fn show_address_field(state: &mut State, page: &TileKey, tx: &mut Tx) {
+    show_page(state, page, tx);
+    let stored = stored_url(state, page).unwrap_or_default();
+    let address = state.browser.address(page).map(|a| a.text.clone());
+    let edit = state.browser.address_mut(page);
+    if address.is_none() {
+        *edit = TextEdit::new(&stored);
+    }
+    edit.set_selection(0, edit.text.len());
+    tx.focus_when_shown(view::address_key(page), false);
+}
+
+fn has_tile(state: &State, page: &TileKey) -> bool {
+    leaf_of(state, page)
+        .is_some_and(|leaf| matches!(leaf.kind, LeafKind::Tile { kind, .. } if kind == KIND))
 }
 
 fn show_page(state: &mut State, page: &TileKey, tx: &mut Tx) {

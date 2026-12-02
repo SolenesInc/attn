@@ -393,6 +393,7 @@ actions! {
     UiIncreaseFontSize = "ui.increaseFontSize", App, "Increase font size";
     UiDecreaseFontSize = "ui.decreaseFontSize", App, "Decrease font size";
     UiResetFontSize = "ui.resetFontSize", App, "Reset font size";
+    BrowserOpenTile = "browser.openTile", App, "Open the browser";
     NotebookOpenTile = "notebook.openTile", App, "Open Editor tile";
     NotebookOpenFullscreen = "notebook.openFullscreen", App, "Open Notebook fullscreen";
     FileOpen = "file.open", App, "Open a markdown file";
@@ -421,6 +422,7 @@ impl Action {
             Category::App => matches!(
                 self,
                 Action::FileOpen
+                    | Action::BrowserOpenTile
                     | Action::NotebookOpenTile
                     | Action::NotebookOpenFullscreen
                     | Action::BoardOpen

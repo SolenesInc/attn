@@ -157,7 +157,7 @@ func (d *Daemon) sendBrowserNavigation(target browserTarget, targetURL string) {
 
 func browserTileOn(layout layouttree.Node) bool {
 	for _, tile := range layouttree.TileLeaves(layout) {
-		if tile.TileID == browserTileID && tile.TileKind == string(layouttree.TileKindBrowser) {
+		if tile.TileID == browserTileID && tile.TileKind == string(layouttree.TileKindBrowser) && tile.TileParams != "" {
 			return true
 		}
 	}
