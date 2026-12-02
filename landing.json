@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "74d3a195eca49f0a0f77b8199bbc1864f6ab63dd",
+  "head": "65af98cf6b3c769779b81d7edf39a4cffe273c1b",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 132.844,
+    "ranOn": "65af98cf6b3c769779b81d7edf39a4cffe273c1b"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./internal/daemon TestTheDaemonAnswersWhileTheLoginShellRuns",
+    "owner": "s-82efnv"
+  },
+  "noMediaReason": "parked test window draws nothing to record; VM tool not installed",
+  "recordings": []
+}

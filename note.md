@@ -1,0 +1,1 @@
+⇧⌘B (Ctrl+Shift+B on Linux) and the palette's "Open the browser" put you in the desktop's browser tile's address field, so you can open the in-app browser yourself without asking an agent. On a desktop without one, a browser tile with an empty address docks beside the active tile; the daemon now accepts a browser tile without a URL.
