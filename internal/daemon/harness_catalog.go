@@ -35,6 +35,7 @@ func harnessRecord(ctx context.Context, h harnessapi.Harness) protocol.Harness {
 		Name:         facts.DisplayName,
 		Offered:      health.Offered,
 		Installation: installationOnWire[health.Installation],
+		Chat:         facts.Chat,
 		Options: protocol.HarnessOptions{
 			Resume:                facts.Options.Resume,
 			Yolo:                  facts.Options.Yolo,

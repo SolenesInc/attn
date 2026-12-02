@@ -1412,6 +1412,7 @@ model Harness {
   installation: HarnessInstallation;
   logo?: string;                       // the logo's content hash, for harness_logo; absent draws the generic mark
   options: HarnessOptions;
+  chat: boolean;                       // every session of this harness is a chat
   activity_effort?: string;            // the harness's default effort for light-tier background tasks, when it sets one
 }
 

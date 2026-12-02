@@ -32,16 +32,16 @@ func TestTheAppGetsEveryHarnessAtConnectIncludingOneThatIsInstalledButNotOffered
 		return ok && h.Installation != protocol.HarnessInstallationChecking
 	})
 	sigma, _ := catalogEntry(catalog, "sigma")
-	if sigma.Offered || sigma.Installation != protocol.HarnessInstallationInstalled ||
+	if sigma.Offered || !sigma.Chat || sigma.Installation != protocol.HarnessInstallationInstalled ||
 		!sigma.Options.AutoApproveUnreviewed || sigma.Options.AutomationExecutable || sigma.Options.KeepsConversations ||
 		protocol.Deref(sigma.ActivityEffort) != "" {
-		t.Fatalf("Sigma at connect = %+v; want installed, unoffered, unreviewed auto-approve, no automation executable, no default efforts", sigma)
+		t.Fatalf("Sigma at connect = %+v; want installed, unoffered, a chat harness, unreviewed auto-approve, no automation executable, no default efforts", sigma)
 	}
 	claude, _ := catalogEntry(catalog, "claude")
-	if !claude.Offered || !claude.Options.ExecutableSetting || !claude.Options.Resume || !claude.Options.InitialPrompt ||
+	if !claude.Offered || claude.Chat || !claude.Options.ExecutableSetting || !claude.Options.Resume || !claude.Options.InitialPrompt ||
 		!claude.Options.Discovery || !claude.Options.AutomationExecutable || !claude.Options.KeepsConversations || claude.Options.AutoApproveUnreviewed ||
 		protocol.Deref(claude.ActivityEffort) != "" {
-		t.Fatalf("Claude Code at connect = %+v, want offered, executable setting, resume, initial prompts, discovery, automation executable, keeps conversations", claude)
+		t.Fatalf("Claude Code at connect = %+v, want offered, not a chat harness, executable setting, resume, initial prompts, discovery, automation executable, keeps conversations", claude)
 	}
 	codex, _ := catalogEntry(catalog, "codex")
 	if !codex.Offered || !codex.Options.Discovery || codex.Options.AutomationExecutable || codex.Options.KeepsConversations || codex.Options.AutoApproveUnreviewed ||

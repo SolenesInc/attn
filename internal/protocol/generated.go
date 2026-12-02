@@ -6880,6 +6880,9 @@ type Harness struct {
 	// ActivityEffort corresponds to the JSON schema field "activity_effort".
 	ActivityEffort *string `json:"activity_effort,omitempty,omitzero"`
 
+	// Chat corresponds to the JSON schema field "chat".
+	Chat bool `json:"chat"`
+
 	// ID corresponds to the JSON schema field "id".
 	ID string `json:"id"`
 

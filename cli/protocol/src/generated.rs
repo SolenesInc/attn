@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "80d35b9f78da";
+pub const PROTOCOL_VERSION: &str = "78ed10c54bed";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -6299,6 +6299,7 @@ pub type GitOperationStatus = String;
 pub struct Harness {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub activity_effort: Option<String>,
+    pub chat: bool,
     pub id: String,
     pub installation: HarnessInstallation,
     #[serde(default, skip_serializing_if = "Option::is_none")]
