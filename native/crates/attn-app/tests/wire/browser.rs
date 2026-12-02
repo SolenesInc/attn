@@ -285,7 +285,7 @@ fn stored(world: &World) -> Vec<String> {
 fn address(world: &World) -> String {
     let field = world
         .screen()
-        .find(Target::key(format!("tile.{TILE}.address")))
+        .find(Target::key(format!("tile.{TILE}.address.{DESKTOP}")))
         .expect("the browser tile shows its address field");
     field.value.unwrap_or_default()
 }
@@ -295,7 +295,7 @@ fn page_rect(world: &World) -> [f32; 4] {
         .runtime()
         .elements()
         .into_iter()
-        .find(|e| !e.exiting && e.key.as_deref() == Some(&format!("tile.{TILE}.page")))
+        .find(|e| !e.exiting && e.key.as_deref() == Some(&format!("tile.{TILE}.page.{DESKTOP}")))
         .expect("the page area is laid out")
         .rect
 }
@@ -960,7 +960,11 @@ fn each_desktops_browser_tile_shows_its_own_page_and_goes_where_its_own_address_
     );
 
     engine.take();
-    world.gesture(|app| app.click(Target::key(format!("tile.{TILE}.address"))));
+    press(&mut world, Action::BrowserOpenTile);
+    assert_eq!(
+        focused(&world),
+        Some(format!("tile.{TILE}.address.{OTHER}"))
+    );
     world.gesture(|app| app.type_text("third.example"));
     key(&mut world, Key::Enter, Mods::default());
     assert!(
@@ -975,6 +979,18 @@ fn each_desktops_browser_tile_shows_its_own_page_and_goes_where_its_own_address_
             .of(&other_page)
             .contains(&Asked::Navigate("https://third.example".into()))
     );
+
+    world.daemon.emit(desktops(DESKTOP));
+    world.settle();
+    assert!(
+        engine.shown().is_some(),
+        "back on the first desktop, its page shows in its tile"
+    );
+    assert_eq!(
+        engine.shown_of(&other_page),
+        None,
+        "the second desktop's page hides while the first desktop shows"
+    );
     rest(&mut world);
 }
 
@@ -988,7 +1004,7 @@ fn the_address_field_takes_the_page_where_it_says_and_the_reload_buttons_load_it
     ] {
         let (mut world, engine) = start(START);
         engine.take();
-        world.gesture(|app| app.click(Target::key(format!("tile.{TILE}.address"))));
+        world.gesture(|app| app.click(Target::key(format!("tile.{TILE}.address.{DESKTOP}"))));
         world.gesture(|app| app.press("mod+a"));
         let typed = typed.to_owned();
         world.gesture(|app| app.type_text(&typed));
@@ -1165,7 +1181,7 @@ fn where_no_engine_runs_pages_the_tile_says_browser_tiles_are_unavailable() {
     world.open_desktop();
     let said = world
         .screen()
-        .descendants(Target::key(format!("tile.{TILE}.page")))
+        .descendants(Target::key(format!("tile.{TILE}.page.{DESKTOP}")))
         .into_iter()
         .filter_map(|n| n.name)
         .collect::<Vec<_>>();
@@ -1208,7 +1224,7 @@ fn the_page_hides_while_a_callout_shows_and_comes_back_when_it_ends() {
 #[test]
 fn a_click_in_the_address_field_makes_close_act_on_its_browser_tile() {
     let (mut world, _engine) = start(START);
-    world.gesture(|app| app.click(Target::key(format!("tile.{TILE}.address"))));
+    world.gesture(|app| app.click(Target::key(format!("tile.{TILE}.address.{DESKTOP}"))));
     press(&mut world, Action::SessionClose);
     let removed = world.daemon.sent_of("desktop_remove_leaf");
     assert_eq!(removed.len(), 1, "{removed:?}");
@@ -1261,7 +1277,7 @@ fn start_popped_out(url: &str) -> (World, Engine, String) {
 fn tile_address(world: &World, window: &str) -> String {
     world
         .tile_screen(window)
-        .find(Target::key(format!("tile.{TILE}.address")))
+        .find(Target::key(format!("tile.{TILE}.address.{DESKTOP}")))
         .expect("the tile window shows the address field")
         .value
         .unwrap_or_default()
@@ -1354,7 +1370,7 @@ fn the_address_field_reload_and_browser_keys_of_a_popped_out_tile_act_on_its_pag
     engine.take();
 
     world.tile_gesture(&window, |app| {
-        app.click(Target::key(format!("tile.{TILE}.address")))
+        app.click(Target::key(format!("tile.{TILE}.address.{DESKTOP}")))
     });
     world.tile_gesture(&window, |app| app.press("mod+a"));
     world.tile_gesture(&window, |app| app.type_text("localhost:3000"));
@@ -1463,10 +1479,10 @@ fn a_press_on_a_control_in_an_inactive_browser_tile_takes_the_tile_and_the_contr
 #[test]
 fn a_press_on_a_control_in_another_tile_takes_the_keys_off_the_address_field() {
     let (mut world, _engine) = start(START);
-    world.gesture(|app| app.click(Target::key(format!("tile.{TILE}.address"))));
+    world.gesture(|app| app.click(Target::key(format!("tile.{TILE}.address.{DESKTOP}"))));
     assert_eq!(
         world.screen().focused().and_then(|n| n.key).as_deref(),
-        Some(format!("tile.{TILE}.address").as_str())
+        Some(format!("tile.{TILE}.address.{DESKTOP}").as_str())
     );
 
     world.gesture(|app| app.click(Target::key("tile.a.id")));
@@ -1492,7 +1508,7 @@ fn a_click_anywhere_in_the_address_fields_box_edits_the_address() {
         engine.take();
         let [x, y, w, h] = world
             .screen()
-            .bounds(Target::key(format!("tile.{TILE}.address")))
+            .bounds(Target::key(format!("tile.{TILE}.address.{DESKTOP}")))
             .expect("the address field is drawn");
         world.gesture(|app| app.click_at((x + w / 2.0, y + h / 2.0 + dy)));
         world.gesture(|app| app.press("mod+a"));
@@ -1838,7 +1854,10 @@ fn the_browser_key_docks_a_browser_tile_without_an_address_and_the_typed_one_ope
     assert_eq!(docked[0]["edge"], "right");
     assert!(docked[0].get("tile_params").is_none_or(Value::is_null));
     lay_out(&mut world, row(vec![pane("a"), tile(TILE, "browser")]), 2);
-    assert_eq!(focused(&world), Some(format!("tile.{TILE}.address")));
+    assert_eq!(
+        focused(&world),
+        Some(format!("tile.{TILE}.address.{DESKTOP}"))
+    );
     assert_eq!(address(&world), "");
     assert!(engine.asked().is_empty(), "{:?}", engine.asked());
 
@@ -1863,7 +1882,10 @@ fn the_browser_key_puts_the_keyboard_in_the_desktops_browser_tile_with_its_addre
 
     press(&mut world, Action::BrowserOpenTile);
     assert!(world.daemon.sent_of("desktop_dock_tile").is_empty());
-    assert_eq!(focused(&world), Some(format!("tile.{TILE}.address")));
+    assert_eq!(
+        focused(&world),
+        Some(format!("tile.{TILE}.address.{DESKTOP}"))
+    );
     world.gesture(|app| app.type_text("other.example"));
     key(&mut world, Key::Enter, Mods::default());
     assert!(

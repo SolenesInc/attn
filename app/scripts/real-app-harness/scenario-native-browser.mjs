@@ -103,7 +103,7 @@ try {
     const opened = await browser('open', at('page'));
     runner.assert(opened.includes(`opened ${at('page')}`), 'open reports the address', opened);
     await waitFor('#page');
-    await driver.waitFor({ key: `tile.${TILE}.page` });
+    await driver.waitFor({ key: `tile.${TILE}.page.${desktop.id}` });
     const read = await snapshot();
     runner.assert(read.title === 'page', 'the snapshot reads the page the tile shows', read);
     const stored = leafOf(observer.desktop(desktop.id), TILE);
@@ -162,7 +162,7 @@ try {
   });
 
   await runner.step('the_close_key_on_the_browser_tile_closes_it', async () => {
-    await driver.click({ key: `tile.${TILE}.page` });
+    await driver.click({ key: `tile.${TILE}.page.${desktop.id}` });
     await observer.waitFor(() => observer.desktop(desktop.id)?.active_pane_id === TILE, 'the browser tile is active');
     await driver.pressKey(process.platform === 'darwin' ? 'mod+w' : 'mod+shift+w');
     await observer.waitFor(() => !leafOf(observer.desktop(desktop.id), TILE), 'the browser tile closed');

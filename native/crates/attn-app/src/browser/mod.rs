@@ -211,7 +211,7 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) -> bool {
 
 /// The browser tile whose address field has the keyboard, so the window's keys act on it.
 pub(crate) fn address_tile(focused: Option<&str>) -> Option<&str> {
-    focused?.strip_prefix("tile.")?.strip_suffix(".address")
+    Some(focused?.strip_prefix("tile.")?.split_once(".address.")?.0)
 }
 
 fn keep_pages(state: &mut State) -> bool {

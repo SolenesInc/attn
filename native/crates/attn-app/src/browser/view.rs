@@ -7,11 +7,11 @@ use rune_kit::TextInput;
 use crate::State;
 
 pub(crate) fn page_key(page: &TileKey) -> String {
-    format!("tile.{}.page", page.tile)
+    format!("tile.{}.page.{}", page.tile, page.desktop)
 }
 
 pub(crate) fn address_key(page: &TileKey) -> String {
-    format!("tile.{}.address", page.tile)
+    format!("tile.{}.address.{}", page.tile, page.desktop)
 }
 
 /// The tile's address, which its header edits in place of its title: it follows the page, and
