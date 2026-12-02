@@ -987,14 +987,15 @@ impl State {
         Lists::of(&self.facts, self.window.now_ms).shown(self.window.asks.show_replied)
     }
 
-    /// The ask the sheet shows: the one picked, or the first it lists.
+    /// The ask the sheet shows: the one picked, or the first open ask it lists. A replied ask
+    /// shows only when picked.
     pub(crate) fn shown_ask(&self) -> Option<(String, bool)> {
         let items = self.asks_items();
         let picked = self.window.asks.selected.as_deref();
         items
             .iter()
             .find(|i| Some(i.ask.id.as_str()) == picked)
-            .or(items.first())
+            .or(items.iter().find(|i| i.ask.reply.is_none()))
             .map(|i| (i.ask.id.clone(), i.ask.reply.is_some()))
     }
 
@@ -1068,7 +1069,8 @@ pub(crate) fn close(state: &mut State, tx: &mut Tx) {
     crate::picker::refocus_inline(state, tx);
 }
 
-/// Keeps the sheet on the ask it shows as the lists change, forgets what was written for
+/// Keeps the sheet on the ask it shows as the lists change, moves on from an ask it showed
+/// open once that ask is replied to, forgets what was written for
 /// asks that closed, and moves the keyboard into an ask newly shown.
 pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     let open: Vec<String> = state
@@ -1109,6 +1111,16 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     if !is_open(state) {
         return;
     }
+    if let Some((was, false)) = &state.window.asks.focused_on
+        && state.window.asks.selected.as_ref() == Some(was)
+        && state
+            .facts
+            .asks
+            .iter()
+            .any(|a| &a.id == was && a.reply.is_some())
+    {
+        state.window.asks.selected = None;
+    }
     let shown = state.shown_ask();
     state.window.asks.selected = shown.as_ref().map(|(id, _)| id.clone());
     mentions::follow(state, shown.as_ref().map(|(id, _)| id.as_str()), tx);
@@ -1140,14 +1152,11 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
 /// Moves to the next or previous ask the sheet lists.
 pub(crate) fn step(state: &mut State, by: isize, tx: &mut Tx) {
     let items = state.asks_items();
-    let Some((shown, _)) = state.shown_ask() else {
-        return;
-    };
-    let at = items.iter().position(|i| i.ask.id == shown).unwrap_or(0) as isize;
-    let Some(next) = items
-        .get((at + by).max(0) as usize)
-        .filter(|_| at + by >= 0)
-    else {
+    let at = state
+        .shown_ask()
+        .and_then(|(shown, _)| items.iter().position(|i| i.ask.id == shown))
+        .map_or(-1, |at| at as isize);
+    let Some(next) = usize::try_from(at + by).ok().and_then(|n| items.get(n)) else {
         return;
     };
     let next = next.ask.id.clone();
@@ -1285,7 +1294,7 @@ fn send_ask(state: &mut State, id: String, ToChief(chief): ToChief, tx: &mut Tx)
             state.window.asks.sending = None;
             match answer.outcome() {
                 Ok(_) if state.shown_ask().is_some_and(|(shown, _)| shown == ask.id) => {
-                    state.window.asks.selected = after.or_else(|| Some(ask.id.clone()));
+                    state.window.asks.selected = after;
                     follow(state, tx);
                 }
                 Ok(_) => {}

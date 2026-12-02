@@ -189,8 +189,13 @@ pub(crate) fn sheet(state: &State, t: &Tokens, scale: f32) -> El {
     let now_ms = state.window.now_ms;
     let (frame, panel) = match shown.and_then(|id| items.iter().position(|i| i.ask.id == id)) {
         None => {
-            let empty = rail.push(empty(replied, t)).fits(tall).build(t);
-            (frame, panel.child(empty))
+            let rail = rail.push(empty(replied, asks.show_replied, t));
+            let rail = if items.is_empty() {
+                rail
+            } else {
+                rail.push(list(&items, "", now_ms, t).build(t))
+            };
+            (frame, panel.child(rail.fits(tall).build(t)))
         }
         Some(at) if beside => {
             let item = &items[at];
@@ -284,18 +289,25 @@ fn replied_toggle(replied: usize, on: bool, t: &Tokens) -> El {
         .into()
 }
 
-fn empty(replied: usize, t: &Tokens) -> Block {
-    let replies = match replied {
-        0 => None,
-        1 => Some("r shows the one you replied to in the last day".to_owned()),
-        n => Some(format!("r shows the {n} you replied to in the last day")),
+/// Nothing open to answer: all answered once something was replied to in the last day, with
+/// the key that lists the replies while they are hidden.
+fn empty(replied: usize, showing: bool, t: &Tokens) -> Block {
+    let replies = match (replied, showing) {
+        (0, _) | (_, true) => None,
+        (1, _) => Some("r shows the one you replied to in the last day".to_owned()),
+        (n, _) => Some(format!("r shows the {n} you replied to in the last day")),
+    };
+    let said = if replied > 0 {
+        "All answered."
+    } else {
+        "No open asks."
     };
     Block::custom(
         "asks.empty.block",
         Stack::tight()
             .key("asks.empty")
             .w_full()
-            .child(words("No open asks.", Type::Body, t.text_tertiary).wrap())
+            .child(words(said, Type::Body, t.text_tertiary).wrap())
             .child(
                 words(
                     "When an agent needs a decision from you, its ask lands here.",
@@ -1920,8 +1932,12 @@ fn toggle_keys(state: &mut State, _: &mut Tx) {
     state.window.asks.keys_shown = !state.window.asks.keys_shown;
 }
 
+/// Shows or hides the replied asks; showing them with nothing open picks the newest.
 fn toggle_replied(state: &mut State, tx: &mut Tx) {
     state.window.asks.show_replied = !state.window.asks.show_replied;
+    if state.window.asks.show_replied && state.shown_ask().is_none() {
+        state.window.asks.selected = state.asks_items().first().map(|i| i.ask.id.clone());
+    }
     state.tick(tx);
     super::follow(state, tx);
 }
@@ -1967,8 +1983,8 @@ fn sheet_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         .and_then(|a| super::holder(a, &state.facts))
         .map(|s| s.id.clone());
     match typed.as_str() {
-        "j" if ask.is_some() => super::step(state, 1, tx),
-        "k" if ask.is_some() => super::step(state, -1, tx),
+        "j" => super::step(state, 1, tx),
+        "k" => super::step(state, -1, tx),
         "r" => toggle_replied(state, tx),
         "c" if ask.is_some() => super::copy(state, tx),
         "q" => return super::quote(state, tx),

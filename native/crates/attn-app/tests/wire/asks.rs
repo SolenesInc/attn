@@ -1571,8 +1571,17 @@ fn replied_asks_stay_out_of_the_way_until_asked_for_and_show_their_answers() {
     assert_eq!(rows(&world), ["a-release"]);
 }
 
+fn empty_says(world: &World) -> Vec<String> {
+    world
+        .screen()
+        .descendants(Target::key("asks.empty"))
+        .into_iter()
+        .filter_map(|n| n.name)
+        .collect()
+}
+
 #[test]
-fn the_answer_just_sent_shows_when_it_was_the_last_open_ask_and_replied_asks_show() {
+fn answering_the_last_open_ask_says_all_answered_and_lists_the_replies_dimmed_under_it() {
     let mut world = start(vec![release_day()], vec![web_waiting()]);
     open_sheet(&mut world);
     letter(&mut world, "r");
@@ -1584,21 +1593,64 @@ fn the_answer_just_sent_shows_when_it_was_the_last_open_ask_and_replied_asks_sho
         vec![replied(release_day(), vec![picked("q1", &["Linux"])], None)],
     );
 
+    assert_eq!(shown(&world), None);
+    assert!(empty_says(&world).contains(&"All answered.".to_owned()));
+    assert_eq!(rows(&world), ["a-release"]);
+    let row = world.screen().get(Target::key("asks.row.a-release"));
+    assert!(row.name.unwrap().contains("replied"));
+    assert_eq!(focused(&world).as_deref(), Some("asks.sheet"));
+
+    letter(&mut world, "j");
     assert_eq!(shown(&world).as_deref(), Some("Release day"));
     assert!(checked(&world, "asks.q.q1.choice.1"));
     assert!(disabled(&world, "asks.q.q1.choice.1"));
-    assert_eq!(focused(&world).as_deref(), Some("asks.sheet"));
 
     letter(&mut world, "r");
     assert!(has(&world, "asks.empty"));
-    let empty: Vec<String> = world
-        .screen()
-        .descendants(Target::key("asks.empty"))
-        .into_iter()
-        .filter_map(|n| n.name)
-        .collect();
-    assert!(empty.contains(&"No open asks.".to_owned()));
+    let empty = empty_says(&world);
+    assert!(empty.contains(&"All answered.".to_owned()));
     assert!(empty.contains(&"r shows the one you replied to in the last day".to_owned()));
+}
+
+#[test]
+fn an_ask_answered_elsewhere_while_shown_gives_way_to_the_next_open_ask_then_to_all_answered() {
+    let mut world = start(
+        vec![release_day(), cache_store()],
+        vec![web_waiting(), api_working()],
+    );
+    open_sheet(&mut world);
+    letter(&mut world, "r");
+    assert_eq!(shown(&world).as_deref(), Some("Release day"));
+
+    update_asks(
+        &mut world,
+        vec![
+            replied(release_day(), vec![picked("q1", &["Linux"])], None),
+            cache_store(),
+        ],
+    );
+    assert_eq!(shown(&world).as_deref(), Some("Cache store"));
+
+    update_asks(
+        &mut world,
+        vec![
+            replied(release_day(), vec![picked("q1", &["Linux"])], None),
+            replied(cache_store(), vec![picked("q1", &["Postgres"])], None),
+        ],
+    );
+    assert_eq!(shown(&world), None);
+    assert!(empty_says(&world).contains(&"All answered.".to_owned()));
+}
+
+#[test]
+fn with_nothing_ever_replied_the_sheet_says_no_open_asks() {
+    let mut world = start_with(vec![], vec![api_working()], &[("asks_enabled", "true")]);
+    world.open_desktop();
+    open_sheet(&mut world);
+
+    let empty = empty_says(&world);
+    assert!(empty.contains(&"No open asks.".to_owned()));
+    assert!(!empty.iter().any(|said| said.starts_with("r shows")));
 }
 
 #[test]
