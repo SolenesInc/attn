@@ -261,11 +261,12 @@ pub const FONTS: &[&[u8]] = &[
 
 /// The sans and mono families, as `AppSpec::families` takes them. Mono is the terminal's chain:
 /// the installed Iosevka, then Menlo and the other named monospaces, then whatever monospace the
-/// system has (Rune's `ui-monospace`, which loads its file), and the bundled symbols last for
-/// icons no other face has.
+/// system has (Rune's `ui-monospace`, which loads its file). Neither names Symbols Nerd Font
+/// Mono: Rune falls back to a registered font only when no slot names it, and every family draws
+/// icons from it.
 pub const FAMILIES: (&str, &str) = (
     "Inter",
-    "Iosevka, Menlo, Monaco, DejaVu Sans Mono, Courier New, ui-monospace, Symbols Nerd Font Mono",
+    "Iosevka, Menlo, Monaco, DejaVu Sans Mono, Courier New, ui-monospace",
 );
 
 pub mod backdrop;
