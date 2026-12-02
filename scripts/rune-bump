@@ -72,7 +72,12 @@ section() {
   awk -v want="## $2" '/^## / { inside = ($0 == want); next } inside' <<<"$1"
 }
 ledger_rows() {
-  section "$1" "Our changes" | awk '/^\|/ && !/^\|[- |]*$/' | sed 1d
+  section "$1" "Our changes" | awk '
+    /^\|[- |]*$/ { row = ""; next }
+    { if (row != "") print row; row = "" }
+    /^\|/ { row = $0 }
+    END { if (row != "") print row }
+  '
 }
 hashes() { grep -oE '`[0-9a-f]{7,40}`' | tr -d '`' || true; }
 listed() {
@@ -198,49 +203,69 @@ bring ${targets[0]} up to main, resolve, push it and run scripts/rune-bump --bra
   check_union_merges "$new"
 
   step "run the tests FORK.md lists"
-  ledger="$(ledger_rows "$(cat "$worktree/FORK.md")" | awk -F'|' -v os="$(uname -s)" '{
+  rows="$(ledger_rows "$(cat "$worktree/FORK.md")")"
+  untested="$(awk -F'|' '$(NF-1) !~ /`/ { print "  " substr($2, 1, 100) }' <<<"$rows")"
+  [ -z "$untested" ] || die "FORK.md's rows name no test in their last cell:
+$untested"
+  ledger="$(awk -F'|' -v os="$(uname -s)" '{
       rest = $(NF-1)
-      while (match(rest, /`[^`]+`( \((macOS|Linux)\))?/)) {
+      while (match(rest, /`[^`]+`( \([a-z0-9-]+\))?( \((macOS|Linux)\))?/)) {
         token = substr(rest, RSTART, RLENGTH)
         rest = substr(rest, RSTART + RLENGTH)
         if (token ~ /\(macOS\)$/ && os != "Darwin") continue
         if (token ~ /\(Linux\)$/ && os != "Linux") continue
         sub(/ \((macOS|Linux)\)$/, "", token)
+        crate = "rune"
+        if (match(token, / \([a-z0-9-]+\)$/)) {
+          crate = substr(token, RSTART + 2, RLENGTH - 3)
+          token = substr(token, 1, RSTART - 1)
+        }
         gsub(/`/, "", token)
-        print token
+        target = "lib"; filter = token; file = "-"
+        if (token ~ /^crates\//) {
+          file = token; name = ""
+          if (index(token, "::")) { file = substr(token, 1, index(token, "::") - 1); name = substr(token, index(token, "::") + 2) }
+          if (file !~ /^crates\/[^\/]+\/tests\/.+\.rs$/) { print "-\t-\t-\t-\t" token; continue }
+          n = split(substr(file, 8, length(file) - 10), part, "/")
+          crate = part[1]; target = part[3]; module = ""
+          for (i = 4; i <= n; i++) if (!(i == 4 && n == 4 && part[i] == "main")) module = module (module == "" ? "" : "::") part[i]
+          filter = module (module != "" && name != "" ? "::" : "") name
+          if (filter == "") filter = "-"
+        }
+        print crate "\t" target "\t" filter "\t" file "\t" token
       }
-    }')"
+    }' <<<"$rows")"
   [ -n "$ledger" ] || die "FORK.md lists no tests"
   [ -x "$worktree/scripts/test.sh" ] || die "the new main has no scripts/test.sh, which runs the fork's tests"
-  test_cargo() {
-    run env CARGO_TARGET_DIR="$clone/target" scripts/test.sh -p rune -p rune-kit -p rune-mermaid -p rune-perf --features rune-kit/markdown,rune-kit/mermaid "$@" </dev/null
+  ran() {
+    awk -v want="$1" '$1 == "test" && $NF == "ok" && (want == "-" || $2 == want || index($2, want "::") == 1) { found = 1 } END { exit !found }' "$2"
   }
-  passed() { grep -qxF -e "test $1 ... ok" -e "test $1 - should panic ... ok" "$2"; }
-  unit_tests=() integration_tests=() missing=""
-  while IFS= read -r test; do
-    case "$test" in
-      crates/*/tests/*) integration_tests+=("$test") ;;
-      *) unit_tests+=("$test") ;;
-    esac
-  done <<<"$ledger"
-  if [ "${#unit_tests[@]}" -gt 0 ]; then
-    (cd "$worktree" && test_cargo --lib -- "${unit_tests[@]}")
-    for test in "${unit_tests[@]}"; do
-      passed "$test" "$log" && say "  ok $test" || missing+=" $test"
-    done
-  fi
-  for test in ${integration_tests[@]+"${integration_tests[@]}"}; do
-    file="${test%%::*}" name=""
-    [ "$file" = "$test" ] || name="${test#*::}"
-    if [[ ! "$file" =~ ^crates/rune(-kit|-mermaid|-perf)?/tests/([^/]+)(\.rs|/main\.rs)$ ]] || [ ! -f "$worktree/$file" ]; then
-      missing+=" $test"
-      continue
+  runnable="" missing=""
+  while IFS=$'\t' read -r crate target filter file token; do
+    if [ "$target" != - ] && { [ "$file" = - ] || [ -f "$worktree/$file" ]; }; then
+      runnable+="$(printf '%s\t%s\t%s\t%s' "$crate" "$target" "$filter" "$token")"$'\n'
+    else
+      missing+=" $token"
     fi
-    target_log="$logs/$(tr '/:' '__' <<<"$test").log"
-    (cd "$worktree" && log="$target_log" test_cargo --test "${BASH_REMATCH[2]}" -- ${name:+"$name"})
-    if [ -z "$name" ] || passed "$name" "$target_log"; then say "  ok $test"; else missing+=" $test"; fi
-  done
-  [ -z "$missing" ] || die "FORK.md lists tests that did not run:$missing; name a unit test by its path in its crate, or an integration test by its file, such as crates/rune/tests/focus.rs, with ::<test> to run one of its tests"
+  done <<<"$ledger"
+  while IFS=$'\t' read -r crate target; do
+    [ -n "$crate" ] || continue
+    group="$(awk -F'\t' -v crate="$crate" -v target="$target" '$1 == crate && $2 == target' <<<"$runnable")"
+    filters=()
+    if ! cut -f3 <<<"$group" | grep -qx -- -; then
+      while IFS= read -r filter; do filters+=("$filter"); done < <(cut -f3 <<<"$group" | sort -u)
+    fi
+    features=()
+    [ "$crate" != rune-kit ] || features=(--features rune-kit/markdown,rune-kit/mermaid)
+    kind=(--lib)
+    [ "$target" = lib ] || kind=(--test "$target")
+    group_log="$logs/tests-$crate-$target.log"
+    (cd "$worktree" && log="$group_log" run env CARGO_TARGET_DIR="$clone/target" scripts/test.sh -p "$crate" ${features[@]+"${features[@]}"} "${kind[@]}" -- ${filters[@]+"${filters[@]}"} --test-threads=1 </dev/null)
+    while IFS=$'\t' read -r _ _ filter token; do
+      if ran "$filter" "$group_log"; then say "  ok $token"; else missing+=" $token"; fi
+    done <<<"$group"
+  done < <(cut -f1,2 <<<"$runnable" | sort -u)
+  [ -z "$missing" ] || die "FORK.md lists tests that did not run:$missing; name a unit test by its path in its crate's lib, followed by (<crate>) outside rune, or an integration test file as crates/<crate>/tests/<target>/<module>.rs, with ::<test> to name one of its tests"
 
 fi
 
