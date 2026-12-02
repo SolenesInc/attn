@@ -1,5 +1,5 @@
 ---
-name: rune-upstream-review
+name: rune-upstream-sync
 description:
   Use only when the weekly Rune upstream automation starts you, or the user
   asks to merge upstream Rune into attn's fork.
@@ -120,7 +120,8 @@ move the pin.
    ```
 
    `rune-bump` runs every test `FORK.md` names and attn's native suite, and
-   pushes the fork's `main` only when both pass. When attn's native suite
+   pushes the fork's `main` only when both pass. A green sync moves the fork's
+   `main` and the pin without asking anyone. When attn's native suite
    fails because upstream renamed or reshaped what attn calls, adapt attn:
    commit the change, drop the pin move with
    `git checkout -- native/Cargo.toml native/Cargo.lock`, and run

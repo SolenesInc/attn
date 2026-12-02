@@ -81,7 +81,7 @@ resolve the conflicts, re-fit the rows that conflict, and run
 `scripts/rune-bump --branch <sync-branch>`. The merge base of `main` and upstream
 `dev` says what has been taken, and `scripts/rune-upstream digest` lists what the
 next sync brings, by area. The weekly sync runs from
-`.agents/skills/rune-upstream-review`.
+`.agents/skills/rune-upstream-sync`.
 
 Each sync also measures the build's memory. A cold build of the `rune` lib tests
 on oma must peak under 16 GB, measured by `rune-build-peak.sh` on seed
