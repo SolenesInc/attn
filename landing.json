@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "58c5442d5328b3a6d7b6064eaefc5ac54a8fecc7",
+  "head": "2c1c4a25770214fc5b3e6e148558e4ce5d7509ce",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 173.714,
+    "ranOn": "2c1c4a25770214fc5b3e6e148558e4ce5d7509ce"
+  },
+  "noMediaReason": "Pin move only; macOS scenario evidence is CI run 46825934475 linked on the seed",
+  "recordings": []
+}

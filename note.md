@@ -1,0 +1,3 @@
+Pins Rune at 21d36a1ef, the fork's main after it took `keep-hidden-app-hidden`. That fork row calls `setCanHide(false)` on nonactivating panels again. Without it, opening Quick Capture while attn is hidden with ⌘H showed attn's main window, and Escape left it showing (native-quick-capture's hidden-origin steps).
+
+Receipts: the fork's GUI test `launcher_panel_hide` fails 2/2 in the macOS VM without the line and passes 2/2 with it. CI macOS on a branch with this pin passed in full, native-quick-capture included (run 46825934475). rune-bump ran the fork's named tests and attn's native suite against the new main before pushing it. Details are on seed s-e2pwtn.
