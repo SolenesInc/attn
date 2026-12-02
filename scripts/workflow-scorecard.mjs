@@ -120,14 +120,17 @@ async function thisHost(rows) {
 
 const shellTools = new Set(['Bash', 'exec', 'exec_command', 'shell', 'shell_command', 'local_shell']);
 const readTools = new Set([...shellTools, 'Read']);
+const wrapperTools = new Set(['REPL', 'Poll']);
+const attnScriptTool = (name) => /(?:^|__)attn_(do|record)$/.test(name);
 const ran = (name, text, pattern) => shellTools.has(name) && pattern.test(text);
+const scripted = (name, text, pattern) => (shellTools.has(name) || attnScriptTool(name)) && pattern.test(text);
 
 const looks = {
   subagent: (name, text) => ['Agent', 'Task', 'Workflow'].includes(name) || /\bspawn_agent\b/.test(text),
   tests: (name, text) => ran(name, text, /go test|test-go\.sh|cargo (test|nextest)|pnpm [^|;&]*(test|e2e)|make (test|check)|scripts\/(vm|land_test|real-app)|wsctl|real-app-harness/),
   diff: (name, text) => ran(name, text, /git (show|diff|log -p)/),
   ci: (name, text) => ran(name, text, /gh (run|pr|api)|test-history/),
-  seed: (name, text) => ran(name, text, /attn seed (show|notes)|seeds\/s-/),
+  seed: (name, text) => ran(name, text, /attn seed (show|notes)|seeds\/s-/) || scripted(name, text, /seed_(show|notes)\(/),
 };
 const lookedAtTheWork = ['subagent', 'tests', 'diff'];
 const skillFile = /(?<!skills\/attn\/)(references|principles)\/([a-z-]+)\.md/g;
@@ -182,6 +185,7 @@ function sessionLine(row, hostNames) {
   let opening = null;
   let window = [];
   let awaitingSkill = false;
+  let verdictLooks = null;
   const onEvent = (event) => {
     line.started ??= event.timestamp ?? null;
     if (awaitingSkill && (event.kind === 'user' || event.kind === 'tool_result')) {
@@ -198,6 +202,7 @@ function sessionLine(row, hostNames) {
     }
     if (event.kind !== 'tool_call') return;
     const name = event.tool_name ?? '';
+    if (wrapperTools.has(name)) return;
     const text = event.text ?? '';
     line.tool_calls += 1;
     const reads = readTools.has(name);
@@ -210,20 +215,25 @@ function sessionLine(row, hostNames) {
       if (!skillFiles[kind].has(file)) continue;
       (kind === 'references' ? references : principles).add(file);
     }
-    const plants = /(?:^|__)seed_plant$/.test(name) || (shellTools.has(name) && /\battn\s+seed\s+plant\b/.test(text) && !/\battn\s+seed\s+plant\b[^\n;|&]*--help/.test(text));
+    const plants = /(?:^|__)seed_plant$/.test(name) || (shellTools.has(name) && /\battn\s+seed\s+plant\b/.test(text) && !/\battn\s+seed\s+plant\b[^\n;|&]*--help/.test(text)) || scripted(name, text, /seed_plant\(/);
     if (plants) {
       line.seed_plants += 1;
-      if (/--discovered-from\b|"discovered_from"\s*:/.test(text)) line.discovered_plants += 1;
+      if (/--discovered-from\b|"discovered_from"\s*:|discovered_from\s*:/.test(text)) line.discovered_plants += 1;
     }
-    if (/(?:^|__)seed_wither$/.test(name) || (shellTools.has(name) && /\battn\s+seed\s+wither\b/.test(text) && !/\battn\s+seed\s+wither\b[^\n;|&]*--help/.test(text))) {
+    if (/(?:^|__)seed_wither$/.test(name) || (shellTools.has(name) && /\battn\s+seed\s+wither\b/.test(text) && !/\battn\s+seed\s+wither\b[^\n;|&]*--help/.test(text)) || scripted(name, text, /seed_wither\(/)) {
       line.seed_withers += 1;
     }
-    const verdicts = shellTools.has(name) ? [...text.matchAll(/attn seed check (confirm|reject) (s-[a-z0-9]{6})(?: (C\d+))?/g)] : [];
+    const verdicts = [
+      ...(shellTools.has(name) ? text.matchAll(/attn seed check (confirm|reject) (s-[a-z0-9]{6})(?: (C\d+))?/g) : []),
+      ...(shellTools.has(name) || attnScriptTool(name) ? [...text.matchAll(/seed_check_(confirm|reject)\(\{([^}]*)/g)].map(([, verdict, args]) => [null, verdict, args.match(/seed:\W*(s-[a-z0-9]{6})/)?.[1] ?? null, args.match(/(?:^|[\s,{]|\\n)id:\W*(C\d+)/)?.[1]]) : []),
+    ];
     if (verdicts.length) {
-      const looked = Object.keys(looks).filter((kind) => window.some(([n, t]) => looks[kind](n, t)));
+      const looked = verdictLooks ?? Object.keys(looks).filter((kind) => window.some(([n, t]) => looks[kind](n, t)));
       for (const [, verdict, seed, check = null] of verdicts) line.verdicts.push({ seed, check, verdict, at_call: line.tool_calls, looked });
+      verdictLooks = looked;
       window = [];
     } else {
+      verdictLooks = null;
       window.push([name, text]);
       if (window.length > reviewWindow) window.shift();
     }
@@ -403,8 +413,13 @@ async function scorecard(inPeriod, title, since, until, names) {
   const openedPrinciple = (set) => percent(loaded(set).filter((l) => l.principles.length).length, loaded(set).length);
   const confirmations = new Map();
   for (const l of orchestrators) {
-    const calls = Map.groupBy(l.verdicts, (v) => v.at_call);
-    for (const [at, verdicts] of calls) {
+    const reviews = [];
+    for (const v of l.verdicts) {
+      const last = reviews.at(-1);
+      if (last && v.at_call - last.at <= 1) Object.assign(last, { at: v.at_call, verdicts: [...last.verdicts, v] });
+      else reviews.push({ at: v.at_call, verdicts: [v] });
+    }
+    for (const { at, verdicts } of reviews) {
       if (verdicts.every((v) => v.verdict === 'confirm')) confirmations.set(`${l.session}:${at}`, verdicts[0].looked);
     }
   }
