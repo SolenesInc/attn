@@ -30,6 +30,12 @@ pub trait Host<S: 'static>: Send + Sync + 'static {
         Vec::new()
     }
 
+    /// Returns once the window has drawn what the runtime last built, waiting up to `wait` for
+    /// that frame, so a capture taken from outside the process shows it.
+    fn drawn(&self, _wait: Duration) -> Result<(), String> {
+        Err("this host draws no window".into())
+    }
+
     /// Writes a screenshot of the window to `path` once it has drawn what the runtime last
     /// built, waiting up to `wait` for that frame.
     fn shot(&self, _path: &str, _wait: Duration) -> Result<(), String> {

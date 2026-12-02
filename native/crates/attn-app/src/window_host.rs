@@ -43,7 +43,7 @@ impl WindowHost {
             let left = wait.saturating_sub(clock.now());
             if left.is_zero() || !self.frames.wait_past(seen, left) {
                 return Err(format!(
-                    "shot: waited {} ms (timeout_ms) for the window to draw its latest view; a covered or minimised window draws nothing until it shows",
+                    "waited {} ms (timeout_ms) for the window to draw its latest view; a covered or minimised window draws nothing until it shows",
                     wait.as_millis()
                 ));
             }
@@ -69,12 +69,19 @@ impl Host<State> for WindowHost {
             .unwrap_or_default()
     }
 
+    fn drawn(&self, wait: Duration) -> Result<(), String> {
+        let commits = self
+            .read(|rt| rt.stats.commits)
+            .ok_or("the app closed before it answered")?;
+        self.draws(commits, wait)
+    }
+
     fn shot(&self, path: &str, wait: Duration) -> Result<(), String> {
-        let (window, commits) = self
-            .read(|rt| (crate::frame::main_window(), rt.stats.commits))
-            .ok_or("shot: the app closed before it answered")?;
-        let window = window.ok_or("shot: the app has no window open to capture")?;
-        self.draws(commits, wait)?;
+        let window = self
+            .read(|_| crate::frame::main_window())
+            .ok_or("shot: the app closed before it answered")?
+            .ok_or("shot: the app has no window open to capture")?;
+        self.drawn(wait).map_err(|why| format!("shot: {why}"))?;
         if let Some(dir) = std::path::Path::new(path).parent() {
             std::fs::create_dir_all(dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
         }

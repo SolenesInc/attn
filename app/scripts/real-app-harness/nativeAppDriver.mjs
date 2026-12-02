@@ -123,6 +123,7 @@ export class NativeAppDriver {
     if (!windowId) {
       throw new Error('the native app reports no window to capture');
     }
+    await this.client.request('drawn');
     return this.window.screenshot(outputPath, { windowId });
   }
 

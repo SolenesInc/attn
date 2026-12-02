@@ -118,6 +118,11 @@ pub(crate) fn answer<S: 'static>(
                     .collect::<Vec<_>>(),
             }));
         }
+        "drawn" => {
+            host.drawn(patience(request))
+                .map_err(|why| format!("drawn: {why}"))?;
+            return Ok(json!({}));
+        }
         "shot" => {
             let path = request
                 .payload
