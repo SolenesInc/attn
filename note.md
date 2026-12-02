@@ -1,0 +1,1 @@
+The guide's Using Sigma page now describes the sign-in card a chat shows while its provider has no account, and the drive-attn feature map has it as `chat-sign-in`. The harness catalog now says which harnesses' sessions are chats (`chat`, from the harness's facts; only Sigma today), which Settings → Agents will use to list chat accounts per machine (s-k33f3z).
