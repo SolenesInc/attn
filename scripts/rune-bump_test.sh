@@ -92,7 +92,7 @@ EOF
 | Change | Why it is in Rune | Test |
 |---|---|---|
 | The answer stays 42 (`rune/src/lib.rs`) | The answer is Rune's | `tests::the_answer_holds`, `tests::a_wrong_answer_panics` |
-| The kit holds | Inside `Kit \| Menu` | `tests::the_kit_holds`, `tests::only_on_macos` (macOS), `tests::only_on_linux` (Linux), `tests::a_diagram_draws` |
+| The kit holds | Inside `Kit \| Menu` | `tests::the_kit_holds` (rune-kit), `tests::only_on_macos` (macOS), `tests::only_on_linux` (Linux), `tests::a_diagram_draws` (rune-kit) |
 | The shapes hold | Inside the diagram parser | `tests::the_shapes_hold` (rune-mermaid) |
 
 ## Not carried over
@@ -101,7 +101,7 @@ Nothing yet.
 EOF
   printf 'FORK.md merge=union\n' >"$patch/.gitattributes"
   mkdir -p "$patch/scripts"
-  printf '#!/usr/bin/env bash\n: >>"$TMPDIR/through-test-sh"\nexec cargo test "$@"\n' >"$patch/scripts/test.sh"
+  printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >>"$TMPDIR/through-test-sh"\nexec cargo test "$@"\n' >"$patch/scripts/test.sh"
   chmod +x "$patch/scripts/test.sh"
   commit "$patch" "Patch the answer"
   git -C "$patch" push -q origin main
@@ -239,6 +239,19 @@ sync_branch sync
 bump --branch sync && fail "accepted a FORK.md that names a test that does not run"
 grep -qF "tests::renamed_away" "$work/out" || fail "did not name the test FORK.md lists but did not run"
 [ "$(fork_rev main)" = "$old_main" ] || fail "pushed main though a listed test did not run"
+
+setup untested-row
+printf '| A change with no test | Inside Rune | |\n' >"$work/patch/row"
+sed -i.bak '/^| The shapes hold/r '"$work/patch/row" "$work/patch/FORK.md" && rm "$work/patch/FORK.md.bak" "$work/patch/row"
+commit "$work/patch" "Add a row that names no test"
+git -C "$work/patch" push -q origin main
+old_main="$(fork_rev main)"
+upstream_commit "Upstream moves on" "$api
+pub fn newer() {}" >/dev/null
+sync_branch sync
+bump --branch sync && fail "accepted a FORK.md row that names no test"
+grep -qF "A change with no test" "$work/out" || fail "did not name the row that names no test"
+[ "$(fork_rev main)" = "$old_main" ] || fail "pushed main though a row names no test"
 
 setup unlisted
 fork_change "Listed fix"
@@ -398,11 +411,14 @@ setup integration
 src="$work/integration-src"
 git clone -q -b main "$work/fork.git" "$src"
 git -C "$src" checkout -q -b outside
-mkdir -p "$src/crates/rune/tests" "$src/crates/rune-kit/tests/kit_from_outside"
+mkdir -p "$src/crates/rune/tests" "$src/crates/rune-kit/tests/kit_from_outside" "$src/crates/rune-kit/tests/kit"
 printf '#[test]\nfn the_answer_holds_from_outside() { assert_eq!(rune::answer(), 42); }\n#[test]\nfn the_greeting_holds_from_outside() { assert_eq!(rune::greeting(), "hi"); }\n' >"$src/crates/rune/tests/outside.rs"
 printf '#[cfg(feature = "mermaid")]\n#[test]\nfn a_diagram_draws_from_outside() { assert_eq!(rune_kit::kit(), 1); }\n' >"$src/crates/rune-kit/tests/kit_from_outside/main.rs"
+printf 'mod labels;\nmod menus;\n' >"$src/crates/rune-kit/tests/kit/main.rs"
+printf '#[test]\nfn a_menu_opens() { assert_eq!(rune_kit::kit(), 1); }\n#[test]\nfn a_menu_never_runs() { panic!("ran a test FORK.md does not name"); }\n' >"$src/crates/rune-kit/tests/kit/menus.rs"
+printf '#[test]\nfn a_label_reads() { assert_eq!(rune_kit::kit(), 1); }\n' >"$src/crates/rune-kit/tests/kit/labels.rs"
 cat >>"$src/FORK.md.row" <<'EOF2'
-| Rune answers apps from outside | The answer is Rune's | `crates/rune/tests/outside.rs::the_answer_holds_from_outside`, `crates/rune-kit/tests/kit_from_outside/main.rs` |
+| Rune answers apps from outside | The answer is Rune's | `crates/rune/tests/outside.rs::the_answer_holds_from_outside`, `crates/rune-kit/tests/kit_from_outside/main.rs`, `crates/rune-kit/tests/kit/menus.rs::a_menu_opens`, `crates/rune-kit/tests/kit/labels.rs`, `tests` (rune-mermaid) |
 EOF2
 sed -i.bak '/^| The shapes hold/r '"$src/FORK.md.row" "$src/FORK.md" && rm "$src/FORK.md.bak" "$src/FORK.md.row"
 commit "$src" "Test Rune from outside"
@@ -411,15 +427,21 @@ bump --branch outside || fail "refused integration tests FORK.md names"
 grep -qF "ok crates/rune/tests/outside.rs::the_answer_holds_from_outside" "$work/out" || fail "did not run an integration test FORK.md names"
 grep -qF "ok crates/rune-kit/tests/kit_from_outside/main.rs" "$work/out" || fail "did not run an integration test file FORK.md names"
 grep -qF "ok tests::the_answer_holds" "$work/out" || fail "skipped the unit tests beside an integration test"
+grep -qF "ok crates/rune-kit/tests/kit/menus.rs::a_menu_opens" "$work/out" || fail "did not run a test of an integration module FORK.md names"
+grep -qF "ok crates/rune-kit/tests/kit/labels.rs" "$work/out" || fail "did not run an integration module FORK.md names whole"
+grep -qxF "rune-bump:   ok tests" "$work/out" || fail "did not run a unit module FORK.md names whole"
+[ "$(grep -c -- "--test kit " "$work/through-test-sh")" -eq 1 ] || fail "built an integration target once per test FORK.md names in it"
+[ "$(grep -c -- "-p rune --lib" "$work/through-test-sh")" -eq 1 ] || fail "built a crate's lib once per test FORK.md names in it"
 [ "$(pinned)" = "$(fork_rev main)" ] || fail "did not pin a main whose integration tests pass"
 git -C "$work/attn" checkout -q -- native
-sed -i.bak 's/outside.rs::the_answer_holds_from_outside/outside.rs::renamed_away/; s/kit_from_outside\/main.rs/gone.rs/' "$src/FORK.md" && rm "$src/FORK.md.bak"
+sed -i.bak 's/outside.rs::the_answer_holds_from_outside/outside.rs::renamed_away/; s/kit_from_outside\/main.rs/gone.rs/; s/menus.rs::a_menu_opens/menus.rs::a_menu_closes/' "$src/FORK.md" && rm "$src/FORK.md.bak"
 commit "$src" "Name integration tests that do not exist"
 git -C "$src" push -q origin outside
 old_main="$(fork_rev main)"
 bump --branch outside && fail "accepted integration tests FORK.md names that do not run"
 grep -qF "crates/rune/tests/outside.rs::renamed_away" "$work/out" || fail "did not name the integration test that did not run"
 grep -qF "crates/rune-kit/tests/gone.rs" "$work/out" || fail "did not name the integration test file that does not exist"
+grep -qF "crates/rune-kit/tests/kit/menus.rs::a_menu_closes" "$work/out" || fail "did not name the integration module's test that did not run"
 [ "$(fork_rev main)" = "$old_main" ] || fail "pushed main though a listed integration test did not run"
 
 setup parallel-rows
@@ -428,7 +450,7 @@ for branch in left right; do
   git clone -q -b main "$work/fork.git" "$src"
   git -C "$src" checkout -q -b "$branch"
   echo "// $branch" >>"$src/crates/rune-mermaid/src/$branch.rs"
-  printf '| The %s change | Inside Rune | `tests::the_shapes_hold` |\n' "$branch" >"$src/row"
+  printf '| The %s change | Inside Rune | `tests::the_shapes_hold` (rune-mermaid) |\n' "$branch" >"$src/row"
   sed -i.bak '/^| The shapes hold/r '"$src/row" "$src/FORK.md" && rm "$src/FORK.md.bak" "$src/row"
   commit "$src" "The $branch change"
   git -C "$src" push -q origin "$branch"
@@ -489,7 +511,7 @@ sed -i.bak "s/^| The answer stays 42/| The answer stays 42, and topic/" "$work/b
 commit "$work/branch-src" "Topic fix"
 git clone -q -b main "$work/fork.git" "$work/main-src"
 echo "// beside" >>"$work/main-src/crates/rune-mermaid/src/beside.rs"
-printf '| The beside change | Inside Rune | `tests::the_shapes_hold` |\n' >"$work/main-src/row"
+printf '| The beside change | Inside Rune | `tests::the_shapes_hold` (rune-mermaid) |\n' >"$work/main-src/row"
 sed -i.bak '/^| The answer stays 42/r '"$work/main-src/row" "$work/main-src/FORK.md" && rm "$work/main-src/FORK.md.bak" "$work/main-src/row"
 commit "$work/main-src" "Another Builder adds the row beside it"
 git -C "$work/main-src" push -q origin main
@@ -516,7 +538,7 @@ for branch in left right; do
   echo "// $branch" >>"$src/crates/rune-mermaid/src/$branch.rs"
   sed -i.bak "s/^| The answer stays 42/| The answer stays 42, and shared/" "$src/FORK.md" && rm "$src/FORK.md.bak"
 done
-printf '| The right change | Inside Rune | `tests::the_shapes_hold` |\n' >"$work/right-src/row"
+printf '| The right change | Inside Rune | `tests::the_shapes_hold` (rune-mermaid) |\n' >"$work/right-src/row"
 sed -i.bak '/^| The answer stays 42/r '"$work/right-src/row" "$work/right-src/FORK.md" && rm "$work/right-src/FORK.md.bak" "$work/right-src/row"
 for branch in left right; do
   commit "$work/$branch-src" "The $branch change"

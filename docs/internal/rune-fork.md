@@ -18,10 +18,14 @@ makes attn simpler or better. Take upstream's changes by merging its `dev`.
 - Other apps' branches, such as `lens-fixes`: leave them alone.
 - `FORK.md` at the fork root is the ledger. Its "Our changes" table has one row
   per change: what it does, why it lives in Rune, and the tests that fail
-  without it, in backticks, followed by `(macOS)` or `(Linux)` when a test runs
-  only there. Each commit that `rune-bump` brings to `main`, other than a merge
-  or a commit of upstream's `dev`, must change `FORK.md` or have its hash named
-  under "Our changes".
+  without it. Each test is in backticks: a unit test or module by its path in
+  its crate's lib, followed by `(<crate>)` when the crate is not `rune`, or an
+  integration test file `crates/<crate>/tests/<target>/<module>.rs` (or
+  `<target>.rs`), with `::<test>` to name one test. `(macOS)` or `(Linux)`
+  follows a test that runs only there. The introduction to the table states the
+  grammar in full. Each commit that `rune-bump` brings to `main`, other than a
+  merge or a commit of upstream's `dev`, must change `FORK.md` or have its hash
+  named under "Our changes".
 - **Union-merge trap:** `.gitattributes` merges `FORK.md` by union, which keeps
   both versions of an edited line. `scripts/rune-bump` rejects duplicate lines;
   collapse any pair into one line on your branch before bumping.
