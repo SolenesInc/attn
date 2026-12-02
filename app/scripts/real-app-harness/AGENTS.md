@@ -59,7 +59,9 @@ repository root.
 - Drive the app like a user, through `createWindowDriver({ appPath, client })`.
   It returns a `NativeAppDriver`, whose input goes through the app's automation
   server: it takes no focus and leaves the pointer alone on both platforms. The
-  driver finds, places and captures the window with the platform driver.
+  driver finds, places and captures the window with the platform driver; a
+  capture first waits for the automation action `drawn`, so it shows what the
+  last read saw.
   Shared-Mac runs keep the parked launch and never use activation or physical
   input. See the
   [drive-attn launch rules](../../../.agents/skills/drive-attn/SKILL.md#launch).
