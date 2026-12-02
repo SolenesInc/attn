@@ -97,7 +97,7 @@ impl Scripted {
 
 impl BrowserHost for Scripted {
     fn open(&mut self, page: &PageId, url: &str) {
-        assert!(matches!(page, PageId::Asks) || *page == page_id());
+        assert!(matches!(page, PageId::Asks | PageId::Tile(_)));
         self.note(page, Asked::Open(url.into()));
     }
     fn navigate(&mut self, page: &PageId, url: &str) {
@@ -901,6 +901,79 @@ fn a_page_stays_open_while_its_desktop_is_the_previous_one_and_closes_one_switch
         opened(&engine),
         2,
         "the page opens again when its desktop is current"
+    );
+    rest(&mut world);
+}
+
+#[test]
+fn each_desktops_browser_tile_shows_its_own_page_and_goes_where_its_own_address_says() {
+    const OTHER: &str = "work/desktop_2";
+    let other_page = PageId::Tile(TileKey {
+        desktop: OTHER.into(),
+        tile: TILE.into(),
+    });
+    let desktops = |current: &str| ProfileArrangementChangedMessage {
+        profile: Profile {
+            current_desktop_id: current.into(),
+            ..profile()
+        },
+        desktops: vec![
+            desktop(with_browser(START), 1),
+            Desktop {
+                id: OTHER.into(),
+                name: "Desktop 2".into(),
+                shortcut_slot: Some(2),
+                order_key: "2".into(),
+                tree_json: row(vec![pane("b"), browser_at("https://other.example/")]).to_string(),
+                active_pane_id: "b".into(),
+                panes: vec![DesktopPane {
+                    desktop_id: OTHER.into(),
+                    pane_id: "b".into(),
+                    runtime_id: "r-b".into(),
+                    session_id: "s-a".into(),
+                    kind: "agent".into(),
+                    ..DesktopPane::default()
+                }],
+                ..desktop(row(vec![pane("b")]), 1)
+            },
+        ],
+        ..ProfileArrangementChangedMessage::new()
+    };
+    let (mut world, engine) = start(START);
+    world.daemon.emit(desktops(DESKTOP));
+    world.settle();
+    world.daemon.emit(desktops(OTHER));
+    world.settle();
+
+    assert!(
+        engine.of(&page_id()).contains(&Asked::Open(START.into())),
+        "the first desktop's page stays open as the previous desktop's"
+    );
+    assert_eq!(
+        engine.shown(),
+        None,
+        "the first desktop's page hides while the second desktop shows"
+    );
+    assert!(
+        engine.shown_of(&other_page).is_some(),
+        "the second desktop's page shows in its own tile"
+    );
+
+    engine.take();
+    world.gesture(|app| app.click(Target::key(format!("tile.{TILE}.address"))));
+    world.gesture(|app| app.type_text("third.example"));
+    key(&mut world, Key::Enter, Mods::default());
+    assert!(
+        !engine
+            .take()
+            .iter()
+            .any(|asked| matches!(asked, Asked::Navigate(_))),
+        "the first desktop's page stays where it was"
+    );
+    assert!(
+        engine
+            .of(&other_page)
+            .contains(&Asked::Navigate("https://third.example".into()))
     );
     rest(&mut world);
 }
