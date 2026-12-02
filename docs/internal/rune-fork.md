@@ -11,9 +11,9 @@ makes attn simpler or better. Take upstream's changes by merging its `dev`.
 - `main`: the fork's trunk. `native/Cargo.toml` pins a commit here, and only
   `scripts/rune-bump` moves it, by fast-forward. Never rebase or force-push
   `main`: every revision an app pinned must stay reachable.
-- `main` was rebuilt on upstream `dev` `13a562d91` by one merge commit whose
-  tree is the rebuild's and whose first parent is the old `main`, `356148e63`.
-  The old ledger, its 182 rows and their code stay reachable there.
+- `main` took the rebuild on upstream `dev` at `b88020484`, one merge commit
+  whose tree is the rebuild's and whose first parent is the old `main`,
+  `356148e63`. The old ledger, its 182 rows and their code stay reachable there.
 - `dev`: a mirror of upstream `dev`. It takes no commits of ours.
 - Other apps' branches, such as `lens-fixes`: leave them alone.
 - `FORK.md` at the fork root is the ledger. Its "Our changes" table has one row
