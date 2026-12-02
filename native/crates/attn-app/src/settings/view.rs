@@ -210,7 +210,7 @@ fn page(state: &State, section: Section, scale: f32, t: &Tokens) -> Vec<Block> {
         Section::BackgroundAgents => background::page(state, t),
         Section::Delegation => delegation::page(state, t),
         Section::Costs => costs::page(state, t),
-        Section::Agents => agents::page(state, t),
+        Section::Agents => agents::page(state, scale, t),
         Section::Models => models::page(state, t),
         Section::Decision => brout::page(state, t),
         Section::Updates => updates::page(state, t),

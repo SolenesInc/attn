@@ -142,7 +142,11 @@ Sigma as the conversation's instructions. Sigma's tools reach any folder, so a
 member's awareness folders need nothing more.
 
 In the native app, **Settings → Agents** lists Sigma beside Claude Code and
-Codex, with its executable, default model and default effort. Sigma takes no
+Codex, with its executable, default model and default effort. Under them,
+**Chat accounts** has a row for each of Sigma's providers on this machine and on
+each outpost Attn reaches, with the account it is signed in to. **Sign out** and
+**Sign in** are there; signing in draws the chat's sign-in card under the row,
+and leaving Settings stops a sign-in that no chat asks for. Sigma takes no
 context cap, so its card has none and the palette offers no cap for a Sigma
 session. The automation form offers Sigma. With harness logos on, a Sigma
 session's row in the sidebar shows Sigma's mark.

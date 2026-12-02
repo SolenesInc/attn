@@ -1,0 +1,222 @@
+//! Settings → Agents' chat accounts: a row per machine and provider of each chat harness, Sign
+//! in and Sign out there, and the sign-in card under a row while it signs in.
+
+use attn_protocol::{
+    ChatProvider, ChatProvidersResultMessage, ChatSignIn, ChatSignInResultMessage, Harness,
+    OutpostInfo, OutpostsUpdatedMessage,
+};
+use attn_testkit::{Daemon, Target, World, message};
+use serde_json::Value;
+
+use super::harness_catalogs::{harness, serve};
+use super::{accepting, click, named, open, press_close, state};
+use crate::wire::chat_sign_in::shell_bound_for;
+
+const WORK: &str = "settings.accounts.home.sigma.work";
+const SCRIPT: &str = "settings.accounts.home.sigma.script";
+const STUDIO_WORK: &str = "settings.accounts.outpost-1.sigma.work";
+
+fn provider(id: &str, status: &str, account: Option<&str>) -> ChatProvider {
+    ChatProvider {
+        id: id.into(),
+        kind: id.into(),
+        status: status.into(),
+        account: account.map(str::to_owned),
+        sign_in: vec!["terminal".into()],
+        ..ChatProvider::default()
+    }
+}
+
+fn listed(host: &str, providers: Vec<ChatProvider>) -> Value {
+    message(ChatProvidersResultMessage {
+        host: host.into(),
+        agent: "sigma".into(),
+        providers: Some(providers),
+        success: true,
+        ..ChatProvidersResultMessage::new()
+    })
+}
+
+fn home_providers() -> Vec<ChatProvider> {
+    vec![
+        provider("work", "ready", Some("me@example.com")),
+        provider("script", "signed_out", None),
+    ]
+}
+
+fn chats() -> Vec<Harness> {
+    vec![
+        harness("claude", "Claude"),
+        Harness {
+            chat: true,
+            ..harness("sigma", "Sigma")
+        },
+    ]
+}
+
+/// Settings → Agents on a home with Sigma and a reachable outpost, each listing its providers.
+fn on_accounts(daemon: Daemon) -> World {
+    let (_, stored) = accepting(&[]);
+    serve(&daemon, &stored, chats());
+    daemon.on("chat_providers", |request| match request["host"].as_str() {
+        Some("outpost-1") => listed("outpost-1", vec![provider("work", "signed_out", None)]),
+        _ => listed("", home_providers()),
+    });
+    let mut world = World::start(daemon);
+    world.daemon.emit(OutpostsUpdatedMessage {
+        outposts: vec![OutpostInfo {
+            id: "outpost-1".into(),
+            name: "studio".into(),
+            destination: "studio:7777".into(),
+            state: "connected".into(),
+            reach: "reachable".into(),
+            state_since: "2026-11-30T12:00:00Z".into(),
+            ..OutpostInfo::default()
+        }],
+        ..OutpostsUpdatedMessage::new()
+    });
+    world.settle();
+    open(&mut world);
+    click(&mut world, "settings.nav.agents");
+    assert_eq!(state(&mut world)["activeSection"], "agents");
+    world.settle();
+    world
+}
+
+fn shows(world: &World, key: &str) -> bool {
+    world.screen().find(Target::key(key)).is_some()
+}
+
+fn sent(world: &World, cmd: &str) -> Vec<Value> {
+    world.daemon.sent_of(cmd)
+}
+
+#[test]
+fn each_machine_lists_its_chat_accounts_with_sign_in_or_sign_out() {
+    let world = on_accounts(Daemon::scripted());
+    let asked: Vec<(String, String)> = (sent(&world, "chat_providers").iter())
+        .map(|r| {
+            (
+                r["host"].as_str().unwrap().to_owned(),
+                r["agent"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        asked,
+        vec![
+            ("".into(), "sigma".into()),
+            ("outpost-1".into(), "sigma".into())
+        ],
+        "only the chat harness is asked, once on each machine"
+    );
+    assert_eq!(
+        named(&world, &format!("{WORK}.status")).as_deref(),
+        Some("me@example.com")
+    );
+    assert!(shows(&world, &format!("{WORK}.sign_out")));
+    assert_eq!(
+        named(&world, &format!("{SCRIPT}.status")).as_deref(),
+        Some("Not signed in")
+    );
+    assert!(shows(&world, &format!("{SCRIPT}.sign_in")));
+    assert!(!shows(&world, &format!("{SCRIPT}.sign_out")));
+    assert!(
+        shows(&world, &format!("{STUDIO_WORK}.sign_in")),
+        "{}",
+        world.screen()
+    );
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn sign_out_signs_the_provider_out_on_its_machine_and_its_row_offers_sign_in() {
+    let daemon = Daemon::scripted();
+    daemon.on("chat_sign_out", |_| {
+        listed(
+            "",
+            vec![
+                provider("work", "signed_out", None),
+                provider("script", "signed_out", None),
+            ],
+        )
+    });
+    let mut world = on_accounts(daemon);
+    click(&mut world, &format!("{WORK}.sign_out"));
+    world.settle();
+    let out = sent(&world, "chat_sign_out");
+    assert_eq!(out.len(), 1);
+    assert_eq!(out[0]["host"], "");
+    assert_eq!(out[0]["agent"], "sigma");
+    assert_eq!(out[0]["provider"], "work");
+    assert_eq!(
+        named(&world, &format!("{WORK}.status")).as_deref(),
+        Some("Not signed in")
+    );
+    assert!(shows(&world, &format!("{WORK}.sign_in")));
+}
+
+fn waiting() -> Value {
+    message(ChatSignInResultMessage {
+        sign_in: Some(ChatSignIn {
+            provider: "script".into(),
+            flow: "flow-1".into(),
+            phase: "waiting".into(),
+            command: Some(vec!["script-login".into()]),
+            ..ChatSignIn::default()
+        }),
+        success: true,
+        ..ChatSignInResultMessage::new()
+    })
+}
+
+#[test]
+fn sign_in_from_a_row_draws_the_card_with_its_shell_under_the_row() {
+    let daemon = Daemon::scripted();
+    daemon.on("chat_sign_in", |_| waiting());
+    let mut world = on_accounts(daemon);
+    click(&mut world, &format!("{SCRIPT}.sign_in"));
+    world.settle();
+    let asked = sent(&world, "chat_sign_in");
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0]["provider"], "script");
+    let spawned = sent(&world, "spawn_session");
+    assert_eq!(spawned.len(), 1);
+    assert_eq!(spawned[0]["typed"], "script-login");
+    shell_bound_for(&mut world, None, "script");
+    assert_eq!(
+        named(&world, &format!("{SCRIPT}.status")).as_deref(),
+        Some("Signing in")
+    );
+    assert!(
+        (world.screen().all(Target::key("terminal.rt-sign"))).len() == 1,
+        "the card under the row draws the sign-in shell:\n{}",
+        world.screen()
+    );
+    click(&mut world, &format!("{SCRIPT}.card.cancel"));
+    world.settle();
+    let answered = sent(&world, "chat_sign_in_answer");
+    assert_eq!(answered.len(), 1);
+    assert_eq!(answered[0]["cancel"], true);
+}
+
+#[test]
+fn closing_settings_cancels_a_sign_in_it_started() {
+    let daemon = Daemon::scripted();
+    daemon.on("chat_sign_in", |_| waiting());
+    let mut world = on_accounts(daemon);
+    click(&mut world, &format!("{SCRIPT}.sign_in"));
+    world.settle();
+    shell_bound_for(&mut world, None, "script");
+    assert!(sent(&world, "chat_sign_in_answer").is_empty());
+    press_close(&mut world);
+    world.settle();
+    let answered = sent(&world, "chat_sign_in_answer");
+    assert_eq!(answered.len(), 1, "{answered:?}");
+    assert_eq!(answered[0]["cancel"], true);
+    assert!(
+        sent(&world, "unregister")
+            .iter()
+            .any(|r| r["id"] == "sess-sign-in")
+    );
+}

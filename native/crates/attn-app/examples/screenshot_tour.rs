@@ -2218,6 +2218,71 @@ fn settings_agents(dark: bool) {
     snap(&mut world, "settings-agents", dark);
 }
 
+/// The Agents page's chat accounts: Claude signed in, ChatGPT signing in on its page.
+fn settings_chat_accounts(dark: bool) {
+    let mut world = settings_world(
+        dark,
+        "agents",
+        "",
+        &[],
+        |_| {},
+        |daemon| {
+            let mut list = attn_testkit::built_in_harnesses();
+            list.push(attn_protocol::Harness {
+                id: "sigma".into(),
+                name: "Sigma".into(),
+                installation: "installed".into(),
+                offered: true,
+                chat: true,
+                ..Default::default()
+            });
+            daemon.set_harnesses(list);
+            daemon.on("chat_providers", |_| {
+                message(attn_protocol::ChatProvidersResultMessage {
+                    agent: "sigma".into(),
+                    providers: Some(vec![
+                        attn_protocol::ChatProvider {
+                            id: "claude".into(),
+                            kind: "claude".into(),
+                            status: "ready".into(),
+                            account: Some("me@example.com".into()),
+                            ..Default::default()
+                        },
+                        attn_protocol::ChatProvider {
+                            id: "openai".into(),
+                            kind: "openai".into(),
+                            status: "signed_out".into(),
+                            ..Default::default()
+                        },
+                    ]),
+                    success: true,
+                    ..attn_protocol::ChatProvidersResultMessage::new()
+                })
+            });
+            daemon.on("chat_sign_in", |_| {
+                message(attn_protocol::ChatSignInResultMessage {
+                    sign_in: Some(attn_protocol::ChatSignIn {
+                        provider: "openai".into(),
+                        flow: "flow-1".into(),
+                        phase: "waiting".into(),
+                        url: Some("https://auth.example.com/authorize".into()),
+                        ..Default::default()
+                    }),
+                    success: true,
+                    ..attn_protocol::ChatSignInResultMessage::new()
+                })
+            });
+        },
+    );
+    world.settle();
+    let row = "settings.accounts.home.sigma.openai";
+    world.gesture(|app| app.update(|_, tx| tx.scroll_into_view_in("settings.body", row)));
+    snap(&mut world, "settings-chat-accounts", dark);
+    click(&mut world, Target::key(format!("{row}.sign_in")));
+    world.gesture(|app| app.update(|_, tx| tx.scroll_into_view_in("settings.body", row)));
+    snap(&mut world, "settings-chat-accounts-signing-in", dark);
+}
+
 /// The Agents page with Claude missing and Codex installed, the pointer resting on the dimmed
 /// Claude option until its tooltip says why it is unavailable.
 fn settings_agents_missing_hovered(dark: bool) {
@@ -10383,6 +10448,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("garden_seed_tile", || garden_seed_tile(dark));
         scene("settings_page", || settings_page(dark));
         scene("settings_agents", || settings_agents(dark));
+        scene("settings_chat_accounts", || settings_chat_accounts(dark));
         scene("settings_agents_missing_hovered", || {
             settings_agents_missing_hovered(dark)
         });

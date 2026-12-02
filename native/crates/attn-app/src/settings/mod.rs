@@ -1,5 +1,6 @@
 //! The settings dialog: its pages, its search and the autosave that keeps each change.
 
+pub(crate) mod accounts;
 mod agents;
 mod analytics;
 pub(crate) mod appearance;
@@ -211,6 +212,7 @@ fn refresh(state: &mut State, tx: &mut Tx) -> bool {
     let mut shown = ensure_page_fields(state);
     shown |= background::follow(state);
     shown |= agents::follow(state);
+    accounts::follow(state, tx);
     shown | harnesses::ensure(state, tx) | discover(state, tx)
 }
 
@@ -325,6 +327,11 @@ pub(crate) fn flushed(state: &mut State, tx: &mut Tx) {
 }
 
 fn go(state: &mut State, to: Leave, tx: &mut Tx) {
+    go_to(state, to, tx);
+    crate::accounts::end_unasked(state, tx);
+}
+
+fn go_to(state: &mut State, to: Leave, tx: &mut Tx) {
     match to {
         Leave::Close => {
             brout::forget(state);
@@ -370,6 +377,7 @@ pub(crate) fn follow(state: &mut State, changed: Slices, home_closed: bool, tx: 
     catalogs::follow(state);
     tasks::follow(state, tx);
     machines::follow(state, changed, home_closed, tx);
+    accounts::follow(state, tx);
     phones::follow(state, changed);
 }
 

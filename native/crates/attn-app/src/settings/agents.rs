@@ -676,16 +676,18 @@ fn agent_group(state: &State, harness: &attn_protocol::Harness, t: &Tokens) -> B
         .build(t)
 }
 
-pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
+pub(super) fn page(state: &State, scale: f32, t: &Tokens) -> Vec<Block> {
     let agents = ordered(state);
     let groups = agents.iter().fold(
         Section::new("settings.block.agents", "Agents"),
         |section, harness| section.push(agent_group(state, harness, t)),
     );
-    vec![
+    let mut blocks = vec![
         session_defaults(state, t),
         waiting_seeds(state, t),
         groups.build(t),
-        pricing::page(state, t),
-    ]
+    ];
+    blocks.extend(super::accounts::page(state, scale, t));
+    blocks.push(pricing::page(state, t));
+    blocks
 }

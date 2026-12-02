@@ -16,6 +16,7 @@ pub(super) mod analytics;
 mod background;
 mod brout;
 mod bus;
+mod chat_accounts;
 mod costs;
 mod delegation;
 mod desktop;

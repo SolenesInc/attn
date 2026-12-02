@@ -6,7 +6,8 @@ use std::collections::{HashMap, HashSet};
 
 use attn_protocol::{
     ChatProvider, ChatProvidersMessage, ChatProvidersResultMessage, ChatSignIn,
-    ChatSignInAnswerMessage, ChatSignInMessage, ChatSignInResultMessage, SpawnSessionMessage,
+    ChatSignInAnswerMessage, ChatSignInMessage, ChatSignInResultMessage, ChatSignOutMessage,
+    SpawnSessionMessage,
 };
 use rune::Tx;
 
@@ -30,7 +31,7 @@ pub(crate) struct Provider {
 }
 
 impl Provider {
-    fn harness(&self) -> Harness {
+    pub(crate) fn harness(&self) -> Harness {
         Harness {
             host: self.host.clone(),
             agent: self.agent.clone(),
@@ -76,6 +77,11 @@ pub(crate) enum Card<'a> {
 }
 
 impl Accounts {
+    /// The providers `harness` listed last, once it answered.
+    pub(crate) fn listed(&self, harness: &Harness) -> Option<&[ChatProvider]> {
+        self.listed.get(harness).map(Vec::as_slice)
+    }
+
     fn provider(&self, provider: &Provider) -> Option<&ChatProvider> {
         (self.listed.get(&provider.harness())?.iter()).find(|p| p.id == provider.id)
     }
@@ -141,7 +147,8 @@ pub(crate) fn press_main(state: &mut State, session: &str, tx: &mut Tx) {
     }
 }
 
-fn list(state: &mut State, harness: Harness, refresh: bool, tx: &mut Tx) {
+/// Asks the providers of `harness` once at a time; `refresh` reads their accounts again.
+pub(crate) fn list(state: &mut State, harness: Harness, refresh: bool, tx: &mut Tx) {
     if state.facts.connection != attn_client::Connection::Connected
         || !accounts(state).listing.insert(harness.clone())
     {
@@ -171,6 +178,38 @@ fn list(state: &mut State, harness: Harness, refresh: bool, tx: &mut Tx) {
             accounts.listed.insert(harness, providers);
             accounts.changed();
             follow_ready(state, tx);
+        },
+        tx,
+    );
+}
+
+/// Signs `provider` out on its machine; the answer lists the harness's providers as they are
+/// after.
+pub(crate) fn sign_out(state: &mut State, provider: Provider, tx: &mut Tx) {
+    let message = ChatSignOutMessage {
+        request_id: state.next_request_id(),
+        host: provider.host.clone(),
+        agent: provider.agent.clone(),
+        provider: provider.id.clone(),
+        ..ChatSignOutMessage::new()
+    };
+    state.ask_as(
+        message.request_id.clone(),
+        &message,
+        move |state: &mut State, answer: Answer, tx: &mut Tx| match answer
+            .parse::<ChatProvidersResultMessage>()
+        {
+            Some(listed) if listed.success => {
+                let accounts = accounts(state);
+                (accounts.listed).insert(provider.harness(), listed.providers.unwrap_or_default());
+                accounts.changed();
+            }
+            _ => {
+                let why = answer.outcome().err().unwrap_or_default();
+                state
+                    .window
+                    .notify(format!("Could not sign out of {}: {why}", provider.id), tx);
+            }
         },
         tx,
     );
@@ -218,9 +257,11 @@ pub(crate) fn follow(state: &mut State, shown: &[String], tx: &mut Tx) {
 }
 
 /// A sign-in that no chat on the window's desktops asks for any more, as when its tile closed,
-/// ends: a waiting flow holds the provider's sign-in server until it is cancelled.
-fn end_unasked(state: &mut State, tx: &mut Tx) {
-    if state.facts.connection != attn_client::Connection::Connected {
+/// ends while Settings → Agents does not show it: a waiting flow holds the provider's sign-in server until it is cancelled.
+pub(crate) fn end_unasked(state: &mut State, tx: &mut Tx) {
+    if state.facts.connection != attn_client::Connection::Connected
+        || crate::settings::accounts::open(state)
+    {
         return;
     }
     let facts = &state.facts;

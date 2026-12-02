@@ -19,6 +19,9 @@ pub(crate) struct Signs<'a> {
     pub(crate) terminals: &'a crate::terminal::Terminals,
     pub(crate) colors: &'a attn_ui::colors::TerminalColors,
     pub(crate) back: Option<String>,
+    /// Whether the card draws its sign-in shell: a chat's leaves it to Settings while Settings
+    /// shows the same card.
+    pub(crate) draws_shell: bool,
     pub(crate) scale: f32,
 }
 
@@ -30,10 +33,6 @@ fn key(pane: &str) -> String {
     format!("tile.{pane}.chat.sign_in")
 }
 
-pub(super) fn cancel_key(pane: &str) -> String {
-    format!("{}.cancel", key(pane))
-}
-
 /// The card of the provider the chat of `session` asks, while it has no account.
 pub(super) fn card(
     (pane, session): (&str, &str),
@@ -42,14 +41,38 @@ pub(super) fn card(
     t: &Tokens,
 ) -> Option<El> {
     let provider = accounts::of_chat(facts, session)?;
-    let card = signs.accounts.card(&provider)?;
-    let name = accounts::name(&provider);
+    let place = Place {
+        key: key(pane),
+        mid_chat: signs.accounts.signed_out_mid_chat(session),
+        back_to: "back to the chat",
+    };
+    provider_card(&place, &provider, facts, signs, t)
+}
+
+/// Where a provider's card stands: its key, whether a chat there was signed out mid-way, and
+/// what the chord that hands the keyboard back from its shell returns to.
+pub(crate) struct Place {
+    pub(crate) key: String,
+    pub(crate) mid_chat: bool,
+    pub(crate) back_to: &'static str,
+}
+
+/// The card of `provider` while it has no account, as the dock and Settings → Agents draw it.
+pub(crate) fn provider_card(
+    place: &Place,
+    provider: &Provider,
+    facts: &Facts,
+    signs: &Signs,
+    t: &Tokens,
+) -> Option<El> {
+    let card = signs.accounts.card(provider)?;
+    let name = accounts::name(provider);
     let on = if provider.host.is_empty() {
         String::new()
     } else {
         format!(" on {}", provider.host)
     };
-    let key = key(pane);
+    let key = &place.key;
     let part = |name: &str| format!("{key}.{name}");
     let press = |label: &str, look: Look, name: &str, run: fn(&mut State, Provider, &mut Tx)| {
         let provider = provider.clone();
@@ -67,8 +90,8 @@ pub(super) fn card(
         .key(part(name))
     };
     let card = match card {
-        Card::SignedOut if signs.accounts.signed_out_mid_chat(session) => {
-            SignInCard::new(&key, format!("{name} signed you out{on}"))
+        Card::SignedOut if place.mid_chat => {
+            SignInCard::new(key, format!("{name} signed you out{on}"))
                 .said("Sign in again to carry on. Your chat is kept.")
                 .action(press(
                     "Sign in",
@@ -77,7 +100,7 @@ pub(super) fn card(
                     accounts::sign_in,
                 ))
         }
-        Card::SignedOut => SignInCard::new(&key, format!("Sign in to {name}{on}"))
+        Card::SignedOut => SignInCard::new(key, format!("Sign in to {name}{on}"))
             .said(format!(
                 "{name} has no account{on} yet. Send waits until it has one."
             ))
@@ -88,29 +111,32 @@ pub(super) fn card(
                 accounts::sign_in,
             )),
         Card::Starting => {
-            SignInCard::new(&key, format!("Sign in to {name}{on}")).said("Starting the sign-in…")
+            SignInCard::new(key, format!("Sign in to {name}{on}")).said("Starting the sign-in…")
         }
         Card::Shell => {
             let owner = provider.shell();
-            let card = SignInCard::new(&key, format!("Sign in to {name}{on}"))
-                .said(format!(
-                    "{name} signs in here. Follow it, and it opens its page in your browser."
-                ))
-                .body(shell(&owner, facts, signs, &part("shell"), t))
-                .action(press(
-                    "Cancel",
-                    Look::Plain,
-                    "cancel",
-                    |state, provider, tx| accounts::cancel(state, &provider, tx),
-                ));
+            let card = SignInCard::new(key, format!("Sign in to {name}{on}")).said(format!(
+                "{name} signs in here. Follow it, and it opens its page in your browser."
+            ));
+            let card = if signs.draws_shell {
+                card.body(shell(&owner, facts, signs, &part("shell"), t))
+            } else {
+                card
+            };
+            let card = card.action(press(
+                "Cancel",
+                Look::Plain,
+                "cancel",
+                |state, provider, tx| accounts::cancel(state, &provider, tx),
+            ));
             match (&signs.back, signs.shells.holds_keys(&owner)) {
-                (Some(back), true) => card.aside(keys_hint([back.as_str()], "back to the chat", t)),
+                (Some(back), true) => card.aside(keys_hint([back.as_str()], place.back_to, t)),
                 _ => card,
             }
         }
         Card::Browser(url) => {
-            let card = SignInCard::new(&key, format!("Sign in to {name}{on}")).said(format!(
-                "{name}'s sign-in page opened in your browser. Finish there, and Send goes on."
+            let card = SignInCard::new(key, format!("Sign in to {name}{on}")).said(format!(
+                "{name}'s sign-in page opened in your browser. Finish signing in there."
             ));
             let card = match url {
                 Some(_) => card.action(press(
@@ -129,9 +155,9 @@ pub(super) fn card(
             ))
         }
         Card::Checking => {
-            SignInCard::new(&key, format!("Sign in to {name}{on}")).said("Checking the account…")
+            SignInCard::new(key, format!("Sign in to {name}{on}")).said("Checking the account…")
         }
-        Card::Failed(why) => SignInCard::new(&key, format!("Sign in to {name}{on}"))
+        Card::Failed(why) => SignInCard::new(key, format!("Sign in to {name}{on}"))
             .said(why.to_owned())
             .action(press(
                 "Try again",
@@ -170,20 +196,23 @@ fn shell(owner: &Owner, facts: &Facts, signs: &Signs, key: &str, t: &Tokens) -> 
         .border(1.0, t.border)
 }
 
-/// The panes that show a chat, with the provider each asks.
-fn chat_panes(state: &State) -> Vec<(String, Provider)> {
-    (crate::desktop::terminal_panes(&state.facts, &state.window).into_iter())
+/// The cards shown now, by their keys, with the provider each draws: Settings → Agents',
+/// which stand over the chats' while the dialog is open, then the chats'.
+fn cards_shown(state: &State) -> Vec<(String, Provider)> {
+    let chats = (crate::desktop::terminal_panes(&state.facts, &state.window).into_iter())
         .filter(|pane| pane.is_chat())
         .filter_map(|pane| {
             let provider = accounts::of_chat(&state.facts, &pane.session_id)?;
-            Some((pane.pane_id.clone(), provider))
-        })
+            Some((key(&pane.pane_id), provider))
+        });
+    (crate::settings::accounts::cards_shown(state).into_iter())
+        .chain(chats)
         .collect()
 }
 
-/// The sign-in shells the chats shown hold in their cards.
+/// The sign-in shells the cards shown hold.
 pub(crate) fn shells_shown(state: &State) -> Vec<Owner> {
-    (chat_panes(state).into_iter())
+    (cards_shown(state).into_iter())
         .filter(|(_, provider)| matches!(state.window.accounts.card(provider), Some(Card::Shell)))
         .map(|(_, provider)| provider.shell())
         .collect()
@@ -191,8 +220,8 @@ pub(crate) fn shells_shown(state: &State) -> Vec<Owner> {
 
 /// The Settings chord hands the keyboard back from the sign-in shell to its card's Cancel.
 pub(crate) fn hand_back(state: &State, owner: &Owner, tx: &mut Tx) {
-    if let Some((pane, _)) = (chat_panes(state).into_iter()).find(|(_, p)| p.shell() == *owner) {
-        tx.focus(cancel_key(&pane), false);
+    if let Some((key, _)) = (cards_shown(state).into_iter()).find(|(_, p)| p.shell() == *owner) {
+        tx.focus(format!("{key}.cancel"), false);
     }
 }
 

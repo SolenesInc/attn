@@ -2,13 +2,14 @@
 //! machine: Send waits, the sign-in shell runs the provider's command there, and its exit
 //! answers the sign-in.
 
+use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{
     AttachResultMessage, ChatProvider, ChatProvidersResultMessage, ChatSignIn, ChatSignInPlace,
-    ChatSignInResultMessage, Desktop, OutpostInfo, OutpostsUpdatedMessage, Profile,
+    ChatSignInResultMessage, Desktop, Harness, OutpostInfo, OutpostsUpdatedMessage, Profile,
     ProfileArrangementChangedMessage, Session, SessionRegisteredMessage, TerminalBinding,
     TerminalBindingsUpdatedMessage,
 };
-use attn_testkit::{Daemon, Target, World, message};
+use attn_testkit::{Daemon, Target, World, key_event, message};
 use rune::Key;
 use serde_json::{Value, json};
 
@@ -103,9 +104,13 @@ fn sent(world: &World, cmd: &str) -> Vec<Value> {
     world.daemon.sent_of(cmd)
 }
 
-/// The home answers the sign-in shell's spawn: the shell's session on `host`, then its binding
-/// to the sign-in.
 fn shell_bound(world: &mut World, host: Option<&str>) {
+    shell_bound_for(world, host, "script");
+}
+
+/// The home answers the sign-in shell's spawn: the shell's session on `host`, then its binding
+/// to the sign-in of `provider`.
+pub(crate) fn shell_bound_for(world: &mut World, host: Option<&str>, provider: &str) {
     world.daemon.emit(SessionRegisteredMessage {
         session: Session {
             id: SHELL.into(),
@@ -125,7 +130,7 @@ fn shell_bound(world: &mut World, host: Option<&str>) {
             move_check: None,
             chat_sign_in: Some(ChatSignInPlace {
                 agent: "sigma".into(),
-                provider: "script".into(),
+                provider: provider.into(),
             }),
             session_id: SHELL.into(),
             terminal_id: "rt-sign".into(),
@@ -494,4 +499,66 @@ fn a_sign_in_the_home_cancelled_offers_to_try_again() {
     assert!(shows(&world, &part("retry")), "{}", world.screen());
     click(&mut world, &part("retry"));
     assert_eq!(sent(&world, "chat_sign_in").len(), 2);
+}
+
+fn settings_chord(world: &mut World) {
+    let chord = match Keymap::from_setting(None, attn_testkit::platform())
+        .binding(&Action::UiOpenSettings)
+    {
+        Some(Binding::Chord(chord)) => key_event(&chord),
+        other => panic!("Settings has no single chord: {other:?}"),
+    };
+    world.gesture(|app| app.key(chord));
+    world.settle();
+}
+
+#[test]
+fn a_sign_in_from_settings_takes_the_keys_back_there_and_outlives_settings_while_a_chat_asks() {
+    let daemon = Daemon::scripted();
+    daemon.set_harnesses(vec![Harness {
+        id: "sigma".into(),
+        name: "Sigma".into(),
+        installation: "installed".into(),
+        offered: true,
+        chat: true,
+        ..Harness::default()
+    }]);
+    daemon.on("chat_sign_in", |_| sign_in("waiting", None));
+    let mut world = opened(daemon, sigma(None), "signed_out");
+    settings_chord(&mut world);
+    click(&mut world, "settings.nav.agents");
+    let row = "settings.accounts.home.sigma.script";
+    world
+        .automate(
+            "press",
+            json!({"target": {"key": format!("{row}.sign_in")}}),
+        )
+        .expect("Settings shows the row's Sign in");
+    world.settle();
+    shell_bound(&mut world, None);
+    assert!(
+        shows(&world, &format!("{row}.card.cancel")),
+        "{}",
+        world.screen()
+    );
+    settings_chord(&mut world);
+    assert_eq!(
+        world.screen().focused().and_then(|n| n.key),
+        Some(format!("{row}.card.cancel")),
+        "the chord hands the keys to the Cancel on screen, in Settings"
+    );
+    settings_chord(&mut world);
+    assert!(
+        !shows(&world, "settings.nav.agents"),
+        "the chord closes Settings"
+    );
+    assert!(
+        sent(&world, "chat_sign_in_answer").is_empty(),
+        "the chat still asks for the sign-in"
+    );
+    assert_eq!(
+        slots(&world, "rt-sign"),
+        1,
+        "the chat's card draws the shell now"
+    );
 }

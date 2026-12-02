@@ -19,7 +19,7 @@ mod state_line;
 mod talk;
 
 pub(crate) use sign_in::shells_shown as sign_in_shells_shown;
-pub(crate) use sign_in::{Signs, back_chord, hand_back as hand_back_sign_in};
+pub(crate) use sign_in::{Place, Signs, back_chord, hand_back as hand_back_sign_in, provider_card};
 pub(crate) use state_line::next_change;
 
 /// What the window keeps of each chat its tiles show, by session.

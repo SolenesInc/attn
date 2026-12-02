@@ -216,6 +216,7 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
                             &state.window.accounts,
                             &state.window.shells,
                             crate::chat::back_chord(state),
+                            !crate::settings::accounts::open(state),
                         ),
                     ),
                 ),
@@ -589,6 +590,7 @@ pub(super) fn lone(
         accounts: &state.window.accounts,
         shells: &state.window.shells,
         back: crate::chat::back_chord(state),
+        sign_in_shells: !crate::settings::accounts::open(state),
         screen: super::tile_look::Screen {
             soft: false,
             marking: None,
@@ -653,6 +655,7 @@ type Stores<'a> = (
             &'a crate::accounts::Accounts,
             &'a crate::held_shell::Shells,
             Option<String>,
+            bool,
         ),
     ),
 );
@@ -670,7 +673,7 @@ fn screen(
         seeds,
         marks,
         browsers,
-        (hints, view_tiles, (accounts, shells, back)),
+        (hints, view_tiles, (accounts, shells, back, sign_in_shells)),
     ): Stores,
     (t, scale, now_ms, (focus_style, arranging, nudged), following): (
         &Tokens,
@@ -749,6 +752,7 @@ fn screen(
                     accounts,
                     shells,
                     back: back.clone(),
+                    sign_in_shells,
                     forks: &forks,
                     shared: &shared,
                     t,
@@ -864,6 +868,8 @@ struct TileCx<'a> {
     shells: &'a crate::held_shell::Shells,
     /// The chord that hands the keyboard back from an embedded shell.
     back: Option<String>,
+    /// Whether the chats' sign-in cards draw their shells: not while Settings draws them.
+    sign_in_shells: bool,
     /// Forks whose original no tile shows, with what each was forked from.
     forks: &'a [(String, String)],
     /// Sessions whose conversation another terminal also has open, with where it is.
@@ -1177,6 +1183,7 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
                     terminals: cx.terminals,
                     colors: cx.terminal_colors,
                     back: cx.back.clone(),
+                    draws_shell: cx.sign_in_shells,
                     scale: cx.scale,
                 },
             ),
