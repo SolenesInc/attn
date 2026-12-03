@@ -27,6 +27,7 @@ const driver = createWindowDriver({ appPath: options.appPath, client });
 runner.registerCleanup('close_observer', () => observer.close());
 runner.registerCleanup('quit_app', () => client.quitApp());
 runner.registerFailureEvidence('native_screenshot', () => driver.screenshot(path.join(runner.runDir, 'failure-native.png')));
+runner.registerFailureEvidence('native_tree', async () => runner.writeJson('failure-tree.json', await driver.tree()));
 
 const name = `Fern${runner.runId.replace(/[^a-z0-9]/gi, '').slice(-6)}`;
 const sessions = [];
@@ -133,7 +134,7 @@ try {
     await driver.waitFor({ key: chip(next.pane) }, { gone: true, timeoutMs: 20_000 });
     attn('seed', 'tend', second, '--session', next.id);
     await header(next.pane, 'Verify upload completion', 'Growing', 'Open seed');
-    await driver.click({ key: chip(next.pane) });
+    runner.log('the press on the seed chip', await driver.click({ key: chip(next.pane) }));
     const shown = await observer.waitForDesktopOf(next.id, (d) => seedTiles(d).some((t) => t.tile_params === second) && d, 'the seed opens in a tile', 20_000);
     const [tile] = seedTiles(shown).filter((t) => t.tile_params === second);
     await driver.waitFor({ key: `seed-tile.${tile.tile_id}.head.title`, name: 'Verify upload completion' });
