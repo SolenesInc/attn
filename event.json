@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: shelf frame hover scenarios (native-shelf-layout, native-shelf-peek)",
+  "at": "2026-12-03T10:05:20.214Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/46850853349",
+  "repairs": "74d3a195e"
+}
