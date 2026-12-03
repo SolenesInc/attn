@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "67ac89e5c22f7ccea97f7f88d3f6ba478712de49",
+  "head": "101928a60ac1c59ce98edac6d674ba0647a6c3cb",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 322.142,
+    "ranOn": "101928a60ac1c59ce98edac6d674ba0647a6c3cb"
+  },
+  "noMediaReason": "pin bump only; the visible effect is CI's macOS glyph tests",
+  "recordings": []
+}
