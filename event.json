@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: native-garden-walk teardown, launcher took the keyboard from the docked Garden",
+  "at": "2026-12-03T13:43:12.563Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/47107281239"
+}
