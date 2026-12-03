@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: macOS: glyph atlases lose glyphs since the Rune pin took Shared textures (attn-term renderers, native-terminal-core)",
+  "at": "2026-12-03T13:01:04.495Z",
+  "fixesBug": "cd42405a7fbe8761f7cd2ef08a04de469984b711"
+}
