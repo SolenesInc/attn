@@ -180,7 +180,8 @@ impl TileDoor<'_> {
         self.state.steps.get(key).cloned().unwrap_or_default()
     }
 
-    /// Folds the list keyed `key`, or unfolds it, and puts the highlight on its heading.
+    /// Folds the list, or the item of a `foldable` each, keyed `key`, or unfolds it, and puts
+    /// the highlight on its heading.
     pub(crate) fn fold(&self, key: &str) -> impl Fn(&mut State) + 'static {
         let (tile, key) = (self.tile.to_owned(), key.to_owned());
         move |state: &mut State| keys::toggle_fold(state, &tile, &key)
@@ -256,7 +257,10 @@ fn drawn_clips(state: &State) -> Vec<(TileKey, (u64, u64), Vec<sounds::Clip>)> {
             &view.parts,
             &Data::of(view).scope(0),
             &format!("tile.{}.view", place.tile),
-            &|key, rows| keys::steps_at(state, place, key, rows),
+            (
+                &|key, rows| keys::steps_at(state, place, key, rows),
+                &state.views.of(&place.tile).folded,
+            ),
             &mut found,
         );
         let clips = (found.into_iter())
@@ -306,7 +310,9 @@ fn part(part: &ViewPart, doors: &Doors<'_>) -> Block {
 }
 
 /// `parts`, one under another, each keyed by its place. A heading written just above a list
-/// or an `each` moves into it, and a list folds and counts under it and hides with it.
+/// or an `each` moves into it, and a list folds and counts under it and hides with it. Prose
+/// with nothing written in it, as an item's opening once its heading heads the item, draws
+/// nothing.
 fn parts(parts: &[ViewPart], doors: &Doors<'_>) -> Vec<Block> {
     let mut drawn = Vec::new();
     let mut heading = None;
@@ -320,6 +326,9 @@ fn parts(parts: &[ViewPart], doors: &Doors<'_>) -> Vec<Block> {
             .is_some_and(|p| (p.list.is_some() || p.each.is_some()) && p.problem.is_none());
         let mut inner = doors.inner(i, doors.values.clone(), heading.take());
         inner.commands = inner.commands.at(shown.line);
+        if (shown.markdown.as_ref()).is_some_and(|p| p.text.is_empty()) {
+            continue;
+        }
         if let (true, Some(prose)) = (next_takes_heading, shown.markdown.as_ref()) {
             let text = inner.values.text(&prose.text);
             if let Some((above, last)) = draw::last_heading(&text) {

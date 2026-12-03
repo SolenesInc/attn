@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "78ed10c54bed";
+pub const PROTOCOL_VERSION: &str = "21aabf1d0c72";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -15276,6 +15276,8 @@ pub struct ViewPartData {
 pub struct ViewPartEach {
     #[serde(deserialize_with = "null_as_default")]
     pub blocks: Vec<ViewPart>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub foldable: Option<bool>,
     pub items: ViewItems,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

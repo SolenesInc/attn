@@ -17349,6 +17349,9 @@ type ViewPartEach struct {
 	// Blocks corresponds to the JSON schema field "blocks".
 	Blocks []ViewPart `json:"blocks"`
 
+	// Foldable corresponds to the JSON schema field "foldable".
+	Foldable *bool `json:"foldable,omitempty,omitzero"`
+
 	// Items corresponds to the JSON schema field "items".
 	Items ViewItems `json:"items"`
 }

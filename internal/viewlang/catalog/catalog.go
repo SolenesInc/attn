@@ -159,7 +159,10 @@ var Parts = []Part{
 		{Name: "x", Kind: KeyedFieldArg, Required: true, Placeholder: "field", Doc: "the item field along the bottom"},
 		{Name: "y", Kind: KeyedFieldArg, Required: true, Placeholder: "field", Doc: "the item field up the side"},
 	}, Example: "chart.md"},
-	{Name: "each", Colons: 4, Summary: "Its content once per item: prose, headings, media, questions, and parts.", Args: []Arg{itemsArg}, Body: BlocksBody, Reports: "each item's answers", Example: "each.md"},
+	{Name: "each", Colons: 4, Summary: "Its content once per item: prose, headings, media, questions, and parts.", Args: []Arg{
+		itemsArg,
+		{Name: "foldable", Kind: FlagArg, Doc: "a heading on an item's first line folds everything else in that item"},
+	}, Body: BlocksBody, Keys: "with `foldable`, ↩ on an item's heading folds or unfolds the item, ← folds it, and → unfolds it", Reports: "each item's answers", Example: "each.md"},
 	{Name: "one-by-one", Colons: 4, Summary: "One item at a time, with progress and a summary before sending.", Args: []Arg{itemsArg}, Body: BlocksBody, Keys: "↩ keeps and advances, s skips, ← and → step. Inside an item's questions, e edits, digits pick, and f chooses a file", Reports: "each item's answers, and whether the user kept, changed, or skipped it", Example: "one-by-one.md"},
 	{Name: "entry", Colons: 3, Summary: "A line to type in. Pressing ↩ runs the command with the typed text, which a view's own command receives as its last argument. The body is the hint shown while the line is empty.", Args: []Arg{{Name: "command", Kind: CommandArg, Required: true, Doc: "the command and its arguments"}}, Body: TextBody, Keys: "its shortcut letter focuses the line, ↩ runs, and Escape leaves it", Example: "entry.md"},
 	{Name: "controls", Colons: 3, Summary: "The view's own buttons, at the right of its header, one command per line.", Body: ControlsBody, Keys: "each control's letter", TopOnly: true, Example: "controls.md"},

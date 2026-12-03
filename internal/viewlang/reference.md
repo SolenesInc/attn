@@ -438,6 +438,9 @@ Its content once per item: prose, headings, media, questions, and parts.
 Arguments:
 
 - `<items>`: the field that holds the items, or a .json or .jsonl file in the view's folder. Required.
+- `foldable`: a heading on an item's first line folds everything else in that item.
+
+Keys: with `foldable`, ↩ on an item's heading folds or unfolds the item, ← folds it, and → unfolds it.
 
 Reports: each item's answers.
 

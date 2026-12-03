@@ -1,6 +1,6 @@
 //! Each part's draw function. A draw function reads its part and its doors, and nothing else.
 
-use attn_protocol::{ViewCommandCall, ViewPart, ViewProblem, ViewTemplatePiece};
+use attn_protocol::{ViewCommandCall, ViewPart, ViewPartEach, ViewProblem, ViewTemplatePiece};
 use attn_ui::Tokens;
 use attn_ui::blocks::{
     Audio, Block, Card, Chart, DataTable, Facts, Inline, Notice, Playing, Reader, Standing,
@@ -38,15 +38,66 @@ pub(crate) struct Heading {
     pub(crate) words: String,
 }
 
+fn heading(line: &str) -> Option<Heading> {
+    let words = line.trim_start_matches('#');
+    (line.starts_with('#') && words.starts_with(' ')).then(|| Heading {
+        level: line.len() - words.len(),
+        words: words.trim().to_owned(),
+    })
+}
+
 /// `text` without its last line, and that line's heading, when the last line is a heading.
 pub(crate) fn last_heading(text: &str) -> Option<(String, Heading)> {
     let trimmed = text.trim_end();
     let (above, last) = trimmed.rsplit_once('\n').unwrap_or(("", trimmed));
-    let words = last.trim_start_matches('#');
-    (last.starts_with('#') && words.starts_with(' ')).then(|| {
-        let level = last.len() - words.len();
-        let words = words.trim().to_owned();
-        (above.to_owned(), Heading { level, words })
+    heading(last).map(|heading| (above.to_owned(), heading))
+}
+
+/// An item of a `foldable` each that opens with a heading: the heading, the key the item's fold
+/// is kept under, and the item's blocks with the heading taken out of its first prose.
+pub(crate) struct Folding {
+    pub(crate) heading: Heading,
+    pub(crate) key: String,
+    pub(crate) blocks: Vec<ViewPart>,
+}
+
+/// The fold of the item of `each`, keyed `each_key`, whose values are `scope` and whose row is
+/// `row`: keyed by its row, so it stays with the item when the items change order.
+pub(crate) fn folding(
+    each: &ViewPartEach,
+    each_key: &str,
+    scope: &Scope<'_>,
+    row: &str,
+) -> Option<Folding> {
+    if each.foldable != Some(true) {
+        return None;
+    }
+    let (first, rest) = each.blocks.split_first()?;
+    let prose = first
+        .markdown
+        .as_ref()
+        .filter(|_| first.problem.is_none())?;
+    let text = scope.text(&prose.text);
+    let trimmed = text.trim_start();
+    let (line, under) = trimmed.split_once('\n').unwrap_or((trimmed, ""));
+    let heading = heading(line.trim_end())?;
+    let mut opening = first.clone();
+    let under = under.trim();
+    opening.markdown = Some(attn_protocol::ViewPartMarkdown {
+        text: (!under.is_empty())
+            .then(|| ViewTemplatePiece {
+                text: Some(under.to_owned()),
+                ..ViewTemplatePiece::default()
+            })
+            .into_iter()
+            .collect(),
+    });
+    Some(Folding {
+        heading,
+        key: format!("{each_key}.item.{row}"),
+        blocks: std::iter::once(opening)
+            .chain(rest.iter().cloned())
+            .collect(),
     })
 }
 
@@ -878,15 +929,48 @@ pub(crate) fn chart(part: &ViewPart, doors: &Doors<'_>) -> Block {
     Block::custom(format!("{key}.slot"), shown.el(doors.room.t))
 }
 
-/// `blocks` drawn once for `item`, as the `n`th of a container's items, its answers in its row.
-fn item(blocks: &[ViewPart], item: &Value, n: usize, doors: &Doors<'_>) -> El {
+/// The doors of the `n`th of a container's items, `item`, with its answers in its row.
+fn item_doors<'a>(item: &'a Value, n: usize, doors: &Doors<'a>) -> Doors<'a> {
     let mut inner = doors.inner(n, doors.values.within(item), None);
     inner.answers = inner.answers.within(super::values::row_id(item, n));
     inner.commands = inner.commands.within(super::values::row_id(item, n));
+    inner
+}
+
+/// `blocks` drawn once for `item`, as the `n`th of a container's items, its answers in its row.
+fn item(blocks: &[ViewPart], item: &Value, n: usize, doors: &Doors<'_>) -> El {
+    let inner = item_doors(item, n, doors);
     Reader::new()
         .push_all(parts(blocks, &inner))
         .bare(doors.room.t)
         .key(inner.room.key.clone())
+}
+
+/// The `n`th item of `each`, `value`: under its heading, which folds it, when it has one.
+fn each_item(each: &ViewPartEach, value: &Value, n: usize, doors: &Doors<'_>) -> El {
+    let row = super::values::row_id(value, n);
+    let inner = item_doors(value, n, doors);
+    let Some(folding) = folding(each, &doors.room.key, &inner.values, &row) else {
+        return item(&each.blocks, value, n, doors);
+    };
+    let t = doors.room.t;
+    let head_key = format!("{}.head", folding.key);
+    let folded = doors.tile.folded(&folding.key);
+    let head = head(&head_key, &folding.heading, t)
+        .current(doors.tile.highlighted(&head_key))
+        .open(!folded)
+        .build(t)
+        .on_press(doors.tile.fold(&folding.key));
+    let body = (!folded).then(|| {
+        Reader::new()
+            .push_all(parts(&folding.blocks, &inner))
+            .bare(t)
+    });
+    col()
+        .key(inner.room.key.clone())
+        .w_full()
+        .child(head)
+        .children(body)
 }
 
 pub(crate) fn each(part: &ViewPart, doors: &Doors<'_>) -> Block {
@@ -900,7 +984,7 @@ pub(crate) fn each(part: &ViewPart, doors: &Doors<'_>) -> Block {
     let (key, t) = (&doors.room.key, doors.room.t);
     let heading = (doors.room.heading.as_ref())
         .map(|heading| head(&format!("{key}.head"), heading, t).build(t));
-    let shown = (items.iter().enumerate()).map(|(n, value)| item(&each.blocks, value, n, doors));
+    let shown = (items.iter().enumerate()).map(|(n, value)| each_item(each, value, n, doors));
     Block::custom(
         format!("{key}.slot"),
         attn_ui::blocks::Stack::loose()

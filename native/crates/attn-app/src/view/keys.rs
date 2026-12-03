@@ -10,7 +10,12 @@
 //! letter puts the keyboard in its line.
 //! Space plays or pauses the clip at the highlight, and Shift with ← or → moves it back or on.
 
-use attn_protocol::{DesktopTileContentMessage, ViewCommandCall, ViewDocument, ViewPart};
+use std::borrow::Cow;
+use std::collections::BTreeSet;
+
+use attn_protocol::{
+    DesktopTileContentMessage, ViewCommandCall, ViewDocument, ViewPart, ViewPartEach,
+};
 use rune::{Key, KeyEvent, Tx};
 use serde_json::Value;
 
@@ -32,6 +37,8 @@ enum Stop {
         list: Box<ViewPart>,
         trail: Vec<(Value, String)>,
     },
+    /// The heading of an item of a `foldable` each, by the key its fold is kept under.
+    Item(String),
     Row(String),
     /// A list's row: the list, and the items it is inside of, each with its row, then its own.
     ListRow {
@@ -57,7 +64,7 @@ enum Stop {
 impl Stop {
     fn key(&self) -> String {
         match self {
-            Stop::Fold { key, .. } => format!("{key}.head"),
+            Stop::Fold { key, .. } | Stop::Item(key) => format!("{key}.head"),
             Stop::Row(key)
             | Stop::ListRow { key, .. }
             | Stop::Steps { key, .. }
@@ -112,13 +119,36 @@ pub(crate) fn each_text(parts: &[ViewPart], scope: &Scope<'_>, out: &mut impl Fn
     }
 }
 
-/// The clips `parts` draws under `prefix`, each by its key and the file it names: every item's
-/// in an `each`, and in a `one-by-one` the item `at` gives for its key and its items' rows.
+/// What the item of `each`, keyed `key`, whose values are `scope` and whose row is `row`, shows
+/// while the folds in `folded` are folded: the key of its fold, when its heading folds it, and
+/// its blocks, unless it is folded.
+fn item_shows<'a>(
+    each: &'a ViewPartEach,
+    key: &str,
+    scope: &Scope<'_>,
+    row: &str,
+    folded: &BTreeSet<String>,
+) -> (Option<String>, Option<Cow<'a, [ViewPart]>>) {
+    match draw::folding(each, key, scope, row) {
+        None => (None, Some(Cow::Borrowed(&each.blocks))),
+        Some(folding) => {
+            let shown = !folded.contains(&folding.key);
+            (
+                Some(folding.key),
+                shown.then_some(Cow::Owned(folding.blocks)),
+            )
+        }
+    }
+}
+
+/// The clips `parts` draws under `prefix`, each by its key and the file it names: every shown
+/// item's in an `each`, with the items `folded` names folded, and in a `one-by-one` the item `at`
+/// gives for its key and its items' rows.
 pub(super) fn clips(
     parts: &[ViewPart],
     scope: &Scope<'_>,
     prefix: &str,
-    at: &impl Fn(&str, &[String]) -> usize,
+    (at, folded): (&impl Fn(&str, &[String]) -> usize, &BTreeSet<String>),
     out: &mut Vec<(String, String)>,
 ) {
     for (i, part) in parts.iter().enumerate() {
@@ -140,13 +170,12 @@ pub(super) fn clips(
         }
         if let Some(each) = &part.each {
             for (n, item) in scope.items(&each.items).iter().enumerate() {
-                clips(
-                    &each.blocks,
-                    &scope.within(item),
-                    &format!("{key}.{n}"),
-                    at,
-                    out,
-                );
+                let scope = scope.within(item);
+                let (_, Some(blocks)) = item_shows(each, &key, &scope, &row_id(item, n), folded)
+                else {
+                    continue;
+                };
+                clips(&blocks, &scope, &format!("{key}.{n}"), (at, folded), out);
             }
         }
         if let Some(steps) = &part.one_by_one {
@@ -160,7 +189,7 @@ pub(super) fn clips(
                     &steps.blocks,
                     &scope.within(item),
                     &format!("{key}.{current}"),
-                    at,
+                    (at, folded),
                     out,
                 );
             }
@@ -241,11 +270,16 @@ fn stops(
         }
         if let Some(each) = &part.each {
             for (n, item) in scope.items(&each.items).iter().enumerate() {
+                let row = row_id(item, n);
+                let scope = scope.within(item);
+                let (head, blocks) = item_shows(each, &key, &scope, &row, &state.folded);
+                out.extend(head.map(Stop::Item));
+                let Some(blocks) = blocks else { continue };
                 let mut inside = trail.to_vec();
-                inside.push((item.clone(), row_id(item, n)));
+                inside.push((item.clone(), row));
                 stops(
-                    &each.blocks,
-                    (&scope.within(item), &inside),
+                    &blocks,
+                    (&scope, &inside),
                     &format!("{key}.{n}"),
                     state,
                     out,
@@ -386,14 +420,15 @@ fn find_highlight(
         }
         if let Some(each) = &part.each {
             for (n, item) in scope.items(&each.items).iter().enumerate() {
-                if find_highlight(
-                    &each.blocks,
-                    &scope.within(item),
-                    &format!("{key}.{n}"),
-                    state,
-                    target,
-                    first,
-                ) {
+                let scope = scope.within(item);
+                let (head, blocks) =
+                    item_shows(each, &key, &scope, &row_id(item, n), &state.folded);
+                if head.is_some_and(|head| see_stop(&format!("{head}.head"), target, first)) {
+                    return true;
+                }
+                if let Some(blocks) = blocks
+                    && find_highlight(&blocks, &scope, &format!("{key}.{n}"), state, target, first)
+                {
                     return true;
                 }
             }
@@ -588,14 +623,15 @@ fn clip_at(
 ) -> Option<super::sounds::Clip> {
     let view = message.view.as_ref()?;
     let mut drawn = Vec::new();
+    let tile = state.views.of(&place.tile);
     clips(
         &view.parts,
         &Data::of(view).scope(0),
         &format!("tile.{}.view", place.tile),
-        &|key, rows| steps_at(state, place, key, rows),
+        (&|key, rows| steps_at(state, place, key, rows), &tile.folded),
         &mut drawn,
     );
-    let highlight = state.views.of(&place.tile).highlight;
+    let highlight = tile.highlight;
     let inside = |key: &String| {
         highlight.as_ref().is_some_and(|h| {
             key == h
@@ -707,11 +743,14 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         (
             Key::Enter,
             _,
-            Some(Stop::Fold {
-                key,
-                foldable: true,
-                ..
-            }),
+            Some(
+                Stop::Fold {
+                    key,
+                    foldable: true,
+                    ..
+                }
+                | Stop::Item(key),
+            ),
         ) => {
             toggle_fold(state, &tile, &key);
             true
@@ -719,11 +758,14 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         (
             Key::Left,
             _,
-            Some(Stop::Fold {
-                key,
-                foldable: true,
-                ..
-            }),
+            Some(
+                Stop::Fold {
+                    key,
+                    foldable: true,
+                    ..
+                }
+                | Stop::Item(key),
+            ),
         ) => {
             fold(state, &tile, &key, true);
             true
@@ -731,11 +773,14 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         (
             Key::Right,
             _,
-            Some(Stop::Fold {
-                key,
-                foldable: true,
-                ..
-            }),
+            Some(
+                Stop::Fold {
+                    key,
+                    foldable: true,
+                    ..
+                }
+                | Stop::Item(key),
+            ),
         ) => {
             fold(state, &tile, &key, false);
             true
@@ -979,7 +1024,8 @@ fn highlight(state: &mut State, tile: &str, found: &[Stop], to: usize, tx: &mut 
     true
 }
 
-/// Folds or unfolds the list keyed `list` and puts the highlight on its heading.
+/// Folds or unfolds the list, or the item of a `foldable` each, keyed `list`, and puts the
+/// highlight on its heading.
 pub(super) fn toggle_fold(state: &mut State, tile: &str, list: &str) {
     let folded = state.views.of(tile).folded.contains(list);
     fold(state, tile, list, !folded);

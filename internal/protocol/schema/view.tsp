@@ -183,6 +183,7 @@ model ViewPartChart {
 
 model ViewPartEach {
   `items`: ViewItems;
+  `foldable`?: boolean;
   `blocks`: ViewPart[];
 }
 

@@ -29,6 +29,8 @@ const QUESTION_FILE: &str =
     include_str!("../../../../../internal/viewlang/testdata/v1/views/question-file.json");
 const CHECK_TRANSCRIPTS: &str =
     include_str!("../../../../../internal/viewlang/testdata/v1/views/check-transcripts.json");
+const EACH_FOLDABLE: &str =
+    include_str!("../../../../../internal/viewlang/testdata/v1/views/each-foldable.json");
 const RESPONSES: &str = "/work/a/release/view.responses.json";
 
 fn start() -> World {
@@ -472,6 +474,79 @@ fn keys_move_the_highlight_fold_a_list_and_step_through_one_by_one() {
     press(&mut world, Key::Right);
     typed(&mut world, "s");
     assert!(says(&world, "All 2: 1 kept, 0 changed, 1 skipped"));
+
+    world.advance(Duration::from_secs(1));
+    let now = world.now().as_secs_f64();
+    let wake = world.runtime().wake_deadline().map(|at| at - now);
+    assert!(
+        !world.runtime().animating && wake.is_some_and(|s| s > 58.0),
+        "the view repaints while nothing changes: it wakes in {wake:?} s"
+    );
+}
+
+/// The chats view, with a foldable each, showing `chats` in that order.
+fn chats_view(chats: Vec<Value>) -> ViewDocument {
+    ViewDocument {
+        language: 1,
+        parts: parts_of(EACH_FOLDABLE),
+        sources: vec![source("chats.json", true)],
+        values: vec![ViewValues {
+            source: "chats.json".into(),
+            kind: "file".into(),
+            values: json!({ "chats": chats }),
+        }],
+        ..ViewDocument::default()
+    }
+}
+
+fn chat(id: &str, who: &str, said: &str, text: &str) -> Value {
+    json!({"id": id, "who": who, "said": said, "messages": [{"text": text, "at": "2026-11-28T10:00:00Z"}]})
+}
+
+fn drawn(world: &World, key: &str) -> bool {
+    world.screen().find(Target::key(key)).is_some()
+}
+
+#[test]
+fn a_foldable_each_folds_an_item_under_its_heading_and_keeps_the_fold_when_the_items_move() {
+    let mut world = start();
+    let ana = |said| chat("c-ana", "Ana", said, "Lunch at noon?");
+    let bo = chat("c-bo", "Bo", "1 new", "The build is green");
+    show(&mut world, chats_view(vec![ana("2 new"), bo.clone()]));
+    const ANA: &str = "tile.m.view.2.item.c-ana.head";
+    const BO: &str = "tile.m.view.2.item.c-bo.head";
+
+    assert_eq!(highlighted(&world).as_deref(), Some(ANA));
+    assert!(says(&world, "Lunch at noon?") && drawn(&world, "tile.m.view.2.0.2.text"));
+    press(&mut world, Key::Enter);
+    assert!(says(&world, "Ana · 2 new"));
+    assert!(
+        !says(&world, "Lunch at noon?") && !drawn(&world, "tile.m.view.2.0.2.text"),
+        "a folded chat still shows its messages or its reply line"
+    );
+    assert!(says(&world, "The build is green") && drawn(&world, "tile.m.view.2.1.2.text"));
+
+    typed(&mut world, "j");
+    assert_eq!(highlighted(&world).as_deref(), Some(BO));
+    typed(&mut world, "j");
+    assert_eq!(
+        highlighted(&world).as_deref(),
+        Some("tile.m.view.2.1.1.row.0")
+    );
+    typed(&mut world, "k");
+    typed(&mut world, "k");
+    assert_eq!(highlighted(&world).as_deref(), Some(ANA));
+
+    show(&mut world, chats_view(vec![bo, ana("3 new")]));
+    assert!(says(&world, "Ana · 3 new"));
+    assert!(
+        !says(&world, "Lunch at noon?") && !drawn(&world, "tile.m.view.2.1.2.text"),
+        "the fold stayed in the second place when Ana moved down"
+    );
+    assert!(says(&world, "The build is green") && drawn(&world, "tile.m.view.2.0.2.text"));
+
+    click(&mut world, Target::key(ANA));
+    assert!(says(&world, "Lunch at noon?") && drawn(&world, "tile.m.view.2.1.2.text"));
 
     world.advance(Duration::from_secs(1));
     let now = world.now().as_secs_f64();

@@ -19,7 +19,8 @@ Go through the view by keyboard:
 
 - The highlight starts on the first part of the view that takes keys, so the
   keys below work at once. j and k, or the arrows, move it. Enter, ←, and →
-  fold a group of rows.
+  fold a group of rows, or a whole item under its heading, such as one chat
+  with its reply line.
 - On a question, a digit picks a choice. On a multi-choice question, pressing
   the same digit again unpicks it. Press e, or Enter on a text question, to type
   in its field, and press Esc to leave it.

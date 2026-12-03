@@ -76,10 +76,11 @@ func placed(parts []protocol.ViewPart, indent string) string {
 			fmt.Fprintf(&out, " shows the problem of line %d", part.Problem.Line)
 		}
 		out.WriteString("\n")
-		for _, container := range []*protocol.ViewPartEach{part.Each, (*protocol.ViewPartEach)(part.OneByOne)} {
-			if container != nil {
-				out.WriteString(placed(container.Blocks, indent+"  "))
-			}
+		if part.Each != nil {
+			out.WriteString(placed(part.Each.Blocks, indent+"  "))
+		}
+		if part.OneByOne != nil {
+			out.WriteString(placed(part.OneByOne.Blocks, indent+"  "))
 		}
 	}
 	return out.String()

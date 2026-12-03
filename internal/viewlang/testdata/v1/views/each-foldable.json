@@ -1,0 +1,124 @@
+{
+  "language": 1,
+  "parts": [
+    {
+      "data": {
+        "file": "chats.json"
+      },
+      "line": 1,
+      "name": "data"
+    },
+    {
+      "commands": {
+        "commands": [
+          {
+            "args": [
+              [
+                {
+                  "field": [
+                    "id"
+                  ]
+                }
+              ]
+            ],
+            "confirm": [
+              {
+                "text": "Send to "
+              },
+              {
+                "field": [
+                  "who"
+                ]
+              },
+              {
+                "text": "?"
+              }
+            ],
+            "name": "reply",
+            "program": "./reply",
+            "written": "reply: confirm=\"Send to {who}?\" ./reply {id}"
+          }
+        ]
+      },
+      "line": 4,
+      "name": "commands"
+    },
+    {
+      "each": {
+        "blocks": [
+          {
+            "line": 9,
+            "markdown": {
+              "text": [
+                {
+                  "text": "### "
+                },
+                {
+                  "field": [
+                    "who"
+                  ]
+                },
+                {
+                  "text": " · "
+                },
+                {
+                  "field": [
+                    "said"
+                  ]
+                }
+              ]
+            },
+            "name": "markdown"
+          },
+          {
+            "line": 11,
+            "list": {
+              "items": {
+                "field": [
+                  "messages"
+                ]
+              },
+              "slots": {
+                "aside": [
+                  {
+                    "field": [
+                      "at"
+                    ],
+                    "format": "ago"
+                  }
+                ],
+                "title": [
+                  {
+                    "field": [
+                      "text"
+                    ]
+                  }
+                ]
+              }
+            },
+            "name": "list"
+          },
+          {
+            "entry": {
+              "command": {
+                "args": [],
+                "command": "reply"
+              },
+              "text": "Reply"
+            },
+            "line": 16,
+            "name": "entry"
+          }
+        ],
+        "foldable": true,
+        "items": {
+          "field": [
+            "chats"
+          ]
+        }
+      },
+      "line": 8,
+      "name": "each"
+    }
+  ]
+}
