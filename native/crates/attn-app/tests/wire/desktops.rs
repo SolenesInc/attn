@@ -3449,7 +3449,16 @@ fn the_width_control_shows_over_the_tiles_so_an_entry_stays_where_the_pointer_go
     let mut world = peeking(|_| Ok(()));
     let resting = world.runtime().presented("shelf.entry.c").unwrap().0;
 
-    rest_on(&mut world, "shelf.frame");
+    let hover = world
+        .automate(
+            "hover",
+            json!({"target": {"key": "shelf.frame"}, "at": [0.25, 0.5]}),
+        )
+        .unwrap();
+    assert_eq!(
+        hover["matched"], true,
+        "the frame's edge draws over the entry under the pointer: {hover}"
+    );
     assert!(world.screen().find(Target::key("shelf.width")).is_some());
     assert_eq!(
         world.runtime().presented("shelf.entry.c").unwrap().0,

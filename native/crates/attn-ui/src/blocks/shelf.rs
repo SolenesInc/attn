@@ -688,7 +688,7 @@ impl Shelf {
     pub fn frame_edge(key: &str, x: f32, width: f32, t: &Tokens) -> El {
         framing(&format!("{key}.edge"), x, width)
             .border(1.0, t.border)
-            .paint_order(1)
+            .paint_order(i16::MAX)
             .inert()
     }
 
