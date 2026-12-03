@@ -344,6 +344,13 @@ fn heard(state: &mut State, tx: &mut Tx) -> bool {
             }
             Heard::Answered { request_id, result } => answered(state, request_id, result, tx),
             Heard::Alerted { page } => alerted(state, &page),
+            Heard::OpenExternal { url } => {
+                if let Err(why) = tx.open_url(&url) {
+                    state
+                        .window
+                        .notify(format!("Could not open {url}: {why}"), tx);
+                }
+            }
         }
     }
     changed

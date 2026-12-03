@@ -6,11 +6,12 @@ use attn_app::browser::{self, Alert, AlertKind, BrowserHost, Control, Heard, Pag
 use attn_app::{Action, Binding, Keymap, Zoom};
 use attn_client::TileKey;
 use attn_protocol::{
-    AsksUpdatedMessage, BrowserControlRequestMessage, CalloutShowRequestMessage, CalloutStep,
-    Desktop, DesktopPane, InitialStateMessage, Profile, ProfileArrangementChangedMessage, Session,
+    AskReference, AsksUpdatedMessage, BrowserControlRequestMessage, CalloutShowRequestMessage,
+    CalloutStep, Desktop, DesktopPane, InitialStateMessage, Profile,
+    ProfileArrangementChangedMessage, Session, TileDocumentReadResultMessage,
 };
 use attn_testkit::tree::{pane, row, tile};
-use attn_testkit::{Daemon, Target, World, key_event};
+use attn_testkit::{Daemon, Target, World, key_event, message};
 
 use super::keys::shortcut_records;
 use super::terminal::output_frame_to;
@@ -1638,6 +1639,150 @@ fn a_web_link_in_an_ask_opens_in_the_panels_own_page_and_the_browser_tile_keeps_
     assert!(
         matches!(tile.last(), Some(Asked::Place(Some(_)))),
         "and shows again once Asks closes: {tile:?}"
+    );
+}
+
+#[test]
+fn a_command_click_on_an_asks_web_link_or_embedded_page_link_opens_the_default_browser() {
+    const PROMPT_URL: &str = "https://example.com/prompt";
+    const DOC_URL: &str = "https://example.com/from-doc";
+    const PAGE_LINK: &str = "https://example.com/from-page";
+    let daemon = daemon(with_browser(START));
+    daemon.on("tile_document_read", move |request| {
+        message(TileDocumentReadResultMessage {
+            request_id: request["request_id"].as_str().map(str::to_owned),
+            success: true,
+            content: Some(format!("Panel link to [the guide]({DOC_URL}).")),
+            ..TileDocumentReadResultMessage::new()
+        })
+    });
+    let (mut world, engine) = start_on(daemon);
+    let mut ask = super::asks::ask(
+        "a-notes",
+        "s-a",
+        "Notes",
+        5,
+        vec![
+            super::asks::prose(&format!(
+                "Read [the notes]({NOTES}) and [the doc](/tmp/doc.md)."
+            )),
+            super::asks::question(
+                "q1",
+                "one",
+                &format!("Check [the prompt]({PROMPT_URL})?"),
+                &["Yes", "No"],
+            ),
+        ],
+    );
+    ask.references = Some(vec![AskReference {
+        kind: "file".into(),
+        text: "/tmp/doc.md".into(),
+        path: "/tmp/doc.md".into(),
+        host: None,
+        line: 1,
+    }]);
+    world.daemon.emit(AsksUpdatedMessage {
+        profile_id: "work".into(),
+        asks: vec![ask],
+        ..AsksUpdatedMessage::new()
+    });
+    world.settle();
+    super::asks::open_sheet(&mut world);
+    engine.take();
+
+    let cmd = Mods {
+        cmd: true,
+        logo: crate::wire::mac(),
+        ctrl: !crate::wire::mac(),
+        ..Mods::default()
+    };
+    let cmd_click = |world: &mut World, href: &str| {
+        let target = Target::key(href);
+        world.gesture(|app| app.hold(cmd));
+        world.gesture(|app| app.click(target));
+        world.gesture(|app| app.hold(Mods::default()));
+        world.settle();
+    };
+
+    cmd_click(&mut world, NOTES);
+    assert_eq!(world.opened_links(), [NOTES]);
+    assert!(
+        engine.of(&PageId::Asks).is_empty(),
+        "Command-clicking an ask prose link opens no panel page"
+    );
+
+    cmd_click(&mut world, PROMPT_URL);
+    assert_eq!(world.opened_links(), [PROMPT_URL]);
+    assert!(
+        engine.of(&PageId::Asks).is_empty(),
+        "Command-clicking an inline prompt link opens no panel page"
+    );
+
+    world.gesture(|app| app.click(Target::key("/tmp/doc.md")));
+    world.settle();
+    cmd_click(&mut world, DOC_URL);
+    assert_eq!(world.opened_links(), [DOC_URL]);
+    assert!(
+        engine.of(&PageId::Asks).is_empty(),
+        "Command-clicking a link in the panel's markdown opens no panel page"
+    );
+
+    world.gesture(|app| app.click(Target::key(NOTES)));
+    world.settle();
+    assert!(world.opened_links().is_empty());
+    assert_eq!(engine.of(&PageId::Asks)[0], Asked::Open(NOTES.into()));
+
+    let before = engine.of(&PageId::Asks).len();
+    page_says(
+        &mut world,
+        Heard::OpenExternal {
+            url: PAGE_LINK.into(),
+        },
+    );
+    assert_eq!(world.opened_links(), [PAGE_LINK]);
+    assert_eq!(
+        engine.of(&PageId::Asks).len(),
+        before,
+        "an external open from the embedded page does not navigate the panel"
+    );
+
+    world.gesture(|app| app.click(Target::key("asks.panel.close-tab")));
+    world.settle();
+    assert_eq!(engine.of(&PageId::Asks).last(), Some(&Asked::Close));
+
+    let after_close = engine.of(&PageId::Asks).len();
+    let hint_chord = chord_of(Action::TerminalLabelIds);
+    let hint_mods = hint_chord.mods;
+    world.gesture(|app| app.hold(hint_mods));
+    world.gesture(|app| app.key(hint_chord));
+    world.settle();
+    world.gesture(|app| {
+        app.key(KeyEvent {
+            key: Key::Command('s'),
+            mods: hint_mods,
+        })
+    });
+    world.gesture(|app| app.hold(Mods::default()));
+    world.settle();
+    assert!(
+        world.opened_links().is_empty(),
+        "opening a link via the label-ids chord while holding Command still opens in the panel"
+    );
+    assert!(
+        engine.of(&PageId::Asks)[after_close..].contains(&Asked::Open(NOTES.into())),
+        "the label-ids chord opened the web link in the panel: {:?}",
+        &engine.of(&PageId::Asks)[after_close..]
+    );
+
+    world.advance(Duration::from_secs(2));
+    let wake = world
+        .runtime()
+        .wake_deadline()
+        .map(|at| at - world.now().as_secs_f64());
+    assert!(
+        !world.runtime().animating && wake.is_none_or(|s| s > 25.0),
+        "Asks panel repaints while idle: animating={} wake={wake:?}",
+        world.runtime().animating
     );
 }
 

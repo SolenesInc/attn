@@ -26,7 +26,8 @@ use objc2_foundation::{
     NSURLRequest, NSUUID, ns_string,
 };
 use objc2_web_kit::{
-    WKContentWorld, WKFrameInfo, WKHTTPCookieStore, WKPDFConfiguration, WKSnapshotConfiguration,
+    WKContentWorld, WKFrameInfo, WKHTTPCookieStore, WKNavigationAction, WKNavigationActionPolicy,
+    WKNavigationDelegate, WKNavigationType, WKPDFConfiguration, WKSnapshotConfiguration,
     WKUIDelegate, WKUserScript, WKUserScriptInjectionTime, WKWebView, WKWebViewConfiguration,
     WKWebsiteDataStore,
 };
@@ -53,7 +54,7 @@ const SINGLE_TAB_JS: &str = r#"(() => {
     } catch {}
   };
   window.addEventListener('click', (event) => {
-    if (event.defaultPrevented || event.button !== 0) return;
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey) return;
     const anchor = event.target?.closest?.('a[href][target]');
     if (!anchor || anchor.download) return;
     const target = anchor.getAttribute('target')?.toLowerCase();
@@ -306,7 +307,10 @@ impl BrowserHost for WebKitHost {
             let _: () = unsafe { msg_send![&*web, _setWindowOcclusionDetectionEnabled: false] };
         }
         let dialogs = PageDialogs::new(mtm, page.clone());
-        unsafe { web.setUIDelegate(Some(ProtocolObject::from_ref(&*dialogs))) };
+        unsafe {
+            web.setUIDelegate(Some(ProtocolObject::from_ref(&*dialogs)));
+            web.setNavigationDelegate(Some(ProtocolObject::from_ref(&*dialogs)));
+        }
         let location = LocationWatch::new(mtm, page.clone());
         unsafe {
             web.addObserver_forKeyPath_options_context(
@@ -373,6 +377,7 @@ impl BrowserHost for WebKitHost {
             session_cookies::unwatch(&shown.web);
             shown.web.stopLoading();
             shown.web.setUIDelegate(None);
+            shown.web.setNavigationDelegate(None);
         }
         shown.clip.removeFromSuperview();
     }
@@ -1256,7 +1261,40 @@ define_class!(
             answer_or_show(MainThreadMarker::from(self), self.ivars(), alert);
         }
     }
+
+    #[allow(non_snake_case)]
+    unsafe impl WKNavigationDelegate for PageDialogs {
+        #[unsafe(method(webView:decidePolicyForNavigationAction:decisionHandler:))]
+        fn webView_decidePolicyForNavigationAction_decisionHandler(
+            &self,
+            _webview: &WKWebView,
+            action: &WKNavigationAction,
+            decision: &block2::DynBlock<dyn Fn(WKNavigationActionPolicy)>,
+        ) {
+            let policy = match external_link(action) {
+                Some(url) => {
+                    tell(Heard::OpenExternal { url });
+                    WKNavigationActionPolicy::Cancel
+                }
+                None => WKNavigationActionPolicy::Allow,
+            };
+            decision.call((policy,));
+        }
+    }
 );
+
+fn external_link(action: &WKNavigationAction) -> Option<String> {
+    let link = unsafe { action.navigationType() } == WKNavigationType::LinkActivated;
+    let command = unsafe { action.modifierFlags() }.contains(NSEventModifierFlags::Command);
+    if !link || !command {
+        return None;
+    }
+    let url = unsafe { action.request() }
+        .URL()
+        .and_then(|url| url.absoluteString())
+        .map(|url| url.to_string())?;
+    crate::markdown::links::is_web(&url).then_some(url)
+}
 
 /// An agent's action ended in `alert`, which waits for the agent, and the window wakes to tell
 /// it; with no action running the person answers it.

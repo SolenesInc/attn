@@ -4561,3 +4561,253 @@ fn each_code_block_of_an_ask_has_a_button_that_copies_its_code() {
         (1, 1)
     );
 }
+
+#[test]
+fn the_rail_groups_asks_by_agent_shows_counts_past_one_and_steps_through_the_group() {
+    let ops = session("ops", "working");
+    let api_second = ask(
+        "a-api2",
+        "api",
+        "Drop legacy index",
+        10,
+        vec![question("q1", "one", "Drop it now?", &["Yes", "Later"])],
+    );
+    let ops_ask = ask(
+        "a-ops",
+        "ops",
+        "Deploy window",
+        20,
+        vec![question("q1", "one", "Deploy today?", &["Yes", "No"])],
+    );
+    let mut world = start(
+        vec![cache_store(), ops_ask, api_second, release_day()],
+        vec![api_working(), ops, web_waiting()],
+    );
+    open_sheet(&mut world);
+
+    assert_eq!(rows(&world), ["a-release", "a-cache1", "a-api2", "a-ops"]);
+    assert_eq!(name(&world, "asks.group.session.web"), "web");
+    assert!(!has(&world, "asks.group.session.web.count"));
+    assert_eq!(name(&world, "asks.group.session.api"), "api, 2 asks");
+    assert_eq!(name(&world, "asks.group.session.api.count"), "2 asks");
+    assert_eq!(name(&world, "asks.group.session.ops"), "ops");
+    assert!(!has(&world, "asks.group.session.ops.count"));
+
+    letter(&mut world, "j");
+    assert_eq!(name(&world, "asks.subject"), "Cache store");
+    letter(&mut world, "j");
+    assert_eq!(name(&world, "asks.subject"), "Drop legacy index");
+    letter(&mut world, "k");
+    assert_eq!(name(&world, "asks.subject"), "Cache store");
+
+    world.daemon.on("ask_answer", |request| {
+        message(AskAnswerResultMessage {
+            request_id: request["request_id"].as_str().unwrap().into(),
+            ask_id: request["ask_id"].as_str().unwrap().into(),
+            success: true,
+            ..AskAnswerResultMessage::new()
+        })
+    });
+    letter(&mut world, "1");
+    send_key(&mut world);
+    assert_eq!(
+        name(&world, "asks.subject"),
+        "Drop legacy index",
+        "answering one ask of a multi-ask agent advances to its next ask"
+    );
+}
+
+#[test]
+fn the_rail_groups_by_current_holder_across_handover_crew_waiting_and_stranded_asks() {
+    let chief = Session {
+        chief_of_staff: Some(true),
+        crew_member: Some("chief".into()),
+        label: "Chief".into(),
+        ..session("s-chief", "working")
+    };
+    let successor = Session {
+        label: "successor".into(),
+        ..session("s-b", "working")
+    };
+
+    let handed_over = migration(Some("s-b"));
+    let mut second_seed = super::garden::seed("s-two", "Second work");
+    second_seed.tender = Some(PartyView {
+        name: "successor".into(),
+        r#ref: "session:s-b".into(),
+        session_id: Some("s-b".into()),
+    });
+    let mut keel_seed = super::garden::seed("s-keel", "Keel task");
+    keel_seed.tender = Some(PartyView {
+        name: "Keel".into(),
+        r#ref: "member:keel".into(),
+        session_id: None,
+    });
+    let mut waiting_seed = super::garden::seed("s-wait", "Waiting work");
+    waiting_seed.wait = Some(SeedWaitView {
+        tender: Some(WaitTender {
+            session_id: "s-dormant".into(),
+            label: "dormant".into(),
+            agent: "claude".into(),
+            ..WaitTender::default()
+        }),
+        ..SeedWaitView::default()
+    });
+    let orphan_seed = super::garden::seed("s-orphan", "Orphan seed");
+
+    let mut ask_handed = ask("a-hand", "s-a", "Handed over ask", 40, vec![prose("One")]);
+    ask_handed.seed_id = Some("s-cache1".into());
+    ask_handed.seed_title = Some("Cache store migration".into());
+
+    let mut ask_second = ask("a-two", "s-b", "Second seed ask", 35, vec![prose("Two")]);
+    ask_second.seed_id = Some("s-two".into());
+    ask_second.seed_title = Some("Second work".into());
+
+    let mut ask_keel_direct = ask(
+        "a-keel1",
+        "s-old-keel",
+        "Direct keel ask",
+        30,
+        vec![prose("A")],
+    );
+    ask_keel_direct.crew_member = Some("keel".into());
+    let mut ask_keel_seed = ask(
+        "a-keel2",
+        "s-old-keel",
+        "Seed keel ask",
+        25,
+        vec![prose("B")],
+    );
+    ask_keel_seed.seed_id = Some("s-keel".into());
+    ask_keel_seed.seed_title = Some("Keel task".into());
+
+    let mut ask_wait1 = ask("a-wait1", "s-dormant", "Waiting one", 20, vec![prose("W1")]);
+    ask_wait1.seed_id = Some("s-wait".into());
+    let mut ask_wait2 = ask("a-wait2", "s-dormant", "Waiting two", 18, vec![prose("W2")]);
+    ask_wait2.seed_id = Some("s-wait".into());
+
+    let mut ask_chief = ask("a-chief", "s-chief", "Chief question", 15, vec![prose("C")]);
+    ask_chief.crew_member = Some("chief".into());
+
+    let mut ask_orphan1 = ask("a-orp1", "s-gone1", "Orphan one", 12, vec![prose("O1")]);
+    ask_orphan1.seed_id = Some("s-orphan".into());
+    ask_orphan1.seed_title = Some("Orphan seed".into());
+    ask_orphan1.stranded = Some(true);
+
+    let mut ask_orphan2 = ask("a-orp2", "s-gone2", "Orphan two", 10, vec![prose("O2")]);
+    ask_orphan2.seed_id = Some("s-orphan".into());
+    ask_orphan2.seed_title = Some("Orphan seed".into());
+    ask_orphan2.stranded = Some(true);
+
+    let mut ask_dead = ask("a-dead", "s-dead", "Dead session ask", 5, vec![prose("D")]);
+    ask_dead.stranded = Some(true);
+
+    let mut world = start_with_seeds(
+        vec![
+            ask_handed,
+            ask_keel_direct,
+            ask_second,
+            ask_wait1,
+            ask_keel_seed,
+            ask_chief,
+            ask_orphan1,
+            ask_dead,
+            ask_wait2,
+            ask_orphan2,
+        ],
+        vec![chief, successor],
+        vec![
+            handed_over,
+            second_seed,
+            keel_seed,
+            waiting_seed,
+            orphan_seed,
+        ],
+    );
+    open_sheet(&mut world);
+
+    assert_eq!(
+        rows(&world),
+        [
+            "a-hand", "a-two", "a-keel1", "a-keel2", "a-wait1", "a-wait2", "a-chief", "a-orp1",
+            "a-orp2", "a-dead",
+        ]
+    );
+    assert_eq!(name(&world, "asks.group.session.s-b"), "successor, 2 asks");
+    assert!(!has(&world, "asks.group.session.s-a"));
+    assert_eq!(
+        name(&world, "asks.group.crew.keel"),
+        "Keel (between sessions), 2 asks"
+    );
+    assert_eq!(
+        name(&world, "asks.group.waiting.s-dormant"),
+        "dormant · waiting, 2 asks"
+    );
+    assert_eq!(name(&world, "asks.group.session.s-chief"), "Chief");
+    assert!(
+        !has(&world, "asks.group.session.s-chief.count"),
+        "stranded asks stay out of the Chief's own group"
+    );
+    assert_eq!(
+        name(&world, "asks.group.seed.s-orphan"),
+        "Orphan seed · no agent, 2 asks"
+    );
+    assert_eq!(name(&world, "asks.group.closed.s-dead"), "Closed agent");
+    assert!(!has(&world, "asks.group.closed.s-dead.count"));
+
+    click(&mut world, "asks.row.a-keel2");
+    assert_eq!(name(&world, "asks.from"), "Keel (between sessions)");
+}
+
+#[test]
+fn snoozed_asks_group_by_agent_while_replied_asks_stay_flat_newest_first() {
+    let api_snoozed = Session {
+        turn_snoozed_until: Some("2999-01-04T09:00:00Z".into()),
+        ..api_working()
+    };
+    let api_snoozed_second = ask("a-api2", "api", "Second snoozed", 15, vec![prose("Two")]);
+    let replied = |id: &str, session: &str, subject: &str, answered_mins_ago: i64| Ask {
+        reply: Some(AskReply {
+            answered_at: ago(answered_mins_ago),
+            ..AskReply::default()
+        }),
+        ..ask(
+            id,
+            session,
+            subject,
+            answered_mins_ago + 10,
+            vec![prose("Done")],
+        )
+    };
+    let mut world = start(
+        vec![
+            cache_store(),
+            api_snoozed_second,
+            release_day(),
+            replied("a-rep1", "ops", "Oldest reply", 30),
+            replied("a-rep2", "web", "Middle reply", 20),
+            replied("a-rep3", "ops", "Newest reply", 10),
+        ],
+        vec![api_snoozed, web_waiting(), session("ops", "working")],
+    );
+    open_sheet(&mut world);
+    letter(&mut world, "r");
+
+    assert_eq!(
+        rows(&world),
+        [
+            "a-release",
+            "a-cache1",
+            "a-api2",
+            "a-rep3",
+            "a-rep2",
+            "a-rep1"
+        ]
+    );
+    assert_eq!(name(&world, "asks.group.session.api"), "api, 2 asks");
+    assert_eq!(name(&world, "asks.group.session.api.count"), "2 asks");
+    assert!(
+        !has(&world, "asks.group.session.ops"),
+        "replied asks stay flat with no agent group headers"
+    );
+}

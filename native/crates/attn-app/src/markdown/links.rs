@@ -267,8 +267,24 @@ fn is_seed_id(text: &str) -> bool {
     })
 }
 
-/// Follows the link `href` pressed in `document`.
+/// Follows the link `href` in `document`.
 pub(crate) fn follow(state: &mut State, document: &Document, href: &str, tx: &mut Tx) {
+    follow_as(state, document, href, false, tx);
+}
+
+/// Follows the link `href` pressed in `document`: holding Command opens a web link in the default
+/// browser rather than the Asks panel's page.
+pub(crate) fn follow_pressed(state: &mut State, document: &Document, href: &str, tx: &mut Tx) {
+    follow_as(state, document, href, tx.mods().cmd, tx);
+}
+
+fn follow_as(
+    state: &mut State,
+    document: &Document,
+    href: &str,
+    default_browser: bool,
+    tx: &mut Tx,
+) {
     if let Some(target) = super::ids::subject(href) {
         match (target, document.opens_seed) {
             (Subject::Seed(seed), Some(open)) => open(state, &seed, tx),
@@ -339,7 +355,7 @@ pub(crate) fn follow(state: &mut State, document: &Document, href: &str, tx: &mu
             tx.scroll_key_to(format!("{}/{id}", document.view), 0.0);
         }
         (Some(Target::External(url)), _)
-            if is_web(&url) && crate::asks::panel::shows_web(state) =>
+            if is_web(&url) && !default_browser && crate::asks::panel::shows_web(state) =>
         {
             crate::asks::panel::open(state, crate::asks::panel::Reference::Web(url), tx)
         }

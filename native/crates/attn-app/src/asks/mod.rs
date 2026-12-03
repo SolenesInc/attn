@@ -581,21 +581,46 @@ impl Kind {
     }
 }
 
+/// Who holds an ask for grouping in the asks rail, mirroring the daemon's addressee chain:
+/// a live session, a crew member between sessions, a closed tender waiting on a seed, an
+/// untended seed, or a closed non-seed session.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Owner {
+    Live(String),
+    Crew(String),
+    Waiting(String),
+    UntendedSeed(String),
+    ClosedSession(String),
+}
+
+impl Owner {
+    pub(crate) fn key(&self) -> String {
+        match self {
+            Owner::Live(id) => format!("session.{id}"),
+            Owner::Crew(member) => format!("crew.{member}"),
+            Owner::Waiting(session) => format!("waiting.{session}"),
+            Owner::UntendedSeed(seed) => format!("seed.{seed}"),
+            Owner::ClosedSession(session) => format!("closed.{session}"),
+        }
+    }
+}
+
 /// One row of the sheet's list: the ask, the agent that holds it or the closed waiting agent
-/// that its answer resumes, how the sheet names that agent, and whether its answer
-/// goes to the Chief because no agent would take it.
+/// that its answer resumes, who owns the ask for rail grouping, how the sheet names that agent,
+/// and whether its answer goes to the Chief because no agent would take it.
 pub(crate) struct Item<'a> {
     pub ask: &'a Ask,
     pub holder: Option<&'a Session>,
     pub waiting: Option<Waiting<'a>>,
+    pub owner: Owner,
     pub from: String,
     pub to_chief: bool,
     pub questions: usize,
     pub snoozed_until: Option<&'a str>,
 }
 
-/// The open asks, those of agents waiting on the person first, then a snoozed agent's asks;
-/// and, newest first, the asks answered in the last day.
+/// The open asks, grouped by current holder with waiting agents first, then a snoozed agent's
+/// asks grouped the same way; and, newest first, the asks answered in the last day.
 pub(crate) struct Lists<'a> {
     pub live: Vec<Item<'a>>,
     pub snoozed: Vec<Item<'a>>,
@@ -606,19 +631,23 @@ impl<'a> Lists<'a> {
     pub(crate) fn of(facts: &'a Facts, now_ms: i64) -> Lists<'a> {
         let item = |ask: &'a Ask| {
             let holder = holder(ask, facts);
+            let crew_member = crew_member_of(ask, facts);
             let waiting = holder
                 .is_none()
                 .then(|| waiting_tender(ask, facts))
                 .flatten();
+            let owner = owner_of(ask, holder, crew_member, waiting.as_ref().map(|w| w.tender));
             Item {
                 ask,
                 holder,
                 from: from(
                     ask,
                     holder,
+                    crew_member,
                     waiting.as_ref().map(|s| s.tender),
                     &facts.harnesses,
                 ),
+                owner,
                 waiting,
                 to_chief: to_chief(ask, facts),
                 questions: questions(ask).count(),
@@ -655,6 +684,8 @@ impl<'a> Lists<'a> {
             }
         }
         snoozed.sort_by(|a, b| a.snoozed_until.cmp(&b.snoozed_until));
+        let live = cluster_by_owner(live);
+        let snoozed = cluster_by_owner(snoozed);
         let mut replied: Vec<&Ask> = facts.asks.iter().filter(|a| a.reply.is_some()).collect();
         replied.sort_by(|a, b| {
             let at = |ask: &Ask| ask.reply.as_ref().map(|r| r.answered_at.clone());
@@ -676,6 +707,55 @@ impl<'a> Lists<'a> {
         }
         items
     }
+}
+
+fn cluster_by_owner<'a>(items: Vec<Item<'a>>) -> Vec<Item<'a>> {
+    let mut groups: Vec<(Owner, Vec<Item<'a>>)> = Vec::new();
+    for item in items {
+        if let Some((_, group)) = groups.iter_mut().find(|(owner, _)| *owner == item.owner) {
+            group.push(item);
+        } else {
+            groups.push((item.owner.clone(), vec![item]));
+        }
+    }
+    groups.into_iter().flat_map(|(_, group)| group).collect()
+}
+
+fn crew_member_of<'a>(ask: &'a Ask, facts: &'a Facts) -> Option<&'a str> {
+    if let Some(seed) = &ask.seed_id
+        && let Some(known) = facts
+            .garden
+            .of(&facts.profiles.selected)
+            .iter()
+            .find(|s| &s.id == seed)
+    {
+        return known
+            .tender
+            .as_ref()
+            .and_then(|t| t.r#ref.strip_prefix("member:"));
+    }
+    ask.crew_member.as_deref()
+}
+
+fn owner_of(
+    ask: &Ask,
+    holder: Option<&Session>,
+    crew_member: Option<&str>,
+    waiting: Option<&WaitTender>,
+) -> Owner {
+    if let Some(session) = holder {
+        return Owner::Live(session.id.clone());
+    }
+    if let Some(member) = crew_member {
+        return Owner::Crew(member.to_owned());
+    }
+    if let Some(tender) = waiting {
+        return Owner::Waiting(tender.session_id.clone());
+    }
+    if let Some(seed) = &ask.seed_id {
+        return Owner::UntendedSeed(seed.clone());
+    }
+    Owner::ClosedSession(ask.session_id.clone())
 }
 
 /// The agent an ask waits on: whoever the garden says tends its seed, its crew member's
@@ -763,13 +843,14 @@ fn waiting_tender<'a>(ask: &Ask, facts: &'a Facts) -> Option<Waiting<'a>> {
 fn from(
     ask: &Ask,
     holder: Option<&Session>,
+    crew_member: Option<&str>,
     waiting: Option<&WaitTender>,
     harnesses: &[attn_protocol::Harness],
 ) -> String {
     if holder.is_some_and(|s| s.chief_of_staff == Some(true)) {
         return "Chief".into();
     }
-    if let Some(member) = &ask.crew_member {
+    if let Some(member) = crew_member {
         let name = crew_display_name(member);
         return match holder {
             Some(_) => name,
@@ -800,16 +881,17 @@ fn follow_up_notice(ask: &Ask, chief: bool, holder: Option<&str>, facts: &Facts)
     if chief {
         return "Follow-up sent to Chief".into();
     }
+    let crew_member = crew_member_of(ask, facts);
     if let Some(id) = holder {
         return match facts.sessions.iter().find(|s| s.id == id) {
             Some(session) => format!(
                 "Follow-up sent to {}",
-                from(ask, Some(session), None, &facts.harnesses)
+                from(ask, Some(session), crew_member, None, &facts.harnesses)
             ),
             None => "Follow-up sent".into(),
         };
     }
-    let waits_for = match (waiting_tender(ask, facts), &ask.crew_member, &ask.seed_id) {
+    let waits_for = match (waiting_tender(ask, facts), crew_member, &ask.seed_id) {
         (Some(waiting), _, _) if waiting.resumes => {
             let name = crate::desktop::agent_card::dormant_name(waiting.tender, &facts.harnesses);
             return format!("Follow-up resumes {name}");
@@ -1426,7 +1508,14 @@ pub(crate) fn toggle_snooze(state: &mut State, tx: &mut Tx) {
         crate::sidebar::wake(state, &holder.id);
         return;
     }
-    let name = from(ask, Some(&holder), None, &state.facts.harnesses);
+    let crew_member = crew_member_of(ask, &state.facts);
+    let name = from(
+        ask,
+        Some(&holder),
+        crew_member,
+        None,
+        &state.facts.harnesses,
+    );
     crate::sidebar::snooze::open(state, &holder.id, name, Some(view::SNOOZE.into()), tx);
 }
 

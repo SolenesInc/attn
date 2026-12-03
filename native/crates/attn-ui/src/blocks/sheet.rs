@@ -252,10 +252,15 @@ impl Sheet {
             .and_then(|_| rune::memo::layout_size(&top_key))
             .map_or(0.0, |[_, h]| h);
         let top = self.top.map(|top| {
-            door::frame(col().w_full().child(top), Space::S4, Space::S16, Space::S4)
-                .key(top_key)
-                .border_sides([0.0, 0.0, 1.0, 0.0], t.border_subtle)
-                .shrink_first()
+            door::frame(
+                col().w_full().min_h(0.0).child(top),
+                Space::S4,
+                Space::S16,
+                Space::S4,
+            )
+            .key(top_key)
+            .border_sides([0.0, 0.0, 1.0, 0.0], t.border_subtle)
+            .shrink_first()
         });
         let spare =
             rune::memo::layout_size(&room_key).map(|[_, h]| (h - top_height - self.least).max(0.0));

@@ -461,7 +461,7 @@ fn worded(ops: &[(Op, Word)], key: String, document: &Document, t: &Tokens) -> E
         .fold(text(said), El::link)
         .on_link(
             move |state: &mut crate::State, href: &str, tx: &mut rune::Tx| {
-                crate::markdown::links::follow(state, &pressed, href, tx)
+                crate::markdown::links::follow_pressed(state, &pressed, href, tx)
             },
         )
         .on_link_secondary(

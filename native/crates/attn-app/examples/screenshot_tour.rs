@@ -6383,6 +6383,59 @@ fn asks_sections(dark: bool, stacked: bool) {
     snap(&mut world, name, dark);
 }
 
+/// The asks rail grouped by agent: one agent with two open asks (count badge), another with one,
+/// a snoozed agent, and a flat replied ask.
+fn asks_grouped(dark: bool, stacked: bool) {
+    let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
+    let sessions = state.sessions.get_or_insert_default();
+    sessions[1].turn_owed = Some(true);
+    sessions[1].turn_opened_at = Some(minutes_ago(12));
+    sessions[1].label = "api-refactor".into();
+    sessions[2].label = "web-checkout".into();
+    sessions.push(Session {
+        label: "release-bot".into(),
+        turn_owed: Some(true),
+        turn_opened_at: Some(minutes_ago(30)),
+        turn_snoozed_until: Some(minutes_ago(-90)),
+        ..session("nap", "idle")
+    });
+    let ask = |id: &str, session: &str, subject: &str, ago_mins: i64| Ask {
+        id: id.into(),
+        session_id: session.into(),
+        subject: subject.into(),
+        created_at: minutes_ago(ago_mins),
+        ..cache_ask(session)
+    };
+    state.asks = Some(vec![
+        ask("a-cache", "s1", "Cache store", 12),
+        ask("a-migrate", "s1", "Drop legacy session index?", 4),
+        ask("a-banner", "s2", "Release banner copy", 8),
+        ask("a-nap", "nap", "Ship on that date?", 30),
+        Ask {
+            reply: Some(attn_protocol::AskReply {
+                answered_at: minutes_ago(40),
+                ..attn_protocol::AskReply::default()
+            }),
+            ..ask("a-done", "s4", "Rename the export", 50)
+        },
+    ]);
+    let mut world = if stacked {
+        let mut world = World::start_sized(scripted().state(state), (640.0, 720.0));
+        world.open_desktop();
+        world
+    } else {
+        start(scripted().state(state))
+    };
+    press(&mut world, Action::DockAsks);
+    click(&mut world, Target::key("asks.replied"));
+    let name = if stacked {
+        "asks-grouped-stacked"
+    } else {
+        "asks-grouped"
+    };
+    snap(&mut world, name, dark);
+}
+
 /// The ask of a one-choice question, its choices described and one recommended, from `session`.
 fn cache_ask(session: &str) -> Ask {
     let choice = |label: &str, description: &str| AskChoice {
@@ -10528,6 +10581,8 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("asks_choices", || asks_choices(dark));
         scene("asks_sections", || asks_sections(dark, false));
         scene("asks_sections_stacked", || asks_sections(dark, true));
+        scene("asks_grouped", || asks_grouped(dark, false));
+        scene("asks_grouped_stacked", || asks_grouped(dark, true));
         scene("asks_waiting_one", || {
             asks_waiting(dark, 1, "asks-waiting-one")
         });

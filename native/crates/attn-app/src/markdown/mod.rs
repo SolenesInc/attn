@@ -459,7 +459,7 @@ pub(crate) fn linked(
             }
         })
         .on_link_tx(move |state: &mut State, href: &str, tx: &mut Tx| {
-            links::follow(state, &document, href, tx)
+            links::follow_pressed(state, &document, href, tx)
         })
         .link_help(move |href| help.verdict(href).help)
         .link_style(move |href| {

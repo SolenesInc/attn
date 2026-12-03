@@ -74,6 +74,8 @@ pub enum Heard {
     /// The page opened a dialog while agents' actions ran on it: those actions end, and the
     /// agent answers the dialog.
     Alerted { page: PageId },
+    /// A Command-click on a link in a page asked to open `url` in the default browser instead.
+    OpenExternal { url: String },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

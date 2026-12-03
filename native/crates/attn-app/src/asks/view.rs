@@ -4,17 +4,17 @@ use std::rc::Rc;
 use attn_protocol::{Ask, AskAnswer, AskQuestion, AskSeedMention, AskThread, Session};
 use attn_ui::blocks::{Block, Disclosure, Inline, List, Popover, Section, Sheet, Stack};
 use attn_ui::system::{
-    AskChip, Button, Choice, DotShape, DotSize, FieldState, IconSize, ListRow, Look, Reading, Size,
-    Tone, Type, answers, area_box, ask_mark, attention, checks, count_badge, dot, drop_overlay,
-    file_chip, file_kind, file_size, icon_button, image_tile, keycaps, keys_hint, line_box,
-    read_as, tag, words,
+    AskChip, Button, Choice, DotShape, DotSize, FieldState, GroupHead, IconSize, ListRow, Look,
+    Reading, Size, Tone, Type, answers, area_box, ask_mark, attention, checks, count_badge, dot,
+    drop_overlay, file_chip, file_kind, file_size, icon_button, image_tile, keycaps, keys_hint,
+    line_box, read_as, tag, words,
 };
 use attn_ui::{Frame, Tokens, glyph};
 use rune::{El, Image, Key, KeyEvent, Side, SurfaceFit, Tx, col, row};
 use rune_kit::{CodeFrame, Markdown, TextArea, TextInput};
 
 use super::inline::Line;
-use super::{Chip, Item, Kind, Lists, Stop, attach, mentions, questions};
+use super::{Chip, Item, Kind, Lists, Owner, Stop, attach, mentions, questions};
 use crate::State;
 use crate::desktop::header_pop::{self, Pop, What};
 use crate::markdown::{self, ids, images, links};
@@ -193,14 +193,14 @@ pub(crate) fn sheet(state: &State, t: &Tokens, scale: f32) -> El {
             let rail = if items.is_empty() {
                 rail
             } else {
-                rail.push(list(&items, "", now_ms, t).build(t))
+                rail.push(list(state, &items, "", now_ms, t).build(t))
             };
             (frame, panel.child(rail.fits(tall).build(t)))
         }
         Some(at) if beside => {
             let item = &items[at];
             let rail = rail
-                .fill(col().child(list(&items, &item.ask.id, now_ms, t).scrolling(t)))
+                .fill(col().child(list(state, &items, &item.ask.id, now_ms, t).scrolling(t)))
                 .build(t)
                 .grow(0.0)
                 .w(RAIL_W)
@@ -226,7 +226,7 @@ pub(crate) fn sheet(state: &State, t: &Tokens, scale: f32) -> El {
         Some(at) => {
             let item = &items[at];
             let rows = ListRow::two_line_height() * SHOWN_ASKS;
-            let list = list(&items, &item.ask.id, now_ms, t)
+            let list = list(state, &items, &item.ask.id, now_ms, t)
                 .scrolling_up_to(rows, t)
                 .shrink()
                 .min_h(ListRow::two_line_height());
@@ -320,19 +320,55 @@ fn empty(replied: usize, showing: bool, t: &Tokens) -> Block {
     )
 }
 
-fn list(items: &[Item<'_>], shown: &str, now_ms: i64, t: &Tokens) -> List {
+fn list(state: &State, items: &[Item<'_>], shown: &str, now_ms: i64, t: &Tokens) -> List {
     let replied = items.iter().any(|i| i.ask.reply.is_some());
     let mut rows = Vec::new();
-    for (at, item) in items.iter().enumerate() {
-        let before = at.checked_sub(1).map(|b| &items[b]);
-        if item.snoozed_until.is_some() && before.is_none_or(|b| b.snoozed_until.is_none()) {
-            rows.push(divider("asks.list.snoozed", "Snoozed", t));
-        }
-        if item.ask.reply.is_some() && before.is_none_or(|b| b.ask.reply.is_none()) {
-            rows.push(divider("asks.list.replied", "Replied in the last day", t));
-        }
-        rows.push(list_row(item, item.ask.id == shown, now_ms, t));
+    let mut at = 0;
+    let live_end = items
+        .iter()
+        .position(|i| i.snoozed_until.is_some() || i.ask.reply.is_some())
+        .unwrap_or(items.len());
+    push_groups(
+        state,
+        &items[at..live_end],
+        shown,
+        now_ms,
+        false,
+        None,
+        &mut rows,
+        t,
+    );
+    at = live_end;
+
+    let snoozed_end = items[at..]
+        .iter()
+        .position(|i| i.ask.reply.is_some())
+        .map_or(items.len(), |n| at + n);
+    if at < snoozed_end {
+        push_groups(
+            state,
+            &items[at..snoozed_end],
+            shown,
+            now_ms,
+            true,
+            Some(("asks.list.snoozed", "Snoozed")),
+            &mut rows,
+            t,
+        );
+        at = snoozed_end;
     }
+
+    if at < items.len() {
+        let replied_rows = items[at..]
+            .iter()
+            .map(|item| list_row(item, item.ask.id == shown, now_ms, false, t));
+        rows.push(
+            ListRow::group("asks.list.replied.block", rows.is_empty())
+                .child(divider("asks.list.replied", "Replied in the last day", t))
+                .children(replied_rows),
+        );
+    }
+
     let label = if replied {
         "Open and replied asks"
     } else {
@@ -341,11 +377,113 @@ fn list(items: &[Item<'_>], shown: &str, now_ms: i64, t: &Tokens) -> List {
     List::new(LIST, label).listbox().rows(rows)
 }
 
+#[allow(clippy::too_many_arguments)]
+fn push_groups(
+    state: &State,
+    section: &[Item<'_>],
+    shown: &str,
+    now_ms: i64,
+    snoozed: bool,
+    heading: Option<(&str, &'static str)>,
+    rows: &mut Vec<El>,
+    t: &Tokens,
+) {
+    let mut start = 0;
+    while start < section.len() {
+        let owner = &section[start].owner;
+        let mut end = start + 1;
+        while end < section.len() && section[end].owner == *owner {
+            end += 1;
+        }
+        let group = &section[start..end];
+        let has_selected = group.iter().any(|i| i.ask.id == shown);
+        let head = group_head(state, group, has_selected, snoozed, t);
+        let ask_rows = group
+            .iter()
+            .map(|item| list_row(item, item.ask.id == shown, now_ms, true, t));
+        let first = rows.is_empty();
+        let mut block = ListRow::group(format!("asks.group.{}.block", owner.key()), first);
+        if start == 0
+            && let Some((key, said)) = heading
+        {
+            block = block.child(divider(key, said, t));
+        }
+        rows.push(block.child(head).children(ask_rows));
+        start = end;
+    }
+}
+
+fn group_title(item: &Item<'_>) -> String {
+    match &item.owner {
+        Owner::UntendedSeed(seed) => {
+            let name = item
+                .ask
+                .seed_title
+                .as_deref()
+                .filter(|title| !title.is_empty())
+                .or(item.ask.seed_slug.as_deref().filter(|s| !s.is_empty()))
+                .unwrap_or(seed.as_str());
+            format!("{name} · no agent")
+        }
+        _ => item.from.clone(),
+    }
+}
+
+fn group_head(
+    state: &State,
+    group: &[Item<'_>],
+    has_selected: bool,
+    snoozed: bool,
+    t: &Tokens,
+) -> El {
+    let first = &group[0];
+    let key = format!("asks.group.{}", first.owner.key());
+    let title = group_title(first);
+    let count = group.len();
+    let label = if count > 1 {
+        format!("{title}, {count} asks")
+    } else {
+        title.clone()
+    };
+    let mut head = GroupHead::new(key.clone(), label)
+        .heading()
+        .name(title)
+        .current(has_selected && !snoozed);
+    if let Some(session) = first.holder {
+        head = head.mark(crate::sidebar::lead(
+            state,
+            &key,
+            &crate::sidebar::AgentRow::of(session, &state.facts, false),
+            crate::sidebar::logos(state),
+            t.bg_panel,
+            t,
+        ));
+    } else {
+        match &first.owner {
+            Owner::Crew(_) => {
+                head = head.mark(dot(t.state_idle, DotShape::Filled, DotSize::Small));
+            }
+            Owner::Waiting(_) => {
+                head = head.mark(dot(t.text_tertiary, DotShape::Hollow, DotSize::Small));
+            }
+            Owner::Live(_) | Owner::UntendedSeed(_) | Owner::ClosedSession(_) => {}
+        }
+    }
+    if count > 1 {
+        let tone = if snoozed { Tone::Neutral } else { Tone::Accent };
+        head = head.trailing(
+            El::from(tag(format!("{key}.count"), count.to_string(), tone, t))
+                .label(format!("{count} asks")),
+        );
+    }
+    head.build(t)
+}
+
 fn divider(key: &str, said: &'static str, t: &Tokens) -> El {
     ListRow::note(key, said, Type::Label, t.text_tertiary, None, t).role("listitem")
 }
 
-fn list_row(item: &Item<'_>, selected: bool, now_ms: i64, t: &Tokens) -> El {
+fn list_row(item: &Item<'_>, selected: bool, now_ms: i64, grouped: bool, t: &Tokens) -> El {
     let ask = item.ask;
     let mut timed = Vec::new();
     if let Some(due) = super::default_of(ask).filter(|_| ask.reply.is_none()) {
@@ -389,10 +527,14 @@ fn list_row(item: &Item<'_>, selected: bool, now_ms: i64, t: &Tokens) -> El {
         row
     };
     let row = row.role("option").unfocusable().title(subject);
-    let row = if timed.is_empty() {
-        row
+    let subtitle = if grouped {
+        (!timed.is_empty()).then(|| timed.join(" · "))
     } else {
-        row.subtitle(timed.join(" · "), t)
+        Some(item.from.clone())
+    };
+    let row = match subtitle {
+        Some(sub) => row.subtitle(sub, t),
+        None => row,
     };
     row.aside(words(age, Type::Mono, t.text_tertiary))
         .selected(selected)
@@ -464,7 +606,7 @@ impl<'a> Prose<'a> {
             }
             let pressed = document.clone();
             el.on_link(move |state: &mut State, href: &str, tx: &mut Tx| {
-                follow_link(state, &pressed, href, tx)
+                follow_pressed_link(state, &pressed, href, tx)
             })
             .on_link_secondary(move |_: &mut State, href: &str, at, tx: &mut Tx| {
                 links::menu(&document, href, at, follow_link, tx)
@@ -534,7 +676,7 @@ impl<'a> Prose<'a> {
                     }
                 })
                 .on_link_tx(move |state: &mut State, href: &str, tx: &mut Tx| {
-                    follow_link(state, &document, href, tx)
+                    follow_pressed_link(state, &document, href, tx)
                 })
                 .build(attn_ui::kit(self.t))
         });
@@ -687,6 +829,13 @@ fn follow_link(state: &mut State, document: &links::Document, href: &str, tx: &m
     match ids::subject(href) {
         Some(Subject::Seed(seed)) => super::panel::open_seed(state, &seed, tx),
         _ => links::follow(state, document, href, tx),
+    }
+}
+
+fn follow_pressed_link(state: &mut State, document: &links::Document, href: &str, tx: &mut Tx) {
+    match ids::subject(href) {
+        Some(Subject::Seed(seed)) => super::panel::open_seed(state, &seed, tx),
+        _ => links::follow_pressed(state, document, href, tx),
     }
 }
 
