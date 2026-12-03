@@ -156,28 +156,34 @@ func (d *Daemon) checkOnWait(verdict attention.LogEntry, facts attention.Facts, 
 	answered := false
 	a := &d.attention
 	a.mu.Lock()
-	if previous := a.waits[session]; previous != nil {
+	previous := a.waits[session]
+	if previous != nil {
 		wait.since, answered = previous.since, previous.answered
-	}
-	a.mu.Unlock()
-	answer := ""
-	if answered {
-		answer = strings.TrimSpace(statemarker.Strip(facts.LastMessage))
-	}
-	if !d.sendSupervisorNotice(protocol.SupervisorNoticeKindWaitCheck, verdict, who.ToSession(session), waitNoticeKey, waitCheckText(verdict.Checkpoint, facts, noticedAt.Sub(wait.since), answer)) {
-		return
-	}
-	d.appendAttentionLog(attention.LogEntry{Kind: attention.LogNotice, At: noticedAt, Session: session, To: session, Checkpoint: verdict.Checkpoint, WaitSince: wait.since, SilentSince: wait.silent})
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if previous := a.waits[session]; previous != nil {
-		previous.stopDeadline()
 	}
 	if a.waits == nil {
 		a.waits = map[protocol.SessionID]*supervisedWait{}
 	}
 	a.waits[session] = wait
 	d.armWaitDeadlineLocked(session, wait, attentionNoticeAnswerWindow)
+	a.mu.Unlock()
+	answer := ""
+	if answered {
+		answer = strings.TrimSpace(statemarker.Strip(facts.LastMessage))
+	}
+	sent := d.sendSupervisorNotice(protocol.SupervisorNoticeKindWaitCheck, verdict, who.ToSession(session), waitNoticeKey, waitCheckText(verdict.Checkpoint, facts, noticedAt.Sub(wait.since), answer))
+	a.mu.Lock()
+	if !sent {
+		if a.endWaitLocked(session, wait) && previous != nil {
+			a.waits[session] = previous
+		}
+		a.mu.Unlock()
+		return
+	}
+	if previous != nil {
+		previous.stopDeadline()
+	}
+	a.mu.Unlock()
+	d.appendAttentionLog(attention.LogEntry{Kind: attention.LogNotice, At: noticedAt, Session: session, To: session, Checkpoint: verdict.Checkpoint, WaitSince: wait.since, SilentSince: wait.silent})
 }
 
 func (d *Daemon) armWaitDeadlineLocked(session protocol.SessionID, wait *supervisedWait, after time.Duration) {

@@ -135,6 +135,7 @@ go ./internal/daemon TestAnAgentsSteerThatTheUsersStopWithdrewWaitsUnreadUntilTh
 go ./internal/daemon TestASteerTheUsersStopWithdrewReachesSigmaAfterAContinuedRunThatEndsBeforeAttnResolvesIt
 go ./internal/daemon TestAClaudeRunThatEndsBeforeAttnResolvesItStillOpensTheUsersTurn
 go ./internal/daemon TestAClaudeRunThatEndsBeforeAttnResolvesItShowsNoWorkingWhileItsVerdictIsPending
+go ./internal/daemon TestAWaitGetsAtMostThreeNoticesAndKeepingOnAfterTheLastOpensTheTurn
 
 group pty-host ^pty-host/|^internal/ptyhost/
 go ./internal/ptybackend TestSharedHost_ReapingAHostDuringASpawnStopsTheHostAndItsTerminal
