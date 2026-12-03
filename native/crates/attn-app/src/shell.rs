@@ -469,6 +469,14 @@ impl Window {
         self.drawers.contains(&drawer)
     }
 
+    /// Whether an open drawer has the keyboard.
+    pub(crate) fn drawer_has_keyboard(&self, tx: &Tx) -> bool {
+        self.drawers.iter().any(|drawer| match drawer {
+            Drawer::Garden => crate::garden::has_keyboard(tx),
+            Drawer::Automations => tx.focus_within(crate::automations::DRAWER),
+        })
+    }
+
     pub(crate) fn newest_drawer(&self) -> Option<Drawer> {
         self.drawers.last().copied()
     }

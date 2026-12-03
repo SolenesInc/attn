@@ -262,7 +262,8 @@ pub(crate) fn close_with(state: &mut State, folder: Option<String>, tx: &mut Tx)
     }
 }
 
-/// Gives the empty desktop's launcher the keyboard back once nothing covers it.
+/// Gives the empty desktop's launcher the keyboard back once nothing covers it and no open
+/// drawer has it.
 pub(crate) fn refocus_inline(state: &State, tx: &mut Tx) {
     refocus_inline_window(&state.window, tx);
 }
@@ -278,6 +279,7 @@ pub(crate) fn rests_on_inline(state: &State, focused: &str) -> bool {
 
 pub(crate) fn refocus_inline_window(window: &crate::shell::Window, tx: &mut Tx) {
     if window.layer.is_none()
+        && !window.drawer_has_keyboard(tx)
         && let Some(launcher) = window.launching.shown_inline()
     {
         tx.focus(launcher.field_key(), false);
@@ -643,7 +645,8 @@ fn session_id() -> String {
 }
 
 /// Keeps a launcher for the empty desktop on screen, and for one the user left while it stays
-/// empty; it takes the keyboard when its desktop comes on screen and nothing covers it.
+/// empty; it takes the keyboard when its desktop comes on screen, nothing covers it and no open
+/// drawer has it.
 /// Returns whether the launchers changed.
 pub(crate) fn follow(state: &mut State, tx: &mut Tx) -> bool {
     close_replaced(state, tx);

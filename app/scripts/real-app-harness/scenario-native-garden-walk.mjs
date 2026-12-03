@@ -170,6 +170,7 @@ try {
     runner.assert(!(await driver.find({ key: `garden.row.${plot.id}` })), 'the first profile’s plot stays out');
     await driver.screenshot(path.join(runner.runDir, 'native-garden-other-profile.png'));
     await driver.pressKey('Escape');
+    await driver.waitFor(GARDEN, { gone: true });
     await driver.click({ key: 'titlebar.profile' });
     await driver.click({ key: `profile-switcher.choose.${home}` });
   });

@@ -490,6 +490,11 @@ pub(crate) fn toggle_from_icon(state: &mut State, tx: &mut Tx) {
     }
 }
 
+/// Whether the open garden has the keyboard, in the dock or holding the window.
+pub(crate) fn has_keyboard(tx: &Tx) -> bool {
+    tx.focus_within(view::DOCK) || tx.focus_within(view::FRAME)
+}
+
 pub(crate) fn close(state: &mut State) {
     let window = &mut state.window;
     window.garden.full = false;

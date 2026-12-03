@@ -533,10 +533,15 @@ pub(super) fn press_row(state: &mut State, id: &str, tx: &mut Tx) {
     super::drill(state, id, tx);
 }
 
+/// The key of the garden in the dock.
+pub(super) const DOCK: &str = "drawer";
+/// The key of the garden holding the window.
+pub(super) const FRAME: &str = "garden.frame";
+
 /// The garden in the dock, over the work.
 pub(crate) fn panel(state: &State, t: &Tokens) -> El {
     col()
-        .key("drawer")
+        .key(DOCK)
         .h_full()
         .child(super::zoomed(super::zoom(state), body(state, t)))
 }
@@ -560,7 +565,7 @@ pub(crate) fn frame_layer(state: &State, t: &Tokens) -> Option<El> {
 
 pub(super) fn full_frame(state: &State, t: &Tokens, content: El) -> El {
     let dialog = col()
-        .key("garden.frame")
+        .key(FRAME)
         .role("dialog")
         .label("The garden")
         .modal_tx(true, |state: &mut State, _: &mut Tx| super::close(state))
