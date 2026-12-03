@@ -953,3 +953,32 @@ fn popped_out_tile() -> (World, String, KeyEvent) {
     };
     (world, tile.key, key_event(&chord))
 }
+
+#[test]
+fn a_garden_opened_while_a_switch_is_on_its_way_keeps_the_keyboard_when_the_profile_arrives() {
+    let mut world = three("work");
+    world.daemon.answer_in_turn(
+        "profile_select",
+        [attn_testkit::Answer::Reply(done("profile_select", None))],
+    );
+    open_switcher(&mut world);
+    press(&mut world, Key::Down);
+    press(&mut world, Key::Down);
+    press(&mut world, Key::Enter);
+    assert_eq!(selects(&world), ["side"]);
+
+    press_action(&mut world, &Action::BoardOpen);
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: side(),
+        desktops: vec![desktop_of("side")],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+    assert_eq!(selected(&mut world), "side");
+    assert_eq!(focused(&world).as_deref(), Some("The garden"));
+
+    press(&mut world, Key::Escape);
+    let garden = Target::role("region").name("The garden");
+    assert!(world.screen().find(garden).is_none(), "{}", world.screen());
+    rest(&mut world);
+}
