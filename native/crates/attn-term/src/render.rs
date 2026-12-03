@@ -265,8 +265,8 @@ impl Raster {
                         Some(img) => (img.data, img.placement, true),
                         None => {
                             let Some((data, p)) = smoothed_glyph(
-                                &mut self.scx,
-                                font_ref,
+                                font.data.as_ref(),
+                                font.index,
                                 &coords,
                                 g.id as u16,
                                 size,

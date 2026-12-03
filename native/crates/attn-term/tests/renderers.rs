@@ -116,6 +116,7 @@ fn draw(cells: &mut Cells, grid: &Grid, shrink: Option<f32>, size: (u32, u32)) -
                 format: OFFSCREEN_FORMAT,
                 origin: [0.0, 0.0],
                 size: [size.0, size.1],
+                scissor: [0, 0, size.0, size.1],
                 in_layer: false,
                 srgb_blend: false,
                 backdrop: None,

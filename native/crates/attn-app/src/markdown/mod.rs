@@ -27,7 +27,7 @@ use attn_ui::system::{
 use attn_ui::{GlyphButton, Tokens, glyph};
 use rune::{Color, El, Image, LinkPaint, ScrollSpec, Span, Tx, col, memo, text};
 use rune_kit::ScrollBar;
-use rune_kit::{CodeFrame, ImageFrame, Markdown, MarkdownStyle, MissingImage};
+use rune_kit::{CodeFrame, ImageFrame, Markdown, MarkdownStyle, MissingImageFrame};
 
 use crate::State;
 
@@ -524,7 +524,7 @@ pub(crate) fn look(t: &Tokens) -> MarkdownStyle {
 
 /// What an image with no picture to show says: for a document's local file, missing when its
 /// read `failed` and loading until then; blocked for anything else.
-fn missing(image: &MissingImage<'_>, failed: Option<bool>, t: &Tokens) -> El {
+fn missing(image: &MissingImageFrame<'_>, failed: Option<bool>, t: &Tokens) -> El {
     let named = if image.alt.is_empty() {
         image.src.rsplit('/').next().unwrap_or(image.src)
     } else {
