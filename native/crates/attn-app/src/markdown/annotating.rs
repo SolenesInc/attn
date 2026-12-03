@@ -111,14 +111,18 @@ impl Readings {
     pub(crate) fn kept(&self, view: &str) -> Kept {
         Kept {
             folds: self.folds.get(view).cloned().unwrap_or_default(),
-            copied: self
-                .copied
-                .as_ref()
-                .filter(|(at, _, _)| at == view)
-                .map(|(_, index, _)| *index),
+            copied: self.copied_in(view),
             width: self.widths.get(view).copied(),
             ids: self.ids.clone(),
         }
+    }
+
+    /// The code block of the document `view` scrolls that says it was just copied.
+    pub(crate) fn copied_in(&self, view: &str) -> Option<usize> {
+        self.copied
+            .as_ref()
+            .filter(|(at, _, _)| at == view)
+            .map(|(_, index, _)| *index)
     }
 
     /// The widest any document view lays out, in points, once one has.

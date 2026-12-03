@@ -11,7 +11,7 @@ use attn_ui::system::{
 };
 use attn_ui::{Frame, Tokens, glyph};
 use rune::{El, Image, Key, KeyEvent, Side, SurfaceFit, Tx, col, row};
-use rune_kit::{Markdown, TextArea, TextInput};
+use rune_kit::{CodeFrame, Markdown, TextArea, TextInput};
 
 use super::inline::Line;
 use super::{Chip, Item, Kind, Lists, Stop, attach, mentions, questions};
@@ -416,12 +416,14 @@ struct Prose<'a> {
     pictures: Rc<HashMap<String, Option<Image>>>,
     pictures_revision: u64,
     widths: &'a HashMap<String, u32>,
+    readings: &'a markdown::Readings,
+    ask: &'a str,
     document: links::Document,
     t: &'a Tokens,
 }
 
 impl<'a> Prose<'a> {
-    fn of(state: &'a State, ask: &Ask, measure: Option<f32>, t: &'a Tokens) -> Prose<'a> {
+    fn of(state: &'a State, ask: &'a Ask, measure: Option<f32>, t: &'a Tokens) -> Prose<'a> {
         use std::hash::{Hash, Hasher};
         let names = mentions::of(state, &ask.id);
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -437,6 +439,8 @@ impl<'a> Prose<'a> {
             pictures: state.pictures.of_ask(&ask.id),
             pictures_revision: state.pictures.revision,
             widths: &state.window.asks.widths,
+            readings: &state.readings,
+            ask: &ask.id,
             document: document(state, ask),
             t,
         }
@@ -471,18 +475,21 @@ impl<'a> Prose<'a> {
     /// `source` read as the ask's markdown at `place`, which names its scroll boxes apart from
     /// the ask's other markdown.
     fn markdown(&self, place: &str, source: &str) -> El {
-        self.reading(place, source, (), |read| read)
+        self.reading(place, source, (), |card, _| card)
     }
 
-    /// `source` read at `place` as `markdown` reads it, with `framed` adding its own frames.
+    /// `source` read at `place` as `markdown` reads it, each code block's card with the button
+    /// that copies its code and then what `framed` adds to it.
     fn reading(
         &self,
         place: &str,
         source: &str,
         extra: impl std::hash::Hash,
-        framed: impl FnOnce(Markdown) -> Markdown,
+        framed: impl Fn(El, &CodeFrame<'_>) -> El + 'static,
     ) -> El {
         let width = self.widths.get(place).copied();
+        let view = format!("asks.ask/{}/{place}", self.ask);
+        let copied = self.readings.copied_in(&view);
         let version = (
             source,
             &self.document.path,
@@ -493,14 +500,21 @@ impl<'a> Prose<'a> {
             self.measure.map(f32::to_bits),
             self.pictures_revision,
             width,
+            copied,
             *self.t,
             extra,
         );
         let read = rune::memo(format!("{place}.reading"), version, || {
             let document = self.document();
             let bars = format!("{place}.");
-            let read = Markdown::new(source).selectable(true).scroll_wide(true);
-            let read = framed(markdown::diagrams(read, bars, self.t));
+            let t = *self.t;
+            let read = Markdown::new(source)
+                .selectable(true)
+                .scroll_wide(true)
+                .code_frame(move |card, frame| {
+                    framed(markdown::with_copy(card, frame, &view, copied, &t), frame)
+                });
+            let read = markdown::diagrams(read, bars, self.t);
             let style =
                 attn_ui::system::read_alone_style(self.t.text_secondary, self.measure, self.t);
             let style = match width {
@@ -572,22 +586,23 @@ fn part_reading(
         (&id, open, &bars).hash(&mut hasher);
         hasher.finish()
     };
-    prose.reading(&format!("asks.part.{at}"), source, extra, move |read| {
-        read.code_frame(move |card, frame| {
-            match bars.iter().find(|(block, _, _)| *block == frame.index) {
-                Some((_, n, place)) => col().w_full().child(
-                    col()
-                        .key(command_key(*n))
-                        .role("group")
-                        .label("Command")
-                        .w_full()
-                        .child(card)
-                        .child(command_bar(&id, open, *n, place, &t)),
-                ),
-                None => card,
-            }
-        })
-    })
+    prose.reading(
+        &format!("asks.part.{at}"),
+        source,
+        extra,
+        move |card, frame| match bars.iter().find(|(block, _, _)| *block == frame.index) {
+            Some((_, n, place)) => col().w_full().child(
+                col()
+                    .key(command_key(*n))
+                    .role("group")
+                    .label("Command")
+                    .w_full()
+                    .child(card)
+                    .child(command_bar(&id, open, *n, place, &t)),
+            ),
+            None => card,
+        },
+    )
 }
 
 pub(crate) fn command_key(n: usize) -> String {

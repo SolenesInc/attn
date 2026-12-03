@@ -4505,3 +4505,59 @@ fn the_asks_button_keeps_the_keyboard_while_it_pops_and_settles() {
     assert!(pulses(&world).is_empty());
     assert_eq!(focused(&world).as_deref(), Some("titlebar.asks"));
 }
+
+const LONG_COMMAND: &str = "security add-generic-password -s home-glance -a telegram-api-id -w --label 'the id my.telegram.org gives under API development tools'";
+
+fn code_blocks() -> Ask {
+    ask(
+        "a-code1",
+        "api",
+        "Telegram login",
+        30,
+        vec![prose(&format!(
+            "Run these:\n\n```sh\n{LONG_COMMAND}\n./telegram-login\n```\n\nThe log:\n\n```\nLogged in\n```\n"
+        ))],
+    )
+}
+
+#[test]
+fn a_drag_across_a_code_blocks_line_selects_it_and_the_copy_key_copies_it() {
+    let mut world = start(vec![code_blocks()], vec![api_working()]);
+    open_sheet(&mut world);
+    let [x, y, w, _] = world.rect("asks.command.0");
+    let line = (y + 22.0) as f32;
+    let (from, to) = ((x as f32 + 40.0, line), ((x + w) as f32 - 8.0, line));
+    world.gesture(|app| {
+        app.drag_from(from, to);
+        app.release(to);
+    });
+    world.settle();
+
+    let copied = copied(&mut world).unwrap_or_default();
+    assert!(
+        !copied.is_empty() && LONG_COMMAND.contains(&copied),
+        "the drag copies part of the command's line: {copied:?}"
+    );
+}
+
+#[test]
+fn each_code_block_of_an_ask_has_a_button_that_copies_its_code() {
+    let mut world = start(vec![code_blocks()], vec![api_working()]);
+    open_sheet(&mut world);
+    let buttons =
+        |world: &World, name: &str| world.screen().all(Target::role("button").name(name)).len();
+    assert_eq!(buttons(&world, "Copy code"), 2, "the command and the log");
+
+    world.clipboard.set_text("");
+    world.gesture(|app| app.click(Target::role("button").name("Copy code")));
+    world.settle();
+
+    assert_eq!(
+        world.clipboard.text().map(|t| t.to_string()),
+        Some(format!("{LONG_COMMAND}\n./telegram-login"))
+    );
+    assert_eq!(
+        (buttons(&world, "Copied!"), buttons(&world, "Copy code")),
+        (1, 1)
+    );
+}

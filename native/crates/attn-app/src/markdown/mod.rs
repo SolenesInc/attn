@@ -574,7 +574,13 @@ fn read_as(source: &str) -> Markdown {
 
 /// A code block's card with a button that copies its code, shown while the pointer is over the
 /// card, and saying "Copied!" a while after a copy.
-fn with_copy(card: El, frame: &CodeFrame<'_>, view: &str, copied: Option<usize>, t: &Tokens) -> El {
+pub(crate) fn with_copy(
+    card: El,
+    frame: &CodeFrame<'_>,
+    view: &str,
+    copied: Option<usize>,
+    t: &Tokens,
+) -> El {
     if frame.open {
         return card;
     }
