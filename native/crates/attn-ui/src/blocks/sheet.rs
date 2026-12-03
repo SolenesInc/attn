@@ -20,6 +20,7 @@ pub struct Sheet {
     head: Option<El>,
     strip: bool,
     top: Option<El>,
+    top_floor: Option<f32>,
     notices: Vec<Notice>,
     fill: Option<El>,
     framed: bool,
@@ -47,6 +48,7 @@ impl Sheet {
             head: None,
             strip: false,
             top: None,
+            top_floor: None,
             notices: Vec::new(),
             fill: None,
             framed: false,
@@ -178,6 +180,13 @@ impl Sheet {
         self
     }
 
+    /// The shortest a scrolling [`Self::top`] band may shrink to before the body gives up its
+    /// [`Self::keeps_room`]: bands without one keep their own content height.
+    pub fn top_floor(mut self, points: f32) -> Self {
+        self.top_floor = Some(points);
+        self
+    }
+
     /// What went wrong that the person must see wherever the body is scrolled, with what
     /// recovers from it, such as a save that failed: under the title line, over the top and
     /// the body. They give way to the room the body keeps ([`Self::keeps_room`]): their
@@ -252,15 +261,15 @@ impl Sheet {
             .and_then(|_| rune::memo::layout_size(&top_key))
             .map_or(0.0, |[_, h]| h);
         let top = self.top.map(|top| {
-            door::frame(
-                col().w_full().min_h(0.0).child(top),
-                Space::S4,
-                Space::S16,
-                Space::S4,
-            )
-            .key(top_key)
-            .border_sides([0.0, 0.0, 1.0, 0.0], t.border_subtle)
-            .shrink_first()
+            let band = door::frame(col().w_full().child(top), Space::S4, Space::S16, Space::S4)
+                .key(top_key)
+                .border_sides([0.0, 0.0, 1.0, 0.0], t.border_subtle);
+            match self.top_floor {
+                Some(floor) => band
+                    .min_h(floor + 2.0 * Space::S4.pt() + 1.0)
+                    .shrink_first(),
+                None => band.shrink_first(),
+            }
         });
         let spare =
             rune::memo::layout_size(&room_key).map(|[_, h]| (h - top_height - self.least).max(0.0));

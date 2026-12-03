@@ -3407,6 +3407,14 @@ fn in_the_smallest_window_the_list_gives_way_so_the_ask_has_room_to_read_and_its
         grip[1] >= ask[1] && grip[1] + grip[3] <= ask[1] + ask[3],
         "the grip {grip:?} is outside the ask's view {ask:?}"
     );
+
+    world.resize((533.0, 300.0));
+    let list = world.rect("asks.list");
+    let ask = world.rect("asks.ask");
+    assert!(
+        list[1] + list[3] <= ask[1] + 0.5,
+        "at 300pt tall the stacked list {list:?} overlaps the ask {ask:?}"
+    );
 }
 
 #[test]
@@ -4702,7 +4710,17 @@ fn the_rail_groups_by_current_holder_across_handover_crew_waiting_and_stranded_a
     let mut ask_dead = ask("a-dead", "s-dead", "Dead session ask", 5, vec![prose("D")]);
     ask_dead.stranded = Some(true);
 
-    let mut world = start_with_seeds(
+    let mut state = one_desktop(vec![chief, successor]);
+    state.seeds = Some(vec![
+        handed_over,
+        second_seed,
+        keel_seed,
+        waiting_seed,
+        orphan_seed,
+    ]);
+    state.crew = Some(vec![chief_of("work")]);
+    let mut world = start_on(
+        state,
         vec![
             ask_handed,
             ask_keel_direct,
@@ -4715,14 +4733,7 @@ fn the_rail_groups_by_current_holder_across_handover_crew_waiting_and_stranded_a
             ask_wait2,
             ask_orphan2,
         ],
-        vec![chief, successor],
-        vec![
-            handed_over,
-            second_seed,
-            keel_seed,
-            waiting_seed,
-            orphan_seed,
-        ],
+        &[],
     );
     open_sheet(&mut world);
 
@@ -4755,16 +4766,27 @@ fn the_rail_groups_by_current_holder_across_handover_crew_waiting_and_stranded_a
     assert_eq!(name(&world, "asks.group.closed.s-dead"), "Closed agent");
     assert!(!has(&world, "asks.group.closed.s-dead.count"));
 
+    click(&mut world, "asks.row.a-orp1");
+    assert!(
+        name(&world, "asks.send").starts_with("Send to Chief"),
+        "stranded ask routes to Chief while staying in its own seed group"
+    );
     click(&mut world, "asks.row.a-keel2");
     assert_eq!(name(&world, "asks.from"), "Keel (between sessions)");
 }
 
 #[test]
 fn snoozed_asks_group_by_agent_while_replied_asks_stay_flat_newest_first() {
+    let until = "2999-01-04T09:00:00Z";
     let api_snoozed = Session {
-        turn_snoozed_until: Some("2999-01-04T09:00:00Z".into()),
+        turn_snoozed_until: Some(until.into()),
         ..api_working()
     };
+    let billing_snoozed = Session {
+        turn_snoozed_until: Some(until.into()),
+        ..session("billing", "working")
+    };
+    let billing_ask = ask("a-bill", "billing", "Invoice retry", 20, vec![prose("B")]);
     let api_snoozed_second = ask("a-api2", "api", "Second snoozed", 15, vec![prose("Two")]);
     let replied = |id: &str, session: &str, subject: &str, answered_mins_ago: i64| Ask {
         reply: Some(AskReply {
@@ -4782,13 +4804,19 @@ fn snoozed_asks_group_by_agent_while_replied_asks_stay_flat_newest_first() {
     let mut world = start(
         vec![
             cache_store(),
+            billing_ask,
             api_snoozed_second,
             release_day(),
             replied("a-rep1", "ops", "Oldest reply", 30),
             replied("a-rep2", "web", "Middle reply", 20),
             replied("a-rep3", "ops", "Newest reply", 10),
         ],
-        vec![api_snoozed, web_waiting(), session("ops", "working")],
+        vec![
+            api_snoozed,
+            billing_snoozed,
+            web_waiting(),
+            session("ops", "working"),
+        ],
     );
     open_sheet(&mut world);
     letter(&mut world, "r");
@@ -4799,6 +4827,7 @@ fn snoozed_asks_group_by_agent_while_replied_asks_stay_flat_newest_first() {
             "a-release",
             "a-cache1",
             "a-api2",
+            "a-bill",
             "a-rep3",
             "a-rep2",
             "a-rep1"
@@ -4806,6 +4835,8 @@ fn snoozed_asks_group_by_agent_while_replied_asks_stay_flat_newest_first() {
     );
     assert_eq!(name(&world, "asks.group.session.api"), "api, 2 asks");
     assert_eq!(name(&world, "asks.group.session.api.count"), "2 asks");
+    assert_eq!(name(&world, "asks.group.session.billing"), "billing");
+    assert!(!has(&world, "asks.group.session.billing.count"));
     assert!(
         !has(&world, "asks.group.session.ops"),
         "replied asks stay flat with no agent group headers"

@@ -225,14 +225,16 @@ pub(crate) fn sheet(state: &State, t: &Tokens, scale: f32) -> El {
         }
         Some(at) => {
             let item = &items[at];
-            let rows = ListRow::two_line_height() * SHOWN_ASKS;
+            let floor = ListRow::two_line_height();
+            let rows = floor * SHOWN_ASKS;
             let list = list(state, &items, &item.ask.id, now_ms, t)
                 .scrolling_up_to(rows, t)
                 .shrink()
-                .min_h(ListRow::two_line_height());
+                .min_h(floor);
             let (blocks, has_commands) = article(state, item, None, t);
             let stacked = rail
                 .top(list)
+                .top_floor(floor)
                 .keeps_room(rows)
                 .article("asks.ask", Line::plain(&item.ask.subject))
                 .push(Block::custom("asks.header.block", header(state, item, t)))
