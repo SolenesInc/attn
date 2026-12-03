@@ -1,0 +1,1 @@
+The withdrawn-steer wire test now waits for the stop's asynchronous give-back (the InboxRingSettled pause point) before it reads the steer's status, which removes a race that failed main's Daemon shard now and then. Test-only; no product change.
