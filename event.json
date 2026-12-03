@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: macOS glyph atlases lost glyphs (attn-term renderers, native-terminal-core)",
+  "at": "2026-12-03T13:00:57.154Z",
+  "url": "https://github.com/victorarias/attn/actions/runs/47018873618",
+  "repairs": "c6bff1335"
+}
