@@ -434,6 +434,7 @@ pub(crate) fn rail(state: &State, t: &Tokens) -> El {
     Rail::column()
         .key("rail")
         .enter_delay(SIDEBAR_EXIT_FADED)
+        .paint_order(super::UNDER_THE_SIDEBAR)
         .role("navigation")
         .label("Rail")
         .h_full()

@@ -34,6 +34,12 @@ use crate::shell::View;
 
 pub(crate) const HARNESS_LOGOS: &str = "sidebar_harness_logos_enabled";
 
+/// The sidebar paints under the tiles, so the tiles taking its room cover it as it leaves.
+const UNDER_THE_TILES: i16 = -1;
+/// The rail paints under the sidebar, so the sidebar that takes its place covers its chips as
+/// they fade.
+const UNDER_THE_SIDEBAR: i16 = -2;
+
 thread_local! {
     static ROWS_BUILT: Cell<usize> = const { Cell::new(0) };
 }
@@ -56,11 +62,25 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Option<El> {
     Some(
         row()
             .key("sidebar.frame")
-            .paint_order(-1)
+            .paint_order(UNDER_THE_TILES)
+            .transition(comes_and_goes())
+            .motion_intent(rune::MotionIntent::OVERSHOOT | rune::MotionIntent::IMPULSE)
             .h_full()
             .child(sidebar)
             .child(width::handle(t))
             .children(width::label_view(state, t)),
+    )
+}
+
+/// How the sidebar comes and goes: it slides in opaque on the spring of the tiles that make room
+/// for it, over the rail it replaces, and fades out in place as it hides.
+fn comes_and_goes() -> rune::Transition {
+    let fades = rune::Transition::opacity();
+    rune::Transition::asymmetric(rune::Transition::move_edge(rune::Edge::Leading), fades).springs(
+        rune::SpringPair {
+            enter: blocks::Shelf::row_spring(),
+            exit: fades.springs.exit,
+        },
     )
 }
 

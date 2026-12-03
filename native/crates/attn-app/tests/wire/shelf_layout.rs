@@ -1486,6 +1486,37 @@ fn the_rail_shows_only_once_the_sidebar_it_replaces_has_faded() {
     );
 }
 
+#[test]
+fn the_sidebar_slides_in_opaque_over_the_rail_it_replaces() {
+    let rec = showing_the_sidebar();
+    let track = |suffix: &str| {
+        rec.tracks
+            .iter()
+            .find(|t| t.path.ends_with(suffix))
+            .unwrap_or_else(|| panic!("{suffix} is drawn"))
+    };
+    let (sidebar, rail) = (track("/sidebar.frame"), track("/rail"));
+    let overlaps = |a: [f32; 4], b: [f32; 4]| a[0] < b[0] + b[2] && b[0] < a[0] + a[2];
+    let through: Vec<_> = rail
+        .frames
+        .iter()
+        .zip(&rail.paint)
+        .filter(|((_, r), _)| r.op > 0.01)
+        .filter_map(|((k, r), r_paint)| {
+            let at = sidebar.frames.iter().position(|(f, _)| f == k)?;
+            let s = sidebar.frames[at].1;
+            let s_rank = sidebar.paint[at].as_ref()?.rank;
+            let r_rank = r_paint.as_ref()?.rank;
+            (overlaps(s.rect, r.rect) && (s.op < 0.99 || s_rank < r_rank))
+                .then_some((*k, s.op, s_rank, r.op, r_rank))
+        })
+        .collect();
+    assert!(
+        through.is_empty(),
+        "frames where the rail shows through the sidebar (frame, sidebar op and rank, rail op and rank): {through:?}"
+    );
+}
+
 /// Whether the sidebar shows beside tile `leaf` on each frame `rec` drew the tile, from the
 /// frame the gesture landed on.
 fn sidebar_beside(rec: &Recording, leaf: &str) -> Vec<bool> {
