@@ -404,9 +404,12 @@ func TestAnAgentsSteerThatTheUsersStopWithdrewWaitsUnreadUntilTheyRunTheChatAgai
 			server.Prompted(session)
 
 			chat := protocol.SessionID(session)
+			settled := w.PauseAt(pausepoint.InboxRingSettled)
 			requireTalked(t, "stop", talkToChat(app, "stop-1", protocol.ChatStopMessage{Cmd: protocol.CmdChatStop, RequestID: "stop-1", SessionID: chat}))
 			server.AwaitInterrupted(session)
 			testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+			settled.Await()
+			settled.Release()
 			if status := peerMessageStatus(t, cli, "lead", sent.MessageID); status.ReadAt != nil || status.DeliveredAs != nil {
 				t.Fatalf("the withdrawn steer reads %+v, want it unread with no turn use", status)
 			}
