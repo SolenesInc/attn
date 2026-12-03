@@ -427,6 +427,9 @@ The wait ends at its deadline, or earlier on any of these:
   review or the merge
 - a message to the seed's id (`attn agent msg <seed-id>`)
 - your answer to an ask about the seed, or the ask's default falling due
+- the withdrawal of one of the agent's asks, when the seed it is about closes
+- your answers to a view the agent opened
+- the supervisor's check on one of the agent's delegates
 - an update from any other pull request watch on the seed (`attn pr watch <url> --seed <id>`)
 - news about the seed itself or one of its direct children, such as a move, its
   unblock, or a note sent with `--ring`
