@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Shelf frame edge paints under entries; native-shelf-layout and native-shelf-peek fail on Linux",
+  "at": "2026-12-03T10:05:24.282Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/46850853349",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "74d3a195eca49f0a0f77b8199bbc1864f6ab63dd"
+}
