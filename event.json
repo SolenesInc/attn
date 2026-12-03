@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: TestAWaitGetsAtMostThreeNoticesAndKeepingOnAfterTheLastOpensTheTurn: wait notice lost a fast answer",
+  "at": "2026-12-03T21:01:42.962Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/47190957251",
+  "repairs": "41010903d7ce67726a2416e84a97fc29f40567f7"
+}
