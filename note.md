@@ -1,0 +1,1 @@
+An agent waiting on its seed now wakes when one of its asks is withdrawn, when the user sends the answers to a view it opened, or when the supervisor checks on one of its delegates. These notices used to go to the agent's session and were lost once it closed to wait; they now go to the seed it tends.
