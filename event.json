@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: Shelf frame edge paints under entries; native-shelf-layout and native-shelf-peek fail on Linux",
+  "at": "2026-12-03T10:05:28.317Z",
+  "fixesBug": "211919ebce2debee2eaeb4bd726ffe03550cf6d8"
+}
