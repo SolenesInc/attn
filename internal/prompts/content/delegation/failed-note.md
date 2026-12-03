@@ -1,0 +1,1 @@
+attn could not start the delegated agent for this seed, so nothing here was worked on: {{failure}} (request {{request_id}}). Any worktree or branch the launch created stays in place. Fix what the failure names, then delegate the seed again with `{{redelegate}}` and a new request id.

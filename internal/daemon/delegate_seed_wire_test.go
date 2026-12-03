@@ -177,7 +177,7 @@ func TestADelegationOpeningNamesTheSeedsChecksOrSaysItHasNone(t *testing.T) {
 
 func TestASeedBeingDelegatedRefusesOtherClaimsWhileItsDelegateBoots(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
-	app, cli := w.App(), w.Client()
+	cli := w.Client()
 	cwd := registerDelegationCaller(t, w, cli, "caller")
 	registerSessions(t, w, cli, "contender")
 	seed := plantDelegationSeed(t, cli, "caller", "Reserved work")
@@ -188,12 +188,11 @@ func TestASeedBeingDelegatedRefusesOtherClaimsWhileItsDelegateBoots(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	testworld.AwaitSession(app, string(accepted.SessionID), func(protocol.Session) bool { return true })
+	boot.Await()
 
 	if _, err := cli.SeedTransition("contender", seed, "tend", "", false, client.SeedTransitionOptions{}); err == nil || !strings.Contains(err.Error(), string("being tended by "+accepted.SessionID)) {
 		t.Errorf("claiming the seed while its delegate boots = %v, want it refused naming the delegate", err)
 	}
-	boot.Await()
 	boot.Release()
 	if result, err := cli.Delegate(request); err != nil || result.SessionID != accepted.SessionID {
 		t.Fatalf("the delegation = %+v, %v; want it to finish as %s", result, err, accepted.SessionID)

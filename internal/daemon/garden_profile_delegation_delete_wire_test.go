@@ -50,8 +50,8 @@ func TestProfileDeletionAccountsForDelegationsStillPreparingTheirCheckout(t *tes
 				}
 			}()
 			listed, err := scoped.SeedList(protocol.SessionID(source), false, 0)
-			if err != nil || len(listed.Seeds) != 0 {
-				t.Fatalf("checkout preparation must precede seed creation: %+v %v", listed, err)
+			if err != nil || len(listed.Seeds) != 1 || listed.Seeds[0].Claimed {
+				t.Fatalf("while its checkout is prepared the delegation's seed must be planted and unclaimed: %+v %v", listed, err)
 			}
 			pending, err := scoped.DelegationStatus(accepted.OperationID)
 			if err != nil || pending.State != protocol.DelegationOperationStatePreparing {

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
@@ -172,6 +173,123 @@ func TestAfterACrashADelegationNeverAdoptsAWorktreeItCannotProveItCreated(t *tes
 			}
 			if sessions := s.App().Initial.Sessions; len(sessions) != 0 {
 				t.Errorf("after the refused delegation %d sessions run, want none", len(sessions))
+			}
+		})
+	}
+}
+
+func TestADelegationCrashedAroundItsTendFinishesWithOnePlantAndOneTend(t *testing.T) {
+	t.Parallel()
+	for _, row := range []struct {
+		name, crashAt, fails string
+	}{
+		{name: "after the plant", crashAt: "delegation-seed-planted"},
+		{name: "after the tend", crashAt: "delegation-seed-tended"},
+		{name: "after the plant, then its folder is gone", crashAt: "delegation-seed-planted", fails: "folder"},
+		{name: "after the tend, then its agent exits", crashAt: "delegation-seed-tended", fails: "exit"},
+		{name: "after the tend, then its agent cannot start", crashAt: "delegation-seed-tended", fails: "start"},
+		{name: "during a launch step before the tend", crashAt: "launch-step-running-crash"},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+			s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex, fakeagent.Plug))
+			cwd := s.Path("api")
+			if err := os.MkdirAll(cwd, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			s.SetCodexFolderTrust(cwd, "trusted")
+			agent := fakeagent.Codex
+			if row.fails == "start" {
+				agent = fakeagent.Plug
+				s.Start()
+				awaitAgentAvailable(s.App(), fakeagent.Plug)
+				s.Stop()
+			}
+			const title = "Crash around the tend"
+			request := protocol.DelegateMessage{
+				Cmd: protocol.CmdDelegate, RequestID: "crash", Cwd: cwd, Agent: protocol.Ptr(string(agent)), Label: protocol.Ptr(title),
+				Authorization: protocol.Ptr("Land it once its checks pass."),
+				Assignment:    protocol.DelegateAssignment{Kind: protocol.DelegateAssignmentKindNew, Brief: protocol.Ptr("Say hello")},
+			}
+			s.StartCrashingAt(row.crashAt)
+			accepted, err := s.Client().StartDelegation(request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			s.AwaitCrash()
+
+			failure, sessions := "", 1
+			switch row.fails {
+			case "exit":
+				failure = "the provider is unreachable"
+				s.ExitAtNextBoot(1, "Error: "+failure)
+			case "start":
+				failure, sessions = "the provider is unreachable", 0
+				defer s.RefusePlugLaunches("plug could not start: " + failure)()
+			case "folder":
+				failure, sessions = cwd, 0
+				if err := os.RemoveAll(cwd); err != nil {
+					t.Fatal(err)
+				}
+			}
+			s.Start()
+			result, err := s.Client().Delegate(request)
+			if failure != "" {
+				if err == nil || !strings.Contains(err.Error(), failure) {
+					t.Fatalf("after the restart the delegation = %+v, %v; want it failed naming %q", result, err, failure)
+				}
+			} else if err != nil {
+				t.Fatalf("after the restart the delegation = %+v, %v; want it finished", result, err)
+			}
+
+			seeds, err := s.Client().SeedList("", false, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var planted []string
+			for _, seed := range seeds.Seeds {
+				if seed.Title == title {
+					planted = append(planted, seed.ID)
+				}
+			}
+			if len(planted) != 1 {
+				t.Fatalf("after the restart the garden holds %d seeds titled %q, want one", len(planted), title)
+			}
+			shown, err := s.Client().SeedShow("", planted[0])
+			if err != nil {
+				t.Fatal(err)
+			}
+			moves, err := s.Client().SeedNotes("", planted[0], client.SeedNotesQuery{Limit: 50, Kind: "move"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			tends, failures := 0, 0
+			for _, note := range moves.Notes {
+				tends += strings.Count(note.Body, "delegated to ")
+			}
+			for _, note := range shown.Notes {
+				if failure != "" && note.Kind == "note" && strings.Contains(note.Body, failure) {
+					failures++
+				}
+			}
+			wantTender, wantTends, wantFailures := accepted.SessionID, 1, 0
+			switch row.fails {
+			case "folder":
+				wantTender, wantTends = "", 0
+			case "start":
+				wantTender = ""
+			}
+			if failure != "" {
+				wantFailures = 1
+			}
+			if tender := stackTenderSession(shown.Seed); tends != wantTends || tender != wantTender {
+				t.Errorf("after the restart the seed was tended %d times and is held by %q, want %d tends, by %q", tends, tender, wantTends, wantTender)
+			}
+			if failures != wantFailures {
+				t.Errorf("after the restart the seed carries %d notes naming the failure, want %d: %+v", failures, wantFailures, shown.Notes)
+			}
+			if got := s.App().Initial.Sessions; len(got) != sessions || (sessions == 1 && got[0].ID != accepted.SessionID) {
+				t.Errorf("after the restart the sessions are %+v, want %d: the delegate %s", got, sessions, accepted.SessionID)
 			}
 		})
 	}

@@ -149,7 +149,7 @@ func (d *Daemon) bindSeedHandoverProtected(
 		return nil, err
 	}
 
-	dispatches, err := d.handoverDispatchCommits(msg, operationID, sessionID, directory, agent, observed, fromChief, seed)
+	dispatches, err := d.handoverDispatchCommits(msg, operationID, sessionID, directory, agent, observed, fromChief, seed, garden.PriorClaimOf(seed))
 	if err != nil {
 		return nil, err
 	}
@@ -196,7 +196,7 @@ type handoverDispatchCommits struct {
 
 func (d *Daemon) handoverDispatchCommits(
 	msg *resolvedDelegationLaunch, operationID string, sessionID protocol.SessionID, directory string, agent string, observed garden.Execution, fromChief bool,
-	seed garden.Seed,
+	seed garden.Seed, prior *garden.PriorClaim,
 ) (handoverDispatchCommits, error) {
 	var out handoverDispatchCommits
 	dispatchSchema, err := d.dispatchesCollection()
@@ -221,6 +221,7 @@ func (d *Daemon) handoverDispatchCommits(
 	newDispatch.Dispatcher = d.delegationDispatcher(protocol.Deref(msg.SourceSessionID), msg.By)
 	newDispatch.FromChief = fromChief
 	newDispatch.OperationID = operationID
+	newDispatch.PriorClaim = prior
 	if newDispatch.Cwd == "" {
 		newDispatch.Cwd = directory
 	}

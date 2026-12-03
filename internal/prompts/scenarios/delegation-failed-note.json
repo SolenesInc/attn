@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "id": "delegation-failed-note",
+  "description": "A delegation whose delegate could not be placed beside its dispatcher, noted on the delegated seed.",
+  "recipient": "delegation",
+  "event": "failed-note",
+  "values": {
+    "request_id": "4f0c2a9e-1b7d-4c55-9e1f-7f3a0d2b6c11",
+    "failure": "spawn delegated session: anchor leaf p-3 does not belong to desktop d-1",
+    "redelegate": "attn delegate --seed s-7k3f9m"
+  }
+}

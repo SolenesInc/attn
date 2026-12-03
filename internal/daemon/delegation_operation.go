@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/victorarias/attn/internal/crashpoint"
 	"github.com/victorarias/attn/internal/delegationprefs"
 	"github.com/victorarias/attn/internal/garden"
 	"github.com/victorarias/attn/internal/inbox"
@@ -342,6 +343,15 @@ func (d *Daemon) runDelegationOperationProtected(protection foregroundCleanupPro
 		d.finishDelegationFailure(id, fmt.Errorf("record resolved delegation: %w", err))
 		return
 	}
+	if err := d.plantDelegatedBriefProtected(protection, runtime); err != nil {
+		d.finishDelegationFailure(id, fmt.Errorf("plant the delegation's seed: %w", err))
+		return
+	}
+	crashpoint.At(crashAfterDelegatedSeedPlanted)
+	if err := d.watchDelegatedSeed(runtime); err != nil {
+		d.finishDelegationFailure(id, fmt.Errorf("watch the delegation's seed: %w", err))
+		return
+	}
 	result, launchErr := d.delegateOperationProtected(protection, runtime, id, record.Operation.SessionID, protocol.Deref(record.Operation.WorktreePath), record.WorktreeOwned, record.WorktreeToken, record.ChiefSessionID, resolved)
 	if errors.Is(launchErr, errDelegationInterrupted) {
 		return
@@ -360,21 +370,39 @@ func (d *Daemon) finishDelegationFailure(id string, err error) {
 		d.logf("delegate operation %s stays pending across daemon stop: %v", id, err)
 		return
 	}
-	d.noticeDelegationFailure(id, err)
+	d.reportDelegationFailure(id, err)
 	d.persistDelegationTerminal(id, protocol.DelegationOperationStateFailed,
 		"delegation failed", "", "", nil, err)
 }
 
-func (d *Daemon) noticeDelegationFailure(id string, failure error) {
+func (d *Daemon) reportDelegationFailure(id string, failure error) {
 	record, err := d.store.GetDelegationOperation(id)
 	if err != nil {
-		d.logf("delegate operation %s failed; its source session gets no notice: %v", id, err)
+		d.logf("delegate operation %s failed; nobody is told: %v", id, err)
 		return
 	}
 	var request protocol.DelegateMessage
 	if err := json.Unmarshal([]byte(record.RequestJSON), &request); err != nil {
-		d.logf("delegate operation %s failed; its source session gets no notice: %v", id, err)
+		d.logf("delegate operation %s failed; nobody is told: %v", id, err)
 		return
+	}
+	if err := d.restoreClaimOfDroppedDelegate(record.Operation.SessionID); err != nil {
+		d.logf("delegate operation %s failed; %v", id, err)
+	}
+	if seedID := strings.TrimSpace(protocol.Deref(record.Operation.SeedID)); seedID != "" {
+		if errors.As(failure, new(delegateExitedError)) {
+			return
+		}
+		redelegate := "attn delegate --seed " + seedID
+		if request.Assignment.Handover != nil {
+			redelegate += " --handover"
+		}
+		text := prompts.RenderText("delegation", "failed-note", prompts.Values{"request_id": record.Operation.RequestID, "failure": failure.Error(), "redelegate": redelegate})
+		_, err := d.appendSeedNote(seedID, text, who.Attn(), garden.NoteKindNote, nil, true, "")
+		if err == nil {
+			return
+		}
+		d.logf("delegate operation %s failed; noting it on %s: %v", id, seedID, err)
 	}
 	source := protocol.TrimID(protocol.Deref(request.SourceSessionID))
 	if source == "" {

@@ -38,6 +38,7 @@ type internalSpawnPolicy struct {
 	onlyIfHidden           bool
 	resumesLaunch          bool
 	launchCtx              context.Context
+	beforeTerminal         func() error
 	// The client that asked; it gets the placement as its own answer before any broadcast of it.
 	requester *wsClient
 }
@@ -489,7 +490,14 @@ func (d *Daemon) executeSpawn(ctx context.Context, req *spawnRequest, plan *spaw
 	if req.chat {
 		start = d.startSessionChat
 	}
-	if err := start(ctx, session, terminal, plan.spawnOpts, plan.agent); err != nil {
+	var err error
+	if before := req.policy.beforeTerminal; before != nil {
+		err = before()
+	}
+	if err == nil {
+		err = start(ctx, session, terminal, plan.spawnOpts, plan.agent)
+	}
+	if err != nil {
 		plan.rollback(d, msg.ID)
 		if req.discardsSessionOnFailure() {
 			d.discardSpawnSession(msg.ID)

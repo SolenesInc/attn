@@ -4630,7 +4630,7 @@
         {
           "id": "failed",
           "delivery": "inbox_content",
-          "description": "A delegation the session started failed after attn accepted it; a notice to that session.",
+          "description": "A delegation the session started failed after attn accepted it and before it had a seed; a notice to that session.",
           "body": {
             "kind": "text",
             "id": "delegation.failed",
@@ -4655,6 +4655,51 @@
                     "name": "failure",
                     "kind": "text",
                     "description": "Why the delegation failed, as the operation records it."
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "failed-note",
+          "delivery": "seed_note",
+          "description": "A delegation failed after attn accepted it; a ringing note on its seed, which reaches the dispatcher through the seed's watch and its plot.",
+          "body": {
+            "kind": "text",
+            "id": "delegation.failed-note",
+            "source": "content/delegation/failed-note.md",
+            "bindings": [
+              {
+                "name": "request_id",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "request_id",
+                    "kind": "text",
+                    "description": "The failed delegation's request id."
+                  }
+                }
+              },
+              {
+                "name": "failure",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "failure",
+                    "kind": "text",
+                    "description": "Why the delegation failed, as the operation records it."
+                  }
+                }
+              },
+              {
+                "name": "redelegate",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "redelegate",
+                    "kind": "text",
+                    "description": "The command that delegates the seed again, such as `attn delegate --seed s-7k3f9m --handover`."
                   }
                 }
               }
@@ -10604,5 +10649,5 @@
       ]
     }
   ],
-  "definitions_hash": "05e0732be91cb937bf71e9b2542feda2ee191481a0ef94c1cd045728cd62f7a3"
+  "definitions_hash": "7efc48decd65da8b36118f337e7654001fe240607b48ca2977d3f9ece2c4ef43"
 }

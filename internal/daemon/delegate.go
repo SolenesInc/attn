@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/crashpoint"
 	"github.com/victorarias/attn/internal/delegationprefs"
+	"github.com/victorarias/attn/internal/garden"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/harness/builtin"
 	"github.com/victorarias/attn/internal/layouttree"
@@ -227,8 +228,8 @@ func (d *Daemon) createDelegationWorktree(protection foregroundCleanupProtection
 	return result.Path, true, nil
 }
 
-func (d *Daemon) spawnDelegatedRuntimeProtected(protection foregroundCleanupProtection, msg *resolvedDelegationLaunch, sessionID protocol.SessionID, profileID string, placement *launchPlacement, directory, name, agent, model, effort, seedID, seedTitle string, guidance string) (placementOutcome, error) {
-	initialPrompt, err := d.delegatedSeedPrompt(profileID, seedID, seedTitle, guidance, d.carriesAgentTools(agent))
+func (d *Daemon) spawnDelegatedRuntimeProtected(protection foregroundCleanupProtection, msg *resolvedDelegationLaunch, sessionID protocol.SessionID, profileID string, placement *launchPlacement, directory, name, agent, model, effort, seedID, seedTitle string, guidance string, tend func() error) (placementOutcome, error) {
+	initialPrompt, err := d.delegatedSeedPrompt(profileID, seedID, seedTitle, guidance, d.carriesAgentTools(agent), msg)
 	if err != nil {
 		return placementOutcome{}, err
 	}
@@ -260,7 +261,7 @@ func (d *Daemon) spawnDelegatedRuntimeProtected(protection foregroundCleanupProt
 	if placement != nil {
 		spawnMsg.Placement = &protocol.SessionPlacement{DesktopID: protocol.Ptr(placement.desktopID), AnchorPaneID: protocol.Ptr(placement.anchorPaneID)}
 	}
-	placed, rejection := d.runSpawnPipelineProtected(protection, spawnMsg, internalSpawnPolicy{installWorkflowSkill: msg.InstallWorkflowSkill, requireWorkflowSkill: msg.RequireWorkflowSkill, recordsRepositoryTrust: true})
+	placed, rejection := d.runSpawnPipelineProtected(protection, spawnMsg, internalSpawnPolicy{installWorkflowSkill: msg.InstallWorkflowSkill, requireWorkflowSkill: msg.RequireWorkflowSkill, recordsRepositoryTrust: true, beforeTerminal: tend})
 	placed.launch.finish()
 	return placed, rejection.reason()
 }
@@ -369,43 +370,43 @@ func (d *Daemon) delegateOperationProtected(protection foregroundCleanupProtecti
 		seedID := strings.TrimSpace(protocol.Deref(msg.Plot))
 		if msg.Handover != nil {
 			seedID = strings.TrimSpace(msg.Handover.SeedID)
-			if handover != nil && !handover.alreadyBound {
-				inspection, inspectErr := d.delegationCheckout(protocol.Deref(msg.Host), existing.Directory, nil)
-				if inspectErr != nil {
-					return nil, inspectErr
-				}
-				observed := d.delegationExecution(sessionID, protocol.Deref(msg.Host), agent, inspection)
-				if _, err := d.bindSeedHandoverProtected(protection, msg, operationID, sessionID, existing.Directory, agent, observed, delegatedByChief); err != nil {
-					return nil, fmt.Errorf("bind seed handover: %w", err)
-				}
-			}
 		} else if bound, ok := d.gardenDispatchCrown(sessionID); ok {
 			seedID = bound
-		} else {
-			inspection, inspectErr := d.delegationCheckout(protocol.Deref(msg.Host), existing.Directory, nil)
-			if inspectErr != nil {
-				return nil, inspectErr
+		}
+		tend := func() error {
+			inspection, err := d.delegationCheckout(protocol.Deref(msg.Host), existing.Directory, nil)
+			if err != nil {
+				return err
 			}
 			observed := d.delegationExecution(sessionID, protocol.Deref(msg.Host), agent, inspection)
-			seedID, err = d.bindDelegationAssignmentProtected(protection, operationID, sessionID, sourceSessionID, msg.By, msg.ParentSeedID, brief, cmp.Or(msg.SeedTitle, existing.Label), seedID, observed, delegatedByChief, msg.Assignment.Kind == protocol.DelegateAssignmentKindNew, existing.ProfileID)
-			if err != nil {
-				return nil, err
-			}
-		}
-		if err := d.saveDelegationAuthorization(msg, seedID); err != nil {
-			return nil, err
+			return d.tendDelegation(protection, msg, handover, operationID, sessionID, sourceSessionID, seedID, existing.Directory, agent, observed, delegatedByChief, existing.ProfileID)
 		}
 		pausepoint.At(pausepoint.DelegationLaunchRecovering)
 		runtimeSurvives := d.sessionHasLiveWorker(sessionID)
-		if recovered := d.takeRecoveredLaunch(sessionID); recovered != nil && (runtimeSurvives || recovered.settled()) {
+		recovered := d.takeRecoveredLaunch(sessionID)
+		switch {
+		case recovered != nil && (runtimeSurvives || recovered.settled()):
 			watch = recovered
-		} else if !runtimeSurvives {
+			if err := tend(); err != nil {
+				return nil, err
+			}
+		case runtimeSurvives:
+			if err := tend(); err != nil {
+				return nil, err
+			}
+		default:
 			if operationID != "" {
 				_ = d.store.UpdateDelegationOperation(operationID, protocol.DelegationOperationStatePreparing,
 					"recovering delegated runtime", existing.ProfileID, "", existing.Directory, nil, nil, time.Now())
 			}
 			watch = d.watchLaunch(sessionID)
-			if _, err := d.spawnDelegatedRuntimeProtected(protection, msg, sessionID, existing.ProfileID, nil, existing.Directory, existing.Label, agent, model, effort, seedID, cmp.Or(msg.SeedTitle, existing.Label), guidance); err != nil {
+			var err error
+			if d.hasLaunch(sessionID) {
+				err = d.resumeDelegatedLaunchProtected(protection, sessionID, tend)
+			} else {
+				_, err = d.spawnDelegatedRuntimeProtected(protection, msg, sessionID, existing.ProfileID, nil, existing.Directory, existing.Label, agent, model, effort, seedID, cmp.Or(msg.SeedTitle, existing.Label), guidance, tend)
+			}
+			if err != nil {
 				d.forgetLaunchWatch(sessionID, watch)
 				return nil, fmt.Errorf("recover delegated session runtime: %w", err)
 			}
@@ -497,22 +498,10 @@ func (d *Daemon) delegateOperationProtected(protection foregroundCleanupProtecti
 	seedID := strings.TrimSpace(protocol.Deref(msg.Plot))
 	if handover != nil {
 		seedID = strings.TrimSpace(msg.Handover.SeedID)
-		if !handover.alreadyBound {
-			observed := d.delegationExecution(sessionID, protocol.Deref(msg.Host), agent, inspection)
-			if _, err := d.bindSeedHandoverProtected(protection, msg, operationID, sessionID, directory, agent, observed, delegatedByChief); err != nil {
-				return nil, fmt.Errorf("bind seed handover: %w", err)
-			}
-		}
-	} else {
-		observed := d.delegationExecution(sessionID, protocol.Deref(msg.Host), agent, inspection)
-		seedID, err = d.bindDelegationAssignmentProtected(protection, operationID, sessionID, sourceSessionID, msg.By, msg.ParentSeedID, brief, seedTitle, seedID, observed, delegatedByChief, msg.Assignment.Kind == protocol.DelegateAssignmentKindNew, profile.ID)
-		if err != nil {
-			return nil, err
-		}
 	}
-
-	if err := d.saveDelegationAuthorization(msg, seedID); err != nil {
-		return nil, err
+	observed := d.delegationExecution(sessionID, protocol.Deref(msg.Host), agent, inspection)
+	tend := func() error {
+		return d.tendDelegation(protection, msg, handover, operationID, sessionID, sourceSessionID, seedID, directory, agent, observed, delegatedByChief, profile.ID)
 	}
 	if operationID != "" {
 		if err := d.store.UpdateDelegationOperation(operationID, protocol.DelegationOperationStatePreparing,
@@ -523,7 +512,7 @@ func (d *Daemon) delegateOperationProtected(protection foregroundCleanupProtecti
 
 	watch := d.watchLaunch(sessionID)
 	pausepoint.At(pausepoint.DelegationSpawning)
-	spawned, err := d.spawnDelegatedRuntimeProtected(protection, msg, sessionID, profile.ID, placement, directory, name, agent, model, effort, seedID, seedTitle, guidance)
+	spawned, err := d.spawnDelegatedRuntimeProtected(protection, msg, sessionID, profile.ID, placement, directory, name, agent, model, effort, seedID, seedTitle, guidance, tend)
 	if err != nil {
 		d.forgetLaunchWatch(sessionID, watch)
 		return nil, fmt.Errorf("spawn delegated session: %w", err)
@@ -570,6 +559,37 @@ func (d *Daemon) delegateOperationProtected(protection foregroundCleanupProtecti
 		return nil, err
 	}
 	return result, nil
+}
+
+func (d *Daemon) tendDelegation(protection foregroundCleanupProtection, msg *resolvedDelegationLaunch, handover *seedHandoverPlan, operationID string, sessionID, sourceSessionID protocol.SessionID, seedID, directory, agent string, observed garden.Execution, fromChief bool, profileID string) error {
+	if handover == nil {
+		if _, err := d.tendDelegatedSeedProtected(protection, operationID, sessionID, sourceSessionID, msg.By, seedID, observed, fromChief, profileID); err != nil {
+			return err
+		}
+	} else if !handover.alreadyBound {
+		if _, err := d.bindSeedHandoverProtected(protection, msg, operationID, sessionID, directory, agent, observed, fromChief); err != nil {
+			return fmt.Errorf("bind seed handover: %w", err)
+		}
+	}
+	crashpoint.At(crashAfterDelegatedSeedTended)
+	return d.saveDelegationAuthorization(msg, seedID)
+}
+
+func (d *Daemon) resumeDelegatedLaunchProtected(protection foregroundCleanupProtection, sessionID protocol.SessionID, tend func() error) error {
+	_, request, err := d.storedLaunchRequest(sessionID)
+	if err != nil {
+		return err
+	}
+	ctx, end, ok := d.launchRuns.tryBegin(d.life.Context(), sessionID)
+	if !ok {
+		return fmt.Errorf("the launch of session %s is already running", sessionID)
+	}
+	defer end()
+	msg, policy := request.resumed()
+	policy.launchCtx, policy.beforeTerminal = ctx, tend
+	placed, rejection := d.runSpawnPipelineProtected(protection, msg, policy)
+	placed.launch.finish()
+	return rejection.reason()
 }
 
 func (d *Daemon) delegationDestination(source *protocol.Session, desktopRef string, requestedProfile ...string) (profiles.Profile, *launchPlacement, error) {
@@ -649,7 +669,7 @@ func (d *Daemon) completedDelegationResult(session *protocol.Session, worktreeCr
 	return result
 }
 
-func (d *Daemon) delegatedSeedPrompt(profileID, seedID, seedTitle, guidance string, tools bool) (string, error) {
+func (d *Daemon) delegatedSeedPrompt(profileID, seedID, seedTitle, guidance string, tools bool, msg *resolvedDelegationLaunch) (string, error) {
 	checkIDs, err := d.seedCheckIDs(profileID, seedID)
 	if err != nil {
 		return "", err
@@ -665,11 +685,15 @@ func (d *Daemon) delegatedSeedPrompt(profileID, seedID, seedTitle, guidance stri
 	if err != nil {
 		return "", err
 	}
-	if seed.Authorization.Words() == "" {
+	granted := seed.Authorization
+	if words := strings.TrimSpace(msg.Authorization); words != "" && granted.Words() != words {
+		granted = &garden.Authorization{Text: words, SetBy: msg.By}
+	}
+	if granted.Words() == "" {
 		return opening, nil
 	}
 	line := prompts.RenderText("delegation", "authorization", prompts.Values{
-		"authorization": seed.Authorization.Text, "set_by": d.authorizationSetterName(*seed.Authorization),
+		"authorization": granted.Text, "set_by": d.authorizationSetterName(*granted),
 	})
 	return opening + "\n\n" + line, nil
 }

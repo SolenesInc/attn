@@ -166,7 +166,7 @@ After a home restart, an accepted operation waits for its outpost to reconnect.
 The operation's status names that host. Removing the outpost fails the waiting
 operation.
 
-Launch failures leave transferred ownership and created worktrees and branches in place. Read the error's resource paths and the current state, then reuse or remove the checkout explicitly. Attn does not restore the old owner or clean up the worktree automatically. Do not take an unknown outcome as evidence that nothing started.
+A launch that fails before its agent starts leaves the seed as it was: a new brief's seed stays planted and untended, under your stake when you tend one, and a handover's previous tender still holds its seed. Attn rings a note on the seed that names the failure and the command to delegate it again, so the failure reaches you through your watch, and wakes you if you wait on the seed's plot. Created worktrees and branches stay in place. Read the failure's resource paths and the current state, then reuse or remove the checkout explicitly. Do not take an unknown outcome as evidence that nothing started.
 
 When the delegate's work is complete, you can harvest the delegate's seed
 without `--force`, even while the delegate's session is live.

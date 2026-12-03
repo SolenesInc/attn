@@ -474,9 +474,21 @@ func (d *Daemon) hasLaunch(id protocol.SessionID) bool {
 }
 
 // resumeLaunches runs again every launch the previous daemon left unfinished, from its first
-// step not done. A failed launch waits for retry_launch or a close instead.
+// step not done. A failed launch waits for retry_launch or a close instead, and a pending
+// delegation's launch is resumed by its operation, which tends the seed first.
 func (d *Daemon) resumeLaunches() {
+	delegated := map[protocol.SessionID]bool{}
+	if pending, err := d.store.PendingDelegationOperations(); err == nil {
+		for _, record := range pending {
+			delegated[record.Operation.SessionID] = true
+		}
+	} else {
+		d.logf("resume launches: list pending delegations: %v", err)
+	}
 	for _, id := range d.store.UnfinishedLaunches() {
+		if delegated[id] {
+			continue
+		}
 		stored, request, err := d.storedLaunchRequest(id)
 		if err != nil {
 			d.logf("resume launch: %v", err)

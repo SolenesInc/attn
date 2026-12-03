@@ -153,6 +153,23 @@ type Execution struct {
 	SupersededBy     protocol.SessionID `json:"superseded_by,omitempty"`
 	OperationID      string             `json:"operation_id,omitempty"`
 	FromChief        bool               `json:"from_chief,omitempty"`
+	PriorClaim       *PriorClaim        `json:"prior_claim,omitempty"`
+}
+
+type PriorClaim struct {
+	Tender          who.Party          `json:"tender,omitzero"`
+	Status          string             `json:"status"`
+	LastExecutionID protocol.SessionID `json:"last_execution_id,omitempty"`
+	StateChangedAt  string             `json:"state_changed_at,omitempty"`
+}
+
+func PriorClaimOf(seed Seed) *PriorClaim {
+	return &PriorClaim{Tender: seed.Tender, Status: seed.Status, LastExecutionID: seed.LastExecutionID, StateChangedAt: seed.StateChangedAt}
+}
+
+func (p PriorClaim) Restore(seed Seed) Seed {
+	seed.Tender, seed.Status, seed.LastExecutionID, seed.StateChangedAt = p.Tender, p.Status, p.LastExecutionID, p.StateChangedAt
+	return seed
 }
 
 func DispatchesSchema() docstore.CollectionSchema {

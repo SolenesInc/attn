@@ -228,7 +228,7 @@ func seedHandoverHeldBy(t *testing.T, cli *client.Client, seedID, sessionID stri
 	}
 }
 
-func TestAHandoverWhoseSuccessorCannotStartKeepsTheSeedWithItsSuccessor(t *testing.T) {
+func TestAHandoverWhoseSuccessorCannotStartLeavesTheSeedWithItsPredecessor(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex, fakeagent.Plug)
 	app, cli := w.App(), w.Client()
 	awaitHarnessOffered(app, "plug")
@@ -245,7 +245,8 @@ func TestAHandoverWhoseSuccessorCannotStartKeepsTheSeedWithItsSuccessor(t *testi
 	if result, err := cli.Delegate(request); err == nil || !strings.Contains(err.Error(), "provider is unreachable") {
 		t.Fatalf("handing over to a plug that cannot start = %+v, %v; want the launch failure", result, err)
 	}
-	seedHandoverHeldBy(t, cli, predecessor.SeedID, string(accepted.SessionID), 1)
+	seedHandoverHeldBy(t, cli, predecessor.SeedID, string(predecessor.SessionID), 1)
+	assertOneFailureNote(t, lifeShow(t, cli, predecessor.SeedID), predecessor.SeedID, "provider is unreachable", "attn delegate --seed "+predecessor.SeedID+" --handover")
 	for _, session := range w.App().Initial.Sessions {
 		if session.ID == accepted.SessionID {
 			t.Errorf("the successor that could not start is still listed: %+v", session)

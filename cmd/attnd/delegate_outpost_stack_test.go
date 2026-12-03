@@ -187,16 +187,20 @@ func TestADelegationWritesItsOutpostFailureNoteOnceAcrossReconnectAndRestarts(t 
 		if err != nil {
 			t.Fatal(err)
 		}
-		failures := 0
+		failures, notes := 0, 0
 		for _, note := range shown.Notes {
+			if note.Kind == "move" {
+				continue
+			}
+			notes++
 			if strings.Contains(note.Body, "before starting its first turn") {
 				failures++
 			}
 		}
-		if failures != 1 || shown.NotesTotal != 1 {
-			t.Fatalf("%s: failure notes=%d total=%d; want one", step, failures, shown.NotesTotal)
+		if failures != 1 || notes != 1 {
+			t.Fatalf("%s: failure notes=%d of %d notes; want one: %+v", step, failures, notes, shown.Notes)
 		}
-		t.Logf("%s: pre-first-turn failure notes=%d total=%d", step, failures, shown.NotesTotal)
+		t.Logf("%s: pre-first-turn failure notes=%d of %d notes", step, failures, notes)
 	}
 	checkNote("after failure")
 	mark := pair.App.EventCount()

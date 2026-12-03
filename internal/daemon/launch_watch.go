@@ -142,8 +142,12 @@ func launchExitError(agent string, sessionID protocol.SessionID, exit *store.Ses
 			b.WriteString("  " + line + "\n")
 		}
 	}
-	return fmt.Errorf("%s", strings.TrimRight(b.String(), "\n"))
+	return delegateExitedError{strings.TrimRight(b.String(), "\n")}
 }
+
+type delegateExitedError struct{ message string }
+
+func (e delegateExitedError) Error() string { return e.message }
 
 func describeExit(exit *store.SessionExitScreen) string {
 	if exit.ExitSignal != "" {

@@ -6,6 +6,8 @@ const (
 	crashAfterMergePersisted        = "pull-request-merge-persisted"
 	crashAfterWorktreeJournaled     = "delegation-worktree-journaled"
 	crashAfterWorktreeOwned         = "delegation-worktree-owned"
+	crashAfterDelegatedSeedPlanted  = "delegation-seed-planted"
+	crashAfterDelegatedSeedTended   = "delegation-seed-tended"
 	crashAfterGardenAdvice          = "garden-advice-received"
 	crashBeforeLinkRecorded         = "pull-request-link-saved-before-record"
 	crashBeforeTeardownKill         = "session-teardown-before-kill"
