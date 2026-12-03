@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "TestAWaitGetsAtMostThreeNoticesAndKeepingOnAfterTheLastOpensTheTurn: wait notice lost a fast answer",
+  "at": "2026-12-03T21:01:47.326Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/47190957251",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "41010903d7ce67726a2416e84a97fc29f40567f7"
+}
