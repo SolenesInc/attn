@@ -1,0 +1,1 @@
+A delegation that fails to launch no longer leaves its seed held by a session that never existed: the seed is tended only as the agent's process starts, a failed start puts the previous claim back, and attn rings a note on the seed naming the failure and the command to delegate it again, which wakes a dispatcher waiting on the plot.
