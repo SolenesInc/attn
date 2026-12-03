@@ -1414,6 +1414,9 @@ func (s *Store) PlaceLaunchedSession(request SessionPlacementRequest) (profiles.
 			request.AnchorPaneID, request.Focus = "", false
 			current, err = loadLaunchDesktop(tx, profile, "")
 		}
+		if err == nil && request.AnchorPaneID != "" && !layouttree.HasLeaf(current.Tree, request.AnchorPaneID) {
+			request.AnchorPaneID, request.Focus = "", false
+		}
 		if request.DesktopID != "" && profiles.IsNotFound(err) {
 			request.AnchorPaneID, request.Focus = "", false
 			current, _, err = loadOrCreateNumberedDesktop(tx, now, profile.ID, request.DesktopID)

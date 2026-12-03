@@ -138,17 +138,11 @@ func (d *Daemon) checkLaunchPlacement(profile profiles.Profile, placement *launc
 	if placement == nil || placement.kind != "" || placement.reopen {
 		return nil
 	}
-	desktop, err := d.store.LaunchDesktop(profile.ID, placement.desktopID)
+	_, err := d.store.LaunchDesktop(profile.ID, placement.desktopID)
 	if placement.desktopID != "" && profiles.IsNotFound(err) {
 		return nil
 	}
-	if err != nil {
-		return err
-	}
-	if placement.anchorPaneID != "" && !layouttree.HasLeaf(desktop.Tree, placement.anchorPaneID) {
-		return fmt.Errorf("anchor leaf %q does not belong to desktop %s", placement.anchorPaneID, desktop.ID)
-	}
-	return nil
+	return err
 }
 
 func (d *Daemon) placeAnnouncing(session *protocol.Session, placement *launchPlacement, requester *wsClient, announced string) placementOutcome {

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/profiles"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -168,4 +169,44 @@ func TestADelegateRecreatesAMissingNumberedDesktop(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestADelegateWhoseDispatcherClosedBeforeItsSpawnStillLaunchesOnTheDispatchersDesktop(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app := w.App()
+	spawning := w.PauseAt(pausepoint.DelegationSpawning)
+	cli := w.Client()
+	repo := newRepo(t, "shop")
+	w.SetCodexFolderTrust(repo, "trusted")
+	dispatcher, dispatcherDesktop, _ := w.RequestSpawn(app, fakeagent.Codex, repo)
+	w.Launched(string(dispatcher.ID))
+
+	request := brief(repo, "Add a discount field")
+	request.Agent = protocol.Ptr("codex")
+	request.SourceSessionID = protocol.Ptr(dispatcher.ID)
+	request.Checkout = delegateNewWorktree("feature/discount", "main")
+	operation, err := cli.StartDelegation(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spawning.Await()
+	closeSessionPane(app, string(dispatcher.ID))
+	spawning.Release()
+
+	operation, err = cli.AwaitDelegation(operation, func(*protocol.DelegationOperation) {})
+	if err != nil || operation.State == protocol.DelegationOperationStateFailed || operation.Result == nil {
+		t.Fatalf("delegation after its dispatcher closed = %+v, %v; want it completed", operation, err)
+	}
+	if got := protocol.Deref(operation.Result.DesktopID); got != dispatcherDesktop {
+		t.Errorf("the delegate landed on desktop %s; want the closed dispatcher's %s", got, dispatcherDesktop)
+	}
+	pane := protocol.Deref(operation.Result.PaneID)
+	testworld.Await(app, protocol.EventProfileArrangementChanged, func(e protocol.ProfileArrangementChangedMessage) bool {
+		for _, desktop := range e.Desktops {
+			if desktop.ID == dispatcherDesktop && strings.Contains(desktop.TreeJson, pane) {
+				return true
+			}
+		}
+		return false
+	})
 }

@@ -522,6 +522,7 @@ func (d *Daemon) delegateOperationProtected(protection foregroundCleanupProtecti
 	}
 
 	watch := d.watchLaunch(sessionID)
+	pausepoint.At(pausepoint.DelegationSpawning)
 	spawned, err := d.spawnDelegatedRuntimeProtected(protection, msg, sessionID, profile.ID, placement, directory, name, agent, model, effort, seedID, seedTitle, guidance)
 	if err != nil {
 		d.forgetLaunchWatch(sessionID, watch)

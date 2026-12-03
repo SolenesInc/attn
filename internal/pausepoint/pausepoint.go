@@ -103,6 +103,7 @@ const (
 	PtyExitRuntimeRemoved          = "pty-exit-runtime-removed"
 	PtyExitHandled                 = "pty-exit-handled"
 	DelegationLaunchRecovering     = "delegation-launch-recovering"
+	DelegationSpawning             = "delegation-spawning"
 	CodexServerExitHandled         = "codex-server-exit-handled"
 	CodexTurnStarting              = "codex-turn-starting"
 	TerminalExitReconciled         = "terminal-exit-reconciled"
