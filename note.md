@@ -1,0 +1,1 @@
+The workflow scorecard now counts sessions that use Claude Code's REPL tool or attn's script tools correctly: REPL and Poll wrappers are no longer tool calls, verdicts on consecutive calls count as one review, and checks, looks, plants and withers made through attn_do and attn_record are read. History lines written by the old count are rebuilt separately.
