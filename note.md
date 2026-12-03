@@ -1,0 +1,1 @@
+native-crew-seed-header now keeps `failure-tree.json` and logs the seed-chip press receipt in its trace. A one-in-five failure on 2026-11-18, where the press pinned the usage card instead of opening the seed, did not reproduce in 80 Linux runs, so the next occurrence carries its own evidence (s-ph835d).
