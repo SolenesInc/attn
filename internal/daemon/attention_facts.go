@@ -124,8 +124,8 @@ func (d *Daemon) resultRecipient(session protocol.SessionID, stake string, dispa
 			return attention.ResultToUser
 		}
 	}
-	dispatcher, live := d.sessionOfActor(dispatch.Dispatcher)
-	if !live || stake == "" {
+	dispatcher, awake := d.dispatcherAwake(dispatch.Dispatcher)
+	if !awake || stake == "" {
 		return attention.ResultToNobody
 	}
 	if watching, err := d.store.GardenSeedWatching(d.partyOfSession(dispatcher), stake); err != nil || !watching {
@@ -249,4 +249,26 @@ func (d *Daemon) watchedPullRequests(session protocol.SessionID) []attention.PR 
 		prs = append(prs, attention.PR{URL: pr.URL, State: pr.State, CI: protocol.Deref(pr.CIStatus), CheckedAt: protocol.Deref(pr.StatusFetchedAt)})
 	}
 	return prs
+}
+
+func (d *Daemon) dispatcherAwake(dispatcher who.Actor) (protocol.SessionID, bool) {
+	if live, ok := d.sessionOfActor(dispatcher); ok {
+		return live, true
+	}
+	party, ok := dispatcher.Party()
+	if !ok {
+		return "", false
+	}
+	session, ok := party.Session()
+	if !ok {
+		return "", false
+	}
+	stake, ok := d.tendedStakeOf(session)
+	if !ok {
+		return "", false
+	}
+	if wait, err := d.seedWait(stake); err != nil || wait == nil {
+		return "", false
+	}
+	return session, true
 }

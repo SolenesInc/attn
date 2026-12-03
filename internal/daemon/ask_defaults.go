@@ -20,6 +20,7 @@ const (
 	askDefaultTickTimeout = 2 * time.Minute
 	askDefaultSource      = "ask-default"
 	askDefaultHint        = "ask default"
+	askWithdrawnSource    = "ask-withdrawn"
 )
 
 func (d *Daemon) registerAskDefaultCron(runner *jobs.Runner) {

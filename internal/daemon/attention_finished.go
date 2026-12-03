@@ -47,7 +47,7 @@ func (d *Daemon) checkFinished(verdict attention.LogEntry) {
 		return
 	}
 	text := prompts.RenderText("attention", "finished-check", prompts.Values{"reason": verdict.Reason})
-	if !d.sendSupervisorNotice(protocol.SupervisorNoticeKindFinishedCheck, verdict, session, finishedNoticeKey, text) {
+	if !d.sendSupervisorNotice(protocol.SupervisorNoticeKindFinishedCheck, verdict, who.ToSession(session), finishedNoticeKey, text) {
 		return
 	}
 	view, _ := d.monitorViewFor(session)

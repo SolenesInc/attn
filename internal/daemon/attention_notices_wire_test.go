@@ -429,7 +429,7 @@ func TestWithTheSupervisorOffAWaitNoticeIsLoggedAndNotSent(t *testing.T) {
 		if turn := agent.session(); protocol.Deref(turn.TurnOwed) {
 			t.Errorf("with the supervisor off the turn opened: %+v", turn)
 		}
-		if log := daemonLogOf(t, w); !strings.Contains(log, "would send "+agent.claude.id+" this notice") || !strings.Contains(log, "(bdeploy) has run 1 h") {
+		if log := daemonLogOf(t, w); !strings.Contains(log, "would send session:"+agent.claude.id+" this notice") || !strings.Contains(log, "(bdeploy) has run 1 h") {
 			t.Errorf("with the supervisor off the daemon log holds no notice it would send; tail: %s", log[max(0, len(log)-2000):])
 		}
 	})

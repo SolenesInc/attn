@@ -91,7 +91,7 @@ func (d *Daemon) raiseAttention(verdict attention.LogEntry) {
 	if verdict.Verdict != attention.Open && verdict.Verdict != attention.Finished {
 		return
 	}
-	if dispatcher, ok := d.liveDispatcherOf(verdict.Session); ok {
+	if dispatcher, ok := d.dispatcherToAsk(verdict.Session); ok {
 		d.askDispatcher(dispatcher, verdict)
 		return
 	}
@@ -102,7 +102,7 @@ func (d *Daemon) raiseAttention(verdict attention.LogEntry) {
 	d.surfaceAttention(verdict)
 }
 
-func (d *Daemon) liveDispatcherOf(session protocol.SessionID) (protocol.SessionID, bool) {
+func (d *Daemon) dispatcherToAsk(session protocol.SessionID) (protocol.SessionID, bool) {
 	dispatch, delegated := d.gardenDispatch(session)
 	if !delegated {
 		return "", false
@@ -111,7 +111,7 @@ func (d *Daemon) liveDispatcherOf(session protocol.SessionID) (protocol.SessionI
 	if d.resultRecipient(session, stake, dispatch) != attention.ResultToDispatcher {
 		return "", false
 	}
-	return d.sessionOfActor(dispatch.Dispatcher)
+	return d.dispatcherAwake(dispatch.Dispatcher)
 }
 
 func (d *Daemon) surfaceAttention(verdict attention.LogEntry) {
@@ -135,14 +135,14 @@ func (d *Daemon) surfaceAttention(verdict attention.LogEntry) {
 	d.broadcastSessionStateChanged(verdict.Session)
 }
 
-func (d *Daemon) sendSupervisorNotice(kind protocol.SupervisorNoticeKind, verdict attention.LogEntry, to protocol.SessionID, key, text string) bool {
+func (d *Daemon) sendSupervisorNotice(kind protocol.SupervisorNoticeKind, verdict attention.LogEntry, to who.Address, key, text string) bool {
 	about := verdict.Session
 	if !d.on(setting.AttentionSupervisor) {
 		d.logf("attention: session=%s would send %s this notice: %q", about, to, text)
 		return false
 	}
 	notice := &protocol.SupervisorNotice{Kind: kind, Checkpoint: string(verdict.Checkpoint), VerdictAt: verdict.At.UTC().Format(time.RFC3339Nano), About: about}
-	if _, err := d.sendToInbox(inbox.Item{To: who.ToSession(to), Kind: inbox.Notice, Source: attentionNoticeSource, Key: key, Text: text, Notice: notice}); err != nil {
+	if _, err := d.sendToInbox(inbox.Item{To: to, Kind: inbox.Notice, Source: attentionNoticeSource, Key: key, Text: text, Notice: notice}); err != nil {
 		d.logf("attention: session=%s notice to %s: %v", about, to, err)
 		return false
 	}
@@ -164,7 +164,7 @@ func (d *Daemon) checkOnWait(verdict attention.LogEntry, facts attention.Facts, 
 	if answered {
 		answer = strings.TrimSpace(statemarker.Strip(facts.LastMessage))
 	}
-	if !d.sendSupervisorNotice(protocol.SupervisorNoticeKindWaitCheck, verdict, session, waitNoticeKey, waitCheckText(verdict.Checkpoint, facts, noticedAt.Sub(wait.since), answer)) {
+	if !d.sendSupervisorNotice(protocol.SupervisorNoticeKindWaitCheck, verdict, who.ToSession(session), waitNoticeKey, waitCheckText(verdict.Checkpoint, facts, noticedAt.Sub(wait.since), answer)) {
 		return
 	}
 	d.appendAttentionLog(attention.LogEntry{Kind: attention.LogNotice, At: noticedAt, Session: session, To: session, Checkpoint: verdict.Checkpoint, WaitSince: wait.since, SilentSince: wait.silent})
@@ -273,7 +273,8 @@ func (d *Daemon) askDispatcher(dispatcher protocol.SessionID, verdict attention.
 	}
 	text := prompts.RenderText("attention", "delegate-check", prompts.Values{
 		"delegate": sessionDisplayName(record), "session": shortSessionID(delegate), "finished": strconv.FormatBool(verdict.Verdict == attention.Finished), "reason": verdict.Reason})
-	if !d.sendSupervisorNotice(protocol.SupervisorNoticeKindDelegateCheck, verdict, dispatcher, "delegate/"+string(delegate), text) {
+	to, reachable := d.workMailOf(dispatcher)
+	if !reachable || !d.sendSupervisorNotice(protocol.SupervisorNoticeKindDelegateCheck, verdict, to, "delegate/"+string(delegate), text) {
 		return
 	}
 	asking, _ := d.monitorViewFor(dispatcher)

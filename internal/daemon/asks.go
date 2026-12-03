@@ -802,13 +802,17 @@ func (d *Daemon) closeSeedAsks(seed garden.Seed, by who.Actor) []protocol.SeedCl
 }
 
 func (d *Daemon) tellAskerOfClosedSeed(withdrawn store.Ask, seed garden.Seed, by who.Actor) {
-	if d.store.Get(withdrawn.SessionID) == nil || d.partyOfSession(withdrawn.SessionID).Actor() == by {
+	if d.partyOfSession(withdrawn.SessionID).Actor() == by {
+		return
+	}
+	to, reachable := d.workMailOf(withdrawn.SessionID)
+	if !reachable {
 		return
 	}
 	text := fmt.Sprintf("%s %s %s, which withdrew your ask %s (%q) from the user, so no answer will come.",
 		d.actorView(by).Name, seed.Status, seed.ID, withdrawn.ID, withdrawn.Subject)
-	to := who.ToSession(withdrawn.SessionID)
-	if _, err := d.store.PutInbox(inbox.Item{ID: uuid.NewString(), To: to, Kind: inbox.Notice, Text: text}, time.Now()); err != nil {
+	item := inbox.Item{ID: uuid.NewString(), To: to, Kind: inbox.Notice, Source: askWithdrawnSource, Key: withdrawn.ID, Text: text}
+	if _, err := d.store.PutInbox(item, time.Now()); err != nil {
 		d.logf("asks: telling %s that %s was withdrawn: %v", withdrawn.SessionID, withdrawn.ID, err)
 		return
 	}

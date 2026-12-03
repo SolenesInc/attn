@@ -306,6 +306,12 @@ func (d *Daemon) waitEndOf(seed garden.Seed, wait store.SeedWait, item inbox.Ite
 		end.Cause, end.Detail = garden.WaitEndAnswer, "the answer to "+item.Source
 	case item.Kind == inbox.Notice && item.Source == askDefaultSource:
 		end.Cause, end.Detail = garden.WaitEndAnswer, "the default of an ask"
+	case item.Kind == inbox.Notice && item.Source == askWithdrawnSource:
+		end.Cause, end.Detail = garden.WaitEndAnswer, "ask "+item.Key+" withdrawn"
+	case item.Kind == inbox.ViewAnswers:
+		end.Cause, end.Detail = garden.WaitEndAnswer, "the answers to "+item.Source
+	case item.Kind == inbox.Notice && item.Notice != nil && item.Notice.Kind == protocol.SupervisorNoticeKindDelegateCheck:
+		end.Cause, end.Detail = garden.WaitEndMessage, "the supervisor's check on a delegate"
 	case item.Kind == inbox.SeedUpdate:
 		about, err := d.newsAboutSeedOrChild(seed.ID, item.Source)
 		if err != nil || !about {

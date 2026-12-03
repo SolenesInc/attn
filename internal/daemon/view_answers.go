@@ -263,8 +263,7 @@ func (d *Daemon) sendView(profileID string, msg *protocol.ViewSendMessage) (prot
 		return protocol.ViewSent{}, fmt.Errorf("write the responses: %w", d.tileDocumentError(tile.document.host, err))
 	}
 	sent := protocol.ViewSent{At: now.Format(time.RFC3339Nano), Responses: written.Path}
-	if tile.opener != "" && d.store.Get(tile.opener) != nil {
-		to := d.partyOfSession(tile.opener).Address()
+	if to, reachable := d.workMailOf(tile.opener); reachable {
 		text := prompts.RenderText("view", "answers-sent", prompts.Values{"title": strconv.Quote(responses.View), "summary": summary, "responses": written.Path})
 		if _, err := d.sendToInbox(inbox.Item{To: to, Kind: inbox.ViewAnswers, Source: tile.document.path, Text: text}); err != nil {
 			return protocol.ViewSent{}, fmt.Errorf("the responses are at %s, but telling the agent failed: %w", written.Path, err)

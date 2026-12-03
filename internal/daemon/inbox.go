@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/victorarias/attn/internal/garden"
 	"github.com/victorarias/attn/internal/inbox"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/who"
@@ -88,6 +89,28 @@ func (d *Daemon) inboxAddressOf(sessionID protocol.SessionID) who.Address {
 	}
 	return who.ToSession(sessionID)
 }
+func (d *Daemon) workMailOf(sessionID protocol.SessionID) (who.Address, bool) {
+	if stake, ok := d.tendedStakeOf(sessionID); ok {
+		return who.ToTenderOf(stake.ID), true
+	}
+	if d.store.Get(sessionID) == nil {
+		return who.Address{}, false
+	}
+	return d.inboxAddressOf(sessionID), true
+}
+
+func (d *Daemon) tendedStakeOf(sessionID protocol.SessionID) (garden.Seed, bool) {
+	stake, ok := d.gardenDispatchCrown(sessionID)
+	if !ok {
+		return garden.Seed{}, false
+	}
+	seed, _, err := d.readSeed(stake)
+	if err != nil || seed.Tender != d.partyOfSession(sessionID) {
+		return garden.Seed{}, false
+	}
+	return seed, true
+}
+
 func (d *Daemon) inboxRoleAddresses(sessionID protocol.SessionID) []who.Address {
 	addresses := []who.Address{who.ToSession(sessionID)}
 	if member, bound := d.crewMemberBoundToSession(sessionID); bound {
