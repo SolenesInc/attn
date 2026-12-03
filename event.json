@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: TestAWaitGetsAtMostThreeNoticesAndKeepingOnAfterTheLastOpensTheTurn: wait notice lost a fast answer",
+  "at": "2026-12-03T21:01:50.450Z",
+  "fixesBug": "1766214508735970c273338e3f3f06e91f4cf6cb"
+}
