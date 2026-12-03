@@ -1283,6 +1283,15 @@ fn hiding_the_sidebar() -> Recording {
     })
 }
 
+fn showing_the_sidebar() -> Recording {
+    let mut world = start(FOUR_FIT, None, vec![tiles("a", panes(["a", "b"]))]);
+    world.gesture(|app| app.key(chord_of(Action::SessionToggleSidebar)));
+    world.advance(std::time::Duration::from_secs(1));
+    world.record(60.0, 1.0, |_, app| {
+        app.key(chord_of(Action::SessionToggleSidebar))
+    })
+}
+
 fn chord_of(action: Action) -> rune::KeyEvent {
     match Keymap::from_setting(None, attn_testkit::platform()).binding(&action) {
         Some(Binding::Chord(chord)) => key_event(&chord),
@@ -1395,6 +1404,7 @@ fn tiles_move_join_and_leave_the_row_without_a_visible_glitch_and_focus_lands_at
             }),
         ),
         ("the sidebar hides", Box::new(hiding_the_sidebar)),
+        ("the sidebar shows", Box::new(showing_the_sidebar)),
         ("a tile is shown alone", Box::new(|| focusing(false))),
         ("a tile shown alone returns", Box::new(|| focusing(true))),
     ];
@@ -1441,6 +1451,39 @@ pub(crate) fn opacities(rec: &Recording, of: impl Fn(&str) -> bool) -> Vec<f32> 
 fn lands_at_once(rec: &Recording, leaf: &str) -> bool {
     let looks = looks_of(rec, leaf);
     looks.iter().all(|l| *l == looks[0] && l.1 == 1.0)
+}
+
+#[test]
+fn the_rail_shows_only_once_the_sidebar_it_replaces_has_faded() {
+    let rec = hiding_the_sidebar();
+    let opacity = |suffix: &str| -> Vec<(usize, f32)> {
+        rec.tracks
+            .iter()
+            .find(|t| t.path.ends_with(suffix))
+            .unwrap_or_else(|| panic!("{suffix} is drawn"))
+            .frames
+            .iter()
+            .map(|(k, s)| (*k, s.op))
+            .collect()
+    };
+    let sidebar = opacity("/sidebar.frame");
+    let rail = opacity("/rail");
+    let both: Vec<_> = rail
+        .iter()
+        .filter(|(_, r)| *r > 0.0)
+        .filter_map(|(k, r)| {
+            let s = sidebar.iter().find(|(f, _)| f == k)?.1;
+            (s > 0.01).then_some((*k, s, *r))
+        })
+        .collect();
+    assert!(
+        both.is_empty(),
+        "frames that draw the rail over the sidebar (frame, sidebar, rail): {both:?}"
+    );
+    assert!(
+        rail.last().is_some_and(|(_, r)| *r > 0.99),
+        "the rail shows: {rail:?}"
+    );
 }
 
 /// Whether the sidebar shows beside tile `leaf` on each frame `rec` drew the tile, from the

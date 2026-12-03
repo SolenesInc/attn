@@ -410,6 +410,11 @@ fn wanting_on(state: &State) -> Vec<&str> {
         .collect()
 }
 
+/// How long the rail holds its entrance, so the sidebar it replaces never shows through it:
+/// by then Rune's default exit, `SETTLE_EXIT` critically damped over 0.24 s, has faded the
+/// sidebar to 0.7 %.
+const SIDEBAR_EXIT_FADED: f32 = 0.27;
+
 /// The desktop sidebar collapsed: Home, a divider, a chip for each user desktop by its number,
 /// and a single compact Automations chip when unslotted automation-only desktops hold live runs.
 /// The title bar's toggle brings the sidebar back.
@@ -428,6 +433,7 @@ pub(crate) fn rail(state: &State, t: &Tokens) -> El {
             .build(t);
     Rail::column()
         .key("rail")
+        .enter_delay(SIDEBAR_EXIT_FADED)
         .role("navigation")
         .label("Rail")
         .h_full()
