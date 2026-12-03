@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "macOS: glyph atlases lose glyphs since the Rune pin took Shared textures (attn-term renderers, native-terminal-core)",
+  "at": "2026-12-03T13:01:00.517Z",
+  "url": "https://github.com/victorarias/attn/actions/runs/47018873618",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "c6bff13357947b74d7b1e157a12a8a7ecb624e8c"
+}
