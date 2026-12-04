@@ -1,0 +1,1 @@
+Rune pin moves to fork main `8c6fa5d60`: the fork's `scripts/test.sh` now skips the tests `FORK.md` lists under "Upstream's failing tests" for its platform, and `--upstream-red` runs only them, so a sync can stay green on upstream's own failures (plot s-2b85qv, D5). The list is empty until the sync that brings upstream `40eb4ae5b` adds its three rows. No Rune code changed.
