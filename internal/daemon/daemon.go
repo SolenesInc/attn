@@ -3094,7 +3094,7 @@ func (d *Daemon) handleConnectionContext(ctx context.Context, conn net.Conn) {
 	case protocol.CmdStartUpdate:
 		d.handleStartStagedUpdate(conn, msg.(*protocol.StartUpdateMessage))
 	case protocol.CmdStageFleet:
-		d.handleStageFleet(conn, msg.(*protocol.StageFleetMessage))
+		d.handleStageFleet(ctx, conn, msg.(*protocol.StageFleetMessage))
 	case protocol.CmdDeclineUpdate:
 		d.sendError(conn, "only the attn app can decline an update")
 	case protocol.CmdSessionReopen:
@@ -4286,7 +4286,7 @@ func (d *Daemon) handleHealth(w http.ResponseWriter, r *http.Request) {
 		"git_commit":         buildinfo.GitCommit,
 		"daemon_instance_id": d.daemonInstanceID,
 		"machine_id":         d.store.MachineID(),
-		"relays":             d.relaysApps(),
+		"relays":             d.dialsHome(),
 		"sessions":           len(sessions),
 		"prs":                len(prs),
 		"ws_clients":         d.wsHub.ClientCount(),
@@ -4301,7 +4301,7 @@ func (d *Daemon) handleHealth(w http.ResponseWriter, r *http.Request) {
 	if routingPathError != "" {
 		health["routing_path_error"] = routingPathError
 	}
-	if d.relaysApps() {
+	if d.dialsHome() {
 		health["home"] = d.relayedHomeName()
 	}
 

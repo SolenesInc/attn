@@ -103,10 +103,6 @@ type StoppedRun struct {
 	ProfileID    string `json:"profile_id"`
 }
 
-func (r Record) Open() bool { return r.Step == StepStaged || r.Step == StepCommitted }
-
-func (r Record) Finished() bool { return r.Step == StepApplied }
-
 func Dir(dataRoot, id string) string { return filepath.Join(dataRoot, DirName, id) }
 
 func StagedDatabase(dataRoot, id string) string { return filepath.Join(Dir(dataRoot, id), "attn.db") }

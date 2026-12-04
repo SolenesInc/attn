@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -39,6 +40,8 @@ type outpostDial struct {
 	platform       string
 }
 
+// maxOutpostRetryDelay caps exponential backoff for unreachable outposts at six doublings of bridge.ReconnectInterval
+// (2 s -> 128 s), keeping idle SSH retries infrequent while RepairOutpost resets the delay immediately.
 const maxOutpostRetryDelay = 128 * time.Second
 
 type outpostRemote interface {
@@ -121,7 +124,7 @@ func (d *Daemon) startOutpostDial(row store.Machine) {
 	if row.Reverse() {
 		state = bridge.StateLost
 	}
-	run := &outpostDial{cancel: cancel, done: make(chan struct{}), state: state, since: time.Now().UTC().Format(time.RFC3339Nano)}
+	run := &outpostDial{cancel: cancel, done: make(chan struct{}), state: state, since: time.Now().UTC().Format(time.RFC3339Nano), platform: row.Platform}
 	r := &d.outposts
 	r.mu.Lock()
 	if r.dialers == nil {
@@ -130,7 +133,7 @@ func (d *Daemon) startOutpostDial(row store.Machine) {
 	commands, lookupErr := d.store.UnfinishedOutpostTerminals(row.ID)
 	if previous := r.dialers[row.ID]; previous != nil {
 		run.build, run.lastError, run.lastErrorAt = previous.build, previous.lastError, previous.lastErrorAt
-		run.connectable, run.platform = previous.connectable, previous.platform
+		run.connectable, run.platform = previous.connectable, cmp.Or(previous.platform, row.Platform)
 		if len(commands) > 0 && previous.state == bridge.StateRefused {
 			run.state, run.since = previous.state, previous.since
 		}
@@ -162,37 +165,103 @@ func (d *Daemon) fleetPlatforms() []string {
 	return append([]string{runtime.GOOS + "/" + runtime.GOARCH}, d.outpostPlatforms()...)
 }
 
-func (d *Daemon) outpostPlatforms() []string {
+func (d *Daemon) knownOutpostPlatform(row store.Machine) string {
 	r := &d.outposts
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	run := r.dialers[row.ID]
+	var platform string
+	if run != nil {
+		platform = run.platform
+	}
+	r.mu.Unlock()
+	return cmp.Or(platform, row.Platform)
+}
+
+func (d *Daemon) outpostPlatforms() []string {
+	rows, err := d.store.ListOutposts()
+	if err != nil {
+		return nil
+	}
 	var outposts []string
-	for _, run := range r.dialers {
-		if run.platform != "" && !slices.Contains(outposts, run.platform) {
-			outposts = append(outposts, run.platform)
+	for _, row := range rows {
+		if row.Reverse() {
+			continue
+		}
+		if platform := d.knownOutpostPlatform(row); platform != "" && !slices.Contains(outposts, platform) {
+			outposts = append(outposts, platform)
 		}
 	}
 	slices.Sort(outposts)
 	return outposts
 }
 
-// missingOutpostPlatforms are the platforms of this home's outposts whose binaries of build it does not hold.
-func (d *Daemon) missingOutpostPlatforms(build bridge.Build) []string {
+// missingOutpostPlatforms are the platforms of the paired SSH outposts this update will stage whose binaries of build
+// the home does not hold. Outposts whose platform has not been recorded yet are probed in parallel.
+func (d *Daemon) missingOutpostPlatforms(ctx context.Context, build bridge.Build, without []string, appMachine string) []string {
+	if !d.enrollmentStatus().IsHome() {
+		return nil
+	}
+	rows, err := d.store.ListOutposts()
+	if err != nil {
+		return nil
+	}
+	platforms := make([]string, len(rows))
+	var wait sync.WaitGroup
+	for i, row := range rows {
+		if row.ID == appMachine || slices.Contains(without, row.ID) || slices.Contains(without, row.Name) || row.HostKey == "" || row.Reverse() {
+			continue
+		}
+		if platform := d.knownOutpostPlatform(row); platform != "" {
+			platforms[i] = platform
+			continue
+		}
+		wait.Add(1)
+		if !d.life.Go("probeOutpostPlatform:"+row.ID, func() {
+			defer wait.Done()
+			remote := d.outpostSSH(row)
+			if err := remote.EnsureMaster(ctx); err != nil {
+				return
+			}
+			probe, err := remote.Probe(ctx)
+			if err != nil || probe.Platform == "" {
+				return
+			}
+			d.noteOutpostPlatform(row.ID, probe.Platform)
+			platforms[i] = probe.Platform
+		}) {
+			wait.Done()
+		}
+	}
+	wait.Wait()
 	var missing []string
-	for _, platform := range d.outpostPlatforms() {
+	for _, platform := range platforms {
+		if platform == "" || slices.Contains(missing, platform) {
+			continue
+		}
 		if _, ok := d.heldOutpostBinaries(build, platform); !ok {
 			missing = append(missing, platform)
 		}
 	}
+	slices.Sort(missing)
 	return missing
 }
 
 func (d *Daemon) noteOutpostPlatform(id, platform string) {
+	if platform == "" {
+		return
+	}
 	r := &d.outposts
 	r.mu.Lock()
-	defer r.mu.Unlock()
-	if run := r.dialers[id]; run != nil {
+	run := r.dialers[id]
+	changed := run == nil || run.platform != platform
+	if run != nil {
 		run.platform = platform
+	}
+	r.mu.Unlock()
+	if changed {
+		if err := d.store.SetOutpostPlatform(id, platform); err != nil {
+			d.logf("outpost %s platform: %v", id, err)
+		}
 	}
 }
 

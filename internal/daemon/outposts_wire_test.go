@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -533,6 +534,278 @@ func TestACallAnOutpostSendsAsItsBridgeOpensWaitsForTheHomeToRecordTheBridge(t *
 		dialed.Release()
 		if err := <-answered; err != nil {
 			t.Errorf("a call sent as the bridge opened = %v, want it answered", err)
+		}
+	})
+}
+
+type scriptedOutpostSSH struct {
+	*outpostssh.Client
+	platform    string
+	build       bridge.Build
+	dial        func(context.Context) (net.Conn, error)
+	onStage     func(context.Context) error
+	unreachable atomic.Bool
+	staged      atomic.Int32
+}
+
+func (s *scriptedOutpostSSH) EnsureMaster(context.Context) error {
+	if s.unreachable.Load() {
+		return &outpostssh.Error{ExitCode: 255, Stderr: "ssh: connect to host " + s.Destination + " port 22: No route to host"}
+	}
+	return nil
+}
+func (s *scriptedOutpostSSH) ExitMaster(context.Context) error              { return nil }
+func (s *scriptedOutpostSSH) Remove(context.Context, enrollment.Home) error { return nil }
+func (s *scriptedOutpostSSH) StopDaemon(context.Context) error              { return nil }
+func (s *scriptedOutpostSSH) Switch(context.Context, outpostbuild.Binaries, bridge.Build, bool, *outpostssh.Pusher) error {
+	return nil
+}
+func (s *scriptedOutpostSSH) Probe(context.Context) (outpostssh.Probe, error) {
+	return outpostssh.Probe{Platform: s.platform, Build: &s.build}, nil
+}
+func (s *scriptedOutpostSSH) Bridge(ctx context.Context) (net.Conn, error) {
+	return s.dial(ctx)
+}
+func (s *scriptedOutpostSSH) Stage(ctx context.Context, _ outpostbuild.Binaries, _ bridge.Build, _ func(string)) error {
+	s.staged.Add(1)
+	if s.onStage != nil {
+		return s.onStage(ctx)
+	}
+	return nil
+}
+
+func startNamedFarOutpost(t *testing.T, daemonID string) *farOutpost {
+	t.Helper()
+	handlers := bridge.Handlers{
+		daemon.BridgeCallRecovery: answerBridgeCall,
+		daemon.BridgeCallCopy:     answerBridgeCall,
+	}
+	o := &farOutpost{network: memnet.Listen()}
+	o.port.Store(50000)
+	self := bridge.Identity{Instance: "default", DaemonID: daemonID, Build: bridge.Build{Version: buildinfo.Version, SourceFingerprint: buildinfo.SourceFingerprint, ProtocolVersion: protocol.ProtocolVersion}}
+	ctx, cancel := context.WithCancel(context.Background())
+	served := make(chan error, 1)
+	go func() {
+		served <- bridge.Serve(ctx, o.network, bridge.ServerConfig{
+			Self:        func() bridge.Identity { return self },
+			HostKeyPath: filepath.Join(t.TempDir(), "bridge_host_key"),
+			Handlers:    handlers,
+		}, func(*bridge.Conn) {})
+	}()
+	t.Cleanup(func() {
+		cancel()
+		<-served
+		o.workers.Wait()
+	})
+	return o
+}
+
+func TestStageFleetFiltersWithoutOutpostsAndPersistsPlatformsAcrossRestart(t *testing.T) {
+	inBubble(t, func(t *testing.T, w *world) {
+		armOutpost := startNamedFarOutpost(t, "d-11111111111111111111111111111111")
+		amdOutpost := startNamedFarOutpost(t, "d-22222222222222222222222222222222")
+		selfBuild := bridge.Build{Version: buildinfo.Version, SourceFingerprint: buildinfo.SourceFingerprint, ProtocolVersion: protocol.ProtocolVersion}
+		const armDest = "arm-box"
+		const amdDest = "amd-box"
+		remotes := map[string]*scriptedOutpostSSH{
+			armDest: {Client: outpostssh.For(armDest, "", "default"), platform: "linux/arm64", build: selfBuild, dial: func(ctx context.Context) (net.Conn, error) { return armOutpost.dial(ctx, "ssh", armDest) }},
+			amdDest: {Client: outpostssh.For(amdDest, "", "default"), platform: "linux/amd64", build: selfBuild, dial: func(ctx context.Context) (net.Conn, error) { return amdOutpost.dial(ctx, "ssh", amdDest) }},
+		}
+		w.useOutpostSSHFor(func(destination string) daemon.OutpostRemote { return remotes[destination] })
+
+		app := w.App()
+		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "arm-box", Destination: armDest})
+		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "amd-box", Destination: amdDest})
+		testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
+			connected := 0
+			for _, row := range m.Outposts {
+				if row.State == protocol.OutpostStateConnected {
+					connected++
+				}
+			}
+			return connected == 2
+		})
+
+		target, err := json.Marshal(bridge.Build{Version: "2.0.0-fleet", SourceFingerprint: "git:2.0.0-fleet", ProtocolVersion: protocol.ProtocolVersion})
+		if err != nil {
+			t.Fatal(err)
+		}
+		withoutArm, err := w.Client().StageFleet(protocol.StageFleetMessage{
+			Build:           string(target),
+			FromMachine:     "m-laptop",
+			FromName:        "laptop",
+			WithoutOutposts: []string{"arm-box"},
+		})
+		if err != nil {
+			t.Fatalf("StageFleet --without arm-box: %v", err)
+		}
+		if !slices.Equal(withoutArm.MissingPlatforms, []string{"linux/amd64"}) {
+			t.Fatalf("missing platforms with --without arm-box = %v, want [linux/amd64]", withoutArm.MissingPlatforms)
+		}
+
+		remotes[armDest].unreachable.Store(true)
+		remotes[amdDest].unreachable.Store(true)
+		w.restart()
+
+		status, err := w.Client().UpdateStatus()
+		if err != nil {
+			t.Fatalf("UpdateStatus after restart: %v", err)
+		}
+		for _, want := range []string{"linux/amd64", "linux/arm64"} {
+			if !slices.Contains(status.FleetPlatforms, want) {
+				t.Fatalf("FleetPlatforms after restart = %v, missing persisted %s", status.FleetPlatforms, want)
+			}
+		}
+
+		allMissing, err := w.Client().StageFleet(protocol.StageFleetMessage{
+			Build:       string(target),
+			FromMachine: "m-laptop",
+			FromName:    "laptop",
+		})
+		if err != nil {
+			t.Fatalf("StageFleet after restart: %v", err)
+		}
+		if !slices.Equal(allMissing.MissingPlatforms, []string{"linux/amd64", "linux/arm64"}) {
+			t.Fatalf("missing platforms after restart = %v, want [linux/amd64 linux/arm64]", allMissing.MissingPlatforms)
+		}
+
+		withoutAmd, err := w.Client().StageFleet(protocol.StageFleetMessage{
+			Build:           string(target),
+			FromMachine:     "m-laptop",
+			FromName:        "laptop",
+			WithoutOutposts: []string{"amd-box"},
+		})
+		if err != nil {
+			t.Fatalf("StageFleet --without amd-box after restart: %v", err)
+		}
+		if !slices.Equal(withoutAmd.MissingPlatforms, []string{"linux/arm64"}) {
+			t.Fatalf("missing platforms with --without amd-box after restart = %v, want [linux/arm64]", withoutAmd.MissingPlatforms)
+		}
+
+		withoutBoth, err := w.Client().StageFleet(protocol.StageFleetMessage{
+			Build:           string(target),
+			FromMachine:     "m-laptop",
+			FromName:        "laptop",
+			WithoutOutposts: []string{"arm-box", "amd-box"},
+		})
+		if err != nil {
+			t.Fatalf("StageFleet --without both: %v", err)
+		}
+		if len(withoutBoth.MissingPlatforms) != 0 || withoutBoth.Run == nil || withoutBoth.Run.Phase != protocol.UpdatePhaseApplying {
+			t.Fatalf("StageFleet --without both = %+v, want applying run with no missing platforms", withoutBoth)
+		}
+	})
+}
+
+func TestStageFleetProbesOutpostWhosePlatformIsUnrecorded(t *testing.T) {
+	inBubble(t, func(t *testing.T, w *world) {
+		box := startNamedFarOutpost(t, "d-44444444444444444444444444444444")
+		selfBuild := bridge.Build{Version: buildinfo.Version, SourceFingerprint: buildinfo.SourceFingerprint, ProtocolVersion: protocol.ProtocolVersion}
+		const dest = "100.64.0.10:19428"
+		var platform atomic.Pointer[string]
+		empty := ""
+		platform.Store(&empty)
+		remote := &scriptedOutpostSSH{
+			Client: outpostssh.For(dest, "", "default"),
+			build:  selfBuild,
+			dial:   func(ctx context.Context) (net.Conn, error) { return box.dial(ctx, "ssh", dest) },
+		}
+		w.daemon.UseOutpostSSH(&dynamicPlatformOutpostSSH{scriptedOutpostSSH: remote, platform: &platform})
+		app := w.App()
+		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "unprobed", Destination: dest})
+		testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
+			return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected
+		})
+
+		arm := "linux/arm64"
+		platform.Store(&arm)
+		target, err := json.Marshal(bridge.Build{Version: "2.0.0-probe", SourceFingerprint: "git:2.0.0-probe", ProtocolVersion: protocol.ProtocolVersion})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := w.Client().StageFleet(protocol.StageFleetMessage{
+			Build:       string(target),
+			FromMachine: "m-laptop",
+			FromName:    "laptop",
+		})
+		if err != nil {
+			t.Fatalf("StageFleet on unprobed outpost: %v", err)
+		}
+		if !slices.Equal(got.MissingPlatforms, []string{"linux/arm64"}) {
+			t.Fatalf("missing platforms = %v, want [linux/arm64]", got.MissingPlatforms)
+		}
+	})
+}
+
+type dynamicPlatformOutpostSSH struct {
+	*scriptedOutpostSSH
+	platform *atomic.Pointer[string]
+}
+
+func (s *dynamicPlatformOutpostSSH) Probe(context.Context) (outpostssh.Probe, error) {
+	return outpostssh.Probe{Platform: *s.platform.Load(), Build: &s.build}, nil
+}
+
+func TestStageFleetRefusesASecondRequestWhileStaging(t *testing.T) {
+	inBubble(t, func(t *testing.T, w *world) {
+		t.Setenv("ATTN_HARNESS_DATA_DIR", w.Dir)
+		t.Setenv("ATTN_HARNESS_OUTPOST_BINARY", "fixture-build")
+		box := startNamedFarOutpost(t, "d-33333333333333333333333333333333")
+		selfBuild := bridge.Build{Version: buildinfo.Version, SourceFingerprint: buildinfo.SourceFingerprint, ProtocolVersion: protocol.ProtocolVersion}
+		const dest = "100.64.0.9:19428"
+		entered := make(chan struct{}, 2)
+		release := make(chan struct{})
+		remote := &scriptedOutpostSSH{
+			Client:   outpostssh.For(dest, "", "default"),
+			platform: "linux/amd64",
+			build:    selfBuild,
+			dial:     func(ctx context.Context) (net.Conn, error) { return box.dial(ctx, "ssh", dest) },
+			onStage: func(ctx context.Context) error {
+				entered <- struct{}{}
+				select {
+				case <-release:
+					return nil
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+			},
+		}
+		w.daemon.UseOutpostSSH(remote)
+		app := w.App()
+		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "box", Destination: dest})
+		testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
+			return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected
+		})
+
+		target, err := json.Marshal(bridge.Build{Version: "2.0.0-race", SourceFingerprint: "git:2.0.0-race", ProtocolVersion: protocol.ProtocolVersion})
+		if err != nil {
+			t.Fatal(err)
+		}
+		msg := protocol.StageFleetMessage{Build: string(target), FromMachine: "m-laptop", FromName: "laptop"}
+
+		type outcome struct {
+			result *protocol.StageFleetResult
+			err    error
+		}
+		first := make(chan outcome, 1)
+		go func() {
+			res, err := w.Client().StageFleet(msg)
+			first <- outcome{res, err}
+		}()
+		<-entered
+
+		second, secondErr := w.Client().StageFleet(msg)
+		if secondErr == nil || !strings.Contains(secondErr.Error(), "still staging") {
+			t.Fatalf("concurrent StageFleet while first is staging = (%+v, %v), want 'still staging' refusal", second, secondErr)
+		}
+
+		close(release)
+		got := <-first
+		if got.err != nil || got.result == nil || got.result.Run == nil || got.result.Run.Phase != protocol.UpdatePhaseApplying {
+			t.Fatalf("first StageFleet = (%+v, %v), want applying run", got.result, got.err)
+		}
+		if calls := remote.staged.Load(); calls != 1 {
+			t.Fatalf("outpost Stage called %d times, want 1", calls)
 		}
 	})
 }

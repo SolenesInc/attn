@@ -302,12 +302,22 @@ func TestAReverseOutpostShowsItsDialAndBothWaysOutEndIt(t *testing.T) {
 	stopRetries()
 
 	mark = w.app.EventCount()
+	var enrolled enrollmentJSON
+	w.laptop.Attn("enrollment", "status", "--json").JSON(t, &enrolled)
+	if enrolled.MachineID == "" || enrolled.HomeMachineID == "" {
+		t.Fatalf("status while enrolled = %+v, want machine_id and home_machine_id", enrolled)
+	}
 	requireStdout(t, w.laptop.Attn("enrollment", "leave"), "no longer enrolled")
 	outpostStateSince(w.app, w.name, protocol.OutpostStateLost, mark)
 	left := w.status()
 	requireLines(t, "status after leave", left, "enrollment: home")
 	if strings.Contains(left, "dial:") {
 		t.Fatalf("the machine still dials after leave:\n%s", left)
+	}
+	var afterLeave enrollmentJSON
+	w.laptop.Attn("enrollment", "status", "--json").JSON(t, &afterLeave)
+	if afterLeave.MachineID != enrolled.MachineID || afterLeave.HomeMachineID != "" {
+		t.Fatalf("status after leave = %+v, want machine_id=%q and empty home_machine_id", afterLeave, enrolled.MachineID)
 	}
 	t.Log("leave on the machine ended the bridge and the dialing")
 
@@ -321,6 +331,11 @@ func TestAReverseOutpostShowsItsDialAndBothWaysOutEndIt(t *testing.T) {
 	requireLines(t, "status after remove at the home", removed, "enrollment: home")
 	if strings.Contains(removed, "dial:") {
 		t.Fatalf("the machine still dials after the home removed it:\n%s", removed)
+	}
+	var afterRemove enrollmentJSON
+	w.laptop.Attn("enrollment", "status", "--json").JSON(t, &afterRemove)
+	if afterRemove.MachineID != enrolled.MachineID || afterRemove.HomeMachineID != "" {
+		t.Fatalf("status after home removal = %+v, want machine_id=%q and empty home_machine_id", afterRemove, enrolled.MachineID)
 	}
 	t.Log("remove at the home ended the bridge, and the machine stopped dialing and left on the refusal")
 }
@@ -455,22 +470,28 @@ func TestJoinRefusesWhileTheMachineHasOpenSessionsAndLeaveBringsItsOwnHomeBack(t
 func TestAJoinRefusedForItsBuildLeavesOnceTheHomeRemovesIt(t *testing.T) {
 	w := newReverseWorldWith(t, func(w *reverseWorld) { w.home.RunFrom(testworld.AttnUpdateBinary(t, "home-build", "source", "")) })
 	lp := w.laptop.App()
+	machine := w.laptop.MachineApp()
 	var ownHome enrollmentJSON
 	w.laptop.Attn("enrollment", "status", "--json").JSON(t, &ownHome)
 	refused := w.laptop.Attn("enrollment", "join", "--name", w.name, "home")
 	if refused.Code == 0 || !strings.Contains(refused.Stderr, "build") {
 		t.Fatalf("a join across builds: exit %d, %s%s", refused.Code, refused.Stdout, refused.Stderr)
 	}
+	lp.Closed()
+	reconnected := awaitHomeDial(t, w.laptop, "refused")
+	if told := lastHomeUnreachable(t, reconnected); protocol.Deref(told.Refusal) != "build" {
+		t.Fatalf("reconnected app saw %+v, want build refusal", told)
+	}
 	row := outpostState(w.app, w.name, protocol.OutpostStateRefused)
-	testworld.Await(lp, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool { return m.Settings["outpost_state"] == "refused" })
+	testworld.Await(machine, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool { return m.Settings["outpost_state"] == "refused" })
 	requireLines(t, "status after a join refused for its build", w.status(), "dial:       home (refused)", "enrolled to ")
 	t.Logf("join refused for its build: %s", strings.TrimSpace(refused.Stderr))
 
-	removed := lp.EventCount()
+	removed := machine.EventCount()
 	w.app.Send(protocol.RemoveOutpostMessage{Cmd: protocol.CmdRemoveOutpost, ID: row.ID})
 	testworld.Await(w.app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool { return len(m.Outposts) == 0 })
 	stopRetries := w.laptop.FireTimers(bridge.RetryTimer)
-	testworld.AwaitSince(lp, removed, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
+	testworld.AwaitSince(machine, removed, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
 		return m.Settings["outpost_state"] == "off" && m.Settings["outpost_home"] == ""
 	})
 	stopRetries()
@@ -486,6 +507,45 @@ func TestAJoinRefusedForItsBuildLeavesOnceTheHomeRemovesIt(t *testing.T) {
 		t.Fatalf("after it left on the removal the machine is %+v, want its own home %s again", back, ownHome.HomeID)
 	}
 	t.Log("after the home removed the machine its first join recorded, the machine's next dial was a redial, and it left")
+}
+
+func TestRepointingHomeDialToMovedHomeOnDifferentBuildKeepsNewDestination(t *testing.T) {
+	w := newReverseWorld(t)
+	w.join()
+
+	w.home.Stop()
+	w.home.RunFrom(testworld.AttnUpdateBinary(t, "moved-home-build", "source", ""))
+	w.home.Start()
+	w.ssh.Route("home-new", w.home)
+	w.ssh.Fail("home", "ssh: connect to host home port 22: No route to host")
+
+	refused := w.laptop.Attn("enrollment", "join", "home-new")
+	if refused.Code == 0 || !strings.Contains(refused.Stderr, "build") || strings.Contains(refused.Stderr, "did not take it") {
+		t.Fatalf("repointing dial across builds: exit %d, %s%s", refused.Code, refused.Stdout, refused.Stderr)
+	}
+	reconnected := awaitHomeDial(t, w.laptop, "refused")
+	if told := lastHomeUnreachable(t, reconnected); protocol.Deref(told.Refusal) != "build" {
+		t.Fatalf("app after repointing saw %+v, want build refusal", told)
+	}
+	requireLines(t, "status after repointing across builds", w.status(), "dial:       home-new (refused)")
+
+	w.laptop.AwaitTimer(bridge.RetryTimer)
+	oldAttempts := w.ssh.MasterAttemptsTo("home")
+	machine := w.laptop.MachineApp()
+	machineMark := machine.EventCount()
+	w.home.Stop()
+	w.home.RunFrom(testworld.AttnBinary(t))
+	w.ssh.InstallBinary(w.home, testworld.AttnBinary(t))
+	w.home.Start()
+	w.app = w.home.App()
+	mark := w.app.EventCount()
+	w.laptop.FirePending(bridge.RetryTimer)
+	outpostStateSince(w.app, w.name, protocol.OutpostStateConnected, mark)
+	awaitOutpostSettingSince(machine, machineMark, "bridged")
+	if got := w.ssh.MasterAttemptsTo("home"); got != oldAttempts {
+		t.Fatalf("live dialer reverted to old destination home (%d -> %d attempts)", oldAttempts, got)
+	}
+	requireLines(t, "status after home matches build again", w.status(), "dial:       home-new (bridged)")
 }
 
 // awaitOutpostSettingSince waits until the app on an outpost reads its home bridge as state, from event mark on, and

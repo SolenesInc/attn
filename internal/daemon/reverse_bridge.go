@@ -25,9 +25,9 @@ import (
 	"github.com/victorarias/attn/internal/store"
 )
 
-// maxHomeRedialDelay bounds how long a machine waits to redial its home. Timers stop while a laptop sleeps, so it
-// is also the longest a woken machine waits before it redials. Chosen for that wait, not measured; a dial is one
-// ssh exec.
+// maxHomeRedialDelay caps backoff for an app machine redialing its home at 30 s (shorter than maxOutpostRetryDelay's
+// 128 s because the user's app waits on this link; waitHomeRedial resets backoff on sleep-wake, and retry_home or
+// enrollment join redials immediately).
 const maxHomeRedialDelay = 30 * time.Second
 
 // maxReverseHeader is a tripwire: a header holds a machine name.
@@ -315,6 +315,21 @@ func (h *homeDial) kick() {
 	}
 }
 
+func (d *Daemon) dialsHome() bool {
+	status := d.enrollmentStatus()
+	return status.IsOutpost() && status.Dial != ""
+}
+
+func (d *Daemon) redialHome() {
+	r := &d.outpost
+	r.mu.Lock()
+	dial := r.dial
+	r.mu.Unlock()
+	if dial != nil {
+		dial.kick()
+	}
+}
+
 func (d *Daemon) homeLostState() string {
 	r := &d.outpost
 	r.mu.Lock()
@@ -576,11 +591,14 @@ func (d *Daemon) pointHomeDialAt(ctx context.Context, status enrollment.Status, 
 		err = ctx.Err()
 	}
 	if err != nil {
-		d.stopHomeDial(dial)
-		if status.Dial != "" {
-			d.startHomeDial(status.Dial, false, "")
+		if d.enrollmentStatus().Dial != destination {
+			d.stopHomeDial(dial)
+			if status.Dial != "" {
+				d.startHomeDial(status.Dial, false, "")
+			}
+			return d.homeDialState(), protocol.Refuse(protocol.RefusalWrongState, "this machine is enrolled to home %s and %s did not take it: %v; to join another home, run {attn enrollment leave} first", status.HomeID, destination, err)
 		}
-		return d.homeDialState(), protocol.Refuse(protocol.RefusalWrongState, "this machine is enrolled to home %s and %s did not take it: %v; to join another home, run {attn enrollment leave} first", status.HomeID, destination, err)
+		return d.homeDialState(), err
 	}
 	return d.homeDialState(), nil
 }

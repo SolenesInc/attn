@@ -40,9 +40,32 @@ func (d *Daemon) readHomeBoundPaths(ctx context.Context) ([]homeBoundPath, error
 	if err != nil {
 		return nil, err
 	}
+	expanded := make([]string, len(paths))
+	var unique []string
+	indexByDir := make(map[string]int, len(paths))
+	for i, path := range paths {
+		dir := attngit.ExpandPath(path.Path)
+		expanded[i] = dir
+		if _, seen := indexByDir[dir]; !seen {
+			indexByDir[dir] = len(unique)
+			unique = append(unique, dir)
+		}
+	}
+	remotes := make([]string, len(unique))
+	var wait sync.WaitGroup
+	for i, dir := range unique {
+		wait.Add(1)
+		if !d.life.Go("homeBoundPathRemote", func() {
+			defer wait.Done()
+			remotes[i] = d.folderRemote(ctx, dir)
+		}) {
+			wait.Done()
+		}
+	}
+	wait.Wait()
 	read := make([]homeBoundPath, len(paths))
 	for i, path := range paths {
-		read[i] = homeBoundPath{path, d.folderRemote(ctx, attngit.ExpandPath(path.Path))}
+		read[i] = homeBoundPath{path, remotes[indexByDir[expanded[i]]]}
 	}
 	return read, nil
 }

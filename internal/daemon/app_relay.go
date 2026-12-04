@@ -40,13 +40,6 @@ func appRelayFrom(ctx context.Context) *appRelay {
 	return relay
 }
 
-// relaysApps says whether this daemon passes its apps to its home. A machine that dials its home is an app machine
-// whose home runs elsewhere (attn enrollment join).
-func (d *Daemon) relaysApps() bool {
-	status := d.enrollmentStatus()
-	return status.IsOutpost() && status.Dial != ""
-}
-
 func (d *Daemon) relayedHomeName() string {
 	status := d.enrollmentStatus()
 	return cmp.Or(status.HomeName, status.CopiedFrom())
@@ -229,16 +222,6 @@ func refusalReason(err error) string {
 		return refusal.Reason
 	}
 	return ""
-}
-
-func (d *Daemon) redialHome() {
-	r := &d.outpost
-	r.mu.Lock()
-	dial := r.dial
-	r.mu.Unlock()
-	if dial != nil {
-		dial.kick()
-	}
 }
 
 func (d *Daemon) appRelayHandler(machine string) func(*bridge.Conn, ssh.NewChannel) {

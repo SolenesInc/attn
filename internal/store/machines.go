@@ -18,6 +18,7 @@ type Machine struct {
 	HostKey     string
 	DaemonID    string
 	Home        string
+	Platform    string
 	AddedAt     string
 }
 
@@ -85,7 +86,7 @@ func (s *Store) SelfMachine() (Machine, error) {
 }
 
 func (s *Store) ListOutposts() ([]Machine, error) {
-	rows, err := s.db.Query(`SELECT id,name,transport,destination,COALESCE(host_key,''),COALESCE(daemon_id,''),COALESCE(home,''),added_at FROM machines WHERE transport != 'self' ORDER BY added_at,id`)
+	rows, err := s.db.Query(`SELECT id,name,transport,destination,COALESCE(host_key,''),COALESCE(daemon_id,''),COALESCE(home,''),COALESCE(platform,''),added_at FROM machines WHERE transport != 'self' ORDER BY added_at,id`)
 	if err != nil {
 		return nil, err
 	}
@@ -93,7 +94,7 @@ func (s *Store) ListOutposts() ([]Machine, error) {
 	out := []Machine{}
 	for rows.Next() {
 		var row Machine
-		if err := rows.Scan(&row.ID, &row.Name, &row.Transport, &row.Destination, &row.HostKey, &row.DaemonID, &row.Home, &row.AddedAt); err != nil {
+		if err := rows.Scan(&row.ID, &row.Name, &row.Transport, &row.Destination, &row.HostKey, &row.DaemonID, &row.Home, &row.Platform, &row.AddedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, row)
@@ -108,6 +109,11 @@ func (s *Store) PinOutpost(id, hostKey, daemonID string) error {
 
 func (s *Store) SetOutpostHome(id, home string) error {
 	result, err := s.db.Exec(`UPDATE machines SET home=? WHERE id=? AND transport != 'self'`, home, id)
+	return outpostWriteResult(id, result, err)
+}
+
+func (s *Store) SetOutpostPlatform(id, platform string) error {
+	result, err := s.db.Exec(`UPDATE machines SET platform=? WHERE id=? AND transport != 'self'`, platform, id)
 	return outpostWriteResult(id, result, err)
 }
 

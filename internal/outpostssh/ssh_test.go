@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -14,8 +15,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/outpostbuild"
 	"github.com/victorarias/attn/internal/outpostssh"
 )
 
@@ -173,6 +176,71 @@ func TestSSHCommands(t *testing.T) {
 	for _, arg := range interactive {
 		if strings.HasPrefix(arg, "BatchMode=") {
 			t.Fatal(interactive)
+		}
+	}
+}
+
+func TestSSHCommandEscapesSingleQuotesAndRejectsNewlines(t *testing.T) {
+	client, commands := commandWorld(t)
+	ctx := context.Background()
+	build := bridge.Build{Version: "2.0.0", SourceFingerprint: "git:abc", ProtocolVersion: "proto"}
+	pusher := outpostssh.Pusher{MachineID: "m-mac", Name: "Victor's-MacBook-Air.local"}
+	if _, err := client.StageFleet(ctx, build, pusher, []string{"box's-outpost"}); err != nil {
+		t.Fatalf("StageFleet with single quotes failed: %v", err)
+	}
+	dir := t.TempDir()
+	bin := func(name string) string {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	binaries := outpostbuild.Binaries{Attn: bin("attn"), Attnd: bin("attnd"), Host: bin("attn-pty-host")}
+	if err := client.Switch(ctx, binaries, build, true, &pusher); err != nil {
+		t.Fatalf("Switch with single quotes failed: %v", err)
+	}
+	rows := commands()
+	if len(rows) != 2 {
+		t.Fatalf("recorded %d ssh commands, want 2", len(rows))
+	}
+
+	installRoot := t.TempDir()
+	installDir := filepath.Join(installRoot, ".local", "share", "attn-outpost-instances", "named")
+	if err := os.MkdirAll(installDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	stub := "#!/bin/sh\nfor arg in \"$@\"; do printf '%s\\n' \"$arg\"; done\n"
+	if err := os.WriteFile(filepath.Join(installDir, "attnd"), []byte(stub), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	stageCmd := exec.Command("sh", "-c", rows[0][len(rows[0])-1])
+	stageCmd.Env = append(os.Environ(), "ATTN_HARNESS_DATA_DIR=1", "ATTN_HARNESS_OUTPOST_INSTALL_ROOT="+installRoot)
+	out, err := stageCmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("remote StageFleet command failed in sh: %v\n%s", err, out)
+	}
+	gotArgs := strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
+	wantNameIdx := -1
+	wantWithoutIdx := -1
+	for i, arg := range gotArgs {
+		if arg == "--from-name" && i+1 < len(gotArgs) {
+			wantNameIdx = i + 1
+		}
+		if arg == "--without" && i+1 < len(gotArgs) {
+			wantWithoutIdx = i + 1
+		}
+	}
+	if wantNameIdx < 0 || gotArgs[wantNameIdx] != pusher.Name {
+		t.Fatalf("--from-name arrived as %v, want %q", gotArgs, pusher.Name)
+	}
+	if wantWithoutIdx < 0 || gotArgs[wantWithoutIdx] != "box's-outpost" {
+		t.Fatalf("--without arrived as %v, want %q", gotArgs, "box's-outpost")
+	}
+
+	for _, bad := range []string{"echo hi\nwhoami", "echo hi\rwhoami"} {
+		if _, err := client.Run(ctx, bad); err == nil {
+			t.Fatalf("Run(%q) succeeded, want newline rejection", bad)
 		}
 	}
 }

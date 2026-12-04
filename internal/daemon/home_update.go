@@ -14,8 +14,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
-
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/buildinfo"
 	"github.com/victorarias/attn/internal/outpostbuild"
@@ -282,20 +280,6 @@ func runShowsHomeOn(run store.UpdateRun, build string) bool {
 	return false
 }
 
-func (d *Daemon) createUpdateRun(kind string) (store.UpdateRun, error) {
-	logDir := filepath.Join(d.dataRoot, "update-logs")
-	if err := os.MkdirAll(logDir, 0o700); err != nil {
-		return store.UpdateRun{}, fmt.Errorf("create the update log folder %s: %w", logDir, err)
-	}
-	id := uuid.NewString()
-	run, err := d.store.CreateUpdateRun(id, kind, string(protocol.UpdatePhasePreparing), filepath.Join(logDir, id+".log"), time.Now())
-	if err != nil {
-		return store.UpdateRun{}, err
-	}
-	d.publishFact(FactUpdateChanged, run.ID, nil)
-	return run, nil
-}
-
 // startManualHomeUpdate is Update on an app machine whose home refuses its build.
 // startManualHomeUpdate pushes this machine's build to its home: the home that refused it, or the home of the failed
 // update that offers Update, which a restart of this machine leaves as the only record of it.
@@ -499,18 +483,8 @@ func (d *Daemon) switchHome(ctx context.Context, home stagedHome) error {
 	if err := d.switchHomeBinaries(ctx, home); err != nil {
 		return err
 	}
-	d.kickHomeDial()
+	d.redialHome()
 	return d.awaitHomeOnThisBuild(ctx)
-}
-
-func (d *Daemon) kickHomeDial() {
-	r := &d.outpost
-	r.mu.Lock()
-	dial := r.dial
-	r.mu.Unlock()
-	if dial != nil {
-		dial.kick()
-	}
 }
 
 func (d *Daemon) awaitHomeOnThisBuild(ctx context.Context) error {
@@ -574,11 +548,6 @@ func (d *Daemon) knownHomeRow() store.UpdateRunOutpost {
 	}
 	status := d.enrollmentStatus()
 	return store.UpdateRunOutpost{ID: status.HomeID, Name: status.Dial, Role: store.UpdateRoleHome}
-}
-
-func (d *Daemon) dialsHome() bool {
-	status := d.enrollmentStatus()
-	return status.IsOutpost() && status.Dial != ""
 }
 
 // answerUpdateStatusAwayFromHome answers attn update status on an app machine whose bridge to its home is down,
@@ -652,8 +621,8 @@ func (d *Daemon) recordHeardFleet(answer []byte) {
 }
 
 // handleStageFleet answers attn update stage-fleet, which an app machine runs at this home over ssh.
-func (d *Daemon) handleStageFleet(conn net.Conn, msg *protocol.StageFleetMessage) {
-	result, err := d.stageFleet(*msg)
+func (d *Daemon) handleStageFleet(ctx context.Context, conn net.Conn, msg *protocol.StageFleetMessage) {
+	result, err := d.stageFleet(ctx, *msg)
 	if err != nil {
 		d.sendError(conn, err.Error())
 		return
@@ -663,7 +632,7 @@ func (d *Daemon) handleStageFleet(conn net.Conn, msg *protocol.StageFleetMessage
 
 // stageFleet runs at the home for the app machine that pushes build to it: the outposts stage build while this home
 // runs its own, and reconcileUpdateRun switches them once the app machine's dial restarts this home on build.
-func (d *Daemon) stageFleet(msg protocol.StageFleetMessage) (protocol.StageFleetResult, error) {
+func (d *Daemon) stageFleet(ctx context.Context, msg protocol.StageFleetMessage) (protocol.StageFleetResult, error) {
 	var target bridge.Build
 	if err := json.Unmarshal([]byte(msg.Build), &target); err != nil {
 		return protocol.StageFleetResult{}, fmt.Errorf("build: %w", err)
@@ -671,22 +640,31 @@ func (d *Daemon) stageFleet(msg protocol.StageFleetMessage) (protocol.StageFleet
 	if target == d.bridgeIdentity().Build {
 		return protocol.StageFleetResult{}, nil
 	}
-	if missing := d.missingOutpostPlatforms(target); len(missing) > 0 {
+	if missing := d.missingOutpostPlatforms(ctx, target, msg.WithoutOutposts, msg.FromMachine); len(missing) > 0 {
 		return protocol.StageFleetResult{MissingPlatforms: missing}, nil
 	}
+	var superseded *store.UpdateRun
+	var supersededOutcome string
+	var supersededRequesters []string
+	var supersededErr error
+	d.updateRuns.mu.Lock()
 	if latest := d.latestUpdateRun(); latest != nil && latest.Open() {
 		switch {
 		case latest.InstallKind != installKindFleet:
+			d.updateRuns.mu.Unlock()
 			return protocol.StageFleetResult{}, fmt.Errorf("an update of this home is under way (run %s)", latest.ID)
 		case latest.TargetBuild != target.String():
-			d.finishUpdateRun(*latest, protocol.UpdatePhaseFailed, fmt.Sprintf("%s pushed build %s before this home switched to %s", msg.FromName, target, latest.TargetBuild))
+			superseded = latest
+			supersededOutcome = fmt.Sprintf("%s pushed build %s before this home switched to %s", msg.FromName, target, latest.TargetBuild)
+			supersededRequesters, supersededErr = d.finishUpdateRunLocked(*latest, protocol.UpdatePhaseFailed, supersededOutcome)
 		case latest.Phase == string(protocol.UpdatePhaseApplying):
+			d.updateRuns.mu.Unlock()
 			return protocol.StageFleetResult{Run: updateRunToProtocol(latest)}, nil
 		default:
+			d.updateRuns.mu.Unlock()
 			return protocol.StageFleetResult{}, fmt.Errorf("the outposts are still staging for %s in run %s", msg.FromName, latest.ID)
 		}
 	}
-	d.updateRuns.mu.Lock()
 	run, err := d.createUpdateRun(installKindFleet)
 	if err == nil {
 		run.TargetBuild = target.String()
@@ -696,6 +674,9 @@ func (d *Daemon) stageFleet(msg protocol.StageFleetMessage) (protocol.StageFleet
 		err = d.attachPendingRequests(run.ID)
 	}
 	d.updateRuns.mu.Unlock()
+	if superseded != nil {
+		d.notifyUpdateRunFinished(*superseded, supersededRequesters, supersededOutcome, supersededErr)
+	}
 	if err != nil {
 		return protocol.StageFleetResult{}, err
 	}

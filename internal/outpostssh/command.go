@@ -38,20 +38,21 @@ func (c *Client) locate() string {
 }
 
 func (c *Client) command(ctx context.Context, script string) (*exec.Cmd, error) {
-	if strings.ContainsAny(script+c.Instance, "'\n\r") {
-		return nil, fmt.Errorf("remote script must contain no single quotes or newlines")
-	}
 	prefix := `attn_root="$HOME"; if [ -n "$ATTN_HARNESS_DATA_DIR" ] && [ -n "$ATTN_HARNESS_OUTPOST_INSTALL_ROOT" ]; then attn_root="$ATTN_HARNESS_OUTPOST_INSTALL_ROOT"; fi; `
 	if c.Instance != "" && c.Instance != "default" {
-		prefix += `export ATTN_INSTANCE="` + c.Instance + `"; `
+		prefix += `export ATTN_INSTANCE=` + shellWord(c.Instance) + `; `
 	}
 	if toolhome.Scratch() {
 		prefix += `export ` + toolhome.ScratchEnvVar + `=1; `
 	}
 	if headlessTasks, ok := headless.Override(); ok {
-		prefix += `export ` + headless.EnvVar + `="` + headlessTasks + `"; `
+		prefix += `export ` + headless.EnvVar + `=` + shellWord(headlessTasks) + `; `
 	}
-	args := append(c.options(true), "-o", "ControlMaster=no", "-T", "-a", "-x", c.Destination, "sh -c '"+prefix+script+"'")
+	if strings.ContainsAny(prefix+script, "\n\r") {
+		return nil, fmt.Errorf("remote script must contain no newlines")
+	}
+	body := strings.ReplaceAll(prefix+script, "'", `'\''`)
+	args := append(c.options(true), "-o", "ControlMaster=no", "-T", "-a", "-x", c.Destination, "sh -c '"+body+"'")
 	return exec.CommandContext(ctx, "ssh", args...), nil
 }
 func run(ctx context.Context, cmd *exec.Cmd) ([]byte, error) {

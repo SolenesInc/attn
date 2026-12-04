@@ -151,6 +151,10 @@ struct Record {
     #[serde(default)]
     home_daemon_id: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
+    machine_id: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    home_machine_id: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     dial: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     own_home_id: String,
@@ -297,6 +301,10 @@ struct StatusJson<'a> {
     home_name: &'a str,
     #[serde(skip_serializing_if = "str::is_empty")]
     home_daemon_id: &'a str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    machine_id: &'a str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    home_machine_id: &'a str,
     enrollment: String,
     is_home: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -348,6 +356,8 @@ fn status(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
             home_id: &status.record.home_id,
             home_name: &status.record.home_name,
             home_daemon_id: &status.record.home_daemon_id,
+            machine_id: &status.record.machine_id,
+            home_machine_id: &status.record.home_machine_id,
             enrollment: status.describe(),
             is_home: status.is_home(),
             dial,
@@ -429,7 +439,13 @@ fn leave_record(root: &str, home: &str) -> Result<LeaveResult, LoadError> {
     } else {
         new_home_id().map_err(LoadError::Other)?
     };
-    write_record(&record_path, &home_id, &daemon_id).map_err(LoadError::Other)?;
+    write_record(
+        &record_path,
+        &home_id,
+        &daemon_id,
+        &current.record.machine_id,
+    )
+    .map_err(LoadError::Other)?;
     Ok(LeaveResult {
         status: "left",
         home_id,
@@ -471,11 +487,17 @@ fn lock(path: &str) -> Result<File, String> {
     Ok(file)
 }
 
-fn write_record(path: &str, home_id: &str, daemon_id: &str) -> Result<(), String> {
+fn write_record(
+    path: &str,
+    home_id: &str,
+    daemon_id: &str,
+    machine_id: &str,
+) -> Result<(), String> {
     let record = Record {
         role: ROLE_HOME.to_string(),
         home_id: home_id.to_string(),
         home_daemon_id: daemon_id.to_string(),
+        machine_id: machine_id.to_string(),
         recorded_at: Time::now_utc().format(RFC3339),
         ..Record::default()
     };

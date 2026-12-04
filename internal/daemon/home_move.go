@@ -1131,21 +1131,30 @@ func (d *Daemon) homeMoveHandlers() map[string]func(*bridge.Conn, ssh.NewChannel
 func (d *Daemon) answerHomeMoveCheck(ctx context.Context, request homeMoveCheckRequest) homeMoveCheckAnswer {
 	answer := homeMoveCheckAnswer{Dial: d.enrollmentStatus().Dial, Remaps: []store.PathRemap{}, Sleeps: runtime.GOOS == "darwin", Exists: pathsExist(request.Paths)}
 	name := d.bridgeIdentity().Name
-	for _, destination := range request.SSH {
-		client := outpostssh.For(destination, outpostssh.ControlPath(config.InstanceLabel(), "move-"+shortHash(destination)), config.InstanceLabel())
-		err := client.EnsureMaster(ctx)
-		if err == nil {
-			_, err = client.Run(ctx, "true")
-			_ = client.ExitMaster(context.WithoutCancel(ctx))
+	sshChecks := make([]protocol.HomeMoveCheck, len(request.SSH))
+	var wait sync.WaitGroup
+	for i, destination := range request.SSH {
+		wait.Add(1)
+		if !d.life.Go("homeMoveSSHCheck", func() {
+			defer wait.Done()
+			client := outpostssh.For(destination, outpostssh.ControlPath(config.InstanceLabel(), "move-"+shortHash(destination)), config.InstanceLabel())
+			err := client.EnsureMaster(ctx)
+			if err == nil {
+				_, err = client.Run(ctx, "true")
+				_ = client.ExitMaster(context.WithoutCancel(ctx))
+			}
+			if err != nil {
+				err = fmt.Errorf("%s cannot reach %s with its own ssh: %v", name, destination, err)
+			}
+			sshChecks[i] = check("ssh "+destination, err)
+		}) {
+			wait.Done()
+			sshChecks[i] = check("ssh "+destination, errDaemonStopping)
 		}
-		if err != nil {
-			err = fmt.Errorf("%s cannot reach %s with its own ssh: %v", name, destination, err)
-		}
-		answer.Checks = append(answer.Checks, check("ssh "+destination, err))
 	}
-	answer.Checks = append(answer.Checks, d.ghCheck(ctx))
+	localChecks := []protocol.HomeMoveCheck{d.ghCheck(ctx)}
 	if runtime.GOOS == "linux" {
-		answer.Checks = append(answer.Checks, d.lingerCheck(ctx), check("systemd", d.runOnThisMachine(ctx, "systemctl", "--user", "show-environment")))
+		localChecks = append(localChecks, d.lingerCheck(ctx), check("systemd", d.runOnThisMachine(ctx, "systemctl", "--user", "show-environment")))
 	}
 	var copyErrs []string
 	for _, folder := range request.Folders {
@@ -1160,7 +1169,9 @@ func (d *Daemon) answerHomeMoveCheck(ctx context.Context, request homeMoveCheckR
 	if len(copyErrs) > 0 {
 		copyErr = errors.New(strings.Join(copyErrs, "; "))
 	}
-	answer.Checks = append(answer.Checks, check("notebook copy", copyErr))
+	localChecks = append(localChecks, check("notebook copy", copyErr))
+	wait.Wait()
+	answer.Checks = append(sshChecks, localChecks...)
 	return answer
 }
 

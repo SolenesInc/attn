@@ -308,7 +308,7 @@ func Leave(dataRoot, homeID string) (Status, error) {
 			return Status{}, err
 		}
 	}
-	record = Record{Role: RoleHome, HomeID: ownHome, HomeDaemonID: daemonID, RecordedAt: nowStamp()}
+	record = Record{Role: RoleHome, HomeID: ownHome, HomeDaemonID: daemonID, MachineID: record.MachineID, RecordedAt: nowStamp()}
 	if err := writeRecord(recordPath, record); err != nil {
 		return Status{}, err
 	}

@@ -174,7 +174,7 @@ func (c *Client) StageFleet(ctx context.Context, build bridge.Build, from Pusher
 	return c.Run(ctx, command)
 }
 
-// shellWord quotes value for the double-quoted context of a remote script, which holds no single quotes.
+// shellWord quotes value for the double-quoted context of a remote script.
 func shellWord(value string) string {
 	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, `$`, `\$`, "`", "\\`").Replace(value) + `"`
 }

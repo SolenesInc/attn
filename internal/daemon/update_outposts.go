@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/outpostssh"
@@ -17,8 +16,6 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/store"
 )
-
-const homeUpdateNoticeTimeout = 5 * time.Second
 
 type homeUpdateNotice struct {
 	mu     sync.Mutex
@@ -103,6 +100,7 @@ func (d *Daemon) stageOutpost(ctx context.Context, run store.UpdateRun, row stor
 		}
 		return "", nil, fault(string(protocol.UpdateFailureReasonRefused), err)
 	}
+	d.noteOutpostPlatform(row.ID, probe.Platform)
 	build = probedBuild(probe)
 	if err := probe.Enrollment.CheckHome(d.enrollmentHome()); err != nil {
 		return build, nil, fault(string(protocol.UpdateFailureReasonRefused), err)
@@ -151,7 +149,7 @@ func (d *Daemon) sendOutpostNotices(ctx context.Context, run store.UpdateRun, ta
 		if !isOutpostRow(outpost) || outpost.State != store.UpdateOutpostStaged {
 			continue
 		}
-		notice, cancel := context.WithTimeout(ctx, homeUpdateNoticeTimeout)
+		notice, cancel := context.WithTimeout(ctx, bridge.AnswerWithin)
 		_, err := Call[struct{}](notice, d.router(), protocol.HomeUpdateNoticeMessage{Cmd: protocol.CmdHomeUpdateNotice, Host: outpost.ID, Run: run.ID, TargetBuild: target})
 		cancel()
 		if err != nil {

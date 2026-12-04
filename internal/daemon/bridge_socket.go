@@ -119,6 +119,7 @@ func (d *Daemon) outpostServerConfig(dial string) bridge.ServerConfig {
 			before := d.settingValues()
 			r.mu.Lock()
 			wasHome := r.enrollment.IsHome()
+			wasRelaying := r.enrollment.IsOutpost() && r.enrollment.Dial != ""
 			tookHomeID := r.enrollment.AwaitsHomeID()
 			status, err := enrollment.RecordHome(d.dataRoot, enrollment.Home{ID: home.HomeID, DaemonID: home.DaemonID, Name: home.Name, MachineID: home.MachineID, PeerMachineID: home.PeerMachineID}, dial)
 			if err == nil && !tookHomeID {
@@ -141,6 +142,9 @@ func (d *Daemon) outpostServerConfig(dial string) bridge.ServerConfig {
 			d.refreshChangedSettings(before)
 			if wasHome {
 				d.configureOutposts()
+			}
+			if !wasRelaying && d.dialsHome() {
+				d.sendLocalAppsToHome()
 			}
 			d.reloadBrout()
 			d.refreshJobQueueRole()
@@ -230,7 +234,7 @@ func (d *Daemon) acceptOutpostBridge(run *outpostListener, conn *bridge.Conn) {
 			switch state {
 			case bridge.StateConnected:
 				d.updateOutpostListenerState(run, conn, "bridged", nil)
-				if d.relaysApps() {
+				if d.dialsHome() {
 					d.sendLocalAppsToHome()
 				}
 				d.clearHomeUpdateNotice()

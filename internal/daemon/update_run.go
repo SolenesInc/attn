@@ -329,12 +329,7 @@ func (d *Daemon) startRun(without []string, makePlan func() (selfupdate.Plan, er
 	if err != nil {
 		return nil, err
 	}
-	logDir := filepath.Join(d.dataRoot, "update-logs")
-	if err := os.MkdirAll(logDir, 0o700); err != nil {
-		return nil, fmt.Errorf("create the update log folder %s: %w", logDir, err)
-	}
-	id := uuid.NewString()
-	run, err := d.store.CreateUpdateRun(id, string(plan.Kind), string(protocol.UpdatePhasePreparing), filepath.Join(logDir, id+".log"), time.Now())
+	run, err := d.createUpdateRun(string(plan.Kind))
 	if err != nil {
 		return nil, err
 	}
@@ -344,6 +339,15 @@ func (d *Daemon) startRun(without []string, makePlan func() (selfupdate.Plan, er
 	d.publishFact(FactUpdateChanged, run.ID, nil)
 	d.life.Go("runUpdate", func() { d.runUpdate(run, plan, without) })
 	return d.latestUpdateRun(), nil
+}
+
+func (d *Daemon) createUpdateRun(kind string) (store.UpdateRun, error) {
+	logDir := filepath.Join(d.dataRoot, "update-logs")
+	if err := os.MkdirAll(logDir, 0o700); err != nil {
+		return store.UpdateRun{}, fmt.Errorf("create the update log folder %s: %w", logDir, err)
+	}
+	id := uuid.NewString()
+	return d.store.CreateUpdateRun(id, kind, string(protocol.UpdatePhasePreparing), filepath.Join(logDir, id+".log"), time.Now())
 }
 
 // stagedPlan refuses a tree whose daemon is the build this daemon is, as after a change to the app alone: its
@@ -444,15 +448,17 @@ func (d *Daemon) setUpdatePhase(run store.UpdateRun, phase protocol.UpdatePhase)
 	d.publishFact(FactUpdateChanged, run.ID, nil)
 }
 
-func (d *Daemon) finishUpdateRun(run store.UpdateRun, phase protocol.UpdatePhase, outcome string) {
+func (d *Daemon) finishUpdateRunLocked(run store.UpdateRun, phase protocol.UpdatePhase, outcome string) (requesters []string, err error) {
 	d.logf("update run %s %s: %s", run.ID, phase, outcome)
-	d.updateRuns.mu.Lock()
-	err := d.store.FinishUpdateRun(run.ID, string(phase), outcome, time.Now())
-	requesters := run.Requesters
+	err = d.store.FinishUpdateRun(run.ID, string(phase), outcome, time.Now())
+	requesters = run.Requesters
 	if latest := d.latestUpdateRun(); latest != nil && latest.ID == run.ID {
 		requesters = latest.Requesters
 	}
-	d.updateRuns.mu.Unlock()
+	return requesters, err
+}
+
+func (d *Daemon) notifyUpdateRunFinished(run store.UpdateRun, requesters []string, outcome string, err error) {
 	if err != nil {
 		d.logf("update run %s: finish: %v", run.ID, err)
 	}
@@ -461,6 +467,13 @@ func (d *Daemon) finishUpdateRun(run store.UpdateRun, phase protocol.UpdatePhase
 		d.tellRequester(requester, "update-run/"+run.ID+"/"+requester, "attn update finished: "+outcome)
 	}
 	pausepoint.At(pausepoint.UpdateRunFinished)
+}
+
+func (d *Daemon) finishUpdateRun(run store.UpdateRun, phase protocol.UpdatePhase, outcome string) {
+	d.updateRuns.mu.Lock()
+	requesters, err := d.finishUpdateRunLocked(run, phase, outcome)
+	d.updateRuns.mu.Unlock()
+	d.notifyUpdateRunFinished(run, requesters, outcome, err)
 }
 
 func (d *Daemon) failUpdateRun(run store.UpdateRun, cause string) {
@@ -660,7 +673,7 @@ func (d *Daemon) reconcileUpdateRun() {
 	d.setUpdatePhase(*run, protocol.UpdatePhaseOutposts)
 	summary := d.settleMachineRows(*run) + d.switchOutposts(*run)
 	d.finishUpdateRun(*run, protocol.UpdatePhaseDone, "attn is now running "+running+"."+summary)
-	d.kickHomeDial()
+	d.redialHome()
 }
 
 // settleMachineRows ends the home and app machine rows of a run this daemon's build reached: a staged one switched

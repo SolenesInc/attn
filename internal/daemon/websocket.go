@@ -532,7 +532,7 @@ func normalizeWSHost(value string) string {
 func (d *Daemon) handleWS(w http.ResponseWriter, r *http.Request) {
 	relay := appRelayFrom(r.Context())
 	machineLink := r.URL.Path == machineWSPath
-	if relay == nil && !machineLink && d.relaysApps() {
+	if relay == nil && !machineLink && d.dialsHome() {
 		d.relayAppToHome(w, r)
 		return
 	}

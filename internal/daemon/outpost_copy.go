@@ -207,6 +207,9 @@ func (d *Daemon) dropStaleCopy() error {
 	d.outpost.mu.Lock()
 	wasOutpost := d.outpost.enrollment.IsOutpost()
 	status, err := enrollment.Load(d.dataRoot)
+	if err == nil && status.IsHome() && status.MachineID != d.store.MachineID() {
+		status, err = enrollment.RecordMachineID(d.dataRoot, d.store.MachineID())
+	}
 	if err == nil {
 		d.installEnrollmentLocked(status)
 	}

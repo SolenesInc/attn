@@ -35,6 +35,7 @@ type world struct {
 	clock        *stepclock.Clock
 	pauses       *testworld.Pauses
 	bridgeDialer func(context.Context, string, string) (net.Conn, error)
+	outpostSSH   func(string) daemon.OutpostRemote
 	diagHost     string
 	diagPort     string
 }
@@ -138,7 +139,7 @@ func (w *world) start() {
 	if os.Getenv("ATTN_TEST_WIRE_ON_PTY_HOST") != "" && !w.bubbled && w.terms == nil {
 		w.T.Cleanup(func() { ptyhost.ReapDataDir(filepath.Dir(w.Socket)) })
 	}
-	started, err := daemon.StartWireDaemonWithTerminals(w.Socket, w.unix, w.ws, w.diag, terminals, !w.bubbled, w.clock, w.gardenClock, w.bridgeDialer)
+	started, err := daemon.StartWireDaemonWithTerminals(w.Socket, w.unix, w.ws, w.diag, terminals, !w.bubbled, w.clock, w.gardenClock, w.bridgeDialer, w.outpostSSH)
 	if err != nil {
 		w.T.Fatalf("start daemon: %v", err)
 	}
@@ -150,6 +151,13 @@ func (w *world) useBridgeDialer(dial func(context.Context, string, string) (net.
 	w.bridgeDialer = dial
 	if w.daemon != nil {
 		w.daemon.UseBridgeDialer(dial)
+	}
+}
+
+func (w *world) useOutpostSSHFor(factory func(string) daemon.OutpostRemote) {
+	w.outpostSSH = factory
+	if w.daemon != nil {
+		w.daemon.UseOutpostSSHFor(factory)
 	}
 }
 
