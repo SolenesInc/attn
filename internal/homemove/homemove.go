@@ -214,12 +214,16 @@ func Apply(dataRoot, dbPath string, hooks ApplyHooks) (Record, bool, error) {
 	if err != nil || !found || record.Step != StepCommitted {
 		return record, false, err
 	}
+	staged := StagedDatabase(dataRoot, record.ID)
+	hasStagedDatabase := exists(staged)
+	if !hasStagedDatabase && (!exists(PreMoveDatabase(dataRoot, record.ID)) || !exists(dbPath)) {
+		return record, false, fmt.Errorf("move %s has neither a staged database nor a completed database swap", record.ID)
+	}
 	pre := preMove(dataRoot, record.ID)
 	if err := os.MkdirAll(filepath.Join(pre, "files"), 0o700); err != nil {
 		return record, false, err
 	}
-	staged := StagedDatabase(dataRoot, record.ID)
-	if exists(staged) {
+	if hasStagedDatabase {
 		if exists(dbPath) {
 			if err := checkpoint(dbPath); err != nil {
 				return record, false, err

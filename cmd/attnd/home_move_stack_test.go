@@ -23,6 +23,7 @@ import (
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/enrollment"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/homemove"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/profiles"
 	"github.com/victorarias/attn/internal/protocol"
@@ -139,7 +140,7 @@ func healthyMachine(t *testing.T, s *testworld.Stack) {
 	})
 }
 
-func newMovingPair(t *testing.T) *movingPair {
+func newMovingPair(t *testing.T, setupTarget func(*testworld.Stack)) *movingPair {
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
 	for _, s := range []*testworld.Stack{home, outpost} {
 		s.Vars = append(s.Vars, "SHELL=/bin/bash")
@@ -149,6 +150,9 @@ func newMovingPair(t *testing.T) *movingPair {
 	pair.SSH.Route("oldhome", home)
 	healthyMachine(t, home)
 	healthyMachine(t, outpost)
+	if setupTarget != nil {
+		setupTarget(outpost)
+	}
 	pair.Start()
 	m := &movingPair{OutpostPair: pair, t: t, shellH: fakeagent.Harness(protocol.SessionAgentShell)}
 	m.onHome = home.Spawn(pair.App, m.shellH, home.Path("shell"))
@@ -246,7 +250,7 @@ func role(t *testing.T, s *testworld.Stack) enrollment.Status {
 }
 
 func TestHomeMoveKeepsTerminalsAndMovesBack(t *testing.T) {
-	m := newMovingPair(t)
+	m := newMovingPair(t, nil)
 	home, outpost := m.Home, m.Outpost
 	homeMachine := role(t, home).MachineID
 	beforeH, beforeO := m.echo(m.App, "start")
@@ -407,6 +411,64 @@ func closedUsage(t *testing.T, s *testworld.Stack, id string) string {
 	}
 	t.Fatalf("the session ledger has no closed session %s", id)
 	return ""
+}
+
+func TestHomeMoveRollbackCannotAbortATargetThatIsCommitting(t *testing.T) {
+	var install *testworld.Pause
+	m := newMovingPair(t, func(outpost *testworld.Stack) {
+		install = outpost.PauseAt(pausepoint.HomeMoveTargetInstallingUnit)
+	})
+	home, outpost := m.Home, m.Outpost
+	awaitMachineNotebook(t, m.App, m.Host, protocol.OutpostNotebookStateInSync)
+	moving := home.Launch(testworld.Invocation{Args: []string{"home", "move", "outpost", "--via", "oldhome", "--json"}})
+	releaseInstall := install.Take()
+	m.Disconnect()
+	var interrupted protocol.HomeMove
+	moving.Wait().JSON(t, &interrupted)
+	if interrupted.Step != "committing" || !strings.Contains(protocol.Deref(interrupted.Error), "did not confirm the commit") {
+		t.Fatalf("move after the bridge dropped: %s", describeMove(interrupted))
+	}
+
+	redialOnce(home, m.Reconnect)
+	awaitConnected(t, home.App(), m.Host)
+	rollback := home.Attn("home", "rollback")
+	if rollback.Code == 0 || !strings.Contains(rollback.Stderr, "retry once it finishes") {
+		t.Fatalf("rollback during target commit: exit %d\n%s%s", rollback.Code, rollback.Stdout, rollback.Stderr)
+	}
+	if waiting := homeMoveJSON(t, home, "status"); waiting.Step != "committing" {
+		t.Fatalf("move after a refused rollback: %s", describeMove(waiting))
+	}
+	m.requireRoles(t, true)
+
+	m.SSH.Fail(m.Destination, "ssh: connect to host outpost port 22: No route to host")
+	releaseInstall()
+	outpost.AwaitStopped()
+}
+
+func TestHomeMoveTargetWithoutAStagedDatabaseKeepsItsEnrollment(t *testing.T) {
+	m := newMovingPair(t, nil)
+	home, outpost := m.Home, m.Outpost
+	awaitMachineNotebook(t, m.App, m.Host, protocol.OutpostNotebookStateInSync)
+	originalHome := homeID(t, home)
+	move := homeMoveJSON(t, home, "move", "outpost", "--via", "oldhome")
+	if move.Step != "committed" || protocol.Deref(move.ID) == "" {
+		t.Fatalf("move: %s", describeMove(move))
+	}
+	home.AwaitStopped()
+	outpost.AwaitStopped()
+	if err := os.Remove(homemove.StagedDatabase(outpost.Dir, *move.ID)); err != nil {
+		t.Fatal(err)
+	}
+
+	start := outpost.Run(testworld.Invocation{Args: []string{"daemon"}, Env: []string{"ATTN_HOME_UNIT=1"}})
+	if start.Code == 0 || !strings.Contains(start.Stderr, "neither a staged database nor a completed database swap") {
+		t.Fatalf("start after losing the staged database: exit %d\n%s%s", start.Code, start.Stdout, start.Stderr)
+	}
+	var status enrollmentJSON
+	outpost.Attn("enrollment", "status", "--json").JSON(t, &status)
+	if status.Role != string(enrollment.RoleOutpost) || status.HomeID != originalHome {
+		t.Fatalf("enrollment after refused startup = %+v, want the original outpost enrollment", status)
+	}
 }
 
 func TestHomeMoveRollbackKeepsOneHomeAtATime(t *testing.T) {
@@ -1951,7 +2013,7 @@ func TestTheNewHomesUnitStartsItAloneAndItsAutomationsRun(t *testing.T) {
 
 func TestTheNewHomeRunsUnderItsUnitWhateverStartsFirst(t *testing.T) {
 	moved := func(t *testing.T) (*movingPair, string, string, string) {
-		m := newMovingPair(t)
+		m := newMovingPair(t, nil)
 		pidHome, pidOut := m.echo(m.App, "start")
 		awaitMachineNotebook(t, m.App, m.Host, protocol.OutpostNotebookStateInSync)
 		if move := homeMoveJSON(t, m.Home, "move", "outpost", "--via", "oldhome"); move.Step != "committed" {

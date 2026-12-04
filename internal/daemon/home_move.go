@@ -52,7 +52,10 @@ const (
 	stepRefused  = "refused"
 )
 
+var errTargetMoveInProgress = errors.New("this machine is already staging, committing or aborting a home move; retry once it finishes")
+
 type homeMoveRuntime struct {
+	targetMu sync.Mutex
 	mu       sync.Mutex
 	inFlight bool
 	held     bool
@@ -890,7 +893,7 @@ func (d *Daemon) rollbackHomeMove(ctx context.Context) (protocol.HomeMove, bool,
 	}
 	switch record.Step {
 	case homemove.StepStaged:
-		if err := homemove.Abort(d.dataRoot, record.ID); err != nil {
+		if err := d.abortStagedHome(record.ID); err != nil {
 			return moveInfo(record), false, err
 		}
 		record.Step = homemove.StepAborted
@@ -1125,7 +1128,7 @@ func (d *Daemon) homeMoveHandlers() map[string]func(*bridge.Conn, ssh.NewChannel
 			if err := json.Unmarshal(raw, &request); err != nil {
 				return nil, err
 			}
-			return nil, homemove.Abort(d.dataRoot, request.ID)
+			return nil, d.abortStagedHome(request.ID)
 		}),
 	}
 }
@@ -1242,13 +1245,12 @@ func (d *Daemon) receiveHomeMoveStage(conn *bridge.Conn, incoming ssh.NewChannel
 	if err != nil {
 		reply.Error = err.Error()
 		d.logf("home move %s: staging failed: %v", stage.Record.ID, err)
-		_ = homemove.Abort(d.dataRoot, stage.Record.ID)
 	}
 	_ = json.NewEncoder(stream).Encode(reply)
 	_, _ = io.Copy(io.Discard, stream)
 }
 
-func (d *Daemon) stageMovedHome(stage homeMoveStage, stream io.Reader) error {
+func (d *Daemon) stageMovedHome(stage homeMoveStage, stream io.Reader) (err error) {
 	record := stage.Record
 	status := d.enrollmentStatus()
 	switch {
@@ -1262,6 +1264,15 @@ func (d *Daemon) stageMovedHome(stage homeMoveStage, stream io.Reader) error {
 	if err := homemove.CheckRoots(record.Roots); err != nil {
 		return err
 	}
+	if !d.homeMove.targetMu.TryLock() {
+		return errTargetMoveInProgress
+	}
+	defer d.homeMove.targetMu.Unlock()
+	if latest, found, err := homemove.Latest(d.dataRoot); err != nil {
+		return err
+	} else if found && latest.Side == homemove.SideTo && latest.Step == homemove.StepCommitted {
+		return fmt.Errorf("this machine has already committed move %s", latest.ID)
+	}
 	if err := d.forgetOtherStagedMoves(record.ID); err != nil {
 		return err
 	}
@@ -1269,6 +1280,11 @@ func (d *Daemon) stageMovedHome(stage homeMoveStage, stream io.Reader) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
+	defer func() {
+		if err != nil {
+			_ = os.RemoveAll(dir)
+		}
+	}()
 	snapshot := homemove.Snapshot(d.dataRoot, record.ID)
 	expected := map[string]homemove.File{}
 	for _, file := range record.Files {
@@ -1399,7 +1415,19 @@ func (d *Daemon) forgetOtherStagedMoves(keep string) error {
 	return nil
 }
 
+func (d *Daemon) abortStagedHome(id string) error {
+	if !d.homeMove.targetMu.TryLock() {
+		return errTargetMoveInProgress
+	}
+	defer d.homeMove.targetMu.Unlock()
+	return homemove.Abort(d.dataRoot, id)
+}
+
 func (d *Daemon) commitStagedHome(id string) error {
+	if !d.homeMove.targetMu.TryLock() {
+		return errTargetMoveInProgress
+	}
+	defer d.homeMove.targetMu.Unlock()
 	record, err := homemove.Read(d.dataRoot, id)
 	if err != nil {
 		return fmt.Errorf("this machine has not staged move %s: %w", id, err)
@@ -1414,6 +1442,7 @@ func (d *Daemon) commitStagedHome(id string) error {
 		}
 	case homemove.StepStaged:
 		crashpoint.At("home-move-target-committing")
+		pausepoint.At(pausepoint.HomeMoveTargetInstallingUnit)
 		if err := d.installHomeUnit(context.Background()); err != nil {
 			return fmt.Errorf("install the systemd unit that starts the home: %w", err)
 		}

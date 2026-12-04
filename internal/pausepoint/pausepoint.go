@@ -118,6 +118,7 @@ const (
 	OutpostBridgeAccept            = "outpost-bridge-accept"
 	HomeMoveFinished               = "home-move-finished"
 	HomeMoveChecking               = "home-move-checking"
+	HomeMoveTargetInstallingUnit   = "home-move-target-installing-unit"
 	OutpostAdoptionDeferred        = "outpost-adoption-deferred"
 	OutpostViewsSending            = "outpost-views-sending"
 	OutpostBridgeDialed            = "outpost-bridge-dialed"
