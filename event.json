@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: held-push test hang from a stepped-clock deadline shift",
+  "at": "2026-12-04T15:32:23.368Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/47350445489",
+  "repairs": "35f14632b"
+}
