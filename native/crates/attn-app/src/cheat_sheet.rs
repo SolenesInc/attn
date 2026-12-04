@@ -113,7 +113,7 @@ const SECTIONS: &[Section] = &[
                 "Jump to the oldest automation turn",
                 &[Of(Action::SessionNextRun)],
                 |_| {
-                    "In queue flow, settling walks the rest of the automations queue, then takes you back to the queue.".into()
+                    "In queue flow, settling or closing walks the rest of the automations queue, then takes you back to the queue.".into()
                 },
             ),
             line("All agents", &[Of(Action::SidebarAgentList)]),

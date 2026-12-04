@@ -1,5 +1,5 @@
 use attn_app::Action;
-use attn_protocol::{AutomationProvenance, Session};
+use attn_protocol::{AutomationProvenance, Session, SessionUnregisteredMessage};
 use attn_testkit::{Daemon, Target, World};
 
 use super::super::palette::{self, run_command};
@@ -614,6 +614,65 @@ fn settling_the_automations_queue_s_last_turn_with_nothing_owed_in_the_queue_goe
     );
     changes(&mut world, turn("agent", 0));
     assert_eq!(sent_ids(&world, "desktop_show_session"), ["only", "agent"]);
+}
+
+#[test]
+fn closing_an_automations_queue_agent_walks_that_queue_then_the_queue_then_home() {
+    let (agent, first, second) = (
+        turn("agent", 50),
+        run("first", "r1", Some(40)),
+        delegated("second", "first", Some(30)),
+    );
+    let (idle, last) = (session("idle", "working"), run("last", "r3", Some(10)));
+    let mut world = World::start(Daemon::scripted().state(queue(one_desktop(vec![
+        agent.clone(),
+        first.clone(),
+        second.clone(),
+        idle.clone(),
+    ]))));
+    let close = |world: &mut World, leaving: &Session, left: &[&Session]| {
+        daemon_shows(world, &[&[leaving][..], left].concat(), &leaving.id);
+        world.gesture(|app| app.key(chord(Action::SessionClose)));
+        world.daemon.emit(SessionUnregisteredMessage {
+            session: leaving.clone(),
+            ..SessionUnregisteredMessage::new()
+        });
+        world.settle();
+    };
+
+    next_run(&mut world);
+    close(&mut world, &first, &[&agent, &second, &idle]);
+    assert_eq!(
+        sent_ids(&world, "desktop_show_session"),
+        ["first", "second"],
+        "closing a turn of the automations queue opens its next owed turn"
+    );
+
+    close(&mut world, &second, &[&agent, &idle]);
+    assert_eq!(
+        sent_ids(&world, "desktop_show_session"),
+        ["first", "second", "agent"],
+        "past the automations queue's last turn the queue's oldest turn opens"
+    );
+
+    changes(&mut world, last.clone());
+    close(&mut world, &agent, &[&last, &idle]);
+    assert_eq!(
+        sent_ids(&world, "desktop_show_session"),
+        ["first", "second", "agent"],
+        "closing a queue agent never opens the automations queue"
+    );
+
+    next_run(&mut world);
+    close(&mut world, &last, &[&idle]);
+    assert_eq!(sent_ids(&world, "desktop_close_tile").len(), 4);
+    assert!(at_home(&world), "home once neither queue owes a turn");
+    changes(&mut world, turn("idle", 0));
+    assert_eq!(
+        sent_ids(&world, "desktop_show_session"),
+        ["first", "second", "agent", "last", "idle"],
+        "home follows the queue"
+    );
 }
 
 #[test]

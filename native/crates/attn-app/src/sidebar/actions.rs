@@ -232,15 +232,26 @@ pub(crate) fn settle_key(state: &mut State, tx: &mut Tx) {
     let bands = queue::bands(&state.facts, now_ms);
     let runs = queue::automation_bands(&state.facts, now_ms);
     let settled = |b: &queue::Bands<'_>| b.settled.iter().any(|row| row.session.id == id);
-    let head = if settled(&bands) {
-        bands.head()
+    let head = |b: &queue::Bands<'_>| b.head().map(|head| head.id.clone());
+    let to = if settled(&bands) {
+        head(&bands)
     } else if settled(&runs) {
-        runs.head().or_else(|| bands.head())
+        back_to_the_queue(head(&runs), &bands)
     } else {
         return;
     };
-    match head.map(|head| head.id.clone()) {
-        Some(head) => open_agent(state, &head, tx),
+    open_or_go_home(state, to, tx);
+}
+
+/// Past the automations queue's last owed turn the user goes back to the queue: to its head, or
+/// home (`None`) when it owes none.
+fn back_to_the_queue(next_run: Option<String>, bands: &queue::Bands<'_>) -> Option<String> {
+    next_run.or_else(|| bands.head().map(|head| head.id.clone()))
+}
+
+fn open_or_go_home(state: &mut State, to: Option<String>, tx: &mut Tx) {
+    match to {
+        Some(id) => open_agent(state, &id, tx),
         None => crate::home::go(state, true, tx),
     }
 }
@@ -333,11 +344,19 @@ pub(crate) fn closing(state: &mut State, session: &str, tx: &mut Tx) {
     }
 }
 
-/// In queue flow, leaving an agent on screen that is closing opens the oldest turn owed by
-/// another agent.
+/// In queue flow, leaving an agent on screen that is closing moves on as its turn closing would:
+/// from the automations queue to that queue's next owed turn, then back to the queue; from any
+/// other agent to the oldest turn owed by another agent.
 fn move_on_from(state: &mut State, leaving: &str, tx: &mut Tx) {
     if !queue_flow(state) {
         return;
+    }
+    if session(state, leaving).is_some_and(queue::in_automations_queue) {
+        let now_ms = state.window.now_ms;
+        let runs = queue::automation_bands(&state.facts, now_ms);
+        let next_run = runs.next_turn_after(&runs.turn_ids(), leaving);
+        let to = back_to_the_queue(next_run, &queue::bands(&state.facts, now_ms));
+        return open_or_go_home(state, to, tx);
     }
     let next = queue::oldest_wanted(&state.facts, Some(leaving)).map(|s| s.id.clone());
     if let Some(id) = next {
@@ -359,9 +378,8 @@ pub(crate) fn advance(state: &mut State, tx: &mut Tx) {
     let on_screen = state.window.on_screen(&state.facts);
     let bands = queue::bands(&state.facts, state.window.now_ms);
     let runs = queue::automation_bands(&state.facts, state.window.now_ms);
-    let ids = |b: &queue::Bands<'_>| b.turns.iter().map(|r| r.session.id.clone()).collect();
-    let previous = std::mem::replace(&mut state.window.queue_turns, ids(&bands));
-    let previous_runs = std::mem::replace(&mut state.window.automation_turns, ids(&runs));
+    let previous = std::mem::replace(&mut state.window.queue_turns, bands.turn_ids());
+    let previous_runs = std::mem::replace(&mut state.window.automation_turns, runs.turn_ids());
     let following = state.window.follow_next_turn
         && (state.window.view == View::Home
             || crate::home::shows_sessions(state.facts.current_desktop()));
@@ -374,7 +392,7 @@ pub(crate) fn advance(state: &mut State, tx: &mut Tx) {
                 .advance_after_turn_closed(&previous, on_screen.as_deref())
                 .or_else(|| {
                     runs.advance_after_turn_closed(&previous_runs, on_screen.as_deref())
-                        .map(|next| next.or_else(head))
+                        .map(|next| back_to_the_queue(next, &bands))
                 }),
         ),
         View::Home => ("", None),

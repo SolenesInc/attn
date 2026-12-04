@@ -385,8 +385,17 @@ impl<'a> Bands<'a> {
         if closed.offline || closed.session.turn_by_agent == Some(true) {
             return None;
         }
-        if let Some(head) = self.head().filter(|h| h.priority == Some(true)) {
-            return Some(Some(head.id.clone()));
+        Some(self.next_turn_after(previous_turns, id))
+    }
+
+    /// The turn the user moves on to from `id`: a priority head, else the next turn still owed
+    /// after `id` in `previous_turns`, else the head. `None` when no other turn is owed.
+    pub fn next_turn_after(&self, previous_turns: &[String], id: &str) -> Option<String> {
+        if let Some(head) = self
+            .head()
+            .filter(|h| h.priority == Some(true) && h.id != id)
+        {
+            return Some(head.id.clone());
         }
         let still: HashSet<&str> = self
             .turns
@@ -399,12 +408,16 @@ impl<'a> Bands<'a> {
             .position(|t| t == id)
             .map_or(0, |at| at + 1);
         let n = previous_turns.len();
-        let next = (0..n)
+        (0..n)
             .map(|offset| &previous_turns[(at + offset) % n])
             .find(|t| *t != id && still.contains(t.as_str()))
             .cloned()
-            .or_else(|| self.head().map(|h| h.id.clone()));
-        Some(next)
+            .or_else(|| self.head().filter(|h| h.id != id).map(|h| h.id.clone()))
+    }
+
+    /// The ids of the owed turns, in queue order.
+    pub fn turn_ids(&self) -> Vec<String> {
+        self.turns.iter().map(|r| r.session.id.clone()).collect()
     }
 }
 

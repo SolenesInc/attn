@@ -45,7 +45,9 @@ go to the agent at the top of the queue.
 Closing the agent on your screen moves you the same way, as if you had pressed
 Cmd+J. If nobody is waiting, you stay where the close leaves you. You also stay
 where you are when you close another agent from its row, a shell, or one of two
-tiles that show the same agent.
+tiles that show the same agent. The exception is an agent of
+[the automations queue](#the-automations-queue): closing it walks that queue,
+as settling it does.
 
 ## Settle
 
@@ -95,9 +97,9 @@ You visit the automations queue on purpose, and it sends you back to the queue:
 1. Press Cmd+Shift+J (Ctrl+Alt+J on Linux) to open the oldest turn the
    automations queue owes you, in either flow. When it owes none, the key does
    nothing.
-2. Prompt the agent, then settle it with Cmd+Shift+E (Ctrl+Alt+E on Linux). In
-   queue flow, Attn opens the next turn the automations queue owes. In desktop
-   flow, you stay where you are.
+2. Prompt the agent, then settle it with Cmd+Shift+E (Ctrl+Alt+E on Linux), or
+   close it. In queue flow, Attn opens the next turn the automations queue owes.
+   In desktop flow, you stay where you are.
 3. In queue flow, after the last of those turns, Attn takes you to the oldest
    turn of the queue, or Home when the queue owes nothing.
 
