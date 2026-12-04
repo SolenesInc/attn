@@ -7,10 +7,10 @@ replace superseded findings rather than appending probe logs.
 
 ## Per-harness references
 
-- [Claude Code](harnesses/claude.md): hooks, idle compaction, trust, OSC 7501,
-  MCP, mods, agent view, model call spare.
-- [Codex](harnesses/codex.md): plain TUI, hooks, `/side`, rollouts, local
-  memories, updates, `codex exec`.
+- [Claude Code](harnesses/claude.md): hooks, idle compaction, trust, skills,
+  OSC 7501, MCP, mods, agent view, model call spare.
+- [Codex](harnesses/codex.md): plain TUI, hooks, skills, `/side`, rollouts,
+  local memories, updates, `codex exec`.
 - [Codex app-server](harnesses/codex-app-server.md): shared app-server,
   `--remote` TUI, drain/restarts, trust, MCP, ephemeral model calls.
 - [Sigma](harnesses/sigma.md): Sigma server (formerly Nisse), authors,

@@ -88,6 +88,27 @@ Rules for adding claims: [Harness behavior](../harnesses.md).
   output exactly, keeping the composer's draft, so `Facts.ScrollToBottom`
   names it `[2.1.332]`.
 
+## Skills
+
+`[2.1.336, measured with project skills in .claude/skills]`
+
+- **Slash-only skill:** `disable-model-invocation: true` in `SKILL.md`'s
+  frontmatter keeps the skill out of the `skill_listing` attachment the model
+  receives. The `/` autocomplete still lists it with its description, and
+  typing `/<name>` runs it, interactive and in `-p`. The Skill tool refuses
+  it with "cannot be used with Skill tool due to disable-model-invocation. Ask
+  the user to run /<name> themselves … Do not replicate this skill's workflow
+  by other means". Asked for what only that skill's description covers, the
+  model searched the disk, read its `SKILL.md` and declined to follow it.
+  Claude ignores `agents/openai.yaml`.
+- **Print-mode init:** `skills` and `slash_commands` in the `init` event
+  list slash-only skills too, so they do not show what the model sees.
+- **Relative links:** a loaded skill arrives with its base directory, and the
+  model resolves `../<other-skill>/…` from it. A typed slash-only skill read
+  `../<other-skill>/references/<x>.md`; a typed skill read a file inside a
+  slash-only skill's folder, and followed a link to a slash-only skill's
+  `SKILL.md`.
+
 ## Program status (OSC 7501)
 
 `[2.1.295–319]`

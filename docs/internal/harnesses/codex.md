@@ -29,6 +29,37 @@ Rules for adding claims: [Harness behavior](../harnesses.md).
   `session_meta.forked_from_id` (attn's SessionStart matcher omits `fork`, so
   attn learns of it at UserPromptSubmit). Esc exits 0 `[0.162.1]`.
 
+## Skills
+
+`[0.174.0 in codex exec, and the 0.174.0 TUI over a 0.171.0 background
+service; measured with project skills in .agents/skills on gpt-6.2-sol]`
+
+- **Hiding a skill from the model:** `agents/openai.yaml` in the skill's
+  folder holding
+
+  ```yaml
+  policy:
+    allow_implicit_invocation: false
+  ```
+
+  keeps the skill out of the skills list in the developer message. Codex
+  ignores `disable-model-invocation` in `SKILL.md`: a skill with only that
+  key loads without a warning and is listed to the model. Asked for what its
+  description covers, the model opened it unprompted in both of two runs, and
+  followed it in one.
+- **Typing a skill:** skills autocomplete after `$` as `[Skill]` rows, not
+  after `/`, and a hidden skill is listed too. `$<name>` runs it in the TUI
+  and in `codex exec`: Codex adds a user message holding
+  `<skill><name>…</name><path>…/SKILL.md</path>` and the file's text, with
+  an absolute path. A plain request that names a hidden skill also runs it: the
+  model searched the skill directories for it.
+- **Relative links:** the model resolves `../<other-skill>/…` from the
+  injected path. A typed hidden skill read `../<other-skill>/references/<x>.md`,
+  and a typed skill read a file inside a hidden skill's folder. A typed skill
+  whose link pointed at a hidden skill's `SKILL.md` was not followed: the
+  model read `disable-model-invocation: true` in that file and told the user
+  to type `$<name>`.
+
 ## `/side` ephemeral conversations
 
 `[0.167.0]`
