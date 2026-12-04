@@ -631,6 +631,58 @@ func TestDaemonStartupQueriesTheKeychainOnce(t *testing.T) {
 	servingBrout(t, w)
 }
 
+func TestHomeServesWhileItsLegacyBroutKeyWaitsForTheKeychain(t *testing.T) {
+	w := newWorld(t)
+	provider := testworld.StartSystemOne(t)
+	t.Setenv(config.TypeSafeURLEnv, provider.URL)
+	w.stop()
+	holdTypeSafeKeyAsAnOlderBuildCould(t, w, nil, typeSafeKey)
+
+	keychain := testworld.StartKeychain(t)
+	t.Setenv(config.TestKeychainEnv, keychain.URL)
+	writeArrived := keychain.NeverAnswerWrites()
+	defer keychain.AnswerWrites()
+	started := make(chan struct{})
+	go func() {
+		defer close(started)
+		w.start()
+	}()
+	select {
+	case <-started:
+	case <-time.After(fakeagent.HangGuard):
+		keychain.AnswerWrites()
+		<-started
+		t.Fatal("the daemon did not start while the keychain write waited")
+	}
+	if t.Failed() {
+		return
+	}
+	select {
+	case <-writeArrived:
+	case <-time.After(fakeagent.HangGuard):
+		t.Fatal("the legacy Brout key did not reach the keychain")
+	}
+	if state := broutState(w); state != "off: brout.config is not read yet" {
+		t.Fatalf("waiting for the keychain, brout.state is %q", state)
+	}
+	app := w.App()
+	if doc, present := app.Initial.Settings[setting.BroutConfig.Key]; present && doc != "" {
+		t.Fatalf("the app saw a converted document before the keychain accepted it: %v", doc)
+	}
+
+	keychain.AnswerWrites()
+	w.awaitJobsSettled()
+	if stored := broutStored(t, w, keychain); stored.typeSafeKeyRow || stored.secrets != `{"typesafe":{"api_key":"`+typeSafeKey+`"}}` {
+		t.Fatal("the legacy key was not moved from the database into the keychain")
+	}
+	if test := testBrout(t, app, "typesafe/jev-latest"); test.Status != http.StatusOK {
+		t.Fatalf("the converted model answered %+v", test)
+	}
+	if calls := provider.Calls(); len(calls) != 1 || calls[0].Authorization != "Bearer "+typeSafeKey {
+		t.Fatalf("the converted model did not use the migrated key")
+	}
+}
+
 func TestATypeSafeKeyTheKeychainRefusedToReadIsConvertedAtTheNextCheckpoint(t *testing.T) {
 	const key = "ts-older-build-6b1f3d9e2c"
 	w, _, _ := supervisorWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })

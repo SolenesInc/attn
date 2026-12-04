@@ -96,7 +96,8 @@ func (d *Daemon) startBroutLoad(force bool) {
 		return
 	}
 
-	legacyInKeychain := d.store.GetSetting(setting.BroutTypeSafeKey.Key) == setting.SecretInKeychain &&
+	legacy := d.store.GetSetting(setting.BroutTypeSafeKey.Key)
+	legacyInKeychain := legacy == setting.SecretInKeychain &&
 		strings.TrimSpace(d.store.GetSetting(setting.BroutConfig.Key)) == ""
 	secretsInKeychain := d.store.GetSetting(setting.BroutSecrets.Key) == setting.SecretInKeychain
 
@@ -109,7 +110,7 @@ func (d *Daemon) startBroutLoad(force bool) {
 	l.gen++
 	gen := l.gen
 	oldCancel := l.cancel
-	if !legacyInKeychain && !secretsInKeychain {
+	if legacy == "" && !secretsInKeychain {
 		l.cancel, l.loading = nil, false
 		l.mu.Unlock()
 		if oldCancel != nil {
@@ -149,6 +150,10 @@ func (d *Daemon) startBroutLoad(force bool) {
 			l.loading, l.cancel = false, nil
 		}
 		l.mu.Unlock()
+		return
+	}
+	if !legacyInKeychain && !secretsInKeychain {
+		answer <- broutKeychainFetch{}
 		return
 	}
 	go func() {
