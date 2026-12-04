@@ -16,7 +16,9 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
   processes. `a-reframe` teaches you the expert words for what you are
   building and rewrites your description with them. `a-sharpen` makes a task
   deeper, not bigger, and rewrites its prompt so it can become a seed or a
-  delegation brief. Attn installs the skills beside attn-workflow for each
+  delegation brief. At the end of a session, `a-reflect` proposes a change
+  for each lesson the session taught, from a check or a test down to a line
+  of agent guidance, and edits nothing until you approve. Attn installs the skills beside attn-workflow for each
   harness and keeps each skill's folder matching its own copy while the Attn
   Stack is on, so keep your own files elsewhere. Turning it off removes the
   files Attn wrote. The Attn Stack needs the attn-workflow skill: **Install

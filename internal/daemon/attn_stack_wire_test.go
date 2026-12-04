@@ -13,7 +13,7 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 )
 
-var attnStackLeaves = []string{"a-discuss", "a-align", "a-plan", "a-prototype", "a-debug", "a-correct", "a-reframe", "a-sharpen"}
+var attnStackLeaves = []string{"a-discuss", "a-align", "a-plan", "a-prototype", "a-debug", "a-correct", "a-reframe", "a-sharpen", "a-reflect"}
 
 var harnessSkillRoots = []string{".claude", ".agents"}
 

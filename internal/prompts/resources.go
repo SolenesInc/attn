@@ -45,7 +45,7 @@ type AttnStackLeaf struct {
 
 var workflowSkillNames = []string{"attn-workflow"}
 
-var attnStackNames = []string{"a-discuss", "a-align", "a-plan", "a-prototype", "a-debug", "a-correct", "a-reframe", "a-sharpen"}
+var attnStackNames = []string{"a-discuss", "a-align", "a-plan", "a-prototype", "a-debug", "a-correct", "a-reframe", "a-sharpen", "a-reflect"}
 
 func WorkflowSkills() []BundledSkill {
 	skills := make([]BundledSkill, 0, len(workflowSkillNames)+len(attnStackNames))

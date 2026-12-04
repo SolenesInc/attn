@@ -20,7 +20,7 @@ var (
 		Stage:   OffByDefault,
 		Where:   "Skills",
 		Since:   "2026-12-04",
-		Search:  "a- skills slash discuss align plan prototype debug correct reframe sharpen attn-workflow",
+		Search:  "a- skills slash discuss align plan prototype debug correct reframe sharpen reflect attn-workflow",
 	})
 	GardenV2Enabled = feature("garden_v2_enabled", "Enable Garden v2: curated project beds with repository auto-routing, one-line seed pulses, calm Beds/lenses Garden views, and growing-seed close guards: true or false. Experimental; off by default.", Info{
 		Name:    "Garden v2",

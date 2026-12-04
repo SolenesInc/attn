@@ -17,11 +17,15 @@ You can also use attn-workflow without delegations: ask the agent you're talking
 with to work as a Pathfinder, and it takes the role in the current conversation.
 
 To start a process by name instead, turn on the Attn Stack in
-**Settings → Skills**. Then type `/a-discuss` in Claude Code or `$a-discuss` in
+**Settings → Skills**. The Attn Stack needs the attn-workflow skill but no
+roles: **Install attn-workflow** on that page, or `attn workflow install`,
+installs it alone. Then type `/a-discuss` in Claude Code or `$a-discuss` in
 Codex, followed by your request. The page lists every skill in the Attn Stack,
-what it does, and how to type it. The Attn Stack
-needs the attn-workflow skill but no roles: **Install attn-workflow** on that
-page, or `attn workflow install`, installs it alone.
+what it does, and how to type it.
+
+At the end of a session, type `/a-reflect` in Claude Code or `$a-reflect` in
+Codex. It proposes a change for each lesson the session taught, and changes
+nothing until you approve.
 
 ## Before you start
 
