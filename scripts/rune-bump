@@ -209,7 +209,7 @@ bring ${targets[0]} up to main, resolve, push it and run scripts/rune-bump --bra
 
   step "run the fork's tests here"
   [ -x "$worktree/scripts/fork-tests.sh" ] || die "the new main has no scripts/fork-tests.sh, which runs the fork's tests"
-  (cd "$worktree" && run env CARGO_TARGET_DIR="$clone/target" scripts/fork-tests.sh --test-threads=1 </dev/null)
+  (cd "$worktree" && run env CARGO_TARGET_DIR="$clone/target/rune-bump" scripts/fork-tests.sh --test-threads=1 </dev/null)
   passed="$(fork_passes "$log")"
   [ -n "$passed" ] || die "the fork's tests ran no test whose path contains fork_; its whole output is in $log"
   sed 's/^/rune-bump:   ok /' <<<"$passed"
