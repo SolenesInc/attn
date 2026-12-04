@@ -1,0 +1,1 @@
+A kept automation agent (Same agent, or one reviewer per pull request) gets its later runs as a quiet ring, and a stop after a quiet ring opens no turn. The occurrence note now tells it to open its turn (`attn turn open`, or the `turn_open` tool) when the result needs the user, so that work reaches the user's queue instead of stopping unseen. The opening's guidance is unchanged.
