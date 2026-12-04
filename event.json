@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Rune gate rejects a passing hosted macOS job after an earlier GUI skip",
+  "at": "2026-12-04T18:09:25.412Z",
+  "detail": "Confirmed at f490872bc with Rune pin c76c70e2e. The successful hosted macOS workflow first runs its full suite with GUI disabled and prints a skip, then runs the dedicated GUI step and passes the same suite. The gate flattens step identity and rejects the earlier skip. The paired isolated CLI fixture refuses the combined successful job log but advances with the dedicated step log alone. This makes hosted verification unusable for the actual workflow shape when the VM is unavailable. Attribute test results to the required workflow step.\n"
+}
