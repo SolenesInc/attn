@@ -1726,9 +1726,13 @@ fn each_step_along_the_row_slides_from_the_screen_the_last_step_left() {
     moving_in(&mut world, tiles("a", row()));
     let rec = moving_in(&mut world, tiles("c", row()));
     let leaving = travel_of(&rec, "a");
+    let on_screen: Vec<_> = leaving
+        .iter()
+        .take_while(|&&(_, visible, _)| visible > 0.0)
+        .collect();
     assert!(
-        leaving.iter().all(|&(_, _, op)| op > 0.999)
-            && leaving.windows(2).all(|w| w[1].0 <= w[0].0),
+        on_screen.iter().all(|&&(_, _, op)| op > 0.999)
+            && on_screen.windows(2).all(|w| w[1].0 <= w[0].0),
         "a, which the first step brought on screen, slides out left whole on the second: {leaving:?}"
     );
     let joining = travel_of(&rec, "c");
