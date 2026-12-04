@@ -1,0 +1,1 @@
+When an Ask is missing a shell block's machine path, the error labels the machine associated with the Ask. This gives an overseer amending from another machine accurate guidance about where the Ask opened.
