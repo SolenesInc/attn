@@ -9,7 +9,6 @@ import (
 
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/machinevitals"
-	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -17,7 +16,6 @@ import (
 func TestMachineLsPrintsEveryMachineAndKeepsTheAgentsOfAnOutpostCutOff(t *testing.T) {
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
 	outpost.Vars = append(outpost.Vars, "SHELL=/bin/bash")
-	copied := outpost.PassesOf(pausepoint.CopyBatchApplied)
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	pair.Start()
 	app := pair.App
@@ -33,16 +31,38 @@ func TestMachineLsPrintsEveryMachineAndKeepsTheAgentsOfAnOutpostCutOff(t *testin
 		t.Fatal(err)
 	}
 	home.Spawn(app, fakeagent.Harness(protocol.SessionAgentShell), shop, func(m *protocol.SpawnSessionMessage) { m.Host = &pair.Host })
+	desk := home.Path("desk")
+	if err := os.MkdirAll(desk, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	stopped := home.Spawn(app, fakeagent.Harness(protocol.SessionAgentShell), desk)
 
 	var read protocol.MachinesResult
-	for answered := false; !answered; {
-		<-copied
-		listed := home.Attn("machine", "ls", "--json")
-		if listed.Code != 0 {
-			t.Fatalf("attn machine ls --json exited %d: %s", listed.Code, listed.Stderr)
-		}
-		listed.JSON(t, &read)
-		answered = len(read.Machines) == 2 && read.Machines[1].Vitals != nil
+	first := home.Attn("machine", "ls", "--json")
+	if first.Code != 0 {
+		t.Fatalf("attn machine ls --json exited %d: %s", first.Code, first.Stderr)
+	}
+	first.JSON(t, &read)
+	if len(read.Machines) != 2 || read.Machines[1].Vitals == nil {
+		t.Fatalf("right after machines_enabled turned on, attn machine ls read %+v; want the outpost's vitals", read.Machines)
+	}
+
+	terminal := app.Terminal(stopped)
+	home.Stop()
+	killTerminalHost(t, home.Dir, terminal)
+	home.Start()
+	app = home.App()
+	outpostStateOnConnect(app, "outpost", protocol.OutpostStateConnected)
+	if s := initialSession(t, app, stopped); s.State != protocol.SessionStateRecoverable {
+		t.Fatalf("the home's shell whose terminal was killed came back %s, want recoverable", s.State)
+	}
+	listed := home.Attn("machine", "ls", "--json")
+	if listed.Code != 0 {
+		t.Fatalf("attn machine ls --json after the home restarted exited %d: %s", listed.Code, listed.Stderr)
+	}
+	listed.JSON(t, &read)
+	if live := []int{read.Machines[0].Agents.Live, read.Machines[1].Agents.Live}; live[0] != 0 || live[1] != 1 {
+		t.Errorf("live agents after the home's shell stopped = %v; want 0 at the home and 1 on the outpost", live)
 	}
 	shown := home.Attn("machine", "ls")
 	if shown.Code != 0 {

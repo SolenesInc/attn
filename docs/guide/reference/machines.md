@@ -59,14 +59,11 @@ nothing waiting.
 
 ## Costs and limits
 
-- A machine samples itself only while it answers. The first answer after 20
-  seconds without one measures busy cores over 250 ms before it answers. A
-  machine asked more often answers at once, with busy cores averaged since the
-  last answer.
+- A machine samples itself only while it answers. It averages busy cores since
+  its last answer, over at least 250 ms and at most 20 seconds. A machine asked
+  every few seconds answers at once. The first answer after 20 seconds without
+  one waits 250 ms, and an answer within 250 ms of the last waits out the rest.
 - One sample reads a few files under `/proc` on Linux, or asks the kernel on
   macOS, and the free space of two volumes. It starts no process.
 - macOS reports memory pressure as a level, not as stall percentages, so its
   `pressure` has `memory_level` and no `cpu`, `memory` or `io`.
-- An outpost whose copy of the home's settings does not have Machine health on yet
-  answers with a refusal, and reads `unreachable` with that reason until the
-  copy arrives.

@@ -10,9 +10,6 @@ import (
 )
 
 func (d *Daemon) vitalsHere(ctx context.Context, _ protocol.MachineVitalsMessage) (protocol.MachineVitals, error) {
-	if !d.on(setting.MachinesEnabled) {
-		return protocol.MachineVitals{}, setting.MachinesEnabled.Refusal()
-	}
 	folders := []string{attngit.ExpandPath(d.setting(setting.ProjectsDirectory)), d.dataRoot}
 	v, err := d.vitals.Read(ctx, folders)
 	if err != nil {

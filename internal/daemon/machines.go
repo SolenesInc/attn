@@ -115,6 +115,9 @@ func (d *Daemon) machineReadings() ([]protocol.MachineReading, error) {
 	slices.SortFunc(rows, func(a, b store.Machine) int { return cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
 	agents := map[string]*protocol.MachineAgents{}
 	for _, session := range d.store.List("") {
+		if session.State == protocol.SessionStateRecoverable {
+			continue
+		}
 		id := d.machineOnWire(session.Host).ID()
 		count := agents[id]
 		if count == nil {
