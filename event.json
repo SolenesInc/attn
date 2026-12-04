@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: quick capture unread when the Chief starts (TestAQuickCaptureWaitsForTheChiefToStartAndReadsAsTheUsers)",
+  "at": "2026-12-04T12:51:42.314Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/47330284152",
+  "repairs": "252db3937"
+}
