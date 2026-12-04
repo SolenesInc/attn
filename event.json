@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Rune sync recovery can reuse a Mac receipt for a different app tree",
+  "at": "2026-12-04T21:35:34.183Z",
+  "detail": "Exact-head fixture and independent source review show recovery checks a prior Mac receipt against Rune SHA alone. After native app changes, the procedure can land the changed app with the older receipt. Bind the receipt to both Rune revision and the measured app tree.\n"
+}
