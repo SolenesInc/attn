@@ -96,7 +96,7 @@ func unplaced(language string, machines []machinename.Machine, place Place) stri
 	for _, m := range machines {
 		name := cmp.Or(m.Name, machinename.HomeName)
 		if m.ID == place.Host {
-			name += " (yours)"
+			name += " (ask's machine)"
 		}
 		named = append(named, name)
 	}

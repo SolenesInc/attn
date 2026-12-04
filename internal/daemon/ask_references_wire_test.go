@@ -78,7 +78,7 @@ func TestAnAsksLinksAndCodeBlocksNameTheMachineTheyAreOnAndAMisspelledMachineOrA
 	for _, info := range []string{"sh", "bash title=\"deploy\""} {
 		markdown := "How a run goes on your Mac:\n\n```" + info + "\ncd ~/projects/victor/attn\n```\n"
 		_, err = ask(markdown)
-		if err == nil || !strings.Contains(err.Error(), "line 3") || !strings.Contains(err.Error(), "<machine>:<folder>") || !strings.Contains(err.Error(), "(yours)") || !strings.Contains(err.Error(), "far") {
+		if err == nil || !strings.Contains(err.Error(), "line 3") || !strings.Contains(err.Error(), "<machine>:<folder>") || !strings.Contains(err.Error(), "(ask's machine)") || !strings.Contains(err.Error(), "far") {
 			t.Fatalf("an ask with a ```%s block: %v, want a refusal with its line and the machines", info, err)
 		}
 		t.Logf("an ask with a ```%s block: %v", info, err)
