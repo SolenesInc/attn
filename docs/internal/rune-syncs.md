@@ -2,7 +2,9 @@ Phase: Following
 
 | date | upstream dev | commits | conflicted files | fork delta | hours to landing | hours waiting for a Mac | red tests the merge caused | upstream-red tests listed | regressions on attn's main | build peak GB | idle CPU | footprint at rest | launch ms | what attn gained |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 2026-12-02 | 40eb4ae5b | 126 | 52 | 340 files, +5156 -1055 | 60.5 | ≤ 25.6: from the first dropped macOS job (12-03 10:24Z) to the MacBook's return (12-04 about 12:00Z) | 5 | 3 | | 15.30 | 0.01% | 132.9 MiB idle1, 134.6 MiB quiet4 | 478 | Upstream's fixes only, such as CJK fallback in inline mono spans (#3248); no new upstream API in use and no fork row dropped |
+| 2026-12-02 | 40eb4ae5b | 126 | 52 | 340 files, +5156 -1055 | 60.5 | ≤ 25.6: from the first dropped macOS job (12-03 10:24Z) to the MacBook's return (12-04 about 12:00Z) | 5 | 3 | | 14.90 | 0.01% | 133.4 MiB idle1, 135.0 MiB quiet4 | 464.1 | Upstream's fixes only, such as CJK fallback in inline mono spans (#3248); no new upstream API in use and no fork row dropped |
+
+The baseline the app gates compare against was measured at attn `f3e6f5f06`, before the first sync: idle CPU 0.01%, footprint at rest 132.9 MiB idle1 and 134.6 MiB quiet4, launch 478 ms.
 
 How each column is measured:
 
@@ -15,8 +17,7 @@ How each column is measured:
 - upstream-red tests listed: the tests under "Upstream's failing tests" in the fork's `FORK.md` when the pin lands.
 - regressions on attn's main: the seeds the Sheriff and review-main planted against this pin, counted by the next sync.
 - build peak GB: `peak_anon_GB` from `scripts/rune-build-peak` on oma, at the sync branch's head before the pin moves.
-- idle CPU, footprint at rest and launch ms: the app gates on the MacBook at the new pin, run as [Run the app gates on the MacBook from another machine](perf-testing.md#run-the-app-gates-on-the-macbook-from-another-machine) says. Idle CPU and footprint are the medians of `idle1` and `quiet4`, and launch is the median `firstTerminalMs` of `launch`. The first row holds the baseline before its pin, measured at attn `f3e6f5f06`.
-- what attn gained: the upstream changes attn now uses and the fork rows the sync dropped, from the sync's digest and its notes.
+- idle CPU, footprint at rest and launch ms: the app gates on the MacBook at the new pin, run as [Run the app gates on the MacBook from another machine](perf-testing.md#run-the-app-gates-on-the-macbook-from-another-machine) says. Idle CPU and footprint are the medians of `idle1` and `quiet4`, and launch is the median `firstTerminalMs` of `launch`.- what attn gained: the upstream changes attn now uses and the fork rows the sync dropped, from the sync's digest and its notes.
 
 ## Limits
 
