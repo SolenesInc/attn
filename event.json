@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Rune gate can pass a failed hosted macOS job when its log is unavailable",
+  "at": "2026-12-04T18:08:28.229Z",
+  "detail": "Confirmed independently and with a paired fixture at f490872bc. A failed hosted macOS job blocks the gate when the log is returned; when retrieval fails, a passing VM substitute can advance fork main and pin despite the known failed conclusion. Treat job conclusion independently from log availability, and use the VM only for a job that never acquired a runner.\n"
+}
