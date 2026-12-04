@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "b982672130b2eda7c1f82a86d6bdc14750b38259",
+  "head": "19e566cad02ff5b6180025fc0d16241110dcf817",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 207.598,
+    "ranOn": "19e566cad02ff5b6180025fc0d16241110dcf817"
+  },
+  "noMediaReason": "Model list refresh covered by a wire test, with no visual change",
+  "recordings": []
+}
