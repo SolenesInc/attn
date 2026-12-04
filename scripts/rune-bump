@@ -12,7 +12,11 @@ unless it is a merge, a commit of upstream's dev, or a refit: a commit after a
 merge of upstream's dev that main lacks, which the fork's tests check. A new
 main must pass the fork's tests (its scripts/fork-tests.sh) and attn's native
 suite, run in this checkout against it, before it is pushed to the fork's main.
-The pin move is left uncommitted."
+The pin move is left uncommitted.
+
+Where flock exists, rune-bump holds RUNE_LOCK (default ~/.cache/rune-oma.lock)
+for its whole run, so it takes turns with the other Rune builds on the machine.
+Run it bare: inside a flock on the same file it waits forever."
 
 mode="" targets=() again="scripts/rune-bump $*"
 case "${1-}" in
@@ -26,6 +30,7 @@ esac
 upstream="${RUNE_UPSTREAM:-https://github.com/anomalyco/rune.git}"
 fork="${RUNE_FORK:-git@github.com:SolenesInc/rune.git}"
 clone="${RUNE_CLONE:-$HOME/projects/rune}"
+lock="${RUNE_LOCK:-$HOME/.cache/rune-oma.lock}"
 attn="$(git rev-parse --show-toplevel)"
 manifest="$attn/native/Cargo.toml"
 
@@ -52,6 +57,12 @@ run() {
     die "$step_name failed; its whole output is in $log"
   fi
 }
+
+if command -v flock >/dev/null; then
+  mkdir -p "$(dirname "$lock")"
+  exec 9>>"$lock"
+  flock -n 9 || { say "waiting for $lock, held by another Rune build"; flock 9; }
+fi
 
 git -C "$clone" rev-parse --git-dir >/dev/null 2>&1 ||
   die "no Rune clone at $clone; clone $fork there or set RUNE_CLONE"

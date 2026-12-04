@@ -158,7 +158,7 @@ branch_from_main() {
 
 bump() {
   (cd "$work/attn" && TMPDIR="$work" RUNE_UPSTREAM="$work/upstream.git" RUNE_FORK="$work/fork.git" RUNE_CLONE="$work/clone" \
-    scripts/rune-bump "$@") >"$work/out" 2>&1
+    RUNE_LOCK="$work/lock" scripts/rune-bump "$@") >"$work/out" 2>&1
 }
 
 fork_rev() { git -C "$work/fork.git" rev-parse "$1"; }
@@ -331,6 +331,23 @@ moved="$(git -C "$work/main-src" rev-parse HEAD)"
 bump --branch topic && fail "reported success though main moved during the native suite"
 grep -qF "the fork's main moved while the native suite ran" "$work/out" || fail "did not say main moved during the native suite"
 [ "$(fork_rev main)" = "$moved" ] || fail "overwrote a main that moved during the native suite"
+
+setup lock
+fork_change "Fix on main"
+exec 8>>"$work/lock"
+flock 8
+mkfifo "$work/stream"
+(cd "$work/attn" && TMPDIR="$work" RUNE_UPSTREAM="$work/upstream.git" RUNE_FORK="$work/fork.git" RUNE_CLONE="$work/clone" \
+  RUNE_LOCK="$work/lock" scripts/rune-bump --rev "$(fork_rev main)") >"$work/stream" 2>&1 8>&- &
+bumping=$!
+exec 7<"$work/stream"
+read -r first <&7
+exec 8>&-
+cat <&7 >"$work/out"
+exec 7<&-
+wait "$bumping" || fail "--rev failed once the lock was free"
+[ "$first" = "rune-bump: waiting for $work/lock, held by another Rune build" ] || fail "did not wait for the lock another Rune build held: $first"
+[ "$(pinned)" = "$(fork_rev main)" ] || fail "did not pin once the lock was free"
 
 setup rev
 fork_change "Fix on main"
