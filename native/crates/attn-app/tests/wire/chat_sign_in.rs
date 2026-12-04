@@ -1302,3 +1302,59 @@ fn a_sign_in_shell_shown_in_two_chats_that_exits_leaves_the_keyboard_where_it_is
         "the keyboard may have been in the other chat's copy, so Return sends nothing"
     );
 }
+
+#[test]
+fn a_provider_signed_in_from_the_card_offers_its_models_in_the_chat_s_picker() {
+    let mut harness = attn_testkit::built_in_harnesses()[0].clone();
+    harness.id = "sigma".into();
+    harness.name = "Sigma".into();
+    harness.options.discovery = true;
+    let daemon = Daemon::scripted().harnesses(vec![harness]);
+    let model_a = attn_protocol::HarnessModel {
+        provider: "script".into(),
+        family: Some("model-a".into()),
+        ..super::settings::harness_catalogs::model("sigma", "script/model-a", "Model A", None, &[])
+    };
+    let models = |listed: Vec<attn_protocol::HarnessModel>| {
+        attn_testkit::Answer::Reply(message(attn_protocol::HarnessModelsResultMessage {
+            success: true,
+            models: listed,
+            ..attn_protocol::HarnessModelsResultMessage::new()
+        }))
+    };
+    daemon.answer_in_turn(
+        "harness_models",
+        [models(Vec::new()), models(vec![model_a])],
+    );
+    daemon.answer_in_turn(
+        "chat_providers",
+        [
+            attn_testkit::Answer::Reply(providers("signed_out")),
+            attn_testkit::Answer::Reply(providers("ready")),
+        ],
+    );
+    daemon.on("chat_sign_in", |_| {
+        sign_in("succeeded", Some("me@example.com"))
+    });
+    daemon.on("chat_model", |_| super::chat_tile::talked());
+    let mut world = start_as(daemon, sigma(None));
+    emit(&mut world, 1, true, timeline(rows(), idle()));
+
+    super::chat_tile::press_chord(&mut world, "mod+shift+m");
+    assert!(
+        !super::settings::harness_catalogs::options(&world, "models")
+            .iter()
+            .any(|(name, _, _)| name.starts_with("Model A")),
+        "a signed-out provider lists no models"
+    );
+    press(&mut world, Key::Escape);
+    click(&mut world, &part("sign_in"));
+    assert!(!shows(&world, CARD), "the sign-in ended");
+
+    super::chat_tile::press_chord(&mut world, "mod+shift+m");
+    super::settings::harness_catalogs::pick_model(&mut world, "Model A");
+    let picked: Vec<Value> = (sent(&world, "chat_model").iter())
+        .map(|sent| sent["model"].clone())
+        .collect();
+    assert_eq!(picked, [json!("script/model-a")]);
+}

@@ -322,8 +322,11 @@ pub(crate) fn list(state: &mut State, harness: Harness, refresh: bool, tx: &mut 
             accounts.refused.remove(&harness);
             accounts
                 .listed
-                .insert(harness, listed.providers.unwrap_or_default());
+                .insert(harness.clone(), listed.providers.unwrap_or_default());
             accounts.changed();
+            if refresh {
+                crate::settings::discover_models_at(state, &harness.host, &harness.agent, true, tx);
+            }
             follow_ready(state, tx);
         },
         tx,

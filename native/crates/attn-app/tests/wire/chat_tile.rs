@@ -25,7 +25,7 @@ pub(super) fn press(world: &mut World, key: Key) {
     world.settle();
 }
 
-fn press_chord(world: &mut World, spec: &str) {
+pub(crate) fn press_chord(world: &mut World, spec: &str) {
     let chord = rune::Chord::parse(spec).expect("a test chord parses");
     world.gesture(|app| app.key(key_event(&chord)));
     world.settle();
@@ -574,7 +574,7 @@ fn an_open_call_says_when_sigma_cut_its_change_or_output_and_which_part_it_kept(
 const COMPOSER: &str = "tile.c.chat.composer";
 const ASK: &str = "tile.c.chat.ask";
 
-fn talked() -> Value {
+pub(crate) fn talked() -> Value {
     json!({"event": "chat_result", "success": true})
 }
 
