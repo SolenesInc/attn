@@ -558,7 +558,6 @@ struct Prose<'a> {
     measure: Option<f32>,
     pictures: Rc<HashMap<String, Option<Image>>>,
     pictures_revision: u64,
-    widths: &'a HashMap<String, u32>,
     readings: &'a markdown::Readings,
     ask: &'a str,
     document: links::Document,
@@ -581,7 +580,6 @@ impl<'a> Prose<'a> {
             measure,
             pictures: state.pictures.of_ask(&ask.id),
             pictures_revision: state.pictures.revision,
-            widths: &state.window.asks.widths,
             readings: &state.readings,
             ask: &ask.id,
             document: document(state, ask),
@@ -630,7 +628,7 @@ impl<'a> Prose<'a> {
         extra: impl std::hash::Hash,
         framed: impl Fn(El, &CodeFrame<'_>) -> El + 'static,
     ) -> El {
-        let width = self.widths.get(place).copied();
+        let width = self.readings.width(place);
         let view = format!("asks.ask/{}/{place}", self.ask);
         let copied = self.readings.copied_in(&view);
         let version = (
@@ -685,13 +683,7 @@ impl<'a> Prose<'a> {
         col()
             .w_full()
             .on_layout_tx(move |state: &mut State, [_, _, w, _], tx: &mut Tx| {
-                let width = w.round() as u32;
-                let widths = &mut state.window.asks.widths;
-                if widths.get(&place) == Some(&width) {
-                    tx.live_only();
-                } else {
-                    widths.insert(place.clone(), width);
-                }
+                state.readings.measured(&place, w, tx)
             })
             .child(read)
     }

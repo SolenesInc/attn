@@ -112,7 +112,7 @@ impl Readings {
         Kept {
             folds: self.folds.get(view).cloned().unwrap_or_default(),
             copied: self.copied_in(view),
-            width: self.widths.get(view).copied(),
+            width: self.width(view),
             ids: self.ids.clone(),
         }
     }
@@ -125,7 +125,12 @@ impl Readings {
             .map(|(_, index, _)| *index)
     }
 
-    /// The widest any document view lays out, in points, once one has.
+    /// The points the reading `view` names last laid out across, once it has.
+    pub(crate) fn width(&self, view: &str) -> Option<u32> {
+        self.widths.get(view).copied()
+    }
+
+    /// The widest any reading lays out, in points, once one has.
     pub(crate) fn widest(&self) -> Option<f32> {
         self.widths.values().max().map(|w| *w as f32)
     }
