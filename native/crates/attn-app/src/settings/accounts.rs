@@ -192,6 +192,7 @@ fn row(state: &State, provider: &Provider, signs: &Signs, t: &Tokens) -> Block {
     );
     let place = Place {
         key: card_key(provider),
+        chat: None,
         mid_chat: false,
         back_to: "back to Settings",
     };

@@ -60,6 +60,9 @@ pub(crate) struct Accounts {
     signing: HashMap<Provider, Signing>,
     /// What the person pasted into each provider's sign-in, while it waits on a page.
     pasted: HashMap<Provider, TextEdit>,
+    /// The chat whose dock started each sign-in, by session: the one whose composer takes the
+    /// keyboard back once it succeeds.
+    started_in: HashMap<Provider, String>,
     installs: HashMap<Provider, Install>,
     /// The last end row that said each chat's provider signed it out, by session.
     signed_out: HashMap<String, String>,
@@ -165,6 +168,7 @@ impl Accounts {
     fn end_sign_in(&mut self, provider: &Provider) {
         self.signing.remove(provider);
         self.pasted.remove(provider);
+        self.started_in.remove(provider);
     }
 
     /// Takes `provider` as ready once its sign-in succeeded, until the listing read again says
@@ -224,7 +228,9 @@ pub(crate) fn press_main(state: &mut State, session: &str, tx: &mut Tx) {
         return;
     };
     match state.window.accounts.card(&provider) {
-        Some(Card::SignedOut | Card::Failed(_)) => sign_in(state, provider, tx),
+        Some(Card::SignedOut | Card::Failed(_)) => {
+            sign_in_from(state, provider, Some(session.to_owned()), tx)
+        }
         Some(
             Card::NotInstalled {
                 can_install: true, ..
@@ -565,7 +571,28 @@ fn follow_ready(state: &mut State, tx: &mut Tx) {
 
 /// Starts signing in to `provider`, or picks up the sign-in already running for it.
 pub(crate) fn sign_in(state: &mut State, provider: Provider, tx: &mut Tx) {
+    sign_in_from(state, provider, None, tx);
+}
+
+/// Hands the keyboard to the chat whose dock started the sign-in of `provider`, while it is
+/// with the sign-in.
+fn keep_keyboard(state: &State, provider: &Provider, tx: &mut Tx) {
+    if let Some(session) = state.window.accounts.started_in.get(provider) {
+        crate::chat::hand_keyboard_to_chat(state, provider, session, tx);
+    }
+}
+
+/// `sign_in`, started from the dock of the chat of `session`, when one.
+pub(crate) fn sign_in_from(
+    state: &mut State,
+    provider: Provider,
+    session: Option<String>,
+    tx: &mut Tx,
+) {
     accounts(state).end_sign_in(&provider);
+    if let Some(session) = session {
+        (accounts(state).started_in).insert(provider.clone(), session);
+    }
     accounts(state)
         .signing
         .insert(provider.clone(), Signing::Starting);
@@ -654,6 +681,7 @@ pub(crate) fn send_pasted(state: &mut State, provider: Provider, tx: &mut Tx) {
     let Some(Signing::Waiting(sign_in)) = accounts(state).signing.remove(&provider) else {
         return;
     };
+    keep_keyboard(state, &provider, tx);
     let checking = Signing::Ending(sign_in);
     accounts(state).signing.insert(provider.clone(), checking);
     accounts(state).changed();
@@ -665,6 +693,7 @@ fn signed(state: &mut State, provider: Provider, answer: Answer, tx: &mut Tx) {
     if !state.window.accounts.signing.contains_key(&provider) {
         return;
     }
+    let started_in = state.window.accounts.started_in.get(&provider).cloned();
     let result = answer.parse::<ChatSignInResultMessage>();
     let signed_in = (result.as_ref().and_then(|r| r.sign_in.as_ref()))
         .filter(|sign_in| sign_in.phase == "succeeded")
@@ -702,7 +731,9 @@ fn signed(state: &mut State, provider: Provider, answer: Answer, tx: &mut Tx) {
     }
     if let Some(account) = signed_in {
         accounts(state).ready(&provider, account);
-        crate::chat::signed_in(state, &provider, tx);
+        if let Some(session) = started_in {
+            crate::chat::hand_keyboard_to_chat(state, &provider, &session, tx);
+        }
     }
     accounts(state).changed();
     match shell {
@@ -805,6 +836,7 @@ pub(crate) fn shell_exited(state: &mut State, provider: Provider, exit: Option<i
     let Some(Signing::Waiting(sign_in)) = accounts(state).signing.remove(&provider) else {
         return;
     };
+    keep_keyboard(state, &provider, tx);
     accounts(state)
         .signing
         .insert(provider.clone(), Signing::Ending(sign_in));

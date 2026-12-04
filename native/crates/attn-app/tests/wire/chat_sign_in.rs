@@ -1000,3 +1000,183 @@ fn a_chat_signs_in_by_keyboard_alone_and_one_return_sends_the_words_that_waited(
     assert_eq!(sends.len(), 1, "{sends:?}");
     assert!(sends[0].to_string().contains("carry on"), "{}", sends[0]);
 }
+
+const OTHER: &str = "sess-other";
+const OTHER_COMPOSER: &str = "tile.d.chat.composer";
+const OTHER_CARD: &str = "tile.d.chat.sign_in";
+
+/// Two chats on one desktop, `c` shelved and `d` shown, that ask the same provider on the
+/// home, with words waiting in `d`'s composer.
+fn two_chats_waiting(daemon: Daemon) -> World {
+    let mut world = start_as(daemon, sigma(None));
+    world.daemon.emit(SessionRegisteredMessage {
+        session: Session {
+            id: OTHER.into(),
+            label: "Other".into(),
+            ..sigma(None)
+        },
+        ..SessionRegisteredMessage::new()
+    });
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            id: "work".into(),
+            name: "Work".into(),
+            current_desktop_id: "work/desktop_1".into(),
+            ..Profile::default()
+        },
+        desktops: vec![Desktop {
+            id: "work/desktop_1".into(),
+            profile_id: "work".into(),
+            name: "Desktop 1".into(),
+            shortcut_slot: Some(1),
+            order_key: "1".into(),
+            tree_json: attn_testkit::tree::row(vec![
+                attn_testkit::tree::pane("c"),
+                attn_testkit::tree::pane("d"),
+            ])
+            .to_string(),
+            active_pane_id: "d".into(),
+            panes: ["c", "d"]
+                .iter()
+                .zip([super::chat_tile::SESSION, OTHER])
+                .map(|(pane, session)| attn_protocol::DesktopPane {
+                    desktop_id: "work/desktop_1".into(),
+                    pane_id: (*pane).into(),
+                    session_id: session.into(),
+                    kind: "chat".into(),
+                    ..attn_protocol::DesktopPane::default()
+                })
+                .collect(),
+            revision: 2,
+            ..Desktop::default()
+        }],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+    emit(&mut world, 1, true, timeline(rows(), idle()));
+    world.daemon.deliver(
+        &format!("wire-client/{OTHER}"),
+        1,
+        true,
+        &timeline(rows(), idle()),
+    );
+    world.settle();
+    click(&mut world, OTHER_COMPOSER);
+    world.gesture(|app| app.type_text("words in d"));
+    world.settle();
+    world
+}
+
+fn signed_in_answer() -> Value {
+    message(ChatSignInResultMessage {
+        sign_in: Some(ChatSignIn {
+            provider: "script".into(),
+            flow: "flow-1".into(),
+            phase: "succeeded".into(),
+            message: Some("me@example.com".into()),
+            ..ChatSignIn::default()
+        }),
+        success: true,
+        ..ChatSignInResultMessage::new()
+    })
+}
+
+fn page_sign_in_held(daemon: &Daemon) {
+    daemon.answer_in_turn(
+        "chat_providers",
+        [
+            attn_testkit::Answer::Reply(providers("signed_out")),
+            attn_testkit::Answer::Reply(providers("ready")),
+        ],
+    );
+    daemon.on("chat_sign_in", |_| browser_sign_in("waiting"));
+    daemon.on("chat_sign_in_answer", |request| {
+        match request["pasted"].as_str() {
+            None => Vec::new(),
+            Some(_) => vec![browser_sign_in("verifying")],
+        }
+    });
+}
+
+#[test]
+fn a_sign_in_that_ends_while_checking_gives_the_keyboard_back_to_the_chat_that_started_it() {
+    let daemon = Daemon::scripted();
+    page_sign_in_held(&daemon);
+    let mut world = two_chats_waiting(daemon);
+    press(&mut world, Key::Enter);
+    assert_eq!(focused(&world), Some(format!("{OTHER_CARD}.paste")));
+    world.gesture(|app| app.type_text("code-1"));
+    world.settle();
+    press(&mut world, Key::Enter);
+    let held = sent(&world, "chat_sign_in_answer");
+    let waiting = held.iter().find(|a| a["pasted"].is_null()).unwrap().clone();
+    world.daemon.reply_to(&waiting, signed_in_answer());
+    world.settle();
+    assert_eq!(focused(&world), Some(OTHER_COMPOSER.to_owned()));
+    press(&mut world, Key::Enter);
+    let sends = sent(&world, "chat_send");
+    assert_eq!(sends.len(), 1, "{sends:?}");
+    assert!(sends[0].to_string().contains("words in d"), "{}", sends[0]);
+}
+
+#[test]
+fn a_sign_in_that_ends_after_the_person_moved_on_leaves_the_keyboard_where_they_put_it() {
+    let daemon = Daemon::scripted();
+    page_sign_in_held(&daemon);
+    let mut world = two_chats_waiting(daemon);
+    press(&mut world, Key::Enter);
+    click(
+        &mut world,
+        &format!("sidebar.session.{}", super::chat_tile::SESSION),
+    );
+    let moved_to = focused(&world);
+    assert_ne!(moved_to, Some(format!("{OTHER_CARD}.paste")));
+    let held = sent(&world, "chat_sign_in_answer");
+    world.daemon.reply_to(&held[0], signed_in_answer());
+    world.settle();
+    assert_eq!(focused(&world), moved_to);
+    assert!(sent(&world, "chat_send").is_empty());
+}
+
+#[test]
+fn a_sign_in_shell_that_exits_gives_the_keyboard_back_to_the_chat_that_started_it() {
+    let daemon = Daemon::scripted();
+    daemon.answer_in_turn(
+        "chat_providers",
+        [
+            attn_testkit::Answer::Reply(providers("signed_out")),
+            attn_testkit::Answer::Reply(providers("ready")),
+        ],
+    );
+    daemon.on("chat_sign_in", |_| sign_in("waiting", None));
+    daemon.on("chat_sign_in_answer", |_| {
+        sign_in("succeeded", Some("me@example.com"))
+    });
+    daemon.on("attach_session", |r| {
+        message(AttachResultMessage {
+            id: r["id"].as_str().unwrap().into(),
+            success: true,
+            running: Some(true),
+            ..AttachResultMessage::new()
+        })
+    });
+    let mut world = two_chats_waiting(daemon);
+    press(&mut world, Key::Enter);
+    shell_bound(&mut world, None);
+    let in_shell = focused(&world);
+    assert!(
+        in_shell
+            .as_deref()
+            .is_some_and(|key| !key.ends_with(".composer")),
+        "the shell holds the keyboard: {in_shell:?}"
+    );
+    world
+        .daemon
+        .emit_frame(output_frame_to("rt-sign", 1, &ran("claude auth login", "")));
+    world.settle();
+    assert_eq!(focused(&world), Some(OTHER_COMPOSER.to_owned()));
+    press(&mut world, Key::Enter);
+    let sends = sent(&world, "chat_send");
+    assert_eq!(sends.len(), 1, "{sends:?}");
+    assert!(sends[0].to_string().contains("words in d"), "{}", sends[0]);
+}

@@ -44,6 +44,7 @@ pub(super) fn card(
     let provider = accounts::of_chat(facts, session)?;
     let place = Place {
         key: key(pane),
+        chat: Some(session.to_owned()),
         mid_chat: signs.accounts.signed_out_mid_chat(session),
         back_to: "back to the chat",
     };
@@ -54,6 +55,8 @@ pub(super) fn card(
 /// what the chord that hands the keyboard back from its shell returns to.
 pub(crate) struct Place {
     pub(crate) key: String,
+    /// The session of the chat whose dock the card stands in; none in Settings.
+    pub(crate) chat: Option<String>,
     pub(crate) mid_chat: bool,
     pub(crate) back_to: &'static str,
 }
@@ -90,27 +93,32 @@ pub(crate) fn provider_card(
         )
         .key(part(name))
     };
+    let start = |label: &str, name: &str| {
+        let provider = provider.clone();
+        let chat = place.chat.clone();
+        El::from(
+            Button::new(label.to_owned())
+                .look(Look::Primary)
+                .size(Size::Compact)
+                .keycap("↩")
+                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    accounts::sign_in_from(state, provider.clone(), chat.clone(), tx)
+                })
+                .build(t),
+        )
+        .key(part(name))
+    };
     let card = match card {
         Card::SignedOut if place.mid_chat => {
             SignInCard::new(key, format!("{name} signed you out{on}"))
                 .said("Sign in again to carry on. Your chat is kept.")
-                .action(press(
-                    "Sign in",
-                    Look::Primary,
-                    "sign_in",
-                    accounts::sign_in,
-                ))
+                .action(start("Sign in", "sign_in"))
         }
         Card::SignedOut => SignInCard::new(key, format!("Sign in to {name}{on}"))
             .said(format!(
                 "{name} has no account{on} yet. Send waits until it has one."
             ))
-            .action(press(
-                "Sign in",
-                Look::Primary,
-                "sign_in",
-                accounts::sign_in,
-            )),
+            .action(start("Sign in", "sign_in")),
         Card::Starting => {
             SignInCard::new(key, format!("Sign in to {name}{on}")).said("Starting the sign-in…")
         }
@@ -164,12 +172,7 @@ pub(crate) fn provider_card(
         }
         Card::Failed(why) => SignInCard::new(key, format!("Sign in to {name}{on}"))
             .said(why.to_owned())
-            .action(press(
-                "Try again",
-                Look::Primary,
-                "retry",
-                accounts::sign_in,
-            )),
+            .action(start("Try again", "retry")),
         Card::NotInstalled {
             can_install,
             message,
@@ -317,21 +320,23 @@ pub(crate) fn shells_shown(state: &State) -> Vec<Owner> {
         .collect()
 }
 
-/// A sign-in that succeeded hands the keyboard to the composer of each chat whose card held it,
-/// or of the chat it was in when nothing holds it, so Return sends the words that waited.
-pub(crate) fn signed_in(state: &State, provider: &Provider, tx: &mut Tx) {
-    let focused = tx.focused().map(str::to_owned);
-    let chats = (crate::desktop::terminal_panes(&state.facts, &state.window).into_iter())
-        .filter(|pane| pane.is_chat())
-        .filter(|pane| {
-            accounts::of_chat(&state.facts, &pane.session_id).as_ref() == Some(provider)
-        });
-    for pane in chats {
-        let card = key(&pane.pane_id);
-        let here = focused
-            .as_deref()
-            .is_none_or(|key| key.starts_with(&card) || key == super::view_key(&pane.pane_id));
-        if here {
+/// Hands the keyboard to the composer of the chat of `session`, whose dock started the sign-in
+/// of `provider`, while it is in that chat's card or in the sign-in shell: the card's controls
+/// go as the sign-in moves on, and Return in the composer then sends the words that waited.
+pub(crate) fn hand_keyboard_to_chat(
+    state: &State,
+    provider: &Provider,
+    session: &str,
+    tx: &mut Tx,
+) {
+    let Some(focused) = tx.focused().map(str::to_owned) else {
+        return;
+    };
+    let shell = provider.shell().terminal_key();
+    let panes = (crate::desktop::terminal_panes(&state.facts, &state.window).into_iter())
+        .filter(|pane| pane.is_chat() && pane.session_id == session);
+    for pane in panes {
+        if focused.starts_with(&key(&pane.pane_id)) || focused == shell {
             tx.focus(super::talk::composer_key(&pane.pane_id), true);
             return;
         }
