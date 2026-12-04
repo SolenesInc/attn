@@ -13,6 +13,7 @@ use pulldown_cmark::{Event, Parser, Tag};
 use rune::{El, Icon, Image, ImageCache, Tx, el};
 use rune_kit::{ImageZoom, Preview, image_zoom};
 
+use super::Shows;
 use super::links::{self, Target};
 use attn_client::TileKey;
 
@@ -44,17 +45,26 @@ enum Load {
     Asked(Option<Image>),
     Decoding(Image, Option<Image>),
     Ready(Image),
+    /// Reading the picture again failed, so it shows as it was read before until its file
+    /// changes.
+    Kept(Image),
     Failed,
 }
 
 impl Load {
     fn shown(&self) -> Option<&Image> {
         match self {
-            Load::Ready(image) | Load::Asked(Some(image)) | Load::Decoding(_, Some(image)) => {
-                Some(image)
-            }
+            Load::Ready(image)
+            | Load::Kept(image)
+            | Load::Asked(Some(image))
+            | Load::Decoding(_, Some(image)) => Some(image),
             _ => None,
         }
+    }
+
+    /// What a read that failed leaves: the picture shown before it, or none.
+    fn failed(shown: Option<Image>) -> Load {
+        shown.map_or(Load::Failed, Load::Kept)
     }
 }
 
@@ -73,6 +83,8 @@ pub struct Pictures {
     documents: HashMap<TileKey, u64>,
     /// Each read seed's files as last followed, whose images are read again when they change.
     seed_files: HashMap<String, u64>,
+    /// Whose readings show each picture, whose widest column it is read for.
+    shown_in: HashMap<Source, HashSet<Shows>>,
     /// How many times files changed under each notebook folder whose images it read, so a change
     /// there reads them again.
     notebook_changes: HashMap<Option<String>, u64>,
@@ -249,7 +261,10 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     ));
     if state.pictures.followed != Some(followed) {
         state.pictures.followed = Some(followed);
-        let mut wanted = HashSet::new();
+        let mut wanted: HashMap<Source, HashSet<Shows>> = HashMap::new();
+        let mut want = |source: Source, shows: Shows| {
+            wanted.entry(source).or_default().insert(shows);
+        };
         let mut changed = HashSet::new();
         let mut documents = HashMap::new();
         for (key, c) in &contents.tiles {
@@ -281,24 +296,26 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
                 if fresh {
                     changed.insert(source.clone());
                 }
-                wanted.insert(source);
+                want(source, Shows::Tile(key.tile.clone()));
             }
         }
         state.pictures.documents = documents;
         if let Some((host, document, source)) = &panel {
             for path in images_in(document, source) {
-                wanted.insert(Source {
+                let source = Source {
                     reader: Reader::Tile { host: host.clone() },
                     path,
-                });
+                };
+                want(source, Shows::Panel);
             }
         }
         if let Some(ask) = shown_ask.and_then(|id| state.facts.asks.iter().find(|a| a.id == id)) {
             for path in images_of_ask(ask) {
-                wanted.insert(Source {
+                let source = Source {
                     reader: Reader::Ask(ask.id.clone()),
                     path,
-                });
+                };
+                want(source, Shows::Ask(ask.id.clone()));
             }
         }
         let mut seed_files = HashMap::new();
@@ -314,7 +331,7 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
                 if fresh {
                     changed.insert(source.clone());
                 }
-                wanted.insert(source);
+                want(source, Shows::Seed(read.seed.clone()));
             }
         }
         state.pictures.seed_files = seed_files;
@@ -333,28 +350,30 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
                 changed.insert(source.clone());
             }
             seen.insert(root, changes);
-            wanted.insert(source);
+            wanted.entry(source).or_default();
         }
         state.pictures.notebook_changes = seen;
         state
             .pictures
             .loads
-            .retain(|source, _| wanted.contains(source));
-        for source in wanted {
-            if !state.pictures.loads.contains_key(&source) || changed.contains(&source) {
-                read(state, source, tx);
-            }
+            .retain(|source, _| wanted.contains_key(source));
+        let fetch: Vec<Source> = (wanted.keys())
+            .filter(|s| !state.pictures.loads.contains_key(*s) || changed.contains(*s))
+            .cloned()
+            .collect();
+        state.pictures.shown_in = wanted;
+        for source in fetch {
+            read(state, source, tx);
         }
     }
     let widths = crate::notebook::image_widths(state);
-    let readings = state.readings.widest();
     let zoom = crate::settings::text_scale(&state.facts.settings);
     let blurred: Vec<Source> = state
         .pictures
         .loads
         .iter()
         .filter(|(source, load)| match load {
-            Load::Ready(image) => holds_less(image, widest(source, &widths, readings, zoom)),
+            Load::Ready(image) => holds_less(image, widest(state, source, &widths, zoom)),
             _ => false,
         })
         .map(|(source, _)| source.clone())
@@ -371,12 +390,12 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     };
     let mut changed = false;
     for load in pictures.loads.values_mut().chain(whole) {
-        if let Load::Decoding(image, _) = load
+        if let Load::Decoding(image, previous) = load
             && image.is_ready()
         {
             *load = match image.error() {
                 None => Load::Ready(image.clone()),
-                Some(_) => Load::Failed,
+                Some(_) => Load::failed(previous.take()),
             };
             changed = true;
         }
@@ -388,17 +407,17 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
 }
 
 /// The widest `source` draws, in the window's points at text size `zoom`: a note's column, the
-/// widest reading's column, as a picture takes the column up to its own size, or the reader's
-/// prose measure.
-fn widest(
-    source: &Source,
-    notes: &HashMap<Option<String>, f32>,
-    readings: Option<f32>,
-    zoom: f32,
-) -> f32 {
+/// widest column of the readings that show it, as a picture takes the column up to its own
+/// size, or the reader's prose measure.
+fn widest(state: &State, source: &Source, notes: &HashMap<Option<String>, f32>, zoom: f32) -> f32 {
     let column = match &source.reader {
         Reader::Notebook { root } => notes.get(root).copied(),
-        Reader::Tile { .. } | Reader::Seed(_) | Reader::Ask(_) => readings,
+        Reader::Tile { .. } | Reader::Seed(_) | Reader::Ask(_) => (state.pictures.shown_in)
+            .get(source)
+            .into_iter()
+            .flatten()
+            .filter_map(|shows| state.readings.widest(shows))
+            .reduce(f32::max),
     };
     column.unwrap_or(super::PROSE_MEASURE) * zoom
 }
@@ -521,18 +540,13 @@ fn arrived(state: &mut State, source: Source, bytes: Option<Vec<u8>>) {
     };
     let previous = previous.clone();
     let zoom = crate::settings::text_scale(&state.facts.settings);
-    let width = widest(
-        &source,
-        &crate::notebook::image_widths(state),
-        state.readings.widest(),
-        zoom,
-    );
+    let width = widest(state, &source, &crate::notebook::image_widths(state), zoom);
     let load = match (bytes, &state.pictures.cache) {
         (Some(bytes), Some(cache)) => Load::Decoding(
             cache.load_across(bytes, width, crate::PICTURE_SCALE),
             previous,
         ),
-        _ => Load::Failed,
+        _ => Load::failed(previous),
     };
     if matches!(load, Load::Failed) {
         state.pictures.revision += 1;

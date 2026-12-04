@@ -845,8 +845,13 @@ pub(crate) fn body(
     )
     .items_center()
     .on_layout_tx({
-        let view = view.to_owned();
-        move |state: &mut State, [_, _, w, _], tx: &mut Tx| state.readings.measured(&view, w, tx)
+        let (view, shows) = (
+            view.to_owned(),
+            crate::markdown::Shows::Tile(tile.to_owned()),
+        );
+        move |state: &mut State, [_, _, w, _], tx: &mut Tx| {
+            state.readings.measured(&view, &shows, w, tx)
+        }
     })
     .child(card);
     if let Some(key) = cursor_key {

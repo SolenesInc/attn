@@ -680,11 +680,11 @@ impl<'a> Prose<'a> {
                 })
                 .build(attn_ui::kit(self.t))
         });
-        let place = place.to_owned();
+        let (place, shows) = (place.to_owned(), markdown::Shows::Ask(self.ask.to_owned()));
         col()
             .w_full()
             .on_layout_tx(move |state: &mut State, [_, _, w, _], tx: &mut Tx| {
-                state.readings.measured(&place, w, tx)
+                state.readings.measured(&place, &shows, w, tx)
             })
             .child(read)
     }

@@ -32,6 +32,7 @@ use rune_kit::{CodeFrame, ImageFrame, Markdown, MarkdownStyle, MissingImage};
 use crate::State;
 
 pub use annotating::Readings;
+pub(crate) use annotating::Shows;
 pub use drafts::Drafts;
 pub use images::Pictures;
 pub(crate) use images::{follow as follow_images, over as with_image_preview};
@@ -134,9 +135,9 @@ pub(crate) fn body(
             .scroll_bar_styled(attn_ui::document_scroll_bar(t));
         Surface::gutter(col().key(gutter.clone()).w_full().grow(1.0).min_h(0.0))
             .on_layout_tx({
-                let view = view.clone();
+                let (view, shows) = (view.clone(), Shows::Tile(tile.to_owned()));
                 move |state: &mut State, [_, _, w, _], tx: &mut Tx| {
-                    state.readings.measured(&view, w, tx)
+                    state.readings.measured(&view, &shows, w, tx)
                 }
             })
             .child(document)

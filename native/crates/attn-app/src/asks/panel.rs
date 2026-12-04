@@ -975,7 +975,9 @@ fn markdown(
         .grow(1.0)
         .min_h(0.0)
         .on_layout_tx(|state: &mut State, [_, _, w, _], tx: &mut Tx| {
-            state.readings.measured(VIEW, w, tx)
+            state
+                .readings
+                .measured(VIEW, &crate::markdown::Shows::Panel, w, tx)
         })
         .child(
             col()

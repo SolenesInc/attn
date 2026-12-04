@@ -78,6 +78,16 @@ pub(crate) struct Kept {
     pub(crate) ids: crate::terminal::Known,
 }
 
+/// Whose pictures a reading shows: those of document tile `Tile`'s documents, of the asks
+/// panel's document, of a seed's body, or of an ask's parts.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Shows {
+    Tile(String),
+    Panel,
+    Seed(String),
+    Ask(String),
+}
+
 /// How long a copied code block says "Copied!".
 const COPIED_SECONDS: f64 = 2.0;
 
@@ -99,7 +109,7 @@ pub struct Readings {
     pub(crate) reviews: crate::review::Reviews,
     /// Each document's find bar, by the scroll view the document reads in.
     pub(crate) finds: HashMap<String, super::find::Finding>,
-    widths: HashMap<String, u32>,
+    widths: HashMap<String, (u32, Shows)>,
     /// The ids every reading links.
     pub(crate) ids: crate::terminal::Known,
     /// Moves with every change, so views that show them build again.
@@ -127,22 +137,31 @@ impl Readings {
 
     /// The points the reading `view` names last laid out across, once it has.
     pub(crate) fn width(&self, view: &str) -> Option<u32> {
-        self.widths.get(view).copied()
+        self.widths.get(view).map(|(width, _)| *width)
     }
 
-    /// The widest any reading lays out, in points, once one has.
-    pub(crate) fn widest(&self) -> Option<f32> {
-        self.widths.values().max().map(|w| *w as f32)
+    /// The widest a reading that shows `shows` lays out, in points, once one has.
+    pub(crate) fn widest(&self, shows: &Shows) -> Option<f32> {
+        (self.widths.values())
+            .filter(|(_, of)| of == shows)
+            .map(|(width, _)| *width)
+            .max()
+            .map(|w| w as f32)
     }
 
-    /// The document `view` scrolls laid out `width` points across.
-    pub(crate) fn measured(&mut self, view: &str, width: f32, tx: &mut Tx) {
+    /// The document `view` scrolls, which shows the pictures of `shows`, laid out `width`
+    /// points across.
+    pub(crate) fn measured(&mut self, view: &str, shows: &Shows, width: f32, tx: &mut Tx) {
         let width = width.round() as u32;
-        if self.widths.get(view) == Some(&width) {
+        if self
+            .widths
+            .get(view)
+            .is_some_and(|(w, of)| *w == width && of == shows)
+        {
             tx.live_only();
             return;
         }
-        self.widths.insert(view.to_owned(), width);
+        self.widths.insert(view.to_owned(), (width, shows.clone()));
         self.revision += 1;
     }
 

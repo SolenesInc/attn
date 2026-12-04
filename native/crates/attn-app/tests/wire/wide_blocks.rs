@@ -526,3 +526,140 @@ fn asks_panel_document() -> World {
     world.settle();
     world
 }
+
+/// A document tile, `m`, holding one picture of `WIDE_STRIP`.
+const PICTURED: &str = "# Pictured\n\n![tile picture](wide.png)\n";
+/// A window whose tile column holds the tile's picture at half its own pixels, while the asks
+/// sheet's column is wider.
+const SMALL_WINDOW: (f32, f32) = (1800.0, 1000.0);
+
+fn pictured_tile(asks: Vec<Ask>) -> World {
+    const PLAN: &str = "/work/a/plan.md";
+    let tile = json!({
+        "type": "tile",
+        "tile_id": "m",
+        "tile_kind": "markdown",
+        "tile_params": json!({ "path": PLAN }).to_string(),
+    });
+    let daemon = on_desktop(
+        tile,
+        InitialStateMessage {
+            asks: Some(asks),
+            ..InitialStateMessage::new()
+        },
+    );
+    daemon.on("tile_asset_read", wide_strip);
+    let mut world = World::start_sized(daemon, SMALL_WINDOW);
+    world.open_desktop();
+    world.settle();
+    world.daemon.emit(attn_protocol::DesktopTileContentMessage {
+        desktop_id: DESKTOP.into(),
+        tile_id: "m".into(),
+        tile_kind: "markdown".into(),
+        path: PLAN.into(),
+        content: PICTURED.into(),
+        ..attn_protocol::DesktopTileContentMessage::new()
+    });
+    world.settle();
+    world
+}
+
+fn words_only() -> Ask {
+    ask("a-text", "s-a", "Words only", 5, vec![prose(PARAGRAPH)])
+}
+
+fn tile_picture(world: &World) -> ([f32; 4], u32) {
+    let elements = world.runtime().elements();
+    let picture = picture(&elements, "tile picture", "document tile");
+    let (held, _) = picture.picture.expect("the tile picture holds pixels");
+    (picture.rect, held)
+}
+
+fn laid_out(world: &World, key: &str) -> [f32; 4] {
+    rect(&world.runtime().elements(), |e| {
+        e.key.as_deref() == Some(key)
+    })
+    .unwrap_or_else(|| panic!("nothing keyed {key}"))
+}
+
+fn reads(world: &World) -> usize {
+    world.daemon.sent_of("tile_asset_read").len()
+}
+
+#[test]
+fn opening_a_wider_ask_without_pictures_reads_no_tile_picture_again() {
+    let mut world = pictured_tile(vec![words_only()]);
+    let before = reads(&world);
+    assert_eq!(before, 1, "the tile's picture is read once");
+    let tile = laid_out(&world, "tile.m.document.gutter");
+
+    open_sheet(&mut world);
+    world.settle();
+    let part = laid_out(&world, "asks.part.0");
+    assert!(
+        part[2] > tile[2],
+        "the ask's column {part:?} is wider than the tile's {tile:?}"
+    );
+    assert_eq!(
+        reads(&world),
+        before,
+        "opening the ask read the tile's picture again"
+    );
+}
+
+#[test]
+fn a_tiles_picture_sharpens_when_its_own_column_grows() {
+    let mut world = pictured_tile(vec![words_only()]);
+    open_sheet(&mut world);
+    world.settle();
+    let part = laid_out(&world, "asks.part.0");
+    open_sheet(&mut world);
+    world.settle();
+    let (_, before_growing) = tile_picture(&world);
+    let ask_needs = (part[2] * attn_app::PICTURE_SCALE).ceil();
+    assert!(
+        (before_growing as f32) < ask_needs,
+        "the tile's picture holds {before_growing} pixels, read for the ask's column of {} points",
+        part[2]
+    );
+    let before = reads(&world);
+
+    world.resize(WINDOW);
+    world.settle();
+    assert!(
+        reads(&world) > before,
+        "the grown column read the picture again"
+    );
+    let (drawn, held) = tile_picture(&world);
+    let need = (drawn[2] * attn_app::PICTURE_SCALE).ceil();
+    assert!(
+        held as f32 >= need.min(WIDE_STRIP_PIXELS),
+        "drawn {} points across, the picture holds {held} pixels, under the {need} it needs",
+        drawn[2]
+    );
+}
+
+#[test]
+fn a_shown_picture_stays_when_reading_it_sharper_fails() {
+    let mut world = pictured_tile(Vec::new());
+    let (_, held) = tile_picture(&world);
+    let before = reads(&world);
+
+    world.daemon.on("tile_asset_read", |r: &Request| {
+        serde_json::to_value(TileAssetReadResultMessage {
+            request_id: r["request_id"].as_str().map(str::to_owned),
+            success: false,
+            error: Some("the host is unreachable".into()),
+            ..TileAssetReadResultMessage::new()
+        })
+        .unwrap()
+    });
+    world.resize(WINDOW);
+    world.settle();
+    assert!(
+        reads(&world) > before,
+        "the grown column read the picture again"
+    );
+    let (_, still) = tile_picture(&world);
+    assert_eq!(still, held, "the picture shows as it was read before");
+}

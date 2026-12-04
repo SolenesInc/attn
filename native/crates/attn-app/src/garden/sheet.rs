@@ -420,6 +420,7 @@ impl Sheet<'_> {
                 )
             }
         };
+        let shows = crate::markdown::Shows::Seed(here.id.clone());
         let plan = move |reading: El| {
             col()
                 .key(key)
@@ -427,9 +428,9 @@ impl Sheet<'_> {
                 .label("Plan")
                 .w_full()
                 .on_layout_tx({
-                    let view = view.clone();
+                    let (view, shows) = (view.clone(), shows.clone());
                     move |state: &mut State, [_, _, w, _], tx: &mut Tx| {
-                        state.readings.measured(&view, w, tx)
+                        state.readings.measured(&view, &shows, w, tx)
                     }
                 })
                 .child(if in_card {
