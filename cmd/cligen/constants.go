@@ -13,6 +13,7 @@ import (
 	attngit "github.com/victorarias/attn/internal/git"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/inbox"
+	"github.com/victorarias/attn/internal/prompts"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sessionref"
 	"github.com/victorarias/attn/internal/setting"
@@ -157,6 +158,11 @@ func writeSettings(out *strings.Builder) {
 	for _, s := range setting.Features() {
 		fmt.Fprintf(out, "    Feature { key: %s, name: %s, summary: %s, note: %s, group: %s, timing: %s, stage: %s, applies: %s, search: %s },\n",
 			rustString(s.Key), rustString(s.Name), rustString(s.Summary), rustString(s.Note), rustString(string(s.Group)), rustString(s.Applies.Timing()), rustString(s.Stage.String()), rustString(string(s.Applies)), rustString(s.Search))
+	}
+	out.WriteString("];\n\n")
+	out.WriteString("pub struct AttnStackLeaf {\n    pub name: &'static str,\n    pub description: &'static str,\n}\n\npub const ATTN_STACK: &[AttnStackLeaf] = &[\n")
+	for _, leaf := range prompts.AttnStack() {
+		fmt.Fprintf(out, "    AttnStackLeaf { name: %s, description: %s },\n", rustString(leaf.Name), rustString(leaf.Description))
 	}
 	out.WriteString("];\n\n")
 }

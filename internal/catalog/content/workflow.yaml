@@ -1,0 +1,27 @@
+# The workflow family: the attn-workflow skill that Attn's roles and the Attn
+# Stack follow.
+groups:
+  - name: workflow
+    usage: "install"
+    summary: "install the attn-workflow skill"
+    doc: |
+      attn-workflow is the skill that holds attn's work processes. Attn's maintained roles follow it, and the Attn Stack (attn_stack_enabled) points into it.
+    sections:
+      - title: Commands
+        commands: [workflow install]
+
+commands:
+  - name: workflow install
+    summary: install the attn-workflow skill for every available harness
+    runs: home
+    anyone: true
+    grant: full
+    effect: act
+    offered: false
+    reason: The user installs attn-workflow; Settings → Skills does the same.
+    doc: |
+      Installs the attn-workflow skill for every available harness and keeps it installed, the same install as Install attn-workflow in Settings → Skills. It adds no roles and does not turn delegation on: it switches the skill on in the delegation table and saves that as a revision, which {attn delegate roles rollback} undoes. {attn delegate roles install} also adds the roles and turns delegation on.
+    args:
+      - {name: render, type: bool, cli: internal, doc: "answer the text the CLI prints too"}
+      - {name: message, type: text, cli: "-m", doc: "the reason recorded in the delegation table's history"}
+    result: DelegateRolesChangeResult

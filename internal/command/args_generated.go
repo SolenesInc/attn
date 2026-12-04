@@ -300,6 +300,7 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"view data add":           {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a view listed by view_list and a store declared in its view file.", "built_in": "Built-in views do not have stores.", "bad_item": "Pass only fields the store declares, each with its declared type. Call view_read to see the view file."}},
 		"view data set":           {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a view, a store, and an item listed by view_data_list.", "built_in": "Built-in views do not have stores.", "bad_item": "Pass only fields the store declares, each with its declared type. Call view_read to see the view file."}},
 		"view data remove":        {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a view, a store, and an item listed by view_data_list.", "built_in": "Built-in views do not have stores."}},
+		"workflow install":        {needsSession: true, anyone: true, sessionFlag: false, runsWithoutDaemon: false},
 	}
 })
 
@@ -1313,4 +1314,9 @@ type ViewDataRemoveArgs struct {
 	View string `json:"view,omitempty"`
 	Set  string `json:"set,omitempty"`
 	ID   string `json:"id,omitempty"`
+}
+
+type WorkflowInstallArgs struct {
+	Render  bool   `json:"render,omitempty"`
+	Message string `json:"message,omitempty"`
 }

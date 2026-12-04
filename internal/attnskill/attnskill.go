@@ -229,7 +229,29 @@ func replaceSkillWithPointerIfAttnInstalledAllOfIt(skillDir string, pointer []by
 	return true, nil
 }
 
-func EnsureWorkflowSkillsInstalled(skillsDirs func(homeDir string) ([]string, error)) ([]string, bool, error) {
+func EnsureWorkflowSkillsInstalled(skillsDirs func(homeDir string) ([]string, error), attnStack bool) ([]string, bool, error) {
+	return syncSkills(skillsDirs, func(skill prompts.BundledSkill) (managed, installed bool) {
+		return true, !skill.Leaf || attnStack
+	})
+}
+
+func SyncAttnStack(skillsDirs func(homeDir string) ([]string, error), on bool) ([]string, bool, error) {
+	if !on {
+		skillsDirs = resolvedOnly(skillsDirs)
+	}
+	return syncSkills(skillsDirs, func(skill prompts.BundledSkill) (managed, installed bool) {
+		return skill.Leaf, on
+	})
+}
+
+func resolvedOnly(skillsDirs func(homeDir string) ([]string, error)) func(homeDir string) ([]string, error) {
+	return func(homeDir string) ([]string, error) {
+		dirs, _ := skillsDirs(homeDir)
+		return dirs, nil
+	}
+}
+
+func syncSkills(skillsDirs func(homeDir string) ([]string, error), want func(prompts.BundledSkill) (managed, installed bool)) ([]string, bool, error) {
 	if !userGlobalSkillSyncEnabled() {
 		return nil, false, nil
 	}
@@ -238,17 +260,69 @@ func EnsureWorkflowSkillsInstalled(skillsDirs func(homeDir string) ([]string, er
 		return nil, true, fmt.Errorf("resolve home directory for workflow skills: %w", err)
 	}
 	dirs, unresolved := skillsDirs(homeDir)
-	wanted := map[string]prompts.BundledSkill{}
+	installs, removals := map[string]prompts.BundledSkill{}, map[string]prompts.BundledSkill{}
 	for _, dir := range dirs {
 		for _, skill := range prompts.WorkflowSkills() {
-			wanted[filepath.Join(dir, skill.Name)] = skill
+			managed, installed := want(skill)
+			switch {
+			case !managed:
+			case installed:
+				installs[filepath.Join(dir, skill.Name)] = skill
+			default:
+				removals[filepath.Join(dir, skill.Name)] = skill
+			}
 		}
 	}
-	paths := slices.Sorted(maps.Keys(wanted))
+	for _, target := range slices.Sorted(maps.Keys(removals)) {
+		if err := removeBundledSkill(removals[target].Files, target); err != nil {
+			return nil, true, fmt.Errorf("remove %s at %s: %w", removals[target].Name, target, err)
+		}
+	}
+	paths := slices.Sorted(maps.Keys(installs))
 	for _, target := range paths {
-		if err := installBundledSkill(wanted[target].Files, target); err != nil {
-			return paths, true, fmt.Errorf("install %s at %s: %w", wanted[target].Name, target, err)
+		if err := installBundledSkill(installs[target].Files, target); err != nil {
+			return paths, true, fmt.Errorf("install %s at %s: %w", installs[target].Name, target, err)
 		}
 	}
 	return paths, true, unresolved
+}
+
+func removeBundledSkill(files fs.FS, skillDir string) error {
+	var dirs []string
+	err := fs.WalkDir(files, ".", func(path string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		target := filepath.Join(skillDir, filepath.FromSlash(path))
+		if entry.IsDir() {
+			dirs = append(dirs, target)
+			return nil
+		}
+		bundled, err := fs.ReadFile(files, path)
+		if err != nil {
+			return fmt.Errorf("read bundled skill file %s: %w", path, err)
+		}
+		installed, err := os.ReadFile(target)
+		if os.IsNotExist(err) || (err == nil && !bytes.Equal(installed, bundled)) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("read installed skill file %s: %w", target, err)
+		}
+		if err := os.Remove(target); err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("remove skill file %s: %w", target, err)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	for _, dir := range slices.Backward(dirs) {
+		if entries, err := os.ReadDir(dir); err == nil && len(entries) == 0 {
+			if err := os.Remove(dir); err != nil && !os.IsNotExist(err) {
+				return fmt.Errorf("remove skill directory %s: %w", dir, err)
+			}
+		}
+	}
+	return nil
 }

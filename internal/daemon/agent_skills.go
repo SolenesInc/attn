@@ -3,6 +3,7 @@ package daemon
 import (
 	"github.com/victorarias/attn/internal/attnskill"
 	"github.com/victorarias/attn/internal/config"
+	"github.com/victorarias/attn/internal/setting"
 )
 
 func (d *Daemon) ensureAvailableAgentSkills() {
@@ -19,13 +20,17 @@ func (d *Daemon) ensureAvailableAgentSkills() {
 }
 
 func (d *Daemon) ensureEnabledWorkflowSkills() {
+	d.ensureEnabledWorkflowSkillsFor(d.availableDelegationHarnesses())
+}
+
+func (d *Daemon) availableDelegationHarnesses() []string {
 	var harnesses []string
 	for _, harness := range d.delegationHarnesses() {
 		if harness.Available() {
 			harnesses = append(harnesses, harness.ID)
 		}
 	}
-	d.ensureEnabledWorkflowSkillsFor(harnesses)
+	return harnesses
 }
 
 func (d *Daemon) ensureEnabledWorkflowSkillsFor(harnesses []string) {
@@ -37,7 +42,7 @@ func (d *Daemon) ensureEnabledWorkflowSkillsIn(skillsDirs func(homeDir string) (
 	if err != nil || !cfg.WorkflowSkillEnabled {
 		return
 	}
-	if _, synced, err := attnskill.EnsureWorkflowSkillsInstalled(skillsDirs); err != nil {
+	if _, synced, err := attnskill.EnsureWorkflowSkillsInstalled(skillsDirs, d.on(setting.AttnStackEnabled)); err != nil {
 		d.logf("failed to ensure attn-workflow skill: %v", err)
 	} else if !synced {
 		d.logf("skipping user-global attn-workflow skill sync for instance %q", config.InstanceLabel())

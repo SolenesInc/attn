@@ -7962,6 +7962,114 @@
       ]
     },
     {
+      "id": "a-discuss-skill",
+      "description": "A skill of the Attn Stack, which the user starts by typing its name. Availability does not establish that the user typed it.",
+      "events": [
+        {
+          "id": "available",
+          "delivery": "available_skill",
+          "description": "Installed for supported harnesses while the Attn Stack is on; the harness loads it only when the user types /a-discuss or $a-discuss.",
+          "body": {
+            "kind": "text",
+            "id": "a-discuss-skill",
+            "source": "content/skills/a-discuss/SKILL.md",
+            "verbatim": true,
+            "keep_final_newline": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-align-skill",
+      "description": "A skill of the Attn Stack, which the user starts by typing its name. Availability does not establish that the user typed it.",
+      "events": [
+        {
+          "id": "available",
+          "delivery": "available_skill",
+          "description": "Installed for supported harnesses while the Attn Stack is on; the harness loads it only when the user types /a-align or $a-align.",
+          "body": {
+            "kind": "text",
+            "id": "a-align-skill",
+            "source": "content/skills/a-align/SKILL.md",
+            "verbatim": true,
+            "keep_final_newline": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-plan-skill",
+      "description": "A skill of the Attn Stack, which the user starts by typing its name. Availability does not establish that the user typed it.",
+      "events": [
+        {
+          "id": "available",
+          "delivery": "available_skill",
+          "description": "Installed for supported harnesses while the Attn Stack is on; the harness loads it only when the user types /a-plan or $a-plan.",
+          "body": {
+            "kind": "text",
+            "id": "a-plan-skill",
+            "source": "content/skills/a-plan/SKILL.md",
+            "verbatim": true,
+            "keep_final_newline": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-prototype-skill",
+      "description": "A skill of the Attn Stack, which the user starts by typing its name. Availability does not establish that the user typed it.",
+      "events": [
+        {
+          "id": "available",
+          "delivery": "available_skill",
+          "description": "Installed for supported harnesses while the Attn Stack is on; the harness loads it only when the user types /a-prototype or $a-prototype.",
+          "body": {
+            "kind": "text",
+            "id": "a-prototype-skill",
+            "source": "content/skills/a-prototype/SKILL.md",
+            "verbatim": true,
+            "keep_final_newline": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-debug-skill",
+      "description": "A skill of the Attn Stack, which the user starts by typing its name. Availability does not establish that the user typed it.",
+      "events": [
+        {
+          "id": "available",
+          "delivery": "available_skill",
+          "description": "Installed for supported harnesses while the Attn Stack is on; the harness loads it only when the user types /a-debug or $a-debug.",
+          "body": {
+            "kind": "text",
+            "id": "a-debug-skill",
+            "source": "content/skills/a-debug/SKILL.md",
+            "verbatim": true,
+            "keep_final_newline": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-correct-skill",
+      "description": "A skill of the Attn Stack, which the user starts by typing its name. Availability does not establish that the user typed it.",
+      "events": [
+        {
+          "id": "available",
+          "delivery": "available_skill",
+          "description": "Installed for supported harnesses while the Attn Stack is on; the harness loads it only when the user types /a-correct or $a-correct.",
+          "body": {
+            "kind": "text",
+            "id": "a-correct-skill",
+            "source": "content/skills/a-correct/SKILL.md",
+            "verbatim": true,
+            "keep_final_newline": true
+          }
+        }
+      ]
+    },
+    {
       "id": "authoring-agent",
       "description": "Agent-facing guidance loaded from CLI output.",
       "events": [
@@ -10876,5 +10984,5 @@
       ]
     }
   ],
-  "definitions_hash": "f27783a291164ceaa8b7c40795b5363c774a708031ac0dd7b208c185bf0274ad"
+  "definitions_hash": "b312f3c6b3cdc940e11a9153b2621c370d8d7164d4157e372d36e47360d0b230"
 }

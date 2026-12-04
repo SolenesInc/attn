@@ -13,6 +13,7 @@ import (
 	"github.com/victorarias/attn/internal/delegationprefs"
 	"github.com/victorarias/attn/internal/prompts"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/store"
 )
 
@@ -102,13 +103,7 @@ func (d *Daemon) installAttnRoles(current, next delegationprefs.Config, install 
 	if err := delegationprefs.Validate(next); err != nil {
 		return nil, err
 	}
-	var harnesses []string
-	for _, harness := range d.delegationHarnesses() {
-		if harness.Available() {
-			harnesses = append(harnesses, harness.ID)
-		}
-	}
-	paths, attempted, err := attnskill.EnsureWorkflowSkillsInstalled(d.workflowSkillsDirs(harnesses))
+	paths, attempted, err := attnskill.EnsureWorkflowSkillsInstalled(d.workflowSkillsDirs(d.availableDelegationHarnesses()), d.on(setting.AttnStackEnabled))
 	if err != nil {
 		return paths, err
 	}
@@ -157,8 +152,8 @@ func usesDelegationPreferences(msg *protocol.DelegateMessage) bool {
 	return msg.Role != nil || msg.Choice != nil || protocol.Deref(msg.Fallback)
 }
 
-func (d *Daemon) ensureDelegationWorkflowSkill(harness string, required bool) error {
-	paths, attempted, err := attnskill.EnsureWorkflowSkillsInstalled(d.workflowSkillsDirs([]string{harness}))
+func (d *Daemon) ensureDelegationWorkflowSkill(harness string, required, attnStack bool) error {
+	paths, attempted, err := attnskill.EnsureWorkflowSkillsInstalled(d.workflowSkillsDirs([]string{harness}), attnStack)
 	if err != nil {
 		return fmt.Errorf("sync attn-workflow before delegated role launch: %w", err)
 	}

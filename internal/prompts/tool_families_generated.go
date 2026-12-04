@@ -63,5 +63,6 @@ var catalogFamilies = map[string]bool{
 	"version":            false,
 	"view":               true,
 	"vision-check":       false,
+	"workflow":           false,
 	"worktree":           false,
 }

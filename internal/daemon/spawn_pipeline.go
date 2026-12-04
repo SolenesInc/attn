@@ -881,6 +881,7 @@ func (d *Daemon) buildAgentSpawnLaunch(req *spawnRequest, plan *spawnPlan) (*Age
 	launch.InitialPrompt, launch.Lifetime, launch.Profile = req.initialPrompt, req.lifetime, req.profile.ID
 	launch.Monitor, launch.StartedAt = d.monitorLaunch(msg.ID), req.spawnStartedAt
 	launch.InstallWorkflowSkill, launch.RequireWorkflowSkill = req.policy.installWorkflowSkill, req.policy.requireWorkflowSkill
+	launch.InstallAttnStack = req.policy.installWorkflowSkill && d.on(setting.AttnStackEnabled)
 	launch.AddedTerminal = req.addsTerminal
 	launch.FreshCost = req.existingSession == nil && req.resumeSessionID == ""
 	if req.policy.recordsRepositoryTrust {

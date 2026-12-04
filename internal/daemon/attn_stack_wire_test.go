@@ -1,0 +1,218 @@
+package daemon_test
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/victorarias/attn/internal/client"
+	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/protocol"
+)
+
+var attnStackLeaves = []string{"a-discuss", "a-align", "a-plan", "a-prototype", "a-debug", "a-correct"}
+
+var harnessSkillRoots = []string{".claude", ".agents"}
+
+func skillIn(root, name string) string {
+	return filepath.Join(os.Getenv("ATTN_TOOL_HOME"), root, "skills", name)
+}
+
+func requireAttnStackInstalled(t *testing.T, when string) {
+	t.Helper()
+	for _, root := range harnessSkillRoots {
+		for _, leaf := range attnStackLeaves {
+			skill, err := os.ReadFile(filepath.Join(skillIn(root, leaf), "SKILL.md"))
+			if err != nil || !strings.Contains(string(skill), "name: "+leaf+"\n") {
+				t.Errorf("%s: %s/%s/SKILL.md = %q, %v; want the installed leaf", when, root, leaf, skill, err)
+			}
+			if _, err := os.Stat(filepath.Join(skillIn(root, leaf), "agents", "openai.yaml")); err != nil {
+				t.Errorf("%s: %s/%s lacks agents/openai.yaml: %v", when, root, leaf, err)
+			}
+		}
+	}
+}
+
+func TestTheAttnStackNeedsAttnWorkflowAndIsInstalledAndRemovedWithItsSetting(t *testing.T) {
+	inPreparedBubble(t, prepareWorld(t, fakeagent.Claude, fakeagent.Codex), func(t *testing.T, w *world) {
+		w.advance(0)
+		app, cli := w.App(), w.Client()
+
+		if _, err := cli.SetSetting(client.SettingsCaller{}, "attn_stack_enabled", "true"); err == nil || !strings.Contains(err.Error(), "attn workflow install") {
+			t.Fatalf("turning the Attn Stack on without attn-workflow = %v; want a refusal naming attn workflow install", err)
+		}
+		if refused := trySetSetting(app, "attn_stack_enabled", "true"); protocol.Deref(refused.Success) || refused.Settings["attn_stack_enabled"] != "false" {
+			t.Fatalf("the app turning the Attn Stack on without attn-workflow = %+v; want a refusal that leaves it off", refused)
+		}
+		for _, root := range harnessSkillRoots {
+			if _, err := os.Stat(skillIn(root, "a-discuss")); !os.IsNotExist(err) {
+				t.Fatalf("a refused Attn Stack left %s/a-discuss behind: %v", root, err)
+			}
+		}
+
+		var installed protocol.DelegateRolesChangeResult
+		if err := cli.RunCommand("workflow install", "", map[string]any{"message": "for the Attn Stack"}, &installed); err != nil {
+			t.Fatal(err)
+		}
+		for _, root := range harnessSkillRoots {
+			if !slices.Contains(installed.Installed, skillIn(root, "attn-workflow")) {
+				t.Errorf("workflow install reports %v; want %s", installed.Installed, skillIn(root, "attn-workflow"))
+			}
+			if _, err := os.Stat(filepath.Join(skillIn(root, "attn-workflow"), "SKILL.md")); err != nil {
+				t.Errorf("workflow install did not install attn-workflow under %s: %v", root, err)
+			}
+			if _, err := os.Stat(skillIn(root, "a-discuss")); !os.IsNotExist(err) {
+				t.Errorf("workflow install installed the Attn Stack under %s while it is off: %v", root, err)
+			}
+		}
+		if after := savedPreferences(app); !after.WorkflowSkillEnabled || after.Enabled || len(after.Roles) != 0 {
+			t.Fatalf("after workflow install the table is enabled=%t with %d roles and attn-workflow=%t; want only attn-workflow on", after.Enabled, len(after.Roles), after.WorkflowSkillEnabled)
+		}
+
+		setSetting(t, app, "attn_stack_enabled", "true")
+		requireAttnStackInstalled(t, "turning it on")
+
+		long := time.Date(2020, 1, 2, 3, 4, 5, 0, time.UTC)
+		var files []string
+		for _, root := range harnessSkillRoots {
+			for _, leaf := range attnStackLeaves {
+				for _, name := range []string{"SKILL.md", filepath.Join("agents", "openai.yaml")} {
+					file := filepath.Join(skillIn(root, leaf), name)
+					if err := os.Chtimes(file, long, long); err != nil {
+						t.Fatal(err)
+					}
+					files = append(files, file)
+				}
+			}
+		}
+		setSetting(t, app, "attn_stack_enabled", "true")
+		w.restart()
+		w.advance(0)
+		for _, file := range files {
+			if info, err := os.Stat(file); err != nil || !info.ModTime().Equal(long) {
+				t.Errorf("a second sync rewrote %s: %v", file, err)
+			}
+		}
+		if err := w.Client().RunCommand("workflow install", "", map[string]any{}, &protocol.DelegateRolesChangeResult{}); err != nil {
+			t.Fatal(err)
+		}
+		for _, file := range files {
+			if info, err := os.Stat(file); err != nil || !info.ModTime().Equal(long) {
+				t.Errorf("installing attn-workflow while the Attn Stack is on changed %s: %v", file, err)
+			}
+		}
+
+		yours := filepath.Join(skillIn(".claude", "a-discuss"), "notes.md")
+		if err := os.WriteFile(yours, []byte("my notes"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		edited := filepath.Join(skillIn(".agents", "a-align"), "SKILL.md")
+		if err := os.WriteFile(edited, []byte("my own a-align"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		app = w.App()
+		setSetting(t, app, "attn_stack_enabled", "false")
+		if kept, err := os.ReadFile(yours); err != nil || string(kept) != "my notes" {
+			t.Errorf("turning the Attn Stack off took the user's %s: %q, %v", yours, kept, err)
+		}
+		if kept, err := os.ReadFile(edited); err != nil || string(kept) != "my own a-align" {
+			t.Errorf("turning the Attn Stack off took the user's edited %s: %q, %v", edited, kept, err)
+		}
+		for _, root := range harnessSkillRoots {
+			for _, leaf := range attnStackLeaves {
+				for _, name := range []string{"SKILL.md", filepath.Join("agents", "openai.yaml")} {
+					file := filepath.Join(skillIn(root, leaf), name)
+					if _, err := os.Stat(file); file != edited && !os.IsNotExist(err) {
+						t.Errorf("turning the Attn Stack off kept %s/%s/%s: %v", root, leaf, name, err)
+					}
+				}
+				if filepath.Dir(yours) == skillIn(root, leaf) || filepath.Dir(edited) == skillIn(root, leaf) {
+					continue
+				}
+				if _, err := os.Stat(skillIn(root, leaf)); !os.IsNotExist(err) {
+					t.Errorf("turning the Attn Stack off kept the folder %s/%s: %v", root, leaf, err)
+				}
+			}
+			if _, err := os.Stat(filepath.Join(skillIn(root, "attn-workflow"), "SKILL.md")); err != nil {
+				t.Errorf("turning the Attn Stack off removed attn-workflow under %s: %v", root, err)
+			}
+		}
+	})
+}
+
+func TestADelegateLaunchInstallsTheAttnStackWhereItRuns(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app, cli := w.App(), w.Client()
+	everyday := []protocol.DelegationChoice{{ID: "default", Name: "Everyday", Selection: protocol.DelegationSelection{Harness: "codex"}}}
+	preferences := protocol.DelegationPreferences{
+		Enabled: true, WorkflowSkillEnabled: true,
+		Roles:    []protocol.DelegationRole{{ID: "build", Name: "Builder", Enabled: true, Instructions: "Build it", DefaultChoiceID: "default", Choices: everyday}},
+		Fallback: protocol.DelegationFallback{Selection: protocol.DelegationSelection{Harness: "codex"}},
+	}
+	if saved := addAttnDelegationRoles(app, preferences); !saved.Success {
+		t.Fatalf("saving the roles: %s", protocol.Deref(saved.Error))
+	}
+	setSetting(t, app, "attn_stack_enabled", "true")
+	for _, leaf := range attnStackLeaves {
+		if err := os.RemoveAll(skillIn(".agents", leaf)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	cwd := w.Path("api")
+	if err := os.MkdirAll(cwd, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	w.SetCodexFolderTrust(cwd, "trusted")
+	request := brief(cwd, "# Discount field\n\nImplement the discount field")
+	request.Role = protocol.Ptr("build")
+	result, err := cli.Delegate(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Launched(string(result.SessionID))
+	for _, leaf := range attnStackLeaves {
+		if _, err := os.Stat(filepath.Join(skillIn(".agents", leaf), "SKILL.md")); err != nil {
+			t.Errorf("the delegate started without %s installed for codex: %v", leaf, err)
+		}
+	}
+}
+
+func TestTheAttnStackTurnsOffWhileSigmaNamesARelativeProviderFolder(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude, fakeagent.Sigma)
+	sigmaHome := os.Getenv("SIGMA_HOME")
+	configureSigmaProvider := func(configDir string) {
+		if err := os.MkdirAll(sigmaHome, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		config := "[providers.work]\ndriver = \"claude\"\nconfig_dir = \"" + configDir + "\"\n"
+		if err := os.WriteFile(filepath.Join(sigmaHome, "config.toml"), []byte(config), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	configureSigmaProvider(filepath.Join(t.TempDir(), "claude-work"))
+	app, cli := w.App(), w.Client()
+	setSetting(t, app, "sigma_enabled", "true")
+	awaitAgentAvailable(app, "sigma")
+	if err := cli.RunCommand("workflow install", "", map[string]any{}, &protocol.DelegateRolesChangeResult{}); err != nil {
+		t.Fatal(err)
+	}
+	setSetting(t, app, "attn_stack_enabled", "true")
+	installed := []string{filepath.Join(sigmaHome, "skills", "a-discuss"), skillIn(".claude", "a-discuss")}
+	for _, leaf := range installed {
+		if _, err := os.Stat(filepath.Join(leaf, "SKILL.md")); err != nil {
+			t.Fatalf("turning the Attn Stack on with Sigma: %v", err)
+		}
+	}
+
+	configureSigmaProvider("claude-work")
+	setSetting(t, app, "attn_stack_enabled", "false")
+	for _, leaf := range installed {
+		if _, err := os.Stat(leaf); !os.IsNotExist(err) {
+			t.Errorf("turning the Attn Stack off with a relative Sigma provider folder left %s: %v", leaf, err)
+		}
+	}
+}

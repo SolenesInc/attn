@@ -71,5 +71,6 @@ pub const TOP_LEVEL: &[TopLevel] = &[
     TopLevel { name: "version", usage: "version [--json]", summary: "print version, channel and commit", hidden: false },
     TopLevel { name: "view", usage: "view <command>", summary: "keep, change, duplicate, hide, or show a view", hidden: false },
     TopLevel { name: "vision-check", usage: "vision-check <image> <question>", summary: "answer a question about an image (single LLM call)", hidden: false },
+    TopLevel { name: "workflow", usage: "workflow install", summary: "install the attn-workflow skill", hidden: false },
     TopLevel { name: "worktree", usage: "worktree <command>", summary: "every tracked worktree, the sweep and the keep pin", hidden: false },
 ];

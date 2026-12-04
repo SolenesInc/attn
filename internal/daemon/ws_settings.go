@@ -64,6 +64,11 @@ func (d *Daemon) applySetting(_ context.Context, msg protocol.SetSettingMessage)
 	if err := d.refuseNestedNotebookSetting(msg); err != nil {
 		return nil, err
 	}
+	if spec == setting.AttnStackEnabled {
+		if err := d.syncAttnStack(setting.ParseBool(msg.Value)); err != nil {
+			return nil, err
+		}
+	}
 	if spec.Scope == setting.PerProfile {
 		return d.applyProfileSetting(spec, msg)
 	}

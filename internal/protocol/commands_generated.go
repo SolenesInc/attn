@@ -184,4 +184,5 @@ var CommandRuns = map[string]Locator{
 	"view data add":           LocatorHome,
 	"view data set":           LocatorHome,
 	"view data remove":        LocatorHome,
+	"workflow install":        LocatorHome,
 }

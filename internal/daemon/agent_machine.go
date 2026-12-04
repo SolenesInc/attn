@@ -29,6 +29,7 @@ type AgentLaunch struct {
 	Monitor              sessionmonitor.Launch
 	InstallWorkflowSkill bool
 	RequireWorkflowSkill bool
+	InstallAttnStack     bool
 	AddedTerminal        bool
 	FreshCost            bool
 	StartedAt            time.Time
@@ -67,7 +68,7 @@ func (d *Daemon) prepareMachineAgent(ctx context.Context, sessionID protocol.Ses
 		return nil
 	}
 	if launch.InstallWorkflowSkill {
-		if err := d.ensureDelegationWorkflowSkill(opts.Agent, launch.RequireWorkflowSkill); err != nil {
+		if err := d.ensureDelegationWorkflowSkill(opts.Agent, launch.RequireWorkflowSkill, launch.InstallAttnStack); err != nil {
 			return err
 		}
 	}

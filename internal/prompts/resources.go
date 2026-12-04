@@ -35,20 +35,57 @@ func AttnSkillFiles() fs.ReadFileFS {
 type BundledSkill struct {
 	Name  string
 	Files fs.FS
+	Leaf  bool
+}
+
+type AttnStackLeaf struct {
+	Name        string
+	Description string
 }
 
 var workflowSkillNames = []string{"attn-workflow"}
 
+var attnStackNames = []string{"a-discuss", "a-align", "a-plan", "a-prototype", "a-debug", "a-correct"}
+
 func WorkflowSkills() []BundledSkill {
-	skills := make([]BundledSkill, 0, len(workflowSkillNames))
+	skills := make([]BundledSkill, 0, len(workflowSkillNames)+len(attnStackNames))
 	for _, name := range workflowSkillNames {
-		files, err := fs.Sub(content, skillSource(name))
-		if err != nil {
-			panic(err)
-		}
-		skills = append(skills, BundledSkill{Name: name, Files: files})
+		skills = append(skills, bundledSkill(name, false))
+	}
+	for _, name := range attnStackNames {
+		skills = append(skills, bundledSkill(name, true))
 	}
 	return skills
+}
+
+func bundledSkill(name string, leaf bool) BundledSkill {
+	files, err := fs.Sub(content, skillSource(name))
+	if err != nil {
+		panic(err)
+	}
+	return BundledSkill{Name: name, Files: files, Leaf: leaf}
+}
+
+func AttnStack() []AttnStackLeaf {
+	leaves := make([]AttnStackLeaf, 0, len(attnStackNames))
+	for _, name := range attnStackNames {
+		leaves = append(leaves, AttnStackLeaf{Name: name, Description: SkillDescription(name)})
+	}
+	return leaves
+}
+
+func SkillDescription(name string) string {
+	skill, err := fs.ReadFile(content, skillSource(name)+"/SKILL.md")
+	if err != nil {
+		panic(err)
+	}
+	frontmatter, _, _ := strings.Cut(strings.TrimPrefix(string(skill), "---\n"), "\n---\n")
+	for _, line := range strings.Split(frontmatter, "\n") {
+		if description, found := strings.CutPrefix(line, "description: "); found {
+			return description
+		}
+	}
+	panic(name + "/SKILL.md has no description")
 }
 
 func skillSource(name string) string {
@@ -70,11 +107,21 @@ func skillRecipient() Recipient {
 }
 
 func workflowSkillRecipients() []Recipient {
-	recipients := make([]Recipient, 0, len(workflowSkillNames))
+	recipients := make([]Recipient, 0, len(workflowSkillNames)+len(attnStackNames))
 	for _, name := range workflowSkillNames {
 		recipients = append(recipients, workflowSkillRecipient(name))
 	}
+	for _, name := range attnStackNames {
+		recipients = append(recipients, attnStackLeafRecipient(name))
+	}
 	return recipients
+}
+
+func attnStackLeafRecipient(leaf string) Recipient {
+	id := leaf + "-skill"
+	r := Recipient{ID: id, Description: "A skill of the Attn Stack, which the user starts by typing its name. Availability does not establish that the user typed it."}
+	r.Events = append(r.Events, On("available", "available_skill", "Installed for supported harnesses while the Attn Stack is on; the harness loads it only when the user types /"+leaf+" or $"+leaf+".", Document(id, skillSource(leaf)+"/SKILL.md")))
+	return r
 }
 
 func workflowSkillRecipient(skill string) Recipient {

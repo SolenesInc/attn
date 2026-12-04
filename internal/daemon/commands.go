@@ -23,6 +23,7 @@ func (d *Daemon) commandLayer() *command.Layer {
 			d.calloutCommands(),
 			d.delegateCommands(),
 			d.delegateRolesCommands(),
+			{"workflow install": command.Typed(d.runWorkflowInstall)},
 			d.reviewCommands(),
 			d.openCommands(),
 			d.navCommands(),

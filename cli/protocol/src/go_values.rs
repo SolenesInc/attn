@@ -114,6 +114,7 @@ pub struct Feature {
 
 pub const SETTINGS: &[Setting] = &[
     Setting { key: "asks_enabled", machine: false, default_on: true },
+    Setting { key: "attn_stack_enabled", machine: false, default_on: false },
     Setting { key: "garden_v2_enabled", machine: false, default_on: false },
     Setting { key: "phone_access_enabled", machine: false, default_on: false },
     Setting { key: "analytics.enabled", machine: false, default_on: false },
@@ -215,6 +216,7 @@ pub const SETTINGS: &[Setting] = &[
 
 pub const FEATURES: &[Feature] = &[
     Feature { key: "asks_enabled", name: "Asks", summary: "Answer agents' questions from one drawer.", note: "", group: "Agents", timing: "Starts with the next agent you open.", stage: "on by default", applies: "New agents", search: "questions answer decisions drawer" },
+    Feature { key: "attn_stack_enabled", name: "Attn Stack", summary: "Skills you type by name to start a process, such as /a-discuss in Claude Code or $a-discuss in Codex.", note: "Turning it off removes them.", group: "Agents", timing: "", stage: "off by default", applies: "Now", search: "a- skills slash discuss align plan prototype debug correct attn-workflow" },
     Feature { key: "garden_v2_enabled", name: "Garden v2", summary: "Organize seeds into curated beds with repository auto-routing, Now/Triage/All lenses, one-line seed pulses, and growing-seed close guards.", note: "", group: "Interface", timing: "", stage: "experimental", applies: "Now", search: "garden v2 beds lens now triage pulse close guard growing seed park wait" },
     Feature { key: "phone_access_enabled", name: "Phone access", summary: "Let phones you pair see this home's agents.", note: "Turning it off disconnects every phone.", group: "Connections", timing: "", stage: "experimental", applies: "Now", search: "mobile iphone pair" },
     Feature { key: "analytics.enabled", name: "Usage analytics", summary: "Keep a redacted record of how attn is used, here and on outposts.", note: "Nothing is sent unless you turn on sharing.", group: "Data", timing: "", stage: "off by default", applies: "Now", search: "telemetry vents record" },
@@ -223,6 +225,20 @@ pub const FEATURES: &[Feature] = &[
     Feature { key: "attention_supervisor", name: "Attention supervisor", summary: "Open the turn of an agent that stopped quietly but holds a result or waits on something that will never come, after asking the agent or its dispatcher first. When its rules cannot decide, it asks the decision models brout routes to, and otherwise a small model on your harness account.", note: "", group: "Agents", timing: "", stage: "experimental", applies: "Now", search: "attention supervisor verdict queue quiet stop open turn judge brout decision model routing provider" },
     Feature { key: "state_replay_enabled", name: "Catch fast runs", summary: "Count a run that starts and ends between two of attn's state checks, so its turn and waiting messages are not lost, without showing a state the agent already left.", note: "", group: "Agents", timing: "", stage: "experimental", applies: "Now", search: "resolver state replay fast run missed turn doorbell mail flicker" },
     Feature { key: "views_enabled", name: "Views", summary: "Make Home a desktop, show attn's brand line, Sessions or Pull requests as tiles on any desktop, from the command palette, and draw view files opened with attn open.", note: "", group: "Interface", timing: "", stage: "experimental", applies: "Now", search: "views tiles sessions pull requests home dashboard" },
+];
+
+pub struct AttnStackLeaf {
+    pub name: &'static str,
+    pub description: &'static str,
+}
+
+pub const ATTN_STACK: &[AttnStackLeaf] = &[
+    AttnStackLeaf { name: "a-discuss", description: "Develop an idea or investigate a question through a grounded discussion." },
+    AttnStackLeaf { name: "a-align", description: "Test that you and the agent understand the work the same way, before a consequential step." },
+    AttnStackLeaf { name: "a-plan", description: "Write an implementation plan in the garden and arrange its handoff." },
+    AttnStackLeaf { name: "a-prototype", description: "Build options for a UI or an interface, compare them, and recommend one." },
+    AttnStackLeaf { name: "a-debug", description: "Find the cause of unexpected behavior through evidence and experiments." },
+    AttnStackLeaf { name: "a-correct", description: "Make a kind of mistake that keeps coming back impossible to repeat in the repository." },
 ];
 
 pub mod prompts {
