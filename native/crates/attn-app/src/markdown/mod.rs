@@ -21,8 +21,8 @@ use std::rc::Rc;
 
 use attn_ui::blocks::{DOCUMENT_EDGE, DOCUMENT_GUTTER, Inline, Stack, Surface, document_inset};
 use attn_ui::system::{
-    Button as AttnButton, Reading, Size, Type, dot_on_line, read_as as set_in, read_aside,
-    words as attn_words,
+    Button as AttnButton, Reading, Size, Type, dot_on_line, laid_out, read_as as set_in,
+    read_aside, words as attn_words,
 };
 use attn_ui::{GlyphButton, Tokens, glyph};
 use rune::{Color, El, Image, LinkPaint, ScrollSpec, Span, Tx, col, memo, text};
@@ -164,10 +164,7 @@ pub(crate) fn body(
             pictures,
             kept.clone(),
             Some(marking),
-            match text_width {
-                Some(width) => look(t).prose_measure(measure).text_width(width),
-                None => look(t).prose_measure(measure),
-            },
+            laid_out(look(t), Some(measure), text_width),
             t,
         )
     };
@@ -246,7 +243,6 @@ pub(crate) fn still(
         *t,
     );
     let reading = memo(format!("{view}.reading"), version, || {
-        let style = look(t).prose_measure(PROSE_MEASURE);
         let host = message.host.as_deref().filter(|h| !h.is_empty());
         reader(
             &message.content,
@@ -264,10 +260,7 @@ pub(crate) fn still(
             pictures.of(host),
             annotating::Kept::default(),
             None,
-            match text_width {
-                Some(width) => style.text_width(width),
-                None => style,
-            },
+            laid_out(look(t), Some(PROSE_MEASURE), text_width),
             t,
         )
     });

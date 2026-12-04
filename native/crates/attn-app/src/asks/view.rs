@@ -656,12 +656,11 @@ impl<'a> Prose<'a> {
                     framed(markdown::with_copy(card, frame, &view, copied, &t), frame)
                 });
             let read = markdown::diagrams(read, bars, self.t);
-            let style =
-                attn_ui::system::read_alone_style(self.t.text_secondary, self.measure, self.t);
-            let style = match width {
-                Some(width) => style.text_width(width as f32),
-                None => style,
-            };
+            let style = attn_ui::system::laid_out(
+                attn_ui::system::read_alone_style(self.t.text_secondary, self.t),
+                self.measure,
+                width.map(|w| w as f32),
+            );
             markdown::pictured(read, &document, self.pictures.clone(), self.t)
                 .text_links({
                     let (names, ids) = (self.names.to_vec(), self.ids.clone());

@@ -155,7 +155,11 @@ fn reading(text: &str, doors: &Doors<'_>) -> El {
         room.pictures.clone(),
         Default::default(),
         None,
-        crate::markdown::look(room.t),
+        attn_ui::system::laid_out(
+            crate::markdown::look(room.t),
+            Some(crate::markdown::PROSE_MEASURE),
+            None,
+        ),
         room.t,
     );
     col()

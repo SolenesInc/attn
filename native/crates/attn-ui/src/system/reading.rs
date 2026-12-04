@@ -3,7 +3,6 @@ use rune_kit::MarkdownStyle;
 
 use super::{Space, door};
 use crate::Tokens;
-use crate::blocks::DOCUMENT;
 
 /// What a run of a document's text is: the family a document is read in, apart from the
 /// interface's [`Type`], since a document is read at length.
@@ -108,10 +107,9 @@ pub fn written_cell(e: rune::El, head: bool) -> rune::El {
 /// How a document reads: its type by [`Reading`] role, its blocks spaced on the scale, list
 /// markers in the accent, ring checkboxes and struck finished tasks, italic quotes on an accent
 /// rail, code in GitHub's colours on a half-tinted card that scrolls sideways, and tables
-/// across the text with hairline rules. Paragraphs, lists, quotes and headings stop at the
-/// document measure.
+/// across the text with hairline rules. [`laid_out`] gives it its widths.
 pub fn document_style(t: &Tokens) -> MarkdownStyle {
-    door::document::family(t).prose_measure(DOCUMENT)
+    door::document::family(t)
 }
 
 /// A seed's body or a log entry's words in `ink`: a document at the interface's `Body` size,
@@ -121,13 +119,23 @@ pub fn note_style(ink: Color, t: &Tokens) -> MarkdownStyle {
     door::document::note(ink, t)
 }
 
-/// Words read on their own in `ink`, such as an ask: a document's type across the column it is
-/// given, or with its prose kept to `measure` and centred, while its pictures, tables and code
-/// take the whole column.
-pub fn read_alone_style(ink: Color, measure: Option<f32>, t: &Tokens) -> MarkdownStyle {
-    let style = door::document::family(t).text(ink).deep_heading(ink);
-    match measure {
+/// Words read on their own in `ink`, such as an ask: a document's type, which [`laid_out`]
+/// gives its widths.
+pub fn read_alone_style(ink: Color, t: &Tokens) -> MarkdownStyle {
+    door::document::family(t).text(ink).deep_heading(ink)
+}
+
+/// `style` laid out across the `column` its reading measured, once it has: its paragraphs,
+/// lists, quotes and headings kept to `measure` and centred, while its tables, pictures, code
+/// and diagrams take the column. The one place a reading's widths are set, so every surface
+/// keeps the rule `attn-app`'s `tests/wire/wide_blocks.rs` holds them to.
+pub fn laid_out(style: MarkdownStyle, measure: Option<f32>, column: Option<f32>) -> MarkdownStyle {
+    let style = match measure {
         Some(points) => style.prose_measure(points),
+        None => style,
+    };
+    match column {
+        Some(width) => style.text_width(width),
         None => style,
     }
 }

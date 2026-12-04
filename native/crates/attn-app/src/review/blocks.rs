@@ -495,7 +495,11 @@ fn drawn(source: &str, (document, pictures): File, t: &Tokens) -> El {
         pictures.clone(),
         t,
     )
-    .style(crate::markdown::look(t));
+    .style(attn_ui::system::laid_out(
+        crate::markdown::look(t),
+        Some(crate::markdown::PROSE_MEASURE),
+        None,
+    ));
     ids::pointed(read.build(attn_ui::kit(t)), ids::Cards::All)
 }
 

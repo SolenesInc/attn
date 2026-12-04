@@ -381,18 +381,11 @@ impl Sheet<'_> {
         } else {
             (Default::default(), width)
         };
-        let style = {
-            let look = attn_ui::system::note_style(t.text_primary, &t);
-            let look = if in_card {
-                look.prose_measure(attn_ui::blocks::DOCUMENT)
-            } else {
-                look
-            };
-            match text_width {
-                Some(width) => look.text_width(width),
-                None => look,
-            }
-        };
+        let style = attn_ui::system::laid_out(
+            attn_ui::system::note_style(t.text_primary, &t),
+            in_card.then_some(attn_ui::blocks::DOCUMENT),
+            text_width,
+        );
         let pictures = self.pictures.of_seed(&here.id);
         let pictured = self.pictures.revision;
         let finding = crate::markdown::find::finding(self.readings, &view);

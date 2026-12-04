@@ -959,11 +959,11 @@ fn markdown(
         placed: Vec::new(),
     };
     let (padding, text_width) = crate::markdown::card_fit(kept.width, f32::INFINITY);
-    let look = crate::markdown::look(t).prose_measure(crate::markdown::PROSE_MEASURE);
-    let style = match text_width {
-        Some(width) => look.text_width(width),
-        None => look,
-    };
+    let style = attn_ui::system::laid_out(
+        crate::markdown::look(t),
+        Some(crate::markdown::PROSE_MEASURE),
+        text_width,
+    );
     let pictures = state.pictures.of(host);
     let version = (revision, kept.clone(), state.pictures.revision, *t);
     let reading = memo("asks.panel.reading", version, || {
