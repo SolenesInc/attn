@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: Two cmd/attnd stack tests fail: workflow run refusal and every-feature outpost loop",
+  "at": "2026-12-04T18:33:45.312Z",
+  "fixesBug": "c63e6e88ad35594e1390018865c1021dd31835e2"
+}
