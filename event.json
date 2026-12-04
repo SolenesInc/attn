@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Chat sign-in stays unavailable after an outpost recovers",
+  "at": "2026-12-04T12:39:02.417Z",
+  "detail": "Independently confirmed at f3e6f5f06. A transient provider-list refusal is cached as an empty successful result. After the outpost recovers, the chat dock and Settings continue to omit sign-in. Preserve successful empty lists and restore fetching after a refusal using a benign wire fixture.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/accounts.rs",
+    "line": 172
+  },
+  "culprit": "12e3da1a52d423e5da129d5daeb0797eb058148c"
+}
