@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Rune sync recovery can reuse a Mac receipt for a different app tree",
+  "at": "2026-12-04T21:35:30.710Z",
+  "detail": "Exact-head fixture and independent source review show recovery checks a prior Mac receipt against Rune SHA alone. After native app changes, the procedure can land the changed app with the older receipt. Bind the receipt to both Rune revision and the measured app tree.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": ".agents/skills/rune-upstream-sync/SKILL.md",
+    "line": 252
+  },
+  "culprit": "50e1610ddf0ee02f7e65e59d9211ee959c68a88a"
+}
