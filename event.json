@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Installed pstack-derived skills omit upstream MIT notices",
+  "at": "2026-12-04T18:37:10.976Z",
+  "detail": "Confirmed independently and with an isolated installer at 8907d724b. a-reframe and a-sharpen contain substantial adaptations of the two upstream pstack prompts. Attribution is present but the installed folders contain only SKILL.md and agents/openai.yaml. The pinned upstream MIT license expects the copyright and permission notices to accompany substantial copies. Bundle the upstream notice alongside each adapted prompt and verify the normal installed artifacts.\n"
+}
