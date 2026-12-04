@@ -193,6 +193,16 @@ func TestAHomeMoveWrapsUpTheHomesAgentsBeforeItMoves(t *testing.T) {
 			t.Errorf("Scout is in session on the new home; the move starts only the Chief")
 		}
 	})
+	t.Run("the new home keeps a copy of the stopped run's conversation", func(t *testing.T) {
+		var listed protocol.KeptConversationListResult
+		h.outpost.Attn("conversation", "list", "--json").JSON(t, &listed)
+		for _, row := range listed.Rows {
+			if slices.Contains(row.SessionIds, protocol.SessionID(h.run)) && row.Kept != nil && row.Kept.DeletedAt == nil {
+				return
+			}
+		}
+		t.Errorf("the new home keeps no copy of the stopped run %s's conversation: %+v", h.run, listed.Rows)
+	})
 	t.Run("the daily tick that fell due during the wrap-up fires on the new home by its catch_up", func(t *testing.T) {
 		advanceBridged(h.outpost, 3*time.Minute)
 		if runs := automationRunStates(t, h.outpost, h.tick); len(runs) != 1 || runs[0] != "delivered" {

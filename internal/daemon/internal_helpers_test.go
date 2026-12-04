@@ -45,7 +45,7 @@ func NewForTesting(socketPath string) *Daemon {
 		pluginDir:           pluginDirForSocket(socketPath),
 		spawnLocks:          make(map[protocol.SessionID]*spawnLock),
 		jobQueue:            jobs.New(jobs.Options{}),
-		jobQueueRoleChanged: make(chan struct{}, 1),
+		jobQueueRoleChanged: make(chan chan struct{}, 1),
 	}
 	d.wireGitExecution(productionGitExecutorConfig)
 	d.ensureEventBus()

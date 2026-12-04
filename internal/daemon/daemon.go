@@ -363,7 +363,7 @@ type Daemon struct {
 	conversationKeepMu   sync.Mutex
 	jobQueueMu           sync.RWMutex
 	jobQueue             *jobs.Runner
-	jobQueueRoleChanged  chan struct{}
+	jobQueueRoleChanged  chan chan struct{}
 	homeMove             homeMoveRuntime
 	homePathsPush        homePathsPush
 	homeCrons            []homeCron
@@ -557,7 +557,7 @@ func New(socketPath string) *Daemon {
 
 		plugins:             newPluginRegistry(),
 		pluginHealthEnabled: true,
-		jobQueueRoleChanged: make(chan struct{}, 1),
+		jobQueueRoleChanged: make(chan chan struct{}, 1),
 		pluginDir:           pluginDirForSocket(socketPath),
 		spawnLocks:          make(map[protocol.SessionID]*spawnLock),
 	}
@@ -785,8 +785,8 @@ func (d *Daemon) Start() error {
 	d.startHarnesses(d.life.Context())
 	queueStarted := make(chan error, 1)
 	if !d.life.Go("jobQueue", func() {
-		home := d.runsHomeRole()
-		err := d.startJobQueue(home)
+		role := d.jobQueueRole()
+		err := d.startJobQueueAs(role)
 		queueStarted <- err
 		if err != nil {
 			return
@@ -794,15 +794,18 @@ func (d *Daemon) Start() error {
 		for {
 			select {
 			case <-d.life.Done():
-				d.jobQueueRef().Stop()
+				d.stopJobQueue()
 				return
-			case <-d.jobQueueRoleChanged:
-				if current := d.runsHomeRole(); current != home {
-					d.jobQueueRef().Stop()
-					if err := d.startJobQueue(current); err != nil {
+			case settled := <-d.jobQueueRoleChanged:
+				if current := d.jobQueueRole(); current != role {
+					d.stopJobQueue()
+					if err := d.startJobQueueAs(current); err != nil {
 						d.logf("background jobs after enrollment change: %v", err)
 					}
-					home = current
+					role = current
+				}
+				if settled != nil {
+					close(settled)
 				}
 			}
 		}

@@ -145,20 +145,35 @@ func (d *Daemon) homeMoveIdle() string {
 	return ""
 }
 
-// holdForMove fences this home until the move ends: its database refuses every write, so nothing is written after
-// the snapshot the target holds, and its cloud link and home jobs stop.
-func (d *Daemon) holdForMove() {
+func (d *Daemon) homeMoveHeld() bool {
+	d.homeMove.mu.Lock()
+	defer d.homeMove.mu.Unlock()
+	return d.homeMove.held
+}
+
+// holdForMove holds this home until the move ends: its cloud link stops, its home jobs end, the conversations the
+// wrap-up closed are copied while their transcripts are here, and then its database refuses every write, so nothing is
+// written after the snapshot the target holds.
+func (d *Daemon) holdForMove(id string) {
 	d.homeMove.mu.Lock()
 	if d.homeMove.held {
 		d.homeMove.mu.Unlock()
 		return
 	}
 	d.homeMove.held = true
-	d.homeMove.lift = d.store.Fence()
 	d.homeMove.mu.Unlock()
 	d.configurePhoneAccess()
 	d.reloadBrout()
-	d.refreshJobQueueRole()
+	began := time.Now()
+	_ = d.worktreeMaintenance.ProtectFromAutomaticCleanup(d.life.Context(), func(foregroundCleanupProtection) error {
+		d.settleJobQueueRole()
+		return nil
+	})
+	d.logf("home move %s: home jobs ended after %s", id, time.Since(began).Round(time.Millisecond))
+	d.keepConversations(time.Now())
+	d.homeMove.mu.Lock()
+	d.homeMove.lift = d.store.Fence()
+	d.homeMove.mu.Unlock()
 }
 
 // fenceHeldHome fences a home that restarted while its move was committing, once start-up recovery has written what
@@ -694,7 +709,8 @@ func (d *Daemon) runHomeMove(ctx context.Context, id string, plan homeMovePlan, 
 	if plan.transport == store.TransportReverse {
 		record.Enrollment.Dial = plan.dial
 	}
-	d.holdForMove()
+	steps.begin("fence")
+	d.holdForMove(id)
 	d.endWrapUp()
 	fail := func(err error) (protocol.HomeMove, bool, error) {
 		steps.end()
@@ -711,7 +727,6 @@ func (d *Daemon) runHomeMove(ctx context.Context, id string, plan homeMovePlan, 
 	if err := homemove.Write(d.dataRoot, record); err != nil {
 		return fail(err)
 	}
-	steps.begin("fence")
 	crashpoint.At("home-move-fenced")
 	snapshot := filepath.Join(homemove.Dir(d.dataRoot, id), "snapshot.db")
 	if err := d.store.Snapshot(snapshot); err != nil {

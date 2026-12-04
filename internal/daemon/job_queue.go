@@ -34,10 +34,54 @@ func (d *Daemon) setJobQueue(runner *jobs.Runner) {
 	d.jobQueueMu.Unlock()
 }
 
+type jobQueueRole int
+
+const (
+	jobQueueStopped jobQueueRole = iota
+	jobQueueOutpost
+	jobQueueHome
+)
+
+func (d *Daemon) jobQueueRole() jobQueueRole {
+	switch {
+	case d.homeMoveHeld():
+		return jobQueueStopped
+	case d.runsHomeRole():
+		return jobQueueHome
+	}
+	return jobQueueOutpost
+}
+
 func (d *Daemon) refreshJobQueueRole() {
 	select {
-	case d.jobQueueRoleChanged <- struct{}{}:
+	case d.jobQueueRoleChanged <- nil:
 	default:
+	}
+}
+
+func (d *Daemon) settleJobQueueRole() {
+	settled := make(chan struct{})
+	select {
+	case d.jobQueueRoleChanged <- settled:
+	case <-d.life.Done():
+		return
+	}
+	select {
+	case <-settled:
+	case <-d.life.Done():
+	}
+}
+
+func (d *Daemon) startJobQueueAs(role jobQueueRole) error {
+	if role == jobQueueStopped {
+		return nil
+	}
+	return d.startJobQueue(role == jobQueueHome)
+}
+
+func (d *Daemon) stopJobQueue() {
+	if queue := d.jobQueueRef(); queue != nil {
+		queue.Stop()
 	}
 }
 

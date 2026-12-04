@@ -25,6 +25,7 @@ go ./internal/daemon TestARestartBringsBackEveryAgentItLostAndLeavesShellsToBeOp
 go ./internal/daemon TestOpeningAnAgentJustAsTheDaemonRevivesItAttachesToTheRevivedAgent
 go ./internal/daemon TestAResumedSharedConversationsRunSurvivesItsOutcome
 go ./internal/daemon TestAHomeMovedAwayIsRepointedAndStartsThere
+go ./cmd/attnd TestAHomeMoveWrapsUpTheHomesAgentsBeforeItMoves
 go ./internal/daemon TestABellStoredBeforeBellsKeptAPositionReadsTheWholeSeed
 go ./internal/daemon TestSimultaneousIDIntroductionsNeverShareAnID
 go ./internal/daemon TestACodexAutomationStartsInsideARepositoryTheUserTrustsAndLeavesCodexsConfigAlone
