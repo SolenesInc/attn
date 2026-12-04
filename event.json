@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: brout keychain-refusal test raced the startup prune",
+  "at": "2026-12-04T18:02:47.232Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/47381139111",
+  "repairs": "4c34fa21e"
+}
