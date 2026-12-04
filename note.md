@@ -1,0 +1,1 @@
+Harness docs now say how Claude Code (2.1.336) and Codex (0.174.0) treat a skill only the user may start: Claude needs `disable-model-invocation: true` in `SKILL.md`, Codex ignores it and needs `agents/openai.yaml` with `policy.allow_implicit_invocation: false`. Both still autocomplete and run it when typed, so each Attn Stack leaf ships both files.
