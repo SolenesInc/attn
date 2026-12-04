@@ -1,0 +1,1 @@
+The automation form now keeps `join_queue` when it saves an edit. Before this, saving any change in the form turned a `join_queue: false` set through the CLI back into true. The form's switch for the field comes with the two-queues change.
