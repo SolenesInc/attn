@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: stale attnd stack tests after the Attn Stack landing",
+  "at": "2026-12-04T18:33:37.922Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/47391485932",
+  "repairs": "a2e1ff17e"
+}
