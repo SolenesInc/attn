@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "26cbdef50e6f7f4d8c1301d810bcee228ff3c78a",
+  "head": "8c805d5c13c7eddd251052dafd04c3766d93427a",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 1.553,
+    "ranOn": "8c805d5c13c7eddd251052dafd04c3766d93427a"
+  },
+  "noMediaReason": "A table row of numbers; the sync's recordings landed with its pin",
+  "recordings": []
+}
