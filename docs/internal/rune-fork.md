@@ -6,6 +6,16 @@ makes attn simpler or better. Take upstream's changes by merging its `dev`.
 
 **Never open issues, pull requests or discussions on `anomalyco/rune`.**
 
+## Follow upstream, then go our own way
+
+The fork lives in two phases. In phase 1, Following, a sync merges upstream's
+`dev` every week, and [Rune syncs](rune-syncs.md) records what each sync cost
+and gave. In phase 2, On our own, nothing merges: the weekly run reads what
+upstream changed, and attn ports the changes it wants as fixes. The first line
+of [Rune syncs](rune-syncs.md) names the phase. Only the user moves the fork to
+phase 2, when a sync passes a limit on the scorecard or at any time. Nothing
+diverges on its own.
+
 ## Branches and the fork's tests
 
 - `main`: the fork's trunk. `native/Cargo.toml` pins a commit here, and only
@@ -73,6 +83,9 @@ Run `scripts/rune-bump --help` for its full behaviour (`RUNE_CLONE` defaults to
 
 To pin a revision already on `main`, run `scripts/rune-bump --rev <rev>`.
 
+A fix goes to `main` this way at any time, in both phases, and never waits for
+a sync. The open sync branch merges the new `main` before its next test run.
+
 ## Merge upstream
 
 A sync is the same flow with a branch that merges upstream `dev` into `main`:
@@ -81,7 +94,14 @@ resolve the conflicts, re-fit the rows that conflict, and run
 upstream's tests pass is a fork fix, so rename that test `fork_*`. The merge
 base of `main` and upstream `dev` says what has been taken, and
 `scripts/rune-upstream digest` lists what the next sync brings, by area. The
-weekly sync runs from `.agents/skills/rune-upstream-sync`.
+weekly sync runs from `.agents/skills/rune-upstream-sync`, one sync at a time.
+
+A test that fails at upstream's `dev` alone, on the same platform, does not
+block a sync. The sync lists it under "Upstream's failing tests" in the fork's
+`FORK.md`, with the upstream commit and the run that shows it, and the fork's
+`scripts/test.sh` skips it. Each sync runs the listed tests again and removes
+the ones that pass. The fork fixes a test attn relies on instead of listing it,
+and never lists a test whose path contains `fork_`.
 
 Each sync also measures the build's memory. A cold build of the `rune` lib tests
 on oma must peak under 16 GB, as `scripts/rune-build-peak <rune-worktree>`

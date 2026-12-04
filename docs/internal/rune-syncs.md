@@ -17,3 +17,9 @@ How each column is measured:
 - build peak GB: `peak_anon_GB` from `scripts/rune-build-peak` on oma, at the sync branch's head before the pin moves.
 - idle CPU, footprint at rest and launch ms: the app gates on the MacBook at the new pin, run as [Run the app gates on the MacBook from another machine](perf-testing.md#run-the-app-gates-on-the-macbook-from-another-machine) says. Idle CPU and footprint are the medians of `idle1` and `quiet4`, and launch is the median `firstTerminalMs` of `launch`. The first row holds the baseline before its pin, measured at attn `f3e6f5f06`.
 - what attn gained: the upstream changes attn now uses and the fork rows the sync dropped, from the sync's digest and its notes.
+
+## Limits
+
+None yet. The third sync proposes a limit for each column from the first three
+rows, and the user sets them here. A sync whose row passes a limit asks the
+user whether to keep following upstream.

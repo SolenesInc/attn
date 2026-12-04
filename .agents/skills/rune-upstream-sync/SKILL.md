@@ -7,12 +7,14 @@ description:
 
 # Merge upstream Rune into the fork each week
 
-attn's Rune fork (`SolenesInc/rune`) takes upstream's changes by merging
-upstream `dev` into the fork's `main` through a branch, as
-[The Rune fork](../../../docs/internal/rune-fork.md) says. Each week you run
-that merge, carry the fork's rows across it, and land attn's pin on the result.
-Nobody reviews upstream's commits one by one: the pin moves only when the
-fork's tests and attn's native suite pass.
+attn's Rune fork (`SolenesInc/rune`) follows upstream by merging upstream
+`dev` into the fork's `main` through a branch, as
+[The Rune fork](../../../docs/internal/rune-fork.md) says. Each weekly run is
+one sync: you merge, carry the fork's rows across, measure what the sync cost
+and gave as a row of [Rune syncs](../../../docs/internal/rune-syncs.md), and
+land attn's pin with that row. Nobody reviews upstream's commits one by one:
+the pin moves when the fork's tests, attn's native suite and the app's perf
+gates pass.
 
 Never open an issue, a pull request or a discussion on `anomalyco/rune`, and
 never comment there.
@@ -20,37 +22,66 @@ never comment there.
 Your stake is the seed named in the automation's opening message. Each weekly
 run comes to you on the same stake, so leave it open between runs.
 
-Run on oma. Mind the traps in [The Rune fork](../../../docs/internal/rune-fork.md#traps),
-above all the GPU test deadlock: run one test command at a time.
+Run on oma. Run one Rune build or GPU test at a time there, as
+`flock ~/.cache/rune-oma.lock <command>`. `scripts/rune-build-peak` takes
+that lock itself. So does `scripts/rune-bump`, so run it bare: inside `flock`
+on the same file it waits forever. Mind the other
+[traps](../../../docs/internal/rune-fork.md#traps).
 
-## Read what the sync brings
+## Start the run
 
 1. Run `git pull --ff-only` in this folder. If this file changed, read it
    again.
-2. Run `attn ask list`. Close last week's ask if it is still open:
+2. Read the first line of `docs/internal/rune-syncs.md`. On
+   `Phase: Following`, go on. On `Phase: On our own`, merge nothing: this
+   skill has no phase 2 run yet, so tell the user that in an ask and stop. On
+   anything else, stop and tell the user that the phase cannot be read.
+3. Run `attn ask list`. Close last week's ask if it is still open:
    `attn ask close <id> -m "This week's sync replaces it"`.
-3. Note the time: the sync's wall time runs from here to the landing.
-4. Run `scripts/rune-upstream digest >digest.txt`. It fetches upstream's `dev`
+4. Fill the "regressions on attn's main" cell of the last row in
+   `docs/internal/rune-syncs.md`. Find the commit that moved that row's pin
+   with `git log -1 --format='%h %cI %s' --grep='upstream dev <its upstream dev>' -- native/Cargo.toml`.
+   Search the garden for the seeds planted since then that name that commit,
+   its Rune revision or Rune (`attn seed search <commit>`,
+   `attn seed search Rune`). Write the count of seeds the Sheriff or
+   review-main planted whose cause is the pin move, with their ids. The cell
+   lands with this sync's row.
+5. Look for an open sync: a `sync-<yyyy-mm-dd>` branch on the fork that the
+   fork's `main` does not contain.
+
+   ```sh
+   git -C ~/projects/rune fetch origin
+   git -C ~/projects/rune branch -r --no-merged origin/main 'origin/sync-*'
+   ```
+
+   One sync is open at a time. If one is open, finish it and merge nothing new
+   this week: read its notes on your stake, make or reuse its worktree with
+   `git -C ~/projects/rune worktree add ~/projects/rune--sync-<yyyy-mm-dd> sync-<yyyy-mm-dd>`,
+   and go on at [Test the branch](#test-the-branch). Otherwise start a new
+   sync.
+
+## Merge upstream on a new branch
+
+1. Note the start time on your stake. The sync's "hours to landing" runs from
+   here to the landing, across weekly runs.
+2. Run `scripts/rune-upstream digest >digest.txt`. It fetches upstream's `dev`
    and the fork's `main` into the Rune clone at `~/projects/rune`, and lists
    each upstream commit since their merge base with its changelog entries.
-   Attach the file to your stake with
-   `attn seed attach <stake> --path digest.txt --move`. When the digest lists no
-   commits, note that on your stake and stop.
-
-## Merge upstream on a branch
-
-1. Make a Rune worktree on a new branch from the fork's `main`, named for
+   When it lists no commits, note that on your stake and stop.
+3. Run `scripts/rune-upstream scorecard >scorecard.txt`. It prints the row's
+   commits, conflicted files and fork delta for merging upstream's `dev` into
+   the fork's `main`. Attach both files to your stake with
+   `attn seed attach <stake> --path <file> --move`.
+4. Make a Rune worktree on a new branch from the fork's `main`, named for
    today, and merge upstream's `dev` into it:
 
    ```sh
    git -C ~/projects/rune worktree add -b sync-<yyyy-mm-dd> ~/projects/rune--sync-<yyyy-mm-dd> refs/rune-upstream/fork/main
    cd ~/projects/rune--sync-<yyyy-mm-dd>
    git merge --no-commit refs/rune-upstream/upstream/dev
-   git diff --name-only --diff-filter=U | wc -l
    ```
 
-   Note the count of conflicted files.
-2. Resolve each conflicted file:
+5. Resolve each conflicted file (`git diff --name-only --diff-filter=U`):
    - A file the fork changed and upstream changed: take upstream's version
      with `git checkout --theirs <file>`, then write the fork's lines back at
      upstream's new anchors. `git diff <merge-base> refs/rune-upstream/fork/main -- <file>`
@@ -63,24 +94,66 @@ above all the GPU test deadlock: run one test command at a time.
      now lives. Where Rust allows, put them in a file of the fork's own, such
      as an inherent `impl` in its own module, so the next merge does not
      conflict there again.
-3. Settle each row whose code the merge touched, by the rules in
+6. Settle each row whose code the merge touched, by the rules in
    [What goes into the fork](../../../docs/internal/rune-fork.md#what-goes-into-the-fork).
    To drop a row that upstream now covers, delete its code and its `fork_`
    tests, and move attn to upstream's name for the same thing.
    Write down each row you drop and each clash, with the upstream commit
    behind it.
-4. Check that the crates the fork tests build, fix what fails, and commit the
-   merge. Its message names upstream's `dev` commit.
+7. Check that the crates the fork tests build, fix what fails, commit the
+   merge, and push the branch. The commit message names upstream's `dev`
+   commit.
 
    ```sh
-   cargo check -p rune -p rune-kit -p rune-mermaid --tests --features rune-kit/markdown,rune-kit/mermaid
+   flock ~/.cache/rune-oma.lock cargo check -p rune -p rune-kit -p rune-mermaid --tests --features rune-kit/markdown,rune-kit/mermaid
    git commit -m "Merge upstream dev $(git rev-parse --short=9 refs/rune-upstream/upstream/dev) into main"
+   git push origin sync-<yyyy-mm-dd>
    ```
+
+## Test the branch
+
+1. Merge the fork's `main` into the branch, as
+   [Change Rune and move the pin](../../../docs/internal/rune-fork.md#change-rune-and-move-the-pin)
+   asks: run `git fetch origin && git merge origin/main`, resolve, and push.
+2. Run the fork's own workflow on the branch, on Linux and macOS, and wait for
+   it:
+
+   ```sh
+   gh workflow run fork-tests.yml --repo SolenesInc/rune --ref sync-<yyyy-mm-dd>
+   gh run list --repo SolenesInc/rune --workflow fork-tests.yml --branch sync-<yyyy-mm-dd> --limit 1
+   gh run watch --repo SolenesInc/rune --exit-status <run-id>
+   ```
+
+   When GitHub gives the macOS job no runner, note on your stake when the wait
+   starts and ends. Those hours are the row's "hours waiting for a Mac".
+3. For each failing test, find out whether it fails at upstream's `dev` alone,
+   on the same platform. Make a branch `probe-upstream-<dev commit>` from
+   upstream's `dev` commit with one commit: a
+   `.github/workflows/fork-tests.yml` that runs only the failing tests on
+   `ubuntu-24.04` or `macos-15`, with the crate and feature arguments of the
+   fork's workflow and `-- --test-threads=1 --exact <test>...`, three times
+   when the test may depend on timing. `probe-upstream-40eb4ae5b` on the fork
+   is an example. Push it and run it as in step 2.
+   - It fails there too: list it, or fix it, by the rule in
+     [Merge upstream](../../../docs/internal/rune-fork.md#merge-upstream). A
+     listed row cites the probe's run.
+   - It passes there: the merge broke it. Fix it. Count it in "red tests the
+     merge caused".
+
+   Push each change to the branch and run the workflow again until it passes.
+4. Run the listed tests again, on both platforms:
+
+   ```sh
+   gh workflow run fork-tests.yml --repo SolenesInc/rune --ref sync-<yyyy-mm-dd> -f upstream_red=true
+   ```
+
+   Remove the row of each test the run reports as `passes again` or
+   `did not run`, and push.
 
 ## Measure the build's memory
 
-Measure a cold build of the `rune` lib tests in the sync's Rune worktree. Run
-attn's `scripts/rune-build-peak` from the attn folder this run started in:
+Measure a cold build of the `rune` lib tests in the sync's Rune worktree with
+attn's `scripts/rune-build-peak`, from the attn folder this run started in:
 
 ```sh
 scripts/rune-build-peak ~/projects/rune--sync-<yyyy-mm-dd>
@@ -91,47 +164,84 @@ Note `peak_anon_GB`. If it passes the limit in
 the user with the measured peak and the options that section names, and do not
 move the pin.
 
-## Test the branch and move the pin
+## Run the app's perf gates at the new pin
 
-1. Push the branch to the fork: `git push origin sync-<yyyy-mm-dd>`.
-2. Run the fork's own workflow on it, on Linux and macOS, and wait for it:
+The pin moves only when the app at the new pin is no worse at rest than at the
+last pin. Measure before `rune-bump` moves the fork's `main`: once `main`
+holds the sync, every fix's pin carries it too. `rune-bump` fast-forwards
+`main` to a branch that holds it, so the sync branch's head is the new pin.
 
-   ```sh
-   gh workflow run fork-tests.yml --repo SolenesInc/rune --ref sync-<yyyy-mm-dd>
-   gh run list --repo SolenesInc/rune --workflow fork-tests.yml --branch sync-<yyyy-mm-dd> --limit 1
-   gh run watch --repo SolenesInc/rune --exit-status <run-id>
-   ```
-
-   The fork's `main` stays green. When a test fails, check whether it also
-   fails on upstream's `dev` alone. Fix a failure the merge caused. Fix a
-   failure upstream shipped in a new fork row, with the test renamed `fork_*`,
-   when the fix is small. Otherwise the sync stays red: ask the user, and do
-   not move the pin.
-   Push each fix to the branch and run the workflow again.
-3. Make an attn worktree on a new branch from `origin/main`, and run
-   `rune-bump` from it:
+1. Make an attn worktree on a new branch from `origin/main`, and point
+   `native/` at the sync branch's head:
 
    ```sh
    git fetch origin main
    git worktree add -b rune-sync-<yyyy-mm-dd> ../attn--rune-sync-<yyyy-mm-dd> origin/main
    cd ../attn--rune-sync-<yyyy-mm-dd>
-   scripts/rune-bump --branch sync-<yyyy-mm-dd>
+   old=$(grep -oE 'rev = "[0-9a-f]{40}"' native/Cargo.toml | head -1 | cut -d'"' -f2)
+   new=$(git -C ~/projects/rune rev-parse origin/sync-<yyyy-mm-dd>)
+   perl -pi -e "s/$old/$new/g" native/Cargo.toml
+   (cd native && flock ~/.cache/rune-oma.lock cargo check --workspace --tests)
    ```
 
-   `rune-bump` runs the fork's tests, on this machine and on macOS, and attn's
-   native suite, and pushes the fork's `main` only when all pass. A green sync moves the fork's
-   `main` and the pin without asking anyone. When attn's native suite
-   fails because upstream renamed or reshaped what attn calls, adapt attn:
-   commit the change, drop the pin move with
-   `git checkout -- native/Cargo.toml native/Cargo.lock`, and run
-   `rune-bump` again.
-4. Commit the pin move and land it with `land`, as the `land-on-main` skill
-   says. Land soon after `rune-bump` pushes the fork's `main`.
+   When the check fails because upstream renamed or reshaped what attn calls,
+   adapt attn and commit the change. Then commit the pin with
+   `git commit -m "Try Rune <new>" native/Cargo.toml native/Cargo.lock`, and
+   push it where the Mac can fetch it without making a branch:
+   `git push origin HEAD:refs/rune-sync/<yyyy-mm-dd>`.
+2. Run the gates at that commit on the MacBook, as
+   [Run the app gates on the MacBook from another machine](../../../docs/internal/perf-testing.md#run-the-app-gates-on-the-macbook-from-another-machine)
+   says, with `git fetch origin refs/rune-sync/<yyyy-mm-dd>` in place of
+   `git fetch origin main`. Run them once per sync. If the Mac is asleep,
+   count the wait in "hours waiting for a Mac".
+3. Compare idle CPU, footprint at rest and launch with the last row of
+   `docs/internal/rune-syncs.md`. When one is worse, run the gates again in
+   the same terminal at `origin/main`, the last pin.
+4. The pin is blocked when the new pin's best run of a number is worse than
+   the last pin's worst run of it, or when a `rest` sample counts a
+   `displayLink`, a `timer` or a `gpuSubmit` that attn causes. A
+   `metalHeapPurge` is Apple's driver and blocks nothing. When the pin is
+   blocked, ask the user with both pins' runs, and leave the sync open.
+
+## Move the fork's main
+
+Drop the trial pin with `git reset --hard HEAD~1`, keeping the adaptations you
+committed before it, and run `rune-bump` from the attn worktree:
+
+```sh
+scripts/rune-bump --branch sync-<yyyy-mm-dd>
+```
+
+`rune-bump` runs the fork's tests on this machine and on macOS, and attn's
+native suite, and pushes the fork's `main` only when all pass. A sync that
+passes them and the perf gates moves the fork's `main` without asking anyone.
+
+- When `rune-bump` stops because no Mac is reachable, note the wait on your
+  stake, count it in "hours waiting for a Mac", and run it again once the Mac
+  is back. Do not wake the Mac.
+- When its push fails because the fork's `main` moved, merge the new `main`
+  into the sync branch as in [Test the branch](#test-the-branch), and run
+  `rune-bump` again.
+- When attn's native suite fails, adapt attn, commit the change, drop the pin
+  move with `git checkout -- native/Cargo.toml native/Cargo.lock`, and run
+  `rune-bump` again.
+
+Commit the pin move with
+`git commit -m "Pin Rune <fork main>, its sync with upstream dev <dev commit>"`.
+
+## Land the pin with its row
+
+1. Add the sync's row to the table in `docs/internal/rune-syncs.md`, each
+   column as the file says to measure it, and commit it with the regressions
+   cell from [Start the run](#start-the-run). Each pin lands with its row.
+2. Land the branch with `land`, as the `land-on-main` skill says. Land soon
+   after `rune-bump` pushes the fork's `main`.
+3. Delete the trial pin's ref: `git push origin :refs/rune-sync/<yyyy-mm-dd>`.
 
 ## Tell the user
 
-Tell the user once per sync, with an ask that holds no question when the pin
-landed:
+Tell the user once per sync, with an ask about your stake. When the pin
+landed, the ask holds no question:
 
 ```sh
 attn ask --seed <stake> --subject "Rune synced to upstream <dev commit>" <<'ASK'
@@ -140,16 +250,29 @@ attn now pins Rune `<fork main>`: upstream's `dev` through `<dev commit>`,
 
 - Rows dropped because upstream now covers them: <row, upstream commit>
 - Clashes: <row, upstream commit, which behaviour won and why>
-- Build peak of the `rune` lib tests: <GB>
+- Upstream's failing tests listed and removed: <test, platform>
+
+<the header and the last four rows of the table in docs/internal/rune-syncs.md>
 ASK
 ```
 
-When the sync stays red, ask instead: name the failing test, whether it fails
-on upstream's `dev` alone, what you tried, and the branch. Leave the pin where
-it is.
+Add a question to the same ask in two cases:
+
+- The table has three rows or more and the Limits section of
+  `docs/internal/rune-syncs.md` sets none: propose a limit for each column,
+  set past the worst of the rows so that a healthy sync never reaches it. When
+  the user answers, land the limits in that section.
+- The new row passes a limit: show the rows side by side and ask whether to
+  keep following upstream or move the fork to phase 2. When the user chooses
+  phase 2, land `Phase: On our own` as the first line of
+  `docs/internal/rune-syncs.md`.
+
+When the pin cannot move, because a test fails that you cannot fix, the build
+peak passed its limit or the perf gates blocked it, ask instead: name what
+stopped the sync, what you measured or tried, and the branch. Leave the pin and
+the sync where they are.
 
 Then note on your stake: upstream's `dev` commit, the fork's `main` and attn's
-landed commit, the wall time, the count of conflicted files, the rows dropped,
-the clashes and the build peak. Remove the Rune worktree with
+landed commit, and the row. Remove the Rune worktree with
 `git -C ~/projects/rune worktree remove ~/projects/rune--sync-<yyyy-mm-dd>`
 and the attn worktree the same way.
