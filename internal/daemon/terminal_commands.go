@@ -429,8 +429,8 @@ func (d *Daemon) typeAtFirstPrompt(id protocol.SessionID, text string) {
 	terminal := d.primaryTerminal(id)
 	d.life.Go("type the text of a typed shell", func() {
 		err := d.atFirstPrompt(d.life.Context(), terminal, id, func(ctx context.Context) error {
-			paste := bracketedPaste(text, d.shellReadsPastes(ctx, terminal))
-			_, err := Call[struct{}](ctx, d.router(), protocol.TerminalWriteMessage{Cmd: protocol.CmdTerminalWrite, TerminalID: terminal, Data: paste, Source: "agent"})
+			input := typedShellInput(text, d.shellReadsPastes(ctx, terminal))
+			_, err := Call[struct{}](ctx, d.router(), protocol.TerminalWriteMessage{Cmd: protocol.CmdTerminalWrite, TerminalID: terminal, Data: input, Source: "agent"})
 			return err
 		})
 		if err != nil {
@@ -457,13 +457,20 @@ func (d *Daemon) shellReadsPastes(ctx context.Context, terminal protocol.Termina
 	return err == nil && !protocol.Deref(result.Exited)
 }
 
-func bracketedPaste(text string, shellReadsPastes bool) string {
-	return "\x1b[200~" + strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) && !(shellReadsPastes && (r == '\n' || r == '\t')) {
+func typedShellInput(text string, shellReadsPastes bool) string {
+	if !shellReadsPastes {
+		return withoutControls(text, "")
+	}
+	return "\x1b[200~" + withoutControls(text, "\n\t") + "\x1b[201~"
+}
+
+func withoutControls(text, kept string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) && !strings.ContainsRune(kept, r) {
 			return -1
 		}
 		return r
-	}, text) + "\x1b[201~"
+	}, text)
 }
 
 func (d *Daemon) atFirstPrompt(ctx context.Context, terminal protocol.TerminalID, id protocol.SessionID, write func(context.Context) error) error {
