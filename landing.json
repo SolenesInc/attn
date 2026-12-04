@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "e91a67116f2d294a8ed54c4e9623d091e4a46190",
+  "head": "f8fee8994466e136e5ea020834de643d29c3c244",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 424.105,
+    "ranOn": "c8ce96e0539f3e4cf11ddc4366c2c98f39bb3944"
+  },
+  "noMediaReason": "test-only split; the seed's screenshots belong to 60bfb8823",
+  "recordings": []
+}

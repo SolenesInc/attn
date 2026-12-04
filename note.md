@@ -1,0 +1,1 @@
+tests/wire/wide_blocks.rs now runs one test per surface (`wire::wide_blocks::in_a_seed_tile`, `on_the_garden_seed_page`, …) through a `surfaces!` macro. Each test takes 0.2–0.3 s, so the file stays inside the wire budget as more surfaces are added. To add a surface, add one entry to the macro.
