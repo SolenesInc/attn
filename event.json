@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Native automation saves silently reset explicit join_queue false",
+  "at": "2026-12-04T13:35:10.173Z",
+  "detail": "Confirmed at 981a5b28b. Set join_queue:false via the CLI, then edit only the prompt in the native automation form and Save. The form omits join_queue when reading and serializing. Save replaces the document, so normalization restores the default true and the store persists the unintended overwrite. Preserve the preference on unrelated edits and cover the CLI-to-form round trip.\n"
+}
