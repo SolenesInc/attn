@@ -1,0 +1,1 @@
+Asks now refuse a `sh`/`bash`/`zsh`/`fish`/`shell` block that does not name where it runs (````sh <machine>:<folder>````). The error lists the machines, the asker's marked. A block without one used to open on the asking agent's machine, and in the last two days of asks that was wrong all 6 times ("Run this on your Mac:" from oma or ai-sandbox).
