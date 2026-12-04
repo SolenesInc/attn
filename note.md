@@ -1,0 +1,1 @@
+A chat on an outpost that was briefly unreachable now shows its sign-in card once the outpost is back, and Settings → Agents lists that outpost's chat accounts again, without restarting the app (s-k33f3z).

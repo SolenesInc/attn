@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "2046a96919bc5c9001e4a215dccf1133dcecad4e",
+  "head": "7afa5c7dc25aa95f3141d4c221d7a0d62c398f8f",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 349.277,
+    "ranOn": "d6a55506cf02c0d81f3497bd48b45eb480c7b322"
+  },
+  "fixesBugs": [
+    "9318811"
+  ],
+  "noMediaReason": "app state fix with no visual change; wire tests cover the dock card and the Settings rows",
+  "recordings": []
+}
