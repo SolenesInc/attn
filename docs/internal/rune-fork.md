@@ -103,8 +103,9 @@ code behind `RuntimeCore`, or port the old fork's erasure of `Runtime<S>`.
 - **macOS fork tests:** `rune-bump` runs on Linux, where `cfg` leaves out a
   fork test that runs only on macOS, so it takes their result from the macOS job
   of the fork's `fork tests` workflow (`.github/workflows/fork-tests.yml`),
-  which it starts on the candidate. GitHub can leave macOS jobs unacquired for
-  hours; `rune-bump` then runs the same tests in the macOS VM on the MacBook,
-  and stops when the MacBook is unreachable. The fork's `macos_harness` GUI
+  which it starts on the candidate. GitHub can find no macOS runner for hours,
+  and cancels a job no runner took (after 15 to 28 minutes in four runs on
+  2026-12-04); `rune-bump` then runs the same tests in the macOS VM on the
+  MacBook, and stops when the MacBook is unreachable. The fork's `macos_harness` GUI
   suites run only with `RUNE_GUI_TESTS=1`, which the workflow's fork step sets
   on macOS; upstream's GUI suites stay off, as some fail on `macos-15`.

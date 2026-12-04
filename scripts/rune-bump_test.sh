@@ -265,10 +265,16 @@ git -C "$work/attn" checkout -q -- native
 src="$work/main-src"
 sed -i.bak 's/assert_eq!(super::shapes(), 3);/assert_eq!(super::shapes(), 3, "three shapes");/' "$src/crates/rune-mermaid/src/lib.rs" && rm "$src/crates/rune-mermaid/src/lib.rs.bak"
 commit "$src" "Say what a fork test checks"
+{
+  printf '#[cfg(test)]\nmod big_tests {\n    #[test]\n    fn fork_big_holds() {}\n}\npub fn big() {\n'
+  for i in $(seq 4000); do echo "    // line $i of a change whose diff outgrows a pipe's buffer"; done
+  echo '}'
+} >>"$src/crates/rune/src/lib.rs"
+commit "$src" "A big change with its fork test"
 printf '\nA note.\n' >>"$src/FORK.md"
 commit "$src" "Note on FORK.md alone"
 git -C "$src" push -q origin main
-bump --rev "$(fork_rev main)" || fail "refused a commit that changes a fork_ function's body, or one that changes no crate"
+bump --rev "$(fork_rev main)" || fail "refused a commit that changes a fork_ function's body, a big one that adds one, or one that changes no crate"
 git -C "$work/attn" checkout -q -- native
 fork_change "Untested fix" untested
 bump --rev "$(fork_rev main)" && fail "pinned a main with a commit that adds no fork test"

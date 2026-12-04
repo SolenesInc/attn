@@ -96,9 +96,9 @@ attributes="$logs/attributes"
 printf '*.rs diff=rust\n' >"$attributes"
 adds_fork_test() {
   git -C "$clone" diff-tree --quiet --no-commit-id -r "$1" -- crates && return 0
-  git -C "$clone" diff-tree --no-commit-id --name-only -r "$1" -- crates | grep -q /fork_ && return 0
+  git -C "$clone" diff-tree --no-commit-id --name-only -r "$1" -- crates | grep /fork_ >/dev/null && return 0
   git -C "$clone" -c core.attributesFile="$attributes" show --format= --function-context "$1" -- crates |
-    grep -qE '^[-+ ].*fn fork_'
+    grep -E '^[-+ ].*fn fork_' >/dev/null
 }
 refits() {
   local merge
