@@ -1,0 +1,3 @@
+Home's gapped, rounded tile look is now called **island tiles**, and the edge-to-edge look **flush tiles**. While Views is on, other desktops pick one in Settings → General → Tile look, or with the palette's "Tile look: islands/flush". Before this, the only way to pick was a palette toggle. Island tiles no longer draw the spotlight's corner marks. Instead they lift the active tile and dim the rest, and the tile focus style now applies only to flush tiles.
+
+![Island tiles on Desktop 1: no corner marks, active tile lifted](https://land-feed.caketroll.cloud/m/SolenesInc/attn/1cbb929301f998a8e09769241ba5d361f4270355c6700c00bb2545316a7336ab.png)
