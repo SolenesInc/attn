@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Native automation saves silently reset explicit join_queue false",
+  "at": "2026-12-04T13:35:06.164Z",
+  "detail": "Confirmed at 981a5b28b. Set join_queue:false via the CLI, then edit only the prompt in the native automation form and Save. The form omits join_queue when reading and serializing. Save replaces the document, so normalization restores the default true and the store persists the unintended overwrite. Preserve the preference on unrelated edits and cover the CLI-to-form round trip.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/automations/form/model.rs",
+    "line": 373
+  },
+  "culprit": "d2e5595e2f58ab177a89b8956afab38f257f4eb9"
+}
