@@ -8070,6 +8070,42 @@
       ]
     },
     {
+      "id": "a-reframe-skill",
+      "description": "A skill of the Attn Stack, which the user starts by typing its name. Availability does not establish that the user typed it.",
+      "events": [
+        {
+          "id": "available",
+          "delivery": "available_skill",
+          "description": "Installed for supported harnesses while the Attn Stack is on; the harness loads it only when the user types /a-reframe or $a-reframe.",
+          "body": {
+            "kind": "text",
+            "id": "a-reframe-skill",
+            "source": "content/skills/a-reframe/SKILL.md",
+            "verbatim": true,
+            "keep_final_newline": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-sharpen-skill",
+      "description": "A skill of the Attn Stack, which the user starts by typing its name. Availability does not establish that the user typed it.",
+      "events": [
+        {
+          "id": "available",
+          "delivery": "available_skill",
+          "description": "Installed for supported harnesses while the Attn Stack is on; the harness loads it only when the user types /a-sharpen or $a-sharpen.",
+          "body": {
+            "kind": "text",
+            "id": "a-sharpen-skill",
+            "source": "content/skills/a-sharpen/SKILL.md",
+            "verbatim": true,
+            "keep_final_newline": true
+          }
+        }
+      ]
+    },
+    {
       "id": "authoring-agent",
       "description": "Agent-facing guidance loaded from CLI output.",
       "events": [
@@ -10984,5 +11020,5 @@
       ]
     }
   ],
-  "definitions_hash": "b312f3c6b3cdc940e11a9153b2621c370d8d7164d4157e372d36e47360d0b230"
+  "definitions_hash": "151fb479b6bd01d26198ff1153fa2b2b55ddf53c8b43d1aeb346a0b32ce51074"
 }

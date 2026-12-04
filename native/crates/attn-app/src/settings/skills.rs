@@ -109,7 +109,7 @@ fn attn_stack(state: &State, t: &Tokens) -> Block {
     SettingRow::new(
         "settings.skills.attn-stack",
         "Attn Stack",
-        "Skills you type to start a process by name, such as /a-discuss.",
+        "Skills you type by name, such as /a-discuss.",
         control,
     )
     .note(note)

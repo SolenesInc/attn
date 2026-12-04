@@ -3,7 +3,7 @@
 #![allow(clippy::all, clippy::pedantic)]
 
 #[rustfmt::skip]
-pub const GROUP_HELP: &str = "usage: attn workflow <command>\n\nattn-workflow is the skill that holds attn's work processes. Attn's maintained\nroles follow it, and the Attn Stack (attn_stack_enabled) points into it.\nUse attn workflow <command> --help for one command's syntax and flags.\n\ncommands:\n  install [-m <text>] [--json]\n        install the attn-workflow skill for every available harness\n\nflags:\n  --json                         print the result as JSON (every command that prints a result)\n";
+pub const GROUP_HELP: &str = "usage: attn workflow <command>\n\nattn-workflow is the skill that holds attn's work processes. Attn's maintained\nroles follow it, and the Attn Stack's process skills (attn_stack_enabled) point\ninto it.\nUse attn workflow <command> --help for one command's syntax and flags.\n\ncommands:\n  install [-m <text>] [--json]\n        install the attn-workflow skill for every available harness\n\nflags:\n  --json                         print the result as JSON (every command that prints a result)\n";
 
 #[rustfmt::skip]
 pub fn help(verb: &str) -> &'static str {

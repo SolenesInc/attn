@@ -149,7 +149,7 @@ pub(crate) const GROUPS: &[Group] = &[
                 Section::Skills,
                 "Skills",
                 "What attn writes into your harnesses' skill folders (~/.claude/skills, ~/.agents/skills). Everything that depends on something else sits under it.",
-                "skills attn-workflow attn stack slash commands install a- discuss align plan prototype debug correct",
+                "skills attn-workflow attn stack slash commands install a- discuss align plan prototype debug correct reframe sharpen",
             ),
             part_of(
                 "attention_supervisor",

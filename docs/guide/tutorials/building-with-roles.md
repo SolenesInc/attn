@@ -18,7 +18,8 @@ with to work as a Pathfinder, and it takes the role in the current conversation.
 
 To start a process by name instead, turn on the Attn Stack in
 **Settings → Skills**. Then type `/a-discuss` in Claude Code or `$a-discuss` in
-Codex, followed by your request. The page lists all six skills. The Attn Stack
+Codex, followed by your request. The page lists every skill in the Attn Stack,
+what it does, and how to type it. The Attn Stack
 needs the attn-workflow skill but no roles: **Install attn-workflow** on that
 page, or `attn workflow install`, installs it alone.
 

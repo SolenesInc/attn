@@ -9,16 +9,19 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
 ## [2026-12-04]
 
 ### Added
-- **The Attn Stack starts an attn-workflow process by name.** Turn it on in
+- **The Attn Stack: skills you type by name.** Turn it on in
   **Settings → Skills**, then type `/a-discuss` in Claude Code or
   `$a-discuss` in Codex, followed by your request. `a-align`, `a-plan`,
-  `a-prototype`, `a-debug` and `a-correct` start the other processes. Attn
-  installs the six skills beside attn-workflow for each harness and keeps each
-  skill's folder matching its own copy while the Attn Stack is on, so keep
-  your own files elsewhere. Turning it off removes the files Attn wrote. The
-  Attn Stack needs the attn-workflow skill: **Install attn-workflow** on the
-  same page, or `attn workflow install`, installs it without adding roles or
-  turning delegation on.
+  `a-prototype`, `a-debug` and `a-correct` start the other attn-workflow
+  processes. `a-reframe` teaches you the expert words for what you are
+  building and rewrites your description with them. `a-sharpen` makes a task
+  deeper, not bigger, and rewrites its prompt so it can become a seed or a
+  delegation brief. Attn installs the skills beside attn-workflow for each
+  harness and keeps each skill's folder matching its own copy while the Attn
+  Stack is on, so keep your own files elsewhere. Turning it off removes the
+  files Attn wrote. The Attn Stack needs the attn-workflow skill: **Install
+  attn-workflow** on the same page, or `attn workflow install`, installs it
+  without adding roles or turning delegation on.
 
 ## [2026-12-02]
 

@@ -5,7 +5,7 @@ groups:
     usage: "install"
     summary: "install the attn-workflow skill"
     doc: |
-      attn-workflow is the skill that holds attn's work processes. Attn's maintained roles follow it, and the Attn Stack (attn_stack_enabled) points into it.
+      attn-workflow is the skill that holds attn's work processes. Attn's maintained roles follow it, and the Attn Stack's process skills (attn_stack_enabled) point into it.
     sections:
       - title: Commands
         commands: [workflow install]

@@ -11,16 +11,16 @@ var (
 		Since:   "2026-10-18",
 		Search:  "questions answer decisions drawer",
 	})
-	AttnStackEnabled = feature("attn_stack_enabled", "Install the Attn Stack, the a-* skills you type to start a process by name, such as /a-discuss: true or false. Needs the attn-workflow skill. Off by default.", Info{
+	AttnStackEnabled = feature("attn_stack_enabled", "Install the Attn Stack, the a-* skills you type by name, such as /a-discuss: true or false. Needs the attn-workflow skill. Off by default.", Info{
 		Name:    "Attn Stack",
-		Summary: "Skills you type by name to start a process, such as /a-discuss in Claude Code or $a-discuss in Codex.",
+		Summary: "Skills you type by name, such as /a-discuss in Claude Code or $a-discuss in Codex.",
 		Note:    "Turning it off removes them.",
 		Group:   Agents,
 		Applies: Now,
 		Stage:   OffByDefault,
 		Where:   "Skills",
 		Since:   "2026-12-04",
-		Search:  "a- skills slash discuss align plan prototype debug correct attn-workflow",
+		Search:  "a- skills slash discuss align plan prototype debug correct reframe sharpen attn-workflow",
 	})
 	GardenV2Enabled = feature("garden_v2_enabled", "Enable Garden v2: curated project beds with repository auto-routing, one-line seed pulses, calm Beds/lenses Garden views, and growing-seed close guards: true or false. Experimental; off by default.", Info{
 		Name:    "Garden v2",
