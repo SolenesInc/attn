@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Turning off Attn Stack can leave bundled Sigma skills installed",
+  "at": "2026-12-04T18:07:25.205Z",
+  "detail": "Confirmed independently by source at f490872bc. After enabling Sigma and Stack, disabling Sigma and then switching off Stack leaves the installed leaves in Sigma's private skill roots. Cleanup enumerates current delegation offers; disabling Sigma removes it from the list although open chats survive. The off write can report success while old skills remain. Clean where attn installed the leaves independent of new-launch availability.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/attn_stack.go",
+    "line": 38
+  },
+  "culprit": "a2e1ff17ec4fea95e4c973b4a99b978d0a85c402"
+}
