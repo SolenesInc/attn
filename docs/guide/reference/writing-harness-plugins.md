@@ -619,6 +619,10 @@ server each time, and keeps no token, code or address it passes on.
   has closed.
 - `auth/logout {provider}` signs out and answers the provider as
   `providers/list` does.
+- A run that ends because its provider has no account, a compaction included,
+  names `reason: "signed_out"` and the `provider` on its end row. Attn then
+  reads `providers/list` again and shows the chat the sign-in card; a run that
+  ends any other way leaves the provider as attn last listed it.
 - `auth/watch` streams each provider's last sign-in state first, then every
   change. The server stays up while a sign-in or an install runs, even with
   no conversation open, since the person can take minutes to answer.
