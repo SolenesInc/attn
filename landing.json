@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "3170639ed590a2a16b273f406471fbf7c002e6b5",
+  "head": "c229240c696187c6fafa9d9b6fc3309952bc5f34",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 365.323,
+    "ranOn": "3b242adb19eb863596dcab86772ff7e303ec13b7"
+  },
+  "fixesBugs": [
+    "b76e663"
+  ],
+  "noMediaReason": "The headless browser wire harness verifies address selection and the keyboard handoff on both keymaps. No packaged macOS capture.",
+  "recordings": []
+}
