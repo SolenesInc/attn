@@ -290,7 +290,7 @@ func (d *Daemon) armAttentionElapsed(session protocol.SessionID, agent protocol.
 	if a.elapsed == nil {
 		a.elapsed = map[protocol.SessionID]elapsedCheckpoint{}
 	}
-	timer := d.clock.AfterFunc(AttentionElapsedTimer, due.Sub(now), func() {
+	timer := d.clock.AfterFuncAt(AttentionElapsedTimer, due, func() {
 		d.life.Do("attentionElapsed", func() {
 			current, _ := d.monitorViewFor(session)
 			if elapsedCheckpointsApply(current, signals) && elapsedSince(current).Equal(silent) {

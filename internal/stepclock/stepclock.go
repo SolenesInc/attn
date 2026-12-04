@@ -67,14 +67,29 @@ func (c *Clock) NewTimer(name Name, d time.Duration) Timer {
 	if c == nil {
 		return realTimer{time.NewTimer(d)}
 	}
-	return c.newTimer(name, d, nil)
+	return c.newTimer(name, nil, after(d))
+}
+
+// NewTimerAt fires at an instant. Arming NewTimer with at.Sub(Now()) reads the clock twice, so a step between the reads moves the deadline.
+func (c *Clock) NewTimerAt(name Name, at time.Time) Timer {
+	if c == nil {
+		return realTimer{time.NewTimer(time.Until(at))}
+	}
+	return c.newTimer(name, nil, instant(at))
 }
 
 func (c *Clock) AfterFunc(name Name, d time.Duration, f func()) Timer {
 	if c == nil {
 		return realTimer{time.AfterFunc(d, f)}
 	}
-	return c.newTimer(name, d, f)
+	return c.newTimer(name, f, after(d))
+}
+
+func (c *Clock) AfterFuncAt(name Name, at time.Time, f func()) Timer {
+	if c == nil {
+		return realTimer{time.AfterFunc(time.Until(at), f)}
+	}
+	return c.newTimer(name, f, instant(at))
 }
 
 func (c *Clock) Now() time.Time {
@@ -144,7 +159,13 @@ type timer struct {
 	callback func()
 }
 
-func (c *Clock) newTimer(name Name, d time.Duration, f func()) *timer {
+type deadline func(now time.Time) time.Time
+
+func after(d time.Duration) deadline { return func(now time.Time) time.Time { return now.Add(d) } }
+
+func instant(at time.Time) deadline { return func(time.Time) time.Time { return at } }
+
+func (c *Clock) newTimer(name Name, f func(), due deadline) *timer {
 	if name == "" || strings.ContainsAny(string(name), " \t\r\n") {
 		panic(fmt.Sprintf("stepclock timer name %q is not one word", name))
 	}
@@ -152,17 +173,20 @@ func (c *Clock) newTimer(name Name, d time.Duration, f func()) *timer {
 	if f == nil {
 		t.channel = make(chan time.Time, 1)
 	}
-	t.Reset(d)
+	t.arm(due)
 	return t
 }
 
 func (t *timer) C() <-chan time.Time { return t.channel }
 
-func (t *timer) Reset(d time.Duration) bool {
+func (t *timer) Reset(d time.Duration) bool { return t.arm(after(d)) }
+
+func (t *timer) arm(due deadline) bool {
 	c := t.clock
 	c.mu.Lock()
 	active := t.stopLocked()
-	t.deadline = c.now.Add(d)
+	t.deadline = due(c.now)
+	d := t.deadline.Sub(c.now)
 	if d > 0 {
 		c.pending.arm(t, t.name, d)
 		c.reportLocked("armed %p %s %s", t, t.name, d)

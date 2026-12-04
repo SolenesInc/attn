@@ -164,7 +164,7 @@ func (d *Daemon) checkOnWait(verdict attention.LogEntry, facts attention.Facts, 
 		a.waits = map[protocol.SessionID]*supervisedWait{}
 	}
 	a.waits[session] = wait
-	d.armWaitDeadlineLocked(session, wait, attentionNoticeAnswerWindow)
+	d.armWaitDeadlineLocked(session, wait, noticedAt.Add(attentionNoticeAnswerWindow))
 	a.mu.Unlock()
 	answer := ""
 	if answered {
@@ -186,9 +186,9 @@ func (d *Daemon) checkOnWait(verdict attention.LogEntry, facts attention.Facts, 
 	d.appendAttentionLog(attention.LogEntry{Kind: attention.LogNotice, At: noticedAt, Session: session, To: session, Checkpoint: verdict.Checkpoint, WaitSince: wait.since, SilentSince: wait.silent})
 }
 
-func (d *Daemon) armWaitDeadlineLocked(session protocol.SessionID, wait *supervisedWait, after time.Duration) {
+func (d *Daemon) armWaitDeadlineLocked(session protocol.SessionID, wait *supervisedWait, at time.Time) {
 	silent, notice := wait.silent, wait.notice
-	wait.deadline = d.clock.AfterFunc(AttentionNoticeTimer, after, func() {
+	wait.deadline = d.clock.AfterFuncAt(AttentionNoticeTimer, at, func() {
 		d.life.Do("attentionWaitNotice", func() {
 			if view, _ := d.monitorViewFor(session); view.LastModelRequestAt.V.Equal(silent) && d.endWait(session, wait) {
 				if d.store.Get(session) == nil || !d.on(setting.AttentionSupervisor) {
@@ -213,7 +213,7 @@ func (d *Daemon) resumeWait(session protocol.SessionID, view sessionmonitor.View
 		wait.answered = true
 		return
 	}
-	d.armWaitDeadlineLocked(session, wait, latest(wait.noticedAt.Add(attentionNoticeAnswerWindow), a.startedAt.Add(attentionNoticeHoldAtStart)).Sub(d.clock.Now()))
+	d.armWaitDeadlineLocked(session, wait, latest(wait.noticedAt.Add(attentionNoticeAnswerWindow), a.startedAt.Add(attentionNoticeHoldAtStart)))
 }
 
 func waitResting(view sessionmonitor.View) bool {
@@ -306,7 +306,7 @@ func (d *Daemon) awaitDispatcher(notice attention.LogEntry) {
 	}
 	var asked stepclock.Timer
 	deadline := latest(notice.At.Add(attentionNoticeAnswerWindow), a.startedAt.Add(attentionNoticeHoldAtStart))
-	asked = d.clock.AfterFunc(AttentionNoticeTimer, deadline.Sub(d.clock.Now()), func() {
+	asked = d.clock.AfterFuncAt(AttentionNoticeTimer, deadline, func() {
 		d.life.Do("attentionDispatcherNotice", func() {
 			a.mu.Lock()
 			current := a.dispatcherAsks[delegate] == asked

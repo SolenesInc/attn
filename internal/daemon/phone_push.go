@@ -160,7 +160,7 @@ func (p *phonePushes) run(ctx context.Context) {
 		var due <-chan time.Time
 		stop := func() bool { return false }
 		if !wake.at.IsZero() {
-			timer := p.d.clock.NewTimer(PhonePushReleaseTimer, wake.at.Sub(p.d.clock.Now()))
+			timer := p.d.clock.NewTimerAt(PhonePushReleaseTimer, wake.at)
 			due, stop = timer.C(), timer.Stop
 		}
 		select {
@@ -256,9 +256,8 @@ func (p *phonePushes) push(ctx context.Context, ev bus.Event) error {
 			p.forget(ev.Name, ev.Subject)
 			return nil
 		}
-		patience := note.freshUntil.Sub(d.clock.Now())
-		d.logf("phone push: waiting up to %s for the link to send %s %s: %v", patience, note.Kind, note.SessionID, linkDown)
-		if err := d.awaitConnect(ctx, nextConnect, patience); err != nil {
+		d.logf("phone push: waiting up to %s for the link to send %s %s: %v", note.freshUntil.Sub(d.clock.Now()), note.Kind, note.SessionID, linkDown)
+		if err := d.awaitConnect(ctx, nextConnect, note.freshUntil); err != nil {
 			if errors.Is(err, errPhonePushExpired) {
 				d.logf("phone push: dropped %s %s: the link stayed down past the %s freshness limit: %v", note.Kind, note.SessionID, phonePushFreshFor, linkDown)
 				return nil
@@ -367,8 +366,8 @@ func stillOwed(h store.HeldPhonePush, view sessionmonitor.View) bool {
 
 var errPhonePushExpired = errors.New("the note outlived its freshness limit")
 
-func (d *Daemon) awaitConnect(ctx context.Context, nextConnect <-chan struct{}, patience time.Duration) error {
-	expired := d.clock.NewTimer(PhonePushLinkWaitTimer, patience)
+func (d *Daemon) awaitConnect(ctx context.Context, nextConnect <-chan struct{}, freshUntil time.Time) error {
+	expired := d.clock.NewTimerAt(PhonePushLinkWaitTimer, freshUntil)
 	defer expired.Stop()
 	select {
 	case <-nextConnect:

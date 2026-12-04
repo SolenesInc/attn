@@ -63,11 +63,11 @@ func (d *Daemon) checkFinished(verdict attention.LogEntry) {
 		a.finished = map[protocol.SessionID]*finishedAgent{}
 	}
 	a.finished[session] = agent
-	d.armFinishedDeadlineLocked(session, agent, attentionNoticeAnswerWindow)
+	d.armFinishedDeadlineLocked(session, agent, agent.noticedAt.Add(attentionNoticeAnswerWindow))
 }
 
-func (d *Daemon) armFinishedDeadlineLocked(session protocol.SessionID, agent *finishedAgent, after time.Duration) {
-	agent.deadline = d.clock.AfterFunc(AttentionFinishedTimer, after, func() {
+func (d *Daemon) armFinishedDeadlineLocked(session protocol.SessionID, agent *finishedAgent, at time.Time) {
+	agent.deadline = d.clock.AfterFuncAt(AttentionFinishedTimer, at, func() {
 		d.life.Do("attentionFinishedNotice", func() {
 			a := &d.attention
 			a.mu.Lock()
@@ -170,7 +170,7 @@ func (d *Daemon) resumeFinished(session protocol.SessionID, view sessionmonitor.
 	if agent == nil || agent.mark != nil || !view.LastModelRequestAt.V.Equal(agent.silent) {
 		return
 	}
-	d.armFinishedDeadlineLocked(session, agent, latest(agent.noticedAt.Add(attentionNoticeAnswerWindow), a.startedAt.Add(attentionNoticeHoldAtStart)).Sub(d.clock.Now()))
+	d.armFinishedDeadlineLocked(session, agent, latest(agent.noticedAt.Add(attentionNoticeAnswerWindow), a.startedAt.Add(attentionNoticeHoldAtStart)))
 }
 
 func (d *Daemon) finishedMark(session protocol.SessionID) *protocol.SessionAttention {
