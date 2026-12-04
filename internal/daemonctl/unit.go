@@ -63,24 +63,41 @@ func systemdQuote(value string) string {
 
 // installedHomeUnit is this daemon's home unit when this machine holds the home and the unit runs this data folder.
 func installedHomeUnit() (string, bool) {
+	return installedHomeUnitFor(config.DataDir())
+}
+
+func installedHomeUnitFor(dataDir string) (string, bool) {
 	if runtime.GOOS != "linux" {
 		return "", false
 	}
-	path, err := HomeUnitPath()
+	dir, err := os.UserConfigDir()
 	if err != nil {
 		return "", false
 	}
-	text, err := os.ReadFile(path)
+	matches, err := filepath.Glob(filepath.Join(dir, "systemd", "user", "attn*.service"))
 	if err != nil {
 		return "", false
 	}
-	dataDir := "Environment=" + systemdQuote("ATTN_DATA_DIR="+config.DataDir())
-	for _, line := range strings.Split(string(text), "\n") {
-		if line == dataDir {
-			return HomeUnitName(), true
+	target := "Environment=" + systemdQuote("ATTN_DATA_DIR="+filepath.Clean(dataDir))
+	for _, path := range matches {
+		text, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		for _, line := range strings.Split(string(text), "\n") {
+			if line == target {
+				return filepath.Base(path), true
+			}
 		}
 	}
 	return "", false
+}
+
+func stopHomeUnit(unit string) error {
+	if output, err := exec.Command("systemctl", "--user", "stop", unit).CombinedOutput(); err != nil {
+		return fmt.Errorf("systemctl --user stop %s: %w: %s", unit, err, strings.TrimSpace(string(output)))
+	}
+	return nil
 }
 
 // startHomeUnit has systemd start the daemon, so the unit runs the only daemon of this data folder, and waits until

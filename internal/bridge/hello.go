@@ -35,10 +35,11 @@ func (b Build) String() string {
 }
 
 type Refusal struct {
-	Peer   *Identity `json:"-"`
-	Reason string    `json:"reason"`
-	Detail string    `json:"detail"`
-	Err    error     `json:"-"`
+	Peer      *Identity `json:"-"`
+	Reason    string    `json:"reason"`
+	Detail    string    `json:"detail"`
+	Err       error     `json:"-"`
+	AfterSend func()    `json:"-"`
 }
 
 func (r *Refusal) Error() string { return r.Detail }

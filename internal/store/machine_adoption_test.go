@@ -39,6 +39,11 @@ func TestAMachineThatAdoptsTheIDItsHomeGaveItKeepsNoReferenceToItsOldID(t *testi
 	exec(`INSERT INTO markdown_annotation_drafts (host, path, annotations_json, generation, updated_at) VALUES (?, '/work/notes.md', '[]', 1, '2026-11-20T00:00:00Z')`, old)
 	exec(`INSERT INTO code_nav_setups (host, repository, language, session_id) VALUES (?, '/work', 'go', 'own')`, old)
 	exec(`INSERT INTO asks (id, session_id, address, subject, markdown, base_dir, host, cwd, created_at) VALUES ('ask', 'own', 'session:own', 's', 'm', '/work', ?, '/work', '')`, old)
+	exec(`INSERT INTO views (profile_id, name, version, machine_id, folder, folder_version) VALUES (?, 'status', 1, ?, '/work/views/status', 1)`, profile.ID, old)
+	exec(`INSERT INTO view_started (profile_id, view, machine_id, line, script_sha256, started_at) VALUES (?, 'status', ?, 'start', 'old-sha', '2026-11-20T00:00:00Z'), (?, 'status', ?, 'start', 'new-sha', '2026-11-26T00:00:00Z'), (?, 'status', ?, 'extra', 'extra-sha', '2026-11-20T00:00:00Z')`, profile.ID, old, profile.ID, given, profile.ID, old)
+	exec(`INSERT INTO view_drafts (profile_id, host, path, row, part, answer_json) VALUES (?, ?, '/work/form.view', 'r1', 'p1', '"old"'), (?, ?, '/work/form.view', 'r1', 'p1', '"new"'), (?, ?, '/work/form.view', 'r2', 'p1', '"only-old"')`, profile.ID, old, profile.ID, given, profile.ID, old)
+	exec(`INSERT INTO view_sends (profile_id, host, path, sent_at, responses, told) VALUES (?, ?, '/work/form.view', '2026-11-20T00:00:00Z', 'old', 1), (?, ?, '/work/other.view', '2026-11-20T00:00:00Z', 'other', 0)`, profile.ID, old, profile.ID, old)
+	exec(`INSERT INTO attachments (attachment_id, profile_id, owner_kind, owner_id, name, media_type, byte_count, state, position) VALUES ('att-view', ?, 'view', ? || ':' || ? || ':/work/form.view', 'a.txt', 'text/plain', 4, 'committed', 0)`, profile.ID, profile.ID, old)
 	exec(`INSERT INTO delegation_operations (request_id, operation_id, request_json, state, progress, session_id, created_at, updated_at) VALUES ('r', 'o', json_object('resolved_host', ?), 'done', '', 'own', '', '')`, old)
 	exec(`INSERT INTO settings (key, value) VALUES (?, 'true'), (?, 'dismissed'), (?, 'worktree'), (?, 'kept')`,
 		"new_session_yolo_"+old, "code_review_setup_offer_"+old+"_/work", "new_session_destination_"+old+"_"+profile.ID, "new_session_destination_"+given+"_"+profile.ID)
@@ -150,6 +155,19 @@ func TestAMachineThatAdoptsTheIDItsHomeGaveItKeepsNoReferenceToItsOldID(t *testi
 	var lastSeen string
 	if err := s.db.QueryRow(`SELECT last_seen FROM recent_locations WHERE host = ? AND path = '/work'`, given).Scan(&lastSeen); err != nil || lastSeen != "2026-11-26T00:00:00Z" {
 		t.Errorf("recent /work = %q, %v; want the row already stored under the new id", lastSeen, err)
+	}
+	var viewMachine, startedSHA, draftAnswer, attachmentOwner string
+	if err := s.db.QueryRow(`SELECT machine_id FROM views WHERE profile_id = ? AND name = 'status'`, profile.ID).Scan(&viewMachine); err != nil || viewMachine != given {
+		t.Errorf("views.machine_id = %q, %v; want %q", viewMachine, err, given)
+	}
+	if err := s.db.QueryRow(`SELECT script_sha256 FROM view_started WHERE profile_id = ? AND view = 'status' AND machine_id = ? AND line = 'start'`, profile.ID, given).Scan(&startedSHA); err != nil || startedSHA != "new-sha" {
+		t.Errorf("view_started colliding row = %q, %v; want new-sha", startedSHA, err)
+	}
+	if err := s.db.QueryRow(`SELECT answer_json FROM view_drafts WHERE host = ? AND path = '/work/form.view' AND row = 'r1' AND part = 'p1'`, given).Scan(&draftAnswer); err != nil || draftAnswer != `"new"` {
+		t.Errorf("view_drafts colliding row = %q, %v; want \"new\"", draftAnswer, err)
+	}
+	if err := s.db.QueryRow(`SELECT owner_id FROM attachments WHERE attachment_id = 'att-view'`).Scan(&attachmentOwner); err != nil || attachmentOwner != profile.ID+":"+given+":/work/form.view" {
+		t.Errorf("view attachment owner_id = %q, %v; want %q", attachmentOwner, err, profile.ID+":"+given+":/work/form.view")
 	}
 	if got := bedMachine(); got != given {
 		t.Errorf("a bed read through its memo shows machine %q after adoption, want %q", got, given)

@@ -12,7 +12,7 @@ import (
 	"github.com/victorarias/attn/internal/layouttree"
 )
 
-var machineHostTables = []string{"recent_locations", "file_activity", "markdown_annotation_drafts", "code_nav_setups"}
+var machineHostTables = []string{"recent_locations", "file_activity", "markdown_annotation_drafts", "code_nav_setups", "view_drafts", "view_sends"}
 
 var machineSettingKeyPrefixes = []string{"new_session_yolo_", "code_review_setup_offer_", "new_session_destination_"}
 
@@ -64,6 +64,18 @@ func moveMachineReferences(tx *sql.Tx, from, to string) error {
 		if _, err := tx.Exec(`DELETE FROM `+table+` WHERE host = ?`, from); err != nil {
 			return fmt.Errorf("%s: %w", table, err)
 		}
+	}
+	if _, err := tx.Exec(`UPDATE views SET machine_id = ? WHERE machine_id = ?`, to, from); err != nil {
+		return fmt.Errorf("views: %w", err)
+	}
+	if _, err := tx.Exec(`UPDATE OR IGNORE view_started SET machine_id = ? WHERE machine_id = ?`, to, from); err != nil {
+		return fmt.Errorf("view_started: %w", err)
+	}
+	if _, err := tx.Exec(`DELETE FROM view_started WHERE machine_id = ?`, from); err != nil {
+		return fmt.Errorf("view_started: %w", err)
+	}
+	if _, err := tx.Exec(`UPDATE attachments SET owner_id = profile_id || ':' || ?2 || ':' || substr(owner_id, length(profile_id) + length(?1) + 3) WHERE owner_kind = 'view' AND substr(owner_id, 1, length(profile_id) + length(?1) + 2) = profile_id || ':' || ?1 || ':'`, from, to); err != nil {
+		return fmt.Errorf("view attachments: %w", err)
 	}
 	if _, err := tx.Exec(`UPDATE delegation_operations SET request_json = json_set(request_json, '$.resolved_host', ?) WHERE json_valid(request_json) AND json_extract(request_json, '$.resolved_host') = ?`, to, from); err != nil {
 		return err

@@ -17,7 +17,7 @@ import (
 // a home, so nothing else would start it. The unit carries this daemon's birth environment with the login PATH and
 // ssh agent socket, so the home runs gh and reaches its outposts with the user's keys (F13). It restarts the daemon whenever it ends,
 // and its daemon waits for this one to exit after the commit.
-func (d *Daemon) installHomeUnit(ctx context.Context, start bool) error {
+func (d *Daemon) installHomeUnit(ctx context.Context) error {
 	if runtime.GOOS != "linux" {
 		return nil
 	}
@@ -41,19 +41,26 @@ func (d *Daemon) installHomeUnit(ctx context.Context, start bool) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
+	existed := fileExists(path)
 	if err := os.WriteFile(path, []byte(daemonctl.HomeUnitText(executable, env)), 0o600); err != nil {
 		return err
 	}
-	calls := [][]string{{"--user", "daemon-reload"}, {"--user", "enable", daemonctl.HomeUnitName()}}
-	if start {
-		calls = append(calls, []string{"--user", "start", "--no-block", daemonctl.HomeUnitName()})
-	}
-	for _, args := range calls {
+	for _, args := range [][]string{{"--user", "daemon-reload"}, {"--user", "enable", daemonctl.HomeUnitName()}} {
 		if err := d.runOnThisMachine(ctx, "systemctl", args...); err != nil {
+			if !existed {
+				_ = os.Remove(path)
+			}
 			return err
 		}
 	}
 	return nil
+}
+
+func (d *Daemon) startHomeUnit(ctx context.Context) error {
+	if runtime.GOOS != "linux" {
+		return nil
+	}
+	return d.runOnThisMachine(ctx, "systemctl", "--user", "start", "--no-block", daemonctl.HomeUnitName())
 }
 
 // keepHomeUnit installs the unit of a home that systemd does not start at boot, as one that stopped between its
@@ -66,7 +73,7 @@ func (d *Daemon) keepHomeUnit(ctx context.Context) error {
 	if exec.CommandContext(ctx, "systemctl", "--user", "is-enabled", "--quiet", daemonctl.HomeUnitName()).Run() == nil {
 		return nil
 	}
-	return d.installHomeUnit(ctx, false)
+	return d.installHomeUnit(ctx)
 }
 
 // removeHomeUnit stops systemd from starting this daemon at boot once this machine no longer holds the home. The

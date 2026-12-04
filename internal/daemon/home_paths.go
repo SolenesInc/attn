@@ -69,11 +69,11 @@ func pathsExist(paths []string) []bool {
 
 // checkedHomePaths groups the home-bound paths as a move to a target finds them: inside a Notebook folder the target
 // holds a copy of, there unchanged, or missing there.
-func checkedHomePaths(paths []homeBoundPath, remaps []store.PathRemap, exists []bool) []protocol.HomePath {
+func checkedHomePaths(paths []homeBoundPath, remaps []store.PathRemap, exists []bool, sourceHome string, profileNames map[string]string) []protocol.HomePath {
 	checked := make([]protocol.HomePath, 0, len(paths))
 	for i, path := range paths {
-		row := homePath(path.HomeBoundPath, paths)
-		switch to, follows := store.FollowNotebook(path.Path, remaps); {
+		row := homePath(path.HomeBoundPath, paths, profileNames)
+		switch to, follows := store.FollowNotebook(store.ExpandFromHome(path.Path, sourceHome), remaps); {
 		case follows:
 			row.State, row.To = homePathFollows, protocol.Ptr(to)
 		case i < len(exists) && exists[i]:
@@ -97,6 +97,7 @@ func (d *Daemon) homeFixList(profile string) ([]protocol.HomePath, error) {
 	paths := slices.DeleteFunc(stored, func(path store.HomeBoundPath) bool {
 		return profile != "" && path.Profile != "" && path.Profile != profile
 	})
+	profileNames := d.homePathProfileNames()
 	var moved []protocol.HomePath
 	if record, found, err := homemove.Latest(d.dataRoot); err == nil && found {
 		moved = record.Paths
@@ -111,7 +112,7 @@ func (d *Daemon) homeFixList(profile string) ([]protocol.HomePath, error) {
 		if exists[i] {
 			continue
 		}
-		row := homePath(path, all)
+		row := homePath(path, all, profileNames)
 		row.State = homePathMissing
 		if at := slices.IndexFunc(moved, func(m protocol.HomePath) bool { return sameHomePath(m, row) }); at >= 0 {
 			row.Remote = moved[at].Remote
@@ -119,6 +120,22 @@ func (d *Daemon) homeFixList(profile string) ([]protocol.HomePath, error) {
 		missing = append(missing, row)
 	}
 	return missing, nil
+}
+
+func (d *Daemon) homePathProfileNames() map[string]string {
+	live, err := d.store.ListProfiles(false)
+	if err != nil || len(live) <= 1 {
+		return nil
+	}
+	names := make(map[string]string, len(live))
+	for _, profile := range live {
+		if profile.Name != "" {
+			names[profile.ID] = profile.Name
+		} else {
+			names[profile.ID] = profile.ID
+		}
+	}
+	return names
 }
 
 func pathValues(paths []store.HomeBoundPath) []string {
@@ -133,8 +150,8 @@ func sameHomePath(a, b protocol.HomePath) bool {
 	return a.Record == b.Record && a.ID == b.ID && a.Field == b.Field && a.Path == b.Path
 }
 
-func homePath(path store.HomeBoundPath, all []homeBoundPath) protocol.HomePath {
-	return protocol.HomePath{Record: path.Record, ID: path.ID, Name: path.Name, Field: path.Field, Path: path.Path, Effect: homePathEffect(path), Fix: homePathFix(path, all)}
+func homePath(path store.HomeBoundPath, all []homeBoundPath, profileNames map[string]string) protocol.HomePath {
+	return protocol.HomePath{Record: path.Record, ID: path.ID, Name: path.Name, Field: path.Field, Path: path.Path, Effect: homePathEffect(path), Fix: homePathFix(path, all, profileNames)}
 }
 
 func homePathEffect(path store.HomeBoundPath) string {
@@ -154,10 +171,13 @@ func homePathEffect(path store.HomeBoundPath) string {
 }
 
 // homePathFix is the command that points the path's record at another folder, with <folder> or <file> in its place.
-func homePathFix(path store.HomeBoundPath, all []homeBoundPath) string {
+func homePathFix(path store.HomeBoundPath, all []homeBoundPath, profileNames map[string]string) string {
 	switch path.Record {
 	case store.HomeBoundCrew:
 		set := "attn crew set " + shellQuote(path.Name)
+		if name := profileNames[path.Profile]; name != "" {
+			set += " --profile " + shellQuote(name)
+		}
 		switch path.Field {
 		case "home_dir":
 			return set + " --home <folder>"
@@ -179,7 +199,11 @@ func homePathFix(path store.HomeBoundPath, all []homeBoundPath) string {
 		if path.Field == "launch.executable" {
 			placeholder = "<file>"
 		}
-		return "attn automation set " + path.ID + " --path " + path.Field + "=" + placeholder
+		set := "attn automation set " + path.ID
+		if name := profileNames[path.Profile]; name != "" {
+			set += " --profile " + shellQuote(name)
+		}
+		return set + " --path " + path.Field + "=" + placeholder
 	}
 	return "attn settings set " + path.ID + " <folder>"
 }

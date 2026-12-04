@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"slices"
 	"time"
@@ -14,7 +15,7 @@ import (
 
 // machineTables hold what a daemon knows about its own machine rather than its home, in insert order: a move
 // keeps each machine's rows on that machine.
-var machineTables = []string{"worktrees", "monitored_worktree_repositories", "forgotten_worktree_pins", "repo_integration_branches", "repo_merged_branches", "worktree_sweep_log", "plugin_server_owners"}
+var machineTables = []string{"worktrees", "monitored_worktree_repositories", "forgotten_worktree_pins", "repo_integration_branches", "repo_merged_branches", "worktree_sweep_log", "plugin_server_owners", "adapter_terminals", "supervised_parks"}
 
 var ErrFenced = errors.New("the home is moving; this database takes no writes until the move ends")
 
@@ -59,6 +60,9 @@ type MovedHome struct {
 	// TargetStream is the suffix the target's analytics streams carry at the home, the same one its forwards carry;
 	// empty when analytics is off, which leaves nothing of the target's to forward.
 	TargetStream string
+	// HomeDir is the source home user's home directory, used to expand ~/ paths before matching Notebook remaps.
+	HomeDir string
+	Logf    func(string, ...any) `json:"-"`
 }
 
 // BuildMovedHome writes, at out, the new home's database for this machine, the target, from a snapshot of the
@@ -147,10 +151,10 @@ func BuildMovedHome(ctx context.Context, m MovedHome, snapshot, machineDB, out, 
 				}
 			}
 		}
-		if err := rewriteHomeBoundPaths(tx, m.Remaps); err != nil {
+		if err := rewriteHomeBoundPaths(tx, m.Remaps, m.HomeDir); err != nil {
 			return fmt.Errorf("move home-bound paths into the Notebook copies: %w", err)
 		}
-		if err := keepMovedSecrets(tx, keychainOf); err != nil {
+		if err := keepMovedSecrets(ctx, tx, keychainOf, m.Logf); err != nil {
 			return fmt.Errorf("keep the home's secrets on this machine: %w", err)
 		}
 		return nil
@@ -186,6 +190,7 @@ func BuildMovedOutpost(ctx context.Context, snapshot, out, homeID, machineID str
 			`UPDATE main.sessions SET copied_from = ?2`,
 			`INSERT INTO main.terminal_bindings SELECT * FROM home.terminal_bindings WHERE session_id IN (SELECT id FROM main.sessions)`,
 			`INSERT INTO main.session_runtime SELECT * FROM home.session_runtime WHERE session_id IN (SELECT id FROM main.sessions)`,
+			`UPDATE main.session_runtime SET home_id = ?2`,
 			`DELETE FROM main.settings`,
 			`INSERT INTO main.settings SELECT * FROM home.settings WHERE copied_from = ''`,
 			`UPDATE main.settings SET copied_from = ?2 WHERE attn_home_setting(key)`,
@@ -199,11 +204,23 @@ func BuildMovedOutpost(ctx context.Context, snapshot, out, homeID, machineID str
 }
 
 func copySnapshot(from, to string) error {
-	data, err := os.ReadFile(from)
+	src, err := os.Open(from)
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(to, data, 0o600)
+	defer src.Close()
+	dst, err := os.OpenFile(to, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(dst, src)
+	if closeErr := dst.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		_ = os.Remove(to)
+	}
+	return err
 }
 
 func rewriteAttached(ctx context.Context, path, other, name string, rewrite func(*sql.Tx) error) error {

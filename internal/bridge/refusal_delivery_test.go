@@ -107,3 +107,52 @@ func TestARefusalReachesTheDialerThroughAPipeThatDropsWhatItHoldsWhenClosed(t *t
 		<-(<-children).ended
 	})
 }
+
+func TestRefusalAfterSendRunsOnlyAfterDialerReadsRefusal(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := pair(t)
+		afterSent := make(chan struct{})
+		var childMu sync.Mutex
+		var child *sshChild
+		w.cfg.Admit = func(bridge.Identity) *bridge.Refusal {
+			return &bridge.Refusal{
+				Reason: "moved",
+				Detail: "rolling back move m-1",
+				AfterSend: func() {
+					childMu.Lock()
+					c := child
+					childMu.Unlock()
+					if c != nil {
+						_ = c.Close()
+					}
+					close(afterSent)
+				},
+			}
+		}
+		served := make(chan error, 1)
+		children := make(chan *sshChild, 1)
+		go func() {
+			raw, err := w.network.Accept()
+			if err != nil {
+				served <- err
+				return
+			}
+			c := newSSHChild(raw)
+			childMu.Lock()
+			child = c
+			childMu.Unlock()
+			children <- c
+			served <- bridge.ServeConn(w.ctx, c, w.cfg, func(*bridge.Conn) {})
+		}()
+		_, _, err := w.dial(home, nil)
+		var refusal *bridge.Refusal
+		if !errors.As(err, &refusal) || refusal.Reason != "moved" {
+			t.Fatalf("dialer read %v, want moved refusal", err)
+		}
+		<-afterSent
+		if err := <-served; !errors.As(err, &refusal) || refusal.Reason != "moved" {
+			t.Fatalf("ServeConn returned %v, want moved refusal", err)
+		}
+		<-(<-children).ended
+	})
+}

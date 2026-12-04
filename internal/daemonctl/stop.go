@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -17,7 +18,12 @@ const (
 
 const NonDaemonHolderSentinel = "non-daemon-holder"
 
-var flockFn = syscall.Flock
+var (
+	flockFn           = syscall.Flock
+	pidHoldsPIDFileFn = pidHoldsPIDFile
+	installedUnitFn   = installedHomeUnitFor
+	stopHomeUnitFn    = stopHomeUnit
+)
 
 type StopResult struct {
 	Stopped     bool
@@ -28,8 +34,14 @@ type StopResult struct {
 }
 
 func Stop(pidPath, reason string) (StopResult, error) {
+	unit, hasUnit := installedUnitFn(filepath.Dir(pidPath))
 	lockFile, err := os.OpenFile(pidPath, os.O_RDWR, 0)
 	if os.IsNotExist(err) {
+		if hasUnit {
+			if stopErr := stopHomeUnitFn(unit); stopErr != nil {
+				return StopResult{}, stopErr
+			}
+		}
 		return StopResult{Note: "not running (no pid file)"}, nil
 	}
 	if err != nil {
@@ -38,6 +50,11 @@ func Stop(pidPath, reason string) (StopResult, error) {
 	if flockErr := flockFn(int(lockFile.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); flockErr == nil {
 		_ = syscall.Flock(int(lockFile.Fd()), syscall.LOCK_UN)
 		lockFile.Close()
+		if hasUnit {
+			if stopErr := stopHomeUnitFn(unit); stopErr != nil {
+				return StopResult{}, stopErr
+			}
+		}
 		return StopResult{Note: "not running (stale pid file)"}, nil
 	} else if !errors.Is(flockErr, syscall.EWOULDBLOCK) {
 		lockFile.Close()
@@ -60,7 +77,7 @@ func Stop(pidPath, reason string) (StopResult, error) {
 	if pid == os.Getpid() || pid == os.Getppid() {
 		return StopResult{}, fmt.Errorf("refusing to stop pid %d: it is this command's own process tree", pid)
 	}
-	holds, err := pidHoldsPIDFile(pid, pidPath)
+	holds, err := pidHoldsPIDFileFn(pid, pidPath)
 	if err != nil {
 		return StopResult{}, fmt.Errorf("could not verify pid %d holds the daemon lock: %w", pid, err)
 	}
@@ -68,6 +85,14 @@ func Stop(pidPath, reason string) (StopResult, error) {
 		return StopResult{Note: fmt.Sprintf("not running (pid %d does not hold the daemon lock — if a daemon is starting up right now, retry in a moment)", pid)}, nil
 	}
 	noteErr := WriteStopNote(pidPath, pid, reason)
+	if hasUnit {
+		if err := stopHomeUnitFn(unit); err != nil {
+			return StopResult{}, err
+		}
+		if err := syscall.Kill(pid, 0); err == syscall.ESRCH {
+			return StopResult{Stopped: true, PID: pid, StopNoteErr: noteErr}, nil
+		}
+	}
 	if err := syscall.Kill(pid, syscall.SIGTERM); err != nil {
 		if err == syscall.ESRCH {
 			return StopResult{Note: "not running (stale pid file)"}, RemoveStopNote(pidPath)

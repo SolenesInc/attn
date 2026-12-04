@@ -14,16 +14,20 @@ import (
 // Keychain is a fake of the machine's keychain, which a world's daemon uses in place of its own. It starts present
 // and accepting writes. Its items are named service/user, as go-keyring names them.
 type Keychain struct {
-	URL        string
-	mu         sync.Mutex
-	absent     bool
-	refusal    string
-	readFails  string
-	readsHang  bool
-	released   chan struct{}
-	reads      int
-	items      map[string]string
-	testEnding chan struct{}
+	URL            string
+	mu             sync.Mutex
+	absent         bool
+	refusal        string
+	readFails      string
+	readsHang      bool
+	released       chan struct{}
+	writesHang     bool
+	writesReleased chan struct{}
+	writeArrived   chan struct{}
+	deleteArrived  chan struct{}
+	reads          int
+	items          map[string]string
+	testEnding     chan struct{}
 }
 
 // UseKeychain gives the world's daemon a fake keychain. A world without one finds no keychain.
@@ -77,6 +81,35 @@ func (k *Keychain) Put(service, user, value string) {
 	k.set(func() { k.items[service+"/"+user] = value })
 }
 
+// NeverAnswerWrites has each write wait until AnswerWrites or test end, as a locked keychain waiting on an unlock
+// prompt does, and returns a channel closed once the first hanging write arrives.
+func (k *Keychain) NeverAnswerWrites() <-chan struct{} {
+	arrived := make(chan struct{})
+	k.set(func() {
+		k.writesHang = true
+		k.writesReleased = make(chan struct{})
+		k.writeArrived = arrived
+	})
+	return arrived
+}
+
+// AnswerWrites lets every waiting write proceed, and the writes after it.
+func (k *Keychain) AnswerWrites() {
+	k.set(func() {
+		if k.writesHang {
+			k.writesHang = false
+			close(k.writesReleased)
+		}
+	})
+}
+
+// NextDelete returns a channel closed once the next delete request finishes.
+func (k *Keychain) NextDelete() <-chan struct{} {
+	done := make(chan struct{})
+	k.set(func() { k.deleteArrived = done })
+	return done
+}
+
 // Reads counts the item reads the keychain has received.
 func (k *Keychain) Reads() int {
 	k.mu.Lock()
@@ -99,15 +132,28 @@ func (k *Keychain) Items() map[string]string {
 
 func (k *Keychain) serve(w http.ResponseWriter, r *http.Request) {
 	k.mu.Lock()
-	absent, refusal, readFails, readsHang, released := k.absent, k.refusal, k.readFails, k.readsHang, k.released
+	absent, refusal, readFails, readsHang, released, writesHang, writesReleased := k.absent, k.refusal, k.readFails, k.readsHang, k.released, k.writesHang, k.writesReleased
+	var arrived chan struct{}
+	if r.URL.Path != "/" && r.Method == http.MethodPut && writesHang && k.writeArrived != nil {
+		arrived, k.writeArrived = k.writeArrived, nil
+	}
 	if r.URL.Path != "/" && r.Method == http.MethodGet {
 		k.reads++
 	}
 	k.mu.Unlock()
+	if arrived != nil {
+		close(arrived)
+	}
 	if r.URL.Path != "/" && r.Method == http.MethodGet && readsHang {
 		select {
 		case <-k.testEnding:
 		case <-released:
+		}
+	}
+	if r.URL.Path != "/" && r.Method == http.MethodPut && writesHang {
+		select {
+		case <-k.testEnding:
+		case <-writesReleased:
 		}
 	}
 	if r.URL.Path == "/" {
@@ -144,5 +190,9 @@ func (k *Keychain) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		delete(k.items, name)
+		if k.deleteArrived != nil {
+			close(k.deleteArrived)
+			k.deleteArrived = nil
+		}
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/victorarias/attn/internal/enrollment"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/testworld"
@@ -138,7 +139,14 @@ func TestAHomeMoveCarriesTheSecretAndEachNewHomeKeepsItWhereItKeepsSecrets(t *te
 	}
 	home.AwaitStopped()
 	outpost.AwaitStopped()
+	finished := home.PauseAt(pausepoint.HomeMoveFinished)
 	home.Start()
+	if stored := storedSecrets(t, home); len(stored) != 0 {
+		t.Fatalf("the old home's live database holds %v", stored)
+	}
+	if items := keychain.Items(); items[item] != typeSafeSecrets(value) {
+		t.Fatalf("the old home's keychain item, which a rollback restores before bridging, is gone: %v", items)
+	}
 	outpost.Start()
 	if !role(t, outpost).IsHome() {
 		t.Fatalf("the outpost is not the home after the move: %+v", role(t, outpost))
@@ -147,15 +155,14 @@ func TestAHomeMoveCarriesTheSecretAndEachNewHomeKeepsItWhereItKeepsSecrets(t *te
 	if stored := storedSecrets(t, outpost); stored[key] != typeSafeSecrets(value) {
 		t.Fatalf("the new home's database holds %v", stored)
 	}
-	if stored := storedSecrets(t, home); len(stored) != 0 {
-		t.Fatalf("the old home's live database holds %v", stored)
-	}
-	if items := keychain.Items(); items[item] != typeSafeSecrets(value) {
-		t.Fatalf("the old home's keychain item, which a rollback restores, is gone: %v", items)
-	}
 
 	app := outpost.App()
+	finished.Await()
+	finished.Release()
 	awaitConnected(t, app, homeMachine)
+	if items := keychain.Items(); len(items) != 0 {
+		t.Fatalf("the old home kept %v in its keychain after bridging to the new home", items)
+	}
 	awaitMachineNotebook(t, app, homeMachine, protocol.OutpostNotebookStateInSync)
 	result := testworld.Request(app, protocol.HomeMoveMessage{Cmd: protocol.CmdHomeMove, Machine: homeMachine, Via: protocol.Ptr("outpost"), RequestID: protocol.Ptr("back")},
 		protocol.EventHomeMoveResult, func(r protocol.HomeMoveResultMessage) bool { return r.RequestID == "back" })

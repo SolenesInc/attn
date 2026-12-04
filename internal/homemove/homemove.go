@@ -13,6 +13,7 @@ import (
 
 	_ "github.com/mattn/go-sqlite3"
 
+	"github.com/victorarias/attn/internal/attention"
 	"github.com/victorarias/attn/internal/crashpoint"
 	"github.com/victorarias/attn/internal/enrollment"
 	"github.com/victorarias/attn/internal/protocol"
@@ -186,7 +187,7 @@ func Latest(dataRoot string) (Record, bool, error) {
 	return latest, found, nil
 }
 
-// Abort forgets a move that was staged and never committed. Nothing outside its folder changed.
+// Abort forgets a move that was staged or committing and never committed. Nothing outside its folder changed.
 func Abort(dataRoot, id string) error {
 	record, err := Read(dataRoot, id)
 	if errors.Is(err, os.ErrNotExist) {
@@ -195,16 +196,24 @@ func Abort(dataRoot, id string) error {
 	if err != nil {
 		return err
 	}
-	if record.Step != StepStaged && record.Step != StepAborted {
-		return fmt.Errorf("move %s is %s; only a staged move aborts", id, record.Step)
+	if record.Step != StepStaged && record.Step != StepCommitting && record.Step != StepAborted {
+		return fmt.Errorf("move %s is %s; only a staged or committing move aborts", id, record.Step)
 	}
 	return os.RemoveAll(Dir(dataRoot, id))
+}
+
+// ApplyHooks lets the caller run idempotent steps inside Apply before StepApplied is persisted.
+type ApplyHooks struct {
+	// PrepareDatabase runs after dbPath has been checkpointed and moved aside, before staged replaces dbPath.
+	PrepareDatabase func(record Record, ownDB string) error
+	// BeforeApplied runs after roots are moved and before StepApplied is written.
+	BeforeApplied func(record Record) error
 }
 
 // Apply finishes a committed move while no daemon runs on dataRoot: it keeps the database, the enrollment record
 // and the moving files it replaces under pre-move/, then puts the staged ones in place. Each part checks what is
 // already done, so a run cut short is finished by the next.
-func Apply(dataRoot, dbPath string) (Record, bool, error) {
+func Apply(dataRoot, dbPath string, hooks ApplyHooks) (Record, bool, error) {
 	record, found, err := Latest(dataRoot)
 	if err != nil || !found || record.Step != StepCommitted {
 		return record, false, err
@@ -225,6 +234,15 @@ func Apply(dataRoot, dbPath string) (Record, bool, error) {
 		}
 		for _, suffix := range []string{"-wal", "-shm"} {
 			if err := removeIfExists(dbPath + suffix); err != nil {
+				return record, false, err
+			}
+		}
+		if hooks.PrepareDatabase != nil {
+			own := PreMoveDatabase(dataRoot, record.ID)
+			if !exists(own) {
+				own = dbPath
+			}
+			if err := hooks.PrepareDatabase(record, own); err != nil {
 				return record, false, err
 			}
 		}
@@ -275,6 +293,14 @@ func Apply(dataRoot, dbPath string) (Record, bool, error) {
 		}
 	}
 	crashpoint.At("home-move-apply-roots")
+	if err := removeIfExists(Snapshot(dataRoot, record.ID)); err != nil {
+		return record, false, err
+	}
+	if hooks.BeforeApplied != nil {
+		if err := hooks.BeforeApplied(record); err != nil {
+			return record, false, err
+		}
+	}
 	record.Step = StepApplied
 	return record, true, Write(dataRoot, record)
 }
@@ -340,13 +366,16 @@ func Rollback(dataRoot, dbPath, id string) (Record, error) {
 			}
 		}
 	}
+	if err := removeIfExists(Snapshot(dataRoot, id)); err != nil {
+		return record, err
+	}
 	record.Step = StepRolledBack
 	return record, Write(dataRoot, record)
 }
 
 // MovingRoots are the data folder's entries that belong to the home rather than the machine. The repository
 // cache (repos/, automation/repos/) is not among them: the new home clones again on first use.
-var MovingRoots = []string{"crew", "attachments", "conversations", "quick-captures", "plugins", "automation/occurrences", "automation/runs", "asks", "cloud_sign_key", "cloud_noise_key", "cloud_home_id", "analytics-secret", "analytics-token"}
+var MovingRoots = []string{"crew", "attachments", "conversations", "quick-captures", "plugins", "automation/occurrences", "automation/runs", "asks", "cloud_sign_key", "cloud_noise_key", "cloud_home_id", "analytics-secret", "analytics-token", attention.DecisionLogFile}
 
 // RewrittenFiles are this machine's own files that a move rewrites in place, kept so a rollback restores them.
 var RewrittenFiles = []string{enrollment.RecordFileName, NotebookSyncState}

@@ -164,7 +164,7 @@ func readSettingHomeBoundFields(q homeBoundReader) ([]homeBoundField, error) {
 
 // rewriteHomeBoundPaths moves each home-bound path inside a Notebook folder the remaps name into the target's copy
 // of that folder. A path already in a copy lies in no remap's From, so a second run changes nothing.
-func rewriteHomeBoundPaths(tx *sql.Tx, remaps []PathRemap) error {
+func rewriteHomeBoundPaths(tx *sql.Tx, remaps []PathRemap, sourceHome string) error {
 	if len(remaps) == 0 {
 		return nil
 	}
@@ -173,7 +173,7 @@ func rewriteHomeBoundPaths(tx *sql.Tx, remaps []PathRemap) error {
 		return err
 	}
 	for _, field := range fields {
-		moved, ok := FollowNotebook(field.Path, remaps)
+		moved, ok := FollowNotebook(ExpandFromHome(field.Path, sourceHome), remaps)
 		if !ok {
 			continue
 		}
@@ -190,6 +190,20 @@ func rewriteHomeBoundPaths(tx *sql.Tx, remaps []PathRemap) error {
 		}
 	}
 	return nil
+}
+
+// ExpandFromHome expands a leading ~/ (or bare ~) against homeDir, leaving other paths unchanged.
+func ExpandFromHome(path, homeDir string) string {
+	if homeDir == "" {
+		return path
+	}
+	if path == "~" {
+		return homeDir
+	}
+	if rest, ok := strings.CutPrefix(path, "~/"); ok {
+		return filepath.Join(homeDir, rest)
+	}
+	return path
 }
 
 // FollowNotebook is path inside the target's copy of the Notebook folder that holds it, when a remap names one.

@@ -46,20 +46,6 @@ func (d *Daemon) endWrapUp() {
 	d.homeMove.mu.Unlock()
 }
 
-// cancelWrapUp cancels the move that is wrapping up, and answers how it ended. It answers false when no move is
-// wrapping up.
-func (d *Daemon) cancelWrapUp() (protocol.HomeMove, error, bool) {
-	d.homeMove.mu.Lock()
-	wrap, run := d.homeMove.wrapUp, d.homeMove.run
-	d.homeMove.mu.Unlock()
-	if wrap == nil || run == nil {
-		return protocol.HomeMove{}, nil, false
-	}
-	wrap.stop()
-	<-run.ended
-	return run.outcome, run.err, true
-}
-
 // moveAgent is one of the home's agents a move wraps up.
 type moveAgent struct {
 	protocol.HomeMoveAgent

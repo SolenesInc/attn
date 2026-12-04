@@ -53,9 +53,10 @@ const (
 )
 
 type homeMoveRuntime struct {
-	mu   sync.Mutex
-	held bool
-	lift func()
+	mu       sync.Mutex
+	inFlight bool
+	held     bool
+	lift     func()
 	// yielded is a home that rolled a move back and runs no home role until the target is its outpost again, so
 	// two machines never run the home at once.
 	yielded bool
@@ -180,26 +181,27 @@ func (d *Daemon) releaseMoveHold() {
 
 // settleHomeMoveAtStart runs before the store opens: a committed move is applied, a requested rollback is done.
 func (d *Daemon) settleHomeMoveAtStart() error {
-	if err := rebuildMovedHome(d.dataRoot, d.daemonInstanceID); err != nil {
-		return err
-	}
-	record, applied, err := homemove.Apply(d.dataRoot, config.DBPath())
+	record, applied, err := homemove.Apply(d.dataRoot, config.DBPath(), homemove.ApplyHooks{
+		PrepareDatabase: func(record homemove.Record, ownDB string) error {
+			return rebuildMovedHome(d.dataRoot, d.daemonInstanceID, record, ownDB, d.logf)
+		},
+		BeforeApplied: func(record homemove.Record) error {
+			if record.Side == homemove.SideFrom {
+				if err := keepNotebookAsCopy(d.dataRoot); err != nil {
+					return fmt.Errorf("keep the Notebook in place after move %s: %w", record.ID, err)
+				}
+			}
+			return nil
+		},
+	})
 	if err != nil {
 		return fmt.Errorf("apply move %s: %w", record.ID, err)
 	}
 	if applied {
-		if record.Side == homemove.SideTo {
-			_ = os.Remove(homemove.Snapshot(d.dataRoot, record.ID))
-		}
-		if record.Side == homemove.SideFrom {
-			if err := keepNotebookAsCopy(d.dataRoot); err != nil {
-				return fmt.Errorf("keep the Notebook in place after move %s: %w", record.ID, err)
-			}
-		}
 		d.logf("home move %s: applied on this machine (%s)", record.ID, record.Side)
 	}
 	if record.Step == homemove.StepRollingBack {
-		if _, err := homemove.Rollback(d.dataRoot, config.DBPath(), record.ID); err != nil {
+		if record, err = homemove.Rollback(d.dataRoot, config.DBPath(), record.ID); err != nil {
 			return fmt.Errorf("roll back move %s: %w", record.ID, err)
 		}
 		d.logf("home move %s: rolled back on this machine", record.ID)
@@ -209,15 +211,17 @@ func (d *Daemon) settleHomeMoveAtStart() error {
 			}
 		}
 	}
+	if record.ID != "" && (record.Step == homemove.StepApplied || record.Step == homemove.StepRolledBack) {
+		_ = os.Remove(homemove.Snapshot(d.dataRoot, record.ID))
+	}
 	return nil
 }
 
-// rebuildMovedHome builds the new home's database again from the staged snapshot and this machine's database as it
-// is now, before a committed move swaps it in, so nothing this machine wrote after it staged the move is lost.
-func rebuildMovedHome(dataRoot, daemonID string) error {
-	record, found, err := homemove.Latest(dataRoot)
-	if err != nil || !found || record.Side != homemove.SideTo || record.Step != homemove.StepCommitted {
-		return err
+// rebuildMovedHome builds the new home's database again from the staged snapshot and this machine's checkpointed
+// database before a committed move swaps it in, so nothing this machine wrote after it staged the move is lost.
+func rebuildMovedHome(dataRoot, daemonID string, record homemove.Record, ownDB string, logf func(string, ...any)) error {
+	if record.Side != homemove.SideTo {
+		return nil
 	}
 	snapshot, staged := homemove.Snapshot(dataRoot, record.ID), homemove.StagedDatabase(dataRoot, record.ID)
 	if !fileExists(snapshot) || !fileExists(staged) {
@@ -227,12 +231,9 @@ func rebuildMovedHome(dataRoot, daemonID string) error {
 	if err != nil {
 		return err
 	}
-	own := config.DBPath()
-	if kept := homemove.PreMoveDatabase(dataRoot, record.ID); fileExists(kept) {
-		own = kept
-	}
+	moved.Logf = logf
 	rebuilt := staged + ".rebuilt"
-	if err := store.BuildMovedHome(context.Background(), moved, snapshot, own, rebuilt, daemonID); err != nil {
+	if err := store.BuildMovedHome(context.Background(), moved, snapshot, ownDB, rebuilt, daemonID); err != nil {
 		return fmt.Errorf("build the new home's database for move %s: %w", record.ID, err)
 	}
 	return os.Rename(rebuilt, staged)
@@ -441,6 +442,29 @@ func (d *Daemon) homeMoveCommand(ctx context.Context, msg *protocol.HomeMoveMess
 	if !status.IsHome() {
 		return protocol.HomeMove{}, false, protocol.Refuse(protocol.RefusalWrongState, "this machine is an outpost of home %s; run {attn home move} on the machine that is the home", status.HomeID)
 	}
+	d.homeMove.mu.Lock()
+	if d.homeMove.yielded {
+		d.homeMove.mu.Unlock()
+		return protocol.HomeMove{}, false, protocol.Refuse(protocol.RefusalWrongState, "this home rolled a move back and waits until the machine it moved to is its outpost again; roll the move back again to stop waiting")
+	}
+	checkOnly := protocol.Deref(msg.Check)
+	if !checkOnly {
+		if d.homeMove.inFlight {
+			d.homeMove.mu.Unlock()
+			return protocol.HomeMove{}, false, protocol.Refuse(protocol.RefusalWrongState, "a home move or rollback is already in progress")
+		}
+		d.homeMove.inFlight = true
+	}
+	d.homeMove.mu.Unlock()
+	var releaseInFlight func()
+	if !checkOnly {
+		releaseInFlight = sync.OnceFunc(func() {
+			d.homeMove.mu.Lock()
+			d.homeMove.inFlight = false
+			d.homeMove.mu.Unlock()
+		})
+		defer releaseInFlight()
+	}
 	place, err := d.readMachine(msg.Machine)
 	if err != nil {
 		return protocol.HomeMove{}, false, err
@@ -460,13 +484,13 @@ func (d *Daemon) homeMoveCommand(ctx context.Context, msg *protocol.HomeMoveMess
 		if record.To.ID != target.ID {
 			return protocol.HomeMove{}, false, protocol.Refuse(protocol.RefusalWrongState, "move %s to %s is committing; run {attn home move %s} to finish it, or {attn home rollback}", record.ID, record.To.Name, record.To.Name)
 		}
-		if protocol.Deref(msg.Check) {
+		if checkOnly {
 			return moveInfo(record), false, nil
 		}
 		return d.finishHomeMoveCommit(ctx, record)
 	}
 	var id string
-	if !protocol.Deref(msg.Check) {
+	if !checkOnly {
 		if id, err = newMoveID(); err != nil {
 			return protocol.HomeMove{}, false, err
 		}
@@ -485,6 +509,7 @@ func (d *Daemon) homeMoveCommand(ctx context.Context, msg *protocol.HomeMoveMess
 				d.homeMove.checking = nil
 			}
 			d.homeMove.mu.Unlock()
+			releaseInFlight()
 			close(run.ended)
 		}()
 	}
@@ -497,7 +522,7 @@ func (d *Daemon) homeMoveCommand(ctx context.Context, msg *protocol.HomeMoveMess
 	}
 	plan := d.checkHomeMove(ctx, target, strings.TrimSpace(protocol.Deref(msg.Via)), paths)
 	refused := slices.ContainsFunc(plan.checks, func(c protocol.HomeMoveCheck) bool { return !c.Ok })
-	if refused || protocol.Deref(msg.Check) {
+	if refused || checkOnly {
 		if plan.targetChecked {
 			d.settleMoveCheckTerminals(target.ID, plan.checks)
 		}
@@ -512,7 +537,7 @@ func (d *Daemon) homeMoveCommand(ctx context.Context, msg *protocol.HomeMoveMess
 		info.Step = stepRefused
 		return info, false, nil
 	}
-	if protocol.Deref(msg.Check) {
+	if checkOnly {
 		return info, false, nil
 	}
 	return d.runHomeMove(ctx, id, plan, info, report)
@@ -612,7 +637,7 @@ func (d *Daemon) checkHomeMove(ctx context.Context, target store.Machine, via st
 		plan.checks = append(plan.checks, check("reach back", reachErr))
 	}
 	plan.remaps = answer.Remaps
-	plan.paths = checkedHomePaths(paths, answer.Remaps, answer.Exists)
+	plan.paths = checkedHomePaths(paths, answer.Remaps, answer.Exists, self.Home, d.homePathProfileNames())
 	plan.sleeps = answer.Sleeps
 	return plan
 }
@@ -701,7 +726,7 @@ func (d *Daemon) runHomeMove(ctx context.Context, id string, plan homeMovePlan, 
 	stage := homeMoveStage{
 		Record: homemove.Record{ID: id, Side: homemove.SideTo, HomeID: status.HomeID, From: from, To: to, Step: homemove.StepStaged, Roots: roots, Files: files, StoppedRuns: record.StoppedRuns, ClosedChiefs: record.ClosedChiefs,
 			Enrollment: enrollment.Record{Role: enrollment.RoleHome, HomeID: status.HomeID, HomeDaemonID: peer.DaemonID, MachineID: to.ID}},
-		Home: store.MovedHome{Home: from.ID, Target: to.ID, HomeTransport: plan.transport, HomeHostKey: hostKey, HomeDaemonID: from.DaemonID, Remaps: plan.remaps},
+		Home: store.MovedHome{Home: from.ID, Target: to.ID, HomeTransport: plan.transport, HomeHostKey: hostKey, HomeDaemonID: from.DaemonID, Remaps: plan.remaps, HomeDir: self.Home},
 	}
 	if plan.transport == "ssh" {
 		stage.Home.HomeDial = plan.dial
@@ -833,9 +858,24 @@ func (d *Daemon) targetHoldsMovedHome(record homemove.Record) bool {
 }
 
 func (d *Daemon) rollbackHomeMove(ctx context.Context) (protocol.HomeMove, bool, error) {
-	if move, err, wrapping := d.cancelWrapUp(); wrapping {
-		return move, false, err
+	d.homeMove.mu.Lock()
+	if d.homeMove.inFlight {
+		wrap, run := d.homeMove.wrapUp, d.homeMove.run
+		d.homeMove.mu.Unlock()
+		if wrap != nil && run != nil {
+			wrap.stop()
+			<-run.ended
+			return run.outcome, false, run.err
+		}
+		return protocol.HomeMove{}, false, protocol.Refuse(protocol.RefusalWrongState, "a home move or rollback is already in progress")
 	}
+	d.homeMove.inFlight = true
+	d.homeMove.mu.Unlock()
+	defer func() {
+		d.homeMove.mu.Lock()
+		d.homeMove.inFlight = false
+		d.homeMove.mu.Unlock()
+	}()
 	record, found, err := homemove.Latest(d.dataRoot)
 	if err != nil {
 		return protocol.HomeMove{}, false, err
@@ -862,10 +902,7 @@ func (d *Daemon) rollbackHomeMove(ctx context.Context) (protocol.HomeMove, bool,
 			return moveInfo(record), false, protocol.Refuse(protocol.RefusalWrongState, "%s did not abort its side: %v; run {attn home move %s} to finish the move", record.To.Name, err, record.To.Name)
 		}
 		if err := homemove.Abort(d.dataRoot, record.ID); err != nil {
-			record.Step = homemove.StepAborted
-			if err := homemove.Write(d.dataRoot, record); err != nil {
-				return moveInfo(record), false, err
-			}
+			return moveInfo(record), false, err
 		}
 		d.releaseMoveHold()
 		d.settleMoveAgents(endingOf(record, false))
@@ -1359,8 +1396,14 @@ func (d *Daemon) commitStagedHome(id string) error {
 	}
 	switch record.Step {
 	case homemove.StepCommitted:
+		if err := d.installHomeUnit(context.Background()); err != nil {
+			return fmt.Errorf("install the systemd unit that starts the home: %w", err)
+		}
 	case homemove.StepStaged:
 		crashpoint.At("home-move-target-committing")
+		if err := d.installHomeUnit(context.Background()); err != nil {
+			return fmt.Errorf("install the systemd unit that starts the home: %w", err)
+		}
 		record.Step = homemove.StepCommitted
 		if err := homemove.Write(d.dataRoot, record); err != nil {
 			return err
@@ -1368,8 +1411,8 @@ func (d *Daemon) commitStagedHome(id string) error {
 	default:
 		return fmt.Errorf("move %s is %s here", id, record.Step)
 	}
-	if err := d.installHomeUnit(context.Background(), true); err != nil {
-		return fmt.Errorf("install the systemd unit that starts the home: %w", err)
+	if err := d.startHomeUnit(context.Background()); err != nil {
+		d.logf("home move %s: start the systemd unit that starts the home: %v", id, err)
 	}
 	d.logf("home move %s: committed; restarting as the home", id)
 	return nil
@@ -1388,18 +1431,25 @@ func (d *Daemon) homeMoveAdmit(home bridge.Identity) *bridge.Refusal {
 	switch {
 	case found && record.Side == homemove.SideTo && record.Step == homemove.StepApplied && home.DaemonID == record.From.DaemonID:
 		if home.Move != nil && home.Move.ID == record.ID && home.Move.Step == string(homemove.StepRolledBack) {
-			if err := d.rollBackTakenHome(record); err != nil {
+			if err := d.recordRollBackTakenHome(record); err != nil {
 				return &bridge.Refusal{Reason: "home", Detail: err.Error()}
 			}
-			return &bridge.Refusal{Reason: "moved", Detail: fmt.Sprintf("%s is rolling back move %s", name, record.ID)}
+			return &bridge.Refusal{
+				Reason:    "moved",
+				Detail:    fmt.Sprintf("%s is rolling back move %s", name, record.ID),
+				AfterSend: func() { d.life.Go("homeMoveRollbackRestart", exitForMove) },
+			}
 		}
 		return &bridge.Refusal{Reason: "moved", Detail: fmt.Sprintf("%s holds home %s since move %s", name, status.HomeID, record.ID)}
 	case found && record.Side == homemove.SideFrom && record.Step == homemove.StepCommitting && home.DaemonID == record.To.DaemonID:
 		if _, _, err := d.finishOwnCommit(record); err != nil {
 			return &bridge.Refusal{Reason: "home", Detail: err.Error()}
 		}
-		d.life.Go("homeMoveCommitRestart", exitForMove)
-		return &bridge.Refusal{Reason: "home", Detail: fmt.Sprintf("%s finished move %s and restarts as an outpost of %s", name, record.ID, record.To.Name)}
+		return &bridge.Refusal{
+			Reason:    "home",
+			Detail:    fmt.Sprintf("%s finished move %s and restarts as an outpost of %s", name, record.ID, record.To.Name),
+			AfterSend: func() { d.life.Go("homeMoveCommitRestart", exitForMove) },
+		}
 	case found && record.Side == homemove.SideFrom && record.Step == homemove.StepRolledBack && home.DaemonID == record.To.DaemonID:
 		return &bridge.Refusal{Reason: homeMoveRolledBack, Detail: fmt.Sprintf("%s rolled back move %s", name, record.ID)}
 	}
@@ -1424,12 +1474,19 @@ func (d *Daemon) followRolledBackMove(outpostID string, err error) {
 	}
 }
 
-func (d *Daemon) rollBackTakenHome(record homemove.Record) error {
+func (d *Daemon) recordRollBackTakenHome(record homemove.Record) error {
 	record.Step = homemove.StepRollingBack
 	if err := homemove.Write(d.dataRoot, record); err != nil {
 		return err
 	}
 	d.logf("home move %s: %s rolled the move back; rolling back here", record.ID, record.From.Name)
+	return nil
+}
+
+func (d *Daemon) rollBackTakenHome(record homemove.Record) error {
+	if err := d.recordRollBackTakenHome(record); err != nil {
+		return err
+	}
 	d.life.Go("homeMoveRollbackRestart", exitForMove)
 	return nil
 }
@@ -1481,6 +1538,9 @@ func (d *Daemon) finishMoveOnBridge(home string) {
 	if err := homemove.Write(d.dataRoot, record); err != nil {
 		d.logf("home move %s: record it done: %v", record.ID, err)
 		return
+	}
+	if err := store.ForgetSecretsInKeychain(d.daemonInstanceID); err != nil {
+		d.logf("home move %s: forget the moved home's secrets in the keychain: %v", record.ID, err)
 	}
 	if err := d.removeHomeUnit(d.life.Context()); err != nil {
 		d.logf("home move %s: remove the systemd unit that started the home: %v", record.ID, err)

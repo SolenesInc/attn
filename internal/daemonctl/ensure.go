@@ -495,9 +495,16 @@ func stopRunningDaemon(ctx context.Context, reason string) error {
 	if err := WriteStopNote(pidPath, pid, reason); err != nil {
 		fmt.Fprintf(os.Stderr, "attn daemon ensure: %v; the next daemon start will record this replacement as an unexpected exit\n", err)
 	}
-	if err := syscall.Kill(pid, syscall.SIGTERM); err == syscall.ESRCH {
-		if err := RemoveStopNote(pidPath); err != nil {
+	if unit, ok := installedHomeUnit(); ok {
+		if err := stopHomeUnit(unit); err != nil {
 			return err
+		}
+	}
+	if err := syscall.Kill(pid, syscall.SIGTERM); err == syscall.ESRCH {
+		if _, ok := installedHomeUnit(); !ok {
+			if err := RemoveStopNote(pidPath); err != nil {
+				return err
+			}
 		}
 	} else if err != nil {
 		return fmt.Errorf("stop daemon pid %d: %w", pid, err)

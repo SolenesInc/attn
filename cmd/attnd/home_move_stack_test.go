@@ -488,6 +488,9 @@ func TestARolledBackHomeShowsItsWaitAndASecondRollbackEndsIt(t *testing.T) {
 	if linkConnected(shown) || !strings.Contains(protocol.Deref(shown.Link.Error), "waits until") {
 		t.Fatalf("the phone link of a home waiting for its target: %+v", shown.Link)
 	}
+	if refused := home.Attn("home", "move", "outpost", "--via", "oldhome"); refused.Code == 0 || !strings.Contains(refused.Stderr, "rolled a move back") {
+		t.Fatalf("home move while yielded = %+v, want refusal while waiting for target", refused)
+	}
 	if released := homeMoveJSON(t, home, "rollback"); released.Step != "rolled-back" || released.WaitsForTarget != nil {
 		t.Fatalf("a second rollback: %s", describeMove(released))
 	}
@@ -612,6 +615,9 @@ func TestHomeMoveTakesTheWholeHomeAlong(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(home.Dir, askImage), []byte("png"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home.Dir, "attention-decisions.jsonl"), []byte("{\"kind\":\"verdict\"}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	analyticsSecret, err := os.ReadFile(filepath.Join(home.Dir, "analytics-secret"))
@@ -741,6 +747,9 @@ func TestHomeMoveTakesTheWholeHomeAlong(t *testing.T) {
 		}
 		if data, err := os.ReadFile(filepath.Join(outpost.Dir, askImage)); err != nil || string(data) != "png" {
 			t.Fatalf("an ask's image on the new home: %q %v", data, err)
+		}
+		if data, err := os.ReadFile(filepath.Join(outpost.Dir, "attention-decisions.jsonl")); err != nil || !strings.HasPrefix(string(data), "{\"kind\":\"verdict\"}\n") {
+			t.Fatalf("attention-decisions.jsonl on the new home: %q %v", data, err)
 		}
 		if moved, err := os.ReadFile(filepath.Join(outpost.Dir, "analytics-secret")); err != nil || string(moved) != string(analyticsSecret) {
 			t.Fatalf("the analytics secret on the new home changed: %v", err)

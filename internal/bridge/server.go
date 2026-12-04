@@ -128,11 +128,17 @@ func serveConn(ctx context.Context, raw net.Conn, key ssh.Signer, cfg ServerConf
 		answer.Refused.Peer = &home.Identity
 	}
 	if err := json.NewEncoder(control).Encode(answer); err != nil {
+		if answer.Refused != nil && answer.Refused.AfterSend != nil {
+			answer.Refused.AfterSend()
+		}
 		return err
 	}
 	if answer.Refused != nil {
 		_ = raw.SetDeadline(time.Now().Add(AnswerWithin))
 		_, _ = io.Copy(io.Discard, control)
+		if answer.Refused.AfterSend != nil {
+			answer.Refused.AfterSend()
+		}
 		return answer.Refused
 	}
 	if err := raw.SetDeadline(time.Time{}); err != nil {
