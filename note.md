@@ -1,0 +1,3 @@
+The Rune fork's tests are now its ledger: FORK.md loses its table of changes (110,411 bytes at b5ea99ec5, 8,196 now), every test the fork added carries `fork_` in its path, and `scripts/rune-bump` runs them with the fork's `scripts/fork-tests.sh` and refuses a fork commit to `crates/` that adds or changes no `fork_` test (merges, upstream's commits and refits after a merge of upstream's dev excepted).
+
+`rune-bump --branch` also proves the fork's tests on macOS: it starts the fork's tests workflow on the candidate and needs its macOS job green with every fork GUI suite run, and when GitHub runs no macOS job it runs the same tests in the macOS VM on the MacBook. It holds `~/.cache/rune-oma.lock` for its whole run.
