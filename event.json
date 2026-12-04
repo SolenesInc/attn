@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Returning to a view can show a removed command result under another command",
+  "at": "2026-12-04T16:08:25.009Z",
+  "detail": "Confirmed at d1d0f02ef with a benign wire fixture. Run two view sources, remove one source and edit the retained source's script. Switch desktops and return. The retained run line still matches its approval, but after unwatch discards in-memory state, the generic Changed branch takes the removed line's cache first. The removed command's result appears under the retained command until a restart. Distinguish changed scripts on retained run lines from actual line replacement and preserve each source's own last result.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/view_sources.go",
+    "line": 372
+  },
+  "culprit": "6d33c5d491c8d67844f97bd8e930db7a83c647a3"
+}
