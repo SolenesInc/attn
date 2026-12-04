@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "94dc70f54ff5e3353cd65aa0d9889b72d36e1856",
+  "head": "8907d724bfe3f259e6fb226b5bffe4c8e632ac31",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 230.611,
+    "ranOn": "8907d724bfe3f259e6fb226b5bffe4c8e632ac31"
+  },
+  "noMediaReason": "a skill text and its registration; the live check is three Claude Code transcripts on seed s-qs8xb8, no screen of attn changes",
+  "recordings": []
+}
