@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Alt and Super are never held on Linux with libxkbcommon below 1.8, so Ctrl+Alt chords run their Ctrl twins",
+  "at": "2026-12-04T20:32:47.989Z",
+  "severity": "p1",
+  "source": "agent",
+  "location": {
+    "path": "native/Cargo.toml",
+    "line": 9
+  },
+  "culprit": "10198c24cfaff85d7a9afe6699aa8f578e76bdb8"
+}
