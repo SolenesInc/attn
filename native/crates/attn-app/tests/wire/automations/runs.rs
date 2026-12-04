@@ -672,3 +672,87 @@ fn in_desktop_flow_the_automations_section_holds_the_automations_queue_and_a_joi
             .is_some_and(|n| n.starts_with("1 waiting"))
     );
 }
+
+#[test]
+fn the_rail_marks_each_waiting_agent_of_the_automations_queue_once_where_it_sits_and_only_the_next_run_key_opens_it()
+ {
+    use super::super::sidebar::{desktop, pane, state};
+    let mut work = desktop("work", "a", "Work", vec![pane("work", "p-agent", "agent")]);
+    work.shortcut_slot = Some(1);
+    let mut numbered = desktop(
+        "numbered",
+        "b",
+        "Reports",
+        vec![pane("numbered", "p-run", "run")],
+    );
+    numbered.shortcut_slot = Some(2);
+    let mixed = desktop(
+        "mixed",
+        "c",
+        "Mixed",
+        vec![
+            pane("mixed", "p-manual", "manual"),
+            pane("mixed", "p-delegate", "delegate"),
+        ],
+    );
+    let alone = desktop(
+        "alone",
+        "d",
+        "Review",
+        vec![pane("alone", "p-alone", "alone")],
+    );
+    let mut world = World::start(Daemon::scripted().state(state(
+        vec![
+            turn("agent", 10),
+            run("run", "r1", Some(90)),
+            session("manual", "working"),
+            delegated("delegate", "run", Some(60)),
+            run("alone", "r2", Some(30)),
+        ],
+        vec![work, numbered, mixed, alone],
+    )));
+    world.gesture(|app| app.key(chord(Action::SessionToggleSidebar)));
+    let waiting_chips = |world: &World| -> Vec<String> {
+        world
+            .screen()
+            .children(Target::key("rail.desktops"))
+            .into_iter()
+            .filter_map(|chip| chip.name)
+            .filter(|name| name.ends_with(", has turns waiting"))
+            .map(|name| name.split([' ', ',']).next().unwrap_or_default().to_owned())
+            .collect()
+    };
+    assert_eq!(
+        waiting_chips(&world),
+        ["Work", "Reports", "Mixed"],
+        "a waiting agent of the automations queue marks the numbered or mixed desktop that holds it"
+    );
+    assert_eq!(
+        text_of(&world, "rail.automations").as_deref(),
+        Some("Automations · 1 run, 1 needs you"),
+        "the Automations chip counts only the automation-only desktop's run"
+    );
+
+    world.gesture(|app| app.key(chord(Action::SessionJumpToWaiting)));
+    assert_eq!(sent_ids(&world, "desktop_show_session"), ["agent"]);
+    next_run(&mut world);
+    changes(&mut world, run("run", "r1", None));
+    next_run(&mut world);
+    assert_eq!(
+        sent_ids(&world, "desktop_show_session"),
+        ["agent", "run", "delegate"],
+        "the next-run key opens the numbered desktop's run, then the mixed desktop's delegate"
+    );
+    assert_eq!(waiting_chips(&world), ["Work", "Mixed"]);
+
+    changes(&mut world, delegated("delegate", "run", None));
+    world.gesture(|app| app.key(chord(Action::SessionJumpToWaiting)));
+    assert_eq!(
+        sent_ids(&world, "desktop_show_session"),
+        ["agent", "run", "delegate", "agent"],
+        "the jump key never opens an agent of the automations queue"
+    );
+    assert_eq!(waiting_chips(&world), ["Work"]);
+    world.advance(std::time::Duration::from_secs(1));
+    assert!(world.runtime_is_at_rest(), "the rail's entrance settles");
+}

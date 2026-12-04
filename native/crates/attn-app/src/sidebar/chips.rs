@@ -391,10 +391,20 @@ fn turns_on<'a>(bands: &Bands<'a>) -> Vec<&'a str> {
         .collect()
 }
 
-/// The desktops of the agents that want the user, one entry per agent.
-fn wanting_on(state: &State) -> Vec<&str> {
-    let wanting: HashSet<&str> = super::queue::wanting(&state.facts)
-        .iter()
+/// The desktops of the agents the rail marks waiting, one entry per agent: those ⌘J goes to and
+/// the automations queue's owed turns, which ⌘⇧J goes to.
+fn waiting_on(state: &State) -> Vec<&str> {
+    let facts = &state.facts;
+    let automations = super::queue::automation_bands(facts, state.window.now_ms);
+    let waiting: HashSet<&str> = super::queue::wanting(facts)
+        .into_iter()
+        .chain(
+            automations
+                .turns
+                .iter()
+                .filter(|row| !row.offline)
+                .map(|row| row.session),
+        )
         .map(|s| s.id.as_str())
         .collect();
     state
@@ -404,7 +414,7 @@ fn wanting_on(state: &State) -> Vec<&str> {
         .flat_map(|d| {
             d.panes
                 .iter()
-                .filter(|p| wanting.contains(p.session_id.as_str()))
+                .filter(|p| waiting.contains(p.session_id.as_str()))
                 .map(|_| d.id.as_str())
         })
         .collect()
@@ -422,7 +432,7 @@ pub(crate) fn rail(state: &State, t: &Tokens) -> El {
     let facts = &state.facts;
     let by_id: HashMap<&str, &attn_protocol::Session> =
         facts.sessions.iter().map(|s| (s.id.as_str(), s)).collect();
-    let chips = visible_user_chips(state, wanting_on(state));
+    let chips = visible_user_chips(state, waiting_on(state));
     let automations_chip = rail_automations_chip(state, &by_id, t);
     let home = crate::home::shown(state);
     let home_button =
