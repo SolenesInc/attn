@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Two cmd/attnd stack tests fail: workflow run refusal and every-feature outpost loop",
+  "at": "2026-12-04T18:33:41.387Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/47391485932",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "a2e1ff17ec4fea95e4c973b4a99b978d0a85c402"
+}
