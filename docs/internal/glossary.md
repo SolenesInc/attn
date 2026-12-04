@@ -18,6 +18,9 @@ desktop                 one arrangement of tiles; like a macOS Space or a
 ├─ Home desktop (at most 1 per profile)  the desktop of the built-in views:
 │                       attn, Sessions and Pull requests; like a phone's home
 │                       screen. It shows only while views are on
+├─ tile look (1)        island tiles: rounded, with gaps between them, like
+│                       gaps in a tiling window manager; or flush tiles: edge
+│                       to edge. Home always has island tiles
 ├─ tile (0..n)          one rectangle on a desktop; like a tile in a tiling
 │  │                    window manager
 │  ├─ terminal tile     shows 1 terminal
