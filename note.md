@@ -1,0 +1,1 @@
+Concurrent commit and rollback requests for a home move now resolve in one order on the target. Startup also refuses to switch enrollment when it has no staged database and no completed database swap to recover.
