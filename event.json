@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Sign-in shell exit can send a draft in the chat the user left",
+  "at": "2026-12-04T15:12:06.605Z",
+  "detail": "Confirmed at 1cbb0732d. Start a terminal sign-in from one chat, then explicitly move focus to the second visible chat's copy of that provider's shell. When the shell exits, focus returns to the initiating chat even though the user left it. The next Return can submit the draft in the chat the user left. The two docks share a provider-scoped key and the exit handoff treats either copy as the initiating dock. Both wire keymap modes measured the unexpected focus and send, with no draft send before the introducing change. Scope handoff to focus actually held by the initiating card.\n"
+}
