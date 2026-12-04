@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Repeating Attn Stack opt-out can leave outpost skills installed",
+  "at": "2026-12-04T21:38:06.740Z",
+  "detail": "Confirmed at 82ced7f61. Outpost persists false after a failed Stack skill removal. Once access returns, repeating off on home republishes false, but the equal-value receiver skips filesystem sync and leaves a skill installed. The same guard prevents upgraded outposts with a stored true setting from filling missing leaves. Reconcile materialized files on re-publish and startup while preserving normal standalone workflow behavior.\n"
+}
