@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -21,19 +22,16 @@ import (
 )
 
 var attnSkillFiles = prompts.AttnSkillFiles()
-var attnWorkflowSkillFiles = prompts.AttnWorkflowSkillFiles()
 
 const harnessSkillSyncEnv = "ATTN_HARNESS_SKILL_SYNC"
 
-func installBundledSkill(files fs.ReadFileFS, root, skillDir string) error {
+func installBundledSkill(files fs.FS, skillDir string) error {
 	expected := map[string]bool{}
-	err := fs.WalkDir(files, root, func(path string, entry fs.DirEntry, walkErr error) error {
+	err := fs.WalkDir(files, ".", func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
-		relative := strings.TrimPrefix(path, root)
-		relative = strings.TrimPrefix(relative, "/")
-		target := filepath.Join(skillDir, filepath.FromSlash(relative))
+		target := filepath.Join(skillDir, filepath.FromSlash(path))
 		expected[target] = true
 		if entry.IsDir() {
 			if err := os.MkdirAll(target, 0o755); err != nil {
@@ -60,10 +58,6 @@ func installBundledSkill(files fs.ReadFileFS, root, skillDir string) error {
 		return err
 	}
 	return pruneOrphanedSkillFiles(skillDir, expected)
-}
-
-func installAttnWorkflowSkill(skillDir string) error {
-	return installBundledSkill(attnWorkflowSkillFiles, "attn_workflow_skill", skillDir)
 }
 
 func pruneOrphanedSkillFiles(skillDir string, expected map[string]bool) error {
@@ -244,18 +238,16 @@ func EnsureWorkflowSkillsInstalled(skillsDirs func(homeDir string) ([]string, er
 		return nil, true, fmt.Errorf("resolve home directory for workflow skills: %w", err)
 	}
 	dirs, unresolved := skillsDirs(homeDir)
-	wanted := map[string]bool{}
+	wanted := map[string]prompts.BundledSkill{}
 	for _, dir := range dirs {
-		wanted[filepath.Join(dir, "attn-workflow")] = true
+		for _, skill := range prompts.WorkflowSkills() {
+			wanted[filepath.Join(dir, skill.Name)] = skill
+		}
 	}
-	paths := make([]string, 0, len(wanted))
-	for target := range wanted {
-		paths = append(paths, target)
-	}
-	slices.Sort(paths)
+	paths := slices.Sorted(maps.Keys(wanted))
 	for _, target := range paths {
-		if err := installAttnWorkflowSkill(target); err != nil {
-			return paths, true, fmt.Errorf("install attn-workflow at %s: %w", target, err)
+		if err := installBundledSkill(wanted[target].Files, target); err != nil {
+			return paths, true, fmt.Errorf("install %s at %s: %w", wanted[target].Name, target, err)
 		}
 	}
 	return paths, true, unresolved

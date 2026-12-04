@@ -32,8 +32,27 @@ func AttnSkillFiles() fs.ReadFileFS {
 	return skillFS{FS: content, source: "content/skills/attn", root: "attn_skill"}
 }
 
-func AttnWorkflowSkillFiles() fs.ReadFileFS {
-	return skillFS{FS: content, source: "content/skills/attn-workflow", root: "attn_workflow_skill"}
+type BundledSkill struct {
+	Name  string
+	Files fs.FS
+}
+
+var workflowSkillNames = []string{"attn-workflow"}
+
+func WorkflowSkills() []BundledSkill {
+	skills := make([]BundledSkill, 0, len(workflowSkillNames))
+	for _, name := range workflowSkillNames {
+		files, err := fs.Sub(content, skillSource(name))
+		if err != nil {
+			panic(err)
+		}
+		skills = append(skills, BundledSkill{Name: name, Files: files})
+	}
+	return skills
+}
+
+func skillSource(name string) string {
+	return "content/skills/" + name
 }
 
 func skillRecipient() Recipient {
@@ -50,24 +69,34 @@ func skillRecipient() Recipient {
 	return r
 }
 
-func workflowSkillRecipient() Recipient {
-	r := Recipient{ID: "attn-workflow-skill", Description: "Installed workflow skill and process references. Availability does not establish that the harness loaded them."}
-	entries, err := fs.Glob(content, "content/skills/attn-workflow/references/*.md")
-	if err != nil {
-		panic(err)
+func workflowSkillRecipients() []Recipient {
+	recipients := make([]Recipient, 0, len(workflowSkillNames))
+	for _, name := range workflowSkillNames {
+		recipients = append(recipients, workflowSkillRecipient(name))
 	}
-	r.Events = append(r.Events, On("available", "available_skill", "Installed for supported harnesses after explicit opt-in; the harness decides when to load it.", Document("attn-workflow-skill", "content/skills/attn-workflow/SKILL.md")))
-	for _, source := range entries {
-		name := strings.TrimSuffix(strings.TrimPrefix(source, "content/skills/attn-workflow/references/"), ".md")
-		r.Events = append(r.Events, On(name, "reference", "Loaded on demand through the installed attn-workflow skill.", Document("attn-workflow-skill."+name, source)))
+	return recipients
+}
+
+func workflowSkillRecipient(skill string) Recipient {
+	source := skillSource(skill)
+	id := skill + "-skill"
+	r := Recipient{ID: id, Description: "Installed workflow skill and process references. Availability does not establish that the harness loaded them."}
+	r.Events = append(r.Events, On("available", "available_skill", "Installed for supported harnesses after explicit opt-in; the harness decides when to load it.", Document(id, source+"/SKILL.md")))
+	for _, reference := range globContent(source + "/references/*.md") {
+		name := strings.TrimSuffix(strings.TrimPrefix(reference, source+"/references/"), ".md")
+		r.Events = append(r.Events, On(name, "reference", "Loaded on demand through the installed "+skill+" skill.", Document(id+"."+name, reference)))
 	}
-	principles, err := fs.Glob(content, "content/skills/attn-workflow/principles/*.md")
-	if err != nil {
-		panic(err)
-	}
-	for _, source := range principles {
-		name := "principle-" + strings.TrimSuffix(strings.TrimPrefix(source, "content/skills/attn-workflow/principles/"), ".md")
-		r.Events = append(r.Events, On(name, "principle", "Loaded on demand through the attn-workflow skill's principle index or a process reference that names it.", Document("attn-workflow-skill."+name, source)))
+	for _, principle := range globContent(source + "/principles/*.md") {
+		name := "principle-" + strings.TrimSuffix(strings.TrimPrefix(principle, source+"/principles/"), ".md")
+		r.Events = append(r.Events, On(name, "principle", "Loaded on demand through the "+skill+" skill's principle index or a process reference that names it.", Document(id+"."+name, principle)))
 	}
 	return r
+}
+
+func globContent(pattern string) []string {
+	matches, err := fs.Glob(content, pattern)
+	if err != nil {
+		panic(err)
+	}
+	return matches
 }
