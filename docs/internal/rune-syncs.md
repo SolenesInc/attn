@@ -2,7 +2,7 @@ Phase: Following
 
 | date | upstream dev | commits | conflicted files | fork delta | hours to landing | hours waiting for a Mac | red tests the merge caused | upstream-red tests listed | regressions on attn's main | build peak GB | idle CPU | footprint at rest | launch ms | what attn gained |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 2026-12-02 | 40eb4ae5b | 126 | 52 | 340 files, +5156 -1055 | | | 5 | | | 15.30 | 0.01% | 132.9 MiB idle1, 134.6 MiB quiet4 | 478 | |
+| 2026-12-02 | 40eb4ae5b | 126 | 52 | 340 files, +5156 -1055 | 60.5 | ≤ 25.6: from the first dropped macOS job (12-03 10:24Z) to the MacBook's return (12-04 about 12:00Z) | 5 | 3 | | 15.30 | 0.01% | 132.9 MiB idle1, 134.6 MiB quiet4 | 478 | Upstream's fixes only, such as CJK fallback in inline mono spans (#3248); no new upstream API in use and no fork row dropped |
 
 How each column is measured:
 
