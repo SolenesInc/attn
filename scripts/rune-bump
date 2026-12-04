@@ -12,14 +12,18 @@ unless it is a merge, a commit of upstream's dev, or a refit: a commit after a
 merge of upstream's dev that main lacks, which the fork's tests check. A new
 main must pass the fork's tests (its scripts/fork-tests.sh) and attn's native
 suite, run in this checkout against it, before it is pushed to the fork's main.
-The fork's tests run here and on macOS: --branch pushes the new main as a
-candidate branch and starts the fork's tests workflow on it (RUNE_FORK_REPO,
-default SolenesInc/rune, through gh), whose macOS job must pass with each fork
-GUI suite run, not skipped. When GitHub runs no macOS job, the same tests run in
-the macOS VM (macvm) on the Mac ssh reaches as RUNE_MAC (default
-Victors-MacBook-Air), built there from its Rune clone RUNE_MAC_CLONE (default
-~/projects/rune); with RUNE_MAC empty, or the Mac unreachable, rune-bump stops.
-The pin move is left uncommitted.
+--branch also pushes the new main as a candidate branch and starts the fork's
+tests workflow on it (RUNE_FORK_REPO, default SolenesInc/rune, through gh). Its
+Linux and macOS jobs each run the two steps the fork's scripts/ci.sh defines:
+suite, the whole suite less the tests FORK.md lists as upstream's failing tests,
+and fork, the fork's tests, with each fork GUI suite run on macOS, not skipped.
+Both steps must pass in both jobs, read from each job's log; a job that failed,
+or whose log cannot be read, stops rune-bump. Only when GitHub gives the macOS
+job no runner does the Mac ssh reaches as RUNE_MAC (default Victors-MacBook-Air)
+run both steps instead, from its Rune clone RUNE_MAC_CLONE (default
+~/projects/rune), each test executable in its macOS VM (macvm); with RUNE_MAC
+empty, or the Mac unreachable, rune-bump stops. The pin move is left
+uncommitted.
 
 Where flock exists, rune-bump holds RUNE_LOCK (default ~/.cache/rune-oma.lock)
 for its whole run, so it takes turns with the other Rune builds on the machine.
@@ -125,6 +129,59 @@ fork_passes() {
   sed -nE 's/^test ([^ ]*fork_[^ ]*) (- should panic )?\.\.\. ok$/\1/p; s/^(fork_[^ :]*): ok$/\1/p' "$1" | sort -u
 }
 
+split_steps() {
+  mkdir -p "$1"
+  awk -F'\t' -v dir="$1" '
+    $1 == "conclusion" && ($2 == "suite" || $2 == "fork") { print $3 >(dir "/" $2 ".conclusion"); next }
+    $1 == "suite" || $1 == "fork" { step = $1; sub(/^[^\t]*\t/, ""); print >(dir "/" step ".log") }'
+}
+
+show_failures() {
+  cat "$1"/*.log 2>/dev/null | grep -E '^test .* FAILED$|^[^ ]*: FAILED|^error' | head -n 40 >&2 || true
+}
+
+judge_steps() {
+  local platform="$1" route="$2" steps="$logs/$1" step conclusion skipped
+  for step in suite fork; do
+    conclusion="$(cat "$steps/$step.conclusion" 2>/dev/null || echo "with no conclusion")"
+    if [ "$conclusion" != success ]; then
+      show_failures "$steps"
+      die "the $platform job's $step step ended $conclusion in $route; its log is in $steps/$step.log"
+    fi
+    [ -s "$steps/$step.log" ] || die "the $platform job's log in $route has no lines from its $step step"
+  done
+  skipped="$(grep -E '^fork_[^ :]*: skipped' "$steps/fork.log" || true)"
+  [ -z "$skipped" ] || die "fork GUI suites skipped on $platform in $route instead of running:
+$skipped"
+  passed="$(fork_passes "$steps/fork.log")"
+  [ -n "$passed" ] || die "the fork's tests ran no fork test on $platform in $route; its log is in $steps/fork.log"
+  say "the whole suite passed on $platform in $route"
+  say "$(wc -l <<<"$passed" | tr -d ' ') fork tests passed on $platform in $route"
+}
+
+read_job() {
+  job_steps="$(gh api "repos/$fork_repo/actions/runs/$ci_run/jobs" --jq '.jobs[] | select(.name | contains("'"$1"'")) |
+    "job\t\(.id)\t\(.runner_id // 0)\t\(.conclusion)", (.steps[] | "conclusion\t\(.name)\t\(.conclusion)")' 2>>"$log")" ||
+    die "cannot read the jobs of $ci_url; gh's output is in $log"
+  job_id="" job_runner="" job_conclusion=""
+  IFS=$'\t' read -r _ job_id job_runner job_conclusion <<<"$(grep -m1 '^job' <<<"$job_steps" || true)"
+  [ -n "$job_id" ] || die "the fork's tests in $ci_url have no $1 job"
+}
+
+hosted_steps() {
+  local readable=""
+  if gh run view -R "$fork_repo" --job "$job_id" --log >"$logs/$1.raw" 2>>"$log"; then
+    readable=1
+    { grep '^conclusion' <<<"$job_steps"; sed -E $'s/^[^\t]*\t([^\t]*)\t[^ ]* /\\1\t/' "$logs/$1.raw"; } | split_steps "$logs/$1"
+  fi
+  if [ "$job_conclusion" != success ]; then
+    show_failures "$logs/$1"
+    die "the fork's tests' $1 job in $ci_url ended $job_conclusion"
+  fi
+  [ -n "$readable" ] ||
+    die "the fork's tests' $1 job in $ci_url passed, but its log cannot be read, so its steps cannot be checked; run $again"
+}
+
 macos_vm_script() {
   printf 'set -euo pipefail\nfork=%q rev=%q clone=%q\n{\n' "https://github.com/$fork_repo.git" "$1" "$mac_clone"
   cat <<'EOF'
@@ -135,7 +192,7 @@ tree="$work/rune"
 vm=""
 cleanup() {
   if [ -n "$vm" ]; then
-    macvm exec sudo rm -rf "$tree" rune-bump $(cut -d' ' -f2 "$work/bins") >/dev/null 2>&1 || true
+    macvm exec sudo rm -rf "$tree" $(cat "$work/pushed" 2>/dev/null) >/dev/null 2>&1 || true
     macvm down >/dev/null 2>&1 || true
   fi
   git -C "$clone" worktree remove --force "$tree" >/dev/null 2>&1 || true
@@ -144,31 +201,34 @@ cleanup() {
 trap cleanup EXIT
 git -C "$clone" fetch -q --no-tags "$fork" "$rev"
 git -C "$clone" worktree add -q --detach "$tree" "$rev"
-(cd "$tree" && CARGO_TARGET_DIR="$clone/target" scripts/fork-tests.sh --no-run) >"$work/bins"
-[ -s "$work/bins" ] || { echo "scripts/fork-tests.sh --no-run built no test binary" >&2; exit 1; }
-cut -d' ' -f2 "$work/bins" | sed 's|^/||' | tar -cf "$work/bins.tar" -C / -T -
-git -C "$tree" archive --format=tar HEAD >"$work/src.tar"
-cat >"$work/setup.sh" <<'SETUP'
-set -e
-sudo mkdir -p "$1"
-sudo chown "$(id -un)" "$1"
-tar -xf rune-bump/src.tar -C "$1"
-sudo tar -xf rune-bump/bins.tar -C /
-SETUP
-cat >"$work/run.sh" <<'RUN'
-status=0
-while read -r dir exe; do
-  echo "     Running $exe"
-  (cd "$dir" && RUNE_GUI_TESTS=1 CARGO_MANIFEST_DIR="$dir" "$exe" fork_ --test-threads=1) || status=1
-done <rune-bump/bins
-exit "$status"
-RUN
+[ -x "$tree/scripts/ci.sh" ] || { echo "the fork at $rev has no scripts/ci.sh, which defines the macOS job's steps" >&2; exit 1; }
+# tart, not macvm: macvm names its holder by the process that calls it, and the runner's is cargo.
+cat >"$work/runner" <<'RUNNER'
+#!/usr/bin/env bash
+set -euo pipefail
+exe="$(cd "$(dirname "$1")" && pwd -P)/$(basename "$1")"
+shift
+echo "$exe" >>"$RUNE_BUMP_PUSHED"
+tar -cf - -C / "${exe#/}" | tart exec -i "$RUNE_BUMP_VM" sudo tar -xf - -C /
+vars=(PATH=/usr/bin:/bin:/usr/sbin:/sbin)
+for name in $(compgen -e); do
+  case "$name" in CARGO_* | RUNE_* | RUST_*) vars+=("$name=${!name}") ;; esac
+done
+exec tart exec "$RUNE_BUMP_VM" /usr/bin/env "${vars[@]}" /bin/sh -c 'cd "$1" && shift && exec "$@"' sh "$PWD" "$exe" "$@"
+RUNNER
+chmod +x "$work/runner"
 vm="$(macvm up)"
 echo "macOS VM: $vm"
-macvm exec rm -rf rune-bump
-macvm push rune-bump "$work/bins.tar" "$work/src.tar" "$work/bins" "$work/setup.sh" "$work/run.sh"
-macvm exec bash rune-bump/setup.sh "$tree"
-macvm exec bash rune-bump/run.sh
+git -C "$tree" archive --format=tar HEAD |
+  macvm exec /bin/sh -c 'sudo mkdir -p "$1" && sudo chown "$(id -un)" "$1" && tar -xf - -C "$1"' sh "$tree"
+host="$(cd "$tree" && rustc -vV | sed -n 's/^host: //p')"
+export "CARGO_TARGET_$(tr 'a-z-' 'A-Z_' <<<"$host")_RUNNER=$work/runner"
+export RUNE_BUMP_VM="$vm" RUNE_BUMP_PUSHED="$work/pushed" CARGO_TARGET_DIR="$clone/target"
+for step in suite fork; do
+  conclusion=success
+  (cd "$tree" && scripts/ci.sh "$step") 2>&1 | awk -v step="$step" '{ print step "\t" $0; fflush() }' || conclusion=failure
+  printf 'conclusion\t%s\t%s\n' "$step" "$conclusion"
+done
 } </dev/null
 EOF
 }
@@ -215,34 +275,30 @@ bring ${targets[0]} up to main, resolve, push it and run scripts/rune-bump --bra
   sed 's/^/rune-bump:   ok /' <<<"$passed"
   say "$(wc -l <<<"$passed" | tr -d ' ') fork tests passed"
 
-  step "check the fork's tests on macOS"
+  step "check the fork's tests workflow on Linux and macOS"
   ci_url="https://github.com/$fork_repo/actions/runs/$ci_run"
   run gh run watch -i 30 -R "$fork_repo" "$ci_run"
-  job_id="" job_conclusion=""
-  read -r job_id job_conclusion < <(gh run view -R "$fork_repo" "$ci_run" --json jobs \
-    --jq '.jobs[] | select(.name | contains("macos")) | "\(.databaseId) \(.conclusion)"' 2>>"$log") || true
-  macos_log="$logs/macos.log"
-  if [ -n "$job_id" ] && gh run view -R "$fork_repo" --job "$job_id" --log >"$logs/macos.raw" 2>>"$log"; then
-    sed -E $'s/^[^\t]*\t[^\t]*\t[^ ]* //' "$logs/macos.raw" >"$macos_log"
+  read_job ubuntu
+  [ "$job_runner" != 0 ] ||
+    die "GitHub gave the Linux job in $ci_url no runner (it ended $job_conclusion), so the fork's tests have no Linux run; run $again"
+  hosted_steps Linux
+  judge_steps Linux "$ci_url"
+  read_job macos
+  if [ "$job_runner" != 0 ]; then
+    hosted_steps macOS
     route="$ci_url"
-    [ "$job_conclusion" = success ] ||
-      die "the fork's tests' macOS job in $ci_url ended $job_conclusion; its log is in $macos_log"
   else
     [ -n "$mac" ] ||
-      die "GitHub ran no macOS job in $ci_url (it ended ${job_conclusion:-unfound}), and RUNE_MAC is empty, so the fork's tests have no macOS run; run $again"
+      die "GitHub gave the macOS job in $ci_url no runner (it ended $job_conclusion), and RUNE_MAC is empty, so the fork's tests have no macOS run; run $again"
     ssh -o BatchMode=yes -o ConnectTimeout=10 "$mac" true >>"$log" 2>&1 ||
-      die "GitHub ran no macOS job in $ci_url (it ended ${job_conclusion:-unfound}), and the Mac $mac is unreachable over ssh, so the fork's tests have no macOS run; run $again once it is reachable"
-    say "  GitHub ran no macOS job in $ci_url (it ended ${job_conclusion:-unfound}), so the fork's tests run in the macOS VM on $mac"
+      die "GitHub gave the macOS job in $ci_url no runner (it ended $job_conclusion), and the Mac $mac is unreachable over ssh, so the fork's tests have no macOS run; run $again once it is reachable"
+    say "  GitHub gave the macOS job in $ci_url no runner (it ended $job_conclusion), so its steps run in the macOS VM on $mac"
     route="the macOS VM on $mac"
-    log="$macos_log"
+    log="$logs/macOS.vm"
     run ssh -o BatchMode=yes "$mac" bash -l -s <<<"$(macos_vm_script "$new")"
+    split_steps "$logs/macOS" <"$log"
   fi
-  skipped="$(grep -E '^fork_[^ :]*: skipped' "$macos_log" || true)"
-  [ -z "$skipped" ] || die "fork GUI suites skipped on macOS in $route instead of running:
-$skipped"
-  passed="$(fork_passes "$macos_log")"
-  [ -n "$passed" ] || die "the fork's tests ran no fork test on macOS in $route; its log is in $macos_log"
-  say "$(wc -l <<<"$passed" | tr -d ' ') fork tests passed on macOS in $route"
+  judge_steps macOS "$route"
 fi
 
 step "check native/Cargo.toml repeats Rune's [patch.crates-io]"

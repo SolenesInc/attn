@@ -6,22 +6,26 @@ base="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/attn-rune-bump-test.XXXXXX")" && pwd)"
 trap 'rm -rf "$base"' EXIT
 PATH="$(rustc --print sysroot)/bin:$PATH"
 
-# gh answers for the fork's tests workflow from $FAKE_GH: the macOS job's conclusion, and its log
-# when GitHub ran it. ssh stands for the Mac: reachable when $FAKE_MAC/reachable exists, and its
-# macOS VM prints $FAKE_MAC/vm.out and exits with $FAKE_MAC/vm.exit.
+# gh answers for the fork's tests workflow from $FAKE_GH: the run's jobs from linux.json and
+# macos.json, filtered by jq as gh --jq does, and a job's log from <job id>/suite.log and
+# <job id>/fork.log, the logs of its steps suite and fork, unless <job id>/unreadable exists. ssh
+# stands for the Mac: reachable when $FAKE_MAC/reachable exists, and its macOS VM prints
+# $FAKE_MAC/vm.out and exits with $FAKE_MAC/vm.exit.
 mkdir -p "$base/bin"
 cat >"$base/bin/gh" <<'EOF'
 #!/usr/bin/env bash
 case "$1 $2" in
   "workflow run") echo "$*" >>"$FAKE_GH/dispatched"; echo "https://github.com/SolenesInc/rune/actions/runs/7" ;;
   "run watch" | "run cancel") ;;
+  "api repos/SolenesInc/rune/actions/runs/7/jobs")
+    [ "$3" = --jq ] && jq -s '{jobs: .}' "$FAKE_GH/linux.json" "$FAKE_GH/macos.json" | jq -r "$4" ;;
   "run view")
-    case " $* " in
-      *" --job "*)
-        [ -f "$FAKE_GH/macos.log" ] || exit 1
-        sed $'s/^/test (macos-15)\tRun fork tests\t2026-12-04T00:00:00.0000000Z /' "$FAKE_GH/macos.log" ;;
-      *) echo "8 $(cat "$FAKE_GH/conclusion")" ;;
-    esac ;;
+    job="$(sed -E 's/.*--job ([0-9]+).*/\1/' <<<"$*")"
+    [ ! -f "$FAKE_GH/$job/unreadable" ] || exit 1
+    echo $'test\tSet up job\t2026-12-04T00:00:00.0000000Z Runner Image'
+    for step in suite fork; do
+      sed "s/^/test\t$step\t2026-12-04T00:00:00.0000000Z /" "$FAKE_GH/$job/$step.log"
+    done ;;
   *) echo "fake gh: $*" >&2; exit 1 ;;
 esac
 EOF
@@ -38,6 +42,23 @@ PATH="$base/bin:$PATH"
 export CARGO_HOME="$base/cargo-home"
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+
+# The macOS job of SolenesInc/rune's run 47381744788, which GitHub cancelled without giving it a
+# runner, and a job that ran, in the shape of the run 47378776253's macOS job, with the steps the
+# fork's scripts/ci.sh defines.
+never_ran='{"check_run_url":"https://api.github.com/repos/SolenesInc/rune/check-runs/145211421628","completed_at":"2026-12-04T17:19:12Z","conclusion":"cancelled","created_at":"2026-12-04T16:57:42Z","head_branch":"rune-bump/c76c70e2e6ed29ca2bb174582b6810eedf5b64fd","head_sha":"c76c70e2e6ed29ca2bb174582b6810eedf5b64fd","html_url":"https://github.com/SolenesInc/rune/actions/runs/47381744788/job/145211421628","id":145211421628,"labels":["macos-15"],"name":"test (macos-15)","node_id":"CR_kwDOVnPxNs8AAAAhz0ZzvA","run_attempt":1,"run_id":47381744788,"run_url":"https://api.github.com/repos/SolenesInc/rune/actions/runs/47381744788","runner_group_id":0,"runner_group_name":"","runner_id":0,"runner_name":"","started_at":"2026-12-04T16:57:42Z","status":"completed","steps":[],"url":"https://api.github.com/repos/SolenesInc/rune/actions/jobs/145211421628","workflow_name":"fork tests"}'
+ran() {
+  printf '{"completed_at":"2026-12-04T17:31:17Z","conclusion":"%s","id":%s,"labels":["%s"],"name":"test (%s)","run_id":7,"runner_group_name":"GitHub Actions","runner_id":1000159941,"runner_name":"GitHub Actions 1000159941","status":"completed","steps":[{"conclusion":"success","name":"Set up job","number":1,"status":"completed"},{"conclusion":"%s","name":"suite","number":6,"status":"completed"},{"conclusion":"%s","name":"fork","number":7,"status":"completed"},{"conclusion":"success","name":"Complete job","number":13,"status":"completed"}],"workflow_name":"fork tests"}\n' "$3" "$2" "$1" "$1" "$4" "$5"
+}
+linux_job() { echo "$1" >"$work/gh/linux.json"; }
+macos_job() { echo "$1" >"$work/gh/macos.json"; }
+# Writes the macOS VM's output: each step's lines from suite.log and fork.log, then its conclusion.
+vm_run() {
+  { echo "macOS VM: macvm-1"
+    sed $'s/^/suite\t/' "$work/gh/2/suite.log"; printf 'conclusion\tsuite\t%s\n' "$1"
+    sed $'s/^/fork\t/' "$work/gh/2/fork.log"; printf 'conclusion\tfork\t%s\n' "$2"
+  } >"$work/mac/vm.out"
+}
 
 case_name=""
 api='pub fn answer() -> u32 { 42 }
@@ -62,8 +83,13 @@ setup() {
   mkdir -p "$work"
   : >"$work/out"
   mkdir -p "$work/gh" "$work/mac"
-  echo success >"$work/gh/conclusion"
-  printf 'test tests::fork_holds_on_macos ... ok\nfork_launcher_panel_hide: ok\n' >"$work/gh/macos.log"
+  mkdir -p "$work/gh/1" "$work/gh/2"
+  linux_job "$(ran ubuntu-24.04 1 success success success)"
+  printf 'test tests::an_upstream_test_holds ... ok\n' >"$work/gh/1/suite.log"
+  printf 'test tests::fork_holds_on_linux ... ok\n' >"$work/gh/1/fork.log"
+  macos_job "$(ran macos-15 2 success success success)"
+  printf 'test tests::an_upstream_test_holds ... ok\nfork_launcher_panel_hide: skipped (set RUNE_GUI_TESTS=1 in a GUI session)\n' >"$work/gh/2/suite.log"
+  printf 'test tests::fork_holds_on_macos ... ok\nfork_launcher_panel_hide: ok\n' >"$work/gh/2/fork.log"
   local up="$work/upstream-src"
   git init -q -b dev "$up"
   printf '[workspace]\nmembers = ["crates/*"]\nexclude = ["vendor"]\nresolver = "2"\n\n[patch.crates-io]\nwinit = { path = "vendor/winit" }\n' >"$up/Cargo.toml"
@@ -236,7 +262,10 @@ grep -qF "an_upstream_test" "$work/out" && fail "ran a test whose path has no fo
 grep -qF "a_menu_never_runs" "$work/out" && fail "ran an integration test whose path has no fork_"
 grep -qF "rune-bump: 6 fork tests passed" "$work/out" || fail "did not count the fork tests that passed"
 grep -qF -- "--ref rune-bump/$(fork_rev main)" "$work/gh/dispatched" || fail "did not run the fork's tests workflow on the candidate"
-grep -qF "rune-bump: 2 fork tests passed on macOS in https://github.com/SolenesInc/rune/actions/runs/7" "$work/out" || fail "did not count the fork tests that passed on macOS"
+grep -qF "rune-bump: 2 fork tests passed on macOS in https://github.com/SolenesInc/rune/actions/runs/7" "$work/out" || fail "refused a green macOS job whose suite step skipped the fork GUI suite its fork step ran"
+grep -qF "rune-bump: the whole suite passed on macOS in https://github.com/SolenesInc/rune/actions/runs/7" "$work/out" || fail "did not check the macOS job's suite step"
+grep -qF "rune-bump: the whole suite passed on Linux in https://github.com/SolenesInc/rune/actions/runs/7" "$work/out" || fail "did not check the Linux job's suite step"
+grep -qF "rune-bump: 1 fork tests passed on Linux in https://github.com/SolenesInc/rune/actions/runs/7" "$work/out" || fail "did not check the Linux job's fork step"
 grep -qE "test result: ok. 1 passed" "$work/out" || fail "did not show the native suite's result"
 
 setup broken-sync
@@ -441,43 +470,89 @@ bump --branch topic || fail "refused a branch that merged upstream's dev"
 git -C "$work/fork.git" merge-base --is-ancestor "$(upstream_dev)" main || fail "did not bring upstream's dev into main"
 
 
+refused_without_vm() {
+  touch "$work/mac/reachable"
+  vm_run success success
+  refused_on_macos "$1"
+  [ ! -f "$work/mac/script" ] || fail "ran the macOS VM though GitHub ran the macOS job, which $1"
+}
+
+macos_case linux-red
+linux_job "$(ran ubuntu-24.04 1 failure failure success)"
+refused_on_macos "the whole suite fails on Linux"
+grep -qF "Linux job in https://github.com/SolenesInc/rune/actions/runs/7 ended failure" "$work/out" || fail "did not name the failed Linux run"
+
+macos_case linux-no-runner
+linux_job "$(sed 's/macos-15/ubuntu-24.04/g' <<<"$never_ran")"
+touch "$work/mac/reachable"
+vm_run success success
+refused_on_macos "GitHub gave the Linux job no runner"
+grep -qF "GitHub gave the Linux job in https://github.com/SolenesInc/rune/actions/runs/7 no runner" "$work/out" || fail "did not say the Linux job had no runner"
+[ ! -f "$work/mac/script" ] || fail "ran the macOS VM for a Linux job that had no runner"
+
 macos_case macos-red
-echo failure >"$work/gh/conclusion"
-refused_on_macos "the fork's tests fail on macOS"
+macos_job "$(ran macos-15 2 failure success failure)"
+printf 'test tests::fork_holds_on_macos ... FAILED\n' >"$work/gh/2/fork.log"
+refused_without_vm "failed"
 grep -qF "macOS job in https://github.com/SolenesInc/rune/actions/runs/7 ended failure" "$work/out" || fail "did not name the failed macOS run"
+grep -qF "fork_holds_on_macos ... FAILED" "$work/out" || fail "did not show the test that failed in the macOS job"
+
+macos_case macos-red-no-log
+macos_job "$(ran macos-15 2 failure success failure)"
+touch "$work/gh/2/unreadable"
+refused_without_vm "failed with a log that cannot be read"
+grep -qF "macOS job in https://github.com/SolenesInc/rune/actions/runs/7 ended failure" "$work/out" || fail "did not name the failed macOS run whose log cannot be read"
+
+macos_case macos-green-no-log
+touch "$work/gh/2/unreadable"
+refused_without_vm "passed with a log that cannot be read"
+grep -qF "its log cannot be read" "$work/out" || fail "did not say the macOS job's log cannot be read"
 
 macos_case gui-suite-skipped
-printf 'test tests::fork_holds_on_macos ... ok\nfork_launcher_panel_hide: skipped (set RUNE_GUI_TESTS=1 in a GUI session)\n' >"$work/gh/macos.log"
-refused_on_macos "a fork GUI suite skipped on macOS"
+printf 'test tests::fork_holds_on_macos ... ok\nfork_launcher_panel_hide: skipped (set RUNE_GUI_TESTS=1 in a GUI session)\n' >"$work/gh/2/fork.log"
+refused_on_macos "a fork GUI suite skipped in the macOS job's fork step"
 grep -qF "fork_launcher_panel_hide: skipped" "$work/out" || fail "did not name the fork GUI suite that skipped"
 
 macos_case macos-vm
-rm "$work/gh/macos.log"
-echo cancelled >"$work/gh/conclusion"
+macos_job "$never_ran"
 touch "$work/mac/reachable"
-printf 'macOS VM: macvm-1\ntest tests::fork_holds_on_macos ... ok\nfork_launcher_panel_hide: ok\n' >"$work/mac/vm.out"
+vm_run success success
 bump --branch sync || fail "the macOS VM route failed"
-grep -qF "rune-bump: 2 fork tests passed on macOS in the macOS VM on Victors-MacBook-Air" "$work/out" || fail "did not take the macOS VM's result"
+grep -qF "rune-bump: the whole suite passed on macOS in the macOS VM on Victors-MacBook-Air" "$work/out" || fail "did not take the macOS VM's suite step"
+grep -qF "rune-bump: 2 fork tests passed on macOS in the macOS VM on Victors-MacBook-Air" "$work/out" || fail "did not take the macOS VM's fork step"
 grep -qF "$(fork_rev main)" "$work/mac/script" || fail "did not run the macOS VM at the candidate"
 [ "$(pinned)" = "$(fork_rev main)" ] || fail "did not pin after the macOS VM passed"
 
-macos_case macos-vm-red
-rm "$work/gh/macos.log"
-echo cancelled >"$work/gh/conclusion"
+macos_case macos-vm-suite-red
+macos_job "$never_ran"
 touch "$work/mac/reachable"
-printf 'macOS VM: macvm-1\ntest tests::fork_holds_on_macos ... FAILED\n' >"$work/mac/vm.out"
-echo 1 >"$work/mac/vm.exit"
+printf 'test tests::an_upstream_test_holds ... FAILED\n' >"$work/gh/2/suite.log"
+vm_run failure success
+refused_on_macos "a test whose path has no fork_ fails in the macOS VM"
+grep -qF "suite step ended failure in the macOS VM" "$work/out" || fail "did not say the macOS VM's suite step failed"
+grep -qF "an_upstream_test_holds ... FAILED" "$work/out" || fail "did not name the test that failed in the macOS VM"
+
+macos_case macos-vm-red
+macos_job "$never_ran"
+touch "$work/mac/reachable"
+printf 'test tests::fork_holds_on_macos ... FAILED\n' >"$work/gh/2/fork.log"
+vm_run success failure
 refused_on_macos "the fork's tests fail in the macOS VM"
 
+macos_case macos-vm-broken
+macos_job "$never_ran"
+touch "$work/mac/reachable"
+vm_run success success
+echo 1 >"$work/mac/vm.exit"
+refused_on_macos "the macOS VM could not run the steps"
+
 macos_case mac-unreachable
-rm "$work/gh/macos.log"
-echo cancelled >"$work/gh/conclusion"
+macos_job "$never_ran"
 refused_on_macos "the Mac is unreachable"
 grep -qF "the Mac Victors-MacBook-Air is unreachable over ssh" "$work/out" || fail "did not say the Mac is unreachable"
 
 macos_case no-mac
-rm "$work/gh/macos.log"
-echo cancelled >"$work/gh/conclusion"
+macos_job "$never_ran"
 touch "$work/mac/reachable"
 export RUNE_MAC=
 refused_on_macos "no Mac is named"

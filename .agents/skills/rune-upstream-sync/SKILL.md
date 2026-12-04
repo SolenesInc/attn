@@ -136,7 +136,7 @@ on the same file it waits forever. Mind the other
    upstream's `dev` commit with one commit: a
    `.github/workflows/fork-tests.yml` that runs only the failing tests on
    `ubuntu-24.04` or `macos-15`, with the crate and feature arguments of the
-   fork's workflow and `-- --test-threads=1 --exact <test>...`, three times
+   fork's `scripts/ci.sh suite` and `-- --test-threads=1 --exact <test>...`, three times
    when the test may depend on timing. `probe-upstream-40eb4ae5b` on the fork
    is an example. Push it and run it as in step 2.
    - It fails there too: list it, or fix it, by the rule in
@@ -217,9 +217,9 @@ committed before it, and run `rune-bump` from the attn worktree:
 scripts/rune-bump --branch sync-<yyyy-mm-dd>
 ```
 
-`rune-bump` runs the fork's tests on this machine and on macOS, and attn's
-native suite, and pushes the fork's `main` only when all pass. A sync that
-passes them and the perf gates moves the fork's `main` without asking anyone.
+`rune-bump` runs the fork's tests on this machine, the fork's tests workflow
+on Linux and macOS, and attn's native suite, and pushes the fork's `main` only
+when all pass. A sync that passes them and the perf gates moves the fork's `main` without asking anyone.
 
 - When `rune-bump` stops because no Mac is reachable, note the wait on your
   stake, count it in "hours waiting for a Mac", and run it again once the Mac
