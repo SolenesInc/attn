@@ -1,0 +1,3 @@
+Turning the Attn Stack on or off at the home now installs or removes its a-* skills on every outpost too, as the setting's copy reaches the outpost, and an outpost that leaves its home removes them. Before, an outpost kept its skills as they were until its daemon restarted or a delegation launched there.
+
+On turn-on the outpost installs attn-workflow with the skills, as a delegated launch there already does, because the home's delegation preferences (which say attn-workflow is on) are not copied to outposts. `attn workflow install` alone still reaches an outpost only at its next delegated launch.
