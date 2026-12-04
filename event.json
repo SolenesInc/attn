@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Ask amend mislabels the original host as yours",
+  "at": "2026-12-04T22:34:44.809Z",
+  "detail": "Commit b982672130b2eda7c1f82a86d6bdc14750b38259 (s-90qf7m), reviewed at 986443830ad3dbe1cae630aef76362b2dacc9298. The documented overseer flow permits amending an ask from another machine (internal/catalog/content/ask.yaml:76 and internal/daemon/asks.go:350). Ask amend supplies the stored opening Host to validation (internal/daemon/asks.go:190). The missing-host diagnostic marks that host \"(yours)\" (internal/ask/references.go:94). The label is wrong for the amending caller, who may follow the hint and persist a different execution destination than intended. Describe the stored host as the original opening place, or obtain the amending caller's host for the hint without changing stored reference resolution. Source verification independently confirmed the path. Review seed s-cbypmj.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/ask/references.go",
+    "line": 94
+  },
+  "culprit": "b982672130b2eda7c1f82a86d6bdc14750b38259"
+}
