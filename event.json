@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Open the browser fails to focus a popped-out address field",
+  "at": "2026-12-04T12:37:01.933Z",
+  "detail": "Confirmed at f3e6f5f060093140b19aec62e05584d931120e15. Pop out the current desktop's browser tile, then invoke Open the browser (Shift+Command+B on macOS, Ctrl+Shift+B on Linux, or the palette) in the main window. The desktop browser lookup finds the popped tile, but selects it and requests address focus in the main window, which filters popped tiles. The address field lives in the separate tile runtime, and DesktopShowLeaf leaves the pop-out in place. The command therefore fails to give the keyboard to the address field. A fresh verifier independently confirmed the path. Route focus to the tile window and cover the combination with the browser wire harness.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/browser/mod.rs",
+    "line": 1154
+  },
+  "culprit": "65af98cf6b3c769779b81d7edf39a4cffe273c1b"
+}
