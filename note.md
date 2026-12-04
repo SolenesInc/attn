@@ -1,0 +1,1 @@
+The fake Sigma app server in tests now waits the real server's 30 s after its last client leaves, not 300 ms, so a daemon restart under CI load no longer loses the replacement server (the broken pipe and hang in the two Sigma restart tests). `AppServer.AwaitStopped` ends that grace first, so tests that wait for an idle exit stay fast.
