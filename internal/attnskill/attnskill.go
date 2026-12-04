@@ -237,6 +237,12 @@ func EnsureWorkflowSkillsInstalled(skillsDirs func(homeDir string) ([]string, er
 	})
 }
 
+func InstallWorkflowSkill(skillsDirs func(homeDir string) ([]string, error)) ([]string, bool, error) {
+	return syncSkills(skillsDirs, func(skill prompts.BundledSkill) (managed, installed bool) {
+		return !skill.Leaf, true
+	})
+}
+
 func SyncAttnStack(skillsDirs func(homeDir string) ([]string, error), on bool) ([]string, bool, error) {
 	if !on {
 		skillsDirs = resolvedOnly(skillsDirs)

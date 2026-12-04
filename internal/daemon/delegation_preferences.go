@@ -13,7 +13,6 @@ import (
 	"github.com/victorarias/attn/internal/delegationprefs"
 	"github.com/victorarias/attn/internal/prompts"
 	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/store"
 )
 
@@ -103,7 +102,7 @@ func (d *Daemon) installAttnRoles(current, next delegationprefs.Config, install 
 	if err := delegationprefs.Validate(next); err != nil {
 		return nil, err
 	}
-	paths, attempted, err := attnskill.EnsureWorkflowSkillsInstalled(d.workflowSkillsDirs(d.availableDelegationHarnesses()), d.on(setting.AttnStackEnabled))
+	paths, attempted, err := attnskill.InstallWorkflowSkill(d.workflowSkillsDirs(d.availableDelegationHarnesses()))
 	if err != nil {
 		return paths, err
 	}

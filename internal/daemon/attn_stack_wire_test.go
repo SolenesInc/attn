@@ -263,3 +263,42 @@ func TestTurningTheAttnStackOffRemovesItsLeavesFromAHarnessNoLongerAvailable(t *
 		t.Errorf("turning the Attn Stack off took the user's %s: %q, %v", yours, kept, err)
 	}
 }
+
+func TestInstallingAttnWorkflowWhileTheAttnStackIsOnInstallsAttnWorkflowAlone(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
+	app, cli := w.App(), w.Client()
+	if err := cli.RunCommand("workflow install", "", map[string]any{}, &protocol.DelegateRolesChangeResult{}); err != nil {
+		t.Fatal(err)
+	}
+	setSetting(t, app, "attn_stack_enabled", "true")
+	for _, root := range harnessSkillRoots {
+		if err := os.RemoveAll(skillIn(root, "attn-workflow")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stuck := skillIn(".claude", "a-discuss")
+	if err := os.Remove(filepath.Join(stuck, "SKILL.md")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(stuck, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(stuck, 0o755) })
+
+	var installed protocol.DelegateRolesChangeResult
+	if err := cli.RunCommand("workflow install", "", map[string]any{}, &installed); err != nil {
+		t.Fatalf("workflow install with an unwritable Attn Stack folder: %v", err)
+	}
+	var want []string
+	for _, root := range harnessSkillRoots {
+		want = append(want, skillIn(root, "attn-workflow"))
+		if _, err := os.Stat(filepath.Join(skillIn(root, "attn-workflow"), "SKILL.md")); err != nil {
+			t.Errorf("workflow install did not repair attn-workflow under %s: %v", root, err)
+		}
+	}
+	got := slices.Sorted(slices.Values(installed.Installed))
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("workflow install reports %v; want only attn-workflow's %v", got, want)
+	}
+}
