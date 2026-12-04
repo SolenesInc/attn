@@ -5,8 +5,8 @@ use std::time::Duration;
 use attn_app::{Action, Keymap};
 use attn_protocol::{
     AutomationProvenance, Desktop, DesktopPane, InitialStateMessage, Profile,
-    ProfileArrangementChangedMessage, Session, SessionAttention, SessionStateChangedMessage,
-    SessionUnregisteredMessage,
+    ProfileActionResultMessage, ProfileArrangementChangedMessage, Session, SessionAttention,
+    SessionStateChangedMessage, SessionUnregisteredMessage,
 };
 use attn_testkit::{Daemon, Target, WALL_START_MS, World};
 
@@ -978,6 +978,20 @@ pub(super) fn daemon_shows(world: &mut World, sessions: &[&Session], session: &s
     world.settle();
 }
 
+pub(super) fn tile_close_succeeded(world: &mut World, closed_session: Option<&str>) {
+    let closes = world.daemon.sent_of("desktop_close_tile");
+    world.daemon.reply_to(
+        closes.last().expect("the app sent a tile close"),
+        ProfileActionResultMessage {
+            action: "desktop_close_tile".into(),
+            success: true,
+            closed_session_id: closed_session.map(str::to_owned),
+            ..ProfileActionResultMessage::new()
+        },
+    );
+    world.settle();
+}
+
 pub(super) fn changes(world: &mut World, session: Session) {
     world.daemon.emit(SessionStateChangedMessage {
         session,
@@ -1655,17 +1669,43 @@ fn closing_the_agent_on_screen_in_queue_flow_opens_the_next_turn() {
 }
 
 #[test]
-fn the_close_key_on_the_agent_on_screen_in_queue_flow_opens_the_next_turn() {
-    let (a, b) = (turn("a", 30), turn("b", 20));
-    let mut world =
-        World::start(Daemon::scripted().state(queue(one_desktop(vec![a.clone(), b.clone()]))));
+fn the_close_key_on_the_agent_on_screen_opens_the_next_turn_and_gives_it_the_keyboard() {
+    let (a, b, c) = (turn("a", 30), turn("b", 20), session("c", "working"));
+    let mut world = World::start(Daemon::scripted().state(queue(one_desktop(vec![
+        a.clone(),
+        b.clone(),
+        c.clone(),
+    ]))));
     world.gesture(|app| app.click(Target::key("queue-turn.a")));
-    daemon_shows(&mut world, &[&a, &b], "a");
+    daemon_shows(&mut world, &[&a, &b, &c], "a");
 
     world.gesture(|app| app.key(chord(Action::SessionClose)));
-
     assert_eq!(world.daemon.sent_of("desktop_close_tile").len(), 1);
+    daemon_shows(&mut world, &[&c, &b], "c");
+    world.daemon.emit(SessionUnregisteredMessage {
+        session: a,
+        ..SessionUnregisteredMessage::new()
+    });
+    tile_close_succeeded(&mut world, Some("a"));
     assert_eq!(shown(&world), ["a", "b"]);
+
+    let mut arrangement = one_desktop(vec![c, b]);
+    let desktop = &mut arrangement.desktops.as_mut().expect("the desktop")[0];
+    for pane in &mut desktop.panes {
+        pane.runtime_id = format!("r-{}", pane.session_id);
+    }
+    desktop.active_pane_id = "p1".into();
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: arrangement.profiles.unwrap().remove(0),
+        desktops: arrangement.desktops.unwrap(),
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+    world.gesture(|app| app.type_text("x"));
+    let input = world.daemon.sent_of("pty_input");
+    assert_eq!(input.len(), 1);
+    assert_eq!(input[0]["id"], "r-b");
+    assert_eq!(input[0]["data"], "x");
 }
 
 #[test]

@@ -341,16 +341,16 @@ func TestTwoTerminalsShowOneSharedCodexSessionUntilTheLastTileClosesAndArchivesI
 	testworld.AwaitSession(app, checkout, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 
 	desktop, tile := tileOf(t, w, app, firstTerminal)
-	if closed := closeTileFromApp(app, desktop, tile); !closed.Success {
-		t.Fatalf("close the first tile: %s", protocol.Deref(closed.Error))
+	if closed := closeTileFromApp(app, desktop, tile); !closed.Success || closed.ClosedSessionID != nil {
+		t.Fatalf("closing the first tile should succeed with no closed session: %+v", closed)
 	}
 	if entry := ledgerShowOverTheWebSocket(app, checkout).Entry; entry == nil || protocol.Deref(entry.ClosedAt) != "" {
 		t.Fatalf("closing one of two tiles left %+v, want %s live", entry, checkout)
 	}
 
 	desktop, tile = tileOf(t, w, app, secondTerminal)
-	if closed := closeTileFromApp(app, desktop, tile); !closed.Success {
-		t.Fatalf("close the last tile: %s", protocol.Deref(closed.Error))
+	if closed := closeTileFromApp(app, desktop, tile); !closed.Success || string(protocol.Deref(closed.ClosedSessionID)) != checkout {
+		t.Fatalf("closing the last tile should report session %s closed: %+v", checkout, closed)
 	}
 	testworld.Await(app, protocol.EventSessionUnregistered, func(e protocol.WebSocketEvent) bool {
 		return e.Session != nil && string(e.Session.ID) == checkout

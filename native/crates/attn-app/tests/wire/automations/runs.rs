@@ -1,9 +1,14 @@
 use attn_app::Action;
-use attn_protocol::{AutomationProvenance, Session, SessionUnregisteredMessage};
+use attn_protocol::{
+    AutomationProvenance, Profile, ProfileArrangementChangedMessage, Session,
+    SessionUnregisteredMessage,
+};
 use attn_testkit::{Daemon, Target, World};
 
 use super::super::palette::{self, run_command};
-use super::super::queue::{ago, changes, daemon_shows, one_desktop, queue, sent_ids, turn};
+use super::super::queue::{
+    ago, changes, daemon_shows, one_desktop, queue, sent_ids, tile_close_succeeded, turn,
+};
 use super::super::sidebar::{chord, session};
 use super::{click, has};
 
@@ -637,7 +642,8 @@ fn closing_an_automations_queue_agent_walks_that_queue_then_the_queue_then_home(
             session: leaving.clone(),
             ..SessionUnregisteredMessage::new()
         });
-        world.settle();
+        daemon_shows(world, left, &left[0].id);
+        tile_close_succeeded(world, Some(&leaving.id));
     };
 
     next_run(&mut world);
@@ -673,6 +679,73 @@ fn closing_an_automations_queue_agent_walks_that_queue_then_the_queue_then_home(
         ["first", "second", "agent", "last", "idle"],
         "home follows the queue"
     );
+}
+
+#[test]
+fn closing_one_of_two_tiles_of_a_waiting_run_stays_on_its_desktop() {
+    use super::super::sidebar::{desktop, pane, state};
+
+    let shared = Session {
+        agent: "codex".into(),
+        ..run("shared", "r1", Some(30))
+    };
+    let mut first = pane("d1", "first", "shared");
+    first.runtime_id = "term-one".into();
+    let mut second = pane("d1", "second", "shared");
+    second.runtime_id = "term-two".into();
+    let review = desktop("d1", "a", "Review", vec![first, second.clone()]);
+    let mut world =
+        World::start(Daemon::scripted().state(queue(state(vec![shared.clone()], vec![review]))));
+    next_run(&mut world);
+    world.gesture(|app| app.key(chord(Action::SessionClose)));
+    let closes = world.daemon.sent_of("desktop_close_tile");
+    assert_eq!(closes.len(), 1);
+    assert_eq!(closes[0]["tile_id"], "first");
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            id: "work".into(),
+            name: "Work".into(),
+            current_desktop_id: "d1".into(),
+            ..Profile::default()
+        },
+        desktops: vec![desktop("d1", "a", "Review", vec![second])],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    tile_close_succeeded(&mut world, None);
+
+    assert!(!at_home(&world));
+    assert!(has(&world, "tile.second.header"));
+    assert!(has(&world, "queue-run.shared.settle"));
+    world.gesture(|app| app.type_text("x"));
+    let input = world.daemon.sent_of("pty_input");
+    assert_eq!(input.len(), 1);
+    assert_eq!(input[0]["id"], "term-two");
+    assert_eq!(input[0]["data"], "x");
+    world.gesture(|app| app.key(chord(Action::SessionClose)));
+    let closes = world.daemon.sent_of("desktop_close_tile");
+    assert_eq!(closes.len(), 2);
+    assert_eq!(closes[1]["tile_id"], "second");
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            id: "work".into(),
+            name: "Work".into(),
+            current_desktop_id: "d1".into(),
+            ..Profile::default()
+        },
+        desktops: vec![desktop("d1", "a", "Review", vec![])],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    tile_close_succeeded(&mut world, Some("shared"));
+    assert!(
+        at_home(&world),
+        "the successful last tile close is enough to advance"
+    );
+    world.daemon.emit(SessionUnregisteredMessage {
+        session: shared,
+        ..SessionUnregisteredMessage::new()
+    });
+    world.settle();
+    world.automate("at_rest", serde_json::json!({})).unwrap();
 }
 
 #[test]

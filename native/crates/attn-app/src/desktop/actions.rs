@@ -1009,6 +1009,11 @@ fn close(state: &mut State, tx: &mut Tx) {
             {
                 return;
             }
+            let advance = session
+                .as_deref()
+                .and_then(|id| crate::sidebar::actions::CloseAdvance::from_screen(state, id));
+            let closing_on = desktop_id.clone();
+            let shows_asked = state.window.shows_asked;
             state.act(
                 |request_id| DesktopCloseTileMessage {
                     request_id,
@@ -1017,12 +1022,24 @@ fn close(state: &mut State, tx: &mut Tx) {
                     ..DesktopCloseTileMessage::new()
                 },
                 Refused::Prefixed(CLOSE_REFUSED),
-                |_, _, _| {},
+                move |state, reply, tx| {
+                    if let Some(advance) = advance
+                        && state.window.tiles_in_front()
+                        && state.window.shows_asked == shows_asked
+                        && state
+                            .facts
+                            .current_desktop()
+                            .is_some_and(|desktop| desktop.id == closing_on)
+                        && state.window.desk.awaited.is_none()
+                        && let Some(closed) = reply
+                            .parse::<ProfileActionResultMessage>()
+                            .and_then(|result| result.closed_session_id)
+                    {
+                        advance.after_tile_close(state, &closed, tx);
+                    }
+                },
                 tx,
             );
-            if let Some(session) = session {
-                crate::sidebar::closing(state, &session, tx);
-            }
         }
     }
 }

@@ -17,10 +17,11 @@ import (
 )
 
 type profileActionOutcome struct {
-	profile  *profiles.Profile
-	desktops []profiles.Desktop
-	paneID   string
-	moved    []protocol.LeafMoved
+	profile         *profiles.Profile
+	desktops        []profiles.Desktop
+	paneID          string
+	closedSessionID protocol.SessionID
+	moved           []protocol.LeafMoved
 	// The action may change what the requester shows, so it gets its own answer.
 	arranges bool
 	publish  func()
@@ -263,6 +264,9 @@ func (d *Daemon) runProfileAction(client *wsClient, action, requestID string, ru
 		}
 		if outcome.paneID != "" {
 			result.PaneID = protocol.Ptr(outcome.paneID)
+		}
+		if outcome.closedSessionID != "" {
+			result.ClosedSessionID = protocol.Ptr(outcome.closedSessionID)
 		}
 		result.Success = true
 		if outcome.arranges {
@@ -507,7 +511,7 @@ func (d *Daemon) handleDesktopClose(client *wsClient, msg *protocol.DesktopClose
 					remote = append(remote, tile)
 					continue
 				}
-				if err := d.closeTile(client, tile); err != nil {
+				if _, err := d.closeTile(client, tile); err != nil {
 					failures = append(failures, d.desktopSessionName(tile.SessionID)+": "+err.Error())
 				}
 			}
@@ -521,7 +525,7 @@ func (d *Daemon) handleDesktopClose(client *wsClient, msg *protocol.DesktopClose
 			name := d.desktopSessionName(tile.SessionID)
 			d.offPumpInTerminalOrder(client, tile.RuntimeID, func() {
 				failure := ""
-				if err := d.closeTile(client, tile); err != nil {
+				if _, err := d.closeTile(client, tile); err != nil {
 					failure = name + ": " + err.Error()
 				}
 				answers <- failure
@@ -733,40 +737,51 @@ func (d *Daemon) handleDesktopCloseTile(client *wsClient, msg *protocol.DesktopC
 			return profileActionOutcome{}, profiles.Errorf(profiles.CodeNotFound, "desktop %s has no terminal tile %s", msg.DesktopID, msg.TileID)
 		}
 		tile := desktop.Panes[i]
-		if d.sessionHost(tile.SessionID) != "" {
-			answer := make(chan error, 1)
-			d.offPumpInTerminalOrder(client, tile.RuntimeID, func() { answer <- d.closeTile(client, tile) })
-			return profileActionOutcome{finish: func() (profileActionOutcome, error) {
-				if err := <-answer; err != nil {
-					return profileActionOutcome{}, err
-				}
-				desktop, err := d.store.GetDesktop(msg.DesktopID)
-				return profileActionOutcome{desktops: []profiles.Desktop{desktop}, arranges: true}, err
-			}}, nil
+		closeTile := func() (profileActionOutcome, error) {
+			closedSessionID, err := d.closeTile(client, tile)
+			if err != nil {
+				return profileActionOutcome{}, err
+			}
+			desktop, err := d.store.GetDesktop(msg.DesktopID)
+			return profileActionOutcome{
+				desktops: []profiles.Desktop{desktop}, arranges: true, closedSessionID: closedSessionID,
+			}, err
 		}
-		if err := d.closeTile(client, tile); err != nil {
-			return profileActionOutcome{}, err
+		if d.sessionHost(tile.SessionID) == "" {
+			return closeTile()
 		}
-		desktop, err = d.store.GetDesktop(msg.DesktopID)
-		return profileActionOutcome{desktops: []profiles.Desktop{desktop}, arranges: true}, err
+
+		type closeResult struct {
+			outcome profileActionOutcome
+			err     error
+		}
+		answer := make(chan closeResult, 1)
+		d.offPumpInTerminalOrder(client, tile.RuntimeID, func() {
+			outcome, err := closeTile()
+			answer <- closeResult{outcome, err}
+		})
+		return profileActionOutcome{finish: func() (profileActionOutcome, error) {
+			result := <-answer
+			return result.outcome, result.err
+		}}, nil
 	})
 }
 
-func (d *Daemon) closeTile(client *wsClient, tile profiles.Pane) error {
+func (d *Daemon) closeTile(client *wsClient, tile profiles.Pane) (protocol.SessionID, error) {
 	t := harness.TerminalID(tile.RuntimeID)
 	if owner, shown := d.shownIn(t); shown {
 		tile.SessionID = owner
 	}
 	if !d.closeTerminal(tile.SessionID, t) {
 		d.detachSession(client, tile.RuntimeID)
-		return nil
+		return "", nil
 	}
 	closing, err := d.beginSessionCloseAsUser(tile.SessionID, store.SessionClose{By: client.caller}, client)
 	if err != nil {
-		return err
+		return "", err
 	}
 	d.finishSessionClose(tile.SessionID, closing)
-	return nil
+	return tile.SessionID, nil
 }
 
 func (d *Daemon) handleDesktopSetSplitRatio(client *wsClient, msg *protocol.DesktopSetSplitRatioMessage) {

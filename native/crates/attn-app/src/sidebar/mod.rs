@@ -138,7 +138,7 @@ pub(crate) fn dispatch(state: &mut State, action: &crate::Action, tx: &mut Tx) -
     true
 }
 
-pub(crate) use actions::{advance, closing, queue_flow, settle, step, toggle_priority, wake};
+pub(crate) use actions::{advance, queue_flow, settle, step, toggle_priority, wake};
 pub(crate) use queue_view::{agent_rows as queue_rows, automations as queue_automations};
 pub(crate) const DESKTOP_LIST: &str = "sidebar.desktops";
 pub(crate) const AUTOMATIONS_LIST: &str = "sidebar.automations";

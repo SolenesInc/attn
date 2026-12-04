@@ -330,37 +330,56 @@ pub(crate) fn set_priority(state: &State, session: &str, priority: bool) {
     });
 }
 
-/// The person closes `session`: in queue flow, when it is the agent on screen and not a
-/// shell, the window moves on to the next turn.
 pub(crate) fn closing(state: &mut State, session: &str, tx: &mut Tx) {
-    let shown = state.window.on_screen(&state.facts).as_deref() == Some(session);
-    let shell = state
-        .facts
-        .sessions
-        .iter()
-        .any(|s| s.id == session && s.agent == "shell");
-    if shown && !shell {
-        move_on_from(state, session, tx);
+    if let Some(advance) = CloseAdvance::from_screen(state, session)
+        && let Some(to) = advance.destination(state)
+    {
+        open_or_go_home(state, to, tx);
     }
 }
 
-/// In queue flow, leaving an agent on screen that is closing moves on as its turn closing would:
-/// from the automations queue to that queue's next owed turn, then back to the queue; from any
-/// other agent to the oldest turn owed by another agent.
-fn move_on_from(state: &mut State, leaving: &str, tx: &mut Tx) {
-    if !queue_flow(state) {
-        return;
+pub(crate) struct CloseAdvance {
+    session: String,
+    automation_turns: Option<Vec<String>>,
+}
+
+impl CloseAdvance {
+    pub(crate) fn from_screen(state: &State, leaving: &str) -> Option<Self> {
+        if !queue_flow(state) || state.window.on_screen(&state.facts).as_deref() != Some(leaving) {
+            return None;
+        }
+        let agent = session(state, leaving).filter(|agent| agent.agent != "shell")?;
+        let automation_turns = queue::in_automations_queue(agent)
+            .then(|| queue::automation_bands(&state.facts, state.window.now_ms).turn_ids());
+        Some(Self {
+            session: leaving.to_owned(),
+            automation_turns,
+        })
     }
-    if session(state, leaving).is_some_and(queue::in_automations_queue) {
-        let now_ms = state.window.now_ms;
-        let runs = queue::automation_bands(&state.facts, now_ms);
-        let next_run = runs.next_turn_after(&runs.turn_ids(), leaving);
-        let to = back_to_the_queue(next_run, &queue::bands(&state.facts, now_ms));
-        return open_or_go_home(state, to, tx);
+
+    pub(crate) fn after_tile_close(self, state: &mut State, closed_session: &str, tx: &mut Tx) {
+        if closed_session != self.session || !queue_flow(state) {
+            return;
+        }
+        if let Some(to) = self.destination(state) {
+            match to {
+                Some(id) if tx.focused().is_some() => show_agent(state, &id, tx),
+                to => open_or_go_home(state, to, tx),
+            }
+        }
     }
-    let next = queue::oldest_wanted(&state.facts, Some(leaving)).map(|s| s.id.clone());
-    if let Some(id) = next {
-        open_agent(state, &id, tx);
+
+    fn destination(self, state: &State) -> Option<Option<String>> {
+        if let Some(previous_turns) = self.automation_turns {
+            let now_ms = state.window.now_ms;
+            let runs = queue::automation_bands(&state.facts, now_ms);
+            let next_run = runs.next_turn_after(&previous_turns, &self.session);
+            return Some(back_to_the_queue(
+                next_run,
+                &queue::bands(&state.facts, now_ms),
+            ));
+        }
+        queue::oldest_wanted(&state.facts, Some(&self.session)).map(|agent| Some(agent.id.clone()))
     }
 }
 

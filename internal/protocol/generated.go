@@ -10105,6 +10105,9 @@ type ProfileActionResultMessage struct {
 	// Action corresponds to the JSON schema field "action".
 	Action string `json:"action"`
 
+	// ClosedSessionID corresponds to the JSON schema field "closed_session_id".
+	ClosedSessionID *SessionID `json:"closed_session_id,omitempty,omitzero"`
+
 	// Desktops corresponds to the JSON schema field "desktops".
 	Desktops []Desktop `json:"desktops,omitempty,omitzero"`
 

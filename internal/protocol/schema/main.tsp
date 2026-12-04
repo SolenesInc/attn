@@ -5127,6 +5127,7 @@ model ProfileActionResultMessage {
   profile?: Profile;
   desktops?: Desktop[];
   pane_id?: string;             // Resolved leaf: placed, shown, or moved (after any rename)
+  closed_session_id?: SessionID; // Session ended by desktop_close_tile, omitted when only the terminal closed
 }
 
 // Every live profile, sent to every client when one is created, renamed or deleted.
