@@ -1,0 +1,1 @@
+Pin Rune `58ad6e20e` to present sub-native macOS frames with `MTLCommandBuffer::presentDrawable:afterMinimumDuration:` (`period - hw_period / 2`), fixing 8.33/25.00 ms 3:1 judder during 60 Hz pacing on 120 Hz ProMotion displays (SolenesInc/attn#965), and teach `scripts/rune-bump` to accept skipped `harness = false` GUI suites on macOS.
