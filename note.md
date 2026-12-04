@@ -1,0 +1,1 @@
+`/a-reflect` no longer loses an approved lesson about an attn-installed skill when attn refuses its vent. Outside the attn repository it still proposes one `attn vent --about attn`; when attn refuses it over usage analytics (off by default), the agent plants one seed holding the vent's text and tells the user why. Other refusals follow their own message.
