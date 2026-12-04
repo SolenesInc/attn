@@ -141,6 +141,7 @@ go ./internal/daemon TestAWaitGetsAtMostThreeNoticesAndKeepingOnAfterTheLastOpen
 go ./internal/daemon TestAViewsOwnCommandRunsFromARowWithEachFieldAsOneArgumentOnlyOnceStarted
 go ./internal/daemon TestAResumedCodexTenderGetsItsMailOnlyOnceItHasBooted
 go ./internal/daemon TestAHeldPushYouHandledAtTheComputerIsNeverSent
+go ./internal/daemon TestADocumentTheHomeServesIsKeptWhenTheKeychainRefusesToClearTheOldTypeSafeKey
 
 group pty-host ^pty-host/|^internal/ptyhost/
 go ./internal/ptybackend TestSharedHost_ReapingAHostDuringASpawnStopsTheHostAndItsTerminal

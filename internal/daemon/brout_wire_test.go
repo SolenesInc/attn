@@ -738,10 +738,11 @@ func TestADocumentTheHomeServesIsKeptWhenTheKeychainRefusesToClearTheOldTypeSafe
 	keychain.Refuse("the login keychain is locked")
 	w.start()
 	w.awaitJobsSettled()
+	app = w.App()
 	registerSessions(t, w, w.Client(), "reviewer")
 
 	servingBrout(t, w)
-	session, _ := stopsQuietlyAndWaitsForItsVerdict(t, w, w.App())
+	session, _ := stopsQuietlyAndWaitsForItsVerdict(t, w, app)
 	if verdict := onlyVerdict(t, w, session); verdict.Decider != typeSafeDecider {
 		t.Errorf("the point holds %+v, want the verdict by %s", verdict, typeSafeDecider)
 	}
