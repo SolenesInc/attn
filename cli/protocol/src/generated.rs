@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "5bc99ab8886f";
+pub const PROTOCOL_VERSION: &str = "4acf39e71945";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -15082,6 +15082,7 @@ pub struct ViewCommandRunMessage {
     pub host: Option<String>,
     pub line: String,
     pub path: String,
+    pub script_sha256: String,
 }
 
 impl ViewCommandRunMessage {

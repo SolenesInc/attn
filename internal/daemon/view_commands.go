@@ -66,6 +66,7 @@ func (d *Daemon) runView(profileID string, msg *protocol.ViewRunMessage) error {
 	}
 	d.life.Go("viewRun", func() {
 		if err := run(d.life.Context(), d, tile.document); err != nil {
+			d.logf("view command %s on %s failed: %v", msg.Command, tile.document.path, err)
 			ran.Phase, ran.Error = protocol.ViewCommandPhaseFailed, protocol.Ptr(err.Error())
 		} else {
 			ran.Phase = protocol.ViewCommandPhaseDone
@@ -112,7 +113,7 @@ func viewCommandOf(view *protocol.ViewDocument, msg *protocol.ViewRunMessage, ke
 	if msg.Text != nil {
 		args = append(args, *msg.Text)
 	}
-	run := protocol.ViewCommandRunMessage{Cmd: protocol.CmdViewCommandRun, Line: own.Written, Args: args}
+	run := protocol.ViewCommandRunMessage{Cmd: protocol.CmdViewCommandRun, Line: own.Written, Args: args, ScriptSHA256: view.Commands[i].ScriptSHA256}
 	return func(ctx context.Context, d *Daemon, document tileDocument) error {
 		run.Path = document.path
 		if document.host != "" {
@@ -357,28 +358,17 @@ func pruneViewCommands(commands []protocol.ViewCommand, views ...*protocol.ViewD
 }
 
 // runOwnViewCommand runs a view's own command with the arguments the home
-// filled, once the user started it under the line and script it has now.
+// filled, while its line and script are still the ones the user started.
 func (d *Daemon) runOwnViewCommand(ctx context.Context, msg protocol.ViewCommandRunMessage) (struct{}, error) {
 	read := d.readViewCommands(msg.Path)
-	lines := make([]string, 0, len(read))
-	for _, r := range read {
-		lines = append(lines, r.command.line)
-	}
 	i := slices.IndexFunc(read, func(r viewCommandRead) bool { return r.command.own != nil && r.command.line == msg.Line })
 	if i < 0 {
 		return struct{}{}, errors.New("the view no longer defines this command")
 	}
 	r := read[i]
 	folder := filepath.Dir(msg.Path)
-	d.viewRuns.mu.Lock()
-	started := d.viewRuns.started[msg.Path]
-	d.viewRuns.mu.Unlock()
-	if state, change := viewCommandState(folder, r.command, r.files, r.script, started, lines); state != protocol.ViewRunStateStarted {
-		said := fmt.Sprintf("%s runs once you start the view's commands", r.command.own.Name)
-		if change != nil {
-			said = fmt.Sprintf("%s %s", r.command.own.Name, *change)
-		}
-		return struct{}{}, errors.New(said)
+	if r.script != msg.ScriptSHA256 {
+		return struct{}{}, fmt.Errorf("%s %s", r.command.own.Name, viewScriptChange(folder, r.command, r.files))
 	}
 	return struct{}{}, runViewProgram(ctx, folder, r.command.own.Name, append([]string{r.command.own.Program}, msg.Args...), io.Discard)
 }

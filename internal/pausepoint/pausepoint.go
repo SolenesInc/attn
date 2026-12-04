@@ -166,6 +166,7 @@ const (
 	AttachmentOwnerChecked         = "attachment-owner-checked"
 	AskFilesDiscarding             = "ask-files-discarding"
 	ChatWatchCarried               = "chat-watch-carried"
+	ViewStartedTaking              = "view-started-taking"
 )
 
 type armed struct {

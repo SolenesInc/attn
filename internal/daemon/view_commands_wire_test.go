@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/google/uuid"
@@ -16,6 +17,7 @@ import (
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/github/mockserver"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/profiles"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -115,8 +117,11 @@ func TestAViewsOwnCommandRunsFromARowWithEachFieldAsOneArgumentOnlyOnceStarted(t
 			t.Fatalf("the refused command ran: %v", err)
 		}
 
+		synctest.Wait()
+		machineHearsOfTheStart := w.PauseAt(pausepoint.ViewStartedTaking)
 		mark := len(app.Log())
 		startView(app, opened)
+		machineHearsOfTheStart.Await()
 		started := awaitRunTile(app, view, mark, func(v *protocol.ViewDocument) bool {
 			return !slices.ContainsFunc(v.Commands, func(c protocol.ViewRunCommand) bool { return c.State != protocol.ViewRunStateStarted })
 		})
@@ -126,11 +131,9 @@ func TestAViewsOwnCommandRunsFromARowWithEachFieldAsOneArgumentOnlyOnceStarted(t
 			t.Fatalf("running rerun on the second row: %s", protocol.Deref(ran.Error))
 		}
 		testworld.AwaitSince(app, mark, protocol.EventDesktopTileContent, func(m protocol.DesktopTileContentMessage) bool {
-			return m.Path == view && viewCommandPhase(m, "rerun") == "busy"
-		})
-		testworld.AwaitSince(app, mark, protocol.EventDesktopTileContent, func(m protocol.DesktopTileContentMessage) bool {
 			return m.Path == view && viewCommandPhase(m, "rerun") == "done"
 		})
+		machineHearsOfTheStart.Release()
 		got, err := os.ReadFile(filepath.Join(folder, "got.txt"))
 		if err != nil {
 			t.Fatal(err)

@@ -4445,8 +4445,9 @@ enum ViewCommandPhase {
 }
 
 // The home runs a view's own command on the machine that holds the view, with
-// its arguments filled from the row. The machine runs it only while line is
-// started there.
+// its arguments filled from the row. script_sha256 is the script the user
+// started line under; the machine runs the command only while its files still
+// hash to it.
 @extension("x-on", #[#{ machine: "host" }, #{ here: true }])
 model ViewCommandRunMessage {
   cmd: "view_command_run";
@@ -4454,6 +4455,7 @@ model ViewCommandRunMessage {
   path: string;
   line: string;
   args: string[];
+  script_sha256: string;
 }
 
 // One place a view's values come from. A file's id is its path from the

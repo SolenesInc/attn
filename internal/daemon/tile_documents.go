@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/review"
 	"github.com/victorarias/attn/internal/setting"
@@ -98,6 +99,7 @@ func (d *Daemon) watchTileDocuments(_ context.Context, msg protocol.TileDocument
 	w := &d.tileDocuments
 	now := time.Now()
 	kinds := d.documentKinds()
+	pausepoint.At(pausepoint.ViewStartedTaking)
 	restarted := d.viewRuns.setStarted(msg.Started)
 	w.mu.Lock()
 	listed := make(map[string]*watchedTileDocument, len(msg.Documents))

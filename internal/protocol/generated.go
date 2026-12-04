@@ -17087,6 +17087,9 @@ type ViewCommandRunMessage struct {
 
 	// Path corresponds to the JSON schema field "path".
 	Path string `json:"path"`
+
+	// ScriptSHA256 corresponds to the JSON schema field "script_sha256".
+	ScriptSHA256 string `json:"script_sha256"`
 }
 
 type ViewDataAddResult struct {
