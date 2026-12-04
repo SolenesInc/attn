@@ -187,9 +187,13 @@ func (d *Daemon) refreshChangedSettings(before map[string]string) {
 		}
 	}
 	for key, value := range after {
-		if before[key] != value {
-			d.settingChanged(key, value)
+		if before[key] == value {
+			continue
 		}
+		if key == setting.AttnStackEnabled.Key {
+			d.followAttnStackSetting()
+		}
+		d.settingChanged(key, value)
 	}
 }
 

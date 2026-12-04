@@ -8,6 +8,7 @@ import (
 	"github.com/victorarias/attn/internal/attnskill"
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/config"
+	"github.com/victorarias/attn/internal/setting"
 )
 
 const attnStackNeedsWorkflowSkill = "the Attn Stack needs the attn-workflow skill: install it with attn workflow install, or with Install attn-workflow in Settings → Skills"
@@ -51,6 +52,20 @@ func (d *Daemon) syncAttnStack(on bool) (notice string, err error) {
 		return "", fmt.Errorf("no available harness has a supported skills directory for the Attn Stack")
 	}
 	return "", nil
+}
+
+func (d *Daemon) followAttnStackSetting() {
+	var synced attnskill.Sync
+	var err error
+	if d.on(setting.AttnStackEnabled) {
+		synced, err = attnskill.EnsureWorkflowSkillsInstalled(d.workflowSkillsDirs(d.availableDelegationHarnesses()), true)
+	} else {
+		synced, err = attnskill.SyncAttnStack(d.workflowSkillsDirs(d.harnessIDs()), false)
+	}
+	d.logUncleanedSkills(synced.Uncleaned)
+	if err != nil {
+		d.logf("follow the Attn Stack setting: %v", err)
+	}
 }
 
 func attnStackLeftBehind(uncleaned []attnskill.Uncleaned) string {
