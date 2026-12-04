@@ -16,7 +16,7 @@ Pass `--help` to any script for flags and output fields.
 | Surface | Command | Notes |
 | --- | --- | --- |
 | Go microbenchmarks | `go test -run '^$' -bench . -benchmem ./internal/daemon/ ./internal/transcript/` | Compare `allocs/op`; compare `ns/op` only on the same machine. |
-| App gates (macOS) | `ATTN_HARNESS_INSTANCE=<name> node app/scripts/real-app-harness/scenario-perf-gates.mjs` | Uses `proc_pid_rusage`; compare retired instructions when CPU core placement differs. |
+| App gates (macOS) | `ATTN_HARNESS_INSTANCE=<name> node app/scripts/real-app-harness/scenario-perf-gates.mjs` | Uses `proc_pid_rusage`; compare retired instructions when CPU core placement differs. Real Mac only; from another machine, see [Run the app gates on the MacBook](#run-the-app-gates-on-the-macbook-from-another-machine). |
 | Terminal streaming | `ATTN_HARNESS_INSTANCE=<name> pnpm --dir app run real-app:scenario-perf-pty-stream -- --workload drawn\|hidden\|unmounted` | Add `--profile-dir` / `--pprof-port` for profiles (not for baselines). |
 | Real-app memory | `pnpm --dir app run real-app:scenario-perf-{baseline,cold-warm,leak-soak}` | `cold-warm` and `leak-soak` wipe their instance; use `INSTANCE=perf`. Pass `--record-baseline` only for intentional footprint changes. |
 | Garden push / read | `go run ./scripts/gardenpushperf` / `go run ./scripts/gardenreadperf` | Run in a production-copy instance's env with `-vars http://127.0.0.1:<port>/debug/vars`. |
@@ -24,6 +24,56 @@ Pass `--help` to any script for flags and output fields.
 | Shared PTY host | `bash scripts/measure-pty-host.sh <host-bin> <name>` | See `pty-host/AGENTS.md`. |
 | App over a real link to a remote home | `node app/scripts/real-app-harness/remote-home-traffic.mjs` | Bytes from `scripts/wirecount` as the daemon's ssh ProxyCommand; connect, idle, reconnect, echo under flood, Cmd+P, upload. |
 | Land / CI cost | `scripts/measure-verification-cost.py [--runs 1 land]` | Uses `/tmp/attn-verification-cost.lock`; runs in an isolated scratch clone. |
+
+## Run the app gates on the MacBook from another machine
+
+The app gates measure only on a real Mac, because the macOS VM's numbers are
+not representative ([macOS VM](macos-vm.md)). An agent on oma or another
+machine runs them on the user's MacBook through an attn terminal, and nobody
+at the Mac needs to do anything. The gates keep the harness's parked launch
+([real-app harness](../../app/scripts/real-app-harness/AGENTS.md)), so the app
+never takes focus.
+
+1. Open a shell in the Mac's attn clone with
+   `attn terminal open --host <mac> --cwd <clone>`. [macOS VM](macos-vm.md)
+   says what `<mac>` is. If the Mac is asleep or unreachable, wait for it. Do
+   not wake it.
+2. Build the commit to measure on an instance of its own, then run the gates.
+   Use the `release` profile: a named instance builds with `fast` by default,
+   which compiles `attn-app` at `opt-level = 0` and so measures a build that
+   never ships. `caffeinate -i` keeps the Mac from idle sleep until the
+   command ends. Type each command with `attn terminal run`, and wait for it
+   with `attn terminal wait <terminal> --until prompt`.
+
+   ```sh
+   git fetch origin main && git worktree add --detach ../attn--perf-gates <commit>
+   cd ../attn--perf-gates && pnpm --dir app install --frozen-lockfile
+   caffeinate -i env ATTN_APP_CARGO_PROFILE=release make install INSTANCE=perfgate
+   caffeinate -i env ATTN_HARNESS_INSTANCE=perfgate node app/scripts/real-app-harness/scenario-perf-gates.mjs \
+     --workloads idle1,quiet4,rest,stream,launch
+   ```
+
+3. Read one `{"type":"summary"}` line per workload. The artifacts folder
+   that the `ATTN_VERDICT` line names holds `runs.jsonl` and each rest
+   sample.
+4. Read the stack under each sign that `rest` counts, because `rest` counts a
+   sign by one frame's name alone. Report each stack with the numbers. On
+   2026-12-04 the one timer sign sat under `AGX::Device::purgeDevice` →
+   `AGX::Heap::shrink`, Apple's Metal driver releasing its heap after launch.
+5. Clean up. The gates leave the instance's mock GitHub running, so stop it
+   first. Then clean the instance, remove the worktree, and close the terminal
+   with `attn terminal close <terminal>`. If `instance clean` cannot stop a
+   process, leave it and report the output
+   ([drive-attn Cleanup](../../.agents/skills/drive-attn/SKILL.md#cleanup)).
+
+   ```sh
+   ATTN_INSTANCE=perfgate pnpm --dir app run real-app:mock-github stop
+   ./attn instance clean perfgate
+   cd <clone> && git worktree remove --force ../attn--perf-gates
+   ```
+
+On the MacBook (Mac17,3) on 2026-12-04, the build took 141 s from an empty
+target folder, and the gates took 976 s (5 runs of each workload).
 
 ## Measuring on a copy of production
 
