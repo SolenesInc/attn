@@ -197,6 +197,14 @@ func (d *Daemon) applyOutpostCopyForLaunch(ctx context.Context, home string, row
 // dropStaleCopy keeps only the copy from the home this daemon is enrolled to, and closes a bridge from any
 // other home.
 func (d *Daemon) dropStaleCopy() error {
+	return d.refreshEnrollment(true)
+}
+
+func (d *Daemon) dropStaleCopyBeforeStart() error {
+	return d.refreshEnrollment(false)
+}
+
+func (d *Daemon) refreshEnrollment(configureBrout bool) error {
 	released := make(map[string]string)
 	for _, session := range d.store.List("") {
 		if d.copiedSession(session.ID) && d.lifetime(session.ID) == harness.InServer {
@@ -238,7 +246,9 @@ func (d *Daemon) dropStaleCopy() error {
 		d.configureOutposts()
 	}
 	d.configurePhoneAccess()
-	d.reloadBrout()
+	if configureBrout {
+		d.reloadBrout()
+	}
 	d.refreshJobQueueRole()
 	d.pruneRuntimesWithoutSession(d.life.Context())
 	for profile, agent := range released {

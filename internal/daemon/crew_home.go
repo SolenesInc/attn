@@ -396,7 +396,7 @@ func (d *Daemon) pointProfileNotebook(profileID, root string) (previous string, 
 }
 
 func (d *Daemon) setProfileNotebookRoot(profileID, root string) error {
-	_, err := d.setSetting(&protocol.SetSettingMessage{Cmd: protocol.CmdSetSetting, Key: setting.NotebookRoot.Key, Value: root, ProfileID: &profileID})
+	_, err := d.setSetting(d.life.Context(), &protocol.SetSettingMessage{Cmd: protocol.CmdSetSetting, Key: setting.NotebookRoot.Key, Value: root, ProfileID: &profileID})
 	return err
 }
 

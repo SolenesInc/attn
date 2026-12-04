@@ -41,8 +41,11 @@ func (s *Store) BackupNow(ctx context.Context, dir string) (string, error) {
 	if !s.durable {
 		return "", fmt.Errorf("backup: store is not durably backed (in-memory fallback), skipping backup")
 	}
-	if err := os.MkdirAll(dir, 0755); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", fmt.Errorf("backup: create dir %s: %w", dir, err)
+	}
+	if err := os.Chmod(dir, 0o700); err != nil {
+		return "", fmt.Errorf("backup: chmod dir %s: %w", dir, err)
 	}
 
 	existing, err := listRotatingBackups(dir)
@@ -78,6 +81,16 @@ func removeUnfinishedBackup(path string) {
 }
 
 func copyDatabaseToFile(ctx context.Context, source *sql.DB, target string) error {
+	f, err := os.OpenFile(target, os.O_CREATE|os.O_RDWR|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	if err := os.Chmod(target, 0o600); err != nil {
+		return err
+	}
 	conn, err := source.Conn(ctx)
 	if err != nil {
 		return err
@@ -88,9 +101,12 @@ func copyDatabaseToFile(ctx context.Context, source *sql.DB, target string) erro
 		return err
 	}
 	defer destination.Close()
-	return conn.Raw(func(driverConn any) error {
+	if err := conn.Raw(func(driverConn any) error {
 		return copyDatabase(destination.(*sqlite3.SQLiteConn), driverConn.(*sqliteConnection).SQLiteConn)
-	})
+	}); err != nil {
+		return err
+	}
+	return os.Chmod(target, 0o600)
 }
 
 func copyDatabase(destination, source *sqlite3.SQLiteConn) error {
@@ -135,8 +151,11 @@ func PruneBackups(dir string, keep int, protected map[string]struct{}) error {
 
 func backupPreMigration(db *sql.DB, dbPath string, version int) (string, error) {
 	dir := filepath.Join(filepath.Dir(dbPath), "backups")
-	if err := os.MkdirAll(dir, 0755); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", fmt.Errorf("create dir %s: %w", dir, err)
+	}
+	if err := os.Chmod(dir, 0o700); err != nil {
+		return "", fmt.Errorf("chmod dir %s: %w", dir, err)
 	}
 
 	stamp := time.Now().UTC().Format(backupNameLayout)
@@ -154,6 +173,10 @@ func backupPreMigration(db *sql.DB, dbPath string, version int) (string, error) 
 
 	if _, err := db.Exec("VACUUM INTO ?", target); err != nil {
 		return "", fmt.Errorf("vacuum into %s: %w", target, err)
+	}
+	if err := os.Chmod(target, 0o600); err != nil {
+		_ = os.Remove(target)
+		return "", fmt.Errorf("chmod %s: %w", target, err)
 	}
 
 	return target, nil

@@ -1656,11 +1656,35 @@ func openSQLite(dbPath string) (*sql.DB, *tableWrites, error) {
 		return nil, nil, err
 	}
 	dir := filepath.Dir(dbPath)
-	if err := os.MkdirAll(dir, 0755); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, nil, err
+	}
+	if dbPath != ":memory:" {
+		if err := ensurePrivateSQLiteFile(dbPath); err != nil {
+			return nil, nil, err
+		}
 	}
 	db, writes := connectSQLite(dbPath)
 	return db, writes, nil
+}
+
+func ensurePrivateSQLiteFile(dbPath string) error {
+	f, err := os.OpenFile(dbPath, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	if err := os.Chmod(dbPath, 0o600); err != nil {
+		return err
+	}
+	for _, suffix := range []string{"-wal", "-shm"} {
+		if err := os.Chmod(dbPath+suffix, 0o600); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
 }
 
 func connectSQLite(dbPath string) (*sql.DB, *tableWrites) {

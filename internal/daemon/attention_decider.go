@@ -22,6 +22,7 @@ import (
 	"github.com/victorarias/brout/decision"
 )
 
+// Cold headless claude --print starts in 1.2 to 4 s (docs/internal/harnesses/claude.md) plus one structured model turn; matches the turn classifier's 30 s budget (internal/sessionmonitor/classify.go).
 const attentionHeadlessTimeout = 30 * time.Second
 
 const attentionVerdictSchema = `{"type":"object","properties":{"verdict":{"type":"string","enum":["OPEN","QUIET","FINISHED"]},"label":{"type":["string","null"],"enum":["unread report","asks you","nothing wakes it","stuck wait","finished",null]},"reason":{"type":"string"}},"required":["verdict","label","reason"],"additionalProperties":false}`
@@ -30,10 +31,14 @@ func (d *Daemon) attentionSupervisor(session protocol.SessionID, agent protocol.
 	s := attention.Supervisor{RulesOnly: !d.on(setting.AttentionSupervisor), Headless: func(ctx context.Context, f attention.Facts) (attention.Verdict, error) {
 		return d.attentionHeadless(ctx, session, agent, f)
 	}}
-	d.retryFailedBroutLoad()
 	if d.broutDecides() {
 		s.Brout = func(ctx context.Context, f attention.Facts) (attention.Verdict, error) {
 			return d.attentionBrout(ctx, session, f)
+		}
+	} else if unavailable := d.broutUnavailableReason(); unavailable != "" {
+		d.retryFailedBroutLoad()
+		s.Brout = func(context.Context, attention.Facts) (attention.Verdict, error) {
+			return attention.Verdict{Failure: attention.FailureUnavailable}, errors.New(unavailable)
 		}
 	}
 	return s

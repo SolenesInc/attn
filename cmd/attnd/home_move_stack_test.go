@@ -455,6 +455,7 @@ func TestHomeMoveRollbackKeepsOneHomeAtATime(t *testing.T) {
 func TestARolledBackHomeShowsItsWaitAndASecondRollbackEndsIt(t *testing.T) {
 	cloud := testworld.StartCloud(t)
 	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
+	typesafe := testworld.StartSystemOne(t)
 	for _, s := range []*testworld.Stack{home, outpost} {
 		s.Vars = append(s.Vars, "SHELL=/bin/bash", "ATTN_CLOUD_URL="+cloud.HomeURL)
 	}
@@ -466,6 +467,8 @@ func TestARolledBackHomeShowsItsWaitAndASecondRollbackEndsIt(t *testing.T) {
 	pair.Start()
 	setPhoneAccess(t, pair.App, true)
 	testworld.Await(pair.App, protocol.EventPhonesUpdated, linkConnected)
+	requireApplied(t, applyBroutAt(home, typeSafeDocument(typesafe.URL, "ts-yield-key")))
+	awaitBroutServing(t, pair.App)
 	awaitMachineNotebook(t, pair.App, pair.Host, protocol.OutpostNotebookStateInSync)
 	if move := homeMoveJSON(t, home, "move", "outpost", "--via", "oldhome"); move.Step != "committed" {
 		t.Fatalf("move: %s", describeMove(move))
@@ -491,10 +494,15 @@ func TestARolledBackHomeShowsItsWaitAndASecondRollbackEndsIt(t *testing.T) {
 	if refused := home.Attn("home", "move", "outpost", "--via", "oldhome"); refused.Code == 0 || !strings.Contains(refused.Stderr, "rolled a move back") {
 		t.Fatalf("home move while yielded = %+v, want refusal while waiting for target", refused)
 	}
+	if state, _ := app.Initial.Settings[setting.BroutState.Key].(string); !strings.HasPrefix(state, "off: ") || !strings.Contains(state, "waits until") {
+		t.Fatalf("brout.state of a home waiting for its target is %q, want off naming the wait", state)
+	}
+	mark := app.EventCount()
 	if released := homeMoveJSON(t, home, "rollback"); released.Step != "rolled-back" || released.WaitsForTarget != nil {
 		t.Fatalf("a second rollback: %s", describeMove(released))
 	}
 	awaitLinked(app)
+	awaitBroutServed(t, app, mark, false)
 }
 
 // awaitLinked waits until the daemon behind app holds the home's Cloud Relay link.

@@ -59,7 +59,7 @@ func (d *Daemon) rememberChatModel(msg *protocol.ChatModelMessage, chosen chatAn
 	}
 	agent := string(session.Agent)
 	for key, value := range map[string]string{setting.ChatModel.For(agent).Key: model, setting.ChatEffort.For(agent).Key: protocol.Deref(msg.Effort)} {
-		if _, err := d.setSetting(&protocol.SetSettingMessage{Cmd: protocol.CmdSetSetting, Key: key, Value: value}); err != nil {
+		if _, err := d.setSetting(d.life.Context(), &protocol.SetSettingMessage{Cmd: protocol.CmdSetSetting, Key: key, Value: value}); err != nil {
 			d.logf("chat_model: remember %s for new %s chats: %v", key, agent, err)
 		}
 	}

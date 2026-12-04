@@ -291,10 +291,12 @@ Follow [Testing](docs/internal/testing.md). In short:
   `d.every` loops instead. `internal/supervise` owns long-lived daemon children.
 - Goroutines and timers in `internal/daemon` start through `d.life`
   (`lifetime.go`). `goTransport` is only for peer I/O.
-- Recent-file stat probes are the exception: filesystem calls cannot be
-  cancelled, so their workers may outlive requests and shutdown. Workers receive
-  copied inputs and only send to a buffered answer channel; the lifetime-owned
-  handler alone changes daemon state and forgets paths unanswered after 500ms.
+- Recent-file stat probes and brout keychain reads are the exceptions:
+  filesystem stat and OS keychain calls cannot be cancelled, so their workers
+  may outlive requests and shutdown. Workers receive copied inputs and only
+  send to a buffered answer channel; the lifetime-owned handler alone changes
+  daemon state (forgetting unanswered stat paths after 500ms, and dropping
+  superseded brout reads by generation).
 - A production stop does not drain. `attn daemon` has no signal handler, so the
   SIGTERM from `attn daemon stop` ends the process at once, and a process still
   alive after 5 s gets SIGKILL. Do not rely on work finishing at a stop: a write

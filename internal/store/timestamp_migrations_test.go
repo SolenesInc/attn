@@ -59,8 +59,19 @@ func TestTimestampedMigrationsApplyInEitherArrivalOrder(t *testing.T) {
 			if upgrade.From != first.version || upgrade.To != newer.version {
 				t.Fatalf("upgrade = %+v", upgrade)
 			}
-			if _, err := os.Stat(upgrade.BackupPath); err != nil {
+			backupInfo, err := os.Stat(upgrade.BackupPath)
+			if err != nil {
 				t.Fatalf("pre-migration backup: %v", err)
+			}
+			if got := backupInfo.Mode().Perm(); got != 0o600 {
+				t.Errorf("pre-migration backup mode = %04o, want 0600", got)
+			}
+			backupDirInfo, err := os.Stat(BackupDirForDatabase(path))
+			if err != nil {
+				t.Fatalf("pre-migration backup dir: %v", err)
+			}
+			if got := backupDirInfo.Mode().Perm(); got != 0o700 {
+				t.Errorf("pre-migration backup dir mode = %04o, want 0700", got)
 			}
 			if filepath.Dir(upgrade.BackupPath) != BackupDirForDatabase(path) || !strings.HasPrefix(filepath.Base(upgrade.BackupPath), "attn-premigration-") {
 				t.Fatalf("pre-migration backup %s; want an attn-premigration- file in %s", upgrade.BackupPath, BackupDirForDatabase(path))

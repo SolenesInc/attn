@@ -509,8 +509,8 @@ headers = { "x-team-token" = %q }
 }
 
 func TestAKeychainReadThatNeverAnswersHoldsNoCheckpoint(t *testing.T) {
-	w, app, judged := supervisorWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
 	keychain := testworld.StartKeychain(t)
+	w, app, judged := supervisorWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
 	t.Setenv(config.TestKeychainEnv, keychain.URL)
 	typesafe := typeSafeAt(t, w, app)
 	if shown := w.App().Initial.Settings[setting.BroutSecrets.Key]; shown != setting.SecretInKeychain {
@@ -519,7 +519,7 @@ func TestAKeychainReadThatNeverAnswersHoldsNoCheckpoint(t *testing.T) {
 	w.stop()
 	keychain.NeverAnswerReads()
 	w.start()
-	t.Cleanup(keychain.AnswerReads)
+	keychain.AwaitReads(t, 1)
 	app = w.App()
 	registerSessions(t, w, w.Client(), "reviewer")
 	if state := broutState(w); state != "off: brout.config is not read yet" {
@@ -531,14 +531,42 @@ func TestAKeychainReadThatNeverAnswersHoldsNoCheckpoint(t *testing.T) {
 	if n := judgedCount(judged); n != 1 {
 		t.Errorf("the headless call ran %d times while the keychain read hung, want 1", n)
 	}
-	if verdict := onlyVerdict(t, w, session); verdict.Decider != headlessDecider {
-		t.Errorf("the decision log holds %+v, want the verdict by %s", verdict, headlessDecider)
+	verdict := onlyVerdict(t, w, session)
+	if verdict.Decider != headlessDecider || verdict.Fallback != attention.FailureUnavailable || verdict.FallbackReason != "brout.config is not read yet" {
+		t.Errorf("the decision log holds %+v, want the verdict by %s with fallback unavailable because brout.config is not read yet", verdict, headlessDecider)
+	}
+	explained, err := w.Client().StateExplain(session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := explained.Verdict; v == nil || protocol.Deref(v.Fallback) != string(attention.FailureUnavailable) || protocol.Deref(v.FallbackReason) != "brout.config is not read yet" {
+		t.Errorf("state explain shows %+v, want fallback unavailable because brout.config is not read yet", v)
 	}
 	if calls := typesafe.Calls(); len(calls) != 0 {
 		t.Errorf("TypeSafe got %d requests while the keychain read hung, want none", len(calls))
 	}
 	if reads := keychain.Reads(); reads != 1 {
 		t.Errorf("the keychain got %d reads, want the one still in flight", reads)
+	}
+
+	applyBrout(t, app, "routing = []\n")
+	if state := broutState(w); state != "off: no routing entry" {
+		t.Errorf("clearing brout while a keychain read is hung left brout.state %q, want off: no routing entry", state)
+	}
+	keychain.AnswerReads()
+	w.awaitJobsSettled()
+	if state := broutState(w); state != "off: no routing entry" {
+		t.Errorf("after the superseded keychain read finished, brout.state became %q, want off: no routing entry", state)
+	}
+
+	applyBrout(t, app, typeSafeConfig(typesafe.URL, typeSafeKey))
+	beforeRestart := keychain.Reads()
+	w.stop()
+	keychain.NeverAnswerReads()
+	w.start()
+	keychain.AwaitReads(t, beforeRestart+1)
+	if state := broutState(w); state != "off: brout.config is not read yet" {
+		t.Errorf("after restarting with a hung keychain read, brout.state is %q", state)
 	}
 }
 
@@ -559,8 +587,16 @@ func TestABroutDocumentTheKeychainRefusedToReadIsReadAgainAtTheNextCheckpoint(t 
 	keychain.Restore()
 
 	first, _ := stopsQuietlyAndWaitsForItsVerdict(t, w, app)
-	if verdict := onlyVerdict(t, w, first); verdict.Decider != headlessDecider || judgedCount(judged) != 1 {
-		t.Errorf("the point after the failed load holds %+v, want the headless verdict", verdict)
+	verdict := onlyVerdict(t, w, first)
+	if verdict.Decider != headlessDecider || judgedCount(judged) != 1 || verdict.Fallback != attention.FailureUnavailable || !strings.Contains(verdict.FallbackReason, "the login keyring is locked") {
+		t.Errorf("the point after the failed load holds %+v, want the headless verdict with fallback unavailable naming the locked keyring", verdict)
+	}
+	explained, err := w.Client().StateExplain(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := explained.Verdict; v == nil || protocol.Deref(v.Fallback) != string(attention.FailureUnavailable) || !strings.Contains(protocol.Deref(v.FallbackReason), "the login keyring is locked") {
+		t.Errorf("state explain shows %+v, want fallback unavailable naming the locked keyring", v)
 	}
 	w.awaitJobsSettled()
 	if state := servingBrout(t, w); state == "" {
@@ -573,6 +609,26 @@ func TestABroutDocumentTheKeychainRefusedToReadIsReadAgainAtTheNextCheckpoint(t 
 	if calls := typesafe.Calls(); len(calls) != 1 || calls[0].Authorization != "Bearer "+typeSafeKey {
 		t.Errorf("TypeSafe got %+v, want one call with the key the keychain gave", calls)
 	}
+}
+
+func TestDaemonStartupQueriesTheKeychainOnce(t *testing.T) {
+	keychain := testworld.StartKeychain(t)
+	typesafe := testworld.StartSystemOne(t)
+	w := newWorld(t)
+	t.Setenv(config.TestKeychainEnv, keychain.URL)
+	t.Setenv(config.TypeSafeURLEnv, typesafe.URL)
+	app := w.App()
+	applyBrout(t, app, typeSafeConfig(typesafe.URL, typeSafeKey))
+	w.awaitJobsSettled()
+	before := keychain.Reads()
+
+	w.restart()
+	w.awaitJobsSettled()
+
+	if added := keychain.Reads() - before; added != 1 {
+		t.Errorf("daemon startup read the keychain %d times, want 1", added)
+	}
+	servingBrout(t, w)
 }
 
 func TestATypeSafeKeyTheKeychainRefusedToReadIsConvertedAtTheNextCheckpoint(t *testing.T) {
@@ -598,6 +654,9 @@ func TestATypeSafeKeyTheKeychainRefusedToReadIsConvertedAtTheNextCheckpoint(t *t
 	keychain.Restore()
 
 	first, _ := stopsQuietlyAndWaitsForItsVerdict(t, w, app)
+	if verdict := onlyVerdict(t, w, first); verdict.Decider != headlessDecider || verdict.Fallback != attention.FailureUnavailable || !strings.Contains(verdict.FallbackReason, "the login keyring is locked") {
+		t.Errorf("the point after the failed conversion holds %+v, want fallback unavailable naming the locked keyring", verdict)
+	}
 	w.awaitJobsSettled()
 	doc := w.App().Initial.Settings[setting.BroutConfig.Key]
 	if want := fmt.Sprintf(`{"routing":["typesafe/jev-latest"],"providers":{"typesafe":{"base_url":%q,"api_key":true}}}`, typesafe.URL); doc != want {
@@ -607,13 +666,9 @@ func TestATypeSafeKeyTheKeychainRefusedToReadIsConvertedAtTheNextCheckpoint(t *t
 		t.Errorf("after the keychain answered the home holds %+v", stored)
 	}
 	servingBrout(t, w)
-	deciders := []string{onlyVerdict(t, w, first).Decider}
-	if deciders[0] != typeSafeDecider {
-		next, _ := stopsQuietlyAndWaitsForItsVerdict(t, w, app)
-		deciders = append(deciders, onlyVerdict(t, w, next).Decider)
-	}
-	if last := deciders[len(deciders)-1]; last != typeSafeDecider {
-		t.Errorf("the points after the keychain answered were decided by %v, want %s by the first or the next", deciders, typeSafeDecider)
+	next, _ := stopsQuietlyAndWaitsForItsVerdict(t, w, app)
+	if verdict := onlyVerdict(t, w, next); verdict.Decider != typeSafeDecider {
+		t.Errorf("the next point holds %+v, want %s", verdict, typeSafeDecider)
 	}
 	if calls := typesafe.Calls(); len(calls) != 1 || calls[0].Authorization != "Bearer "+key {
 		t.Errorf("TypeSafe got %+v, want one call with the converted key", calls)

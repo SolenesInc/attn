@@ -382,7 +382,7 @@ func (d *Daemon) setHomePath(ctx context.Context, msg *protocol.HomePathSetMessa
 		if msg.ID != setting.ProjectsDirectory.Key {
 			return fmt.Errorf("%s names no folder", msg.ID)
 		}
-		_, err := d.setSetting(&protocol.SetSettingMessage{Cmd: protocol.CmdSetSetting, Key: msg.ID, Value: msg.Path})
+		_, err := d.setSetting(ctx, &protocol.SetSettingMessage{Cmd: protocol.CmdSetSetting, Key: msg.ID, Value: msg.Path})
 		return err
 	}
 	return fmt.Errorf("record %q holds no home-bound path", msg.Record)

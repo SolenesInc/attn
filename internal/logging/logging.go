@@ -36,7 +36,7 @@ func New(path string) (*Logger, error) {
 
 func newWithLimits(path string, maxBytes, retainedBytes, sizeCheckBytes int64) (*Logger, error) {
 	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0755); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
 

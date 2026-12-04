@@ -7,8 +7,10 @@ import (
 	"net/http/httptest"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/victorarias/attn/internal/config"
+	"github.com/victorarias/attn/internal/fakeagent"
 )
 
 // Keychain is a fake of the machine's keychain, which a world's daemon uses in place of its own. It starts present
@@ -26,6 +28,7 @@ type Keychain struct {
 	writeArrived   chan struct{}
 	deleteArrived  chan struct{}
 	reads          int
+	readSeen       chan struct{}
 	items          map[string]string
 	testEnding     chan struct{}
 }
@@ -39,10 +42,9 @@ func (w *World) UseKeychain() *Keychain {
 }
 
 // StartKeychain starts a fake keychain that an in-process daemon finds once the test sets config.TestKeychainEnv to
-// its URL. A read that never answers returns when the test ends, so start it after the daemon, whose stop waits for
-// that read.
+// its URL. A read that never answers returns when the test ends.
 func StartKeychain(t testing.TB) *Keychain {
-	k := &Keychain{items: map[string]string{}, testEnding: make(chan struct{})}
+	k := &Keychain{items: map[string]string{}, readSeen: make(chan struct{}), testEnding: make(chan struct{})}
 	server := httptest.NewServer(http.HandlerFunc(k.serve))
 	k.URL = server.URL
 	t.Cleanup(server.Close)
@@ -117,6 +119,26 @@ func (k *Keychain) Reads() int {
 	return k.reads
 }
 
+// AwaitReads waits until the keychain has received at least n item reads.
+func (k *Keychain) AwaitReads(t testing.TB, n int) {
+	t.Helper()
+	deadline := time.NewTimer(fakeagent.HangGuard)
+	defer deadline.Stop()
+	for {
+		k.mu.Lock()
+		got, seen := k.reads, k.readSeen
+		k.mu.Unlock()
+		if got >= n {
+			return
+		}
+		select {
+		case <-seen:
+		case <-deadline.C:
+			t.Fatalf("keychain received %d reads after %s, want at least %d", got, fakeagent.HangGuard, n)
+		}
+	}
+}
+
 func (k *Keychain) set(change func()) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
@@ -139,6 +161,8 @@ func (k *Keychain) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Path != "/" && r.Method == http.MethodGet {
 		k.reads++
+		close(k.readSeen)
+		k.readSeen = make(chan struct{})
 	}
 	k.mu.Unlock()
 	if arrived != nil {

@@ -661,7 +661,7 @@ func (d *Daemon) defineCodeNav(ctx context.Context, repositoryDir, given, defini
 	} else if _, ok := d.codeNavSetDefinitions(origin)[language]; !ok {
 		return protocol.CodeNavDefineResult{}, fmt.Errorf("no definition of %s is set for %s; `attn nav status` lists them", language, origin)
 	}
-	if _, err := d.setSetting(&protocol.SetSettingMessage{Cmd: protocol.CmdSetSetting, Key: key, Value: value}); err != nil {
+	if _, err := d.setSetting(ctx, &protocol.SetSettingMessage{Cmd: protocol.CmdSetSetting, Key: key, Value: value}); err != nil {
 		return protocol.CodeNavDefineResult{}, err
 	}
 	return protocol.CodeNavDefineResult{Key: key, Origin: origin, Definition: optional(value)}, nil

@@ -154,6 +154,7 @@ func (d *Daemon) holdForMove() {
 	d.homeMove.lift = d.store.Fence()
 	d.homeMove.mu.Unlock()
 	d.configurePhoneAccess()
+	d.reloadBrout()
 	d.refreshJobQueueRole()
 }
 
@@ -176,6 +177,7 @@ func (d *Daemon) releaseMoveHold() {
 		lift()
 	}
 	d.configurePhoneAccess()
+	d.reloadBrout()
 	d.refreshJobQueueRole()
 }
 
@@ -1587,6 +1589,7 @@ func (d *Daemon) endHomeYield() {
 	d.homeMove.yielded = false
 	d.homeMove.mu.Unlock()
 	d.configurePhoneAccess()
+	d.reloadBrout()
 	d.refreshJobQueueRole()
 }
 

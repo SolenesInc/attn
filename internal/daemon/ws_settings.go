@@ -37,7 +37,7 @@ func (d *Daemon) handleSetSettingWS(client *wsClient, msg *protocol.SetSettingMe
 	if known && spec.Scope == setting.PerProfile && protocol.Deref(msg.ProfileID) == "" {
 		msg.ProfileID = protocol.Ptr(d.profileForClient(client))
 	}
-	_, err := d.setSetting(msg)
+	_, err := d.setSetting(d.life.Context(), msg)
 	response := &protocol.SettingsUpdatedMessage{Event: protocol.EventSettingsUpdated, RequestID: msg.RequestID, ChangedKey: protocol.Ptr(msg.Key), Success: protocol.Ptr(err == nil)}
 	if err != nil {
 		d.logf("Setting validation failed: %v", err)
@@ -49,8 +49,8 @@ func (d *Daemon) handleSetSettingWS(client *wsClient, msg *protocol.SetSettingMe
 	}
 }
 
-func (d *Daemon) setSetting(msg *protocol.SetSettingMessage) (*protocol.SettingEntry, error) {
-	return Call[*protocol.SettingEntry](d.life.Context(), d.router(), *msg)
+func (d *Daemon) setSetting(ctx context.Context, msg *protocol.SetSettingMessage) (*protocol.SettingEntry, error) {
+	return Call[*protocol.SettingEntry](ctx, d.router(), *msg)
 }
 
 func (d *Daemon) applySetting(_ context.Context, msg protocol.SetSettingMessage) (*protocol.SettingEntry, error) {

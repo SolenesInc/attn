@@ -22,6 +22,18 @@ func (s *Store) KeepSecretsInKeychainOf(daemonID string) {
 	s.keychainOf = daemonID
 }
 
+func (s *Store) KeychainDaemonID() string {
+	return s.keychainOf
+}
+
+func ReadSecretInKeychain(daemonID, key string) (string, error) {
+	k, found := keychainOf(daemonID)
+	if !found {
+		return "", fmt.Errorf("%s is in the keychain, and attn finds no keychain on this machine", key)
+	}
+	return k.Get(key)
+}
+
 func (s *Store) keychain() (keychain.Keychain, bool) {
 	return keychainOf(s.keychainOf)
 }
@@ -74,11 +86,7 @@ func (s *Store) Secret(key string) (string, error) {
 	case "":
 		return "", nil
 	case setting.SecretInKeychain:
-		k, found := s.keychain()
-		if !found {
-			return "", fmt.Errorf("%s is in the keychain, and attn finds no keychain on this machine", key)
-		}
-		return k.Get(key)
+		return ReadSecretInKeychain(s.keychainOf, key)
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()

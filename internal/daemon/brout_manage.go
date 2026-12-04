@@ -33,14 +33,22 @@ type broutSecrets map[string]broutProviderSecrets
 
 func (s broutHomeStore) Load() (gateway.Config, error) {
 	d := s.d
-	if !d.enrollmentStatus().IsHome() {
+	if !d.runsHomeRole() {
 		return gateway.Config{}, nil
 	}
 	doc, err := parseBroutDocument(d.store.GetSetting(setting.BroutConfig.Key))
 	if err != nil {
 		return gateway.Config{}, err
 	}
-	stored, err := d.store.Secret(setting.BroutSecrets.Key)
+	var stored string
+	d.broutLoad.mu.Lock()
+	preloaded := d.broutLoad.preloaded
+	d.broutLoad.mu.Unlock()
+	if preloaded != nil {
+		stored, err = preloaded.value, preloaded.err
+	} else {
+		stored, err = d.store.Secret(setting.BroutSecrets.Key)
+	}
 	if err != nil {
 		return gateway.Config{}, err
 	}
@@ -52,30 +60,38 @@ func (s broutHomeStore) Load() (gateway.Config, error) {
 }
 
 func (s broutHomeStore) Save(doc gateway.Config) error {
+	_, err := s.saveReturningSecrets(doc)
+	return err
+}
+
+func (s broutHomeStore) saveReturningSecrets(doc gateway.Config) (string, error) {
 	d := s.d
 	if !d.enrollmentStatus().IsHome() {
-		return errors.New("brout's document is kept at the home")
+		return "", errors.New("brout's document is kept at the home")
+	}
+	if idle := d.homeMoveIdle(); idle != "" {
+		return "", errors.New(idle)
 	}
 	kept, secrets := splitBroutSecrets(doc)
 	value := ""
 	if len(secrets) > 0 {
 		encoded, err := json.Marshal(secrets)
 		if err != nil {
-			return err
+			return "", err
 		}
 		value = string(encoded)
 	}
 	if len(value) > broutSecretsLimit {
-		return fmt.Errorf("brout's secrets take %d bytes, past the %d bytes one macOS keychain item holds; attn keeps every key and header value in one item, so shorten or remove one", len(value), broutSecretsLimit)
+		return "", fmt.Errorf("brout's secrets take %d bytes, past the %d bytes one macOS keychain item holds; attn keeps every key and header value in one item, so shorten or remove one", len(value), broutSecretsLimit)
 	}
 	if _, err := d.store.SetSecret(setting.BroutSecrets.Key, value); err != nil {
-		return err
+		return "", err
 	}
 	text, err := json.Marshal(kept)
 	if err != nil {
-		return err
+		return "", err
 	}
-	return d.store.SetSettingChecked(setting.BroutConfig.Key, string(text))
+	return value, d.store.SetSettingChecked(setting.BroutConfig.Key, string(text))
 }
 
 func parseBroutDocument(text string) (gateway.Config, error) {
@@ -138,33 +154,42 @@ func splitBroutSecrets(doc gateway.Config) (gateway.Config, broutSecrets) {
 	return kept, secrets
 }
 
-func (d *Daemon) convertTypeSafeKey() error {
+func (d *Daemon) convertTypeSafeKeyWith(fetched broutKeychainFetch) (*string, error) {
 	key := setting.BroutTypeSafeKey.Key
-	if !d.enrollmentStatus().IsHome() || d.store.GetSetting(key) == "" {
-		return nil
+	if !d.runsHomeRole() || d.store.GetSetting(key) == "" {
+		return nil, nil
 	}
+	var savedSecrets *string
 	if strings.TrimSpace(d.store.GetSetting(setting.BroutConfig.Key)) == "" {
-		value, err := d.store.Secret(key)
+		var value string
+		var err error
+		if fetched.hasLegacy {
+			value, err = fetched.legacyValue, fetched.legacyErr
+		} else {
+			value, err = d.store.Secret(key)
+		}
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if value != "" {
 			typesafe := gateway.Provider{APIKey: gateway.Set(value), BaseURL: config.TypeSafeURL()}
 			doc := gateway.Config{Routing: []string{broutTypeSafeRoute}, Providers: map[string]gateway.Provider{"typesafe": typesafe}}
-			if err := (broutHomeStore{d}).Save(doc); err != nil {
-				return err
+			encoded, err := (broutHomeStore{d}).saveReturningSecrets(doc)
+			if err != nil {
+				return nil, err
 			}
+			savedSecrets = &encoded
 		}
 	}
 	if _, err := d.store.SetSecret(key, ""); err != nil {
-		return err
+		return savedSecrets, err
 	}
 	d.store.DeleteSetting(key)
 	d.logf("brout: converted %s into %s", key, setting.BroutConfig.Key)
 	for _, changed := range []string{key, setting.BroutSecrets.Key, setting.BroutConfig.Key} {
 		d.publishFact(FactSettingChanged, changed, nil)
 	}
-	return nil
+	return savedSecrets, nil
 }
 
 type broutApplied struct {
@@ -177,9 +202,17 @@ func (d *Daemon) broutApply(_ context.Context, msg protocol.BroutApplyMessage) (
 	if !d.enrollmentStatus().IsHome() {
 		return broutApplied{}, errors.New("brout's document is kept at the home")
 	}
+	if idle := d.homeMoveIdle(); idle != "" {
+		return broutApplied{}, errors.New(idle)
+	}
 	doc, ignored, err := parseBroutApply(msg)
 	if err == nil {
+		d.broutLoad.reloadMu.Lock()
 		err = d.brout.Apply(doc)
+		if err == nil {
+			d.cancelBroutLoad(nil)
+		}
+		d.broutLoad.reloadMu.Unlock()
 	}
 	if refused, ok := errors.AsType[*gateway.FieldError](err); ok {
 		return broutApplied{Field: refused.Field, Refusal: refused.Message}, nil
@@ -187,7 +220,6 @@ func (d *Daemon) broutApply(_ context.Context, msg protocol.BroutApplyMessage) (
 	if err != nil {
 		return broutApplied{}, err
 	}
-	d.setBroutLoad(nil)
 	d.settingChanged(setting.BroutSecrets.Key, d.store.GetSetting(setting.BroutSecrets.Key))
 	d.settingChanged(setting.BroutConfig.Key, d.store.GetSetting(setting.BroutConfig.Key))
 	return broutApplied{Document: d.broutDocument(ignored)}, nil
@@ -219,6 +251,10 @@ func (d *Daemon) broutDocument(ignored []string) *protocol.BroutDocument {
 }
 
 func (d *Daemon) broutTest(ctx context.Context, msg protocol.BroutTestMessage) (*protocol.BroutTestResult, error) {
+	if reason := d.broutUnavailableReason(); reason != "" {
+		d.retryFailedBroutLoad()
+		return nil, errors.New(reason)
+	}
 	attempt := d.brout.Test(ctx, msg.Model)
 	result := &protocol.BroutTestResult{Model: msg.Model, Status: attempt.Status, DurationMs: int(attempt.Duration.Milliseconds())}
 	if attempt.Error != "" {
@@ -254,6 +290,10 @@ func (d *Daemon) handleBroutWS(client *wsClient, msg any) {
 func (d *Daemon) broutCommands() map[string]command.Handler {
 	return map[string]command.Handler{
 		"brout show": command.Typed(func(_ context.Context, _ command.Caller, _ command.BroutShowArgs) (any, error) {
+			if reason := d.broutUnavailableReason(); reason != "" {
+				d.retryFailedBroutLoad()
+				return nil, errors.New(reason)
+			}
 			return d.broutDocument(nil), nil
 		}),
 		"brout apply": command.Typed(func(ctx context.Context, _ command.Caller, args command.BroutApplyArgs) (any, error) {
@@ -267,13 +307,20 @@ func (d *Daemon) broutCommands() map[string]command.Handler {
 			return applied.Document, nil
 		}),
 		"brout test": command.Typed(func(ctx context.Context, _ command.Caller, args command.BroutTestArgs) (any, error) {
+			if reason := d.broutUnavailableReason(); reason != "" {
+				d.retryFailedBroutLoad()
+				return nil, errors.New(reason)
+			}
 			models := d.brout.Routing()
 			if model := args.Model; model != "" {
 				models = []string{model}
 			}
 			results := protocol.BroutTestResults{Results: []protocol.BroutTestResult{}}
 			for _, model := range models {
-				tested, _ := d.broutTest(ctx, protocol.BroutTestMessage{Cmd: protocol.CmdBroutTest, Model: model})
+				tested, err := d.broutTest(ctx, protocol.BroutTestMessage{Cmd: protocol.CmdBroutTest, Model: model})
+				if err != nil {
+					return nil, err
+				}
 				results.Results = append(results.Results, *tested)
 			}
 			return results, nil

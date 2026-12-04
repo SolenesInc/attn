@@ -225,6 +225,7 @@ type Daemon struct {
 	compactions                 compactionLedger
 	attention                   attentionCheckpoints
 	brout                       *gateway.Gateway
+	broutServer                 http.Handler
 	broutLoad                   broutLoad
 	broutEndpoint               broutEndpoint
 	homeReports                 homeReportQueue
@@ -620,7 +621,7 @@ func (d *Daemon) Start() error {
 		d.Stop()
 	}()
 	d.loginEnv.Begin()
-	d.brout = d.newBroutGateway()
+	d.initBrout()
 	if d.daemonInstanceID == "" {
 		instanceID, err := enrollment.EnsureDaemonID(d.dataRoot)
 		if err != nil {
@@ -670,7 +671,7 @@ func (d *Daemon) Start() error {
 	if d.agentKey.err != nil {
 		d.logf("agent tools refuse every call: %v", d.agentKey.err)
 	}
-	if err := d.dropStaleCopy(); err != nil {
+	if err := d.dropStaleCopyBeforeStart(); err != nil {
 		d.logf("drop the copy of terminals run for another home: %v", err)
 	}
 	d.applyHeadlessContextWindowCap()
@@ -700,7 +701,6 @@ func (d *Daemon) Start() error {
 	d.run = run
 	d.configureAnalytics()
 	d.configurePhoneAccess()
-	d.reloadBrout()
 	d.recordAnalytics(analytics.StreamSample, "daemon_start", d.run.ID, previous)
 	d.ensureCrewCollections()
 	d.importCrewHomes()

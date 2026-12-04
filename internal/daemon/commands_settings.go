@@ -17,9 +17,9 @@ func (d *Daemon) settingsCommands() map[string]command.Handler {
 			_, entry, err := d.settingsList(settingsQuery(c, args.Key, false))
 			return entry, err
 		}),
-		"settings set": command.Typed(func(_ context.Context, c command.Caller, args command.SettingsSetArgs) (any, error) {
+		"settings set": command.Typed(func(ctx context.Context, c command.Caller, args command.SettingsSetArgs) (any, error) {
 			session, profile := settingsCaller(c)
-			return d.setSetting(&protocol.SetSettingMessage{Cmd: protocol.CmdSetSetting, SourceSessionID: session, ProfileID: profile, Key: args.Key, Value: protocol.Deref(args.Value)})
+			return d.setSetting(ctx, &protocol.SetSettingMessage{Cmd: protocol.CmdSetSetting, SourceSessionID: session, ProfileID: profile, Key: args.Key, Value: protocol.Deref(args.Value)})
 		}),
 	}
 }

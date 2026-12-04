@@ -43,6 +43,9 @@ func TestTheDaemonBacksUpOnStartKeepingTheNewestRotationAndPreMigrationSnapshots
 			t.Fatalf("after starting, the daemon has taken backups %v, want one", taken)
 		}
 		assertUsableDatabase(t, filepath.Join(backups, taken[0]))
+		assertMode(t, backups, 0o700)
+		assertMode(t, filepath.Join(backups, taken[0]), 0o600)
+		assertMode(t, filepath.Join(w.Dir, "attn.db"), 0o600)
 		if got := backupsNamed(t, backups, "attn-1999"); !slices.Equal(got, slices.Sorted(slices.Values(rotating[2:]))) {
 			t.Errorf("the rotation kept %v, want the %d newest older backups %v beside the one taken", got, backupRotationKeep-1, rotating[2:])
 		}
@@ -89,6 +92,17 @@ func backupsNamed(t *testing.T, dir, prefix string) []string {
 		}
 	}
 	return names
+}
+
+func assertMode(t *testing.T, path string, want os.FileMode) {
+	t.Helper()
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("stat %s: %v", path, err)
+	}
+	if got := info.Mode().Perm(); got != want {
+		t.Errorf("%s mode = %04o, want %04o", path, got, want)
+	}
 }
 
 func assertUsableDatabase(t *testing.T, path string) {
