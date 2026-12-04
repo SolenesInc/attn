@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "c0a3818a85447382bc5fc198ad63efa39bde0d92",
+  "head": "867ba0b22a36ad55fd629b051c4e3169ed2158f3",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 216.227,
+    "ranOn": "061f1894194e7a642da90187088b947496828024"
+  },
+  "noMediaReason": "Card wording and a protocol field, covered by app and daemon wire tests",
+  "recordings": []
+}
