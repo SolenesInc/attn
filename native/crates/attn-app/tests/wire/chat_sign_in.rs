@@ -931,3 +931,52 @@ fn a_download_started_again_after_cancel_is_ended_only_by_its_own_answer() {
         Some("The download stopped.")
     );
 }
+
+#[test]
+fn a_chat_signs_in_by_keyboard_alone_and_one_return_sends_the_words_that_waited() {
+    let daemon = Daemon::scripted();
+    daemon.answer_in_turn(
+        "chat_providers",
+        [
+            attn_testkit::Answer::Reply(providers("signed_out")),
+            attn_testkit::Answer::Hold,
+        ],
+    );
+    daemon.on("chat_sign_in", |_| browser_sign_in("waiting"));
+    daemon.on("chat_sign_in_answer", |request| {
+        match request["pasted"].as_str() {
+            None => Vec::new(),
+            Some(_) => vec![message(ChatSignInResultMessage {
+                sign_in: Some(ChatSignIn {
+                    provider: "script".into(),
+                    flow: "flow-1".into(),
+                    phase: "succeeded".into(),
+                    message: Some("me@example.com".into()),
+                    ..ChatSignIn::default()
+                }),
+                success: true,
+                ..ChatSignInResultMessage::new()
+            })],
+        }
+    });
+    let mut world = start_as(daemon, sigma(None));
+    emit(&mut world, 1, true, timeline(rows(), idle()));
+    click(&mut world, COMPOSER);
+    world.gesture(|app| app.type_text("carry on"));
+    world.settle();
+    press(&mut world, Key::Enter);
+    assert_eq!(focused(&world), Some(part("paste")));
+    world.gesture(|app| app.type_text("code-1"));
+    world.settle();
+    press(&mut world, Key::Enter);
+    assert!(
+        !shows(&world, CARD),
+        "the card goes once the sign-in succeeds, before the listing is read again:\n{}",
+        world.screen()
+    );
+    assert_eq!(focused(&world), Some(COMPOSER.to_owned()));
+    press(&mut world, Key::Enter);
+    let sends = sent(&world, "chat_send");
+    assert_eq!(sends.len(), 1, "{sends:?}");
+    assert!(sends[0].to_string().contains("carry on"), "{}", sends[0]);
+}

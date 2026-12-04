@@ -314,6 +314,27 @@ pub(crate) fn shells_shown(state: &State) -> Vec<Owner> {
         .collect()
 }
 
+/// A sign-in that succeeded hands the keyboard to the composer of each chat whose card held it,
+/// or of the chat it was in when nothing holds it, so Return sends the words that waited.
+pub(crate) fn signed_in(state: &State, provider: &Provider, tx: &mut Tx) {
+    let focused = tx.focused().map(str::to_owned);
+    let chats = (crate::desktop::terminal_panes(&state.facts, &state.window).into_iter())
+        .filter(|pane| pane.is_chat())
+        .filter(|pane| {
+            accounts::of_chat(&state.facts, &pane.session_id).as_ref() == Some(provider)
+        });
+    for pane in chats {
+        let card = key(&pane.pane_id);
+        let here = focused
+            .as_deref()
+            .is_none_or(|key| key.starts_with(&card) || key == super::view_key(&pane.pane_id));
+        if here {
+            tx.focus(super::talk::composer_key(&pane.pane_id), true);
+            return;
+        }
+    }
+}
+
 /// The Settings chord hands the keyboard back from the sign-in shell to its card's Cancel.
 pub(crate) fn hand_back(state: &State, owner: &Owner, tx: &mut Tx) {
     if let Some((key, _)) = (cards_shown(state).into_iter()).find(|(_, p)| p.shell() == *owner) {

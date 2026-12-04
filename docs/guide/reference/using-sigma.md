@@ -111,7 +111,7 @@ shows above the composer, and Send and Continue wait. The composer keeps what
 you write, and Return in it presses the card's main button. A provider that
 signs in with a command, such as Claude, runs it in a terminal the card holds,
 on the chat's machine; once the command ends and the account is there, the card
-goes and Send works. While that terminal holds the keyboard, the Settings
+goes, the composer takes the keyboard back, and Return sends what waited. While that terminal holds the keyboard, the Settings
 shortcut gives the keyboard back to the card's **Cancel**. A provider that signs
 in on a web page, such as ChatGPT or agy, opens it in your browser, on the
 computer you run Attn on, and the card's field takes what the page gives you:

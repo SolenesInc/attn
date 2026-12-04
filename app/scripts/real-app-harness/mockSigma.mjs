@@ -6,6 +6,7 @@
 // recorded timeline changes, sent one at a time as each watcher acknowledges
 // the last, as Sigma folds what changes while a watcher falls behind.
 
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
@@ -17,6 +18,17 @@ export const MOCK_SIGMA_PID = 'mock-sigma.pid';
 export const MOCK_SIGMA_MODEL = { provider: 'anthropic', id: 'claude-opus-5-5', efforts: ['low', 'medium', 'high'] };
 export const MOCK_SIGMA_OTHER_MODEL = { provider: 'anthropic', id: 'claude-fable-5-2', efforts: ['low', 'medium', 'high'] };
 export const MOCK_SIGMA_ANSWERS = '.attn-mock-sigma.answers.jsonl';
+export const MOCK_SIGMA_ACCOUNTS = '.attn-mock-sigma.accounts.json';
+// The code a mock provider's terminal sign-in takes, as a provider's page would show it.
+export const MOCK_SIGMA_SIGN_IN_CODE = 'mock-sign-in-code';
+
+// The providers the mock lists in place of its one ready provider, written into its home
+// (SIGMA_HOME) before it serves: [{id, name, status, account}]. A provider signs in in a
+// terminal: `mockSigma.mjs login` asks for MOCK_SIGMA_SIGN_IN_CODE and exits 0 when given it.
+export function writeMockSigmaAccounts(sigmaHome, providers) {
+  fs.mkdirSync(sigmaHome, { recursive: true });
+  fs.writeFileSync(path.join(sigmaHome, MOCK_SIGMA_ACCOUNTS), `${JSON.stringify(providers)}\n`, 'utf8');
+}
 
 // Sigma's timeline/rows default page (packages/protocol, timeline/rows).
 const ROWS_LIMIT = 40;
@@ -193,6 +205,9 @@ class Server {
     this.home = home;
     this.conversations = new Map();
     this.statusWatchers = new Set();
+    this.authWatchers = new Set();
+    this.signIns = new Map();
+    this.providers = readAccounts(home);
   }
 
   conversation(id) {
@@ -294,6 +309,12 @@ class Server {
     conversation.change([['s', ['state', 'model'], { provider, model: conversation.model, ...(effort ? { effort } : {}) }]]);
   }
 
+  signInChanged(state) {
+    this.signIns.set(state.provider, state);
+    for (const watch of this.authWatchers) watch.peer.chunk(watch.id, [state]);
+    return state;
+  }
+
   handle(peer, id, method, params = {}) {
     switch (method) {
       case 'initialize':
@@ -304,7 +325,41 @@ class Server {
           { id: MOCK_SIGMA_OTHER_MODEL.id, name: 'Claude Fable 5.2', description: 'The mock Sigma model to switch to', efforts: MOCK_SIGMA_OTHER_MODEL.efforts },
         ] }];
       case 'providers/list':
-        return [{ id: MOCK_SIGMA_MODEL.provider, name: 'Claude', driver: MOCK_SIGMA_MODEL.provider, signIn: [], health: { status: 'ready', checkedAt: 0 } }];
+        return this.providers.map((p) => ({
+          id: p.id, name: p.name, driver: p.id, signIn: ['terminal'],
+          health: { status: p.status, checkedAt: 0, ...(p.status === 'ready' && p.account ? { account: p.account } : {}) },
+        }));
+      case 'auth/watch':
+        this.authWatchers.add({ peer, id });
+        if (this.signIns.size) peer.chunk(id, [...this.signIns.values()]);
+        return undefined;
+      case 'auth/start': {
+        const provider = this.providers.find((p) => p.id === params.provider);
+        if (!provider) throw new Error('UnknownProvider');
+        const running = this.signIns.get(provider.id);
+        if (running && !signInEnded(running)) return running;
+        const flow = crypto.randomUUID();
+        const started = this.signInChanged({ provider: provider.id, flow, phase: 'starting' });
+        setImmediate(() => this.signInChanged({
+          provider: provider.id, flow, phase: 'waiting',
+          interaction: { _tag: 'terminal', command: [process.execPath, MOCK_SIGMA_EXECUTABLE, 'login'], env: {} },
+        }));
+        return started;
+      }
+      case 'auth/respond':
+      case 'auth/cancel': {
+        const running = this.signIns.get(params.provider);
+        if (!running || running.flow !== params.flow || signInEnded(running)) return { accepted: false };
+        const provider = this.providers.find((p) => p.id === params.provider);
+        const signedIn = method === 'auth/respond' && params.response?._tag === 'terminal_exited' && params.response.success;
+        if (signedIn) provider.status = 'ready';
+        this.signInChanged({
+          provider: provider.id, flow: running.flow,
+          phase: method === 'auth/cancel' ? 'cancelled' : signedIn ? 'succeeded' : 'failed',
+          ...(signedIn ? { message: provider.account } : method === 'auth/respond' ? { message: 'The sign-in did not finish.' } : {}),
+        });
+        return { accepted: true };
+      }
       case 'conversation/start':
       case 'conversation/open': {
         const conversation = this.conversations.get(params.id) ?? new Conversation(params);
@@ -407,6 +462,7 @@ class Server {
     const gone = () => {
       for (const watcher of peer.timelines.values()) watcher.end();
       for (const watch of this.statusWatchers) if (watch.peer === peer) this.statusWatchers.delete(watch);
+      for (const watch of this.authWatchers) if (watch.peer === peer) this.authWatchers.delete(watch);
     };
     socket.on('close', gone);
     socket.on('error', gone);
@@ -419,6 +475,7 @@ class Server {
       if (frame.method === '@effect/rpc/Interrupt') {
         peer.timelines.get(requestId)?.end();
         peer.timelines.delete(requestId);
+        for (const watch of this.authWatchers) if (watch.peer === peer && watch.id === requestId) this.authWatchers.delete(watch);
       }
       return;
     }
@@ -454,6 +511,32 @@ function serve() {
   });
 }
 
+// A provider's terminal sign-in: asks for the code its page would show, and exits 0 when given it.
+function login() {
+  process.stdout.write('Paste the code the sign-in page shows: ');
+  let typed = '';
+  process.stdin.setEncoding('utf8');
+  process.stdin.on('data', (data) => {
+    typed += data;
+    if (!typed.includes('\n')) return;
+    const ok = typed.trim() === MOCK_SIGMA_SIGN_IN_CODE;
+    process.stdout.write(ok ? 'Signed in.\n' : 'That code did not work.\n');
+    process.exit(ok ? 0 : 1);
+  });
+}
+
+function readAccounts(home) {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(home, MOCK_SIGMA_ACCOUNTS), 'utf8'));
+  } catch {
+    return [{ id: MOCK_SIGMA_MODEL.provider, name: 'Claude', status: 'ready' }];
+  }
+}
+
+function signInEnded(state) {
+  return !['starting', 'waiting', 'verifying'].includes(state.phase);
+}
+
 function stopWith(listener, socketPath) {
   const stop = () => {
     listener.close();
@@ -468,6 +551,7 @@ function stopWith(listener, socketPath) {
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === MOCK_SIGMA_EXECUTABLE) {
   const [command] = process.argv.slice(2);
   if (command === 'serve') serve();
+  else if (command === 'login') login();
   else if (command === '--version' || command === 'version') console.log('sigma mock');
   else {
     console.error(`mock sigma: unknown command ${command ?? ''}`);

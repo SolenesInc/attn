@@ -14,6 +14,13 @@ export const scenarioCatalog = [
     freshWorldAfter: true,
   },
   {
+    id: 'native-chat-sign-in',
+    runnerId: 'NATIVE-CHAT-SIGN-IN',
+    label: 'A Sigma chat whose provider has no account signs in from its dock by keyboard alone, and Return then sends the words that waited',
+    command: ['node', 'scripts/real-app-harness/scenario-native-chat-sign-in.mjs'],
+    freshWorldAfter: true,
+  },
+  {
     id: 'native-sidebar-session',
     runnerId: 'NATIVE-SIDEBAR-SESSION',
     label: 'The native app launches parked, lists a shell session in its sidebar, takes a press on its row and paints the session menu row that keys reach',

@@ -157,6 +157,17 @@ impl Accounts {
         self.pasted.remove(provider);
     }
 
+    /// Takes `provider` as ready once its sign-in succeeded, until the listing read again says
+    /// how it stands.
+    fn ready(&mut self, provider: &Provider, account: Option<String>) {
+        let listed = (self.listed.get_mut(&provider.harness()))
+            .and_then(|providers| providers.iter_mut().find(|p| p.id == provider.id));
+        if let Some(listed) = listed {
+            listed.status = "ready".into();
+            listed.account = account.or(listed.account.take());
+        }
+    }
+
     fn keep(&mut self, harness: Harness, provider: ChatProvider) {
         let providers = self.listed.entry(harness).or_default();
         match providers.iter_mut().find(|p| p.id == provider.id) {
@@ -618,6 +629,9 @@ fn signed(state: &mut State, provider: Provider, answer: Answer, tx: &mut Tx) {
         return;
     }
     let result = answer.parse::<ChatSignInResultMessage>();
+    let signed_in = (result.as_ref().and_then(|r| r.sign_in.as_ref()))
+        .filter(|sign_in| sign_in.phase == "succeeded")
+        .map(|sign_in| sign_in.message.clone());
     let next = match (answer.outcome(), result.and_then(|r| r.sign_in)) {
         (Err(why), _) => Some(Signing::Failed(why)),
         (Ok(_), None) => None,
@@ -648,6 +662,10 @@ fn signed(state: &mut State, provider: Provider, answer: Answer, tx: &mut Tx) {
             accounts(state).end_sign_in(&provider);
             list(state, provider.harness(), true, tx);
         }
+    }
+    if let Some(account) = signed_in {
+        accounts(state).ready(&provider, account);
+        crate::chat::signed_in(state, &provider, tx);
     }
     accounts(state).changed();
     match shell {
