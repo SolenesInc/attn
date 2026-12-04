@@ -19,7 +19,7 @@ import (
 
 const farHome = "/home/far"
 
-func TestAnAsksLinksAndCodeBlocksNameTheMachineTheyAreOnAndAMisspelledMachineIsRefusedWithItsLine(t *testing.T) {
+func TestAnAsksLinksAndCodeBlocksNameTheMachineTheyAreOnAndAMisspelledMachineOrAShellBlockWithoutOneIsRefusedWithItsLine(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "asks_enabled", "true")
@@ -74,6 +74,19 @@ func TestAnAsksLinksAndCodeBlocksNameTheMachineTheyAreOnAndAMisspelledMachineIsR
 		t.Fatalf("an ask that links fra:~/notes/plan.md: %v, want a refusal with its line and the machines", err)
 	}
 	t.Logf("an ask that links fra:~/notes/plan.md: %v", err)
+
+	for _, info := range []string{"sh", "bash title=\"deploy\""} {
+		markdown := "How a run goes on your Mac:\n\n```" + info + "\ncd ~/projects/victor/attn\n```\n"
+		_, err = ask(markdown)
+		if err == nil || !strings.Contains(err.Error(), "line 3") || !strings.Contains(err.Error(), "<machine>:<folder>") || !strings.Contains(err.Error(), "(yours)") || !strings.Contains(err.Error(), "far") {
+			t.Fatalf("an ask with a ```%s block: %v, want a refusal with its line and the machines", info, err)
+		}
+		t.Logf("an ask with a ```%s block: %v", info, err)
+		err = cli.RunCommand("ask amend", asker, command.AskAmendArgs{Ask: opened.ID, Markdown: markdown, BaseDir: folder}, &amended)
+		if err == nil || !strings.Contains(err.Error(), "line 3") || !strings.Contains(err.Error(), "<machine>:<folder>") {
+			t.Fatalf("an amendment with a ```%s block: %v, want a refusal with its line", info, err)
+		}
+	}
 }
 
 func TestALinkInAnAsksExplicitSubjectNamesItsMachineAndAMisspelledMachineThereIsRefusedNamingTheSubject(t *testing.T) {

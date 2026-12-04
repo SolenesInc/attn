@@ -1,9 +1,12 @@
 package ask
 
 import (
+	"cmp"
+	"fmt"
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/yuin/goldmark/ast"
@@ -27,9 +30,14 @@ var (
 	webURL = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*://`)
 )
 
+// shells are the code block languages the app (native asks/commands.rs) and the phone (attn-phone-core
+// asks/markdown) offer to run.
+var shells = []string{"sh", "bash", "zsh", "fish", "shell"}
+
 // References lists the files markdown's links name and the folders named after a code block's language, in
 // reading order. A link or a code block that names a machine is on that machine; any other local link is on
-// place's. Paths that start with ~ stay as written. It refuses a machine name no machine or several hold.
+// place's. Paths that start with ~ stay as written. It refuses a machine name no machine or several hold, and a
+// shell block that names no machine path.
 func References(markdown string, machines []machinename.Machine, place Place) ([]protocol.AskReference, error) {
 	source := []byte(strings.ReplaceAll(markdown, "\r\n", "\n"))
 	lineAt := func(offset int) int { return strings.Count(string(source[:offset]), "\n") + 1 }
@@ -56,13 +64,22 @@ func References(markdown string, machines []machinename.Machine, place Place) ([
 				return ast.WalkContinue, nil
 			}
 			fields := strings.Fields(string(n.Info.Segment.Value(source)))
+			line := lineAt(n.Info.Segment.Start)
+			shell := len(fields) > 0 && slices.Contains(shells, fields[0])
 			if len(fields) < 2 || webURL.MatchString(fields[1]) {
+				if shell {
+					refused = &document.LineError{Line: line, Message: unplaced(fields[0], machines, place)}
+					return ast.WalkStop, nil
+				}
 				return ast.WalkContinue, nil
 			}
-			line := lineAt(n.Info.Segment.Start)
 			mp, ok, err := machinename.ReadPath(fields[1], machines)
 			if err != nil {
 				refused = &document.LineError{Line: line, Message: err.Error()}
+				return ast.WalkStop, nil
+			}
+			if !ok && shell {
+				refused = &document.LineError{Line: line, Message: unplaced(fields[0], machines, place)}
 				return ast.WalkStop, nil
 			}
 			if ok {
@@ -72,6 +89,18 @@ func References(markdown string, machines []machinename.Machine, place Place) ([
 		return ast.WalkContinue, nil
 	})
 	return found, refused
+}
+
+func unplaced(language string, machines []machinename.Machine, place Place) string {
+	named := make([]string, 0, len(machines))
+	for _, m := range machines {
+		name := cmp.Or(m.Name, machinename.HomeName)
+		if m.ID == place.Host {
+			name += " (yours)"
+		}
+		named = append(named, name)
+	}
+	return fmt.Sprintf("say where this %s block runs, after its language: ```%s <machine>:<folder>; machines: %s", language, language, strings.Join(named, ", "))
 }
 
 func fileReference(written string, machines []machinename.Machine, place Place) (protocol.AskReference, bool, error) {
