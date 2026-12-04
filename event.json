@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Returning to a view can show a removed command result under another command",
+  "at": "2026-12-04T16:08:29.157Z",
+  "detail": "Confirmed at d1d0f02ef with a benign wire fixture. Run two view sources, remove one source and edit the retained source's script. Switch desktops and return. The retained run line still matches its approval, but after unwatch discards in-memory state, the generic Changed branch takes the removed line's cache first. The removed command's result appears under the retained command until a restart. Distinguish changed scripts on retained run lines from actual line replacement and preserve each source's own last result.\n"
+}
