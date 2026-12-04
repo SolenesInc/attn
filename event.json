@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Cancel hides an active provider installation after cancellation is refused",
+  "at": "2026-12-04T13:37:24.360Z",
+  "detail": "Confirmed at 981a5b28b. The dock and Settings show Cancel for the full install, including verification, when Sigma refuses cancel. The daemon reports a failed reply, but the app clears Installing before sending and discards the reply. The UI offers Download again while the existing install can finish. Preserve operation visibility through the actual outcome and report a refused cancellation.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/accounts.rs",
+    "line": 396
+  },
+  "culprit": "e520f8d1f57bd8d57bf0c7554a1b9f3d468e1579"
+}
