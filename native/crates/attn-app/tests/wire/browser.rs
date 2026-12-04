@@ -2040,3 +2040,73 @@ fn the_browser_key_puts_the_keyboard_in_the_desktops_browser_tile_with_its_addre
     );
     rest(&mut world);
 }
+
+#[test]
+fn opening_a_popped_out_browser_gives_its_window_the_keyboard_with_the_address_selected() {
+    #[derive(Debug)]
+    enum Open {
+        MainShortcut,
+        Palette,
+        TileShortcut,
+    }
+
+    for open in [Open::MainShortcut, Open::Palette, Open::TileShortcut] {
+        let (mut world, engine, window) = start_popped_out(START);
+        let frame = world.tile_windows()[0].frame;
+        match open {
+            Open::TileShortcut => {
+                page_says(&mut world, Heard::Focused { page: page_id() });
+            }
+            Open::MainShortcut | Open::Palette => {
+                world.move_tile_window(&window, frame);
+                assert_eq!(world.keyboard_window(), None);
+            }
+        }
+        engine.take();
+
+        match open {
+            Open::MainShortcut => press(&mut world, Action::BrowserOpenTile),
+            Open::Palette => {
+                world
+                    .daemon
+                    .on("get_command_usage", |r| super::palette::history(r, vec![]));
+                world.daemon.on("record_command_usage", |r| {
+                    json!({"event": "record_command_usage_result", "request_id": r["request_id"], "success": true})
+                });
+                press(&mut world, Action::UiCommandPalette);
+                world.gesture(|app| app.type_text("Open the browser"));
+                assert_eq!(
+                    world.screen().active_option().and_then(|n| n.name),
+                    Some("Open the browser".into()),
+                    "{}",
+                    world.screen()
+                );
+                key(&mut world, Key::Enter, Mods::default());
+            }
+            Open::TileShortcut => {
+                let shortcut = chord_of(Action::BrowserOpenTile);
+                world.keystrokes(|app| app.key(shortcut));
+            }
+        }
+
+        assert_eq!(
+            world.tile_screen(&window).focused().and_then(|n| n.key),
+            Some(format!("tile.{TILE}.address.{DESKTOP}")),
+            "{open:?}"
+        );
+        assert_eq!(world.keyboard_window(), Some(window.as_str()), "{open:?}");
+        assert_eq!(world.tile_windows()[0].frame, frame);
+        assert!(world.daemon.sent_of("desktop_dock_tile").is_empty());
+        let asked = engine.take();
+        assert!(asked.contains(&Asked::Focus(false)), "{open:?}: {asked:?}");
+        world.keystrokes(|app| app.type_text("other.example"));
+        world.keystrokes(|app| app.press("Enter"));
+        assert!(
+            engine
+                .take()
+                .contains(&Asked::Navigate("https://other.example".into()))
+        );
+        rest(&mut world);
+        assert!(world.tile_windows_are_at_rest());
+    }
+}

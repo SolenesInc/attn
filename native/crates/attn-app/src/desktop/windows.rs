@@ -117,6 +117,7 @@ pub trait Opened {
     /// Moves the window to `frame` and shows it in front of the app's other windows with the
     /// app's keyboard, as a newly opened window takes them, leaving the app's activation alone.
     fn pop_out(&self, frame: &Frame);
+    fn focus(&self);
     fn hide(&self);
     /// Runs `update` on the window's state.
     fn update(&self, update: Update);
@@ -212,15 +213,28 @@ impl Pool {
 
     /// Runs `update` in the tile window that holds `leaf` of `desktop`; false when none does.
     pub(crate) fn to_window(&self, desktop: &str, leaf: &str, update: Update) -> bool {
-        let Some(pooled) = self.windows.iter().find(|p| {
-            p.held
-                .as_ref()
-                .is_some_and(|h| h.desktop == desktop && h.leaf == leaf)
-        }) else {
+        let Some(pooled) = self.window_for(desktop, leaf) else {
             return false;
         };
         pooled.window.update(update);
         true
+    }
+
+    pub(crate) fn focus_window(&self, desktop: &str, leaf: &str, update: Update) -> bool {
+        let Some(pooled) = self.window_for(desktop, leaf).filter(|p| !p.closed) else {
+            return false;
+        };
+        pooled.window.update(update);
+        pooled.window.focus();
+        true
+    }
+
+    fn window_for(&self, desktop: &str, leaf: &str) -> Option<&Pooled> {
+        self.windows.iter().find(|p| {
+            p.held
+                .as_ref()
+                .is_some_and(|h| h.desktop == desktop && h.leaf == leaf)
+        })
     }
 
     /// Hands each tile window, shown or hidden, the replies the main window heard and did not
@@ -415,6 +429,7 @@ pub(crate) fn run_from(state: &mut State, desktop: &str, leaf: &str, action: Act
     use Action::*;
     match action {
         TilePopOut | SessionClose | TerminalClose => bring_back(state, desktop, leaf, tx),
+        BrowserOpenTile => crate::browser::open_for_address(state, tx),
         TerminalSplitVertical => {
             super::actions::split_at(state, desktop, leaf, Direction::Vertical, tx)
         }

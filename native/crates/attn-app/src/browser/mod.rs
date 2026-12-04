@@ -1139,11 +1139,6 @@ pub(crate) fn open_for_address(state: &mut State, tx: &mut Tx) {
     if !hosts_pages() {
         return;
     }
-    if state.window.tile.is_some() {
-        crate::desktop::to_main(state, Box::new(open_for_address));
-        crate::frame::raise_main();
-        return;
-    }
     let Some(desktop) = state.facts.current_desktop().map(|d| d.id.clone()) else {
         return;
     };
@@ -1151,6 +1146,15 @@ pub(crate) fn open_for_address(state: &mut State, tx: &mut Tx) {
         desktop: desktop.clone(),
         tile: TILE_ID.into(),
     };
+    let popped = page.clone();
+    if state.window.desk.windows.focus_window(
+        &page.desktop,
+        &page.tile,
+        Box::new(move |state, tx| focus_address_field(state, &popped, tx)),
+    ) {
+        return;
+    }
+    crate::frame::raise_main();
     if has_tile(state, &page) {
         return show_address_field(state, &page, tx);
     }
@@ -1172,12 +1176,15 @@ pub(crate) fn open_for_address(state: &mut State, tx: &mut Tx) {
 /// Shows the tile and puts the keyboard in its address field, with the address selected.
 fn show_address_field(state: &mut State, page: &TileKey, tx: &mut Tx) {
     show_page(state, page, tx);
-    let stored = stored_url(state, page).unwrap_or_default();
-    let address = state.browser.address(page).map(|a| a.text.clone());
-    let edit = state.browser.address_mut(page);
-    if address.is_none() {
-        *edit = TextEdit::new(&stored);
+    focus_address_field(state, page, tx);
+}
+
+fn focus_address_field(state: &mut State, page: &TileKey, tx: &mut Tx) {
+    if state.browser.address(page).is_none() {
+        let stored = stored_url(state, page).unwrap_or_default();
+        *state.browser.address_mut(page) = TextEdit::new(&stored);
     }
+    let edit = state.browser.address_mut(page);
     edit.set_selection(0, edit.text.len());
     tx.focus_when_shown(view::address_key(page), false);
 }

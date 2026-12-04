@@ -23,6 +23,9 @@ pub(crate) enum Order {
         frame: Frame,
         keyboard: bool,
     },
+    Focus {
+        key: String,
+    },
     Hide {
         key: String,
     },
@@ -80,6 +83,12 @@ impl Opened for HeadlessWindow {
             key: self.key.clone(),
             frame: *frame,
             keyboard: true,
+        });
+    }
+
+    fn focus(&self) {
+        self.orders.push(Order::Focus {
+            key: self.key.clone(),
         });
     }
 

@@ -920,6 +920,13 @@ impl World {
                         self.keyboard = Some(key);
                     }
                 }
+                crate::tiles::Order::Focus { key } => {
+                    let tile = self.tile_mut(&key);
+                    if tile.shown {
+                        tile.runtime.window_focus(true);
+                        self.keyboard = Some(key);
+                    }
+                }
                 crate::tiles::Order::Hide { key } => {
                     self.tile_mut(&key).shown = false;
                     self.lose_keyboard(&key);

@@ -250,6 +250,10 @@ impl crate::desktop::Opened for NativeWindow {
         }
     }
 
+    fn focus(&self) {
+        self.window.focus();
+    }
+
     fn hide(&self) {
         self.window.hide();
     }
