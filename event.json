@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: View command run right after start is refused by the machine",
+  "at": "2026-12-04T14:49:10.029Z",
+  "fixesBug": "ff8fdf4006ea8e68a32be919097f18515f86ddca"
+}
