@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Standalone workflow install can fail on an unrelated Attn Stack skill",
+  "at": "2026-12-04T18:07:32.312Z",
+  "detail": "Confirmed independently by source at f490872bc. Both CLI and Settings standalone attn-workflow install run the full Stack sync whenever Stack is on. The Stack leaves install before the workflow skill, so a failed leaf can block explicit workflow repair and a successful workflow-only receipt includes the Stack paths. Give the explicit workflow action an independent install and receipt.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/delegation_preferences.go",
+    "line": 106
+  },
+  "culprit": "a2e1ff17ec4fea95e4c973b4a99b978d0a85c402"
+}
