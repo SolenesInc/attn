@@ -306,3 +306,83 @@ func TestOneShotRunCommandRunsOnceAndStaysOkWithoutRerunning(t *testing.T) {
 		}
 	})
 }
+
+func viewTilesSince(app *testworld.Peer, path string, mark int) []protocol.DesktopTileContentMessage {
+	var tiles []protocol.DesktopTileContentMessage
+	for _, raw := range app.Log()[mark:] {
+		var tile protocol.DesktopTileContentMessage
+		if json.Unmarshal(raw, &tile) == nil && tile.Event == protocol.EventDesktopTileContent && tile.Path == path && tile.View != nil {
+			tiles = append(tiles, tile)
+		}
+	}
+	return tiles
+}
+
+func TestAViewShowsItsLastValuesAsSoonAsTheUserComesBackToItsDesktop(t *testing.T) {
+	inBubble(t, func(t *testing.T, w *world) {
+		app, cli := w.App(), w.Client()
+		profileID := app.SelectedProfile()
+		placeSessions(t, w, app, cli, "s1")
+		setSetting(t, app, "views_enabled", "true")
+		folder := w.Path("main")
+		view := filepath.Join(folder, "view.md")
+		writeViewFolder(t, folder, map[string]string{"view.md": liveView})
+		writeStatusScript(t, folder, statusScript)
+		opened := openLiveView(t, app, cli, view)
+		mark := len(app.Log())
+		startView(app, opened)
+		awaitRunTile(app, view, mark, func(v *protocol.ViewDocument) bool {
+			return viewValues(v)["scripts/status.sh"] == `{"runs":1,"state":"green"}`
+		})
+
+		elsewhere := createDesktop(app, profileID)
+		switchDesktop(app, profileID, elsewhere.ID)
+		w.advance(time.Minute)
+		if runs := viewRuns(t, folder); runs != 1 {
+			t.Fatalf("with another desktop shown the view's command ran %d times, want the 1 run from before", runs)
+		}
+
+		mark = len(app.Log())
+		switchDesktop(app, profileID, opened.DesktopID)
+		awaitRunTile(app, view, mark, func(v *protocol.ViewDocument) bool {
+			return viewValues(v)["scripts/status.sh"] == `{"runs":2,"state":"green"}`
+		})
+		for _, tile := range viewTilesSince(app, view, mark) {
+			if _, shown := viewValues(tile.View)["scripts/status.sh"]; !shown {
+				t.Errorf("back on its desktop the view was sent with no values and source %q, want its last values until the command ran again", viewSourceStates(tile.View)["scripts/status.sh"])
+			}
+		}
+	})
+}
+
+func TestAViewsLastValuesOutliveADaemonRestart(t *testing.T) {
+	inBubble(t, func(t *testing.T, w *world) {
+		app, cli := w.App(), w.Client()
+		placeSessions(t, w, app, cli, "s1")
+		setSetting(t, app, "views_enabled", "true")
+		folder := w.Path("main")
+		view := filepath.Join(folder, "view.md")
+		writeViewFolder(t, folder, map[string]string{"view.md": liveView})
+		writeStatusScript(t, folder, statusScript+"[ $(wc -l < runs.log) -lt 2 ] || { echo 'GitHub said no' >&2; exit 3; }\n")
+		opened := openLiveView(t, app, cli, view)
+		mark := len(app.Log())
+		startView(app, opened)
+		awaitRunTile(app, view, mark, func(v *protocol.ViewDocument) bool {
+			return viewValues(v)["scripts/status.sh"] == `{"runs":1,"state":"green"}`
+		})
+
+		w.restart()
+		app = w.App()
+		failed := awaitRunTile(app, view, 0, func(v *protocol.ViewDocument) bool {
+			return strings.HasPrefix(viewSourceStates(v)["scripts/status.sh"], "failed ")
+		})
+		if got := viewValues(failed.View)["scripts/status.sh"]; got != `{"runs":1,"state":"green"}` {
+			t.Errorf("after the restart the view whose command now fails shows %q, want the values of its last good run", got)
+		}
+		for _, tile := range viewTilesSince(app, view, 0) {
+			if _, shown := viewValues(tile.View)["scripts/status.sh"]; !shown {
+				t.Errorf("after the restart the view was sent with no values and source %q, want its last values", viewSourceStates(tile.View)["scripts/status.sh"])
+			}
+		}
+	})
+}

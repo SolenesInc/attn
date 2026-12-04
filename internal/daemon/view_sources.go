@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,6 +20,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/viewlang"
@@ -187,6 +189,73 @@ func viewScriptChange(folder string, command viewCommand, files []string) string
 	return fmt.Sprintf("uses %s, which changed since you started it", name)
 }
 
+const viewValuesOwner = "view"
+
+// viewValuesDir is where this machine keeps the last output of each run=
+// command of the view at path, beside a file that names the view. A view
+// shown again draws those values until its command's next run ends.
+func viewValuesDir(path string) string {
+	sum := sha256.Sum256([]byte(path))
+	return filepath.Join(config.DataDir(), "view-values", hex.EncodeToString(sum[:]))
+}
+
+func viewValuesFile(path, line string) string {
+	sum := sha256.Sum256([]byte(line))
+	return filepath.Join(viewValuesDir(path), hex.EncodeToString(sum[:])+".json")
+}
+
+func writeLastViewValues(path, line string, output []byte) error {
+	if err := writeFileAtomically(filepath.Join(viewValuesDir(path), viewValuesOwner), []byte(path), 0o600); err != nil {
+		return err
+	}
+	return writeFileAtomically(viewValuesFile(path, line), output, 0o600)
+}
+
+func readLastViewValues(path, line string) (any, []byte, bool) {
+	output, err := os.ReadFile(viewValuesFile(path, line))
+	if err != nil {
+		return nil, nil, false
+	}
+	var values any
+	if json.Unmarshal(output, &values) != nil {
+		return nil, nil, false
+	}
+	return values, output, true
+}
+
+// removeOrphanViewValues drops the last values this machine keeps for a view
+// whose file is gone, and for a command its view no longer has.
+func removeOrphanViewValues() {
+	root := filepath.Join(config.DataDir(), "view-values")
+	views, _ := os.ReadDir(root)
+	for _, entry := range views {
+		dir := filepath.Join(root, entry.Name())
+		owner, err := os.ReadFile(filepath.Join(dir, viewValuesOwner))
+		if err != nil {
+			continue
+		}
+		path := string(owner)
+		if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+			os.RemoveAll(dir)
+			continue
+		}
+		content, err := readMarkdownFile(path)
+		if err != nil || !viewlang.IsView(content) {
+			continue
+		}
+		current := map[string]bool{viewValuesOwner: true}
+		for _, command := range viewCommands(viewlang.Check(content).Parts) {
+			current[filepath.Base(viewValuesFile(path, command.line))] = true
+		}
+		files, _ := os.ReadDir(dir)
+		for _, file := range files {
+			if !current[file.Name()] {
+				os.Remove(filepath.Join(dir, file.Name()))
+			}
+		}
+	}
+}
+
 // viewRun is one command of a shown view: the loop that reruns it while it
 // stays started, and its last values or failure, which outlive the loop.
 type viewRun struct {
@@ -267,8 +336,9 @@ func (d *Daemon) readViewCommands(path string) []viewCommandRead {
 }
 
 // followViewRuns runs each started command of the view at path while the home
-// lists the view as shown, and stops each that is not, keeping its last
-// values. It reports whether a command started or stopped.
+// lists the view as shown, and stops each that is not. A command it holds no
+// values for takes the last ones this machine kept. It reports whether a
+// command started or stopped.
 func (d *Daemon) followViewRuns(path string) bool {
 	read := d.readViewCommands(path)
 	w := &d.tileDocuments
@@ -296,6 +366,8 @@ func (d *Daemon) followViewRuns(path string) bool {
 			run = &viewRun{}
 			if was, replaced := replacedViewLine(runs.started[path], lines); replaced && state == protocol.ViewRunStateChanged && held[was] != nil {
 				run.has, run.values, run.size, run.digest = held[was].has, held[was].values, held[was].size, held[was].digest
+			} else if values, output, found := readLastViewValues(path, r.command.line); found {
+				run.has, run.values, run.size, run.digest = true, values, len(output), sha256.Sum256(output)
 			}
 		}
 		running := run.stop != nil && run.command == r.command && run.script == r.script
@@ -351,16 +423,22 @@ func (d *Daemon) rerunViewCommand(ctx context.Context, path string, run *viewRun
 			runs.mu.Unlock()
 			return
 		}
-		var fresh bool
+		var fresh, printedAnew bool
 		if err != nil {
 			fresh = run.failure != err.Error()
 			run.failure = err.Error()
 		} else {
 			digest := sha256.Sum256(output)
-			fresh = !run.has || run.failure != "" || run.digest != digest
+			printedAnew = !run.has || run.digest != digest
+			fresh = printedAnew || run.failure != ""
 			run.has, run.values, run.size, run.digest, run.failure = true, values, len(output), digest, ""
 		}
 		runs.mu.Unlock()
+		if printedAnew {
+			if err := writeLastViewValues(path, command.line, output); err != nil {
+				d.logf("last values of %s in %s: %v", command.line, path, err)
+			}
+		}
 		if fresh {
 			d.reportTileDocuments(d.tileDocuments.bump([]string{path}))
 		}

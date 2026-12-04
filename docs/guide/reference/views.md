@@ -45,8 +45,9 @@ again and again.
 Opening a view runs nothing. A notice at the top of the tile names each command,
 how often it runs, and the machine it runs on. Press r or click the notice's
 button to start the commands. From then on, Attn runs each command while a
-window shows the view. When a command fails, the view keeps its last values and
-says why.
+window shows the view. A view you come back to, from another desktop or after a
+restart, shows its last values until its command has run again. When a command
+fails, the view keeps its last values and says why.
 
 When a command or a script it runs changes, Attn stops that command, fades its
 last values, and shows what changed. Nothing runs again until you press r. An
