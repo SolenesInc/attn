@@ -16,6 +16,9 @@ func (d *Daemon) ensureAvailableAgentSkills() {
 			d.logf("kept the skill at %s: it holds files attn did not install", skillDir)
 		}
 	}
+	if d.enrollmentStatus().IsOutpost() {
+		d.followAttnStackSetting()
+	}
 	d.ensureEnabledWorkflowSkills()
 }
 

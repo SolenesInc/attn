@@ -179,19 +179,19 @@ func (d *Daemon) settingChanged(key, value string) {
 	d.appServer.SettingChanged(key)
 }
 
-func (d *Daemon) refreshChangedSettings(before map[string]string) {
+func (d *Daemon) refreshChangedSettings(before map[string]string, restated ...string) {
 	after := d.settingValues()
 	for key := range before {
 		if _, ok := after[key]; !ok {
 			after[key] = ""
 		}
 	}
+	if attnStack := setting.AttnStackEnabled.Key; before[attnStack] != after[attnStack] || slices.Contains(restated, attnStack) {
+		d.followAttnStackSetting()
+	}
 	for key, value := range after {
 		if before[key] == value {
 			continue
-		}
-		if key == setting.AttnStackEnabled.Key {
-			d.followAttnStackSetting()
 		}
 		d.settingChanged(key, value)
 	}

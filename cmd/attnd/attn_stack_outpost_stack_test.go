@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -24,13 +25,30 @@ func toolHome(t *testing.T, s *testworld.Stack) string {
 	return ""
 }
 
-func setOnHomeSeenByOutpost(t *testing.T, home *testworld.Stack, outpost *testworld.Peer, value string) {
+func setOnHomeSeenByOutpost(t *testing.T, home *testworld.Stack, outpost *testworld.Peer, key, value string) {
 	t.Helper()
 	mark := outpost.EventCount()
-	requireStdout(t, home.Attn("settings", "set", "attn_stack_enabled", value), value)
+	requireStdout(t, home.Attn("settings", "set", key, value), value)
 	testworld.AwaitSince(outpost, mark, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
-		return protocol.Deref(m.ChangedKey) == "attn_stack_enabled" && m.Settings["attn_stack_enabled"] == value
+		return protocol.Deref(m.ChangedKey) == key && m.Settings[key] == value
 	})
+}
+
+func awaitOutpostAppliedEverythingQueued(t *testing.T, home *testworld.Stack, outpost *testworld.Peer) {
+	t.Helper()
+	setOnHomeSeenByOutpost(t, home, outpost, "theme", "light")
+	setOnHomeSeenByOutpost(t, home, outpost, "theme", "dark")
+}
+
+func requireAttnStack(t *testing.T, skills, when string) {
+	t.Helper()
+	for _, root := range []string{".claude", ".agents"} {
+		for _, skill := range append([]string{"attn-workflow"}, attnStackLeaves...) {
+			if _, err := os.Stat(filepath.Join(skills, root, "skills", skill, "SKILL.md")); err != nil {
+				t.Errorf("%s, the outpost lacks %s/skills/%s: %v", when, root, skill, err)
+			}
+		}
+	}
 }
 
 func requireNoAttnStack(t *testing.T, skills, when string) {
@@ -47,7 +65,27 @@ func requireNoAttnStack(t *testing.T, skills, when string) {
 	}
 }
 
-func TestAnOutpostInstallsAndRemovesTheAttnStackWhenTheHomeChangesTheSetting(t *testing.T) {
+func restartOutpostWithoutAttnStackLeaves(t *testing.T, pair *testworld.OutpostPair, skills string) *testworld.Peer {
+	t.Helper()
+	mark := len(pair.App.Log())
+	pair.Outpost.Stop()
+	outpostReachSince(pair.App, mark, "outpost", protocol.OutpostReachUnreachable)
+	for _, root := range []string{".claude", ".agents"} {
+		for _, leaf := range attnStackLeaves {
+			if err := os.RemoveAll(filepath.Join(skills, root, "skills", leaf)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	mark = pair.App.EventCount()
+	pair.Outpost.Start()
+	stopRetries := pair.Home.FireTimers(bridge.RetryTimer)
+	defer stopRetries()
+	outpostReachSince(pair.App, mark, "outpost", protocol.OutpostReachReachable)
+	return pair.Outpost.App()
+}
+
+func TestAnOutpostFollowsTheAttnStackSettingOfItsHome(t *testing.T) {
 	home := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude, fakeagent.Codex))
 	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude, fakeagent.Codex))
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
@@ -58,19 +96,34 @@ func TestAnOutpostInstallsAndRemovesTheAttnStackWhenTheHomeChangesTheSetting(t *
 	requireStdout(t, home.Attn("workflow", "install"))
 	skills := toolHome(t, outpost)
 
-	setOnHomeSeenByOutpost(t, home, remote, "true")
-	for _, root := range []string{".claude", ".agents"} {
-		for _, skill := range append([]string{"attn-workflow"}, attnStackLeaves...) {
-			if _, err := os.Stat(filepath.Join(skills, root, "skills", skill, "SKILL.md")); err != nil {
-				t.Errorf("with the Attn Stack on at the home, the outpost lacks %s/skills/%s: %v", root, skill, err)
-			}
-		}
-	}
+	setOnHomeSeenByOutpost(t, home, remote, "attn_stack_enabled", "true")
+	requireAttnStack(t, skills, "with the Attn Stack on at the home")
 
-	setOnHomeSeenByOutpost(t, home, remote, "false")
+	remote = restartOutpostWithoutAttnStackLeaves(t, pair, skills)
+	awaitOutpostAppliedEverythingQueued(t, home, remote)
+	requireAttnStack(t, skills, "after an outpost without the leaves restarts while the Attn Stack is on at the home")
+
+	setOnHomeSeenByOutpost(t, home, remote, "attn_stack_enabled", "false")
 	requireNoAttnStack(t, skills, "with the Attn Stack off at the home")
 
-	setOnHomeSeenByOutpost(t, home, remote, "true")
+	setOnHomeSeenByOutpost(t, home, remote, "attn_stack_enabled", "true")
+	stuck := filepath.Join(skills, ".claude", "skills", "a-discuss")
+	if err := os.Chmod(stuck, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(stuck, 0o755) })
+	setOnHomeSeenByOutpost(t, home, remote, "attn_stack_enabled", "false")
+	if _, err := os.Stat(filepath.Join(stuck, "SKILL.md")); err != nil {
+		t.Fatalf("the outpost removed %s from a folder it cannot write: %v", stuck, err)
+	}
+	if err := os.Chmod(stuck, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	requireStdout(t, home.Attn("settings", "set", "attn_stack_enabled", "false"), "false")
+	awaitOutpostAppliedEverythingQueued(t, home, remote)
+	requireNoAttnStack(t, skills, "after the home turns the Attn Stack off again once the outpost can reach the folder")
+
+	setOnHomeSeenByOutpost(t, home, remote, "attn_stack_enabled", "true")
 	mark := pair.App.EventCount()
 	pair.Disconnect()
 	testworld.AwaitSince(pair.App, mark, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {

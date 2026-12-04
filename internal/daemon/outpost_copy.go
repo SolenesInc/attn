@@ -173,18 +173,21 @@ func (d *Daemon) applyOutpostCopyForLaunch(ctx context.Context, home string, row
 			}
 		}
 	}
-	var before map[string]string
+	var copiedSettings []string
 	for _, row := range rows {
 		if row.Table == protocol.CopyTableSettings {
-			before = d.settingValues()
-			break
+			copiedSettings = append(copiedSettings, row.Key)
 		}
+	}
+	var before map[string]string
+	if len(copiedSettings) > 0 {
+		before = d.settingValues()
 	}
 	if err := d.store.ApplyCopy(ctx, home, rows); err != nil {
 		return err
 	}
 	if before != nil {
-		d.refreshChangedSettings(before)
+		d.refreshChangedSettings(before, copiedSettings...)
 	}
 	d.replayPendingConversations()
 	d.bindMonitorTerminalsSkipping(launching)
