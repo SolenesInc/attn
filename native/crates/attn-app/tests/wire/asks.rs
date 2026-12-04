@@ -1250,6 +1250,61 @@ fn the_asks_lists_snoozed_divider_and_rows_draw_whole_beside_the_ask_and_over_it
 }
 
 #[test]
+fn beside_the_ask_snoozed_asks_stand_at_the_foot_of_the_list_below_the_open_ones() {
+    let api_snoozed = Session {
+        turn_snoozed_until: Some("2999-01-04T09:00:00Z".into()),
+        ..api_working()
+    };
+    let mut world = start(
+        vec![cache_store(), release_day()],
+        vec![api_snoozed, web_waiting()],
+    );
+    world.resize((1512.0, 945.0));
+    open_sheet(&mut world);
+    let list = world.rect("asks.list");
+    let open = world.rect("asks.row.a-release");
+    let divider = world.rect("asks.list.snoozed");
+    let snoozed = world.rect("asks.row.a-cache1");
+    let list_bottom = list[1] + list[3];
+    let snoozed_bottom = snoozed[1] + snoozed[3];
+    assert!(
+        list_bottom - snoozed_bottom <= 8.5,
+        "the snoozed ask ends at {snoozed_bottom}, the list at {list_bottom}"
+    );
+    assert!(
+        divider[1] - (open[1] + open[3]) > list[3] / 2.0,
+        "Snoozed starts at {} right under the open ask ending at {}",
+        divider[1],
+        open[1] + open[3]
+    );
+
+    let web_snoozed = Session {
+        turn_snoozed_until: Some("2999-01-04T09:00:00Z".into()),
+        ..web_waiting()
+    };
+    world.resize((640.0, 720.0));
+    let open = world.rect("asks.row.a-release");
+    let divider = world.rect("asks.list.snoozed");
+    assert!(
+        divider[1] - (open[1] + open[3]) < 32.0,
+        "above the ask, Snoozed starts at {} and the open ask ends at {}",
+        divider[1],
+        open[1] + open[3]
+    );
+
+    world.resize((1512.0, 945.0));
+    changes(&mut world, web_snoozed);
+    let list = world.rect("asks.list");
+    let divider = world.rect("asks.list.snoozed");
+    assert!(
+        divider[1] - list[1] <= 16.5,
+        "with no open asks, Snoozed starts at {}, {} below the list's top",
+        divider[1],
+        divider[1] - list[1]
+    );
+}
+
+#[test]
 fn a_hidden_agent_holds_its_ask_so_its_snooze_takes_the_ask_out_of_the_counts() {
     let hidden = Session {
         hidden: Some(true),

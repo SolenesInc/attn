@@ -573,6 +573,7 @@ fn attributed_groups(s: &Chrome, cx: &mut Cx<Chrome>) -> El {
                 t.text_tertiary,
             ))
             .selected(s.lit && key == "group.a.one")
+            .compact()
             .build(&t)
             .on_press_tx(press)
     };
@@ -597,7 +598,7 @@ fn attributed_groups(s: &Chrome, cx: &mut Cx<Chrome>) -> El {
         .child(ListRow::section_note("group.section", false, "Snoozed", &t))
         .child(ListRow::attributed(
             "group.b",
-            false,
+            true,
             Some(dot(&t)),
             byline("group.b.by", "release-bot"),
             [row("group.b.one", "Ship on that date?", "30m")],

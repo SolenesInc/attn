@@ -74,6 +74,7 @@ pub struct ListRow {
     mark: Mark,
     current: bool,
     dimmed: bool,
+    compact: bool,
     disabled: bool,
     cursor: bool,
     depth: u8,
@@ -134,6 +135,7 @@ impl ListRow {
             mark: Mark::None,
             current: false,
             dimmed: false,
+            compact: false,
             disabled: false,
             cursor: false,
             depth: 0,
@@ -266,9 +268,10 @@ impl ListRow {
 
     /// A group of rows under their holder: `mark` stands where a led row's lead does, beside
     /// `byline` on a heading's line (an empty lead room when `None`), and the rows stand in by
-    /// that room, so their words start under the byline's. Unless `first`, the group leaves the
-    /// room above it that sets it apart from the group above in a [`crate::blocks::List::unruled`]
-    /// list.
+    /// that room, so their words start under the byline's. Give it [`Self::compact`]
+    /// rows. Unless `first`, as the first group of a list or under a [`Self::section_note`], the
+    /// group leaves the room above it that sets it apart from the group above in a
+    /// [`crate::blocks::List::unruled`] list.
     pub fn attributed(
         key: impl Into<String>,
         first: bool,
@@ -292,14 +295,20 @@ impl ListRow {
         if first {
             group
         } else {
-            door::above(group, Space::S12)
+            door::above(group, Self::attributed_gap())
         }
     }
 
-    /// How tall an [`Self::attributed`] group of one one-line row stands: its byline's line and
-    /// the row.
-    pub fn attributed_height() -> f32 {
-        super::GroupHead::height() + Self::height()
+    /// The room above an [`Self::attributed`] group that is not first, well past what stands
+    /// between the words of its compact rows, so the rows read as one group and the groups apart.
+    fn attributed_gap() -> Space {
+        Space::S24
+    }
+
+    /// How far down the list each [`Self::attributed`] group of one compact one-line row reaches:
+    /// the room above it, its byline's line and the row.
+    pub fn attributed_stride() -> f32 {
+        Self::attributed_gap().pt() + super::GroupHead::height() + Self::compact_height()
     }
 
     /// A section's name in a [`crate::blocks::List::unruled`] list of [`Self::attributed`]
@@ -402,6 +411,17 @@ impl ListRow {
     /// from its edges as a regular control's words.
     pub fn two_line_height() -> f32 {
         2.0 * Space::S6.pt() + Self::title_band() + Space::S2.pt() + door::line_height(Type::Small)
+    }
+
+    /// How tall a [`Self::compact`] row of one line stands.
+    pub fn compact_height() -> f32 {
+        Size::Compact.height()
+    }
+
+    /// How tall a [`Self::compact`] row of two lines stands: its title and the line under it,
+    /// as far from its edges as a compact control's words.
+    pub fn compact_two_line_height() -> f32 {
+        2.0 * Space::S4.pt() + Self::title_band() + Space::S2.pt() + door::line_height(Type::Small)
     }
 
     /// The line a row of two lines sets its title on: a line of `Name`, or a tag beside it when
@@ -573,9 +593,18 @@ impl ListRow {
     }
 
     /// The thing the row stands for is put away, such as a closed session: its title reads
-    /// quieter, and it still takes a press.
+    /// quieter, in tertiary ink, or secondary while the row is lit or current, so it keeps its
+    /// contrast on the fill; and it still takes a press.
     pub fn dimmed(mut self, dimmed: bool) -> Self {
         self.dimmed = dimmed;
+        self
+    }
+
+    /// The row stands one size tighter, [`Self::compact_height`] on one line and
+    /// [`Self::compact_two_line_height`] on two, as the rows of an [`Self::attributed`] group,
+    /// which the room between the groups sets apart.
+    pub fn compact(mut self) -> Self {
+        self.compact = true;
         self
     }
 
@@ -741,24 +770,35 @@ impl ListRow {
 
     fn build_with(mut self, holding: Option<El>, t: &Tokens) -> El {
         let size = Size::Compact;
+        let (one_line, two_line, two_line_room, band_size) = if self.compact {
+            (
+                Self::compact_height(),
+                Self::compact_two_line_height(),
+                Space::S4,
+                Size::Compact,
+            )
+        } else {
+            (
+                Self::height(),
+                Self::two_line_height(),
+                Space::S6,
+                Size::Regular,
+            )
+        };
         let tree_lines = self.tree_lines.take();
         let two_lines = self.subtitle.is_some();
         let wraps = self.wrap;
         let on_its_line = wraps || (!two_lines && !self.tags.is_empty());
         let (height, band, kind) = match (two_lines, on_its_line) {
-            (true, true) if wraps => (
-                Self::two_line_height(),
-                door::line_height(Type::Name),
-                Type::Name,
-            ),
-            (true, _) => (Self::two_line_height(), Self::title_band(), Type::Name),
-            (false, true) if wraps => (Self::height(), door::line_height(Type::Body), Type::Body),
+            (true, true) if wraps => (two_line, door::line_height(Type::Name), Type::Name),
+            (true, _) => (two_line, Self::title_band(), Type::Name),
+            (false, true) if wraps => (one_line, door::line_height(Type::Body), Type::Body),
             (false, true) => (
-                Self::height(),
+                one_line,
                 door::line_height(Type::Body).max(super::tag::tag_height()),
                 Type::Body,
             ),
-            (false, false) => (Self::height(), Self::height(), Type::Body),
+            (false, false) => (one_line, one_line, Type::Body),
         };
         let below = self.surface.unwrap_or(t.bg_panel);
         let lit = self.mark != Mark::None;
@@ -809,10 +849,11 @@ impl ListRow {
         let title = self.title.map(|title| match title {
             Title::Built(el) => el,
             Title::Words(said, quiet) => {
-                let ink = if (quiet && !self.current) || self.dimmed {
-                    t.text_secondary
-                } else {
-                    t.text_primary
+                let ink = match (self.dimmed, lit || self.current) {
+                    (true, false) => t.text_tertiary,
+                    (true, true) => t.text_secondary,
+                    (false, _) if quiet && !self.current => t.text_secondary,
+                    (false, _) => t.text_primary,
                 };
                 one_line(words(said, kind, ink).key(title_key))
             }
@@ -1185,8 +1226,8 @@ impl ListRow {
         let line = match (wraps || tagged, two_lines) {
             (false, _) => line.h(height),
             (true, true) => line.min_h(height),
-            (true, false) if wraps => door::on_band(line.min_h(height), Type::Body, Size::Regular),
-            (true, false) => door::around_band(line, band, Size::Regular),
+            (true, false) if wraps => door::on_band(line.min_h(height), Type::Body, band_size),
+            (true, false) => door::around_band(line, band, band_size),
         };
         let line = door::sides(line, Space::S0, size.inset());
         let line = door::indented(line, size.inset(), Space::S12, self.depth).children(
@@ -1204,7 +1245,7 @@ impl ListRow {
                 .flatten(),
         );
         let line = if two_lines {
-            door::rows(line, Space::S6, Space::S6)
+            door::rows(line, two_line_room, two_line_room)
         } else {
             line
         };

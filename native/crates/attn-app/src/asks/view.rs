@@ -39,10 +39,10 @@ const QUESTION_W: f32 = MEASURE + 32.0;
 const BESIDE_LEAST: f32 = RAIL_W + 420.0;
 /// The narrowest the panel reads a seed's page or a document in, the least an ask reads in.
 const PANEL_LEAST: f32 = 420.0;
-/// How much of the list over the ask shows before it scrolls: three and a half groups of one
-/// ask, each its byline and a one-line row, so it reads as a list that goes on and leaves the
-/// sheet to the ask it shows.
-const SHOWN_ASKS: f32 = 3.5;
+/// How much of the list over the ask shows before it scrolls: two and a half groups of one ask,
+/// each the room above it, its byline and a one-line row, so it reads as a list that goes on
+/// and leaves the sheet to the ask it shows.
+const SHOWN_ASKS: f32 = 2.5;
 
 pub(super) fn choice_key(question: &str, i: usize) -> String {
     format!("asks.q.{question}.choice.{i}")
@@ -229,7 +229,7 @@ pub(crate) fn sheet(state: &State, t: &Tokens, scale: f32) -> El {
         Some(at) => {
             let item = &items[at];
             let floor = ListRow::two_line_height();
-            let rows = ListRow::attributed_height() * SHOWN_ASKS;
+            let rows = ListRow::attributed_stride() * SHOWN_ASKS;
             let list = list(state, &items, &item.ask.id, now_ms, t)
                 .scrolling_up_to(rows, t)
                 .shrink()
@@ -335,37 +335,32 @@ fn list(state: &State, items: &[Item<'_>], shown: &str, now_ms: i64, t: &Tokens)
         .iter()
         .position(|i| i.ask.reply.is_some())
         .map_or(items.len(), |n| live_end + n);
-    let mut rows = Vec::new();
-    push_groups(state, &items[..live_end], shown, now_ms, &mut rows, t);
+    let mut live = Vec::new();
+    push_groups(state, &items[..live_end], shown, now_ms, &mut live, t);
+    let mut put_away = Vec::new();
     if live_end < snoozed_end {
-        rows.push(divider("asks.list.snoozed", rows.is_empty(), "Snoozed", t));
+        put_away.push(divider("asks.list.snoozed", live.is_empty(), "Snoozed", t));
         push_groups(
             state,
             &items[live_end..snoozed_end],
             shown,
             now_ms,
-            &mut rows,
+            &mut put_away,
             t,
         );
     }
     if snoozed_end < items.len() {
-        rows.push(divider(
+        let first = live.is_empty() && put_away.is_empty();
+        put_away.push(divider(
             "asks.list.replied",
-            rows.is_empty(),
+            first,
             "Replied in the last day",
             t,
         ));
-        for item in &items[snoozed_end..] {
+        for (at, item) in items[snoozed_end..].iter().enumerate() {
             let key = format!("asks.reply.{}", item.ask.id);
-            push_group(
-                state,
-                std::slice::from_ref(item),
-                &key,
-                shown,
-                now_ms,
-                &mut rows,
-                t,
-            );
+            let group = std::slice::from_ref(item);
+            put_away.push(group_block(state, group, &key, at == 0, shown, now_ms, t));
         }
     }
     let label = if replied {
@@ -373,10 +368,15 @@ fn list(state: &State, items: &[Item<'_>], shown: &str, now_ms: i64, t: &Tokens)
     } else {
         "Open asks"
     };
-    List::new(LIST, label).listbox().unruled().rows(rows)
+    List::new(LIST, label)
+        .listbox()
+        .unruled()
+        .rows(live)
+        .foot(put_away)
 }
 
-/// A section's asks, those of one holder under one byline.
+/// A section's asks, those of one holder under one byline, the first group standing right under
+/// what is above the section.
 fn push_groups(
     state: &State,
     section: &[Item<'_>],
@@ -385,33 +385,27 @@ fn push_groups(
     rows: &mut Vec<El>,
     t: &Tokens,
 ) {
-    for group in section.chunk_by(|a, b| a.owner == b.owner) {
+    for (at, group) in section.chunk_by(|a, b| a.owner == b.owner).enumerate() {
         let key = format!("asks.group.{}", group[0].owner.key());
-        push_group(state, group, &key, shown, now_ms, rows, t);
+        rows.push(group_block(state, group, &key, at == 0, shown, now_ms, t));
     }
 }
 
-fn push_group(
+fn group_block(
     state: &State,
     group: &[Item<'_>],
     key: &str,
+    first: bool,
     shown: &str,
     now_ms: i64,
-    rows: &mut Vec<El>,
     t: &Tokens,
-) {
+) -> El {
     let current = group.iter().any(|i| i.ask.id == shown);
     let (mark, byline) = byline(state, group, key, current, now_ms, t);
     let ask_rows = group
         .iter()
         .map(|item| list_row(item, item.ask.id == shown, now_ms, t));
-    rows.push(ListRow::attributed(
-        format!("{key}.block"),
-        rows.is_empty(),
-        mark,
-        byline,
-        ask_rows,
-    ));
+    ListRow::attributed(format!("{key}.block"), first, mark, byline, ask_rows)
 }
 
 fn group_title(item: &Item<'_>) -> String {
@@ -534,7 +528,8 @@ fn list_row(item: &Item<'_>, selected: bool, now_ms: i64, t: &Tokens) -> El {
     )
     .role("option")
     .unfocusable()
-    .title(Line::plain(&ask.subject));
+    .title(Line::plain(&ask.subject))
+    .compact();
     let row = match default {
         Some(default) => row.subtitle(default, t),
         None => row,

@@ -1,4 +1,4 @@
-use rune::{El, KeyEvent, Tx, col, row};
+use rune::{El, KeyEvent, Tx, col, el, row};
 use rune_kit::ScrollBar;
 
 use super::block::{Block, Kind, inner_gap, spaced};
@@ -28,6 +28,7 @@ pub struct List {
     listbox: bool,
     failed: bool,
     unruled: bool,
+    foot: Vec<El>,
     keys: Option<Box<dyn FnOnce(El) -> El>>,
     find: Option<El>,
     led: bool,
@@ -51,6 +52,7 @@ impl List {
             listbox: false,
             failed: false,
             unruled: false,
+            foot: Vec::new(),
             keys: None,
             find: None,
             led: false,
@@ -162,6 +164,15 @@ impl List {
 
     pub fn rows(mut self, rows: impl IntoIterator<Item = El>) -> Self {
         self.items.extend(rows.into_iter().map(Item::Built));
+        self
+    }
+
+    /// Rows at the list's foot, after all its others: in a [`Self::scrolling`] list whose rows
+    /// leave room, they stand at the bottom of the height it fills, out of the others' way, as
+    /// the asks put away under Snoozed and Replied stand below the open ones. With no other rows
+    /// they stand at the top, as any rows do.
+    pub fn foot(mut self, rows: impl IntoIterator<Item = El>) -> Self {
+        self.foot.extend(rows);
         self
     }
 
@@ -283,7 +294,10 @@ impl List {
 
     /// What the list draws, and what it is to a reader and the keyboard, apart: a list that
     /// scrolls puts the second on the node that scrolls.
-    fn laid(self, t: &Tokens) -> (Option<El>, El, Semantics) {
+    fn laid(mut self, t: &Tokens) -> (Option<El>, El, Semantics) {
+        let foot_at = (!self.items.is_empty() && !self.foot.is_empty()).then_some(self.items.len());
+        let foot = std::mem::take(&mut self.foot);
+        self.items.extend(foot.into_iter().map(Item::Built));
         let empty = match self.empty {
             Some((key, said, action)) if self.items.is_empty() => {
                 let (role, ink) = if self.failed {
@@ -371,7 +385,16 @@ impl List {
             keys: self.keys,
             chooser: self.chooser,
         };
+        let mut items: Vec<El> = items.collect();
+        if let Some(at) = foot_at {
+            items.insert(at, el().grow(1.0));
+        }
         let list = col().w_full().children(items).children(empty);
+        let list = if foot_at.is_some() {
+            list.grow(1.0)
+        } else {
+            list
+        };
         let list = if self.card {
             door::corner(
                 door::inset(list, Space::S4, Space::S4).border(1.0, t.border_subtle),
