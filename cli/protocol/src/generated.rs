@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "3b78149f34b8";
+pub const PROTOCOL_VERSION: &str = "8b56afb0d8e6";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -2411,6 +2411,8 @@ pub struct ChatSignIn {
     pub flow: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paste: Option<ChatSignInPaste>,
     pub phase: ChatSignInPhase,
     pub provider: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2459,6 +2461,7 @@ impl ChatSignInMessage {
         }
     }
 }
+pub type ChatSignInPaste = String;
 pub type ChatSignInPhase = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChatSignInPlace {

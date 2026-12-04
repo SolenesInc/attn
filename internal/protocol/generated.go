@@ -2780,6 +2780,9 @@ type ChatSignIn struct {
 	// Message corresponds to the JSON schema field "message".
 	Message *string `json:"message,omitempty,omitzero"`
 
+	// Paste corresponds to the JSON schema field "paste".
+	Paste *ChatSignInPaste `json:"paste,omitempty,omitzero"`
+
 	// Phase corresponds to the JSON schema field "phase".
 	Phase ChatSignInPhase `json:"phase"`
 
@@ -2835,6 +2838,11 @@ type ChatSignInMessage struct {
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
 }
+
+type ChatSignInPaste string
+
+const ChatSignInPasteAddress ChatSignInPaste = "address"
+const ChatSignInPasteCode ChatSignInPaste = "code"
 
 type ChatSignInPhase string
 

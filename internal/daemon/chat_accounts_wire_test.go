@@ -81,8 +81,8 @@ func TestAChatProviderSignsInThroughItsTerminalCommandAndSignsOut(t *testing.T) 
 func TestAPastedCodeSignsInToAProviderWhoseSignInShowsALink(t *testing.T) {
 	app := chatAccountsWorld(t, "signed_out")
 	started := startSignIn(app, "agy")
-	if protocol.Deref(started.URL) == "" || started.Command != nil {
-		t.Fatalf("agy's sign-in = %+v, want a link to open and no terminal command", started)
+	if protocol.Deref(started.URL) == "" || started.Command != nil || protocol.Deref(started.Paste) != protocol.ChatSignInPasteCode {
+		t.Fatalf("agy's sign-in = %+v, want a link to open, the code its page shows pasted back, and no terminal command", started)
 	}
 	requireSignedInAs(t, app, answerSignIn(app, started, protocol.ChatSignInAnswerMessage{Pasted: protocol.Ptr(fakeagent.SignInCode)}), agyAccount)
 }
@@ -90,8 +90,8 @@ func TestAPastedCodeSignsInToAProviderWhoseSignInShowsALink(t *testing.T) {
 func TestAPastedAddressSignsInToAProviderWhoseBrowserCallsBack(t *testing.T) {
 	app := chatAccountsWorld(t, "signed_out")
 	started := startSignIn(app, "openai")
-	if protocol.Deref(started.URL) == "" {
-		t.Fatalf("openai's sign-in = %+v, want a link to open", started)
+	if protocol.Deref(started.URL) == "" || protocol.Deref(started.Paste) != protocol.ChatSignInPasteAddress {
+		t.Fatalf("openai's sign-in = %+v, want a link to open and the address it lands on pasted back", started)
 	}
 	requireSignedInAs(t, app, answerSignIn(app, started, protocol.ChatSignInAnswerMessage{Pasted: protocol.Ptr(fakeagent.LandedAddress(*started.URL))}), codexAccount)
 }

@@ -164,12 +164,34 @@ pub(crate) fn provider_card(
                 _ => card,
             }
         }
-        Card::Browser { url, refused } => {
+        Card::Browser {
+            url,
+            paste: takes,
+            refused,
+        } => {
+            let (said, label) = match takes {
+                Some("code") => (
+                    format!(
+                        "{name}'s sign-in page opened in your browser. Once you've signed in, it shows a code: copy it and paste it here."
+                    ),
+                    "Code from the page",
+                ),
+                Some("address") => (
+                    format!(
+                        "{name}'s sign-in page opened in your browser. If it ends on a page that does not load, paste that page's address here."
+                    ),
+                    "Address of the page",
+                ),
+                _ => (
+                    format!(
+                        "{name}'s sign-in page opened in your browser. If it shows a code, or ends on a page that does not load, paste the code or that page's address here."
+                    ),
+                    "Code or address from the page",
+                ),
+            };
             let card = SignInCard::new(key, format!("Sign in to {name}{on}"))
-                .said(format!(
-                    "{name}'s sign-in page opened in your browser. If it shows a code, or ends on a page that does not load, paste the code or that page's address here."
-                ))
-                .body(paste(provider, signs, key, refused, t));
+                .said(said)
+                .body(paste(provider, signs, key, label, refused, t));
             let card = match url {
                 Some(_) => card
                     .action(press(
@@ -254,13 +276,20 @@ fn machine(provider: &Provider) -> &str {
 
 /// The field the person pastes the page's code or address into, with Continue, and why the
 /// last paste was refused.
-fn paste(provider: &Provider, signs: &Signs, key: &str, refused: Option<&str>, t: &Tokens) -> El {
+fn paste(
+    provider: &Provider,
+    signs: &Signs,
+    key: &str,
+    label: &str,
+    refused: Option<&str>,
+    t: &Tokens,
+) -> El {
     let edited = provider.clone();
     let sent = provider.clone();
     let input = rune_kit::TextInput::new(&signs.accounts.pasted(provider))
         .key(format!("{key}.paste"))
-        .label("Code or address from the page")
-        .placeholder("Code or address from the page")
+        .label(label)
+        .placeholder(label)
         .on_edit(move |state: &mut State| accounts::paste_field(state, &edited))
         .on_submit(move |state: &mut State, tx: &mut Tx| {
             accounts::send_pasted(state, sent.clone(), tx)

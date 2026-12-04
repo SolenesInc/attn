@@ -98,6 +98,7 @@ pub(crate) enum Card<'a> {
     /// from it; `refused` says why the daemon refused the last paste.
     Browser {
         url: Option<&'a str>,
+        paste: Option<&'a str>,
         refused: Option<&'a str>,
     },
     Checking,
@@ -129,6 +130,7 @@ impl Accounts {
             (Some(Signing::Waiting(sign_in)), _) if sign_in.command.is_some() => Some(Card::Shell),
             (Some(Signing::Waiting(sign_in)), _) => Some(Card::Browser {
                 url: sign_in.url.as_deref(),
+                paste: sign_in.paste.as_deref(),
                 refused: sign_in.message.as_deref(),
             }),
             (Some(Signing::Ending(_)), _) => Some(Card::Checking),

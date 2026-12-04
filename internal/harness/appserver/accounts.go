@@ -53,8 +53,13 @@ func (s authState) signIn() protocol.ChatSignIn {
 	in := protocol.ChatSignIn{Provider: s.Provider, Flow: s.Flow, Phase: s.Phase, Message: optional(s.Message)}
 	if i := s.Interaction; i != nil {
 		in.URL = optional(i.URL)
-		if i.Tag == "terminal" {
+		switch i.Tag {
+		case "terminal":
 			in.Command, in.Env = i.Command, i.Env
+		case "paste_code":
+			in.Paste = protocol.Ptr(protocol.ChatSignInPasteCode)
+		case "browser":
+			in.Paste = protocol.Ptr(protocol.ChatSignInPasteAddress)
 		}
 	}
 	return in

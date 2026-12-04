@@ -10952,8 +10952,9 @@ enum ChatSignInPhase { starting, waiting, verifying, succeeded, failed, cancelle
 // command, run with env in a terminal on the machine, then answered with
 // chat_sign_in_answer exited; or url to open in a browser anywhere, then
 // answered with chat_sign_in_answer pasted, the code the page shows or the
-// address the browser landed on. message says who it signed in as, why it
-// failed, or, on a sign-in still waiting, why it refused the pasted answer.
+// address the browser landed on, as paste says. message says who it signed in
+// as, why it failed, or, on a sign-in still waiting, why it refused the pasted
+// answer.
 model ChatSignIn {
   provider: string;
   flow: string;
@@ -10961,8 +10962,14 @@ model ChatSignIn {
   command?: string[];
   env?: Record<string>;
   url?: string;
+  paste?: ChatSignInPaste;
   message?: string;
 }
+
+// What a sign-in with a url takes pasted: code, the code its page shows once
+// the person signed in; address, the address the browser ends on when that
+// page does not load.
+enum ChatSignInPaste { code, address }
 
 // Starts signing in to provider of agent's server on host, or answers the
 // sign-in already running for it. The daemon cancels the sign-in once this

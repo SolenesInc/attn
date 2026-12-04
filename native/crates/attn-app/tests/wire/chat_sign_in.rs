@@ -1498,3 +1498,40 @@ fn a_card_the_model_picker_asked_for_is_left_with_not_now_and_send_sends_again()
         "Send signs in to nothing"
     );
 }
+
+#[test]
+fn a_page_sign_in_asks_for_what_its_page_gives_back() {
+    for (paste, said, label) in [
+        (
+            "code",
+            "it shows a code: copy it and paste it here",
+            "Code from the page",
+        ),
+        (
+            "address",
+            "paste that page's address here",
+            "Address of the page",
+        ),
+    ] {
+        let daemon = Daemon::scripted();
+        daemon.on("chat_sign_in", move |_| {
+            message(ChatSignInResultMessage {
+                sign_in: Some(ChatSignIn {
+                    provider: "script".into(),
+                    flow: "flow-1".into(),
+                    phase: "waiting".into(),
+                    url: Some("https://auth.example.com/authorize".into()),
+                    paste: Some(paste.into()),
+                    ..ChatSignIn::default()
+                }),
+                success: true,
+                ..ChatSignInResultMessage::new()
+            })
+        });
+        let mut world = opened(daemon, sigma(None), "signed_out");
+        click(&mut world, &part("sign_in"));
+        let words = named(&world, &part("said")).unwrap_or_default();
+        assert!(words.contains(said), "{paste}: {words}");
+        assert_eq!(named(&world, &part("paste")).as_deref(), Some(label));
+    }
+}
