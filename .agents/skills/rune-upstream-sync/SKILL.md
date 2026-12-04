@@ -11,8 +11,8 @@ attn's Rune fork (`SolenesInc/rune`) takes upstream's changes by merging
 upstream `dev` into the fork's `main` through a branch, as
 [The Rune fork](../../../docs/internal/rune-fork.md) says. Each week you run
 that merge, carry the fork's rows across it, and land attn's pin on the result.
-Nobody reviews upstream's commits one by one: the pin moves only when every
-test `FORK.md` names and attn's native suite pass.
+Nobody reviews upstream's commits one by one: the pin moves only when the
+fork's tests and attn's native suite pass.
 
 Never open an issue, a pull request or a discussion on `anomalyco/rune`, and
 never comment there.
@@ -65,8 +65,8 @@ above all the GPU test deadlock: run one test command at a time.
      conflict there again.
 3. Settle each row whose code the merge touched, by the rules in
    [What goes into the fork](../../../docs/internal/rune-fork.md#what-goes-into-the-fork).
-   To drop a row that upstream now covers, delete its code, its tests and its
-   line in `FORK.md`, and move attn to upstream's name for the same thing.
+   To drop a row that upstream now covers, delete its code and its `fork_`
+   tests, and move attn to upstream's name for the same thing.
    Write down each row you drop and each clash, with the upstream commit
    behind it.
 4. Check that the crates the fork tests build, fix what fails, and commit the
@@ -104,8 +104,9 @@ move the pin.
 
    The fork's `main` stays green. When a test fails, check whether it also
    fails on upstream's `dev` alone. Fix a failure the merge caused. Fix a
-   failure upstream shipped in a new fork row with its test, when the fix is
-   small. Otherwise the sync stays red: ask the user, and do not move the pin.
+   failure upstream shipped in a new fork row, with the test renamed `fork_*`,
+   when the fix is small. Otherwise the sync stays red: ask the user, and do
+   not move the pin.
    Push each fix to the branch and run the workflow again.
 3. Make an attn worktree on a new branch from `origin/main`, and run
    `rune-bump` from it:
@@ -117,7 +118,7 @@ move the pin.
    scripts/rune-bump --branch sync-<yyyy-mm-dd>
    ```
 
-   `rune-bump` runs every test `FORK.md` names and attn's native suite, and
+   `rune-bump` runs the fork's tests and attn's native suite, and
    pushes the fork's `main` only when both pass. A green sync moves the fork's
    `main` and the pin without asking anyone. When attn's native suite
    fails because upstream renamed or reshaped what attn calls, adapt attn:

@@ -5,12 +5,14 @@ usage="usage: scripts/rune-bump --branch <fork-branch> | --rev <fork-rev>
 
 Moves native/'s Rune pin to a new revision of the fork's main and runs the
 native suite. --branch merges a fork branch into main, such as one that merged
-upstream's dev; --rev pins a revision already on main. FORK.md must record each
-commit the move brings that is neither a merge nor upstream's: the commit
-changes FORK.md, or FORK.md's \"Our changes\" names its hash. A new main must
-pass the tests FORK.md names and attn's native suite, run in this checkout
-against it, before it is pushed to the fork's main. The pin move is left
-uncommitted."
+upstream's dev; --rev pins a revision already on main. Each commit the move
+brings that changes the fork's crates must add or change a fork test, a test
+whose path contains fork_ (in a fork_*.rs file or a function named fork_*),
+unless it is a merge, a commit of upstream's dev, or a refit: a commit after a
+merge of upstream's dev that main lacks, which the fork's tests check. A new
+main must pass the fork's tests (its scripts/fork-tests.sh) and attn's native
+suite, run in this checkout against it, before it is pushed to the fork's main.
+The pin move is left uncommitted."
 
 mode="" targets=() again="scripts/rune-bump $*"
 case "${1-}" in
@@ -68,110 +70,33 @@ upstream_dev=refs/rune-bump/upstream/dev
 trunk=refs/rune-bump/fork/main
 git -C "$clone" rev-parse --verify --quiet "$trunk" >/dev/null || die "the fork has no main branch"
 
-section() {
-  awk -v want="## $2" '/^## / { inside = ($0 == want); next } inside' <<<"$1"
+attributes="$logs/attributes"
+printf '*.rs diff=rust\n' >"$attributes"
+adds_fork_test() {
+  git -C "$clone" diff-tree --quiet --no-commit-id -r "$1" -- crates && return 0
+  git -C "$clone" diff-tree --no-commit-id --name-only -r "$1" -- crates | grep -q /fork_ && return 0
+  git -C "$clone" -c core.attributesFile="$attributes" show --format= --function-context "$1" -- crates |
+    grep -qE '^[-+ ].*fn fork_'
 }
-ledger_rows() {
-  section "$1" "Our changes" | awk '
-    /^\|[- |]*$/ { row = ""; next }
-    { if (row != "") print row; row = "" }
-    /^\|/ { row = $0 }
-    END { if (row != "") print row }
-  '
-}
-hashes() { grep -oE '`[0-9a-f]{7,40}`' | tr -d '`' || true; }
-listed() {
-  local commit="$1" hash
-  while IFS= read -r hash; do
-    [ -n "$hash" ] && [ "${commit#"$hash"}" != "$commit" ] && return 0
+refits() {
+  local merge
+  for merge in $(git -C "$clone" rev-list --merges "$1" "^$2"); do
+    if git -C "$clone" merge-base --is-ancestor "$merge^2" "$upstream_dev"; then
+      git -C "$clone" rev-list --ancestry-path "$merge..$1"
+    fi
   done
-  return 1
 }
-
-check_ledger() {
-  local rev="$1" since="$2" fork_md listed_commits commit unlisted=""
-  fork_md="$(git -C "$clone" show "$rev:FORK.md")" || die "$rev has no FORK.md"
-  listed_commits="$(section "$fork_md" "Our changes" | hashes)"
+check_fork_tests() {
+  local rev="$1" since="$2" commit untested="" refit
+  refit="$(refits "$rev" "$since")"
   for commit in $(git -C "$clone" rev-list --no-merges "$rev" "^$since" "^$upstream_dev"); do
-    git -C "$clone" diff-tree --quiet --no-commit-id -r "$commit" -- FORK.md || continue
-    listed "$commit" <<<"$listed_commits" && continue
-    unlisted+="
+    grep -qxF "$commit" <<<"$refit" && continue
+    adds_fork_test "$commit" && continue
+    untested+="
   $(git -C "$clone" log -1 --format='%h %s' "$commit")"
   done
-  [ -z "$unlisted" ] || die "FORK.md at $rev records none of these commits that upstream's dev lacks:$unlisted
-a commit records itself by changing FORK.md: add or extend its row under \"Our changes\""
-}
-
-fork_md_at() { git -C "$clone" show "$1:FORK.md" 2>/dev/null || true; }
-side_versions() {
-  { diff "$1" "$2" || true; } | awk -v lines="$(wc -l <"$1")" '
-    /^[0-9]/ {
-      kind = $0; sub(/^[0-9,]+/, "", kind); kind = substr(kind, 1, 1)
-      split(substr($0, 1, index($0, kind) - 1), range, ",")
-      first = range[1]; last = range[2] == "" ? first : range[2]
-      if (kind != "a") for (i = first; i <= last; i++) touched[i] = 1
-      next
-    }
-    kind == "c" && /^> / { for (i = first; i <= last; i++) print i "\t+" substr($0, 3) }
-    END { for (i = 1; i <= lines; i++) if (!(i in touched)) print i "\t=" }
-  '
-}
-doubled_lines() {
-  local base="$1" ours="$2" theirs="$3" final="$4" dir hunk
-  dir="$(mktemp -d "$logs/hunks.XXXXXX")"
-  git merge-file -p --diff3 "$ours" "$base" "$theirs" 2>/dev/null | awk -v dir="$dir" '
-    /^<<<<<<< / { n++; part = "ours"; printf "" >(dir "/" n ".base"); printf "" >(dir "/" n ".ours"); printf "" >(dir "/" n ".theirs"); next }
-    /^\|\|\|\|\|\|\| / { part = "base"; next }
-    /^=======$/ && part == "base" { part = "theirs"; next }
-    /^>>>>>>> / { part = ""; next }
-    part != "" { print >(dir "/" n "." part) }
-  '
-  for hunk in "$dir"/*.base; do
-    [ -e "$hunk" ] || continue
-    hunk="${hunk%.base}"
-    awk -F'\t' '
-      FILENAME == ARGV[1] { kept[$0] = 1; next }
-      FILENAME == ARGV[2] { base[FNR] = $0; next }
-      {
-        line = substr($0, index($0, "\t") + 2)
-        if (substr($0, index($0, "\t") + 1, 1) == "=") line = base[$1]
-        side = FILENAME == ARGV[3] ? "ours" : "theirs"
-        holds[side, $1, line] = 1
-        count[side, $1]++
-        written[side, $1, count[side, $1]] = line
-      }
-      function own_kept(side, other, i,   n, line, out) {
-        for (n = 1; n <= count[side, i]; n++) {
-          line = written[side, i, n]
-          if (line != "" && (line in kept) && !((other, i, line) in holds)) out = out "  " line "\n"
-        }
-        return out
-      }
-      END {
-        for (i = 1; i in base; i++) {
-          ours = own_kept("ours", "theirs", i)
-          theirs = own_kept("theirs", "ours", i)
-          if (ours != "" && theirs != "") printf "%s%s", ours, theirs
-        }
-      }
-    ' "$final" "$hunk.base" <(side_versions "$hunk.base" "$hunk.ours") <(side_versions "$hunk.base" "$hunk.theirs")
-  done | awk '!seen[$0]++'
-}
-check_union_merges() {
-  local merge dir doubled
-  dir="$logs/union"
-  mkdir -p "$dir"
-  fork_md_at "$1" >"$dir/final"
-  for merge in $(git -C "$clone" rev-list --merges "$1" "^$trunk"); do
-    fork_md_at "$(git -C "$clone" merge-base "$merge^1" "$merge^2")" >"$dir/base"
-    fork_md_at "$merge^1" >"$dir/ours"
-    fork_md_at "$merge^2" >"$dir/theirs"
-    doubled="$(doubled_lines "$dir/base" "$dir/ours" "$dir/theirs" "$dir/final")"
-    [ -z "$doubled" ] ||
-      die "FORK.md keeps two versions of lines that $(git -C "$clone" log -1 --format='%h %s' "$merge") merged:
-$doubled
-FORK.md merges by union, so a row two branches extend comes out twice. On the branch, make each pair into one line, commit, push it and run scripts/rune-bump --branch again"
-  done
+  [ -z "$untested" ] || die "these commits upstream's dev lacks change the fork's crates and add or change no fork test:$untested
+a fork test's path contains fork_: it sits in a fork_*.rs file or its function is named fork_*. Add the test that fails without the change to the commit that makes it"
 }
 
 if [ "$mode" = rev ]; then
@@ -179,8 +104,8 @@ if [ "$mode" = rev ]; then
     die "${targets[0]} is not a revision in the fork"
   git -C "$clone" merge-base --is-ancestor "$new" "$trunk" ||
     die "$new is not on the fork's main; pin only revisions of main"
-  step "check FORK.md records each commit the pin move brings"
-  check_ledger "$new" "$old"
+  step "check each commit the pin move brings adds a fork test"
+  check_fork_tests "$new" "$old"
 else
   worktree="$logs/rune"
   run git -C "$clone" worktree add --detach "$worktree" "$trunk"
@@ -198,81 +123,16 @@ bring ${targets[0]} up to main, resolve, push it and run scripts/rune-bump --bra
   new="$(git -C "$worktree" rev-parse HEAD)"
   say "main is now $(git -C "$worktree" log -1 --format='%h %s')"
 
-  step "check FORK.md records each commit the merge brings"
-  check_ledger "$new" "$trunk"
-  check_union_merges "$new"
+  step "check each commit the merge brings adds a fork test"
+  check_fork_tests "$new" "$trunk"
 
-  step "run the tests FORK.md lists"
-  rows="$(ledger_rows "$(cat "$worktree/FORK.md")")"
-  untested="$(awk -F'|' '$(NF-1) !~ /`/ { print "  " substr($2, 1, 100) }' <<<"$rows")"
-  [ -z "$untested" ] || die "FORK.md's rows name no test in their last cell:
-$untested"
-  ledger="$(awk -F'|' -v os="$(uname -s)" '{
-      rest = $(NF-1)
-      while (match(rest, /`[^`]+`( \([a-z0-9-]+\))?( \((macOS|Linux)\))?/)) {
-        token = substr(rest, RSTART, RLENGTH)
-        rest = substr(rest, RSTART + RLENGTH)
-        if (token ~ /\(macOS\)$/ && os != "Darwin") continue
-        if (token ~ /\(Linux\)$/ && os != "Linux") continue
-        sub(/ \((macOS|Linux)\)$/, "", token)
-        crate = "rune"
-        if (match(token, / \([a-z0-9-]+\)$/)) {
-          crate = substr(token, RSTART + 2, RLENGTH - 3)
-          token = substr(token, 1, RSTART - 1)
-        }
-        gsub(/`/, "", token)
-        target = "lib"; filter = token; file = "-"
-        if (token ~ /^crates\//) {
-          file = token; name = ""
-          if (index(token, "::")) { file = substr(token, 1, index(token, "::") - 1); name = substr(token, index(token, "::") + 2) }
-          if (file !~ /^crates\/[^\/]+\/tests\/.+\.rs$/) { print "-\t-\t-\t-\t" token; continue }
-          n = split(substr(file, 8, length(file) - 10), part, "/")
-          crate = part[1]; target = part[3]; module = ""
-          for (i = 4; i <= n; i++) if (!(i == 4 && n == 4 && part[i] == "main")) module = module (module == "" ? "" : "::") part[i]
-          filter = module (module != "" && name != "" ? "::" : "") name
-          if (filter == "") filter = "-"
-        }
-        print crate "\t" target "\t" filter "\t" file "\t" token
-      }
-    }' <<<"$rows")"
-  [ -n "$ledger" ] || die "FORK.md lists no tests"
-  [ -x "$worktree/scripts/test.sh" ] || die "the new main has no scripts/test.sh, which runs the fork's tests"
-  ran() {
-    awk -v want="$1" '$1 == "test" && $NF == "ok" && (want == "-" || $2 == want || index($2, want "::") == 1) { found = 1 } END { exit !found }' "$2"
-  }
-  skipped_gui() {
-    awk -v want="$1" 'want != "-" && index($0, want ": skipped (set RUNE_GUI_TESTS=1") == 1 { found = 1 } END { exit !found }' "$2"
-  }
-  runnable="" missing=""
-  while IFS=$'\t' read -r crate target filter file token; do
-    if [ "$target" != - ] && { [ "$file" = - ] || [ -f "$worktree/$file" ]; }; then
-      runnable+="$(printf '%s\t%s\t%s\t%s' "$crate" "$target" "$filter" "$token")"$'\n'
-    else
-      missing+=" $token"
-    fi
-  done <<<"$ledger"
-  while IFS=$'\t' read -r crate target; do
-    [ -n "$crate" ] || continue
-    group="$(awk -F'\t' -v crate="$crate" -v target="$target" '$1 == crate && $2 == target' <<<"$runnable")"
-    filters=()
-    if ! cut -f3 <<<"$group" | grep -qx -- -; then
-      while IFS= read -r filter; do filters+=("$filter"); done < <(cut -f3 <<<"$group" | sort -u)
-    fi
-    features=()
-    [ "$crate" != rune-kit ] || features=(--features rune-kit/markdown,rune-kit/mermaid)
-    kind=(--lib)
-    [ "$target" = lib ] || kind=(--test "$target")
-    group_log="$logs/tests-$crate-$target.log"
-    (cd "$worktree" && log="$group_log" run env CARGO_TARGET_DIR="$clone/target" scripts/test.sh -p "$crate" ${features[@]+"${features[@]}"} "${kind[@]}" -- ${filters[@]+"${filters[@]}"} --test-threads=1 </dev/null)
-    while IFS=$'\t' read -r _ _ filter token; do
-      if ran "$filter" "$group_log"; then say "  ok $token"
-      elif skipped_gui "$filter" "$group_log"; then say "  skipped (GUI) $token"
-      else missing+=" $token"
-      fi
-    done <<<"$group"
-  done < <(cut -f1,2 <<<"$runnable" | sort -u)
-  [ -z "$missing" ] || die "FORK.md lists tests that did not run:$missing; name a unit test by its path in its crate's lib, followed by (<crate>) outside rune, or an integration test file as crates/<crate>/tests/<target>/<module>.rs, with ::<test> to name one of its tests"
-
+  step "run the fork's tests"
+  [ -x "$worktree/scripts/fork-tests.sh" ] || die "the new main has no scripts/fork-tests.sh, which runs the fork's tests"
+  (cd "$worktree" && run env CARGO_TARGET_DIR="$clone/target" scripts/fork-tests.sh --test-threads=1 </dev/null)
+  passed="$(sed -nE 's/^test ([^ ]*fork_[^ ]*) (- should panic )?\.\.\. ok$/\1/p' "$log")"
+  [ -n "$passed" ] || die "the fork's tests ran no test whose path contains fork_; its whole output is in $log"
+  sed 's/^/rune-bump:   ok /' <<<"$passed"
+  say "$(wc -l <<<"$passed" | tr -d ' ') fork tests passed"
 fi
 
 step "check native/Cargo.toml repeats Rune's [patch.crates-io]"

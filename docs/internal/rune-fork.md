@@ -6,7 +6,7 @@ makes attn simpler or better. Take upstream's changes by merging its `dev`.
 
 **Never open issues, pull requests or discussions on `anomalyco/rune`.**
 
-## Branches and `FORK.md`
+## Branches and the fork's tests
 
 - `main`: the fork's trunk. `native/Cargo.toml` pins a commit here, and only
   `scripts/rune-bump` moves it, by fast-forward. Never rebase or force-push
@@ -16,19 +16,20 @@ makes attn simpler or better. Take upstream's changes by merging its `dev`.
   `356148e63`. The old ledger, its 182 rows and their code stay reachable there.
 - `dev`: a mirror of upstream `dev`. It takes no commits of ours.
 - Other apps' branches, such as `lens-fixes`: leave them alone.
-- `FORK.md` at the fork root is the ledger. Its "Our changes" table has one row
-  per change: what it does, why it lives in Rune, and the tests that fail
-  without it. Each test is in backticks: a unit test or module by its path in
-  its crate's lib, followed by `(<crate>)` when the crate is not `rune`, or an
-  integration test file `crates/<crate>/tests/<target>/<module>.rs` (or
-  `<target>.rs`), with `::<test>` to name one test. `(macOS)` or `(Linux)`
-  follows a test that runs only there. The introduction to the table states the
-  grammar in full. Each commit that `rune-bump` brings to `main`, other than a
-  merge or a commit of upstream's `dev`, must change `FORK.md` or have its hash
-  named under "Our changes".
-- **Union-merge trap:** `.gitattributes` merges `FORK.md` by union, which keeps
-  both versions of an edited line. `scripts/rune-bump` rejects duplicate lines;
-  collapse any pair into one line on your branch before bumping.
+- The fork's tests are its ledger. A row, one change the fork carries, lives in
+  its code and in the tests that fail without it, and every test the fork adds
+  has `fork_` in its path: it sits in a file named `fork_*.rs`, such as a
+  `fork_tests.rs` module beside the code, or, inside one of upstream's test
+  modules, its function is named `fork_*`. An upstream test that passes
+  only because of a fork change is renamed `fork_*` too. The fork's
+  `scripts/fork-tests.sh` runs them all; `scripts/fork-tests.sh --list` lists
+  them.
+- `FORK.md` at the fork root holds no list of changes: it says how the fork
+  works, lists upstream's failing tests the fork skips, and records what was not
+  carried over.
+- Each commit that `rune-bump` brings to `main` and that changes `crates/` must
+  add or change a fork test. A merge, a commit of upstream's `dev`, and a refit
+  (a commit after a merge of upstream's `dev` that `main` lacks) need none.
 
 ## What goes into the fork
 
@@ -38,7 +39,7 @@ makes attn simpler or better. Take upstream's changes by merging its `dev`.
   test fails without ours.
 - Bring an old row back only when attn's build or one of attn's tests needs it,
   or when attn misbehaves in a way the row fixed. Port the row's final form from
-  `356148e63`, with its test and its row. Nobody walks the old rows for their
+  `356148e63`, with its test named `fork_`. Nobody walks the old rows for their
   own sake, so a fix that no attn test covers is lost until attn shows the bug
   again.
 - When an upstream change takes away something attn relies on and no old row
@@ -55,19 +56,17 @@ Run `scripts/rune-bump --help` for its full behaviour (`RUNE_CLONE` defaults to
 `~/projects/rune`).
 
 1. Branch from the fork's `main`.
-2. Add a test that fails without the change, and add or extend its `FORK.md`
-   row in the same commit.
-3. Run the fork's tests through
-   `scripts/test.sh -p rune -p rune-kit -p rune-mermaid -p rune-perf --features rune-kit/markdown,rune-kit/mermaid`.
-   Pass `-- --test-threads=1` to the `rune` lib tests.
+2. Add a test that fails without the change, with `fork_` in its path, in the
+   same commit.
+3. Run the fork's tests with `scripts/fork-tests.sh --test-threads=1`.
 4. Push the branch, then run from your attn checkout:
 
    ```sh
    scripts/rune-bump --branch <fork-branch>
    ```
 
-   `rune-bump` merges the branch into `main`, runs every test `FORK.md` names
-   and attn's native suite, and pushes `main` only when both pass.
+   `rune-bump` merges the branch into `main`, runs the fork's tests and attn's
+   native suite, and pushes `main` only when both pass.
 5. Commit the pin move with the attn-side change and land both with `land`.
    Land soon after `rune-bump` pushes `main`, so agents that build against
    `main` meanwhile do not meet a breaking Rune change without attn's side.
@@ -78,10 +77,11 @@ To pin a revision already on `main`, run `scripts/rune-bump --rev <rev>`.
 
 A sync is the same flow with a branch that merges upstream `dev` into `main`:
 resolve the conflicts, re-fit the rows that conflict, and run
-`scripts/rune-bump --branch <sync-branch>`. The merge base of `main` and upstream
-`dev` says what has been taken, and `scripts/rune-upstream digest` lists what the
-next sync brings, by area. The weekly sync runs from
-`.agents/skills/rune-upstream-sync`.
+`scripts/rune-bump --branch <sync-branch>`. A refit that makes one of
+upstream's tests pass is a fork fix, so rename that test `fork_*`. The merge
+base of `main` and upstream `dev` says what has been taken, and
+`scripts/rune-upstream digest` lists what the next sync brings, by area. The
+weekly sync runs from `.agents/skills/rune-upstream-sync`.
 
 Each sync also measures the build's memory. A cold build of the `rune` lib tests
 on oma must peak under 16 GB, as `scripts/rune-build-peak <rune-worktree>`
@@ -100,7 +100,8 @@ code behind `RuntimeCore`, or port the old fork's erasure of `Runtime<S>`.
   `set_object_name` while the other GPU tests wait. Run them with
   `-- --test-threads=1`, and never run two GPU test processes at once on one
   machine.
-- **macOS-only rows:** a row whose test is marked `(macOS)` runs only on macOS.
-  `rune-bump` on Linux skips it, and the fork's `fork tests` workflow
-  (`.github/workflows/fork-tests.yml`), which runs the whole suite on Linux and
-  macOS on each push to `main` and on request, is its only run.
+- **macOS-only fork tests:** `rune-bump` runs on Linux, where `cfg` leaves out
+  a fork test that runs only on macOS. The fork's `fork tests` workflow
+  (`.github/workflows/fork-tests.yml`), which runs the whole suite and the
+  fork's tests on Linux and macOS on each push to `main` and on request, is its
+  only run.
