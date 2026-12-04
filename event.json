@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "An outpost can retain a sign-in after the last app leaves",
+  "at": "2026-12-04T13:07:37.000Z",
+  "detail": "Confirmed at 3170639ed. If the bridge is unavailable as the last app disconnects or changes profiles, home drops ownership of the sign-in and logs the failed cancellation. The outpost's own Sigma connection remains open, so a later start can join the abandoned flow and an unanswered terminal flow can wait indefinitely. Cleanup must survive bridge loss while preserving sign-ins other apps still hold. Ten isolated fake-provider checks passed; the healthy-bridge cleanup check does not exercise this failure path.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/chat_accounts.go",
+    "line": 138
+  },
+  "culprit": "4e8ffc790401c28f2250379af020ad5ec6246a4a"
+}
