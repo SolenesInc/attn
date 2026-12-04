@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Locked Secret Service can block daemon startup during Brout conversion",
+  "at": "2026-12-04T12:39:19.833Z",
+  "detail": "Independently confirmed at f3e6f5f06. Legacy TypeSafe conversion with a persisted marker runs before daemon request serving. A locked Linux Secret Service can wait for an unlock prompt during the write and stall all startup. Return migration to asynchronous startup and preserve cancellation of keychain waits.\n"
+}
