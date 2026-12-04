@@ -1,0 +1,1 @@
+`scripts/rune-bump --branch <b> --expect <rev>` refuses to move the Rune fork's main to anything but the measured revision, and the weekly sync uses it so a pin never lands without Mac perf numbers for that exact revision. Resuming an interrupted sync keeps a newer pin already on main (review-main bugs 38b16d7, 3515fee, 708735c).
