@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Home move fences while home jobs run; conversation archives lost or move aborts",
+  "at": "2026-12-04T23:51:29.583Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/47438294216",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "2113370ce24975ca7209ee34edc6b3db99c96614"
+}
