@@ -8505,6 +8505,157 @@ type ListResult struct {
 	Sessions []Session `json:"sessions"`
 }
 
+type MachineAgents struct {
+	// Live corresponds to the JSON schema field "live".
+	Live int `json:"live"`
+
+	// Working corresponds to the JSON schema field "working".
+	Working int `json:"working"`
+}
+
+type MachineCapacity struct {
+	// Arch corresponds to the JSON schema field "arch".
+	Arch string `json:"arch"`
+
+	// Cores corresponds to the JSON schema field "cores".
+	Cores int `json:"cores"`
+
+	// Memory corresponds to the JSON schema field "memory".
+	Memory int `json:"memory"`
+
+	// Os corresponds to the JSON schema field "os".
+	Os string `json:"os"`
+}
+
+type MachineDisk struct {
+	// Free corresponds to the JSON schema field "free".
+	Free int `json:"free"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// Total corresponds to the JSON schema field "total".
+	Total int `json:"total"`
+}
+
+type MachineHealth string
+
+const MachineHealthBusy MachineHealth = "busy"
+const MachineHealthOk MachineHealth = "ok"
+const MachineHealthStrained MachineHealth = "strained"
+const MachineHealthUnreachable MachineHealth = "unreachable"
+
+type MachineMemoryLevel string
+
+const MachineMemoryLevelCritical MachineMemoryLevel = "critical"
+const MachineMemoryLevelNormal MachineMemoryLevel = "normal"
+const MachineMemoryLevelWarn MachineMemoryLevel = "warn"
+
+type MachinePressure struct {
+	// Cpu corresponds to the JSON schema field "cpu".
+	Cpu *float64 `json:"cpu,omitempty,omitzero"`
+
+	// Io corresponds to the JSON schema field "io".
+	Io *float64 `json:"io,omitempty,omitzero"`
+
+	// Memory corresponds to the JSON schema field "memory".
+	Memory *float64 `json:"memory,omitempty,omitzero"`
+
+	// MemoryLevel corresponds to the JSON schema field "memory_level".
+	MemoryLevel *MachineMemoryLevel `json:"memory_level,omitempty,omitzero"`
+}
+
+type MachineReach string
+
+const MachineReachConnecting MachineReach = "connecting"
+const MachineReachHere MachineReach = "here"
+const MachineReachReachable MachineReach = "reachable"
+const MachineReachUnreachable MachineReach = "unreachable"
+
+type MachineReading struct {
+	// Agents corresponds to the JSON schema field "agents".
+	Agents MachineAgents `json:"agents"`
+
+	// Health corresponds to the JSON schema field "health".
+	Health MachineHealth `json:"health"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// Reach corresponds to the JSON schema field "reach".
+	Reach MachineReach `json:"reach"`
+
+	// Reason corresponds to the JSON schema field "reason".
+	Reason *string `json:"reason,omitempty,omitzero"`
+
+	// Vitals corresponds to the JSON schema field "vitals".
+	Vitals *MachineVitals `json:"vitals,omitempty,omitzero"`
+}
+
+type MachineVitals struct {
+	// Capacity corresponds to the JSON schema field "capacity".
+	Capacity MachineCapacity `json:"capacity"`
+
+	// CpuBusyCores corresponds to the JSON schema field "cpu_busy_cores".
+	CpuBusyCores float64 `json:"cpu_busy_cores"`
+
+	// CpuWindowMs corresponds to the JSON schema field "cpu_window_ms".
+	CpuWindowMs int `json:"cpu_window_ms"`
+
+	// Disks corresponds to the JSON schema field "disks".
+	Disks []MachineDisk `json:"disks"`
+
+	// Load1 corresponds to the JSON schema field "load1".
+	Load1 float64 `json:"load1"`
+
+	// MemoryAvailable corresponds to the JSON schema field "memory_available".
+	MemoryAvailable int `json:"memory_available"`
+
+	// Pressure corresponds to the JSON schema field "pressure".
+	Pressure MachinePressure `json:"pressure"`
+}
+
+type MachineVitalsMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Host corresponds to the JSON schema field "host".
+	Host string `json:"host"`
+}
+
+type MachinesReadMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
+type MachinesReadResultMessage struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Machines corresponds to the JSON schema field "machines".
+	Machines []MachineReading `json:"machines"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Success corresponds to the JSON schema field "success".
+	Success bool `json:"success"`
+}
+
+type MachinesResult struct {
+	// Machines corresponds to the JSON schema field "machines".
+	Machines []MachineReading `json:"machines"`
+}
+
 type MarkdownAnnotation struct {
 	// Anchor corresponds to the JSON schema field "anchor".
 	Anchor *MarkdownAnnotationAnchor `json:"anchor,omitempty,omitzero"`

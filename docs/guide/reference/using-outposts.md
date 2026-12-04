@@ -12,7 +12,7 @@ local terminals. The tile header shows the outpost's name under the title.
 Input, screen updates and terminal commands pass through your home. Agents
 run on the outpost. The agents' state, turns, cost and PR links reach the Mac.
 A markdown tile shows its file from the machine that holds it. Editor tiles stay
-on the home's machine.
+on the home's machine. [Machine health](machines.md) shows how loaded each machine is.
 
 ## Add an outpost
 

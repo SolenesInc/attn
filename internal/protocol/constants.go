@@ -50,6 +50,7 @@ const (
 	CmdHarnessModels              = "harness_models"
 	CmdHarnessLogo                = "harness_logo"
 	CmdHarnessTargets             = "harness_targets"
+	CmdMachinesRead               = "machines_read"
 	CmdDelegateStatus             = "delegate_status"
 	CmdDocDefine                  = "doc_define"
 	CmdDocUndefine                = "doc_undefine"
@@ -318,6 +319,7 @@ const (
 	CmdWorktreeRemoved        = "worktree_removed"
 	CmdWorktreeSeedOwners     = "worktree_seed_owners"
 	CmdCheckoutInspect        = "checkout_inspect"
+	CmdMachineVitals          = "machine_vitals"
 	CmdReopenInspect          = "reopen_inspect"
 	CmdReopenWorktree         = "reopen_worktree"
 	CmdAgentLaunchClose       = "agent_launch_close"
@@ -618,6 +620,7 @@ const (
 	EventHarnessLogoResult            = "harness_logo_result"
 	EventHarnessCatalog               = "harness_catalog"
 	EventHarnessTargetsResult         = "harness_targets_result"
+	EventMachinesReadResult           = "machines_read_result"
 	EventAgentCatalogResult           = "agent_catalog_result"
 )
 

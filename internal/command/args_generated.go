@@ -197,6 +197,7 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"home fix":                {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"journal append":          {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"list":                    {needsSession: false, anyone: true, sessionFlag: false, runsWithoutDaemon: false},
+		"machine ls":              {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"nav status":              {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"nav check":               {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"nav link":                {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
@@ -722,6 +723,9 @@ type JournalAppendArgs struct {
 }
 
 type ListArgs struct {
+}
+
+type MachineLsArgs struct {
 }
 
 type NavStatusArgs struct {

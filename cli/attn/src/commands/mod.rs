@@ -18,6 +18,7 @@ pub mod instance_env;
 pub mod instance_resolve;
 pub mod journal;
 pub mod list;
+pub mod machine;
 pub mod model;
 pub mod nav;
 pub mod onboarding;

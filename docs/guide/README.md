@@ -34,6 +34,7 @@ the app still shows an older word, the page tells you which label to look for.
 | [phone-app](reference/phone-app.md) | Experimental: install the phone app on an iPhone or an Android phone and pair it with a profile |
 | [telemetry](reference/telemetry.md) | What analytics records and shares |
 | [using-outposts](reference/using-outposts.md) | Connect computers, run remote terminals, and sync profile Notebooks |
+| [machines](reference/machines.md) | See each machine's capacity, vitals and health with `attn machine ls` |
 | [remote-home](reference/remote-home.md) | Move the home to a connected outpost and back |
 | [using-shared-codex](reference/using-shared-codex.md) | Codex terminals sharing one app-server |
 | [using-brout](reference/using-brout.md) | The decision models the attention supervisor asks, and brout's API for your other programs |

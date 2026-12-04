@@ -37,6 +37,7 @@ var catalogFamilies = map[string]bool{
 	"instance-env":       false,
 	"journal":            true,
 	"list":               true,
+	"machine":            true,
 	"model":              false,
 	"nav":                true,
 	"onboarding":         true,

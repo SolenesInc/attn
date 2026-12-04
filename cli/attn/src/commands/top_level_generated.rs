@@ -45,6 +45,7 @@ pub const TOP_LEVEL: &[TopLevel] = &[
     TopLevel { name: "instance-env", usage: "instance-env <instance|--unset>", summary: "print shell commands for selecting an instance", hidden: false },
     TopLevel { name: "journal", usage: "journal <command>", summary: "read or add to the Notebook", hidden: false },
     TopLevel { name: "list", usage: "list [--json]", summary: "list sessions and profiles", hidden: false },
+    TopLevel { name: "machine", usage: "machine ls [--json]", summary: "each machine of this home: capacity, vitals and health", hidden: false },
     TopLevel { name: "model", usage: "model <command>", summary: "call a model through attn as a paired sender; list the model calls attn made and what they cost", hidden: false },
     TopLevel { name: "nav", usage: "nav <command>", summary: "code navigation for a review", hidden: false },
     TopLevel { name: "onboarding", usage: "onboarding [done|again]", summary: "show, finish or restart the Chief's onboarding", hidden: false },

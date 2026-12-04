@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "8b56afb0d8e6";
+pub const PROTOCOL_VERSION: &str = "565408842376";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -7763,6 +7763,116 @@ pub struct ListResult {
     pub profiles: Vec<Profile>,
     #[serde(deserialize_with = "null_as_default")]
     pub sessions: Vec<Session>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct MachineAgents {
+    pub live: i64,
+    pub working: i64,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct MachineCapacity {
+    pub arch: String,
+    pub cores: i64,
+    pub memory: i64,
+    pub os: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct MachineDisk {
+    pub free: i64,
+    pub path: String,
+    pub total: i64,
+}
+pub type MachineHealth = String;
+pub type MachineMemoryLevel = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct MachinePressure {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpu: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub io: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory_level: Option<MachineMemoryLevel>,
+}
+pub type MachineReach = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct MachineReading {
+    pub agents: MachineAgents,
+    pub health: MachineHealth,
+    pub id: String,
+    pub name: String,
+    pub reach: MachineReach,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vitals: Option<MachineVitals>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct MachineVitals {
+    pub capacity: MachineCapacity,
+    pub cpu_busy_cores: f64,
+    pub cpu_window_ms: i64,
+    #[serde(deserialize_with = "null_as_default")]
+    pub disks: Vec<MachineDisk>,
+    pub load1: f64,
+    pub memory_available: i64,
+    pub pressure: MachinePressure,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct MachineVitalsMessage {
+    pub cmd: String,
+    pub host: String,
+}
+
+impl MachineVitalsMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "machine_vitals".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct MachinesReadMessage {
+    pub cmd: String,
+    pub request_id: String,
+}
+
+impl MachinesReadMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "machines_read".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct MachinesReadResultMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub event: String,
+    #[serde(deserialize_with = "null_as_default")]
+    pub machines: Vec<MachineReading>,
+    pub request_id: String,
+    pub success: bool,
+}
+
+impl MachinesReadResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            event: "machines_read_result".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct MachinesResult {
+    #[serde(deserialize_with = "null_as_default")]
+    pub machines: Vec<MachineReading>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct MarkdownAnnotation {

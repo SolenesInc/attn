@@ -122,6 +122,7 @@ pub const SETTINGS: &[Setting] = &[
     Setting { key: "sigma_enabled", machine: false, default_on: false },
     Setting { key: "attention_supervisor", machine: false, default_on: false },
     Setting { key: "state_replay_enabled", machine: false, default_on: false },
+    Setting { key: "machines_enabled", machine: false, default_on: false },
     Setting { key: "views_enabled", machine: false, default_on: false },
     Setting { key: "notebook_sync_state", machine: true, default_on: false },
     Setting { key: "notebook_sync_last_error", machine: true, default_on: false },
@@ -224,6 +225,7 @@ pub const FEATURES: &[Feature] = &[
     Feature { key: "sigma_enabled", name: "Sigma", summary: "Offer Sigma as a harness for new agents and delegations.", note: "", group: "Agents", timing: "Starts with the next agent you open.", stage: "experimental", applies: "New agents", search: "harness sigma pi server" },
     Feature { key: "attention_supervisor", name: "Attention supervisor", summary: "Open the turn of an agent that stopped quietly but holds a result or waits on something that will never come, after asking the agent or its dispatcher first. When its rules cannot decide, it asks the decision models brout routes to, and otherwise a small model on your harness account.", note: "", group: "Agents", timing: "", stage: "experimental", applies: "Now", search: "attention supervisor verdict queue quiet stop open turn judge brout decision model routing provider" },
     Feature { key: "state_replay_enabled", name: "Catch fast runs", summary: "Count a run that starts and ends between two of attn's state checks, so its turn and waiting messages are not lost, without showing a state the agent already left.", note: "", group: "Agents", timing: "", stage: "experimental", applies: "Now", search: "resolver state replay fast run missed turn doorbell mail flicker" },
+    Feature { key: "machines_enabled", name: "Machine health", summary: "Show each machine's capacity, vitals and health with attn machine ls.", note: "", group: "Connections", timing: "", stage: "experimental", applies: "Now", search: "machines health vitals cpu memory disk pressure outposts load" },
     Feature { key: "views_enabled", name: "Views", summary: "Make Home a desktop, show attn's brand line, Sessions or Pull requests as tiles on any desktop, from the command palette, and draw view files opened with attn open.", note: "", group: "Interface", timing: "", stage: "experimental", applies: "Now", search: "views tiles sessions pull requests home dashboard" },
 ];
 
