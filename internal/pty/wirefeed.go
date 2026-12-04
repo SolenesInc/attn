@@ -453,10 +453,6 @@ func (f *wireFeeder) snapshotPlacements() ([]ghosttyvt.KittyPlacement, bool) {
 	return f.readPlacements(), true
 }
 
-func (f *wireFeeder) restoreBlocks(blocks []AttachBlockData) {
-	f.blocks.restore(blocks)
-}
-
 func (f *wireFeeder) close() {
 	f.blocks.close()
 }

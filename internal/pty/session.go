@@ -113,7 +113,6 @@ type Session struct {
 	exitSignal *string
 	exited     chan struct{}
 	exitOnce   sync.Once
-	startedAt  time.Time
 }
 
 func (s *Session) addSubscriber(subID string, send func([]byte, uint32) bool, onDrop func(reason string), opts ...SubscriberOption) {
@@ -568,24 +567,10 @@ func (c *childProcess) processID() int {
 }
 
 func (c *childProcess) wait() error {
-	if c == nil {
+	if c == nil || c.cmd == nil {
 		return errors.New("no child process")
 	}
-	if c.cmd != nil {
-		return c.cmd.Wait()
-	}
-	proc, err := os.FindProcess(c.pid)
-	if err != nil {
-		return err
-	}
-	state, err := proc.Wait()
-	if err != nil {
-		return err
-	}
-	if state.Success() {
-		return nil
-	}
-	return &exec.ExitError{ProcessState: state}
+	return c.cmd.Wait()
 }
 
 func parseExitStatus(waitErr error) (int, string) {

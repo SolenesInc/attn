@@ -70,15 +70,6 @@ func (f *blockFeeder) snapshotBlocks() []AttachBlockData {
 	return f.table.SnapshotBlocks()
 }
 
-func (f *blockFeeder) restore(blocks []AttachBlockData) {
-	f.table.Restore(blocks, func(x, y int) blockRef {
-		if r := f.term.TrackPoint(x, y); r != nil {
-			return r
-		}
-		return nil
-	})
-}
-
 func (f *blockFeeder) close() {
 	f.table.Close()
 }

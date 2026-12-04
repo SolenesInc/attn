@@ -66,12 +66,3 @@ func (r *TrackedRef) Free() {
 	r.ref = nil
 	liveTrackedRefs.Add(-1)
 }
-
-func (t *Terminal) TrackPoint(x, y int) *TrackedRef {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if t.closed || x < 0 || y < 0 {
-		return nil
-	}
-	return trackLocked(t.term, C.GHOSTTY_POINT_TAG_SCREEN, x, y)
-}

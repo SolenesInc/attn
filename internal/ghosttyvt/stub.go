@@ -61,8 +61,6 @@ func (t *Terminal) BracketedPaste() bool { return false }
 func (t *Terminal) ViewportText() string { return "" }
 
 func (t *Terminal) SerializeViewport() Snapshot { return Snapshot{Cols: t.cols, Rows: t.rows} }
-func (t *Terminal) HandoffVT() Snapshot         { return Snapshot{Cols: t.cols, Rows: t.rows} }
-func (t *Terminal) TotalRows() int              { return t.rows }
 
 func (t *Terminal) Close() {}
 
@@ -73,8 +71,6 @@ func (r *TrackedRef) ScreenPoint() (x, y int, ok bool) { return 0, 0, false }
 func (r *TrackedRef) Free() {}
 
 func (t *Terminal) TrackCursor() *TrackedRef { return nil }
-
-func (t *Terminal) TrackPoint(x, y int) *TrackedRef { return nil }
 
 func (t *Terminal) AltScreenActive() bool { return false }
 

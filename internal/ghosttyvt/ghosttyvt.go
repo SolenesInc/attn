@@ -135,12 +135,6 @@ static GhosttyResult ghosttyvt_format(
 	return rc;
 }
 
-static size_t ghosttyvt_get_usize(GhosttyTerminal t, GhosttyTerminalData data) {
-	size_t v = 0;
-	ghostty_terminal_get(t, data, &v);
-	return v;
-}
-
 static uint16_t ghosttyvt_get_u16(GhosttyTerminal t, GhosttyTerminalData data) {
 	uint16_t v = 0;
 	ghostty_terminal_get(t, data, &v);
@@ -538,65 +532,6 @@ func (t *Terminal) appendCursorLocked(dump []byte) []byte {
 	return append(dump, "\x1b[?25l"...)
 }
 
-func (t *Terminal) HandoffVT() Snapshot {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if t.closed {
-		return Snapshot{Cols: t.cols, Rows: t.rows}
-	}
-
-	alt := C.ghosttyvt_active_screen(t.term) == C.int(C.GHOSTTY_TERMINAL_SCREEN_ALTERNATE)
-	var altDump []byte
-	if alt {
-		altDump = t.dumpActiveLocked()
-		t.writeLocked([]byte("\x1b[?1049l"))
-	}
-
-	dump := t.dumpActiveLocked()
-	if alt {
-		dump = append(dump, "\x1b[?1049h"...)
-		dump = append(dump, altDump...)
-	}
-	return Snapshot{Cols: t.cols, Rows: t.rows, VTDump: dump}
-}
-
-func (t *Terminal) dumpActiveLocked() []byte {
-	wrap := bool(C.ghosttyvt_wraparound(t.term))
-	if !wrap {
-		t.writeLocked([]byte("\x1b[?7h"))
-		defer t.writeLocked([]byte("\x1b[?7l"))
-	}
-	dump := t.format(C.GHOSTTY_FORMATTER_FORMAT_VT)
-	if dump == nil {
-		return nil
-	}
-
-	if deficit := t.replayDeficitLocked(dump); deficit > 0 {
-		dump = fmt.Appendf(dump, "\x1b[%d;1H", t.rows)
-		dump = append(dump, strings.Repeat("\r\n", deficit)...)
-	}
-
-	dump = t.appendCursorLocked(dump)
-	if !wrap {
-		dump = append(dump, "\x1b[?7l"...)
-	}
-	return dump
-}
-
-func (t *Terminal) replayDeficitLocked(dump []byte) int {
-	probe, err := New(t.cols, t.rows, Options{})
-	if err != nil {
-		return 0
-	}
-	defer probe.Close()
-	probe.Write(dump)
-	deficit := int(C.ghosttyvt_get_usize(t.term, C.GHOSTTY_TERMINAL_DATA_TOTAL_ROWS)) - probe.TotalRows()
-	if deficit < 0 {
-		return 0
-	}
-	return deficit
-}
-
 func (t *Terminal) Serialize() Snapshot {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -662,15 +597,6 @@ func (t *Terminal) encodeSnapshotLocked() []byte {
 func (t *Terminal) cursorXYLocked() (x, y int) {
 	return int(C.ghosttyvt_get_u16(t.term, C.GHOSTTY_TERMINAL_DATA_CURSOR_X)),
 		int(C.ghosttyvt_get_u16(t.term, C.GHOSTTY_TERMINAL_DATA_CURSOR_Y))
-}
-
-func (t *Terminal) TotalRows() int {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if t.closed {
-		return 0
-	}
-	return int(C.ghosttyvt_get_usize(t.term, C.GHOSTTY_TERMINAL_DATA_TOTAL_ROWS))
 }
 
 func (t *Terminal) AltScreenActive() bool {

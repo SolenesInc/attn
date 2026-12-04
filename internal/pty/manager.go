@@ -277,7 +277,6 @@ func (m *Manager) Spawn(opts SpawnOptions) error {
 		subscribers:    make(map[string]*sessionSubscriber),
 		running:        true,
 		exited:         make(chan struct{}),
-		startedAt:      time.Now(),
 		theme:          opts.Theme,
 		cleanupDir:     overlayDir,
 	}
