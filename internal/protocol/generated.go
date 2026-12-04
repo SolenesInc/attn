@@ -15335,6 +15335,9 @@ type SettingEntry struct {
 	// Key corresponds to the JSON schema field "key".
 	Key string `json:"key"`
 
+	// Notice corresponds to the JSON schema field "notice".
+	Notice *string `json:"notice,omitempty,omitzero"`
+
 	// ReadOnly corresponds to the JSON schema field "read_only".
 	ReadOnly *bool `json:"read_only,omitempty,omitzero"`
 
@@ -15373,6 +15376,9 @@ type SettingsUpdatedMessage struct {
 
 	// Event corresponds to the JSON schema field "event".
 	Event string `json:"event"`
+
+	// Notice corresponds to the JSON schema field "notice".
+	Notice *string `json:"notice,omitempty,omitzero"`
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`

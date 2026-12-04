@@ -66,6 +66,9 @@ impl Family for Settings {
             let value = entry.value.unwrap_or_default();
             if cmd.name == "set" {
                 print_stdout(&format!("{} = {value}\n", entry.key));
+                if let Some(notice) = entry.notice.filter(|notice| !notice.is_empty()) {
+                    eprintln!("settings: {notice}");
+                }
             } else {
                 print_stdout(&format!("{value}\n"));
             }

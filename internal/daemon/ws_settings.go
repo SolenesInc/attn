@@ -37,8 +37,11 @@ func (d *Daemon) handleSetSettingWS(client *wsClient, msg *protocol.SetSettingMe
 	if known && spec.Scope == setting.PerProfile && protocol.Deref(msg.ProfileID) == "" {
 		msg.ProfileID = protocol.Ptr(d.profileForClient(client))
 	}
-	_, err := d.setSetting(d.life.Context(), msg)
+	entry, err := d.setSetting(d.life.Context(), msg)
 	response := &protocol.SettingsUpdatedMessage{Event: protocol.EventSettingsUpdated, RequestID: msg.RequestID, ChangedKey: protocol.Ptr(msg.Key), Success: protocol.Ptr(err == nil)}
+	if entry != nil {
+		response.Notice = entry.Notice
+	}
 	if err != nil {
 		d.logf("Setting validation failed: %v", err)
 		response.Error = protocol.Ptr(err.Error())
@@ -64,8 +67,9 @@ func (d *Daemon) applySetting(_ context.Context, msg protocol.SetSettingMessage)
 	if err := d.refuseNestedNotebookSetting(msg); err != nil {
 		return nil, err
 	}
+	var notice string
 	if spec == setting.AttnStackEnabled {
-		if err := d.syncAttnStack(setting.ParseBool(msg.Value)); err != nil {
+		if notice, err = d.syncAttnStack(setting.ParseBool(msg.Value)); err != nil {
 			return nil, err
 		}
 	}
@@ -81,6 +85,9 @@ func (d *Daemon) applySetting(_ context.Context, msg protocol.SetSettingMessage)
 	d.settingChanged(msg.Key, msg.Value)
 
 	entry := d.settingEntry(spec, msg.Key, d.settingValue(spec, msg.Key, nil, ""))
+	if notice != "" {
+		entry.Notice = &notice
+	}
 	return &entry, nil
 }
 

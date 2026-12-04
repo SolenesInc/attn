@@ -318,3 +318,83 @@ func TestInstallingAttnWorkflowWhileTheAttnStackIsOnInstallsAttnWorkflowAlone(t 
 		t.Errorf("workflow install reports %v; want only attn-workflow's %v", got, want)
 	}
 }
+
+func TestTurningTheAttnStackOffNamesEachSkillsFolderItCannotReachAndCleansItOnceReachable(t *testing.T) {
+	inPreparedBubble(t, prepareWorld(t, fakeagent.Claude, fakeagent.Sigma), func(t *testing.T, w *world) {
+		w.advance(0)
+		sigmaHome := os.Getenv("SIGMA_HOME")
+		work, play := filepath.Join(t.TempDir(), "claude-work"), filepath.Join(t.TempDir(), "claude-play")
+		if err := os.MkdirAll(sigmaHome, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		config := "[providers.work]\ndriver = \"claude\"\nconfig_dir = \"" + work + "\"\n[providers.play]\ndriver = \"claude\"\nconfig_dir = \"" + play + "\"\n"
+		if err := os.WriteFile(filepath.Join(sigmaHome, "config.toml"), []byte(config), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		workSkills, playSkills := filepath.Join(work, "skills"), filepath.Join(play, "skills")
+		reachable := []string{filepath.Join(sigmaHome, "skills"), skillIn(".claude", "")}
+		requireLeaves := func(when string, dirs []string, want bool) {
+			t.Helper()
+			for _, dir := range dirs {
+				for _, leaf := range attnStackLeaves {
+					_, err := os.Stat(filepath.Join(dir, leaf, "SKILL.md"))
+					if want && err != nil || !want && !os.IsNotExist(err) {
+						t.Errorf("%s: %s/%s: %v; want installed=%t", when, dir, leaf, err, want)
+					}
+				}
+			}
+		}
+		block := func(home string, mode os.FileMode) {
+			t.Helper()
+			if err := os.Chmod(home, mode); err != nil {
+				t.Fatal(err)
+			}
+		}
+		app, cli := w.App(), w.Client()
+		setSetting(t, app, "sigma_enabled", "true")
+		awaitAgentAvailable(app, "sigma")
+		if err := cli.RunCommand("workflow install", "", map[string]any{}, &protocol.DelegateRolesChangeResult{}); err != nil {
+			t.Fatal(err)
+		}
+		setSetting(t, app, "attn_stack_enabled", "true")
+		requireLeaves("turning it on with Sigma", append([]string{workSkills, playSkills}, reachable...), true)
+
+		setSetting(t, app, "sigma_enabled", "false")
+		block(work, 0)
+		block(play, 0)
+		t.Cleanup(func() { block(work, 0o755); block(play, 0o755) })
+
+		off, err := cli.SetSetting(client.SettingsCaller{}, "attn_stack_enabled", "false")
+		if err != nil {
+			t.Fatalf("turning the Attn Stack off from the CLI with unreadable Sigma provider folders: %v", err)
+		}
+		if notice := protocol.Deref(off.Notice); protocol.Deref(off.Value) != "false" || !strings.Contains(notice, workSkills) || !strings.Contains(notice, playSkills) {
+			t.Fatalf("the CLI's answer = %s with notice %q; want false and a notice naming %s and %s", protocol.Deref(off.Value), notice, workSkills, playSkills)
+		}
+		requireLeaves("turning it off from the CLI", reachable, false)
+
+		setSetting(t, app, "attn_stack_enabled", "true")
+		fromSettings := trySetSetting(app, "attn_stack_enabled", "false")
+		if !protocol.Deref(fromSettings.Success) || !strings.Contains(protocol.Deref(fromSettings.Notice), workSkills) {
+			t.Fatalf("turning it off in Settings = success %t, notice %q, error %q; want success and a notice naming %s", protocol.Deref(fromSettings.Success), protocol.Deref(fromSettings.Notice), protocol.Deref(fromSettings.Error), workSkills)
+		}
+		if list, err := cli.Settings(client.SettingsCaller{}, "attn_stack_enabled", false); err != nil || len(list.Entries) != 1 || protocol.Deref(list.Entries[0].Value) != "false" {
+			t.Fatalf("after turning it off in Settings the setting reads %+v, %v; want false", list, err)
+		}
+		requireLeaves("turning it off in Settings", reachable, false)
+
+		block(work, 0o755)
+		again, err := cli.SetSetting(client.SettingsCaller{}, "attn_stack_enabled", "false")
+		if notice := protocol.Deref(again.Notice); err != nil || strings.Contains(notice, workSkills) || !strings.Contains(notice, playSkills) {
+			t.Fatalf("turning it off again once %s is readable = notice %q, %v; want a notice naming only %s", work, notice, err, playSkills)
+		}
+		requireLeaves("turning it off again once the folder is readable", []string{workSkills}, false)
+
+		block(play, 0o755)
+		requireLeaves("while Sigma is off", []string{playSkills}, true)
+		setSetting(t, app, "sigma_enabled", "true")
+		w.restart()
+		w.advance(0)
+		requireLeaves("the sync at start once attn can read the folder", []string{playSkills}, false)
+	})
+}

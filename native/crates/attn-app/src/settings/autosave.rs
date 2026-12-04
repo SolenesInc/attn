@@ -54,6 +54,8 @@ pub(crate) struct Field {
     /// caused the change.
     requested: Option<Cause>,
     pub(crate) error: Option<String>,
+    /// What the daemon said about the last write it accepted, such as skill folders it could not clean.
+    pub(crate) notice: Option<String>,
     confirmed: bool,
     /// The field's Saved mark shows until this time.
     saved_mark: Option<f64>,
@@ -70,6 +72,7 @@ impl Default for Field {
             pending: false,
             requested: None,
             error: None,
+            notice: None,
             confirmed: false,
             saved_mark: None,
             codec: PLAIN,
@@ -283,7 +286,9 @@ fn send(state: &mut State, key: &str, cause: Cause, tx: &mut Tx) {
         id,
         &command,
         move |state, answer, tx| {
-            let outcome = answer.outcome().map(|_| ());
+            let outcome = answer
+                .outcome()
+                .map(|reply| reply.body["notice"].as_str().map(str::to_owned));
             landed(state, &key, draft, outcome, cause, tx);
         },
         tx,
@@ -312,7 +317,7 @@ fn landed(
     state: &mut State,
     key: &str,
     draft: String,
-    outcome: Result<(), String>,
+    outcome: Result<Option<String>, String>,
     cause: Cause,
     tx: &mut Tx,
 ) {
@@ -322,15 +327,17 @@ fn landed(
     };
     field.pending = false;
     match outcome {
-        Ok(()) => {
+        Ok(notice) => {
             field.saved = draft;
             field.confirmed = true;
             field.error = None;
+            field.notice = notice;
             field.saved_mark = Some(now + SAVED_MARK_SECONDS);
             tx.wake_at(now + SAVED_MARK_SECONDS);
         }
         Err(reason) => {
             field.error = Some(reason);
+            field.notice = None;
             field.confirmed = false;
         }
     }

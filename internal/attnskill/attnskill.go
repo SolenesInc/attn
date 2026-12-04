@@ -231,19 +231,30 @@ func replaceSkillWithPointerIfAttnInstalledAllOfIt(skillDir string, pointer []by
 	return true, nil
 }
 
-func EnsureWorkflowSkillsInstalled(skillsDirs func(homeDir string) ([]string, error), attnStack bool) ([]string, bool, error) {
+type Sync struct {
+	Installed []string
+	Uncleaned []Uncleaned
+	Attempted bool
+}
+
+type Uncleaned struct {
+	Dir string
+	Err error
+}
+
+func EnsureWorkflowSkillsInstalled(skillsDirs func(homeDir string) ([]string, error), attnStack bool) (Sync, error) {
 	return syncSkills(skillsDirs, func(skill prompts.BundledSkill) (managed, installed bool) {
 		return true, !skill.Leaf || attnStack
 	})
 }
 
-func InstallWorkflowSkill(skillsDirs func(homeDir string) ([]string, error)) ([]string, bool, error) {
+func InstallWorkflowSkill(skillsDirs func(homeDir string) ([]string, error)) (Sync, error) {
 	return syncSkills(skillsDirs, func(skill prompts.BundledSkill) (managed, installed bool) {
 		return !skill.Leaf, true
 	})
 }
 
-func SyncAttnStack(skillsDirs func(homeDir string) ([]string, error), on bool) ([]string, bool, error) {
+func SyncAttnStack(skillsDirs func(homeDir string) ([]string, error), on bool) (Sync, error) {
 	if !on {
 		skillsDirs = resolvedOnly(skillsDirs)
 	}
@@ -259,13 +270,14 @@ func resolvedOnly(skillsDirs func(homeDir string) ([]string, error)) func(homeDi
 	}
 }
 
-func syncSkills(skillsDirs func(homeDir string) ([]string, error), want func(prompts.BundledSkill) (managed, installed bool)) ([]string, bool, error) {
+func syncSkills(skillsDirs func(homeDir string) ([]string, error), want func(prompts.BundledSkill) (managed, installed bool)) (Sync, error) {
 	if !userGlobalSkillSyncEnabled() {
-		return nil, false, nil
+		return Sync{}, nil
 	}
+	result := Sync{Attempted: true}
 	homeDir, err := toolhome.Dir()
 	if err != nil {
-		return nil, true, fmt.Errorf("resolve home directory for workflow skills: %w", err)
+		return result, fmt.Errorf("resolve home directory for workflow skills: %w", err)
 	}
 	dirs, unresolved := skillsDirs(homeDir)
 	installs, removals := map[string]prompts.BundledSkill{}, map[string]prompts.BundledSkill{}
@@ -282,17 +294,24 @@ func syncSkills(skillsDirs func(homeDir string) ([]string, error), want func(pro
 		}
 	}
 	for _, target := range slices.Sorted(maps.Keys(removals)) {
-		if err := removeBundledSkill(removals[target].Files, target); err != nil {
-			return nil, true, fmt.Errorf("remove %s at %s: %w", removals[target].Name, target, err)
+		err := removeBundledSkill(removals[target].Files, target)
+		dir := filepath.Dir(target)
+		if err == nil || slices.ContainsFunc(result.Uncleaned, func(u Uncleaned) bool { return u.Dir == dir }) {
+			continue
 		}
+		var cause *fs.PathError
+		if errors.As(err, &cause) {
+			err = cause.Err
+		}
+		result.Uncleaned = append(result.Uncleaned, Uncleaned{Dir: dir, Err: err})
 	}
-	paths := slices.Sorted(maps.Keys(installs))
-	for _, target := range paths {
+	result.Installed = slices.Sorted(maps.Keys(installs))
+	for _, target := range result.Installed {
 		if err := installBundledSkill(installs[target].Files, target); err != nil {
-			return paths, true, fmt.Errorf("install %s at %s: %w", installs[target].Name, target, err)
+			return result, fmt.Errorf("install %s at %s: %w", installs[target].Name, target, err)
 		}
 	}
-	return paths, true, unresolved
+	return result, unresolved
 }
 
 func removeBundledSkill(files fs.FS, skillDir string) error {

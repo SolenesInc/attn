@@ -38,6 +38,18 @@ fn toggle(state: &mut State, tx: &mut Tx) {
     autosave::apply(state, KEY, next, tx);
 }
 
+/// The skill folders the last switch-off could not clean, as the daemon named them.
+fn left_behind(state: &State, t: &Tokens) -> Option<El> {
+    let notice = state
+        .window
+        .settings
+        .autosave
+        .field(KEY)?
+        .notice
+        .as_deref()?;
+    Some(small(notice, t).key(format!("settings.notice.{KEY}")))
+}
+
 /// The page: the attn-workflow card, with the Attn Stack's card inside it.
 pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
     let installing = delegation::busy(state);
@@ -105,6 +117,7 @@ fn attn_stack(state: &State, t: &Tokens) -> Block {
         switch
     };
     let note = controls::refusal_beside(state, KEY, format!("settings.feature.{KEY}"), t)
+        .or_else(|| left_behind(state, t))
         .or_else(|| live.then(|| small("Type /a- in Claude Code or $a- in Codex.", t)));
     SettingRow::new(
         "settings.skills.attn-stack",

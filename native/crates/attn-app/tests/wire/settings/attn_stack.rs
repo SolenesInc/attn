@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -6,12 +7,13 @@ use attn_protocol::{DelegationPreferences, DelegationPreferencesResultMessage, D
 use attn_testkit::{Daemon, Request, Target, World, message};
 use serde_json::Value;
 
-use super::{click, keeping, open, rest, writes};
+use super::{Settings, click, keeping, open, rest, write, writes};
 
 const SWITCH: &str = "settings.feature.attn_stack_enabled";
 const INSTALL_REFUSED: &str =
     "install attn-workflow at /home/you/.agents/skills/attn-workflow: permission denied";
 const STACK_REFUSED: &str = "install the Attn Stack: remove a-discuss at /home/you/.agents/skills/a-discuss: permission denied";
+const LEFT_BEHIND: &str = "The Attn Stack is off, but attn could not remove its skills from /home/you/work/skills (permission denied). Once attn can reach the folder, turn the Attn Stack off again to remove them: attn settings set attn_stack_enabled false.";
 
 fn result(preferences: &DelegationPreferences) -> Value {
     message(DelegationPreferencesResultMessage {
@@ -214,5 +216,47 @@ fn an_attn_stack_left_on_without_attn_workflow_still_turns_off() {
         writes(&world),
         [("attn_stack_enabled".to_owned(), "false".to_owned())]
     );
+    rest(&mut world);
+}
+
+#[test]
+fn turning_the_attn_stack_off_shows_the_folders_it_could_not_clean_until_the_next_write() {
+    let table = DelegationPreferences {
+        workflow_skill_enabled: true,
+        ..DelegationPreferences::default()
+    };
+    let daemon = serving(&[("attn_stack_enabled", "true")], table, 0, |_| None);
+    let stored: Settings = Arc::new(Mutex::new(BTreeMap::from([(
+        "attn_stack_enabled".to_owned(),
+        "true".to_owned(),
+    )])));
+    daemon.on("set_setting", move |r: &Request| {
+        let mut replies = write(&stored, &|_: &str, _: &str| None, r);
+        if r["value"] == "false" {
+            replies[0]["notice"] = LEFT_BEHIND.into();
+        }
+        replies
+    });
+    let mut world = on_skills(daemon);
+
+    click(&mut world, SWITCH);
+    assert!(!world.screen().get(Target::key(SWITCH)).is("checked"));
+    assert_eq!(
+        name(&world, "settings.notice.attn_stack_enabled"),
+        LEFT_BEHIND
+    );
+    assert!(
+        world
+            .screen()
+            .descendants(Target::key("settings.skills.attn-stack"))
+            .iter()
+            .any(|n| n.key.as_deref() == Some("settings.notice.attn_stack_enabled")),
+        "the notice is not on the Attn Stack's card"
+    );
+    assert!(!shown(&world, "settings.refusal.attn_stack_enabled"));
+
+    click(&mut world, SWITCH);
+    assert!(world.screen().get(Target::key(SWITCH)).is("checked"));
+    assert!(!shown(&world, "settings.notice.attn_stack_enabled"));
     rest(&mut world);
 }

@@ -2254,6 +2254,7 @@ model SettingEntry {
   read_only?: boolean;
   set_at_home?: boolean; // a home setting on an outpost: reads return the home's copy, and a set goes to the home
   family?: boolean;
+  notice?: string; // on a set: what the user should know about a write that succeeded, such as skill folders turning the Attn Stack off could not clean
 }
 model SettingsListResult {
   entries: SettingEntry[];
@@ -6096,6 +6097,7 @@ model SettingsUpdatedMessage {
   changed_key?: string;
   success?: boolean;
   error?: string;
+  notice?: string; // the set's SettingEntry notice
 }
 
 model GitHubHostsUpdatedMessage {

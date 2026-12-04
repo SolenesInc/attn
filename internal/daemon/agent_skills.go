@@ -42,9 +42,11 @@ func (d *Daemon) ensureEnabledWorkflowSkillsIn(skillsDirs func(homeDir string) (
 	if err != nil || !cfg.WorkflowSkillEnabled {
 		return
 	}
-	if _, synced, err := attnskill.EnsureWorkflowSkillsInstalled(skillsDirs, d.on(setting.AttnStackEnabled)); err != nil {
+	synced, err := attnskill.EnsureWorkflowSkillsInstalled(skillsDirs, d.on(setting.AttnStackEnabled))
+	d.logUncleanedSkills(synced.Uncleaned)
+	if err != nil {
 		d.logf("failed to ensure attn-workflow skill: %v", err)
-	} else if !synced {
+	} else if !synced.Attempted {
 		d.logf("skipping user-global attn-workflow skill sync for instance %q", config.InstanceLabel())
 	}
 }

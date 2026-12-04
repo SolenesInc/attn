@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/victorarias/attn/internal/attnskill"
 	"github.com/victorarias/attn/internal/command"
@@ -25,28 +26,46 @@ func (d *Daemon) runWorkflowInstall(ctx context.Context, c command.Caller, a com
 	return delegateRolesChange(saved, paths, a.Render), nil
 }
 
-func (d *Daemon) syncAttnStack(on bool) error {
+func (d *Daemon) syncAttnStack(on bool) (notice string, err error) {
 	harnesses := d.harnessIDs()
 	if on {
 		cfg, err := d.store.GetDelegationPreferences()
 		if err != nil {
-			return err
+			return "", err
 		}
 		if !cfg.WorkflowSkillEnabled {
-			return fmt.Errorf("%s", attnStackNeedsWorkflowSkill)
+			return "", fmt.Errorf("%s", attnStackNeedsWorkflowSkill)
 		}
 		harnesses = d.availableDelegationHarnesses()
 	}
-	paths, attempted, err := attnskill.SyncAttnStack(d.workflowSkillsDirs(harnesses), on)
+	synced, err := attnskill.SyncAttnStack(d.workflowSkillsDirs(harnesses), on)
+	d.logUncleanedSkills(synced.Uncleaned)
 	switch {
 	case err != nil:
-		return fmt.Errorf("install the Attn Stack: %w", err)
+		return "", fmt.Errorf("install the Attn Stack: %w", err)
 	case !on:
-		return nil
-	case !attempted:
-		return fmt.Errorf("installing the Attn Stack is disabled for instance %q", config.InstanceLabel())
-	case len(paths) == 0:
-		return fmt.Errorf("no available harness has a supported skills directory for the Attn Stack")
+		return attnStackLeftBehind(synced.Uncleaned), nil
+	case !synced.Attempted:
+		return "", fmt.Errorf("installing the Attn Stack is disabled for instance %q", config.InstanceLabel())
+	case len(synced.Installed) == 0:
+		return "", fmt.Errorf("no available harness has a supported skills directory for the Attn Stack")
 	}
-	return nil
+	return "", nil
+}
+
+func attnStackLeftBehind(uncleaned []attnskill.Uncleaned) string {
+	if len(uncleaned) == 0 {
+		return ""
+	}
+	folders := make([]string, len(uncleaned))
+	for i, left := range uncleaned {
+		folders[i] = fmt.Sprintf("%s (%v)", left.Dir, left.Err)
+	}
+	return "The Attn Stack is off, but attn could not remove its skills from " + strings.Join(folders, ", ") + ". Once attn can reach the folder, turn the Attn Stack off again to remove them: attn settings set attn_stack_enabled false."
+}
+
+func (d *Daemon) logUncleanedSkills(uncleaned []attnskill.Uncleaned) {
+	for _, left := range uncleaned {
+		d.logf("could not remove the Attn Stack's skills from %s: %v", left.Dir, left.Err)
+	}
 }

@@ -102,17 +102,17 @@ func (d *Daemon) installAttnRoles(current, next delegationprefs.Config, install 
 	if err := delegationprefs.Validate(next); err != nil {
 		return nil, err
 	}
-	paths, attempted, err := attnskill.InstallWorkflowSkill(d.workflowSkillsDirs(d.availableDelegationHarnesses()))
+	synced, err := attnskill.InstallWorkflowSkill(d.workflowSkillsDirs(d.availableDelegationHarnesses()))
 	if err != nil {
-		return paths, err
+		return synced.Installed, err
 	}
-	if !attempted {
-		return paths, fmt.Errorf("attn-workflow installation is disabled for instance %q; saved preferences were not changed", config.InstanceLabel())
+	if !synced.Attempted {
+		return synced.Installed, fmt.Errorf("attn-workflow installation is disabled for instance %q; saved preferences were not changed", config.InstanceLabel())
 	}
-	if len(paths) == 0 {
-		return paths, fmt.Errorf("no available harness has a supported attn-workflow skill directory")
+	if len(synced.Installed) == 0 {
+		return synced.Installed, fmt.Errorf("no available harness has a supported attn-workflow skill directory")
 	}
-	return paths, nil
+	return synced.Installed, nil
 }
 
 func cliDelegationPreferencesNote(message *string) store.DelegationPreferencesNote {
@@ -152,15 +152,16 @@ func usesDelegationPreferences(msg *protocol.DelegateMessage) bool {
 }
 
 func (d *Daemon) ensureDelegationWorkflowSkill(harness string, required, attnStack bool) error {
-	paths, attempted, err := attnskill.EnsureWorkflowSkillsInstalled(d.workflowSkillsDirs([]string{harness}), attnStack)
+	synced, err := attnskill.EnsureWorkflowSkillsInstalled(d.workflowSkillsDirs([]string{harness}), attnStack)
+	d.logUncleanedSkills(synced.Uncleaned)
 	if err != nil {
 		return fmt.Errorf("sync attn-workflow before delegated role launch: %w", err)
 	}
-	if !attempted {
+	if !synced.Attempted {
 		d.logf("skipping user-global attn-workflow skill sync for instance %q", config.InstanceLabel())
 		return nil
 	}
-	if len(paths) == 0 && required {
+	if len(synced.Installed) == 0 && required {
 		return fmt.Errorf("harness %q has no supported attn-workflow skill directory", harness)
 	}
 	return nil
