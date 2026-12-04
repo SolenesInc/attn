@@ -8416,11 +8416,13 @@ model GardenSearchResultMessage {
 }
 
 // Resolves specific seed IDs in the client's selected profile on demand, e.g.
-// for closed seed IDs printed in a terminal.
+// for closed seed IDs printed in a terminal. slugs resolves each slug to the
+// newest seed with that slug, which the reply carries with its step_slug.
 model GardenSeedsLookupMessage {
   "cmd": "garden_seeds_lookup";
   "request_id": string;
   "ids": string[];
+  "slugs"?: string[];
 }
 
 model GardenSeedsLookupResultMessage {

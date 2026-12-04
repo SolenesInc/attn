@@ -298,6 +298,27 @@ func TestGardenSeedsPageLookupAndClosedCounts(t *testing.T) {
 		if !lookup.Success || !slices.Equal(lifeSeedIDs(lookup.Seeds), []string{first.ID}) || lookup.Seeds[0].Body != "first body" {
 			t.Errorf("lookup = %+v, want only %s with its body", lookup, first.ID)
 		}
+
+		olderShared, err := cli.SeedPlant("", "Shared slug", "older", "", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.advance(time.Second)
+		newerShared, err := cli.SeedPlant("", "Shared slug", "newer", "", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		bySlug := testworld.Request(freshApp, protocol.GardenSeedsLookupMessage{
+			Cmd: protocol.CmdGardenSeedsLookup, RequestID: "l2", Ids: []string{},
+			Slugs: []string{"shared-slug", "planted-first-closed-last", "other-profile-seed", "no-such-seed"},
+		}, protocol.EventGardenSeedsLookupResult, func(m protocol.GardenSeedsLookupResultMessage) bool { return m.RequestID == "l2" })
+		got := lifeSeedIDs(bySlug.Seeds)
+		slices.Sort(got)
+		want := []string{first.ID, newerShared.ID}
+		slices.Sort(want)
+		if !bySlug.Success || !slices.Equal(got, want) {
+			t.Errorf("lookup by slug = %+v, want %v (newest of shared slug, not %s; nothing from another profile)", bySlug, want, olderShared.ID)
+		}
 	})
 }
 

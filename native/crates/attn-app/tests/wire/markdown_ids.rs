@@ -178,6 +178,22 @@ fn a_document_links_every_form_of_the_ids_attn_knows_and_leaves_the_rest_as_text
 }
 
 #[test]
+fn a_document_links_a_seed_slug_to_its_seed_and_leaves_other_hyphenated_words_as_text() {
+    let slugged = Seed {
+        step_slug: "map-uploader".into(),
+        ..mapped()
+    };
+    let mut world = start_with(
+        (vec![], vec![slugged], vec![]),
+        vec![],
+        "Read map-uploader, a built-in step, not --map-uploader.",
+    );
+    assert_eq!(linked(&world), [to("map-uploader", TO_SEED)]);
+    click(&mut world, TO_SEED);
+    assert_eq!(opened_seeds(&world), [SEED]);
+}
+
+#[test]
 fn a_documents_unknown_session_ids_are_asked_about_once_with_a_terminals_and_link_once_found() {
     let mut world = start("Nothing yet");
     write(&mut world, 1, STRANGER);

@@ -875,6 +875,113 @@ fn a_click_with_the_accelerator_on_a_seed_id_opens_the_seed_as_a_tile_beside_the
     rests(&mut world);
 }
 
+/// Answers each seed lookup with the seeds of `archive` whose ids or slugs it names, the newest
+/// one per slug.
+fn looks_up(world: &World, archive: Vec<Seed>) {
+    world.daemon.on("garden_seeds_lookup", move |r| {
+        let asked = |field: &str| -> Vec<String> {
+            let names = r[field].as_array().into_iter().flatten();
+            names
+                .filter_map(|v| v.as_str().map(str::to_owned))
+                .collect()
+        };
+        let (ids, slugs) = (asked("ids"), asked("slugs"));
+        let mut seeds: Vec<Seed> = Vec::new();
+        for seed in archive
+            .iter()
+            .filter(|s| ids.contains(&s.id) || slugs.contains(&s.step_slug))
+        {
+            let older =
+                |held: &Seed| held.step_slug == seed.step_slug && held.created_at < seed.created_at;
+            seeds.retain(|held| !older(held));
+            if !seeds.iter().any(|held| held.step_slug == seed.step_slug) {
+                seeds.push(seed.clone());
+            }
+        }
+        message(attn_protocol::GardenSeedsLookupResultMessage {
+            request_id: r["request_id"].as_str().unwrap().into(),
+            success: true,
+            seeds,
+            ..attn_protocol::GardenSeedsLookupResultMessage::new()
+        })
+    });
+}
+
+fn slugged(id: &str, slug: &str, created_at: &str) -> Seed {
+    Seed {
+        id: id.into(),
+        title: slug.replace('-', " "),
+        step_slug: slug.into(),
+        created_at: created_at.into(),
+        ..mapped()
+    }
+}
+
+fn slugs_asked(world: &World) -> Vec<Value> {
+    let sent = world.daemon.sent_of("garden_seeds_lookup");
+    sent.iter().map(|r| r["slugs"].clone()).collect()
+}
+
+#[test]
+fn a_click_with_the_accelerator_on_a_seed_slug_opens_the_seed_and_plain_hyphenated_words_stay_plain()
+ {
+    let held = slugged(SEED, "map-uploader", "2026-11-13T09:00:00Z");
+    let mut world = start(vec![], vec![held], vec![]);
+    looks_up(&world, vec![]);
+    write(
+        &mut world,
+        1,
+        &format!("see map-uploader, built-in --map-uploader refactor fix-{SEED} {SEED}-old"),
+    );
+
+    assert_eq!(marked(&mut world), ["map-uploader", SEED, SEED]);
+    assert_eq!(
+        slugs_asked(&world),
+        [json!([
+            "built-in",
+            format!("fix-{SEED}"),
+            format!("{SEED}-old")
+        ])]
+    );
+    rest_on(&mut world, 6, 0);
+    assert!(shown(&world, SEED_CARD));
+    opens(&mut world, 6, 0);
+    let opened = world.daemon.sent_of("open_seed");
+    assert_eq!(opened.len(), 1);
+    assert_eq!(opened[0]["seed_id"], json!(SEED));
+
+    write(&mut world, 2, "\r\nbuilt-in again");
+    assert_eq!(
+        slugs_asked(&world).len(),
+        1,
+        "a slug no seed has is asked about once"
+    );
+    rests(&mut world);
+}
+
+#[test]
+fn a_slug_names_its_newest_seed_held_or_found_by_the_daemon() {
+    let older = slugged("s-0ld000", "shared-work", "2026-11-01T09:00:00Z");
+    let newer = slugged("s-new000", "shared-work", "2026-11-20T09:00:00Z");
+    let archived = Seed {
+        status: "harvested".into(),
+        ..slugged("s-arc000", "closed-work", "2026-11-02T09:00:00Z")
+    };
+    let mut world = start(vec![], vec![newer, older], vec![]);
+    looks_up(&world, vec![archived]);
+    write(&mut world, 1, "shared-work closed-work");
+
+    assert_eq!(marked(&mut world), ["shared-work", "closed-work"]);
+    assert_eq!(slugs_asked(&world), [json!(["closed-work"])]);
+    opens(&mut world, 2, 0);
+    rest_on(&mut world, 30, 10);
+    opens(&mut world, 14, 0);
+    let opened = world.daemon.sent_of("open_seed");
+    let ids: Vec<&Value> = opened.iter().map(|r| &r["seed_id"]).collect();
+    assert_eq!(ids, [&json!("s-new000"), &json!("s-arc000")]);
+    rests(&mut world);
+}
+
 #[test]
 fn a_seed_id_inside_a_path_in_a_terminal_of_a_home_elsewhere_opens_the_seed_on_a_click() {
     let reader = DesktopPane {

@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "21aabf1d0c72";
+pub const PROTOCOL_VERSION: &str = "78dac0133c1c";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -5891,6 +5891,8 @@ pub struct GardenSeedsLookupMessage {
     #[serde(deserialize_with = "null_as_default")]
     pub ids: Vec<String>,
     pub request_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slugs: Option<Vec<String>>,
 }
 
 impl GardenSeedsLookupMessage {

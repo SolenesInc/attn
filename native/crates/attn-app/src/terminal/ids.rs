@@ -132,6 +132,10 @@ fn role_sprite(session: &attn_protocol::Session) -> Option<Sprite> {
 struct Index {
     seeds: HashSet<String>,
     resolved_seeds: HashSet<String>,
+    /// Each slug of a seed the garden holds, with its newest seed's id.
+    slugs: HashMap<String, String>,
+    /// Each slug no seed the garden holds has, with the newest seed's id the daemon named.
+    resolved_slugs: HashMap<String, String>,
     /// Each live session's role icon.
     live: HashMap<String, Option<Sprite>>,
     by_key: HashMap<u32, Vec<Keyed>>,
@@ -145,6 +149,8 @@ struct Wondered {
     asked: HashSet<String>,
     unresolved_seeds: HashSet<String>,
     asked_seeds: HashSet<String>,
+    unresolved_slugs: HashSet<String>,
+    asked_slugs: HashSet<String>,
 }
 
 /// What attn knew of ids at `revision`, as whatever marks them in text reads it.
@@ -172,6 +178,11 @@ impl Index {
         match word {
             Word::Seed(id) => (self.seeds.contains(*id) || self.resolved_seeds.contains(*id))
                 .then(|| Subject::Seed((*id).to_owned())),
+            Word::Slug(slug) => self
+                .slugs
+                .get(*slug)
+                .or_else(|| self.resolved_slugs.get(*slug))
+                .map(|id| Subject::Seed(id.clone())),
             Word::Short(id) => self.session(id, |_| true),
             Word::Uuid(id) => self.session(id, |known| known == *id),
             Word::Hex(start) => self.session(start, |known| known.starts_with(start)),
@@ -226,6 +237,12 @@ impl Known {
                 }
             }
             (None, Word::Seed(id)) => self.ask_seed(id),
+            (None, Word::Slug(slug)) => {
+                let mut wondered = self.wondered.borrow_mut();
+                if !wondered.asked_slugs.contains(*slug) {
+                    wondered.unresolved_slugs.insert((*slug).to_owned());
+                }
+            }
             _ => {}
         }
         named
@@ -247,9 +264,12 @@ impl Known {
         let byte = |cell: usize| starts.get(cell).copied().unwrap_or(text.len());
         let mut found = Vec::new();
         words(&cells, |span, word| {
-            if let Some(target) = self.named(&word) {
+            let target = self.named(&word);
+            let named = target.is_some();
+            if let Some(target) = target {
                 found.push((byte(span.start)..byte(span.end), target));
             }
+            named
         });
         found
     }
@@ -284,12 +304,14 @@ impl Ids {
         let switched = self.profile != facts.profiles.selected;
         if switched {
             let seeds = self.known.index.seeds.clone();
+            let slugs = self.known.index.slugs.clone();
             *self = Ids {
                 profile: facts.profiles.selected.clone(),
                 known: Known {
                     revision: self.known.revision,
                     index: Rc::new(Index {
                         seeds,
+                        slugs,
                         ..Index::default()
                     }),
                     ..Known::default()
@@ -305,10 +327,15 @@ impl Ids {
             wondered.asked.clear();
             wondered.asked_seeds.clear();
             wondered.unresolved_seeds.clear();
+            wondered.asked_slugs.clear();
+            wondered.unresolved_slugs.clear();
             drop(wondered);
-            if !self.resolved_seeds.is_empty() {
+            let index = &self.known.index;
+            if !self.resolved_seeds.is_empty() || !index.resolved_slugs.is_empty() {
                 self.resolved_seeds.clear();
-                self.known.change().resolved_seeds.clear();
+                let index = self.known.change();
+                index.resolved_seeds.clear();
+                index.resolved_slugs.clear();
                 changed = true;
             }
         }
@@ -363,11 +390,14 @@ impl Ids {
         self.index();
     }
 
-    fn learn_seeds(&mut self, asked: Vec<String>, found: Vec<Seed>) -> bool {
+    fn learn_seeds(&mut self, asked: Vec<String>, slugs: Vec<String>, found: Vec<Seed>) -> bool {
         {
             let mut wondered = self.known.wondered.borrow_mut();
             if wondered.asked_seeds.len() + asked.len() > ASKED_KEPT {
                 wondered.asked_seeds.clear();
+            }
+            if wondered.asked_slugs.len() + slugs.len() > ASKED_KEPT {
+                wondered.asked_slugs.clear();
             }
             for id in asked {
                 wondered.unresolved_seeds.remove(&id);
@@ -375,8 +405,23 @@ impl Ids {
                     wondered.asked_seeds.insert(id);
                 }
             }
+            for slug in &slugs {
+                wondered.unresolved_slugs.remove(slug);
+                if !self.known.index.slugs.contains_key(slug) {
+                    wondered.asked_slugs.insert(slug.clone());
+                }
+            }
         }
-        let mut learned = false;
+        let named: HashMap<String, String> = found
+            .iter()
+            .filter(|seed| slugs.contains(&seed.step_slug))
+            .filter(|seed| !self.known.index.slugs.contains_key(&seed.step_slug))
+            .map(|seed| (seed.step_slug.clone(), seed.id.clone()))
+            .collect();
+        let mut learned = !named.is_empty();
+        if learned {
+            self.known.change().resolved_slugs.extend(named);
+        }
         for seed in found {
             if self.known.index.seeds.contains(&seed.id) {
                 continue;
@@ -394,9 +439,10 @@ impl Ids {
 }
 
 impl Terminals {
-    /// The garden's seed ids changed: each terminal marks the ones it shows again.
-    pub(crate) fn know_seeds(&mut self, known: HashSet<String>) {
-        if self.ids.known.index.seeds == known {
+    /// The garden's seed ids or slugs changed: each terminal marks the ones it shows again.
+    pub(crate) fn know_seeds(&mut self, known: HashSet<String>, slugs: HashMap<String, String>) {
+        let index = &self.ids.known.index;
+        if index.seeds == known && index.slugs == slugs {
             return;
         }
         {
@@ -404,6 +450,10 @@ impl Terminals {
             for id in &known {
                 wondered.asked_seeds.remove(id);
                 wondered.unresolved_seeds.remove(id);
+            }
+            for slug in slugs.keys() {
+                wondered.asked_slugs.remove(slug);
+                wondered.unresolved_slugs.remove(slug);
             }
         }
         let pruned = !self.ids.resolved_seeds.is_empty()
@@ -418,6 +468,10 @@ impl Terminals {
         if pruned {
             index.resolved_seeds.retain(|id| !index.seeds.contains(id));
         }
+        index
+            .resolved_slugs
+            .retain(|slug, _| !slugs.contains_key(slug));
+        index.slugs = slugs;
         self.mark_again();
     }
 
@@ -539,7 +593,8 @@ impl Terminals {
     pub(crate) fn has_unresolved_ids(&self) -> bool {
         let wondered = self.ids.known.wondered.borrow();
         (!self.ids.asking && !wondered.unresolved.is_empty())
-            || (!self.ids.asking_seeds && !wondered.unresolved_seeds.is_empty())
+            || (!self.ids.asking_seeds
+                && !(wondered.unresolved_seeds.is_empty() && wondered.unresolved_slugs.is_empty()))
     }
 
     /// Washes and underlines the ids on terminal `term`'s view that attn knows, brighter on the
@@ -645,36 +700,27 @@ pub(crate) fn ask_about_unresolved(state: &mut State, tx: &mut Tx) {
 
     let ask_seeds = {
         let ids = &state.terminals.ids;
-        !ids.asking_seeds && !ids.known.wondered.borrow().unresolved_seeds.is_empty()
+        let wondered = ids.known.wondered.borrow();
+        !ids.asking_seeds
+            && !(wondered.unresolved_seeds.is_empty() && wondered.unresolved_slugs.is_empty())
     };
     if ask_seeds {
         let ids = &mut state.terminals.ids;
         ids.asking_seeds = true;
-        let mut pending: Vec<String> = {
+        let (pending, slugs) = {
             let mut wondered = ids.known.wondered.borrow_mut();
-            std::mem::take(&mut wondered.unresolved_seeds)
-                .into_iter()
-                .collect()
+            let pending = take_sorted(&mut wondered.unresolved_seeds, SEED_LOOKUP_LIMIT);
+            let room = SEED_LOOKUP_LIMIT - pending.len();
+            (pending, take_sorted(&mut wondered.unresolved_slugs, room))
         };
-        pending.sort();
-        let rest = if pending.len() > SEED_LOOKUP_LIMIT {
-            pending.split_off(SEED_LOOKUP_LIMIT)
-        } else {
-            Vec::new()
-        };
-        if !rest.is_empty() {
-            ids.known
-                .wondered
-                .borrow_mut()
-                .unresolved_seeds
-                .extend(rest);
-        }
         let profile = ids.profile.clone();
         let asked = pending.clone();
+        let asked_slugs = slugs.clone();
         state.ask(
             |request_id| GardenSeedsLookupMessage {
                 request_id,
                 ids: pending,
+                slugs: (!slugs.is_empty()).then_some(slugs),
                 ..GardenSeedsLookupMessage::new()
             },
             move |state, answer, tx| {
@@ -684,7 +730,7 @@ pub(crate) fn ask_about_unresolved(state: &mut State, tx: &mut Tx) {
                     .parse::<GardenSeedsLookupResultMessage>()
                     .filter(|r| r.success && terminals.ids.profile == profile);
                 if let Some(reply) = reply {
-                    let learns = terminals.ids.learn_seeds(asked, reply.seeds);
+                    let learns = terminals.ids.learn_seeds(asked, asked_slugs, reply.seeds);
                     if learns {
                         terminals.mark_again();
                         state.window.garden.revision += 1;
@@ -696,6 +742,15 @@ pub(crate) fn ask_about_unresolved(state: &mut State, tx: &mut Tx) {
             tx,
         );
     }
+}
+
+/// Takes the first `limit` of `wanted` in order, leaving the rest for a later request.
+fn take_sorted(wanted: &mut HashSet<String>, limit: usize) -> Vec<String> {
+    let mut all: Vec<String> = wanted.drain().collect();
+    all.sort();
+    let rest = all.split_off(limit.min(all.len()));
+    wanted.extend(rest);
+    all
 }
 
 /// The known ids on the rows terminal `term` shows, found once per screen of text.
@@ -788,13 +843,16 @@ fn find(term: &mut Term, known: &Known) -> Vec<Found> {
             ..Line::default()
         };
         words(&cells, |span, word| {
-            if let Some(target) = known.named(&word) {
+            let target = known.named(&word);
+            let named = target.is_some();
+            if let Some(target) = target {
                 found.push(Found {
                     icon: known.index.icon(&word, &target),
                     target,
                     rows: line.rows(span),
                 });
             }
+            named
         });
         start = end + 1;
     }
@@ -808,42 +866,68 @@ fn screen_row(vt: &mut attn_term::Vt, row: u32) -> Vec<Ends> {
         .collect()
 }
 
-/// A word shaped like an id.
+/// A word shaped like an id, or like a seed's slug: lowercase letters and digits in words
+/// joined by single dashes. A slug of one word is a plain word, so it is never marked.
 enum Word<'a> {
     Seed(&'a str),
     Short(&'a str),
     Uuid(&'a str),
     Hex(&'a str),
+    Slug(&'a str),
 }
 
-/// Hands `each` the words of a line's `cells` shaped like ids: no letter, digit or underscore
-/// right before or after.
-fn words(cells: &[u8], mut each: impl FnMut(Span, Word<'_>)) {
+/// Hands `each` the words of a line's `cells` shaped like ids or slugs, and learns whether it
+/// names one: no letter, digit or underscore right before or after, nor a dash before a slug,
+/// as in `--ff-only`. A slug no seed has gives way to the ids inside it, as in `fix-s-26nm2z`.
+fn words(cells: &[u8], mut each: impl FnMut(Span, Word<'_>) -> bool) {
+    let bounded = |end: usize| {
+        cells
+            .get(end)
+            .is_none_or(|after| !in_word(*after, CLUSTER_STARTS_AS_WORD))
+    };
     let mut i = 0;
     let mut inside = false;
     while i < cells.len() {
-        let word = (!inside)
-            .then(|| word_at(&cells[i..]))
+        let after_dash = i > 0 && cells[i - 1] == b'-';
+        let id = (!inside)
+            .then(|| id_at(&cells[i..]))
             .flatten()
-            .filter(|(len, _)| {
-                cells
-                    .get(i + len)
-                    .is_none_or(|after| !in_word(*after, CLUSTER_STARTS_AS_WORD))
+            .filter(|id| bounded(i + id.len()));
+        let id_len = id.as_ref().map_or(0, Word::len);
+        let slug = (!inside && !after_dash)
+            .then(|| slug_at(&cells[i..]))
+            .flatten()
+            .filter(|slug| slug.len() > id_len && bounded(i + slug.len()))
+            .filter(|slug| {
+                each(
+                    Span {
+                        start: i,
+                        end: i + slug.len(),
+                    },
+                    Word::Slug(slug),
+                )
             });
-        let len = match word {
-            Some((len, word)) => {
-                let (start, end) = (i, i + len);
-                each(Span { start, end }, word);
+        let len = match (slug, id) {
+            (Some(slug), _) => slug.len(),
+            (None, Some(id)) => {
+                let len = id.len();
+                each(
+                    Span {
+                        start: i,
+                        end: i + len,
+                    },
+                    id,
+                );
                 len
             }
-            None => 1,
+            (None, None) => 1,
         };
         i += len;
         inside = in_word(cells[i - 1], CLUSTER_ENDS_AS_WORD);
     }
 }
 
-fn word_at(cells: &[u8]) -> Option<(usize, Word<'_>)> {
+fn id_at(cells: &[u8]) -> Option<Word<'_>> {
     let body = |prefix: &[u8]| {
         let len = prefix.len() + ID_BODY_LEN;
         let id = cells.get(..len)?;
@@ -859,16 +943,29 @@ fn word_at(cells: &[u8]) -> Option<(usize, Word<'_>)> {
         });
         fits.then(|| std::str::from_utf8(id).ok()).flatten()
     };
-    let word = match cells.first()? {
-        b's' => Word::Seed(body(SEED)?),
+    match cells.first()? {
+        b's' => body(SEED).map(Word::Seed),
         b'0'..=b'9' | b'a'..=b'f' => match (body(SESSION), hex(UUID), hex(HEX)) {
-            (Some(id), ..) => Word::Short(id),
-            (_, Some(id), _) => Word::Uuid(id),
-            (.., Some(id)) => Word::Hex(id),
-            _ => return None,
+            (Some(id), ..) => Some(Word::Short(id)),
+            (_, Some(id), _) => Some(Word::Uuid(id)),
+            (.., Some(id)) => Some(Word::Hex(id)),
+            _ => None,
         },
-        _ => return None,
-    };
-    let (Word::Seed(id) | Word::Short(id) | Word::Uuid(id) | Word::Hex(id)) = &word;
-    Some((id.len(), word))
+        _ => None,
+    }
+}
+
+impl Word<'_> {
+    fn len(&self) -> usize {
+        let (Word::Seed(w) | Word::Short(w) | Word::Uuid(w) | Word::Hex(w) | Word::Slug(w)) = self;
+        w.len()
+    }
+}
+
+fn slug_at(cells: &[u8]) -> Option<&str> {
+    let in_slug = |c: &u8| matches!(c, b'a'..=b'z' | b'0'..=b'9' | b'-');
+    let len = cells.iter().take_while(|c| in_slug(c)).count();
+    let run = std::str::from_utf8(&cells[..len]).ok()?;
+    let shaped = run.contains('-') && run.split('-').all(|word| !word.is_empty());
+    shaped.then_some(run)
 }

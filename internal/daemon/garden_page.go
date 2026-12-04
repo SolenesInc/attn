@@ -392,13 +392,14 @@ func (d *Daemon) handleGardenSeedsLookup(client *wsClient, profileID string, msg
 		RequestID: msg.RequestID,
 		Seeds:     []protocol.Seed{},
 	}
-	if profileID == "" || len(msg.Ids) == 0 {
+	asked := len(msg.Ids) + len(msg.Slugs)
+	if profileID == "" || asked == 0 {
 		reply.Success = true
 		d.sendToClient(client, reply)
 		return
 	}
-	if len(msg.Ids) > maxGardenLookupIDs {
-		reply.Error = protocol.Ptr(fmt.Sprintf("asked for %d seeds; lookup accepts at most %d", len(msg.Ids), maxGardenLookupIDs))
+	if asked > maxGardenLookupIDs {
+		reply.Error = protocol.Ptr(fmt.Sprintf("asked for %d seeds; lookup accepts at most %d", asked, maxGardenLookupIDs))
 		d.sendToClient(client, reply)
 		return
 	}
@@ -413,9 +414,9 @@ func (d *Daemon) handleGardenSeedsLookup(client *wsClient, profileID string, msg
 		d.sendToClient(client, reply)
 		return
 	}
-	seen := make(map[string]bool, len(msg.Ids))
-	matchedIDs := make([]string, 0, len(msg.Ids))
-	for _, raw := range msg.Ids {
+	seen := make(map[string]bool, asked)
+	matchedIDs := make([]string, 0, asked)
+	for _, raw := range append(slices.Clone(msg.Ids), newestWithSlugs(all, profileID, msg.Slugs)...) {
 		id := strings.TrimSpace(raw)
 		if id == "" || seen[id] {
 			continue
@@ -452,4 +453,33 @@ func (d *Daemon) handleGardenSeedsLookup(client *wsClient, profileID string, msg
 	}
 	reply.Success = true
 	d.sendToClient(client, reply)
+}
+
+func newestWithSlugs(all gardenSeeds, profileID string, slugs []string) []string {
+	if len(slugs) == 0 {
+		return nil
+	}
+	wanted := make(map[string]bool, len(slugs))
+	for _, slug := range slugs {
+		wanted[strings.TrimSpace(slug)] = true
+	}
+	type held struct {
+		id      string
+		created time.Time
+	}
+	newest := map[string]held{}
+	for _, seed := range all.seeds {
+		if seed.ProfileID != profileID || seed.StepSlug == "" || !wanted[seed.StepSlug] {
+			continue
+		}
+		created := all.docs[seed.ID].CreatedAt
+		if kept, ok := newest[seed.StepSlug]; !ok || created.After(kept.created) {
+			newest[seed.StepSlug] = held{id: seed.ID, created: created}
+		}
+	}
+	ids := make([]string, 0, len(newest))
+	for _, kept := range newest {
+		ids = append(ids, kept.id)
+	}
+	return ids
 }
