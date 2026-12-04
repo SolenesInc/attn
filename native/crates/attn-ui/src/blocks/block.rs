@@ -79,23 +79,22 @@ impl Block {
         }
     }
 
-    /// The block runs past a page's reading measure to the room its pictures want, as an ask's
-    /// words do: see [`super::Sheet::measure`].
+    /// The block runs across its column, past a page's reading measure, as an ask's words do so
+    /// their tables and pictures take the room: see [`super::Sheet::measure`].
     pub fn wide(self) -> Block {
         Block { wide: true, ..self }
     }
 
-    /// The block at most `text` wide, or when it is wide at most `wide` or its column's width,
-    /// centred in its column.
-    pub(crate) fn measured(self, text: f32, wide: Option<f32>) -> Block {
+    /// The block at most `text` wide, or when it is wide its column's width, centred in its
+    /// column.
+    pub(crate) fn measured(self, text: f32) -> Block {
         let el = match self.slot {
             Some(key) => col().key(key).w_full().child(self.el),
             None => self.el,
         };
-        let el = match (self.wide, wide) {
-            (false, _) => el.w_full().max_w(text),
-            (true, Some(wide)) => el.w_full().max_w(wide),
-            (true, None) => el.w_full(),
+        let el = match self.wide {
+            false => el.w_full().max_w(text),
+            true => el.w_full(),
         };
         Block {
             el: el.self_center(),

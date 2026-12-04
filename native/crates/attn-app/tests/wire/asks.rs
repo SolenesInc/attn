@@ -1994,66 +1994,6 @@ const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAYAAAC09K7GAAAAEklEQVR4nGP4z
 const WIDE_PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAB9AAAAAICAIAAAAukPPiAAAAVUlEQVR42u3QMQEAAAzDoEqf9InICxLYAQAAAAAA2RQAAAAAAEA3BQAAAAAA0E0BAAAAAAB0UwAAAAAAAN0UAAAAAABANwUAAAAAANBNAQAAAAAAdA/rnsV0d7EvXAAAAABJRU5ErkJggg==";
 
 #[test]
-fn a_picture_in_an_ask_runs_wider_than_its_lines_and_centred_with_them() {
-    let mut shot = ask(
-        "a-cache1",
-        "api",
-        "Cache store",
-        30,
-        vec![
-            prose("The banner overlaps:\n\n![banner](shots/banner.png)"),
-            AskPart {
-                question: Some(AskQuestion {
-                    key: "q1".into(),
-                    kind: "one".into(),
-                    prompt: "Ship it?".into(),
-                    context: Some("As it shows now:\n\n![now](shots/now.png)".into()),
-                    choices: vec![choice("Yes"), choice("No")],
-                    ..AskQuestion::default()
-                }),
-                ..AskPart::default()
-            },
-        ],
-    );
-    shot.base_dir = "/tmp/api".into();
-    let mut world = start(vec![shot], vec![api_working()]);
-    world.daemon.on("ask_image", |r| {
-        serde_json::json!({
-            "event": "ask_image_result",
-            "request_id": r["request_id"],
-            "success": true,
-            "mime_type": "image/png",
-            "data_base64": WIDE_PNG,
-        })
-    });
-    world.resize((1512.0, 945.0));
-    open_sheet(&mut world);
-    world.settle();
-
-    let subject = world.rect("asks.subject.block");
-    let middle = |r: [f64; 4]| r[0] + r[2] / 2.0;
-    assert_eq!(subject[2], 620.0, "the ask's lines");
-    for name in ["banner", "now"] {
-        let picture = world
-            .screen()
-            .bounds(Target::role("image").name(name))
-            .map(|r| r.map(f64::from))
-            .expect("the picture shows");
-        assert_eq!(picture[2], 980.0, "the picture {name}: {picture:?}");
-        assert_eq!(
-            middle(picture),
-            middle(subject),
-            "{name} centred on the lines"
-        );
-    }
-    for key in ["asks.q.q1.prompt", "asks.q.q1.choices"] {
-        let line = world.rect(key);
-        assert!(line[2] <= 620.0, "{key} on the ask's lines: {line:?}");
-        assert_eq!(line[0], subject[0], "{key} starts on the ask's column");
-    }
-}
-
-#[test]
 fn a_picture_or_table_in_an_asks_list_or_quote_runs_past_its_lines_to_the_column_end() {
     let nested = |name: &str| {
         format!(
@@ -3613,8 +3553,13 @@ fn with_no_agent_on_screen_the_sheet_key_opens_on_the_ask_shown_last_or_the_firs
 fn asks_holds_the_window_under_the_title_bar_with_its_list_beside_the_ask_read_in_a_centred_column()
 {
     for (window, sheet, lines, words) in [
-        ((1512.0, 945.0), [12.0, 52.0, 1488.0, 881.0], 620.0, 980.0),
-        ((3440.0, 1400.0), [12.0, 52.0, 3416.0, 1336.0], 620.0, 980.0),
+        ((1512.0, 945.0), [12.0, 52.0, 1488.0, 881.0], 620.0, 1192.0),
+        (
+            (3440.0, 1400.0),
+            [12.0, 52.0, 3416.0, 1336.0],
+            620.0,
+            3120.0,
+        ),
         ((800.0, 600.0), [12.0, 52.0, 776.0, 536.0], 472.0, 472.0),
     ] {
         let mut world = start(vec![cache_store()], vec![api_working()]);
@@ -3648,8 +3593,10 @@ fn asks_holds_the_window_under_the_title_bar_with_its_list_beside_the_ask_read_i
 }
 
 #[test]
-fn an_open_panel_keeps_the_question_at_its_measure_on_the_left_and_takes_the_rest() {
+fn an_open_panel_splits_the_room_the_rail_leaves_with_the_question_which_keeps_at_least_its_measure()
+ {
     for (window, beside_rail, question, lines) in [
+        ((2560.0, 1440.0), true, (2536.0 - 264.0) / 2.0, 620.0),
         ((1512.0, 945.0), true, 652.0, 620.0),
         ((1000.0, 700.0), false, 556.0, 524.0),
     ] {

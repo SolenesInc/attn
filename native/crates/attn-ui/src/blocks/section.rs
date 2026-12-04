@@ -158,7 +158,7 @@ impl Section {
                 head.max_w(text).self_center(),
                 self.blocks
                     .into_iter()
-                    .map(|block| block.measured(text, None))
+                    .map(|block| block.measured(text))
                     .collect(),
             ),
             None => (head, self.blocks),

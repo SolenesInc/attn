@@ -29,6 +29,8 @@ const WIDE_STRIP_PIXELS: f32 = 3200.0;
 const PARAGRAPH: &str = "Prose keeps to the measure of its surface so a line stays easy to follow from its end back to the start of the next one, however wide the room around it grows, while what is wide by nature runs on.";
 const ITEM: &str = "An item reads as prose does, so it wraps at the measure like any paragraph of the document, however wide the column around it grows, and then some more words.";
 const QUOTE: &str = "A quote reads as prose does too, so it wraps at the measure like any paragraph of the document, however wide the column around it grows, and more words.";
+/// The measure the asks sheet reads an ask at.
+const ASK_MEASURE: f32 = 620.0;
 const ROW: &str = "| Placement in the document | Before the change landed | After the change landed | Points across the column | Window size it was read at | Keymap in use | Notes on what it showed |";
 
 /// The document every surface reads: a paragraph, then a wide picture, table and diagram,
@@ -77,6 +79,24 @@ const SURFACES: &[Surface] = &[
         open: asks_panel_document,
         column: "asks.panel.reading",
         measure: attn_ui::blocks::DOCUMENT,
+    },
+    Surface {
+        name: "ask",
+        open: ask_prose,
+        column: "asks.reading.column",
+        measure: ASK_MEASURE,
+    },
+    Surface {
+        name: "question's context",
+        open: question_context,
+        column: "asks.reading.column",
+        measure: ASK_MEASURE,
+    },
+    Surface {
+        name: "ask beside its panel",
+        open: ask_beside_panel,
+        column: "asks.reading.column",
+        measure: ASK_MEASURE,
     },
 ];
 
@@ -152,43 +172,6 @@ fn on_every_surface_prose_keeps_its_measure_and_wide_blocks_reach_the_column() {
             "{name}: the column {column:?} is wide enough to tell the rule apart"
         );
     }
-}
-
-#[test]
-fn an_asks_picture_holds_the_pixels_it_draws_at() {
-    let mut shot = ask(
-        "a-wide",
-        "api",
-        "Wide shot",
-        30,
-        vec![prose("The banner overlaps:\n\n![banner](shots/banner.png)")],
-    );
-    shot.base_dir = "/tmp/api".into();
-    let mut world = start(vec![shot], vec![api_working()]);
-    world.daemon.on("ask_image", |r| {
-        json!({
-            "event": "ask_image_result",
-            "request_id": r["request_id"],
-            "success": true,
-            "mime_type": "image/png",
-            "data_base64": base64::engine::general_purpose::STANDARD.encode(WIDE_STRIP),
-        })
-    });
-    world.resize(WINDOW);
-    open_sheet(&mut world);
-    world.settle();
-
-    let elements = world.runtime().elements();
-    let banner = (elements.iter())
-        .find(|e| !e.exiting && e.role == "image" && e.label.as_deref() == Some("banner"))
-        .expect("the banner draws");
-    let (held, _) = banner.picture.expect("the banner holds a picture");
-    let need = (banner.rect[2] * attn_app::PICTURE_SCALE).ceil();
-    assert!(
-        held as f32 >= need,
-        "drawn {} points across, the banner holds {held} pixels, under the {need} it needs",
-        banner.rect[2]
-    );
 }
 
 fn rect(elements: &[ElementInfo], is: impl Fn(&ElementInfo) -> bool) -> Option<[f32; 4]> {
@@ -364,6 +347,76 @@ fn seed_tile() -> World {
         })
     });
     opened(daemon)
+}
+
+fn asked(parts: Vec<attn_protocol::AskPart>) -> Ask {
+    let mut asked = ask("a-wide", "api", "Wide blocks", 5, parts);
+    asked.base_dir = "/tmp/api".into();
+    asked
+}
+
+fn asks_sheet(asked: Ask) -> World {
+    let mut world = start(vec![asked], vec![api_working()]);
+    world.daemon.on("ask_image", |r| {
+        json!({
+            "event": "ask_image_result",
+            "request_id": r["request_id"],
+            "success": true,
+            "mime_type": "image/png",
+            "data_base64": base64::engine::general_purpose::STANDARD.encode(WIDE_STRIP),
+        })
+    });
+    world.resize(WINDOW);
+    open_sheet(&mut world);
+    world.settle();
+    world
+}
+
+fn ask_prose() -> World {
+    asks_sheet(asked(vec![prose(&fixture())]))
+}
+
+fn question_context() -> World {
+    asks_sheet(asked(vec![attn_protocol::AskPart {
+        question: Some(attn_protocol::AskQuestion {
+            key: "q1".into(),
+            kind: "text".into(),
+            prompt: "Ship it?".into(),
+            context: Some(fixture()),
+            ..attn_protocol::AskQuestion::default()
+        }),
+        ..attn_protocol::AskPart::default()
+    }]))
+}
+
+fn ask_beside_panel() -> World {
+    let mut asked = asked(vec![
+        prose(&fixture()),
+        prose("Read [the notes](notes.md)."),
+    ]);
+    asked.references = Some(vec![AskReference {
+        kind: "file".into(),
+        text: "notes.md".into(),
+        host: None,
+        path: "/tmp/api/notes.md".into(),
+        line: 1,
+    }]);
+    let mut world = asks_sheet(asked);
+    world.daemon.on("tile_document_read", |r| {
+        message(TileDocumentReadResultMessage {
+            request_id: r["request_id"].as_str().map(str::to_owned),
+            success: true,
+            content: Some("# Notes\n\nShort.".into()),
+            ..TileDocumentReadResultMessage::new()
+        })
+    });
+    world.gesture(|app| app.click(Target::key("notes.md")));
+    world.settle();
+    assert!(
+        (world.runtime().elements().iter()).any(|e| e.key.as_deref() == Some("asks.panel")),
+        "the panel opens beside the ask"
+    );
+    world
 }
 
 fn asks_panel_document() -> World {

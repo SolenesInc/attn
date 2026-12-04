@@ -29,7 +29,7 @@ pub struct Sheet {
     opens: Opens,
     least: f32,
     article: Option<(String, String)>,
-    measure: Option<(f32, f32)>,
+    measure: Option<f32>,
     body_key: Option<String>,
     blocks: Vec<Block>,
     footer: Vec<Block>,
@@ -37,7 +37,8 @@ pub struct Sheet {
 
 impl Sheet {
     /// `key` names the sheet, `{key}.header` its title line, `{key}.notices` what stays in view
-    /// over its body, `{key}.body` the column that scrolls and `{key}.actions` its footer.
+    /// over its body, `{key}.body` the column that scrolls, `{key}.column` its blocks inside the
+    /// body's insets and `{key}.actions` its footer.
     pub fn new(key: impl Into<String>, title: impl Into<Said>) -> Sheet {
         Sheet {
             key: key.into(),
@@ -159,11 +160,11 @@ impl Sheet {
         self
     }
 
-    /// The body's blocks run at most `text` wide, and its wide blocks ([`Block::wide`]) at
-    /// most `wide`, centred however wide the sheet: a column read at a measure, such as an ask,
-    /// whose pictures take more room than its lines.
-    pub fn measure(mut self, text: f32, wide: f32) -> Self {
-        self.measure = Some((text, wide));
+    /// The body's blocks run at most `text` wide, centred however wide the sheet, and its wide
+    /// blocks ([`Block::wide`]) across it: a column read at a measure, such as an ask, whose
+    /// tables and pictures take the room its lines leave.
+    pub fn measure(mut self, text: f32) -> Self {
+        self.measure = Some(text);
         self
     }
 
@@ -301,15 +302,21 @@ impl Sheet {
             Some(body) => body.key(format!("{key}.body")).grow(1.0).min_h(0.0),
             None => {
                 let blocks = match self.measure {
-                    Some((text, wide)) => self
+                    Some(text) => self
                         .blocks
                         .into_iter()
-                        .map(|block| block.measured(text, Some(wide)))
+                        .map(|block| block.measured(text))
                         .collect(),
                     None => self.blocks,
                 };
-                let blocks = spaced(blocks, page_gap, Some(t.border_subtle));
-                let blocks = door::frame(blocks, Space::S16, Space::S16, Space::S24);
+                let blocks =
+                    spaced(blocks, page_gap, Some(t.border_subtle)).key(format!("{key}.column"));
+                let blocks = door::frame(
+                    col().w_full().child(blocks),
+                    Space::S16,
+                    Space::S16,
+                    Space::S24,
+                );
                 let body = match self.article {
                     Some((article, label)) => col().key(article).role("article").label(label),
                     None => col().key(

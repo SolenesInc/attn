@@ -25,14 +25,14 @@ pub(super) const SNOOZE: &str = "asks.snooze";
 const OPEN_SEED: &str = "asks.open-seed";
 const LIST: &str = "asks.list";
 
-/// The list rail's width, the reading column's measure and the widest its pictures run, as the
-/// person chose them from the asks sheet's third prototype. At `Reading::Text` the measure holds
-/// about 90 characters, as the document reader's 640 holds 91 to 97. The rail, the widest picture
-/// and the body's insets need 1276 points, so the body's insets take 32.
+/// The list rail's width and the reading column's measure, as the person chose them from the
+/// asks sheet's third prototype. At `Reading::Text` the measure holds about 90 characters, as the
+/// document reader's 640 holds 91 to 97. Tables and pictures take the column the rail leaves.
 const RAIL_W: f32 = 264.0;
 const MEASURE: f32 = 620.0;
-const PICTURES: f32 = MEASURE + 360.0;
-/// The question's column beside an open panel: the measure and the body's insets.
+/// The narrowest the question's column gets beside an open panel: the measure and the body's
+/// insets. Past it, the question and the panel share the room the rail leaves evenly, so the
+/// question's tables and pictures grow with the window too.
 const QUESTION_W: f32 = MEASURE + 32.0;
 /// The narrowest sheet that sets its list beside the ask: the rail and 420 points of ask, the
 /// least the drawer it replaced read an ask in. A narrower sheet lists the asks over the ask.
@@ -152,7 +152,9 @@ pub(crate) fn sheet(state: &State, t: &Tokens, scale: f32) -> El {
         Some(_) => wide >= RAIL_W + QUESTION_W + PANEL_LEAST,
         None => wide >= BESIDE_LEAST,
     };
-    let question_w = QUESTION_W.min((wide - PANEL_LEAST).max(wide / 2.0));
+    let question_w = QUESTION_W
+        .max((wide - RAIL_W) / 2.0)
+        .min((wide - PANEL_LEAST).max(wide / 2.0));
     let panel = col()
         .key(super::SHEET)
         .role("group")
@@ -211,14 +213,14 @@ pub(crate) fn sheet(state: &State, t: &Tokens, scale: f32) -> El {
             let reading = Sheet::new("asks.reading", Line::plain(&item.ask.subject))
                 .head(header(state, item, t))
                 .article("asks.ask", Line::plain(&item.ask.subject))
-                .measure(MEASURE, PICTURES)
+                .measure(MEASURE)
                 .push_all(blocks)
                 .footer(footer(state, item, items.len() > 1, has_commands, t))
                 .build(t);
             let panes = row().w_full().h_full().child(rail);
             let panes = match beside_panel {
                 Some(beside) => panes
-                    .child(reading.grow(0.0).w(QUESTION_W).min_w(QUESTION_W))
+                    .child(reading.grow(0.0).w(question_w).min_w(question_w))
                     .child(beside.grow_from(1.0, 0.0)),
                 None => panes.child(reading.grow_from(1.0, 0.0)),
             };
