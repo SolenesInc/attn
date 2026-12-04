@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Collapsed rail hides waiting automations on numbered or mixed desktops",
+  "at": "2026-12-04T15:39:06.021Z",
+  "detail": "Independently confirmed at d8f46890e. A waiting automation kept out of the attention queue can occupy a numbered or mixed desktop and owe a turn. The regular desktop chip uses the attention queue predicate and excludes it; the Automation chip skips that placement. The collapsed desktop rail consequently loses the waiting dot, although the automation queue shortcut still reaches the run. The parent revision counted the same run on the regular desktop chip. Give the rail a waiting predicate preserving those placements while keeping the attention queue shortcut scoped.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/sidebar/chips.rs",
+    "line": 395
+  },
+  "culprit": "f5cfe6936673250b223563e11f69c8d578c71b7f"
+}
