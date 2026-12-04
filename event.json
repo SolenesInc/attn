@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: A stopped weekly Rune sync can be skipped before its attn landing",
+  "at": "2026-12-04T21:05:49.160Z",
+  "detail": "Exact-head scripts with isolated fixtures confirmed that if the run stops after rune-bump advances fork main and before attn pins and records it, the next weekly digest starts from the advanced fork merge base and misses the unfinished sync. Determine completion from the landed pin and scorecard record and resume the pending landing before consuming new upstream changes.\n"
+}
