@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "f3e6f5f060093140b19aec62e05584d931120e15",
+  "head": "4e8ffc790401c28f2250379af020ad5ec6246a4a",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 143.529,
+    "ranOn": "4e8ffc790401c28f2250379af020ad5ec6246a4a"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./internal/daemon TestAQuickCaptureWaitsForTheChiefToStartAndReadsAsTheUsers",
+    "owner": "s-2v9714"
+  },
+  "noMediaReason": "Daemon and protocol change with no screen of its own; the live check is a wsctl transcript attached to s-jxh5s6",
+  "recordings": []
+}
