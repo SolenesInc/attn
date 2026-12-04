@@ -11,7 +11,7 @@ and jumps to the next run that stopped with a question.
 
 ## Sub-features
 
-- `automation-define`: a definition in YAML (`attn.dev/automations/v1alpha1`), validated, applied and shown again. The app's form does the same.
+- `automation-define`: a definition in YAML (`attn.dev/automations/v1alpha1`), validated, applied and shown again. The app's form does the same. `join_queue`, true when left out and refused with `member`, picks the queue its runs and their delegates join; each session carries `automations_queue` when its dispatch root is a run of an automation whose `join_queue` is false (`wsctl list`).
 - `automation-member`: a definition with `member` in place of `launch` and `location`, on a manual or scheduled trigger. Each run puts one `automation` item in the member's mailbox, which rings the member in session or starts a session for a member between sessions. The run has no seed or session, and summaries carry `member`. The app's form does not offer it yet.
 - `automation-manual`: a `manual` trigger, run from the CLI or the drawer's run button. Any other trigger runs the same way, apart from its schedule or review requests.
 - `automation-schedule`: a `scheduled` trigger with a cron and a time zone, and `catch_up` of `skip` or `latest` after downtime. `attn automation list` gives an enabled schedule's `next_run_at`, and `automation_schedule_preview` over `wsctl request` gives the next five times for a cron and time zone, or an error.

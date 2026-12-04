@@ -1769,20 +1769,30 @@ func (d *Daemon) projectDelegatesBelow(dispatcher protocol.SessionID) {
 }
 
 func dispatchedThrough(delegate, dispatcher protocol.SessionID, dispatchers map[protocol.SessionID]who.Actor) bool {
-	seen := map[protocol.SessionID]bool{}
-	for at := delegate; !seen[at]; {
-		seen[at] = true
+	return slices.Contains(dispatcherChain(delegate, dispatchers), dispatcher)
+}
+
+func dispatchRoot(session protocol.SessionID, dispatchers map[protocol.SessionID]who.Actor) protocol.SessionID {
+	chain := dispatcherChain(session, dispatchers)
+	if len(chain) == 0 {
+		return session
+	}
+	return chain[len(chain)-1]
+}
+
+func dispatcherChain(delegate protocol.SessionID, dispatchers map[protocol.SessionID]who.Actor) []protocol.SessionID {
+	var chain []protocol.SessionID
+	seen := map[protocol.SessionID]bool{delegate: true}
+	for at := delegate; ; {
 		party, isParty := dispatchers[at].Party()
 		above, isSession := party.Session()
-		if !isParty || !isSession {
-			return false
+		if !isParty || !isSession || seen[above] {
+			return chain
 		}
-		if above == dispatcher {
-			return true
-		}
+		seen[above] = true
+		chain = append(chain, above)
 		at = above
 	}
-	return false
 }
 
 func (d *Daemon) dispatcherSession(dispatcher who.Actor, parties parties) (protocol.SessionID, *protocol.SessionLedgerEntry) {

@@ -84,7 +84,7 @@ func (d *Daemon) homeAgents() []moveAgent {
 		}
 		agents = append(agents, moveAgent{HomeMoveAgent: agent, memberID: member.ID, profileID: member.ProfileID})
 	}
-	provenance := d.latestAutomationProvenance()
+	provenance, _ := d.latestAutomationProvenance()
 	for _, session := range d.store.List("") {
 		run := provenance[session.ID]
 		if run == nil || protocol.Deref(run.Superseded) || !automationWorking(session) {

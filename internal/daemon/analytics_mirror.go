@@ -88,12 +88,13 @@ func (d *Daemon) sessionTraitsOf(session *protocol.Session) *analytics.SessionTr
 
 func (d *Daemon) sessionLaunch(id protocol.SessionID, intent store.LaunchIntent) analytics.Launch {
 	member, crewBound := d.crewMemberBoundToSession(id)
+	automated, _ := d.automationProvenanceForSession(id)
 	switch {
 	case member.Chief:
 		return analytics.LaunchChief
 	case crewBound:
 		return analytics.LaunchCrew
-	case d.automationProvenanceForSession(id) != nil:
+	case automated != nil:
 		return analytics.LaunchAutomation
 	case d.store.SessionDelegated(id):
 		return analytics.LaunchDelegation

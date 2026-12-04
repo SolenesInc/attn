@@ -10,7 +10,7 @@ import (
 	"github.com/victorarias/attn/internal/store"
 )
 
-func automationProvenance(record store.AutomationProvenanceRecord) (*protocol.AutomationProvenance, error) {
+func automationProvenance(record store.AutomationProvenanceRecord) (*protocol.AutomationProvenance, automation.DefinitionSpec, error) {
 	provenance := &protocol.AutomationProvenance{
 		RunID:          record.RunID,
 		DefinitionID:   record.DefinitionID,
@@ -19,18 +19,18 @@ func automationProvenance(record store.AutomationProvenanceRecord) (*protocol.Au
 	}
 	var spec automation.DefinitionSpec
 	if err := json.Unmarshal([]byte(record.DefinitionSpecJSON), &spec); err != nil {
-		return provenance, fmt.Errorf("parse automation definition %d provenance: %w", record.DefinitionID, err)
+		return provenance, automation.DefinitionSpec{}, fmt.Errorf("parse automation definition %d provenance: %w", record.DefinitionID, err)
 	}
 	provenance.TriggerType = spec.Trigger.Type
 	if record.Provider == "schedule" && spec.Trigger.Continuity == "singleton" && record.SingletonSessionID != record.SessionID {
 		provenance.Superseded = protocol.Ptr(true)
 	}
 	if record.Provider != "github" {
-		return provenance, nil
+		return provenance, spec, nil
 	}
 	input, err := automation.ParsePullRequestInput(json.RawMessage(record.PayloadJSON))
 	if err != nil {
-		return provenance, fmt.Errorf("parse automation run %s pull request provenance: %w", record.RunID, err)
+		return provenance, spec, fmt.Errorf("parse automation run %s pull request provenance: %w", record.RunID, err)
 	}
 	pr := &protocol.PullRequestProvenance{
 		Repository: input.RepositoryIdentity(),
@@ -42,47 +42,54 @@ func automationProvenance(record store.AutomationProvenanceRecord) (*protocol.Au
 		pr.Title = protocol.Ptr(title)
 	}
 	provenance.PullRequest = pr
-	return provenance, nil
+	return provenance, spec, nil
 }
 
-func (d *Daemon) latestAutomationProvenance() map[protocol.SessionID]*protocol.AutomationProvenance {
-	bySession := make(map[protocol.SessionID]*protocol.AutomationProvenance)
+func (d *Daemon) latestAutomationProvenance() (bySession map[protocol.SessionID]*protocol.AutomationProvenance, inAutomationsQueue map[protocol.SessionID]bool) {
+	bySession = make(map[protocol.SessionID]*protocol.AutomationProvenance)
+	inAutomationsQueue = make(map[protocol.SessionID]bool)
 	records, err := d.store.ListLatestAutomationProvenanceRecords()
 	if err != nil {
 		d.logf("list automation provenance: %v", err)
-		return bySession
+		return bySession, inAutomationsQueue
 	}
 	for _, record := range records {
 		if record.SessionID == "" || bySession[record.SessionID] != nil {
 			continue
 		}
-		provenance, err := automationProvenance(record)
+		provenance, spec, err := automationProvenance(record)
 		if err != nil {
 			d.logf("automation provenance: %v", err)
 		}
 		bySession[record.SessionID] = provenance
+		if spec.RunsInAutomationsQueue() {
+			inAutomationsQueue[record.SessionID] = true
+		}
 	}
-	return bySession
+	return bySession, inAutomationsQueue
 }
 
-func (d *Daemon) automationProvenanceForSession(sessionID protocol.SessionID) *protocol.AutomationProvenance {
+func (d *Daemon) automationProvenanceForSession(sessionID protocol.SessionID) (provenance *protocol.AutomationProvenance, inAutomationsQueue bool) {
 	record, err := d.store.GetLatestAutomationProvenanceRecordForSession(sessionID)
-	return d.automationProvenanceFromRecord("session", sessionID, record, err)
-}
-
-func (d *Daemon) automationProvenanceFromRecord(kind string, id protocol.SessionID, record *store.AutomationProvenanceRecord, err error) *protocol.AutomationProvenance {
 	if err != nil {
-		d.logf("load automation provenance for %s %s: %v", kind, id, err)
-		return nil
+		d.logf("load automation provenance for session %s: %v", sessionID, err)
+		return nil, false
 	}
 	if record == nil {
+		return nil, false
+	}
+	provenance, spec, err := automationProvenance(*record)
+	if err != nil {
+		d.logf("automation provenance for session %s: %v", sessionID, err)
+	}
+	return provenance, spec.RunsInAutomationsQueue()
+}
+
+func automationsQueueField(inAutomationsQueue bool) *bool {
+	if !inAutomationsQueue {
 		return nil
 	}
-	provenance, buildErr := automationProvenance(*record)
-	if buildErr != nil {
-		d.logf("automation provenance for %s %s: %v", kind, id, buildErr)
-	}
-	return provenance
+	return protocol.Ptr(true)
 }
 
 func automationReviewNames(req automation.WorkRequest) (pullRequest, session, seedTitle string, ok bool) {

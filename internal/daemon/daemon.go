@@ -3455,7 +3455,12 @@ func (d *Daemon) sessionForBroadcast(session *protocol.Session) *protocol.Sessio
 	)
 	if decorated != nil {
 		decorated.DelegationRole = d.sessionDelegationRoles()[decorated.ID]
-		decorated.Automation = d.automationProvenanceForSession(decorated.ID)
+		var inAutomationsQueue bool
+		decorated.Automation, inAutomationsQueue = d.automationProvenanceForSession(decorated.ID)
+		if root := dispatchRoot(decorated.ID, dispatchers); root != decorated.ID {
+			_, inAutomationsQueue = d.automationProvenanceForSession(root)
+		}
+		decorated.AutomationsQueue = automationsQueueField(inAutomationsQueue)
 		decorated.PullRequests = d.sessionPullRequestsForSession(decorated)
 		decorated.ConversationSharedWith = d.conversationsSharedByLiveSessions()[decorated.ID]
 		if launch, ok := d.store.SessionLaunch(decorated.ID); ok {
@@ -3518,7 +3523,7 @@ func (d *Daemon) sessionsForBroadcast(sessions []*protocol.Session) []protocol.S
 		parties = d.partiesNow()
 	}
 	rolesBySession := d.sessionDelegationRoles()
-	bySession := d.latestAutomationProvenance()
+	bySession, inAutomationsQueue := d.latestAutomationProvenance()
 	pullRequestWatchesByPR := d.pullRequestWatchesByPR()
 	ids := make([]protocol.SessionID, 0, len(sessions))
 	for _, session := range sessions {
@@ -3532,6 +3537,7 @@ func (d *Daemon) sessionsForBroadcast(sessions []*protocol.Session) []protocol.S
 		if decorated := d.sessionForBroadcastWithChiefOfStaff(session, chiefs, delegatedFromChief, crewBySession, seedBySession, dispatcherBySession, parties); decorated != nil {
 			decorated.DelegationRole = rolesBySession[decorated.ID]
 			decorated.Automation = bySession[decorated.ID]
+			decorated.AutomationsQueue = automationsQueueField(inAutomationsQueue[dispatchRoot(decorated.ID, dispatcherBySession)])
 			decorated.ConversationSharedWith = sharedConversations[decorated.ID]
 			if launch, ok := launches[decorated.ID]; ok {
 				decorated.Launch = wireLaunch(launch)

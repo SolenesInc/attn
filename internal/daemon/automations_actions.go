@@ -422,7 +422,7 @@ func (d *Daemon) automationRunSummary(run store.AutomationRunWithOccurrenceKey) 
 		}
 	}
 	if record.RunID != "" {
-		provenance, err := automationProvenance(record)
+		provenance, _, err := automationProvenance(record)
 		if err != nil {
 			d.logf("automation run %s provenance: %v", run.ID, err)
 		}

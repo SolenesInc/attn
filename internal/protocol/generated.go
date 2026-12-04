@@ -13905,6 +13905,9 @@ type Session struct {
 	// Automation corresponds to the JSON schema field "automation".
 	Automation *AutomationProvenance `json:"automation,omitempty,omitzero"`
 
+	// AutomationsQueue corresponds to the JSON schema field "automations_queue".
+	AutomationsQueue *bool `json:"automations_queue,omitempty,omitzero"`
+
 	// Branch corresponds to the JSON schema field "branch".
 	Branch *string `json:"branch,omitempty,omitzero"`
 

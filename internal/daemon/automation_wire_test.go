@@ -238,6 +238,7 @@ location: {type: directory, path: %q}
 		{"a member asked to review", member("{type: github_review_requested}", ""), "manual or scheduled trigger"},
 		{"a member behind a guard", member(scheduled+", guard: 'true'}", ""), "trigger.guard"},
 		{"a member on a continuing schedule", member(scheduled+", continuity: singleton}", ""), "trigger.continuity"},
+		{"a member that names a queue", member("{type: manual}", "join_queue: false\n"), "starts no session, so it cannot configure join_queue"},
 		{"a member nobody has", strings.Replace(member("{type: manual}", ""), "member: chief", "member: nobody", 1), "no crew member"},
 		{"claude", valid("corpus-claude", "claude"), ""},
 		{"a shell, which is no harness", valid("corpus-shell", "shell"), "not available"},

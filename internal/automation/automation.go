@@ -27,6 +27,7 @@ type DefinitionSpec struct {
 	APIVersion string       `yaml:"api_version" json:"api_version"`
 	ID         int          `yaml:"id,omitempty" json:"id,omitempty"`
 	Name       string       `yaml:"name" json:"name"`
+	JoinQueue  *bool        `yaml:"join_queue,omitempty" json:"join_queue,omitempty"`
 	Trigger    TriggerSpec  `yaml:"trigger" json:"trigger"`
 	Member     string       `yaml:"member,omitempty" json:"member,omitempty"`
 	Prompt     string       `yaml:"prompt" json:"prompt"`
@@ -130,6 +131,10 @@ func (s DefinitionSpec) folders() []string {
 	return folders
 }
 
+func (s DefinitionSpec) RunsInAutomationsQueue() bool {
+	return s.JoinQueue != nil && !*s.JoinQueue
+}
+
 func MarshalDefinitionYAML(spec DefinitionSpec) ([]byte, error) {
 	return yaml.Marshal(spec)
 }
@@ -137,6 +142,7 @@ func MarshalDefinitionYAML(spec DefinitionSpec) ([]byte, error) {
 var StarterDefinition = DefinitionSpec{
 	APIVersion: APIVersion,
 	Name:       "My automation",
+	JoinQueue:  protocol.Ptr(true),
 	Trigger:    TriggerSpec{Type: "manual"},
 	Prompt:     "Describe what the agent should do when this automation runs.",
 	Launch:     LaunchSpec{},
@@ -200,7 +206,13 @@ func validateDefinition(s *DefinitionSpec, kept []string) error {
 	}
 	s.Member = strings.TrimSpace(s.Member)
 	if s.Member != "" {
+		if s.JoinQueue != nil {
+			return errors.New("an automation that messages a member starts no session, so it cannot configure join_queue")
+		}
 		return validateMemberTarget(s)
+	}
+	if s.JoinQueue == nil {
+		s.JoinQueue = protocol.Ptr(true)
 	}
 	s.Launch.Driver = strings.TrimSpace(strings.ToLower(s.Launch.Driver))
 	if s.Launch.Driver == "" {

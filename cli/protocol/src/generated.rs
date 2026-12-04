@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "cc9ae7a5a615";
+pub const PROTOCOL_VERSION: &str = "5bc99ab8886f";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -12311,6 +12311,8 @@ pub struct Session {
     pub auto_settle_held: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub automation: Option<AutomationProvenance>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub automations_queue: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub branch: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

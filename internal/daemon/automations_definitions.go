@@ -162,19 +162,39 @@ func (d *Daemon) automationApplyLocked(ctx context.Context, spec automation.Defi
 		d.publishArrangementChanged(definition.ProfileID)
 	}
 	d.broadcastAutomationsChanged(definition.ID)
-	records, err := d.store.ListLatestAutomationProvenanceRecords()
-	if err != nil {
+	if err := d.redecorateSessionsOfDefinition(existing, spec, definition); err != nil {
 		return definition, err
-	}
-	for _, record := range records {
-		if record.DefinitionID == definition.ID {
-			d.broadcastSessionStateChanged(record.SessionID)
-		}
 	}
 	if definition.Enabled {
 		return definition, nil
 	}
 	return definition, d.cancelPendingAutomationRuns(definition.ID, store.AutomationCancelReasonDefinitionDisabled)
+}
+
+func (d *Daemon) redecorateSessionsOfDefinition(existing *store.AutomationDefinition, spec automation.DefinitionSpec, updated *store.AutomationDefinition) error {
+	if existing != nil {
+		var before automation.DefinitionSpec
+		if json.Unmarshal([]byte(existing.SpecJSON), &before) != nil || before.RunsInAutomationsQueue() != spec.RunsInAutomationsQueue() {
+			d.coalesceSnapshots(func() {
+				for _, session := range d.store.List("") {
+					if session.ProfileID == updated.ProfileID {
+						d.broadcastSessionStateChanged(session.ID)
+					}
+				}
+			})
+			return nil
+		}
+	}
+	records, err := d.store.ListLatestAutomationProvenanceRecords()
+	if err != nil {
+		return err
+	}
+	for _, record := range records {
+		if record.DefinitionID == updated.ID {
+			d.broadcastSessionStateChanged(record.SessionID)
+		}
+	}
+	return nil
 }
 
 func (d *Daemon) rotateContinuityBindingsIfContractChanged(existing *store.AutomationDefinition, spec automation.DefinitionSpec, updated *store.AutomationDefinition) error {
