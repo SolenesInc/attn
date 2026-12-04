@@ -427,3 +427,55 @@ func TestACommandWhoseLineChangedStillShowsItsLastValuesWhenTheUserComesBackToIt
 		}
 	})
 }
+
+const twoRunsView = `# main
+
+:::data run="scripts/status.sh" every="10s"
+:::
+
+:::data run="scripts/other.sh" as="other" every="10s"
+:::
+
+:::status state
+:::
+`
+
+func TestACommandThatStaysShowsItsOwnLastValuesAfterAnotherCommandLeftTheView(t *testing.T) {
+	inBubble(t, func(t *testing.T, w *world) {
+		app, cli := w.App(), w.Client()
+		profileID := app.SelectedProfile()
+		placeSessions(t, w, app, cli, "s1")
+		setSetting(t, app, "views_enabled", "true")
+		folder := w.Path("main")
+		view := filepath.Join(folder, "view.md")
+		writeViewFolder(t, folder, map[string]string{"view.md": twoRunsView})
+		writeStatusScript(t, folder, statusScript)
+		if err := os.WriteFile(filepath.Join(folder, "scripts", "other.sh"), []byte("#!/bin/sh\necho '{\"name\": \"other\"}'\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		opened := openLiveView(t, app, cli, view)
+		mark := len(app.Log())
+		startView(app, opened)
+		awaitRunTile(app, view, mark, func(v *protocol.ViewDocument) bool {
+			values := viewValues(v)
+			return values["scripts/status.sh"] == `{"runs":1,"state":"green"}` && values["scripts/other.sh"] == `{"name":"other"}`
+		})
+		scriptChanged := func(v *protocol.ViewDocument) bool {
+			return runCommandState(v) == "changed changed since you started it"
+		}
+		mark = len(app.Log())
+		writeViewFolder(t, folder, map[string]string{"view.md": liveView})
+		writeStatusScript(t, folder, statusScript+"echo changed >&2\n")
+		w.advance(time.Second)
+		awaitRunTile(app, view, mark, scriptChanged)
+
+		elsewhere := createDesktop(app, profileID)
+		switchDesktop(app, profileID, elsewhere.ID)
+		mark = len(app.Log())
+		switchDesktop(app, profileID, opened.DesktopID)
+		back := awaitRunTile(app, view, mark, scriptChanged)
+		if got := viewValues(back.View)["scripts/status.sh"]; got != `{"runs":1,"state":"green"}` {
+			t.Errorf("back on its desktop the command that stayed shows %q, want its own last values", got)
+		}
+	})
+}

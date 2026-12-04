@@ -166,6 +166,11 @@ func viewCommandState(folder string, command viewCommand, files []string, script
 	return protocol.ViewRunStateWaiting, nil
 }
 
+// startedViewLine reports whether the user started line, under any script.
+func startedViewLine(started []protocol.ViewStartedCommand, line string) bool {
+	return slices.ContainsFunc(started, func(s protocol.ViewStartedCommand) bool { return s.Line == line })
+}
+
 // replacedViewLine is a line the user started that the view no longer holds,
 // which a command not started took the place of.
 func replacedViewLine(started []protocol.ViewStartedCommand, lines []string) (string, bool) {
@@ -369,14 +374,18 @@ func (d *Daemon) followViewRuns(path string) bool {
 		run := held[r.command.line]
 		if run == nil {
 			run = &viewRun{}
-			if was, replaced := replacedViewLine(runs.started[path], lines); replaced && state == protocol.ViewRunStateChanged {
-				if last := held[was]; last != nil {
-					run.showOthers(last.has, last.values, last.size)
-				} else if values, output, found := readLastViewValues(path, was); found {
+			was, replaced := replacedViewLine(runs.started[path], lines)
+			switch last := held[was]; {
+			case startedViewLine(runs.started[path], r.command.line) || !replaced:
+				if values, output, found := readLastViewValues(path, r.command.line); found {
+					run.has, run.values, run.size, run.digest = true, values, len(output), sha256.Sum256(output)
+				}
+			case last != nil:
+				run.showOthers(last.has, last.values, last.size)
+			default:
+				if values, output, found := readLastViewValues(path, was); found {
 					run.showOthers(true, values, len(output))
 				}
-			} else if values, output, found := readLastViewValues(path, r.command.line); found {
-				run.has, run.values, run.size, run.digest = true, values, len(output), sha256.Sum256(output)
 			}
 		}
 		running := run.stop != nil && run.command == r.command && run.script == r.script
