@@ -193,7 +193,9 @@ holds the sync, every fix's pin carries it too. `rune-bump` fast-forwards
    adapt attn and commit the change. Then commit the pin with
    `git commit -m "Try Rune <new>" native/Cargo.toml native/Cargo.lock`, and
    push it where the Mac can fetch it without making a branch:
-   `git push origin HEAD:refs/rune-sync/<yyyy-mm-dd>`.
+   `git push -f origin HEAD:refs/rune-sync/<yyyy-mm-dd>`. The gates measure
+   that commit: the sync's Rune revision with its attn adaptations. Note both
+   on your stake.
 2. Run the gates at that commit on the MacBook, as
    [Run the app gates on the MacBook from another machine](../../../docs/internal/perf-testing.md#run-the-app-gates-on-the-macbook-from-another-machine)
    says, with `git fetch origin refs/rune-sync/<yyyy-mm-dd>` in place of
@@ -211,46 +213,53 @@ holds the sync, every fix's pin carries it too. `rune-bump` fast-forwards
 ## Move the fork's main
 
 Drop the trial pin with `git reset --hard HEAD~1`, keeping the adaptations you
-committed before it, and run `rune-bump` from the attn worktree:
+committed before it, and run `rune-bump` from the attn worktree with the Rune
+revision you measured:
 
 ```sh
-scripts/rune-bump --branch sync-<yyyy-mm-dd>
+scripts/rune-bump --branch sync-<yyyy-mm-dd> --expect <measured Rune commit>
 ```
 
 `rune-bump` runs the fork's tests on this machine, the fork's tests workflow
 on Linux and macOS, and attn's native suite, and pushes the fork's `main` only
-when all pass. A sync that passes them and the perf gates moves the fork's `main` without asking anyone.
+when all pass and the new `main` is the revision you measured. A sync that
+passes them and the perf gates moves the fork's `main` without asking anyone.
 
+- When `rune-bump` stops because the fork's `main` has commits the branch
+  lacks, or its push fails because `main` moved, drop the pin move with
+  `git checkout -- native/Cargo.toml native/Cargo.lock` and merge the new
+  `main` into the sync branch as in [Test the branch](#test-the-branch).
+  Then measure the new head again: repeat
+  [Run the app's perf gates at the new pin](#run-the-apps-perf-gates-at-the-new-pin)
+  in this worktree, from its `old=` line.
+- When attn's native suite fails, drop the pin move the same way, adapt attn
+  and commit the change. The app you measured has changed, so measure again
+  the same way before you run `rune-bump` again.
 - When `rune-bump` stops because no Mac is reachable, note the wait on your
   stake, count it in "hours waiting for a Mac", and run it again once the Mac
   is back. Do not wake the Mac.
-- When its push fails because the fork's `main` moved, merge the new `main`
-  into the sync branch as in [Test the branch](#test-the-branch), and run
-  `rune-bump` again.
-- When attn's native suite fails, adapt attn, commit the change, drop the pin
-  move with `git checkout -- native/Cargo.toml native/Cargo.lock`, and run
-  `rune-bump` again.
 
 Note on your stake the fork's `main` that `rune-bump` pushed. Commit the pin
 move with
 `git commit -m "Pin Rune <fork main>, its sync with upstream dev <dev commit>"`.
-
-The perf gates hold for the pin only when they measured it. If `rune-bump`
-pinned another commit than the one you measured, because it merged a newer
-`main`, or you changed attn's `native/` after the gates, run the gates again
-at the pin commit, pushed to `refs/rune-sync/<yyyy-mm-dd>` as before.
 
 ## Land the pin with its row
 
 1. Add the sync's row to the table in `docs/internal/rune-syncs.md`, each
    column as the file says to measure it, and commit it with the regressions
    cell from [Start the run](#start-the-run). Each pin lands with its row.
-   When you resume a sync whose `main` moved without its landing, first make
-   the attn worktree as in
-   [Run the app's perf gates at the new pin](#run-the-apps-perf-gates-at-the-new-pin)
-   and pin the commit noted on your stake with
-   `scripts/rune-bump --rev <fork main>`. If your notes hold no perf gates for
-   that commit, run them.
+   When you resume a sync whose `main` moved without its landing, make the
+   attn worktree on a new branch from `origin/main` first, and read its pin
+   with `grep -oE 'rev = "[0-9a-f]{40}"' native/Cargo.toml | head -1`. If
+   `git -C ~/projects/rune merge-base --is-ancestor <noted> <pin>` exits 0,
+   attn already pins the fork's `main` noted on your stake or a newer one:
+   keep that pin and land the row alone. If it exits with anything but 1, a
+   commit is missing from the clone: fetch it and run the check again. On 1,
+   cherry-pick the adaptations from
+   `refs/rune-sync/<yyyy-mm-dd>`, every commit on it after `origin/main` but
+   the trial pin, and pin the noted commit with
+   `scripts/rune-bump --rev <noted>`. The gates measured that revision with
+   those adaptations.
 2. Land the branch with `land`, as the `land-on-main` skill says. Land soon
    after `rune-bump` pushes the fork's `main`.
 3. Delete the trial pin's ref: `git push origin :refs/rune-sync/<yyyy-mm-dd>`.

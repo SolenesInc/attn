@@ -320,6 +320,24 @@ git -C "$src" push -q -f origin main
 bump --rev "$(fork_rev main)" && fail "pinned a main with a cherry-picked upstream commit that adds no fork test"
 grep -qF "Upstream adds newer" "$work/out" || fail "did not name the cherry-picked commit"
 
+setup expect
+upstream_commit "Upstream adds newer" "$api
+pub fn newer() {}" >/dev/null
+sync_branch sync
+measured="$(fork_rev sync)"
+fork_change "A fix lands on main after the measurement"
+moved_main="$(fork_rev main)"
+bump --branch sync --expect "$measured" && fail "pinned a main other than the measured revision"
+grep -qF "is not $measured" "$work/out" || fail "did not say the new main is not the measured revision"
+[ "$(fork_rev main)" = "$moved_main" ] || fail "pushed main though it is not the measured revision"
+pin_unchanged || fail "moved the pin though the new main is not the measured revision"
+git -C "$work/sync-src" pull -q --no-rebase --no-edit origin main
+git -C "$work/sync-src" push -q origin sync
+measured="$(fork_rev sync)"
+bump --branch sync --expect "$measured" || fail "refused the measured revision once the branch holds main"
+[ "$(fork_rev main)" = "$measured" ] || fail "did not push the measured revision as main"
+[ "$(pinned)" = "$measured" ] || fail "did not pin the measured revision"
+
 setup refit
 branch_from_main sync
 change "$work/sync-src" "Untested fix before the merge" untested

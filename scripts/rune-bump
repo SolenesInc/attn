@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-usage="usage: scripts/rune-bump --branch <fork-branch> | --rev <fork-rev>
+usage="usage: scripts/rune-bump --branch <fork-branch> [--expect <fork-rev>] | --rev <fork-rev>
 
 Moves native/'s Rune pin to a new revision of the fork's main and runs the
 native suite. --branch merges a fork branch into main, such as one that merged
@@ -27,13 +27,21 @@ uncommitted.
 
 Where flock exists, rune-bump holds RUNE_LOCK (default ~/.cache/rune-oma.lock)
 for its whole run, so it takes turns with the other Rune builds on the machine.
-Run it bare: inside a flock on the same file it waits forever."
+Run it bare: inside a flock on the same file it waits forever.
 
-mode="" targets=() again="scripts/rune-bump $*"
+--expect names the revision the new main must be, such as the sync branch's head
+the app's perf gates measured. When merging the branch into main makes anything
+else, because main has commits the branch lacks, rune-bump stops before it
+tests or pushes anything."
+
+mode="" targets=() expect="" again="scripts/rune-bump $*"
 case "${1-}" in
   --branch | --rev)
-    [ "$#" -eq 2 ] && [ -n "$2" ] || { echo "$usage" >&2; exit 2; }
-    mode="${1#--}"; targets=("$2") ;;
+    [ -n "${2-}" ] || { echo "$usage" >&2; exit 2; }
+    mode="${1#--}"; targets=("$2")
+    if [ "$#" -eq 4 ] && [ "$1" = --branch ] && [ "$3" = --expect ] && [ -n "$4" ]; then expect="$4"
+    elif [ "$#" -ne 2 ]; then echo "$usage" >&2; exit 2
+    fi ;;
   -h | --help) echo "$usage"; exit 0 ;;
   *) echo "$usage" >&2; exit 2 ;;
 esac
@@ -256,6 +264,9 @@ bring ${targets[0]} up to main, resolve, push it and run scripts/rune-bump --bra
   fi
   new="$(git -C "$worktree" rev-parse HEAD)"
   say "main is now $(git -C "$worktree" log -1 --format='%h %s')"
+  if [ -n "$expect" ] && [ "$new" != "$(git -C "$clone" rev-parse --verify --quiet "$expect^{commit}")" ]; then
+    die "the new main $new is not $expect: the fork's main has commits ${targets[0]} lacks. Merge main into ${targets[0]} and measure its new head"
+  fi
 
   step "check each commit the merge brings adds a fork test"
   check_fork_tests "$new" "$trunk"

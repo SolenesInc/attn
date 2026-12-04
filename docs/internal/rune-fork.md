@@ -90,8 +90,10 @@ a sync. The open sync branch merges the new `main` before its next test run.
 ## Merge upstream
 
 A sync is the same flow with a branch that merges upstream `dev` into `main`:
-resolve the conflicts, re-fit the rows that conflict, and run
-`scripts/rune-bump --branch <sync-branch>`. A refit that makes one of
+resolve the conflicts, re-fit the rows that conflict, measure the app's perf
+gates at the branch's head, and run
+`scripts/rune-bump --branch <sync-branch> --expect <measured head>`, so the
+fork's `main` moves only to the revision the gates measured. A refit that makes one of
 upstream's tests pass is a fork fix, so rename that test `fork_*`. The merge
 base of `main` and upstream `dev` says what has been taken, and
 `scripts/rune-upstream digest` lists what the next sync brings, by area. The
