@@ -101,14 +101,10 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Option<El> {
             let next = crate::palette::label_of(state, &crate::Action::SessionNextRun);
             let foot = match (walks, next) {
                 (true, Some(keys)) => {
-                    format!(
-                        "Automation runs never join the queue · {keys} opens the next one needing you"
-                    )
+                    format!("These stay out of the queue · {keys} opens the oldest one waiting")
                 }
-                (true, None) => "Automation runs never join the queue".to_owned(),
-                (false, _) => {
-                    "Automation runs never join the queue · nothing here needs you".to_owned()
-                }
+                (true, None) => "These stay out of the queue".to_owned(),
+                (false, _) => "These stay out of the queue · nothing here needs you".to_owned(),
             };
             (rows, Some(foot))
         }

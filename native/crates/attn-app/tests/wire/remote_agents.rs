@@ -554,14 +554,17 @@ fn an_offline_automation_delegate_stays_grouped_without_offering_a_waiting_actio
         ..AutomationProvenance::default()
     };
     let root = Session {
+        automations_queue: Some(true),
         automation: Some(automation.clone()),
         ..super::sidebar::session("root", "working")
     };
     let delegate = on_studio(Session {
+        automations_queue: Some(true),
         dispatcher_session_id: Some("root".into()),
         ..turn("delegate", 10)
     });
     let other_run = on_studio(Session {
+        automations_queue: Some(true),
         automation: Some(automation),
         ..turn("numbered-run", 11)
     });
@@ -613,7 +616,11 @@ fn an_offline_automation_delegate_stays_grouped_without_offering_a_waiting_actio
         Some("Automations · 2 runs, 1 needs you")
     );
     world.gesture(|app| app.click(Target::key(rail)));
-    assert_eq!(shown(&world), ["delegate"]);
+    assert_eq!(
+        shown(&world),
+        ["numbered-run"],
+        "the rail opens the automations queue's oldest turn, wherever it sits"
+    );
     press(&mut world, Action::SessionToggleSidebar);
     assert!(has(&world, waiting));
     world.gesture(|app| app.click(Target::key(delegate_settle)));

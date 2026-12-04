@@ -1,24 +1,24 @@
-//! Automation runs on the desktops, grouped by the automation that started them: the runs that
-//! need the user oldest first, then the ones still working, then the finished ones newest first.
-//! In queue flow, ⌘⇧J walks the runs that need the user oldest first and wraps.
+//! The automations queue on the desktops, grouped by the automation whose run started each
+//! agent: the agents that need the user oldest first, then the ones still working, then the
+//! finished ones newest first. ⌘⇧J opens the oldest owed turn of the automations queue.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 
 use attn_client::Facts;
-use attn_protocol::Session;
+use attn_protocol::{AutomationProvenance, Session};
 use rune::Tx;
 
 use crate::State;
-use crate::sidebar::queue::{Places, is_snoozed};
+use crate::sidebar::queue::{automation_bands, is_snoozed};
 
 const LIVE: [&str; 4] = ["launching", "working", "scheduled", "recoverable"];
 
 pub(crate) struct Group<'a> {
     pub(crate) id: i64,
     pub(crate) name: String,
-    /// The current runs; a superseded singleton session is left out.
+    /// The current runs and their delegates; a superseded singleton session is left out.
     pub(crate) runs: Vec<&'a Session>,
-    /// Every reachable run owed an unsnoozed turn, including superseded runs.
+    /// Every reachable agent owed an unsnoozed turn, including superseded runs.
     pub(crate) needing_you: Vec<&'a Session>,
 }
 
@@ -38,26 +38,43 @@ fn phase(run: &Session, facts: &Facts, now_ms: i64) -> u8 {
     }
 }
 
-/// The automation runs among `sessions`, in desktop order, each once.
+/// The run an agent descends from down its dispatcher chain, when that run is still listed.
+fn started_by<'a>(
+    session: &'a Session,
+    by_id: &HashMap<&str, &'a Session>,
+) -> Option<&'a AutomationProvenance> {
+    let mut current = session;
+    for _ in 0..=by_id.len() {
+        if let Some(automation) = &current.automation {
+            return Some(automation);
+        }
+        current = by_id
+            .get(current.dispatcher_session_id.as_deref()?)
+            .copied()?;
+    }
+    None
+}
+
+/// `agents` of the automations queue grouped by the automation that started them. An agent whose
+/// run is no longer listed sits in a group of its own kind.
 fn groups<'a>(
-    sessions: impl IntoIterator<Item = &'a Session>,
+    agents: impl IntoIterator<Item = &'a Session>,
     facts: &Facts,
     now_ms: i64,
 ) -> Vec<Group<'a>> {
-    let mut seen = HashSet::new();
+    let by_id: HashMap<&str, &Session> =
+        facts.sessions.iter().map(|s| (s.id.as_str(), s)).collect();
     let mut by_definition: BTreeMap<i64, Group<'a>> = BTreeMap::new();
-    for session in sessions {
-        let Some(automation) = &session.automation else {
-            continue;
+    for session in agents {
+        let (id, name) = match started_by(session, &by_id) {
+            Some(automation) => (automation.definition_id, automation.definition_name.clone()),
+            None => (0, "Delegated from a closed run".to_owned()),
         };
-        if !seen.insert(session.id.as_str()) {
-            continue;
-        }
         by_definition
-            .entry(automation.definition_id)
+            .entry(id)
             .or_insert_with(|| Group {
-                id: automation.definition_id,
-                name: automation.definition_name.clone(),
+                id,
+                name,
                 runs: Vec::new(),
                 needing_you: Vec::new(),
             })
@@ -95,48 +112,30 @@ fn groups<'a>(
     groups
 }
 
-/// The runs on the selected profile's desktops.
+/// The automations queue of the selected profile, by automation.
 pub(crate) fn on_desktops(facts: &Facts, now_ms: i64) -> Vec<Group<'_>> {
-    let places = Places::of(facts).places;
-    groups(
-        places
-            .into_iter()
-            .filter(|(desktop, ..)| desktop.is_some())
-            .flat_map(|(_, _, sessions)| sessions),
-        facts,
-        now_ms,
-    )
+    let bands = automation_bands(facts, now_ms);
+    let agents = bands
+        .turns
+        .iter()
+        .chain(&bands.settled)
+        .chain(&bands.snoozed)
+        .map(|row| row.session);
+    groups(agents, facts, now_ms)
 }
 
 pub(crate) fn turn_opened_order(at: Option<&str>) -> (bool, Option<&str>) {
     (at.is_none(), at)
 }
 
-/// The next run needing the user after `current`, its place in that batch and the batch's size.
-pub(crate) fn next_needing_you<'a>(
-    groups: &[Group<'a>],
-    current: Option<&str>,
-) -> Option<(&'a Session, usize, usize)> {
-    let mut batch: Vec<&Session> = groups
-        .iter()
-        .flat_map(|g| g.needing_you.iter().copied())
-        .collect();
-    if batch.is_empty() {
-        return None;
-    }
-    batch.sort_by_key(|run| turn_opened_order(run.turn_opened_at.as_deref()));
-    let at = current
-        .and_then(|id| batch.iter().position(|run| run.id == id))
-        .map_or(0, |i| (i + 1) % batch.len());
-    Some((batch[at], at + 1, batch.len()))
+/// The turn ⌘⇧J opens: the oldest owed turn of the automations queue on a reachable machine.
+pub(crate) fn oldest_owed(facts: &Facts, now_ms: i64) -> Option<&Session> {
+    automation_bands(facts, now_ms).head()
 }
 
-/// ⌘⇧J: shows the next run that stopped and is owed a turn, after the agent on screen.
-pub(crate) fn next_run(state: &mut State, tx: &mut Tx) {
-    let now_ms = state.wall_ms();
-    let on_screen = state.window.on_screen(&state.facts);
-    let groups = on_desktops(&state.facts, now_ms);
-    let next = next_needing_you(&groups, on_screen.as_deref()).map(|(run, ..)| run.id.clone());
+/// ⌘⇧J: opens the oldest owed turn of the automations queue, as ⌘J does for the queue.
+pub(crate) fn open_oldest(state: &mut State, tx: &mut Tx) {
+    let next = oldest_owed(&state.facts, state.wall_ms()).map(|s| s.id.clone());
     if let Some(id) = next {
         crate::sidebar::open_agent(state, &id, tx);
     }
@@ -162,6 +161,7 @@ mod tests {
         Session {
             id: id.into(),
             state: state.into(),
+            automations_queue: Some(true),
             automation: Some(AutomationProvenance {
                 definition_id,
                 definition_name: name.into(),
@@ -206,11 +206,6 @@ mod tests {
                 run("asking-old", "review", "waiting_input"),
                 "2026-09-26T09:00:00Z",
             ),
-            Session {
-                id: "manual".into(),
-                state: "working".into(),
-                ..Session::default()
-            },
         ];
         let groups = groups(&sessions, &Facts::default(), now());
 
@@ -229,7 +224,7 @@ mod tests {
     }
 
     #[test]
-    fn a_snoozed_run_does_not_need_you_and_a_run_on_two_desktops_counts_once() {
+    fn a_snoozed_run_does_not_need_you() {
         let mut snoozed = owed(
             run("snoozed", "docs", "waiting_input"),
             "2026-09-26T09:00:00Z",
@@ -239,48 +234,10 @@ mod tests {
             run("asking", "docs", "waiting_input"),
             "2026-09-26T10:00:00Z",
         );
-        let sessions = [&snoozed, &asking, &asking];
+        let sessions = [&snoozed, &asking];
         let groups = groups(sessions, &Facts::default(), now());
 
         assert_eq!(ids(&groups[0].runs), ["asking", "snoozed"]);
         assert_eq!(ids(&groups[0].needing_you), ["asking"]);
-    }
-
-    #[test]
-    fn the_next_run_walks_the_batch_oldest_first_wraps_and_starts_over_from_a_run_that_no_longer_needs_you()
-     {
-        let sessions = [
-            owed(
-                run("review-1", "review", "waiting_input"),
-                "2026-09-26T08:00:00Z",
-            ),
-            owed(
-                run("docs-1", "docs", "waiting_input"),
-                "2026-09-26T10:00:00Z",
-            ),
-            owed(
-                run("docs-2", "docs", "waiting_input"),
-                "2026-09-26T11:00:00Z",
-            ),
-            run("docs-live", "docs", "working"),
-        ];
-        let groups = groups(&sessions, &Facts::default(), now());
-        let mut walk = Vec::new();
-        let mut current: Option<String> = None;
-        for _ in 0..4 {
-            let (run, at, of) = next_needing_you(&groups, current.as_deref()).unwrap();
-            walk.push(format!("{} {at}/{of}", run.id));
-            current = Some(run.id.clone());
-        }
-        assert_eq!(
-            walk,
-            ["review-1 1/3", "docs-1 2/3", "docs-2 3/3", "review-1 1/3"]
-        );
-        assert_eq!(
-            next_needing_you(&groups, Some("docs-live")).map(|(r, ..)| r.id.as_str()),
-            Some("review-1")
-        );
-        let idle = [run("a", "docs", "idle")];
-        assert!(next_needing_you(&super::groups(&idle, &Facts::default(), now()), None).is_none());
     }
 }

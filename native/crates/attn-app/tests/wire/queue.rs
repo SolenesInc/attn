@@ -2348,6 +2348,7 @@ fn hidden_agents_stay_out_of_the_queue_with_the_setting_off() {
 
 pub(super) fn crowding_desktops(count: usize) -> InitialStateMessage {
     let run = Session {
+        automations_queue: Some(true),
         automation: Some(AutomationProvenance {
             definition_id: 1,
             definition_name: "Review".into(),
@@ -3002,9 +3003,10 @@ fn a_queue_bar_narrowed_to_the_smallest_window_keeps_off_the_toolbar_from_its_fi
 }
 
 #[test]
-fn queue_flow_keeps_automation_delegates_in_queue_filters_desktop_extras_and_dissolves_empty_well()
+fn an_agent_joins_its_root_runs_queue_and_the_automations_queue_s_desktops_stay_out_of_the_extras()
 {
     let direct_run = Session {
+        automations_queue: Some(true),
         automation: Some(AutomationProvenance {
             definition_id: 7,
             definition_name: "Review main".into(),
@@ -3015,6 +3017,7 @@ fn queue_flow_keeps_automation_delegates_in_queue_filters_desktop_extras_and_dis
         ..turn("auto-root", 30)
     };
     let finished_run = Session {
+        automations_queue: Some(true),
         automation: Some(AutomationProvenance {
             definition_id: 7,
             definition_name: "Review main".into(),
@@ -3026,8 +3029,23 @@ fn queue_flow_keeps_automation_delegates_in_queue_filters_desktop_extras_and_dis
         ..session("auto-done", "idle")
     };
     let delegate = Session {
+        automations_queue: Some(true),
         dispatcher_session_id: Some("auto-root".into()),
         ..turn("auto-delegate", 10)
+    };
+    let joining_run = Session {
+        automation: Some(AutomationProvenance {
+            definition_id: 8,
+            definition_name: "Sheriff".into(),
+            run_id: "r-sheriff".into(),
+            trigger_type: "manual".into(),
+            ..AutomationProvenance::default()
+        }),
+        ..turn("joining-run", 20)
+    };
+    let joining_delegate = Session {
+        dispatcher_session_id: Some("joining-run".into()),
+        ..turn("joining-delegate", 15)
     };
     let mut ephemeral = desktop("d-eph", "d", "Launch", vec![]);
     ephemeral.ephemeral = Some(true);
@@ -3043,14 +3061,24 @@ fn queue_flow_keeps_automation_delegates_in_queue_filters_desktop_extras_and_dis
         ],
     );
     let mut message = queue(state(
-        vec![direct_run, finished_run, delegate],
+        vec![
+            direct_run,
+            finished_run,
+            delegate,
+            joining_run,
+            joining_delegate,
+        ],
         vec![
             slotted(
                 desktop(
                     "d1",
                     "a",
                     "Work",
-                    vec![pane("d1", "p-del", "auto-delegate")],
+                    vec![
+                        pane("d1", "p-del", "auto-delegate"),
+                        pane("d1", "p-join", "joining-run"),
+                        pane("d1", "p-join-del", "joining-delegate"),
+                    ],
                 ),
                 1,
             ),
@@ -3082,20 +3110,22 @@ fn queue_flow_keeps_automation_delegates_in_queue_filters_desktop_extras_and_dis
             .is_some(),
         "owed turns sit inside the tonal waiting well"
     );
-    assert!(
-        world
-            .screen()
-            .find(Target::key("queue-turn.auto-delegate"))
-            .is_some(),
-        "automation delegates queue like regular agents"
-    );
-    assert!(
-        world
-            .screen()
-            .find(Target::key("queue-run.auto-root"))
-            .is_some(),
-        "direct automation runs show flat under Automations"
-    );
+    let has = |world: &World, key: &str| world.screen().find(Target::key(key)).is_some();
+    for (agent, in_queue) in [
+        ("auto-root", false),
+        ("auto-delegate", false),
+        ("joining-run", true),
+        ("joining-delegate", true),
+    ] {
+        assert_eq!(
+            (
+                has(&world, &format!("queue-turn.{agent}")),
+                has(&world, &format!("queue-run.{agent}"))
+            ),
+            (in_queue, !in_queue),
+            "{agent} waits in exactly one queue: the queue {in_queue}"
+        );
+    }
     assert!(
         world
             .screen()
@@ -3121,14 +3151,16 @@ fn queue_flow_keeps_automation_delegates_in_queue_filters_desktop_extras_and_dis
     );
     world.gesture(|app| app.click(Target::role("button").name("Show sidebar")));
 
-    changes(
-        &mut world,
-        Session {
-            turn_owed: Some(false),
-            state: "working".into(),
-            ..turn("auto-delegate", 10)
-        },
-    );
+    for agent in ["joining-run", "joining-delegate"] {
+        changes(
+            &mut world,
+            Session {
+                turn_owed: Some(false),
+                state: "working".into(),
+                ..turn(agent, 10)
+            },
+        );
+    }
     assert!(
         world
             .screen()

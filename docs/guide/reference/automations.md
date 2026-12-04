@@ -65,6 +65,9 @@ Attn ignores requests that already exist when you enable the automation.
 **Advanced** holds the settings most automations leave alone. Its summary shows
 the ones you changed:
 
+- **Queue**. **Runs join the queue** is on by default. Turn it off to keep the
+  automation's runs, and the agents they delegate to, in the automations queue.
+  [Two queues](#two-queues) says how the queues differ.
 - **Agent**, for a schedule. **New each run** starts a new agent for every run.
   **Same agent** sends every run to one agent and resumes that agent if it was
   closed. When you change the prompt, harness, model, effort, advisor or folder, the next
@@ -132,28 +135,44 @@ appear there. For a review run, Attn tells the agent that the review is local
 only. The agent reports on the seed and the session and does not post, approve,
 comment, or push on GitHub.
 
-In [queue flow](queue.md), runs never join the queue. The sidebar has an
-**Automations** section under the queue that lists active runs directly and
-folds finished off-screen runs behind a disclosure row. Runs that stopped and
-are owed a turn show in the waiting pill beside the heading. Click it, or press
-Cmd+Shift+J (Ctrl+Alt+J on Linux), to open the next run that needs you. Press
-the same keys again to open the run after that. Click **all** to open the
-automations drawer.
+### Two queues
 
-In [desktop flow](desktops.md), when an unnumbered desktop holds only
-automation runs and agents delegated from them, those runs and delegates appear
-in a unified **Automations** section below your desktops instead of adding
-separate desktops to your desktop list. Rows that need you, are working, or are
-currently on screen stay visible, and finished off-screen rows fold behind a
-disclosure row. Click the waiting count in the heading, or press Cmd+Shift+J
-(Ctrl+Alt+J on Linux), to open the next automation run or delegate that needs
-you. Click **all** to open the automations drawer. When you collapse the
-sidebar, a single ⚡ chip on the rail represents these rows. A run on a numbered
-desktop, or on a desktop that also holds an unrelated agent or tile, stays
-under that desktop like any other agent.
+Each automation sends its runs to one of two queues, and `join_queue` decides
+which. With `join_queue` on, the default, a run waits in the
+[queue](queue.md) like an agent you started yourself. With it off, the run
+waits in the automations queue, apart from your main work. An agent that a run
+delegates to waits in the same queue as the run, however far down the
+delegation goes. When you change `join_queue`, runs that are already live move
+to the other queue.
 
-In either flow, settle a run with ✓ on its row or Cmd+Shift+E (Ctrl+Alt+E on
-Linux), as you would any agent.
+Turn `join_queue` off for an automation that runs often and rarely needs you,
+such as one that checks CI after every push. Its runs then stay out of the
+queue until you choose to look. [The automations queue](queue.md#the-automations-queue)
+says how to visit them with Cmd+Shift+J (Ctrl+Alt+J on Linux) and how
+Cmd+Shift+E brings you back.
+
+### Where runs show
+
+In [queue flow](queue.md), the sidebar has an **Automations** section under the
+queue that lists the automations queue. It shows active rows directly and folds
+finished off-screen runs behind a disclosure row. The waiting pill beside the
+heading counts the turns the automations queue owes. Click it to open the oldest,
+as Cmd+Shift+J does. Click **all** to open the automations drawer. A run that
+joins the queue is listed in the queue instead, with the agents it delegates to.
+
+In [desktop flow](desktops.md), when an unnumbered desktop holds only agents of
+the automations queue, those agents appear in a unified **Automations** section
+below your desktops instead of adding separate desktops to your desktop list.
+Rows that need you, are working, or are currently on screen stay visible, and
+finished off-screen rows fold behind a disclosure row. Click the waiting count
+in the heading to open the oldest owed turn, as Cmd+Shift+J does. Click **all**
+to open the automations drawer. When you collapse the sidebar, a single ⚡ chip
+on the rail represents these rows. An agent on a numbered desktop, or on a
+desktop that also holds an agent outside the automations queue or a tile, stays
+under that desktop like any other agent. So does a run that joins the queue.
+
+Settle an agent of the automations queue with ✓ on its row or Cmd+Shift+E
+(Ctrl+Alt+E on Linux), as you would any agent.
 
 In the drawer, click an automation to see its runs: state (pending,
 delivered, failed or cancelled), when it started, and a click through to its
@@ -204,6 +223,7 @@ A scheduled definition looks like this:
 ```yaml
 api_version: attn.dev/automations/v1alpha1
 name: Morning triage
+join_queue: false
 trigger:
   type: scheduled
   schedule:
@@ -218,6 +238,9 @@ location:
   type: directory
   path: /Users/you/projects/api
 ```
+
+`join_queue` is `true` when the field is missing, as [Two queues](#two-queues)
+says. An automation with `member` starts no agent, so it refuses `join_queue`.
 
 `launch.driver` accepts any offered harness that supports auto-approve: `claude`, `codex`, or `sigma` while [Sigma](using-sigma.md) is on.
 

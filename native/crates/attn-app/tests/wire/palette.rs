@@ -1979,6 +1979,7 @@ fn a_capped_agent_offers_to_change_its_cap_and_a_shell_offers_none() {
 #[test]
 fn the_agents_face_keeps_settled_automation_runs_on_unslotted_desktops() {
     let run = Session {
+        automations_queue: Some(true),
         automation: Some(AutomationProvenance {
             definition_name: "Nightly audit".into(),
             run_id: "run-unslotted".into(),
@@ -1987,14 +1988,21 @@ fn the_agents_face_keeps_settled_automation_runs_on_unslotted_desktops() {
         }),
         ..session("nightly-run")
     };
+    let delegate = Session {
+        automations_queue: Some(true),
+        dispatcher_session_id: Some("nightly-run".into()),
+        ..session("nightly-delegate")
+    };
     let mut auto_desktop = desktop(
         "d-auto",
         "work",
         0,
-        vec![DesktopPane {
-            desktop_id: "d-auto".into(),
-            ..agent_pane("nightly-run")
-        }],
+        ["nightly-run", "nightly-delegate"]
+            .map(|id| DesktopPane {
+                desktop_id: "d-auto".into(),
+                ..agent_pane(id)
+            })
+            .to_vec(),
     );
     auto_desktop.shortcut_slot = None;
     let init = initial(
@@ -2002,11 +2010,14 @@ fn the_agents_face_keeps_settled_automation_runs_on_unslotted_desktops() {
             desktop("d1", "work", 1, vec![agent_pane("regular")]),
             auto_desktop,
         ],
-        vec![session("regular"), run],
+        vec![session("regular"), run, delegate],
     );
     let mut world = World::start(daemon(init, vec![]));
     open_agents(&mut world);
-    assert_eq!(titles(&world), ["regular", "nightly-run"]);
+    assert_eq!(
+        titles(&world),
+        ["regular", "nightly-delegate", "nightly-run"]
+    );
 }
 
 #[test]

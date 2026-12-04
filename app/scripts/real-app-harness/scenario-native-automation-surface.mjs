@@ -92,6 +92,7 @@ async function showsAgentAfterHome(chord, sessionID, where) {
 
 const manualYAML = (locationPath) => `api_version: ${API_VERSION}
 name: Native automations drawer proof (manual)
+join_queue: false
 trigger:
   type: manual
 prompt: |

@@ -992,6 +992,7 @@ fn a_run_row_with_a_long_name_and_definition_keeps_room_for_the_name_and_shows_i
         }),
         ..AutomationProvenance::default()
     });
+    run.automations_queue = Some(true);
     let mut world = World::start(Daemon::scripted().state(state(
         vec![run],
         vec![desktop("d1", "a", "One", vec![pane("d1", "p1", "run-a")])],
@@ -1039,10 +1040,12 @@ fn an_automation_run_row_names_its_definition_and_pull_request_and_settles_when_
         vec![
             session("manual", "idle"),
             Session {
+                automations_queue: Some(true),
                 automation: Some(review("run-1")),
                 ..session("run-a", "idle")
             },
             Session {
+                automations_queue: Some(true),
                 automation: Some(review("run-2")),
                 turn_owed: Some(true),
                 ..session("run-b", "waiting_input")
@@ -1622,6 +1625,7 @@ fn a_narrow_sidebar_at_large_text_keeps_an_automation_run_s_name_clear_of_its_pu
         trigger_type: "scheduled".into(),
         ..AutomationProvenance::default()
     });
+    agent.automations_queue = Some(true);
     agent.pull_requests = Some(vec![SessionPullRequest {
         repository: "github.com/victorarias/attn".into(),
         number: 812,
@@ -2118,30 +2122,36 @@ fn desktop_sidebar_unifies_automation_desktops_folds_finished_runs_and_cleans_ra
     waiting_older.turn_owed = Some(true);
     waiting_older.turn_opened_at = Some("2026-09-26T09:00:00Z".into());
     waiting_older.automation = Some(auto(1, "Sheriff", "r-1"));
+    waiting_older.automations_queue = Some(true);
 
     let mut waiting_newer = session("run-wait-new", "waiting_input");
     waiting_newer.label = "PR review #412".into();
     waiting_newer.turn_owed = Some(true);
     waiting_newer.turn_opened_at = Some("2026-09-26T10:00:00Z".into());
     waiting_newer.automation = Some(auto(2, "Review main", "r-2"));
+    waiting_newer.automations_queue = Some(true);
 
     let mut working_run = session("run-work", "working");
     working_run.label = "Feature map audit".into();
     working_run.automation = Some(auto(3, "Feature map audit", "r-3"));
+    working_run.automations_queue = Some(true);
 
     let mut finished_old = session("run-fin-old", "idle");
     finished_old.label = "Sigma sheriff".into();
     finished_old.state_since = "2026-09-26T08:00:00Z".into();
     finished_old.automation = Some(auto(4, "sigma sheriff", "r-4"));
+    finished_old.automations_queue = Some(true);
 
     let mut finished_new = session("run-fin-new", "idle");
     finished_new.label = "Land drive".into();
     finished_new.state_since = "2026-09-26T11:00:00Z".into();
     finished_new.automation = Some(auto(5, "land drive", "r-5"));
+    finished_new.automations_queue = Some(true);
 
     let mut slotted_run = session("run-on-slot", "idle");
     slotted_run.label = "Pinned check".into();
     slotted_run.automation = Some(auto(6, "Pinned", "r-6"));
+    slotted_run.automations_queue = Some(true);
 
     let mut d_work = desktop("d1", "a", "Work", vec![pane("d1", "p-work", "work-1")]);
     d_work.shortcut_slot = Some(1);
@@ -2540,6 +2550,7 @@ fn automation_runs_fold_settled_and_snoozed_runs_wake_on_snooze_expiry_and_keep_
         label: "Settled check".into(),
         state_since: "2026-09-26T10:00:00Z".into(),
         turn_owed: None,
+        automations_queue: Some(true),
         automation: Some(auto_meta(1, "Settled", "r-settled")),
         ..session("run-settled", "waiting_input")
     };
@@ -2549,18 +2560,21 @@ fn automation_runs_fold_settled_and_snoozed_runs_wake_on_snooze_expiry_and_keep_
         turn_owed: Some(true),
         turn_opened_at: Some("2026-09-26T10:30:00Z".into()),
         turn_snoozed_until: Some(super::queue::ago(-1)),
+        automations_queue: Some(true),
         automation: Some(auto_meta(2, "Snoozed", "r-snoozed")),
         ..session("run-snoozed", "waiting_input")
     };
     let finished_left = Session {
         label: "Pair left".into(),
         state_since: "2026-09-26T08:00:00Z".into(),
+        automations_queue: Some(true),
         automation: Some(auto_meta(3, "Pair", "r-left")),
         ..session("run-left", "idle")
     };
     let finished_right = Session {
         label: "Pair right".into(),
         state_since: "2026-09-26T08:30:00Z".into(),
+        automations_queue: Some(true),
         automation: Some(auto_meta(3, "Pair", "r-right")),
         ..session("run-right", "idle")
     };
@@ -2800,7 +2814,7 @@ fn dragging_a_stacked_desktop_keeps_folded_desktops_in_the_saved_order() {
 }
 
 #[test]
-fn automation_delegates_on_launch_desktop_stay_unified_until_manual_or_orphaned() {
+fn automation_delegates_on_launch_desktop_stay_unified_until_a_manual_agent_joins_them() {
     use attn_protocol::AutomationProvenance;
 
     let mut work_agent = session("work-1", "working");
@@ -2816,21 +2830,25 @@ fn automation_delegates_on_launch_desktop_stay_unified_until_manual_or_orphaned(
         trigger_type: "scheduled".into(),
         ..AutomationProvenance::default()
     });
+    auto_root.automations_queue = Some(true);
 
     let mut delegate_working = session("del-work", "working");
     delegate_working.label = "Review Garden fullscreen".into();
     delegate_working.dispatcher_session_id = Some("auto-root".into());
+    delegate_working.automations_queue = Some(true);
 
     let mut delegate_nested_waiting = session("del-wait", "waiting_input");
     delegate_nested_waiting.label = "Verify edge case".into();
     delegate_nested_waiting.turn_owed = Some(true);
     delegate_nested_waiting.turn_opened_at = Some("2026-09-26T10:00:00Z".into());
     delegate_nested_waiting.dispatcher_session_id = Some("del-work".into());
+    delegate_nested_waiting.automations_queue = Some(true);
 
     let mut delegate_finished = session("del-fin", "idle");
     delegate_finished.label = "Review palette action".into();
     delegate_finished.state_since = "2026-09-26T08:30:00Z".into();
     delegate_finished.dispatcher_session_id = Some("auto-root".into());
+    delegate_finished.automations_queue = Some(true);
 
     let mut d_work = desktop("d1", "a", "Work", vec![pane("d1", "p-work", "work-1")]);
     d_work.shortcut_slot = Some(1);
@@ -2976,7 +2994,7 @@ fn automation_delegates_on_launch_desktop_stay_unified_until_manual_or_orphaned(
         "a manual session on an automation desktop promotes it to Desktops"
     );
 
-    // Closing the automation root leaves the surviving delegate visible under Desktops.
+    // Closing the automation root leaves its delegate in the automations queue.
     let d_orphaned = desktop(
         "auto-review",
         "b",
@@ -3004,8 +3022,8 @@ fn automation_delegates_on_launch_desktop_stay_unified_until_manual_or_orphaned(
         world
             .screen()
             .find(Target::key("sidebar.desktop.auto-review"))
-            .is_some(),
-        "once the automation root closes, a surviving delegate surfaces under Desktops"
+            .is_none(),
+        "once the automation root closes, its delegate stays under Automations"
     );
     assert!(
         world

@@ -200,16 +200,16 @@ type queueBands struct {
 	snoozed []placedSession
 }
 
-// bands sorts the placed agents into the queue: automation runs, crew when
-// the crew does not queue, and an agent's child on the agent's desktop take
-// no band.
+// bands sorts the placed agents into the queue: the automations queue, crew
+// when the crew does not queue, and an agent's child on the agent's desktop
+// take no band.
 func bands(f *dataSetFacts, placed []placedSession, desktopOf map[protocol.SessionID]string, now time.Time) queueBands {
 	crewQueues := f.on(setting.QueueCrewEnabled)
 	var b queueBands
 	for _, p := range placed {
 		s := p.session
 		b.chief = b.chief || protocol.Deref(s.ChiefOfStaff)
-		if s.Automation != nil {
+		if protocol.Deref(s.AutomationsQueue) {
 			continue
 		}
 		if protocol.Deref(s.CrewMember) != "" && !crewQueues {

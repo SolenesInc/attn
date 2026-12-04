@@ -12,8 +12,10 @@ fn automation_desktop(with_shell: bool) -> World {
         run_id: "r-review".into(),
         ..Default::default()
     });
+    run.automations_queue = Some(true);
     let mut delegate = session("delegate", "working");
     delegate.dispatcher_session_id = Some(run.id.clone());
+    delegate.automations_queue = Some(true);
     let mut review_panes = vec![
         pane("review", "p-run", &run.id),
         pane("review", "p-delegate", &delegate.id),

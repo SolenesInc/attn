@@ -109,9 +109,12 @@ const SECTIONS: &[Section] = &[
                 "Jump to next waiting session",
                 &[Of(Action::SessionJumpToWaiting)],
             ),
-            line(
-                "Next automation run needing you",
+            noted(
+                "Jump to the oldest automation turn",
                 &[Of(Action::SessionNextRun)],
+                |_| {
+                    "In queue flow, settling walks the rest of the automations queue, then takes you back to the queue.".into()
+                },
             ),
             line("All agents", &[Of(Action::SidebarAgentList)]),
             line("Settle turn", &[Of(Action::SessionSettle)]),

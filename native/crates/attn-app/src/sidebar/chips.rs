@@ -538,7 +538,7 @@ fn rail_automations_chip(
         .a11y_value(if current { "current" } else { "" })
         .on_press_tx(move |state: &mut State, tx: &mut Tx| {
             if needing > 0 {
-                super::next_automation_needing(state, tx);
+                crate::automations::runs::open_oldest(state, tx);
             } else {
                 crate::automations::toggle(state, tx);
             }
@@ -724,8 +724,8 @@ fn desktops_width(chips: &[&Chip], extras: &Extras) -> f32 {
     total + BADGE_OVERHANG + Inline::joined_gap() * gaps as f32
 }
 
-/// The queue bar's count of automation runs and of those that need the user; pressing it walks
-/// them as ⌘⇧J does.
+/// The queue bar's count of the automations queue and of those in it that need the user;
+/// pressing it opens the oldest owed turn, as ⌘⇧J does.
 fn runs_chip(state: &State, t: &Tokens) -> Option<El> {
     let groups = crate::automations::runs::on_desktops(&state.facts, state.window.now_ms);
     let runs: usize = groups.iter().map(|g| g.runs.len()).sum();
@@ -738,14 +738,14 @@ fn runs_chip(state: &State, t: &Tokens) -> Option<El> {
     if needing > 0 {
         says.push(format!("{needing} still need you"));
     }
-    says.push("runs stay out of the queue".into());
+    says.push("these stay out of the queue".into());
     let keys = state
         .keymap
         .binding(&crate::Action::SessionNextRun)
         .map(|b| state.keymap.label(b));
     says.push(match keys {
-        Some(keys) => format!("click or {keys} to walk them"),
-        None => "click to walk them".into(),
+        Some(keys) => format!("click or {keys} to open the oldest waiting"),
+        None => "click to open the oldest waiting".into(),
     });
     let chip = if needing > 0 {
         let ground = attn_ui::colors::mix_srgb(t.bg_panel, t.warning, 0.14);
@@ -779,7 +779,7 @@ fn runs_chip(state: &State, t: &Tokens) -> Option<El> {
         )
         .on_press_tx(|state: &mut State, tx: &mut Tx| {
             super::bar_peek::dismiss(state);
-            crate::automations::runs::next_run(state, tx)
+            crate::automations::runs::open_oldest(state, tx)
         })
     } else {
         El::from(
@@ -788,7 +788,7 @@ fn runs_chip(state: &State, t: &Tokens) -> Option<El> {
                 .whole()
                 .on_press_tx(|state: &mut State, tx: &mut Tx| {
                     super::bar_peek::dismiss(state);
-                    crate::automations::runs::next_run(state, tx)
+                    crate::automations::runs::open_oldest(state, tx)
                 })
                 .build(t),
         )

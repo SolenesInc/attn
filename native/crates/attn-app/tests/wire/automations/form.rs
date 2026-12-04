@@ -378,6 +378,37 @@ fn saving_an_edit_keeps_the_join_queue_the_cli_set() {
 }
 
 #[test]
+fn the_queue_switch_sends_join_queue_and_reads_the_stored_value() {
+    let stored = with(manual_spec("Triage"), "join_queue", json!(true));
+    let mut world = open_edit(definition(1, "Triage"), stored.clone());
+    press(&mut world, "advanced");
+    let switch = key("join-queue");
+    assert!(
+        is(&world, &switch, "checked"),
+        "a run that joins the queue shows the switch on"
+    );
+    click(&mut world, &switch);
+    press(&mut world, "save");
+    assert_eq!(
+        applied(&world),
+        [(with(stored, "join_queue", json!(false)), 1, 1)]
+    );
+
+    let mut world = open_new();
+    fill_manual(&mut world);
+    choose_harness(&mut world, "Codex");
+    press(&mut world, "advanced");
+    assert!(
+        is(&world, &switch, "checked"),
+        "a new automation joins the queue"
+    );
+    click(&mut world, &switch);
+    assert!(!is(&world, &switch, "checked"));
+    press(&mut world, "save");
+    assert_eq!(applied(&world)[0].0["join_queue"], json!(false));
+}
+
+#[test]
 fn a_new_manual_automation_applies_the_spec_it_built_and_the_list_shows_again() {
     let mut world = open_new();
     fill_manual(&mut world);

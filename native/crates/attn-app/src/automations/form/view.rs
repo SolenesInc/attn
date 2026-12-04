@@ -563,6 +563,9 @@ fn segments<T: Copy + PartialEq + 'static>(
 
 fn advanced_chips(state: &State, f: &Form) -> Vec<String> {
     let mut chips = Vec::new();
+    if !joins_queue(f) {
+        chips.push("Stays out of the queue".into());
+    }
     if f.trigger == Starts::Scheduled && f.continuity == Continuity::Singleton {
         chips.push("Same agent".into());
     }
@@ -604,7 +607,8 @@ fn advanced(state: &State, f: &Form, t: &Tokens) -> Block {
         },
     )
     .tags(advanced_chips(state, f))
-    .failed(failed);
+    .failed(failed)
+    .push(join_queue(f, t));
     if f.trigger == Starts::Scheduled {
         part = part
             .push(
@@ -700,6 +704,34 @@ fn advanced(state: &State, f: &Form, t: &Tokens) -> Block {
             .fold(part, |part, block| part.push(block));
     }
     part.build(t)
+}
+
+fn joins_queue(f: &Form) -> bool {
+    f.join_queue != Some(false)
+}
+
+fn join_queue(f: &Form, t: &Tokens) -> Block {
+    let joins = joins_queue(f);
+    FieldBlock::new(key("join-queue-field"), "Queue")
+        .control(El::from(switch(
+            key("join-queue"),
+            "Runs join the queue",
+            joins,
+            Beside::Label,
+            false,
+            t,
+            move |state: &mut State, _: &mut Tx| {
+                if let Some(f) = form_mut(state) {
+                    f.join_queue = Some(!joins);
+                }
+            },
+        )))
+        .hint(if joins {
+            "Runs, and the agents they delegate to, wait in the queue like any agent."
+        } else {
+            "Runs and the agents they delegate to wait in the automations queue, apart from your main work."
+        })
+        .build(t)
 }
 
 fn overrides(f: &Form, t: &Tokens) -> Block {

@@ -1,9 +1,12 @@
 package daemon_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -150,8 +153,15 @@ func TestEachOccurrenceAKeptAgentReceivesCarriesTheQueueGuidanceOfItsAutomationW
 	}
 }
 
-func TestAnAutomationThatStaysOutOfTheQueueTakesItsDelegatesIntoTheAutomationsQueue(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
+// twoQueues is an ordinary agent, a run of an automation that stays out of
+// the queue with an agent it delegated to, and a run of one that joins it.
+type twoQueues struct {
+	ordinary, outsideRun, delegate, joiningRun protocol.SessionID
+	outside                                    int
+}
+
+func startTwoQueues(t *testing.T, w *world) twoQueues {
+	t.Helper()
 	app, cli := w.App(), w.Client()
 	dir := w.Path("shop")
 	ordinary, _, _ := w.RequestSpawn(app, fakeagent.Claude, dir)
@@ -181,14 +191,24 @@ func TestAnAutomationThatStaysOutOfTheQueueTakesItsDelegatesIntoTheAutomationsQu
 		t.Fatalf("delegating from the run: %s", protocol.Deref(delegated.Error))
 	}
 	delegate := delegated.Result.SessionID
-
-	inAutomationsQueue := func(s protocol.Session) bool { return protocol.Deref(s.AutomationsQueue) }
-	inQueue := func(s protocol.Session) bool { return s.AutomationsQueue == nil }
 	testworld.AwaitSession(app, string(outsideRun), inAutomationsQueue)
 	testworld.AwaitSession(app, string(delegate), func(s protocol.Session) bool {
 		return protocol.Deref(s.DispatcherSessionID) == outsideRun && inAutomationsQueue(s)
 	})
-	want := map[protocol.SessionID]bool{outsideRun: true, delegate: true, joiningRun: false, ordinary.ID: false}
+	return twoQueues{ordinary: ordinary.ID, outsideRun: outsideRun, delegate: delegate, joiningRun: joiningRun, outside: outside.ID}
+}
+
+func inAutomationsQueue(s protocol.Session) bool { return protocol.Deref(s.AutomationsQueue) }
+
+func TestAnAutomationThatStaysOutOfTheQueueTakesItsDelegatesIntoTheAutomationsQueue(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app, cli := w.App(), w.Client()
+	dir := w.Path("shop")
+	q := startTwoQueues(t, w)
+	outsideRun, delegate := q.outsideRun, q.delegate
+
+	inQueue := func(s protocol.Session) bool { return s.AutomationsQueue == nil }
+	want := map[protocol.SessionID]bool{outsideRun: true, delegate: true, q.joiningRun: false, q.ordinary: false}
 	listed := func(stage string) {
 		t.Helper()
 		sessions, err := cli.Query("")
@@ -204,9 +224,67 @@ func TestAnAutomationThatStaysOutOfTheQueueTakesItsDelegatesIntoTheAutomationsQu
 	listed("join_queue false")
 
 	mark := len(app.Log())
-	applyAutomation(t, cli, fmt.Sprintf("id: %d\n", outside.ID)+automationJoiningQueue("Triage", "join_queue: true\n", dir))
+	applyAutomation(t, cli, fmt.Sprintf("id: %d\n", q.outside)+automationJoiningQueue("Triage", "join_queue: true\n", dir))
 	testworld.AwaitSessionSince(app, mark, string(outsideRun), inQueue)
 	testworld.AwaitSessionSince(app, mark, string(delegate), inQueue)
 	want[outsideRun], want[delegate] = false, false
 	listed("join_queue true")
+}
+
+func TestADelegateStaysInTheAutomationsQueueAfterItsRunCloses(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app, cli := w.App(), w.Client()
+	q := startTwoQueues(t, w)
+
+	closeSession(t, cli, string(q.outsideRun), "the triage is done")
+	awaitClosed(app, string(q.outsideRun))
+	sessions, err := cli.Query("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(sessions, func(s protocol.Session) bool { return s.ID == q.delegate })
+	if i < 0 || !inAutomationsQueue(sessions[i]) {
+		t.Fatalf("after its run closed, the session list shows the delegate as %+v, want it in the automations queue", sessions)
+	}
+}
+
+func TestTheSessionsDataSetsTurnsHoldRunsThatJoinTheQueueAndLeaveOutTheAutomationsQueue(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app, cli := w.App(), w.Client()
+	setSetting(t, app, "views_enabled", "true")
+	setSetting(t, app, "queue_mode_enabled", "true")
+	q := startTwoQueues(t, w)
+	for _, id := range []protocol.SessionID{q.ordinary, q.outsideRun, q.delegate, q.joiningRun} {
+		if err := cli.UpdateState(protocol.TerminalID(w.Terminal(string(id))), protocol.StateWaitingInput); err != nil {
+			t.Fatalf("%s waits for input: %v", id, err)
+		}
+		testworld.AwaitSession(app, string(id), func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) })
+	}
+
+	folder := w.Path("turns")
+	view := filepath.Join(folder, "view.md")
+	writeViewFolder(t, folder, map[string]string{"view.md": sessionsView})
+	if _, err := cli.OpenMarkdown(view, q.ordinary); err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	turns := func(v *protocol.ViewDocument) []string {
+		var set struct {
+			Turns []struct {
+				ID string `json:"id"`
+			} `json:"turns"`
+		}
+		_ = json.Unmarshal([]byte(viewValues(v)["sessions"]), &set)
+		var ids []string
+		for _, row := range set.Turns {
+			ids = append(ids, row.ID)
+		}
+		slices.Sort(ids)
+		return ids
+	}
+	want := []string{string(q.ordinary), string(q.joiningRun)}
+	slices.Sort(want)
+	shown := awaitRunTile(app, view, 0, func(v *protocol.ViewDocument) bool { return len(turns(v)) > 0 })
+	if got := turns(shown.View); !slices.Equal(got, want) {
+		t.Errorf("the Sessions view's turns are %v, want the ordinary agent and the run that joins the queue %v", got, want)
+	}
 }

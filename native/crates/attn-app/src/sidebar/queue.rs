@@ -21,8 +21,8 @@ pub struct QueueRow<'a> {
     pub offline: bool,
 }
 
-/// The queue sidebar's standing order. Every queue participant lands in one band;
-/// automation runs and shells land in none.
+/// One queue's standing order: the queue's or the automations queue's. Every member of the
+/// queue lands in one band; shells land in none.
 #[derive(Clone, Debug, Default)]
 pub struct Bands<'a> {
     pub chief: Option<QueueRow<'a>>,
@@ -127,23 +127,29 @@ pub fn compare_wake_order(a: &Session, b: &Session) -> Ordering {
         .then_with(|| a.id.cmp(&b.id))
 }
 
-/// Whether an agent takes part in the queue at all: never a command terminal or an automation
-/// run, and a crew member only when the crew queues.
+/// Whether the daemon put the agent in the automations queue: a run of an automation that stays
+/// out of the queue, or an agent delegated from one.
+pub fn in_automations_queue(session: &Session) -> bool {
+    session.automations_queue == Some(true)
+}
+
+/// Whether an agent takes part in the queue at all: never a command terminal or an agent of the
+/// automations queue, and a crew member only when the crew queues.
 pub fn participates(session: &Session, crew_in_queue: bool) -> bool {
     session.command_terminal != Some(true)
-        && session.automation.is_none()
+        && !in_automations_queue(session)
         && (session.crew_member.as_deref().unwrap_or("").is_empty() || crew_in_queue)
 }
 
 /// The agents that want the user, in place order: in
 /// queue flow the queue's owed turns, in desktop flow every agent waiting for input or approval,
-/// runs and crew included. An unreachable outpost's agents want no one.
+/// crew included. The automations queue and an unreachable outpost's agents want no one here.
 pub fn wanting(facts: &Facts) -> Vec<&Session> {
     let queue_flow = setting::on(&facts.settings, QUEUE_MODE);
     let crew_in_queue = setting::on(&facts.settings, QUEUE_CREW);
     Places::of(facts)
         .agents()
-        .filter(|s| !crate::outpost::offline(s, facts))
+        .filter(|s| !crate::outpost::offline(s, facts) && !in_automations_queue(s))
         .filter(|s| {
             if queue_flow {
                 participates(s, crew_in_queue) && s.turn_owed == Some(true)
@@ -182,12 +188,9 @@ pub fn actions(facts: &Facts, session: &Session, now_ms: i64) -> QueueActions {
     let settings = &facts.settings;
     let in_queue = setting::on(settings, QUEUE_MODE)
         && participates(session, setting::on(settings, QUEUE_CREW));
-    let by_id: HashMap<&str, &Session> =
-        facts.sessions.iter().map(|s| (s.id.as_str(), s)).collect();
-    let automation_member = super::model::is_automation_session(session, &by_id);
     let settles = session.turn_owed == Some(true) || marked_finished(session);
     QueueActions {
-        settle: settles && (in_queue || automation_member),
+        settle: settles && (in_queue || in_automations_queue(session)),
         snooze: in_queue,
     }
 }
@@ -260,12 +263,23 @@ impl<'a> Places<'a> {
 
 /// The queue the selected profile's sessions make at `now_ms`, in band order.
 pub fn bands(facts: &Facts, now_ms: i64) -> Bands<'_> {
+    bands_of(facts, now_ms, false)
+}
+
+/// The automations queue the selected profile's sessions make at `now_ms`, in band order.
+pub fn automation_bands(facts: &Facts, now_ms: i64) -> Bands<'_> {
+    bands_of(facts, now_ms, true)
+}
+
+fn bands_of(facts: &Facts, now_ms: i64, automations_queue: bool) -> Bands<'_> {
     let crew_in_queue = setting::on(&facts.settings, QUEUE_CREW);
     let Places { places, desktop_of } = Places::of(facts);
     let mut bands = Bands::default();
     for (desktop, title, sessions) in &places {
         for &session in sessions {
-            if session.command_terminal == Some(true) {
+            if session.command_terminal == Some(true)
+                || in_automations_queue(session) != automations_queue
+            {
                 continue;
             }
             let row = QueueRow {
@@ -276,9 +290,6 @@ pub fn bands(facts: &Facts, now_ms: i64) -> Bands<'_> {
             };
             if session.chief_of_staff == Some(true) && bands.chief.is_none() {
                 bands.chief = Some(row.clone());
-            }
-            if session.automation.is_some() {
-                continue;
             }
             if !session.crew_member.as_deref().unwrap_or("").is_empty() {
                 bands.crew.push(row.clone());
@@ -317,9 +328,9 @@ pub fn bands(facts: &Facts, now_ms: i64) -> Bands<'_> {
     bands
 }
 
-impl Bands<'_> {
+impl<'a> Bands<'a> {
     /// The turn at the head of the queue, on a machine the home reaches.
-    pub fn head(&self) -> Option<&Session> {
+    pub fn head(&self) -> Option<&'a Session> {
         self.turns
             .iter()
             .find(|row| !row.offline)

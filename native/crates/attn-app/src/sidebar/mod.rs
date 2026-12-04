@@ -147,37 +147,21 @@ pub(crate) const AUTOMATIONS_LIST: &str = "sidebar.automations";
 
 /// The next wall-clock moment a turn age or automation snooze the window shows reads differently.
 pub(crate) fn next_change(state: &State, now_ms: i64) -> Option<i64> {
+    let run_snooze = state
+        .facts
+        .sessions
+        .iter()
+        .filter(|s| s.profile_id == state.facts.profiles.selected && queue::in_automations_queue(s))
+        .filter_map(|s| queue::epoch_ms(s.turn_snoozed_until.as_deref()?))
+        .filter(|&at| at > now_ms)
+        .min();
     if !actions::queue_flow(state) {
-        let by_id: std::collections::HashMap<&str, &attn_protocol::Session> = state
-            .facts
-            .sessions
-            .iter()
-            .map(|s| (s.id.as_str(), s))
-            .collect();
-        return state
-            .facts
-            .sessions
-            .iter()
-            .filter(|s| {
-                s.profile_id == state.facts.profiles.selected
-                    && model::is_automation_session(s, &by_id)
-            })
-            .filter_map(|s| queue::epoch_ms(s.turn_snoozed_until.as_deref()?))
-            .filter(|&at| at > now_ms)
-            .min();
+        return run_snooze;
     }
     let age = queue::bands(&state.facts, now_ms)
         .turns
         .iter()
         .filter_map(|row| queue::next_age_change(row.session.turn_opened_at.as_deref(), now_ms))
-        .min();
-    let run_snooze = state
-        .facts
-        .sessions
-        .iter()
-        .filter(|s| s.profile_id == state.facts.profiles.selected && s.automation.is_some())
-        .filter_map(|s| queue::epoch_ms(s.turn_snoozed_until.as_deref()?))
-        .filter(|&at| at > now_ms)
         .min();
     match (age, run_snooze) {
         (Some(a), Some(b)) => Some(a.min(b)),
@@ -295,14 +279,12 @@ fn desktop_sidebar(state: &State, t: &Tokens) -> El {
     let home_keys = crate::palette::label_of(state, &Action::SessionGoToDashboard);
     let overview_keys = crate::palette::label_of(state, &Action::DesktopOverview);
     let next_run_keys = crate::palette::label_of(state, &Action::SessionNextRun);
-    let by_id: std::collections::HashMap<&str, &attn_protocol::Session> =
-        facts.sessions.iter().map(|s| (s.id.as_str(), s)).collect();
     let snoozed_automations = facts
         .sessions
         .iter()
         .filter(|s| {
             s.profile_id == facts.profiles.selected
-                && model::is_automation_session(s, &by_id)
+                && queue::in_automations_queue(s)
                 && queue::is_snoozed(s.turn_snoozed_until.as_deref(), state.window.now_ms)
         })
         .count();
@@ -557,7 +539,7 @@ fn automations_rule(needing: usize, next_run_keys: Option<String>, t: &Tokens) -
             "sidebar.automations.needing".into(),
             needing,
             next_run_keys,
-            next_automation_needing,
+            crate::automations::runs::open_oldest,
             t,
         ));
     }
@@ -573,8 +555,8 @@ pub(super) fn automations_needing_pill(
 ) -> El {
     let label = format!("{needing} waiting");
     let help = match &next_run_keys {
-        Some(keys) => format!("Open the next automation run needing you ({keys})"),
-        None => "Open the next automation run needing you".to_owned(),
+        Some(keys) => format!("Open the oldest automation turn waiting for you ({keys})"),
+        None => "Open the oldest automation turn waiting for you".to_owned(),
     };
     let ground = attn_ui::colors::mix_srgb(t.bg_panel, t.warning, 0.14);
     let ink = attn_ui::colors::moved_until_it_reads(
@@ -596,54 +578,6 @@ pub(super) fn automations_needing_pill(
     )
     .help(help)
     .on_press_tx(on_press)
-}
-
-/// Opens the next automation run or automation delegate needing the user in desktop flow:
-/// first walks needing rows in the unified Automations section (oldest first), then any needing
-/// direct automation runs on numbered or mixed desktops so none are starved.
-pub(crate) fn next_automation_needing(state: &mut State, tx: &mut Tx) {
-    let now_ms = state.wall_ms();
-    let section = model::desktop_automations(
-        &state.facts,
-        state.window.view == View::Home,
-        &crate::desktop::on_screen_sessions(state),
-        now_ms,
-    );
-    let by_id: std::collections::HashMap<&str, &attn_protocol::Session> = state
-        .facts
-        .sessions
-        .iter()
-        .map(|s| (s.id.as_str(), s))
-        .collect();
-    let mut batch: Vec<&str> = Vec::new();
-    let mut seen: std::collections::HashSet<&str> = std::collections::HashSet::new();
-    for run in &section.active {
-        let Some(session) = by_id.get(run.row.id.as_str()) else {
-            continue;
-        };
-        if crate::automations::runs::needs_you(session, &state.facts, now_ms)
-            && seen.insert(run.row.id.as_str())
-        {
-            batch.push(run.row.id.as_str());
-        }
-    }
-    for group in crate::automations::runs::on_desktops(&state.facts, now_ms) {
-        for run in group.needing_you {
-            if seen.insert(run.id.as_str()) {
-                batch.push(run.id.as_str());
-            }
-        }
-    }
-    if batch.is_empty() {
-        return;
-    }
-    let current = state.window.on_screen(&state.facts);
-    let at = current
-        .as_deref()
-        .and_then(|id| batch.iter().position(|&run| run == id))
-        .map_or(0, |i| (i + 1) % batch.len());
-    let next = batch[at].to_owned();
-    open_agent(state, &next, tx);
 }
 
 pub(super) fn finished_runs_toggle(count: usize, open: bool, t: &Tokens) -> El {

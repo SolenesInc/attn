@@ -239,10 +239,12 @@ fn automation_and_crew_stay_out_of_the_turns_unless_the_crew_joins_the_queue() {
     let mut world = home(
         vec![
             Session {
+                automations_queue: Some(true),
                 automation: Some(automation.clone()),
                 ..turn("automation-owed", 60)
             },
             Session {
+                automations_queue: Some(true),
                 automation: Some(automation),
                 ..agent("automation-settled", "working")
             },

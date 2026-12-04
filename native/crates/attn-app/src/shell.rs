@@ -78,6 +78,8 @@ pub struct Window {
     /// The queue's turns as of the last change, oldest first: where the next turn is found
     /// when the one on screen closes.
     pub(crate) queue_turns: Vec<String>,
+    /// The automations queue's turns as of the last change, as `queue_turns` holds the queue's.
+    pub(crate) automation_turns: Vec<String>,
     /// Home follows the next turn to open, as it does after the last turn closed.
     pub follow_next_turn: bool,
     /// The tiles the person made active while the home was away, and the desktop they last went

@@ -56,14 +56,14 @@ pub(crate) fn rows(state: &State, query: &str) -> Vec<Row> {
             Line::Agent { row, .. } => by_id.get(row.id.as_str()).copied(),
             _ => None,
         })
-        .filter(|s| settled.contains(s.id.as_str()) || s.automation.is_some())
+        .filter(|s| settled.contains(s.id.as_str()) || queue::in_automations_queue(s))
         .collect();
     let automation_runs = automations
         .active
         .iter()
         .chain(&automations.finished)
         .filter_map(|run| by_id.get(run.row.id.as_str()).copied())
-        .filter(|s| settled.contains(s.id.as_str()) || s.automation.is_some());
+        .filter(|s| settled.contains(s.id.as_str()) || queue::in_automations_queue(s));
     let hidden = bands
         .settled
         .iter()
@@ -146,13 +146,12 @@ fn anchored(state: &State, bands: &Bands<'_>, list: &mut List<'_>) {
 }
 
 /// The automation runs as the queue bar's runs peek lists them:
-/// each automation's name and counts, then its current runs, the one ⌘⇧J opens next tagged with
-/// its keys.
+/// each automation's name and counts, then its current runs and their delegates, the one ⌘⇧J
+/// opens tagged with its keys.
 pub(crate) fn run_rows(state: &State) -> Vec<Row> {
     let groups = crate::automations::runs::on_desktops(&state.facts, state.window.now_ms);
-    let on_screen = state.window.on_screen(&state.facts);
-    let next = crate::automations::runs::next_needing_you(&groups, on_screen.as_deref())
-        .map(|(run, ..)| run.id.clone());
+    let next = crate::automations::runs::oldest_owed(&state.facts, state.window.now_ms)
+        .map(|run| run.id.clone());
     let mut list = List {
         state,
         terms: &[],

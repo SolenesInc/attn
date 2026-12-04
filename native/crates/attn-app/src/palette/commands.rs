@@ -110,11 +110,11 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
         .describe("Open the agent that has waited longest for you"),
         Command::new(
             "next-run-needing-you",
-            "Next run needing you",
-            &["automation", "run", "batch", "waiting", "next"],
+            "Jump to the oldest automation turn",
+            &["automation", "run", "delegate", "waiting", "next"],
             Action::SessionNextRun,
         )
-        .describe("Open the next automation run that stopped with a question"),
+        .describe("Open the automation run or delegate that has waited longest for you"),
     ]);
     if turn_actions.as_ref().is_some_and(|a| a.settle) {
         commands.push(

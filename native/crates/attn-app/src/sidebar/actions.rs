@@ -212,7 +212,8 @@ pub(crate) fn wake(state: &State, session: &str) {
 }
 
 /// The settle key: settles the turn of its target. On an agent with no turn to settle, queue
-/// flow moves on to the head of the queue, or home when nothing is owed.
+/// flow moves on to the head of the agent's queue, then the head of the queue, or home when
+/// nothing is owed.
 pub(crate) fn settle_key(state: &mut State, tx: &mut Tx) {
     let Some(Target { session: id, .. }) = target(state, tx) else {
         return;
@@ -229,10 +230,16 @@ pub(crate) fn settle_key(state: &mut State, tx: &mut Tx) {
         return;
     }
     let bands = queue::bands(&state.facts, now_ms);
-    if !bands.settled.iter().any(|row| row.session.id == id) {
+    let runs = queue::automation_bands(&state.facts, now_ms);
+    let settled = |b: &queue::Bands<'_>| b.settled.iter().any(|row| row.session.id == id);
+    let head = if settled(&bands) {
+        bands.head()
+    } else if settled(&runs) {
+        runs.head().or_else(|| bands.head())
+    } else {
         return;
-    }
-    match bands.head().map(|head| head.id.clone()) {
+    };
+    match head.map(|head| head.id.clone()) {
         Some(head) => open_agent(state, &head, tx),
         None => crate::home::go(state, true, tx),
     }
@@ -339,25 +346,36 @@ fn move_on_from(state: &mut State, leaving: &str, tx: &mut Tx) {
 }
 
 /// After each change the daemon sends, in queue flow: when the turn of the agent on screen
-/// closed without the agent closing it, the window moves to the next turn, or home to follow
-/// the next one to open; home following opens a turn as soon as one is owed.
+/// closed without the agent closing it, the window moves to the next turn of that agent's queue.
+/// Past the last turn of the automations queue it goes back to the queue's head, and past the
+/// queue's last turn home, to follow the next one to open; home following opens a turn of the
+/// queue as soon as one is owed.
 pub(crate) fn advance(state: &mut State, tx: &mut Tx) {
     if !queue_flow(state) {
         state.window.queue_turns.clear();
+        state.window.automation_turns.clear();
         return;
     }
     let on_screen = state.window.on_screen(&state.facts);
     let bands = queue::bands(&state.facts, state.window.now_ms);
-    let turns = bands.turns.iter().map(|r| r.session.id.clone()).collect();
-    let previous = std::mem::replace(&mut state.window.queue_turns, turns);
+    let runs = queue::automation_bands(&state.facts, state.window.now_ms);
+    let ids = |b: &queue::Bands<'_>| b.turns.iter().map(|r| r.session.id.clone()).collect();
+    let previous = std::mem::replace(&mut state.window.queue_turns, ids(&bands));
+    let previous_runs = std::mem::replace(&mut state.window.automation_turns, ids(&runs));
     let following = state.window.follow_next_turn
         && (state.window.view == View::Home
             || crate::home::shows_sessions(state.facts.current_desktop()));
+    let head = || bands.head().map(|h| h.id.clone());
     let (reason, to) = match state.window.view {
-        _ if following => ("follow", bands.head().map(|h| Some(h.id.clone()))),
+        _ if following => ("follow", head().map(Some)),
         View::Desktop => (
             "turn_closed",
-            bands.advance_after_turn_closed(&previous, on_screen.as_deref()),
+            bands
+                .advance_after_turn_closed(&previous, on_screen.as_deref())
+                .or_else(|| {
+                    runs.advance_after_turn_closed(&previous_runs, on_screen.as_deref())
+                        .map(|next| next.or_else(head))
+                }),
         ),
         View::Home => ("", None),
     };

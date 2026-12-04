@@ -322,7 +322,7 @@ actions! {
     DesktopOverview = "desktop.overview", Sessions, "Desktop overview";
     ProfileSwitch = "profile.switch", Sessions, "Switch profile";
     SessionJumpToWaiting = "session.jumpToWaiting", Sessions, "Jump to next waiting session";
-    SessionNextRun = "session.nextRun", Sessions, "Next automation run needing you";
+    SessionNextRun = "session.nextRun", Sessions, "Jump to the oldest automation turn";
     SidebarAgentList = "sidebar.agentList", Sessions, "All agents";
     SessionSettle = "session.settle", Sessions, "Settle turn";
     SessionPriority = "session.priority", Sessions, "Toggle session priority";

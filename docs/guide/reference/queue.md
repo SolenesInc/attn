@@ -83,6 +83,29 @@ snooze ends, and send no phone notification. The agent's own row and tile still
 mark its asks. When the snooze ends they count again. The phone app still lists
 them with the other open asks.
 
+## The automations queue
+
+Runs of an automation whose `join_queue` is off wait in a second queue, the
+automations queue, with the agents they delegate to. Each agent waits in at
+most one of the two queues. [Automations](automations.md#two-queues) says how to
+turn `join_queue` off.
+
+You visit the automations queue on purpose, and it sends you back to the queue:
+
+1. Press Cmd+Shift+J (Ctrl+Alt+J on Linux) to open the oldest turn the
+   automations queue owes you, in either flow. When it owes none, the key does
+   nothing.
+2. Prompt the agent, then settle it with Cmd+Shift+E (Ctrl+Alt+E on Linux). In
+   queue flow, Attn opens the next turn the automations queue owes. In desktop
+   flow, you stay where you are.
+3. In queue flow, after the last of those turns, Attn takes you to the oldest
+   turn of the queue, or Home when the queue owes nothing.
+
+Cmd+J never opens an agent of the automations queue. Home follows only the
+queue, so a turn of the automations queue never takes you off Home. The
+sidebar's **Automations** section lists the automations queue under the queue,
+with a waiting pill that counts its owed turns.
+
 ## Priority
 
 Sometimes an agent matters more than the others, and you want to settle it
@@ -126,7 +149,7 @@ Settling takes you to the agent after the one you settled, in queue order, and w
 <details>
 <summary>What stays out of the queue?</summary>
 
-Shells are never owed a turn. Crew members stay in the Crew section until you turn on "Put the crew in the queue", a switch in Settings → Attention queue (search "crew") that the command palette also offers. A member that is owed a turn then waits in the queue too and keeps its pill. Turning it off, or running "Take the crew out of the queue", undoes that. The Chief keeps its own slot in the Crew section. The [Chief](chief.md#how-the-chief-differs-from-other-members) is a crew member and follows the same switch. Automation runs get their own section in the sidebar, and Cmd+Shift+J (Ctrl+Alt+J on Linux) takes you to the next run that is owed a turn. Delegates are full agents, so they queue like any other.
+Shells are never owed a turn. Crew members stay in the Crew section until you turn on "Put the crew in the queue", a switch in Settings → Attention queue (search "crew") that the command palette also offers. A member that is owed a turn then waits in the queue too and keeps its pill. Turning it off, or running "Take the crew out of the queue", undoes that. The Chief keeps its own slot in the Crew section. The [Chief](chief.md#how-the-chief-differs-from-other-members) is a crew member and follows the same switch. Runs of an automation whose `join_queue` is off, and the agents they delegate to, wait in [the automations queue](#the-automations-queue) instead. Every other run, and the agents it delegates to, waits in the queue like any agent.
 </details>
 
 <details>
@@ -150,7 +173,7 @@ Press Cmd+. (Ctrl+Shift+. on Linux), or click "Settling…" in the tile header. 
 <details>
 <summary>What happens on Home when nobody is waiting?</summary>
 
-When settling leaves nobody waiting, Attn takes you to Home. Home shows "All settled" and a ticked box labeled "Take me to the next agent that needs you". While the box is ticked, Attn takes you to the next agent as soon as a turn opens, unless you go somewhere else first. If you go Home yourself with Cmd+Shift+H (Ctrl+Alt+H on Linux), the box stays unticked until you tick it.
+When settling leaves nobody waiting, Attn takes you to Home. Home shows "All settled" and a ticked box labeled "Take me to the next agent that needs you". While the box is ticked, Attn takes you to the next agent of the queue as soon as a turn opens, unless you go somewhere else first. If you go Home yourself with Cmd+Shift+H (Ctrl+Alt+H on Linux), the box stays unticked until you tick it.
 </details>
 
 <details>

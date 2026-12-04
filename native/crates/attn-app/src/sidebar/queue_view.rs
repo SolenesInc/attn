@@ -66,13 +66,13 @@ pub(crate) struct AgentLine {
     pub session: String,
 }
 
-/// The flat Automations section in the queue sidebar: direct automation runs across desktops,
+/// The flat Automations section in the queue sidebar: the automations queue across desktops,
 /// split into active rows shown by default and finished off-screen runs folded behind a toggle.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub(crate) struct QueueAutomations {
     pub active: Vec<QueueAgent>,
     pub finished: Vec<QueueAgent>,
-    /// Direct runs currently needing the user (including superseded ones), matching ⌘⇧J.
+    /// Agents of the automations queue currently needing the user, including superseded runs.
     pub needing: usize,
 }
 
@@ -82,8 +82,8 @@ impl QueueAutomations {
     }
 }
 
-/// Direct automation runs on the selected profile's desktops, flattened into active and finished
-/// lists matching desktop flow's Automations section. Delegates stay in the main queue.
+/// The automations queue of the selected profile, flattened into active and finished lists
+/// matching desktop flow's Automations section.
 pub(crate) fn automations(state: &State) -> QueueAutomations {
     let on_screen = crate::desktop::on_screen_sessions(state);
     queue_automations(state, &on_screen, state.window.now_ms)
@@ -720,11 +720,12 @@ fn runs_head(key: String, needing: usize, keys: Option<String>, t: &Tokens) -> E
             format!("{RUNS}.needing"),
             needing,
             keys,
-            crate::automations::runs::next_run,
+            crate::automations::runs::open_oldest,
             t,
         ));
     }
-    head.build(t).help("Automation runs never join the queue")
+    head.build(t)
+        .help("Runs of automations that stay out of the queue, and the agents they delegate to")
 }
 
 /// The field that narrows the agent list as it is typed into.

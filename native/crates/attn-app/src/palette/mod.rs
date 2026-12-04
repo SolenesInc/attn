@@ -806,7 +806,7 @@ fn record(state: &mut State, command: String, tx: &mut Tx) {
 /// The most agent rows the queue bar's peek lists.
 const PEEK_ROWS: usize = 16;
 
-/// The agents face with no query as the queue bar's peek lists it: no automation runs, at most
+/// The agents face with no query as the queue bar's peek lists it: no automations queue, at most
 /// `PEEK_ROWS` rows besides the dividers, and how many more there are.
 pub(crate) fn peek_rows(state: &State) -> (Vec<Row>, usize) {
     let run = |row: &Row| {
@@ -815,7 +815,7 @@ pub(crate) fn peek_rows(state: &State) -> (Vec<Row>, usize) {
                 .facts
                 .sessions
                 .iter()
-                .any(|s| s.id == id && s.automation.is_some())
+                .any(|s| s.id == id && crate::sidebar::queue::in_automations_queue(s))
         })
     };
     let rows: Vec<Row> = agents::rows(state, "")
