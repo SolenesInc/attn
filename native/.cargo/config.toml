@@ -1,2 +1,7 @@
 [build]
 build-dir = "{cargo-cache-home}/attn-native-build{workspace-root}"
+
+[env]
+# The app's main thread, which runs its State: 8 MiB on Linux and macOS. libtest's 2 MiB threads
+# overflowed at 2028 KiB in a debug wire test once Rune's sync with upstream 40eb4ae5b grew State.
+RUST_MIN_STACK = "8388608"
