@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Same agent automation keeps stale close guidance after a queue change",
+  "at": "2026-12-04T14:35:51.676Z",
+  "detail": "Confirmed at 775e14e1. A Same agent automation preserves its conversation when join_queue changes, but a continuation bypasses the opening that carries the current queue close guidance. A run moving to the automations queue can remain open after routine work; the reverse change retains stale close guidance. Apply current occurrence guidance at continuation while retaining conversation continuity and explicit quiet-ring turn behavior.\n"
+}
