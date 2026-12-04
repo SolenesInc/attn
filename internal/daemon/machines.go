@@ -1,0 +1,141 @@
+package daemon
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/victorarias/attn/internal/bridge"
+	"github.com/victorarias/attn/internal/command"
+	"github.com/victorarias/attn/internal/machinehealth"
+	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/setting"
+	"github.com/victorarias/attn/internal/stepclock"
+	"github.com/victorarias/attn/internal/store"
+)
+
+// A machine that does not answer machine_vitals within the bridge's stall time is unreachable (D8 of s-q3a6rm).
+const machineAnswerWithin = bridge.StallAfter
+
+const machinesReadTimer stepclock.Name = "machines-read"
+
+func (d *Daemon) machineCommands() map[string]command.Handler {
+	return map[string]command.Handler{"machine ls": command.Typed(d.runMachineLs)}
+}
+
+func (d *Daemon) runMachineLs(ctx context.Context, _ command.Caller, _ command.MachineLsArgs) (any, error) {
+	machines, err := d.readMachines(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return protocol.MachinesResult{Machines: machines}, nil
+}
+
+func (d *Daemon) handleMachinesRead(client *wsClient, msg *protocol.MachinesReadMessage) {
+	result := protocol.MachinesReadResultMessage{Event: protocol.EventMachinesReadResult, RequestID: msg.RequestID, Machines: []protocol.MachineReading{}}
+	machines, err := d.readMachines(d.life.Context())
+	if err != nil {
+		result.Error = protocol.Ptr(err.Error())
+	} else {
+		result.Success, result.Machines = true, machines
+	}
+	d.sendToClient(client, result)
+}
+
+// readMachines asks every machine of the home for its vitals at once and returns one reading for each, the home
+// first and then the outposts by name.
+func (d *Daemon) readMachines(ctx context.Context) ([]protocol.MachineReading, error) {
+	if !d.on(setting.MachinesEnabled) {
+		return nil, setting.MachinesEnabled.Refusal()
+	}
+	readings, err := d.machineReadings()
+	if err != nil {
+		return nil, err
+	}
+	slow := fmt.Errorf("did not answer within %s", machineAnswerWithin)
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	deadline := d.clock.AfterFunc(machinesReadTimer, machineAnswerWithin, func() { cancel(slow) })
+	defer deadline.Stop()
+	var asked sync.WaitGroup
+	for i := range readings {
+		reading := &readings[i]
+		if reading.Reach != protocol.MachineReachHere && reading.Reach != protocol.MachineReachReachable {
+			continue
+		}
+		asked.Go(func() {
+			vitals, err := Call[protocol.MachineVitals](ctx, d.router(), protocol.MachineVitalsMessage{Cmd: protocol.CmdMachineVitals, Host: reading.ID})
+			if err != nil {
+				if errors.Is(context.Cause(ctx), slow) {
+					err = slow
+				}
+				reading.Reason = protocol.Ptr(err.Error())
+				return
+			}
+			reading.Vitals = &vitals
+		})
+	}
+	asked.Wait()
+	for i := range readings {
+		reading := &readings[i]
+		if reading.Vitals == nil {
+			reading.Health = protocol.MachineHealthUnreachable
+			if reading.Reason == nil {
+				reading.Reason = protocol.Ptr("the bridge is " + string(reading.Reach))
+			}
+			continue
+		}
+		health, reason := machinehealth.Of(*reading.Vitals)
+		reading.Health, reading.Reason = health, nil
+		if reason != "" {
+			reading.Reason = protocol.Ptr(reason)
+		}
+	}
+	return readings, nil
+}
+
+// machineReadings is what the home knows of each machine before it asks: its name, reach and agents.
+func (d *Daemon) machineReadings() ([]protocol.MachineReading, error) {
+	self, err := d.store.SelfMachine()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := d.store.ListOutposts()
+	if err != nil {
+		return nil, err
+	}
+	slices.SortFunc(rows, func(a, b store.Machine) int { return cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
+	agents := map[string]*protocol.MachineAgents{}
+	for _, session := range d.store.List("") {
+		id := d.machineOnWire(session.Host).ID()
+		count := agents[id]
+		if count == nil {
+			count = &protocol.MachineAgents{}
+			agents[id] = count
+		}
+		count.Live++
+		if session.State == protocol.SessionStateWorking {
+			count.Working++
+		}
+	}
+	agentsOn := func(id string) protocol.MachineAgents {
+		if count := agents[id]; count != nil {
+			return *count
+		}
+		return protocol.MachineAgents{}
+	}
+	readings := []protocol.MachineReading{{ID: self.ID, Name: self.Name, Reach: protocol.MachineReachHere, Agents: agentsOn(self.ID)}}
+	home := d.enrollmentStatus().IsHome()
+	r := &d.outposts
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, row := range rows {
+		_, reach := outpostReach(home, r.dialers[row.ID])
+		readings = append(readings, protocol.MachineReading{ID: row.ID, Name: row.Name, Reach: protocol.MachineReach(reach), Agents: agentsOn(row.ID)})
+	}
+	return readings, nil
+}

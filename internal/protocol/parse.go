@@ -40,6 +40,7 @@ var messageDecoders = map[string]func([]byte) (any, error){
 	CmdHarnessModels:              decodeInto[HarnessModelsMessage],
 	CmdHarnessLogo:                decodeInto[HarnessLogoMessage],
 	CmdHarnessTargets:             decodeInto[HarnessTargetsMessage],
+	CmdMachinesRead:               decodeInto[MachinesReadMessage],
 	CmdDelegateStatus:             decodeInto[DelegateStatusMessage],
 	CmdDocDefine:                  decodeInto[DocDefineMessage],
 	CmdDocUndefine:                decodeInto[DocUndefineMessage],

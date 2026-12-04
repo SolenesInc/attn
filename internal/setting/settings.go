@@ -88,6 +88,15 @@ var (
 		Since:   "2026-11-30",
 		Search:  "resolver state replay fast run missed turn doorbell mail flicker",
 	})
+	MachinesEnabled = feature("machines_enabled", "Let each machine of this home report its capacity, its vitals and one health word when asked, and add attn machine: true or false. Experimental; off by default.", Info{
+		Name:    "Machines",
+		Summary: "Show each machine's capacity, vitals and health with attn machine ls.",
+		Group:   Connections,
+		Applies: Now,
+		Stage:   Experimental,
+		Since:   "2026-12-05",
+		Search:  "machines health vitals cpu memory disk pressure outposts load",
+	})
 	ViewsEnabled = feature("views_enabled", "Make Home a desktop at the top of the desktops, let a tile show one of attn's views, such as Sessions or Pull requests, on any desktop, and draw a markdown file written in the view language part by part: true or false. Experimental; off by default.", Info{
 		Name:    "Views",
 		Summary: "Make Home a desktop, show attn's brand line, Sessions or Pull requests as tiles on any desktop, from the command palette, and draw view files opened with attn open.",

@@ -1,0 +1,20 @@
+# The machine family: the machines of this home and their health.
+groups:
+  - name: machine
+    usage: "ls [--json]"
+    summary: "each machine of this home: capacity, vitals and health"
+    doc: |
+      Each machine of this home, read when you ask: what it has, what it uses now, and one health word the home derives from them. Needs the experimental setting machines_enabled.
+    map:
+      rows:
+        - {need: "See each machine's load and health", tools: [machine_ls]}
+
+commands:
+  - name: machine ls
+    summary: each machine's capacity, vitals and health
+    runs: home
+    grant: full
+    effect: read
+    doc: |
+      Asks every machine of this home for its vitals at once and prints one line for each: its health and why, busy cores of its cores, memory available of its memory, free disk, its live agents, and how the home reaches it. Health is one of ok, busy (the CPU is mostly in use and nothing waits), strained (work waits on memory or disk, memory is nearly gone, or a disk is nearly full) and unreachable (the bridge is down or the machine did not answer within 3 seconds). An unreachable machine keeps its agent count. Use it to pick a machine for work, such as a task that needs macOS, or to see why one is slow.
+    result: MachinesResult

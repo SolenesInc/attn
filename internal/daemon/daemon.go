@@ -47,6 +47,7 @@ import (
 	"github.com/victorarias/attn/internal/jobs"
 	"github.com/victorarias/attn/internal/layouttree"
 	"github.com/victorarias/attn/internal/logging"
+	"github.com/victorarias/attn/internal/machinevitals"
 	"github.com/victorarias/attn/internal/notebook"
 	"github.com/victorarias/attn/internal/pathutil"
 	"github.com/victorarias/attn/internal/pausepoint"
@@ -272,6 +273,7 @@ type Daemon struct {
 	rootWatcherMu       sync.Mutex
 	rootWatch           func(*stepclock.Clock, string, func([]string)) (*notebook.Watcher, error)
 	clock               *stepclock.Clock
+	vitals              *machinevitals.Sampler
 	rootWatchers        map[string]*notebook.Watcher
 	fsMu                sync.Mutex
 	fsStores            map[string]*fsdoc.Store
@@ -536,6 +538,7 @@ func New(socketPath string) *Daemon {
 		notebookSyncWatch:   true,
 		rootWatch:           openRootWatch,
 		clock:               stepclock.Process(),
+		vitals:              machinevitals.New(stepclock.Process()),
 		recentFilePruneGate: make(chan struct{}, 1),
 		ptyRecovered:        make(chan struct{}),
 		socketPath:          socketPath,

@@ -1498,6 +1498,20 @@ model HarnessModelsMessage {
   refresh?: boolean;
 }
 
+// Reads every machine of the home, while machines_enabled is on.
+model MachinesReadMessage {
+  cmd: "machines_read";
+  request_id: string;
+}
+
+model MachinesReadResultMessage {
+  event: "machines_read_result";
+  request_id: string;
+  success: boolean;
+  error?: string;
+  machines: MachineReading[];
+}
+
 model HarnessTargetsMessage {
   cmd: "harness_targets";
   request_id: string;
@@ -4003,6 +4017,88 @@ model CheckoutInspection {
   refs: CheckoutRef[];
   worktree_path: string;
   directories: CheckoutDirectory[];
+}
+
+// What a machine has.
+model MachineCapacity {
+  cores: int32;
+  memory: safeint; // Bytes
+  os: string; // linux or darwin
+  arch: string;
+}
+
+enum MachineMemoryLevel {
+  normal,
+  warn,
+  critical,
+}
+
+// What the kernel says about work waiting. Linux gives each resource's PSI "some avg10" percentage; macOS gives its
+// memory pressure level.
+model MachinePressure {
+  cpu?: float64;
+  memory?: float64;
+  io?: float64;
+  memory_level?: MachineMemoryLevel;
+}
+
+model MachineDisk {
+  path: string;
+  free: safeint; // Bytes
+  total: safeint;
+}
+
+// What a machine uses now.
+model MachineVitals {
+  capacity: MachineCapacity;
+  cpu_busy_cores: float64;
+  cpu_window_ms: int32; // The span cpu_busy_cores averages over
+  load1: float64;
+  memory_available: safeint; // Bytes
+  pressure: MachinePressure;
+  disks: MachineDisk[]; // The volumes of the projects folder and the data folder, each once
+}
+
+// Samples the machine host names, while machines_enabled is on.
+@extension("x-on", #{ machine: "host" })
+model MachineVitalsMessage {
+  cmd: "machine_vitals";
+  host: string;
+}
+
+enum MachineHealth {
+  ok,
+  busy,
+  strained,
+  unreachable,
+}
+
+// here: the home's own machine. The rest are the bridge's reach to an outpost.
+enum MachineReach {
+  here,
+  reachable,
+  connecting,
+  unreachable,
+}
+
+model MachineAgents {
+  live: int32;
+  working: int32;
+}
+
+// One machine's reading: what the home knows of it and what it answered.
+model MachineReading {
+  id: string;
+  name: string;
+  health: MachineHealth;
+  reason?: string; // Why the health is not ok
+  reach: MachineReach;
+  agents: MachineAgents;
+  vitals?: MachineVitals; // Absent when the machine did not answer
+}
+
+model MachinesResult {
+  machines: MachineReading[]; // The home first, then the outposts by name
 }
 
 @extension("x-on", #{ session: "session_id" })
@@ -10431,6 +10527,7 @@ alias DaemonEvent =
   | DelegationPreferencesChangedMessage
   | HarnessModelsResultMessage
   | HarnessTargetsResultMessage
+  | MachinesReadResultMessage
   | AgentCatalogResultMessage
   | SettingsUpdatedMessage
   | GitHubHostsUpdatedMessage

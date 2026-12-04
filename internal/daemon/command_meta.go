@@ -45,6 +45,7 @@ var CommandMeta = map[string]CommandMetadata{
 	protocol.CmdHarnessModels:              commandMetadata(false, false),
 	protocol.CmdHarnessLogo:                commandMetadata(false, false),
 	protocol.CmdHarnessTargets:             commandMetadata(false, false),
+	protocol.CmdMachinesRead:               commandMetadata(false, false),
 	protocol.CmdUnregister:                 commandMetadata(true, true),
 	protocol.CmdState:                      commandMetadata(false, true),
 	protocol.CmdHookNotification:           commandMetadata(false, true),
