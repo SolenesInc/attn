@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Closing one terminal of a shared automation run sends the user Home",
+  "at": "2026-12-04T16:44:18.169Z",
+  "detail": "Confirmed at f8fee8994. In queue flow, close one tile of a shared Codex automations-queue session showing in two terminals, with no other turns owed. Daemon closes only the tile and preserves the owed session in the other terminal, but the app has already navigated Home as though the agent closed. The parent stays on the desktop. Both native keymap modes reproduced Home becoming current after an acknowledgement preserving the second terminal. Advance only when the agent session closes, while preserving last-tile and explicit row-close navigation.\n"
+}
