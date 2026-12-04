@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: Codex resume test raced its compacting close",
+  "at": "2026-12-04T15:32:19.346Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/47350445489",
+  "repairs": "252db3937"
+}
