@@ -1,0 +1,3 @@
+Turning the Attn Stack off no longer fails when one skills folder can't be read (bug 99d304b from cb6068992). The off write saves, removes the a-* skills everywhere it can reach, and names each folder it left: `attn settings set` prints it on stderr, Settings → Skills shows it under the switch, and the daemon logs it. Turning it off again once the folder is readable removes the rest. The daemon-start sync also removes them when it reaches the folder.
+
+![Settings → Skills after turning the Attn Stack off with ~/.agents/skills unreadable](https://land-feed.caketroll.cloud/m/SolenesInc/attn/18464f0646e7f62a5eca72f77816182e754f60cedb7e2b2299cf9b9ea7a4ecf1.png)
