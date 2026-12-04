@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Rune gate can pass a failed hosted macOS job when its log is unavailable",
+  "at": "2026-12-04T18:08:24.747Z",
+  "detail": "Confirmed independently and with a paired fixture at f490872bc. A failed hosted macOS job blocks the gate when the log is returned; when retrieval fails, a passing VM substitute can advance fork main and pin despite the known failed conclusion. Treat job conclusion independently from log availability, and use the VM only for a job that never acquired a runner.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "scripts/rune-bump",
+    "line": 222
+  },
+  "culprit": "d57a04d50cbb510b7e1f30ed48ea9c6ebc7b4332"
+}
