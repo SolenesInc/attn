@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Standalone workflow install can fail on an unrelated Attn Stack skill",
+  "at": "2026-12-04T18:07:35.496Z",
+  "detail": "Confirmed independently by source at f490872bc. Both CLI and Settings standalone attn-workflow install run the full Stack sync whenever Stack is on. The Stack leaves install before the workflow skill, so a failed leaf can block explicit workflow repair and a successful workflow-only receipt includes the Stack paths. Give the explicit workflow action an independent install and receipt.\n"
+}
