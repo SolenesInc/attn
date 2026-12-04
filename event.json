@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Sign-in shell exit can send a draft in the chat the user left",
+  "at": "2026-12-04T15:12:02.702Z",
+  "detail": "Confirmed at 1cbb0732d. Start a terminal sign-in from one chat, then explicitly move focus to the second visible chat's copy of that provider's shell. When the shell exits, focus returns to the initiating chat even though the user left it. The next Return can submit the draft in the chat the user left. The two docks share a provider-scoped key and the exit handoff treats either copy as the initiating dock. Both wire keymap modes measured the unexpected focus and send, with no draft send before the introducing change. Scope handoff to focus actually held by the initiating card.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/chat/sign_in.rs",
+    "line": 339
+  },
+  "culprit": "bd0839f8e4652e90981e00b9c7b18c28c576be50"
+}
