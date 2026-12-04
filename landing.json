@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "4a40ece07523004b5c29d1bb073c5a918dbfb42d",
+  "head": "5c7fe58f60374347b50ec2bed50158467dd2c0ba",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 655.608,
+    "ranOn": "2e4863106a40e8f304c9634761075a1da66302f0"
+  },
+  "fixesBugs": [
+    "9318811",
+    "7fecd63"
+  ],
+  "noMediaReason": "The change is app state and card text covered by wire tests, with no layout change",
+  "recordings": []
+}
