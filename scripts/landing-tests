@@ -65,6 +65,7 @@ go ./cmd/attnd TestEverySettingAnOutpostChangesTogetherIsNamedToItsApp
 go ./cmd/attnd TestAnInterruptedOutpostCodexCloseReleasesItsServerAfterReconnect
 go ./cmd/attnd TestAnOutpostReplaysItsPendingConversationAfterRestart
 go ./cmd/attnd TestAReplyDuringAnOutpostReconnectKeepsTheSessionWaitingForTheUser
+go ./cmd/attnd TestAnInterruptedDelegationKeepsItsOutpostAcrossAHomeRestart
 go ./cmd/attnd TestADaemonThatStartsWhileEnsureLooksKeepsItsSocket
 go ./cmd/attnd TestAnOutpostThatRejectedTheFolderListSyncsOnceTheCauseClears
 go ./cmd/attnd TestLauncherReadsRunOnTheNamedOutpost

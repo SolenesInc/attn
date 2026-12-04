@@ -6,6 +6,7 @@ import (
 	"os"
 	"reflect"
 	"slices"
+	"strings"
 	"syscall"
 	"testing"
 
@@ -171,6 +172,10 @@ func TestOutpostCopyFollowsTheHomeForItsTerminalsOnly(t *testing.T) {
 	pair.Disconnect()
 	remote.Stop()
 	p.Send(protocol.RemoveOutpostMessage{Cmd: protocol.CmdRemoveOutpost, ID: host})
+	warning := testworld.Await(p, protocol.EventCommandError, func(e protocol.CommandErrorMessage) bool { return protocol.Deref(e.Cmd) == protocol.CmdRemoveOutpost })
+	if !strings.Contains(warning.Error, "removed outpost from this home") || !strings.Contains(warning.Error, "enrollment leave") {
+		t.Fatalf("removing an unreachable outpost must say how to finish on it: %s", warning.Error)
+	}
 	testworld.Await[protocol.OutpostsUpdatedMessage](p, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool { return len(m.Outposts) == 0 })
 	requireStdout(t, remote.Attn("enrollment", "leave"), "no longer enrolled")
 	remote.Start()

@@ -318,6 +318,12 @@ func TestRemovingAnOutpostClosesItsTerminals(t *testing.T) {
 				outpostStateSince(app, "outpost", protocol.OutpostStateLost, mark)
 			}
 			app.Send(protocol.RemoveOutpostMessage{Cmd: protocol.CmdRemoveOutpost, ID: host})
+			if !online {
+				warning := testworld.Await(app, protocol.EventCommandError, func(e protocol.CommandErrorMessage) bool { return protocol.Deref(e.Cmd) == protocol.CmdRemoveOutpost })
+				if !strings.Contains(warning.Error, "removed outpost from this home") || !strings.Contains(warning.Error, "enrollment leave") {
+					t.Fatalf("removing an unreachable outpost must say how to finish on it: %s", warning.Error)
+				}
+			}
 			testworld.Await(app, protocol.EventOutpostsUpdated, func(e protocol.OutpostsUpdatedMessage) bool { return len(e.Outposts) == 0 })
 			sessions, err := home.Client().Query("")
 			if err != nil {

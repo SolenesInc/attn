@@ -424,6 +424,10 @@ func TestAnInterruptedDelegationKeepsItsOutpostAcrossAHomeRestart(t *testing.T) 
 			if finish == "remove and leave" {
 				mark := pair.App.EventCount()
 				pair.App.Send(protocol.RemoveOutpostMessage{Cmd: protocol.CmdRemoveOutpost, ID: pair.Host})
+				warning := testworld.AwaitSince(pair.App, mark, protocol.EventCommandError, func(e protocol.CommandErrorMessage) bool { return protocol.Deref(e.Cmd) == protocol.CmdRemoveOutpost })
+				if !strings.Contains(warning.Error, "removed outpost from this home") || !strings.Contains(warning.Error, "enrollment leave") {
+					t.Fatalf("removing an unreachable outpost must say how to finish on it: %s", warning.Error)
+				}
 				testworld.AwaitSince(pair.App, mark, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool { return len(m.Outposts) == 0 })
 				requireStdout(t, outpost.Attn("enrollment", "leave"), "no longer enrolled")
 				boot.Release()
