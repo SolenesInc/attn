@@ -4,10 +4,10 @@
 
 use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{
-    AttachResultMessage, ChatProvider, ChatProvidersResultMessage, ChatSignIn, ChatSignInPlace,
-    ChatSignInResultMessage, Desktop, Harness, OutpostInfo, OutpostsUpdatedMessage, Profile,
-    ProfileArrangementChangedMessage, Session, SessionRegisteredMessage, TerminalBinding,
-    TerminalBindingsUpdatedMessage,
+    AttachResultMessage, ChatInstall, ChatInstallResultMessage, ChatProvider,
+    ChatProvidersResultMessage, ChatSignIn, ChatSignInPlace, ChatSignInResultMessage, Desktop,
+    Harness, OutpostInfo, OutpostsUpdatedMessage, Profile, ProfileArrangementChangedMessage,
+    Session, SessionRegisteredMessage, TerminalBinding, TerminalBindingsUpdatedMessage,
 };
 use attn_testkit::{Daemon, Target, World, key_event, message};
 use rune::Key;
@@ -27,20 +27,29 @@ fn part(name: &str) -> String {
     format!("{CARD}.{name}")
 }
 
-fn providers(status: &str) -> Value {
+fn script(status: &str) -> ChatProvider {
+    ChatProvider {
+        id: "script".into(),
+        name: "Script".into(),
+        kind: "script".into(),
+        status: status.into(),
+        sign_in: vec!["terminal".into()],
+        ..ChatProvider::default()
+    }
+}
+
+fn listed(provider: ChatProvider) -> Value {
     message(ChatProvidersResultMessage {
         host: String::new(),
         agent: "sigma".into(),
-        providers: Some(vec![ChatProvider {
-            id: "script".into(),
-            kind: "script".into(),
-            status: status.into(),
-            sign_in: vec!["terminal".into()],
-            ..ChatProvider::default()
-        }]),
+        providers: Some(vec![provider]),
         success: true,
         ..ChatProvidersResultMessage::new()
     })
+}
+
+fn providers(status: &str) -> Value {
+    listed(script(status))
 }
 
 fn sign_in(phase: &str, message_words: Option<&str>) -> Value {
@@ -165,7 +174,7 @@ fn a_signed_out_provider_shows_the_card_and_send_waits_with_the_words_kept() {
     assert_eq!(listed[0]["host"], "");
     assert_eq!(
         named(&world, &part("title")).as_deref(),
-        Some("Sign in to script")
+        Some("Sign in to Script")
     );
     assert!(shows(&world, &part("sign_in")), "{}", world.screen());
     assert!(
@@ -406,7 +415,7 @@ fn a_run_the_provider_signed_out_reads_the_account_again_and_brings_the_card_bac
     assert_eq!(listed.last().unwrap()["refresh"], true, "{listed:?}");
     assert_eq!(
         named(&world, &part("title")).as_deref(),
-        Some("script signed you out")
+        Some("Script signed you out")
     );
     click(&mut world, "tile.c.chat.continue");
     assert!(
@@ -638,4 +647,287 @@ fn a_chat_harness_that_lists_no_providers_is_not_asked_again() {
     reached(&mut world, "reachable");
     assert_eq!(sent(&world, "chat_providers").len(), 1);
     assert!(!shows(&world, CARD));
+}
+
+const PAGE: &str = "https://auth.example.com/authorize?state=s1";
+const ELSEWHERE: &str = "https://auth.example.com/callback?state=s9&code=c9";
+
+fn focused(world: &World) -> Option<String> {
+    world.screen().focused().and_then(|n| n.key)
+}
+
+fn pasted(world: &World) -> Vec<String> {
+    (sent(world, "chat_sign_in_answer").iter())
+        .filter_map(|r| r["pasted"].as_str().map(str::to_owned))
+        .collect()
+}
+
+#[test]
+fn a_page_sign_in_takes_what_the_person_pastes_and_a_refused_paste_asks_again() {
+    let daemon = Daemon::scripted();
+    daemon.on("chat_sign_in", |_| browser_sign_in("waiting"));
+    daemon.on("chat_sign_in_answer", |request| {
+        match request["pasted"].as_str() {
+            None => Vec::new(),
+            Some(ELSEWHERE) => vec![message(ChatSignInResultMessage {
+                sign_in: Some(ChatSignIn {
+                    provider: "script".into(),
+                    flow: "flow-1".into(),
+                    phase: "waiting".into(),
+                    url: Some(PAGE.into()),
+                    message: Some("That address is from another sign-in.".into()),
+                    ..ChatSignIn::default()
+                }),
+                success: true,
+                ..ChatSignInResultMessage::new()
+            })],
+            Some(_) => vec![browser_sign_in("succeeded")],
+        }
+    });
+    let mut world = opened(daemon, sigma(None), "signed_out");
+    click(&mut world, &part("sign_in"));
+    assert_eq!(
+        focused(&world),
+        Some(part("paste")),
+        "the keyboard waits in the paste field"
+    );
+    world.gesture(|app| app.type_text(ELSEWHERE));
+    world.settle();
+    press(&mut world, Key::Enter);
+    assert_eq!(pasted(&world), vec![ELSEWHERE.to_owned()]);
+    assert_eq!(
+        named(&world, &part("refused")).as_deref(),
+        Some("That address is from another sign-in.")
+    );
+    assert!(shows(&world, &part("open")) && shows(&world, &part("copy")));
+    assert_eq!(
+        focused(&world),
+        Some(part("paste")),
+        "the emptied field takes the next paste"
+    );
+    click(&mut world, COMPOSER);
+    emit(&mut world, 2, true, timeline(rows(), idle()));
+    assert_eq!(
+        focused(&world),
+        Some(COMPOSER.to_owned()),
+        "the field does not take the keyboard back"
+    );
+    click(&mut world, &part("paste"));
+    world.daemon.on("chat_providers", |_| providers("ready"));
+    world.gesture(|app| app.type_text("  code-1 "));
+    world.settle();
+    click(&mut world, &part("continue"));
+    assert_eq!(
+        pasted(&world),
+        vec![ELSEWHERE.to_owned(), "code-1".to_owned()]
+    );
+    assert!(
+        (sent(&world, "chat_sign_in_answer").iter()).all(|r| r["flow"] == "flow-1"),
+        "each answer goes to the sign-in's flow"
+    );
+    assert_eq!(
+        sent(&world, "chat_providers").last().unwrap()["refresh"],
+        true
+    );
+    assert!(!shows(&world, CARD), "{}", world.screen());
+}
+
+#[test]
+fn copy_link_copies_the_sign_in_page_to_open_it_elsewhere() {
+    let daemon = Daemon::scripted();
+    daemon.on("chat_sign_in", |_| browser_sign_in("waiting"));
+    daemon.answer_in_turn("chat_sign_in_answer", [attn_testkit::Answer::Hold]);
+    let mut world = opened(daemon, on_outpost(), "signed_out");
+    click(&mut world, &part("sign_in"));
+    click(&mut world, &part("copy"));
+    assert_eq!(
+        world.clipboard.text().map(|t| t.to_string()).as_deref(),
+        Some(PAGE)
+    );
+}
+
+fn installed(phase: &str, status: &str, why: Option<&str>) -> Value {
+    message(ChatInstallResultMessage {
+        host: String::new(),
+        agent: "sigma".into(),
+        install: Some(ChatInstall {
+            provider: "script".into(),
+            phase: phase.into(),
+            message: why.map(str::to_owned),
+        }),
+        provider: Some(script(status)),
+        success: true,
+        ..ChatInstallResultMessage::new()
+    })
+}
+
+fn not_installed() -> ChatProvider {
+    ChatProvider {
+        can_install: Some(true),
+        ..script("not_installed")
+    }
+}
+
+#[test]
+fn a_provider_not_installed_downloads_from_the_card_and_then_offers_to_sign_in() {
+    let daemon = Daemon::scripted();
+    daemon.on("chat_providers", |_| listed(not_installed()));
+    daemon.answer_in_turn("chat_install", [attn_testkit::Answer::Hold]);
+    let mut world = start_as(daemon, sigma(None));
+    emit(&mut world, 1, true, timeline(rows(), idle()));
+    assert_eq!(
+        named(&world, &part("title")).as_deref(),
+        Some("Script is not installed")
+    );
+    world.gesture(|app| app.type_text("hello"));
+    world.settle();
+    click(&mut world, "tile.c.chat.send");
+    assert!(sent(&world, "chat_send").is_empty(), "Send waits");
+    click(&mut world, &part("install"));
+    let asked = sent(&world, "chat_install");
+    assert_eq!(asked.len(), 1);
+    assert_eq!(
+        (
+            &asked[0]["agent"],
+            &asked[0]["provider"],
+            &asked[0]["cancel"]
+        ),
+        (&json!("sigma"), &json!("script"), &Value::Null)
+    );
+    assert_eq!(
+        named(&world, &part("title")).as_deref(),
+        Some("Installing Script")
+    );
+    assert!(
+        world.runtime_is_at_rest(),
+        "nothing repaints while it downloads"
+    );
+    let mut ended = installed("succeeded", "signed_out", None);
+    ended["request_id"] = asked[0]["request_id"].clone();
+    world.daemon.emit(ended);
+    world.settle();
+    assert_eq!(
+        named(&world, &part("title")).as_deref(),
+        Some("Sign in to Script")
+    );
+}
+
+#[test]
+fn a_download_cancelled_from_the_card_offers_it_again_and_a_failed_one_says_why() {
+    let daemon = Daemon::scripted();
+    daemon.on("chat_providers", |_| listed(not_installed()));
+    daemon.answer_in_turn(
+        "chat_install",
+        [
+            attn_testkit::Answer::Hold,
+            attn_testkit::Answer::Reply(installed("cancelled", "not_installed", None)),
+            attn_testkit::Answer::Reply(installed(
+                "failed",
+                "not_installed",
+                Some("The download's checksum did not match."),
+            )),
+        ],
+    );
+    let mut world = start_as(daemon, sigma(None));
+    emit(&mut world, 1, true, timeline(rows(), idle()));
+    click(&mut world, &part("install"));
+    click(&mut world, &part("cancel"));
+    let asked = sent(&world, "chat_install");
+    assert_eq!(asked.len(), 2);
+    assert_eq!(asked[1]["cancel"], true);
+    assert!(shows(&world, &part("install")), "{}", world.screen());
+    click(&mut world, &part("install"));
+    assert_eq!(
+        named(&world, &part("said")).as_deref(),
+        Some("The download's checksum did not match.")
+    );
+    assert!(shows(&world, &part("retry")));
+}
+
+#[test]
+fn a_provider_attn_cannot_install_says_so_without_a_download() {
+    let daemon = Daemon::scripted();
+    daemon.on("chat_providers", |_| {
+        listed(ChatProvider {
+            message: Some("Install Script from its site.".into()),
+            ..script("not_installed")
+        })
+    });
+    let mut world = start_as(daemon, sigma(None));
+    emit(&mut world, 1, true, timeline(rows(), idle()));
+    assert_eq!(
+        named(&world, &part("said")).as_deref(),
+        Some("Install Script from its site.")
+    );
+    assert!(!shows(&world, &part("install")));
+}
+
+#[test]
+fn try_again_after_a_paste_the_home_could_not_answer_starts_with_an_empty_field() {
+    let daemon = Daemon::scripted();
+    daemon.on("chat_sign_in", |_| browser_sign_in("waiting"));
+    daemon.on("chat_sign_in_answer", |request| {
+        match request["pasted"].as_str() {
+            None => Vec::new(),
+            Some(_) => vec![message(ChatSignInResultMessage {
+                success: false,
+                error: Some("the sign-in is no longer running".into()),
+                ..ChatSignInResultMessage::new()
+            })],
+        }
+    });
+    let mut world = opened(daemon, sigma(None), "signed_out");
+    click(&mut world, &part("sign_in"));
+    world.gesture(|app| app.type_text("code-1"));
+    world.settle();
+    press(&mut world, Key::Enter);
+    assert!(shows(&world, &part("retry")), "{}", world.screen());
+    click(&mut world, &part("retry"));
+    assert_eq!(
+        world
+            .screen()
+            .get(Target::key(part("paste")))
+            .value
+            .as_deref(),
+        Some(""),
+        "a new sign-in does not offer the old paste again"
+    );
+}
+
+#[test]
+fn a_download_started_again_after_cancel_is_ended_only_by_its_own_answer() {
+    let daemon = Daemon::scripted();
+    daemon.on("chat_providers", |_| listed(not_installed()));
+    daemon.answer_in_turn(
+        "chat_install",
+        [
+            attn_testkit::Answer::Hold,
+            attn_testkit::Answer::Hold,
+            attn_testkit::Answer::Hold,
+        ],
+    );
+    let mut world = start_as(daemon, sigma(None));
+    emit(&mut world, 1, true, timeline(rows(), idle()));
+    click(&mut world, &part("install"));
+    click(&mut world, &part("cancel"));
+    click(&mut world, &part("install"));
+    let asked = sent(&world, "chat_install");
+    assert_eq!(asked.len(), 3);
+    let mut first = installed("cancelled", "not_installed", None);
+    first["request_id"] = asked[0]["request_id"].clone();
+    world.daemon.emit(first);
+    world.settle();
+    assert_eq!(
+        named(&world, &part("title")).as_deref(),
+        Some("Installing Script"),
+        "the cancelled download's answer leaves the new one running"
+    );
+    let mut second = installed("failed", "not_installed", Some("The download stopped."));
+    second["request_id"] = asked[2]["request_id"].clone();
+    world.daemon.emit(second);
+    world.settle();
+    assert_eq!(
+        named(&world, &part("said")).as_deref(),
+        Some("The download stopped.")
+    );
 }

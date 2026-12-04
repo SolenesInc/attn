@@ -84,11 +84,11 @@ fn card_key(provider: &Provider) -> String {
     format!("{}.card", row_key(provider))
 }
 
-/// Whether the row of `provider` draws its card: while a sign-in runs or failed.
+/// Whether the row of `provider` draws its card: while a sign-in or an install runs or failed.
 fn draws_card(state: &State, provider: &Provider) -> bool {
     !matches!(
         state.window.accounts.card(provider),
-        None | Some(Card::SignedOut)
+        None | Some(Card::SignedOut | Card::NotInstalled { .. })
     )
 }
 
@@ -103,56 +103,93 @@ pub(crate) fn cards_shown(state: &State) -> Vec<(String, Provider)> {
         .collect()
 }
 
-fn row(state: &State, provider: &Provider, signs: &Signs, t: &Tokens) -> Block {
-    let key = row_key(provider);
-    let listed = (state.window.accounts.listed(&provider.harness()))
+type Run = fn(&mut State, Provider, &mut Tx);
+
+/// What the row of `provider` says of its account, and the actions it offers.
+fn status(
+    state: &State,
+    provider: &Provider,
+) -> (String, Vec<(&'static str, Look, &'static str, Run)>) {
+    let accounts = &state.window.accounts;
+    let listed = (accounts.listed(&provider.harness()))
         .and_then(|providers| providers.iter().find(|p| p.id == provider.id));
-    let signing = draws_card(state, provider);
-    let (said, action) = match listed.map(|p| p.status.as_str()) {
-        _ if signing => ("Signing in".to_owned(), None),
-        Some("ready") => (
+    let remove = (accounts.can_remove(provider)).then_some((
+        "Remove",
+        Look::Plain,
+        "remove",
+        accounts::remove as Run,
+    ));
+    match (accounts.card(provider), listed.map(|p| p.status.as_str())) {
+        (Some(Card::Installing | Card::InstallFailed(_)), _) => {
+            ("Installing".to_owned(), Vec::new())
+        }
+        _ if draws_card(state, provider) => ("Signing in".to_owned(), Vec::new()),
+        (_, Some("ready")) => (
             listed
                 .and_then(|p| p.account.clone())
                 .unwrap_or_else(|| "Signed in".to_owned()),
-            Some((
+            std::iter::once((
                 "Sign out",
                 Look::Plain,
                 "sign_out",
-                accounts::sign_out as fn(&mut State, Provider, &mut Tx),
-            )),
+                accounts::sign_out as Run,
+            ))
+            .chain(remove)
+            .collect(),
         ),
-        Some("signed_out") => (
+        (_, Some("signed_out")) => (
             "Not signed in".to_owned(),
-            Some((
+            std::iter::once((
                 "Sign in",
                 Look::Primary,
                 "sign_in",
-                accounts::sign_in as fn(&mut State, Provider, &mut Tx),
-            )),
+                accounts::sign_in as Run,
+            ))
+            .chain(remove)
+            .collect(),
+        ),
+        (_, Some("not_installed")) => (
+            "Not installed".to_owned(),
+            (listed.and_then(|p| p.can_install) == Some(true))
+                .then_some((
+                    "Download",
+                    Look::Primary,
+                    "install",
+                    accounts::install as Run,
+                ))
+                .into_iter()
+                .collect(),
         ),
         _ => (
             listed
                 .and_then(|p| p.message.clone())
                 .unwrap_or_else(|| "Not available".to_owned()),
-            None,
+            Vec::new(),
         ),
-    };
-    let control = match action {
-        Some((label, look, name, run)) => {
+    }
+}
+
+fn row(state: &State, provider: &Provider, signs: &Signs, t: &Tokens) -> Block {
+    let key = row_key(provider);
+    let (said, actions) = status(state, provider);
+    let control = actions.into_iter().fold(
+        attn_ui::blocks::Inline::loose(),
+        |buttons, (label, look, name, run)| {
             let pressed = provider.clone();
-            El::from(
-                Button::new(label)
-                    .look(look)
-                    .size(Size::Compact)
-                    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                        run(state, pressed.clone(), tx)
-                    })
-                    .build(t),
+            buttons.child(
+                El::from(
+                    Button::new(label)
+                        .look(look)
+                        .size(Size::Compact)
+                        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                            run(state, pressed.clone(), tx)
+                        })
+                        .build(t),
+                )
+                .key(format!("{key}.{name}")),
             )
-            .key(format!("{key}.{name}"))
-        }
-        None => rune::col(),
-    };
+        },
+    );
     let place = Place {
         key: card_key(provider),
         mid_chat: false,
@@ -167,11 +204,12 @@ fn row(state: &State, provider: &Provider, signs: &Signs, t: &Tokens) -> Block {
                 .wrap(),
         )
         .children(
-            signing
+            draws_card(state, provider)
                 .then(|| crate::chat::provider_card(&place, provider, &state.facts, signs, t))
                 .flatten(),
         );
-    SettingRow::new(key, accounts::name(provider).to_owned(), "", control)
+    let name = state.window.accounts.name(provider).to_owned();
+    SettingRow::new(key, name, "", control)
         .note(Some(under))
         .build(t)
 }

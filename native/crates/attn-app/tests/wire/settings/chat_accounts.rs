@@ -2,11 +2,11 @@
 //! in and Sign out there, and the sign-in card under a row while it signs in.
 
 use attn_protocol::{
-    ChatProvider, ChatProvidersResultMessage, ChatSignIn, ChatSignInResultMessage, Harness,
-    OutpostInfo, OutpostsUpdatedMessage,
+    ChatInstall, ChatInstallResultMessage, ChatProvider, ChatProvidersResultMessage, ChatSignIn,
+    ChatSignInResultMessage, Harness, OutpostInfo, OutpostsUpdatedMessage,
 };
 use attn_testkit::{Daemon, Target, World, message};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -19,8 +19,11 @@ const SCRIPT: &str = "settings.accounts.home.sigma.script";
 const STUDIO_WORK: &str = "settings.accounts.outpost-1.sigma.work";
 
 fn provider(id: &str, status: &str, account: Option<&str>) -> ChatProvider {
+    let mut name = id.to_owned();
+    name[..1].make_ascii_uppercase();
     ChatProvider {
         id: id.into(),
+        name,
         kind: id.into(),
         status: status.into(),
         account: account.map(str::to_owned),
@@ -275,4 +278,116 @@ fn an_outpost_whose_listing_was_refused_lists_its_accounts_once_it_is_reached_ag
         named(&world, &format!("{STUDIO_WORK}.status")).as_deref(),
         Some("Not signed in")
     );
+}
+
+#[test]
+fn a_row_names_its_provider_as_the_harness_does_and_removes_what_attn_installed() {
+    let daemon = Daemon::scripted();
+    daemon.on("chat_providers", |request| match request["host"].as_str() {
+        Some("outpost-1") => listed("outpost-1", vec![provider("work", "signed_out", None)]),
+        _ => listed(
+            "",
+            vec![
+                ChatProvider {
+                    can_remove: Some(true),
+                    ..provider("work", "ready", Some("me@example.com"))
+                },
+                provider("script", "signed_out", None),
+            ],
+        ),
+    });
+    daemon.on("chat_remove", |_| {
+        listed(
+            "",
+            vec![
+                ChatProvider {
+                    can_install: Some(true),
+                    ..provider("work", "not_installed", None)
+                },
+                provider("script", "signed_out", None),
+            ],
+        )
+    });
+    let mut world = accounts_page(daemon);
+    assert!(
+        world.screen().to_string().contains("\"name\": \"Work\""),
+        "the row is named as the harness names its provider:\n{}",
+        world.screen()
+    );
+    assert!(
+        !shows(&world, &format!("{SCRIPT}.remove")),
+        "only what attn installed is removed"
+    );
+    click(&mut world, &format!("{WORK}.remove"));
+    world.settle();
+    let removed = sent(&world, "chat_remove");
+    assert_eq!(removed.len(), 1);
+    assert_eq!(
+        (
+            &removed[0]["host"],
+            &removed[0]["agent"],
+            &removed[0]["provider"]
+        ),
+        (&json!(""), &json!("sigma"), &json!("work"))
+    );
+    assert_eq!(
+        named(&world, &format!("{WORK}.status")).as_deref(),
+        Some("Not installed")
+    );
+    assert!(shows(&world, &format!("{WORK}.install")));
+    assert!(!shows(&world, &format!("{WORK}.remove")));
+}
+
+#[test]
+fn download_from_a_row_draws_the_card_under_it_until_the_install_ends() {
+    let daemon = Daemon::scripted();
+    daemon.on("chat_providers", |request| match request["host"].as_str() {
+        Some("outpost-1") => listed(
+            "outpost-1",
+            vec![ChatProvider {
+                can_install: Some(true),
+                ..provider("work", "not_installed", None)
+            }],
+        ),
+        _ => listed("", home_providers()),
+    });
+    daemon.answer_in_turn("chat_install", [attn_testkit::Answer::Hold]);
+    let mut world = accounts_page(daemon);
+    assert_eq!(
+        named(&world, &format!("{STUDIO_WORK}.status")).as_deref(),
+        Some("Not installed")
+    );
+    click(&mut world, &format!("{STUDIO_WORK}.install"));
+    world.settle();
+    let asked = sent(&world, "chat_install");
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0]["host"], "outpost-1");
+    assert_eq!(
+        named(&world, &format!("{STUDIO_WORK}.status")).as_deref(),
+        Some("Installing")
+    );
+    assert_eq!(
+        named(&world, &format!("{STUDIO_WORK}.card.title")).as_deref(),
+        Some("Installing Work on outpost-1")
+    );
+    let mut ended = message(ChatInstallResultMessage {
+        host: "outpost-1".into(),
+        agent: "sigma".into(),
+        install: Some(ChatInstall {
+            provider: "work".into(),
+            phase: "succeeded".into(),
+            message: None,
+        }),
+        provider: Some(provider("work", "signed_out", None)),
+        success: true,
+        ..ChatInstallResultMessage::new()
+    });
+    ended["request_id"] = asked[0]["request_id"].clone();
+    world.daemon.emit(ended);
+    world.settle();
+    assert_eq!(
+        named(&world, &format!("{STUDIO_WORK}.status")).as_deref(),
+        Some("Not signed in")
+    );
+    assert!(!shows(&world, &format!("{STUDIO_WORK}.card")));
 }

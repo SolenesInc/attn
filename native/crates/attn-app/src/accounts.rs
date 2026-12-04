@@ -5,11 +5,11 @@
 use std::collections::{HashMap, HashSet};
 
 use attn_protocol::{
-    ChatProvider, ChatProvidersMessage, ChatProvidersResultMessage, ChatSignIn,
-    ChatSignInAnswerMessage, ChatSignInMessage, ChatSignInResultMessage, ChatSignOutMessage,
-    SpawnSessionMessage,
+    ChatInstallMessage, ChatInstallResultMessage, ChatProvider, ChatProvidersMessage,
+    ChatProvidersResultMessage, ChatRemoveMessage, ChatSignIn, ChatSignInAnswerMessage,
+    ChatSignInMessage, ChatSignInResultMessage, ChatSignOutMessage, SpawnSessionMessage,
 };
-use rune::Tx;
+use rune::{TextEdit, Tx};
 
 use crate::State;
 use crate::held_shell::{self, Owner};
@@ -55,6 +55,9 @@ pub(crate) struct Accounts {
     /// asked; asked again once it changed.
     refused: HashMap<Harness, Reach>,
     signing: HashMap<Provider, Signing>,
+    /// What the person pasted into each provider's sign-in, while it waits on a page.
+    pasted: HashMap<Provider, TextEdit>,
+    installs: HashMap<Provider, Install>,
     /// The last end row that said each chat's provider signed it out, by session.
     signed_out: HashMap<String, String>,
     /// Counts each change to what the cards show.
@@ -68,15 +71,32 @@ enum Signing {
     Failed(String),
 }
 
+enum Install {
+    /// Running, as the request that started it, whose answer alone ends it.
+    Running(String),
+    Failed(String),
+}
+
 /// What a provider's card shows; none while the provider is ready or not listed yet.
 pub(crate) enum Card<'a> {
     SignedOut,
     Starting,
     Shell,
-    /// The sign-in waits on a page the person finishes in their browser.
-    Browser(Option<&'a str>),
+    /// The sign-in waits on a page the person finishes in their browser, or on what they paste
+    /// from it; `refused` says why the daemon refused the last paste.
+    Browser {
+        url: Option<&'a str>,
+        refused: Option<&'a str>,
+    },
     Checking,
     Failed(&'a str),
+    /// The provider's program is not on the machine; `can_install` when attn can download it.
+    NotInstalled {
+        can_install: bool,
+        message: Option<&'a str>,
+    },
+    Installing,
+    InstallFailed(&'a str),
 }
 
 impl Accounts {
@@ -90,13 +110,58 @@ impl Accounts {
     }
 
     pub(crate) fn card(&self, provider: &Provider) -> Option<Card<'_>> {
-        match self.signing.get(provider) {
-            Some(Signing::Starting) => Some(Card::Starting),
-            Some(Signing::Waiting(sign_in)) if sign_in.command.is_some() => Some(Card::Shell),
-            Some(Signing::Waiting(sign_in)) => Some(Card::Browser(sign_in.url.as_deref())),
-            Some(Signing::Ending(_)) => Some(Card::Checking),
-            Some(Signing::Failed(why)) => Some(Card::Failed(why)),
-            None => (self.provider(provider)?.status == "signed_out").then_some(Card::SignedOut),
+        match (self.signing.get(provider), self.installs.get(provider)) {
+            (Some(Signing::Starting), _) => Some(Card::Starting),
+            (Some(Signing::Waiting(sign_in)), _) if sign_in.command.is_some() => Some(Card::Shell),
+            (Some(Signing::Waiting(sign_in)), _) => Some(Card::Browser {
+                url: sign_in.url.as_deref(),
+                refused: sign_in.message.as_deref(),
+            }),
+            (Some(Signing::Ending(_)), _) => Some(Card::Checking),
+            (Some(Signing::Failed(why)), _) => Some(Card::Failed(why)),
+            (None, Some(Install::Running(_))) => Some(Card::Installing),
+            (None, Some(Install::Failed(why))) => Some(Card::InstallFailed(why)),
+            (None, None) => {
+                let listed = self.provider(provider)?;
+                match listed.status.as_str() {
+                    "signed_out" => Some(Card::SignedOut),
+                    "not_installed" => Some(Card::NotInstalled {
+                        can_install: listed.can_install == Some(true),
+                        message: listed.message.as_deref(),
+                    }),
+                    _ => None,
+                }
+            }
+        }
+    }
+
+    /// What `provider` is called, as its harness names it once listed.
+    pub(crate) fn name<'a>(&'a self, provider: &'a Provider) -> &'a str {
+        self.provider(provider)
+            .map_or(provider.id.as_str(), |listed| listed.name.as_str())
+    }
+
+    /// Whether `provider` can be removed from its machine: attn installed its program.
+    pub(crate) fn can_remove(&self, provider: &Provider) -> bool {
+        self.provider(provider)
+            .is_some_and(|listed| listed.can_remove == Some(true))
+    }
+
+    /// What the person pasted into the sign-in of `provider`.
+    pub(crate) fn pasted(&self, provider: &Provider) -> TextEdit {
+        self.pasted.get(provider).cloned().unwrap_or_default()
+    }
+
+    fn end_sign_in(&mut self, provider: &Provider) {
+        self.signing.remove(provider);
+        self.pasted.remove(provider);
+    }
+
+    fn keep(&mut self, harness: Harness, provider: ChatProvider) {
+        let providers = self.listed.entry(harness).or_default();
+        match providers.iter_mut().find(|p| p.id == provider.id) {
+            Some(listed) => *listed = provider,
+            None => providers.push(provider),
         }
     }
 
@@ -132,21 +197,20 @@ pub(crate) fn waits(state: &State, session: &str) -> bool {
         .is_some_and(|provider| state.window.accounts.card(&provider).is_some())
 }
 
-/// What `provider` is called on its card: its id, as the harness lists it.
-pub(crate) fn name(provider: &Provider) -> &str {
-    &provider.id
-}
-
 /// Return in the composer of a chat that waits on its provider presses the card's main button.
 pub(crate) fn press_main(state: &mut State, session: &str, tx: &mut Tx) {
     let Some(provider) = of_chat(&state.facts, session) else {
         return;
     };
-    if matches!(
-        state.window.accounts.card(&provider),
-        Some(Card::SignedOut | Card::Failed(_))
-    ) {
-        sign_in(state, provider, tx);
+    match state.window.accounts.card(&provider) {
+        Some(Card::SignedOut | Card::Failed(_)) => sign_in(state, provider, tx),
+        Some(
+            Card::NotInstalled {
+                can_install: true, ..
+            }
+            | Card::InstallFailed(_),
+        ) => install(state, provider, tx),
+        _ => {}
     }
 }
 
@@ -220,24 +284,130 @@ pub(crate) fn sign_out(state: &mut State, provider: Provider, tx: &mut Tx) {
         provider: provider.id.clone(),
         ..ChatSignOutMessage::new()
     };
+    let failed = format!("Could not sign out of {}", accounts(state).name(&provider));
+    ask_listed(
+        state,
+        provider.harness(),
+        (message.request_id.clone(), &message),
+        failed,
+        tx,
+    );
+}
+
+/// Removes the program of `provider` that attn installed on its machine; the answer lists the
+/// harness's providers as they are after.
+pub(crate) fn remove(state: &mut State, provider: Provider, tx: &mut Tx) {
+    let message = ChatRemoveMessage {
+        request_id: state.next_request_id(),
+        host: provider.host.clone(),
+        agent: provider.agent.clone(),
+        provider: provider.id.clone(),
+        ..ChatRemoveMessage::new()
+    };
+    let failed = format!("Could not remove {}", accounts(state).name(&provider));
+    ask_listed(
+        state,
+        provider.harness(),
+        (message.request_id.clone(), &message),
+        failed,
+        tx,
+    );
+}
+
+/// Sends `message`, whose answer lists the providers of `harness` as they are after it, or
+/// tells the person `failed` and why.
+fn ask_listed(
+    state: &mut State,
+    harness: Harness,
+    (request_id, message): (String, &impl serde::Serialize),
+    failed: String,
+    tx: &mut Tx,
+) {
     state.ask_as(
-        message.request_id.clone(),
-        &message,
+        request_id,
+        message,
         move |state: &mut State, answer: Answer, tx: &mut Tx| match answer
             .parse::<ChatProvidersResultMessage>()
         {
             Some(listed) if listed.success => {
                 let accounts = accounts(state);
-                (accounts.listed).insert(provider.harness(), listed.providers.unwrap_or_default());
+                (accounts.listed).insert(harness, listed.providers.unwrap_or_default());
                 accounts.changed();
             }
             _ => {
                 let why = answer.outcome().err().unwrap_or_default();
-                state
-                    .window
-                    .notify(format!("Could not sign out of {}: {why}", provider.id), tx);
+                state.window.notify(format!("{failed}: {why}"), tx);
             }
         },
+        tx,
+    );
+}
+
+/// Downloads the program of `provider` onto its machine; the answer comes once the install
+/// ended, with the provider as it is after.
+pub(crate) fn install(state: &mut State, provider: Provider, tx: &mut Tx) {
+    let message = ChatInstallMessage {
+        request_id: state.next_request_id(),
+        host: provider.host.clone(),
+        agent: provider.agent.clone(),
+        provider: provider.id.clone(),
+        ..ChatInstallMessage::new()
+    };
+    let running = Install::Running(message.request_id.clone());
+    accounts(state).installs.insert(provider.clone(), running);
+    accounts(state).changed();
+    let request = message.request_id.clone();
+    state.ask_as(
+        message.request_id.clone(),
+        &message,
+        move |state: &mut State, answer: Answer, _tx: &mut Tx| {
+            let result = answer.parse::<ChatInstallResultMessage>();
+            let accounts = accounts(state);
+            if let Some(listed) = result.as_ref().and_then(|r| r.provider.clone()) {
+                accounts.keep(provider.harness(), listed);
+            }
+            let ended = match (answer.outcome(), result.and_then(|r| r.install)) {
+                (Err(why), _) => Some(why),
+                (Ok(_), Some(install)) if install.phase == "failed" => {
+                    Some((install.message).unwrap_or_else(|| "The download failed.".into()))
+                }
+                (Ok(_), _) => None,
+            };
+            let this = matches!(
+                accounts.installs.get(&provider),
+                Some(Install::Running(running)) if *running == request
+            );
+            match ended {
+                Some(why) if this => {
+                    accounts.installs.insert(provider, Install::Failed(why));
+                }
+                _ if this => {
+                    accounts.installs.remove(&provider);
+                }
+                _ => {}
+            }
+            accounts.changed();
+        },
+        tx,
+    );
+}
+
+/// Cancels the install of `provider`; the card shows the provider as it was.
+pub(crate) fn cancel_install(state: &mut State, provider: Provider, tx: &mut Tx) {
+    accounts(state).installs.remove(&provider);
+    accounts(state).changed();
+    let message = ChatInstallMessage {
+        request_id: state.next_request_id(),
+        host: provider.host.clone(),
+        agent: provider.agent.clone(),
+        provider: provider.id.clone(),
+        cancel: Some(true),
+        ..ChatInstallMessage::new()
+    };
+    state.ask_as(
+        message.request_id.clone(),
+        &message,
+        |_: &mut State, _: Answer, _: &mut Tx| {},
         tx,
     );
 }
@@ -347,6 +517,7 @@ fn follow_ready(state: &mut State, tx: &mut Tx) {
 
 /// Starts signing in to `provider`, or picks up the sign-in already running for it.
 pub(crate) fn sign_in(state: &mut State, provider: Provider, tx: &mut Tx) {
+    accounts(state).end_sign_in(&provider);
     accounts(state)
         .signing
         .insert(provider.clone(), Signing::Starting);
@@ -379,8 +550,9 @@ fn started(state: &mut State, provider: &Provider, tx: &mut Tx) {
     };
     if let Some(url) = url {
         open_page(state, &url, tx);
+        paste_field(state, provider).focused = true;
     }
-    answer(state, provider, None, false, tx);
+    answer(state, provider, Reply::Wait, tx);
 }
 
 fn open_page(state: &mut State, url: &str, tx: &mut Tx) {
@@ -391,13 +563,53 @@ fn open_page(state: &mut State, url: &str, tx: &mut Tx) {
     }
 }
 
+fn page(state: &State, provider: &Provider) -> Option<String> {
+    match state.window.accounts.signing.get(provider) {
+        Some(Signing::Waiting(sign_in)) => sign_in.url.clone(),
+        _ => None,
+    }
+}
+
 /// Opens the sign-in page of `provider` in the person's browser again.
 pub(crate) fn open_again(state: &mut State, provider: Provider, tx: &mut Tx) {
-    if let Some(Signing::Waiting(sign_in)) = state.window.accounts.signing.get(&provider)
-        && let Some(url) = sign_in.url.clone()
-    {
+    if let Some(url) = page(state, &provider) {
         open_page(state, &url, tx);
     }
+}
+
+/// Copies the address of the sign-in page of `provider`, to open it in a browser elsewhere.
+pub(crate) fn copy_link(state: &mut State, provider: Provider, tx: &mut Tx) {
+    if let Some(url) = page(state, &provider) {
+        tx.copy(url);
+    }
+}
+
+/// The field the person pastes the page's code or address into, for the sign-in of
+/// `provider`.
+pub(crate) fn paste_field<'a>(state: &'a mut State, provider: &Provider) -> &'a mut TextEdit {
+    accounts(state).pasted.entry(provider.clone()).or_default()
+}
+
+/// Answers the sign-in of `provider` with what the person pasted; a refusal brings the field
+/// back with why.
+pub(crate) fn send_pasted(state: &mut State, provider: Provider, tx: &mut Tx) {
+    let pasted = state
+        .window
+        .accounts
+        .pasted(&provider)
+        .text
+        .trim()
+        .to_owned();
+    if pasted.is_empty() {
+        return;
+    }
+    let Some(Signing::Waiting(sign_in)) = accounts(state).signing.remove(&provider) else {
+        return;
+    };
+    let checking = Signing::Ending(sign_in);
+    accounts(state).signing.insert(provider.clone(), checking);
+    accounts(state).changed();
+    answer(state, &provider, Reply::Pasted(pasted), tx);
 }
 
 /// What the sign-in of `provider` stands at, as the daemon answered.
@@ -433,7 +645,7 @@ fn signed(state: &mut State, provider: Provider, answer: Answer, tx: &mut Tx) {
             accounts(state).signing.insert(provider.clone(), next);
         }
         None => {
-            accounts(state).signing.remove(&provider);
+            accounts(state).end_sign_in(&provider);
             list(state, provider.harness(), true, tx);
         }
     }
@@ -481,10 +693,26 @@ fn quoted(word: &str) -> String {
     }
 }
 
-fn answer(state: &mut State, provider: &Provider, exited: Option<bool>, cancel: bool, tx: &mut Tx) {
+/// How the app answers a sign-in that waits.
+enum Reply {
+    /// Only waits for its end, as for a page that calls back.
+    Wait,
+    Exited(bool),
+    Pasted(String),
+    Cancel,
+}
+
+fn answer(state: &mut State, provider: &Provider, reply: Reply, tx: &mut Tx) {
     let flow = match state.window.accounts.signing.get(provider) {
         Some(Signing::Waiting(sign_in) | Signing::Ending(sign_in)) => sign_in.flow.clone(),
         _ => return,
+    };
+    let pasting = matches!(reply, Reply::Pasted(_));
+    let (exited, pasted, cancel) = match reply {
+        Reply::Wait => (None, None, None),
+        Reply::Exited(exited) => (Some(exited), None, None),
+        Reply::Pasted(pasted) => (None, Some(pasted), None),
+        Reply::Cancel => (None, None, Some(true)),
     };
     let message = ChatSignInAnswerMessage {
         request_id: state.next_request_id(),
@@ -493,14 +721,26 @@ fn answer(state: &mut State, provider: &Provider, exited: Option<bool>, cancel: 
         provider: provider.id.clone(),
         flow,
         exited,
-        cancel: cancel.then_some(true),
+        pasted,
+        cancel,
         ..ChatSignInAnswerMessage::new()
     };
     let answered = provider.clone();
     state.ask_as(
         message.request_id.clone(),
         &message,
-        move |state: &mut State, answer: Answer, tx: &mut Tx| signed(state, answered, answer, tx),
+        move |state: &mut State, answer: Answer, tx: &mut Tx| {
+            signed(state, answered.clone(), answer, tx);
+            let refused = matches!(
+                state.window.accounts.signing.get(&answered),
+                Some(Signing::Waiting(_))
+            );
+            if pasting && refused {
+                let mut emptied = TextEdit::default();
+                emptied.focused = true;
+                *paste_field(state, &answered) = emptied;
+            }
+        },
         tx,
     );
 }
@@ -514,14 +754,14 @@ pub(crate) fn shell_exited(state: &mut State, provider: Provider, exit: Option<i
         .signing
         .insert(provider.clone(), Signing::Ending(sign_in));
     accounts(state).changed();
-    answer(state, &provider, Some(exit == Some(0)), false, tx);
+    answer(state, &provider, Reply::Exited(exit == Some(0)), tx);
     held_shell::close(state, |owner| *owner == provider.shell(), tx);
 }
 
 /// Cancels the sign-in of `provider` and ends its shell; the card shows the provider as it was.
 pub(crate) fn cancel(state: &mut State, provider: &Provider, tx: &mut Tx) {
-    answer(state, provider, None, true, tx);
-    accounts(state).signing.remove(provider);
+    answer(state, provider, Reply::Cancel, tx);
+    accounts(state).end_sign_in(provider);
     accounts(state).changed();
     held_shell::close(state, |owner| *owner == provider.shell(), tx);
 }

@@ -2242,6 +2242,7 @@ fn settings_chat_accounts(dark: bool) {
                     providers: Some(vec![
                         attn_protocol::ChatProvider {
                             id: "claude".into(),
+                            name: "Claude".into(),
                             kind: "claude".into(),
                             status: "ready".into(),
                             account: Some("me@example.com".into()),
@@ -2249,8 +2250,18 @@ fn settings_chat_accounts(dark: bool) {
                         },
                         attn_protocol::ChatProvider {
                             id: "openai".into(),
+                            name: "ChatGPT".into(),
                             kind: "openai".into(),
                             status: "signed_out".into(),
+                            ..Default::default()
+                        },
+                        attn_protocol::ChatProvider {
+                            id: "agy".into(),
+                            name: "agy".into(),
+                            kind: "agy".into(),
+                            status: "ready".into(),
+                            account: Some("me@gmail.com".into()),
+                            can_remove: Some(true),
                             ..Default::default()
                         },
                     ]),
@@ -8447,6 +8458,7 @@ fn chat_tile_signed_out(dark: bool) {
                 agent: "sigma".into(),
                 providers: Some(vec![attn_protocol::ChatProvider {
                     id: "claude".into(),
+                    name: "Claude".into(),
                     kind: "claude".into(),
                     status: "signed_out".into(),
                     sign_in: vec!["terminal".into()],
@@ -8460,6 +8472,92 @@ fn chat_tile_signed_out(dark: bool) {
     world.gesture(|app| app.type_text("Thanks, and the lexer?"));
     world.settle();
     snap(&mut world, "chat-tile-signed-out", dark);
+}
+
+/// A chat whose provider signs in on a page: the paste field with why the last paste was
+/// refused.
+fn chat_tile_sign_in_paste(dark: bool) {
+    let rows = json!([
+        {"_tag": "user", "id": "u1", "entry": 1, "text": "Summarise the open pull requests."},
+    ]);
+    let mut state = chat_state("idle");
+    state["model"]["provider"] = json!("agy");
+    let mut world = chat_beside_answering(dark, chat_timeline(rows, state), json!([]), |daemon| {
+        daemon.on("chat_providers", |_| {
+            message(attn_protocol::ChatProvidersResultMessage {
+                agent: "sigma".into(),
+                providers: Some(vec![attn_protocol::ChatProvider {
+                    id: "agy".into(),
+                    name: "agy".into(),
+                    kind: "agy".into(),
+                    status: "signed_out".into(),
+                    sign_in: vec!["paste_code".into()],
+                    ..attn_protocol::ChatProvider::default()
+                }]),
+                success: true,
+                ..attn_protocol::ChatProvidersResultMessage::new()
+            })
+        });
+        let waiting = |refused: Option<&str>| {
+            message(attn_protocol::ChatSignInResultMessage {
+                sign_in: Some(attn_protocol::ChatSignIn {
+                    provider: "agy".into(),
+                    flow: "flow-1".into(),
+                    phase: "waiting".into(),
+                    url: Some("https://accounts.example.com/o/oauth2/auth".into()),
+                    message: refused.map(str::to_owned),
+                    ..Default::default()
+                }),
+                success: true,
+                ..attn_protocol::ChatSignInResultMessage::new()
+            })
+        };
+        daemon.on("chat_sign_in", move |_| waiting(None));
+        daemon.on("chat_sign_in_answer", move |request| {
+            (!request["pasted"].is_null()).then(|| {
+                waiting(Some(
+                    "That code is from another sign-in. Paste the one this page shows.",
+                ))
+            })
+        });
+    });
+    click(&mut world, Target::key("tile.c.chat.sign_in.sign_in"));
+    world.gesture(|app| app.type_text("4/0AVG7fiQ"));
+    world.settle();
+    world.gesture(|app| {
+        app.key(KeyEvent {
+            key: Key::Enter,
+            mods: Mods::default(),
+        })
+    });
+    world.settle();
+    snap(&mut world, "chat-tile-sign-in-paste", dark);
+}
+
+/// A chat whose provider's program is not on the machine: the card offers to download it.
+fn chat_tile_not_installed(dark: bool) {
+    let mut state = chat_state("idle");
+    state["model"]["provider"] = json!("agy");
+    let mut world =
+        chat_beside_answering(dark, chat_timeline(json!([]), state), json!([]), |daemon| {
+            daemon.on("chat_providers", |_| {
+                message(attn_protocol::ChatProvidersResultMessage {
+                    agent: "sigma".into(),
+                    providers: Some(vec![attn_protocol::ChatProvider {
+                        id: "agy".into(),
+                        name: "agy".into(),
+                        kind: "agy".into(),
+                        status: "not_installed".into(),
+                        can_install: Some(true),
+                        ..attn_protocol::ChatProvider::default()
+                    }]),
+                    success: true,
+                    ..attn_protocol::ChatProvidersResultMessage::new()
+                })
+            });
+        });
+    world.settle();
+    snap(&mut world, "chat-tile-not-installed", dark);
 }
 
 fn chat_tile_working(dark: bool) {
@@ -10674,6 +10772,8 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("chat_tile", || chat_tile(dark));
         scene("chat_tile_working", || chat_tile_working(dark));
         scene("chat_tile_signed_out", || chat_tile_signed_out(dark));
+        scene("chat_tile_sign_in_paste", || chat_tile_sign_in_paste(dark));
+        scene("chat_tile_not_installed", || chat_tile_not_installed(dark));
         scene("chat_tile_opening", || chat_tile_opening(dark));
         scene("snooze_menu", || snooze_menu(dark));
         scene("rename_session", || rename_session(dark));

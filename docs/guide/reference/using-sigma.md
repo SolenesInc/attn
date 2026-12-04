@@ -108,17 +108,23 @@ Escape denies it.
 
 When the chat's provider has no account on the chat's machine, a sign-in card
 shows above the composer, and Send and Continue wait. The composer keeps what
-you write, and Return in it presses **Sign in**. A provider that signs in with a
-command, such as Claude, runs it in a terminal the card holds, on the chat's
-machine; once the command ends and the account is there, the card goes and Send
-works. While that terminal holds the keyboard, the Settings shortcut gives the
-keyboard back to the card's **Cancel**. A provider that signs in on a web page
-opens it in your browser, on the computer you run Attn on, and **Open the page
-again** opens it again. **Cancel** stops a sign-in in the terminal or the
-browser, and closing the chat's tile stops it too. When a sign-in fails or is
-cancelled, the card says why and offers **Try again**. When a provider signs you
-out in the middle of a chat, its run ends saying so and the card comes back; the
-chat is kept.
+you write, and Return in it presses the card's main button. A provider that
+signs in with a command, such as Claude, runs it in a terminal the card holds,
+on the chat's machine; once the command ends and the account is there, the card
+goes and Send works. While that terminal holds the keyboard, the Settings
+shortcut gives the keyboard back to the card's **Cancel**. A provider that signs
+in on a web page, such as ChatGPT or agy, opens it in your browser, on the
+computer you run Attn on, and the card's field takes what the page gives you:
+the code it shows, or the address of a page that does not load at the end.
+**Open the page again** opens it again, and **Copy link** copies it, to sign in
+from another computer. When the provider refuses what you pasted, the card says
+why and the field takes the next paste. **Cancel** stops a sign-in, and closing
+the chat's tile stops it too. When a sign-in fails or is cancelled, the card
+says why and offers **Try again**. When a provider signs you out in the middle
+of a chat, its run ends saying so and the card comes back; the chat is kept.
+When a provider's program is not on the chat's machine and Sigma can fetch it,
+as it can agy, the card offers to download it there, and **Cancel** stops the
+download.
 
 Ctrl+Shift+M (⌘⇧M), or the model chip under the composer, opens the model
 picker for the chat. Type to filter, move with the arrows, and press Space to
@@ -144,9 +150,11 @@ member's awareness folders need nothing more.
 In the native app, **Settings → Agents** lists Sigma beside Claude Code and
 Codex, with its executable, default model and default effort. Under them,
 **Chat accounts** has a row for each of Sigma's providers on this machine and on
-each outpost Attn reaches, with the account it is signed in to. **Sign out** and
-**Sign in** are there; signing in draws the chat's sign-in card under the row,
-and leaving Settings stops a sign-in that no chat asks for. Sigma takes no
+each outpost Attn reaches, named as Sigma names it, with the account it is
+signed in to. **Sign out**, **Sign in** and, for a program that is not there,
+**Download** are on the rows; signing in or downloading draws the chat's card
+under the row, and leaving Settings stops a sign-in that no chat asks for.
+**Remove** deletes a program Sigma downloaded. Sigma takes no
 context cap, so its card has none and the palette offers no cap for a Sigma
 session. The automation form offers Sigma. With harness logos on, a Sigma
 session's row in the sidebar shows Sigma's mark.

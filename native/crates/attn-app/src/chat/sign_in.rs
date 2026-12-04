@@ -4,8 +4,9 @@
 
 use attn_client::Facts;
 use attn_ui::Tokens;
+use attn_ui::blocks::Inline;
 use attn_ui::blocks::SignInCard;
-use attn_ui::system::{Button, Look, Size, Type, keys_hint, words};
+use attn_ui::system::{Button, FieldState, Look, Size, Type, keys_hint, line_box, words};
 use rune::{El, Tx};
 
 use crate::State;
@@ -66,7 +67,7 @@ pub(crate) fn provider_card(
     t: &Tokens,
 ) -> Option<El> {
     let card = signs.accounts.card(provider)?;
-    let name = accounts::name(provider);
+    let name = signs.accounts.name(provider);
     let on = if provider.host.is_empty() {
         String::new()
     } else {
@@ -134,17 +135,21 @@ pub(crate) fn provider_card(
                 _ => card,
             }
         }
-        Card::Browser(url) => {
-            let card = SignInCard::new(key, format!("Sign in to {name}{on}")).said(format!(
-                "{name}'s sign-in page opened in your browser. Finish signing in there."
-            ));
+        Card::Browser { url, refused } => {
+            let card = SignInCard::new(key, format!("Sign in to {name}{on}"))
+                .said(format!(
+                    "{name}'s sign-in page opened in your browser. If it shows a code, or ends on a page that does not load, paste the code or that page's address here."
+                ))
+                .body(paste(provider, signs, key, refused, t));
             let card = match url {
-                Some(_) => card.action(press(
-                    "Open the page again",
-                    Look::Plain,
-                    "open",
-                    accounts::open_again,
-                )),
+                Some(_) => card
+                    .action(press(
+                        "Open the page again",
+                        Look::Plain,
+                        "open",
+                        accounts::open_again,
+                    ))
+                    .action(press("Copy link", Look::Plain, "copy", accounts::copy_link)),
                 None => card,
             };
             card.action(press(
@@ -165,8 +170,99 @@ pub(crate) fn provider_card(
                 "retry",
                 accounts::sign_in,
             )),
+        Card::NotInstalled {
+            can_install,
+            message,
+        } => {
+            let card = SignInCard::new(key, format!("{name} is not installed{on}"));
+            if can_install {
+                card.said(format!(
+                    "attn can download {name} and put it on {}.",
+                    machine(provider)
+                ))
+                .action(press(
+                    &format!("Download {name}"),
+                    Look::Primary,
+                    "install",
+                    accounts::install,
+                ))
+            } else {
+                card.said(message.map_or_else(
+                    || format!("Install {name} on {} to chat with it.", machine(provider)),
+                    str::to_owned,
+                ))
+            }
+        }
+        Card::Installing => SignInCard::new(key, format!("Installing {name}{on}"))
+            .said("Downloading…")
+            .action(press(
+                "Cancel",
+                Look::Plain,
+                "cancel",
+                accounts::cancel_install,
+            )),
+        Card::InstallFailed(why) => SignInCard::new(key, format!("{name} is not installed{on}"))
+            .said(why.to_owned())
+            .action(press(
+                "Try again",
+                Look::Primary,
+                "retry",
+                accounts::install,
+            )),
     };
     Some(card.build(t))
+}
+
+fn machine(provider: &Provider) -> &str {
+    if provider.host.is_empty() {
+        "this machine"
+    } else {
+        &provider.host
+    }
+}
+
+/// The field the person pastes the page's code or address into, with Continue, and why the
+/// last paste was refused.
+fn paste(provider: &Provider, signs: &Signs, key: &str, refused: Option<&str>, t: &Tokens) -> El {
+    let edited = provider.clone();
+    let sent = provider.clone();
+    let input = rune_kit::TextInput::new(&signs.accounts.pasted(provider))
+        .key(format!("{key}.paste"))
+        .label("Code or address from the page")
+        .placeholder("Code or address from the page")
+        .on_edit(move |state: &mut State| accounts::paste_field(state, &edited))
+        .on_submit(move |state: &mut State, tx: &mut Tx| {
+            accounts::send_pasted(state, sent.clone(), tx)
+        });
+    let sent = provider.clone();
+    let field = Inline::loose()
+        .w_full()
+        .child(
+            El::from(line_box(input, FieldState::Ready, t))
+                .grow(1.0)
+                .min_w(0.0),
+        )
+        .child(
+            El::from(
+                Button::new("Continue")
+                    .look(Look::Primary)
+                    .size(Size::Compact)
+                    .keycap("↩")
+                    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                        accounts::send_pasted(state, sent.clone(), tx)
+                    })
+                    .build(t),
+            )
+            .key(format!("{key}.continue")),
+        );
+    attn_ui::blocks::Stack::tight()
+        .w_full()
+        .child(field)
+        .children(refused.map(|why| {
+            words(why.to_owned(), Type::Small, t.error)
+                .key(format!("{key}.refused"))
+                .wrap()
+        }))
 }
 
 fn shell(owner: &Owner, facts: &Facts, signs: &Signs, key: &str, t: &Tokens) -> El {
