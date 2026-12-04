@@ -7,6 +7,8 @@ use attn_protocol::{
 };
 use attn_testkit::{Daemon, Target, World, message};
 use serde_json::Value;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::harness_catalogs::{harness, serve};
 use super::{accepting, click, named, open, press_close, state};
@@ -56,26 +58,36 @@ fn chats() -> Vec<Harness> {
 
 /// Settings → Agents on a home with Sigma and a reachable outpost, each listing its providers.
 fn on_accounts(daemon: Daemon) -> World {
-    let (_, stored) = accepting(&[]);
-    serve(&daemon, &stored, chats());
     daemon.on("chat_providers", |request| match request["host"].as_str() {
         Some("outpost-1") => listed("outpost-1", vec![provider("work", "signed_out", None)]),
         _ => listed("", home_providers()),
     });
-    let mut world = World::start(daemon);
+    accounts_page(daemon)
+}
+
+fn outpost(world: &mut World, reach: &str) {
     world.daemon.emit(OutpostsUpdatedMessage {
         outposts: vec![OutpostInfo {
             id: "outpost-1".into(),
             name: "studio".into(),
             destination: "studio:7777".into(),
             state: "connected".into(),
-            reach: "reachable".into(),
+            reach: reach.into(),
             state_since: "2026-11-30T12:00:00Z".into(),
             ..OutpostInfo::default()
         }],
         ..OutpostsUpdatedMessage::new()
     });
     world.settle();
+}
+
+/// Settings → Agents on a home with Sigma and a reachable outpost, its providers as the daemon
+/// answers them.
+fn accounts_page(daemon: Daemon) -> World {
+    let (_, stored) = accepting(&[]);
+    serve(&daemon, &stored, chats());
+    let mut world = World::start(daemon);
+    outpost(&mut world, "reachable");
     open(&mut world);
     click(&mut world, "settings.nav.agents");
     assert_eq!(state(&mut world)["activeSection"], "agents");
@@ -218,5 +230,49 @@ fn closing_settings_cancels_a_sign_in_it_started() {
         sent(&world, "unregister")
             .iter()
             .any(|r| r["id"] == "sess-sign-in")
+    );
+}
+
+#[test]
+fn an_outpost_whose_listing_was_refused_lists_its_accounts_once_it_is_reached_again() {
+    let daemon = Daemon::scripted();
+    let up = Arc::new(AtomicBool::new(false));
+    let answers = up.clone();
+    daemon.on("chat_providers", move |request| {
+        match request["host"].as_str() {
+            Some("outpost-1") if !answers.load(Ordering::SeqCst) => {
+                message(ChatProvidersResultMessage {
+                    host: "outpost-1".into(),
+                    agent: "sigma".into(),
+                    success: false,
+                    error: Some("outpost-1 is not reachable".into()),
+                    ..ChatProvidersResultMessage::new()
+                })
+            }
+            Some("outpost-1") => listed("outpost-1", vec![provider("work", "signed_out", None)]),
+            _ => listed("", home_providers()),
+        }
+    });
+    let mut world = accounts_page(daemon);
+    let asked = |world: &World| {
+        (sent(world, "chat_providers").iter())
+            .filter(|r| r["host"] == "outpost-1")
+            .count()
+    };
+    assert_eq!(asked(&world), 1);
+    assert!(!shows(&world, STUDIO_WORK));
+    outpost(&mut world, "reachable");
+    assert_eq!(
+        asked(&world),
+        1,
+        "a refusal is not asked again while nothing changed"
+    );
+    outpost(&mut world, "unreachable");
+    up.store(true, Ordering::SeqCst);
+    outpost(&mut world, "reachable");
+    assert_eq!(asked(&world), 2);
+    assert_eq!(
+        named(&world, &format!("{STUDIO_WORK}.status")).as_deref(),
+        Some("Not signed in")
     );
 }

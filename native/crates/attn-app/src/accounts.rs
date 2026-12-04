@@ -51,6 +51,9 @@ impl Provider {
 pub(crate) struct Accounts {
     listed: HashMap<Harness, Vec<ChatProvider>>,
     listing: HashSet<Harness>,
+    /// The harnesses whose listing the daemon refused, with the reach their machine had when
+    /// asked; asked again once it changed.
+    refused: HashMap<Harness, Reach>,
     signing: HashMap<Provider, Signing>,
     /// The last end row that said each chat's provider signed it out, by session.
     signed_out: HashMap<String, String>,
@@ -147,9 +150,28 @@ pub(crate) fn press_main(state: &mut State, session: &str, tx: &mut Tx) {
     }
 }
 
+/// Whether the app is connected, and how the outpost `host` names is reached: what a refused
+/// listing waits to change.
+type Reach = (bool, Option<String>);
+
+fn reach(facts: &attn_client::Facts, host: &str) -> Reach {
+    let outpost = (facts.outposts.iter()).find(|outpost| outpost.id == host);
+    (
+        facts.connection == attn_client::Connection::Connected,
+        outpost.map(|outpost| outpost.reach.clone()),
+    )
+}
+
+/// Forgets the refused listings whose machine's reach changed since, so they are asked again.
+pub(crate) fn forget_refusals(state: &mut State) {
+    let facts = &state.facts;
+    (state.window.accounts.refused).retain(|harness, was| *was == reach(facts, &harness.host));
+}
+
 /// Asks the providers of `harness` once at a time; `refresh` reads their accounts again.
 pub(crate) fn list(state: &mut State, harness: Harness, refresh: bool, tx: &mut Tx) {
     if state.facts.connection != attn_client::Connection::Connected
+        || !refresh && state.window.accounts.refused.contains_key(&harness)
         || !accounts(state).listing.insert(harness.clone())
     {
         return;
@@ -161,6 +183,7 @@ pub(crate) fn list(state: &mut State, harness: Harness, refresh: bool, tx: &mut 
         refresh: refresh.then_some(true),
         ..ChatProvidersMessage::new()
     };
+    let asked_under = reach(&state.facts, &harness.host);
     state.ask_as(
         message.request_id.clone(),
         &message,
@@ -170,12 +193,16 @@ pub(crate) fn list(state: &mut State, harness: Harness, refresh: bool, tx: &mut 
                 return;
             }
             let listed = answer.parse::<ChatProvidersResultMessage>();
-            let providers = (listed.filter(|l| l.success))
-                .and_then(|l| l.providers)
-                .unwrap_or_default();
+            accounts(state).listing.remove(&harness);
+            let Some(listed) = listed.filter(|l| l.success) else {
+                accounts(state).refused.insert(harness, asked_under);
+                return;
+            };
             let accounts = accounts(state);
-            accounts.listing.remove(&harness);
-            accounts.listed.insert(harness, providers);
+            accounts.refused.remove(&harness);
+            accounts
+                .listed
+                .insert(harness, listed.providers.unwrap_or_default());
             accounts.changed();
             follow_ready(state, tx);
         },
@@ -218,6 +245,7 @@ pub(crate) fn sign_out(state: &mut State, provider: Provider, tx: &mut Tx) {
 /// Lists, once, the providers of each chat shown; lists again those whose chat a sign-out
 /// ended; ends the sign-in shells of providers that read ready.
 pub(crate) fn follow(state: &mut State, shown: &[String], tx: &mut Tx) {
+    forget_refusals(state);
     for session in shown {
         let Some(provider) = of_chat(&state.facts, session) else {
             continue;

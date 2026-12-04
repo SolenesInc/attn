@@ -12,6 +12,8 @@ use attn_protocol::{
 use attn_testkit::{Daemon, Target, World, key_event, message};
 use rune::Key;
 use serde_json::{Value, json};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::chat_tile::{change, emit, idle, press, rows, sigma, start_as, timeline};
 use crate::wire::terminal::output_frame_to;
@@ -561,4 +563,79 @@ fn a_sign_in_from_settings_takes_the_keys_back_there_and_outlives_settings_while
         1,
         "the chat's card draws the shell now"
     );
+}
+
+fn refused() -> Value {
+    message(ChatProvidersResultMessage {
+        host: "outpost-1".into(),
+        agent: "sigma".into(),
+        success: false,
+        error: Some("outpost-1 is not reachable".into()),
+        ..ChatProvidersResultMessage::new()
+    })
+}
+
+fn reached(world: &mut World, reach: &str) {
+    world.daemon.emit(OutpostsUpdatedMessage {
+        outposts: vec![OutpostInfo {
+            id: "outpost-1".into(),
+            name: "studio".into(),
+            destination: "studio:7777".into(),
+            state: "connected".into(),
+            reach: reach.into(),
+            state_since: "2026-11-30T12:00:00Z".into(),
+            ..OutpostInfo::default()
+        }],
+        ..OutpostsUpdatedMessage::new()
+    });
+    world.settle();
+}
+
+#[test]
+fn a_chat_whose_listing_was_refused_shows_its_card_once_its_outpost_is_reached_again() {
+    let daemon = Daemon::scripted();
+    let up = Arc::new(AtomicBool::new(false));
+    let answers = up.clone();
+    daemon.on("chat_providers", move |_| {
+        if answers.load(Ordering::SeqCst) {
+            providers("signed_out")
+        } else {
+            refused()
+        }
+    });
+    let mut world = start_as(daemon, on_outpost());
+    emit(&mut world, 1, true, timeline(rows(), idle()));
+    reached(&mut world, "unreachable");
+    let asked = sent(&world, "chat_providers").len();
+    assert!(!shows(&world, CARD));
+    emit(&mut world, 2, true, timeline(rows(), idle()));
+    assert_eq!(
+        sent(&world, "chat_providers").len(),
+        asked,
+        "a refusal is not asked again while the outpost's reach stays"
+    );
+    up.store(true, Ordering::SeqCst);
+    reached(&mut world, "reachable");
+    assert_eq!(sent(&world, "chat_providers").len(), asked + 1);
+    assert!(shows(&world, CARD), "{}", world.screen());
+}
+
+#[test]
+fn a_chat_harness_that_lists_no_providers_is_not_asked_again() {
+    let daemon = Daemon::scripted();
+    daemon.on("chat_providers", |_| {
+        message(ChatProvidersResultMessage {
+            host: "outpost-1".into(),
+            agent: "sigma".into(),
+            providers: Some(Vec::new()),
+            success: true,
+            ..ChatProvidersResultMessage::new()
+        })
+    });
+    let mut world = start_as(daemon, on_outpost());
+    emit(&mut world, 1, true, timeline(rows(), idle()));
+    reached(&mut world, "unreachable");
+    reached(&mut world, "reachable");
+    assert_eq!(sent(&world, "chat_providers").len(), 1);
+    assert!(!shows(&world, CARD));
 }

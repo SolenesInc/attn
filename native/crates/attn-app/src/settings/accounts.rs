@@ -43,6 +43,7 @@ pub(super) fn follow(state: &mut State, tx: &mut Tx) {
     if !open(state) {
         return;
     }
+    accounts::forget_refusals(state);
     for harness in harnesses(state) {
         if state.window.accounts.listed(&harness).is_none() {
             accounts::list(state, harness, false, tx);
