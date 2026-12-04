@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-usage="usage: scripts/rune-upstream digest
+usage="usage: scripts/rune-upstream digest | scorecard [<upstream-commit>]
 
 digest prints what the next sync brings: the commits on upstream's dev after
 its merge base with the fork's main, oldest first, each with the changelog
@@ -19,7 +19,16 @@ area it fits:
 The first three areas are read from words in the commit's subject, its
 conventional-commit scope included. A commit that changes a file the fork's main changed
 names those files after \"touches\", in any area: the sync may conflict there.
-The first line names upstream's dev and the merge base."
+The first line names upstream's dev and the merge base.
+
+scorecard prints the columns of docs/internal/rune-syncs.md that git computes,
+for merging the upstream commit (upstream's dev by default) into the fork's
+main:
+
+  commits           upstream's commits after the merge base, merges left out
+  conflicted files  the files git merge-tree --write-tree reports in conflict
+  fork delta        the upstream files the fork's main modified since the
+                    merge base, and the lines it added and removed in them"
 
 upstream="${RUNE_UPSTREAM:-https://github.com/anomalyco/rune.git}"
 fork="${RUNE_FORK:-git@github.com:SolenesInc/rune.git}"
@@ -31,6 +40,7 @@ die() { echo "rune-upstream: $*" >&2; exit 1; }
 
 case "${1-}" in
   digest) [ "$#" -eq 1 ] || { echo "$usage" >&2; exit 2; } ;;
+  scorecard) [ "$#" -le 2 ] || { echo "$usage" >&2; exit 2; } ;;
   -h | --help) echo "$usage"; exit 0 ;;
   *) echo "$usage" >&2; exit 2 ;;
 esac
@@ -42,6 +52,25 @@ git -C "$clone" fetch -q --no-tags "$fork" "+refs/heads/main:$trunk"
 
 g() { git -C "$clone" -c core.quotepath=false "$@"; }
 described() { g log -1 --format='%h (%as)' --abbrev=8 "$1"; }
+
+scorecard() {
+  local upstream base conflicts
+  upstream="$(g rev-parse --verify -q "${1:-$upstream_dev}^{commit}")" ||
+    die "${1} is not a commit in $clone"
+  base="$(g merge-base "$trunk" "$upstream")" ||
+    die "the fork's main and $upstream share no commit"
+  conflicts="$(g merge-tree --write-tree --name-only --no-messages "$trunk" "$upstream")" ||
+    [ "$?" -eq 1 ] || die "git merge-tree failed"
+  echo "upstream          $(described "$upstream")"
+  echo "fork main         $(described "$trunk")"
+  echo "merge base        $(described "$base")"
+  echo "commits           $(g rev-list --count --no-merges "$base..$upstream")"
+  echo "conflicted files  $(tail -n +2 <<<"$conflicts" | grep -c . || true)"
+  g diff --numstat --no-renames --diff-filter=M "$base" "$trunk" |
+    awk '{ files++; if ($1 != "-") { added += $1; removed += $2 } }
+      END { printf "fork delta        %d upstream files, +%d -%d lines\n", files, added, removed }'
+}
+if [ "$1" = scorecard ]; then scorecard "${2-}"; exit; fi
 
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/rune-upstream.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT

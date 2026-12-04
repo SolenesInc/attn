@@ -79,13 +79,11 @@ above all the GPU test deadlock: run one test command at a time.
 
 ## Measure the build's memory
 
-Measure a cold build of the `rune` lib tests in the worktree with
-`rune-build-peak.sh`, attached to seed `s-34s0yf` (its folder is
-`artifact_dir` in `attn seed show s-34s0yf --json`):
+Measure a cold build of the `rune` lib tests in the sync's Rune worktree. Run
+attn's `scripts/rune-build-peak` from the attn folder this run started in:
 
 ```sh
-cargo clean -p rune
-bash <artifact_dir>/rune-build-peak.sh "$PWD" cargo test -j 8 -p rune --lib --no-run
+scripts/rune-build-peak ~/projects/rune--sync-<yyyy-mm-dd>
 ```
 
 Note `peak_anon_GB`. If it passes the limit in

@@ -84,12 +84,10 @@ next sync brings, by area. The weekly sync runs from
 `.agents/skills/rune-upstream-sync`.
 
 Each sync also measures the build's memory. A cold build of the `rune` lib tests
-on oma must peak under 16 GB, measured by `rune-build-peak.sh` on seed
-`s-34s0yf` (`cargo clean -p rune`, then
-`CARGO_INCREMENTAL=0 cargo test -j 8 -p rune --lib --no-run`). Upstream at
-`13a562d91` peaked at 12.3 GB. Past 16 GB, stop and bring the user the
-measured peak and the options: move generic runtime code behind `RuntimeCore`,
-or port the old fork's erasure of `Runtime<S>`.
+on oma must peak under 16 GB, as `scripts/rune-build-peak <rune-worktree>`
+measures it. [Rune syncs](rune-syncs.md) records each sync's peak. Past 16 GB,
+stop and bring the user the measured peak and the options: move generic runtime
+code behind `RuntimeCore`, or port the old fork's erasure of `Runtime<S>`.
 
 ## Traps
 

@@ -78,6 +78,23 @@ $(line "$fold")"
 [ "$(cat "$work/out")" = "$expected" ] || fail "digest printed something else; expected:
 $expected"
 
+# The fork's own FORK.md is not an upstream file, so its delta is lib.rs alone.
+# Only upstream's caret fix changes the line the fork changed.
+run scorecard || fail "scorecard failed"
+expected="upstream          $(described "$caret")
+fork main         $(git -C "$fork" log -1 --format='%h (%as)' --abbrev=8 main)
+merge base        $(described "$base")
+commits           5
+conflicted files  1
+fork delta        1 upstream files, +1 -1 lines"
+[ "$(cat "$work/out")" = "$expected" ] || fail "scorecard printed something else; expected:
+$expected"
+run scorecard "$wayland" || fail "scorecard for an upstream commit failed"
+grep -qxF "upstream          $(described "$wayland")" "$work/out" &&
+  grep -qxF "commits           3" "$work/out" &&
+  grep -qxF "conflicted files  0" "$work/out" ||
+  fail "scorecard did not stop at the upstream commit it was given"
+
 # A sync merges upstream through the Wayland fix into the fork's main, which
 # moves the merge base: the next digest starts after it.
 git -C "$fork" fetch -q "$work/upstream.git" dev

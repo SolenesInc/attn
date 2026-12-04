@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage="usage: scripts/rune-build-peak <rune-worktree>
+
+Measures the memory a cold build of the rune lib tests needs, the number each
+sync checks against the limit in docs/internal/rune-fork.md. In the worktree it
+builds the tests once so the dependencies are warm, removes the rune crate's
+artifacts with cargo clean -p rune, and builds them again in a systemd user
+unit, reading the unit's anonymous memory every 0.3 s. Every build runs
+cargo test -j 8 -p rune --lib --no-run with sccache and incremental
+compilation off, so two runs measure the same work.
+
+It prints peak_anon_GB, then the largest processes at the peak: RSS in KiB and
+the crate each rustc compiled. Linux with systemd only."
+
+case "${1-}" in
+  -h | --help) echo "$usage"; exit 0 ;;
+  "" | -*) echo "$usage" >&2; exit 2 ;;
+esac
+[ "$#" -eq 1 ] || { echo "$usage" >&2; exit 2; }
+worktree="$(cd "$1" && pwd)"
+build=(cargo test -j 8 -p rune --lib --no-run)
+export CARGO_INCREMENTAL=0 RUSTC_WRAPPER=
+
+log="$(mktemp "${TMPDIR:-/tmp}/rune-build-peak.XXXXXX")"
+trap 'rm -f "$log"' EXIT
+fail() { tail -n 40 "$log" >&2; echo "rune-build-peak: $*" >&2; exit 1; }
+
+cd "$worktree"
+"${build[@]}" >"$log" 2>&1 || fail "the warm-up build failed"
+cargo clean -p rune >"$log" 2>&1 || fail "cargo clean -p rune failed"
+
+processes() {
+  local pid rss crate
+  for pid in $(cat "/sys/fs/cgroup$1/cgroup.procs" 2>/dev/null || true); do
+    rss="$(awk '/^VmRSS/ { print $2 }' "/proc/$pid/status" 2>/dev/null || true)"
+    crate="$(tr '\0' ' ' 2>/dev/null <"/proc/$pid/cmdline" |
+      grep -oE -- '--crate-name [a-z_0-9]+|--test|^[^ ]+' | paste -sd' ' - || true)"
+    echo "${rss:-0} $crate"
+  done | sort -rn | head -n 8 || true
+}
+
+unit="rune-build-peak-$$"
+systemd-run --user --quiet --wait --pipe --collect --unit="$unit" -p MemoryAccounting=yes \
+  -p WorkingDirectory="$worktree" -E PATH="$PATH" -E HOME="$HOME" \
+  -E CARGO_INCREMENTAL=0 -E RUSTC_WRAPPER= "${build[@]}" </dev/null >"$log" 2>&1 &
+measured=$!
+cgroup="" peak=0 at_peak=""
+while kill -0 "$measured" 2>/dev/null; do
+  [ -n "$cgroup" ] || cgroup="$(systemctl --user show -p ControlGroup --value "$unit.service" 2>/dev/null || true)"
+  if [ -n "$cgroup" ]; then
+    anon="$(awk '$1 == "anon" { print $2 }' "/sys/fs/cgroup$cgroup/memory.stat" 2>/dev/null || true)"
+    if [ "${anon:-0}" -gt "$peak" ]; then peak="$anon" at_peak="$(processes "$cgroup")"; fi
+  fi
+  sleep 0.3
+done
+wait "$measured" || fail "the measured build failed"
+
+awk -v bytes="$peak" 'BEGIN { printf "peak_anon_GB %.2f\n", bytes / 1073741824 }'
+echo "$at_peak"
