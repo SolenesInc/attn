@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Weekly Rune sync can publish a different candidate after measuring",
+  "at": "2026-12-04T21:05:42.557Z",
+  "detail": "Exact-head scripts with isolated fixtures confirmed that a fork fix arriving after the Mac measurement may be merged into the candidate by rune-bump from newly fetched trunk. A clean merge can publish a different candidate and pin without performance evidence for that revision or a push refusal. Retry instructions also allow candidate changes after gates. Bind verification to the candidate published and rerun affected gates after a candidate change.\n"
+}
