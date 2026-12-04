@@ -77,7 +77,7 @@ func TestOnlyARunThatStartsInTheAutomationsQueueIsToldToCloseItselfWhenItHasNoth
 	}
 }
 
-const inQueueLine = "This run waits for the user in their queue. When you finish, end your turn and do not close yourself"
+const inQueueLine = "This run waits for the user in their queue. When you finish, do not close yourself"
 
 func TestEachOccurrenceAKeptAgentReceivesCarriesTheQueueGuidanceOfItsAutomationWhenDelivered(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
@@ -150,6 +150,124 @@ func TestEachOccurrenceAKeptAgentReceivesCarriesTheQueueGuidanceOfItsAutomationW
 	}
 	if !strings.Contains(next, closeWhenDoneLine) || !strings.Contains(next, "attn agent close --self") || strings.Contains(next, inQueueLine) {
 		t.Errorf("after the automation left the queue the kept agent read %q, want it told to close itself when it has nothing for the user", next)
+	}
+}
+
+func TestAKeptAgentOpensItsTurnAfterAQuietOccurrenceWhenTheResultNeedsTheUser(t *testing.T) {
+	for _, surface := range []string{"cli", "tools"} {
+		for _, joinQueue := range []string{"true", "false"} {
+			t.Run(surface+"/join_queue_"+joinQueue, func(t *testing.T) {
+				keptAgentFollowsAQuietOccurrence(t, surface, joinQueue)
+			})
+		}
+	}
+}
+
+func keptAgentFollowsAQuietOccurrence(t *testing.T, surface, joinQueue string) {
+	w := newWorld(t, fakeagent.Claude)
+	app, cli := w.App(), w.Client()
+	if err := os.MkdirAll(w.Path(""), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	setSetting(t, app, "queue_mode_enabled", "true")
+	setSetting(t, app, "queue_quiet_notifications", "true")
+	if surface == "tools" {
+		setSetting(t, app, "agent_tools_enabled", "true")
+	}
+	spec := strings.Replace(automationSingletonSpec(w, "Sweep", "latest", ""), "*/2 * * * *", "@every 1s", 1)
+	id := applyAutomation(t, cli, strings.Replace(spec, "trigger:", "join_queue: "+joinQueue+"\ntrigger:", 1)).ID
+	occurrence := func(earlier ...string) protocol.AutomationRunSummary {
+		t.Helper()
+		setAutomationEnabled(t, cli, id, true)
+		run := awaitNextDeliveredRun(t, w, app, id, earlier...)
+		setAutomationEnabled(t, cli, id, false)
+		return run
+	}
+
+	first := occurrence()
+	session, seed := protocol.Deref(first.SessionID), protocol.Deref(first.SeedID)
+	agent := w.Launched(string(session))
+	agent.Prompted()
+	working := testworld.AwaitSession(app, string(session), func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	agent.Reply("Swept. <!-- attn:state=idle -->")
+	stopped := testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	if protocol.Deref(stopped.TurnOwed) {
+		stopped = settleFromApp(app, stopped)
+	}
+	tools := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(string(session)))}
+
+	since := regexp.MustCompile("(?:--since |since: )([0-9]+)")
+	quietOccurrence := func(run protocol.AutomationRunSummary) (protocol.Session, string) {
+		t.Helper()
+		if protocol.Deref(run.SessionID) != session || protocol.Deref(run.SeedID) != seed {
+			t.Fatalf("occurrence %s ran on %s/%s, want the kept session %s on %s", run.ID, protocol.Deref(run.SessionID), protocol.Deref(run.SeedID), session, seed)
+		}
+		agent.DeliveredPrompt()
+		working := testworld.AwaitStateAfter(app, stopped, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+		inbox := readInbox(t, cli, string(session), 0)
+		bookmark := since.FindStringSubmatch(inboxContents(inbox.Items))
+		if !protocol.Deref(inbox.QuietNotifications) || bookmark == nil {
+			t.Fatalf("the kept agent's inbox is %+v, want a quiet update to its seed since a bookmark", inbox)
+		}
+		from, _ := strconv.Atoi(bookmark[1])
+		shown, err := cli.SeedShowSince(session, seed, from)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, note := range shown.Notes {
+			if strings.Contains(note.Body, run.ID) {
+				return working, note.Body
+			}
+		}
+		t.Fatalf("seed %s holds no note for occurrence %s", seed, run.ID)
+		return protocol.Session{}, ""
+	}
+	follow := func(note string, needsUser bool) {
+		t.Helper()
+		switch {
+		case needsUser && surface == "cli" && strings.Contains(note, "run `attn turn open`"):
+			if _, err := cli.AgentTurn(session, protocol.AgentTurnActionOpen); err != nil {
+				t.Fatal(err)
+			}
+		case needsUser && surface == "tools" && strings.Contains(note, "pass `turn_open()` to `attn_record`"):
+			if text, failed := tools.script(t, "attn_record", "turn_open()"); failed {
+				t.Fatalf("turn_open refused: %s", text)
+			}
+		case !needsUser && surface == "cli" && strings.Contains(note, "run `attn agent close --self"):
+			if _, err := cli.AgentClose(string(session), session, "Nothing to act on."); err != nil {
+				t.Fatal(err)
+			}
+		case !needsUser && surface == "tools" && strings.Contains(note, "pass `agent_close({self: true"):
+			if text, failed := tools.script(t, "attn_do", `agent_close({self: true, reason: "Nothing to act on."})`); failed {
+				t.Fatalf("agent_close refused: %s", text)
+			}
+		}
+	}
+
+	second := occurrence(first.ID)
+	working, note := quietOccurrence(second)
+	follow(note, true)
+	agent.Reply("The sweep found a regression to review. <!-- attn:state=idle -->")
+	stopped = testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	if !protocol.Deref(stopped.TurnOwed) {
+		t.Fatalf("after following the note %q with a result for the user, the kept session stopped with no turn owed", note)
+	}
+	stopped = settleFromApp(app, stopped)
+
+	third := occurrence(first.ID, second.ID)
+	working, note = quietOccurrence(third)
+	follow(note, false)
+	if joinQueue == "false" {
+		agent.AwaitGone()
+		if by := protocol.Deref(showSession(t, cli, string(session)).ClosedBy); by != string(session) {
+			t.Fatalf("after following the note %q with nothing for the user, the session was closed by %q, want itself", note, by)
+		}
+		return
+	}
+	agent.Reply("Nothing to act on. <!-- attn:state=idle -->")
+	stopped = testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	if protocol.Deref(stopped.TurnOwed) || !slices.Contains(queriedIDs(t, cli, ""), string(session)) {
+		t.Fatalf("a queue run with nothing for the user stopped as %+v, want it open with no turn owed", stopped)
 	}
 }
 

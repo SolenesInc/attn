@@ -5400,12 +5400,32 @@
                                     {
                                       "kind": "text",
                                       "id": "automation.close-when-done-tools",
-                                      "source": "content/automation/close-when-done-tools.md"
+                                      "source": "content/automation/close-when-done-tools.md",
+                                      "bindings": [
+                                        {
+                                          "name": "needs_user",
+                                          "node": {
+                                            "kind": "text",
+                                            "id": "automation.end-turn",
+                                            "source": "content/automation/end-turn.md"
+                                          }
+                                        }
+                                      ]
                                     },
                                     {
                                       "kind": "text",
                                       "id": "automation.close-when-done",
-                                      "source": "content/automation/close-when-done.md"
+                                      "source": "content/automation/close-when-done.md",
+                                      "bindings": [
+                                        {
+                                          "name": "needs_user",
+                                          "node": {
+                                            "kind": "text",
+                                            "id": "automation.end-turn",
+                                            "source": "content/automation/end-turn.md"
+                                          }
+                                        }
+                                      ]
                                     }
                                   ]
                                 }
@@ -5596,19 +5616,104 @@
                       {
                         "kind": "text",
                         "id": "automation.close-when-done-tools",
-                        "source": "content/automation/close-when-done-tools.md"
+                        "source": "content/automation/close-when-done-tools.md",
+                        "bindings": [
+                          {
+                            "name": "needs_user",
+                            "node": {
+                              "kind": "choose",
+                              "condition": {
+                                "field": {
+                                  "name": "agent_tools",
+                                  "kind": "flag",
+                                  "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                                },
+                                "test": "enabled"
+                              },
+                              "children": [
+                                {
+                                  "kind": "text",
+                                  "id": "automation.open-turn-tools",
+                                  "source": "content/automation/open-turn-tools.md"
+                                },
+                                {
+                                  "kind": "text",
+                                  "id": "automation.open-turn",
+                                  "source": "content/automation/open-turn.md"
+                                }
+                              ]
+                            }
+                          }
+                        ]
                       },
                       {
                         "kind": "text",
                         "id": "automation.close-when-done",
-                        "source": "content/automation/close-when-done.md"
+                        "source": "content/automation/close-when-done.md",
+                        "bindings": [
+                          {
+                            "name": "needs_user",
+                            "node": {
+                              "kind": "choose",
+                              "condition": {
+                                "field": {
+                                  "name": "agent_tools",
+                                  "kind": "flag",
+                                  "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                                },
+                                "test": "enabled"
+                              },
+                              "children": [
+                                {
+                                  "kind": "text",
+                                  "id": "automation.open-turn-tools",
+                                  "source": "content/automation/open-turn-tools.md"
+                                },
+                                {
+                                  "kind": "text",
+                                  "id": "automation.open-turn",
+                                  "source": "content/automation/open-turn.md"
+                                }
+                              ]
+                            }
+                          }
+                        ]
                       }
                     ]
                   },
                   {
-                    "kind": "text",
-                    "id": "automation.in-queue",
-                    "source": "content/automation/in-queue.md"
+                    "kind": "join",
+                    "separator": " ",
+                    "children": [
+                      {
+                        "kind": "text",
+                        "id": "automation.in-queue",
+                        "source": "content/automation/in-queue.md"
+                      },
+                      {
+                        "kind": "choose",
+                        "condition": {
+                          "field": {
+                            "name": "agent_tools",
+                            "kind": "flag",
+                            "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                          },
+                          "test": "enabled"
+                        },
+                        "children": [
+                          {
+                            "kind": "text",
+                            "id": "automation.open-turn-tools",
+                            "source": "content/automation/open-turn-tools.md"
+                          },
+                          {
+                            "kind": "text",
+                            "id": "automation.open-turn",
+                            "source": "content/automation/open-turn.md"
+                          }
+                        ]
+                      }
+                    ]
                   }
                 ]
               }
@@ -10771,5 +10876,5 @@
       ]
     }
   ],
-  "definitions_hash": "a9c647a1124f3c824532366adca59103166b702f51669f065f5da67557736b47"
+  "definitions_hash": "f27783a291164ceaa8b7c40795b5363c774a708031ac0dd7b208c185bf0274ad"
 }

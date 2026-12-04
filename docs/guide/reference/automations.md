@@ -191,7 +191,9 @@ the agent gave, and `attn session reopen <session>` resumes it, with the
 one agent, with **Same agent** or one reviewer per pull request, reopens that
 agent for its next run, as it does after you close the agent yourself. Each run
 tells that agent what `join_queue` says when the run starts: close itself when
-it is off, or wait for you when it is on.
+it is off and the result needs nothing from you, or stay open when it is on. A
+later run reaches the agent as a notification, which may not put it in a queue
+when it stops, so Attn also tells it to open its turn when the result needs you.
 
 ## Managing automations
 
