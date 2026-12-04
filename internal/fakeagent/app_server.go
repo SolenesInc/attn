@@ -28,7 +28,7 @@ import (
 const (
 	Sigma                  = Harness("sigma")
 	SampleServer           = Harness("sample-server")
-	serverIdleGrace        = 300 * time.Millisecond
+	serverIdleGrace        = 30 * time.Second // the real Sigma server's, docs/internal/harnesses/sigma.md
 	serverProtocol         = 6
 	methodServerFakeReply  = "attn-fake/reply"
 	methodAwaitInterrupt   = "await_interrupt"
@@ -43,6 +43,7 @@ const (
 	methodCompactions      = "compactions"
 	methodAnswerCompact    = "answer_compact"
 	methodReplyWorkerWaits = "reply_while_a_worker_waits"
+	methodEndIdleGrace     = "end_idle_grace"
 )
 
 type appServerFlavor struct {
@@ -345,6 +346,7 @@ type appServer struct {
 	submissions     map[string]chan ServerSubmission
 	interrupts      map[string]chan struct{}
 	idle            *time.Timer
+	graceEnded      bool
 	offline         chan struct{}
 	mcp             map[string]mcpRegistration
 	mcpChanged      chan struct{}
@@ -450,7 +452,23 @@ func (s *appServer) idleSoon() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if len(s.conns) == 0 {
-		s.idle = time.AfterFunc(serverIdleGrace, s.stop)
+		grace := serverIdleGrace
+		if s.graceEnded {
+			grace = 0
+		}
+		if s.idle != nil {
+			s.idle.Stop()
+		}
+		s.idle = time.AfterFunc(grace, s.stop)
+	}
+}
+
+func (s *appServer) endIdleGrace() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.graceEnded = true
+	if s.idle != nil && s.idle.Stop() {
+		s.stop()
 	}
 }
 
@@ -932,6 +950,9 @@ func (s *appServer) handleKit(_ *rpcPeer, method string, raw json.RawMessage) (a
 		return nil, err
 	}
 	switch method {
+	case methodEndIdleGrace:
+		s.endIdleGrace()
+		return struct{}{}, nil
 	case "control-counts":
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -1239,8 +1260,12 @@ func (s *AppServer) RunTool(conversation, command string) string {
 
 func (s *AppServer) Env() []string { return s.fake.Env }
 
+// AwaitStopped ends the server's idle grace, so a server that holds no connection exits now instead of after the real server's 30 s, and waits for it to exit.
 func (s *AppServer) AwaitStopped() {
 	s.t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), HangGuard)
+	defer cancel()
+	_ = s.fake.peer.call(ctx, methodEndIdleGrace, nil, nil)
 	select {
 	case <-s.fake.peer.done:
 	case <-time.After(HangGuard):
