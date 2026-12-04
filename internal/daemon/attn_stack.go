@@ -26,6 +26,7 @@ func (d *Daemon) runWorkflowInstall(ctx context.Context, c command.Caller, a com
 }
 
 func (d *Daemon) syncAttnStack(on bool) error {
+	harnesses := d.harnessIDs()
 	if on {
 		cfg, err := d.store.GetDelegationPreferences()
 		if err != nil {
@@ -34,8 +35,9 @@ func (d *Daemon) syncAttnStack(on bool) error {
 		if !cfg.WorkflowSkillEnabled {
 			return fmt.Errorf("%s", attnStackNeedsWorkflowSkill)
 		}
+		harnesses = d.availableDelegationHarnesses()
 	}
-	paths, attempted, err := attnskill.SyncAttnStack(d.workflowSkillsDirs(d.availableDelegationHarnesses()), on)
+	paths, attempted, err := attnskill.SyncAttnStack(d.workflowSkillsDirs(harnesses), on)
 	switch {
 	case err != nil:
 		return fmt.Errorf("install the Attn Stack: %w", err)

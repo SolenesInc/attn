@@ -26,6 +26,14 @@ func (d *Daemon) harnesses() []harness.Harness {
 	return append(d.builtinHarnesses(), d.pluginHarnesses.Harnesses()...)
 }
 
+func (d *Daemon) harnessIDs() []string {
+	var ids []string
+	for _, h := range d.harnesses() {
+		ids = append(ids, h.Facts().ID)
+	}
+	return ids
+}
+
 func (d *Daemon) builtinHarnesses() []harness.Harness {
 	return slices.Clone(d.builtins)
 }

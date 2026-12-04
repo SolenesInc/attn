@@ -216,3 +216,50 @@ func TestTheAttnStackTurnsOffWhileSigmaNamesARelativeProviderFolder(t *testing.T
 		}
 	}
 }
+
+func TestTurningTheAttnStackOffRemovesItsLeavesFromAHarnessNoLongerAvailable(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude, fakeagent.Sigma)
+	sigmaHome := os.Getenv("SIGMA_HOME")
+	providerHome := filepath.Join(t.TempDir(), "claude-work")
+	if err := os.MkdirAll(sigmaHome, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	config := "[providers.work]\ndriver = \"claude\"\nconfig_dir = \"" + providerHome + "\"\n"
+	if err := os.WriteFile(filepath.Join(sigmaHome, "config.toml"), []byte(config), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sigmaSkills := []string{filepath.Join(sigmaHome, "skills"), filepath.Join(providerHome, "skills")}
+	app, cli := w.App(), w.Client()
+	setSetting(t, app, "sigma_enabled", "true")
+	awaitAgentAvailable(app, "sigma")
+	if err := cli.RunCommand("workflow install", "", map[string]any{}, &protocol.DelegateRolesChangeResult{}); err != nil {
+		t.Fatal(err)
+	}
+	setSetting(t, app, "attn_stack_enabled", "true")
+	for _, skills := range sigmaSkills {
+		for _, leaf := range attnStackLeaves {
+			if _, err := os.Stat(filepath.Join(skills, leaf, "SKILL.md")); err != nil {
+				t.Fatalf("turning the Attn Stack on with Sigma: %v", err)
+			}
+		}
+	}
+	yours := filepath.Join(sigmaSkills[0], "a-discuss", "notes.md")
+	if err := os.WriteFile(yours, []byte("my notes"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	setSetting(t, app, "sigma_enabled", "false")
+	setSetting(t, app, "attn_stack_enabled", "false")
+	for _, skills := range sigmaSkills {
+		for _, leaf := range attnStackLeaves {
+			for _, name := range []string{"SKILL.md", filepath.Join("agents", "openai.yaml")} {
+				if _, err := os.Stat(filepath.Join(skills, leaf, name)); !os.IsNotExist(err) {
+					t.Errorf("turning the Attn Stack off while Sigma is off kept %s: %v", filepath.Join(skills, leaf, name), err)
+				}
+			}
+		}
+	}
+	if kept, err := os.ReadFile(yours); err != nil || string(kept) != "my notes" {
+		t.Errorf("turning the Attn Stack off took the user's %s: %q, %v", yours, kept, err)
+	}
+}
