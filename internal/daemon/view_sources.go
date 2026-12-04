@@ -192,8 +192,7 @@ func viewScriptChange(folder string, command viewCommand, files []string) string
 const viewValuesOwner = "view"
 
 // viewValuesDir is where this machine keeps the last output of each run=
-// command of the view at path, beside a file that names the view. A view
-// shown again draws those values until its command's next run ends.
+// command of the view at path, beside a file that names the view.
 func viewValuesDir(path string) string {
 	sum := sha256.Sum256([]byte(path))
 	return filepath.Join(config.DataDir(), "view-values", hex.EncodeToString(sum[:]))
@@ -267,6 +266,12 @@ type viewRun struct {
 	size    int
 	digest  [sha256.Size]byte
 	failure string
+}
+
+// showOthers gives run the values the line it replaced printed last. They
+// carry no digest, so the first output of run's own command counts as new.
+func (run *viewRun) showOthers(has bool, values any, size int) {
+	run.has, run.values, run.size = has, values, size
 }
 
 func (run *viewRun) halt() {
@@ -364,8 +369,12 @@ func (d *Daemon) followViewRuns(path string) bool {
 		run := held[r.command.line]
 		if run == nil {
 			run = &viewRun{}
-			if was, replaced := replacedViewLine(runs.started[path], lines); replaced && state == protocol.ViewRunStateChanged && held[was] != nil {
-				run.has, run.values, run.size, run.digest = held[was].has, held[was].values, held[was].size, held[was].digest
+			if was, replaced := replacedViewLine(runs.started[path], lines); replaced && state == protocol.ViewRunStateChanged {
+				if last := held[was]; last != nil {
+					run.showOthers(last.has, last.values, last.size)
+				} else if values, output, found := readLastViewValues(path, was); found {
+					run.showOthers(true, values, len(output))
+				}
 			} else if values, output, found := readLastViewValues(path, r.command.line); found {
 				run.has, run.values, run.size, run.digest = true, values, len(output), sha256.Sum256(output)
 			}

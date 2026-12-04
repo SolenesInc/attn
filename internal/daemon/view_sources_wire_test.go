@@ -386,3 +386,44 @@ func TestAViewsLastValuesOutliveADaemonRestart(t *testing.T) {
 		}
 	})
 }
+
+func TestACommandWhoseLineChangedStillShowsItsLastValuesWhenTheUserComesBackToItsDesktop(t *testing.T) {
+	inBubble(t, func(t *testing.T, w *world) {
+		app, cli := w.App(), w.Client()
+		profileID := app.SelectedProfile()
+		placeSessions(t, w, app, cli, "s1")
+		setSetting(t, app, "views_enabled", "true")
+		folder := w.Path("main")
+		view := filepath.Join(folder, "view.md")
+		writeViewFolder(t, folder, map[string]string{"view.md": liveView})
+		writeStatusScript(t, folder, statusScript)
+		opened := openLiveView(t, app, cli, view)
+		mark := len(app.Log())
+		startView(app, opened)
+		awaitRunTile(app, view, mark, func(v *protocol.ViewDocument) bool {
+			return viewValues(v)["scripts/status.sh"] == `{"runs":1,"state":"green"}`
+		})
+		changed := func(v *protocol.ViewDocument) bool {
+			return runCommandState(v) == `changed was "scripts/status.sh" when you started it`
+		}
+		mark = len(app.Log())
+		writeViewFolder(t, folder, map[string]string{"view.md": strings.Replace(liveView, "scripts/status.sh", "scripts/status.sh --all", 1)})
+		w.advance(time.Second)
+		awaitRunTile(app, view, mark, changed)
+
+		elsewhere := createDesktop(app, profileID)
+		switchDesktop(app, profileID, elsewhere.ID)
+		mark = len(app.Log())
+		switchDesktop(app, profileID, opened.DesktopID)
+		back := awaitRunTile(app, view, mark, changed)
+		if got := viewValues(back.View)["scripts/status.sh --all"]; got != `{"runs":1,"state":"green"}` {
+			t.Errorf("back on its desktop the view whose command line changed shows %q, want the last values of the line the user started", got)
+		}
+		if got := viewSourceStates(back.View)["scripts/status.sh --all"]; got != "out_of_date " {
+			t.Errorf("back on its desktop the changed command's source is %q, want out_of_date", got)
+		}
+		if runs := viewRuns(t, folder); runs != 1 {
+			t.Errorf("the changed command ran %d times, want only the 1 run the user started", runs)
+		}
+	})
+}
