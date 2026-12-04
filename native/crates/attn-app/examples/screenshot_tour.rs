@@ -6394,8 +6394,8 @@ fn asks_sections(dark: bool, stacked: bool) {
     snap(&mut world, name, dark);
 }
 
-/// The asks rail grouped by agent: one agent with two open asks (count badge), another with one,
-/// a snoozed agent, and a flat replied ask.
+/// The asks rail grouped by agent: one agent with two open asks under its byline, another with
+/// one, a snoozed agent, and a replied ask under its asker.
 fn asks_grouped(dark: bool, stacked: bool) {
     let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
     let sessions = state.sessions.get_or_insert_default();

@@ -2,12 +2,12 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use attn_protocol::{Ask, AskAnswer, AskQuestion, AskSeedMention, AskThread, Session};
-use attn_ui::blocks::{Block, Disclosure, Inline, List, Popover, Section, Sheet, Stack};
+use attn_ui::blocks::{Block, Byline, Disclosure, Inline, List, Popover, Section, Sheet, Stack};
 use attn_ui::system::{
-    AskChip, Button, Choice, DotShape, DotSize, FieldState, GroupHead, IconSize, ListRow, Look,
-    Reading, Size, Tone, Type, answers, area_box, ask_mark, attention, checks, count_badge, dot,
-    drop_overlay, file_chip, file_kind, file_size, icon_button, image_tile, keycaps, keys_hint,
-    line_box, read_as, tag, words,
+    AskChip, Button, Choice, DotShape, DotSize, FieldState, IconSize, ListRow, Look, Reading, Size,
+    Tone, Type, answers, area_box, ask_mark, attention, checks, count_badge, dot, drop_overlay,
+    file_chip, file_kind, file_size, icon_button, image_tile, keycaps, keys_hint, line_box,
+    read_as, tag, words,
 };
 use attn_ui::{Frame, Tokens, glyph};
 use rune::{El, Image, Key, KeyEvent, Side, SurfaceFit, Tx, col, row};
@@ -39,8 +39,9 @@ const QUESTION_W: f32 = MEASURE + 32.0;
 const BESIDE_LEAST: f32 = RAIL_W + 420.0;
 /// The narrowest the panel reads a seed's page or a document in, the least an ask reads in.
 const PANEL_LEAST: f32 = 420.0;
-/// How many asks the list over the ask shows before it scrolls: three, and half of the next, so
-/// it reads as a list that goes on and leaves the sheet to the ask it shows.
+/// How much of the list over the ask shows before it scrolls: three and a half groups of one
+/// ask, each its byline and a one-line row, so it reads as a list that goes on and leaves the
+/// sheet to the ask it shows.
 const SHOWN_ASKS: f32 = 3.5;
 
 pub(super) fn choice_key(question: &str, i: usize) -> String {
@@ -226,7 +227,7 @@ pub(crate) fn sheet(state: &State, t: &Tokens, scale: f32) -> El {
         Some(at) => {
             let item = &items[at];
             let floor = ListRow::two_line_height();
-            let rows = floor * SHOWN_ASKS;
+            let rows = ListRow::attributed_height() * SHOWN_ASKS;
             let list = list(state, &items, &item.ask.id, now_ms, t)
                 .scrolling_up_to(rows, t)
                 .shrink()
@@ -324,95 +325,91 @@ fn empty(replied: usize, showing: bool, t: &Tokens) -> Block {
 
 fn list(state: &State, items: &[Item<'_>], shown: &str, now_ms: i64, t: &Tokens) -> List {
     let replied = items.iter().any(|i| i.ask.reply.is_some());
-    let mut rows = Vec::new();
-    let mut at = 0;
     let live_end = items
         .iter()
         .position(|i| i.snoozed_until.is_some() || i.ask.reply.is_some())
         .unwrap_or(items.len());
-    push_groups(
-        state,
-        &items[at..live_end],
-        shown,
-        now_ms,
-        false,
-        None,
-        &mut rows,
-        t,
-    );
-    at = live_end;
-
-    let snoozed_end = items[at..]
+    let snoozed_end = items[live_end..]
         .iter()
         .position(|i| i.ask.reply.is_some())
-        .map_or(items.len(), |n| at + n);
-    if at < snoozed_end {
+        .map_or(items.len(), |n| live_end + n);
+    let mut rows = Vec::new();
+    push_groups(state, &items[..live_end], shown, now_ms, &mut rows, t);
+    if live_end < snoozed_end {
+        rows.push(divider("asks.list.snoozed", rows.is_empty(), "Snoozed", t));
         push_groups(
             state,
-            &items[at..snoozed_end],
+            &items[live_end..snoozed_end],
             shown,
             now_ms,
-            true,
-            Some(("asks.list.snoozed", "Snoozed")),
             &mut rows,
             t,
         );
-        at = snoozed_end;
     }
-
-    if at < items.len() {
-        let replied_rows = items[at..]
-            .iter()
-            .map(|item| list_row(item, item.ask.id == shown, now_ms, false, t));
-        rows.push(
-            ListRow::group("asks.list.replied.block", rows.is_empty())
-                .child(divider("asks.list.replied", "Replied in the last day", t))
-                .children(replied_rows),
-        );
+    if snoozed_end < items.len() {
+        rows.push(divider(
+            "asks.list.replied",
+            rows.is_empty(),
+            "Replied in the last day",
+            t,
+        ));
+        for item in &items[snoozed_end..] {
+            let key = format!("asks.reply.{}", item.ask.id);
+            push_group(
+                state,
+                std::slice::from_ref(item),
+                &key,
+                shown,
+                now_ms,
+                &mut rows,
+                t,
+            );
+        }
     }
-
     let label = if replied {
         "Open and replied asks"
     } else {
         "Open asks"
     };
-    List::new(LIST, label).listbox().rows(rows)
+    List::new(LIST, label).listbox().unruled().rows(rows)
 }
 
-#[allow(clippy::too_many_arguments)]
+/// A section's asks, those of one holder under one byline.
 fn push_groups(
     state: &State,
     section: &[Item<'_>],
     shown: &str,
     now_ms: i64,
-    snoozed: bool,
-    heading: Option<(&str, &'static str)>,
     rows: &mut Vec<El>,
     t: &Tokens,
 ) {
-    let mut start = 0;
-    while start < section.len() {
-        let owner = &section[start].owner;
-        let mut end = start + 1;
-        while end < section.len() && section[end].owner == *owner {
-            end += 1;
-        }
-        let group = &section[start..end];
-        let has_selected = group.iter().any(|i| i.ask.id == shown);
-        let head = group_head(state, group, has_selected, snoozed, t);
-        let ask_rows = group
-            .iter()
-            .map(|item| list_row(item, item.ask.id == shown, now_ms, true, t));
-        let first = rows.is_empty();
-        let mut block = ListRow::group(format!("asks.group.{}.block", owner.key()), first);
-        if start == 0
-            && let Some((key, said)) = heading
-        {
-            block = block.child(divider(key, said, t));
-        }
-        rows.push(block.child(head).children(ask_rows));
-        start = end;
+    for group in section.chunk_by(|a, b| a.owner == b.owner) {
+        let key = format!("asks.group.{}", group[0].owner.key());
+        push_group(state, group, &key, shown, now_ms, rows, t);
     }
+}
+
+fn push_group(
+    state: &State,
+    group: &[Item<'_>],
+    key: &str,
+    shown: &str,
+    now_ms: i64,
+    rows: &mut Vec<El>,
+    t: &Tokens,
+) {
+    let current = group.iter().any(|i| i.ask.id == shown);
+    let (mark, byline) = byline(state, group, key, current, now_ms, t);
+    let ask_rows = group
+        .iter()
+        .map(|item| list_row(item, item.ask.id == shown, now_ms, t));
+    rows.push(ListRow::attributed(
+        format!("{key}.block"),
+        rows.is_empty(),
+        mark,
+        byline,
+        ask_rows,
+    ));
 }
 
 fn group_title(item: &Item<'_>) -> String {
@@ -431,15 +428,17 @@ fn group_title(item: &Item<'_>) -> String {
     }
 }
 
-fn group_head(
+/// Who a group's asks come from: their holder's mark, and a byline that names it, says until
+/// when a snoozed holder sleeps, and ends in the accent dot while the holder is owed a turn.
+fn byline(
     state: &State,
     group: &[Item<'_>],
-    has_selected: bool,
-    snoozed: bool,
+    key: &str,
+    current: bool,
+    now_ms: i64,
     t: &Tokens,
-) -> El {
+) -> (Option<El>, El) {
     let first = &group[0];
-    let key = format!("asks.group.{}", first.owner.key());
     let title = group_title(first);
     let count = group.len();
     let label = if count > 1 {
@@ -447,95 +446,95 @@ fn group_head(
     } else {
         title.clone()
     };
-    let mut head = GroupHead::new(key.clone(), label)
-        .heading()
-        .name(title)
-        .current(has_selected && !snoozed);
-    if let Some(session) = first.holder {
-        head = head.mark(crate::sidebar::lead(
+    let resting = first.snoozed_until.is_some() || first.ask.reply.is_some();
+    let ink = match (resting, current) {
+        (true, _) => t.text_dimmed,
+        (false, true) => t.text_secondary,
+        (false, false) => t.text_tertiary,
+    };
+    let owed = !resting && first.holder.is_some_and(|s| s.turn_owed == Some(true));
+    let until = first
+        .snoozed_until
+        .map(|until| format!("until {}", queue::wake_time_short(Some(until), now_ms)));
+    let said = Byline::new()
+        .push(
+            words(title, Type::Small, ink)
+                .a11y_hidden()
+                .single_line()
+                .truncate()
+                .shrink()
+                .min_w(0.0),
+        )
+        .push_all(until.map(|until| words(until, Type::Small, ink).single_line()))
+        .build(t);
+    let line = row()
+        .key(key)
+        .role("heading")
+        .label(label)
+        .w_full()
+        .min_w(0.0)
+        .items_center()
+        .child(said.grow(1.0))
+        .children(owed.then(|| dot(t.accent, DotShape::Filled, DotSize::Small)));
+    let mark = match (first.holder, &first.owner) {
+        (Some(session), _) => Some(crate::sidebar::lead(
             state,
-            &key,
+            key,
             &crate::sidebar::AgentRow::of(session, &state.facts, false),
             crate::sidebar::logos(state),
             t.bg_panel,
             t,
-        ));
-    } else {
-        match &first.owner {
-            Owner::Crew(_) => {
-                head = head.mark(dot(t.state_idle, DotShape::Filled, DotSize::Small));
-            }
-            Owner::Waiting(_) => {
-                head = head.mark(dot(t.text_tertiary, DotShape::Hollow, DotSize::Small));
-            }
-            Owner::Live(_) | Owner::UntendedSeed(_) | Owner::ClosedSession(_) => {}
-        }
-    }
-    if count > 1 {
-        let tone = if snoozed { Tone::Neutral } else { Tone::Accent };
-        head = head.trailing(
-            El::from(tag(format!("{key}.count"), count.to_string(), tone, t))
-                .label(format!("{count} asks")),
-        );
-    }
-    head.build(t)
+        )),
+        (None, Owner::Crew(_)) => Some(dot(t.state_idle, DotShape::Filled, DotSize::Small)),
+        (None, Owner::Waiting(_)) => Some(dot(t.text_tertiary, DotShape::Hollow, DotSize::Small)),
+        (None, _) => None,
+    };
+    (mark, line)
 }
 
-fn divider(key: &str, said: &'static str, t: &Tokens) -> El {
-    ListRow::note(key, said, Type::Label, t.text_tertiary, None, t).role("listitem")
+fn divider(key: &str, first: bool, said: &'static str, t: &Tokens) -> El {
+    ListRow::section_note(key, first, said, t).role("listitem")
 }
 
-fn list_row(item: &Item<'_>, selected: bool, now_ms: i64, grouped: bool, t: &Tokens) -> El {
+fn list_row(item: &Item<'_>, selected: bool, now_ms: i64, t: &Tokens) -> El {
     let ask = item.ask;
-    let mut timed = Vec::new();
-    if let Some(due) = super::default_of(ask).filter(|_| ask.reply.is_none()) {
-        timed.push(format!(
-            "default {}",
-            queue::wake_time_short(Some(&due.due_at), now_ms)
-        ));
-    }
-    if let Some(until) = item.snoozed_until {
-        timed.push(format!(
-            "until {}",
-            queue::wake_time_short(Some(until), now_ms)
-        ));
-    }
-    let mut about = vec![item.from.clone()];
+    let default = super::default_of(ask)
+        .filter(|_| ask.reply.is_none())
+        .map(|due| {
+            format!(
+                "default {}",
+                queue::wake_time_short(Some(&due.due_at), now_ms)
+            )
+        });
+    let until = item
+        .snoozed_until
+        .map(|until| format!("until {}", queue::wake_time_short(Some(until), now_ms)));
+    let mut said = vec![item.from.clone(), Line::plain(&ask.subject)];
     if item.questions > 1 {
-        about.push(format!("{} questions", item.questions));
+        said.push(format!("{} questions", item.questions));
     }
-    about.extend(timed.iter().cloned());
+    said.extend(default.iter().cloned());
+    said.extend(until);
+    if ask.reply.is_some() {
+        said.push("replied".into());
+    }
     let waiting = ask.reply.is_none()
         && item.snoozed_until.is_none()
         && item.holder.is_some_and(|s| s.turn_owed == Some(true));
-    if ask.reply.is_some() {
-        about.push("replied".into());
-    }
-    let age = queue::turn_age(Some(super::age_from(ask)), now_ms);
-    let subject = Line::plain(&ask.subject);
-    let mut said = vec![item.from.clone(), subject.clone()];
-    said.extend(about[1..].iter().cloned());
     if waiting {
         said.push("Waiting on you".into());
     }
+    let age = queue::turn_age(Some(super::age_from(ask)), now_ms);
     let id = ask.id.clone();
     let row = ListRow::new(
         format!("asks.row.{}", ask.id),
         format!("{} {age}", said.join(" · ")),
-    );
-    let row = if waiting {
-        row.aside(dot(t.accent, DotShape::Filled, DotSize::Small))
-    } else {
-        row
-    };
-    let row = row.role("option").unfocusable().title(subject);
-    let subtitle = if grouped {
-        (!timed.is_empty()).then(|| timed.join(" · "))
-    } else {
-        Some(item.from.clone())
-    };
-    let row = match subtitle {
-        Some(sub) => row.subtitle(sub, t),
+    )
+    .role("option")
+    .unfocusable()
+    .title(Line::plain(&ask.subject));
+    let row = match default {
+        Some(default) => row.subtitle(default, t),
         None => row,
     };
     row.aside(words(age, Type::Mono, t.text_tertiary))

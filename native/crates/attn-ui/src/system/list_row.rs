@@ -264,6 +264,84 @@ impl ListRow {
         }
     }
 
+    /// A group of rows under their holder: `mark` stands where a led row's lead does, beside
+    /// `byline` on a heading's line (an empty lead room when `None`), and the rows stand in by
+    /// that room, so their words start under the byline's. Unless `first`, the group leaves the
+    /// room above it that sets it apart from the group above in a [`crate::blocks::List::unruled`]
+    /// list.
+    pub fn attributed(
+        key: impl Into<String>,
+        first: bool,
+        mark: Option<El>,
+        byline: El,
+        rows: impl IntoIterator<Item = El>,
+    ) -> El {
+        let head = door::sides(
+            row()
+                .w_full()
+                .min_w(0.0)
+                .h(super::GroupHead::height())
+                .items_center(),
+            Size::Compact.inset(),
+            Size::Compact.inset(),
+        )
+        .child(Self::lead_slot(mark.unwrap_or_else(el)))
+        .child(byline.grow(1.0).min_w(0.0));
+        let rows = door::inset_start(col().w_full(), Self::lead_room()).children(rows);
+        let group = col().key(key.into()).w_full().child(head).child(rows);
+        if first {
+            group
+        } else {
+            door::above(group, Space::S12)
+        }
+    }
+
+    /// How tall an [`Self::attributed`] group of one one-line row stands: its byline's line and
+    /// the row.
+    pub fn attributed_height() -> f32 {
+        super::GroupHead::height() + Self::height()
+    }
+
+    /// A section's name in a [`crate::blocks::List::unruled`] list of [`Self::attributed`]
+    /// groups: quiet words where the groups' bylines start, then a rule to the end of the rows.
+    /// Unless `first`, it stands [`Self::section_gap`] below what is above it.
+    pub fn section_note(
+        key: impl Into<String>,
+        first: bool,
+        said: impl Into<Said>,
+        t: &Tokens,
+    ) -> El {
+        let said = said.into();
+        let rule = el().grow(1.0).h(1.0).fill(t.border_subtle);
+        let line = door::gap(
+            row()
+                .key(key.into())
+                .role("label")
+                .label(said.text())
+                .w_full()
+                .min_w(0.0)
+                .h(super::GroupHead::height())
+                .items_center(),
+            Space::S8,
+        )
+        .child(
+            words(said, Type::Small, t.text_tertiary)
+                .a11y_hidden()
+                .single_line()
+                .truncate()
+                .shrink(),
+        )
+        .child(rule);
+        let held = door::sides(row().w_full().min_w(0.0), Space::S0, Size::Compact.inset());
+        let line = door::inset_start(held, Size::Compact.inset().pt() + Self::lead_room())
+            .child(line.grow(1.0));
+        if first {
+            line
+        } else {
+            door::above(line, Space::S16)
+        }
+    }
+
     /// The surface behind a current group's [`Self::well`]: one calm tonal step above the panel.
     pub fn well_surface(t: &Tokens) -> Color {
         crate::colors::mix_srgb(t.bg_panel, t.bg_elevated, 0.55)
@@ -309,8 +387,6 @@ impl ListRow {
         Size::Regular.height()
     }
 
-    /// How tall every list row of two lines stands: its title and the line under it, as far
-    /// from its edges as a regular control's words.
     /// How far a row's words stand in from its line when it leads with a mark.
     pub(crate) fn lead_room() -> f32 {
         LEAD + Space::S8.pt()
@@ -322,6 +398,8 @@ impl ListRow {
         row().w(Self::lead_room()).items_center().child(mark)
     }
 
+    /// How tall every list row of two lines stands: its title and the line under it, as far
+    /// from its edges as a regular control's words.
     pub fn two_line_height() -> f32 {
         2.0 * Space::S6.pt() + Self::title_band() + Space::S2.pt() + door::line_height(Type::Small)
     }

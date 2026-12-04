@@ -1468,3 +1468,31 @@ fn a_row_in_view_looks_the_same_with_the_keyboards_cursor_on_it_or_not() {
         );
     }
 }
+
+#[test]
+fn an_attributed_groups_rows_and_section_names_start_their_words_where_its_byline_does() {
+    for dark in [false, true] {
+        for variant in ["Rest", "In view", "Long", "Narrow long"] {
+            let rt = story(dark, "Chrome/Attributed group", variant);
+            let byline = element(&rt, "group.a.by").rect[0];
+            let mark = element(&rt, "group.a.mark").rect;
+            assert!(
+                mark[0] + mark[2] < byline,
+                "{variant}: the mark {mark:?} stands before the byline at {byline}"
+            );
+            for key in [
+                "group.a.one.title",
+                "group.a.two.title",
+                "group.b.one.title",
+                "group.b.by",
+                "group.section",
+            ] {
+                let start = element(&rt, key).rect[0];
+                assert!(
+                    (start - byline).abs() <= 0.5,
+                    "{variant}: {key} starts at {start}, the byline at {byline}"
+                );
+            }
+        }
+    }
+}

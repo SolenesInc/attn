@@ -13,7 +13,8 @@ enum Item {
 }
 
 /// A list of things, one [`crate::system::ListRow`] each with what it says under it, set apart
-/// by rules, bare on its surface or on a card; or what to say when there are none. Bare, a row's
+/// by rules or, [`Self::unruled`], by the room its rows leave; bare on its surface or on a card;
+/// or what to say when there are none. Bare, a row's
 /// words start on the column's line and its box reaches out past it by the row's own inset.
 pub struct List {
     key: String,
@@ -26,6 +27,7 @@ pub struct List {
     follows: bool,
     listbox: bool,
     failed: bool,
+    unruled: bool,
     keys: Option<Box<dyn FnOnce(El) -> El>>,
     find: Option<El>,
     led: bool,
@@ -48,6 +50,7 @@ impl List {
             follows: false,
             listbox: false,
             failed: false,
+            unruled: false,
             keys: None,
             find: None,
             led: false,
@@ -130,6 +133,13 @@ impl List {
     /// while they scroll.
     pub fn find(mut self, field: Option<El>) -> Self {
         self.find = field;
+        self
+    }
+
+    /// Draws no rules between the rows. The list adds no room in their place: its rows leave their
+    /// own, as [`ListRow::attributed`] groups and [`ListRow::section_note`] do.
+    pub fn unruled(mut self) -> Self {
+        self.unruled = true;
         self
     }
 
@@ -297,6 +307,7 @@ impl List {
         };
         let last = self.items.len().saturating_sub(1);
         let hangs = !self.card;
+        let ruled = !self.unruled;
         let items = self.items.into_iter().enumerate().map(|(at, item)| {
             let item = match item {
                 Item::Built(row) => col().child(row),
@@ -324,7 +335,7 @@ impl List {
             } else {
                 item.w_full()
             };
-            if at < last {
+            if ruled && at < last {
                 item.border_sides([0.0, 0.0, 1.0, 0.0], t.border_subtle)
             } else {
                 item

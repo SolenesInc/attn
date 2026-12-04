@@ -174,6 +174,20 @@ pub fn stories<S: 'static>(playground: Playground<S>) -> Playground<S> {
                 }),
         )
         .story(
+            Story::new(
+                "Chrome/Attributed group",
+                Chrome::default,
+                attributed_groups,
+            )
+            .variant("Rest", |_| {})
+            .variant("In view", |s| s.lit = true)
+            .variant("Long", |s| s.long = true)
+            .variant("Narrow long", |s| {
+                s.narrow = true;
+                s.long = true;
+            }),
+        )
+        .story(
             Story::new("Chrome/Icon button", Chrome::default, icon_buttons)
                 .variant("Rest", |_| {})
                 .variant("Open", |s| s.open = true)
@@ -543,6 +557,52 @@ fn list_rows(s: &Chrome, cx: &mut Cx<Chrome>) -> El {
             .on_press_tx(press),
     ];
     stage(s, cx, &t, rows)
+}
+
+/// Rows under who they come from, as the Asks sheet lists each agent's asks: an agent with two,
+/// a section's name, and an agent with one.
+fn attributed_groups(s: &Chrome, cx: &mut Cx<Chrome>) -> El {
+    let t = tokens(cx);
+    let name = if s.long { LONG_AGENT } else { "api-review" };
+    let row = |key: &str, title: &str, age: &str| {
+        ListRow::new(key.to_owned(), format!("{title} {age}"))
+            .title(title.to_owned())
+            .aside(crate::system::words(
+                age.to_owned(),
+                crate::system::Type::Mono,
+                t.text_tertiary,
+            ))
+            .selected(s.lit && key == "group.a.one")
+            .build(&t)
+            .on_press_tx(press)
+    };
+    let byline = |key: &str, said: &str| {
+        crate::system::words(said.to_owned(), crate::system::Type::Small, t.text_tertiary)
+            .key(key.to_owned())
+            .single_line()
+            .truncate()
+    };
+    let groups = col()
+        .w_full()
+        .child(ListRow::attributed(
+            "group.a",
+            true,
+            Some(dot(&t).key("group.a.mark")),
+            byline("group.a.by", name),
+            [
+                row("group.a.one", "Cache store", "12m"),
+                row("group.a.two", "Drop the legacy session index?", "4m"),
+            ],
+        ))
+        .child(ListRow::section_note("group.section", false, "Snoozed", &t))
+        .child(ListRow::attributed(
+            "group.b",
+            false,
+            Some(dot(&t)),
+            byline("group.b.by", "release-bot"),
+            [row("group.b.one", "Ship on that date?", "30m")],
+        ));
+    stage(s, cx, &t, vec![groups])
 }
 
 fn icon_buttons(s: &Chrome, cx: &mut Cx<Chrome>) -> El {

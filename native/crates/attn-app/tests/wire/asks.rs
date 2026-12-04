@@ -3323,7 +3323,7 @@ fn the_open_count_follows_the_title_and_comes_before_the_replied_toggle() {
 }
 
 #[test]
-fn in_a_narrow_window_the_list_of_asks_sets_its_words_on_the_line_of_the_ask_under_it() {
+fn in_a_narrow_window_the_list_sets_its_agents_and_asks_on_the_lines_of_the_asks_header_under_it() {
     let mut world = start(
         vec![cache_store(), release_day()],
         vec![api_working(), web_waiting()],
@@ -3331,13 +3331,18 @@ fn in_a_narrow_window_the_list_of_asks_sets_its_words_on_the_line_of_the_ask_und
     world.resize((700.0, 800.0));
     open_sheet(&mut world);
     let id = rows(&world).into_iter().next().expect("an ask is listed");
+    assert_eq!(name(&world, "asks.from"), "web");
+    let mark = world.rect("asks.group.session.web.state");
     let title = world.rect(&format!("asks.row.{id}.title"));
-    let subject = world.rect("asks.subject.block");
+    let asker_mark = world.rect("asks.from.state");
+    let asker = world.rect("asks.from");
     assert!(
-        (title[0] - subject[0]).abs() <= 0.5,
-        "the row's words start at {}, the ask's subject at {}",
+        (mark[0] - asker_mark[0]).abs() <= 0.5 && (title[0] - asker[0]).abs() <= 0.5,
+        "the list's agent mark starts at {} and its ask's words at {}, the header's at {} and {}",
+        mark[0],
         title[0],
-        subject[0]
+        asker_mark[0],
+        asker[0]
     );
 }
 
@@ -4571,7 +4576,7 @@ fn each_code_block_of_an_ask_has_a_button_that_copies_its_code() {
 }
 
 #[test]
-fn the_rail_groups_asks_by_agent_shows_counts_past_one_and_steps_through_the_group() {
+fn the_rail_groups_asks_by_agent_names_each_groups_count_and_steps_through_the_group() {
     let ops = session("ops", "working");
     let api_second = ask(
         "a-api2",
@@ -4595,11 +4600,8 @@ fn the_rail_groups_asks_by_agent_shows_counts_past_one_and_steps_through_the_gro
 
     assert_eq!(rows(&world), ["a-release", "a-cache1", "a-api2", "a-ops"]);
     assert_eq!(name(&world, "asks.group.session.web"), "web");
-    assert!(!has(&world, "asks.group.session.web.count"));
     assert_eq!(name(&world, "asks.group.session.api"), "api, 2 asks");
-    assert_eq!(name(&world, "asks.group.session.api.count"), "2 asks");
     assert_eq!(name(&world, "asks.group.session.ops"), "ops");
-    assert!(!has(&world, "asks.group.session.ops.count"));
 
     letter(&mut world, "j");
     assert_eq!(name(&world, "asks.subject"), "Cache store");
@@ -4754,9 +4756,9 @@ fn the_rail_groups_by_current_holder_across_handover_crew_waiting_and_stranded_a
         name(&world, "asks.group.waiting.s-dormant"),
         "dormant · waiting, 2 asks"
     );
-    assert_eq!(name(&world, "asks.group.session.s-chief"), "Chief");
-    assert!(
-        !has(&world, "asks.group.session.s-chief.count"),
+    assert_eq!(
+        name(&world, "asks.group.session.s-chief"),
+        "Chief",
         "stranded asks stay out of the Chief's own group"
     );
     assert_eq!(
@@ -4764,7 +4766,6 @@ fn the_rail_groups_by_current_holder_across_handover_crew_waiting_and_stranded_a
         "Orphan seed · no agent, 2 asks"
     );
     assert_eq!(name(&world, "asks.group.closed.s-dead"), "Closed agent");
-    assert!(!has(&world, "asks.group.closed.s-dead.count"));
 
     click(&mut world, "asks.row.a-orp1");
     assert!(
@@ -4776,7 +4777,7 @@ fn the_rail_groups_by_current_holder_across_handover_crew_waiting_and_stranded_a
 }
 
 #[test]
-fn snoozed_asks_group_by_agent_while_replied_asks_stay_flat_newest_first() {
+fn snoozed_asks_group_by_agent_while_replied_asks_stay_newest_first_each_under_its_asker() {
     let until = "2999-01-04T09:00:00Z";
     let api_snoozed = Session {
         turn_snoozed_until: Some(until.into()),
@@ -4807,8 +4808,8 @@ fn snoozed_asks_group_by_agent_while_replied_asks_stay_flat_newest_first() {
             billing_ask,
             api_snoozed_second,
             release_day(),
-            replied("a-rep1", "ops", "Oldest reply", 30),
-            replied("a-rep2", "web", "Middle reply", 20),
+            replied("a-rep1", "web", "Oldest reply", 30),
+            replied("a-rep2", "ops", "Middle reply", 20),
             replied("a-rep3", "ops", "Newest reply", 10),
         ],
         vec![
@@ -4834,11 +4835,12 @@ fn snoozed_asks_group_by_agent_while_replied_asks_stay_flat_newest_first() {
         ]
     );
     assert_eq!(name(&world, "asks.group.session.api"), "api, 2 asks");
-    assert_eq!(name(&world, "asks.group.session.api.count"), "2 asks");
     assert_eq!(name(&world, "asks.group.session.billing"), "billing");
-    assert!(!has(&world, "asks.group.session.billing.count"));
+    assert_eq!(name(&world, "asks.reply.a-rep3"), "ops");
+    assert_eq!(name(&world, "asks.reply.a-rep2"), "ops");
+    assert_eq!(name(&world, "asks.reply.a-rep1"), "web");
     assert!(
         !has(&world, "asks.group.session.ops"),
-        "replied asks stay flat with no agent group headers"
+        "replied asks of one agent are not merged under one byline"
     );
 }
