@@ -32,17 +32,18 @@ func TestInsideASessionAttnReportsPresenceAndRefusesWhatItCannotLaunch(t *testin
 	}
 
 	for _, tc := range []struct {
-		args []string
-		want string
+		args        []string
+		code        int
+		want, usage string
 	}{
-		{args: []string{"random"}, want: `unknown command "random"`},
-		{args: []string{"workflow", "run", "obsolete.js"}, want: `unknown command "workflow"`},
-		{args: []string{"_workflow-result-mcp"}, want: `unknown command "_workflow-result-mcp"`},
+		{args: []string{"random"}, code: 1, want: `unknown command "random"`, usage: "usage: attn <command>"},
+		{args: []string{"workflow", "run", "obsolete.js"}, code: 2, want: `workflow: unknown command "run"`, usage: "usage: attn workflow <command>"},
+		{args: []string{"_workflow-result-mcp"}, code: 1, want: `unknown command "_workflow-result-mcp"`, usage: "usage: attn <command>"},
 	} {
 		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
 			got := s.Run(testworld.Invocation{Args: tc.args, Session: "session-1"})
-			if got.Code != 1 || !strings.Contains(got.Stderr, tc.want) || !strings.Contains(got.Stderr, "usage: attn <command>") {
-				t.Errorf("attn %q exited %d with stderr:\n%s\nwant 1, %q and the usage", tc.args, got.Code, got.Stderr, tc.want)
+			if got.Code != tc.code || !strings.Contains(got.Stderr, tc.want) || !strings.Contains(got.Stderr, tc.usage) {
+				t.Errorf("attn %q exited %d with stderr:\n%s\nwant %d, %q and %q", tc.args, got.Code, got.Stderr, tc.code, tc.want, tc.usage)
 			}
 		})
 	}

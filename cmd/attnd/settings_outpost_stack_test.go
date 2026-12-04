@@ -98,6 +98,7 @@ func TestEveryFeatureFollowsTheHomeOnItsOutposts(t *testing.T) {
 	home.Start()
 	outpost.Start()
 	requireStdout(t, home.Attn("settings", "set", "narrowest_tile_cols", "86"), "86")
+	requireStdout(t, home.Attn("workflow", "install"), "attn-workflow")
 	remote := outpost.App()
 	pair.Connect()
 	testworld.Await(remote, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool { return m.Settings["narrowest_tile_cols"] == "86" })
