@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Sign-in can send another chat draft on the next Return",
+  "at": "2026-12-04T14:04:45.458Z",
+  "detail": "Independently confirmed at 87845c399. When two dock tiles on one desktop share a provider and machine, completing sign-in in the second tile can remove its focused shell or paste control during Checking. With focus unset, the signed-in handler picks the first matching pane in desktop order. Return can then submit that pane's draft. Preserve the initiating dock through verification and restore its composer only if focus still belongs to the sign-in interaction. Existing receipts cover one chat, not two.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/chat/sign_in.rs",
+    "line": 319
+  },
+  "culprit": "da99e90c66c2e7a541c7ae2a09b501a772a767b3"
+}
