@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A wider Ask can replace a usable image in an unrelated reading",
+  "at": "2026-12-04T15:38:20.107Z",
+  "detail": "Independently confirmed by source at d8f46890e. A wider text-only Ask increases the window-wide decode target and can cause an unrelated narrower reading to request an image that already has adequate pixels. If the file moved or its host is temporarily unavailable, the failed request replaces the usable image with a sticky missing-image placeholder. Preserve the existing measurement registry and size decode targets using the widths of compatible readers. Paired wire verification is in progress.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/markdown/images.rs",
+    "line": 350
+  },
+  "culprit": "e3c7d6a8834c7d9b19e76f1ca59352c5f843def7"
+}
