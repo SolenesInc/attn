@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Chat sign-in stays unavailable after an outpost recovers",
+  "at": "2026-12-04T12:39:06.337Z",
+  "detail": "Independently confirmed at f3e6f5f06. A transient provider-list refusal is cached as an empty successful result. After the outpost recovers, the chat dock and Settings continue to omit sign-in. Preserve successful empty lists and restore fetching after a refusal using a benign wire fixture.\n"
+}
