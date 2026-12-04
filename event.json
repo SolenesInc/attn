@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Sign-in can send another chat draft on the next Return",
+  "at": "2026-12-04T14:04:49.093Z",
+  "detail": "Independently confirmed at 87845c399. When two dock tiles on one desktop share a provider and machine, completing sign-in in the second tile can remove its focused shell or paste control during Checking. With focus unset, the signed-in handler picks the first matching pane in desktop order. Return can then submit that pane's draft. Preserve the initiating dock through verification and restore its composer only if focus still belongs to the sign-in interaction. Existing receipts cover one chat, not two.\n"
+}
