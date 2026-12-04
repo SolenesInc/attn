@@ -1,0 +1,1 @@
+Rune pin moves to fork main `86efef5ad`: the fork's `scripts/test.sh` now refuses an "Upstream's failing tests" row whose test path contains `fork_`, since such a test guards a fork fix and must never be skipped as upstream's. No Rune code changed.
