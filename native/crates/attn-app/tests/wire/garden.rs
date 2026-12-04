@@ -111,7 +111,7 @@ fn session(id: &str, label: &str) -> Session {
     }
 }
 
-fn initial(seeds: Vec<Seed>, sessions: Vec<Session>) -> InitialStateMessage {
+pub(super) fn initial(seeds: Vec<Seed>, sessions: Vec<Session>) -> InitialStateMessage {
     InitialStateMessage {
         selected_profile_id: Some(PROFILE.into()),
         profiles: Some(vec![Profile {
@@ -467,7 +467,7 @@ const TWO_COLUMNS: (f32, f32) = (1248.0, 800.0);
 /// Wide enough for three.
 const THREE_COLUMNS: (f32, f32) = (1520.0, 900.0);
 
-fn open_garden_sized(daemon: Daemon, size: (f32, f32)) -> World {
+pub(super) fn open_garden_sized(daemon: Daemon, size: (f32, f32)) -> World {
     let mut world = World::start_sized(daemon, size);
     world.gesture(|app| app.key(board()));
     world
@@ -529,7 +529,7 @@ fn has_row(world: &World, title: &str) -> bool {
     rows(world).iter().any(|r| r == title)
 }
 
-fn open_row(world: &mut World, title: &str) {
+pub(super) fn open_row(world: &mut World, title: &str) {
     let screen = world.screen();
     let key = screen
         .all(Target::role("button").name(title))

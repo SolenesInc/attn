@@ -381,9 +381,13 @@ impl Sheet<'_> {
         } else {
             (Default::default(), width)
         };
+        let measure = match self.go {
+            Go::Garden => super::view::READER_TEXT,
+            Go::Tile { .. } | Go::Panel => attn_ui::blocks::DOCUMENT,
+        };
         let style = attn_ui::system::laid_out(
             attn_ui::system::note_style(t.text_primary, &t),
-            in_card.then_some(attn_ui::blocks::DOCUMENT),
+            Some(measure),
             text_width,
         );
         let pictures = self.pictures.of_seed(&here.id);
@@ -431,7 +435,7 @@ impl Sheet<'_> {
                 .child(if in_card {
                     crate::markdown::card(padding, reading, &t)
                 } else {
-                    reading.max_w(attn_ui::blocks::DOCUMENT)
+                    reading
                 })
         };
         if let (Go::Tile { tile, .. }, Some(drafts)) = (&self.go, self.drafts) {
@@ -443,7 +447,7 @@ impl Sheet<'_> {
                 read,
                 &t,
             );
-            return Block::part(plan(reading).children(over));
+            return Block::part(plan(reading).children(over)).wide();
         }
         Block::part(memo(
             plan_key(&self.prefix, &here.id),
@@ -457,6 +461,7 @@ impl Sheet<'_> {
             ),
             move || plan(read(Some(crate::markdown::Marking::washes(found)))),
         ))
+        .wide()
     }
 
     /// The seeds `rows` name, each a button that goes to it beside its state, under `title`.

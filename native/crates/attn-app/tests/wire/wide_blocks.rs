@@ -17,10 +17,14 @@ use base64::Engine;
 use rune::ElementInfo;
 use serde_json::{Value, json};
 
-use super::asks::{api_working, ask, open_sheet, prose, start};
+use super::asks::{api_working, ask, click, open_sheet, prose, start, start_on};
+use super::queue::one_desktop;
 
 const WINDOW: (f32, f32) = (2560.0, 1440.0);
 const PROFILE: &str = "work";
+/// The column the Garden's seed page reads in, which its head, its sections and its plan's prose
+/// keep to: its 760 pt page less the page's 32 pt sides.
+const GARDEN_PAGE: f32 = 696.0;
 const DESKTOP: &str = "work/desktop_1";
 const WIDE_STRIP: &[u8] = include_bytes!("../fixtures/wide-strip.png");
 /// How wide `WIDE_STRIP`'s own pixels run: the most a picture of it can hold.
@@ -53,12 +57,14 @@ fn fixture() -> String {
 }
 
 /// A surface that reads markdown: how to open the fixture on it, the key of the element its
-/// reading lays out in, and the widest its prose runs.
+/// reading lays out in, the widest its prose runs, and the part of its page around the reading
+/// that keeps to that measure too, where the page reads at one.
 struct Surface {
     name: &'static str,
     open: fn() -> World,
     column: &'static str,
     measure: f32,
+    page: Option<&'static str>,
 }
 
 const SURFACES: &[Surface] = &[
@@ -67,36 +73,56 @@ const SURFACES: &[Surface] = &[
         open: document_tile,
         column: "tile.m.document.md",
         measure: attn_ui::blocks::DOCUMENT,
+        page: None,
     },
     Surface {
         name: "seed tile",
         open: seed_tile,
         column: "tile.t.document.md",
         measure: attn_ui::blocks::DOCUMENT,
+        page: None,
     },
     Surface {
         name: "asks panel's document",
         open: asks_panel_document,
         column: "asks.panel.reading",
         measure: attn_ui::blocks::DOCUMENT,
+        page: None,
+    },
+    Surface {
+        name: "Garden seed page",
+        open: garden_seed_page,
+        column: "garden.plan.s-wide1",
+        measure: GARDEN_PAGE,
+        page: Some("garden.log"),
+    },
+    Surface {
+        name: "asks panel's seed page",
+        open: asks_panel_seed_page,
+        column: "asks.panel.seed.plan.s-wide1",
+        measure: attn_ui::blocks::DOCUMENT,
+        page: None,
     },
     Surface {
         name: "ask",
         open: ask_prose,
         column: "asks.reading.column",
         measure: ASK_MEASURE,
+        page: None,
     },
     Surface {
         name: "question's context",
         open: question_context,
         column: "asks.reading.column",
         measure: ASK_MEASURE,
+        page: None,
     },
     Surface {
         name: "ask beside its panel",
         open: ask_beside_panel,
         column: "asks.reading.column",
         measure: ASK_MEASURE,
+        page: None,
     },
 ];
 
@@ -123,6 +149,15 @@ fn on_every_surface_prose_keeps_its_measure_and_wide_blocks_reach_the_column() {
             near(middle(paragraph), middle(column)),
             "{name}: the paragraph {paragraph:?} is centred on the column {column:?}"
         );
+        if let Some(key) = surface.page {
+            let part = rect(&elements, |e| e.key.as_deref() == Some(key))
+                .unwrap_or_else(|| panic!("{name}: nothing keyed {key}"));
+            assert!(
+                near(part[2], surface.measure) && near(middle(part), middle(column)),
+                "{name}: {key} {part:?} keeps to the measure {}, centred on the column {column:?}",
+                surface.measure
+            );
+        }
         for (what, words) in [("list item", ITEM), ("quote", QUOTE)] {
             let line = text(&elements, words, name);
             assert!(
@@ -286,8 +321,8 @@ fn document_tile() -> World {
     world
 }
 
-fn seed_tile() -> World {
-    let seed = Seed {
+fn wide_seed() -> Seed {
+    Seed {
         profile_id: PROFILE.into(),
         id: "s-wide1".into(),
         title: "Wide blocks".into(),
@@ -301,27 +336,17 @@ fn seed_tile() -> World {
         updated_at: "2026-11-13T09:00:00Z".into(),
         rev: 1,
         ..Seed::default()
-    };
-    let tile = json!({
-        "type": "tile",
-        "tile_id": "t",
-        "tile_kind": "seed",
-        "tile_params": seed.id,
-    });
-    let daemon = on_desktop(
-        tile,
-        InitialStateMessage {
-            seeds_total: Some(1),
-            seeds: Some(vec![seed.clone()]),
-            ..InitialStateMessage::new()
-        },
-    );
+    }
+}
+
+/// `daemon` answers reads of the wide seed's document and of its `wide.png`.
+fn serves_wide_seed(daemon: &Daemon) {
     daemon.on("seed_document_get", move |r: &Request| {
         message(SeedDocumentGetResultMessage {
             request_id: r["request_id"].as_str().unwrap().into(),
             success: true,
             document: Some(SeedDocument {
-                seed: seed.clone(),
+                seed: wide_seed(),
                 artifacts: vec![SeedArtifact {
                     filename: "wide.png".into(),
                     relative_target: "wide.png".into(),
@@ -346,6 +371,25 @@ fn seed_tile() -> World {
             ..SeedArtifactTargetResultMessage::new()
         })
     });
+}
+
+fn seed_tile() -> World {
+    let seed = wide_seed();
+    let tile = json!({
+        "type": "tile",
+        "tile_id": "t",
+        "tile_kind": "seed",
+        "tile_params": seed.id,
+    });
+    let daemon = on_desktop(
+        tile,
+        InitialStateMessage {
+            seeds_total: Some(1),
+            seeds: Some(vec![seed]),
+            ..InitialStateMessage::new()
+        },
+    );
+    serves_wide_seed(&daemon);
     opened(daemon)
 }
 
@@ -368,6 +412,37 @@ fn asks_sheet(asked: Ask) -> World {
     });
     world.resize(WINDOW);
     open_sheet(&mut world);
+    world.settle();
+    world
+}
+
+fn garden_seed_page() -> World {
+    let seeds = vec![wide_seed()];
+    let daemon = Daemon::scripted().state(super::garden::initial(seeds.clone(), Vec::new()));
+    super::garden::attach_garden_handlers(&daemon, seeds, Vec::new(), Vec::new());
+    serves_wide_seed(&daemon);
+    let mut world = super::garden::open_garden_sized(daemon, WINDOW);
+    world.gesture(|app| app.click(Target::role("button").name("Expand the garden")));
+    super::garden::open_row(&mut world, "Wide blocks");
+    world.settle();
+    world
+}
+
+fn asks_panel_seed_page() -> World {
+    let seed = wide_seed();
+    let asked = Ask {
+        seed_id: Some(seed.id.clone()),
+        seed_title: Some(seed.title.clone()),
+        seed_slug: Some("wide-blocks".into()),
+        ..ask("a-seed", "api", "Seed", 5, vec![prose("Read the seed.")])
+    };
+    let mut state = one_desktop(vec![api_working()]);
+    state.seeds = Some(vec![seed]);
+    let mut world = start_on(state, vec![asked], &[]);
+    serves_wide_seed(&world.daemon);
+    world.resize(WINDOW);
+    open_sheet(&mut world);
+    click(&mut world, "asks.open-seed");
     world.settle();
     world
 }

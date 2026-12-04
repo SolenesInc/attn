@@ -35,8 +35,10 @@ const COLUMNS_MIN: f32 = 1160.0;
 const THIRD_COLUMN_MIN: f32 = 1460.0;
 /// A list column's width.
 const COLUMN_WIDTH: f32 = 300.0;
-/// How wide the reader beside the columns lets a seed's page grow.
-const READER_MAX_WIDTH: f32 = 760.0;
+/// The column a seed's page reads in beside the Garden's columns, which its head, its sections
+/// and its plan's lines keep to: the 760 pt page the Tauri app read seeds at (Nov 17), less the
+/// page's 32 pt sides. The plan's tables, pictures and diagrams run past it across the pane.
+pub(super) const READER_TEXT: f32 = 696.0;
 /// How wide the expanded garden's root list grows before it centers.
 const ROOT_MAX_WIDTH: f32 = 880.0;
 
@@ -1877,7 +1879,7 @@ fn stack_view(state: &State, place: &Place, t: &Tokens) -> El {
 
 /// The open seed's page beside the columns, which takes the keyboard on a press anywhere in it
 /// that leaves the focus outside it.
-fn reader_pane(state: &State, place: &Place, page: El, t: &Tokens) -> El {
+fn reader_pane(state: &State, place: &Place, page: Reader, t: &Tokens) -> El {
     let bar = (place.here()).and_then(|here| {
         reading::find_bar(&state.readings, reading::READER, (&here.id, &here.body), t)
     });
@@ -1896,7 +1898,10 @@ fn reader_pane(state: &State, place: &Place, page: El, t: &Tokens) -> El {
         .scroll(ScrollSpec {
             stick_bottom: false,
         })
-        .child(page.max_w(READER_MAX_WIDTH))
+        .child(
+            page.measure(READER_TEXT)
+                .build("garden.page", Room::Wide, t),
+        )
         .scroll_bar_styled(attn_ui::thin_scroll_bar(t))
         .children(bar)
 }
@@ -1918,13 +1923,10 @@ fn columns_view(state: &State, place: &Place, t: &Tokens) -> El {
             ));
         }
         let reader_inner = match (place.here(), place.trail.last()) {
-            (Some(here), _) => {
-                page(state, place, here, false, t).build("garden.page", Room::Wide, t)
-            }
-            (None, Some(id)) => loading_page(state, id, t).build("garden.page", Room::Wide, t),
+            (Some(here), _) => page(state, place, here, false, t),
+            (None, Some(id)) => loading_page(state, id, t),
             (None, None) => Reader::new()
-                .push(Prose::empty("garden.reader.empty", "Select a seed to read it.").build(t))
-                .build("garden.page", Room::Wide, t),
+                .push(Prose::empty("garden.reader.empty", "Select a seed to read it.").build(t)),
         };
         return columns.child(reader_pane(state, place, reader_inner, t));
     }
@@ -1992,10 +1994,10 @@ fn columns_view(state: &State, place: &Place, t: &Tokens) -> El {
         }
     }
     if let Some(here) = place.here() {
-        let page = page(state, place, here, false, t).build("garden.page", Room::Wide, t);
+        let page = page(state, place, here, false, t);
         columns = columns.child(reader_pane(state, place, page, t));
     } else if let Some(id) = place.trail.last() {
-        let page = loading_page(state, id, t).build("garden.page", Room::Wide, t);
+        let page = loading_page(state, id, t);
         columns = columns.child(reader_pane(state, place, page, t));
     }
     columns

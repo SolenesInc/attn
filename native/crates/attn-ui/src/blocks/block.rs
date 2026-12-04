@@ -29,6 +29,7 @@ pub struct Block {
     pub(crate) el: El,
     slot: Option<String>,
     wide: bool,
+    measure: Option<f32>,
 }
 
 impl Block {
@@ -40,6 +41,7 @@ impl Block {
             el,
             slot: None,
             wide: false,
+            measure: None,
         }
     }
 
@@ -51,6 +53,7 @@ impl Block {
             el: control.into().self_start(),
             slot: Some(key.into()),
             wide: false,
+            measure: None,
         }
     }
 
@@ -76,11 +79,13 @@ impl Block {
             el,
             slot: Some(key.into()),
             wide: false,
+            measure: None,
         }
     }
 
-    /// The block runs across its column, past a page's reading measure, as an ask's words do so
-    /// their tables and pictures take the room: see [`super::Sheet::measure`].
+    /// The block runs across its column, past a page's reading measure, as an ask's words or a
+    /// seed's plan do so their tables and pictures take the room: see [`super::Sheet::measure`]
+    /// and [`super::Reader::measure`].
     pub fn wide(self) -> Block {
         Block { wide: true, ..self }
     }
@@ -99,6 +104,7 @@ impl Block {
         Block {
             el: el.self_center(),
             slot: None,
+            measure: Some(text),
             ..self
         }
     }
@@ -145,9 +151,12 @@ pub(crate) fn spaced(blocks: Vec<Block>, gap: fn(Kind, Kind) -> Space, rule: Opt
     for block in blocks {
         let el = match (last, rule) {
             (None, _) => block.el,
-            (Some(Kind::Section), Some(ink)) if block.kind == Kind::Section => {
-                door::ruled_above(block.el, gap(Kind::Section, Kind::Section), ink)
-            }
+            (Some(Kind::Section), Some(ink)) if block.kind == Kind::Section => ruled_above_at(
+                block.el,
+                gap(Kind::Section, Kind::Section),
+                ink,
+                block.measure.filter(|_| block.wide),
+            ),
             (Some(above), _) => door::above(block.el, gap(above, block.kind)),
         };
         last = Some(block.kind);
@@ -157,6 +166,22 @@ pub(crate) fn spaced(blocks: Vec<Block>, gap: fn(Kind, Kind) -> Space, rule: Opt
         });
     }
     out
+}
+
+/// `space` above `el`, with a rule of `ink` across its middle, `width` long and centred where
+/// given: the rule over a block that runs past its page's measure keeps to the measure.
+pub(crate) fn ruled_above_at(el: El, space: Space, ink: Color, width: Option<f32>) -> El {
+    match width {
+        None => door::ruled_above(el, space, ink),
+        Some(width) => col()
+            .w_full()
+            .child(door::ruled_above(
+                col().w_full().max_w(width).self_center(),
+                space,
+                ink,
+            ))
+            .child(el),
+    }
 }
 
 /// Whether a bounded surface stands as tall as what it holds, up to its container, or fills
