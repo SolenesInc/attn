@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: TestAKeptAgentOpensItsTurnAfterAQuietOccurrenceWhenTheResultNeedsTheUser",
+  "at": "2026-12-04T16:55:12.810Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/47364242972",
+  "repairs": "a62978e07"
+}
