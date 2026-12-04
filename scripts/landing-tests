@@ -138,6 +138,7 @@ go ./internal/daemon TestAClaudeRunThatEndsBeforeAttnResolvesItStillOpensTheUser
 go ./internal/daemon TestAClaudeRunThatEndsBeforeAttnResolvesItShowsNoWorkingWhileItsVerdictIsPending
 go ./internal/daemon TestAWaitGetsAtMostThreeNoticesAndKeepingOnAfterTheLastOpensTheTurn
 go ./internal/daemon TestAViewsOwnCommandRunsFromARowWithEachFieldAsOneArgumentOnlyOnceStarted
+go ./internal/daemon TestAResumedCodexTenderGetsItsMailOnlyOnceItHasBooted
 
 group pty-host ^pty-host/|^internal/ptyhost/
 go ./internal/ptybackend TestSharedHost_ReapingAHostDuringASpawnStopsTheHostAndItsTerminal

@@ -141,6 +141,7 @@ func TestAResumedCodexTenderGetsItsMailOnlyOnceItHasBooted(t *testing.T) {
 	if _, err := waitAs(t, cli, delegated, true); err != nil {
 		t.Fatalf("seed wait: %v", err)
 	}
+	awaitClosed(app, string(session))
 
 	boot := w.HoldNextBoot()
 	mark := len(app.Log())
