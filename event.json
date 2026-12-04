@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Quiet automation recurrence can miss the Needs you signal",
+  "at": "2026-12-04T15:09:53.555Z",
+  "detail": "Confirmed at 1cbb0732d. A scheduled Same agent recurrence with join_queue=true and quiet notifications on starts through a quiet work-ready ring. The new note tells the agent to end its turn and implies the run will wait. A normal stop leaves turn_owed false, so completed work that needs the user's attention can miss Needs you. The explicit turn-open operation works and is described by the rendered inbox, but the later occurrence note gives conflicting instructions. Preserve self-close guidance and tell recurring agents when to explicitly open a quiet turn. An isolated exact-head wire fixture compared both outcomes.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/prompts/content/automation/in-queue.md",
+    "line": 1
+  },
+  "culprit": "1cbb0732dd22f24b5fbe03dec22a0f5223161205"
+}
