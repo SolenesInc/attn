@@ -176,24 +176,25 @@ Settle an agent of the automations queue with ✓ on its row or Cmd+Shift+E
 
 In the drawer, click an automation to see its runs: state (pending,
 delivered, failed or cancelled), when it started, and a click through to its
-agent. If a run fails or a guard fails, the drawer shows **Failed** on the
+agent. When that agent has closed, the click first reopens it on its
+conversation, as **Reopen** in the ledger (Cmd+Shift+L, Ctrl+Alt+L on Linux)
+does. If a run fails or a guard fails, the drawer shows **Failed** on the
 automation's row, with the error underneath.
 
 A run of an automation whose `join_queue` is off stays out of your queue, so
 Attn tells its agent to close itself when the result needs nothing from you:
 no decision, no review and nothing you must read. The agent judges this from
 its own work. A run that closed itself still reads delivered in the drawer,
-and its seed holds what the run found. Its session waits in the ledger
-(Cmd+Shift+L, Ctrl+Alt+L on Linux), where **Reopen** resumes it on its
-conversation. From a terminal, `attn session show <session>` prints the reason
-the agent gave, and `attn session reopen <session>` resumes it, with the
-`session_id` that `attn automation runs <id>` prints. An automation that keeps
-one agent, with **Same agent** or one reviewer per pull request, reopens that
-agent for its next run, as it does after you close the agent yourself. Each run
-tells that agent what `join_queue` says when the run starts: close itself when
-it is off and the result needs nothing from you, or stay open when it is on. A
-later run reaches the agent as a notification, which may not put it in a queue
-when it stops, so Attn also tells it to open its turn when the result needs you.
+and its seed holds what the run found. Clicking the run reopens its agent. From
+a terminal, `attn session show <session>` prints the reason the agent gave,
+and `attn session reopen <session>` resumes it, with the `session_id` that
+`attn automation runs <id>` prints. An automation that keeps one agent, with
+**Same agent** or one reviewer per pull request, reopens that agent for its
+next run, as it does after you close the agent yourself. Each run tells that
+agent what `join_queue` says when the run starts: close itself when it is off
+and the result needs nothing from you, or stay open when it is on. A later run
+reaches the agent as a notification, which may not put it in a queue when it
+stops, so Attn also tells it to open its turn when the result needs you.
 
 ## Managing automations
 

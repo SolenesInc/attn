@@ -26,9 +26,7 @@ use crate::shell::Layer;
 use query::{Filters, ProfileChoice, Scope, Verdict, Window};
 use reopen::Reopened;
 
-pub(crate) use supervisor_closes::{
-    follow as follow_supervisor_closes, reopen as reopen_supervisor_close,
-};
+pub(crate) use supervisor_closes::follow as follow_supervisor_closes;
 pub(crate) use view::{refused, row_menu, view};
 
 mod conversations;
@@ -933,6 +931,35 @@ pub(crate) fn resume(state: &mut State, entry: SessionLedgerEntry, action: Strin
     if !resuming(state, &entry) {
         reopen(state, entry, action, tx);
     }
+}
+
+/// Resumes the closed session `session` onto a desktop and opens it, also when this app never
+/// heard of the close, as after a restart.
+pub(crate) fn resume_session(state: &mut State, session: &str, tx: &mut Tx) {
+    let entry = state
+        .facts
+        .closes
+        .recent
+        .iter()
+        .rev()
+        .find(|e| e.id == session)
+        .cloned();
+    let Some(entry) = entry else {
+        reopen::ask(
+            state,
+            session.to_owned(),
+            "reopen".into(),
+            |state, answer, tx| match answer {
+                Reopened::Shown(session) => {
+                    crate::dispatch(state, Action::OpenAgent { session }, tx);
+                }
+                Reopened::Refused { why, .. } => state.window.notify(why, tx),
+            },
+            tx,
+        );
+        return;
+    };
+    resume(state, entry, "reopen".into(), tx);
 }
 
 fn reopen(state: &mut State, entry: SessionLedgerEntry, action: String, tx: &mut Tx) {

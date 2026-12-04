@@ -5,7 +5,8 @@ use attn_protocol::{
     AutomationDefinitionSummary, AutomationDefinitionsResultMessage, AutomationGuardCheck,
     AutomationProvenance, AutomationRunFix, AutomationRunResultMessage, AutomationRunSummary,
     AutomationRunsResultMessage, AutomationSetEnabledResultMessage, AutomationsChangedMessage,
-    Desktop, InitialStateMessage, Profile, ProfileArrangementChangedMessage,
+    Desktop, InitialStateMessage, Profile, ProfileArrangementChangedMessage, SessionReopenResult,
+    SessionReopenResultMessage,
 };
 use attn_testkit::{Daemon, Target, World, message};
 use serde_json::Value;
@@ -357,6 +358,63 @@ fn a_superseded_run_says_so_and_a_run_opens_the_session_it_started() {
     click(&mut world, "automations.run-open.old");
     let shown = world.daemon.sent_of("desktop_show_session");
     assert_eq!(shown.last().unwrap()["session_id"], "s2");
+}
+
+#[test]
+fn a_run_whose_agent_closed_reopens_it_on_click_and_a_live_run_opens_without_a_reopen() {
+    let ran = |id: &str, session: &str| AutomationRunSummary {
+        session_id: Some(session.into()),
+        ..run(id)
+    };
+    let scene = Scene::of(vec![definition(1, "Sweep")])
+        .with_runs(vec![ran("live", "s2"), ran("done", "gone")]);
+    let mut world = opened(&scene);
+    let reopens: Arc<Mutex<Vec<Value>>> = Arc::default();
+    let keep = reopens.clone();
+    world.daemon.on("session_reopen", move |r| {
+        keep.lock().unwrap().push(r.clone())
+    });
+    click(&mut world, "automations.select.1");
+    let shown = |world: &World| -> Vec<String> {
+        world
+            .daemon
+            .sent_of("desktop_show_session")
+            .iter()
+            .map(|r| r["session_id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+
+    click(&mut world, "automations.run-open.live");
+    assert_eq!(shown(&world), ["s2"]);
+    assert!(reopens.lock().unwrap().is_empty());
+
+    click(&mut world, "automations.run-open.done");
+    let asked = reopens.lock().unwrap().clone();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(
+        (asked[0]["session_id"].as_str(), asked[0]["action"].as_str()),
+        (Some("gone"), Some("reopen"))
+    );
+    assert_eq!(
+        shown(&world),
+        ["s2"],
+        "nothing opens before the daemon reopens it"
+    );
+
+    world.daemon.reply_to(
+        &asked[0],
+        SessionReopenResultMessage {
+            success: true,
+            result: Some(SessionReopenResult {
+                session_id: "gone".into(),
+                action: "reopen".into(),
+                ..SessionReopenResult::default()
+            }),
+            ..SessionReopenResultMessage::new()
+        },
+    );
+    world.settle();
+    assert_eq!(shown(&world), ["s2", "gone"]);
 }
 
 #[test]

@@ -431,7 +431,11 @@ pub(crate) fn fix(state: &mut State, fix: AutomationRunFix, tx: &mut Tx) {
 
 /// Shows the session a run started, as a click on its row in the sidebar does.
 pub(crate) fn open_run(state: &mut State, session: &str, tx: &mut Tx) {
-    crate::sidebar::open_agent(state, session, tx);
+    if state.facts.sessions.iter().any(|s| s.id == session) {
+        crate::sidebar::open_agent(state, session, tx);
+    } else {
+        crate::ledger::resume_session(state, session, tx);
+    }
 }
 
 pub(crate) fn new_form(state: &mut State, tx: &mut Tx) {

@@ -255,7 +255,7 @@ pub(crate) fn run(state: &mut State, act: Act, tx: &mut Tx) {
         }
         Act::ResumeSession(session) => {
             close(state, tx);
-            crate::ledger::reopen_supervisor_close(state, &session, tx);
+            crate::ledger::resume_session(state, &session, tx);
         }
         Act::OpenSeed(seed) => {
             close(state, tx);
