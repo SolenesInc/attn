@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: view command refused right after start",
+  "at": "2026-12-04T14:49:02.642Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/47342342891",
+  "repairs": "713278c3a"
+}
