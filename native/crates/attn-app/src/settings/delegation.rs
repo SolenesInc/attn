@@ -251,6 +251,32 @@ fn land(state: &mut State, tx: &mut Tx) {
     }
 }
 
+/// Whether attn-workflow is installed, as the daemon last confirmed; None before the first read.
+pub(super) fn workflow_skill_installed(state: &State) -> Option<bool> {
+    page_state(state)
+        .confirmed
+        .as_ref()
+        .map(|p| p.workflow_skill_enabled)
+}
+
+/// Installs attn-workflow the way Add Attn roles does, keeping the roles and the switch as they are.
+pub(super) fn install_workflow_skill(state: &mut State, tx: &mut Tx) {
+    let Some(preferences) = page_state(state).preferences.clone() else {
+        return;
+    };
+    let next = DelegationPreferences {
+        workflow_skill_enabled: true,
+        ..preferences
+    };
+    persist(state, next, true, tx);
+}
+
+/// Why the daemon refused the last save of the table, such as a failed install.
+pub(super) fn refusal(state: &State) -> Option<&str> {
+    let error = &page_state(state).error;
+    (!error.is_empty()).then_some(error.as_str())
+}
+
 fn commit(state: &mut State, next: DelegationPreferences, tx: &mut Tx) {
     persist(state, next, false, tx);
 }

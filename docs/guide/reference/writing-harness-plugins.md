@@ -118,7 +118,8 @@ login shell's, as it does for a server home. `defaultHome` is absolute, or
 relative to your home. When a harness reads skills from several homes, such as
 one per model provider, list each one. Attn keeps attn-workflow in each folder matching its
 own copy: when your driver registers, when roles are added, and before each
-launch of one of its roles. A daemon released before `skillDirs` ignores it
+launch of one of its roles. While the Attn Stack is on (**Settings → Skills**), it
+keeps the Attn Stack's `a-*` skills there too. A daemon released before `skillDirs` ignores it
 and keeps refusing those roles.
 
 ### Your harness's logo

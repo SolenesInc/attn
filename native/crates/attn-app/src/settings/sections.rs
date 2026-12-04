@@ -14,6 +14,7 @@ pub(crate) enum Section {
     Decision,
     BackgroundAgents,
     Delegation,
+    Skills,
     Costs,
     #[default]
     Connectivity,
@@ -144,6 +145,12 @@ pub(crate) const GROUPS: &[Group] = &[
                 "",
                 "delegate roles pathfinder builder reviewer orchestrator prototyper fallback harness models effort preferences alternatives",
             ),
+            item(
+                Section::Skills,
+                "Skills",
+                "What attn writes into your harnesses' skill folders (~/.claude/skills, ~/.agents/skills). Everything that depends on something else sits under it.",
+                "skills attn-workflow attn stack slash commands install a- discuss align plan prototype debug correct",
+            ),
             part_of(
                 "attention_supervisor",
                 item(
@@ -241,6 +248,7 @@ impl Section {
             Section::Decision => "decision",
             Section::BackgroundAgents => "backgroundAgents",
             Section::Delegation => "delegation",
+            Section::Skills => "skills",
             Section::Costs => "costs",
             Section::Connectivity => "connectivity",
             Section::Machines => "machines",

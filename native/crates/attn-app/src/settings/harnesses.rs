@@ -70,10 +70,14 @@ pub(super) fn follow_catalog(state: &mut State) {
     }
 }
 
-/// Reads the delegation preferences when the Delegation page opens or changes arrive.
+/// Reads the delegation preferences when the Delegation or Skills page opens or changes arrive.
 pub(super) fn ensure(state: &mut State, tx: &mut Tx) -> bool {
     let harnesses = &state.window.settings.harnesses;
-    if !(super::is_open(state) && state.window.settings.section == super::Section::Delegation)
+    if !(super::is_open(state)
+        && matches!(
+            state.window.settings.section,
+            super::Section::Delegation | super::Section::Skills
+        ))
         || harnesses.loading
         || state.facts.connection != attn_client::Connection::Connected
         || super::delegation::busy(state)

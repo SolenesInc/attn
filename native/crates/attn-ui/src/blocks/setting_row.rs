@@ -1,6 +1,6 @@
 use rune::{El, col, row};
 
-use super::block::{Block, Kind};
+use super::block::{Block, Kind, inner_gap, spaced};
 use super::measure::COPY_FLOOR;
 use crate::Tokens;
 use crate::system::{Radius, Said, Size, Space, Type, door, words};
@@ -14,6 +14,8 @@ pub struct SettingRow {
     copy: Said,
     note: Option<El>,
     control: El,
+    nested: Vec<Block>,
+    recessed: bool,
 }
 
 impl SettingRow {
@@ -30,12 +32,27 @@ impl SettingRow {
             copy: copy.into(),
             note: None,
             control: control.into(),
+            nested: Vec::new(),
+            recessed: false,
         }
     }
 
     /// Small print under the copy, such as what else the setting does or a shortcut.
     pub fn note(mut self, note: Option<El>) -> Self {
         self.note = note;
+        self
+    }
+
+    /// A block inside the card, under the setting and set in from its start, such as a
+    /// setting that needs this one.
+    pub fn nest(mut self, block: Block) -> Self {
+        self.nested.push(block);
+        self
+    }
+
+    /// The card is drawn on the page's ground, for a card nested in another.
+    pub fn recessed(mut self) -> Self {
+        self.recessed = true;
         self
     }
 
@@ -48,20 +65,40 @@ impl SettingRow {
                     .then(|| words(self.copy, Type::Small, t.text_secondary).wrap()),
             )
             .children(self.note);
-        let mut card = row()
-            .flex_wrap()
-            .w_full()
-            .min_h(Size::Regular.height() + 2.0 * Space::S12.pt())
-            .items_center()
-            .fill(t.bg_elevated)
-            .border(1.0, t.border_subtle)
-            .child(said)
-            .child(self.control);
-        card = card.key(self.key).role("group").label(name);
-        let card = door::gaps(
-            door::inset(card, Space::S16, Space::S12),
+        let line = door::gaps(
+            row()
+                .flex_wrap()
+                .w_full()
+                .min_h(Size::Regular.height())
+                .items_center()
+                .child(said)
+                .child(self.control),
             Space::S12,
             Space::S16,
+        );
+        let card = match self.nested.is_empty() {
+            true => line,
+            false => door::gap(col().w_full(), Space::S16)
+                .child(line)
+                .child(door::sides(
+                    spaced(self.nested, inner_gap, None),
+                    Space::S24,
+                    Space::S0,
+                )),
+        };
+        let fill = if self.recessed {
+            t.bg_panel
+        } else {
+            t.bg_elevated
+        };
+        let card = door::inset(
+            card.fill(fill)
+                .border(1.0, t.border_subtle)
+                .key(self.key)
+                .role("group")
+                .label(name),
+            Space::S16,
+            Space::S12,
         );
         Block::new(Kind::SettingRow, door::corner(card, Radius::Card))
     }

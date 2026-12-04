@@ -279,7 +279,8 @@ Attn bundles its own delegation roles. Add them with **Add Attn roles** in
 **Settings → Delegation**, or with `attn delegate roles install`. Attn adds each role
 without a model, and agents can't pick a role until it has one, so pick a model
 for each role you want agents to use. Adding the
-roles also installs the attn-workflow skill for your harnesses. The
+roles also installs the attn-workflow skill for your harnesses, and
+`attn workflow install` installs the skill alone. The
 bundled roles need the skill, so Attn refuses to start one on a plugin harness
 that doesn't say where it finds skills. Any agent on your computer can use the skill,
 although the skill is built for use inside Attn. To change how a bundled role works, use **Make

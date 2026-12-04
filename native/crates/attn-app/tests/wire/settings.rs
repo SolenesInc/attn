@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 
 mod agents;
 pub(super) mod analytics;
+mod attn_stack;
 mod background;
 mod brout;
 mod bus;
@@ -380,6 +381,7 @@ fn search_leaves_the_sections_whose_words_match_and_says_when_none_do() {
             "Models",
             "Background agents",
             "Delegation",
+            "Skills",
             "GitHub hosts",
             "Machines",
             "Phones",
@@ -407,6 +409,8 @@ fn search_leaves_the_sections_whose_words_match_and_says_when_none_do() {
     }
     retype(&mut world, "settings.search.field", "Usage analytics");
     assert_eq!(nav(&world), ["Analytics"]);
+    retype(&mut world, "settings.search.field", "discuss");
+    assert_eq!(nav(&world), ["Skills"]);
     retype(&mut world, "settings.search.field", "iphone");
     assert!(nav(&world).contains(&"Phones".to_owned()));
 
@@ -435,7 +439,7 @@ fn every_section_is_headed_by_its_navigation_name() {
         .filter_map(|n| Some((n.key?, n.name?)))
         .filter(|(key, _)| key.starts_with("settings.nav."))
         .collect();
-    assert_eq!(sections.len(), 17);
+    assert_eq!(sections.len(), 18);
     for (key, name) in sections {
         click(&mut world, &key);
         assert_eq!(named(&world, "settings.heading"), Some(name.clone()));

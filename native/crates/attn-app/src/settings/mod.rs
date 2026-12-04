@@ -14,6 +14,7 @@ mod delegation;
 mod desktop;
 mod experimental;
 mod github;
+mod skills;
 
 pub(crate) use brout::STATE as BROUT_STATE;
 pub(crate) use desktop::EDITOR;

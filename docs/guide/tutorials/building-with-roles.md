@@ -16,6 +16,12 @@ to date, so change the roles, not the skill's files.
 You can also use attn-workflow without delegations: ask the agent you're talking
 with to work as a Pathfinder, and it takes the role in the current conversation.
 
+To start a process by name instead, turn on the Attn Stack in
+**Settings → Skills**. Then type `/a-discuss` in Claude Code or `$a-discuss` in
+Codex, followed by your request. The page lists all six skills. The Attn Stack
+needs the attn-workflow skill but no roles: **Install attn-workflow** on that
+page, or `attn workflow install`, installs it alone.
+
 ## Before you start
 
 Open **Settings → Delegation** and click **Add Attn roles**, or run

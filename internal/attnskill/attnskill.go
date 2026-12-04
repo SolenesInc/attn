@@ -5,6 +5,7 @@ import (
 	"crypto/sha1"
 	_ "embed"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -14,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 
 	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/pausepoint"
@@ -303,7 +305,7 @@ func removeBundledSkill(files fs.FS, skillDir string) error {
 			return fmt.Errorf("read bundled skill file %s: %w", path, err)
 		}
 		installed, err := os.ReadFile(target)
-		if os.IsNotExist(err) || (err == nil && !bytes.Equal(installed, bundled)) {
+		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) || (err == nil && !bytes.Equal(installed, bundled)) {
 			return nil
 		}
 		if err != nil {
