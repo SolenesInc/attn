@@ -84,6 +84,7 @@ impl Field {
 pub(crate) struct Values {
     pub(crate) name: String,
     pub(crate) id: i64,
+    pub(crate) join_queue: Option<bool>,
     pub(crate) trigger: Trigger,
     pub(crate) cron: String,
     pub(crate) time_zone: String,
@@ -333,6 +334,9 @@ pub(crate) fn spec(values: &Values, takes: &HarnessOptions) -> Value {
         spec.insert("id".into(), json!(values.id));
     }
     spec.insert("name".into(), json!(values.name));
+    if let Some(join_queue) = values.join_queue {
+        spec.insert("join_queue".into(), json!(join_queue));
+    }
     spec.insert("trigger".into(), trigger(values));
     spec.insert("prompt".into(), json!(values.prompt));
     spec.insert("launch".into(), launch(values, takes));
@@ -385,6 +389,7 @@ pub(crate) fn values_of(spec_json: &str, local_zone: &str) -> Result<Values, Str
     let mut values = Values {
         name: string(&root["name"]),
         id: root["id"].as_i64().unwrap_or(0),
+        join_queue: root["join_queue"].as_bool(),
         prompt: string(&root["prompt"]),
         time_zone: local_zone.to_owned(),
         agent: string(&launch["driver"]),

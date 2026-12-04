@@ -362,6 +362,22 @@ fn editing_reads_the_definition_and_a_change_elsewhere_keeps_what_is_typed() {
 }
 
 #[test]
+fn saving_an_edit_keeps_the_join_queue_the_cli_set() {
+    for join_queue in [false, true] {
+        let stored = with(manual_spec("Triage"), "join_queue", json!(join_queue));
+        let mut world = open_edit(definition(1, "Triage"), stored.clone());
+        fill(&mut world, "prompt", "Check the overnight failures");
+        press(&mut world, "save");
+        let expected = with(stored, "prompt", json!("Check the overnight failures"));
+        assert_eq!(
+            applied(&world),
+            [(expected, 1, 1)],
+            "join_queue {join_queue}"
+        );
+    }
+}
+
+#[test]
 fn a_new_manual_automation_applies_the_spec_it_built_and_the_list_shows_again() {
     let mut world = open_new();
     fill_manual(&mut world);

@@ -54,6 +54,7 @@ pub(crate) struct Form {
     pub(crate) load: Load,
     pub(crate) revision: i64,
     pub(crate) enabled: Option<bool>,
+    pub(crate) join_queue: Option<bool>,
     pub(crate) profile: String,
     pub(crate) launch_desktop: Option<LaunchDesktopSetting>,
     pub(crate) yaml: String,
@@ -234,6 +235,7 @@ impl Form {
             },
             revision: 0,
             enabled: None,
+            join_queue: None,
             profile,
             launch_desktop: None,
             yaml: String::new(),
@@ -281,6 +283,7 @@ impl Form {
 
     /// Puts `values` in every field and forgets what was checked.
     fn reset(&mut self, values: Values) {
+        self.join_queue = values.join_queue;
         self.trigger = values.trigger;
         self.continuity = values.continuity;
         self.catch_up = values.catch_up;
@@ -312,6 +315,7 @@ impl Form {
         Values {
             name: self.name.text.clone(),
             id: self.id.unwrap_or(0),
+            join_queue: self.join_queue,
             trigger: self.trigger,
             cron: self.cron.text.clone(),
             time_zone: self.time_zone.text.clone(),
