@@ -118,8 +118,8 @@ move the pin.
    scripts/rune-bump --branch sync-<yyyy-mm-dd>
    ```
 
-   `rune-bump` runs the fork's tests and attn's native suite, and
-   pushes the fork's `main` only when both pass. A green sync moves the fork's
+   `rune-bump` runs the fork's tests, on this machine and on macOS, and attn's
+   native suite, and pushes the fork's `main` only when all pass. A green sync moves the fork's
    `main` and the pin without asking anyone. When attn's native suite
    fails because upstream renamed or reshaped what attn calls, adapt attn:
    commit the change, drop the pin move with

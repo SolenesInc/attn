@@ -12,6 +12,13 @@ unless it is a merge, a commit of upstream's dev, or a refit: a commit after a
 merge of upstream's dev that main lacks, which the fork's tests check. A new
 main must pass the fork's tests (its scripts/fork-tests.sh) and attn's native
 suite, run in this checkout against it, before it is pushed to the fork's main.
+The fork's tests run here and on macOS: --branch pushes the new main as a
+candidate branch and starts the fork's tests workflow on it (RUNE_FORK_REPO,
+default SolenesInc/rune, through gh), whose macOS job must pass with each fork
+GUI suite run, not skipped. When GitHub runs no macOS job, the same tests run in
+the macOS VM (macvm) on the Mac ssh reaches as RUNE_MAC (default
+Victors-MacBook-Air), built there from its Rune clone RUNE_MAC_CLONE (default
+~/projects/rune); with RUNE_MAC empty, or the Mac unreachable, rune-bump stops.
 The pin move is left uncommitted.
 
 Where flock exists, rune-bump holds RUNE_LOCK (default ~/.cache/rune-oma.lock)
@@ -29,14 +36,18 @@ esac
 
 upstream="${RUNE_UPSTREAM:-https://github.com/anomalyco/rune.git}"
 fork="${RUNE_FORK:-git@github.com:SolenesInc/rune.git}"
+fork_repo="${RUNE_FORK_REPO:-SolenesInc/rune}"
+mac="${RUNE_MAC-Victors-MacBook-Air}"
+mac_clone="${RUNE_MAC_CLONE:-~/projects/rune}"
 clone="${RUNE_CLONE:-$HOME/projects/rune}"
 lock="${RUNE_LOCK:-$HOME/.cache/rune-oma.lock}"
 attn="$(git rev-parse --show-toplevel)"
 manifest="$attn/native/Cargo.toml"
 
 logs="$(mktemp -d "${TMPDIR:-/tmp}/rune-bump.XXXXXX")"
-worktree="" candidate=""
+worktree="" candidate="" ci_run=""
 cleanup() {
+  [ -z "$ci_run" ] || gh run cancel -R "$fork_repo" "$ci_run" >/dev/null 2>&1 || true
   [ -z "$candidate" ] || git -C "$clone" push -q "$fork" ":$candidate" >/dev/null 2>&1 || true
   [ -z "$worktree" ] || git -C "$clone" worktree remove --force "$worktree" >/dev/null 2>&1 || true
 }
@@ -110,6 +121,58 @@ check_fork_tests() {
 a fork test's path contains fork_: it sits in a fork_*.rs file or its function is named fork_*. Add the test that fails without the change to the commit that makes it"
 }
 
+fork_passes() {
+  sed -nE 's/^test ([^ ]*fork_[^ ]*) (- should panic )?\.\.\. ok$/\1/p; s/^(fork_[^ :]*): ok$/\1/p' "$1" | sort -u
+}
+
+macos_vm_script() {
+  printf 'set -euo pipefail\nfork=%q rev=%q clone=%q\n{\n' "https://github.com/$fork_repo.git" "$1" "$mac_clone"
+  cat <<'EOF'
+PATH="$HOME/.cargo/bin:$HOME/.local/bin:/opt/homebrew/bin:$PATH"
+clone="${clone/#\~/$HOME}"
+work="$(mktemp -d)"
+tree="$work/rune"
+vm=""
+cleanup() {
+  if [ -n "$vm" ]; then
+    macvm exec sudo rm -rf "$tree" rune-bump $(cut -d' ' -f2 "$work/bins") >/dev/null 2>&1 || true
+    macvm down >/dev/null 2>&1 || true
+  fi
+  git -C "$clone" worktree remove --force "$tree" >/dev/null 2>&1 || true
+  rm -rf "$work"
+}
+trap cleanup EXIT
+git -C "$clone" fetch -q --no-tags "$fork" "$rev"
+git -C "$clone" worktree add -q --detach "$tree" "$rev"
+(cd "$tree" && CARGO_TARGET_DIR="$clone/target" scripts/fork-tests.sh --no-run) >"$work/bins"
+[ -s "$work/bins" ] || { echo "scripts/fork-tests.sh --no-run built no test binary" >&2; exit 1; }
+cut -d' ' -f2 "$work/bins" | sed 's|^/||' | tar -cf "$work/bins.tar" -C / -T -
+git -C "$tree" archive --format=tar HEAD >"$work/src.tar"
+cat >"$work/setup.sh" <<'SETUP'
+set -e
+sudo mkdir -p "$1"
+sudo chown "$(id -un)" "$1"
+tar -xf rune-bump/src.tar -C "$1"
+sudo tar -xf rune-bump/bins.tar -C /
+SETUP
+cat >"$work/run.sh" <<'RUN'
+status=0
+while read -r dir exe; do
+  echo "     Running $exe"
+  (cd "$dir" && RUNE_GUI_TESTS=1 CARGO_MANIFEST_DIR="$dir" "$exe" fork_ --test-threads=1) || status=1
+done <rune-bump/bins
+exit "$status"
+RUN
+vm="$(macvm up)"
+echo "macOS VM: $vm"
+macvm exec rm -rf rune-bump
+macvm push rune-bump "$work/bins.tar" "$work/src.tar" "$work/bins" "$work/setup.sh" "$work/run.sh"
+macvm exec bash rune-bump/setup.sh "$tree"
+macvm exec bash rune-bump/run.sh
+} </dev/null
+EOF
+}
+
 if [ "$mode" = rev ]; then
   new="$(git -C "$clone" rev-parse --verify --quiet "${targets[0]}^{commit}")" ||
     die "${targets[0]} is not a revision in the fork"
@@ -137,13 +200,49 @@ bring ${targets[0]} up to main, resolve, push it and run scripts/rune-bump --bra
   step "check each commit the merge brings adds a fork test"
   check_fork_tests "$new" "$trunk"
 
-  step "run the fork's tests"
+  step "push the new main as a candidate and start the fork's tests on it"
+  candidate="refs/heads/rune-bump/$new"
+  run git -C "$clone" push "$fork" "$new:$candidate"
+  ci_run="$(gh workflow run fork-tests.yml -R "$fork_repo" --ref "rune-bump/$new" 2>>"$log" | grep -oE 'runs/[0-9]+' | cut -d/ -f2 || true)"
+  [ -n "$ci_run" ] || die "could not start the fork's tests workflow on $new in $fork_repo; its output is in $log"
+  say "  the fork's tests run on $new as https://github.com/$fork_repo/actions/runs/$ci_run"
+
+  step "run the fork's tests here"
   [ -x "$worktree/scripts/fork-tests.sh" ] || die "the new main has no scripts/fork-tests.sh, which runs the fork's tests"
   (cd "$worktree" && run env CARGO_TARGET_DIR="$clone/target" scripts/fork-tests.sh --test-threads=1 </dev/null)
-  passed="$(sed -nE 's/^test ([^ ]*fork_[^ ]*) (- should panic )?\.\.\. ok$/\1/p' "$log")"
+  passed="$(fork_passes "$log")"
   [ -n "$passed" ] || die "the fork's tests ran no test whose path contains fork_; its whole output is in $log"
   sed 's/^/rune-bump:   ok /' <<<"$passed"
   say "$(wc -l <<<"$passed" | tr -d ' ') fork tests passed"
+
+  step "check the fork's tests on macOS"
+  ci_url="https://github.com/$fork_repo/actions/runs/$ci_run"
+  run gh run watch -i 30 -R "$fork_repo" "$ci_run"
+  job_id="" job_conclusion=""
+  read -r job_id job_conclusion < <(gh run view -R "$fork_repo" "$ci_run" --json jobs \
+    --jq '.jobs[] | select(.name | contains("macos")) | "\(.databaseId) \(.conclusion)"' 2>>"$log") || true
+  macos_log="$logs/macos.log"
+  if [ -n "$job_id" ] && gh run view -R "$fork_repo" --job "$job_id" --log >"$logs/macos.raw" 2>>"$log"; then
+    sed -E $'s/^[^\t]*\t[^\t]*\t[^ ]* //' "$logs/macos.raw" >"$macos_log"
+    route="$ci_url"
+    [ "$job_conclusion" = success ] ||
+      die "the fork's tests' macOS job in $ci_url ended $job_conclusion; its log is in $macos_log"
+  else
+    [ -n "$mac" ] ||
+      die "GitHub ran no macOS job in $ci_url (it ended ${job_conclusion:-unfound}), and RUNE_MAC is empty, so the fork's tests have no macOS run; run $again"
+    ssh -o BatchMode=yes -o ConnectTimeout=10 "$mac" true >>"$log" 2>&1 ||
+      die "GitHub ran no macOS job in $ci_url (it ended ${job_conclusion:-unfound}), and the Mac $mac is unreachable over ssh, so the fork's tests have no macOS run; run $again once it is reachable"
+    say "  GitHub ran no macOS job in $ci_url (it ended ${job_conclusion:-unfound}), so the fork's tests run in the macOS VM on $mac"
+    route="the macOS VM on $mac"
+    log="$macos_log"
+    run ssh -o BatchMode=yes "$mac" bash -l -s <<<"$(macos_vm_script "$new")"
+  fi
+  skipped="$(grep -E '^fork_[^ :]*: skipped' "$macos_log" || true)"
+  [ -z "$skipped" ] || die "fork GUI suites skipped on macOS in $route instead of running:
+$skipped"
+  passed="$(fork_passes "$macos_log")"
+  [ -n "$passed" ] || die "the fork's tests ran no fork test on macOS in $route; its log is in $macos_log"
+  say "$(wc -l <<<"$passed" | tr -d ' ') fork tests passed on macOS in $route"
 fi
 
 step "check native/Cargo.toml repeats Rune's [patch.crates-io]"
@@ -154,12 +253,6 @@ rune_manifest="$(git -C "$clone" show "$new:Cargo.toml")" || die "cannot read Ru
 if ! diff <(patch_keys <<<"$rune_manifest") <(patch_keys <"$manifest") >"$logs/patches.diff"; then
   cat "$logs/patches.diff" >&2
   die "Rune's [patch.crates-io] at $new differs from native/Cargo.toml's (< Rune, > native); copy Rune's entries into native/Cargo.toml, pointed at the fork at the rev native/ pins now, commit, then run $again"
-fi
-
-if [ "$mode" != rev ]; then
-  step "push the new main as a candidate for the native suite"
-  candidate="refs/heads/rune-bump/$new"
-  run git -C "$clone" push "$fork" "$new:$candidate"
 fi
 
 step "move the pin from $old to $new"

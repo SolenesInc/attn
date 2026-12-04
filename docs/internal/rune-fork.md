@@ -65,8 +65,8 @@ Run `scripts/rune-bump --help` for its full behaviour (`RUNE_CLONE` defaults to
    scripts/rune-bump --branch <fork-branch>
    ```
 
-   `rune-bump` merges the branch into `main`, runs the fork's tests and attn's
-   native suite, and pushes `main` only when both pass.
+   `rune-bump` merges the branch into `main`, runs the fork's tests here and on
+   macOS and attn's native suite, and pushes `main` only when all pass.
 5. Commit the pin move with the attn-side change and land both with `land`.
    Land soon after `rune-bump` pushes `main`, so agents that build against
    `main` meanwhile do not meet a breaking Rune change without attn's side.
@@ -100,8 +100,11 @@ code behind `RuntimeCore`, or port the old fork's erasure of `Runtime<S>`.
   `set_object_name` while the other GPU tests wait. Run them with
   `-- --test-threads=1`, and never run two GPU test processes at once on one
   machine.
-- **macOS-only fork tests:** `rune-bump` runs on Linux, where `cfg` leaves out
-  a fork test that runs only on macOS. The fork's `fork tests` workflow
-  (`.github/workflows/fork-tests.yml`), which runs the whole suite and the
-  fork's tests on Linux and macOS on each push to `main` and on request, is its
-  only run.
+- **macOS fork tests:** `rune-bump` runs on Linux, where `cfg` leaves out a
+  fork test that runs only on macOS, so it takes their result from the macOS job
+  of the fork's `fork tests` workflow (`.github/workflows/fork-tests.yml`),
+  which it starts on the candidate. GitHub can leave macOS jobs unacquired for
+  hours; `rune-bump` then runs the same tests in the macOS VM on the MacBook,
+  and stops when the MacBook is unreachable. The fork's `macos_harness` GUI
+  suites run only with `RUNE_GUI_TESTS=1`, which the workflow's fork step sets
+  on macOS; upstream's GUI suites stay off, as some fail on `macos-15`.
