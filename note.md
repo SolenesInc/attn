@@ -1,0 +1,1 @@
+The first Rune sync's scorecard row now carries the MacBook perf baseline (idle CPU, footprint at rest, launch) measured at attn f3e6f5f06, and the perf columns point at the how-to in perf-testing.md.
