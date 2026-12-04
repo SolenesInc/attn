@@ -1180,3 +1180,125 @@ fn a_sign_in_shell_that_exits_gives_the_keyboard_back_to_the_chat_that_started_i
     assert_eq!(sends.len(), 1, "{sends:?}");
     assert!(sends[0].to_string().contains("words in d"), "{}", sends[0]);
 }
+
+/// `c` and `d` side by side in a window wide enough to show both, asking the same provider on
+/// the home, with words waiting in `d`'s composer.
+fn two_chats_shown(daemon: Daemon) -> World {
+    let chat = |id: &str, label: &str| Session {
+        id: id.into(),
+        label: label.into(),
+        ..sigma(None)
+    };
+    let daemon = daemon.state(attn_protocol::InitialStateMessage {
+        selected_profile_id: Some("work".into()),
+        profiles: Some(vec![Profile {
+            id: "work".into(),
+            name: "Work".into(),
+            current_desktop_id: "work/desktop_1".into(),
+            ..Profile::default()
+        }]),
+        sessions: Some(vec![
+            chat(super::chat_tile::SESSION, "Chat"),
+            chat(OTHER, "Other"),
+        ]),
+        desktops: Some(vec![Desktop {
+            id: "work/desktop_1".into(),
+            profile_id: "work".into(),
+            name: "Desktop 1".into(),
+            shortcut_slot: Some(1),
+            order_key: "1".into(),
+            tree_json: attn_testkit::tree::row(vec![
+                attn_testkit::tree::pane("c"),
+                attn_testkit::tree::pane("d"),
+            ])
+            .to_string(),
+            active_pane_id: "d".into(),
+            panes: ["c", "d"]
+                .iter()
+                .zip([super::chat_tile::SESSION, OTHER])
+                .map(|(pane, session)| attn_protocol::DesktopPane {
+                    desktop_id: "work/desktop_1".into(),
+                    pane_id: (*pane).into(),
+                    session_id: session.into(),
+                    kind: "chat".into(),
+                    ..attn_protocol::DesktopPane::default()
+                })
+                .collect(),
+            revision: 1,
+            ..Desktop::default()
+        }]),
+        ..attn_protocol::InitialStateMessage::new()
+    });
+    let mut world = World::start_sized(daemon, (2600.0, 900.0));
+    world.open_desktop();
+    emit(&mut world, 1, true, timeline(rows(), idle()));
+    world.daemon.deliver(
+        &format!("wire-client/{OTHER}"),
+        1,
+        true,
+        &timeline(rows(), idle()),
+    );
+    world.settle();
+    assert!(
+        shows(&world, COMPOSER),
+        "both chats show:\n{}",
+        world.screen()
+    );
+    click(&mut world, OTHER_COMPOSER);
+    world.gesture(|app| app.type_text("words in d"));
+    world.settle();
+    world
+}
+
+fn terminal_sign_in(daemon: &Daemon) {
+    daemon.answer_in_turn(
+        "chat_providers",
+        [
+            attn_testkit::Answer::Reply(providers("signed_out")),
+            attn_testkit::Answer::Reply(providers("ready")),
+        ],
+    );
+    daemon.on("chat_sign_in", |_| sign_in("waiting", None));
+    daemon.on("chat_sign_in_answer", |_| {
+        sign_in("succeeded", Some("me@example.com"))
+    });
+    daemon.on("attach_session", |r| {
+        message(AttachResultMessage {
+            id: r["id"].as_str().unwrap().into(),
+            success: true,
+            running: Some(true),
+            ..AttachResultMessage::new()
+        })
+    });
+}
+
+#[test]
+fn a_sign_in_shell_shown_in_two_chats_that_exits_leaves_the_keyboard_where_it_is() {
+    let daemon = Daemon::scripted();
+    terminal_sign_in(&daemon);
+    let mut world = two_chats_shown(daemon);
+    press(&mut world, Key::Enter);
+    shell_bound(&mut world, None);
+    assert_eq!(
+        slots(&world, "rt-sign"),
+        2,
+        "both chats' cards draw the shell"
+    );
+    let in_shell = focused(&world);
+    assert!(
+        in_shell
+            .as_deref()
+            .is_some_and(|key| key.starts_with("chat.sign_in.terminal")),
+        "the shell holds the keyboard: {in_shell:?}"
+    );
+    world
+        .daemon
+        .emit_frame(output_frame_to("rt-sign", 1, &ran("claude auth login", "")));
+    world.settle();
+    assert_ne!(focused(&world), Some(OTHER_COMPOSER.to_owned()));
+    press(&mut world, Key::Enter);
+    assert!(
+        sent(&world, "chat_send").is_empty(),
+        "the keyboard may have been in the other chat's copy, so Return sends nothing"
+    );
+}

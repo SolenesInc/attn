@@ -321,8 +321,10 @@ pub(crate) fn shells_shown(state: &State) -> Vec<Owner> {
 }
 
 /// Hands the keyboard to the composer of the chat of `session`, whose dock started the sign-in
-/// of `provider`, while it is in that chat's card or in the sign-in shell: the card's controls
-/// go as the sign-in moves on, and Return in the composer then sends the words that waited.
+/// of `provider`, while it is in that chat's card: the card's controls go as the sign-in moves
+/// on, and Return in the composer then sends the words that waited. The sign-in shell has one
+/// key wherever it is drawn, so the keyboard in it is in that card only when no other card
+/// shown draws it.
 pub(crate) fn hand_keyboard_to_chat(
     state: &State,
     provider: &Provider,
@@ -332,11 +334,25 @@ pub(crate) fn hand_keyboard_to_chat(
     let Some(focused) = tx.focused().map(str::to_owned) else {
         return;
     };
-    let shell = provider.shell().terminal_key();
+    let shell = provider.shell();
+    let in_shell = focused == shell.terminal_key();
+    let drawn_in: Vec<String> = (crate::settings::accounts::cards_shown(state).into_iter())
+        .chain(
+            (crate::desktop::shown_panes(&state.facts, &state.window).into_iter())
+                .filter(|pane| pane.is_chat())
+                .filter_map(|pane| {
+                    let provider = accounts::of_chat(&state.facts, &pane.session_id)?;
+                    Some((key(&pane.pane_id), provider))
+                }),
+        )
+        .filter(|(_, shown)| shown.shell() == shell)
+        .map(|(card, _)| card)
+        .collect();
     let panes = (crate::desktop::terminal_panes(&state.facts, &state.window).into_iter())
         .filter(|pane| pane.is_chat() && pane.session_id == session);
     for pane in panes {
-        if focused.starts_with(&key(&pane.pane_id)) || focused == shell {
+        let card = key(&pane.pane_id);
+        if focused.starts_with(&card) || (in_shell && drawn_in == [card]) {
             tx.focus(super::talk::composer_key(&pane.pane_id), true);
             return;
         }
