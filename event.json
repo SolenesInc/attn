@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: An approved Reflect lesson can be lost when vents are unavailable",
+  "at": "2026-12-04T18:36:15.455Z",
+  "detail": "Confirmed independently by source at 8907d724b. a-reflect routes an eligible lesson about an Attn-installed skill outside the Attn repository to vent. The Attn Stack can be enabled with analytics off, and saved session launch intent can also disallow vents. The command refuses before creating a record. After approval, the correction has no durable path when vent cannot record it. Provide an approved durable backlog handoff when vent is unavailable or refuses and preserve vent where available.\n"
+}
