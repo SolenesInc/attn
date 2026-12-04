@@ -51,7 +51,7 @@ func (d *Daemon) reactMonitorView(session protocol.SessionID, previous, view ses
 	if !stateChanged && (turn != previous.Turn.V || view.AutoSettle.V != previous.AutoSettle.V || state.Reason != previous.State.V.Reason) {
 		broadcast = true
 	}
-	if becamePromptReadyByReason(previous, view) || harnessJustStarted(previous, view) || previous.RunRecord.V.ID != view.RunRecord.V.ID || previous.Conversation.V.NativeID != view.Conversation.V.NativeID {
+	if becamePromptReadyByReason(previous, view) || harnessJustStarted(previous, view) || initialPromptTaken(previous, view) || previous.RunRecord.V.ID != view.RunRecord.V.ID || previous.Conversation.V.NativeID != view.Conversation.V.NativeID {
 		d.kickSessionInboxAddresses(session)
 	}
 	if settler := settledBy(previous.Turn.V, turn); settler != "" {
@@ -83,7 +83,11 @@ func sameAppliedExit(a, b *sessionmonitor.Exit) bool {
 }
 
 func returnedInputMayPlace(previous, view sessionmonitor.View) bool {
-	return view.State.V.Sequence != previous.State.V.Sequence || becamePromptReadyByReason(previous, view) || harnessJustStarted(previous, view)
+	return view.State.V.Sequence != previous.State.V.Sequence || becamePromptReadyByReason(previous, view) || harnessJustStarted(previous, view) || initialPromptTaken(previous, view)
+}
+
+func initialPromptTaken(previous, view sessionmonitor.View) bool {
+	return previous.InitialPromptOwed.V && !view.InitialPromptOwed.V
 }
 
 func harnessJustStarted(previous, view sessionmonitor.View) bool {

@@ -42,17 +42,28 @@ func (m *Monitor) UpdateEvidence(unchanged func(*Evidence) bool, mutate func(*Ev
 		return false
 	}
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	m.watch.mu.Lock()
-	defer m.watch.mu.Unlock()
 	evidence := Evidence{m.watch.terminal, m.evidence}
 	if unchanged != nil && unchanged(&evidence) {
+		m.watch.mu.Unlock()
+		m.mu.Unlock()
 		return false
 	}
+	owed := evidence.InitialPromptOwed
 	mutate(&evidence)
 	m.watch.terminal, m.evidence = evidence.TerminalEvidence, evidence.ConversationEvidence
+	m.watch.mu.Unlock()
 	m.recordUnseenRunLocked(evidence, time.Now())
 	m.resolveSoonLocked()
+	promptTaken := owed && !evidence.InitialPromptOwed
+	var view View
+	if promptTaken {
+		view = m.viewLocked()
+	}
+	m.mu.Unlock()
+	if promptTaken {
+		m.publish(view)
+	}
 	return true
 }
 

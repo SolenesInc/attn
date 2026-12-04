@@ -136,6 +136,7 @@ type View struct {
 	NotificationStop    Value[bool]                                `fact:"-"`
 	FirstReportAt       Value[time.Time]                           `fact:"-"`
 	AwaitingHarness     Value[bool]                                `fact:"-"`
+	InitialPromptOwed   Value[bool]                                `fact:"-"`
 	Key                 Value[Key]                                 `fact:"-"`
 	Epoch               Value[string]                              `fact:"-"`
 	Revision            Value[uint64]                              `fact:"-"`
@@ -204,6 +205,7 @@ func (m *Monitor) snapshotLocked() View {
 		RunRecord:           Value[RunRecord]{m.runRecord},
 		FirstReportAt:       Value[time.Time]{m.firstReportAt},
 		AwaitingHarness:     Value[bool]{m.awaitingHarness},
+		InitialPromptOwed:   Value[bool]{m.evidence.InitialPromptOwed},
 		Run:                 Value[uint64]{m.input.epoch},
 		UserRun:             Value[bool]{userRun},
 		NotificationRun:     Value[bool]{m.quietNotificationRunLocked()},
