@@ -102,7 +102,10 @@ or port the old fork's erasure of `Runtime<S>`.
   `set_object_name` while the other GPU tests wait. Run them with
   `-- --test-threads=1`, and never run two GPU test processes at once on one
   machine.
-- **macOS-only rows:** a row whose test is marked `(macOS)` runs only on macOS.
-  `rune-bump` on Linux skips it, and the fork's `fork tests` workflow
-  (`.github/workflows/fork-tests.yml`), which runs the whole suite on Linux and
-  macOS on each push to `main` and on request, is its only run.
+- **Rows for the other platform:** a test marked `(macOS)` or `(Linux)` runs
+  only there. `rune-bump` runs the fork's `fork tests` workflow
+  (`.github/workflows/fork-tests.yml`) on the new `main` and takes such a test's
+  pass from its job on that platform, so a bump waits for a hosted macOS runner.
+  The workflow's macOS job sets `RUNE_GUI_TESTS=1`, so the `macos_harness` GUI
+  suites run there; a suite passes only when it prints `<suite>: ok`, and one
+  that skips does not count.

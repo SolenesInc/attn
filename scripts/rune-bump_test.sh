@@ -109,6 +109,22 @@ EOF
 
   git clone -q "$work/fork.git" "$work/clone"
 
+  mkdir -p "$work/bin"
+  cat >"$work/bin/gh" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$GH_CALLS"
+case "$*" in
+  "workflow run "*) echo "https://github.com/test/rune/actions/runs/7" ;;
+  "run view "*" --json jobs "*) echo "11 ${GH_JOB_CONCLUSION:-success}" ;;
+  "run view "*" --job 11 --log")
+    [ "${GH_JOB_CONCLUSION:-success}" != cancelled ] || { echo "log not found: 11" >&2; exit 1; }
+    [ ! -f "$GH_LOG" ] || cat "$GH_LOG"
+    ;;
+esac
+EOF
+  chmod +x "$work/bin/gh"
+  fork_tests_logs "test tests::$(off_host_test) ... ok"
+
   attn="$work/attn"
   mkdir -p "$attn/scripts"
   git init -q -b main "$attn"
@@ -135,6 +151,7 @@ upstream_commit() {
 
 bump() {
   (cd "$work/attn" && TMPDIR="$work" RUNE_UPSTREAM="$work/upstream.git" RUNE_FORK="$work/fork.git" RUNE_CLONE="$work/clone" \
+    RUNE_FORK_REPO=test/rune GH_CALLS="$work/gh-calls" GH_LOG="$work/fork-tests.log" PATH="$work/bin:$PATH" \
     scripts/rune-bump "$@") >"$work/out" 2>&1
 }
 
@@ -183,11 +200,25 @@ fork_change() {
 
 bump() {
   (cd "$work/attn" && TMPDIR="$work" RUNE_UPSTREAM="$work/upstream.git" RUNE_FORK="$work/fork.git" RUNE_CLONE="$work/clone" \
+    RUNE_FORK_REPO=test/rune GH_CALLS="$work/gh-calls" GH_LOG="$work/fork-tests.log" PATH="$work/bin:$PATH" \
     scripts/rune-bump "$@") >"$work/out" 2>&1
 }
 
 fork_rev() { git -C "$work/fork.git" rev-parse "$1"; }
 fork_md() { git -C "$work/fork.git" show main:FORK.md; }
+
+# Writes what the fork's tests workflow logs, as gh run view --job --log prints it, for its job on
+# the platform that is not this host.
+fork_tests_logs() {
+  local job="test (macos-latest)" line
+  [ "$(uname -s)" != Darwin ] || job="test (ubuntu-24.04)"
+  : >"$work/fork-tests.log"
+  for line in "$@"; do
+    printf '%s\tRun scripts/test.sh\t2026-12-04T10:00:00.0000000Z %s\n' "$job" "$line" >>"$work/fork-tests.log"
+  done
+}
+elsewhere() { if [ "$(uname -s)" = Darwin ]; then echo Linux; else echo macOS; fi; }
+off_host_test() { if [ "$(uname -s)" = Darwin ]; then echo only_on_linux; else echo only_on_macos; fi; }
 pinned() { grep -oE 'rev = "[0-9a-f]{40}"' "$work/attn/native/Cargo.toml" | cut -d'"' -f2 | sort -u; }
 pin_unchanged() { git -C "$work/attn" diff --quiet; }
 
@@ -210,13 +241,30 @@ grep -qF "ok tests::the_kit_holds" "$work/out" || fail "did not run every test o
 grep -qF "ok tests::a_wrong_answer_panics" "$work/out" || fail "missed a should_panic test FORK.md lists"
 grep -qF "ok tests::the_shapes_hold" "$work/out" || fail "missed a rune-mermaid test FORK.md lists"
 if [ "$(uname -s)" = Darwin ]; then
-  grep -qF "ok tests::only_on_macos" "$work/out" || fail "skipped a macOS test on macOS"
-  grep -qF "only_on_linux" "$work/out" && fail "ran a Linux-only test off Linux"
+  grep -qxF "rune-bump:   ok tests::only_on_macos" "$work/out" || fail "skipped a macOS test on macOS"
 else
-  grep -qF "only_on_macos" "$work/out" && fail "ran a macOS-only test off macOS"
-  grep -qF "ok tests::only_on_linux" "$work/out" || fail "skipped a Linux test on Linux"
+  grep -qxF "rune-bump:   ok tests::only_on_linux" "$work/out" || fail "skipped a Linux test on Linux"
 fi
+grep -q -- "$(off_host_test)" "$work/through-test-sh" && fail "ran a test FORK.md lists for $(elsewhere) on this host"
+grep -qxF "workflow run fork-tests.yml -R test/rune --ref rune-bump/$(fork_rev main) -f gui_suites=" "$work/gh-calls" || fail "did not run the fork's tests on the new main for its $(elsewhere) test"
+grep -qxF "rune-bump:   ok tests::$(off_host_test) on $(elsewhere)" "$work/out" || fail "did not take the $(elsewhere) test's pass from the fork's tests"
+
 grep -qE "test result: ok. 1 passed" "$work/out" || fail "did not show the native suite's result"
+
+setup elsewhere-fails
+fork_tests_logs "test tests::$(off_host_test) ... FAILED"
+upstream_commit "Upstream moves on" "$api
+pub fn newer() {}" >/dev/null
+sync_branch sync
+bump --branch sync && fail "moved main though the fork's tests did not pass the test FORK.md lists for $(elsewhere)"
+grep -qF "did not pass on their platform in https://github.com/test/rune/actions/runs/7: tests::$(off_host_test)" "$work/out" || fail "did not name the $(elsewhere) test the fork's tests did not pass"
+[ "$(fork_rev main)" = "$old_main" ] || fail "pushed main though the fork's tests failed a test FORK.md lists"
+pin_unchanged || fail "kept the pin move though the fork's tests failed a test FORK.md lists"
+fork_tests_logs "test tests::$(off_host_test) ... ok"
+GH_JOB_CONCLUSION=cancelled bump --branch sync && fail "moved main though the fork's tests' $(elsewhere) job never ran"
+grep -qF "the fork's tests' $(elsewhere) job in https://github.com/test/rune/actions/runs/7 ended cancelled with no log" "$work/out" || fail "did not say the fork's tests' $(elsewhere) job ended without a log"
+grep -qF "run scripts/rune-bump --branch sync" "$work/out" || fail "did not say how to try again once GitHub has a runner"
+[ "$(fork_rev main)" = "$old_main" ] || fail "pushed main though the fork's tests' $(elsewhere) job never ran"
 
 setup broken-sync
 upstream_commit "Upstream changes the answer" 'pub fn answer() -> u32 { 41 }
@@ -589,5 +637,58 @@ bump --branch adoption || fail "refused the rebuild's adoption"
 [ "$(pinned)" = "$adoption" ] || fail "did not pin the adoption"
 grep -qF "ok rebuilt::the_rebuild_holds" "$work/out" || fail "did not run the rebuilt ledger's tests"
 grep -qF "the_answer_holds" "$work/out" && fail "ran a test only the old ledger names"
+
+# A suite of a harness = false target, such as Rune's macOS GUI suites, prints its own verdict.
+setup harness-suite
+src="$work/branch-src"
+git clone -q -b main "$work/fork.git" "$src"
+git -C "$src" checkout -q -b panel
+mkdir -p "$src/crates/rune/tests/harness"
+printf '\n[[test]]\nname = "harness"\nharness = false\n' >>"$src/crates/rune/Cargo.toml"
+cat >"$src/crates/rune/tests/harness/main.rs" <<'EOF'
+mod panel;
+fn main() {
+    if std::env::var_os("PANEL_SHOWS").is_none() {
+        println!("panel: skipped (set PANEL_SHOWS=1 where windows show)");
+        return;
+    }
+    panel::run();
+    println!("panel: ok");
+}
+EOF
+printf 'pub fn run() { assert_eq!(rune::answer(), 42); }\n' >"$src/crates/rune/tests/harness/panel.rs"
+printf '| A panel shows | Inside Rune | `crates/rune/tests/harness/panel.rs` |\n' >"$src/row"
+sed -i.bak '/^| The shapes hold/r '"$src/row" "$src/FORK.md" && rm "$src/FORK.md.bak" "$src/row"
+commit "$src" "Show a panel"
+git -C "$src" push -q origin panel
+bump --branch panel && fail "took a harness suite that skipped as one that passed"
+grep -qF "did not run: crates/rune/tests/harness/panel.rs" "$work/out" || fail "did not name the harness suite that skipped"
+[ "$(fork_rev main)" = "$old_main" ] || fail "pushed main though a harness suite FORK.md lists skipped"
+PANEL_SHOWS=1 bump --branch panel || fail "refused a harness suite that printed its pass"
+grep -qxF "rune-bump:   ok crates/rune/tests/harness/panel.rs" "$work/out" || fail "did not take the harness suite's printed pass"
+
+# A macOS GUI suite runs in the fork's tests workflow, asked for by name, where windows show.
+if [ "$(uname -s)" != Darwin ]; then
+  setup gui-suite
+  src="$work/branch-src"
+  git clone -q -b main "$work/fork.git" "$src"
+  git -C "$src" checkout -q -b panel
+  mkdir -p "$src/crates/rune/tests/macos_harness"
+  printf 'pub fn main() {}\n' >"$src/crates/rune/tests/macos_harness/panel.rs"
+  printf '| A panel keeps the app hidden | Inside Rune | `crates/rune/tests/macos_harness/panel.rs` (macOS) |\n' >"$src/row"
+  sed -i.bak '/^| The shapes hold/r '"$src/row" "$src/FORK.md" && rm "$src/FORK.md.bak" "$src/row"
+  commit "$src" "Keep the app hidden"
+  git -C "$src" push -q origin panel
+  fork_tests_logs "test tests::only_on_macos ... ok" "panel: skipped (set RUNE_GUI_TESTS=1 in a GUI session)"
+  bump --branch panel && fail "took a GUI suite the fork's tests skipped as one that passed"
+  grep -qF "workflow run fork-tests.yml -R test/rune --ref rune-bump/" "$work/gh-calls" || fail "did not run the fork's tests for a GUI suite"
+  grep -qF -- "-f gui_suites=panel" "$work/gh-calls" || fail "did not ask the fork's tests to run the GUI suite FORK.md names"
+  grep -qF "did not pass on their platform in https://github.com/test/rune/actions/runs/7: crates/rune/tests/macos_harness/panel.rs" "$work/out" || fail "did not name the GUI suite the fork's tests skipped"
+  [ "$(fork_rev main)" = "$old_main" ] || fail "pushed main though a GUI suite FORK.md lists skipped"
+  pin_unchanged || fail "moved the pin though a GUI suite FORK.md lists skipped"
+  fork_tests_logs "test tests::only_on_macos ... ok" "panel: ok"
+  bump --branch panel || fail "refused a GUI suite the fork's tests passed"
+  grep -qxF "rune-bump:   ok crates/rune/tests/macos_harness/panel.rs on macOS" "$work/out" || fail "did not take the GUI suite's pass from the fork's tests"
+fi
 
 echo "rune-bump tests passed"

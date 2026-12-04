@@ -9,8 +9,12 @@ upstream's dev; --rev pins a revision already on main. FORK.md must record each
 commit the move brings that is neither a merge nor upstream's: the commit
 changes FORK.md, or FORK.md's \"Our changes\" names its hash. A new main must
 pass the tests FORK.md names and attn's native suite, run in this checkout
-against it, before it is pushed to the fork's main. The pin move is left
-uncommitted."
+against it, before it is pushed to the fork's main. A test FORK.md marks for
+the other platform must pass in the fork's tests workflow, which rune-bump runs
+on the new main through gh (RUNE_FORK_REPO, default SolenesInc/rune), asking it
+to run the macos_harness GUI suites FORK.md names. A suite of a harness = false
+target passes when it prints <suite>: ok. The pin move is
+left uncommitted."
 
 mode="" targets=() again="scripts/rune-bump $*"
 case "${1-}" in
@@ -23,17 +27,21 @@ esac
 
 upstream="${RUNE_UPSTREAM:-https://github.com/anomalyco/rune.git}"
 fork="${RUNE_FORK:-git@github.com:SolenesInc/rune.git}"
+fork_repo="${RUNE_FORK_REPO:-SolenesInc/rune}"
 clone="${RUNE_CLONE:-$HOME/projects/rune}"
 attn="$(git rev-parse --show-toplevel)"
 manifest="$attn/native/Cargo.toml"
 
 logs="$(mktemp -d "${TMPDIR:-/tmp}/rune-bump.XXXXXX")"
-worktree="" candidate=""
+worktree="" candidate="" ci_run=""
 cleanup() {
+  [ -z "$ci_run" ] || gh run cancel -R "$fork_repo" "$ci_run" >/dev/null 2>&1 || true
   [ -z "$candidate" ] || git -C "$clone" push -q "$fork" ":$candidate" >/dev/null 2>&1 || true
   [ -z "$worktree" ] || git -C "$clone" worktree remove --force "$worktree" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
+
+case "$(uname -s)" in Darwin) host=macOS ;; *) host=Linux ;; esac
 
 say() { echo "rune-bump: $*"; }
 die() { echo "rune-bump: $*" >&2; exit 1; }
@@ -207,14 +215,17 @@ bring ${targets[0]} up to main, resolve, push it and run scripts/rune-bump --bra
   untested="$(awk -F'|' '$(NF-1) !~ /`/ { print "  " substr($2, 1, 100) }' <<<"$rows")"
   [ -z "$untested" ] || die "FORK.md's rows name no test in their last cell:
 $untested"
-  ledger="$(awk -F'|' -v os="$(uname -s)" '{
+  ledger="$(awk -F'|' -v host="$host" '{
       rest = $(NF-1)
       while (match(rest, /`[^`]+`( \([a-z0-9-]+\))?( \((macOS|Linux)\))?/)) {
         token = substr(rest, RSTART, RLENGTH)
         rest = substr(rest, RSTART + RLENGTH)
-        if (token ~ /\(macOS\)$/ && os != "Darwin") continue
-        if (token ~ /\(Linux\)$/ && os != "Linux") continue
-        sub(/ \((macOS|Linux)\)$/, "", token)
+        only = "-"
+        if (match(token, / \((macOS|Linux)\)$/)) {
+          only = substr(token, RSTART + 2, RLENGTH - 3)
+          token = substr(token, 1, RSTART - 1)
+        }
+        if (only == host) only = "-"
         crate = "rune"
         if (match(token, / \([a-z0-9-]+\)$/)) {
           crate = substr(token, RSTART + 2, RLENGTH - 3)
@@ -225,29 +236,43 @@ $untested"
         if (token ~ /^crates\//) {
           file = token; name = ""
           if (index(token, "::")) { file = substr(token, 1, index(token, "::") - 1); name = substr(token, index(token, "::") + 2) }
-          if (file !~ /^crates\/[^\/]+\/tests\/.+\.rs$/) { print "-\t-\t-\t-\t" token; continue }
+          if (file !~ /^crates\/[^\/]+\/tests\/.+\.rs$/) { print "-\t-\t-\t-\t" token "\t" only; continue }
           n = split(substr(file, 8, length(file) - 10), part, "/")
           crate = part[1]; target = part[3]; module = ""
           for (i = 4; i <= n; i++) if (!(i == 4 && n == 4 && part[i] == "main")) module = module (module == "" ? "" : "::") part[i]
           filter = module (module != "" && name != "" ? "::" : "") name
           if (filter == "") filter = "-"
         }
-        print crate "\t" target "\t" filter "\t" file "\t" token
+        print crate "\t" target "\t" filter "\t" file "\t" token "\t" only
       }
     }' <<<"$rows")"
   [ -n "$ledger" ] || die "FORK.md lists no tests"
   [ -x "$worktree/scripts/test.sh" ] || die "the new main has no scripts/test.sh, which runs the fork's tests"
   ran() {
-    awk -v want="$1" '$1 == "test" && $NF == "ok" && (want == "-" || $2 == want || index($2, want "::") == 1) { found = 1 } END { exit !found }' "$2"
+    awk -v want="$1" '
+      $1 == "test" && $NF == "ok" && (want == "-" || $2 == want || index($2, want "::") == 1) { found = 1 }
+      $0 == want ": ok" { found = 1 }
+      END { exit !found }
+    ' "$2"
   }
-  runnable="" missing=""
-  while IFS=$'\t' read -r crate target filter file token; do
-    if [ "$target" != - ] && { [ "$file" = - ] || [ -f "$worktree/$file" ]; }; then
-      runnable+="$(printf '%s\t%s\t%s\t%s' "$crate" "$target" "$filter" "$token")"$'\n'
-    else
+  runnable="" missing="" elsewhere="" gui_suites=""
+  while IFS=$'\t' read -r crate target filter file token only; do
+    if [ "$target" = - ] || { [ "$file" != - ] && [ ! -f "$worktree/$file" ]; }; then
       missing+=" $token"
+    elif [ "$only" != - ]; then
+      [ "$only:$crate:$target" != macOS:rune:macos_harness ] || gui_suites+=" $filter"
+      elsewhere+="$(printf '%s\t%s\t%s' "$only" "$filter" "$token")"$'\n'
+    else
+      runnable+="$(printf '%s\t%s\t%s\t%s' "$crate" "$target" "$filter" "$token")"$'\n'
     fi
   done <<<"$ledger"
+  if [ -n "$elsewhere" ]; then
+    candidate="refs/heads/rune-bump/$new"
+    run git -C "$clone" push "$fork" "$new:$candidate"
+    ci_run="$(gh workflow run fork-tests.yml -R "$fork_repo" --ref "rune-bump/$new" -f gui_suites="${gui_suites# }" 2>>"$log" | grep -oE 'runs/[0-9]+' | cut -d/ -f2 || true)"
+    [ -n "$ci_run" ] || die "could not start the fork's tests on $new in $fork_repo, which run the tests FORK.md lists for another platform; its output is in $log"
+    say "  the fork's tests run on $new as https://github.com/$fork_repo/actions/runs/$ci_run"
+  fi
   while IFS=$'\t' read -r crate target; do
     [ -n "$crate" ] || continue
     group="$(awk -F'\t' -v crate="$crate" -v target="$target" '$1 == crate && $2 == target' <<<"$runnable")"
@@ -265,7 +290,27 @@ $untested"
       if ran "$filter" "$group_log"; then say "  ok $token"; else missing+=" $token"; fi
     done <<<"$group"
   done < <(cut -f1,2 <<<"$runnable" | sort -u)
-  [ -z "$missing" ] || die "FORK.md lists tests that did not run:$missing; name a unit test by its path in its crate's lib, followed by (<crate>) outside rune, or an integration test file as crates/<crate>/tests/<target>/<module>.rs, with ::<test> to name one of its tests"
+  [ -z "$missing" ] || die "FORK.md lists tests that did not run:$missing; name a unit test by its path in its crate's lib, followed by (<crate>) outside rune, or an integration test file as crates/<crate>/tests/<target>/<module>.rs, with ::<test> to name one of its tests; a suite of a harness = false target passes when it prints <suite>: ok"
+  if [ -n "$ci_run" ]; then
+    step "check the fork's tests on $new for the tests FORK.md lists for another platform"
+    run gh run watch -i 30 -R "$fork_repo" "$ci_run"
+    for platform in $(cut -f1 <<<"$elsewhere" | sort -u); do
+      job="ubuntu"
+      [ "$platform" = Linux ] || job="macos"
+      job_id="" job_conclusion=""
+      read -r job_id job_conclusion < <(gh run view -R "$fork_repo" "$ci_run" --json jobs \
+        --jq ".jobs[] | select(.name | contains(\"$job\")) | \"\(.databaseId) \(.conclusion)\"" 2>>"$log") || true
+      { [ -n "$job_id" ] && gh run view -R "$fork_repo" --job "$job_id" --log >"$logs/ci-$platform.raw" 2>>"$log"; } ||
+        die "the fork's tests' $platform job in https://github.com/$fork_repo/actions/runs/$ci_run ended ${job_conclusion:-unfound} with no log, so the tests FORK.md lists for $platform have no pass; when GitHub found no runner for it, run $again"
+      sed -E $'s/^[^\t]*\t[^\t]*\t[^ ]* //' "$logs/ci-$platform.raw" >"$logs/ci-$platform.log"
+    done
+    missing=""
+    while IFS=$'\t' read -r only filter token; do
+      [ -n "$only" ] || continue
+      if ran "$filter" "$logs/ci-$only.log"; then say "  ok $token on $only"; else missing+=" $token"; fi
+    done <<<"$elsewhere"
+    [ -z "$missing" ] || die "FORK.md lists tests that did not pass on their platform in https://github.com/$fork_repo/actions/runs/$ci_run:$missing"
+  fi
 
 fi
 
@@ -279,7 +324,7 @@ if ! diff <(patch_keys <<<"$rune_manifest") <(patch_keys <"$manifest") >"$logs/p
   die "Rune's [patch.crates-io] at $new differs from native/Cargo.toml's (< Rune, > native); copy Rune's entries into native/Cargo.toml, pointed at the fork at the rev native/ pins now, commit, then run $again"
 fi
 
-if [ "$mode" != rev ]; then
+if [ "$mode" != rev ] && [ -z "$candidate" ]; then
   step "push the new main as a candidate for the native suite"
   candidate="refs/heads/rune-bump/$new"
   run git -C "$clone" push "$fork" "$new:$candidate"
