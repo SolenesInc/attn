@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Collapsed rail hides waiting automations on numbered or mixed desktops",
+  "at": "2026-12-04T15:39:09.434Z",
+  "detail": "Independently confirmed at d8f46890e. A waiting automation kept out of the attention queue can occupy a numbered or mixed desktop and owe a turn. The regular desktop chip uses the attention queue predicate and excludes it; the Automation chip skips that placement. The collapsed desktop rail consequently loses the waiting dot, although the automation queue shortcut still reaches the run. The parent revision counted the same run on the regular desktop chip. Give the rail a waiting predicate preserving those placements while keeping the attention queue shortcut scoped.\n"
+}
