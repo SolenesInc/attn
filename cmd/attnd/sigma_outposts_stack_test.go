@@ -552,3 +552,60 @@ func TestEveryChatAccountCommandForAnOutpostRunsOnTheOutpostsServer(t *testing.T
 	requireNoHomeSigmaServer(t, pair)
 	t.Log("install, cancel, three sign-ins, a sign-out, a sign-in its app left and a remove for the outpost ran on the outpost's Sigma server; the home started none")
 }
+
+func TestAnOutpostSignInIsCancelledOnReconnectWhenItsLastAppLeft(t *testing.T) {
+	pair := sigmaOutpostPair(t, func(p *testworld.OutpostPair) {
+		p.Outpost.ServeProvidersAtNextBoot(
+			fakeagent.ServerProvider{ID: "claude", Status: "signed_out", SignIn: []string{"terminal"}},
+			fakeagent.ServerProvider{ID: "openai", Status: "signed_out", SignIn: []string{"browser"}},
+			fakeagent.ServerProvider{ID: "agy", Status: "signed_out", SignIn: []string{"paste_code"}, Account: "agy account"},
+		)
+	})
+	app, leaving, host := pair.App, pair.Home.App(), pair.Host
+	otherProfile := addProfile(t, leaving, "work")
+	start := func(peer *testworld.Peer, provider string) string {
+		t.Helper()
+		result := testworld.StartChatSignIn(peer, host, "sigma", provider)
+		if result.SignIn == nil || result.SignIn.Phase != protocol.ChatSignInPhaseWaiting {
+			t.Fatalf("starting %s answered %+v, want waiting", provider, result)
+		}
+		return result.SignIn.Flow
+	}
+	abandoned := start(leaving, "claude")
+	waiting := start(leaving, "openai")
+	shared := start(leaving, "agy")
+	if joined := start(app, "agy"); joined != shared {
+		t.Fatalf("the second app joined %s, want the first app's flow %s", joined, shared)
+	}
+
+	mark := app.EventCount()
+	pair.Disconnect()
+	outpostReachSince(app, mark, "outpost", protocol.OutpostReachUnreachable)
+	const selectRequest = "leave-sign-ins"
+	selected := testworld.Request(leaving, protocol.ProfileSelectMessage{Cmd: protocol.CmdProfileSelect, ProfileID: otherProfile.ID, RequestID: selectRequest},
+		protocol.EventProfileActionResult, func(m protocol.ProfileActionResultMessage) bool { return m.RequestID == selectRequest })
+	if !selected.Success {
+		t.Fatalf("switching profile while the outpost was unreachable: %s", protocol.Deref(selected.Error))
+	}
+
+	mark = app.EventCount()
+	pair.Reconnect()
+	stopRetries := pair.Home.FireTimers(bridge.RetryTimer)
+	outpostReachSince(app, mark, "outpost", protocol.OutpostReachReachable)
+	stopRetries()
+	if fresh := start(app, "claude"); fresh == abandoned {
+		t.Fatalf("the new Claude sign-in rejoined abandoned flow %s after the outpost reconnected", fresh)
+	}
+	cancelled := testworld.AnswerChatSignIn(app, protocol.ChatSignInAnswerMessage{
+		Host: host, Agent: "sigma", Provider: "openai", Flow: waiting,
+	})
+	if cancelled.SignIn == nil || cancelled.SignIn.Phase != protocol.ChatSignInPhaseCancelled {
+		t.Fatalf("the abandoned sign-in without a new start returned %+v, want cancelled", cancelled)
+	}
+	answer := testworld.AnswerChatSignIn(app, protocol.ChatSignInAnswerMessage{
+		Host: host, Agent: "sigma", Provider: "agy", Flow: shared, Pasted: protocol.Ptr(fakeagent.SignInCode),
+	})
+	if answer.SignIn == nil || answer.SignIn.Phase != protocol.ChatSignInPhaseSucceeded {
+		t.Fatalf("answering the sign-in still held by another app returned %+v, want succeeded", answer)
+	}
+}
