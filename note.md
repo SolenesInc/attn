@@ -1,0 +1,1 @@
+The weekly Rune sync treats a sync as finished only once attn lands its pin and scorecard row, and re-runs the Mac perf gates when the pin it publishes is not the one it measured (review-main bugs 82e9ec6 and 38b16d7).
