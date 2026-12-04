@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: Home move fences while home jobs run; conversation archives lost or move aborts",
+  "at": "2026-12-04T23:51:32.839Z",
+  "fixesBug": "30b9d73ea1b304b930619fcf24c7d9fd87d44ab3"
+}
