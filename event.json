@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Rune sync recovery can roll back a newer landed pin",
+  "at": "2026-12-04T21:35:23.538Z",
+  "detail": "Paired local fixtures confirm that recovery can pin S after attn already pinned a descendant F. The row can then land while rolling back F. Preserve the landed descendant and finish its scorecard row with matching evidence.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": ".agents/skills/rune-upstream-sync/SKILL.md",
+    "line": 248
+  },
+  "culprit": "50e1610ddf0ee02f7e65e59d9211ee959c68a88a"
+}
