@@ -636,6 +636,7 @@ fn route_target(member: &str) -> RouteTarget {
                 launch::write_route(state, member, route, tx)
             }
         },
+        sign_in: None,
     }
 }
 

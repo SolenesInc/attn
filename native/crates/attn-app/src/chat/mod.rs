@@ -23,6 +23,7 @@ pub(crate) use sign_in::{
     Place, Signs, back_chord, hand_back as hand_back_sign_in, hand_keyboard_to_chat, provider_card,
 };
 pub(crate) use state_line::next_change;
+pub(crate) use talk::offer_models_of;
 
 /// What the window keeps of each chat its tiles show, by session.
 #[derive(Default)]

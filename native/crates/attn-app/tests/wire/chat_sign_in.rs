@@ -1358,3 +1358,143 @@ fn a_provider_signed_in_from_the_card_offers_its_models_in_the_chat_s_picker() {
         .collect();
     assert_eq!(picked, [json!("script/model-a")]);
 }
+
+/// A chat on `script`, ready, on a harness whose provider `other` is signed out until its page
+/// sign-in takes a pasted code; `other`'s model is listed once it signed in.
+fn other_signed_out() -> World {
+    let mut harness = attn_testkit::built_in_harnesses()[0].clone();
+    harness.id = "sigma".into();
+    harness.name = "Sigma".into();
+    harness.options.discovery = true;
+    let daemon = Daemon::scripted().harnesses(vec![harness]);
+    let model = |provider: &str, id: &str, name: &str| attn_protocol::HarnessModel {
+        provider: provider.into(),
+        family: Some(id.rsplit('/').next().unwrap_or(id).into()),
+        ..super::settings::harness_catalogs::model("sigma", id, name, None, &[])
+    };
+    let models = |listed: Vec<attn_protocol::HarnessModel>| {
+        attn_testkit::Answer::Reply(message(attn_protocol::HarnessModelsResultMessage {
+            success: true,
+            models: listed,
+            ..attn_protocol::HarnessModelsResultMessage::new()
+        }))
+    };
+    daemon.answer_in_turn(
+        "harness_models",
+        [
+            models(vec![model("script", "script/model-a", "Model A")]),
+            models(vec![
+                model("script", "script/model-a", "Model A"),
+                model("other", "other/model-b", "Model B"),
+            ]),
+        ],
+    );
+    let both = |other: &str| {
+        let other = ChatProvider {
+            id: "other".into(),
+            name: "Other".into(),
+            kind: "other".into(),
+            status: other.into(),
+            sign_in: vec!["browser".into()],
+            ..ChatProvider::default()
+        };
+        attn_testkit::Answer::Reply(message(ChatProvidersResultMessage {
+            host: String::new(),
+            agent: "sigma".into(),
+            providers: Some(vec![script("ready"), other]),
+            success: true,
+            ..ChatProvidersResultMessage::new()
+        }))
+    };
+    daemon.answer_in_turn("chat_providers", [both("signed_out"), both("ready")]);
+    let other_sign_in = |phase: &str| {
+        message(ChatSignInResultMessage {
+            sign_in: Some(ChatSignIn {
+                provider: "other".into(),
+                flow: "flow-1".into(),
+                phase: phase.into(),
+                url: (phase == "waiting").then(|| "https://auth.example.com/authorize".into()),
+                message: (phase == "succeeded").then(|| "me@example.com".into()),
+                ..ChatSignIn::default()
+            }),
+            success: true,
+            ..ChatSignInResultMessage::new()
+        })
+    };
+    daemon.on("chat_sign_in", move |_| other_sign_in("waiting"));
+    daemon.on(
+        "chat_sign_in_answer",
+        move |request| match request["pasted"].as_str() {
+            None => Vec::new(),
+            Some(_) => vec![other_sign_in("succeeded")],
+        },
+    );
+    daemon.on("chat_model", |_| super::chat_tile::talked());
+    daemon.on("chat_send", |_| super::chat_tile::talked());
+    let mut world = start_as(daemon, sigma(None));
+    emit(&mut world, 1, true, timeline(rows(), idle()));
+    world
+}
+
+#[test]
+fn the_model_picker_signs_in_to_a_provider_that_has_no_models_yet_and_then_offers_them() {
+    let mut world = other_signed_out();
+
+    super::chat_tile::press_chord(&mut world, "mod+shift+m");
+    let offered: Vec<String> = (super::settings::harness_catalogs::options(&world, "models")
+        .into_iter())
+    .map(|(name, _, _)| name)
+    .collect();
+    assert!(
+        offered.iter().any(|name| name == "Sign in to Other"),
+        "a signed-out provider is offered to sign in to: {offered:?}"
+    );
+    assert!(!offered.iter().any(|name| name.starts_with("Model B")));
+
+    world.gesture(|app| app.type_text("other"));
+    press(&mut world, Key::Enter);
+    let asked: Vec<Value> = (sent(&world, "chat_sign_in").iter())
+        .map(|sent| sent["provider"].clone())
+        .collect();
+    assert_eq!(asked, [json!("other")]);
+    assert_eq!(
+        named(&world, &part("title")).as_deref(),
+        Some("Sign in to Other")
+    );
+    assert_eq!(focused(&world), Some(part("paste")));
+
+    world.gesture(|app| app.type_text("code-1"));
+    press(&mut world, Key::Enter);
+    assert!(!shows(&world, CARD), "the sign-in ended");
+
+    press(&mut world, Key::Enter);
+    let picked: Vec<Value> = (sent(&world, "chat_model").iter())
+        .map(|sent| sent["model"].clone())
+        .collect();
+    assert_eq!(picked, [json!("other/model-b")], "{}", world.screen());
+}
+
+#[test]
+fn a_card_the_model_picker_asked_for_is_left_with_not_now_and_send_sends_again() {
+    let mut world = other_signed_out();
+    super::chat_tile::press_chord(&mut world, "mod+shift+m");
+    world.gesture(|app| app.type_text("other"));
+    press(&mut world, Key::Enter);
+    click(&mut world, &part("cancel"));
+    assert_eq!(
+        named(&world, &part("title")).as_deref(),
+        Some("Sign in to Other")
+    );
+
+    click(&mut world, &part("not_now"));
+    assert!(!shows(&world, CARD), "the chat's own provider is ready");
+    click(&mut world, "tile.c.chat.composer");
+    world.gesture(|app| app.type_text("hello"));
+    press(&mut world, Key::Enter);
+    assert_eq!(sent(&world, "chat_send").len(), 1);
+    assert_eq!(
+        sent(&world, "chat_sign_in").len(),
+        1,
+        "Send signs in to nothing"
+    );
+}

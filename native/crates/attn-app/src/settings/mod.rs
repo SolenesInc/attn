@@ -82,6 +82,16 @@ pub(crate) fn open_route_picker(state: &mut State, target: RouteTarget, tx: &mut
     route::toggle(state, target, tx);
 }
 
+/// Opens the picker of `target` with its filter holding `query`.
+pub(crate) fn open_route_picker_on(
+    state: &mut State,
+    target: RouteTarget,
+    query: &str,
+    tx: &mut Tx,
+) {
+    route::open(state, target, query, tx);
+}
+
 pub(crate) fn close_route_picker(state: &mut State, tx: &mut Tx) {
     if state.window.settings.route_picker.is_some() {
         route::close(state, tx);

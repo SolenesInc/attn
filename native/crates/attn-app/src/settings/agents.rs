@@ -155,6 +155,7 @@ fn target(agent: &str) -> Target {
         id: format!("{ROUTE_PREFIX}{agent}"),
         read: read_route,
         write: write_route,
+        sign_in: None,
     }
 }
 

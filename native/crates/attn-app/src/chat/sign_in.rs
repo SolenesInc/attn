@@ -41,10 +41,11 @@ pub(super) fn card(
     signs: &Signs,
     t: &Tokens,
 ) -> Option<El> {
-    let provider = accounts::of_chat(facts, session)?;
+    let provider = accounts::in_dock(facts, signs.accounts, session)?;
     let place = Place {
         key: key(pane),
         chat: Some(session.to_owned()),
+        asked: signs.accounts.asked(session) == Some(&provider),
         mid_chat: signs.accounts.signed_out_mid_chat(session),
         back_to: "back to the chat",
     };
@@ -57,6 +58,8 @@ pub(crate) struct Place {
     pub(crate) key: String,
     /// The session of the chat whose dock the card stands in; none in Settings.
     pub(crate) chat: Option<String>,
+    /// The chat's model picker asked for this provider's card in place of the chat's own.
+    pub(crate) asked: bool,
     pub(crate) mid_chat: bool,
     pub(crate) back_to: &'static str,
 }
@@ -108,6 +111,24 @@ pub(crate) fn provider_card(
         )
         .key(part(name))
     };
+    let resting = matches!(
+        card,
+        Card::SignedOut | Card::Failed(_) | Card::NotInstalled { .. } | Card::InstallFailed(_)
+    );
+    let not_now = (place.chat.clone())
+        .filter(|_| place.asked && resting)
+        .map(|session| {
+            El::from(
+                Button::new("Not now")
+                    .look(Look::Plain)
+                    .size(Size::Compact)
+                    .on_press_tx(move |state: &mut State, _: &mut Tx| {
+                        accounts::dock_own_provider(state, &session)
+                    })
+                    .build(t),
+            )
+            .key(part("not_now"))
+        });
     let card = match card {
         Card::SignedOut if place.mid_chat => {
             SignInCard::new(key, format!("{name} signed you out{on}"))
@@ -216,6 +237,10 @@ pub(crate) fn provider_card(
                 accounts::install,
             )),
     };
+    let card = match not_now {
+        Some(not_now) => card.action(not_now),
+        None => card,
+    };
     Some(card.build(t))
 }
 
@@ -304,7 +329,8 @@ fn cards_shown(state: &State) -> Vec<(String, Provider)> {
     let chats = (crate::desktop::terminal_panes(&state.facts, &state.window).into_iter())
         .filter(|pane| pane.is_chat())
         .filter_map(|pane| {
-            let provider = accounts::of_chat(&state.facts, &pane.session_id)?;
+            let provider =
+                accounts::in_dock(&state.facts, &state.window.accounts, &pane.session_id)?;
             Some((key(&pane.pane_id), provider))
         });
     (crate::settings::accounts::cards_shown(state).into_iter())
@@ -341,7 +367,8 @@ pub(crate) fn hand_keyboard_to_chat(
             (crate::desktop::shown_panes(&state.facts, &state.window).into_iter())
                 .filter(|pane| pane.is_chat())
                 .filter_map(|pane| {
-                    let provider = accounts::of_chat(&state.facts, &pane.session_id)?;
+                    let provider =
+                        accounts::in_dock(&state.facts, &state.window.accounts, &pane.session_id)?;
                     Some((key(&pane.pane_id), provider))
                 }),
         )

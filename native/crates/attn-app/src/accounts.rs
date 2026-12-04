@@ -63,6 +63,9 @@ pub(crate) struct Accounts {
     /// The chat whose dock started each sign-in, by session: the one whose composer takes the
     /// keyboard back once it succeeds.
     started_in: HashMap<Provider, String>,
+    /// The provider each chat's model picker asked to sign in to, by session: its card stands in
+    /// that chat's dock in place of the chat's own provider's until it is ready.
+    asked_in: HashMap<String, Provider>,
     installs: HashMap<Provider, Install>,
     /// The last end row that said each chat's provider signed it out, by session.
     signed_out: HashMap<String, String>,
@@ -149,6 +152,11 @@ impl Accounts {
     }
 
     /// What `provider` is called, as its harness names it once listed.
+    /// The provider the model picker of the chat of `session` asked to sign in to.
+    pub(crate) fn asked(&self, session: &str) -> Option<&Provider> {
+        self.asked_in.get(session)
+    }
+
     pub(crate) fn name<'a>(&'a self, provider: &'a Provider) -> &'a str {
         self.provider(provider)
             .map_or(provider.id.as_str(), |listed| listed.name.as_str())
@@ -216,15 +224,46 @@ pub(crate) fn of_chat(facts: &attn_client::Facts, session: &str) -> Option<Provi
     })
 }
 
+/// The provider whose card the dock of the chat of `session` stands for: the one its model
+/// picker asked to sign in to while that has a card, else the chat's own.
+pub(crate) fn in_dock(
+    facts: &attn_client::Facts,
+    accounts: &Accounts,
+    session: &str,
+) -> Option<Provider> {
+    (accounts.asked_in.get(session))
+        .filter(|asked| accounts.card(asked).is_some())
+        .cloned()
+        .or_else(|| of_chat(facts, session))
+}
+
 /// Whether the chat of `session` waits on its provider's account before it takes words.
 pub(crate) fn waits(state: &State, session: &str) -> bool {
-    of_chat(&state.facts, session)
+    in_dock(&state.facts, &state.window.accounts, session)
         .is_some_and(|provider| state.window.accounts.card(&provider).is_some())
+}
+
+/// Shows the card of `provider` in the dock of the chat of `session`, as its model picker asked,
+/// and presses its main button.
+pub(crate) fn ask_in_chat(state: &mut State, session: &str, provider: Provider, tx: &mut Tx) {
+    accounts(state)
+        .asked_in
+        .insert(session.to_owned(), provider);
+    accounts(state).changed();
+    press_main(state, session, tx);
+}
+
+/// The dock of the chat of `session` stands for its own provider again: the person picked a
+/// model, or left the card the model picker asked for.
+pub(crate) fn dock_own_provider(state: &mut State, session: &str) {
+    if accounts(state).asked_in.remove(session).is_some() {
+        accounts(state).changed();
+    }
 }
 
 /// Return in the composer of a chat that waits on its provider presses the card's main button.
 pub(crate) fn press_main(state: &mut State, session: &str, tx: &mut Tx) {
-    let Some(provider) = of_chat(&state.facts, session) else {
+    let Some(provider) = in_dock(&state.facts, &state.window.accounts, session) else {
         return;
     };
     match state.window.accounts.card(&provider) {
@@ -473,6 +512,14 @@ pub(crate) fn cancel_install(state: &mut State, provider: Provider, tx: &mut Tx)
 /// ended; ends the sign-in shells of providers that read ready.
 pub(crate) fn follow(state: &mut State, shown: &[String], tx: &mut Tx) {
     forget_refusals(state);
+    let known = &state.window.accounts;
+    let answered: Vec<String> = (known.asked_in.iter())
+        .filter(|(_, asked)| known.card(asked).is_none())
+        .map(|(session, _)| session.clone())
+        .collect();
+    for session in answered {
+        dock_own_provider(state, &session);
+    }
     for session in shown {
         let Some(provider) = of_chat(&state.facts, session) else {
             continue;
@@ -736,6 +783,14 @@ fn signed(state: &mut State, provider: Provider, answer: Answer, tx: &mut Tx) {
         accounts(state).ready(&provider, account);
         if let Some(session) = started_in {
             crate::chat::hand_keyboard_to_chat(state, &provider, &session, tx);
+        }
+        let asked: Vec<String> = (state.window.accounts.asked_in.iter())
+            .filter(|(_, asked)| **asked == provider)
+            .map(|(session, _)| session.clone())
+            .collect();
+        for session in asked {
+            accounts(state).asked_in.remove(&session);
+            crate::chat::offer_models_of(state, &session, &provider.id, tx);
         }
     }
     accounts(state).changed();

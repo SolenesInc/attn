@@ -649,6 +649,7 @@ fn model_target(session: &str) -> RouteTarget {
             let Some(session) = id.strip_prefix("chat.").map(str::to_owned) else {
                 return;
             };
+            crate::accounts::dock_own_provider(state, &session);
             let keeps_model = running_model(state, &session).as_deref() == Some(&route.model);
             state.act(
                 |request_id| ChatModelMessage {
@@ -667,6 +668,24 @@ fn model_target(session: &str) -> RouteTarget {
                 tx,
             );
         },
+        sign_in: Some(|state, id, provider, tx| {
+            if let Some(session) = id.strip_prefix("chat.") {
+                crate::accounts::ask_in_chat(state, session, provider, tx);
+            }
+        }),
+    }
+}
+
+/// Opens the model picker of the chat of `session` on the models of the provider `provider`,
+/// while the keyboard is still in that chat and no other picker is open.
+pub(crate) fn offer_models_of(state: &mut State, session: &str, provider: &str, tx: &mut Tx) {
+    let in_chat = tx.focused().is_some_and(|focused| {
+        (crate::desktop::terminal_panes(&state.facts, &state.window).into_iter()).any(|pane| {
+            pane.session_id == session && focused.starts_with(&format!("tile.{}.", pane.pane_id))
+        })
+    });
+    if in_chat && state.window.settings.route_picker.is_none() {
+        crate::settings::open_route_picker_on(state, model_target(session), provider, tx);
     }
 }
 

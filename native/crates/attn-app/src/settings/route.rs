@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use super::catalogs::{self, Catalog, Discovered, TIER_OVERRIDES};
 use crate::State;
+use crate::accounts::{Card, Harness, Provider};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Route {
@@ -487,6 +488,9 @@ pub(crate) struct Target {
     pub(crate) id: String,
     pub(crate) read: fn(&State, &str) -> Option<(Route, Rules)>,
     pub(crate) write: fn(&mut State, &str, Route, &mut Tx),
+    /// Shows the card of a provider the target's harness can't run yet, picked from the
+    /// picker's rows for them; none offers no such rows.
+    pub(crate) sign_in: Option<fn(&mut State, &str, Provider, &mut Tx)>,
 }
 
 impl Target {
@@ -827,11 +831,15 @@ pub(super) fn toggle(state: &mut State, target: Target, tx: &mut Tx) {
         close(state, tx);
         return;
     }
+    open(state, target, "", tx);
+}
+
+pub(super) fn open(state: &mut State, target: Target, query: &str, tx: &mut Tx) {
     state.window.settings.route_picker = Some(Picker {
         target,
         layer: state.window.layer,
         preview: None,
-        query: TextEdit::default(),
+        query: TextEdit::new(query),
         effort: None,
         over_chip: false,
         moved: false,
@@ -991,12 +999,18 @@ fn submit_filter(state: &mut State, tx: &mut Tx) {
         .options(&p.query)
         .into_iter()
         .find_map(|o| o.model.filter(|m| !rules.refuses(m)));
-    match first {
-        Some(model) => {
+    let sign_in = (picker(state)
+        .map(|p| sign_ins(state, p, &view))
+        .into_iter()
+        .flatten())
+    .next();
+    match (first, sign_in) {
+        (Some(model), _) => {
             let next = view.with_model(Some(&model));
             pick_model(state, next, tx);
         }
-        None => use_manual(state, tx),
+        (None, Some(sign_in)) => pick_sign_in(state, sign_in.provider, tx),
+        (None, None) => use_manual(state, tx),
     }
 }
 
@@ -1215,7 +1229,7 @@ fn main(state: &State, p: &Picker, view: &View, t: &Tokens) -> El {
             t,
         )));
     }
-    main = main.child(model_list(p, view, t));
+    main = main.child(model_list(p, view, &sign_ins(state, p, view), t));
     let query = p.query.text.trim().to_owned();
     if view.can_pin_model && !query.is_empty() {
         let unsupported = manual(state).is_some_and(|(_, u)| u);
@@ -1256,7 +1270,60 @@ const EFFORT_PLACEHOLDER: &str = "As the harness names it";
 /// How many models the list shows before it scrolls, however little room the window leaves.
 const ROWS_AT_LEAST: usize = 3;
 
-fn model_list(p: &Picker, view: &View, t: &Tokens) -> El {
+/// A provider of the shown harness that has no account yet, offered under the models: picking
+/// it shows its card.
+struct SignIn {
+    provider: Provider,
+    label: String,
+}
+
+fn sign_ins(state: &State, p: &Picker, view: &View) -> Vec<SignIn> {
+    if p.target.sign_in.is_none() || !view.can_pin_model {
+        return Vec::new();
+    }
+    let harness = Harness {
+        host: view.rules.host.clone(),
+        agent: view.effective.clone(),
+    };
+    let accounts = &state.window.accounts;
+    let query = p.query.text.to_lowercase();
+    let terms: Vec<&str> = query.split_whitespace().collect();
+    (accounts.listed(&harness).into_iter().flatten())
+        .filter_map(|listed| {
+            let provider = Provider {
+                host: harness.host.clone(),
+                agent: harness.agent.clone(),
+                id: listed.id.clone(),
+            };
+            let label = match accounts.card(&provider)? {
+                Card::NotInstalled {
+                    can_install: false, ..
+                } => return None,
+                Card::NotInstalled { .. } | Card::Installing { .. } | Card::InstallFailed(_) => {
+                    format!("Download {}", listed.name)
+                }
+                _ => format!("Sign in to {}", listed.name),
+            };
+            let words = format!("{label} {}", listed.id).to_lowercase();
+            (terms.iter().all(|term| words.contains(term))).then_some(SignIn { provider, label })
+        })
+        .collect()
+}
+
+fn sign_in_key(sign_in: &SignIn) -> String {
+    format!("settings.route-picker.sign-in.{}", sign_in.provider.id)
+}
+
+fn pick_sign_in(state: &mut State, provider: Provider, tx: &mut Tx) {
+    let Some(p) = picker(state) else { return };
+    let (id, sign_in) = (p.target.id.clone(), p.target.sign_in);
+    close(state, tx);
+    if let Some(sign_in) = sign_in {
+        sign_in(state, &id, provider, tx);
+    }
+}
+
+fn model_list(p: &Picker, view: &View, sign_ins: &[SignIn], t: &Tokens) -> El {
     let query = p.query.text.clone();
     let mut rows = Vec::new();
     let mut index = 0;
@@ -1393,6 +1460,26 @@ fn model_list(p: &Picker, view: &View, t: &Tokens) -> El {
         rows.push(item.build(t).focus_selected(selected));
         index += 1;
     }
+    if !sign_ins.is_empty() {
+        rows.push(ListRow::note(
+            "settings.route-picker.group.sign-in".to_owned(),
+            "Not signed in".to_owned(),
+            Type::Label,
+            t.text_tertiary,
+            None,
+            t,
+        ));
+    }
+    for sign_in in sign_ins {
+        let provider = sign_in.provider.clone();
+        rows.push(
+            option(sign_in_key(sign_in), sign_in.label.clone(), false, false)
+                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    pick_sign_in(state, provider.clone(), tx)
+                })
+                .build(t),
+        );
+    }
     if view.discovered.loading {
         rows.push(
             words("Discovering models…", Type::Small, t.text_tertiary)
@@ -1511,7 +1598,10 @@ fn down_into_models(state: &mut State, key: &KeyEvent, tx: &mut Tx) -> bool {
     };
     let view = view(state, &shown, &rules);
     let p = picker(state).expect("current found the picker");
-    match model_keys(p, &view).into_iter().find(|(_, on)| *on) {
+    match model_keys(p, &view, &sign_ins(state, p, &view))
+        .into_iter()
+        .find(|(_, on)| *on)
+    {
         Some((first, _)) => {
             tx.focus(first, true);
             true
@@ -1531,7 +1621,7 @@ fn on_key(state: &mut State, key: &KeyEvent, tx: &mut Tx) -> bool {
     };
     let view = view(state, &shown, &rules);
     let p = picker(state).expect("current found the picker");
-    let models = model_keys(p, &view);
+    let models = model_keys(p, &view, &sign_ins(state, p, &view));
     let harnesses = harness_keys(&rules);
     let efforts = effort_keys(p, &view);
     let zone = |keys: &[(String, bool)]| keys.iter().any(|(k, _)| *k == focused);
@@ -1612,7 +1702,7 @@ fn harness_keys(rules: &Rules) -> Vec<(String, bool)> {
     keys
 }
 
-fn model_keys(p: &Picker, view: &View) -> Vec<(String, bool)> {
+fn model_keys(p: &Picker, view: &View, sign_ins: &[SignIn]) -> Vec<(String, bool)> {
     let mut keys = Vec::new();
     let mut index = 0;
     if view.offers_default(&p.query.text) {
@@ -1627,6 +1717,7 @@ fn model_keys(p: &Picker, view: &View) -> Vec<(String, bool)> {
         keys.push((format!("settings.route-picker.model.{index}"), enabled));
         index += 1;
     }
+    keys.extend(sign_ins.iter().map(|sign_in| (sign_in_key(sign_in), true)));
     keys
 }
 
