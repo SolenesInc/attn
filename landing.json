@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "9ae758f4729a61a653ee989f6e34984532aaf46a",
+  "head": "d8f46890e9a666b14996ac99edc72bd5cda55cc2",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 240.598,
+    "ranOn": "0e9c10d8eb00e741ecfaac54678be2989ff7c1d3"
+  },
+  "fixesBugs": [
+    "9637a3e"
+  ],
+  "noMediaReason": "Focus handling covered by wire tests, with no visual change",
+  "recordings": []
+}
