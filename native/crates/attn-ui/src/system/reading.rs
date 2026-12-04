@@ -127,7 +127,8 @@ pub fn read_alone_style(ink: Color, t: &Tokens) -> MarkdownStyle {
 
 /// `style` laid out across the `column` its reading measured, once it has: its paragraphs,
 /// lists, quotes and headings kept to `measure` and centred, while its tables, pictures, code
-/// and diagrams take the column. The one place a reading's widths are set, so every surface
+/// and diagrams take the column, each diagram laid out for its block's whole room. Until then
+/// a diagram keeps the kit's width. The one place a reading's widths are set, so every surface
 /// keeps the rule `attn-app`'s `tests/wire/wide_blocks.rs` holds them to.
 #[allow(clippy::disallowed_methods)]
 pub fn laid_out(style: MarkdownStyle, measure: Option<f32>, column: Option<f32>) -> MarkdownStyle {
@@ -136,7 +137,7 @@ pub fn laid_out(style: MarkdownStyle, measure: Option<f32>, column: Option<f32>)
         None => style,
     };
     match column {
-        Some(width) => style.text_width(width),
+        Some(width) => style.text_width(width).diagram_max_width(f32::INFINITY),
         None => style,
     }
 }

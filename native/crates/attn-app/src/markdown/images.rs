@@ -104,9 +104,8 @@ enum Shown {
         alt: String,
         whole: Option<Box<(Source, Load)>>,
     },
-    Diagram {
-        source: String,
-    },
+    /// A diagram, laid out for the `room` its card was laid out for.
+    Diagram { source: String, room: f32 },
 }
 
 static ZOOM_OUT: Icon = Icon {
@@ -605,12 +604,19 @@ fn opened(state: &mut State, source: Source, bytes: Option<Vec<u8>>) {
     };
 }
 
-/// Opens diagram `source`, `size` points at its natural size, over the window at 100% from its
-/// start.
-pub(crate) fn show_diagram(state: &mut State, source: &str, size: [f32; 2], tx: &mut Tx) {
+/// Opens diagram `source`, laid out for `room` and `size` points at its natural size, over the
+/// window at 100% from its start.
+pub(crate) fn show_diagram(
+    state: &mut State,
+    source: &str,
+    room: f32,
+    size: [f32; 2],
+    tx: &mut Tx,
+) {
     state.pictures.zoom.open_actual(size, state.pictures.window);
     state.pictures.shown = Some(Shown::Diagram {
         source: source.to_owned(),
+        room,
     });
     tx.focus(image_zoom::KEY, false);
 }
@@ -663,8 +669,8 @@ fn preview(state: &State, reduced_motion: bool, t: &attn_ui::Tokens) -> Option<E
                 .pixels(image.pixels());
             Preview::new(lens, [w as f32, h as f32], picture)
         }
-        Shown::Diagram { source } => {
-            let drawing = super::natural(source, t)?;
+        Shown::Diagram { source, room } => {
+            let drawing = super::natural(source, *room, t)?;
             let drawn = attn_ui::blocks::Surface::ground(
                 el().key("diagram-preview.drawing")
                     .size(drawing.size[0], drawing.size[1])

@@ -1,6 +1,6 @@
 //! Every surface that reads markdown holds it to one rule: its paragraphs stay within the
-//! surface's measure, centred on its column, while its tables and pictures reach the column's
-//! edges, at the top level and inside a list. A surface added here, or a change to how one sets
+//! surface's measure, centred on its column, while its tables, pictures and diagrams reach the
+//! column's edges, at the top level and inside a list. A surface added here, or a change to how one sets
 //! its widths, meets the rule through `attn_ui::system::laid_out`.
 
 use std::collections::BTreeMap;
@@ -128,6 +128,45 @@ surfaces! {
     }
 }
 
+/// Six steps a little wider than the document tile's column at 2560 points: they shrink below
+/// the share a diagram reads at fitted, but not so far that they turn top-down.
+const LARGE_ACROSS: &str = "flowchart LR\n  A[Step number 0 of itx] --> B[Step number 1 of itx] --> C[Step number 2 of itx] --> D[Step number 3 of itx] --> E[Step number 4 of itx] --> G[Step number 5 of itx]";
+
+#[test]
+fn focus_diagram_opens_a_diagram_laid_out_for_the_room_its_card_was() {
+    let mut world = document_tile_with(format!("```mermaid\n{LARGE_ACROSS}\n```\n"));
+    let elements = world.runtime().elements();
+    let [(card, across)] = diagrams(&elements)[..] else {
+        panic!("one diagram draws");
+    };
+    assert!(
+        across,
+        "the steps keep left to right in the column, {card:?}; retune LARGE_ACROSS if the column or the diagram's type moved"
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::role("button").name("Focus diagram"))
+            .is_some(),
+        "the steps are too wide to read fitted, so the card offers to focus them"
+    );
+
+    world.gesture(|app| app.click(Target::role("button").name("Focus diagram")));
+    world.settle();
+    let elements = world.runtime().elements();
+    let drawing = rect(&elements, |e| {
+        e.key.as_deref() == Some("diagram-preview.drawing")
+    })
+    .expect("the diagram opens over the window");
+    let [(_, _), (_, focused_across)] = diagrams(&elements)[..] else {
+        panic!("the card and the focused diagram draw");
+    };
+    assert!(
+        focused_across && (drawing[2] - card[2]).abs() < 1.0,
+        "focused, the steps keep the card's left to right at its natural size {card:?}: {drawing:?}"
+    );
+}
+
 fn holds_to_the_rule(surface: Surface) {
     let world = (surface.open)();
     let elements = world.runtime().elements();
@@ -202,10 +241,47 @@ fn holds_to_the_rule(surface: Surface) {
             "{name}: the {what} {r:?} runs to the column's end {column:?}"
         );
     }
+    let diagrams = diagrams(&elements);
+    let [(top_diagram, top_across), (listed_diagram, _)] = diagrams[..] else {
+        panic!("{name}: two diagrams draw, not {diagrams:?}");
+    };
+    assert!(
+        near(top_diagram[0], column[0]) && near(right(top_diagram), right(column)),
+        "{name}: the diagram {top_diagram:?} reaches the column's edges {column:?}"
+    );
+    assert!(
+        near(right(listed_diagram), right(column)),
+        "{name}: the diagram in the list {listed_diagram:?} runs to the column's end {column:?}"
+    );
+    assert!(
+        top_across,
+        "{name}: laid out for the column, the diagram {top_diagram:?} keeps left to right"
+    );
     assert!(
         column[2] > surface.measure + 200.0,
         "{name}: the column {column:?} is wide enough to tell the rule apart"
     );
+}
+
+/// Each drawn diagram's card, and whether it runs left to right: its first node `A` and its
+/// last node `G` on one line, `G` after `A`.
+fn diagrams(elements: &[ElementInfo]) -> Vec<([f32; 4], bool)> {
+    (elements.iter())
+        .filter(|e| !e.exiting && e.role == "figure")
+        .map(|card| {
+            let node = |n: &str| {
+                rect(elements, |e| {
+                    e.key.as_deref() == Some(n) && e.path.starts_with(&card.path)
+                })
+                .unwrap_or_else(|| panic!("the diagram {} has no node {n}", card.path))
+            };
+            let (first, last) = (node("n:A"), node("n:G"));
+            (
+                card.rect,
+                last[1] == first[1] && last[0] > first[0] + first[2],
+            )
+        })
+        .collect()
 }
 
 fn rect(elements: &[ElementInfo], is: impl Fn(&ElementInfo) -> bool) -> Option<[f32; 4]> {
@@ -298,6 +374,10 @@ fn opened(daemon: Daemon) -> World {
 }
 
 fn document_tile() -> World {
+    document_tile_with(fixture())
+}
+
+fn document_tile_with(content: String) -> World {
     const PLAN: &str = "/work/a/plan.md";
     let tile = json!({
         "type": "tile",
@@ -313,7 +393,7 @@ fn document_tile() -> World {
         tile_id: "m".into(),
         tile_kind: "markdown".into(),
         path: PLAN.into(),
-        content: fixture(),
+        content,
         ..attn_protocol::DesktopTileContentMessage::new()
     });
     world.settle();

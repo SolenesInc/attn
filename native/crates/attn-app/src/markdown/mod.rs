@@ -610,15 +610,13 @@ fn not_drawn(source: El, t: &Tokens) -> El {
         .child(source)
 }
 
-/// The widest a diagram's card draws in a document, the kit's default.
-const DIAGRAM_ROOM: f32 = 680.0;
 /// A diagram whose card would draw it smaller than this share of its natural size shows at its
 /// natural size instead, scrolling.
 const LEAST_FIT: f32 = 0.8;
-/// `source` at its natural size, laid out for the room a document gives it, so a diagram that
-/// turns top-down to fit that room turns here too.
-pub(crate) fn natural(source: &str, t: &Tokens) -> Option<rune_kit::mermaid::Drawing> {
-    rune_kit::mermaid::drawing(source, &look(t).diagram_min_scale(1.0), DIAGRAM_ROOM)
+/// `source` at its natural size, laid out for the `room` its card was laid out for, so a
+/// diagram that turns top-down to fit that room turns here too.
+pub(crate) fn natural(source: &str, room: f32, t: &Tokens) -> Option<rune_kit::mermaid::Drawing> {
+    rune_kit::mermaid::drawing(source, &look(t).diagram_min_scale(1.0), room)
 }
 
 /// The tallest a large diagram's scroll box grows.
@@ -630,15 +628,15 @@ const LARGE_HEIGHT: f32 = 410.0;
 fn framed(card: El, frame: &rune_kit::DiagramFrame<'_>, bars: &str, t: &Tokens) -> El {
     let style = look(t);
     let large = (!frame.open)
-        .then(|| rune_kit::mermaid::drawing(frame.source, &style, DIAGRAM_ROOM))
+        .then(|| rune_kit::mermaid::drawing(frame.source, &style, frame.room))
         .flatten()
         .filter(|fitted| fitted.scale < LEAST_FIT)
-        .and_then(|_| natural(frame.source, t));
+        .and_then(|_| natural(frame.source, frame.room, t));
     let label = attn_words("diagram", Type::Mono, t.text_tertiary);
     let Some(drawing) = large else {
         return Stack::tight().w_full().child(label).child(card);
     };
-    let (source, size) = (frame.source.to_owned(), drawing.size);
+    let (source, room, size) = (frame.source.to_owned(), frame.room, drawing.size);
     let bar = Inline::top()
         .items_center()
         .child(label.grow(1.0))
@@ -655,7 +653,7 @@ fn framed(card: El, frame: &rune_kit::DiagramFrame<'_>, bars: &str, t: &Tokens) 
             AttnButton::new("Focus diagram")
                 .size(Size::Compact)
                 .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                    images::show_diagram(state, &source, size, tx)
+                    images::show_diagram(state, &source, room, size, tx)
                 })
                 .build(t)
                 .key("focus")
