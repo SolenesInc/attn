@@ -5085,7 +5085,7 @@
         {
           "id": "opening",
           "delivery": "opening_message",
-          "description": "Configured task, local-review restriction, stake and occurrence input.",
+          "description": "Configured task, local-review restriction, stake, closing when an automations-queue run has nothing for the user, and occurrence input.",
           "body": {
             "kind": "text",
             "id": "delegation.opening",
@@ -5111,34 +5111,263 @@
                           "kind": "compose",
                           "children": [
                             {
-                              "kind": "trim",
+                              "kind": "compose",
                               "children": [
                                 {
-                                  "kind": "join",
+                                  "kind": "trim",
                                   "children": [
                                     {
-                                      "kind": "input",
-                                      "field": {
-                                        "name": "brief",
-                                        "kind": "text",
-                                        "description": "Configured task or delegation brief."
-                                      }
+                                      "kind": "join",
+                                      "children": [
+                                        {
+                                          "kind": "input",
+                                          "field": {
+                                            "name": "brief",
+                                            "kind": "text",
+                                            "description": "Configured task or delegation brief."
+                                          }
+                                        },
+                                        {
+                                          "kind": "when",
+                                          "condition": {
+                                            "field": {
+                                              "name": "local_review",
+                                              "kind": "flag",
+                                              "description": "The automation permits only a local review."
+                                            },
+                                            "test": "enabled"
+                                          },
+                                          "children": [
+                                            {
+                                              "kind": "text",
+                                              "id": "automation.local-review",
+                                              "source": "content/automation/local-review.md"
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "kind": "when",
+                                  "condition": {
+                                    "field": {
+                                      "name": "seed_id",
+                                      "kind": "text",
+                                      "description": "The session's stake, if it has one."
                                     },
+                                    "test": "present"
+                                  },
+                                  "children": [
                                     {
-                                      "kind": "when",
+                                      "kind": "choose",
                                       "condition": {
                                         "field": {
-                                          "name": "local_review",
+                                          "name": "agent_tools",
                                           "kind": "flag",
-                                          "description": "The automation permits only a local review."
+                                          "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
                                         },
                                         "test": "enabled"
                                       },
                                       "children": [
                                         {
                                           "kind": "text",
-                                          "id": "automation.local-review",
-                                          "source": "content/automation/local-review.md"
+                                          "id": "delegation.seed-tools",
+                                          "source": "content/delegation/seed-tools.md",
+                                          "bindings": [
+                                            {
+                                              "name": "seed_id",
+                                              "node": {
+                                                "kind": "input",
+                                                "field": {
+                                                  "name": "seed_id",
+                                                  "kind": "text",
+                                                  "description": "The session's stake, if it has one."
+                                                }
+                                              }
+                                            },
+                                            {
+                                              "name": "seed_title",
+                                              "node": {
+                                                "kind": "input",
+                                                "field": {
+                                                  "name": "seed_title",
+                                                  "kind": "text",
+                                                  "description": "Title of the session's stake."
+                                                }
+                                              }
+                                            },
+                                            {
+                                              "name": "completion",
+                                              "node": {
+                                                "kind": "choose",
+                                                "condition": {
+                                                  "field": {
+                                                    "name": "check_ids",
+                                                    "kind": "text",
+                                                    "description": "The stake's checks, such as \"C3, C4 and the plot's shared C1\"; blank when it has none."
+                                                  },
+                                                  "test": "present"
+                                                },
+                                                "children": [
+                                                  {
+                                                    "kind": "choose",
+                                                    "condition": {
+                                                      "field": {
+                                                        "name": "agent_tools",
+                                                        "kind": "flag",
+                                                        "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                                                      },
+                                                      "test": "enabled"
+                                                    },
+                                                    "children": [
+                                                      {
+                                                        "kind": "text",
+                                                        "id": "delegation.seed-checks-tools",
+                                                        "source": "content/delegation/seed-checks-tools.md",
+                                                        "bindings": [
+                                                          {
+                                                            "name": "check_ids",
+                                                            "node": {
+                                                              "kind": "input",
+                                                              "field": {
+                                                                "name": "check_ids",
+                                                                "kind": "text",
+                                                                "description": "The stake's checks, such as \"C3, C4 and the plot's shared C1\"; blank when it has none."
+                                                              }
+                                                            }
+                                                          }
+                                                        ]
+                                                      },
+                                                      {
+                                                        "kind": "text",
+                                                        "id": "delegation.seed-checks",
+                                                        "source": "content/delegation/seed-checks.md",
+                                                        "bindings": [
+                                                          {
+                                                            "name": "check_ids",
+                                                            "node": {
+                                                              "kind": "input",
+                                                              "field": {
+                                                                "name": "check_ids",
+                                                                "kind": "text",
+                                                                "description": "The stake's checks, such as \"C3, C4 and the plot's shared C1\"; blank when it has none."
+                                                              }
+                                                            }
+                                                          }
+                                                        ]
+                                                      }
+                                                    ]
+                                                  },
+                                                  {
+                                                    "kind": "text",
+                                                    "id": "delegation.seed-no-checks",
+                                                    "source": "content/delegation/seed-no-checks.md"
+                                                  }
+                                                ]
+                                              }
+                                            }
+                                          ]
+                                        },
+                                        {
+                                          "kind": "text",
+                                          "id": "delegation.seed",
+                                          "source": "content/delegation/seed.md",
+                                          "bindings": [
+                                            {
+                                              "name": "seed_id",
+                                              "node": {
+                                                "kind": "input",
+                                                "field": {
+                                                  "name": "seed_id",
+                                                  "kind": "text",
+                                                  "description": "The session's stake, if it has one."
+                                                }
+                                              }
+                                            },
+                                            {
+                                              "name": "seed_title",
+                                              "node": {
+                                                "kind": "input",
+                                                "field": {
+                                                  "name": "seed_title",
+                                                  "kind": "text",
+                                                  "description": "Title of the session's stake."
+                                                }
+                                              }
+                                            },
+                                            {
+                                              "name": "completion",
+                                              "node": {
+                                                "kind": "choose",
+                                                "condition": {
+                                                  "field": {
+                                                    "name": "check_ids",
+                                                    "kind": "text",
+                                                    "description": "The stake's checks, such as \"C3, C4 and the plot's shared C1\"; blank when it has none."
+                                                  },
+                                                  "test": "present"
+                                                },
+                                                "children": [
+                                                  {
+                                                    "kind": "choose",
+                                                    "condition": {
+                                                      "field": {
+                                                        "name": "agent_tools",
+                                                        "kind": "flag",
+                                                        "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                                                      },
+                                                      "test": "enabled"
+                                                    },
+                                                    "children": [
+                                                      {
+                                                        "kind": "text",
+                                                        "id": "delegation.seed-checks-tools",
+                                                        "source": "content/delegation/seed-checks-tools.md",
+                                                        "bindings": [
+                                                          {
+                                                            "name": "check_ids",
+                                                            "node": {
+                                                              "kind": "input",
+                                                              "field": {
+                                                                "name": "check_ids",
+                                                                "kind": "text",
+                                                                "description": "The stake's checks, such as \"C3, C4 and the plot's shared C1\"; blank when it has none."
+                                                              }
+                                                            }
+                                                          }
+                                                        ]
+                                                      },
+                                                      {
+                                                        "kind": "text",
+                                                        "id": "delegation.seed-checks",
+                                                        "source": "content/delegation/seed-checks.md",
+                                                        "bindings": [
+                                                          {
+                                                            "name": "check_ids",
+                                                            "node": {
+                                                              "kind": "input",
+                                                              "field": {
+                                                                "name": "check_ids",
+                                                                "kind": "text",
+                                                                "description": "The stake's checks, such as \"C3, C4 and the plot's shared C1\"; blank when it has none."
+                                                              }
+                                                            }
+                                                          }
+                                                        ]
+                                                      }
+                                                    ]
+                                                  },
+                                                  {
+                                                    "kind": "text",
+                                                    "id": "delegation.seed-no-checks",
+                                                    "source": "content/delegation/seed-no-checks.md"
+                                                  }
+                                                ]
+                                              }
+                                            }
+                                          ]
                                         }
                                       ]
                                     }
@@ -5150,11 +5379,11 @@
                               "kind": "when",
                               "condition": {
                                 "field": {
-                                  "name": "seed_id",
-                                  "kind": "text",
-                                  "description": "The session's stake, if it has one."
+                                  "name": "automations_queue",
+                                  "kind": "flag",
+                                  "description": "The run starts in the automations queue: its automation's join_queue was off when the run started."
                                 },
-                                "test": "present"
+                                "test": "enabled"
                               },
                               "children": [
                                 {
@@ -5170,201 +5399,13 @@
                                   "children": [
                                     {
                                       "kind": "text",
-                                      "id": "delegation.seed-tools",
-                                      "source": "content/delegation/seed-tools.md",
-                                      "bindings": [
-                                        {
-                                          "name": "seed_id",
-                                          "node": {
-                                            "kind": "input",
-                                            "field": {
-                                              "name": "seed_id",
-                                              "kind": "text",
-                                              "description": "The session's stake, if it has one."
-                                            }
-                                          }
-                                        },
-                                        {
-                                          "name": "seed_title",
-                                          "node": {
-                                            "kind": "input",
-                                            "field": {
-                                              "name": "seed_title",
-                                              "kind": "text",
-                                              "description": "Title of the session's stake."
-                                            }
-                                          }
-                                        },
-                                        {
-                                          "name": "completion",
-                                          "node": {
-                                            "kind": "choose",
-                                            "condition": {
-                                              "field": {
-                                                "name": "check_ids",
-                                                "kind": "text",
-                                                "description": "The stake's checks, such as \"C3, C4 and the plot's shared C1\"; blank when it has none."
-                                              },
-                                              "test": "present"
-                                            },
-                                            "children": [
-                                              {
-                                                "kind": "choose",
-                                                "condition": {
-                                                  "field": {
-                                                    "name": "agent_tools",
-                                                    "kind": "flag",
-                                                    "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
-                                                  },
-                                                  "test": "enabled"
-                                                },
-                                                "children": [
-                                                  {
-                                                    "kind": "text",
-                                                    "id": "delegation.seed-checks-tools",
-                                                    "source": "content/delegation/seed-checks-tools.md",
-                                                    "bindings": [
-                                                      {
-                                                        "name": "check_ids",
-                                                        "node": {
-                                                          "kind": "input",
-                                                          "field": {
-                                                            "name": "check_ids",
-                                                            "kind": "text",
-                                                            "description": "The stake's checks, such as \"C3, C4 and the plot's shared C1\"; blank when it has none."
-                                                          }
-                                                        }
-                                                      }
-                                                    ]
-                                                  },
-                                                  {
-                                                    "kind": "text",
-                                                    "id": "delegation.seed-checks",
-                                                    "source": "content/delegation/seed-checks.md",
-                                                    "bindings": [
-                                                      {
-                                                        "name": "check_ids",
-                                                        "node": {
-                                                          "kind": "input",
-                                                          "field": {
-                                                            "name": "check_ids",
-                                                            "kind": "text",
-                                                            "description": "The stake's checks, such as \"C3, C4 and the plot's shared C1\"; blank when it has none."
-                                                          }
-                                                        }
-                                                      }
-                                                    ]
-                                                  }
-                                                ]
-                                              },
-                                              {
-                                                "kind": "text",
-                                                "id": "delegation.seed-no-checks",
-                                                "source": "content/delegation/seed-no-checks.md"
-                                              }
-                                            ]
-                                          }
-                                        }
-                                      ]
+                                      "id": "automation.close-when-done-tools",
+                                      "source": "content/automation/close-when-done-tools.md"
                                     },
                                     {
                                       "kind": "text",
-                                      "id": "delegation.seed",
-                                      "source": "content/delegation/seed.md",
-                                      "bindings": [
-                                        {
-                                          "name": "seed_id",
-                                          "node": {
-                                            "kind": "input",
-                                            "field": {
-                                              "name": "seed_id",
-                                              "kind": "text",
-                                              "description": "The session's stake, if it has one."
-                                            }
-                                          }
-                                        },
-                                        {
-                                          "name": "seed_title",
-                                          "node": {
-                                            "kind": "input",
-                                            "field": {
-                                              "name": "seed_title",
-                                              "kind": "text",
-                                              "description": "Title of the session's stake."
-                                            }
-                                          }
-                                        },
-                                        {
-                                          "name": "completion",
-                                          "node": {
-                                            "kind": "choose",
-                                            "condition": {
-                                              "field": {
-                                                "name": "check_ids",
-                                                "kind": "text",
-                                                "description": "The stake's checks, such as \"C3, C4 and the plot's shared C1\"; blank when it has none."
-                                              },
-                                              "test": "present"
-                                            },
-                                            "children": [
-                                              {
-                                                "kind": "choose",
-                                                "condition": {
-                                                  "field": {
-                                                    "name": "agent_tools",
-                                                    "kind": "flag",
-                                                    "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
-                                                  },
-                                                  "test": "enabled"
-                                                },
-                                                "children": [
-                                                  {
-                                                    "kind": "text",
-                                                    "id": "delegation.seed-checks-tools",
-                                                    "source": "content/delegation/seed-checks-tools.md",
-                                                    "bindings": [
-                                                      {
-                                                        "name": "check_ids",
-                                                        "node": {
-                                                          "kind": "input",
-                                                          "field": {
-                                                            "name": "check_ids",
-                                                            "kind": "text",
-                                                            "description": "The stake's checks, such as \"C3, C4 and the plot's shared C1\"; blank when it has none."
-                                                          }
-                                                        }
-                                                      }
-                                                    ]
-                                                  },
-                                                  {
-                                                    "kind": "text",
-                                                    "id": "delegation.seed-checks",
-                                                    "source": "content/delegation/seed-checks.md",
-                                                    "bindings": [
-                                                      {
-                                                        "name": "check_ids",
-                                                        "node": {
-                                                          "kind": "input",
-                                                          "field": {
-                                                            "name": "check_ids",
-                                                            "kind": "text",
-                                                            "description": "The stake's checks, such as \"C3, C4 and the plot's shared C1\"; blank when it has none."
-                                                          }
-                                                        }
-                                                      }
-                                                    ]
-                                                  }
-                                                ]
-                                              },
-                                              {
-                                                "kind": "text",
-                                                "id": "delegation.seed-no-checks",
-                                                "source": "content/delegation/seed-no-checks.md"
-                                              }
-                                            ]
-                                          }
-                                        }
-                                      ]
+                                      "id": "automation.close-when-done",
+                                      "source": "content/automation/close-when-done.md"
                                     }
                                   ]
                                 }
@@ -10649,5 +10690,5 @@
       ]
     }
   ],
-  "definitions_hash": "7efc48decd65da8b36118f337e7654001fe240607b48ca2977d3f9ece2c4ef43"
+  "definitions_hash": "1207c5d947b2887ee6b48fe18d0b37103bd06d22bc0fe287b0ff0a31a0c17523"
 }

@@ -828,14 +828,17 @@ func (d *Daemon) automationSessionLaunch(req automation.WorkRequest, directory, 
 		pullRequestTarget = &pullRequest
 	}
 	definitionName := fmt.Sprintf("Automation %d", req.DefinitionID)
+	inAutomationsQueue := false
 	if definition, err := d.store.GetAutomationDefinition(req.DefinitionID); err == nil && definition != nil {
 		definitionName = definition.Name
+		var spec automation.DefinitionSpec
+		inAutomationsQueue = json.Unmarshal([]byte(definition.SpecJSON), &spec) == nil && spec.RunsInAutomationsQueue()
 	}
 	checkIDs, err := d.seedCheckIDs(req.IDs.ProfileID, req.IDs.SeedID)
 	if err != nil {
 		return "", "", err
 	}
-	prompt := automationSessionPrompt(req.Prompt, inputPath, req.IDs.SeedID, seed.Title, checkIDs, definitionName, pullRequestTarget, pullRequestErr == nil, d.carriesAgentTools(req.Launch.Agent))
+	prompt := automationSessionPrompt(req.Prompt, inputPath, req.IDs.SeedID, seed.Title, checkIDs, definitionName, pullRequestTarget, pullRequestErr == nil, inAutomationsQueue, d.carriesAgentTools(req.Launch.Agent))
 	return automationSessionLabel(req, directory), prompt, nil
 }
 
@@ -930,16 +933,17 @@ func (d *Daemon) ensureAutomationOccurrenceInput(req automation.WorkRequest) (st
 	}
 	return path, nil
 }
-func automationSessionPrompt(configuredPrompt, inputPath, seedID, seedTitle, checkIDs, definitionName string, pullRequest *automation.PullRequestInput, localOnlyReview, tools bool) string {
+func automationSessionPrompt(configuredPrompt, inputPath, seedID, seedTitle, checkIDs, definitionName string, pullRequest *automation.PullRequestInput, localOnlyReview, inAutomationsQueue, tools bool) string {
 	values := prompts.Values{
-		"brief":        configuredPrompt,
-		"input_path":   inputPath,
-		"seed_id":      seedID,
-		"seed_title":   seedTitle,
-		"check_ids":    checkIDs,
-		"local_review": fmt.Sprint(localOnlyReview),
-		"has_target":   fmt.Sprint(pullRequest != nil && localOnlyReview),
-		"agent_tools":  fmt.Sprint(tools),
+		"brief":             configuredPrompt,
+		"input_path":        inputPath,
+		"seed_id":           seedID,
+		"seed_title":        seedTitle,
+		"check_ids":         checkIDs,
+		"local_review":      fmt.Sprint(localOnlyReview),
+		"has_target":        fmt.Sprint(pullRequest != nil && localOnlyReview),
+		"automations_queue": fmt.Sprint(inAutomationsQueue),
+		"agent_tools":       fmt.Sprint(tools),
 	}
 	if pullRequest != nil && localOnlyReview {
 		values["definition"] = fmt.Sprintf("%q", definitionName)

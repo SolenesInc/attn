@@ -23,13 +23,13 @@ func TestLegacyPromptCompatibility(t *testing.T) {
 			out["delegation/"+body+"/"+seed] = prompts.RenderText("delegation", "opening", prompts.Values{"seed_id": seed, "seed_title": "Review the queue change"})
 			for _, review := range []bool{false, true} {
 				for _, pr := range []*automation.PullRequestInput{nil, {Number: 12, URL: "https://example.org/review/12", HeadSHA: "abc"}} {
-					out[fmt.Sprintf("automation/%s/%s/%t/%t", body, seed, review, pr != nil)] = automationSessionPrompt(body, "/tmp/input", seed, "Review the queue change", "", "Daily \"review\"", pr, review, false)
+					out[fmt.Sprintf("automation/%s/%s/%t/%t", body, seed, review, pr != nil)] = automationSessionPrompt(body, "/tmp/input", seed, "Review the queue change", "", "Daily \"review\"", pr, review, false, false)
 				}
 			}
 		}
 	}
 	out["delegation/checks"] = prompts.RenderText("delegation", "opening", prompts.Values{"seed_id": "s-example", "seed_title": "Review the queue change", "check_ids": "C3 and the plot's shared C1"})
-	out["automation/checks"] = automationSessionPrompt("", "/tmp/input", "s-example", "Review the queue change", "C1", "Daily \"review\"", nil, false, false)
+	out["automation/checks"] = automationSessionPrompt("", "/tmp/input", "s-example", "Review the queue change", "C1", "Daily \"review\"", nil, false, false, false)
 	for mask := 0; mask < 16; mask++ {
 		s := transcript.ConversationSlice{}
 		if mask&1 != 0 {

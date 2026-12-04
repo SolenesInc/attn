@@ -43,6 +43,9 @@ func checkMemberAutomationMessage(t *testing.T, w *world, cli *client.Client, se
 	if strings.Contains(content, "retire yourself") {
 		t.Errorf("the member's inbox inlines the run's input: %q", content)
 	}
+	if strings.Contains(content, closeWhenDoneLine) {
+		t.Errorf("the member's inbox tells the member to close itself: %q", content)
+	}
 }
 
 func TestAnAutomationAddressedToAMemberBetweenSessionsStartsItForTheRunsMessage(t *testing.T) {

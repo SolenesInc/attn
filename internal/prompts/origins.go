@@ -1,20 +1,22 @@
 package prompts
 
 var (
-	brief          = TextField("brief", "Configured task or delegation brief.")
-	seedTitle      = TextField("seed_title", "Title of the session's stake.")
-	seedID         = TextField("seed_id", "The session's stake, if it has one.")
-	checkIDs       = TextField("check_ids", "The stake's checks, such as \"C3, C4 and the plot's shared C1\"; blank when it has none.")
-	localReview    = FlagField("local_review", "The automation permits only a local review.")
-	hasTarget      = FlagField("has_target", "A local review has structured pull request identity.")
-	inputPath      = TextField("input_path", "Path to untrusted occurrence data.")
-	automationName = TextField("definition", "Automation name.")
-	occurrenceData = Use("automation.data", "content/automation/data.md", Bind("input_path", Input(inputPath)))
-	requestID      = TextField("request_id", "The failed delegation's request id.")
-	failure        = TextField("failure", "Why the delegation failed, as the operation records it.")
-	redelegate     = TextField("redelegate", "The command that delegates the seed again, such as `attn delegate --seed s-7k3f9m --handover`.")
-	leafIdentity   = Use("delegation.identity", "content/delegation/identity.md")
-	seedCompletion = Choose(Present(checkIDs),
+	brief            = TextField("brief", "Configured task or delegation brief.")
+	seedTitle        = TextField("seed_title", "Title of the session's stake.")
+	seedID           = TextField("seed_id", "The session's stake, if it has one.")
+	checkIDs         = TextField("check_ids", "The stake's checks, such as \"C3, C4 and the plot's shared C1\"; blank when it has none.")
+	localReview      = FlagField("local_review", "The automation permits only a local review.")
+	automationsQueue = FlagField("automations_queue", "The run starts in the automations queue: its automation's join_queue was off when the run started.")
+	closeWhenDone    = toolsOr(Use("automation.close-when-done-tools", "content/automation/close-when-done-tools.md"), Use("automation.close-when-done", "content/automation/close-when-done.md"))
+	hasTarget        = FlagField("has_target", "A local review has structured pull request identity.")
+	inputPath        = TextField("input_path", "Path to untrusted occurrence data.")
+	automationName   = TextField("definition", "Automation name.")
+	occurrenceData   = Use("automation.data", "content/automation/data.md", Bind("input_path", Input(inputPath)))
+	requestID        = TextField("request_id", "The failed delegation's request id.")
+	failure          = TextField("failure", "Why the delegation failed, as the operation records it.")
+	redelegate       = TextField("redelegate", "The command that delegates the seed again, such as `attn delegate --seed s-7k3f9m --handover`.")
+	leafIdentity     = Use("delegation.identity", "content/delegation/identity.md")
+	seedCompletion   = Choose(Present(checkIDs),
 		toolsOr(Use("delegation.seed-checks-tools", "content/delegation/seed-checks-tools.md", Bind("check_ids", Input(checkIDs))),
 			Use("delegation.seed-checks", "content/delegation/seed-checks.md", Bind("check_ids", Input(checkIDs)))),
 		Use("delegation.seed-no-checks", "content/delegation/seed-no-checks.md"))
@@ -83,9 +85,11 @@ func originRecipients() []Recipient {
 			On("authorization-cleared", "inbox_content", "The removal of a seed's authorization by someone other than its tender, typed into the tender's conversation as the user's message.", authorizationCleared),
 		}},
 		{ID: "automation", Description: "Scheduled or event-triggered visible session.", Events: []Event{
-			On("opening", "opening_message", "Configured task, local-review restriction, stake and occurrence input.",
+			On("opening", "opening_message", "Configured task, local-review restriction, stake, closing when an automations-queue run has nothing for the user, and occurrence input.",
 				leafOpening(Join("",
-					delegatedBrief(Join("", Input(brief), When(Enabled(localReview), Use("automation.local-review", "content/automation/local-review.md")))),
+					Compose(
+						delegatedBrief(Join("", Input(brief), When(Enabled(localReview), Use("automation.local-review", "content/automation/local-review.md")))),
+						When(Enabled(automationsQueue), closeWhenDone)),
 					Choose(Enabled(hasTarget),
 						Join("\n\n---\n\n", Compose(), automationTarget),
 						occurrenceData),
