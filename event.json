@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: home move fences while home jobs run",
+  "at": "2026-12-04T23:51:26.077Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/47438294216",
+  "repairs": "2113370ce"
+}
