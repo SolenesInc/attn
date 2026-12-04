@@ -1,0 +1,1 @@
+Fixes an intermittent red on main: the brout keychain-refusal wire test re-registered its "reviewer" session before the restarted daemon's startup recovery ended, so the startup prune could reap it (13/100 under -race). The test now connects the app first, which waits for recovery, as its sibling test does. Test-only; it also joins the go landing group.
