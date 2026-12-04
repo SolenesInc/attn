@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A stopped weekly Rune sync can be skipped before its attn landing",
+  "at": "2026-12-04T21:05:45.794Z",
+  "detail": "Exact-head scripts with isolated fixtures confirmed that if the run stops after rune-bump advances fork main and before attn pins and records it, the next weekly digest starts from the advanced fork merge base and misses the unfinished sync. Determine completion from the landed pin and scorecard record and resume the pending landing before consuming new upstream changes.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": ".agents/skills/rune-upstream-sync/SKILL.md",
+    "line": 229
+  },
+  "culprit": "7317adcc349c68e63da35e1df4958481edc31dff"
+}
