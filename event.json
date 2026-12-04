@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Rune gate cannot verify the macOS hidden-window regression test",
+  "at": "2026-12-04T12:40:03.205Z",
+  "detail": "Confirmed at f3e6f5f060093140b19aec62e05584d931120e15. The pinned FORK.md row selects launcher_panel_hide for Quick Capture's hidden-window regression. A successful macOS GUI run prints \"launcher_panel_hide: ok\", but scripts/rune-bump:240 recognizes only libtest output. Linux skips the macOS row and the fork's macOS workflow skips it with RUNE_GUI_TESTS unset. The gate needs a positive GUI suite receipt on the candidate SHA. Reviewed the recorded VM output with the exact awk parser and independently confirmed the mismatch with the pinned dispatcher in an isolated fixture.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "scripts/rune-bump",
+    "line": 240
+  },
+  "culprit": "2c1c4a25770214fc5b3e6e148558e4ce5d7509ce"
+}
