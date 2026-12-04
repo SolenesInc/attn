@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Rune macOS VM fallback omits the required whole suite",
+  "at": "2026-12-04T18:08:32.079Z",
+  "detail": "Confirmed independently and with a real isolated Rust test binary at f490872bc. The macOS VM fallback filters to fork tests and omits the required whole suite. The fixture omitted a failing upstream test and the emitted runner exited green. The real bump used VM after hosted runner capacity cancellation. The fallback needs coverage equivalent to the required hosted macOS suite.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "scripts/rune-bump",
+    "line": 147
+  },
+  "culprit": "d57a04d50cbb510b7e1f30ed48ea9c6ebc7b4332"
+}
