@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -197,12 +198,15 @@ func keptAgentFollowsAQuietOccurrence(t *testing.T, surface, joinQueue string) {
 	tools := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(string(session)))}
 
 	since := regexp.MustCompile("(?:--since |since: )([0-9]+)")
+	recorded := w.PauseEvery(pausepoint.InboxRingRecorded)
 	quietOccurrence := func(run protocol.AutomationRunSummary) (protocol.Session, string) {
 		t.Helper()
 		if protocol.Deref(run.SessionID) != session || protocol.Deref(run.SeedID) != seed {
 			t.Fatalf("occurrence %s ran on %s/%s, want the kept session %s on %s", run.ID, protocol.Deref(run.SessionID), protocol.Deref(run.SeedID), session, seed)
 		}
 		agent.DeliveredPrompt()
+		recorded.Await()
+		recorded.Release()
 		working := testworld.AwaitStateAfter(app, stopped, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
 		inbox := readInbox(t, cli, string(session), 0)
 		bookmark := since.FindStringSubmatch(inboxContents(inbox.Items))
