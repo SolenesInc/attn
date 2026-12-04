@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Rune sync recovery can reuse a Mac receipt for a different app tree",
+  "at": "2026-12-04T23:05:59.063Z",
+  "detail": "Existing P1 708735c remains after c0a3818a85447382bc5fc198ad63efa39bde0d92, confirmed at 867ba0b22a36ad55fd629b051c4e3169ed2158f3. If Rune is already published, attn still pins an older Rune revision, and native changes landed during the interruption, the documented recovery replays measured adaptations onto the changed attn base. The same Rune SHA and passing functional suite can coexist with different app inputs under the old Mac performance receipt. Compare the recovered app inputs to the measured trial and remeasure before landing if they differ. Two independent local Git fixtures using real rune-bump confirmed the same pin and changed native tree. Review seed s-srbmfr note n-g4jfb5.\n"
+}
