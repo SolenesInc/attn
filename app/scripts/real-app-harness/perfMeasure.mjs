@@ -220,6 +220,41 @@ export async function readAppFootprint(snap) {
 // 512x512@2x compositing tiles ~4 MB, so 10 MB separates them cleanly.
 const LARGE_GRAPHICS_SURFACE_MB = 10;
 
+const REST_SIGNS = {
+  displayLink: /CVDisplayLink|CADisplayLink|CA::Display::DisplayLink/,
+  timer: /__CFRunLoopDoTimer|_dispatch_source_latch_and_call|dispatch_after/,
+  gpuSubmit: /MTLCommandBuffer commit|-\[_MTLCommandBuffer commit\]|presentDrawable/,
+};
+const METAL_HEAP_PURGE = [/AGX::Device<.*>::purgeDevice\(/, /AGX::Heap<.*>::shrink\(/];
+export const REST_SIGN_NAMES = [...Object.keys(REST_SIGNS), 'metalHeapPurge'];
+
+function callGraphFrames(text) {
+  const graph = text.split('Call graph:')[1]?.split('Total number in stack')[0] ?? '';
+  return graph.split('\n').flatMap((line) => {
+    const match = /^([\s+!:|]*)(\d+) (.*)$/.exec(line);
+    return match ? [{ depth: match[1].length, count: Number(match[2]), frame: match[3] }] : [];
+  });
+}
+
+function onlyMetalHeapPurgeBelow(frames, index) {
+  const { depth, count } = frames[index];
+  const below = [];
+  for (let next = index + 1; next < frames.length && frames[next].depth > depth; next += 1) below.push(frames[next]);
+  return METAL_HEAP_PURGE.every((pattern) => below.some((f) => f.count === count && pattern.test(f.frame)));
+}
+
+export function parseRestSample(text) {
+  const frames = callGraphFrames(text);
+  const signs = Object.fromEntries(REST_SIGN_NAMES.map((name) => [name, 0]));
+  frames.forEach((f, index) => {
+    for (const [name, pattern] of Object.entries(REST_SIGNS)) {
+      if (!pattern.test(f.frame)) continue;
+      signs[name === 'timer' && onlyMetalHeapPurgeBelow(frames, index) ? 'metalHeapPurge' : name] += 1;
+    }
+  });
+  return signs;
+}
+
 export function parseGraphicsRegions(text) {
   const surfaces = [];
   for (const line of text.split('\n')) {

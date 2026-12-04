@@ -8,7 +8,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { parseCommonArgs, printCommonHelp } from './common.mjs';
 import { DaemonObserver } from './daemonObserver.mjs';
 import { dataDirForInstance } from './harnessInstance.mjs';
-import { closeEmptiedDesktop, createSlottedDesktop, showNativeDesktop } from './perfMeasure.mjs';
+import { REST_SIGN_NAMES, closeEmptiedDesktop, createSlottedDesktop, parseRestSample, showNativeDesktop } from './perfMeasure.mjs';
 import { createScenarioRunner } from './scenarioRunner.mjs';
 import { UiAutomationClient } from './uiAutomationClient.mjs';
 
@@ -30,11 +30,6 @@ const MARK = 'GATEMARK';
 const VIEW = { width: 1710, height: 956 };
 const VISIBLE_PX = 20;
 const OWN_ROLES = ['daemon', 'pty-host'];
-const REST_SIGNS = {
-  displayLink: /CVDisplayLink|CADisplayLink|CA::Display::DisplayLink/,
-  timer: /__CFRunLoopDoTimer|_dispatch_source_latch_and_call|dispatch_after/,
-  gpuSubmit: /MTLCommandBuffer commit|-\[_MTLCommandBuffer commit\]|presentDrawable/,
-};
 
 function parseArgs(argv) {
   const args = argv.filter((arg) => arg !== '--');
@@ -75,7 +70,9 @@ CPU and footprint come from proc_pid_rusage once a second, per process role.
       stream           three of the four print, the fourth is quiet
       flood            yes in all four
       switches         footprint before and after 10 switches between the two desktops
-      rest             an 8 s \`sample\` of the app at quiet4, read for display links, timers and GPU submits
+      rest             an 8 s \`sample\` of the app at quiet4, read for display links, timers and GPU submits.
+                       A timer whose every sample is Apple's Metal driver purging its heap
+                       (AGX::Device::purgeDevice, then AGX::Heap::shrink) counts as metalHeapPurge, not timer
       launch           launch to the first frame with terminal content, four shells
   --runs N          fresh launches per workload (default 5)
   --seconds S       measured window (default 30)
@@ -197,12 +194,6 @@ function loadAverage() {
   return execFileSync('sysctl', ['-n', 'vm.loadavg'], { encoding: 'utf8' }).trim();
 }
 
-function readRestSample(file) {
-  const text = fs.readFileSync(file, 'utf8');
-  const graph = text.split('Call graph:')[1]?.split('Total number in stack')[0] ?? '';
-  return Object.fromEntries(Object.entries(REST_SIGNS).map(([name, pattern]) => [name, graph.split('\n').filter((line) => pattern.test(line)).length]));
-}
-
 const { options, extras, help } = parseArgs(process.argv.slice(2));
 if (help) {
   printHelp();
@@ -321,7 +312,7 @@ async function runWorkload(name, desks, index) {
     row.growthMiB = round(row.after.app.footprintMiB - row.before.app.footprintMiB);
   } else if (workload.sample) {
     const file = await sampleApp(launched.pid, workload.sample, path.join(runner.runDir, `rest-${index}.sample.txt`));
-    row.rest = { file, ...readRestSample(file) };
+    row.rest = { file, ...parseRestSample(fs.readFileSync(file, 'utf8')) };
   }
   return row;
 }
@@ -346,7 +337,7 @@ function summarize(name, rows) {
     frameWorkMs: rows.some((r) => r.frames) ? {
       p50: pick((r) => r.frames?.workMs?.p50), p99: pick((r) => r.frames?.workMs?.p99), max: pick((r) => r.frames?.workMs?.max),
     } : null,
-    rest: rows.some((r) => r.rest) ? Object.fromEntries(Object.keys(REST_SIGNS).map((k) => [k, pick((r) => r.rest?.[k])])) : null,
+    rest: rows.some((r) => r.rest) ? Object.fromEntries(REST_SIGN_NAMES.map((k) => [k, pick((r) => r.rest?.[k])])) : null,
   };
 }
 

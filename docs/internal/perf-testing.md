@@ -56,10 +56,12 @@ never takes focus.
 3. Read one `{"type":"summary"}` line per workload. The artifacts folder
    that the `ATTN_VERDICT` line names holds `runs.jsonl` and each rest
    sample.
-4. Read the stack under each sign that `rest` counts, because `rest` counts a
-   sign by one frame's name alone. Report each stack with the numbers. On
-   2026-12-04 the one timer sign sat under `AGX::Device::purgeDevice` →
-   `AGX::Heap::shrink`, Apple's Metal driver releasing its heap after launch.
+4. Read `rest`'s signs. `metalHeapPurge` counts a timer whose every sample is
+   Apple's Metal driver releasing its heap after launch
+   (`AGX::Device::purgeDevice`, then `AGX::Heap::shrink`), so that driver work
+   never counts as `timer`. It showed in 1 of 5 samples on 2026-12-04. Any
+   other timer still counts as `timer`. Read its stack in the sample to find
+   what woke the app.
 5. Clean up. The gates leave the instance's mock GitHub running, so stop it
    first. Then clean the instance, remove the worktree, and close the terminal
    with `attn terminal close <terminal>`. If `instance clean` cannot stop a
