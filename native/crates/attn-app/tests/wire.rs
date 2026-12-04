@@ -266,4 +266,5 @@ mod wire {
     mod views;
     mod vim_reading;
     mod whats_new;
+    mod wide_blocks;
 }

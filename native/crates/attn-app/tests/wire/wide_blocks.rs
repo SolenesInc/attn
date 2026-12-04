@@ -1,0 +1,400 @@
+//! Every surface that reads markdown holds it to one rule: its paragraphs stay within the
+//! surface's measure, centred on its column, while its tables and pictures reach the column's
+//! edges, at the top level and inside a list. A surface added here, or a change to how one sets
+//! its widths, meets the rule through `attn_ui::system::laid_out`.
+
+use std::collections::BTreeMap;
+
+use attn_protocol::{
+    ActorView, Ask, AskReference, Desktop, DesktopPane, InitialStateMessage, Profile, Seed,
+    SeedArtifact, SeedArtifactTargetResult, SeedArtifactTargetResultMessage, SeedDocument,
+    SeedDocumentGetResultMessage, Session, TileAssetReadResultMessage,
+    TileDocumentReadResultMessage,
+};
+use attn_testkit::tree::{pane, row};
+use attn_testkit::{Daemon, Request, Target, World, message};
+use base64::Engine;
+use rune::ElementInfo;
+use serde_json::{Value, json};
+
+use super::asks::{api_working, ask, open_sheet, prose, start};
+
+const WINDOW: (f32, f32) = (2560.0, 1440.0);
+const PROFILE: &str = "work";
+const DESKTOP: &str = "work/desktop_1";
+const WIDE_STRIP: &[u8] = include_bytes!("../fixtures/wide-strip.png");
+/// How wide `WIDE_STRIP`'s own pixels run: the most a picture of it can hold.
+const WIDE_STRIP_PIXELS: f32 = 3200.0;
+
+const PARAGRAPH: &str = "Prose keeps to the measure of its surface so a line stays easy to follow from its end back to the start of the next one, however wide the room around it grows, while what is wide by nature runs on.";
+const ITEM: &str = "An item reads as prose does, so it wraps at the measure like any paragraph of the document, however wide the column around it grows, and then some more words.";
+const QUOTE: &str = "A quote reads as prose does too, so it wraps at the measure like any paragraph of the document, however wide the column around it grows, and more words.";
+const ROW: &str = "| Placement in the document | Before the change landed | After the change landed | Points across the column | Window size it was read at | Keymap in use | Notes on what it showed |";
+
+/// The document every surface reads: a paragraph, then a wide picture, table and diagram,
+/// then each of them again inside a list item, then a picture in a quote, its pictures all
+/// `wide.png`.
+fn fixture() -> String {
+    let table = format!("{ROW}\n|---|---|---|---|---|---|---|\n{ROW}\n");
+    let nested = table
+        .lines()
+        .map(|l| format!("  {l}\n"))
+        .collect::<String>();
+    let diagram = "flowchart LR\n  A[Read the brief] --> B[Find the owner] --> C[Move the call sites] --> D[Ban the setters] --> E[Hold every surface] --> F[Land it] --> G[Report it]";
+    let nested_diagram = diagram
+        .lines()
+        .map(|l| format!("  {l}\n"))
+        .collect::<String>();
+    format!(
+        "# Wide blocks\n\n{PARAGRAPH}\n\n![top picture](wide.png)\n\n{table}\n```mermaid\n{diagram}\n```\n\n- {ITEM}\n\n  ![listed picture](wide.png)\n\n{nested}\n  ```mermaid\n{nested_diagram}  ```\n\n> {QUOTE}\n>\n> ![quoted picture](wide.png)\n"
+    )
+}
+
+/// A surface that reads markdown: how to open the fixture on it, the key of the element its
+/// reading lays out in, and the widest its prose runs.
+struct Surface {
+    name: &'static str,
+    open: fn() -> World,
+    column: &'static str,
+    measure: f32,
+}
+
+const SURFACES: &[Surface] = &[
+    Surface {
+        name: "document tile",
+        open: document_tile,
+        column: "tile.m.document.md",
+        measure: attn_ui::blocks::DOCUMENT,
+    },
+    Surface {
+        name: "seed tile",
+        open: seed_tile,
+        column: "tile.t.document.md",
+        measure: attn_ui::blocks::DOCUMENT,
+    },
+    Surface {
+        name: "asks panel's document",
+        open: asks_panel_document,
+        column: "asks.panel.reading",
+        measure: attn_ui::blocks::DOCUMENT,
+    },
+];
+
+#[test]
+fn on_every_surface_prose_keeps_its_measure_and_wide_blocks_reach_the_column() {
+    for surface in SURFACES {
+        let world = (surface.open)();
+        let elements = world.runtime().elements();
+        let column = rect(&elements, |e| e.key.as_deref() == Some(surface.column))
+            .unwrap_or_else(|| panic!("{}: nothing keyed {}", surface.name, surface.column));
+        let name = surface.name;
+        let middle = |r: [f32; 4]| r[0] + r[2] / 2.0;
+        let right = |r: [f32; 4]| r[0] + r[2];
+        let near = |a: f32, b: f32| (a - b).abs() <= 1.0;
+
+        let paragraph = text(&elements, PARAGRAPH, name);
+        assert!(
+            paragraph[2] <= surface.measure + 0.5,
+            "{name}: the paragraph runs {} across, past the measure {}",
+            paragraph[2],
+            surface.measure
+        );
+        assert!(
+            near(middle(paragraph), middle(column)),
+            "{name}: the paragraph {paragraph:?} is centred on the column {column:?}"
+        );
+        for (what, words) in [("list item", ITEM), ("quote", QUOTE)] {
+            let line = text(&elements, words, name);
+            assert!(
+                line[2] <= surface.measure + 0.5,
+                "{name}: the {what} runs {} across, past the measure",
+                line[2]
+            );
+        }
+
+        let tables: Vec<[f32; 4]> = (elements.iter())
+            .filter(|e| !e.exiting && e.role == "table")
+            .map(|e| e.rect)
+            .collect();
+        let [top_table, listed_table] = tables[..] else {
+            panic!("{name}: two tables draw, not {tables:?}");
+        };
+        let [top_picture, listed_picture, quoted_picture] =
+            ["top picture", "listed picture", "quoted picture"].map(|label| {
+                let picture = picture(&elements, label, name);
+                let (held, _) = picture.picture.expect("the picture holds pixels");
+                let need = (picture.rect[2] * attn_app::PICTURE_SCALE).ceil();
+                assert!(
+                    held as f32 >= need.min(WIDE_STRIP_PIXELS),
+                    "{name}: drawn {} points across, the {label} holds {held} pixels, under the {need} it needs",
+                    picture.rect[2]
+                );
+                picture.rect
+            });
+        for (what, r) in [("table", top_table), ("picture", top_picture)] {
+            assert!(
+                near(r[0], column[0]) && near(right(r), right(column)),
+                "{name}: the {what} {r:?} reaches the column's edges {column:?}"
+            );
+        }
+        for (what, r) in [
+            ("table in the list", listed_table),
+            ("picture in the list", listed_picture),
+            ("picture in the quote", quoted_picture),
+        ] {
+            assert!(
+                near(right(r), right(column)),
+                "{name}: the {what} {r:?} runs to the column's end {column:?}"
+            );
+        }
+        assert!(
+            column[2] > surface.measure + 200.0,
+            "{name}: the column {column:?} is wide enough to tell the rule apart"
+        );
+    }
+}
+
+#[test]
+fn an_asks_picture_holds_the_pixels_it_draws_at() {
+    let mut shot = ask(
+        "a-wide",
+        "api",
+        "Wide shot",
+        30,
+        vec![prose("The banner overlaps:\n\n![banner](shots/banner.png)")],
+    );
+    shot.base_dir = "/tmp/api".into();
+    let mut world = start(vec![shot], vec![api_working()]);
+    world.daemon.on("ask_image", |r| {
+        json!({
+            "event": "ask_image_result",
+            "request_id": r["request_id"],
+            "success": true,
+            "mime_type": "image/png",
+            "data_base64": base64::engine::general_purpose::STANDARD.encode(WIDE_STRIP),
+        })
+    });
+    world.resize(WINDOW);
+    open_sheet(&mut world);
+    world.settle();
+
+    let elements = world.runtime().elements();
+    let banner = (elements.iter())
+        .find(|e| !e.exiting && e.role == "image" && e.label.as_deref() == Some("banner"))
+        .expect("the banner draws");
+    let (held, _) = banner.picture.expect("the banner holds a picture");
+    let need = (banner.rect[2] * attn_app::PICTURE_SCALE).ceil();
+    assert!(
+        held as f32 >= need,
+        "drawn {} points across, the banner holds {held} pixels, under the {need} it needs",
+        banner.rect[2]
+    );
+}
+
+fn rect(elements: &[ElementInfo], is: impl Fn(&ElementInfo) -> bool) -> Option<[f32; 4]> {
+    elements
+        .iter()
+        .find(|e| !e.exiting && is(e))
+        .map(|e| e.rect)
+}
+
+fn text(elements: &[ElementInfo], words: &str, surface: &str) -> [f32; 4] {
+    let start = &words[..30];
+    rect(elements, |e| {
+        e.text.as_deref().is_some_and(|t| t.starts_with(start))
+    })
+    .unwrap_or_else(|| panic!("{surface}: no text starting {start:?}"))
+}
+
+fn picture<'e>(elements: &'e [ElementInfo], label: &str, surface: &str) -> &'e ElementInfo {
+    (elements.iter())
+        .find(|e| !e.exiting && e.role == "image" && e.label.as_deref() == Some(label))
+        .unwrap_or_else(|| panic!("{surface}: no picture {label:?} draws"))
+}
+
+fn wide_strip(r: &Request) -> Value {
+    let data = base64::engine::general_purpose::STANDARD.encode(WIDE_STRIP);
+    serde_json::to_value(TileAssetReadResultMessage {
+        request_id: r["request_id"].as_str().map(str::to_owned),
+        success: true,
+        data_uri: Some(format!("data:image/png;base64,{data}")),
+        ..TileAssetReadResultMessage::new()
+    })
+    .unwrap()
+}
+
+fn profile() -> Profile {
+    Profile {
+        id: PROFILE.into(),
+        name: "Work".into(),
+        current_desktop_id: DESKTOP.into(),
+        ..Profile::default()
+    }
+}
+
+fn desktop(tile: Value) -> Desktop {
+    Desktop {
+        id: DESKTOP.into(),
+        profile_id: PROFILE.into(),
+        name: "Desktop 1".into(),
+        shortcut_slot: Some(1),
+        order_key: "1".into(),
+        tree_json: row(vec![pane("a"), tile]).to_string(),
+        active_pane_id: "a".into(),
+        panes: vec![DesktopPane {
+            desktop_id: DESKTOP.into(),
+            pane_id: "a".into(),
+            runtime_id: "r-a".into(),
+            session_id: "s-a".into(),
+            kind: "agent".into(),
+            ..DesktopPane::default()
+        }],
+        revision: 1,
+        ..Desktop::default()
+    }
+}
+
+fn on_desktop(tile: Value, extra: InitialStateMessage) -> Daemon {
+    Daemon::scripted().state(InitialStateMessage {
+        selected_profile_id: Some(PROFILE.into()),
+        profiles: Some(vec![profile()]),
+        sessions: Some(vec![Session {
+            id: "s-a".into(),
+            label: "Agent a".into(),
+            agent: "claude".into(),
+            state: "idle".into(),
+            directory: "/work/a".into(),
+            profile_id: PROFILE.into(),
+            ..Session::default()
+        }]),
+        settings: Some(BTreeMap::new()),
+        desktops: Some(vec![desktop(tile)]),
+        ..extra
+    })
+}
+
+fn opened(daemon: Daemon) -> World {
+    let mut world = World::start_sized(daemon, WINDOW);
+    world.open_desktop();
+    world.settle();
+    world
+}
+
+fn document_tile() -> World {
+    const PLAN: &str = "/work/a/plan.md";
+    let tile = json!({
+        "type": "tile",
+        "tile_id": "m",
+        "tile_kind": "markdown",
+        "tile_params": json!({ "path": PLAN }).to_string(),
+    });
+    let daemon = on_desktop(tile, InitialStateMessage::new());
+    daemon.on("tile_asset_read", wide_strip);
+    let mut world = opened(daemon);
+    world.daemon.emit(attn_protocol::DesktopTileContentMessage {
+        desktop_id: DESKTOP.into(),
+        tile_id: "m".into(),
+        tile_kind: "markdown".into(),
+        path: PLAN.into(),
+        content: fixture(),
+        ..attn_protocol::DesktopTileContentMessage::new()
+    });
+    world.settle();
+    world
+}
+
+fn seed_tile() -> World {
+    let seed = Seed {
+        profile_id: PROFILE.into(),
+        id: "s-wide1".into(),
+        title: "Wide blocks".into(),
+        status: "planted".into(),
+        planter: ActorView {
+            name: "the user".into(),
+            r#ref: "user".into(),
+        },
+        body: fixture(),
+        created_at: "2026-11-13T09:00:00Z".into(),
+        updated_at: "2026-11-13T09:00:00Z".into(),
+        rev: 1,
+        ..Seed::default()
+    };
+    let tile = json!({
+        "type": "tile",
+        "tile_id": "t",
+        "tile_kind": "seed",
+        "tile_params": seed.id,
+    });
+    let daemon = on_desktop(
+        tile,
+        InitialStateMessage {
+            seeds_total: Some(1),
+            seeds: Some(vec![seed.clone()]),
+            ..InitialStateMessage::new()
+        },
+    );
+    daemon.on("seed_document_get", move |r: &Request| {
+        message(SeedDocumentGetResultMessage {
+            request_id: r["request_id"].as_str().unwrap().into(),
+            success: true,
+            document: Some(SeedDocument {
+                seed: seed.clone(),
+                artifacts: vec![SeedArtifact {
+                    filename: "wide.png".into(),
+                    relative_target: "wide.png".into(),
+                    size: WIDE_STRIP.len() as i64,
+                    modified_at: "2026-11-19T16:51:00Z".into(),
+                }],
+                ..SeedDocument::default()
+            }),
+            ..SeedDocumentGetResultMessage::new()
+        })
+    });
+    daemon.on("seed_artifact_target", |r: &Request| {
+        message(SeedArtifactTargetResultMessage {
+            request_id: r["request_id"].as_str().unwrap().into(),
+            success: true,
+            result: Some(SeedArtifactTargetResult {
+                relative_target: "wide.png".into(),
+                mime_type: Some("image/png".into()),
+                data_base64: Some(base64::engine::general_purpose::STANDARD.encode(WIDE_STRIP)),
+                ..SeedArtifactTargetResult::default()
+            }),
+            ..SeedArtifactTargetResultMessage::new()
+        })
+    });
+    opened(daemon)
+}
+
+fn asks_panel_document() -> World {
+    let mut asked: Ask = ask(
+        "a-plan",
+        "api",
+        "Plan",
+        5,
+        vec![prose("Read [the plan](plan.md).")],
+    );
+    asked.base_dir = "/tmp/api".into();
+    asked.references = Some(vec![AskReference {
+        kind: "file".into(),
+        text: "plan.md".into(),
+        host: None,
+        path: "/tmp/api/plan.md".into(),
+        line: 1,
+    }]);
+    let mut world = start(vec![asked], vec![api_working()]);
+    world.daemon.on("tile_document_read", |r| {
+        message(TileDocumentReadResultMessage {
+            request_id: r["request_id"].as_str().map(str::to_owned),
+            success: true,
+            content: Some(fixture()),
+            ..TileDocumentReadResultMessage::new()
+        })
+    });
+    world.daemon.on("tile_asset_read", wide_strip);
+    world.resize(WINDOW);
+    open_sheet(&mut world);
+    world.gesture(|app| app.click(Target::key("plan.md")));
+    world.settle();
+    world
+}
