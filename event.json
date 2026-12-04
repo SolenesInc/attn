@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "View command run right after start is refused by the machine",
+  "at": "2026-12-04T14:49:06.607Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/47342342891",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "713278c3acff7f15a7f22562d9cb5a2c7a2cb740"
+}
