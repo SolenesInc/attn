@@ -67,146 +67,145 @@ struct Surface {
     page: Option<&'static str>,
 }
 
-const SURFACES: &[Surface] = &[
-    Surface {
-        name: "document tile",
+macro_rules! surfaces {
+    ($($test:ident { open: $open:expr, column: $column:expr, measure: $measure:expr $(, page: $page:expr)? $(,)? })*) => {
+        $(
+            #[test]
+            fn $test() {
+                holds_to_the_rule(Surface {
+                    name: stringify!($test),
+                    open: $open,
+                    column: $column,
+                    measure: $measure,
+                    page: None $(.or(Some($page)))?,
+                });
+            }
+        )*
+    };
+}
+
+surfaces! {
+    in_a_document_tile {
         open: document_tile,
         column: "tile.m.document.md",
         measure: attn_ui::blocks::DOCUMENT,
-        page: None,
-    },
-    Surface {
-        name: "seed tile",
+    }
+    in_a_seed_tile {
         open: seed_tile,
         column: "tile.t.document.md",
         measure: attn_ui::blocks::DOCUMENT,
-        page: None,
-    },
-    Surface {
-        name: "asks panel's document",
+    }
+    in_the_asks_panels_document {
         open: asks_panel_document,
         column: "asks.panel.reading",
         measure: attn_ui::blocks::DOCUMENT,
-        page: None,
-    },
-    Surface {
-        name: "Garden seed page",
+    }
+    on_the_garden_seed_page {
         open: garden_seed_page,
         column: "garden.plan.s-wide1",
         measure: GARDEN_PAGE,
-        page: Some("garden.log"),
-    },
-    Surface {
-        name: "asks panel's seed page",
+        page: "garden.log",
+    }
+    in_the_asks_panels_seed_page {
         open: asks_panel_seed_page,
         column: "asks.panel.seed.plan.s-wide1",
         measure: attn_ui::blocks::DOCUMENT,
-        page: None,
-    },
-    Surface {
-        name: "ask",
+    }
+    in_an_ask {
         open: ask_prose,
         column: "asks.reading.column",
         measure: ASK_MEASURE,
-        page: None,
-    },
-    Surface {
-        name: "question's context",
+    }
+    in_a_questions_context {
         open: question_context,
         column: "asks.reading.column",
         measure: ASK_MEASURE,
-        page: None,
-    },
-    Surface {
-        name: "ask beside its panel",
+    }
+    in_an_ask_beside_its_panel {
         open: ask_beside_panel,
         column: "asks.reading.column",
         measure: ASK_MEASURE,
-        page: None,
-    },
-];
+    }
+}
 
-#[test]
-fn on_every_surface_prose_keeps_its_measure_and_wide_blocks_reach_the_column() {
-    for surface in SURFACES {
-        let world = (surface.open)();
-        let elements = world.runtime().elements();
-        let column = rect(&elements, |e| e.key.as_deref() == Some(surface.column))
-            .unwrap_or_else(|| panic!("{}: nothing keyed {}", surface.name, surface.column));
-        let name = surface.name;
-        let middle = |r: [f32; 4]| r[0] + r[2] / 2.0;
-        let right = |r: [f32; 4]| r[0] + r[2];
-        let near = |a: f32, b: f32| (a - b).abs() <= 1.0;
+fn holds_to_the_rule(surface: Surface) {
+    let world = (surface.open)();
+    let elements = world.runtime().elements();
+    let column = rect(&elements, |e| e.key.as_deref() == Some(surface.column))
+        .unwrap_or_else(|| panic!("{}: nothing keyed {}", surface.name, surface.column));
+    let name = surface.name;
+    let middle = |r: [f32; 4]| r[0] + r[2] / 2.0;
+    let right = |r: [f32; 4]| r[0] + r[2];
+    let near = |a: f32, b: f32| (a - b).abs() <= 1.0;
 
-        let paragraph = text(&elements, PARAGRAPH, name);
+    let paragraph = text(&elements, PARAGRAPH, name);
+    assert!(
+        paragraph[2] <= surface.measure + 0.5,
+        "{name}: the paragraph runs {} across, past the measure {}",
+        paragraph[2],
+        surface.measure
+    );
+    assert!(
+        near(middle(paragraph), middle(column)),
+        "{name}: the paragraph {paragraph:?} is centred on the column {column:?}"
+    );
+    if let Some(key) = surface.page {
+        let part = rect(&elements, |e| e.key.as_deref() == Some(key))
+            .unwrap_or_else(|| panic!("{name}: nothing keyed {key}"));
         assert!(
-            paragraph[2] <= surface.measure + 0.5,
-            "{name}: the paragraph runs {} across, past the measure {}",
-            paragraph[2],
+            near(part[2], surface.measure) && near(middle(part), middle(column)),
+            "{name}: {key} {part:?} keeps to the measure {}, centred on the column {column:?}",
             surface.measure
         );
+    }
+    for (what, words) in [("list item", ITEM), ("quote", QUOTE)] {
+        let line = text(&elements, words, name);
         assert!(
-            near(middle(paragraph), middle(column)),
-            "{name}: the paragraph {paragraph:?} is centred on the column {column:?}"
-        );
-        if let Some(key) = surface.page {
-            let part = rect(&elements, |e| e.key.as_deref() == Some(key))
-                .unwrap_or_else(|| panic!("{name}: nothing keyed {key}"));
-            assert!(
-                near(part[2], surface.measure) && near(middle(part), middle(column)),
-                "{name}: {key} {part:?} keeps to the measure {}, centred on the column {column:?}",
-                surface.measure
-            );
-        }
-        for (what, words) in [("list item", ITEM), ("quote", QUOTE)] {
-            let line = text(&elements, words, name);
-            assert!(
-                line[2] <= surface.measure + 0.5,
-                "{name}: the {what} runs {} across, past the measure",
-                line[2]
-            );
-        }
-
-        let tables: Vec<[f32; 4]> = (elements.iter())
-            .filter(|e| !e.exiting && e.role == "table")
-            .map(|e| e.rect)
-            .collect();
-        let [top_table, listed_table] = tables[..] else {
-            panic!("{name}: two tables draw, not {tables:?}");
-        };
-        let [top_picture, listed_picture, quoted_picture] =
-            ["top picture", "listed picture", "quoted picture"].map(|label| {
-                let picture = picture(&elements, label, name);
-                let (held, _) = picture.picture.expect("the picture holds pixels");
-                let need = (picture.rect[2] * attn_app::PICTURE_SCALE).ceil();
-                assert!(
-                    held as f32 >= need.min(WIDE_STRIP_PIXELS),
-                    "{name}: drawn {} points across, the {label} holds {held} pixels, under the {need} it needs",
-                    picture.rect[2]
-                );
-                picture.rect
-            });
-        for (what, r) in [("table", top_table), ("picture", top_picture)] {
-            assert!(
-                near(r[0], column[0]) && near(right(r), right(column)),
-                "{name}: the {what} {r:?} reaches the column's edges {column:?}"
-            );
-        }
-        for (what, r) in [
-            ("table in the list", listed_table),
-            ("picture in the list", listed_picture),
-            ("picture in the quote", quoted_picture),
-        ] {
-            assert!(
-                near(right(r), right(column)),
-                "{name}: the {what} {r:?} runs to the column's end {column:?}"
-            );
-        }
-        assert!(
-            column[2] > surface.measure + 200.0,
-            "{name}: the column {column:?} is wide enough to tell the rule apart"
+            line[2] <= surface.measure + 0.5,
+            "{name}: the {what} runs {} across, past the measure",
+            line[2]
         );
     }
+
+    let tables: Vec<[f32; 4]> = (elements.iter())
+        .filter(|e| !e.exiting && e.role == "table")
+        .map(|e| e.rect)
+        .collect();
+    let [top_table, listed_table] = tables[..] else {
+        panic!("{name}: two tables draw, not {tables:?}");
+    };
+    let [top_picture, listed_picture, quoted_picture] =
+        ["top picture", "listed picture", "quoted picture"].map(|label| {
+            let picture = picture(&elements, label, name);
+            let (held, _) = picture.picture.expect("the picture holds pixels");
+            let need = (picture.rect[2] * attn_app::PICTURE_SCALE).ceil();
+            assert!(
+                held as f32 >= need.min(WIDE_STRIP_PIXELS),
+                "{name}: drawn {} points across, the {label} holds {held} pixels, under the {need} it needs",
+                picture.rect[2]
+            );
+            picture.rect
+        });
+    for (what, r) in [("table", top_table), ("picture", top_picture)] {
+        assert!(
+            near(r[0], column[0]) && near(right(r), right(column)),
+            "{name}: the {what} {r:?} reaches the column's edges {column:?}"
+        );
+    }
+    for (what, r) in [
+        ("table in the list", listed_table),
+        ("picture in the list", listed_picture),
+        ("picture in the quote", quoted_picture),
+    ] {
+        assert!(
+            near(right(r), right(column)),
+            "{name}: the {what} {r:?} runs to the column's end {column:?}"
+        );
+    }
+    assert!(
+        column[2] > surface.measure + 200.0,
+        "{name}: the column {column:?} is wide enough to tell the rule apart"
+    );
 }
 
 fn rect(elements: &[ElementInfo], is: impl Fn(&ElementInfo) -> bool) -> Option<[f32; 4]> {
