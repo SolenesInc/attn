@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "7317adcc349c68e63da35e1df4958481edc31dff",
+  "head": "858defe53bfc441a9fb347d0c16512d17577802a",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 2.024,
+    "ranOn": "858defe53bfc441a9fb347d0c16512d17577802a"
+  },
+  "noMediaReason": "A table row of numbers measured by scripts",
+  "recordings": []
+}
