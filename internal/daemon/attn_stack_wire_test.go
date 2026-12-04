@@ -17,6 +17,16 @@ var attnStackLeaves = []string{"a-discuss", "a-align", "a-plan", "a-prototype", 
 
 var harnessSkillRoots = []string{".claude", ".agents"}
 
+var leavesAdaptedFromPstack = []string{"a-reframe", "a-sharpen", "a-reflect"}
+
+func leafFiles(leaf string) []string {
+	files := []string{"SKILL.md", filepath.Join("agents", "openai.yaml")}
+	if slices.Contains(leavesAdaptedFromPstack, leaf) {
+		files = append(files, "LICENSE")
+	}
+	return files
+}
+
 func skillIn(root, name string) string {
 	return filepath.Join(os.Getenv("ATTN_TOOL_HOME"), root, "skills", name)
 }
@@ -31,6 +41,12 @@ func requireAttnStackInstalled(t *testing.T, when string) {
 			}
 			if _, err := os.Stat(filepath.Join(skillIn(root, leaf), "agents", "openai.yaml")); err != nil {
 				t.Errorf("%s: %s/%s lacks agents/openai.yaml: %v", when, root, leaf, err)
+			}
+			if slices.Contains(leavesAdaptedFromPstack, leaf) {
+				license, err := os.ReadFile(filepath.Join(skillIn(root, leaf), "LICENSE"))
+				if err != nil || !strings.Contains(string(license), "Copyright (c) 2026 Lauren Tan\n") {
+					t.Errorf("%s: %s/%s/LICENSE = %q, %v; want pstack's MIT notice", when, root, leaf, license, err)
+				}
 			}
 		}
 	}
@@ -79,7 +95,7 @@ func TestTheAttnStackNeedsAttnWorkflowAndIsInstalledAndRemovedWithItsSetting(t *
 		var files []string
 		for _, root := range harnessSkillRoots {
 			for _, leaf := range attnStackLeaves {
-				for _, name := range []string{"SKILL.md", filepath.Join("agents", "openai.yaml")} {
+				for _, name := range leafFiles(leaf) {
 					file := filepath.Join(skillIn(root, leaf), name)
 					if err := os.Chtimes(file, long, long); err != nil {
 						t.Fatal(err)
@@ -123,7 +139,7 @@ func TestTheAttnStackNeedsAttnWorkflowAndIsInstalledAndRemovedWithItsSetting(t *
 		}
 		for _, root := range harnessSkillRoots {
 			for _, leaf := range attnStackLeaves {
-				for _, name := range []string{"SKILL.md", filepath.Join("agents", "openai.yaml")} {
+				for _, name := range leafFiles(leaf) {
 					file := filepath.Join(skillIn(root, leaf), name)
 					if _, err := os.Stat(file); file != edited && !os.IsNotExist(err) {
 						t.Errorf("turning the Attn Stack off kept %s/%s/%s: %v", root, leaf, name, err)
@@ -252,7 +268,7 @@ func TestTurningTheAttnStackOffRemovesItsLeavesFromAHarnessNoLongerAvailable(t *
 	setSetting(t, app, "attn_stack_enabled", "false")
 	for _, skills := range sigmaSkills {
 		for _, leaf := range attnStackLeaves {
-			for _, name := range []string{"SKILL.md", filepath.Join("agents", "openai.yaml")} {
+			for _, name := range leafFiles(leaf) {
 				if _, err := os.Stat(filepath.Join(skills, leaf, name)); !os.IsNotExist(err) {
 					t.Errorf("turning the Attn Stack off while Sigma is off kept %s: %v", filepath.Join(skills, leaf, name), err)
 				}
