@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Rune macOS VM fallback omits the required whole suite",
+  "at": "2026-12-04T18:08:35.405Z",
+  "detail": "Confirmed independently and with a real isolated Rust test binary at f490872bc. The macOS VM fallback filters to fork tests and omits the required whole suite. The fixture omitted a failing upstream test and the emitted runner exited green. The real bump used VM after hosted runner capacity cancellation. The fallback needs coverage equivalent to the required hosted macOS suite.\n"
+}
