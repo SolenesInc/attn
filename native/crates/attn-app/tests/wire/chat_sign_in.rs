@@ -755,8 +755,23 @@ fn installed(phase: &str, status: &str, why: Option<&str>) -> Value {
             phase: phase.into(),
             message: why.map(str::to_owned),
         }),
-        provider: Some(script(status)),
+        provider: Some(if status == "not_installed" {
+            not_installed()
+        } else {
+            script(status)
+        }),
         success: true,
+        ..ChatInstallResultMessage::new()
+    })
+}
+
+const REFUSED_CANCEL: &str = "Script is verifying its download and cannot stop now";
+
+fn refused_cancel() -> Value {
+    message(ChatInstallResultMessage {
+        agent: "sigma".into(),
+        success: false,
+        error: Some(REFUSED_CANCEL.into()),
         ..ChatInstallResultMessage::new()
     })
 }
@@ -813,14 +828,14 @@ fn a_provider_not_installed_downloads_from_the_card_and_then_offers_to_sign_in()
 }
 
 #[test]
-fn a_download_cancelled_from_the_card_offers_it_again_and_a_failed_one_says_why() {
+fn a_cancelled_download_runs_until_its_install_ends_and_then_offers_it_again() {
     let daemon = Daemon::scripted();
     daemon.on("chat_providers", |_| listed(not_installed()));
     daemon.answer_in_turn(
         "chat_install",
         [
             attn_testkit::Answer::Hold,
-            attn_testkit::Answer::Reply(installed("cancelled", "not_installed", None)),
+            attn_testkit::Answer::Hold,
             attn_testkit::Answer::Reply(installed(
                 "failed",
                 "not_installed",
@@ -835,6 +850,18 @@ fn a_download_cancelled_from_the_card_offers_it_again_and_a_failed_one_says_why(
     let asked = sent(&world, "chat_install");
     assert_eq!(asked.len(), 2);
     assert_eq!(asked[1]["cancel"], true);
+    assert_eq!(
+        named(&world, &part("title")).as_deref(),
+        Some("Installing Script"),
+        "the download runs until its install answers"
+    );
+    assert!(!shows(&world, &part("install")));
+    for request in &asked {
+        let mut ended = installed("cancelled", "not_installed", None);
+        ended["request_id"] = request["request_id"].clone();
+        world.daemon.emit(ended);
+    }
+    world.settle();
     assert!(shows(&world, &part("install")), "{}", world.screen());
     click(&mut world, &part("install"));
     assert_eq!(
@@ -895,41 +922,34 @@ fn try_again_after_a_paste_the_home_could_not_answer_starts_with_an_empty_field(
 }
 
 #[test]
-fn a_download_started_again_after_cancel_is_ended_only_by_its_own_answer() {
+fn a_cancel_the_home_refuses_leaves_the_download_running_and_says_why() {
     let daemon = Daemon::scripted();
     daemon.on("chat_providers", |_| listed(not_installed()));
     daemon.answer_in_turn(
         "chat_install",
         [
             attn_testkit::Answer::Hold,
-            attn_testkit::Answer::Hold,
-            attn_testkit::Answer::Hold,
+            attn_testkit::Answer::Reply(refused_cancel()),
         ],
     );
     let mut world = start_as(daemon, sigma(None));
     emit(&mut world, 1, true, timeline(rows(), idle()));
     click(&mut world, &part("install"));
     click(&mut world, &part("cancel"));
-    click(&mut world, &part("install"));
-    let asked = sent(&world, "chat_install");
-    assert_eq!(asked.len(), 3);
-    let mut first = installed("cancelled", "not_installed", None);
-    first["request_id"] = asked[0]["request_id"].clone();
-    world.daemon.emit(first);
-    world.settle();
     assert_eq!(
         named(&world, &part("title")).as_deref(),
-        Some("Installing Script"),
-        "the cancelled download's answer leaves the new one running"
+        Some("Installing Script")
     );
-    let mut second = installed("failed", "not_installed", Some("The download stopped."));
-    second["request_id"] = asked[2]["request_id"].clone();
-    world.daemon.emit(second);
+    let said = named(&world, &part("said")).unwrap_or_default();
+    assert!(said.contains(REFUSED_CANCEL), "{said}");
+    assert!(shows(&world, &part("cancel")));
+    assert!(!shows(&world, &part("install")), "{}", world.screen());
+    let asked = sent(&world, "chat_install");
+    let mut ended = installed("succeeded", "signed_out", None);
+    ended["request_id"] = asked[0]["request_id"].clone();
+    world.daemon.emit(ended);
     world.settle();
-    assert_eq!(
-        named(&world, &part("said")).as_deref(),
-        Some("The download stopped.")
-    );
+    assert!(shows(&world, &part("sign_in")), "{}", world.screen());
 }
 
 #[test]

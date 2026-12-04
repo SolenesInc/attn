@@ -391,3 +391,121 @@ fn download_from_a_row_draws_the_card_under_it_until_the_install_ends() {
     );
     assert!(!shows(&world, &format!("{STUDIO_WORK}.card")));
 }
+
+#[test]
+fn a_cancel_refused_under_a_row_keeps_it_installing_and_says_why() {
+    let why = "Work is verifying its download and cannot stop now";
+    let daemon = Daemon::scripted();
+    daemon.on("chat_providers", |request| match request["host"].as_str() {
+        Some("outpost-1") => listed(
+            "outpost-1",
+            vec![ChatProvider {
+                can_install: Some(true),
+                ..provider("work", "not_installed", None)
+            }],
+        ),
+        _ => listed("", home_providers()),
+    });
+    daemon.answer_in_turn(
+        "chat_install",
+        [
+            attn_testkit::Answer::Hold,
+            attn_testkit::Answer::Reply(message(ChatInstallResultMessage {
+                host: "outpost-1".into(),
+                agent: "sigma".into(),
+                success: false,
+                error: Some(why.into()),
+                ..ChatInstallResultMessage::new()
+            })),
+        ],
+    );
+    let mut world = accounts_page(daemon);
+    click(&mut world, &format!("{STUDIO_WORK}.install"));
+    world.settle();
+    click(&mut world, &format!("{STUDIO_WORK}.card.cancel"));
+    world.settle();
+    assert_eq!(
+        named(&world, &format!("{STUDIO_WORK}.status")).as_deref(),
+        Some("Installing")
+    );
+    let said = named(&world, &format!("{STUDIO_WORK}.card.said")).unwrap_or_default();
+    assert!(said.contains(why), "{said}");
+    assert!(!shows(&world, &format!("{STUDIO_WORK}.install")));
+}
+
+fn refused_outpost_listing() -> ChatProvidersResultMessage {
+    ChatProvidersResultMessage {
+        host: "outpost-1".into(),
+        agent: "sigma".into(),
+        success: false,
+        error: Some("outpost-1 is not reachable".into()),
+        ..ChatProvidersResultMessage::new()
+    }
+}
+
+/// A home that holds the outpost's first listing for the test to answer, refuses the next ones
+/// until `back`, and lists it after.
+fn outpost_listing_held_until(back: &Arc<AtomicBool>) -> Daemon {
+    let daemon = Daemon::scripted();
+    let back = back.clone();
+    let asked = AtomicBool::new(false);
+    daemon.on("chat_providers", move |request| {
+        match request["host"].as_str() {
+            Some("outpost-1") if !asked.swap(true, Ordering::SeqCst) => vec![],
+            Some("outpost-1") if !back.load(Ordering::SeqCst) => {
+                vec![message(refused_outpost_listing())]
+            }
+            Some("outpost-1") => vec![listed(
+                "outpost-1",
+                vec![provider("work", "signed_out", None)],
+            )],
+            _ => vec![listed("", home_providers())],
+        }
+    });
+    daemon
+}
+
+#[test]
+fn a_listing_refused_while_its_outpost_is_away_is_asked_again_once_it_is_back() {
+    let ready = Arc::new(AtomicBool::new(false));
+    let mut world = accounts_page(outpost_listing_held_until(&ready));
+    let requests = sent(&world, "chat_providers");
+    let request = requests.iter().find(|r| r["host"] == "outpost-1").unwrap();
+    outpost(&mut world, "unreachable");
+    world.daemon.reply_to(request, refused_outpost_listing());
+    world.settle();
+    ready.store(true, Ordering::SeqCst);
+    outpost(&mut world, "reachable");
+    assert!(shows(&world, STUDIO_WORK), "{}", world.screen());
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn a_listing_refused_after_its_outpost_left_and_came_back_is_asked_again() {
+    let ready = Arc::new(AtomicBool::new(false));
+    let mut world = accounts_page(outpost_listing_held_until(&ready));
+    let requests = sent(&world, "chat_providers");
+    let request = requests.iter().find(|r| r["host"] == "outpost-1").unwrap();
+    outpost(&mut world, "unreachable");
+    outpost(&mut world, "reachable");
+    ready.store(true, Ordering::SeqCst);
+    world.daemon.reply_to(request, refused_outpost_listing());
+    world.settle();
+    assert!(shows(&world, STUDIO_WORK), "{}", world.screen());
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn an_outpost_that_lists_no_providers_is_not_asked_again_when_it_is_reached_again() {
+    let daemon = Daemon::scripted();
+    daemon.on("chat_providers", |request| match request["host"].as_str() {
+        Some("outpost-1") => listed("outpost-1", vec![]),
+        _ => listed("", home_providers()),
+    });
+    let mut world = accounts_page(daemon);
+    outpost(&mut world, "unreachable");
+    outpost(&mut world, "reachable");
+    let asked = sent(&world, "chat_providers");
+    assert_eq!(asked.iter().filter(|r| r["host"] == "outpost-1").count(), 1);
+    assert!(shows(&world, WORK));
+}

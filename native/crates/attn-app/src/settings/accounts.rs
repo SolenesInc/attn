@@ -120,7 +120,7 @@ fn status(
         accounts::remove as Run,
     ));
     match (accounts.card(provider), listed.map(|p| p.status.as_str())) {
-        (Some(Card::Installing | Card::InstallFailed(_)), _) => {
+        (Some(Card::Installing { .. } | Card::InstallFailed(_)), _) => {
             ("Installing".to_owned(), Vec::new())
         }
         _ if draws_card(state, provider) => ("Signing in".to_owned(), Vec::new()),

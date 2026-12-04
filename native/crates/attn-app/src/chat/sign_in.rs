@@ -193,8 +193,11 @@ pub(crate) fn provider_card(
                 ))
             }
         }
-        Card::Installing => SignInCard::new(key, format!("Installing {name}{on}"))
-            .said("Downloading…")
+        Card::Installing { refused } => SignInCard::new(key, format!("Installing {name}{on}"))
+            .said(refused.map_or_else(
+                || "Downloading…".to_owned(),
+                |why| format!("Still downloading: the cancel was refused. {why}"),
+            ))
             .action(press(
                 "Cancel",
                 Look::Plain,

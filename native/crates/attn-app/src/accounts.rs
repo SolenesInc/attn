@@ -51,9 +51,12 @@ impl Provider {
 pub(crate) struct Accounts {
     listed: HashMap<Harness, Vec<ChatProvider>>,
     listing: HashSet<Harness>,
-    /// The harnesses whose listing the daemon refused, with the reach their machine had when
-    /// asked; asked again once it changed.
-    refused: HashMap<Harness, Reach>,
+    /// The harnesses whose listing the daemon refused, with how many times their machine's
+    /// reach had changed when asked; asked again once it changes again.
+    refused: HashMap<Harness, u64>,
+    /// The reach of each machine asked for its providers, as last seen, with how many times it
+    /// changed since.
+    reaches: HashMap<String, (Reach, u64)>,
     signing: HashMap<Provider, Signing>,
     /// What the person pasted into each provider's sign-in, while it waits on a page.
     pasted: HashMap<Provider, TextEdit>,
@@ -72,8 +75,11 @@ enum Signing {
 }
 
 enum Install {
-    /// Running, as the request that started it, whose answer alone ends it.
-    Running(String),
+    /// Running until its own answer ends it; `refused` says why the home refused the last
+    /// Cancel.
+    Running {
+        refused: Option<String>,
+    },
     Failed(String),
 }
 
@@ -95,7 +101,9 @@ pub(crate) enum Card<'a> {
         can_install: bool,
         message: Option<&'a str>,
     },
-    Installing,
+    Installing {
+        refused: Option<&'a str>,
+    },
     InstallFailed(&'a str),
 }
 
@@ -119,7 +127,9 @@ impl Accounts {
             }),
             (Some(Signing::Ending(_)), _) => Some(Card::Checking),
             (Some(Signing::Failed(why)), _) => Some(Card::Failed(why)),
-            (None, Some(Install::Running(_))) => Some(Card::Installing),
+            (None, Some(Install::Running { refused })) => Some(Card::Installing {
+                refused: refused.as_deref(),
+            }),
             (None, Some(Install::Failed(why))) => Some(Card::InstallFailed(why)),
             (None, None) => {
                 let listed = self.provider(provider)?;
@@ -237,10 +247,34 @@ fn reach(facts: &attn_client::Facts, host: &str) -> Reach {
     )
 }
 
-/// Forgets the refused listings whose machine's reach changed since, so they are asked again.
+impl Accounts {
+    /// How many times the reach of `host` changed since this window first asked it.
+    fn reach_changes(&mut self, facts: &attn_client::Facts, host: &str) -> u64 {
+        let now = reach(facts, host);
+        let (seen, changes) = (self.reaches.entry(host.to_owned())).or_insert((now.clone(), 0));
+        if *seen != now {
+            *seen = now;
+            *changes += 1;
+        }
+        *changes
+    }
+}
+
+/// Forgets the refused listings whose machine's reach changed since they were asked, even when
+/// it changed back, so they are asked again.
 pub(crate) fn forget_refusals(state: &mut State) {
     let facts = &state.facts;
-    (state.window.accounts.refused).retain(|harness, was| *was == reach(facts, &harness.host));
+    let accounts = &mut state.window.accounts;
+    let hosts: Vec<String> = accounts.reaches.keys().cloned().collect();
+    for host in hosts {
+        accounts.reach_changes(facts, &host);
+    }
+    let reaches = &accounts.reaches;
+    (accounts.refused).retain(|harness, asked| {
+        reaches
+            .get(&harness.host)
+            .is_some_and(|(_, changes)| changes == asked)
+    });
 }
 
 /// Asks the providers of `harness` once at a time; `refresh` reads their accounts again.
@@ -258,7 +292,7 @@ pub(crate) fn list(state: &mut State, harness: Harness, refresh: bool, tx: &mut 
         refresh: refresh.then_some(true),
         ..ChatProvidersMessage::new()
     };
-    let asked_under = reach(&state.facts, &harness.host);
+    let asked_under = (state.window.accounts).reach_changes(&state.facts, &harness.host);
     state.ask_as(
         message.request_id.clone(),
         &message,
@@ -270,7 +304,12 @@ pub(crate) fn list(state: &mut State, harness: Harness, refresh: bool, tx: &mut 
             let listed = answer.parse::<ChatProvidersResultMessage>();
             accounts(state).listing.remove(&harness);
             let Some(listed) = listed.filter(|l| l.success) else {
-                accounts(state).refused.insert(harness, asked_under);
+                let now = (state.window.accounts).reach_changes(&state.facts, &harness.host);
+                if now == asked_under {
+                    accounts(state).refused.insert(harness, asked_under);
+                } else {
+                    list(state, harness, refresh, tx);
+                }
                 return;
             };
             let accounts = accounts(state);
@@ -364,10 +403,9 @@ pub(crate) fn install(state: &mut State, provider: Provider, tx: &mut Tx) {
         provider: provider.id.clone(),
         ..ChatInstallMessage::new()
     };
-    let running = Install::Running(message.request_id.clone());
+    let running = Install::Running { refused: None };
     accounts(state).installs.insert(provider.clone(), running);
     accounts(state).changed();
-    let request = message.request_id.clone();
     state.ask_as(
         message.request_id.clone(),
         &message,
@@ -384,29 +422,19 @@ pub(crate) fn install(state: &mut State, provider: Provider, tx: &mut Tx) {
                 }
                 (Ok(_), _) => None,
             };
-            let this = matches!(
-                accounts.installs.get(&provider),
-                Some(Install::Running(running)) if *running == request
-            );
             match ended {
-                Some(why) if this => {
-                    accounts.installs.insert(provider, Install::Failed(why));
-                }
-                _ if this => {
-                    accounts.installs.remove(&provider);
-                }
-                _ => {}
-            }
+                Some(why) => accounts.installs.insert(provider, Install::Failed(why)),
+                None => accounts.installs.remove(&provider),
+            };
             accounts.changed();
         },
         tx,
     );
 }
 
-/// Cancels the install of `provider`; the card shows the provider as it was.
+/// Asks the home to cancel the install of `provider`, which ends once the install answers; a
+/// refused cancel says why on the card.
 pub(crate) fn cancel_install(state: &mut State, provider: Provider, tx: &mut Tx) {
-    accounts(state).installs.remove(&provider);
-    accounts(state).changed();
     let message = ChatInstallMessage {
         request_id: state.next_request_id(),
         host: provider.host.clone(),
@@ -418,7 +446,16 @@ pub(crate) fn cancel_install(state: &mut State, provider: Provider, tx: &mut Tx)
     state.ask_as(
         message.request_id.clone(),
         &message,
-        |_: &mut State, _: Answer, _: &mut Tx| {},
+        move |state: &mut State, answer: Answer, _: &mut Tx| {
+            let Err(why) = answer.outcome() else {
+                return;
+            };
+            if let Some(Install::Running { refused }) = accounts(state).installs.get_mut(&provider)
+            {
+                *refused = Some(why);
+                accounts(state).changed();
+            }
+        },
         tx,
     );
 }
