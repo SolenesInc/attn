@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: TestAReplacementAppServerStillServesItsSessionAfterTheOldServersLateExitAndARestart",
+  "at": "2026-12-04T16:55:48.550Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/47365621934",
+  "repairs": "fbb003502"
+}
