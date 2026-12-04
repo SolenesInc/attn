@@ -240,6 +240,9 @@ $untested"
   ran() {
     awk -v want="$1" '$1 == "test" && $NF == "ok" && (want == "-" || $2 == want || index($2, want "::") == 1) { found = 1 } END { exit !found }' "$2"
   }
+  skipped_gui() {
+    awk -v want="$1" 'want != "-" && index($0, want ": skipped (set RUNE_GUI_TESTS=1") == 1 { found = 1 } END { exit !found }' "$2"
+  }
   runnable="" missing=""
   while IFS=$'\t' read -r crate target filter file token; do
     if [ "$target" != - ] && { [ "$file" = - ] || [ -f "$worktree/$file" ]; }; then
@@ -262,7 +265,10 @@ $untested"
     group_log="$logs/tests-$crate-$target.log"
     (cd "$worktree" && log="$group_log" run env CARGO_TARGET_DIR="$clone/target" scripts/test.sh -p "$crate" ${features[@]+"${features[@]}"} "${kind[@]}" -- ${filters[@]+"${filters[@]}"} --test-threads=1 </dev/null)
     while IFS=$'\t' read -r _ _ filter token; do
-      if ran "$filter" "$group_log"; then say "  ok $token"; else missing+=" $token"; fi
+      if ran "$filter" "$group_log"; then say "  ok $token"
+      elif skipped_gui "$filter" "$group_log"; then say "  skipped (GUI) $token"
+      else missing+=" $token"
+      fi
     done <<<"$group"
   done < <(cut -f1,2 <<<"$runnable" | sort -u)
   [ -z "$missing" ] || die "FORK.md lists tests that did not run:$missing; name a unit test by its path in its crate's lib, followed by (<crate>) outside rune, or an integration test file as crates/<crate>/tests/<target>/<module>.rs, with ::<test> to name one of its tests"

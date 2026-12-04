@@ -590,4 +590,38 @@ bump --branch adoption || fail "refused the rebuild's adoption"
 grep -qF "ok rebuilt::the_rebuild_holds" "$work/out" || fail "did not run the rebuilt ledger's tests"
 grep -qF "the_answer_holds" "$work/out" && fail "ran a test only the old ledger names"
 
+# A harness = false GUI suite that prints its RUNE_GUI_TESTS=1 skip notice passes rune-bump
+# without RUNE_GUI_TESTS, and prints libtest ok output when RUNE_GUI_TESTS=1 is set.
+setup gui-harness-suite
+src="$work/branch-src"
+git clone -q -b main "$work/fork.git" "$src"
+git -C "$src" checkout -q -b gui-harness
+mkdir -p "$src/crates/rune/tests/gui_suite"
+cat >>"$src/crates/rune/Cargo.toml" <<'EOF'
+
+[[test]]
+name = "gui_suite"
+harness = false
+EOF
+cat >"$src/crates/rune/tests/gui_suite/panel_check.rs" <<'EOF'
+pub fn run() {}
+EOF
+cat >"$src/crates/rune/tests/gui_suite/main.rs" <<'EOF'
+mod panel_check;
+fn main() {
+    if std::env::var_os("RUNE_GUI_TESTS").is_none() {
+        println!("panel_check: skipped (set RUNE_GUI_TESTS=1 in a GUI session)");
+        return;
+    }
+    panel_check::run();
+    println!("test panel_check ... ok");
+}
+EOF
+printf '| Panel check | Needs a GUI session | `crates/rune/tests/gui_suite/panel_check.rs` |\n' >"$src/row"
+sed -i.bak '/^| The shapes hold/r '"$src/row" "$src/FORK.md" && rm "$src/FORK.md.bak" "$src/row"
+commit "$src" "Add GUI harness suite"
+git -C "$src" push -q origin gui-harness
+bump --branch gui-harness || fail "refused a harness=false GUI suite skipped without RUNE_GUI_TESTS=1"
+grep -qF "skipped (GUI) crates/rune/tests/gui_suite/panel_check.rs" "$work/out" || fail "did not report skipped GUI suite"
+
 echo "rune-bump tests passed"
