@@ -14,8 +14,8 @@ use super::ledger::{hold as holds_back, ledger_daemon};
 use super::terminal::{inputs, pane, showing};
 use super::terminal_ids::{
     BUILDER, BUILDER_SHORT, MAPPER, MAPPER_SHORT, SEED, STRANGER, agent, asked, builder,
-    is_at_rest, key, letter, mapped, mapper, resolves, rests, resumed, sessions_shown, shown,
-    takes_keyboard, write,
+    is_at_rest, key, letter, looks_up, mapped, mapper, resolves, rests, resumed, sessions_shown,
+    shown, slugged, takes_keyboard, write,
 };
 use super::terminal_labels::{
     chord_mods, gone_at_once, hold, labels_in, lets_go, modifiers, press, recorded,
@@ -178,19 +178,25 @@ fn a_document_links_every_form_of_the_ids_attn_knows_and_leaves_the_rest_as_text
 }
 
 #[test]
-fn a_document_links_a_seed_slug_to_its_seed_and_leaves_other_hyphenated_words_as_text() {
-    let slugged = Seed {
-        step_slug: "map-uploader".into(),
-        ..mapped()
+fn a_document_links_a_seed_slug_to_its_newest_seed_and_leaves_other_hyphenated_words_as_text() {
+    let older = slugged(SEED, "map-uploader", "2026-11-01T09:00:00Z");
+    let newer = Seed {
+        status: "harvested".into(),
+        rev: 2,
+        ..slugged("s-new000", "map-uploader", "2026-11-20T09:00:00Z")
     };
-    let mut world = start_with(
-        (vec![], vec![slugged], vec![]),
-        vec![],
+    let mut world = start_tile((vec![], vec![older.clone()], vec![]), vec![], document());
+    looks_up(&world, vec![older, newer]);
+    reads(
+        &mut world,
         "Read map-uploader, a built-in step, not --map-uploader.",
     );
-    assert_eq!(linked(&world), [to("map-uploader", TO_SEED)]);
-    click(&mut world, TO_SEED);
-    assert_eq!(opened_seeds(&world), [SEED]);
+
+    let href = "attn-seed:s-new000";
+    assert_eq!(linked(&world), [to("map-uploader", href)]);
+    click(&mut world, href);
+    assert_eq!(opened_seeds(&world), ["s-new000"]);
+    rests(&mut world);
 }
 
 #[test]

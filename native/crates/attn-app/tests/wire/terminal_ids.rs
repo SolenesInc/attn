@@ -2,11 +2,12 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use attn_protocol::{
-    Ask, Desktop, DesktopPane, OpenSeedResultMessage, OutpostInfo, OutpostsUpdatedMessage, Profile,
-    ProfileArrangementChangedMessage, ProfilesChangedMessage, PtyResizedMessage,
-    ResolveSessionsResultMessage, ResolvedSession, Seed, Session, SessionClosedMessage,
-    SessionDelegationRole, SessionLedgerEntry, SessionReopen, SessionReopenResult,
-    SessionReopenResultMessage, SessionStateChangedMessage, SessionUnregisteredMessage,
+    Ask, Desktop, DesktopPane, GardenSeedsChangedMessage, OpenSeedResultMessage, OutpostInfo,
+    OutpostsUpdatedMessage, Profile, ProfileArrangementChangedMessage, ProfilesChangedMessage,
+    PtyResizedMessage, ResolveSessionsResultMessage, ResolvedSession, Seed, Session,
+    SessionClosedMessage, SessionDelegationRole, SessionLedgerEntry, SessionReopen,
+    SessionReopenResult, SessionReopenResultMessage, SessionStateChangedMessage,
+    SessionUnregisteredMessage,
 };
 use attn_testkit::{Driver, Node, Request, Target, World, message, tree};
 use rune::{Cursor, Key, KeyEvent, Mods, PhysicalInput};
@@ -877,7 +878,7 @@ fn a_click_with_the_accelerator_on_a_seed_id_opens_the_seed_as_a_tile_beside_the
 
 /// Answers each seed lookup with the seeds of `archive` whose ids or slugs it names, the newest
 /// one per slug.
-fn looks_up(world: &World, archive: Vec<Seed>) {
+pub(super) fn looks_up(world: &World, archive: Vec<Seed>) {
     world.daemon.on("garden_seeds_lookup", move |r| {
         let asked = |field: &str| -> Vec<String> {
             let names = r[field].as_array().into_iter().flatten();
@@ -907,12 +908,14 @@ fn looks_up(world: &World, archive: Vec<Seed>) {
     });
 }
 
-fn slugged(id: &str, slug: &str, created_at: &str) -> Seed {
+pub(super) fn slugged(id: &str, slug: &str, created_at: &str) -> Seed {
     Seed {
         id: id.into(),
         title: slug.replace('-', " "),
         step_slug: slug.into(),
         created_at: created_at.into(),
+        status: "planted".into(),
+        rev: 1,
         ..mapped()
     }
 }
@@ -926,8 +929,8 @@ fn slugs_asked(world: &World) -> Vec<Value> {
 fn a_click_with_the_accelerator_on_a_seed_slug_opens_the_seed_and_plain_hyphenated_words_stay_plain()
  {
     let held = slugged(SEED, "map-uploader", "2026-11-13T09:00:00Z");
-    let mut world = start(vec![], vec![held], vec![]);
-    looks_up(&world, vec![]);
+    let mut world = start(vec![], vec![held.clone()], vec![]);
+    looks_up(&world, vec![held]);
     write(
         &mut world,
         1,
@@ -940,6 +943,7 @@ fn a_click_with_the_accelerator_on_a_seed_slug_opens_the_seed_and_plain_hyphenat
         [json!([
             "built-in",
             format!("fix-{SEED}"),
+            "map-uploader",
             format!("{SEED}-old")
         ])]
     );
@@ -960,25 +964,53 @@ fn a_click_with_the_accelerator_on_a_seed_slug_opens_the_seed_and_plain_hyphenat
 }
 
 #[test]
-fn a_slug_names_its_newest_seed_held_or_found_by_the_daemon() {
+fn a_terminal_slug_tracks_the_newest_seed_when_only_an_older_seed_is_pushed() {
     let older = slugged("s-0ld000", "shared-work", "2026-11-01T09:00:00Z");
-    let newer = slugged("s-new000", "shared-work", "2026-11-20T09:00:00Z");
-    let archived = Seed {
+    let newer = Seed {
         status: "harvested".into(),
-        ..slugged("s-arc000", "closed-work", "2026-11-02T09:00:00Z")
+        rev: 2,
+        ..slugged("s-new000", "shared-work", "2026-11-20T09:00:00Z")
     };
-    let mut world = start(vec![], vec![newer, older], vec![]);
-    looks_up(&world, vec![archived]);
-    write(&mut world, 1, "shared-work closed-work");
+    let mut world = start(vec![], vec![older.clone()], vec![]);
+    looks_up(&world, vec![older.clone()]);
+    write(&mut world, 1, "shared-work");
 
-    assert_eq!(marked(&mut world), ["shared-work", "closed-work"]);
-    assert_eq!(slugs_asked(&world), [json!(["closed-work"])]);
+    assert_eq!(marked(&mut world), ["shared-work"]);
+
+    let unrelated = slugged("s-else00", "another-task", "2026-11-19T09:00:00Z");
+    let order = vec![unrelated.id.clone(), older.id.clone()];
+    world.daemon.emit(GardenSeedsChangedMessage {
+        profile_id: older.profile_id.clone(),
+        order: order.clone(),
+        seeds: vec![unrelated],
+        total: 2,
+        ..GardenSeedsChangedMessage::new()
+    });
+    world.settle();
+    assert_eq!(
+        slugs_asked(&world).len(),
+        1,
+        "an unrelated plant needs no new lookup"
+    );
+
+    looks_up(&world, vec![older.clone(), newer]);
+    world.daemon.emit(GardenSeedsChangedMessage {
+        profile_id: older.profile_id,
+        order,
+        total: 3,
+        ..GardenSeedsChangedMessage::new()
+    });
+    world.settle();
+
+    assert_eq!(
+        slugs_asked(&world),
+        [json!(["shared-work"]), json!(["shared-work"])]
+    );
+    assert_eq!(marked(&mut world), ["shared-work"]);
     opens(&mut world, 2, 0);
-    rest_on(&mut world, 30, 10);
-    opens(&mut world, 14, 0);
     let opened = world.daemon.sent_of("open_seed");
     let ids: Vec<&Value> = opened.iter().map(|r| &r["seed_id"]).collect();
-    assert_eq!(ids, [&json!("s-new000"), &json!("s-arc000")]);
+    assert_eq!(ids, [&json!("s-new000")]);
     rests(&mut world);
 }
 

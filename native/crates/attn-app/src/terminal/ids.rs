@@ -38,6 +38,7 @@ const UUID: &[u8] = b"xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx";
 const ASKED_KEPT: usize = 20_000;
 /// Matches the daemon's `maxGardenLookupIDs` cap on a single `garden_seeds_lookup` request.
 const SEED_LOOKUP_LIMIT: usize = 200;
+const FIRST_SEED_REVISION: i64 = 1;
 
 /// What an id on screen names.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -132,9 +133,7 @@ fn role_sprite(session: &attn_protocol::Session) -> Option<Sprite> {
 struct Index {
     seeds: HashSet<String>,
     resolved_seeds: HashSet<String>,
-    /// Each slug of a seed the garden holds, with its newest seed's id.
-    slugs: HashMap<String, String>,
-    /// Each slug no seed the garden holds has, with the newest seed's id the daemon named.
+    /// The newest seed ids the daemon named for slugs in this profile.
     resolved_slugs: HashMap<String, String>,
     /// Each live session's role icon.
     live: HashMap<String, Option<Sprite>>,
@@ -179,9 +178,8 @@ impl Index {
             Word::Seed(id) => (self.seeds.contains(*id) || self.resolved_seeds.contains(*id))
                 .then(|| Subject::Seed((*id).to_owned())),
             Word::Slug(slug) => self
-                .slugs
+                .resolved_slugs
                 .get(*slug)
-                .or_else(|| self.resolved_slugs.get(*slug))
                 .map(|id| Subject::Seed(id.clone())),
             Word::Short(id) => self.session(id, |_| true),
             Word::Uuid(id) => self.session(id, |known| known == *id),
@@ -287,6 +285,9 @@ pub(super) struct Ids {
     known: Known,
     closed: HashMap<String, SessionLedgerEntry>,
     resolved_seeds: HashMap<String, Arc<Seed>>,
+    seed_total: i64,
+    garden_full_push: u64,
+    seed_lookup_revision: u64,
     seen_closes: u64,
     asking: bool,
     asking_seeds: bool,
@@ -304,25 +305,27 @@ impl Ids {
         let switched = self.profile != facts.profiles.selected;
         if switched {
             let seeds = self.known.index.seeds.clone();
-            let slugs = self.known.index.slugs.clone();
             *self = Ids {
                 profile: facts.profiles.selected.clone(),
                 known: Known {
                     revision: self.known.revision,
                     index: Rc::new(Index {
                         seeds,
-                        slugs,
                         ..Index::default()
                     }),
                     ..Known::default()
                 },
                 asking: self.asking,
                 asking_seeds: self.asking_seeds,
+                seed_total: self.seed_total,
+                garden_full_push: self.garden_full_push,
+                seed_lookup_revision: self.seed_lookup_revision + 1,
                 ..Ids::default()
             };
         }
         let mut changed = switched;
         if facts.connection != Connection::Connected {
+            self.seed_lookup_revision += 1;
             let mut wondered = self.known.wondered.borrow_mut();
             wondered.asked.clear();
             wondered.asked_seeds.clear();
@@ -407,15 +410,12 @@ impl Ids {
             }
             for slug in &slugs {
                 wondered.unresolved_slugs.remove(slug);
-                if !self.known.index.slugs.contains_key(slug) {
-                    wondered.asked_slugs.insert(slug.clone());
-                }
+                wondered.asked_slugs.insert(slug.clone());
             }
         }
         let named: HashMap<String, String> = found
             .iter()
             .filter(|seed| slugs.contains(&seed.step_slug))
-            .filter(|seed| !self.known.index.slugs.contains_key(&seed.step_slug))
             .map(|seed| (seed.step_slug.clone(), seed.id.clone()))
             .collect();
         let mut learned = !named.is_empty();
@@ -439,39 +439,54 @@ impl Ids {
 }
 
 impl Terminals {
-    /// The garden's seed ids or slugs changed: each terminal marks the ones it shows again.
-    pub(crate) fn know_seeds(&mut self, known: HashSet<String>, slugs: HashMap<String, String>) {
+    /// Recheck visible seed references when the profile's seed membership changes.
+    pub(crate) fn know_seeds(&mut self, pushed: &[Arc<Seed>], total: i64, full_push: u64) {
+        let known: HashSet<String> = pushed.iter().map(|seed| seed.id.clone()).collect();
         let index = &self.ids.known.index;
-        if index.seeds == known && index.slugs == slugs {
+        let fresh_snapshot = self.ids.garden_full_push != full_push;
+        if index.seeds == known && self.ids.seed_total == total && !fresh_snapshot {
             return;
         }
-        {
-            let mut wondered = self.ids.known.wondered.borrow_mut();
-            for id in &known {
-                wondered.asked_seeds.remove(id);
-                wondered.unresolved_seeds.remove(id);
-            }
-            for slug in slugs.keys() {
-                wondered.asked_slugs.remove(slug);
-                wondered.unresolved_slugs.remove(slug);
-            }
+        let added: Vec<_> = pushed
+            .iter()
+            .filter(|seed| !index.seeds.contains(&seed.id))
+            .collect();
+        let visibly_planted = added
+            .iter()
+            .filter(|seed| seed.rev == FIRST_SEED_REVISION)
+            .count() as i64;
+        let refresh_slugs = fresh_snapshot || total != self.ids.seed_total + visibly_planted;
+        self.ids.seed_total = total;
+        self.ids.garden_full_push = full_push;
+        self.ids.seed_lookup_revision += 1;
+
+        let wondered = self.ids.known.wondered.clone();
+        let mut wondered = wondered.borrow_mut();
+        for id in &known {
+            wondered.asked_seeds.remove(id);
+            wondered.unresolved_seeds.remove(id);
         }
-        let pruned = !self.ids.resolved_seeds.is_empty()
-            && known
-                .iter()
-                .any(|id| self.ids.resolved_seeds.contains_key(id));
-        if pruned {
-            self.ids.resolved_seeds.retain(|id, _| !known.contains(id));
-        }
+
+        self.ids.resolved_seeds.retain(|id, _| !known.contains(id));
         let index = self.ids.known.change();
         index.seeds = known;
-        if pruned {
-            index.resolved_seeds.retain(|id| !index.seeds.contains(id));
+        index.resolved_seeds.retain(|id| !index.seeds.contains(id));
+        if refresh_slugs {
+            wondered.asked_slugs.clear();
+            index.resolved_slugs.clear();
+        } else {
+            for seed in added {
+                wondered.asked_slugs.remove(&seed.step_slug);
+                index.resolved_slugs.remove(&seed.step_slug);
+            }
+            index.resolved_slugs.retain(|slug, id| {
+                let known = index.seeds.contains(id) || index.resolved_seeds.contains(id);
+                if !known {
+                    wondered.asked_slugs.remove(slug);
+                }
+                known
+            });
         }
-        index
-            .resolved_slugs
-            .retain(|slug, _| !slugs.contains_key(slug));
-        index.slugs = slugs;
         self.mark_again();
     }
 
@@ -710,12 +725,17 @@ pub(crate) fn ask_about_unresolved(state: &mut State, tx: &mut Tx) {
         let (pending, slugs) = {
             let mut wondered = ids.known.wondered.borrow_mut();
             let pending = take_sorted(&mut wondered.unresolved_seeds, SEED_LOOKUP_LIMIT);
-            let room = SEED_LOOKUP_LIMIT - pending.len();
-            (pending, take_sorted(&mut wondered.unresolved_slugs, room))
+            let slugs = if pending.is_empty() {
+                take_sorted(&mut wondered.unresolved_slugs, SEED_LOOKUP_LIMIT)
+            } else {
+                Vec::new()
+            };
+            (pending, slugs)
         };
         let profile = ids.profile.clone();
         let asked = pending.clone();
         let asked_slugs = slugs.clone();
+        let seed_lookup_revision = ids.seed_lookup_revision;
         state.ask(
             |request_id| GardenSeedsLookupMessage {
                 request_id,
@@ -728,7 +748,11 @@ pub(crate) fn ask_about_unresolved(state: &mut State, tx: &mut Tx) {
                 terminals.ids.asking_seeds = false;
                 let reply = answer
                     .parse::<GardenSeedsLookupResultMessage>()
-                    .filter(|r| r.success && terminals.ids.profile == profile);
+                    .filter(|r| r.success && terminals.ids.profile == profile)
+                    .filter(|_| {
+                        asked_slugs.is_empty()
+                            || terminals.ids.seed_lookup_revision == seed_lookup_revision
+                    });
                 if let Some(reply) = reply {
                     let learns = terminals.ids.learn_seeds(asked, asked_slugs, reply.seeds);
                     if learns {

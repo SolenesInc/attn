@@ -649,20 +649,13 @@ fn mark_in_terminals(state: &mut State) {
         return;
     }
     state.window.garden.marked = marking;
-    let seeds = state.facts.garden.of(&state.facts.profiles.selected);
-    let known = seeds.iter().map(|seed| seed.id.clone()).collect();
-    let mut newest: HashMap<&str, &Seed> = HashMap::new();
-    for seed in seeds.iter().filter(|seed| !seed.step_slug.is_empty()) {
-        let held = newest.entry(&seed.step_slug).or_insert(seed);
-        if seed.created_at > held.created_at {
-            *held = seed;
-        }
-    }
-    let slugs = newest
-        .into_iter()
-        .map(|(slug, seed)| (slug.to_owned(), seed.id.clone()))
-        .collect();
-    state.terminals.know_seeds(known, slugs);
+    let profile = &state.facts.profiles.selected;
+    let garden = &state.facts.garden;
+    state.terminals.know_seeds(
+        garden.of(profile),
+        garden.total_of(profile),
+        garden.full_push,
+    );
 }
 
 fn followed(state: &State) -> Followed {
