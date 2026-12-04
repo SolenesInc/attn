@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "47aa3de717e39fb317afae8eb4ec57445fbfc30a",
+  "head": "bfedb95826ec33d23907c5124f47cf7c431a8aa3",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 155.903,
+    "ranOn": "bfedb95826ec33d23907c5124f47cf7c431a8aa3"
+  },
+  "noMediaReason": "Picker rows and the dock card are covered by keyboard-driven wire tests; the user sees them live in the C48 rerun",
+  "recordings": []
+}
