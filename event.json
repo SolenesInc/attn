@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A shared slug can silently open the older seed",
+  "at": "2026-12-04T12:41:03.196Z",
+  "detail": "Confirmed at f3e6f5f060093140b19aec62e05584d931120e15. With two standalone seeds sharing a slug, leave the older one open and harvest the newer. The daemon's pushed live window can then contain only the older seed. The native app resolves a local slug hit before asking the daemon, so opening the slug in a terminal or Markdown silently opens the older seed. The guide promises the newer seed, and the daemon's full profile lookup returns it. Cover a pushed older seed and newer harvested lookup match in the native wire harness.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/garden/mod.rs",
+    "line": 652
+  },
+  "culprit": "06066c591f2d8c2bce043c25a08e6bb256111a48"
+}
