@@ -4,7 +4,7 @@ use attn_protocol::go_values::FEATURES;
 
 use super::{Icon, Look, Pick, Row};
 use crate::action::{Resize, Stacking};
-use crate::desktop::FocusStyle;
+use crate::desktop::{FocusStyle, TileLook};
 use crate::setting;
 use crate::sidebar::{model, queue, width};
 use crate::{Action, State};
@@ -800,22 +800,26 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
         })
     }));
     if setting::on(&facts.settings, "views_enabled") {
-        let soft = crate::desktop::soft_tiles();
-        commands.push(
+        let tile_look = TileLook::chosen();
+        commands.extend(TileLook::ALL.map(|look| {
+            let name = look.name();
             Command::new(
-                "soft-tiles",
-                if soft {
-                    "Plain tiles on desktops"
-                } else {
-                    "Softer tiles on desktops"
-                },
+                &format!("tile-look-{name}"),
+                &format!("Tile look: {name}"),
                 &[
-                    "tile", "look", "soft", "rounded", "backdrop", "style", "desktop",
+                    "tile", "look", "islands", "flush", "rounded", "gaps", "backdrop", "style",
+                    "desktop",
                 ],
-                Action::SetSoftTiles { on: !soft },
+                Action::SetTileLook { look },
             )
-            .describe("Rounded tiles set apart on a darker backdrop"),
-        );
+            .describe(match (look == tile_look, look) {
+                (true, _) => "Current tile look",
+                (false, TileLook::Islands) => {
+                    "Round the tiles of every desktop but Home and set them apart"
+                }
+                (false, TileLook::Flush) => "Set the tiles of every desktop but Home edge to edge",
+            })
+        }));
     }
     for feature in FEATURES {
         let on = setting::on(settings, feature.key);

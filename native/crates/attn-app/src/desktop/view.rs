@@ -83,7 +83,7 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
     let keep = header_keys(state).keep;
     let sublines = desktop.map_or_else(Vec::new, |d| sublines(d, facts, desk, keep.as_deref()));
     let focus_style = super::FocusStyle::chosen();
-    let soft_tiles = super::tile_look::soft_chosen();
+    let tile_look = super::TileLook::chosen();
     let arranging = super::arrange::open(state);
     let nudged = super::nudge::shown(desk, reduced);
     let reads = (
@@ -109,7 +109,7 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
             *t,
             scale.to_bits(),
             focus_style,
-            soft_tiles,
+            tile_look,
             arranging,
             nudged
                 .as_ref()
@@ -592,7 +592,7 @@ pub(super) fn lone(
         back: crate::chat::back_chord(state),
         sign_in_shells: !crate::settings::accounts::open(state),
         screen: super::tile_look::Screen {
-            soft: false,
+            islands: false,
             marking: None,
             zoomed: false,
             focus: false,
@@ -725,9 +725,11 @@ fn screen(
                     mark_anchor: desk.header_pop.mark_anchor(),
                     hints,
                     screen: super::tile_look::Screen {
-                        soft: desktop.is_home()
-                            || crate::setting::on(&facts.settings, "views_enabled")
-                                && super::tile_look::soft_chosen(),
+                        islands: super::TileLook::of(
+                            desktop.is_home(),
+                            crate::setting::on(&facts.settings, "views_enabled"),
+                            super::TileLook::chosen(),
+                        ) == super::TileLook::Islands,
                         marking: (rendered.leaves().len() > 1).then_some(focus_style),
                         zoomed: view == super::layout::View::Zoomed,
                         focus: matches!(view, super::layout::View::Focused(_)),

@@ -1142,7 +1142,7 @@ fn veil(world: &World, leaf: &str) -> f32 {
 }
 
 /// The tiles that show the spotlight's corner marks.
-fn spotlit(world: &World) -> Vec<String> {
+pub(super) fn spotlit(world: &World) -> Vec<String> {
     marked_by(world, ".spotlight.top")
 }
 
@@ -5648,7 +5648,7 @@ fn an_accordion_stack_folds_every_tile_but_the_one_in_use_to_one_line_with_no_di
     );
 }
 
-/// A folded tile's place: its header's 30pt line in the softer look's 8pt gap.
+/// A folded tile's place: its header's 30pt line in the 8pt gap around an island tile.
 const FOLDED: f32 = 38.0;
 
 #[test]

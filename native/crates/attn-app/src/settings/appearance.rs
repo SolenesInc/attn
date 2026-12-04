@@ -10,7 +10,7 @@ use rune::{El, Tx};
 use super::controls::{number_field, segmented, setting_switch};
 use crate::State;
 use crate::action::Action;
-use crate::desktop::HOLD_OPENS_OVERVIEW;
+use crate::desktop::{HOLD_OPENS_OVERVIEW, TileLook};
 use crate::hints;
 use crate::sidebar::width;
 
@@ -205,6 +205,7 @@ fn scale_control(
 type Press = fn(&mut State, &mut Tx);
 
 const THEMES: &[(&str, &str)] = &[("dark", "Dark"), ("light", "Light"), ("system", "System")];
+const TILE_LOOKS: &[(&str, &str)] = &[("islands", "Islands"), ("flush", "Flush")];
 
 fn reset_ui_scale(state: &mut State, tx: &mut Tx) {
     run(state, Action::UiResetFontSize, tx);
@@ -325,6 +326,32 @@ fn id_labels(state: &State, t: &Tokens) -> Section {
         )
 }
 
+fn choose_tile_look(state: &mut State, name: &'static str, tx: &mut Tx) {
+    if let Some(look) = TileLook::ALL.into_iter().find(|look| look.name() == name) {
+        run(state, Action::SetTileLook { look }, tx);
+    }
+}
+
+/// While views are on: the look of every desktop's tiles but Home's, which are always islands.
+fn tile_look(state: &State, t: &Tokens) -> Option<Block> {
+    crate::setting::on(&state.facts.settings, "views_enabled").then(|| {
+        SettingRow::new(
+            "settings.row.tile-look",
+            "Tile look",
+            "Islands rounds each tile and sets it apart on a darker backdrop, as on Home. Flush sets tiles edge to edge. Home always has islands.",
+            segmented(
+                "tile-look",
+                "Tile look",
+                TILE_LOOKS,
+                TileLook::chosen().name(),
+                t,
+                choose_tile_look,
+            ),
+        )
+        .build(t)
+    })
+}
+
 fn layout(state: &State, t: &Tokens) -> Section {
     let draft = state.window.settings.autosave.draft(width::SETTING);
     let default_width = (width::DEFAULT as i64).to_string();
@@ -341,7 +368,8 @@ fn layout(state: &State, t: &Tokens) -> Section {
         )
     });
     Section::new("settings.block.layout", "Layout")
-        .description("How wide tiles and the sidebar get.")
+        .description("How tiles sit, and how wide they and the sidebar get.")
+        .push_all(tile_look(state, t))
         .push(
             SettingRow::new(
                 "settings.row.narrowest-tile-cols",

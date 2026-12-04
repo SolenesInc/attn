@@ -104,8 +104,8 @@ macro_rules! actions {
             SetSetting { key: String, value: String },
             /// Mark the active tile among several in this style from now on.
             SetTileFocus { style: crate::desktop::FocusStyle },
-            /// Give ordinary desktops the softer look Home has, or take it away.
-            SetSoftTiles { on: bool },
+            /// Set the tiles of every desktop but Home in this look from now on.
+            SetTileLook { look: crate::desktop::TileLook },
             /// Forget every column width dragged on a desktop.
             ClearDraggedWidths { desktop: String },
             /// Let a desktop follow the home's narrowest tile width again.
@@ -193,7 +193,7 @@ macro_rules! actions {
                     Action::ResumeSession { .. } => "session.resume",
                     Action::SetSetting { .. } => "setting.set",
                     Action::SetTileFocus { .. } => "tileFocus.set",
-                    Action::SetSoftTiles { .. } => "softTiles.set",
+                    Action::SetTileLook { .. } => "tileLook.set",
                     Action::ClearDraggedWidths { .. } => "shelf.clearDraggedWidths",
                     Action::UseDefaultTileWidth { .. } => "shelf.useDefaultTileWidth",
                     Action::ShowView { .. } => "view.show",
@@ -258,7 +258,7 @@ macro_rules! actions {
                     Action::ResumeSession { .. } => "Resume an agent the supervisor closed",
                     Action::SetSetting { .. } => "Change a setting",
                     Action::SetTileFocus { .. } => "Change the tile focus style",
-                    Action::SetSoftTiles { .. } => "Change the look of desktop tiles",
+                    Action::SetTileLook { .. } => "Change the tile look",
                     Action::ClearDraggedWidths { .. } => "Clear dragged widths",
                     Action::UseDefaultTileWidth { .. } => "Use the default tile width",
                     Action::ShowView { .. } => "Show a view",

@@ -1,6 +1,7 @@
+use super::desktops::spotlit;
 use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{Desktop, InitialStateMessage, Profile};
-use attn_testkit::tree::{below, row, tile};
+use attn_testkit::tree::{below, pane, row, tile};
 use attn_testkit::{Request, Target, World, key_event};
 use rune::{Key, KeyEvent, Mods};
 use serde_json::{Value, json};
@@ -23,6 +24,7 @@ fn desktops() -> Vec<Desktop> {
             order_key: "a".into(),
             tree_json: row([below(view("attn"), view("sessions")), view("pull-requests")])
                 .to_string(),
+            active_pane_id: "tile-view-attn".into(),
             revision: 1,
             ..Desktop::default()
         },
@@ -32,6 +34,8 @@ fn desktops() -> Vec<Desktop> {
             kind: "desktop".into(),
             shortcut_slot: Some(1),
             order_key: "b".into(),
+            tree_json: row([pane("a"), pane("b")]).to_string(),
+            active_pane_id: "a".into(),
             revision: 1,
             ..Desktop::default()
         },
@@ -221,4 +225,80 @@ fn homes_stack_divider_goes_to_either_end_and_each_view_keeps_its_header_whole()
         );
         assert!(whole, "{squeezed} keeps its header whole at {height}pt");
     }
+}
+
+/// The space between `left` and the tile beside it to its right, `right`.
+fn gap(world: &World, left: &str, right: &str) -> f32 {
+    let rect = |leaf: &str| {
+        world
+            .runtime()
+            .presented(&format!("tile.{leaf}"))
+            .unwrap_or_else(|| panic!("{leaf} is on screen"))
+            .0
+    };
+    let ([x, _, w, _], [next, ..]) = (rect(left), rect(right));
+    next - (x + w)
+}
+
+#[test]
+fn home_has_island_tiles_without_the_spotlight_and_other_desktops_take_the_tile_look_chosen_in_settings_or_the_palette()
+ {
+    let mut home = start(HOME, false);
+    home.advance(Duration::from_secs(1));
+    assert_eq!(
+        (
+            gap(&home, "tile-view-attn", "tile-view-pull-requests"),
+            spotlit(&home)
+        ),
+        (8.0, vec![]),
+        "Home's tiles are islands, and no tile on Home shows the spotlight's corners"
+    );
+    assert!(home.runtime_is_at_rest());
+
+    let mut world = start("one", false);
+    world.advance(Duration::from_secs(1));
+    let flush = gap(&world, "a", "b");
+    assert_eq!(
+        spotlit(&world),
+        ["a"],
+        "a flush desktop keeps the spotlight"
+    );
+
+    press(&mut world, &Action::UiOpenSettings);
+    world
+        .automate("press", json!({"target": {"key": "settings.nav.general"}}))
+        .unwrap();
+    world
+        .automate(
+            "press",
+            json!({"target": {"role": "radio-button", "name": "Islands"}}),
+        )
+        .unwrap();
+    world
+        .automate(
+            "press",
+            json!({"target": {"role": "button", "name": "Close"}}),
+        )
+        .unwrap();
+    world.advance(Duration::from_secs(1));
+    assert_eq!(
+        (gap(&world, "a", "b") - flush, spotlit(&world)),
+        (8.0, vec![]),
+        "Islands in Settings sets the desktop's tiles apart and takes the spotlight's corners away"
+    );
+
+    super::palette::run_command(&mut world, "tile look: flush");
+    world.advance(Duration::from_secs(1));
+    assert_eq!(
+        (gap(&world, "a", "b"), spotlit(&world)),
+        (flush, vec!["a".to_owned()])
+    );
+
+    super::palette::run_command(&mut world, "tile look: islands");
+    world.advance(Duration::from_secs(1));
+    assert_eq!(
+        (gap(&world, "a", "b") - flush, spotlit(&world)),
+        (8.0, vec![])
+    );
+    assert!(world.runtime_is_at_rest());
 }

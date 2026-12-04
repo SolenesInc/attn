@@ -68,8 +68,7 @@ pub(crate) use shelf::{
     columns as shelf_columns, settle, slot as shelf_slot, title as leaf_title, width_control_layer,
     width_label,
 };
-pub use tile_look::FocusStyle;
-pub(crate) use tile_look::{choose_soft as choose_soft_tiles, soft_chosen as soft_tiles};
+pub use tile_look::{FocusStyle, TileLook};
 pub(crate) use view::{Room, area, paint_order_in_row, session_of_leaf};
 pub use windows::{
     Deliver, Opened, Opener, Placement, Setup, TileWindow, on_close as tile_window_closed,

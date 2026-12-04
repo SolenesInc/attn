@@ -9,10 +9,9 @@ use rune::Tx;
 use crate::State;
 use crate::requests::Refused;
 
-/// Where a folded tile lies: its header's one line, inside the gap the softer look draws around
-/// a tile.
+/// Where a folded tile lies: its header's one line, inside the gap around an island tile.
 fn folded_place() -> f32 {
-    TileHeader::folded_height() + super::tile_look::SOFT_GAP
+    TileHeader::folded_height() + super::tile_look::ISLAND_GAP
 }
 
 /// The tiles of `rendered` that fold: in each accordion stack, every tile but the one used last

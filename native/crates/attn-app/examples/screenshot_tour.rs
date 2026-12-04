@@ -7825,11 +7825,15 @@ fn home_desktop(dark: bool) {
     snap(&mut world, "home-desktop", dark);
 }
 
-fn desktop_soft(dark: bool) {
-    let state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
+fn desktop_islands(dark: bool) {
+    let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
+    state
+        .settings
+        .get_or_insert_default()
+        .insert("views_enabled".into(), "true".into());
     let mut prefs = rune::prefs::Prefs::memory();
     prefs
-        .set("attn.workspace.softTiles", &"on".to_owned())
+        .set("attn.workspace.tileLook", &"islands".to_owned())
         .expect("memory prefs keep every value");
     prefs
         .set(
@@ -7840,7 +7844,7 @@ fn desktop_soft(dark: bool) {
     let mut world = World::start_sized_with_prefs(scripted().state(state), window(), prefs);
     world.open_desktop();
     world.gesture(|app| app.move_to((1.0, 1.0)));
-    snap(&mut world, "desktop-soft", dark);
+    snap(&mut world, "desktop-islands", dark);
 }
 
 fn home_whats_new(dark: bool) {
@@ -10728,7 +10732,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("home_full", || home_full(dark));
         scene("home_whats_new", || home_whats_new(dark));
         scene("home_desktop", || home_desktop(dark));
-        scene("desktop_soft", || desktop_soft(dark));
+        scene("desktop_islands", || desktop_islands(dark));
         scene("palette_chief", || palette_chief(dark));
         scene("manage_crew", || {
             manage_crew(dark, "chief", "launch", "crew-launch")

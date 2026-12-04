@@ -34,12 +34,12 @@ const HEADER_FADE: f32 = 0.07;
 
 /// The app setting that keeps the chosen style.
 const STYLE_PREF: &str = "attn.workspace.selectionStyle";
-/// The app setting that gives ordinary desktops the softer look Home always has.
-const SOFT_PREF: &str = "attn.workspace.softTiles";
-/// The softer look sets its tiles this far apart and from the screen's edges, rounded as a
-/// card, over a backdrop this much nearer the shadow colour than their fill.
-pub(super) const SOFT_GAP: f32 = 8.0;
-const SOFT_BACKDROP: f32 = 0.3;
+/// The app setting that keeps the tile look of every desktop but Home.
+const LOOK_PREF: &str = "attn.workspace.tileLook";
+/// Island tiles sit this far apart and from the screen's edges, rounded as a card, over a
+/// backdrop this much nearer the shadow colour than their fill.
+pub(super) const ISLAND_GAP: f32 = 8.0;
+const ISLAND_BACKDROP: f32 = 0.3;
 /// The rail down the active tile's left edge.
 const RAIL_PX: f32 = 3.0;
 /// How Arrange mode dims every tile but the one it arranges: a veil over its body, and its
@@ -86,21 +86,54 @@ impl FocusStyle {
     }
 }
 
-/// Whether ordinary desktops have the softer look: rounded tiles apart on a darker backdrop.
-pub(crate) fn soft_chosen() -> bool {
-    crate::frame::pref_string(SOFT_PREF).as_deref() == Some("on")
+/// How a desktop sets its tiles. Island tiles are rounded and set apart on a darker backdrop,
+/// with no line under a header; flush tiles meet edge to edge at dividers. While views are on,
+/// Home always has island tiles and every other desktop takes the look the user chose.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum TileLook {
+    Islands,
+    Flush,
 }
 
-pub(crate) fn choose_soft(on: bool) {
-    crate::frame::set_pref_string(SOFT_PREF, if on { "on" } else { "off" });
+impl TileLook {
+    pub const ALL: [TileLook; 2] = [TileLook::Islands, TileLook::Flush];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            TileLook::Islands => "islands",
+            TileLook::Flush => "flush",
+        }
+    }
+
+    /// The look the user chose for every desktop but Home, or flush.
+    pub(crate) fn chosen() -> TileLook {
+        match crate::frame::pref_string(LOOK_PREF).as_deref() {
+            Some("islands") => TileLook::Islands,
+            _ => TileLook::Flush,
+        }
+    }
+
+    pub(crate) fn choose(self) {
+        crate::frame::set_pref_string(LOOK_PREF, self.name());
+    }
+
+    /// The look a desktop takes: flush while views are off, else islands on Home and the
+    /// chosen look elsewhere.
+    pub(super) fn of(home: bool, views: bool, chosen: TileLook) -> TileLook {
+        match (views, home) {
+            (false, _) => TileLook::Flush,
+            (true, true) => TileLook::Islands,
+            (true, false) => chosen,
+        }
+    }
 }
 
 /// What the screen shows around the tiles.
 #[derive(Clone, Copy)]
 pub(super) struct Screen {
-    /// The softer look: rounded tiles apart on a darker backdrop, with no line under a header.
-    pub soft: bool,
-    /// The style that tells the active tile apart, while more than one tile is on screen.
+    pub islands: bool,
+    /// The style that tells the active tile apart, while more than one tile is on screen. Island
+    /// tiles take dim, with the active tile lifted on a shadow, whatever the style.
     pub marking: Option<FocusStyle>,
     pub zoomed: bool,
     pub focus: bool,
@@ -113,24 +146,24 @@ pub(super) struct Screen {
 impl Screen {
     /// What shows between and around the tiles.
     pub(super) fn backdrop(&self, t: &Tokens) -> Color {
-        if self.soft {
-            attn_ui::colors::mix_srgb(t.bg_tile, t.shadow, SOFT_BACKDROP)
+        if self.islands {
+            attn_ui::colors::mix_srgb(t.bg_tile, t.shadow, ISLAND_BACKDROP)
         } else {
             t.bg_tile
         }
     }
 
-    /// Where a tile laid out at `rect` draws: inside it by half the gap in the softer look.
+    /// Where a tile laid out at `rect` draws: inside it by half the gap between island tiles.
     pub(super) fn place(&self, [x, y, w, h]: [f32; 4]) -> [f32; 4] {
-        if !self.soft {
+        if !self.islands {
             return [x, y, w, h];
         }
-        let inset = SOFT_GAP / 2.0;
+        let inset = ISLAND_GAP / 2.0;
         [
             x + inset,
             y + inset,
-            (w - SOFT_GAP).max(0.0),
-            (h - SOFT_GAP).max(0.0),
+            (w - ISLAND_GAP).max(0.0),
+            (h - ISLAND_GAP).max(0.0),
         ]
     }
 }
@@ -154,18 +187,28 @@ impl Look {
     }
 
     fn marked(&self) -> Option<FocusStyle> {
-        self.screen.marking.filter(|_| self.active)
+        let style = self.screen.marking.filter(|_| self.active)?;
+        Some(if self.screen.islands {
+            FocusStyle::Dim
+        } else {
+            style
+        })
     }
 
     fn spotlit(&self) -> bool {
         self.marked() == Some(FocusStyle::Spotlight)
     }
 
+    fn lifted(&self) -> bool {
+        self.spotlit() || self.screen.islands && self.marked().is_some()
+    }
+
     fn dimmed(&self) -> bool {
         self.agent && !self.active && !self.dragged
     }
 
-    /// The tile's own frame: its opacity, the spotlight's lift, and the focus border.
+    /// The tile's own frame: its opacity, the lift of a spotlit or active island tile, and the
+    /// focus border.
     pub(super) fn frame(&self, tile: El, t: &Tokens) -> El {
         let opacity = if self.dragged {
             DRAGGED
@@ -179,12 +222,12 @@ impl Look {
             1.0
         };
         let tile = tile.opacity(opacity).opacity_motion(fade());
-        let tile = if self.screen.soft {
+        let tile = if self.screen.islands {
             attn_ui::system::rounded(tile.fill(t.bg_tile), attn_ui::system::Radius::Card)
         } else {
             tile
         };
-        let tile = if self.spotlit() {
+        let tile = if self.lifted() {
             tile.paint_order(1)
                 .box_shadow(Shadow {
                     y: 10.0,
@@ -254,7 +297,7 @@ impl Look {
                     inset: true,
                     ..Shadow::default()
                 });
-            if self.screen.soft {
+            if self.screen.islands {
                 attn_ui::system::rounded(outline, attn_ui::system::Radius::Card)
             } else {
                 outline
@@ -303,9 +346,9 @@ impl Look {
     }
 
     /// An agent's name reads in full while it is active; any other tile's title, such as a
-    /// document's, reads quieter, unless rail or spotlight marks the tile.
+    /// document's, reads quieter, unless the rail marks the tile or it is lifted.
     pub(super) fn title(&self, t: &Tokens) -> Color {
-        let marked_in_full = self.marked().is_some_and(|style| style != FocusStyle::Dim);
+        let marked_in_full = self.lifted() || self.marked() == Some(FocusStyle::Rail);
         if marked_in_full || (self.agent && !self.dimmed()) {
             t.text_primary
         } else {
@@ -321,7 +364,7 @@ impl Look {
     /// edge, a document's or browser's on the elevated surface, both lighter on the spotlit
     /// tile, and closed off from the body by a line.
     pub(super) fn header(&self, header: El, t: &Tokens) -> El {
-        let header = if self.screen.soft {
+        let header = if self.screen.islands {
             header
         } else {
             header.border_sides([0.0, 0.0, 1.0, 0.0], t.border)
