@@ -45,9 +45,9 @@ Present three lists:
 - **Rejected**: each finding you dropped, and why.
 - **Backlog**: each finding that holds but whose change you cannot make in this conversation, because it is larger than this conversation should take on, such as a refactor, or because it lands in a skill another tool owns. Name the seed you would plant for it, or the tool.
 
-When nothing survives the filter, say so in one line.
+When nothing survives the filter, say so in one line. When Accepted holds a vent, say that you will plant its text as a seed if attn refuses the vent over usage analytics.
 
-Edit nothing, plant nothing and send nothing until the user approves. Then make the approved changes as Correction's Prove it and Keep the record say, plant the approved Backlog seeds, and deliver through the repository's own process.
+Edit nothing, plant nothing and send nothing until the user approves. Then make the approved changes as Correction's Prove it and Keep the record say, send the approved vent, plant the approved Backlog seeds, and deliver through the repository's own process. When attn refuses the vent over usage analytics, plant one seed with `attn seed plant` whose body is the vent's text and whose title says what attn should change, and tell the user you planted it because attn refused the vent. Follow any other refusal's message.
 
 Adapted from
 [reflect](https://github.com/cursor/plugins/blob/main/pstack/skills/reflect/SKILL.md)
