@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "82ced7f612088844feee0fc6dd2d03a6989fc29e",
+  "head": "1aada9165f1c6311a8435c68bbe94a668627db65",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 162.228,
+    "ranOn": "1aada9165f1c6311a8435c68bbe94a668627db65"
+  },
+  "fixesBugs": [
+    "b185ce5"
+  ],
+  "recordings": []
+}
