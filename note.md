@@ -1,0 +1,1 @@
+The Attn Stack's a-reframe, a-sharpen and a-reflect adapt Lauren Tan's MIT-licensed pstack, so each now ships pstack's LICENSE (verbatim from cursor/plugins@398a4386) and every installed copy in `.claude/skills` and `.agents/skills` carries the notice the license requires. Existing installs gain it at the next sync; turning the Attn Stack off removes it with the leaf.
