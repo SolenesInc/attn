@@ -46,19 +46,24 @@ on the same file it waits forever. Mind the other
    `attn seed search Rune`). Write the count of seeds the Sheriff or
    review-main planted whose cause is the pin move, with their ids. The cell
    lands with this sync's row.
-5. Look for an open sync: a `sync-<yyyy-mm-dd>` branch on the fork that the
-   fork's `main` does not contain.
+5. Look for an open sync: a `sync-<yyyy-mm-dd>` branch on the fork whose date
+   has no row in `docs/internal/rune-syncs.md` on attn's `origin/main`. A
+   sync is done only when its pin and row land.
 
    ```sh
-   git -C ~/projects/rune fetch origin
-   git -C ~/projects/rune branch -r --no-merged origin/main 'origin/sync-*'
+   git fetch origin main && git -C ~/projects/rune fetch origin
+   for b in $(git -C ~/projects/rune for-each-ref --format='%(refname:lstrip=3)' 'refs/remotes/origin/sync-*'); do
+     git show origin/main:docs/internal/rune-syncs.md | grep -q "^| ${b#sync-} |" || echo "$b"
+   done
    ```
 
    One sync is open at a time. If one is open, finish it and merge nothing new
-   this week: read its notes on your stake, make or reuse its worktree with
-   `git -C ~/projects/rune worktree add ~/projects/rune--sync-<yyyy-mm-dd> sync-<yyyy-mm-dd>`,
-   and go on at [Test the branch](#test-the-branch). Otherwise start a new
-   sync.
+   this week. Read its notes on your stake, and make or reuse its worktree with
+   `git -C ~/projects/rune worktree add ~/projects/rune--sync-<yyyy-mm-dd> sync-<yyyy-mm-dd>`.
+   If the fork's `main` already contains the branch, `rune-bump` moved it and
+   the landing did not finish: go on at [Land the pin with its row](#land-the-pin-with-its-row).
+   Otherwise go on at [Test the branch](#test-the-branch). With no open sync,
+   start a new one.
 
 ## Merge upstream on a new branch
 
@@ -226,14 +231,26 @@ passes them and the perf gates moves the fork's `main` without asking anyone.
   move with `git checkout -- native/Cargo.toml native/Cargo.lock`, and run
   `rune-bump` again.
 
-Commit the pin move with
+Note on your stake the fork's `main` that `rune-bump` pushed. Commit the pin
+move with
 `git commit -m "Pin Rune <fork main>, its sync with upstream dev <dev commit>"`.
+
+The perf gates hold for the pin only when they measured it. If `rune-bump`
+pinned another commit than the one you measured, because it merged a newer
+`main`, or you changed attn's `native/` after the gates, run the gates again
+at the pin commit, pushed to `refs/rune-sync/<yyyy-mm-dd>` as before.
 
 ## Land the pin with its row
 
 1. Add the sync's row to the table in `docs/internal/rune-syncs.md`, each
    column as the file says to measure it, and commit it with the regressions
    cell from [Start the run](#start-the-run). Each pin lands with its row.
+   When you resume a sync whose `main` moved without its landing, first make
+   the attn worktree as in
+   [Run the app's perf gates at the new pin](#run-the-apps-perf-gates-at-the-new-pin)
+   and pin the commit noted on your stake with
+   `scripts/rune-bump --rev <fork main>`. If your notes hold no perf gates for
+   that commit, run them.
 2. Land the branch with `land`, as the `land-on-main` skill says. Land soon
    after `rune-bump` pushes the fork's `main`.
 3. Delete the trial pin's ref: `git push origin :refs/rune-sync/<yyyy-mm-dd>`.
