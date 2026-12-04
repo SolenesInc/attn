@@ -1,0 +1,1 @@
+The workflow skill installer now installs a named set of bundled skills (`prompts.WorkflowSkills()`) instead of one hard-coded `attn-workflow` folder, and the prompt catalog derives one recipient per skill from the same list. The set holds only `attn-workflow`, so installed files and the catalog are unchanged; the Attn Stack's `a-*` leaves (plot s-30r6he) will each be one entry.
