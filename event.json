@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Weekly Rune sync can publish a different candidate after measuring",
+  "at": "2026-12-04T21:05:38.355Z",
+  "detail": "Exact-head scripts with isolated fixtures confirmed that a fork fix arriving after the Mac measurement may be merged into the candidate by rune-bump from newly fetched trunk. A clean merge can publish a different candidate and pin without performance evidence for that revision or a push refusal. Retry instructions also allow candidate changes after gates. Bind verification to the candidate published and rerun affected gates after a candidate change.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": ".agents/skills/rune-upstream-sync/SKILL.md",
+    "line": 182
+  },
+  "culprit": "7317adcc349c68e63da35e1df4958481edc31dff"
+}
