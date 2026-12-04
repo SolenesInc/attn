@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "id": "automation-occurrence-in-queue",
+  "description": "A later occurrence of a kept agent whose automation joins the queue, noted on its seed.",
+  "recipient": "automation",
+  "event": "occurrence-note",
+  "values": {
+    "run_id": "5fee8a4b-980f-4b4a-8092-a8c8aef43032",
+    "input_path": "/home/user/.attn/automation/occurrences/5fee8a4b-980f-4b4a-8092-a8c8aef43032.json",
+    "automations_queue": "false"
+  }
+}

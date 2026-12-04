@@ -170,7 +170,9 @@ conversation. From a terminal, `attn session show <session>` prints the reason
 the agent gave, and `attn session reopen <session>` resumes it, with the
 `session_id` that `attn automation runs <id>` prints. An automation that keeps
 one agent, with **Same agent** or one reviewer per pull request, reopens that
-agent for its next run, as it does after you close the agent yourself.
+agent for its next run, as it does after you close the agent yourself. Each run
+tells that agent what `join_queue` says when the run starts: close itself when
+it is off, or wait for you when it is on.
 
 ## Managing automations
 

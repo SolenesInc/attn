@@ -6,8 +6,10 @@ var (
 	seedID           = TextField("seed_id", "The session's stake, if it has one.")
 	checkIDs         = TextField("check_ids", "The stake's checks, such as \"C3, C4 and the plot's shared C1\"; blank when it has none.")
 	localReview      = FlagField("local_review", "The automation permits only a local review.")
-	automationsQueue = FlagField("automations_queue", "The run starts in the automations queue: its automation's join_queue was off when the run started.")
+	automationsQueue = FlagField("automations_queue", "The run is in the automations queue: its automation's join_queue was off when attn delivered the run.")
 	closeWhenDone    = toolsOr(Use("automation.close-when-done-tools", "content/automation/close-when-done-tools.md"), Use("automation.close-when-done", "content/automation/close-when-done.md"))
+	inQueue          = Use("automation.in-queue", "content/automation/in-queue.md")
+	runID            = TextField("run_id", "The automation run that carries the occurrence.")
 	hasTarget        = FlagField("has_target", "A local review has structured pull request identity.")
 	inputPath        = TextField("input_path", "Path to untrusted occurrence data.")
 	automationName   = TextField("definition", "Automation name.")
@@ -94,6 +96,9 @@ func originRecipients() []Recipient {
 						Join("\n\n---\n\n", Compose(), automationTarget),
 						occurrenceData),
 				))),
+			On("occurrence-note", "seed_note", "A later occurrence delivered into a session an earlier run opened, noted on its seed: the run, the occurrence input, and the queue guidance for the automation's join_queue at delivery, which replaces what earlier occurrences said.",
+				Join("\n\n", Use("automation.occurrence-note", "content/automation/occurrence-note.md", Bind("run_id", Input(runID)), Bind("input_path", Input(inputPath))),
+					Choose(Enabled(automationsQueue), closeWhenDone, inQueue))),
 			On("member-message", "inbox_content", "A run of an automation addressed to a crew member, saved in the member's mailbox: names the automation, carries its configured message, then the untrusted-data contract.",
 				Join("", Use("automation.member-message", "content/automation/member-message.md", Bind("definition", Quoted(automationName)), Bind("brief", Input(brief))), occurrenceData)),
 			On("target", "message_fragment", "Authoritative pull request identity followed by the untrusted-data contract.", automationTarget),

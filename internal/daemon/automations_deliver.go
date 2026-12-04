@@ -590,13 +590,18 @@ func (d *Daemon) ensureAutomationOccurrenceNote(req automation.WorkRequest) erro
 	if err != nil {
 		return err
 	}
-	body := "Accepted automation occurrence " + req.RunID + " for this thread. Structured occurrence input: " + inputPath
+	_, inAutomationsQueue := d.automationDefinitionNow(req.DefinitionID)
+	body := prompts.RenderText("automation", "occurrence-note", prompts.Values{
+		"run_id": req.RunID, "input_path": inputPath,
+		"automations_queue": fmt.Sprint(inAutomationsQueue), "agent_tools": fmt.Sprint(d.sessionCarriesAgentTools(req.IDs.SessionID)),
+	})
+	accepted, _, _ := strings.Cut(body, "\n")
 	notes, err := d.readNotesDomain(req.IDs.SeedID)
 	if err != nil {
 		return err
 	}
 	for _, note := range notes {
-		if note.Body == body {
+		if strings.HasPrefix(note.Body, accepted) {
 			return nil
 		}
 	}
@@ -827,19 +832,23 @@ func (d *Daemon) automationSessionLaunch(req automation.WorkRequest, directory, 
 	if pullRequestErr == nil {
 		pullRequestTarget = &pullRequest
 	}
-	definitionName := fmt.Sprintf("Automation %d", req.DefinitionID)
-	inAutomationsQueue := false
-	if definition, err := d.store.GetAutomationDefinition(req.DefinitionID); err == nil && definition != nil {
-		definitionName = definition.Name
-		var spec automation.DefinitionSpec
-		inAutomationsQueue = json.Unmarshal([]byte(definition.SpecJSON), &spec) == nil && spec.RunsInAutomationsQueue()
-	}
+	definitionName, inAutomationsQueue := d.automationDefinitionNow(req.DefinitionID)
 	checkIDs, err := d.seedCheckIDs(req.IDs.ProfileID, req.IDs.SeedID)
 	if err != nil {
 		return "", "", err
 	}
 	prompt := automationSessionPrompt(req.Prompt, inputPath, req.IDs.SeedID, seed.Title, checkIDs, definitionName, pullRequestTarget, pullRequestErr == nil, inAutomationsQueue, d.carriesAgentTools(req.Launch.Agent))
 	return automationSessionLabel(req, directory), prompt, nil
+}
+
+func (d *Daemon) automationDefinitionNow(id int) (name string, inAutomationsQueue bool) {
+	name = fmt.Sprintf("Automation %d", id)
+	definition, err := d.store.GetAutomationDefinition(id)
+	if err != nil || definition == nil {
+		return name, false
+	}
+	var spec automation.DefinitionSpec
+	return definition.Name, json.Unmarshal([]byte(definition.SpecJSON), &spec) == nil && spec.RunsInAutomationsQueue()
 }
 
 func automationSessionLabel(req automation.WorkRequest, directory string) string {

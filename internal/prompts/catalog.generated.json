@@ -5381,7 +5381,7 @@
                                 "field": {
                                   "name": "automations_queue",
                                   "kind": "flag",
-                                  "description": "The run starts in the automations queue: its automation's join_queue was off when the run started."
+                                  "description": "The run is in the automations queue: its automation's join_queue was off when attn delivered the run."
                                 },
                                 "test": "enabled"
                               },
@@ -5530,6 +5530,87 @@
                     }
                   ]
                 }
+              }
+            ]
+          }
+        },
+        {
+          "id": "occurrence-note",
+          "delivery": "seed_note",
+          "description": "A later occurrence delivered into a session an earlier run opened, noted on its seed: the run, the occurrence input, and the queue guidance for the automation's join_queue at delivery, which replaces what earlier occurrences said.",
+          "body": {
+            "kind": "join",
+            "separator": "\n\n",
+            "children": [
+              {
+                "kind": "text",
+                "id": "automation.occurrence-note",
+                "source": "content/automation/occurrence-note.md",
+                "bindings": [
+                  {
+                    "name": "run_id",
+                    "node": {
+                      "kind": "input",
+                      "field": {
+                        "name": "run_id",
+                        "kind": "text",
+                        "description": "The automation run that carries the occurrence."
+                      }
+                    }
+                  },
+                  {
+                    "name": "input_path",
+                    "node": {
+                      "kind": "input",
+                      "field": {
+                        "name": "input_path",
+                        "kind": "text",
+                        "description": "Path to untrusted occurrence data."
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "kind": "choose",
+                "condition": {
+                  "field": {
+                    "name": "automations_queue",
+                    "kind": "flag",
+                    "description": "The run is in the automations queue: its automation's join_queue was off when attn delivered the run."
+                  },
+                  "test": "enabled"
+                },
+                "children": [
+                  {
+                    "kind": "choose",
+                    "condition": {
+                      "field": {
+                        "name": "agent_tools",
+                        "kind": "flag",
+                        "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                      },
+                      "test": "enabled"
+                    },
+                    "children": [
+                      {
+                        "kind": "text",
+                        "id": "automation.close-when-done-tools",
+                        "source": "content/automation/close-when-done-tools.md"
+                      },
+                      {
+                        "kind": "text",
+                        "id": "automation.close-when-done",
+                        "source": "content/automation/close-when-done.md"
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "text",
+                    "id": "automation.in-queue",
+                    "source": "content/automation/in-queue.md"
+                  }
+                ]
               }
             ]
           }
@@ -10690,5 +10771,5 @@
       ]
     }
   ],
-  "definitions_hash": "4d733c38ba1065ec7bf62e712c8463628d7be0f0ff5289fa46d50609e7821201"
+  "definitions_hash": "a9c647a1124f3c824532366adca59103166b702f51669f065f5da67557736b47"
 }
