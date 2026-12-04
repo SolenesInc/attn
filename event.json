@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: An inaccessible disabled harness root can block Attn Stack opt-out",
+  "at": "2026-12-04T18:38:34.837Z",
+  "detail": "Confirmed with paired isolated wire proof at 8907d724b. With Sigma disabled and a saved provider directory inaccessible, Stack opt-in for a reachable harness succeeds. Opt-out attempts the inaccessible root even if no Stack leaves were installed there, fails with permission denied, and leaves the setting enabled and the reachable harness's skills installed. The same probe succeeds with the two relevant production files from the parent of cb6068992. Preserve reachable cleanup and successful opt-out while making inaccessible roots observable and reconciling when access returns.\n"
+}
