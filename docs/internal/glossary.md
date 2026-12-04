@@ -226,7 +226,8 @@ flow (1)                  how the user works with attn and their agents:
 │                         an inbox to zero
 └─ desktop flow           the user goes to their agents on their desktops;
                           like spatial work across macOS Spaces
-attention queue           agents in order of the attention they are owed
+attention queue           agents outside the automations queue, in order of
+                          the attention they are owed
 ├─ turn (at most 1 per agent)  attention that an agent is owed; opens at an
 │                              agent stop, or when the agent asks (attn turn open)
 └─ attention supervisor     looks after stopped and waiting agents for you:
@@ -241,6 +242,9 @@ attention queue           agents in order of the attention they are owed
    └─ finished mark (at most 1 per agent)  the supervisor's mark that an agent
                             has nothing left to do; like a "done" label. The
                             user's settle then closes the agent
+automations queue         a second attention queue: the runs of an automation
+                          whose join_queue is off, and the agents delegated
+                          from them; like a low-priority inbox
 agent stop                the agent leaves working for waiting, idle or
                           scheduled when they finish with a prompt; like the
                           harness's Stop event
