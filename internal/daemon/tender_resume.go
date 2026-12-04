@@ -127,7 +127,13 @@ func (d *Daemon) memberTenderResume(seedID string, session protocol.SessionID) (
 	if err != nil || wait == nil {
 		return nil, err
 	}
-	return newTenderResume(session, seed, wait, false), nil
+	channel := false
+	if holder := d.store.Get(session); holder != nil {
+		channel = d.hasChannel(holder.Agent)
+	} else if entry := d.store.SessionLedgerEntry(session); entry != nil {
+		channel = d.hasChannel(entry.Agent)
+	}
+	return newTenderResume(session, seed, wait, channel), nil
 }
 
 type tenderResumeTripwire struct{ reopensAt time.Time }

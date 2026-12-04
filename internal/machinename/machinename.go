@@ -132,5 +132,5 @@ func homeLabel(m Machine) string {
 }
 
 func isPath(rest string) bool {
-	return strings.HasPrefix(rest, "/") || strings.HasPrefix(rest, "~")
+	return strings.HasPrefix(rest, "/") || rest == "~" || strings.HasPrefix(rest, "~/")
 }

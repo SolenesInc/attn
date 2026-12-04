@@ -93,3 +93,31 @@ func TestMachinePaths(t *testing.T) {
 		}
 	}
 }
+
+func TestReadPathTildePaths(t *testing.T) {
+	_, machines := loadTable(t)
+	cases := []struct {
+		text    string
+		wantOK  bool
+		machine string
+		rest    string
+	}{
+		{"studio:~", true, "o-studio", "~"},
+		{"studio:~/plan.md", true, "o-studio", "~/plan.md"},
+		{"studio:~alice/plan.md", false, "", ""},
+		{"home:~root/.bashrc", false, "", ""},
+		{"studio:~foo", false, "", ""},
+	}
+	for _, tc := range cases {
+		got, ok, err := ReadPath(tc.text, machines)
+		if err != nil {
+			t.Fatalf("%q: unexpected error %v", tc.text, err)
+		}
+		if ok != tc.wantOK {
+			t.Fatalf("%q: ok = %t, want %t (got %+v)", tc.text, ok, tc.wantOK, got)
+		}
+		if ok && (got.Machine.ID != tc.machine || got.Rest != tc.rest) {
+			t.Fatalf("%q: got (%s, %q), want (%s, %q)", tc.text, got.Machine.ID, got.Rest, tc.machine, tc.rest)
+		}
+	}
+}

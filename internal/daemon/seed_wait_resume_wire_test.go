@@ -800,6 +800,68 @@ func TestUnderTenderResumeOffAWakeStillStartsAWaitingCrewMember(t *testing.T) {
 	})
 }
 
+func TestAnAnswerThatWakesAWaitingClaudeCrewMemberWaitsForItsStartupPromptAndMod(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app := w.App()
+	setSetting(t, app, "asks_enabled", "true")
+	setSetting(t, app, "crew.heartbeat_enabled", "false")
+	setSetting(t, app, "crew.away_close_enabled", "false")
+
+	writeCrewCharter(t, w, "trellis")
+	w.restart()
+	app, cli := w.App(), w.Client()
+	setSetting(t, app, "asks_enabled", "true")
+	giveImportedMemberAHarness(t, cli, "trellis")
+
+	firstDay := startCrew(t, cli, "trellis", "")
+	firstRun := w.Launched(string(firstDay.SessionID))
+	firstRun.Prompted()
+	w.awaitTimer(claudemod.PollHoldTimer)
+	firstRun.Reply("Ready. <!-- attn:state=idle -->")
+
+	seed := plantSeedAs(t, cli, string(firstDay.SessionID), "Pick the cache store")
+	lifeMove(t, cli, string(firstDay.SessionID), seed, "tend", "", "")
+	asked, err := cli.AskOpen(firstDay.SessionID, seed, cacheAsk, "", w.Path("trellis"))
+	if err != nil {
+		t.Fatalf("ask about %s: %v", seed, err)
+	}
+	testworld.Await(app, protocol.EventAsksUpdated, func(m protocol.AsksUpdatedMessage) bool { return len(m.Asks) == 1 })
+	if _, err := cli.WithGardenProfile("", firstDay.SessionID).SeedWait(seed, client.SeedWaitOptions{Note: waitNote, In: deadlineBeyondEveryResumeTest, Stay: true}); err != nil {
+		t.Fatalf("member seed wait: %v", err)
+	}
+	crewHandoff(t, cli, string(firstDay.SessionID), "Wait for the user's answer", false)
+
+	boot := w.HoldNextBoot()
+	mark := len(app.Log())
+	answerCacheAsk(t, app, asked.ID)
+	boot.Await()
+	secondDay := protocol.Deref(crewRosterMember(t, cli, "trellis").BindingSession)
+	if secondDay == "" || secondDay == firstDay.SessionID {
+		t.Fatalf("after the answer Trellis is bound to %q, want a new session (first was %s)", secondDay, firstDay.SessionID)
+	}
+	boot.Release()
+
+	woken := w.Launched(string(secondDay))
+	startup := woken.Prompted()
+	if strings.Contains(startup, waitNote) || strings.Contains(startup, cacheAnswerText) {
+		t.Fatalf("first prompt to freshly started member was %q, want its startup prompt before tender resume or ask answer", startup)
+	}
+	w.awaitTimer(claudemod.PollHoldTimer)
+	woken.Reply("Charter loaded. <!-- attn:state=idle -->")
+
+	resumePrompt := woken.Prompted()
+	if !woken.ThroughMod || !strings.Contains(resumePrompt, waitNote) {
+		t.Fatalf("second prompt to woken member was %q (through mod: %t), want the wait note through the mod after startup finished", resumePrompt, woken.ThroughMod)
+	}
+	woken.Reply("Checking the answer. <!-- attn:state=idle -->")
+
+	answerPrompt := woken.Prompted()
+	if !woken.ThroughMod || !woken.AsUser || !strings.Contains(answerPrompt, cacheAnswerText) {
+		t.Fatalf("third prompt to woken member was %q (through mod: %t, as user: %t), want the ask answer after the wait note", answerPrompt, woken.ThroughMod, woken.AsUser)
+	}
+	awaitWaitEnded(t, app, mark, seed)
+}
+
 func TestACrewMemberStillOpenAfterItsWaitHearsNewsButNotItsOwnMoves(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		cli, seed, first := waitingCrewMember(t, w)

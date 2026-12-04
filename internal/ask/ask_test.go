@@ -29,6 +29,22 @@ func TestParseReadsQuestionBlocksBetweenMarkdown(t *testing.T) {
 			"```mermaid\n:::question\n```",
 			"[{\"markdown\":\"```mermaid\\n:::question\\n```\"}]",
 		},
+		"inline triple backticks do not swallow a following question block": {
+			"```foo```\n\n:::question\nShip it?\n- [ ] Yes\n:::",
+			"[{\"markdown\":\"```foo```\"},{\"question\":{\"choices\":[{\"label\":\"Yes\"}],\"key\":\"q1\",\"kind\":\"one\",\"prompt\":\"Ship it?\"}}]",
+		},
+		"backtick info string containing a backtick does not open a fence": {
+			"````a`b\n\n:::question\nShip it?\n- [ ] Yes\n:::",
+			"[{\"markdown\":\"````a`b\"},{\"question\":{\"choices\":[{\"label\":\"Yes\"}],\"key\":\"q1\",\"kind\":\"one\",\"prompt\":\"Ship it?\"}}]",
+		},
+		"longer backtick fence stays open past a shorter closing run": {
+			"````\n```\n:::question\n````",
+			"[{\"markdown\":\"````\\n```\\n:::question\\n````\"}]",
+		},
+		"tilde fence allows tildes in its info string and closes on a tilde run": {
+			"~~~a~b\n:::question\n~~~\n\n:::question\nShip it?\n- [ ] Yes\n:::",
+			"[{\"markdown\":\"~~~a~b\\n:::question\\n~~~\"},{\"question\":{\"choices\":[{\"label\":\"Yes\"}],\"key\":\"q1\",\"kind\":\"one\",\"prompt\":\"Ship it?\"}}]",
+		},
 		"a code fence inside a block keeps its :::": {
 			":::question\nWhich?\n```\n:::\n```\n- [ ] A\n:::",
 			"[{\"question\":{\"choices\":[{\"label\":\"A\"}],\"context\":\"```\\n:::\\n```\",\"key\":\"q1\",\"kind\":\"one\",\"prompt\":\"Which?\"}}]",

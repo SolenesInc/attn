@@ -93,7 +93,7 @@ func (s *Store) DueSeedWaits(now time.Time) ([]string, error) {
 	return s.seedIDs(`SELECT seed_id FROM seed_waits WHERE ended = '' AND deadline <= ? ORDER BY seed_id`, now.Unix())
 }
 
-func (s *Store) PostWaitWake(item inbox.Item, seedID string, setAt, at time.Time) (bool, error) {
+func (s *Store) PostWaitWake(item inbox.Item, seedID string, setAt, at time.Time, replace bool, existingWakeID string) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	tx, err := s.db.Begin()
@@ -106,7 +106,35 @@ func (s *Store) PostWaitWake(item inbox.Item, seedID string, setAt, at time.Time
 		seedID, setAt.UTC().Format(time.RFC3339Nano)).Scan(&open); err != nil || !open {
 		return false, err
 	}
-	if err := putInbox(tx, item, at); err != nil {
+	if !replace {
+		var exists bool
+		if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM inbox_items WHERE id = ? OR (? != '' AND id = ? AND read_at = ''))`,
+			item.ID, existingWakeID, existingWakeID).Scan(&exists); err != nil || exists {
+			return false, err
+		}
+		if err := putInbox(tx, item, at); err != nil {
+			return false, err
+		}
+		return true, tx.Commit()
+	}
+	var readAt string
+	err = tx.QueryRow(`SELECT read_at FROM inbox_items WHERE id = ?`, item.ID).Scan(&readAt)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return false, err
+	}
+	if err == nil {
+		if readAt != "" {
+			return false, nil
+		}
+		if _, err := tx.Exec(`UPDATE inbox_items SET attempts = 0, attempted_at = '' WHERE id = ? AND read_at = ''`, item.ID); err != nil {
+			return false, err
+		}
+	} else {
+		if err := putInbox(tx, item, at); err != nil {
+			return false, err
+		}
+	}
+	if _, err := tx.Exec(`DELETE FROM inbox_delivery WHERE address = ?`, item.To.String()); err != nil {
 		return false, err
 	}
 	return true, tx.Commit()
@@ -184,7 +212,10 @@ func putSeedWait(tx *sql.Tx, seedID string, wait SeedWait) error {
 		ON CONFLICT(seed_id) DO UPDATE SET profile_id = excluded.profile_id, tender = excluded.tender, note = excluded.note,
 			deadline = excluded.deadline, conditions = excluded.conditions, set_at = excluded.set_at, set_by = excluded.set_by, ended = ''`,
 		seedID, wait.ProfileID, wait.Tender, wait.Note, wait.Deadline.Unix(), string(stored), wait.SetAt.UTC().Format(time.RFC3339Nano), wait.SetBy)
-	return err
+	if err != nil {
+		return err
+	}
+	return withdrawInbox(tx, InboxKey{To: who.ToTenderOf(seedID), Kind: inbox.Notice, Key: garden.WaitWakeKey})
 }
 
 func endSeedWait(tx *sql.Tx, seedID string, end WaitEnding) error {

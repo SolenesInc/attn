@@ -852,3 +852,85 @@ func TestSeedWaitEndOverWebSocketWakesOrCancelsAWaitingSeed(t *testing.T) {
 	}
 	endedBy(t, cli, delegated.SeedID, protocol.SeedWaitEndCauseCanceled, false)
 }
+
+func TestADeadlineTickDoesNotClobberAPendingWakeNowNotice(t *testing.T) {
+	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+		app, cli := w.App(), w.Client()
+		driver, delegated := pluginTender(t, w, pluginTenderCapabilities)
+		waitAndClose(t, w, cli, delegated, client.SeedWaitOptions{Note: waitNote, In: "20m"})
+		setSetting(t, app, "garden.tender_resume", "off")
+
+		seed := delegated.SeedID
+		asUser := cli.WithGardenProfile(protocol.Deref(delegated.ProfileID), "")
+		if woke, err := asUser.SeedWait(seed, client.SeedWaitOptions{WakeNow: true}); err != nil || !woke.Changed {
+			t.Fatalf("wake-now under tender_resume=off = %+v, %v; want changed", woke, err)
+		}
+		stillClosed(t, cli, delegated, "wake-now under tender_resume=off")
+
+		w.advance(30 * time.Minute)
+		stillClosed(t, cli, delegated, "deadline tick after pending wake-now under off")
+
+		setSetting(t, app, "garden.tender_resume", "on")
+		sendAgentMessage(t, cli, "sender", seed, "checking in")
+		mail := resumedForItsOwnWork(t, w, driver, delegated, "checking in after wake-now and deadline tick")
+		if !strings.Contains(mail, "woke the wait on seed") || strings.Contains(mail, "reached its deadline") {
+			t.Fatalf("resumed tender read %q, want the original wake-now notice and no deadline notice", mail)
+		}
+		endedBy(t, cli, seed, protocol.SeedWaitEndCauseWakeNow, true)
+	})
+}
+
+func TestReplacingAWaitWhoseWakeNoticeIsUnreadLetsTheReplacementDeadlineFire(t *testing.T) {
+	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+		app, cli := w.App(), w.Client()
+		driver, delegated := pluginTender(t, w, pluginTenderCapabilities)
+		waitAndClose(t, w, cli, delegated, client.SeedWaitOptions{Note: "First wait", In: "20m"})
+		setSetting(t, app, "garden.tender_resume", "off")
+
+		seed := delegated.SeedID
+		asUser := cli.WithGardenProfile(protocol.Deref(delegated.ProfileID), "")
+		if woke, err := asUser.SeedWait(seed, client.SeedWaitOptions{WakeNow: true}); err != nil || !woke.Changed {
+			t.Fatalf("wake-now on first wait = %+v, %v", woke, err)
+		}
+		setSetting(t, app, "garden.tender_resume", "on")
+		if _, err := asUser.SeedWait(seed, client.SeedWaitOptions{Note: waitNote, In: "20m"}); err != nil {
+			t.Fatalf("replace wait: %v", err)
+		}
+
+		w.advance(30 * time.Minute)
+		mail := resumedForItsOwnWork(t, w, driver, delegated, "replacement wait deadline")
+		if !strings.Contains(mail, "reached its deadline") || !strings.Contains(mail, waitNote) || strings.Contains(mail, "woke the wait on seed") {
+			t.Fatalf("resumed tender read %q, want only the replacement wait's deadline", mail)
+		}
+		endedBy(t, cli, seed, protocol.SeedWaitEndCauseDeadline, true)
+	})
+}
+
+func TestAnUnawaitedConditionNoticeFromAnEarlierWaitDoesNotEndAReplacementWait(t *testing.T) {
+	inBubble(t, func(t *testing.T, w *world) {
+		cli := w.Client()
+		registerSessions(t, w, cli, "tender", "other")
+		seed := plantSeedAs(t, cli, "tender", "Ship the release")
+		lifeMove(t, cli, "tender", seed, "tend", "", "")
+		first := plantSeedAs(t, cli, "other", "First dependency")
+		second := plantSeedAs(t, cli, "other", "Second dependency")
+
+		asTender := cli.WithGardenProfile("", "tender")
+		if _, err := asTender.SeedWait(seed, client.SeedWaitOptions{Note: "After first closes", In: "1h", SeedCloses: []string{first}, Stay: true}); err != nil {
+			t.Fatalf("first wait: %v", err)
+		}
+		lifeMove(t, cli, "other", first, "harvest", "Done.", "")
+		synctest.Wait()
+
+		if _, err := asTender.SeedWait(seed, client.SeedWaitOptions{Note: "After second closes", In: "1h", SeedCloses: []string{second}, Stay: true}); err != nil {
+			t.Fatalf("replacement wait: %v", err)
+		}
+		mail := seedMail(t, cli, "tender", seed)
+		if len(mail) != 1 || protocol.Deref(mail[0].SourceID) != first {
+			t.Fatalf("seed mailbox holds %+v, want the unread notice from %s closing", mail, first)
+		}
+		if shown := lifeShow(t, cli, seed).Seed; !waitOpen(shown) || shown.Wait.Note != "After second closes" {
+			t.Fatalf("reading %s's notice ended the replacement wait on %s: %+v", first, second, shown.Wait)
+		}
+	})
+}

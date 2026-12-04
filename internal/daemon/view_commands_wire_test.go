@@ -589,6 +589,46 @@ func TestWakeNowOnAWaitWhoseWorktreeIsGoneLeavesItWaitingAndOffersResumeHereAndH
 	stillClosed(t, w.Client(), delegated, "Wake now on a removed worktree")
 }
 
+func TestRepeatedWakeNowAfterUnblockingResumesTheWaitingTender(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app, cli := w.App(), w.Client()
+	delegated, tile := waitingTenderOnHome(t, w)
+	session, seed := string(delegated.SessionID), delegated.SeedID
+
+	setSetting(t, app, "garden.tender_resume", "off")
+	firstMark := len(app.Log())
+	if ran := runViewCommandOn(t, app, tile, "wake-now", listOf(t, tile.View, "waits"), seed); !ran.Success {
+		t.Fatalf("first wake-now under off: %s", protocol.Deref(ran.Error))
+	}
+	testworld.AwaitSince(app, firstMark, protocol.EventDesktopTileContent, func(m protocol.DesktopTileContentMessage) bool {
+		return m.TileID == "tile-view-sessions" && viewCommandPhase(m, "wake-now") == "done"
+	})
+	stillClosed(t, cli, delegated, "first wake-now under off")
+
+	setSetting(t, app, "garden.tender_resume", "on")
+	mark := len(app.Log())
+	if ran := runViewCommandOn(t, app, tile, "wake-now", listOf(t, tile.View, "waits"), seed); !ran.Success {
+		t.Fatalf("repeated wake-now after turning tender_resume back on: %s", protocol.Deref(ran.Error))
+	}
+	w.awaitJobsSettled()
+	resumed := w.Launched(session)
+	if !resumed.Resumed {
+		t.Fatalf("repeated Wake now ran %s %q, want it resuming the tender's conversation", resumed.Harness, resumed.Argv)
+	}
+	if got := resumed.DeliveredPrompt(); !strings.Contains(got, waitNote) {
+		t.Fatalf("the tender woken on retry received %q, want its wait note", got)
+	}
+	if mail := seedMail(t, cli, session, seed); len(mail) != 1 || protocol.Deref(mail[0].SourceID) != "seed-wait-wake-now" {
+		t.Fatalf("the woken tender's seed mailbox holds %+v, want the wake-now item", mail)
+	}
+	endedBy(t, cli, seed, protocol.SeedWaitEndCauseWakeNow, true)
+	homeSessionsTile(t, app, mark, func(v *protocol.ViewDocument) bool {
+		_, waiting := waitRowFor(t, v, "waits", seed)
+		_, ended := waitRowFor(t, v, "ended_waits", seed)
+		return !waiting && ended
+	})
+}
+
 func TestAWaitEndedByItsSeedWitheringStaysUnderEndedWaitsNamedByItsSeed(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()

@@ -98,7 +98,7 @@ func fileReference(written string, machines []machinename.Machine, place Place) 
 	if rest == "" {
 		return protocol.AskReference{}, false, nil
 	}
-	if !filepath.IsAbs(rest) && !strings.HasPrefix(rest, "~") {
+	if !filepath.IsAbs(rest) && rest != "~" && !strings.HasPrefix(rest, "~/") {
 		if place.BaseDir == "" {
 			return protocol.AskReference{}, false, nil
 		}

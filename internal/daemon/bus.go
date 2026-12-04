@@ -134,7 +134,11 @@ func wireProjections() []projection {
 func buildWireProjections() []projection {
 	return []projection{
 		{filter: bus.Filter{FactOutpostChanged}, apply: func(d *Daemon, _ bus.Event) { d.projectOutpostsUpdated() }},
-		{filter: bus.Filter{FactOutpostChanged, FactWorktreeCreated, FactWorktreeDeleted}, apply: func(d *Daemon, _ bus.Event) { d.projectWakeChecks() }},
+		{filter: bus.Filter{FactOutpostChanged, FactWorktreeCreated, FactWorktreeDeleted, FactCrewUpdated, FactSettingChanged}, apply: func(d *Daemon, ev bus.Event) {
+			if ev.Name != FactSettingChanged || ev.Subject == setting.GardenTenderResume.Key {
+				d.projectWakeChecks()
+			}
+		}},
 		{filter: bus.Filter{FactUpdateChanged}, apply: func(d *Daemon, _ bus.Event) { d.projectUpdateRun() }},
 		{filter: bus.Filter{FactCrewRegistered, FactCrewUpdated, FactAutomationChanged, FactSettingChanged}, apply: func(d *Daemon, ev bus.Event) {
 			if ev.Name != FactSettingChanged || ev.Subject == setting.ProjectsDirectory.Key {

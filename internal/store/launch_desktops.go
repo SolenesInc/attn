@@ -144,6 +144,15 @@ func currentLaunchItems(tx *sql.Tx) ([]LaunchDesktopItem, error) {
 }
 
 func saveLaunchSetting(tx *sql.Tx, now string, kind, id string, setting LaunchDesktopSetting, bumpAutomationRevision bool) error {
+	if kind == "automation" {
+		var member string
+		if err := tx.QueryRow(`SELECT COALESCE(json_extract(spec_json, '$.member'), '') FROM automation_definitions WHERE id = ? AND deleted_at = ''`, id).Scan(&member); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if member != "" {
+			return profiles.Errorf(profiles.CodeInvalid, "an automation that messages a member opens no desktop")
+		}
+	}
 	item, err := loadCurrentLaunchItem(tx, kind, id)
 	if err != nil {
 		return err
@@ -272,7 +281,7 @@ func (s *Store) SetLaunchDesktop(kind, id string, setting LaunchDesktopSetting) 
 }
 
 var launchItemQueries = [][2]string{
-	{"automation", `SELECT id FROM automation_definitions WHERE deleted_at = '' AND profile_id IN (SELECT id FROM profiles WHERE deleted_at = '') ORDER BY id`},
+	{"automation", `SELECT id FROM automation_definitions WHERE deleted_at = '' AND COALESCE(json_extract(spec_json, '$.member'), '') = '' AND profile_id IN (SELECT id FROM profiles WHERE deleted_at = '') ORDER BY id`},
 	{"crew", `SELECT member_key FROM crew_members WHERE retired_at = '' AND profile_id IN (SELECT id FROM profiles WHERE deleted_at = '') ORDER BY member_key`},
 }
 

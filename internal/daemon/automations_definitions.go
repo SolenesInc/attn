@@ -133,7 +133,7 @@ func (d *Daemon) automationApplyLocked(ctx context.Context, spec automation.Defi
 		owner = existing.ProfileID
 	}
 	if spec.Member != "" {
-		if launch != nil && launch.ref != nil {
+		if launch != nil && (launch.ref != nil || launch.setting != nil) {
 			return nil, &automationRefusal{Code: automationErrCodeValidation, Err: errors.New("an automation that messages a member opens no desktop; leave out the launch desktop")}
 		}
 		if spec, canonical, err = d.addressAutomationMember(spec, owner); err != nil {

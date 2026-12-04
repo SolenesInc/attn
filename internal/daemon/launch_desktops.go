@@ -1,9 +1,12 @@
 package daemon
 
 import (
+	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 
+	"github.com/victorarias/attn/internal/automation"
 	"github.com/victorarias/attn/internal/profiles"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/store"
@@ -25,11 +28,18 @@ func protocolLaunchItem(item store.LaunchDesktopItem) protocol.LaunchDesktopItem
 
 func (d *Daemon) launchDesktopResult(action, requestID, kind, id string, setting *protocol.LaunchDesktopSetting, ref, name *string) protocol.LaunchDesktopResultMessage {
 	write := setting != nil || ref != nil
+	result := protocol.LaunchDesktopResultMessage{Event: protocol.EventLaunchDesktopResult, Action: action, RequestID: requestID}
 	if kind == "automation" && write {
 		d.automationMu.Lock()
 		defer d.automationMu.Unlock()
+		if member, checkErr := d.automationTargetsMember(id); checkErr != nil {
+			result.Error = protocol.Ptr(checkErr.Error())
+			return result
+		} else if member {
+			result.Error = protocol.Ptr("an automation that messages a member opens no desktop")
+			return result
+		}
 	}
-	result := protocol.LaunchDesktopResultMessage{Event: protocol.EventLaunchDesktopResult, Action: action, RequestID: requestID}
 	if id == "" && !write {
 		profiles, readErr := d.store.ListProfiles(false)
 		if readErr != nil {
@@ -114,6 +124,22 @@ func (d *Daemon) launchDesktopResult(action, requestID, kind, id string, setting
 		}
 	}
 	return result
+}
+
+func (d *Daemon) automationTargetsMember(id string) (bool, error) {
+	definitionID, err := strconv.Atoi(strings.TrimSpace(id))
+	if err != nil {
+		return false, nil
+	}
+	def, err := d.store.GetAutomationDefinition(definitionID)
+	if err != nil || def == nil {
+		return false, err
+	}
+	var spec automation.DefinitionSpec
+	if err := json.Unmarshal([]byte(def.SpecJSON), &spec); err != nil {
+		return false, nil
+	}
+	return spec.Member != "", nil
 }
 
 func (d *Daemon) handleLaunchDesktopGet(client *wsClient, msg *protocol.LaunchDesktopGetMessage) {

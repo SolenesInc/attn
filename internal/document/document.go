@@ -161,6 +161,9 @@ func (f *Fence) Track(line string) {
 	for _, char := range []string{"`", "~"} {
 		run := len(trimmed) - len(strings.TrimLeft(trimmed, char))
 		if run >= 3 {
+			if char == "`" && strings.Contains(trimmed[run:], "`") {
+				return
+			}
 			f.marker = strings.Repeat(char, run)
 			return
 		}

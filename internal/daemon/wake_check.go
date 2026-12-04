@@ -59,6 +59,9 @@ func (d *Daemon) tenderWakeRisk(seed garden.Seed, open func(protocol.SessionID) 
 	if open(sessionID) {
 		return ""
 	}
+	if !d.tenderResumeOn(seed.ProfileID) {
+		return "garden.tender_resume=off resumes no closed tender"
+	}
 	continuation := d.wakeContinuation(seed, checkLocalResume)
 	if reason := d.continuationMismatch(seed, continuation, true); reason != "" {
 		return reason

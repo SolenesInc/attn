@@ -264,15 +264,24 @@ func (s *Store) UpsertAutomationDefinitionWithLaunch(id int, name, specJSON, pro
 		return nil, err
 	}
 	stamp, itemID := now.UTC().Format(sortableTimeFormat), strconv.Itoa(id)
-	if launch != nil {
+	oldHadMember := false
+	if !activation {
+		var prev automation.DefinitionSpec
+		if json.Unmarshal([]byte(oldSpec), &prev) == nil {
+			oldHadMember = prev.Member != ""
+		}
+	}
+	if spec.Member != "" {
+		_, err = tx.Exec(`DELETE FROM launch_desktops WHERE kind = 'automation' AND item_id = ?`, itemID)
+	} else if launch != nil {
 		err = saveLaunchSetting(tx, stamp, "automation", itemID, *launch, !activation && oldSpec == specJSON)
-	} else if activation {
+	} else if activation || oldHadMember {
 		err = startOnOwnDesktop(tx, "automation", itemID)
 	}
 	if err != nil {
 		return nil, err
 	}
-	if !activation {
+	if !activation && spec.Member == "" {
 		if err := renameEphemeralLaunchDesktop(tx, "automation", itemID, name); err != nil {
 			return nil, err
 		}

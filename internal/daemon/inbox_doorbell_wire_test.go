@@ -1,11 +1,16 @@
 package daemon_test
 
 import (
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"github.com/victorarias/attn/internal/config"
+	"github.com/victorarias/attn/internal/inbox"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/store"
+	"github.com/victorarias/attn/internal/who"
 )
 
 func sessionTendingASeed(t *testing.T, w *world) (*bubbleClaude, string) {
@@ -172,6 +177,64 @@ func TestAReopenedSessionWaitsOutTheDoorbellItHadBeforeItsClose(t *testing.T) {
 		back.reply("Later. <!-- attn:state=idle -->")
 		if got := back.promptsContaining(inboxDoorbell); got != 1 {
 			t.Fatalf("doorbells after the attempt delay=%d, want one: %q", got, back.prompts())
+		}
+	})
+}
+
+func TestALapsedSteerUnderAnActiveDoorbellReArmsTheDoorbellTimer(t *testing.T) {
+	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+		cli := w.Client()
+		day, _ := sessionTendingASeed(t, w)
+		sendAgentMessage(t, cli, "sender", day.id, "First unread message")
+		day.reply("Later. <!-- attn:state=idle -->")
+		if got := day.promptsContaining(inboxDoorbell); got != 1 {
+			t.Fatalf("doorbells=%d, want one", got)
+		}
+
+		w.advance(time.Minute)
+		steered := sendPeerMessage(t, cli, "sender", day.id, "Lapsed steer while idle", "steer")
+		if steered.Status != protocol.AgentMsgStatusQueued || strings.Contains(steered.Detail, "attempt id") {
+			t.Fatalf("lapsed steer under an active doorbell = %+v, want queued without a lane error", steered)
+		}
+		if got := day.promptsContaining(inboxDoorbell); got != 1 {
+			t.Fatalf("lapsed steer rang an extra doorbell immediately: %q", day.prompts())
+		}
+
+		w.advance(4 * time.Minute)
+		day.reply("Reading now. <!-- attn:state=idle -->")
+		if got := day.promptsContaining(inboxDoorbell); got != 2 {
+			t.Fatalf("doorbells=%d after the remaining attempt delay, want the re-armed timer to ring: %q", got, day.prompts())
+		}
+	})
+}
+
+func TestAnUnreadablePendingSeedDoesNotBreakInboxResolutionForOtherSessions(t *testing.T) {
+	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+		w.stop()
+		db, err := store.NewWithDB(config.DBPath())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.PutInbox(inbox.Item{
+			ID:   "orphaned-seed-item",
+			To:   who.ToTenderOf("s-missing1"),
+			Kind: inbox.Notice,
+			Text: "orphaned seed notice",
+		}, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Close(); err != nil {
+			t.Fatal(err)
+		}
+		w.start()
+		app, cli := w.App(), w.Client()
+		day := w.bubbleClaude(t, app, "shop")
+		registerSessions(t, w, cli, "sender")
+
+		sendAgentMessage(t, cli, "sender", day.id, "Still reaches healthy sessions")
+		items := readInbox(t, cli, day.id, 0).Items
+		if len(items) != 1 || items[0].Content != "Still reaches healthy sessions" {
+			t.Fatalf("healthy session inbox = %+v, want its message despite an unreadable pending seed", items)
 		}
 	})
 }

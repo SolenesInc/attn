@@ -9,6 +9,7 @@ import (
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/testworld"
 )
 
 func wakeCheckOf(t *testing.T, cli *client.Client, seed string) protocol.WakeCheck {
@@ -189,5 +190,91 @@ func TestPullRequestFeedbackPostedBeforeAWaitMovesTheWatchToTheSeedStillReachesT
 		if strings.Contains(item.Content, "Split the migration") && item.Address != "seed:"+seed {
 			t.Fatalf("the comment reached %s, want the seed's mailbox", item.Address)
 		}
+	}
+}
+
+func TestWakeCheckReportsTenderResumeOffAndProjectsSettingAndCrewChanges(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app, cli := w.App(), w.Client()
+	delegated := seedResumeDelegate(t, w, fakeagent.Codex, "off-check")
+	tender := w.Launched(string(delegated.SessionID))
+	tender.Prompted()
+	waitingAndClosed(t, w, cli, delegated, tender)
+	wakesOK(t, cli, delegated.SeedID, "the tender closed")
+
+	awaitWakeCheck := func(mark int, seed string, state protocol.WakeCheckState, reason string) {
+		t.Helper()
+		testworld.AwaitSince(app, mark, protocol.EventGardenSeedsChanged, func(m protocol.GardenSeedsChangedMessage) bool {
+			return slices.ContainsFunc(m.Seeds, func(s protocol.Seed) bool {
+				return s.ID == seed && s.Wait != nil && s.Wait.Check != nil &&
+					s.Wait.Check.State == state && (reason == "" || strings.Contains(protocol.Deref(s.Wait.Check.Reason), reason))
+			})
+		})
+	}
+
+	mark := len(app.Log())
+	setSetting(t, app, "garden.tender_resume", "off")
+	awaitWakeCheck(mark, delegated.SeedID, protocol.WakeCheckStateAtRisk, "garden.tender_resume=off")
+
+	mark = len(app.Log())
+	setSetting(t, app, "garden.tender_resume", "on")
+	awaitWakeCheck(mark, delegated.SeedID, protocol.WakeCheckStateOk, "")
+
+	if _, err := cli.CrewCreate("Fern", "codex"); err != nil {
+		t.Fatal(err)
+	}
+	day, err := cli.CrewStart("Fern", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Launched(string(day.SessionID)).Prompted()
+	memberSeed := plantSeedAs(t, cli, string(day.SessionID), "Wait on member")
+	lifeMove(t, cli, string(day.SessionID), memberSeed, "tend", "", "")
+	if _, err := cli.WithGardenProfile("", day.SessionID).SeedWait(memberSeed, client.SeedWaitOptions{Note: waitNote, In: "6h", Stay: true}); err != nil {
+		t.Fatalf("member seed wait: %v", err)
+	}
+	wakesOK(t, cli, memberSeed, "member wait set")
+
+	mark = len(app.Log())
+	retireCrew(t, cli, "fern")
+	awaitWakeCheck(mark, memberSeed, protocol.WakeCheckStateAtRisk, "retired")
+}
+
+func TestSeedWaitWithPRRefusesToCloseWhenTheSessionHoldsAnUnreadPRWatchNotice(t *testing.T) {
+	gh := serveWatchedPullRequest(t, watchedPullRequestGitHub{state: "OPEN", mergeStateStatus: "BLOCKED"})
+	w := newWorld(t, fakeagent.Codex)
+	app, cli := w.App(), w.Client()
+	delegated := seedResumeDelegate(t, w, fakeagent.Codex, "unread-pr-wait")
+	session, seed := delegated.SessionID, delegated.SeedID
+	first := w.Launched(string(session))
+	first.Prompted()
+	if err := cli.WatchSessionPullRequest(session, "", watchedPullRequestURL, protocol.PullRequestWatchModeGreen, ""); err != nil {
+		t.Fatalf("watch PR: %v", err)
+	}
+	awaitWatchedPullRequest(app, string(session), func(pr protocol.SessionPullRequest) bool { return protocol.Deref(pr.ReadinessState) == "blocked" })
+
+	gh.set(func(gh *watchedPullRequestGitHub) { gh.mergeStateStatus = "CLEAN" })
+	w.tickSchedulesUntil("the PR ready notice arrives in the session inbox", func() bool {
+		prs, err := cli.PullRequests(session, "")
+		return err == nil && len(prs) == 1 && protocol.Deref(prs[0].ReadinessState) == "ready"
+	})
+
+	asTender := cli.WithGardenProfile(protocol.Deref(delegated.ProfileID), session)
+	_, err := asTender.SeedWait(seed, client.SeedWaitOptions{Note: waitNote, In: "6h", PullRequests: []string{watchedPullRequestURL}})
+	if err == nil || !strings.Contains(err.Error(), "unread item(s)") {
+		t.Fatalf("seed wait --pr with an unread PR notice on the session = %v, want unread wake refusal", err)
+	}
+	if wait := lifeShow(t, cli, seed).Seed.Wait; wait != nil {
+		t.Fatalf("the refused wait was saved: %+v", wait)
+	}
+	if closed := protocol.Deref(showSession(t, cli, string(session)).ClosedAt); closed != "" {
+		t.Fatalf("the refused wait closed its tender at %s", closed)
+	}
+
+	if mail := readInbox(t, cli, string(session), 0).Items; len(mail) == 0 {
+		t.Fatal("expected the unread PR notice in the session inbox")
+	}
+	if _, err := asTender.SeedWait(seed, client.SeedWaitOptions{Note: waitNote, In: "6h", PullRequests: []string{watchedPullRequestURL}}); err != nil {
+		t.Fatalf("seed wait --pr after reading the PR notice: %v", err)
 	}
 }

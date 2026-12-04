@@ -141,7 +141,8 @@ func (d *Daemon) inboxAddressesOf(sessionID protocol.SessionID) ([]who.Address, 
 		seedID, _ := address.TenderOf()
 		seed, _, err := d.readSeed(seedID)
 		if err != nil {
-			return nil, err
+			d.logf("inbox: skip pending seed %s for session %s: %v", seedID, sessionID, err)
+			continue
 		}
 		if key, ok := member.Member(); seed.Tender == who.Session(sessionID) || (ok && seed.Tender == member && d.crewProfileID(key.String()) == seed.ProfileID) {
 			addresses = append(addresses, address)

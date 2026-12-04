@@ -3,6 +3,8 @@ package daemon_test
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -152,5 +154,81 @@ func TestAMemberAutomationShownAfterARenameAppliesBackToTheSameMember(t *testing
 	reapplied := applyAutomation(t, cli, shown.SpecYaml)
 	if reapplied.Member == nil || reapplied.Member.Ref != "member:fern" || reapplied.Member.Name != "Ivy" {
 		t.Errorf("applying the shown definition %q gave member %+v, want it to still message Ivy (member:fern), not the new Fern", shown.SpecYaml, reapplied.Member)
+	}
+}
+
+func TestMemberAutomationsStayOutOfLaunchDesktopsAndRefuseDesktopAssignment(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	if _, err := cli.CrewCreate("Fern", "claude"); err != nil {
+		t.Fatal(err)
+	}
+	applied := applyAutomation(t, cli, memberAutomation("Fern"))
+	id := strconv.Itoa(applied.ID)
+
+	listLaunchItems := func(reqID string) []protocol.LaunchDesktopItem {
+		res := testworld.Request(app, protocol.LaunchDesktopGetMessage{Cmd: protocol.CmdLaunchDesktopGet, RequestID: reqID},
+			protocol.EventLaunchDesktopResult, func(r protocol.LaunchDesktopResultMessage) bool { return r.RequestID == reqID })
+		if !res.Success {
+			t.Fatalf("launch_desktop_get %s: %+v", reqID, res)
+		}
+		return res.Items
+	}
+	hasAutomationItem := func(items []protocol.LaunchDesktopItem, itemID string) bool {
+		return slices.ContainsFunc(items, func(item protocol.LaunchDesktopItem) bool {
+			return item.Kind == protocol.LaunchDesktopKindAutomation && item.ItemID == itemID
+		})
+	}
+	if items := listLaunchItems("list-member-new"); hasAutomationItem(items, id) {
+		t.Fatalf("member automation %s leaked into launch desktop items: %+v", id, items)
+	}
+
+	applyWithSetting := testworld.Request(app, protocol.AutomationApplyMessage{
+		Cmd:                  protocol.CmdAutomationApply,
+		RequestID:            protocol.Ptr("member-with-setting"),
+		DefinitionYaml:       memberAutomation("Fern"),
+		LaunchDesktopSetting: &protocol.LaunchDesktopSetting{DesktopName: protocol.Ptr("Checks")},
+	}, protocol.EventAutomationApplyResult, automationAnswer[protocol.AutomationApplyResultMessage]("member-with-setting"))
+	if applyWithSetting.Success || !strings.Contains(protocol.Deref(applyWithSetting.Error), "opens no desktop") {
+		t.Fatalf("applying a member automation with launch_desktop_setting = %+v, want refusal", applyWithSetting)
+	}
+
+	setDesktop := testworld.Request(app, protocol.LaunchDesktopSetMessage{
+		Cmd:       protocol.CmdLaunchDesktopSet,
+		RequestID: "set-member-desktop",
+		Kind:      protocol.LaunchDesktopKindAutomation,
+		ItemID:    id,
+		Setting:   &protocol.LaunchDesktopSetting{DesktopName: protocol.Ptr("Checks")},
+	}, protocol.EventLaunchDesktopResult, func(r protocol.LaunchDesktopResultMessage) bool { return r.RequestID == "set-member-desktop" })
+	if setDesktop.Success || !strings.Contains(protocol.Deref(setDesktop.Error), "opens no desktop") {
+		t.Fatalf("setting a launch desktop on a member automation = %+v, want refusal", setDesktop)
+	}
+
+	regular := applyAutomation(t, cli, fmt.Sprintf(`api_version: attn.dev/automations/v1alpha1
+name: Regular check
+trigger: {type: manual}
+launch: {driver: claude}
+location: {type: directory, path: %s}
+prompt: Check the repo.
+`, t.TempDir()))
+	regID := strconv.Itoa(regular.ID)
+	if items := listLaunchItems("list-regular"); !hasAutomationItem(items, regID) {
+		t.Fatalf("regular automation %s missing from launch desktop items: %+v", regID, items)
+	}
+	converted := applyAutomation(t, cli, fmt.Sprintf(`api_version: attn.dev/automations/v1alpha1
+id: %d
+name: Regular check
+trigger: {type: manual}
+member: Fern
+prompt: Check the repo.
+`, regular.ID))
+	if converted.LaunchDesktop != nil {
+		t.Fatalf("converted member automation still has LaunchDesktop = %+v", converted.LaunchDesktop)
+	}
+	if items := listLaunchItems("list-converted"); hasAutomationItem(items, regID) {
+		t.Fatalf("converted member automation %s still in launch desktop items: %+v", regID, items)
+	}
+	if _, err := cli.SetAutomationLaunchDesktop(regular.ID, "own", nil); err == nil || !strings.Contains(err.Error(), "opens no desktop") {
+		t.Fatalf("CLI SetAutomationLaunchDesktop on converted member automation = %v, want refusal", err)
 	}
 }

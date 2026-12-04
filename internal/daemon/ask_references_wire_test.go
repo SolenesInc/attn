@@ -3,6 +3,7 @@ package daemon_test
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -31,13 +32,20 @@ func TestAnAsksLinksAndCodeBlocksNameTheMachineTheyAreOnAndAMisspelledMachineIsR
 		return opened, err
 	}
 
-	opened, err := ask("Read [the plan](notes/plan.md) and [its twin](Far:~/notes/plan.md), or [the web](https://example.com/plan.md) and [the bucket](s3://shop/plan.md).\n\n" +
+	localHome, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	opened, err := ask("Read [the plan](notes/plan.md), [home](~), [home plan](~/plan.md), [alice](~alice/plan.md), [far alice](far:~alice/plan.md) and [its twin](Far:~/notes/plan.md), or [the web](https://example.com/plan.md) and [the bucket](s3://shop/plan.md).\n\n" +
 		"```sh far:/srv/shop\nmake test\n```\n\n:::question\nShip it?\n:::\n")
 	if err != nil {
 		t.Fatalf("ask: %v", err)
 	}
 	want := []protocol.AskReference{
 		{Kind: protocol.AskReferenceKindFile, Text: "notes/plan.md", Path: filepath.Join(folder, "notes/plan.md"), Line: 1},
+		{Kind: protocol.AskReferenceKindFile, Text: "~", Path: localHome, Line: 1},
+		{Kind: protocol.AskReferenceKindFile, Text: "~/plan.md", Path: filepath.Join(localHome, "plan.md"), Line: 1},
+		{Kind: protocol.AskReferenceKindFile, Text: "~alice/plan.md", Path: filepath.Join(folder, "~alice/plan.md"), Line: 1},
 		{Kind: protocol.AskReferenceKindFile, Text: "Far:~/notes/plan.md", Host: protocol.Ptr(far), Path: farHome + "/notes/plan.md", Line: 1},
 		{Kind: protocol.AskReferenceKindCommand, Text: "far:/srv/shop", Host: protocol.Ptr(far), Path: "/srv/shop", Line: 3},
 	}

@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -96,7 +97,7 @@ func (d *Daemon) seedWaitRequest(msg *seedWaitRequest, setter who.Actor) (*proto
 	var closing protocol.SessionID
 	if closeSelf {
 		closing = caller.ID
-		if err := d.unreadWakeRefusal(caller, seed.ID, &wait); err != nil {
+		if err := d.unreadWakeRefusal(caller, seed.ID, &wait, watched); err != nil {
 			return nil, nil, err
 		}
 		if err := d.refuseClosingWaitWithHeldAsks(caller.ID, seed.ID); err != nil {
@@ -297,6 +298,9 @@ func (d *Daemon) waitEndOf(seed garden.Seed, wait store.SeedWait, item inbox.Ite
 		}
 		end.Cause = garden.WaitEndWakeNow
 	case item.Kind == inbox.Notice && item.Hint == seedWaitConditionHint:
+		if !slices.Contains(wait.SeedsAwaited(), item.Source) {
+			return end, false, nil
+		}
 		end.Cause, end.Detail = garden.WaitEndCondition, item.Source+" closed"
 	case item.Kind == inbox.Notice && item.Hint == pullRequestWatchHint:
 		end.Cause, end.Detail = garden.WaitEndCondition, "a pull request watch update"
@@ -339,7 +343,7 @@ func (d *Daemon) newsAboutSeedOrChild(seedID, about string) (bool, error) {
 	return ok && parent == seedID, nil
 }
 
-func (d *Daemon) unreadWakeRefusal(session *protocol.Session, seedID string, wait *garden.Wait) error {
+func (d *Daemon) unreadWakeRefusal(session *protocol.Session, seedID string, wait *garden.Wait, watched []store.SessionPullRequestRecord) error {
 	waiting, err := d.store.OpenWaitsTendedBy(session.ProfileID, d.partyOfSession(session.ID))
 	if err != nil {
 		return err
@@ -354,7 +358,11 @@ func (d *Daemon) unreadWakeRefusal(session *protocol.Session, seedID string, wai
 		}
 	}
 	for id, next := range check {
-		unread, err := d.unreadWakes(id, next)
+		var moving []store.SessionPullRequestRecord
+		if id == seedID {
+			moving = watched
+		}
+		unread, err := d.unreadWakes(id, next, moving)
 		if err != nil {
 			return err
 		}
@@ -366,7 +374,7 @@ func (d *Daemon) unreadWakeRefusal(session *protocol.Session, seedID string, wai
 	return nil
 }
 
-func (d *Daemon) unreadWakes(seedID string, next *garden.Wait) (int, error) {
+func (d *Daemon) unreadWakes(seedID string, next *garden.Wait, watched []store.SessionPullRequestRecord) (int, error) {
 	seed, _, err := d.readSeed(seedID)
 	if err != nil {
 		return 0, err
@@ -381,7 +389,8 @@ func (d *Daemon) unreadWakes(seedID string, next *garden.Wait) (int, error) {
 		}
 		wait = *open
 	}
-	deliveries, err := d.store.UnreadInboxDeliveries(who.ToTenderOf(seedID))
+	seedMail := who.ToTenderOf(seedID)
+	deliveries, err := d.store.UnreadInboxDeliveries(seedMail)
 	if err != nil {
 		return 0, err
 	}
@@ -393,6 +402,38 @@ func (d *Daemon) unreadWakes(seedID string, next *garden.Wait) (int, error) {
 		}
 		if wakes {
 			unread++
+		}
+	}
+	var migrating map[who.Address]map[string]bool
+	for _, rec := range watched {
+		held, holds := d.heldPullRequestWatch(rec)
+		if !holds || held.To == seedMail {
+			continue
+		}
+		if migrating == nil {
+			migrating = map[who.Address]map[string]bool{}
+		}
+		if migrating[held.To] == nil {
+			migrating[held.To] = map[string]bool{}
+		}
+		migrating[held.To][rec.PRID] = true
+	}
+	for from, prIDs := range migrating {
+		heldDeliveries, err := d.store.UnreadInboxDeliveries(from)
+		if err != nil {
+			return 0, err
+		}
+		for _, delivery := range heldDeliveries {
+			if delivery.Item.Kind != inbox.Notice || !prIDs[delivery.Item.Source] {
+				continue
+			}
+			_, wakes, err := d.waitEndOf(seed, wait, delivery.Item.Item)
+			if err != nil {
+				return 0, err
+			}
+			if wakes {
+				unread++
+			}
 		}
 	}
 	return unread, nil
@@ -454,7 +495,7 @@ func (d *Daemon) postSeedWaitDeadline(seedID string) error {
 		d.endSeedWait(seedID, row.SetAt, garden.WaitEnd{At: d.clock.Now().UTC(), Cause: cause})
 		return nil
 	}
-	_, err = d.postWaitWake(seedID, wait.SetAt, seedWaitDeadlineItem(seed, wait.Wait, d.actorView(wait.SetBy).Name))
+	_, err = d.postWaitWake(seedID, wait.SetAt, seedWaitDeadlineItem(seed, wait.Wait, d.actorView(wait.SetBy).Name), false, seedWaitWakeNowItemID(seed.ID, wait.Wait))
 	return err
 }
 
@@ -482,7 +523,8 @@ func (d *Daemon) wakeSeedWaitNowAs(seedID string, setter who.Actor) (*protocol.S
 	if _, isParty := setter.Party(); isParty {
 		by = d.actorView(setter).Name
 	}
-	posted, err := d.postWaitWake(seed.ID, wait.SetAt, seedWaitWakeNowItem(seed, wait.Wait, by))
+	d.unblockTenderResume(seed.ID)
+	posted, err := d.postWaitWake(seed.ID, wait.SetAt, seedWaitWakeNowItem(seed, wait.Wait, by), true, "")
 	if err != nil {
 		return nil, err
 	}
@@ -518,12 +560,9 @@ func (d *Daemon) handleSeedWaitEndWS(client *wsClient, msg *protocol.SeedWaitEnd
 	d.sendToClient(client, reply)
 }
 
-func (d *Daemon) postWaitWake(seedID string, setAt time.Time, item inbox.Item) (bool, error) {
-	if posted, err := d.store.InboxItemsByID([]string{item.ID}); err != nil || len(posted) > 0 {
-		return false, err
-	}
+func (d *Daemon) postWaitWake(seedID string, setAt time.Time, item inbox.Item, replace bool, existingWakeID string) (bool, error) {
 	savedAt := time.Now()
-	posted, err := d.store.PostWaitWake(item, seedID, setAt, savedAt)
+	posted, err := d.store.PostWaitWake(item, seedID, setAt, savedAt, replace, existingWakeID)
 	if err != nil || !posted {
 		return false, err
 	}

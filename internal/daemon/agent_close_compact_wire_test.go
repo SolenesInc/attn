@@ -350,3 +350,40 @@ func TestACompactingCloseKeepsTheSessionOpenForAGrowingSeedTendedInALaterTurnAnd
 		t.Errorf("the conversation compacted %d times, want once", got)
 	}
 }
+
+func TestACompactingCloseFromASeedWaitStaysOpenWhenWakeMailArrivesDuringCompact(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app, cli := w.App(), w.Client()
+	registerSessions(t, w, cli, "sender")
+	session, codex := sharedCodexInATurn(t, w, app)
+	conversation := codex.ConversationID
+	seed := plantSeedAs(t, cli, session, "Wait on review")
+	lifeMove(t, cli, session, seed, "tend", "", "")
+
+	arrived, release := w.CodexServer().HoldNextCompaction()
+	set, err := cli.WithGardenProfile("", protocol.SessionID(session)).SeedWait(seed, client.SeedWaitOptions{Note: waitNote, In: "6h"})
+	if err != nil {
+		t.Fatalf("seed wait: %v", err)
+	}
+	if set.Close == nil || !protocol.Deref(set.Close.PendingCompact) {
+		t.Fatalf("seed wait = %+v, want a pending compacting close", set)
+	}
+	codex.Reply("Waiting on review. <!-- attn:state=idle -->")
+	arrived()
+
+	sendAgentMessage(t, cli, "sender", seed, "The review is approved")
+	release()
+
+	if rang := w.CodexServer().Prompted(conversation); rang == "" {
+		t.Fatal("no ring after the compact that found unread wake mail")
+	}
+	stillOpen(t, cli, session, "after wake mail arrived during the compact")
+	told, err := cli.AgentInboxBatch(protocol.SessionID(session), 10)
+	if err != nil {
+		t.Fatalf("read inbox: %v", err)
+	}
+	content := inboxContents(told.Items)
+	if !strings.Contains(content, "The close that waited for your compact did not happen") || !strings.Contains(content, "The review is approved") {
+		t.Fatalf("after its compact the agent's inbox holds %q, want both the stay-open notice and the wake message", content)
+	}
+}

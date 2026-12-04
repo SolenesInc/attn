@@ -494,20 +494,33 @@ func (d *Daemon) ringSessionLocked(session protocol.SessionID, bell *doorbell, o
 		if err != nil {
 			return receipt, err
 		}
+		if paste.text == "" {
+			if !bellHeldUntil.IsZero() {
+				d.armDoorbellLocked(session, bell, time.Until(bellHeldUntil))
+				receipt.Outstanding = outstanding
+				receipt.Detail = agentMessageQueuedDetail(errInboxDoorbellOutstanding)
+				return receipt, nil
+			}
+			receipt.Detail = queuedNotTakingInput
+			if finishingStart && opening != nil && opening.memberID != "" {
+				receipt.Detail = d.memberStartQueuedDetail(opening.memberID, session)
+			}
+			return receipt, nil
+		}
 		opened := ""
 		if finishingStart {
 			paste.notice = nil
 			opened = opening.address.String()
 			if opening.tenderResume != nil {
 				if len(paste.typed) > 0 {
-					paste = inboxPaste{text: d.tenderResumeText(opening.tenderResume)}
+					paste = inboxPaste{text: d.tenderResumeText(opening.tenderResume), promptReady: true}
 				} else {
 					paste.text = d.tenderResumeText(opening.tenderResume) + "\n\n" + paste.text
 				}
 			}
 		}
 		input := sessionmonitor.MaintenanceInput(sessionmonitor.InboxRing, uuid.NewString(), paste.text, paste.when())
-		input.BypassInitialGate = true
+		input.BypassInitialGate = !finishingStart || opening.memberID == ""
 		input.UserWords = paste.userWords
 		input.Turn = sessionmonitor.TurnUse(paste.turn)
 		at := time.Now()
@@ -758,6 +771,7 @@ type inboxPaste struct {
 	captures        []string
 	authorizedSeeds []string
 	notified        bool
+	promptReady     bool
 	userWords       bool
 	peer            bool
 	turn            *protocol.PeerTurn
@@ -765,7 +779,7 @@ type inboxPaste struct {
 }
 
 func (p inboxPaste) when() sessionmonitor.Placement {
-	if p.notified || (p.peer && p.turn == nil) {
+	if p.notified || p.promptReady || (p.peer && p.turn == nil) {
 		return sessionmonitor.WhenPromptReady
 	}
 	return sessionmonitor.WhenWorkingOrPromptReady

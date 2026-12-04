@@ -362,6 +362,12 @@ func (d *Daemon) finishCompactingClose(ctx context.Context, msg protocol.Compact
 	}
 	target := d.store.Get(msg.SessionID)
 	pausepoint.At(pausepoint.CompactingCloseFinishing)
+	if len(msg.Waiting) > 0 {
+		if err := d.unreadWakeRefusal(target, "", nil, nil); err != nil {
+			d.tellDeferredCloseStaysOpen(target.ID, err)
+			return compactingCloseVerdict(err.Error()), nil
+		}
+	}
 	if err := d.refuseStrandingSelfClose(target.ID); err != nil {
 		d.tellDeferredCloseStaysOpen(target.ID, err)
 		return compactingCloseVerdict(err.Error()), nil

@@ -106,7 +106,7 @@ func (d *Daemon) beginAgentClose(msg *agentCloseRequest) (*protocol.AgentCloseRe
 		}
 	}
 	if rule == protocol.AgentCloseRuleSelf {
-		if err := d.unreadWakeRefusal(target, "", nil); err != nil {
+		if err := d.unreadWakeRefusal(target, "", nil, nil); err != nil {
 			return nil, sessionCloseInFlight{}, &agentCloseRefusal{"wake_mail_unread", err.Error()}
 		}
 		if err := d.refuseStrandingSelfClose(target.ID); err != nil {

@@ -48,7 +48,7 @@ func (d *Daemon) askReferences(subject, markdown string, place ask.Place, writte
 	}
 	homes := map[string]string{}
 	for i, reference := range references {
-		if !strings.HasPrefix(reference.Path, "~") {
+		if reference.Path != "~" && !strings.HasPrefix(reference.Path, "~/") {
 			continue
 		}
 		host := protocol.Deref(reference.Host)
