@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Home move rollback can leave two homes running",
+  "at": "2026-12-04T12:39:12.976Z",
+  "detail": "Independently confirmed at f3e6f5f06. Target commit and rollback can overlap while systemd installation is pending. A rollback following bridge loss may succeed, then the target can restart as a second home with its original database. Give target commit/abort consistent ownership of the transition and distinguish a lost stage from a completed swap.\n"
+}
