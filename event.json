@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A quick capture that starts the Chief waits out the Chief's whole first turn: the start ring defers on the owed first prompt and nothing re-rings when it is taken",
+  "at": "2026-12-04T12:43:34.114Z",
+  "severity": "p1",
+  "source": "agent",
+  "location": {
+    "path": "internal/daemon/inbox_delivery.go",
+    "line": 523
+  },
+  "culprit": "252db3937e866c417c608f87912904c4aa6a11f1"
+}
