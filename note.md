@@ -1,0 +1,1 @@
+`scripts/rune-build-peak` now measures the cold build three times and prints the largest peak beside the readings, because one build's peak varied by 1.1 GB across five runs. It takes the shared oma build lock (`~/.cache/rune-oma.lock`) itself, and reuses the lock when a caller already holds it through `flock`.
