@@ -1,0 +1,1 @@
+The view bench builds the app before it copies `attn` and `attnd` into its folder, because `make build-app` rebuilds them too. Once `main` moved, the app had started beside an older daemon and never answered, which stopped a baseline pass before its first session.
