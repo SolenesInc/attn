@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Process Stop control can send KILL after a refused KILL",
+  "at": "2026-12-05T21:04:26.109Z",
+  "detail": "If the process remains listed after KILL is refused, hover and expanded controls show Stop while the next click sends KILL. Derive the label from the same next signal as dispatch.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/machines/view.rs",
+    "line": 710
+  },
+  "culprit": "b290697526cb2f2e8d549c435f2996b72cae5205"
+}
