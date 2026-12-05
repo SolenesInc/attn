@@ -1,0 +1,3 @@
+Every reading of a repository's origin now goes through one parser, `git.ParseRemote`, which returns a lowercase `git.Identity` (`host/owner/name`). It replaces three normalizers that disagreed on case and shape. `ParseRepoArg` is added for the coming `attn delegate --repo` (plot s-99kvcf, child s-9nsmfb).
+
+Forge origins of the form `host/owner/name` read exactly as before: all 77 origins on the user's machines and 17 of the 20 origins stored on the home are unchanged. Any other origin now records no origin (plot D28): a `file://` clone of a local clone, an ssh remote into another machine's clone, or a nested forge path such as a GitLab subgroup. Claude and Codex then ask for folder trust in such a clone once, instead of matching it to its siblings.
