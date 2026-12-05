@@ -69,21 +69,26 @@ func (d *Daemon) scanAnswering(ctx context.Context, readings []protocol.MachineR
 	return func() map[string]protocol.RepositoryScan {
 		scans := map[string]protocol.RepositoryScan{}
 		for range pending {
+			var answer machineScan
 			select {
-			case answer := <-answers:
-				if answer.err == nil {
-					scans[answer.host] = answer.scan
-				}
+			case answer = <-answers:
 			case <-ctx.Done():
-				return scans
+				select {
+				case answer = <-answers:
+				default:
+					return scans
+				}
+			}
+			if answer.err == nil {
+				scans[answer.host] = answer.scan
 			}
 		}
 		return scans
 	}
 }
 
-// pickMachine is the machine of readings a routed start of found goes to: of those that answered and are not
-// strained, the one with the fewest agents per core, then one that holds a clone, then the home, then the one with the
+// pickMachine is the machine of readings a routed start of found goes to: of those whose vitals and clones both
+// answered and that are not strained, the one with the fewest agents per core, then one that holds a clone, then the home, then the one with the
 // most memory available.
 func pickMachine(readings []protocol.MachineReading, found foundRepository, home string) (string, error) {
 	type candidate struct {
@@ -98,7 +103,12 @@ func pickMachine(readings []protocol.MachineReading, found foundRepository, home
 			dropped = append(dropped, fmt.Sprintf("%s is %s: %s", reading.Name, reading.Health, protocol.Deref(reading.Reason)))
 			continue
 		}
-		clones, _ := clonesOf(found.Scans[reading.ID], found.Identity)
+		scan, scanned := found.Scans[reading.ID]
+		if !scanned {
+			dropped = append(dropped, fmt.Sprintf("%s did not list its clones within %s", reading.Name, routedPickWithin))
+			continue
+		}
+		clones, _ := clonesOf(scan, found.Identity)
 		load := float64(reading.Agents.Live) / float64(max(reading.Vitals.Capacity.Cores, 1))
 		candidates = append(candidates, candidate{reading: reading, load: load, clone: len(clones) > 0})
 	}

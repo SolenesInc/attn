@@ -28,6 +28,7 @@ type routedOutpost struct {
 	cores    atomic.Int32
 	strained atomic.Bool
 	stalled  atomic.Bool
+	scanLate atomic.Bool
 	clones   atomic.Pointer[[]protocol.RepositoryCheckout]
 }
 
@@ -60,6 +61,10 @@ func startRoutedOutpost(t *testing.T, w *world, app *testworld.Peer, reachable b
 						Disks:           []protocol.MachineDisk{},
 					}, nil
 				case protocol.CmdRepositoryScan:
+					if o.scanLate.Load() {
+						<-ctx.Done()
+						return nil, ctx.Err()
+					}
 					return protocol.RepositoryScan{ProjectsDirectory: "/far/projects", Checkouts: *o.clones.Load()}, nil
 				}
 				return struct{}{}, nil
@@ -135,6 +140,8 @@ func TestARoutedStartGoesToTheLeastBusyMachineThatCanTakeIt(t *testing.T) {
 			outpost: func(_ *testing.T, _ *world, o *routedOutpost) { o.strained.Store(true) }, want: "home"},
 		{name: "a machine that has not answered by the deadline is left out", launchAtHome: true, reachable: true,
 			outpost: func(_ *testing.T, _ *world, o *routedOutpost) { o.stalled.Store(true) }, want: "home"},
+		{name: "a machine whose clones have not answered by the deadline is left out", launchAtHome: true, reachable: true,
+			outpost: func(_ *testing.T, _ *world, o *routedOutpost) { o.scanLate.Store(true) }, want: "home"},
 		{name: "a machine out of reach is left out", launchAtHome: true, want: "home"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
