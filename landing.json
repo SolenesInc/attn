@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "b1092665d2018eaa310e48a8ca8c45b1372185f9",
+  "head": "b663370f7810134dcf98c016055d34b5ecbcc151",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 332.407,
+    "ranOn": "088283d9f501e5f5c7232189308ccbf0649de714"
+  },
+  "noMediaReason": "A field-redraw fix proven by a wire test that fails on the old code",
+  "recordings": []
+}
