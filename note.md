@@ -1,0 +1,1 @@
+A local agent that starts working now shows as working even when another event reaches the app first. The daemon builds the update from the monitor snapshot saved with the transition, so the app gets the new state on its first notification.
