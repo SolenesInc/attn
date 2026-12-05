@@ -53,7 +53,7 @@ pub struct Asks {
     pub(crate) drafts: HashMap<String, Draft>,
     /// The follow-ups being written to replied asks, each kept while its ask stays listed.
     pub(crate) follow_ups: HashMap<String, TextEdit>,
-    pub(crate) sending: Option<String>,
+    pub(crate) sending: Option<Sending>,
     /// Files are dragged over the sheet.
     pub(crate) dropping: bool,
     /// Files are dragged over the drop zone of the file question with this key.
@@ -71,6 +71,78 @@ pub struct Asks {
     pub(crate) motion: motion::Motion,
     /// The panel beside each ask, with the seeds and files opened from it.
     pub(crate) panels: panel::Panels,
+}
+
+/// An answer or follow-up that left for the daemon and has no reply yet: the ask, the request
+/// that carries it, and when Send comes back without one, set at the first poll after it left.
+pub(crate) struct Sending {
+    ask: String,
+    request: String,
+    gives_up_at: Option<f64>,
+}
+
+/// How long a send waits for the daemon's reply before Send comes back. A healthy round trip
+/// from a Mac through its relaying daemon takes at most 503 ms (seed s-mbmrx0); the link itself
+/// is left once the daemon says nothing for 10 s, and the daemon drops an app whose commands
+/// stalled after 40 s (seed s-qg8sdq). A reply that comes later still lands.
+const UNANSWERED_SECONDS: f64 = 10.0;
+
+const UNANSWERED: &str =
+    "The daemon has not answered yet and may still take this. Send again to retry.";
+
+/// Brings Send back once the daemon has left the send in flight unanswered past
+/// `UNANSWERED_SECONDS`, and says so under its ask. True when it gave up.
+pub(crate) fn give_up_unanswered(state: &mut State, now: f64, tx: &mut Tx) -> bool {
+    let Some(sending) = &mut state.window.asks.sending else {
+        return false;
+    };
+    let at = *sending.gives_up_at.get_or_insert(now + UNANSWERED_SECONDS);
+    if now < at {
+        tx.wake_at(at);
+        return false;
+    }
+    let ask = std::mem::take(&mut sending.ask);
+    state.window.asks.sending = None;
+    state.window.asks.error = Some((ask, UNANSWERED.to_owned()));
+    true
+}
+
+/// Starts a send of `ask` and gives the id of the request to carry it.
+fn start_sending(state: &mut State, ask: &str) -> String {
+    let request = state.next_request_id();
+    state.window.asks.sending = Some(Sending {
+        ask: ask.to_owned(),
+        request: request.clone(),
+        gives_up_at: None,
+    });
+    state.window.asks.error = None;
+    request
+}
+
+/// Ends the send that `request` carried, unless Send already came back without its reply.
+fn end_send(state: &mut State, request: &str) {
+    let current = state
+        .window
+        .asks
+        .sending
+        .as_ref()
+        .is_some_and(|s| s.request == request);
+    if current {
+        state.window.asks.sending = None;
+    }
+}
+
+/// The daemon took what was sent to `ask`: a message that it had not answered goes.
+fn took(state: &mut State, ask: &str) {
+    if state
+        .window
+        .asks
+        .error
+        .as_ref()
+        .is_some_and(|(id, _)| id == ask)
+    {
+        state.window.asks.error = None;
+    }
 }
 
 #[derive(Default)]
@@ -1357,26 +1429,28 @@ fn send_ask(state: &mut State, id: String, ToChief(chief): ToChief, tx: &mut Tx)
             .or(at.checked_sub(1).and_then(|before| section.get(before)))
             .map(|i| i.ask.id.clone())
     };
-    state.window.asks.sending = Some(id.clone());
-    state.window.asks.error = None;
-    state.ask(
-        |request_id| AskAnswerMessage {
-            request_id,
-            ask_id: id.clone(),
-            answers,
-            note: (!note.is_empty()).then_some(note),
-            attachments: (!attachments.is_empty()).then_some(attachments),
-            to_chief: chief.then_some(true),
-            ..AskAnswerMessage::new()
-        },
+    let request = start_sending(state, &id);
+    let message = AskAnswerMessage {
+        request_id: request.clone(),
+        ask_id: id.clone(),
+        answers,
+        note: (!note.is_empty()).then_some(note),
+        attachments: (!attachments.is_empty()).then_some(attachments),
+        to_chief: chief.then_some(true),
+        ..AskAnswerMessage::new()
+    };
+    state.ask_as(
+        request.clone(),
+        &message,
         move |state, answer, tx| {
-            state.window.asks.sending = None;
+            end_send(state, &request);
             match answer.outcome() {
                 Ok(_) if state.shown_ask().is_some_and(|(shown, _)| shown == ask.id) => {
+                    took(state, &ask.id);
                     state.window.asks.selected = after;
                     follow(state, tx);
                 }
-                Ok(_) => {}
+                Ok(_) => took(state, &ask.id),
                 Err(why) => state.window.asks.error = Some((ask.id.clone(), why)),
             }
         },
@@ -1443,23 +1517,22 @@ fn send_follow_up(state: &mut State, id: String, tx: &mut Tx) {
     };
     let sent = text.clone();
     let chief = to_chief(&ask, &state.facts);
-    state.window.asks.sending = Some(id.clone());
-    state.window.asks.error = None;
-    state.ask(
-        {
-            let id = id.clone();
-            |request_id| AskFollowUpMessage {
-                request_id,
-                ask_id: id,
-                text,
-                to_chief: chief.then_some(true),
-                ..AskFollowUpMessage::new()
-            }
-        },
+    let request = start_sending(state, &id);
+    let message = AskFollowUpMessage {
+        request_id: request.clone(),
+        ask_id: id.clone(),
+        text,
+        to_chief: chief.then_some(true),
+        ..AskFollowUpMessage::new()
+    };
+    state.ask_as(
+        request.clone(),
+        &message,
         move |state, answer, tx| {
-            state.window.asks.sending = None;
+            end_send(state, &request);
             match answer.outcome() {
                 Ok(reply) => {
+                    took(state, &id);
                     let holder = reply.body["holder"].as_str();
                     let notice = follow_up_notice(&ask, chief, holder, &state.facts);
                     let follow_ups = &mut state.window.asks.follow_ups;

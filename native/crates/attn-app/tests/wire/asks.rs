@@ -690,7 +690,7 @@ fn rest_but_for_ages(world: &mut World) {
     world.advance(Duration::from_secs(1));
     let now = world.now().as_secs_f64();
     let wake = world.runtime().wake_deadline();
-    assert!(wake.is_some_and(|at| at - now >= 20.0), "{wake:?} at {now}");
+    assert!(wake.is_some_and(|at| at - now >= 15.0), "{wake:?} at {now}");
 }
 
 fn typed_into(world: &World) -> Vec<String> {
@@ -729,6 +729,14 @@ fn sending_sends_the_picked_answers_and_the_note_then_brings_the_next_ask() {
         vec![cache_store(), release_day()],
         vec![api_working(), web_waiting()],
     );
+    world.daemon.on("ask_answer", |r| {
+        message(AskAnswerResultMessage {
+            request_id: r["request_id"].as_str().unwrap().into(),
+            ask_id: r["ask_id"].as_str().unwrap().into(),
+            success: true,
+            ..AskAnswerResultMessage::new()
+        })
+    });
     open_sheet(&mut world);
     click(&mut world, "asks.row.a-cache1");
 
@@ -761,6 +769,11 @@ fn sending_sends_the_picked_answers_and_the_note_then_brings_the_next_ask() {
         })]
     );
     assert_eq!(shown(&world).as_deref(), Some("Release day"));
+    world.advance(Duration::from_secs(10));
+    assert!(
+        !has(&world, "asks.error"),
+        "a send the daemon answered said it had not"
+    );
     rest_but_for_ages(&mut world);
 }
 
@@ -793,6 +806,107 @@ fn a_refused_answer_keeps_what_was_written_and_says_why() {
         sent_answers(&world)[0]["answers"],
         serde_json::json!([{"key": "q1", "picked": ["Linux"], "other": "FreeBSD"}])
     );
+}
+
+#[test]
+fn an_answer_the_daemon_leaves_unanswered_gives_send_back_to_send_again() {
+    let mut world = start(vec![release_day()], vec![api_working(), web_waiting()]);
+    world
+        .daemon
+        .on("ask_answer", |_| Vec::<serde_json::Value>::new());
+    open_sheet(&mut world);
+    click(&mut world, "asks.q.q1.choice.1");
+    click(&mut world, "asks.send");
+
+    world.advance(Duration::from_millis(9_999));
+    assert!(
+        disabled(&world, "asks.send"),
+        "Send came back before the deadline"
+    );
+    world.advance(Duration::from_millis(1));
+    assert_eq!(
+        name(&world, "asks.error"),
+        "The daemon has not answered yet and may still take this. Send again to retry."
+    );
+    assert!(!disabled(&world, "asks.send"));
+    assert!(checked(&world, "asks.q.q1.choice.1"));
+
+    click(&mut world, "asks.send");
+    assert_eq!(sent_answers(&world).len(), 2);
+    let first = world.daemon.sent_of("ask_answer")[0].clone();
+    world.daemon.reply_to(
+        &first,
+        AskAnswerResultMessage {
+            ask_id: "a-release".into(),
+            success: true,
+            ..AskAnswerResultMessage::new()
+        },
+    );
+    world.settle();
+    assert!(
+        disabled(&world, "asks.send"),
+        "the first send's late reply ended the second"
+    );
+}
+
+#[test]
+fn a_late_reply_that_took_the_answer_takes_the_not_answered_message_away() {
+    let mut world = start(vec![release_day()], vec![api_working(), web_waiting()]);
+    world
+        .daemon
+        .on("ask_answer", |_| Vec::<serde_json::Value>::new());
+    open_sheet(&mut world);
+    click(&mut world, "asks.q.q1.choice.1");
+    click(&mut world, "asks.send");
+    world.advance(Duration::from_secs(10));
+    assert!(has(&world, "asks.error"));
+
+    let sent = world.daemon.sent_of("ask_answer")[0].clone();
+    world.daemon.reply_to(
+        &sent,
+        AskAnswerResultMessage {
+            ask_id: "a-release".into(),
+            success: true,
+            ..AskAnswerResultMessage::new()
+        },
+    );
+    world.settle();
+
+    assert!(!has(&world, "asks.error"), "{}", world.screen());
+}
+
+#[test]
+fn a_follow_up_the_daemon_takes_after_send_came_back_closes_its_field() {
+    let answered = replied(cache_store(), vec![picked("q1", &["Postgres"])], None);
+    let mut world = start(vec![answered], vec![api_working()]);
+    world.daemon.on("ask_follow_up", |_| ());
+    open_sheet(&mut world);
+    letter(&mut world, "r");
+    letter(&mut world, "f");
+    world.gesture(|app| app.type_text("Use Redis."));
+    send_key(&mut world);
+    world.advance(Duration::from_secs(10));
+    assert!(has(&world, "asks.error"));
+    assert!(!disabled(&world, "asks.follow-up.send"));
+
+    let sent = world.daemon.sent_of("ask_follow_up")[0].clone();
+    world.daemon.reply_to(
+        &sent,
+        AskFollowUpResultMessage {
+            ask_id: "a-cache1".into(),
+            success: true,
+            holder: Some("api".into()),
+            ..AskFollowUpResultMessage::new()
+        },
+    );
+    world.settle();
+
+    assert!(
+        !has(&world, "asks.follow-up.field"),
+        "the follow-up stayed to be sent twice"
+    );
+    assert!(!has(&world, "asks.error"));
+    assert_eq!(name(&world, "notice.text"), "Follow-up sent to api");
 }
 
 #[test]

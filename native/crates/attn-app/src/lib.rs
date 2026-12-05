@@ -472,6 +472,7 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     }
     let answered = requests::drain(state, tx);
     asks::save_drafts(state, now, tx);
+    let unanswered = asks::give_up_unanswered(state, now, tx);
     view::keep_writing(state, now, tx);
     annotations::draft::follow(state, tx);
     let expired = annotations::draft::expire(state, now) | annotations::draft::due(state, now, tx);
@@ -523,6 +524,7 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let launch_tiles = launch_tile::poll(state, now, tx);
     let scripted = view::follow_scripts(state, now, tx);
     expired
+        || unanswered
         || scripted
         || pulsed
         || automated
