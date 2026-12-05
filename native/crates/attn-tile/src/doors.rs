@@ -28,6 +28,7 @@ pub(crate) struct Doors {
     pub(crate) held: HashSet<String>,
     pub(crate) fence_hits: Vec<String>,
     pub(crate) error: Option<String>,
+    pub(crate) spent_ms: f64,
 }
 
 pub(crate) type SharedDoors = Rc<RefCell<Doors>>;

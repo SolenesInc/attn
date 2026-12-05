@@ -62,7 +62,7 @@ pub(crate) fn cpu_ms<T>(f: impl FnOnce() -> T) -> (T, f64) {
 #[derive(Default)]
 pub(crate) struct Account {
     pub(crate) balance_ms: f64,
-    pub(crate) vm_seen: Duration,
+    pub(crate) spent_seen_ms: f64,
     pub(crate) last_cost_ms: f64,
     pub(crate) strikes: Vec<f64>,
     pub(crate) turn: bool,
@@ -72,9 +72,9 @@ pub(crate) struct Account {
 }
 
 impl Account {
-    pub(crate) fn spent_since_last(&mut self, vm_time: Duration) -> f64 {
-        let spent = vm_time.saturating_sub(self.vm_seen).as_secs_f64() * 1000.0;
-        self.vm_seen = vm_time;
+    pub(crate) fn spent_since_last(&mut self, spent_ms: f64) -> f64 {
+        let spent = (spent_ms - self.spent_seen_ms).max(0.0);
+        self.spent_seen_ms = spent_ms;
         spent
     }
 

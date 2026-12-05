@@ -154,7 +154,8 @@ return {
 "#;
 
 /// Past a tile's share of the slice, so the heavy tile falls into debt, and under what a light
-/// tile's full account absorbs: a light turn stalled for a CPU takes a whole frame's charge.
+/// tile's account absorbs of its share: the light tile spends 0.1 of the 0.4 ms of CPU a pair of
+/// turns takes (ai-sandbox, 44 busy threads on 22 cores), so it pays up to a third of each charge.
 const HEAVY_TURN_MS: f64 = 10.0;
 const LIGHT_TURN_MS: f64 = 1.0;
 
