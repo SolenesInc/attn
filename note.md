@@ -1,0 +1,3 @@
+A scripted tile's problems now reach `Scripts::reports()` whatever entry raised them: an error in a button, input handler, signal or task while the tile keeps drawing, and a module that returns no render function. Before, the report held only start and render failures, so an agent reading the view saw nothing wrong.
+
+The host takes every error from Rune's log hook into one slot per tile. A render's own error still clears once a render runs clean, and editing or reloading the script clears the rest. A module with no render function now fails its start, so it shows attn's "script failed" card with Reload and reports with its file. Fixes d9c0995.

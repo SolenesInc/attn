@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "c408491f9d824aad8f4d40faa374b73952958bdd",
+  "head": "b72e02edb307d6cac7543369a0ea2432d424ea94",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 217.678,
+    "ranOn": "b72e02edb307d6cac7543369a0ea2432d424ea94"
+  },
+  "acknowledgedFlake": {
+    "test": "cargo attn-tile --test tiles",
+    "owner": "c408491f9"
+  },
+  "fixesBugs": [
+    "d9c0995"
+  ],
+  "recordings": []
+}
