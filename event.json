@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Copy and expanded details lose whitespace inside process arguments",
+  "at": "2026-12-05T21:04:20.041Z",
+  "detail": "A multiline command loses line breaks and indentation when copied or expanded. Use the original daemon command for both and normalize only the compact row.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/machines/processes.rs",
+    "line": 222
+  },
+  "culprit": "b290697526cb2f2e8d549c435f2996b72cae5205"
+}
