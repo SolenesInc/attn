@@ -1,0 +1,1 @@
+Persistent daemon mutations now commit their bus facts in the same SQLite transaction and announce afterward, durable consumers wake selectively only for matching facts (including across overtaken commits, re-enable, and restart), and WebSocket projections skip snapshot assembly and JSON marshaling when no clients are connected.
