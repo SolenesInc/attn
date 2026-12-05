@@ -1,0 +1,3 @@
+The daemon now owns live Notebook documents: `live_doc_open` gives a document one owner that sequences every editor's ops, journals each before confirming it, writes the file 0.7 s after the last op, and takes outside writes in as unreviewed edits attributed word by word to the session that reported them. The app does not use it yet (it still saves through `fs_write`); its live editor builds on this wire contract next. `wsctl live-doc --path <p>` shows a document's entries live, and diag reports `live_docs`.
+
+Trade-off: rows follow renames by matching the file's text within a minute, since nothing in attn renames Notebook files itself.
