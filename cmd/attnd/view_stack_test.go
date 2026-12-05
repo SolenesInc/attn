@@ -344,3 +344,38 @@ func TestTheAttnViewDrawsTheLogoAttnShipsBesideItAndAnEditKeepsIt(t *testing.T) 
 		t.Fatalf("the edit left beside %s: %d bytes, %v", edited.Path, len(beside), err)
 	}
 }
+
+func TestViewReadLeavesOutTheLineOfAScriptProblemThatHasNone(t *testing.T) {
+	t.Parallel()
+	s := testworld.NewStack(t)
+	s.Start()
+	app := s.App()
+	requireStdout(t, s.Attn("settings", "set", "views_enabled", "true"), "true")
+	requireStdout(t, s.Attn("settings", "set", "scripted_tiles_enabled", "true"), "true")
+	writeView(t, s.Path("board"), "# Board\n\n:::script file=\"board.luau\"\n:::\n", map[string]string{"board.luau": "return {render = function() end}\n"})
+	requireStdout(t, s.Attn("view", "keep", s.Path("board"), "--name", "board"), "kept board as version 1")
+	profile := app.SelectedProfile()
+	home := profiles.HomeDesktopID(profile)
+	app.Send(protocol.DesktopSetCurrentMessage{Cmd: protocol.CmdDesktopSetCurrent, ProfileID: profile, DesktopID: home, RequestID: "home"})
+	requireStdout(t, s.Attn("view", "show", "board"), "put board on desktop "+home)
+	tile := testworld.Await(app, protocol.EventDesktopTileContent, func(m protocol.DesktopTileContentMessage) bool {
+		return m.TileID == "tile-view-board" && m.View != nil
+	})
+
+	stopped := "attn stopped the tile: it used more than its share of the frame"
+	reportScriptProblem(app, tile, stopped)
+	read := s.Attn("view", "read", "board")
+	if !strings.Contains(read.Stdout, "problem: "+stopped+" Fix board.luau") || strings.Contains(read.Stdout, "line 0") {
+		t.Fatalf("view read of a script problem with no line:\n%s", read.Stdout)
+	}
+}
+
+// reportScriptProblem reports problem, with no line, as the app running tile's script does, and
+// returns once the daemon holds it: the daemon handles one app's messages in order, so it holds the
+// report when it answers the answer sent after it.
+func reportScriptProblem(app *testworld.Peer, tile protocol.DesktopTileContentMessage, problem string) {
+	app.T.Helper()
+	app.Send(protocol.ViewScriptReportMessage{Cmd: protocol.CmdViewScriptReport, TileID: tile.TileID, Runs: true, Problem: protocol.Ptr(problem)})
+	testworld.Request(app, protocol.ViewAnswerMessage{Cmd: protocol.CmdViewAnswer, RequestID: "after-report", DesktopID: tile.DesktopID, TileID: tile.TileID},
+		protocol.EventViewAnswerResult, func(r protocol.ViewAnswerResultMessage) bool { return r.RequestID == "after-report" })
+}

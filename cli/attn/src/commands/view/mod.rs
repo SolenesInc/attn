@@ -194,11 +194,11 @@ fn read(view: &ViewReadResult) -> String {
         out.push('\n');
     }
     for problem in &view.problems {
-        let _ = writeln!(
-            out,
-            "problem: line {}: {} {}",
-            problem.line, problem.text, problem.fix
-        );
+        out.push_str("problem: ");
+        if problem.line > 0 {
+            let _ = write!(out, "line {}: ", problem.line);
+        }
+        let _ = writeln!(out, "{} {}", problem.text, problem.fix);
     }
     if let Some(script) = &view.script {
         let runs = if view.script_runs == Some(true) {
