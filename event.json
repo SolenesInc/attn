@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Closing the last editor leaves a stale Notebook refinement running",
+  "at": "2026-12-05T23:36:06.786Z",
+  "detail": "Bug 947de92. After the selected passage changes, closing the last editor can leave a stale active refinement holding a shared slot and omit its close reason. Independently traced at 403365907; combined-sequence verification pending.\n"
+}
