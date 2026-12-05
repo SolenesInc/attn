@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Partial model search can save an unfinished launch model",
+  "at": "2026-12-05T21:06:09.007Z",
+  "detail": "Searching for opu offers a custom model called opu even when Opus matches. Offer the custom choice only when the search has no matches.\n"
+}
