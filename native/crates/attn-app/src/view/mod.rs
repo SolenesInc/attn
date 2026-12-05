@@ -588,7 +588,7 @@ pub(crate) fn body(
             .child(drawn);
         return Surface::gutter(col().w_full().grow(1.0).min_h(0.0)).child(document);
     }
-    let drawn = memo(format!("{scroll_key}.view"), version, || {
+    let drawn = memo(format!("tile.{tile}.view"), version, || {
         let doors = doors();
         let sending = (sends(view, content.message.answers.as_ref()) && session.is_some())
             .then(|| draw::sending(&format!("tile.{tile}.view.send"), send_key, &doors));
