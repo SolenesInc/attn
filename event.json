@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Horizontal caret movement can revive an obsolete vertical column",
+  "at": "2026-12-05T23:09:56.061Z",
+  "detail": "After moving from a long line onto a short one, Left then Right should establish a new column for the next Down. Clear the vertical goal after intervening horizontal movement while preserving it across consecutive vertical moves.\n"
+}
