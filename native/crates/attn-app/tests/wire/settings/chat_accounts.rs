@@ -368,7 +368,7 @@ fn download_from_a_row_draws_the_card_under_it_until_the_install_ends() {
     );
     assert_eq!(
         named(&world, &format!("{STUDIO_WORK}.card.title")).as_deref(),
-        Some("Installing Work on outpost-1")
+        Some("Installing Work on studio")
     );
     let mut ended = message(ChatInstallResultMessage {
         host: "outpost-1".into(),

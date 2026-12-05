@@ -74,10 +74,11 @@ pub(crate) fn provider_card(
 ) -> Option<El> {
     let card = signs.accounts.card(provider)?;
     let name = signs.accounts.name(provider);
+    let machine = machine(provider, facts);
     let on = if provider.host.is_empty() {
         String::new()
     } else {
-        format!(" on {}", provider.host)
+        format!(" on {machine}")
     };
     let key = &place.key;
     let part = |name: &str| format!("{key}.{name}");
@@ -136,9 +137,6 @@ pub(crate) fn provider_card(
                 .action(start("Sign in", "sign_in"))
         }
         Card::SignedOut => SignInCard::new(key, format!("Sign in to {name}{on}"))
-            .said(format!(
-                "{name} has no account{on} yet. Send waits until it has one."
-            ))
             .action(start("Sign in", "sign_in")),
         Card::Starting => {
             SignInCard::new(key, format!("Sign in to {name}{on}")).said("Starting the sign-in…")
@@ -222,19 +220,16 @@ pub(crate) fn provider_card(
         } => {
             let card = SignInCard::new(key, format!("{name} is not installed{on}"));
             if can_install {
-                card.said(format!(
-                    "attn can download {name} and put it on {}.",
-                    machine(provider)
-                ))
-                .action(press(
-                    &format!("Download {name}"),
-                    Look::Primary,
-                    "install",
-                    accounts::install,
-                ))
+                card.said(format!("attn can download {name} and put it on {machine}."))
+                    .action(press(
+                        &format!("Download {name}"),
+                        Look::Primary,
+                        "install",
+                        accounts::install,
+                    ))
             } else {
                 card.said(message.map_or_else(
-                    || format!("Install {name} on {} to chat with it.", machine(provider)),
+                    || format!("Install {name} on {machine} to chat with it."),
                     str::to_owned,
                 ))
             }
@@ -266,11 +261,11 @@ pub(crate) fn provider_card(
     Some(card.build(t))
 }
 
-fn machine(provider: &Provider) -> &str {
+fn machine(provider: &Provider, facts: &Facts) -> String {
     if provider.host.is_empty() {
-        "this machine"
+        "this machine".to_owned()
     } else {
-        &provider.host
+        crate::desktop::host::outpost_name(&provider.host, &facts.outposts)
     }
 }
 

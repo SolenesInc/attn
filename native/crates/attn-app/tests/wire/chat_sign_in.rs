@@ -249,6 +249,11 @@ fn sign_in_runs_the_command_in_a_shell_on_the_chats_machine_and_its_exit_answers
         ..OutpostsUpdatedMessage::new()
     });
     world.settle();
+    assert_eq!(
+        named(&world, &part("title")).as_deref(),
+        Some("Sign in to Script on studio"),
+        "the card names the outpost, not its id"
+    );
     click(&mut world, &part("sign_in"));
     let asked = sent(&world, "chat_sign_in");
     assert_eq!(asked.len(), 1);
