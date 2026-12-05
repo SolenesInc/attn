@@ -1,0 +1,1 @@
+The view bench waits for a tile it switches on screen before it acts on it, so a Home tile is pictured and judged. Baseline pass 1's home-branch runs had gone unjudged.
