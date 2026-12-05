@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Hidden scripted pop-outs keep advancing",
+  "at": "2026-12-05T10:06:28.517Z",
+  "detail": "Commit 75125603c7f75a498c8a129cd557f162911068df (s-bcvq2h), exact review head 4e7d5b43e444d272b5594cfe3b1f6a4a2c17fd7d. Minimizing a popped-out scripted view can leave its animation running. The pop-out app lacks the relevant visibility callback, so the common poll can continue advancing the script. Independently confirmed in source at native/crates/attn-app/src/lib.rs:569 and view/script.rs:155. Apply runtime visibility to each scripted window. Review s-g07fw2.\n"
+}
