@@ -260,7 +260,7 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"seed bed set":            {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"note_and_clear": "Pass {note} or {clear_note}, not both.", "repos_and_clear": "Pass {repos} or {clear_repos}, not both.", "nothing_to_change": "Pass at least one of {name}, {note}, {clear_note}, {repos} or {clear_repos}."}},
 		"seed bed rm":             {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"seed bed assign":         {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"bed_and_clear": "Pass a bed or {clear}, not both.", "needs_bed": "Pass an existing bed or {clear}."}},
-		"seed pulse":              {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"text_and_clear": "Pass {text} or {clear}, not both.", "needs_pulse": "Pass a one-line status in {text}, or {clear}."}},
+		"seed pulse":              {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"text_and_clear": "Pass {pulse} or {clear}, not both.", "needs_pulse": "Pass a one-line status in {pulse}, or {clear}."}},
 		"session instructions":    {needsSession: true, anyone: true, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"session_not_found": "Pass a live session's name, or the short id, full id or unique prefix of a session in the ledger.", "ambiguous_session": "Pass the id of the session you mean, or more of the full id; agent_list and session_list carry full ids.", "transcript_unavailable": "Ask again once the session has written its conversation.", "conversation_too_large": "Read the conversation with session_transcript instead.", "model_unavailable": "Choose a model for session instructions in Settings, or read the conversation with session_transcript.", "invalid_response": "Ask again, or read the conversation with session_transcript.", "invalid_evidence": "Ask again, or read the conversation with session_transcript."}},
 		"session transcript":      {needsSession: false, anyone: true, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"session_not_found": "Pass a live session's name, or the short id, full id or unique prefix of a session in the ledger.", "ambiguous_session": "Pass the id of the session you mean, or more of the full id; agent_list and session_list carry full ids.", "transcript_unavailable": "Read again once the session has written its conversation.", "invalid_cursor": "Pass a cursor an earlier read ended on, or leave out {after}.", "cursor_mismatch": "Pass a cursor from a read of this session, or leave out {after}.", "cursor_past_end": "Pass the cursor the last read ended on."}},
 		"session list":            {needsSession: false, anyone: true, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"ambiguous_session": "Give more of the full id; agent_list and session_list carry full ids.", "unknown_session": "Pass to {before} the id a previous page's notice named."}},
@@ -1100,7 +1100,7 @@ type SeedBedAssignArgs struct {
 
 type SeedPulseArgs struct {
 	Seed  string `json:"seed,omitempty"`
-	Text  string `json:"text,omitempty"`
+	Pulse string `json:"pulse,omitempty"`
 	Clear bool   `json:"clear,omitempty"`
 }
 

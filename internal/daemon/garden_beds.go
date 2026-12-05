@@ -964,19 +964,19 @@ func (d *Daemon) runSeedBedAssign(_ context.Context, c command.Caller, args comm
 }
 
 func (d *Daemon) runSeedPulse(_ context.Context, c command.Caller, args command.SeedPulseArgs) (any, error) {
-	text := strings.TrimSpace(args.Text)
-	if text != "" && args.Clear {
-		return nil, command.Refuse(command.CodeTextAndClear, "pass {text} or {clear}, not both")
+	pulse := strings.TrimSpace(args.Pulse)
+	if pulse != "" && args.Clear {
+		return nil, command.Refuse(command.CodeTextAndClear, "pass {pulse} or {clear}, not both")
 	}
-	if text == "" && !args.Clear {
-		return nil, command.Refuse(command.CodeNeedsPulse, "pass a one-line status in {text}, or {clear}")
+	if pulse == "" && !args.Clear {
+		return nil, command.Refuse(command.CodeNeedsPulse, "pass a one-line status in {pulse}, or {clear}")
 	}
 	msg := seedBedScopeRequest{Cmd: cmdSeedPulse, SeedID: args.Seed}
 	msg.SourceSessionID, msg.ProfileID = gardenScope(c)
 	if err := d.scoped(&msg, msg.Cmd); err != nil {
 		return nil, err
 	}
-	result, err := d.seedPulse(msg.SeedID, args.Text, args.Clear, d.sessionOrOwner(c.Session), c.Session)
+	result, err := d.seedPulse(msg.SeedID, args.Pulse, args.Clear, d.sessionOrOwner(c.Session), c.Session)
 	if err != nil {
 		return nil, gardenFailure("pulse", err)
 	}

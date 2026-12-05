@@ -840,13 +840,13 @@ commands:
       Sets or clears a seed's current one-line status pulse (single line, at most 160 characters) shown in the Garden without writing a log note. Update it when starting a phase, hitting a milestone, or blocking on something. Who may change it follows seed moves: the tender, sessions above it in the delegation chain, the profile's chief, or anyone while unclaimed. Refused on closed seeds. Requires `garden_v2_enabled`.
     args:
       - {name: seed, type: seed, required: true, cli: pos}
-      - {name: text, type: text, cli: "-m", stdin: true, one_of: change, maxLength: 160, placeholder: '"<one-line status>"', doc: "one-line summary of where the work stands"}
+      - {name: pulse, type: text, cli: "-m", stdin: true, one_of: change, maxLength: 160, placeholder: '"<one-line status>"', doc: "one-line summary of where the work stands"}
       - {name: clear, type: bool, cli: "--clear", one_of: change, doc: "clear the seed's pulse"}
     result: SeedPulseResult
     receipt: [changed, seed.id, seed.step_slug, seed.pulse]
     errors:
-      - {code: text_and_clear, usage: true, fix: 'Pass {text} or {clear}, not both.'}
-      - {code: needs_pulse, usage: true, fix: 'Pass a one-line status in {text}, or {clear}.'}
+      - {code: text_and_clear, usage: true, fix: 'Pass {pulse} or {clear}, not both.'}
+      - {code: needs_pulse, usage: true, fix: 'Pass a one-line status in {pulse}, or {clear}.'}
     examples:
-      - {seed: s-7k3f9m, text: "Wire tests green; verifying live CLI output"}
+      - {seed: s-7k3f9m, pulse: "Wire tests green; verifying live CLI output"}
       - {seed: s-7k3f9m, clear: true}

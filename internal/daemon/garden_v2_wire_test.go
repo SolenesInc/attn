@@ -51,7 +51,7 @@ func TestGardenV2BedsAndPulseRequireFlag(t *testing.T) {
 		{"seed bed set", map[string]any{"bed": "Payments", "name": "Billing"}},
 		{"seed bed rm", map[string]any{"bed": "Payments"}},
 		{"seed bed assign", map[string]any{"seed": seed, "bed": "Payments"}},
-		{"seed pulse", map[string]any{"seed": seed, "text": "Working on tests"}},
+		{"seed pulse", map[string]any{"seed": seed, "pulse": "Working on tests"}},
 		{"seed plant", map[string]any{"title": "With bed", "bed": "Payments"}},
 		{"seed plot", map[string]any{"plot": map[string]any{"title": "Plot", "bed": "Payments", "children": []any{map[string]any{"title": "Step 1"}}}}},
 		{"seed ls", map[string]any{"bed": "Payments"}},
@@ -68,7 +68,7 @@ func TestGardenV2BedsAndPulseRequireFlag(t *testing.T) {
 	}{
 		{"seed_bed_ls", map[string]any{}},
 		{"seed_bed_add", map[string]any{"name": "Payments"}},
-		{"seed_pulse", map[string]any{"seed": seed, "text": "Working"}},
+		{"seed_pulse", map[string]any{"seed": seed, "pulse": "Working"}},
 	} {
 		res := agent.mustCall(t, tc.tool, tc.args)
 		if text := resultText(res); !res.IsError || !strings.HasPrefix(text, "setting_off: ") || !strings.Contains(text, "garden_v2_enabled") {
@@ -257,7 +257,7 @@ func TestGardenV2PulseLifecycleAndStanding(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pulsed := mustRunSeedCmd[protocol.SeedPulseResult](t, cli, "seed pulse", owner, map[string]any{"seed": seed, "text": "Wire tests green"})
+	pulsed := mustRunSeedCmd[protocol.SeedPulseResult](t, cli, "seed pulse", owner, map[string]any{"seed": seed, "pulse": "Wire tests green"})
 	if !pulsed.Changed || protocol.Deref(pulsed.Seed.Pulse) != "Wire tests green" || protocol.Deref(pulsed.Seed.PulseAt) == "" {
 		t.Fatalf("seed pulse = %+v", pulsed)
 	}
@@ -270,19 +270,19 @@ func TestGardenV2PulseLifecycleAndStanding(t *testing.T) {
 		t.Fatalf("pulse added %d log notes, want 0", notesAfter.Total-notesBefore.Total)
 	}
 	// Identical pulse is idempotent.
-	same := mustRunSeedCmd[protocol.SeedPulseResult](t, cli, "seed pulse", owner, map[string]any{"seed": seed, "text": "Wire tests green"})
+	same := mustRunSeedCmd[protocol.SeedPulseResult](t, cli, "seed pulse", owner, map[string]any{"seed": seed, "pulse": "Wire tests green"})
 	if same.Changed {
 		t.Fatalf("identical pulse reported changed=true")
 	}
 	// Stranger cannot overwrite tender's pulse.
-	if _, err := runSeedCmd[protocol.SeedPulseResult](t, cli, "seed pulse", stranger, map[string]any{"seed": seed, "text": "Hijacked"}); err == nil {
+	if _, err := runSeedCmd[protocol.SeedPulseResult](t, cli, "seed pulse", stranger, map[string]any{"seed": seed, "pulse": "Hijacked"}); err == nil {
 		t.Fatal("stranger pulse was not refused")
 	}
 	// Multiline and >160-char pulses are refused.
-	if _, err := runSeedCmd[protocol.SeedPulseResult](t, cli, "seed pulse", owner, map[string]any{"seed": seed, "text": "line1\nline2"}); err == nil {
+	if _, err := runSeedCmd[protocol.SeedPulseResult](t, cli, "seed pulse", owner, map[string]any{"seed": seed, "pulse": "line1\nline2"}); err == nil {
 		t.Fatal("multiline pulse was not refused")
 	}
-	if _, err := runSeedCmd[protocol.SeedPulseResult](t, cli, "seed pulse", owner, map[string]any{"seed": seed, "text": strings.Repeat("a", 161)}); err == nil {
+	if _, err := runSeedCmd[protocol.SeedPulseResult](t, cli, "seed pulse", owner, map[string]any{"seed": seed, "pulse": strings.Repeat("a", 161)}); err == nil {
 		t.Fatal("overlong pulse was not refused")
 	}
 
@@ -303,13 +303,13 @@ func TestGardenV2PulseLifecycleAndStanding(t *testing.T) {
 	if protocol.Deref(harvestedShow.Seed.Pulse) != "" {
 		t.Fatalf("harvested seed still carried pulse %q", protocol.Deref(harvestedShow.Seed.Pulse))
 	}
-	if _, err := runSeedCmd[protocol.SeedPulseResult](t, cli, "seed pulse", owner, map[string]any{"seed": seed, "text": "After harvest"}); err == nil {
+	if _, err := runSeedCmd[protocol.SeedPulseResult](t, cli, "seed pulse", owner, map[string]any{"seed": seed, "pulse": "After harvest"}); err == nil {
 		t.Fatal("pulse on closed seed was not refused")
 	}
 
 	// Replant clears pulse too.
 	lifeMove(t, cli, owner, seed, "replant", "", "")
-	mustRunSeedCmd[protocol.SeedPulseResult](t, cli, "seed pulse", owner, map[string]any{"seed": seed, "text": "Second pass"})
+	mustRunSeedCmd[protocol.SeedPulseResult](t, cli, "seed pulse", owner, map[string]any{"seed": seed, "pulse": "Second pass"})
 	lifeMove(t, cli, owner, seed, "tend", "", "")
 	lifeMove(t, cli, owner, seed, "replant", "", "")
 	replantedShow, err := cli.SeedShow("", seed)
@@ -320,7 +320,7 @@ func TestGardenV2PulseLifecycleAndStanding(t *testing.T) {
 		t.Fatalf("replanted seed still carried pulse %q", protocol.Deref(replantedShow.Seed.Pulse))
 	}
 	// Clear pulse explicitly.
-	mustRunSeedCmd[protocol.SeedPulseResult](t, cli, "seed pulse", owner, map[string]any{"seed": seed, "text": "Temporary"})
+	mustRunSeedCmd[protocol.SeedPulseResult](t, cli, "seed pulse", owner, map[string]any{"seed": seed, "pulse": "Temporary"})
 	cleared := mustRunSeedCmd[protocol.SeedPulseResult](t, cli, "seed pulse", owner, map[string]any{"seed": seed, "clear": true})
 	if !cleared.Changed || protocol.Deref(cleared.Seed.Pulse) != "" {
 		t.Fatalf("seed pulse --clear = %+v", cleared)
@@ -406,8 +406,8 @@ func TestGardenV2ToggleOffHidesAndRestoresBedsAndPulse(t *testing.T) {
 		"bed":   bed.ID,
 	}).ID
 	mustRunSeedCmd[protocol.SeedPulseResult](t, cli, "seed pulse", "", map[string]any{
-		"seed": seed,
-		"text": "Halfway through rollout",
+		"seed":  seed,
+		"pulse": "Halfway through rollout",
 	})
 
 	setSetting(t, app, "garden_v2_enabled", "false")

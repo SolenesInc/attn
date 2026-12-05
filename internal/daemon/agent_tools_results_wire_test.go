@@ -56,7 +56,7 @@ func TestEverySeedCommandReturnsToAScriptWhatItsCLIPrints(t *testing.T) {
 	call("seed_notes", map[string]any{"seed": x})
 	call("seed_guide", map[string]any{})
 	call("seed_tend", map[string]any{"seed": x})
-	call("seed_pulse", map[string]any{"seed": x, "text": "Running retry tests"})
+	call("seed_pulse", map[string]any{"seed": x, "pulse": "Running retry tests"})
 	call("seed_bed_add", map[string]any{"name": "Checkout", "note": "Payments flow", "repos": []any{"shop"}})
 	call("seed_bed_ls", map[string]any{})
 	call("seed_bed_set", map[string]any{"bed": "Checkout", "note": "Updated note"})

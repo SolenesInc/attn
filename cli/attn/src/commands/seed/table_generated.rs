@@ -487,7 +487,7 @@ pub const COMMANDS: &[Command] = &[
         usage: &["text_and_clear", "needs_pulse"],
         args: &[
             Arg { name: "seed", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
-            Arg { name: "text", cli: Cli::Flag("m"), value: Value::Text, source: Source::Stdin, required: false, list: false },
+            Arg { name: "pulse", cli: Cli::Flag("m"), value: Value::Text, source: Source::Stdin, required: false, list: false },
             Arg { name: "clear", cli: Cli::Flag("clear"), value: Value::Bool, source: Source::Given, required: false, list: false },
         ],
     },
