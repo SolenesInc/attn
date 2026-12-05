@@ -457,6 +457,41 @@ fn a_refused_context_cap_keeps_its_group_open_and_the_dialog_with_it() {
 }
 
 #[test]
+fn the_sigma_launch_model_can_be_unpinned_after_its_providers_load() {
+    for status in ["ready", "signed_out"] {
+        let (daemon, stored) = accepting(&[("default_model_sigma", "claude/opus")]);
+        let sigma = Harness {
+            chat: true,
+            ..harness("sigma", "Sigma")
+        };
+        daemon.on("chat_providers", move |_| {
+            attn_testkit::message(attn_protocol::ChatProvidersResultMessage {
+                agent: "sigma".into(),
+                providers: Some(vec![attn_protocol::ChatProvider {
+                    id: "claude".into(),
+                    name: "Claude".into(),
+                    status: status.into(),
+                    ..Default::default()
+                }]),
+                success: true,
+                ..attn_protocol::ChatProvidersResultMessage::new()
+            })
+        });
+        let mut world = on_agents_with_harnesses(daemon, &stored, vec![sigma]);
+        open_group(&mut world, "sigma");
+        open_route(&mut world, "Sigma default model");
+        assert_eq!(options(&world, "sources")[0].0, "Claude");
+        if status == "ready" {
+            pick_model(&mut world, "Default");
+        } else {
+            press_named(&mut world, "button", "Use Sigma default");
+        }
+        assert_eq!(writes(&world), saved(&[("default_model_sigma", "")]));
+        rest(&mut world);
+    }
+}
+
+#[test]
 fn sigma_shows_its_executable_and_default_route_and_no_context_cap_it_cannot_apply() {
     let mut listed = default_harnesses();
     listed.push(harness("sigma", "Sigma"));

@@ -733,7 +733,7 @@ fn shown<'a>(
         Source::Provider { id, .. } => Some(id.as_str()),
         _ => None,
     };
-    if provider.is_none() && !rules.model_required && !route.harness.is_empty() {
+    if !rules.model_required && !route.harness.is_empty() {
         let name = view
             .harness
             .map(|h| h.name.clone())
@@ -753,7 +753,7 @@ fn shown<'a>(
             id: String::new(),
             label,
             hint,
-            chosen: route.model.is_empty() && !value.harness.is_empty(),
+            chosen: route.model.is_empty() && source == stored,
             enabled: !view.pins_unavailable,
             efforts,
             default_effort,
@@ -2088,7 +2088,7 @@ fn setup_pane(o: &Open, setup: Setup, t: &Tokens) -> El {
         pane = pane.child(system::icon(mark, IconSize::Large, t.text_primary));
     }
     if o.p.target.sign_in.is_none() {
-        return pane.child(
+        pane = pane.child(
             words(
                 format!("{} to {name} in Settings → Agents.", setup.said()),
                 Type::Small,
@@ -2096,6 +2096,23 @@ fn setup_pane(o: &Open, setup: Setup, t: &Tokens) -> El {
             )
             .key(format!("{PICKER}.setup.where")),
         );
+        if let Some(default) = o
+            .shown
+            .rows
+            .iter()
+            .find(|row| row.id.is_empty() && row.enabled)
+        {
+            let route = pick_of(&o.source, default, &o.value);
+            pane = pane.child(El::from(
+                system::Button::new(format!("Use {} default", o.shown.view.harness_name))
+                    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                        write(state, route.clone(), tx)
+                    })
+                    .build(t)
+                    .key(format!("{PICKER}.setup.default")),
+            ));
+        }
+        return pane;
     }
     let source = o.source.clone();
     pane.child(El::from(
