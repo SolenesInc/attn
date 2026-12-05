@@ -218,6 +218,12 @@ func (h *Hub) FireEach(ctx context.Context, name Name) {
 	}
 }
 
+// AwaitArmed waits until any process has a timer named name armed now, however long ago it was armed. Unlike
+// AwaitTimer, it neither waits for nor moves the AwaitTimer mark. It returns false when ctx ends first.
+func (h *Hub) AwaitArmed(ctx context.Context, name Name) bool {
+	return h.pending.awaitArmed(ctx, &h.mu, name)
+}
+
 // AwaitTimer waits until any process has a timer named name pending, armed or reset after the last Advance or AwaitTimer.
 // When ctx ends first it returns false with the timers pending then, as "name duration".
 func (h *Hub) AwaitTimer(ctx context.Context, name Name) ([]string, bool) {

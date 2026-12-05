@@ -435,6 +435,14 @@ func TestAQuickCaptureRealClaudesModHoldsThroughADaemonRestartComesBackUnreadAtE
 	model.AwaitPromptSince(t, mark, words)
 }
 
+// advanceWhileTheModPolls moves the stepped clock by d once Claude's mod holds a poll open, so the daemon does not take
+// the jump for a mod that fell silent.
+func advanceWhileTheModPolls(s *testworld.Stack, d time.Duration) {
+	s.T.Helper()
+	s.AwaitArmed(claudemod.PollHoldTimer)
+	s.Advance(d)
+}
+
 func typedByAnAgent(app *testworld.Peer, session, line string) {
 	app.Type(session, line+"\r", "agent")
 }
@@ -485,7 +493,7 @@ func TestMailToRealClaudeStoppedAfterAQueuedPromptIsTypedWhenTheStopHoldEndsAndL
 
 	logMark := len(app.Log())
 	s.AwaitTimer(daemon.StopHoldTimer)
-	s.Advance(harness.StopHold)
+	advanceWhileTheModPolls(s, harness.StopHold)
 	model.AwaitPromptSince(t, mark, ring)
 	turnAfter(logMark)
 	if row := recorded(ring); row.Origin.Kind == "plugin" {

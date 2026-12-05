@@ -76,6 +76,17 @@ func (s *Stack) AwaitTimer(name stepclock.Name) {
 	awaitHubTimer(s.T, s.clock, name)
 }
 
+// AwaitArmed waits until the daemon or a process it started has a timer named name armed now, however long ago it was
+// armed. It neither waits for nor moves the AwaitTimer mark.
+func (s *Stack) AwaitArmed(name stepclock.Name) {
+	s.T.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), fakeagent.HangGuard)
+	defer cancel()
+	if !s.clock.AwaitArmed(ctx, name) {
+		s.T.Fatalf("AwaitArmed(%s): no such timer armed within %s", name, fakeagent.HangGuard)
+	}
+}
+
 // FirePending fires the timers named name that are armed now, without moving the clock.
 func (s *Stack) FirePending(name stepclock.Name) {
 	s.T.Helper()
