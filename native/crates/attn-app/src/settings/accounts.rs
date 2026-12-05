@@ -1,6 +1,6 @@
 //! Settings → Agents' chat accounts: a row per machine and provider of each chat harness, with
-//! its account and Sign in or Sign out, and the provider's sign-in card under its row while it
-//! signs in.
+//! its account and Sign in or Sign out, and the provider's setup under its row while it signs in
+//! or downloads.
 
 use attn_ui::Tokens;
 use attn_ui::blocks::{Block, Section, SettingRow, Stack};
@@ -9,7 +9,6 @@ use rune::{El, Tx};
 
 use crate::State;
 use crate::accounts::{self, Card, Harness, Provider};
-use crate::chat::{Place, Signs};
 
 /// Whether Settings shows the chat accounts now.
 pub(crate) fn open(state: &State) -> bool {
@@ -80,30 +79,38 @@ fn row_key(provider: &Provider) -> String {
     )
 }
 
-fn card_key(provider: &Provider) -> String {
-    format!("{}.card", row_key(provider))
+fn setup_key(provider: &Provider) -> String {
+    format!("{}.setup", row_key(provider))
 }
 
-/// Whether the row of `provider` draws its card: while a sign-in or an install runs or failed.
-fn draws_card(state: &State, provider: &Provider) -> bool {
+/// Whether the row of `provider` draws its setup: while a sign-in or an install runs or failed.
+fn draws_setup(state: &State, provider: &Provider) -> bool {
     !matches!(
         state.window.accounts.card(provider),
         None | Some(Card::SignedOut | Card::NotInstalled { .. })
     )
 }
 
-/// The cards the page shows now, by their keys.
-pub(crate) fn cards_shown(state: &State) -> Vec<(String, Provider)> {
+/// The setups the page shows now, by the key of the Cancel that stops each.
+pub(crate) fn setups_shown(state: &State) -> Vec<(String, Provider)> {
     if !open(state) {
         return Vec::new();
     }
     (providers(state).into_iter())
-        .filter(|provider| draws_card(state, provider))
-        .map(|provider| (card_key(&provider), provider))
+        .filter(|provider| draws_setup(state, provider))
+        .map(|provider| (format!("{}.cancel", row_key(&provider)), provider))
         .collect()
 }
 
 type Run = fn(&mut State, Provider, &mut Tx);
+
+fn stop(state: &mut State, provider: Provider, tx: &mut Tx) {
+    accounts::stop(state, &provider, tx);
+}
+
+/// How tall a provider's setup stands under its row: as tall as the model picker's columns, whose
+/// pane shows the same setup, so a sign-in shell holds a 24-row terminal.
+const SETUP_TALL: f32 = 302.0;
 
 /// What the row of `provider` says of its account, and the actions it offers.
 fn status(
@@ -117,7 +124,11 @@ fn status(
         (Some(Card::Installing { .. } | Card::InstallFailed(_)), _) => {
             ("Installing".to_owned(), Vec::new())
         }
-        _ if draws_card(state, provider) => ("Signing in".to_owned(), Vec::new()),
+        (Some(Card::Shell { .. } | Card::Browser { .. } | Card::Starting), _) => (
+            "Signing in".to_owned(),
+            vec![("Cancel", Look::Plain, "cancel", stop as Run)],
+        ),
+        _ if draws_setup(state, provider) => ("Signing in".to_owned(), Vec::new()),
         (_, Some("ready")) => (
             match accounts.sign_out_refused(provider) {
                 Some(why) => format!("Sign out failed: {why}"),
@@ -162,7 +173,7 @@ fn status(
     }
 }
 
-fn row(state: &State, provider: &Provider, signs: &Signs, t: &Tokens) -> Block {
+fn row(state: &State, provider: &Provider, scale: f32, t: &Tokens) -> Block {
     let key = row_key(provider);
     let (said, actions) = status(state, provider);
     let control = actions.into_iter().fold(
@@ -183,12 +194,13 @@ fn row(state: &State, provider: &Provider, signs: &Signs, t: &Tokens) -> Block {
             )
         },
     );
-    let place = Place {
-        key: card_key(provider),
-        chat: None,
-        asked: false,
-        mid_chat: false,
-        back_to: "back to Settings",
+    let key_of_setup = setup_key(provider);
+    let place = crate::setup::Place {
+        key: &key_of_setup,
+        draws_shell: crate::settings::route::setup_shown(state)
+            .is_none_or(|(_, shown)| shown != *provider),
+        scale,
+        field_keys: None,
     };
     let under = Stack::tight()
         .w_full()
@@ -199,8 +211,10 @@ fn row(state: &State, provider: &Provider, signs: &Signs, t: &Tokens) -> Block {
                 .wrap(),
         )
         .children(
-            draws_card(state, provider)
-                .then(|| crate::chat::provider_card(&place, provider, &state.facts, signs, t))
+            draws_setup(state, provider)
+                .then(|| {
+                    crate::setup::view(state, &place, provider, t).map(|setup| setup.h(SETUP_TALL))
+                })
                 .flatten(),
         );
     let name = state.window.accounts.name(provider).to_owned();
@@ -211,18 +225,6 @@ fn row(state: &State, provider: &Provider, signs: &Signs, t: &Tokens) -> Block {
 
 /// A section per machine whose chat harnesses list providers, with a row per provider.
 pub(super) fn page(state: &State, scale: f32, t: &Tokens) -> Vec<Block> {
-    let colors = crate::color_scheme(&state.facts.settings)
-        .colors(t.dark)
-        .terminal;
-    let signs = Signs {
-        accounts: &state.window.accounts,
-        shells: &state.window.shells,
-        terminals: &state.terminals,
-        colors: &colors,
-        back: crate::chat::back_chord(state),
-        draws_shell: true,
-        scale,
-    };
     let machines = crate::machine::Machines::of(&state.facts);
     let mut sections: Vec<(String, Vec<Provider>)> = Vec::new();
     for provider in providers(state) {
@@ -245,7 +247,7 @@ pub(super) fn page(state: &State, scale: f32, t: &Tokens) -> Vec<Block> {
             (rows.iter())
                 .fold(
                     Section::new(format!("settings.accounts.{host_key}"), title),
-                    |section, provider| section.push(row(state, provider, &signs, t)),
+                    |section, provider| section.push(row(state, provider, scale, t)),
                 )
                 .build(t)
         })

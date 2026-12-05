@@ -33,6 +33,8 @@ pub(super) struct Talk {
     /// Typing started a message and the composer has yet to take the keyboard, so what is typed
     /// meanwhile goes to it.
     pub(super) writing: bool,
+    /// The model picker opened on the provider's setup as the new chat opened, once.
+    set_up_on_open: bool,
 }
 
 struct Said {
@@ -112,10 +114,11 @@ fn changed(state: &mut State) {
 }
 
 /// Sends what the composer holds to the chat of `session`: the chat takes it as its next
-/// message, or into the run that works.
+/// message, or into the run that works. While the chat's provider needs setup, the model picker
+/// opens on it and the words wait in the composer.
 pub(super) fn send(state: &mut State, session: &str, tx: &mut Tx) {
-    if crate::accounts::waits(state, session) {
-        return crate::accounts::press_main(state, session, tx);
+    if set_up(state, session, tx) {
+        return;
     }
     let request = state.next_request_id();
     let talk = talk_of(state, session);
@@ -333,8 +336,41 @@ fn give_back(draft: &mut TextEdit, words: impl IntoIterator<Item = String>) {
     draft.replace_text(words.collect::<Vec<_>>().join("\n\n"));
 }
 
+/// Opens the model picker of the chat of `session` on its provider's setup, while the provider
+/// needs it; whether it does.
+fn set_up(state: &mut State, session: &str, tx: &mut Tx) -> bool {
+    if !crate::accounts::waits(state, session) {
+        return false;
+    }
+    let provider = crate::accounts::of_chat(&state.facts, session).map(|p| p.id);
+    let composer = (crate::desktop::terminal_panes(&state.facts, &state.window).into_iter())
+        .find(|pane| pane.is_chat() && pane.session_id == session)
+        .map(|pane| composer_key(&pane.pane_id));
+    if let Some(provider) = provider
+        && state.window.settings.route_picker.is_none()
+    {
+        let target = model_target(session);
+        crate::settings::open_route_picker_on(state, target, &provider, composer, tx);
+    }
+    true
+}
+
+/// Opens the model picker on the provider's setup as a new chat whose provider is not ready
+/// opens in front of the person.
+pub(super) fn set_up_new_chat(state: &mut State, session: &str, tx: &mut Tx) {
+    let new = (state.facts.chats.get(session)).is_some_and(|chat| {
+        (chat.rows()).all(|row| row.kind() == Some(attn_client::chat::RowKind::Notice))
+    });
+    let asked = talk_of(state, session).set_up_on_open;
+    if !new || asked || !crate::accounts::waits(state, session) {
+        return;
+    }
+    talk_of(state, session).set_up_on_open = true;
+    set_up(state, session, tx);
+}
+
 fn continue_run(state: &mut State, session: &str, tx: &mut Tx) {
-    if crate::accounts::waits(state, session) {
+    if set_up(state, session, tx) {
         return;
     }
     let session = session.to_owned();
@@ -413,18 +449,15 @@ pub(super) fn dock(
     (pane, session): (&str, &str),
     chat: &Chat,
     talk: &Talk,
-    sign_in: Option<El>,
     chip: Option<&ChipWords>,
     t: &Tokens,
 ) -> El {
-    let waits = sign_in.is_some();
     let asked = asking(chat, talk).map(|asking| ask(pane, session, &asking, t));
     let parts = asked
         .into_iter()
-        .chain(sign_in)
         .chain([
             attn_ui::blocks::chat_composer(field(pane, session, talk, t), t),
-            footer(pane, session, chat, (waits, chip), t),
+            footer(pane, session, chat, chip, t),
         ])
         .collect();
     attn_ui::blocks::chat_dock(format!("tile.{pane}.chat.dock"), parts, t)
@@ -566,13 +599,7 @@ fn composer_keys(
     true
 }
 
-fn footer(
-    pane: &str,
-    session: &str,
-    chat: &Chat,
-    (waits, chip): (bool, Option<&ChipWords>),
-    t: &Tokens,
-) -> El {
+fn footer(pane: &str, session: &str, chat: &Chat, chip: Option<&ChipWords>, t: &Tokens) -> El {
     let model = chip.map(|said| {
         El::from(crate::settings::route::compact_chip(
             said,
@@ -592,7 +619,6 @@ fn footer(
             Button::new(label)
                 .look(look)
                 .size(Size::Compact)
-                .disabled(waits && key != "stop")
                 .on_press_tx(move |state: &mut State, tx: &mut Tx| run(state, &session, tx))
                 .build(t),
         )
@@ -631,6 +657,9 @@ pub(super) fn model_target(session: &str) -> RouteTarget {
         read: |state, id| {
             let session = id.strip_prefix("chat.")?;
             let (host, agent) = machine_and_agent(state, session)?;
+            (state.facts.desktops.iter().flat_map(|d| d.panes.iter()))
+                .any(|pane| pane.session_id == session)
+                .then_some(())?;
             let model = state.facts.chats.get(session)?.state()?.get("model")?;
             let named = running_model(state, session)?;
             let effort = model.get("effort").and_then(Value::as_str).unwrap_or("");
@@ -654,7 +683,6 @@ pub(super) fn model_target(session: &str) -> RouteTarget {
             let Some(session) = id.strip_prefix("chat.").map(str::to_owned) else {
                 return;
             };
-            crate::accounts::dock_own_provider(state, &session);
             let keeps_model = running_model(state, &session).as_deref() == Some(&route.model);
             state.act(
                 |request_id| ChatModelMessage {
@@ -673,24 +701,6 @@ pub(super) fn model_target(session: &str) -> RouteTarget {
                 tx,
             );
         },
-        sign_in: Some(|state, id, provider, tx| {
-            if let Some(session) = id.strip_prefix("chat.") {
-                crate::accounts::ask_in_chat(state, session, provider, tx);
-            }
-        }),
-    }
-}
-
-/// Opens the model picker of the chat of `session` on the models of the provider `provider`,
-/// while the keyboard is still in that chat and no other picker is open.
-pub(crate) fn offer_models_of(state: &mut State, session: &str, provider: &str, tx: &mut Tx) {
-    let in_chat = tx.focused().is_some_and(|focused| {
-        (crate::desktop::terminal_panes(&state.facts, &state.window).into_iter()).any(|pane| {
-            pane.session_id == session && focused.starts_with(&format!("tile.{}.", pane.pane_id))
-        })
-    });
-    if in_chat && state.window.settings.route_picker.is_none() {
-        crate::settings::open_route_picker_on(state, model_target(session), provider, tx);
     }
 }
 

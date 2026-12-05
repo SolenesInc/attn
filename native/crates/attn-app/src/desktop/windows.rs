@@ -521,7 +521,7 @@ pub(crate) fn view(state: &State, cx: &mut rune::Cx<State>) -> El {
         .children(super::header_pop::words_anchor(state));
     let mut layers = Vec::new();
     crate::garden::overlay(state, &t, &mut layers);
-    crate::settings::route_overlay(state, &t, &mut layers);
+    crate::settings::route_overlay(state, &t, cx.env().scale, &mut layers);
     if super::shows_mark_card(state) {
         layers.extend(super::header_popover(state, &t));
     }

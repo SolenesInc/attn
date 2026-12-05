@@ -391,7 +391,6 @@ pub(super) fn route_target() -> RouteTarget {
         id: "automation".into(),
         read: read_route,
         write: write_route,
-        sign_in: None,
     }
 }
 

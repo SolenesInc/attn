@@ -1129,13 +1129,13 @@ fn over_tiles(state: &State, t: &Tokens, scale: f32) -> Vec<El> {
         Some(Layer::WhatsNew) => crate::whats_new::dialog(state, t, &mut layers),
         Some(Layer::DiagnosticReport) => crate::diagnostic_report::dialog(state, t, &mut layers),
         Some(Layer::Notebook) => layers.push(crate::notebook::fullscreen(state, t)),
-        Some(Layer::Crew) => crate::crew::overlays(state, t, &mut layers),
+        Some(Layer::Crew) => crate::crew::overlays(state, t, scale, &mut layers),
         Some(Layer::SharedCodex) => crate::harness::codex::confirm(state, t, &mut layers),
         Some(Layer::Asks) => layers.push(crate::asks::sheet(state, t, scale)),
         Some(Layer::BannerDetails(band, shown)) => {
             banner_details(state, band, shown, t, &mut layers)
         }
-        None => crate::settings::route_overlay(state, t, &mut layers),
+        None => crate::settings::route_overlay(state, t, scale, &mut layers),
         Some(Layer::Overview | Layer::Arrange) => {}
     }
     crate::garden::overlay(state, t, &mut layers);

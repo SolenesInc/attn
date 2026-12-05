@@ -247,7 +247,6 @@ fn target(id: &str) -> Target {
         id: id.into(),
         read: read_route,
         write: write_route,
-        sign_in: None,
     }
 }
 

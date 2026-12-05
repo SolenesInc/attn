@@ -1,5 +1,5 @@
 //! Settings → Agents' chat accounts: a row per machine and provider of each chat harness, Sign
-//! in and Sign out there, and the sign-in card under a row while it signs in.
+//! in and Sign out there, and the provider's setup under a row while it signs in or downloads.
 
 use attn_protocol::{
     ChatInstall, ChatInstallResultMessage, ChatProvider, ChatProvidersResultMessage, ChatSignIn,
@@ -210,7 +210,7 @@ fn waiting() -> Value {
 }
 
 #[test]
-fn sign_in_from_a_row_draws_the_card_with_its_shell_under_the_row() {
+fn sign_in_from_a_row_draws_the_setup_with_its_shell_under_the_row() {
     let daemon = Daemon::scripted();
     daemon.on("chat_sign_in", |_| waiting());
     let mut world = on_accounts(daemon);
@@ -229,14 +229,88 @@ fn sign_in_from_a_row_draws_the_card_with_its_shell_under_the_row() {
     );
     assert!(
         (world.screen().all(Target::key("terminal.rt-sign"))).len() == 1,
-        "the card under the row draws the sign-in shell:\n{}",
+        "the setup under the row draws the sign-in shell:\n{}",
         world.screen()
     );
-    click(&mut world, &format!("{SCRIPT}.card.cancel"));
+    assert_eq!(
+        named(&world, &format!("{SCRIPT}.setup.command")).as_deref(),
+        Some("script-login")
+    );
+    assert_eq!(
+        named(&world, &format!("{SCRIPT}.setup.machine")).as_deref(),
+        Some("this machine")
+    );
+    click(&mut world, &format!("{SCRIPT}.cancel"));
     world.settle();
     let answered = sent(&world, "chat_sign_in_answer");
     assert_eq!(answered.len(), 1);
     assert_eq!(answered[0]["cancel"], true);
+}
+
+#[test]
+fn a_row_signs_in_through_its_setup_and_then_names_the_account() {
+    let daemon = Daemon::scripted();
+    let signed_in = Arc::new(AtomicBool::new(false));
+    let reads = signed_in.clone();
+    daemon.on("chat_providers", move |_| {
+        let script = if reads.load(Ordering::SeqCst) {
+            provider("script", "ready", Some("me@example.com"))
+        } else {
+            provider("script", "signed_out", None)
+        };
+        listed("", vec![script])
+    });
+    daemon.on("chat_sign_in", |_| {
+        message(ChatSignInResultMessage {
+            sign_in: Some(ChatSignIn {
+                provider: "script".into(),
+                flow: "flow-1".into(),
+                phase: "waiting".into(),
+                url: Some("https://auth.example.com/authorize".into()),
+                ..ChatSignIn::default()
+            }),
+            success: true,
+            ..ChatSignInResultMessage::new()
+        })
+    });
+    let marks = signed_in.clone();
+    daemon.on("chat_sign_in_answer", move |request| {
+        if request["pasted"].is_null() {
+            return Vec::new();
+        }
+        marks.store(true, Ordering::SeqCst);
+        vec![message(ChatSignInResultMessage {
+            sign_in: Some(ChatSignIn {
+                provider: "script".into(),
+                flow: "flow-1".into(),
+                phase: "succeeded".into(),
+                message: Some("me@example.com".into()),
+                ..ChatSignIn::default()
+            }),
+            success: true,
+            ..ChatSignInResultMessage::new()
+        })]
+    });
+    let mut world = accounts_page(daemon);
+    click(&mut world, &format!("{SCRIPT}.sign_in"));
+    world.settle();
+    assert_eq!(
+        named(&world, &format!("{SCRIPT}.setup.said")).as_deref(),
+        Some("Finish signing in in your browser")
+    );
+    click(&mut world, &format!("{SCRIPT}.setup.paste"));
+    world.gesture(|app| app.type_text("code-1"));
+    world.gesture(|app| app.key(rune::KeyEvent::from(rune::Key::Enter)));
+    world.settle();
+    assert!(
+        !shows(&world, &format!("{SCRIPT}.setup")),
+        "{}",
+        world.screen()
+    );
+    assert_eq!(
+        named(&world, &format!("{SCRIPT}.status")).as_deref(),
+        Some("me@example.com")
+    );
 }
 
 #[test]
@@ -326,7 +400,7 @@ fn a_row_names_its_provider_as_the_harness_does() {
 }
 
 #[test]
-fn download_from_a_row_draws_the_card_under_it_until_the_install_ends() {
+fn download_from_a_row_draws_the_setup_under_it_until_the_install_ends() {
     let daemon = Daemon::scripted();
     daemon.on("chat_providers", |request| match request["host"].as_str() {
         Some("outpost-1") => listed(
@@ -354,8 +428,8 @@ fn download_from_a_row_draws_the_card_under_it_until_the_install_ends() {
         Some("Installing")
     );
     assert_eq!(
-        named(&world, &format!("{STUDIO_WORK}.card.title")).as_deref(),
-        Some("Installing Work on studio")
+        named(&world, &format!("{STUDIO_WORK}.setup.said")).as_deref(),
+        Some("Downloading to studio…")
     );
     let mut ended = message(ChatInstallResultMessage {
         host: "outpost-1".into(),
@@ -376,7 +450,7 @@ fn download_from_a_row_draws_the_card_under_it_until_the_install_ends() {
         named(&world, &format!("{STUDIO_WORK}.status")).as_deref(),
         Some("Not signed in")
     );
-    assert!(!shows(&world, &format!("{STUDIO_WORK}.card")));
+    assert!(!shows(&world, &format!("{STUDIO_WORK}.setup")));
 }
 
 #[test]
@@ -409,13 +483,13 @@ fn a_cancel_refused_under_a_row_keeps_it_installing_and_says_why() {
     let mut world = accounts_page(daemon);
     click(&mut world, &format!("{STUDIO_WORK}.install"));
     world.settle();
-    click(&mut world, &format!("{STUDIO_WORK}.card.cancel"));
+    click(&mut world, &format!("{STUDIO_WORK}.setup.cancel"));
     world.settle();
     assert_eq!(
         named(&world, &format!("{STUDIO_WORK}.status")).as_deref(),
         Some("Installing")
     );
-    let said = named(&world, &format!("{STUDIO_WORK}.card.said")).unwrap_or_default();
+    let said = named(&world, &format!("{STUDIO_WORK}.setup.said")).unwrap_or_default();
     assert!(said.contains(why), "{said}");
     assert!(!shows(&world, &format!("{STUDIO_WORK}.install")));
 }

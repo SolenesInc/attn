@@ -7,7 +7,7 @@ use attn_ui::Frame;
 use attn_ui::Tokens;
 use attn_ui::blocks::{Inline, Refusal, Stack};
 use attn_ui::finder::Hint;
-use attn_ui::system::{self, Control, IconSize, ListRow, Look, Trigger, TriggerLook, Type, words};
+use attn_ui::system::{self, Control, IconSize, ListRow, Trigger, TriggerLook, Type, words};
 use rune::{El, Key, KeyEvent, TextEdit, Tx, col, row};
 use rune_kit::ScrollBar;
 use rune_kit::popover::anchored;
@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use super::catalogs::{self, Catalog, Discovered, TIER_OVERRIDES};
 use crate::State;
 use crate::accounts::{Card, Harness, Provider};
+use crate::held_shell::Owner;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Route {
@@ -469,9 +470,6 @@ pub(crate) struct Target {
     pub(crate) id: String,
     pub(crate) read: fn(&State, &str) -> Option<(Route, Rules)>,
     pub(crate) write: fn(&mut State, &str, Route, &mut Tx),
-    /// Shows the card of a provider the target's harness can't run yet, picked from its source
-    /// row; none leaves such a row to say where to sign in.
-    pub(crate) sign_in: Option<fn(&mut State, &str, Provider, &mut Tx)>,
 }
 
 impl Target {
@@ -572,7 +570,7 @@ fn sources(state: &State, rules: &Rules, stored: &Route) -> Vec<SourceRow> {
                 None => None,
                 Some(Card::NotInstalled {
                     can_install: false, ..
-                }) => continue,
+                }) if rules.provider.as_deref() != Some(provider.id.as_str()) => continue,
                 Some(
                     Card::NotInstalled { .. } | Card::Installing { .. } | Card::InstallFailed(_),
                 ) => Some(Setup::Download),
@@ -848,12 +846,14 @@ struct Found {
     row: ModelRow,
 }
 
-/// The column the keyboard moves in.
+/// The column the keyboard moves in: the setup stands in place of the models and efforts of a
+/// provider that needs it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Column {
     Sources,
     Models,
     Efforts,
+    Setup,
 }
 
 /// The open picker: the target it edits, and where the keyboard stands in it.
@@ -879,10 +879,13 @@ pub(crate) struct Picker {
     /// The picker has just moved over the window, a new surface whose search takes the
     /// keyboard back before the next frame.
     moved: bool,
+    /// Where the picker last put the keyboard: its search, or the setup's field or shell.
+    keys_in: String,
 }
 
 const PICKER: &str = "settings.route-picker";
 const FILTER: &str = "settings.route-picker.filter";
+const SETUP: &str = "settings.route-picker.setup";
 
 fn picker(state: &State) -> Option<&Picker> {
     state.window.settings.route_picker.as_ref()
@@ -936,12 +939,38 @@ impl Open<'_> {
     /// that shows rows, since a source without models and a model without efforts show fewer
     /// columns.
     fn column(&self) -> Column {
-        let models =
-            self.source != Source::None && self.setup().is_none() && !self.shown.rows.is_empty();
+        if self.setup().is_some() {
+            return match self.p.column {
+                Column::Sources => Column::Sources,
+                _ => Column::Setup,
+            };
+        }
+        let models = self.source != Source::None && !self.shown.rows.is_empty();
         match self.p.column {
             Column::Efforts if models && !self.efforts.is_empty() => Column::Efforts,
-            Column::Efforts | Column::Models if models => Column::Models,
+            Column::Efforts | Column::Models | Column::Setup if models => Column::Models,
             _ => Column::Sources,
+        }
+    }
+
+    /// The provider whose setup the pane shows.
+    fn setting_up(&self) -> Option<Provider> {
+        (self.setup().is_some() && !self.searching()).then(|| provider_of(self.rules, &self.source))
+    }
+
+    /// Where the keyboard belongs: in the setup's shell or field while the setup has it, else in
+    /// the search.
+    fn keys_in(&self, state: &State) -> String {
+        let provider = self.setting_up().filter(|_| self.column() == Column::Setup);
+        match provider
+            .as_ref()
+            .and_then(|p| state.window.accounts.card(p))
+        {
+            Some(Card::Shell { .. }) => {
+                provider.map_or_else(String::new, |p| p.shell().terminal_key())
+            }
+            Some(Card::Browser { .. }) => crate::setup::paste_key(SETUP),
+            _ => FILTER.to_owned(),
         }
     }
 
@@ -958,6 +987,7 @@ impl Open<'_> {
             Column::Sources => Some(self.source.key()),
             Column::Models => self.model.map(model_key),
             Column::Efforts => self.effort.map(effort_key),
+            Column::Setup => None,
         }
     }
 }
@@ -991,11 +1021,16 @@ fn read<'a>(state: &'a State, p: &'a Picker, rules: &'a Rules, value: Route) -> 
         &p.query.text,
     );
     let shown = shown(state, rules, &value, (&source, &stored));
+    let set_up = p.column == Column::Setup;
     let model = p
         .model
         .as_ref()
         .and_then(|id| shown.rows.iter().position(|r| r.id == *id))
-        .or_else(|| shown.rows.iter().position(|r| r.chosen))
+        .or_else(|| {
+            (!set_up)
+                .then(|| shown.rows.iter().position(|r| r.chosen))
+                .flatten()
+        })
         .or_else(|| shown.rows.iter().position(|r| r.enabled))
         .or((!shown.rows.is_empty()).then_some(0));
     let efforts = model.map_or_else(Vec::new, |i| efforts(&shown.rows[i], &value));
@@ -1423,6 +1458,7 @@ pub(super) fn open(
         found: 0,
         over_chip: false,
         moved: false,
+        keys_in: FILTER.to_owned(),
     });
     let landing = with_open(state, |o| {
         let source = match provider {
@@ -1432,20 +1468,18 @@ pub(super) fn open(
             },
             None => o.source.clone(),
         };
-        let ready = o
-            .sources
-            .iter()
-            .find(|r| r.source == source)
-            .is_some_and(|r| r.setup.is_none() && !r.disabled && r.source != Source::None);
-        (source, ready)
-    });
-    if let (Some((source, ready)), Some(p)) = (landing, picker_mut(state)) {
-        p.source = Some(source);
-        p.column = if ready {
-            Column::Models
-        } else {
-            Column::Sources
+        let row = o.sources.iter().find(|r| r.source == source);
+        let column = match row {
+            Some(r) if r.disabled || r.source == Source::None => Column::Sources,
+            Some(r) if r.setup.is_some() => Column::Setup,
+            Some(_) => Column::Models,
+            None => Column::Sources,
         };
+        (source, column)
+    });
+    if let (Some((source, column)), Some(p)) = (landing, picker_mut(state)) {
+        p.source = Some(source);
+        p.column = column;
     }
     tx.focus(FILTER.to_owned(), true);
     super::invalidate(state);
@@ -1473,25 +1507,34 @@ fn write(state: &mut State, route: Route, tx: &mut Tx) {
     }
 }
 
-fn hand_off(state: &mut State, source: &Source, tx: &mut Tx) {
-    let Some(p) = picker(state) else { return };
-    let Some(sign_in) = p.target.sign_in else {
+/// Takes the setup of `source`'s provider into the pane and its next step: signing in, or
+/// downloading the provider's program.
+fn set_up(state: &mut State, source: &Source, tx: &mut Tx) {
+    let Some(p) = picker_mut(state) else { return };
+    p.source = Some(source.clone());
+    p.column = Column::Setup;
+    let target = p.target.clone();
+    let Some((_, rules)) = (target.read)(state, &target.id) else {
         return;
     };
-    let Some((_, rules)) = (p.target.read)(state, &p.target.id) else {
-        return;
-    };
-    let id = p.target.id.clone();
-    let provider = provider_of(&rules, source);
-    close(state, tx);
-    sign_in(state, &id, provider, tx);
+    crate::accounts::act(state, provider_of(&rules, source), tx);
+}
+
+/// Leaves the setup for the sources, stopping what it runs.
+fn leave_setup(state: &mut State, tx: &mut Tx) {
+    if let Some(provider) = with_open(state, |o| o.setting_up()).flatten() {
+        crate::accounts::stop(state, &provider, tx);
+    }
+    if let Some(p) = picker_mut(state) {
+        p.column = Column::Sources;
+    }
 }
 
 /// What Return does where the keyboard stands.
 enum Act {
     Write(Route),
     Enter(Source),
-    HandOff(Source),
+    SetUp(Source),
     Nothing,
 }
 
@@ -1506,14 +1549,14 @@ fn act_of(o: &Open) -> Act {
         };
     }
     if o.setup().is_some() {
-        return Act::HandOff(o.source.clone());
+        return Act::SetUp(o.source.clone());
     }
     match o.column() {
         Column::Sources => match o.source_row() {
             None => Act::Nothing,
             Some(row) if row.disabled => Act::Nothing,
             Some(row) if row.source == Source::None => Act::Write(Route::default()),
-            Some(row) if row.setup.is_some() => Act::HandOff(row.source.clone()),
+            Some(row) if row.setup.is_some() => Act::SetUp(row.source.clone()),
             Some(row) => Act::Enter(row.source.clone()),
         },
         Column::Models => match o.row() {
@@ -1527,6 +1570,7 @@ fn act_of(o: &Open) -> Act {
             }),
             _ => Act::Nothing,
         },
+        Column::Setup => Act::Nothing,
     }
 }
 
@@ -1534,7 +1578,7 @@ fn run(state: &mut State, act: Act, tx: &mut Tx) {
     match act {
         Act::Write(route) => write(state, route, tx),
         Act::Enter(source) => enter(state, source),
-        Act::HandOff(source) => hand_off(state, &source, tx),
+        Act::SetUp(source) => set_up(state, &source, tx),
         Act::Nothing => {}
     }
 }
@@ -1572,6 +1616,7 @@ fn on_key(state: &mut State, key: &KeyEvent, tx: &mut Tx) -> bool {
     match step {
         Step::Ignore => return false,
         Step::Close => close(state, tx),
+        Step::LeaveSetup => leave_setup(state, tx),
         Step::Clear => {
             if let Some(p) = picker_mut(state) {
                 p.query = TextEdit::default();
@@ -1611,6 +1656,7 @@ fn on_key(state: &mut State, key: &KeyEvent, tx: &mut Tx) -> bool {
 enum Step {
     Ignore,
     Close,
+    LeaveSetup,
     Clear,
     Act(Act),
     Browse(Source),
@@ -1679,13 +1725,14 @@ fn keyed(o: &Open, key: &KeyEvent) -> Step {
                 None => Step::Ignore,
             }
         }
+        (Key::Left, Column::Setup) => Step::LeaveSetup,
         (Key::Left, Column::Efforts) => Step::Column(Column::Models),
         (Key::Left, Column::Models) if o.shows_sources() => Step::Column(Column::Sources),
         (Key::Right, Column::Sources) => match o.source_row() {
-            Some(row) if !row.disabled && row.setup.is_none() && row.source != Source::None => {
-                Step::Column(Column::Models)
-            }
-            _ => Step::Ignore,
+            Some(row) if row.disabled || row.source == Source::None => Step::Ignore,
+            Some(row) if row.setup.is_some() => Step::Column(Column::Setup),
+            Some(_) => Step::Column(Column::Models),
+            None => Step::Ignore,
         },
         (Key::Right, Column::Models) if !o.efforts.is_empty() => Step::Column(Column::Efforts),
         _ => Step::Ignore,
@@ -1702,7 +1749,7 @@ const EFFORTS_WIDTH: f32 = 148.0;
 const COLUMNS_TALL: f32 = 302.0;
 
 /// The picker over the page, when one is open.
-pub(crate) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
+pub(crate) fn overlay(state: &State, t: &Tokens, scale: f32, layers: &mut Vec<El>) {
     let Some(p) = picker(state) else { return };
     let Some((value, rules)) = (p.target.read)(state, &p.target.id) else {
         return;
@@ -1716,14 +1763,14 @@ pub(crate) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
             .w(PICKER_WIDTH)
             .child(search_row(state, &o, t))
             .child(
-                system::ring_scroll_beside_bar(columns(&o, t))
+                system::ring_scroll_beside_bar(columns(state, &o, scale, t))
                     .scroll(rune::ScrollSpec {
                         stick_bottom: false,
                     })
                     .on_at_bottom(stand_over_chip_unless_whole)
                     .scroll_bar_styled(attn_ui::page_scroll_bar(t)),
             )
-            .child(footer(&o, t))
+            .child(footer(state, &o, t))
             .modal_tx(true, close)
             .modal_press_through(true)
             .focus_return(p.opener.clone().unwrap_or_else(|| p.target.chip_key())),
@@ -1787,16 +1834,32 @@ fn stand_over_chip_unless_whole(state: &mut State, whole: bool) {
     }
 }
 
-/// Puts the keyboard back in the search of a picker that has just moved over the window.
+/// Puts the keyboard back in the search of a picker that has just moved over the window, and
+/// where the setup wants it once that changes: in its shell or field while the setup holds it,
+/// back in the search once the setup is done.
 pub(super) fn follow_move(state: &mut State, tx: &mut Tx) {
+    if let Some(p) = picker(state)
+        && (p.target.read)(state, &p.target.id).is_none()
+    {
+        return close(state, tx);
+    }
     if let Some(p) = picker_mut(state)
         && std::mem::take(&mut p.moved)
     {
-        tx.focus(FILTER.to_owned(), true);
+        tx.focus(p.keys_in.clone(), true);
+    }
+    let Some(wanted) = with_open(state, |o| o.keys_in(state)) else {
+        return;
+    };
+    if let Some(p) = picker_mut(state)
+        && p.keys_in != wanted
+    {
+        p.keys_in = wanted.clone();
+        tx.focus(wanted, true);
     }
 }
 
-fn columns(o: &Open, t: &Tokens) -> El {
+fn columns(state: &State, o: &Open, scale: f32, t: &Tokens) -> El {
     let mut line = row().w_full().h(COLUMNS_TALL).items_stretch();
     if o.shows_sources() {
         line = line.child(
@@ -1819,8 +1882,8 @@ fn columns(o: &Open, t: &Tokens) -> El {
             t,
         ));
     }
-    if let Some(setup) = o.setup() {
-        return line.child(setup_pane(o, setup, t));
+    if let Some(provider) = o.setting_up() {
+        return line.child(setup_pane(state, o, &provider, scale, t));
     }
     line = line.child(
         column_box(format!("{PICKER}.models"), "Model", model_rows(o, t))
@@ -1928,8 +1991,7 @@ fn source_rows(o: &Open, t: &Tokens) -> Vec<El> {
                 if source == Source::None {
                     write(state, Route::default(), tx);
                 } else if setup {
-                    browse(state, source.clone());
-                    hand_off(state, &source, tx);
+                    set_up(state, &source, tx);
                 } else {
                     enter(state, source.clone());
                 }
@@ -2070,69 +2132,110 @@ fn found_rows(o: &Open, t: &Tokens) -> Vec<El> {
     rows
 }
 
-/// What a provider that needs setup offers until setup comes into the picker: the action that
-/// shows its card, or where to sign in.
-fn setup_pane(o: &Open, setup: Setup, t: &Tokens) -> El {
-    let name = o.source_row().map(|r| r.name.clone()).unwrap_or_default();
-    let mut pane = Stack::loose()
+/// The setup of `provider` in place of its models and efforts, and for a route that can fall back
+/// to its harness's default, the button that writes the default instead.
+fn setup_pane(state: &State, o: &Open, provider: &Provider, scale: f32, t: &Tokens) -> El {
+    let place = crate::setup::Place {
+        key: SETUP,
+        draws_shell: true,
+        scale,
+        field_keys: Some(setup_field_key),
+    };
+    let setup = crate::setup::view(state, &place, provider, t)
+        .unwrap_or_else(|| note(SETUP, "", t))
         .grow(1.0)
+        .min_w(0.0);
+    let Some(default) = (o.shown.rows.iter()).find(|row| row.id.is_empty() && row.enabled) else {
+        return setup;
+    };
+    let route = pick_of(&o.source, default, &o.value);
+    col()
+        .grow(1.0)
+        .min_w(0.0)
         .items_center()
-        .justify_center()
-        .key(format!("{PICKER}.setup"));
-    if let Some(mark) = o.source_row().and_then(|r| r.mark.clone()) {
-        pane = pane.child(system::icon(mark, IconSize::Large, t.text_primary));
-    }
-    if o.p.target.sign_in.is_none() {
-        pane = pane.child(
-            words(
-                format!("{} to {name} in Settings → Agents.", setup.said()),
-                Type::Small,
-                t.text_secondary,
-            )
-            .key(format!("{PICKER}.setup.where")),
-        );
-        if let Some(default) = o
-            .shown
-            .rows
-            .iter()
-            .find(|row| row.id.is_empty() && row.enabled)
-        {
-            let route = pick_of(&o.source, default, &o.value);
-            pane = pane.child(El::from(
+        .child(setup)
+        .child(
+            El::from(
                 system::Button::new(format!("Use {} default", o.shown.view.harness_name))
                     .on_press_tx(move |state: &mut State, tx: &mut Tx| {
                         write(state, route.clone(), tx)
                     })
-                    .build(t)
-                    .key(format!("{PICKER}.setup.default")),
-            ));
-        }
-        return pane;
-    }
-    let source = o.source.clone();
-    pane.child(El::from(
-        system::Button::new(format!("{} to {name}", setup.said()))
-            .look(Look::Primary)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| hand_off(state, &source, tx))
-            .build(t)
-            .key(format!("{PICKER}.setup.act")),
-    ))
+                    .build(t),
+            )
+            .key(format!("{PICKER}.setup.default")),
+        )
 }
 
-fn footer(o: &Open, t: &Tokens) -> El {
+/// The setup shown in the open picker's pane, by its key, with its provider.
+pub(crate) fn setup_shown(state: &State) -> Option<(String, Provider)> {
+    with_open(state, |o| o.setting_up())
+        .flatten()
+        .map(|provider| (SETUP.to_owned(), provider))
+}
+
+/// The Settings chord takes the keyboard back from the shell of `owner` to the picker's
+/// sources, while the picker's setup draws it.
+pub(crate) fn take_back_from_shell(state: &mut State, owner: &Owner, tx: &mut Tx) -> bool {
+    let shows = setup_shown(state).is_some_and(|(_, provider)| provider.shell() == *owner);
+    if let Some(p) = picker_mut(state).filter(|_| shows) {
+        p.column = Column::Sources;
+        p.keys_in = FILTER.to_owned();
+        tx.focus(FILTER.to_owned(), true);
+    }
+    shows
+}
+
+/// A key in the setup's sign-in shell: the picker keeps Left, which leaves the setup, Escape,
+/// and Command with Up or Down; every other key is the shell's.
+pub(crate) fn shell_key(state: &mut State, key: &KeyEvent, tx: &mut Tx) -> bool {
+    let Some(keys) = state.window.shells.holding().cloned() else {
+        return false;
+    };
+    let shows = setup_shown(state).is_some_and(|(_, provider)| provider.shell() == keys);
+    shows && picker_keeps(key, true) && on_key(state, key, tx)
+}
+
+/// A key in the setup's field: the picker keeps Escape and Command with Up or Down, and Left
+/// while the field is empty; every other key edits the field.
+fn setup_field_key(state: &mut State, key: &KeyEvent, tx: &mut Tx) -> bool {
+    let empty = with_open(state, |o| {
+        o.setting_up()
+            .is_none_or(|p| state.window.accounts.pasted(&p).text.is_empty())
+    })
+    .unwrap_or(true);
+    picker_keeps(key, empty) && on_key(state, key, tx)
+}
+
+fn picker_keeps(key: &KeyEvent, left: bool) -> bool {
+    let mods = key.mods;
+    let command = (mods.cmd || mods.ctrl) && !mods.alt && !mods.shift;
+    let plain = !(mods.cmd || mods.ctrl || mods.alt || mods.shift);
+    command && matches!(key.key, Key::Up | Key::Down)
+        || plain && (key.key == Key::Escape || left && key.key == Key::Left)
+}
+
+fn footer(state: &State, o: &Open, t: &Tokens) -> El {
     let chat = o
         .sources
         .iter()
         .all(|r| matches!(r.source, Source::Provider { .. }));
-    attn_ui::finder::footer(
-        t,
-        PICKER,
+    let in_shell = o.column() == Column::Setup
+        && (o.setting_up().as_ref())
+            .and_then(|p| state.window.accounts.card(p))
+            .is_some_and(|card| matches!(card, Card::Shell { .. }));
+    let hints = if in_shell {
+        vec![
+            Hint::keys("", "↑↓ ↵", " in the terminal"),
+            Hint::keys("", "←", " cancel"),
+            Hint::keys("", "esc", " close").at_end(),
+        ]
+    } else {
         vec![
             Hint::keys("", "↑↓ ←→", " move"),
             Hint::keys("", "↵", " choose"),
             Hint::keys("", "⌘↑↓", if chat { " provider" } else { " agent" }),
             Hint::keys("", "esc", " close").at_end(),
-        ],
-    )
-    .border_sides([1.0, 0.0, 0.0, 0.0], t.border_subtle)
+        ]
+    };
+    attn_ui::finder::footer(t, PICKER, hints).border_sides([1.0, 0.0, 0.0, 0.0], t.border_subtle)
 }

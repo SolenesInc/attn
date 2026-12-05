@@ -156,7 +156,16 @@ pub(crate) fn shown<'f>(
 /// The shells the window shows now, by their owners' pages.
 fn on_screen(state: &State) -> Vec<&TerminalBinding> {
     (crate::settings::machines::fix::owners_shown(state).into_iter())
-        .chain(crate::chat::sign_in_shells_shown(state))
+        .chain(crate::setup::shells_shown(state))
+        .filter_map(|owner| held(state, &owner))
+        .collect()
+}
+
+/// The shells the window keeps attached: those it shows, and every sign-in shell whose sign-in
+/// runs, whose exit the window must hear while no setup draws it.
+fn attached(state: &State) -> Vec<&TerminalBinding> {
+    (crate::settings::machines::fix::owners_shown(state).into_iter())
+        .chain(crate::setup::shells_running(state))
         .filter_map(|owner| held(state, &owner))
         .collect()
 }
@@ -165,7 +174,7 @@ pub(crate) fn drawn_terminals<'f>(
     state: &State,
     facts: &'f attn_client::Facts,
 ) -> Vec<crate::terminal::Drawn<'f>> {
-    let shown: Vec<String> = (on_screen(state).iter())
+    let shown: Vec<String> = (attached(state).iter())
         .map(|b| b.terminal_id.clone())
         .collect();
     (facts.held_terminals.iter())
@@ -195,6 +204,11 @@ impl Shells {
     /// Whether `owner`'s shell holds the keyboard, or will once it starts.
     pub(crate) fn holds_keys(&self, owner: &Owner) -> bool {
         self.keys.as_ref() == Some(owner)
+    }
+
+    /// The owner whose shell holds the keyboard, or will once it starts.
+    pub(crate) fn holding(&self) -> Option<&Owner> {
+        self.keys.as_ref()
     }
 }
 
@@ -324,7 +338,7 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) -> bool {
             shells(state).closed.remove(&session);
         }
     }
-    let drawing: Vec<(String, Option<Owner>)> = (on_screen(state).iter())
+    let drawing: Vec<(String, Option<Owner>)> = (attached(state).iter())
         .map(|b| (b.terminal_id.clone(), Owner::of(&state.facts, b)))
         .collect();
     let terminals: Vec<String> = drawing.iter().map(|(t, _)| t.clone()).collect();
@@ -376,7 +390,7 @@ pub(crate) fn hand_back(state: &mut State, tx: &mut Tx) -> bool {
         Owner::MoveCheck { check, .. } => {
             crate::settings::machines::fix::hand_back(state, &check, tx)
         }
-        Owner::SignIn { .. } => crate::chat::hand_back_sign_in(state, &owner, tx),
+        Owner::SignIn { .. } => crate::setup::hand_back(state, &owner, tx),
     }
     true
 }

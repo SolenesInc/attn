@@ -104,10 +104,14 @@ fn heard_key(state: &mut State, ev: &KeyEvent, trace: &TraceId, tx: &mut Tx) -> 
     route(state, ev, trace, tx) || disarmed || closed
 }
 
-/// A key while an embedded shell holds the keyboard: the Settings chord hands it back to the
-/// shell's page, the clipboard chords act, and every other key is the shell's, or nobody's
-/// while the shell starts.
+/// A key while an embedded shell holds the keyboard: the model picker keeps the keys that move
+/// in it while its setup draws the shell, the Settings chord hands it back to the shell's page,
+/// the clipboard chords act, and every other key is the shell's, or nobody's while the shell
+/// starts.
 fn held_shell_key(state: &mut State, ev: &KeyEvent, trace: &TraceId, tx: &mut Tx) -> bool {
+    if crate::settings::route::shell_key(state, ev, tx) {
+        return true;
+    }
     if let Press::Action(Action::UiOpenSettings) = state.keymap.press(ev, tx, Focus::default()) {
         return crate::held_shell::hand_back(state, tx);
     }

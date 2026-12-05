@@ -235,6 +235,12 @@ outline!(
     r#"<rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1H3.5a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/>"#
 );
 outline!(
+    DOWNLOAD,
+    16.0,
+    "1.4",
+    r#"<path d="M8 2.7v7.4"/><path d="m5 7.1 3 3 3-3"/><path d="M3 13.2h10"/>"#
+);
+outline!(
     MACHINE,
     16.0,
     "1.6",

@@ -73,8 +73,13 @@ pub(crate) fn discovered_models<'a>(
 }
 
 /// The model picker a route chip outside the dialog opened.
-pub(crate) fn route_overlay(state: &State, t: &attn_ui::Tokens, layers: &mut Vec<rune::El>) {
-    route::overlay(state, t, layers);
+pub(crate) fn route_overlay(
+    state: &State,
+    t: &attn_ui::Tokens,
+    scale: f32,
+    layers: &mut Vec<rune::El>,
+) {
+    route::overlay(state, t, scale, layers);
 }
 
 /// Opens the model picker over the window for `target`, or closes it when it is open on it.
@@ -82,14 +87,16 @@ pub(crate) fn open_route_picker(state: &mut State, target: RouteTarget, tx: &mut
     route::toggle(state, target, tx);
 }
 
-/// Opens the picker of `target` on `provider`, a provider of its harness.
+/// Opens the picker of `target` on `provider`, a provider of its harness; closing it gives the
+/// keyboard to `opener`, else to what holds it now.
 pub(crate) fn open_route_picker_on(
     state: &mut State,
     target: RouteTarget,
     provider: &str,
+    opener: Option<String>,
     tx: &mut Tx,
 ) {
-    route::open(state, target, (Some(provider), None), tx);
+    route::open(state, target, (Some(provider), opener), tx);
 }
 
 pub(crate) fn close_route_picker(state: &mut State, tx: &mut Tx) {

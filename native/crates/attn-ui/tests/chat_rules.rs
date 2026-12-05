@@ -153,21 +153,28 @@ fn an_open_calls_change_and_output_lines_are_drawn_whole_at_every_width() {
 }
 
 #[test]
-fn the_sign_in_card_stands_as_wide_as_the_composer_and_shows_each_line_whole() {
+fn a_setup_stands_within_its_pane_with_its_lines_centred_and_each_line_whole() {
     let (_, _, states) = attn_ui::chat_gallery::CHAT_SUBJECTS
         .iter()
-        .find(|(story, _, _)| *story == "Blocks/Sign-in card")
-        .expect("the sign-in card's story is a chat subject");
+        .find(|(story, _, _)| *story == "Blocks/Setup")
+        .expect("the setup's story is a chat subject");
     for dark in [true, false] {
-        for variant in VARIANTS.iter().chain(states.iter()) {
-            let rt = story_of("Blocks/Sign-in card", dark, variant);
-            let card = rect(&rt, "sign_in");
-            let composer = rect(&rt, "chat.composer.frame");
-            assert!(
-                (card[0] - composer[0]).abs() < 0.5 && (card[2] - composer[2]).abs() < 0.5,
-                "{variant}: the card {card:?} as wide as the composer {composer:?}"
-            );
-            let parts = descendants(&rt, "sign_in");
+        for variant in ["Rest", "Long"].iter().chain(states.iter()) {
+            let rt = story_of("Blocks/Setup", dark, variant);
+            let pane = rect(&rt, "setup.stage");
+            if *variant != "Terminal" {
+                let lines = rect(&rt, "setup.lines");
+                assert!(
+                    lines[2] < pane[2] - 1.0,
+                    "{variant}: the lines {lines:?} stand narrower than the pane {pane:?}"
+                );
+                let middle = |r: [f32; 4]| r[0] + r[2] / 2.0;
+                assert!(
+                    (middle(lines) - middle(pane)).abs() < 0.5,
+                    "{variant}: the lines {lines:?} centred in the pane {pane:?}"
+                );
+            }
+            let parts = descendants(&rt, "setup.stage");
             let line = parts
                 .iter()
                 .filter(|e| e.text.is_some())
@@ -176,11 +183,11 @@ fn the_sign_in_card_stands_as_wide_as_the_composer_and_shows_each_line_whole() {
             for part in parts {
                 let r = part.rect;
                 assert!(
-                    r[0] >= card[0] - 0.5
-                        && r[1] >= card[1] - 0.5
-                        && r[0] + r[2] <= card[0] + card[2] + 0.5
-                        && r[1] + r[3] <= card[1] + card[3] + 0.5,
-                    "{variant}: {:?} at {r:?} stands outside the card {card:?}",
+                    r[0] >= pane[0] - 0.5
+                        && r[1] >= pane[1] - 0.5
+                        && r[0] + r[2] <= pane[0] + pane[2] + 0.5
+                        && r[1] + r[3] <= pane[1] + pane[3] + 0.5,
+                    "{variant}: {:?} at {r:?} stands outside the pane {pane:?}",
                     part.key
                 );
                 let Some(text) = part

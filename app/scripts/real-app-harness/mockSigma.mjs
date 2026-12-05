@@ -23,11 +23,21 @@ export const MOCK_SIGMA_ACCOUNTS = '.attn-mock-sigma.accounts.json';
 export const MOCK_SIGMA_SIGN_IN_CODE = 'mock-sign-in-code';
 
 // The providers the mock lists in place of its one ready provider, written into its home
-// (SIGMA_HOME) before it serves: [{id, name, status, account}]. A provider signs in in a
-// terminal: `mockSigma.mjs login` asks for MOCK_SIGMA_SIGN_IN_CODE and exits 0 when given it.
+// (SIGMA_HOME) before it serves: [{id, name, status, account, canInstall}], each offering the
+// mock's models. A provider signs in in a terminal: `mockSigma.mjs login` asks for
+// MOCK_SIGMA_SIGN_IN_CODE and exits 0 when given it. A `not_installed` provider with canInstall
+// downloads until releaseMockSigmaInstall, and then reads `signed_out`.
 export function writeMockSigmaAccounts(sigmaHome, providers) {
   fs.mkdirSync(sigmaHome, { recursive: true });
   fs.writeFileSync(path.join(sigmaHome, MOCK_SIGMA_ACCOUNTS), `${JSON.stringify(providers)}\n`, 'utf8');
+}
+
+function installReleaseFile(sigmaHome, provider) {
+  return path.join(sigmaHome, `.attn-mock-sigma.install.${provider}`);
+}
+
+export function releaseMockSigmaInstall(sigmaHome, provider) {
+  fs.writeFileSync(installReleaseFile(sigmaHome, provider), '', 'utf8');
 }
 
 // Sigma's timeline/rows default page (packages/protocol, timeline/rows).
@@ -205,8 +215,10 @@ class Server {
     this.home = home;
     this.conversations = new Map();
     this.statusWatchers = new Set();
-    this.authWatchers = new Set();
+    this.stateWatchers = new Set();
     this.signIns = new Map();
+    this.installs = new Map();
+    this.downloads = new Map();
     this.providers = readAccounts(home);
   }
 
@@ -301,7 +313,7 @@ class Server {
   }
 
   selectModel(conversation, { provider, model, effort }) {
-    const known = [MOCK_SIGMA_MODEL, MOCK_SIGMA_OTHER_MODEL].find((m) => m.provider === provider && (!model || m.id === model));
+    const known = this.providers.some((p) => p.id === provider) && [MOCK_SIGMA_MODEL, MOCK_SIGMA_OTHER_MODEL].find((m) => !model || m.id === model);
     if (!known) throw new Error('UnknownModel');
     conversation.provider = provider;
     conversation.model = model || MOCK_SIGMA_MODEL.id;
@@ -309,10 +321,33 @@ class Server {
     conversation.change([['s', ['state', 'model'], { provider, model: conversation.model, ...(effort ? { effort } : {}) }]]);
   }
 
-  signInChanged(state) {
-    this.signIns.set(state.provider, state);
-    for (const watch of this.authWatchers) watch.peer.chunk(watch.id, [state]);
+  changed(topic, states, state) {
+    states.set(state.provider, state);
+    for (const watch of this.stateWatchers) if (watch.topic === topic) watch.peer.chunk(watch.id, [state]);
     return state;
+  }
+
+  signInChanged(state) {
+    return this.changed('auth', this.signIns, state);
+  }
+
+  installChanged(state) {
+    return this.changed('install', this.installs, state);
+  }
+
+  watchStates(peer, id, topic, states) {
+    this.stateWatchers.add({ peer, id, topic });
+    if (states.size) peer.chunk(id, [...states.values()]);
+  }
+
+  async download(provider, install) {
+    const stop = new AbortController();
+    this.downloads.set(install, stop);
+    await waitForFile(installReleaseFile(this.home, provider.id), stop.signal);
+    this.downloads.delete(install);
+    if (stop.signal.aborted) return;
+    provider.status = 'signed_out';
+    this.installChanged({ provider: provider.id, install, phase: 'succeeded' });
   }
 
   handle(peer, id, method, params = {}) {
@@ -320,22 +355,47 @@ class Server {
       case 'initialize':
         return { version: 'mock', protocol: 6 };
       case 'models/list':
-        return [{ provider: MOCK_SIGMA_MODEL.provider, models: [
+        return this.providers.map((p) => ({ provider: p.id, models: [
           { id: MOCK_SIGMA_MODEL.id, name: 'Claude Opus 5.5', description: 'The mock Sigma model', efforts: MOCK_SIGMA_MODEL.efforts },
           { id: MOCK_SIGMA_OTHER_MODEL.id, name: 'Claude Fable 5.2', description: 'The mock Sigma model to switch to', efforts: MOCK_SIGMA_OTHER_MODEL.efforts },
-        ] }];
+        ] }));
       case 'providers/list':
         return this.providers.map((p) => ({
           id: p.id, name: p.name, driver: p.id, signIn: ['terminal'],
-          health: { status: p.status, checkedAt: 0, ...(p.status === 'ready' && p.account ? { account: p.account } : {}) },
+          health: {
+            status: p.status, checkedAt: 0,
+            ...(p.status === 'ready' && p.account ? { account: p.account } : {}),
+            ...(p.status === 'not_installed' && p.canInstall ? { canInstall: true } : {}),
+          },
         }));
       case 'auth/watch':
-        this.authWatchers.add({ peer, id });
-        if (this.signIns.size) peer.chunk(id, [...this.signIns.values()]);
+        this.watchStates(peer, id, 'auth', this.signIns);
         return undefined;
+      case 'install/watch':
+        this.watchStates(peer, id, 'install', this.installs);
+        return undefined;
+      case 'install/start': {
+        const provider = this.providers.find((p) => p.id === params.provider);
+        if (!provider) throw new Error('UnknownProvider');
+        const running = this.installs.get(provider.id);
+        if (running && !installEnded(running)) return running;
+        const install = crypto.randomUUID();
+        if (provider.status !== 'not_installed') return this.installChanged({ provider: provider.id, install, phase: 'succeeded' });
+        const started = this.installChanged({ provider: provider.id, install, phase: 'downloading' });
+        void this.download(provider, install);
+        return started;
+      }
+      case 'install/cancel': {
+        const running = this.installs.get(params.provider);
+        if (!running || installEnded(running)) return { accepted: false };
+        this.downloads.get(running.install)?.abort();
+        this.installChanged({ provider: running.provider, install: running.install, phase: 'cancelled' });
+        return { accepted: true };
+      }
       case 'auth/start': {
         const provider = this.providers.find((p) => p.id === params.provider);
         if (!provider) throw new Error('UnknownProvider');
+        if (provider.status === 'not_installed') throw new Error('CannotSignIn');
         const running = this.signIns.get(provider.id);
         if (running && !signInEnded(running)) return running;
         const flow = crypto.randomUUID();
@@ -462,7 +522,7 @@ class Server {
     const gone = () => {
       for (const watcher of peer.timelines.values()) watcher.end();
       for (const watch of this.statusWatchers) if (watch.peer === peer) this.statusWatchers.delete(watch);
-      for (const watch of this.authWatchers) if (watch.peer === peer) this.authWatchers.delete(watch);
+      for (const watch of this.stateWatchers) if (watch.peer === peer) this.stateWatchers.delete(watch);
     };
     socket.on('close', gone);
     socket.on('error', gone);
@@ -475,7 +535,7 @@ class Server {
       if (frame.method === '@effect/rpc/Interrupt') {
         peer.timelines.get(requestId)?.end();
         peer.timelines.delete(requestId);
-        for (const watch of this.authWatchers) if (watch.peer === peer && watch.id === requestId) this.authWatchers.delete(watch);
+        for (const watch of this.stateWatchers) if (watch.peer === peer && watch.id === requestId) this.stateWatchers.delete(watch);
       }
       return;
     }
@@ -535,6 +595,10 @@ function readAccounts(home) {
 
 function signInEnded(state) {
   return !['starting', 'waiting', 'verifying'].includes(state.phase);
+}
+
+function installEnded(state) {
+  return !['downloading', 'verifying'].includes(state.phase);
 }
 
 function stopWith(listener, socketPath) {

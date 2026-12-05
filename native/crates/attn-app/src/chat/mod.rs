@@ -15,16 +15,10 @@ use crate::State;
 use crate::settings::route::{ChipSaid, ChipWords};
 
 mod rows;
-mod sign_in;
 mod state_line;
 mod talk;
 
-pub(crate) use sign_in::shells_shown as sign_in_shells_shown;
-pub(crate) use sign_in::{
-    Place, Signs, back_chord, hand_back as hand_back_sign_in, hand_keyboard_to_chat, provider_card,
-};
 pub(crate) use state_line::next_change;
-pub(crate) use talk::offer_models_of;
 
 /// What the window keeps of each chat its tiles show, by session.
 #[derive(Default)]
@@ -43,7 +37,6 @@ pub(crate) type Reads<'a> = (
     Option<i64>,
     bool,
     (u64, u64, Vec<ChipSaid>),
-    Vec<(String, bool)>,
     Option<&'a str>,
 );
 
@@ -52,18 +45,6 @@ pub(crate) fn reads(state: &State) -> Reads<'_> {
     let ticking =
         state_line::next_change(state, state.window.now_ms).map(|_| state.window.now_ms / 1000);
     let connected = state.facts.connection == attn_client::Connection::Connected;
-    let shells = (sign_in::shells_shown(state).iter())
-        .map(|owner| {
-            let shown = match crate::held_shell::shown(&state.facts, &state.window.shells, owner) {
-                crate::held_shell::Shown::Held(binding) => binding.terminal_id.clone(),
-                crate::held_shell::Shown::Refused(why) => why.to_owned(),
-                crate::held_shell::Shown::Starting | crate::held_shell::Shown::None => {
-                    String::new()
-                }
-            };
-            (shown, state.window.shells.holds_keys(owner))
-        })
-        .collect();
     (
         chats.revision,
         ticking,
@@ -76,7 +57,6 @@ pub(crate) fn reads(state: &State) -> Reads<'_> {
                 .map(|(_, chip)| chip.said().clone())
                 .collect(),
         ),
-        shells,
         chats
             .talks
             .iter()
@@ -268,6 +248,15 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     let shown: Vec<String> = state.window.desk.chats.tiles.keys().cloned().collect();
     talk::discover(state, &shown, tx);
     crate::accounts::follow(state, &shown, tx);
+    set_up_new(state, tx);
+}
+
+/// Opens the model picker on the provider's setup when the chat that holds the keyboard is new
+/// and its provider is not ready, as its rows or its provider's listing arrive.
+pub(crate) fn set_up_new(state: &mut State, tx: &mut Tx) {
+    if let Some((session, _)) = held(state) {
+        talk::set_up_new_chat(state, &session, tx);
+    }
 }
 
 /// The scroll view tile `pane`'s chat reads in.
@@ -283,7 +272,7 @@ fn list_key(pane: &str) -> String {
 pub(crate) fn body(
     tiles: &Tiles,
     (pane, session, held): (&str, &str, bool),
-    (facts, signs, chip): (&attn_client::Facts, &Signs, Option<&ChipWords>),
+    (facts, chip): (&attn_client::Facts, Option<&ChipWords>),
     now_ms: i64,
     t: &Tokens,
 ) -> El {
@@ -354,14 +343,7 @@ pub(crate) fn body(
         .fill(t.bg_tile)
         .child(rows)
         .child(state_line::build(pane, chat, facts, now_ms, t))
-        .child(talk::dock(
-            (pane, session),
-            chat,
-            talk,
-            sign_in::card((pane, session), facts, signs, t),
-            chip,
-            t,
-        ))
+        .child(talk::dock((pane, session), chat, talk, chip, t))
 }
 
 /// A chat's model chip and the session it belongs to.

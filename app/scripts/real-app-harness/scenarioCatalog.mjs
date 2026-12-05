@@ -16,7 +16,7 @@ export const scenarioCatalog = [
   {
     id: 'native-chat-sign-in',
     runnerId: 'NATIVE-CHAT-SIGN-IN',
-    label: 'A Sigma chat whose provider has no account signs in from its dock by keyboard alone, and Return then sends the words that waited',
+    label: 'A Sigma chat started from the launcher reaches its first answer by keyboard, on the home and on an outpost: signed in it sends at once, signed out the new chat opens the model picker on the provider\'s setup, signs in in a terminal and picks a model, and not installed it downloads the provider first',
     command: ['node', 'scripts/real-app-harness/scenario-native-chat-sign-in.mjs'],
     freshWorldAfter: true,
   },

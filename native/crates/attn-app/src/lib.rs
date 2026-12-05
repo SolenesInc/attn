@@ -62,6 +62,7 @@ mod review;
 pub mod screen;
 mod sender_pairing;
 mod settings;
+mod setup;
 mod shell;
 mod shortcut_editor;
 pub mod sidebar;

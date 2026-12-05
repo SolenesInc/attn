@@ -4,8 +4,8 @@
 use rune::{Cx, El, Playground, Story, col};
 
 use crate::blocks::{
-    CallLine, CallMark, DiffSign, Kept, SignInCard, call_detail, chat_ask, chat_composer,
-    chat_dock, chat_field, chat_footer, chat_notice, chat_row, chat_rows, chat_state, person_said,
+    CallLine, CallMark, DiffSign, Kept, Setup, call_detail, chat_ask, chat_composer, chat_dock,
+    chat_field, chat_footer, chat_notice, chat_row, chat_rows, chat_state, person_said,
     within_work, work_line,
 };
 use crate::colors::scheme_for;
@@ -17,23 +17,22 @@ pub struct Chats {
     pub long: bool,
     pub width: Width,
     pub cut: bool,
-    pub card: Card,
+    pub step: Step,
     pub paste: rune::TextEdit,
 }
 
-/// Which state the sign-in card's story shows.
+/// Which step the setup's story shows.
 #[derive(Default, Clone, Copy)]
-pub enum Card {
+pub enum Step {
     #[default]
-    SignedOut,
-    SignedOutMidChat,
-    PasteCode,
+    SignIn,
     Browser,
-    Shell,
+    Code,
+    Download,
+    Downloading,
+    Terminal,
     Checking,
     Failed,
-    NotInstalled,
-    Installing,
 }
 
 /// How wide the chat's tile stands.
@@ -63,17 +62,16 @@ impl Width {
 pub const CHAT_SUBJECTS: &[(&str, &[&str], &[&str])] = &[
     ("Blocks/Chat", &["chat.stage"], &["Cut"]),
     (
-        "Blocks/Sign-in card",
-        &["sign_in.stage"],
+        "Blocks/Setup",
+        &["setup.stage"],
         &[
-            "Signed out mid-chat",
-            "Paste code",
             "Browser",
-            "Sign-in shell",
+            "Code",
+            "Download",
+            "Downloading",
+            "Terminal",
             "Checking",
             "Failed",
-            "Not installed",
-            "Installing",
         ],
     ),
 ];
@@ -82,43 +80,28 @@ pub const CHAT_SUBJECTS: &[(&str, &[&str], &[&str])] = &[
 const LONG_SUBJECT: &str = "cargo test -p attn-app --test wire chat_tile -- --nocapture --test-threads 1 --include-ignored";
 
 pub fn stories<S: 'static>(playground: Playground<S>) -> Playground<S> {
-    let card = |story: Story<Chats>, name: &'static str, card: Card| {
-        story.variant(name, move |s| s.card = card)
+    let step = |story: Story<Chats>, name: &'static str, step: Step| {
+        story.variant(name, move |s| s.step = step)
     };
-    let sign_in = [
-        ("Signed out mid-chat", Card::SignedOutMidChat),
-        ("Paste code", Card::PasteCode),
-        ("Browser", Card::Browser),
-        ("Sign-in shell", Card::Shell),
-        ("Checking", Card::Checking),
-        ("Failed", Card::Failed),
-        ("Not installed", Card::NotInstalled),
-        ("Installing", Card::Installing),
+    let setup = [
+        ("Browser", Step::Browser),
+        ("Code", Step::Code),
+        ("Download", Step::Download),
+        ("Downloading", Step::Downloading),
+        ("Terminal", Step::Terminal),
+        ("Checking", Step::Checking),
+        ("Failed", Step::Failed),
     ]
     .into_iter()
     .fold(
-        Story::new("Blocks/Sign-in card", Chats::default, sign_in_card).variant("Rest", |_| {}),
-        |story, (name, state)| card(story, name, state),
+        Story::new("Blocks/Setup", Chats::default, setup).variant("Rest", |_| {}),
+        |story, (name, state)| step(story, name, state),
     )
     .variant("Long", |s| {
         s.long = true;
-        s.card = Card::PasteCode;
-    })
-    .variant("Narrow", |s| {
-        s.width = Width::Narrow;
-        s.card = Card::PasteCode;
-    })
-    .variant("Narrow long", |s| {
-        s.width = Width::Narrow;
-        s.long = true;
-        s.card = Card::PasteCode;
-    })
-    .variant("Smallest long", |s| {
-        s.width = Width::Smallest;
-        s.long = true;
-        s.card = Card::PasteCode;
+        s.step = Step::Failed;
     });
-    playground.story(sign_in).story(
+    playground.story(setup).story(
         Story::new("Blocks/Chat", Chats::default, chat)
             .variant("Rest", |_| {})
             .variant("Long", |s| s.long = true)
@@ -318,116 +301,95 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
         .child(writing.w(width))
 }
 
-/// The sign-in card in a chat's dock above its composer, in the state the variant sets.
-fn sign_in_card(s: &Chats, cx: &mut Cx<Chats>) -> El {
+/// A provider's setup in a picker's pane, in the step the variant sets.
+fn setup(s: &Chats, cx: &mut Cx<Chats>) -> El {
     let t = scheme_for(None).colors(cx.system_dark()).ui;
-    let width = s.width.points();
     let button = |label: &'static str, key: &str, look: Look| {
-        El::from(Button::new(label).look(look).size(Size::Compact).build(&t)).key(key.to_owned())
+        El::from(Button::new(label).look(look).build(&t)).key(key.to_owned())
     };
     let primary = |label: &'static str| {
-        El::from(
-            Button::new(label)
-                .look(Look::Primary)
-                .size(Size::Compact)
-                .keycap("↩")
-                .build(&t),
-        )
-        .key("sign_in.go")
+        El::from(Button::new(label).look(Look::Primary).keycap("↩").build(&t)).key("setup.go")
     };
-    let cancel = || keys_hint(["esc"], "cancel", &t);
     let machine = if s.long {
-        " on build-server-in-the-basement-rack-two"
+        "build-server-in-the-basement-rack-two"
     } else {
-        ""
+        "this Mac"
     };
-    let paste = |placeholder: &'static str| {
+    let field = |placeholder: &'static str| {
         let input = rune_kit::TextInput::new(&s.paste)
-            .key("sign_in.paste")
+            .key("setup.paste")
             .label(placeholder)
             .placeholder(placeholder)
             .on_edit(|s: &mut Chats| &mut s.paste);
+        El::from(line_box(input, FieldState::Ready, &t))
+    };
+    let page = || {
         crate::blocks::Inline::loose()
             .w_full()
-            .child(
-                El::from(line_box(input, FieldState::Ready, &t))
-                    .grow(1.0)
-                    .min_w(0.0),
-            )
-            .child(button("Continue", "sign_in.continue", Look::Primary))
+            .child(button("Open again", "setup.open", Look::Plain).grow(1.0))
+            .child(button("Copy link", "setup.copy", Look::Plain).grow(1.0))
     };
-    let card = match s.card {
-        Card::SignedOut => SignInCard::new("sign_in", format!("Sign in to Claude{machine}"))
-            .said("Claude Code on this machine has no account yet.")
-            .action(primary("Sign in")),
-        Card::SignedOutMidChat => SignInCard::new("sign_in", "Claude signed you out")
-            .said("Sign in again to carry on. Your chat is kept.")
-            .action(primary("Sign in")),
-        Card::PasteCode => SignInCard::new("sign_in", format!("Sign in to agy{machine}"))
-            .said(if s.long {
-                "Google's sign-in page opened in your browser. Paste the code it shows you, or the whole address of the page it lands on once you have chosen the account to use."
+    let mark = || &crate::icon::AGENT;
+    let pane = match s.step {
+        Step::SignIn => Setup::new("setup", "ChatGPT", format!("Not signed in on {machine}"))
+            .mark(mark())
+            .line(primary("Sign in with ChatGPT")),
+        Step::Browser => Setup::new("setup", "ChatGPT", "Finish signing in in your browser")
+            .mark(mark())
+            .toward(&crate::icon::BROWSER)
+            .line(page())
+            .line(field("Page didn’t load? Paste its address")),
+        Step::Code => Setup::new("setup", "agy", "Paste the code Google shows you")
+            .mark(mark())
+            .line(
+                crate::blocks::Inline::loose()
+                    .w_full()
+                    .child(field("Code").grow(1.0).min_w(0.0))
+                    .child(button("Continue", "setup.continue", Look::Primary)),
+            )
+            .line(page()),
+        Step::Download => Setup::new("setup", "agy", format!("Not installed on {machine}"))
+            .mark(mark())
+            .line(primary("Download")),
+        Step::Downloading => Setup::new("setup", "agy", format!("Downloading to {machine}…"))
+            .mark(mark())
+            .line(button("Cancel", "setup.cancel", Look::Plain)),
+        Step::Checking => {
+            Setup::new("setup", "agy", "Checking your account…").mark(mark())
+        }
+        Step::Failed => Setup::new(
+            "setup",
+            "agy",
+            if s.long {
+                "That code did not work. The page gives a new code each time you open it, so open it again and paste the code it shows now."
             } else {
-                "Google's sign-in page opened in your browser. Paste the code it shows you."
-            })
-            .body(paste("Code from the page"))
-            .action(button("Open the page again", "sign_in.open", Look::Quiet))
-            .action(button("Copy link", "sign_in.copy", Look::Quiet))
-            .aside(cancel()),
-        Card::Browser => SignInCard::new("sign_in", format!("Sign in to ChatGPT{machine}"))
-            .said("OpenAI's sign-in page opened in your browser. If it ends on a page that does not load, paste that page's address.")
-            .body(paste("Address of the page"))
-            .action(button("Open the page again", "sign_in.open", Look::Quiet))
-            .action(button("Copy link", "sign_in.copy", Look::Quiet))
-            .aside(cancel()),
-        Card::Shell => SignInCard::new("sign_in", format!("Sign in to Claude{machine}"))
-            .said("Claude Code signs in here. Follow it, and it opens Claude's page in your browser.")
-            .body(
-                col()
-                    .key("sign_in.shell")
-                    .h(240.0)
-                    .fill(t.bg_tile)
-                    .border(1.0, t.border),
-            )
-            .aside(cancel()),
-        Card::Checking => SignInCard::new("sign_in", format!("Sign in to agy{machine}"))
-            .said("Checking the account…"),
-        Card::Failed => SignInCard::new("sign_in", format!("Sign in to agy{machine}"))
-            .said("That code did not work. The page gives a new code each time.")
-            .action(primary("Try again")),
-        Card::NotInstalled => SignInCard::new("sign_in", format!("agy is not installed{machine}"))
-            .said("attn can download it from Google and put it on this machine.")
-            .action(primary("Download agy")),
-        Card::Installing => SignInCard::new("sign_in", format!("Installing agy{machine}"))
-            .said("Downloading…")
-            .aside(cancel()),
+                "That code did not work."
+            },
+        )
+        .mark(mark())
+        .line(primary("Try again")),
+        Step::Terminal => {
+            return col()
+                .key("setup.stage")
+                .w(PANE.0)
+                .h(PANE.1)
+                .fill(t.bg_elevated)
+                .child(crate::blocks::setup_terminal(
+                    "setup",
+                    "claude auth login",
+                    machine,
+                    col().key("setup.shell").fill(t.bg_tile),
+                    &t,
+                ));
+        }
     };
-    let dock = chat_dock(
-        "sign_in.dock",
-        vec![
-            card.build(&t),
-            chat_composer(
-                chat_field(&rune::TextEdit::default(), "Message the chat", &t).key("chat.composer"),
-                &t,
-            )
-            .key("chat.composer.frame"),
-            chat_footer(
-                Some(words("agy".to_owned(), Type::Small, t.text_secondary)),
-                vec![
-                    El::from(
-                        Button::new("Send")
-                            .look(Look::Primary)
-                            .size(Size::Compact)
-                            .disabled(true)
-                            .build(&t),
-                    )
-                    .key("chat.send"),
-                ],
-            ),
-        ],
-        &t,
-    );
     col()
-        .key("sign_in.stage")
-        .fill(t.bg_tile)
-        .child(dock.w(width))
+        .key("setup.stage")
+        .w(PANE.0)
+        .h(PANE.1)
+        .fill(t.bg_elevated)
+        .child(pane.build(&t))
 }
+
+/// The pane a picker gives a setup: the picker less its sources column, as tall as its columns.
+const PANE: (f32, f32) = (464.0, 302.0);

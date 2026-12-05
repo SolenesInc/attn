@@ -229,7 +229,6 @@ fn model_chip(state: &State, slot: Slot, label: &str, t: &Tokens) -> Option<Cont
             id: slot.id(),
             read: read_route,
             write: write_route,
-            sign_in: None,
         },
         label,
     )

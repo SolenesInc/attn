@@ -54,7 +54,8 @@ refuses its registration, because Attn has the harness of that name.
   with `~/`.
 - The model pickers list each provider the Sigma server has as a source, with
   its models beside it. A provider you are not signed in to says **Sign in**,
-  or **Download** when its program is missing, and lists no models. After you
+  or **Download** when its program is missing, lists no models, and sets up in
+  the picker when you pick it; see [The chat tile](#the-chat-tile). After you
   sign in elsewhere, such as in Claude Code, press **Refresh** on Sigma's card
   in **Settings → Models** to list them. To list the models, Attn starts the
   server if none runs.
@@ -107,26 +108,6 @@ keyboard, unless you are writing in the composer: then Return still sends your
 words, and Escape moves to the card. On the card, Return allows the call and
 Escape denies it.
 
-When the chat's provider has no account on the chat's machine, a sign-in card
-shows above the composer, and Send and Continue wait. The composer keeps what
-you write, and Return in it presses the card's main button. A provider that
-signs in with a command, such as Claude, runs it in a terminal the card holds,
-on the chat's machine; once the command ends and the account is there, the card
-goes, the composer takes the keyboard back, and Return sends what waited. While that terminal holds the keyboard, the Settings
-shortcut gives the keyboard back to the card's **Cancel**. A provider that signs
-in on a web page, such as ChatGPT or agy, opens it in your browser, on the
-computer you run Attn on, and the card's field takes what the page gives you:
-the code it shows, or the address of a page that does not load at the end.
-**Open the page again** opens it again, and **Copy link** copies it, to sign in
-from another computer. When the provider refuses what you pasted, the card says
-why and the field takes the next paste. **Cancel** stops a sign-in, and closing
-the chat's tile stops it too. When a sign-in fails or is cancelled, the card
-says why and offers **Try again**. When a provider signs you out in the middle
-of a chat, its run ends saying so and the card comes back; the chat is kept.
-When a provider's program is not on the chat's machine and Sigma can fetch it,
-as it can agy, the card offers to download it there, and **Cancel** stops the
-download.
-
 Ctrl+Shift+M (⌘⇧M), or the model chip under the composer, opens the model
 picker for the chat: the providers, the models of the one highlighted, and
 the efforts of the model highlighted. Move with the arrows, change provider
@@ -138,6 +119,34 @@ starts on it, at the same effort.
 Before your first pick, a new chat starts on Sigma's default model from
 Settings → Agents, or with none set, on the model Sigma chooses. Crew members,
 delegations and automations never start on your pick.
+
+A provider that the chat's machine cannot run yet needs setup, and the picker
+does it in place of the provider's models. A new chat whose provider is not
+ready opens the picker on the provider's setup. When a provider signs you out
+in the middle of a chat, its run ends saying so and the chat is kept; Send and
+Continue then open the setup. The composer keeps your words: once you pick a
+model, Return sends them. In the setup, Return takes the next step.
+
+- A provider that signs in with a command, such as Claude, runs it in a
+  terminal that fills the picker's pane, on the chat's machine, which the
+  terminal's title bar names. Keys go to the terminal, except ←, which cancels
+  the sign-in, Escape, which closes the picker, and ⌘↑ and ⌘↓, which change
+  provider.
+- A provider that signs in on a web page, such as ChatGPT or agy, opens the page
+  in your browser, on the computer you run Attn on. The setup's field takes what
+  the page gives you: the code it shows, or the address of a page that does not
+  load at the end. **Open again** opens the page again, and **Copy link** copies
+  it, to sign in from another computer. When the provider refuses what you
+  pasted, the setup says why and the field takes the next paste. ← in the empty
+  field cancels the sign-in.
+- When the provider's program is not on the chat's machine and Sigma can fetch
+  it, as it can agy, **Download** fetches it there, and **Cancel** stops the
+  download. Then the provider signs in.
+
+When a setup fails or is cancelled, it says why and offers **Try again**. Once
+the provider is ready, the picker shows its models with the first one
+highlighted. Closing the picker leaves a setup running, and opening it again
+shows the same step; closing the chat's tile stops it.
 
 A tile shows the newest rows at once and reads older ones while you read; your
 place holds as they arrive above it. When Attn loses its daemon or the
@@ -157,8 +166,9 @@ Codex, with its executable, default model and default effort. Under them,
 **Chat accounts** has a row for each of Sigma's providers on this machine and on
 each outpost Attn reaches, named as Sigma names it, with the account it is
 signed in to. **Sign out**, **Sign in** and, for a program that is not there,
-**Download** are on the rows; signing in or downloading draws the chat's card
-under the row, and leaving Settings stops a sign-in that no chat asks for. When
+**Download** are on the rows; signing in or downloading draws the provider's
+setup under the row, the same as the picker's, with **Cancel** on the row while
+a sign-in runs. Leaving Settings stops a sign-in that no chat asks for. When
 signing out leaves a provider signed in, the row says why: Claude Code signed in
 by an Anthropic profile (`~/.config/anthropic`) or by a token in its
 environment stays signed in, because `claude auth logout` does not clear them.

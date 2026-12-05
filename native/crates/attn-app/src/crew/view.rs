@@ -98,8 +98,8 @@ pub(crate) fn page(state: &State, t: &Tokens) -> El {
 }
 
 /// The pickers Manage crew opens over itself.
-pub(crate) fn overlays(state: &State, t: &Tokens, layers: &mut Vec<El>) {
-    crate::settings::route_overlay(state, t, layers);
+pub(crate) fn overlays(state: &State, t: &Tokens, scale: f32, layers: &mut Vec<El>) {
+    crate::settings::route_overlay(state, t, scale, layers);
     crate::launch_desktop::overlay(state, t, layers);
 }
 
@@ -636,7 +636,6 @@ fn route_target(member: &str) -> RouteTarget {
                 launch::write_route(state, member, route, tx)
             }
         },
-        sign_in: None,
     }
 }
 

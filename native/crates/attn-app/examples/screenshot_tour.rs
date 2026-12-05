@@ -9134,7 +9134,8 @@ fn chat_model_picker(dark: bool) {
     }
 }
 
-/// A chat whose provider signed it out: the sign-in card above the composer, Send waiting.
+/// A chat whose provider signed it out: its model chip asks to sign in, and the words wait in
+/// the composer.
 fn chat_tile_signed_out(dark: bool) {
     let rows = json!([
         {"_tag": "user", "id": "u1", "entry": 1, "text": "The parser drops the last token of a file with no trailing newline. Can you fix it?"},
@@ -9143,10 +9144,13 @@ fn chat_tile_signed_out(dark: bool) {
     let mut state = chat_state("idle");
     state["model"]["provider"] = json!("claude");
     let mut world = chat_beside_answering(dark, chat_timeline(rows, state), json!([]), |daemon| {
+        offer_sigma(daemon);
+        serve_marks(daemon);
         daemon.on("chat_providers", |_| {
             message(attn_protocol::ChatProvidersResultMessage {
                 agent: "sigma".into(),
                 providers: Some(vec![attn_protocol::ChatProvider {
+                    logo: Some("mark-claude".into()),
                     id: "claude".into(),
                     name: "Claude".into(),
                     kind: "claude".into(),
@@ -9164,90 +9168,213 @@ fn chat_tile_signed_out(dark: bool) {
     snap(&mut world, "chat-tile-signed-out", dark);
 }
 
-/// A chat whose provider signs in on a page: the paste field with why the last paste was
-/// refused.
-fn chat_tile_sign_in_paste(dark: bool) {
-    let rows = json!([
-        {"_tag": "user", "id": "u1", "entry": 1, "text": "Summarise the open pull requests."},
-    ]);
-    let mut state = chat_state("idle");
-    state["model"]["provider"] = json!("agy");
-    let mut world = chat_beside_answering(dark, chat_timeline(rows, state), json!([]), |daemon| {
-        daemon.on("chat_providers", |_| {
-            message(attn_protocol::ChatProvidersResultMessage {
-                agent: "sigma".into(),
-                providers: Some(vec![attn_protocol::ChatProvider {
-                    id: "agy".into(),
-                    name: "agy".into(),
-                    kind: "agy".into(),
-                    status: "signed_out".into(),
-                    sign_in: vec!["paste_code".into()],
-                    ..attn_protocol::ChatProvider::default()
-                }]),
-                success: true,
-                ..attn_protocol::ChatProvidersResultMessage::new()
-            })
-        });
-        let waiting = |refused: Option<&str>| {
-            message(attn_protocol::ChatSignInResultMessage {
-                sign_in: Some(attn_protocol::ChatSignIn {
-                    provider: "agy".into(),
-                    flow: "flow-1".into(),
-                    phase: "waiting".into(),
-                    url: Some("https://accounts.example.com/o/oauth2/auth".into()),
-                    message: refused.map(str::to_owned),
-                    ..Default::default()
-                }),
-                success: true,
-                ..attn_protocol::ChatSignInResultMessage::new()
-            })
-        };
-        daemon.on("chat_sign_in", move |_| waiting(None));
-        daemon.on("chat_sign_in_answer", move |request| {
-            (!request["pasted"].is_null()).then(|| {
-                waiting(Some(
-                    "That code is from another sign-in. Paste the one this page shows.",
-                ))
-            })
-        });
-    });
-    click(&mut world, Target::key("tile.c.chat.sign_in.sign_in"));
-    world.gesture(|app| app.type_text("4/0AVG7fiQ"));
-    world.settle();
-    world.gesture(|app| {
-        app.key(KeyEvent {
-            key: Key::Enter,
-            mods: Mods::default(),
-        })
-    });
-    world.settle();
-    snap(&mut world, "chat-tile-sign-in-paste", dark);
+/// The model picker's setup of a chat's provider, one picture per step: signed out, the page open
+/// in the browser, a code to paste, not installed, downloading, signing in in a terminal,
+/// checking the account, and done, on the provider's models.
+fn chat_setup(dark: bool) {
+    let steps = [
+        "sign-in",
+        "waiting",
+        "code",
+        "download",
+        "downloading",
+        "terminal",
+        "checking",
+        "done",
+    ];
+    for step in steps {
+        let name = format!("picker-setup-{step}");
+        if !drawing(&name) {
+            continue;
+        }
+        let rows = json!([
+            {"_tag": "user", "id": "u1", "entry": 1, "text": "Summarise the open pull requests."},
+        ]);
+        let mut chat = chat_state("idle");
+        chat["model"] = json!({"provider": "claude", "model": "claude/opus"});
+        let mut world =
+            chat_beside_answering(dark, chat_timeline(rows, chat), json!([]), |daemon| {
+                setup_answers(daemon, step)
+            });
+        click(&mut world, Target::key("tile.c.chat.composer"));
+        world.gesture(|app| app.type_text("And the lexer?"));
+        world.settle();
+        tap(&mut world, Key::Enter);
+        if !matches!(step, "sign-in" | "download") {
+            tap(&mut world, Key::Enter);
+        }
+        match step {
+            "code" => {
+                world.gesture(|app| app.type_text("4/0AVG7fiQ"));
+                world.settle();
+            }
+            "checking" => {
+                world.gesture(|app| app.type_text("4/0AVG7fiQ"));
+                world.settle();
+                tap(&mut world, Key::Enter);
+            }
+            "terminal" => sign_in_shell(&mut world),
+            _ => {}
+        }
+        snap(&mut world, &name, dark);
+    }
 }
 
-/// A chat whose provider's program is not on the machine: the card offers to download it.
-fn chat_tile_not_installed(dark: bool) {
-    let mut state = chat_state("idle");
-    state["model"]["provider"] = json!("agy");
-    let mut world =
-        chat_beside_answering(dark, chat_timeline(json!([]), state), json!([]), |daemon| {
-            daemon.on("chat_providers", |_| {
-                message(attn_protocol::ChatProvidersResultMessage {
+/// A home that offers Sigma, whose chats' pickers list its providers.
+fn offer_sigma(daemon: &Daemon) {
+    let mut list = attn_testkit::built_in_harnesses();
+    list.push(attn_protocol::Harness {
+        id: "sigma".into(),
+        name: "Sigma".into(),
+        installation: "installed".into(),
+        offered: true,
+        chat: true,
+        options: attn_protocol::HarnessOptions {
+            discovery: true,
+            model_pin: true,
+            effort_pin: true,
+            ..attn_protocol::HarnessOptions::default()
+        },
+        ..Default::default()
+    });
+    daemon.set_harnesses(list);
+}
+
+/// What the home answers in `chat_setup`'s `step`: Sigma, whose provider Claude is signed out
+/// or not installed, and the sign-in or download that step shows.
+fn setup_answers(daemon: &Daemon, step: &'static str) {
+    offer_sigma(daemon);
+    serve_marks(daemon);
+    let claude = |status: &str| {
+        let listed = attn_protocol::ChatProvider {
+            id: "claude".into(),
+            name: "Claude".into(),
+            kind: "claude".into(),
+            status: status.into(),
+            logo: Some("mark-claude".into()),
+            can_install: Some(true),
+            sign_in: vec![
+                if step == "terminal" {
+                    "terminal"
+                } else {
+                    "browser"
+                }
+                .into(),
+            ],
+            ..attn_protocol::ChatProvider::default()
+        };
+        attn_testkit::Answer::Reply(message(attn_protocol::ChatProvidersResultMessage {
+            agent: "sigma".into(),
+            providers: Some(vec![listed]),
+            success: true,
+            ..attn_protocol::ChatProvidersResultMessage::new()
+        }))
+    };
+    let first = if matches!(step, "download" | "downloading") {
+        "not_installed"
+    } else {
+        "signed_out"
+    };
+    daemon.answer_in_turn("chat_providers", [claude(first), claude("ready")]);
+    daemon.on("harness_models", |r: &Request| {
+        let model = |id: &str, name: &str, default: Option<&str>| HarnessModel {
+            harness: "sigma".into(),
+            provider: "claude".into(),
+            id: format!("claude/{id}"),
+            family: Some(id.into()),
+            name: name.into(),
+            access: "unknown".into(),
+            effort_support: "supported".into(),
+            effort_levels: ["low", "medium", "high", "max"].map(String::from).to_vec(),
+            default_effort: default.map(str::to_owned),
+            tier_source: "none".into(),
+            ..HarnessModel::default()
+        };
+        message(HarnessModelsResultMessage {
+            request_id: r["request_id"].as_str().unwrap_or_default().into(),
+            success: true,
+            models: vec![
+                model("opus", "Opus 5.5", Some("high")),
+                model("sonnet", "Sonnet 5.5", Some("medium")),
+                model("haiku", "Haiku 5.5", None),
+            ],
+            ..HarnessModelsResultMessage::new()
+        })
+    });
+    let sign_in = move |phase: &str| {
+        message(attn_protocol::ChatSignInResultMessage {
+            sign_in: Some(attn_protocol::ChatSignIn {
+                provider: "claude".into(),
+                flow: "flow-1".into(),
+                phase: phase.into(),
+                url: (phase == "waiting" && step != "terminal")
+                    .then(|| "https://claude.ai/oauth/authorize?code=true".into()),
+                paste: (step == "code").then(|| "code".into()),
+                command: (phase == "waiting" && step == "terminal")
+                    .then(|| vec!["claude".into(), "auth".into(), "login".into()]),
+                message: (phase == "succeeded").then(|| "me@example.com".into()),
+                ..Default::default()
+            }),
+            success: true,
+            ..attn_protocol::ChatSignInResultMessage::new()
+        })
+    };
+    let first = if step == "done" {
+        "succeeded"
+    } else {
+        "waiting"
+    };
+    daemon.on("chat_sign_in", move |_| sign_in(first));
+    daemon.on("chat_sign_in_answer", move |request| {
+        (!request["pasted"].is_null()).then(|| sign_in("verifying"))
+    });
+    daemon.answer_in_turn("chat_install", [attn_testkit::Answer::Hold]);
+    daemon.on("attach_session", |r: &Request| {
+        message(attn_protocol::AttachResultMessage {
+            id: r["id"].as_str().unwrap_or_default().into(),
+            success: true,
+            running: Some(true),
+            ..attn_protocol::AttachResultMessage::new()
+        })
+    });
+}
+
+/// The home starts the sign-in's shell, bound to Claude's sign-in, and the shell runs
+/// `claude auth login`.
+fn sign_in_shell(world: &mut World) {
+    world.daemon.emit(attn_protocol::SessionRegisteredMessage {
+        session: Session {
+            id: "sess-sign-in".into(),
+            label: "sess-sign-in".into(),
+            agent: "shell".into(),
+            state: "idle".into(),
+            directory: "/home/me".into(),
+            profile_id: PROFILE.into(),
+            ..Session::default()
+        },
+        ..attn_protocol::SessionRegisteredMessage::new()
+    });
+    world
+        .daemon
+        .emit(attn_protocol::TerminalBindingsUpdatedMessage {
+            terminal_bindings: vec![TerminalBinding {
+                ask_id: None,
+                move_check: None,
+                chat_sign_in: Some(attn_protocol::ChatSignInPlace {
                     agent: "sigma".into(),
-                    providers: Some(vec![attn_protocol::ChatProvider {
-                        id: "agy".into(),
-                        name: "agy".into(),
-                        kind: "agy".into(),
-                        status: "not_installed".into(),
-                        can_install: Some(true),
-                        ..attn_protocol::ChatProvider::default()
-                    }]),
-                    success: true,
-                    ..attn_protocol::ChatProvidersResultMessage::new()
-                })
-            });
+                    provider: "claude".into(),
+                }),
+                session_id: "sess-sign-in".into(),
+                terminal_id: "rt-sign".into(),
+            }],
+            ..attn_protocol::TerminalBindingsUpdatedMessage::new()
         });
     world.settle();
-    snap(&mut world, "chat-tile-not-installed", dark);
+    write_to(
+        world,
+        "rt-sign",
+        "\x1b]133;A\x07$ \x1b]133;B\x07claude auth login\r\n\x1b]133;C\x07Opening the sign-in page in your browser…\r\n\r\nIf it does not open, visit:\r\nhttps://claude.ai/oauth/authorize?code=true&client_id=9d1c250a\r\n\r\nPaste code here if prompted > ",
+    );
 }
 
 fn chat_tile_working(dark: bool) {
@@ -11513,8 +11640,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("chat_tile", || chat_tile(dark));
         scene("chat_tile_working", || chat_tile_working(dark));
         scene("chat_tile_signed_out", || chat_tile_signed_out(dark));
-        scene("chat_tile_sign_in_paste", || chat_tile_sign_in_paste(dark));
-        scene("chat_tile_not_installed", || chat_tile_not_installed(dark));
+        scene("chat_setup", || chat_setup(dark));
         scene("chat_tile_opening", || chat_tile_opening(dark));
         scene("chat_model_picker", || chat_model_picker(dark));
         scene("snooze_menu", || snooze_menu(dark));

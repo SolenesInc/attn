@@ -453,7 +453,8 @@ fn picker_draws_the_providers_mark(popped_out: bool) {
         "wire-client/chat",
         1,
         true,
-        &serde_json::json!([{"_tag": "timeline", "timeline": {"conversation": "c1", "rows": [],
+        &serde_json::json!([{"_tag": "timeline", "timeline": {"conversation": "c1",
+            "rows": [{"_tag": "user", "id": "u1", "entry": 1, "text": "Hello"}],
             "state": {"status": "idle", "approvals": [], "model": {"provider": "openai", "model": "gpt-5.5"}}}}]),
     );
     world.settle();

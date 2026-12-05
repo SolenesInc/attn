@@ -53,7 +53,7 @@ pub(crate) fn dialog(state: &State, t: &Tokens, scale: f32, layers: &mut Vec<El>
         .over(analytics::toast(state, t))
         .build(t, layers);
     delegation::overlay(state, t, layers);
-    route::overlay(state, t, layers);
+    route::overlay(state, t, scale, layers);
     agents::overlay(state, t, layers);
     if state.window.settings.section == super::Section::Machines {
         super::machines::agent::overlay(state, t, layers);

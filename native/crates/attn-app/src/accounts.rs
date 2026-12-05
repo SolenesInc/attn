@@ -1,6 +1,6 @@
 //! What the window knows of the accounts of chat harnesses' providers, from the daemon's last
-//! answers: the providers each machine's harness lists, and the sign-in running for each
-//! provider. A chat's dock and Settings → Agents draw their sign-in cards from it.
+//! answers: the providers each machine's harness lists, and the setup running for each
+//! provider. The model picker and Settings → Agents draw each provider's setup from it.
 
 use std::collections::{HashMap, HashSet};
 
@@ -60,18 +60,12 @@ pub(crate) struct Accounts {
     signing: HashMap<Provider, Signing>,
     /// What the person pasted into each provider's sign-in, while it waits on a page.
     pasted: HashMap<Provider, TextEdit>,
-    /// The chat whose dock started each sign-in, by session: the one whose composer takes the
-    /// keyboard back once it succeeds.
-    started_in: HashMap<Provider, String>,
-    /// The provider each chat's model picker asked to sign in to, by session: its card stands in
-    /// that chat's dock in place of the chat's own provider's until it is ready.
-    asked_in: HashMap<String, Provider>,
     installs: HashMap<Provider, Install>,
     /// The last end row that said each chat's provider signed it out, by session.
     signed_out: HashMap<String, String>,
     /// Why the home refused each provider's last sign-out, until the next sign-out or sign-in.
     sign_out_refused: HashMap<Provider, String>,
-    /// Counts each change to what the cards show.
+    /// Counts each change to what the setups show.
     pub(crate) revision: u64,
 }
 
@@ -91,11 +85,14 @@ enum Install {
     Failed(String),
 }
 
-/// What a provider's card shows; none while the provider is ready or not listed yet.
+/// The step a provider's setup stands at; none while the provider is ready or not listed yet.
 pub(crate) enum Card<'a> {
     SignedOut,
     Starting,
-    Shell,
+    /// The sign-in runs `command` in a shell on the provider's machine.
+    Shell {
+        command: &'a [String],
+    },
     /// The sign-in waits on a page the person finishes in their browser, or on what they paste
     /// from it; `refused` says why the daemon refused the last paste.
     Browser {
@@ -122,6 +119,18 @@ impl Accounts {
         self.listed.get(harness).map(Vec::as_slice)
     }
 
+    /// What the harness of `provider` listed of it.
+    pub(crate) fn listed_provider(&self, provider: &Provider) -> Option<&ChatProvider> {
+        self.provider(provider)
+    }
+
+    /// The providers whose sign-in runs its command in a shell now.
+    pub(crate) fn in_shells(&self) -> impl Iterator<Item = &Provider> {
+        (self.signing.iter())
+            .filter(|(_, signing)| matches!(signing, Signing::Waiting(s) if s.command.is_some()))
+            .map(|(provider, _)| provider)
+    }
+
     /// The hashes of the marks of every provider listed.
     pub(crate) fn logos(&self) -> impl Iterator<Item = &str> {
         (self.listed.values().flatten()).filter_map(|p| p.logo.as_deref())
@@ -134,7 +143,11 @@ impl Accounts {
     pub(crate) fn card(&self, provider: &Provider) -> Option<Card<'_>> {
         match (self.signing.get(provider), self.installs.get(provider)) {
             (Some(Signing::Starting), _) => Some(Card::Starting),
-            (Some(Signing::Waiting(sign_in)), _) if sign_in.command.is_some() => Some(Card::Shell),
+            (Some(Signing::Waiting(sign_in)), _) if sign_in.command.is_some() => {
+                Some(Card::Shell {
+                    command: sign_in.command.as_deref().unwrap_or_default(),
+                })
+            }
             (Some(Signing::Waiting(sign_in)), _) => Some(Card::Browser {
                 url: sign_in.url.as_deref(),
                 paste: sign_in.paste.as_deref(),
@@ -165,11 +178,6 @@ impl Accounts {
         self.sign_out_refused.get(provider).map(String::as_str)
     }
 
-    /// The provider the model picker of the chat of `session` asked to sign in to.
-    pub(crate) fn asked(&self, session: &str) -> Option<&Provider> {
-        self.asked_in.get(session)
-    }
-
     /// What `provider` is called, as its harness names it once listed.
     pub(crate) fn name<'a>(&'a self, provider: &'a Provider) -> &'a str {
         self.provider(provider)
@@ -184,7 +192,6 @@ impl Accounts {
     fn end_sign_in(&mut self, provider: &Provider) {
         self.signing.remove(provider);
         self.pasted.remove(provider);
-        self.started_in.remove(provider);
     }
 
     /// Takes `provider` as ready once its sign-in succeeded, until the listing read again says
@@ -204,11 +211,6 @@ impl Accounts {
             Some(listed) => *listed = provider,
             None => providers.push(provider),
         }
-    }
-
-    /// Whether the chat's last run ended because its provider signed it out.
-    pub(crate) fn signed_out_mid_chat(&self, session: &str) -> bool {
-        self.signed_out.contains_key(session)
     }
 
     fn changed(&mut self) {
@@ -232,58 +234,34 @@ pub(crate) fn of_chat(facts: &attn_client::Facts, session: &str) -> Option<Provi
     })
 }
 
-/// The provider whose card the dock of the chat of `session` stands for: the one its model
-/// picker asked to sign in to while that has a card, else the chat's own.
-pub(crate) fn in_dock(
-    facts: &attn_client::Facts,
-    accounts: &Accounts,
-    session: &str,
-) -> Option<Provider> {
-    (accounts.asked_in.get(session))
-        .filter(|asked| accounts.card(asked).is_some())
-        .cloned()
-        .or_else(|| of_chat(facts, session))
-}
-
-/// Whether the chat of `session` waits on its provider's account before it takes words.
+/// Whether the chat of `session` waits on its provider's setup before it takes words.
 pub(crate) fn waits(state: &State, session: &str) -> bool {
-    in_dock(&state.facts, &state.window.accounts, session)
+    of_chat(&state.facts, session)
         .is_some_and(|provider| state.window.accounts.card(&provider).is_some())
 }
 
-/// Shows the card of `provider` in the dock of the chat of `session`, as its model picker asked,
-/// and presses its main button.
-pub(crate) fn ask_in_chat(state: &mut State, session: &str, provider: Provider, tx: &mut Tx) {
-    accounts(state)
-        .asked_in
-        .insert(session.to_owned(), provider);
-    accounts(state).changed();
-    press_main(state, session, tx);
-}
-
-/// The dock of the chat of `session` stands for its own provider again: the person picked a
-/// model, or left the card the model picker asked for.
-pub(crate) fn dock_own_provider(state: &mut State, session: &str) {
-    if accounts(state).asked_in.remove(session).is_some() {
-        accounts(state).changed();
-    }
-}
-
-/// Return in the composer of a chat that waits on its provider presses the card's main button.
-pub(crate) fn press_main(state: &mut State, session: &str, tx: &mut Tx) {
-    let Some(provider) = in_dock(&state.facts, &state.window.accounts, session) else {
-        return;
-    };
+/// The setup's next step for `provider`, as its main button or Return takes it: signing in, or
+/// downloading the provider's program.
+pub(crate) fn act(state: &mut State, provider: Provider, tx: &mut Tx) {
     match state.window.accounts.card(&provider) {
-        Some(Card::SignedOut | Card::Failed(_)) => {
-            sign_in_from(state, provider, Some(session.to_owned()), tx)
-        }
+        Some(Card::SignedOut | Card::Failed(_)) => sign_in(state, provider, tx),
         Some(
             Card::NotInstalled {
                 can_install: true, ..
             }
             | Card::InstallFailed(_),
         ) => install(state, provider, tx),
+        _ => {}
+    }
+}
+
+/// Stops what the setup of `provider` runs: its sign-in and shell, or its download.
+pub(crate) fn stop(state: &mut State, provider: &Provider, tx: &mut Tx) {
+    match state.window.accounts.card(provider) {
+        Some(Card::Starting | Card::Shell { .. } | Card::Browser { .. }) => {
+            cancel(state, provider, tx)
+        }
+        Some(Card::Installing { refused: None }) => cancel_install(state, provider.clone(), tx),
         _ => {}
     }
 }
@@ -375,6 +353,7 @@ pub(crate) fn list(state: &mut State, harness: Harness, refresh: bool, tx: &mut 
                 crate::settings::discover_models_at(state, &harness.host, &harness.agent, true, tx);
             }
             follow_ready(state, tx);
+            crate::chat::set_up_new(state, tx);
         },
         tx,
     );
@@ -485,14 +464,6 @@ pub(crate) fn cancel_install(state: &mut State, provider: Provider, tx: &mut Tx)
 /// ended; ends the sign-in shells of providers that read ready.
 pub(crate) fn follow(state: &mut State, shown: &[String], tx: &mut Tx) {
     forget_refusals(state);
-    let known = &state.window.accounts;
-    let answered: Vec<String> = (known.asked_in.iter())
-        .filter(|(_, asked)| known.card(asked).is_none())
-        .map(|(session, _)| session.clone())
-        .collect();
-    for session in answered {
-        dock_own_provider(state, &session);
-    }
     for session in shown {
         let Some(provider) = of_chat(&state.facts, session) else {
             continue;
@@ -531,8 +502,9 @@ pub(crate) fn follow(state: &mut State, shown: &[String], tx: &mut Tx) {
     end_unasked(state, tx);
 }
 
-/// A sign-in that no chat on the window's desktops asks for any more, as when its tile closed,
-/// ends while Settings → Agents does not show it: a waiting flow holds the provider's sign-in server until it is cancelled.
+/// A sign-in that neither a chat on the window's desktops nor the model picker's setup asks for
+/// any more, as when its tile closed, ends while Settings → Agents does not show it: a waiting
+/// flow holds the provider's sign-in server until it is cancelled.
 pub(crate) fn end_unasked(state: &mut State, tx: &mut Tx) {
     if state.facts.connection != attn_client::Connection::Connected
         || crate::settings::accounts::open(state)
@@ -547,6 +519,7 @@ pub(crate) fn end_unasked(state: &mut State, tx: &mut Tx) {
             host: session.host.clone().unwrap_or_default(),
             agent: session.agent.clone(),
         })
+        .chain(crate::settings::route::setup_shown(state).map(|(_, provider)| provider.harness()))
         .collect();
     let unasked: Vec<Provider> = (state.window.accounts.signing.iter())
         .filter(|(provider, signing)| {
@@ -594,29 +567,8 @@ fn follow_ready(state: &mut State, tx: &mut Tx) {
 
 /// Starts signing in to `provider`, or picks up the sign-in already running for it.
 pub(crate) fn sign_in(state: &mut State, provider: Provider, tx: &mut Tx) {
-    sign_in_from(state, provider, None, tx);
-}
-
-/// Hands the keyboard to the chat whose dock started the sign-in of `provider`, while it is
-/// with the sign-in.
-fn keep_keyboard(state: &State, provider: &Provider, tx: &mut Tx) {
-    if let Some(session) = state.window.accounts.started_in.get(provider) {
-        crate::chat::hand_keyboard_to_chat(state, provider, session, tx);
-    }
-}
-
-/// `sign_in`, started from the dock of the chat of `session`, when one.
-pub(crate) fn sign_in_from(
-    state: &mut State,
-    provider: Provider,
-    session: Option<String>,
-    tx: &mut Tx,
-) {
     accounts(state).end_sign_in(&provider);
     accounts(state).sign_out_refused.remove(&provider);
-    if let Some(session) = session {
-        (accounts(state).started_in).insert(provider.clone(), session);
-    }
     accounts(state)
         .signing
         .insert(provider.clone(), Signing::Starting);
@@ -707,7 +659,6 @@ pub(crate) fn send_pasted(state: &mut State, provider: Provider, tx: &mut Tx) {
     let Some(Signing::Waiting(sign_in)) = accounts(state).signing.remove(&provider) else {
         return;
     };
-    keep_keyboard(state, &provider, tx);
     let checking = Signing::Ending(sign_in);
     accounts(state).signing.insert(provider.clone(), checking);
     accounts(state).changed();
@@ -719,7 +670,6 @@ fn signed(state: &mut State, provider: Provider, answer: Answer, tx: &mut Tx) {
     if !state.window.accounts.signing.contains_key(&provider) {
         return;
     }
-    let started_in = state.window.accounts.started_in.get(&provider).cloned();
     let result = answer.parse::<ChatSignInResultMessage>();
     let signed_in = (result.as_ref().and_then(|r| r.sign_in.as_ref()))
         .filter(|sign_in| sign_in.phase == "succeeded")
@@ -757,17 +707,6 @@ fn signed(state: &mut State, provider: Provider, answer: Answer, tx: &mut Tx) {
     }
     if let Some(account) = signed_in {
         accounts(state).ready(&provider, account);
-        if let Some(session) = started_in {
-            crate::chat::hand_keyboard_to_chat(state, &provider, &session, tx);
-        }
-        let asked: Vec<String> = (state.window.accounts.asked_in.iter())
-            .filter(|(_, asked)| **asked == provider)
-            .map(|(session, _)| session.clone())
-            .collect();
-        for session in asked {
-            accounts(state).asked_in.remove(&session);
-            crate::chat::offer_models_of(state, &session, &provider.id, tx);
-        }
     }
     accounts(state).changed();
     match shell {
@@ -870,7 +809,6 @@ pub(crate) fn shell_exited(state: &mut State, provider: Provider, exit: Option<i
     let Some(Signing::Waiting(sign_in)) = accounts(state).signing.remove(&provider) else {
         return;
     };
-    keep_keyboard(state, &provider, tx);
     accounts(state)
         .signing
         .insert(provider.clone(), Signing::Ending(sign_in));
@@ -879,7 +817,7 @@ pub(crate) fn shell_exited(state: &mut State, provider: Provider, exit: Option<i
     held_shell::close(state, |owner| *owner == provider.shell(), tx);
 }
 
-/// Cancels the sign-in of `provider` and ends its shell; the card shows the provider as it was.
+/// Cancels the sign-in of `provider` and ends its shell; the setup shows the provider as it was.
 pub(crate) fn cancel(state: &mut State, provider: &Provider, tx: &mut Tx) {
     answer(state, provider, Reply::Cancel, tx);
     accounts(state).end_sign_in(provider);
