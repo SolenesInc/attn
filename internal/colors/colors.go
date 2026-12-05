@@ -52,6 +52,18 @@ func (f colorFormat) valid(s string) bool {
 var colorFormats = map[string]colorFormat{
 	"ui":       {allowAlpha: true, spelled: "#rrggbb or #rrggbbaa"},
 	"terminal": {allowAlpha: false, spelled: "#rrggbb"},
+	"seed":     {allowAlpha: false, spelled: "#rrggbb"},
+}
+
+var seedNames = [...]string{
+	"accent",
+	"bg",
+	"error",
+	"focus",
+	"ink",
+	"neutral",
+	"success",
+	"warning",
 }
 
 var embedded = sync.OnceValue(func() []Scheme {
@@ -126,19 +138,19 @@ func CheckOverrides(value string) error {
 		}
 		groups, ok := override[appearance].(map[string]any)
 		if !ok {
-			return fmt.Errorf("%s is not an object of ui and terminal colors", appearance)
+			return fmt.Errorf("%s is not an object of ui, terminal and seed colors", appearance)
 		}
 		for _, group := range slices.Sorted(maps.Keys(groups)) {
-			known := vocabulary.Dark.group(group)
+			known := knownGroupNames(vocabulary.Dark, group)
 			if known == nil {
-				return fmt.Errorf("%s.%s is not a group; use ui or terminal", appearance, group)
+				return fmt.Errorf("%s.%s is not a group; use ui, terminal or seed", appearance, group)
 			}
 			names, ok := groups[group].(map[string]any)
 			if !ok {
 				return fmt.Errorf("%s.%s is not an object of color names and colors", appearance, group)
 			}
 			for _, name := range slices.Sorted(maps.Keys(names)) {
-				if _, ok := known[name]; !ok {
+				if !known[name] {
 					return fmt.Errorf("%s.%s.%s is not a color name; %s names: %s", appearance, group, name, group, strings.Join(slices.Sorted(maps.Keys(known)), ", "))
 				}
 				if color, ok := names[name].(string); !ok || !colorFormats[group].valid(color) {
@@ -149,6 +161,25 @@ func CheckOverrides(value string) error {
 		}
 	}
 	return nil
+}
+
+func knownGroupNames(a Appearance, group string) map[string]bool {
+	if group == "seed" {
+		names := make(map[string]bool, len(seedNames))
+		for _, name := range seedNames {
+			names[name] = true
+		}
+		return names
+	}
+	values := a.group(group)
+	if values == nil {
+		return nil
+	}
+	names := make(map[string]bool, len(values))
+	for name := range values {
+		names[name] = true
+	}
+	return names
 }
 
 func (a Appearance) group(name string) map[string]string {

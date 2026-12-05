@@ -5,8 +5,8 @@ once for dark and once for light. The `theme` setting picks dark, light or
 system, and the scheme supplies the colors for whichever appearance is in
 effect. Attn's own scheme, `attn`, is the default.
 
-Overrides change single colors on top of the scheme. Your home daemon stores
-both settings.
+Overrides change individual colors on top of the scheme, or derive a UI palette
+from seed colors. Your home daemon stores both settings.
 
 ## Pick a scheme
 
@@ -47,15 +47,29 @@ attn settings set color_scheme ""
 
 ## Override colors
 
-`color_overrides` holds JSON with the same shape as a scheme: an appearance
-(`dark` or `light`), a group (`ui` for the interface, `terminal` for the
-terminals), and color names with their colors. Give only the colors you want
-to change. A `ui` color is `#rrggbb`, or `#rrggbbaa` with an alpha byte. A
-`terminal` color is `#rrggbb`.
+`color_overrides` holds JSON with an appearance (`dark` or `light`), a group
+(`seed`, `ui`, or `terminal`), and color names with their colors. Give only the
+colors you want to change. A `ui` color is `#rrggbb`, or `#rrggbbaa` with an
+alpha byte. A `seed` or `terminal` color is `#rrggbb`.
 
 ```sh
 attn settings set color_overrides '{"dark":{"ui":{"bg_app":"#24273a"},"terminal":{"bg":"#24273a","bright_black":"#7f849c"}}}'
 ```
+
+A `seed` group derives a full UI palette from whichever base colors you name:
+`bg`, `neutral`, `accent`, `ink`, `error`, `warning`, `success`, and `focus`.
+Every seed name is optional and falls back to the chosen scheme. If you set both
+`bg` and `neutral`, `bg` takes precedence.
+
+```sh
+attn settings set color_overrides '{"dark":{"seed":{"bg":"#141820","accent":"#5ecad6","ink":"#e8ecf2"}}}'
+```
+
+Any `ui` overrides in the same appearance layer on top of the derived palette.
+If `ui` overrides change a surface (`bg_app`, `bg_tile`, `bg_panel`,
+`bg_elevated`, `bg_selected`) or a fill (`accent`, `primary`, `brand`), Attn
+adjusts any paired text, focus, state mark, or `on_*` colors you did not set so
+they stay readable. Attn never changes a `ui` color you set explicitly.
 
 The overrides apply to whichever scheme is chosen, so they stay when you switch
 schemes. Setting `color_overrides` replaces every override at once. To keep
@@ -66,8 +80,8 @@ Attn refuses a value it can't use, and the error says what to fix:
 
 - An unknown color name. The error lists the names in that group.
 - A color in the wrong format for its group. The error names the value.
-- An appearance other than `dark` or `light`, or a group other than `ui` or
-  `terminal`.
+- An appearance other than `dark` or `light`, or a group other than `ui`,
+  `terminal`, or `seed`.
 
 ```console
 $ attn settings set color_overrides '{"dark":{"ui":{"bg_ap":"#24273a"}}}'

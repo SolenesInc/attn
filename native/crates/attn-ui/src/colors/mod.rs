@@ -3,8 +3,11 @@
 //! (`native/clippy.toml`).
 #![allow(clippy::disallowed_methods)]
 
+mod derive;
+mod oklch;
 mod syntax;
 
+use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
 use rune::Color;
@@ -149,7 +152,20 @@ impl Colors {
     /// The colors `layer` names, over `under` where it names none. A scheme file has no
     /// `under` and names every color.
     fn layered(layer: &Value, dark: bool, under: Option<&Colors>) -> Colors {
-        let ui = tokens(&layer["ui"], dark, under.map(|u| &u.ui));
+        let ui = match under {
+            None => tokens(&layer["ui"], dark, None).0,
+            Some(base) => {
+                let seeded = derive::parse_seed(&layer["seed"])
+                    .map(|seed| derive::derive_ui_from_seed(&seed, dark, &base.ui));
+                let (mut ui, explicit) = tokens(
+                    &layer["ui"],
+                    dark,
+                    Some(seeded.as_ref().unwrap_or(&base.ui)),
+                );
+                derive::apply_contrast_guardrails(&mut ui, &explicit);
+                ui
+            }
+        };
         Colors {
             terminal: terminal(
                 &layer["terminal"],
@@ -171,13 +187,27 @@ fn ui_color(ui: &Value, name: &str) -> Option<Color> {
 
 macro_rules! tokens {
     ($($name:ident)*) => {
-        fn tokens(ui: &Value, dark: bool, under: Option<&Tokens>) -> Tokens {
-            Tokens {
+        fn tokens(
+            ui: &Value,
+            dark: bool,
+            under: Option<&Tokens>,
+        ) -> (Tokens, BTreeSet<&'static str>) {
+            let mut explicit = BTreeSet::new();
+            let parsed = Tokens {
                 dark,
-                $($name: ui_color(ui, stringify!($name))
-                    .or(under.map(|u| u.$name))
-                    .unwrap_or_else(|| missing("ui", stringify!($name))),)*
-            }
+                $($name: match ui_color(ui, stringify!($name)) {
+                    Some(color) => {
+                        if under.is_some() {
+                            explicit.insert(stringify!($name));
+                        }
+                        color
+                    }
+                    None => under
+                        .map(|u| u.$name)
+                        .unwrap_or_else(|| missing("ui", stringify!($name))),
+                },)*
+            };
+            (parsed, explicit)
         }
     };
 }
@@ -212,9 +242,10 @@ const ANSI: [&str; 16] = [
 
 fn terminal_color(terminal: &Value, name: &str) -> Option<Rgb> {
     let hex = terminal.get(name)?.as_str()?.strip_prefix('#')?;
-    let value = u32::from_str_radix(hex, 16)
-        .ok()
-        .filter(|_| hex.len() == 6)?;
+    if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let value = u32::from_str_radix(hex, 16).ok()?;
     Some([(value >> 16) as u8, (value >> 8) as u8, value as u8])
 }
 

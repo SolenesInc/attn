@@ -425,7 +425,12 @@ fn scheme(world: &World, name: &str) -> Node {
 
 #[test]
 fn custom_colors_shows_only_while_an_override_names_a_color_and_reset_clears_it() {
-    for none in ["{}", "null", r#"{"dark":{"ui":{}}}"#] {
+    for none in [
+        "{}",
+        "null",
+        r#"{"dark":{"ui":{}}}"#,
+        r#"{"dark":{"seed":{}}}"#,
+    ] {
         let (daemon, _) = accepting(&[("color_overrides", none)]);
         let mut world = World::start(daemon);
         open(&mut world);
@@ -440,29 +445,31 @@ fn custom_colors_shows_only_while_an_override_names_a_color_and_reset_clears_it(
         );
     }
 
-    let (daemon, stored) = accepting(&[(
-        "color_overrides",
+    for override_json in [
         r##"{"light":{"terminal":{"bg":"#ffffff"}}}"##,
-    )]);
-    let mut world = World::start(daemon);
-    open(&mut world);
-    click(&mut world, "settings.nav.general");
-    world.screen().get(Target::key("settings.color-overrides"));
+        r##"{"dark":{"seed":{"bg":"#141820"}}}"##,
+    ] {
+        let (daemon, stored) = accepting(&[("color_overrides", override_json)]);
+        let mut world = World::start(daemon);
+        open(&mut world);
+        click(&mut world, "settings.nav.general");
+        world.screen().get(Target::key("settings.color-overrides"));
 
-    click(&mut world, "settings.color-overrides.reset");
+        click(&mut world, "settings.color-overrides.reset");
 
-    assert_eq!(
-        writes(&world),
-        [("color_overrides".to_owned(), String::new())]
-    );
-    assert!(!stored.lock().unwrap().contains_key("color_overrides"));
-    assert!(
-        world
-            .screen()
-            .find(Target::key("settings.color-overrides"))
-            .is_none()
-    );
-    rest(&mut world);
+        assert_eq!(
+            writes(&world),
+            [("color_overrides".to_owned(), String::new())]
+        );
+        assert!(!stored.lock().unwrap().contains_key("color_overrides"));
+        assert!(
+            world
+                .screen()
+                .find(Target::key("settings.color-overrides"))
+                .is_none()
+        );
+        rest(&mut world);
+    }
 }
 
 #[test]

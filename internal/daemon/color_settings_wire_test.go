@@ -11,10 +11,13 @@ import (
 func TestColorSettingsAcceptKnownValuesAndRefuseWithTheVocabulary(t *testing.T) {
 	app := newWorld(t).App()
 	const override = `{"dark":{"ui":{"bg_app":"#24273a","bg_overlay":"#00000080"},"terminal":{"bg":"#24273a","bright_black":"#7f849c"}},"light":{"terminal":{"fg":"#4c4f69"}}}`
+	const seedOverride = `{"dark":{"seed":{"bg":"#141820","accent":"#5ecad6","ink":"#e8ecf2"},"ui":{"bg_panel":"#202530"}},"light":{"seed":{"neutral":"#f4f6fa","accent":"#2563eb","error":"#dc2626","warning":"#d97706","success":"#16a34a","focus":"#7c3aed"}}}`
 
 	accepted := []struct{ key, value string }{
 		{"color_scheme", "attn"},
 		{"color_overrides", override},
+		{"color_overrides", seedOverride},
+		{"color_overrides", `{"dark":{"seed":{}}}`},
 	}
 	for _, set := range accepted {
 		result := trySetSetting(app, set.key, set.value)
@@ -37,7 +40,10 @@ func TestColorSettingsAcceptKnownValuesAndRefuseWithTheVocabulary(t *testing.T) 
 		{"color_overrides", `{"dark":{"terminal":{"bg":"#24273a80"}}}`, []string{`color_overrides: dark.terminal.bg: "#24273a80" is not a terminal color; use #rrggbb`}},
 		{"color_overrides", `{"dark":{"ui":{"bg_app":"#fff"}}}`, []string{`color_overrides: dark.ui.bg_app: "#fff" is not a ui color; use #rrggbb or #rrggbbaa`}},
 		{"color_overrides", `{"dusk":{}}`, []string{"color_overrides: dusk is not an appearance; use dark or light"}},
-		{"color_overrides", `{"dark":{"chrome":{}}}`, []string{"color_overrides: dark.chrome is not a group; use ui or terminal"}},
+		{"color_overrides", `{"dark":{"chrome":{}}}`, []string{"color_overrides: dark.chrome is not a group; use ui, terminal or seed"}},
+		{"color_overrides", `{"dark":{"seed":{"surface":"#141820"}}}`, []string{"color_overrides: dark.seed.surface is not a color name; seed names: ", "accent", "bg", "neutral"}},
+		{"color_overrides", `{"dark":{"seed":{"bg":"#14182080"}}}`, []string{`color_overrides: dark.seed.bg: "#14182080" is not a seed color; use #rrggbb`}},
+		{"color_overrides", `{"light":{"seed":{"accent":"cyan"}}}`, []string{`color_overrides: light.seed.accent: "cyan" is not a seed color; use #rrggbb`}},
 	}
 	for _, set := range refused {
 		result := trySetSetting(app, set.key, set.value)

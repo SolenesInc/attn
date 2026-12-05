@@ -549,3 +549,159 @@ fn ground_of(world: &World, key: &str) -> rune::Color {
         .unwrap_or_else(|| panic!("{key} is not drawn"))
         .ground
 }
+
+fn hex_color(hex: &str) -> rune::Color {
+    let h = hex.strip_prefix('#').expect("hex color");
+    attn_ui::colors::rgb([
+        u8::from_str_radix(&h[0..2], 16).unwrap(),
+        u8::from_str_radix(&h[2..4], 16).unwrap(),
+        u8::from_str_radix(&h[4..6], 16).unwrap(),
+    ])
+}
+
+#[test]
+fn seed_overrides_derive_accessible_surfaces_and_ink_live_and_explicit_ui_wins() {
+    const MENU: &str = "snooze.menu.snooze-menu";
+    const DARK_PRIMARY_MIN: f32 = 6.2;
+    let queue_mode = ("queue_mode_enabled", "true");
+    let mut world =
+        World::start(Daemon::scripted().state(queue(one_desktop(vec![turn("t-old", 30)]))));
+    world.gesture(|app| app.click(Target::role("button").name("Snooze t-old")));
+
+    update(
+        &mut world,
+        &[
+            queue_mode,
+            (
+                "color_overrides",
+                r##"{"dark":{"seed":{"bg":"#141820","accent":"#5ecad6","ink":"#e8ecf2"}}}"##,
+            ),
+        ],
+    );
+    assert_eq!(window_background(&world), "#141820");
+    let panel = menu_fill(&world, MENU);
+    let primary = label_ink(&world, "For 30 minutes");
+    let secondary = label_ink(&world, "For an hour");
+    assert_ne!(panel, attn("ui", "bg_panel"));
+    assert!(
+        attn_ui::colors::contrast(hex_color(&primary), hex_color(&panel)) >= DARK_PRIMARY_MIN,
+        "seeded primary {primary} on panel {panel}"
+    );
+    assert!(
+        attn_ui::colors::contrast(hex_color(&secondary), hex_color(&panel))
+            >= attn_ui::colors::READS,
+        "seeded secondary {secondary} on panel {panel}"
+    );
+
+    update(
+        &mut world,
+        &[
+            queue_mode,
+            (
+                "color_overrides",
+                r##"{"dark":{"seed":{"bg":"#141820","accent":"#5ecad6","ink":"#e8ecf2"},"ui":{"bg_panel":"#2a2b3c"}}}"##,
+            ),
+        ],
+    );
+    assert_eq!(window_background(&world), "#141820");
+    assert_eq!(menu_fill(&world, MENU), "#2a2b3c");
+
+    update(
+        &mut world,
+        &[
+            queue_mode,
+            (
+                "color_overrides",
+                r##"{"dark":{"seed":{"bg":"#ffffff","accent":"#ffff00","ink":"#ffffff"}}}"##,
+            ),
+        ],
+    );
+    let extreme_panel = menu_fill(&world, MENU);
+    let extreme_primary = label_ink(&world, "For 30 minutes");
+    assert!(
+        attn_ui::colors::contrast(hex_color(&extreme_primary), hex_color(&extreme_panel))
+            >= DARK_PRIMARY_MIN,
+        "extreme dark seed primary {extreme_primary} on panel {extreme_panel}"
+    );
+    assert!(world.runtime_rests_for(std::time::Duration::from_secs(15)));
+
+    let mut idle = World::start(one_terminal());
+    idle.open_desktop();
+    update(
+        &mut idle,
+        &[(
+            "color_overrides",
+            r##"{"dark":{"seed":{"bg":"#141820","accent":"#5ecad6","ink":"#e8ecf2"}}}"##,
+        )],
+    );
+    assert_eq!(window_background(&idle), "#141820");
+    assert!(idle.runtime_is_at_rest());
+}
+
+#[test]
+fn partial_ui_overrides_calibrate_unoverridden_dependent_ink_and_respect_explicit_ink() {
+    const MENU: &str = "snooze.menu.snooze-menu";
+    const DARK_PRIMARY_MIN: f32 = 6.2;
+    let queue_mode = ("queue_mode_enabled", "true");
+    let mut world =
+        World::start(Daemon::scripted().state(queue(one_desktop(vec![turn("t-old", 30)]))));
+    world.gesture(|app| app.click(Target::role("button").name("Snooze t-old")));
+
+    update(
+        &mut world,
+        &[
+            queue_mode,
+            (
+                "color_overrides",
+                r##"{"dark":{"ui":{"bg_panel":"#f5f5f5"}}}"##,
+            ),
+        ],
+    );
+    assert_eq!(menu_fill(&world, MENU), "#f5f5f5");
+    let calibrated = label_ink(&world, "For 30 minutes");
+    assert!(
+        attn_ui::colors::contrast(hex_color(&calibrated), hex_color("#f5f5f5")) >= DARK_PRIMARY_MIN,
+        "calibrated primary {calibrated} on #f5f5f5"
+    );
+
+    update(
+        &mut world,
+        &[
+            queue_mode,
+            (
+                "color_overrides",
+                r##"{"dark":{"ui":{"bg_panel":"#f5f5f5","text_primary":"#cccccc"}}}"##,
+            ),
+        ],
+    );
+    assert_eq!(menu_fill(&world, MENU), "#f5f5f5");
+    assert_eq!(label_ink(&world, "For 30 minutes"), "#cccccc");
+    assert!(world.runtime_rests_for(std::time::Duration::from_secs(15)));
+
+    let mut asks = super::asks::start(
+        vec![super::asks::cache_store(), super::asks::release_day()],
+        vec![super::asks::api_working(), super::asks::web_waiting()],
+    );
+    asks.open_desktop();
+    super::asks::open_sheet(&mut asks);
+    update(
+        &mut asks,
+        &[
+            ("theme", "light"),
+            (
+                "color_overrides",
+                r##"{"light":{"ui":{"accent":"#ffeb3b"}}}"##,
+            ),
+        ],
+    );
+    let yellow = attn_ui::colors::rgb([0xff, 0xeb, 0x3b]);
+    let reads = words_on(&asks, "asks.count", yellow);
+    assert!(!reads.is_empty(), "asks.count draws words on #ffeb3b");
+    for ratio in reads {
+        assert!(
+            ratio >= attn_ui::colors::READS,
+            "asks.count on #ffeb3b reads {ratio:.2}:1, want >= 4.5:1"
+        );
+    }
+    assert!(asks.runtime_rests_for(std::time::Duration::from_secs(15)));
+}
