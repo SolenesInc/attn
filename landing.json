@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "40336590785c3ca4f0b81b58a8d4342524838f5f",
+  "head": "47b71b1f2348b40cdb394700f41d5ed5b47c34f2",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 735.665,
+    "ranOn": "8805e8f697461f6d98de582d308e4723ebc3059f"
+  },
+  "noMediaReason": "the only visible change is one line of text in the asks sheet's existing error slot; wire tests assert it",
+  "recordings": []
+}
