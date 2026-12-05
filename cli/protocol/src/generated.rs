@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "9968fa25986c";
+pub const PROTOCOL_VERSION: &str = "09400d6fd4fa";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -8160,6 +8160,8 @@ pub struct MachineVitals {
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct MachineVitalsMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at_once: Option<bool>,
     pub cmd: String,
     pub host: String,
 }
@@ -10572,12 +10574,76 @@ impl ReposUpdatedMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct RepositoriesReadMessage {
+    pub cmd: String,
+    pub request_id: String,
+}
+
+impl RepositoriesReadMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "repositories_read".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct RepositoriesReadResultMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub event: String,
+    #[serde(deserialize_with = "null_as_default")]
+    pub repositories: Vec<Repository>,
+    pub request_id: String,
+    pub success: bool,
+}
+
+impl RepositoriesReadResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            event: "repositories_read_result".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Repository {
+    pub identity: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_used: Option<String>,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pinned_to: Option<String>,
+    #[serde(deserialize_with = "null_as_default")]
+    pub places: Vec<RepositoryPlace>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RepositoryCheckout {
     pub branch: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub main_repo: Option<String>,
     pub origin: String,
     pub path: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct RepositoryChoiceResultMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub event: String,
+    pub request_id: String,
+    pub success: bool,
+}
+
+impl RepositoryChoiceResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            event: "repository_choice_result".to_string(),
+            ..Self::default()
+        }
+    }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RepositoryCloneMessage {
@@ -10602,6 +10668,55 @@ pub struct RepositoryCloneResult {
     pub path: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct RepositoryDefaultCloneMessage {
+    pub cmd: String,
+    pub identity: String,
+    pub machine: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    pub request_id: String,
+}
+
+impl RepositoryDefaultCloneMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "repository_default_clone".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct RepositoryPinMessage {
+    pub cmd: String,
+    pub identity: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine: Option<String>,
+    pub request_id: String,
+}
+
+impl RepositoryPinMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "repository_pin".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct RepositoryPlace {
+    #[serde(deserialize_with = "null_as_default")]
+    pub checkouts: Vec<RepositoryCheckout>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_clone: Option<String>,
+    pub machine: String,
+    pub name: String,
+    pub reach: MachineReach,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unanswered: Option<String>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RepositoryPlacement {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cloned_from: Option<String>,
@@ -10610,6 +10725,8 @@ pub struct RepositoryPlacement {
     #[serde(deserialize_with = "null_as_default")]
     pub others: Vec<String>,
     pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pinned_to: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub renamed_from: Option<String>,
     pub rule: String,
@@ -14266,6 +14383,8 @@ pub struct SpawnSessionMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub priority: Option<bool>,
     pub profile_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resume_picker: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -927,6 +927,12 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) {
 		d.life.Go("handleMachinesRead", func() { d.handleMachinesRead(client, msg.(*protocol.MachinesReadMessage)) })
 	case protocol.CmdRepositoryResolve:
 		d.life.Go("handleRepositoryResolve", func() { d.handleRepositoryResolve(client, msg.(*protocol.RepositoryResolveMessage)) })
+	case protocol.CmdRepositoriesRead:
+		d.life.Go("handleRepositoriesRead", func() { d.handleRepositoriesRead(client, msg.(*protocol.RepositoriesReadMessage)) })
+	case protocol.CmdRepositoryPin:
+		d.handleRepositoryPin(client, msg.(*protocol.RepositoryPinMessage))
+	case protocol.CmdRepositoryDefaultClone:
+		d.handleRepositoryDefaultClone(client, msg.(*protocol.RepositoryDefaultCloneMessage))
 	case protocol.CmdMachineProcesses:
 		d.life.Go("handleMachineProcesses", func() { d.handleMachineProcesses(client, msg.(*protocol.MachineProcessesMessage)) })
 	case protocol.CmdMachineSignal:

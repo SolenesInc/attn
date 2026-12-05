@@ -81,8 +81,9 @@ func New(clock *stepclock.Clock) *Sampler {
 }
 
 // Read samples this machine. folders name the volumes whose free space it reports; one that does not exist is
-// skipped, and two on one volume report it once.
-func (s *Sampler) Read(ctx context.Context, folders []string) (Vitals, error) {
+// skipped, and two on one volume report it once. atOnce answers without waiting out ColdWindow, so busy cores cover
+// only the time since the last reading, none when there was none.
+func (s *Sampler) Read(ctx context.Context, folders []string, atOnce bool) (Vitals, error) {
 	if ctx.Err() != nil {
 		return Vitals{}, context.Cause(ctx)
 	}
@@ -90,7 +91,7 @@ func (s *Sampler) Read(ctx context.Context, folders []string) (Vitals, error) {
 	if err != nil {
 		return Vitals{}, err
 	}
-	if wait > 0 {
+	if wait > 0 && !atOnce {
 		timer := s.clock.NewTimer(WindowTimer, wait)
 		select {
 		case <-ctx.Done():

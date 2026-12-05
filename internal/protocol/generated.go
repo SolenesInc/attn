@@ -9022,6 +9022,9 @@ type MachineVitals struct {
 }
 
 type MachineVitalsMessage struct {
+	// AtOnce corresponds to the JSON schema field "at_once".
+	AtOnce *bool `json:"at_once,omitempty,omitzero"`
+
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
 
@@ -11585,6 +11588,48 @@ type ReposUpdatedMessage struct {
 	Repos []RepoState `json:"repos,omitempty,omitzero"`
 }
 
+type RepositoriesReadMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
+type RepositoriesReadResultMessage struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Repositories corresponds to the JSON schema field "repositories".
+	Repositories []Repository `json:"repositories"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Success corresponds to the JSON schema field "success".
+	Success bool `json:"success"`
+}
+
+type Repository struct {
+	// Identity corresponds to the JSON schema field "identity".
+	Identity string `json:"identity"`
+
+	// LastUsed corresponds to the JSON schema field "last_used".
+	LastUsed *string `json:"last_used,omitempty,omitzero"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// PinnedTo corresponds to the JSON schema field "pinned_to".
+	PinnedTo *string `json:"pinned_to,omitempty,omitzero"`
+
+	// Places corresponds to the JSON schema field "places".
+	Places []RepositoryPlace `json:"places"`
+}
+
 type RepositoryCheckout struct {
 	// Branch corresponds to the JSON schema field "branch".
 	Branch string `json:"branch"`
@@ -11597,6 +11642,20 @@ type RepositoryCheckout struct {
 
 	// Path corresponds to the JSON schema field "path".
 	Path string `json:"path"`
+}
+
+type RepositoryChoiceResultMessage struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Success corresponds to the JSON schema field "success".
+	Success bool `json:"success"`
 }
 
 type RepositoryCloneMessage struct {
@@ -11621,6 +11680,57 @@ type RepositoryCloneResult struct {
 	Path string `json:"path"`
 }
 
+type RepositoryDefaultCloneMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Identity corresponds to the JSON schema field "identity".
+	Identity string `json:"identity"`
+
+	// Machine corresponds to the JSON schema field "machine".
+	Machine string `json:"machine"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path *string `json:"path,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
+type RepositoryPinMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Identity corresponds to the JSON schema field "identity".
+	Identity string `json:"identity"`
+
+	// Machine corresponds to the JSON schema field "machine".
+	Machine *string `json:"machine,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
+type RepositoryPlace struct {
+	// Checkouts corresponds to the JSON schema field "checkouts".
+	Checkouts []RepositoryCheckout `json:"checkouts"`
+
+	// DefaultClone corresponds to the JSON schema field "default_clone".
+	DefaultClone *string `json:"default_clone,omitempty,omitzero"`
+
+	// Machine corresponds to the JSON schema field "machine".
+	Machine string `json:"machine"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// Reach corresponds to the JSON schema field "reach".
+	Reach MachineReach `json:"reach"`
+
+	// Unanswered corresponds to the JSON schema field "unanswered".
+	Unanswered *string `json:"unanswered,omitempty,omitzero"`
+}
+
 type RepositoryPlacement struct {
 	// ClonedFrom corresponds to the JSON schema field "cloned_from".
 	ClonedFrom *string `json:"cloned_from,omitempty,omitzero"`
@@ -11636,6 +11746,9 @@ type RepositoryPlacement struct {
 
 	// Path corresponds to the JSON schema field "path".
 	Path string `json:"path"`
+
+	// PinnedTo corresponds to the JSON schema field "pinned_to".
+	PinnedTo *string `json:"pinned_to,omitempty,omitzero"`
 
 	// RenamedFrom corresponds to the JSON schema field "renamed_from".
 	RenamedFrom *string `json:"renamed_from,omitempty,omitzero"`
@@ -16226,6 +16339,9 @@ type SpawnSessionMessage struct {
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
 	ProfileID string `json:"profile_id"`
+
+	// Repository corresponds to the JSON schema field "repository".
+	Repository *string `json:"repository,omitempty,omitzero"`
 
 	// ResumePicker corresponds to the JSON schema field "resume_picker".
 	ResumePicker *bool `json:"resume_picker,omitempty,omitzero"`

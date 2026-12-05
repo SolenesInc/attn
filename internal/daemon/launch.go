@@ -189,6 +189,9 @@ func (d *Daemon) launchSteps(req *spawnRequest) []launchStep {
 			run:        func(context.Context) error { return d.NotebookReady(host, req.profile.ID) },
 		})
 	}
+	if req.repository != nil {
+		steps = append(steps, d.repositoryLaunchStep(req))
+	}
 	steps = append(steps, d.launchWorktreeSteps(req)...)
 	last := protocol.LaunchStep{Kind: protocol.LaunchStepKindTerminal, Label: "Start " + name}
 	if req.chat {

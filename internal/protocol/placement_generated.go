@@ -167,7 +167,10 @@ var Placements = map[string][]Placement{
 	"rename_session":                 {Placement{LocatorHome, ""}},
 	"reopen_inspect":                 {Placement{LocatorMachine, "host"}},
 	"reopen_worktree":                {Placement{LocatorMachine, "host"}},
+	"repositories_read":              {Placement{LocatorHome, ""}},
 	"repository_clone":               {Placement{LocatorMachine, "host"}},
+	"repository_default_clone":       {Placement{LocatorHome, ""}},
+	"repository_pin":                 {Placement{LocatorHome, ""}},
 	"repository_resolve":             {Placement{LocatorHome, ""}},
 	"repository_scan":                {Placement{LocatorMachine, "host"}},
 	"resolve_sessions":               {Placement{LocatorHome, ""}},
@@ -2007,6 +2010,18 @@ func (m ReopenWorktreeMessage) Locate() string {
 	return string(m.Host)
 }
 
+func (RepositoriesReadMessage) CommandName() string {
+	return "repositories_read"
+}
+
+func (m RepositoriesReadMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m RepositoriesReadMessage) Locate() string {
+	return ""
+}
+
 func (RepositoryCloneMessage) CommandName() string {
 	return "repository_clone"
 }
@@ -2017,6 +2032,30 @@ func (m RepositoryCloneMessage) Placement() Placement {
 
 func (m RepositoryCloneMessage) Locate() string {
 	return string(m.Host)
+}
+
+func (RepositoryDefaultCloneMessage) CommandName() string {
+	return "repository_default_clone"
+}
+
+func (m RepositoryDefaultCloneMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m RepositoryDefaultCloneMessage) Locate() string {
+	return ""
+}
+
+func (RepositoryPinMessage) CommandName() string {
+	return "repository_pin"
+}
+
+func (m RepositoryPinMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m RepositoryPinMessage) Locate() string {
+	return ""
 }
 
 func (RepositoryResolveMessage) CommandName() string {

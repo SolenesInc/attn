@@ -31,6 +31,7 @@ type delegationTarget struct {
 	Host       string    `json:"resolved_host"`
 	Cwd        string    `json:"resolved_cwd"`
 	Repository string    `json:"resolved_repository,omitempty"`
+	Pinned     bool      `json:"pinned,omitempty"`
 	By         who.Actor `json:"resolved_by"`
 }
 
@@ -116,7 +117,17 @@ func (d *Daemon) startDelegationForeground(ctx context.Context, msg *protocol.De
 			}
 		}
 	}
-	host, err := d.resolveCallerHost(protocol.Deref(msg.SourceSessionID), msg.Host)
+	requestedHost, pinned := msg.Host, false
+	if repo := protocol.Deref(msg.Repo); repo != "" && strings.TrimSpace(protocol.Deref(msg.Host)) == "" {
+		pin, err := d.repositoryPinFor(repo)
+		if err != nil {
+			return nil, err
+		}
+		if pinned = pin != ""; pinned {
+			requestedHost = &pin
+		}
+	}
+	host, err := d.resolveCallerHost(protocol.Deref(msg.SourceSessionID), requestedHost)
 	if err != nil {
 		return nil, err
 	}
@@ -159,7 +170,7 @@ func (d *Daemon) startDelegationForeground(ctx context.Context, msg *protocol.De
 			parentSeedID, _ = d.gardenDispatchCrown(sourceID)
 		}
 	}
-	target := delegationTarget{Host: host, By: by}
+	target := delegationTarget{Host: host, By: by, Pinned: pinned}
 	var inspection protocol.CheckoutInspection
 	if repo := protocol.Deref(msg.Repo); repo != "" {
 		found, err := d.identifyRepository(ctx, repo, []string{host})
@@ -410,12 +421,18 @@ func (d *Daemon) placeDelegationRepository(id string, target delegationTarget, c
 	if err != nil {
 		return placement, err
 	}
+	if target.Pinned {
+		placement.PinnedTo = protocol.Ptr(d.repositoryMachineName(target.Host))
+	}
 	report(repositoryPlacementLine(placement, d.repositoryMachineName(placement.Host)))
 	return placement, nil
 }
 
 func repositoryPlacementLine(placement protocol.RepositoryPlacement, machine string) string {
 	line := fmt.Sprintf("repository %s: %s on %s, %s", placement.Identity, placement.Path, machine, placement.Rule)
+	if placement.PinnedTo != nil {
+		line += fmt.Sprintf(". It is pinned to %s", *placement.PinnedTo)
+	}
 	if len(placement.Others) > 0 {
 		line += fmt.Sprintf(". Others: %s. Pass --cwd <path> to use another", strings.Join(placement.Others, ", "))
 	}

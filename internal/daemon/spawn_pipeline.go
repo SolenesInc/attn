@@ -68,6 +68,7 @@ type spawnRequest struct {
 	startsSession   bool
 	launch          *spawnLaunch
 	worktree        *launchWorktree
+	repository      *foundRepository
 	protection      foregroundCleanupProtection
 }
 
@@ -280,6 +281,9 @@ func (d *Daemon) normalizeSpawnRequest(req *spawnRequest) *spawnRejection {
 	req.label = protocol.Deref(req.msg.Label)
 	if req.label == "" && !req.isShell {
 		req.label = filepath.Base(req.cwd)
+		if req.repository != nil {
+			req.label = req.repository.Identity.Name
+		}
 	}
 	if req.existingSession != nil && strings.TrimSpace(req.existingSession.Label) != "" {
 		req.label = req.existingSession.Label
@@ -779,10 +783,15 @@ func (d *Daemon) runSpawnPipelineProtected(protection foregroundCleanupProtectio
 	d.awaitSpawnHarness(msg)
 	ctx, cancel := context.WithTimeout(protection.Context(), 30*time.Second)
 	defer cancel()
+	repository, rejection := d.routeRepositoryStart(ctx, msg, policy)
+	if rejection != nil {
+		return placementOutcome{}, rejection
+	}
 	req, rejection := d.validateSpawnPrelock(msg, policy)
 	if rejection != nil {
 		return placementOutcome{}, rejection
 	}
+	req.repository = repository
 	if h := d.harnessOf(harness.ID(req.agent)); !req.isShell && h.Facts().Recovery == harness.ByServer {
 		ref := harness.ConversationRef{Harness: h.Facts().ID, Profile: req.profile.ID, Host: protocol.Deref(msg.Host), ID: protocol.Deref(msg.ResumeSessionID), Lifetime: harness.InServer}
 		if err := h.Conversations().Admit(ref); err != nil {

@@ -9,9 +9,9 @@ import (
 	"github.com/victorarias/attn/internal/setting"
 )
 
-func (d *Daemon) vitalsHere(ctx context.Context, _ protocol.MachineVitalsMessage) (protocol.MachineVitals, error) {
+func (d *Daemon) vitalsHere(ctx context.Context, msg protocol.MachineVitalsMessage) (protocol.MachineVitals, error) {
 	folders := []string{attngit.ExpandPath(d.setting(setting.ProjectsDirectory)), d.dataRoot}
-	v, err := d.vitals.Read(ctx, folders)
+	v, err := d.vitals.Read(ctx, folders, protocol.Deref(msg.AtOnce))
 	if err != nil {
 		return protocol.MachineVitals{}, err
 	}

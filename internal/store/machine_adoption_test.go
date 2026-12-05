@@ -38,6 +38,7 @@ func TestAMachineThatAdoptsTheIDItsHomeGaveItKeepsNoReferenceToItsOldID(t *testi
 	exec(`INSERT INTO file_activity (host, path, source, last_at) VALUES (?, '/work/notes.md', 'open', '2026-11-20T00:00:00Z')`, old)
 	exec(`INSERT INTO markdown_annotation_drafts (host, path, annotations_json, generation, updated_at) VALUES (?, '/work/notes.md', '[]', 1, '2026-11-20T00:00:00Z')`, old)
 	exec(`INSERT INTO code_nav_setups (host, repository, language, session_id) VALUES (?, '/work', 'go', 'own')`, old)
+	exec(`INSERT INTO repository_choices (identity, host, pinned, default_clone) VALUES ('forge.test/acme/shop', ?, 1, '/work')`, old)
 	exec(`INSERT INTO asks (id, session_id, address, subject, markdown, base_dir, host, cwd, created_at) VALUES ('ask', 'own', 'session:own', 's', 'm', '/work', ?, '/work', '')`, old)
 	exec(`INSERT INTO views (profile_id, name, version, machine_id, folder, folder_version) VALUES (?, 'status', 1, ?, '/work/views/status', 1)`, profile.ID, old)
 	exec(`INSERT INTO view_started (profile_id, view, machine_id, line, script_sha256, started_at) VALUES (?, 'status', ?, 'start', 'old-sha', '2026-11-20T00:00:00Z'), (?, 'status', ?, 'start', 'new-sha', '2026-11-26T00:00:00Z'), (?, 'status', ?, 'extra', 'extra-sha', '2026-11-20T00:00:00Z')`, profile.ID, old, profile.ID, given, profile.ID, old)

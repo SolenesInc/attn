@@ -2911,6 +2911,7 @@ model SpawnSessionMessage {
   execution_target?: string;   // Where a new conversation runs its tools, an id from harness_targets; empty = the harness default. The harness fixes it when it creates the conversation and never runs that conversation's tools elsewhere
   typed?: string;              // Agent "shell" only: pasted at the shell's first prompt and never submitted; control characters are stripped, except newlines and tabs once the shell turns on bracketed paste
   worktree?: LaunchWorktree;   // Start a new session in a new worktree of the repository at cwd, made by the launch's repository, worktree hook and worktree steps
+  repository?: string;         // A new session in this repository, host/owner/name, with cwd empty. With no host the repository's pin or the least busy machine takes it; the launch's repository step then finds its clone there, or clones it. Needs repository_resolver_enabled
 }
 
 // The worktree a launch makes before it starts its session there. The launch
@@ -4123,6 +4124,7 @@ model RepositoryPlacement {
   others: string[]; // The machine's other clones of the identity; --cwd picks one
   cloned_from?: string; // The URL cloned, when the repository was missing
   renamed_from?: string; // The identity the clone's origin still names after a rename
+  pinned_to?: string; // The machine's name, when the repository's pin chose the machine
 }
 
 // Finds a repository on a machine and, with place, chooses its clone or clones it. Needs
@@ -4142,6 +4144,64 @@ model RepositoryResolveResultMessage {
   error?: string;
   identity?: string;
   placement?: RepositoryPlacement;
+}
+
+// Every repository cloned on a machine of the home, once each, for the routed launcher. Asks every reachable machine
+// for its clones at once, and does not wait for one that answers late. Needs repository_resolver_enabled.
+@extension("x-on", #{ home: true })
+model RepositoriesReadMessage {
+  cmd: "repositories_read";
+  request_id: string;
+}
+model RepositoriesReadResultMessage {
+  event: "repositories_read_result";
+  request_id: string;
+  success: boolean;
+  error?: string;
+  repositories: Repository[]; // The most recently used first, then by identity
+}
+model Repository {
+  identity: string; // host/owner/name
+  name: string;
+  last_used?: string; // ISO timestamp of the latest recent location in one of its checkouts
+  pinned_to?: string; // Machine id of its pin
+  places: RepositoryPlace[]; // Every machine, the home first; a place with no checkouts can clone it
+}
+model RepositoryPlace {
+  machine: string; // Machine id
+  name: string;
+  reach: MachineReach;
+  checkouts: RepositoryCheckout[]; // The repository's clones on this machine and their worktrees
+  default_clone?: string;
+  unanswered?: string; // Why this machine's checkouts are unknown
+}
+
+// Pins a repository to a machine: a start or delegation that names the repository and no machine goes there, busy or
+// not. No machine unpins it. Needs repository_resolver_enabled.
+@extension("x-on", #{ home: true })
+model RepositoryPinMessage {
+  cmd: "repository_pin";
+  request_id: string;
+  identity: string; // host/owner/name
+  machine?: string; // Machine name or id
+}
+
+// Makes path the clone a start of the repository uses on machine, while a scan there still lists it. No path clears
+// it. Needs repository_resolver_enabled.
+@extension("x-on", #{ home: true })
+model RepositoryDefaultCloneMessage {
+  cmd: "repository_default_clone";
+  request_id: string;
+  identity: string; // host/owner/name
+  machine: string; // Machine name or id
+  path?: string;
+}
+
+model RepositoryChoiceResultMessage {
+  event: "repository_choice_result";
+  request_id: string;
+  success: boolean;
+  error?: string;
 }
 
 model CheckoutInspection {
@@ -4202,6 +4262,7 @@ model MachineVitals {
 model MachineVitalsMessage {
   cmd: "machine_vitals";
   host: string;
+  at_once?: boolean; // Answer without measuring busy cores; cpu_busy_cores then covers only the time since the last reading
 }
 
 enum MachineHealth {
@@ -10954,6 +11015,8 @@ alias DaemonEvent =
   | HarnessTargetsResultMessage
   | MachinesReadResultMessage
   | RepositoryResolveResultMessage
+  | RepositoriesReadResultMessage
+  | RepositoryChoiceResultMessage
   | MachineProcessesResultMessage
   | MachineSignalResultMessage
   | AgentCatalogResultMessage

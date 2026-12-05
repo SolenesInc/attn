@@ -12,7 +12,7 @@ import (
 	"github.com/victorarias/attn/internal/layouttree"
 )
 
-var machineHostTables = []string{"recent_locations", "file_activity", "markdown_annotation_drafts", "code_nav_setups", "view_drafts", "view_sends"}
+var machineHostTables = []string{"recent_locations", "file_activity", "markdown_annotation_drafts", "code_nav_setups", "view_drafts", "view_sends", "repository_choices"}
 
 var machineSettingKeyPrefixes = []string{"new_session_yolo_", "code_review_setup_offer_", "new_session_destination_"}
 

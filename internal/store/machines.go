@@ -138,7 +138,7 @@ func (s *Store) DeleteOutpost(id string) error {
 	if err := outpostWriteResult(id, result, err); err != nil {
 		return err
 	}
-	for _, table := range []string{"outpost_outbox", "file_activity", "recent_locations", "markdown_annotation_drafts"} {
+	for _, table := range []string{"outpost_outbox", "file_activity", "recent_locations", "markdown_annotation_drafts", "repository_choices"} {
 		if _, err := tx.Exec(`DELETE FROM `+table+` WHERE host=?`, id); err != nil {
 			return err
 		}

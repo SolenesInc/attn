@@ -1,0 +1,340 @@
+package daemon_test
+
+import (
+	"context"
+	"encoding/json"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/google/uuid"
+	"golang.org/x/crypto/ssh"
+
+	"github.com/victorarias/attn/internal/bridge"
+	"github.com/victorarias/attn/internal/daemon"
+	"github.com/victorarias/attn/internal/pausepoint"
+	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/testworld"
+)
+
+const routedRepository = "forge.test/acme/shop"
+
+// routedOutpost is an outpost machine as the home sees it over the bridge: the vitals it reports and the clones its
+// scan lists.
+type routedOutpost struct {
+	far      *farOutpost
+	id       string
+	cores    atomic.Int32
+	strained atomic.Bool
+	stalled  atomic.Bool
+	clones   atomic.Pointer[[]protocol.RepositoryCheckout]
+}
+
+func startRoutedOutpost(t *testing.T, w *world, app *testworld.Peer, reachable bool) *routedOutpost {
+	t.Helper()
+	o := &routedOutpost{}
+	o.cores.Store(4)
+	o.clones.Store(&[]protocol.RepositoryCheckout{})
+	o.far = startFarOutpostWith(t, w, nil, bridge.Handlers{
+		daemon.BridgeCall: func(_ *bridge.Conn, incoming ssh.NewChannel) {
+			bridge.Answer(incoming, func(ctx context.Context, raw []byte) (any, error) {
+				var msg struct{ Cmd string }
+				if err := json.Unmarshal(raw, &msg); err != nil {
+					return nil, err
+				}
+				if o.stalled.Load() {
+					<-ctx.Done()
+					return nil, ctx.Err()
+				}
+				switch msg.Cmd {
+				case protocol.CmdMachineVitals:
+					memory := 0.0
+					if o.strained.Load() {
+						memory = 31
+					}
+					return protocol.MachineVitals{
+						Capacity:        protocol.MachineCapacity{Cores: int(o.cores.Load()), Memory: 64_000_000_000, Os: "linux", Arch: "amd64"},
+						MemoryAvailable: 32_000_000_000,
+						Pressure:        protocol.MachinePressure{Memory: protocol.Ptr(memory), Io: protocol.Ptr(0.0)},
+						Disks:           []protocol.MachineDisk{},
+					}, nil
+				case protocol.CmdRepositoryScan:
+					return protocol.RepositoryScan{ProjectsDirectory: "/far/projects", Checkouts: *o.clones.Load()}, nil
+				}
+				return struct{}{}, nil
+			})
+		},
+	})
+	if !reachable {
+		o.far.link.Store(int32(linkRefused))
+	}
+	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: outpostAddress.String()})
+	outposts := testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
+		return len(m.Outposts) == 1 && (!reachable || m.Outposts[0].State == protocol.OutpostStateConnected)
+	})
+	o.id = outposts.Outposts[0].ID
+	return o
+}
+
+func (o *routedOutpost) holds(path string) {
+	o.clones.Store(&[]protocol.RepositoryCheckout{{Path: path, Origin: "git@forge.test:acme/shop.git", Branch: "main"}})
+}
+
+func routedStart(app *testworld.Peer, repository string, host string) protocol.SpawnSessionMessage {
+	msg := protocol.SpawnSessionMessage{
+		Cmd: protocol.CmdSpawnSession, ID: protocol.SessionID(uuid.NewString()), Agent: protocol.AgentShellValue,
+		ProfileID: app.SelectedProfile(), Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30, Repository: protocol.Ptr(repository),
+	}
+	if host != "" {
+		msg.Host = protocol.Ptr(host)
+	}
+	return msg
+}
+
+// startedOn starts a session in repository with no machine and answers the id of the machine its session was stored
+// on: "home" or the outpost's id.
+func startedOn(t *testing.T, app *testworld.Peer, repository string) string {
+	t.Helper()
+	msg := routedStart(app, repository, "")
+	app.Send(msg)
+	session := testworld.AwaitSession(app, string(msg.ID), func(protocol.Session) bool { return true })
+	if host := protocol.Deref(session.Host); host != "" {
+		return host
+	}
+	return "home"
+}
+
+func resolverOn(t *testing.T, app *testworld.Peer) string {
+	t.Helper()
+	setSetting(t, app, "repository_resolver_enabled", "true")
+	return projectsFolder(t, app)
+}
+
+func TestARoutedStartGoesToTheLeastBusyMachineThatCanTakeIt(t *testing.T) {
+	for _, c := range []struct {
+		name         string
+		launchAtHome bool
+		reachable    bool
+		outpost      func(t *testing.T, w *world, o *routedOutpost)
+		want         string
+	}{
+		{name: "a tie goes to the machine that holds a clone", reachable: true,
+			outpost: func(_ *testing.T, _ *world, o *routedOutpost) { o.holds("/far/projects/shop") }, want: "far"},
+		{name: "a tie with no clone goes to the home", reachable: true, want: "home"},
+		{name: "a start still launching counts as an agent on its machine", launchAtHome: true, reachable: true, want: "far"},
+		{name: "agents count per core", launchAtHome: true, reachable: true, outpost: func(t *testing.T, w *world, o *routedOutpost) {
+			o.cores.Store(10_000)
+			for _, id := range []string{"far-one", "far-two"} {
+				if err := w.InjectSessionOn(o.id, id, id, "/far/projects/other", "codex"); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}, want: "far"},
+		{name: "a strained machine is left out", launchAtHome: true, reachable: true,
+			outpost: func(_ *testing.T, _ *world, o *routedOutpost) { o.strained.Store(true) }, want: "home"},
+		{name: "a machine that has not answered by the deadline is left out", launchAtHome: true, reachable: true,
+			outpost: func(_ *testing.T, _ *world, o *routedOutpost) { o.stalled.Store(true) }, want: "home"},
+		{name: "a machine out of reach is left out", launchAtHome: true, want: "home"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			inBubbleHeldAt(t, []string{pausepoint.LaunchStepRunning}, func(t *testing.T, w *world, held map[string]*testworld.Pause) {
+				app := w.App()
+				resolverOn(t, app)
+				o := startRoutedOutpost(t, w, app, c.reachable)
+				launching := held[pausepoint.LaunchStepRunning]
+				if c.launchAtHome {
+					first := routedStart(app, routedRepository, "")
+					app.Send(first)
+					launching.Await()
+					defer func() {
+						launching.Release()
+						testworld.AwaitSession(app, string(first.ID), func(s protocol.Session) bool { return strings.Contains(launchShape(s.Launch), "failed") })
+					}()
+					if host := protocol.Deref(testworld.AwaitSession(app, string(first.ID), func(protocol.Session) bool { return true }).Host); host != "" {
+						t.Fatalf("the first start went to %s; want the home, the tie-break with no clone", host)
+					}
+				}
+				if c.outpost != nil {
+					c.outpost(t, w, o)
+				}
+				got := startedOn(t, app, routedRepository)
+				if got == o.id {
+					got = "far"
+				}
+				if got != c.want {
+					t.Errorf("a start of %s with no machine went to %s; want %s", routedRepository, got, c.want)
+				}
+			})
+		})
+	}
+}
+
+func TestAPinnedRepositoryStartsOnItsMachineWhileItIsTheBusiest(t *testing.T) {
+	inBubble(t, func(t *testing.T, w *world) {
+		app := w.App()
+		resolverOn(t, app)
+		o := startRoutedOutpost(t, w, app, true)
+		o.holds("/far/projects/shop")
+		o.strained.Store(true)
+		for _, id := range []string{"far-one", "far-two"} {
+			if err := w.InjectSessionOn(o.id, id, id, "/far/projects/other", "codex"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := startedOn(t, app, routedRepository); got != "home" {
+			t.Fatalf("before the pin, a start went to %s; want the idle home", got)
+		}
+		requireChoice(t, app, protocol.RepositoryPinMessage{Cmd: protocol.CmdRepositoryPin, Identity: routedRepository, Machine: protocol.Ptr("far")})
+		if got := startedOn(t, app, routedRepository); got != o.id {
+			t.Errorf("a start of a repository pinned to far went to %s; want far, though it is strained and the busiest", got)
+		}
+
+		requireChoice(t, app, protocol.RepositoryPinMessage{Cmd: protocol.CmdRepositoryPin, Identity: routedRepository})
+		if got := startedOn(t, app, routedRepository); got != "home" {
+			t.Errorf("once unpinned, a start went to %s; want the home again", got)
+		}
+	})
+}
+
+func TestARetriedDelegationOfAPinnedRepositoryAnswersItsFirstOperation(t *testing.T) {
+	inBubble(t, func(t *testing.T, w *world) {
+		app, cli := w.App(), w.Client()
+		resolverOn(t, app)
+		o := startRoutedOutpost(t, w, app, true)
+		o.holds("/far/projects/shop")
+		requireChoice(t, app, protocol.RepositoryPinMessage{Cmd: protocol.CmdRepositoryPin, Identity: routedRepository, Machine: protocol.Ptr("far")})
+		request := delegateRepository("acme/shop", reuseMain())
+		request.RequestID = "pinned-retry"
+		accepted, err := cli.StartDelegation(request)
+		if err != nil {
+			t.Fatalf("delegating the pinned repository: %v", err)
+		}
+		if retried, err := cli.StartDelegation(request); err != nil || retried.OperationID != accepted.OperationID {
+			t.Errorf("retrying the same request = %+v, %v; want the first operation %s", retried, err, accepted.OperationID)
+		}
+	})
+}
+
+func requireChoice[M any](t *testing.T, app *testworld.Peer, msg M) {
+	t.Helper()
+	id := uuid.NewString()
+	switch m := any(&msg).(type) {
+	case *protocol.RepositoryPinMessage:
+		m.RequestID = id
+	case *protocol.RepositoryDefaultCloneMessage:
+		m.RequestID = id
+	}
+	result := testworld.Request(app, msg, protocol.EventRepositoryChoiceResult, func(r protocol.RepositoryChoiceResultMessage) bool { return r.RequestID == id })
+	if !result.Success {
+		t.Fatalf("%+v was refused: %s", msg, protocol.Deref(result.Error))
+	}
+}
+
+func readRepositories(t *testing.T, app *testworld.Peer) []protocol.Repository {
+	t.Helper()
+	id := uuid.NewString()
+	result := testworld.Request(app, protocol.RepositoriesReadMessage{Cmd: protocol.CmdRepositoriesRead, RequestID: id},
+		protocol.EventRepositoriesReadResult, func(r protocol.RepositoriesReadResultMessage) bool { return r.RequestID == id })
+	if !result.Success {
+		t.Fatalf("repositories_read failed: %s", protocol.Deref(result.Error))
+	}
+	return result.Repositories
+}
+
+func repositoryNamed(t *testing.T, repositories []protocol.Repository, identity string) protocol.Repository {
+	t.Helper()
+	for _, repository := range repositories {
+		if repository.Identity == identity {
+			return repository
+		}
+	}
+	t.Fatalf("repositories_read lists %+v, with no %s", repositories, identity)
+	return protocol.Repository{}
+}
+
+func placeOn(repository protocol.Repository, machine string) protocol.RepositoryPlace {
+	for _, place := range repository.Places {
+		if place.Machine == machine {
+			return place
+		}
+	}
+	return protocol.RepositoryPlace{}
+}
+
+func TestRepositoriesReadListsEachRepositoryOnceWithEveryMachineAsAPlace(t *testing.T) {
+	inBubble(t, func(t *testing.T, w *world) {
+		app := w.App()
+		projects := resolverOn(t, app)
+		shop := cloneAt(t, filepath.Join(projects, "shop"), "git@forge.test:acme/shop.git")
+		fix := filepath.Join(projects, "shop--fix")
+		runGit(t, shop, "worktree", "add", "-q", "-b", "fix", fix)
+		cloneAt(t, filepath.Join(projects, "billing"), "https://forge.test/acme/billing.git")
+		o := startRoutedOutpost(t, w, app, true)
+		o.holds("/far/projects/shop")
+
+		repositories := readRepositories(t, app)
+		if len(repositories) != 2 {
+			t.Fatalf("repositories_read = %+v; want shop and billing once each", repositories)
+		}
+		listed := repositoryNamed(t, repositories, routedRepository)
+		if listed.Name != "shop" || len(listed.Places) != 2 || listed.Places[0].Reach != protocol.MachineReachHere {
+			t.Fatalf("shop = %+v; want two places, the home first", listed)
+		}
+		if home := listed.Places[0]; len(home.Checkouts) != 2 || home.Checkouts[0].Path != shop || home.Checkouts[1].Path != fix || protocol.Deref(home.Checkouts[1].MainRepo) != shop {
+			t.Errorf("shop at the home = %+v; want the clone %s and its worktree %s", home.Checkouts, shop, fix)
+		}
+		if far := placeOn(listed, o.id); len(far.Checkouts) != 1 || far.Checkouts[0].Path != "/far/projects/shop" || far.Unanswered != nil {
+			t.Errorf("shop on far = %+v; want its one clone", far)
+		}
+		if far := placeOn(repositoryNamed(t, repositories, "forge.test/acme/billing"), o.id); len(far.Checkouts) != 0 || far.Unanswered != nil {
+			t.Errorf("billing on far = %+v; want a place with no clone, where it can be cloned", far)
+		}
+
+		o.stalled.Store(true)
+		if far := placeOn(repositoryNamed(t, readRepositories(t, app), routedRepository), o.id); far.Unanswered == nil || len(far.Checkouts) != 0 {
+			t.Errorf("shop on a far that does not answer = %+v; want its clones unknown, with why", far)
+		}
+	})
+}
+
+func TestAPinAndADefaultCloneAreKeptUntilClearedOrTheirMachineIsForgotten(t *testing.T) {
+	inBubble(t, func(t *testing.T, w *world) {
+		app := w.App()
+		projects := resolverOn(t, app)
+		shop := cloneAt(t, filepath.Join(projects, "shop"), "git@forge.test:acme/shop.git")
+		o := startRoutedOutpost(t, w, app, true)
+		o.holds("/far/projects/shop")
+		requireChoice(t, app, protocol.RepositoryPinMessage{Cmd: protocol.CmdRepositoryPin, Identity: routedRepository, Machine: protocol.Ptr("far")})
+		requireChoice(t, app, protocol.RepositoryDefaultCloneMessage{Cmd: protocol.CmdRepositoryDefaultClone, Identity: routedRepository, Machine: "far", Path: protocol.Ptr("/far/projects/shop")})
+		requireChoice(t, app, protocol.RepositoryDefaultCloneMessage{Cmd: protocol.CmdRepositoryDefaultClone, Identity: routedRepository, Machine: "home", Path: protocol.Ptr(shop)})
+		requireChoice(t, app, protocol.RepositoryPinMessage{Cmd: protocol.CmdRepositoryPin, Identity: routedRepository, Machine: protocol.Ptr("far")})
+
+		chosen := func(when string, pinned bool, farDefault string) {
+			t.Helper()
+			listed := repositoryNamed(t, readRepositories(t, app), routedRepository)
+			if got := protocol.Deref(listed.PinnedTo); (got == o.id) != pinned || (got != "" && got != o.id) {
+				t.Errorf("%s: shop is pinned to %q; want pinned to far: %v", when, got, pinned)
+			}
+			if got := protocol.Deref(placeOn(listed, o.id).DefaultClone); got != farDefault {
+				t.Errorf("%s: shop's default clone on far = %q; want %q", when, got, farDefault)
+			}
+		}
+		chosen("once set", true, "/far/projects/shop")
+
+		w.restart()
+		app = w.App()
+		chosen("after a restart", true, "/far/projects/shop")
+
+		requireChoice(t, app, protocol.RepositoryDefaultCloneMessage{Cmd: protocol.CmdRepositoryDefaultClone, Identity: routedRepository, Machine: "far"})
+		chosen("with the default cleared", true, "")
+		requireChoice(t, app, protocol.RepositoryDefaultCloneMessage{Cmd: protocol.CmdRepositoryDefaultClone, Identity: routedRepository, Machine: "far", Path: protocol.Ptr("/far/projects/shop")})
+
+		app.Send(protocol.RemoveOutpostMessage{Cmd: protocol.CmdRemoveOutpost, ID: o.id})
+		testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool { return len(m.Outposts) == 0 })
+		listed := repositoryNamed(t, readRepositories(t, app), routedRepository)
+		if listed.PinnedTo != nil || len(listed.Places) != 1 || protocol.Deref(listed.Places[0].DefaultClone) != shop {
+			t.Errorf("after the home forgot far, shop = %+v; want no pin and only the home's default clone %s", listed, shop)
+		}
+	})
+}

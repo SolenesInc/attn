@@ -54,6 +54,7 @@ CREATE UNIQUE INDEX model_calls_report ON model_calls(report_id) WHERE report_id
 CREATE UNIQUE INDEX notice_runs_report ON notice_runs(report_id) WHERE report_id != '';
 CREATE INDEX outpost_outbox_host ON outpost_outbox (host, id);
 CREATE INDEX quick_captures_recent ON quick_captures(profile_id,created_at DESC,id DESC);
+CREATE UNIQUE INDEX repository_choices_one_pin ON repository_choices(identity) WHERE pinned = 1;
 CREATE TABLE adapter_terminals ( terminal_id TEXT PRIMARY KEY, owner TEXT NOT NULL );
 CREATE TABLE analytics_builds ( id INTEGER PRIMARY KEY, build TEXT NOT NULL UNIQUE );
 CREATE TABLE analytics_outbox ( id INTEGER PRIMARY KEY, stream TEXT NOT NULL, seq INTEGER NOT NULL, at TEXT NOT NULL, record TEXT NOT NULL, sent_at TEXT, build_id INTEGER REFERENCES analytics_builds(id), UNIQUE (stream, seq) );
@@ -122,6 +123,7 @@ CREATE TABLE "recent_locations" ( host TEXT NOT NULL DEFAULT '', path TEXT NOT N
 CREATE TABLE repo_integration_branches ( main_repo TEXT PRIMARY KEY, branch TEXT NOT NULL, source TEXT NOT NULL, resolved_at TEXT NOT NULL );
 CREATE TABLE repo_merged_branches ( main_repo TEXT NOT NULL, branch TEXT NOT NULL, merged_at TEXT NOT NULL DEFAULT '', number INTEGER NOT NULL DEFAULT 0, url TEXT NOT NULL DEFAULT '', head_sha TEXT NOT NULL DEFAULT '', observed_at TEXT NOT NULL, PRIMARY KEY (main_repo, branch) );
 CREATE TABLE repos ( repo TEXT PRIMARY KEY, muted INTEGER NOT NULL DEFAULT 0, collapsed INTEGER NOT NULL DEFAULT 0 );
+CREATE TABLE repository_choices ( identity TEXT NOT NULL, host TEXT NOT NULL, pinned INTEGER NOT NULL DEFAULT 0, default_clone TEXT, PRIMARY KEY (identity, host) );
 CREATE TABLE review_comments ( id TEXT PRIMARY KEY, review_id TEXT NOT NULL, filepath TEXT NOT NULL, line_start INTEGER NOT NULL, line_end INTEGER NOT NULL, content TEXT NOT NULL, author TEXT NOT NULL, resolved INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, resolved_by TEXT NOT NULL DEFAULT '', resolved_at TEXT NOT NULL DEFAULT '', FOREIGN KEY (review_id) REFERENCES reviews(id) ON DELETE CASCADE );
 CREATE TABLE review_viewed_files ( review_id TEXT NOT NULL, filepath TEXT NOT NULL, viewed_at TEXT NOT NULL, PRIMARY KEY (review_id, filepath), FOREIGN KEY (review_id) REFERENCES reviews(id) ON DELETE CASCADE );
 CREATE TABLE reviewer_sessions ( id TEXT PRIMARY KEY, review_id TEXT NOT NULL, commit_sha TEXT NOT NULL, transcript TEXT NOT NULL, started_at TEXT NOT NULL, completed_at TEXT, FOREIGN KEY (review_id) REFERENCES reviews(id) ON DELETE CASCADE );

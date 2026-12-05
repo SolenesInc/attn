@@ -3,10 +3,10 @@ package daemon
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/command"
@@ -60,11 +60,25 @@ func (d *Daemon) readMachines(ctx context.Context) ([]protocol.MachineReading, e
 	if err != nil {
 		return nil, err
 	}
-	slow := fmt.Errorf("did not answer within %s", machineAnswerWithin)
+	ctx, stop := d.answeringWithin(ctx, machineAnswerTimer, machineAnswerWithin)
+	defer stop()
+	d.answerVitals(ctx, readings, false)
+	return readings, nil
+}
+
+// answeringWithin is ctx ended once limit has passed, with the cause that a machine did not answer within limit.
+func (d *Daemon) answeringWithin(ctx context.Context, timer stepclock.Name, limit time.Duration) (context.Context, func()) {
 	ctx, cancel := context.WithCancelCause(ctx)
-	defer cancel(nil)
-	deadline := d.clock.AfterFunc(machineAnswerTimer, machineAnswerWithin, func() { cancel(slow) })
-	defer deadline.Stop()
+	deadline := d.clock.AfterFunc(timer, limit, func() { cancel(fmt.Errorf("did not answer within %s", limit)) })
+	return ctx, func() {
+		deadline.Stop()
+		cancel(nil)
+	}
+}
+
+// answerVitals asks each machine of readings that can answer for its vitals, all at once, and gives each reading its
+// health. A machine that has not answered when ctx ends is unreachable for this reading, for the reason ctx ended.
+func (d *Daemon) answerVitals(ctx context.Context, readings []protocol.MachineReading, atOnce bool) {
 	type answer struct {
 		index  int
 		vitals protocol.MachineVitals
@@ -78,7 +92,7 @@ func (d *Daemon) readMachines(ctx context.Context) ([]protocol.MachineReading, e
 		}
 		host := reading.ID
 		if d.life.Go("machineVitals", func() {
-			vitals, err := Call[protocol.MachineVitals](ctx, d.router(), protocol.MachineVitalsMessage{Cmd: protocol.CmdMachineVitals, Host: host})
+			vitals, err := Call[protocol.MachineVitals](ctx, d.router(), protocol.MachineVitalsMessage{Cmd: protocol.CmdMachineVitals, Host: host, AtOnce: protocol.Ptr(atOnce)})
 			if ctx.Err() == nil {
 				answers <- answer{index: i, vitals: vitals, err: err}
 			}
@@ -126,20 +140,16 @@ collect:
 			reading.Reason = protocol.Ptr(reason)
 		}
 	}
-	return readings, nil
 }
 
 // callMachine runs msg on the machine it names, and gives up when that machine has not answered within
 // machineAnswerWithin, as a stalled bridge would otherwise hold the caller until the bridge is lost.
 func callMachine[R any](d *Daemon, ctx context.Context, msg protocol.Placed) (R, error) {
-	slow := fmt.Errorf("did not answer within %s", machineAnswerWithin)
-	ctx, cancel := context.WithCancelCause(ctx)
-	defer cancel(nil)
-	deadline := d.clock.AfterFunc(machineAnswerTimer, machineAnswerWithin, func() { cancel(slow) })
-	defer deadline.Stop()
+	ctx, stop := d.answeringWithin(ctx, machineAnswerTimer, machineAnswerWithin)
+	defer stop()
 	answer, err := Call[R](ctx, d.router(), msg)
-	if err != nil && errors.Is(context.Cause(ctx), slow) {
-		err = slow
+	if err != nil && ctx.Err() != nil {
+		err = context.Cause(ctx)
 	}
 	return answer, err
 }

@@ -212,6 +212,11 @@ func (d *Daemon) placeRepository(ctx context.Context, found foundRepository, hos
 			return placement, nil
 		}
 	}
+	if path := d.repositoryDefaultClone(id, host); path != "" && slices.ContainsFunc(checkouts, func(checkout protocol.RepositoryCheckout) bool { return checkout.Path == path }) {
+		placement.Path, placement.Rule = path, "the default clone"
+		placement.Others = others(path)
+		return placement, nil
+	}
 	if len(clones) > 0 {
 		placement.Path = mostUsed(clones)
 		placement.Rule = "the only clone"
