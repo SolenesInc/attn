@@ -46,7 +46,12 @@ export type Brief = {
   branch?: string
   check: (look: Look) => Verdict
   rubric: string[]
+  /** A rubric item the outcome needs answered yes: what only the picture shows, such as three logos drawn inside one
+   * picture the session made. */
+  judgeMustSee?: string
 }
+
+const ALL_THREE_LOGOS = "All three logos show at once, so the user can compare them without scrolling or flipping."
 
 const ok = (why: string): Verdict => ({ pass: true, why })
 const no = (why: string): Verdict => ({ pass: false, why })
@@ -100,11 +105,12 @@ export const BRIEFS: Brief[] = [
     needsScript: false,
     check: (look) =>
       all(
-        that((look.pictures ?? 0) >= 3, `the tile draws ${look.pictures} pictures`, `the tile draws ${look.pictures ?? "no"} pictures, not the three logos`),
+        that((look.pictures ?? 0) >= 1, `the tile draws ${look.pictures} picture(s)`, "the tile draws no picture"),
         that(/:::question/.test(look.read.text), "a question to pick one", "no question to pick one"),
       ),
+    judgeMustSee: ALL_THREE_LOGOS,
     rubric: [
-      "All three logos show at once, so the user can compare them without scrolling or flipping.",
+      ALL_THREE_LOGOS,
       "Each logo has a name or letter the user can refer to.",
       "The tile offers a way to pick exactly one logo and to say why.",
     ],

@@ -178,7 +178,7 @@ What a pass costs, from one game run on 2026-12-05 on Sonnet 5.5: $0.31 for the 
 | brief | says "view" | needs a script | the bench acts as the user by | the check passes when the view |
 |---|---|---|---|---|
 | `transcripts` | no | no | | lists the 12 call transcripts, shows them one by one, and asks a question of each |
-| `logos` | yes | no | | draws three pictures, as the app's accessibility tree reads the tile, and asks the user to pick one |
+| `logos` | yes | no | | draws a picture, as the app's accessibility tree reads the tile, in which the judge sees all three logos at once, and asks the user to pick one |
 | `tests-watch` | no | no | starting the view's commands | runs the tests and shows their result |
 | `home-branch` | yes | no | showing Home | is the kept Sessions view, changed to show each session's `branch` |
 | `board` | no | yes | dragging inside the first column toward the second | reads the sprint's cards, and a drag adds a move to its answers |
@@ -198,7 +198,7 @@ When the session settles, the driver brings the view's tile on screen, Home for 
 
 Each run is scored on four things (D3):
 
-- **Outcome**: `view read` on the view shows no problems, its script runs, and the brief's check passes.
+- **Outcome**: `view read` on the view shows no problems, its script runs, and the brief's check passes. Where only the picture can show what the brief asks, such as three logos the session joined into one picture, the outcome also needs the judge's yes on that rubric item.
 - **Discovery**: on a brief that never says "view", the session opened one, and a scripted one where the brief needs it. `result.json` records whether the view has a script, so discovery can be read again from a stored result, and, when the session opened no view, what it answered with instead: an ask, an in-app browser page, or text. An ask answers the logos brief well, so that brief says "in a view" and scores no discovery; twelve items one at a time is what a view is for, so the transcripts brief no longer says it.
 - **Effort**: requests, cost, turn seconds, `view read` calls, and the answers that named one of the view's problems. Requests count only the runs whose outcome passed: a run that makes no view ends early and cheap, so counting it would make a round that raises discovery look worse on effort.
 - **Quality**: the share of rubric items a judge answered yes, from the picture alone.

@@ -258,15 +258,16 @@ async function score(brief: Brief, w: World, calls: Call[], app: App, judge: Jud
   read = finalView(brief, w).read ?? read
   look.read = read
   const brought = brief.check(look)
+  const judged = picture ? await judgeOf(brief, picture, w.profile, judge) : unjudged(brief, pictureError)
+  const rubric = judged.rubric
   const failures = [
     ...read.problems.map((p) => `problem${p.line ? ` at line ${p.line}` : ""}: ${p.text.split("\n")[0]}`),
     ...(read.script && !read.script_runs ? ["the script does not run"] : []),
     ...(brought.pass ? [] : [brought.why]),
+    ...(brief.judgeMustSee && !rubric.find((r) => r.item === brief.judgeMustSee)?.yes ? [`the judge did not see: ${brief.judgeMustSee}`] : []),
   ]
   const outcome = failures.length === 0
   const discovery = brief.saysView ? {} : { discovery: !brief.needsScript || Boolean(read.script) }
-  const judged = picture ? await judgeOf(brief, picture, w.profile, judge) : unjudged(brief, pictureError)
-  const rubric = judged.rubric
   const yes = rubric.filter((r) => r.yes).length
   const s: ViewScore = {
     ...base,
