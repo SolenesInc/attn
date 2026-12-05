@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "44f7182a9be2963ccbbc5d9dbad82d2f7cbbe42c",
+  "head": "39aa6e6a738cd8e52930d7d86372d6389eb231e3",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 249.795,
+    "ranOn": "99d6a36f8a137709c6328548149e40f1dda12781"
+  },
+  "fixesBugs": [
+    "5bdd713",
+    "d8927be"
+  ],
+  "noMediaReason": "label and clipboard fixes, covered by wire tests; no layout change",
+  "recordings": []
+}

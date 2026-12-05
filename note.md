@@ -1,0 +1,1 @@
+Two fixes to the Machines tile's process details, from the review of main. Copy and the unfolded command now keep the command line's own whitespace and newlines (only the row folds it onto one line). After a refused KILL, Stop and the hover icon now read Force kill, matching the signal a press sends.
