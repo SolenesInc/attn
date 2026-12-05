@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Horizontal caret movement can revive an obsolete vertical column",
+  "at": "2026-12-05T23:09:41.445Z",
+  "detail": "After moving from a long line onto a short one, Left then Right should establish a new column for the next Down. Clear the vertical goal after intervening horizontal movement while preserving it across consecutive vertical moves.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/notebook/editor/mod.rs",
+    "line": 376
+  },
+  "culprit": "6da161c7479568f98ab01abf77e3a32f03306cb0"
+}
