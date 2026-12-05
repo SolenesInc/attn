@@ -100,7 +100,7 @@ Commands:
   seed-resume --seed S         (the seed page's Resume)
   request --json PAYLOAD --event EVENT [--timeout 30s]   (prints the EVENT reply carrying PAYLOAD's request_id)
   send --json PAYLOAD                 (sends a command that has no reply)
-  live-doc --path P                   (opens the Notebook document at P, relative to the Notebook, as a client of its own, and prints its snapshot, whose client names that client, and each live_doc_ops addressed to it as a JSON line until interrupted)
+  live-doc --path P                   (opens the Notebook document at P, relative to the Notebook, as a client of its own, and prints its snapshot, whose client names that client, and each live_doc_ops and live_doc_refused addressed to it as a JSON line until interrupted; each stdin line is a command sent as that client, with doc and client filled in, such as {"cmd":"live_doc_refine","suggestion":"s1","base":3,"start":0,"end":12,"action":"tighten"})
   presence                            (an app's connection: sends each stdin line as set_client_presence, such as {"visible":true,"system_idle_seconds":0}, and stays connected until stdin closes)
   chat --session S [--courier C] [--resume N] [--count 1] [--quiet-from N] [--quiet-for D] [--timeout 60s]
                                       (opens a courier for a chat: prints each message's bytes on the wire and inflated, acknowledges it unless quiet, and ends after count messages or courier_ended)
@@ -737,6 +737,7 @@ func liveDoc(args []string) error {
 	if err := conn.Write(ctx, websocket.MessageText, body); err != nil {
 		return fmt.Errorf("write: %w", err)
 	}
+	opened := false
 	for {
 		_, data, err := conn.Read(ctx)
 		if ctx.Err() != nil {
@@ -746,10 +747,43 @@ func liveDoc(args []string) error {
 			return fmt.Errorf("read: %w", err)
 		}
 		var event struct {
-			Event string `json:"event"`
+			Event  string `json:"event"`
+			Doc    string `json:"doc"`
+			Client string `json:"client"`
 		}
-		if json.Unmarshal(data, &event) == nil && strings.HasPrefix(event.Event, "live_doc_") {
-			fmt.Println(string(data))
+		if json.Unmarshal(data, &event) != nil || !strings.HasPrefix(event.Event, "live_doc_") {
+			continue
+		}
+		fmt.Println(string(data))
+		if event.Event == protocol.EventLiveDocSnapshot && !opened && event.Doc != "" {
+			opened = true
+			go sendAsLiveDocClient(ctx, conn, event.Doc, event.Client)
+		}
+	}
+}
+
+// sendAsLiveDocClient sends each stdin line as a command of the open's client.
+func sendAsLiveDocClient(ctx context.Context, conn *websocket.Conn, doc, client string) {
+	lines := bufio.NewScanner(os.Stdin)
+	lines.Buffer(make([]byte, 1<<20), 16<<20)
+	for lines.Scan() {
+		command := map[string]any{}
+		if err := json.Unmarshal(lines.Bytes(), &command); err != nil {
+			fmt.Fprintf(os.Stderr, "command %q: %v\n", lines.Text(), err)
+			continue
+		}
+		if _, ok := command["doc"]; !ok {
+			command["doc"] = doc
+		}
+		if _, ok := command["client"]; !ok {
+			command["client"] = client
+		}
+		body, err := json.Marshal(command)
+		if err == nil {
+			err = conn.Write(ctx, websocket.MessageText, body)
+		}
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "send %q: %v\n", lines.Text(), err)
 		}
 	}
 }
