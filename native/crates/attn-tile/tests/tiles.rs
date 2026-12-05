@@ -600,3 +600,29 @@ fn a_module_with_no_render_function_is_reported_and_clears_once_repaired() {
         }]
     );
 }
+
+fn label(text: &str) -> attn_protocol::ViewPartScript {
+    inline(&format!(
+        r#"local ui = require("@rune/ui")
+return {{ render = function() return ui.text("{text}") end }}"#
+    ))
+}
+
+fn shows(window: &Window, text: &str) -> bool {
+    window.rt.accessibility_json().to_string().contains(text)
+}
+
+#[test]
+fn each_edit_of_a_script_draws_the_edited_script() {
+    let mut window = Window::new(vec![("edited", label("revision A"))]);
+    window.frames(2);
+    for revision in ["revision B", "revision C"] {
+        window.update(|w| w.tiles[0].1 = label(revision));
+        window.frames(1);
+        assert!(
+            shows(&window, revision),
+            "{}",
+            window.rt.accessibility_json()
+        );
+    }
+}
