@@ -400,6 +400,8 @@ actions! {
     BoardOpen = "board.open", App, "Open the garden";
     SessionsOpen = "sessions.open", App, "Open the sessions list";
     MachinesOpen = "machines.open", App, "Open Machines";
+    MachinesKill = "machines.kill", App, "Stop the chosen process, then kill it";
+    MachinesSort = "machines.sort", App, "Sort processes by memory or CPU";
 }
 
 impl Action {

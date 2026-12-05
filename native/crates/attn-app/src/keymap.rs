@@ -336,7 +336,9 @@ fn kept(action: &Action, binding: Binding, platform: KeyPlatform) -> Kept {
         | Action::SessionNext
         | Action::SessionDetails
         | Action::MarkdownSendAnnotations
-        | Action::TerminalSendAnnotations => Kept::ByFieldsAndPages,
+        | Action::TerminalSendAnnotations
+        | Action::MachinesKill
+        | Action::MachinesSort => Kept::ByFieldsAndPages,
         Action::SessionToggleSidebar if platform == KeyPlatform::Mac => Kept::ByFieldsAndPages,
         Action::SessionToggleSidebar
         | Action::UiActionMenu
@@ -618,6 +620,8 @@ const MAC: &[(Action, &str)] = &[
     (Action::BoardOpen, "mod+shift+t"),
     (Action::SessionsOpen, "mod+shift+l"),
     (Action::MachinesOpen, "mod+shift+m"),
+    (Action::MachinesKill, "mod+backspace"),
+    (Action::MachinesSort, "alt+s"),
     (Action::MarkdownSendAnnotations, "mod+enter"),
     (Action::TerminalSendAnnotations, "mod+enter"),
 ];
@@ -712,6 +716,8 @@ const LINUX: &[(Action, &str)] = &[
     (Action::BoardOpen, "mod+alt+g"),
     (Action::SessionsOpen, "mod+alt+l"),
     (Action::MachinesOpen, "mod+alt+shift+m"),
+    (Action::MachinesKill, "mod+shift+backspace"),
+    (Action::MachinesSort, "alt+s"),
     (Action::MarkdownSendAnnotations, "mod+shift+enter"),
     (Action::TerminalSendAnnotations, "mod+shift+enter"),
 ];

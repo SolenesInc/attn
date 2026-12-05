@@ -122,8 +122,8 @@ func TestMachinePsListsAnOutpostShellsProcessUnderItsSession(t *testing.T) {
 		t.Fatalf("attn machine ps outpost --filter 31339 = %+v; want the shell's process under the session %s", processes, session)
 	}
 	group := processes.Groups[i]
-	if group.Count != 1 || group.Memory != group.Processes[0].Memory {
-		t.Errorf("the group's totals are %d processes and %d bytes; want those of its one process, %d bytes", group.Count, group.Memory, group.Processes[0].Memory)
+	if group.Count != 1 || group.Processes[0].Memory == nil || group.Memory != *group.Processes[0].Memory {
+		t.Errorf("the group's totals are %d processes and %d bytes; want those of its one process, %v bytes", group.Count, group.Memory, group.Processes[0].Memory)
 	}
 	shown := home.Attn("machine", "ps", "outpost", "--filter", "31339")
 	if shown.Code != 0 || !strings.Contains(shown.Stdout, group.Owner.Name+" (session)") || !strings.Contains(shown.Stdout, "sleep 31339") {

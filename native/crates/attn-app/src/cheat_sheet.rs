@@ -237,6 +237,16 @@ const SECTIONS: &[Section] = &[
                 ],
             ),
             line("Keyboard shortcuts", &[Of(Action::UiShowShortcuts)]),
+            line("Open Machines", &[Of(Action::MachinesOpen)]),
+            noted(
+                "Stop the chosen process, then kill it",
+                &[Of(Action::MachinesKill)],
+                |_| "In the Machines tile: the first press sends TERM, the next KILL.".into(),
+            ),
+            line(
+                "Sort processes by memory or CPU",
+                &[Of(Action::MachinesSort)],
+            ),
             line("Quit attn", &[Of(Action::AppQuit)]),
         ],
     },

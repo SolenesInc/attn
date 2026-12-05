@@ -522,6 +522,7 @@ struct HeaderKeys {
     send_annotations: Option<String>,
     send_marks: Option<String>,
     find_note: Option<String>,
+    machines: crate::machines::Keys,
 }
 
 fn header_keys(state: &State) -> HeaderKeys {
@@ -535,6 +536,7 @@ fn header_keys(state: &State) -> HeaderKeys {
         focus: key_of(&crate::action::Action::TerminalToggleMaximize),
         send_annotations: key_of(&crate::action::Action::TerminalSendAnnotations),
         find_note: key_of(&crate::action::Action::FileOpen),
+        machines: crate::machines::Keys::of(&state.keymap),
     }
 }
 
@@ -1244,7 +1246,7 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
             crate::notebook::tile_body(cx.notebook, &leaf.id, cx.keys.find_note.clone(), t)
         }
         (LeafKind::Tile { kind, .. }, _) if kind == crate::machines::KIND => {
-            crate::machines::tile_body(cx.machines, cx.facts, t)
+            crate::machines::tile_body(cx.machines, cx.facts, &cx.keys.machines, t)
         }
         (LeafKind::Tile { kind, .. }, _) if kind == crate::browser::KIND => {
             crate::browser::page_area(&browser_page(desktop, leaf), t)

@@ -4140,8 +4140,8 @@ model MachineProcess {
   name: string;
   command: string; // The command line; the name alone where the machine's user cannot read it
   user: string;
-  cpu_cores: float64;
-  memory: safeint; // Resident bytes
+  cpu_cores?: float64; // Absent where the machine's user cannot read the process
+  memory?: safeint; // Resident bytes; absent where the machine's user cannot read the process
 }
 
 // session: an agent or shell session; terminal: a terminal no session shows; attn: the daemon and the PTY hosts.

@@ -3,6 +3,7 @@
 //! asks only while the tile or the chip is on screen, and keeps each machine's recent busy cores
 //! for its sparkline.
 
+mod processes;
 mod view;
 
 use std::collections::VecDeque;
@@ -16,6 +17,8 @@ use rune::Tx;
 use crate::State;
 use crate::requests::Refused;
 
+pub(crate) use processes::{FILTER, run};
+pub(crate) use view::Keys;
 pub(crate) use view::{chip, health_tag, ink, tile_body};
 
 pub(crate) const KIND: &str = "machines";
@@ -46,6 +49,8 @@ pub struct Machines {
     asked_at: Option<f64>,
     /// The request id of the ask the home has not answered yet.
     asking: Option<String>,
+    /// The chosen machine's processes.
+    pub(crate) table: processes::Table,
     /// Counts each change to what the tile shows, which the tile area's memo reads.
     revision: u64,
 }
@@ -230,6 +235,7 @@ pub(crate) fn open(state: &mut State, tx: &mut Tx) {
     {
         state.window.show_desktop(tx);
         crate::desktop::show_leaf(state, &desktop_id, &leaf, tx);
+        tx.focus_when_shown(FILTER, true);
         return;
     }
     let tile_id = format!("machines-tile-{}", uuid::Uuid::new_v4());
@@ -249,6 +255,7 @@ pub(crate) fn open(state: &mut State, tx: &mut Tx) {
             let (desktop, tile) = docked;
             state.window.show_desktop(tx);
             crate::desktop::show_leaf(state, &desktop, &tile, tx);
+            tx.focus_when_shown(FILTER, true);
         },
         tx,
     );
@@ -289,11 +296,20 @@ fn tile_on_screen(state: &State) -> bool {
         .any(|leaf| shows(desktop, leaf))
 }
 
+/// Asks for what the window shows when it is due: the process table while the tile shows, and
+/// every machine's reading.
+pub(crate) fn poll(state: &mut State, now: f64, tx: &mut Tx) {
+    let every = every(state);
+    let table = every.filter(|_| tile_on_screen(state));
+    processes::poll(state, now, table, tx);
+    read(state, now, every, tx);
+}
+
 /// Asks the home for every machine's reading when the rate on screen says one is due, and wakes
 /// the window for the next. Nothing is asked while an ask waits, so a slow home sets the pace; an
 /// ask the window stopped waiting for, off screen or across a reconnect, is forgotten.
-pub(crate) fn poll(state: &mut State, now: f64, tx: &mut Tx) {
-    let Some(every) = every(state) else {
+fn read(state: &mut State, now: f64, every: Option<f64>, tx: &mut Tx) {
+    let Some(every) = every else {
         state.window.machines.asking = None;
         return;
     };
@@ -316,10 +332,12 @@ pub(crate) fn poll(state: &mut State, now: f64, tx: &mut Tx) {
     tx.wake_at(now + every);
 }
 
-/// Whether `reply` answers a window's `machines_read`, this window's or another's.
+/// Whether `reply` answers a window's `machines_read` or process table, this window's or
+/// another's.
 pub(crate) fn reading(reply: &Reply) -> bool {
     reply.event == "machines_read_result"
         || (reply.event == "command_error" && reply.body["cmd"] == "machines_read")
+        || processes::listing(reply)
 }
 
 /// Takes the home's answer to the window's ask. `None` for a reply that is not one; otherwise
@@ -327,6 +345,9 @@ pub(crate) fn reading(reply: &Reply) -> bool {
 /// machine's health and why while Settings → Machines is, else the chip. An answer that changes
 /// nothing shown draws nothing.
 pub(crate) fn receive(state: &mut State, reply: &Reply) -> Option<bool> {
+    if processes::listing(reply) {
+        return processes::receive(state, reply);
+    }
     let asking = state.window.machines.asking.as_deref();
     let ours = match reply.event.as_str() {
         "machines_read_result" => asking == Some(reply.request_id.as_str()),

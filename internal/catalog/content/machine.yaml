@@ -25,7 +25,7 @@ commands:
     grant: full
     effect: read
     doc: |
-      Lists the processes of one machine that use the most CPU or memory, grouped by owner: the agent or shell session whose terminal they descend from, a terminal no session shows, attn itself, or "not started by attn". Each group shows its totals over every process of it the filter keeps. The filter keeps a process whose name, command line or owner's name holds the text, ignoring case. Use it to find what is slowing a machine and which agent started it. It sends no signal: stop a process of your own from your shell.
+      Lists the processes of one machine that use the most CPU or memory, grouped by owner: the agent or shell session whose terminal they descend from, a terminal no session shows, attn itself, or "not started by attn". Each group counts every process of it the filter keeps and totals the CPU and memory of those the machine could read. The filter keeps a process whose name, command line or owner's name holds the text, ignoring case. Use it to find what is slowing a machine and which agent started it. It sends no signal: stop a process of your own from your shell.
     args:
       - {name: machine, type: name, required: true, cli: pos, placeholder: "<machine>", doc: "the machine, by name or id, ignoring case; home selects the home"}
       - {name: filter, type: text, cli: "--filter", doc: "keep the processes whose name, command line or owner's name holds this text"}

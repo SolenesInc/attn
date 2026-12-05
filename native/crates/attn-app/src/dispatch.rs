@@ -35,6 +35,13 @@ pub fn dispatch(state: &mut State, action: Action, tx: &mut Tx) -> bool {
 /// [`dispatch`] with no notice, for keys: a key whose action did not run goes on, as an
 /// unhandled key does.
 pub(crate) fn run(state: &mut State, action: Action, tx: &mut Tx) -> Outcome {
+    if let Some(ran) = crate::machines::run(state, &action, tx) {
+        return if ran {
+            Outcome::Ran
+        } else {
+            Outcome::Unavailable
+        };
+    }
     if action == Action::TerminalLabelIds {
         return if crate::hints::start(state, tx) {
             Outcome::Ran

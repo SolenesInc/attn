@@ -4,8 +4,8 @@ Each machine of your home is the home's own computer or an
 [outpost](using-outposts.md). The home asks every machine for its vitals at
 once and derives one health word for each. You see the answer in the Machines
 tile, in a chip in the title bar, on each row of **Settings → Machines**, and
-from `attn machine ls`. `attn machine ps` lists one machine's processes,
-grouped by the agent they descend from. Nothing samples a machine while nobody
+from `attn machine ls`. The tile and `attn machine ps` list one machine's processes,
+grouped by the agent they descend from, and the tile stops one. Nothing samples a machine while nobody
 asks.
 
 Machine health is experimental and off by default. Turn it on in
@@ -25,7 +25,31 @@ If the desktop already has one, the chord goes to it.
   An unreachable machine keeps its card, with why and its agents.
 - Under the cards, one line gives the chosen machine's vitals. Click a card to
   choose it. Until you do, the line shows the machine in the worst health.
-- A home with no outposts shows only the vitals line.
+- Under the vitals line, the chosen machine's processes, grouped by owner as
+  `attn machine ps` groups them. Each group's line totals its processes and
+  says how many of them show.
+- A home with no outposts shows only the vitals line and the processes.
+
+### Find and stop a process
+
+The tile's filter holds the keyboard while the tile does, so typing filters at
+once: each keystroke asks the machine again, and the machine keeps the
+processes whose name, command line or owner's name holds the text. Because
+letters filter, every other command in the tile is a chord.
+
+| Keys | What they do |
+| --- | --- |
+| Type | Filter the processes. **Esc** clears the filter, then the chosen row. |
+| **↑** **↓** | Choose a row: a group or a process. |
+| **↩** | Go to the agent that owns the chosen row. |
+| **⌘⌫** (**Ctrl+Shift+Backspace** on Linux) | Send the chosen process TERM. Press it again to send KILL. |
+| **⌥S** (**Alt+S** on Linux) | Sort by memory or by CPU. |
+
+The process is named by its pid and its start time, so a pid the machine has
+since given to another process is never signalled. When the machine refuses
+the signal, such as for a process of another user, the row shows its words.
+attn signals only what the daemon's own user can, and no CLI command sends a
+signal.
 
 While a machine is not `ok`, the title bar shows a chip naming the machine in
 the worst health and counting the others that are not `ok`, such as
@@ -89,10 +113,10 @@ not started by attn                                               0.2   3.0 GB  
 owner: the agent or shell session whose terminal a process descends from, a
 terminal that no session shows, attn itself (its daemon and its terminal
 host), or **not started by attn**. A build an
-agent runs shows under that agent. Each group's line totals every process of
-it that the filter keeps, and the rows under it are the ones among the
-`--limit` (20 by default) that use the most CPU, or memory with
-`--sort memory`.
+agent runs shows under that agent. Each group's line counts every process of
+it that the filter keeps and totals the CPU and memory of those the machine
+could read. The rows under it are the ones among the `--limit` (20 by
+default) that use the most CPU, or memory with `--sort memory`.
 
 `--filter` keeps a process whose name, command line or owner's name holds the
 text, ignoring case, so `--filter fix-wire` lists everything that session
@@ -100,12 +124,12 @@ started. CPU is busy cores averaged over the window the last line names.
 MEMORY is resident memory.
 
 On macOS, a process of another user, such as root, shows its short name as
-its command and `0.0` and `0 MB` as its CPU and memory, because macOS
-answers those only to the process's own user or to root. attn reads what the daemon's own user can
-read.
+its command and `—` as its CPU and memory, because macOS answers those only
+to the process's own user or to root. `--json` leaves out its `cpu_cores` and
+`memory`. Sorted by CPU or memory, such processes come last.
 
-`attn machine ps` sends no signal. Stop a process of your own from your
-shell.
+`attn machine ps` sends no signal. Stop a process from the Machines tile, or
+one of your own from your shell.
 
 ## Health
 

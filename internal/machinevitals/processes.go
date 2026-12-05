@@ -21,6 +21,9 @@ type Process struct {
 	User        string
 	CPUCores    float64
 	Memory      uint64
+	// Unreadable: the machine's user may not read the process's CPU time or memory, as on macOS for another user's
+	// process, so CPUCores and Memory say nothing.
+	Unreadable bool
 }
 
 // ProcessTable is every process this machine's user can see, with the span its busy cores average over.

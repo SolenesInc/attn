@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "74300aadd168";
+pub const PROTOCOL_VERSION: &str = "9df47dc83324";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -7798,8 +7798,10 @@ pub struct MachinePressure {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct MachineProcess {
     pub command: String,
-    pub cpu_cores: f64,
-    pub memory: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpu_cores: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory: Option<i64>,
     pub name: String,
     pub pid: i64,
     pub started_at: String,

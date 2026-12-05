@@ -1533,6 +1533,87 @@ fn machines_unreachable() -> Vec<MachineReading> {
 /// The Machines tile beside agent `a`, or alone in a window narrower than the tour's, after a
 /// minute of answers whose busy cores wander, so each card's sparkline has its history.
 fn machines_tile(dark: bool, name: &str, machines: Vec<MachineReading>, width: f32) {
+    let mut world = machines_world(dark, machines, width);
+    snap(&mut world, name, dark);
+}
+
+/// The Machines tile with "rust" typed in its filter and the build's first rustc sent TERM, as
+/// the user stops a build.
+fn machines_processes(dark: bool) {
+    let mut world = machines_world(dark, machines_typical(), window().0);
+    world.gesture(|app| app.click(Target::key("machines.filter")));
+    world.gesture(|app| app.type_text("rust"));
+    for _ in 0..2 {
+        world.gesture(|app| {
+            app.key(KeyEvent {
+                key: Key::Down,
+                mods: Mods::default(),
+            });
+        });
+    }
+    let kill =
+        match Keymap::from_setting(None, attn_testkit::platform()).binding(&Action::MachinesKill) {
+            Some(Binding::Chord(chord)) => key_event(&chord),
+            other => panic!("the kill chord is {other:?}"),
+        };
+    world.gesture(|app| app.key(kill));
+    snap(&mut world, "machines-processes", dark);
+}
+
+/// What the tour's machine lists while a build runs: the build's compilers under the agent that
+/// started it, attn, and a process of another user the machine cannot read.
+fn machine_processes() -> Value {
+    let process = |pid: i64, command: &str, cpu: f64, memory: i64| {
+        json!({
+            "pid": pid,
+            "started_at": "2026-12-05T14:02:00Z",
+            "name": command.split(' ').next().unwrap_or_default(),
+            "command": command,
+            "user": "victor",
+            "cpu_cores": cpu,
+            "memory": memory,
+        })
+    };
+    json!({
+        "event": "machine_processes_result",
+        "success": true,
+        "processes": {
+            "groups": [
+                {
+                    "owner": { "kind": "session", "id": "s-a", "name": "fix-wire" },
+                    "cpu_cores": 3.2,
+                    "memory": 6_200_000_000_i64,
+                    "count": 14,
+                    "processes": [
+                        process(41188, "rustc --crate-name attn_term --edition=2024 crates/attn-term/src/lib.rs", 1.0, 2_100_000_000),
+                        process(41190, "rustc --crate-name attn_app --edition=2024 crates/attn-app/src/lib.rs", 0.9, 1_600_000_000),
+                        process(41022, "cargo test -p attn-app --test wire", 0.4, 300_000_000),
+                    ],
+                },
+                {
+                    "owner": { "kind": "attn", "name": "attn" },
+                    "cpu_cores": 0.1,
+                    "memory": 60_000_000,
+                    "count": 2,
+                    "processes": [process(72141, "/home/victor/.local/bin/attnd daemon", 0.1, 53_000_000)],
+                },
+                {
+                    "cpu_cores": 0.2,
+                    "memory": 3_000_000_000_i64,
+                    "count": 2,
+                    "processes": [
+                        process(1204, "/usr/lib/firefox/firefox", 0.2, 3_000_000_000),
+                        {"pid": 88, "started_at": "2026-12-05T08:00:00Z", "name": "WindowServer", "command": "WindowServer", "user": "_windowserver"},
+                    ],
+                },
+            ],
+            "total": 19,
+            "cpu_window_ms": 2000,
+        },
+    })
+}
+
+fn machines_world(dark: bool, machines: Vec<MachineReading>, width: f32) -> World {
     let tile = json!({"type": "tile", "tile_id": "machines", "tile_kind": "machines"});
     let mut state = initial(dark, tile.clone(), Vec::new());
     if width < window().0
@@ -1564,12 +1645,17 @@ fn machines_tile(dark: bool, name: &str, machines: Vec<MachineReading>, width: f
             ..MachinesReadResultMessage::new()
         })
     });
+    daemon.on("machine_processes", |_: &Request| machine_processes());
+    daemon.on(
+        "machine_signal",
+        |_: &Request| json!({ "event": "machine_signal_result", "success": true }),
+    );
     let mut world = World::start_sized(daemon, (width, window().1));
     world.open_desktop();
     for _ in 0..30 {
         world.advance(std::time::Duration::from_secs(2));
     }
-    snap(&mut world, name, dark);
+    world
 }
 
 /// Settings → Machines with each row's health and why, as the home answers them.
@@ -10754,6 +10840,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("machines_tile", || {
             machines_tile(dark, "machines-narrow", machines_typical(), 960.0)
         });
+        scene("machines_tile", || machines_processes(dark));
         scene("settings_machines_health", || {
             settings_machines_health(dark)
         });

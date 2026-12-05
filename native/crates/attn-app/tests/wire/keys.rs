@@ -1058,6 +1058,7 @@ fn the_palette_holds_every_app_shortcut_but_the_ones_it_keeps() {
     let mut pressed = 0;
     for action in Action::ALL.iter().filter(|a| {
         !kept.contains(a)
+            && !keymap.kept_by_fields(a)
             && !matches!(a.category(), Category::Panes | Category::Markdown)
             && matches!(keymap.binding(a), Some(Binding::Chord(_)))
     }) {

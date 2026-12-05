@@ -114,6 +114,7 @@ func readProcesses(users userNames) ([]sample, error) {
 		s.Command = s.Name
 		var all C.struct_proc_taskallinfo
 		if C.attn_task_all(pid, &all) != 0 {
+			s.Unreadable = true
 			out = append(out, s)
 			continue
 		}

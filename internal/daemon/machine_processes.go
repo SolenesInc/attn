@@ -90,6 +90,9 @@ type processGroup struct {
 func arrangeProcesses(table machinevitals.ProcessTable, roots map[int]*protocol.MachineProcessOwner, msg protocol.MachineProcessesMessage) protocol.MachineProcesses {
 	ownerOf := processOwners(table.Processes, roots)
 	rank := func(p machinevitals.Process) float64 {
+		if p.Unreadable {
+			return -1
+		}
 		if msg.Sort == protocol.MachineProcessSortMemory {
 			return float64(p.Memory)
 		}
@@ -109,20 +112,25 @@ func arrangeProcesses(table machinevitals.ProcessTable, roots map[int]*protocol.
 			g = &processGroup{group: protocol.MachineProcessGroup{Owner: owner, Processes: []protocol.MachineProcess{}}}
 			groups[owner] = g
 		}
-		g.group.CpuCores += p.CPUCores
-		g.group.Memory += int(p.Memory)
 		g.group.Count++
-		g.rank += rank(p)
+		if !p.Unreadable {
+			g.group.CpuCores += p.CPUCores
+			g.group.Memory += int(p.Memory)
+			g.rank += rank(p)
+		}
 	}
 	slices.SortFunc(kept, func(a, b machinevitals.Process) int {
 		return cmp.Or(cmp.Compare(rank(b), rank(a)), cmp.Compare(a.PID, b.PID))
 	})
 	for _, p := range kept[:min(max(msg.Limit, 0), len(kept))] {
 		g := groups[ownerOf(p.PID)]
-		g.group.Processes = append(g.group.Processes, protocol.MachineProcess{
-			Pid: p.PID, StartedAt: p.Started.UTC().Format(time.RFC3339Nano), Name: p.Name, Command: shortCommand(p.Command),
-			User: p.User, CpuCores: p.CPUCores, Memory: int(p.Memory),
-		})
+		process := protocol.MachineProcess{
+			Pid: p.PID, StartedAt: p.Started.UTC().Format(time.RFC3339Nano), Name: p.Name, Command: shortCommand(p.Command), User: p.User,
+		}
+		if !p.Unreadable {
+			process.CpuCores, process.Memory = protocol.Ptr(p.CPUCores), protocol.Ptr(int(p.Memory))
+		}
+		g.group.Processes = append(g.group.Processes, process)
 	}
 	shown := make([]*processGroup, 0, len(groups))
 	for _, g := range groups {

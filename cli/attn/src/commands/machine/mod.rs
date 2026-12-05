@@ -85,8 +85,10 @@ fn processes(result: &MachineProcesses) -> String {
             rows.push([
                 format!("  {}", shortened(&process.command)),
                 process.pid.to_string(),
-                format!("{:.1}", process.cpu_cores),
-                resident(process.memory),
+                process
+                    .cpu_cores
+                    .map_or_else(|| "—".to_string(), |cores| format!("{cores:.1}")),
+                process.memory.map_or_else(|| "—".to_string(), resident),
                 process.user.clone(),
             ]);
         }
@@ -128,8 +130,9 @@ fn group_row(group: &MachineProcessGroup) -> [String; 5] {
 }
 
 fn shortened(command: &str) -> String {
+    let command = command.split_whitespace().collect::<Vec<_>>().join(" ");
     if command.chars().count() <= SHOWN_COMMAND {
-        return command.to_string();
+        return command;
     }
     let kept: String = command.chars().take(SHOWN_COMMAND - 1).collect();
     format!("{kept}…")

@@ -8,7 +8,7 @@ use attn_protocol::{
     MachinePressure, MachineReading, MachineVitals, MachinesReadResultMessage, Profile, Session,
 };
 use attn_testkit::tree::{pane, row, tile};
-use attn_testkit::{Daemon, Target, World, key_event, message};
+use attn_testkit::{Answer, Daemon, Target, World, key_event, message};
 use serde_json::{Value, json};
 
 use crate::wire::drawn_words;
@@ -190,6 +190,17 @@ fn start_on(
     current: &str,
     enabled: bool,
 ) -> (World, Readings) {
+    let (mut world, served) = start_at_home(readings, desktops, current, enabled);
+    world.open_desktop();
+    (world, served)
+}
+
+fn start_at_home(
+    readings: Vec<MachineReading>,
+    desktops: Vec<Desktop>,
+    current: &str,
+    enabled: bool,
+) -> (World, Readings) {
     let mut settings = BTreeMap::new();
     settings.insert("machines_enabled".to_owned(), enabled.to_string());
     let daemon = Daemon::scripted().state(InitialStateMessage {
@@ -224,15 +235,20 @@ fn start_on(
             ..MachinesReadResultMessage::new()
         })
     });
+    daemon.on("machine_processes", |_| {
+        listing("rustc --crate-name attn_app")
+    });
+    daemon.on(
+        "machine_signal",
+        |_| json!({ "event": "machine_signal_result", "success": true }),
+    );
     for cmd in ["desktop_dock_tile", "desktop_show_leaf"] {
         daemon.on(
             cmd,
             |_| json!({ "event": "profile_action_result", "success": true }),
         );
     }
-    let mut world = World::start_sized(daemon, (1600.0, 900.0));
-    world.open_desktop();
-    (world, served)
+    (World::start_sized(daemon, (1600.0, 900.0)), served)
 }
 
 fn asked(world: &World) -> usize {
@@ -372,6 +388,14 @@ fn a_home_with_one_machine_shows_its_vitals_line_and_no_cards() {
     assert!(
         drawn_words(&world, "machines.cards").is_none(),
         "one machine drew cards"
+    );
+    assert!(
+        words(&world, "machines.processes").contains("rustc --crate-name attn_app"),
+        "one machine shows no process table"
+    );
+    assert_eq!(
+        asks_for_processes(&world).pop().map(|a| a["host"].clone()),
+        Some(json!("home-id"))
     );
     let vitals = words(&world, "machines.vitals");
     for said in ["home", "ok", "2.4 of 8 cores", "9.8 GB available of 32"] {
@@ -586,4 +610,318 @@ fn a_changed_reading_redraws_its_card_and_the_chip() {
         "{oma:?}"
     );
     assert_eq!(chip(&world).as_deref(), Some("Machines: home busy"));
+}
+
+/// When the build's rustc started, which names it with its pid for a signal.
+const BUILD_STARTED: &str = "2026-12-05T14:02:00.123456789Z";
+
+/// What the scripted machine lists: a build under agent b, and a process of another user whose
+/// CPU and memory the machine cannot read.
+fn listing(command: &str) -> Value {
+    json!({
+        "event": "machine_processes_result",
+        "success": true,
+        "processes": {
+            "groups": [
+                {
+                    "owner": { "kind": "session", "id": "s-b", "name": "Agent b" },
+                    "cpu_cores": 3.1,
+                    "memory": 6_200_000_000_i64,
+                    "count": 14,
+                    "processes": [{
+                        "pid": 41188,
+                        "started_at": BUILD_STARTED,
+                        "name": "rustc",
+                        "command": command,
+                        "user": "me",
+                        "cpu_cores": 1.0,
+                        "memory": 2_100_000_000_i64
+                    }]
+                },
+                {
+                    "cpu_cores": 0.0,
+                    "memory": 0,
+                    "count": 1,
+                    "processes": [{
+                        "pid": 1204,
+                        "started_at": "2026-12-05T08:00:00Z",
+                        "name": "WindowServer",
+                        "command": "WindowServer",
+                        "user": "_windowserver"
+                    }]
+                }
+            ],
+            "total": 15,
+            "cpu_window_ms": 2000
+        }
+    })
+}
+
+fn asks_for_processes(world: &World) -> Vec<attn_testkit::Request> {
+    world.daemon.sent_of("machine_processes")
+}
+
+fn chord(world: &mut World, action: &Action) {
+    let Some(Binding::Chord(chord)) = Keymap::default().binding(action) else {
+        panic!("{} has no chord", action.id());
+    };
+    world.gesture(|app| app.key(key_event(&chord)));
+}
+
+fn filter(world: &mut World) {
+    world.gesture(|app| app.click(Target::key("machines.filter")));
+}
+
+fn press(world: &mut World, key: rune::Key) {
+    world.gesture(|app| {
+        app.key(rune::KeyEvent {
+            key,
+            mods: rune::Mods::default(),
+        });
+    });
+}
+
+#[test]
+fn each_keystroke_in_the_filter_asks_the_chosen_machine_with_the_whole_filter() {
+    let (mut world, _) = start(typical(), with_tile(), true);
+    filter(&mut world);
+    let before = asks_for_processes(&world).len();
+    world.gesture(|app| app.type_text("rus"));
+
+    let asks = asks_for_processes(&world);
+    let filters: Vec<Value> = asks[before..].iter().map(|a| a["filter"].clone()).collect();
+    assert_eq!(
+        filters,
+        ["r", "ru", "rus"],
+        "each keystroke asks with the filter"
+    );
+    for ask in &asks[before..] {
+        assert_eq!(ask["host"], "oma", "the table asks the chosen machine");
+        assert_eq!(ask["sort"], "memory");
+    }
+    let table = words(&world, "machines.processes");
+    for said in [
+        "Agent b",
+        "6.2 GB",
+        "1 of 14",
+        "rustc --crate-name attn_app",
+        "41188",
+        "2.1 GB",
+        "not started by attn",
+    ] {
+        assert!(
+            table.contains(said),
+            "the table says {table:?}, not {said:?}"
+        );
+    }
+    let unreadable = words(&world, "machines.process.1204");
+    assert!(
+        unreadable.contains('—'),
+        "a process the machine cannot read says {unreadable:?}"
+    );
+
+    chord(&mut world, &Action::MachinesSort);
+    let sorted = asks_for_processes(&world)
+        .pop()
+        .expect("sorting asked nothing");
+    assert_eq!(sorted["sort"], "cpu");
+    assert_eq!(sorted["filter"], "rus", "sorting dropped the filter");
+    assert!(words(&world, "machines.sort").contains("by CPU"));
+}
+
+#[test]
+fn an_answer_older_than_the_latest_ask_is_dropped() {
+    let (mut world, _) = start(typical(), with_tile(), true);
+    world
+        .daemon
+        .answer_in_turn("machine_processes", (0..8).map(|_| Answer::Hold));
+    filter(&mut world);
+    world.gesture(|app| app.type_text("ca"));
+    let asks = asks_for_processes(&world);
+    let (older, newer) = (&asks[asks.len() - 2], &asks[asks.len() - 1]);
+    assert_eq!(
+        (&older["filter"], &newer["filter"]),
+        (&json!("c"), &json!("ca"))
+    );
+
+    world
+        .daemon
+        .reply_to(newer, listing("cargo build --release"));
+    world.settle();
+    world.daemon.reply_to(older, listing("cat stale-answer"));
+    world.settle();
+
+    let table = words(&world, "machines.processes");
+    assert!(table.contains("cargo build --release"), "{table:?}");
+    assert!(
+        !table.contains("cat stale-answer"),
+        "the older answer replaced the newer: {table:?}"
+    );
+}
+
+#[test]
+fn the_kill_chord_sends_term_then_kill_to_the_same_pid_and_start_time() {
+    let (mut world, _) = start(typical(), with_tile(), true);
+    filter(&mut world);
+    press(&mut world, rune::Key::Down);
+    press(&mut world, rune::Key::Down);
+
+    chord(&mut world, &Action::MachinesKill);
+    let mark = words(&world, "machines.process.41188");
+    assert!(mark.contains("TERM sent"), "the marked row says {mark:?}");
+    chord(&mut world, &Action::MachinesKill);
+
+    let signals: Vec<(Value, Value, Value, Value)> = world
+        .daemon
+        .sent_of("machine_signal")
+        .iter()
+        .map(|s| {
+            (
+                s["host"].clone(),
+                s["pid"].clone(),
+                s["started_at"].clone(),
+                s["signal"].clone(),
+            )
+        })
+        .collect();
+    let named = |signal: &str| {
+        (
+            json!("oma"),
+            json!(41188),
+            json!(BUILD_STARTED),
+            json!(signal),
+        )
+    };
+    assert_eq!(signals, [named("term"), named("kill")]);
+    assert!(words(&world, "machines.process.41188").contains("KILL sent"));
+}
+
+#[test]
+fn a_refused_signal_shows_the_machines_words_on_its_row() {
+    let (mut world, _) = start(typical(), with_tile(), true);
+    world.daemon.on("machine_signal", |_| {
+        json!({
+            "event": "machine_signal_result",
+            "success": false,
+            "error": "operation not permitted",
+        })
+    });
+    filter(&mut world);
+    press(&mut world, rune::Key::Down);
+    press(&mut world, rune::Key::Down);
+    chord(&mut world, &Action::MachinesKill);
+
+    let row = words(&world, "machines.process.41188");
+    assert!(
+        row.contains("operation not permitted"),
+        "the row says {row:?}"
+    );
+}
+
+#[test]
+fn the_kill_chord_signals_nothing_once_the_keyboard_left_the_filter() {
+    let (mut world, _) = start(typical(), with_tile(), true);
+    filter(&mut world);
+    press(&mut world, rune::Key::Down);
+    press(&mut world, rune::Key::Down);
+    world.gesture(|app| app.click(Target::key("terminal.r-a")));
+    chord(&mut world, &Action::MachinesKill);
+    assert!(world.daemon.sent_of("machine_signal").is_empty());
+    assert!(
+        !words(&world, "machines.process.41188").contains("TERM"),
+        "the row was marked"
+    );
+}
+
+#[test]
+fn the_arrows_keep_the_chosen_row_on_screen() {
+    let (mut world, _) = start(typical(), with_tile(), true);
+    world.daemon.on("machine_processes", |_| many_processes(60));
+    filter(&mut world);
+    world.advance(Duration::from_secs(2));
+    for _ in 0..=60 {
+        press(&mut world, rune::Key::Down);
+    }
+    world.advance(Duration::from_secs(1));
+    let [_, y, _, h] = world.rect("machines.process.1060");
+    assert!(
+        y >= 0.0 && y + h <= 900.0,
+        "the chosen row sits at {y}..{} in a window 900 tall",
+        y + h
+    );
+}
+
+fn many_processes(n: i64) -> Value {
+    let processes: Vec<Value> = (1..=n)
+        .map(|i| {
+            json!({
+                "pid": 1000 + i,
+                "started_at": BUILD_STARTED,
+                "name": "worker",
+                "command": format!("worker {i}"),
+                "user": "victor",
+                "cpu_cores": 0.1,
+                "memory": 1_000_000
+            })
+        })
+        .collect();
+    json!({
+        "event": "machine_processes_result",
+        "success": true,
+        "processes": {
+            "groups": [{
+                "owner": {"kind": "session", "id": "s-b", "name": "Agent b"},
+                "cpu_cores": 0.1 * n as f64,
+                "memory": 1_000_000 * n,
+                "count": n,
+                "processes": processes
+            }],
+            "total": n,
+            "cpu_window_ms": 2000
+        }
+    })
+}
+
+#[test]
+fn return_on_a_group_goes_to_its_agent() {
+    let (mut world, _) = start(typical(), with_tile(), true);
+    filter(&mut world);
+    press(&mut world, rune::Key::Down);
+    press(&mut world, rune::Key::Enter);
+    let shown: Vec<Value> = world
+        .daemon
+        .sent_of("desktop_show_session")
+        .iter()
+        .map(|m| m["session_id"].clone())
+        .collect();
+    assert_eq!(shown, [json!("s-b")]);
+}
+
+#[test]
+fn a_command_line_that_holds_newlines_shows_on_one_line() {
+    let (mut world, _) = start(typical(), with_tile(), true);
+    world.daemon.on("machine_processes", |_| {
+        listing("claude --settings {\n  \"hooks\": {}\n}")
+    });
+    world.advance(Duration::from_secs(2));
+    let row = words(&world, "machines.process.41188");
+    assert!(
+        row.contains("claude --settings { \"hooks\": {} }") && !row.contains('\n'),
+        "the row says {row:?}"
+    );
+}
+
+#[test]
+fn the_chord_from_home_hands_the_filter_the_keyboard_before_the_tile_has_drawn() {
+    let (mut world, _) = start_at_home(typical(), vec![desktop(with_tile())], DESKTOP, true);
+    chord(&mut world, &Action::MachinesOpen);
+    world.advance(Duration::from_secs(1));
+    let before = asks_for_processes(&world).len();
+    world.gesture(|app| app.type_text("ru"));
+
+    let filters: Vec<Value> = asks_for_processes(&world)[before..]
+        .iter()
+        .map(|a| a["filter"].clone())
+        .collect();
+    assert_eq!(filters, ["r", "ru"], "the typing did not reach the filter");
 }
