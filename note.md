@@ -1,0 +1,1 @@
+A scripted tile's script and its report to the home now belong to the desktop the tile is on, not only its tile id, so two profiles whose desktops hold a tile of the same id (as Home's views do) each run and report their own script.
