@@ -1140,6 +1140,26 @@ fn the_kill_chord_sends_term_then_kill_to_the_same_pid_and_start_time() {
 }
 
 #[test]
+fn copy_and_the_unfolded_command_keep_the_commands_own_whitespace() {
+    const COMMAND: &str = "claude --settings {\n  \"hooks\":  {}\n}";
+    let (mut world, _) = start(typical(), with_tile(), true);
+    world.daemon.on("machine_processes", |_| listing(COMMAND));
+    world.advance(Duration::from_secs(2));
+    world.gesture(|app| app.click(Target::key(PROCESS)));
+
+    let shown = world
+        .screen()
+        .get(Target::key(format!("{PROCESS}.details.command")))
+        .name;
+    assert_eq!(shown.as_deref(), Some(COMMAND));
+    world.gesture(|app| app.click(Target::key(format!("{PROCESS}.details.copy"))));
+    assert_eq!(
+        world.clipboard.text().as_deref().map(String::as_str),
+        Some(COMMAND)
+    );
+}
+
+#[test]
 fn a_refused_signal_shows_the_machines_words_on_its_row() {
     let (mut world, _) = start(typical(), with_tile(), true);
     world.daemon.on("machine_signal", |_| {

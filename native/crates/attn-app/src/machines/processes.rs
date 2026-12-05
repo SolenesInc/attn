@@ -130,6 +130,7 @@ pub(crate) struct Process {
     /// name is there, which the row sets apart from the arguments.
     pub(crate) line: String,
     pub(crate) program: usize,
+    /// The command line as the machine gave it, which a picked row shows whole and copies.
     pub(crate) command: String,
     pub(crate) user: String,
     /// Busy cores and resident bytes; none where the machine's user cannot read them.
@@ -219,8 +220,7 @@ impl Listing {
                         .processes
                         .iter()
                         .map(|p| {
-                            let command = one_line(&p.command);
-                            let (line, program) = named_line(&p.name, &command);
+                            let (line, program) = named_line(&p.name, &one_line(&p.command));
                             Process {
                                 named: Named {
                                     pid: p.pid,
@@ -228,7 +228,7 @@ impl Listing {
                                 },
                                 line,
                                 program,
-                                command,
+                                command: p.command.clone(),
                                 user: p.user.clone(),
                                 cpu: p.cpu_cores,
                                 memory: p.memory,
