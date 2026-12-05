@@ -3101,9 +3101,27 @@
                     ]
                   },
                   {
-                    "kind": "text",
-                    "id": "crew.v2.sessions",
-                    "source": "content/crew/v2/sessions.md"
+                    "kind": "choose",
+                    "condition": {
+                      "field": {
+                        "name": "agent_tools",
+                        "kind": "flag",
+                        "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                      },
+                      "test": "enabled"
+                    },
+                    "children": [
+                      {
+                        "kind": "text",
+                        "id": "crew.v2.sessions-tools",
+                        "source": "content/crew/v2/sessions-tools.md"
+                      },
+                      {
+                        "kind": "text",
+                        "id": "crew.v2.sessions",
+                        "source": "content/crew/v2/sessions.md"
+                      }
+                    ]
                   },
                   {
                     "kind": "text",
@@ -3385,20 +3403,51 @@
                 ]
               },
               {
-                "kind": "text",
-                "id": "crew.v2.closure",
-                "source": "content/crew/v2/closure.md",
-                "bindings": [
+                "kind": "choose",
+                "condition": {
+                  "field": {
+                    "name": "agent_tools",
+                    "kind": "flag",
+                    "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                  },
+                  "test": "enabled"
+                },
+                "children": [
                   {
-                    "name": "handoffs_dirname",
-                    "node": {
-                      "kind": "input",
-                      "field": {
+                    "kind": "text",
+                    "id": "crew.v2.closure-tools",
+                    "source": "content/crew/v2/closure-tools.md",
+                    "bindings": [
+                      {
                         "name": "handoffs_dirname",
-                        "kind": "text",
-                        "description": "Handoffs dirname"
+                        "node": {
+                          "kind": "input",
+                          "field": {
+                            "name": "handoffs_dirname",
+                            "kind": "text",
+                            "description": "Handoffs dirname"
+                          }
+                        }
                       }
-                    }
+                    ]
+                  },
+                  {
+                    "kind": "text",
+                    "id": "crew.v2.closure",
+                    "source": "content/crew/v2/closure.md",
+                    "bindings": [
+                      {
+                        "name": "handoffs_dirname",
+                        "node": {
+                          "kind": "input",
+                          "field": {
+                            "name": "handoffs_dirname",
+                            "kind": "text",
+                            "description": "Handoffs dirname"
+                          }
+                        }
+                      }
+                    ]
                   }
                 ]
               }
@@ -3453,9 +3502,27 @@
                     },
                     "children": [
                       {
-                        "kind": "text",
-                        "id": "crew.v2.started-for-items-charter",
-                        "source": "content/crew/v2/started-for-items-charter.md"
+                        "kind": "choose",
+                        "condition": {
+                          "field": {
+                            "name": "agent_tools",
+                            "kind": "flag",
+                            "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                          },
+                          "test": "enabled"
+                        },
+                        "children": [
+                          {
+                            "kind": "text",
+                            "id": "crew.v2.started-for-items-charter-tools",
+                            "source": "content/crew/v2/started-for-items-charter-tools.md"
+                          },
+                          {
+                            "kind": "text",
+                            "id": "crew.v2.started-for-items-charter",
+                            "source": "content/crew/v2/started-for-items-charter.md"
+                          }
+                        ]
                       },
                       {
                         "kind": "text",
@@ -3489,9 +3556,27 @@
           "delivery": "user_message",
           "description": "crew_close.go: the user asked the member to close.",
           "body": {
-            "kind": "text",
-            "id": "crew.close-requested",
-            "source": "content/crew/close-requested.md"
+            "kind": "choose",
+            "condition": {
+              "field": {
+                "name": "agent_tools",
+                "kind": "flag",
+                "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+              },
+              "test": "enabled"
+            },
+            "children": [
+              {
+                "kind": "text",
+                "id": "crew.close-requested-tools",
+                "source": "content/crew/close-requested-tools.md"
+              },
+              {
+                "kind": "text",
+                "id": "crew.close-requested",
+                "source": "content/crew/close-requested.md"
+              }
+            ]
           }
         },
         {
@@ -3634,20 +3719,51 @@
           "delivery": "user_message",
           "description": "crew_apply.go: the member's saved harness differs from its running session.",
           "body": {
-            "kind": "text",
-            "id": "crew.switch-requested",
-            "source": "content/crew/switch-requested.md",
-            "bindings": [
+            "kind": "choose",
+            "condition": {
+              "field": {
+                "name": "agent_tools",
+                "kind": "flag",
+                "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+              },
+              "test": "enabled"
+            },
+            "children": [
               {
-                "name": "agent",
-                "node": {
-                  "kind": "input",
-                  "field": {
+                "kind": "text",
+                "id": "crew.switch-requested-tools",
+                "source": "content/crew/switch-requested-tools.md",
+                "bindings": [
+                  {
                     "name": "agent",
-                    "kind": "text",
-                    "description": "Saved harness."
+                    "node": {
+                      "kind": "input",
+                      "field": {
+                        "name": "agent",
+                        "kind": "text",
+                        "description": "Saved harness."
+                      }
+                    }
                   }
-                }
+                ]
+              },
+              {
+                "kind": "text",
+                "id": "crew.switch-requested",
+                "source": "content/crew/switch-requested.md",
+                "bindings": [
+                  {
+                    "name": "agent",
+                    "node": {
+                      "kind": "input",
+                      "field": {
+                        "name": "agent",
+                        "kind": "text",
+                        "description": "Saved harness."
+                      }
+                    }
+                  }
+                ]
               }
             ]
           }
@@ -6990,20 +7106,51 @@
           "delivery": "inbox_content",
           "description": "A supervisor notice to an agent the supervisor judged finished, before attn marks it finished.",
           "body": {
-            "kind": "text",
-            "id": "attention.finished-check",
-            "source": "content/attention/finished-check.md",
-            "bindings": [
+            "kind": "choose",
+            "condition": {
+              "field": {
+                "name": "agent_tools",
+                "kind": "flag",
+                "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+              },
+              "test": "enabled"
+            },
+            "children": [
               {
-                "name": "reason",
-                "node": {
-                  "kind": "input",
-                  "field": {
+                "kind": "text",
+                "id": "attention.finished-check-tools",
+                "source": "content/attention/finished-check-tools.md",
+                "bindings": [
+                  {
                     "name": "reason",
-                    "kind": "text",
-                    "description": "The verdict's reason."
+                    "node": {
+                      "kind": "input",
+                      "field": {
+                        "name": "reason",
+                        "kind": "text",
+                        "description": "The verdict's reason."
+                      }
+                    }
                   }
-                }
+                ]
+              },
+              {
+                "kind": "text",
+                "id": "attention.finished-check",
+                "source": "content/attention/finished-check.md",
+                "bindings": [
+                  {
+                    "name": "reason",
+                    "node": {
+                      "kind": "input",
+                      "field": {
+                        "name": "reason",
+                        "kind": "text",
+                        "description": "The verdict's reason."
+                      }
+                    }
+                  }
+                ]
               }
             ]
           }
@@ -11153,5 +11300,5 @@
       ]
     }
   ],
-  "definitions_hash": "eaf893d1cee13a6000d15c2ea27a83d1a1df457b67412aa99ced51154e6aa4f6"
+  "definitions_hash": "b5398a25d91f650bc514ec2c943ac71d1705674aad61afe98f6ad9a07388a9f9"
 }

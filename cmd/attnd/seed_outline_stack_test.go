@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -48,9 +47,9 @@ func TestAChildReadsItsParentsOutlineAndOneSection(t *testing.T) {
 		!strings.Contains(refused.Stderr, `no part matches "Budget"; the parts are: Decisions D1, D2 · Findings F1`) {
 		t.Errorf("an unknown section: exit %d, stdout %q, stderr %q", refused.Code, refused.Stdout, refused.Stderr)
 	}
-	var sectioned protocol.SeedShowResult
+	var sectioned string
 	s.Attn("seed", "show", crown, "--section", "D2", "--json").JSON(t, &sectioned)
-	if sectioned.Seed.Body != body {
-		t.Errorf("show --json --section carries body %q, want the whole body", sectioned.Seed.Body)
+	if !strings.HasSuffix(sectioned, "\n\n## Decisions\n\n- D2. A gate on the east side,\n  wide enough for the barrow.\n") {
+		t.Errorf("show --json --section printed %q, want the part alone", sectioned)
 	}
 }

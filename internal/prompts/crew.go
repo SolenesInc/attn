@@ -38,7 +38,7 @@ func crewRecipient() Recipient {
 	awarenessDirectories := template("crew.awareness", "content/crew/awareness.md", awareness)
 	launchContext := Compose(
 		Join("", identity, Choose(Enabled(charter), existingCharter, firstDay), When(Present(cwd), launchDirectory), When(Present(awareness), awarenessDirectories)),
-		Use("crew.v2.sessions", "content/crew/v2/sessions.md"),
+		toolsOr(Use("crew.v2.sessions-tools", "content/crew/v2/sessions-tools.md"), Use("crew.v2.sessions", "content/crew/v2/sessions.md")),
 		Use("crew.v2.compaction", "content/crew/v2/compaction.md"))
 	handoffName := TextField("handoff_name", "Handoff name")
 	letter := template("crew.v2.letter", "content/crew/v2/letter.md", handoffName)
@@ -47,7 +47,7 @@ func crewRecipient() Recipient {
 	noLetter := Choose(Enabled(onboarding),
 		template("crew.v2.no-letter-onboarding", "content/crew/v2/no-letter-onboarding.md", handoffsDir),
 		template("crew.v2.no-letter", "content/crew/v2/no-letter.md", handoffsDir))
-	closure := template("crew.v2.closure", "content/crew/v2/closure.md", handoffsDirname)
+	closure := toolsOr(template("crew.v2.closure-tools", "content/crew/v2/closure-tools.md", handoffsDirname), template("crew.v2.closure", "content/crew/v2/closure.md", handoffsDirname))
 
 	heldList := template("crew.v2.garden", "content/crew/v2/garden.md", heldSeeds)
 	heldMore := template("crew.garden-more", "content/crew/garden-more.md", heldTotal, heldLimit)
@@ -57,7 +57,8 @@ func crewRecipient() Recipient {
 	greeting := Use("crew.v2.new-session", "content/crew/v2/new-session.md")
 	startCause := TextField("start_cause", "Rendered by inboxStartCause: the unread items that started this session, one per line. Blank when the user started it.")
 	charterDecides := FlagField("charter_decides", "The member has a charter and is not the Chief or onboarding, so its charter decides what a session started for updates does.")
-	startedForItemsCharter := Use("crew.v2.started-for-items-charter", "content/crew/v2/started-for-items-charter.md")
+	switchAgent := TextField("agent", "Saved harness.")
+	startedForItemsCharter := toolsOr(Use("crew.v2.started-for-items-charter-tools", "content/crew/v2/started-for-items-charter-tools.md"), Use("crew.v2.started-for-items-charter", "content/crew/v2/started-for-items-charter.md"))
 
 	return Recipient{ID: "crew", Description: "Permanent crew member: launch identity and lifecycle messages.", Events: []Event{
 		On("truncated-handoff", "message_fragment", "The adapter cuts the letter at a UTF-8 boundary; the catalog adds its full-file location.", template("crew.truncated-handoff", "content/crew/truncated-handoff.md", TextField("text", "Bounded letter."), TextField("limit", "Filing limit in bytes."), TextField("total", "Original bytes."), TextField("path", "Full letter path."))),
@@ -81,7 +82,7 @@ func crewRecipient() Recipient {
 			Compose(template("crew.started-for-items", "content/crew/started-for-items.md", startCause), Choose(Enabled(charterDecides), startedForItemsCharter, greeting)),
 			greeting)),
 		On("successor", "user_message", "crew_handoff.go: successor on a new harness after crew apply.", Use("crew.v2.successor", "content/crew/v2/successor.md")),
-		On("close-requested", "user_message", "crew_close.go: the user asked the member to close.", Use("crew.close-requested", "content/crew/close-requested.md")),
+		On("close-requested", "user_message", "crew_close.go: the user asked the member to close.", toolsOr(Use("crew.close-requested-tools", "content/crew/close-requested-tools.md"), Use("crew.close-requested", "content/crew/close-requested.md"))),
 		On("home-move-ended", "inbox_content", "home_move_wrap_up.go: mail to a profile's Chief once a move that closed it or stopped a run ends, on the machine that is then the home. Its arrival starts the Chief.",
 			Compose(
 				Choose(Enabled(homeMoved),
@@ -89,7 +90,7 @@ func crewRecipient() Recipient {
 					template("crew.home-stayed", "content/crew/home-stayed.md", moveFrom, moveTo)),
 				When(Present(stoppedRuns), template("crew.home-move-stopped-runs", "content/crew/home-move-stopped-runs.md", stoppedRuns)))),
 		On("settings-applied", "user_message", "crew_apply.go: the member's session reloaded in place with its saved settings.", Use("crew.settings-applied", "content/crew/settings-applied.md", Bind("charter_path", Input(TextField("charter_path", "Charter path."))))),
-		On("switch-requested", "user_message", "crew_apply.go: the member's saved harness differs from its running session.", Use("crew.switch-requested", "content/crew/switch-requested.md", Bind("agent", Input(TextField("agent", "Saved harness."))))),
+		On("switch-requested", "user_message", "crew_apply.go: the member's saved harness differs from its running session.", toolsOr(Use("crew.switch-requested-tools", "content/crew/switch-requested-tools.md", Bind("agent", Input(switchAgent))), Use("crew.switch-requested", "content/crew/switch-requested.md", Bind("agent", Input(switchAgent))))),
 	}}
 }
 

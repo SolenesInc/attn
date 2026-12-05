@@ -143,6 +143,7 @@ commands:
       - {name: query, type: text, required: true, cli: rest, cli_name: words, placeholder: "<words>", doc: "the words to find"}
       - {name: limit, type: count, cli: "--limit", doc: "how many hits to answer with (default {default_results}, at most {max_results})"}
     result: SeedSearchResult
+    returns: "{hits: [{seed, snippet}]}"
     examples:
       - {query: "retry uploader"}
 
@@ -162,6 +163,7 @@ commands:
       - {name: bed, type: text, cli: "--bed", placeholder: "<bed>", doc: "assign a root seed to this existing curated bed (requires garden_v2_enabled)"}
       - {name: checks, type: check_definition, list: true, cli: "--check", doc: "a check the seed must prove; attn picks the id unless C#= names it; repeats"}
     result: SeedPlantResult
+    returns: "{id, step_slug, similar}"
     receipt: [id, step_slug, title, status, ready, bed, checks.id, checks.from, similar.like, similar.last_active, similar.seed.id, similar.seed.step_slug, similar.seed.title, similar.seed.status]
     examples:
       - {title: "Retry the uploader on 503", part_of: s-p4k2m1, checks: ["A 503 is retried three times"]}
@@ -218,7 +220,6 @@ commands:
     runs: home
     grant: own
     effect: read
-    upfront: true
     doc: |
       Lists what you can tend right now, oldest first: nothing open blocks it, nobody is holding it, and it is not a plot, because a plot's work is its children. With neither `plot` nor `all` the scope is your profile's garden, unless this session was dispatched at a plot, and then that plot; `all` steps back out to the garden.
     args:
@@ -231,6 +232,7 @@ commands:
     runs: home
     grant: own
     effect: read
+    upfront: true
     doc: |
       Lists the garden, newest first, with children nested under their plot, without bodies or checks; `seed_show` reads one seed whole. `plot` lists every child of one plot, oldest first, harvested and withered included. `stale` narrows to open seeds whose log has not moved for `window` (default {stale_window}): a query for your judgment, never a reaper. `waiting` narrows to seeds with an open wait, each with its note, deadline and conditions, the pull requests it watches and their readiness, and why a resume is blocked when one is. `bed` narrows to seeds whose effective bed matches that curated bed (or `unassigned`) when `garden_v2_enabled` is on.
     args:
@@ -241,6 +243,7 @@ commands:
       - {name: bed, type: text, cli: "--bed", placeholder: "<bed|unassigned>", doc: "only seeds in this bed, or unassigned (requires garden_v2_enabled)"}
       - {name: flat, type: bool, cli: "--flat", doc: "print a listing without nesting"}
     result: SeedListResult
+    returns: "{seeds}"
     errors:
       - {code: window_without_stale, fix: 'Pass {window} together with {stale}, or leave it out.'}
       - {code: plot_and_stale, usage: true, fix: 'Pass {plot} or {stale}, not both.'}
@@ -263,6 +266,7 @@ commands:
       - {name: since, type: bookmark, cli: "--since", one_of: part, doc: "only the log entries saved after the bookmark an earlier read printed, on this seed and every seed below it"}
       - {name: section, type: text, cli: "--section", one_of: part, placeholder: "<heading|id>", doc: "only the body's section under this heading (exact, or its start), or the items that start with this id, like D3"}
     result: SeedShowResult
+    returns: "{seed: {id, title, status, body, checks, …}, notes, relations, board, bookmark}; with section, the part as text"
     errors:
       - {code: since_and_section, usage: true, fix: 'Pass {since} or {section}, not both.'}
       - {code: bad_bookmark, usage: true, fix: 'Pass the bookmark number a read of the seed printed.'}
@@ -283,6 +287,7 @@ commands:
       - {name: kind, type: entry_kind, cli: "--kind", doc: "only log entries of this kind: {entry_kinds}"}
       - {name: limit, type: count, cli: "--limit", doc: "how many log entries to read"}
     result: SeedNotesResult
+    returns: "{notes: [{body, author, created_at}], bookmark}"
     errors:
       - {code: bad_bookmark, usage: true, fix: 'Pass the bookmark number a read of the seed printed.'}
     examples:
@@ -416,7 +421,7 @@ commands:
     result: SeedTransitionResult
     receipt: [moved, seed.id, seed.step_slug, seed.status, audit.body, noted.id, ring_recipients, seed.harvest_when.pull_request, seed.reason, seed.checks.id, seed.checks.state, seed.checks.removed, unblocked.id, unblocked.step_slug, unblocked.title, unblocked.tender.name, plot_emptied.id, plot_emptied.step_slug, plot_emptied.status, closed_asks, live_delegate]
     errors:
-      - {code: pr_without_when_merged, usage: true, fix: 'Pass the pull request together with {when_merged}, or leave it out.'}
+      - {code: pr_without_when_merged, usage: true, fix: 'To harvest now, leave out {pr}. To harvest when the pull request merges, add {when_merged}. To record the pull request on the seed, call {attn pr record}.'}
       - {code: clear_without_when_merged, usage: true, fix: 'Pass {clear} together with {when_merged}.'}
       - {code: clear_with_reason, usage: true, fix: 'Leave out the reason; write it in a seed note instead.'}
       - {code: clear_with_pr, usage: true, fix: 'Leave out the pull request when you pass {clear}.'}
@@ -520,6 +525,7 @@ commands:
     runs: home
     grant: full
     effect: act
+    upfront: true
     doc: |
       Confirms the check, with or without a report.
     args:
@@ -614,7 +620,7 @@ commands:
     args:
       - {name: seed, type: seed, required: true, cli: pos}
       - {name: next, type: text, cli: "-m", stdin: true, placeholder: '"<what to do next>"', unless: clear, doc: "what to do when the wait ends; required unless --clear or --wake-now"}
-      - {name: in, type: duration, cli: "--in", one_of: when, unless: clear, doc: "the deadline, as how long from now: 20m, 2h or 1h30m"}
+      - {name: in, type: duration, cli: "--in", one_of: when, unless: clear, doc: "the deadline, as how long from now: 20m, 2h, 1h30m or 7d"}
       - {name: at, type: time, cli: "--at", one_of: when, unless: clear, doc: "the deadline, as an RFC3339 time such as 2026-11-05T09:00:00+01:00"}
       - {name: seed_closes, type: text, list: true, cli: "--seed-closes", placeholder: "<seed>", doc: "also end the wait when this seed is harvested or withered; repeats"}
       - {name: pull_requests, type: pr_url, list: true, cli: "--pr", doc: "also end the wait on an update from this pull request, which attn watches for the seed; repeats"}
@@ -641,18 +647,21 @@ commands:
     runs: home
     grant: full
     effect: read
+    upfront: true
     doc: |
       Exports the raw body with a first-line stamp naming this seed and its body hash. Edit it with any tool, keep its first line, then pass the whole text to `seed_edit`.
     args:
       - {name: seed, type: seed, required: true, cli: pos}
       - {name: out, type: path, cli: "--out", cli_only: true, doc: "file to write, <id>.md in the current directory by default; - writes to stdout"}
     result: SeedExportResult
+    returns: "{text}"
 
   - name: seed edit
     summary: save an edited body
     runs: home
     grant: full
     effect: act
+    upfront: true
     doc: |
       Saves an exported body after editing the file with any tool. Keep the first stamp line: it names the body the edit started from. If the body changed since export, export again and reapply. Empty bodies are refused. Each edit saves a numbered version and a log entry; `note` adds what changed to that entry.
     args:
@@ -836,6 +845,7 @@ commands:
     runs: home
     grant: own
     effect: record
+    upfront: true
     doc: |
       Sets or clears a seed's current one-line status pulse (single line, at most 160 characters) shown in the Garden without writing a log note. Update it when starting a phase, hitting a milestone, or blocking on something. Who may change it follows seed moves: the tender, sessions above it in the delegation chain, the profile's chief, or anyone while unclaimed. Refused on closed seeds. Requires `garden_v2_enabled`.
     args:

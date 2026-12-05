@@ -95,24 +95,24 @@ func waitDeadline(seedID, at, in string, now time.Time) (time.Time, error) {
 	var when time.Time
 	switch {
 	case at != "" && in != "":
-		return time.Time{}, protocol.Refuse(protocol.RefusalInvalidInput, "pass --in or --at, not both")
+		return time.Time{}, protocol.Refuse(protocol.RefusalInvalidInput, "pass {in} or {at}, not both")
 	case in != "":
-		d, err := time.ParseDuration(in)
+		d, err := protocol.ParseDuration(in)
 		if err != nil || d <= 0 {
-			return time.Time{}, protocol.Refuse(protocol.RefusalInvalidInput, "--in takes a positive duration such as 20m or 2h30m, got %q", in)
+			return time.Time{}, protocol.Refuse(protocol.RefusalInvalidInput, "{in} takes a positive duration such as 20m, 2h30m or 7d, got %q", in)
 		}
 		when = now.Add(d)
 	case at != "":
 		parsed, err := time.Parse(time.RFC3339, at)
 		if err != nil {
-			return time.Time{}, protocol.Refuse(protocol.RefusalInvalidInput, "--at takes an RFC3339 time such as 2026-11-04T14:20:00Z, got %q", at)
+			return time.Time{}, protocol.Refuse(protocol.RefusalInvalidInput, "{at} takes an RFC3339 time such as 2026-11-04T14:20:00Z, got %q", at)
 		}
 		if !parsed.After(now) {
-			return time.Time{}, protocol.Refuse(protocol.RefusalInvalidInput, "--at %s has already passed", at)
+			return time.Time{}, protocol.Refuse(protocol.RefusalInvalidInput, "{at} %s has already passed", at)
 		}
 		when = parsed
 	default:
-		return time.Time{}, protocol.Refuse(protocol.RefusalInvalidInput, "a wait needs a deadline, the time it ends if nothing ends it first: {attn seed wait %s --in 2h -m \"…\"} or --at <RFC3339 time>", seedID)
+		return time.Time{}, protocol.Refuse(protocol.RefusalInvalidInput, "a wait needs a deadline, the time it ends if nothing ends it first: {attn seed wait %s --in 2h -m \"…\"}, or pass {at} with an RFC3339 time", seedID)
 	}
 	return when.UTC().Truncate(time.Second), nil
 }

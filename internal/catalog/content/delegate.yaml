@@ -76,7 +76,6 @@ commands:
     runs: home
     grant: own
     effect: read
-    upfront: true
     doc: |
       Reads a delegation's operation by its request id or operation id: its state, its progress, the session it started, and its result once it has one. Use it when the answer to `delegate` was lost, not to wait for a start.
     args:

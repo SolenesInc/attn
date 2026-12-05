@@ -98,6 +98,7 @@ commands:
     runs: home
     grant: full
     effect: act
+    upfront: true
     doc: |
       Types `command` into the shell `terminal` at its prompt, through the shell, preserving history, and returns the id of the last completed block without waiting for the command. The shell needs OSC 133 shell integration. Read the command's output with `terminal_read` and its `last` mode once it is done. Called as a tool, run refuses while a command attn typed into that shell has not finished: read the terminal, and run again once it shows its prompt. On the CLI the command waits for it. Anyone may run a command in a shell.
     args:
@@ -135,6 +136,7 @@ commands:
     runs: home
     grant: full
     effect: read
+    upfront: true
     doc: |
       Returns the rendered screen of `terminal`; with `mode`, the retained scrollback, of which `lines` selects the last n lines, or the last completed command's block, which needs OSC 133 shell integration.
     args:
@@ -142,6 +144,7 @@ commands:
       - {name: mode, type: text, cli: "--last|--scrollback", values: [last, scrollback], doc: "read the last completed command's block, or the scrollback, instead of the screen"}
       - {name: lines, type: count, cli: "--lines", doc: "the last lines of the scrollback"}
     result: TerminalReadResult
+    returns: "{text}"
 
   - name: terminal wait
     summary: wait for a shell's prompt or a terminal's exit

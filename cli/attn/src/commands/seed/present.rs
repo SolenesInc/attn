@@ -5,7 +5,6 @@ use crate::client::Reply;
 use crate::command::{self, Arg, Command, Family, Parsed};
 use crate::commands::{Run, absolute, print_json, print_stdout};
 use attn::garden::plot::{Check, parse_plot_spec};
-use attn::garden::section::section;
 use attn_protocol::go_values::NOTE_KIND_HANDOFF;
 use attn_protocol::go_values::prompts::AUTHORING_AGENT_SEED_GUIDE;
 use attn_protocol::{
@@ -154,7 +153,8 @@ impl Family for Seed {
                     waiting: parsed.on("waiting"),
                 },
             ),
-            "show" => show(parsed, &command::decode(run, &Seed, cmd, &result)?)?,
+            "show" if parsed.has("section") => command::decode::<String>(run, &Seed, cmd, &result)?,
+            "show" => show(&command::decode(run, &Seed, cmd, &result)?),
             "notes" => notes(parsed, &command::decode(run, &Seed, cmd, &result)?),
             "note" => note(parsed, &command::decode(run, &Seed, cmd, &result)?),
             "tend" | "park" | "replant" | "wither" | "harvest" => render::transition(
@@ -290,26 +290,21 @@ fn link(cmd: &Command, parsed: &Parsed, result: &SeedLinkResult) -> String {
     }
 }
 
-fn show(parsed: &Parsed, result: &SeedShowResult) -> Result<String, Stop> {
+fn show(result: &SeedShowResult) -> String {
     let seed = &result.seed;
-    if parsed.has("section") {
-        let part = section(&seed.body, parsed.text("section"))
-            .map_err(|error| fail("show", &format!("{}: {error}", seed.id)))?;
-        return Ok(format!("{}  {}\n\n{part}\n", seed.id, seed.title));
-    }
     let mut out = String::new();
     if let Some(window) = &result.since {
         match &window.expired {
             None => {
                 render::since(&mut out, window.after, &window.entries);
                 render::bookmark_line(&mut out, "show", &seed.id, result.bookmark, "");
-                return Ok(out);
+                return out;
             }
             Some(expired) => render::expired_bookmark(&mut out, window.after, expired),
         }
     }
     out.push_str(&render::show(result, result.bookmark));
-    Ok(out)
+    out
 }
 
 fn notes(parsed: &Parsed, result: &SeedNotesResult) -> String {

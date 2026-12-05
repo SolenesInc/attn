@@ -8,7 +8,7 @@ import (
 	"github.com/victorarias/attn/internal/setting"
 )
 
-func (d *Daemon) prepareLaunchContext(sessionID protocol.SessionID, selfReportPullRequests bool) (hooks.Launch, []string, error) {
+func (d *Daemon) prepareLaunchContext(sessionID protocol.SessionID, selfReportPullRequests, agentTools bool) (hooks.Launch, []string, error) {
 	vents := d.launchVentIntent(sessionID)
 	gardenV2 := d.on(setting.GardenV2Enabled)
 	launch := hooks.Launch{
@@ -31,7 +31,7 @@ func (d *Daemon) prepareLaunchContext(sessionID protocol.SessionID, selfReportPu
 			}
 		}
 	}
-	member, block, _, err := d.crewPrimeForSession(sessionID)
+	member, block, _, err := d.crewPrimeForSession(sessionID, agentTools)
 	if err != nil {
 		d.logf("crew: refusing launch priming for session %s: %v", sessionID, err)
 		return launch, nil, err

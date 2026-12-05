@@ -7,6 +7,15 @@ import (
 	"time"
 )
 
+func ParseDuration(text string) (time.Duration, error) {
+	if days, ok := strings.CutSuffix(strings.TrimSpace(text), "d"); ok {
+		if hours, err := time.ParseDuration(days + "h"); err == nil {
+			return hours * 24, nil
+		}
+	}
+	return time.ParseDuration(strings.TrimSpace(text))
+}
+
 func TrimID[T ~string](id T) T {
 	return T(strings.TrimSpace(string(id)))
 }

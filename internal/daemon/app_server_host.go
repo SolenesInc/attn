@@ -238,7 +238,7 @@ func (h hostSessions) LaunchInfo(id harness.SessionID, agent harness.ID) harness
 	}
 }
 func (h hostSessions) Instructions(id harness.SessionID, agentTools bool) string {
-	launch, _, err := h.d.prepareLaunchContext(id, false)
+	launch, _, err := h.d.prepareLaunchContext(id, false, agentTools)
 	if err != nil {
 		h.d.logf("no attn instructions for session %s: %v", id, err)
 		return ""

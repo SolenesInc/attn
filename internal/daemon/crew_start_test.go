@@ -173,7 +173,7 @@ func TestCrewPrime_AClaimOlderThanAPageOfTheGardenStillStartsWithItsMember(t *te
 	if err != nil {
 		t.Fatalf("wake: %v", err)
 	}
-	_, block, _, err := d.crewPrimeForSession(result.SessionID)
+	_, block, _, err := d.crewPrimeForSession(result.SessionID, false)
 	if err != nil {
 		t.Fatalf("prime: %v", err)
 	}

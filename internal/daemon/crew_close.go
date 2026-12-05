@@ -73,7 +73,7 @@ func (d *Daemon) crewClose(asker crewAsker, name string) (*protocol.CrewCloseRes
 // requestCrewClose asks the member in session to write its letter and close. Its attn handoff closes the session.
 func (d *Daemon) requestCrewClose(member crew.Member, sessionID protocol.SessionID) (inbox.Receipt, error) {
 	d.clearCrewSwitching(member.ID)
-	prompt := prompts.RenderText("crew", "close-requested", prompts.Values{})
+	prompt := prompts.RenderText("crew", "close-requested", prompts.Values{"agent_tools": fmt.Sprint(d.sessionCarriesAgentTools(sessionID))})
 	receipt, err := d.sendToInbox(inbox.Item{ID: uuid.NewString(), To: who.ToSession(sessionID), Kind: inbox.Notice, Text: prompt})
 	if err != nil {
 		return receipt, fmt.Errorf("record %s's close request: %w", member.Name, err)

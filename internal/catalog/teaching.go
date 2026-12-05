@@ -542,6 +542,8 @@ func (c *Catalog) Signature(cmd *Command) string {
 			text += ": " + strings.Join(a.Values, "|")
 		case schema["type"] == "boolean":
 			text += ": true"
+		case schema["type"] == "integer":
+			text += ": int"
 		case a.List:
 			text += ": [" + itemSlot(schema) + "]"
 		case schema["type"] == "array":
@@ -552,8 +554,12 @@ func (c *Catalog) Signature(cmd *Command) string {
 		}
 		args = append(args, text)
 	}
-	if len(args) == 0 {
-		return cmd.ToolName() + "()"
+	call := cmd.ToolName() + "()"
+	if len(args) > 0 {
+		call = cmd.ToolName() + "({" + strings.Join(args, ", ") + "})"
 	}
-	return cmd.ToolName() + "({" + strings.Join(args, ", ") + "})"
+	if cmd.Returns != "" {
+		call += " -> " + cmd.Returns
+	}
+	return call
 }

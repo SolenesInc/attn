@@ -77,7 +77,7 @@ func shownArgs(text string) (args []shownArg, partial, closed bool) {
 }
 
 func typeOf(written string) string {
-	if len(written) > 1 && strings.HasPrefix(written, "'") && strings.HasSuffix(written, "'") {
+	if len(written) > 1 && (strings.HasPrefix(written, "'") && strings.HasSuffix(written, "'") || strings.HasPrefix(written, "`") && strings.HasSuffix(written, "`")) {
 		return "string"
 	}
 	var value any

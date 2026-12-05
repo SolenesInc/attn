@@ -20,7 +20,7 @@ types:
     placeholder: "<blocks|part-of|discovered-from>"
   duration:
     json: {type: string, minLength: 1}
-    doc: "A duration from now, such as 20m, 2h or 1h30m."
+    doc: "A duration from now, such as 20m, 2h, 1h30m or 7d."
     placeholder: "<duration>"
   window:
     json: {type: string, minLength: 1}

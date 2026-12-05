@@ -51,9 +51,11 @@ commands:
     runs: home
     grant: own
     effect: read
+    upfront: true
     doc: |
       Lists your open asks and those about seeds you tend, then, apart from yours, the open asks of the agents you oversee.
     result: AskListResult
+    returns: "{asks}"
 
   - name: ask show
     summary: one ask, with who asked, its seed, its age and text

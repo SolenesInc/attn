@@ -1,0 +1,1 @@
+[attn] The user is asking you to close this session. Finish what you need to settle, write your letter, and file it: pass `handoff({letter: `<your letter>`})` to `attn_do` as its `script`. The session ends when the letter lands.

@@ -88,7 +88,7 @@ func (d *Daemon) crewRequestHarnessSwitch(member crew.Member, sessionID protocol
 	if err := d.markCrewSwitching(member, sessionID); err != nil {
 		return nil, err
 	}
-	prompt := prompts.RenderText("crew", "switch-requested", prompts.Values{"agent": member.Harness()})
+	prompt := prompts.RenderText("crew", "switch-requested", prompts.Values{"agent": member.Harness(), "agent_tools": fmt.Sprint(d.sessionCarriesAgentTools(sessionID))})
 	receipt, err := d.sendToInbox(inbox.Item{ID: uuid.NewString(), To: who.ToSession(sessionID), Kind: inbox.Notice, Text: prompt})
 	if err != nil {
 		return nil, fmt.Errorf("ask %s to file its letter: %w", member.Name, err)

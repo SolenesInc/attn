@@ -89,7 +89,7 @@ func (d *Daemon) crewLaunchDir(member crew.Member) (string, error) {
 	return resolved, nil
 }
 
-func (d *Daemon) crewPriming(member crew.Member) (crew.Priming, error) {
+func (d *Daemon) crewPriming(member crew.Member, agentTools bool) (crew.Priming, error) {
 	if err := d.requireCrewFiles(member); err != nil {
 		return crew.Priming{}, err
 	}
@@ -104,6 +104,7 @@ func (d *Daemon) crewPriming(member crew.Member) (crew.Priming, error) {
 		CWD:           member.CWD,
 		AwarenessDirs: member.AwarenessDirs,
 		Chief:         member.Chief,
+		AgentTools:    agentTools,
 	}
 	if member.Chief {
 		root, err := d.notebookRoot(member.ProfileID)
@@ -344,6 +345,7 @@ func (d *Daemon) crewStartPrompt(member crew.Member, cause string) string {
 	return prompts.RenderText("crew", "new-session", prompts.Values{
 		"start_cause":     cause,
 		"charter_decides": fmt.Sprint(crew.CharterWritten(d.crewCharterText(member)) && !onboarding && !member.Chief),
+		"agent_tools":     fmt.Sprint(d.carriesAgentTools(member.Harness())),
 	})
 }
 
@@ -368,7 +370,7 @@ func (d *Daemon) crewSessionActuallyLive(sessionID protocol.SessionID) (bool, er
 	return false, err
 }
 
-func (d *Daemon) crewPrimeForSession(sessionID protocol.SessionID) (crew.Member, string, bool, error) {
+func (d *Daemon) crewPrimeForSession(sessionID protocol.SessionID, agentTools bool) (crew.Member, string, bool, error) {
 	if sessionID == "" || d.store == nil {
 		return crew.Member{}, "", false, nil
 	}
@@ -383,7 +385,7 @@ func (d *Daemon) crewPrimeForSession(sessionID protocol.SessionID) (crew.Member,
 		if member.BindingSession != sessionID {
 			continue
 		}
-		priming, err := d.crewPriming(member)
+		priming, err := d.crewPriming(member, agentTools)
 		if err != nil {
 			return crew.Member{}, "", false, err
 		}

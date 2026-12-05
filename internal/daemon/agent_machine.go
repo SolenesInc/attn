@@ -56,7 +56,7 @@ func decodeAgentLaunch(raw *string) (*AgentLaunch, error) {
 }
 
 func (d *Daemon) agentLaunchContext(sessionID protocol.SessionID, agent string) (*AgentLaunch, error) {
-	launch, awareness, err := d.prepareLaunchContext(sessionID, !d.signalsOf(protocol.SessionAgent(agent)).ReportsTools)
+	launch, awareness, err := d.prepareLaunchContext(sessionID, !d.signalsOf(protocol.SessionAgent(agent)).ReportsTools, d.carriesAgentTools(agent))
 	if err != nil {
 		return nil, err
 	}

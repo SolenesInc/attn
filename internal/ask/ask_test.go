@@ -65,6 +65,14 @@ func TestParseReadsQuestionBlocksBetweenMarkdown(t *testing.T) {
 			":::question\nWhich?\n- [ ] Postgres\nRecommended: postgres\n:::",
 			`[{"question":{"choices":[{"label":"Postgres"}],"key":"q1","kind":"one","prompt":"Which?","recommended":"Postgres"}}]`,
 		},
+		"a recommendation copied with its why names its choice": {
+			":::question\nWhich?\n- [ ] Postgres — runs already\n- [ ] Redis\nRecommended: Postgres — runs already\n:::",
+			`[{"question":{"choices":[{"description":"runs already","label":"Postgres"},{"label":"Redis"}],"key":"q1","kind":"one","prompt":"Which?","recommended":"Postgres"}}]`,
+		},
+		"a default waits days": {
+			":::question\nWhich?\n- [ ] A\n- [ ] B\nDefault: B after 1d\n:::",
+			`[{"question":{"choices":[{"label":"A"},{"label":"B"}],"default":{"choice":"B","due_at":"2026-11-22T17:40:12Z"},"key":"q1","kind":"one","prompt":"Which?"}}]`,
+		},
 		"a written question suggests its recommendation": {
 			":::question-text\nBanner?\nRecommended: Welcome back\n:::",
 			`[{"question":{"choices":[],"key":"q1","kind":"text","prompt":"Banner?","recommended":"Welcome back"}}]`,
@@ -141,12 +149,12 @@ func TestOpeningRefusesAMalformedDefaultAndReadingKeepsItAsContext(t *testing.T)
 		},
 		"after no duration": {
 			":::question\nWhich?\n- [ ] A\nDefault: A after lunch\n:::",
-			`line 4: Default: waits a positive duration such as 30m or 2h, got "lunch"`,
+			`line 4: Default: waits a positive duration such as 30m, 2h or 1d, got "lunch"`,
 			`[{"question":{"choices":[{"label":"A"}],"context":"Default: A after lunch","key":"q1","kind":"one","prompt":"Which?"}}]`,
 		},
 		"after no time": {
 			":::question\nWhich?\n- [ ] A\nDefault: A after 0s\n:::",
-			`line 4: Default: waits a positive duration such as 30m or 2h, got "0s"`,
+			`line 4: Default: waits a positive duration such as 30m, 2h or 1d, got "0s"`,
 			`[{"question":{"choices":[{"label":"A"}],"context":"Default: A after 0s","key":"q1","kind":"one","prompt":"Which?"}}]`,
 		},
 		"on multi": {

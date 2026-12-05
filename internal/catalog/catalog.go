@@ -143,6 +143,7 @@ type Command struct {
 	Caller            string           `yaml:"caller"`
 	RunsWithoutDaemon bool             `yaml:"runs_without_daemon"`
 	Result            string           `yaml:"result"`
+	Returns           string           `yaml:"returns"`
 	Receipt           []string         `yaml:"receipt"`
 	Picture           string           `yaml:"picture"`
 	Errors            []Error          `yaml:"errors"`
@@ -454,6 +455,9 @@ func (c *Catalog) check() []string {
 		}
 		if (cmd.Tool || cmd.Upfront) && !cmd.IsTool() {
 			add("%s: tool and upfront are for an offered command", where)
+		}
+		if cmd.Returns != "" && !cmd.IsTool() {
+			add("%s: returns shows the result's shape in a tool's signature, so it is for an offered command", where)
 		}
 		if cmd.Tool && cmd.Upfront {
 			add("%s: upfront lists a command in attn_do's or attn_record's description, and a command served as a tool has a description of its own", where)

@@ -1,5 +1,4 @@
 use attn::garden::plot::{Check, Child, PlotSpec, parse_plot_spec};
-use attn::garden::section::section;
 use attn::garden::{check_id_error, step_slug, valid_check_id};
 use serde_json::{Value, json};
 use std::fs;
@@ -89,40 +88,6 @@ fn a_body_over_the_limit_is_refused_with_the_limit() {
             "crown: max_body_bytes=1048576, asked for 1048577; a seed's body is a plan"
         ),
         "{error}"
-    );
-}
-
-#[test]
-fn body_sections_resolve_as_specified() {
-    let cases = lines("testdata/garden/section.jsonl");
-    let mut wrong = Vec::new();
-    for case in &cases {
-        let (body, reference) = (
-            case["body"].as_str().expect("body"),
-            case["ref"].as_str().expect("ref"),
-        );
-        let want = match case["error"].as_str().expect("error") {
-            "" => Ok(case["text"].as_str().expect("text").to_string()),
-            error => Err(error.to_string()),
-        };
-        let got = section(body, reference);
-        if got != want {
-            wrong.push(format!(
-                "{body:?} ref {reference:?}\n  want {want:?}\n  got  {got:?}"
-            ));
-        }
-    }
-    assert!(
-        wrong.is_empty(),
-        "{} of {} differ, first:\n{}",
-        wrong.len(),
-        cases.len(),
-        wrong
-            .iter()
-            .take(12)
-            .cloned()
-            .collect::<Vec<_>>()
-            .join("\n")
     );
 }
 

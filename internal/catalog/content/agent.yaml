@@ -73,6 +73,7 @@ commands:
     runs: home
     grant: own
     effect: act
+    upfront: true
     doc: |
       Closes a session for good. Before you close yourself, read `{attn skill --reference wrap-up}`: it says what to check and record first. A session may close itself and agents below it in its delegation chain, including delegates of delegates. The profile's Chief may close any agent of that profile. The reason is required because the session row stays in the ledger, and the reason is what the next reader gets. Without `compact` the close is immediate, so say what you have to say first. Pass a session's name or id, a seed id to close whoever tends it, or `self` to close yourself with no target.
 
@@ -120,6 +121,7 @@ commands:
       - {name: limit, type: count, cli: "--limit", doc: "how many unread items to read (default 20)"}
       - {name: render, type: bool, cli: internal, doc: "answer the text the CLI prints too"}
     result: AgentInboxBatchResult
+    returns: "{items: [{content, address, item_id}], remaining}"
     errors:
       - {code: no_session, usage: true, fix: "Pass {session}, or run it inside an attn session."}
       - {code: message_not_found, fix: "Pass the id of a message your inbox notified you about."}

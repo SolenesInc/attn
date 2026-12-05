@@ -152,9 +152,9 @@ func parseDefault(question protocol.AskQuestion, line string, lineNumber int) (*
 	if !ok {
 		return refuse("Default: names one choice, and %q is none of them", named)
 	}
-	after, err := time.ParseDuration(duration)
+	after, err := protocol.ParseDuration(duration)
 	if err != nil || after <= 0 {
-		return refuse("Default: waits a positive duration such as 30m or 2h, got %q", duration)
+		return refuse("Default: waits a positive duration such as 30m, 2h or 1d, got %q", duration)
 	}
 	return &protocol.AskDefault{Choice: label}, after, nil
 }
@@ -164,13 +164,7 @@ func parseChoice(line string) (protocol.AskChoice, bool) {
 	if !ok {
 		return protocol.AskChoice{}, false
 	}
-	label, description := rest, ""
-	for _, separator := range []string{" — ", " – ", " -- "} {
-		if before, after, found := strings.Cut(rest, separator); found {
-			label, description = before, after
-			break
-		}
-	}
+	label, description := cutWhy(rest)
 	label = strings.TrimSpace(label)
 	if label == "" {
 		return protocol.AskChoice{}, false
@@ -180,6 +174,15 @@ func parseChoice(line string) (protocol.AskChoice, bool) {
 		choice.Description = protocol.Ptr(description)
 	}
 	return choice, true
+}
+
+func cutWhy(choice string) (string, string) {
+	for _, separator := range []string{" — ", " – ", " -- "} {
+		if label, why, found := strings.Cut(choice, separator); found {
+			return label, why
+		}
+	}
+	return choice, ""
 }
 
 func cutCheckbox(line string) (string, bool) {
@@ -199,9 +202,12 @@ func cutCheckbox(line string) (string, bool) {
 }
 
 func ChoiceLabel(choices []protocol.AskChoice, label string) (string, bool) {
-	for _, choice := range choices {
-		if strings.EqualFold(choice.Label, strings.TrimSpace(label)) {
-			return choice.Label, true
+	withoutWhy, _ := cutWhy(label)
+	for _, named := range []string{label, withoutWhy} {
+		for _, choice := range choices {
+			if strings.EqualFold(choice.Label, strings.TrimSpace(named)) {
+				return choice.Label, true
+			}
 		}
 	}
 	return "", false

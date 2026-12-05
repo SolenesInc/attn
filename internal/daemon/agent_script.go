@@ -100,13 +100,15 @@ func (d *Daemon) runAgentScript(ctx context.Context, call *agentCall, tool scrip
 	if failed := run.failure(out); failed != "" {
 		ending, _, _ = strings.Cut(failed, "\n")
 	}
-	d.logf("agent tools: %s by %s (session %s) ran %d commands, %d changed something, in %s: %s", tool.name, call.who, call.caller.Session, run.ran, len(run.ledger), time.Since(started).Round(time.Millisecond), cutEnd(ending, loggedTextChars))
-	return run.result(out)
+	result := run.result(out)
+	d.logf("agent tools: %s by %s (session %s) ran %d commands, %d changed something, answered %d characters, in %s: %s", tool.name, call.who, call.caller.Session, run.ran, len(run.ledger), utf8.RuneCountInString(result.Content[0].Text), time.Since(started).Round(time.Millisecond), cutEnd(ending, loggedTextChars))
+	return result
 }
 
 func (run *scriptRun) command(name string, args json.RawMessage) script.Answer {
 	tool := run.d.agentToolSet.tools[name]
 	if refusal := run.atLimit(tool.changes()); refusal != nil {
+		run.d.logAgentRefusal(run.call, name, refusal)
 		return refusedAnswer(name, refusal)
 	}
 	run.ran++
@@ -119,7 +121,7 @@ func (run *scriptRun) command(name string, args json.RawMessage) script.Answer {
 			run.record(ledgerCall(name, args) + " -> " + refusal.Code + ": it may have taken effect")
 		}
 	}
-	run.d.logAgentCommand(run.call, name, refusal)
+	run.d.logAgentCommand(run.call, tool.logged(args), refusal)
 	if refusal != nil {
 		return refusedAnswer(name, refusal)
 	}
@@ -160,7 +162,7 @@ func (run *scriptRun) search(raw json.RawMessage) script.Answer {
 	}
 	run.ran++
 	opts, refusal := parseSearchOptions(raw)
-	run.d.logAgentCommand(run.call, "search", refusal)
+	run.d.logAgentCommand(run.call, "search "+ledgerValue(raw, loggedReadChars), refusal)
 	if refusal != nil {
 		return refusedAnswer("search", refusal)
 	}
@@ -431,7 +433,7 @@ func (run *scriptRun) whatStands(out script.Output) string {
 func (run *scriptRun) unshownReads(said string) string {
 	var lines []string
 	for _, read := range run.readOnce {
-		if !strings.Contains(said, read.result) {
+		if !readShown(said, read.result) {
 			lines = append(lines, read.call+" -> "+read.result)
 		}
 	}
@@ -439,6 +441,46 @@ func (run *scriptRun) unshownReads(said string) string {
 		return ""
 	}
 	return "marked read:\n" + strings.Join(lines, "\n")
+}
+
+func readShown(said, result string) bool {
+	if strings.Contains(said, result) {
+		return true
+	}
+	contents := inboxContents(result)
+	if said == "" || len(contents) == 0 {
+		return false
+	}
+	for _, content := range contents {
+		escaped, _ := json.Marshal(content)
+		distinct := len(content) >= distinctContentChars
+		if !distinct || !strings.Contains(said, content) && !strings.Contains(said, strings.Trim(string(escaped), "\"")) {
+			return false
+		}
+	}
+	return true
+}
+
+// Of 1,293 inbox items agents read on oma in a week, 45 were empty and one other was under 80 characters; the rest ran from 95 to the median of 341.
+const distinctContentChars = 80
+
+func inboxContents(result string) []string {
+	var batch protocol.AgentInboxBatchResult
+	_ = json.Unmarshal([]byte(result), &batch)
+	var contents []string
+	for _, item := range batch.Items {
+		contents = append(contents, item.Content)
+	}
+	if batch.Item != nil {
+		contents = append(contents, batch.Item.Content)
+	}
+	if batch.Message != nil {
+		contents = append(contents, batch.Message.Content)
+	}
+	if batch.Text != nil {
+		contents = append(contents, *batch.Text)
+	}
+	return contents
 }
 
 func (run *scriptRun) shortReads() string {

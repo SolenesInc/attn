@@ -33,7 +33,6 @@ commands:
     runs: here
     grant: any
     effect: read
-    upfront: true
     doc: |
       Returns the view language guide: when to write a view, a one-line summary of each part, an example, how to change a view on Home, where a view's values come from, and the commands it can run. With `part`, returns that part's page instead: its arguments, slots, keys, what it reports, and an example.
     args:
@@ -59,7 +58,6 @@ commands:
     runs: home
     grant: full
     effect: read
-    upfront: true
     doc: |
       Reads a built-in or kept view by `view` name, or a view file by `path`, as the daemon checks it now. Returns the view file's text, its problems, its sources (with current state and values), and its commands (with whether the user started them). Runs nothing.
     args:

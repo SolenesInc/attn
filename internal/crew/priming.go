@@ -43,6 +43,7 @@ type Priming struct {
 	NotebookRoot  string
 	PreviousChief string
 	Onboarding    protocol.OnboardingPath
+	AgentTools    bool
 
 	Charter       string
 	Handoff       string
@@ -86,6 +87,7 @@ func (p Priming) Block() string {
 		"previous_chief":   p.PreviousChief,
 		"onboarding":       fmt.Sprint(p.Onboarding != ""),
 		"onboarding_tour":  fmt.Sprint(p.Onboarding == protocol.OnboardingPathTour),
+		"agent_tools":      fmt.Sprint(p.AgentTools),
 	})
 }
 

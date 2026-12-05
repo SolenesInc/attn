@@ -272,7 +272,7 @@ func (d *Daemon) callAgentTool(ctx context.Context, call *agentCall, name string
 		}
 	}
 	if refusal != nil {
-		d.logAgentCommand(call, name, refusal)
+		d.logAgentRefusal(call, name, refusal)
 		return refusedResult(refusal)
 	}
 	return d.callCommandTool(ctx, call, d.agentToolSet.tools[name], arguments)
@@ -307,7 +307,7 @@ func (d *Daemon) callCommandTool(ctx context.Context, call *agentCall, tool agen
 			call.after = append(call.after, then.After)
 		}
 	}
-	d.logAgentCommand(call, tool.def.Name, refusal)
+	d.logAgentCommand(call, tool.logged(arguments), refusal)
 	if refusal != nil {
 		return refusedResult(refusal)
 	}
@@ -322,14 +322,28 @@ func refusedResult(refusal *command.Refusal) mcpserver.Result {
 	return mcpserver.Result{IsError: true, Content: []mcpserver.Content{mcpserver.Text(refusalText(refusal))}}
 }
 
-const loggedTextChars = 1_000 // The longest of 364 refusals in the agent tools' wire tests was 357.
+const (
+	loggedTextChars = 1_000 // The longest of 364 refusals in the agent tools' wire tests was 357.
+	loggedReadChars = 200   // The longest arguments of 10,906 reads agents ran on oma in a week were a seed_search query of 144 characters.
+)
 
-func (d *Daemon) logAgentCommand(call *agentCall, name string, refusal *command.Refusal) {
+func (tool agentTool) logged(args json.RawMessage) string {
+	if tool.def.Effect == catalog.EffectRead {
+		return tool.def.Name + " " + ledgerValue(args, loggedReadChars)
+	}
+	return tool.def.Name
+}
+
+func (d *Daemon) logAgentCommand(call *agentCall, what string, refusal *command.Refusal) {
 	if refusal != nil {
-		d.logf("agent tools: %s by %s (session %s): refused %s: %s", name, call.who, call.caller.Session, refusal.Code, cutEnd(refusal.Message, loggedTextChars))
+		d.logAgentRefusal(call, what, refusal)
 		return
 	}
-	d.logf("agent tools: %s by %s (session %s): ok", name, call.who, call.caller.Session)
+	d.logf("agent tools: %s by %s (session %s): ok", what, call.who, call.caller.Session)
+}
+
+func (d *Daemon) logAgentRefusal(call *agentCall, what string, refusal *command.Refusal) {
+	d.logf("agent tools: %s by %s (session %s): refused %s: %s", what, call.who, call.caller.Session, refusal.Code, cutEnd(toolCatalog().ToolText(refusal.Message), loggedTextChars))
 }
 
 func (tool agentTool) json(answer any) string {

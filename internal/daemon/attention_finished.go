@@ -46,7 +46,7 @@ func (d *Daemon) checkFinished(verdict attention.LogEntry) {
 		d.markFinished(verdict)
 		return
 	}
-	text := prompts.RenderText("attention", "finished-check", prompts.Values{"reason": verdict.Reason})
+	text := prompts.RenderText("attention", "finished-check", prompts.Values{"reason": verdict.Reason, "agent_tools": fmt.Sprint(d.sessionCarriesAgentTools(session))})
 	if !d.sendSupervisorNotice(protocol.SupervisorNoticeKindFinishedCheck, verdict, who.ToSession(session), finishedNoticeKey, text) {
 		return
 	}

@@ -83,7 +83,7 @@ func (d *Daemon) resolveSession(ref, profileID string) (sessionMatch, error) {
 }
 
 func (d *Daemon) resolveLiveSession(ref, profileID string) (*protocol.Session, error) {
-	ref = protocol.TrimID(ref)
+	ref = strings.TrimPrefix(protocol.TrimID(ref), "session:")
 	if ref == "" {
 		return nil, errSessionNotFound
 	}

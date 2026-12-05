@@ -2,7 +2,6 @@ use super::checks::{
     plot_tally, render_seed_checks, seed_or_plot_tally, tally_long, tally_short, unsettled,
 };
 use crate::commands::support::or_dash;
-use attn::garden::section::id_ranges;
 use attn::go::duration;
 use attn::go::quote::quote;
 use attn::go::tabwriter;
@@ -1558,4 +1557,47 @@ pub fn pulse_reply(result: &SeedPulseResult, cleared: bool) -> String {
         return format!("{} pulse unchanged: {}\n", seed.id, q(pulse));
     }
     format!("{} pulse: {}\n", seed.id, q(pulse))
+}
+
+fn id_ranges(ids: &[String]) -> String {
+    let mut letters: Vec<char> = Vec::new();
+    let mut numbers: Vec<(char, Vec<i64>)> = Vec::new();
+    for id in ids {
+        let mut chars = id.chars();
+        let Some(letter) = chars.next() else {
+            continue;
+        };
+        let Ok(number) = chars.as_str().parse::<i64>() else {
+            continue;
+        };
+        if !letters.contains(&letter) {
+            letters.push(letter);
+            numbers.push((letter, Vec::new()));
+        }
+        if let Some((_, values)) = numbers.iter_mut().find(|(held, _)| *held == letter) {
+            values.push(number);
+        }
+    }
+    let mut runs = Vec::new();
+    for (letter, mut values) in numbers {
+        values.sort_unstable();
+        values.dedup();
+        let mut start = 0;
+        while start < values.len() {
+            let mut end = start;
+            while end + 1 < values.len() && values[end + 1] == values[end] + 1 {
+                end += 1;
+            }
+            match end - start {
+                0 => runs.push(format!("{letter}{}", values[start])),
+                1 => {
+                    runs.push(format!("{letter}{}", values[start]));
+                    runs.push(format!("{letter}{}", values[end]));
+                }
+                _ => runs.push(format!("{letter}{}–{letter}{}", values[start], values[end])),
+            }
+            start = end + 1;
+        }
+    }
+    runs.join(", ")
 }

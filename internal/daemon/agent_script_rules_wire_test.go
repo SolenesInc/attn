@@ -328,6 +328,20 @@ func TestMailAScriptReturnsIsInItsAnswerOnce(t *testing.T) {
 	if text, failed := s.agent.script(t, "attn_record", "return agent_inbox()"); failed || strings.Count(text, mail) != 1 {
 		t.Errorf("a script that returns its inbox answered %q, want the mail in it once", text)
 	}
+	mail = "URGENT: roll \"back\" the deploy to yesterday's build before the payment retries reach the shop"
+	if _, failed := sender.script(t, "attn_do", fmt.Sprintf("agent_msg({target: %q, text: %q})", s.session, mail)); failed {
+		t.Fatal("the message was not sent")
+	}
+	if text, failed := s.agent.script(t, "attn_record", "return agent_inbox().items.map(item => item.content)"); failed || strings.Count(strings.ReplaceAll(text, "\\\"", "\""), mail) != 1 || strings.Contains(text, "marked read:") {
+		t.Errorf("a script that returns only its mail's content answered %q, want the mail in it once", text)
+	}
+	mail = "done"
+	if _, failed := sender.script(t, "attn_do", fmt.Sprintf("agent_msg({target: %q, text: %q})", s.session, mail)); failed {
+		t.Fatal("the message was not sent")
+	}
+	if text, failed := s.agent.script(t, "attn_record", "agent_inbox();\nreturn 'done'"); failed || !strings.Contains(text, "marked read") {
+		t.Errorf("a script that read a short mail and answered the same word answered %q, want the mail named as marked read", text)
+	}
 	mail = "URGENT: the deploy is stopped"
 	if _, failed := sender.script(t, "attn_do", fmt.Sprintf("agent_msg({target: %q, text: %q})", s.session, mail)); failed {
 		t.Fatal("the message was not sent")

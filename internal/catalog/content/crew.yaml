@@ -34,7 +34,6 @@ commands:
     runs: home
     grant: full
     effect: act
-    upfront: true
     doc: |
       Adds a member to your profile. Its home is crew/<name>/ in the profile's Notebook (crew/<name>-2/ when that folder is taken) and starts with an empty CHARTER.md, which the member writes with you in its first session.
     args:

@@ -105,7 +105,7 @@ func (d *Daemon) runCrewClose(_ context.Context, c command.Caller, a command.Cre
 
 func (d *Daemon) runCrewPrime(_ context.Context, c command.Caller, _ command.CrewPrimeArgs) (any, error) {
 	result := &protocol.CrewPrimeResult{AwarenessDirs: []string{}}
-	member, block, bound, err := d.crewPrimeForSession(c.Session)
+	member, block, bound, err := d.crewPrimeForSession(c.Session, d.sessionCarriesAgentTools(c.Session))
 	if err != nil {
 		return nil, crewFailed("prime", err)
 	}

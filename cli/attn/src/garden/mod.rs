@@ -1,6 +1,5 @@
 pub mod json;
 pub mod plot;
-pub mod section;
 
 use attn_protocol::go_values::{MAX_SLUG_CHARS, MAX_SLUG_WORDS};
 

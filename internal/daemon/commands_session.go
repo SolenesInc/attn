@@ -295,7 +295,7 @@ func sessionSnoozeInstant(raw string, now time.Time) (time.Time, error) {
 		}
 		return at, nil
 	}
-	if duration, err := time.ParseDuration(raw); err == nil {
+	if duration, err := protocol.ParseDuration(raw); err == nil {
 		if duration <= 0 {
 			return time.Time{}, command.Refuse(command.CodeBadUntil, "{until} %q must be a positive duration", raw)
 		}

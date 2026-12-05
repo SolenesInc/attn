@@ -235,12 +235,7 @@ func (d *Daemon) runSeedLink(c command.Caller, a, relation, b string, unlink boo
 }
 
 func parseWindow(raw string) (time.Duration, error) {
-	if days, ok := strings.CutSuffix(raw, "d"); ok {
-		if hours, err := time.ParseDuration(days + "h"); err == nil {
-			return hours * 24, nil
-		}
-	}
-	if window, err := time.ParseDuration(raw); err == nil && window > 0 {
+	if window, err := protocol.ParseDuration(raw); err == nil && window > 0 {
 		return window, nil
 	}
 	return 0, command.Refuse(command.CodeBadWindow, "%s is not a window; say it like 72h or 14d", strconv.Quote(raw))
@@ -294,7 +289,15 @@ func (d *Daemon) runSeedShow(ctx context.Context, c command.Caller, args command
 	if err != nil {
 		return nil, err
 	}
-	return d.showFor(ctx, c, args.Seed, since)
+	shown, err := d.showFor(ctx, c, args.Seed, since)
+	if err != nil || args.Section == "" {
+		return shown, err
+	}
+	part, err := garden.Section(shown.Seed.Body, args.Section)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", shown.Seed.ID, err)
+	}
+	return shown.Seed.ID + "  " + shown.Seed.Title + "\n\n" + part + "\n", nil
 }
 
 func (d *Daemon) showFor(ctx context.Context, c command.Caller, seed string, since *int) (*protocol.SeedShowResult, error) {
@@ -406,7 +409,7 @@ func (d *Daemon) runSeedHarvest(_ context.Context, c command.Caller, args comman
 	switch {
 	case !args.WhenMerged && !args.Clear:
 		if args.PR != "" {
-			return nil, command.Refuse(command.CodePRWithoutWhenMerged, "needs exactly one seed id, got 2: {attn seed harvest s-7k3f9m}")
+			return nil, command.Refuse(command.CodePRWithoutWhenMerged, "{pr} names the pull request whose merge harvests the seed, so it comes only with {when_merged}")
 		}
 	case !args.WhenMerged:
 		return nil, command.Refuse(command.CodeClearWithoutWhenMerged, "{clear} disarms harvest-on-merge; say the whole thing: `{attn seed harvest <id> --when-merged --clear}`")
@@ -415,7 +418,7 @@ func (d *Daemon) runSeedHarvest(_ context.Context, c command.Caller, args comman
 			return nil, command.Refuse(command.CodeClearWithReason, "{clear} takes no reason; put it on the log with `{attn seed note <id> -m \"…\"}`")
 		}
 		if args.PR != "" {
-			return nil, command.Refuse(command.CodeClearWithPR, "needs exactly one seed id, got 2: {attn seed harvest s-7k3f9m --when-merged --clear}")
+			return nil, command.Refuse(command.CodeClearWithPR, "{clear} disarms harvest-on-merge, so it takes no {pr}")
 		}
 		msg.ClearHarvestWhen = protocol.Ptr(true)
 	default:
@@ -754,9 +757,9 @@ func (d *Daemon) transferArtifact(ctx context.Context, c command.Caller, verb st
 	if verb == "attach" {
 		switch {
 		case !plainManaged:
-			return nil, command.Refuse(command.CodeTransferNeedsLocalPath, "--move and --copy apply only to a local {path} without {repo}")
+			return nil, command.Refuse(command.CodeTransferNeedsLocalPath, "{mode} applies only to a local {path} without {repo}")
 		case a.Mode == "":
-			return nil, command.Refuse(command.CodeTransferNeedsMode, "local attach requires exactly one of {mode}; --move is recommended")
+			return nil, command.Refuse(command.CodeTransferNeedsMode, "attaching a local {path} needs {mode}")
 		}
 		msg.Operation, msg.SourcePath = a.Mode, protocol.Ptr(a.Path)
 	} else {

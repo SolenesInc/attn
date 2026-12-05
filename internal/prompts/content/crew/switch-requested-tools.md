@@ -1,0 +1,1 @@
+[attn] Your launch settings now specify {{agent}}, a different harness from this session's. attn asks you to move now. Finish what you need to settle, write your letter, and file it: pass `handoff({letter: `<your letter>`})` to `attn_do` as its `script`. Filing ends this session and starts your next session on {{agent}} from the letter.

@@ -60,10 +60,13 @@ func waitCheckEvent() Event {
 					Use("attention.wait-check-ask", "content/attention/wait-check-ask.md"))))))
 }
 
+var finishedReason = TextField("reason", "The verdict's reason.")
+
 func finishedCheckEvent() Event {
 	return On("finished-check", "inbox_content", "A supervisor notice to an agent the supervisor judged finished, before attn marks it finished.",
-		Use("attention.finished-check", "content/attention/finished-check.md",
-			Bind("reason", Input(TextField("reason", "The verdict's reason.")))))
+		toolsOr(
+			Use("attention.finished-check-tools", "content/attention/finished-check-tools.md", Bind("reason", Input(finishedReason))),
+			Use("attention.finished-check", "content/attention/finished-check.md", Bind("reason", Input(finishedReason)))))
 }
 
 func delegateCheckEvent() Event {

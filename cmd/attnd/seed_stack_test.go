@@ -302,9 +302,9 @@ func TestTheGardenCommandsPrintWhatAgentsActOn(t *testing.T) {
 		{[]string{"seed", "attach", "s-7k3f9m"}, "name the document", 1},
 		{[]string{"seed", "attach", "s-7k3f9m", "--repo", "attn"}, "name the document", 1},
 		{[]string{"seed", "attach", "s-7k3f9m", "--notebook", "nb-7", "--url", "https://example.test"}, "--notebook and --url were all given", 1},
-		{[]string{"seed", "attach", "s-7k3f9m", "--path", "plan.bin"}, "exactly one of --move or --copy", 1},
+		{[]string{"seed", "attach", "s-7k3f9m", "--path", "plan.bin"}, "attaching a local --path needs --move or --copy", 1},
 		{[]string{"seed", "attach", "s-7k3f9m", "--path", "plan.bin", "--move", "--copy"}, "exactly one of --move or --copy", 1},
-		{[]string{"seed", "attach", "s-7k3f9m", "--path", "docs/plan.md", "--repo", "attn", "--copy"}, "apply only to a local --path without --repo", 1},
+		{[]string{"seed", "attach", "s-7k3f9m", "--path", "docs/plan.md", "--repo", "attn", "--copy"}, "--move or --copy applies only to a local --path without --repo", 1},
 		{[]string{"seed", "detach", "s-7k3f9m", "--path", "report.pdf"}, "requires --to <destination>", 1},
 	} {
 		verb := strings.Join(row.args[:2], " ")
