@@ -1,0 +1,5 @@
+Call 09, customer Sara
+
+Customer: Notifications stopped arriving on Slack yesterday.
+Agent: I reconnected the integration from our side; please check now.
+Customer: They're coming in again, thanks.

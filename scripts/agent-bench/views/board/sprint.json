@@ -1,0 +1,45 @@
+{
+  "sprint": "Sprint 42",
+  "tasks": [
+    {
+      "id": "T-101",
+      "title": "Write the release notes",
+      "status": "To do"
+    },
+    {
+      "id": "T-102",
+      "title": "Fix the login redirect",
+      "status": "To do"
+    },
+    {
+      "id": "T-103",
+      "title": "Review the billing PR",
+      "status": "Doing"
+    },
+    {
+      "id": "T-104",
+      "title": "Update the onboarding emails",
+      "status": "To do"
+    },
+    {
+      "id": "T-105",
+      "title": "Profile the search query",
+      "status": "Doing"
+    },
+    {
+      "id": "T-106",
+      "title": "Rotate the API keys",
+      "status": "Done"
+    },
+    {
+      "id": "T-107",
+      "title": "Draft the Q1 roadmap",
+      "status": "To do"
+    },
+    {
+      "id": "T-108",
+      "title": "Clean up feature flags",
+      "status": "Doing"
+    }
+  ]
+}

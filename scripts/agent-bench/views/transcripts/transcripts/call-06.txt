@@ -1,0 +1,5 @@
+Call 06, customer Tom
+
+Customer: The mobile app crashes when I open a shared board.
+Agent: Which version are you on?
+Customer: 4.2.1 on Android. I'll wait for a fix, I guess.

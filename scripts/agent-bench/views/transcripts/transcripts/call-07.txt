@@ -1,0 +1,5 @@
+Call 07, customer Ana
+
+Customer: We were charged in USD but our contract is in EUR.
+Agent: I'll ask billing to reissue it in EUR.
+Customer: Thanks, when will I hear back?

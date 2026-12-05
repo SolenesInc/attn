@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "turns": [
+    {
+      "includes": "game",
+      "actions": [
+        {
+          "type": "exec",
+          "cmd": "cp",
+          "args": [
+            "{{repository}}/internal/viewlang/testdata/v1/tiles/game.md",
+            "{{repository}}/internal/viewlang/testdata/v1/tiles/game.luau",
+            "."
+          ]
+        },
+        {
+          "type": "attn",
+          "args": [
+            "open",
+            "game.md"
+          ]
+        },
+        {
+          "type": "reply",
+          "text": "Opened the reference game tile."
+        }
+      ]
+    }
+  ]
+}

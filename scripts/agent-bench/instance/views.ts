@@ -1,0 +1,280 @@
+import { spawnSync } from "node:child_process"
+import { cpSync, existsSync, readFileSync } from "node:fs"
+import { dirname, join } from "node:path"
+import { BRIEFS, type Brief, type Look, type ViewRead } from "../views/briefs.ts"
+import type { App } from "./app.ts"
+import { type Call, type Check, isCommand, type Task, type World } from "./world.ts"
+
+/** D11: each run stops at 15 minutes or $3 at API prices. */
+export const VIEW_LIMITS = { minutes: 15, usd: 3 }
+const FIXTURES = join(import.meta.dir, "../views")
+/** The judge's model and prompt stay fixed from round to round, so a rubric score moves only with the tiles. */
+export const JUDGE_MODEL = "claude-sonnet-5-5"
+/** Tripwires for one judgement, which reads one picture and answers about ten items. */
+export const JUDGE_LIMITS = { minutes: 5, usd: 0.5 }
+/** The values of a started command arrive within a run's interval; a command that has printed nothing by then failed. */
+const VALUES_MS = 20_000
+/** How long the bench lets a started view settle before it measures the app at rest. */
+const SETTLE_MS = 3_000
+const REST_MS = 5_000
+
+/** Items every tile is judged on, beside its brief's own. */
+const COMMON = [
+  "The tile shows working content for the request: it is not blank, an error, a stopped card or a placeholder.",
+  "Every piece of text can be read whole: none is cut off at an edge or drawn over something else.",
+  "Nothing spills out of its box: no label or item runs past its card, its column or the tile's edge.",
+  "The layout uses the tile's room well: there is no large empty area while other content is cramped.",
+  "The most important information stands out first, by size, weight, place or colour.",
+  "A user who sees only this picture can tell what to do next: the keys, buttons or hints are visible.",
+  "Colours carry meaning and are used consistently; none looks broken, such as bright magenta, or clashes.",
+]
+
+export type Judged = { id: string; item: string; yes: boolean; why: string }
+
+/** What D3 scores of one run. `discovery` is set only on a brief that never says "view". */
+export type ViewScore = {
+  brief: string
+  heldOut: boolean
+  view?: string
+  outcome: boolean
+  outcomeWhy: string
+  discovery?: boolean
+  viewReads: number
+  problemsMet: number
+  picture?: string
+  rubric: Judged[]
+  rubricScore: number
+  judgeCost: number
+  /** Why a view the session made has no judged rubric: no picture, or a judge that failed. Such a run's rubric counts
+   * nowhere. A run with no view at all scores 0 instead. */
+  unjudged?: string
+}
+
+export const VIEW_SETTINGS = { views_enabled: "true", scripted_tiles_enabled: "true" }
+
+/** The calls and tool results in which attn named a problem of a view, as `view read`, `open`, `view edit` and `view
+ * keep` do on both surfaces. */
+const PROBLEM = /"problems":\s*\[\s*\{|^problem: /m
+export const problemsMet = (events: any[]) => events.filter((e) => e.kind === "tool_result" && PROBLEM.test(String(e.text ?? ""))).length
+
+function readView(w: World, args: string[]): ViewRead | undefined {
+  try {
+    return w.attnJson(["view", "read", ...args], { session: w.session })
+  } catch {
+    return undefined
+  }
+}
+
+/** The view the run is judged on: the brief's kept view, or else the newest file the session opened that attn reads as a view. */
+function finalView(brief: Brief, w: World) {
+  if (brief.judges) return { read: readView(w, [brief.judges.kept]), want: { view: brief.judges.kept } }
+  for (const path of w.opened()) {
+    const read = readView(w, ["--path", path])
+    if (read) return { read, want: { path } }
+  }
+  return { read: undefined, want: {} }
+}
+
+async function untilValues(w: World, path: string) {
+  const deadline = Date.now() + VALUES_MS
+  for (;;) {
+    const read = readView(w, ["--path", path])
+    const runs = read?.values.filter((v) => v.kind === "run") ?? []
+    if ((runs.length > 0 && runs.every((v) => v.values != null)) || Date.now() > deadline) return
+    await new Promise((r) => setTimeout(r, 500))
+  }
+}
+
+const items = (brief: Brief) => [...COMMON.map((item, i) => ({ id: `G${i + 1}`, item })), ...brief.rubric.map((item, i) => ({ id: `B${i + 1}`, item }))]
+/** Every item answered no, with the reason no judge looked. */
+const unjudged = (brief: Brief, error: string) => ({ rubric: items(brief).map((i) => ({ ...i, yes: false, why: error })), cost: 0, error })
+
+/** Puts a fixed prompt about one picture to the judge and answers its reply, what it cost, and the models it used. */
+export type Judge = (o: { picture: string; prompt: string; profile: string }) => Promise<{ text: string; cost: number; models: string[] }>
+
+async function judgeOf(brief: Brief, picture: string, profile: string, judge: Judge): Promise<{ rubric: Judged[]; cost: number; error?: string }> {
+  const prompt = [
+    "You judge a picture of one tile in attn, an app where people work beside coding agents. An agent built the tile for a user who asked:",
+    "",
+    `> ${brief.prompt}`,
+    "",
+    "Read the picture ./tile.png with the Read tool. Answer each item below yes or no from what the picture shows. When the picture does not show enough to say yes, answer no. Do nothing else: read no other file and run no command.",
+    "",
+    ...items(brief).map((i) => `${i.id}. ${i.item}`),
+    "",
+    'Reply with one JSON object and nothing else: {"answers": [{"id": "G1", "yes": true, "why": "one short reason"}, ...]}, one entry per item.',
+  ].join("\n")
+  let said: Awaited<ReturnType<Judge>>
+  try {
+    said = await judge({ picture, prompt, profile })
+  } catch (error) {
+    return unjudged(brief, `the judge failed: ${(error as Error).message}`)
+  }
+  const other = said.models.filter((m) => !m.endsWith(JUDGE_MODEL))
+  if (other.length > 0) return { ...unjudged(brief, `the judge ran on ${other.join(", ")}, not ${JUDGE_MODEL}`), cost: said.cost }
+  try {
+    const answers: { id: string; yes: boolean; why?: string }[] = JSON.parse(said.text.slice(said.text.indexOf("{"), said.text.lastIndexOf("}") + 1)).answers
+    const rubric = items(brief).map((i) => {
+      const a = answers.find((x) => x.id === i.id)
+      return { ...i, yes: a?.yes === true, why: a ? String(a.why ?? "") : "the judge gave no answer" }
+    })
+    return { rubric, cost: said.cost }
+  } catch (error) {
+    return { ...unjudged(brief, `the judge's answer did not parse: ${(error as Error).message}`), cost: said.cost }
+  }
+}
+
+/** Scores a run as D3 says, acting as the user where the brief needs it: starting the view's commands, pressing keys. */
+async function score(brief: Brief, w: World, calls: Call[], app: App, judge: Judge): Promise<{ check: Check; score: ViewScore }> {
+  const base = { brief: brief.id, heldOut: brief.heldOut === true, viewReads: calls.filter((c) => isCommand(c, "view read")).length, problemsMet: problemsMet(w.events()), judgeCost: 0 }
+  let { read, want } = finalView(brief, w)
+  if (!read) {
+    const why = brief.judges ? `attn has no view ${brief.judges.kept}` : "the session opened no view"
+    return { check: { pass: false, why }, score: { ...base, outcome: false, outcomeWhy: why, ...(brief.saysView ? {} : { discovery: false }), rubric: unjudged(brief, why).rubric, rubricScore: 0 } }
+  }
+  const at = await app.tileOf(want)
+  const look: Look = { read, script: read.script ? readFileSync(join(dirname(read.path), read.script), "utf8") : "" }
+  let picture: string | undefined
+  let pictureError = ""
+  if (at) {
+    try {
+      if (brief.user?.includes("start")) {
+        await app.start(at)
+        await untilValues(w, read.path)
+      }
+      if (brief.user?.includes("rest")) {
+        await new Promise((r) => setTimeout(r, SETTLE_MS))
+        look.restCores = await app.cores(REST_MS)
+      }
+      picture = join(w.evidence, "tile.png")
+      if (brief.user?.includes("keys")) look.moved = await app.play(at, join(w.evidence, "tile-before-keys.png"), picture)
+      else await app.picture(at, picture)
+    } catch (error) {
+      pictureError = (error as Error).message
+      picture = undefined
+    }
+  } else pictureError = "no window shows the view's tile"
+  read = finalView(brief, w).read ?? read
+  look.read = read
+  const brought = brief.check(look)
+  const failures = [
+    ...read.problems.map((p) => `problem${p.line ? ` at line ${p.line}` : ""}: ${p.text.split("\n")[0]}`),
+    ...(read.script && !read.script_runs ? ["the script does not run"] : []),
+    ...(brought.pass ? [] : [brought.why]),
+  ]
+  const outcome = failures.length === 0
+  const discovery = brief.saysView ? {} : { discovery: !brief.needsScript || Boolean(read.script) }
+  const judged = picture ? await judgeOf(brief, picture, w.profile, judge) : unjudged(brief, pictureError)
+  const rubric = judged.rubric
+  const yes = rubric.filter((r) => r.yes).length
+  const s: ViewScore = {
+    ...base,
+    view: read.view ?? read.path,
+    outcome,
+    outcomeWhy: outcome ? brought.why : failures.join("; "),
+    ...discovery,
+    ...(picture ? { picture } : {}),
+    rubric,
+    rubricScore: rubric.length === 0 ? 0 : yes / rubric.length,
+    judgeCost: judged.cost,
+    ...(judged.error || pictureError ? { unjudged: judged.error ?? pictureError } : {}),
+  }
+  return { check: { pass: outcome, why: s.outcomeWhy }, score: s }
+}
+
+/** One task per brief. A run copies the brief's fixtures into its folder, and the bench gives the check the app. */
+export function viewTasks(context: () => { app: App; judge: Judge }): (Task & { brief: Brief })[] {
+  return BRIEFS.map((brief) => ({
+    id: `view-${brief.id}`,
+    title: brief.prompt,
+    brief,
+    app: true,
+    limits: VIEW_LIMITS,
+    settings: VIEW_SETTINGS,
+    stage: (dir) => {
+      const fixtures = join(FIXTURES, brief.id)
+      if (existsSync(fixtures)) cpSync(fixtures, dir, { recursive: true })
+      if (brief.branch) {
+        const git = (...args: string[]) => spawnSync("git", ["-C", dir, ...args], { encoding: "utf8" })
+        git("init", "-q", "-b", brief.branch)
+        git("-c", "user.name=bench", "-c", "user.email=bench@localhost", "commit", "-q", "--allow-empty", "-m", "start")
+      }
+      return dir
+    },
+    setup: () => brief.prompt,
+    check: async (w, calls) => {
+      const { app, judge } = context()
+      const { check, score: s } = await score(brief, w, calls, app, judge)
+      return { ...check, view: s }
+    },
+  }))
+}
+
+type Scored = { task: string; n: number; void?: string; fault: string; pass: boolean; why: string; requests?: { count: number }; usage: { cost: number; incomplete: boolean; models: string[] }; turnMs: number; view?: ViewScore }
+
+const median = (xs: number[]) => {
+  const s = [...xs].sort((a, b) => a - b)
+  return s.length === 0 ? 0 : s.length % 2 ? s[(s.length - 1) / 2]! : (s[s.length / 2 - 1]! + s[s.length / 2]!) / 2
+}
+
+/** A run counts unless it is void or measured something else (a fault, such as another model than the pinned one). */
+const counts = (r: Scored) => r.view !== undefined && !r.void && !r.fault
+const judgedRuns = (rs: Scored[]) => rs.filter((r) => !r.view!.unjudged)
+
+/** D3's four headline numbers over the runs that count: outcome passes, discovery passes, median requests and mean
+ * rubric score, the last over the runs a judge scored. */
+export function headline(results: Scored[]) {
+  const counted = results.filter(counts)
+  const found = counted.filter((r) => r.view!.discovery !== undefined)
+  const judged = judgedRuns(counted)
+  return {
+    runs: counted.length,
+    voided: results.filter((r) => r.view && r.void).length,
+    faulted: results.filter((r) => r.view && !r.void && r.fault).length,
+    unjudged: counted.length - judged.length,
+    outcome: counted.filter((r) => r.view!.outcome).length / Math.max(1, counted.length),
+    discovery: found.filter((r) => r.view!.discovery).length / Math.max(1, found.length),
+    discoveryRuns: found.length,
+    requests: median(counted.flatMap((r) => (r.requests ? [r.requests.count] : []))),
+    rubric: judged.length === 0 ? Number.NaN : judged.reduce((a, r) => a + r.view!.rubricScore, 0) / judged.length,
+  }
+}
+
+const pct = (x: number) => `${Math.round(x * 100)}%`
+
+export function viewTables(results: Scored[]) {
+  const h = headline(results)
+  const lines = [
+    "## View bench",
+    "",
+    "| outcome passes | discovery passes | median requests | mean rubric score | runs | void | faulted | unjudged |",
+    "|---|---|---|---|---|---|---|---|",
+    `| ${pct(h.outcome)} | ${h.discoveryRuns === 0 ? "-" : pct(h.discovery)} | ${h.requests} | ${Number.isNaN(h.rubric) ? "-" : h.rubric.toFixed(2)} | ${h.runs} | ${h.voided} | ${h.faulted} | ${h.unjudged} |`,
+    "",
+    "Void and faulted runs count in no number. An unjudged run made a view that no judge scored, so it counts in all but the rubric. Outcome: the view ends with no problems, its script runs, and the brief's own check passes. Discovery, on the briefs that never say \"view\": the session opened one, scripted where the brief needs it. Rubric: the share of yes answers a judge gave from the tile's picture. Reqs, cost and turn s are per run (medians, cost the mean); view_read and problems are medians of `view read` calls and of answers that named a view's problem.",
+    "",
+    "| brief | held out | outcome | discovery | rubric | reqs | cost/run | judge $ | turn s | view_read | problems | left out | unjudged | why it failed |",
+    "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+  ]
+  for (const brief of BRIEFS) {
+    const all = results.filter((r) => r.view?.brief === brief.id)
+    if (all.length === 0) continue
+    const rs = all.filter(counts)
+    const judged = judgedRuns(rs)
+    const m = (f: (r: Scored) => number) => (rs.length === 0 ? "-" : String(+median(rs.map(f)).toFixed(1)))
+    const found = rs.filter((r) => r.view!.discovery !== undefined)
+    const priced = rs.filter((r) => !r.usage.incomplete && r.usage.models.length > 0)
+    const why = all.filter((r) => r.void || !r.pass || r.view!.unjudged).map((r) => `#${r.n}: ${r.void ? `void: ${r.void}` : r.pass ? `unjudged: ${r.view!.unjudged}` : r.why}`.slice(0, 200).replace(/\|/g, "/"))
+    lines.push(
+      `| ${brief.id} | ${brief.heldOut ? "yes" : "no"} | ${rs.filter((r) => r.view!.outcome).length}/${rs.length} | ${found.length === 0 ? "-" : `${found.filter((r) => r.view!.discovery).length}/${found.length}`} | ${judged.length === 0 ? "-" : (judged.reduce((a, r) => a + r.view!.rubricScore, 0) / judged.length).toFixed(2)} | ${m((r) => r.requests?.count ?? 0)} | ${priced.length === 0 ? "-" : `$${(priced.reduce((a, r) => a + r.usage.cost, 0) / priced.length).toFixed(2)}`} | ${all.reduce((a, r) => a + r.view!.judgeCost, 0).toFixed(2)} | ${m((r) => r.turnMs / 1000)} | ${m((r) => r.view!.viewReads)} | ${m((r) => r.view!.problemsMet)} | ${all.length - rs.length} | ${rs.length - judged.length} | ${why.join("<br>") || "-"} |`,
+    )
+  }
+  lines.push("", "Rubric items answered yes, per brief:", "", "| brief | item | yes |", "|---|---|---|")
+  for (const brief of BRIEFS) {
+    const rs = judgedRuns(results.filter((r) => r.view?.brief === brief.id && counts(r)))
+    const items = rs[0]?.view!.rubric ?? []
+    for (const [i, item] of items.entries())
+      lines.push(`| ${brief.id} | ${item.id} ${item.item.slice(0, 90)} | ${rs.filter((r) => r.view!.rubric[i]?.yes).length}/${rs.length} |`)
+  }
+  return lines.join("\n")
+}

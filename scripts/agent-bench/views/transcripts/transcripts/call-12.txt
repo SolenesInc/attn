@@ -1,0 +1,5 @@
+Call 12, customer Ben
+
+Customer: The dark theme makes the charts unreadable.
+Agent: Thanks, I'll pass it to design.
+Customer: Could you let me know if there's a workaround meanwhile?

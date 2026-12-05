@@ -1,0 +1,5 @@
+Call 04, customer Leo
+
+Customer: SSO login loops back to the sign-in page.
+Agent: Can you try in a private window?
+Customer: Same thing. It started after we rotated our certificate.

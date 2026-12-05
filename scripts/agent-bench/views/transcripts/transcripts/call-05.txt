@@ -1,0 +1,5 @@
+Call 05, customer Mei
+
+Customer: Can I change the email on my account?
+Agent: Yes: Profile, then Email. You'll get a confirmation link.
+Customer: Worked.

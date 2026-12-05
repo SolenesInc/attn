@@ -2,8 +2,10 @@ import { YAML } from "bun"
 import { spawnSync } from "node:child_process"
 import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
+import type { ViewScore } from "./views.ts"
 
-export type Check = { pass: boolean; why: string }
+/** `view` is what the view bench scored of a view task's run. */
+export type Check = { pass: boolean; why: string; view?: ViewScore }
 
 /** One call the agent made to attn. `command` is the catalog's command on both surfaces, such as `seed note`; `text` is
  * the CLI line or the tool's arguments. A code-mode script that calls several tools counts once per tool, with the whole
@@ -38,6 +40,10 @@ export type World = {
   delegated: (directory: string, calls: Call[]) => Promise<{ id: string; directory: string }[]>
   /** Whether the app draws a Mermaid source, and the statements it leaves out. Only for a task that sets `mermaid`. */
   mermaid: (source: string) => { drawn: boolean; skipped: string[] }
+  /** This run's evidence folder, where a check keeps what it saw, such as a picture. */
+  evidence: string
+  /** The session's transcript from the prompt on, once the session settled. */
+  events: () => any[]
 }
 
 export type Task = {
@@ -48,6 +54,11 @@ export type Task = {
   settings?: Record<string, string>
   /** Its check reads Mermaid through `World.mermaid`, so the bench builds the app's Mermaid check first. */
   mermaid?: boolean
+  /** It runs with the instance's app on screen, showing the run's profile, so its runs go one at a time. */
+  app?: true
+  /** Where the bench stops a run: the turn's minutes and its cost at API prices. Without it, a run stops only at the
+   * bench's own tripwire. A stopped run fails, and a run Claude Code's permission classifier refused is void. */
+  limits?: { minutes: number; usd: number }
   /** Its state belongs to the whole instance, so its runs go one at a time and `restore` puts the state back after each. */
   restore?: (attn: (args: string[], stdin?: string) => string) => void
   /** Prepares the agent's folder before the session starts and returns the folder to start it in, when not `dir`. */

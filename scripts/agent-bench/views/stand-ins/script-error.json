@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "turns": [
+    {
+      "includes": "game",
+      "actions": [
+        {
+          "type": "exec",
+          "cmd": "sh",
+          "args": [
+            "-c",
+            "printf '# Broken\\n\\n:::script file=\"broken.luau\"\\n:::\\n' > broken.md && printf 'local ui = require(\"@rune/ui\")\\nlocal card = nil\\nreturn function(view)\\n\\treturn ui.keys({ keys = { { \"Left\", \"move\" } }, onKey = function() end }, { ui.text(card.title) })\\nend\\n' > broken.luau"
+          ]
+        },
+        {
+          "type": "attn",
+          "args": [
+            "open",
+            "broken.md"
+          ]
+        },
+        {
+          "type": "reply",
+          "text": "Opened a tile whose script fails."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+Call 03, customer Priya
+
+Customer: How do I add a second admin?
+Agent: Settings, then Members, then choose Make admin on their row.
+Customer: Found it, done.

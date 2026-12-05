@@ -1,0 +1,5 @@
+Call 10, customer Ivan
+
+Customer: Deleting a project leaves its files in search results.
+Agent: That's a known issue; the index catches up within a day.
+Customer: It's been three days.

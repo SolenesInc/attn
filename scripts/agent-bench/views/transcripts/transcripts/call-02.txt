@@ -1,0 +1,5 @@
+Call 02, customer Omar
+
+Customer: The export to CSV times out on our big workspace.
+Agent: I can't fix that from here. I've filed it with the team and will write when there's news.
+Customer: OK, please do. We need it by Friday.

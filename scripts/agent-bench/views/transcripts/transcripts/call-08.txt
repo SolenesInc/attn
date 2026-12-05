@@ -1,0 +1,5 @@
+Call 08, customer Kofi
+
+Customer: Where do I find the API key?
+Agent: Settings, Developer, API keys.
+Customer: Got it.
