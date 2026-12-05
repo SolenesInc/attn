@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "9a9d8766e5dca22c1db88d535b71d0f19aea309d",
+  "head": "809b3e0713acc8b3836b469ea441e7708136d881",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 136.722,
+    "ranOn": "809b3e0713acc8b3836b469ea441e7708136d881"
+  },
+  "acknowledgedFlake": {
+    "test": "TestAnInterruptedDelegationKeepsItsOutpostAcrossAHomeRestart",
+    "owner": "s-79cgnv"
+  },
+  "noMediaReason": "Removes a button and a command; wire and stack tests cover what remains",
+  "recordings": []
+}
