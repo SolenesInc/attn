@@ -291,6 +291,7 @@ fn paste(
         .label(label)
         .placeholder(label)
         .on_edit(move |state: &mut State| accounts::paste_field(state, &edited))
+        .on_change(|state: &mut State, _: &mut Tx| accounts::paste_changed(state))
         .on_submit(move |state: &mut State, tx: &mut Tx| {
             accounts::send_pasted(state, sent.clone(), tx)
         });

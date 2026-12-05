@@ -713,6 +713,11 @@ pub(crate) fn copy_link(state: &mut State, provider: Provider, tx: &mut Tx) {
 
 /// The field the person pastes the page's code or address into, for the sign-in of
 /// `provider`.
+/// What the person pasted changed, so the cards show it.
+pub(crate) fn paste_changed(state: &mut State) {
+    accounts(state).changed();
+}
+
 pub(crate) fn paste_field<'a>(state: &'a mut State, provider: &Provider) -> &'a mut TextEdit {
     accounts(state).pasted.entry(provider.clone()).or_default()
 }

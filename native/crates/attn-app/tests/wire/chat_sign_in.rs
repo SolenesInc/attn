@@ -1535,3 +1535,26 @@ fn a_page_sign_in_asks_for_what_its_page_gives_back() {
         assert_eq!(named(&world, &part("paste")).as_deref(), Some(label));
     }
 }
+
+#[test]
+fn a_code_pasted_after_the_keyboard_left_the_field_shows_there_and_is_sent_once() {
+    let daemon = Daemon::scripted();
+    daemon.on("chat_sign_in", |_| browser_sign_in("waiting"));
+    daemon.on("chat_sign_in_answer", |_| Vec::new());
+    let mut world = opened(daemon, sigma(None), "signed_out");
+    click(&mut world, &part("sign_in"));
+    click(&mut world, "tile.c.chat.composer");
+    click(&mut world, &part("paste"));
+    world.clipboard.set_text("code-1");
+    super::chat_tile::press_chord(&mut world, "mod+v");
+    assert_eq!(
+        world
+            .screen()
+            .get(Target::key(part("paste")))
+            .value
+            .as_deref(),
+        Some("code-1")
+    );
+    press(&mut world, Key::Enter);
+    assert_eq!(pasted(&world), ["code-1"]);
+}
