@@ -130,12 +130,14 @@ fn a_hidden_tile_runs_no_entry_and_hears_how_long_it_was_away() {
     assert!(said.contains("came back after 10.0 s away"), "{said}");
 }
 
+/// 10,000 steps take at most 0.4 ms of CPU on ai-sandbox with 44 busy threads on its 22 cores,
+/// 20 times under the watchdog's cut, and still dwarf a light tile's frame.
 const HEAVY: &str = r#"
 local ui = require("@rune/ui")
 local tile = require("@attn/tile")
 tile.animate(true)
 return {
-    frame = function() local x = 0 for i = 1, 300000 do x += i % 7 end end,
+    frame = function() local x = 0 for i = 1, 10000 do x += i % 7 end end,
     render = function() return ui.col({}, {}) end,
 }
 "#;
@@ -151,6 +153,11 @@ return {
 }
 "#;
 
+/// Past a tile's share of the slice, so the heavy tile falls into debt, and under what a light
+/// tile's full account absorbs: a light turn stalled for a CPU takes a whole frame's charge.
+const HEAVY_TURN_MS: f64 = 10.0;
+const LIGHT_TURN_MS: f64 = 1.0;
+
 #[test]
 fn a_tile_over_its_account_skips_turns_while_its_neighbor_keeps_its_own() {
     let mut window = Window::new(vec![("heavy", inline(HEAVY)), ("light", inline(LIGHT))]);
@@ -158,7 +165,8 @@ fn a_tile_over_its_account_skips_turns_while_its_neighbor_keeps_its_own() {
     let mut turns = (0, 0);
     for _ in 0..240 {
         let (heavy, light) = (window.stats("heavy").turns, window.stats("light").turns);
-        let caused_ms = 20.0 * (heavy - turns.0) as f64 + 1.0 * (light - turns.1) as f64;
+        let caused_ms =
+            HEAVY_TURN_MS * (heavy - turns.0) as f64 + LIGHT_TURN_MS * (light - turns.1) as f64;
         turns = (heavy, light);
         window.update(|w| w.update_ms = caused_ms);
         window.frames(1);
