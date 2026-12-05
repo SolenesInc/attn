@@ -167,20 +167,19 @@ func (d *Daemon) sessionActivityByWorktree(liveSessions map[string][]string) map
 }
 
 func (d *Daemon) refreshMergedPullRequestsContext(ctx context.Context, repo string, now time.Time) error {
-	identity, err := gitValue(ctx, d.gitExecution(), gitTask{Kind: gitTaskWorktreeObserve, Lane: gitDeferred}, func(runCtx context.Context, client *git.Client) ([2]string, error) {
-		host, ownerRepo, runErr := client.OriginHostOwnerRepo(runCtx, repo)
-		return [2]string{host, ownerRepo}, runErr
+	identity, err := gitValue(ctx, d.gitExecution(), gitTask{Kind: gitTaskWorktreeObserve, Lane: gitDeferred}, func(runCtx context.Context, client *git.Client) (git.Identity, error) {
+		return client.OriginIdentity(runCtx, repo)
 	})
-	host, ownerRepo := identity[0], identity[1]
 	if err != nil {
 		if cause := context.Cause(ctx); cause != nil {
 			return cause
 		}
 		return nil
 	}
-	if host == "" || ownerRepo == "" {
+	if identity == (git.Identity{}) {
 		return nil
 	}
+	host, ownerRepo := identity.Host, identity.Owner+"/"+identity.Name
 	client, ok := d.gitHubClient(host)
 	if !ok {
 		if !d.store.IsGitHubHost(host) {

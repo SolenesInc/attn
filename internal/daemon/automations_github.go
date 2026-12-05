@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/automation"
+	attngit "github.com/victorarias/attn/internal/git"
 	"github.com/victorarias/attn/internal/github"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
@@ -122,7 +123,8 @@ func (d *Daemon) observeGitHubReviewRequests(host string, prs []*protocol.PR, ob
 			if pr == nil || pr.ApprovedByMe || pr.Role != protocol.PRRoleReviewer || pr.Reason != protocol.PRReasonReviewNeeded || pr.State != protocol.PRStateWaiting {
 				continue
 			}
-			identity, err := automation.CanonicalRepositoryIdentity(host + "/" + pr.Repo)
+			parsed, err := attngit.ParseIdentity(host + "/" + pr.Repo)
+			identity := parsed.String()
 			if err != nil || !spec.Trigger.Repositories.Matches(identity) {
 				continue
 			}

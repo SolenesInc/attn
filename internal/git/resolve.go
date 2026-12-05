@@ -75,13 +75,13 @@ func (c *Client) originRepoName(ctx context.Context, path string) string {
 	return repoNameFromRemote(remote)
 }
 
-func (c *Client) OriginHostOwnerRepo(ctx context.Context, path string) (host, ownerRepo string, err error) {
+func (c *Client) OriginIdentity(ctx context.Context, path string) (Identity, error) {
 	remote, err := c.configuredOriginURL(ctx, path)
 	if err != nil {
-		return "", "", err
+		return Identity{}, err
 	}
-	host, ownerRepo = hostOwnerRepoFromRemote(remote)
-	return host, ownerRepo, nil
+	id, _ := ParseRemote(remote)
+	return id, nil
 }
 
 func (c *Client) configuredOriginURL(ctx context.Context, path string) (string, error) {
@@ -91,45 +91,6 @@ func (c *Client) configuredOriginURL(ctx context.Context, path string) (string, 
 	}
 	fetchURL, _, _ := strings.Cut(strings.TrimSpace(string(out)), "\n")
 	return fetchURL, nil
-}
-
-func hostOwnerRepoFromRemote(remote string) (host, ownerRepo string) {
-	if remote == "" {
-		return "", ""
-	}
-	remote = strings.TrimSuffix(remote, ".git")
-
-	if idx := strings.Index(remote, "://"); idx >= 0 {
-		rest := remote[idx+3:]
-		slashIdx := strings.Index(rest, "/")
-		if slashIdx < 0 {
-			return "", ""
-		}
-		host = rest[:slashIdx]
-		remote = rest[slashIdx+1:]
-	} else if colonIdx := strings.Index(remote, ":"); colonIdx > 0 {
-		host = remote[:colonIdx]
-		remote = remote[colonIdx+1:]
-	}
-
-	if atIdx := strings.LastIndex(host, "@"); atIdx >= 0 {
-		host = host[atIdx+1:]
-	}
-	if portIdx := strings.Index(host, ":"); portIdx >= 0 {
-		host = host[:portIdx]
-	}
-
-	remote = strings.Trim(remote, "/")
-	parts := strings.Split(remote, "/")
-	if len(parts) < 2 {
-		return "", ""
-	}
-	owner := parts[len(parts)-2]
-	name := parts[len(parts)-1]
-	if owner == "" || name == "" || host == "" {
-		return "", ""
-	}
-	return host, owner + "/" + name
 }
 
 func repoNameFromRemote(remote string) string {
@@ -147,18 +108,20 @@ func repoNameFromRemote(remote string) string {
 
 func (c *Client) hasRemoteFor(ctx context.Context, dir, cloneURL string) bool {
 	out, _ := c.Output(ctx, OpMetadata, dir, "config", "--get-regexp", `^remote\..*\.url$`)
-	want := repositoryIdentity(cloneURL)
 	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
-		if _, url, ok := strings.Cut(line, " "); ok && repositoryIdentity(url) == want {
+		if _, url, ok := strings.Cut(line, " "); ok && sameRepository(url, cloneURL) {
 			return true
 		}
 	}
 	return false
 }
 
-func repositoryIdentity(remote string) string {
-	if host, ownerRepo := hostOwnerRepoFromRemote(remote); ownerRepo != "" {
-		return strings.ToLower(host + "/" + ownerRepo)
+func sameRepository(a, b string) bool {
+	idA, hostedA := ParseRemote(a)
+	idB, hostedB := ParseRemote(b)
+	if hostedA || hostedB {
+		return idA == idB
 	}
-	return strings.TrimSuffix(strings.TrimRight(remote, "/"), ".git")
+	local := func(path string) string { return strings.TrimSuffix(strings.TrimRight(path, "/"), ".git") }
+	return local(a) == local(b)
 }

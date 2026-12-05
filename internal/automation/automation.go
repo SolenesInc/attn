@@ -14,8 +14,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 
+	"github.com/victorarias/attn/internal/git"
 	"github.com/victorarias/attn/internal/launchcontract"
 	"github.com/victorarias/attn/internal/protocol"
 	"gopkg.in/yaml.v3"
@@ -238,7 +238,8 @@ func validateDefinition(s *DefinitionSpec, kept []string) error {
 		}
 		canonicalOverrides := make(map[string]RepositorySource, len(s.Location.RepositorySources.Overrides))
 		for identity, source := range s.Location.RepositorySources.Overrides {
-			canonicalIdentity, err := CanonicalRepositoryIdentity(identity)
+			parsed, err := git.ParseIdentity(identity)
+			canonicalIdentity := parsed.String()
 			if err != nil {
 				return fmt.Errorf("repository_sources.overrides[%q]: %w", identity, err)
 			}
@@ -343,10 +344,11 @@ func validateRepositoryFilter(filter *RepositoryFilterSpec) error {
 		seen := make(map[string]bool, len(values))
 		out := make([]string, 0, len(values))
 		for _, value := range values {
-			identity, err := CanonicalRepositoryIdentity(value)
+			parsed, err := git.ParseIdentity(value)
 			if err != nil {
 				return nil, fmt.Errorf("trigger.repositories.%s entry %q: %w", field, value, err)
 			}
+			identity := parsed.String()
 			if seen[identity] {
 				return nil, fmt.Errorf("duplicate trigger.repositories.%s entry %q", field, identity)
 			}
@@ -375,10 +377,11 @@ func validateRepositoryFilter(filter *RepositoryFilterSpec) error {
 }
 
 func (filter RepositoryFilterSpec) Matches(identity string) bool {
-	canonical, err := CanonicalRepositoryIdentity(identity)
+	parsed, err := git.ParseIdentity(identity)
 	if err != nil {
 		return false
 	}
+	canonical := parsed.String()
 	for _, excluded := range filter.Exclude {
 		if excluded == canonical {
 			return false
@@ -417,25 +420,6 @@ func canonicalizeDirectory(path *string, field string, kept []string) error {
 	return nil
 }
 
-var repositoryHostPattern = sync.OnceValue(func() *regexp.Regexp {
-	return regexp.MustCompile(`^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$`)
-})
-var repositoryComponentPattern = sync.OnceValue(func() *regexp.Regexp {
-	return regexp.MustCompile(`^[a-z0-9_.-]+$`)
-})
-
-func CanonicalRepositoryIdentity(identity string) (string, error) {
-	identity = strings.ToLower(strings.TrimSpace(identity))
-	parts := strings.Split(identity, "/")
-	unsafeComponent := func(value string) bool {
-		return value == "." || value == ".." || !repositoryComponentPattern().MatchString(value)
-	}
-	if len(parts) != 3 || !repositoryHostPattern().MatchString(parts[0]) || unsafeComponent(parts[1]) || unsafeComponent(parts[2]) {
-		return "", errors.New("repository identity must be host/owner/repository")
-	}
-	return identity, nil
-}
-
 type PullRequestInput struct {
 	Provider       string `json:"provider"`
 	Host           string `json:"host"`
@@ -468,12 +452,11 @@ func ParsePullRequestInput(raw json.RawMessage) (PullRequestInput, error) {
 	if input.Provider != "github" {
 		return input, errors.New("pull request input provider must be github")
 	}
-	identity, err := CanonicalRepositoryIdentity(input.Host + "/" + input.Owner + "/" + input.Repository)
+	identity, err := git.ParseIdentity(input.Host + "/" + input.Owner + "/" + input.Repository)
 	if err != nil {
 		return input, fmt.Errorf("pull request repository: %w", err)
 	}
-	parts := strings.Split(identity, "/")
-	input.Host, input.Owner, input.Repository = parts[0], parts[1], parts[2]
+	input.Host, input.Owner, input.Repository = identity.Host, identity.Owner, identity.Name
 	if input.Number <= 0 {
 		return input, errors.New("pull request number must be positive")
 	}
@@ -524,12 +507,11 @@ func ParsePullRequestURL(raw string) (host, owner, repository string, number int
 	if err != nil || number <= 0 {
 		return "", "", "", 0, errors.New("pull request url number must be positive")
 	}
-	identity, err := CanonicalRepositoryIdentity(parsed.Hostname() + "/" + parts[0] + "/" + parts[1])
+	identity, err := git.ParseIdentity(parsed.Hostname() + "/" + parts[0] + "/" + parts[1])
 	if err != nil {
 		return "", "", "", 0, err
 	}
-	identityParts := strings.Split(identity, "/")
-	return identityParts[0], identityParts[1], identityParts[2], number, nil
+	return identity.Host, identity.Owner, identity.Name, number, nil
 }
 
 func Effective(spec DefinitionSpec, revision int) (Snapshot, error) {

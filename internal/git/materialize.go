@@ -46,9 +46,8 @@ func (c *Client) validateLocalClone(ctx context.Context, path, expectedIdentity 
 		return "", "", fmt.Errorf("local clone is not a repository root: %s", path)
 	}
 	mainRepo := c.ResolveMainRepoPath(ctx, root)
-	host, ownerRepo, _ := c.OriginHostOwnerRepo(ctx, mainRepo)
-	identity := strings.ToLower(host + "/" + ownerRepo)
-	if identity != strings.ToLower(expectedIdentity) {
+	identity, _ := c.OriginIdentity(ctx, mainRepo)
+	if identity.String() != strings.ToLower(expectedIdentity) {
 		return "", "", fmt.Errorf("local clone origin mismatch: got %s want %s", identity, strings.ToLower(expectedIdentity))
 	}
 	remoteURL, err := c.configuredOriginURL(ctx, mainRepo)
