@@ -47,6 +47,7 @@ pub struct Logos {
     pending_writes: Arc<AtomicUsize>,
     wake: Option<Waker>,
     revision: u64,
+    accounts_followed: u64,
 }
 
 impl Logos {
@@ -207,9 +208,6 @@ pub(crate) fn disconnected(state: &mut State) {
 }
 
 pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
-    if state.window.tile.is_some() {
-        return;
-    }
     let _ = drain_disk(state, tx);
     let mapping: Vec<(String, String)> = state
         .facts
@@ -262,7 +260,12 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
 }
 
 pub(crate) fn poll(state: &mut State, tx: &mut Tx) -> bool {
-    drain_disk(state, tx)
+    let drained = drain_disk(state, tx);
+    if state.logos.accounts_followed != state.window.accounts.revision {
+        state.logos.accounts_followed = state.window.accounts.revision;
+        follow(state, tx);
+    }
+    drained
 }
 
 /// The icon to draw for `harness_id`: `shell`, the cached logo for the harness's catalog hash,

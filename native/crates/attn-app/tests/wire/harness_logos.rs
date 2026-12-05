@@ -1,10 +1,10 @@
 use std::collections::BTreeMap;
 
 use attn_protocol::{
-    Desktop, DesktopPane, Harness, HarnessCatalogMessage, HarnessLogo, HarnessLogoResultMessage,
-    InitialStateMessage, Profile, Session,
+    ChatProvider, ChatProvidersResultMessage, Desktop, DesktopPane, Harness, HarnessCatalogMessage,
+    HarnessLogo, HarnessLogoResultMessage, InitialStateMessage, Profile, Session,
 };
-use attn_testkit::{Answer, Daemon, Target, World, message, tree};
+use attn_testkit::{Answer, Daemon, Target, World, built_in_harnesses, message, tree};
 
 const HASH_A: &str = "deadbeef0123456789abcdef01234567";
 const HASH_B: &str = "cafe0000111122223333444455556666";
@@ -330,4 +330,136 @@ fn an_unrenderable_plugin_logo_keeps_the_fallback_mark() {
         "an unrenderable logo must not be cached to disk"
     );
     assert!(world.runtime_is_at_rest());
+}
+
+const PROVIDER_HASH: &str = "0123456789abcdef0123456789abcdef";
+
+fn popped_out_chat() -> InitialStateMessage {
+    let mut chat = tree::pane("c");
+    chat["window"] = serde_json::json!({"x": 10.0, "y": 20.0, "width": 900.0, "height": 700.0});
+    let desktop = Desktop {
+        id: "d1".into(),
+        name: "Work".into(),
+        order_key: "a".into(),
+        profile_id: "work".into(),
+        tree_json: tree::row(vec![tree::pane("a"), chat]).to_string(),
+        panes: vec![DesktopPane {
+            desktop_id: "d1".into(),
+            pane_id: "c".into(),
+            session_id: "chat".into(),
+            kind: "chat".into(),
+            ..DesktopPane::default()
+        }],
+        ..Desktop::default()
+    };
+    InitialStateMessage {
+        selected_profile_id: Some("work".into()),
+        profiles: Some(vec![Profile {
+            id: "work".into(),
+            name: "Work".into(),
+            current_desktop_id: "d1".into(),
+            ..Profile::default()
+        }]),
+        desktops: Some(vec![desktop]),
+        sessions: Some(vec![Session {
+            id: "chat".into(),
+            label: "Chat".into(),
+            directory: "/work/a".into(),
+            agent: "sigma".into(),
+            profile_id: "work".into(),
+            ..Session::default()
+        }]),
+        ..InitialStateMessage::new()
+    }
+}
+
+/// The painted instances inside `key` in tile window `window`, by render kind and UV.
+fn painted_in_tile(world: &World, window: &str, key: &str) -> Vec<(u32, [u32; 4])> {
+    let runtime = world.tile_runtime(window);
+    let scale = runtime.env.scale;
+    let [x, y, w, h] = world
+        .tile_screen(window)
+        .bounds(Target::key(key))
+        .unwrap_or_else(|| panic!("tile window {window} shows {key}"))
+        .map(|v| v * scale);
+    runtime
+        .instances
+        .iter()
+        .filter(|inst| {
+            let [ix, iy, iw, ih] = inst.rect;
+            iw > 0.0
+                && ih > 0.0
+                && ix >= x - scale
+                && iy >= y - scale
+                && ix + iw <= x + w + scale
+                && iy + ih <= y + h + scale
+                && inst.params[1] != rune::render::KIND_RECT
+        })
+        .map(|inst| (inst.params[1].to_bits(), inst.uv.map(f32::to_bits)))
+        .collect()
+}
+
+#[test]
+fn a_popped_out_chat_draws_its_providers_mark_in_the_model_picker() {
+    let mut sigma = built_in_harnesses()[0].clone();
+    sigma.id = "sigma".into();
+    sigma.name = "Sigma".into();
+    let daemon = Daemon::scripted()
+        .state(popped_out_chat())
+        .harnesses(vec![sigma]);
+    daemon.on("harness_models", |_| {
+        message(attn_protocol::HarnessModelsResultMessage::new())
+    });
+    daemon.on("chat_providers", |_| {
+        message(ChatProvidersResultMessage {
+            agent: "sigma".into(),
+            providers: Some(vec![ChatProvider {
+                id: "openai".into(),
+                name: "ChatGPT".into(),
+                kind: "openai".into(),
+                status: "signed_out".into(),
+                sign_in: vec!["browser".into()],
+                logo: Some(PROVIDER_HASH.into()),
+                ..ChatProvider::default()
+            }]),
+            success: true,
+            ..ChatProvidersResultMessage::new()
+        })
+    });
+    daemon.answer_in_turn("harness_logo", [Answer::Hold]);
+    let mut world = World::start(daemon);
+    world.open_desktop();
+    let windows = world.tile_windows();
+    assert_eq!(windows.len(), 1, "{windows:?}");
+    let window = windows[0].key.clone();
+    world.daemon.deliver(
+        "wire-client/chat",
+        1,
+        true,
+        &serde_json::json!([{"_tag": "timeline", "timeline": {"conversation": "c1", "rows": [],
+            "state": {"status": "idle", "approvals": [], "model": {"provider": "openai", "model": "gpt-5.5"}}}}]),
+    );
+    world.settle();
+
+    world.tile_gesture(&window, |app| {
+        app.click(Target::key("settings.route.chat.chat"))
+    });
+    let row = "settings.route-picker.sign-in.openai";
+    let generic = painted_in_tile(&world, &window, row);
+
+    let asked = world
+        .daemon
+        .sent_of("harness_logo")
+        .into_iter()
+        .find(|r| r["hash"] == PROVIDER_HASH)
+        .expect("the popped-out chat asks for its provider's mark");
+    world.daemon.reply_to(&asked, answer_logo(Some(HASH_A)));
+    world.settle();
+
+    assert_ne!(
+        painted_in_tile(&world, &window, row),
+        generic,
+        "the sign-in row draws ChatGPT's mark in place of the generic one"
+    );
+    assert!(world.tile_windows_are_at_rest());
 }
