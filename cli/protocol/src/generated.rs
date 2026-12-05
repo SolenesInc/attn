@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "db5de3e1f481";
+pub const PROTOCOL_VERSION: &str = "bde79773580d";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -9630,6 +9630,8 @@ pub struct PluginInfo {
     pub description: Option<String>,
     pub dir: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disabled: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub health_message: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub health_status: Option<String>,
@@ -9653,6 +9655,8 @@ pub struct PluginInfo {
     pub source: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub surfaces: Option<Vec<String>>,
     pub version: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -14061,6 +14065,22 @@ impl SetClientPresenceMessage {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SetPluginEnabledMessage {
+    pub cmd: String,
+    pub enabled: bool,
+    pub name: String,
+}
+
+impl SetPluginEnabledMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "set_plugin_enabled".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SetPluginPriorityMessage {
     pub cmd: String,
     pub name: String,
@@ -16016,6 +16036,8 @@ pub struct ViewListResult {
 pub struct ViewListing {
     pub built_in: bool,
     pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plugin: Option<String>,
     #[serde(deserialize_with = "null_as_default")]
     pub shown: Vec<ViewShownOn>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -16300,6 +16322,8 @@ pub struct ViewResponsesWritten {
 pub struct ViewRestoreResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub original: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plugin: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub restored_from: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

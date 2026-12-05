@@ -57,6 +57,9 @@ func (d *Daemon) tileDocumentOf(profileID, params string) (tileDocument, error) 
 		if views.BuiltIn(view) {
 			return d.builtInViewDocument(profileID, view)
 		}
+		if d.hasPluginView(view) {
+			return d.pluginViewDocument(profileID, view)
+		}
 		return d.keptViewDocument(profileID, view)
 	}
 	return d.markdownTileDocument(params)

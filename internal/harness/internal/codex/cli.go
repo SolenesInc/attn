@@ -87,11 +87,13 @@ func codexPermissionArgs(opts harness.LaunchOptions) []string {
 	return nil
 }
 
-func buildEnv(req harness.LaunchRequest, socketPath, wrapperPath string, tools *harness.AgentTools) []string {
-	env := []string{
-		"ATTN_TERMINAL_ID=" + string(req.Terminal),
-		"ATTN_AGENT=" + codexID,
-	}
+func buildEnv(req harness.LaunchRequest, socketPath, wrapperPath string, tools *harness.AgentTools, extraEnv []string) []string {
+	env := make([]string, 0, len(extraEnv)+5)
+	env = append(env, extraEnv...)
+	env = append(env,
+		"ATTN_TERMINAL_ID="+string(req.Terminal),
+		"ATTN_AGENT="+codexID,
+	)
 	if wrapper := strings.TrimSpace(wrapperPath); wrapper != "" {
 		env = append(env, "ATTN_WRAPPER_PATH="+wrapper)
 	}
@@ -105,7 +107,8 @@ func buildEnv(req harness.LaunchRequest, socketPath, wrapperPath string, tools *
 }
 
 func BuildArgsForPromptTest(req harness.LaunchRequest, socketPath, wrapperPath string) []string {
-	return buildArgs(codexDefaultExecutable, req, "", generateConfigOverrides(req, socketPath, wrapperPath, "", nil))
+	overrides, _ := generateConfigOverrides(req, socketPath, wrapperPath, "", nil, nil, nil)
+	return buildArgs(codexDefaultExecutable, req, "", overrides)
 }
 
 func HeadlessArgs(request headless.TaskRequest, window int, instructionsPath string) []string {
@@ -354,20 +357,27 @@ func codexToolFreeHeadlessArgs(request headless.TaskRequest, window int, instruc
 	return append(args, codexInstructionsArgs(instructionsPath)...)
 }
 
-func generateConfigOverrides(req harness.LaunchRequest, socketPath, wrapperPath, remote string, tools *harness.AgentTools) []string {
-	var overrides []string
+func generateConfigOverrides(req harness.LaunchRequest, socketPath, wrapperPath, remote string, tools *harness.AgentTools, pluginMCP []harness.MCPServer, lookup func(string) string) ([]string, []string) {
+	var overrides, extraEnv []string
 	if req.Guidance.Crew != "" && remote == "" {
 		overrides = append(overrides, "features.memories=false", "memories.generate_memories=false")
 	}
 	if remote == "" {
 		overrides = append(overrides, GenerateCodexConfigOverrides(string(req.Terminal), socketPath, wrapperPath, req.Guidance)...)
+		if len(pluginMCP) > 0 {
+			var settings []CodexSetting
+			settings, extraEnv = CodexPluginMCPServers(pluginMCP, lookup, false)
+			for _, setting := range settings {
+				overrides = append(overrides, setting.Override())
+			}
+		}
 		if tools != nil {
 			for _, setting := range CodexAgentToolServer(tools.URL, CodexSetting{Key: "bearer_token_env_var", Value: harness.AgentCredentialEnv}) {
 				overrides = append(overrides, setting.Override())
 			}
 		}
 	}
-	return overrides
+	return overrides, extraEnv
 }
 
 var codexHeadlessEnv = headless.Env{

@@ -130,6 +130,7 @@ func (c *Client) ForgetPlugin(plugin string) {
 		if p, err := l.connection(); err == nil {
 			p.releaseUnlessUsed()
 			p.reconcileAgentTools()
+			p.reconcilePluginMCP()
 		}
 	}
 }
@@ -138,6 +139,13 @@ func (c *Client) SettingChanged(key string) {
 	if key == setting.AgentToolsEnabled.Key {
 		c.host.Life().Go("reconcileAgentTools", c.reconcileAgentTools)
 	}
+}
+
+func (c *Client) ReconcilePluginMCP() {
+	if c == nil {
+		return
+	}
+	c.host.Life().Go("reconcilePluginMCP", c.reconcilePluginMCP)
 }
 
 type appServerEvents struct {

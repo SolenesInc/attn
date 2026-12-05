@@ -76,6 +76,8 @@ func TestPluginCommandsInstallLinkAndRemoveThroughTheRunningDaemon(t *testing.T)
 		{args: []string{"plugin", "link"}, want: "usage: attn plugin link <dir>"},
 		{args: []string{"plugin", "reload"}, want: "usage: attn plugin reload <name> [--no-install]"},
 		{args: []string{"plugin", "update"}, want: "usage: attn plugin update <name>"},
+		{args: []string{"plugin", "enable"}, want: "usage: attn plugin enable <name>"},
+		{args: []string{"plugin", "disable"}, want: "usage: attn plugin disable <name>"},
 		{args: []string{"plugin", "remove"}, want: "usage: attn plugin remove <name>"},
 	} {
 		requireFailure(t, s.Attn(tc.args...), tc.want)

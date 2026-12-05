@@ -3,9 +3,12 @@
 A harness plugin adds an agent harness to Attn. Once the plugin is installed,
 the harness shows in the new-agent launcher, and in `attn delegate --agent`
 when it takes an initial prompt, and Attn launches it in a terminal like Claude Code and Codex. Attn needs no change and
-no restart. You write the plugin in TypeScript with
+no restart. You write a harness driver in TypeScript with
 [`@victorarias/attn-plugin`](https://www.npmjs.com/package/@victorarias/attn-plugin),
-or in any language that speaks the JSON-RPC described below.
+or in any language that speaks the JSON-RPC described below. A plugin can also
+declaratively bundle views, agent skills, and MCP server configs in
+`attn-plugin.toml`, either on its own without a plugin process or alongside a
+driver. See [Declarative bundles: views, skills and MCP servers](#declarative-bundles-views-skills-and-mcp-servers).
 
 What you need: `bun` on the machine that runs the Attn daemon, and an Attn
 daemon built from source revision `13595cac6922bb7b2d3d89d62e4879be500f7aa3`
@@ -239,14 +242,22 @@ drives:
 - `attn plugin install <source>` and `attn plugin link <dir>` replace an
   installed plugin of the same name, so one command switches between a copy and
   a linked checkout.
-- `attn plugin reload <name>` runs `bun install` in the installed plugin and
-  restarts it from its current files. `--no-install` skips `bun install`.
+- `attn plugin reload <name>` runs `bun install` in the installed plugin (when
+  it has a `[plugin]` process) and restarts or refreshes it from its current
+  files. `--no-install` skips `bun install`.
 - `attn plugin update <name>` installs a copied plugin again from the
   directory, archive or Git URL it was installed from. `attn plugin list` shows
   that source. A linked plugin has none: reload it instead.
 
-Settings → Plugins offers them as buttons: Reload on a linked plugin, and
-Update on a copied plugin whose source Attn recorded, which the card shows.
+To turn an installed plugin off without deleting its files, run
+`attn plugin disable <name>`. Attn stops its process if it has one and withdraws
+its declared views, skills, and MCP servers. Disable refuses a plugin that owns
+an open server session or active driver run. Run `attn plugin enable <name>` to
+turn it back on.
+
+Settings → Plugins offers them as buttons: Reload on a linked plugin, Update on
+a copied plugin whose source Attn recorded (which the card shows), and Disable
+or Enable on each installed plugin.
 
 When a command replaces a running plugin, it answers once the new plugin has
 connected; a first install answers once the plugin is installed and started. A
@@ -261,6 +272,77 @@ the plugin's folder, such as an extension a TUI agent runs in its own process,
 keeps the version it loaded until its session reloads or a new session starts.
 
 `attn plugin remove` still refuses a plugin that owns a running session.
+
+## Declarative bundles: views, skills and MCP servers
+
+A plugin that only ships views, skills or MCP servers needs no `[plugin]`
+entrypoint and no runtime dependency. Leave `[plugin]` out of `attn-plugin.toml`
+and declare at least one of `views`, `skills` or `mcp_servers`:
+
+```toml
+name = "acme-kit"
+version = "0.1.0"
+attn_api_version = 7
+description = "Acme dashboards, skills and MCP tools"
+
+skills = ["skills"]
+
+[[views]]
+name = "acme-status"
+path = "views/status"
+
+[[mcp_servers]]
+name = "acme-api"
+description = "Query Acme incidents and deployments"
+url = "https://mcp.acme.example/v1"
+
+[mcp_servers.headers]
+Authorization = "Bearer ${ACME_API_TOKEN}"
+
+[[mcp_servers]]
+name = "acme-local"
+description = "Inspect local Acme config"
+command = "bin/acme-mcp"
+args = ["--stdio"]
+
+[mcp_servers.env]
+ACME_ENV = "${ACME_ENV}"
+```
+
+Attn starts no subprocess and runs no `bun install` for a declarative-only
+plugin. `attn plugin list` reports it as `runtime_state: "loaded"` and
+`health_status: "healthy"`, and lists its declared `surfaces` (`mcp`, `skills`,
+`views`). A process plugin with `[plugin]` can declare the same sections too.
+When two enabled plugins declare the same view, skill, or MCP server name, the
+higher-priority plugin wins. Every declared path must stay inside the plugin
+directory. Symlinks pointing outside the plugin directory are refused at load
+time.
+
+- **Views (`[[views]]`)**: each entry takes a valid view `name` (it cannot
+  shadow Attn's built-in views) and a relative `path` to a `.md` view file or a
+  folder containing `view.md`, checked with the view language when the manifest
+  loads. Enabled plugin views appear in `attn view list` and open with
+  `attn view show`, `read`, `export`, `edit`, `fork`, and `restore --original`.
+  A kept user or agent edit overrides the plugin's copy and stays in the
+  profile if the plugin is later disabled or uninstalled. An unmodified plugin
+  view is removed cleanly when the plugin is disabled or uninstalled.
+- **Skills (`skills`)**: a list of relative directories inside the plugin, each
+  holding `<skill>/SKILL.md` subdirectories without symlinks (they cannot shadow
+  `attn` or Attn's bundled workflow skills). Attn syncs enabled plugin skills
+  into every available harness's user skills directory and tracks the files it
+  wrote. Disabling or uninstalling the plugin removes only the unmodified files
+  Attn installed, leaving user-authored and user-edited skills untouched.
+- **MCP servers (`[[mcp_servers]]`)**: each entry takes a `name` (alphanumeric,
+  hyphens, and underscores; `"attn"` is reserved), an optional `description`,
+  and either an HTTP `url` (with optional `headers`) or a stdio `command` (with
+  optional `args` and `env`). A relative `command` containing a path separator
+  resolves inside the plugin directory. Header and environment values accept
+  `${ENV_VAR}` references resolved from the user's environment without placing
+  secrets in process `argv`. Enabled servers are offered to interactive sessions
+  on Claude Code (`--mcp-config`), Codex (plain and shared `mcp_servers.*`), and
+  Sigma (HTTP servers via `mcp/register` and `conversation/start`, alongside
+  Attn's own tools and regardless of `agent_tools_enabled`), and omitted on
+  headless or tool-free runs.
 
 ## Bind a shared app-server
 

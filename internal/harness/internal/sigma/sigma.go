@@ -127,8 +127,11 @@ func (h *Harness) conversationStart(req harness.LaunchRequest, conversation stri
 	guidance.AgentTools = tools != nil
 	instructions := guidance.Instructions()
 	if tools != nil {
-		start.MCPServers = []conversationMCP{{Name: tools.Name, Description: tools.Description}}
+		start.MCPServers = append(start.MCPServers, conversationMCP{Name: tools.Name, Description: tools.Description})
 		instructions = strings.TrimSpace(instructions + "\n\n" + tools.Instructions)
+	}
+	for _, srv := range h.link.SharedPluginMCPServers() {
+		start.MCPServers = append(start.MCPServers, conversationMCP{Name: srv.Name, Description: srv.Description})
 	}
 	start.Instructions = instructions
 	return start

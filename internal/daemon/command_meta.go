@@ -132,6 +132,7 @@ var CommandMeta = map[string]CommandMetadata{
 	protocol.CmdReloadPlugin:               commandMetadata(false, true),
 	protocol.CmdUpdatePlugin:               commandMetadata(false, true),
 	protocol.CmdSetPluginPriority:          commandMetadata(false, true),
+	protocol.CmdSetPluginEnabled:           commandMetadata(false, true),
 	protocol.CmdApprovePR:                  commandMetadata(false, true),
 	protocol.CmdMergePR:                    commandMetadata(false, true),
 	protocol.CmdInjectTestPR:               commandMetadata(false, true),

@@ -95,11 +95,18 @@ impl Family for View {
             }
             "restore" => {
                 let restored: ViewRestoreResult = command::decode(run, self, cmd, &result)?;
-                match (restored.version, restored.restored_from) {
-                    (Some(version), Some(from)) => format!(
+                match (
+                    restored.version,
+                    restored.restored_from,
+                    restored.plugin.as_deref().filter(|p| !p.is_empty()),
+                ) {
+                    (Some(version), Some(from), _) => format!(
                         "saved {} as version {version}, restored from version {from}\n",
                         restored.view
                     ),
+                    (_, _, Some(plugin)) => {
+                        format!("{} shows what plugin {plugin} ships again\n", restored.view)
+                    }
                     _ => format!("{} shows what attn ships again\n", restored.view),
                 }
             }
@@ -157,9 +164,14 @@ impl Family for View {
 fn list(listed: &ViewListResult) -> String {
     let mut out = String::new();
     for view in &listed.views {
-        let version = view
-            .version
-            .map_or_else(|| "attn's own".to_string(), |v| format!("version {v}"));
+        let version = match (
+            view.version,
+            view.plugin.as_deref().filter(|p| !p.is_empty()),
+        ) {
+            (Some(v), _) => format!("version {v}"),
+            (None, Some(plugin)) => format!("plugin {plugin}"),
+            (None, None) => "attn's own".to_string(),
+        };
         let shown: Vec<&str> = view.shown.iter().map(|s| s.desktop.as_str()).collect();
         let shown = if shown.is_empty() {
             "not shown".to_string()

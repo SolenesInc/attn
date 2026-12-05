@@ -1300,7 +1300,9 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 	case protocol.CmdRemovePlugin:
 		d.life.Go("handleRemovePluginWS", func() { d.handleRemovePluginWS(client, msg.(*protocol.RemovePluginMessage)) })
 	case protocol.CmdSetPluginPriority:
-		d.handleSetPluginPriorityWS(client, msg.(*protocol.SetPluginPriorityMessage))
+		d.life.Go("handleSetPluginPriorityWS", func() { d.handleSetPluginPriorityWS(client, msg.(*protocol.SetPluginPriorityMessage)) })
+	case protocol.CmdSetPluginEnabled:
+		d.life.Go("handleSetPluginEnabledWS", func() { d.handleSetPluginEnabledWS(client, msg.(*protocol.SetPluginEnabledMessage)) })
 	case protocol.CmdRetryLaunch:
 		d.handleRetryLaunchWS(client, msg.(*protocol.RetryLaunchMessage))
 	case protocol.CmdUnregister:

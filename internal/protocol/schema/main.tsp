@@ -529,7 +529,9 @@ model PluginInfo {
   priority: int32;
   connected: boolean;
   running: boolean;
-  runtime_state: string; // "stopped" | "starting" | "connected" | "degraded" | "parked"
+  runtime_state: string; // "stopped" | "starting" | "connected" | "loaded" | "degraded" | "parked"
+  disabled?: boolean;
+  surfaces?: string[];
   can_uninstall: boolean;
   // Source checkout a linked plugin points at; absent for copied plugins.
   link_target?: string;
@@ -2629,6 +2631,12 @@ model SetPluginPriorityMessage {
   cmd: "set_plugin_priority";
   name: string;
   priority: int32;
+}
+
+model SetPluginEnabledMessage {
+  cmd: "set_plugin_enabled";
+  name: string;
+  enabled: boolean;
 }
 
 model ApprovePRMessage {
@@ -5122,7 +5130,8 @@ model ViewListResult {
 model ViewListing {
   name: string;
   built_in: boolean;
-  // The newest version; absent for a built-in view that was never edited.
+  plugin?: string;
+  // The newest version; absent for a built-in or plugin view that was never edited.
   version?: int32;
   // The desktops that show it.
   shown: ViewShownOn[];
@@ -5189,8 +5198,9 @@ model ViewRestoreResult {
   // The version the restore saved; absent when it dropped an override.
   version?: int32;
   restored_from?: int32;
-  // The restore dropped the override of one of attn's views, which shows what attn ships again.
+  // The restore dropped the override of a built-in or plugin view, which shows its shipped copy again.
   original?: boolean;
+  plugin?: string;
 }
 
 model ViewForkResult {

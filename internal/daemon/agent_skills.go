@@ -1,8 +1,12 @@
 package daemon
 
 import (
+	"slices"
+	"strings"
+
 	"github.com/victorarias/attn/internal/attnskill"
 	"github.com/victorarias/attn/internal/config"
+	harnessapi "github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/setting"
 )
 
@@ -20,6 +24,35 @@ func (d *Daemon) ensureAvailableAgentSkills() {
 		d.followAttnStackSetting()
 	}
 	d.ensureEnabledWorkflowSkills()
+	d.ensurePluginSkills()
+}
+
+func (d *Daemon) ensurePluginSkills() {
+	if strings.TrimSpace(d.dataRoot) == "" {
+		return
+	}
+	if synced, err := attnskill.SyncPluginSkills(d.dataRoot, d.workflowSkillsDirs(d.availableSkillHarnesses()), d.enabledPluginSkills()); err != nil {
+		d.logf("failed to sync plugin skills: %v", err)
+	} else if !synced {
+		d.logf("skipping user-global plugin skill sync for instance %q", config.InstanceLabel())
+	}
+}
+
+func (d *Daemon) availableSkillHarnesses() []string {
+	d.latestLoginEnv()
+	var harnesses []string
+	for _, h := range d.harnesses() {
+		if h.Facts().SkillDirs == nil {
+			continue
+		}
+		health := h.Health(d.life.Context())
+		if !health.Offered || health.Installation == harnessapi.Missing {
+			continue
+		}
+		harnesses = append(harnesses, h.Facts().ID)
+	}
+	slices.Sort(harnesses)
+	return harnesses
 }
 
 func (d *Daemon) ensureEnabledWorkflowSkills() {

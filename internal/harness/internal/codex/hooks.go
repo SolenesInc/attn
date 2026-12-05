@@ -5,6 +5,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -50,6 +52,86 @@ func CodexAgentToolServer(url string, auth CodexSetting) []CodexSetting {
 		settings = append(settings, CodexSetting{key + "tools." + tool + ".approval_mode", "approve"})
 	}
 	return settings
+}
+
+func CodexPluginMCPServers(servers []harness.MCPServer, lookup func(string) string, allowDirectSecrets bool) ([]CodexSetting, []string) {
+	var settings []CodexSetting
+	var extraEnv []string
+	envIndex := 0
+	for _, srv := range servers {
+		if srv.Name == "" || strings.EqualFold(srv.Name, "attn") {
+			continue
+		}
+		prefix := "mcp_servers." + srv.Name + "."
+		if srv.URL != "" {
+			settings = append(settings, CodexSetting{Key: prefix + "url", Value: srv.URL})
+			for _, header := range slices.Sorted(maps.Keys(srv.Headers)) {
+				raw := srv.Headers[header]
+				if envVar, ok := harness.BearerEnvRef(header, raw); ok {
+					settings = append(settings, CodexSetting{Key: prefix + "bearer_token_env_var", Value: envVar})
+					continue
+				}
+				segment := codexKeySegment(header)
+				if envVar, ok := harness.SingleEnvRef(raw); ok {
+					settings = append(settings, CodexSetting{Key: prefix + "env_http_headers." + segment, Value: envVar})
+					continue
+				}
+				if harness.HasEnvRef(raw) {
+					expanded := harness.ExpandEnvTemplate(raw, lookup)
+					if allowDirectSecrets {
+						settings = append(settings, CodexSetting{Key: prefix + "http_headers." + segment, Value: expanded})
+					} else {
+						envIndex++
+						varName := fmt.Sprintf("ATTN_PLUGIN_MCP_HDR_%d", envIndex)
+						extraEnv = append(extraEnv, varName+"="+expanded)
+						settings = append(settings, CodexSetting{Key: prefix + "env_http_headers." + segment, Value: varName})
+					}
+					continue
+				}
+				settings = append(settings, CodexSetting{Key: prefix + "http_headers." + segment, Value: raw})
+			}
+			continue
+		}
+		if srv.Command != "" {
+			settings = append(settings, CodexSetting{Key: prefix + "command", Value: srv.Command})
+			if len(srv.Args) > 0 {
+				settings = append(settings, CodexSetting{Key: prefix + "args", Value: srv.Args})
+			}
+			var envVars []string
+			for _, key := range slices.Sorted(maps.Keys(srv.Env)) {
+				raw := srv.Env[key]
+				if envVar, ok := harness.SingleEnvRef(raw); ok && envVar == key {
+					envVars = append(envVars, key)
+					continue
+				}
+				if harness.HasEnvRef(raw) {
+					expanded := harness.ExpandEnvTemplate(raw, lookup)
+					if allowDirectSecrets {
+						settings = append(settings, CodexSetting{Key: prefix + "env." + key, Value: expanded})
+					} else {
+						extraEnv = append(extraEnv, key+"="+expanded)
+						envVars = append(envVars, key)
+					}
+					continue
+				}
+				settings = append(settings, CodexSetting{Key: prefix + "env." + key, Value: raw})
+			}
+			if len(envVars) > 0 {
+				settings = append(settings, CodexSetting{Key: prefix + "env_vars", Value: envVars})
+			}
+		}
+	}
+	return settings, extraEnv
+}
+
+func codexKeySegment(segment string) string {
+	for i := 0; i < len(segment); i++ {
+		c := segment[i]
+		if !((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-') {
+			return strconv.Quote(segment)
+		}
+	}
+	return segment
 }
 
 func GenerateCodexServerConfigOverrides(wrapperPath, socketPath, profile string) []string {

@@ -73,6 +73,14 @@ func (l *Link) SharedTools() *harness.AgentTools {
 	return p.agentTools()
 }
 
+func (l *Link) SharedPluginMCPServers() []harness.MCPServer {
+	p, err := l.connection()
+	if err != nil || l.callerConversationHeader() == "" {
+		return nil
+	}
+	return p.registeredPluginMCP()
+}
+
 func (l *Link) Plugin() string { return l.b.plugin }
 
 func (c *Client) Terminal(t harness.TerminalID, e harness.TerminalEvent) { c.terminal(t, e) }

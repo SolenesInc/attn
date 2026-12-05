@@ -39,9 +39,12 @@ type Manifest struct {
 	Description    string `toml:"description" json:"description,omitempty"`
 	Plugin         struct {
 		Entrypoint string         `toml:"entrypoint" json:"entrypoint,omitempty"`
-		Kind       EntrypointKind `toml:"kind" json:"kind"`
-		Path       string         `toml:"path" json:"path"`
+		Kind       EntrypointKind `toml:"kind" json:"kind,omitempty"`
+		Path       string         `toml:"path" json:"path,omitempty"`
 	} `toml:"plugin" json:"plugin"`
+	Views      []ViewDeclaration      `toml:"views" json:"views,omitempty"`
+	Skills     []string               `toml:"skills" json:"skills,omitempty"`
+	MCPServers []MCPServerDeclaration `toml:"mcp_servers" json:"mcp_servers,omitempty"`
 
 	Dir        string     `toml:"-" json:"dir"`
 	LinkTarget string     `toml:"-" json:"link_target,omitempty"`
@@ -84,6 +87,9 @@ func LoadManifest(path string) (Manifest, error) {
 		manifest.Plugin.Path = manifest.Plugin.Entrypoint
 	}
 
+	hasProcessFields := manifest.Plugin.Entrypoint != "" || manifest.Plugin.Kind != "" || manifest.Plugin.Path != ""
+	hasDeclarative := len(manifest.Views) > 0 || len(manifest.Skills) > 0 || len(manifest.MCPServers) > 0
+
 	switch {
 	case manifest.Name == "":
 		return Manifest{}, errors.New("name is required")
@@ -91,27 +97,37 @@ func LoadManifest(path string) (Manifest, error) {
 		return Manifest{}, errors.New("version is required")
 	case manifest.AttnAPIVersion != APIVersion:
 		return Manifest{}, fmt.Errorf("unsupported attn_api_version %d", manifest.AttnAPIVersion)
-	case manifest.Plugin.Kind != EntrypointBun && manifest.Plugin.Kind != EntrypointExecutable:
-		return Manifest{}, errors.New(`plugin.kind must be "bun" or "executable"`)
-	case manifest.Plugin.Path == "":
-		return Manifest{}, errors.New("plugin.path is required")
-	case filepath.IsAbs(manifest.Plugin.Path):
-		return Manifest{}, errors.New("plugin.path must be relative to the plugin directory")
+	case !hasProcessFields && !hasDeclarative:
+		return Manifest{}, errors.New("manifest must declare a [plugin] entrypoint or at least one view, skill directory, or MCP server")
 	}
 
-	entrypointPath := filepath.Clean(filepath.Join(manifest.Dir, manifest.Plugin.Path))
-	if !pathWithinDir(manifest.Dir, entrypointPath) {
-		return Manifest{}, errors.New("plugin.path must stay within the plugin directory")
+	if hasProcessFields {
+		switch {
+		case manifest.Plugin.Kind != EntrypointBun && manifest.Plugin.Kind != EntrypointExecutable:
+			return Manifest{}, errors.New(`plugin.kind must be "bun" or "executable"`)
+		case manifest.Plugin.Path == "":
+			return Manifest{}, errors.New("plugin.path is required")
+		case filepath.IsAbs(manifest.Plugin.Path):
+			return Manifest{}, errors.New("plugin.path must be relative to the plugin directory")
+		}
+
+		entrypointPath := filepath.Clean(filepath.Join(manifest.Dir, manifest.Plugin.Path))
+		if !pathWithinDir(manifest.Dir, entrypointPath) {
+			return Manifest{}, errors.New("plugin.path must stay within the plugin directory")
+		}
+		info, err := os.Stat(entrypointPath)
+		if err != nil {
+			return Manifest{}, fmt.Errorf("plugin.path %q: %w", manifest.Plugin.Path, err)
+		}
+		if !info.Mode().IsRegular() {
+			return Manifest{}, fmt.Errorf("plugin.path %q must be a regular file", manifest.Plugin.Path)
+		}
+		if manifest.Plugin.Kind == EntrypointExecutable && info.Mode().Perm()&0o111 == 0 {
+			return Manifest{}, fmt.Errorf("plugin.path %q must be executable", manifest.Plugin.Path)
+		}
 	}
-	info, err := os.Stat(entrypointPath)
-	if err != nil {
-		return Manifest{}, fmt.Errorf("plugin.path %q: %w", manifest.Plugin.Path, err)
-	}
-	if !info.Mode().IsRegular() {
-		return Manifest{}, fmt.Errorf("plugin.path %q must be a regular file", manifest.Plugin.Path)
-	}
-	if manifest.Plugin.Kind == EntrypointExecutable && info.Mode().Perm()&0o111 == 0 {
-		return Manifest{}, fmt.Errorf("plugin.path %q must be executable", manifest.Plugin.Path)
+	if err := validateDeclarative(&manifest); err != nil {
+		return Manifest{}, err
 	}
 	provenance, err := readProvenance(manifest.Dir)
 	if err != nil {
@@ -435,9 +451,11 @@ func stageDir(sourceDir, pluginDir string, provenance Provenance, opts InstallOp
 		staged.discard()
 		return stagedPlugin{}, fmt.Errorf("validate installed manifest: %w", err)
 	}
-	if err := installDependencies(stagingDir, opts.Env); err != nil {
-		staged.discard()
-		return stagedPlugin{}, err
+	if staged.manifest.HasProcess() {
+		if err := installDependencies(stagingDir, opts.Env); err != nil {
+			staged.discard()
+			return stagedPlugin{}, err
+		}
 	}
 	return staged, nil
 }
@@ -485,7 +503,7 @@ func PrepareReload(name, pluginDir string, opts ReloadOptions) (Manifest, error)
 	if err != nil {
 		return Manifest{}, err
 	}
-	if !opts.SkipInstall {
+	if !opts.SkipInstall && manifest.HasProcess() {
 		if err := installDependencies(manifest.Dir, opts.Env); err != nil {
 			return Manifest{}, err
 		}
@@ -519,8 +537,10 @@ func stageLink(sourceDir, pluginDir string, opts InstallOptions) (stagedPlugin, 
 	if pathWithinDir(pluginDir, sourceDir) {
 		return stagedPlugin{}, fmt.Errorf("source %q is inside the plugin directory; use install instead", sourceDir)
 	}
-	if err := installDependencies(sourceDir, opts.Env); err != nil {
-		return stagedPlugin{}, err
+	if sourceManifest.HasProcess() {
+		if err := installDependencies(sourceDir, opts.Env); err != nil {
+			return stagedPlugin{}, err
+		}
 	}
 	return stagedPlugin{
 		manifest: sourceManifest,
@@ -792,6 +812,10 @@ func Remove(pluginDir, name string) error {
 		return fmt.Errorf("remove plugin %q: %w", name, err)
 	}
 	return nil
+}
+
+func ValidInstallName(name string) bool {
+	return name != "" && validInstallName(name)
 }
 
 func validInstallName(name string) bool {

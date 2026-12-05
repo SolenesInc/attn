@@ -750,6 +750,9 @@ func (r *codexShared) identifySideConversationTools(m *codexshared.Message, para
 		config = make(map[string]any)
 	}
 	config["shell_environment_policy.set.ATTN_TERMINAL_ID"] = terminal
+	for _, s := range r.pluginMCPSettings() {
+		config[s.Key] = s.Value
+	}
 	if tools, ok := r.host.TerminalTools(terminal); ok {
 		for _, s := range CodexAgentToolServer(tools.URL, CodexSetting{Key: "http_headers.Authorization", Value: "Bearer " + tools.Credential}) {
 			config[s.Key] = s.Value
@@ -976,11 +979,23 @@ func (r *codexShared) loadConfig(config map[string]any, contextCap int, profile 
 	if contextCap > 0 {
 		config["model_auto_compact_token_limit"] = contextCap
 	}
+	for _, s := range r.pluginMCPSettings() {
+		config[s.Key] = s.Value
+	}
 	if tools, ok := r.host.ServerTools(sharedCodexServerPrefix + profile); ok {
 		for _, s := range CodexAgentToolServer(tools.URL, CodexSetting{Key: "http_headers.Authorization", Value: "Bearer " + tools.Credential}) {
 			config[s.Key] = s.Value
 		}
 	}
+}
+
+func (r *codexShared) pluginMCPSettings() []CodexSetting {
+	servers := r.host.PluginMCPServers()
+	if len(servers) == 0 {
+		return nil
+	}
+	settings, _ := CodexPluginMCPServers(servers, harness.UserEnvLookup(r.host), true)
+	return settings
 }
 
 func grantCodexApprovals(params map[string]any, route launchcontract.ApprovalRoute) {

@@ -67,7 +67,7 @@ func addDirArgs(dirs []string) []string {
 	return args
 }
 
-func buildArgs(executable string, req harness.LaunchRequest, hookSettings string, tools *harness.AgentTools, mod claudeModSpec) []string {
+func buildArgs(executable string, req harness.LaunchRequest, hookSettings string, tools *harness.AgentTools, pluginMCP []harness.MCPServer, mod claudeModSpec) []string {
 	args := []string{executable}
 
 	if req.Conversation == "" && !req.Picker {
@@ -80,8 +80,8 @@ func buildArgs(executable string, req harness.LaunchRequest, hookSettings string
 	if mod.Dir != "" {
 		args = append(args, "--plugin-dir", mod.Dir)
 	}
-	if tools != nil {
-		args = append(args, "--mcp-config", claudeAgentToolsConfig(tools.URL))
+	if mcpConfig := claudeMCPConfig(tools, pluginMCP); mcpConfig != "" {
+		args = append(args, "--mcp-config", mcpConfig)
 	}
 	guidance := req.Guidance
 	guidance.ClaudeCodePeerTools = true
@@ -136,7 +136,7 @@ func buildEnv(req harness.LaunchRequest, tools *harness.AgentTools, mod claudeMo
 }
 
 func BuildArgsForPromptTest(req harness.LaunchRequest, hookSettings string) []string {
-	return buildArgs(claudeDefaultExecutable, req, hookSettings, nil, claudeModSpec{})
+	return buildArgs(claudeDefaultExecutable, req, hookSettings, nil, nil, claudeModSpec{})
 }
 
 func HeadlessArgs(request headless.TaskRequest, instructionsPath string) []string {
@@ -401,20 +401,51 @@ const claudeAgentToolsServer = "attn"
 // The daemon ends a script after 50 s, and its answer has to arrive first.
 const claudeAgentToolsTimeout = 60 * time.Second
 
-func claudeAgentToolsConfig(url string) string {
-	type server struct {
+func claudeMCPConfig(tools *harness.AgentTools, pluginMCP []harness.MCPServer) string {
+	type httpServer struct {
 		Type    string            `json:"type"`
 		URL     string            `json:"url"`
-		Headers map[string]string `json:"headers"`
-		Timeout int64             `json:"timeout"`
+		Headers map[string]string `json:"headers,omitempty"`
+		Timeout int64             `json:"timeout,omitempty"`
 	}
-	config := map[string]map[string]server{"mcpServers": {claudeAgentToolsServer: {
-		Type:    "http",
-		URL:     url,
-		Headers: map[string]string{"Authorization": "Bearer ${" + harness.AgentCredentialEnv + "}"},
-		Timeout: claudeAgentToolsTimeout.Milliseconds(),
-	}}}
-	data, _ := json.Marshal(config)
+	type stdioServer struct {
+		Type    string            `json:"type"`
+		Command string            `json:"command"`
+		Args    []string          `json:"args,omitempty"`
+		Env     map[string]string `json:"env,omitempty"`
+	}
+	servers := map[string]any{}
+	for _, srv := range pluginMCP {
+		if srv.Name == "" || strings.EqualFold(srv.Name, claudeAgentToolsServer) {
+			continue
+		}
+		if srv.URL != "" {
+			servers[srv.Name] = httpServer{
+				Type:    "http",
+				URL:     srv.URL,
+				Headers: srv.Headers,
+			}
+		} else if srv.Command != "" {
+			servers[srv.Name] = stdioServer{
+				Type:    "stdio",
+				Command: srv.Command,
+				Args:    srv.Args,
+				Env:     srv.Env,
+			}
+		}
+	}
+	if tools != nil {
+		servers[claudeAgentToolsServer] = httpServer{
+			Type:    "http",
+			URL:     tools.URL,
+			Headers: map[string]string{"Authorization": "Bearer ${" + harness.AgentCredentialEnv + "}"},
+			Timeout: claudeAgentToolsTimeout.Milliseconds(),
+		}
+	}
+	if len(servers) == 0 {
+		return ""
+	}
+	data, _ := json.Marshal(map[string]any{"mcpServers": servers})
 	return string(data)
 }
 

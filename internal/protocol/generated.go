@@ -10712,6 +10712,9 @@ type PluginInfo struct {
 	// Dir corresponds to the JSON schema field "dir".
 	Dir string `json:"dir"`
 
+	// Disabled corresponds to the JSON schema field "disabled".
+	Disabled *bool `json:"disabled,omitempty,omitzero"`
+
 	// HealthMessage corresponds to the JSON schema field "health_message".
 	HealthMessage *string `json:"health_message,omitempty,omitzero"`
 
@@ -10753,6 +10756,9 @@ type PluginInfo struct {
 
 	// SourceKind corresponds to the JSON schema field "source_kind".
 	SourceKind *string `json:"source_kind,omitempty,omitzero"`
+
+	// Surfaces corresponds to the JSON schema field "surfaces".
+	Surfaces []string `json:"surfaces,omitempty,omitzero"`
 
 	// Version corresponds to the JSON schema field "version".
 	Version string `json:"version"`
@@ -16070,6 +16076,17 @@ type SetClientPresenceMessage struct {
 	Visible bool `json:"visible"`
 }
 
+type SetPluginEnabledMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Enabled corresponds to the JSON schema field "enabled".
+	Enabled bool `json:"enabled"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+}
+
 type SetPluginPriorityMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -18245,6 +18262,9 @@ type ViewListing struct {
 	// Name corresponds to the JSON schema field "name".
 	Name string `json:"name"`
 
+	// Plugin corresponds to the JSON schema field "plugin".
+	Plugin *string `json:"plugin,omitempty,omitzero"`
+
 	// Shown corresponds to the JSON schema field "shown".
 	Shown []ViewShownOn `json:"shown"`
 
@@ -18628,6 +18648,9 @@ type ViewResponsesWritten struct {
 type ViewRestoreResult struct {
 	// Original corresponds to the JSON schema field "original".
 	Original *bool `json:"original,omitempty,omitzero"`
+
+	// Plugin corresponds to the JSON schema field "plugin".
+	Plugin *string `json:"plugin,omitempty,omitzero"`
 
 	// RestoredFrom corresponds to the JSON schema field "restored_from".
 	RestoredFrom *int `json:"restored_from,omitempty,omitzero"`

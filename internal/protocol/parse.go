@@ -251,6 +251,7 @@ var messageDecoders = map[string]func([]byte) (any, error){
 	CmdReloadPlugin:               decodeInto[ReloadPluginMessage],
 	CmdUpdatePlugin:               decodeInto[UpdatePluginMessage],
 	CmdSetPluginPriority:          decodeInto[SetPluginPriorityMessage],
+	CmdSetPluginEnabled:           decodeInto[SetPluginEnabledMessage],
 	CmdApprovePR:                  decodeInto[ApprovePRMessage],
 	CmdMergePR:                    decodeInto[MergePRMessage],
 	CmdInjectTestPR:               decodeInto[InjectTestPRMessage],

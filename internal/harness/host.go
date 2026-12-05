@@ -27,6 +27,8 @@ type Host interface {
 	ServerTools(subject string) (AgentTools, bool)
 	// TerminalTools are attn's tools for the agent in terminal t, and whether attn offers them.
 	TerminalTools(t TerminalID) (AgentTools, bool)
+	// PluginMCPServers are the MCP servers enabled plugins declare, in priority order.
+	PluginMCPServers() []MCPServer
 	// ExecutableHealth reports whether the harness's executable is installed on this machine, without waiting for the login environment.
 	ExecutableHealth(facts Facts, offered bool) Health
 	Sessions() HostSessions
@@ -78,6 +80,16 @@ type AgentTools struct {
 	Name         string `json:"name,omitempty"`
 	Description  string `json:"description,omitempty"`
 	Instructions string `json:"instructions,omitempty"`
+}
+
+type MCPServer struct {
+	Name        string            `json:"name"`
+	Description string            `json:"description,omitempty"`
+	URL         string            `json:"url,omitempty"`
+	Headers     map[string]string `json:"headers,omitempty"`
+	Command     string            `json:"command,omitempty"`
+	Args        []string          `json:"args,omitempty"`
+	Env         map[string]string `json:"env,omitempty"`
 }
 
 type HostSessions interface {

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -32,6 +34,7 @@ type serverConnection struct {
 	busy               map[string]string
 	ended              map[string]serverEnded
 	tools              *serverToolsRegistration
+	pluginMCP          map[string]*serverPluginMCPRegistration
 	feeds              map[feedKey]*serverFeed
 	adopting           map[string]*inFlightAdoption
 	nonWorkers         map[string]bool
@@ -45,6 +48,13 @@ type serverConnection struct {
 
 type serverToolsRegistration struct {
 	client *effectrpc.Client
+	drop   context.CancelFunc
+	live   bool
+}
+
+type serverPluginMCPRegistration struct {
+	client *effectrpc.Client
+	spec   harness.MCPServer
 	drop   context.CancelFunc
 	live   bool
 }
@@ -157,6 +167,7 @@ func (p *serverConnection) ensureLocked(ctx context.Context, l *Link, req *harne
 			return nil, err
 		}
 		p.registerAgentToolsLocked(c)
+		p.syncPluginMCPLocked(c)
 		return c, nil
 	}
 	deadline := time.Now().Add(serverStartLimit)
@@ -171,6 +182,7 @@ func (p *serverConnection) ensureLocked(ctx context.Context, l *Link, req *harne
 			}
 			p.hold(c, info)
 			p.registerAgentToolsLocked(c)
+			p.syncPluginMCPLocked(c)
 			return c, nil
 		}
 		var refused *effectrpc.Error
@@ -247,6 +259,7 @@ func (p *serverConnection) releaseLocked() {
 	p.mu.Lock()
 	c := p.control
 	p.control = nil
+	p.dropPluginMCPLocked()
 	p.finishSnapshotLocked()
 	p.mu.Unlock()
 	if c != nil {
@@ -375,6 +388,160 @@ func (p *serverConnection) agentToolsRegistered() bool {
 	return p.tools != nil && p.tools.live && p.tools.client == p.control
 }
 
+func (p *serverConnection) desiredPluginMCP() map[string]harness.MCPServer {
+	if p.callerConversationHeader() == "" {
+		return nil
+	}
+	lookup := harness.UserEnvLookup(p.c.host)
+	out := map[string]harness.MCPServer{}
+	for _, srv := range p.c.host.PluginMCPServers() {
+		if srv.Name == "" || strings.EqualFold(srv.Name, "attn") || srv.URL == "" {
+			continue
+		}
+		out[srv.Name] = harness.MCPServer{
+			Name:        srv.Name,
+			Description: srv.Description,
+			URL:         srv.URL,
+			Headers:     harness.ExpandEnvMap(srv.Headers, lookup),
+		}
+	}
+	return out
+}
+
+func (p *serverConnection) reconcilePluginMCP() {
+	p.ensureMu.Lock()
+	defer p.ensureMu.Unlock()
+	p.mu.Lock()
+	c := p.control
+	p.mu.Unlock()
+	p.syncPluginMCPLocked(c)
+}
+
+func (p *serverConnection) syncPluginMCPLocked(c *effectrpc.Client) {
+	desired := p.desiredPluginMCP()
+	var toRegister []harness.MCPServer
+	p.mu.Lock()
+	for name, reg := range p.pluginMCP {
+		want, ok := desired[name]
+		if c == nil || reg.client != c || !ok || !pluginMCPServerEqual(reg.spec, want) {
+			reg.drop()
+			delete(p.pluginMCP, name)
+		}
+	}
+	if c != nil {
+		for _, name := range slices.Sorted(maps.Keys(desired)) {
+			if reg := p.pluginMCP[name]; reg != nil && reg.client == c && pluginMCPServerEqual(reg.spec, desired[name]) {
+				continue
+			}
+			toRegister = append(toRegister, desired[name])
+		}
+	}
+	p.mu.Unlock()
+	for _, srv := range toRegister {
+		p.registerPluginMCP(c, srv)
+	}
+}
+
+func (p *serverConnection) dropPluginMCPLocked() {
+	for name, reg := range p.pluginMCP {
+		reg.drop()
+		delete(p.pluginMCP, name)
+	}
+}
+
+func (p *serverConnection) registerPluginMCP(c *effectrpc.Client, srv harness.MCPServer) {
+	ctx, drop := context.WithCancel(p.c.host.Life().Context())
+	reg := &serverPluginMCPRegistration{client: c, spec: srv, drop: drop}
+	p.mu.Lock()
+	if p.control != c {
+		p.mu.Unlock()
+		drop()
+		return
+	}
+	if p.pluginMCP == nil {
+		p.pluginMCP = make(map[string]*serverPluginMCPRegistration)
+	}
+	if prev := p.pluginMCP[srv.Name]; prev != nil {
+		prev.drop()
+	}
+	p.pluginMCP[srv.Name] = reg
+	p.mu.Unlock()
+
+	answer := make(chan error, 1)
+	params := map[string]any{"name": srv.Name, "url": srv.URL}
+	if len(srv.Headers) > 0 {
+		params["headers"] = srv.Headers
+	}
+	if !p.c.host.Life().Go("serverPluginMCP", func() {
+		acknowledged := false
+		err := c.Stream(ctx, "mcp/register", params, func(json.RawMessage) {
+			p.mu.Lock()
+			reg.live = p.pluginMCP[srv.Name] == reg
+			p.mu.Unlock()
+			if !acknowledged {
+				acknowledged = true
+				answer <- nil
+			}
+		})
+		p.mu.Lock()
+		reg.live = false
+		p.mu.Unlock()
+		if !acknowledged {
+			answer <- err
+		} else if ctx.Err() == nil {
+			p.c.host.Logf("the server at %s ended plugin MCP server %q registration: %v", p.socket, srv.Name, err)
+		}
+	}) {
+		drop()
+		return
+	}
+	wait, stop := context.WithTimeout(ctx, serverCallLimit)
+	defer stop()
+	select {
+	case err := <-answer:
+		if err != nil {
+			p.c.host.Logf("the server at %s refused plugin MCP server %q (mcp/register): %v", p.socket, srv.Name, err)
+		}
+	case <-wait.Done():
+		if ctx.Err() != nil {
+			return
+		}
+		p.c.host.Logf("the server at %s did not answer mcp/register for plugin MCP server %q within %s", p.socket, srv.Name, serverCallLimit)
+	}
+}
+
+func (p *serverConnection) registeredPluginMCP() []harness.MCPServer {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.control == nil || len(p.pluginMCP) == 0 {
+		return nil
+	}
+	var out []harness.MCPServer
+	for _, name := range slices.Sorted(maps.Keys(p.pluginMCP)) {
+		reg := p.pluginMCP[name]
+		if reg != nil && reg.live && reg.client == p.control {
+			out = append(out, reg.spec)
+		}
+	}
+	return out
+}
+
+func pluginMCPServerEqual(a, b harness.MCPServer) bool {
+	return a.Name == b.Name && a.Description == b.Description && a.URL == b.URL && maps.Equal(a.Headers, b.Headers)
+}
+
+func (c *Client) reconcilePluginMCP() {
+	c.mu.Lock()
+	connections := make([]*serverConnection, 0, len(c.connections))
+	for _, p := range c.connections {
+		connections = append(connections, p)
+	}
+	c.mu.Unlock()
+	for _, p := range connections {
+		p.reconcilePluginMCP()
+	}
+}
+
 func (c *Client) reconcileAgentTools() {
 	c.mu.Lock()
 	connections := make([]*serverConnection, 0, len(c.connections))
@@ -445,6 +612,7 @@ func (p *serverConnection) letGo(c *effectrpc.Client) (current bool) {
 		return false
 	}
 	p.control = nil
+	p.dropPluginMCPLocked()
 	p.finishSnapshotLocked()
 	return true
 }

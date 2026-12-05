@@ -154,7 +154,11 @@ func (h codexHarness) Launch(_ context.Context, req harness.LaunchRequest) (harn
 	if served, ok := h.host.TerminalTools(req.Terminal); ok && remote == "" {
 		tools = &harness.AgentTools{URL: served.URL, Credential: served.Credential}
 	}
-	cmd, err := h.directCommand(req, executable, remote, tools)
+	var pluginMCP []harness.MCPServer
+	if remote == "" {
+		pluginMCP = h.host.PluginMCPServers()
+	}
+	cmd, err := h.directCommand(req, executable, remote, tools, pluginMCP)
 	if err != nil {
 		return harness.Command{}, fmt.Errorf("prepare %s launch: %w", h.Facts().ID, err)
 	}
@@ -163,21 +167,21 @@ func (h codexHarness) Launch(_ context.Context, req harness.LaunchRequest) (harn
 	return cmd, nil
 }
 
-func (h codexHarness) directCommand(req harness.LaunchRequest, explicit, remote string, tools *harness.AgentTools) (harness.Command, error) {
+func (h codexHarness) directCommand(req harness.LaunchRequest, explicit, remote string, tools *harness.AgentTools, pluginMCP []harness.MCPServer) (harness.Command, error) {
 	facts := h.Facts()
 	req = req.Normalize(facts)
 	req.Guidance.AgentTools = tools != nil
 	socketPath := h.host.DaemonSocket()
 	wrapperPath := launchenv.ActiveAttnExecutable()
-	var overrides []string
+	var overrides, extraEnv []string
 	if facts.Signals.ReportsTools {
-		overrides = generateConfigOverrides(req, socketPath, wrapperPath, remote, tools)
+		overrides, extraEnv = generateConfigOverrides(req, socketPath, wrapperPath, remote, tools, pluginMCP, harness.UserEnvLookup(h.host))
 	}
 	executable := explicit
 	if executable == "" {
 		executable = codexDefaultExecutable
 	}
-	return harness.DirectCommand(codexExecutableEnvVar, explicit, buildArgs(executable, req, remote, overrides), buildEnv(req, socketPath, wrapperPath, tools)), nil
+	return harness.DirectCommand(codexExecutableEnvVar, explicit, buildArgs(executable, req, remote, overrides), buildEnv(req, socketPath, wrapperPath, tools, extraEnv)), nil
 }
 
 func (h codexHarness) TrustFolder(dir string) error { return h.trustCodexFolder(dir) }

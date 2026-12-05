@@ -178,6 +178,10 @@ func (h adapterHost) TerminalTools(t harness.TerminalID) (harness.AgentTools, bo
 	return harness.AgentTools{URL: tools.URL, Credential: tools.Credential, Name: catalog.Name, Description: catalog.Description, Instructions: catalog.Instructions}, true
 }
 
+func (h adapterHost) PluginMCPServers() []harness.MCPServer {
+	return h.d.enabledPluginMCPServers()
+}
+
 func (h adapterHost) ExecutableHealth(facts harness.Facts, offered bool) harness.Health {
 	return h.d.executableHealth(facts, offered)
 }

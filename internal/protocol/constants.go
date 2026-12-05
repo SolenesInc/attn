@@ -258,6 +258,7 @@ const (
 	CmdReloadPlugin               = "reload_plugin"
 	CmdUpdatePlugin               = "update_plugin"
 	CmdSetPluginPriority          = "set_plugin_priority"
+	CmdSetPluginEnabled           = "set_plugin_enabled"
 	CmdApprovePR                  = "approve_pr"
 	CmdMergePR                    = "merge_pr"
 	CmdInjectTestPR               = "inject_test_pr"

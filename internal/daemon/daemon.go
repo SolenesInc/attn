@@ -284,6 +284,7 @@ type Daemon struct {
 	startedOnce         sync.Once
 	startedCh           chan struct{}
 	plugins             *pluginRegistry
+	declarativePlugins  declarativePluginState
 	pluginSupervisorMu  sync.Mutex
 	pluginSupervisor    *pluginSupervisor
 	pluginHealthEnabled bool
@@ -693,6 +694,7 @@ func (d *Daemon) Start() error {
 	}
 	d.reapStrandedPluginRuntimes()
 	d.recoverInterruptedPluginSwaps()
+	d.refreshDeclarativePlugins()
 	d.failRunOfOtherMachines()
 	if err := d.startBridgeSocket(); err != nil {
 		return fmt.Errorf("start bridge socket: %w", err)

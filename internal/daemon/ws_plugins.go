@@ -3,7 +3,10 @@ package daemon
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -18,6 +21,7 @@ const (
 	pluginRuntimeStateStopped   = "stopped"
 	pluginRuntimeStateStarting  = "starting"
 	pluginRuntimeStateConnected = "connected"
+	pluginRuntimeStateLoaded    = "loaded"
 	pluginRuntimeStateDegraded  = "degraded"
 	pluginRuntimeStateParked    = "parked"
 )
@@ -83,7 +87,26 @@ func (d *Daemon) handleReloadPluginWS(client *wsClient, msg *protocol.ReloadPlug
 		d.sendPluginActionResult(client, "reload", name, false, err.Error())
 		return
 	}
+	if d.isPluginDisabled(name) {
+		d.reconcileDeclarativePlugins()
+		d.publishFact(FactPluginInstalled, name, nil)
+		d.sendPluginActionResult(client, "reload", name, true, "")
+		return
+	}
+	if !manifest.HasProcess() {
+		if busy := d.pluginBusyReason(name); busy != "" {
+			d.sendPluginActionResult(client, "reload", name, false, busy)
+			return
+		}
+		d.stopInstalledPlugin(name)
+		d.disconnectPlugin(name, fmt.Errorf("plugin %q reloaded without process", name))
+		d.reconcileDeclarativePlugins()
+		d.publishFact(FactPluginInstalled, name, nil)
+		d.sendPluginActionResult(client, "reload", name, true, "")
+		return
+	}
 	err = d.restartInstalledPlugin(manifest)
+	d.reconcileDeclarativePlugins()
 	d.publishFact(FactPluginInstalled, name, nil)
 	if err != nil {
 		d.sendPluginActionResult(client, "reload", name, false, err.Error())
@@ -110,9 +133,40 @@ func (d *Daemon) pluginInstallOptions() plugins.InstallOptions {
 func (d *Daemon) finishPluginSwap(client *wsClient, action string, manifest plugins.Manifest, swap *plugins.SwapHandle) {
 	defer d.publishFact(FactPluginInstalled, manifest.Name, nil)
 	if !swap.Replaced() {
+		d.reconcileDeclarativePlugins()
 		if err := d.startInstalledPlugin(manifest); err != nil {
 			d.logf("plugin %s installed but failed to start: %v", manifest.Name, err)
 		}
+		d.sendPluginActionResult(client, action, manifest.Name, true, "")
+		return
+	}
+	if d.isPluginDisabled(manifest.Name) {
+		if err := swap.Commit(); err != nil {
+			d.sendPluginActionResult(client, action, manifest.Name, false, d.restorePreviousPlugin(manifest.Name, swap, err))
+			return
+		}
+		if err := swap.DiscardPrevious(); err != nil {
+			d.logf("plugin %s replaced but its previous copy stayed behind: %v", manifest.Name, err)
+		}
+		d.reconcileDeclarativePlugins()
+		d.sendPluginActionResult(client, action, manifest.Name, true, "")
+		return
+	}
+	if !manifest.HasProcess() {
+		if busy := d.pluginBusyReason(manifest.Name); busy != "" {
+			d.sendPluginActionResult(client, action, manifest.Name, false, d.restorePreviousPlugin(manifest.Name, swap, errors.New(busy)))
+			return
+		}
+		d.stopInstalledPlugin(manifest.Name)
+		d.disconnectPlugin(manifest.Name, fmt.Errorf("plugin %q was replaced", manifest.Name))
+		if err := swap.Commit(); err != nil {
+			d.sendPluginActionResult(client, action, manifest.Name, false, d.restorePreviousPlugin(manifest.Name, swap, err))
+			return
+		}
+		if err := swap.DiscardPrevious(); err != nil {
+			d.logf("plugin %s replaced but its previous copy stayed behind: %v", manifest.Name, err)
+		}
+		d.reconcileDeclarativePlugins()
 		d.sendPluginActionResult(client, action, manifest.Name, true, "")
 		return
 	}
@@ -127,6 +181,7 @@ func (d *Daemon) finishPluginSwap(client *wsClient, action string, manifest plug
 	if err := swap.DiscardPrevious(); err != nil {
 		d.logf("plugin %s replaced but its previous copy stayed behind: %v", manifest.Name, err)
 	}
+	d.reconcileDeclarativePlugins()
 	d.sendPluginActionResult(client, action, manifest.Name, true, "")
 }
 
@@ -135,13 +190,28 @@ func (d *Daemon) restorePreviousPlugin(name string, swap *plugins.SwapHandle, ca
 		return fmt.Sprintf("%v; restoring the previous copy failed: %v", cause, err)
 	}
 	previous, err := plugins.PrepareReload(name, d.pluginDir, plugins.ReloadOptions{SkipInstall: true})
-	if err == nil {
-		err = d.restartInstalledPlugin(previous)
+	if err == nil && !d.isPluginDisabled(name) {
+		if previous.HasProcess() {
+			err = d.restartInstalledPlugin(previous)
+		} else {
+			d.stopInstalledPlugin(name)
+		}
 	}
+	d.reconcileDeclarativePlugins()
 	if err != nil {
 		return fmt.Sprintf("%v; restored the previous copy, which did not start again: %v", cause, err)
 	}
 	return fmt.Sprintf("%v; restored the previous copy", cause)
+}
+
+func (d *Daemon) pluginBusyReason(name string) string {
+	if sessions := d.appServer.PluginSessions(name); sessions > 0 {
+		return fmt.Sprintf("plugin %q owns %d open server session(s)", name, sessions)
+	}
+	if runs := d.store.ListAgentDriverRuns(name); len(runs) > 0 {
+		return fmt.Sprintf("plugin %q owns %d active delegated run(s)", name, len(runs))
+	}
+	return ""
 }
 
 func (d *Daemon) handleRemovePluginWS(client *wsClient, msg *protocol.RemovePluginMessage) {
@@ -182,6 +252,8 @@ func (d *Daemon) uninstallPlugin(client *wsClient, name, action string) {
 	}
 	d.stopAndUnregisterPlugin(name)
 	d.appServer.ForgetPlugin(name)
+	_ = d.setPluginDisabled(name, false)
+	d.reconcileDeclarativePlugins()
 
 	d.publishFact(FactPluginUninstalled, name, nil)
 	d.sendPluginActionResult(client, action, name, true, "")
@@ -204,6 +276,8 @@ func (d *Daemon) disconnectPlugin(name string, reason error) {
 }
 
 func (d *Daemon) handleSetPluginPriorityWS(client *wsClient, msg *protocol.SetPluginPriorityMessage) {
+	d.pluginActionMu.Lock()
+	defer d.pluginActionMu.Unlock()
 	name := strings.TrimSpace(msg.Name)
 	if name == "" {
 		d.sendPluginActionResult(client, "set_priority", "", false, "plugin name is required")
@@ -213,9 +287,75 @@ func (d *Daemon) handleSetPluginPriorityWS(client *wsClient, msg *protocol.SetPl
 		d.sendPluginActionResult(client, "set_priority", name, false, err.Error())
 		return
 	}
+	d.reconcileDeclarativePlugins()
 
 	d.publishFact(FactPluginPriorityChanged, name, nil)
 	d.sendPluginActionResult(client, "set_priority", name, true, "")
+}
+
+func (d *Daemon) handleSetPluginEnabledWS(client *wsClient, msg *protocol.SetPluginEnabledMessage) {
+	d.pluginActionMu.Lock()
+	defer d.pluginActionMu.Unlock()
+	action := "disable"
+	if msg.Enabled {
+		action = "enable"
+	}
+	name := strings.TrimSpace(msg.Name)
+	if name == "" {
+		d.sendPluginActionResult(client, action, "", false, "plugin name is required")
+		return
+	}
+	if !plugins.ValidInstallName(name) {
+		d.sendPluginActionResult(client, action, name, false, fmt.Sprintf("invalid plugin name %q", name))
+		return
+	}
+	if err := plugins.CheckNoPendingSwap(d.pluginDir, name); err != nil {
+		d.sendPluginActionResult(client, action, name, false, err.Error())
+		return
+	}
+	pluginRoot := filepath.Join(d.pluginDir, name)
+	manifest, err := plugins.LoadManifest(filepath.Join(pluginRoot, plugins.ManifestName))
+	if err != nil {
+		if _, statErr := os.Lstat(pluginRoot); errors.Is(statErr, os.ErrNotExist) {
+			d.sendPluginActionResult(client, action, name, false, fmt.Sprintf("plugin %q is not installed", name))
+			return
+		}
+		if msg.Enabled {
+			d.sendPluginActionResult(client, action, name, false, err.Error())
+			return
+		}
+	} else if manifest.Name != name {
+		d.sendPluginActionResult(client, action, name, false, fmt.Sprintf("plugin directory %q holds plugin %q", name, manifest.Name))
+		return
+	}
+	if !msg.Enabled {
+		if busy := d.pluginBusyReason(name); busy != "" {
+			d.sendPluginActionResult(client, action, name, false, busy)
+			return
+		}
+		if err := d.setPluginDisabled(name, true); err != nil {
+			d.sendPluginActionResult(client, action, name, false, err.Error())
+			return
+		}
+		d.stopInstalledPlugin(name)
+		d.disconnectPlugin(name, fmt.Errorf("plugin %q was disabled", name))
+		d.reconcileDeclarativePlugins()
+		d.publishFact(FactPluginHealthChanged, name, nil)
+		d.sendPluginActionResult(client, action, name, true, "")
+		return
+	}
+	if err := d.setPluginDisabled(name, false); err != nil {
+		d.sendPluginActionResult(client, action, name, false, err.Error())
+		return
+	}
+	d.reconcileDeclarativePlugins()
+	if manifest.HasProcess() {
+		if err := d.startInstalledPlugin(manifest); err != nil {
+			d.logf("plugin %s enabled but failed to start: %v", name, err)
+		}
+	}
+	d.publishFact(FactPluginHealthChanged, name, nil)
+	d.sendPluginActionResult(client, action, name, true, "")
 }
 
 func (d *Daemon) projectPluginsUpdated() {
@@ -230,6 +370,7 @@ func (d *Daemon) projectPluginsUpdated() {
 func (d *Daemon) pluginsUpdatedMessage() *protocol.PluginsUpdatedMessage {
 	catalog, manifestIssues := discoverPluginManifests(d.pluginDir)
 	priorities := d.pluginPriorities()
+	disabled := d.disabledPlugins()
 	pluginInfos := make([]protocol.PluginInfo, 0, len(catalog))
 	for _, manifest := range catalog {
 		connection := d.ensurePluginRegistry().get(manifest.Name)
@@ -255,33 +396,52 @@ func (d *Daemon) pluginsUpdatedMessage() *protocol.PluginsUpdatedMessage {
 			HealthStatus: protocol.Ptr(healthStatus),
 			CanUninstall: len(d.store.ListAgentDriverRuns(manifest.Name)) == 0 && d.appServer.PluginSessions(manifest.Name) == 0,
 		}
-		runtimePhase := pluginPhaseStopped
-		if supervised {
-			runtimePhase = runtime.Phase
-		} else if connection != nil {
-			runtimePhase = pluginPhaseConnected
+		if surfaces := manifest.DeclaredSurfaces(); len(surfaces) > 0 {
+			info.Surfaces = surfaces
 		}
-		info.RuntimePhase = protocol.Ptr(string(runtimePhase))
 		switch {
-		case runtimePhase == pluginPhaseParked:
-			info.RuntimeState = pluginRuntimeStateParked
-		case healthStatus == "unhealthy" || runtimePhase == pluginPhaseBackoff:
-			info.RuntimeState = pluginRuntimeStateDegraded
-		case connection != nil:
-			info.RuntimeState = pluginRuntimeStateConnected
-		case runtime.Running:
-			info.RuntimeState = pluginRuntimeStateStarting
+		case disabled[manifest.Name]:
+			info.Disabled = protocol.Ptr(true)
+			info.Connected = false
+			info.Running = false
+			info.RuntimePhase = protocol.Ptr(string(pluginPhaseStopped))
+			info.RuntimeState = pluginRuntimeStateStopped
+			info.HealthStatus = protocol.Ptr("disabled")
+		case !manifest.HasProcess():
+			info.Connected = false
+			info.Running = false
+			info.RuntimePhase = protocol.Ptr(pluginRuntimeStateLoaded)
+			info.RuntimeState = pluginRuntimeStateLoaded
+			info.HealthStatus = protocol.Ptr("healthy")
 		default:
-			info.RuntimeState = pluginRuntimeStateDegraded
-		}
-		if runtime.RestartAttempt > 0 {
-			info.RestartAttempt = protocol.Ptr(runtime.RestartAttempt)
-		}
-		if !runtime.NextRestartAt.IsZero() {
-			info.NextRestartAt = protocol.Ptr(runtime.NextRestartAt.Format(time.RFC3339Nano))
-		}
-		if runtime.LastExit != nil {
-			info.LastExit = protocol.Ptr(runtime.LastExit.String())
+			runtimePhase := pluginPhaseStopped
+			if supervised {
+				runtimePhase = runtime.Phase
+			} else if connection != nil {
+				runtimePhase = pluginPhaseConnected
+			}
+			info.RuntimePhase = protocol.Ptr(string(runtimePhase))
+			switch {
+			case runtimePhase == pluginPhaseParked:
+				info.RuntimeState = pluginRuntimeStateParked
+			case healthStatus == "unhealthy" || runtimePhase == pluginPhaseBackoff:
+				info.RuntimeState = pluginRuntimeStateDegraded
+			case connection != nil:
+				info.RuntimeState = pluginRuntimeStateConnected
+			case runtime.Running:
+				info.RuntimeState = pluginRuntimeStateStarting
+			default:
+				info.RuntimeState = pluginRuntimeStateDegraded
+			}
+			if runtime.RestartAttempt > 0 {
+				info.RestartAttempt = protocol.Ptr(runtime.RestartAttempt)
+			}
+			if !runtime.NextRestartAt.IsZero() {
+				info.NextRestartAt = protocol.Ptr(runtime.NextRestartAt.Format(time.RFC3339Nano))
+			}
+			if runtime.LastExit != nil {
+				info.LastExit = protocol.Ptr(runtime.LastExit.String())
+			}
 		}
 		if manifest.Description != "" {
 			info.Description = protocol.Ptr(manifest.Description)
@@ -293,10 +453,10 @@ func (d *Daemon) pluginsUpdatedMessage() *protocol.PluginsUpdatedMessage {
 			info.Source = protocol.Ptr(manifest.Source)
 			info.SourceKind = protocol.Ptr(string(manifest.SourceKind))
 		}
-		if healthMessage != "" {
+		if healthMessage != "" && !disabled[manifest.Name] && manifest.HasProcess() {
 			info.HealthMessage = protocol.Ptr(healthMessage)
 		}
-		if lastHealthAt != "" {
+		if lastHealthAt != "" && !disabled[manifest.Name] && manifest.HasProcess() {
 			info.LastHealthAt = protocol.Ptr(lastHealthAt)
 		}
 		pluginInfos = append(pluginInfos, info)

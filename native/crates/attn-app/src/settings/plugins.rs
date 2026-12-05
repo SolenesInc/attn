@@ -7,7 +7,8 @@ use std::collections::BTreeMap;
 use attn_client::{LIST_PLUGINS, plugin_action};
 use attn_protocol::{
     InstallPluginMessage, ListPluginsMessage, PluginInfo, PluginsUpdatedMessage,
-    ReloadPluginMessage, RemovePluginMessage, SetPluginPriorityMessage, UpdatePluginMessage,
+    ReloadPluginMessage, RemovePluginMessage, SetPluginEnabledMessage, SetPluginPriorityMessage,
+    UpdatePluginMessage,
 };
 use attn_ui::Tokens;
 use attn_ui::blocks::{Actions, Block, Facts, Field, Inline, List, Notice, Prose, Status};
@@ -29,6 +30,8 @@ const SET_PRIORITY: &str = "set_priority";
 const REMOVE: &str = "remove";
 const RELOAD: &str = "reload";
 const UPDATE: &str = "update";
+const ENABLE: &str = "enable";
+const DISABLE: &str = "disable";
 const INSTALL_BUTTON: &str = "settings.plugins.install";
 const PRIORITY_PREFIX: &str = "settings.plugin.";
 const PRIORITY_SUFFIX: &str = ".priority";
@@ -242,6 +245,24 @@ fn update(state: &mut State, name: &str, tx: &mut Tx) {
     );
 }
 
+fn set_enabled(state: &mut State, name: &str, enabled: bool, tx: &mut Tx) {
+    let action = if enabled { ENABLE } else { DISABLE };
+    let command = SetPluginEnabledMessage {
+        name: name.to_owned(),
+        enabled,
+        ..SetPluginEnabledMessage::new()
+    };
+    run(
+        state,
+        name.to_owned(),
+        action,
+        command,
+        None,
+        Cause::at(format!("{PRIORITY_PREFIX}{name}.{action}"), tx),
+        tx,
+    );
+}
+
 /// A priority as JavaScript's `Number` reads the typed text, so an empty field is 0.
 fn parse_priority(raw: &str) -> Option<i64> {
     if raw.is_empty() {
@@ -331,7 +352,7 @@ fn runtime(plugin: &PluginInfo) -> &str {
 
 fn runtime_tone(phase: &str) -> Tone {
     match phase {
-        "connected" => Tone::Good,
+        "connected" | "loaded" => Tone::Good,
         "starting" | "backoff" => Tone::Warn,
         "parked" => Tone::Bad,
         _ => Tone::Neutral,
@@ -420,6 +441,9 @@ fn card(state: &State, plugin: &PluginInfo, t: &Tokens) -> (ListRow, Vec<Block>)
     } else if let Some(source) = source {
         facts = facts.code(id("source"), "Source", source.clone());
     }
+    if let Some(surfaces) = plugin.surfaces.as_ref().filter(|s| !s.is_empty()) {
+        facts = facts.code(id("surfaces"), "Surfaces", surfaces.join(", "));
+    }
     if let Some(attempt) = plugin.restart_attempt {
         facts = facts.code(
             id("restart-attempt"),
@@ -466,6 +490,7 @@ fn card(state: &State, plugin: &PluginInfo, t: &Tokens) -> (ListRow, Vec<Block>)
             health.clone().into(),
             health_tone(&health),
         ));
+    let disabled = plugin.disabled == Some(true);
     let row = ListRow::new(format!("settings.plugin.{name}"), name.clone())
         .still()
         .wrap()
@@ -486,19 +511,38 @@ fn card(state: &State, plugin: &PluginInfo, t: &Tokens) -> (ListRow, Vec<Block>)
                         .into()
                 })
                 .into_iter()
-                .chain([{
-                    let removing = name.clone();
-                    Button::new("Remove")
-                        .look(Look::Danger)
-                        .size(Size::Compact)
-                        .disabled(busy || !plugin.can_uninstall)
-                        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                            remove(state, &removing, tx)
-                        })
-                        .build(t)
-                        .key(id("remove"))
-                        .into()
-                }]),
+                .chain([
+                    {
+                        let toggling = name.clone();
+                        let (label, part, next) = if disabled {
+                            ("Enable", ENABLE, true)
+                        } else {
+                            ("Disable", DISABLE, false)
+                        };
+                        Button::new(label)
+                            .size(Size::Compact)
+                            .disabled(busy || (!next && !plugin.can_uninstall))
+                            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                                set_enabled(state, &toggling, next, tx)
+                            })
+                            .build(t)
+                            .key(id(part))
+                            .into()
+                    },
+                    {
+                        let removing = name.clone();
+                        Button::new("Remove")
+                            .look(Look::Danger)
+                            .size(Size::Compact)
+                            .disabled(busy || !plugin.can_uninstall)
+                            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                                remove(state, &removing, tx)
+                            })
+                            .build(t)
+                            .key(id("remove"))
+                            .into()
+                    },
+                ]),
             Reveal::Always,
         );
     (row, under)
@@ -589,7 +633,7 @@ pub(super) fn pills(state: &State, t: &Tokens) -> Vec<El> {
     let running = listed
         .plugins
         .iter()
-        .filter(|p| p.connected || p.running)
+        .filter(|p| p.connected || p.running || p.runtime_state == "loaded")
         .count();
     let health = match problems {
         0 => El::from(tag(

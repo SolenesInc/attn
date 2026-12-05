@@ -132,6 +132,9 @@ func (d *Daemon) applySettingChange(key, value string, committed bool) {
 	if key == setting.ViewsEnabled.Key {
 		d.homeDesktopsListingChanged()
 	}
+	if spec, ok := setting.Lookup(key); ok && spec.Stage != setting.NotAFeature && spec.Group == setting.Agents {
+		d.ensurePluginSkills()
+	}
 	if harness, ok := isAgentExecutableSettingKey(key); ok {
 		d.invalidateHarnessModels(harness)
 		d.ensureAvailableAgentSkills()

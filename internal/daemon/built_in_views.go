@@ -36,9 +36,36 @@ func (d *Daemon) builtInViewDocument(profileID, name string) (tileDocument, erro
 // folder for it, unless the folder already holds exactly its files (plus any
 // sent responses).
 func (d *Daemon) shipBuiltInView(profileID, name string) error {
+	files, _ := views.Shipped(name)
+	return d.shipViewFiles(profileID, name, files)
+}
+
+func (d *Daemon) pluginViewDocument(profileID, name string) (tileDocument, error) {
+	_, overridden, err := d.store.KeptView(profileID, name)
+	if err != nil {
+		return tileDocument{}, err
+	}
+	if overridden {
+		return d.keptViewDocument(profileID, name)
+	}
+	folder, err := keptViewFolder(profileID, name)
+	if err != nil {
+		return tileDocument{}, err
+	}
+	return tileDocument{path: filepath.Join(folder, views.ViewFile)}, d.shipPluginView(profileID, name)
+}
+
+func (d *Daemon) shipPluginView(profileID, name string) error {
+	files, err := d.pluginViewFiles(name)
+	if err != nil {
+		return err
+	}
+	return d.shipViewFiles(profileID, name, files)
+}
+
+func (d *Daemon) shipViewFiles(profileID, name string, files views.Files) error {
 	d.shipping.Lock()
 	defer d.shipping.Unlock()
-	files, _ := views.Shipped(name)
 	folder, err := keptViewFolder(profileID, name)
 	if err != nil {
 		return err

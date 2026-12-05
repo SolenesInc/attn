@@ -121,23 +121,30 @@ func (d *Daemon) reapStrandedPluginRuntimes() {
 	)
 }
 
-func (d *Daemon) startDiscoveredPlugins() (discovered int) {
+func (d *Daemon) startDiscoveredPlugins() (started int) {
+	d.refreshDeclarativePlugins()
 	catalog, issues := discoverPluginManifests(d.pluginDir)
+	disabled := d.disabledPlugins()
 	d.logf("plugin discovery user_dir=%s catalog=%d issues=%d", d.pluginDir, len(catalog), len(issues))
 	for _, issue := range issues {
 		d.logf("plugin manifest skipped: %v", issue)
 	}
 	d.armPluginDriverSilenceWatchForEveryRun()
 	for _, manifest := range catalog {
+		if disabled[manifest.Name] || !manifest.HasProcess() {
+			continue
+		}
 		if err := plugins.CheckNoPendingSwap(d.pluginDir, manifest.Name); err != nil {
 			d.logf("plugin %s could not start: %v", manifest.Name, err)
 			continue
 		}
 		if err := d.startInstalledPlugin(manifest); err != nil {
 			d.logf("plugin %s failed to start: %v", manifest.Name, err)
+			continue
 		}
+		started++
 	}
-	return len(catalog)
+	return started
 }
 
 func (d *Daemon) recoverInterruptedPluginSwaps() {
@@ -147,6 +154,9 @@ func (d *Daemon) recoverInterruptedPluginSwaps() {
 }
 
 func (d *Daemon) startInstalledPlugin(manifest pluginManifest) error {
+	if !manifest.HasProcess() || d.isPluginDisabled(manifest.Name) {
+		return nil
+	}
 	return d.ensurePluginSupervisor().Ensure(manifest)
 }
 

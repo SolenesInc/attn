@@ -69,7 +69,13 @@ func (d *Daemon) registerPluginDriver(plugin *pluginConnection, params pluginDri
 		return d.store.ClaimPluginServer(agent, plugin.name)
 	}
 	bind := func() error { return d.appServer.Bind(d.pluginServerBinding(agent, plugin.name, params.Server), claim) }
-	return registry.registerDriver(plugin, params, bind)
+	if err := registry.registerDriver(plugin, params, bind); err != nil {
+		return err
+	}
+	if len(params.SkillDirs) > 0 {
+		d.ensurePluginSkills()
+	}
+	return nil
 }
 
 func (d *Daemon) pluginServerBinding(agent, plugin string, declaration *appserver.Declaration) appserver.Binding {

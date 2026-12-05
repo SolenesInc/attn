@@ -49,6 +49,14 @@ fn serving(plugins: Vec<PluginInfo>) -> Daemon {
     daemon.on("reload_plugin", |r| succeeded("reload", r));
     daemon.on("update_plugin", |r| succeeded("update", r));
     daemon.on("set_plugin_priority", |r| succeeded("set_priority", r));
+    daemon.on("set_plugin_enabled", |r| {
+        let action = if r["enabled"].as_bool() == Some(true) {
+            "enable"
+        } else {
+            "disable"
+        };
+        succeeded(action, r)
+    });
     daemon
 }
 
@@ -941,4 +949,58 @@ fn a_refused_reload_or_update_shows_its_reason_under_the_plugin_and_frees_the_ro
         );
         rest(&mut world);
     }
+}
+
+#[test]
+fn a_declarative_plugin_shows_loaded_surfaces_and_toggles_disable_and_enable() {
+    let loaded = PluginInfo {
+        name: "acme-kit".into(),
+        version: "0.2.0".into(),
+        dir: "/tmp/acme-kit".into(),
+        priority: 0,
+        connected: false,
+        running: false,
+        runtime_phase: Some("loaded".into()),
+        runtime_state: "loaded".into(),
+        health_status: Some("healthy".into()),
+        surfaces: Some(vec!["mcp".into(), "skills".into(), "views".into()]),
+        can_uninstall: true,
+        ..PluginInfo::default()
+    };
+    let mut world = World::start(serving(vec![loaded.clone()]));
+    on_plugins(&mut world);
+    assert_eq!(pills(&world), ["healthy", "1/1 running"]);
+    assert_eq!(
+        named(&world, &plugin_part("acme-kit", "runtime")).as_deref(),
+        Some("loaded")
+    );
+    assert_eq!(
+        named(&world, &plugin_part("acme-kit", "surfaces")).as_deref(),
+        Some("Surfaces mcp, skills, views")
+    );
+
+    click(&mut world, &plugin_part("acme-kit", "disable"));
+    let sent = world.daemon.sent_of("set_plugin_enabled");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["name"], "acme-kit");
+    assert_eq!(sent[0]["enabled"], false);
+
+    world.daemon.emit(PluginsUpdatedMessage {
+        plugins: vec![PluginInfo {
+            disabled: Some(true),
+            runtime_phase: Some("stopped".into()),
+            runtime_state: "stopped".into(),
+            health_status: Some("disabled".into()),
+            ..loaded
+        }],
+        ..PluginsUpdatedMessage::new()
+    });
+    world.settle();
+    assert_eq!(pills(&world), ["healthy", "0/1 running"]);
+    click(&mut world, &plugin_part("acme-kit", "enable"));
+    let sent = world.daemon.sent_of("set_plugin_enabled");
+    assert_eq!(sent.len(), 2);
+    assert_eq!(sent[1]["name"], "acme-kit");
+    assert_eq!(sent[1]["enabled"], true);
+    rest(&mut world);
 }

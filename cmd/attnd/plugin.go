@@ -39,6 +39,8 @@ Commands:
   reload <name> [--no-install]
                             restart a plugin from its current files, running bun install first unless --no-install
   update <name>             install a copied plugin again from the source it was installed from
+  enable <name>             enable a disabled plugin
+  disable <name>            disable an installed plugin without removing its files
   list                      list installed plugins
   uninstall <name>          remove a plugin that drives no open session
   remove <name>             same as uninstall
@@ -71,6 +73,12 @@ func runPluginCommand() {
 	case "update":
 		setCommandPath("plugin update")
 		runPluginUpdate()
+	case "enable":
+		setCommandPath("plugin enable")
+		runPluginSetEnabled(true)
+	case "disable":
+		setCommandPath("plugin disable")
+		runPluginSetEnabled(false)
 	case "list":
 		setCommandPath("plugin list")
 		runPluginList()
@@ -156,6 +164,28 @@ func runPluginUpdate() {
 		exit(1)
 	}
 	printPluginAction("update", map[string]any{"cmd": protocol.CmdUpdatePlugin, "name": strings.TrimSpace(os.Args[3])})
+}
+
+func runPluginSetEnabled(enabled bool) {
+	verb := "disable"
+	if enabled {
+		verb = "enable"
+	}
+	if len(os.Args) != 4 || strings.TrimSpace(os.Args[3]) == "" {
+		fmt.Fprintf(os.Stderr, "usage: attn plugin %s <name>\n", verb)
+		exit(1)
+	}
+	name := strings.TrimSpace(os.Args[3])
+	if _, err := pluginDaemonRequest(
+		map[string]any{"cmd": protocol.CmdSetPluginEnabled, "name": name, "enabled": enabled},
+		protocol.EventPluginActionResult,
+		verb,
+		30*time.Second,
+	); err != nil {
+		fmt.Fprintf(os.Stderr, "plugin %s: %v\n", verb, err)
+		exit(1)
+	}
+	printJSON(pluginCommandResult{OK: true, Name: name})
 }
 
 func printPluginAction(action string, payload map[string]any) {

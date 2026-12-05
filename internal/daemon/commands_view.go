@@ -91,6 +91,7 @@ func notKept(name string) error {
 type namedView struct {
 	name    string
 	builtIn bool
+	plugin  string
 	kept    *store.KeptView
 }
 
@@ -112,7 +113,11 @@ func (v namedView) machine(files views.Files, saver string) string {
 	if v.builtIn {
 		return ""
 	}
-	return viewMachine(files, v.kept.MachineID, saver)
+	runsOn := ""
+	if v.kept != nil {
+		runsOn = v.kept.MachineID
+	}
+	return viewMachine(files, runsOn, saver)
 }
 
 // saved places the view's newest version once a save made it.
@@ -125,24 +130,27 @@ func (d *Daemon) saved(ctx context.Context, profileID string, view namedView) {
 }
 
 func (d *Daemon) namedView(profileID, name string) (namedView, error) {
-	view := namedView{name: name, builtIn: views.BuiltIn(name)}
+	pluginName, _ := d.pluginViewOwner(name)
+	view := namedView{name: name, builtIn: views.BuiltIn(name), plugin: pluginName}
 	kept, found, err := d.store.KeptView(profileID, name)
 	switch {
 	case err != nil:
 		return view, err
 	case found:
 		view.kept = &kept
-	case !view.builtIn:
+	case !view.builtIn && view.plugin == "":
 		return view, notKept(name)
 	}
 	return view, nil
 }
 
-// files is the newest version of the view's files.
 func (d *Daemon) files(profileID string, view namedView) (views.Files, error) {
 	if view.shipped() {
-		files, _ := views.Shipped(view.name)
-		return files, nil
+		if view.builtIn {
+			files, _ := views.Shipped(view.name)
+			return files, nil
+		}
+		return d.pluginViewFiles(view.name)
 	}
 	return d.store.ViewFiles(profileID, view.name, view.kept.Version)
 }
@@ -277,9 +285,15 @@ func (d *Daemon) runViewEdit(ctx context.Context, c command.Caller, a command.Vi
 	}
 	var version int
 	if view.shipped() {
-		shipped := savedVersion(c, "as attn shipped it")
+		note := "as attn shipped it"
+		machineID := ""
+		if view.plugin != "" {
+			note = fmt.Sprintf("as plugin %s shipped it", view.plugin)
+			machineID = viewMachine(files, "", saver)
+		}
+		shipped := savedVersion(c, note)
 		shipped.SavedBy = ""
-		version, err = 2, d.store.OverrideView(profile.ID, view.name, "", shipped, kept, savedVersion(c, a.Note), files)
+		version, err = 2, d.store.OverrideView(profile.ID, view.name, machineID, shipped, kept, savedVersion(c, a.Note), files)
 	} else {
 		version, err = d.store.SaveViewVersion(profile.ID, view.name, view.version(), view.machine(files, saver), savedVersion(c, a.Note), files)
 	}
@@ -307,6 +321,9 @@ func (d *Daemon) runViewRestore(ctx context.Context, c command.Caller, a command
 		return d.restoreOriginal(profile.ID, view, a.Version)
 	}
 	if view.shipped() {
+		if view.plugin != "" {
+			return nil, command.Refuse(command.CodeNotFound, "%s shows what plugin %s ships and has no earlier version", view.name, view.plugin)
+		}
 		return nil, command.Refuse(command.CodeNotFound, "%s shows what attn ships and has no earlier version", view.name)
 	}
 	restore := view.version() - 1
@@ -341,7 +358,7 @@ func (d *Daemon) runViewRestore(ctx context.Context, c command.Caller, a command
 // restoreOriginal drops the override of one of attn's views, so the view
 // shows what attn ships again and follows attn's changes.
 func (d *Daemon) restoreOriginal(profileID string, view namedView, version *int64) (any, error) {
-	if !view.builtIn {
+	if !view.builtIn && view.plugin == "" {
 		return nil, command.Refuse(command.CodeNotBuiltIn, "%s is not one of attn's own views, so it has no original; restore one of its versions", view.name)
 	}
 	if version != nil {
@@ -360,8 +377,14 @@ func (d *Daemon) restoreOriginal(profileID string, view namedView, version *int6
 		d.evictViewStoreSchema(profileID, view.name)
 		d.noteViewsChanged()
 		d.dataSets.dirtyView(profileID, view.name)
-		if err := d.shipBuiltInView(profileID, view.name); err != nil {
-			return nil, err
+		if view.builtIn {
+			if err := d.shipBuiltInView(profileID, view.name); err != nil {
+				return nil, err
+			}
+		} else {
+			if err := d.shipPluginView(profileID, view.name); err != nil {
+				return nil, err
+			}
 		}
 		if folder, err := keptViewFolder(profileID, view.name); err == nil {
 			doc := tileDocument{path: filepath.Join(folder, views.ViewFile)}
@@ -375,7 +398,11 @@ func (d *Daemon) restoreOriginal(profileID string, view namedView, version *int6
 			d.viewAnswersChanged(profileID, doc)
 		}
 	}
-	return protocol.ViewRestoreResult{View: view.name, Original: protocol.Ptr(true)}, nil
+	result := protocol.ViewRestoreResult{View: view.name, Original: protocol.Ptr(true)}
+	if view.plugin != "" {
+		result.Plugin = protocol.Ptr(view.plugin)
+	}
+	return result, nil
 }
 
 func (d *Daemon) runViewFork(ctx context.Context, c command.Caller, a command.ViewForkArgs) (any, error) {
@@ -422,6 +449,9 @@ func (d *Daemon) runViewDelete(ctx context.Context, c command.Caller, a command.
 	named, err := d.namedView(profile.ID, a.View)
 	if err != nil {
 		return nil, err
+	}
+	if named.kept == nil {
+		return nil, command.Refuse(command.CodeBuiltIn, "%s is provided by plugin %s and cannot be deleted; disable or uninstall the plugin instead", a.View, named.plugin)
 	}
 	view := *named.kept
 	closed := []protocol.ViewShownOn{}
@@ -504,7 +534,7 @@ func (d *Daemon) viewDesktop(profile profiles.Profile, ref string) (profiles.Des
 
 // viewExists refuses a name that is neither one of attn's views nor kept.
 func (d *Daemon) viewExists(profileID, name string) error {
-	if views.BuiltIn(name) {
+	if views.BuiltIn(name) || d.hasPluginView(name) {
 		return nil
 	}
 	_, kept, err := d.store.KeptView(profileID, name)
@@ -581,6 +611,9 @@ func (d *Daemon) runViewList(_ context.Context, c command.Caller, a command.View
 	var listings []protocol.ViewListing
 	for _, name := range profiles.BuiltInViews {
 		listings = append(listings, protocol.ViewListing{Name: name, BuiltIn: true})
+	}
+	for _, pv := range d.pluginViewListings() {
+		listings = append(listings, protocol.ViewListing{Name: pv.name, Plugin: protocol.Ptr(pv.plugin)})
 	}
 	for _, view := range kept {
 		i := slices.IndexFunc(listings, func(l protocol.ViewListing) bool { return l.Name == view.Name })

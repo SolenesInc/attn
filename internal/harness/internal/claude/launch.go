@@ -23,8 +23,9 @@ func (h claudeHarness) Launch(_ context.Context, req harness.LaunchRequest) (har
 	if served, ok := h.host.TerminalTools(req.Terminal); ok {
 		tools = &harness.AgentTools{URL: served.URL, Credential: served.Credential}
 	}
+	pluginMCP := h.host.PluginMCPServers()
 	mod := h.mod.forLaunch(req.Terminal)
-	command, err := h.directCommand(req, executable, tools, mod)
+	command, err := h.directCommand(req, executable, tools, pluginMCP, mod)
 	if err != nil {
 		return harness.Command{}, fmt.Errorf("prepare %s launch: %w", h.Facts().ID, err)
 	}
@@ -40,7 +41,7 @@ func claudeExplicitExecutable(req harness.LaunchRequest) string {
 	return req.Executable
 }
 
-func (h claudeHarness) directCommand(req harness.LaunchRequest, explicit string, tools *harness.AgentTools, mod claudeModSpec) (harness.Command, error) {
+func (h claudeHarness) directCommand(req harness.LaunchRequest, explicit string, tools *harness.AgentTools, pluginMCP []harness.MCPServer, mod claudeModSpec) (harness.Command, error) {
 	facts := h.Facts()
 	req = req.Normalize(facts)
 	req.Guidance.AgentTools = tools != nil
@@ -55,5 +56,5 @@ func (h claudeHarness) directCommand(req harness.LaunchRequest, explicit string,
 	if executable == "" {
 		executable = claudeDefaultExecutable
 	}
-	return harness.DirectCommand(claudeExecutableEnvVar, explicit, buildArgs(executable, req, hookSettings, tools, mod), buildEnv(req, tools, mod)), nil
+	return harness.DirectCommand(claudeExecutableEnvVar, explicit, buildArgs(executable, req, hookSettings, tools, pluginMCP, mod), buildEnv(req, tools, mod)), nil
 }
