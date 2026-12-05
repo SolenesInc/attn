@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Two refused edits can silently discard a hidden note draft",
+  "at": "2026-12-05T22:07:21.342Z",
+  "detail": "Retain unconfirmed typing after a second refused operation and make the failure visible when the editor has switched notes.\n",
+  "severity": "p0",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/notebook/live_docs.rs",
+    "line": 196
+  },
+  "culprit": "44fa937387c9bd273a2552eddbe38bc7bc68ae43"
+}
