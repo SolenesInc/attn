@@ -4553,10 +4553,11 @@ const NOTE: &str = "---\ntype: note\n---\n# Notebook\n\nThis folder is the journ
 /// A daemon serving a notebook of three folders and `index.md`, which links to a note that is
 /// missing, on a desktop that holds `tile` beside an agent, or the editor tile `n` alone.
 fn notebook_daemon(dark: bool, tile: Option<Value>) -> Daemon {
-    let alone = tile.is_none();
-    let mut state = initial(dark, tile.unwrap_or_else(notebook_tile), vec![]);
+    let tile = tile.unwrap_or_else(notebook_tile);
+    let alone = tile["tile_kind"] == "notebook";
+    let mut state = initial(dark, tile.clone(), vec![]);
     if let Some(desktops) = state.desktops.as_mut().filter(|_| alone) {
-        desktops[0].tree_json = notebook_tile().to_string();
+        desktops[0].tree_json = tile.to_string();
         desktops[0].panes.clear();
         desktops[0].active_pane_id = "n".into();
     }
@@ -4612,20 +4613,22 @@ fn notebook_tile() -> Value {
     json!({ "type": "tile", "tile_id": "n", "tile_kind": "notebook", "tile_params": "" })
 }
 
-/// An editor tile with nothing open in it, its finder closed.
+/// An editor tile with nothing open in it, finding a note.
 fn notebook_tile_empty(dark: bool) {
     let mut world = start(notebook_daemon(dark, None));
-    world.gesture(|app| app.press("escape"));
     snap(&mut world, "notebook-tile-empty", dark);
 }
 
-/// An editor tile with `index.md` open from its tree.
+/// An editor tile with `index.md` open, as a tile left on a note opens again.
 fn notebook_tile_open(dark: bool) -> World {
-    let mut world = start(notebook_daemon(dark, None));
-    world.gesture(|app| app.press("escape"));
-    unfold_tree(&mut world, "notebook.tile.n");
-    click(&mut world, Target::key("notebook.tile.n.file.index.md"));
+    let mut world = start(notebook_daemon(dark, Some(notebook_tile_on("index.md"))));
+    world.settle();
     world
+}
+
+/// Editor tile `n` on the notebook's note `path`.
+fn notebook_tile_on(path: &str) -> Value {
+    json!({ "type": "tile", "tile_id": "n", "tile_kind": "notebook", "tile_params": path })
 }
 
 fn notebook_tile_note(dark: bool) {
@@ -4685,7 +4688,11 @@ enum Failure {
 /// down and typed into there, after the save of that edit found the file changed on disk or could
 /// not write it, with a short error or one naming a long nested path.
 fn notebook_failed_save(dark: bool, tile: bool, failure: Failure) {
-    let daemon = notebook_daemon(dark, (!tile).then(|| document_tile("m", "/repo/plan.md")));
+    let on = match tile {
+        true => notebook_tile_on("index.md"),
+        false => document_tile("m", "/repo/plan.md"),
+    };
+    let daemon = notebook_daemon(dark, Some(on));
     daemon
         .on("fs_read", |req: &Request| {
             json!({ "event": "fs_read_result", "success": true,
@@ -4701,7 +4708,7 @@ fn notebook_failed_save(dark: bool, tile: bool, failure: Failure) {
         });
     let mut world = start(daemon);
     let notebook = if tile {
-        world.gesture(|app| app.press("escape"));
+        world.settle();
         "notebook.tile.n"
     } else {
         world
@@ -8430,6 +8437,7 @@ fn queue_runs(dark: bool, open: bool, name: &str) {
         session.state = "waiting_input".into();
         session.turn_owed = Some(true);
         session.turn_opened_at = Some(opened.into());
+        session.automations_queue = Some(true);
         session.automation = Some(AutomationProvenance {
             definition_id: 1,
             definition_name: "Morning digest".into(),
