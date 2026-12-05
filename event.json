@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P0: Two refused edits can silently discard a hidden note draft",
+  "at": "2026-12-05T22:07:40.796Z",
+  "detail": "Retain unconfirmed typing after a second refused operation and make the failure visible when the editor has switched notes.\n"
+}
