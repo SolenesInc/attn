@@ -29,6 +29,7 @@ use attn_protocol::{
     OutpostUpdate, PR, PartyView, PhoneLink, PhonesUpdatedMessage, Profile, RateLimitedMessage,
     RecentFilesResultMessage, RecentLocation, RecentLocationsResultMessage,
     RecordCommandUsageResultMessage, RefreshPRsResultMessage, RepoInfo,
+    RepositoriesReadResultMessage, Repository, RepositoryCheckout, RepositoryPlace,
     ResolveSessionsResultMessage, ResolvedSession, ReviewBundle, ReviewFile, ReviewFlow,
     ReviewFlowGroup, ReviewFlowMessage, ReviewFlowParticipant, ReviewNotShown, ReviewNote,
     ReviewRow, ReviewStop, Seed, SeedCheck, SeedContinuation, SeedDocument,
@@ -3878,6 +3879,154 @@ fn launcher_outposts_from(dark: bool, inline: bool, typed: Option<&str>, relayin
         None if relaying => "remote-home-launcher",
         None if inline => "launcher-outposts-inline",
         None => "launcher-outposts",
+    };
+    snap(&mut world, name, dark);
+}
+
+/// What the routed launcher shows: its rows, a repository's places, or a cold `owner/name`.
+#[derive(Clone, Copy)]
+enum Routed {
+    Rows,
+    Places,
+    Cold,
+}
+
+/// The launcher with repository_resolver_enabled on: shop cloned on this machine and on
+/// ai-sandbox and pinned to ai-sandbox, api on this machine alone, lab lacking both, and field-lab
+/// lost.
+fn launcher_routed(dark: bool, step: Routed) {
+    let outpost = |id: &str, name: &str, state: &str, reach: &str| OutpostInfo {
+        id: id.into(),
+        name: name.into(),
+        destination: format!("{name}:2200"),
+        state: state.into(),
+        reach: reach.into(),
+        state_since: "2026-11-13T08:00:00Z".into(),
+        ..OutpostInfo::default()
+    };
+    let mut state = launcher_state(dark, false);
+    state.outposts = Some(vec![
+        outpost("outpost-ai", "ai-sandbox", "connected", "reachable"),
+        outpost("outpost-lab", "lab", "connected", "reachable"),
+        outpost("outpost-field", "field-lab", "lost", "unreachable"),
+    ]);
+    if let Some(settings) = state.settings.as_mut() {
+        settings.insert("repository_resolver_enabled".into(), "true".into());
+    }
+    let daemon = launcher_serving(state);
+    daemon
+        .on("get_recent_locations", |_: &Request| {
+            let recent = |host: Option<&str>, path: &str, repo: bool| RecentLocation {
+                host: host.map(str::to_owned),
+                path: path.into(),
+                repo_root: repo.then(|| path.into()),
+                last_seen: "2026-11-13T08:00:00Z".into(),
+                use_count: 1,
+            };
+            message(RecentLocationsResultMessage {
+                success: true,
+                home_path: Some("/home/me".into()),
+                recent_locations: vec![
+                    recent(Some("outpost-ai"), SHOP, true),
+                    recent(None, SHOP, true),
+                    recent(None, "/home/me/projects/api", true),
+                    recent(None, "/home/me/notes", false),
+                ],
+                ..RecentLocationsResultMessage::new()
+            })
+        })
+        .on("repositories_read", |r: &Request| {
+            let checkout = |path: &str, branch: &str, main_repo: Option<&str>| RepositoryCheckout {
+                path: path.into(),
+                branch: branch.into(),
+                main_repo: main_repo.map(str::to_owned),
+                origin: "git@github.com:acme/shop.git".into(),
+            };
+            let place = |machine: &str, name: &str, reach: &str, checkouts| RepositoryPlace {
+                machine: machine.into(),
+                name: name.into(),
+                reach: reach.into(),
+                checkouts,
+                ..RepositoryPlace::default()
+            };
+            let away = RepositoryPlace {
+                unanswered: Some("lost".into()),
+                ..place("outpost-field", "field-lab", "unreachable", vec![])
+            };
+            message(RepositoriesReadResultMessage {
+                request_id: r["request_id"].as_str().unwrap_or_default().into(),
+                success: true,
+                repositories: vec![
+                    Repository {
+                        identity: "github.com/acme/shop".into(),
+                        name: "shop".into(),
+                        last_used: Some("2026-11-13T08:00:00Z".into()),
+                        pinned_to: Some("outpost-ai".into()),
+                        places: vec![
+                            RepositoryPlace {
+                                default_clone: Some(SHOP.into()),
+                                ..place(
+                                    "home",
+                                    "This Mac",
+                                    "here",
+                                    vec![
+                                        checkout(SHOP, "main", None),
+                                        checkout(
+                                            &format!("{SHOP}--feature"),
+                                            "feature",
+                                            Some(SHOP),
+                                        ),
+                                    ],
+                                )
+                            },
+                            place(
+                                "outpost-ai",
+                                "ai-sandbox",
+                                "reachable",
+                                vec![checkout(SHOP, "main", None)],
+                            ),
+                            place("outpost-lab", "lab", "reachable", vec![]),
+                            away.clone(),
+                        ],
+                    },
+                    Repository {
+                        identity: "github.com/acme/api".into(),
+                        name: "api".into(),
+                        last_used: Some("2026-11-12T08:00:00Z".into()),
+                        places: vec![
+                            place(
+                                "home",
+                                "This Mac",
+                                "here",
+                                vec![checkout("/home/me/projects/api", "main", None)],
+                            ),
+                            place("outpost-ai", "ai-sandbox", "reachable", vec![]),
+                            place("outpost-lab", "lab", "reachable", vec![]),
+                            away,
+                        ],
+                        ..Repository::default()
+                    },
+                ],
+                ..RepositoriesReadResultMessage::new()
+            })
+        });
+    let mut world = start(daemon);
+    press(&mut world, Action::SessionNew);
+    let name = match step {
+        Routed::Rows => "launcher-routed",
+        Routed::Places => {
+            world.gesture(|app| {
+                app.key(KeyEvent {
+                    key: Key::Right,
+                    mods: Mods::default(),
+                })
+            });
+            "launcher-routed-places"
+        }
+        Routed::Cold => {
+            world.gesture(|app| app.type_text("acme/billing"));
+            "launcher-routed-clone"
+        }
     };
     snap(&mut world, name, dark);
 }
@@ -11520,6 +11669,13 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         });
         scene("launcher_outposts_browse", || {
             launcher_outposts(dark, false, Some("~/projects/"))
+        });
+        scene("launcher_routed", || launcher_routed(dark, Routed::Rows));
+        scene("launcher_routed_places", || {
+            launcher_routed(dark, Routed::Places)
+        });
+        scene("launcher_routed_clone", || {
+            launcher_routed(dark, Routed::Cold)
         });
         scene("shortcuts", || shortcuts(dark));
         scene("agent_palette", || agent_palette(dark));

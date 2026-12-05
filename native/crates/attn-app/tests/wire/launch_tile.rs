@@ -622,3 +622,37 @@ fn a_launching_tile_on_another_desktop_does_not_tick_while_hidden() {
         "launching tile on non-drawn desktop d1 must not keep ticking while d2 is shown"
     );
 }
+
+#[test]
+fn a_routed_start_whose_clone_fails_shows_the_clone_its_sign_in_state_and_retry_and_no_folder() {
+    const CLONING: &str =
+        "Cloning https://github.com/acme/shop.git to ~/projects/shop on ai-sandbox";
+    const SIGN_IN: &str = "github.com sign-in on this machine: gh is not signed in";
+    let launch = SessionLaunch {
+        steps: vec![
+            step("harness", "Check Claude Code", "done"),
+            LaunchStep {
+                error: Some(format!("git clone: repository not found. {SIGN_IN}")),
+                ..step("repository", CLONING, "failed")
+            },
+            step("terminal", "Start Claude Code", "pending"),
+        ],
+        ..SessionLaunch::default()
+    };
+    let mut state = state(launch);
+    for session in state.sessions.iter_mut().flatten() {
+        session.directory = String::new();
+        session.host = Some("ai-sandbox".into());
+    }
+    let mut world = World::start(Daemon::scripted().state(state));
+    world.open_desktop();
+
+    let words = super::drawn_words(&world, "launch.s1").expect("the launch tile draws");
+    assert!(words.contains(CLONING), "the clone's text: {words}");
+    assert!(words.contains(SIGN_IN), "the sign-in state: {words}");
+    assert!(drawn(&world, "launch.s1.retry"));
+    assert!(
+        !words.contains(" · ") && !words.contains("least busy"),
+        "no empty folder and no routing reason: {words}"
+    );
+}
