@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "d81188243f59c3749a4a68a7a803ae22ad4faa2d",
+  "head": "e0242058a8429c134eb6d8a5bd72759b29dd23c6",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 626.394,
+    "ranOn": "38849d7dfb8b10ce61a3c9ef417ae3e2538a4ffc"
+  },
+  "noMediaReason": "CLI and daemon only; terminal evidence is on seed s-9nsmfb",
+  "recordings": []
+}
