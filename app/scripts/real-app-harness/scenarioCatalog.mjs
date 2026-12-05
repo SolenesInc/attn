@@ -149,7 +149,7 @@ export const scenarioCatalog = [
   {
     id: 'native-waiting-section',
     runnerId: 'NATIVE-WAITING-SECTION',
-    label: "Home's Sessions view lists a delegate that closed into a wait under Waiting, draws nothing while idle, and Wake now resumes it and moves its row under Ended waits",
+    label: "Home's Sessions view lists a delegate that closed into a wait under Waiting, draws nothing while idle, and Wake now resumes it and its row leaves Waiting",
     command: ['node', 'scripts/real-app-harness/scenario-native-waiting-section.mjs'],
   },
   {

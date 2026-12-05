@@ -452,7 +452,6 @@ type waitRowShown struct {
 	Tender        string   `json:"tender"`
 	Next          string   `json:"next"`
 	Wakes         string   `json:"wakes"`
-	Cause         string   `json:"cause"`
 	Said          string   `json:"said"`
 	Commands      []string `json:"commands"`
 	Mark          string   `json:"mark"`
@@ -534,14 +533,10 @@ func TestWakeNowOnHomesWaitingRowResumesTheClosedTenderWithItsNoteAndTheRowEnds(
 		t.Fatalf("the woken tender's seed mailbox holds %+v, want the wake", mail)
 	}
 	endedBy(t, cli, seed, protocol.SeedWaitEndCauseWakeNow, true)
-	ended := homeSessionsTile(t, app, mark, func(v *protocol.ViewDocument) bool {
+	homeSessionsTile(t, app, mark, func(v *protocol.ViewDocument) bool {
 		_, waiting := waitRowFor(t, v, "waits", seed)
-		_, ended := waitRowFor(t, v, "ended_waits", seed)
-		return !waiting && ended
+		return !waiting
 	})
-	if row, _ := waitRowFor(t, ended.View, "ended_waits", seed); row.Cause != string(protocol.SeedWaitEndCauseWakeNow) || !strings.Contains(row.Said, "Woken now") || !slices.Equal(row.Commands, []string{"open"}) {
-		t.Fatalf("the ended row of %s is %+v, want it woken now and only opening the seed", seed, row)
-	}
 }
 
 func TestCancelOnHomesWaitingRowEndsTheWaitWithoutWakingTheTender(t *testing.T) {
@@ -554,15 +549,11 @@ func TestCancelOnHomesWaitingRowEndsTheWaitWithoutWakingTheTender(t *testing.T) 
 	if ran := runViewCommandOn(t, app, tile, "cancel-wait", listOf(t, tile.View, "waits"), seed); !ran.Success {
 		t.Fatalf("cancel-wait on the waiting row: %s", protocol.Deref(ran.Error))
 	}
-	ended := homeSessionsTile(t, app, mark, func(v *protocol.ViewDocument) bool {
+	homeSessionsTile(t, app, mark, func(v *protocol.ViewDocument) bool {
 		_, waiting := waitRowFor(t, v, "waits", seed)
-		_, ended := waitRowFor(t, v, "ended_waits", seed)
-		return !waiting && ended
+		return !waiting
 	})
 	endedBy(t, cli, seed, protocol.SeedWaitEndCauseCanceled, false)
-	if row, _ := waitRowFor(t, ended.View, "ended_waits", seed); !strings.HasPrefix(row.Said, "Canceled") {
-		t.Fatalf("the ended row of %s is %+v, want it canceled", seed, row)
-	}
 	w.awaitJobsSettled()
 	stillClosed(t, cli, delegated, "Cancel")
 }
@@ -627,12 +618,11 @@ func TestRepeatedWakeNowAfterUnblockingResumesTheWaitingTender(t *testing.T) {
 	endedBy(t, cli, seed, protocol.SeedWaitEndCauseWakeNow, true)
 	homeSessionsTile(t, app, mark, func(v *protocol.ViewDocument) bool {
 		_, waiting := waitRowFor(t, v, "waits", seed)
-		_, ended := waitRowFor(t, v, "ended_waits", seed)
-		return !waiting && ended
+		return !waiting
 	})
 }
 
-func TestAWaitEndedByItsSeedWitheringStaysUnderEndedWaitsNamedByItsSeed(t *testing.T) {
+func TestAWaitEndedByItsSeedWitheringLeavesTheWaitingSection(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
 	delegated, _ := waitingTenderOnHome(t, w)
@@ -642,12 +632,9 @@ func TestAWaitEndedByItsSeedWitheringStaysUnderEndedWaitsNamedByItsSeed(t *testi
 	if _, err := cli.WithGardenProfile(protocol.Deref(delegated.ProfileID), "").SeedTransition("", seed, "wither", "no longer needed", true, client.SeedTransitionOptions{}); err != nil {
 		t.Fatalf("wither %s: %v", seed, err)
 	}
-	ended := homeSessionsTile(t, app, mark, func(v *protocol.ViewDocument) bool {
+	homeSessionsTile(t, app, mark, func(v *protocol.ViewDocument) bool {
 		_, waiting := waitRowFor(t, v, "waits", seed)
-		_, ended := waitRowFor(t, v, "ended_waits", seed)
-		return !waiting && ended
+		return !waiting
 	})
-	if row, _ := waitRowFor(t, ended.View, "ended_waits", seed); row.Tender != seed || !strings.HasPrefix(row.Said, "Ended when the seed closed") {
-		t.Fatalf("the ended row of %s is %+v, want it named by its seed and ended when the seed closed", seed, row)
-	}
+	endedBy(t, cli, seed, protocol.SeedWaitEndCauseSeedClosed, false)
 }

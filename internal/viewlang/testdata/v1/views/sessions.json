@@ -292,73 +292,6 @@
       "markdown": {
         "text": [
           {
-            "text": "## Ended waits"
-          }
-        ]
-      },
-      "name": "markdown"
-    },
-    {
-      "line": 53,
-      "list": {
-        "count": true,
-        "foldable": true,
-        "items": {
-          "field": [
-            "ended_waits"
-          ]
-        },
-        "slots": {
-          "aside": [
-            {
-              "field": [
-                "ended_at"
-              ],
-              "format": "ago"
-            }
-          ],
-          "lead": [
-            {
-              "field": [
-                "mark"
-              ]
-            }
-          ],
-          "press": {
-            "args": [],
-            "command": "open"
-          },
-          "sub": [
-            {
-              "field": [
-                "said"
-              ]
-            }
-          ],
-          "title": [
-            {
-              "field": [
-                "tender"
-              ]
-            },
-            {
-              "text": ": "
-            },
-            {
-              "field": [
-                "next"
-              ]
-            }
-          ]
-        }
-      },
-      "name": "list"
-    },
-    {
-      "line": 61,
-      "markdown": {
-        "text": [
-          {
             "text": "## Snoozed"
           }
         ]
@@ -366,7 +299,7 @@
       "name": "markdown"
     },
     {
-      "line": 63,
+      "line": 53,
       "list": {
         "count": true,
         "foldable": true,

@@ -846,9 +846,6 @@ fn waiting() -> Value {
             &["open", "resume-here", "hand-over", "cancel-wait"]
         ),
     ]);
-    values["ended_waits"] = json!([{"id": "s-done", "slug": "s-done", "seed": "Tidy up", "tender": "api",
-        "next": "Check the rollout", "ended_at": ago(120), "cause": "deadline", "mark": "✓",
-        "said": "Reached its deadline · woke api", "commands": ["open"]}]);
     values
 }
 
@@ -866,7 +863,7 @@ fn waits_shown() -> World {
     world
 }
 
-/// What the row of the Waiting or Ended waits list whose title says `title` draws, as its
+/// What the row of the Waiting list whose title says `title` draws, as its
 /// parts name themselves, and its controls by name.
 fn wait_row(world: &World, title: &str) -> (Vec<String>, Vec<String>) {
     let row = the_row(world, BuiltInView::Sessions, title);
@@ -891,7 +888,7 @@ fn the_wait_control(world: &World, title: &str, name: &str) -> String {
 }
 
 #[test]
-fn the_waiting_section_lists_who_waits_for_what_until_when_how_it_wakes_and_the_waits_that_ended() {
+fn the_waiting_section_lists_who_waits_for_what_until_when_and_how_it_wakes() {
     let mut world = waits_shown();
     for (title, mark, said, controls) in [
         (
@@ -928,29 +925,19 @@ fn the_waiting_section_lists_who_waits_for_what_until_when_how_it_wakes_and_the_
         }
         assert_eq!(offered, controls, "the controls of the Waiting row {title}");
     }
-    let (shown, offered) = wait_row(&world, "api: Check the rollout");
-    for part in ["✓", "Reached its deadline · woke api", "2h ago"] {
-        assert!(
-            shown.iter().any(|s| s == part),
-            "the ended row does not say {part:?}: {shown:?}"
-        );
-    }
-    assert!(offered.is_empty(), "an ended wait offers {offered:?}");
     assert!(
         world.runtime_rests_for(std::time::Duration::from_secs(59)),
         "the Waiting section draws nothing until the minute its countdowns move on"
     );
 
     shows(&mut world, BuiltInView::Sessions, sessions());
-    for heading in ["Waiting", "Ended waits"] {
-        assert!(
-            (world.screen())
-                .find(Target::role("heading").name(heading))
-                .is_none(),
-            "Sessions shows {heading} with no waits:\n{}",
-            world.screen()
-        );
-    }
+    assert!(
+        (world.screen())
+            .find(Target::role("heading").name("Waiting"))
+            .is_none(),
+        "Sessions shows Waiting with no waits:\n{}",
+        world.screen()
+    );
 }
 
 #[test]

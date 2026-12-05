@@ -15,7 +15,7 @@ import { UiAutomationClient } from './uiAutomationClient.mjs';
 const options = parseCommonArgs(process.argv.slice(2));
 const runner = createScenarioRunner(options, {
   scenarioId: 'NATIVE-WAITING-SECTION', tier: 'tier2-local-mock-agent', prefix: 'native-waiting-section',
-  metadata: { focus: "Home's Sessions view lists a delegate that closed into a wait under Waiting, draws nothing while idle, and Wake now resumes the delegate and moves its row under Ended waits" },
+  metadata: { focus: "Home's Sessions view lists a delegate that closed into a wait under Waiting, draws nothing while idle, and Wake now resumes the delegate and its row leaves Waiting" },
 });
 const instance = currentHarnessInstance();
 const attn = (...args) => execFileSync(appCliInTree(options.appPath), args, { encoding: 'utf8', env: instanceCliEnv(instance) });
@@ -44,7 +44,6 @@ function nodesWhere(node, test, found = []) {
 
 const subtitled = (start) => (row) => nodesWhere(row, (part) => part.key === `${row.key}.subtitle` && part.name?.startsWith(start)).length > 0;
 const waitingFor = (seed) => ({ list: 'Waiting', row: subtitled(`${seed} `) });
-const endedWoken = { list: 'Ended waits', row: (row) => row.name?.endsWith(`: ${NOTE}`) && subtitled('Woken now · woke ')(row) };
 
 function waitRow(tree, { list, row }) {
   const [tile] = nodesWhere(tree, (n) => n.key === SESSIONS_TILE);
@@ -160,8 +159,7 @@ try {
     await driver.click({ key: row.controls['Wake now'] });
     await observer.waitFor(() => observer.getSession(tender), 'Wake now resumes the delegate', 60_000);
     await driver.waitFor({ key: row.controls['Wake now'] }, { gone: true, timeoutMs: 60_000 });
-    const ended = await rowNow(endedWoken, () => true, 'the row under Ended waits, woken now');
-    runner.assert(!ended.controls['Wake now'] && !ended.controls.Cancel, 'the ended row offers no wake or cancel', ended);
+    runner.assert(!waitRow(await driver.tree(), waitingFor(seed)), 'the woken wait leaves Waiting');
     await driver.atRest();
     await shot('woken');
   });

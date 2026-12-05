@@ -48,16 +48,6 @@ press: open
 controls: wake-now, resume-here, hand-over, cancel-wait
 :::
 
-## Ended waits
-
-:::list ended_waits foldable count
-lead: {mark}
-title: {tender}: {next}
-sub: {said}
-aside: {ended_at|ago}
-press: open
-:::
-
 ## Snoozed
 
 :::list snoozed foldable count

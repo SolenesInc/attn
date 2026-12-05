@@ -408,7 +408,7 @@ func (d *Daemon) dataSetFacts(profileID string, names []string, rateLimitedUntil
 		facts.asks = d.asksSnapshot(profileID, d.asks()).Asks
 	}
 	if needSeeds {
-		facts.seeds, facts.closedWaited = d.dataSetSeeds(profileID)
+		facts.seeds = d.dataSetSeeds(profileID)
 	}
 	if needPRs {
 		facts.prs = protocol.PRsToValues(d.store.ListPRs(""))

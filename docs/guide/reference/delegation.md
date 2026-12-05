@@ -512,8 +512,8 @@ agent, and how long until the deadline. A wait whose wake is at risk says why.
 deadline would. **Cancel** clears the wait and wakes nobody, as `--clear` does.
 A wait whose resume is blocked offers **Resume here**, which resumes the agent
 where it worked, and **Hand over**, which opens the seed with a handover to a
-new agent. **Ended waits** below it lists the waits that ended in the last 24
-hours, each with how it ended and whom it woke.
+new agent. A wait leaves the list when it ends; `attn seed show` says how it
+ended.
 
 A resumed agent ends its turn by waiting again, by harvesting the seed, by
 asking you with `attn ask`, or by reporting. Like any agent that stops, it is
