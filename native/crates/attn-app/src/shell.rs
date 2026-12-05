@@ -843,6 +843,17 @@ fn title_bar_covered(state: &State) -> bool {
 
 const COVERED_OPACITY: f32 = 0.45;
 
+/// Whether a surface holds the window in place of the desktop, so no tile shows: Manage crew,
+/// the garden over the whole window, and the layers set under the title bar.
+pub(crate) fn holds_the_window(state: &State) -> bool {
+    crate::crew::is_open(state)
+        || crate::garden::mode(state) == crate::garden::Mode::Full
+        || matches!(
+            state.window.layer,
+            Some(Layer::Ledger | Layer::Notebook | Layer::Asks)
+        )
+}
+
 /// The name of a non-production instance, so its window never passes for production's.
 fn instance_marker(state: &State, t: &Tokens) -> Option<El> {
     let name = state.instance.as_str();

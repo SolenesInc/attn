@@ -234,7 +234,8 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
             ))
         })
     });
-    let tabs = desktop.and_then(|d| review_tabs(d, desk.row(&d.id).view.clone(), t));
+    let tabs =
+        desktop.and_then(|d| review_tabs(d, &facts.tile_contents, desk.row(&d.id).view.clone(), t));
     let tiles = col()
         .key(TILES)
         .on_drag(|state: &mut State, d: &mut rune::Drag, tx: &mut Tx| {
@@ -268,7 +269,12 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
 
 /// A tab for each document on `desktop` while one of them is shown alone and it holds more
 /// than one: a press shows that document alone.
-fn review_tabs(desktop: &Desktop, view: super::layout::View, t: &Tokens) -> Option<El> {
+fn review_tabs(
+    desktop: &Desktop,
+    contents: &attn_client::TileContents,
+    view: super::layout::View,
+    t: &Tokens,
+) -> Option<El> {
     let super::layout::View::Focused(shown) = view else {
         return None;
     };
@@ -276,10 +282,15 @@ fn review_tabs(desktop: &Desktop, view: super::layout::View, t: &Tokens) -> Opti
         .leaves()
         .into_iter()
         .filter_map(|leaf| match leaf.tile()? {
-            (kind @ ("markdown" | "seed"), params) => Some((
-                leaf.id.clone(),
-                crate::sidebar::model::document_tab(kind, params),
-            )),
+            (kind @ ("markdown" | "seed"), params) => {
+                let key = attn_client::TileKey {
+                    desktop: desktop.id.clone(),
+                    tile: leaf.id.clone(),
+                };
+                let content = contents.get(&key).map(|c| &*c.message);
+                let name = crate::sidebar::model::document_tab(kind, params, content);
+                Some((leaf.id.clone(), name))
+            }
             _ => None,
         })
         .collect();

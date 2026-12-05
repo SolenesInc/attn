@@ -303,10 +303,18 @@ pub fn tile_title(
     }
 }
 
-/// What a review document's tab names it: its file's name, or for a seed its id.
-pub fn document_tab(kind: &str, params: &str) -> String {
+/// What a review document's tab names it: a scripted view's title, else its file's name, or
+/// for a seed its id.
+pub fn document_tab(
+    kind: &str,
+    params: &str,
+    content: Option<&attn_protocol::DesktopTileContentMessage>,
+) -> String {
     if let Some(view) = crate::BuiltInView::shown_by(kind, Some(params)) {
         return view.title().to_owned();
+    }
+    if let Some(title) = content.and_then(scripted_title) {
+        return title;
     }
     let path = if kind == "markdown" {
         path_in(params)
@@ -326,6 +334,17 @@ fn basename(path: &str) -> String {
         .filter(|s| !s.is_empty())
         .unwrap_or(trimmed)
         .to_owned()
+}
+
+/// The title a scripted view begins with, the one heading a view with a script may hold.
+fn scripted_title(content: &attn_protocol::DesktopTileContentMessage) -> Option<String> {
+    let scripted = (content.view.as_ref())
+        .is_some_and(|view| view.parts.iter().any(|part| part.script.is_some()));
+    let first = (content.content.lines().map(str::trim))
+        .find(|line| !line.is_empty() && !(line.starts_with("<!--") && line.ends_with("-->")))?;
+    (scripted && first.starts_with("# "))
+        .then(|| document_title(&content.content))
+        .flatten()
 }
 
 fn shows_a_view(kind: &str, params: &str) -> bool {

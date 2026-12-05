@@ -503,6 +503,125 @@ fn a_tile_folded_in_an_accordion_stack_runs_no_entry_and_hears_how_long_it_was_f
     );
 }
 
+/// The scripted view tile `m` popped out into a window of its own, beside its neighbor `n`.
+fn popped_out() -> Desktop {
+    let mut m = tile("m", VIEW);
+    m["window"] = json!({"x": 600.0, "y": 20.0, "width": 700.0, "height": 500.0});
+    desktop(row(vec![tile("n", NEIGHBOR), m]), "n")
+}
+
+fn said_in_window(world: &World, window: &str) -> String {
+    (world
+        .tile_screen(window)
+        .descendants(Target::key("tile.m"))
+        .into_iter())
+    .flat_map(|n| [n.name, n.value])
+    .flatten()
+    .collect::<Vec<_>>()
+    .join(" ")
+}
+
+#[test]
+fn a_popped_out_tile_whose_window_is_off_screen_runs_no_entry_and_hears_how_long_it_was_away() {
+    let mut world = start_on(popped_out());
+    show(&mut world, scripted(AWAY, two_cards()));
+    let window = world.tile_windows().remove(0).key;
+    frames(&mut world, 10);
+    let said = said_in_window(&world, &window);
+    let before: u64 = (said.split_once(" frames"))
+        .and_then(|(count, _)| count.split_whitespace().last()?.parse().ok())
+        .unwrap_or_else(|| panic!("the popped-out tile counts no frames: {said:?}"));
+    assert!(before >= 10, "{said:?}");
+
+    world.cover_tile_window(&window, true);
+    world.advance(Duration::from_secs(5));
+    assert!(
+        world.tile_windows_are_at_rest(),
+        "an off-screen tile window keeps drawing"
+    );
+    world.cover_tile_window(&window, false);
+    frames(&mut world, 2);
+    let back = format!("back after 5 s at frame {before}");
+    let said = said_in_window(&world, &window);
+    assert!(said.contains(&back), "{back:?} is not said in {said:?}");
+}
+
+#[test]
+fn a_tile_under_a_surface_that_holds_the_window_runs_no_entry_and_hears_how_long_it_was_away() {
+    let dispatch = |world: &mut World, action: &Action| {
+        world.gesture(|app| {
+            app.update(|state, tx| {
+                attn_app::dispatch(state, action.clone(), tx);
+            })
+        });
+    };
+    let docked_garden = [Action::BoardOpen];
+    for (before_it, surface) in [
+        (&[][..], Action::SessionsOpen),
+        (&[], Action::NotebookOpenFullscreen),
+        (&[], Action::OpenCrew),
+        (&[], Action::ShowAsks { ask: None }),
+        (&docked_garden, Action::BoardOpen),
+    ] {
+        let mut world = start();
+        show(&mut world, scripted(AWAY, two_cards()));
+        frames(&mut world, 10);
+        for action in before_it {
+            dispatch(&mut world, action);
+        }
+        let before = counted(&world, "m", "frames");
+
+        dispatch(&mut world, &surface);
+        world.advance(Duration::from_secs(5));
+        world.gesture(|app| {
+            app.key(rune::KeyEvent {
+                key: Key::Escape,
+                mods: rune::Mods::default(),
+            })
+        });
+        frames(&mut world, 2);
+        let named = surface.id();
+        assert!(
+            world.screen().find(Target::key("tile.m")).is_some(),
+            "{named} still holds the window"
+        );
+        let back = format!("back after 5 s at frame {before}");
+        assert!(
+            says(&world, &back),
+            "under {named}: {back:?} is not said in {:#?}",
+            shown_in(&world, "m")
+        );
+    }
+}
+
+#[test]
+fn a_scripted_view_shown_alone_is_named_by_its_title_in_its_tab_beside_a_documents_file_name() {
+    let mut world = start_two();
+    world.daemon.emit(DesktopTileContentMessage {
+        content: "<!-- attn-view 1 -->\n# Board\n\n:::script file=\"tile.luau\"\n:::\n".into(),
+        ..content(Some(scripted(&cards("v1"), two_cards())), None)
+    });
+    world.daemon.emit(DesktopTileContentMessage {
+        tile_id: "n".into(),
+        path: NEIGHBOR.into(),
+        content: "# Notes\n\nA plain document.\n".into(),
+        ..content(None, None)
+    });
+    world.settle();
+
+    world.gesture(|app| app.click(Target::key("tile.m.focus")));
+    world.settle();
+    let tabs: Vec<String> = (world.screen().all(Target::role("tab")).into_iter())
+        .filter(|n| {
+            n.key
+                .as_deref()
+                .is_some_and(|k| k.starts_with("review.tab."))
+        })
+        .filter_map(|n| n.name)
+        .collect();
+    assert_eq!(tabs, ["Board", "neighbor.md"]);
+}
+
 /// What the app told the home about tile `m`'s script, newest last: whether it runs it, and its
 /// problem and line, or neither while it runs well.
 fn reports(world: &World) -> Vec<(bool, Option<String>, Option<i64>)> {

@@ -151,12 +151,9 @@ fn scripted<'s>(
     })
 }
 
-/// The scripted tiles on screen and not folded: none while the window is off screen.
-fn shown(state: &State) -> HashSet<String> {
-    if state.hidden {
-        return HashSet::new();
-    }
-    let Some((desktop, leaves)) = crate::desktop::unfolded_leaves(state) else {
+/// The scripted tiles whose bodies a person sees.
+fn shown(state: &State, tx: &Tx) -> HashSet<String> {
+    let Some((desktop, leaves)) = crate::desktop::bodies_on_screen(state, tx) else {
         return HashSet::new();
     };
     (state.facts.tile_contents.tiles.iter())
@@ -172,7 +169,7 @@ fn shown(state: &State) -> HashSet<String> {
 /// Once a display frame: gives the scripted tiles on screen their turns, and carries out what
 /// their scripts asked of attn. Whether a tile changed.
 pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
-    let shown = shown(state);
+    let shown = shown(state, tx);
     hand_keyboard(state, &shown, tx);
     let update_ms = state.frame_cost.last_ms();
     let follow = (state.views.scripts).follow(&shown, now, update_ms, tx);

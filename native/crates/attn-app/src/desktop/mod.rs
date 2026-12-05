@@ -545,9 +545,15 @@ pub(crate) fn drawn_leaves(state: &crate::State) -> Option<(&Desktop, Vec<String
     Some((desktop, leaves))
 }
 
-/// The tiles this window draws whole: `drawn_leaves` but those folded to their header in an
-/// accordion stack.
-pub(crate) fn unfolded_leaves(state: &crate::State) -> Option<(&Desktop, Vec<String>)> {
+/// The tiles whose bodies a person sees in this window: `drawn_leaves` while the window is on
+/// screen and no surface holds it, but those folded to their header in an accordion stack.
+pub(crate) fn bodies_on_screen<'s>(
+    state: &'s crate::State,
+    tx: &Tx,
+) -> Option<(&'s Desktop, Vec<String>)> {
+    if !tx.window_visible() || crate::shell::holds_the_window(state) {
+        return None;
+    }
     let (desktop, mut leaves) = drawn_leaves(state)?;
     if state.window.tile.is_none() {
         let desk = &state.window.desk;
