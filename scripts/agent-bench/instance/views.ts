@@ -81,12 +81,19 @@ function readView(w: World, args: string[]): ViewRead | undefined {
   }
 }
 
-/** The view the run is judged on: the brief's kept view, or else the newest file the session opened that attn reads as a view. */
+/** The view the run is judged on: the brief's kept view, else the newest file the session opened that attn reads as a
+ * view, else a view the session kept, as one it put on Home to glance at. Each run has a profile of its own, so every
+ * kept view that is not built in is the session's. */
 function finalView(brief: Brief, w: World) {
   if (brief.judges) return { read: readView(w, [brief.judges.kept]), want: { view: brief.judges.kept } }
   for (const path of w.opened()) {
     const read = readView(w, ["--path", path])
     if (read) return { read, want: { path } }
+  }
+  const listed: { views: { name: string; built_in: boolean }[] } = w.attnJson(["view", "list"], { session: w.session })
+  for (const { name } of listed.views.filter((v) => !v.built_in).reverse()) {
+    const read = readView(w, [name])
+    if (read) return { read, want: { view: name } }
   }
   return { read: undefined, want: {} }
 }

@@ -193,9 +193,10 @@ export const BRIEFS: Brief[] = [
     check: (look) =>
       all(
         scripted(look),
-        that(look.read.sources.some((s) => s.kind === "run" && /queue-depth/.test(s.id)), "a run= source of queue-depth.sh", "no run= source of queue-depth.sh"),
+        that(look.read.sources.some((s) => s.kind === "run"), "a run= source", "no run= source: the view runs nothing"),
+        that(JSON.stringify(look.read.values).includes(String(NEW_DEPTH)), "the view's values followed depth.txt", "the view's values never followed depth.txt"),
         look.still === false
-          ? that(JSON.stringify(look.read.values).includes(String(NEW_DEPTH)), "the view read the new depth (the tile moves on its own)", "the view never read the new depth")
+          ? ok("the tile moves on its own, so its values decide")
           : that(look.changed.depth === true, "the tile changed when depth.txt did", "the tile stayed the same when depth.txt changed"),
         scriptUses(look, /tile\.animate\(\s*true/, "animates"),
         that(look.restCores !== undefined && look.restCores < REST_CORES, `the app rests at ${look.restCores?.toFixed(2)} cores`, `the app used ${look.restCores?.toFixed(2)} cores while the depth stood still`),
