@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Notebook verdict goes back to syncing when an older snapshot is stored last, refusing a home move",
+  "at": "2026-12-05T07:15:35.262Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/47449599792",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "a1af30830ec1247fa290009cc9abddd34802e07b"
+}
