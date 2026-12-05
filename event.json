@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Repeated scripted tile source edits can show the previous render",
+  "at": "2026-12-05T09:39:15.999Z",
+  "detail": "Review of 65771026845968a86e367457e011611346a80a69 (s-phzj3n). Two consecutive source edits to a static tile reuse a Rune memo key and can keep the earlier visible label. The host replaces the VM but the memo identity uses the same slot and fresh local version. Distinguish VM incarnations in memo invalidation. Measured with benign API fixtures by s-e603zr and independently confirmed in exact-head source by s-4ztvmc.\n"
+}
