@@ -718,14 +718,10 @@ fn placed(world: &World) -> Vec<(String, bool)> {
         .collect()
 }
 
-#[test]
-fn a_tile_of_the_same_id_in_the_profile_the_window_moves_to_starts_its_own_script() {
-    let mut world = start_on(desktop(tile("m", VIEW), "m"));
-    show(&mut world, scripted(&cards("v1"), two_cards()));
-    typed(&mut world, "a");
-    assert!(says(&world, "v1: 2 cards, 1 keys"), "{:#?}", shown(&world));
+const HOME_DESKTOP: &str = "home/desktop_1";
 
-    const HOME_DESKTOP: &str = "home/desktop_1";
+/// Moves the window to the home profile, whose desktop holds a tile `m` showing the same view.
+fn move_to_home(world: &mut World) {
     world.daemon.emit(ProfileArrangementChangedMessage {
         profile: Profile {
             id: "home".into(),
@@ -745,7 +741,17 @@ fn a_tile_of_the_same_id_in_the_profile_the_window_moves_to_starts_its_own_scrip
         ..content(Some(scripted(&cards("v1"), two_cards())), None)
     });
     world.settle();
-    frames(&mut world, 2);
+    frames(world, 2);
+}
+
+#[test]
+fn a_tile_of_the_same_id_in_the_profile_the_window_moves_to_starts_its_own_script() {
+    let mut world = start_on(desktop(tile("m", VIEW), "m"));
+    show(&mut world, scripted(&cards("v1"), two_cards()));
+    typed(&mut world, "a");
+    assert!(says(&world, "v1: 2 cards, 1 keys"), "{:#?}", shown(&world));
+
+    move_to_home(&mut world);
 
     assert!(says(&world, "v1: 2 cards, 0 keys"), "{:#?}", shown(&world));
     assert_eq!(
@@ -756,6 +762,19 @@ fn a_tile_of_the_same_id_in_the_profile_the_window_moves_to_starts_its_own_scrip
             (HOME_DESKTOP.to_owned(), true)
         ]
     );
+}
+
+#[test]
+fn a_tile_of_the_same_id_that_drew_the_same_as_the_last_place_hears_keys_in_its_own_script() {
+    let mut world = start_on(desktop(tile("m", VIEW), "m"));
+    show(&mut world, scripted(&cards("v1"), two_cards()));
+    frames(&mut world, 1);
+    assert!(says(&world, "v1: 2 cards, 0 keys"), "{:#?}", shown(&world));
+
+    move_to_home(&mut world);
+    typed(&mut world, "a");
+
+    assert!(says(&world, "v1: 2 cards, 1 keys"), "{:#?}", shown(&world));
 }
 
 /// The work desktop holding `tiles` in a row, beside agent a.

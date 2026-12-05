@@ -174,6 +174,7 @@ pub struct Scripts<S, K = String> {
     tiles: RefCell<BTreeMap<K, Rc<Tile<K>>>>,
     waker: RefCell<Option<Waker>>,
     forgotten: Vec<K>,
+    started: Cell<u64>,
     changes: u64,
     shape: std::marker::PhantomData<S>,
 }
@@ -184,6 +185,7 @@ impl<S: 'static, K: Ord> Default for Scripts<S, K> {
             tiles: RefCell::default(),
             waker: RefCell::default(),
             forgotten: Vec::new(),
+            started: Cell::new(0),
             changes: 0,
             shape: std::marker::PhantomData,
         }
@@ -263,7 +265,7 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
             dark: given.dark,
             ..Doors::default()
         }));
-        let first = start::<S>(name, script, &doors);
+        let first = start::<S>(&self.vm_name(name), script, &doors);
         let tile = Rc::new(Tile {
             key: key.clone(),
             name: name.to_owned(),
@@ -297,7 +299,11 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
     fn start(&self, tile: &Tile<K>) {
         tile.starts.set(tile.starts.get() + 1);
         tile.doors.borrow_mut().restart();
-        let script = start::<S>(&tile.name, &tile.source.borrow(), &tile.doors);
+        let script = start::<S>(
+            &self.vm_name(&tile.name),
+            &tile.source.borrow(),
+            &tile.doors,
+        );
         *tile.script.borrow_mut() = Rc::new(script);
         *tile.account.borrow_mut() = Account::default();
         *tile.life.borrow_mut() = Life::Running;
@@ -307,6 +313,13 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
         tile.last_frame.set(None);
         tile.quiet.set(0);
         self.started(tile);
+    }
+
+    /// A name no other VM of this window had: what each VM draws is cached under its name, so a
+    /// VM never draws what another drew.
+    fn vm_name(&self, name: &str) -> String {
+        self.started.set(self.started.get() + 1);
+        format!("{name}#{}", self.started.get())
     }
 
     fn started(&self, tile: &Tile<K>) {
