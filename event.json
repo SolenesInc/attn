@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Reconnect loses a pending deletion when another word on the line changes",
+  "at": "2026-12-05T22:05:20.264Z",
+  "detail": "Rebase pending edits against changes within the line so disjoint local deletions survive reconnection.\n"
+}
