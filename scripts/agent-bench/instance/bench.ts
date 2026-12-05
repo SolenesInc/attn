@@ -7,7 +7,7 @@ import { App } from "./app.ts"
 import { ASK_TASKS, OUTPOST_ASK_TASKS } from "./asks.ts"
 import { GRID_PROBES, PROBES } from "./probes.ts"
 import { HARDER_TASKS, SCRIPT_TASKS, UNGROUPED_TASKS, TASKS } from "./tasks.ts"
-import { JUDGE_LIMITS, rejudge, RUBRIC_VERSION, JUDGE_MODEL, type Judge, viewTables, viewTasks, type ViewScore } from "./views.ts"
+import { BRIEFS, JUDGE_LIMITS, rejudge, RUBRIC_VERSION, JUDGE_MODEL, type Judge, viewTables, viewTasks, type ViewScore } from "./views.ts"
 import { attnCalls, blockedRuns, type Call, type Check, claudeNotSent, claudeRequests, cliRuns, codexRequests, codexRuns, isCommand, metrics, type Metrics, type Records, type Requests, retryWaitMs, run, shellRuns, takesProfile, type Task, toolOutcomes, unrecorded, type World } from "./world.ts"
 
 const repository = resolve(import.meta.dir, "../../..")
@@ -619,7 +619,7 @@ async function rejudgeAll() {
       console.error(`${r.task} #${r.n}: rubric ${r.view.rubricScore.toFixed(2)} judge ${r.view.judgeCost.toFixed(3)}${r.view.unjudged ? ` unjudged: ${r.view.unjudged}` : ""}`)
     }
     writeFileSync(join(folder, `results-rubric${RUBRIC_VERSION}.json`), JSON.stringify(stored, null, 1))
-    const report = `${viewTables(results)}\n`
+    const report = `${viewTables(results)}\n${pictures(results, folder)}\n`
     writeFileSync(join(folder, `table-rubric${RUBRIC_VERSION}.md`), report)
     console.log(`${folder}\n\n${report}`)
   }
@@ -860,11 +860,15 @@ function judgeD22(results: RunResult[]) {
   return lines.length === 0 ? "D22 not judged: the run had no Sigma cell beside a Claude Code or Codex cell." : `D22 (Sigma at least as often right as Claude Code and Codex, paired by task):\n${lines.join("\n")}`
 }
 
-/** One sheet of every view run's picture, labelled by task and run, beside the tables. */
-function pictures(results: RunResult[]) {
+/** A sheet of the tuned view runs' pictures, labelled by brief and run, beside the tables, and one of the held-out runs'
+ * apart, so a report a round's Builder reads can leave the held-out pictures out. */
+function pictures(results: RunResult[], folder = out) {
+  const heldOut = (r: RunResult) => BRIEFS.some((b) => b.heldOut && b.id === r.view?.brief)
+  return [sheetOf(results.filter((r) => !heldOut(r)), join(folder, "pictures.png")), sheetOf(results.filter(heldOut), join(folder, "pictures-held-out.png"))].filter(Boolean).join("\n")
+}
+function sheetOf(results: RunResult[], sheet: string) {
   const shown = results.filter((r) => r.view?.picture)
-  if (shown.length === 0) return "No view run has a picture."
-  const sheet = join(out, "pictures.png")
+  if (shown.length === 0) return ""
   const args = shown.flatMap((r) => ["-label", `${r.view!.brief} #${r.n} ${r.void ? "void" : r.view!.outcome ? "pass" : "fail"} ${r.view!.rubricScore.toFixed(2)}`, r.view!.picture!])
   const made = spawnSync("montage", [...args, "-geometry", "480x480>+8+8", "-tile", "6x", "-background", "#202020", "-fill", "white", sheet], { encoding: "utf8" })
   return made.status === 0 ? `Pictures: ${sheet}` : `montage failed: ${made.stderr.trim()}`

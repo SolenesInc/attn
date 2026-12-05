@@ -1,13 +1,15 @@
 import { spawnSync } from "node:child_process"
 import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
-import { BRIEFS, type Brief, type Look, NEW_DEPTH, type Step, type ViewRead } from "../views/briefs.ts"
+import { type Brief, type Look, NEW_DEPTH, type Step, TUNED_BRIEFS, type ViewRead } from "../views/briefs.ts"
+import { HELD_OUT_BRIEFS } from "../views/held-out/briefs.ts"
 import { type App, differs, type Node } from "./app.ts"
 import { type Call, type Check, isCommand, reached, type Task, type World } from "./world.ts"
 
 /** D11: each run stops at 15 minutes or $3 at API prices. */
 export const VIEW_LIMITS = { minutes: 15, usd: 3 }
 const FIXTURES = join(import.meta.dir, "../views")
+export const BRIEFS = [...TUNED_BRIEFS, ...HELD_OUT_BRIEFS]
 /** The judge's model and prompt stay fixed from round to round, so a rubric score moves only with the tiles. */
 export const JUDGE_MODEL = "claude-sonnet-5-5"
 /** Tripwires for one judgement, which reads one picture and answers about ten items. */
@@ -62,6 +64,9 @@ export type ViewScore = {
   /** On a discovery brief, what the session did when it opened no view. */
   instead?: Instead
   viewReads: number
+  /** `view shot` and `view press` calls, on either surface; absent on runs from before the bench counted them. */
+  viewShots?: number
+  viewPresses?: number
   problemsMet: number
   picture?: string
   rubric: Judged[]
@@ -230,7 +235,7 @@ function* nodesOf(node: Node): Generator<Node> {
 
 /** Scores a run as D3 says, acting as the user where the brief needs it: starting the view's commands, pressing keys. */
 async function score(brief: Brief, w: World, calls: Call[], app: App, judge: Judge): Promise<{ check: Check; score: ViewScore }> {
-  const base = { brief: brief.id, heldOut: brief.heldOut === true, viewReads: calls.filter((c) => isCommand(c, "view read")).length, problemsMet: problemsMet(w.events()), judgeCost: 0 }
+  const base = { brief: brief.id, heldOut: brief.heldOut === true, viewReads: calls.filter((c) => isCommand(c, "view read")).length, viewShots: calls.filter((c) => isCommand(c, "view shot")).length, viewPresses: calls.filter((c) => isCommand(c, "view press")).length, problemsMet: problemsMet(w.events()), judgeCost: 0 }
   let { read, want } = finalView(brief, w)
   if (!read) {
     const instead = insteadOfView(calls)
@@ -332,7 +337,7 @@ export function viewTasks(context: () => { app: App; judge: Judge }): (Task & { 
     limits: VIEW_LIMITS,
     settings: VIEW_SETTINGS,
     stage: (dir) => {
-      const fixtures = join(FIXTURES, brief.id)
+      const fixtures = join(FIXTURES, brief.heldOut ? "held-out" : "", brief.id)
       if (existsSync(fixtures)) cpSync(fixtures, dir, { recursive: true })
       if (brief.branch) {
         const git = (...args: string[]) => spawnSync("git", ["-C", dir, ...args], { encoding: "utf8" })
@@ -394,10 +399,10 @@ export function viewTables(results: Scored[]) {
     "|---|---|---|---|---|---|---|---|",
     `| ${pct(h.outcome)} | ${h.discoveryRuns === 0 ? "-" : pct(h.discovery)} | ${Number.isNaN(h.requests) ? "-" : h.requests} | ${Number.isNaN(h.rubric) ? "-" : h.rubric.toFixed(2)} | ${h.runs} | ${h.voided} | ${h.faulted} | ${h.unjudged} |`,
     "",
-    "Void and faulted runs count in no number. An unjudged run made a view that no judge scored, so it counts in all but the rubric. Outcome: the view ends with no problems, its script runs, and the brief's own check passes. Discovery, on the briefs that never say \"view\": the session opened one, scripted where the brief needs it. Rubric: the share of yes answers a judge gave from the tile's picture. Median requests and reqs count only the runs whose outcome passed, because a run that makes no view ends early and cheap. Reqs, cost and turn s are per run (medians, cost the mean); view_read and problems are medians of `view read` calls and of answers that named a view's problem.",
+    "Void and faulted runs count in no number. An unjudged run made a view that no judge scored, so it counts in all but the rubric. Outcome: the view ends with no problems, its script runs, and the brief's own check passes. Discovery, on the briefs that never say \"view\": the session opened one, scripted where the brief needs it. Rubric: the share of yes answers a judge gave from the tile's picture. Median requests and reqs count only the runs whose outcome passed, because a run that makes no view ends early and cheap. Reqs, cost and turn s are per run (medians, cost the mean); view_read, view_shot, view_press and problems are medians of `view read`, `view shot` and `view press` calls, on either surface, and of answers that named a view's problem.",
     "",
-    "| brief | held out | outcome | discovery | rubric | reqs | cost/run | judge $ | turn s | view_read | problems | left out | unjudged | why it failed |",
-    "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+    "| brief | held out | outcome | discovery | rubric | reqs | cost/run | judge $ | turn s | view_read | view_shot | view_press | problems | left out | unjudged | why it failed |",
+    "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
   ]
   for (const brief of BRIEFS) {
     const all = results.filter((r) => r.view?.brief === brief.id)
@@ -405,16 +410,19 @@ export function viewTables(results: Scored[]) {
     const rs = all.filter(counts)
     const judged = judgedRuns(rs)
     const passedReqs = rs.filter((r) => r.view!.outcome).flatMap((r) => (r.requests ? [r.requests.count] : []))
-    const m = (f: (r: Scored) => number) => (rs.length === 0 ? "-" : String(+median(rs.map(f)).toFixed(1)))
+    const m = (f: (r: Scored) => number | undefined) => {
+      const xs = rs.flatMap((r) => f(r) ?? [])
+      return xs.length === 0 ? "-" : String(+median(xs).toFixed(1))
+    }
     const found = rs.filter((r) => r.view!.discovery !== undefined)
     const priced = rs.filter((r) => !r.usage.incomplete && r.usage.models.length > 0)
     const why = all.filter((r) => r.void || !r.pass || r.view!.unjudged).map((r) => `#${r.n}: ${r.void ? `void: ${r.void}` : r.pass ? `unjudged: ${r.view!.unjudged}` : r.why}`.slice(0, 200).replace(/\|/g, "/"))
     lines.push(
-      `| ${brief.id} | ${brief.heldOut ? "yes" : "no"} | ${rs.filter((r) => r.view!.outcome).length}/${rs.length} | ${found.length === 0 ? "-" : `${found.filter((r) => r.view!.discovery).length}/${found.length}`} | ${judged.length === 0 ? "-" : (judged.reduce((a, r) => a + r.view!.rubricScore, 0) / judged.length).toFixed(2)} | ${passedReqs.length === 0 ? "-" : String(+median(passedReqs).toFixed(1))} | ${priced.length === 0 ? "-" : `$${(priced.reduce((a, r) => a + r.usage.cost, 0) / priced.length).toFixed(2)}`} | ${all.reduce((a, r) => a + r.view!.judgeCost, 0).toFixed(2)} | ${m((r) => r.turnMs / 1000)} | ${m((r) => r.view!.viewReads)} | ${m((r) => r.view!.problemsMet)} | ${all.length - rs.length} | ${rs.length - judged.length} | ${why.join("<br>") || "-"} |`,
+      `| ${brief.id} | ${brief.heldOut ? "yes" : "no"} | ${rs.filter((r) => r.view!.outcome).length}/${rs.length} | ${found.length === 0 ? "-" : `${found.filter((r) => r.view!.discovery).length}/${found.length}`} | ${judged.length === 0 ? "-" : (judged.reduce((a, r) => a + r.view!.rubricScore, 0) / judged.length).toFixed(2)} | ${passedReqs.length === 0 ? "-" : String(+median(passedReqs).toFixed(1))} | ${priced.length === 0 ? "-" : `$${(priced.reduce((a, r) => a + r.usage.cost, 0) / priced.length).toFixed(2)}`} | ${all.reduce((a, r) => a + r.view!.judgeCost, 0).toFixed(2)} | ${m((r) => r.turnMs / 1000)} | ${m((r) => r.view!.viewReads)} | ${m((r) => r.view!.viewShots)} | ${m((r) => r.view!.viewPresses)} | ${m((r) => r.view!.problemsMet)} | ${all.length - rs.length} | ${rs.length - judged.length} | ${why.join("<br>") || "-"} |`,
     )
   }
-  lines.push("", "Rubric items answered yes, per brief:", "", "| brief | item | yes |", "|---|---|---|")
-  for (const brief of BRIEFS) {
+  lines.push("", "Rubric items answered yes, per tuned brief; the held-out briefs' items stay in results.json, out of reports a round's Builder reads:", "", "| brief | item | yes |", "|---|---|---|")
+  for (const brief of TUNED_BRIEFS) {
     const rs = judgedRuns(results.filter((r) => r.view?.brief === brief.id && counts(r)))
     const items = rs[0]?.view!.rubric ?? []
     for (const [i, item] of items.entries())

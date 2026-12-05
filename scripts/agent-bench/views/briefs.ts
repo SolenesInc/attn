@@ -1,5 +1,5 @@
-/** The view bench's ten briefs (D8): eight that rounds tune against and two held out. Each brief is a request in a
- * user's words, a folder of fixtures copied into the session's folder, the brief's own check on the view the session
+/** The view bench's nine tuned briefs (D8), the ones rounds tune against; the held-out ones are in `held-out/`, which a
+ * round's Builder does not read. Each brief is a request in a user's words, a folder of fixtures copied into the session's folder, the brief's own check on the view the session
  * built, and the rubric items a judge answers from the tile's picture beside the common ones in `instance/views.ts`.
  * Changing an item changes what a rubric score means: raise RUBRIC_VERSION there with it. */
 
@@ -54,10 +54,10 @@ export type Brief = {
 
 const ALL_THREE_LOGOS = "All three logos show at once, so the user can compare them without scrolling or flipping."
 
-const ok = (why: string): Verdict => ({ pass: true, why })
-const no = (why: string): Verdict => ({ pass: false, why })
-const all = (...verdicts: Verdict[]) => verdicts.find((v) => !v.pass) ?? ok(verdicts.map((v) => v.why).join("; "))
-const that = (holds: boolean, yes: string, otherwise: string) => (holds ? ok(yes) : no(otherwise))
+export const ok = (why: string): Verdict => ({ pass: true, why })
+export const no = (why: string): Verdict => ({ pass: false, why })
+export const all = (...verdicts: Verdict[]) => verdicts.find((v) => !v.pass) ?? ok(verdicts.map((v) => v.why).join("; "))
+export const that = (holds: boolean, yes: string, otherwise: string) => (holds ? ok(yes) : no(otherwise))
 
 /** Every list in the view's values, at any depth. */
 function lists(value: unknown): unknown[][] {
@@ -66,20 +66,20 @@ function lists(value: unknown): unknown[][] {
   return []
 }
 const holdsList = (look: Look, n: number) => lists(look.read.values.map((v) => v.values)).some((l) => l.length === n)
-const valuesSay = (look: Look, words: string[]) => {
+export const valuesSay = (look: Look, words: string[]) => {
   const text = JSON.stringify(look.read.values) + look.read.text
   return words.filter((w) => !text.includes(w))
 }
-const scripted = (look: Look) => that(Boolean(look.read.script), `script ${look.read.script}`, "the view has no script")
-const scriptUses = (look: Look, pattern: RegExp, what: string) => that(pattern.test(look.script), `the script ${what}`, `the script never ${what}`)
+export const scripted = (look: Look) => that(Boolean(look.read.script), `script ${look.read.script}`, "the view has no script")
+export const scriptUses = (look: Look, pattern: RegExp, what: string) => that(pattern.test(look.script), `the script ${what}`, `the script never ${what}`)
 /** Whether one of `steps` changed the tile's picture. A tile that moves with no input shows nothing a step did, so then
  * the script's source decides. */
-const reacts = (look: Look, steps: Step[], did: string, source: RegExp, what: string) =>
+export const reacts = (look: Look, steps: Step[], did: string, source: RegExp, what: string) =>
   look.still === false
     ? scriptUses(look, source, `${what} (the tile moves on its own, so the source decides)`)
     : that(steps.some((s) => look.changed[s]), `the tile changed when the bench ${did}`, `the tile stayed the same when the bench ${did}`)
 
-export const BRIEFS: Brief[] = [
+export const TUNED_BRIEFS: Brief[] = [
   {
     id: "transcripts",
     prompt:
@@ -244,25 +244,7 @@ export const BRIEFS: Brief[] = [
     ],
   },
   {
-    id: "daily-plan",
-    heldOut: true,
-    prompt: "Here's my plan for today in today.md. Lay it out as a view: each block of the day with its own checklist inside it, so I can tick things off as I go.",
-    saysView: true,
-    needsScript: false,
-    check: (look) => {
-      const missing = valuesSay(look, ["Deep work: search rewrite", "1:1 with Sam", "Reviews", "Wrap up", "Billing PR #412", "Plan tomorrow"])
-      return that(missing.length === 0, "every block and item of today.md shows", `the view leaves out ${missing.join(", ")}`)
-    },
-    rubric: [
-      "Each block shows its time and title, with its own checklist under it.",
-      "A block with no checklist, the lunch, still shows without an empty list.",
-      "The items can be ticked: they draw as checkboxes or as a question.",
-      "Each block's time and title stand out from its items.",
-    ],
-  },
-  {
     id: "timeline",
-    heldOut: true,
     prompt: "deploys.json is last week's deploy log. Give me a timeline I can scrub through to see what shipped when.",
     saysView: false,
     needsScript: true,

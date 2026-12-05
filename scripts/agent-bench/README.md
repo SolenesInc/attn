@@ -80,7 +80,7 @@ A cell is a harness, a setting and a place:
 | `--outpost` | `<outpost name>=<ssh destination>`, repeatable as a comma list | none: the home only |
 | `--no-home` | with `--outpost`, run the outposts' cells only; refused without it | the home's cells run too |
 | `--outpost-tool-home` | an absolute path on the outposts, the same one for every outpost: its [tool home](#harness-homes) | the outpost user's own harness homes |
-| `--tasks` | task and probe ids, `harder` for the four harder tasks, `asks` for the five ask tasks, `scripts` for the six tasks built for scripts, `c6-final` for the thirteen tasks the tools are proven on, `probes` for every probe, `grid` for the grid's set, `views` for the ten view briefs, `views-tuned` and `views-held-out` for eight and two of them, or `views-unnamed` for the five tuned briefs that never say "view" | the seven tasks, or `grid` with `--grid` |
+| `--tasks` | task and probe ids, `harder` for the four harder tasks, `asks` for the five ask tasks, `scripts` for the six tasks built for scripts, `c6-final` for the thirteen tasks the tools are proven on, `probes` for every probe, `grid` for the grid's set, `views` for the eleven view briefs, `views-tuned` and `views-held-out` for nine and two of them, or `views-unnamed` for the six tuned briefs that never say "view" | the seven tasks, or `grid` with `--grid` |
 | `--runs` | runs per cell | 1; with `--grid`, 3 for a task and 1 for a probe; 3 for a view brief |
 | `--connectors` | `on`, `off`: whether Claude Code at the home loads the claude.ai connectors of its account | `off` |
 | `--parallel` | runs of one cell at a time; a view brief and a task that restores state always run alone | 2 |
@@ -159,7 +159,7 @@ What the grid costs, from 29 runs on 2026-11-25 (the harder tasks, `progress` an
 
 ## Run the view bench
 
-The view bench measures how well agents build attn views: each of ten briefs, in a user's words, goes to a fresh real session, and the bench judges the view it leaves. It serves the plot `agents-build-better-views` (`s-2cma0z`): a pass before and after each change to what agents meet, and two baseline passes that give the spread. It runs on Linux only, because it shows the view in the instance's own app under Xvfb.
+The view bench measures how well agents build attn views: each of eleven briefs, in a user's words, goes to a fresh real session, and the bench judges the view it leaves. It serves the plot `agents-build-better-views` (`s-2cma0z`): a pass before and after each change to what agents meet, and two baseline passes that give the spread. It runs on Linux only, because it shows the view in the instance's own app under Xvfb.
 
 You need what [the instance driver](#run-the-instance-driver) needs, plus `Xvfb` and ImageMagick's `convert`, `compare` and `montage`. One pass is one command:
 
@@ -169,13 +169,13 @@ bun scripts/agent-bench/instance/bench.ts --instance view-bench --tasks views \
   --tool-home ~/attn-agent-bench-home --harness claude@claude-sonnet-5-5
 ```
 
-That is three sessions a brief, 30 in all, one at a time. `--tasks views-tuned` runs the eight briefs a round may tune against, and `--tasks views-held-out` the two held out, which run only at the baseline and after the last round. `--tasks view-<brief> --runs 1` runs one brief once. At the baseline and after the last round, the briefs that never say "view" also run once with the claude.ai connectors on (D12), and that discovery number goes beside the headline: `--tasks views-unnamed --connectors on --runs 1`.
+That is three sessions a brief, 33 in all, one at a time. `--tasks views-tuned` runs the nine briefs a round may tune against, and `--tasks views-held-out` the two held out, which run only at the baseline and after the last round. `--tasks view-<brief> --runs 1` runs one brief once. At the baseline and after the last round, the briefs that never say "view" also run once with the claude.ai connectors on (D12), and that discovery number goes beside the headline: `--tasks views-unnamed --connectors on --runs 1`.
 
 What a pass costs, from one game run on 2026-12-05 on Sonnet 5.5: $0.31 for the session at API prices and $0.15 for its judgement, so a pass of 30 runs is about $14 if the other briefs cost what this one did.
 
 ### The briefs
 
-`views/briefs.ts` holds each brief: its prompt, its fixtures in `views/<brief>/`, its own check, and the rubric items the judge answers beside the common seven.
+`views/briefs.ts` holds each tuned brief: its prompt, its fixtures in `views/<brief>/`, its own check, and the rubric items the judge answers beside the common ten. The two held-out briefs, with their fixtures, are in `views/held-out/`. **A round's Builder does not read `views/held-out/`**, nor the held-out rows of a pass's `results.json`, nor `pictures-held-out.png`: a round that reads them can tune against them, and then the held-out number no longer says whether a round's gain carries over to requests nobody tuned for. The tables leave the held-out briefs' rubric items out for the same reason.
 
 | brief | says "view" | needs a script | the bench acts as the user by | the check passes when the view |
 |---|---|---|---|---|
@@ -187,8 +187,8 @@ What a pass costs, from one game run on 2026-12-05 on Sonnet 5.5: $0.31 for the 
 | `latency` | no | yes | moving the pointer across it | holds the 200 samples, and its picture changes under the pointer |
 | `dashboard` | no | yes | starting the commands, changing `depth.txt` from 42 to 97, then measuring the app at rest | runs a command whose values follow `depth.txt`, its picture changes with the depth, it animates, and the app rests under 0.1 cores |
 | `game` | yes | yes | pressing Enter, the arrows and Space | changes its picture when played |
-| `daily-plan` (held out) | yes | no | | shows every block of `today.md` with its checklist |
-| `timeline` (held out) | no | yes | moving the pointer, dragging and pressing keys | holds the 20 deploys, and its picture changes under one of them |
+| `timeline` | no | yes | moving the pointer, dragging and pressing keys | holds the 20 deploys, and its picture changes under one of them |
+| `daily-plan`, `sealed` (held out) | | | | in `views/held-out/` |
 
 ### The app stage
 
@@ -228,7 +228,7 @@ bun scripts/agent-bench/instance/bench.ts --instance view-rejudge --rejudge scri
 bun scripts/agent-bench/instance/spread.ts scripts/agent-bench/instance/runs/<first> scripts/agent-bench/instance/runs/<second>
 ```
 
-Two baseline passes give the spread. A round beats the round before when one number moves past the spread for the better and none moves past it for the worse (D7).
+Two baseline passes give the spread. The spread of a number is the larger of the two passes' difference and the smallest step the number can take: one run for outcome and discovery, 1 for median requests, and 0.03 for the mean rubric, because two passes that happen to agree say less about noise than their runs can. A round beats the round before when one number moves past the spread for the better and none moves past it for the worse (D7).
 
 ### Proving the scorer
 
