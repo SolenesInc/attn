@@ -109,9 +109,9 @@ return {
 }
 "#;
 
-/// Says how many changes it heard and the card count the last change of its cards carried.
-/// FRAME_PART stands for how it exports `frame`: not at all, without asking for frames, or asking
-/// for frames on each change until its thirtieth.
+/// Says how many changes it heard, the card count the last change of its cards carried, and how
+/// many frames it ran. With ANIMATES it asks for frames on each change of its cards, until its
+/// frames reach a multiple of 30.
 const COUNTS_CHANGES: &str = r#"
 local ui = require("@rune/ui")
 local tile = require("@attn/tile")
@@ -124,27 +124,19 @@ tile.changed:Connect(function(name, value)
 	end
 end)
 return {
-	FRAME_PART
-	render = function() return ui.text(`{heard} changes, last {last} cards`) end,
-}
-"#;
-
-const FRAME_PART: &str = r#"frame = function()
+	frame = function()
 		frames += 1
 		if frames % 30 == 0 then tile.animate(false) end
 		return true
-	end,"#;
+	end,
+	render = function() return ui.text(`{heard} changes, last {last} cards, {frames} frames`) end,
+}
+"#;
 
 #[test]
-fn a_scripted_tile_draws_what_it_heard_of_a_changed_value_with_or_without_frame() {
-    for (named, frame, animates) in [
-        ("no frame", "", "false"),
-        ("a frame it never asks for", FRAME_PART, "false"),
-        ("a frame it asks for on each change", FRAME_PART, "true"),
-    ] {
-        let source = COUNTS_CHANGES
-            .replace("FRAME_PART", frame)
-            .replace("ANIMATES", animates);
+fn a_tile_that_exports_frame_draws_what_it_heard_of_a_changed_value_whether_or_not_it_animates() {
+    for animates in [false, true] {
+        let source = COUNTS_CHANGES.replace("ANIMATES", &animates.to_string());
         let mut world = start();
         show(&mut world, scripted(&source, two_cards()));
         world.advance(Duration::from_secs(1));
@@ -153,12 +145,20 @@ fn a_scripted_tile_draws_what_it_heard_of_a_changed_value_with_or_without_frame(
         show(&mut world, scripted(&source, three));
         assert!(
             says(&world, "last 3 cards"),
-            "{named}: the tile does not draw the change it heard: {:#?}",
+            "animates {animates}: the tile does not draw the change it heard: {:#?}",
             shown(&world)
         );
+        if animates {
+            assert!(
+                !world.runtime_rests_for(Duration::from_secs(50)),
+                "the window gives no frame to the tile that asked for frames"
+            );
+            frames(&mut world, 40);
+            assert!(says(&world, "30 frames"), "{:#?}", shown(&world));
+        }
         assert!(
             world.runtime_rests_for(Duration::from_secs(50)),
-            "{named}: the window repaints after the change"
+            "animates {animates}: the window repaints after the change"
         );
     }
 }
