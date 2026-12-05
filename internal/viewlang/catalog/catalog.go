@@ -167,7 +167,7 @@ var Parts = []Part{
 	{Name: "entry", Colons: 3, Summary: "A line to type in. Pressing ↩ runs the command with the typed text, which a view's own command receives as its last argument. The body is the hint shown while the line is empty.", Args: []Arg{{Name: "command", Kind: CommandArg, Required: true, Doc: "the command and its arguments"}}, Body: TextBody, Keys: "its shortcut letter focuses the line, ↩ runs, and Escape leaves it", Example: "entry.md"},
 	{Name: "controls", Colons: 3, Summary: "The view's own buttons, at the right of its header, one command per line.", Body: ControlsBody, Keys: "each control's letter", TopOnly: true, Example: "controls.md"},
 	{Name: "commands", Colons: 3, Summary: "Defines the view's own commands, one `name: program arguments` per line. `name: confirm=\"Question?\" program arguments` asks the user first. It draws nothing.", Body: CommandsBody, TopOnly: true, Example: "commands.md"},
-	{Name: "script", Colons: 3, Summary: "A Luau script that draws the whole tile. A view runs one script and draws nothing else: beside it, a view holds only `:::data` and `:::commands` parts. It needs the experimental setting `scripted_tiles_enabled`.", Args: []Arg{
+	{Name: "script", Colons: 3, Summary: "A Luau script that draws the whole tile. A view runs one script and draws nothing else: beside it, a view holds only `:::data` and `:::commands` parts, and may begin with one `# Title` line, which names the tile. It needs the experimental setting `scripted_tiles_enabled`.", Args: []Arg{
 		{Name: "file", Kind: ScriptFileArg, Required: true, Placeholder: "name.luau", Doc: "a Luau file in the view's folder"},
 	}, Body: ScriptBody, TopOnly: true, Example: "script.md"},
 }

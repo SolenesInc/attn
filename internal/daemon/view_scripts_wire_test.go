@@ -13,7 +13,9 @@ import (
 	"github.com/victorarias/attn/internal/viewlang"
 )
 
-const boardView = `:::data file="cards.json" as=cards
+const boardView = `# Board
+
+:::data file="cards.json" as=cards
 :::
 
 :::script file="board.luau"
@@ -107,7 +109,7 @@ func TestViewReadNamesEachWayAScriptPartGoesWrong(t *testing.T) {
 			name, view, want string
 		}{
 			{"a second script", ":::script file=\"board.luau\"\n:::\n\n:::script file=\"board.luau\"\n:::\n", "the view already runs the script of line 1, and a view runs one"},
-			{"a drawing part beside the script", "# Board\n\n:::script file=\"board.luau\"\n:::\n\n:::facts\nLead | Ana\n:::\n", "prose draws beside the script of line 3, and a view with a script draws nothing else Draw it from the script, or remove the \":::script\" part.\n\":::facts\" draws beside the script of line 3"},
+			{"a drawing part beside the script", "# Board\n\nDrag a card.\n\n:::script file=\"board.luau\"\n:::\n\n:::facts\nLead | Ana\n:::\n", "prose draws beside the script of line 5, and a view with a script draws nothing else Begin the view with one \"# Title\" line at most, and draw the rest from the script.\n\":::facts\" draws beside the script of line 5"},
 			{"a missing file", ":::script file=\"gone.luau\"\n:::\n", "\"gone.luau\" is not in the view's folder"},
 			{"an oversized file", ":::script file=\"big.luau\"\n:::\n", "\"big.luau\" holds more than the 262144 bytes a tile script may hold"},
 			{"a file that is not Luau", ":::script file=\"board.lua\"\n:::\n", "file=\"board.lua\" is not a Luau file"},

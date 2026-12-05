@@ -1,0 +1,5 @@
+line 4: prose draws beside the script of line 1, and a view with a script draws nothing else
+fix: Begin the view with one "# Title" line at most, and draw the rest from the script.
+
+script on line 1
+markdown on line 4 shows the problem of line 4

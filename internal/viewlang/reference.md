@@ -37,7 +37,7 @@ When the user sends, attn writes the answers to `<view>.responses.json` beside t
 | entry | `:::entry <command>` | A line to type in. Pressing ↩ runs the command with the typed text, which a view's own command receives as its last argument. The body is the hint shown while the line is empty. |
 | controls | `:::controls` | The view's own buttons, at the right of its header, one command per line. |
 | commands | `:::commands` | Defines the view's own commands, one `name: program arguments` per line. `name: confirm="Question?" program arguments` asks the user first. It draws nothing. |
-| script | `:::script file=<name.luau>` | A Luau script that draws the whole tile. A view runs one script and draws nothing else: beside it, a view holds only `:::data` and `:::commands` parts. It needs the experimental setting `scripted_tiles_enabled`. |
+| script | `:::script file=<name.luau>` | A Luau script that draws the whole tile. A view runs one script and draws nothing else: beside it, a view holds only `:::data` and `:::commands` parts, and may begin with one `# Title` line, which names the tile. It needs the experimental setting `scripted_tiles_enabled`. |
 
 ## Example
 
@@ -558,7 +558,7 @@ controls: rerun, stop
 
 `:::script file=<name.luau>`
 
-A Luau script that draws the whole tile. A view runs one script and draws nothing else: beside it, a view holds only `:::data` and `:::commands` parts. It needs the experimental setting `scripted_tiles_enabled`.
+A Luau script that draws the whole tile. A view runs one script and draws nothing else: beside it, a view holds only `:::data` and `:::commands` parts, and may begin with one `# Title` line, which names the tile. It needs the experimental setting `scripted_tiles_enabled`.
 
 Arguments:
 
@@ -567,6 +567,8 @@ Arguments:
 Goes at the top level of a view, not inside a four-colon part.
 
 ```markdown
+# Board
+
 :::data file="cards.jsonl" as=cards
 :::
 

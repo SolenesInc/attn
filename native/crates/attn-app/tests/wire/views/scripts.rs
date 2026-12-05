@@ -6,8 +6,9 @@ use std::time::Duration;
 
 use attn_app::Action;
 use attn_protocol::{
-    Desktop, InitialStateMessage, Profile, ProfileArrangementChangedMessage, ViewAnswer,
-    ViewDocument, ViewPart, ViewRunCommand, ViewSource, ViewValues,
+    Desktop, DesktopTileContentMessage, InitialStateMessage, Profile,
+    ProfileArrangementChangedMessage, ViewAnswer, ViewDocument, ViewPart, ViewRunCommand,
+    ViewSource, ViewValues,
 };
 use attn_testkit::tree::{below, row};
 use attn_testkit::{Daemon, Target, World};
@@ -167,6 +168,27 @@ fn a_scripted_view_draws_from_its_values_and_draws_again_when_they_change() {
     let three = json!([{"id": "c-1"}, {"id": "c-2"}, {"id": "c-3"}]);
     show(&mut world, scripted(&cards("v1"), three));
     assert!(says(&world, "v1: 3 cards"), "{:#?}", shown(&world));
+}
+
+#[test]
+fn a_scripted_view_is_named_by_its_title_and_draws_only_its_script() {
+    let mut world = start();
+    world.daemon.emit(DesktopTileContentMessage {
+        content: "<!-- attn-view 1 -->\n# Board\n\n:::script file=\"tile.luau\"\n:::\n".into(),
+        ..content(Some(scripted(&cards("v1"), two_cards())), None)
+    });
+    world.settle();
+
+    let screen = world.screen();
+    let frame = screen.get(Target::key("tile.m")).name;
+    let row = (screen.get(Target::key("sidebar.tile.work/desktop_1.m"))).name;
+    assert_eq!(
+        (frame.as_deref(), row.as_deref()),
+        (Some("Board"), Some("Open Board"))
+    );
+    let body = shown_in(&world, "m.view");
+    assert!(body.iter().any(|t| t.contains("v1: 2 cards")), "{body:#?}");
+    assert!(!body.iter().any(|t| t.contains("Board")), "{body:#?}");
 }
 
 #[test]

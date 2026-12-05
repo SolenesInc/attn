@@ -87,7 +87,7 @@ func Check(markdown string, scripts Scripts) Checked {
 	blocks, refused := viewSyntax.Blocks(strings.Join(lines, "\n"))
 	c.prepare(blocks)
 	parts := c.blocks(blocks, 0, c.top, true)
-	c.drawnBesideScript(parts)
+	parts = c.drawnBesideScript(parts)
 	if refused != nil {
 		c.lexProblem(refused, 0)
 	}
@@ -358,10 +358,14 @@ func (c *checker) script(line int, payload out) {
 }
 
 // drawnBesideScript reports each part that draws beside the view's script,
-// which fills the tile alone.
-func (c *checker) drawnBesideScript(parts []out) {
+// which fills the tile alone, and leaves out the title the view may begin
+// with, which names the tile and draws nothing.
+func (c *checker) drawnBesideScript(parts []out) []out {
 	if c.scriptLine == 0 {
-		return
+		return parts
+	}
+	if len(parts) > 0 && isTitle(parts[0]) {
+		parts = parts[1:]
 	}
 	for _, p := range parts {
 		name := p["name"].(string)
@@ -370,10 +374,25 @@ func (c *checker) drawnBesideScript(parts []out) {
 		}
 		line := p["line"].(int)
 		mark := len(c.problems)
-		c.report(line, "Draw it from the script, or remove the \":::script\" part.", "%s draws beside the script of line %d, and a view with a script draws nothing else", drawnName(name), c.scriptLine)
+		fix := "Draw it from the script, or remove the \":::script\" part."
+		if name == "markdown" {
+			fix = "Begin the view with one \"# Title\" line at most, and draw the rest from the script."
+		}
+		c.report(line, fix, "%s draws beside the script of line %d, and a view with a script draws nothing else", drawnName(name), c.scriptLine)
 		delete(p, wireName(name))
 		c.finish(p, catalog.Part{}, nil, mark)
 	}
+	return parts
+}
+
+func isTitle(part out) bool {
+	prose, _ := part["markdown"].(out)
+	pieces, _ := prose["text"].([]out)
+	if len(pieces) != 1 {
+		return false
+	}
+	text, _ := pieces[0]["text"].(string)
+	return strings.HasPrefix(text, "# ") && !strings.Contains(text, "\n")
 }
 
 func drawnName(name string) string {

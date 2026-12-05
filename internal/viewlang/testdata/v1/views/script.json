@@ -6,7 +6,7 @@
         "as": "cards",
         "file": "cards.jsonl"
       },
-      "line": 1,
+      "line": 3,
       "name": "data"
     },
     {
@@ -28,11 +28,11 @@
           }
         ]
       },
-      "line": 4,
+      "line": 6,
       "name": "commands"
     },
     {
-      "line": 8,
+      "line": 10,
       "name": "script",
       "script": {
         "file": "board.luau",

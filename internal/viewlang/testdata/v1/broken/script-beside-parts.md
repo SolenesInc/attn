@@ -1,5 +1,7 @@
 # Board
 
+## Cards
+
 :::data file="cards.jsonl" as=cards
 :::
 
