@@ -271,24 +271,28 @@ pub(crate) fn poll(state: &mut State, tx: &mut Tx) -> bool {
 /// The icon to draw for `harness_id`: `shell`, the cached logo for the harness's catalog hash,
 /// or the generic mark while loading or absent.
 pub(crate) fn of(state: &State, harness_id: &str) -> IconSource {
-    if catalog::normalize(harness_id) == catalog::TERMINAL {
-        return IconSource::Static(&SHELL);
-    }
-    loaded(
-        state,
-        catalog::by_id(&state.facts.harnesses, harness_id).and_then(|h| h.logo.as_deref()),
-    )
+    state.logos.of(&state.facts.harnesses, harness_id)
 }
 
 /// The mark of a chat harness's provider: the cached logo for its hash, or the generic mark
 /// while loading or absent.
 pub(crate) fn provider(state: &State, provider: &ChatProvider) -> IconSource {
-    loaded(state, provider.logo.as_deref())
+    state.logos.loaded(provider.logo.as_deref())
 }
 
-fn loaded(state: &State, hash: Option<&str>) -> IconSource {
-    match hash.map(str::trim).and_then(|h| state.logos.entries.get(h)) {
-        Some(Entry::Loaded(icon)) => IconSource::Owned(icon.clone()),
-        _ => IconSource::Static(&OTHER),
+impl Logos {
+    /// The mark of the harness `harness_id` names among `harnesses`, as [`of`] gives it.
+    pub(crate) fn of(&self, harnesses: &[attn_protocol::Harness], harness_id: &str) -> IconSource {
+        if catalog::normalize(harness_id) == catalog::TERMINAL {
+            return IconSource::Static(&SHELL);
+        }
+        self.loaded(catalog::by_id(harnesses, harness_id).and_then(|h| h.logo.as_deref()))
+    }
+
+    fn loaded(&self, hash: Option<&str>) -> IconSource {
+        match hash.map(str::trim).and_then(|h| self.entries.get(h)) {
+            Some(Entry::Loaded(icon)) => IconSource::Owned(icon.clone()),
+            _ => IconSource::Static(&OTHER),
+        }
     }
 }

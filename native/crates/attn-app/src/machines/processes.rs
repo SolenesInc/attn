@@ -36,13 +36,6 @@ impl Sort {
             Sort::Cpu => "cpu",
         }
     }
-
-    pub(crate) fn word(self) -> &'static str {
-        match self {
-            Sort::Memory => "memory",
-            Sort::Cpu => "CPU",
-        }
-    }
 }
 
 /// What the tile knows of the chosen machine's processes.
@@ -59,6 +52,16 @@ pub(crate) struct Table {
     pub(crate) refused: Option<String>,
     pub(crate) picked: Option<Pick>,
     pub(crate) marks: HashMap<Named, Mark>,
+    /// The pointer is over the rows, which keep their order while it is, as while one is picked.
+    pointed: bool,
+    /// The latest ask changed the sort or the filter, so its answer sets a new order.
+    reorders: bool,
+}
+
+impl Table {
+    fn holds_order(&self) -> bool {
+        self.picked.is_some() || self.pointed
+    }
 }
 
 /// The processes one answer lists.
@@ -123,6 +126,10 @@ impl Owner {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Process {
     pub(crate) named: Named,
+    /// The command line on one line without its program's folder, and how long its program's
+    /// name is there, which the row sets apart from the arguments.
+    pub(crate) line: String,
+    pub(crate) program: usize,
     pub(crate) command: String,
     pub(crate) user: String,
     /// Busy cores and resident bytes; none where the machine's user cannot read them.
@@ -172,6 +179,31 @@ fn one_line(command: &str) -> String {
     command.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// `command` as a row shows it: its program without the program's folder, then its arguments.
+/// The program ends where the process's `name` ends after a folder, so a path with spaces, such
+/// as a macOS app's, stays whole; else at the first space.
+fn named_line(name: &str, command: &str) -> (String, usize) {
+    let after_name = (!name.is_empty())
+        .then(|| format!("/{name}"))
+        .and_then(|folder_name| {
+            command.match_indices(&folder_name).find_map(|(at, _)| {
+                let end = at + folder_name.len();
+                matches!(command.as_bytes().get(end), None | Some(b' ')).then_some(end)
+            })
+        });
+    let (program, arguments) = match after_name {
+        Some(end) => (&command[..end], command[end..].trim_start()),
+        None => command.split_once(' ').unwrap_or((command, "")),
+    };
+    let program = program.rsplit('/').next().unwrap_or(program);
+    let line = if arguments.is_empty() {
+        program.to_owned()
+    } else {
+        format!("{program} {arguments}")
+    };
+    (line, program.len())
+}
+
 impl Listing {
     fn of(answer: &attn_protocol::MachineProcesses) -> Listing {
         Listing {
@@ -186,15 +218,21 @@ impl Listing {
                     processes: group
                         .processes
                         .iter()
-                        .map(|p| Process {
-                            named: Named {
-                                pid: p.pid,
-                                started_at: p.started_at.clone(),
-                            },
-                            command: one_line(&p.command),
-                            user: p.user.clone(),
-                            cpu: p.cpu_cores,
-                            memory: p.memory,
+                        .map(|p| {
+                            let command = one_line(&p.command);
+                            let (line, program) = named_line(&p.name, &command);
+                            Process {
+                                named: Named {
+                                    pid: p.pid,
+                                    started_at: p.started_at.clone(),
+                                },
+                                line,
+                                program,
+                                command,
+                                user: p.user.clone(),
+                                cpu: p.cpu_cores,
+                                memory: p.memory,
+                            }
                         })
                         .collect(),
                 })
@@ -229,6 +267,27 @@ impl Listing {
             .map(|group| &group.owner)
     }
 
+    /// This listing in `shown`'s order: each group and process where it stood, and the ones new to
+    /// the table after them, in the machine's order.
+    fn ordered_as(mut self, shown: &Listing) -> Listing {
+        let at = |key: &str| shown.groups.iter().position(|g| g.owner.key() == key);
+        self.groups
+            .sort_by_key(|group| at(&group.owner.key()).unwrap_or(usize::MAX));
+        for group in &mut self.groups {
+            let Some(before) = at(&group.owner.key()).map(|i| &shown.groups[i]) else {
+                continue;
+            };
+            group.processes.sort_by_key(|process| {
+                before
+                    .processes
+                    .iter()
+                    .position(|p| p.named == process.named)
+                    .unwrap_or(usize::MAX)
+            });
+        }
+        self
+    }
+
     fn holds(&self, named: &Named) -> bool {
         self.groups
             .iter()
@@ -253,7 +312,7 @@ pub(crate) fn poll(state: &mut State, now: f64, every: Option<f64>, tx: &mut Tx)
         tx.wake_at(due);
         return;
     }
-    ask(state, now);
+    ask(state, now, false);
     tx.wake_at(now + every);
 }
 
@@ -274,7 +333,7 @@ pub(crate) fn follow(state: &mut State) {
     machines.revision += 1;
 }
 
-fn ask(state: &mut State, now: f64) {
+fn ask(state: &mut State, now: f64, reorders: bool) {
     follow(state);
     let Some(host) = state.window.machines.table.host.clone() else {
         return;
@@ -293,6 +352,7 @@ fn ask(state: &mut State, now: f64) {
     let table = &mut state.window.machines.table;
     table.asked_at = Some(now);
     table.latest = sent.is_ok().then_some(request_id);
+    table.reorders = reorders;
 }
 
 /// The filter field's text, which the field edits; its caret moves show too.
@@ -303,7 +363,7 @@ pub(crate) fn filter(state: &mut State) -> &mut TextEdit {
 
 /// The filter changed: the machine is asked at once with it (D11).
 pub(crate) fn edited(state: &mut State, tx: &mut Tx) {
-    ask(state, tx.clock());
+    ask(state, tx.clock(), true);
 }
 
 /// Whether `reply` answers a process table's ask, this window's or another's.
@@ -326,13 +386,23 @@ pub(crate) fn receive(state: &mut State, reply: &Reply) -> Option<bool> {
         return None;
     }
     table.latest = None;
+    let held = (table.holds_order() && !table.reorders)
+        .then_some(table.listing.as_ref())
+        .flatten();
     let (listing, refused) = match reply.parse::<MachineProcessesResultMessage>() {
         Some(result) if result.success => (
-            result.processes.as_ref().map(Listing::of).or(Some(Listing {
-                groups: Vec::new(),
-                total: 0,
-                window_ms: 0,
-            })),
+            result
+                .processes
+                .as_ref()
+                .map(|answer| match held {
+                    Some(shown) => Listing::of(answer).ordered_as(shown),
+                    None => Listing::of(answer),
+                })
+                .or(Some(Listing {
+                    groups: Vec::new(),
+                    total: 0,
+                    window_ms: 0,
+                })),
             None,
         ),
         Some(result) => (
@@ -444,7 +514,7 @@ fn escape(state: &mut State, tx: &mut Tx) -> bool {
     if !machines.table.filter.text.is_empty() {
         machines.table.filter = TextEdit::default();
         machines.revision += 1;
-        ask(state, tx.clock());
+        ask(state, tx.clock(), true);
         return true;
     }
     if machines.table.picked.take().is_some() {
@@ -466,14 +536,43 @@ pub(crate) fn run(state: &mut State, action: &Action, tx: &mut Tx) -> Option<boo
 }
 
 fn sort(state: &mut State, tx: &mut Tx) -> bool {
-    let machines = &mut state.window.machines;
-    machines.table.sort = match machines.table.sort {
+    let next = match state.window.machines.table.sort {
         Sort::Memory => Sort::Cpu,
         Sort::Cpu => Sort::Memory,
     };
-    machines.revision += 1;
-    ask(state, tx.clock());
+    sort_by(state, next, tx);
     true
+}
+
+/// Sorts the table by `sort`, as its switch does, and asks the machine again.
+pub(crate) fn sort_by(state: &mut State, sort: Sort, tx: &mut Tx) {
+    let machines = &mut state.window.machines;
+    machines.table.sort = sort;
+    machines.revision += 1;
+    ask(state, tx.clock(), true);
+    tx.focus(FILTER, false);
+}
+
+/// Stops the picked process from its Stop button: TERM, then KILL, as the kill chord does.
+pub(crate) fn stop(state: &mut State, tx: &mut Tx) {
+    kill(state, tx);
+    tx.focus(FILTER, false);
+}
+
+/// Stops a process from the icon its row shows under the pointer: picks it, then Stop.
+pub(crate) fn stop_row(state: &mut State, named: Named, tx: &mut Tx) {
+    pick(state, Pick::Process(named), tx);
+    kill(state, tx);
+}
+
+/// Whether the pointer is over the rows, which hold their order while it is.
+pub(crate) fn point(state: &mut State, inside: bool) {
+    state.window.machines.table.pointed = inside;
+}
+
+/// Goes to the agent that owns the picked row, as Return does.
+pub(crate) fn go_to_owner(state: &mut State, tx: &mut Tx) {
+    open_owner(state, tx);
 }
 
 /// Sends TERM to the picked process, or KILL when the tile already signalled it (D12).
@@ -511,7 +610,7 @@ fn kill(state: &mut State, tx: &mut Tx) -> bool {
             ..MachineSignalMessage::new()
         },
         move |state, answer, tx| match answer.outcome() {
-            Ok(_) => ask(state, tx.clock()),
+            Ok(_) => ask(state, tx.clock(), false),
             Err(reason) => {
                 let machines = &mut state.window.machines;
                 if let Some(mark) = machines.table.marks.get_mut(&target) {

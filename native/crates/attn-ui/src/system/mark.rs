@@ -79,7 +79,12 @@ pub fn dot_on_line(ink: Color, kind: Type) -> El {
 
 /// How a whole splits into parts, each part `count` long in its `ink`, side by side on one bar.
 pub fn meter(parts: impl IntoIterator<Item = (f32, Color)>) -> El {
-    let bar = row().w(METER).h(METER_HIGH).a11y_hidden().children(
+    meter_of(METER, parts)
+}
+
+/// A [`meter`] `length` long, as a row's column holds one beside its value.
+pub fn meter_of(length: f32, parts: impl IntoIterator<Item = (f32, Color)>) -> El {
+    let bar = row().w(length).h(METER_HIGH).a11y_hidden().children(
         parts
             .into_iter()
             .filter(|(count, _)| *count > 0.0)

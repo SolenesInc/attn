@@ -19,16 +19,28 @@ Press **⇧⌘M** (**Ctrl+Alt+Shift+M** on Linux), or choose **Open Machines** i
 the palette, to open the Machines tile beside the tiles of the current desktop.
 If the desktop already has one, the chord goes to it.
 
-- Each machine has a card: its health, why it is not `ok`, a sparkline of its
-  busy cores since the tile showed, up to the last minute, its free memory, its
-  agents and its reach.
-  An unreachable machine keeps its card, with why and its agents.
-- Under the cards, one line gives the chosen machine's vitals. Click a card to
-  choose it. Until you do, the line shows the machine in the worst health.
-- Under the vitals line, the chosen machine's processes, grouped by owner as
-  `attn machine ps` groups them. Each group's line totals its processes and
-  says how many of them show.
-- A home with no outposts shows only the vitals line and the processes.
+- Each machine has a row: its health, its busy cores and its free memory, each
+  as a meter and a number, and its agents. A machine that is not `ok` names its
+  health beside its name, and a `busy` machine's CPU takes the health's color.
+  An unreachable machine keeps its row, with why and its agents.
+- Click a row to choose the machine. Its row unfolds the rest: why it is not
+  `ok`, a sparkline of its busy cores since the tile showed, up to the last
+  minute, its free disk, how many of its agents are working, its reach and its
+  system. Until you choose, the machine in the worst health is chosen. A home
+  with no outposts shows its one machine's row, unfolded.
+- Under the machines, the chosen machine's processes, grouped by owner as
+  `attn machine ps` groups them. An agent's group shows its harness's logo in
+  the color of the agent's state, its role, and the agent that delegated it.
+  Each group totals its processes, and `+ N more` counts the ones that do not
+  show. A process shows its program in bold, then its arguments.
+- Click a row, or choose it with **↑** **↓**, to unfold it. A process unfolds
+  its whole command line with a button that copies it, its PID, its user and
+  how long ago it started, all selectable, with **Stop** and **Go to** its
+  agent. An agent's group unfolds its harness, state, role, who delegated it,
+  its seed, its folder and its branch.
+- The rows keep their order while the pointer is on them or a row is chosen,
+  so nothing moves while you read or aim. A new sort or filter orders them
+  again.
 
 ### Find and stop a process
 
@@ -43,7 +55,11 @@ letters filter, every other command in the tile is a chord.
 | **↑** **↓** | Choose a row: a group or a process. |
 | **↩** | Go to the agent that owns the chosen row. |
 | **⌘⌫** (**Ctrl+Shift+Backspace** on Linux) | Send the chosen process TERM. Press it again to send KILL. |
-| **⌥S** (**Ctrl+Shift+S** on Linux) | Sort by memory or by CPU. |
+| **⌥S** (**Ctrl+Shift+S** on Linux) | Sort by memory or by CPU, as the **CPU** and **Memory** switch beside the filter does. |
+
+Hover over a process to show a stop icon at the row's end: clicking it chooses
+the process and sends TERM. **Stop** in a chosen process does the same and then
+turns to **Force kill**, which sends KILL. The row says which signal went out.
 
 The process is named by its pid and its start time, so a pid the machine has
 since given to another process is never signalled. When the machine refuses

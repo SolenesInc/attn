@@ -223,6 +223,18 @@ outline!(
     r#"<circle cx="4.5" cy="4" r="1.6"/><circle cx="11.5" cy="12" r="1.6"/><path d="M4.5 5.6c0 4 7 2.4 7 4.8"/>"#
 );
 outline!(
+    STOP,
+    16.0,
+    "1.5",
+    r#"<rect x="3.5" y="3.5" width="9" height="9" rx="2"/>"#
+);
+outline!(
+    COPY,
+    16.0,
+    "1.4",
+    r#"<rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1H3.5a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/>"#
+);
+outline!(
     MACHINE,
     16.0,
     "1.6",

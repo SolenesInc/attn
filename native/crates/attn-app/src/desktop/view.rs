@@ -215,7 +215,13 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
                     &state.browser,
                     (
                         state.window.hints.shown(),
-                        (&state.views, &state.window.machines),
+                        (
+                            &state.views,
+                            crate::machines::TileReads {
+                                machines: &state.window.machines,
+                                logos: &state.logos,
+                            },
+                        ),
                         (
                             (&state.window.accounts, &crate::chat::chips(state)),
                             &state.window.shells,
@@ -631,7 +637,10 @@ pub(super) fn lone(
         pictures: &state.pictures,
         view_tiles: &state.views,
         notebook: &state.notebook,
-        machines: &state.window.machines,
+        machines: crate::machines::TileReads {
+            machines: &state.window.machines,
+            logos: &state.logos,
+        },
         acting: &leaf.id,
         facts: &state.facts,
         marks: (&state.drafts, &state.readings),
@@ -686,7 +695,7 @@ type Stores<'a> = (
     &'a crate::browser::Browsers,
     (
         Option<&'a crate::hints::Shown>,
-        (&'a crate::view::Tiles, &'a crate::machines::Machines),
+        (&'a crate::view::Tiles, crate::machines::TileReads<'a>),
         (
             (&'a crate::accounts::Accounts, &'a [crate::chat::Chip]),
             &'a crate::held_shell::Shells,
@@ -886,7 +895,7 @@ struct TileCx<'a> {
     /// What each view tile remembers: its highlight, folds and places.
     view_tiles: &'a crate::view::Tiles,
     notebook: &'a crate::notebook::Notebook,
-    machines: &'a crate::machines::Machines,
+    machines: crate::machines::TileReads<'a>,
     /// The leaf this window acts on.
     acting: &'a str,
     facts: &'a attn_client::Facts,
@@ -1281,7 +1290,7 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
             crate::notebook::tile_body(cx.notebook, &leaf.id, &cx.keys.notebook, t)
         }
         (LeafKind::Tile { kind, .. }, _) if kind == crate::machines::KIND => {
-            crate::machines::tile_body(cx.machines, cx.facts, &cx.keys.machines, t)
+            crate::machines::tile_body(cx.machines, cx.facts, &cx.keys.machines, cx.now_ms, t)
         }
         (LeafKind::Tile { kind, .. }, _) if kind == crate::browser::KIND => {
             crate::browser::page_area(&browser_page(desktop, leaf), t)

@@ -1565,6 +1565,19 @@ fn machines_processes(dark: bool) {
     snap(&mut world, "machines-processes", dark);
 }
 
+/// The Machines tile with the first group picked: what attn knows of the agent that started it.
+fn machines_processes_agent(dark: bool) {
+    let mut world = machines_world(dark, machines_typical(), window().0);
+    world.gesture(|app| app.click(Target::key("machines.filter")));
+    world.gesture(|app| {
+        app.key(KeyEvent {
+            key: Key::Down,
+            mods: Mods::default(),
+        });
+    });
+    snap(&mut world, "machines-processes-agent", dark);
+}
+
 /// What the tour's machine lists while a build runs: the build's compilers under the agent that
 /// started it, attn, and a process of another user the machine cannot read.
 fn machine_processes() -> Value {
@@ -1585,7 +1598,7 @@ fn machine_processes() -> Value {
         "processes": {
             "groups": [
                 {
-                    "owner": { "kind": "session", "id": "s-a", "name": "fix-wire" },
+                    "owner": { "kind": "session", "id": "s2", "name": "pending_approval agent" },
                     "cpu_cores": 3.2,
                     "memory": 6_200_000_000_i64,
                     "count": 14,
@@ -1594,6 +1607,23 @@ fn machine_processes() -> Value {
                         process(41190, "rustc --crate-name attn_app --edition=2024 crates/attn-app/src/lib.rs", 0.9, 1_600_000_000),
                         process(41022, "cargo test -p attn-app --test wire", 0.4, 300_000_000),
                     ],
+                },
+                {
+                    "owner": { "kind": "session", "id": "s1", "name": "waiting_input agent" },
+                    "cpu_cores": 0.3,
+                    "memory": 660_000_000,
+                    "count": 5,
+                    "processes": [
+                        process(38811, "codex --model gpt-5.5", 0.3, 450_000_000),
+                        process(38840, "node mcp-server.js --stdio", 0.0, 210_000_000),
+                    ],
+                },
+                {
+                    "owner": { "kind": "terminal", "id": "t-web", "name": "~/projects/website" },
+                    "cpu_cores": 0.4,
+                    "memory": 380_000_000,
+                    "count": 1,
+                    "processes": [process(52010, "node vite --port 4310", 0.4, 380_000_000)],
                 },
                 {
                     "owner": { "kind": "attn", "name": "attn" },
@@ -11248,6 +11278,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
             machines_tile(dark, "machines-narrow", machines_typical(), 960.0)
         });
         scene("machines_tile", || machines_processes(dark));
+        scene("machines_tile", || machines_processes_agent(dark));
         scene("settings_machines_health", || {
             settings_machines_health(dark)
         });

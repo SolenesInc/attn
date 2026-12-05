@@ -19,6 +19,14 @@ use crate::requests::Refused;
 
 pub(crate) use processes::{FILTER, run};
 pub(crate) use view::Keys;
+
+/// What a Machines tile reads beyond the facts: the window's machines, and the harness marks
+/// its groups wear.
+#[derive(Clone, Copy)]
+pub(crate) struct TileReads<'a> {
+    pub(crate) machines: &'a Machines,
+    pub(crate) logos: &'a crate::harness::logo::Logos,
+}
 pub(crate) use view::{button, card, card_open, health_tag, ink, tile_body};
 
 pub(crate) const KIND: &str = "machines";
@@ -44,7 +52,7 @@ const TILE_SHARE: f64 = 0.4;
 pub struct Machines {
     /// Each machine as the last answer said, the home first.
     pub(crate) cards: Vec<Card>,
-    /// The machine whose vitals line the tile shows; the worst while none is chosen.
+    /// The machine whose row the tile unfolds; the worst while none is chosen.
     pub(crate) chosen: Option<String>,
     /// Why the last ask got no reading.
     pub(crate) refused: Option<String>,
@@ -193,7 +201,7 @@ fn button_face(cards: &[Card]) -> Vec<(&str, &Health)> {
     cards.iter().map(|c| (c.name.as_str(), &c.health)).collect()
 }
 
-/// The card of the machine the tile's vitals line shows: the one the person chose, or else the
+/// The card of the machine whose row the tile unfolds: the one the person chose, or else the
 /// worst, or else the home.
 pub(crate) fn chosen(machines: &Machines) -> Option<&Card> {
     machines
@@ -212,8 +220,13 @@ pub(crate) fn choose(state: &mut State, id: &str) {
 }
 
 /// What a Machines tile draws from, for the memo of the tiles around it.
-pub(crate) fn reads(state: &State) -> (u64, bool) {
-    (state.window.machines.revision, enabled(&state.facts))
+pub(crate) fn reads(state: &State) -> (u64, bool, usize, u64) {
+    (
+        state.window.machines.revision,
+        enabled(&state.facts),
+        std::sync::Arc::as_ptr(&state.facts.sessions) as usize,
+        state.logos.revision(),
+    )
 }
 
 /// The Settings → Machines row `row` names: the home's own machine, or an outpost by id.

@@ -67,7 +67,7 @@ pub use layers::{hover_layer, pressed_layer};
 pub use link::Link;
 pub use list_row::{ListRow, Reveal, TreeLines};
 pub use mark::{
-    bar_stack, code_span, dot_on_line, grounded, marked, meter, sparkline, with_command,
+    bar_stack, code_span, dot_on_line, grounded, marked, meter, meter_of, sparkline, with_command,
     written_code_span,
 };
 pub use pager::pager;
