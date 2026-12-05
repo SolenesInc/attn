@@ -2,7 +2,7 @@
 
 A script part hands the whole tile to a Luau script: it builds the tile from elements, draws freely on canvases, moves things every frame, and hears the keyboard and the pointer. Write one when the other parts cannot draw what the user needs, such as a board whose cards they drag, a dashboard with its own motion, or a game. For lists, tables, questions and charts, the parts are simpler and an agent can read what they show.
 
-The script runs in the app, on the user's machine, when its tile is shown. It cannot read files, reach the network or start programs. It reaches attn only through `require("@attn/tile")`: the view's values in, the view's own `:::commands` out, answers, state while the tile is open, and the tile's size. `attn view read` tells you whether a window runs the script, its problems, and the answers it gave. `attn view press` also presses and drags in a scripted tile, as Pressing the tile below says.
+The script runs in the app, on the user's machine, when its tile is shown. It cannot read files, reach the network or start programs. It reaches attn only through `require("@attn/tile")`: the view's values in, the view's own `:::commands` out, answers, state while the tile is open, and the tile's size. `attn view read` tells you whether a window runs the script, its problems, and the answers it gave. `attn view press` presses the script's keys and presses or drags at a point, as Pressing the tile below says.
 
 #### The view and the script
 
@@ -147,7 +147,7 @@ Honest tiles stay far below: the reference tiles take at most 1.2 ms an entry an
 
 #### Pressing the tile
 
-The guide's start says how to see the tile with `attn view shot` and press its keys with `attn view press`. In a scripted tile, keys go by the script's names, and the pointer works too. `attn view --help` lists every flag.
+The guide's start says how to see the tile with `attn view shot` and press its keys with `attn view press`. `attn view --help` lists every flag. In a scripted tile, `attn view press` takes the script's key names and the pointer:
 
 - `attn view press --path <folder>/view.md <key>...` presses keys by the names `e.name` lists in `ui.keys`, each with an optional `Shift+`. The keys that nothing in the tile took come back as `missed`.
 - `attn view press --path <folder>/view.md --at 120,80` presses at a point, and `--from 40,60 --to 240,60` drags. Points count from the tile's top left. The shot holds one pixel a point, so a point you read off the picture is the point to press. Presses and drags reach `onPress` and `onDrag` as the pointer would.
