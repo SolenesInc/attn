@@ -715,7 +715,6 @@ impl World {
                 runtime: &mut self.runtime,
             },
         );
-        self.await_delivery();
         self.exchange(Some(&mut sampler));
         for _ in 0..(secs * hz).round() as usize {
             self.sample(&mut sampler, 1.0 / hz);
@@ -724,14 +723,15 @@ impl World {
         sampler.rec
     }
 
-    /// Returns once the link has taken in everything the daemon sent, so a change the daemon
-    /// sends as a recording's cause lands on the frame that records the cause.
+    /// Returns once each link has taken in everything its daemon sent while it reads, so a change
+    /// a daemon sends lands on the next frame the window draws.
     fn await_delivery(&self) {
         loop {
             let seen = self.pulse.count();
-            let link = self.link().traffic();
-            let daemon = self.daemon.traffic();
-            if link.connection != daemon.connection as u64 || link.received >= daemon.queued {
+            let machine = (self.machine.as_ref())
+                .is_none_or(|machine| taken_in(self.machine_link.traffic(), machine.traffic()));
+            let (link, daemon) = (self.link().traffic(), self.daemon.traffic());
+            if machine && taken_in(link, daemon) {
                 return;
             }
             assert!(
@@ -795,11 +795,13 @@ impl World {
             .unwrap_or_default()
     }
 
-    /// Delivers what each side sent until both are quiet, on frames that move no time. With no
-    /// `sampler` the window lands its motion; with one, each frame is recorded and the motion
-    /// keeps running.
+    /// Delivers what each side sent until both are quiet, on frames that move no time and draw
+    /// only once the links have taken in what the daemons sent, so a frame never runs on before a
+    /// change the daemon already sent. With no `sampler` the window lands its motion; with one,
+    /// each frame is recorded and the motion keeps running.
     fn exchange(&mut self, mut sampler: Option<&mut rune::motion_gate::Sampler>) {
         loop {
+            self.await_delivery();
             let seen = self.pulse.count();
             let updates = std::mem::take(&mut *self.inbox.lock().unwrap());
             for update in updates {
@@ -1496,6 +1498,13 @@ impl World {
             Parked::Busy => false,
         }
     }
+}
+
+fn taken_in(link: attn_client::Traffic, daemon: crate::daemon::Traffic) -> bool {
+    matches!(link.parked, Parked::Until(_) | Parked::Stopped)
+        || link.connection != daemon.connection as u64
+        || daemon.cut
+        || link.received >= daemon.queued
 }
 
 impl Drop for World {
