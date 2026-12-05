@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -81,18 +82,15 @@ func buildRootIndex(root ScanRoot) *rootIndex {
 }
 
 func (x *rootIndex) walk(dir string, depth int) {
+	x.folders[dir] = folderState{depth: depth, modified: modifiedAt(dir)}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		x.folders[dir] = folderState{depth: depth, modified: modifiedAt(dir)}
 		return
 	}
-	for _, entry := range entries {
-		if entry.Name() == ".git" {
-			x.load(dir)
-			return
-		}
+	if slices.ContainsFunc(entries, func(entry os.DirEntry) bool { return entry.Name() == ".git" }) {
+		x.load(dir)
+		return
 	}
-	x.folders[dir] = folderState{depth: depth, modified: modifiedAt(dir)}
 	if depth == x.root.Depth {
 		return
 	}

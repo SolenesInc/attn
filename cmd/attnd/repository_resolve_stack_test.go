@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -88,4 +89,46 @@ func TestAMissingRepositoryIsClonedOnceAndAFailedCloneLeavesNoFolder(t *testing.
 		t.Errorf("projects holds %v after a failed clone; want only calc, with no missing folder and no staging folder", names)
 	}
 	t.Logf("the failed clone answered: %s", protocol.Deref(failed.Error))
+}
+
+func TestTwoResolvesOfOneMissingRepositoryStartedTogetherShareOneClone(t *testing.T) {
+	t.Parallel()
+	s := testworld.NewStack(t)
+	serveForgeAt(t, s, s.Path("forge"), "acme/calc")
+	projects := s.Path("projects")
+	if err := os.MkdirAll(projects, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cloning := s.PauseEvery(pausepoint.RepositoryCloneStarting)
+	s.Start()
+	requireStdout(t, s.Attn("settings", "set", "repository_resolver_enabled", "true"), "true")
+	requireStdout(t, s.Attn("settings", "set", "projects_directory", projects), projects)
+	app := s.App()
+	for _, id := range []string{"one", "two"} {
+		app.Send(protocol.RepositoryResolveMessage{Cmd: protocol.CmdRepositoryResolve, RequestID: protocol.Ptr(id), Repo: "example.test/acme/calc", Place: true})
+	}
+	first, second := cloning.Take(), cloning.Take()
+	answered := map[string]protocol.RepositoryResolveResultMessage{}
+	for _, release := range []func(){first, second} {
+		release()
+		result := testworld.Await(app, protocol.EventRepositoryResolveResult, func(m protocol.RepositoryResolveResultMessage) bool {
+			_, seen := answered[protocol.Deref(m.RequestID)]
+			return !seen
+		})
+		answered[protocol.Deref(result.RequestID)] = result
+	}
+
+	calc := filepath.Join(projects, "calc")
+	for id, result := range answered {
+		if !result.Success || result.Placement == nil || result.Placement.Path != calc {
+			t.Errorf("resolve %s, started together with another = %+v (%s); want the one clone at %s", id, result.Placement, protocol.Deref(result.Error), calc)
+		}
+	}
+	found, err := os.ReadDir(projects)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(found) != 1 || found[0].Name() != "calc" {
+		t.Errorf("projects holds %v after two resolves started together; want only calc", found)
+	}
 }

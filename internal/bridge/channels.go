@@ -26,7 +26,7 @@ type CallRejected struct {
 }
 
 func (e *CallRejected) Error() string {
-	return fmt.Sprintf("bridge call %s rejected: %s", e.Kind, e.Reason)
+	return e.Reason
 }
 
 func (c *Conn) dispatch(channels <-chan ssh.NewChannel, handlers Handlers, handlersAfter <-chan struct{}) {

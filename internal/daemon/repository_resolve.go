@@ -94,12 +94,12 @@ func (d *Daemon) identifyRepository(ctx context.Context, text string, hosts []st
 	if err != nil {
 		return found, err
 	}
+	if err := d.scanMachines(ctx, &found, hosts); err != nil {
+		return found, err
+	}
 	if arg.Short == nil {
 		found.Identity = arg.Identity
 		return found, nil
-	}
-	if err := d.scanMachines(ctx, &found, hosts); err != nil {
-		return found, err
 	}
 	matches := map[git.Identity][]string{}
 	for host, scan := range found.Scans {

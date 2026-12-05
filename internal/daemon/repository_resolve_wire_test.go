@@ -1,6 +1,9 @@
 package daemon_test
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -8,7 +11,10 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"golang.org/x/crypto/ssh"
 
+	"github.com/victorarias/attn/internal/bridge"
+	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -140,4 +146,38 @@ func TestADelegationByRepositoryLandsInTheCloneItsMachineUses(t *testing.T) {
 	if reused.Directory != fix || reused.Repository == nil || reused.Repository.Path != fix {
 		t.Errorf("reusing branch fix = directory %s, repository %+v; want the checkout %s that has fix checked out", reused.Directory, reused.Repository, fix)
 	}
+}
+
+func TestADelegationByRepositoryIsRefusedBeforeItIsAcceptedWhenItsMachineCannotListRepositories(t *testing.T) {
+	inBubble(t, func(t *testing.T, w *world) {
+		startFarOutpostWith(t, w, nil, bridge.Handlers{
+			daemon.BridgeCall: func(_ *bridge.Conn, incoming ssh.NewChannel) {
+				bridge.Answer(incoming, func(_ context.Context, raw []byte) (any, error) {
+					var msg struct{ Cmd string }
+					if err := json.Unmarshal(raw, &msg); err != nil {
+						return nil, err
+					}
+					if msg.Cmd == protocol.CmdRepositoryScan {
+						return nil, errors.New("the projects disk is not mounted")
+					}
+					return struct{}{}, nil
+				})
+			},
+		})
+		app, cli := w.App(), w.Client()
+		setSetting(t, app, "repository_resolver_enabled", "true")
+		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: outpostAddress.String()})
+		testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
+			return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected
+		})
+
+		for _, repo := range []string{"acme/shop", "forge.test/acme/shop"} {
+			request := delegateRepository(repo, reuseMain())
+			request.Host = protocol.Ptr("far")
+			operation, err := cli.StartDelegation(request)
+			if want := "list the repositories on far: the projects disk is not mounted"; err == nil || !strings.HasSuffix(err.Error(), want) {
+				t.Errorf("delegating %s to far = operation %+v, %v; want it refused before acceptance with %q", repo, operation, err, want)
+			}
+		}
+	})
 }

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/victorarias/attn/internal/git"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
 )
@@ -34,19 +35,31 @@ func (d *Daemon) scanRepositoriesHere(_ context.Context, msg protocol.Repository
 
 func (d *Daemon) cloneRepositoryHere(ctx context.Context, msg protocol.RepositoryCloneMessage) (protocol.RepositoryCloneResult, error) {
 	path := git.ExpandPath(msg.Path)
-	if err := landingFolderFree(path); err != nil {
-		return protocol.RepositoryCloneResult{}, err
+	if !holdsCloneOf(path, msg.Identity) {
+		if err := landingFolderFree(path); err != nil {
+			return protocol.RepositoryCloneResult{}, err
+		}
+		pausepoint.At(pausepoint.RepositoryCloneStarting)
+		err := d.gitExecution().Run(ctx, delegationGitTask, func(ctx context.Context, client *git.Client) error {
+			_, err := client.ClonePersonal(ctx, msg.URL, path, msg.Identity)
+			return err
+		})
+		if err != nil && !holdsCloneOf(path, msg.Identity) {
+			return protocol.RepositoryCloneResult{}, fmt.Errorf("%s; %s", cloneFailure(err.Error()), forgeSignIn(ctx, msg.URL))
+		}
 	}
-	var cloned string
-	err := d.gitExecution().Run(ctx, delegationGitTask, func(ctx context.Context, client *git.Client) error {
-		var err error
-		cloned, err = client.ClonePersonal(ctx, msg.URL, path, msg.Identity)
-		return err
+	cloned, err := gitValue(ctx, d.gitExecution(), delegationGitTask, func(ctx context.Context, client *git.Client) (string, error) {
+		return client.ValidateLocalClone(ctx, path, msg.Identity)
 	})
 	if err != nil {
-		return protocol.RepositoryCloneResult{}, fmt.Errorf("%s; %s", cloneFailure(err.Error()), forgeSignIn(ctx, msg.URL))
+		return protocol.RepositoryCloneResult{}, err
 	}
 	return protocol.RepositoryCloneResult{Path: cloned}, nil
+}
+
+func holdsCloneOf(path, identity string) bool {
+	held, ok := git.ParseRemote(git.ReadOriginURL(path))
+	return ok && held.String() == identity
 }
 
 func landingFolderFree(path string) error {

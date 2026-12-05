@@ -22,10 +22,10 @@ fi
 
 ssh -o BatchMode=yes "$destination" "mkdir -p $tool_home/bin && cat > $tool_home/bin/mockAgent.mjs" < "$mock/mockAgent.mjs"
 ssh -o BatchMode=yes "$destination" "cat > $tool_home/bin/mockCodexShared.mjs" < "$mock/mockCodexShared.mjs"
-ssh -o BatchMode=yes "$destination" bash -s -- "$name" "$remote_attn" "$tool_home" "$sigma_checkout" "$claude" <<'EOF'
+ssh -o BatchMode=yes "$destination" bash -s -- "$name" "$remote_attn" "$tool_home" "$claude" "$sigma_checkout" <<'EOF'
 set -euo pipefail
 export ATTN_INSTANCE=$1
-attn=${2/#\~/$HOME} tool_home=$3 sigma_checkout=${4:-} claude=$5
+attn=${2/#\~/$HOME} tool_home=$3 claude=$4 sigma_checkout=${5:-}
 pid=$(cat "$($attn instance resolve --field dataDir)/attn.pid")
 if ! tr '\0' '\n' < /proc/$pid/environ | grep -qx ATTN_SCRATCH_TOOL_HOME=1; then
   echo "drive-attn: the $1 daemon on $(hostname) (pid $pid) runs without ATTN_SCRATCH_TOOL_HOME=1, so its harnesses use your real homes there. Add the outpost from the instance shell, whose daemon passes it on." >&2
