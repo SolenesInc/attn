@@ -61,7 +61,7 @@ func (r *outpostRuntime) wakeHomeWaitersLocked() {
 func (d *Daemon) bridgeIdentity() bridge.Identity {
 	name, _ := os.Hostname()
 	home, _ := os.UserHomeDir()
-	return bridge.Identity{Name: name, Instance: config.InstanceLabel(), DaemonID: d.daemonInstanceID, Home: home, HomeID: d.enrollmentStatus().HomeID, MachineID: d.store.MachineID(), Build: bridge.Build{Version: buildinfo.Version, SourceFingerprint: buildinfo.SourceFingerprint, ProtocolVersion: protocol.ProtocolVersion}}
+	return bridge.Identity{Name: name, Instance: config.InstanceLabel(), DaemonID: d.daemonInstanceID, Home: home, ProjectsDirectory: d.store.GetSetting(setting.ProjectsDirectory.Key), HomeID: d.enrollmentStatus().HomeID, MachineID: d.store.MachineID(), Build: bridge.Build{Version: buildinfo.Version, SourceFingerprint: buildinfo.SourceFingerprint, ProtocolVersion: protocol.ProtocolVersion}}
 }
 
 func (d *Daemon) startBridgeSocket() error {

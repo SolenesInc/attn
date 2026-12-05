@@ -161,6 +161,9 @@ func (d *Daemon) outpostsUpdatedMessage() *protocol.OutpostsUpdatedMessage {
 		if row.Home != "" {
 			info.Home = protocol.Ptr(row.Home)
 		}
+		if row.ProjectsDirectory != "" {
+			info.ProjectsDirectory = protocol.Ptr(row.ProjectsDirectory)
+		}
 		if row.Reverse() {
 			info.DialsHome = protocol.Ptr(true)
 		}

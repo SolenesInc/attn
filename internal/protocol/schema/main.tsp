@@ -514,6 +514,7 @@ model OutpostInfo {
   build?: string;
   host_missing?: boolean; // The outpost runs the home's build without attn-pty-host; update_outpost installs it
   home?: string; // The outpost's home directory, which ~ stands for there; absent until it has connected once
+  projects_directory?: string; // The outpost's own projects_directory as it last told the home; absent while unset there or before it has connected once
   update?: OutpostUpdate;
   notebook?: OutpostNotebook;
   last_error?: string;
@@ -2230,6 +2231,7 @@ model SetSettingMessage {
   request_id?: string;
   key: string;
   value: string;
+  machine?: string; // The machine whose own machine setting this sets, by id; absent sets it where the request arrives. Refused for a home setting
 }
 
 enum BroutFormat { json, toml }
@@ -2419,9 +2421,9 @@ enum HomeMoveAgentState {
 // fix: on a failed check, the command on the target that fixes it, when the daemon knows one.
 model HomeMoveCheck { name: string; ok: boolean; detail?: string; fix?: string; }
 
-// A path in the home's own records that means "on the home's machine". record is crew, automation or setting; id is
-// the member's id, the automation's id or the setting's key, and name what the user calls it. field names the path
-// in the record, such as cwd, awareness_dirs[0], location.path or projects_directory; path is the path as stored.
+// A path in the home's own records that means "on the home's machine". record is crew or automation; id is the
+// member's id or the automation's id, and name what the user calls it. field names the path in the record, such as
+// cwd, awareness_dirs[0] or location.path; path is the path as stored.
 // state is follows (the path is inside a Notebook folder, and to is the same path in the target's copy of it), same
 // (it exists unchanged on the target) or missing. remote is the git remote of a missing folder, read on the old
 // home. effect says what breaks while the path is missing, and fix is the command that changes the record.

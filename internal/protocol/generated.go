@@ -9823,6 +9823,9 @@ type OutpostInfo struct {
 	// Notebook corresponds to the JSON schema field "notebook".
 	Notebook *OutpostNotebook `json:"notebook,omitempty,omitzero"`
 
+	// ProjectsDirectory corresponds to the JSON schema field "projects_directory".
+	ProjectsDirectory *string `json:"projects_directory,omitempty,omitzero"`
+
 	// Reach corresponds to the JSON schema field "reach".
 	Reach OutpostReach `json:"reach"`
 
@@ -15493,6 +15496,9 @@ type SetSettingMessage struct {
 
 	// Key corresponds to the JSON schema field "key".
 	Key string `json:"key"`
+
+	// Machine corresponds to the JSON schema field "machine".
+	Machine *string `json:"machine,omitempty,omitzero"`
 
 	// ProfileID corresponds to the JSON schema field "profile_id".
 	ProfileID *string `json:"profile_id,omitempty,omitzero"`

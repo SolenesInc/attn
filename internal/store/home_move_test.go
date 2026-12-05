@@ -15,7 +15,7 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func TestHomeMovePreservesMachineTablesOutpostHomeIDAndTildeProjectsDirectory(t *testing.T) {
+func TestHomeMovePreservesMachineTablesOutpostHomeIDAndEachMachinesProjectsDirectory(t *testing.T) {
 	dir := t.TempDir()
 	homeDB := filepath.Join(dir, "home.db")
 	targetDB := filepath.Join(dir, "target.db")
@@ -58,6 +58,7 @@ func TestHomeMovePreservesMachineTablesOutpostHomeIDAndTildeProjectsDirectory(t 
 		t.Fatal(err)
 	}
 	homeStore.SetSetting(setting.ProjectsDirectory.Key, "~/Notebook/projects")
+	targetStore.SetSetting(setting.ProjectsDirectory.Key, "~/code")
 	if err := homeStore.Snapshot(snapshot); err != nil {
 		t.Fatal(err)
 	}
@@ -99,12 +100,12 @@ func TestHomeMovePreservesMachineTablesOutpostHomeIDAndTildeProjectsDirectory(t 
 	if err := newHome.QueryRow(`SELECT child FROM supervised_parks`).Scan(&parkChild); err != nil || parkChild != "target-child" {
 		t.Errorf("new home supervised_parks = %q, %v; want target-child", parkChild, err)
 	}
-	if err := newHome.QueryRow(`SELECT value FROM settings WHERE key = ? AND copied_from = ''`, setting.ProjectsDirectory.Key).Scan(&projDir); err != nil || projDir != "/home/alice/Notebook/projects" {
-		t.Errorf("new home projects_directory = %q, %v; want /home/alice/Notebook/projects", projDir, err)
+	if err := newHome.QueryRow(`SELECT value FROM settings WHERE key = ? AND copied_from = ''`, setting.ProjectsDirectory.Key).Scan(&projDir); err != nil || projDir != "~/code" {
+		t.Errorf("new home projects_directory = %q, %v; want its own machine's ~/code", projDir, err)
 	}
 
 	oldOutpost := checkDB(movedOutpostDB)
-	var outTerm, outPark, runtimeHomeID string
+	var outTerm, outPark, runtimeHomeID, outProjects string
 	if err := oldOutpost.QueryRow(`SELECT terminal_id FROM adapter_terminals WHERE terminal_id IN ('home-term', 'target-term')`).Scan(&outTerm); err != nil || outTerm != "home-term" {
 		t.Errorf("moved outpost adapter_terminals = %q, %v; want home-term", outTerm, err)
 	}
@@ -113,6 +114,9 @@ func TestHomeMovePreservesMachineTablesOutpostHomeIDAndTildeProjectsDirectory(t 
 	}
 	if err := oldOutpost.QueryRow(`SELECT home_id FROM session_runtime WHERE session_id = 'home-live'`).Scan(&runtimeHomeID); err != nil || runtimeHomeID != "home-uuid" {
 		t.Errorf("moved outpost session_runtime.home_id = %q, %v; want home-uuid", runtimeHomeID, err)
+	}
+	if err := oldOutpost.QueryRow(`SELECT value FROM settings WHERE key = ? AND copied_from = ''`, setting.ProjectsDirectory.Key).Scan(&outProjects); err != nil || outProjects != "~/Notebook/projects" {
+		t.Errorf("moved outpost projects_directory = %q, %v; want its own ~/Notebook/projects", outProjects, err)
 	}
 }
 

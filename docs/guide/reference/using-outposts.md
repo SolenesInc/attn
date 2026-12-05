@@ -191,14 +191,21 @@ Profile settings, such as a profile's Notebook folder `notebook.root`, live
 only at the home. On an outpost, `attn settings get notebook.root` refuses and
 points there, and `notebook.root.effective` names this machine's copy.
 
-Machine settings describe one computer: harness executables, the terminal
-backend, worktree sweep, the editor command and the Quick Capture shortcut. A
-switch for an attn feature is never a machine setting: the home decides it.
-Changing a machine setting on an outpost changes only that outpost. On a machine
-that dials its home, the app reads and saves the editor and the Quick Capture
+Machine settings describe one computer: harness executables, the projects
+folder `projects_directory` (`~/projects` unless set), the terminal backend,
+worktree sweep, the editor command and the Quick Capture shortcut. A switch for
+an attn feature is never a machine setting: the home decides it. Changing a
+machine setting on an outpost changes only that outpost. On a machine that
+dials its home, the app reads and saves the editor and the Quick Capture
 shortcut on this machine's own daemon. Computed machine values, such as harness
 availability and connection status, also describe the computer where you read
 them.
+
+With the experimental **Repositories on every machine** on, each machine's
+**Details** in **Settings → Machines** show its projects folder. **P** or
+**Change** edits it on that machine while it is connected. A machine that isn't
+connected shows the folder it last told the home, and the home learns a change
+made on the machine itself when the machine next connects.
 
 After `attn enrollment leave`, the machine uses the settings it had before
 pairing. You can read home settings while offline, but you can change them only

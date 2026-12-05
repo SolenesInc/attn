@@ -192,8 +192,6 @@ func fixSeedEntries(paths []protocol.HomePath) string {
 // homePathTitle names a path by its record and what the path is to it, as the app's rows do.
 func homePathTitle(path protocol.HomePath) string {
 	switch {
-	case path.Record == store.HomeBoundSetting:
-		return "setting " + path.ID
 	case path.Record == store.HomeBoundCrew && path.Field == "home_dir":
 		return "crew member " + path.Name + ", home folder"
 	case path.Record == store.HomeBoundCrew && path.Field == "cwd":

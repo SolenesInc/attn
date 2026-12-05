@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "fa04c73ef14b";
+pub const PROTOCOL_VERSION: &str = "6e0760757676";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -8905,6 +8905,8 @@ pub struct OutpostInfo {
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notebook: Option<OutpostNotebook>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub projects_directory: Option<String>,
     pub reach: OutpostReach,
     pub state: OutpostState,
     pub state_since: String,
@@ -13589,6 +13591,8 @@ impl SetSessionResumeIDMessage {
 pub struct SetSettingMessage {
     pub cmd: String,
     pub key: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

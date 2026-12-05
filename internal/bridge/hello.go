@@ -5,12 +5,13 @@ import (
 )
 
 type Identity struct {
-	DaemonID string `json:"daemon_id"`
-	Name     string `json:"name"`
-	Instance string `json:"instance"`
-	Build    Build  `json:"build"`
-	Home     string `json:"home,omitempty"`
-	HomeID   string `json:"home_id,omitempty"`
+	DaemonID          string `json:"daemon_id"`
+	Name              string `json:"name"`
+	Instance          string `json:"instance"`
+	Build             Build  `json:"build"`
+	Home              string `json:"home,omitempty"`
+	HomeID            string `json:"home_id,omitempty"`
+	ProjectsDirectory string `json:"projects_directory,omitempty"`
 	// MachineID is the sender's machine as its home knows it; PeerMachineID is the id the sender's home knows the
 	// peer's machine by.
 	MachineID     string `json:"machine_id,omitempty"`

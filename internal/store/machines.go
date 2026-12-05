@@ -11,15 +11,16 @@ import (
 
 // Machine is one daemon as this database knows it: its own (transport self) or an outpost.
 type Machine struct {
-	ID          string
-	Name        string
-	Transport   string
-	Destination string
-	HostKey     string
-	DaemonID    string
-	Home        string
-	Platform    string
-	AddedAt     string
+	ID                string
+	Name              string
+	Transport         string
+	Destination       string
+	HostKey           string
+	DaemonID          string
+	Home              string
+	Platform          string
+	AddedAt           string
+	ProjectsDirectory string
 }
 
 // MachineID is this database's own machine row: on an enrolled outpost, the id its home knows it by (AdoptMachineID).
@@ -86,7 +87,7 @@ func (s *Store) SelfMachine() (Machine, error) {
 }
 
 func (s *Store) ListOutposts() ([]Machine, error) {
-	rows, err := s.db.Query(`SELECT id,name,transport,destination,COALESCE(host_key,''),COALESCE(daemon_id,''),COALESCE(home,''),COALESCE(platform,''),added_at FROM machines WHERE transport != 'self' ORDER BY added_at,id`)
+	rows, err := s.db.Query(`SELECT id,name,transport,destination,COALESCE(host_key,''),COALESCE(daemon_id,''),COALESCE(home,''),COALESCE(platform,''),added_at,projects_directory FROM machines WHERE transport != 'self' ORDER BY added_at,id`)
 	if err != nil {
 		return nil, err
 	}
@@ -94,7 +95,7 @@ func (s *Store) ListOutposts() ([]Machine, error) {
 	out := []Machine{}
 	for rows.Next() {
 		var row Machine
-		if err := rows.Scan(&row.ID, &row.Name, &row.Transport, &row.Destination, &row.HostKey, &row.DaemonID, &row.Home, &row.Platform, &row.AddedAt); err != nil {
+		if err := rows.Scan(&row.ID, &row.Name, &row.Transport, &row.Destination, &row.HostKey, &row.DaemonID, &row.Home, &row.Platform, &row.AddedAt, &row.ProjectsDirectory); err != nil {
 			return nil, err
 		}
 		out = append(out, row)
@@ -109,6 +110,11 @@ func (s *Store) PinOutpost(id, hostKey, daemonID string) error {
 
 func (s *Store) SetOutpostHome(id, home string) error {
 	result, err := s.db.Exec(`UPDATE machines SET home=? WHERE id=? AND transport != 'self'`, home, id)
+	return outpostWriteResult(id, result, err)
+}
+
+func (s *Store) SetOutpostProjectsDirectory(id, folder string) error {
+	result, err := s.db.Exec(`UPDATE machines SET projects_directory=? WHERE id=? AND transport != 'self'`, folder, id)
 	return outpostWriteResult(id, result, err)
 }
 

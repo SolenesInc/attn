@@ -13,13 +13,11 @@ import (
 	"github.com/victorarias/attn/internal/automation"
 	"github.com/victorarias/attn/internal/crew"
 	"github.com/victorarias/attn/internal/profiles"
-	"github.com/victorarias/attn/internal/setting"
 )
 
 const (
 	HomeBoundCrew       = "crew"
 	HomeBoundAutomation = "automation"
-	HomeBoundSetting    = "setting"
 )
 
 // HomeBoundPath is a path in the home's own records that means "on the home's machine".
@@ -70,11 +68,7 @@ func readHomeBoundFields(q homeBoundReader) ([]homeBoundField, error) {
 	if err != nil {
 		return nil, err
 	}
-	settingFields, err := readSettingHomeBoundFields(q)
-	if err != nil {
-		return nil, err
-	}
-	return append(append(crewFields, automationFields...), settingFields...), nil
+	return append(crewFields, automationFields...), nil
 }
 
 func readCrewHomeBoundFields(q homeBoundReader) ([]homeBoundField, error) {
@@ -149,19 +143,6 @@ func readAutomationHomeBoundFields(q homeBoundReader) ([]homeBoundField, error) 
 	return fields, rows.Err()
 }
 
-func readSettingHomeBoundFields(q homeBoundReader) ([]homeBoundField, error) {
-	key := setting.ProjectsDirectory.Key
-	var value string
-	err := q.QueryRow(`SELECT COALESCE(value, '') FROM settings WHERE key = ? AND copied_from = ''`, key).Scan(&value)
-	if err == sql.ErrNoRows || value == "" {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return []homeBoundField{{HomeBoundPath{HomeBoundSetting, key, key, key, value, ""}, "settings", ""}}, nil
-}
-
 // rewriteHomeBoundPaths moves each home-bound path inside a Notebook folder the remaps name into the target's copy
 // of that folder. A path already in a copy lies in no remap's From, so a second run changes nothing.
 func rewriteHomeBoundPaths(tx *sql.Tx, remaps []PathRemap, sourceHome string) error {
@@ -182,8 +163,6 @@ func rewriteHomeBoundPaths(tx *sql.Tx, remaps []PathRemap, sourceHome string) er
 			_, err = tx.Exec(`UPDATE `+field.table+` SET body = json_set(body, ?, ?) WHERE id = ?`, field.jsonPath, moved, field.ID)
 		case HomeBoundAutomation:
 			_, err = tx.Exec(`UPDATE automation_definitions SET spec_json = json_set(spec_json, ?, ?) WHERE id = ?`, field.jsonPath, moved, field.ID)
-		case HomeBoundSetting:
-			_, err = tx.Exec(`UPDATE settings SET value = ? WHERE key = ? AND copied_from = ''`, moved, field.ID)
 		}
 		if err != nil {
 			return fmt.Errorf("%s %s %s: %w", field.Record, field.Name, field.Field, err)

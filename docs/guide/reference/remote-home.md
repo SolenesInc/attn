@@ -15,14 +15,16 @@ The machine you move to must already run Attn as an outpost of this home. See
   says.
 - The Garden, profiles, settings, automations and unsent analytics move to the
   new home.
-- The new home keeps its own worktrees, machine settings and unsent analytics.
+- The new home keeps its own worktrees, machine settings, such as its projects
+  folder `projects_directory`, and unsent analytics. The old home keeps its own
+  machine settings too.
 - Each machine keeps its daemon id, its agent key and its bridge host key.
 - The new home uses its own copy of each Notebook folder, and each profile's
   `notebook.root` points at that copy. A path the home keeps inside a Notebook
   folder points at the same place in the copy: a crew member's home, launch
-  folder and context folders, an automation's folder, repository folders and
-  executable, and `projects_directory`. Paths outside the Notebook stay as
-  they are, and no Notebook copy is renamed.
+  folder and context folders, and an automation's folder, repository folders and
+  executable. Paths outside the Notebook stay as they are, and no Notebook copy
+  is renamed.
 - Other outposts connect to the new home without leaving or re-pairing. A
   machine that dials the home, such as a Mac, is refused by the old home with
   the new home's name. Run `attn enrollment join` there with the new home's ssh
@@ -174,19 +176,19 @@ describes.
 
 ## Paths that don't work on the home
 
-Crew members, automations and `projects_directory` name folders on the home's
-machine. After a move, a path that doesn't exist on the new home stays as it
-was, and the home lists it until it works.
+Crew members and automations name folders on the home's machine. After a
+move, a path that doesn't exist on the new home stays as it was, and the home
+lists it until it works. The projects folder is not one of them: each machine
+keeps its own.
 
 In the app, **Settings → Machines** lists these paths under the home's row,
 which **Fix paths** on the move's band opens. It lists your profile's crew
-members and automations, and `projects_directory`, which every profile shares.
-Each row says what breaks while the path is missing. **Choose folder…** picks a
-folder on the home's machine and saves it in the record, and the row clears.
-An automation's agent program is a file, so the row only names the command that
-fixes it. The list follows every change to a crew member, an automation or
-`projects_directory`, whoever made it, and switching profiles shows the other
-profile's list. **Check again** reads it again after you change a folder
+members and automations. Each row says what breaks while the path is missing.
+**Choose folder…** picks a folder on the home's machine and saves it in the
+record, and the row clears. An automation's agent program is a file, so the
+row only names the command that fixes it. The list follows every change to a
+crew member or an automation, whoever made it, and switching profiles shows the
+other profile's list. **Check again** reads it again after you change a folder
 outside attn, such as cloning a repository.
 
 From the CLI, run `attn home paths` on any machine of the home. Inside attn it
@@ -197,7 +199,6 @@ folder, and fixing one leaves the record's other missing folders as they are:
 ```sh
 attn crew set writer --cwd <folder>
 attn automation set 4 --path location.path=<folder>
-attn settings set projects_directory <folder>
 ```
 
 ### Hand the paths to an agent

@@ -460,21 +460,28 @@ func (d *Daemon) outpostDialed(ctx context.Context, row *store.Machine, run *out
 		d.logf("outpost %s %s: %v", row.ID, state, err)
 		return floor, true, false
 	}
-	d.learnOutpostHome(row, conn.Peer().Home)
+	d.learnOutpostIdentity(row, conn.Peer())
 	d.bridgeOutpost(ctx, row.ID, run, conn, push, recorded)
 	return 0, false, false
 }
 
-func (d *Daemon) learnOutpostHome(row *store.Machine, home string) {
-	if home == "" || home == row.Home {
-		return
+func (d *Daemon) learnOutpostIdentity(row *store.Machine, peer bridge.Identity) {
+	learned := false
+	if peer.Home != "" && peer.Home != row.Home {
+		if err := d.store.SetOutpostHome(row.ID, peer.Home); err != nil {
+			d.logf("outpost %s home: %v", row.ID, err)
+		} else {
+			row.Home, learned = peer.Home, true
+		}
 	}
-	if err := d.store.SetOutpostHome(row.ID, home); err != nil {
-		d.logf("outpost %s home: %v", row.ID, err)
-		return
+	if err := d.store.SetOutpostProjectsDirectory(row.ID, peer.ProjectsDirectory); err != nil {
+		d.logf("outpost %s projects directory: %v", row.ID, err)
+	} else {
+		row.ProjectsDirectory, learned = peer.ProjectsDirectory, true
 	}
-	row.Home = home
-	d.publishFact(FactOutpostChanged, row.ID, nil)
+	if learned {
+		d.publishFact(FactOutpostChanged, row.ID, nil)
+	}
 }
 
 func (d *Daemon) bridgeOutpost(ctx context.Context, id string, run *outpostDial, conn *bridge.Conn, push *outpostPush, recorded chan<- struct{}) {

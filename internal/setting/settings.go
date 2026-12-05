@@ -97,6 +97,15 @@ var (
 		Since:   "2026-12-05",
 		Search:  "machines health vitals cpu memory disk pressure outposts load processes",
 	})
+	RepositoryResolverEnabled = feature("repository_resolver_enabled", "Show each machine's projects folder in Settings → Machines, where attn looks for that machine's repositories: true or false. Experimental; off by default.", Info{
+		Name:    "Repositories on every machine",
+		Summary: "Show and change each machine's projects folder in Settings → Machines.",
+		Group:   Connections,
+		Applies: Now,
+		Stage:   Experimental,
+		Since:   "2026-12-05",
+		Search:  "repository resolver projects folder directory machines outposts clone",
+	})
 	ViewsEnabled = feature("views_enabled", "Make Home a desktop at the top of the desktops, let a tile show one of attn's views, such as Sessions or Pull requests, on any desktop, and draw a markdown file written in the view language part by part: true or false. Experimental; off by default.", Info{
 		Name:    "Views",
 		Summary: "Make Home a desktop, show attn's brand line, Sessions or Pull requests as tiles on any desktop, from the command palette, and draw view files opened with attn open.",
@@ -140,7 +149,7 @@ var (
 	ClaudeExecutable             = add(&Setting{Key: "claude_executable", Class: Machine, Kind: Checked, Description: "Executable for Claude. Empty finds the default executable on PATH."})
 	CodexExecutable              = add(&Setting{Key: "codex_executable", Class: Machine, Kind: Checked, Description: "Executable for Codex. Empty finds the default executable on PATH."})
 	ModelTierOverrides           = add(&Setting{Key: "model_tier_overrides", Class: Home, Kind: Checked, Description: "Models for each intelligence tier as a JSON object. Empty uses harness defaults."})
-	ProjectsDirectory            = add(&Setting{Key: "projects_directory", Class: Home, Kind: Checked, Default: "~/projects", Description: "Folder used to discover projects. Absolute or ~/ path; ~/projects by default."})
+	ProjectsDirectory            = add(&Setting{Key: "projects_directory", Class: Machine, Kind: Checked, Default: "~/projects", Description: "Folder on this machine used to discover projects. Each machine has its own. Absolute or ~/ path; ~/projects by default."})
 	UIScale                      = add(&Setting{Key: "uiScale", Class: Home, Kind: Checked, Default: "1", Description: "App interface scale, from 0.5 to 2.0. 1 by default."})
 	GardenScale                  = add(&Setting{Key: "gardenScale", Class: Home, Kind: Checked, Description: "Garden text scale, from 0.5 to 2.0. Empty uses the app scale."})
 	EditorExecutable             = add(&Setting{Key: "editor_executable", Class: Machine, Kind: Checked, Description: "Command to open files in your editor. Empty uses the default editor."})

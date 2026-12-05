@@ -53,7 +53,23 @@ func (d *Daemon) handleSetSettingWS(client *wsClient, msg *protocol.SetSettingMe
 }
 
 func (d *Daemon) setSetting(ctx context.Context, msg *protocol.SetSettingMessage) (*protocol.SettingEntry, error) {
-	return Call[*protocol.SettingEntry](ctx, d.router(), *msg)
+	entry, err := Call[*protocol.SettingEntry](ctx, d.router(), *msg)
+	if err == nil && msg.Key == setting.ProjectsDirectory.Key {
+		d.learnProjectsDirectorySet(protocol.Deref(msg.Machine), msg.Value)
+	}
+	return entry, err
+}
+
+func (d *Daemon) learnProjectsDirectorySet(machine, folder string) {
+	host := d.machineFor(machine).Outpost()
+	if host == "" {
+		return
+	}
+	if err := d.store.SetOutpostProjectsDirectory(host, folder); err != nil {
+		d.logf("outpost %s projects directory: %v", host, err)
+		return
+	}
+	d.publishFact(FactOutpostChanged, host, nil)
 }
 
 func (d *Daemon) applySetting(_ context.Context, msg protocol.SetSettingMessage) (*protocol.SettingEntry, error) {

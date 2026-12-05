@@ -118,6 +118,10 @@ func (r *Router) bridge(msg protocol.Placed) (*bridge.Conn, error) {
 			return nil, err
 		}
 		home = spec.Class == setting.Home
+		host, err = settingMachine(d, spec, msg)
+		if err != nil {
+			return nil, err
+		}
 	case protocol.LocatorMachine:
 		host = d.machineFor(msg.Locate()).Outpost()
 	case protocol.LocatorSession:
@@ -139,6 +143,17 @@ func (r *Router) bridge(msg protocol.Placed) (*bridge.Conn, error) {
 	}
 	conn, _, err := d.outpostConn(host)
 	return conn, err
+}
+
+func settingMachine(d *Daemon, spec *setting.Setting, msg protocol.Placed) (string, error) {
+	set, ok := msg.(protocol.SetSettingMessage)
+	if !ok || protocol.Deref(set.Machine) == "" {
+		return "", nil
+	}
+	if spec.Class != setting.Machine {
+		return "", fmt.Errorf("%s is a setting of the home, not of one machine; set it without a machine", set.Key)
+	}
+	return d.machineFor(*set.Machine).Outpost(), nil
 }
 
 func (d *Daemon) homeUnreachable(name string) error {

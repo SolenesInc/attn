@@ -17,7 +17,6 @@ import (
 	attngit "github.com/victorarias/attn/internal/git"
 	"github.com/victorarias/attn/internal/homemove"
 	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/store"
 )
 
@@ -111,7 +110,7 @@ func checkedHomePaths(paths []homeBoundPath, remaps []store.PathRemap, exists []
 }
 
 // homeFixList is the home-bound paths that don't exist on this machine, each with the remote the last move read for
-// it. A profile limits it to that profile's records and the shared settings; an empty one lists every profile's.
+// it. A profile limits it to that profile's records; an empty one lists every profile's.
 func (d *Daemon) homeFixList(profile string) ([]protocol.HomePath, error) {
 	stored, err := d.store.HomeBoundPaths()
 	if err != nil {
@@ -187,16 +186,13 @@ func homePathEffect(path store.HomeBoundPath) string {
 		return path.Name + " starts without this context folder."
 	case path.Record == store.HomeBoundAutomation && path.Field == "launch.executable":
 		return path.Name + "'s runs can't start their agent."
-	case path.Record == store.HomeBoundAutomation:
-		return path.Name + "'s runs fail."
 	}
-	return "attn can't find your clones there."
+	return path.Name + "'s runs fail."
 }
 
 // homePathFix is the command that points the path's record at another folder, with <folder> or <file> in its place.
 func homePathFix(path store.HomeBoundPath, all []homeBoundPath, profileNames map[string]string) string {
-	switch path.Record {
-	case store.HomeBoundCrew:
+	if path.Record == store.HomeBoundCrew {
 		set := "attn crew set " + shellQuote(path.Name)
 		if name := profileNames[path.Profile]; name != "" {
 			set += " --profile " + shellQuote(name)
@@ -217,18 +213,16 @@ func homePathFix(path store.HomeBoundPath, all []homeBoundPath, profileNames map
 			}
 		}
 		return set
-	case store.HomeBoundAutomation:
-		placeholder := "<folder>"
-		if path.Field == "launch.executable" {
-			placeholder = "<file>"
-		}
-		set := "attn automation set " + path.ID
-		if name := profileNames[path.Profile]; name != "" {
-			set += " --profile " + shellQuote(name)
-		}
-		return set + " --path " + path.Field + "=" + placeholder
 	}
-	return "attn settings set " + path.ID + " <folder>"
+	placeholder := "<folder>"
+	if path.Field == "launch.executable" {
+		placeholder = "<file>"
+	}
+	set := "attn automation set " + path.ID
+	if name := profileNames[path.Profile]; name != "" {
+		set += " --profile " + shellQuote(name)
+	}
+	return set + " --path " + path.Field + "=" + placeholder
 }
 
 func (d *Daemon) homePathsCommands() map[string]command.Handler {
@@ -283,7 +277,7 @@ type homePathsPush struct {
 	again   bool
 }
 
-// projectHomePaths sends each app its profile's fix list as a crew member, an automation or the projects folder changes.
+// projectHomePaths sends each app its profile's fix list as a crew member or an automation changes.
 func (d *Daemon) projectHomePaths() {
 	if !d.runsHomeRole() {
 		return
@@ -377,12 +371,6 @@ func (d *Daemon) setHomePath(ctx context.Context, msg *protocol.HomePathSetMessa
 			return fmt.Errorf("automation id %q: %w", msg.ID, err)
 		}
 		_, err = d.setAutomationPaths(ctx, id, "", map[string]string{msg.Field: msg.Path})
-		return err
-	case store.HomeBoundSetting:
-		if msg.ID != setting.ProjectsDirectory.Key {
-			return fmt.Errorf("%s names no folder", msg.ID)
-		}
-		_, err := d.setSetting(ctx, &protocol.SetSettingMessage{Cmd: protocol.CmdSetSetting, Key: msg.ID, Value: msg.Path})
 		return err
 	}
 	return fmt.Errorf("record %q holds no home-bound path", msg.Record)

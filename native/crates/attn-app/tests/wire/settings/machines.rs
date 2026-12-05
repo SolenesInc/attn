@@ -2,9 +2,9 @@ use attn_app::Action;
 use attn_protocol::{
     AttachResultMessage, InitialStateMessage, MachineReading, MachinesReadResultMessage,
     OutpostInfo, OutpostNotebook, OutpostUpdate, OutpostsUpdatedMessage, Profile,
-    ProfileActionResultMessage, Session, SessionRegisteredMessage, SpawnResultMessage,
-    TerminalBinding, TerminalBindingsUpdatedMessage, UpdateChangedMessage, UpdateOutpostProgress,
-    UpdateRun,
+    ProfileActionResultMessage, Session, SessionRegisteredMessage, SettingsUpdatedMessage,
+    SpawnResultMessage, TerminalBinding, TerminalBindingsUpdatedMessage, UpdateChangedMessage,
+    UpdateOutpostProgress, UpdateRun,
 };
 use attn_testkit::{Daemon, Target, World, message};
 use rune::Key;
@@ -2713,4 +2713,152 @@ fn stale_check_move_replies_are_ignored_and_check_again_disables_while_recheckin
         "a stale check_move reply arriving after MoveStep::Moving started must be ignored"
     );
     assert!(world.runtime_is_at_rest());
+}
+
+fn with_projects(resolver: bool, outposts: Vec<OutpostInfo>) -> World {
+    let mut state = initial(outposts);
+    state.settings = Some(
+        [
+            (
+                "repository_resolver_enabled".to_owned(),
+                resolver.to_string(),
+            ),
+            ("projects_directory".to_owned(), "/home/me/code".to_owned()),
+        ]
+        .into(),
+    );
+    let daemon = Daemon::scripted().state(state);
+    daemon.on("set_setting", |request| {
+        let refused = request["value"] == "/etc/passwd";
+        message(SettingsUpdatedMessage {
+            success: Some(!refused),
+            error: refused.then(|| "path exists but is not a directory".to_owned()),
+            ..SettingsUpdatedMessage::new()
+        })
+    });
+    World::start(daemon)
+}
+
+fn studio_with_projects(folder: Option<&str>) -> OutpostInfo {
+    OutpostInfo {
+        projects_directory: folder.map(str::to_owned),
+        ..studio()
+    }
+}
+
+fn home_part(name: &str) -> String {
+    format!("{HOME_ROW}.{name}")
+}
+
+#[test]
+fn each_machines_details_show_its_own_projects_folder_only_while_the_resolver_is_on() {
+    let mut world = with_projects(true, vec![studio_with_projects(Some("~/work"))]);
+    on_studio(&mut world);
+    show_details(&mut world);
+    assert_eq!(
+        named(&world, &part("projects.value")).as_deref(),
+        Some("~/work")
+    );
+    assert!(!shows(&world, &part("projects.default")));
+    list(&mut world, vec![studio_with_projects(None)]);
+    assert_eq!(
+        named(&world, &part("projects.value")).as_deref(),
+        Some("~/projects")
+    );
+    assert!(
+        shows(&world, &part("projects.default")),
+        "an unset folder says it is the default"
+    );
+
+    click(&mut world, HOME_ROW);
+    click(&mut world, &home_part("details-toggle"));
+    assert_eq!(
+        named(&world, &home_part("projects.value")).as_deref(),
+        Some("/home/me/code")
+    );
+
+    let mut off = with_projects(false, vec![studio_with_projects(Some("~/work"))]);
+    on_studio(&mut off);
+    show_details(&mut off);
+    assert!(shows(&off, &part("daemon")), "the details show");
+    assert!(!shows(&off, &part("projects.fact")));
+    assert!(!shows(&off, &part("projects.value")));
+}
+
+#[test]
+fn p_changes_a_machines_projects_folder_on_that_machine_and_esc_leaves_it() {
+    let mut world = with_projects(true, vec![studio_with_projects(Some("~/work"))]);
+    on_studio(&mut world);
+    let field = part("projects.field");
+    press(&mut world, Key::Text("p".into()));
+    assert_eq!(value(&world, &field), "~/work");
+    press(&mut world, Key::Escape);
+    assert!(!shows(&world, &field));
+    assert!(world.daemon.sent_of("set_setting").is_empty());
+
+    press(&mut world, Key::Text("p".into()));
+    type_into(&mut world, &field, "~/code");
+    press(&mut world, Key::Enter);
+    let saved = sent(&world, "set_setting");
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0]["key"], "projects_directory");
+    assert_eq!(saved[0]["value"], "~/code");
+    assert_eq!(saved[0]["machine"], "outpost-1");
+    assert!(!shows(&world, &field), "a saved folder closes the field");
+    list(&mut world, vec![studio_with_projects(Some("~/code"))]);
+    assert_eq!(
+        named(&world, &part("projects.value")).as_deref(),
+        Some("~/code")
+    );
+
+    click(&mut world, HOME_ROW);
+    click(&mut world, &home_part("details-toggle"));
+    click(&mut world, &home_part("projects.change"));
+    type_into(&mut world, &home_part("projects.field"), "/home/me/src");
+    press(&mut world, Key::Enter);
+    let home = sent(&world, "set_setting").pop().unwrap();
+    assert_eq!(home["value"], "/home/me/src");
+    assert!(
+        home.get("machine").is_none(),
+        "the home's own folder is set at the home: {home}"
+    );
+}
+
+#[test]
+fn a_refused_projects_folder_keeps_the_field_and_says_why() {
+    let mut world = with_projects(true, vec![studio_with_projects(None)]);
+    on_studio(&mut world);
+    let field = part("projects.field");
+    press(&mut world, Key::Text("p".into()));
+    type_into(&mut world, &field, "/etc/passwd");
+    press(&mut world, Key::Enter);
+    assert_eq!(value(&world, &field), "/etc/passwd");
+    assert_eq!(
+        named(&world, &part("projects.error")).as_deref(),
+        Some("path exists but is not a directory")
+    );
+}
+
+#[test]
+fn a_machine_that_is_not_connected_shows_its_projects_folder_and_offers_no_change() {
+    let lost = OutpostInfo {
+        state: "lost".into(),
+        reach: "unreachable".into(),
+        ..studio_with_projects(Some("~/work"))
+    };
+    let mut world = with_projects(true, vec![lost]);
+    on_studio(&mut world);
+    show_details(&mut world);
+    assert_eq!(
+        named(&world, &part("projects.value")).as_deref(),
+        Some("~/work")
+    );
+    assert!(!shows(&world, &part("projects.change")));
+    assert_eq!(
+        named(&world, &part("projects.away")).as_deref(),
+        Some("Changes once studio connects.")
+    );
+    press(&mut world, Key::Text("p".into()));
+    assert!(!shows(&world, &part("projects.field")));
+    assert!(world.daemon.sent_of("set_setting").is_empty());
 }

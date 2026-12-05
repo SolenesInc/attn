@@ -82,7 +82,7 @@ sandbox   unreachable   the bridge is down      —            —              
 | WHY | Why the health is not `ok`. |
 | CPU | Busy cores of the machine's cores. |
 | MEMORY | Memory available of the machine's memory, in GB. |
-| DISK FREE | Free space on the fuller of two volumes: the one that holds the projects folder (`projects_directory`) and the one that holds attn's data folder. |
+| DISK FREE | Free space on the fuller of two volumes: the one that holds the machine's own projects folder (`projects_directory`) and the one that holds attn's data folder. |
 | AGENTS | The machine's live agents and shells, and how many of them are working. |
 | REACH | `here` for the home's own machine. For an outpost, the bridge: `reachable`, `connecting` or `unreachable`. |
 

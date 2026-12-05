@@ -1056,7 +1056,6 @@ func (h *notebookPathsHome) requirePaths(t *testing.T, s *testworld.Stack, noteb
 	if want := []string{filepath.Join(notebook, "notes"), h.outside}; !slices.Equal(member.AwarenessDirs, want) {
 		t.Errorf("the Chief's context folders are %v, want %v", member.AwarenessDirs, want)
 	}
-	requireStdout(t, s.Attn("settings", "get", "projects_directory"), filepath.Join(notebook, "projects"))
 	if got, want := automationPath(t, s, h.inNotebook), filepath.Join(notebook, "projects", "site"); got != want {
 		t.Errorf("the Site automation runs in %s, want %s", got, want)
 	}
@@ -1075,6 +1074,10 @@ func TestHomeMoveCarriesPathsInTheNotebookToItsCopy(t *testing.T) {
 
 	t.Run("the new home, rebuilt as it commits, names the Notebook copy for each path inside the Notebook and leaves the rest", func(t *testing.T) {
 		h.requirePaths(t, h.outpost, copied)
+	})
+	t.Run("each machine keeps its own projects folder: the new home its own, the old home the one it had", func(t *testing.T) {
+		requireStdout(t, h.outpost.Attn("settings", "get", "projects_directory"), "~/projects")
+		requireStdout(t, h.home.Attn("settings", "get", "projects_directory"), filepath.Join(filepath.Dir(filepath.Dir(h.chiefHome)), "projects"))
 	})
 	t.Run("the Chief, started on the new home after its handoff, files its next letter in the Notebook copy", func(t *testing.T) {
 		next().Prompted()

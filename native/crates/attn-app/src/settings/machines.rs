@@ -8,13 +8,13 @@ use attn_protocol::{
     AddOutpostMessage, ConnectOutpostInTerminalMessage, HomeMove, HomeMoveAgent, HomeMoveMessage,
     HomeMoveProgressMessage, HomeMoveResultMessage, HomeMoveRollbackMessage, HomeMoveStatusMessage,
     HomePath, HomePathSetMessage, HomePathsMessage, OutpostInfo, OutpostNotebook,
-    ProfileActionResultMessage, RemoveOutpostMessage, RepairOutpostMessage, UnregisterMessage,
-    UpdateOutpostMessage,
+    ProfileActionResultMessage, RemoveOutpostMessage, RepairOutpostMessage, SetSettingMessage,
+    UnregisterMessage, UpdateOutpostMessage,
 };
 use attn_ui::Tokens;
 use attn_ui::blocks::{
-    Actions, Banner, BannerTone, Block, Facts, Field, Inline, List, Notice, Prose, Section, Stack,
-    Status,
+    Actions, Banner, BannerTone, Block, Facts, Field, Inline, List, Notice, Prose, Refusal,
+    Section, Stack, Status,
 };
 use attn_ui::system::{
     Button, FieldState, ListRow, Look, Reveal, Size, Tone, Type, line_box, tag, words,
@@ -40,6 +40,10 @@ const COMMANDS: &[&str] = &[
 const LIST: &str = "settings.machines.list";
 /// The row of the home's machine, wherever the home runs.
 const HOME_ROW: &str = "home";
+const PROJECTS: &str = "projects_directory";
+const DEFAULT_PROJECTS: &str = "~/projects";
+/// The feature that shows each machine's projects folder here.
+const RESOLVER: &str = "repository_resolver_enabled";
 
 #[derive(Default)]
 pub(crate) struct Machines {
@@ -66,6 +70,15 @@ pub(crate) struct Machines {
     /// Why the last Roll back or Stop waiting from the band failed.
     band_error: Option<String>,
     fixer: agent::Fixer,
+    projects: Option<ProjectsEdit>,
+}
+
+/// A machine's projects folder while it is changed in place.
+struct ProjectsEdit {
+    row: String,
+    edit: TextEdit,
+    saving: bool,
+    error: Option<String>,
 }
 
 /// A move of the home to one machine, from its checks until it ends.
@@ -1069,8 +1082,8 @@ fn choose(state: &mut State, step: isize) {
     panel(state).chosen = ids.get(next).cloned();
 }
 
-/// The keys of the list: the arrows choose a row, M makes it the home, U updates it and D
-/// shows its details.
+/// The keys of the list: the arrows choose a row, M makes it the home, U updates it, D shows
+/// its details and P changes its projects folder.
 fn list_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(id) = chosen(state) else {
         return false;
@@ -1097,6 +1110,11 @@ fn list_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 update(state, &id);
             }
             "d" | "D" => toggle_details(state, &id),
+            "p" | "P" => {
+                if !begin_projects(state, &id, tx) {
+                    return false;
+                }
+            }
             _ => return false,
         },
         _ => return false,
@@ -1407,10 +1425,6 @@ fn paths_dont_work(count: usize, on: &str) -> String {
 /// What a home path is to its record, as a row names it: the record, then the field.
 fn path_label(path: &HomePath) -> String {
     let field = match (path.record.as_str(), path.field.as_str()) {
-        ("setting", _) if path.id == "projects_directory" => {
-            return "Projects folder · setting".to_owned();
-        }
-        ("setting", _) => "setting",
         ("crew", "home_dir") => "home folder",
         ("crew", "cwd") => "launch folder",
         ("crew", _) => "context folder",
@@ -1843,6 +1857,12 @@ fn status_line(state: &State, row: &Row) -> Option<String> {
 
 /// What a row's details hold: everything the row does not say.
 fn details(state: &State, row: &Row, t: &Tokens) -> Vec<Block> {
+    let mut under: Vec<Block> = projects(state, row, t).into_iter().collect();
+    under.extend(machine_details(state, row, t));
+    under
+}
+
+fn machine_details(state: &State, row: &Row, t: &Tokens) -> Vec<Block> {
     let key = row_key(&row.id);
     let part = |name: &str| format!("{key}.{name}");
     let Some(outpost) = row.outpost else {
@@ -1914,6 +1934,202 @@ fn details(state: &State, row: &Row, t: &Tokens) -> Vec<Block> {
         );
     }
     under
+}
+
+fn projects_shown(state: &State) -> bool {
+    crate::setting::on(&state.facts.settings, RESOLVER)
+}
+
+/// The machine's own projects folder as the home knows it; none while it is unset there.
+fn projects_folder(state: &State, row: &Row) -> Option<String> {
+    match row.outpost {
+        Some(outpost) => outpost.projects_directory.clone(),
+        None => state.facts.settings.get(PROJECTS).cloned(),
+    }
+    .filter(|folder| !folder.trim().is_empty() && folder != DEFAULT_PROJECTS)
+}
+
+/// Whether the machine's projects folder can change now: a Checked machine setting is checked
+/// on its machine, so that machine must be connected.
+fn projects_editable(state: &State, row: &Row) -> bool {
+    projects_shown(state)
+        && connected(state)
+        && row
+            .outpost
+            .is_none_or(|outpost| outpost.state == "connected")
+}
+
+fn projects_field(key: &str) -> String {
+    format!("{key}.projects.field")
+}
+
+fn begin_projects(state: &mut State, id: &str, tx: &mut Tx) -> bool {
+    let Some(row) = rows(state).into_iter().find(|r| r.id == id) else {
+        return false;
+    };
+    if !projects_editable(state, &row) {
+        return false;
+    }
+    let folder = projects_folder(state, &row).unwrap_or_else(|| DEFAULT_PROJECTS.to_owned());
+    let mut edit = TextEdit::new(folder.clone());
+    edit.set_selection(0, folder.len());
+    let machines = panel(state);
+    machines.details = Some(id.to_owned());
+    machines.projects = Some(ProjectsEdit {
+        row: id.to_owned(),
+        edit,
+        saving: false,
+        error: None,
+    });
+    tx.focus(projects_field(&row_key(id)), true);
+    true
+}
+
+fn cancel_projects(state: &mut State, tx: &mut Tx) {
+    if let Some(edit) = panel(state).projects.take() {
+        tx.focus(row_key(&edit.row), false);
+    }
+}
+
+/// Saves the draft on the machine its row names: the home's own row as the home's, any other
+/// through the home to that machine.
+fn submit_projects(state: &mut State, tx: &mut Tx) {
+    let Some(edit) = panel(state).projects.as_mut().filter(|e| !e.saving) else {
+        return;
+    };
+    edit.saving = true;
+    edit.error = None;
+    let value = edit.edit.text.trim().to_owned();
+    let machine = (edit.row != HOME_ROW).then(|| edit.row.clone());
+    state.ask(
+        |request_id| SetSettingMessage {
+            request_id: Some(request_id),
+            key: PROJECTS.to_owned(),
+            value,
+            machine,
+            ..SetSettingMessage::new()
+        },
+        |state, answer, tx| match answer.outcome() {
+            Ok(_) => cancel_projects(state, tx),
+            Err(why) => {
+                if let Some(edit) = panel(state).projects.as_mut() {
+                    edit.saving = false;
+                    edit.error = Some(why);
+                }
+            }
+        },
+        tx,
+    );
+}
+
+/// The machine's projects folder, while the repository resolver is on: the field that changes
+/// it, or its value with how to change it.
+fn projects(state: &State, row: &Row, t: &Tokens) -> Option<Block> {
+    if !projects_shown(state) {
+        return None;
+    }
+    let key = row_key(&row.id);
+    let part = |name: &str| format!("{key}.{name}");
+    if let Some(edit) = state
+        .window
+        .settings
+        .machines
+        .projects
+        .as_ref()
+        .filter(|e| e.row == row.id)
+    {
+        let field = projects_field(&key);
+        let input = TextInput::new(&edit.edit)
+            .key(field.clone())
+            .label(format!("Projects folder on {}", row.name))
+            .on_edit(|state: &mut State| {
+                &mut panel(state)
+                    .projects
+                    .as_mut()
+                    .expect("the projects field shows only while it changes")
+                    .edit
+            })
+            .on_submit(submit_projects)
+            .on_key(|state: &mut State, ev: &KeyEvent, tx: &mut Tx| {
+                if ev.key != Key::Escape {
+                    return false;
+                }
+                if state
+                    .window
+                    .settings
+                    .machines
+                    .projects
+                    .as_ref()
+                    .is_some_and(|e| !e.saving)
+                {
+                    cancel_projects(state, tx);
+                }
+                true
+            });
+        let state_of = if edit.saving {
+            FieldState::Disabled
+        } else {
+            FieldState::failed_if(edit.error.is_some())
+        };
+        return Some(
+            Field::new(field, "Projects folder")
+                .control(line_box(input, state_of, t))
+                .refusal(
+                    edit.error
+                        .as_ref()
+                        .map(|why| Refusal::new(part("projects.error"), why.clone()).build(t)),
+                )
+                .build(t),
+        );
+    }
+    let folder = projects_folder(state, row);
+    let shown = folder
+        .clone()
+        .unwrap_or_else(|| DEFAULT_PROJECTS.to_owned());
+    let mut value = Inline::tight().child(
+        words(shown.clone(), Type::Body, t.text_primary)
+            .key(part("projects.value"))
+            .label(shown)
+            .wrap_anywhere()
+            .shrink()
+            .min_w(0.0),
+    );
+    if folder.is_none() {
+        value = value.child(El::from(tag(
+            part("projects.default"),
+            "default",
+            Tone::Neutral,
+            t,
+        )));
+    }
+    value = if projects_editable(state, row) {
+        let id = row.id.clone();
+        value.child(El::from(
+            Button::new("Change")
+                .size(Size::Compact)
+                .look(Look::Quiet)
+                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    begin_projects(state, &id, tx);
+                })
+                .build(t)
+                .key(part("projects.change")),
+        ))
+    } else {
+        let why = format!("Changes once {} connects.", row.name);
+        value.child(
+            words(why.clone(), Type::Small, t.text_tertiary)
+                .key(part("projects.away"))
+                .label(why)
+                .wrap_anywhere()
+                .shrink()
+                .min_w(0.0),
+        )
+    };
+    Some(
+        Facts::new(part("projects"))
+            .control(part("projects.fact"), "Projects folder", value)
+            .build(t),
+    )
 }
 
 /// The buttons of the chosen row.

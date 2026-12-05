@@ -140,10 +140,8 @@ func buildWireProjections() []projection {
 			}
 		}},
 		{filter: bus.Filter{FactUpdateChanged}, apply: func(d *Daemon, _ bus.Event) { d.projectUpdateRun() }},
-		{filter: bus.Filter{FactCrewRegistered, FactCrewUpdated, FactAutomationChanged, FactSettingChanged}, apply: func(d *Daemon, ev bus.Event) {
-			if ev.Name != FactSettingChanged || ev.Subject == setting.ProjectsDirectory.Key {
-				d.projectSnapshot("home_paths", d.projectHomePaths)
-			}
+		{filter: bus.Filter{FactCrewRegistered, FactCrewUpdated, FactAutomationChanged}, apply: func(d *Daemon, _ bus.Event) {
+			d.projectSnapshot("home_paths", d.projectHomePaths)
 		}},
 		{filter: homeGatewayFacts, apply: func(d *Daemon, _ bus.Event) { d.homeGateway.nudge() }},
 		{filter: bus.Filter{FactQuickCaptureRead}, apply: func(d *Daemon, ev bus.Event) {
