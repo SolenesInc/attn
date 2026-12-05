@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Remote replacement ending at the caret moves subsequent typing before it",
+  "at": "2026-12-05T22:05:30.799Z",
+  "detail": "Caret mapping for a nonempty replacement should preserve its trailing boundary. Currently the next input can appear before the replacement.\n"
+}
