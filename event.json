@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Provider marks never load in popped-out Sigma chats",
+  "at": "2026-12-05T19:04:19.113Z",
+  "detail": "Bug 768ca3f. The per-window cache stays empty because logo::follow skips tile windows, so the account and model picker use generic marks even when provider hashes are present. Independently traced at f22655c00.\n"
+}
