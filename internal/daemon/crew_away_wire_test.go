@@ -13,9 +13,7 @@ func TestAHandoffWhileTheUserIsAwayEndsTheDay(t *testing.T) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
 		app, cli := w.App(), w.Client()
-		for key, value := range map[string]string{"crew.mail_start_limit": "0", "crew.heartbeat_enabled": "false", "crew.away_close_enabled": "false"} {
-			setSetting(t, app, key, value)
-		}
+		setSetting(t, app, "crew.mail_start_limit", "0")
 		if err := w.InjectCrewSession("trellis-day", "trellis-day", w.Path("trellis-day"), "trellis"); err != nil {
 			t.Fatal(err)
 		}
@@ -43,9 +41,7 @@ func TestSuccessorsWithoutAnAppUseTheMailStartBudget(t *testing.T) {
 		w.restart()
 		app, cli := w.App(), w.Client()
 		giveImportedMemberAHarness(t, cli, "trellis")
-		for key, value := range map[string]string{"crew.mail_start_limit": "1", "crew.heartbeat_enabled": "false", "crew.away_close_enabled": "false"} {
-			setSetting(t, app, key, value)
-		}
+		setSetting(t, app, "crew.mail_start_limit", "1")
 		app.Close()
 		day := w.bootBubbleClaude(t, string(startCrew(t, cli, "trellis", "codex").SessionID))
 		day.reply("Ready. <!-- attn:state=idle -->")

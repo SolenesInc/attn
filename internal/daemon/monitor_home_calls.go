@@ -121,13 +121,6 @@ func (d *Daemon) armAutoSettleForRunningSessions() {
 	}
 }
 
-func (d *Daemon) stateReason(sessionID protocol.SessionID) string {
-	if view, ok := d.monitorViewFor(sessionID); ok {
-		return view.State.V.Reason
-	}
-	return ""
-}
-
 func (d *Daemon) stateWithReason(session *protocol.Session) (protocol.SessionState, string) {
 	if view, ok := d.monitorViewFor(session.ID); ok {
 		return view.State.V.State, view.State.V.Reason

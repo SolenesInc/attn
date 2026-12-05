@@ -158,9 +158,7 @@ func TestAwayTimeCountsFromWhenPresenceLapsed(t *testing.T) {
 				for _, member := range []string{"trellis", "alder"} {
 					giveImportedMemberAHarness(t, cli, member)
 				}
-				for key, value := range map[string]string{"crew.away_seconds": "60", "crew.mail_start_limit": "0", "crew.heartbeat_enabled": "false", "crew.away_close_enabled": "false"} {
-					setSetting(t, app, key, value)
-				}
+				setSetting(t, app, "crew.mail_start_limit", "0")
 				days := make(map[string]string)
 				for _, member := range []string{"trellis", "alder"} {
 					day := w.bootBubbleClaude(t, string(startCrew(t, cli, member, "codex").SessionID))
@@ -186,15 +184,15 @@ func TestAwayTimeCountsFromWhenPresenceLapsed(t *testing.T) {
 				}
 				wait(tc.lapse)
 				presenceTierIs(t, cli, "at the lapse", "away")
-				wait(59 * time.Second)
+				wait(150*time.Minute - time.Second)
 				early := crewHandoff(t, cli, days["trellis"], "The last presence is still recent.", false)
 				if protocol.Deref(early.Outcome) != protocol.CrewDayCloseSuccessor || early.SuccessorError != nil {
-					t.Fatalf("59 seconds after the lapse the handoff = %+v, want a successor", early)
+					t.Fatalf("a second short of 150 minutes after the lapse the handoff = %+v, want a successor", early)
 				}
 				wait(time.Second)
-				ended := crewHandoff(t, cli, days["alder"], "The user has been away for a minute.", false)
+				ended := crewHandoff(t, cli, days["alder"], "The user has been away for 150 minutes.", false)
 				if ended.SessionID != nil || !strings.Contains(protocol.Deref(ended.SuccessorError), "crew.mail_start_limit=0") {
-					t.Fatalf("60 seconds after the lapse the handoff = %+v, want the autonomous wake limit to refuse its successor", ended)
+					t.Fatalf("150 minutes after the lapse the handoff = %+v, want the mail start limit to refuse its successor", ended)
 				}
 			})
 		})

@@ -151,10 +151,8 @@ func TestInboxDeliveryStartsAgainOnlyAfterDelayAndFollowsTheMember(t *testing.T)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
-		app, cli := w.App(), w.Client()
+		_, cli := w.App(), w.Client()
 		giveImportedMemberAHarness(t, cli, "trellis")
-		setSetting(t, app, "crew.heartbeat_enabled", "false")
-		setSetting(t, app, "crew.away_close_enabled", "false")
 		registerSessions(t, w, cli, "sender")
 		sent := sendAgentMessage(t, cli, "sender", "trellis", "keep this across days")
 		if sent.Status != protocol.AgentMsgStatusQueued || sent.TargetSessionID == "" {
@@ -426,10 +424,8 @@ func TestAMailStartThatPrimesForTenMinutesStillWaitsFiveMinutesBetweenRings(t *t
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
-		app, cli := w.App(), w.Client()
+		_, cli := w.App(), w.Client()
 		giveImportedMemberAHarness(t, cli, "trellis")
-		setSetting(t, app, "crew.heartbeat_enabled", "false")
-		setSetting(t, app, "crew.away_close_enabled", "false")
 		registerSessions(t, w, cli, "sender")
 		sent := sendAgentMessage(t, cli, "sender", "trellis", "wait through priming")
 		day := w.bootBubbleClaude(t, string(sent.TargetSessionID))
@@ -458,10 +454,8 @@ func TestTheThirdMailStartCompletesItsRingAndNeverStartsAFourthSession(t *testin
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
-		app, cli := w.App(), w.Client()
+		_, cli := w.App(), w.Client()
 		giveImportedMemberAHarness(t, cli, "trellis")
-		setSetting(t, app, "crew.heartbeat_enabled", "false")
-		setSetting(t, app, "crew.away_close_enabled", "false")
 		registerSessions(t, w, cli, "sender")
 		sendAgentMessage(t, cli, "sender", "trellis", "ignore across three days")
 		for attempt := 1; attempt <= 3; attempt++ {
@@ -515,10 +509,8 @@ func TestMailArrivingDuringPrimingSharesTheRingAndItsThreeAttemptBudget(t *testi
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
-		app, cli := w.App(), w.Client()
+		_, cli := w.App(), w.Client()
 		giveImportedMemberAHarness(t, cli, "trellis")
-		setSetting(t, app, "crew.heartbeat_enabled", "false")
-		setSetting(t, app, "crew.away_close_enabled", "false")
 		registerSessions(t, w, cli, "sender")
 		first := sendAgentMessage(t, cli, "sender", "trellis", "before waking")
 		day := w.bootBubbleClaude(t, string(first.TargetSessionID))

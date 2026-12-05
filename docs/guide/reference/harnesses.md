@@ -24,10 +24,7 @@ Attn hosts coding agent CLIs as they are. Claude Code, Codex, and Sigma are buil
 | Session activity lines | Yes | Yes | Yes | With `server_binding` and `watch` ability |
 | Lost-terminal state recovery | From terminal claims | From terminal claims | From server | From terminal claims, or from server (`server_binding`) |
 | Folder trust pre-check | Yes | Yes | No | No |
-| Default crew prompt cache TTL | 1h | 30m | 1h | 1h |
 <!-- END GENERATED HARNESS TABLE -->
-
-Override any harness's crew prompt cache TTL with `crew.cache_ttl_seconds.<harness>` (or `crew.cache_ttl_seconds` for all harnesses).
 
 Compact on close (`attn agent close --self --compact`, and `attn seed wait` when it closes a session) runs over a harness's direct channel or server: the [Claude mod](using-claude-mod.md) for Claude Code, [shared Codex](using-shared-codex.md) for Codex, the [Sigma](using-sigma.md) server for Sigma, a plugin that declares `message_delivery` and `compaction`, or a server-backed plugin that declares the `compact` ability.
 

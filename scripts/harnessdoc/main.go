@@ -7,7 +7,6 @@ import (
 	"os"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/harness"
@@ -226,11 +225,6 @@ func renderTable(host *stubHost, harnesses []harness.Harness) string {
 			},
 			plugin: "No",
 		},
-		{
-			label:  "Default crew prompt cache TTL",
-			cell:   func(h harness.Harness) string { return formatDuration(h.Facts().CacheTTL) },
-			plugin: "1h",
-		},
 	}
 
 	var b strings.Builder
@@ -261,17 +255,4 @@ func yesNo(v bool) string {
 		return "Yes"
 	}
 	return "No"
-}
-
-func formatDuration(d time.Duration) string {
-	if d <= 0 {
-		return "None"
-	}
-	if d%time.Hour == 0 {
-		return fmt.Sprintf("%dh", d/time.Hour)
-	}
-	if d%time.Minute == 0 {
-		return fmt.Sprintf("%dm", d/time.Minute)
-	}
-	return d.String()
 }

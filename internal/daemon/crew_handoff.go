@@ -186,7 +186,7 @@ func (d *Daemon) crewSwitchHarness(member crew.Member, oldSessionID protocol.Ses
 		return "", fmt.Errorf("session %s is no longer here", shortSessionID(oldSessionID))
 	}
 	now := time.Now()
-	if d.UserAwayFor(now) >= d.crewAwayLimit() {
+	if d.UserAwayFor(now) >= crewSuccessorUnattendedAfter {
 		if err := d.chargeMailStart(member.ID, now); err != nil {
 			return "", err
 		}

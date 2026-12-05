@@ -28,7 +28,7 @@ func startPrompt(t *testing.T, w *world, sessionID string) string {
 
 func idlePlotMember(t *testing.T, w *world) (crown, child, leaf string) {
 	t.Helper()
-	_, day := crewDayInBubble(t, w, map[string]string{"crew.heartbeat_enabled": "false", "crew.away_close_enabled": "false"})
+	_, day := crewDayInBubble(t, w, nil)
 	cli := w.Client()
 	registerSessions(t, w, cli, "planter")
 	crown, child, leaf = gardenNudgePlot(t, cli, "planter")

@@ -322,11 +322,6 @@ func (d *Daemon) daemonSettingsSnapshot() map[string]interface{} {
 			settings[setting.ActivityIntervals.Key] = string(encoded)
 		}
 	}
-	settings[setting.CrewHeartbeatEnabled.Key] = strconv.FormatBool(d.crewBoolSetting(setting.CrewHeartbeatEnabled))
-	settings[setting.CrewAwayCloseEnabled.Key] = strconv.FormatBool(d.crewBoolSetting(setting.CrewAwayCloseEnabled))
-	settings[setting.CrewCacheTTLSeconds.Key] = strconv.Itoa(int(d.crewCacheTTL("") / time.Second))
-	settings[setting.CrewHeartbeatLeadSeconds.Key] = strconv.Itoa(int(d.crewHeartbeatLead() / time.Second))
-	settings[setting.CrewAwaySeconds.Key] = strconv.Itoa(int(d.crewAwayLimit() / time.Second))
 	crewStarts := d.crewStartLedger()
 	settings[setting.CrewMailStartLimit.Key] = strconv.Itoa(crewStarts.Limit)
 	settings[setting.CrewMailStartWindowSeconds.Key] = strconv.Itoa(int(crewStarts.Window / time.Second))

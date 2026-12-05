@@ -5,66 +5,6 @@ import (
 	"time"
 )
 
-type CacheState struct {
-	Age time.Duration
-	TTL time.Duration
-}
-
-func (c CacheState) Remaining() time.Duration { return c.TTL - c.Age }
-
-type Signals struct {
-	AwayFor          time.Duration
-	AwayLimit        time.Duration
-	Cache            CacheState
-	Lead             time.Duration
-	Reachable        bool
-	MidTurn          bool
-	RunFailed        bool
-	HeartbeatEnabled bool
-	AwayCloseEnabled bool
-}
-
-type Action int
-
-const (
-	ActionNone Action = iota
-	ActionHeartbeat
-	ActionClose
-)
-
-func (a Action) String() string {
-	switch a {
-	case ActionHeartbeat:
-		return "heartbeat"
-	case ActionClose:
-		return "close"
-	default:
-		return "none"
-	}
-}
-
-func Decide(s Signals) Action {
-	if !s.Reachable {
-		return ActionNone
-	}
-	if s.MidTurn || s.RunFailed {
-		return ActionNone
-	}
-	if s.Cache.Remaining() > s.Lead {
-		return ActionNone
-	}
-	if s.AwayFor >= s.AwayLimit {
-		if !s.AwayCloseEnabled {
-			return ActionNone
-		}
-		return ActionClose
-	}
-	if !s.HeartbeatEnabled {
-		return ActionNone
-	}
-	return ActionHeartbeat
-}
-
 type MailStartLedger struct {
 	Stamps []time.Time
 	Limit  int

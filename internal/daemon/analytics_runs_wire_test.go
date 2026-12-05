@@ -432,34 +432,6 @@ func TestARingTakenWhileAUsersRunStartsLeavesThatRunTheUsers(t *testing.T) {
 	oneRunStartedBy(t, w, app, session, "user")
 }
 
-func TestACrewHeartbeatThroughTheModRecordsAHeartbeatRun(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	writeCrewCharter(t, w, "trellis")
-	w.restart()
-	app, cli := w.App(), w.Client()
-	setAnalyticsEnabled(app, "true")
-	session := string(startCrew(t, cli, "trellis", "").SessionID)
-	agent := w.Launched(session)
-	w.awaitTimer(claudemod.PollHoldTimer)
-	agent.Prompted()
-	agent.Reply("Ready. <!-- attn:state=idle -->")
-	idle := testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-	w.readTranscripts()
-
-	setSetting(t, app, "crew.heartbeat_lead_seconds", "3600")
-	w.advance(2 * time.Minute)
-	if got := agent.Prompted(); !strings.Contains(got, crewHeartbeat) || !agent.ThroughMod {
-		t.Fatalf("the day took %q through the mod=%t, want the heartbeat through the mod", got, agent.ThroughMod)
-	}
-	working := testworld.AwaitStateAfter(app, idle, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-	runEnds(w, app, agent, working, "Still here. <!-- attn:state=idle -->")
-
-	runs := runRecords(t, w, app, session)
-	if len(runs) == 0 || runs[len(runs)-1].StartedBy != "heartbeat" {
-		t.Fatalf("run records %v, want the last with started_by=heartbeat", runs)
-	}
-}
-
 func TestARunTheUserClosesIsOneRunRecordEndedClosedWithItsTokens(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()

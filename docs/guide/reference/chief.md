@@ -62,9 +62,8 @@ The Chief follows it, with these differences:
 - `chief` always names the Chief in `attn agent msg`, `attn crew` and the other
   commands that take a member, even after you rename the Chief.
 - You can ask the Chief to file its letter and close its session, but you can't
-  close its session without a letter or retire it, and Attn never sends it
-  heartbeats or asks it to close on its own. Deleting a profile needs its Chief
-  between sessions, and retires the Chief.
+  close its session without a letter or retire it. Deleting a profile needs its
+  Chief between sessions, and retires the Chief.
 - The Chief's ••• menu offers **Harness and model…** to change what it runs on
   for its next session and **Edit charter** in either state, plus **Ask Chief to
   close** in place of Close while in session and **Start Chief** between

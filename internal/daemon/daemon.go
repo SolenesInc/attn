@@ -166,8 +166,6 @@ type Daemon struct {
 	appIdentity             atomic.Pointer[appIdentity]
 	departedPresentUntil    time.Time
 	presenceMu              sync.RWMutex
-	crewLifecycleState      *crewLifecycleMemo
-	crewMemoOnce            sync.Once
 	crewCharterMu           sync.Mutex
 	life                    lifetime
 	stopOnce                sync.Once
@@ -2390,7 +2388,6 @@ func (d *Daemon) recordSessionClose(sessionID protocol.SessionID, closing *proto
 		d.publishFact(FactSessionUnregistered, string(sessionID), unregistered)
 	}
 	d.releaseCrewBindingIfSession(sessionID)
-	d.crewMemo().forget(sessionID)
 	return closure, nil
 }
 

@@ -266,8 +266,6 @@ func TestMailStartsChargeTheLimitAndReportAnAlreadyUsedLimit(t *testing.T) {
 		app, cli := w.App(), w.Client()
 		giveImportedMemberAHarness(t, cli, "trellis")
 		setSetting(t, app, "crew.mail_start_limit", "2")
-		setSetting(t, app, "crew.heartbeat_enabled", "false")
-		setSetting(t, app, "crew.away_close_enabled", "false")
 		registerSessions(t, w, cli, "sender")
 		sent := sendAgentMessage(t, cli, "sender", "trellis", "read across days")
 		for attempt := 1; attempt <= 2; attempt++ {

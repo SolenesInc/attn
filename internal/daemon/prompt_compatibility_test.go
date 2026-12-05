@@ -16,7 +16,6 @@ import (
 func TestLegacyPromptCompatibility(t *testing.T) {
 	out := map[string]string{
 		"new-session": prompts.RenderText("crew", "new-session", prompts.Values{}), "successor": prompts.RenderText("crew", "successor", prompts.Values{}), "close-requested": prompts.RenderText("crew", "close-requested", prompts.Values{}),
-		"heartbeat": crewHeartbeatPrompt(), "close-away": prompts.RenderText("crew", "close-away", prompts.Values{}),
 	}
 	for _, body := range []string{"", " Brief λ {{literal}}\nnext line "} {
 		for _, seed := range []string{"", "s-example"} {

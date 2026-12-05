@@ -16,7 +16,6 @@ const (
 	RunStartUser       RunStart = "user"
 	RunStartRing       RunStart = "ring"
 	RunStartSupervisor RunStart = "supervisor"
-	RunStartHeartbeat  RunStart = "heartbeat"
 	RunStartLaunch     RunStart = "launch"
 	RunStartAgent      RunStart = "agent"
 )
@@ -91,8 +90,6 @@ func (r *runState) start() RunStart {
 		return RunStartSupervisor
 	case r.notification.source == InboxRing:
 		return RunStartRing
-	case r.notification.source == CrewHeartbeat:
-		return RunStartHeartbeat
 	case r.launch:
 		return RunStartLaunch
 	default:

@@ -77,7 +77,7 @@ func TestAnAutomationAddressedToAMemberBetweenSessionsStartsItForTheRunsMessage(
 
 func TestAnAutomationRunReachesAMemberInSessionThroughItsMailbox(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		app, day := crewDayInBubble(t, w, map[string]string{"crew.heartbeat_enabled": "false", "crew.away_close_enabled": "false"})
+		app, day := crewDayInBubble(t, w, nil)
 		cli := w.Client()
 		applied := applyAutomation(t, cli, memberAutomation("trellis"))
 		run := runMemberAutomationNow(t, app, applied.ID, "in-session")

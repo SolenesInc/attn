@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/client"
@@ -239,24 +238,6 @@ func TestTheChiefKeepsItsRoleAndAuthorityAcrossClear(t *testing.T) {
 	if err != nil || closed.Rule != protocol.AgentCloseRuleChiefOfStaff {
 		t.Fatalf("the cleared Chief closing a worker = %+v, %v", closed, err)
 	}
-}
-
-func TestTheChiefIsNeverWarmedOrAskedToCloseWhileTheUserIsAway(t *testing.T) {
-	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		_, member := crewDayInBubble(t, w, map[string]string{"crew.away_seconds": "60"})
-		setCrew(t, member.cli, "chief", protocol.CrewSetMessage{Agent: protocol.Ptr("claude")})
-		chief := w.bootBubbleClaude(t, string(startCrew(t, member.cli, "chief", "").SessionID))
-		chief.reply("Ready. <!-- attn:state=idle -->")
-		member.term.OnSubmit(nil)
-		chief.term.OnSubmit(nil)
-		w.advance(56 * time.Minute)
-		if len(readInbox(t, member.cli, member.id, 0).Items) != 1 {
-			t.Fatal("an ordinary member was not asked to sleep while the user was away")
-		}
-		if pasted, items := chief.term.Pasted(), readInbox(t, chief.cli, chief.id, 0).Items; len(pasted) != 0 || len(items) != 0 {
-			t.Fatalf("the Chief was sent %q and has inbox %q", pasted, inboxContents(items))
-		}
-	})
 }
 
 func upgradedFromTodaysChief(t *testing.T, directory string, intent store.LaunchIntent) (*world, string) {

@@ -16,7 +16,7 @@ tests=$(rg --no-filename '^func Test' \
   internal/daemon/auto_settle_wire_test.go \
   internal/daemon/snooze*_wire_test.go \
   internal/daemon/activity*wire_test.go \
-  internal/daemon/crew_lifecycle_wire_test.go \
+  internal/daemon/crew_mail_start_wire_test.go \
   internal/daemon/session_pull_requests_wire_test.go \
   internal/daemon/session_pull_request_refresh_wire_test.go \
   internal/daemon/desktop_answer_wire_test.go \

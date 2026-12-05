@@ -107,15 +107,6 @@ var settingValidators = map[*setting.Setting]func(*Daemon, string, string) error
 			activityPresenceIdleMaxSeconds,
 		)
 	},
-	setting.CrewCacheTTLSeconds: func(d *Daemon, key, value string) error {
-		return validateBoundedIntSetting("crew cache TTL", value, crewCacheTTLMinSeconds, crewCacheTTLMaxSeconds)
-	},
-	setting.CrewHeartbeatLeadSeconds: func(d *Daemon, key, value string) error {
-		return validateBoundedIntSetting("crew heartbeat lead", value, crewHeartbeatLeadMinSeconds, crewHeartbeatLeadMaxSeconds)
-	},
-	setting.CrewAwaySeconds: func(d *Daemon, key, value string) error {
-		return validateBoundedIntSetting("crew away threshold", value, crewAwayMinSeconds, crewAwayMaxSeconds)
-	},
 	setting.CrewMailStartLimit: func(d *Daemon, key, value string) error {
 		return validateBoundedIntSetting("crew mail start limit", value, 0, crewMailStartLimitMax)
 	},
@@ -162,9 +153,6 @@ var settingValidators = map[*setting.Setting]func(*Daemon, string, string) error
 	setting.CodeNavIdleStop:         func(d *Daemon, key, value string) error { return validateCodeNavIdleStop(value) },
 	setting.CodeNavDefinition:       func(d *Daemon, key, value string) error { return validateCodeNavDefinition(value) },
 	setting.CodeNavSetupOffer:       func(d *Daemon, key, value string) error { return validateCodeNavSetupOffer(value) },
-	setting.CrewCacheTTLFor: func(d *Daemon, key, value string) error {
-		return validateBoundedIntSetting("crew cache TTL", value, crewCacheTTLMinSeconds, crewCacheTTLMaxSeconds)
-	},
 	setting.SessionCostPrice: func(d *Daemon, key, value string) error {
 		_, err := sessioncost.ParseOverrides(map[string]string{key: value})
 		return err

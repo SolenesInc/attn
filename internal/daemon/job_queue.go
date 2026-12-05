@@ -197,7 +197,6 @@ func (d *Daemon) startJobQueue(home bool) error {
 		); err != nil {
 			d.logf("vents: register prune tick: %v", err)
 		}
-		d.registerCrewLifecycleCron(runner)
 		d.registerSessionPullRequestRefreshCron(runner)
 		d.registerConversationKeepCron(runner)
 		d.registerHomeCrons(runner)

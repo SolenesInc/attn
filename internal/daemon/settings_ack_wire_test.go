@@ -10,11 +10,11 @@ func TestASettingIsAcknowledgedOnlyOnceItPersistsAndRefusalsLeaveItUnchanged(t *
 	w := newWorld(t)
 	app := w.App()
 	for key, want := range map[string]string{
-		"queue_mode_enabled":        "false",
-		"queue_quiet_notifications": "true",
-		"crew.away_seconds":         "9000",
-		"projects_directory":        "~/projects",
-		"theme":                     "dark",
+		"queue_mode_enabled":             "false",
+		"queue_quiet_notifications":      "true",
+		"crew.mail_start_window_seconds": "43200",
+		"projects_directory":             "~/projects",
+		"theme":                          "dark",
 	} {
 		if got := app.Initial.Settings[key]; got != want {
 			t.Errorf("the app first sees %s = %q, want %q", key, got, want)
@@ -22,8 +22,8 @@ func TestASettingIsAcknowledgedOnlyOnceItPersistsAndRefusalsLeaveItUnchanged(t *
 	}
 
 	for _, refused := range []struct{ key, value string }{
-		{"crew.away_seconds", "59"},
-		{"crew.away_seconds", "86401"},
+		{"crew.mail_start_window_seconds", "59"},
+		{"crew.mail_start_window_seconds", "604801"},
 		{"outpost_state", "elsewhere"},
 		{"default_context_window_cap_codex", "1"},
 	} {
@@ -63,7 +63,7 @@ func TestASettingIsAcknowledgedOnlyOnceItPersistsAndRefusalsLeaveItUnchanged(t *
 	w.restart()
 	for key, want := range map[string]string{
 		"queue_mode_enabled":               "true",
-		"crew.away_seconds":                "9000",
+		"crew.mail_start_window_seconds":   "43200",
 		"default_context_window_cap_codex": "128000",
 		"theme":                            "dark",
 		"projects_directory":               "~/projects",

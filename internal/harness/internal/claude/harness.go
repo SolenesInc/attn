@@ -53,7 +53,6 @@ func Facts() harness.Facts {
 		SkillDirs: func(_ func(string) string, homeDir string) ([]string, error) {
 			return []string{filepath.Join(homeDir, ".claude", "skills")}, nil
 		},
-		CacheTTL:  time.Hour,
 		Tiers:     map[modeltiers.Tier]harness.ModelChoice{modeltiers.Light: {Model: "haiku"}, modeltiers.Standard: {Model: "sonnet"}, modeltiers.Deep: {Model: "opus"}},
 		CrewModel: "fable",
 		Signals: harness.Signals{

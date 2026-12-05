@@ -3651,26 +3651,6 @@
               }
             ]
           }
-        },
-        {
-          "id": "heartbeat",
-          "delivery": "user_message",
-          "description": "crew_lifecycle.go: keep the context cache warm.",
-          "body": {
-            "kind": "text",
-            "id": "crew.heartbeat",
-            "source": "content/crew/heartbeat.md"
-          }
-        },
-        {
-          "id": "close-away",
-          "delivery": "user_message",
-          "description": "crew_lifecycle.go: close after the user has been away.",
-          "body": {
-            "kind": "text",
-            "id": "crew.close-away",
-            "source": "content/crew/close-away.md"
-          }
         }
       ]
     },
@@ -11038,5 +11018,5 @@
       ]
     }
   ],
-  "definitions_hash": "568e759e989afeee5ba7c836da71266ca49388202b997152b7164ea01a55d511"
+  "definitions_hash": "857b5a7cbb7084f7f34e8263d6391e35b45b19841f2ba6e7a1923f4186a163f7"
 }

@@ -56,7 +56,7 @@ async function present() {
   ws.send(JSON.stringify({ cmd: 'set_client_presence', visible: true, dashboard_visible: false, idle_seconds: 0 }));
   const request_id = crypto.randomUUID();
   const synced = waitEvent(e => e.event === 'settings_updated' && e.request_id === request_id);
-  ws.send(JSON.stringify({ cmd: 'set_setting', key: 'crew.heartbeat_enabled', value: 'false', request_id }));
+  ws.send(JSON.stringify({ cmd: 'set_setting', key: 'crew.mail_start_limit', value: '8', request_id }));
   await synced;
   const status = cli(['activity'], { json: true });
   assert.equal(status.presence_tier, 'present');
@@ -89,7 +89,6 @@ try {
   await once(ws, 'open');
   ws.send(JSON.stringify({ cmd: 'client_hello', client_kind: 'native-app', version: `protocol-${version}`, client_token: fs.readFileSync(path.join(data, 'client-token'), 'utf8').trim(), capabilities: [] }));
   await waitEvent(e => e.event === 'initial_state');
-  cli(['settings', 'set', 'crew.away_close_enabled', 'false']);
   cli(['crew', 'set', member, '--cwd', home, '--agent', 'claude']);
   await present();
   const first = cli(['crew', 'start', member], { json: true }).session_id;

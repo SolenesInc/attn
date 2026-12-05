@@ -42,7 +42,6 @@ type Maintenance string
 
 const (
 	InboxRing       Maintenance = "inbox-ring"
-	CrewHeartbeat   Maintenance = "crew-heartbeat"
 	CompactingClose Maintenance = "compacting-close"
 )
 

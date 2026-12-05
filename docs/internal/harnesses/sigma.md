@@ -156,7 +156,7 @@ binding says. attn's courier carries the watch (`internal/courier`,
   `EphemeralFailed`, `UnknownProvider`, `UnknownEffort`, `ReadOnlyServer`
   `[43ebbba]`.
 - **Prompt cache lifetime:** ≥1 hour on both `claude` (1h cache only) and
-  `openai` (tested to 75 min), matching crew's 3600 s default `[eb70be3]`.
+  `openai` (tested to 75 min) `[eb70be3]`.
 - **Testing without an account:** set `SIGMA_MODEL_SCRIPT` (JSON step list) and
   model `script/script-code-mode` to drive Sigma's own loop `[a903aa0]`.
 

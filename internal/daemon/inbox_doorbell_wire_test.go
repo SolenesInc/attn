@@ -136,10 +136,8 @@ func TestAMemberWhoReadItsMailIsStartedAtOnceForTheNextMessage(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
-		app, cli := w.App(), w.Client()
+		_, cli := w.App(), w.Client()
 		giveImportedMemberAHarness(t, cli, "trellis")
-		setSetting(t, app, "crew.heartbeat_enabled", "false")
-		setSetting(t, app, "crew.away_close_enabled", "false")
 		registerSessions(t, w, cli, "sender")
 		sent := sendAgentMessage(t, cli, "sender", "trellis", "read on the first day")
 		day := w.bootBubbleClaude(t, string(sent.TargetSessionID))

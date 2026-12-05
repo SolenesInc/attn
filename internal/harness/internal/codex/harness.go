@@ -68,7 +68,6 @@ func Facts() harness.Facts {
 		SkillDirs: func(_ func(string) string, homeDir string) ([]string, error) {
 			return []string{filepath.Join(homeDir, ".agents", "skills")}, nil
 		},
-		CacheTTL: 30 * time.Minute,
 		ReservesServer: func(kind string) bool {
 			return kind == codexLinkKind || strings.HasPrefix(kind, codexServerTerminalPrefix)
 		},

@@ -352,8 +352,6 @@ func TestQuickCapturesStartAMemberWithoutSpendingItsMailStartLimit(t *testing.T)
 		w.restart()
 		app, cli := w.TrustedApp(), w.Client()
 		giveImportedMemberAHarness(t, cli, "trellis")
-		setSetting(t, app, "crew.heartbeat_enabled", "false")
-		setSetting(t, app, "crew.away_close_enabled", "false")
 		setSetting(t, app, "crew.mail_start_limit", "0")
 		mailbox := protocol.QuickCaptureMailbox{Kind: protocol.QuickCaptureMailboxKindCrewMember, MemberID: protocol.Ptr("trellis")}
 		first := sendQuickCapture(t, app, mailbox, "first user request")
@@ -403,8 +401,6 @@ func TestAStartedMemberIsTypedItsQuickCaptureMidTurnAndRungAtItsFirstPrompt(t *t
 		w.restart()
 		app, cli := w.TrustedApp(), w.Client()
 		giveImportedMemberAHarness(t, cli, "trellis")
-		setSetting(t, app, "crew.heartbeat_enabled", "false")
-		setSetting(t, app, "crew.away_close_enabled", "false")
 		registerSessions(t, w, cli, "sender")
 		sent := sendAgentMessage(t, cli, "sender", "trellis", "the build is green")
 		mailbox := protocol.QuickCaptureMailbox{Kind: protocol.QuickCaptureMailboxKindCrewMember, MemberID: protocol.Ptr("trellis")}
@@ -426,8 +422,6 @@ func TestAQuickCaptureOutlastsFailedStartsUntilTheMemberIsUp(t *testing.T) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
 		app, cli := w.TrustedApp(), w.Client()
-		setSetting(t, app, "crew.heartbeat_enabled", "false")
-		setSetting(t, app, "crew.away_close_enabled", "false")
 		workDir := w.Path("trellis-work")
 		if err := os.MkdirAll(workDir, 0o755); err != nil {
 			t.Fatal(err)
@@ -583,9 +577,7 @@ func TestQuickCapturesBelongToTheirProfileAcrossInboxReadsAndRestart(t *testing.
 
 func TestAQuickCaptureForTheChiefReachesItInSessionAndStartsItsNextSession(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
-		app, trusted, cli := w.App(), w.TrustedApp(), w.Client()
-		setSetting(t, app, "crew.heartbeat_enabled", "false")
-		setSetting(t, app, "crew.away_close_enabled", "false")
+		_, trusted, cli := w.App(), w.TrustedApp(), w.Client()
 		setCrew(t, cli, "chief", protocol.CrewSetMessage{Agent: protocol.Ptr("claude")})
 		chief := w.bootBubbleClaude(t, string(startCrew(t, cli, "chief", "").SessionID))
 		chief.reply("Ready. <!-- attn:state=idle -->")

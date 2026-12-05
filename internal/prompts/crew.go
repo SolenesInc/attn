@@ -90,8 +90,6 @@ func crewRecipient() Recipient {
 				When(Present(stoppedRuns), template("crew.home-move-stopped-runs", "content/crew/home-move-stopped-runs.md", stoppedRuns)))),
 		On("settings-applied", "user_message", "crew_apply.go: the member's session reloaded in place with its saved settings.", Use("crew.settings-applied", "content/crew/settings-applied.md", Bind("charter_path", Input(TextField("charter_path", "Charter path."))))),
 		On("switch-requested", "user_message", "crew_apply.go: the member's saved harness differs from its running session.", Use("crew.switch-requested", "content/crew/switch-requested.md", Bind("agent", Input(TextField("agent", "Saved harness."))))),
-		On("heartbeat", "user_message", "crew_lifecycle.go: keep the context cache warm.", Use("crew.heartbeat", "content/crew/heartbeat.md")),
-		On("close-away", "user_message", "crew_lifecycle.go: close after the user has been away.", Use("crew.close-away", "content/crew/close-away.md")),
 	}}
 }
 

@@ -566,8 +566,6 @@ func TestTheFortyNinthTenderResumeInADayIsRefusedLoudlyAndTheMailWaitsForTheWind
 		w.restart()
 		app, cli := w.App(), w.Client()
 		giveImportedMemberAHarness(t, cli, "trellis")
-		setSetting(t, app, "crew.heartbeat_enabled", "false")
-		setSetting(t, app, "crew.away_close_enabled", "false")
 		registerSessions(t, w, cli, "sender")
 		seed := plantSeedAs(t, cli, "sender", "review the build")
 		if _, err := cli.SeedTransition("", seed, "tend", "", false, client.SeedTransitionOptions{Assignee: "trellis"}); err != nil {
@@ -648,10 +646,8 @@ func crewMemberTending(t *testing.T, w *world) (*client.Client, string, protocol
 	t.Helper()
 	writeCrewCharter(t, w, "trellis")
 	w.restart()
-	app, cli := w.App(), w.Client()
+	_, cli := w.App(), w.Client()
 	giveImportedMemberAHarness(t, cli, "trellis")
-	setSetting(t, app, "crew.heartbeat_enabled", "false")
-	setSetting(t, app, "crew.away_close_enabled", "false")
 	registerSessions(t, w, cli, "sender")
 	seed := plantSeedAs(t, cli, "sender", "review the build")
 	if _, err := cli.SeedTransition("", seed, "tend", "", false, client.SeedTransitionOptions{Assignee: "trellis"}); err != nil {
@@ -805,8 +801,6 @@ func TestAnAnswerThatWakesAWaitingClaudeCrewMemberWaitsForItsStartupPromptAndMod
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
 	setSetting(t, app, "asks_enabled", "true")
-	setSetting(t, app, "crew.heartbeat_enabled", "false")
-	setSetting(t, app, "crew.away_close_enabled", "false")
 
 	writeCrewCharter(t, w, "trellis")
 	w.restart()

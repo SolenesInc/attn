@@ -304,7 +304,7 @@ func TestAnAuthorizationChangeNamesACallOnlyForAMemberWhoseSessionHasTheTools(t 
 	}{{"launched with the tools", true}, {"launched without the tools", false}} {
 		t.Run("a live member "+launch.name, func(t *testing.T) {
 			inBubbleWithAgents(t, func(t *testing.T, w *world) {
-				app, day := crewDayInBubble(t, w, map[string]string{"agent_tools_enabled": strconv.FormatBool(launch.tools), "crew.heartbeat_enabled": "false", "crew.away_close_enabled": "false"})
+				app, day := crewDayInBubble(t, w, map[string]string{"agent_tools_enabled": strconv.FormatBool(launch.tools)})
 				seed := memberTendsASeed(t, w, protocol.SessionID(day.id))
 				setSetting(t, app, "agent_tools_enabled", "true")
 				authorize(app, seed, "Ask before releasing.")
@@ -318,7 +318,7 @@ func TestAnAuthorizationChangeNamesACallOnlyForAMemberWhoseSessionHasTheTools(t 
 	}
 	t.Run("a member the change starts", func(t *testing.T) {
 		inBubbleWithAgents(t, func(t *testing.T, w *world) {
-			app, day := crewDayInBubble(t, w, map[string]string{"agent_tools_enabled": "true", "crew.heartbeat_enabled": "false", "crew.away_close_enabled": "false"})
+			app, day := crewDayInBubble(t, w, map[string]string{"agent_tools_enabled": "true"})
 			cli := w.Client()
 			seed := memberTendsASeed(t, w, protocol.SessionID(day.id))
 			crewHandoff(t, cli, day.id, "Asleep until the user writes.", false)

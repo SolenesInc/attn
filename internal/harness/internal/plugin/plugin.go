@@ -100,7 +100,6 @@ func (h Harness) Facts() harness.Facts {
 			EffortPin:          declared["effort_pin"],
 		},
 		SkillDirs:      h.reg.SkillDirs,
-		CacheTTL:       time.Hour,
 		Signals:        signals(h.reg),
 		Recovery:       h.recovery(),
 		ModelDiscovery: declared["model_discovery"] || declared["server_binding"],
