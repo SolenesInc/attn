@@ -24,3 +24,7 @@ def buildTileLibrary = tasks.register('buildTileLibrary', Exec) {
 }
 
 tasks.named('preBuild') { dependsOn buildTileLibrary }
+
+dependencies {
+  implementation 'com.facebook.react:react-android'
+}

@@ -13,7 +13,9 @@ import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewTreeObserver
+import com.facebook.react.uimanager.ReactOverflowView
 import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -183,7 +185,11 @@ class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context,
   private var host: TileHost? = null
   private var holderReady = false
   private val seen = Rect()
-  private val scrolled = ViewTreeObserver.OnScrollChangedListener { look() }
+  private val at = IntArray(2)
+  private val drawing = ViewTreeObserver.OnPreDrawListener {
+    look()
+    true
+  }
   private val density get() = resources.displayMetrics.density
   private val dark get() = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
@@ -243,12 +249,12 @@ class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context,
 
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()
-    viewTreeObserver.addOnScrollChangedListener(scrolled)
+    viewTreeObserver.addOnPreDrawListener(drawing)
     look()
   }
 
   override fun onDetachedFromWindow() {
-    viewTreeObserver.removeOnScrollChangedListener(scrolled)
+    viewTreeObserver.removeOnPreDrawListener(drawing)
     host?.shown = false
     super.onDetachedFromWindow()
   }
@@ -272,13 +278,38 @@ class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context,
     look()
   }
 
-  override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-    super.onLayout(changed, l, t, r, b)
-    look()
+  private fun look() {
+    val h = host ?: return
+    val visible = findVisible()
+    h.shown = visible
+    surfaceView.visibility = if (visible) VISIBLE else INVISIBLE
+    surfaceView.clipBounds = if (!visible || (seen.width() == width && seen.height() == height)) null else seen
   }
 
-  private fun look() {
-    host?.shown = isAttachedToWindow && windowVisibility == VISIBLE && isShown && getGlobalVisibleRect(seen) && !seen.isEmpty
+  private fun findVisible(): Boolean {
+    if (!isAttachedToWindow || windowVisibility != VISIBLE || !isShown) return false
+    getLocationInWindow(at)
+    seen.set(at[0], at[1], at[0] + width, at[1] + height)
+    val window = rootView
+    if (!seen.intersect(0, 0, window.width, window.height)) return false
+    var up: View? = this
+    while (up != null) {
+      if (up.alpha == 0f) return false
+      if (up !== this && clips(up)) {
+        up.getLocationInWindow(at)
+        if (!seen.intersect(at[0], at[1], at[0] + up.width, at[1] + up.height)) return false
+      }
+      up = up.parent as? View
+    }
+    getLocationInWindow(at)
+    seen.offset(-at[0], -at[1])
+    return true
+  }
+
+  private fun clips(view: View) = when (view) {
+    is ReactOverflowView -> view.overflow.let { it != null && it != "visible" }
+    is ViewGroup -> view.clipChildren
+    else -> false
   }
 
   override fun onInterceptTouchEvent(ev: MotionEvent) = true

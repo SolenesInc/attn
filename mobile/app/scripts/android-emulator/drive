@@ -11,7 +11,13 @@ and saves a screenshot after each step.
 
   tile  screenshots the Board tile in the native tile view, drags its first
         card to the next column (tile-drag-hold.png is taken mid-drag) and
-        waits until the screen shows the script's answers for the move
+        waits until the screen shows the script's answers for the move. Then
+        it scrolls the pulse tile, which animates, out of its scroll view, and
+        later covers it with the Cover button. Each time, the pulse tile's
+        frame count must stand still while it is hidden, and the tile must
+        report that it was shown again, once, when it comes back.
+        tile-scrolled-out.png shows whether the hidden tile's surface stays
+        off the screen; nothing asserts it
 
 Run `pnpm run prebuild` first, with ANDROID_HOME set. The build is for the
 device's ABI. To start an emulator without a window:
@@ -57,6 +63,7 @@ adb shell pm grant "$package" android.permission.POST_NOTIFICATIONS
 shot() { adb exec-out screencap -p >"$out/$1.png"; }
 
 dump() {
+  adb shell rm -f /sdcard/attn-ui.xml
   adb shell uiautomator dump /sdcard/attn-ui.xml >/dev/null 2>&1 || true
   adb exec-out cat /sdcard/attn-ui.xml
 }
@@ -110,7 +117,75 @@ tile() {
     return 1
   fi
   shot tile-moved
+  local scroll
+  wait_for 'resource-id="tile-proof-pulse"' 10 || { echo "tile: no pulse tile" >&2; return 1; }
+  scroll=$(bounds_of tile-proof-pulse-scroll)
+  expect_pulsing "the pulse tile draws no frames on screen" || return 1
+  adb shell input swipe $(at "$scroll" 0.5 0.95) $(at "$scroll" 0.5 -1) 1500
+  shot tile-scrolled-out
+  expect_still "the pulse tile kept drawing while scrolled out of its scroll view" || return 1
+  adb shell input swipe $(at "$scroll" 0.5 0.05) $(at "$scroll" 0.5 2) 1500
+  expect_shown 1 "the pulse tile did not hear it was shown again after scrolling back" || return 1
+  expect_pulsing "the pulse tile draws no frames after scrolling back" || return 1
+  shot tile-scrolled-back
+  adb shell input tap $(at "$(bounds_of tile-proof-cover)" 0.5 0.5)
+  expect_still "the pulse tile kept drawing while covered" || return 1
+  adb shell input tap $(at "$(bounds_of tile-proof-cover)" 0.5 0.5)
+  expect_shown 2 "the pulse tile did not hear it was shown again after uncovering" || return 1
+  expect_pulsing "the pulse tile draws no frames after uncovering" || return 1
   echo "tile: passed"
+}
+
+pulse_label() {
+  local label
+  for _ in 1 2 3 4 5; do
+    label=$(dump | tr -d '\r' | sed -n 's/.*content-desc="\(pulse frames [^"]*\)".*/\1/p' | head -1)
+    [ -n "$label" ] && break
+  done
+  printf '%s' "$label"
+}
+
+frames_of() {
+  sed -n 's/^pulse frames \([0-9]*\),.*/\1/p' <<<"$1"
+}
+
+expect_pulsing() {
+  local from now
+  from=$(frames_of "$(pulse_label)")
+  for _ in $(seq 1 10); do
+    sleep 1
+    now=$(frames_of "$(pulse_label)")
+    [ "${now:-0}" -gt "${from:-0}" ] && return 0
+  done
+  echo "tile: $1: $(pulse_label)" >&2
+  return 1
+}
+
+expect_still() {
+  local held now
+  sleep 1
+  held=$(pulse_label)
+  sleep 4
+  now=$(pulse_label)
+  [ -n "$held" ] || { echo "tile: $1: the screen shows no pulse label" >&2; return 1; }
+  [ "$now" = "$held" ] && return 0
+  echo "tile: $1: $held, then $now" >&2
+  return 1
+}
+
+expect_shown() {
+  local label
+  for _ in $(seq 1 10); do
+    label=$(pulse_label)
+    if [[ $label == *", shown $1, away "* ]]; then
+      [[ $label != *"away 0.0" ]] && return 0
+      echo "tile: the pulse tile heard it was away for no time: $label" >&2
+      return 1
+    fi
+    sleep 1
+  done
+  echo "tile: $2: $label" >&2
+  return 1
 }
 
 status=0

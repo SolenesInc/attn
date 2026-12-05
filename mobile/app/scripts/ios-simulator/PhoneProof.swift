@@ -290,5 +290,47 @@ final class PhoneProof: XCTestCase {
     if !answered.waitForExistence(timeout: 10) { print(app.debugDescription) }
     XCTAssertTrue(answered.exists, "the drag did not reach the script: it answered no move")
     shot("tile-moved")
+
+    let pulse = element("identifier == 'tile-proof-pulse'")
+    let scroll = element("identifier == 'tile-proof-pulse-scroll'")
+    let cover = element("identifier == 'tile-proof-cover'")
+    expectPulsing(pulse, "the pulse tile draws no frames on screen")
+    scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95))
+      .press(forDuration: 0.1, thenDragTo: scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -1)), withVelocity: .slow, thenHoldForDuration: 0.3)
+    shot("tile-scrolled-out")
+    expectStill(pulse, "the pulse tile kept drawing while scrolled out of its scroll view")
+    scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05))
+      .press(forDuration: 0.1, thenDragTo: scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 2)), withVelocity: .slow, thenHoldForDuration: 0.3)
+    expectShown(pulse, 1, "the pulse tile did not hear it was shown again after scrolling back")
+    expectPulsing(pulse, "the pulse tile draws no frames after scrolling back")
+    shot("tile-scrolled-back")
+    cover.tap()
+    expectStill(pulse, "the pulse tile kept drawing while covered")
+    cover.tap()
+    expectShown(pulse, 2, "the pulse tile did not hear it was shown again after uncovering")
+    expectPulsing(pulse, "the pulse tile draws no frames after uncovering")
+  }
+
+  func framesOf(_ pulse: XCUIElement) -> Int {
+    Int(pulse.label.split(separator: ",")[0].split(separator: " ").last ?? "") ?? -1
+  }
+
+  func expectPulsing(_ pulse: XCUIElement, _ why: String) {
+    let from = framesOf(pulse)
+    let more = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in self.framesOf(pulse) > from }, object: nil)
+    XCTAssertEqual(XCTWaiter().wait(for: [more], timeout: 10), .completed, "\(why): \(pulse.label)")
+  }
+
+  func expectStill(_ pulse: XCUIElement, _ why: String) {
+    Thread.sleep(forTimeInterval: 1)
+    let held = pulse.label
+    Thread.sleep(forTimeInterval: 4)
+    XCTAssertEqual(pulse.label, held, why)
+  }
+
+  func expectShown(_ pulse: XCUIElement, _ times: Int, _ why: String) {
+    let shown = element("identifier == 'tile-proof-pulse' AND label CONTAINS ', shown \(times), away '")
+    XCTAssertTrue(shown.waitForExistence(timeout: 10), "\(why): \(pulse.label)")
+    XCTAssertFalse(pulse.label.hasSuffix("away 0.0"), "the pulse tile heard it was away for no time: \(pulse.label)")
   }
 }

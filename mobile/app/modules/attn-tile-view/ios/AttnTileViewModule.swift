@@ -170,7 +170,7 @@ public final class AttnTileView: ExpoView {
   var scriptSource = "" { didSet { if scriptSource != oldValue { giveScript() } } }
   var given = "" { didSet { if given != oldValue { giveGiven() } } }
   private var host: TileHost?
-  private var scrollWatches: [NSKeyValueObservation] = []
+  private var placeWatches: [NSKeyValueObservation] = []
   private var appWatches: [NSObjectProtocol] = []
   private var appActive = UIApplication.shared.applicationState != .background
 
@@ -240,12 +240,17 @@ public final class AttnTileView: ExpoView {
 
   public override func didMoveToWindow() {
     super.didMoveToWindow()
-    scrollWatches = []
-    var up = superview
-    while window != nil, let v = up {
-      if let scroll = v as? UIScrollView {
-        scrollWatches.append(scroll.observe(\.contentOffset) { [weak self] _, _ in self?.look() })
-      }
+    placeWatches = []
+    var up: UIView? = window == nil ? nil : self
+    while let v = up {
+      let layer = v.layer
+      placeWatches += [
+        layer.observe(\.bounds) { [weak self] _, _ in self?.look() },
+        layer.observe(\.position) { [weak self] _, _ in self?.look() },
+        layer.observe(\.transform) { [weak self] _, _ in self?.look() },
+        layer.observe(\.opacity) { [weak self] _, _ in self?.look() },
+        layer.observe(\.isHidden) { [weak self] _, _ in self?.look() },
+      ]
       up = v.superview
     }
     look()
@@ -261,16 +266,19 @@ public final class AttnTileView: ExpoView {
 
   private func look() {
     guard let host, host.layer.superlayer === layer else { return }
-    var seen = appActive && window != nil && bounds.width > 0 && bounds.height > 0
+    host.shown = appActive && !visibleRect().isEmpty
+  }
+
+  private func visibleRect() -> CGRect {
+    guard let window else { return .null }
+    var seen = convert(bounds, to: nil).intersection(window.bounds)
     var up: UIView? = self
-    while seen, let v = up {
-      if v.isHidden || v.alpha == 0 { seen = false }
+    while let v = up, !seen.isEmpty {
+      if v.isHidden || v.alpha == 0 { return .null }
+      if v.clipsToBounds { seen = seen.intersection(v.convert(v.bounds, to: nil)) }
       up = v.superview
     }
-    if seen, let window {
-      seen = convert(bounds, to: nil).intersects(window.bounds)
-    }
-    host.shown = seen
+    return seen
   }
 
   private func send(_ touches: Set<UITouch>, _ phase: Int32) {

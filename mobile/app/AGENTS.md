@@ -82,8 +82,15 @@ replaced the earlier Capacitor app in place, on Android the app Firebase knows.
   every app build compiles the Rust library for the architectures it targets:
   it needs rustup in `~/.cargo/bin`, and a target's first build takes 2 to 4
   minutes.
-  The view draws only while it is on screen and the app is in the
-  foreground, and Android loads the library only when a view first appears.
+  The view runs its tile only while some of it shows: inside the window and
+  every ancestor that clips, under no hidden or fully transparent ancestor
+  (the kit's `Stack` makes a covered screen transparent), with the app in the
+  foreground. Android loads the library only when a view first appears.
+  There, a `SurfaceView` ignores React Native's clipping, because React Native
+  turns `clipChildren` off and clips as it draws. So the view crops its
+  surface to the part inside its clipping ancestors and hides the surface when
+  none of it is inside: an empty crop crops nothing, and the surface would draw
+  over whatever lies outside the scroll view.
 - `ATTN_TILE_PROOF=1` at bundle time makes the app the tile proof screen
   alone (`src/TileProof.ts`). Gradle reuses an Android bundle until a source
   changes, so run `pnpm run tile-proof` with the flag you want before an
@@ -152,7 +159,7 @@ replaced the earlier Capacitor app in place, on Android the app Firebase knows.
   a code from your own home and keep it alive while the phone pairs.
 - The tile view, with no window: `scripts/ios-simulator/drive tile` and
   `scripts/android-emulator/drive --serial <emulator> tile` drive the proof
-  build's Board tile; `--help` says what each checks.
+  build's Board and pulse tiles; `--help` says what each checks.
 - `pnpm run check` builds the pages, then runs format, lint, type
   check and the Play tests; `make check-mobile` runs it after core's.
 

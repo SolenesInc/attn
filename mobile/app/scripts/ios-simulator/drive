@@ -34,10 +34,15 @@ Steps, always run in this order (default: pair relaunch push asks garden termina
   forget    taps Forget until no pairing is left, which revokes this phone on
             each home
   tile      runs alone, on a build with ATTN_TILE_PROOF=1, whose app is only
-            the tile proof screen: a Board tile in the native tile view. It
-            screenshots the tile, drags its first card to the next column
-            (tile-drag-hold.png is taken mid-drag) and waits until the screen
-            shows the script's answers for the move
+            the tile proof screen: a Board tile and a pulse tile, which
+            animates, in the native tile view. It screenshots the Board tile,
+            drags its first card to the next column (tile-drag-hold.png is
+            taken mid-drag) and waits until the screen shows the script's
+            answers for the move. Then it scrolls the pulse tile out of its
+            scroll view, and later covers it with the Cover button. Each time,
+            the pulse tile's frame count must stand still while it is hidden,
+            and the tile must report that it was shown again, once, when it
+            comes back
 
 asks, garden and terminal leave each screen they open, and each full-screen
 view, with a swipe from the left edge: one a quarter of the way across must
