@@ -1,0 +1,1 @@
+Repairs red main from 55ff0f6c2: the code navigation tests set their clone's origin to `example.test/calc`, which no longer counts as a repository identity, so `nav set` refused. They now use `example.test/acme/calc`, and the eight tests join the `go` landing group so an origin-parsing change meets them before it lands.
