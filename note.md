@@ -1,0 +1,3 @@
+Fixes the phone app's TestFlight archive, which failed in the tile library's build phase since f4c0df1f9. Xcode's script phases put the toolchain's raw `cc` first on `PATH`; with `SDKROOT` unset it adds no SDK, so blake3's host build script found no `assert.h` on a cold cargo cache. `build-library.sh` now sends cc-rs's host builds to the `/usr/bin` shims (`HOST_CC`, `HOST_CXX`).
+
+TestFlight and App Distribution no longer run on changes to `native/crates/attn-tile` or `attn-tile-mobile`, so tile-host landings stop uploading tester builds; those changes reach testers with the next phone build. The user approved this landing's two uploads (ask a-z19jyf).

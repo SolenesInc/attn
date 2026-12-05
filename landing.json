@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "6cfa3a36df842a43e72a8183290e05be4f7e188a",
+  "head": "b2227788d9b118947b4c34087fe3b6947cb12a61",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 25.459,
+    "ranOn": "b2227788d9b118947b4c34087fe3b6947cb12a61"
+  },
+  "noMediaReason": "build script and CI workflow fix; no screen changes",
+  "recordings": []
+}
