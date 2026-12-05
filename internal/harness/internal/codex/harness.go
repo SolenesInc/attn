@@ -88,7 +88,6 @@ func Facts() harness.Facts {
 		ModelDiscovery:        true,
 		Activity:              true,
 		AgentTools:            true,
-		ToolImages:            true,
 		ConversationIsSession: true,
 		ServerTerminal:        codexServerTerminal,
 		Caller:                harness.CallerEnv{Scope: SharedProfileEnv, Conversation: ThreadEnv},

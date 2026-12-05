@@ -126,7 +126,10 @@ service; measured with project skills in .agents/skills on gpt-6.2-sol]`
   to fit 2,048 a side), when the model takes image input; otherwise the model
   reads "image content omitted because you do not support image input". With
   `structuredContent` the image is dropped. Output truncation cuts text only.
-  A code-mode script shows a picture only by calling `image(r.content[i])`.
+  A code-mode script gets each image's base64 in `r.content` and shows a
+  picture only by calling `image(r.content[i])`; printing `r` or `r.content`
+  puts the base64 in the model's context as text. Because Codex defers attn's
+  tools and its agents call them from scripts, Codex leaves `ToolImages` off.
 - **Deferred tools `[0.167.0, measured on gpt-6.2-sol]`:** an MCP server's
   tools are deferred. The rollout names the server in `world_state`
   `state.tools`, not in `additional_tools`, and the model's first script
