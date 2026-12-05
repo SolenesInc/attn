@@ -1,0 +1,143 @@
+package daemon_test
+
+import (
+	"context"
+	"errors"
+	"os/exec"
+	"regexp"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/machinevitals"
+	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/testworld"
+)
+
+func TestAMachineListsAShellsProcessUnderItsSession(t *testing.T) {
+	shell := fakeagent.Harness(protocol.SessionAgentShell)
+	w := newWorld(t, shell)
+	app := w.App()
+	fireProcessWindows(w)
+
+	if off := listProcesses(app, ""); off.Success || !strings.Contains(protocol.Deref(off.Error), "machines_enabled") {
+		t.Fatalf("machine_processes with the feature off = %+v; want a refusal that names machines_enabled", off)
+	}
+	setSetting(t, app, "machines_enabled", "true")
+
+	session := w.Spawn(app, shell, w.Path("shop"))
+	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	app.TypeLine(session, "sh -c 'echo started-$((1+1))-$$; exec sleep 31337'")
+	app.AwaitScreen(session, "started-2-")
+	pid := startedPID(t, app.Screen(session))
+
+	listed := listProcesses(app, "")
+	group, ok := groupOf(listed, pid)
+	if !ok {
+		t.Fatalf("machine_processes lists no process %d, the shell's sleep: %+v", pid, listed)
+	}
+	if group.Owner == nil || group.Owner.Kind != protocol.MachineProcessOwnerKindSession || protocol.Deref(group.Owner.ID) != session {
+		t.Fatalf("the shell's sleep is under %+v; want the session %s", group.Owner, session)
+	}
+	if group.Count < 2 || group.Count != len(group.Processes) {
+		t.Errorf("the session's group counts %d processes and lists %d; want the shell and its sleep, all listed", group.Count, len(group.Processes))
+	}
+}
+
+func TestAMachineSignalsAProcessOnlyByItsPidAndStartTime(t *testing.T) {
+	w := newWorld(t)
+	app := w.App()
+	fireProcessWindows(w)
+	setSetting(t, app, "machines_enabled", "true")
+
+	sleep := exec.Command("sleep", "31338")
+	if err := sleep.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sleep.Process.Kill() })
+	listed := listProcesses(app, "31338")
+	if listed.Processes == nil || listed.Processes.Total != 1 {
+		t.Fatalf("machine_processes with filter 31338 = %+v; want the one sleep the test started", listed)
+	}
+	group, _ := groupOf(listed, sleep.Process.Pid)
+	process := group.Processes[0]
+	started, err := time.Parse(time.RFC3339Nano, process.StartedAt)
+	if err != nil {
+		t.Fatalf("started_at %q: %v", process.StartedAt, err)
+	}
+
+	other := started.Add(time.Second).Format(time.RFC3339Nano)
+	refused := signalProcess(app, process.Pid, other, protocol.MachineSignalTerm)
+	if refused.Success || !strings.Contains(protocol.Deref(refused.Error), "another process") {
+		t.Fatalf("machine_signal with another start time = %+v; want a refusal that says it is another process", refused)
+	}
+	if err := sleep.Process.Signal(syscall.Signal(0)); err != nil {
+		t.Fatalf("the sleep ended after a refused signal: %v", err)
+	}
+
+	if sent := signalProcess(app, process.Pid, process.StartedAt, protocol.MachineSignalTerm); !sent.Success {
+		t.Fatalf("machine_signal term with the listed start time = %+v; want it sent", sent)
+	}
+	var exit *exec.ExitError
+	if err := sleep.Wait(); !errors.As(err, &exit) || exit.Sys().(syscall.WaitStatus).Signal() != syscall.SIGTERM {
+		t.Fatalf("the sleep ended with %v; want SIGTERM", err)
+	}
+}
+
+func fireProcessWindows(w *world) {
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		w.clock.FireEach(ctx, machinevitals.ProcessWindowTimer)
+	}()
+	w.T.Cleanup(func() {
+		cancel()
+		<-done
+	})
+}
+
+func listProcesses(app *testworld.Peer, filter string) protocol.MachineProcessesResultMessage {
+	request := uuid.NewString()
+	msg := protocol.MachineProcessesMessage{Cmd: protocol.CmdMachineProcesses, RequestID: protocol.Ptr(request), Sort: protocol.MachineProcessSortMemory, Limit: 100000}
+	if filter != "" {
+		msg.Filter = protocol.Ptr(filter)
+	}
+	return testworld.Request(app, msg, protocol.EventMachineProcessesResult, func(m protocol.MachineProcessesResultMessage) bool { return m.RequestID == request })
+}
+
+func signalProcess(app *testworld.Peer, pid int, startedAt string, signal protocol.MachineSignal) protocol.MachineSignalResultMessage {
+	request := uuid.NewString()
+	msg := protocol.MachineSignalMessage{Cmd: protocol.CmdMachineSignal, RequestID: protocol.Ptr(request), Pid: pid, StartedAt: startedAt, Signal: signal}
+	return testworld.Request(app, msg, protocol.EventMachineSignalResult, func(m protocol.MachineSignalResultMessage) bool { return m.RequestID == request })
+}
+
+func groupOf(listed protocol.MachineProcessesResultMessage, pid int) (protocol.MachineProcessGroup, bool) {
+	if listed.Processes == nil {
+		return protocol.MachineProcessGroup{}, false
+	}
+	for _, group := range listed.Processes.Groups {
+		for _, process := range group.Processes {
+			if process.Pid == pid {
+				return group, true
+			}
+		}
+	}
+	return protocol.MachineProcessGroup{}, false
+}
+
+var startedLine = regexp.MustCompile(`started-2-(\d+)`)
+
+func startedPID(t *testing.T, screen []byte) int {
+	t.Helper()
+	match := startedLine.FindSubmatch(screen)
+	if match == nil {
+		t.Fatalf("the shell printed no pid:\n%s", screen)
+	}
+	pid, _ := strconv.Atoi(string(match[1]))
+	return pid
+}

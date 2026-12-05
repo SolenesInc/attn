@@ -49,6 +49,9 @@ types:
   count:
     json: {type: integer, minimum: 1}
     placeholder: "<n>"
+  process_sort:
+    json: {type: string, enum: [cpu, memory]}
+    placeholder: "cpu|memory"
   version:
     json: {type: integer, minimum: 1}
     doc: "A body version, as the edit entries in notes show it."

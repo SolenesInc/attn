@@ -134,6 +134,8 @@ var Placements = map[string][]Placement{
 	"launch_desktop_get":             {Placement{LocatorHome, ""}},
 	"launch_desktop_set":             {Placement{LocatorHome, ""}},
 	"link_rename":                    {Placement{LocatorSession, "session_id"}},
+	"machine_processes":              {Placement{LocatorMachine, "host"}},
+	"machine_signal":                 {Placement{LocatorMachine, "host"}},
 	"machine_vitals":                 {Placement{LocatorMachine, "host"}},
 	"model_call_log":                 {Placement{LocatorHome, ""}},
 	"model_call_report":              {Placement{LocatorHome, ""}},
@@ -1592,6 +1594,30 @@ func (m LinkRenameMessage) Placement() Placement {
 
 func (m LinkRenameMessage) Locate() string {
 	return string(m.SessionID)
+}
+
+func (MachineProcessesMessage) CommandName() string {
+	return "machine_processes"
+}
+
+func (m MachineProcessesMessage) Placement() Placement {
+	return Placement{LocatorMachine, "host"}
+}
+
+func (m MachineProcessesMessage) Locate() string {
+	return string(m.Host)
+}
+
+func (MachineSignalMessage) CommandName() string {
+	return "machine_signal"
+}
+
+func (m MachineSignalMessage) Placement() Placement {
+	return Placement{LocatorMachine, "host"}
+}
+
+func (m MachineSignalMessage) Locate() string {
+	return string(m.Host)
 }
 
 func (MachineVitalsMessage) CommandName() string {

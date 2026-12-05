@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "565408842376";
+pub const PROTOCOL_VERSION: &str = "aeac6165115c";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -7795,6 +7795,83 @@ pub struct MachinePressure {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memory_level: Option<MachineMemoryLevel>,
 }
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct MachineProcess {
+    pub command: String,
+    pub cpu_cores: f64,
+    pub memory: i64,
+    pub name: String,
+    pub pid: i64,
+    pub started_at: String,
+    pub user: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct MachineProcessGroup {
+    pub count: i64,
+    pub cpu_cores: f64,
+    pub memory: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<MachineProcessOwner>,
+    #[serde(deserialize_with = "null_as_default")]
+    pub processes: Vec<MachineProcess>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct MachineProcessOwner {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    pub kind: MachineProcessOwnerKind,
+    pub name: String,
+}
+pub type MachineProcessOwnerKind = String;
+pub type MachineProcessSort = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct MachineProcesses {
+    pub cpu_window_ms: i64,
+    #[serde(deserialize_with = "null_as_default")]
+    pub groups: Vec<MachineProcessGroup>,
+    pub total: i64,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct MachineProcessesMessage {
+    pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filter: Option<String>,
+    pub host: String,
+    pub limit: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+    pub sort: MachineProcessSort,
+}
+
+impl MachineProcessesMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "machine_processes".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct MachineProcessesResultMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub event: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub processes: Option<MachineProcesses>,
+    pub request_id: String,
+    pub success: bool,
+}
+
+impl MachineProcessesResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            event: "machine_processes_result".to_string(),
+            ..Self::default()
+        }
+    }
+}
 pub type MachineReach = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct MachineReading {
@@ -7807,6 +7884,45 @@ pub struct MachineReading {
     pub reason: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vitals: Option<MachineVitals>,
+}
+pub type MachineSignal = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct MachineSignalMessage {
+    pub cmd: String,
+    pub host: String,
+    pub pid: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+    pub signal: MachineSignal,
+    pub started_at: String,
+}
+
+impl MachineSignalMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "machine_signal".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct MachineSignalResultMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub event: String,
+    pub request_id: String,
+    pub success: bool,
+}
+
+impl MachineSignalResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            event: "machine_signal_result".to_string(),
+            ..Self::default()
+        }
+    }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct MachineVitals {

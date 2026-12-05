@@ -16,4 +16,16 @@ pub const COMMANDS: &[Command] = &[
         args: &[
         ],
     },
+    Command {
+        name: "ps",
+        result: true,
+        runs_without_daemon: false,
+        usage: &[],
+        args: &[
+            Arg { name: "machine", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
+            Arg { name: "filter", cli: Cli::Flag("filter"), value: Value::Text, source: Source::Given, required: false, list: false },
+            Arg { name: "sort", cli: Cli::Flag("sort"), value: Value::Text, source: Source::Given, required: false, list: false },
+            Arg { name: "limit", cli: Cli::Flag("limit"), value: Value::Int, source: Source::Given, required: false, list: false },
+        ],
+    },
 ];
