@@ -338,7 +338,7 @@ fn tile_look(state: &State, t: &Tokens) -> Option<Block> {
         SettingRow::new(
             "settings.row.tile-look",
             "Tile look",
-            "Islands rounds each tile and sets it apart on a darker backdrop, as on Home. Flush sets tiles edge to edge. Home always has islands.",
+            "Islands rounds and edges each tile and sets it apart on the sidebar's background, as on Home. Flush sets tiles edge to edge. Home always has islands.",
             segmented(
                 "tile-look",
                 "Tile look",

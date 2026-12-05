@@ -372,7 +372,8 @@ pub(crate) fn view(state: &State, t: &Tokens) -> El {
             facts.notifications.critical_title.clone(),
         ),
     );
-    memo("sidebar", reads, || {
+    let islands = crate::desktop::shows_islands(state);
+    memo("sidebar", (reads, islands), || {
         let crew_entries = super::crew::desktop_entries(state);
         let has_crew = !crew_entries.is_empty();
         let bands = queue::bands(facts, window.now_ms);
@@ -506,7 +507,10 @@ pub(crate) fn view(state: &State, t: &Tokens) -> El {
             .w(super::width::of(state))
             .h_full()
             .fill(t.bg_panel)
-            .border_sides([0.0, 1.0, 0.0, 0.0], t.border)
+            .border_sides(
+                [0.0, super::line_against_tiles(islands), 0.0, 0.0],
+                t.border,
+            )
             .children(crate::notifications::critical_strip(
                 &facts.notifications,
                 &t,

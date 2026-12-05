@@ -356,11 +356,16 @@ impl ListRow {
         crate::colors::mix_srgb(t.bg_panel, t.bg_elevated, 0.55)
     }
 
+    /// The hairline round [`Self::well`], which island tiles share.
+    pub fn well_edge(t: &Tokens) -> Color {
+        crate::colors::mix_srgb(t.border_subtle, t.border, 0.5)
+    }
+
     /// The current group of rows in a list, held in a quiet tonal well matching the shelf's
     /// frame: elevated surface, hairline border, and room around its rows without shifting their
     /// horizontal alignment.
     pub fn well(key: impl Into<String>, first: bool, t: &Tokens) -> El {
-        let edge = crate::colors::mix_srgb(t.border_subtle, t.border, 0.5);
+        let edge = Self::well_edge(t);
         let well = door::corner(
             door::inset(
                 door::hang(col().key(key.into()), Space::S4),

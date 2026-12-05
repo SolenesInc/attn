@@ -812,8 +812,12 @@ fn title_bar(state: &State, cx: &Cx<State>, t: &Tokens) -> El {
         .children(connected.then(|| crate::profile_switcher::pill(state, short_profile, t)));
     let parts = [left, middle, right];
     let covered = connected && title_bar_covered(state);
-    attn_ui::blocks::WindowBar::across(leading, trailing, TITLE_BAR_HEIGHT, t)
-        .key("titlebar")
+    let bar = if crate::desktop::shows_islands(state) {
+        attn_ui::blocks::WindowBar::unruled(leading, trailing, TITLE_BAR_HEIGHT, t)
+    } else {
+        attn_ui::blocks::WindowBar::across(leading, trailing, TITLE_BAR_HEIGHT, t)
+    };
+    bar.key("titlebar")
         .role("banner")
         .label("Title bar")
         .window_drag()

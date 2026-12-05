@@ -54,13 +54,15 @@ When you turn **Views** off, Home leaves your desktops. Any tiles you placed on
 Home move to your current desktop, or to your first desktop if you were on Home.
 When you turn **Views** on again, Home returns with its three built-in views.
 
-Home has island tiles: each tile is rounded and set apart on a darker backdrop.
+Home has island tiles: each tile is rounded, edged with a fine line and set
+apart on the sidebar's background, with no line between the tiles and the
+sidebar or the title bar.
 While **Views** is on, your other desktops have flush tiles, edge to edge, until
 you choose islands for them under **Tile look** in Settings → General, or with
 "Tile look: islands" in the command palette; "Tile look: flush" puts them back.
-Island tiles show which tile is active by lifting it and dimming the others, so
-the tile focus style applies only to flush tiles. With **Views** off, every
-desktop has flush tiles.
+Island tiles show which tile is active by brightening its edge and dimming the
+others, so the tile focus style applies only to flush tiles. With **Views** off,
+every desktop has flush tiles.
 
 ## Tiles
 

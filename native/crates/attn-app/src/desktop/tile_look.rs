@@ -1,7 +1,7 @@
 //! How the tiles show which one the keyboard acts on, in the tile focus style the user chose:
 //! a veil dims the bodies of the agents that are not active, and while the screen shows more
-//! than one tile the style marks the active one. Tiles carry no border, except the one a
-//! desktop shows alone in focus.
+//! than one tile the style marks the active one. Flush tiles carry no border, except the one a
+//! desktop shows alone in focus; island tiles each carry a hairline.
 
 use attn_ui::Tokens;
 use rune::{Color, Curve, Easing, El, Shadow, el};
@@ -36,10 +36,8 @@ const HEADER_FADE: f32 = 0.07;
 const STYLE_PREF: &str = "attn.workspace.selectionStyle";
 /// The app setting that keeps the tile look of every desktop but Home.
 const LOOK_PREF: &str = "attn.workspace.tileLook";
-/// Island tiles sit this far apart and from the screen's edges, rounded as a card, over a
-/// backdrop this much nearer the shadow colour than their fill.
+/// Island tiles sit this far apart and as far from the tile area's edges.
 pub(super) const ISLAND_GAP: f32 = 8.0;
-const ISLAND_BACKDROP: f32 = 0.3;
 /// The rail down the active tile's left edge.
 const RAIL_PX: f32 = 3.0;
 /// How Arrange mode dims every tile but the one it arranges: a veil over its body, and its
@@ -86,9 +84,10 @@ impl FocusStyle {
     }
 }
 
-/// How a desktop sets its tiles. Island tiles are rounded and set apart on a darker backdrop,
-/// with no line under a header; flush tiles meet edge to edge at dividers. While views are on,
-/// Home always has island tiles and every other desktop takes the look the user chose.
+/// How a desktop sets its tiles. Island tiles are rounded, edged with a hairline and set apart
+/// on the sidebar's ground, with no line under a header; flush tiles meet edge to edge at
+/// dividers. While views are on, Home always has island tiles and every other desktop takes
+/// the look the user chose.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum TileLook {
     Islands,
@@ -117,6 +116,18 @@ impl TileLook {
         crate::frame::set_pref_string(LOOK_PREF, self.name());
     }
 
+    /// The look `desktop` takes.
+    pub(super) fn on(
+        desktop: &attn_client::Desktop,
+        settings: &std::collections::BTreeMap<String, String>,
+    ) -> TileLook {
+        Self::of(
+            desktop.is_home(),
+            crate::setting::on(settings, "views_enabled"),
+            Self::chosen(),
+        )
+    }
+
     /// The look a desktop takes: flush while views are off, else islands on Home and the
     /// chosen look elsewhere.
     pub(super) fn of(home: bool, views: bool, chosen: TileLook) -> TileLook {
@@ -133,7 +144,7 @@ impl TileLook {
 pub(super) struct Screen {
     pub islands: bool,
     /// The style that tells the active tile apart, while more than one tile is on screen. Island
-    /// tiles take dim, with the active tile lifted on a shadow, whatever the style.
+    /// tiles take dim, with the active tile's hairline brighter, whatever the style.
     pub marking: Option<FocusStyle>,
     pub zoomed: bool,
     pub focus: bool,
@@ -147,7 +158,7 @@ impl Screen {
     /// What shows between and around the tiles.
     pub(super) fn backdrop(&self, t: &Tokens) -> Color {
         if self.islands {
-            attn_ui::colors::mix_srgb(t.bg_tile, t.shadow, ISLAND_BACKDROP)
+            island_ground(t)
         } else {
             t.bg_tile
         }
@@ -199,20 +210,26 @@ impl Look {
         self.marked() == Some(FocusStyle::Spotlight)
     }
 
-    fn lifted(&self) -> bool {
-        self.spotlit() || self.screen.islands && self.marked().is_some()
+    /// The active tile among several reads its title in full: spotlit, railed, or an island.
+    fn reads_in_full(&self) -> bool {
+        match self.marked() {
+            Some(FocusStyle::Spotlight | FocusStyle::Rail) => true,
+            Some(FocusStyle::Dim) => self.screen.islands,
+            None => false,
+        }
     }
 
+    /// Veiled rather than faded: an inactive agent, or any inactive island tile.
     fn dimmed(&self) -> bool {
-        self.agent && !self.active && !self.dragged
+        (self.agent || self.screen.islands) && !self.active && !self.dragged
     }
 
-    /// The tile's own frame: its opacity, the lift of a spotlit or active island tile, and the
-    /// focus border.
+    /// The tile's own frame: its opacity, an island tile's rounded corners, the lift of a
+    /// spotlit tile, and the focus border.
     pub(super) fn frame(&self, tile: El, t: &Tokens) -> El {
         let opacity = if self.dragged {
             DRAGGED
-        } else if !self.agent && !self.active && !self.screen.arranging {
+        } else if !self.agent && !self.screen.islands && !self.active && !self.screen.arranging {
             if self.screen.zoomed {
                 ZOOMED_FADED
             } else {
@@ -223,11 +240,11 @@ impl Look {
         };
         let tile = tile.opacity(opacity).opacity_motion(fade());
         let tile = if self.screen.islands {
-            attn_ui::system::rounded(tile.fill(t.bg_tile), attn_ui::system::Radius::Card)
+            attn_ui::system::rounded(tile.fill(t.bg_tile), ISLAND_RADIUS)
         } else {
             tile
         };
-        let tile = if self.lifted() {
+        let tile = if self.spotlit() {
             tile.paint_order(1)
                 .box_shadow(Shadow {
                     y: 10.0,
@@ -244,23 +261,50 @@ impl Look {
         } else {
             tile
         };
-        if self.screen.focus {
-            tile.border(1.0, t.brand.alpha(0.28)).box_shadow(Shadow {
-                spread: 1.0,
-                color: t.brand.alpha(0.08),
-                ..Shadow::default()
-            })
-        } else {
-            tile
+        if !self.screen.focus {
+            return tile;
         }
+        let tile = tile.box_shadow(Shadow {
+            spread: 1.0,
+            color: t.brand.alpha(0.08),
+            ..Shadow::default()
+        });
+        if self.screen.islands {
+            tile
+        } else {
+            tile.border(1.0, focus_ink(t))
+        }
+    }
+
+    /// An island tile's hairline, drawn over everything the tile holds: the sidebar well's edge,
+    /// brighter on the active tile among several as on the sidebar's current row, and the focus
+    /// border's ink on a tile shown alone in focus.
+    pub(super) fn edge(&self, key: &str, t: &Tokens) -> Option<El> {
+        if !self.screen.islands {
+            return None;
+        }
+        let ink = if self.screen.focus {
+            focus_ink(t)
+        } else if self.marked().is_some() {
+            t.border_hover
+        } else {
+            attn_ui::system::ListRow::well_edge(t)
+        };
+        let edge = el()
+            .key(format!("{key}.edge"))
+            .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+            .paint_order(4)
+            .inert()
+            .border(1.0, ink);
+        Some(attn_ui::system::rounded(edge, ISLAND_RADIUS))
     }
 
     fn arranged_around(&self) -> bool {
         self.screen.arranging && !self.active && !self.dragged
     }
 
-    /// The veil over an agent's body, below its header, there while the agent is inactive, and
-    /// over every tile's body but the active one's in Arrange mode.
+    /// The veil over a tile's body, below its header, there while an agent or an island tile is
+    /// inactive, and over every tile's body but the active one's in Arrange mode.
     pub(super) fn veil(&self, key: &str, below: f32, t: &Tokens) -> Option<El> {
         let strength = match (self.arranged_around(), self.dimmed(), self.screen.zoomed) {
             (true, ..) => ARRANGING_VEIL,
@@ -268,7 +312,7 @@ impl Look {
             (false, true, false) => VEIL,
             (false, true, true) => ZOOMED_VEIL,
         };
-        (self.agent || self.screen.arranging).then(|| {
+        (self.agent || self.screen.islands || self.screen.arranging).then(|| {
             el().key(format!("{key}.veil"))
                 .pin(Some(0.0), Some(below), Some(0.0), Some(0.0))
                 .paint_order(1)
@@ -298,7 +342,7 @@ impl Look {
                     ..Shadow::default()
                 });
             if self.screen.islands {
-                attn_ui::system::rounded(outline, attn_ui::system::Radius::Card)
+                attn_ui::system::rounded(outline, ISLAND_RADIUS)
             } else {
                 outline
             }
@@ -346,10 +390,9 @@ impl Look {
     }
 
     /// An agent's name reads in full while it is active; any other tile's title, such as a
-    /// document's, reads quieter, unless the rail marks the tile or it is lifted.
+    /// document's, reads quieter, unless it is the active tile among several.
     pub(super) fn title(&self, t: &Tokens) -> Color {
-        let marked_in_full = self.lifted() || self.marked() == Some(FocusStyle::Rail);
-        if marked_in_full || (self.agent && !self.dimmed()) {
+        if self.reads_in_full() || (self.agent && !self.dimmed()) {
             t.text_primary
         } else {
             t.text_secondary
@@ -411,6 +454,25 @@ impl Look {
         self.spotlit()
             .then(|| attn_ui::colors::mix_srgb(t.bg_elevated, t.text_primary, HEADER_LIFT))
     }
+}
+
+/// Island tiles round like the sidebar's well, so the two read as one family.
+const ISLAND_RADIUS: attn_ui::system::Radius = attn_ui::system::Radius::Panel;
+
+/// Island tiles stand on the panel's ground, which the sidebar and the title bar share, so the
+/// tile area runs on into them without a line between.
+fn island_ground(t: &Tokens) -> Color {
+    t.bg_panel
+}
+
+/// The tile area of island tiles, set in by half the gap between them, so the tiles, set in by
+/// half the gap again, stand as far from its edges as from each other.
+pub(super) fn island_area(area: El, t: &Tokens) -> El {
+    attn_ui::blocks::island_area(area, ISLAND_GAP / 2.0, island_ground(t))
+}
+
+fn focus_ink(t: &Tokens) -> Color {
+    t.brand.alpha(0.28)
 }
 
 fn fade() -> Curve {

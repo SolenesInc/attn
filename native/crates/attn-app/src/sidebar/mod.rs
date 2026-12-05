@@ -344,7 +344,8 @@ fn desktop_sidebar(state: &State, t: &Tokens) -> El {
             waiting.clone(),
         ),
     );
-    memo("sidebar", reads, || {
+    let islands = crate::desktop::shows_islands(state);
+    memo("sidebar", (reads, islands), || {
         let crew_entries = crew::desktop_entries(state);
         let has_crew = !crew_entries.is_empty();
         let lines = model::desktop_lines(
@@ -364,7 +365,7 @@ fn desktop_sidebar(state: &State, t: &Tokens) -> El {
             .w(width::of(state))
             .h_full()
             .fill(t.bg_panel)
-            .border_sides([0.0, 1.0, 0.0, 0.0], t.border)
+            .border_sides([0.0, line_against_tiles(islands), 0.0, 0.0], t.border)
             .children(crate::notifications::critical_strip(
                 &facts.notifications,
                 &t,
@@ -1708,4 +1709,10 @@ pub(crate) fn open_desktop(state: &mut State, desktop: &str, tx: &mut Tx) {
         desktop: desktop.into(),
     };
     crate::dispatch(state, action, tx);
+}
+
+/// How wide the line is that a panel left of the tile area draws against the tiles: none beside
+/// island tiles, which stand apart on the panel's own ground.
+pub(super) fn line_against_tiles(islands: bool) -> f32 {
+    if islands { 0.0 } else { 1.0 }
 }

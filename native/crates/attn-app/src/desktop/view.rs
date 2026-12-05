@@ -236,6 +236,7 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
     });
     let tabs =
         desktop.and_then(|d| review_tabs(d, &facts.tile_contents, desk.row(&d.id).view.clone(), t));
+    let islands = desktop.is_some_and(|d| super::lays_out_islands(d, &facts.settings));
     let tiles = col()
         .key(TILES)
         .on_drag(|state: &mut State, d: &mut rune::Drag, tx: &mut Tx| {
@@ -259,6 +260,11 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
             super::settle(state, tx);
         })
         .child(content);
+    let tiles = if islands {
+        super::tile_look::island_area(tiles, t)
+    } else {
+        tiles
+    };
     moves_with_the_row(col().key("tiles.column"))
         .grow(1.0)
         .min_w(0.0)
@@ -748,11 +754,7 @@ fn screen(
                     mark_anchor: desk.header_pop.mark_anchor(),
                     hints,
                     screen: super::tile_look::Screen {
-                        islands: super::TileLook::of(
-                            desktop.is_home(),
-                            crate::setting::on(&facts.settings, "views_enabled"),
-                            super::TileLook::chosen(),
-                        ) == super::TileLook::Islands,
+                        islands: super::lays_out_islands(desktop, &facts.settings),
                         marking: (rendered.leaves().len() > 1).then_some(focus_style),
                         zoomed: view == super::layout::View::Zoomed,
                         focus: matches!(view, super::layout::View::Focused(_)),
@@ -1186,6 +1188,11 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
                 .iter()
                 .find(|(r, _)| *r == runtime)
                 .map(|(runtime, reply)| super::peek::unsent_strip(runtime, reply, t));
+            let slot = if cx.screen.islands {
+                attn_ui::blocks::island_terminal(slot, attn_ui::colors::rgb(cx.terminal_colors.bg))
+            } else {
+                slot
+            };
             let (notice, screen_on) = reach_strip(cx, pane);
             let refused = cx.refusals.strip(runtime, notice, screen_on, t);
             if unsent.is_none() && refused.is_none() {
@@ -1315,6 +1322,7 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
         .children(look.veil(&key, below, t).filter(|_| !folded))
         .children(look.marks(&key, t))
         .children(look.outline(&key, t))
+        .children(look.edge(&key, t))
         .children(super::arrival::overlay(cx.rings, &leaf.id, t));
     look.frame(frame, t)
         .child(attn_ui::blocks::tile_content(content))

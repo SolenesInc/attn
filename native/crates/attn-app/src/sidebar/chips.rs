@@ -449,7 +449,15 @@ pub(crate) fn rail(state: &State, t: &Tokens) -> El {
         .label("Rail")
         .h_full()
         .fill(t.bg_panel)
-        .border_sides([0.0, 1.0, 0.0, 0.0], t.border)
+        .border_sides(
+            [
+                0.0,
+                super::line_against_tiles(crate::desktop::shows_islands(state)),
+                0.0,
+                0.0,
+            ],
+            t.border,
+        )
         .child(El::from(home_button).a11y_value(if home { "current" } else { "" }))
         .child(Rail::rule(t))
         .child(

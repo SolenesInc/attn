@@ -515,6 +515,26 @@ pub(crate) fn holds_nothing(desktop: &Desktop) -> bool {
     desktop.panes.is_empty() && leaf_ids(desktop).is_empty()
 }
 
+/// `desktop` lays out tiles, and in the island look.
+fn lays_out_islands(
+    desktop: &Desktop,
+    settings: &std::collections::BTreeMap<String, String>,
+) -> bool {
+    !holds_nothing(desktop) && TileLook::on(desktop, settings) == TileLook::Islands
+}
+
+/// The window shows island tiles beside the sidebar: a desktop that lays them out, with nothing
+/// holding the window in its place. The panels around the tiles then draw no line against them,
+/// as the tiles stand apart on the panels' own ground.
+pub(crate) fn shows_islands(state: &State) -> bool {
+    state.window.view == crate::shell::View::Desktop
+        && !crate::shell::holds_the_window(state)
+        && state
+            .facts
+            .current_desktop()
+            .is_some_and(|d| lays_out_islands(d, &state.facts.settings))
+}
+
 pub(crate) fn leaf_ids(desktop: &Desktop) -> Vec<String> {
     desktop.leaves().into_iter().map(|l| l.id.clone()).collect()
 }

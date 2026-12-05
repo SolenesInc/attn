@@ -438,7 +438,12 @@ fn print_colors(world: &mut World) {
 
 /// `text` as terminal `a`'s first output.
 fn write(world: &mut World, text: &str) {
-    let id = b"r-a";
+    write_to(world, "r-a", text);
+}
+
+/// `text` as terminal `runtime`'s first output.
+fn write_to(world: &mut World, runtime: &str, text: &str) {
+    let id = runtime.as_bytes();
     let mut frame = vec![0x01, id.len() as u8];
     frame.extend_from_slice(id);
     frame.extend_from_slice(&1u32.to_be_bytes());
@@ -8073,26 +8078,49 @@ fn home_desktop(dark: bool) {
     snap(&mut world, "home-desktop", dark);
 }
 
+const WORKING_AGENT: &str = "\x1b[1m●\x1b[0m Reading native/crates/attn-app/src/desktop/tile_look.rs\r\n  └ Read 412 lines\r\n\r\n\x1b[1m●\x1b[0m The backdrop mixes the tile fill toward the shadow colour, so in light\r\n  mode it lands on a mid gray, darker than every surface around it.\r\n\r\n\x1b[1m●\x1b[0m Update(tile_look.rs)\r\n  └ Updated with 3 additions and 1 removal\r\n\x1b[32m      + fn island_ground(t: &Tokens) -> Color\x1b[0m\r\n\x1b[31m      - const ISLAND_BACKDROP: f32 = 0.3;\x1b[0m\r\n\r\n\x1b[2m* Shooting the tour… (42s · esc to interrupt)\x1b[0m\r\n";
+
+const ASKING_AGENT: &str = "\x1b[1m●\x1b[0m Three tests changed; all pass on Linux.\r\n\r\n  Land the hairline look now?\r\n\r\n  \x1b[36m> 1. Yes, land it\x1b[0m\r\n    2. Show me another\r\n";
+
+/// Island tiles beside the sidebar: two agents and a document, with an agent active and then
+/// the document.
 fn desktop_islands(dark: bool) {
-    let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
-    state
-        .settings
-        .get_or_insert_default()
-        .insert("views_enabled".into(), "true".into());
-    let mut prefs = rune::prefs::Prefs::memory();
-    prefs
-        .set("attn.workspace.tileLook", &"islands".to_owned())
-        .expect("memory prefs keep every value");
-    prefs
-        .set(
-            attn_app::whats_new::SEEN_PREF,
-            &attn_app::whats_new::RELEASE.to_owned(),
-        )
-        .expect("memory prefs keep every value");
-    let mut world = World::start_sized_with_prefs(scripted().state(state), window(), prefs);
-    world.open_desktop();
-    world.gesture(|app| app.move_to((1.0, 1.0)));
-    snap(&mut world, "desktop-islands", dark);
+    for (active, name) in [("a", "desktop-islands"), ("m", "desktop-islands-document")] {
+        let mut state = tended_agent(dark);
+        state.sessions.get_or_insert_default().push(Session {
+            label: "reviewer".into(),
+            ..session("sb", "waiting_input")
+        });
+        let d = &mut state.desktops.as_mut().expect("desktops")[0];
+        d.tree_json = row(vec![
+            pane("a"),
+            below(pane("b"), document_tile("m", "/repo/plan.md")),
+        ])
+        .to_string();
+        d.panes.push(agent_pane(DESKTOP, "b", "sb"));
+        d.active_pane_id = active.into();
+        state
+            .settings
+            .get_or_insert_default()
+            .insert("views_enabled".into(), "true".into());
+        let mut prefs = rune::prefs::Prefs::memory();
+        prefs
+            .set("attn.workspace.tileLook", &"islands".to_owned())
+            .expect("memory prefs keep every value");
+        prefs
+            .set(
+                attn_app::whats_new::SEEN_PREF,
+                &attn_app::whats_new::RELEASE.to_owned(),
+            )
+            .expect("memory prefs keep every value");
+        let mut world = World::start_sized_with_prefs(scripted().state(state), window(), prefs);
+        world.open_desktop();
+        deliver(&mut world, "/repo/plan.md", DOCUMENT, None);
+        write_to(&mut world, "r-a", WORKING_AGENT);
+        write_to(&mut world, "r-b", ASKING_AGENT);
+        world.gesture(|app| app.move_to((1.0, 1.0)));
+        snap(&mut world, name, dark);
+    }
 }
 
 fn home_whats_new(dark: bool) {
