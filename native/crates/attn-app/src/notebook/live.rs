@@ -41,13 +41,17 @@ pub(crate) fn transform_both(
 }
 
 /// Where byte `at` of a text is once `splices` applied to it, in order: inside removed text it
-/// goes to where the text was, and text inserted right at it lands after it.
+/// goes to where the text was, and text inserted right at it lands after it unless that text
+/// replaces text that ended at it.
 pub(crate) fn map_offset(mut at: usize, splices: &[Splice]) -> usize {
+    let mut follows_removed = false;
     for s in splices {
+        let ends_removed = s.del > 0 && at == s.at + s.del;
         at = through_delete(at, s);
-        if at > s.at {
+        if at > s.at || at == s.at && (ends_removed || follows_removed) {
             at += s.ins.len();
         }
+        follows_removed = ends_removed && s.ins.is_empty();
     }
     at
 }
@@ -65,106 +69,276 @@ fn applied(text: &str, splices: &[Splice]) -> Option<String> {
     Some(out)
 }
 
-/// How many steps of the edit graph [`diff_lines`] explores before it replaces the rest
-/// whole, the budget the daemon's reconcile measured: 1M steps found the same splices as 10M on
-/// the largest Notebook file (internal/textdiff, s-de2mfq n-bcpwj3).
-const DIFF_STEPS: usize = 1 << 20;
-
-/// The splices that turn `a` into `b` a whole line at a time, keeping the longest run of
-/// lines they share in place (Myers' greedy algorithm).
-pub(crate) fn diff_lines(a: &str, b: &str) -> Vec<Splice> {
-    let (la, lb): (Vec<&str>, Vec<&str>) = (
-        a.split_inclusive('\n').collect(),
-        b.split_inclusive('\n').collect(),
-    );
-    let head = la.iter().zip(&lb).take_while(|(x, y)| x == y).count();
-    let tail = la[head..]
-        .iter()
-        .rev()
-        .zip(lb[head..].iter().rev())
-        .take_while(|(x, y)| x == y)
-        .count();
-    let (ma, mb) = (&la[head..la.len() - tail], &lb[head..lb.len() - tail]);
-    let mut kept: Vec<(usize, usize)> = shared_lines(ma, mb)
-        .into_iter()
-        .map(|(i, j)| (i + head, j + head))
-        .collect();
-    kept.push((la.len() - tail, lb.len() - tail));
-    let mut splices = Vec::new();
-    let (mut i, mut j, mut at) = (
-        head,
-        head,
-        lb[..head].iter().map(|l| l.len()).sum::<usize>(),
-    );
-    for (ki, kj) in kept {
-        let del: usize = la[i..ki].iter().map(|l| l.len()).sum();
-        let ins: String = lb[j..kj].concat();
-        if del > 0 || !ins.is_empty() {
-            splices.push(Splice {
-                at,
-                del,
-                ins: ins.clone(),
-            });
-        }
-        at += ins.len() + lb.get(kj).map_or(0, |l| l.len());
-        (i, j) = (ki + 1, kj + 1);
-    }
-    splices
+/// The splices that turn `a` into `b`, each at offsets in the text the splice before it left.
+fn diff(a: &str, b: &str) -> Vec<Splice> {
+    in_turn(changes(a, b))
 }
 
-/// The pairs of line indices `a` and `b` keep in common, in order: Myers' shortest edit
-/// script, or none past [`DIFF_STEPS`], which replaces the lines whole.
-fn shared_lines(a: &[&str], b: &[&str]) -> Vec<(usize, usize)> {
-    let (n, m) = (a.len() as isize, b.len() as isize);
-    let off = n + m;
-    let at = |k: isize| (off + k) as usize;
-    let mut v = vec![0isize; 2 * off as usize + 2];
-    let mut trace: Vec<Vec<isize>> = Vec::new();
-    let mut steps = 0usize;
-    let mut depth = None;
-    'search: for d in 0..=off {
-        trace.push(v[at(-d)..=at(d)].to_vec());
-        for k in (-d..=d).step_by(2) {
-            steps += 1;
-            if steps > DIFF_STEPS {
-                return Vec::new();
-            }
-            let down = k == -d || (k != d && v[at(k - 1)] < v[at(k + 1)]);
-            let mut x = if down { v[at(k + 1)] } else { v[at(k - 1)] + 1 };
-            let mut y = x - k;
-            while x < n && y < m && a[x as usize] == b[y as usize] {
-                x += 1;
-                y += 1;
-            }
-            v[at(k)] = x;
-            if x >= n && y >= m {
-                depth = Some(d);
-                break 'search;
-            }
+/// `changes`, each at its offset in one text, as splices that apply one after another.
+fn in_turn(changes: Vec<Splice>) -> Vec<Splice> {
+    let mut shift = 0isize;
+    changes
+        .into_iter()
+        .map(|mut s| {
+            s.at = s.at.saturating_add_signed(shift);
+            shift += s.ins.len() as isize - s.del as isize;
+            s
+        })
+        .collect()
+}
+
+/// The stretches of `a` that `b` replaces, in order and apart, each at its offset in `a`: whole
+/// lines first, then words inside the lines that differ, cut as the daemon's reconcile cuts an
+/// outside write (internal/livedoc/diff.go).
+fn changes(a: &str, b: &str) -> Vec<Splice> {
+    let mut out = Vec::new();
+    for lines in changed(a, b, &line_bounds(a), &line_bounds(b)) {
+        let (old, new) = (&a[lines.a.clone()], &b[lines.b.clone()]);
+        for words in changed(old, new, &word_bounds(old), &word_bounds(new)) {
+            out.push(Splice {
+                at: lines.a.start + words.a.start,
+                del: words.a.len(),
+                ins: new[words.b].to_owned(),
+            });
         }
     }
-    let Some(depth) = depth else {
-        return Vec::new();
+    out
+}
+
+struct Hunk {
+    a: std::ops::Range<usize>,
+    b: std::ops::Range<usize>,
+}
+
+/// The byte ranges where `a` and `b` differ, in order, given each text cut into tokens: token i
+/// of `a` is `a[ab[i]..ab[i + 1]]`. Unlike the daemon's reconcile, which joins two ranges close
+/// together into one for attribution, each stays apart, so the user's edit between them survives.
+fn changed(a: &str, b: &str, ab: &[usize], bb: &[usize]) -> Vec<Hunk> {
+    let (a_changed, b_changed) = changed_tokens(&tokens(a, ab), &tokens(b, bb));
+    let mut out = Vec::new();
+    let (mut i, mut j) = (0, 0);
+    loop {
+        let (i0, j0) = (i, j);
+        while i < a_changed.len() && a_changed[i] {
+            i += 1;
+        }
+        while j < b_changed.len() && b_changed[j] {
+            j += 1;
+        }
+        if i > i0 || j > j0 {
+            out.push(Hunk {
+                a: ab[i0]..ab[i],
+                b: bb[j0]..bb[j],
+            });
+        }
+        if i >= a_changed.len() || j >= b_changed.len() {
+            return out;
+        }
+        i += 1;
+        j += 1;
+    }
+}
+
+fn tokens<'a>(text: &'a str, bounds: &[usize]) -> Vec<&'a str> {
+    bounds.windows(2).map(|w| &text[w[0]..w[1]]).collect()
+}
+
+fn line_bounds(text: &str) -> Vec<usize> {
+    let mut bounds = vec![0];
+    bounds.extend(text.match_indices('\n').map(|(i, _)| i + 1));
+    if bounds.last() != Some(&text.len()) {
+        bounds.push(text.len());
+    }
+    bounds
+}
+
+/// Cuts `text` into runs of letters and digits, runs of spaces, and single other characters.
+fn word_bounds(text: &str) -> Vec<usize> {
+    let class = |c: char| {
+        if c.is_alphanumeric() || c == '_' {
+            1
+        } else if c.is_whitespace() {
+            2
+        } else {
+            0
+        }
     };
-    let mut pairs = Vec::new();
-    let (mut x, mut y) = (n, m);
-    for d in (0..=depth).rev() {
-        let before = &trace[d as usize];
-        let got = |k: isize| before[(k + d) as usize];
-        let k = x - y;
-        let down = k == -d || (k != d && got(k - 1) < got(k + 1));
-        let pk = if down { k + 1 } else { k - 1 };
-        let px = if d == 0 { 0 } else { got(pk) };
-        let py = px - pk;
-        while x > px && y > py.max(0) {
-            x -= 1;
-            y -= 1;
-            pairs.push((x as usize, y as usize));
+    let mut bounds = vec![0];
+    let mut prev = None;
+    for (i, c) in text.char_indices() {
+        let k = class(c);
+        if i > 0 && (Some(k) != prev || k == 0) {
+            bounds.push(i);
         }
-        (x, y) = (px, py);
+        prev = Some(k);
     }
-    pairs.reverse();
-    pairs
+    if !text.is_empty() {
+        bounds.push(text.len());
+    }
+    bounds
+}
+
+/// How many steps of the edit graph one diff of lines, or of words inside changed lines,
+/// explores before it marks the rest of the passage replaced whole: the daemon's budget, where on
+/// the largest Notebook file (651 KB, 1,478 lines) agent rewrites diff in 11-19 ms and 10M
+/// steps gave the same splices (internal/livedoc/diff.go).
+const DIFF_STEPS: usize = 1_000_000;
+
+/// Which tokens of `a` and of `b` are not part of a longest common subsequence, by Myers' O(ND)
+/// algorithm in linear space, step for step as the daemon's internal/textdiff.
+fn changed_tokens(a: &[&str], b: &[&str]) -> (Vec<bool>, Vec<bool>) {
+    let mut ids = std::collections::HashMap::new();
+    let mut intern = |tokens: &[&str]| -> Vec<usize> {
+        tokens
+            .iter()
+            .map(|t| {
+                let next = ids.len();
+                *ids.entry(t.to_string()).or_insert(next)
+            })
+            .collect()
+    };
+    let (a, b) = (intern(a), intern(b));
+    let mut d = Differ {
+        a_changed: vec![false; a.len()],
+        b_changed: vec![false; b.len()],
+        a,
+        b,
+        steps: 0,
+    };
+    d.compare(0, d.a.len(), 0, d.b.len());
+    (d.a_changed, d.b_changed)
+}
+
+struct Differ {
+    a: Vec<usize>,
+    b: Vec<usize>,
+    a_changed: Vec<bool>,
+    b_changed: Vec<bool>,
+    steps: usize,
+}
+
+impl Differ {
+    fn compare(&mut self, mut a_lo: usize, mut a_hi: usize, mut b_lo: usize, mut b_hi: usize) {
+        while a_lo < a_hi && b_lo < b_hi && self.a[a_lo] == self.b[b_lo] {
+            a_lo += 1;
+            b_lo += 1;
+        }
+        while a_lo < a_hi && b_lo < b_hi && self.a[a_hi - 1] == self.b[b_hi - 1] {
+            a_hi -= 1;
+            b_hi -= 1;
+        }
+        if a_lo == a_hi || b_lo == b_hi || self.steps > DIFF_STEPS {
+            return self.replace(a_lo, a_hi, b_lo, b_hi);
+        }
+        match self.bisect(a_lo, a_hi, b_lo, b_hi) {
+            Some((x, y)) if (x, y) != (a_lo, b_lo) && (x, y) != (a_hi, b_hi) => {
+                self.compare(a_lo, x, b_lo, y);
+                self.compare(x, a_hi, y, b_hi);
+            }
+            _ => self.replace(a_lo, a_hi, b_lo, b_hi),
+        }
+    }
+
+    fn replace(&mut self, a_lo: usize, a_hi: usize, b_lo: usize, b_hi: usize) {
+        self.a_changed[a_lo..a_hi].fill(true);
+        self.b_changed[b_lo..b_hi].fill(true);
+    }
+
+    /// A point on an optimal edit path, found by running the search from both ends until the
+    /// two meet.
+    fn bisect(
+        &mut self,
+        a_lo: usize,
+        a_hi: usize,
+        b_lo: usize,
+        b_hi: usize,
+    ) -> Option<(usize, usize)> {
+        let (n, m) = ((a_hi - a_lo) as isize, (b_hi - b_lo) as isize);
+        let most = (n + m + 1) / 2;
+        let offset = most;
+        let size = 2 * most + 2;
+        let mut forward = vec![-1isize; size as usize];
+        let mut backward = vec![-1isize; size as usize];
+        forward[(offset + 1) as usize] = 0;
+        backward[(offset + 1) as usize] = 0;
+        let delta = n - m;
+        let odd = delta % 2 != 0;
+        let (a, b) = (&self.a, &self.b);
+        let at_a = |i: isize| a[(a_lo as isize + i) as usize];
+        let at_b = |j: isize| b[(b_lo as isize + j) as usize];
+        let (mut f_start, mut f_end, mut b_start, mut b_end) = (0, 0, 0, 0);
+        let mut step = 0;
+        while step < most && self.steps <= DIFF_STEPS {
+            let mut k = -step + f_start;
+            while k <= step - f_end {
+                let at = (offset + k) as usize;
+                let mut x = if k == -step || (k != step && forward[at - 1] < forward[at + 1]) {
+                    forward[at + 1]
+                } else {
+                    forward[at - 1] + 1
+                };
+                let mut y = x - k;
+                let snake = x;
+                while x < n && y < m && at_a(x) == at_b(y) {
+                    x += 1;
+                    y += 1;
+                }
+                self.steps += (x - snake + 1) as usize;
+                forward[at] = x;
+                if x > n {
+                    f_end += 2;
+                } else if y > m {
+                    f_start += 2;
+                } else if odd {
+                    let other = offset + delta - k;
+                    if (0..size).contains(&other)
+                        && backward[other as usize] != -1
+                        && x >= n - backward[other as usize]
+                    {
+                        return Some(((a_lo as isize + x) as usize, (b_lo as isize + y) as usize));
+                    }
+                }
+                k += 2;
+            }
+            let mut k = -step + b_start;
+            while k <= step - b_end {
+                let at = (offset + k) as usize;
+                let mut x = if k == -step || (k != step && backward[at - 1] < backward[at + 1]) {
+                    backward[at + 1]
+                } else {
+                    backward[at - 1] + 1
+                };
+                let mut y = x - k;
+                let snake = x;
+                while x < n && y < m && at_a(n - x - 1) == at_b(m - y - 1) {
+                    x += 1;
+                    y += 1;
+                }
+                self.steps += (x - snake + 1) as usize;
+                backward[at] = x;
+                if x > n {
+                    b_end += 2;
+                } else if y > m {
+                    b_start += 2;
+                } else if !odd {
+                    let other = offset + delta - k;
+                    if (0..size).contains(&other) && forward[other as usize] != -1 {
+                        let fx = forward[other as usize];
+                        let fy = offset + fx - other;
+                        if fx >= n - x {
+                            return Some((
+                                (a_lo as isize + fx) as usize,
+                                (b_lo as isize + fy) as usize,
+                            ));
+                        }
+                    }
+                }
+                k += 2;
+            }
+            step += 1;
+        }
+        None
+    }
 }
 
 fn deletes_and_inserts(splices: &[Splice]) -> Vec<Splice> {
@@ -1028,20 +1202,24 @@ impl Client {
     }
 
     /// Takes `snapshot`, the document opened again after a reconnect or a refusal, and answers
-    /// the splices that bring the editor's text to it while keeping what the user typed: the op
-    /// in flight is sent again unless the snapshot already holds it alone, and when another
-    /// writer changed the document meanwhile the user's changes move over that difference.
+    /// the splices that bring the editor's text to it while keeping what the user typed (D23).
+    /// The op in flight landed when the snapshot's changes from the confirmed text hold the op's
+    /// changes exactly: then only the typing after it moves over the rest. Otherwise the op and
+    /// the typing move over all of them and the op goes again.
     pub(crate) fn reopened(&mut self, snapshot: Snapshot) -> Vec<Splice> {
         let confirmed = std::mem::take(&mut self.confirmed.fragment.text);
         let flight = self.flight.take().map(|f| f.splices).unwrap_or_default();
-        let mine: Vec<Splice> = flight.iter().chain(&self.typing).cloned().collect();
         let now = &snapshot.document.fragment.text;
-        let (typing, theirs) = if *now == confirmed {
-            (mine, Vec::new())
-        } else if applied(&confirmed, &flight).as_ref() == Some(now) {
-            (std::mem::take(&mut self.typing), Vec::new())
-        } else {
-            transform_both(&mine, &diff_lines(&confirmed, now), true)
+        let since = changes(&confirmed, now);
+        let landed = applied(&confirmed, &flight).filter(|landed| {
+            !flight.is_empty() && holds(&confirmed, &since, &changes(&confirmed, landed))
+        });
+        let (typing, theirs) = match landed {
+            Some(landed) => transform_both(&self.typing, &diff(&landed, now), true),
+            None => {
+                let mine: Vec<Splice> = flight.iter().chain(&self.typing).cloned().collect();
+                transform_both(&mine, &in_turn(since), true)
+            }
         };
         let sent = self.sent;
         *self = Client::opened(snapshot);
@@ -1049,6 +1227,20 @@ impl Client {
         self.typing = typing;
         theirs
     }
+}
+
+/// Whether each of `some` changes `text` as one of `all` does, wherever the two diffs placed
+/// it: inserting " new" after a space and "new " before it are the same change.
+fn holds(text: &str, all: &[Splice], some: &[Splice]) -> bool {
+    some.iter()
+        .all(|s| all.iter().any(|a| same_change(text, s, a)))
+}
+
+fn same_change(text: &str, a: &Splice, b: &Splice) -> bool {
+    let (start, end) = (a.at.min(b.at), (a.at + a.del).max(b.at + b.del));
+    let made = |s: &Splice| [&text[start..s.at], &s.ins, &text[s.at + s.del..end]].concat();
+    a.ins.len() as isize - a.del as isize == b.ins.len() as isize - b.del as isize
+        && made(a) == made(b)
 }
 
 fn joined(spans: Vec<Span>) -> Vec<Span> {
@@ -1112,22 +1304,33 @@ mod tests {
         after: Document,
     }
 
-    /// Applying the line diff of any two texts to the first gives the second, and lines the two
-    /// share around a change stay where they are.
+    /// Applying the diff of any two texts to the first gives the second, and edits to different
+    /// words of one line come out apart, as the daemon's reconcile cuts them.
     #[test]
-    fn the_line_diff_turns_one_text_into_the_other_and_keeps_the_lines_they_share() {
+    fn the_diff_turns_one_text_into_the_other_word_by_word_inside_changed_lines() {
         for (a, b, want) in [
             ("", "", vec![]),
             ("a\nb\n", "a\nb\n", vec![]),
-            ("a\nb\nc\n", "a\nX\nc\n", vec![(2, 2, "X\n")]),
             ("a\nc\n", "a\nb\nc\n", vec![(2, 0, "b\n")]),
+            ("red blue green", "red blue GREEN", vec![(9, 5, "GREEN")]),
+            ("red blue green", "red green", vec![(4, 5, "")]),
             (
-                "one\ntwo\nthree",
-                "zero\none\nthree",
-                vec![(0, 0, "zero\n"), (9, 4, "")],
+                "one two three four five",
+                "ONE two three four FIVE",
+                vec![(0, 3, "ONE"), (19, 4, "FIVE")],
+            ),
+            (
+                "alpha b gamma",
+                "ALPHA b GAMMA",
+                vec![(0, 5, "ALPHA"), (8, 5, "GAMMA")],
+            ),
+            (
+                "Title\nMiddle\nEnd\n",
+                "Mine.\nTitle\nMiddle\nEnd\nTheirs.\n",
+                vec![(0, 0, "Mine.\n"), (23, 0, "Theirs.\n")],
             ),
         ] {
-            let got = diff_lines(a, b);
+            let got = diff(a, b);
             let got: Vec<(usize, usize, &str)> =
                 got.iter().map(|s| (s.at, s.del, s.ins.as_str())).collect();
             assert_eq!(got, want, "{a:?} -> {b:?}");
@@ -1139,16 +1342,16 @@ mod tests {
             seed ^= seed << 17;
             seed % n
         };
-        let words = ["alpha\n", "beta\n", "gamma\n", "é\n", "\n", "delta"];
-        for _ in 0..2000 {
+        let words = ["alpha", " ", "beta", "\n", "é", ".", "  ", "gamma\n"];
+        for _ in 0..4000 {
             let mut text = |len: u64| -> String {
                 (0..next(len))
                     .map(|_| words[next(words.len() as u64) as usize])
                     .collect()
             };
-            let (a, b) = (text(12), text(12));
+            let (a, b) = (text(24), text(24));
             assert_eq!(
-                applied(&a, &diff_lines(&a, &b)).as_deref(),
+                applied(&a, &diff(&a, &b)).as_deref(),
                 Some(b.as_str()),
                 "{a:?} -> {b:?}"
             );

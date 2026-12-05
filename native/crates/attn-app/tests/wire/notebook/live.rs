@@ -168,6 +168,210 @@ fn a_note_changed_while_the_connection_was_down_keeps_the_typing_and_the_other_c
 }
 
 #[test]
+fn a_word_deleted_while_disconnected_stays_deleted_when_another_writer_changed_the_same_line() {
+    for (note, deleted, theirs, both) in [
+        ("red blue green", "blue ", "red blue GREEN", "red GREEN"),
+        ("alpha b gamma", "b ", "ALPHA b GAMMA", "ALPHA GAMMA"),
+    ] {
+        let disk = Disk::with(&[("knowledge/index.md", note)]);
+        let mut world = start(&disk);
+        open_fullscreen(&mut world);
+        let before = world.daemon.connections();
+        world.daemon.disconnect();
+        world.settle();
+        let after = &note[note.find(deleted).unwrap() + deleted.len()..];
+        world.gesture(|d| {
+            d.click(Target::key("notebook.editor"));
+            d.press("mod+down");
+            for _ in after.chars() {
+                d.press("left");
+            }
+            for _ in deleted.chars() {
+                d.press("backspace");
+            }
+        });
+        assert_eq!(
+            editor_text(&world, "notebook.editor"),
+            note.replacen(deleted, "", 1)
+        );
+        disk.put("knowledge/index.md", theirs);
+
+        world.wait_for_reconnect(before);
+        world.settle();
+        assert_eq!(
+            disk.get("knowledge/index.md").as_deref(),
+            Some(both),
+            "{note:?}"
+        );
+        assert_eq!(editor_text(&world, "notebook.editor"), both);
+        world.advance(Duration::from_secs(3));
+        assert!(world.runtime_is_at_rest());
+    }
+}
+
+#[test]
+fn an_op_the_daemon_applied_is_not_sent_again_when_another_writer_also_wrote_before_the_reconnect()
+{
+    let index_after = format!("Theirs.\n{INDEX}Mine. More.");
+    for (note, from_end, first, more, theirs, after) in [
+        (
+            INDEX,
+            "",
+            "Mine.",
+            " More.",
+            "Theirs.\n",
+            index_after.as_str(),
+        ),
+        (
+            "Hello brave world today",
+            " world today",
+            " new",
+            ",",
+            "",
+            "HELLO brave new, world today",
+        ),
+    ] {
+        let disk = Disk::with(&[("knowledge/index.md", note)]);
+        let mut world = start(&disk);
+        open_fullscreen(&mut world);
+        disk.hold_ops();
+        world.gesture(|d| {
+            d.click(Target::key("notebook.editor"));
+            d.press("mod+down");
+            for _ in from_end.chars() {
+                d.press("left");
+            }
+            d.type_text(first);
+        });
+        world.gesture(|d| d.type_text(more));
+        let at = note.len() - from_end.len();
+        disk.apply_held_unheard("knowledge/index.md", json!([{ "at": at, "ins": first }]));
+        let applied = disk.get("knowledge/index.md").unwrap();
+        let written = format!("{theirs}{applied}").replacen("Hello", "HELLO", 1);
+        disk.put("knowledge/index.md", &written);
+        disk.pass_ops();
+
+        world.reconnect();
+        world.settle();
+        assert_eq!(
+            disk.get("knowledge/index.md").as_deref(),
+            Some(after),
+            "{note:?}"
+        );
+        assert_eq!(editor_text(&world, "notebook.editor"), after);
+        let sent_after: Vec<String> = world.daemon.sent_of("live_doc_op")[1..]
+            .iter()
+            .flat_map(|op| op["op"]["splices"].as_array().cloned().unwrap_or_default())
+            .map(|s| s["ins"].as_str().unwrap_or("").to_owned())
+            .collect();
+        assert_eq!(sent_after.concat(), more);
+        world.advance(Duration::from_secs(3));
+        assert!(world.runtime_is_at_rest());
+    }
+}
+
+#[test]
+fn typing_after_another_writer_replaced_the_text_before_the_caret_lands_after_the_replacement() {
+    let disk = Disk::with(&[("knowledge/index.md", "old\nnext")]);
+    let mut world = start(&disk);
+    open_fullscreen(&mut world);
+    world.gesture(|d| {
+        d.click(Target::key("notebook.editor"));
+        d.press("mod+down");
+        for _ in 0.."next".len() {
+            d.press("left");
+        }
+    });
+    disk.write_as_agent(
+        &mut world,
+        "knowledge/index.md",
+        json!([{ "at": 0, "del": 4, "ins": "NEW\n" }]),
+    );
+    world.gesture(|d| d.type_text(">"));
+    assert_eq!(editor_text(&world, "notebook.editor"), "NEW\n>next");
+
+    disk.write_as_agent(
+        &mut world,
+        "knowledge/index.md",
+        json!([{ "at": "NEW\n>".len(), "ins": "+" }]),
+    );
+    world.gesture(|d| d.type_text("<"));
+    assert_eq!(editor_text(&world, "notebook.editor"), "NEW\n><+next");
+    assert_eq!(
+        disk.get("knowledge/index.md").as_deref(),
+        Some("NEW\n><+next")
+    );
+    world.advance(Duration::from_secs(3));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn undo_after_another_writer_replaced_the_text_before_the_step_puts_the_caret_after_the_replacement()
+ {
+    let disk = Disk::with(&[("knowledge/index.md", "old\nnext")]);
+    let mut world = start(&disk);
+    open_fullscreen(&mut world);
+    world.gesture(|d| {
+        d.click(Target::key("notebook.editor"));
+        d.press("mod+down");
+        for _ in 0.."next".len() {
+            d.press("left");
+        }
+        d.type_text(">");
+    });
+    disk.write_as_agent(
+        &mut world,
+        "knowledge/index.md",
+        json!([{ "at": 0, "del": 4, "ins": "NEW\n" }]),
+    );
+    world.gesture(|d| {
+        d.press("mod+z");
+        d.type_text("|");
+    });
+    assert_eq!(editor_text(&world, "notebook.editor"), "NEW\n|next");
+    assert_eq!(
+        disk.get("knowledge/index.md").as_deref(),
+        Some("NEW\n|next")
+    );
+    world.advance(Duration::from_secs(3));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn typing_after_a_replacement_before_the_caret_lands_after_it_while_earlier_typing_is_in_flight() {
+    let disk = Disk::with(&[("knowledge/index.md", "old\nnext")]);
+    let mut world = start(&disk);
+    open_fullscreen(&mut world);
+    disk.hold_ops();
+    type_at_end(&mut world, "!");
+    world.gesture(|d| {
+        for _ in 0.."next!".len() {
+            d.press("left");
+        }
+    });
+    disk.write_as_agent(
+        &mut world,
+        "knowledge/index.md",
+        json!([{ "at": 0, "del": 4, "ins": "NEW\n" }]),
+    );
+    world.gesture(|d| d.type_text(">"));
+    assert_eq!(editor_text(&world, "notebook.editor"), "NEW\n>next!");
+
+    disk.pass_ops();
+    disk.confirm_held(
+        &mut world,
+        "knowledge/index.md",
+        json!([{ "at": "NEW\nnext".len(), "ins": "!" }]),
+    );
+    assert_eq!(
+        disk.get("knowledge/index.md").as_deref(),
+        Some("NEW\n>next!")
+    );
+    world.advance(Duration::from_secs(3));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
 fn a_tile_that_leaves_while_its_typing_is_in_flight_closes_once_the_daemon_confirms_it() {
     let disk = Disk::with(&[("plan.md", PLAN)]);
     let tile = || editor_tile("n", "plan.md");
