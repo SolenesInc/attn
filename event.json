@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Distinct unidentified outside edits lose their revert history",
+  "at": "2026-12-05T18:36:01.396Z",
+  "detail": "Two edits from distinct unidentified outside writers compare as coming from the same author. If one inserts text and the other deletes it, both edit records are discarded and the deletion cannot be reverted. Limit same-author discard to cases with a known common principal or the same edit. Independently reproduced through the Go kernel API.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/livedoc/attribution.go",
+    "line": 28
+  },
+  "culprit": "9be0d522d750f746da228edfa639a648e6985f9a"
+}
