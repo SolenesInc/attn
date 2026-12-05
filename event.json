@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Word-left stalls in right-to-left Notebook text",
+  "at": "2026-12-05T23:09:35.499Z",
+  "detail": "Word navigation clamps the visual destination to the original source index in ordinary Hebrew text. Preserve the visual destination for navigation and selection and limit hung-mark adjustments to the affected mapping.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/notebook/editor/mod.rs",
+    "line": 442
+  },
+  "culprit": "d115f76599d6efa8ce7869fe01d95d66de7d862a"
+}
