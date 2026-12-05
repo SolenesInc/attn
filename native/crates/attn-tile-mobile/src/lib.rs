@@ -1,0 +1,297 @@
+//! One scripted tile in a native view of the phone app: each view owns a
+//! `rune::embed::LayerHost` that runs the tile host with that view's tile alone. iOS drives a
+//! [`View`] through the C functions in `ios.rs`, Android through the JNI methods in `android.rs`.
+
+#![cfg(any(target_os = "ios", target_os = "android"))]
+
+use std::collections::{BTreeMap, HashSet};
+
+use attn_protocol::ViewPartScript;
+use attn_tile::{Ask, Data, Given, Scripts};
+use attn_ui::colors::scheme_for;
+use rune::embed::{EmbedFrame, LayerHost};
+use rune::{AppSpec, Cx, El, Key, KeyEvent, Mods, TouchPhase, Tx, Waker, col};
+use serde_json::{Value, json};
+
+#[cfg(target_os = "android")]
+mod android;
+#[cfg(target_os = "ios")]
+mod ios;
+
+const TILE: &str = "phone";
+
+pub struct Phone {
+    scripts: Scripts<Phone>,
+    script: Option<ViewPartScript>,
+    given: Given,
+    given_version: u64,
+    shown: bool,
+    update_ms: f64,
+    asked: Vec<Ask>,
+}
+
+impl Phone {
+    fn new(dark: bool) -> Phone {
+        Phone {
+            scripts: Scripts::default(),
+            script: None,
+            given: Given {
+                dark,
+                ..Given::default()
+            },
+            given_version: 0,
+            shown: false,
+            update_ms: 0.0,
+            asked: Vec::new(),
+        }
+    }
+
+    fn follow(&mut self, now: f64, tx: &mut Tx) -> bool {
+        let shown: HashSet<String> = match self.shown {
+            true => HashSet::from([TILE.to_owned()]),
+            false => HashSet::new(),
+        };
+        let follow = self.scripts.follow(&shown, now, self.update_ms, tx);
+        self.asked
+            .extend(follow.asked.into_iter().map(|asked| asked.ask));
+        for report in self.scripts.reports() {
+            if let Some(problem) = report.problem {
+                log(&format!("{}: {problem}", report.tile));
+            }
+        }
+        follow.changed
+    }
+
+    fn unused() -> Phone {
+        unreachable!("a phone view's state comes from View::new")
+    }
+}
+
+fn view(phone: &Phone, cx: &mut Cx<Phone>) -> El {
+    let body = phone.script.as_ref().map(|script| {
+        phone
+            .scripts
+            .draw(TILE, script, phone.given_version, || phone.given.clone())
+    });
+    let t = scheme_for(None).colors(cx.system_dark()).ui;
+    col().w_full().h_full().fill(t.bg_tile).children(body)
+}
+
+fn poll(phone: &mut Phone, now: f64, tx: &mut Tx) -> bool {
+    phone.follow(now, tx)
+}
+
+fn setup(phone: &mut Phone, waker: Waker) {
+    phone.scripts.set_waker(waker);
+}
+
+fn spec() -> AppSpec<Phone> {
+    AppSpec {
+        poll: Some(poll),
+        setup: Some(setup),
+        fonts: attn_ui::FONTS,
+        families: attn_ui::FAMILIES,
+        ..AppSpec::new("attn-tile", (1.0, 1.0), Phone::unused, view)
+    }
+}
+
+pub struct Frame {
+    pub drew: bool,
+    pub animating: bool,
+    pub wake_after: Option<f64>,
+    pub asked: bool,
+}
+
+pub struct View {
+    host: LayerHost<Phone>,
+}
+
+impl View {
+    fn new(host: LayerHost<Phone>) -> View {
+        View { host }
+    }
+
+    pub fn frame(&mut self) -> Frame {
+        let EmbedFrame {
+            drew,
+            animating,
+            wake_after_secs,
+            cpu_us,
+        } = self.host.frame();
+        let phone = &mut self.host.runtime_mut().state;
+        if drew {
+            phone.update_ms = cpu_us as f64 / 1000.0;
+        }
+        Frame {
+            drew,
+            animating,
+            wake_after: wake_after_secs,
+            asked: !phone.asked.is_empty(),
+        }
+    }
+
+    pub fn resize(&mut self, w: f32, h: f32, scale: f32) {
+        self.host.resize((w, h), scale);
+    }
+
+    pub fn touch(&mut self, id: u64, phase: i32, x: f32, y: f32, time: f64) {
+        let phase = match phase {
+            0 => TouchPhase::Started,
+            1 => TouchPhase::Moved,
+            2 => TouchPhase::Ended,
+            _ => TouchPhase::Cancelled,
+        };
+        self.host.runtime_mut().touch(id, phase, x, y, time);
+    }
+
+    pub fn key(&mut self, name: &str, down: bool, shift: bool) {
+        let Some(key) = key_named(name) else { return };
+        let event = KeyEvent {
+            key,
+            mods: Mods {
+                shift,
+                ..Mods::default()
+            },
+        };
+        let rt = self.host.runtime_mut();
+        match down {
+            true => rt.key(event),
+            false => {
+                rt.key_up(event);
+            }
+        }
+    }
+
+    pub fn drags(&self, x: f32, y: f32) -> bool {
+        self.host
+            .runtime()
+            .element_at(x, y)
+            .is_some_and(|picked| attn_tile::drags(&picked))
+    }
+
+    pub fn shown(&mut self, shown: bool) {
+        self.host.runtime_mut().update(move |phone, tx| {
+            phone.shown = shown;
+            if !shown {
+                phone.follow(tx.clock(), tx);
+            }
+        });
+    }
+
+    pub fn set_dark(&mut self, dark: bool) {
+        let rt = self.host.runtime_mut();
+        rt.set_system_dark(dark);
+        rt.update(move |phone, _| {
+            phone.given.dark = dark;
+            phone.given_version += 1;
+        });
+    }
+
+    pub fn set_script(&mut self, file: &str, source: &str) {
+        let script = ViewPartScript {
+            file: file.to_owned(),
+            source: source.to_owned(),
+        };
+        self.host
+            .runtime_mut()
+            .update(move |phone, _| phone.script = Some(script));
+    }
+
+    /// `{"values": {...}, "answers": {...}, "commands": [...]}`, as the view's doors give them.
+    pub fn set_given(&mut self, given: &str) -> Result<(), String> {
+        let given: Value = serde_json::from_str(given).map_err(|e| e.to_string())?;
+        let map = |name: &str| -> BTreeMap<String, Data> {
+            given[name]
+                .as_object()
+                .map(|fields| fields.iter().map(|(k, v)| (k.clone(), data(v))).collect())
+                .unwrap_or_default()
+        };
+        let (values, answers) = (map("values"), map("answers"));
+        let commands: Vec<String> = given["commands"]
+            .as_array()
+            .map(|names| {
+                names
+                    .iter()
+                    .filter_map(|n| n.as_str().map(str::to_owned))
+                    .collect()
+            })
+            .unwrap_or_default();
+        self.host.runtime_mut().update(move |phone, _| {
+            phone.given.values = values;
+            phone.given.answers = answers;
+            phone.given.commands = commands;
+            phone.given_version += 1;
+        });
+        Ok(())
+    }
+
+    /// What the script asked since the last call, as a JSON array, or none when it asked nothing.
+    pub fn take_asks(&mut self) -> Option<String> {
+        let asked = std::mem::take(&mut self.host.runtime_mut().state.asked);
+        (!asked.is_empty()).then(|| {
+            Value::Array(
+                asked
+                    .iter()
+                    .map(|ask| match ask {
+                        Ask::Answer { name, value } => {
+                            json!({ "kind": "answer", "name": name, "value": value.to_json() })
+                        }
+                        Ask::Run { command, args } => {
+                            json!({ "kind": "run", "command": command, "args": args.to_json() })
+                        }
+                    })
+                    .collect(),
+            )
+            .to_string()
+        })
+    }
+
+    #[cfg(target_os = "android")]
+    fn host_mut(&mut self) -> &mut LayerHost<Phone> {
+        &mut self.host
+    }
+}
+
+fn data(value: &Value) -> Data {
+    match value {
+        Value::Null => Data::Nil,
+        Value::Bool(b) => Data::Bool(*b),
+        Value::Number(n) => n.as_i64().map_or_else(
+            || Data::Number(n.as_f64().unwrap_or_default()),
+            Data::Integer,
+        ),
+        Value::String(s) => Data::String(s.clone()),
+        Value::Array(items) => Data::List(items.iter().map(data).collect()),
+        Value::Object(fields) => {
+            Data::Map(fields.iter().map(|(k, v)| (k.clone(), data(v))).collect())
+        }
+    }
+}
+
+fn key_named(name: &str) -> Option<Key> {
+    Some(match name {
+        "Up" => Key::Up,
+        "Down" => Key::Down,
+        "Left" => Key::Left,
+        "Right" => Key::Right,
+        "Enter" => Key::Enter,
+        "Escape" => Key::Escape,
+        "Home" => Key::Home,
+        "End" => Key::End,
+        "PageUp" => Key::PageUp,
+        "PageDown" => Key::PageDown,
+        "Backspace" => Key::Backspace,
+        "Delete" => Key::Delete,
+        "Tab" => Key::Tab,
+        "Space" => Key::Text(" ".to_owned()),
+        text if text.chars().count() == 1 => Key::Text(text.to_owned()),
+        _ => return None,
+    })
+}
+
+pub(crate) fn log(line: &str) {
+    #[cfg(target_os = "android")]
+    android::logcat(line);
+    #[cfg(target_os = "ios")]
+    eprintln!("attn-tile {line}");
+}

@@ -10,6 +10,7 @@ const sharedWithCore = (name: string) => name === 'effect' || name.startsWith('@
 
 execFileSync(process.execPath, [Path.join(root, 'web/diagram.ts')], { stdio: 'inherit' })
 execFileSync(process.execPath, [Path.join(root, 'web/terminal-page.ts')], { stdio: 'inherit' })
+execFileSync(process.execPath, [Path.join(root, 'web/tile-proof.ts')], { stdio: 'inherit' })
 
 const expo = ExpoMetro.getDefaultConfig(root)
 

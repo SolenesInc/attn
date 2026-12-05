@@ -1,0 +1,209 @@
+#![allow(unsafe_code)]
+
+use std::ffi::{CStr, CString, c_char, c_void};
+use std::sync::Arc;
+
+use rune::embed::LayerHost;
+
+use crate::{Phone, View, log, spec};
+
+#[repr(C)]
+pub struct AttnTileFrame {
+    pub drew: bool,
+    pub animating: bool,
+    pub asked: bool,
+    pub wake_after: f64,
+}
+
+struct Context(*mut c_void);
+// SAFETY: the view's context is a token the Swift side resolves on its main queue only.
+unsafe impl Send for Context {}
+// SAFETY: as above; the wake callback itself may run on any thread.
+unsafe impl Sync for Context {}
+
+unsafe fn text<'a>(p: *const c_char) -> &'a str {
+    if p.is_null() {
+        return "";
+    }
+    // SAFETY: the caller passes a NUL-terminated string that outlives the call.
+    unsafe { CStr::from_ptr(p) }.to_str().unwrap_or_default()
+}
+
+macro_rules! view {
+    ($v:expr) => {{
+        // SAFETY: a pointer `attn_tile_view_new` returned, used on the main thread until freed.
+        match unsafe { $v.as_mut() } {
+            Some(view) => view,
+            None => return Default::default(),
+        }
+    }};
+}
+
+/// # Safety
+/// `layer` is a `CAMetalLayer` that outlives the view; every call but `wake` is on the main thread.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn attn_tile_view_new(
+    layer: *mut c_void,
+    w: f32,
+    h: f32,
+    scale: f32,
+    dark: bool,
+    wake: extern "C" fn(*mut c_void),
+    context: *mut c_void,
+) -> *mut View {
+    let context = Context(context);
+    let waker: rune::Waker = Arc::new(move || {
+        let context = &context;
+        wake(context.0)
+    });
+    // SAFETY: the caller keeps `layer` alive and calls on the main thread, as above.
+    match unsafe {
+        LayerHost::from_core_animation_layer(
+            layer,
+            &spec(),
+            Phone::new(dark),
+            (w, h),
+            scale,
+            dark,
+            waker,
+        )
+    } {
+        Ok(host) => Box::into_raw(Box::new(View::new(host))),
+        Err(e) => {
+            log(&format!("no host: {e}"));
+            std::ptr::null_mut()
+        }
+    }
+}
+
+/// # Safety
+/// `v` is a live view from `attn_tile_view_new`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn attn_tile_view_resize(v: *mut View, w: f32, h: f32, scale: f32) {
+    view!(v).resize(w, h, scale);
+}
+
+/// # Safety
+/// `v` is a live view from `attn_tile_view_new`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn attn_tile_view_frame(v: *mut View) -> AttnTileFrame {
+    let Some(view) = (unsafe { v.as_mut() }) else {
+        return AttnTileFrame {
+            drew: false,
+            animating: false,
+            asked: false,
+            wake_after: -1.0,
+        };
+    };
+    let f = view.frame();
+    AttnTileFrame {
+        drew: f.drew,
+        animating: f.animating,
+        asked: f.asked,
+        wake_after: f.wake_after.unwrap_or(-1.0),
+    }
+}
+
+/// # Safety
+/// `v` is a live view from `attn_tile_view_new`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn attn_tile_view_touch(
+    v: *mut View,
+    id: u64,
+    phase: i32,
+    x: f32,
+    y: f32,
+    time: f64,
+) {
+    view!(v).touch(id, phase, x, y, time);
+}
+
+/// # Safety
+/// `v` is a live view from `attn_tile_view_new`; `name` is NUL-terminated.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn attn_tile_view_key(
+    v: *mut View,
+    name: *const c_char,
+    down: bool,
+    shift: bool,
+) {
+    // SAFETY: as the function's contract says.
+    view!(v).key(unsafe { text(name) }, down, shift);
+}
+
+/// # Safety
+/// `v` is a live view from `attn_tile_view_new`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn attn_tile_view_drags(v: *mut View, x: f32, y: f32) -> bool {
+    view!(v).drags(x, y)
+}
+
+/// # Safety
+/// `v` is a live view from `attn_tile_view_new`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn attn_tile_view_shown(v: *mut View, shown: bool) {
+    view!(v).shown(shown);
+}
+
+/// # Safety
+/// `v` is a live view from `attn_tile_view_new`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn attn_tile_view_set_dark(v: *mut View, dark: bool) {
+    view!(v).set_dark(dark);
+}
+
+/// # Safety
+/// `v` is a live view from `attn_tile_view_new`; `file` and `source` are NUL-terminated.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn attn_tile_view_set_script(
+    v: *mut View,
+    file: *const c_char,
+    source: *const c_char,
+) {
+    // SAFETY: as the function's contract says.
+    view!(v).set_script(unsafe { text(file) }, unsafe { text(source) });
+}
+
+/// # Safety
+/// `v` is a live view from `attn_tile_view_new`; `given` is NUL-terminated JSON.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn attn_tile_view_set_given(v: *mut View, given: *const c_char) {
+    // SAFETY: as the function's contract says.
+    if let Err(e) = view!(v).set_given(unsafe { text(given) }) {
+        log(&format!("given is not JSON: {e}"));
+    }
+}
+
+/// What the script asked, as a JSON array the caller frees with `attn_tile_string_free`, or null.
+///
+/// # Safety
+/// `v` is a live view from `attn_tile_view_new`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn attn_tile_view_take_asks(v: *mut View) -> *mut c_char {
+    let Some(view) = (unsafe { v.as_mut() }) else {
+        return std::ptr::null_mut();
+    };
+    view.take_asks()
+        .and_then(|asks| CString::new(asks).ok())
+        .map_or(std::ptr::null_mut(), CString::into_raw)
+}
+
+/// # Safety
+/// `s` is null or a string this library returned, freed once.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn attn_tile_string_free(s: *mut c_char) {
+    if !s.is_null() {
+        // SAFETY: as the function's contract says.
+        drop(unsafe { CString::from_raw(s) });
+    }
+}
+
+/// # Safety
+/// `v` is null or a view from `attn_tile_view_new`, freed once.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn attn_tile_view_free(v: *mut View) {
+    if !v.is_null() {
+        // SAFETY: as the function's contract says.
+        drop(unsafe { Box::from_raw(v) });
+    }
+}

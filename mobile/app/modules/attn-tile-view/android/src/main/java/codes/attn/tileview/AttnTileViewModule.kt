@@ -1,0 +1,342 @@
+package codes.attn.tileview
+
+import android.content.Context
+import android.content.res.Configuration
+import android.graphics.Rect
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import android.view.Choreographer
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.Surface
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import android.view.View
+import android.view.ViewTreeObserver
+import expo.modules.kotlin.AppContext
+import expo.modules.kotlin.modules.Module
+import expo.modules.kotlin.modules.ModuleDefinition
+import expo.modules.kotlin.viewevent.EventDispatcher
+import expo.modules.kotlin.views.ExpoView
+
+object TileNative {
+  init { System.loadLibrary("attn_tile_mobile") }
+  @JvmStatic external fun create(surface: Surface, w: Float, h: Float, scale: Float, dark: Boolean, waker: Any): Long
+  @JvmStatic external fun attach(handle: Long, surface: Surface, w: Float, h: Float, scale: Float): Boolean
+  @JvmStatic external fun detach(handle: Long)
+  @JvmStatic external fun resize(handle: Long, w: Float, h: Float, scale: Float)
+  @JvmStatic external fun frame(handle: Long): Long
+  @JvmStatic external fun touch(handle: Long, id: Int, phase: Int, x: Float, y: Float, timeMs: Long)
+  @JvmStatic external fun key(handle: Long, name: String, down: Boolean, shift: Boolean)
+  @JvmStatic external fun drags(handle: Long, x: Float, y: Float): Boolean
+  @JvmStatic external fun shown(handle: Long, shown: Boolean)
+  @JvmStatic external fun setDark(handle: Long, dark: Boolean)
+  @JvmStatic external fun setScript(handle: Long, file: String, source: String)
+  @JvmStatic external fun setGiven(handle: Long, given: String)
+  @JvmStatic external fun takeAsks(handle: Long): String?
+  @JvmStatic external fun free(handle: Long)
+}
+
+class AttnTileViewModule : Module() {
+  override fun definition() = ModuleDefinition {
+    Name("AttnTileView")
+
+    Function("forget") { instance: String ->
+      TileHost.all.remove(instance)?.close()
+    }
+
+    View(AttnTileView::class) {
+      Events("onAsk")
+      Prop("instance") { view: AttnTileView, instance: String -> view.instance = instance }
+      Prop("scriptFile") { view: AttnTileView, file: String -> view.scriptFile = file }
+      Prop("scriptSource") { view: AttnTileView, source: String -> view.scriptSource = source }
+      Prop("given") { view: AttnTileView, given: String -> view.given = given }
+    }
+  }
+}
+
+class TileHost : Choreographer.FrameCallback {
+  companion object {
+    val all = HashMap<String, TileHost>()
+  }
+
+  var handle = 0L
+    private set
+  private val main = Handler(Looper.getMainLooper())
+  private var posted = false
+  private var wanted = true
+  private var surface = false
+  private var script: Pair<String, String>? = null
+  private var given: String? = null
+  var onAsk: ((String) -> Unit)? = null
+  var shown = false
+    set(value) {
+      if (field != value) {
+        field = value
+        if (handle != 0L) TileNative.shown(handle, value)
+        if (value) want() else schedule()
+      }
+    }
+  private val timer = Runnable { want() }
+
+  fun surfaceReady(s: Surface, w: Float, h: Float, scale: Float, dark: Boolean): Boolean {
+    surface = if (handle == 0L) {
+      handle = TileNative.create(s, w, h, scale, dark, this)
+      if (handle != 0L) {
+        TileNative.shown(handle, shown)
+        script?.let { TileNative.setScript(handle, it.first, it.second) }
+        given?.let { TileNative.setGiven(handle, it) }
+      }
+      handle != 0L
+    } else {
+      TileNative.attach(handle, s, w, h, scale)
+    }
+    if (surface) frameNow()
+    want()
+    return surface
+  }
+
+  fun surfaceGone() {
+    surface = false
+    if (handle != 0L) TileNative.detach(handle)
+    schedule()
+  }
+
+  fun resize(w: Float, h: Float, scale: Float) {
+    if (handle != 0L && surface) {
+      TileNative.resize(handle, w, h, scale)
+      want()
+    }
+  }
+
+  fun setScript(file: String, source: String) {
+    script = file to source
+    if (handle != 0L) TileNative.setScript(handle, file, source)
+    want()
+  }
+
+  fun setGiven(value: String) {
+    given = value
+    if (handle != 0L) TileNative.setGiven(handle, value)
+    want()
+  }
+
+  @Suppress("unused")
+  fun wake() {
+    if (Looper.myLooper() == Looper.getMainLooper()) want() else main.post { want() }
+  }
+
+  fun want() {
+    wanted = true
+    schedule()
+  }
+
+  private fun schedule() {
+    val run = shown && surface && wanted && handle != 0L
+    if (run && !posted) {
+      posted = true
+      Choreographer.getInstance().postFrameCallback(this)
+    } else if (!run && posted) {
+      posted = false
+      Choreographer.getInstance().removeFrameCallback(this)
+    }
+  }
+
+  override fun doFrame(frameTimeNanos: Long) {
+    posted = false
+    if (!(shown && surface) || handle == 0L) return
+    frameNow()
+    schedule()
+  }
+
+  private fun frameNow() {
+    wanted = false
+    val out = TileNative.frame(handle)
+    if (out and 2L != 0L) wanted = true
+    if (out and 4L != 0L) TileNative.takeAsks(handle)?.let { asks -> onAsk?.invoke(asks) }
+    main.removeCallbacks(timer)
+    val wake = out shr 3
+    if (wake > 0) main.postDelayed(timer, wake - 1)
+  }
+
+  fun close() {
+    shown = false
+    main.removeCallbacks(timer)
+    if (handle != 0L) TileNative.free(handle)
+    handle = 0L
+  }
+}
+
+class AttnTileView(context: Context, appContext: AppContext) : ExpoView(context, appContext), SurfaceHolder.Callback {
+  private val onAsk by EventDispatcher()
+  var instance: String? = null
+    set(value) { if (field != value) { field = value; attach() } }
+  var scriptFile = ""
+    set(value) { if (field != value) { field = value; giveScript() } }
+  var scriptSource = ""
+    set(value) { if (field != value) { field = value; giveScript() } }
+  var given = ""
+    set(value) { if (field != value) { field = value; giveGiven() } }
+
+  private val surfaceView = SurfaceView(context)
+  private var host: TileHost? = null
+  private var holderReady = false
+  private val seen = Rect()
+  private val scrolled = ViewTreeObserver.OnScrollChangedListener { look() }
+  private val density get() = resources.displayMetrics.density
+  private val dark get() = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+
+  override val shouldUseAndroidLayout = true
+
+  init {
+    addView(surfaceView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+    surfaceView.holder.addCallback(this)
+    isFocusable = true
+    isFocusableInTouchMode = true
+  }
+
+  private fun attach() {
+    val key = instance ?: return
+    val next = TileHost.all.getOrPut(key) { TileHost() }
+    if (next === host) return
+    host?.let { it.shown = false; it.onAsk = null; it.surfaceGone() }
+    host = next
+    next.onAsk = { asks -> onAsk(mapOf("asks" to asks)) }
+    giveScript()
+    giveGiven()
+    if (holderReady) giveSurface()
+    look()
+  }
+
+  private fun giveScript() {
+    if (scriptSource.isNotEmpty()) host?.setScript(scriptFile, scriptSource)
+  }
+
+  private fun giveGiven() {
+    if (given.isNotEmpty()) host?.setGiven(given)
+  }
+
+  private fun giveSurface() {
+    val h = host ?: return
+    if (!h.surfaceReady(surfaceView.holder.surface, width / density, height / density, density, dark)) {
+      Log.w("attn-tile", "no host for ${instance}")
+    }
+  }
+
+  override fun surfaceCreated(holder: SurfaceHolder) {}
+
+  override fun surfaceChanged(holder: SurfaceHolder, format: Int, w: Int, h: Int) {
+    if (!holderReady) {
+      holderReady = true
+      giveSurface()
+    } else {
+      host?.resize(w / density, h / density, density)
+    }
+    look()
+  }
+
+  override fun surfaceDestroyed(holder: SurfaceHolder) {
+    holderReady = false
+    host?.surfaceGone()
+  }
+
+  override fun onAttachedToWindow() {
+    super.onAttachedToWindow()
+    viewTreeObserver.addOnScrollChangedListener(scrolled)
+    look()
+  }
+
+  override fun onDetachedFromWindow() {
+    viewTreeObserver.removeOnScrollChangedListener(scrolled)
+    host?.shown = false
+    super.onDetachedFromWindow()
+  }
+
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
+    val h = host ?: return
+    if (h.handle != 0L) {
+      TileNative.setDark(h.handle, dark)
+      h.want()
+    }
+  }
+
+  override fun onVisibilityChanged(changedView: View, visibility: Int) {
+    super.onVisibilityChanged(changedView, visibility)
+    look()
+  }
+
+  override fun onWindowVisibilityChanged(visibility: Int) {
+    super.onWindowVisibilityChanged(visibility)
+    look()
+  }
+
+  override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+    super.onLayout(changed, l, t, r, b)
+    look()
+  }
+
+  private fun look() {
+    host?.shown = isAttachedToWindow && windowVisibility == VISIBLE && isShown && getGlobalVisibleRect(seen) && !seen.isEmpty
+  }
+
+  override fun onInterceptTouchEvent(ev: MotionEvent) = true
+
+  override fun onTouchEvent(e: MotionEvent): Boolean {
+    val h = host ?: return false
+    if (h.handle == 0L) return false
+    val phase = when (e.actionMasked) {
+      MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> 0
+      MotionEvent.ACTION_MOVE -> 1
+      MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> 2
+      MotionEvent.ACTION_CANCEL -> 3
+      else -> return false
+    }
+    if (e.actionMasked == MotionEvent.ACTION_DOWN) {
+      requestFocus()
+      if (TileNative.drags(h.handle, e.x / density, e.y / density)) parent?.requestDisallowInterceptTouchEvent(true)
+    }
+    if (phase == 1 || phase == 3) {
+      for (i in 0 until e.pointerCount) {
+        TileNative.touch(h.handle, e.getPointerId(i), phase, e.getX(i) / density, e.getY(i) / density, e.eventTime)
+      }
+    } else {
+      val i = e.actionIndex
+      TileNative.touch(h.handle, e.getPointerId(i), phase, e.getX(i) / density, e.getY(i) / density, e.eventTime)
+    }
+    h.want()
+    return true
+  }
+
+  private fun press(keyCode: Int, event: KeyEvent, down: Boolean): Boolean {
+    val h = host ?: return false
+    val name = keyName(keyCode, event) ?: return false
+    if (h.handle == 0L) return false
+    TileNative.key(h.handle, name, down, event.isShiftPressed)
+    h.want()
+    return true
+  }
+
+  override fun onKeyDown(keyCode: Int, event: KeyEvent) = press(keyCode, event, true) || super.onKeyDown(keyCode, event)
+
+  override fun onKeyUp(keyCode: Int, event: KeyEvent) = press(keyCode, event, false) || super.onKeyUp(keyCode, event)
+}
+
+private fun keyName(keyCode: Int, event: KeyEvent): String? = when (keyCode) {
+  KeyEvent.KEYCODE_DPAD_UP -> "Up"
+  KeyEvent.KEYCODE_DPAD_DOWN -> "Down"
+  KeyEvent.KEYCODE_DPAD_LEFT -> "Left"
+  KeyEvent.KEYCODE_DPAD_RIGHT -> "Right"
+  KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> "Enter"
+  KeyEvent.KEYCODE_ESCAPE -> "Escape"
+  KeyEvent.KEYCODE_MOVE_HOME -> "Home"
+  KeyEvent.KEYCODE_MOVE_END -> "End"
+  KeyEvent.KEYCODE_PAGE_UP -> "PageUp"
+  KeyEvent.KEYCODE_PAGE_DOWN -> "PageDown"
+  KeyEvent.KEYCODE_DEL -> "Backspace"
+  KeyEvent.KEYCODE_FORWARD_DEL -> "Delete"
+  KeyEvent.KEYCODE_TAB -> "Tab"
+  KeyEvent.KEYCODE_SPACE -> "Space"
+  else -> event.getUnicodeChar(0).takeIf { it != 0 }?.let { String(Character.toChars(it)) }
+}

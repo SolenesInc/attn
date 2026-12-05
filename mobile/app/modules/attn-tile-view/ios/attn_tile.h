@@ -1,0 +1,26 @@
+#pragma once
+#include <stdbool.h>
+#include <stdint.h>
+
+typedef struct AttnTileHandle AttnTileHandle;
+
+typedef struct {
+  bool drew;
+  bool animating;
+  bool asked;
+  double wake_after;
+} AttnTileFrame;
+
+AttnTileHandle *attn_tile_view_new(void *layer, float w, float h, float scale, bool dark, void (*wake)(void *), void *context);
+void attn_tile_view_resize(AttnTileHandle *v, float w, float h, float scale);
+AttnTileFrame attn_tile_view_frame(AttnTileHandle *v);
+void attn_tile_view_touch(AttnTileHandle *v, uint64_t id, int32_t phase, float x, float y, double time);
+void attn_tile_view_key(AttnTileHandle *v, const char *name, bool down, bool shift);
+bool attn_tile_view_drags(AttnTileHandle *v, float x, float y);
+void attn_tile_view_shown(AttnTileHandle *v, bool shown);
+void attn_tile_view_set_dark(AttnTileHandle *v, bool dark);
+void attn_tile_view_set_script(AttnTileHandle *v, const char *file, const char *source);
+void attn_tile_view_set_given(AttnTileHandle *v, const char *given);
+char *attn_tile_view_take_asks(AttnTileHandle *v);
+void attn_tile_string_free(char *s);
+void attn_tile_view_free(AttnTileHandle *v);

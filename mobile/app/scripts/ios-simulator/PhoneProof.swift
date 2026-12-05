@@ -97,10 +97,14 @@ final class PhoneProof: XCTestCase {
     from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: width * fraction, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.2)
   }
 
-  func holdHalfwayThenLetGo(_ name: String) {
+  func shootDuringHold(_ name: String) {
     if let dir = env["ATTN_PROOF_DIR"] {
       try? Data().write(to: URL(fileURLWithPath: dir).appendingPathComponent(".hold-\(name)"))
     }
+  }
+
+  func holdHalfwayThenLetGo(_ name: String) {
+    shootDuringHold(name)
     let width = app.windows.firstMatch.frame.width
     let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: 8, dy: 0))
     from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: width * 0.55, dy: 0)), withVelocity: .slow, thenHoldForDuration: 3)
@@ -270,5 +274,21 @@ final class PhoneProof: XCTestCase {
       XCTAssertEqual(XCTWaiter().wait(for: [fewer], timeout: 60), .completed, "Forget left the pairing")
     }
     shot("forget-done")
+  }
+
+  func test10Tile() {
+    app.launch()
+    allowNotifications()
+    let tile = element("identifier == 'tile-proof-view'")
+    XCTAssertTrue(tile.waitForExistence(timeout: 60), "no tile proof view: was the app built with ATTN_TILE_PROOF=1?")
+    XCTAssertTrue(element("label == 'answers 0, last none'").waitForExistence(timeout: 10), "the proof screen shows answers before any touch")
+    shot("tile")
+    shootDuringHold("tile-drag-hold")
+    let card = tile.coordinate(withNormalizedOffset: CGVector(dx: 0.135, dy: 0.15))
+    card.press(forDuration: 0.2, thenDragTo: tile.coordinate(withNormalizedOffset: CGVector(dx: 0.38, dy: 0.3)), withVelocity: .slow, thenHoldForDuration: 3)
+    let answered = element("label == 'answers 2, last moves 1'")
+    if !answered.waitForExistence(timeout: 10) { print(app.debugDescription) }
+    XCTAssertTrue(answered.exists, "the drag did not reach the script: it answered no move")
+    shot("tile-moved")
   }
 }

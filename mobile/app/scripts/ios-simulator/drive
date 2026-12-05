@@ -4,6 +4,7 @@ set -euo pipefail
 usage() {
   cat <<'EOF'
 usage: scripts/ios-simulator/drive [--home SSH_HOST --profile PROFILE_ID] [--session TITLE] [--udid UDID] [--out DIR] [STEP...]
+       scripts/ios-simulator/drive [--udid UDID] [--out DIR] tile
 
 Builds mobile/app's iOS release build with a UI test bundle, runs it in an
 iOS Simulator without opening a window, and saves a screenshot after each step.
@@ -32,6 +33,11 @@ Steps, always run in this order (default: pair relaunch push asks garden termina
             without --session
   forget    taps Forget until no pairing is left, which revokes this phone on
             each home
+  tile      runs alone, on a build with ATTN_TILE_PROOF=1, whose app is only
+            the tile proof screen: a Board tile in the native tile view. It
+            screenshots the tile, drags its first card to the next column
+            (tile-drag-hold.png is taken mid-drag) and waits until the screen
+            shows the script's answers for the move
 
 asks, garden and terminal leave each screen they open, and each full-screen
 view, with a swipe from the left edge: one a quarter of the way across must
@@ -63,11 +69,17 @@ while [ $# -gt 0 ]; do
     --udid) udid=$2; shift 2 ;;
     --out) out=$2; shift 2 ;;
     -h | --help) usage; exit 0 ;;
-    pair | relaunch | push | asks | garden | terminal | type | forget) steps+=("$1"); shift ;;
+    pair | relaunch | push | asks | garden | terminal | type | forget | tile) steps+=("$1"); shift ;;
     *) usage >&2; exit 64 ;;
   esac
 done
 [ ${#steps[@]} -gt 0 ] || steps=(pair relaunch push asks garden terminal type forget)
+if [[ " ${steps[*]} " == *' tile '* ]]; then
+  [ ${#steps[@]} -eq 1 ] || { echo "tile runs alone: its build has no other screen" >&2; exit 64; }
+  export ATTN_TILE_PROOF=1
+else
+  unset ATTN_TILE_PROOF
+fi
 [ -d "$ios/attn.xcworkspace" ] || { echo "no $ios/attn.xcworkspace: run pnpm run prebuild first" >&2; exit 1; }
 out=${out:-$(mktemp -d "${TMPDIR:-/tmp}/attn-ios-proof.XXXX")}
 mkdir -p "$out"
@@ -140,7 +152,7 @@ push_tap() {
 
 marker=phone-proof-$(date +%s)
 status=0
-for step in pair relaunch push asks garden terminal type forget; do
+for step in pair relaunch push asks garden terminal type forget tile; do
   [[ " ${steps[*]} " == *" $step "* ]] || continue
   case $step in
     pair) run_test test1Pair ;;
@@ -166,6 +178,7 @@ for step in pair relaunch push asks garden terminal type forget; do
         { echo "type: the double tap left the terminal scrolled back" >&2; status=1; }
       ;;
     forget) run_test test9Forget ;;
+    tile) run_test test10Tile ;;
   esac
   [ $status -eq 0 ] || break
 done

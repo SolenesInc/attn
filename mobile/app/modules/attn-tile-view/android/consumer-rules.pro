@@ -1,0 +1,2 @@
+-keepclassmembers class codes.attn.tileview.TileHost { public void wake(); }
+-keep class codes.attn.tileview.TileNative { *; }

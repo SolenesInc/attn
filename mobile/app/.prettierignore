@@ -4,3 +4,4 @@ ios
 pnpm-lock.yaml
 src/diagram/mermaid.generated.ts
 src/terminal/page.generated.ts
+src/tileProof/proof.generated.ts

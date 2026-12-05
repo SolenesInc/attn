@@ -1,0 +1,26 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'codes.attn'
+version = '0.0.0'
+
+android {
+  namespace "codes.attn.tileview"
+  ndkVersion rootProject.ext.ndkVersion
+  sourceSets { main { jniLibs.srcDirs = ['../build/jniLibs'] } }
+  defaultConfig { consumerProguardFiles 'consumer-rules.pro' }
+}
+
+def abis = (findProperty('reactNativeArchitectures') ?: 'armeabi-v7a,arm64-v8a,x86,x86_64').split(',')*.trim()
+
+def buildTileLibrary = tasks.register('buildTileLibrary', Exec) {
+  commandLine([file('../build-library.sh').path, 'android'] + abis)
+  doFirst {
+    environment 'ANDROID_NDK_HOME', android.ndkDirectory.path
+    environment 'ATTN_ANDROID_MIN_SDK', android.defaultConfig.minSdk
+  }
+}
+
+tasks.named('preBuild') { dependsOn buildTileLibrary }

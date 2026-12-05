@@ -1,0 +1,124 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  cat <<'EOF2'
+usage: scripts/android-emulator/drive --serial SERIAL [--out DIR] tile
+
+Builds mobile/app's Android release with ATTN_TILE_PROOF=1, whose app is only
+the tile proof screen, installs it on the running emulator or device SERIAL,
+and saves a screenshot after each step.
+
+  tile  screenshots the Board tile in the native tile view, drags its first
+        card to the next column (tile-drag-hold.png is taken mid-drag) and
+        waits until the screen shows the script's answers for the move
+
+Run `pnpm run prebuild` first, with ANDROID_HOME set. The build is for the
+device's ABI. To start an emulator without a window:
+
+  emulator -avd NAME -no-window -no-audio -no-boot-anim -port 5588 &
+
+Screenshots, the UI dumps and logcat go to --out (default: a new directory
+under $TMPDIR).
+EOF2
+}
+
+here=$(cd "$(dirname "$0")" && pwd)
+app_dir=$(cd "$here/../.." && pwd)
+serial='' out=''
+steps=()
+while [ $# -gt 0 ]; do
+  case $1 in
+    --serial) serial=$2; shift 2 ;;
+    --out) out=$2; shift 2 ;;
+    -h | --help) usage; exit 0 ;;
+    tile) steps+=("$1"); shift ;;
+    *) usage >&2; exit 64 ;;
+  esac
+done
+[ -n "$serial" ] && [ ${#steps[@]} -gt 0 ] || { usage >&2; exit 64; }
+[ -n "${ANDROID_HOME:-}" ] || { echo "ANDROID_HOME is not set" >&2; exit 1; }
+[ -d "$app_dir/android" ] || { echo "no $app_dir/android: run pnpm run prebuild first" >&2; exit 1; }
+out=${out:-$(mktemp -d "${TMPDIR:-/tmp}/attn-android-proof.XXXX")}
+mkdir -p "$out"
+adb() { "$ANDROID_HOME/platform-tools/adb" -s "$serial" "$@"; }
+package=$(node -p "require('$app_dir/app.json').expo.android.package")
+abi=$(adb shell getprop ro.product.cpu.abi | tr -d '\r')
+echo "device $serial ($abi), proof: $out"
+
+export ATTN_TILE_PROOF=1
+node "$app_dir/web/tile-proof.ts" >/dev/null
+trap 'ATTN_TILE_PROOF= node "$app_dir/web/tile-proof.ts" >/dev/null' EXIT
+(cd "$app_dir/android" && ./gradlew assembleRelease -PreactNativeArchitectures="$abi") >"$out/build.log" 2>&1 ||
+  { grep -E 'error:|^e: |What went wrong' -A3 "$out/build.log" | head -20 >&2; echo "build failed: $out/build.log" >&2; exit 1; }
+adb install -r "$app_dir/android/app/build/outputs/apk/release/app-release.apk" >/dev/null
+adb shell pm grant "$package" android.permission.POST_NOTIFICATIONS
+
+shot() { adb exec-out screencap -p >"$out/$1.png"; }
+
+dump() {
+  adb shell uiautomator dump /sdcard/attn-ui.xml >/dev/null 2>&1 || true
+  adb exec-out cat /sdcard/attn-ui.xml
+}
+
+wait_for() {
+  local text=$1 seconds=$2 ui
+  for _ in $(seq 1 "$seconds"); do
+    ui=$(dump)
+    if grep -q "$text" <<<"$ui"; then
+      printf '%s' "$ui" >"$out/ui.xml"
+      return 0
+    fi
+    sleep 1
+  done
+  printf '%s' "$ui" >"$out/ui.xml"
+  return 1
+}
+
+bounds_of() {
+  sed -n "s/.*resource-id=\"$1\"[^>]*bounds=\"\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]\".*/\1 \2 \3 \4/p" "$out/ui.xml" | head -1
+}
+
+at() {
+  local x0 y0 x1 y1
+  read -r x0 y0 x1 y1 <<<"$1"
+  echo "$(awk "BEGIN { printf \"%d %d\", $x0 + ($x1 - $x0) * $2, $y0 + ($y1 - $y0) * $3 }")"
+}
+
+tile() {
+  adb logcat -c
+  adb shell am force-stop "$package"
+  adb shell am start -W -n "$package/.MainActivity" >/dev/null
+  wait_for 'resource-id="tile-proof-view"' 60 || { echo "tile: no tile proof view: was the app built with ATTN_TILE_PROOF=1?" >&2; return 1; }
+  wait_for 'content-desc="answers 0, last none"' 10 || { echo "tile: the proof screen shows answers before any touch" >&2; return 1; }
+  shot tile
+  local view from to
+  view=$(bounds_of tile-proof-view)
+  from=$(at "$view" 0.135 0.15)
+  to=$(at "$view" 0.38 0.3)
+  adb shell input motionevent DOWN $from
+  local x y tx ty i
+  read -r x y <<<"$from"
+  read -r tx ty <<<"$to"
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    adb shell input motionevent MOVE $((x + (tx - x) * i / 10)) $((y + (ty - y) * i / 10))
+  done
+  shot tile-drag-hold
+  adb shell input motionevent UP $to
+  if ! wait_for 'content-desc="answers 2, last moves 1"' 10; then
+    echo "tile: the drag did not reach the script: it answered no move" >&2
+    return 1
+  fi
+  shot tile-moved
+  echo "tile: passed"
+}
+
+status=0
+for step in tile; do
+  [[ " ${steps[*]} " == *" $step "* ]] || continue
+  $step || status=$?
+  [ $status -eq 0 ] || break
+done
+adb logcat -d >"$out/logcat.txt" || true
+ls "$out"/*.png 2>/dev/null || true
+exit $status

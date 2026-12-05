@@ -1,0 +1,5 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["AttnTileViewModule"] },
+  "android": { "modules": ["codes.attn.tileview.AttnTileViewModule"] }
+}

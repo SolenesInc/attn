@@ -1,0 +1,19 @@
+[package]
+name = "attn-tile-mobile"
+version = "0.0.0"
+edition.workspace = true
+publish = false
+
+[target.'cfg(any(target_os = "ios", target_os = "android"))'.dependencies]
+attn-protocol = { path = "../../../cli/protocol" }
+attn-tile = { path = "../attn-tile" }
+attn-ui = { path = "../attn-ui" }
+rune.workspace = true
+rune-luau = { workspace = true, features = ["serde"] }
+serde_json = "1.0.154"
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+
+[lints]
+workspace = true

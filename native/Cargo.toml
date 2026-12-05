@@ -35,6 +35,14 @@ inherits = "release"
 [profile.fast.package.attn-app]
 opt-level = 0
 
+# The phone app's tile library (mobile/app/modules/attn-tile-view). Fat LTO
+# shrinks the Android arm64 library from 31.0 MB to 24.5 MB stripped (12.9 MB
+# gzipped); opt-level "z" would reach 19.3 MB, at a frame cost not measured.
+[profile.phone]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+
 [profile.dev]
 debug = "line-tables-only"
 

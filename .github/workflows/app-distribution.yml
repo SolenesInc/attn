@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - 'mobile/**'
+      - 'native/crates/attn-tile/**'
+      - 'native/crates/attn-tile-mobile/**'
       - 'internal/protocol/schema/home_gateway.tsp'
       - 'ghostty-vt.pin'
       - 'ghostty-vt-wasm.lock'
@@ -49,6 +51,21 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+
+      - name: Set up Rust for the tile library
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.100.0'
+          targets: aarch64-linux-android
+
+      - name: Build each Rust workspace in its target, which the Rust cache keeps
+        run: echo 'CARGO_BUILD_BUILD_DIR={workspace-root}/target' >> "$GITHUB_ENV"
+
+      - name: Cache the tile library's Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: phone-android
+          workspaces: native
 
       - name: Install the core's and the app's dependencies
         run: |

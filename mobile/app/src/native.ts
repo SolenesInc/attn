@@ -55,7 +55,7 @@ class CodedError extends Error {
 }
 
 type ExpoGlobal = {
-  expo?: { modules?: Record<string, unknown> }
+  expo?: { modules?: Record<string, unknown>; __expo_app_identifier__?: string }
   ExpoModulesCore_CodedError?: typeof CodedError
 }
 
@@ -75,11 +75,22 @@ const expoModule = <M>(name: string): M => {
   return found
 }
 
+type AttnTileView = {
+  readonly forget: (instance: string) => void
+}
+
 export const crypto = (): AttnCrypto => expoModule('AttnCrypto')
 export const keychain = (): AttnKeychain => expoModule('AttnKeychain')
 export const scanner = (): AttnScanner => expoModule('AttnScanner')
 export const push = (): AttnPush | undefined => installedModule('AttnPush')
 export const clipboard = (): ExpoClipboard => expoModule('ExpoClipboard')
+export const tileView = (): AttnTileView => expoModule('AttnTileView')
+
+export const tileViewName = () => {
+  tileView()
+  const app = (globalThis as ExpoGlobal).expo?.__expo_app_identifier__
+  return app ? `ViewManagerAdapter_AttnTileView_${app}` : 'ViewManagerAdapter_AttnTileView'
+}
 
 export const noiseCrypto = (native: AttnCrypto): NoiseCrypto => ({
   x25519PublicKey: async (privateKey) => native.x25519PublicKey(privateKey),
