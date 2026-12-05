@@ -252,6 +252,22 @@ impl<'a> Answers<'a> {
         move |_: &mut State, tx: &mut Tx| choose_file(&place, at.clone(), tx)
     }
 
+    /// The answers the home keeps outside any row, by the name they answer, as a script gave
+    /// them.
+    pub(crate) fn top(&self) -> impl Iterator<Item = (String, serde_json::Value)> + 'a {
+        let kept = self.kept;
+        (kept.into_iter().flat_map(|kept| &kept.drafts))
+            .filter(|d| d.row.is_none())
+            .filter_map(|d| {
+                let value = match (&d.text, &d.picked) {
+                    (Some(text), _) => super::script::answered(text),
+                    (None, Some(picked)) => serde_json::Value::from(picked.clone()),
+                    (None, None) => return None,
+                };
+                Some((d.part.clone()?, value))
+            })
+    }
+
     /// When the user last sent the view's answers.
     pub(crate) fn sent(&self) -> Option<&'a ViewSent> {
         self.kept?.sent.as_ref()

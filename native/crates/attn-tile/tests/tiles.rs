@@ -373,3 +373,32 @@ fn a_tile_renders_with_the_windows_reduced_motion() {
     let said = window.rt.accessibility_json().to_string();
     assert!(said.contains("motion reduced"), "{said}");
 }
+
+const ANIMATED: &str = r#"
+local ui = require("@rune/ui")
+local tile = require("@attn/tile")
+local frames = 0
+tile.animate(true)
+return {
+	frame = function() frames += 1 end,
+	render = function() return ui.text(`{frames} frames`) end,
+}
+"#;
+
+#[test]
+fn a_tile_drawn_every_frame_takes_what_the_view_gives_only_when_it_changes() {
+    let mut window = Window::new(vec![("spin", inline(ANIMATED))]);
+    window.frames(30);
+    assert_eq!(
+        window.world().givens_taken.get(),
+        1,
+        "taken while unchanged"
+    );
+    window.update(|w| w.given.commands = vec!["go".into()]);
+    window.frames(2);
+    assert_eq!(
+        window.world().givens_taken.get(),
+        2,
+        "not taken once changed"
+    );
+}

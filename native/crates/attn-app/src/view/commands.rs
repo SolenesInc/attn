@@ -214,6 +214,15 @@ impl<'a> Commands<'a> {
         self.typed.get(key)
     }
 
+    /// The names of the commands the view defines.
+    pub(crate) fn own_names(&self) -> Vec<String> {
+        (self.view.parts.iter())
+            .filter_map(|part| part.commands.as_ref())
+            .flat_map(|commands| &commands.commands)
+            .map(|c| c.name.clone())
+            .collect()
+    }
+
     fn own(&self, name: &str) -> Option<&'a ViewOwnCommand> {
         (self.view.parts.iter())
             .filter_map(|part| part.commands.as_ref())

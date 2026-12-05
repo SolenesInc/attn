@@ -27,7 +27,7 @@ pub struct Asked {
     pub ask: Ask,
 }
 
-/// What the view gives its script each time the app draws the tile.
+/// What the view gives its script, which the host asks for again when its version moves.
 #[derive(Clone, Debug, Default)]
 pub struct Given {
     pub values: BTreeMap<String, Data>,
@@ -90,6 +90,10 @@ struct Tile {
     missed: RefCell<BTreeSet<String>>,
     told_size: Cell<[f32; 2]>,
     start_ms: Cell<f64>,
+    starts: Cell<u64>,
+    givens: Cell<u64>,
+    given_version: Cell<u64>,
+    reduced_motion: Cell<bool>,
 }
 
 impl Tile {
@@ -111,10 +115,15 @@ impl Tile {
     }
 
     fn take(&self, given: &Given) {
-        self.script
-            .borrow()
-            .set_reduced_motion(given.reduced_motion);
+        self.reduced_motion.set(given.reduced_motion);
         let mut d = self.doors.borrow_mut();
+        if d.values != given.values
+            || d.answers != given.answers
+            || d.commands != given.commands
+            || d.dark != given.dark
+        {
+            self.givens.set(self.givens.get().wrapping_add(1));
+        }
         let mut missed = self.missed.borrow_mut();
         for (name, value) in &given.values {
             if d.values.get(name) != Some(value) {
@@ -138,6 +147,7 @@ pub struct Scripts<S> {
     tiles: RefCell<BTreeMap<String, Rc<Tile>>>,
     waker: RefCell<Option<Waker>>,
     forgotten: Vec<String>,
+    changes: u64,
     shape: std::marker::PhantomData<S>,
 }
 
@@ -147,6 +157,7 @@ impl<S: 'static> Default for Scripts<S> {
             tiles: RefCell::default(),
             waker: RefCell::default(),
             forgotten: Vec::new(),
+            changes: 0,
             shape: std::marker::PhantomData,
         }
     }
@@ -155,21 +166,25 @@ impl<S: 'static> Default for Scripts<S> {
 impl<S: 'static> Scripts<S> {
     /// The tile's body: its script's elements, or attn's card when the script failed or was
     /// stopped. Starts the script the first time, and reloads it when its source changed.
-    pub fn draw(&self, tile: &str, script: &ViewPartScript, given: &Given) -> El {
-        let tile = self.tile(tile, script, given);
-        tile.take(given);
+    ///
+    /// `given` is asked for only when `version` differs from the version it last gave, so a
+    /// tile that draws every frame converts the view's data only when it changes.
+    pub fn draw(
+        &self,
+        tile: &str,
+        script: &ViewPartScript,
+        version: u64,
+        given: impl FnOnce() -> Given,
+    ) -> El {
+        let tile = self.tile(tile, script, version, given);
+        let (dark, reduced_motion) = (tile.doors.borrow().dark, tile.reduced_motion.get());
+        tile.script.borrow().set_reduced_motion(reduced_motion);
         let body = match tile.life.borrow().clone() {
-            Life::Stopped(why) => {
-                card::<S>(&tile, "attn stopped this tile", &why, "Restart", given.dark)
+            Life::Stopped(why) => card::<S>(&tile, "attn stopped this tile", &why, "Restart", dark),
+            Life::Failed(error) => {
+                card::<S>(&tile, "The tile's script failed", &error, "Reload", dark)
             }
-            Life::Failed(error) => card::<S>(
-                &tile,
-                "The tile's script failed",
-                &error,
-                "Reload",
-                given.dark,
-            ),
-            Life::Running => surface::<S>(&tile, given.dark, given.reduced_motion),
+            Life::Running => surface::<S>(&tile, dark, reduced_motion),
         };
         let doors = tile.doors.clone();
         col()
@@ -182,7 +197,13 @@ impl<S: 'static> Scripts<S> {
             .child(body)
     }
 
-    fn tile(&self, key: &str, script: &ViewPartScript, given: &Given) -> Rc<Tile> {
+    fn tile(
+        &self,
+        key: &str,
+        script: &ViewPartScript,
+        version: u64,
+        given: impl FnOnce() -> Given,
+    ) -> Rc<Tile> {
         if let Some(tile) = self.tiles.borrow().get(key).cloned() {
             let changed = {
                 let had = tile.source.borrow();
@@ -192,8 +213,12 @@ impl<S: 'static> Scripts<S> {
                 *tile.source.borrow_mut() = script.clone();
                 self.start(&tile);
             }
+            if tile.given_version.replace(version) != version {
+                tile.take(&given());
+            }
             return tile;
         }
+        let given = given();
         let doors = Rc::new(RefCell::new(Doors {
             values: given.values.clone(),
             dark: given.dark,
@@ -218,13 +243,19 @@ impl<S: 'static> Scripts<S> {
             missed: RefCell::default(),
             told_size: Cell::new([0.0, 0.0]),
             start_ms: Cell::new(0.0),
+            starts: Cell::new(0),
+            givens: Cell::new(0),
+            given_version: Cell::new(version),
+            reduced_motion: Cell::new(given.reduced_motion),
         });
         self.started(&tile);
         self.tiles.borrow_mut().insert(key.to_owned(), tile.clone());
+        tile.take(&given);
         tile
     }
 
     fn start(&self, tile: &Tile) {
+        tile.starts.set(tile.starts.get() + 1);
         tile.doors.borrow_mut().restart();
         let script = start::<S>(&tile.key, &tile.source.borrow(), &tile.doors);
         *tile.script.borrow_mut() = Rc::new(script);
@@ -397,7 +428,29 @@ impl<S: 'static> Scripts<S> {
         if waiting {
             tx.wake_after(Duration::ZERO);
         }
+        if follow.changed {
+            self.changes = self.changes.wrapping_add(1);
+        }
         follow
+    }
+
+    /// Moves whenever what a tile draws may have changed: a turn that changed it, a handler the
+    /// script ran, a restart, or what the view gives it. A host that keeps the tiles' elements
+    /// between builds builds them again when it moves.
+    pub fn revision(&self) -> u64 {
+        let mut h = DefaultHasher::new();
+        self.changes.hash(&mut h);
+        for (key, tile) in self.tiles.borrow().iter() {
+            (
+                key,
+                tile.script.borrow().version(),
+                tile.starts.get(),
+                tile.givens.get(),
+                tile.problem(),
+            )
+                .hash(&mut h);
+        }
+        h.finish()
     }
 
     fn charge_update(
@@ -567,6 +620,8 @@ fn surface<S: 'static>(tile: &Tile, dark: bool, reduced_motion: bool) -> El {
     let mut h = DefaultHasher::new();
     (
         script.version(),
+        tile.starts.get(),
+        tile.givens.get(),
         dark,
         reduced_motion,
         tile.account.borrow().strikes.len(),

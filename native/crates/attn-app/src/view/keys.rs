@@ -465,7 +465,7 @@ pub(super) fn resting_highlight(
 }
 
 /// The view tile holding the keyboard, with nothing over it: its tile and its content.
-fn held(state: &State) -> Option<(String, &attn_client::TileContent)> {
+pub(super) fn held(state: &State) -> Option<(String, &attn_client::TileContent)> {
     if !state.window.tiles_in_front() || state.views.confirming.is_some() {
         return None;
     }
@@ -653,6 +653,11 @@ fn clip_at(
 pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if tx.focused().is_some() || ev.mods.cmd || ev.mods.ctrl || ev.mods.alt {
         return false;
+    }
+    if let Some((tile, _)) = held(state)
+        && super::script::enter(state, &tile, ev, tx)
+    {
+        return true;
     }
     let Some((tile, content)) = held(state) else {
         return false;

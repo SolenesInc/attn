@@ -117,6 +117,9 @@ fn keys<S: 'static>(doors: SharedDoors) -> HostNode {
         let el = children(args)
             .focusable(true)
             .on_key(move |s: &mut S, k: &KeyEvent, tx: &mut Tx| {
+                if k.mods.cmd || k.mods.ctrl || k.mods.alt {
+                    return false;
+                }
                 let Some(name) = key_name(k) else {
                     return false;
                 };

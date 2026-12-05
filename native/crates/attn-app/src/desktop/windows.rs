@@ -501,7 +501,7 @@ pub(crate) fn view(state: &State, cx: &mut rune::Cx<State>) -> El {
             desktop,
             leaf,
             &t,
-            cx.env().scale,
+            (cx.env().scale, cx.is_reduced_motion()),
             cx.chrome_insets().leading,
         ))
     });

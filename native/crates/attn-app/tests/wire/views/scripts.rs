@@ -1,0 +1,434 @@
+//! Scripted views: the tile script draws the whole tile from the view's values, reaches the home
+//! through the view's answers and commands, takes the keyboard its tile holds, and runs only
+//! while its tile is on screen.
+
+use std::time::Duration;
+
+use attn_app::Action;
+use attn_protocol::{
+    Desktop, InitialStateMessage, Profile, ProfileArrangementChangedMessage, ViewAnswer,
+    ViewDocument, ViewPart, ViewRunCommand, ViewSource, ViewValues,
+};
+use attn_testkit::tree::{below, row};
+use attn_testkit::{Daemon, Target, World};
+use rune::Key;
+use serde_json::{Value, json};
+
+use super::{
+    COMMANDS, DESKTOP, VIEW, content, given, home_keeps_answers, parts_of, press, says, show,
+    shown, start, typed,
+};
+
+const FRAME: Duration = Duration::from_millis(16);
+
+/// Counts the cards the view gives it and the keys it hears, gives an answer on a and runs the
+/// view's sync on r.
+const CARDS: &str = r#"
+local ui = require("@rune/ui")
+local tile = require("@attn/tile")
+local heard = 0
+local function onKey(e)
+	heard += 1
+	if e.name == "a" then tile.answer("move", { card = "c-1", column = 2 }) end
+	if e.name == "r" then tile.run("sync", "from the tile") end
+end
+return {
+	render = function()
+		local move = tile.answers().move
+		local moved = if move then `, moved to {move.column}` else ""
+		return ui.keys({ keys = { { "a", "" }, { "r", "" }, { "Escape", "" } }, onKey = onKey }, {
+			ui.text(`VERSION: {#tile.value("cards")} cards, {heard} keys{moved}`),
+		})
+	end,
+}
+"#;
+
+/// Counts its frames, and says how long it was away and at which frame it came back.
+const AWAY: &str = r#"
+local ui = require("@rune/ui")
+local tile = require("@attn/tile")
+local frames = 0
+local back = "never away"
+tile.animate(true)
+tile.changed:Connect(function(name, what)
+	if name == "shown" then back = `back after {math.floor(what.away)} s at frame {frames}` end
+end)
+return {
+	frame = function() frames += 1 end,
+	render = function() return ui.text(`{frames} frames, {back}`) end,
+}
+"#;
+
+const PLAIN: &str = r#"
+local ui = require("@rune/ui")
+return {
+	render = function() return ui.text("nothing to focus") end,
+}
+"#;
+
+const ENDLESS: &str = r#"
+local ui = require("@rune/ui")
+local tile = require("@attn/tile")
+tile.animate(true)
+return {
+	frame = function() while true do end end,
+	render = function() return ui.text("spinning") end,
+}
+"#;
+
+fn cards(version: &str) -> String {
+    CARDS.replace("VERSION", version)
+}
+
+fn script(source: &str) -> ViewPart {
+    serde_json::from_value(json!({
+        "name": "script",
+        "line": 7,
+        "script": {"file": "tile.luau", "source": source},
+    }))
+    .unwrap()
+}
+
+/// A view that draws its tile from `source`, with `cards` as its `cards` and the view's
+/// commands started.
+fn scripted(source: &str, cards: Value) -> ViewDocument {
+    let mut parts: Vec<ViewPart> = (parts_of(COMMANDS).into_iter())
+        .filter(|part| part.commands.is_some())
+        .collect();
+    parts.push(script(source));
+    ViewDocument {
+        language: 1,
+        parts,
+        sources: vec![ViewSource {
+            id: "cards.json".into(),
+            kind: "file".into(),
+            data: true,
+            r#as: Some("cards".into()),
+            state: "ok".into(),
+            ..ViewSource::default()
+        }],
+        values: vec![ViewValues {
+            source: "cards.json".into(),
+            kind: "file".into(),
+            values: cards,
+        }],
+        commands: vec![ViewRunCommand {
+            line: "sync: scripts/sync.sh".into(),
+            name: Some("sync".into()),
+            script_sha256: "7a2c".into(),
+            state: "started".into(),
+            ..ViewRunCommand::default()
+        }],
+        ..ViewDocument::default()
+    }
+}
+
+fn two_cards() -> Value {
+    json!([{"id": "c-1"}, {"id": "c-2"}])
+}
+
+fn frames(world: &mut World, n: usize) {
+    for _ in 0..n {
+        world.advance(FRAME);
+    }
+}
+
+/// The number the tile says just before `what`.
+fn counted(world: &World, tile: &str, what: &str) -> u64 {
+    let said = shown_in(world, tile).join(" ");
+    let at = said
+        .find(what)
+        .unwrap_or_else(|| panic!("{what:?} is not said in {said:?}"));
+    let digits: String = said[..at]
+        .trim_end()
+        .chars()
+        .rev()
+        .take_while(char::is_ascii_digit)
+        .collect();
+    digits.chars().rev().collect::<String>().parse().unwrap()
+}
+
+fn shown_in(world: &World, tile: &str) -> Vec<String> {
+    world
+        .screen()
+        .descendants(attn_testkit::Target::key(format!("tile.{tile}")))
+        .into_iter()
+        .flat_map(|n| [n.name, n.value])
+        .flatten()
+        .collect()
+}
+
+#[test]
+fn a_scripted_view_draws_from_its_values_and_draws_again_when_they_change() {
+    let mut world = start();
+    show(&mut world, scripted(&cards("v1"), two_cards()));
+    assert!(says(&world, "v1: 2 cards"), "{:#?}", shown(&world));
+
+    let three = json!([{"id": "c-1"}, {"id": "c-2"}, {"id": "c-3"}]);
+    show(&mut world, scripted(&cards("v1"), three));
+    assert!(says(&world, "v1: 3 cards"), "{:#?}", shown(&world));
+}
+
+#[test]
+fn a_scripts_answer_and_command_reach_the_home_and_the_answer_comes_back_to_it() {
+    let mut world = start();
+    let view = scripted(&cards("v1"), two_cards());
+    home_keeps_answers(&world, &view);
+    show(&mut world, view);
+
+    typed(&mut world, "a");
+    let answers: Vec<(Option<String>, Option<String>)> = (given(&world).into_iter())
+        .map(|ViewAnswer { part, text, .. }| (part, text))
+        .collect();
+    assert_eq!(
+        answers,
+        vec![(
+            Some("move".into()),
+            Some(r#"{"card":"c-1","column":2}"#.into())
+        )]
+    );
+    assert!(says(&world, "moved to 2"), "{:#?}", shown(&world));
+
+    typed(&mut world, "r");
+    let runs = world.daemon.sent_of("view_run");
+    assert_eq!(runs.len(), 1, "{runs:?}");
+    assert_eq!(
+        (
+            &runs[0]["tile_id"],
+            &runs[0]["command"],
+            &runs[0]["text"],
+            &runs[0]["part"]
+        ),
+        (
+            &json!("m"),
+            &json!("sync"),
+            &json!("from the tile"),
+            &json!(7)
+        )
+    );
+}
+
+#[test]
+fn the_tile_holding_the_keyboard_hears_keys_until_escape_and_attns_chords_stay_attns() {
+    let mut world = start();
+    show(&mut world, scripted(&cards("v1"), two_cards()));
+    typed(&mut world, "a");
+    assert!(says(&world, "1 keys"), "{:#?}", shown(&world));
+
+    let palette = super::super::palette::chord(Action::UiCommandPalette);
+    world.gesture(|app| app.key(palette));
+    world.settle();
+    assert!(
+        world.screen().find(Target::key("palette.dialog")).is_some(),
+        "attn's palette chord did not reach attn"
+    );
+    press(&mut world, Key::Escape);
+    world.settle();
+    assert!(
+        says(&world, "1 keys"),
+        "the tile heard attn's chord: {:#?}",
+        shown(&world)
+    );
+
+    press(&mut world, Key::Escape);
+    typed(&mut world, "a");
+    assert!(
+        says(&world, "1 keys"),
+        "Escape left the tile: {:#?}",
+        shown(&world)
+    );
+
+    press(&mut world, Key::Enter);
+    typed(&mut world, "a");
+    assert!(
+        says(&world, "2 keys"),
+        "↩ went back in: {:#?}",
+        shown(&world)
+    );
+}
+
+#[test]
+fn a_still_scripted_tile_leaves_the_window_at_rest() {
+    let mut world = start();
+    show(&mut world, scripted(&cards("v1"), two_cards()));
+    world.advance(Duration::from_secs(1));
+    assert!(
+        world.runtime_rests_for(Duration::from_secs(50)),
+        "the window repaints while the tile is still: animating {}, wakes at {:?}",
+        world.runtime().animating,
+        world.runtime().wake_deadline()
+    );
+}
+
+#[test]
+fn a_tile_with_nothing_to_focus_holding_the_keyboard_commits_nothing_on_frames() {
+    let mut world = start();
+    show(&mut world, scripted(PLAIN, two_cards()));
+    frames(&mut world, 5);
+    let commits = world.runtime().stats.commits;
+    frames(&mut world, 30);
+    assert_eq!(
+        world.runtime().stats.commits,
+        commits,
+        "the window commits on frames while the tile holds the keyboard"
+    );
+}
+
+#[test]
+fn a_hidden_tile_runs_no_entry_and_hears_how_long_it_was_away() {
+    let mut world = start();
+    show(&mut world, scripted(AWAY, two_cards()));
+    frames(&mut world, 10);
+    let before = counted(&world, "m", "frames");
+    assert!(before >= 10, "{:#?}", shown(&world));
+
+    world.cover(true);
+    world.advance(Duration::from_secs(5));
+    assert!(
+        world.runtime_rests_for(Duration::from_secs(50)),
+        "a hidden tile keeps the window drawing"
+    );
+    world.cover(false);
+    frames(&mut world, 2);
+    let back = format!("back after 5 s at frame {before}");
+    assert!(
+        says(&world, &back),
+        "{back:?} is not said in {:#?}",
+        shown(&world)
+    );
+}
+
+#[test]
+fn an_edited_script_starts_the_tile_again() {
+    let mut world = start();
+    show(&mut world, scripted(&cards("v1"), two_cards()));
+    show(&mut world, scripted(&cards("v2"), two_cards()));
+    assert!(says(&world, "v2: 2 cards, 0 keys"), "{:#?}", shown(&world));
+    typed(&mut world, "a");
+    assert!(says(&world, "v2: 2 cards, 1 keys"), "{:#?}", shown(&world));
+    show(&mut world, scripted(&cards("v3"), two_cards()));
+    assert!(says(&world, "v3: 2 cards, 0 keys"), "{:#?}", shown(&world));
+}
+
+fn tile(id: &str, path: &str) -> Value {
+    json!({
+        "type": "tile",
+        "tile_id": id,
+        "tile_kind": "markdown",
+        "tile_params": json!({ "path": path }).to_string(),
+    })
+}
+
+fn profile() -> Profile {
+    Profile {
+        id: "work".into(),
+        name: "Work".into(),
+        current_desktop_id: DESKTOP.into(),
+        ..Profile::default()
+    }
+}
+
+fn desktop(tree: Value, active: &str) -> Desktop {
+    Desktop {
+        id: DESKTOP.into(),
+        profile_id: "work".into(),
+        name: "Desktop 1".into(),
+        shortcut_slot: Some(1),
+        order_key: "1".into(),
+        tree_json: tree.to_string(),
+        active_pane_id: active.into(),
+        revision: 1,
+        ..Desktop::default()
+    }
+}
+
+fn start_on(desktop: Desktop) -> World {
+    let daemon = Daemon::scripted().state(InitialStateMessage {
+        selected_profile_id: Some("work".into()),
+        profiles: Some(vec![profile()]),
+        desktops: Some(vec![desktop]),
+        ..InitialStateMessage::new()
+    });
+    let mut world = World::start_sized(daemon, (1600.0, 1400.0));
+    world.open_desktop();
+    world
+}
+
+/// The scripted view tile `m` and its neighbor `n`, side by side.
+fn start_two() -> World {
+    start_on(desktop(
+        row(vec![tile("m", VIEW), tile("n", NEIGHBOR)]),
+        "m",
+    ))
+}
+
+/// The scripted view tile `m` above its neighbor `n` in an accordion stack that opens `open`.
+fn stacked(open: &str) -> Desktop {
+    let mut tree = below(tile("m", VIEW), tile("n", NEIGHBOR));
+    tree["children"][0]["accordion"] = true.into();
+    desktop(tree, open)
+}
+
+fn arrange(world: &mut World, desktop: Desktop) {
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: profile(),
+        desktops: vec![desktop],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+}
+
+const NEIGHBOR: &str = "/work/a/release/neighbor.md";
+
+#[test]
+fn a_tile_that_never_returns_is_stopped_while_its_neighbor_draws_on() {
+    let mut world = start_two();
+    world
+        .daemon
+        .emit(content(Some(scripted(ENDLESS, two_cards())), None));
+    let mut neighbor = content(Some(scripted(AWAY, two_cards())), None);
+    neighbor.tile_id = "n".into();
+    neighbor.path = NEIGHBOR.into();
+    world.daemon.emit(neighbor);
+    world.settle();
+
+    frames(&mut world, 20);
+    let stopped = shown_in(&world, "m").join(" ");
+    assert!(
+        stopped.contains("attn stopped this tile"),
+        "the endless tile still runs: {stopped:?}"
+    );
+    let before = counted(&world, "n", "frames");
+    frames(&mut world, 30);
+    assert!(
+        counted(&world, "n", "frames") >= before + 30,
+        "the neighbor stopped drawing: {:#?}",
+        shown_in(&world, "n")
+    );
+}
+
+#[test]
+fn a_tile_folded_in_an_accordion_stack_runs_no_entry_and_hears_how_long_it_was_folded() {
+    let mut world = start_on(stacked("m"));
+    show(&mut world, scripted(AWAY, two_cards()));
+    frames(&mut world, 10);
+    let before = counted(&world, "m", "frames");
+    assert!(before >= 10, "{:#?}", shown(&world));
+
+    arrange(&mut world, stacked("n"));
+    world.advance(Duration::from_secs(5));
+    assert!(
+        world.runtime_rests_for(Duration::from_secs(50)),
+        "a folded tile keeps the window drawing"
+    );
+    arrange(&mut world, stacked("m"));
+    frames(&mut world, 2);
+    let said = shown_in(&world, "m").join(" ");
+    let back_at: u64 = (said.split_once("back after 5 s at frame "))
+        .and_then(|(_, rest)| rest.split_whitespace().next()?.parse().ok())
+        .unwrap_or_else(|| panic!("the tile did not hear it was folded 5 s: {said:?}"));
+    assert!(
+        back_at <= before + 1,
+        "the tile ran frames while folded, past the one its fold landed in: {said:?}"
+    );
+}

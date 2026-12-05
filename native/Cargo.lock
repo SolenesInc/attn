@@ -405,6 +405,7 @@ dependencies = [
  "attn-protocol",
  "attn-term",
  "attn-testkit",
+ "attn-tile",
  "attn-ui",
  "base64",
  "block2 0.6.2",

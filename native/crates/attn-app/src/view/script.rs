@@ -1,0 +1,282 @@
+//! The script part: a tile script draws the whole tile through the tile host, and reaches attn
+//! through the view's doors as the other parts do. Its tile gets frames only while it shows, and
+//! the keyboard while it holds it, short of Escape and the chords that are attn's.
+
+use std::collections::{BTreeMap, HashSet};
+use std::hash::{Hash, Hasher};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use attn_client::TileKey;
+use attn_protocol::{ViewAnswer, ViewCommandCall, ViewDocument, ViewPart};
+use attn_tile::{Ask, Asked, Data, Given};
+use attn_ui::blocks::Block;
+use rune::{El, Key, KeyEvent, Tx};
+use serde_json::Value;
+
+use super::commands::Phase;
+use super::{Commands, Doors, answers, values};
+use crate::State;
+
+pub(crate) type Scripts = attn_tile::Scripts<State>;
+
+/// The drawing thread's update time of the window's last frame, which the tiles that caused it
+/// are charged.
+#[derive(Clone, Default)]
+pub struct FrameCost(Arc<AtomicU64>);
+
+impl FrameCost {
+    pub fn record(&self, update_ms: f64) {
+        self.0.store(update_ms.to_bits(), Ordering::Relaxed);
+    }
+
+    fn last_ms(&self) -> f64 {
+        f64::from_bits(self.0.load(Ordering::Relaxed))
+    }
+}
+
+/// The script part of `view`, when it has one it can run.
+pub(super) fn of(view: &ViewDocument) -> Option<&ViewPart> {
+    (view.parts.iter()).find(|part| part.script.is_some() && part.problem.is_none())
+}
+
+pub(super) fn draw(part: &ViewPart, doors: &Doors<'_>) -> Block {
+    Block::custom(doors.room.key.clone(), tile(part, doors))
+}
+
+/// The version of what a view gives its script: it moves with the tile's content, the tile
+/// state that holds its answers, the theme and reduced motion.
+pub(super) fn given_version(content: u64, tiles: u64, dark: bool, reduced_motion: bool) -> u64 {
+    let mut hasher = std::hash::DefaultHasher::new();
+    (content, tiles, dark, reduced_motion).hash(&mut hasher);
+    hasher.finish()
+}
+
+/// The tile its script draws, from the view's values, answers and commands.
+pub(super) fn tile(part: &ViewPart, doors: &Doors<'_>) -> El {
+    let Some(script) = &part.script else {
+        return rune::col();
+    };
+    let given = || Given {
+        values: (doors.values.named().into_iter())
+            .map(|(name, value)| (name, data(value)))
+            .collect(),
+        answers: doors
+            .answers
+            .top()
+            .map(|(name, value)| (name, data(&value)))
+            .collect(),
+        commands: doors.commands.own_names(),
+        dark: doors.room.t.dark,
+        reduced_motion: doors.room.reduced_motion,
+    };
+    let version = doors.tile.given_version;
+    (doors
+        .tile
+        .scripts
+        .draw(doors.tile.tile, script, version, given))
+    .on_key_preview(leave)
+}
+
+fn leave(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if ev.key != Key::Escape {
+        return false;
+    }
+    state.views.keyboard.inside = false;
+    tx.blur();
+    true
+}
+
+fn key(tile: &str) -> String {
+    format!("tile.{tile}.script")
+}
+
+/// The scripted tile on screen that holds the keyboard, and whether the keyboard is inside it:
+/// it goes inside each time the tile gets the keyboard, comes out on Escape, and goes back on ↩.
+/// Focus is asked for once each time it is missing, so a tile with nothing to focus is not asked
+/// again every frame.
+#[derive(Default)]
+pub(crate) struct Keyboard {
+    holder: Option<String>,
+    inside: bool,
+    focus_asked: bool,
+}
+
+fn hand_keyboard(state: &mut State, shown: &HashSet<String>, tx: &mut Tx) {
+    let holder = super::keys::held(state)
+        .map(|(tile, _)| tile)
+        .filter(|tile| shown.contains(tile));
+    let keyboard = &mut state.views.keyboard;
+    if keyboard.holder != holder {
+        if let Some(left) = keyboard.holder.take()
+            && tx.focus_within(&key(&left))
+        {
+            tx.blur();
+        }
+        keyboard.inside = holder.is_some();
+        keyboard.holder = holder;
+        keyboard.focus_asked = false;
+    }
+    let Some(tile) = keyboard.holder.as_deref().filter(|_| keyboard.inside) else {
+        return;
+    };
+    if tx.focused().is_some() {
+        keyboard.focus_asked = false;
+    } else if !keyboard.focus_asked {
+        tx.focus(key(tile), false);
+        keyboard.focus_asked = true;
+    }
+}
+
+/// Puts the keyboard back inside the scripted tile `tile` after Escape left it.
+pub(super) fn enter(state: &mut State, tile: &str, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if ev.key != Key::Enter || state.views.keyboard.holder.as_deref() != Some(tile) {
+        return false;
+    }
+    state.views.keyboard.inside = true;
+    tx.focus(key(tile), true);
+    true
+}
+
+/// The place and content of the scripted tile `tile` this window draws.
+fn scripted<'s>(
+    state: &'s State,
+    tile: &str,
+) -> Option<(&'s TileKey, &'s attn_client::TileContent)> {
+    let (desktop, _) = crate::desktop::drawn_leaves(state)?;
+    (state.facts.tile_contents.tiles.iter()).find(|(place, content)| {
+        place.tile == tile
+            && place.desktop == desktop.id
+            && content.message.view.as_ref().and_then(of).is_some()
+    })
+}
+
+/// The scripted tiles on screen and not folded: none while the window is off screen.
+fn shown(state: &State) -> HashSet<String> {
+    if state.hidden {
+        return HashSet::new();
+    }
+    let Some((desktop, leaves)) = crate::desktop::unfolded_leaves(state) else {
+        return HashSet::new();
+    };
+    (state.facts.tile_contents.tiles.iter())
+        .filter(|(place, content)| {
+            place.desktop == desktop.id
+                && leaves.contains(&place.tile)
+                && content.message.view.as_ref().and_then(of).is_some()
+        })
+        .map(|(place, _)| place.tile.clone())
+        .collect()
+}
+
+/// Once a display frame: gives the scripted tiles on screen their turns, and carries out what
+/// their scripts asked of attn. Whether a tile changed.
+pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
+    let shown = shown(state);
+    hand_keyboard(state, &shown, tx);
+    let update_ms = state.frame_cost.last_ms();
+    let follow = (state.views.scripts).follow(&shown, now, update_ms, tx);
+    for asked in follow.asked {
+        carry_out(state, asked, tx);
+    }
+    follow.changed
+}
+
+fn carry_out(state: &mut State, Asked { tile, ask }: Asked, tx: &mut Tx) {
+    let Some((place, content)) = scripted(state, &tile) else {
+        return;
+    };
+    let place = place.clone();
+    match ask {
+        Ask::Answer { name, value } => {
+            let answer = ViewAnswer {
+                part: Some(name),
+                text: Some(value_of(&value).to_string()),
+                ..ViewAnswer::default()
+            };
+            answers::give(state, &place, answer, tx);
+        }
+        Ask::Run { command, args } => {
+            let view = content
+                .message
+                .view
+                .as_ref()
+                .expect("scripted holds a view");
+            let line = of(view).map_or(0, |part| part.line);
+            let ran = content.message.view_commands.as_deref().unwrap_or_default();
+            let data = values::Data::of(view);
+            let scope = data.scope(state.wall_ms());
+            let commands = Commands::of(
+                &place,
+                view,
+                ran,
+                &state.views.entries,
+                state.window.follow_next_turn,
+            )
+            .at(line);
+            let call = ViewCommandCall {
+                command,
+                args: Vec::new(),
+            };
+            let run = match commands.phase(&call) {
+                Phase::Unavailable(why) => Err(why),
+                Phase::Busy => return,
+                _ => Ok(commands.press(&call, &scope, None)),
+            };
+            match run {
+                Ok(press) => press(state, said(&args), tx),
+                Err(why) => state.views.refused(&place.tile, Some(why)),
+            }
+        }
+    }
+}
+
+/// The text a command a script runs is given: a string as it is, any other value as JSON.
+fn said(args: &Data) -> Option<String> {
+    match args {
+        Data::Nil => None,
+        Data::String(text) => Some(text.clone()),
+        other => Some(value_of(other).to_string()),
+    }
+}
+
+/// A script's answer comes back to it as it gave it: the home keeps each as JSON text.
+pub(super) fn answered(text: &str) -> Value {
+    serde_json::from_str(text).unwrap_or_else(|_| Value::String(text.to_owned()))
+}
+
+fn value_of(data: &Data) -> Value {
+    match data {
+        Data::Nil => Value::Null,
+        Data::Bool(b) => Value::Bool(*b),
+        Data::Integer(i) => Value::from(*i),
+        Data::Number(n) => serde_json::Number::from_f64(*n).map_or(Value::Null, Value::Number),
+        Data::String(s) => Value::String(s.clone()),
+        Data::List(items) => Value::Array(items.iter().map(value_of).collect()),
+        Data::Map(fields) => Value::Object(
+            fields
+                .iter()
+                .map(|(k, v)| (k.clone(), value_of(v)))
+                .collect(),
+        ),
+    }
+}
+
+fn data(value: &Value) -> Data {
+    match value {
+        Value::Null => Data::Nil,
+        Value::Bool(b) => Data::Bool(*b),
+        Value::Number(n) => match n.as_i64() {
+            Some(i) => Data::Integer(i),
+            None => Data::Number(n.as_f64().unwrap_or_default()),
+        },
+        Value::String(s) => Data::String(s.clone()),
+        Value::Array(items) => Data::List(items.iter().map(data).collect()),
+        Value::Object(fields) => Data::Map(
+            fields
+                .iter()
+                .map(|(k, v)| (k.clone(), data(v)))
+                .collect::<BTreeMap<_, _>>(),
+        ),
+    }
+}

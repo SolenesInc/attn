@@ -100,6 +100,7 @@ pub use requests::reply_sink;
 pub use review::places_built;
 pub use shell::{Drawer, Holder, Layer, View, Window};
 pub use terminal::{TerminalInbox, Terminals};
+pub use view::FrameCost;
 
 /// The color scheme the `color_scheme` setting names, under the `color_overrides` setting's
 /// colors. Each thread keeps the last one until either setting changes.
@@ -171,6 +172,7 @@ pub struct State {
     instance: String,
     /// The window is off screen: minimized, hidden, or covered whole.
     hidden: bool,
+    frame_cost: view::FrameCost,
 }
 
 /// Sets the menu bar's items for a keymap.
@@ -186,6 +188,11 @@ impl State {
 
     pub fn cache_logos_in(&mut self, dir: std::path::PathBuf) {
         self.logos.cache_in(dir);
+    }
+
+    /// Charges the scripted tiles the update time of each frame `cost` records.
+    pub fn measure_frames(&mut self, cost: view::FrameCost) {
+        self.frame_cost = cost;
     }
 
     pub(crate) fn wall_ms(&self) -> i64 {
@@ -507,7 +514,9 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     desktop::header_pop::preview_marks(state);
     let browsed_pages = browser::follow(state, tx);
     let launch_tiles = launch_tile::poll(state, now, tx);
+    let scripted = view::follow_scripts(state, now, tx);
     expired
+        || scripted
         || pulsed
         || automated
         || settings

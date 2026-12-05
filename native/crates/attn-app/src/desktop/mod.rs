@@ -545,6 +545,22 @@ pub(crate) fn drawn_leaves(state: &crate::State) -> Option<(&Desktop, Vec<String
     Some((desktop, leaves))
 }
 
+/// The tiles this window draws whole: `drawn_leaves` but those folded to their header in an
+/// accordion stack.
+pub(crate) fn unfolded_leaves(state: &crate::State) -> Option<(&Desktop, Vec<String>)> {
+    let (desktop, mut leaves) = drawn_leaves(state)?;
+    if state.window.tile.is_none() {
+        let desk = &state.window.desk;
+        if let Some((tree, plan)) = desk.plan(&state.facts, desktop) {
+            let rendered =
+                plan.rendered(&tree, &desk.row(&desktop.id).view, &desktop.active_pane_id);
+            let folded = desk.folded(&desktop.id, &rendered);
+            leaves.retain(|leaf| !folded.contains(leaf));
+        }
+    }
+    Some((desktop, leaves))
+}
+
 /// The desktop this window draws tiles of: a tile window's own desktop, else the current one.
 pub(crate) fn drawn_desktop(state: &crate::State) -> Option<&Desktop> {
     match &state.window.tile {

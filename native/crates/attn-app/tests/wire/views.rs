@@ -1062,6 +1062,7 @@ fn a_view_names_its_command_runs_nothing_until_r_and_says_when_its_script_change
 }
 
 mod clips;
+mod scripts;
 
 /// The CI view of the `commands` fixture with its jobs, where the user started its commands
 /// when `started`, and its controls' runs stand as `ran`.

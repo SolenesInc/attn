@@ -37,6 +37,7 @@ fn main() -> ExitCode {
     let frames = Pulse::default();
     let drawn = Arc::new(AtomicU64::new(0));
     let performance = Performance::default();
+    let frame_cost = attn_app::FrameCost::default();
     let automation = enabled(&launch.instance.name);
     if let Some(debug) = automation
         .then(|| attn_app::instance::debug_dir(&launch.instance.bundle_id))
@@ -47,9 +48,11 @@ fn main() -> ExitCode {
     }
     let app = attn_app::native_app(&launch.instance.bundle_id)
         .on_frame_encoded({
-            let (frames, performance) = (frames.clone(), performance.clone());
+            let (frames, performance, frame_cost) =
+                (frames.clone(), performance.clone(), frame_cost.clone());
             move |frame| {
                 measure(&performance, frame);
+                frame_cost.record(frame.update_ms().unwrap_or(0.0));
                 attn_app::frame_recorder::record(frame);
                 frames.beat();
             }
@@ -98,6 +101,7 @@ fn main() -> ExitCode {
     main.update(Box::new(
         move |state: &mut attn_app::State, _: &mut rune::Tx| {
             state.cache_logos_in(logo_cache_dir);
+            state.measure_frames(frame_cost);
         },
     ));
     let (links, _window) = attn_app::connect(

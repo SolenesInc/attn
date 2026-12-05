@@ -47,6 +47,22 @@ impl<'a> Data<'a> {
         }
     }
 
+    /// The view's data by name: each named source, and each field of a source with no name;
+    /// the last source that has a name wins.
+    fn named(&self) -> std::collections::BTreeMap<String, &'a Value> {
+        let mut named = std::collections::BTreeMap::new();
+        for (name, value) in &self.top {
+            match (name, value.as_object()) {
+                (Some(name), _) => {
+                    named.insert((*name).to_owned(), *value);
+                }
+                (None, Some(fields)) => named.extend(fields.iter().map(|(k, v)| (k.clone(), v))),
+                (None, None) => {}
+            }
+        }
+        named
+    }
+
     pub(crate) fn scope(&'a self, now_ms: i64) -> Scope<'a> {
         Scope {
             data: self,
@@ -88,6 +104,11 @@ impl<'a> Scope<'a> {
         (self.items.iter().rev())
             .find_map(|item| at(item, path))
             .or_else(|| self.data.field(path))
+    }
+
+    /// The view's data by name, as a script reads it.
+    pub(crate) fn named(&self) -> std::collections::BTreeMap<String, &'a Value> {
+        self.data.named()
     }
 
     /// The items `items` names: a field's list, or a file's.

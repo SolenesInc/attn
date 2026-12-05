@@ -175,7 +175,11 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
                 state.drafts.revision,
                 state.readings.revision,
                 (
-                    state.views.revision,
+                    (
+                        state.views.revision,
+                        state.views.scripts.revision(),
+                        reduced,
+                    ),
                     crate::view::ticks(&facts.tile_contents, state.window.now_ms),
                 ),
                 desk.header_pop.mark_anchor(),
@@ -225,7 +229,7 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
                     scale,
                     state.window.now_ms,
                     (focus_style, arranging, nudged.as_ref()),
-                    state.window.follow_next_turn,
+                    (state.window.follow_next_turn, reduced),
                 ),
             ))
         })
@@ -554,7 +558,7 @@ pub(super) fn lone(
     desktop: &Desktop,
     leaf: &Leaf,
     t: &Tokens,
-    scale: f32,
+    (scale, reduced): (f32, bool),
     chrome_leading: f32,
 ) -> El {
     let settles = settles(desktop, &state.facts);
@@ -631,6 +635,7 @@ pub(super) fn lone(
         now_ms: state.window.now_ms,
         chrome_leading,
         following: state.window.follow_next_turn,
+        reduced,
     };
     tile(leaf, &cx).w_full().h_full()
 }
@@ -644,6 +649,16 @@ type HeaderReads<'a> = (
 );
 
 /// What the window holds that a screen's tiles draw from.
+/// How the screen draws: the theme, the scale, the clock, the focus look, and whether the
+/// next turn follows and motion is reduced.
+type Drawing<'a> = (
+    &'a Tokens,
+    f32,
+    i64,
+    (super::FocusStyle, bool, Option<&'a super::nudge::Shown>),
+    (bool, bool),
+);
+
 type Stores<'a> = (
     &'a Terminals,
     &'a crate::markdown::Pictures,
@@ -678,13 +693,7 @@ fn screen(
         browsers,
         (hints, (view_tiles, machines), (accounts, shells, back, sign_in_shells)),
     ): Stores,
-    (t, scale, now_ms, (focus_style, arranging, nudged), following): (
-        &Tokens,
-        f32,
-        i64,
-        (super::FocusStyle, bool, Option<&super::nudge::Shown>),
-        bool,
-    ),
+    (t, scale, now_ms, (focus_style, arranging, nudged), (following, reduced)): Drawing,
 ) -> El {
     match desktop {
         None => empty(t, "No desktop"),
@@ -766,6 +775,7 @@ fn screen(
                     now_ms,
                     chrome_leading: 0.0,
                     following,
+                    reduced,
                     folded: &folded,
                 };
                 let placed = desk.placement(&desktop.id, &rendered);
@@ -888,6 +898,7 @@ struct TileCx<'a> {
     chrome_leading: f32,
     /// Whether the user follows the next turn, which a view's follow switch shows.
     following: bool,
+    reduced: bool,
     /// The tiles folded to one line in an accordion stack.
     folded: &'a [String],
 }
@@ -1211,7 +1222,7 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
                         (content, view),
                         machines,
                         (cx.view_tiles, cx.pictures),
-                        (cx.now_ms, cx.following),
+                        (cx.now_ms, cx.following, cx.reduced),
                         t,
                     )
                 }

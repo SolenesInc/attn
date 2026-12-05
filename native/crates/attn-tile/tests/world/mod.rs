@@ -21,6 +21,7 @@ pub struct World {
     pub asked: Vec<Asked>,
     pub wakes: Arc<AtomicU32>,
     pub given: Given,
+    pub givens_taken: std::cell::Cell<u32>,
     pub cell: (f32, f32),
 }
 
@@ -77,7 +78,14 @@ fn view(world: &World, _: &mut Cx<World>) -> El {
             cells = cells.child(
                 el().key(format!("cell.{key}"))
                     .size(world.cell.0, world.cell.1)
-                    .child(world.scripts.draw(key, part, &world.given)),
+                    .child(
+                        world
+                            .scripts
+                            .draw(key, part, given_version(&world.given), || {
+                                world.givens_taken.set(world.givens_taken.get() + 1);
+                                world.given.clone()
+                            }),
+                    ),
             );
         }
         grid = grid.child(cells);
@@ -124,6 +132,7 @@ impl Window {
             asked: Vec::new(),
             wakes: Arc::default(),
             cell,
+            givens_taken: std::cell::Cell::new(0),
             given: Given {
                 values: [("board".to_owned(), board())].into(),
                 ..Given::default()
@@ -170,4 +179,10 @@ impl World {
     fn unused() -> World {
         unreachable!("the window's world comes from Window::new")
     }
+}
+
+fn given_version(given: &Given) -> u64 {
+    let mut hasher = std::hash::DefaultHasher::new();
+    std::hash::Hash::hash(&format!("{given:?}"), &mut hasher);
+    std::hash::Hasher::finish(&hasher)
 }

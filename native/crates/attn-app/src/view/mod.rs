@@ -5,6 +5,7 @@ mod answers;
 mod commands;
 mod draw;
 mod keys;
+mod script;
 mod sounds;
 mod start;
 pub(crate) mod values;
@@ -25,6 +26,8 @@ use crate::markdown::Document;
 pub(crate) use answers::{Answers, keep_paused as keep_writing};
 pub(crate) use commands::{Commands, confirmation};
 pub(crate) use keys::{on_key, send_key};
+pub use script::FrameCost;
+pub(crate) use script::follow as follow_scripts;
 pub(crate) use sounds::follow as follow_sounds;
 pub(crate) use values::{Data, Scope};
 
@@ -49,6 +52,10 @@ pub struct Tiles {
     pub(crate) entries: HashMap<String, rune::TextEdit>,
     /// The command waiting for the user's yes before it runs.
     pub(crate) confirming: Option<commands::Confirming>,
+    /// Each scripted tile's script, with what it keeps.
+    pub(crate) scripts: script::Scripts,
+    /// Where the keyboard stands in the scripted tile that holds it.
+    keyboard: script::Keyboard,
 }
 
 impl Tiles {
@@ -80,6 +87,7 @@ impl Tiles {
         }
         self.writing.keep_only(shown);
         self.choosing.keep_only(shown);
+        self.scripts.forget(shown);
     }
 
     /// Keeps why the home refused the tile's last answer or send, or forgets it once one is taken.
@@ -135,7 +143,7 @@ const DRAWN: ViewParts<Draw> = ViewParts {
     entry: draw::entry,
     controls: draw::controls,
     commands: draw::commands,
-    script: undrawn,
+    script: script::draw,
 };
 
 /// Everything a part reaches the rest of attn through.
@@ -156,6 +164,8 @@ pub(crate) struct Doors<'a> {
 pub(crate) struct TileDoor<'a> {
     tile: &'a str,
     state: &'a TileState,
+    scripts: &'a script::Scripts,
+    given_version: u64,
 }
 
 impl TileDoor<'_> {
@@ -199,6 +209,7 @@ pub(crate) struct Room<'a> {
     pub(crate) document: &'a Document,
     pub(crate) pictures: &'a Rc<HashMap<String, Option<Image>>>,
     pub(crate) heard: Heard<'a>,
+    pub(crate) reduced_motion: bool,
 }
 
 /// The clips a view plays, on the machine its file is on.
@@ -414,7 +425,7 @@ pub(crate) fn body(
     (content, view): (&attn_client::TileContent, &ViewDocument),
     machines: crate::machine::Machines,
     (tiles, pictures): (&Tiles, &crate::markdown::Pictures),
-    (now_ms, following): (i64, bool),
+    (now_ms, following, reduced_motion): (i64, bool, bool),
     t: &Tokens,
 ) -> El {
     let scroll_key = crate::markdown::keys::view(tile);
@@ -461,40 +472,90 @@ pub(crate) fn body(
         sounds: &tiles.sounds,
         host,
     };
-    let drawn = memo(format!("{scroll_key}.view"), version, || {
-        let data = Data::of(view);
-        let doors = Doors {
-            values: data.scope(now_ms),
-            commands: Commands::of(
-                &place,
-                view,
-                content.message.view_commands.as_deref().unwrap_or_default(),
-                &tiles.entries,
-                following,
+    let room = || Room {
+        key: format!("tile.{tile}.view"),
+        heading: None,
+        t,
+        document: &document,
+        pictures: &pictures,
+        heard,
+        reduced_motion,
+    };
+    let data = Data::of(view);
+    let doors = || Doors {
+        values: data.scope(now_ms),
+        commands: Commands::of(
+            &place,
+            view,
+            content.message.view_commands.as_deref().unwrap_or_default(),
+            &tiles.entries,
+            following,
+        ),
+        answers: Answers::of(&place, content.message.answers.as_ref(), tiles),
+        tile: TileDoor {
+            tile,
+            state: &state,
+            scripts: &tiles.scripts,
+            given_version: script::given_version(
+                content.revision,
+                tiles.revision,
+                t.dark,
+                reduced_motion,
             ),
-            answers: Answers::of(&place, content.message.answers.as_ref(), tiles),
-            tile: TileDoor {
-                tile,
-                state: &state,
-            },
-            room: Room {
-                key: format!("tile.{tile}.view"),
-                heading: None,
-                t,
-                document: &document,
-                pictures: &pictures,
-                heard,
-            },
-        };
-        let problems = unplaced(view)
+        },
+        room: room(),
+    };
+    let problems = || {
+        unplaced(view)
             .into_iter()
-            .map(|p| draw::problem(&format!("tile.{tile}.view.problem.{}", p.line), p, t));
-        let refused = refusal
+            .map(|p| draw::problem(&format!("tile.{tile}.view.problem.{}", p.line), p, t))
+    };
+    let refused = || {
+        refusal
             .as_deref()
-            .map(|why| draw::notice(&format!("tile.{tile}.view.refused"), why, t));
+            .map(|why| draw::notice(&format!("tile.{tile}.view.refused"), why, t))
+    };
+    let waiting = || start::notice(view, (&content.message.desktop_id, tile), &machine, t);
+    if let Some(script) = script::of(view) {
+        let doors = doors();
+        let placed = (view.parts.iter()).filter_map(|part| {
+            let problem = part.problem.as_ref()?;
+            Some(draw::problem(
+                &format!("tile.{tile}.view.problem.{}", problem.line),
+                problem,
+                t,
+            ))
+        });
+        let notices: Vec<Block> = (waiting().into_iter())
+            .chain(problems())
+            .chain(placed)
+            .chain(refused())
+            .collect();
+        let notices = (!notices.is_empty()).then(|| Reader::new().push_all(notices).bare(t));
+        let drawn = col()
+            .key(format!("tile.{tile}.view"))
+            .role("group")
+            .label(title.to_owned())
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .children(notices)
+            .child(script::tile(script, &doors));
+        let document = col()
+            .key(scroll_key)
+            .role("document")
+            .label(title)
+            .holds_keys(held)
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .child(drawn);
+        return Surface::gutter(col().w_full().grow(1.0).min_h(0.0)).child(document);
+    }
+    let drawn = memo(format!("{scroll_key}.view"), version, || {
+        let doors = doors();
         let sending = (keys::asks(&view.parts) && session.is_some())
             .then(|| draw::sending(&format!("tile.{tile}.view.send"), send_key, &doors));
-        let waiting = start::notice(view, (&content.message.desktop_id, tile), &machine, t);
         let stopped = start::stopped(view);
         let drawn = parts(&view.parts, &doors)
             .into_iter()
@@ -506,10 +567,10 @@ pub(crate) fn body(
             .w_full()
             .child(
                 Reader::new()
-                    .push_all(waiting)
-                    .push_all(problems)
+                    .push_all(waiting())
+                    .push_all(problems())
                     .push_all(drawn)
-                    .push_all(refused)
+                    .push_all(refused())
                     .push_all(sending)
                     .bare(t),
             )
