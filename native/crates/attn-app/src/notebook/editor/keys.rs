@@ -34,11 +34,11 @@ pub(crate) fn on_key(editor: &mut Editor, ev: &KeyEvent, now: f64, tx: &mut Tx) 
         Key::Right if word => move_word(editor, false, shift),
         Key::Left if editor.doc.has_selection() && !shift => {
             let (a, _) = editor.doc.range();
-            editor.move_to(a, false, false);
+            editor.move_to(a, false);
         }
         Key::Right if editor.doc.has_selection() && !shift => {
             let (_, b) = editor.doc.range();
-            editor.move_to(b, false, false);
+            editor.move_to(b, false);
         }
         Key::Left => {
             let c = editor.doc.caret;
@@ -53,7 +53,7 @@ pub(crate) fn on_key(editor: &mut Editor, ev: &KeyEvent, now: f64, tx: &mut Tx) 
             } else {
                 c
             };
-            editor.move_to(to, shift, false);
+            editor.move_to(to, shift);
         }
         Key::Right => {
             let c = editor.doc.caret;
@@ -68,19 +68,19 @@ pub(crate) fn on_key(editor: &mut Editor, ev: &KeyEvent, now: f64, tx: &mut Tx) 
             } else {
                 c
             };
-            editor.move_to(to, shift, false);
+            editor.move_to(to, shift);
         }
-        Key::Up if m.cmd => editor.move_to(Pos::default(), shift, false),
+        Key::Up if m.cmd => editor.move_to(Pos::default(), shift),
         Key::Down if m.cmd => {
             let end = editor.doc.end();
-            editor.move_to(end, shift, false);
+            editor.move_to(end, shift);
         }
         Key::Up => editor.vertical(-1, shift),
         Key::Down => editor.vertical(1, shift),
-        Key::Home if m.cmd || m.ctrl => editor.move_to(Pos::default(), shift, false),
+        Key::Home if m.cmd || m.ctrl => editor.move_to(Pos::default(), shift),
         Key::End if m.cmd || m.ctrl => {
             let end = editor.doc.end();
-            editor.move_to(end, shift, false);
+            editor.move_to(end, shift);
         }
         Key::Home => editor.move_along(Along::LineStart, shift),
         Key::End => editor.move_along(Along::LineEnd, shift),
@@ -116,14 +116,14 @@ pub(crate) fn on_key(editor: &mut Editor, ev: &KeyEvent, now: f64, tx: &mut Tx) 
         Key::Command('e') if !shift => toggle(editor, "`", now),
         _ => return false,
     }
-    editor.edited();
+    editor.refresh();
     true
 }
 
 /// Moves the caret a word back or forward.
 fn move_word(editor: &mut Editor, back: bool, extend: bool) {
     let to = word_edge(editor, back);
-    editor.move_to(to, extend, false);
+    editor.move_to(to, extend);
 }
 
 /// Where the word before or after the caret ends; at a line's edge the line break is the word,
@@ -153,7 +153,7 @@ pub(crate) fn paste(editor: &mut Editor, text: &str, now: f64) {
     editor
         .doc
         .replace(&text.replace("\r\n", "\n"), Kind::Other, now);
-    editor.edited();
+    editor.refresh();
 }
 
 /// Return: in a list item it starts the next item, and on an empty item it ends the list, as

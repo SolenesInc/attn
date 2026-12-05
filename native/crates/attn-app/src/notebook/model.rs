@@ -437,7 +437,7 @@ impl Draft {
             Draft::Field(edit) => **edit = TextEdit::new(content),
             Draft::Note(editor) => {
                 editor.doc.follow(content);
-                editor.edited();
+                editor.refresh();
             }
         }
     }

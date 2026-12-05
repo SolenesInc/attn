@@ -43,8 +43,9 @@ pub(crate) fn room_for_whole_lines(lines: f32) -> f32 {
 pub(crate) struct Editor {
     pub(crate) doc: Doc,
     pub(crate) focused: bool,
-    /// The x the caret keeps while it moves up and down, in points.
-    goal_x: Option<f32>,
+    /// The x the caret keeps while it moves up and down, in points, with where that move left
+    /// the caret: once anything puts the caret elsewhere, the x is forgotten.
+    goal_x: Option<(f32, Pos)>,
     /// The width rows wrap at, in points, as the editor last laid out.
     pub(crate) width: f32,
     /// The room the page leaves before the lines, where the caret's block hangs its marks when
@@ -372,9 +373,10 @@ impl Editor {
     pub(crate) fn vertical(&mut self, lines: isize, extend: bool) {
         let caret = self.doc.caret;
         let (selection, layout) = self.cursor(caret);
-        let x = *self
-            .goal_x
-            .get_or_insert_with(|| selection.focus().geometry(&layout, 1.0).x0 as f32);
+        let x = match self.goal_x {
+            Some((x, at)) if at == caret => x,
+            _ => selection.focus().geometry(&layout, 1.0).x0 as f32,
+        };
         let moved = selection.move_lines(&layout, lines, false);
         let same_row = line_of(&layout, moved.focus()) != line_of(&layout, selection.focus());
         let target = if same_row {
@@ -398,13 +400,14 @@ impl Editor {
                 Pos::new(line, shown.to_source(found.focus().index()))
             }
         };
-        self.move_to(target, extend, true);
+        self.move_to(target, extend);
+        self.goal_x = Some((x, self.doc.caret));
     }
 
     /// Moves the caret `along` its row, extending the selection when `extend`.
     pub(crate) fn move_along(&mut self, along: Along, extend: bool) {
         let to = self.along(along, extend);
-        self.move_to(to, extend, false);
+        self.move_to(to, extend);
     }
 
     /// Where a move `along` the caret's row takes it: Parley moves over the row as drawn, and
@@ -441,11 +444,8 @@ impl Editor {
         }
     }
 
-    pub(crate) fn move_to(&mut self, p: Pos, extend: bool, keep_goal: bool) {
+    pub(crate) fn move_to(&mut self, p: Pos, extend: bool) {
         let p = self.doc.clamp(p);
-        if !keep_goal {
-            self.goal_x = None;
-        }
         let anchor = if extend { self.doc.anchor } else { p };
         self.doc.select(anchor, p);
     }
@@ -503,7 +503,7 @@ impl Editor {
         self.doc
             .replace(if checked { " " } else { "x" }, Kind::Other, now);
         self.doc.select(kept.0, kept.1);
-        self.edited();
+        self.refresh();
         true
     }
 
@@ -563,11 +563,6 @@ impl Editor {
             }
         }
         paths.into_iter().collect()
-    }
-
-    pub(crate) fn edited(&mut self) {
-        self.goal_x = None;
-        self.refresh();
     }
 }
 

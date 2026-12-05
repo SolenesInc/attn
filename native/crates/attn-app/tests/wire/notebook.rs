@@ -2304,6 +2304,49 @@ fn a_press_at_a_hung_line_s_start_lands_before_its_text_and_one_on_its_marks_amo
 }
 
 #[test]
+fn up_and_down_keep_the_caret_s_x_through_a_shorter_line() {
+    let line = "a long line of several words";
+    let content = format!("{line}\nab\n{line}\n");
+    let disk = Disk::with(&[("knowledge/index.md", content.as_str())]);
+    let mut world = start(&disk);
+    open_fullscreen(&mut world);
+    world.gesture(|d| {
+        d.click(Target::key("notebook.editor.line.0"));
+        d.press("end");
+        d.press("down");
+        d.press("down");
+        d.type_text("|");
+    });
+    assert_eq!(
+        editor_text(&world, "notebook.editor"),
+        format!("{line}\nab\n{line}|\n")
+    );
+    world.gesture(|d| {
+        d.press("up");
+        d.press("up");
+        d.type_text("|");
+    });
+    assert_eq!(
+        editor_text(&world, "notebook.editor"),
+        format!("{line}|\nab\n{line}|\n")
+    );
+
+    let below = world.rect("notebook.editor.line.2");
+    let first_word = ((below[0] + 2.0) as f32, (below[1] + below[3] / 2.0) as f32);
+    world.gesture(|d| {
+        d.click_at(first_word);
+        d.click_at(first_word);
+        d.press("up");
+        d.type_text("|");
+    });
+    assert_eq!(
+        editor_text(&world, "notebook.editor"),
+        format!("{line}|\na|b\n{line}|\n"),
+        "a word selected by a double press moves up from its own x"
+    );
+}
+
+#[test]
 fn the_caret_at_the_end_of_a_quote_stands_where_its_italic_text_ends() {
     use attn_ui::system::Reading;
     use rune::text::{Span, layout};

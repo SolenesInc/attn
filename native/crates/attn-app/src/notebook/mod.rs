@@ -828,7 +828,7 @@ pub(crate) fn reveal_heading(state: &mut State, id: &SurfaceId, index: usize, tx
 fn reveal_line(state: &mut State, key: &str, line: Option<usize>, tx: &mut Tx) {
     if let (Some(line), Some(editor)) = (line, editor_of_mut(state, key)) {
         let line = line - 1;
-        editor.move_to(editor::Pos::new(line, 0), false, false);
+        editor.move_to(editor::Pos::new(line, 0), false);
         editor.focused = true;
         let row = format!("{key}.line.{}", editor.doc.id(line));
         tx.scroll_into_view(row.clone());
@@ -868,7 +868,7 @@ pub(crate) fn ime(state: &mut State, ime: &rune::Ime, tx: &mut Tx) -> bool {
         rune::Ime::Commit(text) => {
             editor.preedit = None;
             editor.doc.replace(text, editor::Kind::Typing, now);
-            editor.edited();
+            editor.refresh();
         }
         rune::Ime::Select(_) | rune::Ime::Enabled | rune::Ime::Disabled => return false,
     }

@@ -457,8 +457,8 @@ impl Press for El {
                     let len = editor.doc.line(i).len();
                     editor.doc.select(Pos::new(i, 0), Pos::new(i, len));
                 }
-                (Phase::Down, _) => editor.move_to(at, tx.mods().shift, false),
-                _ if d.clicks <= 1 => editor.move_to(at, true, false),
+                (Phase::Down, _) => editor.move_to(at, tx.mods().shift),
+                _ if d.clicks <= 1 => editor.move_to(at, true),
                 _ => {}
             }
             editor.focused = true;
@@ -506,7 +506,7 @@ fn table_grid(editor: &Editor, key: &str, start: usize, access: Access, t: &Toke
             .on_press_tx(move |state: &mut State, tx: &mut Tx| {
                 if let Some(editor) = access(state, &key) {
                     editor.focused = true;
-                    editor.move_to(Pos::new(line, 0), false, false);
+                    editor.move_to(Pos::new(line, 0), false);
                     tx.focus(key.clone(), false);
                 }
                 crate::notebook::edited_editor(state, &key, tx);
