@@ -1,0 +1,1 @@
+Records in the Sigma harness facts that Sigma 3c47d5f dropped `install/remove` and `canRemove`, after attn 809b3e071 stopped using them (the user: "We support installing but not uninstalling").
