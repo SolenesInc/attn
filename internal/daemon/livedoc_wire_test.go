@@ -1,0 +1,555 @@
+package daemon_test
+
+import (
+	"encoding/json"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/victorarias/attn/internal/daemon"
+	"github.com/victorarias/attn/internal/fsdoc"
+	"github.com/victorarias/attn/internal/livedoc"
+	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/testworld"
+)
+
+// liveEditor models the app's side of a live document: the daemon's entries applied in rev order
+// with the kernel, and one op in flight.
+type liveEditor struct {
+	t         *testing.T
+	p         *testworld.Peer
+	doc, path string
+	client    string
+	confirmed *livedoc.Document
+	rev       int
+}
+
+type liveEntry struct {
+	Rev    int           `json:"rev"`
+	Kind   string        `json:"kind"`
+	Op     *livedoc.Op   `json:"op"`
+	Edit   *livedoc.Edit `json:"edit"`
+	EditID string        `json:"edit_id"`
+}
+
+func liveOpen(t *testing.T, p *testworld.Peer, path string) *liveEditor {
+	t.Helper()
+	snap := liveAskOpen(p, path)
+	if !snap.Success {
+		t.Fatalf("open %s: %s", path, protocol.Deref(snap.Error))
+	}
+	return &liveEditor{t: t, p: p, doc: protocol.Deref(snap.Doc), path: path, client: protocol.Deref(snap.Client), confirmed: liveDocument(t, snap), rev: protocol.Deref(snap.Rev)}
+}
+
+func liveAskOpen(p *testworld.Peer, path string) protocol.LiveDocSnapshotMessage {
+	p.T.Helper()
+	return fsRequest[protocol.LiveDocSnapshotMessage](p, protocol.EventLiveDocSnapshot, func(id *string) any {
+		return protocol.LiveDocOpenMessage{Cmd: protocol.CmdLiveDocOpen, Path: path, RequestID: id}
+	})
+}
+
+func liveDocument(t *testing.T, snap protocol.LiveDocSnapshotMessage) *livedoc.Document {
+	t.Helper()
+	raw, err := json.Marshal(snap.Document)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := &livedoc.Document{}
+	if err := json.Unmarshal(raw, doc); err != nil {
+		t.Fatal(err)
+	}
+	return doc
+}
+
+// next applies the document's next entry and answers it.
+func (e *liveEditor) next() liveEntry {
+	e.t.Helper()
+	msg := testworld.Await(e.p, protocol.EventLiveDocOps, func(m json.RawMessage) bool {
+		var ops struct {
+			Doc string `json:"doc"`
+		}
+		return json.Unmarshal(m, &ops) == nil && ops.Doc == e.doc
+	})
+	var ops struct {
+		Entries []liveEntry `json:"entries"`
+	}
+	if err := json.Unmarshal(msg, &ops); err != nil || len(ops.Entries) != 1 {
+		e.t.Fatalf("live_doc_ops %s: %v", msg, err)
+	}
+	entry := ops.Entries[0]
+	if entry.Rev != e.rev+1 {
+		e.t.Fatalf("%s got rev %d after rev %d", e.client, entry.Rev, e.rev)
+	}
+	var err error
+	switch entry.Kind {
+	case "splices":
+		by := livedoc.ByUser()
+		if entry.Edit != nil {
+			by = *entry.Edit
+		}
+		err = e.confirmed.Apply(*entry.Op, by)
+	case "revert":
+		_, err = e.confirmed.Revert(entry.EditID)
+	case "review":
+		err = e.confirmed.Review(entry.EditID)
+	case "author":
+		edit := e.confirmed.Edits[entry.Edit.ID]
+		edit.Author = entry.Edit.Author
+		e.confirmed.Edits[edit.ID] = edit
+	}
+	if err != nil {
+		e.t.Fatalf("%s could not follow rev %d: %v", e.client, entry.Rev, err)
+	}
+	e.rev = entry.Rev
+	return entry
+}
+
+func (e *liveEditor) followTo(rev int) {
+	e.t.Helper()
+	for e.rev < rev {
+		e.next()
+	}
+}
+
+// send sends splices made against the editor's confirmed text, at its rev.
+func (e *liveEditor) send(id string, splices ...livedoc.Splice) {
+	e.p.Send(protocol.LiveDocOpMessage{Cmd: protocol.CmdLiveDocOp, Doc: e.doc, Op: liveWireOp(e.t, livedoc.Op{ID: id, Base: e.rev, Splices: splices})})
+}
+
+func liveWireOp(t *testing.T, op livedoc.Op) protocol.LiveDocOp {
+	t.Helper()
+	raw, err := json.Marshal(op)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out protocol.LiveDocOp
+	if err := json.Unmarshal(raw, &out); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// confirm follows the document until the daemon confirms op id from this editor, and answers its rev.
+func (e *liveEditor) confirm(id string) int {
+	e.t.Helper()
+	for {
+		entry := e.next()
+		if entry.Op != nil && entry.Op.ID == id && entry.Op.Client == e.client {
+			return entry.Rev
+		}
+	}
+}
+
+// closeWritten types a keystroke and closes, and waits until the close has written it out, which
+// the daemon does after it evicts the document.
+func (e *liveEditor) closeWritten(root string) {
+	e.t.Helper()
+	e.send("typed", insertAt(len(e.confirmed.Text)-1, " typed"))
+	e.confirm("typed")
+	e.close()
+	liveAwaitWrittenOut(e.t, e.p, root, e.path)
+}
+
+func (e *liveEditor) close() {
+	e.p.Send(protocol.LiveDocCloseMessage{Cmd: protocol.CmdLiveDocClose, Doc: e.doc})
+}
+
+func insertAt(at int, text string) livedoc.Splice { return livedoc.Splice{At: at, Ins: text} }
+
+func liveWorld(t *testing.T) (*world, string) {
+	t.Helper()
+	w := newWorld(t)
+	return w, fsNotebookRoot(t, w)
+}
+
+func liveAwaitWrittenOut(t *testing.T, p *testworld.Peer, root, path string) {
+	t.Helper()
+	fsAwaitChanged(p, func(m protocol.FsChangedMessage) bool {
+		return m.Root == root && m.Origin == "ui" && slices.Contains(m.Paths, path)
+	})
+}
+
+// liveWrite replaces the file whole, as an editor saving through a rename does, so the watcher never
+// reports it half written.
+func liveWrite(t *testing.T, path, content string) {
+	t.Helper()
+	staged := filepath.Join(filepath.Dir(path), ".staged-"+filepath.Base(path))
+	fsWriteFile(t, staged, []byte(content))
+	if err := os.Rename(staged, path); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func liveFile(t *testing.T, root, path string) string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(root, path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}
+
+func TestTwoEditorsTypingAgainstStaleRevsConvergeAndTheFileHoldsTheText(t *testing.T) {
+	w, root := liveWorld(t)
+	fsWriteFile(t, filepath.Join(root, "shared.md"), []byte("hello world\n"))
+	first, second := liveOpen(t, w.App(), "shared.md"), liveOpen(t, w.App(), "shared.md")
+	start := first.rev
+
+	first.send("a1", insertAt(0, "A "))
+	first.confirm("a1")
+	second.send("b1", insertAt(len("hello world"), "!"))
+	second.confirm("b1")
+	first.send("a2", insertAt(len("A hello"), ","))
+	second.send("b2", insertAt(0, "B "))
+	first.confirm("a2")
+	second.confirm("b2")
+	first.send("a3", insertAt(0, "1"))
+	second.send("b3", insertAt(0, "2"))
+	first.confirm("a3")
+	second.confirm("b3")
+
+	last := start + 6
+	first.followTo(last)
+	second.followTo(last)
+	if first.confirmed.Text != second.confirmed.Text {
+		t.Fatalf("the editors diverged: %q and %q", first.confirmed.Text, second.confirmed.Text)
+	}
+	if got := first.confirmed.Text; got != "12B A hello, world!\n" && got != "21B A hello, world!\n" {
+		t.Fatalf("both editors hold %q, want every keystroke once", got)
+	}
+
+	w.awaitTimer(daemon.LiveDocWriteOutTimer)
+	w.advance(daemon.LiveDocWriteOutDelay)
+	liveAwaitWrittenOut(t, first.p, root, "shared.md")
+	if got := liveFile(t, root, "shared.md"); got != first.confirmed.Text {
+		t.Fatalf("the file holds %q, the document %q", got, first.confirmed.Text)
+	}
+	t.Logf("two editors sent 6 ops against stale revs %d..%d and converged on %q; the file holds it", start, last, first.confirmed.Text)
+}
+
+func spanTexts(doc *livedoc.Document, edit string) (written, removed []string) {
+	for _, sp := range doc.Spans {
+		if sp.Edit == edit {
+			written = append(written, doc.Text[sp.Start:sp.End])
+		}
+	}
+	for _, mark := range doc.Tombstones {
+		if mark.Edit == edit {
+			removed = append(removed, mark.Removed.Text)
+		}
+	}
+	return written, removed
+}
+
+func TestAnOutsideWriteIsAnUnreviewedEditOfTheChangedWordsByTheSessionThatReportedIt(t *testing.T) {
+	agent := livedoc.Author{Kind: livedoc.AuthorAgent, SessionID: "otter", Harness: "claude", Name: "otter"}
+	unknown := livedoc.Author{Kind: livedoc.AuthorUnknown}
+	for _, tc := range []struct {
+		name   string
+		report string
+		want   livedoc.Author
+	}{
+		{"the report arrives before the watcher", "before", agent},
+		{"the report arrives after the watcher", "after", agent},
+		{"no session reports it", "", unknown},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w, root := liveWorld(t)
+			w.closeWatchWindows()
+			app, cli := w.App(), w.Client()
+			placeSessions(t, w, app, cli, "otter")
+			path := filepath.Join(root, "fox.md")
+			fsWriteFile(t, path, []byte("The quick brown fox jumps.\n"))
+			editor := liveOpen(t, app, "fox.md")
+
+			if tc.report == "before" {
+				editFiles(t, w, cli, "otter", path)
+			}
+			liveWrite(t, path, "The slow brown fox leaps.\n")
+			write := editor.next()
+			if tc.report == "after" {
+				editFiles(t, w, cli, "otter", path)
+				if claim := editor.next(); claim.Kind != "author" || claim.Edit.ID != write.Edit.ID {
+					t.Fatalf("after the late report the editor got %+v, want the write's edit claimed", claim)
+				}
+			}
+
+			edit := editor.confirmed.Edits[write.Edit.ID]
+			if edit.Author != tc.want || edit.Reviewed {
+				t.Fatalf("the outside write is %+v, want an unreviewed edit by %+v", edit, tc.want)
+			}
+			written, removed := spanTexts(editor.confirmed, edit.ID)
+			if !slices.Equal(written, []string{"slow", "leaps"}) || !slices.Equal(removed, []string{"quick", "jumps"}) {
+				t.Fatalf("the edit wrote %q and removed %q, want exactly the changed words", written, removed)
+			}
+			if editor.confirmed.Text != "The slow brown fox leaps.\n" {
+				t.Fatalf("the document holds %q", editor.confirmed.Text)
+			}
+			t.Logf("%s: edit %s by %+v wrote %q, removed %q", tc.name, edit.ID, edit.Author, written, removed)
+		})
+	}
+}
+
+func TestAnOutsideWriteLandingBeforeAPendingWriteOutIsKept(t *testing.T) {
+	w, root := liveWorld(t)
+	app := w.App()
+	path := filepath.Join(root, "race.md")
+	fsWriteFile(t, path, []byte("The quick brown fox jumps.\n"))
+	editor := liveOpen(t, app, "race.md")
+
+	editor.send("typed", insertAt(0, "Dear reader, "))
+	editor.confirm("typed")
+	w.awaitTimer(daemon.LiveDocWriteOutTimer)
+	liveWrite(t, path, "The slow brown fox jumps.\n")
+	w.clock.Fire(daemon.LiveDocWriteOutTimer)
+
+	write := editor.next()
+	if write.Edit == nil || write.Edit.Author.Kind != livedoc.AuthorUnknown {
+		t.Fatalf("the write-out answered the outside write with %+v, want it reconciled as an outside edit", write)
+	}
+	liveAwaitWrittenOut(t, app, root, "race.md")
+	if got, want := liveFile(t, root, "race.md"), "Dear reader, The slow brown fox jumps.\n"; got != want || editor.confirmed.Text != want {
+		t.Fatalf("the file holds %q and the document %q, want both changes: %q", got, editor.confirmed.Text, want)
+	}
+}
+
+func TestReviewAndRevertReachEveryEditorAsEntries(t *testing.T) {
+	w, root := liveWorld(t)
+	w.closeWatchWindows()
+	path := filepath.Join(root, "review.md")
+	fsWriteFile(t, path, []byte("one two three\n"))
+	first, second := liveOpen(t, w.App(), "review.md"), liveOpen(t, w.App(), "review.md")
+
+	liveWrite(t, path, "one 2 three\n")
+	kept := first.next().Edit.ID
+	second.next()
+	liveWrite(t, path, "one 2 three four\n")
+	reverted := first.next().Edit.ID
+	second.next()
+
+	first.p.Send(protocol.LiveDocReviewMessage{Cmd: protocol.CmdLiveDocReview, Doc: first.doc, Edits: []string{kept}})
+	first.p.Send(protocol.LiveDocRevertMessage{Cmd: protocol.CmdLiveDocRevert, Doc: first.doc, Edit: reverted})
+	for _, editor := range []*liveEditor{first, second} {
+		if review := editor.next(); review.Kind != "review" || review.EditID != kept {
+			t.Fatalf("%s got %+v, want the review of %s", editor.client, review, kept)
+		}
+		if revert := editor.next(); revert.Kind != "revert" || revert.EditID != reverted {
+			t.Fatalf("%s got %+v, want the revert of %s", editor.client, revert, reverted)
+		}
+		if editor.confirmed.Text != "one 2 three\n" || !editor.confirmed.Edits[kept].Reviewed {
+			t.Fatalf("%s holds %q with edits %+v", editor.client, editor.confirmed.Text, editor.confirmed.Edits)
+		}
+		if _, removed := spanTexts(editor.confirmed, kept); len(removed) != 0 {
+			t.Fatalf("%s still keeps %q the reviewed edit removed", editor.client, removed)
+		}
+	}
+
+	first.p.Send(protocol.LiveDocRevertMessage{Cmd: protocol.CmdLiveDocRevert, Doc: first.doc, Edit: kept})
+	refused := testworld.Await(first.p, protocol.EventLiveDocRefused, func(m protocol.LiveDocRefusedMessage) bool { return m.Doc == first.doc })
+	t.Logf("reverting the reviewed edit was refused: %s", refused.Error)
+}
+
+func diagLiveDocs(t *testing.T, vars string) int {
+	t.Helper()
+	resp, err := http.Get(vars)
+	if err != nil {
+		t.Fatalf("read %s: %v", vars, err)
+	}
+	defer resp.Body.Close()
+	var reported struct {
+		LiveDocs *int `json:"live_docs"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&reported); err != nil || reported.LiveDocs == nil {
+		t.Fatalf("decode live_docs from %s: %v", vars, err)
+	}
+	return *reported.LiveDocs
+}
+
+func TestDroppingAConnectionWritesOutAndEvictsItsDocuments(t *testing.T) {
+	w := newWorldServingDiagnostics(t, "127.0.0.1")
+	root := fsNotebookRoot(t, w)
+	vars := diagVars(w.diagPort)
+	fsWriteFile(t, filepath.Join(root, "a.md"), []byte("alpha\n"))
+	fsWriteFile(t, filepath.Join(root, "b.md"), []byte("beta\n"))
+	app, observer := w.App(), w.App()
+	for _, path := range []string{"a.md", "b.md"} {
+		editor := liveOpen(t, app, path)
+		editor.send("typed", insertAt(0, "typed "))
+		editor.confirm("typed")
+	}
+	if open := diagLiveDocs(t, vars); open != 2 {
+		t.Fatalf("with two documents open diag reports live_docs %d", open)
+	}
+
+	app.Close()
+	liveAwaitWrittenOut(t, observer, root, "a.md")
+	liveAwaitWrittenOut(t, observer, root, "b.md")
+	if open := diagLiveDocs(t, vars); open != 0 {
+		t.Fatalf("after the connection dropped diag reports live_docs %d", open)
+	}
+	if a, b := liveFile(t, root, "a.md"), liveFile(t, root, "b.md"); a != "typed alpha\n" || b != "typed beta\n" {
+		t.Fatalf("the dropped editor's typing was not written out: %q, %q", a, b)
+	}
+}
+
+func TestAJournalEntryIsAnOpOnAnOpenJournalAndAPlainWriteOtherwise(t *testing.T) {
+	w := newWorldServingDiagnostics(t, "127.0.0.1")
+	root := fsNotebookRoot(t, w)
+	vars := diagVars(w.diagPort)
+	app, cli := w.App(), w.Client()
+	placeSessions(t, w, app, cli, "otter")
+	if _, err := cli.AppendJournal("otter", "2026-07-05", "first entry"); err != nil {
+		t.Fatal(err)
+	}
+	editor := liveOpen(t, app, "journal/2026-07-05.md")
+
+	if _, err := cli.AppendJournal("otter", "2026-07-05", "second entry"); err != nil {
+		t.Fatal(err)
+	}
+	entry := editor.next()
+	if entry.Edit == nil || entry.Edit.Author.SessionID != "otter" || entry.Edit.Activity != "Journal entry" {
+		t.Fatalf("the entry on the open journal arrived as %+v, want an op by otter", entry)
+	}
+	if written, _ := spanTexts(editor.confirmed, entry.Edit.ID); len(written) != 1 || written[0] != "\nsecond entry\n" {
+		t.Fatalf("otter's span covers %q", written)
+	}
+	editor.close()
+	liveAwaitWrittenOut(t, app, root, "journal/2026-07-05.md")
+
+	if _, err := cli.AppendJournal("otter", "2026-07-05", "third entry"); err != nil {
+		t.Fatal(err)
+	}
+	if open := diagLiveDocs(t, vars); open != 0 {
+		t.Fatalf("after an entry on the closed journal diag reports live_docs %d", open)
+	}
+	if got := liveFile(t, root, "journal/2026-07-05.md"); !strings.Contains(got, "first entry") || !strings.Contains(got, "second entry") || !strings.Contains(got, "third entry") {
+		t.Fatalf("the journal holds %q", got)
+	}
+}
+
+func TestAClosedDocumentKeepsItsAttributionOnlyWithItsFile(t *testing.T) {
+	w, root := liveWorld(t)
+	w.closeWatchWindows()
+	app := w.App()
+	plain, kept := filepath.Join(root, "plain.md"), filepath.Join(root, "kept.md")
+	fsWriteFile(t, plain, []byte("nobody else wrote here\n"))
+	fsWriteFile(t, kept, []byte("one two\n"))
+
+	liveOpen(t, app, "plain.md").closeWritten(root)
+	liveWrite(t, plain, "written while closed\n")
+	fsAwaitChanged(app, func(m protocol.FsChangedMessage) bool {
+		return m.Origin == "external" && slices.Contains(m.Paths, "plain.md")
+	})
+	if reopened := liveOpen(t, app, "plain.md"); len(reopened.confirmed.Edits) != 0 {
+		t.Fatalf("a document closed with no attribution came back with edits %+v", reopened.confirmed.Edits)
+	}
+
+	editor := liveOpen(t, app, "kept.md")
+	liveWrite(t, kept, "one 2\n")
+	edit := editor.next().Edit.ID
+	editor.close()
+	reopened := liveOpen(t, app, "kept.md")
+	if reopened.confirmed.Edits[edit].ID != edit {
+		t.Fatalf("the reopened document lost edit %s: %+v", edit, reopened.confirmed.Edits)
+	}
+	reopened.closeWritten(root)
+
+	if err := os.Rename(kept, filepath.Join(root, "moved.md")); err != nil {
+		t.Fatal(err)
+	}
+	fsAwaitChanged(app, func(m protocol.FsChangedMessage) bool {
+		return m.Origin == "external" && slices.Contains(m.Paths, "moved.md")
+	})
+	moved := liveOpen(t, app, "moved.md")
+	if moved.confirmed.Edits[edit].ID != edit {
+		t.Fatalf("the renamed document lost edit %s: %+v", edit, moved.confirmed.Edits)
+	}
+	moved.closeWritten(root)
+
+	trash := filepath.Join(w.Dir, "notebook-trash")
+	trashed := func() {
+		t.Helper()
+		if err := os.MkdirAll(trash, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(filepath.Join(root, "moved.md"), filepath.Join(trash, "moved.md")); err != nil {
+			t.Fatal(err)
+		}
+		fsAwaitChanged(app, func(m protocol.FsChangedMessage) bool {
+			return m.Origin == "external" && slices.Contains(m.Paths, "moved.md")
+		})
+	}
+	restored := func() *liveEditor {
+		t.Helper()
+		w.advance(selfWriteMemory)
+		if err := os.Rename(filepath.Join(trash, "moved.md"), filepath.Join(root, "moved.md")); err != nil {
+			t.Fatal(err)
+		}
+		fsAwaitChanged(app, func(m protocol.FsChangedMessage) bool {
+			return m.Origin == "external" && slices.Contains(m.Paths, "moved.md")
+		})
+		return liveOpen(t, app, "moved.md")
+	}
+
+	trashed()
+	back := restored()
+	if back.confirmed.Edits[edit].ID != edit {
+		t.Fatalf("a document restored from the trash lost edit %s: %+v", edit, back.confirmed.Edits)
+	}
+	back.closeWritten(root)
+
+	trashed()
+	w.advance(daemon.LiveDocForgetDelay)
+	if late := restored(); len(late.confirmed.Edits) != 0 {
+		t.Fatalf("a document restored after its row was forgotten came back with edits %+v", late.confirmed.Edits)
+	}
+}
+
+// selfWriteMemory is past how long the Notebook watcher takes a file holding the daemon's last write
+// for that write, so a file restored with the same text reaches the watcher.
+const selfWriteMemory = 5 * time.Second
+
+func TestTypingTheDaemonCouldNotWriteOutSurvivesTheClose(t *testing.T) {
+	w, root := liveWorld(t)
+	app := w.App()
+	full := strings.Repeat("a", fsdoc.MaxFileSize-10) + "\n"
+	fsWriteFile(t, filepath.Join(root, "full.md"), []byte(full))
+	editor := liveOpen(t, app, "full.md")
+	editor.send("typed", insertAt(0, strings.Repeat("b", 60)))
+	editor.confirm("typed")
+	editor.close()
+
+	reopened := liveOpen(t, app, "full.md")
+	if want := strings.Repeat("b", 60) + full; reopened.confirmed.Text != want {
+		t.Fatalf("after a close whose write-out failed the document holds %d bytes, want the %d with the typing", len(reopened.confirmed.Text), len(want))
+	}
+}
+
+func TestAnOpenDocumentFollowsItsFileWhenItIsRenamed(t *testing.T) {
+	w, root := liveWorld(t)
+	w.closeWatchWindows()
+	app := w.App()
+	fsWriteFile(t, filepath.Join(root, "draft.md"), []byte("draft\n"))
+	editor := liveOpen(t, app, "draft.md")
+
+	if err := os.Rename(filepath.Join(root, "draft.md"), filepath.Join(root, "final.md")); err != nil {
+		t.Fatal(err)
+	}
+	moved := testworld.Await(app, protocol.EventLiveDocSnapshot, func(m protocol.LiveDocSnapshotMessage) bool {
+		return protocol.Deref(m.Doc) == editor.doc && m.RequestID == nil
+	})
+	if protocol.Deref(moved.Path) != "final.md" || protocol.Deref(moved.Rev) != editor.rev {
+		t.Fatalf("after the rename the editor got %+v, want final.md at rev %d", moved, editor.rev)
+	}
+	editor.send("typed", insertAt(0, "final "))
+	editor.confirm("typed")
+	editor.close()
+	liveAwaitWrittenOut(t, app, root, "final.md")
+	if got := liveFile(t, root, "final.md"); got != "final draft\n" {
+		t.Fatalf("final.md holds %q", got)
+	}
+}

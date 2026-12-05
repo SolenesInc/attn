@@ -346,6 +346,8 @@ type Daemon struct {
 	gardenSeedEventConsumerErr     error
 	gardenSeedEventConsumerStarted bool
 
+	liveDocs liveDocs
+
 	docSubsMu              sync.Mutex
 	docSubs                map[string]*docSubscription
 	docSubsSeq             int64
@@ -2577,7 +2579,7 @@ func (d *Daemon) startDiagServer(addr string) (*diag.Server, error) {
 }
 
 func (d *Daemon) diagStats() diag.Stats {
-	stats := diag.Stats{WSAddr: d.httpListener.Addr().String(), PtyBackend: "shared", DocSubscriptions: d.documentSubscriptionCount()}
+	stats := diag.Stats{WSAddr: d.httpListener.Addr().String(), PtyBackend: "shared", DocSubscriptions: d.documentSubscriptionCount(), LiveDocs: d.liveDocCount()}
 	ctx := context.Background()
 	stats.Sessions = len(d.ptyBackend.TerminalIDs(ctx))
 	if wp, ok := d.ptyBackend.(ptybackend.WorkerProcessProvider); ok {

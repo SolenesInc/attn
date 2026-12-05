@@ -39,8 +39,12 @@ func (d *Daemon) notebookStoreFor(profileID string) (*notebook.Store, error) {
 }
 
 func (d *Daemon) rootChanged(root string, paths []string) {
+	inNotebook := d.isNotebookRoot(root)
+	if inNotebook {
+		d.liveDocFilesChanged(root, paths)
+	}
 	d.broadcastFsChanged(root, originExternal, paths...)
-	if !d.isNotebookRoot(root) {
+	if !inNotebook {
 		return
 	}
 	d.notebookFilesChanged()

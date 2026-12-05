@@ -129,6 +129,7 @@ func (d *Daemon) reactFileReports(session protocol.SessionID, previous, view ses
 			d.store.CatchUpFileActivity(activity)
 		} else {
 			d.store.RecordFileActivity(activity)
+			d.liveDocEdited(session, path)
 		}
 	}
 	for _, path := range sentWhileBridged {

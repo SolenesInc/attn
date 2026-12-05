@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "150ab1d77134";
+pub const PROTOCOL_VERSION: &str = "d32c1964a9ec";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -7749,6 +7749,233 @@ pub struct ListResult {
     pub profiles: Vec<Profile>,
     #[serde(deserialize_with = "null_as_default")]
     pub sessions: Vec<Session>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct LiveDocAuthor {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub harness: Option<String>,
+    pub kind: LiveDocAuthorKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_call: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<String>,
+}
+pub type LiveDocAuthorKind = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct LiveDocCloseMessage {
+    pub cmd: String,
+    pub doc: String,
+}
+
+impl LiveDocCloseMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "live_doc_close".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct LiveDocEdit {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub activity: Option<String>,
+    pub at: String,
+    pub author: LiveDocAuthor,
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reviewed: Option<bool>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct LiveDocEntry {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edit: Option<LiveDocEdit>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edit_id: Option<String>,
+    pub kind: LiveDocEntryKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub op: Option<LiveDocOp>,
+    pub rev: i64,
+}
+pub type LiveDocEntryKind = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct LiveDocFragment {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spans: Option<Vec<LiveDocSpan>>,
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tombstones: Option<Vec<LiveDocTombstone>>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct LiveDocOp {
+    pub base: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client: Option<String>,
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub splices: Option<Vec<LiveDocSplice>>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct LiveDocOpMessage {
+    pub cmd: String,
+    pub doc: String,
+    pub op: LiveDocOp,
+}
+
+impl LiveDocOpMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "live_doc_op".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct LiveDocOpenMessage {
+    pub cmd: String,
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+}
+
+impl LiveDocOpenMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "live_doc_open".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct LiveDocOpsMessage {
+    pub doc: String,
+    #[serde(deserialize_with = "null_as_default")]
+    pub entries: Vec<LiveDocEntry>,
+    pub event: String,
+}
+
+impl LiveDocOpsMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            event: "live_doc_ops".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct LiveDocRefusedMessage {
+    pub doc: String,
+    pub error: String,
+    pub event: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub op_id: Option<String>,
+}
+
+impl LiveDocRefusedMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            event: "live_doc_refused".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct LiveDocRevertMessage {
+    pub cmd: String,
+    pub doc: String,
+    pub edit: String,
+}
+
+impl LiveDocRevertMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "live_doc_revert".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct LiveDocReviewMessage {
+    pub cmd: String,
+    pub doc: String,
+    #[serde(deserialize_with = "null_as_default")]
+    pub edits: Vec<String>,
+}
+
+impl LiveDocReviewMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            cmd: "live_doc_review".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct LiveDocSnapshotMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub doc: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub document: Option<LiveDocument>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub event: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rev: Option<i64>,
+    pub success: bool,
+}
+
+impl LiveDocSnapshotMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            event: "live_doc_snapshot".to_string(),
+            ..Self::default()
+        }
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct LiveDocSpan {
+    pub edit: String,
+    pub end: i64,
+    pub start: i64,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct LiveDocSplice {
+    pub at: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub del: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ins: Option<String>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct LiveDocTombstone {
+    pub at: i64,
+    pub edit: String,
+    pub removed: LiveDocFragment,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct LiveDocument {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edits: Option<BTreeMap<String, LiveDocEdit>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spans: Option<Vec<LiveDocSpan>>,
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tombstones: Option<Vec<LiveDocTombstone>>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct MachineAgents {

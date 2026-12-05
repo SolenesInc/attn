@@ -12,4 +12,5 @@ const (
 	crashBeforeLinkRecorded         = "pull-request-link-saved-before-record"
 	crashBeforeTeardownKill         = "session-teardown-before-kill"
 	crashAfterSuccessionCommitted   = "succession-committed"
+	crashAfterLiveDocWritten        = "live-doc-written"
 )

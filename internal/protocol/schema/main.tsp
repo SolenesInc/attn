@@ -1925,6 +1925,55 @@ model FsIndexMessage {
   request_id?: string; // set by the WS frontend to correlate the result event
 }
 
+// ---- Live documents ----
+// A live document is a Notebook markdown file the daemon holds open while an
+// editor shows it, as text plus who wrote each span. The daemon sequences every
+// change into revs and sends each one to the document's clients only, as
+// entries of live_doc_ops. The shapes match internal/livedoc's JSON, which the
+// app's notebook/live.rs reads.
+
+// Open a Notebook markdown file as a live document. Answered with
+// live_doc_snapshot carrying request_id. Opening a document this connection
+// already holds answers a fresh snapshot.
+model LiveDocOpenMessage {
+  cmd: "live_doc_open";
+  path: string; // relative to the connection's Notebook root, a .md file
+  request_id?: string;
+}
+
+// Stop showing a live document. The last close, or the drop of the last
+// client's connection, writes the document out and evicts it.
+model LiveDocCloseMessage {
+  cmd: "live_doc_close";
+  doc: string;
+}
+
+// The user's typing. op.base is the rev the op was made against: at least the
+// rev that confirmed this client's previous op, so a client keeps one op in
+// flight. The daemon transforms the op over the entries since its base and
+// confirms it with a live_doc_ops entry carrying op.id and this client's id.
+model LiveDocOpMessage {
+  cmd: "live_doc_op";
+  doc: string;
+  `op`: LiveDocOp;
+}
+
+// Mark edits reviewed: each becomes an entry, which drops the edit's removed
+// text and keeps its spans.
+model LiveDocReviewMessage {
+  cmd: "live_doc_review";
+  doc: string;
+  edits: string[];
+}
+
+// Take an unreviewed edit out: its text goes and the text it removed comes
+// back with its authors.
+model LiveDocRevertMessage {
+  cmd: "live_doc_revert";
+  doc: string;
+  edit: string;
+}
+
 model DelegateWorktreeRequest {
   repo?: string;
   branch: string;
@@ -10144,6 +10193,118 @@ model FsChangedMessage {
   root: string; // the resolved absolute root the change happened under
 }
 
+// ---- Live document results ----
+
+model LiveDocSplice {
+  at: int32; // UTF-8 byte offset in the text the splice before it left
+  del?: int32;
+  ins?: string;
+}
+
+model LiveDocOp {
+  id: string;
+  base: int32;
+  client?: string; // set by the daemon; the order of two inserts at one place
+  splices?: LiveDocSplice[];
+}
+
+enum LiveDocAuthorKind {
+  user,
+  refine,
+  agent,
+  `unknown`,
+}
+
+model LiveDocAuthor {
+  kind: LiveDocAuthorKind;
+  session_id?: string;
+  harness?: string;
+  name?: string; // the session's name when it wrote
+  model_call?: string;
+}
+
+model LiveDocEdit {
+  id: string;
+  author: LiveDocAuthor;
+  activity?: string;
+  at: string;
+  reviewed?: boolean;
+}
+
+model LiveDocSpan {
+  start: int32;
+  end: int32;
+  edit: string;
+}
+
+// A zero-width mark where an edit removed text, holding that text with its
+// own authors.
+model LiveDocTombstone {
+  at: int32;
+  edit: string;
+  removed: LiveDocFragment;
+}
+
+model LiveDocFragment {
+  text: string;
+  spans?: LiveDocSpan[]; // text no span covers is the user's
+  tombstones?: LiveDocTombstone[];
+}
+
+model LiveDocument {
+  ...LiveDocFragment;
+  edits?: Record<LiveDocEdit>;
+}
+
+// One sequenced change, applied by every client in rev order with the
+// kernel's own Apply, Revert and Review. kind splices: op, made by edit (no
+// edit: the user's typing). revert: the edit edit_id taken out, and op holds
+// the splices that made. review: edit_id marked reviewed. author: the edit
+// edit.id now has edit.author, claimed by the session that wrote it.
+enum LiveDocEntryKind {
+  splices,
+  revert,
+  review,
+  author,
+}
+
+model LiveDocEntry {
+  rev: int32;
+  kind: LiveDocEntryKind;
+  `op`?: LiveDocOp;
+  edit?: LiveDocEdit;
+  edit_id?: string;
+}
+
+// The document as of rev, to the client that opened it (request_id set), or to
+// every client after the file moved (path changed, same doc and rev).
+model LiveDocSnapshotMessage {
+  event: "live_doc_snapshot";
+  request_id?: string;
+  success: boolean;
+  error?: string;
+  doc?: string;
+  path?: string;
+  client?: string; // this connection's id in ops and entries
+  rev?: int32;
+  document?: LiveDocument;
+}
+
+model LiveDocOpsMessage {
+  event: "live_doc_ops";
+  doc: string;
+  entries: LiveDocEntry[];
+}
+
+// A command on a live document did not apply. A client whose op was refused
+// reopens the document for a snapshot.
+model LiveDocRefusedMessage {
+  event: "live_doc_refused";
+  doc: string;
+  op_id?: string;
+  error: string;
+}
+
 // Warning for non-critical issues (e.g., gh version too old)
 model DaemonWarning {
   code: string;    // e.g., "gh_version_too_old"
@@ -10747,6 +10908,9 @@ alias DaemonEvent =
   | RecordCommandUsageResultMessage
   | RecentFilesResultMessage
   | FsChangedMessage
+  | LiveDocSnapshotMessage
+  | LiveDocOpsMessage
+  | LiveDocRefusedMessage
   | TaskListResultMessage
   | TaskRetryResultMessage
   | TasksChangedMessage

@@ -767,6 +767,7 @@ func (d *Daemon) wsReadPump(client *wsClient) {
 	defer func() {
 		d.dropPendingInitialState(client)
 		d.dropFsWatchClient(client)
+		d.dropLiveDocClient(client)
 		d.detachAllSessions(client)
 		d.leaveCouriers(client)
 		d.leaveSignIns(client, true)
@@ -1082,6 +1083,16 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) {
 		d.life.Go("handleFsIndex", func() {
 			d.handleFsIndex(client, protocol.Deref(fsIndex.RequestID), protocol.Deref(fsIndex.Root), fsIndex.Extensions)
 		})
+	case protocol.CmdLiveDocOpen:
+		d.handleLiveDocOpen(client, msg.(*protocol.LiveDocOpenMessage))
+	case protocol.CmdLiveDocClose:
+		d.handleLiveDocClose(client, msg.(*protocol.LiveDocCloseMessage))
+	case protocol.CmdLiveDocOp:
+		d.handleLiveDocOp(client, msg.(*protocol.LiveDocOpMessage))
+	case protocol.CmdLiveDocReview:
+		d.handleLiveDocReview(client, msg.(*protocol.LiveDocReviewMessage))
+	case protocol.CmdLiveDocRevert:
+		d.handleLiveDocRevert(client, msg.(*protocol.LiveDocRevertMessage))
 	case protocol.CmdApprovePR:
 		d.handleApprovePRWS(client, msg.(*protocol.ApprovePRMessage))
 	case protocol.CmdMergePR:

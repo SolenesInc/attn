@@ -66,6 +66,8 @@ func main() {
 		err = chat(args)
 	case "chat-rows":
 		err = chatRows(args)
+	case "live-doc":
+		err = liveDoc(args)
 	case "-h", "--help", "help":
 		usage()
 		return
@@ -98,6 +100,7 @@ Commands:
   seed-resume --seed S         (the seed page's Resume)
   request --json PAYLOAD --event EVENT [--timeout 30s]   (prints the EVENT reply carrying PAYLOAD's request_id)
   send --json PAYLOAD                 (sends a command that has no reply)
+  live-doc --path P                   (opens the Notebook document at P, relative to the Notebook, and prints its snapshot and each entry as a JSON line until interrupted)
   presence                            (an app's connection: sends each stdin line as set_client_presence, such as {"visible":true,"system_idle_seconds":0}, and stays connected until stdin closes)
   chat --session S [--courier C] [--resume N] [--count 1] [--quiet-from N] [--quiet-for D] [--timeout 60s]
                                       (opens a courier for a chat: prints each message's bytes on the wire and inflated, acknowledges it unless quiet, and ends after count messages or courier_ended)
@@ -707,6 +710,48 @@ func newUUID() string {
 	b[6] = (b[6] & 0x0f) | 0x40
 	b[8] = (b[8] & 0x3f) | 0x80
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
+}
+
+func liveDoc(args []string) error {
+	fs := flag.NewFlagSet("live-doc", flag.ExitOnError)
+	path := fs.String("path", "", "the document's path in the Notebook (required)")
+	fs.Parse(args)
+	if *path == "" {
+		return errors.New("--path is required")
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	conn, _, err := websocket.Dial(ctx, wsURL(), nil)
+	if err != nil {
+		return fmt.Errorf("dial %s: %w", wsURL(), err)
+	}
+	conn.SetReadLimit(16 << 20)
+	defer conn.Close(websocket.StatusNormalClosure, "")
+	if _, err := hello(ctx, conn); err != nil {
+		return err
+	}
+	body, err := json.Marshal(protocol.LiveDocOpenMessage{Cmd: protocol.CmdLiveDocOpen, Path: *path, RequestID: protocol.Ptr(newID("live-doc"))})
+	if err != nil {
+		return err
+	}
+	if err := conn.Write(ctx, websocket.MessageText, body); err != nil {
+		return fmt.Errorf("write: %w", err)
+	}
+	for {
+		_, data, err := conn.Read(ctx)
+		if ctx.Err() != nil {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("read: %w", err)
+		}
+		var event struct {
+			Event string `json:"event"`
+		}
+		if json.Unmarshal(data, &event) == nil && strings.HasPrefix(event.Event, "live_doc_") {
+			fmt.Println(string(data))
+		}
+	}
 }
 
 func presenceReports() error {

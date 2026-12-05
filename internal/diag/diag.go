@@ -18,6 +18,7 @@ type Stats struct {
 	PtyBackend       string         `json:"pty_backend"`
 	WorkerPIDs       map[string]int `json:"worker_pids,omitempty"`
 	DocSubscriptions int            `json:"doc_subscriptions"`
+	LiveDocs         int            `json:"live_docs"`
 }
 
 type StatsFunc func() Stats
@@ -92,6 +93,7 @@ func (s *Server) handleVars(w http.ResponseWriter, _ *http.Request) {
 		"pty_backend":         stats.PtyBackend,
 		"worker_pids":         stats.WorkerPIDs,
 		"doc_subscriptions":   stats.DocSubscriptions,
+		"live_docs":           stats.LiveDocs,
 		"memstats": map[string]any{
 			"heap_alloc":        process.HeapAlloc,
 			"heap_sys":          process.HeapSys,

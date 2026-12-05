@@ -182,6 +182,7 @@ func (d *Daemon) recordEditedFiles(sessionID protocol.SessionID, paths []string)
 	}
 	for _, path := range paths {
 		d.store.RecordFileActivity(store.FileActivity{Host: d.store.MachineID(), Path: path, Source: store.FileActivitySourceEdited, SessionID: sessionID, At: now})
+		d.liveDocEdited(sessionID, path)
 	}
 	return true
 }

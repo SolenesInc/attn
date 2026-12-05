@@ -70,30 +70,13 @@ var journalDateRE = sync.OnceValue(func() *regexp.Regexp {
 })
 
 func (s *Store) AppendJournal(dateISO, entry string) (relPath string, hash string, err error) {
-	if !journalDateRE().MatchString(dateISO) {
-		return "", "", fmt.Errorf("notebook: invalid journal date %q (want YYYY-MM-DD)", dateISO)
+	rel, err := JournalPath(dateISO)
+	if err != nil {
+		return "", "", err
 	}
-	if strings.TrimSpace(entry) == "" {
-		return "", "", fmt.Errorf("notebook: empty journal entry")
-	}
-	rel := path.Join(DirJournal, dateISO+".md")
-	hash, err = s.appendToNote(rel, entry, newJournalDoc(dateISO))
-	return rel, hash, err
-}
-
-func newJournalDoc(dateISO string) func() Document {
-	return func() Document {
-		return Document{
-			Frontmatter: map[string]any{"type": TypeJournal},
-			Body:        "# " + dateISO + "\n",
-		}
-	}
-}
-
-func (s *Store) appendToNote(rel, entry string, newDoc func() Document) (hash string, err error) {
 	abs, err := s.abs(rel)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 
 	s.mu.Lock()
@@ -101,23 +84,41 @@ func (s *Store) appendToNote(rel, entry string, newDoc func() Document) (hash st
 
 	existing, statErr := os.ReadFile(abs)
 	if statErr != nil && !os.IsNotExist(statErr) {
-		return "", statErr
+		return "", "", statErr
 	}
-	var doc Document
-	if statErr == nil {
+	out, err := AppendedJournal(existing, statErr == nil, dateISO, entry)
+	if err != nil {
+		return "", "", err
+	}
+	if err := writeAtomic(abs, out); err != nil {
+		return "", "", err
+	}
+	return rel, Hash(out), nil
+}
+
+func JournalPath(dateISO string) (string, error) {
+	if !journalDateRE().MatchString(dateISO) {
+		return "", fmt.Errorf("notebook: invalid journal date %q (want YYYY-MM-DD)", dateISO)
+	}
+	return path.Join(DirJournal, dateISO+".md"), nil
+}
+
+// AppendedJournal answers the journal of dateISO after entry is added at its end, given what its file
+// holds when it exists.
+func AppendedJournal(existing []byte, exists bool, dateISO, entry string) ([]byte, error) {
+	if strings.TrimSpace(entry) == "" {
+		return nil, fmt.Errorf("notebook: empty journal entry")
+	}
+	doc := Document{Frontmatter: map[string]any{"type": TypeJournal}, Body: "# " + dateISO + "\n"}
+	if exists {
 		doc = ParsePermissive(existing)
-	} else {
-		doc = newDoc()
 	}
 	doc.Body = strings.TrimRight(doc.Body, "\n") + "\n\n" + strings.TrimRight(entry, "\n") + "\n"
 	out := doc.Bytes()
 	if int64(len(out)) > MaxFileSize {
-		return "", fmt.Errorf("notebook: %s exceeds %d bytes", rel, MaxFileSize)
+		return nil, fmt.Errorf("notebook: %s exceeds %d bytes", path.Join(DirJournal, dateISO+".md"), MaxFileSize)
 	}
-	if err := writeAtomic(abs, out); err != nil {
-		return "", err
-	}
-	return Hash(out), nil
+	return out, nil
 }
 
 const listFrontmatterScanLimit = 64 << 10

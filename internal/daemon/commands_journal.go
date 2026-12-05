@@ -35,7 +35,17 @@ func (d *Daemon) runJournalAppend(_ context.Context, c command.Caller, a command
 	if err != nil {
 		return nil, fail(err)
 	}
-	var rel, hash string
+	rel, err := notebook.JournalPath(date)
+	if err != nil {
+		return nil, fail(err)
+	}
+	hash, live, err := d.appendLiveJournal(store.Root(), rel, date, entry, d.sessionAuthor(c.Session))
+	if err != nil {
+		return nil, fail(err)
+	}
+	if live {
+		return protocol.JournalAppendResult{RelPath: rel, Hash: hash}, nil
+	}
 	d.mutateRoot(store.Root(), func() []notebook.SelfWrite {
 		if rel, hash, err = store.AppendJournal(date, entry); err != nil {
 			return nil
