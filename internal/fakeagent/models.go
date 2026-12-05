@@ -44,6 +44,8 @@ func claudeModelDiscovery() int {
 	return 0
 }
 
+const CodexDefaultEffort = "medium"
+
 func codexModelDiscovery() int {
 	decoder := json.NewDecoder(os.Stdin)
 	encoder := json.NewEncoder(os.Stdout)
@@ -69,7 +71,7 @@ func codexModelDiscovery() int {
 				for _, effort := range []string{"low", "medium", "high", "xhigh", "max", "ultra"} {
 					efforts = append(efforts, map[string]string{"reasoningEffort": effort})
 				}
-				models = append(models, map[string]any{"id": id, "model": id, "displayName": id, "supportedReasoningEfforts": efforts})
+				models = append(models, map[string]any{"id": id, "model": id, "displayName": id, "supportedReasoningEfforts": efforts, "defaultReasoningEffort": CodexDefaultEffort})
 			}
 			result = map[string]any{"data": models, "nextCursor": nil}
 		}

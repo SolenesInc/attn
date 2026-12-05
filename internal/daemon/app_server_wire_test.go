@@ -334,9 +334,9 @@ func TestAppServerOffersItsProvidersModelsWithoutKeepingItsServer(t *testing.T) 
 			protocol.EventHarnessModelsResult, func(r protocol.HarnessModelsResultMessage) bool { return r.RequestID == "server-models" })
 		var offered []string
 		for _, m := range found.Models {
-			offered = append(offered, m.Provider+" "+m.ID+" "+string(m.EffortSupport)+" "+strings.Join(m.EffortLevels, ","))
+			offered = append(offered, m.Provider+" "+m.ID+" "+string(m.EffortSupport)+" "+strings.Join(m.EffortLevels, ",")+" default "+protocol.Deref(m.DefaultEffort))
 		}
-		want := []string{"claude claude/opus supported low,medium,high", "openai openai/gpt-5.5 supported low,high", "openai openai/gpt-image unsupported "}
+		want := []string{"claude claude/opus supported low,medium,high default ", "openai openai/gpt-5.5 supported low,high default high", "openai openai/gpt-image unsupported  default "}
 		if !found.Success || !slices.Equal(offered, want) {
 			t.Fatalf("app-server's models = %q (%+v), want %q", offered, found, want)
 		}

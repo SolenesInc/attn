@@ -93,6 +93,7 @@ func readCodexModels(stdout io.Reader, stdin io.Writer) ([]protocol.HarnessModel
 				Efforts     *[]struct {
 					Effort string `json:"reasoningEffort"`
 				} `json:"supportedReasoningEfforts"`
+				DefaultEffort *string `json:"defaultReasoningEffort"`
 			} `json:"data"`
 			NextCursor *string `json:"nextCursor"`
 		}
@@ -127,7 +128,7 @@ func readCodexModels(stdout io.Reader, stdin io.Writer) ([]protocol.HarnessModel
 					support = protocol.ModelCapabilitySupportSupported
 				}
 			}
-			result = append(result, protocol.HarnessModel{Harness: "codex", ID: modelID, Name: m.DisplayName, Description: m.Description, EffortSupport: support, EffortLevels: levels, Access: protocol.ModelCapabilitySupportUnknown})
+			result = append(result, protocol.HarnessModel{Harness: "codex", ID: modelID, Name: m.DisplayName, Description: m.Description, EffortSupport: support, EffortLevels: levels, DefaultEffort: m.DefaultEffort, Access: protocol.ModelCapabilitySupportUnknown})
 		}
 		if page.NextCursor == nil || *page.NextCursor == "" {
 			break

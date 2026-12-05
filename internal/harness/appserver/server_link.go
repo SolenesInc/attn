@@ -139,10 +139,11 @@ func (l *Link) recoverViews(ctx context.Context) {
 type serverProviderModels struct {
 	Provider string `json:"provider"`
 	Models   []struct {
-		ID          string   `json:"id"`
-		Name        string   `json:"name"`
-		Description string   `json:"description"`
-		Efforts     []string `json:"efforts"`
+		ID            string   `json:"id"`
+		Name          string   `json:"name"`
+		Description   string   `json:"description"`
+		Efforts       []string `json:"efforts"`
+		DefaultEffort *string  `json:"defaultEffort"`
 	} `json:"models"`
 }
 
@@ -206,7 +207,7 @@ func (l *Link) models(ctx context.Context, refresh bool) ([]protocol.HarnessMode
 			if len(m.Efforts) > 0 {
 				effort = protocol.ModelCapabilitySupportSupported
 			}
-			models = append(models, protocol.HarnessModel{Harness: l.b.agent, Provider: p.Provider, ID: catalogID(p.Provider, m.ID), Family: protocol.Ptr(m.ID), Name: m.Name, Description: m.Description, EffortSupport: effort, EffortLevels: append([]string{}, m.Efforts...), Access: protocol.ModelCapabilitySupportUnknown, OneShot: protocol.ModelCapabilitySupportUnknown})
+			models = append(models, protocol.HarnessModel{Harness: l.b.agent, Provider: p.Provider, ID: catalogID(p.Provider, m.ID), Family: protocol.Ptr(m.ID), Name: m.Name, Description: m.Description, EffortSupport: effort, EffortLevels: append([]string{}, m.Efforts...), DefaultEffort: m.DefaultEffort, Access: protocol.ModelCapabilitySupportUnknown, OneShot: protocol.ModelCapabilitySupportUnknown})
 		}
 	}
 	return models, nil

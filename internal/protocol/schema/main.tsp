@@ -1396,6 +1396,7 @@ model HarnessModel {
   description: string;
   effort_support: ModelCapabilitySupport;
   effort_levels: string[];
+  default_effort?: string; // The effort the model runs at when none is asked, as its harness reports it.
   access: ModelCapabilitySupport;
   one_shot: ModelCapabilitySupport;
   detail: string;

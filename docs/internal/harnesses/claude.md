@@ -323,6 +323,9 @@ Rules for adding claims: [Harness behavior](../harnesses.md).
   under `--allowedTools`. Under `-p --output-format json --json-schema`,
   `--verbose` wraps output in an event array whose last `type: "result"` holds
   `structured_output`, `usage`, `modelUsage`, `total_cost_usd` `[2.1.310]`.
+- **Model list:** the `initialize` answer's `models` give `supportsEffort` and
+  `supportedEffortLevels` per model, and no default effort, per model or for
+  the list `[2.1.337]`.
 - **Large cold inputs:** `claude --print` reads stdin whole (tested to 1 MiB)
   and `--system-prompt-file` carries instructions whole (tested to 1 MiB)
   `[2.1.329–330]`.

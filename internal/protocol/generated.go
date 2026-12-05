@@ -7056,6 +7056,9 @@ type HarnessModel struct {
 	// Access corresponds to the JSON schema field "access".
 	Access ModelCapabilitySupport `json:"access"`
 
+	// DefaultEffort corresponds to the JSON schema field "default_effort".
+	DefaultEffort *string `json:"default_effort,omitempty,omitzero"`
+
 	// Description corresponds to the JSON schema field "description".
 	Description string `json:"description"`
 

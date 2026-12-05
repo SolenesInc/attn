@@ -226,14 +226,15 @@ func (p ServerProvider) ephemeralRefusal() string {
 }
 
 type ServerModel struct {
-	ID      string   `json:"id"`
-	Name    string   `json:"name"`
-	Efforts []string `json:"efforts"`
+	ID            string   `json:"id"`
+	Name          string   `json:"name"`
+	Efforts       []string `json:"efforts"`
+	DefaultEffort string   `json:"defaultEffort,omitempty"`
 }
 
 var serverProviders = []ServerProvider{
 	{ID: "claude", Status: "ready", Models: []ServerModel{{ID: "opus", Name: "Opus", Efforts: []string{"low", "medium", "high"}}}},
-	{ID: "openai", Status: "ready", Models: []ServerModel{{ID: "gpt-5.5", Name: "GPT-5.5", Efforts: []string{"low", "high"}}, {ID: "gpt-image", Name: "Image", Efforts: []string{}}}},
+	{ID: "openai", Status: "ready", Models: []ServerModel{{ID: "gpt-5.5", Name: "GPT-5.5", Efforts: []string{"low", "high"}, DefaultEffort: "high"}, {ID: "gpt-image", Name: "Image", Efforts: []string{}}}},
 }
 
 type ServerTarget struct {

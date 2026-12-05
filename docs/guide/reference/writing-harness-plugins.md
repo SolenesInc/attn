@@ -470,9 +470,11 @@ closing the connection ends it too. `conversation/start` then takes
 The `author` is the user's name, as both `id` and `name`, for user input, and
 `{id: "attn", name: "attn"}` for notices.
 `models/list` returns providers with `provider` and `models`, where each model
-has `id`, `name`, `description` and `efforts`. Attn lists each model as
-`provider/id`, with `id` as its `family`, and passes that name as `model` when
-it launches a view.
+has `id`, `name`, `description` and `efforts`, and optionally `defaultEffort`,
+one of its `efforts`, which the model runs at when none is named and which the
+model picker shows on its Default row. Attn lists each model as `provider/id`,
+with `id` as its `family`, and passes that name as `model` when it launches a
+view.
 
 `status/watch` starts with `{_tag: "trees", trees: [...]}` for busy
 conversation trees (each user-started conversation and each worker is its own
