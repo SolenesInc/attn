@@ -1512,6 +1512,21 @@ model MachinesReadResultMessage {
   machines: MachineReading[];
 }
 
+model MachineProcessesResultMessage {
+  event: "machine_processes_result";
+  request_id: string;
+  success: boolean;
+  error?: string;
+  processes?: MachineProcesses;
+}
+
+model MachineSignalResultMessage {
+  event: "machine_signal_result";
+  request_id: string;
+  success: boolean;
+  error?: string;
+}
+
 model HarnessTargetsMessage {
   cmd: "harness_targets";
   request_id: string;
@@ -4099,6 +4114,81 @@ model MachineReading {
 
 model MachinesResult {
   machines: MachineReading[]; // The home first, then the outposts by name
+}
+
+enum MachineProcessSort {
+  cpu,
+  memory,
+}
+
+// Lists the processes of the machine host names, grouped by owner, while machines_enabled is on. The machine
+// keeps the processes whose name, command line or owner's name holds filter, ignoring case, and answers with the
+// limit of them that use the most of sort.
+@extension("x-on", #{ machine: "host" })
+model MachineProcessesMessage {
+  cmd: "machine_processes";
+  host: string;
+  request_id?: string;
+  filter?: string;
+  sort: MachineProcessSort;
+  limit: int32;
+}
+
+model MachineProcess {
+  pid: int32;
+  started_at: string; // RFC3339; with pid, names the process for machine_signal
+  name: string;
+  command: string; // The command line; the name alone where the machine's user cannot read it
+  user: string;
+  cpu_cores: float64;
+  memory: safeint; // Resident bytes
+}
+
+// session: an agent or shell session; terminal: a terminal no session shows; attn: the daemon and the PTY hosts.
+enum MachineProcessOwnerKind {
+  session,
+  terminal,
+  attn,
+}
+
+// The session or terminal whose shell is an ancestor of the process, or attn itself.
+model MachineProcessOwner {
+  kind: MachineProcessOwnerKind;
+  id?: string; // The session or terminal id
+  name: string;
+}
+
+// One owner's processes. The totals count every process of the owner the filter kept; processes holds those among
+// the limit.
+model MachineProcessGroup {
+  owner?: MachineProcessOwner; // Absent: not started by attn
+  cpu_cores: float64;
+  memory: safeint;
+  count: int32;
+  processes: MachineProcess[];
+}
+
+model MachineProcesses {
+  groups: MachineProcessGroup[]; // By the sort's total, largest first
+  total: int32; // The processes the filter kept
+  cpu_window_ms: int32; // The span cpu_cores averages over
+}
+
+enum MachineSignal {
+  term,
+  kill,
+}
+
+// Sends a signal to one process of the machine host names, while machines_enabled is on. The machine refuses when
+// pid now names a process with another start time.
+@extension("x-on", #{ machine: "host" })
+model MachineSignalMessage {
+  cmd: "machine_signal";
+  host: string;
+  request_id?: string;
+  pid: int32;
+  started_at: string;
+  signal: MachineSignal;
 }
 
 @extension("x-on", #{ session: "session_id" })
@@ -10530,6 +10620,8 @@ alias DaemonEvent =
   | HarnessModelsResultMessage
   | HarnessTargetsResultMessage
   | MachinesReadResultMessage
+  | MachineProcessesResultMessage
+  | MachineSignalResultMessage
   | AgentCatalogResultMessage
   | SettingsUpdatedMessage
   | GitHubHostsUpdatedMessage

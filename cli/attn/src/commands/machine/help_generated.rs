@@ -3,12 +3,13 @@
 #![allow(clippy::all, clippy::pedantic)]
 
 #[rustfmt::skip]
-pub const GROUP_HELP: &str = "usage: attn machine <command>\n\nEach machine of this home, read when you ask: what it has, what it uses now, and\none health word the home derives from them. Needs the experimental setting\nmachines_enabled.\nUse attn machine <command> --help for one command's syntax and flags.\n\ncommands:\n  ls [--json]\n        each machine's capacity, vitals and health\n\nflags:\n  --json                         print the result as JSON (every command that prints a result)\n";
+pub const GROUP_HELP: &str = "usage: attn machine <command>\n\nEach machine of this home, read when you ask: what it has, what it uses now, one\nhealth word the home derives from them, and its processes grouped by the session\nthey descend from. Needs the experimental setting machines_enabled.\nUse attn machine <command> --help for one command's syntax and flags.\n\ncommands:\n  ls [--json]\n        each machine's capacity, vitals and health\n  ps <machine> [--filter <text>] [--sort cpu|memory] [--limit <n>] [--json]\n        one machine's processes, grouped by the session they descend from\n\nflags:\n  --json                         print the result as JSON (every command that prints a result)\n";
 
 #[rustfmt::skip]
 pub fn help(verb: &str) -> &'static str {
     match verb {
         "ls" => "ls [--json]\n      Asks every machine of this home for its vitals at once and prints one line\n      for each: its health and why, busy cores of its cores, memory available of\n      its memory, free disk, its live agents, and how the home reaches it.\n      Health is one of ok, busy (the CPU is mostly in use and nothing waits),\n      strained (work waits on memory or disk, memory is nearly gone, or a disk\n      is nearly full) and unreachable (the bridge is down or the machine did not\n      answer within 3 seconds). An unreachable machine keeps its agent count.\n      Use it to pick a machine for work, such as a task that needs macOS, or to\n      see why one is slow.\n\nflags:\n  --json                         print the result as JSON\n",
+        "ps" => "ps <machine> [--filter <text>] [--sort cpu|memory] [--limit <n>] [--json]\n      Lists the processes of one machine that use the most CPU or memory,\n      grouped by owner: the agent or shell session whose terminal they descend\n      from, a terminal no session shows, attn itself, or \"not started by attn\".\n      Each group shows its totals over every process of it the filter keeps. The\n      filter keeps a process whose name, command line or owner's name holds the\n      text, ignoring case. Use it to find what is slowing a machine and which\n      agent started it. It sends no signal: stop a process of your own from your\n      shell.\n\n      Example: attn machine ps oma --filter cargo --sort memory\n\nflags:\n  --filter <text>                keep the processes whose name, command line or owner's name holds this text\n  --sort cpu|memory              what the processes are ranked by (default: cpu)\n  --limit <n>                    how many processes to list (default 20)\n  --json                         print the result as JSON\n",
         _ => panic!("unknown verb: {verb}"),
     }
 }
@@ -17,6 +18,7 @@ pub fn help(verb: &str) -> &'static str {
 pub fn usage(verb: &str) -> &'static str {
     match verb {
         "ls" => "ls [--json]",
+        "ps" => "ps <machine> [--filter <text>] [--sort cpu|memory] [--limit <n>] [--json]",
         _ => panic!("unknown verb: {verb}"),
     }
 }

@@ -3,7 +3,8 @@
 Each machine of the home, the home's own computer and each outpost, with one
 health word the home derives from the vitals the machine answers with. People
 watch it in the Machines tile, the title bar's chip and Settings → Machines.
-Agents read it with `attn machine ls` to pick a machine for work. Nothing
+Agents read it with `attn machine ls` to pick a machine for work, and
+`attn machine ps` to see what runs on one and which session started it. Nothing
 samples a machine while nobody asks. Behind the experimental
 `machines_enabled`, off by default: while it is off the app shows none of it
 and `attn machine` refuses and names the setting.
@@ -11,6 +12,7 @@ and `attn machine` refuses and names the setting.
 ## Sub-features
 
 - `machine-ls`: every machine's capacity, vitals, health, why, agents and reach, read at once when asked.
+- `machine-ps`: one machine's processes grouped by owner (the session or terminal whose shell they descend from, attn, or "not started by attn"), with each group's totals; the machine filters, sorts and limits. The routed `machine_signal` sends TERM or KILL by pid and start time; no CLI command sends one.
 - `machines-tile`: a card per machine (health, why, a busy-cores sparkline since the tile showed, up to a minute, free memory, agents, reach) and the chosen machine's vitals line. A home with one machine shows only the line. The tile pops out into its own window like any tile.
 - `machines-chip`: while a machine is not `ok`, the title bar names the worst and counts the other machines that are not `ok`, and opens the tile.
 - `settings-health`: each Settings → Machines row shows its machine's health and why.
@@ -31,6 +33,7 @@ and `attn machine` refuses and names the setting.
 
 - `attn machine ls [--json]` (`internal/catalog/content/machine.yaml`, `cli/attn/src/commands/machine/`, handler `internal/daemon/machines.go`), and the tool `machine_ls` when `agent_tools_enabled` is on. The home asks every machine with `machine_vitals` (`internal/daemon/machines_machine.go`, `internal/machinevitals`) and derives health in `internal/machinehealth`.
 - The app asks with the protocol command `machines_read`, the same reading `machine ls` prints.
+- `attn machine ps <machine> [--filter <text>] [--sort cpu|memory] [--limit <n>] [--json]` (handler `internal/daemon/machine_processes.go`, readers in `internal/machinevitals/processes*.go`), and the tool `machine_ps`. It sends the routed `machine_processes`; `machine_signal` has no CLI or app way in yet.
 
 ### Triggers
 
@@ -50,6 +53,7 @@ Preconditions:
 - **One machine.** Run `./attn machine ls`: one row, `REACH` `here`. Press `mod+alt+shift+m`: the tile docks, `machines.vitals` leads with the machine's name and health, and no `machines.card.` key exists.
 - **An unreachable outpost.** Add `drive-op` at `unreachable.invalid` in Settings → Machines as [outposts.md](outposts.md) does, and wait for `bridge state '{"of":"outposts","expect":{"$some":{"name":"drive-op","state":"lost"}}}'`. Within 10 s `settings.machine.<id>.health` reads `unreachable` and `.health.reason` `the bridge is down`. Press `escape`: `titlebar.machines` is named `Machines: drive-op unreachable`. Press it: the tile docks with a card for each machine, and `machines.card.<drive-op id>.reason` reads `the bridge is down`. `./attn machine ls` prints the same health and why.
 - **A real build.** With the tile on screen, start a cold build with its PID captured, such as `{ cargo build --manifest-path native/Cargo.toml -p attn-app --target-dir $P/t > $P/build.log 2>&1 & echo $! > $P/build.pid; }`, and read the home card's line from `bridge tree` every 2 s. Its busy cores rise toward the machine's cores and fall back after the build, and its health turns `busy` while at least 80% of the cores are busy. `./attn machine ls` agrees within one ask: each answer averages busy cores since the previous ask, the app's or the CLI's.
+- **A process table.** On an outpost, open a shell session with `wsctl add-session --host <outpost> --agent shell --cwd <dir>` and run a build in its foreground, such as `make -j6` over a generated C project. `./attn machine ps <outpost> --filter cc1` lists the compilers under `<session name> (session)` with the group's CPU, memory and count; `--filter <session name>` lists everything the session started, and `--sort memory --limit 3` keeps three rows of the same total. A process with an argument over 4096 bytes comes back cut there, ending in `…`.
 - **Choose a machine.** Press `machines.card.<id>`: it is picked and `machines.vitals` shows that machine.
 - **Draws.** Quit with `mod+shift+q`, so the quit hook writes `<appLocalDataDir>/debug/perf/perf.json`; `attn instance stop-app` does not write it. Its `frames.total` counts the run's frames. Run the same 60 s idle three ways from a fresh launch: off, on with the tile closed (the chip only), and on with the tile docked. The chip-only run draws only when the chip appears, as the off run draws nothing after launch. The tile run draws one frame per changed answer, about 30 a minute.
 - **Proof.** In `$P`, keep `./attn machine ls` before and during the build, the card lines with their times, `bridge shot` of the tile idle and during the build, and each run's `perf.json` total. Stop the build only by its captured PID, or let it finish.
@@ -65,12 +69,14 @@ Preconditions:
 ## Tests
 
 - Wire: `native/crates/attn-app/tests/wire/machines.rs` (cards, unreachable, one machine, the chip, the chord, off, cadence, a covered window, a popped-out tile, and the draws), and the health tags in `native/crates/attn-app/tests/wire/settings/machines.rs`.
-- Stack: `cmd/attnd/machines_stack_test.go` for `attn machine ls`.
+- Wire: `internal/daemon/machine_processes_wire_test.go` (a shell's process under its session, the owner filter and the limit, a signal refused for another start time and sent for the listed one, and both refusals while off).
+- Stack: `cmd/attnd/machines_stack_test.go` for `attn machine ls` and `attn machine ps` on an outpost.
 - Screenshot tour: the `machines-typical`, `machines-unreachable`, `machines-single`, `machines-narrow` and `settings-machines-health` scenes in `native/crates/attn-app/examples/screenshot_tour.rs`.
 
 ## Gotchas
 
 - The chip and the Settings tags follow the window's last answer, so they can lag a new outpost by up to 10 s while only the title bar shows.
 - `attn machine ls` and the app share each machine's sampling: an ask from one shortens the span the other's next answer averages over.
+- On macOS, another user's process shows its short name with `0.0` CPU and `0 MB`: macOS answers its command line, CPU and memory only to its own user or root.
 - Working but wrong: a sparkline's history is colored by the machine's health now, so a machine that just became `ok` shows its busy minute in green.
 - A sparkline starts afresh each time the tile shows: while only the chip shows, the window keeps no history, since its answers come five times less often.

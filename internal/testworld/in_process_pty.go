@@ -184,6 +184,16 @@ func (b *InProcessPTY) TerminalIDs(_ context.Context) []harness.TerminalID {
 	return ids
 }
 
+func (b *InProcessPTY) ShellPIDs(_ context.Context) map[string]int {
+	pids := map[string]int{}
+	for _, id := range b.manager.SessionIDs() {
+		if info, err := b.manager.SessionInfo(id); err == nil && info.PID > 0 {
+			pids[id] = info.PID
+		}
+	}
+	return pids
+}
+
 func (b *InProcessPTY) Recover(_ context.Context) (ptybackend.RecoveryReport, error) {
 	return ptybackend.RecoveryReport{Recovered: len(b.manager.SessionIDs())}, nil
 }

@@ -252,6 +252,11 @@ type WorkerProcessProvider interface {
 	WorkerPIDs(ctx context.Context) map[string]int
 }
 
+// ShellProcessProvider maps each terminal to the pid of the process its PTY runs.
+type ShellProcessProvider interface {
+	ShellPIDs(ctx context.Context) map[string]int
+}
+
 type ScreenSnapshotProvider interface {
 	ScreenSnapshot(ctx context.Context, id harness.TerminalID) (pty.ScreenSnapshotInfo, error)
 }

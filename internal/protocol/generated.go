@@ -8565,6 +8565,116 @@ type MachinePressure struct {
 	MemoryLevel *MachineMemoryLevel `json:"memory_level,omitempty,omitzero"`
 }
 
+type MachineProcess struct {
+	// Command corresponds to the JSON schema field "command".
+	Command string `json:"command"`
+
+	// CpuCores corresponds to the JSON schema field "cpu_cores".
+	CpuCores float64 `json:"cpu_cores"`
+
+	// Memory corresponds to the JSON schema field "memory".
+	Memory int `json:"memory"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// Pid corresponds to the JSON schema field "pid".
+	Pid int `json:"pid"`
+
+	// StartedAt corresponds to the JSON schema field "started_at".
+	StartedAt string `json:"started_at"`
+
+	// User corresponds to the JSON schema field "user".
+	User string `json:"user"`
+}
+
+type MachineProcessGroup struct {
+	// Count corresponds to the JSON schema field "count".
+	Count int `json:"count"`
+
+	// CpuCores corresponds to the JSON schema field "cpu_cores".
+	CpuCores float64 `json:"cpu_cores"`
+
+	// Memory corresponds to the JSON schema field "memory".
+	Memory int `json:"memory"`
+
+	// Owner corresponds to the JSON schema field "owner".
+	Owner *MachineProcessOwner `json:"owner,omitempty,omitzero"`
+
+	// Processes corresponds to the JSON schema field "processes".
+	Processes []MachineProcess `json:"processes"`
+}
+
+type MachineProcessOwner struct {
+	// ID corresponds to the JSON schema field "id".
+	ID *string `json:"id,omitempty,omitzero"`
+
+	// Kind corresponds to the JSON schema field "kind".
+	Kind MachineProcessOwnerKind `json:"kind"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+}
+
+type MachineProcessOwnerKind string
+
+const MachineProcessOwnerKindAttn MachineProcessOwnerKind = "attn"
+const MachineProcessOwnerKindSession MachineProcessOwnerKind = "session"
+const MachineProcessOwnerKindTerminal MachineProcessOwnerKind = "terminal"
+
+type MachineProcessSort string
+
+const MachineProcessSortCpu MachineProcessSort = "cpu"
+const MachineProcessSortMemory MachineProcessSort = "memory"
+
+type MachineProcesses struct {
+	// CpuWindowMs corresponds to the JSON schema field "cpu_window_ms".
+	CpuWindowMs int `json:"cpu_window_ms"`
+
+	// Groups corresponds to the JSON schema field "groups".
+	Groups []MachineProcessGroup `json:"groups"`
+
+	// Total corresponds to the JSON schema field "total".
+	Total int `json:"total"`
+}
+
+type MachineProcessesMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Filter corresponds to the JSON schema field "filter".
+	Filter *string `json:"filter,omitempty,omitzero"`
+
+	// Host corresponds to the JSON schema field "host".
+	Host string `json:"host"`
+
+	// Limit corresponds to the JSON schema field "limit".
+	Limit int `json:"limit"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID *string `json:"request_id,omitempty,omitzero"`
+
+	// Sort corresponds to the JSON schema field "sort".
+	Sort MachineProcessSort `json:"sort"`
+}
+
+type MachineProcessesResultMessage struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Processes corresponds to the JSON schema field "processes".
+	Processes *MachineProcesses `json:"processes,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Success corresponds to the JSON schema field "success".
+	Success bool `json:"success"`
+}
+
 type MachineReach string
 
 const MachineReachConnecting MachineReach = "connecting"
@@ -8594,6 +8704,46 @@ type MachineReading struct {
 	// Vitals corresponds to the JSON schema field "vitals".
 	Vitals *MachineVitals `json:"vitals,omitempty,omitzero"`
 }
+
+type MachineSignal string
+
+const MachineSignalKill MachineSignal = "kill"
+
+type MachineSignalMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Host corresponds to the JSON schema field "host".
+	Host string `json:"host"`
+
+	// Pid corresponds to the JSON schema field "pid".
+	Pid int `json:"pid"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID *string `json:"request_id,omitempty,omitzero"`
+
+	// Signal corresponds to the JSON schema field "signal".
+	Signal MachineSignal `json:"signal"`
+
+	// StartedAt corresponds to the JSON schema field "started_at".
+	StartedAt string `json:"started_at"`
+}
+
+type MachineSignalResultMessage struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Success corresponds to the JSON schema field "success".
+	Success bool `json:"success"`
+}
+
+const MachineSignalTerm MachineSignal = "term"
 
 type MachineVitals struct {
 	// Capacity corresponds to the JSON schema field "capacity".

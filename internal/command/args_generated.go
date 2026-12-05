@@ -198,6 +198,7 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"journal append":          {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"list":                    {needsSession: false, anyone: true, sessionFlag: false, runsWithoutDaemon: false},
 		"machine ls":              {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
+		"machine ps":              {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"nav status":              {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"nav check":               {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"nav link":                {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
@@ -726,6 +727,13 @@ type ListArgs struct {
 }
 
 type MachineLsArgs struct {
+}
+
+type MachinePsArgs struct {
+	Machine string `json:"machine,omitempty"`
+	Filter  string `json:"filter,omitempty"`
+	Sort    string `json:"sort,omitempty"`
+	Limit   *int64 `json:"limit,omitempty"`
 }
 
 type NavStatusArgs struct {

@@ -922,6 +922,10 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) {
 		d.life.Go("handleHarnessTargets", func() { d.handleHarnessTargets(client, msg.(*protocol.HarnessTargetsMessage)) })
 	case protocol.CmdMachinesRead:
 		d.life.Go("handleMachinesRead", func() { d.handleMachinesRead(client, msg.(*protocol.MachinesReadMessage)) })
+	case protocol.CmdMachineProcesses:
+		d.life.Go("handleMachineProcesses", func() { d.handleMachineProcesses(client, msg.(*protocol.MachineProcessesMessage)) })
+	case protocol.CmdMachineSignal:
+		d.life.Go("handleMachineSignal", func() { d.handleMachineSignal(client, msg.(*protocol.MachineSignalMessage)) })
 	case protocol.CmdDelegationPreferencesGet:
 		d.handleDelegationPreferencesGet(client, msg.(*protocol.DelegationPreferencesGetMessage))
 	case protocol.CmdDelegationPreferencesSave:
