@@ -26,6 +26,7 @@ pub(crate) struct Doors {
     pub(crate) drawn: Rc<Cell<usize>>,
     pub(crate) animate: bool,
     pub(crate) held: HashSet<String>,
+    pub(crate) keys: Vec<crate::nodes::TileKeys>,
     pub(crate) fence_hits: Vec<String>,
     pub(crate) error: Option<String>,
     pub(crate) spent_ms: f64,

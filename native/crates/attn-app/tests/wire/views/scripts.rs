@@ -163,7 +163,7 @@ fn a_tile_that_exports_frame_draws_what_it_heard_of_a_changed_value_whether_or_n
     }
 }
 
-fn cards(version: &str) -> String {
+pub(super) fn cards(version: &str) -> String {
     CARDS.replace("VERSION", version)
 }
 
@@ -178,7 +178,7 @@ fn script(source: &str) -> ViewPart {
 
 /// A view that draws its tile from `source`, with `cards` as its `cards` and the view's
 /// commands started.
-fn scripted(source: &str, cards: Value) -> ViewDocument {
+pub(super) fn scripted(source: &str, cards: Value) -> ViewDocument {
     let mut parts: Vec<ViewPart> = (parts_of(COMMANDS).into_iter())
         .filter(|part| part.commands.is_some())
         .collect();
@@ -210,7 +210,7 @@ fn scripted(source: &str, cards: Value) -> ViewDocument {
     }
 }
 
-fn two_cards() -> Value {
+pub(super) fn two_cards() -> Value {
     json!([{"id": "c-1"}, {"id": "c-2"}])
 }
 
@@ -235,7 +235,7 @@ fn counted(world: &World, tile: &str, what: &str) -> u64 {
     digits.chars().rev().collect::<String>().parse().unwrap()
 }
 
-fn shown_in(world: &World, tile: &str) -> Vec<String> {
+pub(super) fn shown_in(world: &World, tile: &str) -> Vec<String> {
     world
         .screen()
         .descendants(attn_testkit::Target::key(format!("tile.{tile}")))
@@ -434,7 +434,7 @@ fn an_edited_script_starts_the_tile_again() {
     assert!(says(&world, "v3: 2 cards, 0 keys"), "{:#?}", shown(&world));
 }
 
-fn tile(id: &str, path: &str) -> Value {
+pub(super) fn tile(id: &str, path: &str) -> Value {
     json!({
         "type": "tile",
         "tile_id": id,
@@ -452,7 +452,7 @@ fn profile() -> Profile {
     }
 }
 
-fn desktop(tree: Value, active: &str) -> Desktop {
+pub(super) fn desktop(tree: Value, active: &str) -> Desktop {
     Desktop {
         id: DESKTOP.into(),
         profile_id: "work".into(),
@@ -466,7 +466,7 @@ fn desktop(tree: Value, active: &str) -> Desktop {
     }
 }
 
-fn start_on(desktop: Desktop) -> World {
+pub(super) fn start_on(desktop: Desktop) -> World {
     let daemon = Daemon::scripted().state(InitialStateMessage {
         selected_profile_id: Some("work".into()),
         profiles: Some(vec![profile()]),
@@ -502,7 +502,7 @@ fn arrange(world: &mut World, desktop: Desktop) {
     world.settle();
 }
 
-const NEIGHBOR: &str = "/work/a/release/neighbor.md";
+pub(super) const NEIGHBOR: &str = "/work/a/release/neighbor.md";
 
 #[test]
 fn a_tile_that_never_returns_is_stopped_while_its_neighbor_draws_on() {
@@ -558,13 +558,13 @@ fn a_tile_folded_in_an_accordion_stack_runs_no_entry_and_hears_how_long_it_was_f
 }
 
 /// The scripted view tile `m` popped out into a window of its own, beside its neighbor `n`.
-fn popped_out() -> Desktop {
+pub(super) fn popped_out() -> Desktop {
     let mut m = tile("m", VIEW);
     m["window"] = json!({"x": 600.0, "y": 20.0, "width": 700.0, "height": 500.0});
     desktop(row(vec![tile("n", NEIGHBOR), m]), "n")
 }
 
-fn said_in_window(world: &World, window: &str) -> String {
+pub(super) fn said_in_window(world: &World, window: &str) -> String {
     (world
         .tile_screen(window)
         .descendants(Target::key("tile.m"))

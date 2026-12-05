@@ -3,7 +3,7 @@ use std::rc::Rc;
 use attn_ui::Tokens;
 use attn_ui::system::{Beside, Button, Look, switch};
 use rune::{Drag, El, KeyEvent, Phase, PointerEvent, Tx, canvas_with, col, el};
-use rune_luau::{Data, HostNode, NodeArgs};
+use rune_luau::{Data, HostNode, NodeArgs, Press};
 
 use crate::doors::SharedDoors;
 
@@ -97,9 +97,48 @@ pub(crate) fn nodes<S: 'static>(doors: &SharedDoors) -> Vec<HostNode> {
     ]
 }
 
+/// A script's `ui.keys`: the keys it binds and the function it runs on them.
+#[derive(Clone)]
+pub struct TileKeys {
+    bound: Rc<Vec<String>>,
+    press: Option<Press>,
+}
+
+impl TileKeys {
+    fn bound_name(&self, k: &KeyEvent) -> Option<String> {
+        if k.mods.cmd || k.mods.ctrl || k.mods.alt {
+            return None;
+        }
+        let name = key_name(k)?;
+        self.bound.contains(&name.to_lowercase()).then_some(name)
+    }
+
+    fn run<S: 'static>(&self, s: &mut S, name: String, k: &KeyEvent, tx: &mut Tx) {
+        if let Some(p) = &self.press {
+            p.run(
+                s,
+                tx,
+                vec![
+                    ("name", Data::from(name)),
+                    ("shift", Data::Bool(k.mods.shift)),
+                ],
+            );
+        }
+    }
+
+    /// Runs `onKey` for `k` as typing it with the keyboard inside the tile would, without the
+    /// keyboard. Whether these keys bind `k`.
+    pub fn press<S: 'static>(&self, s: &mut S, k: &KeyEvent, tx: &mut Tx) -> bool {
+        let Some(name) = self.bound_name(k) else {
+            return false;
+        };
+        self.run(s, name, k, tx);
+        true
+    }
+}
+
 fn keys<S: 'static>(doors: SharedDoors) -> HostNode {
     HostNode::new("keys", move |args| {
-        let press = args.press_later("onKey");
         let mut bound = Vec::new();
         if let Some(Data::List(list)) = args.data("keys") {
             for k in list {
@@ -110,33 +149,22 @@ fn keys<S: 'static>(doors: SharedDoors) -> HostNode {
                 }
             }
         }
+        let keys = TileKeys {
+            bound: Rc::new(bound),
+            press: args.press_later("onKey"),
+        };
+        doors.borrow_mut().keys.push(keys.clone());
         let autofocus = args.flag("autofocus");
         let (down, up, lost) = (doors.clone(), doors.clone(), doors.clone());
-        let bound = Rc::new(bound);
-        let held = bound.clone();
+        let held = keys.bound.clone();
         let el = children(args)
             .focusable(true)
             .on_key(move |s: &mut S, k: &KeyEvent, tx: &mut Tx| {
-                if k.mods.cmd || k.mods.ctrl || k.mods.alt {
-                    return false;
-                }
-                let Some(name) = key_name(k) else {
+                let Some(name) = keys.bound_name(k) else {
                     return false;
                 };
-                if !bound.contains(&name.to_lowercase()) {
-                    return false;
-                }
                 down.borrow_mut().held.insert(name.to_lowercase());
-                if let Some(p) = &press {
-                    p.run(
-                        s,
-                        tx,
-                        vec![
-                            ("name", Data::from(name)),
-                            ("shift", Data::Bool(k.mods.shift)),
-                        ],
-                    );
-                }
+                keys.run(s, name, k, tx);
                 true
             })
             .on_key_up(move |_: &mut S, k: &KeyEvent, tx: &mut Tx| {

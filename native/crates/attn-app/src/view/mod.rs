@@ -1,6 +1,7 @@
 //! A view drawn in its markdown tile: the parts the daemon checked, each by its draw function,
 //! from the values of the view's sources.
 
+pub(crate) mod agent;
 mod answers;
 mod commands;
 mod draw;
@@ -567,6 +568,7 @@ pub(crate) fn body(
             });
         let drawn = col()
             .key(format!("tile.{tile}.view"))
+            .fill(t.bg_tile)
             .role("group")
             .label(title.to_owned())
             .w_full()
@@ -596,6 +598,7 @@ pub(crate) fn body(
             .map(|part| if stopped { part.faded() } else { part });
         col()
             .key(format!("tile.{tile}.view"))
+            .fill(t.bg_tile)
             .role("group")
             .label(title.to_owned())
             .w_full()

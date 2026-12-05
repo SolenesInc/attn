@@ -291,7 +291,8 @@ NATIVE_CLIPPY ?= --workspace
 check-native: $(NATIVE_VT_DEP)
 	scripts/native-clippy-allows
 	scripts/native-host-reads
-	@labels=$$(git grep -nE '(Ctrl|Alt|Shift|Super|Cmd)\+|⌘|⇧|⌥|⌃' -- 'native/crates/*/tests/*' | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//'); \
+	@# views/agent.rs presses keys by the view key grammar (Shift+Left), which every platform shares.
+	@labels=$$(git grep -nE '(Ctrl|Alt|Shift|Super|Cmd)\+|⌘|⇧|⌥|⌃' -- 'native/crates/*/tests/*' ':!native/crates/attn-app/tests/wire/views/agent.rs' | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//'); \
 	if [ -n "$$labels" ]; then \
 		printf '%s\n' "$$labels" >&2; \
 		echo "native tests above write a platform's key label, which holds on one platform only: press keys by spec (mod+shift+o) and read labels from the keymap (key_label(Action::…))" >&2; exit 1; \

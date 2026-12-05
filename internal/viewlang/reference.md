@@ -59,7 +59,7 @@ Value: {transcript}
 Home's tiles are views. attn ships three built-in views: `attn` (brand and what's new), `sessions`, and `pull-requests`. A kept view is stored by attn in the profile under a name, with all its versions. Only attn writes a built-in or kept view. When the user asks you to change a view on Home, edit a copy and hand it back:
 
 1. Run `attn view export <view>` to get a copy of its latest version. Keep the export stamp on the view file's first line.
-2. Edit the copy. Run `attn open <file.md>` to show it beside your session, and run `attn view read --path <file.md>` to inspect its problems and current values, since you cannot see the tile.
+2. Edit the copy. Run `attn open <file.md>` to show it beside your session, and run `attn view read --path <file.md>` to inspect its problems and current values. `attn view shot --path <file.md>` saves a picture of the tile, and `attn view press --path <file.md> <key>...` tries its keys.
 3. Run `attn view edit <view> --from <dir> -m "<what changed>"` to save the copy as the next view version. Every tile showing that view updates at once. attn refuses copies with problems or stale exports, saving nothing.
 
 `attn view restore <view>` undoes an edit, and `attn view fork <view> --name <name>` duplicates a view under a new name. `attn view keep <file.md> --name <name>` saves a view you wrote as a kept view. `attn view show <view>` and `attn view hide <view>` add a view to Home or remove it. `attn view --help` lists every `attn view` command.
@@ -584,7 +584,7 @@ archive: scripts/archive.sh {id}
 
 A script part hands the whole tile to a Luau script: it builds the tile from elements, draws freely on canvases, moves things every frame, and hears the keyboard and the pointer. Write one when the other parts cannot draw what the user needs, such as a board whose cards they drag, a dashboard with its own motion, or a game. For lists, tables, questions and charts, the parts are simpler and an agent can read what they show.
 
-The script runs in the app, on the user's machine, when its tile is shown. It cannot read files, reach the network or start programs. It reaches attn only through `require("@attn/tile")`: the view's values in, the view's own `:::commands` out, answers, state while the tile is open, and the tile's size. You cannot see the tile: `attn view read` tells you whether a window runs the script, its problems, and the answers it gave, and the user sees how it looks.
+The script runs in the app, on the user's machine, when its tile is shown. It cannot read files, reach the network or start programs. It reaches attn only through `require("@attn/tile")`: the view's values in, the view's own `:::commands` out, answers, state while the tile is open, and the tile's size. `attn view read` tells you whether a window runs the script, its problems, and the answers it gave, and `attn view shot` and `attn view press` let you see the tile and use it, as Seeing and pressing the tile below says.
 
 #### The view and the script
 
@@ -726,6 +726,16 @@ attn keeps every tile inside these limits, and a tile cannot turn them off.
 - Each cut or limit is a strike. Three strikes in 10 seconds stop the tile: attn shows why, with a Restart button, in its place.
 
 Honest tiles stay far below: the reference tiles take at most 1.2 ms an entry and build at most 383 elements a render.
+
+#### Seeing and pressing the tile
+
+While a window shows the tile, `attn view shot` and `attn view press` let you look at it and use it as the user would. `attn view --help` lists their flags.
+
+- `attn view shot --path <folder>/view.md` saves a PNG of the tile alone, one pixel a point, as `<folder>/view.shot.png`, or in the file `--to` names, and prints its size. Read the file to see the tile.
+- `attn view press --path <folder>/view.md <key>...` presses keys by the names `e.name` lists in `ui.keys`, each with an optional `Shift+`. The keys that nothing in the tile took come back as `missed`.
+- `attn view press --path <folder>/view.md --at 120,80` presses at a point, and `--from 40,60 --to 240,60` drags. Points are in points from the tile's top left, as you read them off the shot. They reach `onPress` and `onDrag` as the pointer would.
+
+The user keeps the keyboard and the pointer meanwhile. A press cannot start the view's commands, answer a confirmation, type in a field, or send the answers. When no window shows the tile, both commands say so: ask the user to show it, then try again.
 
 #### When it goes wrong
 

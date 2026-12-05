@@ -85,6 +85,20 @@ and the tile runs it in the app on your machine.
   with `attn view read`.
 - When the agent changes the script, the tile starts over with it at once.
 
+## What an agent sees and does in a view
+
+While a window shows a view, the agent can save a picture of its tile and press
+keys in it to check its own work. In a tile it draws, it can also press and drag
+at a point. The keyboard stays in the tile you are using, and the pointer stays
+where you left it.
+
+An agent's keys do what yours do in the view, except for four things that stay
+yours: starting the view's commands with r, answering a dialog that asks first,
+typing in a view's fields, and sending your answers. A digit an agent presses
+picks a choice in a question as yours would, and nothing reaches the agent until
+you press **Send**. When no window shows the tile, such as on another desktop or
+in a minimized window, the agent sees nothing and asks you to show it.
+
 ## Home is a desktop of views
 
 With **Views** on, Home is a desktop like any other, and each tile on it shows a

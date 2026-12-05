@@ -512,6 +512,14 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
         follow
     }
 
+    /// The `ui.keys` that the tile at `key` drew last, while its script runs.
+    pub fn keys(&self, key: &K) -> Vec<nodes::TileKeys> {
+        (self.tiles.borrow().get(key))
+            .filter(|tile| tile.running())
+            .map(|tile| tile.doors.borrow().keys.clone())
+            .unwrap_or_default()
+    }
+
     /// Moves whenever what a tile draws may have changed: a turn that changed it, a handler the
     /// script ran, a restart, or what the view gives it. A host that keeps the tiles' elements
     /// between builds builds them again when it moves.
@@ -762,6 +770,7 @@ fn surface<S: 'static, K>(tile: &Tile<K>, dark: bool, reduced_motion: bool) -> E
     let id = format!("{}render", script.memo_prefix());
     rune::memo::memo_with_hash(id.clone(), hash, || {
         let outside = tile.doors.borrow_mut().error.take();
+        tile.doors.borrow_mut().keys.clear();
         let (el, cpu_ms) = entered(&tile.doors, || {
             script.render_uncached::<S>("render", dark).key(id)
         });

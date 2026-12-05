@@ -1119,6 +1119,7 @@ fn a_view_names_its_command_runs_nothing_until_r_and_says_when_its_script_change
     assert!(world.runtime_is_at_rest());
 }
 
+mod agent;
 mod clips;
 mod scripts;
 

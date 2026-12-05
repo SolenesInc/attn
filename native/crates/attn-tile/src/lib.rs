@@ -8,4 +8,5 @@ mod host;
 mod nodes;
 
 pub use host::{Ask, Asked, Follow, Given, Report, Scripts, Stats, drags, names};
+pub use nodes::TileKeys;
 pub use rune_luau::Data;

@@ -90,7 +90,7 @@ fn leave(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-fn key(tile: &str) -> String {
+pub(super) fn key(tile: &str) -> String {
     format!("tile.{tile}.script")
 }
 

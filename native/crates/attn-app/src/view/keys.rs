@@ -553,14 +553,14 @@ fn answer_with(
     state: &mut State,
     (place, row): (&TileKey, Option<String>),
     (key, question): (&str, &ViewPart),
-    digit: Option<usize>,
+    (digit, hands): (Option<usize>, Hands),
     tx: &mut Tx,
 ) -> bool {
     let Some((name, labels, many, written)) = asked(question) else {
         return false;
     };
     if written {
-        if digit.is_some() {
+        if digit.is_some() || hands == Hands::Agent {
             return false;
         }
         tx.focus(draw::field_key(key), true);
@@ -643,6 +643,15 @@ fn clip_at(
     super::clip(host, &message.path, file)
 }
 
+/// Who gives a view its key: the person at the keyboard, or an agent with `view press`, whose
+/// keys do what the person's would, short of starting the view's commands and of what takes the
+/// keyboard or opens a window.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Hands {
+    Person,
+    Agent,
+}
+
 /// A key the window heard while nothing has focus, which the view tile holding the keyboard
 /// takes.
 pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
@@ -659,8 +668,30 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     };
     let place = TileKey {
         desktop: content.message.desktop_id.clone(),
-        tile: tile.clone(),
+        tile,
     };
+    take(state, &place, ev, Hands::Person, tx)
+}
+
+/// The view tile at `place` takes `ev` from `hands`. Whether it did.
+pub(crate) fn take(
+    state: &mut State,
+    place: &TileKey,
+    ev: &KeyEvent,
+    hands: Hands,
+    tx: &mut Tx,
+) -> bool {
+    if hands == Hands::Agent && state.views.confirming.is_some() {
+        return false;
+    }
+    let Some(content) = answers::content_of(state, place) else {
+        return false;
+    };
+    if content.message.view.is_none() {
+        return false;
+    }
+    let tile = place.tile.clone();
+    let place = place.clone();
     let heard = match (&ev.key, ev.mods.shift) {
         (Key::Text(text), _) if text == " " => Some(Listen::Toggle),
         (Key::Left, true) => Some(Listen::Seek(-super::sounds::SEEK_SECONDS)),
@@ -729,8 +760,10 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     };
     match (&ev.key, typed, here) {
         (_, "r", _) if waits => {
-            super::start::start(state, &place.desktop, &tile);
-            true
+            hands == Hands::Person && {
+                super::start::start(state, &place.desktop, &tile);
+                true
+            }
         }
         (Key::Down, _, _) | (_, "j", _) => {
             let Some(at) = at else { return false };
@@ -802,7 +835,7 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             let file = (blocks.iter())
                 .find_map(|b| b.question_file.as_ref().filter(|_| b.problem.is_none()));
             match (rows.get(at), file) {
-                (Some(row), Some(file)) => {
+                (Some(row), Some(file)) if hands == Hands::Person => {
                     answers::choose_file(&place, (row.clone(), file.name.clone()), tx);
                     true
                 }
@@ -831,6 +864,9 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             true
         }
         (Key::Enter, _, Some(Stop::Question { row, part, .. })) if part.question_file.is_some() => {
+            if hands == Hands::Agent {
+                return false;
+            }
             let name = part
                 .question_file
                 .as_ref()
@@ -846,16 +882,20 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             };
             let item = format!("{key}.{at}");
             match question_in(&blocks, &item, digit.is_none()) {
-                Some((question, part)) => {
-                    answer_with(state, (&place, Some(row)), (&question, part), digit, tx)
-                }
+                Some((question, part)) => answer_with(
+                    state,
+                    (&place, Some(row)),
+                    (&question, part),
+                    (digit, hands),
+                    tx,
+                ),
                 None => false,
             }
         }
         (_, _, Some(Stop::Question { key, row, part }))
             if digit.is_some() || typed == "e" || ev.key == Key::Enter =>
         {
-            answer_with(state, (&place, row), (&key, &part), digit, tx)
+            answer_with(state, (&place, row), (&key, &part), (digit, hands), tx)
         }
         (Key::Enter, _, Some(Stop::ListRow { key, list, trail })) => {
             if let Some(call) = list.list.as_ref().and_then(|l| l.slots.press.as_ref()) {
@@ -922,8 +962,10 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 })
                 || typed_into.is_some_and(|(field, _, phase)| match phase {
                     EntryKey::Ready => {
-                        tx.focus(field.clone(), true);
-                        true
+                        hands == Hands::Person && {
+                            tx.focus(field.clone(), true);
+                            true
+                        }
                     }
                     EntryKey::Unavailable(why) => {
                         state.views.refused(&place, Some(why.clone()));
