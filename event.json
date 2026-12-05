@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Repository pin can select an outpost for a different forge",
+  "at": "2026-12-05T22:06:33.611Z",
+  "detail": "Matching only owner and repository name can apply a machine pin belonging to a different forge. Scope the pin to the resolved full repository identity.\n"
+}
