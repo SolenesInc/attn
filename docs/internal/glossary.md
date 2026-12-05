@@ -60,6 +60,8 @@ view                    a screen an agent lays out in the view language for
 │                       the user to check, choose or watch things; like a form
 │                       or a dashboard. A tile draws it
 ├─ part (1..n)          one block of a view that attn draws; like a widget
+│  └─ script (0..1)     a part whose Luau program draws the whole tile; like
+│                       a canvas app in a sandbox
 ├─ source (0..n)        where a view's values come from: a file, a command
 │  │                    attn runs again, a data set or a store; like a binding
 │  └─ data set          one of attn's own sources, such as sessions; like a query
