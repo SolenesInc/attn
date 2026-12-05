@@ -433,5 +433,31 @@ git -C "$work/attn" checkout -q -- native
 bump --branch topic || fail "refused a branch that merged upstream's dev"
 git -C "$work/fork.git" merge-base --is-ancestor "$(upstream_dev)" main || fail "did not bring upstream's dev into main"
 
+setup diverged-topic
+branch_from_main topic
+change "$work/topic-src" "Fix on topic"
+git -C "$work/topic-src" push -q origin topic
+printf '\nMain advances independently.\n' >>"$work/patch/FORK.md"
+commit "$work/patch" "Change on main"
+git -C "$work/patch" push -q origin main
+main="$(fork_rev main)"
+topic="$(fork_rev topic)"
+printf '#!/usr/bin/env bash\ncat >>received-updates\n' >"$work/fork.git/hooks/post-receive"
+chmod +x "$work/fork.git/hooks/post-receive"
+printf 'test-native:\n\t@test "$$(git --git-dir="%s" rev-parse main)" = "%s"\n\tcd native && cargo test --workspace --locked\n' \
+  "$work/fork.git" "$main" >"$work/attn/Makefile"
+commit "$work/attn" "Assert the native suite runs before main moves"
+bump --branch topic || fail "could not test and pin a clean merge of a diverged topic"
+[ "$(fork_rev main^1)" = "$main" ] && [ "$(fork_rev main^2)" = "$topic" ] ||
+  fail "did not push the tested merge of main and topic"
+[ "$(cat "$work/fork.git/received-updates")" = "$main $(fork_rev main) refs/heads/main" ] ||
+  fail "published a fork ref other than main"
+[ "$(pinned)" = "$(fork_rev main)" ] || fail "did not pin the merge it pushed"
+grep -qF "git+file://$work/fork.git?rev=$(fork_rev main)#$(fork_rev main)" "$work/attn/native/Cargo.lock" ||
+  fail "did not lock the merge from the fork remote"
+grep -qE "test result: ok. 1 passed" "$work/out" || fail "did not run the native suite on the merge"
+(cd "$work/attn/native" && CARGO_HOME="$work/fresh-cargo-home" cargo fetch --locked) ||
+  fail "the pin cannot be fetched from the fork remote after the push"
+
 
 echo "rune-bump tests passed"

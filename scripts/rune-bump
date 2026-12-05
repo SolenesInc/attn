@@ -181,14 +181,24 @@ if ! diff <(patch_keys <<<"$rune_manifest") <(patch_keys <"$manifest") >"$logs/p
   die "Rune's [patch.crates-io] at $new differs from native/Cargo.toml's (< Rune, > native); copy Rune's entries into native/Cargo.toml, pointed at the fork at the rev native/ pins now, commit, then run $again"
 fi
 
+cargo_env=(env)
+if [ "$mode" = branch ]; then
+  rune_url="$(sed -nE 's/^rune = \{ git = "([^"]+)".*/\1/p' "$manifest")"
+  [ -n "$rune_url" ] || die "cannot read the Rune git URL in native/Cargo.toml"
+  tested_checkout="$(cd "$worktree" && pwd -P)"
+  config_index="${GIT_CONFIG_COUNT:-0}"
+  cargo_env=(env CARGO_NET_GIT_FETCH_WITH_CLI=true "GIT_CONFIG_COUNT=$((config_index + 1))"
+    "GIT_CONFIG_KEY_$config_index=url.$tested_checkout.insteadOf" "GIT_CONFIG_VALUE_$config_index=$rune_url")
+fi
+
 step "move the pin from $old to $new"
 OLD="$old" NEW="$new" perl -pi -e 's/\Q$ENV{OLD}\E/$ENV{NEW}/g' "$manifest"
-(cd "$attn/native" && run cargo update -p rune)
+(cd "$attn/native" && run "${cargo_env[@]}" cargo update -p rune)
 
 step "run the native suite"
 main_kept=""
 [ "$mode" = rev ] || main_kept="; the fork's main stays where it was"
-(cd "$attn" && run make test-native) || {
+(cd "$attn" && run "${cargo_env[@]}" make test-native) || {
   die "the native suite fails at $new$main_kept. The pin move stays in native/ for you to fix attn against; then drop it with git checkout -- native/Cargo.toml native/Cargo.lock and run $again"
 }
 grep -E '^test result' "$log" | sed 's/^/rune-bump:   /'
