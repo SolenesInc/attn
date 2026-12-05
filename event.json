@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Restoring the Machines tile can show stale CPU history as current",
+  "at": "2026-12-05T02:04:38.086Z",
+  "detail": "Commit 4465296e83140acd1983f85f600c723ab2d9f002 (s-3g1644) at review head a34b35d50095785384c2c82118833e80746ea509. Minimizing a window pauses machine sampling, but the history remains. On restore the last-minute CPU chart can include samples older than a minute for nearly another minute. Independently confirmed by source review at native/crates/attn-app/src/machines/mod.rs:295–298 and 338–350. Expire readings by time or discard the old history when the chart ceases to be visible. Review s-33pzpq.\n"
+}
