@@ -4748,13 +4748,14 @@ model ViewSendMessage {
 }
 
 // The app started the script of a tile it shows, the script failed or was
-// stopped, or the tile closed. The home keeps the last report of each tile
+// stopped, or the tile was hidden or closed. The home keeps the last report of each tile
 // while the app stays connected, and view read says from it whether an app
 // runs the view's script and lists its problem.
 model ViewScriptReportMessage {
   cmd: "view_script_report";
   tile_id: string;
-  // False once the tile closed: the app runs its script no more.
+  // False while no window shows the tile, or once it closed: the app runs
+  // none of its script.
   runs: boolean;
   // Why the script failed or was stopped; absent while it runs well.
   problem?: string;

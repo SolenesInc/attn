@@ -742,7 +742,7 @@ Save the script and the tile starts it again from its top level; the problem goe
 attn checks a script only by running it, in the app, while a window shows its tile: a script that does not parse shows as a problem then, with its line. So read the `script:` line of `view read` first:
 
 - `script: board.luau (runs in the app)`: a window runs it, and the problems listed are all it has.
-- `script: board.luau (not running: ...)`: no window shows the tile, as when it opened behind another tab, so nothing has checked the script. Ask the user to show the tile, then read again.
+- `script: board.luau (not running: ...)`: no window shows the tile now, as when it opened behind another tab or the user went to another desktop, so nothing checks the script you saved. Ask the user to show the tile, then read again.
 
 The plain `view read` lists the answers the script gave (`answer: name = value`) and each source's state. `attn view read --path <folder>/view.md --json` also gives the values, under `values`: one entry per source, whose `values` are what `tile.value` returns for that source's `as=` name, which `sources` lists.
 

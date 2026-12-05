@@ -517,6 +517,35 @@ fn the_home_hears_that_the_app_runs_a_script_why_it_failed_or_was_stopped_and_ag
     assert_eq!(again.last(), again.get(before - 1), "{again:?}");
 }
 
+#[test]
+fn a_tile_no_window_shows_is_reported_as_not_running_and_with_its_current_problem_once_shown_again()
+{
+    let mut world = start_on(stacked("m"));
+    show(&mut world, scripted(&cards("v1"), two_cards()));
+    frames(&mut world, 1);
+    assert_eq!(reports(&world).last(), Some(&(true, None, None)));
+
+    arrange(&mut world, stacked("n"));
+    frames(&mut world, 1);
+    assert_eq!(reports(&world).last(), Some(&(false, None, None)), "folded");
+
+    show(&mut world, scripted(BROKEN, two_cards()));
+    frames(&mut world, 2);
+    assert_eq!(
+        reports(&world).last(),
+        Some(&(false, None, None)),
+        "edited while folded"
+    );
+
+    arrange(&mut world, stacked("m"));
+    frames(&mut world, 2);
+    let shown = reports(&world);
+    assert!(
+        matches!(shown.last(), Some((true, Some(why), Some(5))) if why.contains("attempt to index nil")),
+        "{shown:?}"
+    );
+}
+
 /// The work desktop holding `tiles` in a row, beside agent a.
 fn arranged(world: &mut World, tiles: Vec<Value>, revision: i64) {
     let mut row_of = vec![attn_testkit::tree::pane("a")];

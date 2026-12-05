@@ -67,6 +67,9 @@ pub struct Stats {
     pub nodes: usize,
 }
 
+/// What the home last heard of a tile: whether a window shows and runs it, and its problem.
+type Told = (bool, Option<String>);
+
 #[derive(Clone)]
 enum Life {
     Running,
@@ -82,7 +85,7 @@ struct Tile {
     account: RefCell<Account>,
     life: RefCell<Life>,
     render_error: RefCell<Option<String>>,
-    reported: RefCell<Option<Option<String>>>,
+    reported: RefCell<Option<Told>>,
     restart: Rc<Cell<bool>>,
     drawn: Cell<u64>,
     shown: Cell<bool>,
@@ -108,6 +111,13 @@ impl Tile {
             Life::Stopped(why) => Some(format!("attn stopped the tile: {why}")),
             Life::Failed(error) => Some(error.clone()),
             Life::Running => self.render_error.borrow().clone(),
+        }
+    }
+
+    fn told(&self) -> Told {
+        match self.shown.get() {
+            true => (true, self.problem()),
+            false => (false, None),
         }
     }
 
@@ -188,7 +198,7 @@ impl<S: 'static> Scripts<S> {
             }
             Life::Running => surface::<S>(&tile, dark, reduced_motion),
         };
-        if *tile.reported.borrow() != Some(tile.problem())
+        if *tile.reported.borrow() != Some(tile.told())
             && let Some(waker) = self.waker.borrow().clone()
         {
             waker();
@@ -520,7 +530,7 @@ impl<S: 'static> Scripts<S> {
         let forgotten = &mut self.forgotten;
         self.tiles.borrow_mut().retain(|key, tile| {
             let kept = keep.contains(key);
-            if !kept && tile.reported.borrow().is_some() {
+            if !kept && matches!(*tile.reported.borrow(), Some((true, _))) {
                 forgotten.push(key.clone());
             }
             kept
@@ -535,7 +545,7 @@ impl<S: 'static> Scripts<S> {
     }
 
     /// What changed in each tile's script since the last call: a tile that started, failed, was
-    /// stopped or runs again, and a forgotten tile.
+    /// stopped or runs again, a tile no window shows any more or shows again, and a forgotten tile.
     pub fn reports(&mut self) -> Vec<Report> {
         let mut reports: Vec<Report> = self
             .forgotten
@@ -548,15 +558,16 @@ impl<S: 'static> Scripts<S> {
             })
             .collect();
         for tile in self.tiles.borrow().values() {
-            let problem = tile.problem();
-            if *tile.reported.borrow() != Some(problem.clone()) {
+            let told = tile.told();
+            if *tile.reported.borrow() != Some(told.clone()) {
+                let (runs, problem) = told.clone();
                 reports.push(Report {
                     tile: tile.key.clone(),
-                    runs: true,
+                    runs,
                     line: problem.as_deref().and_then(line_of),
-                    problem: problem.clone(),
+                    problem,
                 });
-                *tile.reported.borrow_mut() = Some(problem);
+                *tile.reported.borrow_mut() = Some(told);
             }
         }
         reports
