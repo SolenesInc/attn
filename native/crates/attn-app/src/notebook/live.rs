@@ -608,7 +608,7 @@ pub(crate) struct Suggestion {
 }
 
 impl Suggestion {
-    fn through(mut self, s: &Splice) -> Suggestion {
+    pub(crate) fn through(mut self, s: &Splice) -> Suggestion {
         if s.del > 0 {
             if s.at < self.end && s.at + s.del > self.start {
                 self.go_stale();
@@ -1135,6 +1135,16 @@ impl Client {
             .iter()
             .flat_map(|op| op.splices.iter())
             .chain(self.typing.iter())
+    }
+
+    /// The document's suggestions where they stand in the editor's text: carried over the
+    /// user's changes the daemon has not confirmed.
+    pub(crate) fn suggestions(&self) -> Vec<Suggestion> {
+        self.confirmed
+            .suggestions
+            .iter()
+            .map(|s| self.pending().fold(s.clone(), Suggestion::through))
+            .collect()
     }
 
     /// Whether the daemon holds all the user typed.

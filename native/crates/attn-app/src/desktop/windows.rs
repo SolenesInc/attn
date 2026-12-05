@@ -529,6 +529,7 @@ pub(crate) fn view(state: &State, cx: &mut rune::Cx<State>) -> El {
         .children(crate::hints::words_layers(state, &t))
         .children(crate::markdown::annotating::layers(state, cx, &t))
         .children(crate::markdown::sending::layers(state, cx, &t))
+        .children(crate::notebook::refine_menus(state, &t))
 }
 
 /// Names the tile window after its leaf, as the leaf's header does.

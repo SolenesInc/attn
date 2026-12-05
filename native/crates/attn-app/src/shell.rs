@@ -751,6 +751,7 @@ pub(crate) fn view(state: &State, cx: &mut Cx<State>) -> El {
     )
     .children(crate::markdown::annotating::layers(state, cx, &t))
     .children(crate::markdown::sending::layers(state, cx, &t))
+    .children(crate::notebook::refine_menus(state, &t))
     .children(
         crate::callouts::layers(state, cx, &t)
             .into_iter()

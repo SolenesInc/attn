@@ -6,13 +6,17 @@
 use std::collections::BTreeMap;
 
 use attn_protocol::{
-    LiveDocCloseMessage, LiveDocOp, LiveDocOpMessage, LiveDocOpenMessage, LiveDocRevertMessage,
-    LiveDocReviewMessage, LiveDocSplice,
+    LiveDocCloseMessage, LiveDocOp, LiveDocOpMessage, LiveDocOpenMessage, LiveDocRefineMessage,
+    LiveDocRevertMessage, LiveDocReviewMessage, LiveDocSplice, LiveDocSuggestionMessage,
 };
 use rune::Tx;
 use serde::Deserialize;
 
-use super::live::{Client, Document, Entry, Fragment, Snapshot, Splice};
+use super::editor::margin::{Act, Refinement};
+use super::live::{
+    Author, AuthorKind, Client, Document, Entry, EntryKind, Fragment, Snapshot, Splice, Suggestion,
+    SuggestionState,
+};
 use super::model::{Backlinks, Doc, Draft, Home, Open, Surface, SurfaceId};
 use crate::requests::Answer;
 use crate::{Action, State};
@@ -32,6 +36,17 @@ struct Slot {
     link: Link,
     /// The daemon refused this slot's op since it last confirmed one.
     refused: bool,
+    /// Refinements the user asked for whose suggestion the daemon has not sent yet.
+    asking: Vec<Asking>,
+    asked: u64,
+}
+
+/// A refinement the user asked for, shown as a pending suggestion where it stands in the
+/// editor's text until the daemon's own arrives. It goes out once the daemon holds all the user
+/// typed, so its range is in the daemon's text.
+struct Asking {
+    shown: Suggestion,
+    sent: bool,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -136,6 +151,8 @@ pub(crate) fn open(
                             client: Client::opened(snapshot),
                             link: Link::Joined,
                             refused: false,
+                            asking: Vec::new(),
+                            asked: 0,
                         },
                     );
                     let Some(surface) = state.notebook.surface_mut(&id) else {
@@ -146,6 +163,7 @@ pub(crate) fn open(
                         super::io::backlinks(state, &id, path, tx);
                     }
                     attribute(state, key);
+                    show_suggestions(state, key);
                 }
                 Err(_) if !current => {}
                 Err(error) => {
@@ -192,7 +210,9 @@ pub(crate) fn flush(state: &mut State, id: &SurfaceId) {
     };
     let inside = editor.attribution.edited_inside(&splices);
     if let Some(slot) = notebook.live.slots.get_mut(&key) {
+        slot.carry_asking(&splices);
         slot.client.typed(splices);
+        editor.margin.follow(slot.suggestions());
     }
     attribute(state, key);
     if !inside.is_empty() {
@@ -263,6 +283,194 @@ pub(crate) fn revert(state: &mut State, editor: &str, edit: &str) {
         edit: edit.to_owned(),
         ..LiveDocRevertMessage::new()
     });
+}
+
+impl Slot {
+    /// Moves the refinements not answered yet over `splices`, changes to the editor's text. One
+    /// not sent yet asks for its passage as it is when it goes, so it stays pending.
+    fn carry_asking(&mut self, splices: &[Splice]) {
+        for asking in &mut self.asking {
+            let was = asking.shown.state;
+            asking.shown = splices
+                .iter()
+                .fold(asking.shown.clone(), Suggestion::through);
+            if !asking.sent {
+                asking.shown.state = was;
+            }
+        }
+    }
+
+    /// The suggestions the editor shows, where they stand in its text: the daemon's, then the
+    /// refinements it has not answered yet.
+    fn suggestions(&self) -> Vec<Suggestion> {
+        let mut all = self.client.suggestions();
+        all.extend(self.asking.iter().map(|a| a.shown.clone()));
+        all
+    }
+}
+
+/// Carries slot `key`'s suggestions onto the editor that shows it.
+fn show_suggestions(state: &mut State, key: u64) {
+    let Some(id) = shown(state).get(&key).cloned() else {
+        return;
+    };
+    let notebook = &mut state.notebook;
+    let Some(slot) = notebook.live.slots.get(&key) else {
+        return;
+    };
+    let surface = match &id {
+        SurfaceId::Fullscreen => notebook.fullscreen.as_mut(),
+        SurfaceId::Tile(tile) => notebook.tiles.get_mut(tile),
+    };
+    if let Some(Open {
+        draft: Draft::Note(editor),
+        ..
+    }) = surface.and_then(Surface::open_mut)
+    {
+        editor.margin.follow(slot.suggestions());
+        notebook.revision += 1;
+    }
+}
+
+/// Asks for `how` of `range`, bytes of the editor's text, in the note the editor keyed `editor`
+/// shows, with `ask` the user's words for a typed ask. A pending suggestion shows at once; the
+/// daemon starts the refinement once it holds all the user typed. Answers the suggestion's id.
+pub(crate) fn refine(
+    state: &mut State,
+    editor: &str,
+    range: std::ops::Range<usize>,
+    how: Refinement,
+    ask: String,
+) -> Option<String> {
+    let surface = super::surface_of_editor(editor)?;
+    flush(state, &surface);
+    let key = slot_of_editor(state, editor)?;
+    let slot = state.notebook.live.slots.get_mut(&key)?;
+    if matches!(slot.link, Link::Stopped { .. }) || range.is_empty() {
+        return None;
+    }
+    let asked = slot.client.text().get(range.clone())?.to_owned();
+    slot.asked += 1;
+    let id = format!("{}-s{}", slot.client.id, slot.asked);
+    slot.asking.push(Asking {
+        shown: Suggestion {
+            id: id.clone(),
+            edit: String::new(),
+            author: Author {
+                kind: AuthorKind::Refine,
+                session_id: String::new(),
+                harness: String::new(),
+                name: String::new(),
+                model_call: String::new(),
+            },
+            action: how.wire().to_owned(),
+            ask,
+            start: range.start,
+            end: range.end,
+            asked,
+            state: SuggestionState::Pending,
+            alternatives: Vec::new(),
+            error: String::new(),
+            mode: how.mode(),
+        },
+        sent: false,
+    });
+    send_asking(state, key);
+    show_suggestions(state, key);
+    Some(id)
+}
+
+/// Sends slot `key`'s refinements not sent yet, once the daemon holds all the user typed: their
+/// ranges are then in the daemon's text at the slot's rev.
+fn send_asking(state: &mut State, key: u64) {
+    let Some(slot) = state.notebook.live.slots.get_mut(&key) else {
+        return;
+    };
+    if slot.link != Link::Joined || !slot.client.settled() {
+        return;
+    }
+    let count = |n: usize| i64::try_from(n).unwrap_or(i64::MAX);
+    let (doc, client, base) = (
+        slot.client.doc.clone(),
+        slot.client.id.clone(),
+        count(slot.client.rev),
+    );
+    let messages: Vec<LiveDocRefineMessage> = slot
+        .asking
+        .iter_mut()
+        .filter(|a| !a.sent)
+        .map(|a| {
+            a.sent = true;
+            let s = &a.shown;
+            LiveDocRefineMessage {
+                doc: doc.clone(),
+                client: client.clone(),
+                suggestion: s.id.clone(),
+                base,
+                start: count(s.start),
+                end: count(s.end),
+                action: s.action.clone(),
+                ask: (!s.ask.is_empty()).then(|| s.ask.clone()),
+                ..LiveDocRefineMessage::new()
+            }
+        })
+        .collect();
+    for message in messages {
+        let _ = state.daemon.send(&message);
+    }
+}
+
+/// Accepts, drops or retries suggestion `id` of the note the editor keyed `editor` shows. A
+/// refinement the daemon has not answered yet can only be dropped.
+pub(crate) fn act(state: &mut State, editor: &str, id: &str, act: Act) {
+    let Some(key) = slot_of_editor(state, editor) else {
+        return;
+    };
+    let Some(slot) = state.notebook.live.slots.get_mut(&key) else {
+        return;
+    };
+    if let Some(at) = slot.asking.iter().position(|a| a.shown.id == id) {
+        if act != Act::Dismiss {
+            return;
+        }
+        let asking = slot.asking.remove(at);
+        if !asking.sent {
+            return show_suggestions(state, key);
+        }
+    }
+    let (alternative, ask) = match &act {
+        Act::Accept(i) => (Some(i64::try_from(*i).unwrap_or(i64::MAX)), None),
+        Act::Retry(ask) => (None, ask.clone()),
+        Act::Dismiss => (None, None),
+    };
+    let message = LiveDocSuggestionMessage {
+        doc: slot.client.doc.clone(),
+        client: slot.client.id.clone(),
+        suggestion: id.to_owned(),
+        act: act.wire().to_owned(),
+        alternative,
+        ask,
+        ..LiveDocSuggestionMessage::new()
+    };
+    let _ = state.daemon.send(&message);
+    show_suggestions(state, key);
+}
+
+/// The daemon refused to refine, or to accept, drop or retry, suggestion `id` of slot `key`:
+/// the window says why, and a refinement it never took goes.
+fn suggestion_refused(state: &mut State, key: u64, id: &str, error: &str, tx: &mut Tx) {
+    let Some(slot) = state.notebook.live.slots.get_mut(&key) else {
+        return;
+    };
+    let asked = slot.asking.iter().any(|a| a.shown.id == id);
+    slot.asking.retain(|a| a.shown.id != id);
+    show_suggestions(state, key);
+    let said = if asked {
+        format!("Could not refine this passage: {error}")
+    } else {
+        format!("Could not change this suggestion: {error}")
+    };
+    state.window.notify(said, tx);
 }
 
 fn surface_ids(state: &State) -> Vec<SurfaceId> {
@@ -352,6 +560,8 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
                     }
                 } else if !wanted && let Some(slot) = state.notebook.live.slots.remove(&key) {
                     close(state, &slot.client.doc, &slot.client.id);
+                } else {
+                    send_asking(state, key);
                 }
             }
         }
@@ -409,8 +619,16 @@ fn reopen(state: &mut State, key: u64, tx: &mut Tx) {
                     };
                     let theirs = slot.client.reopened(snapshot);
                     slot.link = Link::Joined;
+                    slot.carry_asking(&theirs);
+                    let held = &slot.client.confirmed.suggestions;
+                    slot.asking
+                        .retain(|a| !held.iter().any(|s| s.id == a.shown.id));
+                    for asking in &mut slot.asking {
+                        asking.sent = false;
+                    }
                     apply_remote(state, key, &theirs);
                     attribute(state, key);
+                    show_suggestions(state, key);
                 }
                 Err(error) if refused && !state.notebook.live.settled(key) => {
                     stop(state, key, &error, tx);
@@ -465,6 +683,8 @@ struct Addressed {
     error: String,
     #[serde(default)]
     op_id: String,
+    #[serde(default)]
+    suggestion: String,
 }
 
 /// Takes a live document's own message for a client of this window: entries to apply, a refusal
@@ -493,7 +713,15 @@ pub(crate) fn receive(state: &mut State, reply: &attn_client::Reply, tx: &mut Tx
                     slot.refused = false;
                 }
                 match slot.client.receive(entry) {
-                    Ok(theirs) => apply_remote(state, key, &theirs),
+                    Ok(theirs) => {
+                        slot.carry_asking(&theirs);
+                        if entry.kind == EntryKind::Suggest
+                            && let Some(s) = &entry.suggestion
+                        {
+                            slot.asking.retain(|a| a.shown.id != s.id);
+                        }
+                        apply_remote(state, key, &theirs);
+                    }
                     Err(_) => {
                         lose(state, key);
                         break;
@@ -501,6 +729,10 @@ pub(crate) fn receive(state: &mut State, reply: &attn_client::Reply, tx: &mut Tx
                 }
             }
             attribute(state, key);
+            show_suggestions(state, key);
+        }
+        "live_doc_refused" if !message.suggestion.is_empty() => {
+            suggestion_refused(state, key, &message.suggestion, &message.error, tx);
         }
         "live_doc_refused" if message.op_id.is_empty() => {
             state.window.notify(
@@ -603,6 +835,8 @@ fn hold(state: &mut State, key: u64, tx: &mut Tx) {
                     client: Client::opened(snapshot),
                     link: Link::Stopped { why, seen: false },
                     refused: false,
+                    asking: Vec::new(),
+                    asked: 0,
                 },
             );
             tell(state, key, tx);

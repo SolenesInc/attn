@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 
 mod live;
 mod review;
+mod refine;
 mod saves;
 
 const NOTEBOOK: &str = "/home/me/attn-notebook";
@@ -40,6 +41,10 @@ struct LiveDocs {
     refusing: usize,
     /// The splices each edit's revert makes, by edit id, as the daemon's kernel works them out.
     reverts: BTreeMap<String, Value>,
+    /// Each document's suggestions, by id, as the daemon holds them.
+    suggestions: BTreeMap<String, BTreeMap<String, Value>>,
+    /// The next refinements the daemon refuses, as one past the running-calls limit.
+    refusing_refines: usize,
 }
 
 fn doc_of(path: &str) -> String {
@@ -280,6 +285,7 @@ impl Disk {
                 "result": { "path": path, "conflict": false, "hash": hash(&content) } })
         });
         self.serve_live(daemon);
+        self.serve_refine(daemon);
         daemon.on("notebook_backlinks", |req| {
             let entries = if req["path"] == "knowledge/index.md" {
                 json!([{ "path": "journal/2026-11-14.md", "title": "Friday", "size": 10 }])

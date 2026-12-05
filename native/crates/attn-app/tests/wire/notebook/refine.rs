@@ -1,0 +1,314 @@
+use super::*;
+
+const NOTE: &str = "# Plan\n\nWe will probably ship it next week.\n";
+const PASSAGE: &str = "We will probably ship it next week.";
+const PATH: &str = "knowledge/index.md";
+
+impl Disk {
+    /// Puts `suggestion` on the live document at `path` as its next rev, and answers the
+    /// `live_doc_ops` each client gets.
+    fn suggest(&self, path: &str, suggestion: Value) -> Vec<Value> {
+        let mut live = self.1.lock().unwrap();
+        let id = suggestion["id"].as_str().unwrap_or("").to_owned();
+        live.suggestions
+            .entry(path.to_owned())
+            .or_default()
+            .insert(id, suggestion.clone());
+        Self::entry(
+            &mut live,
+            path,
+            json!({ "kind": "suggest", "suggestion": suggestion }),
+        )
+    }
+
+    fn entry(live: &mut LiveDocs, path: &str, mut entry: Value) -> Vec<Value> {
+        let rev = live.revs.entry(path.to_owned()).or_default();
+        *rev += 1;
+        entry["rev"] = json!(*rev);
+        live.clients
+            .get(path)
+            .into_iter()
+            .flatten()
+            .map(|client| json!({ "event": "live_doc_ops", "doc": doc_of(path), "client": client, "entries": [entry.clone()] }))
+            .collect()
+    }
+
+    fn suggestion(&self, path: &str, id: &str) -> Option<Value> {
+        self.1
+            .lock()
+            .unwrap()
+            .suggestions
+            .get(path)?
+            .get(id)
+            .cloned()
+    }
+
+    /// The model answers refinement `id` of `path` with `alternatives`.
+    fn answer(&self, world: &mut World, path: &str, id: &str, alternatives: &[&str]) {
+        let mut s = self.suggestion(path, id).expect("the refinement is held");
+        s["state"] = json!("ready");
+        s["alternatives"] = json!(alternatives);
+        s["author"] = json!({ "kind": "refine", "harness": "claude", "name": "haiku" });
+        for ops in self.suggest(path, s) {
+            world.daemon.emit(ops);
+        }
+        world.settle();
+    }
+
+    /// Refuses the next `n` refinements the app asks for.
+    fn refuse_refines(&self, n: usize) {
+        self.1.lock().unwrap().refusing_refines = n;
+    }
+
+    pub(super) fn serve_refine(&self, daemon: &Daemon) {
+        let disk = self.clone();
+        daemon.on("live_doc_refine", move |req| {
+            let path = req["doc"].as_str().unwrap_or("").trim_start_matches("doc:").to_owned();
+            let id = req["suggestion"].as_str().unwrap_or("").to_owned();
+            {
+                let mut live = disk.1.lock().unwrap();
+                if live.refusing_refines > 0 {
+                    live.refusing_refines -= 1;
+                    return vec![json!({ "event": "live_doc_refused", "doc": doc_of(&path), "client": req["client"],
+                        "suggestion": id, "error": "8 model calls are already running, attn's limit; retry when one answers" })];
+                }
+            }
+            let text = disk.get(&path).unwrap_or_default();
+            let (start, end) = (req["start"].as_u64().unwrap_or(0) as usize, req["end"].as_u64().unwrap_or(0) as usize);
+            let mode = if req["action"] == "diagram" { "insert-after" } else { "replace" };
+            let mut s = json!({ "id": id, "edit": format!("e-{id}"), "author": { "kind": "refine" },
+                "action": req["action"], "start": start, "end": end,
+                "asked": text.get(start..end).unwrap_or(""), "state": "pending", "mode": mode });
+            if let Some(ask) = req["ask"].as_str() {
+                s["ask"] = json!(ask);
+            }
+            disk.suggest(&path, s)
+        });
+        let disk = self.clone();
+        daemon.on("live_doc_suggestion", move |req| {
+            let path = req["doc"].as_str().unwrap_or("").trim_start_matches("doc:").to_owned();
+            let id = req["suggestion"].as_str().unwrap_or("");
+            let Some(s) = disk.suggestion(&path, id) else {
+                return vec![json!({ "event": "live_doc_refused", "doc": doc_of(&path), "client": req["client"],
+                    "suggestion": id, "error": format!("no suggestion {id}") })];
+            };
+            disk.1.lock().unwrap().suggestions.get_mut(&path).unwrap().remove(id);
+            match req["act"].as_str() {
+                Some("accept") => {
+                    let alternative = &s["alternatives"][req["alternative"].as_u64().unwrap_or(0) as usize];
+                    let (start, end) = (s["start"].as_u64().unwrap(), s["end"].as_u64().unwrap());
+                    let base = disk.1.lock().unwrap().revs.get(&path).copied().unwrap_or(0);
+                    let op = json!({ "id": format!("refine-{id}"), "base": base, "client": "attn",
+                        "splices": [{ "at": start, "del": end - start, "ins": alternative }] });
+                    let edit = json!({ "id": s["edit"], "author": s["author"], "activity": "Tighten",
+                        "at": "2026-12-05T20:00:00Z", "reviewed": true });
+                    disk.sequence(&path, op, Some(edit))
+                }
+                _ => {
+                    let mut live = disk.1.lock().unwrap();
+                    Self::entry(&mut live, &path, json!({ "kind": "dismiss", "suggestion_id": id }))
+                }
+            }
+        });
+    }
+}
+
+/// Selects the note's passage in the fullscreen Notebook and asks for `item` from the refine
+/// menu; answers the refinement's id.
+fn refine_passage(world: &mut World, item: &str) -> String {
+    world.gesture(|d| {
+        d.click(Target::key("notebook.editor"));
+        d.press("mod+up");
+        d.press("down");
+        d.press("down");
+        d.press("shift+end");
+        d.press("mod+k");
+    });
+    world.settle();
+    assert!(
+        world
+            .screen()
+            .find(Target::key("notebook.editor.refine.menu-menu"))
+            .is_some(),
+        "{}",
+        world.screen()
+    );
+    world.gesture(|d| d.click(Target::key(&format!("notebook.editor.refine.{item}"))));
+    world.settle();
+    let sent = world
+        .daemon
+        .sent_of("live_doc_refine")
+        .pop()
+        .expect("a refinement is asked for");
+    sent["suggestion"].as_str().unwrap().to_owned()
+}
+
+fn card(id: &str) -> String {
+    format!("notebook.editor.suggestion.{id}")
+}
+
+fn shows(world: &World, key: &str) -> bool {
+    world.screen().find(Target::key(key)).is_some()
+}
+
+#[test]
+fn a_refinement_works_in_its_card_while_typing_goes_on_and_tab_on_the_focused_card_accepts_it() {
+    let disk = Disk::with(&[(PATH, NOTE)]);
+    let mut world = start(&disk);
+    open_fullscreen(&mut world);
+
+    let id = refine_passage(&mut world, "tighten");
+    let sent = world.daemon.sent_of("live_doc_refine").pop().unwrap();
+    let start = NOTE.find(PASSAGE).unwrap();
+    assert_eq!(sent["action"], "tighten");
+    assert_eq!(sent["start"], start);
+    assert_eq!(sent["end"], start + PASSAGE.len());
+    assert_eq!(sent["base"], 0);
+    assert!(
+        shows(&world, &format!("{}.working", card(&id))),
+        "{}",
+        world.screen()
+    );
+
+    type_at_end(&mut world, "Then we rest.");
+    assert!(editor_text(&world, "notebook.editor").ends_with("Then we rest."));
+    assert!(shows(&world, &format!("{}.working", card(&id))));
+
+    disk.answer(
+        &mut world,
+        PATH,
+        &id,
+        &["We ship next week.", "Next week, we ship."],
+    );
+    assert!(!shows(&world, &format!("{}.working", card(&id))));
+    assert_eq!(
+        world
+            .screen()
+            .get(Target::key(&format!("{}.alternative", card(&id))))
+            .name
+            .as_deref(),
+        Some("We ship next week.")
+    );
+
+    world.gesture(|d| d.click(Target::key(&format!("{}.alternative", card(&id)))));
+    world.gesture(|d| d.press("right"));
+    assert_eq!(
+        world
+            .screen()
+            .get(Target::key(&format!("{}.alternative", card(&id))))
+            .name
+            .as_deref(),
+        Some("Next week, we ship.")
+    );
+    world.gesture(|d| d.press("tab"));
+    world.settle();
+    let accept = world
+        .daemon
+        .sent_of("live_doc_suggestion")
+        .pop()
+        .expect("the card accepts");
+    assert_eq!(accept["act"], "accept");
+    assert_eq!(accept["alternative"], 1);
+    let edited = format!("# Plan\n\nNext week, we ship.\nThen we rest.");
+    assert_eq!(editor_text(&world, "notebook.editor"), edited);
+    assert_eq!(disk.get(PATH).as_deref(), Some(edited.as_str()));
+    assert!(!shows(&world, &card(&id)));
+    let focused = world
+        .screen()
+        .focused()
+        .map(|n| n.key.clone().unwrap_or_default());
+    assert_eq!(focused.as_deref(), Some("notebook.editor"));
+    world.advance(Duration::from_secs(3));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn esc_on_a_focused_card_drops_it_and_a_refused_refinement_says_why_and_leaves_no_card() {
+    let disk = Disk::with(&[(PATH, NOTE)]);
+    let mut world = start(&disk);
+    open_fullscreen(&mut world);
+
+    let id = refine_passage(&mut world, "clarify");
+    disk.answer(&mut world, PATH, &id, &["Clearer."]);
+    world.gesture(|d| {
+        d.click(Target::key(&format!("{}.alternative", card(&id))));
+        d.press("escape");
+    });
+    world.settle();
+    let dropped = world
+        .daemon
+        .sent_of("live_doc_suggestion")
+        .pop()
+        .expect("the card drops");
+    assert_eq!(dropped["act"], "dismiss");
+    assert!(!shows(&world, &card(&id)));
+    assert_eq!(editor_text(&world, "notebook.editor"), NOTE);
+
+    disk.refuse_refines(1);
+    let refused = refine_passage(&mut world, "list");
+    assert!(!shows(&world, &card(&refused)), "{}", world.screen());
+    assert_eq!(
+        world
+            .screen()
+            .find(Target::key("notice.text"))
+            .and_then(|n| n.name)
+            .as_deref(),
+        Some(
+            "Could not refine this passage: 8 model calls are already running, attn's limit; retry when one answers"
+        )
+    );
+    world.advance(Duration::from_secs(30));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn in_a_tile_too_narrow_for_the_margin_the_card_sits_under_its_passage() {
+    let disk = Disk::with(&[(PATH, NOTE)]);
+    let params = r#"{"path":"knowledge/index.md"}"#;
+    let mut world = start_with(&disk, Some(row(vec![pane("a"), editor_tile("n", params)])));
+    world.gesture(|d| {
+        d.click(Target::key("notebook.tile.n.editor"));
+        d.press("mod+up");
+        d.press("down");
+        d.press("down");
+        d.press("shift+end");
+        d.press("mod+k");
+    });
+    world.settle();
+    world.gesture(|d| d.click(Target::key("notebook.tile.n.editor.refine.tighten")));
+    world.settle();
+    let id = world.daemon.sent_of("live_doc_refine").pop().unwrap()["suggestion"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let elements = world.runtime().elements();
+    let rect = |key: &str| {
+        elements
+            .iter()
+            .find(|e| e.key.as_deref() == Some(key))
+            .map(|e| e.rect)
+    };
+    let card = rect(&format!("notebook.tile.n.editor.suggestion.{id}")).expect("the card shows");
+    let editor = rect("notebook.tile.n.editor").expect("the editor shows");
+    let passage = elements
+        .iter()
+        .find(|e| {
+            e.key.as_deref().is_some_and(|k| {
+                k.starts_with("notebook.tile.n.editor.line.") && k.ends_with(".text")
+            })
+        })
+        .expect("the passage's row, which holds the card under it")
+        .rect;
+    assert!(
+        card[1] >= passage[1] + passage[3] - 0.5,
+        "under its passage: {card:?} {passage:?}"
+    );
+    assert!(
+        card[0] + card[2] <= editor[0] + editor[2] + 0.5,
+        "inside the editor: {card:?} {editor:?}"
+    );
+    disk.answer(&mut world, PATH, &id, &["We ship next week."]);
+    world.advance(Duration::from_secs(3));
+    assert!(world.runtime_is_at_rest());
+}

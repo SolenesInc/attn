@@ -79,8 +79,18 @@ pub(crate) fn view(
                         &tokens,
                     );
                     let now_ms = state.window.now_ms;
-                    match super::attribution::card(editor, &build_key, i, now_ms, &tokens) {
+                    let row = match super::attribution::card(editor, &build_key, i, now_ms, &tokens) {
                         Some(card) => row.child(card),
+                        None => row,
+                    };
+                    match super::margin::under(editor, &build_key, i, &tokens) {
+                        Some(cards) => {
+                            let line = format!("{build_key}.line.{}", editor.doc.id(i));
+                            col()
+                                .w_full()
+                                .child(row.key(format!("{line}.text")))
+                                .child(cards)
+                        }
                         None => row,
                     }
                 }
@@ -145,6 +155,14 @@ pub(crate) fn view(
                 return false;
             };
             editor.focused = true;
+            if super::margin::is_refine_key(ev)
+                && crate::notebook::editor::margin::open_menu(state, &key_for_keys, tx)
+            {
+                return true;
+            }
+            let Some(editor) = access(state, &key_for_keys) else {
+                return false;
+            };
             if matches!(ev.key, rune::Key::Command('f')) && !ev.mods.shift {
                 super::find::open(editor, &key_for_keys, tx);
                 state.notebook.revision += 1;
@@ -156,7 +174,8 @@ pub(crate) fn view(
             }
             handled
         })
-        .child(rows);
+        .child(rows)
+        .children(super::margin::column(editor, key, t));
     row()
         .key(format!("{key}.page"))
         .w_full()

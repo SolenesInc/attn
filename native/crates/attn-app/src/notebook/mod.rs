@@ -733,6 +733,11 @@ fn back_to_the_note(state: &mut State, key: &str, tx: &mut Tx) {
     state.notebook.revision += 1;
 }
 
+/// The refinements menu of each note that has it open, for the window's layers.
+pub(crate) fn refine_menus(state: &State, t: &attn_ui::Tokens) -> Vec<rune::El> {
+    editor::margin::menus(state, t)
+}
+
 /// The surface whose editor is keyed `key`.
 fn surface_of_editor(key: &str) -> Option<SurfaceId> {
     let rest = key.strip_suffix(".editor")?;

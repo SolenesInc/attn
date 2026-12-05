@@ -6,6 +6,7 @@ pub(crate) mod attribution;
 pub(crate) mod doc;
 pub(crate) mod find;
 mod keys;
+pub(crate) mod margin;
 pub(crate) mod markdown;
 mod table;
 mod view;
@@ -87,6 +88,8 @@ pub(crate) struct Editor {
     pub(crate) find: Option<find::Find>,
     /// Who wrote what, in a live note.
     pub(crate) attribution: attribution::Attribution,
+    /// The suggestions beside a live note, and the refinements of its selection.
+    pub(crate) margin: margin::Margin,
     kinds: (u64, Vec<LineKind>),
 }
 
@@ -108,6 +111,7 @@ impl Editor {
             links_generation: 0,
             find: None,
             attribution: attribution::Attribution::default(),
+            margin: margin::Margin::default(),
             kinds,
         }
     }
