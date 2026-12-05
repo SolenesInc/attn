@@ -16,7 +16,7 @@ use super::queue::one_desktop;
 use super::sidebar::chord;
 use super::terminal::output_frame_to;
 use super::terminal_blocks::ran;
-use super::terminal_view::{copied, copy_command_key, copy_key};
+use super::terminal_view::{copied, copy_command_key, copy_key, paste_key};
 
 const ASK: &str = "a-far";
 
@@ -183,7 +183,8 @@ fn a_command_opens_in_a_terminal_the_ask_holds_where_its_block_names_typed_and_h
     );
 
     world.gesture(|app| app.type_text("x"));
-    world.gesture(|app| app.runtime.paste("p"));
+    world.clipboard.set_text("p");
+    world.gesture(|app| app.press(paste_key()));
     world.gesture(|app| app.runtime.ime(Ime::Commit("é".into())));
     world.gesture(|app| app.press("Tab"));
     world.gesture(|app| app.press("Escape"));

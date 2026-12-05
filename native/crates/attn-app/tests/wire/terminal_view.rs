@@ -14,6 +14,11 @@ pub(crate) fn copy_key() -> &'static str {
     if mac() { "mod+c" } else { "mod+shift+c" }
 }
 
+/// The terminal's paste key: ⌘V on macOS, Ctrl+Shift+V elsewhere, where Ctrl+V is the shell's.
+pub(crate) fn paste_key() -> &'static str {
+    if mac() { "mod+v" } else { "mod+shift+v" }
+}
+
 /// The copy-command key, which copies a selection as Markdown: ⇧⌘C on macOS, Ctrl+Alt+C
 /// elsewhere.
 pub(crate) fn copy_command_key() -> &'static str {
@@ -460,14 +465,11 @@ fn the_copy_key_with_nothing_selected_never_reaches_the_program() {
 }
 
 #[test]
-fn ctrl_shift_v_pastes_into_the_terminal_on_linux() {
-    if mac() {
-        return;
-    }
+fn the_paste_key_pastes_into_the_terminal() {
     let mut world = World::start(one_terminal());
     world.open_desktop();
     world.clipboard.set_text("echo pasted\nls");
-    world.gesture(|app| app.press("mod+shift+v"));
+    world.gesture(|app| app.press(paste_key()));
     assert_eq!(inputs(&world), [typed("echo pasted\rls")]);
     assert!(world.runtime_is_at_rest());
 }

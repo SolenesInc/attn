@@ -14,6 +14,7 @@ use super::{click, named, open, press, value};
 use crate::wire::sidebar::{chord, desktop, pane};
 use crate::wire::terminal::output_frame_to;
 use crate::wire::terminal_blocks::ran;
+use crate::wire::terminal_view::paste_key;
 
 const NAME: &str = "settings.machines.name";
 const DESTINATION: &str = "settings.machines.destination";
@@ -2233,7 +2234,8 @@ fn the_fix_shell_takes_the_keyboard_when_tab_reaches_it() {
             .starts_with("Press Enter to run it."),
         "focus by Tab takes the keys at once, as a click does"
     );
-    world.input_at_rest(|app| app.runtime.paste("echo pasted"));
+    world.clipboard.set_text("echo pasted");
+    world.input_at_rest(|app| app.press(paste_key()));
     assert_eq!(
         typed_into(&world, "rt-fix"),
         "echo pasted",
