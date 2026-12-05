@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Keeping a scripted view can reject an existing relative script",
+  "at": "2026-12-05T00:37:10.785Z",
+  "detail": "At 1cd86eb5082fdab01075cca9cf648d33774ac76c (s-2rkzeq), a valid ./board.luau opens successfully but keep and edit can refuse that same script as missing. The file-backed open joins the path (internal/daemon/view_open.go:47). Kept views collect folder-relative keys such as board.luau (internal/daemon/kept_views.go:52,66), while Files.scripts uses the authored spelling (internal/views/views.go:139) in both save checks. An isolated inert disk/folder control reproduced the divergence, and a second reviewer confirmed the trace. Use the same canonical folder-relative lookup key and preserve the authored spelling for display. Review seed s-3w0dh5.\n"
+}
