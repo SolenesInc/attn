@@ -26,6 +26,7 @@ func (r *monitorIndex) bindingOf(h *monitorHome) (protocol.SessionID, *monitorBi
 }
 
 func (h *monitorHome) Applied(view sessionmonitor.View) (sessionmonitor.ConversationOutcome, bool) {
+	pausepoint.At(pausepoint.MonitorViewApplying)
 	if !h.apply(view, false) {
 		return sessionmonitor.ConversationOutcome{}, false
 	}

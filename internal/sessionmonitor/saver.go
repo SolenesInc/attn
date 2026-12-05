@@ -142,6 +142,14 @@ func (m *Monitor) applyConversation(view View, apply *conversationApply) {
 	}
 }
 
+func (m *Monitor) SavedView(session protocol.SessionID) (View, bool) {
+	m.saveMu.Lock()
+	defer m.saveMu.Unlock()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.saved.view, m.session == session && !m.stopped
+}
+
 func (m *Monitor) save(view View) bool {
 	saver := m.registry.saver
 	m.mu.Lock()

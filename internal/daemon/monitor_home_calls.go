@@ -58,33 +58,6 @@ func (d *Daemon) answerAutoSettleByUser(sessionID protocol.SessionID) (bool, err
 	return result.Applied, err
 }
 
-func (d *Daemon) decorateSessionWithAutoSettle(clone *protocol.Session) {
-	if clone == nil {
-		return
-	}
-	firesAt := ""
-	held, armed := false, false
-	if view, ok := d.monitorViewFor(clone.ID); ok {
-		auto := view.AutoSettle.V
-		if !auto.FiresAt.IsZero() {
-			firesAt = auto.FiresAt.UTC().Format(time.RFC3339Nano)
-		}
-		held, armed = auto.Held, auto.DismissArmed
-	}
-	clone.AutoSettleDismissArmed = nil
-	if armed {
-		clone.AutoSettleDismissArmed = protocol.Ptr(true)
-	}
-	clone.AutoSettleFiresAt = nil
-	if firesAt != "" {
-		clone.AutoSettleFiresAt = protocol.Ptr(firesAt)
-	}
-	clone.AutoSettleHeld = nil
-	if held {
-		clone.AutoSettleHeld = protocol.Ptr(true)
-	}
-}
-
 func (d *Daemon) autoSettleAppliesTo(session *protocol.Session) bool {
 	return session != nil && d.autoSettleSettings().Enabled && !attention.Excluded(d.attentionInputFor(session))
 }
@@ -128,22 +101,41 @@ func (d *Daemon) stateWithReason(session *protocol.Session) (protocol.SessionSta
 	return session.State, ""
 }
 
-func (d *Daemon) decorateSessionWithStateReason(clone *protocol.Session) {
-	if clone == nil {
-		return
-	}
-	clone.StateReason = nil
-	view, ok := d.monitorViewFor(clone.ID)
+func (d *Daemon) decorateSessionWithMonitorState(session *protocol.Session) {
+	view, ok := d.sessionViewForBroadcast(session.ID)
+	session.StateReason = nil
+	session.AutoSettleDismissArmed = nil
+	session.AutoSettleHeld = nil
+	session.AutoSettleFiresAt = nil
 	if !ok {
 		return
 	}
 	state := view.State.V
-	clone.State = state.State
-	clone.StateSince = string(protocol.NewTimestamp(state.Since))
-	clone.StateUpdatedAt = string(protocol.NewTimestamp(state.Updated))
+	session.State = state.State
+	session.StateSince = string(protocol.NewTimestamp(state.Since))
+	session.StateUpdatedAt = string(protocol.NewTimestamp(state.Updated))
 	if sessionmonitor.ResolverOwnedStates[state.State] && state.Reason != "" {
-		clone.StateReason = protocol.Ptr(state.Reason)
+		session.StateReason = protocol.Ptr(state.Reason)
 	}
+	auto := view.AutoSettle.V
+	if auto.DismissArmed {
+		session.AutoSettleDismissArmed = protocol.Ptr(true)
+	}
+	if auto.Held {
+		session.AutoSettleHeld = protocol.Ptr(true)
+	}
+	if !auto.FiresAt.IsZero() {
+		session.AutoSettleFiresAt = protocol.Ptr(auto.FiresAt.UTC().Format(time.RFC3339Nano))
+	}
+}
+
+func (d *Daemon) sessionViewForBroadcast(session protocol.SessionID) (sessionmonitor.View, bool) {
+	if m := d.sessionMonitor(session); m != nil {
+		if view, ok := m.SavedView(session); ok {
+			return view, true
+		}
+	}
+	return d.monitorViewFor(session)
 }
 
 func (d *Daemon) monitorViewFor(session protocol.SessionID) (sessionmonitor.View, bool) {

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/victorarias/attn/internal/github/mockserver"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -61,4 +62,37 @@ func busCoalesceToggleRepoMute(app *testworld.Peer, repo string, muted bool) {
 func busCoalesceRepoMuted(repos []protocol.RepoState, repo string) bool {
 	i := slices.IndexFunc(repos, func(r protocol.RepoState) bool { return r.Repo == repo })
 	return i >= 0 && repos[i].Muted
+}
+
+func TestAnOvertakingFactShowsTheAppTheCommittedSessionState(t *testing.T) {
+	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+		app := w.App()
+		agent := w.bubbleClaude(t, app, "state")
+		resolving := w.PauseAt(pausepoint.SessionResolverPass)
+		if err := agent.cli.UpdateState(protocol.TerminalID(agent.self), protocol.StateWorking); err != nil {
+			t.Fatal(err)
+		}
+		resolving.Await()
+
+		from := app.EventCount()
+		applying := w.PauseAt(pausepoint.MonitorViewApplying)
+		resolving.Release()
+		applying.Await()
+
+		app.Send(protocol.MuteAuthorMessage{Cmd: protocol.CmdMuteAuthor, Author: "octocat"})
+		_ = busStatus(t, app)
+		applying.Release()
+		w.advance(0)
+
+		var states []protocol.SessionState
+		for _, event := range app.Received()[from:] {
+			if event.Event == protocol.EventSessionStateChanged && event.Session != nil && string(event.Session.ID) == agent.id {
+				states = append(states, event.Session.State)
+			}
+		}
+		if !slices.Equal(states, []protocol.SessionState{protocol.SessionStateWorking}) {
+			t.Fatalf("app received session states %v, want the transition to working once", states)
+		}
+		t.Logf("app received session states %v", states)
+	})
 }

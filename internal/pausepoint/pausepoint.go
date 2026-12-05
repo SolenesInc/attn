@@ -83,6 +83,7 @@ const (
 	AgentLaunchCommitReporting     = "agent-launch-commit-reporting"
 	ConversationReadinessProbed    = "conversation-readiness-probed"
 	ConversationCandidateTurn      = "conversation-candidate-turn"
+	MonitorViewApplying            = "monitor-view-applying"
 	ConversationDecision           = "conversation-decision"
 	ConversationOwnerResolved      = "conversation-owner-resolved"
 	ConversationObserved           = "conversation-observed"

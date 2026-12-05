@@ -3509,9 +3509,7 @@ func (d *Daemon) sessionForBroadcastWithChiefOfStaff(
 	if d.store != nil {
 		clone.TerminalExit = d.sessionExit(clone.ID)
 	}
-	d.decorateSessionWithStateReason(clone)
-
-	d.decorateSessionWithAutoSettle(clone)
+	d.decorateSessionWithMonitorState(clone)
 	d.decorateSessionWithSnooze(clone)
 	d.decorateChiefOfStaff(clone, chiefs)
 	d.decorateDelegatedFromChief(clone, delegatedFromChief)
