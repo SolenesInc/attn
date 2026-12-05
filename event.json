@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Scripted tile startup can see incomplete or stale view inputs",
+  "at": "2026-12-05T09:39:06.536Z",
+  "detail": "Review of 65771026845968a86e367457e011611346a80a69 (s-phzj3n). A first VM entry sees no saved answers and a replacement VM can see the previous draw's view snapshot. Code runs before the current Given is applied. Initialize the current full snapshot before entry. Measured with benign API fixtures by s-e603zr and independently confirmed in exact-head source by s-4ztvmc.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-tile/src/host.rs",
+    "line": 159
+  },
+  "culprit": "65771026845968a86e367457e011611346a80a69"
+}
