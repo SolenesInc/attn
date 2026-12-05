@@ -194,7 +194,7 @@ func TestAttributionFollowsTheModelOfMarksBetweenCharacters(t *testing.T) {
 	})
 }
 
-type reproduction struct {
+type attributionCase struct {
 	name  string
 	start string
 	steps []step
@@ -202,10 +202,10 @@ type reproduction struct {
 	edits []string
 }
 
-func (r reproduction) played() scenario {
-	sc := scenario{Start: r.start}
-	doc := livedoc.NewDocument(r.start)
-	for _, s := range r.steps {
+func (c attributionCase) played() scenario {
+	sc := scenario{Start: c.start}
+	doc := livedoc.NewDocument(c.start)
+	for _, s := range c.steps {
 		sc.play(doc, s)
 	}
 	return sc
@@ -217,22 +217,52 @@ func writes(id string, a livedoc.Author, splices ...livedoc.Splice) step {
 }
 
 var (
-	otter = livedoc.Author{Kind: livedoc.AuthorAgent, SessionID: "s1", Harness: "claude", Name: "otter"}
-	fox   = livedoc.Author{Kind: livedoc.AuthorAgent, SessionID: "s2", Harness: "codex", Name: "fox"}
-	big   = livedoc.Splice{At: 5, Ins: " big"}
+	otter       = livedoc.Author{Kind: livedoc.AuthorAgent, SessionID: "s1", Harness: "claude", Name: "otter"}
+	fox         = livedoc.Author{Kind: livedoc.AuthorAgent, SessionID: "s2", Harness: "codex", Name: "fox"}
+	sessionless = livedoc.Author{Kind: livedoc.AuthorAgent, Harness: "claude", Name: "otter"}
+	unknown     = livedoc.Author{Kind: livedoc.AuthorUnknown}
+	refine      = livedoc.Author{Kind: livedoc.AuthorRefine, ModelCall: "m1"}
+	big         = livedoc.Splice{At: 5, Ins: " big"}
 )
 
-var reproductions = []reproduction{
+var attributionCases = []attributionCase{
 	{
 		name:  "reverting an edit inside another edit's removed text keeps it from coming back (7803af4)",
 		start: "hello world",
 		steps: []step{writes("A", otter, big), writes("B", fox, livedoc.Splice{At: 3, Del: 8}), {Revert: "A"}, {Revert: "B"}},
 		text:  "hello world",
 	},
+	{
+		name:  "an outside write deleting another outside write's text leaves a tombstone (2139c4f)",
+		start: "hello world",
+		steps: []step{writes("A", unknown, big), writes("B", unknown, livedoc.Splice{At: 5, Del: 4}), {Revert: "B"}},
+		text:  "hello big world",
+		edits: []string{"A"},
+	},
+	{
+		name:  "a refinement deleting another refinement's text from the same model call leaves a tombstone",
+		start: "hello world",
+		steps: []step{writes("A", refine, big), writes("B", refine, livedoc.Splice{At: 5, Del: 4}), {Revert: "B"}},
+		text:  "hello big world",
+		edits: []string{"A"},
+	},
+	{
+		name:  "two agent edits with no session deleting each other's text leave a tombstone",
+		start: "hello world",
+		steps: []step{writes("A", sessionless, big), writes("B", sessionless, livedoc.Splice{At: 5, Del: 4}), {Revert: "B"}},
+		text:  "hello big world",
+		edits: []string{"A"},
+	},
+	{
+		name:  "an agent session deleting its own unreviewed text still leaves nothing to revert",
+		start: "hello world",
+		steps: []step{writes("A", otter, big), writes("B", otter, livedoc.Splice{At: 5, Del: 4})},
+		text:  "hello world",
+	},
 }
 
-func TestReproducedBugsStayFixed(t *testing.T) {
-	for _, r := range reproductions {
+func TestAttributionCasesEndWhereTheRulesSay(t *testing.T) {
+	for _, r := range attributionCases {
 		sc := r.played()
 		for i, s := range sc.Steps {
 			if s.Fails {

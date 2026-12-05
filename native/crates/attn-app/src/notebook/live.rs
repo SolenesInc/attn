@@ -201,14 +201,6 @@ pub(crate) struct Author {
     pub(crate) model_call: String,
 }
 
-impl Author {
-    fn is(&self, other: &Author) -> bool {
-        self.kind == other.kind
-            && self.session_id == other.session_id
-            && self.model_call == other.model_call
-    }
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub(crate) struct Edit {
     pub(crate) id: String,
@@ -223,6 +215,17 @@ pub(crate) struct Edit {
 impl Edit {
     fn by_user(&self) -> bool {
         self.author.kind == AuthorKind::User
+    }
+
+    fn one_principal_with(&self, other: &Edit) -> bool {
+        if self.id == other.id {
+            return true;
+        }
+        let (a, b) = (&self.author, &other.author);
+        a.kind == AuthorKind::Agent
+            && b.kind == AuthorKind::Agent
+            && !a.session_id.is_empty()
+            && a.session_id == b.session_id
     }
 }
 
@@ -286,7 +289,7 @@ impl Document {
             } else {
                 self.edits.get(id)
             };
-            edit.is_some_and(|e| !e.reviewed && e.author.is(&by.author))
+            edit.is_some_and(|e| !e.reviewed && e.one_principal_with(by))
         };
         let mut f = Cow::Borrowed(&self.fragment);
         let mut removes = false;

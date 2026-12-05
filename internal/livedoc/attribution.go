@@ -25,10 +25,6 @@ type Author struct {
 	ModelCall string     `json:"model_call,omitempty"`
 }
 
-func (a Author) is(b Author) bool {
-	return a.Kind == b.Kind && a.SessionID == b.SessionID && a.ModelCall == b.ModelCall
-}
-
 type Edit struct {
 	ID       string    `json:"id"`
 	Author   Author    `json:"author"`
@@ -45,6 +41,14 @@ func ByUser() Edit {
 
 func (e Edit) byUser() bool {
 	return e.Author.Kind == AuthorUser
+}
+
+func (e Edit) onePrincipalWith(other Edit) bool {
+	if e.ID == other.ID {
+		return true
+	}
+	a, b := e.Author, other.Author
+	return a.Kind == AuthorAgent && b.Kind == AuthorAgent && a.SessionID != "" && a.SessionID == b.SessionID
 }
 
 type Span struct {
@@ -92,7 +96,7 @@ func (d *Document) Apply(op Op, by Edit) error {
 		if id == by.ID {
 			e, ok = by, true
 		}
-		return ok && !e.Reviewed && e.Author.is(by.Author)
+		return ok && !e.Reviewed && e.onePrincipalWith(by)
 	}
 	f, removes := d.Fragment, false
 	for i, s := range op.Splices {

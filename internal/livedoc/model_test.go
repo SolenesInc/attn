@@ -162,7 +162,8 @@ func (m *model) own(id string, by livedoc.Edit) bool {
 	if id == by.ID {
 		e, ok = by, true
 	}
-	return ok && !e.Reviewed && e.Author.Kind == by.Author.Kind && e.Author.SessionID == by.Author.SessionID && e.Author.ModelCall == by.Author.ModelCall
+	oneSession := e.Author.Kind == livedoc.AuthorAgent && by.Author.Kind == livedoc.AuthorAgent && e.Author.SessionID != "" && e.Author.SessionID == by.Author.SessionID
+	return ok && !e.Reviewed && (id == by.ID || oneSession)
 }
 
 func withoutMarksOf(items []item, id string) []item {
