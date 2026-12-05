@@ -144,12 +144,9 @@ binding says. attn's courier carries the watch (`internal/courier`,
   `install/watch` streams states as `auth/watch` does, `install/cancel` stops
   only a download, and a failed, cancelled or interrupted install leaves no
   program `[e252627, b981990]`. Protocol 4. agy updates itself in place, so
-  Sigma never downloads over one that is there. `install/remove` deletes
-  Sigma's copy and answers agy `not_installed` with `canInstall`; a provider
-  Sigma has no program for fails `CannotInstall`, and so does agy until a
-  running install ends ("agy is being installed; cancel the install or wait
-  for it to end"). Health writes `canRemove` only on a copy Sigma installed
-  `[d546437, 8ccd031]`. Protocol 5.
+  Sigma never downloads over one that is there. Sigma never removes a program
+  it installed: `install/remove` and `canRemove`, added in protocol 5, are
+  gone again `[3c47d5f]`, with the protocol still 6.
 - **Unlisted models:** a provider takes models `models/list` leaves out.
   Claude's list omits Claude Code's `default` alias, and
   `conversation/select_model {provider: "claude", model: "default"}` succeeds
