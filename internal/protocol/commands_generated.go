@@ -82,6 +82,7 @@ var CommandRuns = map[string]Locator{
 	"journal append":          LocatorHome,
 	"list":                    LocatorHome,
 	"machine ls":              LocatorHome,
+	"machine ps":              LocatorHome,
 	"nav status":              LocatorHere,
 	"nav check":               LocatorHere,
 	"nav link":                LocatorHere,

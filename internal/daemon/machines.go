@@ -28,7 +28,7 @@ var unansweredReason = map[protocol.MachineReach]string{
 }
 
 func (d *Daemon) machineCommands() map[string]command.Handler {
-	return map[string]command.Handler{"machine ls": command.Typed(d.runMachineLs)}
+	return map[string]command.Handler{"machine ls": command.Typed(d.runMachineLs), "machine ps": command.Typed(d.runMachinePs)}
 }
 
 func (d *Daemon) runMachineLs(ctx context.Context, _ command.Caller, _ command.MachineLsArgs) (any, error) {

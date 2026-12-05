@@ -4,7 +4,9 @@ mod table_generated;
 use super::{Run, Stop, print_stdout};
 use crate::client::Reply;
 use crate::command::{self, Command, Family, Parsed};
-use attn_protocol::{MachineReading, MachinesResult};
+use std::fmt::Write as _;
+
+use attn_protocol::{MachineProcessGroup, MachineProcesses, MachineReading, MachinesResult};
 
 struct Machine;
 
@@ -44,6 +46,12 @@ impl Family for Machine {
         _parsed: &Parsed,
         reply: &Reply,
     ) -> Result<(), Stop> {
+        if cmd.name == "ps" {
+            let result: MachineProcesses =
+                command::decode(run, self, cmd, &command::result(reply))?;
+            print_stdout(&processes(&result));
+            return Ok(());
+        }
         let result: MachinesResult = command::decode(run, self, cmd, &command::result(reply))?;
         print_stdout(&table(&result.machines));
         Ok(())
@@ -62,15 +70,94 @@ const HEADER: [&str; 8] = [
 ];
 
 fn table(machines: &[MachineReading]) -> String {
-    let rows: Vec<[String; 8]> = machines.iter().map(row).collect();
-    let mut widths = HEADER.map(str::len);
+    aligned(HEADER, machines.iter().map(row).collect())
+}
+
+const PROCESS_HEADER: [&str; 5] = ["OWNER / COMMAND", "PID", "CPU", "MEMORY", "USER"];
+
+const SHOWN_COMMAND: usize = 72;
+
+fn processes(result: &MachineProcesses) -> String {
+    let mut rows = Vec::new();
+    for group in &result.groups {
+        rows.push(group_row(group));
+        for process in &group.processes {
+            rows.push([
+                format!("  {}", shortened(&process.command)),
+                process.pid.to_string(),
+                format!("{:.1}", process.cpu_cores),
+                resident(process.memory),
+                process.user.clone(),
+            ]);
+        }
+    }
+    let shown: usize = result
+        .groups
+        .iter()
+        .map(|group| group.processes.len())
+        .sum();
+    let mut out = aligned(PROCESS_HEADER, rows);
+    let _ = writeln!(
+        out,
+        "{shown} of {} processes. CPU is busy cores over the last {:.1} s.",
+        result.total,
+        seconds(result.cpu_window_ms)
+    );
+    out
+}
+
+fn group_row(group: &MachineProcessGroup) -> [String; 5] {
+    let owner = group.owner.as_ref().map_or_else(
+        || "not started by attn".to_string(),
+        |owner| match owner.kind.as_str() {
+            "attn" => "attn".to_string(),
+            kind => format!("{} ({kind})", owner.name),
+        },
+    );
+    let count = match group.count {
+        1 => "1 process".to_string(),
+        n => format!("{n} processes"),
+    };
+    [
+        owner,
+        String::new(),
+        format!("{:.1}", group.cpu_cores),
+        resident(group.memory),
+        count,
+    ]
+}
+
+fn shortened(command: &str) -> String {
+    if command.chars().count() <= SHOWN_COMMAND {
+        return command.to_string();
+    }
+    let kept: String = command.chars().take(SHOWN_COMMAND - 1).collect();
+    format!("{kept}…")
+}
+
+#[allow(clippy::cast_precision_loss)]
+fn resident(value: i64) -> String {
+    if value < 1_000_000_000 {
+        format!("{:.0} MB", value as f64 / 1e6)
+    } else {
+        bytes(value)
+    }
+}
+
+#[allow(clippy::cast_precision_loss)]
+fn seconds(milliseconds: i64) -> f64 {
+    milliseconds as f64 / 1000.0
+}
+
+fn aligned<const N: usize>(header: [&str; N], rows: Vec<[String; N]>) -> String {
+    let mut widths = header.map(str::len);
     for row in &rows {
         for (width, cell) in widths.iter_mut().zip(row) {
             *width = (*width).max(cell.chars().count());
         }
     }
     let mut out = String::new();
-    for cells in std::iter::once(HEADER.map(String::from)).chain(rows) {
+    for cells in std::iter::once(header.map(String::from)).chain(rows) {
         let line: Vec<String> = cells
             .iter()
             .zip(widths)

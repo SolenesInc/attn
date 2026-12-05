@@ -89,6 +89,49 @@ func TestMachineLsPrintsEveryMachineAndKeepsTheAgentsOfAnOutpostCutOff(t *testin
 	t.Logf("attn machine ls after the bridge was cut:\n%s", cut.Stdout)
 }
 
+func TestMachinePsListsAnOutpostShellsProcessUnderItsSession(t *testing.T) {
+	home, outpost := testworld.NewStack(t), testworld.NewStack(t)
+	outpost.Vars = append(outpost.Vars, "SHELL=/bin/bash")
+	pair := testworld.PrepareOutpostPair(t, home, outpost)
+	pair.Start()
+	app := pair.App
+	defer outpost.FireTimers(machinevitals.ProcessWindowTimer)()
+
+	if off := home.Attn("machine", "ps", "outpost"); off.Code == 0 || !strings.Contains(off.Stderr, "machines_enabled") {
+		t.Fatalf("attn machine ps with the feature off = %+v; want a refusal that names machines_enabled", off)
+	}
+	requireStdout(t, home.Attn("settings", "set", "machines_enabled", "true"), "true")
+	shop := outpost.Path("shop")
+	if err := os.MkdirAll(shop, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	session := home.Spawn(app, fakeagent.Harness(protocol.SessionAgentShell), shop, func(m *protocol.SpawnSessionMessage) { m.Host = &pair.Host })
+	app.TypeLine(session, "sh -c 'echo started-$((1+1))-$$; exec sleep 31339'")
+	app.AwaitScreen(session, "started-2-")
+
+	listed := home.Attn("machine", "ps", "outpost", "--filter", "31339", "--json")
+	if listed.Code != 0 {
+		t.Fatalf("attn machine ps outpost --json exited %d: %s", listed.Code, listed.Stderr)
+	}
+	var processes protocol.MachineProcesses
+	listed.JSON(t, &processes)
+	i := slices.IndexFunc(processes.Groups, func(g protocol.MachineProcessGroup) bool {
+		return g.Owner != nil && g.Owner.Kind == protocol.MachineProcessOwnerKindSession && protocol.Deref(g.Owner.ID) == session
+	})
+	if i < 0 {
+		t.Fatalf("attn machine ps outpost --filter 31339 = %+v; want the shell's process under the session %s", processes, session)
+	}
+	group := processes.Groups[i]
+	if group.Count != 1 || group.Memory != group.Processes[0].Memory {
+		t.Errorf("the group's totals are %d processes and %d bytes; want those of its one process, %d bytes", group.Count, group.Memory, group.Processes[0].Memory)
+	}
+	shown := home.Attn("machine", "ps", "outpost", "--filter", "31339")
+	if shown.Code != 0 || !strings.Contains(shown.Stdout, group.Owner.Name+" (session)") || !strings.Contains(shown.Stdout, "sleep 31339") {
+		t.Fatalf("attn machine ps outpost --filter 31339 printed (exit %d):\n%s%s\nwant the session's line and the sleep under it", shown.Code, shown.Stdout, shown.Stderr)
+	}
+	t.Logf("attn machine ps outpost --filter 31339:\n%s", shown.Stdout)
+}
+
 func fmtCores(machine protocol.MachineReading) string {
 	return " of " + strconv.Itoa(machine.Vitals.Capacity.Cores) + " "
 }

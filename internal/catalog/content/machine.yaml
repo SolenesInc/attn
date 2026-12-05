@@ -1,13 +1,13 @@
-# The machine family: the machines of this home and their health.
+# The machine family: the machines of this home, their health and their processes.
 groups:
   - name: machine
-    usage: "ls [--json]"
-    summary: "each machine of this home: capacity, vitals and health"
+    usage: "ls|ps [--json]"
+    summary: "each machine of this home: capacity, vitals, health and processes"
     doc: |
-      Each machine of this home, read when you ask: what it has, what it uses now, and one health word the home derives from them. Needs the experimental setting machines_enabled.
+      Each machine of this home, read when you ask: what it has, what it uses now, one health word the home derives from them, and its processes grouped by the session that started them. Needs the experimental setting machines_enabled.
     map:
       rows:
-        - {need: "See each machine's load and health", tools: [machine_ls]}
+        - {need: "Machine health, processes", tools: [machine_ls, machine_ps]}
 
 commands:
   - name: machine ls
@@ -18,3 +18,19 @@ commands:
     doc: |
       Asks every machine of this home for its vitals at once and prints one line for each: its health and why, busy cores of its cores, memory available of its memory, free disk, its live agents, and how the home reaches it. Health is one of ok, busy (the CPU is mostly in use and nothing waits), strained (work waits on memory or disk, memory is nearly gone, or a disk is nearly full) and unreachable (the bridge is down or the machine did not answer within 3 seconds). An unreachable machine keeps its agent count. Use it to pick a machine for work, such as a task that needs macOS, or to see why one is slow.
     result: MachinesResult
+
+  - name: machine ps
+    summary: one machine's processes, grouped by the session that started them
+    runs: home
+    grant: full
+    effect: read
+    doc: |
+      Lists the processes of one machine that use the most CPU or memory, grouped by owner: the agent or shell session whose terminal started them, attn itself, or "not started by attn". Each group shows its totals over every process of it the filter keeps. The filter keeps a process whose name, command line or owner's name holds the text, ignoring case. Use it to find what is slowing a machine and which agent started it. It sends no signal: stop a process of your own from your shell.
+    args:
+      - {name: machine, type: name, required: true, cli: pos, placeholder: "<machine>", doc: "the machine, by name or id, ignoring case; home selects the home"}
+      - {name: filter, type: text, cli: "--filter", doc: "keep the processes whose name, command line or owner's name holds this text"}
+      - {name: sort, type: process_sort, cli: "--sort", doc: "what the processes are ranked by (default: cpu)"}
+      - {name: limit, type: count, cli: "--limit", doc: "how many processes to list (default 20)"}
+    result: MachineProcesses
+    examples:
+      - {machine: oma, filter: cargo, sort: memory}

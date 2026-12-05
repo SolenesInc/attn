@@ -320,6 +320,8 @@ const (
 	CmdWorktreeSeedOwners     = "worktree_seed_owners"
 	CmdCheckoutInspect        = "checkout_inspect"
 	CmdMachineVitals          = "machine_vitals"
+	CmdMachineProcesses       = "machine_processes"
+	CmdMachineSignal          = "machine_signal"
 	CmdReopenInspect          = "reopen_inspect"
 	CmdReopenWorktree         = "reopen_worktree"
 	CmdAgentLaunchClose       = "agent_launch_close"
@@ -621,6 +623,8 @@ const (
 	EventHarnessCatalog               = "harness_catalog"
 	EventHarnessTargetsResult         = "harness_targets_result"
 	EventMachinesReadResult           = "machines_read_result"
+	EventMachineProcessesResult       = "machine_processes_result"
+	EventMachineSignalResult          = "machine_signal_result"
 	EventAgentCatalogResult           = "agent_catalog_result"
 )
 
