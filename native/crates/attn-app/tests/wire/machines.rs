@@ -1160,6 +1160,39 @@ fn copy_and_the_unfolded_command_keep_the_commands_own_whitespace() {
 }
 
 #[test]
+fn after_a_refused_kill_both_stop_controls_still_say_force_kill_as_a_press_sends_kill() {
+    let (mut world, _) = start(typical(), with_tile(), true);
+    world.daemon.on("machine_signal", |_| {
+        json!({
+            "event": "machine_signal_result",
+            "success": false,
+            "error": "operation not permitted",
+        })
+    });
+    world.advance(Duration::from_secs(2));
+    world.gesture(|app| app.click(Target::key(PROCESS)));
+    let stop = format!("{PROCESS}.details.stop");
+    world.gesture(|app| app.click(Target::key(stop.as_str())));
+    world.gesture(|app| app.click(Target::key(stop.as_str())));
+
+    assert!(words(&world, &stop).contains("Force kill"));
+    point_at(&mut world, PROCESS);
+    let icon = world
+        .screen()
+        .get(Target::key(format!("{PROCESS}.stop")))
+        .name;
+    assert_eq!(icon.as_deref(), Some("Force kill rustc"));
+    world.gesture(|app| app.click(Target::key(stop.as_str())));
+    let signals: Vec<Value> = world
+        .daemon
+        .sent_of("machine_signal")
+        .iter()
+        .map(|s| s["signal"].clone())
+        .collect();
+    assert_eq!(signals, [json!("term"), json!("kill"), json!("kill")]);
+}
+
+#[test]
 fn a_refused_signal_shows_the_machines_words_on_its_row() {
     let (mut world, _) = start(typical(), with_tile(), true);
     world.daemon.on("machine_signal", |_| {

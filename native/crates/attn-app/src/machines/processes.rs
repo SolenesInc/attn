@@ -575,6 +575,15 @@ pub(crate) fn go_to_owner(state: &mut State, tx: &mut Tx) {
     open_owner(state, tx);
 }
 
+/// The signal a stop sends next to a process the tile marked as `mark`: TERM first, then KILL
+/// once it sent one, whether or not the machine refused it (D12).
+pub(crate) fn next_signal(mark: Option<&Mark>) -> Signal {
+    match mark {
+        Some(_) => Signal::Kill,
+        None => Signal::Term,
+    }
+}
+
 /// Sends TERM to the picked process, or KILL when the tile already signalled it (D12).
 fn kill(state: &mut State, tx: &mut Tx) -> bool {
     let table = &state.window.machines.table;
@@ -582,10 +591,7 @@ fn kill(state: &mut State, tx: &mut Tx) -> bool {
     else {
         return false;
     };
-    let signal = match table.marks.get(&named) {
-        Some(_) => Signal::Kill,
-        None => Signal::Term,
-    };
+    let signal = next_signal(table.marks.get(&named));
     let machines = &mut state.window.machines;
     machines.table.marks.insert(
         named.clone(),

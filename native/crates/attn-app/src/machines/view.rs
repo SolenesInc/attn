@@ -706,9 +706,9 @@ fn process_row(process: &Process, picked: bool, mark: Option<&Mark_>, t: &Tokens
         }
     };
     let program = &process.line[..process.program];
-    let stop = match mark.map(|m| m.sent) {
-        Some(Signal::Term) => format!("Force kill {program}"),
-        _ => format!("Stop {program}"),
+    let stop = match processes::next_signal(mark) {
+        Signal::Term => format!("Stop {program}"),
+        Signal::Kill => format!("Force kill {program}"),
     };
     let target = named.clone();
     let mut row = ListRow::new(key.clone(), process.line.clone())
@@ -795,9 +795,9 @@ fn process_details(
     if !age.is_empty() {
         facts = facts.child(fact("started", age, "started"));
     }
-    let stop = match mark.map(|m| m.sent) {
-        Some(Signal::Term) => "Force kill",
-        _ => "Stop",
+    let stop = match processes::next_signal(mark) {
+        Signal::Term => "Stop",
+        Signal::Kill => "Force kill",
     };
     let mut acts = Inline::tight().child(El::from(
         Button::new(stop)
