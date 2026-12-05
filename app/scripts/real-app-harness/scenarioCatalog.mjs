@@ -293,6 +293,12 @@ export const scenarioCatalog = [
     command: ['node', 'scripts/real-app-harness/scenario-native-notebook-editor-undo.mjs'],
   },
   {
+    id: 'native-notebook-live-cowrite',
+    runnerId: 'NATIVE-NOTEBOOK-LIVE-COWRITE',
+    label: 'An agent writes the note open in the fullscreen Notebook with its file tool while the user types: no changed-on-disk notice, both changes land in the file, and undo takes back only the typing',
+    command: ['node', 'scripts/real-app-harness/scenario-native-notebook-live-cowrite.mjs'],
+  },
+  {
     id: 'native-notebook-link-nav',
     runnerId: 'NATIVE-NOTEBOOK-LINK-NAV',
     label: 'An editor tile follows links on a modifier press: to a sibling note, into a folder, to a heading, and up to a note whose image draws',

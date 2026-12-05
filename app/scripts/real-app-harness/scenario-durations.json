@@ -95,6 +95,7 @@
     "native-move-with-delegates": 5.7,
     "native-notebook-editor-undo": 8.1,
     "native-notebook-link-nav": 6.1,
+    "native-notebook-live-cowrite": 12,
     "native-launch-tile": 25,
     "native-launcher-one-spawn": 15,
     "native-home-paths": 15,
