@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Notebook recovery can duplicate text in the document and file",
+  "at": "2026-12-05T20:51:24.616Z",
+  "detail": "Bug 126214f. The recovery reviewer and Notebook owner confirmed duplicated text across restart and an intervening external edit. Repair assigned to s-8ndw1z.\n"
+}
