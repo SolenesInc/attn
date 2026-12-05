@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A covered popped-out Machines window keeps polling",
+  "at": "2026-12-05T02:05:32.838Z",
+  "detail": "Commit 4465296e83140acd1983f85f600c723ab2d9f002 (s-3g1644) at review head a34b35d50095785384c2c82118833e80746ea509. A popped-out Machines window has no visibility hook at native/crates/attn-app/src/lib.rs:558. A fully covered or minimized Machines window therefore still requests readings at two-second cadence. Rune polls covered windows deliberately, so the app must account for visibility before issuing this feature's polls. Independently confirmed in source. Review s-weazxy.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/lib.rs",
+    "line": 558
+  },
+  "culprit": "4465296e83140acd1983f85f600c723ab2d9f002"
+}
