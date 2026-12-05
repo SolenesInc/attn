@@ -198,16 +198,16 @@ expect_output 'ATTN_LAND_BASELINE=1 land'
 expect_output 'If git'"'"'s pre-push hook sent you here after land'"'"'s gate passed'
 
 # 2. .githooks/pre-push refuses plain pushes and ATTN_LANDING=1, and allows LAND_LANDING=1.
-if printf 'refs/heads/work 1 refs/heads/main 2\n' | bash "$root/.githooks/pre-push" >"$work/output" 2>&1; then
+if bash "$root/.githooks/pre-push" <<<'refs/heads/work 1 refs/heads/main 2' >"$work/output" 2>&1; then
   echo 'pre-push allowed a plain push to main' >&2
   exit 1
 fi
 expect_output 'Land on main with land'
-if printf 'refs/heads/work 1 refs/heads/main 2\n' | ATTN_LANDING=1 bash "$root/.githooks/pre-push" >"$work/output" 2>&1; then
+if ATTN_LANDING=1 bash "$root/.githooks/pre-push" <<<'refs/heads/work 1 refs/heads/main 2' >"$work/output" 2>&1; then
   echo 'pre-push still allowed ATTN_LANDING=1' >&2
   exit 1
 fi
-printf 'refs/heads/work 1 refs/heads/main 2\n' | LAND_LANDING=1 bash "$root/.githooks/pre-push"
+LAND_LANDING=1 bash "$root/.githooks/pre-push" <<<'refs/heads/work 1 refs/heads/main 2'
 
 # 3. scripts/land-record.sh forwards arguments to scripts/pr-evidence.sh into $LAND_MEDIA.
 if bash scripts/land-record.sh demo --instance dev >"$work/output" 2>&1; then
