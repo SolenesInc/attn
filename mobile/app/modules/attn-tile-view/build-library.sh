@@ -39,6 +39,7 @@ ios() {
   shift
   [ $# -gt 0 ] || set -- ${ARCHS:-arm64}
   unset SDKROOT
+  export HOST_CC=/usr/bin/cc HOST_CXX=/usr/bin/c++
   : "${IPHONEOS_DEPLOYMENT_TARGET:=16.4}"
   export IPHONEOS_DEPLOYMENT_TARGET
   for arch in "$@"; do
