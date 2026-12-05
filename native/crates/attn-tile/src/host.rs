@@ -463,7 +463,7 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
                 follow.changed = true;
             }
             follow.changed |= entered(&tile.doors, || script.poll(now, tx)).0;
-            if animate {
+            if tile.doors.borrow().animate {
                 let dt = tile
                     .last_frame
                     .replace(Some(now))
