@@ -1,0 +1,173 @@
+//! A window of scripted tiles on a windowless Rune runtime, for the tests and the measuring
+//! example: the test moves the frame clock and says what the last frame's update cost.
+
+use std::collections::HashSet;
+use std::sync::Arc;
+use std::sync::atomic::AtomicU32;
+
+use attn_protocol::ViewPartScript;
+use attn_tile::{Asked, Data, Given, Scripts, Stats};
+use rune::{App, AppSpec, Cx, El, Env, Runtime, Tx, Waker, col, el, row};
+
+pub const CELL: (f32, f32) = (300.0, 200.0);
+pub const COLUMNS: usize = 5;
+pub const FRAME: f64 = 1.0 / 60.0;
+
+pub struct World {
+    pub scripts: Scripts<World>,
+    pub tiles: Vec<(String, ViewPartScript)>,
+    pub shown: HashSet<String>,
+    pub update_ms: f64,
+    pub asked: Vec<Asked>,
+    pub wakes: Arc<AtomicU32>,
+    pub given: Given,
+    pub cell: (f32, f32),
+}
+
+/// The reference tile `name`, from `tiles/`.
+pub fn tile(name: &str) -> ViewPartScript {
+    let path = format!("{}/tiles/{name}.luau", env!("CARGO_MANIFEST_DIR"));
+    let source = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+    ViewPartScript {
+        file: format!("{name}.luau"),
+        source,
+    }
+}
+
+/// Sixty cards in four columns, as a view's `board` source gives them.
+pub fn board() -> Data {
+    let text = |s: String| Data::String(s);
+    let columns = ["Backlog", "Doing", "Review", "Done"].map(|c| text(c.to_owned()));
+    let cards = (0..60).map(|i| {
+        Data::Map(
+            [
+                ("id".to_owned(), text(format!("c-{i}"))),
+                ("title".to_owned(), text(format!("Card {i}"))),
+                ("column".to_owned(), Data::Integer(i % 4 + 1)),
+            ]
+            .into(),
+        )
+    });
+    Data::Map(
+        [
+            ("columns".to_owned(), Data::List(columns.into())),
+            ("cards".to_owned(), Data::List(cards.collect())),
+        ]
+        .into(),
+    )
+}
+
+pub fn inline(source: &str) -> ViewPartScript {
+    ViewPartScript {
+        file: "tile.luau".into(),
+        source: source.into(),
+    }
+}
+
+fn view(world: &World, _: &mut Cx<World>) -> El {
+    let shown: Vec<&(String, ViewPartScript)> = world
+        .tiles
+        .iter()
+        .filter(|(key, _)| world.shown.contains(key))
+        .collect();
+    let mut grid = col().key("root");
+    for line in shown.chunks(COLUMNS) {
+        let mut cells = row();
+        for (key, part) in line {
+            cells = cells.child(
+                el().key(format!("cell.{key}"))
+                    .size(world.cell.0, world.cell.1)
+                    .child(world.scripts.draw(key, part, &world.given)),
+            );
+        }
+        grid = grid.child(cells);
+    }
+    grid
+}
+
+fn poll(world: &mut World, now: f64, tx: &mut Tx) -> bool {
+    let follow = world.scripts.follow(&world.shown, now, world.update_ms, tx);
+    world.asked.extend(follow.asked);
+    follow.changed
+}
+
+fn setup(world: &mut World, _: Waker) {
+    let wakes = world.wakes.clone();
+    world.scripts.set_waker(Arc::new(move || {
+        wakes.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }));
+}
+
+pub struct Window {
+    pub rt: Runtime<World>,
+}
+
+impl Window {
+    /// The tiles, all shown, laid out `COLUMNS` to a row, each in a `CELL`.
+    pub fn new(tiles: Vec<(&str, ViewPartScript)>) -> Window {
+        Window::sized(tiles, CELL)
+    }
+
+    pub fn sized(tiles: Vec<(&str, ViewPartScript)>, cell: (f32, f32)) -> Window {
+        let tiles: Vec<(String, ViewPartScript)> =
+            tiles.into_iter().map(|(k, p)| (k.to_owned(), p)).collect();
+        let rows = tiles.len().div_ceil(COLUMNS).max(1);
+        let size = (
+            cell.0 * tiles.len().clamp(1, COLUMNS) as f32,
+            cell.1 * rows as f32,
+        );
+        let world = World {
+            scripts: Scripts::default(),
+            shown: tiles.iter().map(|(k, _)| k.clone()).collect(),
+            tiles,
+            update_ms: 0.0,
+            asked: Vec::new(),
+            wakes: Arc::default(),
+            cell,
+            given: Given {
+                values: [("board".to_owned(), board())].into(),
+                ..Given::default()
+            },
+        };
+        let spec = AppSpec {
+            poll: Some(poll),
+            setup: Some(setup),
+            ..AppSpec::new("tiles", size, World::unused, view)
+        };
+        let rt = App::new(spec)
+            .init(move || world)
+            .headless_runtime(size, Env::new(true, 1.0));
+        Window { rt }
+    }
+
+    pub fn frames(&mut self, n: usize) {
+        for _ in 0..n {
+            self.rt.frame(FRAME);
+        }
+    }
+
+    pub fn world(&self) -> &World {
+        &self.rt.state
+    }
+
+    pub fn world_mut(&mut self) -> &mut World {
+        &mut self.rt.state
+    }
+
+    pub fn update(&mut self, f: impl FnOnce(&mut World)) {
+        self.rt.update(|world, _| f(world));
+    }
+
+    pub fn stats(&self, tile: &str) -> Stats {
+        self.world()
+            .scripts
+            .stats(tile)
+            .unwrap_or_else(|| panic!("no tile {tile}"))
+    }
+}
+
+impl World {
+    fn unused() -> World {
+        unreachable!("the window's world comes from Window::new")
+    }
+}

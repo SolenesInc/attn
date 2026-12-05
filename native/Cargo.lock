@@ -504,6 +504,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "attn-tile"
+version = "0.0.0"
+dependencies = [
+ "attn-protocol",
+ "attn-ui",
+ "rune",
+ "rune-luau",
+]
+
+[[package]]
 name = "attn-ui"
 version = "0.0.0"
 dependencies = [
@@ -611,6 +621,16 @@ dependencies = [
  "futures-io",
  "futures-lite",
  "piper",
+]
+
+[[package]]
+name = "bstr"
+version = "1.14.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a680398c10c7bc0488067c4612226ea905a85f607134b69f3068d505d58c4214"
+dependencies = [
+ "memchr",
+ "serde_core",
 ]
 
 [[package]]
@@ -1005,6 +1025,12 @@ name = "dpi"
 version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d8b14ccef22fc6f5a8f4d7d768562a182c04ce9a3b3157b91390b52ddfdf1a76"
+
+[[package]]
+name = "either"
+version = "1.19.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
 
 [[package]]
 name = "encoding_rs"
@@ -1935,6 +1961,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
+name = "luau0-src"
+version = "0.23.0+luau745"
+source = "git+https://github.com/SolenesInc/rune?rev=2b2044c60710442804d72eb0a5d4d965344c5d14#2b2044c60710442804d72eb0a5d4d965344c5d14"
+dependencies = [
+ "cc",
+]
+
+[[package]]
 name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1987,6 +2021,32 @@ dependencies = [
  "libc",
  "wasi",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "mlua"
+version = "0.12.2"
+source = "git+https://github.com/mlua-rs/mlua?rev=a0ad4535fc72ba89967a931c5be57b162b5f0f3f#a0ad4535fc72ba89967a931c5be57b162b5f0f3f"
+dependencies = [
+ "bstr",
+ "either",
+ "libc",
+ "mlua-sys",
+ "num-traits",
+ "parking_lot",
+ "rustc-hash 2.1.3",
+]
+
+[[package]]
+name = "mlua-sys"
+version = "0.13.0"
+source = "git+https://github.com/mlua-rs/mlua?rev=a0ad4535fc72ba89967a931c5be57b162b5f0f3f#a0ad4535fc72ba89967a931c5be57b162b5f0f3f"
+dependencies = [
+ "cc",
+ "cfg-if",
+ "libc",
+ "luau0-src",
+ "pkg-config",
 ]
 
 [[package]]
@@ -3280,6 +3340,20 @@ dependencies = [
  "rune-mermaid",
  "rune-motion",
  "unicode-segmentation",
+]
+
+[[package]]
+name = "rune-luau"
+version = "0.0.1"
+source = "git+https://github.com/SolenesInc/rune?rev=2b2044c60710442804d72eb0a5d4d965344c5d14#2b2044c60710442804d72eb0a5d4d965344c5d14"
+dependencies = [
+ "js-sys",
+ "mlua",
+ "rune",
+ "rustc-hash 2.1.3",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
 ]
 
 [[package]]
@@ -5471,8 +5545,3 @@ dependencies = [
  "syn 3.0.10",
  "winnow",
 ]
-
-[[patch.unused]]
-name = "luau0-src"
-version = "0.23.0+luau745"
-source = "git+https://github.com/SolenesInc/rune?rev=2b2044c60710442804d72eb0a5d4d965344c5d14#2b2044c60710442804d72eb0a5d4d965344c5d14"

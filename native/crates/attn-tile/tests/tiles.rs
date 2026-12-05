@@ -1,0 +1,375 @@
+mod world;
+
+use std::collections::HashSet;
+
+use attn_tile::{Ask, Report};
+use world::{Window, inline, tile};
+
+const NEIGHBOR: &str = "motion";
+
+fn beside_motion(name: &str) -> Window {
+    Window::new(vec![(name, tile(name)), (NEIGHBOR, tile("motion"))])
+}
+
+#[test]
+fn every_hostile_tile_ends_stopped_with_its_reason_and_its_neighbor_runs_on() {
+    let hostile = [
+        ("hostile-loop", "(watchdog)"),
+        ("hostile-slow", "(watchdog)"),
+        ("hostile-nodes", "(node limit)"),
+        ("hostile-ops", "(draw limit)"),
+        ("hostile-canvases", "(draw limit)"),
+        ("hostile-state", "(state limit)"),
+        ("builtin-clone", ""),
+        ("builtin-concat", ""),
+        ("builtin-fill", ""),
+        ("builtin-pattern", ""),
+        ("builtin-rep", ""),
+        ("builtin-reverse", ""),
+        ("builtin-sort", ""),
+        ("builtin-sortonly", ""),
+    ];
+    let mut wrong = Vec::new();
+    for (name, fence) in hostile {
+        let mut window = beside_motion(name);
+        window.frames(30);
+        let stats = window.stats(name);
+        let neighbor = window.stats(NEIGHBOR);
+        let reports = window.world_mut().scripts.reports();
+        let reported = reports.iter().any(|r| {
+            r.tile == name
+                && r.problem
+                    .as_deref()
+                    .is_some_and(|p| p.contains("attn stopped the tile"))
+        });
+        let named = stats.stopped.as_deref().is_some_and(|why| {
+            why.contains(fence)
+                && [
+                    "(watchdog)",
+                    "(node limit)",
+                    "(draw limit)",
+                    "(state limit)",
+                    "not enough memory",
+                ]
+                .iter()
+                .any(|f| why.contains(f))
+        });
+        if !named
+            || !reported
+            || neighbor.strikes > 0
+            || neighbor.stopped.is_some()
+            || neighbor.turns < 25
+        {
+            wrong.push(format!(
+                "{name}: stopped {:?}, reported {reported}; neighbor {neighbor:?}",
+                stats.stopped
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+#[test]
+fn honest_reference_tiles_run_their_frames_with_no_strike() {
+    for name in ["board", "motion", "game", "paint"] {
+        let mut window = Window::new(vec![(name, tile(name))]);
+        window.update(|w| w.update_ms = 2.0);
+        window.frames(120);
+        window.rt.pointer_down(150.0, 100.0);
+        for step in 0..30 {
+            window
+                .rt
+                .pointer_move(150.0 + step as f32 * 3.0, 100.0 + step as f32);
+            window.frames(1);
+        }
+        window.rt.pointer_up(240.0, 130.0);
+        window.frames(60);
+        let stats = window.stats(name);
+        let reports = window.world_mut().scripts.reports();
+        assert!(
+            stats.strikes == 0 && stats.stopped.is_none() && reports.is_empty(),
+            "{name}: {stats:?} {reports:?}"
+        );
+        assert!(stats.entries > 0, "{name} ran no entry: {stats:?}");
+    }
+}
+
+#[test]
+fn a_hidden_tile_runs_no_entry_and_hears_how_long_it_was_away() {
+    let mut window = Window::new(vec![("hidden", tile("hidden"))]);
+    window.frames(30);
+    window.update(|w| w.update_ms = 1000.0);
+    window.frames(5);
+    window.update(|w| w.update_ms = 0.0);
+    let before = window.stats("hidden").entries;
+    assert!(
+        before > 30,
+        "the tile animates while shown: {before} entries"
+    );
+    assert!(
+        window.stats("hidden").skipped > 0,
+        "the tile leaves in debt"
+    );
+
+    window.update(|w| w.shown.clear());
+    window.frames(600);
+    assert_eq!(
+        window.stats("hidden").entries,
+        before,
+        "a hidden tile runs no entry"
+    );
+
+    window.update(|w| {
+        w.shown.insert("hidden".into());
+    });
+    window.frames(6);
+    assert!(window.stats("hidden").entries > before);
+    let said = window.rt.accessibility_json().to_string();
+    assert!(said.contains("came back after 10.0 s away"), "{said}");
+}
+
+const HEAVY: &str = r#"
+local ui = require("@rune/ui")
+local tile = require("@attn/tile")
+tile.animate(true)
+return {
+    frame = function() local x = 0 for i = 1, 300000 do x += i % 7 end end,
+    render = function() return ui.col({}, {}) end,
+}
+"#;
+
+const LIGHT: &str = r#"
+local ui = require("@rune/ui")
+local tile = require("@attn/tile")
+tile.animate(true)
+local frames = 0
+return {
+    frame = function() frames += 1 end,
+    render = function() return ui.col({}, {}) end,
+}
+"#;
+
+#[test]
+fn a_tile_over_its_account_skips_turns_while_its_neighbor_keeps_its_own() {
+    let mut window = Window::new(vec![("heavy", inline(HEAVY)), ("light", inline(LIGHT))]);
+    window.frames(1);
+    let mut turns = (0, 0);
+    for _ in 0..240 {
+        let (heavy, light) = (window.stats("heavy").turns, window.stats("light").turns);
+        let caused_ms = 20.0 * (heavy - turns.0) as f64 + 1.0 * (light - turns.1) as f64;
+        turns = (heavy, light);
+        window.update(|w| w.update_ms = caused_ms);
+        window.frames(1);
+    }
+    let (heavy, light) = (window.stats("heavy"), window.stats("light"));
+    assert!(heavy.skipped > 100, "the heavy tile skips turns: {heavy:?}");
+    assert_eq!(light.skipped, 0, "its neighbor keeps its own: {light:?}");
+    assert!(heavy.strikes == 0 && light.strikes == 0);
+}
+
+const SPILL: &str = r##"
+local ui = require("@rune/ui")
+local tile = require("@attn/tile")
+local cv = tile.canvas("c")
+for i = 0, 40 do cv:circle(-400 + i * 40, -300 + i * 30, 120, "#ff0000") end
+return {
+    render = function()
+        return ui.col({ grow = 1, w = "full", h = "full", pad = 50 }, { ui.canvas({ key = "ink", draw = "c", w = 100, h = 60 }) })
+    end,
+}
+"##;
+
+#[test]
+fn nothing_a_canvas_draws_paints_outside_its_box() {
+    let mut window = Window::new(vec![
+        ("left", inline(LIGHT)),
+        ("spill", inline(SPILL)),
+        ("right", inline(LIGHT)),
+    ]);
+    window.frames(3);
+    let [x0, y0, w0, h0] = window
+        .rt
+        .elements()
+        .into_iter()
+        .find(|e| e.path.ends_with("/ink"))
+        .expect("the canvas")
+        .rect;
+    let pixels = window.rt.capture_subtree_pixels("root").expect("capture");
+    let (w, h) = pixels.size();
+    let rgba = pixels.rgba();
+    let scale = w as f32 / (3.0 * world::CELL.0);
+    let on_canvas = |x: u32, y: u32| {
+        let (x, y) = (x as f32 / scale, y as f32 / scale);
+        (x0 - 1.0..x0 + w0 + 1.0).contains(&x) && (y0 - 1.0..y0 + h0 + 1.0).contains(&y)
+    };
+    let mut red_on_canvas = 0;
+    for y in 0..h {
+        for x in 0..w {
+            let at = 4 * (y * w + x) as usize;
+            let [r, g, b, a] = [rgba[at], rgba[at + 1], rgba[at + 2], rgba[at + 3]];
+            let red = r > 200 && g < 60 && b < 60 && a > 200;
+            assert!(
+                !red || on_canvas(x, y),
+                "red at {x},{y}, outside the canvas at {:?}",
+                [x0, y0, w0, h0]
+            );
+            red_on_canvas += usize::from(red);
+        }
+    }
+    assert!(
+        red_on_canvas as f32 > 0.5 * w0 * h0 * scale * scale,
+        "the canvas painted inside its box: {red_on_canvas} red pixels"
+    );
+}
+
+#[test]
+fn a_tile_that_starts_a_loop_is_woken_once_its_host_sets_the_waker() {
+    let mut window = Window::new(vec![("light", inline(LIGHT))]);
+    window.frames(1);
+    let wakes = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+    let counted = wakes.clone();
+    window.update(|w| {
+        w.scripts.set_waker(std::sync::Arc::new(move || {
+            counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }))
+    });
+    assert_eq!(wakes.load(std::sync::atomic::Ordering::SeqCst), 1);
+}
+
+const PAD: &str = r#"
+local ui = require("@rune/ui")
+return {
+    render = function()
+        return ui.col({ grow = 1, w = "full" }, {
+            ui.drag({ h = 100, w = "full", onDrag = function() end }, { ui.box({ h = 100, w = "full", fill = "accent" }) }),
+            ui.box({ h = 100, w = "full", fill = "panel" }),
+        })
+    end,
+}
+"#;
+
+#[test]
+fn a_host_can_ask_whether_a_point_is_on_something_the_tile_drags() {
+    let mut window = Window::new(vec![("pad", inline(PAD))]);
+    window.frames(2);
+    let on = |x, y| {
+        window
+            .rt
+            .element_at(x, y)
+            .is_some_and(|p| attn_tile::drags(&p))
+    };
+    assert!(on(150.0, 50.0));
+    assert!(!on(150.0, 150.0));
+}
+
+#[test]
+fn the_names_a_script_can_use_change_only_on_purpose() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/names.txt");
+    let held = std::fs::read_to_string(path).unwrap_or_default();
+    let names = attn_tile::names().join("\n") + "\n";
+    assert!(
+        held == names,
+        "the names a tile script can use changed. They are part of the view language: a name taken away \
+         needs a new language version or the name kept. Write the new list to {path} on purpose.\n{names}"
+    );
+}
+
+#[test]
+fn one_slow_frame_costs_a_tile_no_more_than_a_turn() {
+    let mut window = Window::new(vec![("light", inline(LIGHT))]);
+    window.frames(2);
+    window.update(|w| w.update_ms = 500.0);
+    window.frames(1);
+    window.update(|w| w.update_ms = 0.0);
+    window.frames(60);
+    let light = window.stats("light");
+    assert!(light.skipped <= 1, "{light:?}");
+}
+
+const PRESS: &str = r#"
+local ui = require("@rune/ui")
+local tile = require("@attn/tile")
+tile.canvas("c")
+return {
+    render = function()
+        return ui.col({ grow = 1, w = "full", h = "full" }, {
+            ui.canvas({ draw = "c", grow = 1, w = "full", onPointer = function()
+                tile.run("go")
+                tile.run("go")
+            end }),
+        })
+    end,
+}
+"#;
+
+fn runs(window: &Window) -> usize {
+    window
+        .world()
+        .asked
+        .iter()
+        .filter(|a| matches!(a.ask, Ask::Run { .. }))
+        .count()
+}
+
+#[test]
+fn a_command_runs_once_from_a_press_and_never_from_hover() {
+    let mut window = Window::new(vec![("pad", inline(PRESS))]);
+    window.update(|w| w.given.commands = vec!["go".into()]);
+    window.frames(2);
+    for step in 0..10 {
+        window.rt.pointer_move(100.0 + step as f32, 100.0);
+        window.frames(1);
+    }
+    assert_eq!(runs(&window), 0, "hovering runs no command");
+    window.rt.pointer_down(120.0, 100.0);
+    window.rt.pointer_move(130.0, 100.0);
+    window.frames(2);
+    assert_eq!(runs(&window), 1, "a press runs one command");
+}
+
+#[test]
+fn a_forgotten_tile_clears_its_problem() {
+    let mut window = Window::new(vec![("broken", inline("error('nope')"))]);
+    window.frames(2);
+    let reports = window.world_mut().scripts.reports();
+    assert!(
+        reports
+            .iter()
+            .any(|r| r.tile == "broken" && r.problem.is_some()),
+        "{reports:?}"
+    );
+    window.update(|w| {
+        w.shown.clear();
+        w.tiles.clear();
+        w.scripts.forget(&HashSet::new());
+    });
+    assert_eq!(
+        window.world_mut().scripts.reports(),
+        vec![Report {
+            tile: "broken".into(),
+            problem: None,
+            line: None
+        }]
+    );
+}
+
+const STILL: &str = r#"
+local ui = require("@rune/ui")
+return {
+    render = function(view)
+        return ui.text(if view.reducedMotion then "motion reduced" else "motion full")
+    end,
+}
+"#;
+
+#[test]
+fn a_tile_renders_with_the_windows_reduced_motion() {
+    let mut window = Window::new(vec![("still", inline(STILL))]);
+    window.frames(2);
+    let said = window.rt.accessibility_json().to_string();
+    assert!(said.contains("motion full"), "{said}");
+    window.update(|w| w.given.reduced_motion = true);
+    window.frames(2);
+    let said = window.rt.accessibility_json().to_string();
+    assert!(said.contains("motion reduced"), "{said}");
+}

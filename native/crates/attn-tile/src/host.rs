@@ -1,0 +1,649 @@
+use std::cell::{Cell, RefCell};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::rc::Rc;
+use std::time::Duration;
+
+use attn_protocol::ViewPartScript;
+use attn_ui::blocks::{Notice, Reader};
+use attn_ui::system::{Button, Look};
+use rune::{El, Tx, Waker, col};
+use rune_luau::{Data, LogLevel, Script, ScriptOptions, Sources};
+
+use crate::doors::{self, Doors, SharedDoors};
+use crate::fences::{self, Account};
+use crate::nodes::{self, Dragged};
+
+/// What a script asked of attn, which the app carries out as its other parts' doors do.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Ask {
+    Answer { name: String, value: Data },
+    Run { command: String, args: Data },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Asked {
+    pub tile: String,
+    pub ask: Ask,
+}
+
+/// What the view gives its script each time the app draws the tile.
+#[derive(Clone, Debug, Default)]
+pub struct Given {
+    pub values: BTreeMap<String, Data>,
+    pub answers: BTreeMap<String, Data>,
+    pub commands: Vec<String>,
+    pub dark: bool,
+    pub reduced_motion: bool,
+}
+
+/// A change in what is wrong with a tile's script: `problem` is none once it runs again.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Report {
+    pub tile: String,
+    pub problem: Option<String>,
+    pub line: Option<u32>,
+}
+
+#[derive(Debug, Default)]
+pub struct Follow {
+    pub changed: bool,
+    pub asked: Vec<Asked>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Stats {
+    pub entries: u64,
+    pub script_ms: f64,
+    pub worst_entry_ms: f64,
+    pub start_ms: f64,
+    pub turns: u64,
+    pub skipped: u64,
+    pub strikes: usize,
+    pub stopped: Option<String>,
+    pub memory: usize,
+    pub nodes: usize,
+}
+
+#[derive(Clone)]
+enum Life {
+    Running,
+    Failed(String),
+    Stopped(String),
+}
+
+struct Tile {
+    key: String,
+    script: RefCell<Rc<Script>>,
+    source: RefCell<ViewPartScript>,
+    doors: SharedDoors,
+    account: RefCell<Account>,
+    life: RefCell<Life>,
+    render_error: RefCell<Option<String>>,
+    reported: RefCell<Option<String>>,
+    restart: Rc<Cell<bool>>,
+    drawn: Cell<u64>,
+    shown: Cell<bool>,
+    hidden_at: Cell<f64>,
+    away: Cell<Option<f64>>,
+    last_frame: Cell<Option<f64>>,
+    missed: RefCell<BTreeSet<String>>,
+    told_size: Cell<[f32; 2]>,
+    start_ms: Cell<f64>,
+}
+
+impl Tile {
+    fn running(&self) -> bool {
+        matches!(*self.life.borrow(), Life::Running)
+    }
+
+    fn problem(&self) -> Option<String> {
+        match &*self.life.borrow() {
+            Life::Stopped(why) => Some(format!("attn stopped the tile: {why}")),
+            Life::Failed(error) => Some(error.clone()),
+            Life::Running => self.render_error.borrow().clone(),
+        }
+    }
+
+    fn end(&self, life: Life) {
+        self.doors.borrow().wipe_canvases();
+        *self.life.borrow_mut() = life;
+    }
+
+    fn take(&self, given: &Given) {
+        self.script
+            .borrow()
+            .set_reduced_motion(given.reduced_motion);
+        let mut d = self.doors.borrow_mut();
+        let mut missed = self.missed.borrow_mut();
+        for (name, value) in &given.values {
+            if d.values.get(name) != Some(value) {
+                missed.insert(name.clone());
+            }
+        }
+        d.values.clone_from(&given.values);
+        d.answers.clone_from(&given.answers);
+        d.commands.clone_from(&given.commands);
+        if d.dark != given.dark {
+            d.dark = given.dark;
+            for list in d.canvases.values() {
+                list.borrow_mut().dark = given.dark;
+            }
+        }
+    }
+}
+
+/// The scripted tiles of one window, by tile key: one VM each.
+pub struct Scripts<S> {
+    tiles: RefCell<BTreeMap<String, Rc<Tile>>>,
+    waker: RefCell<Option<Waker>>,
+    forgotten: Vec<String>,
+    shape: std::marker::PhantomData<S>,
+}
+
+impl<S: 'static> Default for Scripts<S> {
+    fn default() -> Scripts<S> {
+        Scripts {
+            tiles: RefCell::default(),
+            waker: RefCell::default(),
+            forgotten: Vec::new(),
+            shape: std::marker::PhantomData,
+        }
+    }
+}
+
+impl<S: 'static> Scripts<S> {
+    /// The tile's body: its script's elements, or attn's card when the script failed or was
+    /// stopped. Starts the script the first time, and reloads it when its source changed.
+    pub fn draw(&self, tile: &str, script: &ViewPartScript, given: &Given) -> El {
+        let tile = self.tile(tile, script, given);
+        tile.take(given);
+        let body = match tile.life.borrow().clone() {
+            Life::Stopped(why) => {
+                card::<S>(&tile, "attn stopped this tile", &why, "Restart", given.dark)
+            }
+            Life::Failed(error) => card::<S>(
+                &tile,
+                "The tile's script failed",
+                &error,
+                "Reload",
+                given.dark,
+            ),
+            Life::Running => surface::<S>(&tile, given.dark, given.reduced_motion),
+        };
+        let doors = tile.doors.clone();
+        col()
+            .key(format!("tile.{}.script", tile.key))
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .clip_soft(0.0)
+            .on_layout_any(move |rect, _| doors.borrow_mut().size = [rect[2], rect[3]])
+            .child(body)
+    }
+
+    fn tile(&self, key: &str, script: &ViewPartScript, given: &Given) -> Rc<Tile> {
+        if let Some(tile) = self.tiles.borrow().get(key).cloned() {
+            let changed = {
+                let had = tile.source.borrow();
+                had.source != script.source || had.file != script.file
+            };
+            if changed {
+                *tile.source.borrow_mut() = script.clone();
+                self.start(&tile);
+            }
+            return tile;
+        }
+        let doors = Rc::new(RefCell::new(Doors {
+            values: given.values.clone(),
+            dark: given.dark,
+            ..Doors::default()
+        }));
+        let first = start::<S>(key, script, &doors);
+        let tile = Rc::new(Tile {
+            key: key.to_owned(),
+            script: RefCell::new(Rc::new(first)),
+            source: RefCell::new(script.clone()),
+            doors,
+            account: RefCell::default(),
+            life: RefCell::new(Life::Running),
+            render_error: RefCell::default(),
+            reported: RefCell::default(),
+            restart: Rc::default(),
+            drawn: Cell::new(0),
+            shown: Cell::new(true),
+            hidden_at: Cell::new(0.0),
+            away: Cell::new(None),
+            last_frame: Cell::new(None),
+            missed: RefCell::default(),
+            told_size: Cell::new([0.0, 0.0]),
+            start_ms: Cell::new(0.0),
+        });
+        self.started(&tile);
+        self.tiles.borrow_mut().insert(key.to_owned(), tile.clone());
+        tile
+    }
+
+    fn start(&self, tile: &Tile) {
+        tile.doors.borrow_mut().restart();
+        let script = start::<S>(&tile.key, &tile.source.borrow(), &tile.doors);
+        *tile.script.borrow_mut() = Rc::new(script);
+        *tile.account.borrow_mut() = Account::default();
+        *tile.life.borrow_mut() = Life::Running;
+        *tile.render_error.borrow_mut() = None;
+        tile.drawn.set(0);
+        tile.last_frame.set(None);
+        self.started(tile);
+    }
+
+    fn started(&self, tile: &Tile) {
+        let script = tile.script.borrow();
+        let metrics = script.metrics();
+        tile.start_ms.set(metrics.vm_time.as_secs_f64() * 1000.0);
+        tile.account.borrow_mut().vm_seen = metrics.vm_time;
+        if let Some(error) = script.error() {
+            tile.end(match fences::is_fence(&error.message) {
+                true => Life::Stopped(format!(
+                    "It went past a limit while starting: {}",
+                    error.summary()
+                )),
+                false => Life::Failed(error.summary().to_owned()),
+            });
+        }
+        if let Some(waker) = self.waker.borrow().clone() {
+            script.set_waker(waker.clone());
+            waker();
+        }
+    }
+
+    /// The window's waker, for script deadlines set outside a frame. A tile that already
+    /// started a loop is woken once, so a host that draws only on demand gives it its frames.
+    pub fn set_waker(&self, waker: Waker) {
+        let tiles = self.tiles.borrow();
+        for tile in tiles.values() {
+            tile.script.borrow().set_waker(waker.clone());
+        }
+        if tiles
+            .values()
+            .any(|t| t.running() && t.doors.borrow().animate)
+        {
+            waker();
+        }
+        *self.waker.borrow_mut() = Some(waker);
+    }
+
+    /// Once a display frame, before the view: charges the tiles that caused the last frame's
+    /// `update_ms` of the drawing thread, then gives the tiles in `shown` their turns inside
+    /// [`fences::TILE_SLICE_MS`]. A tile in debt skips turns, so the app keeps its frame and
+    /// the tile's own rate drops. No tile outside `shown` runs an entry.
+    pub fn follow(
+        &mut self,
+        shown: &HashSet<String>,
+        now: f64,
+        update_ms: f64,
+        tx: &mut Tx,
+    ) -> Follow {
+        let tiles: Vec<Rc<Tile>> = self.tiles.borrow().values().cloned().collect();
+        let mut follow = Follow::default();
+        for tile in &tiles {
+            if tile.restart.take() {
+                self.start(tile);
+                follow.changed = true;
+            }
+        }
+        self.charge_update(&tiles, shown, update_ms, now, &mut follow);
+        for tile in &tiles {
+            let here = shown.contains(&tile.key);
+            if here && !tile.shown.get() {
+                tile.away.set(Some(now - tile.hidden_at.get()));
+            }
+            if !here && tile.shown.get() {
+                tile.hidden_at.set(now);
+                tile.last_frame.set(None);
+                tile.doors.borrow_mut().held.clear();
+            }
+            tile.shown.set(here);
+        }
+        let mut cheapest_first: Vec<&Rc<Tile>> = tiles
+            .iter()
+            .filter(|tile| shown.contains(&tile.key) && tile.running())
+            .collect();
+        cheapest_first.sort_by(|a, b| {
+            a.account
+                .borrow()
+                .last_cost_ms
+                .total_cmp(&b.account.borrow().last_cost_ms)
+        });
+        let mut waiting = false;
+        let mut planned_ms = 0.0;
+        for tile in cheapest_first {
+            let animate = tile.doors.borrow().animate;
+            if tile.account.borrow().in_debt() || planned_ms >= fences::TILE_SLICE_MS {
+                if animate {
+                    tile.account.borrow_mut().skipped += 1;
+                }
+                waiting = true;
+                continue;
+            }
+            {
+                let mut account = tile.account.borrow_mut();
+                account.turn = true;
+                account.turns += 1;
+                if animate {
+                    planned_ms += account.last_cost_ms;
+                }
+            }
+            let script = tile.script.borrow().clone();
+            if let Some(away) = tile.away.take() {
+                script.fire(
+                    "changed",
+                    [
+                        Data::from("shown"),
+                        Data::Map(BTreeMap::from([("away".to_owned(), Data::Number(away))])),
+                    ],
+                );
+                follow.changed = true;
+            }
+            let missed = std::mem::take(&mut *tile.missed.borrow_mut());
+            for name in missed {
+                let value = tile
+                    .doors
+                    .borrow()
+                    .values
+                    .get(&name)
+                    .cloned()
+                    .unwrap_or_default();
+                script.fire("changed", [Data::from(name), value]);
+                follow.changed = true;
+            }
+            let size = tile.doors.borrow().size;
+            if size != tile.told_size.replace(size) {
+                script.fire("changed", [Data::from("box"), Data::Nil]);
+                follow.changed = true;
+            }
+            follow.changed |= script.poll(now, tx);
+            if animate {
+                let dt = tile
+                    .last_frame
+                    .replace(Some(now))
+                    .map_or(0.0, |last| (now - last).clamp(0.0, 0.1));
+                let (result, cpu_ms) = fences::cpu_ms(|| script.query("frame", [Data::Number(dt)]));
+                let mut account = tile.account.borrow_mut();
+                account.worst_entry_ms = account.worst_entry_ms.max(cpu_ms);
+                match result {
+                    Err(error) if !fences::is_fence(&error.message) => {
+                        tile.end(Life::Failed(format!("frame: {}", error.summary())));
+                    }
+                    Err(_) => {}
+                    Ok(_) if cpu_ms > fences::OVERRUN_MS => {
+                        tile.doors
+                            .borrow_mut()
+                            .fence_hits
+                            .push(format!("frame used {cpu_ms:.0} ms in one built-in call"));
+                    }
+                    Ok(_) => {}
+                }
+                follow.changed = true;
+                waiting = true;
+            }
+        }
+        for tile in &tiles {
+            let asks = std::mem::take(&mut tile.doors.borrow_mut().asks);
+            follow.asked.extend(asks.into_iter().map(|ask| Asked {
+                tile: tile.key.clone(),
+                ask,
+            }));
+        }
+        if waiting {
+            tx.wake_after(Duration::ZERO);
+        }
+        follow
+    }
+
+    fn charge_update(
+        &self,
+        tiles: &[Rc<Tile>],
+        shown: &HashSet<String>,
+        update_ms: f64,
+        now: f64,
+        follow: &mut Follow,
+    ) {
+        let caused: Vec<f64> = tiles
+            .iter()
+            .map(|tile| {
+                tile.account
+                    .borrow_mut()
+                    .spent_since_last(tile.script.borrow().metrics().vm_time)
+            })
+            .collect();
+        let script_ms: f64 = caused.iter().sum();
+        let busy = tiles
+            .iter()
+            .zip(&caused)
+            .filter(|(tile, ms)| {
+                shown.contains(&tile.key)
+                    && tile.running()
+                    && (tile.doors.borrow().animate || **ms > 0.0)
+            })
+            .count();
+        let earn_ms = fences::TILE_SLICE_MS / busy.max(1) as f64;
+        for (tile, ms) in tiles.iter().zip(caused) {
+            tile.script.borrow().begin_frame();
+            let mut account = tile.account.borrow_mut();
+            account.turn = false;
+            if shown.contains(&tile.key) {
+                let charged_ms = if script_ms > 0.0 {
+                    (update_ms * ms / script_ms).min(fences::CHARGE_MS)
+                } else {
+                    0.0
+                };
+                account.settle(charged_ms, earn_ms);
+            }
+            let hits = std::mem::take(&mut tile.doors.borrow_mut().fence_hits);
+            follow.changed |= !hits.is_empty();
+            for hit in hits {
+                if account.strike(now) && tile.running() {
+                    tile.end(Life::Stopped(format!(
+                        "It went past its limits {} times in {} seconds. Last: {hit}",
+                        fences::STRIKES,
+                        fences::STRIKE_WINDOW_S
+                    )));
+                    follow.changed = true;
+                }
+            }
+        }
+    }
+
+    /// Forgets every tile not in `keep`, with its VM. The next [`Scripts::reports`] clears the
+    /// problem of each forgotten tile that had one.
+    pub fn forget(&mut self, keep: &HashSet<String>) {
+        let forgotten = &mut self.forgotten;
+        self.tiles.borrow_mut().retain(|key, tile| {
+            let kept = keep.contains(key);
+            if !kept && tile.reported.borrow().is_some() {
+                forgotten.push(key.clone());
+            }
+            kept
+        });
+    }
+
+    /// What changed about each tile's problem since the last call.
+    pub fn reports(&mut self) -> Vec<Report> {
+        let mut reports: Vec<Report> = self
+            .forgotten
+            .drain(..)
+            .map(|tile| Report {
+                tile,
+                problem: None,
+                line: None,
+            })
+            .collect();
+        for tile in self.tiles.borrow().values() {
+            let problem = tile.problem();
+            if *tile.reported.borrow() != problem {
+                reports.push(Report {
+                    tile: tile.key.clone(),
+                    line: problem.as_deref().and_then(line_of),
+                    problem: problem.clone(),
+                });
+                *tile.reported.borrow_mut() = problem;
+            }
+        }
+        reports
+    }
+
+    pub fn stats(&self, tile: &str) -> Option<Stats> {
+        let tiles = self.tiles.borrow();
+        let tile = tiles.get(tile)?;
+        let script = tile.script.borrow();
+        let metrics = script.metrics();
+        let account = tile.account.borrow();
+        Some(Stats {
+            entries: metrics.vm_calls,
+            script_ms: metrics.vm_time.as_secs_f64() * 1000.0,
+            worst_entry_ms: account.worst_entry_ms,
+            start_ms: tile.start_ms.get(),
+            turns: account.turns,
+            skipped: account.skipped,
+            strikes: account.strikes.len(),
+            stopped: match &*tile.life.borrow() {
+                Life::Stopped(why) => Some(why.clone()),
+                _ => None,
+            },
+            memory: script.memory(),
+            nodes: script.built(),
+        })
+    }
+}
+
+fn line_of(problem: &str) -> Option<u32> {
+    let (_, rest) = problem.split_once(".luau:")?;
+    rest.split(':').next()?.parse().ok()
+}
+
+fn start<S: 'static>(key: &str, part: &ViewPartScript, doors: &SharedDoors) -> Script {
+    let (bind, around, logged) = (doors.clone(), doors.clone(), doors.clone());
+    let mut options = ScriptOptions::new()
+        .time_limit(fences::ENTRY)
+        .start_limit(fences::START)
+        .node_limit(fences::NODES)
+        .memory_limit(fences::MEMORY)
+        .palette(nodes::palette())
+        .setup(move |host| doors::bind(host, bind.clone()))
+        .around(move |_, mut tx, run| {
+            let (asks, hits) = {
+                let mut d = around.borrow_mut();
+                d.user_event = !d.passive;
+                (d.asks.len(), d.fence_hits.len())
+            };
+            run(tx.as_deref_mut());
+            let mut d = around.borrow_mut();
+            d.user_event = false;
+            if d.fence_hits.len() > hits {
+                d.asks.truncate(asks);
+            }
+        })
+        .on_log(move |level, line| {
+            if let Ok(mut d) = logged.try_borrow_mut() {
+                if fences::is_fence(line) {
+                    d.fence_hits
+                        .push(line.lines().next().unwrap_or_default().to_owned());
+                } else if level == LogLevel::Error {
+                    d.errors.push(line.to_owned());
+                }
+            }
+        });
+    for node in nodes::nodes::<S>(doors) {
+        options = options.node(node);
+    }
+    let sources = Sources::new()
+        .with(&part.file, part.source.as_str())
+        .entry(&part.file);
+    Script::with_options(key, sources, options)
+}
+
+fn surface<S: 'static>(tile: &Tile, dark: bool, reduced_motion: bool) -> El {
+    let script = tile.script.borrow().clone();
+    let mut h = DefaultHasher::new();
+    (
+        script.version(),
+        dark,
+        reduced_motion,
+        tile.account.borrow().strikes.len(),
+    )
+        .hash(&mut h);
+    let mut hash = h.finish();
+    if tile.drawn.get() != 0 && tile.drawn.get() != hash && !tile.account.borrow().turn {
+        hash = tile.drawn.get();
+    }
+    tile.drawn.set(hash);
+    let id = format!("{}render", script.memo_prefix());
+    rune::memo::memo_with_hash(id.clone(), hash, || {
+        let errors = tile.doors.borrow().errors.len();
+        let (el, cpu_ms) = fences::cpu_ms(|| script.render_uncached::<S>("render", dark).key(id));
+        let failed = tile
+            .doors
+            .borrow()
+            .errors
+            .get(errors..)
+            .and_then(|e| e.last().cloned());
+        let mut account = tile.account.borrow_mut();
+        account.worst_entry_ms = account.worst_entry_ms.max(cpu_ms);
+        if cpu_ms > fences::OVERRUN_MS && failed.is_none() {
+            tile.doors
+                .borrow_mut()
+                .fence_hits
+                .push(format!("render used {cpu_ms:.0} ms in one built-in call"));
+        }
+        *tile.render_error.borrow_mut() = failed.filter(|e| !fences::is_fence(e));
+        el
+    })
+}
+
+fn card<S: 'static>(tile: &Tile, title: &str, said: &str, again: &str, dark: bool) -> El {
+    let t = nodes::tokens(dark);
+    let restart = tile.restart.clone();
+    let button = Button::new(again.to_owned())
+        .look(Look::Primary)
+        .on_press_tx(move |_: &mut S, tx: &mut Tx| {
+            restart.set(true);
+            tx.wake_after(Duration::ZERO);
+        });
+    let notice = Notice::error(
+        format!("tile.{}.script.card", tile.key),
+        format!("{title}. {said}"),
+    )
+    .action(button.build(&t))
+    .build(&t);
+    Reader::new().push(notice).bare(&t)
+}
+
+/// Whether the element under a point is one a tile drags, so a host's own scrolling leaves it be.
+pub fn drags(picked: &rune::Picked) -> bool {
+    picked.data::<Dragged>().is_some()
+}
+
+/// The names a tile script can use from `@rune/ui` and `@attn/tile`.
+pub fn names() -> Vec<String> {
+    const LIST: &str = r#"
+local ui = require("@rune/ui")
+local tile = require("@attn/tile")
+local names = {}
+for name in ui do table.insert(names, "ui." .. name) end
+for name in tile do table.insert(names, "tile." .. name) end
+table.sort(names)
+return { names = function() return names end, render = function() return ui.col({}, {}) end }
+"#;
+    let part = ViewPartScript {
+        file: "names.luau".into(),
+        source: LIST.into(),
+    };
+    let script = start::<()>("names", &part, &Rc::default());
+    match script.query("names", []) {
+        Ok(Data::List(names)) => names
+            .iter()
+            .filter_map(|n| n.as_str().map(str::to_owned))
+            .collect(),
+        other => panic!("listing the names failed: {other:?}"),
+    }
+}
