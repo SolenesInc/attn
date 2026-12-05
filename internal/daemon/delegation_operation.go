@@ -117,19 +117,15 @@ func (d *Daemon) startDelegationForeground(ctx context.Context, msg *protocol.De
 			}
 		}
 	}
-	requestedHost, pinned := msg.Host, false
-	if repo := protocol.Deref(msg.Repo); repo != "" && strings.TrimSpace(protocol.Deref(msg.Host)) == "" {
-		pin, err := d.repositoryPinFor(repo)
-		if err != nil {
-			return nil, err
-		}
-		if pinned = pin != ""; pinned {
-			requestedHost = &pin
-		}
-	}
-	host, err := d.resolveCallerHost(protocol.Deref(msg.SourceSessionID), requestedHost)
+	host, err := d.resolveCallerHost(protocol.Deref(msg.SourceSessionID), msg.Host)
 	if err != nil {
 		return nil, err
+	}
+	repository, pinned := "", false
+	if repo := protocol.Deref(msg.Repo); repo != "" {
+		if repository, host, pinned, err = d.delegationRepository(ctx, msg, host); err != nil {
+			return nil, err
+		}
 	}
 	resolved, err := d.resolveDelegationPreferences(msg, host)
 	if err != nil {
@@ -172,12 +168,8 @@ func (d *Daemon) startDelegationForeground(ctx context.Context, msg *protocol.De
 	}
 	target := delegationTarget{Host: host, By: by, Pinned: pinned}
 	var inspection protocol.CheckoutInspection
-	if repo := protocol.Deref(msg.Repo); repo != "" {
-		found, err := d.identifyRepository(ctx, repo, []string{host})
-		if err != nil {
-			return nil, err
-		}
-		target.Repository = found.Identity.String()
+	if repository != "" {
+		target.Repository = repository
 	} else {
 		callerHost := d.originPlace(ctx).ID()
 		cwd := msg.Cwd

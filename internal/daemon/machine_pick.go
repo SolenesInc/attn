@@ -105,7 +105,7 @@ func pickMachine(readings []protocol.MachineReading, found foundRepository, home
 		}
 		scan, scanned := found.Scans[reading.ID]
 		if !scanned {
-			dropped = append(dropped, fmt.Sprintf("%s did not list its clones within %s", reading.Name, routedPickWithin))
+			dropped = append(dropped, reading.Name+" did not list its clones")
 			continue
 		}
 		clones, _ := clonesOf(scan, found.Identity)

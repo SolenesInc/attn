@@ -223,6 +223,31 @@ func TestARetriedDelegationOfAPinnedRepositoryAnswersItsFirstOperation(t *testin
 	})
 }
 
+func TestADelegationByOwnerAndNameFollowsOnlyThePinOfTheRepositoryItResolvesTo(t *testing.T) {
+	inBubbleHeldAt(t, []string{pausepoint.LaunchStepRunning, pausepoint.LaunchCloseWaiting}, func(t *testing.T, w *world, held map[string]*testworld.Pause) {
+		app, cli := w.App(), w.Client()
+		projects := resolverOn(t, app)
+		shop := cloneAt(t, filepath.Join(projects, "shop"), "https://other.test/acme/shop.git")
+		startRoutedOutpost(t, w, app, true)
+		requireChoice(t, app, protocol.RepositoryPinMessage{Cmd: protocol.CmdRepositoryPin, Identity: routedRepository, Machine: protocol.Ptr("far")})
+
+		operation, err := cli.StartDelegation(delegateRepository("acme/shop", reuseMain()))
+		if err != nil {
+			t.Fatalf("delegating acme/shop: %v", err)
+		}
+		held[pausepoint.LaunchStepRunning].Await()
+		delegate := testworld.AwaitSession(app, string(operation.SessionID), func(s protocol.Session) bool { return s.Directory != "" })
+		if delegate.Host != nil || delegate.Directory != shop {
+			t.Errorf("delegating acme/shop, held only as other.test/acme/shop at the home while forge.test/acme/shop is pinned to far, placed the delegate in %s on %q; want the home's clone %s", delegate.Directory, protocol.Deref(delegate.Host), shop)
+		}
+		app.Send(protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: operation.SessionID})
+		held[pausepoint.LaunchCloseWaiting].Await()
+		held[pausepoint.LaunchCloseWaiting].Release()
+		held[pausepoint.LaunchStepRunning].Release()
+		testworld.Await(app, protocol.EventSessionUnregistered, func(m protocol.SessionUnregisteredMessage) bool { return m.Session.ID == operation.SessionID })
+	})
+}
+
 func requireChoice[M any](t *testing.T, app *testworld.Peer, msg M) {
 	t.Helper()
 	id := uuid.NewString()
