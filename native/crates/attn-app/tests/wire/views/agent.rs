@@ -13,8 +13,8 @@ use super::scripts::{
     two_cards,
 };
 use super::{
-    COMMANDS, DESKTOP, LINT_STOP, QUESTION, QUESTION_FILE, VIEW, click, content, given, jobs_view,
-    note_text, note_view, parts_of, start, typed,
+    COMMANDS, DESKTOP, LINT_STOP, QUESTION, QUESTION_FILE, VIEW, chat, chats_view, click, content,
+    given, jobs_view, note_text, note_view, parts_of, start, typed,
 };
 
 /// Says how often its button was pressed and how far its card was dragged.
@@ -139,6 +139,32 @@ fn a_shot_is_a_picture_of_the_tile_alone_one_pixel_a_point() {
         (w.round() as u32, h.round() as u32),
         "the window draws two pixels a point, and the tile is {w}x{h} points"
     );
+}
+
+#[test]
+fn a_shot_of_a_view_without_a_script_is_the_whole_view_past_what_the_tile_shows() {
+    let mut world = beside_the_keyboard();
+    let chats = (1..=12)
+        .map(|n| chat(&format!("c{n}"), "ada", "said", &format!("message {n}")))
+        .collect();
+    show(&mut world, chats_view(chats));
+
+    let answer = ask(&mut world, "shot", shot());
+    let png = (base64::engine::general_purpose::STANDARD)
+        .decode(
+            answer["png"]
+                .as_str()
+                .unwrap_or_else(|| panic!("no picture in {answer}")),
+        )
+        .unwrap();
+    let screen = world.screen();
+    let [_, _, w, h] = screen.bounds(Target::key("tile.m.view")).unwrap();
+    let [.., shown] = screen.bounds(Target::key("tile.m.document")).unwrap();
+    assert!(
+        h > shown,
+        "the view is {h} points tall and its tile shows {shown}"
+    );
+    assert_eq!(png_size(&png), (w.round() as u32, h.round() as u32));
 }
 
 #[test]
