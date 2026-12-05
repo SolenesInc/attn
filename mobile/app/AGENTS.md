@@ -119,10 +119,12 @@ replaced the earlier Capacitor app in place, on Android the app Firebase knows.
   document. A listener on the terminal's element alone never fires.
   `web/tsconfig.json` type-checks `web/` against the DOM and Vite client
   types, since `tsconfig.json` leaves `web/` out of `include`.
-- `patches/` fixes the Effect UI preview build. React Native measures text
-  nested in text (`RCTVirtualText`) as an empty rect, so the kit refused every
-  press on an inline link. Drop the patch once Effect UI measures the outer
-  text itself.
+- `patches/` fixes two things in the Effect UI preview build. React Native
+  measures text nested in text (`RCTVirtualText`) as an empty rect, so the kit
+  refused every press on an inline link. And the kit never sent typed text back
+  as an input's `text` prop, which iOS measures a field by until that prop
+  first changes, so on iOS a multiline field never grew as you typed. Drop
+  each fix once Effect UI ships it.
 
 ## Running it
 

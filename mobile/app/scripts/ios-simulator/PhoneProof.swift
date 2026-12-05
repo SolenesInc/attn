@@ -142,8 +142,26 @@ final class PhoneProof: XCTestCase {
     let cleared = XCTWaiter().wait(for: [clear], timeout: 5) == .completed
     if !cleared { shot("\(name)-hidden") }
     XCTAssertTrue(cleared, "\(name) stays under the keyboard")
-    field.typeText("Typed on the phone with the keyboard open.\nA second line.\nA third line.")
+    let lines = [
+      "Typed on the phone with the keyboard open.", "A second line.", "A third line.", "A fourth line.",
+      "A fifth line.",
+    ]
+    field.typeText(lines[0])
+    for line in lines.dropFirst() {
+      let shownHeight = field.frame.height
+      field.typeText("\n" + line)
+      let more = XCTNSPredicateExpectation(
+        predicate: NSPredicate { _, _ in field.frame.height > shownHeight }, object: nil)
+      let lineShows = XCTWaiter().wait(for: [more], timeout: 5) == .completed
+      if !lineShows { shot("\(name)-under-keyboard") }
+      XCTAssertTrue(lineShows, "\"\(line)\" went under the keyboard in \(name)")
+    }
+    let typed = lines.joined(separator: "\n")
+    let kept = XCTNSPredicateExpectation(
+      predicate: NSPredicate { _, _ in field.value as? String == typed }, object: nil)
+    let keptTyping = XCTWaiter().wait(for: [kept], timeout: 5) == .completed
     shot("\(name)-keyboard")
+    XCTAssertTrue(keptTyping, "\(name) holds \(String(describing: field.value)), not what was typed")
   }
 
   func test5Ask() throws {

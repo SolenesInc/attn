@@ -196,11 +196,13 @@ export const Field = (
     readonly lines: number
     readonly onInput: (value: string) => AppMessage
   },
-) =>
-  h.input
+) => {
+  const growsWithText = options.lines > 1
+  return h.input
     .value(options.value)
     .placeholder(options.placeholder)
-    .prop('multiline', options.lines > 1)
+    .prop('multiline', growsWithText)
+    .prop('scrollEnabled', !growsWithText)
     .prop('editable', !options.disabled)
     .prop('accessibilityLabel', options.label)
     .prop('placeholderTextColor', palette.muted)
@@ -216,3 +218,4 @@ export const Field = (
       textAlignVertical: 'top',
     })
     .on('input', ({ value }) => options.onInput(value))
+}

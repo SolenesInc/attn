@@ -1,3 +1,52 @@
+diff --git a/dist/internal/kinds.js b/dist/internal/kinds.js
+index 2dc1733a26add7e5935de2b9627ceb848a9a9cba..bc5a1e813164adb8cc50acd9187182a09345b384 100644
+--- a/dist/internal/kinds.js
++++ b/dist/internal/kinds.js
+@@ -86,18 +86,28 @@ const text = {
+ };
+ const defaultText = /*#__PURE__*/new WeakMap();
+ const pendingText = /*#__PURE__*/new WeakMap();
++// The text native shows, which typing changes before any render.
++const shownText = /*#__PURE__*/new WeakMap();
+ const queueText = n => {
+   let set = pendingText.get(n.host);
+   if (set === undefined) pendingText.set(n.host, set = new Set());
+   set.add(n);
+ };
+ const setText = (n, value, host) => {
+-  if (value === undefined || n.props.text === value) return;
+-  host.set(n, "text", value);
+-  // Native needs the latest event count to accept the update.
+-  host.set(n, "mostRecentEventCount", n.eventCount);
+-  // Fabric emits no diff when resetting to the last committed text, so send a command too.
+-  host.command(n, "setTextAndSelection", [n.eventCount, value, -1, -1]);
++  if (value === undefined) return;
++  // Typed text goes back too, as React Native's own `TextInput` sends it:
++  // iOS measures a field by its `text` prop until that prop first changes.
++  if (n.props.text !== value) {
++    host.set(n, "text", value);
++    // Native needs the latest event count to accept the update.
++    host.set(n, "mostRecentEventCount", n.eventCount);
++  }
++  // Fabric emits no diff when resetting to the last committed text, so
++  // text native doesn't show yet goes as a command too.
++  if (shownText.get(n) !== value) {
++    shownText.set(n, value);
++    host.command(n, "setTextAndSelection", [n.eventCount, value, -1, -1]);
++  }
+ };
+ // Applies deferred `defaultValue` updates once all props for a render are
+ // set, so `value` and `defaultValue` produce the same text in either prop
+@@ -147,8 +157,7 @@ const input = {
+       if (typeof event?.eventCount === "number") {
+         n.eventCount = event.eventCount;
+       }
+-      // Native shows this text already, so it isn't sent back.
+-      n.props.text = value;
++      shownText.set(n, value);
+       host.fire(n, "input", {
+         value
+       });
 diff --git a/dist/internal/touch.js b/dist/internal/touch.js
 index 1799e2d44ed0d8830d661b76895cc36340f57a36..cfb9c8b34dc4ea72eb505026ac0d7501133eb702 100644
 --- a/dist/internal/touch.js
@@ -18,6 +67,56 @@ index 1799e2d44ed0d8830d661b76895cc36340f57a36..cfb9c8b34dc4ea72eb505026ac0d7501
  /**
   * Whether `x, y` is inside `rect` grown by the given points on each side,
   * 20 by default as React Native's `Pressable` allows. A node native hasn't
+diff --git a/src/internal/kinds.ts b/src/internal/kinds.ts
+index 8e630ce2e27aea7cfa58538d2dc8f8a6920b3e1e..bcb7cc46be15f31a17246d96be1f15e9eb597ba1 100644
+--- a/src/internal/kinds.ts
++++ b/src/internal/kinds.ts
+@@ -112,6 +112,8 @@ const text: ViewKind = {
+ 
+ const defaultText = new WeakMap<NativeNode, unknown>()
+ const pendingText = new WeakMap<ViewHost, Set<NativeNode>>()
++// The text native shows, which typing changes before any render.
++const shownText = new WeakMap<NativeNode, unknown>()
+ 
+ const queueText = (n: NativeNode) => {
+   let set = pendingText.get(n.host)
+@@ -120,12 +122,20 @@ const queueText = (n: NativeNode) => {
+ }
+ 
+ const setText = (n: NativeNode, value: unknown, host: ViewHost) => {
+-  if (value === undefined || n.props.text === value) return
+-  host.set(n, "text", value)
+-  // Native needs the latest event count to accept the update.
+-  host.set(n, "mostRecentEventCount", n.eventCount)
+-  // Fabric emits no diff when resetting to the last committed text, so send a command too.
+-  host.command(n, "setTextAndSelection", [n.eventCount, value, -1, -1])
++  if (value === undefined) return
++  // Typed text goes back too, as React Native's own `TextInput` sends it:
++  // iOS measures a field by its `text` prop until that prop first changes.
++  if (n.props.text !== value) {
++    host.set(n, "text", value)
++    // Native needs the latest event count to accept the update.
++    host.set(n, "mostRecentEventCount", n.eventCount)
++  }
++  // Fabric emits no diff when resetting to the last committed text, so
++  // text native doesn't show yet goes as a command too.
++  if (shownText.get(n) !== value) {
++    shownText.set(n, value)
++    host.command(n, "setTextAndSelection", [n.eventCount, value, -1, -1])
++  }
+ }
+ 
+ // Applies deferred `defaultValue` updates once all props for a render are
+@@ -180,8 +190,7 @@ const input: ViewKind = {
+       if (typeof event?.eventCount === "number") {
+         n.eventCount = event.eventCount
+       }
+-      // Native shows this text already, so it isn't sent back.
+-      n.props.text = value
++      shownText.set(n, value)
+       host.fire(n, "input", { value })
+     },
+     topSubmitEditing: textEvent("submit"),
 diff --git a/src/internal/touch.ts b/src/internal/touch.ts
 index 1946d78ef6ec8efe62266c913c6422d2b73c0952..9cb690c24b7bc5bd620c77f2f6feaf8ddfa00a81 100644
 --- a/src/internal/touch.ts
