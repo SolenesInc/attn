@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Reconnect repeats an accepted insertion after a lost acknowledgement",
+  "at": "2026-12-05T22:05:25.699Z",
+  "detail": "When the snapshot difference contains the exact accepted insertion, recognize it instead of sending it under a new ID. Preserve buffered typing.\n"
+}
