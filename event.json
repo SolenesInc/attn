@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Repeated scripted tile source edits can show the previous render",
+  "at": "2026-12-05T09:45:20.065Z",
+  "detail": "Two ordinary source edits to a static tile can leave the prior render visible. A new VM can reuse the old memo identity. Distinguish VM incarnations when invalidating the render. Two independent benign fixtures confirmed the result. Review s-e603zr and s-rawv8d.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-tile/src/host.rs",
+    "line": 565
+  },
+  "culprit": "65771026845968a86e367457e011611346a80a69"
+}
