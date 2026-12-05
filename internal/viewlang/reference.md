@@ -625,10 +625,10 @@ return {
 |---|---|
 | `tile.value(name)` | A copy of the view's value `name`: a `:::data` part's `as=` field, or a top-level field of its data. A `file=` or `attn=` value is there at once; a `run=` value is `nil` until the user starts the view's commands and the command has printed. |
 | `tile.changed:Connect(fn(name, value))` | Runs when a value changes (`name` is its name, `value` the new copy), when the tile's size changes (`"box"`), and when a hidden tile shows again (`"shown"`, with `value.away` the seconds it was hidden). |
-| `tile.answer(name, value)` | Saves an answer, as a question does: any value a JSON object can hold. The user sends the view's answers to the agent that opened it, and the responses file holds them under `answers` by name. `attn view read` shows them before the user sends. Answers outlive the tile and the app. A table with items `1..n` is saved as a list and any other table as an object, so an empty table is `{}`. |
+| `tile.answer(name, value)` | Saves an answer, as a question does, from anywhere, the top level included: any value a JSON object can hold. The user sends the view's answers to the agent that opened it, and the responses file holds them under `answers` by name. `attn view read` shows them before the user sends. Answers outlive the tile and the app. A table with items `1..n` is saved as a list and any other table as an object, so an empty table is `{}`. |
 | `tile.answers()` | Every answer the view holds, by name, including those given before the tile was last closed; an empty table when there are none. |
 | `tile.state(key)`, `tile.setState(key, value)` | Small state kept while the window shows the tile, at most 64 KB. It is gone when the tile closes: keep what must last in an answer. |
-| `tile.run(command, args?)` | Runs the view's `:::commands` entry `command`, once per handler, from a handler of the user's own press, key, drag or toggle; from `frame` or the top level it errors. A string `args` reaches the command as its typed text, any other value as JSON. The user starts the view's commands first, as for any view. |
+| `tile.run(command, args?)` | Runs the view's `:::commands` entry `command`, once per handler, from a handler of the user's own press, key, drag or toggle; from `frame` or the top level it errors. `args` reaches the program as its last argument, as `:::entry`'s typed text does: a string as it is, any other value as JSON text. `{field}` in the command's line takes the view's top-level values, since no row was pressed. Until the user starts the view's commands, attn runs nothing and shows why under the tile; the script hears nothing of it. Name the command so it is not one of attn's view commands, such as `open-pr` rather than `open`. |
 | `tile.animate(on)` | Asks for `frame(dt)` every display frame (`true`), or stops asking (`false`). |
 | `tile.key(name)` | Whether a key the tile declared in `ui.keys` is held down now, such as `"Left"`, `"Space"` or `"a"`, in any case. Read it in `frame`. |
 | `tile.box()` | `{ w, h }`, the tile's size in points: `0, 0` before its first layout, so treat 0 as wide. |
@@ -660,13 +660,15 @@ Colours are attn's palette names: `bg`, `panel`, `tile`, `elevated`, `selected`,
 
 | Element | Props | What it is |
 |---|---|---|
-| `ui.keys(props, children)` | `keys = { { "Left", "move" }, ... }`, `onKey = fn(e)`, `autofocus` | The tile's keyboard. Wrap the tile's root in it and list every key the tile uses. `e.name` is `Up`, `Down`, `Left`, `Right`, `Enter`, `Escape`, `Home`, `End`, `PageUp`, `PageDown`, `Backspace`, `Delete`, `Space`, or one lowercase character; `e.shift` is true with Shift. The list matches names in any case. A key not on the list stays attn's. |
+| `ui.keys(props, children)` | `keys = { { "Left", "move" }, ... }`, `onKey = fn(e)`, `autofocus` | The tile's keyboard. Wrap the tile's root in it and list every key the tile uses, each as `{ name, what it does }`; attn reads the name. List the key alone for its Shift form too: `onKey` hears both. `e.name` is `Up`, `Down`, `Left`, `Right`, `Enter`, `Escape`, `Home`, `End`, `PageUp`, `PageDown`, `Backspace`, `Delete`, `Space`, or one lowercase character; `e.shift` is true with Shift. The list matches names in any case. A key not on the list stays attn's. |
 | `ui.button(props)` | `label`, `look` (`"primary"`, `"quiet"`, `"danger"`), `disabled`, `onPress` | attn's button. |
 | `ui.switch(props)` | `label`, `on`, `onToggle = fn(e)` (`e.on` is the new value), `name`, `disabled` | attn's switch. |
 | `ui.drag(props, children)` | `onDrag = fn(e)` | Makes its child draggable by mouse and touch. `e.phase` is `down`, `move` or `up`; `e.x`, `e.y` are inside the child, `e.dx`, `e.dy` the distance since the press, `e.w`, `e.h` the child's size. |
 | `ui.canvas(props)` | `draw` (required), `onPointer = fn(e)` | Shows the drawing `tile.canvas(draw)` holds, clipped to its box. `onPointer` runs on every pointer move over the canvas, pressed or not, with `e.x`, `e.y` and `e.down`; nothing runs when the pointer leaves, and `cv:pointer()` then says it is outside. |
 
-Keys reach the tile while it holds the keyboard. Escape gives the keyboard back to attn, and ↩ on the tile gives it to the tile again. Chords with ⌘, Ctrl or Alt stay attn's.
+Keys reach the tile while it holds the keyboard. Escape gives the keyboard back to attn, and ↩ on the tile gives it to the tile again. Chords with ⌘, Ctrl or Alt stay attn's. So the user starts the view's commands with the notice's button, or with Escape and then `r`.
+
+Once the script has answered, a tile an agent opened beside itself shows attn's Send under the script, as any view with questions does, and Cmd+Enter (Ctrl+Shift+Enter on Linux) sends. The script draws no Send of its own.
 
 #### Canvas
 
@@ -743,7 +745,7 @@ attn checks a script only by running it, in the app, while a window shows its ti
 - `script: board.luau (runs in the app)`: a window runs it, and the problems listed are all it has.
 - `script: board.luau (not running: ...)`: no window shows the tile, as when it opened behind another tab, so nothing has checked the script. Ask the user to show the tile, then read again.
 
-The plain `view read` lists the answers the script gave (`answer: name = value`) and each source's state. `attn view read --path <folder>/view.md --json` also gives the view's values, under `values`: what `tile.value` returns.
+The plain `view read` lists the answers the script gave (`answer: name = value`) and each source's state. `attn view read --path <folder>/view.md --json` also gives the values, under `values`: one entry per source, whose `values` are what `tile.value` returns for that source's `as=` name, which `sources` lists.
 
 #### Reference tiles
 
@@ -973,7 +975,7 @@ return {
 			}))
 		end
 		return ui.keys({
-			keys = { { "Left", "select" }, { "Right", "" }, { "Up", "" }, { "Down", "" }, { "Shift+arrow", "move card" } },
+			keys = { { "Left", "select, and with Shift move the card" }, { "Right" }, { "Up" }, { "Down" } },
 			onKey = onKey, autofocus = true,
 		}, {
 			ui.row({ grow = 1, w = "full", h = "full", gap = if narrow then 6 else 12, pad = if narrow then 8 else PAD }, cols),

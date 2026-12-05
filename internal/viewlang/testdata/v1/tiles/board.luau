@@ -207,7 +207,7 @@ return {
 			}))
 		end
 		return ui.keys({
-			keys = { { "Left", "select" }, { "Right", "" }, { "Up", "" }, { "Down", "" }, { "Shift+arrow", "move card" } },
+			keys = { { "Left", "select, and with Shift move the card" }, { "Right" }, { "Up" }, { "Down" } },
 			onKey = onKey, autofocus = true,
 		}, {
 			ui.row({ grow = 1, w = "full", h = "full", gap = if narrow then 6 else 12, pad = if narrow then 8 else PAD }, cols),
