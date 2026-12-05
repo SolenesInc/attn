@@ -1,0 +1,1 @@
+The view bench judges a view a session kept and showed on Home when it opened none, and the dashboard brief accepts any command whose values follow depth.txt. Both were false failures in the pilot pass.
