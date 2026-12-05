@@ -63,10 +63,6 @@ func documentChangedFact(namespace string, collection string, id string, deleted
 	return store.DocumentChangedFact(namespace, collection, id, deleted)
 }
 
-func (d *Daemon) announceCommittedWrite(store.BusEvent, int64) {
-	d.announceCommitted()
-}
-
 func collectionRemovedFact(namespace, collection string, documents int) store.BusEvent {
 	return busFactJSON(FactDocumentCollectionRemoved, docstore.Target(namespace, collection),
 		documentCollectionRemoved{Namespace: namespace, Collection: collection, Documents: documents})
@@ -375,7 +371,7 @@ func (d *Daemon) handleDocPut(conn net.Conn, msg *protocol.DocPutMessage) {
 		d.sendDocError(conn, err)
 		return
 	}
-	d.announceCommittedWrite(fact, written.Seq)
+	d.announceCommitted()
 	d.sendDocResponse(conn, protocol.Response{
 		Ok: true,
 		DocPutResult: &protocol.DocPutResult{
@@ -446,7 +442,7 @@ func (d *Daemon) handleDocDelete(conn net.Conn, msg *protocol.DocDeleteMessage) 
 		return
 	}
 	if written.Changed {
-		d.announceCommittedWrite(fact, written.Seq)
+		d.announceCommitted()
 	}
 	d.sendDocResponse(conn, protocol.Response{
 		Ok: true,

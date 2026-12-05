@@ -424,7 +424,7 @@ func (d *Daemon) writeViewStoreItem(s viewStore, fields []protocol.ViewStoreFiel
 	if err != nil {
 		return docstore.Document{}, err
 	}
-	d.announceCommittedWrite(fact, written.Seq)
+	d.announceCommitted()
 	return docstore.Document{ID: id, Body: encoded, Rev: written.Rev}, nil
 }
 
@@ -449,7 +449,7 @@ func (d *Daemon) removeViewStoreItem(s viewStore, id string) error {
 	if !written.Changed {
 		return missing
 	}
-	d.announceCommittedWrite(fact, written.Seq)
+	d.announceCommitted()
 	return nil
 }
 

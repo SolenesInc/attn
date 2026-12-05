@@ -345,7 +345,7 @@ func (d *Daemon) finalizeAutomationRun(run *store.AutomationRun, result automati
 		return err
 	}
 	if inserted {
-		announceGardenSeedEvents(d, []int64{seq})
+		d.announceGardenCommit([]int64{seq})
 	}
 	d.automationLaunchResults.Delete(run.ID)
 	d.broadcastAutomationsChanged(run.DefinitionID)

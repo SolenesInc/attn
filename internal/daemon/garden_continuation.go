@@ -253,7 +253,7 @@ func (d *Daemon) updateGardenDispatch(
 			}
 			return garden.Execution{}, writeErr
 		}
-		d.announceCommittedWrite(fact, written.Seq)
+		d.announceCommitted()
 		d.rememberDispatchProjection(sessionID, next, written.Rev)
 		return next, nil
 	}

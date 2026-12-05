@@ -520,7 +520,7 @@ func (d *Daemon) seedBedAdd(ctx context.Context, caller command.Caller, profileI
 			}
 			return nil, err
 		}
-		d.announceCommittedWrite(fact, written.Seq)
+		d.announceCommitted()
 		doc, found, readErr := d.store.GetDocument(*schema, bed.ID)
 		if readErr != nil || !found {
 			doc = &docstore.Document{ID: bed.ID, Body: body, Rev: written.Rev, CreatedAt: now, UpdatedAt: now}
@@ -617,7 +617,7 @@ func (d *Daemon) seedBedSet(ctx context.Context, caller command.Caller, profileI
 	if err != nil {
 		return nil, err
 	}
-	d.announceCommittedWrite(fact, written.Seq)
+	d.announceCommitted()
 	doc, found, readErr := d.store.GetDocument(*schema, next.ID)
 	if readErr != nil || !found {
 		doc = &docstore.Document{ID: next.ID, Body: body, Rev: written.Rev, CreatedAt: docs[current.ID].CreatedAt, UpdatedAt: now}
@@ -664,7 +664,7 @@ func (d *Daemon) seedBedRemove(profileID, ref string) (*protocol.SeedBedDeleteRe
 			return
 		}
 		if written.Changed {
-			d.announceCommittedWrite(fact, written.Seq)
+			d.announceCommitted()
 		}
 		allSeeds, err := d.rememberedGardenSeeds()
 		if err != nil {

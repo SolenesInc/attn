@@ -39,8 +39,8 @@ func gardenSeedEventVocabulary() events.Vocabulary {
 	return vocabulary
 }
 
-func announceGardenSeedEvents(d *Daemon, seqs []int64) {
-	if len(seqs) == 0 || d == nil {
+func (d *Daemon) announceGardenCommit(seqs []int64) {
+	if d == nil {
 		return
 	}
 	d.coalesceSnapshots(func() {

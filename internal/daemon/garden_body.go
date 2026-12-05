@@ -106,15 +106,11 @@ func (d *Daemon) adoptInlineSeedBody(seedSchema docstore.CollectionSchema, inlin
 		}
 		commits = append(commits, bodyCommit)
 	}
-	written, _, err := d.store.CommitDocumentWritesWithEvents(commits, nil, d.gardenTime())
+	_, _, err = d.store.CommitDocumentWritesWithEvents(commits, nil, d.gardenTime())
 	if err != nil {
 		return err
 	}
-	d.coalesceSnapshots(func() {
-		for i, commit := range commits {
-			d.announceCommittedWrite(commit.Fact, written[i].Seq)
-		}
-	})
+	d.announceCommitted()
 	return nil
 }
 
@@ -340,12 +336,7 @@ func (d *Daemon) commitSeedBodyEdit(msg *seedEditRequest, by who.Actor) (*protoc
 		if err != nil {
 			return nil, err
 		}
-		d.coalesceSnapshots(func() {
-			for i, commit := range commits {
-				d.announceCommittedWrite(commit.Fact, written[i].Seq)
-			}
-			announceGardenSeedEvents(d, eventSeqs)
-		})
+		d.announceGardenCommit(eventSeqs)
 		doc.Body, doc.Rev, doc.UpdatedAt = seedBody, written[0].Rev, now
 		return &protocol.SeedEditResult{
 			Seed: d.seedWire(seed, doc), BodyVersion: version.Version,

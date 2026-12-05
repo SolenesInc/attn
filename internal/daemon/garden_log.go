@@ -194,12 +194,7 @@ func (d *Daemon) writeSeedChangeProtected(
 			d.tenderResumes.forget(seed.ID)
 			defer d.postAwaitedSeedClosed(seed)
 		}
-		d.coalesceSnapshots(func() {
-			for i, commit := range commits {
-				d.announceCommittedWrite(commit.Fact, written[i].Seq)
-			}
-			announceGardenSeedEvents(d, eventSeqs)
-		})
+		d.announceGardenCommit(eventSeqs)
 		seedDoc, found, readErr := d.store.GetDocument(schema, seed.ID)
 		if readErr != nil || !found {
 			seedDoc = &docstore.Document{ID: seed.ID, Body: seedBody, Rev: written[0].Rev, CreatedAt: now, UpdatedAt: now}

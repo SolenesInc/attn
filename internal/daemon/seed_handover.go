@@ -170,11 +170,8 @@ func (d *Daemon) bindSeedHandoverProtected(
 		}
 		return nil, err
 	}
-	announceGardenSeedEvents(d, eventSeqs)
+	d.announceGardenCommit(eventSeqs)
 	d.queueConversationKeepIfReferenceMoved(seed, next)
-	for i, commit := range commits {
-		d.announceCommittedWrite(commit.Fact, written[i].Seq)
-	}
 	d.rememberDispatchProjection(sessionID, dispatches.newDispatch, written[1].Rev)
 	if dispatches.oldExecutionID != "" {
 		d.rememberDispatchProjection(dispatches.oldExecutionID, dispatches.oldDispatch, written[2].Rev)

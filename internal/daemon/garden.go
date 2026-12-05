@@ -136,12 +136,7 @@ func (d *Daemon) plantSeedsProtected(_ foregroundCleanupProtection, schema docst
 	if err != nil {
 		return nil, err
 	}
-	d.coalesceSnapshots(func() {
-		for i, commit := range commits {
-			d.announceCommittedWrite(commit.Fact, written[i].Seq)
-		}
-		announceGardenSeedEvents(d, eventSeqs)
-	})
+	d.announceGardenCommit(eventSeqs)
 
 	docs := make([]docstore.Document, len(seeds))
 	for i, seed := range seeds {
@@ -2323,8 +2318,7 @@ func (d *Daemon) mintAndWriteNote(
 			lastErr = err
 			continue
 		}
-		d.announceCommittedWrite(entry.Fact, written.Seq)
-		announceGardenSeedEvents(d, eventSeqs)
+		d.announceGardenCommit(eventSeqs)
 		return log.entries[0], docstore.Document{
 			ID: entry.Write.ID, Body: entry.Write.Body, Rev: written.Rev, CreatedAt: now, UpdatedAt: now,
 		}, nil

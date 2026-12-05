@@ -160,10 +160,7 @@ func (d *Daemon) tendDelegatedSeedProtected(_ foregroundCleanupProtection, opera
 		}
 		return "", err
 	}
-	for i, commit := range commits {
-		d.announceCommittedWrite(commit.Fact, written[i].Seq)
-	}
-	announceGardenSeedEvents(d, eventSeqs)
+	d.announceGardenCommit(eventSeqs)
 	d.queueConversationKeepIfReferenceMoved(before, seed)
 	d.rememberDispatchProjection(sessionID, dispatch, written[1].Rev)
 	return seed.ID, nil
@@ -243,9 +240,7 @@ func (d *Daemon) restoreClaimOfDroppedDelegate(sessionID protocol.SessionID) err
 	if err != nil {
 		return fmt.Errorf("put back the claim on %s: %w", seed.ID, err)
 	}
-	for i, commit := range commits {
-		d.announceCommittedWrite(commit.Fact, written[i].Seq)
-	}
+	d.announceCommitted()
 	d.queueConversationKeepIfReferenceMoved(seed, restored)
 	d.rememberDispatchProjection(sessionID, dispatched, written[1].Rev)
 	if supersededFound {

@@ -317,7 +317,7 @@ func (d *Daemon) recordObservedSeedArtifacts(seedID string) error {
 		return err
 	}
 	if changed {
-		announceGardenSeedEvents(d, []int64{seq})
+		d.announceGardenCommit([]int64{seq})
 	}
 	return nil
 }
@@ -625,7 +625,7 @@ func (d *Daemon) observeSeedArtifactTransfer(msg *protocol.SeedArtifactTransferM
 		return nil, fmt.Errorf("artifact transfer %s is complete but its Garden event is pending; retry the same command: %w", receipt.ID, err)
 	}
 	if inserted {
-		announceGardenSeedEvents(d, []int64{seq})
+		d.announceGardenCommit([]int64{seq})
 	}
 	return result, nil
 }
