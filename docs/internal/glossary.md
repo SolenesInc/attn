@@ -499,7 +499,6 @@ Temporary debt. Read the old name as the new term. Never write the old name.
 - sleep (a crew member) → close
 - asleep → between sessions
 - awake → in session
-- autosleep, auto-sleep → close when the user is away
 - tender wake → tender resume
 - hold (a seed) → claim
 - handoff (crew) → letter
