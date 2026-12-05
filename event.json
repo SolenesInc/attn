@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: A stalled caller scan blocks delegation to a repository pinned at home",
+  "at": "2026-12-05T23:45:28.321Z",
+  "detail": "Bug 3ca3cd5. Reproduced with a real daemon and a simulated outpost. Only the caller scan stalled. Restoring the parent routing code made the same test pass.\n"
+}
