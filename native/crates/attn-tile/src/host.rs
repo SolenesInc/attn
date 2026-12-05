@@ -304,7 +304,7 @@ impl<S: 'static> Scripts<S> {
                     "It went past a limit while starting: {}",
                     error.summary()
                 )),
-                false => Life::Failed(with_line(error.summary(), &tile.source.borrow().file)),
+                false => Life::Failed(error.summary().to_owned()),
             });
         }
         if let Some(waker) = self.waker.borrow().clone() {
@@ -613,15 +613,6 @@ impl<S: 'static> Scripts<S> {
             memory: script.memory(),
             nodes: script.built(),
         })
-    }
-}
-
-/// A syntax error as Luau names its line, `board.luau:2: ...`: rune-luau writes it with no colon
-/// after the file's name.
-fn with_line(summary: &str, file: &str) -> String {
-    match summary.strip_prefix(file) {
-        Some(rest) if rest.starts_with(|c: char| c.is_ascii_digit()) => format!("{file}:{rest}"),
-        _ => summary.to_owned(),
     }
 }
 
