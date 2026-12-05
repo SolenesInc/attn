@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "7e815afbb0e879d2d961f03472b840ebebe82df8",
+  "head": "9a9d8766e5dca22c1db88d535b71d0f19aea309d",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 129.427,
+    "ranOn": "9a9d8766e5dca22c1db88d535b71d0f19aea309d"
+  },
+  "noMediaReason": "Card wording change, covered by wire tests asserting the title",
+  "recordings": []
+}
