@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "9c7fde82cb7736adb4f7d0dd3b90583a11c1b4ff",
+  "head": "4cd3730d5909d042aba437d38be6532246b85482",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 104.096,
+    "ranOn": "4cd3730d5909d042aba437d38be6532246b85482"
+  },
+  "fixesBugs": [
+    "c8ea919",
+    "5662d35"
+  ],
+  "noMediaReason": "the fixes change no pixels: a row set cleared on a switch and an editor button that no longer shows for two actions, both guarded by wire tests",
+  "recordings": []
+}
