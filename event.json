@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Popping out the last island leaves the empty desktop in island styling",
+  "at": "2026-12-05T13:39:30.347Z",
+  "detail": "Commit 74ed35c805101353a276cc7805d7dbb285aa480c (s-bkxf9h). With Views and Islands enabled, pop out the only tile on a regular desktop. The stored leaf remains for workspace ownership, but the main window now draws the empty desktop. native/crates/attn-app/src/desktop/mod.rs:519–535 still treats the window as showing islands and suppresses the title bar/sidebar rules. Derive island styling from displayed main-window leaves while preserving launcher semantics. Two independent source reviews confirmed the path. Review s-qg463x.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/desktop/mod.rs",
+    "line": 519
+  },
+  "culprit": "74ed35c805101353a276cc7805d7dbb285aa480c"
+}
