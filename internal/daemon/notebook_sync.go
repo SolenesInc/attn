@@ -80,21 +80,22 @@ type notebookFolderSnapshot struct {
 }
 
 type notebookSyncRun struct {
-	streams   map[string]notebookSyncStream
-	engine    *attnsync.Engine
-	home      string
-	isHome    bool
-	folders   map[string]string
-	failed    map[string]string
-	peers     []string
-	cancel    context.CancelFunc
-	done      chan struct{}
-	ctx       context.Context
-	snapshots map[string]map[string]notebookFolderSnapshot
-	remote    map[string]notebookSyncReport
-	conflicts map[string]map[string]struct{}
-	progress  *time.Timer
-	opened    uint64
+	streams    map[string]notebookSyncStream
+	engine     *attnsync.Engine
+	home       string
+	isHome     bool
+	folders    map[string]string
+	failed     map[string]string
+	peers      []string
+	cancel     context.CancelFunc
+	done       chan struct{}
+	ctx        context.Context
+	snapshots  map[string]map[string]notebookFolderSnapshot
+	remote     map[string]notebookSyncReport
+	conflicts  map[string]map[string]struct{}
+	progress   *time.Timer
+	opened     uint64
+	refreshNow chan struct{}
 }
 
 type notebookSyncStream struct {
@@ -191,9 +192,7 @@ func (d *Daemon) configureNotebookSync() {
 	}
 	if run != nil {
 		select {
-		case <-run.engine.Ready():
-			d.refreshNotebookConflicts(run)
-			d.refreshNotebookSync(run)
+		case run.refreshNow <- struct{}{}:
 		default:
 		}
 	}
@@ -521,7 +520,7 @@ func (d *Daemon) startNotebookSync(home string, isHome bool, peers []string, rea
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(d.life.Context())
-	run := &notebookSyncRun{engine: engine, home: home, isHome: isHome, folders: ready, failed: map[string]string{}, peers: slices.Clone(peers), cancel: cancel, ctx: ctx, done: make(chan struct{}), snapshots: map[string]map[string]notebookFolderSnapshot{}, remote: map[string]notebookSyncReport{}, conflicts: map[string]map[string]struct{}{}, streams: map[string]notebookSyncStream{}}
+	run := &notebookSyncRun{engine: engine, home: home, isHome: isHome, folders: ready, failed: map[string]string{}, peers: slices.Clone(peers), cancel: cancel, ctx: ctx, done: make(chan struct{}), snapshots: map[string]map[string]notebookFolderSnapshot{}, remote: map[string]notebookSyncReport{}, conflicts: map[string]map[string]struct{}{}, streams: map[string]notebookSyncStream{}, refreshNow: make(chan struct{}, 1)}
 	d.notebookSync.mu.Lock()
 	d.notebookSync.run = run
 	d.notebookSync.mu.Unlock()
@@ -584,6 +583,9 @@ func (d *Daemon) startNotebookSync(home string, isHome bool, peers []string, rea
 					queueRefresh()
 				case <-refreshReady:
 					refresh = nil
+					d.refreshNotebookSync(run)
+				case <-run.refreshNow:
+					d.refreshNotebookConflicts(run)
 					d.refreshNotebookSync(run)
 				case <-ctx.Done():
 					return
