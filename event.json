@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Partial model search can save an unfinished launch model",
+  "at": "2026-12-05T21:05:49.270Z",
+  "detail": "Searching for opu offers a custom model called opu even when Opus matches. Offer the custom choice only when the search has no matches.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/settings/route.rs",
+    "line": 1075
+  },
+  "culprit": "8b6fee10ccbb91fcdde8a68d822ed8d015246997"
+}
