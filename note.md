@@ -1,0 +1,1 @@
+What the window keeps for a view tile (its highlight and folds, typed text, answers being written and files being chosen) now belongs to the desktop the tile is on, so it no longer shows on a tile of the same id in another profile.
