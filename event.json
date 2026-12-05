@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: folded scripted tile wire test drew frames before the fold arrived",
+  "at": "2026-12-05T14:05:03.295Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/47523686703",
+  "repairs": "75125603c"
+}
