@@ -582,11 +582,9 @@ archive: scripts/archive.sh {id}
 
 ### Writing a tile script
 
-A script part hands the whole tile to a Luau script: it builds the tile from elements, draws freely on canvases, moves things every frame, and hears the keyboard and the pointer. Write one when the parts above cannot draw what the user needs, such as a board whose cards they drag, a dashboard with its own motion, or a game. For lists, tables, questions and charts, the parts are simpler and an agent can read what they show.
+A script part hands the whole tile to a Luau script: it builds the tile from elements, draws freely on canvases, moves things every frame, and hears the keyboard and the pointer. Write one when the other parts cannot draw what the user needs, such as a board whose cards they drag, a dashboard with its own motion, or a game. For lists, tables, questions and charts, the parts are simpler and an agent can read what they show.
 
-The script runs in the app, on the user's machine, when its tile is shown. It cannot read files, reach the network or start programs. It reaches attn only through `require("@attn/tile")`: the view's values in, the view's own `:::commands` out, answers, state while the tile is open, and the tile's size. You cannot see the tile: `attn view read` gives you its values, answers and errors, and the user sees how it looks.
-
-A scripted tile needs the experimental settings `views_enabled` and `scripted_tiles_enabled`. With the second off, the view shows the script part as a problem.
+The script runs in the app, on the user's machine, when its tile is shown. It cannot read files, reach the network or start programs. It reaches attn only through `require("@attn/tile")`: the view's values in, the view's own `:::commands` out, answers, state while the tile is open, and the tile's size. You cannot see the tile: `attn view read` tells you whether a window runs the script, its problems, and the answers it gave, and the user sees how it looks.
 
 #### The view and the script
 
