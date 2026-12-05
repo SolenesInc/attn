@@ -258,8 +258,17 @@ move with
    cherry-pick the adaptations from
    `refs/rune-sync/<yyyy-mm-dd>`, every commit on it after `origin/main` but
    the trial pin, and pin the noted commit with
-   `scripts/rune-bump --rev <noted>`. The gates measured that revision with
-   those adaptations.
+   `scripts/rune-bump --rev <noted>`. Commit the pin move. Then check that
+   the gates measured the app you are about to land:
+
+   ```sh
+   git fetch origin refs/rune-sync/<yyyy-mm-dd>
+   git diff --quiet FETCH_HEAD HEAD -- native
+   ```
+
+   If the diff is not empty, attn's app or its pin changed after the gates:
+   run them again at `HEAD`, pushed to `refs/rune-sync/<yyyy-mm-dd>` as
+   before, and take the row's perf cells from that run.
 2. Land the branch with `land`, as the `land-on-main` skill says. Land soon
    after `rune-bump` pushes the fork's `main`.
 3. Delete the trial pin's ref: `git push origin :refs/rune-sync/<yyyy-mm-dd>`.
