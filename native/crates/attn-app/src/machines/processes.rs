@@ -350,9 +350,9 @@ fn ask(state: &mut State, now: f64, reorders: bool) {
         ..MachineProcessesMessage::new()
     });
     let table = &mut state.window.machines.table;
+    table.reorders = reorders || (table.latest.is_some() && table.reorders);
     table.asked_at = Some(now);
     table.latest = sent.is_ok().then_some(request_id);
-    table.reorders = reorders;
 }
 
 /// The filter field's text, which the field edits; its caret moves show too.
