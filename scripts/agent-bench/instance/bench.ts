@@ -137,6 +137,10 @@ const recorder = join(workRoot, "attn-cli.pipe")
 const binaries = join(workRoot, "bin")
 const attnBinary = join(binaries, "attn-cli")
 mkdirSync(binaries)
+/** `make build-app` rebuilds `attn` and `attnd` too, so it runs before they are copied: an app beside an older daemon
+ * never answers. */
+const needsApp = tasks.some((t) => t.app)
+if (needsApp) App.build({ repository, instance, binaries, env: withoutAttnEnv(), appName: resolved.appName, log: join(out, "app.log") })
 copyFileSync(builtAttn, attnBinary, constants.COPYFILE_FICLONE)
 copyFileSync(join(dirname(builtAttn), "attnd"), join(binaries, "attnd"), constants.COPYFILE_FICLONE)
 /** The daemon runs every terminal in the shared PTY host it finds beside itself. */
@@ -874,8 +878,6 @@ function drawsMermaid(source: string) {
   return { drawn: true, skipped: r.stdout.split("\n").filter(Boolean) }
 }
 writeHomeWrappers()
-const needsApp = tasks.some((t) => t.app)
-if (needsApp) App.build({ repository, instance, binaries, env: withoutAttnEnv(), appName: resolved.appName, log: join(out, "app.log") })
 const taskSettings = [...new Set(tasks.flatMap((t) => Object.keys(t.settings ?? {})))]
 function cleanUp() {
   forgetCodexTrust()
