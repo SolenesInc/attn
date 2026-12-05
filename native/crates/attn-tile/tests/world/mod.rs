@@ -117,7 +117,7 @@ impl Window {
             cell.1 * rows as f32,
         );
         let world = World {
-            scripts: Scripts::new(|world: &mut World, _, asked| world.asked.push(asked)),
+            scripts: Scripts::default(),
             shown: tiles.iter().map(|(k, _)| k.clone()).collect(),
             tiles,
             update_ms: 0.0,

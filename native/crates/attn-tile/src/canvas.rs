@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -22,20 +22,31 @@ pub(crate) struct List {
     pub(crate) pointer: (f32, f32, bool, bool),
     pub(crate) dark: bool,
     area: f64,
+    weight: usize,
+    drawn: Rc<Cell<usize>>,
 }
 
 pub(crate) type Shared = Rc<RefCell<List>>;
 
-fn limit(what: &str) -> mlua::Error {
+pub(crate) fn limit(what: &str) -> mlua::Error {
     mlua::Error::runtime(format!("canvas: {what} (draw limit)"))
 }
 
 const UNPAINTED_SIDE: f32 = 4096.0;
 
 impl List {
-    fn clear(&mut self) {
+    pub(crate) fn new(drawn: Rc<Cell<usize>>) -> List {
+        List {
+            drawn,
+            ..List::default()
+        }
+    }
+
+    pub(crate) fn clear(&mut self) {
         self.ops.clear();
         self.area = 0.0;
+        self.drawn.set(self.drawn.get() - self.weight);
+        self.weight = 0;
     }
 
     fn room(&mut self, more: usize, area: f64) -> mlua::Result<()> {
@@ -44,7 +55,7 @@ impl List {
         } else {
             f64::from(UNPAINTED_SIDE * UNPAINTED_SIDE)
         };
-        let past = if self.ops.len() + more > fences::OPS {
+        let past = if self.drawn.get() + more > fences::OPS {
             Some(format!("more than {} drawing operations", fences::OPS))
         } else if self.area + area > whole * fences::OVERDRAW {
             Some(format!(
@@ -61,6 +72,8 @@ impl List {
             }
             None => {
                 self.area += area;
+                self.weight += more;
+                self.drawn.set(self.drawn.get() + more);
                 Ok(())
             }
         }
@@ -130,7 +143,9 @@ fn named(name: &str, dark: bool) -> u32 {
         if let Some(c) = cache.get(name) {
             return *c;
         }
-        let c = (crate::nodes::palette())(name, dark).map_or(UNKNOWN_INK, pack);
+        let Some(c) = (crate::nodes::palette())(name, dark).map(pack) else {
+            return UNKNOWN_INK;
+        };
         cache.insert(name.to_owned(), c);
         c
     })

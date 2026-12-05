@@ -99,11 +99,13 @@ fn frames() {
     }
 }
 
-const HOSTILE: [&str; 12] = [
+const HOSTILE: [&str; 14] = [
     "hostile-loop",
     "hostile-slow",
     "hostile-nodes",
     "hostile-ops",
+    "hostile-canvases",
+    "hostile-state",
     "builtin-clone",
     "builtin-concat",
     "builtin-fill",

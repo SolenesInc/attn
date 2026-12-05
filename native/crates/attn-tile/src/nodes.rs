@@ -111,7 +111,7 @@ fn keys<S: 'static>(doors: SharedDoors) -> HostNode {
             }
         }
         let autofocus = args.flag("autofocus");
-        let (down, up) = (doors.clone(), doors.clone());
+        let (down, up, lost) = (doors.clone(), doors.clone(), doors.clone());
         let bound = Rc::new(bound);
         let held = bound.clone();
         let el = children(args)
@@ -142,7 +142,8 @@ fn keys<S: 'static>(doors: SharedDoors) -> HostNode {
                 };
                 tx.live_only();
                 held.contains(&name) && up.borrow_mut().held.remove(&name)
-            });
+            })
+            .on_focus_lost(move |_: &mut S, _: &mut Tx| lost.borrow_mut().held.clear());
         Ok(if autofocus { el.autofocus() } else { el })
     })
     .props(|n| matches!(n, "keys" | "onKey" | "autofocus"))
@@ -187,8 +188,12 @@ fn canvas<S: 'static>(doors: SharedDoors) -> HostNode {
             .string("draw")
             .ok_or("ui.canvas needs draw = the name of a tile.canvas")?
             .to_owned();
-        let list = doors.borrow_mut().canvas(&name);
+        let list = doors
+            .borrow_mut()
+            .canvas(&name)
+            .ok_or("ui.canvas: the tile has too many canvases")?;
         let (paint, moved, left) = (list.clone(), list.clone(), list);
+        let hover = doors.clone();
         let handler = args.press_later("onPointer");
         let drawing = canvas_with(move |size, _| {
             let mut l = paint.borrow_mut();
@@ -203,17 +208,21 @@ fn canvas<S: 'static>(doors: SharedDoors) -> HostNode {
             .on_pointer_move_local(move |s: &mut S, e: PointerEvent, tx: &mut Tx| {
                 moved.borrow_mut().pointer = (e.x, e.y, true, e.pressing);
                 match &handler {
-                    Some(p) => p.run(
-                        s,
-                        tx,
-                        vec![
-                            ("x", number(e.x)),
-                            ("y", number(e.y)),
-                            ("w", number(e.w)),
-                            ("h", number(e.h)),
-                            ("down", Data::Bool(e.pressing)),
-                        ],
-                    ),
+                    Some(p) => {
+                        hover.borrow_mut().passive = !e.pressing;
+                        p.run(
+                            s,
+                            tx,
+                            vec![
+                                ("x", number(e.x)),
+                                ("y", number(e.y)),
+                                ("w", number(e.w)),
+                                ("h", number(e.h)),
+                                ("down", Data::Bool(e.pressing)),
+                            ],
+                        );
+                        hover.borrow_mut().passive = false;
+                    }
                     None => tx.live_only(),
                 }
             })

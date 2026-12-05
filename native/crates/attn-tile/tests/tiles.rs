@@ -1,5 +1,8 @@
 mod world;
 
+use std::collections::HashSet;
+
+use attn_tile::{Ask, Report};
 use world::{Window, inline, tile};
 
 const NEIGHBOR: &str = "motion";
@@ -15,6 +18,8 @@ fn every_hostile_tile_ends_stopped_with_its_reason_and_its_neighbor_runs_on() {
         ("hostile-slow", "(watchdog)"),
         ("hostile-nodes", "(node limit)"),
         ("hostile-ops", "(draw limit)"),
+        ("hostile-canvases", "(draw limit)"),
+        ("hostile-state", "(state limit)"),
         ("builtin-clone", ""),
         ("builtin-concat", ""),
         ("builtin-fill", ""),
@@ -43,6 +48,7 @@ fn every_hostile_tile_ends_stopped_with_its_reason_and_its_neighbor_runs_on() {
                     "(watchdog)",
                     "(node limit)",
                     "(draw limit)",
+                    "(state limit)",
                     "not enough memory",
                 ]
                 .iter()
@@ -92,10 +98,17 @@ fn honest_reference_tiles_run_their_frames_with_no_strike() {
 fn a_hidden_tile_runs_no_entry_and_hears_how_long_it_was_away() {
     let mut window = Window::new(vec![("hidden", tile("hidden"))]);
     window.frames(30);
+    window.update(|w| w.update_ms = 1000.0);
+    window.frames(5);
+    window.update(|w| w.update_ms = 0.0);
     let before = window.stats("hidden").entries;
     assert!(
         before > 30,
         "the tile animates while shown: {before} entries"
+    );
+    assert!(
+        window.stats("hidden").skipped > 0,
+        "the tile leaves in debt"
     );
 
     window.update(|w| w.shown.clear());
@@ -109,7 +122,7 @@ fn a_hidden_tile_runs_no_entry_and_hears_how_long_it_was_away() {
     window.update(|w| {
         w.shown.insert("hidden".into());
     });
-    window.frames(2);
+    window.frames(6);
     assert!(window.stats("hidden").entries > before);
     let said = window.rt.accessibility_json().to_string();
     assert!(said.contains("came back after 10.0 s away"), "{said}");
@@ -259,4 +272,104 @@ fn the_names_a_script_can_use_change_only_on_purpose() {
         "the names a tile script can use changed. They are part of the view language: a name taken away \
          needs a new language version or the name kept. Write the new list to {path} on purpose.\n{names}"
     );
+}
+
+#[test]
+fn one_slow_frame_costs_a_tile_no_more_than_a_turn() {
+    let mut window = Window::new(vec![("light", inline(LIGHT))]);
+    window.frames(2);
+    window.update(|w| w.update_ms = 500.0);
+    window.frames(1);
+    window.update(|w| w.update_ms = 0.0);
+    window.frames(60);
+    let light = window.stats("light");
+    assert!(light.skipped <= 1, "{light:?}");
+}
+
+const PRESS: &str = r#"
+local ui = require("@rune/ui")
+local tile = require("@attn/tile")
+tile.canvas("c")
+return {
+    render = function()
+        return ui.col({ grow = 1, w = "full", h = "full" }, {
+            ui.canvas({ draw = "c", grow = 1, w = "full", onPointer = function()
+                tile.run("go")
+                tile.run("go")
+            end }),
+        })
+    end,
+}
+"#;
+
+fn runs(window: &Window) -> usize {
+    window
+        .world()
+        .asked
+        .iter()
+        .filter(|a| matches!(a.ask, Ask::Run { .. }))
+        .count()
+}
+
+#[test]
+fn a_command_runs_once_from_a_press_and_never_from_hover() {
+    let mut window = Window::new(vec![("pad", inline(PRESS))]);
+    window.update(|w| w.given.commands = vec!["go".into()]);
+    window.frames(2);
+    for step in 0..10 {
+        window.rt.pointer_move(100.0 + step as f32, 100.0);
+        window.frames(1);
+    }
+    assert_eq!(runs(&window), 0, "hovering runs no command");
+    window.rt.pointer_down(120.0, 100.0);
+    window.rt.pointer_move(130.0, 100.0);
+    window.frames(2);
+    assert_eq!(runs(&window), 1, "a press runs one command");
+}
+
+#[test]
+fn a_forgotten_tile_clears_its_problem() {
+    let mut window = Window::new(vec![("broken", inline("error('nope')"))]);
+    window.frames(2);
+    let reports = window.world_mut().scripts.reports();
+    assert!(
+        reports
+            .iter()
+            .any(|r| r.tile == "broken" && r.problem.is_some()),
+        "{reports:?}"
+    );
+    window.update(|w| {
+        w.shown.clear();
+        w.tiles.clear();
+        w.scripts.forget(&HashSet::new());
+    });
+    assert_eq!(
+        window.world_mut().scripts.reports(),
+        vec![Report {
+            tile: "broken".into(),
+            problem: None,
+            line: None
+        }]
+    );
+}
+
+const STILL: &str = r#"
+local ui = require("@rune/ui")
+return {
+    render = function(view)
+        return ui.text(if view.reducedMotion then "motion reduced" else "motion full")
+    end,
+}
+"#;
+
+#[test]
+fn a_tile_renders_with_the_windows_reduced_motion() {
+    let mut window = Window::new(vec![("still", inline(STILL))]);
+    window.frames(2);
+    let said = window.rt.accessibility_json().to_string();
+    assert!(said.contains("motion full"), "{said}");
+    window.update(|w| w.given.reduced_motion = true);
+    window.frames(2);
+    let said = window.rt.accessibility_json().to_string();
+    assert!(said.contains("motion reduced"), "{said}");
 }

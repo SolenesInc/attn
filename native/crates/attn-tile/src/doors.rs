@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashSet};
 use std::rc::Rc;
 
@@ -6,7 +6,8 @@ use rune_luau::mlua;
 use rune_luau::{Data, Host};
 
 use crate::Ask;
-use crate::canvas::{Canvas, Shared};
+use crate::canvas::{Canvas, List, Shared};
+use crate::fences;
 
 /// What one tile's script reaches through `require("@attn/tile")`.
 #[derive(Default)]
@@ -15,11 +16,14 @@ pub(crate) struct Doors {
     pub(crate) answers: BTreeMap<String, Data>,
     pub(crate) commands: Vec<String>,
     pub(crate) state: BTreeMap<String, Data>,
+    pub(crate) state_bytes: usize,
     pub(crate) size: [f32; 2],
     pub(crate) dark: bool,
     pub(crate) user_event: bool,
+    pub(crate) passive: bool,
     pub(crate) asks: Vec<Ask>,
     pub(crate) canvases: BTreeMap<String, Shared>,
+    pub(crate) drawn: Rc<Cell<usize>>,
     pub(crate) animate: bool,
     pub(crate) held: HashSet<String>,
     pub(crate) fence_hits: Vec<String>,
@@ -29,16 +33,30 @@ pub(crate) struct Doors {
 pub(crate) type SharedDoors = Rc<RefCell<Doors>>;
 
 impl Doors {
-    pub(crate) fn canvas(&mut self, name: &str) -> Shared {
-        let dark = self.dark;
-        let list = self.canvases.entry(name.to_owned()).or_default().clone();
+    pub(crate) fn canvas(&mut self, name: &str) -> Option<Shared> {
+        if !self.canvases.contains_key(name) && self.canvases.len() >= fences::CANVASES {
+            return None;
+        }
+        let (dark, drawn) = (self.dark, self.drawn.clone());
+        let list = self
+            .canvases
+            .entry(name.to_owned())
+            .or_insert_with(|| Rc::new(RefCell::new(List::new(drawn))))
+            .clone();
         list.borrow_mut().dark = dark;
-        list
+        Some(list)
+    }
+
+    pub(crate) fn wipe_canvases(&self) {
+        for list in self.canvases.values() {
+            list.borrow_mut().clear();
+        }
     }
 
     pub(crate) fn restart(&mut self) {
         self.asks.clear();
         self.canvases.clear();
+        self.drawn = Rc::default();
         self.animate = false;
         self.held.clear();
         self.fence_hits.clear();
@@ -65,6 +83,8 @@ pub(crate) fn bind(host: &Host<'_>, doors: SharedDoors) -> mlua::Result<()> {
         lua.create_function(move |_, (name, value): (String, Data)| {
             let mut d = d.borrow_mut();
             d.answers.insert(name.clone(), value.clone());
+            d.asks
+                .retain(|ask| !matches!(ask, Ask::Answer { name: had, .. } if *had == name));
             d.asks.push(Ask::Answer { name, value });
             Ok(())
         })?,
@@ -86,7 +106,17 @@ pub(crate) fn bind(host: &Host<'_>, doors: SharedDoors) -> mlua::Result<()> {
     m.set(
         "setState",
         lua.create_function(move |_, (key, value): (String, Data)| {
-            d.borrow_mut().state.insert(key, value);
+            let mut d = d.borrow_mut();
+            let had = d.state.get(&key).map_or(0, |v| key.len() + weight(v));
+            let bytes = d.state_bytes - had + key.len() + weight(&value);
+            if bytes > fences::STATE_BYTES {
+                return Err(mlua::Error::runtime(format!(
+                    "tile.setState: a tile keeps at most {} KB of state (state limit)",
+                    fences::STATE_BYTES >> 10
+                )));
+            }
+            d.state_bytes = bytes;
+            d.state.insert(key, value);
             Ok(())
         })?,
     )?;
@@ -110,7 +140,7 @@ pub(crate) fn bind(host: &Host<'_>, doors: SharedDoors) -> mlua::Result<()> {
             let mut d = d.borrow_mut();
             if !d.user_event {
                 return Err(mlua::Error::runtime(format!(
-                    "tile.run(\"{command}\"): a command runs only from the user's own press or key"
+                    "tile.run(\"{command}\"): a command runs once, from the user's own press or key"
                 )));
             }
             if !d.commands.contains(&command) {
@@ -118,6 +148,7 @@ pub(crate) fn bind(host: &Host<'_>, doors: SharedDoors) -> mlua::Result<()> {
                     "tile.run: the view declares no command \"{command}\""
                 )));
             }
+            d.user_event = false;
             d.asks.push(Ask::Run {
                 command,
                 args: args.unwrap_or_default(),
@@ -130,9 +161,13 @@ pub(crate) fn bind(host: &Host<'_>, doors: SharedDoors) -> mlua::Result<()> {
     m.set(
         "canvas",
         lua.create_function(move |_, name: Option<String>| {
-            Ok(Canvas(
-                d.borrow_mut().canvas(name.as_deref().unwrap_or("canvas")),
-            ))
+            let list = d.borrow_mut().canvas(name.as_deref().unwrap_or("canvas"));
+            list.map(Canvas).ok_or_else(|| {
+                crate::canvas::limit(&format!(
+                    "a tile draws on at most {} canvases",
+                    fences::CANVASES
+                ))
+            })
         })?,
     )?;
     let d = doors.clone();
@@ -152,4 +187,18 @@ pub(crate) fn bind(host: &Host<'_>, doors: SharedDoors) -> mlua::Result<()> {
     )?;
 
     host.register_module("@attn/tile", m)
+}
+
+fn weight(value: &Data) -> usize {
+    match value {
+        Data::String(s) => 16 + s.len(),
+        Data::List(items) => 16 + items.iter().map(weight).sum::<usize>(),
+        Data::Map(fields) => {
+            16 + fields
+                .iter()
+                .map(|(k, v)| 16 + k.len() + weight(v))
+                .sum::<usize>()
+        }
+        _ => 16,
+    }
 }

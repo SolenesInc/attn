@@ -13,10 +13,17 @@ pub(crate) const START: Duration = Duration::from_millis(150);
 /// charged, at 35 turns a second each. Board while dragging causes 1.4 ms (8.8 ms in the prototype).
 pub(crate) const TILE_SLICE_MS: f64 = 8.0;
 /// Honest tiles build at most 383 nodes a frame (Board); 4,000 boxes a frame cost 12 ms of update
-/// in the prototype.
-pub(crate) const NODES: usize = 20_000;
+/// in the prototype, and building 20,000 took the 8 ms an entry has.
+pub(crate) const NODES: usize = 4_000;
 /// 48,000 moving circles cost 7.1 ms of update a frame; a canvas held at 200,000 cost 26.6 ms.
 pub(crate) const OPS: usize = 50_000;
+/// The worst frame beside a cut entry was 8.7 ms. A frame past this was late for more than the
+/// tiles' doing, such as a first layout, a resize or waking from sleep, so no tile pays the rest.
+pub(crate) const CHARGE_MS: f64 = 16.0;
+/// Board keeps its column order and Game its best score: a few hundred bytes.
+pub(crate) const STATE_BYTES: usize = 64 << 10;
+/// Reference tiles draw on at most two canvases (Paint).
+pub(crate) const CANVASES: usize = 16;
 /// A tripwire: no reference tile covers its canvas more than a few times.
 pub(crate) const OVERDRAW: f64 = 64.0;
 /// A looping script costs three cut entries, then nothing.
@@ -34,6 +41,7 @@ pub(crate) fn is_fence(message: &str) -> bool {
         "(watchdog)",
         "(node limit)",
         "(draw limit)",
+        "(state limit)",
         "not enough memory",
     ]
     .iter()
@@ -55,12 +63,10 @@ pub(crate) struct Account {
     pub(crate) balance_ms: f64,
     pub(crate) vm_seen: Duration,
     pub(crate) last_cost_ms: f64,
-    pub(crate) earned_ms: f64,
     pub(crate) strikes: Vec<f64>,
     pub(crate) turn: bool,
     pub(crate) turns: u64,
     pub(crate) skipped: u64,
-    pub(crate) script_ms: f64,
     pub(crate) worst_entry_ms: f64,
 }
 
@@ -68,7 +74,6 @@ impl Account {
     pub(crate) fn spent_since_last(&mut self, vm_time: Duration) -> f64 {
         let spent = vm_time.saturating_sub(self.vm_seen).as_secs_f64() * 1000.0;
         self.vm_seen = vm_time;
-        self.script_ms += spent;
         spent
     }
 
@@ -76,7 +81,6 @@ impl Account {
         if charged_ms > 0.0 {
             self.last_cost_ms = charged_ms;
         }
-        self.earned_ms = earn_ms;
         self.balance_ms = (self.balance_ms - charged_ms + earn_ms).min(2.0 * earn_ms);
     }
 
