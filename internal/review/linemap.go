@@ -1,6 +1,16 @@
 package review
 
-import "github.com/victorarias/attn/internal/protocol"
+import (
+	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/textdiff"
+)
+
+// diffBudget bounds the search steps of one diff. Measured on 2026-11-10 on
+// the user's Mac: a 5,000-line file rewritten whole takes 20M steps (46 ms),
+// a 50,000-line file with a tenth of its lines changed 46M (89 ms); half of
+// that file changed would take seconds. Past the budget the rest of the diff
+// is one replaced block, and the caller says so.
+const diffBudget = 100_000_000
 
 // lineMap carries line numbers of one text into another. A line that survives
 // maps to its line in the other text; a changed line maps to the lines that
@@ -13,7 +23,7 @@ type lineMap struct {
 }
 
 func newLineMap(from, to []string) lineMap {
-	fromChanged, toChanged, complete := changedLines(from, to)
+	fromChanged, toChanged, complete := textdiff.Changed(from, to, diffBudget)
 	m := lineMap{kept: make([]int, len(from)), lo: make([]int, len(from)), hi: make([]int, len(from)), length: len(to), complete: complete}
 	i, j := 0, 0
 	for {
@@ -94,7 +104,7 @@ func withHeads(rows []protocol.ReviewRow, base, head, now []string) {
 // rows are the lines now..to of the text now with the change from base:
 // unchanged and added lines, and the removed lines that sat between them.
 func rows(base, now []string, from, to int) ([]protocol.ReviewRow, bool) {
-	baseChanged, nowChanged, complete := changedLines(base, now)
+	baseChanged, nowChanged, complete := textdiff.Changed(base, now, diffBudget)
 	var out []protocol.ReviewRow
 	i, j := 0, 0
 	for i < len(base) || j < len(now) {

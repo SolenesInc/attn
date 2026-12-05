@@ -1,36 +1,30 @@
-package review
+package textdiff
 
-// diffBudget bounds the search steps of one diff. Measured on 2026-11-10 on
-// the user's Mac: a 5,000-line file rewritten whole takes 20M steps (46 ms),
-// a 50,000-line file with a tenth of its lines changed 46M (89 ms); half of
-// that file changed would take seconds. Past the budget the rest of the diff
-// is one replaced block, and the caller says so.
-const diffBudget = 100_000_000
-
-// changedLines marks which lines of a and b are not part of a longest common
-// subsequence, by Myers' O(ND) algorithm in linear space. The unmarked lines
-// of a and b pair up in order. complete is false when the search ran past
-// diffBudget and part of the change is marked as one replaced block.
-func changedLines(a, b []string) (aChanged, bChanged []bool, complete bool) {
+// Changed marks which tokens of a and b, such as lines or words, are not part of a longest common
+// subsequence, by Myers' O(ND) algorithm in linear space. The unmarked tokens of a and b pair up in
+// order. complete is false when the search ran past budget steps and part of the change is marked as
+// one replaced block.
+func Changed(a, b []string, budget int) (aChanged, bChanged []bool, complete bool) {
 	ids := map[string]int{}
 	intern := func(lines []string) []int {
 		out := make([]int, len(lines))
-		for i, line := range lines {
-			id, ok := ids[line]
+		for i, token := range lines {
+			id, ok := ids[token]
 			if !ok {
 				id = len(ids)
-				ids[line] = id
+				ids[token] = id
 			}
 			out[i] = id
 		}
 		return out
 	}
-	d := differ{a: intern(a), b: intern(b), aChanged: make([]bool, len(a)), bChanged: make([]bool, len(b))}
+	d := differ{budget: budget, a: intern(a), b: intern(b), aChanged: make([]bool, len(a)), bChanged: make([]bool, len(b))}
 	d.compare(0, len(a), 0, len(b))
-	return d.aChanged, d.bChanged, d.steps <= diffBudget
+	return d.aChanged, d.bChanged, d.steps <= budget
 }
 
 type differ struct {
+	budget             int
 	a, b               []int
 	aChanged, bChanged []bool
 	steps              int
@@ -45,7 +39,7 @@ func (d *differ) compare(aLo, aHi, bLo, bHi int) {
 		aHi--
 		bHi--
 	}
-	if aLo == aHi || bLo == bHi || d.steps > diffBudget {
+	if aLo == aHi || bLo == bHi || d.steps > d.budget {
 		d.replace(aLo, aHi, bLo, bHi)
 		return
 	}
@@ -83,7 +77,7 @@ func (d *differ) bisect(aLo, aHi, bLo, bHi int) (int, int, bool) {
 	delta := n - m
 	odd := delta%2 != 0
 	var fStart, fEnd, bStart, bEnd int
-	for step := 0; step < most && d.steps <= diffBudget; step++ {
+	for step := 0; step < most && d.steps <= d.budget; step++ {
 		for k := -step + fStart; k <= step-fEnd; k += 2 {
 			at := offset + k
 			var x int
