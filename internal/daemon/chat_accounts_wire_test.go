@@ -136,7 +136,7 @@ func TestACancelledFailedOrWronglyAnsweredSignInLeavesTheProviderSignedOut(t *te
 	}
 }
 
-func TestAMissingProviderInstallsWaitsToSignInAndIsRemovedAgain(t *testing.T) {
+func TestAMissingProviderInstallsAndWaitsToSignIn(t *testing.T) {
 	w := newWorld(t, fakeagent.Sigma)
 	w.ServeProvidersAtNextBoot(
 		fakeagent.ServerProvider{ID: "agy", Status: "not_installed", Models: sigmaChatGPTModels, SignIn: []string{"paste_code"}, CanInstall: true},
@@ -155,22 +155,8 @@ func TestAMissingProviderInstallsWaitsToSignInAndIsRemovedAgain(t *testing.T) {
 	if !ended.Success || ended.Install.Phase != protocol.ChatInstallPhaseSucceeded || ended.Provider.Status != protocol.ChatProviderStatusSignedOut {
 		t.Fatalf("installing agy answered install %+v provider %+v (%s), want succeeded and agy signed out", ended.Install, ended.Provider, protocol.Deref(ended.Error))
 	}
-	if !protocol.Deref(ended.Provider.CanRemove) || protocol.Deref(ended.Provider.CanInstall) {
-		t.Fatalf("agy after installing = %+v, want removable and no longer installable", ended.Provider)
-	}
-
-	removed := testworld.RemoveChatProvider(app, "", "sigma", "agy")
-	var agy protocol.ChatProvider
-	for _, p := range removed.Providers {
-		if p.ID == "agy" {
-			agy = p
-		}
-	}
-	if !removed.Success || agy.Status != protocol.ChatProviderStatusNotInstalled || !protocol.Deref(agy.CanInstall) || protocol.Deref(agy.CanRemove) {
-		t.Fatalf("removing agy answered agy %+v (%s), want not installed and installable again", agy, protocol.Deref(removed.Error))
-	}
-	if refused := testworld.RemoveChatProvider(app, "", "sigma", "claude"); refused.Success || protocol.Deref(refused.Error) == "" {
-		t.Fatalf("removing claude, which the server did not install, answered %+v, want refused", refused)
+	if protocol.Deref(ended.Provider.CanInstall) {
+		t.Fatalf("agy after installing = %+v, want no longer installable", ended.Provider)
 	}
 }
 

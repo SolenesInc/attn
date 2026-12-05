@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "a772b0c1a06d";
+pub const PROTOCOL_VERSION: &str = "85c1a1ea1ff5";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -2245,8 +2245,6 @@ pub struct ChatProvider {
     pub account: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub can_install: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub can_remove: Option<bool>,
     pub id: String,
     pub kind: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2301,24 +2299,6 @@ impl ChatProvidersResultMessage {
     pub fn new() -> Self {
         Self {
             event: "chat_providers_result".to_string(),
-            ..Self::default()
-        }
-    }
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ChatRemoveMessage {
-    pub agent: String,
-    pub cmd: String,
-    pub host: String,
-    pub provider: String,
-    pub request_id: String,
-}
-
-impl ChatRemoveMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self {
-            cmd: "chat_remove".to_string(),
             ..Self::default()
         }
     }

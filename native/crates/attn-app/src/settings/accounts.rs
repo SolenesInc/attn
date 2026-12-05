@@ -113,12 +113,6 @@ fn status(
     let accounts = &state.window.accounts;
     let listed = (accounts.listed(&provider.harness()))
         .and_then(|providers| providers.iter().find(|p| p.id == provider.id));
-    let remove = (accounts.can_remove(provider)).then_some((
-        "Remove",
-        Look::Plain,
-        "remove",
-        accounts::remove as Run,
-    ));
     match (accounts.card(provider), listed.map(|p| p.status.as_str())) {
         (Some(Card::Installing { .. } | Card::InstallFailed(_)), _) => {
             ("Installing".to_owned(), Vec::new())
@@ -128,25 +122,21 @@ fn status(
             listed
                 .and_then(|p| p.account.clone())
                 .unwrap_or_else(|| "Signed in".to_owned()),
-            std::iter::once((
+            vec![(
                 "Sign out",
                 Look::Plain,
                 "sign_out",
                 accounts::sign_out as Run,
-            ))
-            .chain(remove)
-            .collect(),
+            )],
         ),
         (_, Some("signed_out")) => (
             "Not signed in".to_owned(),
-            std::iter::once((
+            vec![(
                 "Sign in",
                 Look::Primary,
                 "sign_in",
                 accounts::sign_in as Run,
-            ))
-            .chain(remove)
-            .collect(),
+            )],
         ),
         (_, Some("not_installed")) => (
             "Not installed".to_owned(),

@@ -119,22 +119,6 @@ func (s *appServer) handleAuth(c *appServerConn, id uint64, method string, raw j
 		started := s.stateChangedLocked(topicInstall, map[string]any{"provider": p.Provider, "install": install, "phase": "downloading"})
 		s.installsStartedLocked(p.Provider) <- struct{}{}
 		return started, "", true
-	case "install/remove":
-		provider := s.providerLocked(p.Provider)
-		switch {
-		case provider == nil:
-			return nil, "UnknownProvider", true
-		case !provider.CanInstall:
-			return nil, "CannotInstall", true
-		}
-		if state, running := s.states[topicInstall][p.Provider]; running && !installEnded(state["phase"]) {
-			return nil, "CannotInstall", true
-		}
-		if provider.CanRemove {
-			provider.CanRemove = false
-			s.setStatusLocked(provider, "not_installed")
-		}
-		return s.snapshotLocked(*provider), "", true
 	case "install/cancel":
 		if state, running := s.states[topicInstall][p.Provider]; !running || installEnded(state["phase"]) {
 			return map[string]any{"accepted": false}, "", true
@@ -297,9 +281,7 @@ func (s *appServer) handleAuthKit(method string, raw json.RawMessage) (any, erro
 	}
 	ended := map[string]any{"provider": p.Text, "install": s.states[topicInstall][p.Text]["install"], "phase": p.Outcome}
 	if p.Outcome == "succeeded" {
-		provider := s.providerLocked(p.Text)
-		provider.CanRemove = true
-		s.setStatusLocked(provider, "signed_out")
+		s.setStatusLocked(s.providerLocked(p.Text), "signed_out")
 	} else {
 		ended["message"] = "the download did not match its checksum"
 	}
@@ -314,7 +296,7 @@ func (s *AppServer) AwaitInstall(provider string) {
 }
 
 // FinishInstall ends the provider's running install with outcome, succeeded or failed; a succeeded install leaves the
-// provider signed out, with its program one install/remove can take away.
+// provider signed out.
 func (s *AppServer) FinishInstall(provider, outcome string) {
 	s.t.Helper()
 	s.call(methodFinishInstall, serverThreadParams{Text: provider, Outcome: outcome}, nil)
@@ -330,9 +312,6 @@ func (s *appServer) snapshotLocked(p ServerProvider) map[string]any {
 	}
 	if p.CanInstall && health["status"] == "not_installed" {
 		health["canInstall"] = true
-	}
-	if p.CanRemove && health["status"] != "not_installed" {
-		health["canRemove"] = true
 	}
 	signIn := append([]string{}, p.SignIn...)
 	name := p.Name

@@ -11127,7 +11127,6 @@ model ChatProvider {
   kind: string;
   status: ChatProviderStatus;
   can_install?: boolean;
-  can_remove?: boolean;
   account?: string;
   version?: string;
   message?: string;
@@ -11230,17 +11229,6 @@ model ChatSignInResultMessage {
 @extension("x-on", #{ machine: "host" })
 model ChatSignOutMessage {
   cmd: "chat_sign_out";
-  request_id: string;
-  host: string;
-  agent: string;
-  provider: string;
-}
-
-// Removes the program of provider that agent's server on host installed, one
-// listed with can_remove, and answers chat_providers_result.
-@extension("x-on", #{ machine: "host" })
-model ChatRemoveMessage {
-  cmd: "chat_remove";
   request_id: string;
   host: string;
   agent: string;

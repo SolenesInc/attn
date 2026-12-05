@@ -2608,9 +2608,6 @@ type ChatProvider struct {
 	// CanInstall corresponds to the JSON schema field "can_install".
 	CanInstall *bool `json:"can_install,omitempty,omitzero"`
 
-	// CanRemove corresponds to the JSON schema field "can_remove".
-	CanRemove *bool `json:"can_remove,omitempty,omitzero"`
-
 	// ID corresponds to the JSON schema field "id".
 	ID string `json:"id"`
 
@@ -2683,23 +2680,6 @@ type ChatProvidersResultMessage struct {
 
 	// Success corresponds to the JSON schema field "success".
 	Success bool `json:"success"`
-}
-
-type ChatRemoveMessage struct {
-	// Agent corresponds to the JSON schema field "agent".
-	Agent string `json:"agent"`
-
-	// Cmd corresponds to the JSON schema field "cmd".
-	Cmd string `json:"cmd"`
-
-	// Host corresponds to the JSON schema field "host".
-	Host string `json:"host"`
-
-	// Provider corresponds to the JSON schema field "provider".
-	Provider string `json:"provider"`
-
-	// RequestID corresponds to the JSON schema field "request_id".
-	RequestID string `json:"request_id"`
 }
 
 type ChatResultMessage struct {

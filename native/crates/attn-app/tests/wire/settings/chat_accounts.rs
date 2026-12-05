@@ -6,7 +6,7 @@ use attn_protocol::{
     ChatSignInResultMessage, Harness, OutpostInfo, OutpostsUpdatedMessage,
 };
 use attn_testkit::{Daemon, Target, World, message};
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -281,61 +281,24 @@ fn an_outpost_whose_listing_was_refused_lists_its_accounts_once_it_is_reached_ag
 }
 
 #[test]
-fn a_row_names_its_provider_as_the_harness_does_and_removes_what_attn_installed() {
+fn a_row_names_its_provider_as_the_harness_does() {
     let daemon = Daemon::scripted();
     daemon.on("chat_providers", |request| match request["host"].as_str() {
         Some("outpost-1") => listed("outpost-1", vec![provider("work", "signed_out", None)]),
         _ => listed(
             "",
             vec![
-                ChatProvider {
-                    can_remove: Some(true),
-                    ..provider("work", "ready", Some("me@example.com"))
-                },
+                provider("work", "ready", Some("me@example.com")),
                 provider("script", "signed_out", None),
             ],
         ),
     });
-    daemon.on("chat_remove", |_| {
-        listed(
-            "",
-            vec![
-                ChatProvider {
-                    can_install: Some(true),
-                    ..provider("work", "not_installed", None)
-                },
-                provider("script", "signed_out", None),
-            ],
-        )
-    });
-    let mut world = accounts_page(daemon);
+    let world = accounts_page(daemon);
     assert!(
         world.screen().to_string().contains("\"name\": \"Work\""),
         "the row is named as the harness names its provider:\n{}",
         world.screen()
     );
-    assert!(
-        !shows(&world, &format!("{SCRIPT}.remove")),
-        "only what attn installed is removed"
-    );
-    click(&mut world, &format!("{WORK}.remove"));
-    world.settle();
-    let removed = sent(&world, "chat_remove");
-    assert_eq!(removed.len(), 1);
-    assert_eq!(
-        (
-            &removed[0]["host"],
-            &removed[0]["agent"],
-            &removed[0]["provider"]
-        ),
-        (&json!(""), &json!("sigma"), &json!("work"))
-    );
-    assert_eq!(
-        named(&world, &format!("{WORK}.status")).as_deref(),
-        Some("Not installed")
-    );
-    assert!(shows(&world, &format!("{WORK}.install")));
-    assert!(!shows(&world, &format!("{WORK}.remove")));
 }
 
 #[test]

@@ -201,8 +201,7 @@ type ServerProviderModels struct {
 // else its ID.
 // Status is ready, signed_out, not_installed or unavailable; a nil Ephemeral is left out, as a Sigma from before
 // ephemeral was listed. SignIn lists its sign-in methods, the first one the one auth/start runs. CanInstall says
-// install/start can put its program here while it is not_installed, and CanRemove that the server installed the program
-// it runs, which install/remove takes away; install/remove refuses a provider that cannot install.
+// install/start can put its program here while it is not_installed.
 type ServerProvider struct {
 	ID         string        `json:"id"`
 	Name       string        `json:"name,omitempty"`
@@ -212,7 +211,6 @@ type ServerProvider struct {
 	SignIn     []string      `json:"signIn,omitempty"`
 	Account    string        `json:"account,omitempty"`
 	CanInstall bool          `json:"canInstall,omitempty"`
-	CanRemove  bool          `json:"canRemove,omitempty"`
 }
 
 func (p ServerProvider) ephemeralRefusal() string {

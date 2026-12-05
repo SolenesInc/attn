@@ -2510,7 +2510,6 @@ fn settings_chat_accounts(dark: bool) {
                             kind: "agy".into(),
                             status: "ready".into(),
                             account: Some("me@gmail.com".into()),
-                            can_remove: Some(true),
                             ..Default::default()
                         },
                     ]),

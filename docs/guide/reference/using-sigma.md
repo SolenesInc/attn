@@ -154,7 +154,7 @@ each outpost Attn reaches, named as Sigma names it, with the account it is
 signed in to. **Sign out**, **Sign in** and, for a program that is not there,
 **Download** are on the rows; signing in or downloading draws the chat's card
 under the row, and leaving Settings stops a sign-in that no chat asks for.
-**Remove** deletes a program Sigma downloaded. Sigma takes no
+Attn downloads a missing program but never removes one. Sigma takes no
 context cap, so its card has none and the palette offers no cap for a Sigma
 session. The automation form offers Sigma. With harness logos on, a Sigma
 session's row in the sidebar shows Sigma's mark.

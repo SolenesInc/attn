@@ -16,7 +16,6 @@ type serverProvider struct {
 	Health struct {
 		Status     protocol.ChatProviderStatus `json:"status"`
 		CanInstall bool                        `json:"canInstall"`
-		CanRemove  bool                        `json:"canRemove"`
 		Version    string                      `json:"version"`
 		Account    string                      `json:"account"`
 		Message    string                      `json:"message"`
@@ -27,9 +26,6 @@ func (p serverProvider) provider() protocol.ChatProvider {
 	provider := protocol.ChatProvider{ID: p.ID, Name: p.Name, Kind: p.Driver, Status: p.Health.Status, Account: optional(p.Health.Account), Version: optional(p.Health.Version), Message: optional(p.Health.Message), SignIn: append([]string{}, p.SignIn...)}
 	if p.Health.CanInstall {
 		provider.CanInstall = protocol.Ptr(true)
-	}
-	if p.Health.CanRemove {
-		provider.CanRemove = protocol.Ptr(true)
 	}
 	return provider
 }

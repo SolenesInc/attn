@@ -16,7 +16,6 @@ func (d *Daemon) registerChatAccountParts(parts map[string]machinePart) {
 	runs(parts, false, d.answerChatSignIn)
 	runs(parts, false, d.signOutOfChatProvider)
 	runs(parts, false, d.installChatProvider)
-	runs(parts, false, d.removeChatProvider)
 }
 
 func (d *Daemon) listChatProviders(ctx context.Context, msg protocol.ChatProvidersMessage) (protocol.ChatProvidersResult, error) {
@@ -38,10 +37,6 @@ func (d *Daemon) installChatProvider(ctx context.Context, msg protocol.ChatInsta
 
 func (d *Daemon) signOutOfChatProvider(ctx context.Context, msg protocol.ChatSignOutMessage) (protocol.ChatProvidersResult, error) {
 	return d.providersAfter(ctx, msg.Agent, d.appServer.ChatSignOut(ctx, msg.Agent, msg.Provider))
-}
-
-func (d *Daemon) removeChatProvider(ctx context.Context, msg protocol.ChatRemoveMessage) (protocol.ChatProvidersResult, error) {
-	return d.providersAfter(ctx, msg.Agent, d.appServer.ChatRemove(ctx, msg.Agent, msg.Provider))
 }
 
 func (d *Daemon) providersAfter(ctx context.Context, agent string, err error) (protocol.ChatProvidersResult, error) {

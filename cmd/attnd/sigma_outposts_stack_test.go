@@ -543,14 +543,8 @@ func TestEveryChatAccountCommandForAnOutpostRunsOnTheOutpostsServer(t *testing.T
 	if ended := testworld.AnswerChatSignIn(app, protocol.ChatSignInAnswerMessage{Host: host, Agent: "sigma", Provider: "agy", Flow: abandoned.SignIn.Flow}); ended.SignIn == nil || ended.SignIn.Phase != protocol.ChatSignInPhaseCancelled {
 		t.Fatalf("agy's sign-in on the outpost after the app that started it left answered %+v, want it cancelled", ended)
 	}
-	if removed := testworld.RemoveChatProvider(app, host, "sigma", "agy"); !removed.Success {
-		t.Fatalf("removing agy on the outpost: %s", protocol.Deref(removed.Error))
-	}
-	if agy := testworld.ChatProviders(app, host, "sigma")["agy"]; agy.Status != protocol.ChatProviderStatusNotInstalled {
-		t.Fatalf("agy on the outpost after removing = %+v, want not installed", agy)
-	}
 	requireNoHomeSigmaServer(t, pair)
-	t.Log("install, cancel, three sign-ins, a sign-out, a sign-in its app left and a remove for the outpost ran on the outpost's Sigma server; the home started none")
+	t.Log("install, cancel, three sign-ins, a sign-out, and a sign-in its app left for the outpost ran on the outpost's Sigma server; the home started none")
 }
 
 func TestAnOutpostSignInIsCancelledOnReconnectWhenItsLastAppLeft(t *testing.T) {

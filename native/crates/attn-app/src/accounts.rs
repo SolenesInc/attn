@@ -6,8 +6,8 @@ use std::collections::{HashMap, HashSet};
 
 use attn_protocol::{
     ChatInstallMessage, ChatInstallResultMessage, ChatProvider, ChatProvidersMessage,
-    ChatProvidersResultMessage, ChatRemoveMessage, ChatSignIn, ChatSignInAnswerMessage,
-    ChatSignInMessage, ChatSignInResultMessage, ChatSignOutMessage, SpawnSessionMessage,
+    ChatProvidersResultMessage, ChatSignIn, ChatSignInAnswerMessage, ChatSignInMessage,
+    ChatSignInResultMessage, ChatSignOutMessage, SpawnSessionMessage,
 };
 use rune::{TextEdit, Tx};
 
@@ -162,12 +162,6 @@ impl Accounts {
     pub(crate) fn name<'a>(&'a self, provider: &'a Provider) -> &'a str {
         self.provider(provider)
             .map_or(provider.id.as_str(), |listed| listed.name.as_str())
-    }
-
-    /// Whether `provider` can be removed from its machine: attn installed its program.
-    pub(crate) fn can_remove(&self, provider: &Provider) -> bool {
-        self.provider(provider)
-            .is_some_and(|listed| listed.can_remove == Some(true))
     }
 
     /// What the person pasted into the sign-in of `provider`.
@@ -385,26 +379,6 @@ pub(crate) fn sign_out(state: &mut State, provider: Provider, tx: &mut Tx) {
         ..ChatSignOutMessage::new()
     };
     let failed = format!("Could not sign out of {}", accounts(state).name(&provider));
-    ask_listed(
-        state,
-        provider.harness(),
-        (message.request_id.clone(), &message),
-        failed,
-        tx,
-    );
-}
-
-/// Removes the program of `provider` that attn installed on its machine; the answer lists the
-/// harness's providers as they are after.
-pub(crate) fn remove(state: &mut State, provider: Provider, tx: &mut Tx) {
-    let message = ChatRemoveMessage {
-        request_id: state.next_request_id(),
-        host: provider.host.clone(),
-        agent: provider.agent.clone(),
-        provider: provider.id.clone(),
-        ..ChatRemoveMessage::new()
-    };
-    let failed = format!("Could not remove {}", accounts(state).name(&provider));
     ask_listed(
         state,
         provider.harness(),

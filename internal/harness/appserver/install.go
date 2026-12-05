@@ -69,15 +69,6 @@ func (c *Client) ChatInstall(ctx context.Context, agent, provider string, cancel
 	return protocol.ChatInstallResult{}, fmt.Errorf("the %s server no longer lists %s", l.b.name, provider)
 }
 
-// ChatRemove removes the program of provider that agent's server installed.
-func (c *Client) ChatRemove(ctx context.Context, agent, provider string) error {
-	l, err := c.accounts(agent)
-	if err != nil {
-		return err
-	}
-	return l.Call(ctx, "install/remove", map[string]any{"provider": provider}, nil)
-}
-
 func (s installState) install() protocol.ChatInstall {
 	return protocol.ChatInstall{Provider: s.Provider, Phase: s.Phase, Message: optional(s.Message)}
 }

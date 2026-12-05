@@ -1373,9 +1373,6 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) {
 	case protocol.CmdChatSignOut:
 		m := *msg.(*protocol.ChatSignOutMessage)
 		d.handleChatProviders(client, m, m.RequestID, m.Host, m.Agent)
-	case protocol.CmdChatRemove:
-		m := *msg.(*protocol.ChatRemoveMessage)
-		d.handleChatProviders(client, m, m.RequestID, m.Host, m.Agent)
 	case protocol.CmdChatSignIn:
 		m := *msg.(*protocol.ChatSignInMessage)
 		d.handleChatSignIn(client, m, m.RequestID, signInFlow{signInProvider: signInProvider{host: m.Host, agent: m.Agent, provider: m.Provider}})

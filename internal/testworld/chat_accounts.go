@@ -19,14 +19,6 @@ func ChatSignOut(app *Peer, host, agent, provider string) map[string]protocol.Ch
 	return chatProvidersAnswer(app, protocol.ChatSignOutMessage{Cmd: protocol.CmdChatSignOut, RequestID: request, Host: host, Agent: agent, Provider: provider}, request)
 }
 
-// RemoveChatProvider sends chat_remove for provider and answers the daemon's reply as it came.
-func RemoveChatProvider(app *Peer, host, agent, provider string) protocol.ChatProvidersResultMessage {
-	app.T.Helper()
-	request := uuid.NewString()
-	return Request(app, protocol.ChatRemoveMessage{Cmd: protocol.CmdChatRemove, RequestID: request, Host: host, Agent: agent, Provider: provider},
-		protocol.EventChatProvidersResult, func(r protocol.ChatProvidersResultMessage) bool { return r.RequestID == request })
-}
-
 func chatProvidersAnswer(app *Peer, msg any, request string) map[string]protocol.ChatProvider {
 	app.T.Helper()
 	answer := Request(app, msg, protocol.EventChatProvidersResult, func(r protocol.ChatProvidersResultMessage) bool { return r.RequestID == request })
