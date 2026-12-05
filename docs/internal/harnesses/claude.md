@@ -69,7 +69,10 @@ Rules for adding claims: [Harness behavior](../harnesses.md).
   `theme: "dark"`, and `projects[<cwd>].hasTrustDialogAccepted: true`
   `[2.1.310]`.
 - **Auxiliary traffic & memory:** `--name <name>` suppresses auxiliary Haiku
-  title calls (`ATTN_HEADLESS_TASKS=off` does not) `[2.1.310]`.
+  title calls (`ATTN_HEADLESS_TASKS=off` does not) `[2.1.310]`. The title
+  call goes out before the first turn, offers no tools, and its one user
+  message holds the first prompt; every turn, compaction and suggestion
+  request offers tools `[2.1.337]`.
   `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` disables auto memory for one process
   (a new cwd alone does not) `[2.1.310]`.
 - **CLI arg traps:** `--mcp-config` is variadic; place a following flag (e.g.

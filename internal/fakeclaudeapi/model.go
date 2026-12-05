@@ -246,7 +246,8 @@ func (m *Model) answer(w http.ResponseWriter, r *http.Request) {
 	callsTool, compacts, suggests := false, false, false
 	bash := slices.Contains(body.Tools, tool{Name: "Bash"})
 	var step bashStep
-	if prompt, asked := textSinceLastReply(body.Messages); asked {
+	sideQuery := len(body.Tools) == 0
+	if prompt, asked := textSinceLastReply(body.Messages); asked && !sideQuery {
 		callsTool = strings.Contains(prompt, ToolPrompt)
 		compacts = strings.Contains(prompt, CompactPrompt)
 		suggests = strings.Contains(prompt, SuggestionPrompt)
