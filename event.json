@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "iOS scripted tiles run while clipped outside their scroll viewport",
+  "at": "2026-12-05T11:35:45.518Z",
+  "detail": "Commit f4c0df1f933ab3df1b0f47f1b53753e5ffc0d3a2 (s-0x8jym), reviewed at ac61ae0ae983cb3fcbcc5f84424e142fa42802bc. The iOS tile view observes scrolling but only checks intersection with the overall window (AttnTileViewModule.swift:241,262–273), so an animated tile clipped outside its scroll viewport can still step while invisible. This breaks the phone seed’s hidden-view promise. Use the actual clipping ancestors when calculating whether the tile is shown and cover scrolling out and back with a benign animated fixture. Independently confirmed in source and with an isolated geometry fixture, no new native run. Review s-28ejmr.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "mobile/app/modules/attn-tile-view/ios/AttnTileViewModule.swift",
+    "line": 262
+  },
+  "culprit": "f4c0df1f933ab3df1b0f47f1b53753e5ffc0d3a2"
+}
