@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: End places the caret before a fully hung opening code fence",
+  "at": "2026-12-05T21:09:29.113Z",
+  "detail": "Typing a language after End or Cmd+Right puts it before the opening fence. Map end of line to the source end of a fully hung fence.\n"
+}
