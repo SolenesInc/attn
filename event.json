@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: native-shortcut-editor, Alt and Super never held below libxkbcommon 1.8",
+  "at": "2026-12-05T06:34:39.662Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/47478032776",
+  "repairs": "10198c24cfaff85d7a9afe6699aa8f578e76bdb8"
+}
