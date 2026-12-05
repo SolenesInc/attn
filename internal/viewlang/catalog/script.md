@@ -29,7 +29,7 @@ return {
 ```
 
 - The top level runs once when the tile starts, and again from scratch when you save the script: keep the tile's state in local variables there.
-- `render(view)` builds the tile and returns one element. attn calls it again after every handler, `frame` and `tile.changed` event. It must only build: it cannot wait, and it cannot run commands. `view.dark` is true in the dark theme and `view.reducedMotion` when the user asked for less motion.
+- `render(view)` builds the tile and returns one element. attn calls it again after every handler and `tile.changed` event, and after every `frame` that does not return `false`. It must only build: it cannot wait, and it cannot run commands. `view.dark` is true in the dark theme and `view.reducedMotion` when the user asked for less motion.
 - Handlers (`onPress`, `onKey`, `onDrag`, `onToggle`, `onPointer`) and `tile.changed` connections change the locals, then attn renders.
 - `task.spawn`, `task.delay(seconds, fn)`, `task.wait(seconds)` and `task.cancel(thread)` time things inside handlers and spawned tasks, never inside `render` or `frame`.
 - There is no clock: add up `dt` for elapsed time. `math.random` works. `print` goes nowhere you can read: show what you need to see in the tile.
@@ -124,6 +124,8 @@ For thousands of objects, fill a `buffer` and draw it in one call:
 #### Frames and input
 
 A tile that moves by itself calls `tile.animate(true)` and exports `frame(dt)`, where `dt` is the seconds since its last frame, at most 0.1. Move things by `dt`, never by frames: a tile that costs too much gets fewer frames.
+
+A `frame` that only sets `ui.live` values and draws on canvases returns `false`: both show at the next paint and attn skips `render`, so the frame costs the app almost nothing. Motion, Board and Game below move this way. Any other result, nothing included, renders: return one from a frame that changes what `render` builds.
 
 - A tile gets frames only while it is shown. A hidden tile runs nothing. When it shows again it hears `changed("shown", { away = seconds })` once: a game pauses itself there.
 - Call `tile.animate(false)` once nothing moves, as Board does when the dropped card settles. A tile at rest costs nothing.

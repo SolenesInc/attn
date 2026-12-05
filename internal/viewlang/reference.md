@@ -611,7 +611,7 @@ return {
 ```
 
 - The top level runs once when the tile starts, and again from scratch when you save the script: keep the tile's state in local variables there.
-- `render(view)` builds the tile and returns one element. attn calls it again after every handler, `frame` and `tile.changed` event. It must only build: it cannot wait, and it cannot run commands. `view.dark` is true in the dark theme and `view.reducedMotion` when the user asked for less motion.
+- `render(view)` builds the tile and returns one element. attn calls it again after every handler and `tile.changed` event, and after every `frame` that does not return `false`. It must only build: it cannot wait, and it cannot run commands. `view.dark` is true in the dark theme and `view.reducedMotion` when the user asked for less motion.
 - Handlers (`onPress`, `onKey`, `onDrag`, `onToggle`, `onPointer`) and `tile.changed` connections change the locals, then attn renders.
 - `task.spawn`, `task.delay(seconds, fn)`, `task.wait(seconds)` and `task.cancel(thread)` time things inside handlers and spawned tasks, never inside `render` or `frame`.
 - There is no clock: add up `dt` for elapsed time. `math.random` works. `print` goes nowhere you can read: show what you need to see in the tile.
@@ -706,6 +706,8 @@ For thousands of objects, fill a `buffer` and draw it in one call:
 #### Frames and input
 
 A tile that moves by itself calls `tile.animate(true)` and exports `frame(dt)`, where `dt` is the seconds since its last frame, at most 0.1. Move things by `dt`, never by frames: a tile that costs too much gets fewer frames.
+
+A `frame` that only sets `ui.live` values and draws on canvases returns `false`: both show at the next paint and attn skips `render`, so the frame costs the app almost nothing. Motion, Board and Game below move this way. Any other result, nothing included, renders: return one from a frame that changes what `render` builds.
 
 - A tile gets frames only while it is shown. A hidden tile runs nothing. When it shows again it hears `changed("shown", { away = seconds })` once: a game pauses itself there.
 - Call `tile.animate(false)` once nothing moves, as Board does when the dropped card settles. A tile at rest costs nothing.
@@ -897,16 +899,25 @@ local function face(c: Card, lifted: boolean, selected: boolean)
 	})
 end
 
+-- The card in the hand moves through live values, which the spring sets on every frame.
+local handAt, handTilt, handShift = ui.live(0, 0), ui.live(0), 0
+
+local function hold(h: any)
+	handAt:set(h.x, h.y - handShift)
+	handTilt:set(math.clamp(h.vx * 0.012, -7, 7))
+end
+
 local function card(c: Card, ci: number, ri: number, shift: number)
 	local h = if hand and hand.id == c.id then hand else nil
 	local selected = sel.col == ci and sel.row == ri
 	if h then
 		-- In the hand the card takes no room in its lane (the gap at its target does), so it is a
 		-- zero-height row whose face hangs out of it, moved by the spring.
-		local speed = math.clamp(h.vx * 0.012, -7, 7)
+		handShift = shift
+		hold(h)
 		return ui.drag({
 			key = c.id, w = "full", h = if h.held then 0 else nil, mb = if h.held then -GAP else nil, raise = true,
-			offset = { x = h.x, y = h.y - shift }, rotate = speed, scale = if h.held then 1.05 else 1.02,
+			offset = handAt, rotate = handTilt, scale = if h.held then 1.05 else 1.02,
 			cursor = "grabbing", enter = "none", exit = "none",
 			onDrag = function(e: any) onDrag(c, ci, ri, e) end,
 		}, { ui.box({ w = "full", enter = "none", exit = "none" }, { face(c, true, selected) }) })
@@ -922,7 +933,7 @@ return {
 		local h = hand
 		if not h then
 			tile.animate(false)
-			return
+			return false
 		end
 		-- A spring toward the pointer (or toward the slot after the drop), in two half steps so a
 		-- slow frame stays stable.
@@ -933,10 +944,13 @@ return {
 			h.x += h.vx * step
 			h.y += h.vy * step
 		end
+		hold(h)
 		if not h.held and math.abs(h.x) + math.abs(h.y) < 0.5 and math.abs(h.vx) + math.abs(h.vy) < 4 then
 			hand = nil
 			tile.animate(false)
+			return true
 		end
+		return false
 	end,
 	render = function(view)
 		narrow = tile.box().w > 0 and tile.box().w < 640
@@ -998,8 +1012,9 @@ A list that opens into a detail, staggered entrances, a rolling number, and butt
 --!strict
 -- Motion showcase. Declared motion (Rune runs it): the row-to-detail flight (`matched`), the
 -- staggered entrances (`enter`), and rows that slide when the order changes (`layout`).
--- Script-driven motion (this file steps it in `frame`): the rolling number, and a ring of real
--- buttons that orbit, each still pressable while it moves.
+-- Script-driven motion (this file steps it in `frame`): the rolling number, which renders while
+-- it rolls, and a ring of real buttons that orbit through `ui.live` values, which move with no
+-- render, each still pressable.
 local ui = require("@rune/ui")
 local tile = require("@attn/tile")
 
@@ -1022,6 +1037,20 @@ local orbiting = true
 local angle = 0
 local pressed = 0
 local t = 0
+local R = 78
+local chipAt, chipScale, chipTurn = {}, {}, {}
+for i = 1, 6 do
+	chipAt[i], chipScale[i], chipTurn[i] = ui.live(0, 0), ui.live(1), ui.live(0)
+end
+
+local function place()
+	for i = 1, 6 do
+		local a = angle + (i - 1) / 6 * math.pi * 2
+		chipAt[i]:set(math.cos(a) * R, math.sin(a) * R * 0.8)
+		chipScale[i]:set(1 + 0.08 * math.sin(t * 3 + i))
+		chipTurn[i]:set(math.sin(a) * 8)
+	end
+end
 
 local function wake()
 	tile.animate(orbiting or math.abs(target - shown) > 0.5 or math.abs(speed) > 1)
@@ -1089,12 +1118,9 @@ local function digits(): any
 end
 
 local function orbit(): any
-	local R = 78
 	local chips = {}
 	for i = 1, 6 do
-		local a = angle + (i - 1) / 6 * math.pi * 2
-		local pulse = 1 + 0.08 * math.sin(t * 3 + i)
-		table.insert(chips, ui.box({ key = "chip-" .. i, pin = { left = 100 - 36, top = 100 - 14 }, offset = { x = math.cos(a) * R, y = math.sin(a) * R * 0.8 }, scale = pulse, rotate = math.sin(a) * 8 }, {
+		table.insert(chips, ui.box({ key = "chip-" .. i, pin = { left = 100 - 36, top = 100 - 14 }, offset = chipAt[i], scale = chipScale[i], rotate = chipTurn[i] }, {
 			ui.button({ label = `+{i * 10}`, look = if i % 2 == 0 then "primary" else nil, onPress = function()
 				pressed += 1
 				bump(i * 10)
@@ -1106,19 +1132,25 @@ local function orbit(): any
 end
 
 stagger()
+place()
 wake()
 
 return {
 	frame = function(dt: number)
 		t += dt
 		if orbiting then angle += dt * 0.9 end
+		place()
 		-- The number: a spring from `shown` to `target`.
-		speed += ((target - shown) * 90 - speed * 17) * dt
-		shown += speed * dt
-		if math.abs(target - shown) < 0.5 and math.abs(speed) < 1 then
-			shown, speed = target, 0
+		local rolling = shown ~= target or speed ~= 0
+		if rolling then
+			speed += ((target - shown) * 90 - speed * 17) * dt
+			shown += speed * dt
+			if math.abs(target - shown) < 0.5 and math.abs(speed) < 1 then
+				shown, speed = target, 0
+			end
 		end
 		wake()
+		return rolling
 	end,
 	render = function(view)
 		local list = {}
@@ -1179,7 +1211,8 @@ Driftlight, an arcade game drawn on one canvas: 240 motes from buffers in one ca
 --!strict
 -- Driftlight: an original arcade game. 240 motes drift over the field: 40 sparks to gather and
 -- 200 embers to avoid. Arrows or WASD steer, Space sends a pulse that throws embers back.
--- Everything on the field is drawn by this script on a canvas, once a frame.
+-- Everything on the field is drawn by this script on a canvas, once a frame. The canvas paints
+-- again on its own, so a frame returns false unless the header above it changed.
 local ui = require("@rune/ui")
 local tile = require("@attn/tile")
 
@@ -1369,6 +1402,10 @@ local function onTouch(e: any)
 	end
 end
 
+local function header(): string
+	return `{score} {lives} {best} {math.ceil(cooldown)} {state} {note}`
+end
+
 local function stat(label: string, value: string, color: string?)
 	return ui.row({ gap = 6, align = "center" }, {
 		ui.text(label, { size = 12, color = "text-3" }),
@@ -1380,8 +1417,10 @@ return {
 	frame = function(dt: number)
 		W, H = cv:size()
 		if W == 0 then return end
+		local shown = header()
 		step(dt)
 		draw()
+		return header() ~= shown
 	end,
 	render = function(view)
 		if view.dark ~= dark then
