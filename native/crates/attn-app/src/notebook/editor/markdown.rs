@@ -240,6 +240,15 @@ impl Shown {
         }
     }
 
+    /// A line that draws nothing of its source, which a press on it lands after: a code fence
+    /// away from the caret.
+    pub(crate) fn hidden(line: &str) -> Shown {
+        Shown {
+            runs: vec![(0, line.len(), 0)],
+            ..Shown::default()
+        }
+    }
+
     /// A line whose whole source hangs before it, drawing nothing of its own: a code fence the
     /// caret's block shows.
     pub(crate) fn hung_whole(line: &str) -> Shown {
@@ -301,7 +310,7 @@ impl Shown {
         self.broken.push((link, at..at + n));
     }
 
-    /// The source byte of display offset `at`.
+    /// The source byte of display offset `at`: from where the hung marks stand on, past them.
     pub(crate) fn to_source(&self, at: usize) -> usize {
         let mut last = 0;
         for &(d, s, n) in &self.runs {
@@ -313,7 +322,10 @@ impl Shown {
             }
             last = s + n;
         }
-        last
+        match &self.hung {
+            Some(hung) if at >= hung.before => last.max(hung.source.end),
+            _ => last,
+        }
     }
 }
 

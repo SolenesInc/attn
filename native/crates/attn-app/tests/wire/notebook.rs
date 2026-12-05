@@ -2143,6 +2143,43 @@ fn the_caret_at_the_start_of_a_hung_line_stands_before_its_marks() {
 }
 
 #[test]
+fn end_or_a_press_on_a_line_of_marks_alone_puts_the_caret_after_them() {
+    for (content, typed, want) in [
+        ("```\nx\n```\n", "rust", "```rust"),
+        ("## \nbody\n", "Title", "## Title"),
+        ("> \nbody\n", "said", "> said"),
+    ] {
+        let disk = Disk::with(&[("knowledge/index.md", content)]);
+        let mut world = start(&disk);
+        open_fullscreen(&mut world);
+        world.gesture(|d| {
+            d.click(Target::key("notebook.editor.line.0"));
+            d.press("home");
+            d.press("end");
+            d.type_text(typed);
+        });
+        let text = editor_text(&world, "notebook.editor");
+        assert_eq!(text.lines().next(), Some(want), "End on {content:?}");
+    }
+
+    let disk = Disk::with(&[("knowledge/index.md", "body\n```\nx\n```\n")]);
+    let mut world = start(&disk);
+    open_fullscreen(&mut world);
+    world.gesture(|d| d.click(Target::key("notebook.editor.line.0")));
+    world.gesture(|d| {
+        d.click(Target::key("notebook.editor.line.1"));
+        d.type_text("rust");
+    });
+    assert_eq!(
+        editor_text(&world, "notebook.editor"),
+        "body\n```rust\nx\n```\n"
+    );
+    world.advance(Duration::from_millis(700));
+    world.advance(Duration::from_secs(3));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
 fn a_fence_too_wide_for_the_gutter_keeps_its_line() {
     let fence = "```typescript title=src/a-file-name-far-too-long-to-hang-in-any-gutter.ts";
     let disk = Disk::with(&[("knowledge/index.md", &format!("{fence}\nlet a = 1;\n```\n"))]);

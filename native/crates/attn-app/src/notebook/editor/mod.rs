@@ -184,7 +184,7 @@ impl Editor {
     fn fence(&self, i: usize) -> Shown {
         let line = self.doc.line(i);
         match (self.touches(&self.code_block(i)), self.hang_fits(line, i)) {
-            (false, _) => Shown::default(),
+            (false, _) => Shown::hidden(line),
             (true, false) => Shown::raw(line),
             (true, true) => Shown::hung_whole(line),
         }
