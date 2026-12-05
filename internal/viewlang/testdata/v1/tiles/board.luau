@@ -130,16 +130,25 @@ local function face(c: Card, lifted: boolean, selected: boolean)
 	})
 end
 
+-- The card in the hand moves through live values, which the spring sets on every frame.
+local handAt, handTilt, handShift = ui.live(0, 0), ui.live(0), 0
+
+local function hold(h: any)
+	handAt:set(h.x, h.y - handShift)
+	handTilt:set(math.clamp(h.vx * 0.012, -7, 7))
+end
+
 local function card(c: Card, ci: number, ri: number, shift: number)
 	local h = if hand and hand.id == c.id then hand else nil
 	local selected = sel.col == ci and sel.row == ri
 	if h then
 		-- In the hand the card takes no room in its lane (the gap at its target does), so it is a
 		-- zero-height row whose face hangs out of it, moved by the spring.
-		local speed = math.clamp(h.vx * 0.012, -7, 7)
+		handShift = shift
+		hold(h)
 		return ui.drag({
 			key = c.id, w = "full", h = if h.held then 0 else nil, mb = if h.held then -GAP else nil, raise = true,
-			offset = { x = h.x, y = h.y - shift }, rotate = speed, scale = if h.held then 1.05 else 1.02,
+			offset = handAt, rotate = handTilt, scale = if h.held then 1.05 else 1.02,
 			cursor = "grabbing", enter = "none", exit = "none",
 			onDrag = function(e: any) onDrag(c, ci, ri, e) end,
 		}, { ui.box({ w = "full", enter = "none", exit = "none" }, { face(c, true, selected) }) })
@@ -155,7 +164,7 @@ return {
 		local h = hand
 		if not h then
 			tile.animate(false)
-			return
+			return false
 		end
 		-- A spring toward the pointer (or toward the slot after the drop), in two half steps so a
 		-- slow frame stays stable.
@@ -166,10 +175,13 @@ return {
 			h.x += h.vx * step
 			h.y += h.vy * step
 		end
+		hold(h)
 		if not h.held and math.abs(h.x) + math.abs(h.y) < 0.5 and math.abs(h.vx) + math.abs(h.vy) < 4 then
 			hand = nil
 			tile.animate(false)
+			return true
 		end
+		return false
 	end,
 	render = function(view)
 		narrow = tile.box().w > 0 and tile.box().w < 640

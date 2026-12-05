@@ -1,7 +1,8 @@
 --!strict
 -- Driftlight: an original arcade game. 240 motes drift over the field: 40 sparks to gather and
 -- 200 embers to avoid. Arrows or WASD steer, Space sends a pulse that throws embers back.
--- Everything on the field is drawn by this script on a canvas, once a frame.
+-- Everything on the field is drawn by this script on a canvas, once a frame. The canvas paints
+-- again on its own, so a frame returns false unless the header above it changed.
 local ui = require("@rune/ui")
 local tile = require("@attn/tile")
 
@@ -191,6 +192,10 @@ local function onTouch(e: any)
 	end
 end
 
+local function header(): string
+	return `{score} {lives} {best} {math.ceil(cooldown)} {state} {note}`
+end
+
 local function stat(label: string, value: string, color: string?)
 	return ui.row({ gap = 6, align = "center" }, {
 		ui.text(label, { size = 12, color = "text-3" }),
@@ -202,8 +207,10 @@ return {
 	frame = function(dt: number)
 		W, H = cv:size()
 		if W == 0 then return end
+		local shown = header()
 		step(dt)
 		draw()
+		return header() ~= shown
 	end,
 	render = function(view)
 		if view.dark ~= dark then

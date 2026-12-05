@@ -2,7 +2,7 @@
 //! frame for each reference tile, an animated neighbor beside each hostile tile, 20 animated
 //! tiles with and without their accounts, canvas operations, and a hidden tile's CPU.
 //!
-//!     cargo run --release -p attn-tile --example measure -- [frames|hostile|twenty|ops|hidden]...
+//!     cargo run --release -p attn-tile --example measure -- [frames|hostile|twenty|desktop|ops|hidden]...
 //!
 //! "update" is the drawing thread's CPU time for one `Runtime::frame`: poll, scripts, view,
 //! commit, layout and paint lists, before any GPU work. It is fed back to the tiles' accounts as
@@ -25,7 +25,7 @@ fn frame(window: &mut Window) -> f64 {
     let ms = cpu_ms(|| {
         window.rt.frame(FRAME);
     });
-    window.update(|w| w.update_ms = ms);
+    window.world_mut().update_ms = ms;
     ms
 }
 
@@ -163,7 +163,7 @@ fn twenty() {
                 let ms = cpu_ms(|| {
                     window.rt.frame(FRAME);
                 });
-                window.update(|w| w.update_ms = if charged { ms } else { 0.0 });
+                window.world_mut().update_ms = if charged { ms } else { 0.0 };
                 ms
             };
             for _ in 0..60 {
@@ -193,6 +193,85 @@ fn twenty() {
     }
 }
 
+const DESKTOPS: [(&str, usize, usize); 5] = [
+    ("Motion", 1, 0),
+    ("Motion", 5, 0),
+    ("Motion", 20, 0),
+    ("Motion", 1, 19),
+    ("Swarm of 4,000 circles", 20, 0),
+];
+
+fn desktop() {
+    println!(
+        "\n## Animated tiles on one desktop, beside idle Board tiles (300 x 200 each, {FRAMES} frames after 60)\n"
+    );
+    println!(
+        "| Animated | Idle boards | Update p50 / p99 / mean, ms, not charged | Scripts / renders / Rune, ms a frame | Commits a frame | Update p50 / p99 / mean, ms, charged | Turns a second per animated tile, charged, mean / least |"
+    );
+    println!("|---|---|---|---|---|---|---|");
+    for (kind, animated, idle) in DESKTOPS {
+        let script = if kind == "Motion" {
+            tile("motion")
+        } else {
+            inline(&circles(4_000))
+        };
+        let moving: Vec<String> = (0..animated).map(|i| format!("tile-{i}")).collect();
+        let mut tiles: Vec<(String, attn_protocol::ViewPartScript)> =
+            moving.iter().map(|n| (n.clone(), script.clone())).collect();
+        tiles.extend((0..idle).map(|i| (format!("idle-{i}"), tile("board"))));
+        let mut cells = Vec::new();
+        let mut rates = Vec::new();
+        for charged in [false, true] {
+            let mut window =
+                Window::new(tiles.iter().map(|(n, s)| (n.as_str(), s.clone())).collect());
+            let run = |window: &mut Window| {
+                let ms = cpu_ms(|| {
+                    window.rt.frame(FRAME);
+                });
+                window.world_mut().update_ms = if charged { ms } else { 0.0 };
+                ms
+            };
+            for _ in 0..60 {
+                run(&mut window);
+            }
+            let before: Vec<u64> = moving.iter().map(|n| window.stats(n).turns).collect();
+            let (poll, view, commits) = (
+                window.world().poll_ms.get(),
+                window.world().view_ms.get(),
+                window.rt.stats.commits,
+            );
+            let updates: Vec<f64> = (0..FRAMES).map(|_| run(&mut window)).collect();
+            let n = FRAMES as f64;
+            let mean = updates.iter().sum::<f64>() / n;
+            cells.push(format!(
+                "{:.2} / {:.2} / {mean:.2}",
+                quantile(&updates, 0.5),
+                quantile(&updates, 0.99),
+            ));
+            if !charged {
+                let poll = (window.world().poll_ms.get() - poll) / n;
+                let view = (window.world().view_ms.get() - view) / n;
+                cells.push(format!("{poll:.2} / {view:.2} / {:.2}", mean - poll - view));
+                cells.push(format!(
+                    "{:.2}",
+                    (window.rt.stats.commits - commits) as f64 / n
+                ));
+            }
+            rates = moving
+                .iter()
+                .zip(before)
+                .map(|(n, b)| (window.stats(n).turns - b) as f64 / (FRAMES as f64 * FRAME))
+                .collect();
+        }
+        println!(
+            "| {animated} {kind} | {idle} | {} | {:.0} / {:.0} |",
+            cells.join(" | "),
+            rates.iter().sum::<f64>() / rates.len() as f64,
+            rates.iter().copied().fold(f64::INFINITY, f64::min),
+        );
+    }
+}
+
 fn circles(n: usize) -> String {
     format!(
         r#"
@@ -214,6 +293,7 @@ return {{
         end
         cv:clear()
         cv:circles(buf, N)
+        return false
     end,
     render = function() return ui.col({{ grow = 1, w = "full", h = "full" }}, {{ ui.canvas({{ draw = "c", grow = 1, w = "full" }}) }}) end,
 }}
@@ -296,7 +376,7 @@ fn main() {
     let run = |name: &str| all || asked.iter().any(|a| a == name);
     if asked.iter().any(|a| a == "--help" || a == "-h") {
         println!(
-            "measure [frames|hostile|twenty|ops|hidden]...: prints markdown tables; no section runs all"
+            "measure [frames|hostile|twenty|desktop|ops|hidden]...: prints markdown tables; no section runs all"
         );
         return;
     }
@@ -308,6 +388,9 @@ fn main() {
     }
     if run("twenty") {
         twenty();
+    }
+    if run("desktop") {
+        desktop();
     }
     if run("ops") {
         ops();

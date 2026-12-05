@@ -23,6 +23,18 @@ pub struct World {
     pub given: Given,
     pub givens_taken: std::cell::Cell<u32>,
     pub cell: (f32, f32),
+    pub poll_ms: std::cell::Cell<f64>,
+    pub view_ms: std::cell::Cell<f64>,
+}
+
+fn cpu_ms<T>(f: impl FnOnce() -> T) -> (T, f64) {
+    let mark = rune::thread_cpu_mark();
+    let out = f();
+    (
+        out,
+        mark.and_then(rune::thread_cpu_since)
+            .map_or(0.0, |ns| ns / 1e6),
+    )
 }
 
 /// The tile `name`: one of the view language's reference tiles, which `attn view guide script`
@@ -73,7 +85,13 @@ pub fn inline(source: &str) -> ViewPartScript {
     }
 }
 
-fn view(world: &World, _: &mut Cx<World>) -> El {
+fn view(world: &World, cx: &mut Cx<World>) -> El {
+    let (el, ms) = cpu_ms(|| grid(world, cx));
+    world.view_ms.set(world.view_ms.get() + ms);
+    el
+}
+
+fn grid(world: &World, _: &mut Cx<World>) -> El {
     let shown: Vec<&(String, ViewPartScript)> = world
         .tiles
         .iter()
@@ -102,7 +120,8 @@ fn view(world: &World, _: &mut Cx<World>) -> El {
 }
 
 fn poll(world: &mut World, now: f64, tx: &mut Tx) -> bool {
-    let follow = world.scripts.follow(&world.shown, now, world.update_ms, tx);
+    let (follow, ms) = cpu_ms(|| world.scripts.follow(&world.shown, now, world.update_ms, tx));
+    world.poll_ms.set(world.poll_ms.get() + ms);
     world.asked.extend(follow.asked);
     follow.changed
 }
@@ -141,6 +160,8 @@ impl Window {
             wakes: Arc::default(),
             cell,
             givens_taken: std::cell::Cell::new(0),
+            poll_ms: Default::default(),
+            view_ms: Default::default(),
             given: Given {
                 values: [("board".to_owned(), board())].into(),
                 ..Given::default()

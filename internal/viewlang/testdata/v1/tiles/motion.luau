@@ -1,8 +1,9 @@
 --!strict
 -- Motion showcase. Declared motion (Rune runs it): the row-to-detail flight (`matched`), the
 -- staggered entrances (`enter`), and rows that slide when the order changes (`layout`).
--- Script-driven motion (this file steps it in `frame`): the rolling number, and a ring of real
--- buttons that orbit, each still pressable while it moves.
+-- Script-driven motion (this file steps it in `frame`): the rolling number, which renders while
+-- it rolls, and a ring of real buttons that orbit through `ui.live` values, which move with no
+-- render, each still pressable.
 local ui = require("@rune/ui")
 local tile = require("@attn/tile")
 
@@ -25,6 +26,20 @@ local orbiting = true
 local angle = 0
 local pressed = 0
 local t = 0
+local R = 78
+local chipAt, chipScale, chipTurn = {}, {}, {}
+for i = 1, 6 do
+	chipAt[i], chipScale[i], chipTurn[i] = ui.live(0, 0), ui.live(1), ui.live(0)
+end
+
+local function place()
+	for i = 1, 6 do
+		local a = angle + (i - 1) / 6 * math.pi * 2
+		chipAt[i]:set(math.cos(a) * R, math.sin(a) * R * 0.8)
+		chipScale[i]:set(1 + 0.08 * math.sin(t * 3 + i))
+		chipTurn[i]:set(math.sin(a) * 8)
+	end
+end
 
 local function wake()
 	tile.animate(orbiting or math.abs(target - shown) > 0.5 or math.abs(speed) > 1)
@@ -92,12 +107,9 @@ local function digits(): any
 end
 
 local function orbit(): any
-	local R = 78
 	local chips = {}
 	for i = 1, 6 do
-		local a = angle + (i - 1) / 6 * math.pi * 2
-		local pulse = 1 + 0.08 * math.sin(t * 3 + i)
-		table.insert(chips, ui.box({ key = "chip-" .. i, pin = { left = 100 - 36, top = 100 - 14 }, offset = { x = math.cos(a) * R, y = math.sin(a) * R * 0.8 }, scale = pulse, rotate = math.sin(a) * 8 }, {
+		table.insert(chips, ui.box({ key = "chip-" .. i, pin = { left = 100 - 36, top = 100 - 14 }, offset = chipAt[i], scale = chipScale[i], rotate = chipTurn[i] }, {
 			ui.button({ label = `+{i * 10}`, look = if i % 2 == 0 then "primary" else nil, onPress = function()
 				pressed += 1
 				bump(i * 10)
@@ -109,19 +121,25 @@ local function orbit(): any
 end
 
 stagger()
+place()
 wake()
 
 return {
 	frame = function(dt: number)
 		t += dt
 		if orbiting then angle += dt * 0.9 end
+		place()
 		-- The number: a spring from `shown` to `target`.
-		speed += ((target - shown) * 90 - speed * 17) * dt
-		shown += speed * dt
-		if math.abs(target - shown) < 0.5 and math.abs(speed) < 1 then
-			shown, speed = target, 0
+		local rolling = shown ~= target or speed ~= 0
+		if rolling then
+			speed += ((target - shown) * 90 - speed * 17) * dt
+			shown += speed * dt
+			if math.abs(target - shown) < 0.5 and math.abs(speed) < 1 then
+				shown, speed = target, 0
+			end
 		end
 		wake()
+		return rolling
 	end,
 	render = function(view)
 		local list = {}

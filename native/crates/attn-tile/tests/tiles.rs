@@ -709,3 +709,76 @@ fn a_script_starts_with_what_the_view_gives_in_the_same_draw() {
         window.rt.accessibility_json()
     );
 }
+
+const STILL_TREE: &str = r##"
+local ui = require("@rune/ui")
+local tile = require("@attn/tile")
+local cv = tile.canvas("c")
+local at = ui.live(0, 0)
+local x, renders = 0, 0
+tile.animate(true)
+return {
+    frame = function()
+        x += 4
+        at:set(x, 0)
+        cv:clear()
+        cv:circle(x + 10, 50, 8, "#ff0000")
+        if x < 40 then return false end
+        return nil
+    end,
+    render = function()
+        renders += 1
+        return ui.col({ w = "full", h = "full" }, {
+            ui.text(`renders {renders}`),
+            ui.box({ key = "chip", w = 10, h = 10, fill = "#00ff00", offset = at }),
+            ui.canvas({ key = "ink", draw = "c", w = 200, h = 80 }),
+        })
+    end,
+}
+"##;
+
+fn leftmost(window: &mut Window, colour: impl Fn([u8; 3]) -> bool) -> u32 {
+    let pixels = window.rt.capture_subtree_pixels("root").expect("capture");
+    let (w, h) = pixels.size();
+    let rgba = pixels.rgba();
+    (0..h)
+        .flat_map(|y| (0..w).map(move |x| (x, y)))
+        .filter(|&(x, y)| {
+            let at = 4 * (y * w + x) as usize;
+            colour([rgba[at], rgba[at + 1], rgba[at + 2]])
+        })
+        .map(|(x, _)| x)
+        .min()
+        .expect("the colour is on screen")
+}
+
+#[test]
+fn a_frame_that_says_its_tree_is_unchanged_moves_live_values_and_canvases_without_a_render() {
+    let green = |[r, g, b]: [u8; 3]| g > 200 && r < 60 && b < 60;
+    let red = |[r, g, b]: [u8; 3]| r > 200 && g < 60 && b < 60;
+    let said = |window: &Window| {
+        let said = window.rt.accessibility_json().to_string();
+        let at = said.find("renders ").expect("the render count");
+        said[at..].split('"').next().unwrap_or_default().to_owned()
+    };
+    let mut window = Window::new(vec![("still", inline(STILL_TREE))]);
+    window.frames(4);
+    let (chip, ink) = (leftmost(&mut window, green), leftmost(&mut window, red));
+    let (commits, text) = (window.rt.stats.commits, said(&window));
+    window.frames(3);
+    assert_eq!(
+        window.rt.stats.commits, commits,
+        "no frame committed a view"
+    );
+    window.update(|_| {});
+    window.frames(1);
+    assert_eq!(said(&window), text, "the tile did not render");
+    assert!(leftmost(&mut window, green) > chip, "the chip moved");
+    assert!(leftmost(&mut window, red) > ink, "the canvas drew again");
+    window.frames(4);
+    assert_ne!(
+        said(&window),
+        text,
+        "a frame that returns anything else renders"
+    );
+}

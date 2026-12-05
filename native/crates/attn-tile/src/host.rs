@@ -99,6 +99,7 @@ struct Tile {
     givens: Cell<u64>,
     given_version: Cell<u64>,
     reduced_motion: Cell<bool>,
+    quiet: Cell<u64>,
 }
 
 impl Tile {
@@ -270,6 +271,7 @@ impl<S: 'static> Scripts<S> {
             givens: Cell::new(0),
             given_version: Cell::new(version),
             reduced_motion: Cell::new(given.reduced_motion),
+            quiet: Cell::new(0),
         });
         self.started(&tile);
         self.tiles.borrow_mut().insert(key.to_owned(), tile.clone());
@@ -287,6 +289,7 @@ impl<S: 'static> Scripts<S> {
         tile.missed.borrow_mut().clear();
         tile.drawn.set(0);
         tile.last_frame.set(None);
+        tile.quiet.set(0);
         self.started(tile);
     }
 
@@ -421,7 +424,15 @@ impl<S: 'static> Scripts<S> {
                     .last_frame
                     .replace(Some(now))
                     .map_or(0.0, |last| (now - last).clamp(0.0, 0.1));
+                let version = script.version();
                 let (result, cpu_ms) = fences::cpu_ms(|| script.query("frame", [Data::Number(dt)]));
+                if matches!(result, Ok(Data::Bool(false))) {
+                    tile.quiet
+                        .set(tile.quiet.get() + script.version().wrapping_sub(version));
+                } else {
+                    follow.changed = true;
+                }
+                tile.doors.borrow().publish_canvases();
                 let mut account = tile.account.borrow_mut();
                 account.worst_entry_ms = account.worst_entry_ms.max(cpu_ms);
                 match result {
@@ -437,7 +448,6 @@ impl<S: 'static> Scripts<S> {
                     }
                     Ok(_) => {}
                 }
-                follow.changed = true;
                 waiting = true;
             }
         }
@@ -466,7 +476,10 @@ impl<S: 'static> Scripts<S> {
         for (key, tile) in self.tiles.borrow().iter() {
             (
                 key,
-                tile.script.borrow().version(),
+                tile.script
+                    .borrow()
+                    .version()
+                    .wrapping_sub(tile.quiet.get()),
                 tile.starts.get(),
                 tile.givens.get(),
                 tile.problem(),
@@ -642,6 +655,7 @@ fn start<S: 'static>(key: &str, part: &ViewPartScript, doors: &SharedDoors) -> S
                 (d.asks.len(), d.fence_hits.len())
             };
             run(tx.as_deref_mut());
+            around.borrow().publish_canvases();
             let mut d = around.borrow_mut();
             d.user_event = false;
             if d.fence_hits.len() > hits {
@@ -671,7 +685,7 @@ fn surface<S: 'static>(tile: &Tile, dark: bool, reduced_motion: bool) -> El {
     let script = tile.script.borrow().clone();
     let mut h = DefaultHasher::new();
     (
-        script.version(),
+        script.version().wrapping_sub(tile.quiet.get()),
         tile.starts.get(),
         tile.givens.get(),
         dark,

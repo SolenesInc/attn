@@ -15,7 +15,6 @@ enum Op {
 }
 
 /// A display list a script fills and `ui.canvas{ draw = name }` paints.
-#[derive(Default)]
 pub(crate) struct List {
     ops: Vec<Op>,
     pub(crate) size: [f32; 2],
@@ -24,6 +23,9 @@ pub(crate) struct List {
     area: f64,
     weight: usize,
     drawn: Rc<Cell<usize>>,
+    pub(crate) redraw: rune::Live<f32>,
+    redraws: u32,
+    changed: bool,
 }
 
 pub(crate) type Shared = Rc<RefCell<List>>;
@@ -34,15 +36,34 @@ pub(crate) fn limit(what: &str) -> mlua::Error {
 
 const UNPAINTED_SIDE: f32 = 4096.0;
 
+// An f32 holds every whole number below 2^24, so each redraw publishes a new value.
+const REDRAW_WRAP: u32 = 1 << 24;
+
 impl List {
     pub(crate) fn new(drawn: Rc<Cell<usize>>) -> List {
         List {
+            ops: Vec::new(),
+            size: [0.0, 0.0],
+            pointer: (0.0, 0.0, false, false),
+            dark: false,
+            area: 0.0,
+            weight: 0,
             drawn,
-            ..List::default()
+            redraw: rune::Live::new(0.0),
+            redraws: 0,
+            changed: false,
+        }
+    }
+
+    pub(crate) fn publish(&mut self) {
+        if std::mem::take(&mut self.changed) {
+            self.redraws = (self.redraws + 1) % REDRAW_WRAP;
+            self.redraw.set(self.redraws as f32);
         }
     }
 
     pub(crate) fn clear(&mut self) {
+        self.changed = true;
         self.ops.clear();
         self.area = 0.0;
         self.drawn.set(self.drawn.get() - self.weight);
@@ -71,6 +92,7 @@ impl List {
                 Err(limit(&what))
             }
             None => {
+                self.changed = true;
                 self.area += area;
                 self.weight += more;
                 self.drawn.set(self.drawn.get() + more);

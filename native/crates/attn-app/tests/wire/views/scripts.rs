@@ -76,6 +76,29 @@ return function()
 end
 "#;
 
+/// Moves a live value each frame and says its tree is unchanged until frame 60.
+const GLIDING: &str = r##"
+local ui = require("@rune/ui")
+local tile = require("@attn/tile")
+local at = ui.live(0, 0)
+local frames = 0
+tile.animate(true)
+return {
+	frame = function()
+		frames += 1
+		at:set(frames, 0)
+		if frames < 60 then return false end
+		return nil
+	end,
+	render = function()
+		return ui.col({}, {
+			ui.text(`{frames} frames`),
+			ui.box({ w = 10, h = 10, fill = "#00ff00", offset = at }),
+		})
+	end,
+}
+"##;
+
 const ENDLESS: &str = r#"
 local ui = require("@rune/ui")
 local tile = require("@attn/tile")
@@ -303,6 +326,22 @@ fn a_tile_with_nothing_to_focus_holding_the_keyboard_commits_nothing_on_frames()
         commits,
         "the window commits on frames while the tile holds the keyboard"
     );
+}
+
+#[test]
+fn a_tile_whose_frame_says_its_tree_is_unchanged_moves_with_no_commit() {
+    let mut world = start();
+    show(&mut world, scripted(GLIDING, two_cards()));
+    frames(&mut world, 5);
+    let commits = world.runtime().stats.commits;
+    frames(&mut world, 10);
+    assert_eq!(
+        world.runtime().stats.commits,
+        commits,
+        "the window commits on frames that change only live values"
+    );
+    frames(&mut world, 60);
+    assert!(counted(&world, "m", "frames") >= 60, "{:#?}", shown(&world));
 }
 
 #[test]

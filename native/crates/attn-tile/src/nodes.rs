@@ -198,11 +198,13 @@ fn canvas<S: 'static>(doors: SharedDoors) -> HostNode {
         let (paint, moved, left) = (list.clone(), list.clone(), list);
         let hover = doors.clone();
         let handler = args.press_later("onPointer");
+        let redraw = paint.borrow().redraw.clone();
         let drawing = canvas_with(move |size, _| {
             let mut l = paint.borrow_mut();
             l.size = size;
             l.shape()
         })
+        .live_redraw(&redraw)
         .w_full()
         .h_full();
         Ok(el()

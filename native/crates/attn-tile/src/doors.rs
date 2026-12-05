@@ -53,6 +53,12 @@ impl Doors {
         }
     }
 
+    pub(crate) fn publish_canvases(&self) {
+        for list in self.canvases.values() {
+            list.borrow_mut().publish();
+        }
+    }
+
     pub(crate) fn restart(&mut self) {
         *self = Doors {
             values: std::mem::take(&mut self.values),
