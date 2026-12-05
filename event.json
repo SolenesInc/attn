@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Repository identity change breaks code navigation settings",
+  "at": "2026-12-05T18:34:46.303Z",
+  "detail": "Code navigation keys existing definitions by repository origin. Origins without a host/owner/name identity now return an empty key, hiding saved definitions and preventing nav set/rm for those clones. Explicit SSH ports can also change the key for existing definitions. Two existing daemon wire tests fail on the benign ownerless calc.git fixture. Preserve compatibility with previously stored navigation keys and give supported non-forge origins a usable stable key. The intended trust and missing-path label changes are separate.\n"
+}
