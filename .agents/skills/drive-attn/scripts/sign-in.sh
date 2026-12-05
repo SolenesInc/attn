@@ -17,9 +17,8 @@ for provider in "$@"; do
   case $provider in
     claude)
       claude=$(command -v claude) || { echo "drive-attn: claude is not on PATH on $(hostname)" >&2; exit 1; }
-      printf '#!/bin/sh\nexport CLAUDE_CONFIG_DIR=%s/.claude\nexec %s "$@"\n' "$home" "$claude" > "$home/bin/claude"
+      printf '#!/bin/sh\nexport CLAUDE_CONFIG_DIR=%s/.claude ANTHROPIC_CONFIG_DIR=%s/.config/anthropic\nexec %s "$@"\n' "$home" "$home" "$claude" > "$home/bin/claude"
       chmod +x "$home/bin/claude"
-      [ "$(uname)" != Darwin ] || echo "drive-attn: on macOS, Claude Code also reads your own sign-in from the Keychain, so this Claude Code is not isolated from it." >&2
       ;;
     agy)
       agy=$( { command -v mise > /dev/null && mise which agy; } || command -v agy) || { echo "drive-attn: agy is not on PATH on $(hostname)" >&2; exit 1; }

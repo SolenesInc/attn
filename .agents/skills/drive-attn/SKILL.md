@@ -131,7 +131,8 @@ The script runs `$ATTN_TEST_ACCOUNTS install <provider> <tool home>` for each
 provider you name. Then, by provider:
 
 - `claude`: it writes `<tool home>/bin/claude`, which runs the real `claude`
-  with `CLAUDE_CONFIG_DIR=<tool home>/.claude`. Point
+  with `CLAUDE_CONFIG_DIR=<tool home>/.claude` and
+  `ANTHROPIC_CONFIG_DIR=<tool home>/.config/anthropic`. Point
   `ATTN_CLAUDE_EXECUTABLE` at it.
 - `openai`: `install` has already given Sigma's `openai` provider a
   `credential_command` in `<tool home>/.sigma/config.toml`.
@@ -153,9 +154,11 @@ out. Ask the user about accounts only then. Never sign a test account out. A
 recipe that drives a sign-out signs in to a provider of its own first, as
 **Sigma, accounts** in [features/harnesses.md](features/harnesses.md) does.
 
-On macOS, Claude Code also reads your own sign-in from the Keychain under a
-scratch `CLAUDE_CONFIG_DIR`, so a run on a Mac is not isolated from it. The
-script warns when it signs Claude Code in on a Mac. The test accounts have no
+Claude Code takes an Anthropic profile (`~/.config/anthropic`, found through
+`ANTHROPIC_CONFIG_DIR`, `XDG_CONFIG_HOME` or `HOME`) before its own sign-in,
+whatever `CLAUDE_CONFIG_DIR` says, and `claude auth logout` leaves it. Every
+Claude Code a recipe runs on a scratch `CLAUDE_CONFIG_DIR` also needs a
+scratch `ANTHROPIC_CONFIG_DIR`, or it runs on your own profile. The test accounts have no
 Codex provider: [features/agent-tools.md](features/agent-tools.md) says what
 its Codex steps use.
 

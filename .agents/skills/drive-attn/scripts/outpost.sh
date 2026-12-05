@@ -43,7 +43,7 @@ if [ -n "$sigma_checkout" ]; then
   [ -f "$tool_home/sigma-script.json" ] || echo '[]' > "$tool_home/sigma-script.json"
   cat > "$tool_home/bin/sigma" <<WRAPPER
 #!/bin/sh
-export CLAUDE_CONFIG_DIR=$tool_home/.claude SIGMA_MODEL_SCRIPT=$tool_home/sigma-script.json
+export CLAUDE_CONFIG_DIR=$tool_home/.claude ANTHROPIC_CONFIG_DIR=$tool_home/.config/anthropic SIGMA_MODEL_SCRIPT=$tool_home/sigma-script.json
 exec $(command -v bun) $sigma_checkout/packages/sigma/src/main.ts "\$@"
 WRAPPER
   chmod +x "$tool_home/bin/sigma"
