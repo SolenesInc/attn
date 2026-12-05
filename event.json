@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: code navigation fixtures need a host/owner/name origin",
+  "at": "2026-12-05T18:47:27.243Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/47552040323",
+  "repairs": "55ff0f6c2"
+}
