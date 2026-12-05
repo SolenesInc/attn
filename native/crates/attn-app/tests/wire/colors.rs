@@ -478,3 +478,83 @@ fn attns_grey_state_marks_read_at_3_to_1_on_every_ground_and_idle_stands_apart_f
         "attn's grey state marks too faint or too alike: {faint:#?}"
     );
 }
+
+/// How far an agent's tile header may stand from its tile in colour, lightness aside, as OKLab's
+/// a and b measure it. Lit toward each scheme's text, every part of the header stands at most
+/// 0.0025 from its tile; lit in the brand of every scheme but attn's, an orange, its top stood
+/// 0.0118 to 0.0261 and read as brown.
+const HEADER_TINT: f32 = 0.006;
+
+/// The colours an agent's tile header draws: its gradient's top and bottom, and the ground under
+/// the controls the pointer brings up over its title.
+fn agent_header(world: &World, tile: &str) -> [rune::Color; 3] {
+    let runtime = world.runtime();
+    let to_pixels = runtime.zoom() * runtime.window_scale();
+    let [x, y, w, h] = runtime
+        .presented(&format!("{tile}.header"))
+        .unwrap_or_else(|| panic!("{tile}'s header is drawn"))
+        .0
+        .map(|v| v * to_pixels);
+    let (cx, cy) = (x + w / 2.0, y + h / 2.0);
+    let lit = runtime
+        .instances
+        .iter()
+        .find(|i| {
+            let [ix, iy, iw, ih] = i.rect;
+            i.params[1] == rune::render::KIND_GRADIENT
+                && ix <= cx
+                && cx <= ix + iw
+                && iy <= cy
+                && cy <= iy + ih
+        })
+        .unwrap_or_else(|| panic!("{tile}'s header is lit with a gradient"));
+    let drawn = |c: [f32; 4]| rune::Color {
+        r: rune::theme::srgb_decode(c[0] / c[3]),
+        g: rune::theme::srgb_decode(c[1] / c[3]),
+        b: rune::theme::srgb_decode(c[2] / c[3]),
+        a: 1.0,
+    };
+    let under = runtime
+        .elements()
+        .into_iter()
+        .find(|e| e.key.as_deref() == Some(&format!("{tile}.actions")))
+        .unwrap_or_else(|| panic!("{tile} has controls under the pointer"))
+        .fill;
+    [drawn(lit.fill), drawn(lit.uv), under]
+}
+
+#[test]
+fn an_agents_tile_header_keeps_its_tiles_colour_in_every_scheme_dark_and_light() {
+    let mut world = World::start(
+        Daemon::scripted().state(one_desktop(vec![super::sidebar::session("a", "idle")])),
+    );
+    world.open_desktop();
+    let mut tinted = Vec::new();
+    for scheme in attn_ui::colors::SCHEMES.iter() {
+        for (side, dark) in [("dark", true), ("light", false)] {
+            update(&mut world, &[("color_scheme", scheme.id), ("theme", side)]);
+            let [_, ta, tb, _] = scheme.colors(dark).ui.bg_tile.to_oklab();
+            let [top, bottom, under] = agent_header(&world, "tile.p0");
+            for (part, color) in [
+                ("top", top),
+                ("bottom", bottom),
+                ("under its controls", under),
+            ] {
+                let [_, a, b, _] = color.to_oklab();
+                let off = (a - ta).hypot(b - tb);
+                if off > HEADER_TINT {
+                    tinted.push(format!(
+                        "{}, {side}: the header's {part} is {} and stands {off:.4} off its tile",
+                        scheme.id,
+                        color.hex()
+                    ));
+                }
+            }
+        }
+    }
+    assert!(
+        tinted.is_empty(),
+        "an agent's header tinted off its tile: {tinted:#?}"
+    );
+    assert!(world.runtime_is_at_rest());
+}
