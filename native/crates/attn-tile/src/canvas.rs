@@ -39,25 +39,31 @@ impl List {
     }
 
     fn room(&mut self, more: usize, area: f64) -> mlua::Result<()> {
-        if self.ops.len() + more > fences::OPS {
-            return Err(limit(&format!(
-                "more than {} drawing operations",
-                fences::OPS
-            )));
-        }
-        self.area += area;
         let whole = if self.size[0] > 0.0 {
             f64::from(self.size[0] * self.size[1])
         } else {
             f64::from(UNPAINTED_SIDE * UNPAINTED_SIDE)
         };
-        if self.area > whole * fences::OVERDRAW {
-            return Err(limit(&format!(
+        let past = if self.ops.len() + more > fences::OPS {
+            Some(format!("more than {} drawing operations", fences::OPS))
+        } else if self.area + area > whole * fences::OVERDRAW {
+            Some(format!(
                 "the drawing covers the canvas more than {} times over",
                 fences::OVERDRAW
-            )));
+            ))
+        } else {
+            None
+        };
+        match past {
+            Some(what) => {
+                self.clear();
+                Err(limit(&what))
+            }
+            None => {
+                self.area += area;
+                Ok(())
+            }
         }
-        Ok(())
     }
 
     fn on_canvas(&self, x: f32, y: f32, w: f32, h: f32) -> f64 {
@@ -140,7 +146,7 @@ fn ink(v: &Value, dark: bool) -> u32 {
 }
 
 fn points(flat: Vec<f32>) -> Vec<[f32; 2]> {
-    flat.chunks_exact(2).map(|c| [c[0], c[1]]).collect()
+    flat.as_chunks::<2>().0.to_vec()
 }
 
 fn bounds(pts: &[[f32; 2]]) -> [f32; 4] {

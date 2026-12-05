@@ -1,27 +1,32 @@
 use std::time::Duration;
 
-/// Worst honest entry of the reference tiles: RECEIPT_ENTRY. An 8 ms cut plus a normal frame stays
-/// under 16.7 ms.
+// Receipts: `cargo run --release -p attn-tile --example measure` on an i9-12900F (oma),
+// 2026-12-05, and the prototype's report on ai-sandbox (software GPU, shared, load 6 to 19).
+
+/// Honest entries: at most 0.63 ms here (Board while dragging), 4.6 ms in the prototype under
+/// load. A cut lands at 8.0 to 8.4 ms, and an animated neighbor's worst update beside it was 8.7 ms.
 pub(crate) const ENTRY: Duration = Duration::from_millis(8);
-/// Reference tiles start in RECEIPT_START.
+/// Reference tiles start in 0.1 ms here, and in 31 to 37 ms in the prototype's browser build.
 pub(crate) const START: Duration = Duration::from_millis(150);
 /// The drawing thread's update time a frame that all shown tiles together may cause, shared by
-/// the tiles that take turns. Board while dragging, the heaviest honest tile, causes RECEIPT_SLICE.
+/// the tiles that take turns. 20 tiles of 4,000 moving circles cause 12.1 ms uncharged and 8.0 ms
+/// charged, at 35 turns a second each. Board while dragging causes 1.4 ms (8.8 ms in the prototype).
 pub(crate) const TILE_SLICE_MS: f64 = 8.0;
-/// RECEIPT_NODES
+/// Honest tiles build at most 383 nodes a frame (Board); 4,000 boxes a frame cost 12 ms of update
+/// in the prototype.
 pub(crate) const NODES: usize = 20_000;
-/// RECEIPT_OPS
-pub(crate) const OPS: usize = 200_000;
-/// A tripwire, not measured against a tile: no reference tile covers its canvas more than
-/// RECEIPT_OVERDRAW times.
+/// 48,000 moving circles cost 7.1 ms of update a frame; a canvas held at 200,000 cost 26.6 ms.
+pub(crate) const OPS: usize = 50_000;
+/// A tripwire: no reference tile covers its canvas more than a few times.
 pub(crate) const OVERDRAW: f64 = 64.0;
 /// A looping script costs three cut entries, then nothing.
 pub(crate) const STRIKES: usize = 3;
 pub(crate) const STRIKE_WINDOW_S: f64 = 10.0;
-/// Above where the watchdog's own cuts land (RECEIPT_CUTS) and far above an honest entry: an
+/// Above where the watchdog's own cuts land (8.0 to 8.4 ms) and far above an honest entry: an
 /// entry that returns past it without an error spent its time inside one built-in call.
 pub(crate) const OVERRUN_MS: f64 = 12.0;
-/// RECEIPT_MEMORY
+/// Honest tiles peak at 831 to 920 KB, 48,000 moving circles at 1,452 KB, and an empty VM holds
+/// about 650 KB. A small heap also keeps a cut short: unwinding a 2M-element table took 20 ms.
 pub(crate) const MEMORY: usize = 4 << 20;
 
 pub(crate) fn is_fence(message: &str) -> bool {

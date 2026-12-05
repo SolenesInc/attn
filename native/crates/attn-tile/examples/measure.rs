@@ -1,0 +1,316 @@
+//! Reruns the prototype's measurements on attn-tile, on a windowless runtime: script time a
+//! frame for each reference tile, an animated neighbor beside each hostile tile, 20 animated
+//! tiles with and without their accounts, canvas operations, and a hidden tile's CPU.
+//!
+//!     cargo run --release -p attn-tile --example measure -- [frames|hostile|twenty|ops|hidden]...
+//!
+//! "update" is the drawing thread's CPU time for one `Runtime::frame`: poll, scripts, view,
+//! commit, layout and paint lists, before any GPU work. It is fed back to the tiles' accounts as
+//! the app does.
+
+#[path = "../tests/world/mod.rs"]
+#[allow(dead_code)]
+mod world;
+
+use world::{FRAME, Window, inline, tile};
+
+fn cpu_ms(f: impl FnOnce()) -> f64 {
+    let mark = rune::thread_cpu_mark();
+    f();
+    mark.and_then(rune::thread_cpu_since)
+        .map_or(f64::NAN, |ns| ns / 1e6)
+}
+
+fn frame(window: &mut Window) -> f64 {
+    let ms = cpu_ms(|| {
+        window.rt.frame(FRAME);
+    });
+    window.update(|w| w.update_ms = ms);
+    ms
+}
+
+fn quantile(values: &[f64], q: f64) -> f64 {
+    let mut sorted = values.to_vec();
+    sorted.sort_by(f64::total_cmp);
+    sorted
+        .get(((sorted.len() as f64 - 1.0) * q).round() as usize)
+        .copied()
+        .unwrap_or(f64::NAN)
+}
+
+fn drag_point(window: &Window, cell: (f32, f32)) -> Option<(f32, f32)> {
+    (1..12)
+        .flat_map(|i| (1..12).map(move |j| (cell.0 * i as f32 / 12.0, cell.1 * j as f32 / 12.0)))
+        .find(|&(x, y)| {
+            window
+                .rt
+                .element_at(x, y)
+                .is_some_and(|p| attn_tile::drags(&p))
+        })
+}
+
+const OPEN: (f32, f32) = (900.0, 600.0);
+const FRAMES: usize = 600;
+
+fn frames() {
+    println!(
+        "## Reference tiles, each open alone ({} x {}, {FRAMES} frames, a drag every second: on what it drags, else from its middle)\n",
+        OPEN.0, OPEN.1
+    );
+    println!(
+        "| Tile | Script a frame, ms | Worst entry, ms | Update p50 / p99, ms | Start, ms | Most memory, KB | Most nodes a frame | Skipped / strikes |"
+    );
+    println!("|---|---|---|---|---|---|---|---|");
+    for name in ["board", "motion", "game", "paint"] {
+        let mut window = Window::sized(vec![(name, tile(name))], OPEN);
+        frame(&mut window);
+        let grab = drag_point(&window, OPEN);
+        let press = grab.unwrap_or((OPEN.0 / 2.0, OPEN.1 / 2.0));
+        let before = window.stats(name).script_ms;
+        let (mut updates, mut memory, mut nodes) = (Vec::new(), 0, 0);
+        for i in 0..FRAMES {
+            let (x, y) = press;
+            match i % 60 {
+                0 => window.rt.pointer_down(x, y),
+                1..40 => window
+                    .rt
+                    .pointer_move(x + (i % 60) as f32 * 4.0, y + (i % 60) as f32 * 2.0),
+                40 => window.rt.pointer_up(x + 160.0, y + 80.0),
+                _ => {}
+            }
+            updates.push(frame(&mut window));
+            let stats = window.stats(name);
+            memory = memory.max(stats.memory);
+            nodes = nodes.max(stats.nodes);
+        }
+        let stats = window.stats(name);
+        println!(
+            "| {name}{} | {:.2} | {:.2} | {:.1} / {:.1} | {:.1} | {} | {nodes} | {} / {} |",
+            if grab.is_some() { " (dragged)" } else { "" },
+            (stats.script_ms - before) / FRAMES as f64,
+            stats.worst_entry_ms,
+            quantile(&updates, 0.5),
+            quantile(&updates, 0.99),
+            stats.start_ms,
+            memory / 1024,
+            stats.skipped,
+            stats.strikes,
+        );
+    }
+}
+
+const HOSTILE: [&str; 12] = [
+    "hostile-loop",
+    "hostile-slow",
+    "hostile-nodes",
+    "hostile-ops",
+    "builtin-clone",
+    "builtin-concat",
+    "builtin-fill",
+    "builtin-pattern",
+    "builtin-rep",
+    "builtin-reverse",
+    "builtin-sort",
+    "builtin-sortonly",
+];
+
+fn hostile() {
+    println!("\n## Each hostile tile beside an animated Motion tile (240 frames)\n");
+    println!(
+        "| Hostile tile | Stopped at frame | Why | Its worst entry, ms | Neighbor's worst update, ms | Neighbor's turns of 240 / skipped |"
+    );
+    println!("|---|---|---|---|---|---|");
+    for name in HOSTILE {
+        let mut window = Window::new(vec![(name, tile(name)), ("motion", tile("motion"))]);
+        let (mut worst, mut stopped_at) = (0.0f64, None);
+        frame(&mut window);
+        let turns = window.stats("motion").turns;
+        for i in 0..240 {
+            worst = worst.max(frame(&mut window));
+            if stopped_at.is_none() && window.stats(name).stopped.is_some() {
+                stopped_at = Some(i + 1);
+            }
+        }
+        let (stats, neighbor) = (window.stats(name), window.stats("motion"));
+        println!(
+            "| {name} | {} | {} | {:.1} | {worst:.1} | {} / {} |",
+            stopped_at.map_or("never".into(), |i| i.to_string()),
+            stats.stopped.unwrap_or_default().replace('|', "/"),
+            stats.worst_entry_ms,
+            neighbor.turns - turns,
+            neighbor.skipped,
+        );
+    }
+}
+
+fn twenty() {
+    println!("\n## 20 animated tiles (300 x 200 each, 600 frames after 60)\n");
+    println!(
+        "| Tiles | Accounts | Update p50 / p99 / mean, ms | Turns a second per tile, mean / least |"
+    );
+    println!("|---|---|---|---|");
+    for (kind, script) in [
+        ("Motion", tile("motion")),
+        ("Swarm of 4,000 circles", inline(&circles(4_000))),
+    ] {
+        for charged in [false, true] {
+            let names: Vec<String> = (0..20).map(|i| format!("tile-{i}")).collect();
+            let mut window =
+                Window::new(names.iter().map(|n| (n.as_str(), script.clone())).collect());
+            let run = |window: &mut Window| {
+                let ms = cpu_ms(|| {
+                    window.rt.frame(FRAME);
+                });
+                window.update(|w| w.update_ms = if charged { ms } else { 0.0 });
+                ms
+            };
+            for _ in 0..60 {
+                run(&mut window);
+            }
+            let before: Vec<u64> = names.iter().map(|n| window.stats(n).turns).collect();
+            let updates: Vec<f64> = (0..FRAMES).map(|_| run(&mut window)).collect();
+            let rates: Vec<f64> = names
+                .iter()
+                .zip(before)
+                .map(|(n, b)| (window.stats(n).turns - b) as f64 / (FRAMES as f64 * FRAME))
+                .collect();
+            println!(
+                "| {kind} | {} | {:.1} / {:.1} / {:.1} | {:.0} / {:.0} |",
+                if charged {
+                    "charged the measured update"
+                } else {
+                    "not charged (update fed as 0)"
+                },
+                quantile(&updates, 0.5),
+                quantile(&updates, 0.99),
+                updates.iter().sum::<f64>() / updates.len() as f64,
+                rates.iter().sum::<f64>() / rates.len() as f64,
+                rates.iter().copied().fold(f64::INFINITY, f64::min),
+            );
+        }
+    }
+}
+
+fn circles(n: usize) -> String {
+    format!(
+        r#"
+local ui = require("@rune/ui")
+local tile = require("@attn/tile")
+local cv = tile.canvas("c")
+local N = {n}
+local buf = buffer.create(N * 16)
+local t = 0
+tile.animate(true)
+return {{
+    frame = function(dt)
+        t += dt
+        for i = 0, N - 1 do
+            buffer.writef32(buf, i * 16, (i * 7 + t * 60) % 900)
+            buffer.writef32(buf, i * 16 + 4, (i * 13) % 600)
+            buffer.writef32(buf, i * 16 + 8, 2)
+            buffer.writeu32(buf, i * 16 + 12, 0x33ccffff)
+        end
+        cv:clear()
+        cv:circles(buf, N)
+    end,
+    render = function() return ui.col({{ grow = 1, w = "full", h = "full" }}, {{ ui.canvas({{ draw = "c", grow = 1, w = "full" }}) }}) end,
+}}
+"#
+    )
+}
+
+fn ops() {
+    println!(
+        "\n## Moving circles on one canvas ({} x {}, 300 frames)\n",
+        OPEN.0, OPEN.1
+    );
+    println!("| Circles | Script a frame, ms | Update p50 / p99, ms | Most memory, KB | Stopped |");
+    println!("|---|---|---|---|---|");
+    for n in [4_000, 20_000, 48_000, 50_001] {
+        let mut window = Window::sized(vec![("swarm", inline(&circles(n)))], OPEN);
+        frame(&mut window);
+        let before = window.stats("swarm").script_ms;
+        let mut memory = 0;
+        let updates: Vec<f64> = (0..300)
+            .map(|_| {
+                let ms = frame(&mut window);
+                memory = memory.max(window.stats("swarm").memory);
+                ms
+            })
+            .collect();
+        let stats = window.stats("swarm");
+        println!(
+            "| {n} | {:.2} | {:.1} / {:.1} | {} | {} |",
+            (stats.script_ms - before) / 300.0,
+            quantile(&updates, 0.5),
+            quantile(&updates, 0.99),
+            memory / 1024,
+            stats
+                .stopped
+                .unwrap_or_else(|| "no".into())
+                .replace('|', "/"),
+        );
+    }
+}
+
+fn sixty_seconds(window: &mut Window) -> (usize, f64) {
+    let start = window.rt.wake_deadline().unwrap_or(0.0);
+    let (mut clock, mut frames) = (start, 0);
+    let ms = cpu_ms(|| {
+        while let Some(at) = window.rt.wake_deadline().filter(|at| *at < start + 60.0) {
+            let dt = (at - clock).max(FRAME);
+            window.rt.frame(dt);
+            clock += dt;
+            frames += 1;
+        }
+    });
+    (frames, ms)
+}
+
+fn hidden() {
+    println!("\n## The tile that draws every frame, over 60 s of the app's clock\n");
+    println!("| Tile | Frames the app drew | Drawing thread CPU, ms | Tile entries |");
+    println!("|---|---|---|---|");
+    for shown in [true, false] {
+        let mut window = Window::new(vec![("hidden", tile("hidden"))]);
+        window.frames(120);
+        if !shown {
+            window.update(|w| w.shown.clear());
+            window.frames(1);
+        }
+        let entries = window.stats("hidden").entries;
+        let (frames, ms) = sixty_seconds(&mut window);
+        println!(
+            "| {} | {frames} | {ms:.1} | {} |",
+            if shown { "shown" } else { "hidden" },
+            window.stats("hidden").entries - entries
+        );
+    }
+}
+
+fn main() {
+    let asked: Vec<String> = std::env::args().skip(1).collect();
+    let all = asked.is_empty();
+    let run = |name: &str| all || asked.iter().any(|a| a == name);
+    if asked.iter().any(|a| a == "--help" || a == "-h") {
+        println!(
+            "measure [frames|hostile|twenty|ops|hidden]...: prints markdown tables; no section runs all"
+        );
+        return;
+    }
+    if run("frames") {
+        frames();
+    }
+    if run("hostile") {
+        hostile();
+    }
+    if run("twenty") {
+        twenty();
+    }
+    if run("ops") {
+        ops();
+    }
+    if run("hidden") {
+        hidden();
+    }
+}

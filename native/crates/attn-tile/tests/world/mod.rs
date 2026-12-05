@@ -21,6 +21,7 @@ pub struct World {
     pub asked: Vec<Asked>,
     pub wakes: Arc<AtomicU32>,
     pub given: Given,
+    pub cell: (f32, f32),
 }
 
 /// The reference tile `name`, from `tiles/`.
@@ -75,7 +76,7 @@ fn view(world: &World, _: &mut Cx<World>) -> El {
         for (key, part) in line {
             cells = cells.child(
                 el().key(format!("cell.{key}"))
-                    .size(CELL.0, CELL.1)
+                    .size(world.cell.0, world.cell.1)
                     .child(world.scripts.draw(key, part, &world.given)),
             );
         }
@@ -104,12 +105,16 @@ pub struct Window {
 impl Window {
     /// The tiles, all shown, laid out `COLUMNS` to a row, each in a `CELL`.
     pub fn new(tiles: Vec<(&str, ViewPartScript)>) -> Window {
+        Window::sized(tiles, CELL)
+    }
+
+    pub fn sized(tiles: Vec<(&str, ViewPartScript)>, cell: (f32, f32)) -> Window {
         let tiles: Vec<(String, ViewPartScript)> =
             tiles.into_iter().map(|(k, p)| (k.to_owned(), p)).collect();
         let rows = tiles.len().div_ceil(COLUMNS).max(1);
         let size = (
-            CELL.0 * tiles.len().clamp(1, COLUMNS) as f32,
-            CELL.1 * rows as f32,
+            cell.0 * tiles.len().clamp(1, COLUMNS) as f32,
+            cell.1 * rows as f32,
         );
         let world = World {
             scripts: Scripts::new(|world: &mut World, _, asked| world.asked.push(asked)),
@@ -118,6 +123,7 @@ impl Window {
             update_ms: 0.0,
             asked: Vec::new(),
             wakes: Arc::default(),
+            cell,
             given: Given {
                 values: [("board".to_owned(), board())].into(),
                 ..Given::default()

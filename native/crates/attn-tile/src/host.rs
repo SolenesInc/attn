@@ -531,7 +531,8 @@ fn start<S: 'static>(
         .on_log(move |level, line| {
             if let Ok(mut d) = logged.try_borrow_mut() {
                 if fences::is_fence(line) {
-                    d.fence_hits.push(line.to_owned());
+                    d.fence_hits
+                        .push(line.lines().next().unwrap_or_default().to_owned());
                 } else if level == LogLevel::Error {
                     d.errors.push(line.to_owned());
                 }
