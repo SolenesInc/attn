@@ -4747,13 +4747,16 @@ model ViewSendMessage {
   tile_id: string;
 }
 
-// The script of a tile the app shows failed, was stopped, or runs again. The
-// home keeps the last report of each tile while the app stays connected, and
-// view read lists it among the problems of the tile's view.
+// The app started the script of a tile it shows, the script failed or was
+// stopped, or the tile closed. The home keeps the last report of each tile
+// while the app stays connected, and view read says from it whether an app
+// runs the view's script and lists its problem.
 model ViewScriptReportMessage {
   cmd: "view_script_report";
   tile_id: string;
-  // Absent once the script runs again.
+  // False once the tile closed: the app runs its script no more.
+  runs: boolean;
+  // Why the script failed or was stopped; absent while it runs well.
   problem?: string;
   // The line of the script the problem is at, when it names one.
   line?: int32;
@@ -4862,6 +4865,8 @@ model ViewReadResult {
   problems: ViewProblem[];
   // The file of the tile script the view runs, while scripted tiles are on.
   script?: string;
+  // Whether an app runs that script now, in a tile it shows.
+  script_runs?: boolean;
   // What the user answered so far, as the responses file holds it once they
   // send: top-level answers by name, and each row's answers by its id.
   answers: Record<unknown>;

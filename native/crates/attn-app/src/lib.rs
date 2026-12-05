@@ -264,6 +264,7 @@ pub fn bind(
     deliver(Box::new(move |state, _| {
         state.pictures.start(wake.clone());
         state.views.sounds.start(wake.clone());
+        state.views.scripts.set_waker(wake.clone());
         state.logos.start(wake);
         state
             .terminals

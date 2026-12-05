@@ -1,0 +1,50 @@
+{
+  "columns": [
+    "Backlog",
+    "Doing",
+    "Review",
+    "Done"
+  ],
+  "cards": [
+    {
+      "id": "c-1",
+      "title": "Write the brief",
+      "column": 1
+    },
+    {
+      "id": "c-2",
+      "title": "Sketch the tile",
+      "column": 1
+    },
+    {
+      "id": "c-3",
+      "title": "Measure the budgets",
+      "column": 1
+    },
+    {
+      "id": "c-4",
+      "title": "Draw the board",
+      "column": 2
+    },
+    {
+      "id": "c-5",
+      "title": "Wire the answers",
+      "column": 2
+    },
+    {
+      "id": "c-6",
+      "title": "Read the errors",
+      "column": 3
+    },
+    {
+      "id": "c-7",
+      "title": "Record the tile",
+      "column": 3
+    },
+    {
+      "id": "c-8",
+      "title": "Plant the plot",
+      "column": 4
+    }
+  ]
+}

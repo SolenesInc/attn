@@ -464,24 +464,34 @@ fn a_tile_folded_in_an_accordion_stack_runs_no_entry_and_hears_how_long_it_was_f
     );
 }
 
-/// What the app last told the home about tile `m`'s script: its problem and line, or neither once
-/// it runs again. Every report so far, newest last.
-fn reports(world: &World) -> Vec<(Option<String>, Option<i64>)> {
+/// What the app told the home about tile `m`'s script, newest last: whether it runs it, and its
+/// problem and line, or neither while it runs well.
+fn reports(world: &World) -> Vec<(bool, Option<String>, Option<i64>)> {
     (world.daemon.sent_of("view_script_report").iter())
         .filter(|r| r["tile_id"] == "m")
-        .map(|r| (r["problem"].as_str().map(str::to_owned), r["line"].as_i64()))
+        .map(|r| {
+            (
+                r["runs"] == true,
+                r["problem"].as_str().map(str::to_owned),
+                r["line"].as_i64(),
+            )
+        })
         .collect()
 }
 
 #[test]
-fn the_home_hears_why_a_script_failed_or_was_stopped_until_it_runs_again_and_again_after_a_reconnect()
+fn the_home_hears_that_the_app_runs_a_script_why_it_failed_or_was_stopped_and_again_after_a_reconnect()
  {
     let mut world = start();
+    show(&mut world, scripted(&cards("v1"), two_cards()));
+    frames(&mut world, 1);
+    assert_eq!(reports(&world), [(true, None, None)]);
+
     show(&mut world, scripted(BROKEN, two_cards()));
     frames(&mut world, 2);
     let failed = reports(&world);
     assert!(
-        matches!(failed.as_slice(), [(Some(why), Some(5))] if why.contains("tile.luau:5: attempt to index nil")),
+        matches!(failed.last(), Some((true, Some(why), Some(5))) if why.contains("tile.luau:5: attempt to index nil")),
         "{failed:?}"
     );
 
@@ -489,13 +499,13 @@ fn the_home_hears_why_a_script_failed_or_was_stopped_until_it_runs_again_and_aga
     frames(&mut world, 20);
     let stopped = reports(&world);
     assert!(
-        matches!(stopped.last(), Some((Some(why), None)) if why.starts_with("attn stopped the tile")),
+        matches!(stopped.last(), Some((true, Some(why), None)) if why.starts_with("attn stopped the tile")),
         "{stopped:?}"
     );
 
     show(&mut world, scripted(&cards("v1"), two_cards()));
     frames(&mut world, 1);
-    assert_eq!(reports(&world).last(), Some(&(None, None)));
+    assert_eq!(reports(&world).last(), Some(&(true, None, None)));
 
     show(&mut world, scripted(BROKEN, two_cards()));
     frames(&mut world, 2);

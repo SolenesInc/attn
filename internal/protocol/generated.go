@@ -17957,6 +17957,9 @@ type ViewReadResult struct {
 	// Script corresponds to the JSON schema field "script".
 	Script *string `json:"script,omitempty,omitzero"`
 
+	// ScriptRuns corresponds to the JSON schema field "script_runs".
+	ScriptRuns *bool `json:"script_runs,omitempty,omitzero"`
+
 	// Sources corresponds to the JSON schema field "sources".
 	Sources []ViewSource `json:"sources"`
 
@@ -18084,6 +18087,9 @@ type ViewScriptReportMessage struct {
 
 	// Problem corresponds to the JSON schema field "problem".
 	Problem *string `json:"problem,omitempty,omitzero"`
+
+	// Runs corresponds to the JSON schema field "runs".
+	Runs bool `json:"runs"`
 
 	// TileID corresponds to the JSON schema field "tile_id".
 	TileID string `json:"tile_id"`

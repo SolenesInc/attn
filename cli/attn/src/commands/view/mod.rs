@@ -201,7 +201,12 @@ fn read(view: &ViewReadResult) -> String {
         );
     }
     if let Some(script) = &view.script {
-        let _ = writeln!(out, "script: {script}");
+        let runs = if view.script_runs == Some(true) {
+            "runs in the app"
+        } else {
+            "not running: no window shows its tile, so its problems are unknown until the user shows it"
+        };
+        let _ = writeln!(out, "script: {script} ({runs})");
     }
     for (name, value) in &view.answers {
         let _ = writeln!(out, "answer: {name} = {value}");

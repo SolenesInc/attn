@@ -25,9 +25,17 @@ pub struct World {
     pub cell: (f32, f32),
 }
 
-/// The reference tile `name`, from `tiles/`.
+/// The tile `name`: one of the view language's reference tiles, which `attn view guide script`
+/// shows, or one of this crate's own test tiles in `tiles/`.
 pub fn tile(name: &str) -> ViewPartScript {
-    let path = format!("{}/tiles/{name}.luau", env!("CARGO_MANIFEST_DIR"));
+    let manifest = env!("CARGO_MANIFEST_DIR");
+    let path = [
+        format!("{manifest}/../../../internal/viewlang/testdata/v1/tiles/{name}.luau"),
+        format!("{manifest}/tiles/{name}.luau"),
+    ]
+    .into_iter()
+    .find(|path| std::path::Path::new(path).exists())
+    .unwrap_or_else(|| panic!("no tile {name}"));
     let source = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
     ViewPartScript {
         file: format!("{name}.luau"),

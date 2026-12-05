@@ -37,7 +37,8 @@ func (r Reference) Part(name string) (string, bool) {
 }
 
 // NewReference writes the reference from the catalog. examples holds the
-// view files the reference shows, by the names the catalog gives them.
+// view files the reference shows under views/, and the reference tiles under
+// tiles/, by the names the catalog gives them.
 func NewReference(examples fs.FS) (Reference, error) {
 	guide, err := writeGuide(examples)
 	if err != nil {
@@ -134,6 +135,20 @@ func writePartPage(examples fs.FS, part Part) (string, error) {
 		return "", err
 	}
 	out.WriteString(text)
+	if part.Guide != "" {
+		out.WriteString("\n" + part.Guide)
+	}
+	for _, tile := range part.Tiles {
+		view, err := fs.ReadFile(examples, "tiles/"+tile.Name+".md")
+		if err != nil {
+			return "", fmt.Errorf("the reference tile %s: %w", tile.Name, err)
+		}
+		script, err := fs.ReadFile(examples, "tiles/"+tile.Name+".luau")
+		if err != nil {
+			return "", fmt.Errorf("the reference tile %s: %w", tile.Name, err)
+		}
+		fmt.Fprintf(&out, "\n##### %s.md and %s.luau\n\n%s.\n\n%s\n%s", tile.Name, tile.Name, tile.Doc, fenced("markdown", string(view)), fenced("luau", string(script)))
+	}
 	return out.String(), nil
 }
 
@@ -150,20 +165,20 @@ func written(part Part) string {
 	return strings.Join(words, " ")
 }
 
-func fence(text string) string {
+func fenced(language, text string) string {
 	marker := "```"
 	for strings.Contains(text, marker) {
 		marker += "`"
 	}
-	return marker + "markdown\n" + strings.TrimRight(text, "\n") + "\n" + marker + "\n"
+	return marker + language + "\n" + strings.TrimRight(text, "\n") + "\n" + marker + "\n"
 }
 
 func example(examples fs.FS, name string) (string, error) {
-	text, err := fs.ReadFile(examples, name)
+	text, err := fs.ReadFile(examples, "views/"+name)
 	if err != nil {
 		return "", fmt.Errorf("the example of a part: %w", err)
 	}
-	return fence(string(text)), nil
+	return fenced("markdown", string(text)), nil
 }
 
 func bullets(out *strings.Builder, heading string, items []string) {

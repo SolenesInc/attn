@@ -1,6 +1,11 @@
 package catalog
 
+import _ "embed"
+
 const Language = 1
+
+//go:embed script.md
+var scriptGuide string
 
 type ArgKind int
 
@@ -94,6 +99,8 @@ type Part struct {
 	Reports string
 	TopOnly bool
 	Example string
+	Guide   string
+	Tiles   []Named
 }
 
 func (p Part) Container() bool { return p.Colons == 4 }
@@ -169,7 +176,12 @@ var Parts = []Part{
 	{Name: "commands", Colons: 3, Summary: "Defines the view's own commands, one `name: program arguments` per line. `name: confirm=\"Question?\" program arguments` asks the user first. It draws nothing.", Body: CommandsBody, TopOnly: true, Example: "commands.md"},
 	{Name: "script", Colons: 3, Summary: "A Luau script that draws the whole tile. A view runs one script and draws nothing else: beside it, a view holds only `:::data` and `:::commands` parts, and may begin with one `# Title` line, which names the tile. It needs the experimental setting `scripted_tiles_enabled`.", Args: []Arg{
 		{Name: "file", Kind: ScriptFileArg, Required: true, Placeholder: "name.luau", Doc: "a Luau file in the view's folder"},
-	}, Body: ScriptBody, TopOnly: true, Example: "script.md"},
+	}, Body: ScriptBody, TopOnly: true, Example: "script.md", Guide: scriptGuide, Tiles: []Named{
+		{Name: "board", Doc: "Cards in four columns. The user drags a card with the pointer, or moves the highlighted one with ⇧ and the arrows. It shows `ui.drag`, a spring stepped in `frame`, `layout` motion, `ui.keys`, answers, and state. Its `cards.json` holds `{ \"columns\": [\"Backlog\", \"Doing\", \"Review\", \"Done\"], \"cards\": [{ \"id\": \"c-1\", \"title\": \"Write the brief\", \"column\": 1 }] }`"},
+		{Name: "motion", Doc: "A list that opens into a detail, staggered entrances, a rolling number, and buttons that orbit while staying pressable. It shows declared motion (`matched`, `enter`, `layout`) beside motion the script steps in `frame`, and `task`"},
+		{Name: "game", Doc: "Driftlight, an arcade game drawn on one canvas: 240 motes from buffers in one call each, held keys read in `frame`, a pause when the tile hides, and a best score kept in state"},
+		{Name: "paint", Doc: "Strokes drawn with the pointer on two stacked canvases, with undo, redo, colours and widths from buttons and keys"},
+	}},
 }
 
 var Formats = []Named{

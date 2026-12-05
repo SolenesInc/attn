@@ -58,6 +58,33 @@ A view's own buttons work the same way: they stay off until you start the view's
 commands. Each button shows the letter that presses it, and a button that asks
 first opens a dialog with focus on Yes.
 
+## A tile the agent draws
+
+Experimental: also turn on **Scripted tiles** in **Settings → Experimental**,
+or run `attn settings set scripted_tiles_enabled true`.
+
+When the parts of a view cannot show what you need, such as a board whose cards
+you drag, a chart you explore with the pointer, or a small game, ask the agent
+for a tile it draws itself. The agent writes a short script beside the view,
+and the tile runs it in the app on your machine.
+
+- The script draws the whole tile. It gets the values of the view's commands
+  and files, and it can run one of the view's own commands when you press
+  something in it. It cannot read your files, reach the network, or start any
+  other program.
+- When the tile has the keyboard, your keys go to it. Esc gives the keyboard
+  back to Attn, and Enter on the tile hands it back. Attn's own shortcuts, with
+  Cmd, Ctrl or Alt, always stay Attn's.
+- What you do in the tile can become answers the agent gets when you press
+  **Send**, as in any view, and the tile finds them again when you open it
+  later. Anything else the tile holds is gone when you close it.
+- The tile runs only while you can see it. A tile that takes too much time or
+  memory gets fewer frames, and then Attn stops it with a card that says why and
+  a **Restart** button, while the rest of Attn keeps going. A script with a
+  mistake shows a card with **Reload**, and the agent reads the same mistake
+  with `attn view read`.
+- When the agent changes the script, the tile starts over with it at once.
+
 ## Home is a desktop of views
 
 With **Views** on, Home is a desktop like any other, and each tile on it shows a

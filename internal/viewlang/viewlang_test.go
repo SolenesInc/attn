@@ -32,6 +32,16 @@ func TestEveryViewOfLanguageVersion1ChecksClean(t *testing.T) {
 	}
 }
 
+func TestEveryReferenceTileTheScriptPageShowsChecksClean(t *testing.T) {
+	for _, path := range fixtures(t, "tiles") {
+		t.Run(filepath.Base(path), func(t *testing.T) {
+			if checked := viewlang.Check(read(t, path), scriptsBeside(path)); len(checked.Problems) > 0 {
+				t.Fatalf("problems:\n%s", problems(checked))
+			}
+		})
+	}
+}
+
 func TestEachBrokenViewNamesItsProblemsLineAndFix(t *testing.T) {
 	for _, path := range fixtures(t, "broken") {
 		t.Run(filepath.Base(path), func(t *testing.T) {

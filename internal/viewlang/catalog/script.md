@@ -1,0 +1,168 @@
+### Writing a tile script
+
+A script part hands the whole tile to a Luau script: it builds the tile from elements, draws freely on canvases, moves things every frame, and hears the keyboard and the pointer. Write one when the parts above cannot draw what the user needs, such as a board whose cards they drag, a dashboard with its own motion, or a game. For lists, tables, questions and charts, the parts are simpler and an agent can read what they show.
+
+The script runs in the app, on the user's machine, when its tile is shown. It cannot read files, reach the network or start programs. It reaches attn only through `require("@attn/tile")`: the view's values in, the view's own `:::commands` out, answers, state while the tile is open, and the tile's size. You cannot see the tile: `attn view read` gives you its values, answers and errors, and the user sees how it looks.
+
+A scripted tile needs the experimental settings `views_enabled` and `scripted_tiles_enabled`. With the second off, the view shows the script part as a problem.
+
+#### The view and the script
+
+Put the view file and its script in one folder, and show it with `attn open <folder>/view.md`. The view begins with a `# Title` that names the tile, names its sources with `:::data` and its commands with `:::commands`, and ends with the `:::script` part. Each file under Reference tiles below is complete.
+
+A script file is one Luau module of at most 256 KB, with no `require` of other files. It returns either a render function or a table:
+
+```luau
+local ui = require("@rune/ui")
+local tile = require("@attn/tile")
+
+local count = 0                         -- the top level runs once, when the tile starts
+
+return {
+	frame = function(dt: number)        -- optional: once a display frame while tile.animate(true)
+	end,
+	render = function(view)             -- required: returns the tile's one root element
+		return ui.col({ pad = 16, gap = 8 }, {
+			ui.text(`{count} presses`, { size = 20, weight = "semibold" }),
+			ui.button({ label = "Press", onPress = function() count += 1 end }),
+		})
+	end,
+}
+```
+
+- The top level runs once when the tile starts, and again from scratch when you save the script: keep the tile's state in local variables there.
+- `render(view)` builds the tile and returns one element. attn calls it again after every handler, `frame` and `tile.changed` event. It must only build: it cannot wait, and it cannot run commands. `view.dark` is true in the dark theme and `view.reducedMotion` when the user asked for less motion.
+- Handlers (`onPress`, `onKey`, `onDrag`, `onToggle`, `onPointer`) and `tile.changed` connections change the locals, then attn renders.
+- `task.spawn`, `task.delay(seconds, fn)`, `task.wait(seconds)` and `task.cancel(thread)` time things inside handlers and spawned tasks, never inside `render` or `frame`.
+- There is no clock: add up `dt` for elapsed time. `math.random` works. `print` goes nowhere you can read: show what you need to see in the tile.
+- `--!strict` only helps an editor: a type mistake does not stop the tile.
+
+#### @attn/tile
+
+| Call | What it does |
+|---|---|
+| `tile.value(name)` | A copy of the view's value `name`: a `:::data` part's `as=` field, or a top-level field of its data. A `file=` or `attn=` value is there at once; a `run=` value is `nil` until the user starts the view's commands and the command has printed. |
+| `tile.changed:Connect(fn(name, value))` | Runs when a value changes (`name` is its name, `value` the new copy), when the tile's size changes (`"box"`), and when a hidden tile shows again (`"shown"`, with `value.away` the seconds it was hidden). |
+| `tile.answer(name, value)` | Saves an answer, as a question does: any value a JSON object can hold. The user sends the view's answers to the agent that opened it, and the responses file holds them under `answers` by name. `attn view read` shows them before the user sends. Answers outlive the tile and the app. A table with items `1..n` is saved as a list and any other table as an object, so an empty table is `{}`. |
+| `tile.answers()` | Every answer the view holds, by name, including those given before the tile was last closed; an empty table when there are none. |
+| `tile.state(key)`, `tile.setState(key, value)` | Small state kept while the window shows the tile, at most 64 KB. It is gone when the tile closes: keep what must last in an answer. |
+| `tile.run(command, args?)` | Runs the view's `:::commands` entry `command`, once per handler, from a handler of the user's own press, key, drag or toggle; from `frame` or the top level it errors. A string `args` reaches the command as its typed text, any other value as JSON. The user starts the view's commands first, as for any view. |
+| `tile.animate(on)` | Asks for `frame(dt)` every display frame (`true`), or stops asking (`false`). |
+| `tile.key(name)` | Whether a key the tile declared in `ui.keys` is held down now, such as `"Left"`, `"Space"` or `"a"`, in any case. Read it in `frame`. |
+| `tile.box()` | `{ w, h }`, the tile's size in points: `0, 0` before its first layout, so treat 0 as wide. |
+| `tile.canvas(name)` | The drawing named `name`, which a `ui.canvas({ draw = name })` shows. Call it at the top level. See Canvas. |
+
+#### @rune/ui
+
+Containers take `(props, children)`: `ui.col` stacks its children, `ui.row` lines them up, `ui.box` holds them as a row whose `pin`ned children sit on top, out of the flow. `ui.spacer()` takes the free room in a row or a column. A child is an element, a string or number (drawn as text), or `nil` to skip.
+
+- `ui.text(content, props?)`: one run of text. `ui.rich(items, props?)` mixes runs: each item is a string or `{ text, color, bold, weight, italic, mono, size, underline, strike, href }`, and `onLink` hears a pressed `href`.
+- `ui.virtualList({ count, renderRow = fn(i), estimatedRowHeight, rowKey = fn(i), version, rowVersions, key, gap })`: a long list that builds only the rows in view. Give it `grow = 1`, or it sizes to all its rows. Bump `version` when rows are added, removed or reordered.
+- `ui.each(items, key, version, build)`: one child per item, rebuilt only when that item's `version` field changes.
+- `ui.hex("#rrggbb")`: a colour outside the palette.
+
+Props every element takes, spelled as here:
+
+- Size: `w`, `h` (points, `"full"` or `"40%"`), `grow`, `shrink`, `minW`, `maxW`, `minH`, `maxH`, `aspect`.
+- Spacing: `pad`, `px`, `py`, `pt`, `pr`, `pb`, `pl`, the same with `m` for margins, `gap`, `align` (`start`, `center`, `end`, `stretch`), `justify` (`start`, `center`, `end`, `between`), `center`, `wrap`, `cols`.
+- Look: `fill`, `border`, `borderWidth`, `radius`, `clip`, `opacity`, `shadow`, `gradient`, `hover`, `press`, `cursor`, `selected`, `disabled`.
+- Text, on `ui.text` and `ui.rich`: `size`, `weight` (`regular`, `medium`, `semibold`, `bold`), `color`, `mono`, `tabular`, `truncate`, `maxLines`, `noWrap`, `textAlign` (`start`, `center`, `end`), `lineHeight`.
+- Input: `key`, `onPress`, `onHover`, `focusable`, `role`, `label`, `help` (a tooltip).
+- Place and motion: `pin = { left, top, right, bottom }` (points from the edges of the parent `ui.box`; give two to place a label, all four to cover the box), `offset = { x, y }`, `scale`, `rotate` (degrees), `raise` (draw above siblings), `layout = true` (spring to a new place), `matched = "name"` (fly between two renders), `enter` and `exit` (such as `"fade slide-up:8 spring:0.25"`, or `"none"`).
+
+A wrong type stops the script with an error naming the prop, such as `pad must be a number, got string`. Flags take `true`, not `1`.
+
+Colours are attn's palette names: `bg`, `panel`, `tile`, `elevated`, `selected`, `input`, `button`, `border`, `border-hover`, `border-subtle`, `focus`, `text`, `text-2`, `text-3`, `muted`, `accent`, `brand`, `primary`, `on-primary`, `success`, `warning`, `error`, and the states `working`, `waiting`, `idle`, `approval`. They follow the theme. An unknown name draws nothing and raises no error, so check the spelling.
+
+#### attn's elements
+
+| Element | Props | What it is |
+|---|---|---|
+| `ui.keys(props, children)` | `keys = { { "Left", "move" }, ... }`, `onKey = fn(e)`, `autofocus` | The tile's keyboard. Wrap the tile's root in it and list every key the tile uses. `e.name` is `Up`, `Down`, `Left`, `Right`, `Enter`, `Escape`, `Home`, `End`, `PageUp`, `PageDown`, `Backspace`, `Delete`, `Space`, or one lowercase character; `e.shift` is true with Shift. The list matches names in any case. A key not on the list stays attn's. |
+| `ui.button(props)` | `label`, `look` (`"primary"`, `"quiet"`, `"danger"`), `disabled`, `onPress` | attn's button. |
+| `ui.switch(props)` | `label`, `on`, `onToggle = fn(e)` (`e.on` is the new value), `name`, `disabled` | attn's switch. |
+| `ui.drag(props, children)` | `onDrag = fn(e)` | Makes its child draggable by mouse and touch. `e.phase` is `down`, `move` or `up`; `e.x`, `e.y` are inside the child, `e.dx`, `e.dy` the distance since the press, `e.w`, `e.h` the child's size. |
+| `ui.canvas(props)` | `draw` (required), `onPointer = fn(e)` | Shows the drawing `tile.canvas(draw)` holds, clipped to its box. `onPointer` runs on every pointer move over the canvas, pressed or not, with `e.x`, `e.y` and `e.down`; nothing runs when the pointer leaves, and `cv:pointer()` then says it is outside. |
+
+Keys reach the tile while it holds the keyboard. Escape gives the keyboard back to attn, and ↩ on the tile gives it to the tile again. Chords with ⌘, Ctrl or Alt stay attn's.
+
+#### Canvas
+
+```luau
+local cv = tile.canvas("field")             -- at the top level
+
+-- anywhere after the top level: render, frame, a handler or a tile.changed connection
+local w, h = cv:size()                      -- the size it was last painted at: 0, 0 until its first paint
+cv:clear()
+cv:rect(0, 0, w, h, "panel", 6)             -- x, y, w, h, colour, radius?
+cv:circle(x, y, 6, "accent")                -- x, y, r, colour
+cv:line(x1, y1, x2, y2, 2, "text-3")        -- ..., width, colour
+cv:path({ x1, y1, x2, y2, x3, y3 }, 3, "warning", closed?)  -- points, width, colour
+cv:fill({ x1, y1, x2, y2, x3, y3 }, "success")      -- a filled polygon
+
+-- in render:
+ui.canvas({ draw = "field", grow = 1, w = "full" })
+```
+
+- Points are inside the canvas, from its top left. Nothing draws outside the canvas's box.
+- A tile that draws only when something changes draws in its `tile.changed` connection when `name` is `"box"`: that runs after the first layout and after each resize, once the canvas has its new size. A tile that moves draws in `frame`.
+- A drawing stays until you clear it, and paints in the order you added to it.
+- A colour is a palette name, `"#rrggbb"` or `"#rrggbbaa"`, or a number `0xRRGGBBAA`. An unknown name draws magenta. `cv:color(name, alpha?)` turns a palette name into that number, with `alpha` from 0 to 1. Palette numbers differ between the themes: fetch them again when `view.dark` changes.
+- `cv:pointer()` gives `x, y, inside, down` for the pointer over the canvas; read it in `frame`. `cv:count()` is the number of operations the drawing holds.
+- There is no text or image on a canvas: put a `ui.text` over it with `pin`.
+- To redraw less, stack two canvases in a `ui.box`: one in the flow, one with `pin = { left = 0, top = 0, right = 0, bottom = 0 }` above it. Paint, below, keeps finished strokes on one and the stroke under the pointer on the other.
+
+For thousands of objects, fill a `buffer` and draw it in one call:
+
+| Call | Each record, little-endian | Bytes |
+|---|---|---|
+| `cv:circles(buf, n)` | `x, y, r` as f32, colour as u32 | 16 |
+| `cv:rects(buf, n)` | `x, y, w, h, radius` as f32, colour as u32 | 24 |
+| `cv:lines(buf, n)` | `x1, y1, x2, y2, width` as f32, colour as u32 | 24 |
+
+#### Frames and input
+
+A tile that moves by itself calls `tile.animate(true)` and exports `frame(dt)`, where `dt` is the seconds since its last frame, at most 0.1. Move things by `dt`, never by frames: a tile that costs too much gets fewer frames.
+
+- A tile gets frames only while it is shown. A hidden tile runs nothing. When it shows again it hears `changed("shown", { away = seconds })` once: a game pauses itself there.
+- Call `tile.animate(false)` once nothing moves, as Board does when the dropped card settles. A tile at rest costs nothing.
+- For things that settle, let attn animate: `layout = true`, `enter`, `exit` and `matched` cost no script time.
+- A pointer move shows in the same frame. A key `onKey` hears shows one frame later, and a held key read with `tile.key` in `frame` two frames later.
+
+#### Limits
+
+attn keeps every tile inside these limits, and a tile cannot turn them off.
+
+- One entry (the top level, a `frame`, a `render` or a handler) stops after 8 ms of CPU; the top level gets 150 ms when the tile starts.
+- All shown tiles share 8 ms of each display frame, counted as the time the app takes to draw what they changed. A tile that takes more gets fewer frames: its own motion slows, and the app's does not.
+- One render builds at most 4,000 elements. Use `ui.virtualList` for long lists.
+- A tile's canvases hold at most 50,000 operations together (a path or a fill counts one per point), at most 16 canvases, and paint each point of their area at most 64 times a frame.
+- A tile's script holds at most 4 MB of memory, and `tile.setState` at most 64 KB.
+- Each cut or limit is a strike. Three strikes in 10 seconds stop the tile: attn shows why, with a Restart button, in its place.
+
+Honest tiles stay far below: the reference tiles take at most 1.2 ms an entry and build at most 383 elements a render.
+
+#### When it goes wrong
+
+A script that fails to start, errs in an entry, or is stopped shows attn's card in its place with the reason, and `attn view read --path <folder>/view.md` lists the same problem with the script's line, such as:
+
+```text
+problem: line 177: runtime error: board.luau:177: attempt to index nil with 'title'
+stack traceback:
+	[C]: in ?
+	board.luau:177: in function 'render' Fix board.luau and save it: the tile runs the new script at once, and this problem goes when it runs.
+script: board.luau (runs in the app)
+```
+
+Save the script and the tile starts it again from its top level; the problem goes once it runs.
+
+attn checks a script only by running it, in the app, while a window shows its tile: a script that does not parse shows as a problem then, with its line. So read the `script:` line of `view read` first:
+
+- `script: board.luau (runs in the app)`: a window runs it, and the problems listed are all it has.
+- `script: board.luau (not running: ...)`: no window shows the tile, as when it opened behind another tab, so nothing has checked the script. Ask the user to show the tile, then read again.
+
+The plain `view read` lists the answers the script gave (`answer: name = value`) and each source's state. `attn view read --path <folder>/view.md --json` also gives the view's values, under `values`: what `tile.value` returns.
+
+#### Reference tiles
+
+Each tile below runs as it is. Copy one, then change it.

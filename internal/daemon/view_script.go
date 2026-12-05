@@ -9,9 +9,9 @@ import (
 	"github.com/victorarias/attn/internal/store"
 )
 
-// scriptReports holds, for each connected app, the last problem each scripted
-// tile it shows reported, by tile. A report lives while its app stays
-// connected: an app that connects again reports its problems again.
+// scriptReports holds, for each connected app, the last report of each
+// scripted tile it runs, by tile. A report lives while its app stays
+// connected: an app that connects again reports its tiles again.
 type scriptReports struct {
 	mu       sync.Mutex
 	byClient map[*wsClient]map[string]scriptReport
@@ -25,7 +25,7 @@ type scriptReport struct {
 
 func (d *Daemon) handleViewScriptReport(client *wsClient, msg *protocol.ViewScriptReportMessage) {
 	reports := &d.scriptReports
-	if msg.Problem == nil {
+	if !msg.Runs {
 		reports.mu.Lock()
 		delete(reports.byClient[client], msg.TileID)
 		reports.mu.Unlock()
@@ -44,7 +44,7 @@ func (d *Daemon) handleViewScriptReport(client *wsClient, msg *protocol.ViewScri
 	if reports.byClient[client] == nil {
 		reports.byClient[client] = map[string]scriptReport{}
 	}
-	reports.byClient[client][msg.TileID] = scriptReport{view: d.viewAnswersKey(document), problem: *msg.Problem, line: protocol.Deref(msg.Line)}
+	reports.byClient[client][msg.TileID] = scriptReport{view: d.viewAnswersKey(document), problem: protocol.Deref(msg.Problem), line: protocol.Deref(msg.Line)}
 }
 
 // scriptedTileDocument is the view file the tile tileID of profileID shows,
@@ -68,18 +68,21 @@ func (d *Daemon) forgetScriptReports(client *wsClient) {
 	d.scriptReports.mu.Unlock()
 }
 
-// scriptProblems are the problems the apps last reported for the scripts of
-// the tiles that show document, each once.
-func (d *Daemon) scriptProblems(document tileDocument, script string) []protocol.ViewProblem {
+// scriptState says whether an app runs the script of a tile that shows
+// document, and the problems the apps last reported for it, each once.
+func (d *Daemon) scriptState(document tileDocument, script string) (runs bool, problems []protocol.ViewProblem) {
 	view := d.viewAnswersKey(document)
 	reports := &d.scriptReports
 	reports.mu.Lock()
 	defer reports.mu.Unlock()
-	var problems []protocol.ViewProblem
 	seen := map[scriptReport]bool{}
 	for _, tiles := range reports.byClient {
 		for _, report := range tiles {
-			if report.view != view || seen[report] {
+			if report.view != view {
+				continue
+			}
+			runs = true
+			if report.problem == "" || seen[report] {
 				continue
 			}
 			seen[report] = true
@@ -90,5 +93,5 @@ func (d *Daemon) scriptProblems(document tileDocument, script string) []protocol
 			})
 		}
 	}
-	return problems
+	return runs, problems
 }

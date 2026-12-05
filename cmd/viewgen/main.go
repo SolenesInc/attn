@@ -10,7 +10,7 @@ import (
 
 func main() {
 	if len(os.Args) != 5 {
-		fatal(fmt.Errorf("usage: viewgen <fixtures directory> <view.tsp> <reference.md> <view_parts.rs>"))
+		fatal(fmt.Errorf("usage: viewgen <language fixtures directory> <view.tsp> <reference.md> <view_parts.rs>"))
 	}
 	reference, err := catalog.NewReference(os.DirFS(os.Args[1]))
 	if err != nil {

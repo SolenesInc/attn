@@ -37,10 +37,12 @@ pub struct Given {
     pub reduced_motion: bool,
 }
 
-/// A change in what is wrong with a tile's script: `problem` is none once it runs again.
+/// A change in a tile's script: it started, failed, was stopped or runs again, or the tile is
+/// gone and `runs` is false.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Report {
     pub tile: String,
+    pub runs: bool,
     pub problem: Option<String>,
     pub line: Option<u32>,
 }
@@ -80,7 +82,7 @@ struct Tile {
     account: RefCell<Account>,
     life: RefCell<Life>,
     render_error: RefCell<Option<String>>,
-    reported: RefCell<Option<String>>,
+    reported: RefCell<Option<Option<String>>>,
     restart: Rc<Cell<bool>>,
     drawn: Cell<u64>,
     shown: Cell<bool>,
@@ -186,6 +188,11 @@ impl<S: 'static> Scripts<S> {
             }
             Life::Running => surface::<S>(&tile, dark, reduced_motion),
         };
+        if *tile.reported.borrow() != Some(tile.problem())
+            && let Some(waker) = self.waker.borrow().clone()
+        {
+            waker();
+        }
         let doors = tile.doors.clone();
         col()
             .key(format!("tile.{}.script", tile.key))
@@ -507,8 +514,8 @@ impl<S: 'static> Scripts<S> {
         }
     }
 
-    /// Forgets every tile not in `keep`, with its VM. The next [`Scripts::reports`] clears the
-    /// problem of each forgotten tile that had one.
+    /// Forgets every tile not in `keep`, with its VM. The next [`Scripts::reports`] says each
+    /// forgotten tile it reported runs no more.
     pub fn forget(&mut self, keep: &HashSet<String>) {
         let forgotten = &mut self.forgotten;
         self.tiles.borrow_mut().retain(|key, tile| {
@@ -520,34 +527,36 @@ impl<S: 'static> Scripts<S> {
         });
     }
 
-    /// Makes the next [`Scripts::reports`] give the problem of every tile that has one, for a
-    /// home that heard none of them.
+    /// Reports every tile again, as to a home that has heard none of them.
     pub fn report_again(&mut self) {
         for tile in self.tiles.borrow().values() {
             *tile.reported.borrow_mut() = None;
         }
     }
 
-    /// What changed about each tile's problem since the last call.
+    /// What changed in each tile's script since the last call: a tile that started, failed, was
+    /// stopped or runs again, and a forgotten tile.
     pub fn reports(&mut self) -> Vec<Report> {
         let mut reports: Vec<Report> = self
             .forgotten
             .drain(..)
             .map(|tile| Report {
                 tile,
+                runs: false,
                 problem: None,
                 line: None,
             })
             .collect();
         for tile in self.tiles.borrow().values() {
             let problem = tile.problem();
-            if *tile.reported.borrow() != problem {
+            if *tile.reported.borrow() != Some(problem.clone()) {
                 reports.push(Report {
                     tile: tile.key.clone(),
+                    runs: true,
                     line: problem.as_deref().and_then(line_of),
                     problem: problem.clone(),
                 });
-                *tile.reported.borrow_mut() = problem;
+                *tile.reported.borrow_mut() = Some(problem);
             }
         }
         reports

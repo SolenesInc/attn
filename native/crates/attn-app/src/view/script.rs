@@ -182,6 +182,7 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     for report in state.views.scripts.reports() {
         let _ = state.daemon.send(&ViewScriptReportMessage {
             tile_id: report.tile,
+            runs: report.runs,
             problem: report.problem,
             line: report.line.map(i64::from),
             ..ViewScriptReportMessage::new()

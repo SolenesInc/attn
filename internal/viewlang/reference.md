@@ -579,3 +579,972 @@ archive: scripts/archive.sh {id}
 :::script file="board.luau"
 :::
 ```
+
+### Writing a tile script
+
+A script part hands the whole tile to a Luau script: it builds the tile from elements, draws freely on canvases, moves things every frame, and hears the keyboard and the pointer. Write one when the parts above cannot draw what the user needs, such as a board whose cards they drag, a dashboard with its own motion, or a game. For lists, tables, questions and charts, the parts are simpler and an agent can read what they show.
+
+The script runs in the app, on the user's machine, when its tile is shown. It cannot read files, reach the network or start programs. It reaches attn only through `require("@attn/tile")`: the view's values in, the view's own `:::commands` out, answers, state while the tile is open, and the tile's size. You cannot see the tile: `attn view read` gives you its values, answers and errors, and the user sees how it looks.
+
+A scripted tile needs the experimental settings `views_enabled` and `scripted_tiles_enabled`. With the second off, the view shows the script part as a problem.
+
+#### The view and the script
+
+Put the view file and its script in one folder, and show it with `attn open <folder>/view.md`. The view begins with a `# Title` that names the tile, names its sources with `:::data` and its commands with `:::commands`, and ends with the `:::script` part. Each file under Reference tiles below is complete.
+
+A script file is one Luau module of at most 256 KB, with no `require` of other files. It returns either a render function or a table:
+
+```luau
+local ui = require("@rune/ui")
+local tile = require("@attn/tile")
+
+local count = 0                         -- the top level runs once, when the tile starts
+
+return {
+	frame = function(dt: number)        -- optional: once a display frame while tile.animate(true)
+	end,
+	render = function(view)             -- required: returns the tile's one root element
+		return ui.col({ pad = 16, gap = 8 }, {
+			ui.text(`{count} presses`, { size = 20, weight = "semibold" }),
+			ui.button({ label = "Press", onPress = function() count += 1 end }),
+		})
+	end,
+}
+```
+
+- The top level runs once when the tile starts, and again from scratch when you save the script: keep the tile's state in local variables there.
+- `render(view)` builds the tile and returns one element. attn calls it again after every handler, `frame` and `tile.changed` event. It must only build: it cannot wait, and it cannot run commands. `view.dark` is true in the dark theme and `view.reducedMotion` when the user asked for less motion.
+- Handlers (`onPress`, `onKey`, `onDrag`, `onToggle`, `onPointer`) and `tile.changed` connections change the locals, then attn renders.
+- `task.spawn`, `task.delay(seconds, fn)`, `task.wait(seconds)` and `task.cancel(thread)` time things inside handlers and spawned tasks, never inside `render` or `frame`.
+- There is no clock: add up `dt` for elapsed time. `math.random` works. `print` goes nowhere you can read: show what you need to see in the tile.
+- `--!strict` only helps an editor: a type mistake does not stop the tile.
+
+#### @attn/tile
+
+| Call | What it does |
+|---|---|
+| `tile.value(name)` | A copy of the view's value `name`: a `:::data` part's `as=` field, or a top-level field of its data. A `file=` or `attn=` value is there at once; a `run=` value is `nil` until the user starts the view's commands and the command has printed. |
+| `tile.changed:Connect(fn(name, value))` | Runs when a value changes (`name` is its name, `value` the new copy), when the tile's size changes (`"box"`), and when a hidden tile shows again (`"shown"`, with `value.away` the seconds it was hidden). |
+| `tile.answer(name, value)` | Saves an answer, as a question does: any value a JSON object can hold. The user sends the view's answers to the agent that opened it, and the responses file holds them under `answers` by name. `attn view read` shows them before the user sends. Answers outlive the tile and the app. A table with items `1..n` is saved as a list and any other table as an object, so an empty table is `{}`. |
+| `tile.answers()` | Every answer the view holds, by name, including those given before the tile was last closed; an empty table when there are none. |
+| `tile.state(key)`, `tile.setState(key, value)` | Small state kept while the window shows the tile, at most 64 KB. It is gone when the tile closes: keep what must last in an answer. |
+| `tile.run(command, args?)` | Runs the view's `:::commands` entry `command`, once per handler, from a handler of the user's own press, key, drag or toggle; from `frame` or the top level it errors. A string `args` reaches the command as its typed text, any other value as JSON. The user starts the view's commands first, as for any view. |
+| `tile.animate(on)` | Asks for `frame(dt)` every display frame (`true`), or stops asking (`false`). |
+| `tile.key(name)` | Whether a key the tile declared in `ui.keys` is held down now, such as `"Left"`, `"Space"` or `"a"`, in any case. Read it in `frame`. |
+| `tile.box()` | `{ w, h }`, the tile's size in points: `0, 0` before its first layout, so treat 0 as wide. |
+| `tile.canvas(name)` | The drawing named `name`, which a `ui.canvas({ draw = name })` shows. Call it at the top level. See Canvas. |
+
+#### @rune/ui
+
+Containers take `(props, children)`: `ui.col` stacks its children, `ui.row` lines them up, `ui.box` holds them as a row whose `pin`ned children sit on top, out of the flow. `ui.spacer()` takes the free room in a row or a column. A child is an element, a string or number (drawn as text), or `nil` to skip.
+
+- `ui.text(content, props?)`: one run of text. `ui.rich(items, props?)` mixes runs: each item is a string or `{ text, color, bold, weight, italic, mono, size, underline, strike, href }`, and `onLink` hears a pressed `href`.
+- `ui.virtualList({ count, renderRow = fn(i), estimatedRowHeight, rowKey = fn(i), version, rowVersions, key, gap })`: a long list that builds only the rows in view. Give it `grow = 1`, or it sizes to all its rows. Bump `version` when rows are added, removed or reordered.
+- `ui.each(items, key, version, build)`: one child per item, rebuilt only when that item's `version` field changes.
+- `ui.hex("#rrggbb")`: a colour outside the palette.
+
+Props every element takes, spelled as here:
+
+- Size: `w`, `h` (points, `"full"` or `"40%"`), `grow`, `shrink`, `minW`, `maxW`, `minH`, `maxH`, `aspect`.
+- Spacing: `pad`, `px`, `py`, `pt`, `pr`, `pb`, `pl`, the same with `m` for margins, `gap`, `align` (`start`, `center`, `end`, `stretch`), `justify` (`start`, `center`, `end`, `between`), `center`, `wrap`, `cols`.
+- Look: `fill`, `border`, `borderWidth`, `radius`, `clip`, `opacity`, `shadow`, `gradient`, `hover`, `press`, `cursor`, `selected`, `disabled`.
+- Text, on `ui.text` and `ui.rich`: `size`, `weight` (`regular`, `medium`, `semibold`, `bold`), `color`, `mono`, `tabular`, `truncate`, `maxLines`, `noWrap`, `textAlign` (`start`, `center`, `end`), `lineHeight`.
+- Input: `key`, `onPress`, `onHover`, `focusable`, `role`, `label`, `help` (a tooltip).
+- Place and motion: `pin = { left, top, right, bottom }` (points from the edges of the parent `ui.box`; give two to place a label, all four to cover the box), `offset = { x, y }`, `scale`, `rotate` (degrees), `raise` (draw above siblings), `layout = true` (spring to a new place), `matched = "name"` (fly between two renders), `enter` and `exit` (such as `"fade slide-up:8 spring:0.25"`, or `"none"`).
+
+A wrong type stops the script with an error naming the prop, such as `pad must be a number, got string`. Flags take `true`, not `1`.
+
+Colours are attn's palette names: `bg`, `panel`, `tile`, `elevated`, `selected`, `input`, `button`, `border`, `border-hover`, `border-subtle`, `focus`, `text`, `text-2`, `text-3`, `muted`, `accent`, `brand`, `primary`, `on-primary`, `success`, `warning`, `error`, and the states `working`, `waiting`, `idle`, `approval`. They follow the theme. An unknown name draws nothing and raises no error, so check the spelling.
+
+#### attn's elements
+
+| Element | Props | What it is |
+|---|---|---|
+| `ui.keys(props, children)` | `keys = { { "Left", "move" }, ... }`, `onKey = fn(e)`, `autofocus` | The tile's keyboard. Wrap the tile's root in it and list every key the tile uses. `e.name` is `Up`, `Down`, `Left`, `Right`, `Enter`, `Escape`, `Home`, `End`, `PageUp`, `PageDown`, `Backspace`, `Delete`, `Space`, or one lowercase character; `e.shift` is true with Shift. The list matches names in any case. A key not on the list stays attn's. |
+| `ui.button(props)` | `label`, `look` (`"primary"`, `"quiet"`, `"danger"`), `disabled`, `onPress` | attn's button. |
+| `ui.switch(props)` | `label`, `on`, `onToggle = fn(e)` (`e.on` is the new value), `name`, `disabled` | attn's switch. |
+| `ui.drag(props, children)` | `onDrag = fn(e)` | Makes its child draggable by mouse and touch. `e.phase` is `down`, `move` or `up`; `e.x`, `e.y` are inside the child, `e.dx`, `e.dy` the distance since the press, `e.w`, `e.h` the child's size. |
+| `ui.canvas(props)` | `draw` (required), `onPointer = fn(e)` | Shows the drawing `tile.canvas(draw)` holds, clipped to its box. `onPointer` runs on every pointer move over the canvas, pressed or not, with `e.x`, `e.y` and `e.down`; nothing runs when the pointer leaves, and `cv:pointer()` then says it is outside. |
+
+Keys reach the tile while it holds the keyboard. Escape gives the keyboard back to attn, and ↩ on the tile gives it to the tile again. Chords with ⌘, Ctrl or Alt stay attn's.
+
+#### Canvas
+
+```luau
+local cv = tile.canvas("field")             -- at the top level
+
+-- anywhere after the top level: render, frame, a handler or a tile.changed connection
+local w, h = cv:size()                      -- the size it was last painted at: 0, 0 until its first paint
+cv:clear()
+cv:rect(0, 0, w, h, "panel", 6)             -- x, y, w, h, colour, radius?
+cv:circle(x, y, 6, "accent")                -- x, y, r, colour
+cv:line(x1, y1, x2, y2, 2, "text-3")        -- ..., width, colour
+cv:path({ x1, y1, x2, y2, x3, y3 }, 3, "warning", closed?)  -- points, width, colour
+cv:fill({ x1, y1, x2, y2, x3, y3 }, "success")      -- a filled polygon
+
+-- in render:
+ui.canvas({ draw = "field", grow = 1, w = "full" })
+```
+
+- Points are inside the canvas, from its top left. Nothing draws outside the canvas's box.
+- A tile that draws only when something changes draws in its `tile.changed` connection when `name` is `"box"`: that runs after the first layout and after each resize, once the canvas has its new size. A tile that moves draws in `frame`.
+- A drawing stays until you clear it, and paints in the order you added to it.
+- A colour is a palette name, `"#rrggbb"` or `"#rrggbbaa"`, or a number `0xRRGGBBAA`. An unknown name draws magenta. `cv:color(name, alpha?)` turns a palette name into that number, with `alpha` from 0 to 1. Palette numbers differ between the themes: fetch them again when `view.dark` changes.
+- `cv:pointer()` gives `x, y, inside, down` for the pointer over the canvas; read it in `frame`. `cv:count()` is the number of operations the drawing holds.
+- There is no text or image on a canvas: put a `ui.text` over it with `pin`.
+- To redraw less, stack two canvases in a `ui.box`: one in the flow, one with `pin = { left = 0, top = 0, right = 0, bottom = 0 }` above it. Paint, below, keeps finished strokes on one and the stroke under the pointer on the other.
+
+For thousands of objects, fill a `buffer` and draw it in one call:
+
+| Call | Each record, little-endian | Bytes |
+|---|---|---|
+| `cv:circles(buf, n)` | `x, y, r` as f32, colour as u32 | 16 |
+| `cv:rects(buf, n)` | `x, y, w, h, radius` as f32, colour as u32 | 24 |
+| `cv:lines(buf, n)` | `x1, y1, x2, y2, width` as f32, colour as u32 | 24 |
+
+#### Frames and input
+
+A tile that moves by itself calls `tile.animate(true)` and exports `frame(dt)`, where `dt` is the seconds since its last frame, at most 0.1. Move things by `dt`, never by frames: a tile that costs too much gets fewer frames.
+
+- A tile gets frames only while it is shown. A hidden tile runs nothing. When it shows again it hears `changed("shown", { away = seconds })` once: a game pauses itself there.
+- Call `tile.animate(false)` once nothing moves, as Board does when the dropped card settles. A tile at rest costs nothing.
+- For things that settle, let attn animate: `layout = true`, `enter`, `exit` and `matched` cost no script time.
+- A pointer move shows in the same frame. A key `onKey` hears shows one frame later, and a held key read with `tile.key` in `frame` two frames later.
+
+#### Limits
+
+attn keeps every tile inside these limits, and a tile cannot turn them off.
+
+- One entry (the top level, a `frame`, a `render` or a handler) stops after 8 ms of CPU; the top level gets 150 ms when the tile starts.
+- All shown tiles share 8 ms of each display frame, counted as the time the app takes to draw what they changed. A tile that takes more gets fewer frames: its own motion slows, and the app's does not.
+- One render builds at most 4,000 elements. Use `ui.virtualList` for long lists.
+- A tile's canvases hold at most 50,000 operations together (a path or a fill counts one per point), at most 16 canvases, and paint each point of their area at most 64 times a frame.
+- A tile's script holds at most 4 MB of memory, and `tile.setState` at most 64 KB.
+- Each cut or limit is a strike. Three strikes in 10 seconds stop the tile: attn shows why, with a Restart button, in its place.
+
+Honest tiles stay far below: the reference tiles take at most 1.2 ms an entry and build at most 383 elements a render.
+
+#### When it goes wrong
+
+A script that fails to start, errs in an entry, or is stopped shows attn's card in its place with the reason, and `attn view read --path <folder>/view.md` lists the same problem with the script's line, such as:
+
+```text
+problem: line 177: runtime error: board.luau:177: attempt to index nil with 'title'
+stack traceback:
+	[C]: in ?
+	board.luau:177: in function 'render' Fix board.luau and save it: the tile runs the new script at once, and this problem goes when it runs.
+script: board.luau (runs in the app)
+```
+
+Save the script and the tile starts it again from its top level; the problem goes once it runs.
+
+attn checks a script only by running it, in the app, while a window shows its tile: a script that does not parse shows as a problem then, with its line. So read the `script:` line of `view read` first:
+
+- `script: board.luau (runs in the app)`: a window runs it, and the problems listed are all it has.
+- `script: board.luau (not running: ...)`: no window shows the tile, as when it opened behind another tab, so nothing has checked the script. Ask the user to show the tile, then read again.
+
+The plain `view read` lists the answers the script gave (`answer: name = value`) and each source's state. `attn view read --path <folder>/view.md --json` also gives the view's values, under `values`: what `tile.value` returns.
+
+#### Reference tiles
+
+Each tile below runs as it is. Copy one, then change it.
+
+##### board.md and board.luau
+
+Cards in four columns. The user drags a card with the pointer, or moves the highlighted one with ⇧ and the arrows. It shows `ui.drag`, a spring stepped in `frame`, `layout` motion, `ui.keys`, answers, and state. Its `cards.json` holds `{ "columns": ["Backlog", "Doing", "Review", "Done"], "cards": [{ "id": "c-1", "title": "Write the brief", "column": 1 }] }`.
+
+```markdown
+# Board
+
+:::data file="cards.json" as="board"
+:::
+
+:::script file="board.luau"
+:::
+```
+
+```luau
+--!strict
+-- Board with a physical feel. The script owns the dragged card's motion: on every frame it
+-- steps a spring that pulls the card toward the pointer, tilts it by its speed, and after the
+-- drop flies it into its slot. The cards that make room are ordinary rows with `layout = true`,
+-- which Rune springs to their new places.
+local ui = require("@rune/ui")
+local tile = require("@attn/tile")
+
+type Card = { id: string, title: string, column: number }
+
+local CARD_H, GAP, PAD = 34, 6, 16
+local STEP = CARD_H + GAP
+local board = tile.value("board")
+local names: { string } = board.columns
+local columns: { { Card } } = { {}, {}, {}, {} }
+for _, c in board.cards do
+	table.insert(columns[c.column], c)
+end
+local saved = tile.state("columns")
+if saved then
+	local byId = {}
+	for _, col in columns do
+		for _, c in col do byId[c.id] = c end
+	end
+	columns = { {}, {}, {}, {} }
+	for ci, ids in saved do
+		for _, id in ids do table.insert(columns[ci], byId[id]) end
+	end
+end
+
+local sel = { col = 1, row = 1 }
+local moves = 0
+-- The card in the hand: where it started, where the pointer wants it (tx, ty), and where the
+-- spring has it (x, y) with its speed. After the drop `held` is false and it flies to 0, 0.
+local hand: { id: string, col: number, row: number, tx: number, ty: number, x: number, y: number, vx: number, vy: number, held: boolean }? = nil
+local STIFF, DAMP = 380, 26
+
+local function colWidth(): number
+	local b = tile.box()
+	local w = if b.w > 0 then b.w else 900
+	return (w - PAD * 2 - 12 * 3) / 4 + 12
+end
+
+local function save()
+	local ids = {}
+	for ci, col in columns do
+		ids[ci] = {}
+		for _, c in col do table.insert(ids[ci], c.id) end
+	end
+	tile.setState("columns", ids)
+end
+
+local function move(fromCol: number, fromRow: number, toCol: number, toRow: number)
+	local card = table.remove(columns[fromCol], fromRow) :: Card
+	toRow = math.clamp(toRow, 1, #columns[toCol] + 1)
+	table.insert(columns[toCol], toRow, card)
+	sel = { col = toCol, row = toRow }
+	if fromCol ~= toCol or fromRow ~= toRow then
+		moves += 1
+		tile.answer("last_move", { card = card.id, from = names[fromCol], to = names[toCol], position = toRow })
+		tile.answer("moves", moves)
+		save()
+	end
+	return toRow
+end
+
+-- The slot under the card in the hand: its column, and its row among that column's other cards.
+local function target(): (number, number)
+	local h = hand :: any
+	local col = math.clamp(h.col + math.floor(h.tx / colWidth() + 0.5), 1, 4)
+	local others = #columns[col] - (if col == h.col then 1 else 0)
+	local row = math.clamp(h.row + math.floor(h.ty / STEP + 0.5), 1, others + 1)
+	return col, row
+end
+
+local function onDrag(c: Card, ci: number, ri: number, e: any)
+	if e.phase == "down" then
+		hand = { id = c.id, col = ci, row = ri, tx = 0, ty = 0, x = 0, y = 0, vx = 0, vy = 0, held = true }
+		sel = { col = ci, row = ri }
+		tile.animate(true)
+	elseif hand and hand.held and e.phase == "move" then
+		hand.tx, hand.ty = e.dx, e.dy
+	elseif hand and hand.held and e.phase == "up" then
+		local tc, tr = target()
+		local from = hand
+		-- The card changes slots here, so its offset is re-based on the new slot: it stays where
+		-- it is on screen, and the spring then carries it home.
+		local placed = move(from.col, from.row, tc, tr)
+		from.x -= (tc - from.col) * colWidth()
+		from.y -= (placed - from.row) * STEP
+		from.col, from.row = tc, placed
+		from.tx, from.ty, from.held = 0, 0, false
+	end
+end
+
+local function onKey(e: any)
+	if hand then return end
+	local col = columns[sel.col]
+	if e.shift then
+		if e.name == "Left" and sel.col > 1 then move(sel.col, sel.row, sel.col - 1, sel.row)
+		elseif e.name == "Right" and sel.col < 4 then move(sel.col, sel.row, sel.col + 1, sel.row)
+		elseif e.name == "Up" then move(sel.col, sel.row, sel.col, sel.row - 1)
+		elseif e.name == "Down" then move(sel.col, sel.row, sel.col, sel.row + 1)
+		end
+		return
+	end
+	if e.name == "Up" then sel.row = math.max(1, sel.row - 1)
+	elseif e.name == "Down" then sel.row = math.min(#col, sel.row + 1)
+	elseif e.name == "Left" then
+		sel.col = math.max(1, sel.col - 1)
+		sel.row = math.clamp(sel.row, 1, math.max(1, #columns[sel.col]))
+	elseif e.name == "Right" then
+		sel.col = math.min(4, sel.col + 1)
+		sel.row = math.clamp(sel.row, 1, math.max(1, #columns[sel.col]))
+	end
+end
+
+local narrow = false
+
+local function face(c: Card, lifted: boolean, selected: boolean)
+	return ui.row({
+		w = "full", h = CARD_H, px = if narrow then 8 else 10, gap = 8, align = "center", radius = 6, enter = "none", exit = "none",
+		fill = if lifted then "elevated" else "panel",
+		border = if selected then "focus" elseif lifted then "border-hover" else "border-subtle",
+		borderWidth = if selected then 2 else 1,
+	}, {
+		ui.text(c.title, { size = 13, weight = "medium", enter = "none", exit = "none" }),
+		ui.spacer(),
+		if narrow then nil else ui.text(c.id, { size = 11, color = "text-3", enter = "none", exit = "none" }),
+	})
+end
+
+local function card(c: Card, ci: number, ri: number, shift: number)
+	local h = if hand and hand.id == c.id then hand else nil
+	local selected = sel.col == ci and sel.row == ri
+	if h then
+		-- In the hand the card takes no room in its lane (the gap at its target does), so it is a
+		-- zero-height row whose face hangs out of it, moved by the spring.
+		local speed = math.clamp(h.vx * 0.012, -7, 7)
+		return ui.drag({
+			key = c.id, w = "full", h = if h.held then 0 else nil, mb = if h.held then -GAP else nil, raise = true,
+			offset = { x = h.x, y = h.y - shift }, rotate = speed, scale = if h.held then 1.05 else 1.02,
+			cursor = "grabbing", enter = "none", exit = "none",
+			onDrag = function(e: any) onDrag(c, ci, ri, e) end,
+		}, { ui.box({ w = "full", enter = "none", exit = "none" }, { face(c, true, selected) }) })
+	end
+	return ui.drag({
+		key = c.id, w = "full", layout = true, cursor = "grab", enter = "none", exit = "none",
+		onDrag = function(e: any) onDrag(c, ci, ri, e) end,
+	}, { ui.box({ w = "full", enter = "none", exit = "none" }, { face(c, false, selected) }) })
+end
+
+return {
+	frame = function(dt: number)
+		local h = hand
+		if not h then
+			tile.animate(false)
+			return
+		end
+		-- A spring toward the pointer (or toward the slot after the drop), in two half steps so a
+		-- slow frame stays stable.
+		for _ = 1, 2 do
+			local step = dt / 2
+			h.vx += (STIFF * (h.tx - h.x) - DAMP * h.vx) * step
+			h.vy += (STIFF * (h.ty - h.y) - DAMP * h.vy) * step
+			h.x += h.vx * step
+			h.y += h.vy * step
+		end
+		if not h.held and math.abs(h.x) + math.abs(h.y) < 0.5 and math.abs(h.vx) + math.abs(h.vy) < 4 then
+			hand = nil
+			tile.animate(false)
+		end
+	end,
+	render = function(view)
+		narrow = tile.box().w > 0 and tile.box().w < 640
+		local tc, tr = nil, nil
+		if hand and hand.held then
+			tc, tr = target()
+		end
+		local cols = {}
+		for ci, col in columns do
+			local cards = {}
+			local placed = 0 -- cards laid out so far, not counting the one in the hand
+			local shift = 0 -- how far the gap pushed the hand's own row down
+			for ri, c in col do
+				local inHand = hand ~= nil and hand.held and hand.id == c.id
+				if tc == ci and tr == placed + 1 and not inHand then
+					table.insert(cards, ui.box({ key = "gap", w = "full", h = CARD_H, radius = 6, border = "focus", fill = "selected", layout = true, enter = "fade spring:0.15", exit = "none" }))
+					tr = nil
+				elseif tc == ci and tr == placed + 1 and inHand then
+					table.insert(cards, ui.box({ key = "gap", w = "full", h = CARD_H, radius = 6, border = "focus", fill = "selected", layout = true, enter = "fade spring:0.15", exit = "none" }))
+					shift = STEP
+					tr = nil
+				end
+				table.insert(cards, card(c, ci, ri, if inHand then shift else 0))
+				if not inHand then placed += 1 end
+			end
+			if tc == ci and tr ~= nil then
+				table.insert(cards, ui.box({ key = "gap", w = "full", h = CARD_H, radius = 6, border = "focus", fill = "selected", layout = true, enter = "fade spring:0.15", exit = "none" }))
+			end
+			table.insert(cols, ui.col({ key = "col-" .. ci, grow = 1, w = 0, h = "full", gap = 8, raise = hand ~= nil and hand.col == ci }, {
+				ui.row({ gap = 6, align = "center", px = 4 }, {
+					ui.text(names[ci], { size = 12, weight = "semibold", color = "text-2" }),
+					ui.text(tostring(#col), { size = 12, color = "text-3", tabular = true }),
+				}),
+				ui.col({ key = "lane-" .. ci, grow = 1, w = "full", gap = GAP, pad = 6, radius = 8, border = if tc == ci then "focus" else "border-subtle" }, cards),
+			}))
+		end
+		return ui.keys({
+			keys = { { "Left", "select" }, { "Right", "" }, { "Up", "" }, { "Down", "" }, { "Shift+arrow", "move card" } },
+			onKey = onKey, autofocus = true,
+		}, {
+			ui.row({ grow = 1, w = "full", h = "full", gap = if narrow then 6 else 12, pad = if narrow then 8 else PAD }, cols),
+		})
+	end,
+}
+```
+
+##### motion.md and motion.luau
+
+A list that opens into a detail, staggered entrances, a rolling number, and buttons that orbit while staying pressable. It shows declared motion (`matched`, `enter`, `layout`) beside motion the script steps in `frame`, and `task`.
+
+```markdown
+# Motion
+
+:::script file="motion.luau"
+:::
+```
+
+```luau
+--!strict
+-- Motion showcase. Declared motion (Rune runs it): the row-to-detail flight (`matched`), the
+-- staggered entrances (`enter`), and rows that slide when the order changes (`layout`).
+-- Script-driven motion (this file steps it in `frame`): the rolling number, and a ring of real
+-- buttons that orbit, each still pressable while it moves.
+local ui = require("@rune/ui")
+local tile = require("@attn/tile")
+
+local agents = {
+	{ id = "a1", name = "Planner", score = 72, note = "Splits the work into seeds and orders them." },
+	{ id = "a2", name = "Builder", score = 55, note = "Implements one seed and proves it works." },
+	{ id = "a3", name = "Reviewer", score = 91, note = "Reads the change against its plan." },
+	{ id = "a4", name = "Prototyper", score = 38, note = "Builds options so a choice can be made by trying." },
+	{ id = "a5", name = "Pathfinder", score = 64, note = "Investigates until the next step is clear." },
+	{ id = "a6", name = "Orchestrator", score = 80, note = "Delegates, advises and judges completion." },
+}
+local open: string? = nil
+local shownRows = 0 -- rows entered so far: the stagger adds one every 60 ms
+local staggering: thread? = nil
+
+-- The rolling number: `shown` chases `target` on a spring, one step a frame.
+local target, shown, speed = 1284, 1284, 0
+-- The orbit: six buttons on a ring, turned by the script on every frame.
+local orbiting = true
+local angle = 0
+local pressed = 0
+local t = 0
+
+local function wake()
+	tile.animate(orbiting or math.abs(target - shown) > 0.5 or math.abs(speed) > 1)
+end
+
+local function stagger()
+	if staggering then task.cancel(staggering) end
+	shownRows = 0
+	staggering = task.spawn(function()
+		for i = 1, #agents do
+			task.wait(0.06)
+			shownRows = i
+		end
+		staggering = nil
+	end)
+end
+
+local function shuffle()
+	for _, a in agents do
+		a.score = math.random(10, 99)
+	end
+	table.sort(agents, function(a, b) return a.score > b.score end)
+end
+
+local function bump(by: number)
+	target += by
+	wake()
+end
+
+local function row(a: any)
+	return ui.row({
+		key = a.id, layout = true, matched = "agent-" .. a.id, h = 36, px = 12, gap = 10, align = "center", radius = 6,
+		fill = "panel", hover = "selected", cursor = "pointer", enter = "fade slide-up:14 spring:0.35:0.2",
+		onPress = function() open = a.id end,
+	}, {
+		ui.text(a.name, { size = 13, weight = "medium" }),
+		ui.spacer(),
+		ui.box({ w = 110, h = 6, radius = 3, fill = "border-subtle" }, {
+			ui.box({ w = `{a.score}%`, h = 6, radius = 3, fill = "accent", layout = true }),
+		}),
+		ui.text(tostring(a.score), { size = 12, color = "text-2", tabular = true, w = 24 }),
+	})
+end
+
+local function detail(a: any)
+	return ui.col({
+		key = "detail", matched = "agent-" .. a.id, grow = 1, pad = 16, gap = 10, radius = 10, fill = "elevated", border = "border", cursor = "pointer",
+		onPress = function() open = nil end,
+	}, {
+		ui.text(a.name, { size = 20, weight = "semibold" }),
+		ui.text(a.note, { size = 13, color = "text-2" }),
+		ui.text(`Score {a.score}. Press Escape or click to go back.`, { size = 12, color = "text-3" }),
+	})
+end
+
+local function digits(): any
+	local text = tostring(math.floor(shown + 0.5))
+	-- Each digit sits in its own box and dips by how fast the number is moving.
+	local out = {}
+	local dip = math.clamp(speed * 0.004, -6, 6)
+	for i = 1, #text do
+		table.insert(out, ui.text(string.sub(text, i, i), { key = "d" .. (#text - i), size = 34, weight = "semibold", tabular = true, offset = { y = dip * ((i % 2) * 2 - 1) } }))
+	end
+	return ui.row({ gap = 1, align = "center", h = 48 }, out)
+end
+
+local function orbit(): any
+	local R = 78
+	local chips = {}
+	for i = 1, 6 do
+		local a = angle + (i - 1) / 6 * math.pi * 2
+		local pulse = 1 + 0.08 * math.sin(t * 3 + i)
+		table.insert(chips, ui.box({ key = "chip-" .. i, pin = { left = 100 - 36, top = 100 - 14 }, offset = { x = math.cos(a) * R, y = math.sin(a) * R * 0.8 }, scale = pulse, rotate = math.sin(a) * 8 }, {
+			ui.button({ label = `+{i * 10}`, look = if i % 2 == 0 then "primary" else nil, onPress = function()
+				pressed += 1
+				bump(i * 10)
+			end }),
+		}))
+	end
+	table.insert(chips, ui.text(`{pressed} pressed`, { pin = { left = 0, top = 92, right = 0 }, size = 12, color = "text-3", textAlign = "center" }))
+	return ui.box({ w = 200, h = 200 }, chips)
+end
+
+stagger()
+wake()
+
+return {
+	frame = function(dt: number)
+		t += dt
+		if orbiting then angle += dt * 0.9 end
+		-- The number: a spring from `shown` to `target`.
+		speed += ((target - shown) * 90 - speed * 17) * dt
+		shown += speed * dt
+		if math.abs(target - shown) < 0.5 and math.abs(speed) < 1 then
+			shown, speed = target, 0
+		end
+		wake()
+	end,
+	render = function(view)
+		local list = {}
+		local shownAgent: any = nil
+		for i, a in agents do
+			if a.id == open then shownAgent = a end
+			if i <= shownRows then table.insert(list, row(a)) end
+		end
+		return ui.keys({
+			keys = { { "s", "shuffle" }, { "e", "replay entrances" }, { "n", "roll the number" }, { "o", "orbit on or off" }, { "Escape", "close" } },
+			onKey = function(e: any)
+				if e.name == "s" then shuffle()
+				elseif e.name == "e" then stagger()
+				elseif e.name == "n" then bump(math.random(-400, 900))
+				elseif e.name == "o" then orbiting = not orbiting; wake()
+				elseif e.name == "Escape" then open = nil
+				end
+			end,
+			autofocus = true,
+		}, {
+			ui.row({ grow = 1, w = "full", h = "full", pad = 16, gap = 20 }, {
+				ui.col({ w = 340, gap = 8 }, {
+					ui.row({ gap = 8, align = "center" }, {
+						ui.button({ label = "Shuffle", onPress = shuffle }),
+						ui.button({ label = "Replay entrances", onPress = stagger }),
+					}),
+					if shownAgent then detail(shownAgent) else ui.col({ gap = 6 }, list),
+				}),
+				ui.col({ grow = 1, gap = 14, align = "center" }, {
+					ui.text("A number the script rolls", { size = 12, color = "text-3" }),
+					digits(),
+					ui.row({ gap = 8 }, {
+						ui.button({ label = "Roll", look = "primary", onPress = function() bump(math.random(-400, 900)) end }),
+						ui.button({ label = "+1", onPress = function() bump(1) end }),
+					}),
+					ui.text("Buttons the script moves on every frame", { size = 12, color = "text-3", mt = 10 }),
+					orbit(),
+					ui.switch({ name = "orbit", label = "Orbit", on = orbiting, onToggle = function() orbiting = not orbiting; wake() end }),
+				}),
+			}),
+		})
+	end,
+}
+```
+
+##### game.md and game.luau
+
+Driftlight, an arcade game drawn on one canvas: 240 motes from buffers in one call each, held keys read in `frame`, a pause when the tile hides, and a best score kept in state.
+
+```markdown
+# Driftlight
+
+:::script file="game.luau"
+:::
+```
+
+```luau
+--!strict
+-- Driftlight: an original arcade game. 240 motes drift over the field: 40 sparks to gather and
+-- 200 embers to avoid. Arrows or WASD steer, Space sends a pulse that throws embers back.
+-- Everything on the field is drawn by this script on a canvas, once a frame.
+local ui = require("@rune/ui")
+local tile = require("@attn/tile")
+
+local cv = tile.canvas("field")
+
+local N, SPARKS = 240, 40
+local REC = 24 -- a mote: x, y, vx, vy, r, kind (0 ember, 1 spark), as f32
+local motes = buffer.create(N * REC)
+local dots = buffer.create(N * 16) -- what cv:circles reads: x, y, r (f32), colour (u32)
+
+local W, H = 0, 0
+local px, py, pvx, pvy = 0, 0, 0, 0
+local score, lives, best = 0, 3, (tile.state("best") or 0) :: number
+local state = "ready" -- ready | playing | paused | over
+local elapsed, safe, pulse, cooldown = 0, 0, -1, 0
+local note = "Press Enter or touch the field to start"
+local seed = 7
+local dark: boolean? = nil
+local EMBER, SPARK, SHIP, RING, HURT = 0, 0, 0, 0, 0
+
+local function rnd(): number
+	seed = (seed * 1103515245 + 12345) % 2147483648
+	return seed / 2147483648
+end
+
+local function place(i: number, kind: number)
+	local o = i * REC
+	local edge = rnd()
+	-- New motes come in from an edge, so nothing appears on top of the lantern.
+	local x, y = rnd() * W, rnd() * H
+	if edge < 0.5 then x = if edge < 0.25 then 0 else W else y = if edge < 0.75 then 0 else H end
+	local speed = (if kind == 1 then 14 else 18) + rnd() * 30 + math.min(elapsed, 120) * 0.4
+	local a = rnd() * math.pi * 2
+	buffer.writef32(motes, o, x)
+	buffer.writef32(motes, o + 4, y)
+	buffer.writef32(motes, o + 8, math.cos(a) * speed)
+	buffer.writef32(motes, o + 12, math.sin(a) * speed)
+	buffer.writef32(motes, o + 16, if kind == 1 then 6 else 2.5 + rnd() * 3)
+	buffer.writef32(motes, o + 20, kind)
+end
+
+local function reset()
+	score, lives, elapsed, safe, pulse, cooldown = 0, 3, 0, 2, -1, 0
+	px, py, pvx, pvy = W / 2, H / 2, 0, 0
+	for i = 0, N - 1 do
+		place(i, if i < SPARKS then 1 else 0)
+	end
+end
+
+local function start()
+	if W == 0 then return end
+	reset()
+	state = "playing"
+	note = ""
+	tile.animate(true)
+end
+
+local function stop(why: string, text: string)
+	state = why
+	note = text
+	tile.animate(false)
+	if score > best then
+		best = score
+		tile.setState("best", best)
+	end
+end
+
+local function draw()
+	cv:clear()
+	local alive = state ~= "ready"
+	if alive then
+		cv:circles(dots, N)
+		if pulse >= 0 then
+			local ring = {}
+			for k = 0, 48 do
+				local a = k / 48 * math.pi * 2
+				table.insert(ring, px + math.cos(a) * pulse)
+				table.insert(ring, py + math.sin(a) * pulse)
+			end
+			cv:path(ring, 2, RING)
+		end
+		local blink = safe > 0 and math.floor(safe * 10) % 2 == 0
+		cv:circle(px, py, 9, if blink then HURT else SHIP)
+		cv:circle(px, py, 4, "tile")
+	end
+end
+
+local function step(dt: number)
+	elapsed += dt
+	safe = math.max(safe - dt, 0)
+	cooldown = math.max(cooldown - dt, 0)
+	-- The lantern: thrust from the held keys, with drag.
+	local ax, ay = 0, 0
+	if tile.key("Left") or tile.key("a") then ax -= 1 end
+	if tile.key("Right") or tile.key("d") then ax += 1 end
+	if tile.key("Up") or tile.key("w") then ay -= 1 end
+	if tile.key("Down") or tile.key("s") then ay += 1 end
+	-- Touch, or a held mouse button: the lantern thrusts toward the finger.
+	local mx, my, inside, down = cv:pointer()
+	if inside and down then
+		local dx, dy = mx - px, my - py
+		local far = math.sqrt(dx * dx + dy * dy)
+		if far > 12 then ax, ay = dx / far, dy / far end
+	end
+	pvx = (pvx + ax * 900 * dt) * (1 - 3 * dt)
+	pvy = (pvy + ay * 900 * dt) * (1 - 3 * dt)
+	px = math.clamp(px + pvx * dt, 9, W - 9)
+	py = math.clamp(py + pvy * dt, 9, H - 9)
+	if pulse >= 0 then
+		pulse += 520 * dt
+		if pulse > 260 then pulse = -1 end
+	end
+	for i = 0, N - 1 do
+		local o = i * REC
+		local x, y = buffer.readf32(motes, o), buffer.readf32(motes, o + 4)
+		local vx, vy = buffer.readf32(motes, o + 8), buffer.readf32(motes, o + 12)
+		local r, kind = buffer.readf32(motes, o + 16), buffer.readf32(motes, o + 20)
+		local dx, dy = x - px, y - py
+		local d2 = dx * dx + dy * dy
+		-- The pulse front throws embers outward.
+		if pulse >= 0 and kind == 0 then
+			local d = math.sqrt(d2)
+			if math.abs(d - pulse) < 14 and d > 1 then
+				vx += dx / d * 900 * dt
+				vy += dy / d * 900 * dt
+			end
+		end
+		x += vx * dt
+		y += vy * dt
+		if x < -8 then x = W + 8 elseif x > W + 8 then x = -8 end
+		if y < -8 then y = H + 8 elseif y > H + 8 then y = -8 end
+		local reach = r + 9
+		if d2 < reach * reach then
+			if kind == 1 then
+				score += 10
+				place(i, 1)
+				x, y = buffer.readf32(motes, o), buffer.readf32(motes, o + 4)
+				vx, vy = buffer.readf32(motes, o + 8), buffer.readf32(motes, o + 12)
+			elseif safe == 0 then
+				lives -= 1
+				safe = 1.5
+			end
+		end
+		buffer.writef32(motes, o, x)
+		buffer.writef32(motes, o + 4, y)
+		buffer.writef32(motes, o + 8, vx)
+		buffer.writef32(motes, o + 12, vy)
+		local d = i * 16
+		buffer.writef32(dots, d, x)
+		buffer.writef32(dots, d + 4, y)
+		buffer.writef32(dots, d + 8, r)
+		buffer.writeu32(dots, d + 12, if kind == 1 then SPARK else EMBER)
+	end
+	if lives <= 0 then
+		stop("over", "Game over. Press Enter to play again")
+	end
+end
+
+tile.changed:Connect(function(name: string, what: any)
+	-- A game the user left is paused when they come back: no frame ran while it was hidden.
+	if name == "shown" and state == "playing" then
+		stop("paused", "Paused while hidden. Press P to go on")
+	end
+end)
+
+local function onKey(e: any)
+	if e.name == "Enter" and state ~= "playing" and state ~= "paused" then
+		start()
+	elseif e.name == "p" and state == "playing" then
+		stop("paused", "Paused. Press P to go on")
+	elseif e.name == "p" and state == "paused" then
+		state = "playing"
+		note = ""
+		tile.animate(true)
+	elseif e.name == "Space" and state == "playing" and cooldown == 0 then
+		pulse, cooldown = 0, 3
+	end
+end
+
+-- A press on the field starts or resumes the game where there is no keyboard.
+local function onTouch(e: any)
+	if not e.down then return end
+	if state == "paused" then
+		onKey({ name = "p" })
+	elseif state ~= "playing" then
+		start()
+	end
+end
+
+local function stat(label: string, value: string, color: string?)
+	return ui.row({ gap = 6, align = "center" }, {
+		ui.text(label, { size = 12, color = "text-3" }),
+		ui.text(value, { size = 14, weight = "semibold", tabular = true, color = color or "text" }),
+	})
+end
+
+return {
+	frame = function(dt: number)
+		W, H = cv:size()
+		if W == 0 then return end
+		step(dt)
+		draw()
+	end,
+	render = function(view)
+		if view.dark ~= dark then
+			dark = view.dark
+			EMBER, SPARK = cv:color("warning"), cv:color("accent")
+			SHIP, RING, HURT = cv:color("text"), cv:color("accent", 0.6), cv:color("error")
+		end
+		W, H = cv:size()
+		if state ~= "playing" then draw() end
+		return ui.keys({
+			keys = { { "Left", "steer (arrows or WASD)" }, { "Right", "" }, { "Up", "" }, { "Down", "" }, { "a", "" }, { "d", "" }, { "w", "" }, { "s", "" }, { "Space", "pulse" }, { "p", "pause" }, { "Enter", "start" } },
+			onKey = onKey, autofocus = true,
+		}, {
+			ui.col({ grow = 1, w = "full", h = "full" }, {
+				ui.row({ px = 14, h = 36, gap = 18, align = "center" }, {
+					stat("Score", tostring(score)),
+					stat("Lives", string.rep("●", math.max(lives, 0)), "error"),
+					stat("Best", tostring(best)),
+					stat("Pulse", if cooldown == 0 then "ready" else string.format("%.0f s", math.ceil(cooldown)), if cooldown == 0 then "success" else "text-3"),
+					ui.spacer(),
+					ui.text(note, { size = 12, color = "text-2" }),
+				}),
+				ui.box({ grow = 1, w = "full", fill = "panel" }, {
+					ui.canvas({ draw = "field", w = "full", h = "full", onPointer = onTouch }),
+				}),
+			}),
+		})
+	end,
+}
+```
+
+##### paint.md and paint.luau
+
+Strokes drawn with the pointer on two stacked canvases, with undo, redo, colours and widths from buttons and keys.
+
+```markdown
+# Paint
+
+:::script file="paint.luau"
+:::
+```
+
+```luau
+--!strict
+-- Paint: strokes drawn with the pointer on two stacked canvases. "paper" holds the finished
+-- strokes and is redrawn only when one is added or taken back; "ink" holds the stroke under the
+-- pointer, so a pointer move costs that one stroke.
+local ui = require("@rune/ui")
+local tile = require("@attn/tile")
+
+type Stroke = { points: { number }, width: number, color: string }
+
+local paper, ink = tile.canvas("paper"), tile.canvas("ink")
+local strokes: { Stroke } = {}
+local undone: { Stroke } = {}
+local live: Stroke? = nil
+local COLORS = { "text", "accent", "success", "warning", "error" }
+local color, width = 2, 4
+
+local function redraw()
+	paper:clear()
+	for _, s in strokes do
+		if #s.points >= 4 then
+			paper:path(s.points, s.width, s.color)
+		else
+			paper:circle(s.points[1], s.points[2], s.width / 2, s.color)
+		end
+	end
+end
+
+local function onDrag(e: any)
+	if e.phase == "down" then
+		live = { points = { e.x, e.y }, width = width, color = COLORS[color] }
+	elseif live then
+		local p = live.points
+		-- Skip a move of less than a point: it adds a segment nobody can see.
+		if math.abs(e.x - p[#p - 1]) + math.abs(e.y - p[#p]) >= 1 then
+			table.insert(p, e.x)
+			table.insert(p, e.y)
+		end
+		if e.phase == "up" then
+			table.insert(strokes, live)
+			undone = {}
+			live = nil
+			redraw()
+		end
+	end
+	ink:clear()
+	if live then
+		if #live.points >= 4 then
+			ink:path(live.points, live.width, live.color)
+		else
+			ink:circle(live.points[1], live.points[2], live.width / 2, live.color)
+		end
+	end
+end
+
+local function undo()
+	local s = table.remove(strokes)
+	if s then
+		table.insert(undone, s)
+		redraw()
+	end
+end
+
+local function redo()
+	local s = table.remove(undone)
+	if s then
+		table.insert(strokes, s)
+		redraw()
+	end
+end
+
+local function clear()
+	strokes, undone = {}, {}
+	redraw()
+end
+
+local function onKey(e: any)
+	if e.name == "z" and e.shift then redo()
+	elseif e.name == "z" then undo()
+	elseif e.name == "c" then clear()
+	elseif e.name == "[" then width = math.max(1, width - 1)
+	elseif e.name == "]" then width = math.min(24, width + 1)
+	elseif tonumber(e.name) and COLORS[tonumber(e.name) :: number] then color = tonumber(e.name) :: number
+	end
+end
+
+local function swatch(i: number)
+	return ui.box({
+		key = "ink-" .. i, w = 20, h = 20, radius = 10, fill = COLORS[i], cursor = "pointer",
+		border = if i == color then "focus" else "border-subtle",
+		onPress = function() color = i end,
+	})
+end
+
+return {
+	render = function(view)
+		local swatches = {}
+		for i = 1, #COLORS do
+			table.insert(swatches, swatch(i))
+		end
+		return ui.keys({
+			keys = { { "z", "undo" }, { "Z", "redo" }, { "c", "clear" }, { "[", "thinner" }, { "]", "thicker" }, { "1", "colours 1 to 5" }, { "2", "" }, { "3", "" }, { "4", "" }, { "5", "" } },
+			onKey = onKey, autofocus = true,
+		}, {
+			ui.col({ grow = 1, w = "full", h = "full" }, {
+				ui.row({ px = 14, h = 40, gap = 10, align = "center" }, {
+					ui.row({ gap = 6, align = "center" }, swatches),
+					ui.text(`{width} pt`, { size = 12, color = "text-2", tabular = true }),
+					ui.spacer(),
+					ui.text(`{#strokes} strokes`, { size = 12, color = "text-3", tabular = true }),
+					ui.button({ label = "Undo", disabled = #strokes == 0, onPress = undo }),
+					ui.button({ label = "Redo", disabled = #undone == 0, onPress = redo }),
+					ui.button({ label = "Clear", look = "quiet", disabled = #strokes == 0, onPress = clear }),
+				}),
+				ui.drag({ onDrag = onDrag, grow = 1, w = "full" }, {
+					ui.box({ grow = 1, w = "full", h = "full", fill = "panel", cursor = "crosshair" }, {
+						ui.canvas({ draw = "paper", w = "full", h = "full" }),
+						ui.canvas({ draw = "ink", pin = { left = 0, top = 0, right = 0, bottom = 0 } }),
+					}),
+				}),
+			}),
+		})
+	end,
+}
+```

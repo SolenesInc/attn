@@ -192,9 +192,9 @@ func TestAKeptViewKeepsItsScriptThroughKeepExportForkAndRestore(t *testing.T) {
 	})
 }
 
-func reportScript(app *testworld.Peer, tile protocol.DesktopTileContentMessage, problem string, line int) {
+func reportScript(app *testworld.Peer, tile protocol.DesktopTileContentMessage, runs bool, problem string, line int) {
 	app.T.Helper()
-	report := protocol.ViewScriptReportMessage{Cmd: protocol.CmdViewScriptReport, TileID: tile.TileID}
+	report := protocol.ViewScriptReportMessage{Cmd: protocol.CmdViewScriptReport, TileID: tile.TileID, Runs: runs}
 	if problem != "" {
 		report.Problem, report.Line = protocol.Ptr(problem), protocol.Ptr(line)
 	}
@@ -202,7 +202,7 @@ func reportScript(app *testworld.Peer, tile protocol.DesktopTileContentMessage, 
 	synctest.Wait()
 }
 
-func TestViewReadListsTheProblemAShownTilesScriptReportedUntilItRunsAgainOrItsAppLeaves(t *testing.T) {
+func TestViewReadSaysWhetherAnAppRunsTheScriptAndListsItsProblemUntilItRunsAgainOrItsAppLeaves(t *testing.T) {
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
@@ -217,23 +217,28 @@ func TestViewReadListsTheProblemAShownTilesScriptReportedUntilItRunsAgainOrItsAp
 		tile := awaitRunTile(app, view, 0, func(v *protocol.ViewDocument) bool { return scriptOf(v) != nil })
 		failed := "runtime error: board.luau:3: attempt to index nil with 'q'"
 		want := []protocol.ViewProblem{{Line: 3, Text: failed, Fix: "Fix board.luau and save it: the tile runs the new script at once, and this problem goes when it runs."}}
-
-		reportScript(app, tile, failed, 3)
-		if got := readViewAt(t, cli, command.ViewReadArgs{Path: view}).Problems; !reflect.DeepEqual(got, want) {
-			t.Fatalf("after the script failed view read lists %+v, want %+v", got, want)
+		read := func(when string, runs bool, problems []protocol.ViewProblem) {
+			t.Helper()
+			got := readViewAt(t, cli, command.ViewReadArgs{Path: view})
+			if protocol.Deref(got.ScriptRuns) != runs || len(got.Problems)+len(problems) > 0 && !reflect.DeepEqual(got.Problems, problems) {
+				t.Fatalf("%s view read says the script runs %v with problems %+v, want %v with %+v", when, protocol.Deref(got.ScriptRuns), got.Problems, runs, problems)
+			}
 		}
 
-		reportScript(app, tile, "", 0)
-		if got := readViewAt(t, cli, command.ViewReadArgs{Path: view}).Problems; len(got) != 0 {
-			t.Fatalf("after the script runs again view read lists %+v, want none", got)
-		}
+		read("before the app started the script", false, nil)
+		reportScript(app, tile, true, "", 0)
+		read("once the app runs the script", true, nil)
+		reportScript(app, tile, true, failed, 3)
+		read("after the script failed", true, want)
+		reportScript(app, tile, true, "", 0)
+		read("after the script runs again", true, nil)
+		reportScript(app, tile, false, "", 0)
+		read("after the tile closed", false, nil)
 
-		reportScript(app, tile, failed, 3)
+		reportScript(app, tile, true, failed, 3)
 		app.Close()
 		synctest.Wait()
-		if got := readViewAt(t, cli, command.ViewReadArgs{Path: view}).Problems; len(got) != 0 {
-			t.Errorf("after the app that reported left view read lists %+v, want none", got)
-		}
+		read("after the app that reported left", false, nil)
 	})
 }
 

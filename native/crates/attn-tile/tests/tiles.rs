@@ -87,7 +87,9 @@ fn honest_reference_tiles_run_their_frames_with_no_strike() {
         let stats = window.stats(name);
         let reports = window.world_mut().scripts.reports();
         assert!(
-            stats.strikes == 0 && stats.stopped.is_none() && reports.is_empty(),
+            stats.strikes == 0
+                && stats.stopped.is_none()
+                && reports.iter().all(|r| r.runs && r.problem.is_none()),
             "{name}: {stats:?} {reports:?}"
         );
         assert!(stats.entries > 0, "{name} ran no entry: {stats:?}");
@@ -272,6 +274,19 @@ fn the_names_a_script_can_use_change_only_on_purpose() {
         "the names a tile script can use changed. They are part of the view language: a name taken away \
          needs a new language version or the name kept. Write the new list to {path} on purpose.\n{names}"
     );
+    let page = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../internal/viewlang/catalog/script.md"
+    );
+    let page = std::fs::read_to_string(page).unwrap_or_default();
+    let unwritten: Vec<String> = attn_tile::names()
+        .into_iter()
+        .filter(|name| !page.contains(&format!("`{name}")))
+        .collect();
+    assert!(
+        unwritten.is_empty(),
+        "the script page of attn view guide does not say how to use {unwritten:?}"
+    );
 }
 
 #[test]
@@ -328,7 +343,45 @@ fn a_command_runs_once_from_a_press_and_never_from_hover() {
 }
 
 #[test]
-fn a_forgotten_tile_clears_its_problem() {
+fn a_problem_found_while_drawing_wakes_a_host_that_draws_on_demand() {
+    let mut window = Window::new(vec![("breaks", inline(BREAKS_ON_PRESS))]);
+    window.frames(3);
+    window.world_mut().scripts.reports();
+    let woken = |window: &Window| {
+        window
+            .world()
+            .wakes
+            .load(std::sync::atomic::Ordering::SeqCst)
+    };
+    let before = woken(&window);
+    window.rt.pointer_down(150.0, 100.0);
+    window.frames(2);
+    assert!(
+        woken(&window) > before,
+        "the tile broke while drawing and nothing woke its host to report it"
+    );
+    let reports = window.world_mut().scripts.reports();
+    assert!(
+        reports
+            .iter()
+            .any(|r| r.problem.as_deref().is_some_and(|p| p.contains("broke"))),
+        "{reports:?}"
+    );
+}
+
+const BREAKS_ON_PRESS: &str = r#"
+local ui = require("@rune/ui")
+local broken = false
+return function()
+    if broken then error("broke") end
+    return ui.drag({ w = "full", h = "full", onDrag = function() broken = true end }, {
+        ui.box({ w = "full", h = "full" }),
+    })
+end
+"#;
+
+#[test]
+fn a_forgotten_tile_is_reported_as_running_no_more() {
     let mut window = Window::new(vec![("broken", inline("error('nope')"))]);
     window.frames(2);
     let reports = window.world_mut().scripts.reports();
@@ -347,6 +400,7 @@ fn a_forgotten_tile_clears_its_problem() {
         window.world_mut().scripts.reports(),
         vec![Report {
             tile: "broken".into(),
+            runs: false,
             problem: None,
             line: None
         }]

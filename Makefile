@@ -510,7 +510,7 @@ ensure-go-jsonschema:
 # only on the schemas.
 generate-types: export LC_ALL = C
 generate-types: ensure-go-jsonschema $(SCHEMA_NODE_MODULES)
-	go run ./cmd/viewgen internal/viewlang/testdata/v1/views internal/protocol/schema/view.tsp internal/viewlang/reference.md cli/protocol/src/view_parts.rs
+	go run ./cmd/viewgen internal/viewlang/testdata/v1 internal/protocol/schema/view.tsp internal/viewlang/reference.md cli/protocol/src/view_parts.rs
 	rm -rf internal/protocol/schema/tsp-output/json-schema
 	cd internal/protocol/schema && pnpm exec tsp compile .
 	$(GO_JSONSCHEMA) -p protocol --only-models --tags json --resolve-extension json \
