@@ -5526,7 +5526,7 @@ fn settings_refused_rows(dark: bool) {
 }
 
 /// Claude's route picker on the Agents page: as it opens on its discovered models, the longest
-/// real model id among them; with a filter that matches nothing; and with an exact model id typed;
+/// real model id among them; with a search that matches nothing; and with an exact model id typed;
 /// the first and the last again in the smallest window at the largest text.
 fn settings_route_picker(dark: bool) {
     const LONG_MODEL: &str =
@@ -5585,6 +5585,7 @@ fn settings_route_picker(dark: bool) {
         if smallest {
             world.resize((800.0, 600.0));
         }
+        open_agent_group(&mut world, "claude");
         let chip = "settings.route.default-claude";
         world.gesture(|app| app.update(|_, tx| tx.scroll_center_in_instant("settings.body", chip)));
         world.gesture(move |app| app.update(move |_, tx| tx.focus(chip.to_owned(), true)));
@@ -5599,8 +5600,8 @@ fn settings_route_picker(dark: bool) {
     }
 }
 
-/// Every route chip's model picker: closed, open,
-/// a query that matches some, an exact model id, and one that matches nothing.
+/// Every route chip's model picker: its chip, the picker as it opens, a source's models, a
+/// model's efforts, a search, and a typed model id.
 fn route_picker_callers(dark: bool) {
     let settings = |section: &'static str, search: &'static str| {
         move || settings_world(dark, section, search, &[], |_| {}, delegation_answers)
@@ -5611,7 +5612,11 @@ fn route_picker_callers(dark: bool) {
         "settings.route.default-claude",
         Some("settings.body"),
         None,
-        settings("agents", "agents"),
+        move || {
+            let mut world = settings("agents", "agents")();
+            open_agent_group(&mut world, "claude");
+            world
+        },
     );
     picker_states(
         dark,
@@ -5712,6 +5717,18 @@ fn route_picker_callers(dark: bool) {
     );
 }
 
+/// Unfolds `agent`'s group on the Agents page, where its default-model chip sits.
+fn open_agent_group(world: &mut World, agent: &str) {
+    let toggle = format!("settings.agent.{agent}.toggle");
+    if !world
+        .screen()
+        .get(Target::key(toggle.clone()))
+        .is("expanded")
+    {
+        click(world, Target::key(toggle));
+    }
+}
+
 const PICKER_LONG_MODEL: &str =
     "anthropic.claude-opus-5-5-20261101-v1:0-with-extended-thinking-eu-north-1";
 
@@ -5723,14 +5740,8 @@ fn picker_states(
     harness: Option<&'static str>,
     world: impl Fn() -> World,
 ) {
-    let states: [(&str, bool, Option<&str>); 5] = [
-        ("closed", false, None),
-        ("open", true, None),
-        ("typed", true, Some("son")),
-        ("exact", true, Some(PICKER_LONG_MODEL)),
-        ("no-match", true, Some("zz-no-such-model")),
-    ];
-    for (state, open, typed) in states {
+    let states = ["closed", "open", "models", "effort", "search", "typed-id"];
+    for state in states {
         let name = format!("picker-{caller}-{state}");
         if !drawing(&name) {
             continue;
@@ -5743,20 +5754,25 @@ fn picker_states(
             });
         }
         world.gesture(move |app| app.update(move |_, tx| tx.focus(chip.to_owned(), true)));
-        if open {
+        if state != "closed" {
             tap(&mut world, Key::Text(" ".into()));
-            let listed = harness
-                .map(|h| Target::key(format!("settings.route-picker.harness.{h}")))
+        }
+        if matches!(state, "models" | "effort") {
+            let source = harness
+                .map(|h| Target::key(format!("settings.route-picker.source.{h}")))
                 .filter(|target| world.screen().find(target.clone()).is_some());
-            if let Some(target) = listed {
+            if let Some(target) = source {
                 click(&mut world, target);
             }
+            tap(&mut world, Key::Down);
         }
-        if let Some(typed) = typed {
-            world.gesture(|app| {
-                app.update(|_, tx| tx.focus("settings.route-picker.filter".to_owned(), true))
-            });
-            world.gesture(|app| app.type_text(typed));
+        if state == "effort" {
+            tap(&mut world, Key::Right);
+        }
+        match state {
+            "search" => world.gesture(|app| app.type_text("son")),
+            "typed-id" => world.gesture(|app| app.type_text(PICKER_LONG_MODEL)),
+            _ => {}
         }
         snap(&mut world, &name, dark);
     }
@@ -5771,6 +5787,7 @@ fn picker_models(daemon: &Daemon) {
             access: "unknown".into(),
             effort_support: "supported".into(),
             effort_levels: ["low", "medium", "high"].map(String::from).to_vec(),
+            default_effort: Some("medium".into()),
             tier: Some(tier.into()),
             shipped_tier: Some(tier.into()),
             tier_source: "shipped".into(),
@@ -8573,6 +8590,9 @@ fn queue_seeded_home(dark: bool) {
 /// The queue sidebar with the Chief between sessions and two automation runs that stopped
 /// with a question, their group closed, or open with the pointer on a run and its settle button.
 fn queue_runs(dark: bool, open: bool, name: &str) {
+    if !drawing(name) {
+        return;
+    }
     let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
     let mut members = crew();
     members[0].agent = Some("claude".into());
@@ -8940,6 +8960,148 @@ fn chat_tile(dark: bool) {
         world.settle();
     }
     snap(&mut world, "chat-tile", dark);
+}
+
+/// The official marks Sigma's providers carry, served by the hash each provider names.
+fn serve_marks(daemon: &Daemon) {
+    daemon.on("harness_logo", |r: &Request| {
+        let (view, body) = match r["hash"].as_str().unwrap_or_default() {
+            "mark-claude" => (
+                257.0,
+                include_str!("../../../../internal/harness/internal/marks/claude.svg"),
+            ),
+            "mark-openai" => (
+                411.0,
+                include_str!("../../../../internal/harness/internal/marks/openai.svg"),
+            ),
+            _ => (
+                24.0,
+                include_str!("../../../../internal/harness/internal/marks/antigravity.svg"),
+            ),
+        };
+        message(attn_protocol::HarnessLogoResultMessage {
+            request_id: r["request_id"].as_str().unwrap_or_default().into(),
+            success: true,
+            logo: Some(attn_protocol::HarnessLogo {
+                body: body.into(),
+                view,
+            }),
+            ..attn_protocol::HarnessLogoResultMessage::new()
+        })
+    });
+}
+
+/// A chat's model picker over its composer: the chip, the picker as it opens on the model the
+/// chat runs, another model, its efforts, a search across providers, and a provider to sign in.
+fn chat_model_picker(dark: bool) {
+    let states = ["closed", "open", "models", "effort", "search", "setup"];
+    for state in states {
+        let name = format!("picker-chat-{state}");
+        if !drawing(&name) {
+            continue;
+        }
+        let rows = json!([
+            {"_tag": "user", "id": "u1", "entry": 1, "text": "The parser drops the last token of a file with no trailing newline. Can you fix it?"},
+            {"_tag": "assistant", "id": "a1", "entry": 2, "text": CHAT_ANSWER},
+        ]);
+        let mut chat = chat_state("idle");
+        chat["model"] = json!({"provider": "claude", "model": "opus", "effort": "high"});
+        let mut world =
+            chat_beside_answering(dark, chat_timeline(rows, chat), json!([]), |daemon| {
+                let mut list = attn_testkit::built_in_harnesses();
+                list.push(attn_protocol::Harness {
+                    id: "sigma".into(),
+                    name: "Sigma".into(),
+                    installation: "installed".into(),
+                    offered: true,
+                    chat: true,
+                    options: attn_protocol::HarnessOptions {
+                        discovery: true,
+                        model_pin: true,
+                        effort_pin: true,
+                        ..attn_protocol::HarnessOptions::default()
+                    },
+                    ..Default::default()
+                });
+                daemon.set_harnesses(list);
+                serve_marks(daemon);
+                let provider = |id: &str, name: &str, status: &str| attn_protocol::ChatProvider {
+                    id: id.into(),
+                    name: name.into(),
+                    kind: id.into(),
+                    status: status.into(),
+                    logo: Some(format!("mark-{id}")),
+                    sign_in: vec!["browser".into()],
+                    ..attn_protocol::ChatProvider::default()
+                };
+                daemon.on("chat_providers", move |_| {
+                    message(attn_protocol::ChatProvidersResultMessage {
+                        agent: "sigma".into(),
+                        providers: Some(vec![
+                            provider("claude", "Claude", "ready"),
+                            provider("openai", "ChatGPT", "ready"),
+                            provider("agy", "Antigravity", "signed_out"),
+                        ]),
+                        success: true,
+                        ..attn_protocol::ChatProvidersResultMessage::new()
+                    })
+                });
+                daemon.on("harness_models", |r: &Request| {
+                    let model = |provider: &str, id: &str, name: &str, default: Option<&str>| {
+                        HarnessModel {
+                            harness: "sigma".into(),
+                            provider: provider.into(),
+                            id: format!("{provider}/{id}"),
+                            family: Some(id.into()),
+                            name: name.into(),
+                            access: "unknown".into(),
+                            effort_support: "supported".into(),
+                            effort_levels: ["low", "medium", "high", "max"]
+                                .map(String::from)
+                                .to_vec(),
+                            default_effort: default.map(str::to_owned),
+                            tier_source: "none".into(),
+                            ..HarnessModel::default()
+                        }
+                    };
+                    message(HarnessModelsResultMessage {
+                        request_id: r["request_id"].as_str().unwrap_or_default().into(),
+                        success: true,
+                        models: vec![
+                            model("claude", "opus", "Opus 5.5", Some("high")),
+                            model("claude", "sonnet", "Sonnet 5.5", Some("medium")),
+                            model("claude", "haiku", "Haiku 5.5", None),
+                            model("openai", "gpt-5.5", "GPT-5.5", Some("medium")),
+                            model("openai", "gpt-5.5-mini", "GPT-5.5 mini", Some("low")),
+                        ],
+                        ..HarnessModelsResultMessage::new()
+                    })
+                });
+            });
+        click(&mut world, Target::key("tile.c.chat.composer"));
+        if state != "closed" {
+            let chord = rune::Chord::parse("mod+shift+m").expect("the model chord parses");
+            world.gesture(|app| app.key(attn_testkit::key_event(&chord)));
+            world.settle();
+        }
+        if matches!(state, "models" | "effort") {
+            tap(&mut world, Key::Down);
+        }
+        if state == "effort" {
+            tap(&mut world, Key::Right);
+        }
+        if state == "search" {
+            world.gesture(|app| app.type_text("5.5"));
+        }
+        if state == "setup" {
+            let chord = rune::Chord::parse("mod+down").expect("the source chord parses");
+            for _ in 0..2 {
+                world.gesture(|app| app.key(attn_testkit::key_event(&chord)));
+                world.settle();
+            }
+        }
+        snap(&mut world, &name, dark);
+    }
 }
 
 /// A chat whose provider signed it out: the sign-in card above the composer, Send waiting.
@@ -11323,6 +11485,7 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("chat_tile_sign_in_paste", || chat_tile_sign_in_paste(dark));
         scene("chat_tile_not_installed", || chat_tile_not_installed(dark));
         scene("chat_tile_opening", || chat_tile_opening(dark));
+        scene("chat_model_picker", || chat_model_picker(dark));
         scene("snooze_menu", || snooze_menu(dark));
         scene("rename_session", || rename_session(dark));
         scene("session_chain_row", || session_chain_row(dark));

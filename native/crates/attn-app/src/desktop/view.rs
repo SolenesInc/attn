@@ -217,7 +217,7 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
                         state.window.hints.shown(),
                         (&state.views, &state.window.machines),
                         (
-                            &state.window.accounts,
+                            (&state.window.accounts, &crate::chat::chips(state)),
                             &state.window.shells,
                             crate::chat::back_chord(state),
                             !crate::settings::accounts::open(state),
@@ -611,6 +611,7 @@ pub(super) fn lone(
         launch_tiles: &state.window.desk.launch_tiles,
         chats: &state.window.desk.chats,
         accounts: &state.window.accounts,
+        chips: &crate::chat::chips(state),
         shells: &state.window.shells,
         back: crate::chat::back_chord(state),
         sign_in_shells: !crate::settings::accounts::open(state),
@@ -687,7 +688,7 @@ type Stores<'a> = (
         Option<&'a crate::hints::Shown>,
         (&'a crate::view::Tiles, &'a crate::machines::Machines),
         (
-            &'a crate::accounts::Accounts,
+            (&'a crate::accounts::Accounts, &'a [crate::chat::Chip]),
             &'a crate::held_shell::Shells,
             Option<String>,
             bool,
@@ -708,7 +709,7 @@ fn screen(
         seeds,
         marks,
         browsers,
-        (hints, (view_tiles, machines), (accounts, shells, back, sign_in_shells)),
+        (hints, (view_tiles, machines), ((accounts, chips), shells, back, sign_in_shells)),
     ): Stores,
     (t, scale, now_ms, (focus_style, arranging, nudged), (following, reduced)): Drawing,
 ) -> El {
@@ -778,6 +779,7 @@ fn screen(
                     launch_tiles: &desk.launch_tiles,
                     chats: &desk.chats,
                     accounts,
+                    chips,
                     shells,
                     back: back.clone(),
                     sign_in_shells,
@@ -895,6 +897,7 @@ struct TileCx<'a> {
     launch_tiles: &'a crate::launch_tile::LaunchTiles,
     chats: &'a crate::chat::Tiles,
     accounts: &'a crate::accounts::Accounts,
+    chips: &'a [crate::chat::Chip],
     shells: &'a crate::held_shell::Shells,
     /// The chord that hands the keyboard back from an embedded shell.
     back: Option<String>,
@@ -1221,6 +1224,9 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
                     draws_shell: cx.sign_in_shells,
                     scale: cx.scale,
                 },
+                (cx.chips.iter())
+                    .find(|(session, _)| *session == pane.session_id)
+                    .map(|(_, said)| said),
             ),
             cx.now_ms,
             t,

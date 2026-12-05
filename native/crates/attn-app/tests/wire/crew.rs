@@ -231,7 +231,6 @@ fn close_picker(world: &mut World) {
 fn pick_opus(world: &mut World) {
     open_route(world, "Crew launch model");
     pick_model(world, "Opus");
-    close_picker(world);
 }
 
 #[test]
@@ -355,7 +354,7 @@ fn a_member_without_model_pins_shows_what_its_harness_resolves_to() {
     world.settle();
     let route = route_shows(&world, "alder");
     assert!(
-        route.starts_with("Claude Code · Launch default → Opus 5.5"),
+        route.starts_with("Claude Code › Launch default → Opus 5.5"),
         "{route}"
     );
     assert!(route.ends_with("high"), "{route}");
@@ -454,7 +453,6 @@ fn a_launch_change_writes_one_selection_against_the_acknowledged_revision_and_st
     assert!(enabled(&world, "crew.start"));
     open_route(&mut world, "Crew launch model");
     pick_model(&mut world, "Opus");
-    close_picker(&mut world);
     assert_eq!(
         sets(&world),
         [json!({"expected_revision": 4, "agent": "claude", "model": "opus", "effort": ""})]
@@ -550,7 +548,7 @@ fn the_harness_list_marks_an_unavailable_harness_and_follows_availability_withou
     open(&mut world);
     open_route(&mut world, "Crew launch model");
     let claude = |world: &World| {
-        options(world, "harnesses")
+        options(world, "sources")
             .into_iter()
             .find(|(name, _, _)| name.starts_with("Claude Code"))
             .map(|(_, _, enabled)| enabled)
@@ -2545,7 +2543,7 @@ fn an_unavailable_stored_route_stays_visible() {
         "{route}"
     );
     open_route(&mut world, "Crew launch model");
-    let harnesses = options(&world, "harnesses");
+    let harnesses = options(&world, "sources");
     let codex = harnesses.iter().find(|(n, _, _)| n.starts_with("Codex"));
     assert!(
         codex.is_some_and(|(_, _, enabled)| !enabled),
@@ -2590,9 +2588,6 @@ fn the_launch_settings_follow_what_the_daemon_derives_at_one_revision_and_drop_a
     for effort in ["low", "high"] {
         open_route(&mut world, "Crew launch model");
         super::settings::harness_catalogs::pick_effort(&mut world, effort);
-        if picker_open(&world) {
-            close_picker(&mut world);
-        }
     }
     roster_push(
         &mut world,
@@ -2641,7 +2636,6 @@ fn a_conflicting_launch_edit_takes_in_what_changed_elsewhere_keeps_what_the_user
     open(&mut world);
     open_route(&mut world, "Crew launch model");
     pick_model(&mut world, "gpt-6-luna");
-    close_picker(&mut world);
     assert_eq!(launch_status(&world).as_deref(), Some("Not saved"));
     assert_eq!(
         named(&world, "crew.launch.error").as_deref(),
@@ -2665,8 +2659,7 @@ fn a_conflicting_launch_edit_takes_in_what_changed_elsewhere_keeps_what_the_user
 
     open_route(&mut world, "Crew launch model");
     preview_harness(&mut world, "Claude");
-    pick_model(&mut world, "Claude");
-    close_picker(&mut world);
+    pick_model(&mut world, "Default");
     assert_eq!(launch_status(&world).as_deref(), Some("Not saved"));
     click(&mut world, "crew.launch.retry");
     assert_eq!(
@@ -2712,7 +2705,6 @@ fn a_harness_pick_writes_one_selection_and_close_stays_available_while_it_saves(
     open_route(&mut world, "Crew launch model");
     preview_harness(&mut world, "Claude Code");
     pick_model(&mut world, "Opus");
-    close_picker(&mut world);
     assert_eq!(
         sets(&world),
         [json!({"expected_revision": 7, "agent": "claude", "model": "opus", "effort": ""})]
@@ -2761,10 +2753,7 @@ fn a_failed_member_edit_survives_roster_navigation_and_retries() {
     open(&mut world);
     open_route(&mut world, "Crew launch model");
     preview_harness(&mut world, "Codex");
-    pick_model(&mut world, "Codex");
-    if picker_open(&world) {
-        close_picker(&mut world);
-    }
+    pick_model(&mut world, "Default");
     assert_eq!(launch_status(&world).as_deref(), Some("Not saved"));
     assert_eq!(
         named(&world, "crew.launch.error").as_deref(),
@@ -2827,14 +2816,8 @@ fn a_model_and_an_effort_pin_on_the_member_s_own_harness() {
     open(&mut world);
     open_route(&mut world, "Crew launch model");
     pick_model(&mut world, "gpt-6-astra");
-    if picker_open(&world) {
-        close_picker(&mut world);
-    }
     open_route(&mut world, "Crew launch model");
     super::settings::harness_catalogs::pick_effort(&mut world, "high");
-    if picker_open(&world) {
-        close_picker(&mut world);
-    }
     assert_eq!(
         sets(&world),
         [
@@ -2960,9 +2943,6 @@ fn an_unsupported_models_cleared_effort_stays_cleared_through_a_conflict() {
     open(&mut world);
     open_route(&mut world, "Crew launch model");
     pick_model(&mut world, "Fixed");
-    if picker_open(&world) {
-        close_picker(&mut world);
-    }
     assert_eq!(launch_status(&world).as_deref(), Some("Not saved"));
     click(&mut world, "crew.launch.retry");
     assert_eq!(
@@ -3087,41 +3067,38 @@ fn entering_the_charter_tab_again_reads_the_saved_charter_again() {
 }
 
 #[test]
-fn the_inner_escape_commits_a_launch_field_and_the_next_closes_manage_crew() {
+fn escape_clears_the_picker_s_search_then_closes_it_then_closes_manage_crew() {
     let d = daemon(
         vec![member("keel", 6)],
         vec![session("s1", "claude")],
         Vec::new(),
     );
-    d.on("crew_set", |r| {
-        let mut m = member("keel", 7);
-        m.model = r["model"].as_str().map(str::to_owned);
-        m.effort = r["effort"].as_str().map(str::to_owned);
-        message(CrewSetResultMessage {
-            success: true,
-            member: Some(m),
-            ..CrewSetResultMessage::new()
-        })
-    });
     let mut world = World::start_sized(d, (1200.0, 1000.0));
     open(&mut world);
-    open_route(&mut world, "Crew launch model");
-    click(&mut world, "settings.route-picker.filter");
+    click(&mut world, "settings.route.crew.keel");
+    assert!(picker_open(&world));
     world.gesture(|app| app.type_text("unlisted"));
-    click(&mut world, "settings.route-picker.manual");
-    let before = world.daemon.sent_of("crew_set").len();
-    click(&mut world, "settings.route-picker.effort");
-    world.gesture(|app| app.type_text("high"));
     press(&mut world, Key::Escape);
-    assert!(is_open(&world));
-    let sent = world.daemon.sent_of("crew_set");
-    assert_eq!(sent.len(), before + 1);
-    assert_eq!(sent.last().unwrap()["effort"], "high");
-    if picker_open(&world) {
-        press(&mut world, Key::Escape);
-    }
+    assert!(picker_open(&world), "the first Escape clears the search");
+    assert_eq!(
+        world
+            .screen()
+            .get(Target::key("settings.route-picker.filter"))
+            .value
+            .unwrap_or_default(),
+        ""
+    );
+    press(&mut world, Key::Escape);
+    assert!(!picker_open(&world));
+    assert!(is_open(&world), "the second Escape closes only the picker");
+    assert_eq!(
+        world.screen().focused().and_then(|n| n.key).as_deref(),
+        Some("settings.route.crew.keel"),
+        "closing gives the keyboard back to the chip that opened it"
+    );
     press(&mut world, Key::Escape);
     assert!(!is_open(&world));
+    assert!(world.daemon.sent_of("crew_set").is_empty());
 }
 
 fn letter_opens_its_seed_link(fern: CrewMember) -> Value {

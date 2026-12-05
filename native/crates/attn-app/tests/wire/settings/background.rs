@@ -41,8 +41,7 @@ fn activity_stays_off_while_browsing_and_enables_once_a_light_default_is_saved()
     open_route(&mut world, "Session activity model");
     preview_harness(&mut world, "Codex");
     assert!(writes(&world).is_empty());
-    pick_model(&mut world, "Light default → gpt-6-luna");
-    press(&mut world, rune::Key::Escape);
+    pick_model(&mut world, "Light default");
     assert!(!picker_open(&world));
     click(&mut world, "settings.activity.toggle");
     assert_eq!(
@@ -65,6 +64,7 @@ fn the_activity_route_saves_as_one_config_and_the_refresh_fields_as_one_pair() {
     open_route(&mut world, "Session activity model");
     preview_harness(&mut world, "Codex");
     pick_model(&mut world, "gpt-6-luna");
+    open_route(&mut world, "Session activity model");
     pick_effort(&mut world, "low");
     assert!(!picker_open(&world));
     retype(&mut world, &field("activity.intervals#watching"), "90");
@@ -102,6 +102,7 @@ fn at_any_window_height_the_route_picker_keeps_its_effort_within_reach() {
         open_route(&mut world, "Session activity model");
         preview_harness(&mut world, "Codex");
         pick_model(&mut world, "gpt-6-luna");
+        open_route(&mut world, "Session activity model");
         pick_effort(&mut world, "high");
         assert!(!picker_open(&world), "{height} pt");
         assert_eq!(
@@ -151,12 +152,10 @@ fn a_refresh_outside_its_range_is_refused_beside_the_fields_without_a_write() {
 fn claude_activity_recommends_light_over_a_deep_pick_and_default_effort_labels_follow_the_catalog()
 {
     let effort_first = |world: &World| {
-        world
-            .screen()
-            .descendants(Target::key("settings.route-picker.effort"))
+        options(world, "efforts")
             .into_iter()
-            .find(|n| n.role == "radio-button")
-            .and_then(|n| n.name)
+            .next()
+            .map(|(name, _, _)| name)
     };
     let mut listed = harnesses();
     listed.push(harness("sigma", "Sigma"));
@@ -176,26 +175,19 @@ fn claude_activity_recommends_light_over_a_deep_pick_and_default_effort_labels_f
     open_route(&mut world, "Session activity model");
     assert_eq!(
         effort_first(&world).as_deref(),
-        Some("default"),
+        Some("Default"),
         "Claude activity has no shipped activity effort override"
-    );
-    assert!(
-        world
-            .screen()
-            .descendants(Target::key("settings.route-picker.models"))
-            .iter()
-            .any(|n| n.name.as_deref() == Some("Light recommended"))
     );
     preview_harness(&mut world, "Codex");
     assert_eq!(
         effort_first(&world).as_deref(),
-        Some("default (low)"),
+        Some("Default · low"),
         "Codex activity labels its low tier default"
     );
     preview_harness(&mut world, "Sigma");
     assert_eq!(
         effort_first(&world).as_deref(),
-        Some("default"),
+        Some("Default"),
         "Sigma activity has no low-effort override (s-hd06eq)"
     );
     preview_harness(&mut world, "Claude");
@@ -206,9 +198,6 @@ fn claude_activity_recommends_light_over_a_deep_pick_and_default_effort_labels_f
             .find(Target::key(format!("{ACTIVITY}.recommended")))
             .is_none()
     );
-    if picker_open(&world) {
-        press(&mut world, rune::Key::Escape);
-    }
     rest(&mut world);
 }
 
@@ -260,12 +249,13 @@ fn activity_keeps_model_unpinned_on_effort_change_and_clears_pins_to_defaults() 
         r#"{"agent":"codex","model":"gpt-6-luna","effort":"high"}"#,
     )]);
     open_route(&mut world, "Session activity model");
-    pick_model(&mut world, "Light default → gpt-6-luna");
+    pick_model(&mut world, "Light default");
     assert_eq!(
         writes(&world).last().unwrap().1,
         r#"{"agent":"codex","effort":"high"}"#
     );
-    pick_effort(&mut world, "default");
+    open_route(&mut world, "Session activity model");
+    pick_effort(&mut world, "Default");
     assert_eq!(writes(&world).last().unwrap().1, r#"{"agent":"codex"}"#);
     rest(&mut world);
 }
@@ -284,7 +274,7 @@ fn an_unavailable_saved_activity_harness_stays_shown_and_cannot_be_picked() {
     click(&mut world, "settings.nav.backgroundAgents");
     world.settle();
     open_route(&mut world, "Session activity model");
-    let codex = options(&world, "harnesses")
+    let codex = options(&world, "sources")
         .into_iter()
         .find(|(name, _, _)| name.starts_with("Codex"))
         .unwrap();
@@ -293,7 +283,7 @@ fn an_unavailable_saved_activity_harness_stays_shown_and_cannot_be_picked() {
         world
             .screen()
             .find(Target::key(
-                "settings.route-picker.harness.codex.unavailable"
+                "settings.route-picker.source.codex.unavailable"
             ))
             .is_some()
     );
@@ -356,10 +346,7 @@ fn a_refused_activity_pick_shows_why_and_keeps_settings_open_on_it() {
     world.settle();
     open_route(&mut world, "Session activity model");
     preview_harness(&mut world, "Claude");
-    pick_model(&mut world, "Light default → Haiku 5.5");
-    if picker_open(&world) {
-        press(&mut world, rune::Key::Escape);
-    }
+    pick_model(&mut world, "Light default");
     let refusal = world
         .screen()
         .find(Target::key("settings.refusal.activity.config"))
@@ -493,12 +480,13 @@ fn the_background_routes_disable_a_sigma_model_that_cannot_answer_a_one_shot_cal
     };
     assert!(!enabled("Gemini 4 Neon"), "{label} disables agy's model");
     assert!(enabled("Work Luna"), "{label} offers openai-work's model");
-    assert!(
-        options(&world, "models")
-            .iter()
-            .any(|(name, _, _)| name.starts_with("Light default → Luna")),
-        "{label} defaults to the first light model that answers: {:?}",
-        options(&world, "models")
+    let light = world
+        .screen()
+        .get(Target::key("settings.route-picker.model.0"));
+    assert_eq!(
+        (light.name.as_deref(), light.description.as_deref()),
+        (Some("Light default"), Some("Luna")),
+        "{label} defaults to the first light model that answers"
     );
     rest(&mut world);
 }

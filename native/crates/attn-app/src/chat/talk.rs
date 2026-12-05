@@ -16,6 +16,7 @@ use serde_json::Value;
 
 use crate::State;
 use crate::requests::{Answer, Refused};
+use crate::settings::route::ChipWords;
 use crate::settings::{Route, RouteHarness, RouteTarget, Rules};
 
 #[derive(Default)]
@@ -413,6 +414,7 @@ pub(super) fn dock(
     chat: &Chat,
     talk: &Talk,
     sign_in: Option<El>,
+    chip: Option<&ChipWords>,
     t: &Tokens,
 ) -> El {
     let waits = sign_in.is_some();
@@ -422,7 +424,7 @@ pub(super) fn dock(
         .chain(sign_in)
         .chain([
             attn_ui::blocks::chat_composer(field(pane, session, talk, t), t),
-            footer(pane, session, chat, waits, t),
+            footer(pane, session, chat, (waits, chip), t),
         ])
         .collect();
     attn_ui::blocks::chat_dock(format!("tile.{pane}.chat.dock"), parts, t)
@@ -564,21 +566,20 @@ fn composer_keys(
     true
 }
 
-fn footer(pane: &str, session: &str, chat: &Chat, waits: bool, t: &Tokens) -> El {
-    let target = model_target(session);
-    let model = super::state_line::model_words(chat).map(|said| {
-        let session = session.to_owned();
-        El::from(
-            Button::new(said)
-                .look(Look::Quiet)
-                .size(Size::Compact)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                    crate::settings::open_route_picker(state, model_target(&session), tx)
-                })
-                .build(t),
-        )
-        .key(target.chip_key())
-        .label("Model and effort")
+fn footer(
+    pane: &str,
+    session: &str,
+    chat: &Chat,
+    (waits, chip): (bool, Option<&ChipWords>),
+    t: &Tokens,
+) -> El {
+    let model = chip.map(|said| {
+        El::from(crate::settings::route::compact_chip(
+            said,
+            model_target(session),
+            "Model and effort",
+            t,
+        ))
         .description(chord_label(MODEL_CHORD))
     });
     let act = |label: &'static str,
@@ -624,7 +625,7 @@ fn footer(pane: &str, session: &str, chat: &Chat, waits: bool, t: &Tokens) -> El
 
 /// The model and effort chip of the chat of `session`: what it asks now, and the picker that
 /// switches it for its next step.
-fn model_target(session: &str) -> RouteTarget {
+pub(super) fn model_target(session: &str) -> RouteTarget {
     RouteTarget {
         id: format!("chat.{session}"),
         read: |state, id| {
@@ -641,6 +642,10 @@ fn model_target(session: &str) -> RouteTarget {
                     .collect(),
                 fixed_harness: true,
                 model_required: true,
+                provider: model
+                    .get("provider")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
                 ..Rules::default()
             };
             Some((Route::new(&agent, &named, effort), rules))

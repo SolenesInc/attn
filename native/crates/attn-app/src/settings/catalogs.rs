@@ -18,7 +18,6 @@ pub(crate) const TIER_OVERRIDES: &str = "model_tier_overrides";
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Catalog {
     pub(crate) models: Vec<HarnessModel>,
-    pub(crate) detail: String,
     pub(crate) tier_defaults: TierDefaults,
 }
 
@@ -221,7 +220,6 @@ fn home_catalog(answer: Answer) -> Result<Catalog, String> {
         .ok_or_else(|| "Discovering models failed".to_owned())?;
     Ok(Catalog {
         models: result.models,
-        detail: result.detail,
         tier_defaults: result.tier_defaults,
     })
 }

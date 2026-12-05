@@ -1,16 +1,14 @@
 //! A harness route, the harness, model and effort an agent runs on, as a chip that opens the
-//! model picker: a harness list, the harness's models by tier, a filter that also takes an exact
-//! model id, and the effort.
+//! model picker: sources, their models and the model's efforts in three columns, with a search
+//! across every source.
 
 use attn_protocol::HarnessModel;
 use attn_ui::Frame;
 use attn_ui::Tokens;
-use attn_ui::blocks::{Inline, Prose, Refusal, Stack};
-use attn_ui::system::{
-    self, Control, FieldState, IconSize, ListRow, Look, Size, Trigger, TriggerLook, Type, line_box,
-    words,
-};
-use rune::{Color, El, Key, KeyEvent, TextEdit, Tx, col, row};
+use attn_ui::blocks::{Inline, Refusal, Stack};
+use attn_ui::finder::Hint;
+use attn_ui::system::{self, Control, IconSize, ListRow, Look, Trigger, TriggerLook, Type, words};
+use rune::{El, Key, KeyEvent, TextEdit, Tx, col, row};
 use rune_kit::ScrollBar;
 use rune_kit::popover::anchored;
 use rune_kit::{Placement, TextInput};
@@ -46,6 +44,7 @@ pub(crate) struct RouteHarness {
     pub(crate) model_pin: bool,
     pub(crate) effort_pin: bool,
     pub(crate) discovery: bool,
+    pub(crate) chat: bool,
     pub(crate) default_effort: String,
 }
 
@@ -58,6 +57,7 @@ impl From<&attn_protocol::Harness> for RouteHarness {
             model_pin: h.options.model_pin,
             effort_pin: h.options.effort_pin,
             discovery: h.options.discovery,
+            chat: h.chat,
             default_effort: String::new(),
         }
     }
@@ -83,6 +83,9 @@ pub(crate) struct Rules {
     pub(crate) one_shot: bool,
     /// The route always runs a model, so the picker offers no harness default.
     pub(crate) model_required: bool,
+    /// The provider the route runs on, when the target knows it apart from the catalog, as a
+    /// chat does from its state.
+    pub(crate) provider: Option<String>,
 }
 
 impl Rules {
@@ -158,7 +161,6 @@ pub(crate) enum EffortMode {
 pub(crate) struct ModelOption {
     pub(crate) model: Option<HarnessModel>,
     pub(crate) label: String,
-    pub(crate) group: String,
 }
 
 /// A route as its surfaces read it: what it runs, how its parts are named, and what the picker
@@ -176,7 +178,6 @@ pub(crate) struct View<'a> {
     pub(crate) default_model: Option<&'a HarnessModel>,
     pub(crate) tier: Option<TierInfo>,
     pub(crate) model_label: String,
-    pub(crate) unset_label: String,
     pub(crate) missing: bool,
     pub(crate) above_tier: bool,
     pub(crate) effort_mode: EffortMode,
@@ -285,7 +286,7 @@ pub(crate) fn view<'a>(state: &'a State, input: &Route, rules: &'a Rules) -> Vie
         },
     };
     let model_label = if value.model.is_empty() {
-        unset_label.clone()
+        unset_label
     } else {
         selected
             .map(|m| m.name.clone())
@@ -349,7 +350,6 @@ pub(crate) fn view<'a>(state: &'a State, input: &Route, rules: &'a Rules) -> Vie
         default_model,
         tier,
         model_label,
-        unset_label,
         missing,
         above_tier,
         effort_mode,
@@ -368,14 +368,9 @@ fn display_name(m: &HarnessModel) -> String {
 }
 
 impl View<'_> {
-    /// Whether the picker lists the harness default first for `query`.
-    fn offers_default(&self, query: &str) -> bool {
-        (query.is_empty() || !self.can_pin_model) && !self.rules.model_required
-    }
-
-    /// The models the picker lists for `query`: the harness's aliases, then each tier from the
-    /// one the work needs, with a stored model the catalog lacks in its tier's place.
-    pub(crate) fn options(&self, query: &str) -> Vec<ModelOption> {
+    /// The models the harness offers: its aliases, then each tier from the one the work needs,
+    /// with a stored model the catalog lacks in its tier's place.
+    pub(crate) fn options(&self) -> Vec<ModelOption> {
         if !self.can_pin_model {
             return Vec::new();
         }
@@ -386,7 +381,6 @@ impl View<'_> {
             .map(|m| ModelOption {
                 model: Some(m.clone()),
                 label: display_name(m),
-                group: String::new(),
             })
             .collect();
         let mut groups: Vec<&str> = Vec::new();
@@ -410,7 +404,6 @@ impl View<'_> {
                     ordered.push(ModelOption {
                         model: Some(m.clone()),
                         label: display_name(m),
-                        group: group.into(),
                     });
                 }
             }
@@ -423,25 +416,10 @@ impl View<'_> {
                 ordered.push(ModelOption {
                     model: None,
                     label: self.value.model.clone(),
-                    group: group.into(),
                 });
             }
         }
-        let query = query.to_lowercase();
-        let terms: Vec<&str> = query.split_whitespace().collect();
         ordered
-            .into_iter()
-            .filter(|option| {
-                let words = format!(
-                    "{} {} {}",
-                    option.label,
-                    option.model.as_ref().map_or(&self.value.model, |m| &m.id),
-                    option.model.as_ref().map_or("", |m| m.provider.as_str())
-                )
-                .to_lowercase();
-                terms.iter().all(|term| words.contains(term))
-            })
-            .collect()
     }
 
     /// The route with `model` picked, or the harness's default without one, keeping the effort
@@ -489,8 +467,8 @@ pub(crate) struct Target {
     pub(crate) id: String,
     pub(crate) read: fn(&State, &str) -> Option<(Route, Rules)>,
     pub(crate) write: fn(&mut State, &str, Route, &mut Tx),
-    /// Shows the card of a provider the target's harness can't run yet, picked from the
-    /// picker's rows for them; none offers no such rows.
+    /// Shows the card of a provider the target's harness can't run yet, picked from its source
+    /// row; none leaves such a row to say where to sign in.
     pub(crate) sign_in: Option<fn(&mut State, &str, Provider, &mut Tx)>,
 }
 
@@ -500,39 +478,637 @@ impl Target {
     }
 }
 
-/// The open picker.
+/// Where a route's harness and model come from, as the picker's first column lists them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Source {
+    None,
+    Harness(String),
+    Provider { harness: String, id: String },
+}
+
+impl Source {
+    fn harness(&self) -> &str {
+        match self {
+            Source::None => "",
+            Source::Harness(id) | Source::Provider { harness: id, .. } => id,
+        }
+    }
+
+    fn key(&self) -> String {
+        match self {
+            Source::None => format!("{PICKER}.source.none"),
+            Source::Harness(id) => format!("{PICKER}.source.{id}"),
+            Source::Provider { harness, id } => format!("{PICKER}.source.{harness}.{id}"),
+        }
+    }
+}
+
+/// What a provider needs before its models run.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Setup {
+    SignIn,
+    Download,
+}
+
+impl Setup {
+    fn said(self) -> &'static str {
+        match self {
+            Setup::SignIn => "Sign in",
+            Setup::Download => "Download",
+        }
+    }
+}
+
+struct SourceRow {
+    source: Source,
+    name: String,
+    mark: Option<rune::IconSource>,
+    group: Option<&'static str>,
+    setup: Option<Setup>,
+    disabled: bool,
+    note: Option<&'static str>,
+}
+
+/// The rows of the picker's first column for `rules`: None, then each harness, a chat harness as
+/// each provider it lists, under Terminal and Chat when a session target lists both.
+fn sources(state: &State, rules: &Rules, stored: &Route) -> Vec<SourceRow> {
+    let mut rows = Vec::new();
+    if rules.allow_none {
+        rows.push(SourceRow {
+            source: Source::None,
+            name: rules.none_label().to_owned(),
+            mark: None,
+            group: None,
+            setup: None,
+            disabled: false,
+            note: None,
+        });
+    }
+    for h in &rules.harnesses {
+        let unavailable = rules.require_available && !h.available;
+        let listed = (!rules.one_shot)
+            .then(|| state.window.accounts.listed(&harness_at(rules, &h.id)))
+            .flatten();
+        let Some(listed) = listed else {
+            rows.push(SourceRow {
+                source: Source::Harness(h.id.clone()),
+                name: h.name.clone(),
+                mark: Some(crate::harness::logo::of(state, &h.id)),
+                group: Some(if h.chat { "Chat" } else { "Terminal" }),
+                setup: None,
+                disabled: unavailable,
+                note: (!h.available).then_some("Unavailable on this daemon"),
+            });
+            continue;
+        };
+        for provider in listed {
+            let source = Source::Provider {
+                harness: h.id.clone(),
+                id: provider.id.clone(),
+            };
+            let setup = match state.window.accounts.card(&provider_of(rules, &source)) {
+                None => None,
+                Some(Card::NotInstalled {
+                    can_install: false, ..
+                }) => continue,
+                Some(
+                    Card::NotInstalled { .. } | Card::Installing { .. } | Card::InstallFailed(_),
+                ) => Some(Setup::Download),
+                Some(_) => Some(Setup::SignIn),
+            };
+            rows.push(SourceRow {
+                source,
+                name: provider.name.clone(),
+                mark: Some(crate::harness::logo::provider(state, provider)),
+                group: Some("Chat"),
+                setup,
+                disabled: unavailable,
+                note: None,
+            });
+        }
+    }
+    if !stored.harness.is_empty() && !rules.harnesses.iter().any(|h| h.id == stored.harness) {
+        rows.push(SourceRow {
+            source: Source::Harness(stored.harness.clone()),
+            name: format!("{} (not offered here)", stored.harness),
+            mark: None,
+            group: None,
+            setup: None,
+            disabled: true,
+            note: None,
+        });
+    }
+    let grouped = !rules.one_shot
+        && rows.iter().any(|r| r.group == Some("Terminal"))
+        && rows.iter().any(|r| r.group == Some("Chat"));
+    if !grouped {
+        for row in &mut rows {
+            row.group = None;
+        }
+    }
+    rows
+}
+
+fn harness_at(rules: &Rules, harness: &str) -> Harness {
+    Harness {
+        host: rules.host.clone(),
+        agent: harness.to_owned(),
+    }
+}
+
+fn provider_of(rules: &Rules, source: &Source) -> Provider {
+    Provider {
+        host: rules.host.clone(),
+        agent: source.harness().to_owned(),
+        id: match source {
+            Source::Provider { id, .. } => id.clone(),
+            _ => String::new(),
+        },
+    }
+}
+
+/// The source the stored route runs from: the provider the target names, or the catalog's for
+/// the model.
+fn stored_source(state: &State, rules: &Rules, value: &Route, rows: &[SourceRow]) -> Source {
+    let harness = if !value.harness.is_empty() || rules.allow_none {
+        value.harness.clone()
+    } else {
+        rules
+            .inherited
+            .as_ref()
+            .map(|i| i.harness.clone())
+            .filter(|h| !h.is_empty())
+            .or_else(|| rules.harnesses.first().map(|h| h.id.clone()))
+            .unwrap_or_default()
+    };
+    if harness.is_empty() {
+        return Source::None;
+    }
+    let providers: Vec<&Source> = rows
+        .iter()
+        .map(|r| &r.source)
+        .filter(|s| matches!(s, Source::Provider { harness: h, .. } if *h == harness))
+        .collect();
+    if providers.is_empty() {
+        return Source::Harness(harness);
+    }
+    let discovery = rules
+        .harnesses
+        .iter()
+        .find(|h| h.id == harness)
+        .is_some_and(|h| h.discovery);
+    let provider = rules.provider.clone().or_else(|| {
+        catalogs::at(state, &rules.host, &harness, discovery)
+            .catalog
+            .and_then(|c| c.models.iter().find(|m| m.id == value.model))
+            .map(|m| m.provider.clone())
+    });
+    providers
+        .iter()
+        .find(|s| matches!(s, Source::Provider { id, .. } if Some(id) == provider.as_ref()))
+        .or(providers.first())
+        .map(|s| (*s).clone())
+        .unwrap_or(Source::Harness(harness))
+}
+
+/// A row of the models column: what picking it writes, and the efforts it offers.
+#[derive(Clone)]
+struct ModelRow {
+    id: String,
+    label: String,
+    hint: String,
+    chosen: bool,
+    enabled: bool,
+    efforts: Vec<String>,
+    default_effort: String,
+    /// The harness picks the model and says nothing of its efforts, so any effort stands.
+    free_effort: bool,
+}
+
+/// What the picker shows for one source: its rows, and what its harness says about them.
+struct Shown<'a> {
+    view: View<'a>,
+    rows: Vec<ModelRow>,
+}
+
+/// The rows of `source`'s models; a stored model the catalog lacks shows under `stored`, the
+/// source the route runs from.
+fn shown<'a>(
+    state: &'a State,
+    rules: &'a Rules,
+    value: &Route,
+    (source, stored): (&Source, &Source),
+) -> Shown<'a> {
+    let harness = source.harness();
+    let route = if harness == value.harness {
+        value.clone()
+    } else {
+        Route {
+            harness: harness.to_owned(),
+            ..Route::default()
+        }
+    };
+    let view = view(state, &route, rules);
+    let effort_pin = view.harness.is_none_or(|h| h.effort_pin);
+    let surface = view
+        .harness
+        .map(|h| h.default_effort.clone())
+        .filter(|e| !e.is_empty())
+        .or_else(|| rules.inherited.as_ref().map(|i| i.effort.clone()))
+        .unwrap_or_default();
+    let efforts_of = |m: Option<&HarnessModel>| -> (Vec<String>, String) {
+        match m {
+            Some(m) if effort_pin && m.effort_support != "unsupported" => (
+                m.effort_levels.clone(),
+                Some(surface.clone())
+                    .filter(|e| !e.is_empty())
+                    .or_else(|| m.default_effort.clone())
+                    .unwrap_or_default(),
+            ),
+            _ => (Vec::new(), String::new()),
+        }
+    };
+    let mut rows = Vec::new();
+    let provider = match source {
+        Source::Provider { id, .. } => Some(id.as_str()),
+        _ => None,
+    };
+    if provider.is_none() && !rules.model_required && !route.harness.is_empty() {
+        let name = view
+            .harness
+            .map(|h| h.name.clone())
+            .unwrap_or_else(|| route.harness.clone());
+        let (label, hint) = match rules.tier {
+            Some(tier) => (
+                format!("{} default", tier_label(tier)),
+                view.default_model.map(display_name).unwrap_or_default(),
+            ),
+            None => match view.default_model {
+                Some(m) => ("Default".to_owned(), display_name(m)),
+                None => ("Default".to_owned(), format!("{name} picks")),
+            },
+        };
+        let (efforts, default_effort) = efforts_of(view.default_model);
+        rows.push(ModelRow {
+            id: String::new(),
+            label,
+            hint,
+            chosen: route.model.is_empty() && !value.harness.is_empty(),
+            enabled: !view.pins_unavailable,
+            efforts,
+            default_effort,
+            free_effort: effort_pin && view.default_model.is_none(),
+        });
+    }
+    for option in view.options() {
+        let row = match &option.model {
+            Some(m) if provider.is_some_and(|p| m.provider != p) => continue,
+            Some(m) => {
+                let (efforts, default_effort) = efforts_of(Some(m));
+                ModelRow {
+                    id: m.id.clone(),
+                    label: option.label,
+                    hint: String::new(),
+                    chosen: !route.model.is_empty() && m.id == route.model,
+                    enabled: !view.pins_unavailable && !rules.refuses(m),
+                    efforts,
+                    default_effort,
+                    free_effort: false,
+                }
+            }
+            None if provider.is_some() && source != stored => continue,
+            None => ModelRow {
+                id: route.model.clone(),
+                label: option.label,
+                hint: if view.discovered.loading {
+                    "Checking the catalog…".into()
+                } else {
+                    "Not in the catalog".into()
+                },
+                chosen: true,
+                enabled: true,
+                efforts: Vec::new(),
+                default_effort: surface.clone(),
+                free_effort: false,
+            },
+        };
+        rows.push(row);
+    }
+    Shown { view, rows }
+}
+
+/// The efforts a model row offers, as the third column lists them: Default, its levels, and a
+/// stored effort the model no longer lists.
+fn efforts(row: &ModelRow, stored: &Route) -> Vec<String> {
+    let keeps_stored = row.chosen && !stored.effort.is_empty();
+    if row.efforts.is_empty() && !keeps_stored {
+        return Vec::new();
+    }
+    let mut out = vec![String::new()];
+    out.extend(row.efforts.iter().cloned());
+    if keeps_stored && !out.contains(&stored.effort) {
+        out.push(stored.effort.clone());
+    }
+    out
+}
+
+fn effort_label(effort: &str, row: &ModelRow) -> String {
+    match (effort.is_empty(), row.default_effort.is_empty()) {
+        (false, _) => effort.to_owned(),
+        (true, true) => "Default".to_owned(),
+        (true, false) => format!("Default · {}", row.default_effort),
+    }
+}
+
+/// The route picking `row` from `source` writes: the route's effort when the model offers it,
+/// else the default.
+fn pick_of(source: &Source, row: &ModelRow, stored: &Route) -> Route {
+    let keeps = stored.harness == source.harness()
+        && (row.free_effort || row.efforts.contains(&stored.effort));
+    Route {
+        harness: source.harness().to_owned(),
+        model: row.id.clone(),
+        effort: if keeps {
+            stored.effort.clone()
+        } else {
+            String::new()
+        },
+    }
+}
+
+/// A model id typed into the search for a terminal harness: the route it writes, and whether the
+/// harness's catalog refuses it.
+#[derive(Clone)]
+struct Typed {
+    route: Route,
+    refused: bool,
+}
+
+/// A model found by the search: the source it comes from and its row there.
+struct Found {
+    source: Source,
+    source_name: String,
+    mark: Option<rune::IconSource>,
+    row: ModelRow,
+}
+
+/// The column the keyboard moves in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Column {
+    Sources,
+    Models,
+    Efforts,
+}
+
+/// The open picker: the target it edits, and where the keyboard stands in it.
 pub(crate) struct Picker {
     target: Target,
     /// The layer the picker opened over; it closes when that layer goes.
     layer: Option<crate::Layer>,
-    /// The harness being browsed, until a pick commits it.
-    preview: Option<String>,
+    /// What had the keyboard when the picker opened, which takes it back when it closes.
+    opener: Option<String>,
     query: TextEdit,
-    /// The typed effort, while the effort field has it.
-    effort: Option<TextEdit>,
+    column: Column,
+    /// The highlighted source; none is the stored route's.
+    source: Option<Source>,
+    /// The highlighted model row by id; none is the chosen one, else the first.
+    model: Option<String>,
+    /// The highlighted effort; none is the stored one when the model offers it.
+    effort: Option<String>,
+    /// The highlighted search result.
+    found: usize,
     /// The picker fits on neither side of its chip, so it stands over the window for the rest
     /// of this open.
     over_chip: bool,
-    /// The picker has just moved over the window, a new surface whose filter takes the
+    /// The picker has just moved over the window, a new surface whose search takes the
     /// keyboard back before the next frame.
     moved: bool,
 }
 
 const PICKER: &str = "settings.route-picker";
 const FILTER: &str = "settings.route-picker.filter";
-const EFFORT: &str = "settings.route-picker.effort";
 
 fn picker(state: &State) -> Option<&Picker> {
     state.window.settings.route_picker.as_ref()
 }
 
-/// A route chip inside a row: the harness, model and effort it runs, opening the picker.
+fn picker_mut(state: &mut State) -> Option<&mut Picker> {
+    state.window.settings.route_picker.as_mut()
+}
+
+/// Everything the open picker shows, read from the state.
+struct Open<'a> {
+    p: &'a Picker,
+    value: Route,
+    rules: &'a Rules,
+    sources: Vec<SourceRow>,
+    /// The source the stored route runs from.
+    stored: Source,
+    source: Source,
+    shown: Shown<'a>,
+    model: Option<usize>,
+    efforts: Vec<String>,
+    effort: Option<usize>,
+    found: Vec<Found>,
+    typed: Option<Typed>,
+}
+
+impl Open<'_> {
+    fn source_row(&self) -> Option<&SourceRow> {
+        self.sources.iter().find(|r| r.source == self.source)
+    }
+
+    fn setup(&self) -> Option<Setup> {
+        self.source_row().and_then(|r| r.setup)
+    }
+
+    fn searching(&self) -> bool {
+        !self.p.query.text.trim().is_empty()
+    }
+
+    fn shows_sources(&self) -> bool {
+        !(self.rules.fixed_harness
+            && self.sources.len() == 1
+            && matches!(self.sources[0].source, Source::Harness(_)))
+    }
+
+    fn results(&self) -> usize {
+        self.found.len() + usize::from(self.typed.is_some())
+    }
+
+    /// The column the keyboard stands in: the one it moved to, or the nearest one left of it
+    /// that shows rows, since a source without models and a model without efforts show fewer
+    /// columns.
+    fn column(&self) -> Column {
+        let models =
+            self.source != Source::None && self.setup().is_none() && !self.shown.rows.is_empty();
+        match self.p.column {
+            Column::Efforts if models && !self.efforts.is_empty() => Column::Efforts,
+            Column::Efforts | Column::Models if models => Column::Models,
+            _ => Column::Sources,
+        }
+    }
+
+    fn row(&self) -> Option<&ModelRow> {
+        self.model.map(|i| &self.shown.rows[i])
+    }
+
+    /// The key of the row the keyboard stands on.
+    fn active(&self) -> Option<String> {
+        if self.searching() {
+            return (self.results() > 0).then(|| found_key(self.p.found));
+        }
+        match self.column() {
+            Column::Sources => Some(self.source.key()),
+            Column::Models => self.model.map(model_key),
+            Column::Efforts => self.effort.map(effort_key),
+        }
+    }
+}
+
+fn model_key(i: usize) -> String {
+    format!("{PICKER}.model.{i}")
+}
+
+fn effort_key(i: usize) -> String {
+    format!("{PICKER}.effort.{i}")
+}
+
+fn found_key(i: usize) -> String {
+    format!("{PICKER}.found.{i}")
+}
+
+fn read<'a>(state: &'a State, p: &'a Picker, rules: &'a Rules, value: Route) -> Open<'a> {
+    let sources = sources(state, rules, &value);
+    let stored = stored_source(state, rules, &value, &sources);
+    let source = p
+        .source
+        .clone()
+        .filter(|s| sources.iter().any(|r| r.source == *s))
+        .unwrap_or_else(|| stored.clone());
+    let (found, typed) = search(
+        state,
+        rules,
+        &value,
+        &sources,
+        (&source, &stored),
+        &p.query.text,
+    );
+    let shown = shown(state, rules, &value, (&source, &stored));
+    let model = p
+        .model
+        .as_ref()
+        .and_then(|id| shown.rows.iter().position(|r| r.id == *id))
+        .or_else(|| shown.rows.iter().position(|r| r.chosen))
+        .or_else(|| shown.rows.iter().position(|r| r.enabled))
+        .or((!shown.rows.is_empty()).then_some(0));
+    let efforts = model.map_or_else(Vec::new, |i| efforts(&shown.rows[i], &value));
+    let effort = model.and_then(|i| {
+        let row = &shown.rows[i];
+        let want = p.effort.clone().unwrap_or_else(|| {
+            if value.harness == source.harness() && row.efforts.contains(&value.effort)
+                || row.chosen
+            {
+                value.effort.clone()
+            } else {
+                String::new()
+            }
+        });
+        efforts
+            .iter()
+            .position(|e| *e == want)
+            .or((!efforts.is_empty()).then_some(0))
+    });
+    Open {
+        p,
+        value,
+        rules,
+        sources,
+        stored,
+        source,
+        shown,
+        model,
+        efforts,
+        effort,
+        found,
+        typed,
+    }
+}
+
+/// The models of every ready source that `query` names, and the route a typed model id writes
+/// when none does and the highlighted source is a terminal harness that takes one.
+fn search(
+    state: &State,
+    rules: &Rules,
+    value: &Route,
+    sources: &[SourceRow],
+    (highlighted, stored): (&Source, &Source),
+    query: &str,
+) -> (Vec<Found>, Option<Typed>) {
+    let typed_id = query.trim();
+    let lowered = typed_id.to_lowercase();
+    if lowered.is_empty() {
+        return (Vec::new(), None);
+    }
+    let terms: Vec<&str> = lowered.split_whitespace().collect();
+    let mut found = Vec::new();
+    for source in sources {
+        if source.disabled || source.setup.is_some() || source.source == Source::None {
+            continue;
+        }
+        let shown = shown(state, rules, value, (&source.source, stored));
+        for row in shown.rows {
+            if row.id.is_empty() || !row.enabled {
+                continue;
+            }
+            let words = format!("{} {} {}", row.label, row.id, source.name).to_lowercase();
+            if terms.iter().all(|term| words.contains(term)) {
+                found.push(Found {
+                    source: source.source.clone(),
+                    source_name: source.name.clone(),
+                    mark: source.mark.clone(),
+                    row,
+                });
+            }
+        }
+    }
+    let exact = found.iter().any(|f| f.row.id == typed_id);
+    let typed = match highlighted {
+        Source::Harness(id) if !exact => rules
+            .harnesses
+            .iter()
+            .find(|h| h.id == *id && !h.chat && h.model_pin)
+            .filter(|h| !(rules.require_available && !h.available))
+            .map(|h| Typed {
+                route: Route {
+                    harness: h.id.clone(),
+                    model: typed_id.to_owned(),
+                    effort: String::new(),
+                },
+                refused: shown(state, rules, value, (highlighted, stored))
+                    .rows
+                    .iter()
+                    .any(|r| r.id == typed_id && !r.enabled),
+            }),
+        _ => None,
+    };
+    (found, typed)
+}
+
+fn with_open<R>(state: &State, f: impl FnOnce(&Open) -> R) -> Option<R> {
+    let p = picker(state)?;
+    let (value, rules) = (p.target.read)(state, &p.target.id)?;
+    let open = read(state, p, &rules, value);
+    Some(f(&open))
+}
+
+/// A route chip inside a row: the source, model and effort it runs, opening the picker.
 pub(crate) fn chip(state: &State, t: &Tokens, target: Target, label: &str) -> Option<Control> {
     trigger(state, t, target, label, false).map(|(chip, _)| chip)
 }
 
-/// A route chip in a form: each part labelled, and the tier it recommends when the model is
-/// above it. It discovers its harness's models as it shows.
+/// A route chip in a form, with the tier it recommends when the model is above it. It
+/// discovers its harness's models as it shows.
 pub(crate) fn field_chip(state: &State, t: &Tokens, target: Target, label: &str) -> El {
     let Some((chip, recommended)) = trigger(state, t, target, label, true) else {
         return row();
@@ -541,6 +1117,78 @@ pub(crate) fn field_chip(state: &State, t: &Tokens, target: Target, label: &str)
         .w_full()
         .child(El::from(chip).w_full())
         .children(recommended)
+}
+
+/// What a chip reads: the source's mark, and the rest of its line.
+pub(crate) struct ChipWords {
+    mark: Option<rune::IconSource>,
+    said: ChipSaid,
+}
+
+impl ChipWords {
+    pub(crate) fn said(&self) -> &ChipSaid {
+        &self.said
+    }
+}
+
+/// Everything a chip draws but its mark: the source's name, the model, and the effort when it
+/// shows one.
+#[derive(Clone, PartialEq, Hash)]
+pub(crate) struct ChipSaid {
+    name: String,
+    model: Option<String>,
+    effort: Option<String>,
+    setup: Option<Setup>,
+    missing: bool,
+    open: bool,
+}
+
+impl ChipSaid {
+    fn summary(&self) -> String {
+        let mut said = self.name.clone();
+        if let Some(setup) = self.setup {
+            said.push_str(&format!(" · {}", setup.said()));
+            return said;
+        }
+        if let Some(model) = &self.model {
+            said.push_str(&format!(" › {model}"));
+        }
+        if let Some(effort) = &self.effort {
+            said.push_str(&format!(" · {effort}"));
+        }
+        said
+    }
+}
+
+/// The words of the chip of `target`, for a chip drawn without the whole state.
+pub(crate) fn chip_words_of(state: &State, target: &Target) -> Option<ChipWords> {
+    let (value, rules) = (target.read)(state, &target.id)?;
+    Some(chip_words(state, &value, &rules, &target.id))
+}
+
+fn chip_words(state: &State, value: &Route, rules: &Rules, target: &str) -> ChipWords {
+    let view = view(state, value, rules);
+    let rows = sources(state, rules, value);
+    let source = stored_source(state, rules, value, &rows);
+    let row = rows.iter().find(|r| r.source == source);
+    let name = match (&source, row) {
+        (Source::Provider { .. }, Some(row)) => row.name.clone(),
+        _ => view.harness_name.clone(),
+    };
+    let effort = view.effort_shown().filter(|e| e != "default");
+    ChipWords {
+        mark: row
+            .filter(|_| !view.effective.is_empty())
+            .and_then(|r| r.mark.clone()),
+        said: ChipSaid {
+            name,
+            model: (!view.effective.is_empty()).then(|| view.model_label.clone()),
+            effort,
+            setup: row.and_then(|r| r.setup),
+            missing: view.missing,
+            open: picker(state).is_some_and(|p| p.target.id == target),
+        },
+    }
 }
 
 fn trigger(
@@ -552,50 +1200,10 @@ fn trigger(
 ) -> Option<(Control, Option<El>)> {
     let (value, rules) = (target.read)(state, &target.id)?;
     let view = view(state, &value, &rules);
+    let said = chip_words(state, &value, &rules, &target.id);
     let key = target.chip_key();
-    let open = picker(state).is_some_and(|p| p.target.id == target.id);
-    let mut parts: Vec<(&str, String)> = Vec::new();
-    if field || !rules.fixed_harness {
-        parts.push(("Harness", view.harness_name.clone()));
-    }
-    let mark = if view.effective.is_empty() {
-        String::new()
-    } else {
-        TierInfo::mark(view.tier.as_ref(), false)
-    };
-    let model = if view.effective.is_empty() {
-        "Choose a model".to_owned()
-    } else {
-        view.model_label.clone()
-    };
-    let tier = (!mark.is_empty()).then(|| {
-        let quiet = view.tier.as_ref().is_some_and(|t| t.tier.is_some());
-        (
-            mark.clone(),
-            if quiet { t.text_tertiary } else { t.warning },
-        )
-    });
-    parts.push((
-        "Model",
-        if mark.is_empty() || field {
-            model
-        } else {
-            format!("{model} {mark}")
-        },
-    ));
-    if let Some(effort) = view.effort_shown() {
-        parts.push(("Effort", effort));
-    }
-    let summary = parts
-        .iter()
-        .map(|(name, v)| match (*name, &tier) {
-            ("Model", Some((mark, _))) if field => format!("{v} {mark}"),
-            _ => v.clone(),
-        })
-        .collect::<Vec<_>>()
-        .join(" · ");
-    let warning = view.missing.then_some(t.warning);
-    let opener = target.clone();
+    let unset = view.effective.is_empty();
+    let content = chip_content(&said, t);
     let recommended = (field && view.above_tier)
         .then_some(rules.tier)
         .flatten()
@@ -607,56 +1215,81 @@ fn trigger(
             )
             .key(format!("{key}.recommended"))
         });
-    let press = move |state: &mut State, tx: &mut Tx| toggle(state, opener.clone(), tx);
-    if field {
-        let trigger = Trigger::new(key, label, route_field(parts, tier, warning, t))
-            .look(TriggerLook::Field)
-            .value(summary)
-            .open(open)
-            .build(t, press);
-        return Some((trigger, recommended));
-    }
-    let unset = view.effective.is_empty();
-    let effort_ink = if view.effort_missing {
-        t.warning
-    } else {
-        t.accent
-    };
-    let content = Inline::loose()
-        .min_w(0.0)
-        .children(parts.into_iter().map(|(name, v)| {
-            let part = match name {
-                "Harness" => words(
-                    v,
-                    Type::Small,
-                    if unset {
-                        t.text_tertiary
-                    } else {
-                        t.text_secondary
-                    },
-                ),
-                "Model" => words(
-                    v,
-                    Type::Body,
-                    if unset || view.missing {
-                        t.warning
-                    } else {
-                        t.text_primary
-                    },
-                )
-                .min_w(0.0)
-                .shrink(),
-                _ => words(v, Type::Body, effort_ink),
-            };
-            part.a11y_hidden()
-        }));
     let trigger = Trigger::new(key, label, content)
-        .look(TriggerLook::Quiet)
-        .value(summary)
-        .open(open)
+        .look(if field {
+            TriggerLook::Field
+        } else {
+            TriggerLook::Quiet
+        })
+        .value(said.said.summary())
+        .open(said.said.open)
         .unset(unset)
-        .build(t, press);
-    Some((trigger, None))
+        .build(t, pressed(target));
+    Some((trigger, recommended))
+}
+
+/// A compact quiet chip drawn from words read before, as a chat's composer draws its own.
+pub(crate) fn compact_chip(said: &ChipWords, target: Target, label: &str, t: &Tokens) -> Control {
+    Trigger::new(target.chip_key(), label, chip_content(said, t))
+        .look(TriggerLook::Quiet)
+        .size(system::Size::Compact)
+        .value(said.said.summary())
+        .open(said.said.open)
+        .unset(said.said.model.is_none())
+        .build(t, pressed(target))
+}
+
+fn pressed(target: Target) -> impl Fn(&mut State, &mut Tx) + 'static {
+    move |state: &mut State, tx: &mut Tx| {
+        if picker(state).is_some_and(|p| p.target.id == target.id) {
+            close(state, tx);
+        } else {
+            let chip = target.chip_key();
+            open(state, target.clone(), (None, Some(chip)), tx);
+        }
+    }
+}
+
+/// A chip's line: `mark Name › model · effort`, or `mark Name · Sign in` in accent for a
+/// provider that needs setup.
+fn chip_content(chip: &ChipWords, t: &Tokens) -> El {
+    let said = &chip.said;
+    let mut line = Inline::tight().min_w(0.0).items_center();
+    if let Some(mark) = &chip.mark {
+        line = line.child(system::icon(
+            mark.clone(),
+            IconSize::Regular,
+            t.text_primary,
+        ));
+    }
+    line = line.child(words(said.name.clone(), Type::Body, t.text_primary));
+    if let Some(setup) = said.setup {
+        return line
+            .child(words("·", Type::Body, t.text_tertiary))
+            .child(words(setup.said(), Type::Body, t.accent))
+            .a11y_hidden();
+    }
+    if let Some(model) = &said.model {
+        line = line.child(words("›", Type::Body, t.text_tertiary)).child(
+            words(
+                model.clone(),
+                Type::Body,
+                if said.missing {
+                    t.warning
+                } else {
+                    t.text_primary
+                },
+            )
+            .min_w(0.0)
+            .shrink(),
+        );
+    }
+    if let Some(effort) = &said.effort {
+        line = line
+            .child(words("·", Type::Body, t.text_tertiary))
+            .child(words(effort.clone(), Type::Body, t.text_secondary));
+    }
+    line.a11y_hidden()
 }
 
 /// What a route runs: a pill of the harness, the model with
@@ -712,72 +1345,34 @@ pub(crate) fn badge(state: &State, t: &Tokens, value: &Route) -> El {
     )
 }
 
-/// A route in a form: the harness and the model under their labels, side by side as fields are
-/// with the model given the most room, and the effort under them.
-fn route_field(
-    parts: Vec<(&str, String)>,
-    tier: Option<(String, Color)>,
-    warning: Option<Color>,
-    t: &Tokens,
-) -> El {
-    let part = |name: &str, value: String| {
-        let ink = match (name, warning) {
-            ("Model", Some(warning)) => warning,
-            ("Harness", _) => t.text_secondary,
-            ("Effort", _) => t.accent,
-            _ => t.text_primary,
-        };
-        let kind = if name == "Harness" {
-            Type::Small
-        } else {
-            Type::Body
-        };
-        let mut shown = Inline::tight()
-            .min_w(0.0)
-            .items_end()
-            .child(words(value, kind, ink).wrap_anywhere().shrink());
-        if let ("Model", Some((mark, mark_ink))) = (name, &tier) {
-            shown = shown.child(words(mark.clone(), Type::Small, *mark_ink));
-        }
-        Stack::tight()
-            .child(words(name.to_owned(), Type::Label, t.text_tertiary))
-            .child(shown)
-    };
-    let (effort, line): (Vec<_>, Vec<_>) =
-        parts.into_iter().partition(|(name, _)| *name == "Effort");
-    Stack::loose()
-        .w_full()
-        .child(
-            Inline::fields()
-                .w_full()
-                .children(line.into_iter().map(|(name, v)| {
-                    let grow = if name == "Model" { 2.0 } else { 1.0 };
-                    part(name, v).grow(grow)
-                })),
-        )
-        .children(effort.into_iter().map(|(name, v)| part(name, v)))
-}
-
-/// The harnesses whose models the page's chips and the open picker want discovered.
+/// The harnesses whose models the page's chips and the open picker want discovered, and the
+/// providers of their chat harnesses, which the chips name.
 pub(crate) fn discover_wanted(state: &mut State, wanted: Vec<(String, bool)>, tx: &mut Tx) -> bool {
     let mut asked = false;
-    let harnesses = wanted;
     if let Some(p) = picker(state)
-        && let Some((value, rules)) = (p.target.read)(state, &p.target.id)
+        && let Some((_, rules)) = (p.target.read)(state, &p.target.id)
     {
-        let shown = shown_harness(p, &value, &rules);
-        if let Some(h) = rules
-            .harnesses
-            .iter()
-            .find(|h| h.id == shown && h.discovery)
-        {
-            let id = h.id.clone();
-            asked |= catalogs::discover_at(state, &rules.host, &id, false, tx);
+        for h in &rules.harnesses {
+            if h.discovery {
+                asked |= catalogs::discover_at(state, &rules.host, &h.id, false, tx);
+            }
+            let at = harness_at(&rules, &h.id);
+            if h.chat && !rules.one_shot && state.window.accounts.listed(&at).is_none() {
+                crate::accounts::list(state, at, false, tx);
+            }
         }
     }
-    for (id, discovery) in harnesses {
+    for (id, discovery) in wanted {
         if discovery {
             asked |= catalogs::discover(state, &id, false, tx);
+        }
+        let chat = (state.facts.harnesses.iter()).any(|h| h.id == id && h.chat);
+        let at = Harness {
+            host: String::new(),
+            agent: id,
+        };
+        if chat && state.window.accounts.listed(&at).is_none() {
+            crate::accounts::list(state, at, false, tx);
         }
     }
     asked
@@ -800,58 +1395,69 @@ pub(crate) fn wanted(state: &State, target: &Target) -> Option<(String, bool)> {
     Some((h.id.clone(), h.discovery))
 }
 
-fn shown_harness(p: &Picker, value: &Route, rules: &Rules) -> String {
-    p.preview.clone().unwrap_or_else(|| {
-        if !value.harness.is_empty() || rules.allow_none {
-            value.harness.clone()
-        } else {
-            rules
-                .harnesses
-                .first()
-                .map(|h| h.id.clone())
-                .unwrap_or_default()
-        }
-    })
-}
-
-/// The route the picker shows: the stored one, or a bare route on the harness being browsed.
-fn shown_route(p: &Picker, value: &Route, rules: &Rules) -> Route {
-    let harness = shown_harness(p, value, rules);
-    if harness == value.harness {
-        value.clone()
-    } else {
-        Route {
-            harness,
-            ..Route::default()
-        }
-    }
-}
-
 pub(super) fn toggle(state: &mut State, target: Target, tx: &mut Tx) {
     if picker(state).is_some_and(|p| p.target.id == target.id) {
         close(state, tx);
         return;
     }
-    open(state, target, "", tx);
+    open(state, target, (None, None), tx);
 }
 
-pub(super) fn open(state: &mut State, target: Target, query: &str, tx: &mut Tx) {
+/// Opens the picker of `target`, on the provider `provider` of its harness when given; closing
+/// it gives the keyboard to `opener`, else to what holds it now.
+pub(super) fn open(
+    state: &mut State,
+    target: Target,
+    (provider, opener): (Option<&str>, Option<String>),
+    tx: &mut Tx,
+) {
+    let opener = opener.or_else(|| {
+        tx.focused()
+            .map(str::to_owned)
+            .filter(|f| !f.starts_with(PICKER))
+    });
     state.window.settings.route_picker = Some(Picker {
         target,
         layer: state.window.layer,
-        preview: None,
-        query: TextEdit::new(query),
+        opener,
+        query: TextEdit::default(),
+        column: Column::Sources,
+        source: None,
+        model: None,
         effort: None,
+        found: 0,
         over_chip: false,
         moved: false,
     });
+    let landing = with_open(state, |o| {
+        let source = match provider {
+            Some(id) => Source::Provider {
+                harness: o.source.harness().to_owned(),
+                id: id.to_owned(),
+            },
+            None => o.source.clone(),
+        };
+        let ready = o
+            .sources
+            .iter()
+            .find(|r| r.source == source)
+            .is_some_and(|r| r.setup.is_none() && !r.disabled && r.source != Source::None);
+        (source, ready)
+    });
+    if let (Some((source, ready)), Some(p)) = (landing, picker_mut(state)) {
+        p.source = Some(source);
+        p.column = if ready {
+            Column::Models
+        } else {
+            Column::Sources
+        };
+    }
     tx.focus(FILTER.to_owned(), true);
     super::invalidate(state);
 }
 
-/// Closes the picker, keeping an effort typed into its field.
-pub(crate) fn close(state: &mut State, tx: &mut Tx) {
-    commit_effort(state, tx);
+/// Closes the picker; the keyboard goes back to what opened it.
+pub(crate) fn close(state: &mut State, _: &mut Tx) {
     state.window.settings.route_picker = None;
 }
 
@@ -862,165 +1468,243 @@ pub(super) fn follow_layer(state: &mut State, tx: &mut Tx) {
     }
 }
 
-fn finish(state: &mut State, tx: &mut Tx) {
-    close(state, tx);
-}
-
-fn current(state: &State) -> Option<(Open, Route, Rules)> {
-    let p = picker(state)?;
-    let (value, rules) = (p.target.read)(state, &p.target.id)?;
-    let shown = shown_route(p, &value, &rules);
-    Some((
-        Open {
-            query: p.query.text.clone(),
-        },
-        shown,
-        rules,
-    ))
-}
-
-/// What a handler needs of the open picker, out of the borrow of the state.
-struct Open {
-    query: String,
-}
-
-fn change(state: &mut State, route: Route, tx: &mut Tx) {
+fn write(state: &mut State, route: Route, tx: &mut Tx) {
     let Some(p) = picker(state) else { return };
     let target = p.target.clone();
-    (target.write)(state, &target.id, route, tx);
-}
-
-fn commit_effort(state: &mut State, tx: &mut Tx) {
-    let Some(draft) = state
-        .window
-        .settings
-        .route_picker
-        .as_mut()
-        .and_then(|p| p.effort.take())
-    else {
-        return;
-    };
-    let Some((_, shown, _)) = current(state) else {
-        return;
-    };
-    let effort = draft.text.trim().to_owned();
-    if effort != shown.effort {
-        change(state, Route { effort, ..shown }, tx);
+    let current = (target.read)(state, &target.id).map(|(value, _)| value);
+    close(state, tx);
+    if current.as_ref() != Some(&route) {
+        (target.write)(state, &target.id, route, tx);
     }
 }
 
-/// Picks a model, then moves to its effort, or closes when the model takes none.
-fn pick_model(state: &mut State, next: Route, tx: &mut Tx) {
-    commit_effort(state, tx);
+fn hand_off(state: &mut State, source: &Source, tx: &mut Tx) {
     let Some(p) = picker(state) else { return };
-    let Some((value, _)) = (p.target.read)(state, &p.target.id) else {
+    let Some(sign_in) = p.target.sign_in else {
         return;
     };
-    if next != value {
-        if let Some(p) = state.window.settings.route_picker.as_mut() {
-            p.preview = None;
-            p.query = TextEdit::default();
+    let Some((_, rules)) = (p.target.read)(state, &p.target.id) else {
+        return;
+    };
+    let id = p.target.id.clone();
+    let provider = provider_of(&rules, source);
+    close(state, tx);
+    sign_in(state, &id, provider, tx);
+}
+
+/// What Return does where the keyboard stands.
+enum Act {
+    Write(Route),
+    Enter(Source),
+    HandOff(Source),
+    Nothing,
+}
+
+fn act_of(o: &Open) -> Act {
+    if o.searching() {
+        return match o.found.get(o.p.found) {
+            Some(found) => Act::Write(pick_of(&found.source, &found.row, &o.value)),
+            None => match &o.typed {
+                Some(typed) if !typed.refused => Act::Write(typed.route.clone()),
+                _ => Act::Nothing,
+            },
+        };
+    }
+    if o.setup().is_some() {
+        return Act::HandOff(o.source.clone());
+    }
+    match o.column() {
+        Column::Sources => match o.source_row() {
+            None => Act::Nothing,
+            Some(row) if row.disabled => Act::Nothing,
+            Some(row) if row.source == Source::None => Act::Write(Route::default()),
+            Some(row) if row.setup.is_some() => Act::HandOff(row.source.clone()),
+            Some(row) => Act::Enter(row.source.clone()),
+        },
+        Column::Models => match o.row() {
+            Some(row) if row.enabled => Act::Write(pick_of(&o.source, row, &o.value)),
+            _ => Act::Nothing,
+        },
+        Column::Efforts => match (o.row(), o.effort) {
+            (Some(row), Some(i)) if row.enabled => Act::Write(Route {
+                effort: o.efforts[i].clone(),
+                ..pick_of(&o.source, row, &o.value)
+            }),
+            _ => Act::Nothing,
+        },
+    }
+}
+
+fn run(state: &mut State, act: Act, tx: &mut Tx) {
+    match act {
+        Act::Write(route) => write(state, route, tx),
+        Act::Enter(source) => enter(state, source),
+        Act::HandOff(source) => hand_off(state, &source, tx),
+        Act::Nothing => {}
+    }
+}
+
+fn enter(state: &mut State, source: Source) {
+    if let Some(p) = picker_mut(state) {
+        if p.source.as_ref() != Some(&source) {
+            p.model = None;
+            p.effort = None;
         }
-        change(state, next, tx);
-    }
-    focus_effort(state, tx);
-}
-
-fn focus_effort(state: &mut State, tx: &mut Tx) {
-    let Some((_, shown, rules)) = current(state) else {
-        return;
-    };
-    let view = view(state, &shown, &rules);
-    match view.effort_mode {
-        EffortMode::Hidden | EffortMode::Unsupported => finish(state, tx),
-        EffortMode::Levels => tx.focus(format!("{EFFORT}.0"), true),
-        EffortMode::Pending => {}
-        EffortMode::Free => tx.focus(EFFORT, true),
+        p.source = Some(source);
+        p.column = Column::Models;
     }
 }
 
-fn pick_harness(state: &mut State, id: String, tx: &mut Tx) {
-    commit_effort(state, tx);
-    if let Some(p) = state.window.settings.route_picker.as_mut() {
-        p.preview = Some(id);
-        p.query = TextEdit::default();
+/// Moves the highlight to `source`, from any column.
+fn browse(state: &mut State, source: Source) {
+    if let Some(p) = picker_mut(state) {
+        p.source = Some(source);
+        p.model = None;
         p.effort = None;
     }
-    super::invalidate(state);
 }
 
-/// The model id typed into the filter, and whether the catalog refuses it.
-fn manual(state: &State) -> Option<(String, bool)> {
-    let (p, shown, rules) = current(state)?;
-    let model = p.query.trim().to_owned();
-    let view = view(state, &shown, &rules);
-    let unsupported = view
-        .discovered
-        .catalog
-        .is_some_and(|c| c.models.iter().any(|m| m.id == model && rules.refuses(m)));
-    Some((model, unsupported))
-}
-
-fn use_manual(state: &mut State, tx: &mut Tx) {
-    let Some((model, unsupported)) = manual(state) else {
-        return;
+/// The search's keys: arrows move in and between the columns, Return picks or acts, Command
+/// with Up or Down changes the source from any column, and Escape clears the search, then
+/// closes.
+fn on_key(state: &mut State, key: &KeyEvent, tx: &mut Tx) -> bool {
+    let Some((step, column)) = with_open(state, |o| (keyed(o, key), o.column())) else {
+        return false;
     };
-    if model.is_empty() || unsupported {
-        return;
+    if let Some(p) = picker_mut(state) {
+        p.column = column;
     }
-    let Some((_, shown, _)) = current(state) else {
-        return;
-    };
-    pick_model(
-        state,
-        Route {
-            model,
-            effort: String::new(),
-            ..shown
-        },
-        tx,
-    );
-}
-
-fn submit_filter(state: &mut State, tx: &mut Tx) {
-    let Some((p, shown, rules)) = current(state) else {
-        return;
-    };
-    if p.query.trim().is_empty() {
-        return;
-    }
-    let Some((_, unsupported)) = manual(state) else {
-        return;
-    };
-    if unsupported {
-        return;
-    }
-    let view = view(state, &shown, &rules);
-    let first = view
-        .options(&p.query)
-        .into_iter()
-        .find_map(|o| o.model.filter(|m| !rules.refuses(m)));
-    let sign_in = (picker(state)
-        .map(|p| sign_ins(state, p, &view))
-        .into_iter()
-        .flatten())
-    .next();
-    match (first, sign_in) {
-        (Some(model), _) => {
-            let next = view.with_model(Some(&model));
-            pick_model(state, next, tx);
+    match step {
+        Step::Ignore => return false,
+        Step::Close => close(state, tx),
+        Step::Clear => {
+            if let Some(p) = picker_mut(state) {
+                p.query = TextEdit::default();
+                p.found = 0;
+            }
         }
-        (None, Some(sign_in)) => pick_sign_in(state, sign_in.provider, tx),
-        (None, None) => use_manual(state, tx),
+        Step::Act(act) => run(state, act, tx),
+        Step::Browse(source) => browse(state, source),
+        Step::Found(i) => {
+            if let Some(p) = picker_mut(state) {
+                p.found = i;
+            }
+        }
+        Step::Column(column) => {
+            if let Some(p) = picker_mut(state) {
+                p.column = column;
+            }
+        }
+        Step::Model(id) => {
+            if let Some(p) = picker_mut(state) {
+                p.model = Some(id);
+                p.effort = None;
+            }
+        }
+        Step::Effort(effort) => {
+            if let Some(p) = picker_mut(state) {
+                p.effort = Some(effort);
+            }
+        }
+    }
+    if let Some(active) = with_open(state, |o| o.active()).flatten() {
+        tx.scroll_into_view(active);
+    }
+    true
+}
+
+enum Step {
+    Ignore,
+    Close,
+    Clear,
+    Act(Act),
+    Browse(Source),
+    Found(usize),
+    Column(Column),
+    Model(String),
+    Effort(String),
+}
+
+fn source_step(o: &Open, by: isize) -> Option<Source> {
+    let at = o.sources.iter().position(|r| r.source == o.source)? as isize;
+    let next = (at + by).clamp(0, o.sources.len() as isize - 1) as usize;
+    Some(o.sources[next].source.clone())
+}
+
+fn keyed(o: &Open, key: &KeyEvent) -> Step {
+    let mods = key.mods;
+    if (mods.cmd || mods.ctrl) && matches!(key.key, Key::Up | Key::Down) {
+        let by = if key.key == Key::Down { 1 } else { -1 };
+        return source_step(o, by).map_or(Step::Ignore, Step::Browse);
+    }
+    if mods.cmd || mods.ctrl || mods.alt || mods.shift {
+        return Step::Ignore;
+    }
+    if key.key == Key::Escape {
+        return if o.searching() {
+            Step::Clear
+        } else {
+            Step::Close
+        };
+    }
+    if key.key == Key::Enter {
+        return Step::Act(act_of(o));
+    }
+    let by: isize = match key.key {
+        Key::Up => -1,
+        Key::Down => 1,
+        _ => 0,
+    };
+    if o.searching() {
+        if by == 0 {
+            return Step::Ignore;
+        }
+        let last = o.results().saturating_sub(1) as isize;
+        return Step::Found((o.p.found as isize + by).clamp(0, last) as usize);
+    }
+    match (&key.key, o.column()) {
+        (Key::Up | Key::Down, Column::Sources) => {
+            source_step(o, by).map_or(Step::Ignore, Step::Browse)
+        }
+        (Key::Up | Key::Down, Column::Models) => {
+            let rows = &o.shown.rows;
+            let at = o.model.unwrap_or(0) as isize;
+            match rows.get((at + by).clamp(0, rows.len() as isize - 1) as usize) {
+                Some(row) => Step::Model(row.id.clone()),
+                None => Step::Ignore,
+            }
+        }
+        (Key::Up | Key::Down, Column::Efforts) => {
+            let at = o.effort.unwrap_or(0) as isize;
+            match o
+                .efforts
+                .get((at + by).clamp(0, o.efforts.len() as isize - 1) as usize)
+            {
+                Some(effort) => Step::Effort(effort.clone()),
+                None => Step::Ignore,
+            }
+        }
+        (Key::Left, Column::Efforts) => Step::Column(Column::Models),
+        (Key::Left, Column::Models) if o.shows_sources() => Step::Column(Column::Sources),
+        (Key::Right, Column::Sources) => match o.source_row() {
+            Some(row) if !row.disabled && row.setup.is_none() && row.source != Source::None => {
+                Step::Column(Column::Models)
+            }
+            _ => Step::Ignore,
+        },
+        (Key::Right, Column::Models) if !o.efforts.is_empty() => Step::Column(Column::Efforts),
+        _ => Step::Ignore,
     }
 }
 
-/// The picker's width, as main draws it: the harness column beside the model column.
-const PICKER_WIDTH: f32 = 560.0;
-/// The harness column's width, as main draws it: "Claude Code" and its unavailable mark.
-const HARNESS_COLUMN: f32 = 160.0;
-/// The model list's tallest before it scrolls, as main draws it: about seven two-line rows.
-const MODELS_TALLEST: f32 = 280.0;
+/// The picker's width, as the a3 prototype draws it: three columns beside each other.
+const PICKER_WIDTH: f32 = 660.0;
+/// The sources column, as the prototype draws it: "Claude Code" and its Sign in action.
+const SOURCES_WIDTH: f32 = 196.0;
+/// The efforts column, as the prototype draws it: "Default · medium" whole.
+const EFFORTS_WIDTH: f32 = 148.0;
+/// The columns' height, as the prototype draws it: eight rows before a column scrolls.
+const COLUMNS_TALL: f32 = 302.0;
 
 /// The picker over the page, when one is open.
 pub(crate) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
@@ -1028,31 +1712,26 @@ pub(crate) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
     let Some((value, rules)) = (p.target.read)(state, &p.target.id) else {
         return;
     };
-    let shown = shown_route(p, &value, &rules);
-    let view = view(state, &shown, &rules);
-    let mut body = Inline::top().items_stretch().min_h(0.0).shrink();
-    if !rules.fixed_harness {
-        body = body.child(harness_list(&shown, &rules, t));
-    }
-    body = body.child(
-        system::ring_scroll_beside_bar(main(state, p, &view, t).key("settings.route-picker.main"))
-            .scroll(rune::ScrollSpec {
-                stick_bottom: false,
-            })
-            .on_at_bottom(stand_over_chip_unless_whole)
-            .scroll_bar_styled(attn_ui::page_scroll_bar(t)),
-    );
+    let o = read(state, p, &rules, value);
     let surface = Frame::menu(t).draw_holding(
         col()
             .key(PICKER)
             .role("dialog")
             .label("Choose a model")
             .w(PICKER_WIDTH)
-            .child(body)
-            .on_key(on_key)
+            .child(search_row(state, &o, t))
+            .child(
+                system::ring_scroll_beside_bar(columns(&o, t))
+                    .scroll(rune::ScrollSpec {
+                        stick_bottom: false,
+                    })
+                    .on_at_bottom(stand_over_chip_unless_whole)
+                    .scroll_bar_styled(attn_ui::page_scroll_bar(t)),
+            )
+            .child(footer(&o, t))
             .modal_tx(true, close)
             .modal_press_through(true)
-            .focus_return(p.target.chip_key()),
+            .focus_return(p.opener.clone().unwrap_or_else(|| p.target.chip_key())),
     );
     layers.push(if p.over_chip {
         system::over_window(surface)
@@ -1067,10 +1746,44 @@ pub(crate) fn overlay(state: &State, t: &Tokens, layers: &mut Vec<El>) {
     });
 }
 
-/// A picker that does not show its end as it stands beside its chip moves over the window,
-/// where it has the window's whole height.
+fn search_row(state: &State, o: &Open, t: &Tokens) -> El {
+    let field = attn_ui::finder::field(
+        TextInput::new(&o.p.query)
+            .key(FILTER)
+            .plain()
+            .width(None)
+            .label("Search models")
+            .placeholder("Search models")
+            .active_descendant(o.active())
+            .on_edit(|state: &mut State| {
+                let p = picker_mut(state).expect("the picker is open while its search shows");
+                p.found = 0;
+                &mut p.query
+            })
+            .on_key(on_key),
+    )
+    .build(attn_ui::kit(t));
+    let machine = (!o.rules.host.is_empty()).then(|| {
+        attn_ui::finder::chip(
+            t,
+            format!("{PICKER}.machine"),
+            crate::machine::Machines::of(&state.facts).name(Some(&o.rules.host)),
+        )
+    });
+    attn_ui::finder::input_row(
+        Some(system::icon(
+            &attn_ui::icon::SEARCH,
+            IconSize::Small,
+            t.text_tertiary,
+        )),
+        field,
+        machine,
+    )
+    .border_sides([0.0, 0.0, 1.0, 0.0], t.border_subtle)
+}
+
 fn stand_over_chip_unless_whole(state: &mut State, whole: bool) {
-    if let Some(p) = state.window.settings.route_picker.as_mut()
+    if let Some(p) = picker_mut(state)
         && !whole
         && !p.over_chip
     {
@@ -1079,18 +1792,73 @@ fn stand_over_chip_unless_whole(state: &mut State, whole: bool) {
     }
 }
 
-/// Puts the keyboard back in the filter of a picker that has just moved over the window.
+/// Puts the keyboard back in the search of a picker that has just moved over the window.
 pub(super) fn follow_move(state: &mut State, tx: &mut Tx) {
-    if let Some(p) = state.window.settings.route_picker.as_mut()
+    if let Some(p) = picker_mut(state)
         && std::mem::take(&mut p.moved)
     {
         tx.focus(FILTER.to_owned(), true);
     }
 }
 
-fn kicker(label: &str, t: &Tokens) -> El {
+fn columns(o: &Open, t: &Tokens) -> El {
+    let mut line = row().w_full().h(COLUMNS_TALL).items_stretch();
+    if o.shows_sources() {
+        line = line.child(
+            column_box(format!("{PICKER}.sources"), "Source", source_rows(o, t))
+                .w(SOURCES_WIDTH)
+                .border_sides([0.0, 1.0, 0.0, 0.0], t.border_subtle),
+        );
+    }
+    if o.searching() {
+        return line.child(
+            column_box(format!("{PICKER}.found"), "Models found", found_rows(o, t))
+                .grow(1.0)
+                .min_w(0.0),
+        );
+    }
+    if o.source == Source::None {
+        return line.child(note(
+            &format!("{PICKER}.none"),
+            "No agent, so this stays off",
+            t,
+        ));
+    }
+    if let Some(setup) = o.setup() {
+        return line.child(setup_pane(o, setup, t));
+    }
+    line = line.child(
+        column_box(format!("{PICKER}.models"), "Model", model_rows(o, t))
+            .grow(1.0)
+            .min_w(0.0),
+    );
+    if !o.efforts.is_empty() {
+        line = line.child(
+            column_box(format!("{PICKER}.efforts"), "Effort", effort_rows(o, t))
+                .w(EFFORTS_WIDTH)
+                .border_sides([1.0, 0.0, 0.0, 0.0], t.border_subtle),
+        );
+    }
+    line
+}
+
+fn column_box(key: String, label: &str, rows: Vec<El>) -> El {
+    attn_ui::finder::list(key, rows)
+        .label(label.to_owned())
+        .h_full()
+}
+
+fn note(key: &str, said: &str, t: &Tokens) -> El {
+    col()
+        .grow(1.0)
+        .items_center()
+        .justify_center()
+        .child(words(said.to_owned(), Type::Small, t.text_tertiary).key(key.to_owned()))
+}
+
+fn heading(label: &str, t: &Tokens) -> El {
     ListRow::note(
-        format!("settings.route-picker.head.{}", label.to_lowercase()),
+        format!("{PICKER}.head.{}", label.to_lowercase()),
         label.to_owned(),
         Type::Label,
         t.text_tertiary,
@@ -1099,670 +1867,260 @@ fn kicker(label: &str, t: &Tokens) -> El {
     )
 }
 
-/// One choice of a list box, its name wrapping, read as `name`.
-fn option(key: String, name: String, selected: bool, disabled: bool) -> ListRow {
-    ListRow::new(key, name.clone())
+/// One option of a column: on the keyboard's cursor where it stands, lit where its column's
+/// highlight rests, and checked when it is the stored value.
+fn option(key: String, name: &str, here: bool, lit: bool, chosen: bool, t: &Tokens) -> ListRow {
+    let row = ListRow::new(key, name.to_owned())
         .role("option")
-        .wrap()
-        .title(name)
-        .chosen(selected)
-        .disabled(disabled)
+        .unfocusable()
+        .chosen(chosen)
+        .cursor(here)
+        .selected(here || lit)
+        .checked(chosen)
+        .title(name.to_owned());
+    if chosen {
+        row.aside(system::glyph(
+            attn_ui::glyph::CHECK,
+            IconSize::Small,
+            t.accent,
+        ))
+    } else {
+        row
+    }
 }
 
-fn harness_list(shown: &Route, rules: &Rules, t: &Tokens) -> El {
-    let preview = shown.harness.clone();
+fn source_rows(o: &Open, t: &Tokens) -> Vec<El> {
+    let focused = !o.searching() && o.column() == Column::Sources;
+    let stored = (!o.value.harness.is_empty() || o.rules.allow_none).then_some(&o.stored);
+    let mut previous = None;
     let mut rows = Vec::new();
-    if rules.allow_none {
-        let selected = preview.is_empty();
-        rows.push(
-            option(
-                "settings.route-picker.harness.none".into(),
-                rules.none_label().to_owned(),
-                selected,
-                false,
-            )
-            .on_press_tx(|state: &mut State, tx: &mut Tx| {
-                change(state, Route::default(), tx);
-                finish(state, tx);
-            })
-            .build(t)
-            .focus_selected(selected),
-        );
-    }
-    for h in &rules.harnesses {
-        let id = h.id.clone();
-        let disabled = rules.require_available && !h.available;
-        let selected = preview == h.id;
+    for r in &o.sources {
+        if r.group.is_some() && r.group != previous {
+            rows.push(heading(r.group.unwrap_or_default(), t));
+        }
+        previous = r.group;
+        let highlighted = !o.searching() && r.source == o.source;
         let mut item = option(
-            format!("settings.route-picker.harness.{}", h.id),
-            h.name.clone(),
-            selected,
-            disabled,
-        );
-        if !h.available {
-            item = item.description("Unavailable on this daemon").aside(
-                words("●", Type::Small, t.warning).key(format!(
-                    "settings.route-picker.harness.{}.unavailable",
-                    h.id
-                )),
-            );
-        }
-        if !disabled {
-            item = item.on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                pick_harness(state, id.clone(), tx)
-            });
-        }
-        rows.push(item.build(t).focus_selected(selected));
-    }
-    if !preview.is_empty() && !rules.harnesses.iter().any(|h| h.id == preview) {
-        rows.push(
-            option(
-                "settings.route-picker.harness.missing".into(),
-                format!("{preview} (not offered here)"),
-                true,
-                true,
-            )
-            .build(t)
-            .focus_selected(true),
-        );
-    }
-    Stack::tight()
-        .w(HARNESS_COLUMN)
-        .child(kicker("Harness", t))
-        .child(
-            col()
-                .key("settings.route-picker.harnesses")
-                .role("listbox")
-                .label("Harness")
-                .children(rows),
-        )
-}
-
-fn main(state: &State, p: &Picker, view: &View, t: &Tokens) -> El {
-    let refresh = view.harness.filter(|h| h.discovery).map(|h| {
-        let id = h.id.clone();
-        let host = view.rules.host.clone();
-        El::from(
-            system::Button::new("Refresh")
-                .look(Look::Quiet)
-                .size(Size::Compact)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                    catalogs::discover_at(state, &host, &id, true, tx);
-                })
-                .build(t)
-                .key("settings.route-picker.refresh"),
-        )
-        .busy(view.discovered.loading)
-    });
-    let mut main = Stack::loose().grow(1.0).min_w(0.0).min_h(0.0).child(
-        Inline::joined()
-            .w_full()
-            .child(kicker("Model", t).grow(1.0))
-            .children(refresh),
-    );
-    if view.effective.is_empty() {
-        return main.child(
-            Prose::hint(
-                "settings.route-picker.empty",
-                "Choose a harness to see its models.",
-            )
-            .el(t),
-        );
-    }
-    if view.can_pin_model {
-        main = main.child(El::from(line_box(
-            TextInput::new(&p.query)
-                .key(FILTER)
-                .label("Filter models or enter an ID")
-                .placeholder("Filter or enter a model ID")
-                .on_edit(|state: &mut State| {
-                    &mut state
-                        .window
-                        .settings
-                        .route_picker
-                        .as_mut()
-                        .expect("the picker is open while its filter shows")
-                        .query
-                })
-                .on_submit(submit_filter)
-                .on_key(down_into_models),
-            FieldState::Ready,
+            r.source.key(),
+            &r.name,
+            highlighted && focused,
+            highlighted,
+            stored == Some(&r.source) && r.setup.is_none(),
             t,
-        )));
-    }
-    main = main.child(model_list(p, view, &sign_ins(state, p, view), t));
-    let query = p.query.text.trim().to_owned();
-    if view.can_pin_model && !query.is_empty() {
-        let unsupported = manual(state).is_some_and(|(_, u)| u);
-        main = main.child(
-            Inline::loose().child(El::from(
-                system::Button::new(format!("Use “{query}”"))
-                    .disabled(unsupported)
-                    .on_press_tx(use_manual)
-                    .build(t)
-                    .key("settings.route-picker.manual"),
-            )),
-        );
-    }
-    main = main.children(effort_control(p, view, t));
-    if let Some(detail) = view
-        .discovered
-        .catalog
-        .map(|c| c.detail.clone())
-        .filter(|d| !d.is_empty())
-    {
-        main = main.child(Prose::hint("settings.route-picker.detail", detail).el(t));
-    }
-    if view.harness.is_some_and(|h| !h.discovery) {
-        let note = if view.can_pin_model {
-            "Enter an exact model ID or use the harness default."
-        } else {
-            "The harness chooses its model."
-        };
-        main = main.child(Prose::hint("settings.route-picker.note", note).el(t));
-    }
-    if let Some(error) = view.discovered.error {
-        main = main.child(Refusal::new("settings.route-picker.error", error.to_owned()).build(t));
-    }
-    main
-}
-
-const EFFORT_PLACEHOLDER: &str = "As the harness names it";
-/// How many models the list shows before it scrolls, however little room the window leaves.
-const ROWS_AT_LEAST: usize = 3;
-
-/// A provider of the shown harness that has no account yet, offered under the models: picking
-/// it shows its card.
-struct SignIn {
-    provider: Provider,
-    label: String,
-    mark: rune::IconSource,
-}
-
-fn sign_ins(state: &State, p: &Picker, view: &View) -> Vec<SignIn> {
-    if p.target.sign_in.is_none() || !view.can_pin_model {
-        return Vec::new();
-    }
-    let harness = Harness {
-        host: view.rules.host.clone(),
-        agent: view.effective.clone(),
-    };
-    let accounts = &state.window.accounts;
-    let query = p.query.text.to_lowercase();
-    let terms: Vec<&str> = query.split_whitespace().collect();
-    (accounts.listed(&harness).into_iter().flatten())
-        .filter_map(|listed| {
-            let provider = Provider {
-                host: harness.host.clone(),
-                agent: harness.agent.clone(),
-                id: listed.id.clone(),
-            };
-            let label = match accounts.card(&provider)? {
-                Card::NotInstalled {
-                    can_install: false, ..
-                } => return None,
-                Card::NotInstalled { .. } | Card::Installing { .. } | Card::InstallFailed(_) => {
-                    format!("Download {}", listed.name)
-                }
-                _ => format!("Sign in to {}", listed.name),
-            };
-            let words = format!("{label} {}", listed.id).to_lowercase();
-            (terms.iter().all(|term| words.contains(term))).then(|| SignIn {
-                provider,
-                label,
-                mark: crate::harness::logo::provider(state, listed),
-            })
-        })
-        .collect()
-}
-
-fn sign_in_key(sign_in: &SignIn) -> String {
-    format!("settings.route-picker.sign-in.{}", sign_in.provider.id)
-}
-
-fn pick_sign_in(state: &mut State, provider: Provider, tx: &mut Tx) {
-    let Some(p) = picker(state) else { return };
-    let (id, sign_in) = (p.target.id.clone(), p.target.sign_in);
-    close(state, tx);
-    if let Some(sign_in) = sign_in {
-        sign_in(state, &id, provider, tx);
-    }
-}
-
-fn model_list(p: &Picker, view: &View, sign_ins: &[SignIn], t: &Tokens) -> El {
-    let query = p.query.text.clone();
-    let mut rows = Vec::new();
-    let mut index = 0;
-    let mut floor = 0.0;
-    let mut floored = 0;
-    if view.offers_default(&query) {
-        let next = view.with_model(None);
-        let selected = view.value.model.is_empty();
-        let mut item = option(
-            format!("settings.route-picker.model.{index}"),
-            view.unset_label.clone(),
-            selected,
-            view.pins_unavailable,
-        );
-        if !view.pins_unavailable {
-            item = item.on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                pick_model(state, next.clone(), tx)
-            });
-        }
-        rows.push(item.build(t).focus_selected(selected));
-        floor = ListRow::height();
-        floored = 1;
-        index += 1;
-    }
-    let mut previous = String::new();
-    for option_row in view.options(&query) {
-        if !option_row.group.is_empty() && option_row.group != previous {
-            let header = if option_row.group == "no tier" {
-                "No tier".to_owned()
-            } else if Some(option_row.group.as_str()) == view.rules.tier {
-                format!("{} recommended", tier_label(&option_row.group))
-            } else {
-                tier_label(&option_row.group)
-            };
-            if floored < ROWS_AT_LEAST {
-                floor += ListRow::note_height(Type::Label);
-            }
-            rows.push(ListRow::note(
-                format!("settings.route-picker.group.{}", option_row.group),
-                header,
-                Type::Label,
-                t.text_tertiary,
-                None,
-                t,
+        )
+        .disabled(r.disabled);
+        if let Some(mark) = &r.mark {
+            item = item.lead(system::icon(
+                mark.clone(),
+                IconSize::Regular,
+                t.text_primary,
             ));
         }
-        previous = option_row.group.clone();
-        let (selected, disabled, mark, detail, next) = match &option_row.model {
-            Some(m) => {
-                let mark = TierInfo::mark(
-                    Some(&TierInfo {
-                        tier: m.tier.clone(),
-                        source: m.tier_source.clone(),
-                    }),
-                    true,
-                );
-                let what = if m.tier_source == "alias" {
-                    "The harness decides".to_owned()
-                } else if !m.detail.is_empty() {
-                    m.detail.clone()
-                } else {
-                    m.description.clone()
-                };
-                let detail = [
-                    if m.id.starts_with(&format!("{}/", m.provider)) {
-                        String::new()
-                    } else {
-                        m.provider.clone()
-                    },
-                    if m.name != m.id {
-                        m.id.clone()
-                    } else {
-                        String::new()
-                    },
-                    what,
-                ]
-                .into_iter()
-                .filter(|s| !s.is_empty())
-                .collect::<Vec<_>>()
-                .join(" · ");
-                (
-                    m.id == view.value.model,
-                    view.rules.refuses(m),
-                    mark,
-                    detail,
-                    view.with_model(Some(m)),
-                )
-            }
-            None => (
-                true,
-                false,
-                TierInfo::mark(
-                    Some(view.tier.as_ref().unwrap_or(&TierInfo {
-                        tier: None,
-                        source: "none".into(),
-                    })),
-                    true,
-                ),
-                if view.discovered.loading {
-                    "Stored. Checking the catalog…".into()
-                } else {
-                    "Not in the catalog. Kept as stored.".into()
-                },
-                view.value.clone(),
-            ),
-        };
-        let name = if mark.is_empty() {
-            option_row.label.clone()
-        } else {
-            format!("{} {mark}", option_row.label)
-        };
-        let mut item = option(
-            format!("settings.route-picker.model.{index}"),
-            name,
-            selected,
-            disabled,
-        );
-        if floored < ROWS_AT_LEAST {
-            floor += if detail.is_empty() {
-                ListRow::height()
-            } else {
-                ListRow::two_line_height()
-            };
-            floored += 1;
+        if let Some(setup) = r.setup {
+            item = item.aside(
+                words(setup.said(), Type::Small, t.accent).key(format!("{}.setup", r.source.key())),
+            );
         }
-        if !detail.is_empty() {
-            item = item.subtitle(detail.clone(), t).description(detail);
+        if let Some(note) = r.note {
+            item = item.description(note).aside(
+                words("●", Type::Small, t.warning).key(format!("{}.unavailable", r.source.key())),
+            );
         }
-        if !disabled {
+        if !r.disabled {
+            let source = r.source.clone();
+            let setup = r.setup.is_some();
             item = item.on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                pick_model(state, next.clone(), tx)
+                if source == Source::None {
+                    write(state, Route::default(), tx);
+                } else if setup {
+                    browse(state, source.clone());
+                    hand_off(state, &source, tx);
+                } else {
+                    enter(state, source.clone());
+                }
             });
         }
-        rows.push(item.build(t).focus_selected(selected));
-        index += 1;
+        rows.push(item.build(t));
     }
-    if !sign_ins.is_empty() {
-        rows.push(ListRow::note(
-            "settings.route-picker.group.sign-in".to_owned(),
-            "Not signed in".to_owned(),
-            Type::Label,
-            t.text_tertiary,
-            None,
-            t,
-        ));
-    }
-    for sign_in in sign_ins {
-        let provider = sign_in.provider.clone();
-        rows.push(
-            option(sign_in_key(sign_in), sign_in.label.clone(), false, false)
-                .lead(system::icon(
-                    sign_in.mark.clone(),
-                    IconSize::Regular,
-                    t.text_primary,
-                ))
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                    pick_sign_in(state, provider.clone(), tx)
-                })
-                .build(t),
-        );
-    }
+    rows
+}
+
+fn model_rows(o: &Open, t: &Tokens) -> Vec<El> {
+    let focused = o.column() == Column::Models;
+    let mut rows: Vec<El> = o
+        .shown
+        .rows
+        .iter()
+        .enumerate()
+        .map(|(i, r)| {
+            let highlighted = o.model == Some(i);
+            let mut item = option(
+                model_key(i),
+                &r.label,
+                highlighted && focused,
+                highlighted,
+                r.chosen,
+                t,
+            )
+            .disabled(!r.enabled);
+            if !r.hint.is_empty() {
+                item = item
+                    .aside(words(r.hint.clone(), Type::Small, t.text_tertiary))
+                    .description(r.hint.clone());
+            }
+            if r.enabled {
+                let next = pick_of(&o.source, r, &o.value);
+                item = item.on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    write(state, next.clone(), tx)
+                });
+            }
+            item.build(t)
+        })
+        .collect();
+    let view = &o.shown.view;
     if view.discovered.loading {
         rows.push(
             words("Discovering models…", Type::Small, t.text_tertiary)
-                .key("settings.route-picker.loading")
+                .key(format!("{PICKER}.loading"))
                 .role("status")
                 .label("Discovering models…"),
         );
     }
-    col()
-        .key("settings.route-picker.models")
-        .role("listbox")
-        .label("Model")
-        .max_h(MODELS_TALLEST)
-        .min_h(floor)
-        .shrink()
-        .scroll(rune::ScrollSpec {
-            stick_bottom: false,
-        })
-        .children(rows)
-        .scroll_bar_styled(attn_ui::scroll_bar(t))
+    if let Some(error) = view.discovered.error {
+        rows.push(Refusal::new(format!("{PICKER}.error"), error.to_owned()).build(t));
+    }
+    rows
 }
 
-fn effort_control(p: &Picker, view: &View, t: &Tokens) -> Option<El> {
-    let value = &view.value;
-    let head = |body: El| {
-        Stack::tight()
-            .key("settings.route-picker.effort-control")
-            .child(kicker("Effort", t))
-            .child(body)
+fn effort_rows(o: &Open, t: &Tokens) -> Vec<El> {
+    let Some(row) = o.row() else {
+        return Vec::new();
     };
-    let quiet = |said: String| words(said, Type::Small, t.text_tertiary);
-    match view.effort_mode {
-        EffortMode::Hidden => return None,
-        EffortMode::Pending if !view.pins_unavailable => {
-            let said = if value.effort.is_empty() {
-                "Waiting for the catalog…".to_owned()
-            } else {
-                value.effort.clone()
-            };
-            return Some(head(quiet(said)));
-        }
-        EffortMode::Unsupported if value.effort.is_empty() && p.effort.is_none() => {
-            return Some(head(quiet("Not available for this model.".to_owned())));
-        }
-        _ => {}
-    }
-    if view.effort_mode == EffortMode::Levels && p.effort.is_none() {
-        let mut levels = vec![String::new()];
-        levels.extend(view.effort_levels.iter().cloned());
-        if view.effort_missing {
-            levels.push(value.effort.clone());
-        }
-        let segments = levels.into_iter().enumerate().map(|(i, level)| {
-            let shown = if !level.is_empty() {
-                level.clone()
-            } else if !view.default_effort.is_empty() {
-                format!("default ({})", view.default_effort)
-            } else {
-                "default".into()
-            };
+    let focused = o.column() == Column::Efforts;
+    o.efforts
+        .iter()
+        .enumerate()
+        .map(|(i, effort)| {
+            let highlighted = o.effort == Some(i);
+            let chosen = row.chosen && *effort == o.value.effort;
             let next = Route {
-                effort: level.clone(),
-                ..value.clone()
+                effort: effort.clone(),
+                ..pick_of(&o.source, row, &o.value)
             };
-            system::Segment::new(format!("{EFFORT}.{i}"), shown)
-                .chosen(value.effort == level)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                    change(state, next.clone(), tx);
-                    finish(state, tx);
-                })
-        });
-        let group = El::from(
-            system::Segmented::new(EFFORT, "Effort")
-                .disabled(view.pins_unavailable)
-                .options(segments)
-                .build(t),
-        );
-        return Some(head(group));
-    }
-    let empty = TextEdit::new(value.effort.clone());
-    let draft = p.effort.as_ref().unwrap_or(&empty);
-    let input = TextInput::new(draft)
-        .key(EFFORT)
-        .label("Effort")
-        .placeholder(EFFORT_PLACEHOLDER)
-        .disabled(view.pins_unavailable)
-        .on_edit(|state: &mut State| {
-            let shown = current(state).map(|(_, r, _)| r.effort).unwrap_or_default();
-            state
-                .window
-                .settings
-                .route_picker
-                .as_mut()
-                .expect("the picker is open while its effort shows")
-                .effort
-                .get_or_insert_with(|| TextEdit::new(shown))
+            let mut item = option(
+                effort_key(i),
+                &effort_label(effort, row),
+                highlighted && focused,
+                highlighted,
+                chosen,
+                t,
+            )
+            .disabled(!row.enabled);
+            if row.enabled {
+                item = item.on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    write(state, next.clone(), tx)
+                });
+            }
+            item.build(t)
         })
-        .on_submit(|state: &mut State, tx: &mut Tx| finish(state, tx));
-    Some(head(
-        El::from(line_box(
-            input,
-            FieldState::disabled_if(view.pins_unavailable),
+        .collect()
+}
+
+fn found_rows(o: &Open, t: &Tokens) -> Vec<El> {
+    let mut rows: Vec<El> = o
+        .found
+        .iter()
+        .enumerate()
+        .map(|(i, f)| {
+            let next = pick_of(&f.source, &f.row, &o.value);
+            let mut item = option(found_key(i), &f.row.label, o.p.found == i, false, false, t)
+                .aside(words(f.source_name.clone(), Type::Small, t.text_tertiary))
+                .description(f.source_name.clone());
+            if let Some(mark) = &f.mark {
+                item = item.lead(system::icon(
+                    mark.clone(),
+                    IconSize::Regular,
+                    t.text_primary,
+                ));
+            }
+            item.on_press_tx(move |state: &mut State, tx: &mut Tx| write(state, next.clone(), tx))
+                .build(t)
+        })
+        .collect();
+    if let Some(typed) = &o.typed {
+        let next = typed.route.clone();
+        let mut item = option(
+            found_key(o.found.len()),
+            &format!("Use “{}”", typed.route.model),
+            o.p.found == o.found.len(),
+            false,
+            false,
             t,
-        ))
-        .w(system::line_box_width(EFFORT_PLACEHOLDER)),
+        )
+        .aside(words("model ID", Type::Small, t.text_tertiary))
+        .disabled(typed.refused);
+        if !typed.refused {
+            item = item
+                .on_press_tx(move |state: &mut State, tx: &mut Tx| write(state, next.clone(), tx));
+        }
+        rows.push(item.build(t));
+    }
+    if rows.is_empty() {
+        rows.push(note(
+            &format!("{PICKER}.no-match"),
+            &format!("No model matches “{}”", o.p.query.text.trim()),
+            t,
+        ));
+    }
+    rows
+}
+
+/// What a provider that needs setup offers until setup comes into the picker: the action that
+/// shows its card, or where to sign in.
+fn setup_pane(o: &Open, setup: Setup, t: &Tokens) -> El {
+    let name = o.source_row().map(|r| r.name.clone()).unwrap_or_default();
+    let mut pane = Stack::loose()
+        .grow(1.0)
+        .items_center()
+        .justify_center()
+        .key(format!("{PICKER}.setup"));
+    if let Some(mark) = o.source_row().and_then(|r| r.mark.clone()) {
+        pane = pane.child(system::icon(mark, IconSize::Large, t.text_primary));
+    }
+    if o.p.target.sign_in.is_none() {
+        return pane.child(
+            words(
+                format!("{} to {name} in Settings → Agents.", setup.said()),
+                Type::Small,
+                t.text_secondary,
+            )
+            .key(format!("{PICKER}.setup.where")),
+        );
+    }
+    let source = o.source.clone();
+    pane.child(El::from(
+        system::Button::new(format!("{} to {name}", setup.said()))
+            .look(Look::Primary)
+            .on_press_tx(move |state: &mut State, tx: &mut Tx| hand_off(state, &source, tx))
+            .build(t)
+            .key(format!("{PICKER}.setup.act")),
     ))
 }
 
-/// Down in the filter moves to the first model that can be picked.
-fn down_into_models(state: &mut State, key: &KeyEvent, tx: &mut Tx) -> bool {
-    if key.key != Key::Down {
-        return false;
-    }
-    let Some((_, shown, rules)) = current(state) else {
-        return false;
-    };
-    let view = view(state, &shown, &rules);
-    let p = picker(state).expect("current found the picker");
-    match model_keys(p, &view, &sign_ins(state, p, &view))
-        .into_iter()
-        .find(|(_, on)| *on)
-    {
-        Some((first, _)) => {
-            tx.focus(first, true);
-            true
-        }
-        None => false,
-    }
-}
-
-/// Up and Down move through a list, Home and End go to its ends, and Left and Right move
-/// between the harnesses, the models and the efforts.
-fn on_key(state: &mut State, key: &KeyEvent, tx: &mut Tx) -> bool {
-    let Some(focused) = tx.focused().map(str::to_owned) else {
-        return false;
-    };
-    let Some((_, shown, rules)) = current(state) else {
-        return false;
-    };
-    let view = view(state, &shown, &rules);
-    let p = picker(state).expect("current found the picker");
-    let models = model_keys(p, &view, &sign_ins(state, p, &view));
-    let harnesses = harness_keys(&rules);
-    let efforts = effort_keys(p, &view);
-    let zone = |keys: &[(String, bool)]| keys.iter().any(|(k, _)| *k == focused);
-    let step = |keys: &[(String, bool)], tx: &mut Tx| -> bool {
-        let enabled: Vec<&String> = keys.iter().filter(|(_, on)| *on).map(|(k, _)| k).collect();
-        let at = enabled.iter().position(|k| **k == focused).unwrap_or(0);
-        let next = match key.key {
-            Key::Home => 0,
-            Key::End => enabled.len().saturating_sub(1),
-            Key::Down => (at + 1).min(enabled.len().saturating_sub(1)),
-            Key::Up => at.saturating_sub(1),
-            _ => return false,
-        };
-        match enabled.get(next) {
-            Some(k) => {
-                tx.focus((*k).clone(), true);
-                true
-            }
-            None => false,
-        }
-    };
-    let first_of = |keys: &[(String, bool)], selected: Option<String>| {
-        selected
-            .filter(|s| keys.iter().any(|(k, on)| k == s && *on))
-            .or_else(|| keys.iter().find(|(_, on)| *on).map(|(k, _)| k.clone()))
-    };
-    if matches!(key.key, Key::Down | Key::Up | Key::Home | Key::End) {
-        for keys in [&harnesses, &models, &efforts] {
-            if zone(keys) {
-                return step(keys, tx);
-            }
-        }
-        return false;
-    }
-    if !matches!(key.key, Key::Left | Key::Right) || [FILTER, EFFORT].contains(&focused.as_str()) {
-        return false;
-    }
-    let selected_model = selected_key(p, &view);
-    let selected_harness = format!(
-        "settings.route-picker.harness.{}",
-        if shown.harness.is_empty() {
-            "none"
-        } else {
-            &shown.harness
-        }
-    );
-    let to = if key.key == Key::Left {
-        if zone(&efforts) {
-            first_of(&models, selected_model)
-        } else {
-            first_of(&harnesses, Some(selected_harness))
-        }
-    } else if zone(&harnesses) {
-        first_of(&models, selected_model)
-    } else {
-        efforts.iter().find(|(_, on)| *on).map(|(k, _)| k.clone())
-    };
-    if let Some(to) = to {
-        tx.focus(to, true);
-    }
-    true
-}
-
-fn harness_keys(rules: &Rules) -> Vec<(String, bool)> {
-    let mut keys = Vec::new();
-    if rules.fixed_harness {
-        return keys;
-    }
-    if rules.allow_none {
-        keys.push(("settings.route-picker.harness.none".into(), true));
-    }
-    for h in &rules.harnesses {
-        keys.push((
-            format!("settings.route-picker.harness.{}", h.id),
-            !(rules.require_available && !h.available),
-        ));
-    }
-    keys
-}
-
-fn model_keys(p: &Picker, view: &View, sign_ins: &[SignIn]) -> Vec<(String, bool)> {
-    let mut keys = Vec::new();
-    let mut index = 0;
-    if view.offers_default(&p.query.text) {
-        keys.push((
-            format!("settings.route-picker.model.{index}"),
-            !view.pins_unavailable,
-        ));
-        index += 1;
-    }
-    for o in view.options(&p.query.text) {
-        let enabled = o.model.as_ref().is_none_or(|m| !view.rules.refuses(m));
-        keys.push((format!("settings.route-picker.model.{index}"), enabled));
-        index += 1;
-    }
-    keys.extend(sign_ins.iter().map(|sign_in| (sign_in_key(sign_in), true)));
-    keys
-}
-
-fn selected_key(p: &Picker, view: &View) -> Option<String> {
-    let mut index = 0;
-    if view.offers_default(&p.query.text) {
-        if view.value.model.is_empty() {
-            return Some(format!("settings.route-picker.model.{index}"));
-        }
-        index += 1;
-    }
-    for o in view.options(&p.query.text) {
-        let selected = o.model.as_ref().is_none_or(|m| m.id == view.value.model);
-        if selected {
-            return Some(format!("settings.route-picker.model.{index}"));
-        }
-        index += 1;
-    }
-    None
-}
-
-fn effort_keys(p: &Picker, view: &View) -> Vec<(String, bool)> {
-    match view.effort_mode {
-        EffortMode::Hidden | EffortMode::Pending | EffortMode::Unsupported
-            if view.effort_mode != EffortMode::Unsupported || view.value.effort.is_empty() =>
-        {
-            Vec::new()
-        }
-        EffortMode::Levels if p.effort.is_none() => {
-            let count = 1 + view.effort_levels.len() + usize::from(view.effort_missing);
-            (0..count)
-                .map(|i| (format!("{EFFORT}.{i}"), !view.pins_unavailable))
-                .collect()
-        }
-        _ => vec![(EFFORT.into(), true)],
-    }
+fn footer(o: &Open, t: &Tokens) -> El {
+    let chat = o
+        .sources
+        .iter()
+        .all(|r| matches!(r.source, Source::Provider { .. }));
+    attn_ui::finder::footer(
+        t,
+        PICKER,
+        vec![
+            Hint::keys("", "↑↓ ←→", " move"),
+            Hint::keys("", "↵", " choose"),
+            Hint::keys("", "⌘↑↓", if chat { " provider" } else { " agent" }),
+            Hint::keys("", "esc", " close").at_end(),
+        ],
+    )
+    .border_sides([1.0, 0.0, 0.0, 0.0], t.border_subtle)
 }

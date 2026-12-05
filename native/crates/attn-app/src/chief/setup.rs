@@ -169,7 +169,7 @@ fn form(state: &State, draft: &Draft, busy: bool) -> Form {
         ..route.clone()
     };
     let models = view
-        .options("")
+        .options()
         .into_iter()
         .filter(|o| {
             o.model

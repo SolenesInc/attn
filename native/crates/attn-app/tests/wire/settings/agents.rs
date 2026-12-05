@@ -311,11 +311,16 @@ fn the_default_model_keeps_its_harness_and_saves_the_model_then_the_effort() {
     let mut world = on_agents(BOTH);
     assert_eq!(
         value(&world, "settings.route.default-claude"),
-        "Claude · Claude default · default"
+        "Claude › Claude default"
     );
     open_route(&mut world, "Claude default model");
-    assert!(!shows(&world, "settings.route-picker.harnesses"));
+    assert!(
+        !shows(&world, "settings.route-picker.sources"),
+        "a route that keeps its harness lists no sources"
+    );
     pick_model(&mut world, "Opus 5.5");
+    assert!(!picker_open(&world), "a model picked closes the picker");
+    open_route(&mut world, "Claude default model");
     pick_effort(&mut world, "high");
     assert!(!picker_open(&world));
     assert_eq!(
@@ -340,10 +345,11 @@ fn a_retired_stored_model_and_effort_stay_shown_without_a_write() {
         .find(|(name, _, _)| name.starts_with("retired-model"))
         .expect("the retired model is offered");
     assert!(retired.1, "the retired model is selected");
-    assert_eq!(
-        value(&world, "settings.route-picker.effort"),
-        "future-effort"
-    );
+    let effort: Vec<String> = (options(&world, "efforts").into_iter())
+        .filter(|(_, chosen, _)| *chosen)
+        .map(|(name, _, _)| name)
+        .collect();
+    assert_eq!(effort, ["future-effort"]);
     assert!(writes(&world).is_empty());
     press(&mut world, Key::Escape);
     rest(&mut world);
@@ -353,7 +359,7 @@ fn a_retired_stored_model_and_effort_stay_shown_without_a_write() {
 fn the_harness_default_row_clears_the_default_model() {
     let mut world = on_agents(&both(&[("default_model_claude", "opus")]));
     open_route(&mut world, "Claude default model");
-    pick_model(&mut world, "Claude default");
+    pick_model(&mut world, "Default");
     assert_eq!(writes(&world), saved(&[("default_model_claude", "")]));
     rest(&mut world);
 }
@@ -997,7 +1003,7 @@ fn each_default_model_save_settles_by_its_own_request_and_only_the_refused_one_s
     let mut world = on_agents_with(daemon, &stored);
     open_group(&mut world, "codex");
     for (label, model) in [
-        ("Claude default model", "sonnet"),
+        ("Claude default model", "claude-next"),
         ("Codex default model", "test-model"),
     ] {
         open_route(&mut world, label);
@@ -1390,9 +1396,6 @@ fn a_refused_rate_shows_its_reason_and_retry_whole_in_the_smallest_window_at_the
     }
 }
 
-const LONG_MODEL: &str =
-    "anthropic.claude-opus-5-5-20261101-v1:0-with-extended-thinking-eu-north-1";
-
 /// Agents in the smallest window at the largest text, Claude's route picker open from its
 /// default model.
 fn smallest_picker() -> World {
@@ -1413,30 +1416,13 @@ fn inside(inner: [f64; 4], outer: [f64; 4]) -> bool {
         && inner[0] + inner[2] <= outer[0] + outer[2] + 0.5
 }
 
-#[test]
-fn a_route_picker_with_an_exact_id_typed_keeps_its_effort_inside_it_in_the_smallest_window() {
-    let mut world = smallest_picker();
-    click(&mut world, "settings.route-picker.filter");
-    world.gesture(|app| app.type_text(LONG_MODEL));
-    world.settle();
-    let effort = "settings.route-picker.effort-control";
-    world.gesture(|app| app.update(|_, tx| tx.scroll_into_view(effort)));
-    world.settle();
-    let picker = world.rect("settings.route-picker");
-    let at = world.rect(effort);
-    assert!(
-        inside(at, picker),
-        "the effort control, revealed, at {at:?} is not whole inside the picker at {picker:?}"
-    );
-    rest(&mut world);
-}
-
-fn one_whole_model(world: &mut World) -> bool {
-    let list = world.rect("settings.route-picker.models");
+fn one_whole_row(world: &mut World, column: &str) -> bool {
+    let list_key = format!("settings.route-picker.{column}");
+    let list = world.rect(&list_key);
     let picker = world.rect("settings.route-picker");
     let options: Vec<String> = world
         .screen()
-        .descendants(Target::key("settings.route-picker.models"))
+        .descendants(Target::key(list_key))
         .into_iter()
         .filter(|n| n.role == "list-box-option")
         .filter_map(|n| n.key)
@@ -1451,15 +1437,14 @@ fn one_whole_model(world: &mut World) -> bool {
 fn a_route_picker_shows_at_least_one_whole_model_in_the_smallest_window() {
     let mut world = smallest_picker();
     assert!(
-        one_whole_model(&mut world),
+        one_whole_row(&mut world, "models"),
         "no model is whole as the picker opens"
     );
-    click(&mut world, "settings.route-picker.filter");
     world.gesture(|app| app.type_text("opus"));
     world.settle();
     assert!(
-        one_whole_model(&mut world),
-        "no model is whole under its tier with a filter typed"
+        one_whole_row(&mut world, "found"),
+        "no model found is whole with a search typed"
     );
     rest(&mut world);
 }
@@ -1488,9 +1473,9 @@ fn fills_under(world: &World, key: &str) -> Vec<String> {
 fn effort_key(world: &World, name: &str) -> String {
     world
         .screen()
-        .descendants(Target::key("settings.route-picker.effort"))
+        .descendants(Target::key("settings.route-picker.efforts"))
         .into_iter()
-        .find(|n| n.role == "radio-button" && n.name.as_deref() == Some(name))
+        .find(|n| n.role == "list-box-option" && n.name.as_deref() == Some(name))
         .and_then(|n| n.key)
         .unwrap_or_else(|| panic!("no effort {name}"))
 }
@@ -1514,16 +1499,9 @@ fn the_open_picker_offers_the_effort_as_one_choice_with_the_current_one_chosen()
         ("default_effort_claude", "high"),
     ]));
     open_route(&mut world, "Claude default model");
-    let group = world
-        .screen()
-        .get(Target::key("settings.route-picker.effort"));
-    assert_eq!(group.role, "radio-group", "the efforts are one choice");
-    let chosen: Vec<String> = world
-        .screen()
-        .descendants(Target::key("settings.route-picker.effort"))
-        .into_iter()
-        .filter(|n| n.role == "radio-button" && n.is("checked"))
-        .filter_map(|n| n.name)
+    let chosen: Vec<String> = (options(&world, "efforts").into_iter())
+        .filter(|(_, chosen, _)| *chosen)
+        .map(|(name, _, _)| name)
         .collect();
     assert_eq!(chosen, ["high"]);
     let high = fills_under(&world, &effort_key(&world, "high"));
@@ -1576,10 +1554,13 @@ fn opening_the_picker_puts_the_keyboard_in_its_filter() {
     assert_eq!(focused.as_deref(), Some("settings.route-picker.filter"));
     world.gesture(|app| app.type_text("son"));
     world.settle();
-    let names: Vec<String> = options(&world, "models").into_iter().map(|o| o.0).collect();
+    let names: Vec<String> = (options(&world, "found").into_iter())
+        .map(|o| o.0)
+        .filter(|name| !name.starts_with("Use “"))
+        .collect();
     assert!(
         names.iter().all(|n| n.starts_with("Sonnet")) && !names.is_empty(),
-        "typing on open filters the models: {names:?}"
+        "typing on open searches the models: {names:?}"
     );
     rest(&mut world);
 }
@@ -1615,73 +1596,6 @@ fn in_the_smallest_window_the_picker_stays_inside_it_and_its_list_holds_three_wh
     rest(&mut world);
 }
 
-/// The picker's scroll bar, stated apart from the library: 8 points wide.
-const BAR_WIDTH: f64 = 8.0;
-
-#[test]
-fn in_the_smallest_window_the_picker_s_scroll_bar_covers_no_control_or_ring() {
-    let mut world = smallest_picker();
-    let main = world.rect("settings.route-picker.main");
-    let bar_starts = main[0] + main[2] - BAR_WIDTH;
-    let reach = f64::from(attn_ui::system::RING_REACH);
-    let mut keys = option_keys(&world);
-    keys.push("settings.route-picker.refresh".into());
-    for key in keys {
-        let at = world.rect(&key);
-        assert!(
-            at[0] + at[2] + reach <= bar_starts + 0.5,
-            "{key}'s ring ends at {} under the bar from {bar_starts}",
-            at[0] + at[2] + reach
-        );
-    }
-    rest(&mut world);
-}
-
-#[test]
-fn in_the_smallest_window_the_effort_field_shows_its_placeholder_whole() {
-    let mut world = smallest_picker();
-    let effort = "settings.route-picker.effort-control";
-    world.gesture(|app| app.update(|_, tx| tx.scroll_into_view(effort)));
-    world.settle();
-    let text = world.rect("settings.route-picker.effort");
-    let needs = f64::from(attn_ui::system::width_of(
-        "As the harness names it",
-        attn_ui::system::Type::Body,
-    ));
-    assert!(
-        text[2] + 0.5 >= needs,
-        "the effort field gives its text {} of the {needs} its placeholder needs",
-        text[2]
-    );
-    let (at, picker) = (world.rect(effort), world.rect("settings.route-picker"));
-    assert!(
-        inside(at, picker),
-        "the effort control at {at:?} is cut by the picker at {picker:?}"
-    );
-    rest(&mut world);
-}
-
-#[test]
-fn in_the_smallest_window_three_models_and_the_effort_show_without_scrolling() {
-    let mut world = smallest_picker();
-    let window = world.rect("window");
-    let main = world.rect("settings.route-picker.main");
-    let keys: Vec<String> = option_keys(&world).into_iter().take(3).collect();
-    assert_eq!(keys.len(), 3, "the picker lists three models");
-    for key in keys
-        .iter()
-        .map(String::as_str)
-        .chain(["settings.route-picker.effort-control"])
-    {
-        let at = world.rect(key);
-        assert!(
-            inside(at, main) && inside(at, window),
-            "{key} at {at:?} is not whole in the picker's view {main:?} and the window {window:?} as it opens"
-        );
-    }
-    rest(&mut world);
-}
-
 #[test]
 fn a_picker_that_moves_over_the_window_keeps_the_keyboard_in_its_filter() {
     let mut world = smallest_picker();
@@ -1697,21 +1611,51 @@ fn a_picker_that_moves_over_the_window_keeps_the_keyboard_in_its_filter() {
 }
 
 #[test]
-fn down_from_the_filter_the_picker_opens_in_moves_into_the_models() {
+fn the_picker_s_keys_move_through_models_and_efforts_and_return_the_keyboard_to_the_chip() {
     let mut world = on_agents(&both(&[("default_model_claude", "opus")]));
-    open_route(&mut world, "Claude default model");
-    world.settle();
-    press(&mut world, Key::Down);
-    let focused = world
-        .runtime()
-        .elements()
-        .into_iter()
-        .find(|e| e.focused)
-        .and_then(|e| e.key)
-        .unwrap_or_default();
+    click(&mut world, "settings.route.default-claude");
+    assert!(picker_open(&world));
+    let active = |world: &World| {
+        world
+            .screen()
+            .active_option()
+            .and_then(|n| n.name)
+            .unwrap_or_default()
+    };
     assert_eq!(
-        focused, "settings.route-picker.model.0",
-        "Down from the filter"
+        active(&world),
+        "Opus 5.5",
+        "the picker opens on the stored model"
+    );
+    press(&mut world, Key::Down);
+    assert_eq!(active(&world), "Sonnet 5.5");
+    press(&mut world, Key::Right);
+    assert_eq!(
+        active(&world),
+        "Default",
+        "Right moves into the efforts of the model highlighted"
+    );
+    press(&mut world, Key::Down);
+    press(&mut world, Key::Down);
+    assert_eq!(active(&world), "medium");
+    press(&mut world, Key::Left);
+    assert_eq!(active(&world), "Sonnet 5.5");
+    press(&mut world, Key::Right);
+    assert_eq!(active(&world), "medium", "the efforts keep their highlight");
+    press(&mut world, Key::Down);
+    press(&mut world, Key::Enter);
+    assert!(!picker_open(&world), "Return on an effort picks and closes");
+    assert_eq!(
+        writes(&world),
+        saved(&[
+            ("default_model_claude", "sonnet"),
+            ("default_effort_claude", "high"),
+        ])
+    );
+    assert_eq!(
+        world.screen().focused().and_then(|n| n.key).as_deref(),
+        Some("settings.route.default-claude"),
+        "closing gives the keyboard back to the chip"
     );
     rest(&mut world);
 }

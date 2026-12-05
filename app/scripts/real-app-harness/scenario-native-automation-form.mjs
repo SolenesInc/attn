@@ -84,7 +84,7 @@ async function openNew() {
   await driver.click({ key: 'automations.new' });
   const opened = await waitForm((f) => f?.status === 'ready' && f.mode === 'create', 'a new form ready');
   await driver.click({ role: 'button', name: 'Automation model' });
-  await driver.click({ key: 'settings.route-picker.harness.codex' });
+  await driver.click({ key: 'settings.route-picker.source.codex' });
   await driver.click({ key: 'settings.route-picker.model.0' });
   if (await driver.find({ key: 'settings.route-picker' })) await driver.pressKey('Escape');
   await waitForm((f) => f?.spec?.launch?.driver === 'codex', 'Codex chosen in Runs as');

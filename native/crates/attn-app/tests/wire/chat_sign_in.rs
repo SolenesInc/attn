@@ -1347,10 +1347,12 @@ fn a_provider_signed_in_from_the_card_offers_its_models_in_the_chat_s_picker() {
 
     super::chat_tile::press_chord(&mut world, "mod+shift+m");
     assert!(
-        !super::settings::harness_catalogs::options(&world, "models")
-            .iter()
-            .any(|(name, _, _)| name.starts_with("Model A")),
+        !shows(&world, "settings.route-picker.models"),
         "a signed-out provider lists no models"
+    );
+    assert_eq!(
+        named(&world, "settings.route-picker.source.sigma.script.setup").as_deref(),
+        Some("Sign in")
     );
     press(&mut world, Key::Escape);
     click(&mut world, &part("sign_in"));
@@ -1442,21 +1444,96 @@ fn other_signed_out() -> World {
 }
 
 #[test]
+fn the_model_picker_offers_to_download_a_provider_and_hides_one_that_cannot_be_installed() {
+    let mut harness = attn_testkit::built_in_harnesses()[0].clone();
+    harness.id = "sigma".into();
+    harness.name = "Sigma".into();
+    harness.options.discovery = true;
+    let daemon = Daemon::scripted().harnesses(vec![harness]);
+    daemon.on("harness_models", |_| {
+        message(attn_protocol::HarnessModelsResultMessage {
+            success: true,
+            models: vec![attn_protocol::HarnessModel {
+                provider: "script".into(),
+                family: Some("model-a".into()),
+                ..super::settings::harness_catalogs::model(
+                    "sigma",
+                    "script/model-a",
+                    "Model A",
+                    None,
+                    &[],
+                )
+            }],
+            ..attn_protocol::HarnessModelsResultMessage::new()
+        })
+    });
+    let missing = |id: &str, name: &str, can_install: bool| ChatProvider {
+        id: id.into(),
+        name: name.into(),
+        kind: id.into(),
+        can_install: Some(can_install),
+        ..script("not_installed")
+    };
+    daemon.on("chat_providers", move |_| {
+        message(ChatProvidersResultMessage {
+            host: String::new(),
+            agent: "sigma".into(),
+            providers: Some(vec![
+                script("ready"),
+                missing("other", "Other", true),
+                missing("locked", "Locked", false),
+            ]),
+            success: true,
+            ..ChatProvidersResultMessage::new()
+        })
+    });
+    let mut world = start_as(daemon, sigma(None));
+    emit(&mut world, 1, true, timeline(rows(), idle()));
+
+    super::chat_tile::press_chord(&mut world, "mod+shift+m");
+    let sources: Vec<String> = (super::settings::harness_catalogs::options(&world, "sources")
+        .into_iter())
+    .map(|(name, _, _)| name)
+    .collect();
+    assert_eq!(
+        sources,
+        ["Script", "Other"],
+        "a provider that cannot be installed here is not offered"
+    );
+    assert_eq!(
+        named(&world, "settings.route-picker.source.sigma.other.setup").as_deref(),
+        Some("Download")
+    );
+    super::chat_tile::press_chord(&mut world, "mod+down");
+    press(&mut world, Key::Enter);
+    let downloads: Vec<Value> = (sent(&world, "chat_install").iter())
+        .map(|sent| sent["provider"].clone())
+        .collect();
+    assert_eq!(downloads, [json!("other")], "Return downloads it");
+}
+
+#[test]
 fn the_model_picker_signs_in_to_a_provider_that_has_no_models_yet_and_then_offers_them() {
     let mut world = other_signed_out();
 
     super::chat_tile::press_chord(&mut world, "mod+shift+m");
+    let sources: Vec<String> = (super::settings::harness_catalogs::options(&world, "sources")
+        .into_iter())
+    .map(|(name, _, _)| name)
+    .collect();
+    assert_eq!(sources, ["Script", "Other"], "each provider is a source");
+    assert_eq!(
+        named(&world, "settings.route-picker.source.sigma.other.setup").as_deref(),
+        Some("Sign in"),
+        "a signed-out provider is offered to sign in to"
+    );
     let offered: Vec<String> = (super::settings::harness_catalogs::options(&world, "models")
         .into_iter())
     .map(|(name, _, _)| name)
     .collect();
-    assert!(
-        offered.iter().any(|name| name == "Sign in to Other"),
-        "a signed-out provider is offered to sign in to: {offered:?}"
-    );
     assert!(!offered.iter().any(|name| name.starts_with("Model B")));
 
-    world.gesture(|app| app.type_text("other"));
+    super::chat_tile::press_chord(&mut world, "mod+down");
     press(&mut world, Key::Enter);
     let asked: Vec<Value> = (sent(&world, "chat_sign_in").iter())
         .map(|sent| sent["provider"].clone())
@@ -1483,7 +1560,7 @@ fn the_model_picker_signs_in_to_a_provider_that_has_no_models_yet_and_then_offer
 fn a_card_the_model_picker_asked_for_is_left_with_not_now_and_send_sends_again() {
     let mut world = other_signed_out();
     super::chat_tile::press_chord(&mut world, "mod+shift+m");
-    world.gesture(|app| app.type_text("other"));
+    super::chat_tile::press_chord(&mut world, "mod+down");
     press(&mut world, Key::Enter);
     click(&mut world, &part("cancel"));
     assert_eq!(

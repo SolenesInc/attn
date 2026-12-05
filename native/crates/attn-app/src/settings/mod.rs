@@ -82,14 +82,14 @@ pub(crate) fn open_route_picker(state: &mut State, target: RouteTarget, tx: &mut
     route::toggle(state, target, tx);
 }
 
-/// Opens the picker of `target` with its filter holding `query`.
+/// Opens the picker of `target` on `provider`, a provider of its harness.
 pub(crate) fn open_route_picker_on(
     state: &mut State,
     target: RouteTarget,
-    query: &str,
+    provider: &str,
     tx: &mut Tx,
 ) {
-    route::open(state, target, query, tx);
+    route::open(state, target, (Some(provider), None), tx);
 }
 
 pub(crate) fn close_route_picker(state: &mut State, tx: &mut Tx) {

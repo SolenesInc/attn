@@ -1059,6 +1059,235 @@ fn an_effort_picked_alone_keeps_the_model_the_chat_runs_on() {
 }
 
 #[test]
+fn a_chat_on_a_model_its_catalog_does_not_list_names_its_own_provider() {
+    use super::settings::harness_catalogs::{model, options};
+    let mut sigma = built_in_harnesses()[0].clone();
+    sigma.id = "sigma".into();
+    sigma.name = "Sigma".into();
+    sigma.chat = true;
+    sigma.options.discovery = true;
+    let daemon = Daemon::scripted().harnesses(vec![sigma]);
+    daemon.on("harness_models", |_| {
+        message(attn_protocol::HarnessModelsResultMessage {
+            success: true,
+            models: vec![attn_protocol::HarnessModel {
+                provider: "openai".into(),
+                family: Some("gpt-5.5".into()),
+                ..model("sigma", "openai/gpt-5.5", "GPT-5.5", None, &["low", "high"])
+            }],
+            ..attn_protocol::HarnessModelsResultMessage::new()
+        })
+    });
+    let provider = |id: &str, name: &str| attn_protocol::ChatProvider {
+        id: id.into(),
+        name: name.into(),
+        kind: id.into(),
+        status: "ready".into(),
+        ..attn_protocol::ChatProvider::default()
+    };
+    daemon.on("chat_providers", move |_| {
+        message(attn_protocol::ChatProvidersResultMessage {
+            agent: "sigma".into(),
+            providers: Some(vec![
+                provider("openai", "OpenAI"),
+                provider("claude", "Claude"),
+            ]),
+            success: true,
+            ..attn_protocol::ChatProvidersResultMessage::new()
+        })
+    });
+    let mut world = start(daemon);
+    emit(
+        &mut world,
+        1,
+        true,
+        timeline(
+            rows(),
+            json!({"status": "idle", "approvals": [], "model": {"provider": "claude", "model": "default"}}),
+        ),
+    );
+    world.gesture(|app| app.click(Target::key(COMPOSER)));
+    world.settle();
+    let chip = world
+        .screen()
+        .get(Target::key(format!("settings.route.chat.{SESSION}")))
+        .value
+        .unwrap_or_default();
+    assert_eq!(chip, "Claude › default");
+    press_chord(&mut world, "mod+shift+m");
+    let selected: Vec<String> = (options(&world, "sources").into_iter())
+        .filter(|(_, selected, _)| *selected)
+        .map(|(name, ..)| name)
+        .collect();
+    assert_eq!(
+        selected,
+        ["Claude"],
+        "the picker opens on the chat's provider"
+    );
+}
+
+#[test]
+fn the_chat_s_model_picker_walks_providers_searches_them_all_and_gives_the_keyboard_back() {
+    use super::settings::harness_catalogs::{model, options, picker_open};
+    let mut sigma = built_in_harnesses()[0].clone();
+    sigma.id = "sigma".into();
+    sigma.name = "Sigma".into();
+    sigma.chat = true;
+    sigma.options.discovery = true;
+    let daemon = Daemon::scripted().harnesses(vec![sigma]);
+    let listed = |provider: &str, id: &str, name: &str, default_effort: Option<&str>| {
+        attn_protocol::HarnessModel {
+            provider: provider.into(),
+            family: Some(name.to_lowercase()),
+            default_effort: default_effort.map(str::to_owned),
+            ..model("sigma", id, name, None, &["low", "medium", "high"])
+        }
+    };
+    let models = vec![
+        listed("openai", "openai/gpt-5.5", "GPT-5.5", Some("medium")),
+        listed("claude", "claude/opus", "Opus", None),
+    ];
+    daemon.on("harness_models", move |_| {
+        message(attn_protocol::HarnessModelsResultMessage {
+            success: true,
+            models: models.clone(),
+            ..attn_protocol::HarnessModelsResultMessage::new()
+        })
+    });
+    let provider = |id: &str, name: &str| attn_protocol::ChatProvider {
+        id: id.into(),
+        name: name.into(),
+        kind: id.into(),
+        status: "ready".into(),
+        logo: Some(format!("mark-{id}")),
+        ..attn_protocol::ChatProvider::default()
+    };
+    daemon.on("chat_providers", move |_| {
+        message(attn_protocol::ChatProvidersResultMessage {
+            host: String::new(),
+            agent: "sigma".into(),
+            providers: Some(vec![
+                provider("openai", "OpenAI"),
+                provider("claude", "Claude"),
+            ]),
+            success: true,
+            ..attn_protocol::ChatProvidersResultMessage::new()
+        })
+    });
+    daemon.on("chat_model", |_| talked());
+    let mut world = start(daemon);
+    emit(
+        &mut world,
+        1,
+        true,
+        timeline(
+            rows(),
+            json!({"status": "idle", "approvals": [], "model": {"provider": "openai", "model": "gpt-5.5"}}),
+        ),
+    );
+    world.gesture(|app| app.click(Target::key(COMPOSER)));
+    world.settle();
+    let active = |world: &World| {
+        world
+            .screen()
+            .active_option()
+            .and_then(|n| n.name)
+            .unwrap_or_default()
+    };
+    let names = |world: &World, column: &str| -> Vec<String> {
+        options(world, column)
+            .into_iter()
+            .map(|(name, ..)| name)
+            .collect()
+    };
+
+    let chip = world
+        .screen()
+        .get(Target::key(format!("settings.route.chat.{SESSION}")))
+        .value
+        .unwrap_or_default();
+    assert_eq!(
+        chip, "OpenAI › GPT-5.5",
+        "the chip names the provider and the catalog's name for the model"
+    );
+    press_chord(&mut world, "mod+shift+m");
+    assert_eq!(names(&world, "sources"), ["OpenAI", "Claude"]);
+    assert!(
+        world.runtime_is_at_rest(),
+        "the open picker draws nothing while it sits"
+    );
+    let mut marks: Vec<String> = (world.daemon.sent_of("harness_logo").iter())
+        .filter_map(|asked| asked["hash"].as_str().map(str::to_owned))
+        .collect();
+    marks.sort();
+    assert_eq!(
+        marks,
+        ["mark-claude", "mark-openai"],
+        "the listing asks for each provider's mark at once"
+    );
+    assert_eq!(
+        active(&world),
+        "GPT-5.5",
+        "the picker opens on the model the chat runs"
+    );
+    assert_eq!(
+        names(&world, "models"),
+        ["GPT-5.5"],
+        "a chat's model is always one"
+    );
+    press(&mut world, Key::Right);
+    assert_eq!(
+        active(&world),
+        "Default · medium",
+        "the Default effort names the effort the model runs at"
+    );
+    press(&mut world, Key::Left);
+    press(&mut world, Key::Left);
+    assert_eq!(active(&world), "OpenAI");
+    press(&mut world, Key::Down);
+    assert_eq!(active(&world), "Claude");
+    press(&mut world, Key::Right);
+    assert_eq!(active(&world), "Opus");
+    press_chord(&mut world, "mod+up");
+    assert_eq!(
+        names(&world, "models"),
+        ["GPT-5.5"],
+        "Command-Up moves to the provider above"
+    );
+
+    world.gesture(|app| app.type_text("opus"));
+    world.settle();
+    assert_eq!(
+        names(&world, "found"),
+        ["Opus"],
+        "the search finds every provider's models and offers no typed id for a chat"
+    );
+    press(&mut world, Key::Escape);
+    assert!(picker_open(&world), "the first Escape clears the search");
+    assert_eq!(names(&world, "models"), ["GPT-5.5"]);
+    press(&mut world, Key::Escape);
+    assert!(!picker_open(&world));
+    assert_eq!(
+        world.screen().focused().and_then(|n| n.key).as_deref(),
+        Some(COMPOSER),
+        "closing gives the keyboard back to the composer"
+    );
+
+    press_chord(&mut world, "mod+shift+m");
+    world.gesture(|app| app.type_text("opus"));
+    press(&mut world, Key::Enter);
+    assert!(!picker_open(&world));
+    let picked: Vec<Value> = (world.daemon.sent_of("chat_model").iter())
+        .map(|sent| sent["model"].clone())
+        .collect();
+    assert_eq!(picked, [json!("claude/opus")]);
+    assert_eq!(
+        world.screen().focused().and_then(|n| n.key).as_deref(),
+        Some(COMPOSER)
+    );
+}
+
+#[test]
 fn the_picker_of_a_chat_on_an_outpost_lists_the_outpost_s_models_and_never_asks_the_home() {
     let mut harness = built_in_harnesses()[0].clone();
     harness.id = "sigma".into();

@@ -1021,7 +1021,7 @@ fn a_new_automation_starts_without_a_harness_and_saves_the_model_and_effort_pick
         route(&world)
     );
     harness_catalogs::open_route(&mut world, "Automation model");
-    let offered: Vec<String> = harness_catalogs::options(&world, "harnesses")
+    let offered: Vec<String> = harness_catalogs::options(&world, "sources")
         .into_iter()
         .map(|(name, ..)| name)
         .collect();
@@ -1033,6 +1033,7 @@ fn a_new_automation_starts_without_a_harness_and_saves_the_model_and_effort_pick
         "browsing commits nothing"
     );
     harness_catalogs::pick_model(&mut world, "Opus 5.5");
+    harness_catalogs::open_route(&mut world, "Automation model");
     harness_catalogs::pick_effort(&mut world, "high");
     fill_manual(&mut world);
     press(&mut world, "save");
@@ -1085,7 +1086,7 @@ fn the_form_offers_sigma_once_the_daemon_says_sigma_takes_automations() {
             harness_catalogs::serve(daemon, &Arc::default(), listed);
         });
         harness_catalogs::open_route(&mut world, "Automation model");
-        harness_catalogs::options(&world, "harnesses")
+        harness_catalogs::options(&world, "sources")
             .into_iter()
             .map(|(name, ..)| name)
             .collect::<Vec<String>>()
@@ -1263,7 +1264,6 @@ fn a_model_typed_by_hand_saves_when_the_harness_list_fails() {
     });
     harness_catalogs::open_route(&mut world, "Automation model");
     harness_catalogs::enter_model(&mut world, "custom-model");
-    world.gesture(|app| app.press("escape"));
     assert!(route(&world).contains("custom-model"), "{}", route(&world));
     press(&mut world, "save");
     assert_eq!(

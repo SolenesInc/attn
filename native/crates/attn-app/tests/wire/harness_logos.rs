@@ -463,7 +463,7 @@ fn picker_draws_the_providers_mark(popped_out: bool) {
         Some(window) => world.tile_gesture(window, |app| app.click(chip)),
         None => world.gesture(|app| app.click(chip)),
     }
-    let row = "settings.route-picker.sign-in.openai";
+    let row = "settings.route-picker.source.sigma.openai";
     let generic = painted_in(&world, window.as_deref(), row);
 
     let asked = world

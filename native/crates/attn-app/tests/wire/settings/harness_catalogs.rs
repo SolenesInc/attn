@@ -102,7 +102,7 @@ pub(crate) fn catalog(harness: &str) -> Vec<HarnessModel> {
             model("claude", "sonnet", "Sonnet 5.5", Some("standard"), EFFORTS),
             model("claude", "haiku", "Haiku 5.5", Some("light"), EFFORTS),
         ],
-        "codex" => vec![
+        "codex" => [
             model(
                 "codex",
                 "gpt-6.1-sol",
@@ -127,7 +127,12 @@ pub(crate) fn catalog(harness: &str) -> Vec<HarnessModel> {
                 EFFORTS,
             ),
             model("codex", "new-model", "New model", None, EFFORTS),
-        ],
+        ]
+        .map(|m| HarnessModel {
+            default_effort: Some("medium".into()),
+            ..m
+        })
+        .to_vec(),
         "sigma" => vec![
             HarnessModel {
                 provider: "claude".into(),
@@ -273,9 +278,9 @@ fn option_key(world: &World, list: &str, prefix: &str) -> String {
         })
 }
 
-/// Browses the harness whose name starts with `name`.
+/// Shows the models of the source whose name starts with `name`.
 pub(crate) fn preview_harness(world: &mut World, name: &str) {
-    let key = option_key(world, "harnesses", name);
+    let key = option_key(world, "sources", name);
     click(world, &key);
 }
 
@@ -285,23 +290,17 @@ pub(crate) fn pick_model(world: &mut World, name: &str) {
     click(world, &key);
 }
 
-/// Picks the effort level named `name`.
+/// Picks the effort whose name starts with `name`, for the model the picker highlights.
 pub(crate) fn pick_effort(world: &mut World, name: &str) {
-    let key = world
-        .screen()
-        .descendants(Target::key("settings.route-picker.effort"))
-        .into_iter()
-        .find(|n| n.role == "radio-button" && n.name.as_deref() == Some(name))
-        .and_then(|n| n.key)
-        .unwrap_or_else(|| panic!("no effort {name}"));
+    let key = option_key(world, "efforts", name);
     click(world, &key);
 }
 
-/// Types `id` into the filter and uses it as the model.
+/// Types `id` into the search and uses it as the model.
 pub(crate) fn enter_model(world: &mut World, id: &str) {
-    click(world, "settings.route-picker.filter");
     world.gesture(|app| app.type_text(id));
-    click(world, "settings.route-picker.manual");
+    let key = option_key(world, "found", &format!("Use “{id}”"));
+    click(world, &key);
 }
 
 /// What the route button named by `key` shows: harness, model and effort.

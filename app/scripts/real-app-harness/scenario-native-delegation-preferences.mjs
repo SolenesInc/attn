@@ -137,11 +137,13 @@ try {
     runner.assert(roles().roles.length === 0, 'a role without a harness is not offered to agents');
 
     await openModel('Builder');
-    await driver.click({ key: `${PICKER}.harness.codex` });
+    await driver.click({ key: `${PICKER}.source.codex` });
     runner.assert((await preferences()).roles.find((r) => r.id === builder.id).choices[0].selection.harness === '', 'browsing a harness saves nothing');
     await pressIn('models', 'list-box-option', 'Mock agent 1');
     await saved((p) => p.roles.find((r) => r.id === builder.id && r.choices[0].selection.model === MOCK_AGENT_MODEL), 'Builder model');
-    await pressIn('effort', 'radio-button', 'medium');
+    await driver.waitFor({ key: PICKER }, { gone: true });
+    await openModel('Builder');
+    await pressIn('efforts', 'list-box-option', 'medium');
     await saved((p) => p.roles.find((r) => r.id === builder.id && r.choices[0].selection.effort === 'medium'), 'Builder effort');
     await closePicker();
     runner.assert(roles().roles.some((r) => r.id === builder.id), 'a role with a harness and model is offered to agents');
@@ -149,13 +151,13 @@ try {
 
     await driver.click({ role: 'button', name: 'Anything else' });
     await openModel('anything else');
-    await driver.click({ key: `${PICKER}.harness.codex` });
+    await driver.click({ key: `${PICKER}.source.codex` });
     await driver.click({ key: `${PICKER}.model.0` });
     await saved((p) => p.fallback.selection.harness === 'codex' && p, 'fallback harness');
     await closePicker();
     runner.assert(roles().fallback?.selection.harness === 'codex', 'the fallback is offered to agents');
     await openModel('anything else');
-    await driver.click({ key: `${PICKER}.harness.none` });
+    await driver.click({ key: `${PICKER}.source.none` });
     await saved((p) => p.fallback.selection.harness === '' && p, 'fallback cleared');
     await closePicker();
     runner.assert(!roles().fallback, 'a cleared fallback is no longer offered');
@@ -169,7 +171,7 @@ try {
     await write(`settings.delegation.field.when.${builder.id}/${alt}`, 'Verification is difficult or the requirements are ambiguous.');
     await saved((p) => p.roles.find((r) => r.id === builder.id && r.choices[1].when.includes('ambiguous')), 'the condition');
     await openModel('Difficult verification');
-    await pressIn('effort', 'radio-button', 'high');
+    await pressIn('efforts', 'list-box-option', 'high');
     const role = await saved((p) => p.roles.find((r) => r.id === builder.id && r.choices[1].selection.effort === 'high'), 'the alternative effort');
     runner.assert(role.choices[1].name === 'Difficult verification' && role.choices[1].selection.model === MOCK_AGENT_MODEL, 'the alternative starts from the default model', role);
     runner.assert(role.choices[0].selection.effort === 'medium', 'the default choice keeps its effort', role);

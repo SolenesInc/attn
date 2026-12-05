@@ -837,13 +837,14 @@ fn the_row_saves_a_picked_model_an_alternative_with_its_condition_and_the_switch
             .screen()
             .descendants(Target::key("settings.route-picker"))
             .iter()
-            .any(|n| n.name.as_deref() == Some("Choose a harness to see its models."))
+            .any(|n| n.name.as_deref() == Some("No agent, so this stays off"))
     );
     preview_harness(&mut world, "Codex");
     assert!(saves(&world).is_empty());
     assert_eq!(models_asked(&world), ["codex"]);
     pick_model(&mut world, "Everyday model");
     assert_eq!(saves(&world).len(), 1);
+    open_route(&mut world, "Model for Build");
     pick_effort(&mut world, "medium");
     assert_eq!(saves(&world).len(), 2);
     let s = last_saved(&world).roles[0].choices[0].selection.clone();
@@ -1029,7 +1030,7 @@ fn showing_the_section_again_reloads_the_table_and_pushed_harnesses_appear() {
     assert_eq!(loads(&world), 2);
     open_route(&mut world, "Model for anything else");
     assert!(
-        options(&world, "harnesses")
+        options(&world, "sources")
             .iter()
             .any(|(name, _, _)| name == "Plug")
     );
@@ -1173,12 +1174,12 @@ fn close_picker(world: &mut World) {
     press(world, Key::Escape);
 }
 
+/// The effort the picker marks as the route's.
 fn effort_field(world: &World) -> Option<String> {
-    world
-        .screen()
-        .find(Target::key("settings.route-picker.effort"))
-        .filter(|n| n.role != "group")
-        .map(|n| n.value.unwrap_or_default())
+    options(world, "efforts")
+        .into_iter()
+        .find(|(_, chosen, _)| *chosen)
+        .map(|(name, _, _)| name)
 }
 
 fn picker_alert(world: &World) -> Option<String> {
@@ -1203,7 +1204,7 @@ fn an_unavailable_harness_stays_pickable_and_marked_without_reading_the_table_ag
     availability(&mut world, "missing");
     let claude = world
         .screen()
-        .get(Target::key("settings.route-picker.harness.claude"));
+        .get(Target::key("settings.route-picker.source.claude"));
     assert!(!claude.is("disabled"));
     assert_eq!(
         claude.description.as_deref(),
@@ -1214,21 +1215,17 @@ fn an_unavailable_harness_stays_pickable_and_marked_without_reading_the_table_ag
 }
 
 #[test]
-fn one_discovery_serves_a_reopen_and_refresh_asks_again() {
+fn one_discovery_serves_a_reopen() {
     let (mut world, _, _) = picker(selection("claude", "", ""), false);
     assert_eq!(models_asked(&world).len(), 1);
     close_picker(&mut world);
     open_route(&mut world, "Model for Build");
     assert_eq!(models_asked(&world).len(), 1);
-    click(&mut world, "settings.route-picker.refresh");
-    let last = world.daemon.sent_of("harness_models").pop().unwrap();
-    assert_eq!(last["harness"], "claude");
-    assert_eq!(last["refresh"], true);
     rest(&mut world);
 }
 
 #[test]
-fn models_group_by_tier_in_reported_order_with_the_alias_first() {
+fn models_list_by_tier_in_reported_order_after_the_default_and_the_alias() {
     let (mut world, _, _) = picker(selection("claude", "", ""), false);
     let names: Vec<String> = options(&world, "models")
         .into_iter()
@@ -1237,23 +1234,25 @@ fn models_group_by_tier_in_reported_order_with_the_alias_first() {
     assert_eq!(
         names,
         [
-            "Claude default",
-            "Default (recommended) no tier",
+            "Default",
+            "Default (recommended)",
             "Opus",
             "Second deep",
             "Sonnet",
             "Haiku",
-            "New release no tier"
+            "New release"
         ]
     );
     rest(&mut world);
 }
 
 #[test]
-fn a_model_and_effort_save_as_complete_routes_and_the_effort_closes_the_picker() {
+fn a_model_and_an_effort_each_save_as_complete_routes_and_close_the_picker() {
     let (mut world, _, _) = picker(selection("claude", "", ""), false);
     pick_model(&mut world, "Opus");
     assert_eq!(build_route(&world), route_of("claude", "opus", ""));
+    assert!(!picker_open(&world));
+    open_route(&mut world, "Model for Build");
     pick_effort(&mut world, "high");
     assert_eq!(build_route(&world), route_of("claude", "opus", "high"));
     assert!(!picker_open(&world));
@@ -1333,37 +1332,25 @@ fn a_known_unsupported_manual_model_is_refused_while_an_unknown_one_is_accepted(
         open_route(&mut world, "Model for Build");
         let submit = |world: &mut World, query: &str| {
             if by_enter {
-                click(world, "settings.route-picker.filter");
                 press(world, Key::Enter);
             } else {
-                world
-                    .automate(
-                        "press",
-                        json!({"target": {"role": "button", "name": format!("Use “{query}”")}}),
-                    )
-                    .unwrap_or_else(|why| panic!("press Use “{query}”: {why}"));
-                world.settle();
+                click(world, &typed_row(world, query).0);
             }
         };
         let retype = |world: &mut World, text: &str| {
             let key = "settings.route-picker.filter";
-            click(world, key);
             for _ in 0..value(world, key).chars().count() {
                 press(world, Key::Backspace);
             }
             world.gesture(|app| app.type_text(text));
         };
         retype(&mut world, "vendor/blocked");
+        assert!(
+            !typed_row(&world, "vendor/blocked").1,
+            "by enter {by_enter}: the refused id is offered disabled"
+        );
         submit(&mut world, "vendor/blocked");
         assert!(saves(&world).is_empty(), "by enter {by_enter}");
-        let manual = world
-            .screen()
-            .find(Target::key("settings.route-picker.manual"));
-        assert!(
-            manual.is_some_and(|m| m.is("disabled")),
-            "by enter {by_enter}: {}",
-            world.screen()
-        );
         retype(&mut world, "unknown/blocked");
         submit(&mut world, "unknown/blocked");
         assert_eq!(
@@ -1375,14 +1362,30 @@ fn a_known_unsupported_manual_model_is_refused_while_an_unknown_one_is_accepted(
     }
 }
 
+/// The search's row that uses `id` as the model: its key, and whether it takes a press.
+fn typed_row(world: &World, id: &str) -> (String, bool) {
+    let name = format!("Use “{id}”");
+    let node = world
+        .screen()
+        .descendants(Target::key("settings.route-picker.found"))
+        .into_iter()
+        .find(|n| n.role == "list-box-option" && n.name.as_deref() == Some(name.as_str()))
+        .unwrap_or_else(|| panic!("no row {name}: {}", world.screen()));
+    let enabled = !node.is("disabled");
+    (node.key.unwrap_or_default(), enabled)
+}
+
 #[test]
 fn a_harness_that_chooses_its_model_commits_only_when_its_default_row_is_chosen() {
     let (mut world, _, _) = picker(DelegationSelection::default(), false);
     preview_harness(&mut world, "House");
     assert!(saves(&world).is_empty());
-    pick_model(&mut world, "House default");
+    pick_model(&mut world, "Default");
     assert_eq!(build_route(&world), route_of("house", "", ""));
-    assert!(models_asked(&world).is_empty());
+    assert!(
+        !models_asked(&world).iter().any(|h| h == "house"),
+        "a harness without discovery is asked for no models"
+    );
     rest(&mut world);
 }
 
@@ -1431,9 +1434,8 @@ fn a_plugin_that_discovers_but_cannot_pin_offers_only_its_default() {
             .into_iter()
             .map(|(n, _, _)| n)
             .collect();
-        assert_eq!(names, ["House default"]);
-        assert!(!shown(&world, "settings.route-picker.filter"));
-        pick_model(&mut world, "House default");
+        assert_eq!(names, ["Default"]);
+        pick_model(&mut world, "Default");
         assert_eq!(build_route(&world), route_of("house", "", ""));
         rest(&mut world);
     }
@@ -1465,8 +1467,9 @@ fn effort_stays_free_when_the_harness_chooses_the_model() {
             })
         });
         open_route(&mut world, "Model for Build");
-        pick_model(&mut world, "House default");
+        pick_model(&mut world, "Default");
         assert_eq!(build_route(&world), route_of("house", "", "high"));
+        open_route(&mut world, "Model for Build");
         assert_eq!(effort_field(&world).as_deref(), Some("high"));
         assert!(
             world
@@ -1518,7 +1521,7 @@ fn a_stored_effort_stays_editable_when_discovery_fails() {
 }
 
 #[test]
-fn an_empty_catalog_reads_differently_from_a_failed_discovery() {
+fn an_empty_catalog_offers_only_the_default_without_an_alert() {
     let (mut world, _, requests) = picker(selection("claude", "", ""), true);
     let held = requests.lock().unwrap().clone();
     world.daemon.reply_to(
@@ -1530,40 +1533,105 @@ fn an_empty_catalog_reads_differently_from_a_failed_discovery() {
         },
     );
     world.settle();
-    assert_eq!(
-        status(&world, "settings.route-picker.detail"),
-        "No discovery API"
-    );
+    let names: Vec<String> = (options(&world, "models").into_iter())
+        .map(|(name, _, _)| name)
+        .collect();
+    assert_eq!(names, ["Default"]);
     assert_eq!(picker_alert(&world), None);
-    world.daemon.on("harness_models", |_| {
-        message(HarnessModelsResultMessage {
-            success: false,
-            error: Some("Harness unavailable".into()),
-            ..HarnessModelsResultMessage::new()
-        })
-    });
-    click(&mut world, "settings.route-picker.refresh");
-    assert_eq!(picker_alert(&world).as_deref(), Some("Harness unavailable"));
     rest(&mut world);
 }
 
 #[test]
 fn none_clears_the_route_and_closes_the_picker() {
     let (mut world, _, _) = picker(selection("claude", "opus", ""), false);
-    click(&mut world, "settings.route-picker.harness.none");
+    click(&mut world, "settings.route-picker.source.none");
     assert_eq!(build_route(&world), route_of("", "", ""));
     assert!(!picker_open(&world));
     rest(&mut world);
 }
 
 #[test]
-fn a_typed_effort_saves_when_a_press_outside_closes_the_picker() {
-    let (mut world, _, _) = picker(selection("claude", "retired", ""), false);
-    click(&mut world, "settings.route-picker.effort");
-    world.gesture(|app| app.type_text(" max "));
-    click(&mut world, "settings.heading");
-    assert_eq!(build_route(&world), route_of("claude", "retired", "max"));
+fn arrows_after_a_source_without_models_move_through_the_sources() {
+    let (mut world, _, _) = picker(selection("claude", "opus", ""), false);
+    let active = |world: &World| {
+        world
+            .screen()
+            .active_option()
+            .and_then(|n| n.name)
+            .unwrap_or_default()
+    };
+    assert_eq!(active(&world), "Opus");
+    super::super::chat_tile::press_chord(&mut world, "mod+up");
+    assert_eq!(active(&world), "None");
+    press(&mut world, Key::Down);
+    assert_eq!(
+        active(&world),
+        "Claude",
+        "None lists no models, so the arrows stay in the sources"
+    );
+    super::super::chat_tile::press_chord(&mut world, "mod+up");
+    press(&mut world, Key::Enter);
+    assert_eq!(
+        build_route(&world),
+        route_of("", "", ""),
+        "Return on None, reached with Command-Up, clears the pin"
+    );
+}
+
+#[test]
+fn the_picker_moves_between_sources_and_columns_and_a_terminal_harness_takes_a_typed_id() {
+    let (mut world, _, _) = picker(selection("claude", "opus", ""), false);
+    let active = |world: &World| {
+        world
+            .screen()
+            .active_option()
+            .and_then(|n| n.name)
+            .unwrap_or_default()
+    };
+    let names = |world: &World, column: &str| -> Vec<String> {
+        options(world, column)
+            .into_iter()
+            .map(|(name, ..)| name)
+            .collect()
+    };
+    assert_eq!(
+        active(&world),
+        "Opus",
+        "the picker opens on the stored model"
+    );
+    assert!(
+        world.runtime_is_at_rest(),
+        "the open picker draws nothing while it sits"
+    );
+    press(&mut world, Key::Left);
+    assert_eq!(active(&world), "Claude");
+    press(&mut world, Key::Up);
+    assert_eq!(active(&world), names(&world, "sources")[0]);
+    assert!(shown(&world, "settings.route-picker.none"));
+    press(&mut world, Key::Down);
+    press(&mut world, Key::Down);
+    assert_eq!(active(&world), "House");
+    assert_eq!(names(&world, "models"), ["Default"]);
+    press(&mut world, Key::Right);
+    assert_eq!(active(&world), "Default");
+    super::super::chat_tile::press_chord(&mut world, "mod+down");
+    assert_eq!(
+        names(&world, "models"),
+        ["Default"],
+        "Command-Down moves to Plug from the models"
+    );
+    world.gesture(|app| app.type_text("my-model"));
+    world.settle();
+    assert_eq!(names(&world, "found"), ["Use “my-model”"]);
+    assert!(saves(&world).is_empty(), "browsing writes nothing");
+    press(&mut world, Key::Enter);
+    assert_eq!(build_route(&world), route_of("plug", "my-model", ""));
     assert!(!picker_open(&world));
+    assert_eq!(
+        world.screen().focused().and_then(|n| n.key).as_deref(),
+        Some(BUILD_CHIP),
+        "closing gives the keyboard back to the chip"
+    );
     rest(&mut world);
 }
 

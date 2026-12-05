@@ -12,6 +12,7 @@ use rune::{El, GrowthSpec, Key, KeyEvent, ScrollSpec, Tx, col};
 use rune_kit::ScrollBar;
 
 use crate::State;
+use crate::settings::route::{ChipSaid, ChipWords};
 
 mod rows;
 mod sign_in;
@@ -41,7 +42,7 @@ pub(crate) type Reads<'a> = (
     u64,
     Option<i64>,
     bool,
-    u64,
+    (u64, u64, Vec<ChipSaid>),
     Vec<(String, bool)>,
     Option<&'a str>,
 );
@@ -67,7 +68,14 @@ pub(crate) fn reads(state: &State) -> Reads<'_> {
         chats.revision,
         ticking,
         connected,
-        state.window.accounts.revision,
+        (
+            state.window.accounts.revision,
+            state.logos.revision(),
+            chips(state)
+                .iter()
+                .map(|(_, chip)| chip.said().clone())
+                .collect(),
+        ),
         shells,
         chats
             .talks
@@ -275,7 +283,7 @@ fn list_key(pane: &str) -> String {
 pub(crate) fn body(
     tiles: &Tiles,
     (pane, session, held): (&str, &str, bool),
-    (facts, signs): (&attn_client::Facts, &Signs),
+    (facts, signs, chip): (&attn_client::Facts, &Signs, Option<&ChipWords>),
     now_ms: i64,
     t: &Tokens,
 ) -> El {
@@ -351,8 +359,23 @@ pub(crate) fn body(
             chat,
             talk,
             sign_in::card((pane, session), facts, signs, t),
+            chip,
             t,
         ))
+}
+
+/// A chat's model chip and the session it belongs to.
+pub(crate) type Chip = (String, ChipWords);
+
+/// The words of the model chip of each chat a tile shows, read with the whole state for the
+/// tiles that draw without it.
+pub(crate) fn chips(state: &State) -> Vec<Chip> {
+    (state.window.desk.chats.tiles.keys())
+        .filter_map(|session| {
+            let said = crate::settings::route::chip_words_of(state, &talk::model_target(session))?;
+            Some((session.clone(), said))
+        })
+        .collect()
 }
 
 /// The chat whose tile holds the keyboard, on screen with nothing over it: its session and

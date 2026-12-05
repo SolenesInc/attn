@@ -52,11 +52,12 @@ refuses its registration, because Attn has the harness of that name.
   reads `config.toml` at each launch. A provider that names a relative folder
   stops the launch until you make the folder absolute; `config_dir` may start
   with `~/`.
-- The model pickers list the models of every provider the Sigma server has, as
-  `provider/model`. The models of a provider you are not signed in to show
-  disabled. After you sign in, in Sigma or elsewhere such as Claude Code, press
-  **Refresh** in the picker or on Sigma's card in **Settings → Models** to list
-  them. To list the models, Attn starts the server if none runs.
+- The model pickers list each provider the Sigma server has as a source, with
+  its models beside it. A provider you are not signed in to says **Sign in**,
+  or **Download** when its program is missing, and lists no models. After you
+  sign in elsewhere, such as in Claude Code, press **Refresh** on Sigma's card
+  in **Settings → Models** to list them. To list the models, Attn starts the
+  server if none runs.
   Attn stops using the server when no Sigma session is open.
 - Attn starts the Sigma server with `sigma serve` in a terminal of its own the
   first time a session needs the server, so the server keeps running through
@@ -127,9 +128,13 @@ as it can agy, the card offers to download it there, and **Cancel** stops the
 download.
 
 Ctrl+Shift+M (⌘⇧M), or the model chip under the composer, opens the model
-picker for the chat. Type to filter, move with the arrows, and press Space to
-pick a model, then an effort. Attn remembers your last pick in any Sigma chat:
-a chat you start without naming a model starts on it, at the same effort.
+picker for the chat: the providers, the models of the one highlighted, and
+the efforts of the model highlighted. Move with the arrows, change provider
+with ⌘↑ and ⌘↓, and press Return to pick a model, or an effort for it. Type
+to search every provider's models at once. Escape clears the search, then
+closes the picker and gives the keyboard back to the composer. Attn remembers
+your last pick in any Sigma chat: a chat you start without naming a model
+starts on it, at the same effort.
 Before your first pick, a new chat starts on Sigma's default model from
 Settings → Agents, or with none set, on the model Sigma chooses. Crew members,
 delegations and automations never start on your pick.

@@ -261,13 +261,13 @@ try {
     await driver.waitFor({ key: 'crew.start' });
     const switched = crewChange(resting, (m) => m.agent === 'codex', 'the resting harness saved');
     await driver.click({ key: `settings.route.crew.${resting}` });
-    await driver.click({ key: 'settings.route-picker.harness.codex' });
+    await driver.click({ key: 'settings.route-picker.source.codex' });
     await driver.click({ key: 'settings.route-picker.model.0' });
     await switched;
     if (await driver.find({ key: 'settings.route-picker' })) await driver.pressKey('Escape');
     const restored = crewChange(resting, (m) => m.agent === 'claude', 'the resting harness restored');
     await driver.click({ key: `settings.route.crew.${resting}` });
-    await driver.click({ key: 'settings.route-picker.harness.claude' });
+    await driver.click({ key: 'settings.route-picker.source.claude' });
     await driver.click({ key: 'settings.route-picker.model.0' });
     await restored;
     if (await driver.find({ key: 'settings.route-picker' })) await driver.pressKey('Escape');
@@ -340,7 +340,7 @@ try {
     runner.assert((running?.name ?? '').includes('Claude'), 'running now names the harness the session runs', running);
     const full = crewChange(inSession, (m) => m.agent === 'claude' && m.model === 'crew-claude' && m.effort === 'high', 'the next session settings');
     await driver.click({ key: `settings.route.crew.${inSession}` });
-    await driver.click({ key: 'settings.route-picker.harness.claude' });
+    await driver.click({ key: 'settings.route-picker.source.claude' });
     await driver.waitFor({ key: 'settings.route-picker.models' });
     const tree = await driver.tree();
     const options = [];
@@ -349,7 +349,9 @@ try {
     const crewClaude = options.find((n) => (n.name ?? '').startsWith('Crew Claude'));
     runner.assert(Boolean(crewClaude), 'the harness offers the discovered model', options.map((n) => n.name));
     await driver.click({ key: crewClaude.key });
-    await driver.click({ role: 'radio-button', name: 'high' });
+    await driver.waitFor({ key: 'settings.route-picker' }, { gone: true });
+    await driver.click({ key: `settings.route.crew.${inSession}` });
+    await driver.click({ role: 'list-box-option', name: 'high' });
     await full;
     if (await driver.find({ key: 'settings.route-picker' })) await driver.pressKey('Escape');
     await named('crew.launch.status', 'Saved');
@@ -363,7 +365,7 @@ try {
       runner.assert(Number.isInteger(down.pid), 'the scenario stopped its own daemon');
       await gone;
       await driver.click({ key: `settings.route.crew.${inSession}` });
-      await driver.click({ role: 'radio-button', name: 'low' });
+      await driver.click({ role: 'list-box-option', name: 'low' });
       if (await driver.find({ key: 'settings.route-picker' })) await driver.pressKey('Escape');
       await named('crew.launch.status', 'Not saved');
       await shot('08-not-saved.png');
