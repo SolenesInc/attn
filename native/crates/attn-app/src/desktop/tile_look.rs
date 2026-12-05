@@ -23,14 +23,15 @@ const MARK_PX: f32 = 15.0;
 const MARK_LINE_PX: f32 = 2.0;
 /// The share of the primary text colour the spotlit header mixes into the elevated surface.
 const HEADER_LIFT: f32 = 0.08;
-/// An agent header's light from the top: the brand colour at its top and bottom, over a white
-/// sheen that fades out.
-const HEADER_BRAND: (f32, f32) = (0.11, 0.03);
+/// An agent header's light from the top: the primary text colour's share at its top and bottom,
+/// over a white sheen that fades out. Not the brand: an orange brand washed this thin reads
+/// brown. In attn's scheme these draw within 2/255 of its grey brand at 0.11 and 0.03.
+const HEADER_LIGHT: (f32, f32) = (0.07, 0.02);
 const HEADER_SHEEN: f32 = 0.05;
 /// The light line along an agent header's top edge.
 const HEADER_TOP_LINE: f32 = 0.05;
-/// The brand's share of the surface under the hover actions.
-const HEADER_FADE: f32 = 0.07;
+/// The primary text colour's share of the surface under the hover actions.
+const HEADER_FADE: f32 = 0.045;
 
 /// The app setting that keeps the chosen style.
 const STYLE_PREF: &str = "attn.workspace.selectionStyle";
@@ -403,9 +404,9 @@ impl Look {
         if self.dimmed() { SUBLINE_DIMMED } else { 1.0 }
     }
 
-    /// The header's surface: an agent's lit from the top in the brand colour under a light top
-    /// edge, a document's or browser's on the elevated surface, both lighter on the spotlit
-    /// tile, and closed off from the body by a line.
+    /// The header's surface: an agent's lit from the top in the scheme's own text colour under a
+    /// light top edge, a document's or browser's on the elevated surface, both lighter on the
+    /// spotlit tile, and closed off from the body by a line.
     pub(super) fn header(&self, header: El, t: &Tokens) -> El {
         let header = if self.screen.islands {
             header
@@ -415,11 +416,11 @@ impl Look {
         let header = match self.header_fill(t) {
             Some(fill) => header.fill(fill),
             None if self.agent => {
-                let lit = |brand: f32, sheen: f32| {
+                let lit = |share: f32, sheen: f32| {
                     let sheened = attn_ui::colors::mix_srgb(t.bg_tile, t.highlight, sheen);
-                    attn_ui::colors::mix_srgb(sheened, t.brand, brand)
+                    attn_ui::colors::mix_srgb(sheened, t.text_primary, share)
                 };
-                header.gradient(lit(HEADER_BRAND.0, HEADER_SHEEN), lit(HEADER_BRAND.1, 0.0))
+                header.gradient(lit(HEADER_LIGHT.0, HEADER_SHEEN), lit(HEADER_LIGHT.1, 0.0))
             }
             None => header.fill(t.bg_elevated),
         };
@@ -443,7 +444,7 @@ impl Look {
     pub(super) fn header_under(&self, t: &Tokens) -> Color {
         self.header_fill(t).unwrap_or_else(|| {
             if self.agent {
-                attn_ui::colors::mix_srgb(t.bg_tile, t.brand, HEADER_FADE)
+                attn_ui::colors::mix_srgb(t.bg_tile, t.text_primary, HEADER_FADE)
             } else {
                 t.bg_elevated
             }

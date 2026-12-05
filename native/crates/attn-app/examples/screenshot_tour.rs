@@ -1354,7 +1354,7 @@ fn sidebar_automations(dark: bool) {
     snap(&mut world, "sidebar-automations", dark);
 }
 
-/// An agent's header while a document tile is active: lit in the brand colour, with its one
+/// An agent's header while a document tile is active: lit in its text colour, with its one
 /// seed's state in a pill and its open ask's chip, beside the document's header and controls;
 /// the agent's terminal draws a rounded box beside a square one. Hovered, the document's Focus
 /// pill deepens its tint.
