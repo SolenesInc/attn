@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Provider list replies leave main-window sign-in marks generic",
+  "at": "2026-12-05T19:04:55.296Z",
+  "detail": "chat_providers_result updates window-local Accounts without changing Store facts. Main-window logo discovery runs only on Store changes, so new provider marks can stay generic until unrelated activity. Discover provider hashes when the provider list changes. Independently traced; no live reproduction or duration measurement.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/harness/logo.rs",
+    "line": 229
+  },
+  "culprit": "42af907d15318b0ece13d751a34f54f2c71fdfee"
+}
