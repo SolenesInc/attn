@@ -435,6 +435,12 @@ impl Action {
         }
     }
 
+    /// Whether a two-key sequence may run the action. One that acts only in a text field takes
+    /// chords alone, because a field never starts a sequence.
+    pub fn takes_sequences(&self) -> bool {
+        !matches!(self, Action::MachinesKill | Action::MachinesSort)
+    }
+
     pub(crate) fn walks_toward(&self) -> Option<Toward> {
         match self {
             Action::TerminalFocusLeft => Some(Toward::Left),

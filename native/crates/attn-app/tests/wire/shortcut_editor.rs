@@ -1256,3 +1256,25 @@ fn the_sheet_lists_desktops_and_sessions_beside_the_other_sections_with_edit_in_
         "Edit shortcuts sits above the list, so it never scrolls away"
     );
 }
+
+#[test]
+fn the_process_table_chords_offer_no_two_key_chord_and_a_saved_one_keeps_the_default() {
+    let mut world = start(Some(json!({
+        "machines.sort": {"leader": {"key": "g", "meta": true}, "then": {"key": "s"}}
+    })));
+    open_editor(&mut world);
+    filter(&mut world, "process");
+
+    for action in [Action::MachinesKill, Action::MachinesSort] {
+        assert!(
+            !row_has(&world, &action, "chord"),
+            "{} offers a two-key chord its filter can never start",
+            action.id()
+        );
+    }
+    assert_eq!(
+        shown(&world, &Action::MachinesSort),
+        keycaps(Binding::Chord(default_chord(&Action::MachinesSort))),
+        "the saved two-key chord replaced the default"
+    );
+}

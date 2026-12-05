@@ -946,15 +946,17 @@ fn controls(state: &State, keymap: &Keymap, action: &Action, t: &Tokens, k: &Kit
                 .key(format!("shortcut-editor.then-key.{id}")),
         );
     }
-    out.push({
+    if action.takes_sequences() {
         let action = action.clone();
-        small("chord", Look::Plain, t)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| record_chord(state, &action, tx))
-            .build(t)
-            .key(format!("shortcut-editor.chord.{id}"))
-            .label("Record a chord")
-            .into()
-    });
+        out.push(
+            small("chord", Look::Plain, t)
+                .on_press_tx(move |state: &mut State, tx: &mut Tx| record_chord(state, &action, tx))
+                .build(t)
+                .key(format!("shortcut-editor.chord.{id}"))
+                .label("Record a chord")
+                .into(),
+        );
+    }
     out.push({
         let action = action.clone();
         El::from(

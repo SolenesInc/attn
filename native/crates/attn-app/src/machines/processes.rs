@@ -239,18 +239,17 @@ impl Listing {
 /// Asks for the table on the tile's tick while the tile shows, and at once when the chosen
 /// machine changed. A tick does not ask while an ask waits; a keystroke does (`edited`).
 pub(crate) fn poll(state: &mut State, now: f64, every: Option<f64>, tx: &mut Tx) {
+    follow(state);
     let Some(every) = every else {
         state.window.machines.table.latest = None;
         return;
     };
-    let host = super::chosen(&state.window.machines).map(|card| card.id.clone());
     let table = &state.window.machines.table;
-    let moved = host != table.host;
-    if host.is_none() || (!moved && table.latest.is_some()) {
+    if table.host.is_none() || table.latest.is_some() {
         return;
     }
     let due = table.asked_at.map_or(now, |at| at + every);
-    if !moved && now < due {
+    if now < due {
         tx.wake_at(due);
         return;
     }
@@ -258,8 +257,26 @@ pub(crate) fn poll(state: &mut State, now: f64, every: Option<f64>, tx: &mut Tx)
     tx.wake_at(now + every);
 }
 
+/// Forgets what the table knows of a machine no longer chosen, its rows, its pick and its marks,
+/// so they never show or act under another machine, connected or not.
+pub(crate) fn follow(state: &mut State) {
+    let machines = &mut state.window.machines;
+    let host = super::chosen(machines).map(|card| card.id.clone());
+    if host == machines.table.host {
+        return;
+    }
+    machines.table = Table {
+        filter: std::mem::take(&mut machines.table.filter),
+        sort: machines.table.sort,
+        host,
+        ..Table::default()
+    };
+    machines.revision += 1;
+}
+
 fn ask(state: &mut State, now: f64) {
-    let Some(host) = super::chosen(&state.window.machines).map(|card| card.id.clone()) else {
+    follow(state);
+    let Some(host) = state.window.machines.table.host.clone() else {
         return;
     };
     let request_id = state.next_request_id();
@@ -273,17 +290,7 @@ fn ask(state: &mut State, now: f64) {
         limit: LIMIT,
         ..MachineProcessesMessage::new()
     });
-    let machines = &mut state.window.machines;
-    let table = &mut machines.table;
-    if table.host.as_deref() != Some(host.as_str()) {
-        table.listing = None;
-        table.refused = None;
-        table.picked = None;
-        table.marks.clear();
-        table.host = Some(host);
-        machines.revision += 1;
-    }
-    let table = &mut machines.table;
+    let table = &mut state.window.machines.table;
     table.asked_at = Some(now);
     table.latest = sent.is_ok().then_some(request_id);
 }

@@ -201,6 +201,7 @@ pub(crate) fn choose(state: &mut State, id: &str) {
     let machines = &mut state.window.machines;
     machines.chosen = Some(id.to_owned());
     machines.revision += 1;
+    processes::follow(state);
 }
 
 /// What a Machines tile draws from, for the memo of the tiles around it.

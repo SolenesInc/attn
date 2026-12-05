@@ -925,3 +925,24 @@ fn the_chord_from_home_hands_the_filter_the_keyboard_before_the_tile_has_drawn()
         .collect();
     assert_eq!(filters, ["r", "ru"], "the typing did not reach the filter");
 }
+
+#[test]
+fn choosing_another_machine_while_reconnecting_drops_the_rows_of_the_one_before() {
+    let (mut world, _) = start(typical(), with_tile(), true);
+    filter(&mut world);
+    press(&mut world, rune::Key::Down);
+    press(&mut world, rune::Key::Down);
+    assert!(words(&world, "machines.processes").contains("41188"));
+
+    world.daemon.disconnect();
+    world.settle();
+    world.gesture(|app| app.click(Target::key("machines.card.sandbox")));
+
+    let tile = words(&world, "machines.tile");
+    assert!(
+        !tile.contains("41188") && !tile.contains("Agent b"),
+        "sandbox's tile shows oma's rows: {tile:?}"
+    );
+    chord(&mut world, &Action::MachinesKill);
+    assert!(world.daemon.sent_of("machine_signal").is_empty());
+}

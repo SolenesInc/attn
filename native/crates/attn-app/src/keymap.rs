@@ -409,7 +409,9 @@ fn overrides(raw: &str, platform: KeyPlatform) -> BTreeMap<Action, Option<Entry>
         }
         if value.is_null() {
             out.insert(action, None);
-        } else if let Some(binding) = parse_binding(value, platform) {
+        } else if let Some(binding) = parse_binding(value, platform)
+            .filter(|b| action.takes_sequences() || matches!(b, Binding::Chord(_)))
+        {
             out.insert(
                 action.clone(),
                 Some(Entry {
