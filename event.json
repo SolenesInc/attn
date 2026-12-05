@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Repository pin can select an outpost for a different forge",
+  "at": "2026-12-05T22:06:18.919Z",
+  "detail": "Matching only owner and repository name can apply a machine pin belonging to a different forge. Scope the pin to the resolved full repository identity.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/repository_places.go",
+    "line": 42
+  },
+  "culprit": "d2c1a5417fcc1c2d37eb03ac083ced7a9837b499"
+}
