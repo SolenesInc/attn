@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Reconnect repeats an accepted insertion after a lost acknowledgement",
+  "at": "2026-12-05T22:05:05.168Z",
+  "detail": "When the snapshot difference contains the exact accepted insertion, recognize it instead of sending it under a new ID. Preserve buffered typing.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/notebook/live.rs",
+    "line": 896
+  },
+  "culprit": "44fa937387c9bd273a2552eddbe38bc7bc68ae43"
+}
