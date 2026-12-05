@@ -25,7 +25,7 @@ pub(crate) struct Commands<'a> {
     place: &'a TileKey,
     view: &'a ViewDocument,
     ran: &'a [ViewCommand],
-    typed: &'a HashMap<String, TextEdit>,
+    typed: Option<&'a HashMap<String, TextEdit>>,
     letters: Vec<(String, char)>,
     part: i64,
     rows: Vec<String>,
@@ -132,14 +132,14 @@ impl<'a> Commands<'a> {
         place: &'a TileKey,
         view: &'a ViewDocument,
         ran: &'a [ViewCommand],
-        typed: &'a HashMap<String, TextEdit>,
+        entries: &'a HashMap<TileKey, HashMap<String, TextEdit>>,
         following: bool,
     ) -> Self {
         Commands {
             place,
             view,
             ran,
-            typed,
+            typed: entries.get(place),
             letters: letters(view),
             part: 0,
             rows: Vec::new(),
@@ -211,7 +211,7 @@ impl<'a> Commands<'a> {
 
     /// The text being typed into the entry keyed `key`.
     pub(crate) fn typed(&self, key: &str) -> Option<&'a TextEdit> {
-        self.typed.get(key)
+        self.typed?.get(key)
     }
 
     /// The names of the commands the view defines.
@@ -313,9 +313,9 @@ impl<'a> Commands<'a> {
         }
         Some(match self.phase(call) {
             Phase::Unavailable(why) => {
-                let tile = self.place.tile.clone();
+                let place = self.place.clone();
                 Box::new(move |state: &mut State, _: &mut Tx| {
-                    state.views.refused(&tile, Some(why.clone()))
+                    state.views.refused(&place, Some(why.clone()))
                 })
             }
             Phase::Busy => Box::new(|_: &mut State, _: &mut Tx| {}),
@@ -512,7 +512,7 @@ fn send(
     (run, from): (ViewRunMessage, Option<String>),
     tx: &mut Tx,
 ) {
-    let tile = place.tile.clone();
+    let place = place.clone();
     let sent = from.zip(run.text.clone());
     state.ask(
         move |request_id| ViewRunMessage {
@@ -530,13 +530,14 @@ fn send(
             };
             if refused.is_none()
                 && let Some((field, text)) = &sent
-                && let Some(edit) = state.views.entries.get_mut(field)
+                && let Some(edit) =
+                    (state.views.entries.get_mut(&place)).and_then(|typed| typed.get_mut(field))
                 && &edit.text == text
             {
                 edit.clear();
                 state.views.revision += 1;
             }
-            state.views.refused(&tile, refused);
+            state.views.refused(&place, refused);
         },
         tx,
     );

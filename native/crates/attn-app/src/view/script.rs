@@ -232,7 +232,7 @@ fn carry_out(state: &mut State, Asked { tile: place, ask }: Asked<TileKey>, tx: 
             };
             match run {
                 Ok(press) => press(state, said(&args), tx),
-                Err(why) => state.views.refused(&place.tile, Some(why)),
+                Err(why) => state.views.refused(&place, Some(why)),
             }
         }
     }

@@ -1084,19 +1084,23 @@ pub(crate) fn entry(part: &ViewPart, doors: &Doors<'_>) -> Block {
     let can_submit = !matches!(phase, Phase::Unavailable(_) | Phase::Busy);
     let press = doors.commands.press(call, &doors.values, Some(&field));
     let (typing, submitted) = (field.clone(), field.clone());
+    let (typed_at, submitted_at) = (doors.answers.place.clone(), doors.answers.place.clone());
     let input = rune_kit::TextInput::new(edit)
         .key(field.clone())
         .label(super::commands::named(&call.command))
         .placeholder(entry.text.clone().unwrap_or_default())
         .on_edit(move |state: &mut crate::State| {
             state.views.revision += 1;
-            (state.views.entries.entry(typing.clone())).or_insert_with(|| rune::TextEdit::new(""))
+            (state.views.entries.entry(typed_at.clone()).or_default())
+                .entry(typing.clone())
+                .or_insert_with(|| rune::TextEdit::new(""))
         })
         .on_submit(move |state: &mut crate::State, tx: &mut Tx| {
             if !can_submit {
                 return;
             }
-            let text = (state.views.entries.get(&submitted))
+            let text = (state.views.entries.get(&submitted_at))
+                .and_then(|typed| typed.get(&submitted))
                 .map(|e| e.text.clone())
                 .unwrap_or_default();
             if !text.trim().is_empty() {

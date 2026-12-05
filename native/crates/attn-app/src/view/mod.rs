@@ -40,16 +40,16 @@ pub struct Tiles {
     /// Rises only when a `one-by-one` changes which item it shows, so `sounds::follow` does not
     /// re-walk every view on unrelated tile state edits or playback ticks.
     pub(crate) steps_revision: u64,
-    tiles: HashMap<String, TileState>,
+    tiles: HashMap<TileKey, TileState>,
     /// The text being written into each tile's questions.
     pub(crate) writing: answers::Writing,
     /// The files being uploaded into each tile's file questions.
     pub(crate) choosing: answers::Choosing,
     /// Why the home last refused an answer, a send or a command, by tile, until it takes one.
-    refusals: HashMap<String, String>,
+    refusals: HashMap<TileKey, String>,
     pub(crate) sounds: sounds::Sounds,
-    /// The text being typed into each entry, by the entry's key.
-    pub(crate) entries: HashMap<String, rune::TextEdit>,
+    /// The text being typed into each entry, by tile, then by the entry's key.
+    pub(crate) entries: HashMap<TileKey, HashMap<String, rune::TextEdit>>,
     /// The command waiting for the user's yes before it runs.
     pub(crate) confirming: Option<commands::Confirming>,
     /// Each scripted tile's script, with what it keeps.
@@ -59,45 +59,38 @@ pub struct Tiles {
 }
 
 impl Tiles {
-    fn of(&self, tile: &str) -> TileState {
-        self.tiles.get(tile).cloned().unwrap_or_default()
+    fn of(&self, place: &TileKey) -> TileState {
+        self.tiles.get(place).cloned().unwrap_or_default()
     }
 
-    fn change(&mut self, tile: &str, change: impl FnOnce(&mut TileState)) {
-        change(self.tiles.entry(tile.to_owned()).or_default());
+    fn change(&mut self, place: &TileKey, change: impl FnOnce(&mut TileState)) {
+        change(self.tiles.entry(place.clone()).or_default());
         self.revision += 1;
     }
 
-    /// Forgets the tile state of tiles that closed, and the scripts of tiles no longer at their
-    /// place.
+    /// Forgets the tile state of tiles no longer at their place.
     pub(crate) fn keep_only(&mut self, places: &std::collections::HashSet<TileKey>) {
-        let shown: &std::collections::HashSet<String> =
-            &places.iter().map(|place| place.tile.clone()).collect();
-        self.tiles.retain(|tile, _| shown.contains(tile));
-        self.refusals.retain(|tile, _| shown.contains(tile));
-        self.entries.retain(|key, _| {
-            shown
-                .iter()
-                .any(|tile| key.starts_with(&format!("tile.{tile}.")))
-        });
+        self.tiles.retain(|place, _| places.contains(place));
+        self.refusals.retain(|place, _| places.contains(place));
+        self.entries.retain(|place, _| places.contains(place));
         if self
             .confirming
             .as_ref()
-            .is_some_and(|c| !shown.contains(&c.place.tile))
+            .is_some_and(|c| !places.contains(&c.place))
         {
             self.confirming = None;
             self.revision += 1;
         }
-        self.writing.keep_only(shown);
-        self.choosing.keep_only(shown);
+        self.writing.keep_only(places);
+        self.choosing.keep_only(places);
         self.scripts.forget(places);
     }
 
     /// Keeps why the home refused the tile's last answer or send, or forgets it once one is taken.
-    fn refused(&mut self, tile: &str, why: Option<String>) {
+    fn refused(&mut self, place: &TileKey, why: Option<String>) {
         let changed = match why {
-            Some(why) => self.refusals.insert(tile.to_owned(), why.clone()) != Some(why),
-            None => self.refusals.remove(tile).is_some(),
+            Some(why) => self.refusals.insert(place.clone(), why.clone()) != Some(why),
+            None => self.refusals.remove(place).is_some(),
         };
         if changed {
             self.revision += 1;
@@ -197,8 +190,8 @@ impl TileDoor<'_> {
     /// Folds the list, or the item of a `foldable` each, keyed `key`, or unfolds it, and puts
     /// the highlight on its heading.
     pub(crate) fn fold(&self, key: &str) -> impl Fn(&mut State) + 'static {
-        let (tile, key) = (self.place.tile.clone(), key.to_owned());
-        move |state: &mut State| keys::toggle_fold(state, &tile, &key)
+        let (place, key) = (self.place.clone(), key.to_owned());
+        move |state: &mut State| keys::toggle_fold(state, &place, &key)
     }
 }
 
@@ -274,7 +267,7 @@ fn drawn_clips(state: &State) -> Vec<(TileKey, (u64, u64), Vec<sounds::Clip>)> {
             &format!("tile.{}.view", place.tile),
             (
                 &|key, rows| keys::steps_at(state, place, key, rows),
-                &state.views.of(&place.tile).folded,
+                &state.views.of(place).folded,
             ),
             &mut found,
         );
@@ -445,17 +438,17 @@ pub(crate) fn body(
         ids: Default::default(),
         placed: Vec::new(),
     };
-    let mut state = tiles.of(tile);
+    let place = TileKey {
+        desktop: content.message.desktop_id.clone(),
+        tile: tile.to_owned(),
+    };
+    let mut state = tiles.of(&place);
     if held {
         state.highlight = keys::resting_highlight(view, tile, &state);
     }
     let highlight = state.highlight.clone();
     let ticks = content.has_ages.then_some(now_ms / 60_000);
-    let place = TileKey {
-        desktop: content.message.desktop_id.clone(),
-        tile: tile.to_owned(),
-    };
-    let refusal = tiles.refusals.get(tile).cloned();
+    let refusal = tiles.refusals.get(&place).cloned();
     let version = (
         (
             content.revision,

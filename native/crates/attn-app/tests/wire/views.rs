@@ -5,8 +5,9 @@ use std::time::Duration;
 use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{
     Attachment, AttachmentOwner, Desktop, DesktopPane, DesktopTileContentMessage,
-    InitialStateMessage, Profile, Session, ViewAnswer, ViewAnswers, ViewCommand, ViewDocument,
-    ViewProblem, ViewRunCommand, ViewSent, ViewSource, ViewValues,
+    InitialStateMessage, Profile, ProfileArrangementChangedMessage, Session, ViewAnswer,
+    ViewAnswers, ViewCommand, ViewDocument, ViewProblem, ViewRunCommand, ViewSent, ViewSource,
+    ViewValues,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Answer, Daemon, Target, WALL_START_MS, World, key_event};
@@ -790,6 +791,63 @@ fn f_chooses_the_file_of_a_one_by_one_item() {
         "expected attachment removal: {last:?}"
     );
     assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn text_written_in_a_view_stays_with_its_tile_when_the_window_moves_to_a_profile_showing_the_same_view()
+ {
+    let mut world = start_opened_by_a();
+    let view = three_transcripts();
+    show(&mut world, view.clone());
+    press(&mut world, Key::Enter);
+    typed(&mut world, "e");
+    typed(&mut world, ", corrected");
+    assert!(says(&world, ", corrected"), "{:#?}", shown(&world));
+
+    const HOME_DESKTOP: &str = "home/desktop_1";
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            id: "home".into(),
+            name: "Home".into(),
+            current_desktop_id: HOME_DESKTOP.into(),
+            ..Profile::default()
+        },
+        desktops: vec![Desktop {
+            id: HOME_DESKTOP.into(),
+            profile_id: "home".into(),
+            name: "Desktop 1".into(),
+            shortcut_slot: Some(1),
+            order_key: "1".into(),
+            tree_json: json!({
+                "type": "tile",
+                "tile_id": "m",
+                "tile_kind": "markdown",
+                "tile_params": json!({ "path": VIEW }).to_string(),
+            })
+            .to_string(),
+            active_pane_id: "m".into(),
+            revision: 1,
+            ..Desktop::default()
+        }],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.daemon.emit(DesktopTileContentMessage {
+        desktop_id: HOME_DESKTOP.into(),
+        ..content(Some(view), None)
+    });
+    world.settle();
+    world.advance(Duration::from_secs(2));
+
+    assert!(says(&world, "one said"), "{:#?}", shown(&world));
+    assert!(!says(&world, ", corrected"), "{:#?}", shown(&world));
+    press(&mut world, Key::Enter);
+    typed(&mut world, "e");
+    assert!(
+        focused(&world).is_some_and(|key| key.ends_with(".text")),
+        "{:?}",
+        focused(&world)
+    );
+    assert!(!says(&world, ", corrected"), "{:#?}", shown(&world));
 }
 
 #[test]

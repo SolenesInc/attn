@@ -588,12 +588,7 @@ fn answer_with(
 
 /// The item a `one-by-one` keyed `key`, whose items are `rows`, rests on.
 pub(super) fn steps_at(state: &State, place: &TileKey, key: &str, rows: &[String]) -> usize {
-    let moved = state
-        .views
-        .of(&place.tile)
-        .steps
-        .get(key)
-        .and_then(|s| s.at);
+    let moved = state.views.of(place).steps.get(key).and_then(|s| s.at);
     let kept = answers::content_of(state, place).and_then(|c| c.message.answers.as_ref());
     resting(moved, rows, &Answers::of(place, kept, &state.views))
 }
@@ -623,7 +618,7 @@ fn clip_at(
 ) -> Option<super::sounds::Clip> {
     let view = message.view.as_ref()?;
     let mut drawn = Vec::new();
-    let tile = state.views.of(&place.tile);
+    let tile = state.views.of(place);
     clips(
         &view.parts,
         &Data::of(view).scope(0),
@@ -682,7 +677,7 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     let view = content.message.view.as_ref().expect("held holds a view");
-    let (found, at) = resting_stop(view, &tile, &state.views.of(&tile));
+    let (found, at) = resting_stop(view, &tile, &state.views.of(&place));
     let here = at.and_then(|at| found.get(at)).cloned();
     let typed = match &ev.key {
         Key::Text(text) => text.as_str(),
@@ -739,11 +734,11 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         }
         (Key::Down, _, _) | (_, "j", _) => {
             let Some(at) = at else { return false };
-            highlight(state, &tile, &found, at + 1, tx)
+            highlight(state, &place, &found, at + 1, tx)
         }
         (Key::Up, _, _) | (_, "k", _) => {
             let Some(at) = at else { return false };
-            highlight(state, &tile, &found, at.saturating_sub(1), tx)
+            highlight(state, &place, &found, at.saturating_sub(1), tx)
         }
         (
             Key::Enter,
@@ -757,7 +752,7 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 | Stop::Item(key),
             ),
         ) => {
-            toggle_fold(state, &tile, &key);
+            toggle_fold(state, &place, &key);
             true
         }
         (
@@ -772,7 +767,7 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 | Stop::Item(key),
             ),
         ) => {
-            fold(state, &tile, &key, true);
+            fold(state, &place, &key, true);
             true
         }
         (
@@ -787,7 +782,7 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 | Stop::Item(key),
             ),
         ) => {
-            fold(state, &tile, &key, false);
+            fold(state, &place, &key, false);
             true
         }
         (Key::Enter, _, Some(Stop::Steps { key, rows, .. })) => {
@@ -931,7 +926,7 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                         true
                     }
                     EntryKey::Unavailable(why) => {
-                        state.views.refused(&tile, Some(why.clone()));
+                        state.views.refused(&place, Some(why.clone()));
                         true
                     }
                     EntryKey::Busy => true,
@@ -1014,27 +1009,27 @@ fn bound(state: &State, place: &TileKey) -> bool {
         .is_some_and(|d| crate::desktop::tile_session(d, &place.tile).is_some())
 }
 
-fn highlight(state: &mut State, tile: &str, found: &[Stop], to: usize, tx: &mut Tx) -> bool {
+fn highlight(state: &mut State, place: &TileKey, found: &[Stop], to: usize, tx: &mut Tx) -> bool {
     let Some(stop) = found.get(to.min(found.len().saturating_sub(1))) else {
         return false;
     };
     let key = stop.key();
     state
         .views
-        .change(tile, |s| s.highlight = Some(key.clone()));
+        .change(place, |s| s.highlight = Some(key.clone()));
     tx.scroll_into_view(key);
     true
 }
 
 /// Folds or unfolds the list, or the item of a `foldable` each, keyed `list`, and puts the
 /// highlight on its heading.
-pub(super) fn toggle_fold(state: &mut State, tile: &str, list: &str) {
-    let folded = state.views.of(tile).folded.contains(list);
-    fold(state, tile, list, !folded);
+pub(super) fn toggle_fold(state: &mut State, place: &TileKey, list: &str) {
+    let folded = state.views.of(place).folded.contains(list);
+    fold(state, place, list, !folded);
 }
 
-fn fold(state: &mut State, tile: &str, list: &str, folded: bool) {
-    state.views.change(tile, |s| {
+fn fold(state: &mut State, place: &TileKey, list: &str, folded: bool) {
+    state.views.change(place, |s| {
         if folded {
             s.folded.insert(list.to_owned());
         } else {
@@ -1068,7 +1063,7 @@ fn step(
         Verdict::Skip if at < count => Some(SKIPPED),
         _ => None,
     };
-    state.views.change(&place.tile, |s| {
+    state.views.change(place, |s| {
         let steps = s.steps.entry(key.to_owned()).or_default();
         steps.at = Some(match verdict {
             Verdict::Keep | Verdict::Skip if at < count => at + 1,

@@ -23,13 +23,12 @@ pub(crate) const SKIPPED: &str = "skipped";
 /// The text a window is writing into a view's questions, by tile, then by row and question.
 #[derive(Default)]
 pub(crate) struct Writing {
-    edits: HashMap<String, HashMap<(String, String), Written>>,
+    edits: HashMap<TileKey, HashMap<(String, String), Written>>,
 }
 
 /// Text being written into a question, and the `Value:` text the view gave the question; the
 /// text last given to the home, and the text waiting for writing to pause before it is given.
 struct Written {
-    place: TileKey,
     field: String,
     edit: TextEdit,
     value: Option<String>,
@@ -51,10 +50,10 @@ impl Written {
 }
 
 impl Writing {
-    pub(crate) fn of(&self, tile: &str, row: &str, part: &str) -> Option<&TextEdit> {
+    pub(crate) fn of(&self, place: &TileKey, row: &str, part: &str) -> Option<&TextEdit> {
         let written = self
             .edits
-            .get(tile)?
+            .get(place)?
             .get(&(row.to_owned(), part.to_owned()))?;
         Some(&written.edit)
     }
@@ -67,10 +66,9 @@ impl Writing {
         starting: &str,
         value: Option<String>,
     ) -> &mut TextEdit {
-        let written = (self.edits.entry(place.tile.clone()).or_default())
+        let written = (self.edits.entry(place.clone()).or_default())
             .entry((row.to_owned(), part.to_owned()))
             .or_insert_with(|| Written {
-                place: place.clone(),
                 field: field.to_owned(),
                 edit: TextEdit::new(starting),
                 value,
@@ -83,18 +81,18 @@ impl Writing {
         &mut written.edit
     }
 
-    fn of_mut(&mut self, tile: &str, row: &str, part: &str) -> Option<&mut Written> {
+    fn of_mut(&mut self, place: &TileKey, row: &str, part: &str) -> Option<&mut Written> {
         self.edits
-            .get_mut(tile)?
+            .get_mut(place)?
             .get_mut(&(row.to_owned(), part.to_owned()))
     }
 
     /// The answer the text written into `part` of `row` gives: the text, or none when it reads
     /// as the question's `Value:` text, or is blank where the question has none.
-    fn answer(&self, tile: &str, row: &str, part: &str) -> Option<ViewAnswer> {
+    fn answer(&self, place: &TileKey, row: &str, part: &str) -> Option<ViewAnswer> {
         let written = self
             .edits
-            .get(tile)?
+            .get(place)?
             .get(&(row.to_owned(), part.to_owned()))?;
         Some(ViewAnswer {
             part: Some(part.to_owned()),
@@ -104,8 +102,8 @@ impl Writing {
         })
     }
 
-    pub(crate) fn keep_only(&mut self, shown: &std::collections::HashSet<String>) {
-        self.edits.retain(|tile, _| shown.contains(tile));
+    pub(crate) fn keep_only(&mut self, places: &std::collections::HashSet<TileKey>) {
+        self.edits.retain(|place, _| places.contains(place));
     }
 }
 
@@ -122,42 +120,43 @@ pub(crate) struct Chosen {
 /// question.
 #[derive(Default)]
 pub(crate) struct Choosing {
-    files: HashMap<String, HashMap<(String, String), Chosen>>,
+    files: HashMap<TileKey, HashMap<(String, String), Chosen>>,
     /// The tiles whose Send waits for their files to finish uploading.
-    sends_after_upload: std::collections::HashSet<String>,
+    sends_after_upload: std::collections::HashSet<TileKey>,
 }
 
 impl Choosing {
-    fn of(&self, tile: &str, (row, part): (&str, &str)) -> Option<&Chosen> {
+    fn of(&self, place: &TileKey, (row, part): (&str, &str)) -> Option<&Chosen> {
         self.files
-            .get(tile)?
+            .get(place)?
             .get(&(row.to_owned(), part.to_owned()))
     }
 
-    fn of_mut(&mut self, tile: &str, (row, part): (&str, &str)) -> Option<&mut Chosen> {
+    fn of_mut(&mut self, place: &TileKey, (row, part): (&str, &str)) -> Option<&mut Chosen> {
         self.files
-            .get_mut(tile)?
+            .get_mut(place)?
             .get_mut(&(row.to_owned(), part.to_owned()))
     }
 
     /// The file `id`, while it is still the one chosen for its question.
-    fn still(&self, tile: &str, at: (&str, &str), id: &str) -> Option<&Chosen> {
-        self.of(tile, at).filter(|c| c.id == id)
+    fn still(&self, place: &TileKey, at: (&str, &str), id: &str) -> Option<&Chosen> {
+        self.of(place, at).filter(|c| c.id == id)
     }
 
-    /// Whether a file chosen in `tile` is still uploading.
-    fn uploading(&self, tile: &str) -> bool {
+    /// Whether a file chosen in the tile at `place` is still uploading.
+    fn uploading(&self, place: &TileKey) -> bool {
         (self
             .files
-            .get(tile)
+            .get(place)
             .into_iter()
             .flat_map(|files| files.values()))
         .any(|c| !c.uploaded && c.failed.is_none())
     }
 
-    pub(crate) fn keep_only(&mut self, shown: &std::collections::HashSet<String>) {
-        self.files.retain(|tile, _| shown.contains(tile));
-        self.sends_after_upload.retain(|tile| shown.contains(tile));
+    pub(crate) fn keep_only(&mut self, places: &std::collections::HashSet<TileKey>) {
+        self.files.retain(|place, _| places.contains(place));
+        self.sends_after_upload
+            .retain(|place| places.contains(place));
     }
 }
 
@@ -219,7 +218,7 @@ impl<'a> Answers<'a> {
     /// The text being written into `part`, or else the one the home keeps.
     pub(crate) fn written(&self, part: &str) -> Option<TextEdit> {
         let row = self.row();
-        (self.tiles.writing.of(&self.place.tile, row, part).cloned())
+        (self.tiles.writing.of(self.place, row, part).cloned())
             .or_else(|| self.text_in(row, part).map(TextEdit::new))
     }
 
@@ -235,7 +234,7 @@ impl<'a> Answers<'a> {
 
     /// The file the user chose for `part` while the home does not keep it yet.
     pub(crate) fn choosing(&self, part: &str) -> Option<&'a Chosen> {
-        let chosen = (self.tiles.choosing).of(&self.place.tile, (self.row(), part))?;
+        let chosen = (self.tiles.choosing).of(self.place, (self.row(), part))?;
         let kept = self.files(part).iter().any(|f| f.id == chosen.id);
         (!kept).then_some(chosen)
     }
@@ -345,7 +344,7 @@ pub(crate) fn content_of<'a>(
 
 /// Gives the home the text written into `part` of `row` when it is not the answer it keeps.
 fn keep_written(state: &mut State, place: &TileKey, (row, part): (&str, &str), tx: &mut Tx) {
-    let Some(answer) = state.views.writing.answer(&place.tile, row, part) else {
+    let Some(answer) = state.views.writing.answer(place, row, part) else {
         return;
     };
     let (content_rev, kept) = match content_of(state, place) {
@@ -364,7 +363,7 @@ fn keep_written(state: &mut State, place: &TileKey, (row, part): (&str, &str), t
         ),
         None => (0, None),
     };
-    let Some(written) = state.views.writing.of_mut(&place.tile, row, part) else {
+    let Some(written) = state.views.writing.of_mut(place, row, part) else {
         return;
     };
     let sent_text = written.edit.text.clone();
@@ -388,7 +387,7 @@ fn keep_written(state: &mut State, place: &TileKey, (row, part): (&str, &str), t
         },
         move |state, answer, _| {
             let parsed = answer.parse::<ViewAnswerResultMessage>();
-            if let Some(written) = state.views.writing.of_mut(&place.tile, &row_key, &part_key) {
+            if let Some(written) = state.views.writing.of_mut(&place, &row_key, &part_key) {
                 written.saving = written.saving.saturating_sub(1);
                 if parsed.is_none() && written.given.as_deref() == Some(sent_text.as_str()) {
                     written.given = None;
@@ -402,7 +401,7 @@ fn keep_written(state: &mut State, place: &TileKey, (row, part): (&str, &str), t
                 ),
                 None => Some("the daemon did not answer, so the answer may not be kept".into()),
             };
-            state.views.refused(&place.tile, refused);
+            state.views.refused(&place, refused);
         },
         tx,
     );
@@ -415,7 +414,7 @@ fn keep_written(state: &mut State, place: &TileKey, (row, part): (&str, &str), t
 pub(crate) fn keep_paused(state: &mut State, now: f64, tx: &mut Tx) {
     let focused = tx.focused().map(str::to_owned);
     let mut reconciled_changed = false;
-    for edits in state.views.writing.edits.values_mut() {
+    for (place, edits) in &mut state.views.writing.edits {
         edits.retain(|(row, part), written| {
             if focused.as_deref() == Some(written.field.as_str())
                 || written.saving > 0
@@ -423,7 +422,7 @@ pub(crate) fn keep_paused(state: &mut State, now: f64, tx: &mut Tx) {
             {
                 return true;
             }
-            let Some(content) = state.facts.tile_contents.get(&written.place) else {
+            let Some(content) = state.facts.tile_contents.get(place) else {
                 return true;
             };
             let kept = content
@@ -456,23 +455,25 @@ pub(crate) fn keep_paused(state: &mut State, now: f64, tx: &mut Tx) {
     }
     let mut due = Vec::new();
     let mut wake = f64::INFINITY;
-    for ((row, part), written) in state.views.writing.edits.values_mut().flatten() {
-        let text = &written.edit.text;
-        if written.given.as_deref() == Some(text.as_str()) {
-            written.pending = None;
-            continue;
-        }
-        match &written.pending {
-            Some((pending, at)) if pending == text => {
-                if now >= *at {
-                    due.push((written.place.clone(), row.clone(), part.clone()));
-                } else {
-                    wake = wake.min(*at);
-                }
+    for (place, edits) in &mut state.views.writing.edits {
+        for ((row, part), written) in edits {
+            let text = &written.edit.text;
+            if written.given.as_deref() == Some(text.as_str()) {
+                written.pending = None;
+                continue;
             }
-            _ => {
-                written.pending = Some((text.clone(), now + PAUSE));
-                wake = wake.min(now + PAUSE);
+            match &written.pending {
+                Some((pending, at)) if pending == text => {
+                    if now >= *at {
+                        due.push((place.clone(), row.clone(), part.clone()));
+                    } else {
+                        wake = wake.min(*at);
+                    }
+                }
+                _ => {
+                    written.pending = Some((text.clone(), now + PAUSE));
+                    wake = wake.min(now + PAUSE);
+                }
             }
         }
     }
@@ -505,7 +506,7 @@ pub(crate) fn give(state: &mut State, place: &TileKey, answer: ViewAnswer, tx: &
                 ),
                 None => Some("the daemon did not answer, so the answer may not be kept".into()),
             };
-            state.views.refused(&place.tile, refused);
+            state.views.refused(&place, refused);
         },
         tx,
     );
@@ -521,9 +522,7 @@ pub(crate) fn choose_file(place: &TileKey, at: (String, String), tx: &mut Tx) {
     tx.open_file(options, move |state: &mut State, chosen, tx| match chosen {
         Ok(Some(path)) => upload(state, &place, at.clone(), path, tx),
         Ok(None) => {}
-        Err(why) => {
-            (state.views).refused(&place.tile, Some(format!("Cannot choose a file: {why}")))
-        }
+        Err(why) => (state.views).refused(&place, Some(format!("Cannot choose a file: {why}"))),
     });
 }
 
@@ -531,7 +530,7 @@ fn upload(state: &mut State, place: &TileKey, at: (String, String), path: PathBu
     let name = attach::file_name(&path);
     let size = match attach::file_size(&path, &name) {
         Ok(size) => size,
-        Err(why) => return state.views.refused(&place.tile, Some(why)),
+        Err(why) => return state.views.refused(place, Some(why)),
     };
     let Some(owner) = (content_of(state, place).and_then(|c| c.message.answers.as_ref()))
         .map(|a| a.owner.clone())
@@ -539,7 +538,7 @@ fn upload(state: &mut State, place: &TileKey, at: (String, String), path: PathBu
         let why = "the home has not said where the view keeps its files".to_owned();
         return state
             .views
-            .refused(&place.tile, Some(format!("Cannot attach {name}: {why}")));
+            .refused(place, Some(format!("Cannot attach {name}: {why}")));
     };
     let id = uuid::Uuid::new_v4().to_string();
     let chosen = Chosen {
@@ -549,26 +548,21 @@ fn upload(state: &mut State, place: &TileKey, at: (String, String), path: PathBu
         uploaded: false,
         failed: None,
     };
-    let replaced = (state
-        .views
-        .choosing
-        .files
-        .entry(place.tile.clone())
-        .or_default())
-    .insert(at.clone(), chosen);
+    let replaced =
+        (state.views.choosing.files.entry(place.clone()).or_default()).insert(at.clone(), chosen);
     state.views.revision += 1;
     if let Some(replaced) = replaced.filter(|r| r.failed.is_some()) {
         discard(state, replaced.id, tx);
     }
-    let (tile, held, i) = (place.tile.clone(), at.clone(), id.clone());
+    let (wanted_at, held, i) = (place.clone(), at.clone(), id.clone());
     let wanted = Box::new(move |state: &State| {
         (state.views.choosing)
-            .still(&tile, (&held.0, &held.1), &i)
+            .still(&wanted_at, (&held.0, &held.1), &i)
             .is_some()
     });
-    let (tile, held, i) = (place.tile.clone(), at.clone(), id.clone());
+    let (read_at, held, i) = (place.clone(), at.clone(), id.clone());
     let read = Box::new(move |state: &State, offset: u64| {
-        match (state.views.choosing).still(&tile, (&held.0, &held.1), &i) {
+        match (state.views.choosing).still(&read_at, (&held.0, &held.1), &i) {
             Some(chosen) => attach::read_chunk(&chosen.path, offset),
             None => Err("the file is no longer chosen".to_owned()),
         }
@@ -577,7 +571,7 @@ fn upload(state: &mut State, place: &TileKey, at: (String, String), path: PathBu
     let ended = Box::new(
         move |state: &mut State, how: Uploaded, tx: &mut Tx| match how {
             Uploaded::Done => {
-                if let Some(chosen) = state.views.choosing.of_mut(&place.tile, (&at.0, &at.1)) {
+                if let Some(chosen) = state.views.choosing.of_mut(&place, (&at.0, &at.1)) {
                     chosen.uploaded = true;
                 }
                 let answer = ViewAnswer {
@@ -609,7 +603,7 @@ fn upload(state: &mut State, place: &TileKey, at: (String, String), path: PathBu
 }
 
 fn failed(state: &mut State, place: &TileKey, (row, part): &(String, String), why: String) {
-    if let Some(chosen) = state.views.choosing.of_mut(&place.tile, (row, part)) {
+    if let Some(chosen) = state.views.choosing.of_mut(place, (row, part)) {
         chosen.failed = Some(why);
         state.views.revision += 1;
     }
@@ -646,7 +640,7 @@ pub(crate) fn remove_file(
     (row, part): (String, String),
     tx: &mut Tx,
 ) {
-    let removed = (state.views.choosing.files.get_mut(&place.tile))
+    let removed = (state.views.choosing.files.get_mut(place))
         .and_then(|files| files.remove(&(row.clone(), part.clone())));
     state.views.revision += 1;
     let answering = removed.as_ref().is_some_and(|r| r.uploaded);
@@ -676,12 +670,12 @@ pub(crate) fn remove_file(
 /// that could not be attached holds the send, and says why on the tile.
 fn uploaded(state: &mut State, place: &TileKey, tx: &mut Tx) {
     let choosing = &mut state.views.choosing;
-    if choosing.uploading(&place.tile) || !choosing.sends_after_upload.remove(&place.tile) {
+    if choosing.uploading(place) || !choosing.sends_after_upload.remove(place) {
         return;
     }
     let failed = (choosing
         .files
-        .get(&place.tile)
+        .get(place)
         .into_iter()
         .flat_map(|f| f.values()))
     .any(|c| c.failed.is_some());
@@ -693,15 +687,15 @@ fn uploaded(state: &mut State, place: &TileKey, tx: &mut Tx) {
 /// Sends the view's answers to the agent that opened it, with the text still being written,
 /// once the files still uploading are in.
 pub(crate) fn send(state: &mut State, place: &TileKey, tx: &mut Tx) {
-    if state.views.choosing.uploading(&place.tile) {
+    if state.views.choosing.uploading(place) {
         state
             .views
             .choosing
             .sends_after_upload
-            .insert(place.tile.clone());
+            .insert(place.clone());
         return;
     }
-    let writing: Vec<(String, String)> = (state.views.writing.edits.get(&place.tile))
+    let writing: Vec<(String, String)> = (state.views.writing.edits.get(place))
         .map(|edits| edits.keys().cloned().collect())
         .unwrap_or_default();
     for (row, part) in writing {
@@ -725,7 +719,7 @@ pub(crate) fn send(state: &mut State, place: &TileKey, tx: &mut Tx) {
                 ),
                 None => Some("the daemon did not answer, so the answers may not have gone".into()),
             };
-            state.views.refused(&place.tile, refused);
+            state.views.refused(&place, refused);
         },
         tx,
     );
