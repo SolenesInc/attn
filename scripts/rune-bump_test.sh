@@ -451,6 +451,17 @@ wait "$bumping" || fail "--rev failed once the lock was free"
 [ "$first" = "rune-bump: waiting for $work/lock, held by another Rune build" ] || fail "did not wait for the lock another Rune build held: $first"
 [ "$(pinned)" = "$(fork_rev main)" ] || fail "did not pin once the lock was free"
 
+setup lock-outlived
+fork_change "Fix on main"
+printf 'test-native:\n\tsleep 600 >/dev/null 2>&1 & echo $$! >"%s"\n\tcd native && cargo test --workspace --locked\n' "$work/server.pid" >"$work/attn/Makefile"
+commit "$work/attn" "A native suite whose build leaves a server running"
+bumped=0 held=0
+bump --rev "$(fork_rev main)" || bumped=1
+flock -n "$work/lock" true || held=1
+kill "$(cat "$work/server.pid")"
+[ "$bumped" = 0 ] || fail "--rev failed with a server left running"
+[ "$held" = 0 ] || fail "left the lock held by a server its build started"
+
 setup rev
 fork_change "Fix on main"
 bump --rev "$(fork_rev main)" || fail "--rev failed"

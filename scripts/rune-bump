@@ -26,7 +26,9 @@ empty, or the Mac unreachable, rune-bump stops. The pin move is left
 uncommitted.
 
 Where flock exists, rune-bump holds RUNE_LOCK (default ~/.cache/rune-oma.lock)
-for its whole run, so it takes turns with the other Rune builds on the machine.
+for its whole run, so it takes turns with the other Rune builds on the machine,
+and releases it when it exits, though a server its build started, such as
+sccache's, runs on.
 Run it bare: inside a flock on the same file it waits forever.
 
 --expect names the revision the new main must be, such as the sync branch's head
@@ -74,7 +76,7 @@ step() {
   say "$step_name"
 }
 run() {
-  if ! "$@" >>"$log" 2>&1; then
+  if ! "$@" 9>&- >>"$log" 2>&1; then
     echo "rune-bump: $step_name failed: $*" >&2
     tail -n 80 "$log" >&2
     die "$step_name failed; its whole output is in $log"
