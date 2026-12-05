@@ -134,7 +134,7 @@ func (s *Store) setTurnStampsLocked(id protocol.SessionID, stamps TurnStamps) {
 
 func parseTurnStamp(value string) time.Time { return parseStoreTime(value) }
 
-func applyTurnStamps(session *protocol.Session, stamps TurnStamps) {
+func ApplyTurnStamps(session *protocol.Session, stamps TurnStamps) {
 	session.TurnOpenedAt = nil
 	if stamps.OpenedAt.After(stamps.SettledAt) {
 		session.TurnOpenedAt = protocol.Ptr(stamps.OpenedAt.UTC().Format(time.RFC3339Nano))

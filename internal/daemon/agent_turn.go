@@ -3,7 +3,6 @@ package daemon
 import (
 	"time"
 
-	"github.com/victorarias/attn/internal/attention"
 	"github.com/victorarias/attn/internal/protocol"
 )
 
@@ -15,13 +14,4 @@ func (d *Daemon) agentTurn(sessionID protocol.SessionID, action protocol.AgentTu
 func (d *Daemon) inNotificationRun(sessionID protocol.SessionID) bool {
 	view, ok := d.monitorViewFor(sessionID)
 	return ok && view.NotificationRun.V
-}
-
-func (d *Daemon) howRunStopped(session *protocol.Session) (followsNotification, failed, sameState bool) {
-	view, ok := d.monitorViewFor(session.ID)
-	if !ok {
-		return false, false, true
-	}
-	state := view.State.V
-	return view.NotificationStop.V, attention.RunFailed(state.Reason), state.State == session.State
 }

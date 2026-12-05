@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/ask"
+	"github.com/victorarias/attn/internal/attention"
 	"github.com/victorarias/attn/internal/bus"
 	"github.com/victorarias/attn/internal/cloudlink"
 	"github.com/victorarias/attn/internal/protocol"
@@ -311,7 +312,7 @@ func (p *phonePushes) forgetAnswered(sessionID protocol.SessionID) {
 	if i < 0 || p.held[i].Kind == phonePushNeedsApproval {
 		return
 	}
-	if view, ok := p.d.monitorViewFor(sessionID); ok && answeredSince(p.held[i], view) {
+	if view, ok := p.d.sessionViewForBroadcast(sessionID); ok && answeredSince(p.held[i], view) {
 		p.d.logf("phone push: dropped held %s %s: you answered it", p.held[i].Kind, sessionID)
 		p.forget(FactSessionStateChanged, string(sessionID))
 	}
@@ -336,12 +337,10 @@ func (p *phonePushes) heldNote(ctx context.Context, h store.HeldPhonePush) (phon
 		return d.askNote(h.Subject)
 	}
 	sessionID := protocol.SessionID(h.Subject)
-	stored := d.store.Get(sessionID)
-	view, ok := d.monitorViewFor(sessionID)
-	if stored == nil || !ok {
+	session, view, ok := d.phonePushSession(sessionID)
+	if session == nil || !ok {
 		return phonePushNote{}, false
 	}
-	session := d.sessionForBroadcast(stored)
 	if h.Kind == phonePushNeedsApproval {
 		if episode, _ := sessionEpisode(session); session.State != protocol.SessionStatePendingApproval || episode != h.Episode {
 			return phonePushNote{}, false
@@ -424,11 +423,23 @@ func (d *Daemon) sendNote(link *cloudlink.Link, note phonePushNote, reached map[
 	return nil
 }
 
-func (d *Daemon) waitingNote(ctx context.Context, pushes *phonePushes, sessionID protocol.SessionID) (phonePushNote, bool) {
-	var session *protocol.Session
-	if stored := d.store.Get(sessionID); stored != nil {
-		session = d.sessionForBroadcast(stored)
+func (d *Daemon) phonePushSession(id protocol.SessionID) (*protocol.Session, sessionmonitor.View, bool) {
+	session := d.store.Get(id)
+	if session == nil {
+		return nil, sessionmonitor.View{}, false
 	}
+	view, ok := d.sessionViewForBroadcast(id)
+	if ok {
+		session.State = view.State.V.State
+		session.StateSince = string(protocol.NewTimestamp(view.State.V.Since))
+		store.ApplyTurnStamps(session, storeTurnStamps(view.Turn.V))
+	}
+	d.decorateSessionWithTurn(session)
+	return session, view, ok
+}
+
+func (d *Daemon) waitingNote(ctx context.Context, pushes *phonePushes, sessionID protocol.SessionID) (phonePushNote, bool) {
+	session, view, _ := d.phonePushSession(sessionID)
 	if session == nil || !protocol.Deref(session.TurnOwed) {
 		delete(pushes.pushedEpisode, sessionID)
 		delete(pushes.pushedAgentTurn, sessionID)
@@ -440,15 +451,11 @@ func (d *Daemon) waitingNote(ctx context.Context, pushes *phonePushes, sessionID
 	if askedForUser {
 		agentTurn = protocol.Deref(session.TurnOpenedAt)
 	}
-	notificationStop, runFailed, sameState := d.howRunStopped(session)
-	if !sameState {
-		return phonePushNote{}, false
-	}
 	announced := agentTurn != "" && pushes.pushedAgentTurn[sessionID] == agentTurn
 	switch {
-	case session.State == protocol.SessionStateWaitingInput && runFailed:
+	case session.State == protocol.SessionStateWaitingInput && attention.RunFailed(view.State.V.Reason):
 		kind = phonePushRunFailed
-	case session.State == protocol.SessionStateWaitingInput && !notificationStop:
+	case session.State == protocol.SessionStateWaitingInput && !view.NotificationStop.V:
 		kind = phonePushWaiting
 	case (session.State == protocol.SessionStateWaitingInput || session.State == protocol.SessionStateIdle) && askedForUser && !announced:
 		kind = phonePushWaiting
@@ -464,9 +471,7 @@ func (d *Daemon) waitingNote(ctx context.Context, pushes *phonePushes, sessionID
 	note := d.sessionNote(ctx, session, kind, episode)
 	note.freshUntil = began.Add(phonePushFreshFor)
 	note.agentTurn = agentTurn
-	if view, ok := d.monitorViewFor(sessionID); ok {
-		note.turnOpenedAt, note.run = view.Turn.V.OpenedAt, view.Run.V
-	}
+	note.turnOpenedAt, note.run = view.Turn.V.OpenedAt, view.Run.V
 	return note, true
 }
 

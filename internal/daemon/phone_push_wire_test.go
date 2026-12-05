@@ -10,6 +10,7 @@ import (
 	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -392,4 +393,42 @@ func TestAnAmendedAskSendsThePhoneNoSecondPush(t *testing.T) {
 		t.Fatalf("second ask: %v", err)
 	}
 	phone.expect("ask", "Ship the review?")
+}
+
+func TestAnOvertakingAskDeliversTheCommittedPhonePush(t *testing.T) {
+	for _, tc := range []struct {
+		state      protocol.SessionState
+		kind, text string
+	}{
+		{protocol.SessionStatePendingApproval, "needs_approval", ""},
+		{protocol.SessionStateWaitingInput, "waiting", "Ready to land?"},
+	} {
+		t.Run(tc.kind, func(t *testing.T) {
+			w, app, cli, phone := phonePushWorld(t, true, true)
+			setSetting(t, app, "asks_enabled", "true")
+			session, agent, owed := owingIdleAgent(t, w, app, cli)
+			settled := settleFromApp(app, owed)
+			if tc.state == protocol.SessionStatePendingApproval {
+				notificationRunStarts(t, app, cli, agent, session, settled, "review the change")
+			} else {
+				app.TypeLine(session, "how did the review go?")
+				agent.Prompted()
+				testworld.AwaitStateAfter(app, settled, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+			}
+
+			applying := w.PauseAt(pausepoint.MonitorViewApplying + ":" + string(tc.state))
+			if tc.state == protocol.SessionStatePendingApproval {
+				agent.AskApproval()
+			} else {
+				agent.Reply(tc.text + " <!-- attn:state=waiting_input -->")
+			}
+			applying.Await()
+			defer applying.Release()
+			if _, err := cli.AskOpen("reviewer", "", ":::question\nShip the review?\n- [ ] Yes\n- [ ] No\n:::\n", "", w.Path("reviewer")); err != nil {
+				t.Fatal(err)
+			}
+			phone.expect(tc.kind, tc.text)
+			phone.expect("ask", "Ship the review?")
+		})
+	}
 }

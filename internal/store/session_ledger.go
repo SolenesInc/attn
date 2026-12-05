@@ -641,7 +641,7 @@ func (s *Store) ledgerEntryMemoryLocked(id protocol.SessionID) *protocol.Session
 		return nil
 	}
 	live := *session
-	applyTurnStamps(&live, s.turnStampsLocked(id))
+	ApplyTurnStamps(&live, s.turnStampsLocked(id))
 	entry := ledgerEntryFromSession(&live, sessionCloseMark{})
 	return &entry
 }

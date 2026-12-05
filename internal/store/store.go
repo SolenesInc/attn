@@ -386,7 +386,7 @@ func (s *Store) openSessionLocked(id protocol.SessionID) (*protocol.Session, boo
 	if s.db == nil {
 		session := cloneSession(s.sessions[id])
 		if session != nil {
-			applyTurnStamps(session, s.turnStamps[id])
+			ApplyTurnStamps(session, s.turnStamps[id])
 		}
 		return session, false
 	}
@@ -448,7 +448,7 @@ func (s *Store) openSessionLocked(id protocol.SessionID) (*protocol.Session, boo
 		return nil, false
 	}
 	session.Label = labels.shown(session.ID, session.Directory, session.Agent)
-	applyTurnStamps(&session, TurnStamps{
+	ApplyTurnStamps(&session, TurnStamps{
 		OpenedAt:     parseTurnStamp(turnOpenedAt),
 		SettledAt:    parseTurnStamp(turnSettledAt),
 		SnoozedUntil: parseTurnStamp(turnSnoozedUntil),
@@ -599,7 +599,7 @@ func (s *Store) List(stateFilter string) []*protocol.Session {
 				continue
 			}
 			clone := cloneSession(session)
-			applyTurnStamps(clone, s.turnStamps[clone.ID])
+			ApplyTurnStamps(clone, s.turnStamps[clone.ID])
 			result = append(result, clone)
 		}
 		sort.Slice(result, func(i, j int) bool {
@@ -674,7 +674,7 @@ func (s *Store) List(stateFilter string) []*protocol.Session {
 			continue
 		}
 		session.Label = labels.shown(session.ID, session.Directory, session.Agent)
-		applyTurnStamps(&session, TurnStamps{
+		ApplyTurnStamps(&session, TurnStamps{
 			OpenedAt:     parseTurnStamp(turnOpenedAt),
 			SettledAt:    parseTurnStamp(turnSettledAt),
 			SnoozedUntil: parseTurnStamp(turnSnoozedUntil),

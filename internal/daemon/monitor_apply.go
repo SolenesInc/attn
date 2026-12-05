@@ -26,7 +26,7 @@ func (r *monitorIndex) bindingOf(h *monitorHome) (protocol.SessionID, *monitorBi
 }
 
 func (h *monitorHome) Applied(view sessionmonitor.View) (sessionmonitor.ConversationOutcome, bool) {
-	pausepoint.At(pausepoint.MonitorViewApplying)
+	pausepoint.At(pausepoint.MonitorViewApplying + ":" + string(view.State.V.State))
 	if !h.apply(view, false) {
 		return sessionmonitor.ConversationOutcome{}, false
 	}
@@ -243,11 +243,15 @@ func decodePullRequests(raw string) map[string]sessionmonitor.PullRequest {
 	return links
 }
 
+func storeTurnStamps(turn sessionmonitor.TurnStamps) store.TurnStamps {
+	return store.TurnStamps{OpenedAt: turn.OpenedAt, SettledAt: turn.SettledAt, SnoozedUntil: turn.SnoozedUntil, AgentAt: turn.AgentAt, RequestedAt: turn.RequestedAt, CaptureAt: turn.CaptureAt}
+}
+
 func runtimeStateOf(view sessionmonitor.View) store.SessionRuntimeState {
-	state, turn, driver := view.State.V, view.Turn.V, view.RunRecord.V
+	state, driver := view.State.V, view.RunRecord.V
 	return store.SessionRuntimeState{
 		Live: view.Live.V, State: state.State, Since: state.Since, Updated: state.Updated,
-		Turn:                       store.TurnStamps{OpenedAt: turn.OpenedAt, SettledAt: turn.SettledAt, SnoozedUntil: turn.SnoozedUntil, AgentAt: turn.AgentAt, RequestedAt: turn.RequestedAt, CaptureAt: turn.CaptureAt},
+		Turn:                       storeTurnStamps(view.Turn.V),
 		LastModelRequestAt:         view.LastModelRequestAt.V,
 		Driver:                     store.AgentDriverReportCursor{PluginName: driver.Owner, RunID: driver.ID, Seq: driver.Sequence, Route: driver.Route},
 		DriverMetadata:             driver.Note,

@@ -75,7 +75,7 @@ func TestAnOvertakingFactShowsTheAppTheCommittedSessionState(t *testing.T) {
 		resolving.Await()
 
 		from := app.EventCount()
-		applying := w.PauseAt(pausepoint.MonitorViewApplying)
+		applying := w.PauseAt(pausepoint.MonitorViewApplying + ":" + string(protocol.SessionStateWorking))
 		resolving.Release()
 		applying.Await()
 
