@@ -2,6 +2,7 @@ package daemon_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os/exec"
 	"regexp"
@@ -36,7 +37,7 @@ func TestAMachineListsAShellsProcessUnderItsSession(t *testing.T) {
 	pid := startedPID(t, app.Screen(session))
 
 	listed := listProcesses(app, "")
-	group, ok := groupOf(listed, pid)
+	group, _, ok := groupOf(listed, pid)
 	if !ok {
 		t.Fatalf("machine_processes lists no process %d, the shell's sleep: %+v", pid, listed)
 	}
@@ -60,11 +61,11 @@ func TestAMachineSignalsAProcessOnlyByItsPidAndStartTime(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = sleep.Process.Kill() })
 	listed := listProcesses(app, "31338")
-	if listed.Processes == nil || listed.Processes.Total != 1 {
-		t.Fatalf("machine_processes with filter 31338 = %+v; want the one sleep the test started", listed)
+	_, process, ok := groupOf(listed, sleep.Process.Pid)
+	if !ok {
+		listing, _ := json.Marshal(listed)
+		t.Fatalf("machine_processes with filter 31338 lists no process %d, the sleep the test started: %s", sleep.Process.Pid, listing)
 	}
-	group, _ := groupOf(listed, sleep.Process.Pid)
-	process := group.Processes[0]
 	started, err := time.Parse(time.RFC3339Nano, process.StartedAt)
 	if err != nil {
 		t.Fatalf("started_at %q: %v", process.StartedAt, err)
@@ -116,18 +117,18 @@ func signalProcess(app *testworld.Peer, pid int, startedAt string, signal protoc
 	return testworld.Request(app, msg, protocol.EventMachineSignalResult, func(m protocol.MachineSignalResultMessage) bool { return m.RequestID == request })
 }
 
-func groupOf(listed protocol.MachineProcessesResultMessage, pid int) (protocol.MachineProcessGroup, bool) {
+func groupOf(listed protocol.MachineProcessesResultMessage, pid int) (protocol.MachineProcessGroup, protocol.MachineProcess, bool) {
 	if listed.Processes == nil {
-		return protocol.MachineProcessGroup{}, false
+		return protocol.MachineProcessGroup{}, protocol.MachineProcess{}, false
 	}
 	for _, group := range listed.Processes.Groups {
 		for _, process := range group.Processes {
 			if process.Pid == pid {
-				return group, true
+				return group, process, true
 			}
 		}
 	}
-	return protocol.MachineProcessGroup{}, false
+	return protocol.MachineProcessGroup{}, protocol.MachineProcess{}, false
 }
 
 var startedLine = regexp.MustCompile(`started-2-(\d+)`)

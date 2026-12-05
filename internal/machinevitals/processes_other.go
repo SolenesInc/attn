@@ -4,6 +4,6 @@ package machinevitals
 
 import "time"
 
-func readProcesses() ([]sample, error) { return nil, errUnsupported }
+func readProcesses(userNames) ([]sample, error) { return nil, errUnsupported }
 
 func startedAt(int) (time.Time, error) { return time.Time{}, errUnsupported }

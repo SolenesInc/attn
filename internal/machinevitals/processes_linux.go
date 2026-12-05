@@ -27,7 +27,7 @@ type procStat struct {
 	rssPages  uint64
 }
 
-func readProcesses() ([]sample, error) {
+func readProcesses(users userNames) ([]sample, error) {
 	boot, err := bootTime()
 	if err != nil {
 		return nil, err
@@ -42,7 +42,6 @@ func readProcesses() ([]sample, error) {
 		return nil, err
 	}
 	page := uint64(os.Getpagesize())
-	users := userNames{}
 	var buf procBuffer
 	out := make([]sample, 0, len(names))
 	for _, name := range names {

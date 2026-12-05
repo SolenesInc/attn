@@ -50,8 +50,11 @@ type cpuPass struct {
 // Processes reads the process table. Between requests it keeps each process's CPU time from the pass that began
 // the current window, and the busy cores the last window measured; it starts no goroutine and no timer of its own,
 // so it samples only inside Read. Counters older than stalestCounters are measured again, as Sampler does.
+// Receipt (s-zgpzmf, 2026-12-05): one request costs its daemon 8 ms of CPU on oma (589 /proc entries) and 18 ms on
+// the MacBook Air (736 processes), so a request every 2 s uses under 1% of a core.
 type Processes struct {
 	clock  *stepclock.Clock
+	users  userNames
 	mu     sync.Mutex
 	base   cpuPass
 	busy   map[processKey]float64
@@ -59,7 +62,7 @@ type Processes struct {
 }
 
 func NewProcesses(clock *stepclock.Clock) *Processes {
-	return &Processes{clock: clock}
+	return &Processes{clock: clock, users: userNames{}}
 }
 
 // Read lists this machine's processes. A request within ColdWindow of the pass that began the window reads the
@@ -99,7 +102,7 @@ func (p *Processes) Read(ctx context.Context) (ProcessTable, error) {
 }
 
 func (p *Processes) pass() ([]sample, cpuPass, error) {
-	samples, err := readProcesses()
+	samples, err := readProcesses(p.users)
 	if err != nil {
 		return nil, cpuPass{}, err
 	}
@@ -141,6 +144,8 @@ func Signal(pid int, started time.Time, sig syscall.Signal) error {
 	return syscall.Kill(pid, sig)
 }
 
+// userNames keeps each user id's name for the sampler's life: on macOS each lookup asks opendirectoryd, which cost a
+// pass of 729 processes run by 40 users 6 ms (s-zgpzmf, MacBook Air, 2026-12-05).
 type userNames map[uint32]string
 
 func (u userNames) of(uid uint32) string {

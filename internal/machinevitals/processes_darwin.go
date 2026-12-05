@@ -81,7 +81,7 @@ import (
 // readProcesses lists every process from the kernel's process list. CPU time, resident memory, the long name and the
 // command line come from calls macOS answers only for the daemon's own user's processes; another user's process
 // shows its short name with no CPU or memory.
-func readProcesses() ([]sample, error) {
+func readProcesses(users userNames) ([]sample, error) {
 	var count C.int
 	list := C.attn_kinfo_all(&count)
 	if list == nil {
@@ -97,7 +97,6 @@ func readProcesses() ([]sample, error) {
 	}
 	args := (*C.char)(C.malloc(C.size_t(argsMax)))
 	defer C.free(unsafe.Pointer(args))
-	users := userNames{}
 	out := make([]sample, 0, len(procs))
 	for i := range procs {
 		proc := &procs[i]
@@ -112,16 +111,18 @@ func readProcesses() ([]sample, error) {
 			Name:    C.GoString(&proc.kp_proc.p_comm[0]),
 			User:    users.of(uint32(proc.kp_eproc.e_ucred.cr_uid)),
 		}}
-		var all C.struct_proc_taskallinfo
-		if C.attn_task_all(pid, &all) == 0 {
-			ticks := uint64(all.ptinfo.pti_total_user) + uint64(all.ptinfo.pti_total_system)
-			s.cpu = time.Duration(ticks * uint64(numer) / uint64(denom))
-			s.Memory = uint64(all.ptinfo.pti_resident_size)
-			if name := C.GoString(&all.pbsd.pbi_name[0]); name != "" {
-				s.Name = name
-			}
-		}
 		s.Command = s.Name
+		var all C.struct_proc_taskallinfo
+		if C.attn_task_all(pid, &all) != 0 {
+			out = append(out, s)
+			continue
+		}
+		ticks := uint64(all.ptinfo.pti_total_user) + uint64(all.ptinfo.pti_total_system)
+		s.cpu = time.Duration(ticks * uint64(numer) / uint64(denom))
+		s.Memory = uint64(all.ptinfo.pti_resident_size)
+		if name := C.GoString(&all.pbsd.pbi_name[0]); name != "" {
+			s.Name, s.Command = name, name
+		}
 		if n := C.attn_args(pid, args, C.size_t(argsMax)); n > 0 {
 			if command := commandLine(C.GoBytes(unsafe.Pointer(args), C.int(n))); command != "" {
 				s.Command = command
