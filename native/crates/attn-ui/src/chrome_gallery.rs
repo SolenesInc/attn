@@ -219,7 +219,7 @@ fn window(s: &Chrome, cx: &mut Cx<Chrome>) -> El {
     let t = tokens(cx);
     let lights = s.lit.then_some(86.0);
     let tool = icon_button("window.tool", "Rename", &icon::PENCIL, IconSize::Regular).build(&t);
-    let bar = crate::blocks::WindowBar::across(lights, 40.0, &t)
+    let bar = crate::blocks::WindowBar::across(lights, None, 40.0, &t)
         .key("window.bar")
         .child(tool.into());
     let said = crate::system::words("Ctrl+B then…", crate::system::Type::Body, t.text_primary);

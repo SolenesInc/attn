@@ -9,19 +9,18 @@ use crate::system::{Radius, Space, door};
 pub struct WindowBar;
 
 impl WindowBar {
-    /// The bar `height` tall. Its first part starts `lights` in from its left edge, past the
-    /// window's own controls, when the window shows them, and [`WindowBar::inset`] in otherwise.
-    pub fn across(lights: Option<f32>, height: f32, t: &Tokens) -> El {
+    /// The bar `height` tall. Its first part starts `leading` in from its left edge and its
+    /// last part ends `trailing` in from its right edge, past the window's own controls where
+    /// the window shows them, and [`WindowBar::inset`] in where it shows none.
+    pub fn across(leading: Option<f32>, trailing: Option<f32>, height: f32, t: &Tokens) -> El {
         let bar = Inline::joined()
             .w_full()
             .h(height)
             .items_center()
             .fill(t.bg_panel)
             .border_sides([0.0, 0.0, 1.0, 0.0], t.border_subtle);
-        match lights {
-            Some(start) => door::inset_start(door::sides(bar, Space::S0, INSET), start),
-            None => door::sides(bar, INSET, INSET),
-        }
+        let edge = |past_controls: Option<f32>| past_controls.unwrap_or(INSET.pt());
+        door::inset_end(door::inset_start(bar, edge(leading)), edge(trailing))
     }
 
     /// A short upright line between groups of a bar's parts.

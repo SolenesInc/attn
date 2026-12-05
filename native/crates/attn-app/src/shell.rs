@@ -22,9 +22,9 @@ pub(crate) const TITLE_BAR_LEFT: &str = "titlebar.left";
 /// Where the close button sits, in points from the window's top left: its 14 point frame
 /// centred in the title bar.
 pub(crate) const TRAFFIC_LIGHTS: (f32, f32) = (14.0, 13.0);
-/// The window points between the traffic lights' 74 point edge and the title bar's first
-/// control, which starts at 86 at every text size.
-const TITLE_BAR_GAP_PAST_LIGHTS: f32 = 12.0;
+/// The window points between the window's own controls and the title bar's nearest control: past
+/// macOS's traffic lights' 74 point edge, the first control starts at 86 at every text size.
+const TITLE_BAR_GAP_PAST_CONTROLS: f32 = 12.0;
 
 /// What the window shows in place of the home's choices while the home is away.
 #[derive(Clone, Default)]
@@ -763,11 +763,12 @@ const WORK_AREA_FLOOR: f32 = 125.0;
 /// comes with the queue bar and the title bar controls.
 fn title_bar(state: &State, cx: &Cx<State>, t: &Tokens) -> El {
     let connected = connection::shows_desktops(&state.facts.connection);
-    let lights_end = cx.chrome_insets().leading;
-    let lights = (lights_end > 0.0).then(|| {
-        lights_end + TITLE_BAR_GAP_PAST_LIGHTS / crate::settings::text_scale(&state.facts.settings)
-    });
-    let start = lights.unwrap_or(attn_ui::blocks::WindowBar::inset());
+    let controls = cx.chrome_insets();
+    let gap = TITLE_BAR_GAP_PAST_CONTROLS / crate::settings::text_scale(&state.facts.settings);
+    let past_controls = |taken: f32| (taken > 0.0).then_some(taken + gap);
+    let leading = past_controls(controls.leading);
+    let trailing = past_controls(controls.trailing);
+    let start = leading.unwrap_or(attn_ui::blocks::WindowBar::inset());
     let beside_sidebar =
         !state.window.sidebar_hidden && !crate::desktop::shows_an_agent_alone(state);
     let left = attn_ui::blocks::Inline::joined()
@@ -810,7 +811,7 @@ fn title_bar(state: &State, cx: &Cx<State>, t: &Tokens) -> El {
         .children(connected.then(|| crate::profile_switcher::pill(state, short_profile, t)));
     let parts = [left, middle, right];
     let covered = connected && title_bar_covered(state);
-    attn_ui::blocks::WindowBar::across(lights, TITLE_BAR_HEIGHT, t)
+    attn_ui::blocks::WindowBar::across(leading, trailing, TITLE_BAR_HEIGHT, t)
         .key("titlebar")
         .role("banner")
         .label("Title bar")

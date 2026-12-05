@@ -557,10 +557,13 @@ impl World {
     }
 
     /// The window's own controls take `leading` points of the title bar's leading edge, as a
-    /// macOS window reports its traffic lights (0 in full screen), then the window settles.
-    pub fn window_controls_take(&mut self, leading: f32) {
+    /// macOS window reports its traffic lights (0 in full screen), and `trailing` points of its
+    /// trailing edge, as Rune's own Linux frame reports its caption buttons, then the window
+    /// settles.
+    pub fn window_controls_take(&mut self, leading: f32, trailing: f32) {
         let mut insets = self.runtime.chrome_insets();
         insets.leading = leading;
+        insets.trailing = trailing;
         self.runtime.set_chrome_insets(insets);
         self.settle();
     }

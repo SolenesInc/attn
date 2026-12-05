@@ -301,6 +301,11 @@ pub(crate) fn inset_start(e: El, points: f32) -> El {
     e.pl(points)
 }
 
+/// `e` with its content `points` in from its end.
+pub(crate) fn inset_end(e: El, points: f32) -> El {
+    e.pr(points)
+}
+
 /// `e` with `points` of empty room after it, which its line keeps or breaks before.
 pub(crate) fn room_after(e: El, points: f32) -> El {
     e.mr(points)
