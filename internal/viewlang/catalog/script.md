@@ -58,6 +58,7 @@ Containers take `(props, children)`: `ui.col` stacks its children, `ui.row` line
 - `ui.virtualList({ count, renderRow = fn(i), estimatedRowHeight, rowKey = fn(i), version, rowVersions, key, gap })`: a long list that builds only the rows in view. Give it `grow = 1`, or it sizes to all its rows. Bump `version` when rows are added, removed or reordered.
 - `ui.each(items, key, version, build)`: one child per item, rebuilt only when that item's `version` field changes.
 - `ui.hex("#rrggbb")`: a colour outside the palette.
+- `ui.live(x, y)` for `offset`, or `ui.live(n)` for `scale`, `rotate` or `opacity`: a value to pass as that prop. `v:set(...)` moves what binds it at the next paint, and `v:get()` reads it back.
 
 Props every element takes, spelled as here:
 
