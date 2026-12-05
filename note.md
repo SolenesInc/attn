@@ -1,0 +1,4 @@
+Editing in the Notebook's Manuscript look now works in the source wherever a line's marks hang in the gutter. End on a code fence types after its info string, Cmd+Left stands before a heading's marks as Home does, word moves cross the marks as one word, a press at a list item's start lands before its text and a press on the hung marks lands among them, and selected marks draw selected. A quote is measured in the italic it is drawn in, so the caret ends where its text does. Up and Down also keep their x through a shorter line again, on every line.
+
+![Selected hung marks](https://land-feed.caketroll.cloud/m/SolenesInc/attn/1be14850b26e953fb52db5ebb546f1c0c1371f4165c5ced6fc36a78727f5596b.png)
+![The caret at a quote's end](https://land-feed.caketroll.cloud/m/SolenesInc/attn/f838e490f68ff833aa4f597dac6da1520a420d101f71f9fa272b9fa6e378b6ca.png)
