@@ -386,8 +386,13 @@ home                    the main daemon, which holds the user's state; like a
 │  ├─ capacity (1)     what the machine has: cores, memory, OS and architecture
 │  ├─ vitals (1)       what the machine uses now: busy cores, load, available
 │  │                   memory, pressure and free disk; like a metrics sample
-│  └─ health (1)       one word the home derives from the vitals and the bridge:
-│                      ok, busy, strained or unreachable; like a health check
+│  ├─ health (1)       one word the home derives from the vitals and the bridge:
+│  │                   ok, busy, strained or unreachable; like a health check
+│  └─ process (0..n)   a program that runs on the machine; like a row of ps
+│     └─ owner (at most 1)
+│                      the session or terminal whose shell the process descends
+│                      from, or attn itself; none when attn did not start it;
+│                      like a process group
 ├─ Home Gateway (1)    the API a home serves to its paired phones; like a
 │                      backend API
 └─ cloud link (at most 1)
