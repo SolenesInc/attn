@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Phone workflow maintenance triggered tester distribution",
+  "at": "2026-12-05T11:38:12.425Z",
+  "detail": "Commit b2227788d9b118947b4c34087fe3b6947cb12a61 (s-0x8jym) was approved under a no-upload condition. At reviewed head ac61ae0ae, the change to .github/workflows/app-distribution.yml itself still matches that workflow's push path filter. An independent changed-path check confirmed eligibility. Existing GitHub receipts for the landed push show that App Distribution 47513318415 and TestFlight 47513318414 both completed their delivery steps. The isolated file-path fixture matches App Distribution only; the precise TestFlight push change set was not determined. Align the workflow-only maintenance path with the approved no-upload behavior before any future landing. Review s-bs33hn.\n"
+}
