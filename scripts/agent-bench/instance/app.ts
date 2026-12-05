@@ -14,6 +14,8 @@ const WINDOW = { x: 0, y: 0, width: 2400, height: 1350 }
  * after Enter and five arrows, and two pictures of a tile at rest differ by none. */
 const MOVED_PIXELS = 500
 
+/** Tripwire: the notice goes on the next frame after its button is pressed. */
+const START_MS = 5_000
 /** Tripwire: the app quits within a second of SIGTERM. */
 const STOP_MS = 10_000
 
@@ -163,10 +165,16 @@ export class App {
     return file
   }
 
-  /** Presses the notice's button that starts the view's commands, as the user does once. */
+  /** Presses the notice's button that starts the view's commands, as the user does once, and waits for the notice to go. */
   async start(at: { tile: string; desktop: string }) {
     await this.onScreen(at)
-    await this.request("press", { target: { key: `tile.${at.tile}.view.start` } })
+    const notice = `tile.${at.tile}.view.start`
+    await this.request("press", { target: { key: `${notice}.run` } })
+    for (const deadline = Date.now() + START_MS; Date.now() < deadline; await wait(POLL_MS)) {
+      const tree: Node = await this.request("tree")
+      if (![...nodes(tree)].some((n) => n.key === notice)) return
+    }
+    throw new Error(`the view's start notice stayed ${START_MS / 1000}s after its button was pressed`)
   }
 
   /** Gives the tile the keyboard with a press, then plays: Enter, the arrows and Space. Whether the picture changed. */

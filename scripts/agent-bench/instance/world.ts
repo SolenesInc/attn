@@ -4,8 +4,9 @@ import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import type { ViewScore } from "./views.ts"
 
-/** `view` is what the view bench scored of a view task's run. */
-export type Check = { pass: boolean; why: string; view?: ViewScore }
+/** `view` is what the view bench scored of a view task's run. `fault` says the bench failed to play the user's part, so
+ * the run measured something else. */
+export type Check = { pass: boolean; why: string; view?: ViewScore; fault?: string }
 
 /** One call the agent made to attn. `command` is the catalog's command on both surfaces, such as `seed note`; `text` is
  * the CLI line or the tool's arguments. A code-mode script that calls several tools counts once per tool, with the whole

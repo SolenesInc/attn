@@ -136,9 +136,10 @@ async function score(brief: Brief, w: World, calls: Call[], app: App, judge: Jud
   const look: Look = { read, script: read.script ? readFileSync(join(dirname(read.path), read.script), "utf8") : "" }
   let picture: string | undefined
   let pictureError = ""
+  let fault = ""
   if (at) {
     try {
-      if (brief.user?.includes("start")) {
+      if (brief.user?.includes("start") && read.sources.some((s) => s.kind === "run")) {
         await app.start(at)
         await untilValues(w, read.path)
       }
@@ -146,6 +147,10 @@ async function score(brief: Brief, w: World, calls: Call[], app: App, judge: Jud
         await new Promise((r) => setTimeout(r, SETTLE_MS))
         look.restCores = await app.cores(REST_MS)
       }
+    } catch (error) {
+      fault = `the bench could not act as the user: ${(error as Error).message}`
+    }
+    try {
       picture = join(w.evidence, "tile.png")
       if (brief.user?.includes("keys")) look.moved = await app.play(at, join(w.evidence, "tile-before-keys.png"), picture)
       else await app.picture(at, picture)
@@ -179,7 +184,7 @@ async function score(brief: Brief, w: World, calls: Call[], app: App, judge: Jud
     judgeCost: judged.cost,
     ...(judged.error || pictureError ? { unjudged: judged.error ?? pictureError } : {}),
   }
-  return { check: { pass: outcome, why: s.outcomeWhy }, score: s }
+  return { check: { pass: outcome, why: s.outcomeWhy, ...(fault ? { fault } : {}) }, score: s }
 }
 
 /** One task per brief. A run copies the brief's fixtures into its folder, and the bench gives the check the app. */

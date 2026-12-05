@@ -548,7 +548,7 @@ async function judged(task: Task, w: World, calls: Call[], ended: string): Promi
 }
 
 /** A view run stopped at a limit still has its picture judged, and fails. */
-const stoppedView = (v: Check, stopped: string): Check => ({ pass: false, why: stopped, ...(v.view ? { view: { ...v.view, outcome: false, outcomeWhy: stopped } } : {}) })
+const stoppedView = (v: Check, stopped: string): Check => ({ pass: false, why: stopped, ...(v.fault ? { fault: v.fault } : {}), ...(v.view ? { view: { ...v.view, outcome: false, outcomeWhy: stopped } } : {}) })
 
 /** Points new sessions of `cell`'s harness at its model, effort and executable. */
 function harnessSettings(cell: Cell) {
@@ -715,7 +715,7 @@ async function runOnce(cell: Cell, task: Task, n: number): Promise<RunResult> {
         ? `the provider made Codex wait ${Math.round(retryMs / 1000)}s`
         : records?.cli.length === 0 && missed.length > 0
           ? "the session ran an attn the bench did not record"
-          : faultOf(cell, held, used, events)
+          : faultOf(cell, held, used, events) || (verdict.fault ?? "")
     const result: RunResult = {
       task: task.id, cell: cell.id, n, pass: verdict.pass && !fault, why: fault ? `bench: ${fault}; ${verdict.why}` : verdict.why, fault, ended, ...(voided ? { void: voided } : {}), ...(verdict.view ? { view: verdict.view } : {}),
       tools: cell.tools, toolsHeld: held, missed, metrics: metrics(events, calls, blockedRuns(records), notSent), requests, usage: used, launchMs: turn.launchMs, turnMs: turn.turnMs, retryMs,
