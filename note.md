@@ -1,0 +1,1 @@
+The view bench's logos brief passes a tile that draws a picture in which the judge sees all three logos at once, so a session that joins the logos into one picture is no longer failed. The tender agreed the rule.
