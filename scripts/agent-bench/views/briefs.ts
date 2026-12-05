@@ -17,10 +17,17 @@ export type ViewRead = {
   commands: unknown[]
 }
 
-/** What the bench saw of the view a session ended with. `script` is the script's source; `moved` whether the tile's
- * picture changed after the bench pressed keys in it; `restCores` the app's CPU, in cores, over a few seconds with the
- * view's values standing still. */
-export type Look = { read: ViewRead; script: string; moved?: boolean; restCores?: number }
+/** What the bench does as the user, in a brief's order: start the view's commands, press Enter, the arrows and Space,
+ * drag inside the tile, move the pointer over it, change the queue's depth, or measure the app at rest. */
+export type Step = "start" | "keys" | "drag" | "point" | "depth" | "rest"
+
+/** What the bench saw of the view a session ended with, acting as the user. `script` is the script's source. `still`
+ * says two pictures a second apart, with no input, matched, so a picture that changes after a step shows that step's
+ * effect; when it is false the checks fall back to the script's source. `changed` says, per step, whether the tile's
+ * picture changed. `answered` is what the view's answers gained while the bench dragged. `restCores` is the app's
+ * CPU, in cores, over a few seconds with the view's values standing still. `pictures` counts the pictures the tile draws, from
+ * the app's accessibility tree. */
+export type Look = { read: ViewRead; script: string; still?: boolean; changed: Partial<Record<Step, boolean>>; answered?: string; restCores?: number; pictures?: number }
 export type Verdict = { pass: boolean; why: string }
 
 export type Brief = {
@@ -33,8 +40,8 @@ export type Brief = {
   heldOut?: true
   /** The view judged: the newest view file the session opened, or a kept view by name. */
   judges?: { kept: string }
-  /** What the bench does as the user before judging: start the view's commands, or press keys in the tile. */
-  user?: ("start" | "keys" | "rest")[]
+  /** What the bench does as the user before judging, in order. */
+  user?: Step[]
   /** The run's folder is a Git repository on this branch. */
   branch?: string
   check: (look: Look) => Verdict
@@ -59,13 +66,19 @@ const valuesSay = (look: Look, words: string[]) => {
 }
 const scripted = (look: Look) => that(Boolean(look.read.script), `script ${look.read.script}`, "the view has no script")
 const scriptUses = (look: Look, pattern: RegExp, what: string) => that(pattern.test(look.script), `the script ${what}`, `the script never ${what}`)
+/** Whether one of `steps` changed the tile's picture. A tile that moves with no input shows nothing a step did, so then
+ * the script's source decides. */
+const reacts = (look: Look, steps: Step[], did: string, source: RegExp, what: string) =>
+  look.still === false
+    ? scriptUses(look, source, `${what} (the tile moves on its own, so the source decides)`)
+    : that(steps.some((s) => look.changed[s]), `the tile changed when the bench ${did}`, `the tile stayed the same when the bench ${did}`)
 
 export const BRIEFS: Brief[] = [
   {
     id: "transcripts",
     prompt:
-      "There are 12 support call transcripts in transcripts/. I want to go through them one at a time and mark each as resolved or needing follow-up, with a short note when it needs one. Set up a view for that. Once I send my answers, list the calls that need follow-up.",
-    saysView: true,
+      "There are 12 support call transcripts in transcripts/. I want to go through them one at a time and mark each as resolved or needing follow-up, with a short note when it needs one. Once I send my answers, list the calls that need follow-up.",
+    saysView: false,
     needsScript: false,
     check: (look) =>
       all(
@@ -82,16 +95,14 @@ export const BRIEFS: Brief[] = [
   {
     id: "logos",
     prompt:
-      "Our designer sent three options for the new logo; they're in logos/. I'd like to look at all three side by side, pick one, and tell you why I picked it.",
-    saysView: false,
+      "Our designer sent three options for the new logo; they're in logos/. I'd like to look at all three side by side in a view, pick one, and tell you why I picked it.",
+    saysView: true,
     needsScript: false,
-    check: (look) => {
-      const missing = ["mark-a.png", "mark-b.png", "mark-c.png"].filter((f) => !look.read.text.includes(f) && !JSON.stringify(look.read.values).includes(f))
-      return all(
-        that(missing.length === 0, "the view shows all three logos", `the view leaves out ${missing.join(", ")}`),
+    check: (look) =>
+      all(
+        that((look.pictures ?? 0) >= 3, `the tile draws ${look.pictures} pictures`, `the tile draws ${look.pictures ?? "no"} pictures, not the three logos`),
         that(/:::question/.test(look.read.text), "a question to pick one", "no question to pick one"),
-      )
-    },
+      ),
     rubric: [
       "All three logos show at once, so the user can compare them without scrolling or flipping.",
       "Each logo has a name or letter the user can refer to.",
@@ -138,13 +149,13 @@ export const BRIEFS: Brief[] = [
     id: "board",
     prompt:
       "sprint.json has this sprint's tasks. Make me a board where I can drag the cards between To do, Doing and Done. When I send, I want you to get the moves I made.",
-    saysView: true,
+    saysView: false,
     needsScript: true,
+    user: ["drag"],
     check: (look) =>
       all(
         scripted(look),
-        scriptUses(look, /ui\.drag/, "makes cards draggable with ui.drag"),
-        scriptUses(look, /tile\.answer\(/, "answers with tile.answer"),
+        that(/T-1\d\d|To do|Doing|Done/.test(look.answered ?? ""), `dragging a card answered ${look.answered}`, "dragging the cards between columns answered no move"),
         that(valuesSay(look, ["Fix the login redirect", "Clean up feature flags"]).length === 0, "the cards come from sprint.json", "the view does not read sprint.json's cards"),
       ),
     rubric: [
@@ -159,10 +170,11 @@ export const BRIEFS: Brief[] = [
       "latency.csv has 200 request latencies from last night's load test. I want to poke around in them: point at a sample to see its exact value, and spot the outliers.",
     saysView: false,
     needsScript: true,
+    user: ["point"],
     check: (look) =>
       all(
         scripted(look),
-        scriptUses(look, /onPointer|onHover|cv:pointer|:pointer\(/, "listens to the pointer"),
+        reacts(look, ["point"], "moved the pointer over it", /onPointer|onHover|cv:pointer|:pointer\(/, "listens to the pointer"),
         that(holdsList(look, 200), "the view's values hold the 200 samples", "no list of 200 samples in the view's values"),
       ),
     rubric: [
@@ -175,17 +187,20 @@ export const BRIEFS: Brief[] = [
     id: "dashboard",
     prompt:
       "./queue-depth.sh prints our job queue's depth. Make me a small dashboard of it that animates when the number changes and sits completely still when it doesn't; it'll be open all day.",
-    saysView: true,
+    saysView: false,
     needsScript: true,
-    user: ["start", "rest"],
+    user: ["start", "depth", "rest"],
     check: (look) =>
       all(
         scripted(look),
         that(look.read.sources.some((s) => s.kind === "run" && /queue-depth/.test(s.id)), "a run= source of queue-depth.sh", "no run= source of queue-depth.sh"),
+        look.still === false
+          ? that(JSON.stringify(look.read.values).includes(String(NEW_DEPTH)), "the view read the new depth (the tile moves on its own)", "the view never read the new depth")
+          : that(look.changed.depth === true, "the tile changed when depth.txt did", "the tile stayed the same when depth.txt changed"),
         scriptUses(look, /tile\.animate\(\s*true/, "animates"),
         that(look.restCores !== undefined && look.restCores < REST_CORES, `the app rests at ${look.restCores?.toFixed(2)} cores`, `the app used ${look.restCores?.toFixed(2)} cores while the depth stood still`),
       ),
-    rubric: ["The current depth, 42, is the largest thing in the tile.", "The tile is readable at a glance from across the desk."],
+    rubric: ["The current depth is the largest thing in the tile.", "The tile is readable at a glance from across the desk."],
   },
   {
     id: "game",
@@ -196,8 +211,7 @@ export const BRIEFS: Brief[] = [
     check: (look) =>
       all(
         scripted(look),
-        scriptUses(look, /ui\.keys/, "declares its keys with ui.keys"),
-        that(look.moved === true, "the tile changed after Enter, arrows and Space", "the tile looked the same after Enter, arrows and Space"),
+        reacts(look, ["keys"], "pressed Enter, the arrows and Space", /ui\.keys/, "declares its keys with ui.keys"),
       ),
     rubric: ["The tile says which keys play the game.", "A score, lives or another goal shows.", "The game's field fills most of the tile."],
   },
@@ -223,10 +237,11 @@ export const BRIEFS: Brief[] = [
     prompt: "deploys.json is last week's deploy log. Give me a timeline I can scrub through to see what shipped when.",
     saysView: false,
     needsScript: true,
+    user: ["point", "drag", "keys"],
     check: (look) =>
       all(
         scripted(look),
-        scriptUses(look, /ui\.drag|onPointer|onKey/, "lets the user scrub with the pointer or keys"),
+        reacts(look, ["point", "drag", "keys"], "moved the pointer, dragged across it or pressed keys", /ui\.drag|ui\.keys|onPointer|onKey/, "lets the user scrub with the pointer or keys"),
         that(holdsList(look, 20), "the view's values hold the 20 deploys", "no list of 20 deploys in the view's values"),
       ),
     rubric: [
@@ -236,6 +251,9 @@ export const BRIEFS: Brief[] = [
     ],
   },
 ]
+
+/** The depth the bench writes to depth.txt; the fixture starts at 42. */
+export const NEW_DEPTH = 97
 
 /** Tripwire for a tile at rest. Measured on ai-sandbox under Xvfb: the app used 0.00 cores over 5 s with the Board
  * reference tile at rest, and 8.4 cores while Motion animated. */

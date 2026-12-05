@@ -10,23 +10,31 @@ const BUILD_MS = 30 * 60_000
 const POLL_MS = 250
 /** Wide enough for a session and a view side by side at the width a laptop gives each. */
 const WINDOW = { x: 0, y: 0, width: 2400, height: 1350 }
-/** A picture counts as changed past this many differing pixels: the Driftlight reference tile changed 13,458 pixels
- * after Enter and five arrows, and two pictures of a tile at rest differ by none. */
-const MOVED_PIXELS = 500
+/** A picture counts as changed past this many differing pixels. Two pictures of a tile at rest differ by none; the
+ * smallest real change measured, a heading's number going from 42 to 97, changed 123. */
+const MOVED_PIXELS = 50
 
+/** How long a step lets the tile draw what it answered before the next. */
+const STEP_MS = 150
 /** Tripwire: the notice goes on the next frame after its button is pressed. */
 const START_MS = 5_000
 /** Tripwire: the app quits within a second of SIGTERM. */
 const STOP_MS = 10_000
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/** Whether two pictures of a tile differ by more than a tile at rest ever does. */
+export function differs(before: string, after: string) {
+  const diff = spawnSync("compare", ["-metric", "AE", before, after, "null:"], { encoding: "utf8" })
+  return Number.parseFloat(diff.stderr) > MOVED_PIXELS
+}
 async function stopped(child: ChildProcess) {
   const exited = child.exitCode !== null || child.signalCode !== null ? Promise.resolve() : new Promise((r) => child.once("exit", r))
   child.kill("SIGTERM")
   await Promise.race([exited, wait(STOP_MS)])
 }
 type Tile = { tile_id?: string; tile_params?: string; children?: Tile[] }
-type Node = { key?: string; bounds?: [number, number, number, number]; children?: Node[] }
+export type Node = { key?: string; role?: string; name?: string; bounds?: [number, number, number, number]; children?: Node[] }
 
 function* nodes<T extends { children?: T[] }>(node: T): Generator<T> {
   yield node
@@ -136,17 +144,30 @@ export class App {
     return undefined
   }
 
-  /** The tile on screen, as a person brings it: its desktop, then its entry on the shelf when it sits there. */
+  /** The tile on screen, as a person brings it: Home for a tile on Home, else its desktop, then its entry on the shelf
+   * when it sits there. */
   private async onScreen(at: { tile: string; desktop: string }): Promise<[number, number, number, number]> {
-    const window = await this.request("state", { of: "window" })
-    if (window.current_desktop !== at.desktop) await this.request("press", { target: { key: `sidebar.desktop.${at.desktop}` } })
     let found = await this.bounds(at.tile)
+    if (found) return found
+    const desktops: { id: string; kind: string }[] = await this.request("state", { of: "desktops" })
+    const window = await this.request("state", { of: "window" })
+    const home = desktops.find((d) => d.id === at.desktop)?.kind === "home"
+    if (home ? window.view !== "Home" : window.current_desktop !== at.desktop) await this.request("press", { target: { key: `sidebar.desktop.${at.desktop}` } })
+    found = await this.bounds(at.tile)
     if (!found) {
       await this.request("press", { target: { key: `shelf.entry.${at.tile}` } })
       found = await this.bounds(at.tile)
     }
     if (!found) throw new Error(`the tile ${at.tile} is not on screen`)
     return found
+  }
+
+  /** The tile's part of the window's accessibility tree, as the automation server reads it. */
+  async tree(at: { tile: string; desktop: string }): Promise<Node> {
+    await this.onScreen(at)
+    const tree: Node = await this.request("tree")
+    for (const n of nodes(tree)) if (n.key === `tile.${at.tile}`) return n
+    throw new Error(`the tile ${at.tile} is not in the accessibility tree`)
   }
 
   private async bounds(tile: string) {
@@ -177,17 +198,40 @@ export class App {
     throw new Error(`the view's start notice stayed ${START_MS / 1000}s after its button was pressed`)
   }
 
-  /** Gives the tile the keyboard with a press, then plays: Enter, the arrows and Space. Whether the picture changed. */
-  async play(at: { tile: string; desktop: string }, before: string, after: string) {
-    await this.picture(at, before)
-    await this.request("press", { target: { key: `tile.${at.tile}` } })
+  /** Presses a point of the tile given as fractions of its box, which also gives the tile the keyboard. */
+  async press(at: { tile: string; desktop: string }, point: [number, number]) {
+    await this.onScreen(at)
+    await this.request("press", { target: { key: `tile.${at.tile}` }, at: point })
+    await wait(STEP_MS)
+  }
+
+  /** Plays the keys a game takes: Enter, the arrows and Space. */
+  async keys(at: { tile: string; desktop: string }) {
+    await this.onScreen(at)
     for (const chord of ["Enter", "Right", "Right", "Up", "Space", "Left", "Down"]) {
       await this.request("key", { chord })
-      await wait(150)
+      await wait(STEP_MS)
     }
-    await this.picture(at, after)
-    const diff = spawnSync("compare", ["-metric", "AE", before, after, "null:"], { encoding: "utf8" })
-    return Number.parseFloat(diff.stderr) > MOVED_PIXELS
+  }
+
+  /** Drags inside the tile from a point given as fractions of its box, by an offset in points. */
+  async drag(at: { tile: string; desktop: string }, from: [number, number], by: [number, number]) {
+    await this.onScreen(at)
+    await this.request("drag", { target: { key: `tile.${at.tile}` }, at: from, by })
+    await wait(STEP_MS)
+  }
+
+  /** Moves the pointer to a point of the tile given as fractions of its box. */
+  async hover(at: { tile: string; desktop: string }, to: [number, number]) {
+    await this.onScreen(at)
+    await this.request("hover", { target: { key: `tile.${at.tile}` }, at: to })
+    await wait(STEP_MS)
+  }
+
+  /** The tile's size in points. */
+  async size(at: { tile: string; desktop: string }): Promise<[number, number]> {
+    const [, , w, h] = await this.onScreen(at)
+    return [w, h]
   }
 
   /** The app's CPU over `ms`, in cores, from /proc. */

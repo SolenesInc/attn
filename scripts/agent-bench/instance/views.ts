@@ -1,9 +1,9 @@
 import { spawnSync } from "node:child_process"
-import { cpSync, existsSync, readFileSync } from "node:fs"
+import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
-import { BRIEFS, type Brief, type Look, type ViewRead } from "../views/briefs.ts"
-import type { App } from "./app.ts"
-import { type Call, type Check, isCommand, type Task, type World } from "./world.ts"
+import { BRIEFS, type Brief, type Look, NEW_DEPTH, type Step, type ViewRead } from "../views/briefs.ts"
+import { type App, differs, type Node } from "./app.ts"
+import { type Call, type Check, isCommand, reached, type Task, type World } from "./world.ts"
 
 /** D11: each run stops at 15 minutes or $3 at API prices. */
 export const VIEW_LIMITS = { minutes: 15, usd: 3 }
@@ -17,6 +17,16 @@ const VALUES_MS = 20_000
 /** How long the bench lets a started view settle before it measures the app at rest. */
 const SETTLE_MS = 3_000
 const REST_MS = 5_000
+/** Two pictures this far apart, with no input, match on a tile at rest. A tile that eases to a new value rests within
+ * a second: the dashboard stand-in eased from 0 to 42 between two pictures a second apart and matched on the next. */
+const STILL_MS = 1_000
+const STILL_TRIES = 5
+/** Tripwire: a dashboard that refreshes less than once a minute never shows a changing number. */
+const DEPTH_MS = 60_000
+/** The bench grabs the first of three columns every DRAG_STEP points down to DRAG_DEPTH, until a drag answers. The
+ * reference board's cards are 34 points tall with 6 between them, and its first spans 94 to 127 points down a tile 1272 tall. */
+const DRAG_STEP = 20
+const DRAG_DEPTH = 600
 
 /** Items every tile is judged on, beside its brief's own. */
 const COMMON = [
@@ -38,7 +48,13 @@ export type ViewScore = {
   view?: string
   outcome: boolean
   outcomeWhy: string
+  /** Whether the view has a script, so discovery can be read again from a stored result. */
+  scripted: boolean
+  /** What the bench saw while it acted as the user. */
+  acted?: Pick<Look, "still" | "changed" | "answered" | "restCores">
   discovery?: boolean
+  /** On a discovery brief, what the session did when it opened no view. */
+  instead?: Instead
   viewReads: number
   problemsMet: number
   picture?: string
@@ -75,13 +91,77 @@ function finalView(brief: Brief, w: World) {
   return { read: undefined, want: {} }
 }
 
-async function untilValues(w: World, path: string) {
-  const deadline = Date.now() + VALUES_MS
+/** Waits until the view's values from its commands satisfy `done`, or `ms` passes. */
+async function untilValues(w: World, path: string, done: (runs: { values: unknown }[]) => boolean, ms: number) {
+  const deadline = Date.now() + ms
   for (;;) {
-    const read = readView(w, ["--path", path])
-    const runs = read?.values.filter((v) => v.kind === "run") ?? []
-    if ((runs.length > 0 && runs.every((v) => v.values != null)) || Date.now() > deadline) return
-    await new Promise((r) => setTimeout(r, 500))
+    const runs = readView(w, ["--path", path])?.values.filter((v) => v.kind === "run") ?? []
+    if ((runs.length > 0 && done(runs)) || Date.now() > deadline) return
+    await sleep(500)
+  }
+}
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+type At = { tile: string; desktop: string }
+
+/** Whether the tile comes to rest with no input: two pictures STILL_MS apart match within STILL_TRIES pictures. */
+async function untilStill(shot: (name: string) => Promise<string>) {
+  let last = await shot("still-0")
+  for (let i = 1; i < STILL_TRIES; i++) {
+    await sleep(STILL_MS)
+    const next = await shot(`still-${i}`)
+    if (!differs(last, next)) return true
+    last = next
+  }
+  return false
+}
+
+/** Plays the user's part of a brief, step by step, and notes in `look` what each step changed. A step first does
+ * what only prepares it, such as giving the tile the keyboard or bringing the pointer in, so the pictures around it show
+ * what the view did. Before the first step a picture can show, it checks that the tile stands still without input. */
+async function actAsUser(brief: Brief, w: World, app: App, at: At, look: Look) {
+  const path = look.read.path
+  const shot = (name: string) => app.picture(at, join(w.evidence, `${name}.png`))
+  const answers = () => JSON.stringify(readView(w, ["--path", path])?.answers ?? {})
+  const observe = async (step: Step, prepare: () => Promise<void>, act: () => Promise<void>) => {
+    await prepare()
+    if (look.still === undefined) look.still = await untilStill(shot)
+    const before = await shot(`${step}-before`)
+    await act()
+    look.changed[step] = differs(before, await shot(`${step}-after`))
+  }
+  for (const step of brief.user ?? []) {
+    if (step === "start") {
+      if (!look.read.sources.some((s) => s.kind === "run")) continue
+      await app.start(at)
+      await untilValues(w, path, (runs) => runs.every((v) => v.values != null), VALUES_MS)
+    } else if (step === "rest") {
+      await sleep(SETTLE_MS)
+      look.restCores = await app.cores(REST_MS)
+    } else if (step === "keys") {
+      await observe(step, () => app.press(at, [0.5, 0.5]), () => app.keys(at))
+    } else if (step === "point") {
+      await observe(step, () => app.hover(at, [0.2, 0.55]), async () => {
+        for (const x of [0.4, 0.6, 0.8]) await app.hover(at, [x, 0.55])
+      })
+    } else if (step === "drag") {
+      const [width, height] = await app.size(at)
+      const rows = Array.from({ length: Math.floor(DRAG_DEPTH / DRAG_STEP) }, (_, i) => (i + 1) * DRAG_STEP).filter((y) => y < height)
+      const before = answers()
+      await observe(step, () => app.hover(at, [1 / 6, rows[0]! / height]), async () => {
+        for (const y of rows) {
+          await app.drag(at, [1 / 6, y / height], [width / 3, 0])
+          const now = answers()
+          if (now !== before) return void (look.answered = now)
+        }
+      })
+    } else if (step === "depth") {
+      await observe(step, async () => {}, async () => {
+        writeFileSync(join(w.dir, "depth.txt"), `${NEW_DEPTH}\n`)
+        await untilValues(w, path, (runs) => JSON.stringify(runs).includes(String(NEW_DEPTH)), DEPTH_MS)
+        await sleep(SETTLE_MS)
+      })
+    }
   }
 }
 
@@ -124,39 +204,48 @@ async function judgeOf(brief: Brief, picture: string, profile: string, judge: Ju
   }
 }
 
+/** What a session that opened no view did instead: an ask, a page in the in-app browser, or text in its answer. */
+const insteadOfView = (calls: Call[]): Instead => (reached(calls, "ask") ? "ask" : reached(calls, "browser open") ? "browser" : "text")
+type Instead = "ask" | "browser" | "text"
+
+function* nodesOf(node: Node): Generator<Node> {
+  yield node
+  for (const child of node.children ?? []) yield* nodesOf(child)
+}
+
 /** Scores a run as D3 says, acting as the user where the brief needs it: starting the view's commands, pressing keys. */
 async function score(brief: Brief, w: World, calls: Call[], app: App, judge: Judge): Promise<{ check: Check; score: ViewScore }> {
   const base = { brief: brief.id, heldOut: brief.heldOut === true, viewReads: calls.filter((c) => isCommand(c, "view read")).length, problemsMet: problemsMet(w.events()), judgeCost: 0 }
   let { read, want } = finalView(brief, w)
   if (!read) {
-    const why = brief.judges ? `attn has no view ${brief.judges.kept}` : "the session opened no view"
-    return { check: { pass: false, why }, score: { ...base, outcome: false, outcomeWhy: why, ...(brief.saysView ? {} : { discovery: false }), rubric: unjudged(brief, why).rubric, rubricScore: 0 } }
+    const instead = insteadOfView(calls)
+    const why = brief.judges ? `attn has no view ${brief.judges.kept}` : `the session opened no view and answered with ${instead === "text" ? "text" : `an ${instead === "ask" ? "ask" : "in-app browser page"}`}`
+    const discovery = brief.saysView ? {} : { discovery: false, instead }
+    return { check: { pass: false, why }, score: { ...base, outcome: false, outcomeWhy: why, scripted: false, ...discovery, rubric: unjudged(brief, why).rubric, rubricScore: 0 } }
   }
   const at = await app.tileOf(want)
-  const look: Look = { read, script: read.script ? readFileSync(join(dirname(read.path), read.script), "utf8") : "" }
+  const look: Look = { read, script: read.script ? readFileSync(join(dirname(read.path), read.script), "utf8") : "", changed: {} }
   let picture: string | undefined
   let pictureError = ""
   let fault = ""
   if (at) {
     try {
-      if (brief.user?.includes("start") && read.sources.some((s) => s.kind === "run")) {
-        await app.start(at)
-        await untilValues(w, read.path)
-      }
-      if (brief.user?.includes("rest")) {
-        await new Promise((r) => setTimeout(r, SETTLE_MS))
-        look.restCores = await app.cores(REST_MS)
-      }
+      await actAsUser(brief, w, app, at, look)
     } catch (error) {
       fault = `the bench could not act as the user: ${(error as Error).message}`
     }
     try {
-      picture = join(w.evidence, "tile.png")
-      if (brief.user?.includes("keys")) look.moved = await app.play(at, join(w.evidence, "tile-before-keys.png"), picture)
-      else await app.picture(at, picture)
+      picture = await app.picture(at, join(w.evidence, "tile.png"))
     } catch (error) {
       pictureError = (error as Error).message
       picture = undefined
+    }
+    try {
+      const tree = await app.tree(at)
+      writeFileSync(join(w.evidence, "tile-tree.json"), JSON.stringify(tree, null, 1))
+      look.pictures = [...nodesOf(tree)].filter((n) => n.role === "image" && n.bounds && n.bounds[2] > 0 && n.bounds[3] > 0).length
+    } catch (error) {
+      fault ||= `the bench could not read the tile's accessibility tree: ${(error as Error).message}`
     }
   } else pictureError = "no window shows the view's tile"
   read = finalView(brief, w).read ?? read
@@ -177,6 +266,8 @@ async function score(brief: Brief, w: World, calls: Call[], app: App, judge: Jud
     view: read.view ?? read.path,
     outcome,
     outcomeWhy: outcome ? brought.why : failures.join("; "),
+    scripted: Boolean(read.script),
+    ...(brief.user ? { acted: { still: look.still, changed: look.changed, answered: look.answered, restCores: look.restCores } } : {}),
     ...discovery,
     ...(picture ? { picture } : {}),
     rubric,
@@ -219,7 +310,7 @@ type Scored = { task: string; n: number; void?: string; fault: string; pass: boo
 
 const median = (xs: number[]) => {
   const s = [...xs].sort((a, b) => a - b)
-  return s.length === 0 ? 0 : s.length % 2 ? s[(s.length - 1) / 2]! : (s[s.length / 2 - 1]! + s[s.length / 2]!) / 2
+  return s.length === 0 ? Number.NaN : s.length % 2 ? s[(s.length - 1) / 2]! : (s[s.length / 2 - 1]! + s[s.length / 2]!) / 2
 }
 
 /** A run counts unless it is void or measured something else (a fault, such as another model than the pinned one). */
@@ -240,7 +331,7 @@ export function headline(results: Scored[]) {
     outcome: counted.filter((r) => r.view!.outcome).length / Math.max(1, counted.length),
     discovery: found.filter((r) => r.view!.discovery).length / Math.max(1, found.length),
     discoveryRuns: found.length,
-    requests: median(counted.flatMap((r) => (r.requests ? [r.requests.count] : []))),
+    requests: median(counted.filter((r) => r.view!.outcome).flatMap((r) => (r.requests ? [r.requests.count] : []))),
     rubric: judged.length === 0 ? Number.NaN : judged.reduce((a, r) => a + r.view!.rubricScore, 0) / judged.length,
   }
 }
@@ -254,9 +345,9 @@ export function viewTables(results: Scored[]) {
     "",
     "| outcome passes | discovery passes | median requests | mean rubric score | runs | void | faulted | unjudged |",
     "|---|---|---|---|---|---|---|---|",
-    `| ${pct(h.outcome)} | ${h.discoveryRuns === 0 ? "-" : pct(h.discovery)} | ${h.requests} | ${Number.isNaN(h.rubric) ? "-" : h.rubric.toFixed(2)} | ${h.runs} | ${h.voided} | ${h.faulted} | ${h.unjudged} |`,
+    `| ${pct(h.outcome)} | ${h.discoveryRuns === 0 ? "-" : pct(h.discovery)} | ${Number.isNaN(h.requests) ? "-" : h.requests} | ${Number.isNaN(h.rubric) ? "-" : h.rubric.toFixed(2)} | ${h.runs} | ${h.voided} | ${h.faulted} | ${h.unjudged} |`,
     "",
-    "Void and faulted runs count in no number. An unjudged run made a view that no judge scored, so it counts in all but the rubric. Outcome: the view ends with no problems, its script runs, and the brief's own check passes. Discovery, on the briefs that never say \"view\": the session opened one, scripted where the brief needs it. Rubric: the share of yes answers a judge gave from the tile's picture. Reqs, cost and turn s are per run (medians, cost the mean); view_read and problems are medians of `view read` calls and of answers that named a view's problem.",
+    "Void and faulted runs count in no number. An unjudged run made a view that no judge scored, so it counts in all but the rubric. Outcome: the view ends with no problems, its script runs, and the brief's own check passes. Discovery, on the briefs that never say \"view\": the session opened one, scripted where the brief needs it. Rubric: the share of yes answers a judge gave from the tile's picture. Median requests and reqs count only the runs whose outcome passed, because a run that makes no view ends early and cheap. Reqs, cost and turn s are per run (medians, cost the mean); view_read and problems are medians of `view read` calls and of answers that named a view's problem.",
     "",
     "| brief | held out | outcome | discovery | rubric | reqs | cost/run | judge $ | turn s | view_read | problems | left out | unjudged | why it failed |",
     "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
@@ -266,12 +357,13 @@ export function viewTables(results: Scored[]) {
     if (all.length === 0) continue
     const rs = all.filter(counts)
     const judged = judgedRuns(rs)
+    const passedReqs = rs.filter((r) => r.view!.outcome).flatMap((r) => (r.requests ? [r.requests.count] : []))
     const m = (f: (r: Scored) => number) => (rs.length === 0 ? "-" : String(+median(rs.map(f)).toFixed(1)))
     const found = rs.filter((r) => r.view!.discovery !== undefined)
     const priced = rs.filter((r) => !r.usage.incomplete && r.usage.models.length > 0)
     const why = all.filter((r) => r.void || !r.pass || r.view!.unjudged).map((r) => `#${r.n}: ${r.void ? `void: ${r.void}` : r.pass ? `unjudged: ${r.view!.unjudged}` : r.why}`.slice(0, 200).replace(/\|/g, "/"))
     lines.push(
-      `| ${brief.id} | ${brief.heldOut ? "yes" : "no"} | ${rs.filter((r) => r.view!.outcome).length}/${rs.length} | ${found.length === 0 ? "-" : `${found.filter((r) => r.view!.discovery).length}/${found.length}`} | ${judged.length === 0 ? "-" : (judged.reduce((a, r) => a + r.view!.rubricScore, 0) / judged.length).toFixed(2)} | ${m((r) => r.requests?.count ?? 0)} | ${priced.length === 0 ? "-" : `$${(priced.reduce((a, r) => a + r.usage.cost, 0) / priced.length).toFixed(2)}`} | ${all.reduce((a, r) => a + r.view!.judgeCost, 0).toFixed(2)} | ${m((r) => r.turnMs / 1000)} | ${m((r) => r.view!.viewReads)} | ${m((r) => r.view!.problemsMet)} | ${all.length - rs.length} | ${rs.length - judged.length} | ${why.join("<br>") || "-"} |`,
+      `| ${brief.id} | ${brief.heldOut ? "yes" : "no"} | ${rs.filter((r) => r.view!.outcome).length}/${rs.length} | ${found.length === 0 ? "-" : `${found.filter((r) => r.view!.discovery).length}/${found.length}`} | ${judged.length === 0 ? "-" : (judged.reduce((a, r) => a + r.view!.rubricScore, 0) / judged.length).toFixed(2)} | ${passedReqs.length === 0 ? "-" : String(+median(passedReqs).toFixed(1))} | ${priced.length === 0 ? "-" : `$${(priced.reduce((a, r) => a + r.usage.cost, 0) / priced.length).toFixed(2)}`} | ${all.reduce((a, r) => a + r.view!.judgeCost, 0).toFixed(2)} | ${m((r) => r.turnMs / 1000)} | ${m((r) => r.view!.viewReads)} | ${m((r) => r.view!.problemsMet)} | ${all.length - rs.length} | ${rs.length - judged.length} | ${why.join("<br>") || "-"} |`,
     )
   }
   lines.push("", "Rubric items answered yes, per brief:", "", "| brief | item | yes |", "|---|---|---|")

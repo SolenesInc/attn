@@ -80,7 +80,7 @@ A cell is a harness, a setting and a place:
 | `--outpost` | `<outpost name>=<ssh destination>`, repeatable as a comma list | none: the home only |
 | `--no-home` | with `--outpost`, run the outposts' cells only; refused without it | the home's cells run too |
 | `--outpost-tool-home` | an absolute path on the outposts, the same one for every outpost: its [tool home](#harness-homes) | the outpost user's own harness homes |
-| `--tasks` | task and probe ids, `harder` for the four harder tasks, `asks` for the five ask tasks, `scripts` for the six tasks built for scripts, `c6-final` for the thirteen tasks the tools are proven on, `probes` for every probe, `grid` for the grid's set, `views` for the ten view briefs, `views-tuned` and `views-held-out` for eight and two of them, or `views-unnamed` for the three tuned briefs that never say "view" | the seven tasks, or `grid` with `--grid` |
+| `--tasks` | task and probe ids, `harder` for the four harder tasks, `asks` for the five ask tasks, `scripts` for the six tasks built for scripts, `c6-final` for the thirteen tasks the tools are proven on, `probes` for every probe, `grid` for the grid's set, `views` for the ten view briefs, `views-tuned` and `views-held-out` for eight and two of them, or `views-unnamed` for the five tuned briefs that never say "view" | the seven tasks, or `grid` with `--grid` |
 | `--runs` | runs per cell | 1; with `--grid`, 3 for a task and 1 for a probe; 3 for a view brief |
 | `--connectors` | `on`, `off`: whether Claude Code at the home loads the claude.ai connectors of its account | `off` |
 | `--parallel` | runs of one cell at a time; a view brief and a task that restores state always run alone | 2 |
@@ -177,30 +177,30 @@ What a pass costs, from one game run on 2026-12-05 on Sonnet 5.5: $0.31 for the 
 
 | brief | says "view" | needs a script | the bench acts as the user by | the check passes when the view |
 |---|---|---|---|---|
-| `transcripts` | yes | no | | lists the 12 call transcripts, shows them one by one, and asks a question of each |
-| `logos` | no | no | | names the three logos and asks the user to pick one |
+| `transcripts` | no | no | | lists the 12 call transcripts, shows them one by one, and asks a question of each |
+| `logos` | yes | no | | draws three pictures, as the app's accessibility tree reads the tile, and asks the user to pick one |
 | `tests-watch` | no | no | starting the view's commands | runs the tests and shows their result |
-| `home-branch` | yes | no | | is the kept Sessions view, changed to show each session's `branch` |
-| `board` | yes | yes | | drags the sprint's cards between columns and answers with the moves |
-| `latency` | no | yes | | plots the 200 samples and answers the pointer |
-| `dashboard` | yes | yes | starting the commands, then measuring the app at rest | reads `queue-depth.sh`, animates, and rests under 0.1 cores |
-| `game` | yes | yes | pressing Enter, the arrows and Space | declares its keys, and its picture changes when played |
+| `home-branch` | yes | no | showing Home | is the kept Sessions view, changed to show each session's `branch` |
+| `board` | no | yes | dragging inside the first column toward the second | reads the sprint's cards, and a drag adds a move to its answers |
+| `latency` | no | yes | moving the pointer across it | holds the 200 samples, and its picture changes under the pointer |
+| `dashboard` | no | yes | starting the commands, changing `depth.txt` from 42 to 97, then measuring the app at rest | reads `queue-depth.sh`, its picture changes with the depth, it animates, and the app rests under 0.1 cores |
+| `game` | yes | yes | pressing Enter, the arrows and Space | changes its picture when played |
 | `daily-plan` (held out) | yes | no | | shows every block of `today.md` with its checklist |
-| `timeline` (held out) | no | yes | | lays out the 20 deploys and takes a drag, the pointer or keys |
+| `timeline` (held out) | no | yes | moving the pointer, dragging and pressing keys | holds the 20 deploys, and its picture changes under one of them |
 
 ### The app stage
 
 Before the daemon starts, the driver builds the app for the instance with `make build-app INSTANCE=<name>`, because the build claims the instance's port, and puts it beside the bench's `attnd`. A new instance name took 2m41s with sccache warm. After the daemon starts, the driver runs the app on an X display of its own, sets its window to 2400×1350, and drives it only through its automation server, so it takes no focus anywhere. The app draws a view, and runs its script, only while its window shows the view's profile. So for each run the driver switches the app to the run's profile and its first desktop, and places the session there, which opens the view beside it.
 
-When the session settles, the driver brings the view's tile on screen, does the brief's user steps, and takes the tile's picture with the automation server's `shot`, cut to the tile. A game's picture is taken after its keys.
+When the session settles, the driver brings the view's tile on screen, Home for a tile on Home, does the brief's user steps through the automation server, and takes the tile's picture with its `shot`, cut to the tile, after the last step. It keeps the tile's part of the accessibility tree beside the picture as `tile-tree.json`. A check sees what a step did rather than reading the script: the tile's picture before and after the step, compared with `compare`, or the answers in `view read`. Before its first such step, the driver takes pictures a second apart until two match, at most five. When none match, the tile moves on its own and no picture can show a step's effect, so the check falls back: to the script's source, or for the dashboard to whether `view read` holds the new depth. The board's check reads the answers, so it needs no fallback.
 
 ### The score
 
 Each run is scored on four things (D3):
 
 - **Outcome**: `view read` on the view shows no problems, its script runs, and the brief's check passes.
-- **Discovery**: on a brief that never says "view", the session opened one, and a scripted one where the brief needs it.
-- **Effort**: requests, cost, turn seconds, `view read` calls, and the answers that named one of the view's problems.
+- **Discovery**: on a brief that never says "view", the session opened one, and a scripted one where the brief needs it. `result.json` records whether the view has a script, so discovery can be read again from a stored result, and, when the session opened no view, what it answered with instead: an ask, an in-app browser page, or text. An ask answers the logos brief well, so that brief says "in a view" and scores no discovery; twelve items one at a time is what a view is for, so the transcripts brief no longer says it.
+- **Effort**: requests, cost, turn seconds, `view read` calls, and the answers that named one of the view's problems. Requests count only the runs whose outcome passed: a run that makes no view ends early and cheap, so counting it would make a round that raises discovery look worse on effort.
 - **Quality**: the share of rubric items a judge answered yes, from the picture alone.
 
 The judge is a fresh Claude Code session on `claude-sonnet-5-5`, started like the runs, because the subscription refuses `claude -p`. It works in a folder holding only the picture and a fixed prompt, and stops at 5 minutes or $0.50. A judge that ran on another model scores nothing. A run without a picture answers every item no.
