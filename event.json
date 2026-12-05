@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: A local session transition can leave the app showing its previous state",
+  "at": "2026-12-05T23:04:57.182Z",
+  "detail": "Bug f3db0e6. A state-change fact may be projected against the prior binding before the applied revision advances, leaving the app stale. Independently traced at cafb3ad68; wire verification pending.\n"
+}
