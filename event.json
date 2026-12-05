@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Renaming a disconnected note can discard its pending draft",
+  "at": "2026-12-05T22:07:11.078Z",
+  "detail": "When the previous path fails to reopen after a rename, keep unconfirmed typing as a recoverable draft.\n",
+  "severity": "p0",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/notebook/live_docs.rs",
+    "line": 274
+  },
+  "culprit": "44fa937387c9bd273a2552eddbe38bc7bc68ae43"
+}
