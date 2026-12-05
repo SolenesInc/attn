@@ -446,7 +446,8 @@ pub(crate) fn on_modifiers(state: &mut State, mods: Mods, tx: &mut Tx) {
     let pointed = state
         .terminals
         .accelerator(crate::terminal::accelerator(mods));
-    if !unlabelled && !landed && !pointed {
+    let tinted = crate::notebook::review::on_modifiers(state, mods);
+    if !unlabelled && !landed && !pointed && !tinted {
         tx.live_only();
     }
 }

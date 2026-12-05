@@ -19,6 +19,10 @@ use crate::State;
 
 /// How far left of a quoted line's text its rail is drawn.
 const QUOTE_RAIL_OFFSET: f32 = 8.0;
+/// How far left of a row the tick for an edit it does not draw stands: clear of the code band,
+/// which reaches `CODE_BAND_INSET` left of the text.
+const CHANGE_MARK_OFFSET: f32 = super::CODE_BAND_INSET + 6.0;
+const CHANGE_MARK_W: f32 = 3.0;
 
 /// Rows not built yet are this tall until they are: one line of the note's text.
 fn estimated_row() -> f32 {
@@ -66,14 +70,19 @@ pub(crate) fn view(
                 Some(editor) if i < editor.doc.len() => {
                     let place =
                         crate::notebook::place_of_editor(state, &build_key).unwrap_or_default();
-                    line_row(
+                    let row = line_row(
                         editor,
                         (&state.pictures, &place),
                         &build_key,
                         i,
                         access,
                         &tokens,
-                    )
+                    );
+                    let now_ms = state.window.now_ms;
+                    match super::attribution::card(editor, &build_key, i, now_ms, &tokens) {
+                        Some(card) => row.child(card),
+                        None => row,
+                    }
                 }
                 _ => el(),
             },
@@ -119,6 +128,18 @@ pub(crate) fn view(
             }
         })
         .on_key(move |state: &mut State, ev, tx: &mut Tx| {
+            if crate::notebook::review::is_next_key(state, ev, tx)
+                && crate::notebook::review::next_in(state, &key_for_keys, tx)
+            {
+                return true;
+            }
+            let card = super::attribution::card_key(&key_for_keys);
+            if tx.focused().is_some_and(|f| {
+                f.strip_prefix(card.as_str())
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+            }) {
+                return false;
+            }
             let now = tx.clock();
             let Some(editor) = access(state, &key_for_keys) else {
                 return false;
@@ -158,6 +179,49 @@ pub(crate) fn view(
         .child(textbox)
 }
 
+/// The row that draws line `line`: the first line of a table or of the front matter's card,
+/// which draw the lines after them, else the line's own.
+pub(super) fn drawing_row(editor: &Editor, line: usize) -> usize {
+    match editor.kinds().get(line) {
+        Some(LineKind::FrontMatter { card: true, .. }) if !editor.editing_front_matter() => editor
+            .kinds()[..=line]
+            .iter()
+            .rposition(|k| matches!(k, LineKind::FrontMatter { first: true, .. }))
+            .unwrap_or(line),
+        Some(LineKind::Table { lines, .. }) if !editor.touches(lines) => lines.start,
+        _ => line,
+    }
+}
+
+/// Whether row `line` draws a block of lines: a table or the front matter's card.
+pub(super) fn draws_block(editor: &Editor, line: usize) -> bool {
+    drawing_row(editor, line) == line
+        && match editor.kinds().get(line) {
+            Some(LineKind::FrontMatter {
+                card: true,
+                first: true,
+            }) => !editor.editing_front_matter(),
+            Some(LineKind::Table { first: true, lines }) => !editor.touches(lines),
+            _ => false,
+        }
+}
+
+/// A tick beside a row in the colour of an author whose edit in `lines` the row does not draw.
+fn hidden_mark(
+    editor: &Editor,
+    lines: std::ops::Range<usize>,
+    removals_only: bool,
+    t: &Tokens,
+) -> Option<El> {
+    let ink = editor.attribution.hidden_mark(lines, removals_only, t)?;
+    Some(
+        el().absolute(-CHANGE_MARK_OFFSET, 0.0)
+            .w(CHANGE_MARK_W)
+            .h(estimated_row())
+            .fill(ink),
+    )
+}
+
 fn line_row(
     editor: &Editor,
     (pictures, place): (&crate::markdown::Pictures, &(Option<String>, String)),
@@ -170,7 +234,16 @@ fn line_row(
     match &editor.kinds()[i] {
         LineKind::FrontMatter { card: true, first } if !editor.editing_front_matter() => {
             if *first {
-                front_matter_card(editor, (key, row_key), access, t)
+                let end = editor.kinds()[i..]
+                    .iter()
+                    .position(|k| !matches!(k, LineKind::FrontMatter { .. }))
+                    .map_or(editor.kinds().len(), |n| i + n);
+                front_matter_card(editor, (key, row_key), access, t).children(hidden_mark(
+                    editor,
+                    i..end,
+                    false,
+                    t,
+                ))
             } else {
                 el().key(row_key).h(0.0)
             }
@@ -181,10 +254,13 @@ fn line_row(
             .h(estimated_row())
             .justify_center()
             .child(el().w_full().h(1.0).fill(t.border))
+            .children(hidden_mark(editor, i..i + 1, false, t))
             .with_press(key, i, access),
         LineKind::Table { first, lines } if !editor.touches(lines) => {
             if *first {
-                table_grid(editor, key, lines.start, access, t).key(row_key)
+                table_grid(editor, key, lines.start, access, t)
+                    .key(row_key)
+                    .children(hidden_mark(editor, lines.clone(), false, t))
             } else {
                 el().key(row_key).h(0.0)
             }
@@ -192,6 +268,7 @@ fn line_row(
         LineKind::Image { alt, src } if !editor.active(i) => {
             image_row(editor, (pictures, place), alt, src, t)
                 .key(row_key)
+                .children(hidden_mark(editor, i..i + 1, false, t))
                 .with_press(key, i, access)
         }
         LineKind::Fence { .. } | LineKind::Code => {
@@ -205,9 +282,14 @@ fn line_row(
                 .w(editor.width + 2.0 * CODE_BAND_INSET)
                 .h(editor.row_height(i))
                 .fill(code_band(t));
-            col().key(row_key).w_full().child(band).child(text_row(
-                editor, key, i, &shown, spans, role, color, access, t,
-            ))
+            col()
+                .key(row_key)
+                .w_full()
+                .child(band)
+                .child(text_row(
+                    editor, key, i, &shown, spans, role, color, access, t,
+                ))
+                .children(hidden_mark(editor, i..i + 1, true, t))
         }
         LineKind::FrontMatter { .. } => {
             let (shown, spans, role) = editor.row_text(i, Some(t));
@@ -328,6 +410,9 @@ fn text_row(
             highlights.push(TextHighlight::new(m, find_color(t)));
         }
     }
+    let (marks, tints) = editor.attribution.decorate(i, shown, t);
+    highlights.extend(tints);
+    let spans: Vec<Span> = spans.into_iter().chain(marks).collect();
     let (display, spans) = match (&editor.preedit, caret_here) {
         (Some(preedit), true) => {
             let at = shown.to_display(editor.doc.caret.col);

@@ -11,6 +11,7 @@ mod live_docs;
 mod model;
 mod outline;
 mod params;
+pub(crate) mod review;
 mod root_picker;
 mod view;
 
@@ -646,11 +647,13 @@ pub(crate) fn find_note(state: &mut State, tx: &mut Tx) -> bool {
     true
 }
 
-/// The keys a notebook's bar names: finding a note, and showing the files pane.
+/// The keys a notebook names: finding a note, showing the files pane, and moving to the next
+/// edit to review.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub(crate) struct Keys {
     pub(crate) find: Option<String>,
     pub(crate) files: Option<String>,
+    pub(crate) next_review: Option<String>,
 }
 
 impl Keys {
@@ -659,6 +662,7 @@ impl Keys {
         Keys {
             find: key_of(&crate::Action::FileOpen),
             files: key_of(&crate::Action::NotebookToggleFiles),
+            next_review: key_of(&crate::Action::NotebookNextReview),
         }
     }
 }

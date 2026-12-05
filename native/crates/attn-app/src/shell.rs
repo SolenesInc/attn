@@ -305,8 +305,10 @@ impl Layer {
             ) | (
                 Layer::Palette(Palette::Files) | Layer::Notebook,
                 Action::FileOpen
-            ) | (Layer::Notebook, Action::NotebookToggleFiles)
-                | (Layer::Overview, Action::DesktopOverview)
+            ) | (
+                Layer::Notebook,
+                Action::NotebookToggleFiles | Action::NotebookNextReview
+            ) | (Layer::Overview, Action::DesktopOverview)
                 | (Layer::ProfileSwitcher, Action::ProfileSwitch)
                 | (Layer::Asks, Action::DockAsks)
                 | (Layer::Asks | Layer::Crew, Action::TerminalLabelIds)

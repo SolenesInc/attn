@@ -299,6 +299,12 @@ export const scenarioCatalog = [
     command: ['node', 'scripts/real-app-harness/scenario-native-notebook-live-cowrite.mjs'],
   },
   {
+    id: 'native-notebook-review-marks',
+    runnerId: 'NATIVE-NOTEBOOK-REVIEW-MARKS',
+    label: "An agent's edits to the open Notebook note arrive marked and counted: the next-review key reaches each edit's card, R reviews one, holding Alt tints the authors' text, Revert puts back removed words, the outline's dots clear, and nothing repaints while idle",
+    command: ['node', 'scripts/real-app-harness/scenario-native-notebook-review-marks.mjs'],
+  },
+  {
     id: 'native-notebook-link-nav',
     runnerId: 'NATIVE-NOTEBOOK-LINK-NAV',
     label: 'An editor tile follows links on a modifier press: to a sibling note, into a folder, to a heading, and up to a note whose image draws',

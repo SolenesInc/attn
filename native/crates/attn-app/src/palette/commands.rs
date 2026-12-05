@@ -379,6 +379,18 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
             .describe("The note's folder, its headings and the notes that link to it")
             .shortcut(Some(Action::NotebookToggleFiles)),
         );
+        commands.push(
+            Command::new(
+                "notebook-next-review",
+                "Next edit to review",
+                &[
+                    "review", "edit", "agent", "changes", "next", "author", "notebook",
+                ],
+                Action::NotebookNextReview,
+            )
+            .describe("Moves to the next edit someone else made in the note that waits for you")
+            .shortcut(Some(Action::NotebookNextReview)),
+        );
     }
     commands.push(
         Command::new(

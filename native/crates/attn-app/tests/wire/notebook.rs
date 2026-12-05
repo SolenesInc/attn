@@ -13,6 +13,7 @@ use attn_testkit::{Answer, Daemon, Target, World, key_event};
 use serde_json::{Value, json};
 
 mod live;
+mod review;
 mod saves;
 
 const NOTEBOOK: &str = "/home/me/attn-notebook";
@@ -37,6 +38,8 @@ struct LiveDocs {
     hold: bool,
     held: Vec<Value>,
     refusing: usize,
+    /// The splices each edit's revert makes, by edit id, as the daemon's kernel works them out.
+    reverts: BTreeMap<String, Value>,
 }
 
 fn doc_of(path: &str) -> String {
@@ -80,18 +83,27 @@ impl Disk {
     /// Applies `op` to the live document at `path` as its next rev, made `by` an edit or by the
     /// user, and answers the `live_doc_ops` each of its clients gets.
     fn sequence(&self, path: &str, op: Value, by: Option<Value>) -> Vec<Value> {
+        let mut entry = json!({ "kind": "splices", "op": op });
+        if let Some(by) = by {
+            entry["edit"] = by;
+        }
+        self.sequence_entry(path, entry)
+    }
+
+    /// Takes `entry` as the live document's next rev, applying its op's splices to the file,
+    /// and answers the `live_doc_ops` each of its clients gets.
+    fn sequence_entry(&self, path: &str, mut entry: Value) -> Vec<Value> {
         let text = spliced(
             &self.get(path).unwrap_or_default(),
-            op["splices"].as_array().map_or(&[][..], Vec::as_slice),
+            entry["op"]["splices"]
+                .as_array()
+                .map_or(&[][..], Vec::as_slice),
         );
         self.put(path, &text);
         let mut live = self.1.lock().unwrap();
         let rev = live.revs.entry(path.to_owned()).or_default();
         *rev += 1;
-        let mut entry = json!({ "rev": *rev, "kind": "splices", "op": op });
-        if let Some(by) = by {
-            entry["edit"] = by;
-        }
+        entry["rev"] = json!(*rev);
         live.clients
             .get(path)
             .into_iter()
@@ -179,6 +191,34 @@ impl Disk {
             let mut op = req["op"].clone();
             op["client"] = json!(client);
             disk.sequence(&path, op, None)
+        });
+        let disk = self.clone();
+        daemon.on("live_doc_review", move |req| {
+            let path = req["doc"]
+                .as_str()
+                .unwrap_or("")
+                .trim_start_matches("doc:")
+                .to_owned();
+            req["edits"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .flat_map(|edit| {
+                    disk.sequence_entry(&path, json!({ "kind": "review", "edit_id": edit }))
+                })
+                .collect::<Vec<Value>>()
+        });
+        let disk = self.clone();
+        daemon.on("live_doc_revert", move |req| {
+            let path = req["doc"].as_str().unwrap_or("").trim_start_matches("doc:").to_owned();
+            let edit = req["edit"].as_str().unwrap_or("").to_owned();
+            let Some(splices) = disk.1.lock().unwrap().reverts.remove(&edit) else {
+                return vec![json!({ "event": "live_doc_refused", "doc": doc_of(&path), "client": req["client"],
+                    "error": format!("revert {edit}: edit {edit} is reviewed") })];
+            };
+            let base = disk.1.lock().unwrap().revs.get(&path).copied().unwrap_or(0);
+            let op = json!({ "id": format!("revert-{edit}"), "base": base, "client": req["client"], "splices": splices });
+            disk.sequence_entry(&path, json!({ "kind": "revert", "edit_id": edit, "op": op }))
         });
         let disk = self.clone();
         daemon.on("live_doc_close", move |req| {

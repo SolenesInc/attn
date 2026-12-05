@@ -2,6 +2,7 @@
 //! text stack. The document is one line per row, rows are built near the viewport only, the
 //! caret moves on the Parley layout Rune draws each row with, and undo keeps edits.
 
+pub(crate) mod attribution;
 pub(crate) mod doc;
 pub(crate) mod find;
 mod keys;
@@ -74,6 +75,8 @@ pub(crate) struct Editor {
     pub(crate) links_generation: u64,
     /// The find bar's query, while it is open.
     pub(crate) find: Option<find::Find>,
+    /// Who wrote what, in a live note.
+    pub(crate) attribution: attribution::Attribution,
     kinds: (u64, Vec<LineKind>),
 }
 
@@ -94,6 +97,7 @@ impl Editor {
             links_revision: None,
             links_generation: 0,
             find: None,
+            attribution: attribution::Attribution::default(),
             kinds,
         }
     }
@@ -147,6 +151,7 @@ impl Editor {
                     shown.mark_broken(range);
                 }
             }
+            self.attribution.put_pills(i, &mut shown);
         }
         shown
     }

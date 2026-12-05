@@ -188,6 +188,8 @@ pub(crate) struct Shown {
     pub(crate) bullet: Option<Range<usize>>,
     /// Links to a note that is missing, each with the warning put after it.
     pub(crate) broken: Vec<(Range<usize>, Range<usize>)>,
+    /// Where an edit not yet reviewed removed text, each the pill put there and its edit's id.
+    pub(crate) removals: Vec<(Range<usize>, String)>,
     pub(crate) heading: Option<u8>,
     pub(crate) quote: bool,
     /// The block's marks hung before the line rather than drawn in it.
@@ -276,17 +278,29 @@ impl Shown {
         last.max(self.text.len().min(last))
     }
 
-    /// Puts [`BROKEN`] after the link shown at `link`, which marks a link to a missing note:
-    /// the text after it moves along. A link's text always ends a run, since
-    /// its `](…)` is hidden after it.
+    /// Puts [`BROKEN`] after the link shown at `link`, which marks a link to a missing note.
     pub(crate) fn mark_broken(&mut self, link: Range<usize>) {
-        let (at, n) = (link.end, BROKEN.len());
-        self.text.insert_str(at, BROKEN);
-        for run in &mut self.runs {
-            if run.0 >= at {
-                run.0 += n;
+        let mark = self.put_in(link.end, BROKEN);
+        self.broken.push((link, mark));
+    }
+
+    /// Puts `glyphs`, which stand for no source, at display offset `at`, and answers where they
+    /// show: the text after them moves along.
+    pub(crate) fn put_in(&mut self, at: usize, glyphs: &str) -> Range<usize> {
+        let n = glyphs.len();
+        self.text.insert_str(at, glyphs);
+        let mut runs = Vec::with_capacity(self.runs.len() + 1);
+        for &(d, s, len) in &self.runs {
+            if d < at && at < d + len {
+                runs.push((d, s, at - d));
+                runs.push((at + n, s + at - d, d + len - at));
+            } else if d >= at {
+                runs.push((d + n, s, len));
+            } else {
+                runs.push((d, s, len));
             }
         }
+        self.runs = runs;
         let shift = |r: &mut Range<usize>| {
             if r.start >= at {
                 r.start += n;
@@ -301,13 +315,14 @@ impl Shown {
             shift(r);
             shift(mark);
         }
+        self.removals.iter_mut().for_each(|(r, _)| shift(r));
         if let Some(r) = self.task_glyph.as_mut() {
             shift(r);
         }
         if let Some(r) = self.bullet.as_mut() {
             shift(r);
         }
-        self.broken.push((link, at..at + n));
+        at..at + n
     }
 
     /// The source byte of display offset `at`: from where the hung marks stand on, past them.

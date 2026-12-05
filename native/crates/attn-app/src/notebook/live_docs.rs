@@ -6,7 +6,8 @@
 use std::collections::BTreeMap;
 
 use attn_protocol::{
-    LiveDocCloseMessage, LiveDocOp, LiveDocOpMessage, LiveDocOpenMessage, LiveDocSplice,
+    LiveDocCloseMessage, LiveDocOp, LiveDocOpMessage, LiveDocOpenMessage, LiveDocRevertMessage,
+    LiveDocReviewMessage, LiveDocSplice,
 };
 use rune::Tx;
 use serde::Deserialize;
@@ -144,6 +145,7 @@ pub(crate) fn open(
                     if surface.on_notebook() {
                         super::io::backlinks(state, &id, path, tx);
                     }
+                    attribute(state, key);
                 }
                 Err(_) if !current => {}
                 Err(error) => {
@@ -185,12 +187,82 @@ pub(crate) fn flush(state: &mut State, id: &SurfaceId) {
         return;
     };
     let splices = editor.doc.take_splices();
-    if splices.is_empty() {
+    let Some(key) = open.live.filter(|_| !splices.is_empty()) else {
         return;
-    }
-    if let Some(slot) = open.live.and_then(|key| notebook.live.slots.get_mut(&key)) {
+    };
+    let inside = editor.attribution.edited_inside(&splices);
+    if let Some(slot) = notebook.live.slots.get_mut(&key) {
         slot.client.typed(splices);
     }
+    attribute(state, key);
+    if !inside.is_empty() {
+        send_review(state, key, inside);
+    }
+}
+
+/// Carries the authorship of slot §key§'s document onto the editor that shows it.
+fn attribute(state: &mut State, key: u64) {
+    let Some(id) = shown(state).get(&key).cloned() else {
+        return;
+    };
+    let notebook = &mut state.notebook;
+    let Some(slot) = notebook.live.slots.get(&key) else {
+        return;
+    };
+    let surface = match &id {
+        SurfaceId::Fullscreen => notebook.fullscreen.as_mut(),
+        SurfaceId::Tile(tile) => notebook.tiles.get_mut(tile),
+    };
+    if let Some(Open {
+        draft: Draft::Note(editor),
+        ..
+    }) = surface.and_then(Surface::open_mut)
+    {
+        let client = &slot.client;
+        editor
+            .attribution
+            .follow(&client.confirmed, client.pending(), editor.doc.lines());
+    }
+}
+
+/// The slot of the note the editor keyed §editor§ shows, when it is live.
+fn slot_of_editor(state: &State, editor: &str) -> Option<u64> {
+    let id = super::surface_of_editor(editor)?;
+    state.notebook.surface(&id)?.open()?.live
+}
+
+/// Asks the daemon to mark §edits§ of the note the editor keyed §editor§ shows reviewed.
+pub(crate) fn review(state: &mut State, editor: &str, edits: Vec<String>) {
+    if let Some(key) = slot_of_editor(state, editor) {
+        send_review(state, key, edits);
+    }
+}
+
+fn send_review(state: &mut State, key: u64, edits: Vec<String>) {
+    let Some(slot) = state.notebook.live.slots.get(&key) else {
+        return;
+    };
+    let _ = state.daemon.send(&LiveDocReviewMessage {
+        doc: slot.client.doc.clone(),
+        client: slot.client.id.clone(),
+        edits,
+        ..LiveDocReviewMessage::new()
+    });
+}
+
+/// Asks the daemon to take back edit §edit§ of the note the editor keyed §editor§ shows.
+pub(crate) fn revert(state: &mut State, editor: &str, edit: &str) {
+    let Some(slot) =
+        slot_of_editor(state, editor).and_then(|key| state.notebook.live.slots.get(&key))
+    else {
+        return;
+    };
+    let _ = state.daemon.send(&LiveDocRevertMessage {
+        doc: slot.client.doc.clone(),
+        client: slot.client.id.clone(),
+        edit: edit.to_owned(),
+        ..LiveDocRevertMessage::new()
+    });
 }
 
 fn surface_ids(state: &State) -> Vec<SurfaceId> {
@@ -338,6 +410,7 @@ fn reopen(state: &mut State, key: u64, tx: &mut Tx) {
                     let theirs = slot.client.reopened(snapshot);
                     slot.link = Link::Joined;
                     apply_remote(state, key, &theirs);
+                    attribute(state, key);
                 }
                 Err(error) if refused && !state.notebook.live.settled(key) => {
                     stop(state, key, &error, tx);
@@ -390,6 +463,8 @@ struct Addressed {
     path: String,
     #[serde(default)]
     error: String,
+    #[serde(default)]
+    op_id: String,
 }
 
 /// Takes a live document's own message for a client of this window: entries to apply, a refusal
@@ -425,6 +500,13 @@ pub(crate) fn receive(state: &mut State, reply: &attn_client::Reply, tx: &mut Tx
                     }
                 }
             }
+            attribute(state, key);
+        }
+        "live_doc_refused" if message.op_id.is_empty() => {
+            state.window.notify(
+                format!("Could not change this note's review: {}", message.error),
+                tx,
+            );
         }
         "live_doc_refused" => refused(state, key, &message.error, tx),
         "live_doc_snapshot" if !message.path.is_empty() => renamed(state, key, message.path, tx),

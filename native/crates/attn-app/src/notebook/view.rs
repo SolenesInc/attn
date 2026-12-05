@@ -5,8 +5,8 @@
 use attn_ui::Tokens;
 use attn_ui::blocks::{Block, Disclosure, Inline, Inspector, List, Notice, Sheet, Stack};
 use attn_ui::system::{
-    Button, FieldState, IconSize, ListRow, Look, Size, Type, area_box, icon, icon_button, keycaps,
-    words,
+    Button, DotShape, DotSize, FieldState, IconSize, ListRow, Look, Size, Type, area_box, dot,
+    icon, icon_button, keycaps, words,
 };
 use rune::{Color, El, Tx, col, row};
 use rune_kit::TextArea;
@@ -328,8 +328,8 @@ fn document(id: &SurfaceId, surface: &Surface, files_open: bool, bar: Bar, t: &T
         )),
         Doc::Loading {
             shown: Some(open), ..
-        } => page(sheet, id, open, surface, t),
-        Doc::Open(open) => page(sheet, id, open, surface, t),
+        } => page(sheet, id, open, surface, &bar.keys, t),
+        Doc::Open(open) => page(sheet, id, open, surface, &bar.keys, t),
     };
     col()
         .key(key(id, "document"))
@@ -470,8 +470,15 @@ fn message(said: &str, t: &Tokens) -> El {
 }
 
 /// The open file on the manuscript sheet: find's bar over it, what went wrong saving it, the
-/// editor, and the status line with its words and whether it is saved.
-fn page(sheet: Sheet, id: &SurfaceId, open: &Open, surface: &Surface, t: &Tokens) -> Sheet {
+/// editor, and the status line with who else wrote in it, its words and whether it is saved.
+fn page(
+    sheet: Sheet,
+    id: &SurfaceId,
+    open: &Open,
+    surface: &Surface,
+    keys: &super::Keys,
+    t: &Tokens,
+) -> Sheet {
     let (editor, find, words_written) = match &open.draft {
         Draft::Note(editor) => (
             super::editor::view(
@@ -517,6 +524,16 @@ fn page(sheet: Sheet, id: &SurfaceId, open: &Open, surface: &Surface, t: &Tokens
                 .key(key(id, "status"))
                 .role("status")
         }));
+    let authorship = match &open.draft {
+        Draft::Note(editor) => super::editor::attribution::status(
+            editor,
+            &key(id, "editor"),
+            keys.next_review.as_deref(),
+            super::editor_of_mut,
+            t,
+        ),
+        Draft::Field(_) => None,
+    };
     let sheet = match find {
         Some(find) => sheet.top(find),
         None => sheet,
@@ -530,7 +547,12 @@ fn page(sheet: Sheet, id: &SurfaceId, open: &Open, surface: &Surface, t: &Tokens
         .push(Block::custom(key(id, "editor.block"), editor).wide())
         .footer(Block::custom(
             key(id, "status.line"),
-            row().w_full().justify_end().child(line),
+            row()
+                .w_full()
+                .items_center()
+                .justify_between()
+                .child(authorship.unwrap_or_else(row))
+                .child(line),
         ))
 }
 
@@ -622,8 +644,18 @@ fn draft_of<'a>(state: &'a mut State, id: &SurfaceId) -> &'a mut rune::TextEdit 
 fn on_this_page(id: &SurfaceId, surface: &Surface, open: &Open, t: &Tokens) -> Block {
     let headings = outline(&open.draft.text());
     let count = headings.len();
+    let waiting = match &open.draft {
+        Draft::Note(editor) => editor.attribution.waiting_lines(),
+        Draft::Field(_) => Vec::new(),
+    };
+    let starts: Vec<usize> = headings.iter().map(|h| h.line - 1).collect();
     let rows = headings.into_iter().enumerate().map(|(i, h)| {
         let id = id.clone();
+        let section = starts[i]..starts.get(i + 1).copied().unwrap_or(usize::MAX);
+        let waits = waiting
+            .iter()
+            .find(|(line, _)| section.contains(line))
+            .map(|(_, author)| super::editor::attribution::author_color(author, t));
         let row = ListRow::new(key(&id, &format!("outline.{i}")), h.text.clone())
             .depth(h.level.saturating_sub(1).min(3) as u8);
         let row = if h.level == 1 {
@@ -631,10 +663,18 @@ fn on_this_page(id: &SurfaceId, surface: &Surface, open: &Open, t: &Tokens) -> B
         } else {
             row.quiet_title(h.text)
         };
-        row.build(t)
-            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                super::reveal_heading(state, &id, i, tx)
-            })
+        let row = match waits {
+            Some(ink) => row.aside(dot(ink, DotShape::Filled, DotSize::Small)),
+            None => row,
+        };
+        let row = row.build(t);
+        let row = match waits {
+            Some(_) => row.description("Holds an edit to review"),
+            None => row,
+        };
+        row.on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            super::reveal_heading(state, &id, i, tx)
+        })
     });
     let list = List::new(key(id, "outline.headings"), "Headings")
         .roving()

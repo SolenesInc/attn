@@ -1124,14 +1124,17 @@ impl Client {
     /// The editor's text: the confirmed text with the op in flight and then the typing applied.
     pub(crate) fn text(&self) -> String {
         let confirmed = &self.confirmed.fragment.text;
-        let mine: Vec<Splice> = self
-            .flight
-            .iter()
-            .flat_map(|f| f.splices.iter())
-            .chain(&self.typing)
-            .cloned()
-            .collect();
+        let mine: Vec<Splice> = self.pending().cloned().collect();
         applied(confirmed, &mine).unwrap_or_else(|| confirmed.clone())
+    }
+
+    /// The user's changes the daemon has not confirmed, in order: the op in flight, then the
+    /// typing not sent yet.
+    pub(crate) fn pending(&self) -> impl Iterator<Item = &Splice> + Clone {
+        self.flight
+            .iter()
+            .flat_map(|op| op.splices.iter())
+            .chain(self.typing.iter())
     }
 
     /// Whether the daemon holds all the user typed.
