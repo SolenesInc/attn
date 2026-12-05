@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Scripted tile reports omit ordinary script failures",
+  "at": "2026-12-05T09:35:19.857Z",
+  "detail": "Commit 65771026845968a86e367457e011611346a80a69 (s-phzj3n). The scripted tile host can omit ordinary script errors from the diagnostic report required by D8. At native/crates/attn-tile/src/host.rs:551 and :582–598, callback errors can be logged before render begins but are outside the render-only report window. A module missing the required render export produces a Rune error card without a log entry, so the report is empty for that failure as well. Both source traces were independently confirmed. Carry the visible and callback errors through the report lifecycle and clear them on repair. Review s-e603zr and s-4ztvmc.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-tile/src/host.rs",
+    "line": 582
+  },
+  "culprit": "65771026845968a86e367457e011611346a80a69"
+}
