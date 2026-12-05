@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "TestAnOutsideWriteToAFileTheDaemonWasCutOffWritingIsOneEditOfItsChangedWords sent an op with no client id after ops required one",
+  "at": "2026-12-05T22:35:57.585Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/47574370776",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "3efd0d14ae90d2d8782ac0dd69fe2065335be28f"
+}
