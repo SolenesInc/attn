@@ -1332,6 +1332,13 @@ impl World {
         self.settle();
     }
 
+    /// Draws terminal text in `family` from here on, as on a machine whose installed terminal
+    /// font that is. Without one, terminal text falls back to the face the harness carries.
+    pub fn install_terminal_face(&mut self, family: &str) {
+        self.runtime.set_font_families(attn_ui::FAMILIES.0, family);
+        self.settle();
+    }
+
     pub fn runtime(&self) -> &Runtime<State> {
         &self.runtime
     }

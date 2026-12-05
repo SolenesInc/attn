@@ -331,7 +331,13 @@ impl Editor {
     ) {
         let (shown, spans, role) = self.text_as(line, active, None);
         (
-            rune::text::layout(&shown.text, &spans, role.written(), Some(self.width)),
+            rune::text::layout_styled(
+                &shown.text,
+                &spans,
+                &attn_ui::system::written_faces(&spans),
+                role.written(),
+                Some(self.width),
+            ),
             shown,
         )
     }

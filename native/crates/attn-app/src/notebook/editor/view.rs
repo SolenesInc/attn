@@ -8,7 +8,7 @@ use attn_ui::Tokens;
 use attn_ui::blocks::{Card, Surface};
 use attn_ui::system::{
     Reading, Tone, Type, WRITTEN_GUTTER, WRITTEN_MEASURE, hung_marks, read_aside, tag, words,
-    written_as, written_cell,
+    written_as, written_cell, written_faces,
 };
 use rune::text::{Span, TextHighlight};
 use rune::{Color, El, GrowthSpec, Phase, Tx, col, el, rich, row, text};
@@ -436,7 +436,8 @@ fn text_row(
         _ => (shown.text.clone(), spans),
     };
     let style = role.written();
-    let body = written_as(rich(display, spans), role)
+    let faces = written_faces(&spans);
+    let body = written_as(rich(display, spans).span_styles(faces), role)
         .color(color)
         .wrap()
         .w_full()

@@ -1,4 +1,4 @@
-use rune::{Color, El, Span, col, el, rich, row};
+use rune::{Color, El, Span, SpanStyle, col, el, rich, row};
 
 use super::{Radius, Space, Type, door};
 
@@ -132,6 +132,16 @@ pub fn code_span(span: Span, ground: Option<Color>) -> Span {
         Some(ground) => grounded(code, ground),
         None => code,
     }
+}
+
+/// The faces of a written line's `spans`, for `El::span_styles` and `rune::text::layout_styled`:
+/// its code is set in the face its fenced code is.
+pub fn written_faces(spans: &[Span]) -> Vec<SpanStyle> {
+    spans
+        .iter()
+        .filter(|s| s.mono)
+        .map(|s| SpanStyle::new(s.start as usize, s.end as usize).family(door::WRITTEN_MONO))
+        .collect()
 }
 
 /// `span` as code inside a sentence a person writes, at `InlineCode` as it is written, on

@@ -9,6 +9,7 @@ attn-app = { path = "../attn-app" }
 attn-automation = { path = "../attn-automation" }
 attn-client = { path = "../attn-client" }
 attn-protocol = { path = "../../../cli/protocol" }
+attn-ui = { path = "../attn-ui" }
 flate2 = "1.1.11"
 futures-util = "0.3.34"
 rune.workspace = true

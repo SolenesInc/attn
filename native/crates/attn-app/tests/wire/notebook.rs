@@ -3735,3 +3735,63 @@ fn the_finder_in_the_smallest_window_shows_its_focused_field_whole() {
         panic!("{why}");
     }
 }
+
+#[test]
+fn a_notes_inline_code_is_set_in_its_code_blocks_face_and_the_caret_follows_it() {
+    const CODE: &str = "iiii.llll";
+    let disk = Disk::with(&[(
+        "knowledge/index.md",
+        &format!("top\n\n`{CODE}`\n\n```\n{CODE}\n```"),
+    )]);
+    let mut world = start(&disk);
+    world.install_terminal_face("Inter");
+    open_fullscreen(&mut world);
+    world.gesture(|d| {
+        d.click(Target::key("notebook.editor"));
+        d.press("mod+up");
+    });
+    let drawn = |world: &World, said: &str| {
+        let elements = world.runtime().elements();
+        let ink = elements
+            .iter()
+            .find(|e| e.text.as_deref() == Some(said))
+            .and_then(|e| e.text_ink);
+        ink.unwrap_or_else(|| panic!("a line draws {said:?}"))
+    };
+    let advance = |width: f32, role: attn_ui::system::Reading| {
+        width / CODE.len() as f32 / role.written().size
+    };
+    let rows = |world: &World| {
+        let elements = world.runtime().elements();
+        elements
+            .iter()
+            .filter(|e| e.text.as_deref() == Some(CODE))
+            .map(|e| e.text_ink.expect("a text")[2])
+            .collect::<Vec<_>>()
+    };
+    let [inline, fenced] = rows(&world)[..] else {
+        panic!(
+            "the inline code and the fenced line draw {:?}",
+            rows(&world)
+        );
+    };
+    let inline = advance(inline, attn_ui::system::Reading::InlineCode);
+    let fenced = advance(fenced, attn_ui::system::Reading::Code);
+    assert!(
+        (inline - fenced).abs() < 0.01,
+        "inline code advances {inline} of its size a character, fenced code {fenced}"
+    );
+
+    world.gesture(|d| {
+        d.press("down");
+        d.press("down");
+        d.press("end");
+    });
+    let line = drawn(&world, &format!("`{CODE}`"));
+    let caret = world.rect("notebook.editor.caret")[0];
+    assert!(
+        (caret - f64::from(line[0] + line[2])).abs() < 1.0,
+        "the caret stands at {caret}, the line is drawn to {}",
+        line[0] + line[2]
+    );
+}
