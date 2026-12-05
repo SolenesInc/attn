@@ -1,0 +1,278 @@
+use std::rc::Rc;
+
+use attn_ui::Tokens;
+use attn_ui::system::{Beside, Button, Look, switch};
+use rune::{Drag, El, KeyEvent, Phase, PointerEvent, Tx, canvas_with, col, el};
+use rune_luau::{Data, HostNode, NodeArgs};
+
+use crate::doors::SharedDoors;
+
+pub(crate) fn tokens(dark: bool) -> Tokens {
+    attn_ui::colors::scheme_for(None).colors(dark).ui
+}
+
+/// The colours a script names, by what they mean in attn.
+pub(crate) fn palette() -> rune_luau::Palette {
+    let fallback = rune_luau::default_palette();
+    Rc::new(move |name, dark| {
+        let t = tokens(dark);
+        Some(match name {
+            "bg" => t.bg_app,
+            "panel" => t.bg_panel,
+            "tile" => t.bg_tile,
+            "elevated" => t.bg_elevated,
+            "selected" => t.bg_selected,
+            "input" => t.bg_input,
+            "button" => t.bg_button,
+            "border" => t.border,
+            "border-hover" => t.border_hover,
+            "border-subtle" => t.border_subtle,
+            "focus" => t.focus,
+            "text" => t.text_primary,
+            "text-2" => t.text_secondary,
+            "text-3" => t.text_tertiary,
+            "muted" => t.text_muted,
+            "accent" => t.accent,
+            "brand" => t.brand,
+            "primary" => t.primary,
+            "on-primary" => t.on_primary,
+            "success" => t.success,
+            "warning" => t.warning,
+            "error" => t.error,
+            "working" => t.state_working,
+            "waiting" => t.state_waiting,
+            "idle" => t.state_idle,
+            "approval" => t.state_approval,
+            _ => return fallback(name, dark),
+        })
+    })
+}
+
+/// Marks what a tile drags, so a host can leave the pointer over it to the tile.
+pub(crate) struct Dragged;
+
+fn children(args: &mut NodeArgs) -> El {
+    let mut children = std::mem::take(&mut args.children);
+    if children.len() == 1 {
+        return children.remove(0);
+    }
+    children.into_iter().fold(col(), El::child)
+}
+
+fn key_name(k: &KeyEvent) -> Option<String> {
+    use rune::Key;
+    Some(
+        match &k.key {
+            Key::Up => "Up",
+            Key::Down => "Down",
+            Key::Left => "Left",
+            Key::Right => "Right",
+            Key::Enter => "Enter",
+            Key::Escape => "Escape",
+            Key::Home => "Home",
+            Key::End => "End",
+            Key::PageUp => "PageUp",
+            Key::PageDown => "PageDown",
+            Key::Backspace => "Backspace",
+            Key::Delete => "Delete",
+            Key::Text(t) if t == " " => "Space",
+            Key::Text(t) if t.chars().count() == 1 => return Some(t.to_lowercase()),
+            _ => return None,
+        }
+        .to_owned(),
+    )
+}
+
+fn number(v: f32) -> Data {
+    Data::Number(f64::from(v))
+}
+
+pub(crate) fn nodes<S: 'static>(doors: &SharedDoors) -> Vec<HostNode> {
+    vec![
+        keys::<S>(doors.clone()),
+        drag::<S>(),
+        canvas::<S>(doors.clone()),
+        button::<S>(),
+        toggle::<S>(),
+    ]
+}
+
+fn keys<S: 'static>(doors: SharedDoors) -> HostNode {
+    HostNode::new("keys", move |args| {
+        let press = args.press_later("onKey");
+        let mut bound = Vec::new();
+        if let Some(Data::List(list)) = args.data("keys") {
+            for k in list {
+                if let Data::List(pair) = k
+                    && let Some(name) = pair.first().and_then(Data::as_str)
+                {
+                    bound.push(name.to_lowercase());
+                }
+            }
+        }
+        let autofocus = args.flag("autofocus");
+        let (down, up) = (doors.clone(), doors.clone());
+        let bound = Rc::new(bound);
+        let held = bound.clone();
+        let el = children(args)
+            .focusable(true)
+            .on_key(move |s: &mut S, k: &KeyEvent, tx: &mut Tx| {
+                let Some(name) = key_name(k) else {
+                    return false;
+                };
+                if !bound.contains(&name.to_lowercase()) {
+                    return false;
+                }
+                down.borrow_mut().held.insert(name.to_lowercase());
+                if let Some(p) = &press {
+                    p.run(
+                        s,
+                        tx,
+                        vec![
+                            ("name", Data::from(name)),
+                            ("shift", Data::Bool(k.mods.shift)),
+                        ],
+                    );
+                }
+                true
+            })
+            .on_key_up(move |_: &mut S, k: &KeyEvent, tx: &mut Tx| {
+                let Some(name) = key_name(k).map(|n| n.to_lowercase()) else {
+                    return false;
+                };
+                tx.live_only();
+                held.contains(&name) && up.borrow_mut().held.remove(&name)
+            });
+        Ok(if autofocus { el.autofocus() } else { el })
+    })
+    .props(|n| matches!(n, "keys" | "onKey" | "autofocus"))
+}
+
+fn drag<S: 'static>() -> HostNode {
+    HostNode::new("drag", |args| {
+        let press = args.press_later("onDrag");
+        Ok(children(args)
+            .data(Dragged)
+            .on_drag(move |s: &mut S, d: &mut Drag, tx: &mut Tx| {
+                let phase = match d.phase {
+                    Phase::Down => "down",
+                    Phase::Move => "move",
+                    Phase::Up => "up",
+                };
+                if let Some(p) = &press {
+                    p.run(
+                        s,
+                        tx,
+                        vec![
+                            ("phase", Data::from(phase)),
+                            ("x", number(d.x)),
+                            ("y", number(d.y)),
+                            ("dx", number(d.dx)),
+                            ("dy", number(d.dy)),
+                            ("w", number(d.w)),
+                            ("h", number(d.h)),
+                            ("startX", number(d.start_x)),
+                            ("startY", number(d.start_y)),
+                        ],
+                    );
+                }
+            }))
+    })
+    .props(|n| n == "onDrag")
+}
+
+fn canvas<S: 'static>(doors: SharedDoors) -> HostNode {
+    HostNode::new("canvas", move |args| {
+        let name = args
+            .string("draw")
+            .ok_or("ui.canvas needs draw = the name of a tile.canvas")?
+            .to_owned();
+        let list = doors.borrow_mut().canvas(&name);
+        let (paint, moved, left) = (list.clone(), list.clone(), list);
+        let handler = args.press_later("onPointer");
+        let drawing = canvas_with(move |size, _| {
+            let mut l = paint.borrow_mut();
+            l.size = size;
+            l.shape()
+        })
+        .w_full()
+        .h_full();
+        Ok(el()
+            .clip_soft(0.0)
+            .child(drawing)
+            .on_pointer_move_local(move |s: &mut S, e: PointerEvent, tx: &mut Tx| {
+                moved.borrow_mut().pointer = (e.x, e.y, true, e.pressing);
+                match &handler {
+                    Some(p) => p.run(
+                        s,
+                        tx,
+                        vec![
+                            ("x", number(e.x)),
+                            ("y", number(e.y)),
+                            ("w", number(e.w)),
+                            ("h", number(e.h)),
+                            ("down", Data::Bool(e.pressing)),
+                        ],
+                    ),
+                    None => tx.live_only(),
+                }
+            })
+            .on_hover_change(move |_: &mut S, on: bool, tx: &mut Tx| {
+                if !on {
+                    left.borrow_mut().pointer.2 = false;
+                }
+                tx.live_only();
+            }))
+    })
+    .props(|n| matches!(n, "draw" | "onPointer"))
+}
+
+fn button<S: 'static>() -> HostNode {
+    HostNode::new("button", |args| {
+        let t = tokens(args.dark());
+        let label = args
+            .content()
+            .or(args.string("label"))
+            .unwrap_or_default()
+            .to_owned();
+        let look = match args.string("look") {
+            Some("primary") => Look::Primary,
+            Some("quiet") => Look::Quiet,
+            Some("danger") => Look::Danger,
+            _ => Look::Plain,
+        };
+        let mut b = Button::new(label)
+            .look(look)
+            .disabled(args.flag("disabled"));
+        if let Some(p) = args.press_later("onPress") {
+            b = b.on_press_tx(move |s: &mut S, tx: &mut Tx| p.run(s, tx, vec![]));
+        }
+        Ok(b.build(&t).into())
+    })
+    .props(|n| matches!(n, "label" | "look" | "disabled" | "onPress"))
+}
+
+fn toggle<S: 'static>() -> HostNode {
+    HostNode::new("switch", |args| {
+        let t = tokens(args.dark());
+        let label = args.string("label").unwrap_or_default().to_owned();
+        let on = args.flag("on");
+        let p = args.press_later("onToggle");
+        let name = args.string("name").unwrap_or("switch").to_owned();
+        Ok(switch::<S>(
+            name,
+            &label,
+            on,
+            Beside::Label,
+            args.flag("disabled"),
+            &t,
+            move |s, tx| {
+                if let Some(p) = &p {
+                    p.run(s, tx, vec![("on", Data::Bool(!on))]);
+                }
+            },
+        )
+        .into())
+    })
+    .props(|n| matches!(n, "label" | "on" | "onToggle" | "name" | "disabled"))
+}
