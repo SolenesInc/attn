@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Provider marks never load in popped-out Sigma chats",
+  "at": "2026-12-05T19:04:06.554Z",
+  "detail": "A popped-out chat has its own State and logo cache. logo::follow skips tile windows, so the account and model picker rows keep their generic mark even when the daemon supplies a provider logo hash. Load the hashes in tile windows or share the populated cache. Independently traced at f22655c00; no live reproduction.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/harness/logo.rs",
+    "line": 209
+  },
+  "culprit": "42af907d15318b0ece13d751a34f54f2c71fdfee"
+}
