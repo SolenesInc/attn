@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: attn-tile over-account test depended on CPU speed",
+  "at": "2026-12-05T10:10:41.002Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/47502836919",
+  "repairs": "657710268"
+}
