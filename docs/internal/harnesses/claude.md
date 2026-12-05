@@ -201,7 +201,13 @@ Rules for adding claims: [Harness behavior](../harnesses.md).
   result that holds an image is never saved: past 25,000 tokens
   (`MAX_MCP_OUTPUT_TOKENS`), counting each image as 1,600, it is cut in place,
   and an image that does not fit is shrunk or replaced by `[Image left out: it
-  did not fit in the tool output limit]`.
+  did not fit in the tool output limit]`. Under
+  `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1` a script's MCP call returns the
+  content blocks with each image's data replaced by `[<n> base64 chars — image
+  bytes moved to the REPL result, subject to its per-result image cap]`. The
+  images reach the model as image blocks after the REPL result's text, at most
+  8 a REPL call, with a note counting the rest. Returning or logging the result
+  never puts base64 in context (an inner Read of a PNG did the same, measured).
 - **Upfront texts `[2.1.332]`:** a tool in the first request
   (`_meta["anthropic/alwaysLoad"]`) has its description cut at 4,096 characters,
   and the server's `instructions` are cut at 4,096 too. Only a tool loaded
