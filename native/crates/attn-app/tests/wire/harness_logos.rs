@@ -334,15 +334,20 @@ fn an_unrenderable_plugin_logo_keeps_the_fallback_mark() {
 
 const PROVIDER_HASH: &str = "0123456789abcdef0123456789abcdef";
 
-fn popped_out_chat() -> InitialStateMessage {
+fn sigma_chat(popped_out: bool) -> InitialStateMessage {
     let mut chat = tree::pane("c");
-    chat["window"] = serde_json::json!({"x": 10.0, "y": 20.0, "width": 900.0, "height": 700.0});
+    let tree = if popped_out {
+        chat["window"] = serde_json::json!({"x": 10.0, "y": 20.0, "width": 900.0, "height": 700.0});
+        tree::row(vec![tree::pane("a"), chat])
+    } else {
+        chat
+    };
     let desktop = Desktop {
         id: "d1".into(),
         name: "Work".into(),
         order_key: "a".into(),
         profile_id: "work".into(),
-        tree_json: tree::row(vec![tree::pane("a"), chat]).to_string(),
+        tree_json: tree.to_string(),
         panes: vec![DesktopPane {
             desktop_id: "d1".into(),
             pane_id: "c".into(),
@@ -373,14 +378,17 @@ fn popped_out_chat() -> InitialStateMessage {
     }
 }
 
-/// The painted instances inside `key` in tile window `window`, by render kind and UV.
-fn painted_in_tile(world: &World, window: &str, key: &str) -> Vec<(u32, [u32; 4])> {
-    let runtime = world.tile_runtime(window);
+/// The painted instances inside `key` in tile window `window`, or in the main window when
+/// `window` is none, by render kind and UV.
+fn painted_in(world: &World, window: Option<&str>, key: &str) -> Vec<(u32, [u32; 4])> {
+    let (runtime, screen) = match window {
+        Some(window) => (world.tile_runtime(window), world.tile_screen(window)),
+        None => (world.runtime(), world.screen()),
+    };
     let scale = runtime.env.scale;
-    let [x, y, w, h] = world
-        .tile_screen(window)
+    let [x, y, w, h] = screen
         .bounds(Target::key(key))
-        .unwrap_or_else(|| panic!("tile window {window} shows {key}"))
+        .unwrap_or_else(|| panic!("{window:?} shows {key}"))
         .map(|v| v * scale);
     runtime
         .instances
@@ -400,12 +408,21 @@ fn painted_in_tile(world: &World, window: &str, key: &str) -> Vec<(u32, [u32; 4]
 }
 
 #[test]
+fn a_chat_draws_its_providers_mark_in_the_model_picker() {
+    picker_draws_the_providers_mark(false);
+}
+
+#[test]
 fn a_popped_out_chat_draws_its_providers_mark_in_the_model_picker() {
+    picker_draws_the_providers_mark(true);
+}
+
+fn picker_draws_the_providers_mark(popped_out: bool) {
     let mut sigma = built_in_harnesses()[0].clone();
     sigma.id = "sigma".into();
     sigma.name = "Sigma".into();
     let daemon = Daemon::scripted()
-        .state(popped_out_chat())
+        .state(sigma_chat(popped_out))
         .harnesses(vec![sigma]);
     daemon.on("harness_models", |_| {
         message(attn_protocol::HarnessModelsResultMessage::new())
@@ -430,8 +447,8 @@ fn a_popped_out_chat_draws_its_providers_mark_in_the_model_picker() {
     let mut world = World::start(daemon);
     world.open_desktop();
     let windows = world.tile_windows();
-    assert_eq!(windows.len(), 1, "{windows:?}");
-    let window = windows[0].key.clone();
+    assert_eq!(windows.len(), usize::from(popped_out), "{windows:?}");
+    let window = windows.first().map(|w| w.key.clone());
     world.daemon.deliver(
         "wire-client/chat",
         1,
@@ -441,25 +458,27 @@ fn a_popped_out_chat_draws_its_providers_mark_in_the_model_picker() {
     );
     world.settle();
 
-    world.tile_gesture(&window, |app| {
-        app.click(Target::key("settings.route.chat.chat"))
-    });
+    let chip = Target::key("settings.route.chat.chat");
+    match &window {
+        Some(window) => world.tile_gesture(window, |app| app.click(chip)),
+        None => world.gesture(|app| app.click(chip)),
+    }
     let row = "settings.route-picker.sign-in.openai";
-    let generic = painted_in_tile(&world, &window, row);
+    let generic = painted_in(&world, window.as_deref(), row);
 
     let asked = world
         .daemon
         .sent_of("harness_logo")
         .into_iter()
         .find(|r| r["hash"] == PROVIDER_HASH)
-        .expect("the popped-out chat asks for its provider's mark");
+        .expect("the chat asks for its provider's mark");
     world.daemon.reply_to(&asked, answer_logo(Some(HASH_A)));
     world.settle();
 
     assert_ne!(
-        painted_in_tile(&world, &window, row),
+        painted_in(&world, window.as_deref(), row),
         generic,
         "the sign-in row draws ChatGPT's mark in place of the generic one"
     );
-    assert!(world.tile_windows_are_at_rest());
+    assert!(world.runtime_is_at_rest() && world.tile_windows_are_at_rest());
 }
