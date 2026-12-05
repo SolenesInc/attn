@@ -1,0 +1,1 @@
+`attn view read` now lists a scripted view's run state and script problems only from tiles in the caller's own profile. Before, it matched the app's reports by view file across every profile, so a view file shown in one profile told another profile's agents whether its script ran and why it failed.
