@@ -511,6 +511,7 @@ pub(crate) fn view(state: &State, cx: &mut rune::Cx<State>) -> El {
         .h_full()
         .fill(t.bg_app)
         .on_window_focus(crate::terminal::window_focused)
+        .on_paste_content(crate::keys::on_paste)
         .on_layout(|state: &mut State, [_, _, w, _]: [f32; 4]| {
             if state.notebook.window_w != w {
                 state.notebook.window_w = w;
@@ -522,6 +523,7 @@ pub(crate) fn view(state: &State, cx: &mut rune::Cx<State>) -> El {
     let mut layers = Vec::new();
     crate::garden::overlay(state, &t, &mut layers);
     crate::settings::route_overlay(state, &t, cx.env().scale, &mut layers);
+    crate::chat::overlays(state, &t, &mut layers);
     if super::shows_mark_card(state) {
         layers.extend(super::header_popover(state, &t));
     }

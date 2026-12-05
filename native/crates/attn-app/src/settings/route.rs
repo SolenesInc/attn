@@ -1649,6 +1649,19 @@ pub(super) fn open(
     super::invalidate(state);
 }
 
+pub(super) fn open_effort(state: &mut State, target: Target, tx: &mut Tx) {
+    if picker(state).is_some_and(|p| p.target.id == target.id) {
+        close(state, tx);
+        return;
+    }
+    open(state, target, (None, None), tx);
+    if let Some(p) = picker_mut(state)
+        && p.column == Column::Models
+    {
+        p.column = Column::Efforts;
+    }
+}
+
 /// Closes the picker; the keyboard goes back to what opened it.
 pub(crate) fn close(state: &mut State, _: &mut Tx) {
     state.window.settings.route_picker = None;

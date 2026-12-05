@@ -5,14 +5,16 @@
 use rune::{Cx, El, Playground, Story, col};
 
 use crate::blocks::{
-    CallLine, CallMark, DiffSign, Kept, Setup, call_detail, chat_ask, chat_composer, chat_dock,
-    chat_field, chat_footer, chat_jobs, chat_notice, chat_row, chat_rows, chat_state, job_line,
-    person_said, within_work, work_line,
+    CallLine, CallMark, DiffSign, Kept, RowGap, Setup, UserRun, call_detail, chat_ask,
+    chat_composer, chat_dock, chat_field, chat_footer, chat_jobs, chat_notice, chat_queue_tray,
+    chat_row, chat_rows, chat_stash_drawer, chat_stash_row, chat_stash_shoulder, chat_state,
+    chat_state_aside, chat_state_part, folded_body, inbound_pill, job_line, minimap_preview,
+    minimap_tick, person_said, spaced_row, status_lane, thought_row, within_work, work_line,
+    work_rail,
 };
 use crate::colors::scheme_for;
 use crate::system::{Button, FieldState, Look, Size, Type, keys_hint, line_box, words};
 
-/// What a chat story shows: the state its variant sets.
 #[derive(Default)]
 pub struct Chats {
     pub long: bool,
@@ -36,15 +38,11 @@ pub enum Step {
     Failed,
 }
 
-/// How wide the chat's tile stands.
 #[derive(Default, Clone, Copy)]
 pub enum Width {
-    /// Wide enough for the chat's whole reading measure and its inset.
     #[default]
     Wide,
-    /// One tile filling the smallest window, 800 by 600 at 150% text: 533 points.
     Narrow,
-    /// That window split in two tiles side by side.
     Smallest,
 }
 
@@ -58,8 +56,6 @@ impl Width {
     }
 }
 
-/// The chat stories, by name, with the keys of what they draw and the variants they add to the
-/// common ones: what the state sheets and the rule tests read.
 pub const CHAT_SUBJECTS: &[(&str, &[&str], &[&str])] = &[
     ("Blocks/Chat", &["chat.stage"], &["Cut"]),
     (
@@ -77,7 +73,6 @@ pub const CHAT_SUBJECTS: &[(&str, &[&str], &[&str])] = &[
     ),
 ];
 
-/// A subject too long for any call line: a command with its whole argument list.
 const LONG_SUBJECT: &str = "cargo test -p attn-app --test wire chat_tile -- --nocapture --test-threads 1 --include-ignored";
 
 pub fn stories<S: 'static>(playground: Playground<S>) -> Playground<S> {
@@ -133,7 +128,12 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
             short.to_owned()
         }
     };
-    let call = |key: &str, verb: &str, short: &str, mark: CallMark, opens: Option<bool>| {
+    let call = |key: &str,
+                verb: &str,
+                short: &str,
+                mark: CallMark,
+                opens: Option<bool>,
+                repeat: Option<usize>| {
         CallLine {
             kind: &crate::icon::TERMINAL,
             verb: verb.to_owned(),
@@ -143,6 +143,7 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
                 .then(|| "What the model said the call is for, at length".to_owned()),
             added: (opens == Some(true)).then_some(3),
             removed: (opens == Some(true)).then_some(2),
+            repeat,
             took: (mark == CallMark::Done).then(|| "1.4s".to_owned()),
             mark,
             opens,
@@ -155,33 +156,98 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
         (DiffSign::Removed, "-    tokens.pop();".to_owned()),
         (DiffSign::Added, "+    out.extend(tokens);".to_owned()),
     ];
+    let button = |label: &'static str, key: &str, look: Look| {
+        El::from(Button::new(label).look(look).size(Size::Compact).build(&t)).key(key.to_owned())
+    };
     let rows = chat_rows("chat")
         .w(s.width.points())
-        .child(chat_notice("Started with claude-opus-5-5", t.text_tertiary))
-        .child(
-            person_said(said("The parser drops the last token. Can you fix it?"), &t)
-                .key("chat.person"),
-        )
-        .child(chat_row(
-            work_line(
-                true,
-                "Worked for 16s".to_owned(),
-                "read 1 file · 1 edit in 1 file · ran 1 command".to_owned(),
+        .child(spaced_row(
+            chat_notice("Started with claude-opus-5-5", t.text_tertiary),
+            RowGap::Large,
+        ))
+        .child(spaced_row(
+            inbound_pill(
+                "chief".to_owned(),
+                if s.long {
+                    LONG_SUBJECT.to_owned()
+                } else {
+                    "Seed s-123 needs a fix".to_owned()
+                },
+                &t,
+            )
+            .key("chat.inbound"),
+            RowGap::Large,
+        ))
+        .child(spaced_row(
+            person_said(
+                folded_body(
+                    said("The parser drops the last token. Can you fix it?"),
+                    false,
+                ),
+                UserRun {
+                    above: false,
+                    below: true,
+                },
                 None,
                 &t,
-            ),
-            false,
-            &t,
+            )
+            .key("chat.person"),
+            RowGap::Joined,
         ))
-        .child(within_work(
+        .child(spaced_row(
+            person_said(
+                folded_body(said("Keep the existing tests green."), false),
+                UserRun {
+                    above: true,
+                    below: false,
+                },
+                None,
+                &t,
+            )
+            .key("chat.person.joined"),
+            RowGap::Large,
+        ))
+        .child(spaced_row(
             chat_row(
-                call("chat.read", "Read", "src/parser.rs", CallMark::Done, None),
+                thought_row(false, false, "Thought · 3s".to_owned(), None, &t),
+                false,
+                &t,
+            )
+            .key("chat.thought"),
+            RowGap::Small,
+        ))
+        .child(spaced_row(
+            chat_row(
+                work_line(
+                    true,
+                    "Worked for 16s".to_owned(),
+                    "1 edit in 1 file · ran 1 command · read 1 file".to_owned(),
+                    None,
+                    &t,
+                ),
                 false,
                 &t,
             ),
-            &t,
+            RowGap::Small,
         ))
         .child(within_work(
+            work_rail(&t).key("chat.work.rail"),
+            chat_row(
+                call(
+                    "chat.read",
+                    "Read",
+                    "src/parser.rs",
+                    CallMark::Done,
+                    None,
+                    Some(3),
+                ),
+                false,
+                &t,
+            ),
+            RowGap::Small,
+        ))
+        .child(within_work(
+            work_rail(&t).key("chat.work.rail.edit"),
             chat_row(
                 col()
                     .key("chat.edit.open")
@@ -192,6 +258,7 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
                         "src/parser.rs",
                         CallMark::Done,
                         Some(true),
+                        None,
                     ))
                     .child(call_detail(
                         change,
@@ -205,48 +272,58 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
                 true,
                 &t,
             ),
-            &t,
+            RowGap::Small,
         ))
-        .child(chat_row(
-            call(
-                "chat.running",
-                "Running",
-                "cargo test",
-                CallMark::Running,
-                Some(false),
+        .child(spaced_row(
+            chat_row(
+                call(
+                    "chat.running",
+                    "Running",
+                    "cargo test",
+                    CallMark::Running,
+                    Some(false),
+                    None,
+                ),
+                false,
+                &t,
             ),
-            false,
-            &t,
+            RowGap::Small,
         ))
-        .child(chat_row(
-            call(
-                "chat.waiting",
-                "Wants to run",
-                "rm -rf target",
-                CallMark::Waiting,
-                None,
+        .child(spaced_row(
+            chat_row(
+                call(
+                    "chat.waiting",
+                    "Wants to run",
+                    "rm -rf target",
+                    CallMark::Waiting,
+                    None,
+                    None,
+                ),
+                false,
+                &t,
             ),
-            false,
-            &t,
+            RowGap::Medium,
         ))
-        .child(said("Fixed: the loop now reads to the end of the input."));
+        .child(spaced_row(
+            said("Fixed: the loop now reads to the end of the input."),
+            RowGap::None,
+        ));
+    let lane = status_lane("chat.status_lane", Some("Working…".to_owned()), &t).w(s.width.points());
     let strip = chat_state(
         "chat.state",
-        vec![(
-            "chat.status".to_owned(),
+        vec![chat_state_part(
+            "chat.status",
             "Waiting for you: 1 approval".to_owned(),
             t.state_approval,
         )],
         vec![
-            ("chat.model".to_owned(), "Opus 5.5 · high".to_owned()),
-            ("chat.tokens".to_owned(), "48.2k tokens".to_owned()),
+            button("Compact", "chat.detail", Look::Quiet),
+            chat_state_aside("chat.model", "Opus 5.5 · high".to_owned(), &t),
+            chat_state_aside("chat.tokens", "48.2k tokens".to_owned(), &t),
         ],
         &t,
     );
     let width = s.width.points();
-    let button = |label: &'static str, key: &str, look: Look| {
-        El::from(Button::new(label).look(look).size(Size::Compact).build(&t)).key(key.to_owned())
-    };
     let question = if s.long {
         format!("Allow bash on {LONG_SUBJECT}?")
     } else {
@@ -307,10 +384,54 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
         ],
         &t,
     );
+    let queued = chat_queue_tray(
+        "chat.queue_tray",
+        vec![
+            (
+                "chat.queue_tray.0".to_owned(),
+                if s.long {
+                    LONG_SUBJECT.to_owned()
+                } else {
+                    "Also check edge cases in the lexer".to_owned()
+                },
+            ),
+            ("chat.queue_tray.1".to_owned(), "Then run clippy".to_owned()),
+        ],
+        &t,
+    );
+    let stash = chat_stash_drawer(
+        "chat.stash_menu",
+        2,
+        vec![
+            chat_stash_row(
+                "chat.stash_menu.0",
+                if s.long {
+                    LONG_SUBJECT.to_owned()
+                } else {
+                    "Follow up on parser benchmarks".to_owned()
+                },
+                true,
+                button("×", "chat.stash_menu.del.0", Look::Quiet),
+                &t,
+            ),
+            chat_stash_row(
+                "chat.stash_menu.1",
+                "Check error spans".to_owned(),
+                false,
+                button("×", "chat.stash_menu.del.1", Look::Quiet),
+                &t,
+            ),
+        ],
+        keys_hint(["↑↓", "↩"], "restore", &t),
+        &t,
+    );
     let writing = chat_dock(
         "chat.dock",
         vec![
             jobs,
+            chat_stash_shoulder(button("Stash · 2", "chat.stash_badge", Look::Quiet)),
+            stash,
+            queued,
             chat_composer(
                 chat_field(&rune::TextEdit::default(), "Message the chat", &t).key("chat.composer"),
                 &t,
@@ -322,20 +443,32 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
                     t.text_secondary,
                 )),
                 vec![
-                    button("Continue", "chat.continue", Look::Plain),
-                    button("Send", "chat.send", Look::Primary),
+                    button("Queue", "chat.send", Look::Primary),
+                    button("Stop", "chat.stop", Look::Plain),
                 ],
             ),
         ],
         &t,
     );
+    let minimap_sample = col()
+        .key("chat.minimap.sample")
+        .child(minimap_tick(24.0, true, true, &t))
+        .child(minimap_tick(16.0, false, false, &t))
+        .child(minimap_preview(
+            "chat.minimap.preview",
+            "Fix the parser bug".to_owned(),
+            Some("Updated parse_line so the last token is kept.".to_owned()),
+            &t,
+        ));
     col()
         .key("chat.stage")
         .fill(t.bg_tile)
         .child(rows)
+        .child(lane)
         .child(strip.w(width))
         .child(asked.w(width))
         .child(writing.w(width))
+        .child(minimap_sample)
 }
 
 /// A provider's setup in a picker's pane, in the step the variant sets.

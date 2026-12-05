@@ -524,6 +524,9 @@ pub(crate) fn on_paste(state: &mut State, content: &ClipboardContent, tx: &mut T
     if !content.text().is_empty() && crate::notebook::paste(state, content.text(), tx) {
         return;
     }
+    if !content.text().is_empty() && crate::chat::paste(state, content.text(), tx) {
+        return;
+    }
     let Some(id) = keyboard_terminal(state, tx) else {
         return;
     };
@@ -579,6 +582,9 @@ pub(crate) fn on_field_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> boo
         return false;
     }
     if crate::asks::is_open(state) && crate::asks::panel_key(state, ev, tx) {
+        return true;
+    }
+    if crate::chat::on_field_key(state, ev, tx) {
         return true;
     }
     let focus = Focus {

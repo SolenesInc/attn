@@ -1,24 +1,26 @@
 //! The strip under a chat that says how it stands: working and for how long, what waits for the
 //! person, whether it is live, and its model and spend.
 
-use attn_client::{Chat, Connection, Facts, Live};
+use attn_client::{Chat, Connection, Facts, Live, RowKind};
 use attn_ui::Tokens;
+use attn_ui::blocks::{chat_state, chat_state_aside, chat_state_part};
+use attn_ui::system::{Button, Look, Size};
 use rune::El;
 use serde_json::Value;
 
+use super::{Tile, Tiles};
 use crate::State;
 use crate::settings::route::ChipWords;
 
 pub(super) fn build(
-    pane: &str,
-    chat: &Chat,
-    (facts, chip): (&Facts, Option<&ChipWords>),
+    (pane, session): (&str, &str),
+    (chat, tile, tiles, facts, chip): (&Chat, &Tile, &Tiles, &Facts, Option<&ChipWords>),
     now_ms: i64,
     t: &Tokens,
 ) -> El {
     let state = chat.state().cloned().unwrap_or_default();
     let key = |part: &str| format!("tile.{pane}.chat.{part}");
-    let mut said = Vec::new();
+    let mut said: Vec<El> = Vec::new();
     let live = facts.connection == Connection::Connected && *chat.live() == Live::Watching;
     if !live {
         let why = match chat.live() {
@@ -29,7 +31,7 @@ pub(super) fn build(
             ),
             Live::Watching | Live::Closed => "Not live: showing what this app held".to_owned(),
         };
-        said.push((key("live"), why, t.warning));
+        said.push(chat_state_part(key("live"), why, t.warning));
     }
     let approvals = state
         .get("approvals")
@@ -50,19 +52,27 @@ pub(super) fn build(
         Some("waiting") => t.state_approval,
         _ => t.text_tertiary,
     };
-    said.push((key("status"), status, ink));
+    said.push(chat_state_part(key("status"), status, ink));
     if state.get("compacting").is_some() {
-        said.push((key("compacting"), "Compacting".to_owned(), t.text_tertiary));
+        said.push(chat_state_part(
+            key("compacting"),
+            "Compacting".to_owned(),
+            t.text_tertiary,
+        ));
     }
     if let Some(error) = state
         .get("retry")
         .and_then(|r| r.get("error"))
         .and_then(Value::as_str)
     {
-        said.push((key("retry"), format!("Retrying: {error}"), t.warning));
+        said.push(chat_state_part(
+            key("retry"),
+            format!("Retrying: {error}"),
+            t.warning,
+        ));
     }
     if let Some(why) = state.get("compactionFailed").and_then(Value::as_str) {
-        said.push((
+        said.push(chat_state_part(
             key("compaction"),
             format!("Compaction failed: {why}"),
             t.warning,
@@ -77,20 +87,40 @@ pub(super) fn build(
             "{queued} {} queued",
             if queued == 1 { "message" } else { "messages" }
         );
-        said.push((key("inbox"), queued, t.text_secondary));
+        said.push(chat_state_part(key("inbox"), queued, t.text_secondary));
     }
-    let mut aside = Vec::new();
+    let mut aside: Vec<El> = Vec::new();
+    let detail_open = tiles
+        .detail_menu
+        .as_ref()
+        .is_some_and(|(p, s)| p == pane && s == session);
+    let (pane_detail, session_detail) = (pane.to_owned(), session.to_owned());
+    aside.push(
+        El::from(
+            Button::new(tile.detail.label())
+                .look(Look::Quiet)
+                .size(Size::Compact)
+                .expanded(detail_open)
+                .on_press(move |state: &mut State| {
+                    super::toggle_detail_menu(state, &pane_detail, &session_detail)
+                })
+                .build(t),
+        )
+        .key(key("detail"))
+        .label(format!("Detail: {}", tile.detail.label())),
+    );
     let model = chip.and_then(|chip| chip.said().model_and_effort());
     if let Some(model) = model.or_else(|| model_id(&state)) {
-        aside.push((key("model"), model));
+        aside.push(chat_state_aside(key("model"), model, t));
     }
     if let Some(tokens) = state.get("tokens").and_then(Value::as_f64) {
-        aside.push((
+        aside.push(chat_state_aside(
             key("tokens"),
             crate::desktop::usage::compact_tokens(tokens as i64),
+            t,
         ));
     }
-    attn_ui::blocks::chat_state(key("state"), said, aside, t)
+    chat_state(key("state"), said, aside, t)
 }
 
 /// Whether the chat says which model it runs on.
@@ -112,7 +142,50 @@ fn model_id(state: &Value) -> Option<String> {
     })
 }
 
-/// How long a run has worked, as the strip ticks it: seconds, then minutes and seconds.
+pub(super) fn status_lane_label(chat: &Chat) -> Option<Option<String>> {
+    let state = chat.state()?;
+    let working = state.get("status").and_then(Value::as_str) == Some("working");
+    let compacting = state.get("compacting").is_some();
+    let retry = state
+        .get("retry")
+        .and_then(|r| r.get("error"))
+        .and_then(Value::as_str);
+    if !working && !compacting && retry.is_none() {
+        return None;
+    }
+    if compacting {
+        return Some(Some("Compacting…".to_owned()));
+    }
+    if let Some(err) = retry {
+        return Some(Some(format!("Retrying: {err}")));
+    }
+    if let Some(last) = chat.rows().next_back() {
+        let v = last.value();
+        match last.kind() {
+            Some(RowKind::Reasoning) => return Some(None),
+            Some(RowKind::Assistant)
+                if v.get("streaming").and_then(Value::as_bool) == Some(true) =>
+            {
+                return Some(None);
+            }
+            Some(RowKind::Call) if v.get("status").and_then(Value::as_str) == Some("running") => {
+                let verb = super::rows::verb(
+                    v.get("kind").and_then(Value::as_str).unwrap_or_default(),
+                    v.get("name").and_then(Value::as_str).unwrap_or_default(),
+                    "running",
+                );
+                let label = match v.get("subject").and_then(Value::as_str) {
+                    Some(subject) if !subject.is_empty() => format!("{verb} {subject}…"),
+                    _ => format!("{verb}…"),
+                };
+                return Some(Some(label));
+            }
+            _ => {}
+        }
+    }
+    Some(Some("Working…".to_owned()))
+}
+
 fn elapsed(ms: i64) -> String {
     let seconds = (ms.max(0) / 1000) as u64;
     match seconds {
@@ -121,9 +194,11 @@ fn elapsed(ms: i64) -> String {
     }
 }
 
-/// When the strip of a chat this window shows next changes on its own: the next second of a
-/// run that works, while the window and its tiles are in view.
-pub(crate) fn next_change(state: &State, now_ms: i64) -> Option<i64> {
+pub(super) fn working_tick(state: &State, now_ms: i64) -> Option<i64> {
+    working_next_change(state, now_ms).map(|_| now_ms / 1000)
+}
+
+fn working_next_change(state: &State, now_ms: i64) -> Option<i64> {
     let tiles_show =
         state.window.tile.is_some() || state.window.view == crate::shell::View::Desktop;
     if state.hidden || !tiles_show {
@@ -135,9 +210,17 @@ pub(crate) fn next_change(state: &State, now_ms: i64) -> Option<i64> {
             .chats
             .get(session)
             .and_then(|chat| chat.state())
-            .and_then(|state| state.get("status"))
-            .and_then(Value::as_str)
-            == Some("working")
+            .is_some_and(|state| {
+                state.get("status").and_then(Value::as_str) == Some("working")
+                    && state.get("since").and_then(Value::as_f64).is_some()
+            })
     });
     working.then(|| (now_ms / 1000 + 1) * 1000)
+}
+
+pub(crate) fn next_change(state: &State, now_ms: i64) -> Option<i64> {
+    working_next_change(state, now_ms)
+        .into_iter()
+        .chain(super::talk::next_change(state, now_ms))
+        .min()
 }

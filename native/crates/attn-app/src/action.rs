@@ -162,6 +162,7 @@ macro_rules! actions {
             OpenLauncherTips,
             /// Save a report for tracing a stuck terminal.
             CreateDiagnosticReport,
+            SetChatDetail { session: String, preset: crate::chat::DetailPreset },
         }
 
         impl Action {
@@ -226,6 +227,7 @@ macro_rules! actions {
                     Action::OpenWhatsNew => "whatsNew.open",
                     Action::OpenLauncherTips => "launcherTips.open",
                     Action::CreateDiagnosticReport => "diagnosticReport.create",
+                    Action::SetChatDetail { .. } => "chat.detail.set",
                 }
             }
 
@@ -293,6 +295,7 @@ macro_rules! actions {
                     Action::OpenWhatsNew => "What's new",
                     Action::OpenLauncherTips => "Launcher tips",
                     Action::CreateDiagnosticReport => "Create diagnostic report",
+                    Action::SetChatDetail { .. } => "Set chat detail",
                 }
             }
 

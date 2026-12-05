@@ -217,7 +217,7 @@ fn a_chat_pane_on_the_shown_desktop_lists_its_chat_s_rows_and_keeps_them_when_th
     assert!(says(&world, "Worked for 16s"));
     assert!(says(
         &world,
-        "read 1 file · 3 edits in 2 files · ran 1 command"
+        "3 edits in 2 files · ran 1 command · read 1 file"
     ));
     assert!(says(&world, "Ready"));
     assert!(says(&world, "1.2k tokens"));
@@ -967,8 +967,8 @@ fn a_call_the_chat_asks_about_waits_for_the_words_being_written_then_return_allo
     };
     change(&mut world, 2, asks("ap1"));
     assert!(
-        says(&world, "Allow bash on cargo test?"),
-        "{}",
+        !says(&world, "Allow bash on cargo test?"),
+        "an approval arriving while typing stays held during the typing guard:\n{}",
         world.screen()
     );
     assert_eq!(
@@ -984,6 +984,11 @@ fn a_call_the_chat_asks_about_waits_for_the_words_being_written_then_return_allo
     assert!(
         sent(&world, "chat_approve").is_empty(),
         "Return meant for the words never answers the call"
+    );
+    assert!(
+        says(&world, "Allow bash on cargo test?"),
+        "sending releases the held approval so it docks above the composer:\n{}",
+        world.screen()
     );
 
     press(&mut world, Key::Escape);
@@ -1020,6 +1025,7 @@ fn a_call_the_chat_asks_about_waits_for_the_words_being_written_then_return_allo
         2,
         "a call answered is answered once"
     );
+    world.advance(Duration::from_millis(1500));
     assert!(world.runtime_is_at_rest());
 }
 
@@ -1409,4 +1415,1097 @@ fn the_picker_of_a_chat_on_an_outpost_lists_the_outpost_s_models_and_never_asks_
         chip.ends_with(&format!("› {strip}")),
         "the chip names the same model: {chip}"
     );
+}
+
+fn long_prompt(lines: usize) -> String {
+    (1..=lines)
+        .map(|i| format!("Line {i}: checking the full timeline details across this long prompt."))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[test]
+fn desktop_switch_preserves_open_work_selection_detail_preset_and_user_fold() {
+    let daemon = Daemon::scripted();
+    daemon.answer_in_turn(
+        "chat_rows",
+        [
+            Answer::Rows(json!({"rows": [call("c1", 2)]})),
+            Answer::Rows(json!({"rows": [call("c1", 2)]})),
+        ],
+    );
+    let mut world = start(daemon);
+    let tall = long_prompt(32);
+    let initial_rows = json!([
+        {"_tag": "user", "id": "u1", "entry": 1, "text": tall},
+        work_row(),
+        {"_tag": "assistant", "id": "a1", "entry": 4, "text": "Fixed it."},
+    ]);
+    emit(&mut world, 1, true, timeline(initial_rows.clone(), idle()));
+
+    assert!(says(&world, "Show more"), "{}", world.screen());
+    world.gesture(|app| app.click(Target::key("tile.c.chat.fold.u1")));
+    world.settle();
+    assert!(says(&world, "Show less"), "{}", world.screen());
+
+    world.gesture(|app| app.click(Target::key(row("w1"))));
+    world.settle();
+    assert_eq!(shown(&world), ["u1", "w1", "w1/c1", "a1"]);
+
+    press_chord(&mut world, "mod+alt+v");
+    press_chord(&mut world, "mod+alt+v");
+    assert!(says(&world, "Quiet"), "{}", world.screen());
+
+    press(&mut world, Key::Down);
+    press(&mut world, Key::Down);
+    assert_eq!(selected(&world).as_deref(), Some(row("a1").as_str()));
+
+    let switch = |world: &mut World, desktop_id: &str, revision: i64| {
+        world.daemon.emit(ProfileArrangementChangedMessage {
+            profile: Profile {
+                id: "work".into(),
+                name: "Work".into(),
+                current_desktop_id: desktop_id.into(),
+                ..Profile::default()
+            },
+            desktops: vec![
+                desktop(pane("c"), revision),
+                Desktop {
+                    id: "work/desktop_2".into(),
+                    profile_id: "work".into(),
+                    name: "Desktop 2".into(),
+                    shortcut_slot: Some(2),
+                    order_key: "2".into(),
+                    revision,
+                    ..Desktop::default()
+                },
+            ],
+            ..ProfileArrangementChangedMessage::new()
+        });
+        world.settle();
+    };
+    switch(&mut world, "work/desktop_2", 2);
+    switch(&mut world, DESKTOP, 3);
+    emit(&mut world, 1, true, timeline(initial_rows, idle()));
+
+    assert!(says(&world, "Show less"), "user fold toggle stays expanded");
+    assert!(says(&world, "Quiet"), "detail preset stays Quiet");
+    assert_eq!(shown(&world), ["u1", "w1", "w1/c1", "a1"]);
+    assert_eq!(selected(&world).as_deref(), Some(row("a1").as_str()));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn clicking_the_collapse_rail_collapses_unfolded_work_and_repeats_dedup_with_count() {
+    let daemon = Daemon::scripted();
+    let read_call = |id: &str, entry: i64| {
+        json!({"_tag": "call", "id": id, "entry": entry, "kind": "read", "name": "read",
+               "status": "done", "subject": "src/lib.rs", "ms": 200})
+    };
+    daemon.answer_in_turn(
+        "chat_rows",
+        [Answer::Rows(json!({"rows": [
+            read_call("r1", 2),
+            read_call("r2", 3),
+            read_call("r3", 4),
+            call("e1", 5),
+        ]}))],
+    );
+    let mut world = opened(daemon);
+
+    world.gesture(|app| app.click(Target::key(row("w1"))));
+    world.settle();
+    assert_eq!(shown(&world), ["u1", "w1", "w1/r1", "w1/e1", "a1"]);
+    assert!(says(&world, "×3"), "{}", world.screen());
+    assert!(says(&world, "600ms"), "{}", world.screen());
+
+    world.gesture(|app| app.click(Target::key("tile.c.chat.rail.w1/r1")));
+    world.settle();
+    assert_eq!(shown(&world), ["u1", "w1", "a1"]);
+    assert_eq!(selected(&world).as_deref(), Some(row("w1").as_str()));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn detail_presets_filter_timeline_via_menu_chord_and_palette_while_always_keeping_errors() {
+    let daemon = Daemon::scripted();
+    daemon.answer_in_turn(
+        "chat_rows",
+        [Answer::Rows(json!({"rows": [call("c1", 3)]}))],
+    );
+    daemon.on("get_command_usage", |r| {
+        message(attn_protocol::GetCommandUsageResultMessage {
+            request_id: r["request_id"].as_str().unwrap().into(),
+            profile_id: r["profile_id"].as_str().unwrap().into(),
+            success: true,
+            entries: Vec::new(),
+            ..attn_protocol::GetCommandUsageResultMessage::new()
+        })
+    });
+    daemon.on("record_command_usage", |r| {
+        message(attn_protocol::RecordCommandUsageResultMessage {
+            request_id: r["request_id"].as_str().unwrap().into(),
+            success: true,
+            ..attn_protocol::RecordCommandUsageResultMessage::new()
+        })
+    });
+    let mut world = start(daemon);
+    let all_rows = json!([
+        {"_tag": "user", "id": "u1", "entry": 1, "text": "Run the suite"},
+        {"_tag": "reasoning", "id": "t1", "entry": 2, "text": "Checking tests", "ms": 1200},
+        {"_tag": "work", "id": "w1", "from": 3, "to": 3, "ms": 2000, "calls": {"edit": 1}, "files": 1},
+        {"_tag": "call", "id": "ok1", "entry": 4, "kind": "read", "name": "read", "status": "done", "subject": "README.md"},
+        {"_tag": "call", "id": "fail1", "entry": 5, "kind": "execute", "name": "bash", "status": "failed", "subject": "cargo test"},
+        {"_tag": "notice", "id": "n1", "entry": 6, "text": "Compacted context"},
+        {"_tag": "assistant", "id": "a1", "entry": 7, "text": "Tests failed."},
+        {"_tag": "end", "id": "e1", "entry": 8, "outcome": "error", "message": "rate limit reached"},
+    ]);
+    emit(&mut world, 1, true, timeline(all_rows, idle()));
+
+    assert_eq!(
+        shown(&world),
+        ["u1", "t1", "w1", "ok1", "fail1", "n1", "a1", "e1"]
+    );
+    assert!(!world.screen().get(Target::key(row("w1"))).is("expanded"));
+    assert!(!world.screen().get(Target::key(row("t1"))).is("expanded"));
+
+    press_chord(&mut world, "mod+alt+v");
+    assert!(says(&world, "Detailed"), "{}", world.screen());
+    assert!(world.screen().get(Target::key(row("w1"))).is("expanded"));
+    assert!(world.screen().get(Target::key(row("t1"))).is("expanded"));
+    assert_eq!(
+        shown(&world),
+        ["u1", "t1", "w1", "w1/c1", "ok1", "fail1", "n1", "a1", "e1"]
+    );
+
+    press_chord(&mut world, "mod+alt+v");
+    assert!(says(&world, "Quiet"), "{}", world.screen());
+    assert_eq!(shown(&world), ["u1", "w1", "fail1", "a1", "e1"]);
+
+    world.gesture(|app| app.key(super::palette::chord(attn_app::Action::UiCommandPalette)));
+    world.settle();
+    world.gesture(|app| app.type_text("Chat detail: Text only"));
+    world.settle();
+    press(&mut world, Key::Enter);
+    assert!(says(&world, "Text only"), "{}", world.screen());
+    assert_eq!(shown(&world), ["u1", "fail1", "a1", "e1"]);
+    assert!(says(&world, "rate limit reached"));
+
+    world.gesture(|app| app.click(Target::key("tile.c.chat.detail")));
+    world.settle();
+    world.gesture(|app| app.click(Target::key("tile.c.chat.detail.popover.compact")));
+    world.settle();
+    assert!(says(&world, "Compact"), "{}", world.screen());
+    assert_eq!(
+        shown(&world),
+        ["u1", "t1", "w1", "ok1", "fail1", "n1", "a1", "e1"]
+    );
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn thought_row_streams_live_then_collapses_and_status_lane_appears_only_while_working() {
+    let mut world = start(Daemon::scripted());
+    let streaming_rows = json!([
+        {"_tag": "user", "id": "u1", "entry": 1, "text": "Diagnose the crash"},
+        {"_tag": "reasoning", "id": "t1", "entry": 2, "text": "Inspecting stack trace frames", "streaming": true},
+    ]);
+    emit(
+        &mut world,
+        1,
+        true,
+        timeline(
+            streaming_rows,
+            json!({"status": "working", "approvals": []}),
+        ),
+    );
+
+    assert!(says(&world, "Thinking…"), "{}", world.screen());
+    assert!(says(&world, "Inspecting stack trace frames"));
+    let lane = world
+        .screen()
+        .bounds(Target::key("tile.c.chat.status_lane"))
+        .expect("working turn draws fixed-height status lane");
+    assert!((lane[3] - 24.0).abs() <= 1.0, "{lane:?}");
+
+    let finished_rows = json!([
+        {"_tag": "user", "id": "u1", "entry": 1, "text": "Diagnose the crash"},
+        {"_tag": "reasoning", "id": "t1", "entry": 2, "text": "Inspecting stack trace frames", "ms": 1400},
+        {"_tag": "assistant", "id": "a1", "entry": 3, "text": "Found it."},
+    ]);
+    emit(&mut world, 2, true, timeline(finished_rows, idle()));
+
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.status_lane"))
+            .is_none(),
+        "status lane hides when idle"
+    );
+    assert!(says(&world, "Thought · 1s"), "{}", world.screen());
+    assert!(!world.screen().get(Target::key(row("t1"))).is("expanded"));
+    assert!(!says(&world, "Inspecting stack trace frames"));
+
+    world.gesture(|app| app.click(Target::key(row("t1"))));
+    world.settle();
+    assert!(world.screen().get(Target::key(row("t1"))).is("expanded"));
+    assert!(says(&world, "Inspecting stack trace frames"));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn long_user_message_folds_only_at_two_x_height_inbound_is_a_pill_and_consecutive_users_join() {
+    let mut world = start(Daemon::scripted());
+    let medium = long_prompt(6);
+    let tall = long_prompt(32);
+    let mixed = json!([
+        {"_tag": "user", "id": "u1", "entry": 1, "text": "First message"},
+        {"_tag": "user", "id": "u2", "entry": 2, "text": "Follow-up right after"},
+        {"_tag": "assistant", "id": "a1", "entry": 3, "text": "Got both."},
+        {"_tag": "user", "id": "u3", "entry": 4, "text": medium},
+        {"_tag": "user", "id": "u4", "entry": 5, "text": tall},
+        {"_tag": "inbound", "id": "in1", "entry": 6, "name": "Chief", "text": "Ship when green\nno blockers"},
+    ]);
+    emit(&mut world, 1, true, timeline(mixed, idle()));
+
+    let u1 = world.screen().bounds(Target::key(row("u1"))).unwrap();
+    let u2 = world.screen().bounds(Target::key(row("u2"))).unwrap();
+    assert!(
+        u2[3] - u1[3] >= 12.0,
+        "consecutive user row u1 ({}) carries a tighter bottom gap than turn-ending user row u2 ({})",
+        u1[3],
+        u2[3]
+    );
+
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.fold.u3"))
+            .is_none(),
+        "medium prompt below 2x fold threshold stays unfolded"
+    );
+    let folded_bounds = world.screen().bounds(Target::key(row("u4"))).unwrap();
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.fold.u4"))
+            .is_some(),
+        "tall prompt >= 2x fold height folds"
+    );
+    assert!(says(&world, "Show more"));
+
+    world.gesture(|app| app.click(Target::key("tile.c.chat.fold.u4")));
+    world.settle();
+    assert!(says(&world, "Show less"));
+    let expanded_bounds = world.screen().bounds(Target::key(row("u4"))).unwrap();
+    assert!(
+        expanded_bounds[3] > folded_bounds[3] + 100.0,
+        "expanding grows bubble from {} to {}",
+        folded_bounds[3],
+        expanded_bounds[3]
+    );
+
+    world.gesture(|app| app.click(Target::key("tile.c.chat.fold.u4")));
+    world.settle();
+    assert!(says(&world, "Show more"));
+
+    assert!(says(&world, "Chief"));
+    assert!(says(&world, "Ship when green no blockers"));
+    let pill = world.screen().bounds(Target::key(row("in1"))).unwrap();
+    assert!(pill[3] <= 48.0, "inbound pill stays compact: {:?}", pill);
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn adaptive_minimap_shows_when_wide_hides_when_narrow_and_brackets_jump_turns_at_every_width() {
+    let mut world = start(Daemon::scripted());
+    let turns = json!([
+        {"_tag": "user", "id": "u1", "entry": 1, "text": "Alpha prompt question"},
+        {"_tag": "assistant", "id": "a1", "entry": 2, "text": "Alpha detailed answer"},
+        {"_tag": "user", "id": "u2", "entry": 3, "text": "Beta prompt question"},
+        {"_tag": "assistant", "id": "a2", "entry": 4, "text": "Beta detailed answer"},
+        {"_tag": "user", "id": "u3", "entry": 5, "text": "Gamma prompt question"},
+        {"_tag": "assistant", "id": "a3", "entry": 6, "text": "Gamma detailed answer"},
+    ]);
+    emit(&mut world, 1, true, timeline(turns, idle()));
+
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.minimap"))
+            .is_some(),
+        "wide chat shows left-gutter minimap"
+    );
+    let tick0 = world
+        .screen()
+        .bounds(Target::key("tile.c.chat.minimap.tick.0"))
+        .unwrap();
+    world.gesture(|app| app.move_to((tick0[0] + tick0[2] / 2.0, tick0[1] + tick0[3] / 2.0)));
+    world.settle();
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.minimap.preview"))
+            .is_some(),
+        "hovering a minimap tick reveals preview card"
+    );
+    assert!(says(&world, "Alpha prompt question"));
+    assert!(says(&world, "Alpha detailed answer"));
+
+    world.gesture(|app| app.click(Target::key("tile.c.chat.minimap.tick.0")));
+    world.settle();
+    assert_eq!(selected(&world).as_deref(), Some(row("u1").as_str()));
+
+    world.resize((900.0, 700.0));
+    world.settle();
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.minimap"))
+            .is_none(),
+        "narrow chat hides minimap cleanly"
+    );
+
+    press(&mut world, Key::Text("]".into()));
+    assert_eq!(selected(&world).as_deref(), Some(row("u2").as_str()));
+    press(&mut world, Key::Text("]".into()));
+    assert_eq!(selected(&world).as_deref(), Some(row("u3").as_str()));
+    press(&mut world, Key::Text("[".into()));
+    assert_eq!(selected(&world).as_deref(), Some(row("u2").as_str()));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn typing_guard_holds_arriving_approval_for_1500ms_and_visible_approval_declines_and_redirects() {
+    let daemon = Daemon::scripted();
+    daemon.on("chat_approve", |_| accepted());
+    daemon.on("chat_send", |_| talked());
+    let mut world = opened(daemon);
+
+    world.gesture(|app| app.type_text("checking"));
+    world.settle();
+
+    change(
+        &mut world,
+        2,
+        json!([
+            ["s", ["state", "status"], "waiting"],
+            ["s", ["state", "approvals"], [{"approval": "ap1", "name": "bash", "subject": "rm -rf build"}]]
+        ]),
+    );
+    assert!(!says(&world, "Allow bash on rm -rf build?"));
+    assert_eq!(focused(&world).as_deref(), Some(COMPOSER));
+
+    world.advance(Duration::from_millis(1000));
+    assert!(!says(&world, "Allow bash on rm -rf build?"));
+
+    world.advance(Duration::from_millis(500));
+    assert!(
+        says(&world, "Allow bash on rm -rf build?"),
+        "approval surfaces after 1500ms typing idle:\n{}",
+        world.screen()
+    );
+    assert!(
+        world.screen().find(Target::key(COMPOSER)).is_some(),
+        "approval docks above live composer without replacing it"
+    );
+
+    world.gesture(|app| app.type_text(" instead"));
+    world.settle();
+    press(&mut world, Key::Enter);
+
+    assert_eq!(
+        sent(&world, "chat_approve"),
+        [json!({"cmd": "chat_approve", "session_id": SESSION, "approval": "ap1", "allow": false})]
+    );
+    assert_eq!(
+        sent(&world, "chat_send"),
+        [json!({"cmd": "chat_send", "session_id": SESSION, "text": "checking instead"})]
+    );
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn smart_stash_saves_pops_opens_menu_and_shares_across_chat_tiles() {
+    let daemon = Daemon::scripted();
+    let other_session = "sess-chat-2";
+    let other_courier = "wire-client/sess-chat-2";
+    let two_panes = Desktop {
+        id: DESKTOP.into(),
+        profile_id: "work".into(),
+        name: "Desktop 1".into(),
+        shortcut_slot: Some(1),
+        order_key: "1".into(),
+        tree_json: split(vec![pane("c"), pane("d")]).to_string(),
+        active_pane_id: "c".into(),
+        panes: vec![
+            DesktopPane {
+                desktop_id: DESKTOP.into(),
+                pane_id: "c".into(),
+                session_id: SESSION.into(),
+                kind: "chat".into(),
+                ..DesktopPane::default()
+            },
+            DesktopPane {
+                desktop_id: DESKTOP.into(),
+                pane_id: "d".into(),
+                session_id: other_session.into(),
+                kind: "chat".into(),
+                ..DesktopPane::default()
+            },
+        ],
+        revision: 1,
+        ..Desktop::default()
+    };
+    let daemon = daemon.state(InitialStateMessage {
+        selected_profile_id: Some("work".into()),
+        profiles: Some(vec![Profile {
+            id: "work".into(),
+            name: "Work".into(),
+            current_desktop_id: DESKTOP.into(),
+            ..Profile::default()
+        }]),
+        sessions: Some(vec![
+            sigma(None),
+            Session {
+                id: other_session.into(),
+                label: "Chat 2".into(),
+                ..sigma(None)
+            },
+        ]),
+        desktops: Some(vec![two_panes]),
+        ..InitialStateMessage::new()
+    });
+    let mut world = World::start_sized(daemon, (1800.0, 900.0));
+    world.open_desktop();
+    emit(&mut world, 1, true, timeline(rows(), idle()));
+    world
+        .daemon
+        .deliver(other_courier, 1, true, &timeline(rows(), idle()));
+    world.settle();
+
+    world.gesture(|app| app.click(Target::key(COMPOSER)));
+    world.settle();
+    world.gesture(|app| app.type_text("first draft"));
+    world.settle();
+    press_chord(&mut world, "mod+s");
+    assert_eq!(composed(&world), "");
+    assert!(says(&world, "Stash · 1"), "{}", world.screen());
+
+    press_chord(&mut world, "mod+s");
+    assert_eq!(composed(&world), "first draft");
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.stash_badge"))
+            .is_none(),
+        "single stash pops directly"
+    );
+
+    press_chord(&mut world, "mod+s");
+    world.gesture(|app| app.type_text("second draft"));
+    world.settle();
+    press_chord(&mut world, "mod+s");
+    assert!(says(&world, "Stash · 2"), "{}", world.screen());
+
+    press_chord(&mut world, "mod+s");
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.stash_menu"))
+            .is_some(),
+        "multiple stashes open keyboard-navigable stash menu"
+    );
+    press(&mut world, Key::Down);
+    press_chord(&mut world, "mod+backspace");
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.stash_menu"))
+            .is_some(),
+        "menu stays open while entries remain"
+    );
+    press(&mut world, Key::Escape);
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.stash_menu"))
+            .is_none(),
+        "escape closes stash menu"
+    );
+    assert_eq!(focused(&world).as_deref(), Some(COMPOSER));
+
+    world.gesture(|app| app.click(Target::key("tile.d.chat.composer")));
+    world.settle();
+    press_chord(&mut world, "mod+s");
+    let other_text = world
+        .screen()
+        .get(Target::key("tile.d.chat.composer"))
+        .value
+        .unwrap_or_default();
+    assert_eq!(other_text, "second draft");
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn queue_tray_shows_live_inbox_alongside_strip_model_and_jobs_list() {
+    let mut world = opened(Daemon::scripted());
+
+    assert_eq!(
+        world
+            .screen()
+            .get(Target::key("tile.c.chat.model"))
+            .name
+            .as_deref(),
+        Some("script-code-mode"),
+        "state strip keeps the model label matching the chip"
+    );
+
+    change(
+        &mut world,
+        2,
+        json!([
+            ["s", ["state", "status"], "working"],
+            ["s", ["state", "inbox"], [{"text": "also check clippy"}, {"text": "then summarize"}]],
+            ["s", ["state", "jobs"], [job("1", "sigma", "command", "cargo test")]]
+        ]),
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.queue_tray"))
+            .is_some(),
+        "queued tray appears above composer"
+    );
+    assert_eq!(
+        world
+            .screen()
+            .get(Target::key("tile.c.chat.inbox"))
+            .name
+            .as_deref(),
+        Some("2 messages queued"),
+        "state strip keeps the queued count for array inbox"
+    );
+    assert!(says(&world, "also check clippy"));
+    assert!(says(&world, "then summarize"));
+    assert!(world.screen().find(Target::key(JOBS)).is_some());
+    assert!(says(&world, "1 job in the background"));
+    assert!(says(&world, "cargo test"));
+
+    change(
+        &mut world,
+        3,
+        json!([
+            ["s", ["state", "inbox"], 2],
+            ["s", ["state", "jobs"], []],
+            ["s", ["state", "status"], "idle"]
+        ]),
+    );
+    assert!(says(&world, "2 messages queued"));
+    assert!(world.screen().find(Target::key(JOBS)).is_none());
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn prompt_history_cycles_at_edges_and_shift_up_searches_with_live_preview() {
+    let daemon = Daemon::scripted();
+    daemon.on("chat_send", |_| talked());
+    let mut world = opened(daemon);
+
+    world.gesture(|app| app.click(Target::key(COMPOSER)));
+    world.settle();
+    world.gesture(|app| app.type_text("alpha build"));
+    world.settle();
+    press(&mut world, Key::Enter);
+    change(
+        &mut world,
+        2,
+        json!([["s", ["rows", 3], {"_tag": "user", "id": "u_alpha", "entry": 10, "text": "alpha build"}]]),
+    );
+    world.gesture(|app| app.type_text("beta deploy"));
+    world.settle();
+    press(&mut world, Key::Enter);
+    change(
+        &mut world,
+        3,
+        json!([["s", ["rows", 4], {"_tag": "user", "id": "u_beta", "entry": 11, "text": "beta deploy"}]]),
+    );
+
+    world.gesture(|app| app.type_text("work in progress"));
+    world.settle();
+    press(&mut world, Key::Up);
+    assert_eq!(composed(&world), "beta deploy");
+    press(&mut world, Key::Up);
+    assert_eq!(composed(&world), "alpha build");
+    press(&mut world, Key::Up);
+    assert_eq!(
+        composed(&world),
+        "Fix the bug",
+        "echoed prompts are not duplicated in prompt history"
+    );
+    press(&mut world, Key::Down);
+    assert_eq!(composed(&world), "alpha build");
+    press(&mut world, Key::Down);
+    assert_eq!(composed(&world), "beta deploy");
+    press(&mut world, Key::Down);
+    assert_eq!(composed(&world), "work in progress");
+
+    world.gesture(|app| {
+        app.key(KeyEvent {
+            key: Key::Up,
+            mods: Mods {
+                shift: true,
+                ..Mods::default()
+            },
+        })
+    });
+    world.settle();
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.history.popover"))
+            .is_some(),
+        "shift+up opens searchable history popover"
+    );
+    world.gesture(|app| app.type_text("alpha"));
+    world.settle();
+    let preview = world
+        .screen()
+        .descendants(Target::key("tile.c.chat.history.preview"))
+        .into_iter()
+        .filter_map(|n| n.name.or(n.value))
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(preview.contains("alpha build"), "{preview:?}");
+
+    press(&mut world, Key::Escape);
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.history.popover"))
+            .is_none()
+    );
+    assert_eq!(composed(&world), "work in progress");
+    assert_eq!(focused(&world).as_deref(), Some(COMPOSER));
+
+    world.gesture(|app| {
+        app.key(KeyEvent {
+            key: Key::Up,
+            mods: Mods {
+                shift: true,
+                ..Mods::default()
+            },
+        })
+    });
+    world.settle();
+    world.gesture(|app| app.type_text("beta"));
+    world.settle();
+    press(&mut world, Key::Enter);
+    assert_eq!(composed(&world), "beta deploy");
+    assert_eq!(focused(&world).as_deref(), Some(COMPOSER));
+    world.advance(Duration::from_secs(2));
+    assert!(world.runtime_is_at_rest());
+    assert!(world.runtime_rests_for(Duration::from_secs(3)));
+}
+
+#[test]
+fn working_footer_keeps_queue_beside_stop_guards_post_stop_click_paste_focuses_and_effort_chord_jumps()
+ {
+    let mut harness = built_in_harnesses()[0].clone();
+    harness.id = "sigma".into();
+    harness.name = "Sigma".into();
+    harness.options.discovery = true;
+    let daemon = Daemon::scripted().harnesses(vec![harness]);
+    let models = vec![attn_protocol::HarnessModel {
+        provider: "openai".into(),
+        family: Some("gpt-5.5".into()),
+        ..super::settings::harness_catalogs::model(
+            "sigma",
+            "openai/gpt-5.5",
+            "GPT-5.5",
+            None,
+            &["low", "high"],
+        )
+    }];
+    daemon.on("harness_models", move |_| {
+        message(attn_protocol::HarnessModelsResultMessage {
+            success: true,
+            models: models.clone(),
+            ..attn_protocol::HarnessModelsResultMessage::new()
+        })
+    });
+    daemon.on("chat_send", |_| talked());
+    daemon.on("chat_stop", |_| talked());
+    daemon.on("chat_model", |_| talked());
+    let mut world = start(daemon);
+    emit(
+        &mut world,
+        1,
+        true,
+        timeline(
+            rows(),
+            json!({"status": "working", "approvals": [], "model": {"provider": "openai", "model": "gpt-5.5", "effort": "low"}}),
+        ),
+    );
+
+    let queue_btn = world.screen().get(Target::key("tile.c.chat.send"));
+    let stop_btn = world.screen().get(Target::key("tile.c.chat.stop"));
+    let queue_rect = world
+        .screen()
+        .bounds(Target::key("tile.c.chat.send"))
+        .unwrap();
+    let stop_rect = world
+        .screen()
+        .bounds(Target::key("tile.c.chat.stop"))
+        .unwrap();
+    assert_eq!(queue_btn.name.as_deref(), Some("Queue"));
+    assert_eq!(stop_btn.name.as_deref(), Some("Stop"));
+    assert!(
+        stop_rect[0] > queue_rect[0],
+        "Stop stays pinned right of Queue: stop={stop_rect:?} queue={queue_rect:?}"
+    );
+
+    world.gesture(|app| app.click(Target::key("tile.c.chat.stop")));
+    world.settle();
+    change(&mut world, 2, json!([["s", ["state", "status"], "idle"]]));
+
+    world.gesture(|app| app.click(Target::key(COMPOSER)));
+    world.settle();
+    world.gesture(|app| app.type_text("quick follow up"));
+    world.settle();
+    world.gesture(|app| app.click(Target::key("tile.c.chat.send")));
+    world.settle();
+    assert!(
+        sent(&world, "chat_send").is_empty(),
+        "post-stop click misclick guard blocks Send within 500ms"
+    );
+    assert_eq!(composed(&world), "quick follow up");
+
+    world.advance(Duration::from_millis(500));
+    world.gesture(|app| app.click(Target::key("tile.c.chat.send")));
+    world.settle();
+    assert_eq!(
+        sent(&world, "chat_send"),
+        [json!({"cmd": "chat_send", "session_id": SESSION, "text": "quick follow up"})]
+    );
+
+    press(&mut world, Key::Escape);
+    assert_ne!(focused(&world).as_deref(), Some(COMPOSER));
+    world.gesture(|app| app.runtime.paste("pasted into chat".to_owned()));
+    world.settle();
+    assert_eq!(focused(&world).as_deref(), Some(COMPOSER));
+    assert_eq!(composed(&world), "pasted into chat");
+
+    press_chord(&mut world, "mod+shift+e");
+    assert_eq!(
+        focused(&world).as_deref(),
+        Some("settings.route-picker.filter")
+    );
+    let active_after_chord = world
+        .screen()
+        .active_option()
+        .and_then(|n| n.key)
+        .unwrap_or_default();
+    assert!(
+        active_after_chord.starts_with("settings.route-picker.effort."),
+        "mod+shift+e jumps directly to effort selection, got {active_after_chord:?}"
+    );
+    press(&mut world, Key::Down);
+    press(&mut world, Key::Enter);
+    assert_eq!(
+        sent(&world, "chat_model"),
+        [json!({"cmd": "chat_model", "session_id": SESSION, "model": "", "effort": "high"})]
+    );
+    assert!(world.runtime_is_at_rest());
+}
+
+fn many_turns(count: usize) -> Vec<Value> {
+    let mut out = Vec::new();
+    let mut entry = 1i64;
+    for i in 1..=count {
+        out.push(json!({"_tag": "user", "id": format!("u{i}"), "entry": entry, "text": format!("Prior question {i} with enough text to fill the scrollback cleanly.")}));
+        entry += 1;
+        out.push(json!({"_tag": "assistant", "id": format!("a{i}"), "entry": entry, "text": format!("Prior answer {i} giving a thorough multi-line explanation of the context.\n\nSecond paragraph for turn {i}.")}));
+        entry += 1;
+    }
+    out
+}
+
+#[test]
+fn new_turn_top_anchors_through_reasoning_and_short_answer_then_releases_on_tool_call() {
+    let daemon = Daemon::scripted();
+    daemon.on("chat_send", |_| talked());
+    let mut world = start(daemon);
+    let mut history = many_turns(10);
+    emit(
+        &mut world,
+        1,
+        true,
+        timeline(Value::Array(history.clone()), idle()),
+    );
+
+    world.gesture(|app| app.click(Target::key(COMPOSER)));
+    world.settle();
+    world.gesture(|app| app.type_text("Explain why this fails"));
+    world.settle();
+    press(&mut world, Key::Enter);
+
+    let next_idx = history.len();
+    let u_new =
+        json!({"_tag": "user", "id": "u_new", "entry": 100, "text": "Explain why this fails"});
+    history.push(u_new.clone());
+    change(
+        &mut world,
+        2,
+        json!([
+            ["s", ["rows", next_idx], u_new],
+            ["s", ["state", "status"], "working"]
+        ]),
+    );
+
+    let view_rect = world.screen().bounds(Target::key(VIEW)).unwrap();
+    let u_rect = world.screen().bounds(Target::key(row("u_new"))).unwrap();
+    let spacer_rect = world
+        .screen()
+        .bounds(Target::key("tile.c.chat.anchor_spacer"))
+        .expect("sending echoes a user row with an active trailing anchor spacer");
+    assert!(spacer_rect[3] > 200.0, "spacer={spacer_rect:?}");
+    let top_gap = u_rect[1] - view_rect[1];
+    assert!(
+        (top_gap - 24.0).abs() <= 4.0,
+        "new user row anchors at ~24pt from top, got {top_gap} (u={u_rect:?}, view={view_rect:?})"
+    );
+
+    let thought_idx = history.len();
+    let thought = json!({"_tag": "reasoning", "id": "t_new", "entry": 101, "text": "Checking cause", "streaming": true});
+    history.push(thought.clone());
+    change(
+        &mut world,
+        3,
+        json!([["s", ["rows", thought_idx], thought]]),
+    );
+    assert!(
+        world
+            .screen()
+            .bounds(Target::key("tile.c.chat.anchor_spacer"))
+            .is_some(),
+        "reasoning row keeps anchor active"
+    );
+    let u_after_thought = world.screen().bounds(Target::key(row("u_new"))).unwrap();
+    assert!(
+        (u_after_thought[1] - view_rect[1] - 24.0).abs() <= 4.0,
+        "reasoning row keeps user row anchored near top: {u_after_thought:?}"
+    );
+
+    let ans_idx = history.len();
+    let short_answer = json!({"_tag": "assistant", "id": "a_short", "entry": 102, "text": "It fails because the flag defaults to false."});
+    history.push(short_answer.clone());
+    change(
+        &mut world,
+        4,
+        json!([
+            ["s", ["rows", thought_idx, "streaming"], false],
+            ["s", ["rows", ans_idx], short_answer],
+            ["s", ["state", "status"], "idle"]
+        ]),
+    );
+    assert!(
+        world
+            .screen()
+            .bounds(Target::key("tile.c.chat.anchor_spacer"))
+            .is_some(),
+        "short finished prose answer keeps anchor active so it never snaps down"
+    );
+    let u_after_answer = world.screen().bounds(Target::key(row("u_new"))).unwrap();
+    assert!(
+        (u_after_answer[1] - view_rect[1] - 24.0).abs() <= 4.0,
+        "short finished answer keeps user row near top: {u_after_answer:?}"
+    );
+    world.advance(Duration::from_secs(2));
+    assert!(world.runtime_is_at_rest());
+    assert!(world.runtime_rests_for(Duration::from_secs(3)));
+
+    world.gesture(|app| app.type_text("Now fix it"));
+    world.settle();
+    press(&mut world, Key::Enter);
+
+    let u2_idx = history.len();
+    let u2 = json!({"_tag": "user", "id": "u_tool", "entry": 103, "text": "Now fix it"});
+    history.push(u2.clone());
+    change(
+        &mut world,
+        5,
+        json!([
+            ["s", ["rows", u2_idx], u2],
+            ["s", ["state", "status"], "working"]
+        ]),
+    );
+    assert!(
+        world
+            .screen()
+            .bounds(Target::key("tile.c.chat.anchor_spacer"))
+            .is_some(),
+        "next send re-anchors the new user row"
+    );
+
+    let call_idx = history.len();
+    let tool_call = json!({"_tag": "call", "id": "c_run", "entry": 104, "kind": "execute", "name": "bash", "status": "running", "subject": "cargo test"});
+    history.push(tool_call.clone());
+    change(&mut world, 6, json!([["s", ["rows", call_idx], tool_call]]));
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.anchor_spacer"))
+            .is_none(),
+        "tool call releases the anchor and drops the spacer"
+    );
+
+    let work_user_idx = history.len();
+    world.gesture(|app| app.type_text("Run cleanup"));
+    world.settle();
+    press(&mut world, Key::Enter);
+    let u3 = json!({"_tag": "user", "id": "u_work", "entry": 105, "text": "Run cleanup"});
+    history.push(u3.clone());
+    change(&mut world, 7, json!([["s", ["rows", work_user_idx], u3]]));
+    assert!(
+        world
+            .screen()
+            .bounds(Target::key("tile.c.chat.anchor_spacer"))
+            .is_some()
+    );
+    let work_idx = history.len();
+    let work_item = json!({"_tag": "work", "id": "w_new", "from": 106, "to": 106, "ms": 500, "calls": {"edit": 1}, "files": 1});
+    history.push(work_item.clone());
+    change(
+        &mut world,
+        8,
+        json!([
+            ["s", ["rows", work_idx], work_item],
+            ["s", ["state", "status"], "idle"]
+        ]),
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.anchor_spacer"))
+            .is_none(),
+        "work row releases the anchor and returns to tail-follow"
+    );
+    world.advance(Duration::from_secs(1));
+    let work_rect = world.screen().bounds(Target::key(row("w_new"))).unwrap();
+    assert!(
+        work_rect[1] + work_rect[3] <= view_rect[1] + view_rect[3] + 2.0,
+        "tail-follow keeps the newly added work row in view at the bottom: work={work_rect:?} view={view_rect:?}"
+    );
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn new_turn_top_anchor_releases_on_overflow_manual_scroll_and_skips_short_panes() {
+    let daemon = Daemon::scripted();
+    daemon.on("chat_send", |_| talked());
+    let mut world = start(daemon);
+    let mut history = many_turns(10);
+    emit(
+        &mut world,
+        1,
+        true,
+        timeline(Value::Array(history.clone()), idle()),
+    );
+
+    world.gesture(|app| app.click(Target::key(COMPOSER)));
+    world.settle();
+    world.gesture(|app| app.type_text("Scroll test"));
+    world.settle();
+    press(&mut world, Key::Enter);
+    let idx = history.len();
+    let u_scroll = json!({"_tag": "user", "id": "u_scroll", "entry": 100, "text": "Scroll test"});
+    history.push(u_scroll.clone());
+    change(&mut world, 2, json!([["s", ["rows", idx], u_scroll]]));
+    assert!(
+        world
+            .screen()
+            .bounds(Target::key("tile.c.chat.anchor_spacer"))
+            .is_some()
+    );
+
+    let view_rect = world.screen().bounds(Target::key(VIEW)).unwrap();
+    world.gesture(|app| {
+        app.runtime.wheel(
+            view_rect[0] + view_rect[2] / 2.0,
+            view_rect[1] + view_rect[3] / 2.0,
+            60.0,
+        );
+    });
+    world.settle();
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.anchor_spacer"))
+            .is_none(),
+        "manual wheel scroll releases the anchor"
+    );
+
+    world.gesture(|app| app.click(Target::key(COMPOSER)));
+    world.settle();
+    world.gesture(|app| app.type_text("Overflow test"));
+    world.settle();
+    press(&mut world, Key::Enter);
+    let idx = history.len();
+    let u_over = json!({"_tag": "user", "id": "u_over", "entry": 101, "text": "Overflow test"});
+    history.push(u_over.clone());
+    change(
+        &mut world,
+        3,
+        json!([
+            ["s", ["rows", idx], u_over],
+            ["s", ["state", "status"], "working"]
+        ]),
+    );
+    assert!(
+        world
+            .screen()
+            .bounds(Target::key("tile.c.chat.anchor_spacer"))
+            .is_some()
+    );
+    let ans_idx = history.len();
+    let long_ans =
+        json!({"_tag": "assistant", "id": "a_over", "entry": 102, "text": long_prompt(55)});
+    history.push(long_ans.clone());
+    change(
+        &mut world,
+        4,
+        json!([
+            ["s", ["rows", ans_idx], long_ans],
+            ["s", ["state", "status"], "idle"]
+        ]),
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.anchor_spacer"))
+            .is_none(),
+        "overflowing turn releases the anchor"
+    );
+
+    world.resize((1200.0, 320.0));
+    world.settle();
+    world.gesture(|app| app.click(Target::key(COMPOSER)));
+    world.settle();
+    world.gesture(|app| app.type_text("Short pane test"));
+    world.settle();
+    press(&mut world, Key::Enter);
+    let idx = history.len();
+    let u_short = json!({"_tag": "user", "id": "u_short", "entry": 103, "text": "Short pane test"});
+    history.push(u_short.clone());
+    change(&mut world, 5, json!([["s", ["rows", idx], u_short]]));
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.anchor_spacer"))
+            .is_none(),
+        "very short panes (< 240pt viewport) skip top-anchoring"
+    );
+    world.advance(Duration::from_secs(1));
+    assert!(world.runtime_is_at_rest());
 }

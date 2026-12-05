@@ -90,6 +90,7 @@ use rune::{AppSpec, KeyPlatform, MenuItem, Shortcut, Titlebar, Tx};
 
 pub use action::{Action, Category, Resize};
 pub use calendar::{HourCycle, use_hour_cycle};
+pub use chat::DetailPreset;
 pub use cold::LastProfile;
 pub use deep_link::open_link;
 pub use dispatch::dispatch;
@@ -500,6 +501,7 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     };
     if aged {
         ledger::follow_clock(state, tx);
+        chat::follow_clock(state, tx);
         state.tick(tx);
         asks::motion::sync(state, tx);
     }
@@ -523,6 +525,7 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let expired = shell::expire(state, now, tx) || expired;
     desktop::header_pop::preview_marks(state);
     let browsed_pages = browser::follow(state, tx);
+    let scrolled_chat = chat::follow_scroll(state);
     let launch_tiles = launch_tile::poll(state, now, tx);
     let scripted = view::follow_scripts(state, now, tx);
     expired
@@ -537,6 +540,7 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         || reported
         || recounted
         || browsed_pages
+        || scrolled_chat
         || told
         || aged
         || answered

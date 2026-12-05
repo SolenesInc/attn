@@ -99,6 +99,12 @@ pub(crate) fn open_route_picker_on(
     route::open(state, target, (Some(provider), opener), tx);
 }
 
+/// Opens the model picker over the window for `target` on its effort column, or closes it when
+/// already open on `target`.
+pub(crate) fn open_route_picker_effort(state: &mut State, target: RouteTarget, tx: &mut Tx) {
+    route::open_effort(state, target, tx);
+}
+
 pub(crate) fn close_route_picker(state: &mut State, tx: &mut Tx) {
     if state.window.settings.route_picker.is_some() {
         route::close(state, tx);

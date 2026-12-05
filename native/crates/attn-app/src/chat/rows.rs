@@ -1,27 +1,24 @@
-//! Each row of a chat as its tile draws it, from the fields Sigma's timeline gives the row.
-
 use attn_client::{Row, RowKind};
 use attn_ui::Tokens;
 use attn_ui::blocks::{
-    CallLine, CallMark, DiffSign, Kept, call_detail, chat_notice, chat_row, person_said,
-    within_work, work_line,
+    CallLine, CallMark, DiffSign, Kept, call_detail, chat_notice, chat_row, folded_body,
+    inbound_pill, person_said, spaced_row, thought_row, within_work, work_line, work_rail,
 };
-use rune::{El, col, memo};
+use attn_ui::system::{Button, Look, Size};
+use rune::{El, Tx, col, memo};
 use rune_kit::Markdown;
 use serde_json::Value;
 
 use crate::State;
 
-/// Row `i` of the chat of `session`, built again only when the row, its open state or the
-/// keyboard's place on it changes.
-pub(super) fn build(state: &State, session: &str, i: usize, t: &Tokens) -> El {
+pub(super) fn build(state: &State, pane: &str, session: &str, i: usize, t: &Tokens) -> El {
     let Some(tile) = state.window.desk.chats.tiles.get(session) else {
         return rune::el();
     };
     let Some(item) = tile.items.get(i) else {
         return rune::el();
     };
-    let open = tile.open.contains(&item.key);
+    let open = tile.is_open(&item.key, &item.row);
     let selected = tile.row() == Some(item.key.as_str());
     let unfolded = (open && item.row.kind() == Some(RowKind::Work))
         .then(|| tile.chat.as_ref()?.unfolded(item.row.id()))
@@ -31,32 +28,112 @@ pub(super) fn build(state: &State, session: &str, i: usize, t: &Tokens) -> El {
         Some(unfolded) if unfolded.reading() => Unfolding::Reading,
         _ => Unfolding::Read,
     };
+    let streaming_thought = item.row.kind() == Some(RowKind::Reasoning)
+        && match item.row.value().get("streaming").and_then(Value::as_bool) {
+            Some(streaming) => streaming,
+            None => {
+                i + 1 == tile.items.len() && tile.chat.as_deref().is_some_and(super::talk::working)
+            }
+        };
+    let user_tall = item.row.kind() == Some(RowKind::User) && tile.user_tall.contains(&item.key);
+    let user_expanded =
+        item.row.kind() == Some(RowKind::User) && tile.user_expanded.contains(&item.key);
+    let is_anchor = tile.is_anchor(&item.key);
     let version = (
         item.revision,
         open,
         selected,
         reading,
+        streaming_thought,
+        user_tall,
+        user_expanded,
+        is_anchor,
         item.within.is_some(),
         *t,
     );
-    let (session, key) = (session.to_owned(), item.key.clone());
+    let (pane_owned, session_owned, key) = (pane.to_owned(), session.to_owned(), item.key.clone());
+    let within = item.within.clone();
+    let repeat = item.repeat;
+    let combined_ms = item.combined_ms;
+    let gap = item.gap;
+    let user_run = item.user_run;
+    let row_suffix = key
+        .strip_prefix(&format!("chat.{session_owned}."))
+        .unwrap_or(&key)
+        .to_owned();
     memo(item.key.clone(), version, || {
-        let drawn = chat_row(row_of(&item.row, open, reading, t), selected, t);
-        let drawn = match opens(&item.row) {
-            true => drawn
-                .role("button")
-                .expanded(open)
-                .on_press(move |s: &mut State| super::toggle(s, &session, &key)),
-            false => drawn,
-        };
-        match item.within {
-            Some(_) => within_work(drawn, t),
-            None => drawn,
+        let drawn = chat_row(
+            row_of(
+                &RowCtx {
+                    pane: &pane_owned,
+                    session: &session_owned,
+                    key: &key,
+                    row: &item.row,
+                    open,
+                    reading,
+                    streaming_thought,
+                    user_tall,
+                    user_expanded,
+                    user_run,
+                    repeat,
+                    combined_ms,
+                },
+                t,
+            ),
+            selected,
+            t,
+        );
+        let expandable = opens(&item.row);
+        match within {
+            Some(work_key) => {
+                let drawn = if expandable {
+                    let (session_press, key_press) = (session_owned.clone(), key.clone());
+                    drawn
+                        .role("button")
+                        .expanded(open)
+                        .on_press(move |s: &mut State| super::toggle(s, &session_press, &key_press))
+                } else {
+                    drawn
+                };
+                let rail_key = format!("tile.{pane_owned}.chat.rail.{row_suffix}");
+                let rail = work_rail(t)
+                    .key(rail_key)
+                    .role("button")
+                    .label("Collapse work")
+                    .on_press_tx(move |s: &mut State, tx: &mut Tx| {
+                        super::collapse_work(s, &pane_owned, &session_owned, &work_key, tx)
+                    });
+                let wrapped = within_work(rail, drawn, gap);
+                if expandable {
+                    wrapped.expanded(open)
+                } else {
+                    wrapped
+                }
+            }
+            None => {
+                let spaced = spaced_row(drawn, gap);
+                let spaced = if expandable {
+                    let (session_press, key_press) = (session_owned.clone(), key.clone());
+                    spaced
+                        .role("button")
+                        .expanded(open)
+                        .on_press(move |s: &mut State| super::toggle(s, &session_press, &key_press))
+                } else {
+                    spaced
+                };
+                if is_anchor {
+                    let session_anchor = session_owned.clone();
+                    spaced.on_layout_tx(move |s: &mut State, [_, y, _, h], tx: &mut Tx| {
+                        super::record_anchor_top(s, &session_anchor, y, h, tx)
+                    })
+                } else {
+                    spaced
+                }
+            }
         }
     })
 }
 
-/// How the calls of an open work row stand.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Unfolding {
     Reading,
@@ -64,13 +141,13 @@ enum Unfolding {
     Failed,
 }
 
-/// Whether the row opens: a work row onto its calls, a call onto its change or output.
 pub(super) fn opens(row: &Row) -> bool {
     match row.kind() {
         Some(RowKind::Work) => true,
         Some(RowKind::Call) => {
             row.value().get("diff").is_some() || row.value().get("output").is_some()
         }
+        Some(RowKind::Reasoning) => !text(row.value(), "text").trim().is_empty(),
         _ => false,
     }
 }
@@ -79,39 +156,92 @@ fn text<'a>(row: &'a Value, field: &str) -> &'a str {
     row.get(field).and_then(Value::as_str).unwrap_or_default()
 }
 
-fn row_of(row: &Row, open: bool, reading: Unfolding, t: &Tokens) -> El {
-    let value = row.value();
-    match row.kind() {
-        Some(RowKind::User) => person_said(markdown(text(value, "text"), false, t), t),
+struct RowCtx<'a> {
+    pane: &'a str,
+    session: &'a str,
+    key: &'a str,
+    row: &'a Row,
+    open: bool,
+    reading: Unfolding,
+    streaming_thought: bool,
+    user_tall: bool,
+    user_expanded: bool,
+    user_run: attn_ui::blocks::UserRun,
+    repeat: usize,
+    combined_ms: Option<f64>,
+}
+
+fn row_of(ctx: &RowCtx<'_>, t: &Tokens) -> El {
+    let value = ctx.row.value();
+    match ctx.row.kind() {
+        Some(RowKind::User) => {
+            let session_measure = ctx.session.to_owned();
+            let key_measure = ctx.key.to_owned();
+            let body = markdown(text(value, "text"), false, t).on_layout_tx(
+                move |s: &mut State, [_, _, _, h], tx: &mut Tx| {
+                    super::record_user_height(s, &session_measure, &key_measure, h, tx)
+                },
+            );
+            let folded = ctx.user_tall && !ctx.user_expanded;
+            let toggle = ctx.user_tall.then(|| {
+                let session_btn = ctx.session.to_owned();
+                let key_btn = ctx.key.to_owned();
+                let label = if folded { "Show more" } else { "Show less" };
+                El::from(
+                    Button::new(label)
+                        .look(Look::Quiet)
+                        .size(Size::Compact)
+                        .on_press(move |s: &mut State| {
+                            super::toggle_user_fold(s, &session_btn, &key_btn)
+                        })
+                        .build(t),
+                )
+                .key(format!("tile.{}.chat.fold.{}", ctx.pane, ctx.row.id()))
+            });
+            person_said(folded_body(body, folded), ctx.user_run, toggle, t)
+        }
         Some(RowKind::Assistant) => {
             let streaming = value.get("streaming").and_then(Value::as_bool) == Some(true);
             markdown(text(value, "text"), streaming, t)
         }
-        Some(RowKind::Reasoning) => {
-            let thought = text(value, "text");
-            chat_notice(
-                if thought.is_empty() {
-                    "Thinking…"
-                } else {
-                    thought
-                },
-                t.text_tertiary,
-            )
-        }
+        Some(RowKind::Reasoning) => reasoning(value, ctx.open, ctx.streaming_thought, t),
         Some(RowKind::Inbound) => {
-            let said = format!("{}: {}", text(value, "name"), text(value, "text"));
-            chat_notice(said, t.text_secondary)
+            let name = text(value, "name");
+            let from = if name.is_empty() { "Inbound" } else { name };
+            let one_line = text(value, "text")
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ");
+            inbound_pill(from.to_owned(), one_line, t)
         }
-        Some(RowKind::Call) => call(value, opens(row).then_some(open), t),
-        Some(RowKind::Work) => work(value, open, reading, t),
+        Some(RowKind::Call) => call(
+            value,
+            opens(ctx.row).then_some(ctx.open),
+            ctx.repeat,
+            ctx.combined_ms,
+            t,
+        ),
+        Some(RowKind::Work) => work(value, ctx.open, ctx.reading, t),
         Some(RowKind::Notice) => chat_notice(text(value, "text"), t.text_tertiary),
         Some(RowKind::End) => ended(value, t),
         None => rune::el(),
     }
 }
 
-/// Markdown as a chat reads it: every row is, so a row reads the same in view and out of it
-/// (scroll spike, seed s-84dp0k).
+fn reasoning(value: &Value, open: bool, streaming: bool, t: &Tokens) -> El {
+    let thought = text(value, "text").trim();
+    let lead = if streaming {
+        "Thinking…".to_owned()
+    } else if let Some(ms) = value.get("ms").and_then(Value::as_f64).filter(|&m| m > 0.0) {
+        format!("Thought · {}", took(ms))
+    } else {
+        "Thought".to_owned()
+    };
+    let show_body = (open || streaming) && !thought.is_empty();
+    let body = show_body.then(|| chat_notice(thought, t.text_tertiary));
+    thought_row(open, streaming, lead, body, t)
+}
+
 fn markdown(source: &str, streaming: bool, t: &Tokens) -> El {
     let style = attn_ui::system::note_style(t.text_primary, t);
     col().w_full().child(
@@ -121,7 +251,13 @@ fn markdown(source: &str, streaming: bool, t: &Tokens) -> El {
     )
 }
 
-fn call(value: &Value, opens: Option<bool>, t: &Tokens) -> El {
+fn call(
+    value: &Value,
+    opens: Option<bool>,
+    repeat: usize,
+    combined_ms: Option<f64>,
+    t: &Tokens,
+) -> El {
     let status = text(value, "status");
     let background = value.get("background").and_then(Value::as_str);
     let over = !matches!(status, "running" | "waiting");
@@ -148,8 +284,9 @@ fn call(value: &Value, opens: Option<bool>, t: &Tokens) -> El {
         },
         added: diff.and_then(|d| d.get("added")).and_then(Value::as_i64),
         removed: diff.and_then(|d| d.get("removed")).and_then(Value::as_i64),
+        repeat: (repeat > 1).then_some(repeat),
         took: (over && background.is_none())
-            .then(|| value.get("ms").and_then(Value::as_f64))
+            .then(|| combined_ms.or_else(|| value.get("ms").and_then(Value::as_f64)))
             .flatten()
             .map(took),
         mark: match background.unwrap_or(status) {
@@ -221,9 +358,7 @@ fn kind_icon(kind: &str) -> &'static rune::Icon {
     }
 }
 
-/// What a call did, in its own tense: what it does while it runs, what it wants while it
-/// waits for a person, what it did once it is over.
-fn verb(kind: &str, name: &str, status: &str) -> String {
+pub(super) fn verb(kind: &str, name: &str, status: &str) -> String {
     let (running, waiting, over) = match kind {
         "read" => ("Reading", "Wants to read", "Read"),
         "edit" if name.to_lowercase().starts_with("write") => {
@@ -249,7 +384,6 @@ fn verb(kind: &str, name: &str, status: &str) -> String {
     .to_owned()
 }
 
-/// How long something took, as a person reads it: 640ms, 12s, 2m 14s.
 fn took(ms: f64) -> String {
     if ms < 1000.0 {
         return format!("{}ms", ms.round());
@@ -276,9 +410,6 @@ fn work(value: &Value, open: bool, reading: Unfolding, t: &Tokens) -> El {
     let files = value.get("files").and_then(Value::as_i64).unwrap_or(0);
     let plural = |n: i64, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
     let mut did = Vec::new();
-    if count("read") > 0 {
-        did.push(format!("read {}", plural(count("read"), "file", "files")));
-    }
     if count("edit") > 0 {
         let edits = plural(count("edit"), "edit", "edits");
         did.push(match files {
@@ -292,15 +423,6 @@ fn work(value: &Value, open: bool, reading: Unfolding, t: &Tokens) -> El {
             plural(count("execute"), "command", "commands")
         ));
     }
-    if count("search") > 0 {
-        did.push(plural(count("search"), "search", "searches"));
-    }
-    if count("fetch") > 0 {
-        did.push(format!(
-            "fetched {}",
-            plural(count("fetch"), "page", "pages")
-        ));
-    }
     if count("agent") > 0 {
         did.push(format!(
             "started {}",
@@ -310,6 +432,18 @@ fn work(value: &Value, open: bool, reading: Unfolding, t: &Tokens) -> El {
     let others = count("plan") + count("other");
     if others > 0 {
         did.push(plural(others, "other call", "other calls"));
+    }
+    if count("read") > 0 {
+        did.push(format!("read {}", plural(count("read"), "file", "files")));
+    }
+    if count("search") > 0 {
+        did.push(plural(count("search"), "search", "searches"));
+    }
+    if count("fetch") > 0 {
+        did.push(format!(
+            "fetched {}",
+            plural(count("fetch"), "page", "pages")
+        ));
     }
     let note = match reading {
         Unfolding::Reading => Some(("Reading…", t.text_dimmed)),

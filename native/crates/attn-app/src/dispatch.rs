@@ -132,6 +132,9 @@ pub(crate) fn run(state: &mut State, action: Action, tx: &mut Tx) -> Outcome {
             crate::garden::open_tile_beside(state, &seed, Some(session), tx)
         }
         Action::CapContextWindow { session } => crate::context_cap::open(state, &session, tx),
+        Action::SetChatDetail { session, preset } => {
+            crate::chat::apply_detail_preset(state, &session, preset)
+        }
         Action::NotebookOpenFullscreen => crate::notebook::open_fullscreen(state, tx),
         Action::ShowUnkeptTyping { slot } => crate::notebook::show_unkept(state, slot, tx),
         Action::CreateDiagnosticReport => crate::diagnostic_report::open(state, tx),

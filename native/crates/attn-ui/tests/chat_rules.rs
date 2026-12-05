@@ -54,6 +54,39 @@ fn rect(rt: &Runtime<()>, key: &str) -> [f32; 4] {
 const VARIANTS: [&str; 5] = ["Rest", "Long", "Narrow", "Narrow long", "Smallest long"];
 
 #[test]
+fn new_chat_blocks_hold_their_geometry_in_dark_and_light_at_every_width() {
+    for dark in [true, false] {
+        for variant in VARIANTS {
+            let rt = story(dark, variant);
+            let rows = rect(&rt, "chat");
+            let rail = rect(&rt, "chat.work.rail");
+            assert!(
+                (rail[2] - 14.0).abs() < 0.5,
+                "{variant} dark={dark}: collapse rail is 14pt wide, {rail:?}"
+            );
+            let lane = rect(&rt, "chat.status_lane");
+            assert!(
+                (lane[3] - 24.0).abs() < 0.5,
+                "{variant} dark={dark}: status lane holds 24pt height, {lane:?}"
+            );
+            let inbound = rect(&rt, "chat.inbound");
+            assert!(
+                inbound[0] + inbound[2] <= rows[0] + rows[2] + 0.5,
+                "{variant} dark={dark}: inbound pill stays inside rows, {inbound:?} in {rows:?}"
+            );
+            let dock = rect(&rt, "chat.dock");
+            for key in ["chat.queue_tray", "chat.stash_menu"] {
+                let card = rect(&rt, key);
+                assert!(
+                    card[0] >= dock[0] - 0.5 && card[0] + card[2] <= dock[0] + dock[2] + 0.5,
+                    "{variant} dark={dark}: {key} stays inside dock, {card:?} in {dock:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn an_open_calls_change_and_output_lines_are_drawn_whole_at_every_width() {
     for variant in VARIANTS {
         let rt = story(true, variant);

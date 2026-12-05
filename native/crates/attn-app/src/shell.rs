@@ -469,7 +469,7 @@ impl Window {
 
     /// The popped-out tile this main window acts for: the one whose window handed it the
     /// running action, or the one whose window opened the palette that is open.
-    fn acting_for(&self) -> Option<&Holder> {
+    pub(crate) fn acting_for(&self) -> Option<&Holder> {
         let palette = (self.layer == Some(Layer::Palette(Palette::Search)))
             .then_some(self.search.tile.as_ref())
             .flatten();
@@ -1109,6 +1109,7 @@ pub(crate) fn covered(state: &State) -> Covered {
         || window.context_cap.is_some()
         || window.desk.width_label.is_some()
         || window.desk.drag.as_ref().is_some_and(|d| d.active)
+        || window.desk.chats.has_overlay()
         || (window.tile.is_none() && state.facts.sender_pairing.is_some());
     let over = callout || layer_other || floating;
     Covered {
@@ -1167,6 +1168,7 @@ fn over_tiles(state: &State, t: &Tokens, scale: f32) -> Vec<El> {
     crate::context_cap::view(state, t, &mut layers);
     layers.extend(crate::desktop::width_label(state, t));
     layers.extend(crate::desktop::drag_overlay(state, t));
+    crate::chat::overlays(state, t, &mut layers);
     crate::sender_pairing::view(state, t, &mut layers);
     layers
 }
