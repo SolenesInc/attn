@@ -104,12 +104,17 @@ func (d *Daemon) handleSenderPair(conn net.Conn, msg *protocol.SenderPairMessage
 	}
 	d.senders.pending = pairing
 	d.senders.mu.Unlock()
+	committed := false
 	defer func() {
 		d.senders.mu.Lock()
 		if d.senders.pending == pairing {
 			d.senders.pending = nil
 		}
 		d.senders.mu.Unlock()
+		if committed {
+			d.announceCommitted()
+			return
+		}
 		d.publishFact(FactSendersChanged, "", nil)
 	}()
 	d.publishFact(FactSendersChanged, "", nil)
@@ -130,12 +135,13 @@ func (d *Daemon) handleSenderPair(conn net.Conn, msg *protocol.SenderPairMessage
 		}
 		token := rand.Text() + rand.Text()
 		sender := store.PairedSender{PairedSender: protocol.PairedSender{ID: uuid.NewString(), Name: name, CreatedAt: time.Now().UTC().Format(time.RFC3339)}, ProfileID: decision.profileID}
-		if err := d.store.AddPairedSender(sender, senderTokenHash(token)); err != nil {
+		if err := d.store.AddPairedSender(sender, senderTokenHash(token), busFact(FactSendersChanged, "")); err != nil {
 			d.sendError(conn, err.Error())
 			return
 		}
+		committed = true
 		if err := encoder.Encode(protocol.Response{Ok: true, PairedSenderToken: &protocol.PairedSenderToken{Sender: sender.PairedSender, Token: token}}); err != nil {
-			if _, err := d.store.RemovePairedSender(sender.ProfileID, sender.ID); err != nil {
+			if _, err := d.store.RemovePairedSender(sender.ProfileID, sender.ID, busFact(FactSendersChanged, "")); err != nil {
 				d.logf("senders: %q left the pairing before its token arrived, and removing it failed: %v", name, err)
 			}
 			return

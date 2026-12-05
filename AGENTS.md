@@ -385,9 +385,6 @@ garden reference changes, copy it into `attn_skill/references/garden.md` in
   request/reply to one app client.
 - Projections only write to the wire. A state change or nested publish inside
   a projection can deadlock.
-- Bulk ephemeral changes collect `[]bus.Event` and call `d.publishFacts` once;
-  persistent mutations commit their facts in the same SQLite transaction and
-  call `d.announceCommitted()`.
 - Durable handlers must be idempotent; unregister consumers when their owner is
   removed.
 - Enabled durable consumers pin retention. Disabled consumers release it. Pin

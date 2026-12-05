@@ -40,14 +40,24 @@ func (s *Store) PairedSenders(profileID string) ([]protocol.PairedSender, error)
 	return senders, rows.Err()
 }
 
-func (s *Store) AddPairedSender(sender PairedSender, tokenHash string) error {
+func (s *Store) AddPairedSender(sender PairedSender, tokenHash string, facts ...BusEvent) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, err := s.db.Exec(`INSERT INTO paired_senders(id, profile_id, name, token_hash, created_at) VALUES(?,?,?,?,?)`, sender.ID, sender.ProfileID, sender.Name, tokenHash, sender.CreatedAt)
-	if err != nil && strings.Contains(err.Error(), "paired_senders.name") {
-		return fmt.Errorf("%w: %q", ErrPairedSenderNameTaken, sender.Name)
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
 	}
-	return err
+	defer tx.Rollback()
+	if _, err := tx.Exec(`INSERT INTO paired_senders(id, profile_id, name, token_hash, created_at) VALUES(?,?,?,?,?)`, sender.ID, sender.ProfileID, sender.Name, tokenHash, sender.CreatedAt); err != nil {
+		if strings.Contains(err.Error(), "paired_senders.name") {
+			return fmt.Errorf("%w: %q", ErrPairedSenderNameTaken, sender.Name)
+		}
+		return err
+	}
+	if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *Store) PairedSenderNameTaken(profileID, name string) (bool, error) {
