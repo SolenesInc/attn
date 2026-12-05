@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Phone can miss a push when a session needs attention",
+  "at": "2026-12-05T23:24:15.915Z",
+  "detail": "The consumer can evaluate a committed transition against the previous working state, skip the notification and advance its cursor before the applied state catches up. Base comparison and independent source review confirmed attribution. Evaluate notification eligibility with the matching committed state, stop kind and run context.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/phone_push.go",
+    "line": 430
+  },
+  "culprit": "8613bc8383c3a1a2f610708cd408c4c5a499ceae"
+}
