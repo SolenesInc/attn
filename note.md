@@ -1,0 +1,1 @@
+Test-only: runs the provider-mark picker test in the main window as well as a popped-out one, closing f1ed12a, whose fix landed in b949433a7. The main-window run fails with b949433a7's poll change reverted. verify-tests: no findings, 0.2s per test.
