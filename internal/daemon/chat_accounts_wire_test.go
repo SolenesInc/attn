@@ -4,6 +4,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -75,6 +77,23 @@ func TestAChatProviderSignsInThroughItsTerminalCommandAndSignsOut(t *testing.T) 
 
 	if after := testworld.ChatSignOut(app, "", "sigma", "claude"); after["claude"].Status != protocol.ChatProviderStatusSignedOut {
 		t.Fatalf("claude after signing out = %+v, want signed out", after["claude"])
+	}
+}
+
+func TestASignOutThatLeavesTheProviderSignedInAnswersWhyAndTheProviderStaysReady(t *testing.T) {
+	const why = "Claude is still signed in: its account comes from an Anthropic profile (ANTHROPIC_CONFIG_DIR, or ~/.config/anthropic), which `claude auth logout` does not clear"
+	w := newWorld(t, fakeagent.Sigma)
+	w.ServeProvidersAtNextBoot(fakeagent.ServerProvider{ID: "claude", Name: "Claude", Status: "ready", Models: sigmaClaudeModels, SignIn: []string{"terminal"}, Account: chatAccount, StaysSignedIn: why})
+	app := w.App()
+
+	request := uuid.NewString()
+	answer := testworld.Request(app, protocol.ChatSignOutMessage{Cmd: protocol.CmdChatSignOut, RequestID: request, Agent: "sigma", Provider: "claude"},
+		protocol.EventChatProvidersResult, func(r protocol.ChatProvidersResultMessage) bool { return r.RequestID == request })
+	if answer.Success || protocol.Deref(answer.Error) != why {
+		t.Fatalf("signing out answered success=%v error=%q, want refused with %q", answer.Success, protocol.Deref(answer.Error), why)
+	}
+	if claude := testworld.ChatProviders(app, "", "sigma")["claude"]; claude.Status != protocol.ChatProviderStatusReady {
+		t.Fatalf("claude after the refused sign-out = %+v, want still ready", claude)
 	}
 }
 

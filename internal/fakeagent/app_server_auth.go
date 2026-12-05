@@ -101,6 +101,10 @@ func (s *appServer) handleAuth(c *appServerConn, id uint64, method string, raw j
 		if provider == nil {
 			return nil, "UnknownProvider", true
 		}
+		if provider.StaysSignedIn != "" {
+			c.refuse(id, "CannotSignIn", provider.StaysSignedIn)
+			return nil, replyLost, true
+		}
 		s.setStatusLocked(provider, "signed_out")
 		s.stateChangedLocked(topicAuth, map[string]any{"provider": p.Provider, "flow": uuid.NewString(), "phase": "signed_out"})
 		return s.snapshotLocked(*provider), "", true

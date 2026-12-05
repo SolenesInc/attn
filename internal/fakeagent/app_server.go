@@ -211,6 +211,8 @@ type ServerProvider struct {
 	SignIn     []string      `json:"signIn,omitempty"`
 	Account    string        `json:"account,omitempty"`
 	CanInstall bool          `json:"canInstall,omitempty"`
+	// StaysSignedIn is why signing out leaves it signed in, as Sigma refuses the sign-out; empty when it signs out.
+	StaysSignedIn string `json:"staysSignedIn,omitempty"`
 }
 
 func (p ServerProvider) ephemeralRefusal() string {
@@ -526,6 +528,14 @@ func (s *appServer) serveConn(c *appServerConn) {
 }
 
 const replyLost = "\x00lost"
+
+// refuse answers call id with Sigma's tagged error tag, saying message.
+func (c *appServerConn) refuse(id uint64, tag, message string) {
+	c.send(map[string]any{"jsonrpc": "2.0", "id": id, "error": map[string]any{
+		"_tag": "Cause", "code": 0, "message": message,
+		"data": []any{map[string]any{"_tag": "Fail", "error": map[string]any{"_tag": tag, "message": message}}},
+	}})
+}
 
 func (c *appServerConn) reply(id uint64, result any, failure string) {
 	if failure == "" {
