@@ -145,19 +145,19 @@ export class App {
   }
 
   /** The tile on screen, as a person brings it: Home for a tile on Home, else its desktop, then its entry on the shelf
-   * when it sits there. */
+   * when it sits there. A tile that is switched in appears a frame or more later, so it waits for the tile itself. */
   private async onScreen(at: { tile: string; desktop: string }): Promise<[number, number, number, number]> {
-    let found = await this.bounds(at.tile)
-    if (found) return found
+    const shown = await this.bounds(at.tile)
+    if (shown) return shown
     const desktops: { id: string; kind: string }[] = await this.request("state", { of: "desktops" })
     const window = await this.request("state", { of: "window" })
     const home = desktops.find((d) => d.id === at.desktop)?.kind === "home"
     if (home ? window.view !== "Home" : window.current_desktop !== at.desktop) await this.request("press", { target: { key: `sidebar.desktop.${at.desktop}` } })
-    found = await this.bounds(at.tile)
-    if (!found) {
-      await this.request("press", { target: { key: `shelf.entry.${at.tile}` } })
-      found = await this.bounds(at.tile)
-    }
+    const tree: Node = await this.request("tree")
+    const shelved = [...nodes(tree)].some((n) => n.key === `shelf.entry.${at.tile}`)
+    if (shelved) await this.request("press", { target: { key: `shelf.entry.${at.tile}` } })
+    await this.request("wait", { target: { key: `tile.${at.tile}` } })
+    const found = await this.bounds(at.tile)
     if (!found) throw new Error(`the tile ${at.tile} is not on screen`)
     return found
   }
