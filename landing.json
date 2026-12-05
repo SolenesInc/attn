@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "b663370f7810134dcf98c016055d34b5ecbcc151",
+  "head": "4bbb1e7f2ecf9a11efab95d742ba74f5a70bb4a1",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 16.121,
+    "ranOn": "4bbb1e7f2ecf9a11efab95d742ba74f5a70bb4a1"
+  },
+  "noMediaReason": "a script change with no screen; qc-shot.png is the report screenshot that started the seed, not evidence of this change",
+  "recordings": []
+}

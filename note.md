@@ -1,0 +1,1 @@
+scripts/rune-bump now fetches attn's origin/main first and stops within seconds when your checkout lacks it. Before, it ran attn's native suite on whatever checkout you had, so a stale worktree failed only after an hour of fork CI, as the tile pin's did (s-wdq27g). Rebase onto origin/main and run it again.
