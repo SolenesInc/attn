@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -181,6 +182,15 @@ var agentToolsCatalog = sync.OnceValue(func() agentToolCatalog {
 	return catalog
 })
 
+var agentSearchIndex = sync.OnceValue(func() *catalog.SearchIndex {
+	offered := agentToolsCatalog()
+	docs := make([]catalog.SearchDoc, len(offered.Tools))
+	for i, def := range offered.Tools {
+		docs[i] = def.searchDoc()
+	}
+	return catalog.NewSearchIndex(docs)
+})
+
 func (d *Daemon) agentToolServer() *mcpserver.Server {
 	set := &d.agentToolSet
 	set.once.Do(func() {
@@ -323,13 +333,67 @@ func (d *Daemon) logAgentCommand(call *agentCall, name string, refusal *command.
 }
 
 func (tool agentTool) json(answer any) string {
+	return encodeToolJSON(tool.def.Name, answer)
+}
+
+func encodeToolJSON(name string, answer any) string {
 	var out strings.Builder
 	encoder := json.NewEncoder(&out)
 	encoder.SetEscapeHTML(false)
 	if err := encoder.Encode(answer); err != nil {
-		panic(fmt.Sprintf("%s: result: %v", tool.def.Name, err))
+		panic(fmt.Sprintf("%s: result: %v", name, err))
 	}
 	return strings.TrimSuffix(out.String(), "\n")
+}
+
+func (def agentToolDefinition) searchDoc() catalog.SearchDoc {
+	family, _, _ := strings.Cut(def.Command, " ")
+	return catalog.SearchDoc{
+		Name:        def.Name,
+		Family:      family,
+		Effect:      def.Effect,
+		Signature:   def.Signature,
+		Summary:     def.Title,
+		Description: def.Description,
+		Args:        def.searchArgs(),
+	}
+}
+
+func (def agentToolDefinition) searchArgs() []catalog.SearchArg {
+	var schema struct {
+		Properties map[string]struct {
+			Type        string   `json:"type"`
+			Description string   `json:"description"`
+			Enum        []string `json:"enum"`
+			Items       struct {
+				Type string `json:"type"`
+			} `json:"items"`
+		} `json:"properties"`
+		Required []string `json:"required"`
+	}
+	if err := json.Unmarshal(def.InputSchema, &schema); err != nil {
+		panic(fmt.Sprintf("%s: input schema: %v", def.Name, err))
+	}
+	cmd, _ := toolCatalog().Command(def.Command)
+	var args []catalog.SearchArg
+	for _, arg := range cmd.Args {
+		property, taken := schema.Properties[arg.Name]
+		if !taken {
+			continue
+		}
+		kind := property.Type
+		if property.Items.Type != "" {
+			kind += " of " + property.Items.Type
+		}
+		args = append(args, catalog.SearchArg{
+			Name:     arg.Name,
+			Type:     kind,
+			Required: slices.Contains(schema.Required, arg.Name),
+			Values:   property.Enum,
+			Doc:      property.Description,
+		})
+	}
+	return args
 }
 
 func (tool agentTool) answer(result any) any {

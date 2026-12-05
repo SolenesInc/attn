@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"math"
 	"net/http"
 	"os"
@@ -91,7 +92,7 @@ func (d *Daemon) runAgentScript(ctx context.Context, call *agentCall, tool scrip
 
 	started := time.Now()
 	run := &scriptRun{d: d, call: call, tool: tool, whole: whole, working: working}
-	out := script.Run(whole, script.Job{Source: source, Functions: d.agentToolSet.commandNames, Limits: script.DefaultLimits}, run.command)
+	out := script.Run(whole, script.Job{Source: source, Functions: d.agentToolSet.commandNames, Limits: script.DefaultLimits, Search: run.search}, run.command)
 	if context.Cause(working) == errScriptCallLimit {
 		run.limit, run.limitStops = errScriptCallLimit.Error(), "no command after the limit ran"
 	}
@@ -105,7 +106,7 @@ func (d *Daemon) runAgentScript(ctx context.Context, call *agentCall, tool scrip
 
 func (run *scriptRun) command(name string, args json.RawMessage) script.Answer {
 	tool := run.d.agentToolSet.tools[name]
-	if refusal := run.atLimit(tool); refusal != nil {
+	if refusal := run.atLimit(tool.changes()); refusal != nil {
 		return refusedAnswer(name, refusal)
 	}
 	run.ran++
@@ -153,12 +154,81 @@ func (run *scriptRun) record(line string) {
 	run.ledgerChars += utf8.RuneCountInString(line) + 1
 }
 
-func (run *scriptRun) atLimit(tool agentTool) *command.Refusal {
+func (run *scriptRun) search(raw json.RawMessage) script.Answer {
+	if refusal := run.atLimit(false); refusal != nil {
+		return refusedAnswer("search", refusal)
+	}
+	run.ran++
+	opts, refusal := parseSearchOptions(raw)
+	run.d.logAgentCommand(run.call, "search", refusal)
+	if refusal != nil {
+		return refusedAnswer("search", refusal)
+	}
+	result := agentSearchIndex().Search(opts)
+	if run.tool.most != catalog.EffectAct {
+		for i := range result.Items {
+			if result.Items[i].Effect == catalog.EffectAct {
+				result.Items[i].Note = "acts; call this command in attn_do"
+			}
+		}
+	}
+	encoded := encodeToolJSON("search", result)
+	run.results = append(run.results, encoded)
+	return script.Answer{JSON: encoded}
+}
+
+func parseSearchOptions(raw json.RawMessage) (catalog.SearchOptions, *command.Refusal) {
+	var in struct {
+		Query  *string `json:"query"`
+		Family *string `json:"family"`
+		Limit  *int    `json:"limit"`
+		Offset *int    `json:"offset"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&in); err != nil {
+		return catalog.SearchOptions{}, searchUsageRefusal(err.Error())
+	}
+	if err := dec.Decode(&struct{}{}); err != io.EOF {
+		return catalog.SearchOptions{}, searchUsageRefusal("search takes one options object")
+	}
+	if in.Limit != nil && *in.Limit < 1 {
+		return catalog.SearchOptions{}, searchUsageRefusal("limit must be at least 1")
+	}
+	if in.Offset != nil && *in.Offset < 0 {
+		return catalog.SearchOptions{}, searchUsageRefusal("offset must be at least 0")
+	}
+	var opts catalog.SearchOptions
+	if in.Query != nil {
+		opts.Query = *in.Query
+	}
+	if in.Family != nil {
+		opts.Family = *in.Family
+	}
+	if in.Limit != nil {
+		opts.Limit = *in.Limit
+	}
+	if in.Offset != nil {
+		opts.Offset = *in.Offset
+	}
+	return opts, nil
+}
+
+func searchUsageRefusal(message string) *command.Refusal {
+	return &command.Refusal{
+		Code:      command.CodeUsage,
+		Message:   message,
+		Fix:       `Call search with a query string or {query?, family?, limit?, offset?}.`,
+		Arguments: true,
+	}
+}
+
+func (run *scriptRun) atLimit(changes bool) *command.Refusal {
 	if run.ran == scriptCommandLimit {
 		run.limit, run.limitStops = fmt.Sprintf("one call runs at most %d commands", scriptCommandLimit), "no command after the limit ran"
 		return &command.Refusal{Code: codeCommandLimit, Message: run.limit, Fix: "Run the rest in another call."}
 	}
-	if tool.changes() && run.ledgerChars > scriptLedgerChars {
+	if changes && run.ledgerChars > scriptLedgerChars {
 		run.limit, run.limitStops = fmt.Sprintf("one call's answer shows at most %d characters of changes", scriptLedgerChars), "attn refused each change after the limit"
 		return &command.Refusal{Code: codeChangeLimit, Message: run.limit, Fix: "Run the rest in another call."}
 	}
@@ -517,33 +587,14 @@ func commandRules(name string) (string, bool) {
 }
 
 func (def agentToolDefinition) rules() string {
-	var schema struct {
-		Properties map[string]struct {
-			Type        string
-			Description string
-			Enum        []string
-			Items       struct{ Type string }
-		}
-	}
-	if err := json.Unmarshal(def.InputSchema, &schema); err != nil {
-		panic(fmt.Sprintf("%s: input schema: %v", def.Name, err))
-	}
 	lines := []string{def.Signature}
-	cmd, _ := toolCatalog().Command(def.Command)
-	for _, arg := range cmd.Args {
-		property, taken := schema.Properties[arg.Name]
-		if !taken {
-			continue
+	for _, arg := range def.searchArgs() {
+		line := "- " + arg.Name + ": " + arg.Type
+		if len(arg.Values) > 0 {
+			line += ", one of " + strings.Join(arg.Values, ", ")
 		}
-		line := "- " + arg.Name + ": " + property.Type
-		if property.Items.Type != "" {
-			line += " of " + property.Items.Type
-		}
-		if len(property.Enum) > 0 {
-			line += ", one of " + strings.Join(property.Enum, ", ")
-		}
-		if property.Description != "" {
-			line += ". " + property.Description
+		if arg.Doc != "" {
+			line += ". " + arg.Doc
 		}
 		lines = append(lines, line)
 	}

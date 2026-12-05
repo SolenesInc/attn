@@ -34,6 +34,7 @@ server:
       - Put long text in a template literal, and in it write each \ as \\, each ` as \` and each ${ as \${. attn stores the text the literal makes, so an unescaped \t is stored as a tab and ${NAME} fails.
       - A refused command throws a Refusal with `code`, `message`, `fix` and `command`. When nothing catches it, the script ends there. A script is not a transaction: the commands before the refusal stand, so run only the rest again.
       - The answer ends with `changed:` and a line for each command that changed something: the arguments it sent, then `->` and what it answered, such as a new seed's id. Check that the arguments are what you meant, above all values the script cut out of other text. A script that only changes things needs no `return` or console.log.
+      - `search("seed wait")` or `search({query?, family?, limit?, offset?})` finds attn commands and returns their names, families, effects, signatures, summaries and arguments. It is read-only.
       - One call runs at most 1,000 commands and 50 s.
       - These rules hold in attn_do too.
 

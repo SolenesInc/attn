@@ -23,9 +23,10 @@ import (
 const Command = "_run-script"
 
 type Job struct {
-	Source    string   `json:"source"`
-	Functions []string `json:"functions"`
-	Limits    Limits   `json:"limits"`
+	Source    string                            `json:"source"`
+	Functions []string                          `json:"functions"`
+	Limits    Limits                            `json:"limits"`
+	Search    func(args json.RawMessage) Answer `json:"-"`
 }
 
 type Limits struct {
@@ -71,10 +72,11 @@ type Output struct {
 }
 
 type message struct {
-	Job    *Job    `json:"job,omitempty"`
-	Call   *call   `json:"call,omitempty"`
-	Answer *Answer `json:"answer,omitempty"`
-	Done   *Output `json:"done,omitempty"`
+	Job    *Job            `json:"job,omitempty"`
+	Call   *call           `json:"call,omitempty"`
+	Search json.RawMessage `json:"search,omitempty"`
+	Answer *Answer         `json:"answer,omitempty"`
+	Done   *Output         `json:"done,omitempty"`
 }
 
 type call struct {
@@ -168,6 +170,11 @@ func converse(job Job, host func(name string, args json.RawMessage) Answer, stdi
 			if err := enc.Encode(message{Answer: &answer}); err != nil {
 				return Output{}, errRunnerGone
 			}
+		case len(m.Search) > 0:
+			answer := answerSearch(job, m.Search)
+			if err := enc.Encode(message{Answer: &answer}); err != nil {
+				return Output{}, errRunnerGone
+			}
 		default:
 			return Output{}, errors.New("the script's runner sent a message that is neither a call nor done")
 		}
@@ -182,6 +189,16 @@ func answerCall(job Job, c call, host func(name string, args json.RawMessage) An
 		return Answer{Refusal: &Refusal{Code: "usage", Message: c.Name + " takes one object of named arguments", Command: c.Name}}
 	}
 	return host(c.Name, c.Args)
+}
+
+func answerSearch(job Job, raw json.RawMessage) Answer {
+	switch {
+	case job.Search == nil:
+		return Answer{Refusal: &Refusal{Code: "no_such_command", Message: "this script may not call search", Command: "search"}}
+	case !bytes.HasPrefix(bytes.TrimSpace(raw), []byte("{")):
+		return Answer{Refusal: &Refusal{Code: "usage", Message: "search takes a query string or one options object", Command: "search"}}
+	}
+	return job.Search(raw)
 }
 
 type firstLine struct{ kept []byte }

@@ -1,18 +1,17 @@
 package script
 
 import (
-	"cmp"
 	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/buke/quickjs-go"
+	"github.com/victorarias/attn/internal/catalog"
 	"golang.org/x/sys/unix"
 )
 
@@ -46,7 +45,7 @@ func executeOnLockedThread(job Job, host func(line []byte) Answer) Output {
 	names, _ := json.Marshal(job.Functions)
 	start := e.ctx.Eval(prelude, quickjs.EvalFileName("attn"))
 	if !start.IsException() {
-		start = start.Execute(e.ctx.NewUndefined(), e.ctx.NewFunction(e.call), e.ctx.NewFunction(e.log), e.ctx.ParseJSON(string(names)))
+		start = start.Execute(e.ctx.NewUndefined(), e.ctx.NewFunction(e.call), e.ctx.NewFunction(e.log), e.ctx.NewFunction(e.search), e.ctx.ParseJSON(string(names)))
 	}
 	if start.IsException() {
 		return Output{Failed: fmt.Sprintf("the script's runner did not start: %v", e.ctx.Exception())}
@@ -133,6 +132,29 @@ func (e *engine) call(c *quickjs.Context, _ *quickjs.Value, args []*quickjs.Valu
 		return c.ThrowTypeError("%s takes one object of named arguments", name)
 	}
 	line := encodeLine(message{Call: &call{Name: name, Args: json.RawMessage(sent)}})
+	if e.sent += len(line); e.sent > Arguments {
+		e.stopped = "limit of " + size(Arguments) + " of arguments to commands"
+		return c.ThrowInternalError("%s", stoppedBy(e.stopped))
+	}
+	answer, _ := json.Marshal(e.host(line))
+	return c.NewString(string(answer))
+}
+
+func (e *engine) search(c *quickjs.Context, _ *quickjs.Value, args []*quickjs.Value) *quickjs.Value {
+	if e.interrupt() != 0 {
+		return c.ThrowInternalError("%s", stoppedBy(e.stopped))
+	}
+	if len(args) != 1 || !args[0].IsString() {
+		return c.ThrowTypeError("search takes one JSON object")
+	}
+	sent := args[0].ToString()
+	if c.HasException() {
+		return c.ThrowInternalError(outOfMemory)
+	}
+	if !json.Valid([]byte(sent)) {
+		return c.ThrowTypeError("search takes a query string or one options object")
+	}
+	line := encodeLine(message{Search: json.RawMessage(sent)})
 	if e.sent += len(line); e.sent > Arguments {
 		e.stopped = "limit of " + size(Arguments) + " of arguments to commands"
 		return c.ThrowInternalError("%s", stoppedBy(e.stopped))
@@ -259,22 +281,7 @@ func (e *engine) line(stack string) int {
 }
 
 func nearest(name string, functions []string) []string {
-	words := strings.Split(strings.ToLower(name), "_")
-	shared := func(function string) int {
-		return len(slices.DeleteFunc(strings.Split(function, "_"), func(word string) bool { return !slices.Contains(words, word) }))
-	}
-	prefix := func(function string) int {
-		n := 0
-		for n < min(len(name), len(function)) && name[n] == function[n] {
-			n++
-		}
-		return n
-	}
-	near := slices.DeleteFunc(slices.Clone(functions), func(function string) bool { return shared(function) == 0 })
-	slices.SortStableFunc(near, func(a, b string) int {
-		return cmp.Or(shared(b)-shared(a), prefix(b)-prefix(a))
-	})
-	return near[:min(len(near), 3)]
+	return catalog.NearestNames(name, functions, 3)
 }
 
 func size(bytes int) string {

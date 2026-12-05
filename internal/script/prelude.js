@@ -1,4 +1,4 @@
-(call, log, names) => {
+(call, log, searchHost, names) => {
   const { parse, stringify } = JSON;
   const compile = eval;
   delete globalThis.SharedArrayBuffer;
@@ -24,6 +24,25 @@
 
   const say = (...values) => log(stringify(values.map(text).join(" ")));
   globalThis.console = { log: say, info: say, warn: say, error: say, debug: say };
+
+  const searchUsage = 'search takes a query string or one options object, such as search("seed wait") or search({family: "seed"})';
+  const search = (input = {}, ...rest) => {
+    if (rest.length) {
+      throw new TypeError(searchUsage);
+    }
+    if (typeof input === "string") {
+      input = { query: input };
+    } else if (typeof input !== "object" || input === null || Array.isArray(input)) {
+      throw new TypeError(searchUsage);
+    }
+    const answer = parse(searchHost(stringify(input)));
+    if (answer.refusal) {
+      const absent = Object.keys(input).filter((key) => input[key] === undefined);
+      throw new Refusal(answer.refusal.command || "search", answer.refusal, absent);
+    }
+    return answer.json ? parse(answer.json) : (answer.text ?? "");
+  };
+  Object.defineProperty(globalThis, "search", { value: search, writable: true, configurable: true });
 
   for (const name of names) {
     globalThis[name] = {

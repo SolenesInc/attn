@@ -517,3 +517,167 @@ func TestEveryChangeACallMadeIsInItsLedger(t *testing.T) {
 		t.Errorf("the answer holds %d characters, past what a tool answer holds", len([]rune(text)))
 	}
 }
+
+func TestSearchDiscoversCommandsInBothScriptToolsWithoutChangingState(t *testing.T) {
+	s := newSessionTools(t)
+	seed := plantForTools(t, s.w)
+
+	bare, failed := s.agent.script(t, "attn_record", `search("seed wait")`)
+	if failed {
+		t.Fatalf("bare search in attn_record failed: %s", bare)
+	}
+	said, attn := scriptAnswer(t, bare)
+	if attn != "" {
+		t.Errorf("bare search produced attn lines %q, want no changed ledger", attn)
+	}
+	var bareRes catalog.SearchResult
+	if err := json.Unmarshal([]byte(said), &bareRes); err != nil {
+		t.Fatalf("bare search returned %q: %v", bare, err)
+	}
+	if len(bareRes.Items) == 0 || bareRes.Items[0].Name != "seed_wait" {
+		t.Fatalf("bare search(\"seed wait\") = %+v, want seed_wait first", bareRes.Items)
+	}
+	top := bareRes.Items[0]
+	if top.Family != "seed" || top.Effect != catalog.EffectAct || !strings.HasPrefix(top.Signature, "seed_wait({") || top.Summary == "" || len(top.Args) == 0 {
+		t.Errorf("seed_wait hit missing structured fields: %+v", top)
+	}
+	if !strings.Contains(top.Note, "attn_do") {
+		t.Errorf("act command hit in attn_record has note %q, want it to name attn_do", top.Note)
+	}
+
+	doSearch, failed := s.agent.script(t, "attn_do", `return search({query: "harvest", family: "seed", limit: 3})`)
+	if failed {
+		t.Fatalf("search in attn_do failed: %s", doSearch)
+	}
+	said, attn = scriptAnswer(t, doSearch)
+	if attn != "" {
+		t.Errorf("search in attn_do produced attn lines %q, want no changed ledger", attn)
+	}
+	var doRes catalog.SearchResult
+	if err := json.Unmarshal([]byte(said), &doRes); err != nil {
+		t.Fatalf("attn_do search returned %q: %v", doSearch, err)
+	}
+	if len(doRes.Items) == 0 || doRes.Items[0].Name != "seed_harvest" || doRes.Items[0].Note != "" {
+		t.Errorf("attn_do search for harvest returned %+v, want seed_harvest with empty note", doRes.Items)
+	}
+
+	oneTrip, failed := s.agent.script(t, "attn_record", fmt.Sprintf(`
+const readHit = search("seed show").items[0];
+const noteHit = search({query: "note", family: "seed", limit: 5}).items.find(h => h.name === "seed_note");
+const shown = globalThis[readHit.name]({seed: %q});
+globalThis[noteHit.name]({seed: %q, text: "Discovered and recorded in one call."});
+return {read: readHit.name, readNote: readHit.note || "", title: shown.seed.title, wrote: noteHit.name};`, seed, seed))
+	if failed {
+		t.Fatalf("discover+call in attn_record failed: %s", oneTrip)
+	}
+	said, attn = scriptAnswer(t, oneTrip)
+	var combined struct {
+		Read     string `json:"read"`
+		ReadNote string `json:"readNote"`
+		Title    string `json:"title"`
+		Wrote    string `json:"wrote"`
+	}
+	if err := json.Unmarshal([]byte(said), &combined); err != nil {
+		t.Fatalf("discover+call returned %q: %v", oneTrip, err)
+	}
+	if combined.Read != "seed_show" || combined.ReadNote != "" || combined.Title != "Fix the flaky checkout test" || combined.Wrote != "seed_note" {
+		t.Errorf("discover+call got %+v, want seed_show + seed_note with no note on read command", combined)
+	}
+	if !strings.HasPrefix(attn, "changed:\nseed_note ") || strings.Contains(attn, "search") || strings.Contains(attn, "seed_show") {
+		t.Errorf("discover+call ledger = %q, want only seed_note and no search noise", attn)
+	}
+	if notes := s.notes(seed); !slices.Equal(notes, []string{"Discovered and recorded in one call."}) {
+		t.Errorf("notes after discover+call = %v, want the recorded note", notes)
+	}
+
+	browse, failed := s.agent.script(t, "attn_record", `
+const p1 = search({family: "seed", limit: 4});
+const p2 = search({family: "seed", limit: 4, offset: p1.next.offset});
+const queries = ["seed wait", "seed_wait", "seedCheckReport", "send-to-chief", "term open", "screenshot", "ask", "delegate", "agent inbox", "snooze"];
+const ranked = Object.fromEntries(queries.map(q => {
+	const r = search(q);
+	return [q, {first: r.items[0]?.name || "", sig: r.items[0]?.signature || "", total: r.total}];
+}));
+return {total: p1.total, p1: p1.items.map(i => i.name), p2: p2.items.map(i => i.name), remaining1: p1.remaining, ranked};`)
+	if failed {
+		t.Fatalf("paginated family browse failed: %s", browse)
+	}
+	said, _ = scriptAnswer(t, browse)
+	var paged struct {
+		Total      int      `json:"total"`
+		P1         []string `json:"p1"`
+		P2         []string `json:"p2"`
+		Remaining1 int      `json:"remaining1"`
+		Ranked     map[string]struct {
+			First string `json:"first"`
+			Sig   string `json:"sig"`
+			Total int    `json:"total"`
+		} `json:"ranked"`
+	}
+	if err := json.Unmarshal([]byte(said), &paged); err != nil {
+		t.Fatalf("browse returned %q: %v", browse, err)
+	}
+	if len(paged.P1) != 4 || len(paged.P2) != 4 || paged.Remaining1 != paged.Total-4 || slices.Contains(paged.P2, paged.P1[0]) {
+		t.Errorf("paginated browse got %+v, want disjoint 4-item pages", paged)
+	}
+	for _, tc := range []struct {
+		query, wantFirst string
+		wantMin          int
+	}{
+		{"seed wait", "seed_wait", 1},
+		{"seed_wait", "seed_wait", 1},
+		{"seedCheckReport", "seed_check_report", 1},
+		{"send-to-chief", "seed_send_to_chief", 1},
+		{"term open", "terminal_open", 1},
+		{"screenshot", "browser_screenshot", 1},
+		{"ask", "ask", 5},
+		{"delegate", "delegate", 5},
+		{"agent inbox", "agent_inbox", 1},
+		{"snooze", "session_snooze", 2},
+	} {
+		got := paged.Ranked[tc.query]
+		if got.First != tc.wantFirst || got.Total < tc.wantMin || !strings.HasPrefix(got.Sig, tc.wantFirst+"(") {
+			t.Errorf("search(%q) = %+v, want first=%q total>=%d with matching signature", tc.query, got, tc.wantFirst, tc.wantMin)
+		}
+	}
+
+	for _, bad := range []string{`search({unknown: 1})`, `search({limit: 0})`, `search({offset: -1})`} {
+		text, failed := s.agent.script(t, "attn_record", bad)
+		if !failed || !strings.Contains(text, "usage:") {
+			t.Errorf("%s answered failed=%v %q, want usage refusal", bad, failed, text)
+		}
+	}
+
+	for _, tc := range []struct {
+		call, want string
+	}{
+		{"seedNotes({})", "seed_note"},
+		{"term_open({})", "terminal_open"},
+	} {
+		text, failed := s.agent.script(t, "attn_record", tc.call)
+		if !failed || !strings.Contains(text, "ReferenceError at line 1:") || !strings.Contains(text, tc.want) {
+			t.Errorf("%s answered failed=%v %q, want ReferenceError suggesting %q", tc.call, failed, text, tc.want)
+		}
+	}
+
+	connected, err := s.agent.connect(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed, err := connected.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foundRecord := false
+	for _, tool := range listed.Tools {
+		if tool.Name == "attn_record" {
+			foundRecord = true
+			if !strings.Contains(tool.Description, `search("`) {
+				t.Errorf("attn_record description does not mention search():\n%s", tool.Description)
+			}
+		}
+	}
+	if !foundRecord {
+		t.Error("attn_record not listed by MCP server")
+	}
+}
