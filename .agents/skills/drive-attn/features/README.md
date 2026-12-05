@@ -360,6 +360,7 @@ whose recipe ran live says so here. A Linux audit pass at `5cb276c3a`, on a name
 - [Keyboard shortcuts](shortcuts.md) (people): Every action has a shortcut, listed in a cheat sheet and rebindable.
 - [Profiles](profiles.md) (people): Separate worlds for the user's work. Nothing in one profile exists in another.
 - [Outposts](outposts.md) (both): Agents and terminals on other machines, driven from the home's app.
+- [Machine health](machines.md) (both): Each machine's load and one health word, in a tile, a title-bar chip, Settings and `attn machine ls`, behind an experimental setting.
 - [Phones](phones.md) (people): A paired phone sees one profile's agents through the Home Gateway.
 
 ### Agent toolkit and operations

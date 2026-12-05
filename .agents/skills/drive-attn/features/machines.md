@@ -1,0 +1,76 @@
+# Machine health
+
+Each machine of the home, the home's own computer and each outpost, with one
+health word the home derives from the vitals the machine answers with. People
+watch it in the Machines tile, the title bar's chip and Settings → Machines.
+Agents read it with `attn machine ls` to pick a machine for work. Nothing
+samples a machine while nobody asks. Behind the experimental
+`machines_enabled`, off by default: while it is off the app shows none of it
+and `attn machine` refuses and names the setting.
+
+## Sub-features
+
+- `machine-ls`: every machine's capacity, vitals, health, why, agents and reach, read at once when asked.
+- `machines-tile`: a card per machine (health, why, a busy-cores sparkline since the tile showed, up to a minute, free memory, agents, reach) and the chosen machine's vitals line. A home with one machine shows only the line. The tile pops out into its own window like any tile.
+- `machines-chip`: while a machine is not `ok`, the title bar names the worst and counts the other machines that are not `ok`, and opens the tile.
+- `settings-health`: each Settings → Machines row shows its machine's health and why.
+- `machines-cadence`: the window asks every 2 s while a Machines tile is on screen, every 10 s while only the title bar is, and never while hidden or off. An answer that changes nothing on screen draws nothing.
+
+## How to get to it
+
+### People
+
+- ⇧⌘M (`machines.open`, Ctrl+Alt+Shift+M on Linux, where Ctrl+Alt+M arranges tiles; `native/crates/attn-app/src/keymap.rs`) and the palette's `machines` ("Open Machines", `native/crates/attn-app/src/palette/commands.rs`) dock a Machines tile on the right of the current desktop, or go to the one it has (`open` in `native/crates/attn-app/src/machines/mod.rs`). The sidebar lists it as Machines with the `MACH` mark.
+- In the tile (`native/crates/attn-app/src/machines/view.rs`): `machines.card.<machine id>` is a button named `<name>, <health>`, holding `.health`, `.reason` and `.reach`; pressing it chooses the machine. `machines.vitals` is the chosen machine's line, the worst machine's until one is chosen. `machines.off` says how to turn the feature on, `machines.refused` shows why the home gave no reading, and `machines.waiting` reads "Asking the home…" before the first answer.
+- The title bar's chip, `titlebar.machines`, named `Machines: <name> <health>` with ` +<n>` for the other machines that are not `ok` (`native/crates/attn-app/src/title_bar.rs`). It is absent while every machine is `ok`.
+- Settings → Machines (`native/crates/attn-app/src/settings/machines.rs`, as [outposts.md](outposts.md) drives it): `settings.machine.<id>.health` and `settings.machine.<id>.health.reason` on each row the answer names.
+- Turning it on: Settings → Experimental → Machine health, or `attn settings set machines_enabled true`.
+- User docs: `docs/guide/reference/machines.md`.
+
+### Agents
+
+- `attn machine ls [--json]` (`internal/catalog/content/machine.yaml`, `cli/attn/src/commands/machine/`, handler `internal/daemon/machines.go`), and the tool `machine_ls` when `agent_tools_enabled` is on. The home asks every machine with `machine_vitals` (`internal/daemon/machines_machine.go`, `internal/machinevitals`) and derives health in `internal/machinehealth`.
+- The app asks with the protocol command `machines_read`, the same reading `machine ls` prints.
+
+### Triggers
+
+- None. Every reading answers an ask from the app or the CLI.
+
+## Driving it
+
+The unreachable outpost, the real build, choosing a card and the draws ran live on Linux under Xvfb at `fb3d207fc`, and the tile with a guest load was recorded in the macOS VM. Off and One machine come from the wire tests and have not run live.
+
+Preconditions:
+
+- Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says, and run `bridge wait '{"target":{"key":"home"}}'`. On Linux, run the app under your own Xvfb as that file says. The chords below are Linux's; on macOS press `mod+shift+m` for `mod+alt+shift+m`.
+- Make a proof folder with `P=$(mktemp -d /tmp/drive-attn-machines.XXXX) && echo "export P=$P" >> $DRIVE_ENV`.
+- Run `./attn settings set machines_enabled true` before launching the app.
+
+- **Off.** With the setting off, `./attn machine ls` refuses and names `machines_enabled`, `mod+alt+shift+m` docks nothing, the palette has no "Open Machines" and `titlebar.machines` is absent.
+- **One machine.** Run `./attn machine ls`: one row, `REACH` `here`. Press `mod+alt+shift+m`: the tile docks, `machines.vitals` leads with the machine's name and health, and no `machines.card.` key exists.
+- **An unreachable outpost.** Add `drive-op` at `unreachable.invalid` in Settings → Machines as [outposts.md](outposts.md) does, and wait for `bridge state '{"of":"outposts","expect":{"$some":{"name":"drive-op","state":"lost"}}}'`. Within 10 s `settings.machine.<id>.health` reads `unreachable` and `.health.reason` `the bridge is down`. Press `escape`: `titlebar.machines` is named `Machines: drive-op unreachable`. Press it: the tile docks with a card for each machine, and `machines.card.<drive-op id>.reason` reads `the bridge is down`. `./attn machine ls` prints the same health and why.
+- **A real build.** With the tile on screen, start a cold build with its PID captured, such as `{ cargo build --manifest-path native/Cargo.toml -p attn-app --target-dir $P/t > $P/build.log 2>&1 & echo $! > $P/build.pid; }`, and read the home card's line from `bridge tree` every 2 s. Its busy cores rise toward the machine's cores and fall back after the build, and its health turns `busy` while at least 80% of the cores are busy. `./attn machine ls` agrees within one ask: each answer averages busy cores since the previous ask, the app's or the CLI's.
+- **Choose a machine.** Press `machines.card.<id>`: it is picked and `machines.vitals` shows that machine.
+- **Draws.** Quit with `mod+shift+q`, so the quit hook writes `<appLocalDataDir>/debug/perf/perf.json`; `attn instance stop-app` does not write it. Its `frames.total` counts the run's frames. Run the same 60 s idle three ways from a fresh launch: off, on with the tile closed (the chip only), and on with the tile docked. The chip-only run draws only when the chip appears, as the off run draws nothing after launch. The tile run draws one frame per changed answer, about 30 a minute.
+- **Proof.** In `$P`, keep `./attn machine ls` before and during the build, the card lines with their times, `bridge shot` of the tile idle and during the build, and each run's `perf.json` total. Stop the build only by its captured PID, or let it finish.
+
+## Contexts
+
+- **Linux**: `mod+alt+m` is Arrange, so the tile's chord adds Shift. A machine reads `/proc` for its vitals.
+- **macOS**: the vitals come from the kernel, and memory pressure is a level, not stall percentages. Record the tile in the macOS VM ([macOS VM](../../../../docs/internal/macos-vm.md)); `scripts/vm drive` takes the same keys, and `macvm exec` runs a guest load with its PIDs captured.
+- **Outposts**: each outpost answers for itself over its bridge; one that is not connected, or does not answer within 3 s, is `unreachable` and keeps its agent count.
+- **Performance and idle cost**: nothing samples a machine while nobody asks, and a hidden window asks nothing. While the tile shows, the window draws once per answer that changed; with only the chip, it draws only when the chip's words change.
+- **Popped-out tile**: a Machines tile in its own window asks at the tile's rate while that window shows, whichever desktop is current. Its answers reach it through the main window, which draws nothing for them.
+
+## Tests
+
+- Wire: `native/crates/attn-app/tests/wire/machines.rs` (cards, unreachable, one machine, the chip, the chord, off, cadence, a covered window, a popped-out tile, and the draws), and the health tags in `native/crates/attn-app/tests/wire/settings/machines.rs`.
+- Stack: `cmd/attnd/machines_stack_test.go` for `attn machine ls`.
+- Screenshot tour: the `machines-typical`, `machines-unreachable`, `machines-single`, `machines-narrow` and `settings-machines-health` scenes in `native/crates/attn-app/examples/screenshot_tour.rs`.
+
+## Gotchas
+
+- The chip and the Settings tags follow the window's last answer, so they can lag a new outpost by up to 10 s while only the title bar shows.
+- `attn machine ls` and the app share each machine's sampling: an ask from one shortens the span the other's next answer averages over.
+- Working but wrong: a sparkline's history is colored by the machine's health now, so a machine that just became `ok` shows its busy minute in green.
+- A sparkline starts afresh each time the tile shows: while only the chip shows, the window keeps no history, since its answers come five times less often.
