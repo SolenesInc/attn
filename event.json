@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: live-document stack test sends an op with no client id",
+  "at": "2026-12-05T22:35:53.694Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/47574370776",
+  "repairs": "3efd0d14a"
+}
