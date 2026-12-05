@@ -1,4 +1,4 @@
-use rune::{Color, El, Span, el, rich, row};
+use rune::{Color, El, Span, col, el, rich, row};
 
 use super::{Radius, Space, Type, door};
 
@@ -11,6 +11,38 @@ const SPARK_BAR: f32 = 3.0;
 const SPARK_HIGH: f32 = 12.0;
 /// The share of the height an empty sample keeps, so a quiet history still reads as a line.
 const SPARK_FLOOR: f32 = 0.08;
+
+/// A stacked bar's thickness, as three bars stand in a 16 point icon two points apart. More bars
+/// thin to share the icon.
+const STACKED_BAR: f32 = 4.0;
+const STACKED_GAP: Space = Space::S2;
+/// How far a stacked bar stops short of the icon's sides.
+const STACKED_INSET: f32 = 1.0;
+/// How strongly a bar at rest shows its ink, so the bars in their own ink stand out: the dim bar
+/// of the Machines prototype on s-btczyh.
+const STACKED_REST: f32 = 0.55;
+
+/// A `side` square icon of horizontal bars, one for each of `bars`, stacked in its middle: a bar
+/// in its own ink, or `None` for a bar at rest, `rest` dimmed. Every bar is as thick, so one bar
+/// is a dash and the stack never stretches to fill the icon.
+pub fn bar_stack(bars: &[Option<Color>], side: f32, rest: Color) -> El {
+    #[allow(clippy::cast_precision_loss)]
+    let count = bars.len().max(1) as f32;
+    let gap = STACKED_GAP.pt();
+    let thickness = STACKED_BAR.min((side - gap * (count - 1.0)) / count);
+    door::gap(col(), STACKED_GAP)
+        .size(side, side)
+        .justify_center()
+        .items_center()
+        .a11y_hidden()
+        .children(bars.iter().map(|bar| {
+            let face = el().w(side - 2.0 * STACKED_INSET).h(thickness);
+            match bar {
+                Some(ink) => face.fill(*ink),
+                None => face.fill(rest).opacity(STACKED_REST),
+            }
+        }))
+}
 
 /// Recent samples, oldest first, as bars in `ink`, each as tall as its share of `top`. A
 /// missing sample leaves its bar's room empty.

@@ -61,14 +61,16 @@ pub use field_box::{FieldState, area_box, code_box, line_box, line_box_width, nu
 pub use focus::{RING_REACH, ring_scroll, ring_scroll_beside_bar};
 pub use group_head::GroupHead;
 pub use icon_box::icon_box;
-pub use icon_button::{IconButton, icon_button};
+pub use icon_button::{IconButton, drawn_icon_button, icon_button};
 pub use icon_size::{IconSize, glyph, icon};
 pub use layers::{hover_layer, pressed_layer};
 pub use link::Link;
 pub use list_row::{ListRow, Reveal, TreeLines};
-pub use mark::{code_span, dot_on_line, grounded, marked, meter, sparkline, with_command};
+pub use mark::{
+    bar_stack, code_span, dot_on_line, grounded, marked, meter, sparkline, with_command,
+};
 pub use pager::pager;
-pub use press_area::{hugging_press_area, pick_area, press_area};
+pub use press_area::{pick_area, press_area};
 pub use radius::Radius;
 pub use reading::{
     Reading, document_style, laid_out, note_style, passage_mark, read_alone_style, read_as,

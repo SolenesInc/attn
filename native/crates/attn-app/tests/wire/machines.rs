@@ -118,6 +118,12 @@ fn sandbox_ok() -> MachineReading {
     reading("sandbox", "ai-sandbox", "ok", "reachable", 2.1, 16)
 }
 
+fn sandbox_ok_named(name: &str) -> MachineReading {
+    reading(name, name, "ok", "reachable", 2.1, 16)
+}
+
+const CARD: &str = "titlebar.machines.card";
+
 fn typical() -> Vec<MachineReading> {
     vec![home_busy(), oma_strained(), sandbox_ok()]
 }
@@ -259,7 +265,7 @@ fn words(world: &World, key: &str) -> String {
     drawn_words(world, key).unwrap_or_else(|| panic!("{key} is not drawn"))
 }
 
-fn chip(world: &World) -> Option<String> {
+fn button(world: &World) -> Option<String> {
     world
         .screen()
         .find(Target::key("titlebar.machines"))
@@ -332,11 +338,14 @@ fn the_tile_draws_a_card_for_each_machine_and_the_chosen_machines_vitals() {
             "the home's vitals say {vitals:?}, not {said:?}"
         );
     }
-    assert_eq!(chip(&world).as_deref(), Some("Machines: oma strained +1"));
+    assert_eq!(
+        button(&world).as_deref(),
+        Some("Machines: oma strained, home busy")
+    );
 }
 
 #[test]
-fn an_unreachable_machine_keeps_its_card_with_why_and_its_agents_and_the_chip_names_it() {
+fn an_unreachable_machine_keeps_its_card_with_why_and_its_agents_and_the_button_names_it() {
     let (world, _) = start(
         vec![home_busy(), oma_strained(), sandbox_unreachable()],
         with_tile(),
@@ -360,8 +369,8 @@ fn an_unreachable_machine_keeps_its_card_with_why_and_its_agents_and_the_chip_na
         "an unreachable card shows vitals: {card:?}"
     );
     assert_eq!(
-        chip(&world).as_deref(),
-        Some("Machines: ai-sandbox unreachable +2")
+        button(&world).as_deref(),
+        Some("Machines: ai-sandbox unreachable, oma strained, home busy")
     );
 
     let vitals = words(&world, "machines.vitals");
@@ -404,27 +413,178 @@ fn a_home_with_one_machine_shows_its_vitals_line_and_no_cards() {
             "the lone vitals say {vitals:?}, not {said:?}"
         );
     }
-    assert_eq!(
-        chip(&world),
-        None,
-        "the chip shows while every machine is ok"
-    );
+    assert_eq!(button(&world).as_deref(), Some("Machines: all ok"));
+}
+
+fn tab_to(world: &mut World, key: &str) {
+    world.gesture(|app| app.runtime.set_full_keyboard_access(true));
+    for _ in 0..80 {
+        if world.screen().focused().and_then(|n| n.key).as_deref() == Some(key) {
+            return;
+        }
+        world.gesture(|app| app.key(super::queue::plain(rune::Key::Tab)));
+    }
+    panic!("Tab never reached {key}");
 }
 
 #[test]
-fn the_chip_names_the_worst_machine_without_a_tile_and_opens_one() {
-    let (mut world, _) = start(typical(), without_tile(), true);
-    assert_eq!(chip(&world).as_deref(), Some("Machines: oma strained +1"));
+fn focusing_the_machines_button_shows_the_machines_not_ok_worst_first_and_pressing_it_opens_the_tile()
+ {
+    let (mut world, _) = start_at_home(
+        vec![
+            home_busy(),
+            sandbox_unreachable(),
+            sandbox_ok_named("studio"),
+            oma_strained(),
+        ],
+        vec![desktop(without_tile())],
+        DESKTOP,
+        true,
+    );
+    assert!(
+        world.screen().find(Target::key(CARD)).is_none(),
+        "the card shows before the button holds the keyboard"
+    );
 
-    world.gesture(|app| app.click(Target::key("titlebar.machines")));
+    tab_to(&mut world, "titlebar.machines");
+    let card = words(&world, CARD);
+    let at = |said: &str| {
+        card.find(said)
+            .unwrap_or_else(|| panic!("the card says {card:?}, not {said:?}"))
+    };
+    assert!(
+        at("ai-sandbox unreachable") < at("oma strained") && at("oma strained") < at("home busy"),
+        "the card lists the machines that are not ok worst first: {card:?}"
+    );
+    assert!(
+        !card.contains("studio"),
+        "the card lists an ok machine: {card:?}"
+    );
+
+    world.gesture(|app| app.key(super::queue::plain(rune::Key::Text(" ".into()))));
     let dock = world
         .daemon
         .sent_of("desktop_dock_tile")
         .pop()
-        .expect("the chip docked no tile");
+        .expect("the button docked no tile");
     assert_eq!(dock["tile_kind"], "machines");
     assert_eq!(dock["edge"], "right");
     assert_eq!(dock["desktop_id"], DESKTOP);
+}
+
+#[test]
+fn hovering_the_machines_button_shows_its_card_and_leaving_hides_it() {
+    let (mut world, _) = start(typical(), without_tile(), true);
+    let [x, y, w, h] = world.rect("titlebar.machines");
+    world.gesture(|app| app.move_to(((x + w / 2.0) as f32, (y + h / 2.0) as f32)));
+    assert!(
+        words(&world, CARD).contains("oma strained"),
+        "hovering shows no card"
+    );
+    world.gesture(|app| app.move_to((10.0, 400.0)));
+    assert!(
+        world.screen().find(Target::key(CARD)).is_none(),
+        "the card stays after the pointer left"
+    );
+
+    let (mut world, _) = start(vec![sandbox_ok()], without_tile(), true);
+    let [x, y, w, h] = world.rect("titlebar.machines");
+    world.gesture(|app| app.move_to(((x + w / 2.0) as f32, (y + h / 2.0) as f32)));
+    assert!(words(&world, CARD).contains("ai-sandbox is ok"));
+}
+
+/// Every key under the title bar that the screen shows, as the tree names them.
+fn title_bar_keys(world: &World) -> Vec<String> {
+    fn walk(node: &Value, keys: &mut Vec<String>) {
+        match node {
+            Value::Object(fields) => {
+                if let Some(Value::String(key)) = fields.get("key")
+                    && key.starts_with("titlebar.")
+                    && !key.starts_with(CARD)
+                {
+                    keys.push(key.clone());
+                }
+                fields.values().for_each(|v| walk(v, keys));
+            }
+            Value::Array(items) => items.iter().for_each(|v| walk(v, keys)),
+            _ => {}
+        }
+    }
+    let tree: Value = serde_json::from_str(&world.screen().to_string()).expect("the screen's tree");
+    let mut keys = Vec::new();
+    walk(&tree, &mut keys);
+    keys.sort();
+    keys.dedup();
+    keys
+}
+
+#[test]
+fn a_health_change_moves_nothing_in_the_title_bar() {
+    let (mut world, served) = start(
+        vec![
+            reading("home-id", "home", "ok", "here", 1.0, 8),
+            reading("oma", "oma", "ok", "reachable", 1.0, 24),
+            sandbox_ok(),
+        ],
+        without_tile(),
+        true,
+    );
+    let keys = title_bar_keys(&world);
+    assert!(
+        keys.iter().any(|k| k == "titlebar.machines")
+            && keys.iter().any(|k| k == "titlebar.garden"),
+        "{keys:?}"
+    );
+    let rects = |world: &mut World| -> Vec<(String, [f64; 4])> {
+        keys.iter().map(|k| (k.clone(), world.rect(k))).collect()
+    };
+    let all_ok = rects(&mut world);
+    let window = world.rect("window");
+    for (key, [x, _, w, _]) in &all_ok {
+        assert!(
+            *x >= 0.0 && x + w <= window[2],
+            "{key} spans {x}..{}, past the window's edge at {}",
+            x + w,
+            window[2]
+        );
+    }
+    for (step, readings) in [
+        (
+            "one busy",
+            vec![
+                home_busy(),
+                reading("oma", "oma", "ok", "reachable", 1.0, 24),
+                sandbox_ok(),
+            ],
+        ),
+        (
+            "three not ok",
+            vec![home_busy(), oma_strained(), sandbox_unreachable()],
+        ),
+        (
+            "all ok again",
+            vec![
+                reading("home-id", "home", "ok", "here", 1.0, 8),
+                reading("oma", "oma", "ok", "reachable", 1.0, 24),
+                sandbox_ok(),
+            ],
+        ),
+    ] {
+        *served.lock().unwrap() = readings;
+        world.advance(Duration::from_secs(10));
+        let said = button(&world).unwrap_or_default();
+        assert_eq!(
+            title_bar_keys(&world),
+            keys,
+            "{step}: the title bar's items changed ({said})"
+        );
+        assert_eq!(
+            rects(&mut world),
+            all_ok,
+            "{step}: a title bar item moved ({said})"
+        );
+    }
+    assert_eq!(button(&world).as_deref(), Some("Machines: all ok"));
 }
 
 #[test]
@@ -453,11 +613,11 @@ fn the_chord_docks_a_machines_tile_or_goes_to_the_one_the_desktop_has() {
 }
 
 #[test]
-fn with_machine_health_off_nothing_asks_and_neither_the_chip_nor_the_chord_opens_machines() {
+fn with_machine_health_off_nothing_asks_and_neither_the_button_nor_the_chord_opens_machines() {
     let (mut world, _) = start(typical(), without_tile(), false);
     world.advance(Duration::from_secs(30));
     assert_eq!(asked(&world), 0);
-    assert_eq!(chip(&world), None);
+    assert_eq!(button(&world), None);
     open_machines(&mut world);
     assert!(world.daemon.sent_of("desktop_dock_tile").is_empty());
     assert!(
@@ -467,15 +627,15 @@ fn with_machine_health_off_nothing_asks_and_neither_the_chip_nor_the_chord_opens
 }
 
 #[test]
-fn the_window_asks_every_ten_seconds_for_the_chip_and_every_two_while_the_tile_shows() {
+fn the_window_asks_every_ten_seconds_for_the_button_and_every_two_while_the_tile_shows() {
     let (mut world, _) = start(typical(), without_tile(), true);
-    assert_eq!(asked(&world), 1, "the chip did not ask on start");
+    assert_eq!(asked(&world), 1, "the button did not ask on start");
     for _ in 0..9 {
         world.advance(Duration::from_secs(1));
     }
-    assert_eq!(asked(&world), 1, "the chip asked again before 10 s");
+    assert_eq!(asked(&world), 1, "the button asked again before 10 s");
     world.advance(Duration::from_secs(1));
-    assert_eq!(asked(&world), 2, "the chip did not ask again at 10 s");
+    assert_eq!(asked(&world), 2, "the button did not ask again at 10 s");
 
     let (mut world, _) = start(typical(), with_tile(), true);
     let first = asked(&world);
@@ -522,7 +682,7 @@ fn answers_that_repeat_the_last_run_no_view() {
 }
 
 #[test]
-fn with_only_the_chip_on_screen_vitals_that_move_run_no_view_until_a_health_word_changes() {
+fn with_only_the_button_on_screen_vitals_that_move_run_no_view_until_a_health_word_changes() {
     let (mut world, served) = start(typical(), without_tile(), true);
     world.advance(Duration::from_secs(10));
     let commits = world.runtime().stats.commits;
@@ -538,7 +698,7 @@ fn with_only_the_chip_on_screen_vitals_that_move_run_no_view_until_a_health_word
     served.lock().unwrap()[1] = reading("oma", "oma", "ok", "reachable", 3.0, 24);
     world.advance(Duration::from_secs(10));
     assert!(world.runtime().stats.commits > commits);
-    assert_eq!(chip(&world).as_deref(), Some("Machines: home busy"));
+    assert_eq!(button(&world).as_deref(), Some("Machines: home busy"));
 }
 
 #[test]
@@ -594,7 +754,7 @@ fn answers_that_repeat_the_last_draw_nothing_in_a_popped_out_tile_or_the_main_wi
 }
 
 #[test]
-fn a_changed_reading_redraws_its_card_and_the_chip() {
+fn a_changed_reading_redraws_its_card_and_the_button() {
     let (mut world, served) = start(typical(), with_tile(), true);
     served.lock().unwrap()[1] = MachineReading {
         health: "ok".into(),
@@ -609,7 +769,7 @@ fn a_changed_reading_redraws_its_card_and_the_chip() {
         oma.contains("3.0/24 cores") && oma.contains("ok"),
         "{oma:?}"
     );
-    assert_eq!(chip(&world).as_deref(), Some("Machines: home busy"));
+    assert_eq!(button(&world).as_deref(), Some("Machines: home busy"));
 }
 
 /// When the build's rustc started, which names it with its pid for a signal.
@@ -948,7 +1108,7 @@ fn choosing_another_machine_while_reconnecting_drops_the_rows_of_the_one_before(
 }
 
 #[test]
-fn a_folded_machines_tile_asks_at_the_chip_rate_without_drawing_its_vitals() {
+fn a_folded_machines_tile_asks_at_the_button_rate_without_drawing_its_vitals() {
     let mut agent = pane("a");
     agent["accordion"] = true.into();
     let (mut world, served) = start(typical(), below(agent, tile("m", "machines")), true);

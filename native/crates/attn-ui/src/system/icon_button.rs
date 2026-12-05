@@ -17,7 +17,7 @@ const DOT_RING: f32 = super::dot::RING;
 /// drawn at its icon size whatever the size of the square.
 pub struct IconButton {
     key: String,
-    glyph: Glyph,
+    mark: Mark,
     icon: IconSize,
     size: Size,
     disabled: bool,
@@ -32,6 +32,13 @@ pub struct IconButton {
     button: KitButton,
 }
 
+/// What an icon button draws: a glyph, or a mark the caller draws in the button's ink, such as
+/// one that shows a state no fixed icon can.
+enum Mark {
+    Glyph(Glyph),
+    Drawn(Box<dyn FnOnce(f32, Color) -> El>),
+}
+
 /// An icon-only button keyed `key` and read as `label`, its icon `glyph` at `icon`.
 pub fn icon_button(
     key: impl Into<String>,
@@ -39,9 +46,24 @@ pub fn icon_button(
     glyph: impl Into<Glyph>,
     icon: IconSize,
 ) -> IconButton {
+    marked(key.into(), label.into(), Mark::Glyph(glyph.into()), icon)
+}
+
+/// An icon-only button whose icon `draw` draws, given the icon's side at `icon` and the
+/// button's ink.
+pub fn drawn_icon_button(
+    key: impl Into<String>,
+    label: impl Into<String>,
+    draw: impl FnOnce(f32, Color) -> El + 'static,
+    icon: IconSize,
+) -> IconButton {
+    marked(key.into(), label.into(), Mark::Drawn(Box::new(draw)), icon)
+}
+
+fn marked(key: String, label: String, mark: Mark, icon: IconSize) -> IconButton {
     IconButton {
-        key: key.into(),
-        glyph: glyph.into(),
+        key,
+        mark,
         icon,
         size: Size::Compact,
         disabled: false,
@@ -151,9 +173,9 @@ impl IconButton {
     /// How wide the button stands as drawn: its mark, its count and keys after it, and the room
     /// at its sides, or a square when that is wider.
     pub(crate) fn width(&self) -> f32 {
-        let mark = match &self.glyph {
-            Glyph::Icon(_) => self.icon.pt(),
-            Glyph::Text(said) => door::mark_width(said, self.icon),
+        let mark = match &self.mark {
+            Mark::Glyph(Glyph::Text(said)) => door::mark_width(said, self.icon),
+            Mark::Glyph(Glyph::Icon(_)) | Mark::Drawn(_) => self.icon.pt(),
         };
         let words = self
             .count
@@ -208,8 +230,8 @@ impl IconButton {
         let (inset, corner) = self.frame();
         let eliding = self.said.is_some();
         let least = self.least_width();
-        let (glyph, icon, count, keys, said) =
-            (self.glyph, self.icon, self.count, self.keys, self.said);
+        let (mark, icon, count, keys, said) =
+            (self.mark, self.icon, self.count, self.keys, self.said);
         let keys_ink = t.text_dimmed;
         let ground = if fill.a > 0.0 { fill } else { t.bg_panel };
         let dot = self.dot;
@@ -218,9 +240,10 @@ impl IconButton {
             if busy {
                 return busy_dots(ink);
             }
-            let mark = match glyph {
-                Glyph::Icon(drawn) => door::icon(drawn, icon).color(ink),
-                Glyph::Text(said) => door::mark_text(said, icon).color(ink),
+            let mark = match mark {
+                Mark::Glyph(Glyph::Icon(drawn)) => door::icon(drawn, icon).color(ink),
+                Mark::Glyph(Glyph::Text(said)) => door::mark_text(said, icon).color(ink),
+                Mark::Drawn(draw) => draw(icon.pt(), ink),
             };
             let mark = match dot {
                 Some(dot_ink) => row()

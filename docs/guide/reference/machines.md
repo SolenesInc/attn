@@ -3,7 +3,7 @@
 Each machine of your home is the home's own computer or an
 [outpost](using-outposts.md). The home asks every machine for its vitals at
 once and derives one health word for each. You see the answer in the Machines
-tile, in a chip in the title bar, on each row of **Settings → Machines**, and
+tile, in the title bar's Machines button, on each row of **Settings → Machines**, and
 from `attn machine ls`. The tile and `attn machine ps` list one machine's processes,
 grouped by the agent they descend from, and the tile stops one. Nothing samples a machine while nobody
 asks.
@@ -51,10 +51,12 @@ the signal, such as for a process of another user, the row shows its words.
 attn signals only what the daemon's own user can, and no CLI command sends a
 signal.
 
-While a machine is not `ok`, the title bar shows a chip naming the machine in
-the worst health and counting the others that are not `ok`, such as
-`oma strained +2`. Click it to open the tile. With every machine `ok`, the chip
-goes.
+The title bar's Machines button, beside the garden, draws one bar for each
+machine, in the tile's order. A machine that is `ok` is a dim bar; a machine
+that is `busy`, `strained` or `unreachable` fills its bar with that health's
+color. With more than five machines it draws the five in the worst health. Hover
+over the button, or move the keyboard focus to it, to see a card that names each
+machine that is not `ok`, worst first. Click it to open the tile.
 
 **Settings → Machines** shows each machine's health and why beside its
 connection state.

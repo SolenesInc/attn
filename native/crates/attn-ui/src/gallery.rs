@@ -9,8 +9,8 @@ use crate::colors::scheme_for;
 use crate::system::{
     Beside, Button as Action, Choice, FieldState, IconSize, Look, Segment, Segmented, Size, Space,
     Tone, Trigger, TriggerLook, Type, area_box, arrows, checks, choices, code_box, disclosure,
-    door, expander, hugging_press_area, icon, icon_box, icon_button, line_box, number_box,
-    press_area, stepper, switch, tag, words,
+    door, expander, icon, icon_box, icon_button, line_box, number_box, press_area, stepper, switch,
+    tag, words,
 };
 use crate::{Tokens, kit};
 
@@ -1213,22 +1213,7 @@ fn press_areas(s: &Library, cx: &mut Cx<Library>) -> El {
         &t,
         |s: &mut Library, _: &mut Tx| s.open = !s.open,
     );
-    let hugging = hugging_press_area(
-        "press-area.hugging",
-        name,
-        s.open,
-        s.disabled,
-        words(name, Type::Name, t.text_primary).wrap(),
-        &t,
-        |s: &mut Library, _: &mut Tx| s.open = !s.open,
-    );
-    library_stage(
-        &t,
-        col()
-            .w(320.0)
-            .child(area.into())
-            .child(row().child(hugging.into())),
-    )
+    library_stage(&t, col().w(320.0).child(area.into()))
 }
 
 fn disclosures(s: &Library, cx: &mut Cx<Library>) -> El {

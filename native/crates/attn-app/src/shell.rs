@@ -1089,6 +1089,7 @@ pub(crate) fn covered(state: &State) -> Covered {
         || (!crate::desktop::header_pop::is_in_sheet(state)
             && window.desk.header_pop.open.is_some())
         || crate::sidebar::bar_peek::is_open(state)
+        || crate::machines::card_open(state)
         || crate::garden::state_menu_open(state)
         || window.snooze.is_some()
         || window.harness_menu.is_some()
@@ -1147,6 +1148,7 @@ fn over_tiles(state: &State, t: &Tokens, scale: f32) -> Vec<El> {
         layers.extend(crate::desktop::header_popover(state, t));
     }
     layers.extend(crate::sidebar::bar_peek::view(state, t));
+    layers.extend(crate::machines::card(state, t));
     layers.extend(crate::sidebar::snooze::view(state, t));
     layers.extend(crate::harness_menu::view(state, t));
     layers.extend(crate::sidebar::session_menu::view(state, t));

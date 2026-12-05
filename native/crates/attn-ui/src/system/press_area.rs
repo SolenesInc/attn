@@ -15,40 +15,12 @@ pub fn press_area<S: 'static>(
     t: &Tokens,
     press: impl Fn(&mut S, &mut Tx) + 'static,
 ) -> Control {
-    let area = button_area(key, label, open, content, t);
-    pressed_by(area.w_full(), open, disabled, t, press)
-}
-
-/// [`press_area`] only as wide as what it holds, such as a chip in a bar beside other controls.
-pub fn hugging_press_area<S: 'static>(
-    key: impl Into<String>,
-    label: &str,
-    open: bool,
-    disabled: bool,
-    content: El,
-    t: &Tokens,
-    press: impl Fn(&mut S, &mut Tx) + 'static,
-) -> Control {
-    let area = button_area(key, label, open, content, t);
-    pressed_by(area, open, disabled, t, press)
-}
-
-fn button_area(key: impl Into<String>, label: &str, open: bool, content: El, t: &Tokens) -> El {
-    area(key, content, open, t, |area| {
+    let area = area(key, content, open, t, |area| {
         area.role("button")
             .label(label.to_owned())
             .expanded(open)
             .focusable(true)
-    })
-}
-
-fn pressed_by<S: 'static>(
-    area: El,
-    open: bool,
-    disabled: bool,
-    t: &Tokens,
-    press: impl Fn(&mut S, &mut Tx) + 'static,
-) -> Control {
+    });
     let area = door::corner(area, Radius::Control);
     if disabled {
         return Control::new(disabled::dim(area), Size::Compact);
@@ -76,12 +48,7 @@ pub fn pick_area<S: 'static>(
             .a11y_value(value.into())
             .focus_selected(picked)
     });
-    layers::pressable(
-        door::corner(area.w_full(), Radius::Control),
-        surface(picked, t),
-        t,
-    )
-    .on_press_tx(pick)
+    layers::pressable(door::corner(area, Radius::Control), surface(picked, t), t).on_press_tx(pick)
 }
 
 fn area(
@@ -94,6 +61,7 @@ fn area(
     let size = Size::Compact;
     let area = named(row())
         .key(key.into())
+        .w_full()
         .min_w(0.0)
         .items_center()
         .min_h(Size::Regular.height())

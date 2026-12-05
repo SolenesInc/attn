@@ -1,12 +1,15 @@
-//! The Machines tile, the title bar's chip and the health tag Settings → Machines shows.
+//! The Machines tile, the title bar's Machines button and its card, and the health tag Settings →
+//! Machines shows.
 
 use attn_ui::Tokens;
-use attn_ui::blocks::{Block, Card as CardBlock, Inline, List, Notice, Reader, Room, Standing};
-use attn_ui::system::{
-    DotShape, DotSize, ListRow, Tone, Type, dot, dot_on_line, hugging_press_area, search_field,
-    sparkline, tag, words,
+use attn_ui::blocks::{
+    Block, Card as CardBlock, Inline, List, Notice, Popover, Reader, Room, Standing,
 };
-use rune::{Color, El, ScrollSpec, Tx, col, row};
+use attn_ui::system::{
+    DotShape, DotSize, IconSize, ListRow, Tone, Type, bar_stack, dot, dot_on_line,
+    drawn_icon_button, search_field, sparkline, tag, words,
+};
+use rune::{Align, Color, El, ScrollSpec, Side, Tx, col, row};
 use rune_kit::ScrollBar;
 use rune_kit::TextInput;
 
@@ -49,35 +52,113 @@ pub(crate) fn health_tag(key: String, card: &Card, t: &Tokens) -> El {
     .role("status")
 }
 
-/// The title bar's chip: the worst machine, its health, and how many others are not ok. Nothing
-/// while every machine is ok.
-pub(crate) fn chip(state: &State, t: &Tokens) -> Option<El> {
+/// The Machines button's key, and the slot as tall as the title bar its card hangs from.
+const BUTTON: &str = "titlebar.machines";
+const BUTTON_SLOT: &str = "titlebar.machines.slot";
+const CARD: &str = "titlebar.machines.card";
+/// The title bar's Machines button: a bar for each machine, a dim bar while it is ok and its
+/// health's ink while it is not, that opens the Machines tile. One dim bar before the first
+/// answer, and nothing while machine health is off.
+pub(crate) fn button(state: &State, t: &Tokens) -> Option<El> {
     if !super::enabled(&state.facts) {
         return None;
     }
-    let (worst, others) = super::worst(&state.window.machines.cards)?;
-    let health = worst.health.word();
-    let said = match others {
-        0 => format!("{} {health}", worst.name),
-        n => format!("{} {health} +{n}", worst.name),
-    };
-    let face = Inline::joined()
-        .child(dot_on_line(ink(&worst.health, t), Type::Small))
-        .child(words(worst.name.clone(), Type::Name, t.text_primary))
-        .child(words(health.to_owned(), Type::Small, ink(&worst.health, t)))
-        .children((others > 0).then(|| words(format!("+{others}"), Type::Small, t.text_tertiary)));
-    Some(
-        hugging_press_area(
-            "titlebar.machines",
-            &format!("Machines: {said}"),
-            false,
-            false,
-            face,
-            t,
-            |state: &mut State, tx: &mut Tx| super::open(state, tx),
-        )
-        .into(),
+    let cards = &state.window.machines.cards;
+    let mut bars: Vec<Option<Color>> = super::bars(cards)
+        .into_iter()
+        .map(|health| (*health != Health::Ok).then(|| ink(health, t)))
+        .collect();
+    if bars.is_empty() {
+        bars.push(None);
+    }
+    let open = super::tile_on_screen(state);
+    let button = drawn_icon_button(
+        BUTTON,
+        said(cards),
+        move |side, rest| bar_stack(&bars, side, rest),
+        IconSize::Regular,
     )
+    .selected(open)
+    .ink(crate::title_bar::tool_ink(open, t))
+    .on_press_tx(|state: &mut State, tx: &mut Tx| {
+        let machines = &mut state.window.machines;
+        machines.hovered = false;
+        machines.focused = false;
+        super::open(state, tx);
+    })
+    .build(t);
+    let button = El::from(button)
+        .on_hover_change(|state: &mut State, inside, _: &mut Tx| {
+            state.window.machines.hovered = inside;
+        })
+        .on_focus_change(|state: &mut State, focused, _: &mut Tx| {
+            state.window.machines.focused = focused;
+        });
+    Some(crate::shell::title_bar_slot(BUTTON_SLOT, button))
+}
+
+/// What the Machines button says: each machine that is not ok with its health, worst first.
+fn said(cards: &[Card]) -> String {
+    let troubled = super::troubled(cards);
+    if cards.is_empty() {
+        return "Machines".to_owned();
+    }
+    if troubled.is_empty() {
+        return "Machines: all ok".to_owned();
+    }
+    let named: Vec<String> = troubled
+        .iter()
+        .map(|c| format!("{} {}", c.name, c.health.word()))
+        .collect();
+    format!("Machines: {}", named.join(", "))
+}
+
+/// The card under the Machines button while the pointer is over it or it holds the keyboard:
+/// each machine that is not ok with its health, worst first, or that all are ok.
+pub(crate) fn card(state: &State, t: &Tokens) -> Option<El> {
+    if !card_open(state) {
+        return None;
+    }
+    let machines = &state.window.machines;
+    let troubled = super::troubled(&machines.cards);
+    let rows: Vec<Block> = if troubled.is_empty() {
+        let said = match machines.cards.len() {
+            0 => "Asking the home…".to_owned(),
+            1 => format!("{} is ok", machines.cards[0].name),
+            n => format!("All {n} machines are ok"),
+        };
+        vec![Block::custom(
+            format!("{CARD}.ok"),
+            words(said, Type::Small, t.text_secondary),
+        )]
+    } else {
+        troubled
+            .iter()
+            .map(|card| {
+                let health = ink(&card.health, t);
+                Block::custom(
+                    format!("{CARD}.{}", card.id),
+                    Inline::joined()
+                        .child(dot_on_line(health, Type::Name))
+                        .child(words(card.name.clone(), Type::Name, t.text_primary))
+                        .child(words(card.health.word().to_owned(), Type::Small, health)),
+                )
+            })
+            .collect()
+    };
+    Some(
+        Popover::new(CARD, "Machines")
+            .push_all(rows)
+            .shown_only()
+            .build(t)
+            .anchored_fit(BUTTON_SLOT, Side::Bottom, Align::End, 0.0),
+    )
+}
+
+/// Whether the Machines button's card shows, so the tiles under it know they are covered.
+pub(crate) fn card_open(state: &State) -> bool {
+    let machines = &state.window.machines;
+    (machines.hovered || machines.focused) && super::enabled(&state.facts)
 }
 
 /// What a Machines tile shows: a card for each machine when the home has more than one, then the

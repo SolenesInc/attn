@@ -61,7 +61,7 @@ type counters struct {
 // cores at 50 ms, 0.92-1.08 at 250 ms and 0.97-1.12 at 1 s; past 250 ms only the wait grows.
 const ColdWindow = 250 * time.Millisecond
 
-// stalestCounters is the oldest earlier reading a request turns into busy cores. The chip asks every 10 s (D10 of
+// stalestCounters is the oldest earlier reading a request turns into busy cores. The Machines button asks every 10 s (D10 of
 // s-q3a6rm), so a watched machine's counters are at most about 10 s old; older ones cover a span nobody watched.
 const stalestCounters = 20 * time.Second
 

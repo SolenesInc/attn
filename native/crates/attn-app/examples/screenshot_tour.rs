@@ -1663,6 +1663,65 @@ fn machines_world(dark: bool, machines: Vec<MachineReading>, width: f32) -> Worl
     world
 }
 
+/// The prototype's six machines, three of them not ok.
+const SIX_MACHINES: [(&str, &str); 6] = [
+    ("home", "ok"),
+    ("oma", "busy"),
+    ("ai-sandbox", "unreachable"),
+    ("studio", "ok"),
+    ("landing-runner", "strained"),
+    ("attn-linux", "ok"),
+];
+
+/// Machines named `names`, each with its health: the six of the prototype on s-btczyh at most.
+fn machines_of(names: &[(&str, &str)]) -> Vec<MachineReading> {
+    names
+        .iter()
+        .map(|(name, health)| {
+            let reach = if *health == "unreachable" {
+                "unreachable"
+            } else {
+                "reachable"
+            };
+            reading(name, name, health, reach, 2.0, 16)
+        })
+        .collect()
+}
+
+/// The title bar's Machines button over `machines`, beside the window's own controls where this
+/// platform draws them. With `card`, the button holds the keyboard and its card shows.
+fn machines_button(dark: bool, name: &str, machines: Vec<MachineReading>, card: bool) {
+    let mut state = initial(dark, document_tile("m", "/repo/plan.md"), vec![]);
+    if let Some(settings) = state.settings.as_mut() {
+        settings.insert("machines_enabled".into(), "true".into());
+    }
+    let daemon = scripted().state(state);
+    daemon.on("machines_read", move |_: &Request| {
+        message(MachinesReadResultMessage {
+            success: true,
+            machines: machines.clone(),
+            ..MachinesReadResultMessage::new()
+        })
+    });
+    let mut world = start(daemon);
+    deliver(&mut world, "/repo/plan.md", DOCUMENT, None);
+    if attn_testkit::mac() {
+        world.window_controls_take(MACOS_WINDOW_CONTROLS, 0.0);
+    } else {
+        world.window_controls_take(0.0, LINUX_CAPTION_BUTTONS);
+    }
+    if card {
+        world.gesture(|app| app.update(|_, tx| tx.focus("titlebar.machines", true)));
+    }
+    snap(&mut world, name, dark);
+}
+
+/// What the window's own controls take of the title bar: macOS's traffic lights at its leading
+/// edge, and the minimize, maximize and close buttons Rune's Linux frame draws at its trailing
+/// edge (the same receipts as the title bar's wire tests).
+const MACOS_WINDOW_CONTROLS: f32 = 74.0;
+const LINUX_CAPTION_BUTTONS: f32 = 115.0;
+
 /// Settings → Machines with each row's health and why, as the home answers them.
 fn settings_machines_health(dark: bool) {
     let mut world = settings_world(
@@ -10871,6 +10930,30 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("settings_machines_health", || {
             settings_machines_health(dark)
         });
+        for (name, machines, card) in [
+            (
+                "machines-button-all-ok",
+                vec![("home", "ok"), ("oma", "ok"), ("ai-sandbox", "ok")],
+                false,
+            ),
+            ("machines-button-one", vec![("home", "busy")], false),
+            (
+                "machines-button-two",
+                vec![("home", "ok"), ("oma", "strained")],
+                false,
+            ),
+            (
+                "machines-button-three",
+                vec![("home", "ok"), ("oma", "ok"), ("ai-sandbox", "unreachable")],
+                false,
+            ),
+            ("machines-button-six", SIX_MACHINES.to_vec(), false),
+            ("machines-button-card", SIX_MACHINES.to_vec(), true),
+        ] {
+            scene("machines_button", || {
+                machines_button(dark, name, machines_of(&machines), card)
+            });
+        }
         scene("tile_headers", || tile_headers(dark, true));
         scene("supervisor_chip", || supervisor_chip(dark, false));
         scene("supervisor_chip", || supervisor_chip(dark, true));

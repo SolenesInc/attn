@@ -71,13 +71,13 @@ pub(crate) fn title_tools(state: &State, t: &Tokens) -> Vec<El> {
     ]
 }
 
-/// The title bar's panel buttons on the right, after the machines chip: the garden, the
-/// notebook, the ledger, automations and asks.
+/// The title bar's panel buttons on the right: Machines, the garden, the notebook, the ledger,
+/// automations and asks.
 pub(crate) fn title_panels(state: &State, t: &Tokens) -> Vec<El> {
     let garden_open = crate::garden::mode(state) != crate::garden::Mode::Closed;
     let automations_open = crate::automations::is_open(state);
-    let chip = crate::machines::chip(state, t);
-    chip.into_iter()
+    crate::machines::button(state, t)
+        .into_iter()
         .chain(
             [
                 (
