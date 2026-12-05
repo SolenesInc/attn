@@ -3,6 +3,7 @@ package livedoc_test
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"testing"
@@ -157,13 +158,16 @@ var scenarios = rapid.Custom(func(t *rapid.T) scenario {
 	doc := livedoc.NewDocument(sc.Start)
 	n := rapid.IntRange(1, 12).Draw(t, "steps")
 	for k := range n {
-		s := drawStep(t, doc, k)
-		splices, err := s.run(doc)
-		s.Fails, s.Splices, s.After = err != nil, splices, clone(doc)
-		sc.Steps = append(sc.Steps, s)
+		sc.play(doc, drawStep(t, doc, k))
 	}
 	return sc
 })
+
+func (sc *scenario) play(doc *livedoc.Document, s step) {
+	splices, err := s.run(doc)
+	s.Fails, s.Splices, s.After = err != nil, splices, clone(doc)
+	sc.Steps = append(sc.Steps, s)
+}
 
 func TestAttributionFollowsTheModelOfMarksBetweenCharacters(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
@@ -190,6 +194,58 @@ func TestAttributionFollowsTheModelOfMarksBetweenCharacters(t *testing.T) {
 	})
 }
 
+type reproduction struct {
+	name  string
+	start string
+	steps []step
+	text  string
+	edits []string
+}
+
+func (r reproduction) played() scenario {
+	sc := scenario{Start: r.start}
+	doc := livedoc.NewDocument(r.start)
+	for _, s := range r.steps {
+		sc.play(doc, s)
+	}
+	return sc
+}
+
+func writes(id string, a livedoc.Author, splices ...livedoc.Splice) step {
+	by := livedoc.Edit{ID: id, Author: a, Activity: "File write", At: time.Unix(0, 0).UTC()}
+	return step{Op: &livedoc.Op{ID: "op-" + id, Splices: splices}, By: &by}
+}
+
+var (
+	otter = livedoc.Author{Kind: livedoc.AuthorAgent, SessionID: "s1", Harness: "claude", Name: "otter"}
+	fox   = livedoc.Author{Kind: livedoc.AuthorAgent, SessionID: "s2", Harness: "codex", Name: "fox"}
+	big   = livedoc.Splice{At: 5, Ins: " big"}
+)
+
+var reproductions = []reproduction{
+	{
+		name:  "reverting an edit inside another edit's removed text keeps it from coming back (7803af4)",
+		start: "hello world",
+		steps: []step{writes("A", otter, big), writes("B", fox, livedoc.Splice{At: 3, Del: 8}), {Revert: "A"}, {Revert: "B"}},
+		text:  "hello world",
+	},
+}
+
+func TestReproducedBugsStayFixed(t *testing.T) {
+	for _, r := range reproductions {
+		sc := r.played()
+		for i, s := range sc.Steps {
+			if s.Fails {
+				t.Errorf("%s: step %d failed", r.name, i)
+			}
+		}
+		last := sc.Steps[len(sc.Steps)-1].After
+		if last.Text != r.text || !slices.Equal(editIDs(last, false), r.edits) {
+			t.Errorf("%s: ends at %q with edits %v, want %q with %v", r.name, last.Text, editIDs(last, false), r.text, r.edits)
+		}
+	}
+}
+
 func TestEveryOpKeepsTheDocumentWellFormed(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		sc := scenarios.Draw(t, "scenario")
@@ -205,27 +261,38 @@ func TestRevertRestoresRemovedTextWithItsAuthors(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		sc := scenarios.Draw(t, "scenario")
 		doc := sc.Steps[len(sc.Steps)-1].After
-		ids := editIDs(doc, true)
-		if len(ids) == 0 {
-			t.Skip("no unreviewed edit")
+		m := &model{items: itemsOf(doc.Fragment), edits: maps.Clone(doc.Edits)}
+		order := rapid.Permutation(editIDs(doc, true)).Draw(t, "reverts")
+		if rapid.Bool().Draw(t, "buried first") {
+			buried := onlyInsideMarks(doc.Fragment, order)
+			order = slices.Concat(buried, slices.DeleteFunc(order, func(id string) bool { return slices.Contains(buried, id) }))
 		}
-		id := rapid.SampledFrom(ids).Draw(t, "edit")
-		before := doc.Text
-		want := slices.Clone(itemsOf(doc.Fragment))
-		want = slices.DeleteFunc(want, func(it item) bool { return !it.mark && it.edit == id })
-		restored := expanded(want, id)
-		splices, err := doc.Revert(id)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got := itemsOf(doc.Fragment); !equalItems(got, restored) {
-			t.Fatalf("revert %s:\n got %s\nwant %s", id, render(got), render(restored))
-		}
-		if got := spliced(before, splices); got != doc.Text {
-			t.Fatalf("revert's splices give %q, the text is %q", got, doc.Text)
-		}
-		if _, still := doc.Edits[id]; still && !referencedInsideMarks(doc.Fragment, id) {
-			t.Fatalf("edit %s survived its revert", id)
+		var gone []string
+		for _, id := range order {
+			if _, left := doc.Edits[id]; !left {
+				continue
+			}
+			before := doc.Text
+			splices, err := doc.Revert(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			m.run(step{Revert: id})
+			if got := itemsOf(doc.Fragment); !equalItems(got, m.items) {
+				t.Fatalf("revert %s:\n got %s\nwant %s", id, render(got), render(m.items))
+			}
+			if got, want := editIDs(doc, false), sortedKeys(m.edits); !slices.Equal(got, want) {
+				t.Fatalf("revert %s: edits %v, model %v", id, got, want)
+			}
+			if got := spliced(before, splices); got != doc.Text {
+				t.Fatalf("revert's splices give %q, the text is %q", got, doc.Text)
+			}
+			gone = append(gone, id)
+			for _, g := range gone {
+				if _, kept := doc.Edits[g]; kept || mentions(doc.Fragment, g) {
+					t.Fatalf("edit %s is back after reverting %v:\n%s", g, gone, render(itemsOf(doc.Fragment)))
+				}
+			}
 		}
 	})
 }
@@ -314,28 +381,19 @@ func wellFormed(f livedoc.Fragment, edits map[string]livedoc.Edit, top bool) err
 	return nil
 }
 
-func spansOf(spans []livedoc.Span, id string) []livedoc.Span {
-	return slices.DeleteFunc(slices.Clone(spans), func(sp livedoc.Span) bool { return sp.Edit != id })
+func mentions(f livedoc.Fragment, id string) bool {
+	return slices.ContainsFunc(f.Spans, func(sp livedoc.Span) bool { return sp.Edit == id }) ||
+		slices.ContainsFunc(f.Tombstones, func(tb livedoc.Tombstone) bool { return tb.Edit == id || mentions(tb.Removed, id) })
 }
 
-func marksOf(f livedoc.Fragment, id string) int {
-	n := 0
-	for _, tb := range f.Tombstones {
-		if tb.Edit == id {
-			n++
+func onlyInsideMarks(f livedoc.Fragment, ids []string) []string {
+	return slices.DeleteFunc(slices.Clone(ids), func(id string) bool {
+		top := livedoc.Fragment{Spans: f.Spans}
+		for _, tb := range f.Tombstones {
+			top.Tombstones = append(top.Tombstones, livedoc.Tombstone{Edit: tb.Edit})
 		}
-		n += marksOf(tb.Removed, id)
-	}
-	return n
-}
-
-func referencedInsideMarks(f livedoc.Fragment, id string) bool {
-	for _, tb := range f.Tombstones {
-		if len(spansOf(tb.Removed.Spans, id)) > 0 || marksOf(tb.Removed, id) > 0 || referencedInsideMarks(tb.Removed, id) {
-			return true
-		}
-	}
-	return false
+		return mentions(top, id)
+	})
 }
 
 func sortedKeys(m map[string]livedoc.Edit) []string {

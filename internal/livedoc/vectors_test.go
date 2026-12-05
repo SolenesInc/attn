@@ -29,6 +29,9 @@ func TestTransformVectors(t *testing.T) {
 		for i := range 80 {
 			v.Documents = append(v.Documents, scenarios.Example(i))
 		}
+		for _, r := range reproductions {
+			v.Documents = append(v.Documents, r.played())
+		}
 		if err := os.WriteFile(vectorsPath, oneVectorPerLine(t, v), 0o644); err != nil {
 			t.Fatal(err)
 		}

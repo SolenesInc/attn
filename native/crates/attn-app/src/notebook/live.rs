@@ -310,30 +310,16 @@ impl Document {
         Ok(())
     }
 
-    /// Takes an unreviewed edit out: its text goes and its removed text comes back with its
-    /// authors. Answers the splices that changed the text, in order.
+    /// Takes an unreviewed edit out wherever it is, inside removed text too: its text goes and its
+    /// removed text comes back with its authors. Answers the splices that changed the text, in
+    /// order.
     pub(crate) fn revert(&mut self, id: &str) -> Result<Vec<Splice>, String> {
         match self.edits.get(id) {
             None => return Err(format!("no edit {id}")),
             Some(e) if e.reviewed => return Err(format!("edit {id} is reviewed")),
             Some(_) => {}
         }
-        let mut f = self.fragment.clone();
-        let mut splices = Vec::new();
-        for i in (0..f.spans.len()).rev() {
-            if f.spans[i].edit == id {
-                let (start, end) = (f.spans[i].start, f.spans[i].end);
-                f = f.collapsed(start, end);
-                splices.push(delete(start, end - start));
-            }
-        }
-        while let Some(i) = f.last_mark_of(id) {
-            let t = f.tombstones[i].clone();
-            f = f.restored(i);
-            if !t.removed.text.is_empty() {
-                splices.push(insert(t.at, &t.removed.text));
-            }
-        }
+        let (f, splices) = self.fragment.reverted(id);
         self.fragment = f;
         self.drop_unreferenced_edits();
         Ok(splices)
@@ -399,6 +385,33 @@ impl Fragment {
             }
         }
         self.without(at, end, mark)
+    }
+
+    fn reverted(&self, id: &str) -> (Fragment, Vec<Splice>) {
+        let mut f = self.clone();
+        let mut splices = Vec::new();
+        for i in (0..f.spans.len()).rev() {
+            if f.spans[i].edit == id {
+                let (start, end) = (f.spans[i].start, f.spans[i].end);
+                f = f.collapsed(start, end);
+                splices.push(delete(start, end - start));
+            }
+        }
+        while let Some(i) = f.last_mark_of(id) {
+            let t = f.tombstones[i].clone();
+            f = f.restored(i);
+            if !t.removed.text.is_empty() {
+                splices.push(insert(t.at, &t.removed.text));
+            }
+        }
+        f.tombstones = std::mem::take(&mut f.tombstones)
+            .into_iter()
+            .filter_map(|mut t| {
+                t.removed = t.removed.reverted(id).0;
+                (!t.removed.is_empty()).then_some(t)
+            })
+            .collect();
+        (f, splices)
     }
 
     fn collapsed(&self, at: usize, end: usize) -> Fragment {

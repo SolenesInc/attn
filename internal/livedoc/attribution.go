@@ -120,8 +120,9 @@ func (d *Document) Apply(op Op, by Edit) error {
 	return nil
 }
 
-// Revert takes an unreviewed edit out: its text goes and its removed text comes back with its
-// authors. It answers the splices that changed the text, in order, for transforming concurrent ops.
+// Revert takes an unreviewed edit out wherever it is, inside removed text too: its text goes and
+// its removed text comes back with its authors. It answers the splices that changed the text, in
+// order, for transforming concurrent ops.
 func (d *Document) Revert(id string) ([]Splice, error) {
 	e, ok := d.Edits[id]
 	if !ok {
@@ -130,22 +131,8 @@ func (d *Document) Revert(id string) ([]Splice, error) {
 	if e.Reviewed {
 		return nil, fmt.Errorf("edit %s is reviewed", id)
 	}
-	f := d.Fragment
 	var splices []Splice
-	for i := len(f.Spans) - 1; i >= 0; i-- {
-		if sp := f.Spans[i]; sp.Edit == id {
-			f = f.collapsed(sp.Start, sp.End)
-			splices = append(splices, Splice{At: sp.Start, Del: sp.End - sp.Start})
-		}
-	}
-	for i := f.lastMarkOf(id); i >= 0; i = f.lastMarkOf(id) {
-		t := f.Tombstones[i]
-		f = f.restored(i)
-		if t.Removed.Text != "" {
-			splices = append(splices, Splice{At: t.At, Ins: t.Removed.Text})
-		}
-	}
-	d.Fragment = f
+	d.Fragment, splices = d.Fragment.reverted(id)
 	d.dropUnreferencedEdits()
 	d.Suggestions = throughSplices(d.Suggestions, splices)
 	return splices, nil
@@ -210,6 +197,31 @@ func (f Fragment) deleted(at, end int, by Edit, own func(string) bool) Fragment 
 		}
 	}
 	return f.without(at, end, mark)
+}
+
+func (f Fragment) reverted(id string) (Fragment, []Splice) {
+	var splices []Splice
+	for i := len(f.Spans) - 1; i >= 0; i-- {
+		if sp := f.Spans[i]; sp.Edit == id {
+			f = f.collapsed(sp.Start, sp.End)
+			splices = append(splices, Splice{At: sp.Start, Del: sp.End - sp.Start})
+		}
+	}
+	for i := f.lastMarkOf(id); i >= 0; i = f.lastMarkOf(id) {
+		t := f.Tombstones[i]
+		f = f.restored(i)
+		if t.Removed.Text != "" {
+			splices = append(splices, Splice{At: t.At, Ins: t.Removed.Text})
+		}
+	}
+	var marks []Tombstone
+	for _, t := range f.Tombstones {
+		if t.Removed, _ = t.Removed.reverted(id); !t.Removed.empty() {
+			marks = append(marks, t)
+		}
+	}
+	f.Tombstones = marks
+	return f, splices
 }
 
 func (f Fragment) collapsed(at, end int) Fragment {

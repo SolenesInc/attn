@@ -74,8 +74,7 @@ func (m *model) run(s step) (fails bool) {
 		if !ok || e.Reviewed {
 			return true
 		}
-		m.items = slices.DeleteFunc(slices.Clone(m.items), func(it item) bool { return !it.mark && it.edit == s.Revert })
-		m.items = expanded(m.items, s.Revert)
+		m.items = reverted(m.items, s.Revert)
 	case s.Review != "":
 		e, ok := m.edits[s.Review]
 		if !ok {
@@ -137,14 +136,19 @@ func (m *model) apply(op livedoc.Op, by livedoc.Edit) (fails bool) {
 	return false
 }
 
-func expanded(items []item, id string) []item {
+func reverted(items []item, id string) []item {
 	var out []item
 	for _, it := range items {
-		if it.mark && it.edit == id {
-			out = append(out, expanded(it.removed, id)...)
-			continue
+		switch {
+		case it.edit != id && !it.mark:
+			out = append(out, it)
+		case it.edit == id && it.mark:
+			out = append(out, reverted(it.removed, id)...)
+		case it.mark:
+			if it.removed = reverted(it.removed, id); len(it.removed) > 0 {
+				out = append(out, it)
+			}
 		}
-		out = append(out, it)
 	}
 	return out
 }

@@ -1,0 +1,60 @@
+# 2026/12/05 19:41:13.783701 [TestRevertRestoresRemovedTextWithItsAuthors] [rapid] draw scenario: livedoc_test.scenario{Start:"", Steps:[]livedoc_test.step{livedoc_test.step{Op:(*livedoc.Op)(0x662c3a87180), By:(*livedoc.Edit)(0x662c2d08000), Revert:"", Review:"", Fails:false, Splices:[]livedoc.Splice(nil), After:(*livedoc.Document)(0x662c2c38360)}, livedoc_test.step{Op:(*livedoc.Op)(0x662c3a871c0), By:(*livedoc.Edit)(0x662c2d082d0), Revert:"", Review:"", Fails:false, Splices:[]livedoc.Splice(nil), After:(*livedoc.Document)(0x662c2c38480)}}}
+# 2026/12/05 19:41:13.783737 [TestRevertRestoresRemovedTextWithItsAuthors] [rapid] draw reverts: []string{"e0", "e1"}
+# 2026/12/05 19:41:13.783741 [TestRevertRestoresRemovedTextWithItsAuthors] [rapid] draw buried first: false
+# 2026/12/05 19:41:13.783745 [TestRevertRestoresRemovedTextWithItsAuthors] revert e0:
+#  got ◆e1{a·e0 }
+# want 
+# 
+v0.4.8#15328912845208424166
+0x0
+0x0
+0x0
+0x0
+0x0
+0x1
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x1
+0x0
+0x0
+0x0
+0x1
+0x0
+0x0
+0x1
+0x0
+0x1f2b5a0e61c3a6
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x1
+0x0
+0x0
+0x0
+0x38e38e38e38e4
+0x2
+0x0
+0x0
+0x1
+0x0
+0x0
+0x0
+0x0
