@@ -171,6 +171,8 @@ fn greets() { assert_eq!(rune::greeting(), "hi"); assert_eq!(rune_kit::kit(), 1)
   printf 'test-native:\n\tcd native && cargo test --workspace --locked\n' >"$attn/Makefile"
   (cd "$attn/native" && cargo generate-lockfile -q)
   commit "$attn" "attn"
+  git clone -q --bare "$attn" "$work/attn.git"
+  git -C "$attn" remote add origin "$work/attn.git"
 }
 
 upstream_commit() {
@@ -393,6 +395,20 @@ echo "# edit" >>"$work/attn/native/Cargo.toml"
 bump --rev "$old_main" && fail "moved the pin over uncommitted changes to native/Cargo.toml"
 grep -qF "uncommitted changes" "$work/out" || fail "did not say native/ has uncommitted changes"
 git -C "$work/attn" checkout -q -- native
+
+setup stale-checkout
+fork_change "Fix on main"
+git clone -q "$work/attn.git" "$work/attn-elsewhere"
+echo "# landed elsewhere" >>"$work/attn-elsewhere/Makefile"
+commit "$work/attn-elsewhere" "Another landing"
+git -C "$work/attn-elsewhere" push -q origin main
+bump --rev "$(fork_rev main)" && fail "ran in a checkout that lacks attn's origin/main"
+grep -qF "this checkout lacks attn's origin/main" "$work/out" || fail "did not say the checkout lacks attn's origin/main"
+grep -qF "fetch upstream dev and the fork" "$work/out" && fail "started the bump before refusing a checkout that lacks origin/main"
+pin_unchanged || fail "moved the pin in a checkout that lacks attn's origin/main"
+git -C "$work/attn" pull -q --rebase origin main
+bump --rev "$(fork_rev main)" || fail "refused a checkout rebased onto attn's origin/main"
+[ "$(pinned)" = "$(fork_rev main)" ] || fail "did not pin once the checkout holds attn's origin/main"
 
 setup native-red
 upstream_commit "Upstream drops the greeting" 'pub fn answer() -> u32 { 42 }' >/dev/null

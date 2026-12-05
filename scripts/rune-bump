@@ -12,6 +12,8 @@ unless it is a merge, a commit of upstream's dev, or a refit: a commit after a
 merge of upstream's dev that main lacks, which the fork's tests check. A new
 main must pass the fork's tests (its scripts/fork-tests.sh) and attn's native
 suite, run in this checkout against it, before it is pushed to the fork's main.
+rune-bump first fetches attn's origin/main and stops when this checkout lacks
+it, because land tests and pushes the tree rebased onto it.
 --branch also pushes the new main as a candidate branch and starts the fork's
 tests workflow on it (RUNE_FORK_REPO, default SolenesInc/rune, through gh). Its
 Linux and macOS jobs each run the two steps the fork's scripts/ci.sh defines:
@@ -82,6 +84,11 @@ run() {
     die "$step_name failed; its whole output is in $log"
   fi
 }
+
+git -C "$attn" fetch -q origin main 2>>"$logs/attn-fetch.log" ||
+  die "cannot fetch attn's origin/main; git's output is in $logs/attn-fetch.log"
+git -C "$attn" merge-base --is-ancestor FETCH_HEAD HEAD ||
+  die "this checkout lacks attn's origin/main, so the native suite would test a tree land never pushes; rebase onto origin/main, then run $again"
 
 if command -v flock >/dev/null; then
   mkdir -p "$(dirname "$lock")"
