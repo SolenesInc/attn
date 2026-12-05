@@ -2,13 +2,13 @@ package claude
 
 import (
 	"context"
-	_ "embed"
 	"fmt"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/harness/internal/marks"
 	"github.com/victorarias/attn/internal/modeltiers"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/transcript"
@@ -18,9 +18,6 @@ type claudeHarness struct {
 	host harness.Host
 	mod  *claudeMod
 }
-
-//go:embed logo.svg
-var claudeLogo string
 
 // New is the Claude Code harness, reaching attn through host.
 func New(host harness.Host) harness.Harness { return newClaudeHarness(host) }
@@ -38,7 +35,7 @@ func Facts() harness.Facts {
 	return harness.ApplyCapabilityEnv(harness.Facts{
 		ID:          claudeID,
 		DisplayName: claudeDisplayName,
-		Logo:        harness.Logo{View: 1200, Body: claudeLogo},
+		Logo:        marks.Claude,
 		Options: harness.Options{
 			Resume:               true,
 			Yolo:                 true,

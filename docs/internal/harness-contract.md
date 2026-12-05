@@ -50,7 +50,8 @@ unless the harness must ship built-in. For a built-in adapter:
 
 1. Implement the contract under `internal/harness/internal/<name>/` (with
    embedded SVG `Logo`; bind `attn-app-server-v2` via `internal/harness/appserver`
-   if server-backed). A harness whose sessions are chats states `Facts.Chat`:
+   if server-backed, and give `ProviderLogos` for the providers its server lists).
+   Marks more than one harness draws live in `internal/harness/internal/marks`. A harness whose sessions are chats states `Facts.Chat`:
    its `Launch` starts the conversation on its server and returns no command,
    and it must state `ServerTerminal`, `Recovery: ByServer` and
    `ConversationIsSession`, which the conformance suite checks.

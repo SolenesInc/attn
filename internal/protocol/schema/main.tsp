@@ -11120,7 +11120,8 @@ enum ChatProviderStatus { ready, signed_out, not_installed, unavailable }
 // A provider of a chat harness's server on one machine, which people see
 // as name, as the server names it. sign_in lists the ways attn can sign in
 // to it there, the preferred first; empty when the provider signs in by
-// itself, as agy does, and message says how.
+// itself, as agy does, and message says how. logo is the hash harness_logo
+// answers with the provider's mark; absent, the app draws the generic mark.
 model ChatProvider {
   id: string;
   name: string;
@@ -11131,6 +11132,7 @@ model ChatProvider {
   version?: string;
   message?: string;
   sign_in: string[];
+  logo?: string;
 }
 
 // Lists the providers of agent's server on host. refresh rereads what the

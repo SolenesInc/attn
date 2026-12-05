@@ -8,10 +8,10 @@ import (
 	"strconv"
 )
 
-// MaxLogoBody is sixteen times the largest built-in logo's body, Claude Code's at 3,855 bytes.
+// MaxLogoBody is nine times the largest built-in logo's body, Antigravity's at 7,040 bytes.
 const MaxLogoBody = 64 << 10
 
-// Logo is an SVG body drawn in currentColor inside a square view box of side View. The zero Logo draws the generic mark.
+// Logo is an SVG body inside a square view box of side View, drawn in currentColor or in its own colours. The zero Logo draws the generic mark.
 type Logo struct {
 	View float64
 	Body string

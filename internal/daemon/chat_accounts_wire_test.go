@@ -2,6 +2,7 @@ package daemon_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -77,6 +78,30 @@ func TestAChatProviderSignsInThroughItsTerminalCommandAndSignsOut(t *testing.T) 
 
 	if after := testworld.ChatSignOut(app, "", "sigma", "claude"); after["claude"].Status != protocol.ChatProviderStatusSignedOut {
 		t.Fatalf("claude after signing out = %+v, want signed out", after["claude"])
+	}
+}
+
+func TestEachChatProviderComesWithItsOfficialMarkThatTheAppAsksForByHash(t *testing.T) {
+	app := chatAccountsWorld(t, "signed_out")
+	providers := testworld.ChatProviders(app, "", "sigma")
+	marks := []struct {
+		provider string
+		view     float64
+		drawn    string
+	}{
+		{"claude", 257, `fill="#D97757"`},
+		{"openai", 411, `fill="currentColor"`},
+		{"agy", 24, `<mask`},
+	}
+	for _, mark := range marks {
+		hash := protocol.Deref(providers[mark.provider].Logo)
+		if hash == "" {
+			t.Fatalf("%s in chat_providers = %+v, want a logo hash", mark.provider, providers[mark.provider])
+		}
+		logo := requestLogo(app, hash)
+		if !logo.Success || logo.Logo == nil || logo.Logo.View != mark.view || !strings.Contains(logo.Logo.Body, mark.drawn) {
+			t.Fatalf("harness_logo for %s's hash = %+v, want its %v-unit official mark with %s", mark.provider, logo, mark.view, mark.drawn)
+		}
 	}
 }
 
@@ -174,8 +199,8 @@ func TestAMissingProviderInstallsAndWaitsToSignIn(t *testing.T) {
 	if !ended.Success || ended.Install.Phase != protocol.ChatInstallPhaseSucceeded || ended.Provider.Status != protocol.ChatProviderStatusSignedOut {
 		t.Fatalf("installing agy answered install %+v provider %+v (%s), want succeeded and agy signed out", ended.Install, ended.Provider, protocol.Deref(ended.Error))
 	}
-	if protocol.Deref(ended.Provider.CanInstall) {
-		t.Fatalf("agy after installing = %+v, want no longer installable", ended.Provider)
+	if protocol.Deref(ended.Provider.CanInstall) || protocol.Deref(ended.Provider.Logo) != protocol.Deref(testworld.ChatProviders(app, "", "sigma")["agy"].Logo) {
+		t.Fatalf("agy after installing = %+v, want no longer installable and drawn with its mark", ended.Provider)
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/harness/appserver"
+	"github.com/victorarias/attn/internal/harness/internal/marks"
 )
 
 const (
@@ -19,6 +20,11 @@ func Facts() harness.Facts {
 		ID:          id,
 		DisplayName: displayName,
 		Logo:        harness.Logo{View: 24, Body: logo},
+		ProviderLogos: map[string]harness.Logo{
+			"claude": marks.Claude,
+			"openai": marks.OpenAI,
+			"agy":    marks.Antigravity,
+		},
 		Options: harness.Options{
 			Resume:                true,
 			Yolo:                  true,

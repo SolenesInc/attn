@@ -71,7 +71,8 @@ fn idle_lead(state: &State, harness: Option<&str>, t: &Tokens) -> El {
             crate::harness::logo::of(state, harness),
             IconSize::Regular,
             t.state_idle,
-        ),
+        )
+        .icon_one_color(),
         None => system::dot(
             t.state_idle,
             system::DotShape::Filled,

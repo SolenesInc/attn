@@ -77,8 +77,8 @@ func TestTheAppDrawsABuiltInHarnessLogoItAsksForByHash(t *testing.T) {
 		t.Fatalf("the catalog's logos are Claude Code %v and Codex %v, want two different hashes", protocol.Deref(claude.Logo), protocol.Deref(codex.Logo))
 	}
 	logo := requestLogo(app, *claude.Logo)
-	if !logo.Success || logo.Logo == nil || logo.Logo.View != 1200 || !strings.Contains(logo.Logo.Body, "currentColor") {
-		t.Fatalf("harness_logo for Claude Code's hash = %+v, want its 1200-unit mark drawn in currentColor", logo)
+	if !logo.Success || logo.Logo == nil || logo.Logo.View != 257 || !strings.Contains(logo.Logo.Body, `fill="#D97757"`) {
+		t.Fatalf("harness_logo for Claude Code's hash = %+v, want the Claude mark in its orange", logo)
 	}
 	if unknown := requestLogo(app, "0123"); unknown.Success || !strings.Contains(protocol.Deref(unknown.Error), "0123") {
 		t.Fatalf("harness_logo for an unknown hash = %+v, want a refusal naming the hash", unknown)

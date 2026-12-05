@@ -355,6 +355,7 @@ pub(super) fn who(key: Option<&str>, card: &Card<'_>, state: &State, t: &Tokens)
                     IconSize::Large,
                     state_ink,
                 )
+                .icon_one_color()
             } else {
                 dot(state_ink, DotShape::Filled, DotSize::Regular)
             };

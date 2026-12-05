@@ -1,14 +1,15 @@
-//! Content-hash cache for harness logos sent by the daemon over `harness_logo`.
+//! Content-hash cache for the logos of harnesses and of chat harnesses' providers, sent by the
+//! daemon over `harness_logo`.
 //!
-//! `shell` and the generic fallback mark stay static; every harness's own logo arrives by hash
-//! and is cached in memory and on disk off the UI thread.
+//! `shell` and the generic fallback mark stay static; every other logo arrives by hash and is
+//! cached in memory and on disk off the UI thread.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use attn_protocol::{HarnessLogo, HarnessLogoMessage, HarnessLogoResultMessage};
+use attn_protocol::{ChatProvider, HarnessLogo, HarnessLogoMessage, HarnessLogoResultMessage};
 use rune::{Icon, IconSource, OwnedIcon, Tx, Waker};
 
 use super::catalog;
@@ -226,11 +227,10 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
         state.logos.revision += 1;
     }
     let connected = state.facts.connection == attn_client::Connection::Connected;
-    let hashes: Vec<String> = state
-        .facts
-        .harnesses
-        .iter()
-        .filter_map(|h| h.logo.as_deref().map(str::trim))
+    let hashes: Vec<String> = (state.facts.harnesses.iter())
+        .filter_map(|h| h.logo.as_deref())
+        .chain(state.window.accounts.logos())
+        .map(str::trim)
         .filter(|h| !h.is_empty())
         .map(str::to_owned)
         .collect();
@@ -271,13 +271,21 @@ pub(crate) fn of(state: &State, harness_id: &str) -> IconSource {
     if catalog::normalize(harness_id) == catalog::TERMINAL {
         return IconSource::Static(&SHELL);
     }
-    if let Some(hash) = catalog::by_id(&state.facts.harnesses, harness_id)
-        .and_then(|h| h.logo.as_deref())
-        .map(str::trim)
-        .filter(|h| !h.is_empty())
-        && let Some(Entry::Loaded(icon)) = state.logos.entries.get(hash)
-    {
-        return IconSource::Owned(icon.clone());
+    loaded(
+        state,
+        catalog::by_id(&state.facts.harnesses, harness_id).and_then(|h| h.logo.as_deref()),
+    )
+}
+
+/// The mark of a chat harness's provider: the cached logo for its hash, or the generic mark
+/// while loading or absent.
+pub(crate) fn provider(state: &State, provider: &ChatProvider) -> IconSource {
+    loaded(state, provider.logo.as_deref())
+}
+
+fn loaded(state: &State, hash: Option<&str>) -> IconSource {
+    match hash.map(str::trim).and_then(|h| state.logos.entries.get(h)) {
+        Some(Entry::Loaded(icon)) => IconSource::Owned(icon.clone()),
+        _ => IconSource::Static(&OTHER),
     }
-    IconSource::Static(&OTHER)
 }

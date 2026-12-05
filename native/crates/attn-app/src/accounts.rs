@@ -122,6 +122,11 @@ impl Accounts {
         self.listed.get(harness).map(Vec::as_slice)
     }
 
+    /// The hashes of the marks of every provider listed.
+    pub(crate) fn logos(&self) -> impl Iterator<Item = &str> {
+        (self.listed.values().flatten()).filter_map(|p| p.logo.as_deref())
+    }
+
     fn provider(&self, provider: &Provider) -> Option<&ChatProvider> {
         (self.listed.get(&provider.harness())?.iter()).find(|p| p.id == provider.id)
     }

@@ -7,7 +7,8 @@ use attn_ui::Frame;
 use attn_ui::Tokens;
 use attn_ui::blocks::{Inline, Prose, Refusal, Stack};
 use attn_ui::system::{
-    self, Control, FieldState, ListRow, Look, Size, Trigger, TriggerLook, Type, line_box, words,
+    self, Control, FieldState, IconSize, ListRow, Look, Size, Trigger, TriggerLook, Type, line_box,
+    words,
 };
 use rune::{Color, El, Key, KeyEvent, TextEdit, Tx, col, row};
 use rune_kit::ScrollBar;
@@ -1275,6 +1276,7 @@ const ROWS_AT_LEAST: usize = 3;
 struct SignIn {
     provider: Provider,
     label: String,
+    mark: rune::IconSource,
 }
 
 fn sign_ins(state: &State, p: &Picker, view: &View) -> Vec<SignIn> {
@@ -1305,7 +1307,11 @@ fn sign_ins(state: &State, p: &Picker, view: &View) -> Vec<SignIn> {
                 _ => format!("Sign in to {}", listed.name),
             };
             let words = format!("{label} {}", listed.id).to_lowercase();
-            (terms.iter().all(|term| words.contains(term))).then_some(SignIn { provider, label })
+            (terms.iter().all(|term| words.contains(term))).then(|| SignIn {
+                provider,
+                label,
+                mark: crate::harness::logo::provider(state, listed),
+            })
         })
         .collect()
 }
@@ -1474,6 +1480,11 @@ fn model_list(p: &Picker, view: &View, sign_ins: &[SignIn], t: &Tokens) -> El {
         let provider = sign_in.provider.clone();
         rows.push(
             option(sign_in_key(sign_in), sign_in.label.clone(), false, false)
+                .lead(system::icon(
+                    sign_in.mark.clone(),
+                    IconSize::Regular,
+                    t.text_primary,
+                ))
                 .on_press_tx(move |state: &mut State, tx: &mut Tx| {
                     pick_sign_in(state, provider.clone(), tx)
                 })

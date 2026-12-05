@@ -2,6 +2,8 @@ package daemon
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 
@@ -79,13 +81,16 @@ func (d *Daemon) handleHarnessLogo(client *wsClient, msg *protocol.HarnessLogoMe
 	result := protocol.HarnessLogoResultMessage{Event: protocol.EventHarnessLogoResult, RequestID: msg.RequestID}
 	hash := strings.TrimSpace(msg.Hash)
 	for _, h := range d.harnesses() {
-		if logo := h.Facts().Logo; hash != "" && logo.Hash() == hash {
-			result.Success = true
-			result.Logo = &protocol.HarnessLogo{View: logo.View, Body: logo.Body}
-			d.sendToClient(client, result)
-			return
+		facts := h.Facts()
+		for _, logo := range append([]harnessapi.Logo{facts.Logo}, slices.Collect(maps.Values(facts.ProviderLogos))...) {
+			if hash != "" && logo.Hash() == hash {
+				result.Success = true
+				result.Logo = &protocol.HarnessLogo{View: logo.View, Body: logo.Body}
+				d.sendToClient(client, result)
+				return
+			}
 		}
 	}
-	result.Error = protocol.Ptr("no harness has logo " + hash)
+	result.Error = protocol.Ptr("no harness or provider has logo " + hash)
 	d.sendToClient(client, result)
 }

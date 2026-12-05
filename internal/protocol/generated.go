@@ -2614,6 +2614,9 @@ type ChatProvider struct {
 	// Kind corresponds to the JSON schema field "kind".
 	Kind string `json:"kind"`
 
+	// Logo corresponds to the JSON schema field "logo".
+	Logo *string `json:"logo,omitempty,omitzero"`
+
 	// Message corresponds to the JSON schema field "message".
 	Message *string `json:"message,omitempty,omitzero"`
 

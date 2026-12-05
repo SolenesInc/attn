@@ -243,14 +243,16 @@ type Facts struct {
 	ID          ID
 	DisplayName string
 	Logo        Logo
-	Options     Options
-	Executable  Executable
-	SkillDirs   func(lookupEnv func(string) string, homeDir string) ([]string, error)
-	CacheTTL    time.Duration
-	Tiers       map[modeltiers.Tier]ModelChoice
-	CrewModel   string
-	Signals     Signals
-	Recovery    Recovery
+	// ProviderLogos are the marks of the providers the harness's server lists, by provider id.
+	ProviderLogos map[string]Logo
+	Options       Options
+	Executable    Executable
+	SkillDirs     func(lookupEnv func(string) string, homeDir string) ([]string, error)
+	CacheTTL      time.Duration
+	Tiers         map[modeltiers.Tier]ModelChoice
+	CrewModel     string
+	Signals       Signals
+	Recovery      Recovery
 	// ModelDiscovery is whether the harness can list the models it offers.
 	ModelDiscovery bool
 	// Activity is whether attn can read the harness's conversations to write activity lines.
