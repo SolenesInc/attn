@@ -55,8 +55,8 @@ type liveDoc struct {
 	rel  string
 	path string
 
-	// Guarded by liveDocs.mu.
-	members map[*wsClient]string
+	// Guarded by liveDocs.mu: each open's client id and the connection it came on.
+	members map[string]*wsClient
 	holds   int
 	clients int
 	closing bool
@@ -68,7 +68,7 @@ type liveDoc struct {
 	fileRev       int
 	fileText      string
 	history       []liveDocEntry
-	floors        map[*wsClient]int
+	floors        map[string]int
 	reconciling   liveDocReconcile
 	writeOutTimer stepclock.Timer
 	ended         bool
@@ -129,9 +129,10 @@ func (d *Daemon) liveDocCount() int {
 	return len(d.liveDocs.byID)
 }
 
-// acquire finds the live document at path, starting it when create allows, and joins client to it or,
-// without a client, holds it open until release. It answers nil when the document is not open and
-// create is false, or when the daemon is stopping.
+// acquire finds the live document at path, starting it when create allows, and joins client to it
+// as a new member, under the client id it answers, or, without a client, holds it open until
+// release. It answers nil when the document is not open and create is false, or when the daemon is
+// stopping.
 func (d *Daemon) acquireLiveDoc(root, rel string, client *wsClient, create bool) (*liveDoc, string) {
 	path := filepath.Join(root, filepath.FromSlash(rel))
 	r := &d.liveDocs
@@ -151,7 +152,7 @@ func (d *Daemon) acquireLiveDoc(root, rel string, client *wsClient, create bool)
 			}
 			r.opened++
 			ld = &liveDoc{d: d, id: "ld" + strconv.Itoa(r.opened), root: root, rel: rel, path: path,
-				inbox: make(chan func(), 64), done: make(chan struct{}), members: map[*wsClient]string{}, floors: map[*wsClient]int{}}
+				inbox: make(chan func(), 64), done: make(chan struct{}), members: map[string]*wsClient{}, floors: map[string]int{}}
 			if r.byPath == nil {
 				r.byPath, r.byID = map[string]*liveDoc{}, map[string]*liveDoc{}
 			}
@@ -161,10 +162,10 @@ func (d *Daemon) acquireLiveDoc(root, rel string, client *wsClient, create bool)
 		clientID := ""
 		if client == nil {
 			ld.holds++
-		} else if clientID = ld.members[client]; clientID == "" {
+		} else {
 			ld.clients++
 			clientID = "c" + strconv.Itoa(ld.clients)
-			ld.members[client] = clientID
+			ld.members[clientID] = client
 		}
 		r.mu.Unlock()
 		if start && !d.life.Go("live document", ld.run) {
@@ -179,23 +180,24 @@ func (d *Daemon) acquireLiveDoc(root, rel string, client *wsClient, create bool)
 	}
 }
 
-// release lets go of a hold or a client, and closes the document when nothing else holds it.
-func (d *Daemon) releaseLiveDoc(ld *liveDoc, client *wsClient) {
-	if last, ok := ld.forget(client); ok {
-		ld.post(func() { ld.left(client, last) })
+// release lets go of a hold (no client id) or a member, and closes the document when nothing else
+// holds it.
+func (d *Daemon) releaseLiveDoc(ld *liveDoc, clientID string) {
+	if last, ok := ld.forget(clientID); ok {
+		ld.post(func() { ld.left(clientID, last) })
 	}
 }
 
-// forget takes client, or a hold, out of the document's members, and answers whether that was the
-// last one: the document is closing from then on, so a new open waits for it and starts afresh.
-func (ld *liveDoc) forget(client *wsClient) (last, ok bool) {
+// forget takes a member, or a hold, out of the document, and answers whether that was the last one:
+// the document is closing from then on, so a new open waits for it and starts afresh.
+func (ld *liveDoc) forget(clientID string) (last, ok bool) {
 	r := &ld.d.liveDocs
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if client == nil {
+	if clientID == "" {
 		ld.holds--
-	} else if _, ok := ld.members[client]; ok {
-		delete(ld.members, client)
+	} else if _, ok := ld.members[clientID]; ok {
+		delete(ld.members, clientID)
 	} else {
 		return false, false
 	}
@@ -203,8 +205,8 @@ func (ld *liveDoc) forget(client *wsClient) (last, ok bool) {
 	return ld.closing, true
 }
 
-func (ld *liveDoc) left(client *wsClient, last bool) {
-	delete(ld.floors, client)
+func (ld *liveDoc) left(clientID string, last bool) {
+	delete(ld.floors, clientID)
 	if last {
 		ld.close()
 		return
@@ -357,28 +359,31 @@ func (ld *liveDoc) sequence(e liveDocEntry, client string) error {
 	}
 	ld.rev = e.Rev
 	ld.history = append(ld.history, e)
-	ld.broadcast(protocol.LiveDocOpsMessage{Event: protocol.EventLiveDocOps, Doc: ld.id, Entries: []protocol.LiveDocEntry{recoded[protocol.LiveDocEntry](e)}})
+	entries := []protocol.LiveDocEntry{recoded[protocol.LiveDocEntry](e)}
+	for clientID, conn := range ld.memberConns() {
+		ld.d.sendToClient(conn, protocol.LiveDocOpsMessage{Event: protocol.EventLiveDocOps, Doc: ld.id, Client: clientID, Entries: entries})
+	}
 	ld.armWriteOut()
 	return nil
 }
 
-func (ld *liveDoc) memberIDs() map[*wsClient]string {
+func (ld *liveDoc) memberConns() map[string]*wsClient {
 	ld.d.liveDocs.mu.Lock()
 	defer ld.d.liveDocs.mu.Unlock()
-	out := make(map[*wsClient]string, len(ld.members))
-	for client, id := range ld.members {
-		out[client] = id
-	}
-	return out
+	return maps.Clone(ld.members)
 }
 
-func (ld *liveDoc) broadcast(msg any) {
-	for client := range ld.memberIDs() {
-		ld.d.sendToClient(client, msg)
-	}
+func (ld *liveDoc) memberConn(clientID string) *wsClient {
+	ld.d.liveDocs.mu.Lock()
+	defer ld.d.liveDocs.mu.Unlock()
+	return ld.members[clientID]
 }
 
-func (ld *liveDoc) sendSnapshot(client *wsClient, requestID string) {
+func (ld *liveDoc) sendSnapshot(clientID, requestID string) {
+	conn := ld.memberConn(clientID)
+	if conn == nil {
+		return
+	}
 	msg := protocol.LiveDocSnapshotMessage{Event: protocol.EventLiveDocSnapshot, Success: ld.loadErr == nil}
 	if requestID != "" {
 		msg.RequestID = protocol.Ptr(requestID)
@@ -388,9 +393,9 @@ func (ld *liveDoc) sendSnapshot(client *wsClient, requestID string) {
 	} else {
 		document := recoded[protocol.LiveDocument](ld.doc.Fragment)
 		document.Edits = recoded[protocol.RecordLiveDocEdit](ld.doc.Edits)
-		msg.Doc, msg.Path, msg.Client, msg.Rev, msg.Document = protocol.Ptr(ld.id), protocol.Ptr(ld.rel), protocol.Ptr(ld.memberIDs()[client]), protocol.Ptr(ld.rev), &document
+		msg.Doc, msg.Path, msg.Client, msg.Rev, msg.Document = protocol.Ptr(ld.id), protocol.Ptr(ld.rel), protocol.Ptr(clientID), protocol.Ptr(ld.rev), &document
 	}
-	ld.d.sendToClient(client, msg)
+	ld.d.sendToClient(conn, msg)
 }
 
 // recoded converts between a livedoc value and its wire shape, which share their JSON.
@@ -406,49 +411,53 @@ func recoded[T any](v any) T {
 	return out
 }
 
-func (ld *liveDoc) join(client *wsClient, requestID string) {
+func (ld *liveDoc) join(clientID, requestID string) {
 	if ld.loadErr == nil {
-		ld.floors[client] = ld.rev
+		ld.floors[clientID] = ld.rev
 	}
-	ld.sendSnapshot(client, requestID)
+	ld.sendSnapshot(clientID, requestID)
 	if ld.loadErr != nil {
-		if last, ok := ld.forget(client); ok {
-			ld.left(client, last)
+		if last, ok := ld.forget(clientID); ok {
+			ld.left(clientID, last)
 		}
 	}
 }
 
-func (ld *liveDoc) refuse(client *wsClient, opID string, err error) {
-	msg := protocol.LiveDocRefusedMessage{Event: protocol.EventLiveDocRefused, Doc: ld.id, Error: err.Error()}
+func (ld *liveDoc) refuse(clientID, opID string, err error) {
+	conn := ld.memberConn(clientID)
+	if conn == nil {
+		return
+	}
+	msg := protocol.LiveDocRefusedMessage{Event: protocol.EventLiveDocRefused, Doc: ld.id, Client: clientID, Error: err.Error()}
 	if opID != "" {
 		msg.OpID = protocol.Ptr(opID)
 	}
-	ld.d.sendToClient(client, msg)
+	ld.d.sendToClient(conn, msg)
 }
 
-func (ld *liveDoc) receiveOp(client *wsClient, clientID string, op livedoc.Op) {
-	floor, joined := ld.floors[client]
+func (ld *liveDoc) receiveOp(clientID string, op livedoc.Op) {
+	floor, joined := ld.floors[clientID]
 	switch {
 	case !joined:
-		ld.refuse(client, op.ID, errors.New("this connection has not opened the document"))
+		ld.refuse(clientID, op.ID, errors.New("this client has not opened the document"))
 		return
 	case op.ID == "":
-		ld.refuse(client, op.ID, errors.New("an op needs an id"))
+		ld.refuse(clientID, op.ID, errors.New("an op needs an id"))
 		return
 	case op.Base > ld.rev:
-		ld.refuse(client, op.ID, fmt.Errorf("base %d is past rev %d", op.Base, ld.rev))
+		ld.refuse(clientID, op.ID, fmt.Errorf("base %d is past rev %d", op.Base, ld.rev))
 		return
 	case op.Base < floor:
-		ld.refuse(client, op.ID, fmt.Errorf("base %d is before rev %d, which confirmed this connection's last op; keep one op in flight", op.Base, floor))
+		ld.refuse(clientID, op.ID, fmt.Errorf("base %d is before rev %d, which confirmed this client's last op; keep one op in flight", op.Base, floor))
 		return
 	}
 	op.Client = clientID
 	op = ld.transformed(op)
 	if err := ld.sequence(liveDocEntry{Kind: liveDocSplices, Op: &op}, clientID); err != nil {
-		ld.refuse(client, op.ID, err)
+		ld.refuse(clientID, op.ID, err)
 		return
 	}
-	ld.floors[client] = ld.rev
+	ld.floors[clientID] = ld.rev
 	ld.trimHistory()
 }
 
@@ -478,18 +487,18 @@ func (ld *liveDoc) trimHistory() {
 	}
 }
 
-func (ld *liveDoc) receiveReview(client *wsClient, clientID string, edits []string) {
+func (ld *liveDoc) receiveReview(clientID string, edits []string) {
 	for _, id := range edits {
 		if err := ld.sequence(liveDocEntry{Kind: liveDocReview, EditID: id}, clientID); err != nil {
-			ld.refuse(client, "", fmt.Errorf("review %s: %w", id, err))
+			ld.refuse(clientID, "", fmt.Errorf("review %s: %w", id, err))
 			return
 		}
 	}
 }
 
-func (ld *liveDoc) receiveRevert(client *wsClient, clientID, edit string) {
+func (ld *liveDoc) receiveRevert(clientID, edit string) {
 	if err := ld.sequence(liveDocEntry{Kind: liveDocRevert, EditID: edit}, clientID); err != nil {
-		ld.refuse(client, "", fmt.Errorf("revert %s: %w", edit, err))
+		ld.refuse(clientID, "", fmt.Errorf("revert %s: %w", edit, err))
 	}
 }
 
@@ -650,19 +659,20 @@ func (ld *liveDoc) moveTo(rel string) {
 	r.byPath[path] = ld
 	ld.path, ld.rel = path, rel
 	r.mu.Unlock()
-	for client := range ld.floors {
-		ld.sendSnapshot(client, "")
+	for clientID := range ld.floors {
+		ld.sendSnapshot(clientID, "")
 	}
 }
 
-func (d *Daemon) liveDocMember(client *wsClient, doc string) (*liveDoc, string) {
+// liveDocMember finds the document doc that the connection opened as client clientID.
+func (d *Daemon) liveDocMember(conn *wsClient, doc, clientID string) *liveDoc {
 	d.liveDocs.mu.Lock()
 	defer d.liveDocs.mu.Unlock()
 	ld := d.liveDocs.byID[doc]
-	if ld == nil {
-		return nil, ""
+	if ld == nil || clientID == "" || ld.members[clientID] != conn {
+		return nil
 	}
-	return ld, ld.members[client]
+	return ld
 }
 
 func (d *Daemon) handleLiveDocOpen(client *wsClient, msg *protocol.LiveDocOpenMessage) {
@@ -684,50 +694,56 @@ func (d *Daemon) handleLiveDocOpen(client *wsClient, msg *protocol.LiveDocOpenMe
 		fail(fmt.Errorf("%s is not a markdown file", rel))
 		return
 	}
-	ld, _ := d.acquireLiveDoc(root, rel, client, true)
-	if ld == nil || !ld.post(func() { ld.join(client, requestID) }) {
+	ld, clientID := d.acquireLiveDoc(root, rel, client, true)
+	if ld == nil || !ld.post(func() { ld.join(clientID, requestID) }) {
 		fail(errors.New("the daemon is stopping"))
 	}
 }
 
 func (d *Daemon) handleLiveDocClose(client *wsClient, msg *protocol.LiveDocCloseMessage) {
-	if ld, clientID := d.liveDocMember(client, msg.Doc); clientID != "" {
-		d.releaseLiveDoc(ld, client)
+	if ld := d.liveDocMember(client, msg.Doc, msg.Client); ld != nil {
+		d.releaseLiveDoc(ld, msg.Client)
 	}
 }
 
-func (d *Daemon) routeLiveDoc(client *wsClient, doc string, opID string, fn func(ld *liveDoc, clientID string)) {
-	ld, clientID := d.liveDocMember(client, doc)
-	if clientID == "" || !ld.post(func() { fn(ld, clientID) }) {
-		d.sendToClient(client, protocol.LiveDocRefusedMessage{Event: protocol.EventLiveDocRefused, Doc: doc, OpID: protocol.Ptr(opID), Error: "this connection has not opened the document"})
+func (d *Daemon) routeLiveDoc(conn *wsClient, doc, clientID, opID string, fn func(ld *liveDoc)) {
+	ld := d.liveDocMember(conn, doc, clientID)
+	if ld == nil || !ld.post(func() { fn(ld) }) {
+		d.sendToClient(conn, protocol.LiveDocRefusedMessage{Event: protocol.EventLiveDocRefused, Doc: doc, Client: clientID, OpID: protocol.Ptr(opID), Error: "this client has not opened the document"})
 	}
 }
 
 func (d *Daemon) handleLiveDocOp(client *wsClient, msg *protocol.LiveDocOpMessage) {
 	op := recoded[livedoc.Op](msg.Op)
-	d.routeLiveDoc(client, msg.Doc, op.ID, func(ld *liveDoc, clientID string) { ld.receiveOp(client, clientID, op) })
+	d.routeLiveDoc(client, msg.Doc, msg.Client, op.ID, func(ld *liveDoc) { ld.receiveOp(msg.Client, op) })
 }
 
 func (d *Daemon) handleLiveDocReview(client *wsClient, msg *protocol.LiveDocReviewMessage) {
-	d.routeLiveDoc(client, msg.Doc, "", func(ld *liveDoc, clientID string) { ld.receiveReview(client, clientID, msg.Edits) })
+	d.routeLiveDoc(client, msg.Doc, msg.Client, "", func(ld *liveDoc) { ld.receiveReview(msg.Client, msg.Edits) })
 }
 
 func (d *Daemon) handleLiveDocRevert(client *wsClient, msg *protocol.LiveDocRevertMessage) {
-	d.routeLiveDoc(client, msg.Doc, "", func(ld *liveDoc, clientID string) { ld.receiveRevert(client, clientID, msg.Edit) })
+	d.routeLiveDoc(client, msg.Doc, msg.Client, "", func(ld *liveDoc) { ld.receiveRevert(msg.Client, msg.Edit) })
 }
 
-// dropLiveDocClient takes a gone connection out of every document it held open.
-func (d *Daemon) dropLiveDocClient(client *wsClient) {
+// dropLiveDocClient takes a gone connection's members out of every document it held open.
+func (d *Daemon) dropLiveDocClient(conn *wsClient) {
+	type member struct {
+		ld       *liveDoc
+		clientID string
+	}
 	d.liveDocs.mu.Lock()
-	var held []*liveDoc
+	var held []member
 	for _, ld := range d.liveDocs.byID {
-		if _, ok := ld.members[client]; ok {
-			held = append(held, ld)
+		for clientID, c := range ld.members {
+			if c == conn {
+				held = append(held, member{ld, clientID})
+			}
 		}
 	}
 	d.liveDocs.mu.Unlock()
-	for _, ld := range held {
-		d.releaseLiveDoc(ld, client)
+	for _, m := range held {
+		d.releaseLiveDoc(m.ld, m.clientID)
 	}
 }
 
@@ -738,7 +754,7 @@ func (d *Daemon) withOpenLiveDoc(root, rel string, fn func(ld *liveDoc)) bool {
 	if ld == nil {
 		return false
 	}
-	defer d.releaseLiveDoc(ld, nil)
+	defer d.releaseLiveDoc(ld, "")
 	loaded := false
 	ld.call(func() {
 		if loaded = ld.loadErr == nil; loaded {
@@ -804,7 +820,7 @@ func (d *Daemon) liveDocEdited(session protocol.SessionID, path string) {
 				ld.reported(author)
 			}
 		})
-		d.releaseLiveDoc(ld, nil)
+		d.releaseLiveDoc(ld, "")
 		return
 	}
 }

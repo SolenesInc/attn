@@ -70,9 +70,10 @@ func (e *liveEditor) next() liveEntry {
 	e.t.Helper()
 	msg := testworld.Await(e.p, protocol.EventLiveDocOps, func(m json.RawMessage) bool {
 		var ops struct {
-			Doc string `json:"doc"`
+			Doc    string `json:"doc"`
+			Client string `json:"client"`
 		}
-		return json.Unmarshal(m, &ops) == nil && ops.Doc == e.doc
+		return json.Unmarshal(m, &ops) == nil && ops.Doc == e.doc && ops.Client == e.client
 	})
 	var ops struct {
 		Entries []liveEntry `json:"entries"`
@@ -117,7 +118,7 @@ func (e *liveEditor) followTo(rev int) {
 
 // send sends splices made against the editor's confirmed text, at its rev.
 func (e *liveEditor) send(id string, splices ...livedoc.Splice) {
-	e.p.Send(protocol.LiveDocOpMessage{Cmd: protocol.CmdLiveDocOp, Doc: e.doc, Op: liveWireOp(e.t, livedoc.Op{ID: id, Base: e.rev, Splices: splices})})
+	e.p.Send(protocol.LiveDocOpMessage{Cmd: protocol.CmdLiveDocOp, Doc: e.doc, Client: e.client, Op: liveWireOp(e.t, livedoc.Op{ID: id, Base: e.rev, Splices: splices})})
 }
 
 func liveWireOp(t *testing.T, op livedoc.Op) protocol.LiveDocOp {
@@ -155,7 +156,7 @@ func (e *liveEditor) closeWritten(root string) {
 }
 
 func (e *liveEditor) close() {
-	e.p.Send(protocol.LiveDocCloseMessage{Cmd: protocol.CmdLiveDocClose, Doc: e.doc})
+	e.p.Send(protocol.LiveDocCloseMessage{Cmd: protocol.CmdLiveDocClose, Doc: e.doc, Client: e.client})
 }
 
 func insertAt(at int, text string) livedoc.Splice { return livedoc.Splice{At: at, Ins: text} }
@@ -229,6 +230,37 @@ func TestTwoEditorsTypingAgainstStaleRevsConvergeAndTheFileHoldsTheText(t *testi
 		t.Fatalf("the file holds %q, the document %q", got, first.confirmed.Text)
 	}
 	t.Logf("two editors sent 6 ops against stale revs %d..%d and converged on %q; the file holds it", start, last, first.confirmed.Text)
+}
+
+// Two editors in one app share its connection, as the fullscreen Notebook and an editor tile on the
+// same note do: each open is its own client, so both keep an op in flight at once, and closing one
+// leaves the other typing.
+func TestTwoOpensOnOneConnectionTypeAtOnceAndCloseApart(t *testing.T) {
+	w, root := liveWorld(t)
+	app := w.App()
+	fsWriteFile(t, filepath.Join(root, "shared.md"), []byte("hello world\n"))
+	fullscreen, tile := liveOpen(t, app, "shared.md"), liveOpen(t, app, "shared.md")
+	if fullscreen.client == tile.client {
+		t.Fatalf("both opens are client %q", fullscreen.client)
+	}
+
+	fullscreen.send("f1", insertAt(0, "F "))
+	tile.send("t1", insertAt(len("hello world"), "!"))
+	fullscreen.confirm("f1")
+	tile.confirm("t1")
+	fullscreen.followTo(tile.rev)
+	if fullscreen.confirmed.Text != "F hello world!\n" || tile.confirmed.Text != fullscreen.confirmed.Text {
+		t.Fatalf("the opens hold %q and %q, want both keystrokes once", fullscreen.confirmed.Text, tile.confirmed.Text)
+	}
+
+	fullscreen.close()
+	tile.send("t2", insertAt(0, "T "))
+	tile.confirm("t2")
+	tile.close()
+	liveAwaitWrittenOut(t, app, root, "shared.md")
+	if got := liveFile(t, root, "shared.md"); got != "T F hello world!\n" {
+		t.Fatalf("after both closed the file holds %q", got)
+	}
 }
 
 func spanTexts(doc *livedoc.Document, edit string) (written, removed []string) {
@@ -331,8 +363,8 @@ func TestReviewAndRevertReachEveryEditorAsEntries(t *testing.T) {
 	reverted := first.next().Edit.ID
 	second.next()
 
-	first.p.Send(protocol.LiveDocReviewMessage{Cmd: protocol.CmdLiveDocReview, Doc: first.doc, Edits: []string{kept}})
-	first.p.Send(protocol.LiveDocRevertMessage{Cmd: protocol.CmdLiveDocRevert, Doc: first.doc, Edit: reverted})
+	first.p.Send(protocol.LiveDocReviewMessage{Cmd: protocol.CmdLiveDocReview, Doc: first.doc, Client: first.client, Edits: []string{kept}})
+	first.p.Send(protocol.LiveDocRevertMessage{Cmd: protocol.CmdLiveDocRevert, Doc: first.doc, Client: first.client, Edit: reverted})
 	for _, editor := range []*liveEditor{first, second} {
 		if review := editor.next(); review.Kind != "review" || review.EditID != kept {
 			t.Fatalf("%s got %+v, want the review of %s", editor.client, review, kept)
@@ -348,8 +380,10 @@ func TestReviewAndRevertReachEveryEditorAsEntries(t *testing.T) {
 		}
 	}
 
-	first.p.Send(protocol.LiveDocRevertMessage{Cmd: protocol.CmdLiveDocRevert, Doc: first.doc, Edit: kept})
-	refused := testworld.Await(first.p, protocol.EventLiveDocRefused, func(m protocol.LiveDocRefusedMessage) bool { return m.Doc == first.doc })
+	first.p.Send(protocol.LiveDocRevertMessage{Cmd: protocol.CmdLiveDocRevert, Doc: first.doc, Client: first.client, Edit: kept})
+	refused := testworld.Await(first.p, protocol.EventLiveDocRefused, func(m protocol.LiveDocRefusedMessage) bool {
+		return m.Doc == first.doc && m.Client == first.client
+	})
 	t.Logf("reverting the reviewed edit was refused: %s", refused.Error)
 }
 

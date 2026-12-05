@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "697ba877c385";
+pub const PROTOCOL_VERSION: &str = "9968fa25986c";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -7767,6 +7767,7 @@ pub struct LiveDocAuthor {
 pub type LiveDocAuthorKind = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct LiveDocCloseMessage {
+    pub client: String,
     pub cmd: String,
     pub doc: String,
 }
@@ -7821,6 +7822,7 @@ pub struct LiveDocOp {
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct LiveDocOpMessage {
+    pub client: String,
     pub cmd: String,
     pub doc: String,
     pub op: LiveDocOp,
@@ -7854,6 +7856,7 @@ impl LiveDocOpenMessage {
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct LiveDocOpsMessage {
+    pub client: String,
     pub doc: String,
     #[serde(deserialize_with = "null_as_default")]
     pub entries: Vec<LiveDocEntry>,
@@ -7871,6 +7874,7 @@ impl LiveDocOpsMessage {
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct LiveDocRefusedMessage {
+    pub client: String,
     pub doc: String,
     pub error: String,
     pub event: String,
@@ -7889,6 +7893,7 @@ impl LiveDocRefusedMessage {
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct LiveDocRevertMessage {
+    pub client: String,
     pub cmd: String,
     pub doc: String,
     pub edit: String,
@@ -7905,6 +7910,7 @@ impl LiveDocRevertMessage {
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct LiveDocReviewMessage {
+    pub client: String,
     pub cmd: String,
     pub doc: String,
     #[serde(deserialize_with = "null_as_default")]

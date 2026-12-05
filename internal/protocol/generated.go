@@ -8522,6 +8522,9 @@ const LiveDocAuthorKindUnknown LiveDocAuthorKind = "unknown"
 const LiveDocAuthorKindUser LiveDocAuthorKind = "user"
 
 type LiveDocCloseMessage struct {
+	// Client corresponds to the JSON schema field "client".
+	Client string `json:"client"`
+
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
 
@@ -8596,6 +8599,9 @@ type LiveDocOp struct {
 }
 
 type LiveDocOpMessage struct {
+	// Client corresponds to the JSON schema field "client".
+	Client string `json:"client"`
+
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
 
@@ -8618,6 +8624,9 @@ type LiveDocOpenMessage struct {
 }
 
 type LiveDocOpsMessage struct {
+	// Client corresponds to the JSON schema field "client".
+	Client string `json:"client"`
+
 	// Doc corresponds to the JSON schema field "doc".
 	Doc string `json:"doc"`
 
@@ -8629,6 +8638,9 @@ type LiveDocOpsMessage struct {
 }
 
 type LiveDocRefusedMessage struct {
+	// Client corresponds to the JSON schema field "client".
+	Client string `json:"client"`
+
 	// Doc corresponds to the JSON schema field "doc".
 	Doc string `json:"doc"`
 
@@ -8643,6 +8655,9 @@ type LiveDocRefusedMessage struct {
 }
 
 type LiveDocRevertMessage struct {
+	// Client corresponds to the JSON schema field "client".
+	Client string `json:"client"`
+
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
 
@@ -8654,6 +8669,9 @@ type LiveDocRevertMessage struct {
 }
 
 type LiveDocReviewMessage struct {
+	// Client corresponds to the JSON schema field "client".
+	Client string `json:"client"`
+
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
 

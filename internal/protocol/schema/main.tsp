@@ -1942,20 +1942,25 @@ model LiveDocOpenMessage {
   request_id?: string;
 }
 
-// Stop showing a live document. The last close, or the drop of the last
-// client's connection, writes the document out and evicts it.
+// Stop showing a live document: client is the id the open's snapshot named.
+// The last close, or the drop of the connection of the last client, writes the
+// document out and evicts it.
 model LiveDocCloseMessage {
   cmd: "live_doc_close";
   doc: string;
+  client: string;
 }
 
-// The user's typing. op.base is the rev the op was made against: at least the
-// rev that confirmed this client's previous op, so a client keeps one op in
-// flight. The daemon transforms the op over the entries since its base and
-// confirms it with a live_doc_ops entry carrying op.id and this client's id.
+// The user's typing, from the open whose snapshot named client: each open is
+// its own client, so two editors on one connection type independently.
+// op.base is the rev the op was made against: at least the rev that confirmed
+// this client's previous op, so a client keeps one op in flight. The daemon
+// transforms the op over the entries since its base and confirms it with a
+// live_doc_ops entry carrying op.id and this client's id.
 model LiveDocOpMessage {
   cmd: "live_doc_op";
   doc: string;
+  client: string;
   `op`: LiveDocOp;
 }
 
@@ -1964,6 +1969,7 @@ model LiveDocOpMessage {
 model LiveDocReviewMessage {
   cmd: "live_doc_review";
   doc: string;
+  client: string;
   edits: string[];
 }
 
@@ -1972,6 +1978,7 @@ model LiveDocReviewMessage {
 model LiveDocRevertMessage {
   cmd: "live_doc_revert";
   doc: string;
+  client: string;
   edit: string;
 }
 
@@ -10357,14 +10364,16 @@ model LiveDocSnapshotMessage {
   error?: string;
   doc?: string;
   path?: string;
-  client?: string; // this connection's id in ops and entries
+  client?: string; // this open's client id, in ops, entries and the commands it sends
   rev?: int32;
   document?: LiveDocument;
 }
 
+// Sent to each client of the document; client names the open it is for.
 model LiveDocOpsMessage {
   event: "live_doc_ops";
   doc: string;
+  client: string;
   entries: LiveDocEntry[];
 }
 
@@ -10373,6 +10382,7 @@ model LiveDocOpsMessage {
 model LiveDocRefusedMessage {
   event: "live_doc_refused";
   doc: string;
+  client: string;
   op_id?: string;
   error: string;
 }
