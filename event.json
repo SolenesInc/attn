@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: home move refused on a Notebook verdict that went back to syncing",
+  "at": "2026-12-05T07:15:31.478Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/47449599792",
+  "repairs": "a1af30830"
+}
