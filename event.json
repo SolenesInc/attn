@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Idle scripted tiles throttle their animated neighbor",
+  "at": "2026-12-05T11:41:58.351Z",
+  "detail": "Commit 61787eccd2905abe956d47b8aa6f519e0445e3b8 (s-0g1sfa), at review head ac61ae0ae983cb3fcbcc5f84424e142fa42802bc. The host now charges scheduler polls even when the tile runs no Lua. Its positive-charge active count reduces the neighbor's budget (native/crates/attn-tile/src/host.rs:442,534–540). In a benign paired desktop fixture, one Motion tile beside 19 still Boards fell from 60 turns/s to 5, while Motion alone stayed at 60. Preserve charging for actual script work and omit idle polls from the count. Independently confirmed by source review and benign paired measurements. Review s-n5eh5j.\n"
+}
