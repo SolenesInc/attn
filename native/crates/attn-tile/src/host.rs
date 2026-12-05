@@ -141,7 +141,9 @@ impl<K> Tile<K> {
         *self.life.borrow_mut() = life;
     }
 
-    fn take(&self, given: &Given) {
+    /// Takes what the view gives the script, and whether it heard a value change that its next
+    /// turn tells the script.
+    fn take(&self, given: &Given) -> bool {
         self.reduced_motion.set(given.reduced_motion);
         let mut d = self.doors.borrow_mut();
         if d.values != given.values
@@ -152,9 +154,10 @@ impl<K> Tile<K> {
             self.givens.set(self.givens.get().wrapping_add(1));
         }
         let mut missed = self.missed.borrow_mut();
+        let mut heard = false;
         for (name, value) in &given.values {
             if d.values.get(name) != Some(value) {
-                missed.insert(name.clone());
+                heard |= missed.insert(name.clone());
             }
         }
         d.values.clone_from(&given.values);
@@ -166,6 +169,7 @@ impl<K> Tile<K> {
                 list.borrow_mut().dark = given.dark;
             }
         }
+        heard
     }
 }
 
@@ -251,8 +255,11 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
                 let had = tile.source.borrow();
                 had.source != script.source || had.file != script.file
             };
-            if tile.given_version.replace(version) != version {
-                tile.take(&given());
+            if tile.given_version.replace(version) != version
+                && tile.take(&given())
+                && let Some(waker) = self.waker.borrow().clone()
+            {
+                waker();
             }
             if changed {
                 *tile.source.borrow_mut() = script.clone();
