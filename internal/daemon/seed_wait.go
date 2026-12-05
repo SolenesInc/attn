@@ -756,24 +756,32 @@ func (d *Daemon) publishWaitViewChanged(addresses ...who.Address) {
 	}
 }
 
-func (d *Daemon) projectWakeChecks() {
+func (d *Daemon) anyOpenSeedWait() bool {
 	waiting, err := d.store.AnyOpenSeedWait()
 	if err != nil {
 		d.logf("seed wait: look for open waits to refresh their wake checks: %v", err)
-		return
+		return false
 	}
-	if waiting {
+	return waiting
+}
+
+func (d *Daemon) seedWaitOpen(seedID string) bool {
+	row, err := d.store.SeedWait(seedID)
+	if err != nil {
+		d.logf("seed wait: read the wait of %s to refresh the garden: %v", seedID, err)
+		return false
+	}
+	return row.Open()
+}
+
+func (d *Daemon) projectWakeChecks() {
+	if d.anyOpenSeedWait() {
 		d.projectGardenSeeds()
 	}
 }
 
 func (d *Daemon) projectWaitViewChanged(seedID string) {
-	row, err := d.store.SeedWait(seedID)
-	if err != nil {
-		d.logf("seed wait: read the wait of %s to refresh the garden: %v", seedID, err)
-		return
-	}
-	if row.Open() {
+	if d.seedWaitOpen(seedID) {
 		d.projectGardenSeeds()
 	}
 }

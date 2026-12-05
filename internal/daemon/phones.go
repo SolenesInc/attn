@@ -221,9 +221,6 @@ func (d *Daemon) projectPhones() {
 		return
 	}
 	d.projectSnapshot(snapshotPhones, func() {
-		if !d.wsHub.hasClients() {
-			return
-		}
 		d.wsHub.BroadcastValue(d.phonesSnapshot())
 	})
 }

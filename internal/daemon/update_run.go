@@ -105,9 +105,6 @@ func (d *Daemon) latestUpdateRunForApp() *protocol.UpdateRun {
 }
 
 func (d *Daemon) projectUpdateRun() {
-	if !d.wsHub.hasClients() {
-		return
-	}
 	run := d.latestUpdateRunForApp()
 	if run == nil {
 		return

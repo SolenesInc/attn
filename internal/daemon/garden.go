@@ -644,10 +644,6 @@ func (d *Daemon) projectGardenSeeds() {
 		return
 	}
 	d.projectSnapshot(snapshotGarden, func() {
-		d.homeGateway.nudgeGarden()
-		if d.wsHub == nil {
-			return
-		}
 		windows := map[string]gardenWindow{}
 		d.wsHub.ForEachClient(func(client *wsClient) {
 			profileID := client.selectedProfile()

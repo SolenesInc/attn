@@ -142,9 +142,8 @@ func buildWireProjections() []projection {
 		}},
 		{filter: bus.Filter{FactUpdateChanged}, apply: func(d *Daemon, _ bus.Event) { d.projectUpdateRun() }},
 		{filter: bus.Filter{FactCrewRegistered, FactCrewUpdated, FactAutomationChanged}, apply: func(d *Daemon, _ bus.Event) {
-			d.projectSnapshot("home_paths", d.projectHomePaths)
+			d.projectHomePaths()
 		}},
-		{filter: homeGatewayFacts, apply: func(d *Daemon, _ bus.Event) { d.homeGateway.nudge() }},
 		{filter: bus.Filter{FactQuickCaptureRead}, apply: func(d *Daemon, ev bus.Event) {
 			var scope struct {
 				ProfileID string `json:"profile_id"`
@@ -170,7 +169,7 @@ func buildWireProjections() []projection {
 			filter: bus.Filter{FactSessionRegistered},
 			apply: func(d *Daemon, ev bus.Event) {
 				d.projectSessionEvent(protocol.EventSessionRegistered, protocol.SessionID(ev.Subject))
-				if d.wsHub.hasClients() && d.crewMemberBoundTo(protocol.SessionID(ev.Subject)) != "" {
+				if d.crewMemberBoundTo(protocol.SessionID(ev.Subject)) != "" {
 					d.projectCrewRoster()
 				}
 				d.projectGardenSeeds()
@@ -309,8 +308,7 @@ func buildWireProjections() []projection {
 		},
 		{
 			filter: bus.Filter{"garden.seed.*"},
-			apply: func(d *Daemon, ev bus.Event) {
-				d.homeGateway.seedChanged(ev.Subject)
+			apply: func(d *Daemon, _ bus.Event) {
 				d.projectGardenUnchanged()
 			},
 		},
@@ -422,7 +420,6 @@ func buildWireProjections() []projection {
 			apply: func(d *Daemon, ev bus.Event) {
 				if d.mayStrandShownAsks(ev) {
 					d.projectAsks()
-					d.homeGateway.nudge()
 				}
 			},
 		},
@@ -458,6 +455,7 @@ func (d *Daemon) ensureEventBus() {
 		PinAlarmAge: d.busPinAlarmAge(),
 	})
 	d.busUnsubscribe = d.eventBus.Subscribe(bus.All, d.projectToClients)
+	d.subscribeHomeGatewayFacts()
 	d.subscribeInboxFacts()
 	d.subscribeMonitorPolicyFacts()
 	d.subscribeAskTerminalSettling()
@@ -494,6 +492,7 @@ func (d *Daemon) stopEventBus() {
 	d.unsubscribeAttentionFacts()
 	d.unsubscribeDocumentFacts()
 	d.unsubscribeSessionPullRequestFacts()
+	d.unsubscribeHomeGatewayFacts()
 	if d.busUnsubscribe != nil {
 		d.busUnsubscribe()
 		d.busUnsubscribe = nil
@@ -505,6 +504,9 @@ func (d *Daemon) stopEventBus() {
 }
 
 func (d *Daemon) projectToClients(ev bus.Event) {
+	if !d.wsHub.hasClients() {
+		return
+	}
 	for _, p := range wireProjections() {
 		if p.filter.Matches(ev.Name) {
 			p.apply(d, ev)
@@ -605,6 +607,9 @@ func (d *Daemon) coalesceSnapshots(fn func()) {
 		d.pendingSnapshotOrder = nil
 		d.snapshotMu.Unlock()
 
+		if !d.wsHub.hasClients() {
+			return
+		}
 		for _, key := range order {
 			pending[key]()
 		}
@@ -622,6 +627,9 @@ func (d *Daemon) projectSnapshotUnlessPending(key string, push func()) {
 }
 
 func (d *Daemon) queueSnapshot(key string, push func(), replacePending bool) {
+	if !d.wsHub.hasClients() {
+		return
+	}
 	d.snapshotMu.Lock()
 	if d.snapshotDepth == 0 {
 		d.snapshotMu.Unlock()

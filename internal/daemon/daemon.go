@@ -341,10 +341,9 @@ type Daemon struct {
 	dispatchProjectionRevs     map[protocol.SessionID]int64
 	dispatchSeedsLoaded        bool
 
-	automationsBroadcastHook func(*protocol.AutomationsChangedMessage)
-
 	eventBus                       *bus.Bus
 	busUnsubscribe                 func()
+	homeGatewayUnsubscribe         func()
 	gardenSeedEventConsumerErr     error
 	gardenSeedEventConsumerStarted bool
 
@@ -2802,9 +2801,6 @@ func (d *Daemon) broadcastGitHubHosts(before []string) {
 
 func (d *Daemon) projectGitHubHostsUpdated() {
 	d.projectSnapshot(snapshotGHHosts, func() {
-		if !d.wsHub.hasClients() {
-			return
-		}
 		d.wsHub.BroadcastValue(d.gitHubHostsUpdatedMessage())
 	})
 }
@@ -3267,9 +3263,6 @@ func (d *Daemon) handleConnectionContext(ctx context.Context, conn net.Conn) {
 }
 
 func (d *Daemon) projectSessionEvent(event string, sessionID protocol.SessionID) {
-	if !d.wsHub.hasClients() {
-		return
-	}
 	decorated := d.sessionForBroadcast(d.store.Get(sessionID))
 	if decorated == nil {
 		return
@@ -3281,9 +3274,6 @@ func (d *Daemon) projectSessionEvent(event string, sessionID protocol.SessionID)
 }
 
 func (d *Daemon) projectSessionUnregistered(ev bus.Event) {
-	if !d.wsHub.hasClients() {
-		return
-	}
 	session, ok := decodeFact[*protocol.Session](d, ev)
 	if !ok || session == nil {
 		return
@@ -3602,9 +3592,6 @@ func (d *Daemon) broadcastSessionStateChanged(sessionID protocol.SessionID) {
 }
 
 func (d *Daemon) projectSessionStateChanged(sessionID protocol.SessionID) {
-	if !d.wsHub.hasClients() {
-		return
-	}
 	session := d.store.Get(sessionID)
 	decorated := d.sessionForBroadcast(session)
 	if decorated == nil {
@@ -3627,9 +3614,6 @@ func (d *Daemon) broadcastRateLimited(resource string, resetAt time.Time) {
 }
 
 func (d *Daemon) projectRateLimited(ev bus.Event) {
-	if !d.wsHub.hasClients() {
-		return
-	}
 	window, ok := decodeFact[rateLimitWindow](d, ev)
 	if !ok {
 		return
@@ -4304,7 +4288,7 @@ func (d *Daemon) publishSessionsReconciled(report workerReconcileReport) {
 
 func (d *Daemon) projectSessionsUpdated() {
 	d.projectSnapshot(snapshotSessions, func() {
-		if !d.wsHub.hasClients() || d.store == nil {
+		if d.store == nil {
 			return
 		}
 		d.wsHub.Broadcast(&protocol.WebSocketEvent{

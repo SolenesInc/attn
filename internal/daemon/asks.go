@@ -1090,9 +1090,6 @@ func (d *Daemon) projectAsks() {
 		return
 	}
 	d.projectSnapshot(snapshotAsks, func() {
-		if !d.wsHub.hasClients() {
-			return
-		}
 		asks := d.asks()
 		snapshots := map[string][]byte{}
 		d.wsHub.ForEachClient(func(client *wsClient) {

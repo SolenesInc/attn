@@ -846,9 +846,6 @@ func (d *Daemon) handleDesktopBringBackLeaf(client *wsClient, msg *protocol.Desk
 
 func (d *Daemon) projectProfilesChanged() {
 	d.projectSnapshot(protocol.EventProfilesChanged, func() {
-		if !d.wsHub.hasClients() {
-			return
-		}
 		live, err := d.liveProtocolProfiles()
 		if err != nil {
 			d.logf("profiles snapshot: %v", err)

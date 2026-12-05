@@ -29,9 +29,6 @@ func (d *Daemon) projectAutomationsChanged(definitionIDs ...int) {
 		Event:         protocol.EventAutomationsChanged,
 		DefinitionIds: definitionIDs,
 	}
-	if d.automationsBroadcastHook != nil {
-		d.automationsBroadcastHook(msg)
-	}
 	if d.wsHub != nil {
 		d.wsHub.BroadcastValue(msg)
 	}

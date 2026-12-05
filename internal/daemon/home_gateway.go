@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 
 	"github.com/victorarias/attn/internal/bus"
@@ -135,6 +136,73 @@ func (g *homeGatewayConns) remove(conn *homeGatewayConn) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	delete(g.conns, conn)
+}
+
+func (g *homeGatewayConns) hasConns() bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return len(g.conns) > 0
+}
+
+func (d *Daemon) subscribeHomeGatewayFacts() {
+	if d.eventBus == nil || d.homeGatewayUnsubscribe != nil {
+		return
+	}
+	d.homeGatewayUnsubscribe = d.eventBus.Subscribe(bus.All, d.handleHomeGatewayFact)
+}
+
+func (d *Daemon) unsubscribeHomeGatewayFacts() {
+	if d.homeGatewayUnsubscribe != nil {
+		d.homeGatewayUnsubscribe()
+		d.homeGatewayUnsubscribe = nil
+	}
+}
+
+func (d *Daemon) handleHomeGatewayFact(ev bus.Event) {
+	if !d.homeGateway.hasConns() {
+		return
+	}
+	if homeGatewayFacts.Matches(ev.Name) {
+		d.homeGateway.nudge()
+	} else if askStrandingFacts.Matches(ev.Name) && d.mayStrandShownAsks(ev) {
+		d.homeGateway.nudge()
+	}
+	if strings.HasPrefix(ev.Name, "garden.seed.") {
+		d.homeGateway.seedChanged(ev.Subject)
+	}
+	if d.homeGatewayGardenChanged(ev) {
+		d.homeGateway.nudgeGarden()
+	}
+}
+
+func (d *Daemon) homeGatewayGardenChanged(ev bus.Event) bool {
+	if d.store == nil {
+		return false
+	}
+	switch ev.Name {
+	case FactSessionRegistered, FactSessionUnregistered, FactSessionRespawned,
+		factConversationKeptChanged, FactSeedAuthorizationTyped:
+		return true
+	case FactDocumentChanged, FactDocumentCollectionRemoved, FactDocumentCollectionRedeclared:
+		return isGardenSeedsFact(ev.Subject) || isGardenBedsFact(ev.Subject)
+	case FactSettingChanged:
+		if ev.Subject == setting.GardenV2Enabled.Key {
+			return true
+		}
+		if ev.Subject == setting.GardenTenderResume.Key {
+			return d.anyOpenSeedWait()
+		}
+		return false
+	case FactOutpostChanged, FactWorktreeCreated, FactWorktreeDeleted, FactCrewUpdated:
+		return d.anyOpenSeedWait()
+	case FactSeedWaitViewChanged:
+		return d.seedWaitOpen(ev.Subject)
+	case FactInboxRingReturned:
+		returned, ok := decodeFact[inboxRingReturned](d, ev)
+		return ok && len(returned.AuthorizedSeeds) > 0
+	default:
+		return false
+	}
 }
 
 func (g *homeGatewayConns) nudge() {

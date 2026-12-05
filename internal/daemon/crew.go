@@ -612,9 +612,6 @@ func (d *Daemon) projectCrewRoster() {
 		return
 	}
 	d.projectSnapshot(snapshotCrew, func() {
-		if !d.wsHub.hasClients() {
-			return
-		}
 		d.broadcastMessage(&protocol.CrewUpdatedMessage{
 			Event:   protocol.EventCrewUpdated,
 			Members: d.crewForBroadcast(),

@@ -360,9 +360,6 @@ func (d *Daemon) handleSetPluginEnabledWS(client *wsClient, msg *protocol.SetPlu
 
 func (d *Daemon) projectPluginsUpdated() {
 	d.projectSnapshot(snapshotPlugins, func() {
-		if !d.wsHub.hasClients() {
-			return
-		}
 		d.wsHub.BroadcastValue(d.pluginsUpdatedMessage())
 	})
 }

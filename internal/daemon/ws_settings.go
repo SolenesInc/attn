@@ -226,9 +226,6 @@ func (d *Daemon) refreshChangedSettings(before map[string]string, restated ...st
 
 func (d *Daemon) projectSettingsUpdated(changedKey string) {
 	d.projectSnapshot(snapshotSettings+":"+changedKey, func() {
-		if !d.wsHub.hasClients() {
-			return
-		}
 		base := d.daemonSettingsSnapshot()
 		snapshots := map[string]map[string]interface{}{}
 		d.wsHub.ForEachClient(func(client *wsClient) {

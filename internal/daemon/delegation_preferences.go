@@ -138,9 +138,6 @@ func delegationPreferencesRevisionWire(revision store.DelegationPreferencesRevis
 
 func (d *Daemon) projectDelegationPreferencesChanged() {
 	d.projectSnapshot(protocol.EventDelegationPreferencesChanged, func() {
-		if !d.wsHub.hasClients() {
-			return
-		}
 		cfg, err := d.store.GetDelegationPreferences()
 		if err != nil {
 			d.logf("delegation preferences snapshot: %v", err)

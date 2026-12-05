@@ -279,17 +279,19 @@ type homePathsPush struct {
 
 // projectHomePaths sends each app its profile's fix list as a crew member or an automation changes.
 func (d *Daemon) projectHomePaths() {
-	if !d.runsHomeRole() || !d.wsHub.hasClients() {
+	if !d.runsHomeRole() {
 		return
 	}
-	push := &d.homePathsPush
-	push.mu.Lock()
-	defer push.mu.Unlock()
-	if push.running {
-		push.again = true
-		return
-	}
-	push.running = d.life.Go("home-paths-push", d.pushHomePaths)
+	d.projectSnapshot("home_paths", func() {
+		push := &d.homePathsPush
+		push.mu.Lock()
+		defer push.mu.Unlock()
+		if push.running {
+			push.again = true
+			return
+		}
+		push.running = d.life.Go("home-paths-push", d.pushHomePaths)
+	})
 }
 
 func (d *Daemon) pushHomePaths() {
