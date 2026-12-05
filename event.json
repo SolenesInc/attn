@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Code navigation fixtures used a one-segment origin that no longer parses as a repository identity; eight tests red on main",
+  "at": "2026-12-05T18:46:05.090Z",
+  "severity": "p1",
+  "source": "agent",
+  "location": {
+    "path": "internal/daemon/code_nav_wire_test.go",
+    "line": 31
+  },
+  "culprit": "55ff0f6c26aa246c93ef5dee90ed388a4ce13ffd"
+}
