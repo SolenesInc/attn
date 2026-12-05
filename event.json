@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: Code navigation fixtures used a one-segment origin that no longer parses as a repository identity; eight tests red on main",
+  "at": "2026-12-05T18:46:09.859Z",
+  "fixesBug": "4f41c87165ef0ee1b207fbaaa97cf08f5322e4df"
+}
