@@ -7,6 +7,7 @@ mod finder;
 mod io;
 pub(crate) mod links;
 mod live;
+mod live_docs;
 mod model;
 mod outline;
 mod params;
@@ -259,6 +260,7 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         changed |= follow_save(state, &id, now, tx);
         follow_links(state, &id, tx);
     }
+    live_docs::follow(state, tx);
     state.notebook.revision = before + u64::from(changed);
     changed
 }
@@ -286,6 +288,7 @@ fn place_tiles(state: &mut State, tx: &mut Tx) -> bool {
         .collect();
     let mut changed = !leaving.is_empty();
     for tile in leaving {
+        live_docs::flush(state, &SurfaceId::Tile(tile.clone()));
         let Some(surface) = state.notebook.tiles.remove(&tile) else {
             continue;
         };
@@ -657,6 +660,16 @@ impl Keys {
     }
 }
 
+/// The connection to the daemon ended, and with it every live document's client.
+pub(crate) fn disconnected(state: &mut State) {
+    live_docs::disconnected(state);
+}
+
+/// A live document's own message for one of this window's editors; false for anything else.
+pub(crate) fn receive(state: &mut State, reply: &attn_client::Reply, tx: &mut Tx) -> bool {
+    live_docs::receive(state, reply, tx)
+}
+
 /// Whether the keys act on a notebook: the fullscreen one, or the editor tile they act in.
 pub(crate) fn keys_act_on_one(state: &State) -> bool {
     finder::target(state).is_some()
@@ -738,6 +751,7 @@ pub(crate) fn edited_editor(state: &mut State, key: &str, tx: &mut Tx) {
     let Some(id) = surface_of_editor(key) else {
         return;
     };
+    live_docs::flush(state, &id);
     let dirty = state
         .notebook
         .surface(&id)

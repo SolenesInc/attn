@@ -12,14 +12,46 @@ use attn_testkit::tree::{below, pane, row};
 use attn_testkit::{Answer, Daemon, Target, World, key_event};
 use serde_json::{Value, json};
 
+mod live;
 mod saves;
 
 const NOTEBOOK: &str = "/home/me/attn-notebook";
 const DESKTOP: &str = "work/desktop_1";
 
-/// The notebook folder the daemon serves: files by root-relative path.
+/// The notebook folder the daemon serves: files by root-relative path, and the live documents
+/// editors hold open on them.
 #[derive(Clone, Default)]
-struct Disk(Arc<Mutex<BTreeMap<String, String>>>);
+struct Disk(Arc<Mutex<BTreeMap<String, String>>>, Arc<Mutex<LiveDocs>>);
+
+/// The daemon's live documents, as far as the app sees them: each open is a client of its file's
+/// document; an op made against the current rev applies at once and is confirmed to every client,
+/// and the file holds every applied op, as the daemon's write-out does a moment later. An op made
+/// against an older rev is refused: a test that types against another writer holds the app's op
+/// and confirms it as the daemon would have transformed it.
+#[derive(Default)]
+struct LiveDocs {
+    revs: BTreeMap<String, i64>,
+    clients: BTreeMap<String, Vec<String>>,
+    opened: u64,
+    sent: u64,
+    hold: bool,
+    held: Vec<Value>,
+    refusing: usize,
+}
+
+fn doc_of(path: &str) -> String {
+    format!("doc:{path}")
+}
+
+fn spliced(text: &str, splices: &[Value]) -> String {
+    let mut text = text.to_owned();
+    for s in splices {
+        let at = s["at"].as_u64().unwrap_or(0) as usize;
+        let del = s["del"].as_u64().unwrap_or(0) as usize;
+        text.replace_range(at..at + del, s["ins"].as_str().unwrap_or(""));
+    }
+    text
+}
 
 fn hash(content: &str) -> String {
     let sum = content
@@ -43,6 +75,127 @@ impl Disk {
 
     fn get(&self, path: &str) -> Option<String> {
         self.0.lock().unwrap().get(path).cloned()
+    }
+
+    /// Applies `op` to the live document at `path` as its next rev, made `by` an edit or by the
+    /// user, and answers the `live_doc_ops` each of its clients gets.
+    fn sequence(&self, path: &str, op: Value, by: Option<Value>) -> Vec<Value> {
+        let text = spliced(
+            &self.get(path).unwrap_or_default(),
+            op["splices"].as_array().map_or(&[][..], Vec::as_slice),
+        );
+        self.put(path, &text);
+        let mut live = self.1.lock().unwrap();
+        let rev = live.revs.entry(path.to_owned()).or_default();
+        *rev += 1;
+        let mut entry = json!({ "rev": *rev, "kind": "splices", "op": op });
+        if let Some(by) = by {
+            entry["edit"] = by;
+        }
+        live.clients
+            .get(path)
+            .into_iter()
+            .flatten()
+            .map(|client| json!({ "event": "live_doc_ops", "doc": doc_of(path), "client": client, "entries": [entry] }))
+            .collect()
+    }
+
+    /// Another writer's splices on the live document at `path`: an agent's edit, sent to every
+    /// client of the document.
+    fn write_as_agent(&self, world: &mut World, path: &str, splices: Value) {
+        let id = {
+            let mut live = self.1.lock().unwrap();
+            live.sent += 1;
+            live.sent
+        };
+        let base = self.1.lock().unwrap().revs.get(path).copied().unwrap_or(0);
+        let op = json!({ "id": format!("agent-{id}"), "base": base, "client": "attn", "splices": splices });
+        let edit = json!({ "id": format!("e-{id}"), "author": { "kind": "agent", "session_id": "s-a", "name": "Agent a" },
+            "activity": "File write", "at": "2026-12-05T20:00:00Z" });
+        for ops in self.sequence(path, op, Some(edit)) {
+            world.daemon.emit(ops);
+        }
+        world.settle();
+    }
+
+    /// Holds the ops the app sends until `confirm_held` answers each.
+    fn hold_ops(&self) {
+        self.1.lock().unwrap().hold = true;
+    }
+
+    /// Confirms the oldest op the app sent while held, applied as `splices`: the op as the
+    /// daemon transformed it over what landed since its base.
+    fn confirm_held(&self, world: &mut World, path: &str, splices: Value) {
+        let held = self.1.lock().unwrap().held.remove(0);
+        let base = self.1.lock().unwrap().revs.get(path).copied().unwrap_or(0);
+        let op = json!({ "id": held["op"]["id"], "base": base, "client": held["client"], "splices": splices });
+        for ops in self.sequence(path, op, None) {
+            world.daemon.emit(ops);
+        }
+        world.settle();
+    }
+
+    /// The ops the app sent that wait for `confirm_held`.
+    fn held(&self) -> Vec<Value> {
+        self.1.lock().unwrap().held.clone()
+    }
+
+    fn serve_live(&self, daemon: &Daemon) {
+        let disk = self.clone();
+        daemon.on("live_doc_open", move |req| {
+            let path = req["path"].as_str().unwrap_or("").to_owned();
+            let Some(text) = disk.get(&path) else {
+                return json!({ "event": "live_doc_snapshot", "success": false, "error": format!("{path} does not exist") });
+            };
+            let mut live = disk.1.lock().unwrap();
+            live.opened += 1;
+            let client = format!("c{}", live.opened);
+            live.clients.entry(path.clone()).or_default().push(client.clone());
+            let rev = live.revs.get(&path).copied().unwrap_or(0);
+            json!({ "event": "live_doc_snapshot", "success": true, "doc": doc_of(&path), "path": path,
+                "client": client, "rev": rev, "document": { "text": text } })
+        });
+        let disk = self.clone();
+        daemon.on("live_doc_op", move |req| {
+            let path = req["doc"].as_str().unwrap_or("").trim_start_matches("doc:").to_owned();
+            let client = req["client"].as_str().unwrap_or("").to_owned();
+            {
+                let mut live = disk.1.lock().unwrap();
+                if live.refusing > 0 {
+                    live.refusing -= 1;
+                    return vec![json!({ "event": "live_doc_refused", "doc": doc_of(&path), "client": client,
+                        "op_id": req["op"]["id"], "error": "the daemon could not keep it: disk full" })];
+                }
+                if live.hold {
+                    live.held.push(req.clone());
+                    return Vec::new();
+                }
+                let rev = live.revs.get(&path).copied().unwrap_or(0);
+                if req["op"]["base"].as_i64() != Some(rev) {
+                    return vec![json!({ "event": "live_doc_refused", "doc": doc_of(&path), "client": client,
+                        "op_id": req["op"]["id"], "error": format!("base {} is behind rev {rev}", req["op"]["base"]) })];
+                }
+            }
+            let mut op = req["op"].clone();
+            op["client"] = json!(client);
+            disk.sequence(&path, op, None)
+        });
+        let disk = self.clone();
+        daemon.on("live_doc_close", move |req| {
+            let path = req["doc"]
+                .as_str()
+                .unwrap_or("")
+                .trim_start_matches("doc:")
+                .to_owned();
+            if let Some(clients) = disk.1.lock().unwrap().clients.get_mut(&path) {
+                clients.retain(|c| req["client"] != json!(c));
+            }
+        });
+    }
+
+    /// The clients each live document has open.
+    fn live_clients(&self, path: &str) -> usize {
+        self.1.lock().unwrap().clients.get(path).map_or(0, Vec::len)
     }
 
     fn serve(&self, daemon: &Daemon) {
@@ -86,6 +239,7 @@ impl Disk {
             json!({ "event": "fs_write_result", "success": true,
                 "result": { "path": path, "conflict": false, "hash": hash(&content) } })
         });
+        self.serve_live(daemon);
         daemon.on("notebook_backlinks", |req| {
             let entries = if req["path"] == "knowledge/index.md" {
                 json!([{ "path": "journal/2026-11-14.md", "title": "Friday", "size": 10 }])
@@ -225,13 +379,6 @@ fn show_files(world: &mut World, surface: &str) {
     world.gesture(|d| d.click(Target::key(format!("{surface}.fold.tree"))));
 }
 
-fn status(world: &World) -> Option<String> {
-    world
-        .screen()
-        .find(Target::key("notebook.status"))
-        .and_then(|n| n.name.clone())
-}
-
 fn type_at_end(world: &mut World, words: &str) {
     world.gesture(|d| {
         d.click(Target::key("notebook.editor"));
@@ -313,30 +460,36 @@ fn the_notebook_opens_its_index_with_its_kind_outline_and_the_notes_that_link_to
 #[test]
 fn an_edit_saves_itself_against_the_version_it_read_and_overwrites_a_changed_file_only_when_asked()
 {
-    let disk = Disk::with(&[("knowledge/index.md", INDEX)]);
-    let mut world = start(&disk);
-    open_fullscreen(&mut world);
+    let disk = Disk::with(&[("plan.md", PLAN)]);
+    let mut world = start_with(
+        &disk,
+        Some(row(vec![pane("a"), editor_tile("n", PLAN_ON_A_FOLDER)])),
+    );
+    let status = |world: &World| {
+        world
+            .screen()
+            .find(Target::key("notebook.tile.n.status"))
+            .and_then(|n| n.name.clone())
+    };
 
-    type_at_end(&mut world, "Typed in attn.");
+    type_at_end_of_tile(&mut world, "Typed in attn.");
     assert_eq!(status(&world).as_deref(), Some("Unsaved…"));
     assert!(world.daemon.sent_of("fs_write").is_empty());
     world.advance(Duration::from_millis(700));
     let writes = world.daemon.sent_of("fs_write");
     assert_eq!(writes.len(), 1);
-    assert_eq!(writes[0]["base_hash"], hash(INDEX));
+    assert_eq!(writes[0]["base_hash"], hash(PLAN));
     assert!(
-        disk.get("knowledge/index.md")
-            .unwrap()
-            .contains("Typed in attn."),
+        disk.get("plan.md").unwrap().contains("Typed in attn."),
         "{:?}",
-        disk.get("knowledge/index.md")
+        disk.get("plan.md")
     );
     assert_eq!(status(&world).as_deref(), Some("Saved"));
     world.advance(Duration::from_millis(2500));
     assert_eq!(status(&world), None);
 
-    disk.put("knowledge/index.md", "changed elsewhere\n");
-    type_at_end(&mut world, " More.");
+    disk.put("plan.md", "changed elsewhere\n");
+    type_at_end_of_tile(&mut world, " More.");
     world.advance(Duration::from_millis(700));
     let screen = world.screen();
     assert!(
@@ -344,18 +497,15 @@ fn an_edit_saves_itself_against_the_version_it_read_and_overwrites_a_changed_fil
             .find(Target::role("alert").name("This file changed on disk since you opened it."))
             .is_some()
             || screen
-                .find(Target::key("notebook.document.conflict"))
+                .find(Target::key("notebook.tile.n.document.conflict"))
                 .is_some()
     );
-    assert_eq!(
-        disk.get("knowledge/index.md").as_deref(),
-        Some("changed elsewhere\n")
-    );
+    assert_eq!(disk.get("plan.md").as_deref(), Some("changed elsewhere\n"));
 
     world.gesture(|d| d.click(Target::role("button").name("Overwrite anyway")));
     let last = world.daemon.sent_of("fs_write").pop().unwrap();
     assert_eq!(last["base_hash"], hash("changed elsewhere\n"));
-    let saved = disk.get("knowledge/index.md").unwrap();
+    let saved = disk.get("plan.md").unwrap();
     assert!(
         saved.contains("Typed in attn.") && saved.contains(" More."),
         "{saved}"
@@ -363,7 +513,7 @@ fn an_edit_saves_itself_against_the_version_it_read_and_overwrites_a_changed_fil
     assert!(
         world
             .screen()
-            .find(Target::key("notebook.document.conflict"))
+            .find(Target::key("notebook.tile.n.document.conflict"))
             .is_none()
     );
     world.advance(Duration::from_millis(2500));
@@ -371,12 +521,12 @@ fn an_edit_saves_itself_against_the_version_it_read_and_overwrites_a_changed_fil
 }
 
 #[test]
-fn the_notebook_follows_the_disk_but_keeps_an_unsaved_edit() {
+fn an_editor_tile_on_a_folder_follows_the_disk_but_keeps_an_unsaved_edit() {
     let disk = Disk::with(&[("knowledge/index.md", INDEX)]);
-    let mut world = start(&disk);
-    open_fullscreen(&mut world);
-    show_files(&mut world, "notebook");
-    world.gesture(|d| d.click(Target::key("notebook.file.knowledge")));
+    let params = r#"{"root":"/work/a","path":"knowledge/index.md"}"#;
+    let mut world = start_with(&disk, Some(row(vec![pane("a"), editor_tile("n", params)])));
+    show_files(&mut world, "notebook.tile.n");
+    world.gesture(|d| d.click(Target::key("notebook.tile.n.file.knowledge")));
     let lists = |world: &World, folder: &str| {
         world
             .daemon
@@ -399,7 +549,7 @@ fn the_notebook_follows_the_disk_but_keeps_an_unsaved_edit() {
     world.daemon.emit(FsChangedMessage {
         paths: vec!["knowledge/index.md".into()],
         origin: "agent".into(),
-        root: NOTEBOOK.into(),
+        root: "/private/work/a".into(),
         ..FsChangedMessage::new()
     });
     world.settle();
@@ -412,17 +562,17 @@ fn the_notebook_follows_the_disk_but_keeps_an_unsaved_edit() {
     assert!(
         world
             .screen()
-            .find(Target::key("notebook.file.knowledge/new.md"))
+            .find(Target::key("notebook.tile.n.file.knowledge/new.md"))
             .is_some()
     );
-    assert!(editor_text(&world, "notebook.editor").contains("appended while open"));
+    assert!(editor_text(&world, "notebook.tile.n.editor").contains("appended while open"));
 
-    type_at_end(&mut world, "mine");
+    type_at_end_of_tile(&mut world, "mine");
     disk.put("knowledge/index.md", "someone else\n");
     world.daemon.emit(FsChangedMessage {
         paths: vec![],
         origin: "agent".into(),
-        root: NOTEBOOK.into(),
+        root: "/private/work/a".into(),
         ..FsChangedMessage::new()
     });
     world.settle();
@@ -457,6 +607,15 @@ fn the_notebook_follows_the_disk_but_keeps_an_unsaved_edit() {
 }
 
 const PLAN: &str = "# Plan\n\nShip it.\n";
+const PLAN_ON_A_FOLDER: &str = r#"{"root":"/work/a","path":"plan.md"}"#;
+
+fn type_at_end_of_tile(world: &mut World, words: &str) {
+    world.gesture(|d| {
+        d.click(Target::key("notebook.tile.n.editor"));
+        d.press("mod+down");
+        d.type_text(words);
+    });
+}
 
 #[test]
 fn an_editor_tile_docks_beside_the_agent_on_its_folder_unless_that_is_the_notebook_or_nothing() {
@@ -669,6 +828,38 @@ fn an_editor_tile_on_a_folder_watches_it_reads_through_it_and_lists_no_backlinks
 fn an_edit_made_just_before_the_tile_leaves_the_screen_is_saved_and_comes_back_with_it() {
     let disk = Disk::with(&[("plan.md", PLAN)]);
     let tile = || editor_tile("n", "plan.md");
+    let mut world = start_with(&disk, Some(row(vec![pane("a"), tile()])));
+    world.gesture(|d| {
+        d.click(Target::key("notebook.tile.n.editor"));
+        d.type_text("Typed before leaving. ");
+    });
+
+    arrange(&mut world, row(vec![pane("a")]), 2);
+    assert!(
+        disk.get("plan.md")
+            .unwrap()
+            .contains("Typed before leaving.")
+    );
+
+    arrange(&mut world, row(vec![pane("a"), tile()]), 3);
+    let editor = world.screen().get(Target::key("notebook.tile.n.editor"));
+    assert!(
+        editor
+            .value
+            .as_deref()
+            .unwrap_or("")
+            .contains("Typed before leaving."),
+        "{editor:?}"
+    );
+    world.advance(Duration::from_secs(6));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn an_edit_made_just_before_an_editor_tile_on_a_folder_leaves_the_screen_is_saved_or_comes_back_with_its_conflict()
+ {
+    let disk = Disk::with(&[("plan.md", PLAN)]);
+    let tile = || editor_tile("n", PLAN_ON_A_FOLDER);
     let mut world = start_with(&disk, Some(row(vec![pane("a"), tile()])));
     world.gesture(|d| {
         d.click(Target::key("notebook.tile.n.editor"));
@@ -1193,7 +1384,10 @@ fn switching_the_root_saves_the_edit_first_and_stays_when_that_save_conflicts() 
     let disk = Disk::with(&[("plan.md", PLAN)]);
     let mut world = start_with(
         &disk,
-        Some(row(vec![pane("a"), editor_tile("n", "plan.md")])),
+        Some(row(vec![
+            pane("a"),
+            editor_tile("n", r#"{"path":"plan.md","root":"/other/x"}"#),
+        ])),
     );
     world.gesture(|d| {
         d.click(Target::key("notebook.tile.n.editor"));
@@ -1205,7 +1399,10 @@ fn switching_the_root_saves_the_edit_first_and_stays_when_that_save_conflicts() 
 
     let mut world = start_with(
         &disk,
-        Some(row(vec![pane("a"), editor_tile("n", "plan.md")])),
+        Some(row(vec![
+            pane("a"),
+            editor_tile("n", r#"{"path":"plan.md","root":"/other/x"}"#),
+        ])),
     );
     world.gesture(|d| {
         d.click(Target::key("notebook.tile.n.editor"));
@@ -2412,86 +2609,6 @@ fn written(path: &str, content: &str) -> Value {
         "result": { "path": path, "conflict": false, "hash": hash(content) } })
 }
 
-#[test]
-fn a_save_that_answers_while_its_tile_is_away_still_lands_and_the_tile_saves_again_on_return() {
-    let disk = Disk::with(&[("plan.md", PLAN)]);
-    let tile = || editor_tile("n", "plan.md");
-    let mut world = start_with(&disk, Some(row(vec![pane("a"), tile()])));
-    world.daemon.answer_in_turn(
-        "fs_write",
-        [Answer::Hold, Answer::Reply(written("plan.md", "later"))],
-    );
-    world.gesture(|d| {
-        d.click(Target::key("notebook.tile.n.editor"));
-        d.type_text("First. ");
-    });
-    world.advance(Duration::from_millis(700));
-    let held = world.daemon.sent_of("fs_write").pop().unwrap();
-
-    arrange(&mut world, row(vec![pane("a")]), 2);
-    disk.put("plan.md", held["content"].as_str().unwrap());
-    world
-        .daemon
-        .reply_to(&held, written("plan.md", held["content"].as_str().unwrap()));
-    world.settle();
-    arrange(&mut world, row(vec![pane("a"), tile()]), 3);
-    assert_ne!(status(&world).as_deref(), Some("Saving…"));
-
-    world.gesture(|d| {
-        d.click(Target::key("notebook.tile.n.editor"));
-        d.type_text("Second. ");
-    });
-    world.advance(Duration::from_millis(700));
-    let writes = world.daemon.sent_of("fs_write");
-    assert_eq!(writes.len(), 2, "the tile saves again");
-    assert_eq!(
-        writes[1]["base_hash"],
-        hash(held["content"].as_str().unwrap())
-    );
-    world.advance(Duration::from_secs(3));
-    assert!(world.runtime_is_at_rest());
-}
-
-#[test]
-fn opening_another_note_while_a_save_is_in_flight_waits_for_it_then_opens() {
-    let disk = Disk::with(&[
-        ("knowledge/index.md", INDEX),
-        ("journal/2026-11-14.md", "# Friday\n"),
-    ]);
-    let mut world = start(&disk);
-    open_fullscreen(&mut world);
-    show_files(&mut world, "notebook");
-    world.daemon.answer_in_turn("fs_write", [Answer::Hold]);
-    type_at_end(&mut world, "Kept.");
-    world.advance(Duration::from_millis(700));
-    let held = world.daemon.sent_of("fs_write").pop().unwrap();
-
-    world.gesture(|d| d.click(Target::role("button").name("Friday")));
-    assert_eq!(
-        world
-            .screen()
-            .get(Target::key("notebook.document.title"))
-            .name
-            .as_deref(),
-        Some("index")
-    );
-    world.daemon.reply_to(
-        &held,
-        written("knowledge/index.md", held["content"].as_str().unwrap()),
-    );
-    world.settle();
-    assert_eq!(
-        world
-            .screen()
-            .get(Target::key("notebook.document.title"))
-            .name
-            .as_deref(),
-        Some("2026-11-14")
-    );
-    world.advance(Duration::from_secs(3));
-    assert!(world.runtime_is_at_rest());
-}
-
 fn popped_out(mut tile: Value) -> Value {
     tile["window"] = json!({"x": 60.0, "y": 60.0, "width": 900.0, "height": 700.0});
     tile
@@ -2576,13 +2693,6 @@ fn a_popped_out_editor_tile_opens_its_note_saves_while_the_window_shows_another_
         "{:?}",
         disk.get("plan.md")
     );
-    world.daemon.emit(FsChangedMessage {
-        paths: vec!["plan.md".into()],
-        origin: "ui".into(),
-        root: NOTEBOOK.into(),
-        ..FsChangedMessage::new()
-    });
-    world.settle();
     let editor = world.screen().get(Target::key("notebook.tile.n.editor"));
     assert!(
         editor
@@ -3118,33 +3228,6 @@ fn the_finder_finds_in_a_popped_out_editor_tile_from_its_own_window() {
     assert_eq!(index[0]["root"], "/private/work/n");
 }
 
-#[test]
-fn an_edit_typed_before_the_daemon_restarts_is_saved_once_it_is_back() {
-    let disk = Disk::with(&[("knowledge/index.md", INDEX)]);
-    let mut world = start(&disk);
-    open_fullscreen(&mut world);
-    type_at_end(&mut world, "Across a restart.");
-    world.reconnect();
-    assert!(
-        editor_text(&world, "notebook.editor").contains("Across a restart."),
-        "the edit stays in the editor"
-    );
-    world.advance(Duration::from_millis(700));
-    assert!(
-        disk.get("knowledge/index.md")
-            .unwrap()
-            .contains("Across a restart."),
-        "the edit saves once the daemon is back"
-    );
-    assert_eq!(
-        world.daemon.sent_of("fs_write").len(),
-        1,
-        "the one write the daemon heard came after it was back"
-    );
-    world.advance(Duration::from_secs(3));
-    assert!(world.runtime_is_at_rest());
-}
-
 /// Pops editor tile n out into its own window, on plan.md, and returns the window's key.
 fn popped_out_editor(disk: &Disk) -> (World, String) {
     let mut world = start_with(
@@ -3175,125 +3258,6 @@ fn main_tile_editor(world: &World) -> String {
         .value
         .clone()
         .unwrap_or_default()
-}
-
-#[test]
-fn closing_a_popped_out_editor_before_it_saves_still_saves_its_last_edit() {
-    let disk = Disk::with(&[("plan.md", PLAN)]);
-    let (mut world, window) = popped_out_editor(&disk);
-    type_in_tile_window(&mut world, &window, "Typed just before closing.");
-
-    world.close_tile_window(&window);
-    arrange(
-        &mut world,
-        row(vec![pane("a"), editor_tile("n", "plan.md")]),
-        3,
-    );
-    world.advance(Duration::from_secs(1));
-
-    assert!(
-        disk.get("plan.md")
-            .unwrap()
-            .contains("Typed just before closing."),
-        "{:?}",
-        disk.get("plan.md")
-    );
-    world.daemon.emit(FsChangedMessage {
-        paths: vec!["plan.md".into()],
-        origin: "ui".into(),
-        root: NOTEBOOK.into(),
-        ..FsChangedMessage::new()
-    });
-    world.settle();
-    assert!(main_tile_editor(&world).contains("Typed just before closing."));
-    world.advance(Duration::from_secs(3));
-    assert!(world.runtime_is_at_rest() && world.tile_windows_are_at_rest());
-}
-
-#[test]
-fn bringing_a_popped_out_editor_back_while_it_saves_saves_what_was_typed_after_that_save_began() {
-    let disk = Disk::with(&[("plan.md", PLAN)]);
-    let (mut world, window) = popped_out_editor(&disk);
-    world
-        .daemon
-        .answer_in_turn("fs_write", [Answer::Hold, Answer::Hold]);
-    type_in_tile_window(&mut world, &window, "First.");
-    world.advance(Duration::from_millis(700));
-    let held = world.daemon.sent_of("fs_write").pop().unwrap();
-    type_in_tile_window(&mut world, &window, " Second.");
-
-    arrange(
-        &mut world,
-        row(vec![pane("a"), editor_tile("n", "plan.md")]),
-        3,
-    );
-    let land = |world: &mut World, held: &Value| {
-        let content = held["content"].as_str().unwrap();
-        disk.put("plan.md", content);
-        world.daemon.reply_to(held, written("plan.md", content));
-        world.settle();
-    };
-    land(&mut world, &held);
-    let again = world.daemon.sent_of("fs_write");
-    assert_eq!(again.len(), 2, "{again:?}");
-    assert_eq!(
-        again[1]["base_hash"],
-        hash(held["content"].as_str().unwrap())
-    );
-    land(&mut world, &again[1]);
-
-    assert!(
-        disk.get("plan.md").unwrap().contains("First. Second."),
-        "{:?}",
-        disk.get("plan.md")
-    );
-    world.daemon.emit(FsChangedMessage {
-        paths: vec!["plan.md".into()],
-        origin: "ui".into(),
-        root: NOTEBOOK.into(),
-        ..FsChangedMessage::new()
-    });
-    world.settle();
-    assert!(main_tile_editor(&world).contains("First. Second."));
-    world.advance(Duration::from_secs(3));
-    assert!(world.runtime_is_at_rest() && world.tile_windows_are_at_rest());
-}
-
-#[test]
-fn a_popped_out_editor_brought_back_while_its_save_conflicts_shows_the_conflict_and_its_edit_in_the_main_window()
- {
-    let disk = Disk::with(&[("plan.md", PLAN)]);
-    let (mut world, window) = popped_out_editor(&disk);
-    world.daemon.answer_in_turn("fs_write", [Answer::Hold]);
-    type_in_tile_window(&mut world, &window, "Kept through the conflict.");
-    world.advance(Duration::from_millis(700));
-    let held = world.daemon.sent_of("fs_write").pop().unwrap();
-
-    arrange(
-        &mut world,
-        row(vec![pane("a"), editor_tile("n", "plan.md")]),
-        3,
-    );
-    disk.put("plan.md", "changed on disk\n");
-    world.daemon.reply_to(
-        &held,
-        json!({ "event": "fs_write_result", "success": true,
-            "result": { "path": "plan.md", "conflict": true, "current_hash": hash("changed on disk\n") } }),
-    );
-    world.settle();
-
-    assert!(
-        world
-            .screen()
-            .find(Target::key("notebook.tile.n.document.conflict"))
-            .is_some(),
-        "{}",
-        world.screen()
-    );
-    assert!(main_tile_editor(&world).contains("Kept through the conflict."));
-    assert_eq!(disk.get("plan.md").as_deref(), Some("changed on disk\n"));
-    world.advance(Duration::from_secs(3));
-    assert!(world.runtime_is_at_rest() && world.tile_windows_are_at_rest());
 }
 
 #[test]

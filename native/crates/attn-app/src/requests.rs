@@ -312,6 +312,7 @@ pub(crate) fn drain(state: &mut State, tx: &mut Tx) -> bool {
         if crate::callouts::receive(state, &reply, tx)
             || crate::browser::receive(state, &reply, tx)
             || crate::view::agent::receive(state, &reply, tx)
+            || crate::notebook::receive(state, &reply, tx)
         {
             answered = true;
             continue;

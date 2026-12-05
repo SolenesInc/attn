@@ -16,9 +16,9 @@ pub use chat::{Chat, Live, Row, RowKind, Unfolded};
 pub use clock::{Clock, ManualClock};
 pub use frame::{Frame, KittyFormat};
 pub use link::{
-    Commands, FETCH_PR_DETAILS_ID, LIST_PLUGINS, Link, LinkConfig, NotConnected, Parked,
-    REFRESH_PRS_ID, Reach, Reply, ReplySink, StartDaemon, TerminalEvent, TerminalSink, Traffic,
-    context_cap_id, plugin_action, pr_action_id,
+    Commands, FETCH_PR_DETAILS_ID, LIST_PLUGINS, LIVE_DOC_ID, Link, LinkConfig, NotConnected,
+    Parked, REFRESH_PRS_ID, Reach, Reply, ReplySink, StartDaemon, TerminalEvent, TerminalSink,
+    Traffic, context_cap_id, plugin_action, pr_action_id,
 };
 pub use performance::Performance;
 pub use presence::{Sight, SystemPresence, SystemProbe};

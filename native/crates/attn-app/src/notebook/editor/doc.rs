@@ -1,5 +1,9 @@
 //! The editor's document: one `String` per line, each with an id that stays while the line
-//! does, a selection, and an undo history of edits rather than copies.
+//! does, a selection, and an undo history of splices rather than copies. Every change the user
+//! makes leaves its splices in an outbox; another writer's splices come in without touching the
+//! user's history beyond moving it to where its text now is.
+
+use crate::notebook::live::{Splice, map_offset, transform_both};
 
 /// A place in the document: a line and a byte offset into it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -14,14 +18,6 @@ impl Pos {
     }
 }
 
-/// One replacement: the text from `at` that `removed` held now holds `inserted`.
-#[derive(Clone, Debug, PartialEq)]
-struct Edit {
-    at: Pos,
-    removed: String,
-    inserted: String,
-}
-
 /// How an edit groups with the one before it into one undo step.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Kind {
@@ -33,13 +29,21 @@ pub(crate) enum Kind {
     Other,
 }
 
+/// One step of the history: the splices that take it back, in order, against the text it
+/// stands on, and the selection, as byte offsets of anchor and caret, before and after them.
 #[derive(Clone, Debug)]
 struct Step {
-    edits: Vec<Edit>,
-    before: (Pos, Pos),
-    after: (Pos, Pos),
+    back: Vec<Splice>,
+    now: (usize, usize),
+    then: (usize, usize),
     kind: Kind,
     at: f64,
+}
+
+impl Step {
+    fn bytes(&self) -> usize {
+        self.back.iter().map(|s| s.del + s.ins.len()).sum()
+    }
 }
 
 /// Typing merges into one undo step while keystrokes come closer together than this, as Zed's
@@ -63,6 +67,8 @@ pub(crate) struct Doc {
     undo: Vec<Step>,
     redo: Vec<Step>,
     history_bytes: usize,
+    /// The user's changes since they were last taken, in order.
+    outbox: Vec<Splice>,
 }
 
 impl Doc {
@@ -80,7 +86,14 @@ impl Doc {
             undo: Vec::new(),
             redo: Vec::new(),
             history_bytes: 0,
+            outbox: Vec::new(),
         }
+    }
+
+    /// The user's changes since the last call, in order, each against the text the one before
+    /// it left.
+    pub(crate) fn take_splices(&mut self) -> Vec<Splice> {
+        std::mem::take(&mut self.outbox)
     }
 
     pub(crate) fn text(&self) -> String {
@@ -180,13 +193,6 @@ impl Doc {
         self.slice(a, b)
     }
 
-    fn end_of(at: Pos, text: &str) -> Pos {
-        match text.rfind('\n') {
-            Some(i) => Pos::new(at.line + text.matches('\n').count(), text.len() - i - 1),
-            None => Pos::new(at.line, at.col + text.len()),
-        }
-    }
-
     /// Puts `text` where `a..b` was, keeping the ids of lines that stay; returns where it ends.
     fn splice(&mut self, a: Pos, b: Pos, text: &str) -> Pos {
         let head = self.lines[a.line][..a.col].to_owned();
@@ -241,16 +247,72 @@ impl Doc {
         if removed.is_empty() && text.is_empty() {
             return;
         }
-        let before = (self.anchor, self.caret);
+        let before = self.selection();
+        let at = self.offset(a);
         let end = self.splice(a, b, text);
         self.caret = end;
         self.anchor = end;
-        let edit = Edit {
-            at: a,
-            removed,
-            inserted: text.to_owned(),
+        self.outbox.push(Splice {
+            at,
+            del: removed.len(),
+            ins: text.to_owned(),
+        });
+        let back = Splice {
+            at,
+            del: text.len(),
+            ins: removed,
         };
-        self.record(edit, before, kind, now);
+        self.record(back, text.contains('\n'), before, kind, now);
+    }
+
+    fn selection(&self) -> (usize, usize) {
+        (self.offset(self.anchor), self.offset(self.caret))
+    }
+
+    fn select_offsets(&mut self, (anchor, caret): (usize, usize)) {
+        self.anchor = self.pos(anchor);
+        self.caret = self.pos(caret);
+    }
+
+    /// Applies `s` to the text and answers what it removed.
+    fn apply(&mut self, s: &Splice) -> String {
+        let (a, b) = (self.pos(s.at), self.pos(s.at + s.del));
+        let removed = self.slice(a, b);
+        self.splice(a, b, &s.ins);
+        removed
+    }
+
+    /// Applies the user's `splices` in order and answers the splices that take them back.
+    fn apply_own(&mut self, splices: &[Splice]) -> Vec<Splice> {
+        let mut back = Vec::with_capacity(splices.len());
+        for s in splices {
+            let removed = self.apply(s);
+            back.push(Splice {
+                at: s.at,
+                del: s.ins.len(),
+                ins: removed,
+            });
+            self.outbox.push(s.clone());
+        }
+        back.reverse();
+        back
+    }
+
+    /// Applies another writer's `splices`, made against the text now: the selection stays on
+    /// its text and every step of the history moves to where its text now is, so undo and redo
+    /// still take back only the user's own changes.
+    pub(crate) fn apply_remote(&mut self, splices: &[Splice]) {
+        if splices.is_empty() {
+            return;
+        }
+        let (anchor, caret) = self.selection();
+        for s in splices {
+            self.apply(s);
+        }
+        self.select_offsets((map_offset(anchor, splices), map_offset(caret, splices)));
+        rebase(&mut self.undo, splices);
+        rebase(&mut self.redo, splices);
+        self.history_bytes = self.undo.iter().chain(&self.redo).map(Step::bytes).sum();
     }
 
     /// Removes the character before the caret, or the selection.
@@ -287,37 +349,40 @@ impl Doc {
         self.delete_to(to, Kind::Other, now);
     }
 
-    fn record(&mut self, edit: Edit, before: (Pos, Pos), kind: Kind, now: f64) {
-        self.redo.clear();
-        self.history_bytes += edit.removed.len() + edit.inserted.len();
-        let after = (self.anchor, self.caret);
+    fn record(
+        &mut self,
+        back: Splice,
+        breaks_line: bool,
+        before: (usize, usize),
+        kind: Kind,
+        now: f64,
+    ) {
+        self.history_bytes -= self.redo.drain(..).map(|s| s.bytes()).sum::<usize>();
+        self.history_bytes += back.del + back.ins.len();
+        let after = self.selection();
         let merges = self.undo.last().is_some_and(|last| {
             kind != Kind::Other
                 && last.kind == kind
                 && now - last.at < GROUP_S
-                && last.after.1 == before.1
-                && !edit.inserted.contains('\n')
+                && last.now.1 == before.1
+                && !breaks_line
         });
         if merges && let Some(last) = self.undo.last_mut() {
-            last.edits.push(edit);
-            last.after = after;
+            last.back.insert(0, back);
+            last.now = after;
             last.at = now;
         } else {
             self.undo.push(Step {
-                edits: vec![edit],
-                before,
-                after,
+                back: vec![back],
+                now: after,
+                then: before,
                 kind,
                 at: now,
             });
         }
         while self.history_bytes > HISTORY_BYTES && self.undo.len() > 1 {
             let dropped = self.undo.remove(0);
-            self.history_bytes -= dropped
-                .edits
-                .iter()
-                .map(|e| e.removed.len() + e.inserted.len())
-                .sum::<usize>();
+            self.history_bytes -= dropped.bytes();
         }
     }
 
@@ -326,12 +391,8 @@ impl Doc {
         let Some(step) = self.undo.pop() else {
             return false;
         };
-        for edit in step.edits.iter().rev() {
-            let end = Doc::end_of(edit.at, &edit.inserted);
-            self.splice(edit.at, end, &edit.removed);
-        }
-        (self.anchor, self.caret) = step.before;
-        self.redo.push(step);
+        let undone = self.take_back(step);
+        self.redo.push(undone);
         true
     }
 
@@ -339,13 +400,21 @@ impl Doc {
         let Some(step) = self.redo.pop() else {
             return false;
         };
-        for edit in &step.edits {
-            let end = Doc::end_of(edit.at, &edit.removed);
-            self.splice(edit.at, end, &edit.inserted);
-        }
-        (self.anchor, self.caret) = step.after;
-        self.undo.push(step);
+        let redone = self.take_back(step);
+        self.undo.push(redone);
         true
+    }
+
+    /// Applies `step`'s splices and answers the step that puts them back.
+    fn take_back(&mut self, step: Step) -> Step {
+        let back = self.apply_own(&step.back);
+        self.select_offsets(step.then);
+        Step {
+            back,
+            now: step.then,
+            then: step.now,
+            ..step
+        }
     }
 
     /// Takes `text` as what the document holds, changing only the part that differs and
@@ -377,6 +446,26 @@ impl Doc {
         self.redo.clear();
         self.history_bytes = 0;
     }
+}
+
+/// Moves each step of `stack`, newest first, over `splices` made against the text the newest
+/// stands on; a step whose text is all gone leaves the history.
+fn rebase(stack: &mut Vec<Step>, splices: &[Splice]) {
+    let mut over = splices.to_vec();
+    for step in stack.iter_mut().rev() {
+        if over.is_empty() {
+            break;
+        }
+        step.now = (map_offset(step.now.0, &over), map_offset(step.now.1, &over));
+        let (back, rest) = transform_both(&step.back, &over, true);
+        step.back = back;
+        over = rest;
+        step.then = (
+            map_offset(step.then.0, &over),
+            map_offset(step.then.1, &over),
+        );
+    }
+    stack.retain(|step| !step.back.is_empty());
 }
 
 /// The smallest replacement that turns `current` into `next`: the shared prefix and suffix

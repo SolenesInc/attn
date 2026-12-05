@@ -30,6 +30,9 @@ pub struct Notebook {
     pub(crate) window_w: f32,
     /// Rises with every change a view could show, for the memos that read the notebook.
     pub(crate) revision: u64,
+    /// The live documents of the notes the window's editors show, and of those whose typing the
+    /// daemon has yet to confirm.
+    pub(crate) live: super::live_docs::LiveDocs,
     next_write: u64,
 }
 
@@ -84,12 +87,16 @@ pub(crate) enum Doc {
     Open(Box<Open>),
 }
 
-/// A file open for editing: what disk held when it was read or last saved, and the edit.
+/// A file open for editing: a Notebook note kept by the daemon as a live document, or any other
+/// file with what disk held when it was read or last saved.
 #[derive(Clone)]
 pub(crate) struct Open {
     pub(crate) home: Home,
     pub(crate) path: String,
     pub(crate) kind: FileKind,
+    /// The live document's slot in `Notebook::live`: the daemon keeps the note, so none of what
+    /// follows applies.
+    pub(crate) live: Option<u64>,
     pub(crate) disk: String,
     pub(crate) hash: String,
     pub(crate) draft: Draft,
@@ -201,12 +208,27 @@ impl Open {
             home,
             path,
             kind,
+            live: None,
             draft,
             disk: content,
             hash,
             save: Save::default(),
             edited_at: None,
         }
+    }
+
+    /// A Notebook note open as live document `key`, holding `text`.
+    pub(crate) fn live(home: Home, path: String, text: &str, key: u64) -> Open {
+        Open {
+            live: Some(key),
+            ..Open::read(home, path, FileKind::Markdown, String::new(), String::new())
+        }
+        .with_text(text)
+    }
+
+    fn with_text(mut self, text: &str) -> Open {
+        self.draft = Draft::of(self.kind, text, &self.path);
+        self
     }
 
     /// Takes what disk now holds as both the saved text and the edit.
@@ -216,8 +238,10 @@ impl Open {
         self.hash = hash;
     }
 
+    /// Whether the edit differs from what was last saved: never for a live note, which the
+    /// daemon keeps.
     pub(crate) fn dirty(&self) -> bool {
-        self.draft.text() != self.disk
+        self.live.is_none() && self.draft.text() != self.disk
     }
 }
 
@@ -253,6 +277,7 @@ impl Handed {
     pub(crate) fn open(self) -> Open {
         Open {
             draft: Draft::of(self.kind, &self.text, &self.path),
+            live: None,
             home: self.home,
             path: self.path,
             kind: self.kind,

@@ -115,6 +115,7 @@ pub(crate) fn leave_then(
     tx: &mut Tx,
     then: impl FnOnce(&mut State, &mut Tx) + 'static,
 ) {
+    super::live_docs::flush(state, id);
     let Some(open) = state.notebook.surface(id).and_then(Surface::open) else {
         return then(state, tx);
     };
@@ -158,7 +159,11 @@ pub(crate) fn read(state: &mut State, id: &SurfaceId, path: String, tx: &mut Tx)
         path: path.clone(),
         shown,
     };
-    let (load, id, asked) = (surface.load, id.clone(), path.clone());
+    let load = surface.load;
+    if super::live_docs::is_live(&home, &path) {
+        return super::live_docs::open(state, id, path, home, load, tx);
+    }
+    let (id, asked) = (id.clone(), path.clone());
     state.ask(
         move |request_id| FsReadMessage {
             path: asked,
@@ -201,7 +206,11 @@ pub(crate) fn follow_disk(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
     let Doc::Open(open) = &surface.doc else {
         return;
     };
-    if open.dirty() || open.save.writing.is_some() || open.save.conflict.is_some() {
+    if open.live.is_some()
+        || open.dirty()
+        || open.save.writing.is_some()
+        || open.save.conflict.is_some()
+    {
         return;
     }
     let root = home_root(state, &open.home);
@@ -441,7 +450,7 @@ pub(crate) fn save_notice(open: &Open) -> Option<String> {
 }
 
 /// Writes a tile's open file and root into its params, so the tile reopens it.
-fn remember_path(state: &mut State, id: &SurfaceId, path: &str, tx: &mut Tx) {
+pub(super) fn remember_path(state: &mut State, id: &SurfaceId, path: &str, tx: &mut Tx) {
     let SurfaceId::Tile(tile) = id else {
         return;
     };

@@ -518,13 +518,18 @@ pub const REFRESH_PRS_ID: &str = "refresh_prs";
 /// The id `fetch_pr_details` is answered under: its answer carries no request id.
 pub const FETCH_PR_DETAILS_ID: &str = "fetch_pr_details";
 
+/// The id a live document's own messages come under: `live_doc_ops`, `live_doc_refused` and the
+/// snapshot a rename sends, which answer no request and name their document and client instead.
+pub const LIVE_DOC_ID: &str = "live_doc";
+
 impl Header {
     /// The request this message answers: its `request_id`, for `spawn_result`,
     /// `rename_result` and `reload_session_result` the session id the request named, for
     /// `session_context_window_cap_result` [`context_cap_id`] of the session it names, for
     /// `pty_input_probe_result` the input's `probe_id`, for `ensure_repo_result` the folder the
     /// request named, and for `pr_action_result`, `refresh_prs_result` and
-    /// `fetch_pr_details_result` the ids above. The plugin commands carry no id:
+    /// `fetch_pr_details_result` the ids above, and for a live document's own messages
+    /// [`LIVE_DOC_ID`]. The plugin commands carry no id:
     /// `plugins_updated` answers `list_plugins` as [`LIST_PLUGINS`], and
     /// `plugin_action_result` answers its action as [`plugin_action`] names it. The arrangement a spawn changes carries
     /// that id too, ahead of `spawn_result`, and answers nothing.
@@ -539,6 +544,13 @@ impl Header {
             "refresh_prs_result" => Some(REFRESH_PRS_ID.to_owned()),
             "fetch_pr_details_result" => Some(FETCH_PR_DETAILS_ID.to_owned()),
             "ensure_repo_result" => self.target_path.clone(),
+            "live_doc_ops" | "live_doc_refused" => Some(LIVE_DOC_ID.to_owned()),
+            "live_doc_snapshot" => Some(
+                self.request_id
+                    .clone()
+                    .filter(|id| !id.is_empty())
+                    .unwrap_or_else(|| LIVE_DOC_ID.to_owned()),
+            ),
             "profile_arrangement_changed" => None,
             _ => self.request_id.clone(),
         }

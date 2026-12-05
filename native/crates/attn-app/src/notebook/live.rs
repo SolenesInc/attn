@@ -1,6 +1,6 @@
-#![cfg_attr(not(test), expect(dead_code))]
 //! The live document's text and attribution, the same as the daemon's internal/livedoc: the app
-//! applies the daemon's ops in rev order with these and must reach the daemon's exact spans.
+//! applies the daemon's ops in rev order with these and must reach the daemon's exact spans. An
+//! editor's [`Client`] keeps that confirmed copy beside the typing the daemon has not confirmed.
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
@@ -21,26 +21,150 @@ pub(crate) struct Op {
     pub(crate) id: String,
     #[serde(default)]
     pub(crate) base: usize,
+    #[serde(default)]
     pub(crate) client: String,
     #[serde(default)]
     pub(crate) splices: Vec<Splice>,
 }
 
-/// `a` rewritten to apply after `b`, when both were made against the same text. Two inserts at
-/// one place go in client order, lower first.
-pub(crate) fn transform(a: &Op, b: &Op) -> Op {
-    if b.splices.is_empty() {
-        return a.clone();
+/// `a` rewritten to apply after `b`, and `b` to apply after `a`, when both were made against
+/// the same text; at one place `a`'s insert goes first when `a_first`.
+pub(crate) fn transform_both(
+    a: &[Splice],
+    b: &[Splice],
+    a_first: bool,
+) -> (Vec<Splice>, Vec<Splice>) {
+    if a.is_empty() || b.is_empty() {
+        return (a.to_vec(), b.to_vec());
     }
-    let (splices, _) = transform_lists(
-        deletes_and_inserts(&a.splices),
-        deletes_and_inserts(&b.splices),
-        a.client < b.client,
+    transform_lists(deletes_and_inserts(a), deletes_and_inserts(b), a_first)
+}
+
+/// Where byte `at` of a text is once `splices` applied to it, in order: inside removed text it
+/// goes to where the text was, and text inserted right at it lands after it.
+pub(crate) fn map_offset(mut at: usize, splices: &[Splice]) -> usize {
+    for s in splices {
+        at = through_delete(at, s);
+        if at > s.at {
+            at += s.ins.len();
+        }
+    }
+    at
+}
+
+/// `text` with `splices` applied in order, or nothing when one does not fit.
+fn applied(text: &str, splices: &[Splice]) -> Option<String> {
+    let mut out = text.to_owned();
+    for s in splices {
+        let end = s.at.checked_add(s.del)?;
+        if end > out.len() || !out.is_char_boundary(s.at) || !out.is_char_boundary(end) {
+            return None;
+        }
+        out.replace_range(s.at..end, &s.ins);
+    }
+    Some(out)
+}
+
+/// How many steps of the edit graph [`diff_lines`] explores before it replaces the rest
+/// whole, the budget the daemon's reconcile measured: 1M steps found the same splices as 10M on
+/// the largest Notebook file (internal/textdiff, s-de2mfq n-bcpwj3).
+const DIFF_STEPS: usize = 1 << 20;
+
+/// The splices that turn `a` into `b` a whole line at a time, keeping the longest run of
+/// lines they share in place (Myers' greedy algorithm).
+pub(crate) fn diff_lines(a: &str, b: &str) -> Vec<Splice> {
+    let (la, lb): (Vec<&str>, Vec<&str>) = (
+        a.split_inclusive('\n').collect(),
+        b.split_inclusive('\n').collect(),
     );
-    Op {
-        splices,
-        ..a.clone()
+    let head = la.iter().zip(&lb).take_while(|(x, y)| x == y).count();
+    let tail = la[head..]
+        .iter()
+        .rev()
+        .zip(lb[head..].iter().rev())
+        .take_while(|(x, y)| x == y)
+        .count();
+    let (ma, mb) = (&la[head..la.len() - tail], &lb[head..lb.len() - tail]);
+    let mut kept: Vec<(usize, usize)> = shared_lines(ma, mb)
+        .into_iter()
+        .map(|(i, j)| (i + head, j + head))
+        .collect();
+    kept.push((la.len() - tail, lb.len() - tail));
+    let mut splices = Vec::new();
+    let (mut i, mut j, mut at) = (
+        head,
+        head,
+        lb[..head].iter().map(|l| l.len()).sum::<usize>(),
+    );
+    for (ki, kj) in kept {
+        let del: usize = la[i..ki].iter().map(|l| l.len()).sum();
+        let ins: String = lb[j..kj].concat();
+        if del > 0 || !ins.is_empty() {
+            splices.push(Splice {
+                at,
+                del,
+                ins: ins.clone(),
+            });
+        }
+        at += ins.len() + lb.get(kj).map_or(0, |l| l.len());
+        (i, j) = (ki + 1, kj + 1);
     }
+    splices
+}
+
+/// The pairs of line indices `a` and `b` keep in common, in order: Myers' shortest edit
+/// script, or none past [`DIFF_STEPS`], which replaces the lines whole.
+fn shared_lines(a: &[&str], b: &[&str]) -> Vec<(usize, usize)> {
+    let (n, m) = (a.len() as isize, b.len() as isize);
+    let off = n + m;
+    let at = |k: isize| (off + k) as usize;
+    let mut v = vec![0isize; 2 * off as usize + 2];
+    let mut trace: Vec<Vec<isize>> = Vec::new();
+    let mut steps = 0usize;
+    let mut depth = None;
+    'search: for d in 0..=off {
+        trace.push(v[at(-d)..=at(d)].to_vec());
+        for k in (-d..=d).step_by(2) {
+            steps += 1;
+            if steps > DIFF_STEPS {
+                return Vec::new();
+            }
+            let down = k == -d || (k != d && v[at(k - 1)] < v[at(k + 1)]);
+            let mut x = if down { v[at(k + 1)] } else { v[at(k - 1)] + 1 };
+            let mut y = x - k;
+            while x < n && y < m && a[x as usize] == b[y as usize] {
+                x += 1;
+                y += 1;
+            }
+            v[at(k)] = x;
+            if x >= n && y >= m {
+                depth = Some(d);
+                break 'search;
+            }
+        }
+    }
+    let Some(depth) = depth else {
+        return Vec::new();
+    };
+    let mut pairs = Vec::new();
+    let (mut x, mut y) = (n, m);
+    for d in (0..=depth).rev() {
+        let before = &trace[d as usize];
+        let got = |k: isize| before[(k + d) as usize];
+        let k = x - y;
+        let down = k == -d || (k != d && got(k - 1) < got(k + 1));
+        let pk = if down { k + 1 } else { k - 1 };
+        let px = if d == 0 { 0 } else { got(pk) };
+        let py = px - pk;
+        while x > px && y > py.max(0) {
+            x -= 1;
+            y -= 1;
+            pairs.push((x as usize, y as usize));
+        }
+        (x, y) = (px, py);
+    }
+    pairs.reverse();
+    pairs
 }
 
 fn deletes_and_inserts(splices: &[Splice]) -> Vec<Splice> {
@@ -207,12 +331,29 @@ pub(crate) struct Edit {
     pub(crate) author: Author,
     #[serde(default)]
     pub(crate) activity: String,
+    #[serde(default)]
     pub(crate) at: String,
     #[serde(default)]
     pub(crate) reviewed: bool,
 }
 
 impl Edit {
+    fn user() -> Edit {
+        Edit {
+            id: String::new(),
+            author: Author {
+                kind: AuthorKind::User,
+                session_id: String::new(),
+                harness: String::new(),
+                name: String::new(),
+                model_call: String::new(),
+            },
+            activity: String::new(),
+            at: String::new(),
+            reviewed: false,
+        }
+    }
+
     fn by_user(&self) -> bool {
         self.author.kind == AuthorKind::User
     }
@@ -262,6 +403,7 @@ pub(crate) struct Document {
 }
 
 impl Document {
+    #[cfg(test)]
     pub(crate) fn new(text: &str) -> Document {
         Document {
             fragment: Fragment {
@@ -601,6 +743,169 @@ impl Fragment {
     }
 }
 
+/// One sequenced change of `live_doc_ops`, which every client applies in rev order.
+#[derive(Clone, Debug, Deserialize)]
+pub(crate) struct Entry {
+    pub(crate) rev: usize,
+    pub(crate) kind: EntryKind,
+    #[serde(default)]
+    pub(crate) op: Option<Op>,
+    #[serde(default)]
+    pub(crate) edit: Option<Edit>,
+    #[serde(default)]
+    pub(crate) edit_id: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum EntryKind {
+    Splices,
+    Revert,
+    Review,
+    Author,
+}
+
+/// The document as the daemon holds it at `rev`, sent to the client that opened it.
+#[derive(Clone, Debug, Deserialize)]
+pub(crate) struct Snapshot {
+    pub(crate) doc: String,
+    pub(crate) client: String,
+    pub(crate) rev: usize,
+    #[serde(default)]
+    pub(crate) document: Document,
+}
+
+/// An editor's side of a live document: the daemon's text and attribution as far as it has
+/// confirmed them, the one op in flight, and the typing not sent yet. The editor's text is
+/// always the confirmed text with the op in flight and then the typing applied.
+#[derive(Clone, Debug)]
+pub(crate) struct Client {
+    pub(crate) doc: String,
+    pub(crate) id: String,
+    pub(crate) rev: usize,
+    pub(crate) confirmed: Document,
+    flight: Option<Op>,
+    typing: Vec<Splice>,
+    sent: u64,
+}
+
+impl Client {
+    pub(crate) fn opened(snapshot: Snapshot) -> Client {
+        Client {
+            doc: snapshot.doc,
+            id: snapshot.client,
+            rev: snapshot.rev,
+            confirmed: snapshot.document,
+            flight: None,
+            typing: Vec::new(),
+            sent: 0,
+        }
+    }
+
+    /// Takes the user's splices, made after everything before them.
+    pub(crate) fn typed(&mut self, splices: Vec<Splice>) {
+        self.typing.extend(splices);
+    }
+
+    /// The op to send now: the typing, once no op is in flight, made against `rev`.
+    pub(crate) fn next_op(&mut self) -> Option<Op> {
+        if self.flight.is_some() || self.typing.is_empty() {
+            return None;
+        }
+        self.sent += 1;
+        let op = Op {
+            id: format!("{}-{}", self.id, self.sent),
+            base: self.rev,
+            client: self.id.clone(),
+            splices: std::mem::take(&mut self.typing),
+        };
+        self.flight = Some(op.clone());
+        Some(op)
+    }
+
+    /// Whether the daemon holds all the user typed.
+    pub(crate) fn settled(&self) -> bool {
+        self.flight.is_none() && self.typing.is_empty()
+    }
+
+    /// Applies the next entry to the confirmed copy and answers the splices that bring the
+    /// editor's text along, or why the copy no longer follows the daemon's, which a reopen
+    /// mends. An entry already applied changes nothing.
+    pub(crate) fn receive(&mut self, entry: &Entry) -> Result<Vec<Splice>, String> {
+        if entry.rev <= self.rev {
+            return Ok(Vec::new());
+        }
+        if entry.rev != self.rev + 1 {
+            return Err(format!("entry {} came after rev {}", entry.rev, self.rev));
+        }
+        let ours = entry.kind == EntryKind::Splices
+            && entry.op.as_ref().is_some_and(|op| {
+                op.client == self.id && self.flight.as_ref().is_some_and(|f| f.id == op.id)
+            });
+        let op = entry.op.as_ref();
+        let needs_op = || op.ok_or_else(|| format!("entry {} carries no op", entry.rev));
+        match entry.kind {
+            EntryKind::Splices => {
+                let by = entry.edit.clone().unwrap_or_else(Edit::user);
+                self.confirmed.apply(needs_op()?, &by)?;
+            }
+            EntryKind::Revert => {
+                self.confirmed.revert(&entry.edit_id)?;
+            }
+            EntryKind::Review => self.confirmed.review(&entry.edit_id)?,
+            EntryKind::Author => {
+                if let Some(edit) = &entry.edit
+                    && let Some(known) = self.confirmed.edits.get_mut(&edit.id)
+                {
+                    known.author = edit.author.clone();
+                }
+            }
+        }
+        self.rev = entry.rev;
+        if ours {
+            self.flight = None;
+            return Ok(Vec::new());
+        }
+        let Some(op) = op.filter(|_| matches!(entry.kind, EntryKind::Splices | EntryKind::Revert))
+        else {
+            return Ok(Vec::new());
+        };
+        let first = self.id < op.client;
+        let mut theirs = op.splices.clone();
+        if let Some(flight) = &mut self.flight {
+            let (mine, rest) = transform_both(&flight.splices, &theirs, first);
+            flight.splices = mine;
+            theirs = rest;
+        }
+        let (typing, theirs) = transform_both(&self.typing, &theirs, first);
+        self.typing = typing;
+        Ok(theirs)
+    }
+
+    /// Takes `snapshot`, the document opened again after a reconnect or a refusal, and answers
+    /// the splices that bring the editor's text to it while keeping what the user typed: the op
+    /// in flight is sent again unless the snapshot already holds it alone, and when another
+    /// writer changed the document meanwhile the user's changes move over that difference.
+    pub(crate) fn reopened(&mut self, snapshot: Snapshot) -> Vec<Splice> {
+        let confirmed = std::mem::take(&mut self.confirmed.fragment.text);
+        let flight = self.flight.take().map(|f| f.splices).unwrap_or_default();
+        let mine: Vec<Splice> = flight.iter().chain(&self.typing).cloned().collect();
+        let now = &snapshot.document.fragment.text;
+        let (typing, theirs) = if *now == confirmed {
+            (mine, Vec::new())
+        } else if applied(&confirmed, &flight).as_ref() == Some(now) {
+            (std::mem::take(&mut self.typing), Vec::new())
+        } else {
+            transform_both(&mine, &diff_lines(&confirmed, now), true)
+        };
+        let sent = self.sent;
+        *self = Client::opened(snapshot);
+        self.sent = sent;
+        self.typing = typing;
+        theirs
+    }
+}
+
 fn joined(spans: Vec<Span>) -> Vec<Span> {
     let mut out: Vec<Span> = Vec::with_capacity(spans.len());
     for sp in spans {
@@ -658,20 +963,56 @@ mod tests {
         after: Document,
     }
 
+    /// Applying the line diff of any two texts to the first gives the second, and lines the two
+    /// share around a change stay where they are.
+    #[test]
+    fn the_line_diff_turns_one_text_into_the_other_and_keeps_the_lines_they_share() {
+        for (a, b, want) in [
+            ("", "", vec![]),
+            ("a\nb\n", "a\nb\n", vec![]),
+            ("a\nb\nc\n", "a\nX\nc\n", vec![(2, 2, "X\n")]),
+            ("a\nc\n", "a\nb\nc\n", vec![(2, 0, "b\n")]),
+            (
+                "one\ntwo\nthree",
+                "zero\none\nthree",
+                vec![(0, 0, "zero\n"), (9, 4, "")],
+            ),
+        ] {
+            let got = diff_lines(a, b);
+            let got: Vec<(usize, usize, &str)> =
+                got.iter().map(|s| (s.at, s.del, s.ins.as_str())).collect();
+            assert_eq!(got, want, "{a:?} -> {b:?}");
+        }
+        let mut seed = 0x2545_f491_4f6c_dd1du64;
+        let mut next = move |n: u64| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed % n
+        };
+        let words = ["alpha\n", "beta\n", "gamma\n", "é\n", "\n", "delta"];
+        for _ in 0..2000 {
+            let mut text = |len: u64| -> String {
+                (0..next(len))
+                    .map(|_| words[next(words.len() as u64) as usize])
+                    .collect()
+            };
+            let (a, b) = (text(12), text(12));
+            assert_eq!(
+                applied(&a, &diff_lines(&a, &b)).as_deref(),
+                Some(b.as_str()),
+                "{a:?} -> {b:?}"
+            );
+        }
+    }
+
     #[test]
     fn transform_and_apply_reach_the_daemons_result_for_every_vector_in_the_shared_corpus() {
         let vectors: Vectors = serde_json::from_str(VECTORS).expect("the corpus parses");
         for (i, tc) in vectors.transforms.iter().enumerate() {
-            assert_eq!(
-                transform(&tc.a, &tc.b),
-                tc.a_after_b,
-                "transform {i}: a after b"
-            );
-            assert_eq!(
-                transform(&tc.b, &tc.a),
-                tc.b_after_a,
-                "transform {i}: b after a"
-            );
+            let (a, b) = transform_both(&tc.a.splices, &tc.b.splices, tc.a.client < tc.b.client);
+            assert_eq!(a, tc.a_after_b.splices, "transform {i}: a after b");
+            assert_eq!(b, tc.b_after_a.splices, "transform {i}: b after a");
         }
         for (i, sc) in vectors.documents.iter().enumerate() {
             let mut doc = Document::new(&sc.start);
