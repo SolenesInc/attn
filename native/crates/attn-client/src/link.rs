@@ -982,8 +982,11 @@ impl Task {
             }
             "profile_arrangement_changed" => {
                 let message: ProfileArrangementChangedMessage = parse(&header.event, text)?;
-                self.store
-                    .apply_arrangement(message.profile, message.desktops);
+                self.store.apply_arrangement(
+                    message.profile,
+                    message.desktops,
+                    message.moved_leaves.unwrap_or_default(),
+                );
                 None
             }
             "garden_seeds_updated" => {

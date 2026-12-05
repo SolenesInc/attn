@@ -5,7 +5,7 @@ use std::time::Duration;
 use attn_app::{Action, Binding, Keymap};
 use attn_protocol::{
     Attachment, AttachmentOwner, Desktop, DesktopPane, DesktopTileContentMessage,
-    InitialStateMessage, Profile, ProfileArrangementChangedMessage, Session, ViewAnswer,
+    InitialStateMessage, LeafMoved, Profile, ProfileArrangementChangedMessage, Session, ViewAnswer,
     ViewAnswers, ViewCommand, ViewDocument, ViewProblem, ViewRunCommand, ViewSent, ViewSource,
     ViewValues,
 };
@@ -1362,6 +1362,123 @@ fn note_view() -> ViewDocument {
 
 fn note_text(world: &World) -> String {
     (world.screen().get(Target::key(NOTE)).value).unwrap_or_default()
+}
+
+const MOVED_TO: &str = "work/desktop_2";
+
+/// Moves view tile `m` to a second desktop of the work profile, as the home says a move, and
+/// shows it there with `view` and `answers`.
+fn move_to_second_desktop(world: &mut World, view: ViewDocument, answers: Option<ViewAnswers>) {
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            id: "work".into(),
+            name: "Work".into(),
+            current_desktop_id: MOVED_TO.into(),
+            ..Profile::default()
+        },
+        desktops: vec![
+            Desktop {
+                id: DESKTOP.into(),
+                profile_id: "work".into(),
+                name: "Desktop 1".into(),
+                order_key: "1".into(),
+                shortcut_slot: Some(1),
+                tree_json: pane("a").to_string(),
+                active_pane_id: "a".into(),
+                panes: vec![DesktopPane {
+                    desktop_id: DESKTOP.into(),
+                    pane_id: "a".into(),
+                    runtime_id: "r-a".into(),
+                    session_id: "s-a".into(),
+                    kind: "agent".into(),
+                    ..DesktopPane::default()
+                }],
+                revision: 2,
+                ..Desktop::default()
+            },
+            Desktop {
+                id: MOVED_TO.into(),
+                profile_id: "work".into(),
+                name: "Desktop 2".into(),
+                shortcut_slot: Some(2),
+                order_key: "2".into(),
+                tree_json: json!({
+                    "type": "tile",
+                    "tile_id": "m",
+                    "tile_kind": "markdown",
+                    "tile_params": json!({ "path": VIEW }).to_string(),
+                })
+                .to_string(),
+                active_pane_id: "m".into(),
+                revision: 1,
+                ..Desktop::default()
+            },
+        ],
+        moved_leaves: Some(vec![LeafMoved {
+            from_desktop_id: DESKTOP.into(),
+            from_leaf_id: "m".into(),
+            to_desktop_id: MOVED_TO.into(),
+            to_leaf_id: "m".into(),
+        }]),
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.daemon.emit(DesktopTileContentMessage {
+        desktop_id: MOVED_TO.into(),
+        ..content(Some(view), answers)
+    });
+    world.settle();
+}
+
+#[test]
+fn moving_a_view_tile_to_another_desktop_keeps_its_unsent_entry_text() {
+    const DRAFT: &str = "a note to send later";
+    let mut world = start();
+    show(&mut world, note_view());
+    click(&mut world, Target::key(NOTE));
+    typed(&mut world, DRAFT);
+    assert_eq!(note_text(&world), DRAFT);
+    assert!(world.daemon.sent_of("view_run").is_empty());
+
+    move_to_second_desktop(&mut world, note_view(), None);
+
+    assert_eq!(note_text(&world), DRAFT);
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn a_file_still_uploading_and_the_send_waiting_for_it_follow_the_tile_to_another_desktop() {
+    let mut world = start_opened_by_a();
+    let answers = show_answering(&mut world, file_question());
+    world.daemon.on("attachment_put", |_| Vec::<Value>::new());
+    let chosen = a_screenshot(&world);
+    press(&mut world, Key::Enter);
+    world.answer_file_dialog(chosen.to_str());
+    press_action(&mut world, &Action::MarkdownSendAnnotations);
+    assert!(world.daemon.sent_of("view_send").is_empty());
+
+    move_to_second_desktop(&mut world, file_question(), Some(answers));
+    assert!(
+        says(&world, "Uploading broken screen.png"),
+        "{:#?}",
+        shown(&world)
+    );
+    let put = world.daemon.sent_of("attachment_put").remove(0);
+    world.daemon.emit(
+        json!({"event": "attachment_result", "request_id": put["request_id"], "profile_id": "work",
+        "success": true, "result": {"upload": {"next_offset": 17}}}),
+    );
+    world.settle();
+
+    let answered = world.daemon.sent_of("view_answer");
+    assert_eq!(answered.len(), 1, "{answered:#?}");
+    assert_eq!(answered[0]["desktop_id"], MOVED_TO);
+    assert_eq!(
+        answered[0]["answer"]["attachments"],
+        json!([put["attachment_id"]])
+    );
+    let sent = world.daemon.sent_of("view_send");
+    assert_eq!(sent.len(), 1, "the waiting send did not go");
+    assert_eq!(sent[0]["desktop_id"], MOVED_TO);
 }
 
 #[test]

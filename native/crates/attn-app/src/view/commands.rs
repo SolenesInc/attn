@@ -339,8 +339,6 @@ impl<'a> Commands<'a> {
         from: Option<&str>,
     ) -> Pressed {
         let run = ViewRunMessage {
-            desktop_id: self.place.desktop.clone(),
-            tile_id: self.place.tile.clone(),
             command: call.command.clone(),
             args: Some(call.args.clone()),
             part: self.part,
@@ -504,8 +502,8 @@ pub(crate) fn named(command: &str) -> String {
         .collect()
 }
 
-/// Sends `run` to the home, which keeps how it goes on the tile. Once the home takes a run
-/// with typed text, the entry `from` clears if it still holds that text.
+/// Sends `run` for the tile at `place` to the home, which keeps how it goes on the tile. Once
+/// the home takes a run with typed text, the entry `from` clears if it still holds that text.
 fn send(
     state: &mut State,
     place: &TileKey,
@@ -514,6 +512,11 @@ fn send(
 ) {
     let place = place.clone();
     let sent = from.zip(run.text.clone());
+    let run = ViewRunMessage {
+        desktop_id: place.desktop.clone(),
+        tile_id: place.tile.clone(),
+        ..run
+    };
     state.ask(
         move |request_id| ViewRunMessage {
             request_id,

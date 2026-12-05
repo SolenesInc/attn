@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use attn_app::Action;
 use attn_protocol::{
-    Desktop, DesktopTileContentMessage, InitialStateMessage, Profile,
+    Desktop, DesktopTileContentMessage, InitialStateMessage, LeafMoved, Profile,
     ProfileArrangementChangedMessage, ViewAnswer, ViewDocument, ViewPart, ViewRunCommand,
     ViewSource, ViewValues,
 };
@@ -775,6 +775,65 @@ fn a_tile_of_the_same_id_that_drew_the_same_as_the_last_place_hears_keys_in_its_
     typed(&mut world, "a");
 
     assert!(says(&world, "v1: 2 cards, 1 keys"), "{:#?}", shown(&world));
+}
+
+const OTHER_DESKTOP: &str = "work/desktop_2";
+
+/// Moves tile `m` from beside `n` to another desktop of the work profile, as the home says
+/// a move.
+fn move_to_other_desktop(world: &mut World) {
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            current_desktop_id: OTHER_DESKTOP.into(),
+            ..profile()
+        },
+        desktops: vec![
+            Desktop {
+                revision: 2,
+                ..desktop(tile("n", NEIGHBOR), "n")
+            },
+            Desktop {
+                id: OTHER_DESKTOP.into(),
+                name: "Desktop 2".into(),
+                shortcut_slot: Some(2),
+                order_key: "2".into(),
+                ..desktop(tile("m", VIEW), "m")
+            },
+        ],
+        moved_leaves: Some(vec![LeafMoved {
+            from_desktop_id: DESKTOP.into(),
+            from_leaf_id: "m".into(),
+            to_desktop_id: OTHER_DESKTOP.into(),
+            to_leaf_id: "m".into(),
+        }]),
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.daemon.emit(DesktopTileContentMessage {
+        desktop_id: OTHER_DESKTOP.into(),
+        ..content(Some(scripted(&cards("v1"), two_cards())), None)
+    });
+    world.settle();
+    frames(world, 2);
+}
+
+#[test]
+fn a_scripted_tile_moved_to_another_desktop_of_its_profile_keeps_its_script() {
+    let mut world = start_two();
+    show(&mut world, scripted(&cards("v1"), two_cards()));
+    typed(&mut world, "a");
+    assert!(says(&world, "v1: 2 cards, 1 keys"), "{:#?}", shown(&world));
+
+    move_to_other_desktop(&mut world);
+
+    assert!(says(&world, "v1: 2 cards, 1 keys"), "{:#?}", shown(&world));
+    assert_eq!(
+        placed(&world),
+        [
+            (DESKTOP.to_owned(), true),
+            (DESKTOP.to_owned(), false),
+            (OTHER_DESKTOP.to_owned(), true)
+        ]
+    );
 }
 
 /// The work desktop holding `tiles` in a row, beside agent a.

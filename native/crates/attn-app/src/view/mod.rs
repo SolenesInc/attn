@@ -68,6 +68,25 @@ impl Tiles {
         self.revision += 1;
     }
 
+    /// Carries what the window keeps for each tile the daemon moved to the tile's new place.
+    pub(crate) fn follow_moves(&mut self, moves: &[(TileKey, TileKey)]) {
+        if moves.is_empty() {
+            return;
+        }
+        carry(&mut self.tiles, moves);
+        carry(&mut self.refusals, moves);
+        carry(&mut self.entries, moves);
+        if let Some(confirming) = &mut self.confirming
+            && let Some((_, to)) = moves.iter().find(|(from, _)| *from == confirming.place)
+        {
+            confirming.place = to.clone();
+        }
+        self.writing.follow_moves(moves);
+        self.choosing.follow_moves(moves);
+        self.scripts.moved(moves);
+        self.revision += 1;
+    }
+
     /// Forgets the tile state of tiles no longer at their place.
     pub(crate) fn keep_only(&mut self, places: &std::collections::HashSet<TileKey>) {
         self.tiles.retain(|place, _| places.contains(place));
@@ -96,6 +115,14 @@ impl Tiles {
             self.revision += 1;
         }
     }
+}
+
+/// Moves each value kept at a place in `moves` to the place it moved to.
+fn carry<V>(kept: &mut HashMap<TileKey, V>, moves: &[(TileKey, TileKey)]) {
+    let moved: Vec<(TileKey, V)> = (moves.iter())
+        .filter_map(|(from, to)| kept.remove(from).map(|value| (to.clone(), value)))
+        .collect();
+    kept.extend(moved);
 }
 
 /// What a tile remembers about the view it shows: the highlight, the folded lists and the place

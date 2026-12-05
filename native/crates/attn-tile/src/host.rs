@@ -87,8 +87,8 @@ enum Life {
 }
 
 struct Tile<K> {
-    key: K,
-    name: String,
+    key: RefCell<K>,
+    name: RefCell<String>,
     script: RefCell<Rc<Script>>,
     source: RefCell<ViewPartScript>,
     doors: SharedDoors,
@@ -226,7 +226,7 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
         }
         let doors = tile.doors.clone();
         col()
-            .key(format!("tile.{}.script", tile.name))
+            .key(format!("tile.{}.script", tile.name.borrow()))
             .w_full()
             .grow(1.0)
             .min_h(0.0)
@@ -244,6 +244,9 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
         given: impl FnOnce() -> Given,
     ) -> Rc<Tile<K>> {
         if let Some(tile) = self.tiles.borrow().get(key).cloned() {
+            if *tile.name.borrow() != name {
+                name.clone_into(&mut tile.name.borrow_mut());
+            }
             let changed = {
                 let had = tile.source.borrow();
                 had.source != script.source || had.file != script.file
@@ -267,8 +270,8 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
         }));
         let first = start::<S>(&self.vm_name(name), script, &doors);
         let tile = Rc::new(Tile {
-            key: key.clone(),
-            name: name.to_owned(),
+            key: RefCell::new(key.clone()),
+            name: RefCell::new(name.to_owned()),
             script: RefCell::new(Rc::new(first)),
             source: RefCell::new(script.clone()),
             doors,
@@ -300,7 +303,7 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
         tile.starts.set(tile.starts.get() + 1);
         tile.doors.borrow_mut().restart();
         let script = start::<S>(
-            &self.vm_name(&tile.name),
+            &self.vm_name(&tile.name.borrow()),
             &tile.source.borrow(),
             &tile.doors,
         );
@@ -378,7 +381,7 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
         }
         self.charge_update(&tiles, shown, update_ms, now, &mut follow);
         for tile in &tiles {
-            let here = shown.contains(&tile.key);
+            let here = shown.contains(&*tile.key.borrow());
             if here && !tile.shown.get() {
                 tile.away.set(Some(now - tile.hidden_at.get()));
             }
@@ -391,7 +394,7 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
         }
         let mut cheapest_first: Vec<&Rc<Tile<K>>> = tiles
             .iter()
-            .filter(|tile| shown.contains(&tile.key) && tile.running())
+            .filter(|tile| shown.contains(&*tile.key.borrow()) && tile.running())
             .collect();
         cheapest_first.sort_by(|a, b| {
             a.account
@@ -489,7 +492,7 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
         for tile in &tiles {
             let asks = std::mem::take(&mut tile.doors.borrow_mut().asks);
             follow.asked.extend(asks.into_iter().map(|ask| Asked {
-                tile: tile.key.clone(),
+                tile: tile.key.borrow().clone(),
                 ask,
             }));
         }
@@ -546,7 +549,7 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
             .iter()
             .zip(&caused)
             .filter(|(tile, ms)| {
-                shown.contains(&tile.key)
+                shown.contains(&*tile.key.borrow())
                     && tile.running()
                     && (tile.doors.borrow().animate || **ms > 0.0)
             })
@@ -556,7 +559,7 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
             tile.script.borrow().begin_frame();
             let mut account = tile.account.borrow_mut();
             account.turn = false;
-            if shown.contains(&tile.key) {
+            if shown.contains(&*tile.key.borrow()) {
                 let charged_ms = if script_ms > 0.0 {
                     (update_ms * ms / script_ms).min(fences::CHARGE_MS)
                 } else {
@@ -592,6 +595,23 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
         });
     }
 
+    /// Carries the VM of each tile in `moves` from where it was to where it is now. The next
+    /// [`Scripts::reports`] says the tile runs no more where it was, and once it shows where it
+    /// is, that it runs there, as of a tile that just started.
+    pub fn moved(&mut self, moves: &[(K, K)]) {
+        let mut tiles = self.tiles.borrow_mut();
+        let carried: Vec<(K, Rc<Tile<K>>)> = (moves.iter())
+            .filter_map(|(from, to)| tiles.remove(from).map(|tile| (to.clone(), tile)))
+            .collect();
+        for (to, tile) in carried {
+            let from = tile.key.replace(to.clone());
+            if matches!(tile.reported.replace(Some((false, None))), Some((true, _))) {
+                self.forgotten.push(from);
+            }
+            tiles.insert(to, tile);
+        }
+    }
+
     /// Reports every tile again, as to a home that has heard none of them.
     pub fn report_again(&mut self) {
         for tile in self.tiles.borrow().values() {
@@ -617,7 +637,7 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
             if *tile.reported.borrow() != Some(told.clone()) {
                 let (runs, problem) = told.clone();
                 reports.push(Report {
-                    tile: tile.key.clone(),
+                    tile: tile.key.borrow().clone(),
                     runs,
                     line: problem.as_deref().and_then(line_of),
                     problem,
@@ -768,7 +788,7 @@ fn card<S: 'static, K>(tile: &Tile<K>, title: &str, said: &str, again: &str, dar
             tx.wake_after(Duration::ZERO);
         });
     let notice = Notice::error(
-        format!("tile.{}.script.card", tile.name),
+        format!("tile.{}.script.card", tile.name.borrow()),
         format!("{title}. {said}"),
     )
     .action(button.build(&t))

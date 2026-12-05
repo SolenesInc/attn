@@ -102,6 +102,10 @@ impl Writing {
         })
     }
 
+    pub(super) fn follow_moves(&mut self, moves: &[(TileKey, TileKey)]) {
+        super::carry(&mut self.edits, moves);
+    }
+
     pub(crate) fn keep_only(&mut self, places: &std::collections::HashSet<TileKey>) {
         self.edits.retain(|place, _| places.contains(place));
     }
@@ -138,9 +142,12 @@ impl Choosing {
             .get_mut(&(row.to_owned(), part.to_owned()))
     }
 
-    /// The file `id`, while it is still the one chosen for its question.
-    fn still(&self, place: &TileKey, at: (&str, &str), id: &str) -> Option<&Chosen> {
-        self.of(place, at).filter(|c| c.id == id)
+    /// The file `id`, while it is still chosen for a question: the tile, the row and the
+    /// question it answers, and the file.
+    fn chosen(&self, id: &str) -> Option<(&TileKey, &(String, String), &Chosen)> {
+        (self.files.iter())
+            .flat_map(|(place, files)| files.iter().map(move |(at, c)| (place, at, c)))
+            .find(|(_, _, c)| c.id == id)
     }
 
     /// Whether a file chosen in the tile at `place` is still uploading.
@@ -151,6 +158,15 @@ impl Choosing {
             .into_iter()
             .flat_map(|files| files.values()))
         .any(|c| !c.uploaded && c.failed.is_none())
+    }
+
+    pub(super) fn follow_moves(&mut self, moves: &[(TileKey, TileKey)]) {
+        super::carry(&mut self.files, moves);
+        let waiting: Vec<TileKey> = (moves.iter())
+            .filter(|(from, _)| self.sends_after_upload.remove(from))
+            .map(|(_, to)| to.clone())
+            .collect();
+        self.sends_after_upload.extend(waiting);
     }
 
     pub(crate) fn keep_only(&mut self, places: &std::collections::HashSet<TileKey>) {
@@ -549,28 +565,26 @@ fn upload(state: &mut State, place: &TileKey, at: (String, String), path: PathBu
         failed: None,
     };
     let replaced =
-        (state.views.choosing.files.entry(place.clone()).or_default()).insert(at.clone(), chosen);
+        (state.views.choosing.files.entry(place.clone()).or_default()).insert(at, chosen);
     state.views.revision += 1;
     if let Some(replaced) = replaced.filter(|r| r.failed.is_some()) {
         discard(state, replaced.id, tx);
     }
-    let (wanted_at, held, i) = (place.clone(), at.clone(), id.clone());
-    let wanted = Box::new(move |state: &State| {
-        (state.views.choosing)
-            .still(&wanted_at, (&held.0, &held.1), &i)
-            .is_some()
-    });
-    let (read_at, held, i) = (place.clone(), at.clone(), id.clone());
-    let read = Box::new(move |state: &State, offset: u64| {
-        match (state.views.choosing).still(&read_at, (&held.0, &held.1), &i) {
-            Some(chosen) => attach::read_chunk(&chosen.path, offset),
+    let i = id.clone();
+    let wanted = Box::new(move |state: &State| state.views.choosing.chosen(&i).is_some());
+    let i = id.clone();
+    let read = Box::new(
+        move |state: &State, offset: u64| match state.views.choosing.chosen(&i) {
+            Some((_, _, chosen)) => attach::read_chunk(&chosen.path, offset),
             None => Err("the file is no longer chosen".to_owned()),
-        }
-    });
-    let (place, i) = (place.clone(), id.clone());
-    let ended = Box::new(
-        move |state: &mut State, how: Uploaded, tx: &mut Tx| match how {
-            Uploaded::Done => {
+        },
+    );
+    let i = id.clone();
+    let ended = Box::new(move |state: &mut State, how: Uploaded, tx: &mut Tx| {
+        let chosen_at =
+            (state.views.choosing.chosen(&i)).map(|(place, at, _)| (place.clone(), at.clone()));
+        match (how, chosen_at) {
+            (Uploaded::Done, Some((place, at))) => {
                 if let Some(chosen) = state.views.choosing.of_mut(&place, (&at.0, &at.1)) {
                     chosen.uploaded = true;
                 }
@@ -583,13 +597,13 @@ fn upload(state: &mut State, place: &TileKey, at: (String, String), path: PathBu
                 give(state, &place, answer, tx);
                 uploaded(state, &place, tx);
             }
-            Uploaded::Failed(why) => {
+            (Uploaded::Failed(why), Some((place, at))) => {
                 failed(state, &place, &at, why);
                 uploaded(state, &place, tx);
             }
-            Uploaded::Unwanted => discard(state, i.clone(), tx),
-        },
-    );
+            _ => discard(state, i.clone(), tx),
+        }
+    });
     let chunked = attach::Chunked {
         owner,
         id,

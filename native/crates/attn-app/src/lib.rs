@@ -297,7 +297,11 @@ pub fn bind(
                 != (&facts.machine.id, &facts.machine.home);
             let home_closed = facts.home_closes != state.facts.home_closes;
             let machine_lost = state.facts.machine.connected && !facts.machine.connected;
+            let tiles_moved = !Arc::ptr_eq(&state.facts.moved_tiles, &facts.moved_tiles);
             state.facts = facts;
+            if tiles_moved {
+                state.views.follow_moves(&state.facts.moved_tiles);
+            }
             desktop::keep_away_active(state);
             if moved {
                 tx.invalidate_memos_by_prefix("");

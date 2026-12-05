@@ -130,6 +130,9 @@ pub struct Facts {
     pub sessions: Arc<Vec<Session>>,
     pub profiles: Arc<Profiles>,
     pub desktops: Arc<Vec<Desktop>>,
+    /// The tiles the last arrangement moved between the selected profile's desktops, each from
+    /// where it was to where it is, as the daemon said; each arrangement replaces them.
+    pub moved_tiles: Arc<Vec<(TileKey, TileKey)>>,
     pub settings: Arc<BTreeMap<String, String>>,
     /// Every harness the home can run a session on, offered or not, as the daemon last sent it.
     pub harnesses: Arc<Vec<Harness>>,
@@ -1291,8 +1294,21 @@ impl Store {
         &self,
         profile: Profile,
         desktops: Vec<attn_protocol::Desktop>,
+        moved: Vec<attn_protocol::LeafMoved>,
     ) {
         let desktops = arrived(desktops);
+        let moved = moved.into_iter().map(|leaf| {
+            let from = TileKey {
+                desktop: leaf.from_desktop_id,
+                tile: leaf.from_leaf_id,
+            };
+            let to = TileKey {
+                desktop: leaf.to_desktop_id,
+                tile: leaf.to_leaf_id,
+            };
+            (from, to)
+        });
+        let moved_tiles = Arc::new(moved.collect());
         self.change(|facts| {
             let mut changed = Slices::PROFILES | Slices::DESKTOPS;
             let mut profiles = (*facts.profiles).clone();
@@ -1314,6 +1330,7 @@ impl Store {
                 changed |= Slices::TILE_CONTENTS;
             }
             facts.desktops = desktops;
+            facts.moved_tiles = moved_tiles;
             changed
         });
     }
