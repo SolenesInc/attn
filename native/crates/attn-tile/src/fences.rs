@@ -63,6 +63,7 @@ pub(crate) fn cpu_ms<T>(f: impl FnOnce() -> T) -> (T, f64) {
 pub(crate) struct Account {
     pub(crate) balance_ms: f64,
     pub(crate) spent_seen_ms: f64,
+    pub(crate) calls_seen: u64,
     pub(crate) last_cost_ms: f64,
     pub(crate) strikes: Vec<f64>,
     pub(crate) turn: bool,
@@ -72,10 +73,12 @@ pub(crate) struct Account {
 }
 
 impl Account {
-    pub(crate) fn spent_since_last(&mut self, spent_ms: f64) -> f64 {
+    pub(crate) fn script_ms_since_last(&mut self, spent_ms: f64, vm_calls: u64) -> f64 {
         let spent = (spent_ms - self.spent_seen_ms).max(0.0);
+        let ran_script = vm_calls != self.calls_seen;
         self.spent_seen_ms = spent_ms;
-        spent
+        self.calls_seen = vm_calls;
+        if ran_script { spent } else { 0.0 }
     }
 
     pub(crate) fn settle(&mut self, charged_ms: f64, earn_ms: f64) {

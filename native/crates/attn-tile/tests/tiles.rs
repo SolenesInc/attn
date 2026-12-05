@@ -178,6 +178,33 @@ fn a_tile_over_its_account_skips_turns_while_its_neighbor_keeps_its_own() {
     assert!(heavy.strikes == 0 && light.strikes == 0);
 }
 
+/// Under the slice a lone animated tile earns a frame, and far over the share it would earn if
+/// its 19 still neighbors counted as taking turns.
+const MOTION_TURN_MS: f64 = 7.0;
+
+#[test]
+fn an_animated_tile_beside_still_tiles_keeps_its_turns() {
+    let mut tiles = vec![("motion", tile("motion"))];
+    let still: Vec<String> = (0..19).map(|i| format!("board-{i}")).collect();
+    tiles.extend(still.iter().map(|name| (name.as_str(), tile("board"))));
+    let mut window = Window::new(tiles);
+    window.frames(60);
+    let before = window.stats("motion");
+    let mut turns = before.turns;
+    for _ in 0..240 {
+        let now = window.stats("motion").turns;
+        window.update(|w| w.update_ms = MOTION_TURN_MS * (now - turns) as f64);
+        turns = now;
+        window.frames(1);
+    }
+    let motion = window.stats("motion");
+    assert_eq!(
+        (motion.turns - before.turns, motion.skipped - before.skipped),
+        (240, 0),
+        "{motion:?}"
+    );
+}
+
 const SPILL: &str = r##"
 local ui = require("@rune/ui")
 local tile = require("@attn/tile")

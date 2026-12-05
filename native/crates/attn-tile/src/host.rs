@@ -535,9 +535,10 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
         let caused: Vec<f64> = tiles
             .iter()
             .map(|tile| {
-                tile.account
-                    .borrow_mut()
-                    .spent_since_last(tile.doors.borrow().spent_ms)
+                tile.account.borrow_mut().script_ms_since_last(
+                    tile.doors.borrow().spent_ms,
+                    tile.script.borrow().metrics().vm_calls,
+                )
             })
             .collect();
         let script_ms: f64 = caused.iter().sum();
