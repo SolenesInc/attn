@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A local session transition can leave the app showing its previous state",
+  "at": "2026-12-05T23:04:45.124Z",
+  "detail": "A competing publication can deliver the recorded state-change fact before the in-memory binding advances. Projection reads the old binding, and the later reaction suppresses another publication. Preserve atomic recording and deliver the applied revision to the app.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/monitor_apply.go",
+    "line": 152
+  },
+  "culprit": "8613bc8383c3a1a2f610708cd408c4c5a499ceae"
+}
