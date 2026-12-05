@@ -8564,14 +8564,22 @@ type LiveDocEntry struct {
 
 	// Rev corresponds to the JSON schema field "rev".
 	Rev int `json:"rev"`
+
+	// Suggestion corresponds to the JSON schema field "suggestion".
+	Suggestion *LiveDocSuggestion `json:"suggestion,omitempty,omitzero"`
+
+	// SuggestionID corresponds to the JSON schema field "suggestion_id".
+	SuggestionID *string `json:"suggestion_id,omitempty,omitzero"`
 }
 
 type LiveDocEntryKind string
 
 const LiveDocEntryKindAuthor LiveDocEntryKind = "author"
+const LiveDocEntryKindDismiss LiveDocEntryKind = "dismiss"
 const LiveDocEntryKindRevert LiveDocEntryKind = "revert"
 const LiveDocEntryKindReview LiveDocEntryKind = "review"
 const LiveDocEntryKindSplices LiveDocEntryKind = "splices"
+const LiveDocEntryKindSuggest LiveDocEntryKind = "suggest"
 
 type LiveDocFragment struct {
 	// Spans corresponds to the JSON schema field "spans".
@@ -8637,6 +8645,43 @@ type LiveDocOpsMessage struct {
 	Event string `json:"event"`
 }
 
+type LiveDocRefineAction string
+
+const LiveDocRefineActionAsk LiveDocRefineAction = "ask"
+const LiveDocRefineActionClarify LiveDocRefineAction = "clarify"
+const LiveDocRefineActionDiagram LiveDocRefineAction = "diagram"
+const LiveDocRefineActionList LiveDocRefineAction = "list"
+const LiveDocRefineActionTighten LiveDocRefineAction = "tighten"
+
+type LiveDocRefineMessage struct {
+	// Action corresponds to the JSON schema field "action".
+	Action LiveDocRefineAction `json:"action"`
+
+	// Ask corresponds to the JSON schema field "ask".
+	Ask *string `json:"ask,omitempty,omitzero"`
+
+	// Base corresponds to the JSON schema field "base".
+	Base int `json:"base"`
+
+	// Client corresponds to the JSON schema field "client".
+	Client string `json:"client"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Doc corresponds to the JSON schema field "doc".
+	Doc string `json:"doc"`
+
+	// End corresponds to the JSON schema field "end".
+	End int `json:"end"`
+
+	// Start corresponds to the JSON schema field "start".
+	Start int `json:"start"`
+
+	// Suggestion corresponds to the JSON schema field "suggestion".
+	Suggestion string `json:"suggestion"`
+}
+
 type LiveDocRefusedMessage struct {
 	// Client corresponds to the JSON schema field "client".
 	Client string `json:"client"`
@@ -8652,6 +8697,9 @@ type LiveDocRefusedMessage struct {
 
 	// OpID corresponds to the JSON schema field "op_id".
 	OpID *string `json:"op_id,omitempty,omitzero"`
+
+	// Suggestion corresponds to the JSON schema field "suggestion".
+	Suggestion *string `json:"suggestion,omitempty,omitzero"`
 }
 
 type LiveDocRevertMessage struct {
@@ -8733,6 +8781,85 @@ type LiveDocSplice struct {
 	Ins *string `json:"ins,omitempty,omitzero"`
 }
 
+type LiveDocSuggestion struct {
+	// Action corresponds to the JSON schema field "action".
+	Action *LiveDocRefineAction `json:"action,omitempty,omitzero"`
+
+	// Alternatives corresponds to the JSON schema field "alternatives".
+	Alternatives []string `json:"alternatives,omitempty,omitzero"`
+
+	// Ask corresponds to the JSON schema field "ask".
+	Ask *string `json:"ask,omitempty,omitzero"`
+
+	// Asked corresponds to the JSON schema field "asked".
+	Asked string `json:"asked"`
+
+	// Author corresponds to the JSON schema field "author".
+	Author LiveDocAuthor `json:"author"`
+
+	// Edit corresponds to the JSON schema field "edit".
+	Edit string `json:"edit"`
+
+	// End corresponds to the JSON schema field "end".
+	End int `json:"end"`
+
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Mode corresponds to the JSON schema field "mode".
+	Mode LiveDocSuggestionMode `json:"mode"`
+
+	// Start corresponds to the JSON schema field "start".
+	Start int `json:"start"`
+
+	// State corresponds to the JSON schema field "state".
+	State LiveDocSuggestionState `json:"state"`
+}
+
+type LiveDocSuggestionAct string
+
+const LiveDocSuggestionActAccept LiveDocSuggestionAct = "accept"
+const LiveDocSuggestionActDismiss LiveDocSuggestionAct = "dismiss"
+const LiveDocSuggestionActRetry LiveDocSuggestionAct = "retry"
+
+type LiveDocSuggestionMessage struct {
+	// Act corresponds to the JSON schema field "act".
+	Act LiveDocSuggestionAct `json:"act"`
+
+	// Alternative corresponds to the JSON schema field "alternative".
+	Alternative *int `json:"alternative,omitempty,omitzero"`
+
+	// Ask corresponds to the JSON schema field "ask".
+	Ask *string `json:"ask,omitempty,omitzero"`
+
+	// Client corresponds to the JSON schema field "client".
+	Client string `json:"client"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Doc corresponds to the JSON schema field "doc".
+	Doc string `json:"doc"`
+
+	// Suggestion corresponds to the JSON schema field "suggestion".
+	Suggestion string `json:"suggestion"`
+}
+
+type LiveDocSuggestionMode string
+
+const LiveDocSuggestionModeInsertAfter LiveDocSuggestionMode = "insert-after"
+const LiveDocSuggestionModeReplace LiveDocSuggestionMode = "replace"
+
+type LiveDocSuggestionState string
+
+const LiveDocSuggestionStateFailed LiveDocSuggestionState = "failed"
+const LiveDocSuggestionStatePending LiveDocSuggestionState = "pending"
+const LiveDocSuggestionStateReady LiveDocSuggestionState = "ready"
+const LiveDocSuggestionStateStale LiveDocSuggestionState = "stale"
+
 type LiveDocTombstone struct {
 	// At corresponds to the JSON schema field "at".
 	At int `json:"at"`
@@ -8750,6 +8877,9 @@ type LiveDocument struct {
 
 	// Spans corresponds to the JSON schema field "spans".
 	Spans []LiveDocSpan `json:"spans,omitempty,omitzero"`
+
+	// Suggestions corresponds to the JSON schema field "suggestions".
+	Suggestions []LiveDocSuggestion `json:"suggestions,omitempty,omitzero"`
 
 	// Text corresponds to the JSON schema field "text".
 	Text string `json:"text"`

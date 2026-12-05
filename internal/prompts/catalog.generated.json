@@ -6157,6 +6157,141 @@
       ]
     },
     {
+      "id": "editor-refine",
+      "description": "Separate model refining a passage the user selected in a Notebook note into suggestion cards.",
+      "events": [
+        {
+          "id": "instructions",
+          "delivery": "system_prompt",
+          "description": "How to answer a refinement.",
+          "body": {
+            "kind": "text",
+            "id": "editor-refine.instructions",
+            "source": "content/editor-refine/instructions.md"
+          }
+        },
+        {
+          "id": "request",
+          "delivery": "user_message",
+          "description": "internal/daemon/livedoc_refine.go: refine",
+          "body": {
+            "kind": "text",
+            "id": "editor-refine.request",
+            "source": "content/editor-refine/request.md",
+            "bindings": [
+              {
+                "name": "instruction",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "instruction",
+                    "kind": "text",
+                    "description": "What the user asked for: one of the action events below."
+                  }
+                }
+              },
+              {
+                "name": "before",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "before",
+                    "kind": "text",
+                    "description": "The paragraph before the passage's paragraphs."
+                  }
+                }
+              },
+              {
+                "name": "passage",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "passage",
+                    "kind": "text",
+                    "description": "The selected passage."
+                  }
+                }
+              },
+              {
+                "name": "after",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "after",
+                    "kind": "text",
+                    "description": "The paragraph after the passage's paragraphs."
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "tighten",
+          "delivery": "user_message",
+          "description": "The Tighten action's instruction.",
+          "body": {
+            "kind": "text",
+            "id": "editor-refine.tighten",
+            "source": "content/editor-refine/tighten.md"
+          }
+        },
+        {
+          "id": "clarify",
+          "delivery": "user_message",
+          "description": "The Clarify action's instruction.",
+          "body": {
+            "kind": "text",
+            "id": "editor-refine.clarify",
+            "source": "content/editor-refine/clarify.md"
+          }
+        },
+        {
+          "id": "list",
+          "delivery": "user_message",
+          "description": "The Make a list action's instruction.",
+          "body": {
+            "kind": "text",
+            "id": "editor-refine.list",
+            "source": "content/editor-refine/list.md"
+          }
+        },
+        {
+          "id": "diagram",
+          "delivery": "user_message",
+          "description": "The Diagram action's instruction.",
+          "body": {
+            "kind": "text",
+            "id": "editor-refine.diagram",
+            "source": "content/editor-refine/diagram.md"
+          }
+        },
+        {
+          "id": "ask",
+          "delivery": "user_message",
+          "description": "A typed ask's instruction.",
+          "body": {
+            "kind": "text",
+            "id": "editor-refine.ask",
+            "source": "content/editor-refine/ask.md",
+            "bindings": [
+              {
+                "name": "ask",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "ask",
+                    "kind": "text",
+                    "description": "The user's words."
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
       "id": "session-instructions",
       "description": "Separate model answering questions about conversation evidence.",
       "events": [
@@ -11018,5 +11153,5 @@
       ]
     }
   ],
-  "definitions_hash": "857b5a7cbb7084f7f34e8263d6391e35b45b19841f2ba6e7a1923f4186a163f7"
+  "definitions_hash": "eaf893d1cee13a6000d15c2ea27a83d1a1df457b67412aa99ced51154e6aa4f6"
 }

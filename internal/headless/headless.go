@@ -23,6 +23,7 @@ const (
 	TaskAttentionSupervisor Task = "attention-supervisor"
 	TaskSessionInstructions Task = "session-instructions"
 	TaskPairedSender        Task = "paired-sender"
+	TaskEditorRefine        Task = "editor-refine"
 )
 
 var storedOff atomic.Bool

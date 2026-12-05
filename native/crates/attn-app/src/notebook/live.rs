@@ -394,12 +394,88 @@ pub(crate) struct Fragment {
     pub(crate) tombstones: Vec<Tombstone>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum SuggestionState {
+    Pending,
+    Ready,
+    Failed,
+    Stale,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum SuggestionMode {
+    Replace,
+    InsertAfter,
+}
+
+/// Proposed text for `start..end`, which held `asked` when it was asked for; `edit` names the
+/// edit it becomes on accept, written by `author`.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub(crate) struct Suggestion {
+    pub(crate) id: String,
+    pub(crate) edit: String,
+    pub(crate) author: Author,
+    #[serde(default)]
+    pub(crate) action: String,
+    #[serde(default)]
+    pub(crate) ask: String,
+    pub(crate) start: usize,
+    pub(crate) end: usize,
+    #[serde(default)]
+    pub(crate) asked: String,
+    pub(crate) state: SuggestionState,
+    #[serde(default)]
+    pub(crate) alternatives: Vec<String>,
+    #[serde(default)]
+    pub(crate) error: String,
+    pub(crate) mode: SuggestionMode,
+}
+
+impl Suggestion {
+    fn through(mut self, s: &Splice) -> Suggestion {
+        if s.del > 0 {
+            if s.at < self.end && s.at + s.del > self.start {
+                self.go_stale();
+            }
+            self.start = through_delete(self.start, s);
+            self.end = through_delete(self.end, s);
+        }
+        let n = s.ins.len();
+        if n > 0 {
+            if s.at > self.start && s.at < self.end {
+                self.go_stale();
+            }
+            if self.start >= s.at {
+                self.start += n;
+            }
+            if self.end > s.at {
+                self.end += n;
+            }
+            self.end = self.end.max(self.start);
+        }
+        self
+    }
+
+    fn go_stale(&mut self) {
+        if matches!(
+            self.state,
+            SuggestionState::Pending | SuggestionState::Ready
+        ) {
+            self.state = SuggestionState::Stale;
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 pub(crate) struct Document {
     #[serde(flatten)]
     pub(crate) fragment: Fragment,
     #[serde(default)]
     pub(crate) edits: BTreeMap<String, Edit>,
+    #[serde(default)]
+    pub(crate) suggestions: Vec<Suggestion>,
 }
 
 impl Document {
@@ -448,11 +524,52 @@ impl Document {
         self.fragment = f.into_owned();
         if !by.by_user() {
             self.edits.insert(by.id.clone(), by.clone());
+            self.suggestions.retain(|s| s.edit != by.id);
         }
         if removes || !by.by_user() {
             self.drop_unreferenced_edits();
         }
+        self.move_suggestions(&op.splices);
         Ok(())
+    }
+
+    /// Adds `s`, or replaces the suggestion with its id. Its range must fit the text.
+    pub(crate) fn suggest(&mut self, s: Suggestion) -> Result<(), String> {
+        if s.id.is_empty() || s.edit.is_empty() {
+            return Err("a suggestion needs an id and an edit".to_owned());
+        }
+        let text = &self.fragment.text;
+        if s.start > s.end
+            || s.end > text.len()
+            || !text.is_char_boundary(s.start)
+            || !text.is_char_boundary(s.end)
+        {
+            return Err(format!(
+                "suggestion {}: range {}..{} does not fit a text of {} bytes",
+                s.id,
+                s.start,
+                s.end,
+                text.len()
+            ));
+        }
+        match self.suggestions.iter_mut().find(|o| o.id == s.id) {
+            Some(known) => *known = s,
+            None => self.suggestions.push(s),
+        }
+        Ok(())
+    }
+
+    /// Drops the suggestion `id`, if there is one.
+    pub(crate) fn dismiss(&mut self, id: &str) {
+        self.suggestions.retain(|s| s.id != id);
+    }
+
+    fn move_suggestions(&mut self, splices: &[Splice]) {
+        for s in splices {
+            for suggestion in &mut self.suggestions {
+                *suggestion = suggestion.clone().through(s);
+            }
+        }
     }
 
     /// Takes an unreviewed edit out wherever it is, inside removed text too: its text goes and its
@@ -467,6 +584,7 @@ impl Document {
         let (f, splices) = self.fragment.reverted(id);
         self.fragment = f;
         self.drop_unreferenced_edits();
+        self.move_suggestions(&splices);
         Ok(splices)
     }
 
@@ -754,6 +872,10 @@ pub(crate) struct Entry {
     pub(crate) edit: Option<Edit>,
     #[serde(default)]
     pub(crate) edit_id: String,
+    #[serde(default)]
+    pub(crate) suggestion: Option<Suggestion>,
+    #[serde(default)]
+    pub(crate) suggestion_id: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -763,6 +885,8 @@ pub(crate) enum EntryKind {
     Revert,
     Review,
     Author,
+    Suggest,
+    Dismiss,
 }
 
 /// The document as the daemon holds it at `rev`, sent to the client that opened it.
@@ -873,6 +997,14 @@ impl Client {
                     known.author = edit.author.clone();
                 }
             }
+            EntryKind::Suggest => {
+                let suggestion = entry
+                    .suggestion
+                    .clone()
+                    .ok_or_else(|| format!("entry {} carries no suggestion", entry.rev))?;
+                self.confirmed.suggest(suggestion)?;
+            }
+            EntryKind::Dismiss => self.confirmed.dismiss(&entry.suggestion_id),
         }
         self.rev = entry.rev;
         if ours {
@@ -970,6 +1102,10 @@ mod tests {
         #[serde(default)]
         review: String,
         #[serde(default)]
+        suggest: Option<Suggestion>,
+        #[serde(default)]
+        dismiss: String,
+        #[serde(default)]
         fails: bool,
         #[serde(default)]
         splices: Vec<Splice>,
@@ -1034,6 +1170,11 @@ mod tests {
                     doc.revert(&step.revert)
                 } else if !step.review.is_empty() {
                     doc.review(&step.review).map(|()| Vec::new())
+                } else if let Some(s) = &step.suggest {
+                    doc.suggest(s.clone()).map(|()| Vec::new())
+                } else if !step.dismiss.is_empty() {
+                    doc.dismiss(&step.dismiss);
+                    Ok(Vec::new())
                 } else {
                     let (op, by) = (
                         step.op.as_ref().expect("an op"),

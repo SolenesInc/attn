@@ -264,10 +264,11 @@ none runs, and Sigma keeps nothing of it: no conversation and no usage. Run
 newest first, and `--since <duration>`, such as `6h`, lists every call of that
 last stretch, up to 30 days. The log holds your paired programs' calls, and
 Attn's own for session titles, the activity line, judging how a turn ends, the
-attention supervisor and Codex session instructions. An outpost's calls are in
-its home's log. Each row says when the call arrived, its task
-(`paired-sender`, `session-title`, `session-activity`, `classifier`,
-`attention-supervisor` or `session-instructions`), the program and its purpose
+attention supervisor, Codex session instructions and refining a Notebook
+passage. An outpost's calls are in its home's log. Each row says when the call
+arrived, its task (`paired-sender`, `session-title`, `session-activity`,
+`classifier`, `attention-supervisor`, `session-instructions` or
+`editor-refine`), the program and its purpose
 for a paired program's call, the harness and model, how long it took and how
 much of that was the model's, the tokens in and out, the cost, and whether it
 was answered, failed, passed its limit or was stopped. The cost is what the

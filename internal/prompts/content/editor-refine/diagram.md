@@ -1,0 +1,1 @@
+Draw what the passage describes as a mermaid diagram. Each alternative is only a fenced block that starts with ```mermaid and goes after the passage, which stays as it is. Pick the kind of diagram that fits, such as a flowchart, a sequence diagram or a state diagram, and keep its labels short.

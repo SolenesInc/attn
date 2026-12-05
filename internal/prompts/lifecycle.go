@@ -52,5 +52,23 @@ func lifecycleRecipients() []Recipient {
 			Events: []Event{On("instructions", "system_prompt", "Title generation instructions.", Use("session-title.instructions", "content/session-title/instructions.md")), On("generate", "user_message", "internal/daemon/session_title.go: execSessionTitleHeadless",
 				template("session-title.generate", "content/session-title/generate.md",
 					TextField("conversation", "Conversation")))}},
+
+		{ID: "editor-refine",
+			Description: "Separate model refining a passage the user selected in a Notebook note into suggestion cards.",
+			Events: []Event{
+				On("instructions", "system_prompt", "How to answer a refinement.", Use("editor-refine.instructions", "content/editor-refine/instructions.md")),
+				On("request", "user_message", "internal/daemon/livedoc_refine.go: refine",
+					template("editor-refine.request", "content/editor-refine/request.md",
+						TextField("instruction", "What the user asked for: one of the action events below."),
+						TextField("before", "The paragraph before the passage's paragraphs."),
+						TextField("passage", "The selected passage."),
+						TextField("after", "The paragraph after the passage's paragraphs."))),
+				On("tighten", "user_message", "The Tighten action's instruction.", Use("editor-refine.tighten", "content/editor-refine/tighten.md")),
+				On("clarify", "user_message", "The Clarify action's instruction.", Use("editor-refine.clarify", "content/editor-refine/clarify.md")),
+				On("list", "user_message", "The Make a list action's instruction.", Use("editor-refine.list", "content/editor-refine/list.md")),
+				On("diagram", "user_message", "The Diagram action's instruction.", Use("editor-refine.diagram", "content/editor-refine/diagram.md")),
+				On("ask", "user_message", "A typed ask's instruction.",
+					template("editor-refine.ask", "content/editor-refine/ask.md", TextField("ask", "The user's words."))),
+			}},
 	}
 }

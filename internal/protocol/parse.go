@@ -146,6 +146,8 @@ var messageDecoders = map[string]func([]byte) (any, error){
 	CmdLiveDocOp:                  decodeInto[LiveDocOpMessage],
 	CmdLiveDocReview:              decodeInto[LiveDocReviewMessage],
 	CmdLiveDocRevert:              decodeInto[LiveDocRevertMessage],
+	CmdLiveDocRefine:              decodeInto[LiveDocRefineMessage],
+	CmdLiveDocSuggestion:          decodeInto[LiveDocSuggestionMessage],
 	CmdUnregister:                 decodeInto[UnregisterMessage],
 	CmdRetryLaunch:                decodeInto[RetryLaunchMessage],
 	CmdState:                      decodeInto[StateMessage],

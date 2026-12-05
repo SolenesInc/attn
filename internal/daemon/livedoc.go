@@ -71,16 +71,20 @@ type liveDoc struct {
 	floors        map[string]int
 	reconciling   liveDocReconcile
 	writeOutTimer stepclock.Timer
+	refining      map[string]liveDocRefining
+	refineRuns    int
 	ended         bool
 }
 
 // liveDocEntry is one sequenced change, as the journal keeps it and live_doc_ops sends it.
 type liveDocEntry struct {
-	Rev    int           `json:"rev"`
-	Kind   string        `json:"kind"`
-	Op     *livedoc.Op   `json:"op,omitempty"`
-	Edit   *livedoc.Edit `json:"edit,omitempty"`
-	EditID string        `json:"edit_id,omitempty"`
+	Rev          int                 `json:"rev"`
+	Kind         string              `json:"kind"`
+	Op           *livedoc.Op         `json:"op,omitempty"`
+	Edit         *livedoc.Edit       `json:"edit,omitempty"`
+	EditID       string              `json:"edit_id,omitempty"`
+	Suggestion   *livedoc.Suggestion `json:"suggestion,omitempty"`
+	SuggestionID string              `json:"suggestion_id,omitempty"`
 }
 
 const (
@@ -88,6 +92,8 @@ const (
 	liveDocRevert  = string(protocol.LiveDocEntryKindRevert)
 	liveDocReview  = string(protocol.LiveDocEntryKindReview)
 	liveDocAuthor  = string(protocol.LiveDocEntryKindAuthor)
+	liveDocSuggest = string(protocol.LiveDocEntryKindSuggest)
+	liveDocDismiss = string(protocol.LiveDocEntryKindDismiss)
 )
 
 // liveDocReconcile is what reconciling outside writes knows between write-outs (D19): a session's
@@ -118,6 +124,11 @@ func (e liveDocEntry) applyTo(doc *livedoc.Document) ([]livedoc.Splice, error) {
 		}
 		edit.Author = e.Edit.Author
 		doc.Edits[edit.ID] = edit
+		return nil, nil
+	case liveDocSuggest:
+		return nil, doc.Suggest(*e.Suggestion)
+	case liveDocDismiss:
+		doc.Dismiss(e.SuggestionID)
 		return nil, nil
 	}
 	return nil, fmt.Errorf("unknown entry kind %q", e.Kind)
@@ -317,6 +328,7 @@ func (ld *liveDoc) load() error {
 	if exists && ld.rev > ld.writtenRev && changeSize(ld.doc.Text, content) < changeSize(rowText, content) {
 		ld.fileText, ld.fileRev = ld.doc.Text, ld.rev
 	}
+	ld.failPending("attn restarted before the model answered")
 	if ld.rev > ld.writtenRev || exists && content != ld.fileText {
 		ld.writeOutNow()
 	}
@@ -393,6 +405,7 @@ func (ld *liveDoc) sendSnapshot(clientID, requestID string) {
 	} else {
 		document := recoded[protocol.LiveDocument](ld.doc.Fragment)
 		document.Edits = recoded[protocol.RecordLiveDocEdit](ld.doc.Edits)
+		document.Suggestions = recoded[[]protocol.LiveDocSuggestion](ld.doc.Suggestions)
 		msg.Doc, msg.Path, msg.Client, msg.Rev, msg.Document = protocol.Ptr(ld.id), protocol.Ptr(ld.rel), protocol.Ptr(clientID), protocol.Ptr(ld.rev), &document
 	}
 	ld.d.sendToClient(conn, msg)
@@ -626,8 +639,9 @@ func (ld *liveDoc) reported(author livedoc.Author) {
 func (ld *liveDoc) close() {
 	wrote := false
 	if ld.loadErr == nil {
+		ld.failPending("stopped when the note closed before the model answered")
 		wrote = ld.writeOut()
-		if exists, err := ld.fs().Exists(ld.rel); err == nil && ld.rev == ld.writtenRev && (!exists || len(ld.doc.Edits) == 0) {
+		if exists, err := ld.fs().Exists(ld.rel); err == nil && ld.rev == ld.writtenRev && (!exists || len(ld.doc.Edits) == 0 && len(ld.doc.Suggestions) == 0) {
 			if err := ld.d.store.DeleteLiveDoc(ld.path); err != nil {
 				ld.d.logf("live document %s: delete its row: %v", ld.path, err)
 			}

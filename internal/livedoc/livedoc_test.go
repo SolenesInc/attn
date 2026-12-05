@@ -77,13 +77,15 @@ func drawEdit(t *rapid.T, id string) livedoc.Edit {
 }
 
 type step struct {
-	Op      *livedoc.Op       `json:"op,omitempty"`
-	By      *livedoc.Edit     `json:"by,omitempty"`
-	Revert  string            `json:"revert,omitempty"`
-	Review  string            `json:"review,omitempty"`
-	Fails   bool              `json:"fails,omitempty"`
-	Splices []livedoc.Splice  `json:"splices,omitempty"`
-	After   *livedoc.Document `json:"after"`
+	Op      *livedoc.Op         `json:"op,omitempty"`
+	By      *livedoc.Edit       `json:"by,omitempty"`
+	Revert  string              `json:"revert,omitempty"`
+	Review  string              `json:"review,omitempty"`
+	Suggest *livedoc.Suggestion `json:"suggest,omitempty"`
+	Dismiss string              `json:"dismiss,omitempty"`
+	Fails   bool                `json:"fails,omitempty"`
+	Splices []livedoc.Splice    `json:"splices,omitempty"`
+	After   *livedoc.Document   `json:"after"`
 }
 
 type scenario struct {
@@ -97,6 +99,11 @@ func (s step) run(doc *livedoc.Document) ([]livedoc.Splice, error) {
 		return doc.Revert(s.Revert)
 	case s.Review != "":
 		return nil, doc.Review(s.Review)
+	case s.Suggest != nil:
+		return nil, doc.Suggest(*s.Suggest)
+	case s.Dismiss != "":
+		doc.Dismiss(s.Dismiss)
+		return nil, nil
 	}
 	return nil, doc.Apply(*s.Op, *s.By)
 }
@@ -122,6 +129,19 @@ func drawStep(t *rapid.T, doc *livedoc.Document, k int) step {
 	case kind == 3:
 		ids := append(editIDs(doc, false), "e-missing")
 		return step{Revert: rapid.SampledFrom(ids).Draw(t, "revert")}
+	case kind == 6:
+		return step{Suggest: drawSuggestion(t, doc, k)}
+	case kind == 7 && len(doc.Suggestions) > 0:
+		ids := []string{"s-missing"}
+		for _, s := range doc.Suggestions {
+			ids = append(ids, s.ID)
+		}
+		return step{Dismiss: rapid.SampledFrom(ids).Draw(t, "dismiss")}
+	case kind == 8 && len(doc.Suggestions) > 0:
+		s := rapid.SampledFrom(doc.Suggestions).Draw(t, "accept")
+		by := livedoc.Edit{ID: s.Edit, Author: s.Author, Activity: s.Action, At: time.Unix(0, 0).UTC(), Reviewed: true}
+		op := livedoc.Op{ID: fmt.Sprintf("op%d", k), Splices: []livedoc.Splice{{At: s.Start, Del: s.End - s.Start, Ins: drawText(t, "accepted", 6)}}}
+		return step{Op: &op, By: &by}
 	}
 	op := livedoc.Op{ID: fmt.Sprintf("op%d", k), Splices: drawSplices(t, doc.Text)}
 	if kind == 4 {
@@ -139,6 +159,41 @@ func drawStep(t *rapid.T, doc *livedoc.Document, k int) step {
 		by.ID = rapid.SampledFrom(append(editIDs(doc, false), "")).Draw(t, "reused id")
 	}
 	return step{Op: &op, By: &by}
+}
+
+func drawSuggestion(t *rapid.T, doc *livedoc.Document, k int) *livedoc.Suggestion {
+	ids := []string{fmt.Sprintf("s%d", k)}
+	for _, s := range doc.Suggestions {
+		ids = append(ids, s.ID)
+	}
+	at := func(name string) int {
+		at := rapid.IntRange(0, len(doc.Text)+1).Draw(t, name)
+		for at > 0 && at < len(doc.Text) && !utf8.RuneStart(doc.Text[at]) {
+			at--
+		}
+		return at
+	}
+	start, end := at("start"), at("end")
+	if start > end && rapid.Bool().Draw(t, "ordered") {
+		start, end = end, start
+	}
+	s := livedoc.Suggestion{
+		ID:     rapid.SampledFrom(ids).Draw(t, "suggestion"),
+		Edit:   fmt.Sprintf("e-s%d", k),
+		Author: livedoc.Author{Kind: livedoc.AuthorRefine, ModelCall: "m1"},
+		Action: "tighten",
+		Start:  start,
+		End:    end,
+		State:  rapid.SampledFrom([]livedoc.SuggestionState{livedoc.SuggestionPending, livedoc.SuggestionReady, livedoc.SuggestionFailed}).Draw(t, "state"),
+		Mode:   livedoc.SuggestionReplace,
+	}
+	if start <= end && end <= len(doc.Text) {
+		s.Asked = doc.Text[start:end]
+	}
+	if s.State == livedoc.SuggestionReady {
+		s.Alternatives = []string{drawText(t, "alternative", 6)}
+	}
+	return &s
 }
 
 func clone(doc *livedoc.Document) *livedoc.Document {

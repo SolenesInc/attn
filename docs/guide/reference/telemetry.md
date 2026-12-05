@@ -235,8 +235,8 @@ call. Its `at` is when the call arrived. An outpost sends its calls to the
 home, and the home records each once.
 
 - `task` says who made the call: `classifier`, `session-title`,
-  `session-activity`, `attention-supervisor`, `session-instructions` or
-  `paired-sender`.
+  `session-activity`, `attention-supervisor`, `session-instructions`,
+  `editor-refine` or `paired-sender`.
 - `harness` and `model` name what answered: a harness such as `claude` or
   `codex`, or `brout` for a model brout routes to.
 - `tokens_in` and `tokens_out` are the tokens the harness reported, 0 when it

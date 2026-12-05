@@ -150,6 +150,8 @@ const (
 	CmdLiveDocOp                  = "live_doc_op"
 	CmdLiveDocReview              = "live_doc_review"
 	CmdLiveDocRevert              = "live_doc_revert"
+	CmdLiveDocRefine              = "live_doc_refine"
+	CmdLiveDocSuggestion          = "live_doc_suggestion"
 	CmdUnregister                 = "unregister"
 	CmdRetryLaunch                = "retry_launch"
 	CmdState                      = "state"

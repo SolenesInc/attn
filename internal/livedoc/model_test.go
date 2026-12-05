@@ -75,6 +75,11 @@ func (m *model) run(s step) (fails bool) {
 			return true
 		}
 		m.items = reverted(m.items, s.Revert)
+	case s.Suggest != nil:
+		text := chars(m.items)
+		return s.Suggest.Start > s.Suggest.End || s.Suggest.End > len(text) || !boundary(text, s.Suggest.Start) || !boundary(text, s.Suggest.End)
+	case s.Dismiss != "":
+		return false
 	case s.Review != "":
 		e, ok := m.edits[s.Review]
 		if !ok {

@@ -18,7 +18,7 @@ func Definitions() []Recipient {
 	recipients = append(recipients, workflowSkillRecipients()...)
 	recipients = append(recipients, resourceRecipient(), annotationLabelRecipient(), evidenceRecipient(), askRecipient(), viewRecipient(), codeNavigationRecipient())
 	recipients = append(recipients, annotationRecipients()...)
-	order := []string{"session", "crew", "chief", "delegation", "automation", "activity", "turn-classifier", "session-title", "session-instructions", "attn-skill"}
+	order := []string{"session", "crew", "chief", "delegation", "automation", "activity", "turn-classifier", "session-title", "editor-refine", "session-instructions", "attn-skill"}
 	rank := func(id string) int {
 		for i, name := range order {
 			if name == id {

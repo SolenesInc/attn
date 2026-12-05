@@ -1129,6 +1129,10 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) {
 		d.handleLiveDocReview(client, msg.(*protocol.LiveDocReviewMessage))
 	case protocol.CmdLiveDocRevert:
 		d.handleLiveDocRevert(client, msg.(*protocol.LiveDocRevertMessage))
+	case protocol.CmdLiveDocRefine:
+		d.handleLiveDocRefine(client, msg.(*protocol.LiveDocRefineMessage))
+	case protocol.CmdLiveDocSuggestion:
+		d.handleLiveDocSuggestion(client, msg.(*protocol.LiveDocSuggestionMessage))
 	case protocol.CmdApprovePR:
 		d.handleApprovePRWS(client, msg.(*protocol.ApprovePRMessage))
 	case protocol.CmdMergePR:

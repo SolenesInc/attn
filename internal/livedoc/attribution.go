@@ -120,6 +120,12 @@ func (d *Document) Apply(op Op, by Edit) error {
 	if removes || !by.byUser() {
 		d.dropUnreferencedEdits()
 	}
+	if !by.byUser() {
+		d.Suggestions = slices.DeleteFunc(slices.Clone(d.Suggestions), func(s Suggestion) bool { return s.Edit == by.ID })
+		if len(d.Suggestions) == 0 {
+			d.Suggestions = nil
+		}
+	}
 	d.Suggestions = throughSplices(d.Suggestions, op.Splices)
 	return nil
 }

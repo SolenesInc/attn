@@ -29,11 +29,13 @@ type liveEditor struct {
 }
 
 type liveEntry struct {
-	Rev    int           `json:"rev"`
-	Kind   string        `json:"kind"`
-	Op     *livedoc.Op   `json:"op"`
-	Edit   *livedoc.Edit `json:"edit"`
-	EditID string        `json:"edit_id"`
+	Rev          int                 `json:"rev"`
+	Kind         string              `json:"kind"`
+	Op           *livedoc.Op         `json:"op"`
+	Edit         *livedoc.Edit       `json:"edit"`
+	EditID       string              `json:"edit_id"`
+	Suggestion   *livedoc.Suggestion `json:"suggestion"`
+	SuggestionID string              `json:"suggestion_id"`
 }
 
 func liveOpen(t *testing.T, p *testworld.Peer, path string) *liveEditor {
@@ -101,6 +103,10 @@ func (e *liveEditor) next() liveEntry {
 		edit := e.confirmed.Edits[entry.Edit.ID]
 		edit.Author = entry.Edit.Author
 		e.confirmed.Edits[edit.ID] = edit
+	case "suggest":
+		err = e.confirmed.Suggest(*entry.Suggestion)
+	case "dismiss":
+		e.confirmed.Dismiss(entry.SuggestionID)
 	}
 	if err != nil {
 		e.t.Fatalf("%s could not follow rev %d: %v", e.client, entry.Rev, err)

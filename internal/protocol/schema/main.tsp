@@ -1982,6 +1982,39 @@ model LiveDocRevertMessage {
   edit: string;
 }
 
+// Ask a model to refine the passage start..end of the client's text at rev
+// base. The daemon adds the suggestion with the id the client chose, pending,
+// as a suggest entry, and another suggest entry makes it ready or failed when
+// the model answers. Refused with live_doc_refused naming suggestion when the
+// running model calls are at attn's limit.
+model LiveDocRefineMessage {
+  cmd: "live_doc_refine";
+  doc: string;
+  client: string;
+  suggestion: string;
+  base: int32;
+  start: int32;
+  end: int32;
+  action: LiveDocRefineAction;
+  ask?: string; // the user's words, for action ask or to change the ask
+}
+
+enum LiveDocSuggestionAct {
+  accept, // a ready suggestion's alternative becomes an edit, already reviewed
+  dismiss,
+  retry, // ask again for the passage's text now, with ask when given
+}
+
+model LiveDocSuggestionMessage {
+  cmd: "live_doc_suggestion";
+  doc: string;
+  client: string;
+  suggestion: string;
+  act: LiveDocSuggestionAct;
+  alternative?: int32; // accept: which alternative, the first when absent
+  ask?: string; // retry: the new ask
+}
+
 model DelegateWorktreeRequest {
   repo?: string;
   branch: string;
@@ -10391,21 +10424,65 @@ model LiveDocFragment {
   tombstones?: LiveDocTombstone[];
 }
 
+enum LiveDocSuggestionState {
+  pending,
+  ready,
+  failed,
+  stale, // an op changed its passage: it can be retried or dismissed, not accepted
+}
+
+enum LiveDocSuggestionMode {
+  replace,
+  `insert-after`, // the alternative goes after the line where the passage ends
+}
+
+enum LiveDocRefineAction {
+  tighten,
+  clarify,
+  list,
+  diagram,
+  ask, // the user's own words, in ask
+}
+
+// Proposed text for the passage start..end, which held asked when it was asked
+// for. Accepting it applies the chosen alternative as the edit edit, written
+// by author and already reviewed.
+model LiveDocSuggestion {
+  id: string;
+  edit: string;
+  author: LiveDocAuthor;
+  action?: LiveDocRefineAction;
+  ask?: string;
+  start: int32;
+  end: int32;
+  asked: string;
+  state: LiveDocSuggestionState;
+  alternatives?: string[];
+  error?: string; // why a failed suggestion has no alternatives
+  mode: LiveDocSuggestionMode;
+}
+
 model LiveDocument {
   ...LiveDocFragment;
   edits?: Record<LiveDocEdit>;
+  suggestions?: LiveDocSuggestion[];
 }
 
 // One sequenced change, applied by every client in rev order with the
 // kernel's own Apply, Revert and Review. kind splices: op, made by edit (no
 // edit: the user's typing). revert: the edit edit_id taken out, and op holds
 // the splices that made. review: edit_id marked reviewed. author: the edit
-// edit.id now has edit.author, claimed by the session that wrote it.
+// edit.id now has edit.author, claimed by the session that wrote it. suggest:
+// suggestion added, or replacing the one with its id. dismiss: the suggestion
+// suggestion_id dropped. An accepted suggestion is a splices entry whose edit
+// is the suggestion's edit, which drops it.
 enum LiveDocEntryKind {
   splices,
   revert,
   review,
   author,
+  suggest,
+  dismiss,
 }
 
 model LiveDocEntry {
@@ -10414,6 +10491,8 @@ model LiveDocEntry {
   `op`?: LiveDocOp;
   edit?: LiveDocEdit;
   edit_id?: string;
+  suggestion?: LiveDocSuggestion;
+  suggestion_id?: string;
 }
 
 // The document as of rev, to the client that opened it (request_id set), or to
@@ -10445,6 +10524,7 @@ model LiveDocRefusedMessage {
   doc: string;
   client: string;
   op_id?: string;
+  suggestion?: string; // the suggestion a refused live_doc_refine or live_doc_suggestion named
   error: string;
 }
 
@@ -10767,7 +10847,8 @@ model ModelCall {
   // When the call arrived.
   at: string;
   // Who made the call: classifier, session-title, session-activity,
-  // attention-supervisor, session-instructions or paired-sender.
+  // attention-supervisor, session-instructions, editor-refine or
+  // paired-sender.
   task: string;
   // The paired sender and its purpose; paired-sender calls only.
   sender?: string;
