@@ -4731,6 +4731,13 @@ const NOTE: &str = "---\ntype: note\n---\n# Notebook\n\nThis folder is the journ
 
 /// A daemon serving a notebook of three folders and `index.md`, which links to a note that is
 /// missing, on a desktop that holds `tile` beside an agent, or the editor tile `n` alone.
+/// The daemon's answer to an editor opening the live document `req` names, holding `text`.
+fn live_snapshot(req: &Request, text: &str) -> Value {
+    let doc = format!("doc:{}", req["path"].as_str().unwrap_or(""));
+    json!({ "event": "live_doc_snapshot", "success": true, "doc": doc, "path": req["path"],
+        "client": "c1", "rev": 0, "document": { "text": text } })
+}
+
 fn notebook_daemon(dark: bool, tile: Option<Value>) -> Daemon {
     let tile = tile.unwrap_or_else(notebook_tile);
     let alone = tile["tile_kind"] == "notebook";
@@ -4764,10 +4771,7 @@ fn notebook_daemon(dark: bool, tile: Option<Value>) -> Daemon {
             };
             json!({ "event": "fs_list_result", "success": true, "entries": entries })
         })
-        .on("fs_read", |req: &Request| {
-            json!({ "event": "fs_read_result", "success": true,
-                "result": { "path": req["path"], "content": NOTE, "hash": "h1" } })
-        })
+        .on("live_doc_open", |req: &Request| live_snapshot(req, NOTE))
         .on("fs_exists_many", |req: &Request| {
             let results: Vec<Value> = req["paths"]
                 .as_array()
@@ -4922,9 +4926,8 @@ fn manuscript_daemon(dark: bool, tile: Option<Value>) -> Daemon {
             };
             json!({ "event": "fs_list_result", "success": true, "entries": entries })
         })
-        .on("fs_read", |req: &Request| {
-            json!({ "event": "fs_read_result", "success": true,
-                "result": { "path": req["path"], "content": MANUSCRIPT, "hash": "h1" } })
+        .on("live_doc_open", |req: &Request| {
+            live_snapshot(req, MANUSCRIPT)
         })
         .on("fs_index", |_: &Request| {
             json!({ "event": "fs_index_result", "success": true, "root": "/home/me/notebook",
