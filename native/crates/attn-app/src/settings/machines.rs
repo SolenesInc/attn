@@ -2034,6 +2034,35 @@ fn actions(state: &State, row: &Row, t: &Tokens) -> Vec<El> {
     actions
 }
 
+/// The machine's health and why, as the home last answered, while machine health is on.
+fn health(state: &State, row: &Row, key: &str, t: &Tokens) -> Vec<El> {
+    if !crate::machines::enabled(&state.facts) {
+        return Vec::new();
+    }
+    let Some(card) = crate::machines::card_of_row(&state.window.machines, &row.id, row.home) else {
+        return Vec::new();
+    };
+    let reason = card.reason.clone().map(|why| {
+        words(
+            why.clone(),
+            Type::Small,
+            crate::machines::ink(&card.health, t),
+        )
+        .key(format!("{key}.health.reason"))
+        .label(why)
+        .wrap_anywhere()
+        .shrink()
+        .min_w(0.0)
+    });
+    std::iter::once(crate::machines::health_tag(
+        format!("{key}.health"),
+        card,
+        t,
+    ))
+    .chain(reason)
+    .collect()
+}
+
 /// A machine's row, and what is under it while it is chosen or a move goes to it.
 fn machine_row(
     state: &State,
@@ -2094,6 +2123,7 @@ fn machine_row(
                 .then(|| El::from(tag(part("home"), "home", Tone::Neutral, t))),
         )
         .child(El::from(tag(part("state"), &row_state, state_tone(&row_state), t)).role("status"))
+        .children(health(state, row, &key, t))
         .children(status_line(state, row).map(|said| {
             words(said.clone(), Type::Small, t.text_tertiary)
                 .key(part("status"))

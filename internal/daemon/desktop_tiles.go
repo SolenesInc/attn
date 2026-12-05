@@ -188,8 +188,10 @@ func (d *Daemon) validatedNewTileParams(profileID, kind, params string) (string,
 		return d.validatedTileParams(kind, params)
 	case layouttree.TileKindSeed, layouttree.TileKindNotebook:
 		return d.validatedTileParams(kind, params)
+	case layouttree.TileKindMachines:
+		return "", nil
 	}
-	return "", profiles.Errorf(profiles.CodeInvalid, "tile kind %q is not one of markdown, browser, seed or notebook", kind)
+	return "", profiles.Errorf(profiles.CodeInvalid, "tile kind %q is not one of markdown, browser, seed, notebook or machines", kind)
 }
 
 func (d *Daemon) validatedTileParams(kind, params string) (string, error) {

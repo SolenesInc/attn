@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
 use attn_app::automation::AppHooks;
-use attn_app::{State, Update};
+use attn_app::{State, UpdateIf};
 use attn_automation::{Host, Inspection, Server};
 use attn_client::{Clock, LinkConfig, Performance, Pulse, Store, Subscription};
 use attn_protocol::{
@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 const STUCK: Duration = Duration::from_secs(10);
 
 enum Work {
-    Update(Update),
+    Update(UpdateIf),
     Wake,
     Inspect(Inspection<State>),
 }
@@ -67,7 +67,12 @@ impl App {
             let mut rt = attn_app::app().headless_runtime((1200.0, 800.0), env);
             for work in inbox {
                 match work {
-                    Work::Update(f) => rt.update(f),
+                    Work::Update(f) => {
+                        rt.update_if(f);
+                        if rt.wake_deadline().is_some_and(|due| due <= rt.clock) {
+                            rt.frame(0.0);
+                        }
+                    }
                     Work::Wake => {
                         rt.frame(0.0);
                     }

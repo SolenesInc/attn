@@ -10,7 +10,7 @@ use super::layout::{Direction, Frame, Node};
 use crate::action::Action;
 use crate::requests::Refused;
 use crate::terminal::InputTrace;
-use crate::{State, Update};
+use crate::{State, Update, UpdateIf};
 
 /// The smallest window a tile pops out into, in points.
 const MIN_WIDTH: f64 = 320.0;
@@ -119,8 +119,8 @@ pub trait Opened {
     fn pop_out(&self, frame: &Frame);
     fn focus(&self);
     fn hide(&self);
-    /// Runs `update` on the window's state.
-    fn update(&self, update: Update);
+    /// Runs `update` on the window's state, which draws only when `update` says it changed.
+    fn update(&self, update: UpdateIf);
 }
 
 /// What a tile window needs before it shows its leaf: which leaf, its way to the main
@@ -192,6 +192,13 @@ pub fn tile_window_leaf(state: &State) -> Option<(String, String)> {
     Some((tile.desktop.clone(), tile.leaf.clone()))
 }
 
+fn changes(update: Update) -> UpdateIf {
+    Box::new(move |state, tx| {
+        update(state, tx);
+        true
+    })
+}
+
 /// The main window's tile windows: each holds a popped-out leaf, or waits hidden to be reused.
 #[derive(Default)]
 pub struct Pool {
@@ -216,7 +223,7 @@ impl Pool {
         let Some(pooled) = self.window_for(desktop, leaf) else {
             return false;
         };
-        pooled.window.update(update);
+        pooled.window.update(changes(update));
         true
     }
 
@@ -224,7 +231,7 @@ impl Pool {
         let Some(pooled) = self.window_for(desktop, leaf).filter(|p| !p.closed) else {
             return false;
         };
-        pooled.window.update(update);
+        pooled.window.update(changes(update));
         pooled.window.focus();
         true
     }
@@ -246,7 +253,18 @@ impl Pool {
         for pooled in &self.windows {
             let replies = replies.clone();
             pooled.window.update(Box::new(move |state, _| {
-                crate::requests::receive(state, replies);
+                let mut shown = false;
+                let mut waiting = Vec::new();
+                for reply in replies {
+                    match crate::machines::receive(state, &reply) {
+                        Some(changed) => shown |= changed,
+                        None if crate::machines::reading(&reply) => {}
+                        None => waiting.push(reply),
+                    }
+                }
+                let answers = !waiting.is_empty();
+                crate::requests::receive(state, waiting);
+                shown || answers
             }));
         }
     }
@@ -323,12 +341,12 @@ pub(crate) fn follow(state: &mut State) {
             pooled.window.hide();
         }
         if gone {
-            pooled.window.update(Box::new(|state, tx| {
+            pooled.window.update(changes(Box::new(|state, tx| {
                 if let Some(tile) = &mut state.window.tile {
                     tile.leaf.clear();
                 }
                 crate::follow_terminals(state, tx);
-            }));
+            })));
             pooled.held = None;
             pooled.closed = false;
         }
@@ -349,7 +367,7 @@ pub(crate) fn follow(state: &mut State) {
         let (desktop, leaf) = (want.desktop.clone(), want.leaf.clone());
         match pool.windows.iter_mut().find(|p| p.held.is_none()) {
             Some(pooled) => {
-                pooled.window.update(Box::new(move |state, tx| {
+                pooled.window.update(changes(Box::new(move |state, tx| {
                     state.window.hold_keyboard(&desktop, &leaf);
                     if let Some(tile) = &mut state.window.tile {
                         tile.desktop = desktop;
@@ -357,7 +375,7 @@ pub(crate) fn follow(state: &mut State) {
                     }
                     follow_title(state, tx);
                     crate::follow_terminals(state, tx);
-                }));
+                })));
                 pooled.window.pop_out(&want.frame);
                 pooled.held = Some(want);
             }

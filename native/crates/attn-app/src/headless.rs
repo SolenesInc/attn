@@ -35,8 +35,10 @@ pub fn run(args: &[String]) -> Result<(), String> {
         move || {
             let _ = wake.send(Work::Update(Box::new(|_, _| {})));
         },
-        move |update| {
-            let _ = updates.send(Work::Update(update));
+        move |update: crate::UpdateIf| {
+            let _ = updates.send(Work::Update(Box::new(move |state, tx| {
+                update(state, tx);
+            })));
         },
     );
     let host = Arc::new(host);

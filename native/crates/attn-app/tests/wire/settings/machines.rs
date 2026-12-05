@@ -1,9 +1,10 @@
 use attn_app::Action;
 use attn_protocol::{
-    AttachResultMessage, InitialStateMessage, OutpostInfo, OutpostNotebook, OutpostUpdate,
-    OutpostsUpdatedMessage, Profile, ProfileActionResultMessage, Session, SessionRegisteredMessage,
-    SpawnResultMessage, TerminalBinding, TerminalBindingsUpdatedMessage, UpdateChangedMessage,
-    UpdateOutpostProgress, UpdateRun,
+    AttachResultMessage, InitialStateMessage, MachineReading, MachinesReadResultMessage,
+    OutpostInfo, OutpostNotebook, OutpostUpdate, OutpostsUpdatedMessage, Profile,
+    ProfileActionResultMessage, Session, SessionRegisteredMessage, SpawnResultMessage,
+    TerminalBinding, TerminalBindingsUpdatedMessage, UpdateChangedMessage, UpdateOutpostProgress,
+    UpdateRun,
 };
 use attn_testkit::{Daemon, Target, World, message};
 use rune::Key;
@@ -135,6 +136,59 @@ fn sent(world: &World, cmd: &str) -> Vec<Value> {
 
 fn disabled(world: &World, key: &str) -> bool {
     world.screen().get(Target::key(key)).is("disabled")
+}
+
+fn with_health(enabled: bool) -> World {
+    let mut state = initial(vec![studio()]);
+    state.settings = Some([("machines_enabled".to_owned(), enabled.to_string())].into());
+    let daemon = Daemon::scripted().state(state);
+    daemon.on("machines_read", |_| {
+        message(MachinesReadResultMessage {
+            success: true,
+            machines: vec![
+                MachineReading {
+                    id: "home-machine".into(),
+                    name: "home".into(),
+                    health: "ok".into(),
+                    reach: "here".into(),
+                    ..MachineReading::default()
+                },
+                MachineReading {
+                    id: "outpost-1".into(),
+                    name: "studio".into(),
+                    health: "strained".into(),
+                    reach: "reachable".into(),
+                    reason: Some("1.1 GB memory available".into()),
+                    ..MachineReading::default()
+                },
+            ],
+            ..MachinesReadResultMessage::new()
+        })
+    });
+    let mut world = World::start(daemon);
+    on_machines(&mut world);
+    world
+}
+
+#[test]
+fn each_row_shows_the_health_and_why_the_home_sends_while_machine_health_is_on() {
+    let world = with_health(true);
+    assert_eq!(
+        named(&world, &format!("{HOME_ROW}.health")).as_deref(),
+        Some("ok")
+    );
+    assert_eq!(named(&world, &part("health")).as_deref(), Some("strained"));
+    assert_eq!(
+        named(&world, &part("health.reason")).as_deref(),
+        Some("1.1 GB memory available")
+    );
+
+    let world = with_health(false);
+    assert!(
+        !shows(&world, &part("health")),
+        "a row shows health while it is off"
+    );
+    assert!(world.daemon.sent_of("machines_read").is_empty());
 }
 
 #[test]

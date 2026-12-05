@@ -96,7 +96,7 @@ pub struct World {
     /// daemon on the app's port relays the app to a home elsewhere.
     machine_link: Link,
     _window: Subscription,
-    inbox: Arc<Mutex<Vec<attn_app::Update>>>,
+    inbox: Arc<Mutex<Vec<attn_app::UpdateIf>>>,
     frames: Arc<Mutex<Vec<Frame>>>,
     terminals: attn_app::TerminalInbox,
     clock: ManualClock,
@@ -398,7 +398,7 @@ impl World {
         let data_dir = custom_data_dir.unwrap_or_else(|| files.path().join("data"));
         let store = Store::default();
         let pulse = daemon.pulse();
-        let inbox: Arc<Mutex<Vec<attn_app::Update>>> = Arc::default();
+        let inbox: Arc<Mutex<Vec<attn_app::UpdateIf>>> = Arc::default();
         let frames: Arc<Mutex<Vec<Frame>>> = Arc::default();
         let clock = ManualClock::default();
         let wall_ms = Arc::new(AtomicI64::new(WALL_START_MS));
@@ -411,7 +411,7 @@ impl World {
         };
         let deliver = {
             let (inbox, pulse) = (inbox.clone(), pulse.clone());
-            move |update| {
+            move |update: attn_app::UpdateIf| {
                 inbox.lock().unwrap().push(update);
                 pulse.beat();
             }
@@ -464,7 +464,12 @@ impl World {
             wall_clock(&wall_ms),
             instance.into(),
             attn_app::LastProfile::in_dir(&data_dir),
-            deliver,
+            move |update: attn_app::Update| {
+                deliver(Box::new(move |state, tx| {
+                    update(state, tx);
+                    true
+                }))
+            },
         );
         let env = Env {
             system_dark: true,
@@ -483,8 +488,11 @@ impl World {
         {
             let opener = Arc::new(crate::tiles::HeadlessOpener(orders.clone()));
             let (inbox, pulse) = (inbox.clone(), pulse.clone());
-            let main: attn_app::desktop::Deliver = Arc::new(move |update| {
-                inbox.lock().unwrap().push(update);
+            let main: attn_app::desktop::Deliver = Arc::new(move |update: attn_app::Update| {
+                inbox.lock().unwrap().push(Box::new(move |state, tx| {
+                    update(state, tx);
+                    true
+                }));
                 pulse.beat();
             });
             runtime.update(move |state, _| state.open_tile_windows(opener, main));
@@ -780,7 +788,7 @@ impl World {
             let seen = self.pulse.count();
             let updates = std::mem::take(&mut *self.inbox.lock().unwrap());
             for update in updates {
-                self.runtime.update(update);
+                self.runtime.update_if(update);
             }
             self.still_frame(&mut sampler);
             self.land_motion(&sampler);
@@ -969,6 +977,16 @@ impl World {
     /// first.
     pub fn tile_windows(&self) -> Vec<crate::TileWindowView> {
         self.tiles.iter().map(|t| t.view()).collect()
+    }
+
+    /// Tile window `key`'s runtime, as `runtime` gives the main window's.
+    pub fn tile_runtime(&self, key: &str) -> &Runtime<State> {
+        &self
+            .tiles
+            .iter()
+            .find(|t| t.key == key)
+            .unwrap_or_else(|| panic!("the app has no tile window {key}"))
+            .runtime
     }
 
     /// What tile window `key` shows to assistive tech.

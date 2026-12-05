@@ -66,7 +66,7 @@ pub use icon_size::{IconSize, glyph, icon};
 pub use layers::{hover_layer, pressed_layer};
 pub use link::Link;
 pub use list_row::{ListRow, Reveal, TreeLines};
-pub use mark::{code_span, dot_on_line, grounded, marked, meter, with_command};
+pub use mark::{code_span, dot_on_line, grounded, marked, meter, sparkline, with_command};
 pub use pager::pager;
 pub use press_area::{pick_area, press_area};
 pub use radius::Radius;

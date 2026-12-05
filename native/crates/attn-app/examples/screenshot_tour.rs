@@ -24,13 +24,15 @@ use attn_protocol::{
     FsIndexResultMessage, GardenBed, GetCommandUsageResultMessage, GetRepoInfoResultMessage,
     Harness, HarnessModel, HarnessModelsResultMessage, InitialStateMessage,
     InstallCodexUpdateResultMessage, LaunchDesktopResultMessage, LaunchDesktopSetting, LaunchStep,
-    Notification, NotificationListResultMessage, OutpostInfo, OutpostUpdate, PR, PartyView,
-    PhoneLink, PhonesUpdatedMessage, Profile, RateLimitedMessage, RecentFilesResultMessage,
-    RecentLocation, RecentLocationsResultMessage, RecordCommandUsageResultMessage,
-    RefreshPRsResultMessage, RepoInfo, ResolveSessionsResultMessage, ResolvedSession, ReviewBundle,
-    ReviewFile, ReviewFlow, ReviewFlowGroup, ReviewFlowMessage, ReviewFlowParticipant,
-    ReviewNotShown, ReviewNote, ReviewRow, ReviewStop, Seed, SeedCheck, SeedContinuation,
-    SeedDocument, SeedDocumentGetResultMessage, SeedEdge, SeedNote, SeedPlotProgress, Session,
+    MachineAgents, MachineCapacity, MachineDisk, MachineReading, MachineVitals,
+    MachinesReadResultMessage, Notification, NotificationListResultMessage, OutpostInfo,
+    OutpostUpdate, PR, PartyView, PhoneLink, PhonesUpdatedMessage, Profile, RateLimitedMessage,
+    RecentFilesResultMessage, RecentLocation, RecentLocationsResultMessage,
+    RecordCommandUsageResultMessage, RefreshPRsResultMessage, RepoInfo,
+    ResolveSessionsResultMessage, ResolvedSession, ReviewBundle, ReviewFile, ReviewFlow,
+    ReviewFlowGroup, ReviewFlowMessage, ReviewFlowParticipant, ReviewNotShown, ReviewNote,
+    ReviewRow, ReviewStop, Seed, SeedCheck, SeedContinuation, SeedDocument,
+    SeedDocumentGetResultMessage, SeedEdge, SeedNote, SeedPlotProgress, Session,
     SessionAnnotationsGetResultMessage, SessionAnnotationsSaveResultMessage, SessionLaunch,
     SessionLedgerEntry, SessionListResult, SessionListResultMessage, SessionMessage,
     SessionMessagesGetResultMessage, SessionPullRequest, SessionReopen, SessionReopenResultMessage,
@@ -1439,6 +1441,167 @@ fn browser_tile(dark: bool) {
     let mut world = start(scripted().state(initial(dark, tile, Vec::new())));
     write(&mut world, BOXES);
     snap(&mut world, "browser-tile", dark);
+}
+
+const GB: i64 = 1_000_000_000;
+
+/// A machine as the home's `machines_read` answers it, busy on `busy` of `cores` cores.
+fn reading(
+    id: &str,
+    name: &str,
+    health: &str,
+    reach: &str,
+    busy: f64,
+    cores: i64,
+) -> MachineReading {
+    MachineReading {
+        id: id.into(),
+        name: name.into(),
+        health: health.into(),
+        reach: reach.into(),
+        agents: MachineAgents {
+            live: 4,
+            working: 1,
+        },
+        vitals: Some(MachineVitals {
+            capacity: MachineCapacity {
+                cores,
+                memory: 32 * GB,
+                os: "linux".into(),
+                arch: "x86_64".into(),
+            },
+            cpu_busy_cores: busy,
+            cpu_window_ms: 2000,
+            load1: busy,
+            memory_available: 9_800_000_000,
+            disks: vec![MachineDisk {
+                path: "/home/me/projects".into(),
+                free: 212 * GB,
+                total: 994 * GB,
+            }],
+            ..MachineVitals::default()
+        }),
+        ..MachineReading::default()
+    }
+}
+
+fn machines_typical() -> Vec<MachineReading> {
+    vec![
+        MachineReading {
+            reason: Some("6.2 of 8 cores busy".into()),
+            ..reading("home-id", "home", "busy", "here", 6.2, 8)
+        },
+        MachineReading {
+            reason: Some("1.1 GB memory available".into()),
+            agents: MachineAgents {
+                live: 9,
+                working: 7,
+            },
+            vitals: reading("oma", "oma", "strained", "reachable", 18.2, 24)
+                .vitals
+                .map(|v| MachineVitals {
+                    memory_available: 1_100_000_000,
+                    ..v
+                }),
+            ..reading("oma", "oma", "strained", "reachable", 18.2, 24)
+        },
+        reading("sandbox", "ai-sandbox", "ok", "reachable", 2.1, 16),
+    ]
+}
+
+fn machines_unreachable() -> Vec<MachineReading> {
+    let mut machines = machines_typical();
+    machines[2] = MachineReading {
+        reason: Some("the bridge is down".into()),
+        agents: MachineAgents {
+            live: 2,
+            working: 0,
+        },
+        vitals: None,
+        ..reading(
+            "sandbox",
+            "ai-sandbox",
+            "unreachable",
+            "unreachable",
+            0.0,
+            16,
+        )
+    };
+    machines
+}
+
+/// The Machines tile beside agent `a`, or alone in a window narrower than the tour's, after a
+/// minute of answers whose busy cores wander, so each card's sparkline has its history.
+fn machines_tile(dark: bool, name: &str, machines: Vec<MachineReading>, width: f32) {
+    let tile = json!({"type": "tile", "tile_id": "machines", "tile_kind": "machines"});
+    let mut state = initial(dark, tile.clone(), Vec::new());
+    if width < window().0
+        && let Some(desktops) = state.desktops.as_mut()
+    {
+        desktops[0].tree_json = tile.to_string();
+    }
+    if let Some(settings) = state.settings.as_mut() {
+        settings.insert("machines_enabled".into(), "true".into());
+    }
+    let daemon = scripted().state(state);
+    let asked = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    daemon.on("machines_read", move |_: &Request| {
+        let n = asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let wander = [0.55, 0.7, 0.9, 1.0, 0.8, 0.6, 0.75, 0.95, 1.0, 0.85][n % 10];
+        let machines: Vec<MachineReading> = machines
+            .iter()
+            .cloned()
+            .map(|mut m| {
+                if let Some(v) = m.vitals.as_mut() {
+                    v.cpu_busy_cores = (v.cpu_busy_cores * wander * 10.0).round() / 10.0;
+                }
+                m
+            })
+            .collect();
+        message(MachinesReadResultMessage {
+            success: true,
+            machines,
+            ..MachinesReadResultMessage::new()
+        })
+    });
+    let mut world = World::start_sized(daemon, (width, window().1));
+    world.open_desktop();
+    for _ in 0..30 {
+        world.advance(std::time::Duration::from_secs(2));
+    }
+    snap(&mut world, name, dark);
+}
+
+/// Settings → Machines with each row's health and why, as the home answers them.
+fn settings_machines_health(dark: bool) {
+    let mut world = settings_world(
+        dark,
+        "machines",
+        "machines",
+        &[("machines_enabled", "true")],
+        |state| {
+            state.outposts = Some(vec![OutpostInfo {
+                id: "oma".into(),
+                name: "oma".into(),
+                destination: "me@oma".into(),
+                state: "connected".into(),
+                reach: "reachable".into(),
+                state_since: "2026-10-18T18:00:00Z".into(),
+                ..OutpostInfo::default()
+            }]);
+        },
+        |daemon| {
+            daemon.on("machines_read", |_: &Request| {
+                message(MachinesReadResultMessage {
+                    success: true,
+                    machines: machines_typical()[..2].to_vec(),
+                    ..MachinesReadResultMessage::new()
+                })
+            });
+        },
+    );
+    world.advance(std::time::Duration::from_secs(1));
+    snap(&mut world, "settings-machines-health", dark);
 }
 
 /// Agent `a` active beside a document tile, marked in each tile focus style.
@@ -10569,6 +10732,31 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("sidebar_automations", || sidebar_automations(dark));
         scene("tile_headers", || tile_headers(dark, false));
         scene("browser_tile", || browser_tile(dark));
+        scene("machines_tile", || {
+            machines_tile(dark, "machines-typical", machines_typical(), window().0)
+        });
+        scene("machines_tile", || {
+            machines_tile(
+                dark,
+                "machines-unreachable",
+                machines_unreachable(),
+                window().0,
+            )
+        });
+        scene("machines_tile", || {
+            machines_tile(
+                dark,
+                "machines-single",
+                machines_typical()[..1].to_vec(),
+                window().0,
+            )
+        });
+        scene("machines_tile", || {
+            machines_tile(dark, "machines-narrow", machines_typical(), 960.0)
+        });
+        scene("settings_machines_health", || {
+            settings_machines_health(dark)
+        });
         scene("tile_headers", || tile_headers(dark, true));
         scene("supervisor_chip", || supervisor_chip(dark, false));
         scene("supervisor_chip", || supervisor_chip(dark, true));

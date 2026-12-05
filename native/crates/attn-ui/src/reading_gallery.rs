@@ -12,7 +12,7 @@ use crate::blocks::{
 use crate::colors::scheme_for;
 use crate::system::{
     Button, IconSize, Join, Link, Look, Size, Space, Tone, Type, door, dot_on_line, icon_button,
-    keys_hint, meter, split, tag, words,
+    keys_hint, meter, sparkline, split, tag, words,
 };
 
 /// What a reading story shows: the state its variant sets.
@@ -228,6 +228,23 @@ fn facts_story(s: &Reading, cx: &mut Cx<Reading>) -> El {
         Reader::new()
             .push(Block::custom("facts.facts", facts))
             .push(Block::custom("facts.meter", meter))
+            .push(Block::custom(
+                "facts.sparkline",
+                sparkline(
+                    [
+                        Some(0.4),
+                        Some(1.2),
+                        Some(3.0),
+                        None,
+                        Some(6.2),
+                        Some(5.8),
+                        Some(2.0),
+                        Some(0.0),
+                    ],
+                    8.0,
+                    t.warning,
+                ),
+            ))
             .build("facts.page", Room::Narrow, &t),
     )
 }

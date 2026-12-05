@@ -61,10 +61,22 @@ impl Refused {
 
 /// The link's reply sink for a window that `deliver` hands updates: each reply joins the window's
 /// inbox in the update queue, behind the facts the link heard before it, so what waits for the
-/// reply sees those facts.
-pub fn reply_sink(deliver: impl Fn(crate::Update) + Send + Sync + 'static) -> ReplySink {
+/// reply sees those facts. A machines reading is taken at once, by this window or the tile window
+/// that asked, and draws only when it changed what that window shows, so the readings asked for
+/// every few seconds draw nothing while they repeat.
+pub fn reply_sink(deliver: impl Fn(crate::UpdateIf) + Send + Sync + 'static) -> ReplySink {
     Box::new(move |reply| {
-        deliver(Box::new(move |state, _| state.requests.inbox.push(reply)));
+        deliver(Box::new(move |state, _| {
+            if let Some(changed) = crate::machines::receive(state, &reply) {
+                return changed;
+            }
+            if crate::machines::reading(&reply) {
+                state.window.desk.windows.hand(vec![reply]);
+                return false;
+            }
+            state.requests.inbox.push(reply);
+            true
+        }));
     })
 }
 

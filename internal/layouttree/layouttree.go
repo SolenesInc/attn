@@ -33,6 +33,7 @@ const (
 	TileKindBrowser  TileKind = "browser"
 	TileKindSeed     TileKind = "seed"
 	TileKindNotebook TileKind = "notebook"
+	TileKindMachines TileKind = "machines"
 )
 
 type ColumnTraits struct {

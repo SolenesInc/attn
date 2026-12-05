@@ -6,6 +6,32 @@ use super::{Radius, Space, Type, door};
 const METER: f32 = 160.0;
 const METER_HIGH: f32 = 3.0;
 
+/// A sparkline's bar width and height, sized to sit on one line of `Small` text.
+const SPARK_BAR: f32 = 3.0;
+const SPARK_HIGH: f32 = 12.0;
+/// The share of the height an empty sample keeps, so a quiet history still reads as a line.
+const SPARK_FLOOR: f32 = 0.08;
+
+/// Recent samples, oldest first, as bars in `ink`, each as tall as its share of `top`. A
+/// missing sample leaves its bar's room empty.
+pub fn sparkline(samples: impl IntoIterator<Item = Option<f32>>, top: f32, ink: Color) -> El {
+    let bars = row()
+        .h(SPARK_HIGH)
+        .items_end()
+        .a11y_hidden()
+        .children(samples.into_iter().map(|sample| {
+            let bar = el().w(SPARK_BAR);
+            match sample {
+                Some(sample) => {
+                    let share = if top > 0.0 { sample / top } else { 0.0 };
+                    bar.h(share.clamp(SPARK_FLOOR, 1.0) * SPARK_HIGH).fill(ink)
+                }
+                None => bar.h(SPARK_HIGH),
+            }
+        }));
+    door::gap(bars, Space::S2)
+}
+
 /// A line that holds a state's small filled [`super::dot`] in `ink`, centred on one line of `kind` text, so the dot sits on the first
 /// line of the words beside it.
 pub fn dot_on_line(ink: Color, kind: Type) -> El {

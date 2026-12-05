@@ -31,7 +31,7 @@ pub(crate) enum Order {
     },
     Update {
         key: String,
-        update: attn_app::Update,
+        update: attn_app::UpdateIf,
     },
 }
 
@@ -98,7 +98,7 @@ impl Opened for HeadlessWindow {
         });
     }
 
-    fn update(&self, update: attn_app::Update) {
+    fn update(&self, update: attn_app::UpdateIf) {
         self.orders.push(Order::Update {
             key: self.key.clone(),
             update,
@@ -110,7 +110,7 @@ impl Opened for HeadlessWindow {
 pub(crate) struct TileRuntime {
     pub key: String,
     pub runtime: Runtime<State>,
-    pub inbox: Arc<Mutex<Vec<attn_app::Update>>>,
+    pub inbox: Arc<Mutex<Vec<attn_app::UpdateIf>>>,
     pub shown: bool,
     /// Closing it hides it with its state, as the native host closes an app that keeps running.
     pub keeps_running: bool,
@@ -151,17 +151,18 @@ impl TileRuntime {
         let mut runtime = app.headless_runtime(size, env);
         runtime.check_kept_paint();
         runtime.use_clipboard(&rune::clipboard::memory());
-        let inbox: Arc<Mutex<Vec<attn_app::Update>>> = Arc::default();
+        let inbox: Arc<Mutex<Vec<attn_app::UpdateIf>>> = Arc::default();
         let placed = Arc::new(Mutex::new(frame));
         let read = placed.clone();
         let terminals = {
             let pulse = pulse.clone();
             setup.terminals.for_window(move || pulse.beat())
         };
-        inbox
-            .lock()
-            .unwrap()
-            .push(setup.into_update(Box::new(move || Some(*read.lock().unwrap()))));
+        let set_up = setup.into_update(Box::new(move || Some(*read.lock().unwrap())));
+        inbox.lock().unwrap().push(Box::new(move |state, tx| {
+            set_up(state, tx);
+            true
+        }));
         let bound = {
             let (inbox, pulse) = (inbox.clone(), pulse.clone());
             attn_app::bind(
@@ -171,8 +172,11 @@ impl TileRuntime {
                 wall,
                 String::new(),
                 attn_app::LastProfile::default(),
-                move |update| {
-                    inbox.lock().unwrap().push(update);
+                move |update: attn_app::Update| {
+                    inbox.lock().unwrap().push(Box::new(move |state, tx| {
+                        update(state, tx);
+                        true
+                    }));
                     pulse.beat();
                 },
             )
@@ -207,7 +211,7 @@ impl TileRuntime {
     pub(crate) fn settle(&mut self) {
         let updates = std::mem::take(&mut *self.inbox.lock().unwrap());
         for update in updates {
-            self.runtime.update(update);
+            self.runtime.update_if(update);
         }
         crate::frames::draw(&mut self.runtime, 0.0);
         self.land_motion();

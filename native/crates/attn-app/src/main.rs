@@ -106,7 +106,7 @@ fn main() -> ExitCode {
         |terminals, replies| launch.link_config(terminals, replies, performance),
         frames,
         move || waker.wake(),
-        move |update| handle.update(update),
+        move |update| handle.update_if(update),
     );
     #[cfg(target_os = "macos")]
     let _network = {

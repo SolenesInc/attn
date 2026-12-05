@@ -399,6 +399,7 @@ actions! {
     FileOpen = "file.open", App, "Open a markdown file";
     BoardOpen = "board.open", App, "Open the garden";
     SessionsOpen = "sessions.open", App, "Open the sessions list";
+    MachinesOpen = "machines.open", App, "Open Machines";
 }
 
 impl Action {
@@ -426,6 +427,7 @@ impl Action {
                     | Action::NotebookOpenTile
                     | Action::NotebookOpenFullscreen
                     | Action::BoardOpen
+                    | Action::MachinesOpen
             ),
             Category::Panes | Category::Markdown => false,
         }

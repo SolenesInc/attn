@@ -220,6 +220,7 @@ impl TileRow {
             "markdown" => "DOC",
             "browser" => "WEB",
             "notebook" => "NOTE",
+            crate::machines::KIND => "MACH",
             _ => "TILE",
         }
     }
@@ -239,6 +240,7 @@ pub fn tile_icon(kind: &str) -> &'static rune::Icon {
         "seed" => &attn_ui::icon::GARDEN,
         "markdown" => &attn_ui::icon::MARKDOWN,
         "browser" => &attn_ui::icon::BROWSER,
+        crate::machines::KIND => &attn_ui::icon::MACHINES,
         _ => &attn_ui::icon::NOTEBOOK,
     }
 }
@@ -279,6 +281,7 @@ pub fn tile_title(
             .filter(|host| !host.is_empty())
             .unwrap_or(params)
             .to_owned(),
+        crate::machines::KIND => "Machines".into(),
         "notebook" => crate::notebook::Params::parse(params)
             .path
             .map_or_else(|| "Editor".into(), |path| basename(&path)),

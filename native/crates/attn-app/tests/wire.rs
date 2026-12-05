@@ -213,6 +213,7 @@ mod wire {
     mod launcher_outposts;
     mod ledger;
     mod machine_terminals;
+    mod machines;
     mod markdown;
     mod markdown_annotations;
     mod markdown_ids;

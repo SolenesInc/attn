@@ -41,6 +41,7 @@ mod launch_tile;
 mod launcher;
 mod ledger;
 mod machine;
+mod machines;
 mod markdown;
 mod migration_failure;
 #[cfg(target_os = "macos")]
@@ -136,6 +137,10 @@ pub(crate) fn colors(
 
 /// A change for a window's state, made on the link's thread and run on the UI thread.
 pub type Update = Box<dyn FnOnce(&mut State, &mut Tx) + Send>;
+
+/// An `Update` that says whether it changed what the view reads, as Rune's `update_if` takes:
+/// on false the window draws nothing for it.
+pub type UpdateIf = Box<dyn FnOnce(&mut State, &mut Tx) -> bool + Send>;
 
 #[derive(Default)]
 pub struct State {
@@ -390,7 +395,7 @@ pub fn connect(
     config: impl FnOnce(TerminalSink, ReplySink) -> LinkConfig,
     changed: Pulse,
     wake: impl Fn() + Send + Sync + 'static,
-    deliver: impl Fn(Update) + Send + Sync + 'static,
+    deliver: impl Fn(UpdateIf) + Send + Sync + 'static,
 ) -> (Links, Subscription) {
     let terminals = TerminalInbox::beating(changed.clone());
     let deliver = Arc::new(deliver);
@@ -421,6 +426,7 @@ pub fn connect(
             deliver(Box::new(move |state, tx| {
                 update(state, tx);
                 changed.beat();
+                true
             }));
         },
     );
@@ -492,6 +498,7 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         | shell::follow_details(state)
         | home::pull_requests::poll(state, now);
     let automated = automations::poll(state, now, tx);
+    machines::poll(state, now, tx);
     let pointed =
         callouts::poll(state, tx) | desktop::header_pop::follow_hosts(state) | hints::follow(state);
     let reported = diagnostic_report::poll(state, now, tx);

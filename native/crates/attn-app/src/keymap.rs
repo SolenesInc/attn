@@ -617,6 +617,7 @@ const MAC: &[(Action, &str)] = &[
     (Action::FileOpen, "mod+p"),
     (Action::BoardOpen, "mod+shift+t"),
     (Action::SessionsOpen, "mod+shift+l"),
+    (Action::MachinesOpen, "mod+shift+m"),
     (Action::MarkdownSendAnnotations, "mod+enter"),
     (Action::TerminalSendAnnotations, "mod+enter"),
 ];
@@ -710,6 +711,7 @@ const LINUX: &[(Action, &str)] = &[
     (Action::FileOpen, "mod+shift+p"),
     (Action::BoardOpen, "mod+alt+g"),
     (Action::SessionsOpen, "mod+alt+l"),
+    (Action::MachinesOpen, "mod+alt+shift+m"),
     (Action::MarkdownSendAnnotations, "mod+shift+enter"),
     (Action::TerminalSendAnnotations, "mod+shift+enter"),
 ];

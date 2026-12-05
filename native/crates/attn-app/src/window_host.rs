@@ -258,8 +258,8 @@ impl crate::desktop::Opened for NativeWindow {
         self.window.hide();
     }
 
-    fn update(&self, update: crate::Update) {
-        self.handle.update(update);
+    fn update(&self, update: crate::UpdateIf) {
+        self.handle.update_if(update);
     }
 }
 

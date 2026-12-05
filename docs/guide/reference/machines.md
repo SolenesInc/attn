@@ -1,16 +1,39 @@
 # Machine health
 
 Each machine of your home is the home's own computer or an
-[outpost](using-outposts.md). `attn machine ls` asks every machine for its
-vitals at once and prints one line for each, with one health word the home
-derives from them. Nothing samples a machine while nobody asks.
+[outpost](using-outposts.md). The home asks every machine for its vitals at
+once and derives one health word for each. You see the answer in the Machines
+tile, in a chip in the title bar, on each row of **Settings → Machines**, and
+from `attn machine ls`. Nothing samples a machine while nobody asks.
 
 Machine health is experimental and off by default. Turn it on in
 **Settings → Experimental → Machine health**, or run
-`attn settings set machines_enabled true`. While it is off, `attn machine`
-refuses and names the setting.
+`attn settings set machines_enabled true`. While it is off, the app shows none
+of it and `attn machine` refuses and names the setting.
 
-## Read every machine
+## Watch every machine in the app
+
+Press **⇧⌘M** (**Ctrl+Alt+Shift+M** on Linux), or choose **Open Machines** in
+the palette, to open the Machines tile beside the tiles of the current desktop.
+If the desktop already has one, the chord goes to it.
+
+- Each machine has a card: its health, why it is not `ok`, a sparkline of its
+  busy cores since the tile showed, up to the last minute, its free memory, its
+  agents and its reach.
+  An unreachable machine keeps its card, with why and its agents.
+- Under the cards, one line gives the chosen machine's vitals. Click a card to
+  choose it. Until you do, the line shows the machine in the worst health.
+- A home with no outposts shows only the vitals line.
+
+While a machine is not `ok`, the title bar shows a chip naming the machine in
+the worst health and counting the others that are not `ok`, such as
+`oma strained +2`. Click it to open the tile. With every machine `ok`, the chip
+goes.
+
+**Settings → Machines** shows each machine's health and why beside its
+connection state.
+
+## Read every machine from the shell
 
 ```sh
 attn machine ls
@@ -59,6 +82,10 @@ nothing waiting.
 
 ## Costs and limits
 
+- The app asks every 2 seconds while a Machines tile is on screen, in its
+  desktop or popped out into its own window, every 10 seconds while only the
+  title bar is, and not at all while its window is hidden. An answer that
+  changes nothing on screen draws nothing.
 - A machine samples itself only while it answers. It averages busy cores since
   its last answer, over at least 250 ms and at most 20 seconds. A machine asked
   every few seconds answers at once. The first answer after 20 seconds without

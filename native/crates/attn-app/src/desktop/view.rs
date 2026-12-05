@@ -188,7 +188,7 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
                 desktop.map(|d| crate::launch_tile::reads(facts, d)),
             ),
             state.window.follow_next_turn,
-            crate::chat::reads(state),
+            (crate::chat::reads(state), crate::machines::reads(state)),
         ),
     );
     let launcher = desktop
@@ -211,7 +211,7 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
                     &state.browser,
                     (
                         state.window.hints.shown(),
-                        &state.views,
+                        (&state.views, &state.window.machines),
                         (
                             &state.window.accounts,
                             &state.window.shells,
@@ -607,6 +607,7 @@ pub(super) fn lone(
         pictures: &state.pictures,
         view_tiles: &state.views,
         notebook: &state.notebook,
+        machines: &state.window.machines,
         acting: &leaf.id,
         facts: &state.facts,
         marks: (&state.drafts, &state.readings),
@@ -650,7 +651,7 @@ type Stores<'a> = (
     &'a crate::browser::Browsers,
     (
         Option<&'a crate::hints::Shown>,
-        &'a crate::view::Tiles,
+        (&'a crate::view::Tiles, &'a crate::machines::Machines),
         (
             &'a crate::accounts::Accounts,
             &'a crate::held_shell::Shells,
@@ -673,7 +674,7 @@ fn screen(
         seeds,
         marks,
         browsers,
-        (hints, view_tiles, (accounts, shells, back, sign_in_shells)),
+        (hints, (view_tiles, machines), (accounts, shells, back, sign_in_shells)),
     ): Stores,
     (t, scale, now_ms, (focus_style, arranging, nudged), following): (
         &Tokens,
@@ -744,6 +745,7 @@ fn screen(
                     pictures,
                     view_tiles,
                     notebook,
+                    machines,
                     acting: &acting,
                     facts,
                     marks,
@@ -857,6 +859,7 @@ struct TileCx<'a> {
     /// What each view tile remembers: its highlight, folds and places.
     view_tiles: &'a crate::view::Tiles,
     notebook: &'a crate::notebook::Notebook,
+    machines: &'a crate::machines::Machines,
     /// The leaf this window acts on.
     acting: &'a str,
     facts: &'a attn_client::Facts,
@@ -1021,6 +1024,7 @@ pub(crate) fn tile_kind_label(kind: &str) -> &str {
         "browser" => "Browser",
         "seed" => "Seed",
         "notebook" => "Editor",
+        crate::machines::KIND => "Machines",
         other => other,
     }
 }
@@ -1238,6 +1242,9 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
         ),
         (LeafKind::Tile { kind, .. }, _) if kind == "notebook" => {
             crate::notebook::tile_body(cx.notebook, &leaf.id, cx.keys.find_note.clone(), t)
+        }
+        (LeafKind::Tile { kind, .. }, _) if kind == crate::machines::KIND => {
+            crate::machines::tile_body(cx.machines, cx.facts, t)
         }
         (LeafKind::Tile { kind, .. }, _) if kind == crate::browser::KIND => {
             crate::browser::page_area(&browser_page(desktop, leaf), t)

@@ -1,0 +1,387 @@
+//! Machines: each machine's health, vitals and agents as the home's `machines_read` answers
+//! them, shown in the Machines tile, the title bar's chip and Settings → Machines. The window
+//! asks only while the tile or the chip is on screen, and keeps each machine's recent busy cores
+//! for its sparkline.
+
+mod view;
+
+use std::collections::VecDeque;
+
+use attn_client::{Connection, Facts, Reply};
+use attn_protocol::{
+    DesktopDockTileMessage, MachineReading, MachinesReadMessage, MachinesReadResultMessage,
+};
+use rune::Tx;
+
+use crate::State;
+use crate::requests::Refused;
+
+pub(crate) use view::{chip, health_tag, ink, tile_body};
+
+pub(crate) const KIND: &str = "machines";
+const SETTING: &str = "machines_enabled";
+
+/// How often the window asks while a Machines tile is on screen: the fastest rate a person reads
+/// a sparkline at (D10 of s-q3a6rm). Measured on s-3g1644: one frame per answer while the tile
+/// shows, and none for an answer the chip shows no change in.
+const TILE_EVERY: f64 = 2.0;
+/// How often the window asks while only the chip is on screen: the kernel averages pressure over
+/// 10 s, so asking for health more often tells nothing new (D10).
+const CHIP_EVERY: f64 = 10.0;
+/// Samples a sparkline keeps: one minute at the tile's rate.
+const HISTORY: usize = 30;
+/// The tile's share of the row when it docks, as an editor tile docks.
+const TILE_SHARE: f64 = 0.4;
+
+/// What the window knows of the home's machines.
+#[derive(Default)]
+pub struct Machines {
+    /// Each machine as the last answer said, the home first.
+    pub(crate) cards: Vec<Card>,
+    /// The machine whose vitals line the tile shows; the worst while none is chosen.
+    pub(crate) chosen: Option<String>,
+    /// Why the last ask got no reading.
+    pub(crate) refused: Option<String>,
+    /// When the window last asked, on the runtime's clock.
+    asked_at: Option<f64>,
+    /// The request id of the ask the home has not answered yet.
+    asking: Option<String>,
+    /// Counts each change to what the tile shows, which the tile area's memo reads.
+    revision: u64,
+}
+
+/// One machine as the tile and the chip show it.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Card {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) health: Health,
+    pub(crate) reason: Option<String>,
+    pub(crate) reach: String,
+    pub(crate) live: i64,
+    pub(crate) working: i64,
+    pub(crate) vitals: Option<Vitals>,
+    /// Busy cores in the answers the window took while a Machines tile showed, oldest first;
+    /// none where the machine had no vitals. The chip's slower answers start it afresh.
+    pub(crate) samples: VecDeque<Option<f32>>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Vitals {
+    pub(crate) busy_cores: f64,
+    pub(crate) cores: i64,
+    pub(crate) memory_available: i64,
+    pub(crate) memory: i64,
+    /// The fullest watched volume's free and total bytes.
+    pub(crate) disk: Option<(i64, i64)>,
+    pub(crate) os: String,
+    pub(crate) arch: String,
+}
+
+/// The word the home derives for a machine. A word this app does not know shows as the home
+/// sent it, ranked as busy.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Health {
+    Ok,
+    Busy,
+    Strained,
+    Unreachable,
+    Other(String),
+}
+
+impl Health {
+    fn of(word: &str) -> Health {
+        match word {
+            "ok" => Health::Ok,
+            "busy" => Health::Busy,
+            "strained" => Health::Strained,
+            "unreachable" => Health::Unreachable,
+            other => Health::Other(other.to_owned()),
+        }
+    }
+
+    pub(crate) fn word(&self) -> &str {
+        match self {
+            Health::Ok => "ok",
+            Health::Busy => "busy",
+            Health::Strained => "strained",
+            Health::Unreachable => "unreachable",
+            Health::Other(word) => word,
+        }
+    }
+
+    fn rank(&self) -> u8 {
+        match self {
+            Health::Ok => 0,
+            Health::Busy | Health::Other(_) => 1,
+            Health::Strained => 2,
+            Health::Unreachable => 3,
+        }
+    }
+}
+
+impl Card {
+    /// What Settings → Machines says of the machine.
+    fn face(&self) -> (&str, &str, &Health, Option<&str>) {
+        (&self.id, &self.name, &self.health, self.reason.as_deref())
+    }
+
+    fn of(reading: &MachineReading, earlier: Option<&Card>) -> Card {
+        let vitals = reading.vitals.as_ref().map(|v| Vitals {
+            busy_cores: v.cpu_busy_cores,
+            cores: v.capacity.cores,
+            memory_available: v.memory_available,
+            memory: v.capacity.memory,
+            disk: v
+                .disks
+                .iter()
+                .min_by_key(|d| d.free)
+                .map(|d| (d.free, d.total)),
+            os: v.capacity.os.clone(),
+            arch: v.capacity.arch.clone(),
+        });
+        let mut samples = earlier.map(|c| c.samples.clone()).unwrap_or_default();
+        samples.push_back(vitals.as_ref().map(|v| v.busy_cores as f32));
+        while samples.len() > HISTORY {
+            samples.pop_front();
+        }
+        Card {
+            id: reading.id.clone(),
+            name: reading.name.clone(),
+            health: Health::of(&reading.health),
+            reason: reading.reason.clone().filter(|r| !r.is_empty()),
+            reach: reading.reach.clone(),
+            live: reading.agents.live,
+            working: reading.agents.working,
+            vitals,
+            samples,
+        }
+    }
+}
+
+pub(crate) fn enabled(facts: &Facts) -> bool {
+    crate::setting::on(&facts.settings, SETTING)
+}
+
+/// The machine the title bar's chip names, and how many others are not ok: none while every
+/// machine is ok.
+pub(crate) fn worst(cards: &[Card]) -> Option<(&Card, usize)> {
+    let worst = cards
+        .iter()
+        .filter(|c| c.health != Health::Ok)
+        .max_by_key(|c| c.health.rank())?;
+    let others = cards
+        .iter()
+        .filter(|c| c.health != Health::Ok && c.id != worst.id)
+        .count();
+    Some((worst, others))
+}
+
+fn chip_face(cards: &[Card]) -> Option<(&str, &Health, usize)> {
+    worst(cards).map(|(card, others)| (card.name.as_str(), &card.health, others))
+}
+
+/// The card of the machine the tile's vitals line shows: the one the person chose, or else the
+/// worst, or else the home.
+pub(crate) fn chosen(machines: &Machines) -> Option<&Card> {
+    machines
+        .chosen
+        .as_deref()
+        .and_then(|id| machines.cards.iter().find(|c| c.id == id))
+        .or_else(|| worst(&machines.cards).map(|(card, _)| card))
+        .or_else(|| machines.cards.first())
+}
+
+pub(crate) fn choose(state: &mut State, id: &str) {
+    let machines = &mut state.window.machines;
+    machines.chosen = Some(id.to_owned());
+    machines.revision += 1;
+}
+
+/// What a Machines tile draws from, for the memo of the tiles around it.
+pub(crate) fn reads(state: &State) -> (u64, bool) {
+    (state.window.machines.revision, enabled(&state.facts))
+}
+
+/// The Settings → Machines row `row` names: the home's own machine, or an outpost by id.
+pub(crate) fn card_of_row<'m>(machines: &'m Machines, row: &str, home: bool) -> Option<&'m Card> {
+    machines
+        .cards
+        .iter()
+        .find(|c| if home { c.reach == "here" } else { c.id == row })
+}
+
+/// Goes to the current desktop's Machines tile, docking one beside the tiles when it has none.
+pub(crate) fn open(state: &mut State, tx: &mut Tx) {
+    if state.window.tile.is_some() {
+        crate::desktop::to_main(state, Box::new(open));
+        crate::frame::raise_main();
+        return;
+    }
+    let Some(desktop) = state.facts.current_desktop() else {
+        return;
+    };
+    let desktop_id = desktop.id.clone();
+    if let Some(leaf) = desktop
+        .leaves()
+        .iter()
+        .find(|l| matches!(l.tile(), Some((KIND, _))))
+        .map(|l| l.id.clone())
+    {
+        state.window.show_desktop(tx);
+        crate::desktop::show_leaf(state, &desktop_id, &leaf, tx);
+        return;
+    }
+    let tile_id = format!("machines-tile-{}", uuid::Uuid::new_v4());
+    let docked = (desktop_id.clone(), tile_id.clone());
+    state.act(
+        move |request_id| DesktopDockTileMessage {
+            request_id,
+            desktop_id,
+            tile_id,
+            tile_kind: KIND.into(),
+            edge: "right".into(),
+            tile_share: Some(TILE_SHARE),
+            ..DesktopDockTileMessage::new()
+        },
+        Refused::Prefixed("Could not open Machines"),
+        move |state, _, tx| {
+            let (desktop, tile) = docked;
+            state.window.show_desktop(tx);
+            crate::desktop::show_leaf(state, &desktop, &tile, tx);
+        },
+        tx,
+    );
+}
+
+/// How often the window asks now: at the tile's rate while a Machines tile shows, the chip's
+/// while only the title bar does, and never while the window is off screen or the feature off.
+fn every(state: &State) -> Option<f64> {
+    if !enabled(&state.facts) || state.hidden || state.facts.connection != Connection::Connected {
+        return None;
+    }
+    if tile_on_screen(state) {
+        return Some(TILE_EVERY);
+    }
+    state.window.tile.is_none().then_some(CHIP_EVERY)
+}
+
+fn tile_on_screen(state: &State) -> bool {
+    let shows = |desktop: &attn_client::Desktop, leaf: &str| {
+        desktop
+            .leaves()
+            .iter()
+            .any(|l| l.id == leaf && matches!(l.tile(), Some((KIND, _))))
+    };
+    if let Some((desktop, leaf)) = crate::desktop::tile_window_leaf(state) {
+        return state
+            .facts
+            .desktops
+            .iter()
+            .find(|d| d.id == desktop)
+            .is_some_and(|d| shows(d, &leaf));
+    }
+    let Some(desktop) = state.facts.current_desktop() else {
+        return false;
+    };
+    crate::desktop::on_screen_leaves(state)
+        .iter()
+        .any(|leaf| shows(desktop, leaf))
+}
+
+/// Asks the home for every machine's reading when the rate on screen says one is due, and wakes
+/// the window for the next. Nothing is asked while an ask waits, so a slow home sets the pace; an
+/// ask the window stopped waiting for, off screen or across a reconnect, is forgotten.
+pub(crate) fn poll(state: &mut State, now: f64, tx: &mut Tx) {
+    let Some(every) = every(state) else {
+        state.window.machines.asking = None;
+        return;
+    };
+    if state.window.machines.asking.is_some() {
+        return;
+    }
+    let due = state.window.machines.asked_at.map_or(now, |at| at + every);
+    if now < due {
+        tx.wake_at(due);
+        return;
+    }
+    let request_id = state.next_request_id();
+    let sent = state.daemon.send(&MachinesReadMessage {
+        request_id: request_id.clone(),
+        ..MachinesReadMessage::new()
+    });
+    let machines = &mut state.window.machines;
+    machines.asked_at = Some(now);
+    machines.asking = sent.is_ok().then_some(request_id);
+    tx.wake_at(now + every);
+}
+
+/// Whether `reply` answers a window's `machines_read`, this window's or another's.
+pub(crate) fn reading(reply: &Reply) -> bool {
+    reply.event == "machines_read_result"
+        || (reply.event == "command_error" && reply.body["cmd"] == "machines_read")
+}
+
+/// Takes the home's answer to the window's ask. `None` for a reply that is not one; otherwise
+/// whether what the window shows changed: the cards while a Machines tile is on screen, each
+/// machine's health and why while Settings → Machines is, else the chip. An answer that changes
+/// nothing shown draws nothing.
+pub(crate) fn receive(state: &mut State, reply: &Reply) -> Option<bool> {
+    let asking = state.window.machines.asking.as_deref();
+    let ours = match reply.event.as_str() {
+        "machines_read_result" => asking == Some(reply.request_id.as_str()),
+        _ => asking.is_some() && reading(reply),
+    };
+    if !ours {
+        return None;
+    }
+    let whole = tile_on_screen(state);
+    let rows = crate::settings::is_open(state)
+        && state.window.settings.section == crate::settings::Section::Machines;
+    let machines = &mut state.window.machines;
+    machines.asking = None;
+    let refused = match reply.parse::<MachinesReadResultMessage>() {
+        Some(result) if result.success => {
+            let cards: Vec<Card> = result
+                .machines
+                .iter()
+                .map(|reading| {
+                    let earlier = machines.cards.iter().find(|c| c.id == reading.id);
+                    Card::of(reading, earlier.filter(|_| whole))
+                })
+                .collect();
+            let shown = if whole {
+                cards != machines.cards
+            } else if rows {
+                !cards
+                    .iter()
+                    .map(Card::face)
+                    .eq(machines.cards.iter().map(Card::face))
+            } else {
+                chip_face(&cards) != chip_face(&machines.cards)
+            };
+            let changed = cards != machines.cards;
+            if changed {
+                machines.cards = cards;
+            }
+            let cleared = machines.refused.take().is_some();
+            if changed || cleared {
+                machines.revision += 1;
+            }
+            return Some(shown || cleared);
+        }
+        Some(result) => result
+            .error
+            .unwrap_or_else(|| "the home could not read its machines".to_owned()),
+        None => reply.body["error"]
+            .as_str()
+            .unwrap_or("the home could not read its machines")
+            .to_owned(),
+    };
+    let changed = machines.refused.as_deref() != Some(refused.as_str());
+    if changed {
+        machines.refused = Some(refused);
+        machines.revision += 1;
+    }
+    Some(changed)
+}

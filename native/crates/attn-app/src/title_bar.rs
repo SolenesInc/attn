@@ -71,72 +71,76 @@ pub(crate) fn title_tools(state: &State, t: &Tokens) -> Vec<El> {
     ]
 }
 
-/// The title bar's panel buttons on the right: the garden, the notebook, the ledger,
-/// automations and asks.
+/// The title bar's panel buttons on the right, after the machines chip: the garden, the
+/// notebook, the ledger, automations and asks.
 pub(crate) fn title_panels(state: &State, t: &Tokens) -> Vec<El> {
     let garden_open = crate::garden::mode(state) != crate::garden::Mode::Closed;
     let automations_open = crate::automations::is_open(state);
-    [
-        (
-            tool(
-                "titlebar.garden",
-                if garden_open {
-                    "Hide the garden"
-                } else {
-                    "Show the garden"
-                },
-                &attn_ui::icon::GARDEN,
-                crate::garden::toggle_from_icon,
-            ),
-            garden_open,
-        ),
-        (
-            tool(
-                "titlebar.notebook",
-                &format!(
-                    "Open Notebook{}",
-                    keys_of(state, &crate::Action::NotebookOpenFullscreen)
+    let chip = crate::machines::chip(state, t);
+    chip.into_iter()
+        .chain(
+            [
+                (
+                    tool(
+                        "titlebar.garden",
+                        if garden_open {
+                            "Hide the garden"
+                        } else {
+                            "Show the garden"
+                        },
+                        &attn_ui::icon::GARDEN,
+                        crate::garden::toggle_from_icon,
+                    ),
+                    garden_open,
                 ),
-                &attn_ui::icon::NOTEBOOK,
-                |state, tx| {
-                    crate::dispatch(state, crate::Action::NotebookOpenFullscreen, tx);
-                },
-            ),
-            state.window.layer == Some(crate::shell::Layer::Notebook),
-        ),
-        (
-            tool(
-                "titlebar.ledger",
-                &format!(
-                    "Open Ledger{}",
-                    keys_of(state, &crate::Action::SessionsOpen)
+                (
+                    tool(
+                        "titlebar.notebook",
+                        &format!(
+                            "Open Notebook{}",
+                            keys_of(state, &crate::Action::NotebookOpenFullscreen)
+                        ),
+                        &attn_ui::icon::NOTEBOOK,
+                        |state, tx| {
+                            crate::dispatch(state, crate::Action::NotebookOpenFullscreen, tx);
+                        },
+                    ),
+                    state.window.layer == Some(crate::shell::Layer::Notebook),
                 ),
-                &attn_ui::icon::LEDGER,
-                crate::ledger::open_last,
-            ),
-            crate::ledger::is_open(state),
-        ),
-        (
-            tool(
-                "titlebar.automations",
-                if automations_open {
-                    "Hide Automations"
-                } else {
-                    "Show Automations"
-                },
-                &attn_ui::icon::AUTOMATIONS,
-                crate::automations::toggle,
-            ),
-            automations_open,
-        ),
-    ]
-    .into_iter()
-    .map(|(button, open)| {
-        let button = button.selected(open).ink(tool_ink(open, t));
-        opens(button.build(t).into(), open)
-    })
-    .chain(crate::asks::title_button(state, t))
-    .collect()
+                (
+                    tool(
+                        "titlebar.ledger",
+                        &format!(
+                            "Open Ledger{}",
+                            keys_of(state, &crate::Action::SessionsOpen)
+                        ),
+                        &attn_ui::icon::LEDGER,
+                        crate::ledger::open_last,
+                    ),
+                    crate::ledger::is_open(state),
+                ),
+                (
+                    tool(
+                        "titlebar.automations",
+                        if automations_open {
+                            "Hide Automations"
+                        } else {
+                            "Show Automations"
+                        },
+                        &attn_ui::icon::AUTOMATIONS,
+                        crate::automations::toggle,
+                    ),
+                    automations_open,
+                ),
+            ]
+            .into_iter()
+            .map(|(button, open)| {
+                let button = button.selected(open).ink(tool_ink(open, t));
+                opens(button.build(t).into(), open)
+            }),
+        )
+        .chain(crate::asks::title_button(state, t))
+        .collect()
 }
 
 fn keys_of(state: &State, action: &crate::Action) -> String {

@@ -115,6 +115,7 @@ pub struct Window {
     pub(crate) pull_requests: crate::home::pull_requests::PullRequests,
     pub(crate) automations: crate::automations::Automations,
     pub(crate) ledger: crate::ledger::Ledger,
+    pub(crate) machines: crate::machines::Machines,
     pub(crate) notifications: crate::notifications::Panel,
     pub(crate) update_run: crate::update_run::Banner,
     pub(crate) warnings: crate::warnings::Warnings,
