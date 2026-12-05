@@ -119,9 +119,12 @@ fn status(
         }
         _ if draws_card(state, provider) => ("Signing in".to_owned(), Vec::new()),
         (_, Some("ready")) => (
-            listed
-                .and_then(|p| p.account.clone())
-                .unwrap_or_else(|| "Signed in".to_owned()),
+            match accounts.sign_out_refused(provider) {
+                Some(why) => format!("Sign out failed: {why}"),
+                None => listed
+                    .and_then(|p| p.account.clone())
+                    .unwrap_or_else(|| "Signed in".to_owned()),
+            },
             vec![(
                 "Sign out",
                 Look::Plain,

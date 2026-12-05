@@ -69,6 +69,8 @@ pub(crate) struct Accounts {
     installs: HashMap<Provider, Install>,
     /// The last end row that said each chat's provider signed it out, by session.
     signed_out: HashMap<String, String>,
+    /// Why the home refused each provider's last sign-out, until the next sign-out or sign-in.
+    sign_out_refused: HashMap<Provider, String>,
     /// Counts each change to what the cards show.
     pub(crate) revision: u64,
 }
@@ -151,6 +153,11 @@ impl Accounts {
                 }
             }
         }
+    }
+
+    /// Why the home refused the last sign-out of `provider`.
+    pub(crate) fn sign_out_refused(&self, provider: &Provider) -> Option<&str> {
+        self.sign_out_refused.get(provider).map(String::as_str)
     }
 
     /// The provider the model picker of the chat of `session` asked to sign in to.
@@ -369,7 +376,7 @@ pub(crate) fn list(state: &mut State, harness: Harness, refresh: bool, tx: &mut 
 }
 
 /// Signs `provider` out on its machine; the answer lists the harness's providers as they are
-/// after.
+/// after, or says why the home refused, which the provider's row then shows.
 pub(crate) fn sign_out(state: &mut State, provider: Provider, tx: &mut Tx) {
     let message = ChatSignOutMessage {
         request_id: state.next_request_id(),
@@ -378,40 +385,25 @@ pub(crate) fn sign_out(state: &mut State, provider: Provider, tx: &mut Tx) {
         provider: provider.id.clone(),
         ..ChatSignOutMessage::new()
     };
-    let failed = format!("Could not sign out of {}", accounts(state).name(&provider));
-    ask_listed(
-        state,
-        provider.harness(),
-        (message.request_id.clone(), &message),
-        failed,
-        tx,
-    );
-}
-
-/// Sends `message`, whose answer lists the providers of `harness` as they are after it, or
-/// tells the person `failed` and why.
-fn ask_listed(
-    state: &mut State,
-    harness: Harness,
-    (request_id, message): (String, &impl serde::Serialize),
-    failed: String,
-    tx: &mut Tx,
-) {
+    if accounts(state).sign_out_refused.remove(&provider).is_some() {
+        accounts(state).changed();
+    }
     state.ask_as(
-        request_id,
-        message,
-        move |state: &mut State, answer: Answer, tx: &mut Tx| match answer
-            .parse::<ChatProvidersResultMessage>()
-        {
-            Some(listed) if listed.success => {
-                let accounts = accounts(state);
-                (accounts.listed).insert(harness, listed.providers.unwrap_or_default());
-                accounts.changed();
+        message.request_id.clone(),
+        &message,
+        move |state: &mut State, answer: Answer, _: &mut Tx| {
+            let accounts = accounts(state);
+            match answer.parse::<ChatProvidersResultMessage>() {
+                Some(listed) if listed.success => {
+                    (accounts.listed)
+                        .insert(provider.harness(), listed.providers.unwrap_or_default());
+                }
+                _ => {
+                    let why = answer.outcome().err().unwrap_or_default();
+                    accounts.sign_out_refused.insert(provider, why);
+                }
             }
-            _ => {
-                let why = answer.outcome().err().unwrap_or_default();
-                state.window.notify(format!("{failed}: {why}"), tx);
-            }
+            accounts.changed();
         },
         tx,
     );
@@ -616,6 +608,7 @@ pub(crate) fn sign_in_from(
     tx: &mut Tx,
 ) {
     accounts(state).end_sign_in(&provider);
+    accounts(state).sign_out_refused.remove(&provider);
     if let Some(session) = session {
         (accounts(state).started_in).insert(provider.clone(), session);
     }

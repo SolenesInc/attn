@@ -153,7 +153,10 @@ Codex, with its executable, default model and default effort. Under them,
 each outpost Attn reaches, named as Sigma names it, with the account it is
 signed in to. **Sign out**, **Sign in** and, for a program that is not there,
 **Download** are on the rows; signing in or downloading draws the chat's card
-under the row, and leaving Settings stops a sign-in that no chat asks for.
+under the row, and leaving Settings stops a sign-in that no chat asks for. When
+signing out leaves a provider signed in, the row says why: Claude Code signed in
+by an Anthropic profile (`~/.config/anthropic`) or by a token in its
+environment stays signed in, because `claude auth logout` does not clear them.
 Attn downloads a missing program but never removes one. Sigma takes no
 context cap, so its card has none and the palette offers no cap for a Sigma
 session. The automation form offers Sigma. With harness logos on, a Sigma

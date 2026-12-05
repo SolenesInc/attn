@@ -618,7 +618,10 @@ server each time, and keeps no token, code or address it passes on.
   so a server may end a flow `cancelled` once every connection that started it
   has closed.
 - `auth/logout {provider}` signs out and answers the provider as
-  `providers/list` does.
+  `providers/list` does. A server that cannot sign the provider out, such as
+  one still signed in by something the server cannot clear, answers an error
+  whose `message` says why, which attn shows on the provider's row in
+  Settings.
 - A run that ends because its provider has no account, a compaction included,
   names `reason: "signed_out"` and the `provider` on its end row. Attn then
   reads `providers/list` again and shows the chat the sign-in card; a run that

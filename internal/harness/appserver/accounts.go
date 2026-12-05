@@ -3,8 +3,10 @@ package appserver
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
+	"github.com/victorarias/attn/internal/effectrpc"
 	"github.com/victorarias/attn/internal/protocol"
 )
 
@@ -299,11 +301,16 @@ func watchUntil[S any](ctx context.Context, l *Link, method string, done func(st
 	return err
 }
 
-// ChatSignOut signs out of provider.
+// ChatSignOut signs out of provider; a sign-out the server refuses answers with the server's own words for the person.
 func (c *Client) ChatSignOut(ctx context.Context, agent, provider string) error {
 	l, err := c.accounts(agent)
 	if err != nil {
 		return err
 	}
-	return l.Call(ctx, "auth/logout", map[string]any{"provider": provider}, nil)
+	err = l.Call(ctx, "auth/logout", map[string]any{"provider": provider}, nil)
+	var refused *effectrpc.Error
+	if errors.As(err, &refused) && refused.Message != "" {
+		return errors.New(refused.Message)
+	}
+	return err
 }
