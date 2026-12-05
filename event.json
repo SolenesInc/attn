@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "pass",
+  "title": "P1 withdrawn: machine signal identity finding 6e6d459",
+  "at": "2026-12-05T02:37:09.927Z",
+  "detail": "P1 rating withdrawn for 6e6d459. The start-time check rejects PID reuse before the request. The source shows a remaining gap between validation and delivery, but independent reassessment found no evidence that the full sequence is plausible in ordinary supported use. The finding is below the review threshold. Four isolated Linux fixtures passed, and no race reproduction was performed. No fix is assigned. Review seed s-rpvc1r.\n"
+}
