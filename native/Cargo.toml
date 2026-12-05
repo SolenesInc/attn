@@ -6,24 +6,24 @@ members = ["crates/*"]
 edition = "2024"
 
 [workspace.dependencies]
-rune = { git = "https://github.com/SolenesInc/rune", rev = "d73b2c8b6fadec63b2713eae4321d28742b0615b" }
-rune-kit = { git = "https://github.com/SolenesInc/rune", rev = "d73b2c8b6fadec63b2713eae4321d28742b0615b" }
-rune-mac = { git = "https://github.com/SolenesInc/rune", rev = "d73b2c8b6fadec63b2713eae4321d28742b0615b" }
-rune-perf = { git = "https://github.com/SolenesInc/rune", rev = "d73b2c8b6fadec63b2713eae4321d28742b0615b" }
-procwatch = { git = "https://github.com/SolenesInc/rune", rev = "d73b2c8b6fadec63b2713eae4321d28742b0615b" }
+rune = { git = "https://github.com/SolenesInc/rune", rev = "30aaea7754f6f833ce5f615c20011e348364d61b" }
+rune-kit = { git = "https://github.com/SolenesInc/rune", rev = "30aaea7754f6f833ce5f615c20011e348364d61b" }
+rune-mac = { git = "https://github.com/SolenesInc/rune", rev = "30aaea7754f6f833ce5f615c20011e348364d61b" }
+rune-perf = { git = "https://github.com/SolenesInc/rune", rev = "30aaea7754f6f833ce5f615c20011e348364d61b" }
+procwatch = { git = "https://github.com/SolenesInc/rune", rev = "30aaea7754f6f833ce5f615c20011e348364d61b" }
 
 # Rune's own [patch.crates-io], repeated: cargo ignores a dependency's [patch].
 # Keep this list equal to Rune's at the pinned rev.
 [patch.crates-io]
-wgpu-hal = { git = "https://github.com/SolenesInc/rune", rev = "d73b2c8b6fadec63b2713eae4321d28742b0615b" }
-naga = { git = "https://github.com/SolenesInc/rune", rev = "d73b2c8b6fadec63b2713eae4321d28742b0615b" }
-winit = { git = "https://github.com/SolenesInc/rune", rev = "d73b2c8b6fadec63b2713eae4321d28742b0615b" }
-sctk-adwaita = { git = "https://github.com/SolenesInc/rune", rev = "d73b2c8b6fadec63b2713eae4321d28742b0615b" }
-parley_engine = { git = "https://github.com/SolenesInc/rune", rev = "d73b2c8b6fadec63b2713eae4321d28742b0615b" }
-accesskit_windows = { git = "https://github.com/SolenesInc/rune", rev = "d73b2c8b6fadec63b2713eae4321d28742b0615b" }
-accesskit_atspi_common = { git = "https://github.com/SolenesInc/rune", rev = "d73b2c8b6fadec63b2713eae4321d28742b0615b" }
-accesskit_unix = { git = "https://github.com/SolenesInc/rune", rev = "d73b2c8b6fadec63b2713eae4321d28742b0615b" }
-accesskit_macos = { git = "https://github.com/SolenesInc/rune", rev = "d73b2c8b6fadec63b2713eae4321d28742b0615b" }
+wgpu-hal = { git = "https://github.com/SolenesInc/rune", rev = "30aaea7754f6f833ce5f615c20011e348364d61b" }
+naga = { git = "https://github.com/SolenesInc/rune", rev = "30aaea7754f6f833ce5f615c20011e348364d61b" }
+winit = { git = "https://github.com/SolenesInc/rune", rev = "30aaea7754f6f833ce5f615c20011e348364d61b" }
+sctk-adwaita = { git = "https://github.com/SolenesInc/rune", rev = "30aaea7754f6f833ce5f615c20011e348364d61b" }
+parley_engine = { git = "https://github.com/SolenesInc/rune", rev = "30aaea7754f6f833ce5f615c20011e348364d61b" }
+accesskit_windows = { git = "https://github.com/SolenesInc/rune", rev = "30aaea7754f6f833ce5f615c20011e348364d61b" }
+accesskit_atspi_common = { git = "https://github.com/SolenesInc/rune", rev = "30aaea7754f6f833ce5f615c20011e348364d61b" }
+accesskit_unix = { git = "https://github.com/SolenesInc/rune", rev = "30aaea7754f6f833ce5f615c20011e348364d61b" }
+accesskit_macos = { git = "https://github.com/SolenesInc/rune", rev = "30aaea7754f6f833ce5f615c20011e348364d61b" }
 
 # Named instances' app: release, with the app's own crate unoptimized, so an
 # edit to it rebuilds fast. What ships is always release.
