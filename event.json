@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "attn-tile over-account test depends on CPU speed",
+  "at": "2026-12-05T10:11:22.892Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/47502836919",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "65771026845968a86e367457e011611346a80a69"
+}
