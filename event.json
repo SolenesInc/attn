@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Process Stop control can send KILL after a refused KILL",
+  "at": "2026-12-05T21:04:46.780Z",
+  "detail": "If the process remains listed after KILL is refused, hover and expanded controls show Stop while the next click sends KILL. Derive the label from the same next signal as dispatch.\n"
+}
