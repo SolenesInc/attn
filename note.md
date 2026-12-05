@@ -1,0 +1,3 @@
+The weekly Rune sync can now end without a pin. When a sync's build peak passes 16 GB, the user has a third option beside the two code fixes: skip this upstream and wait a week for upstream to bring the peak down. A skipped sync's row goes under the new "Stopped syncs" heading in docs/internal/rune-syncs.md. That row closes the `sync-<date>` branch for the next run's open-sync check. The existing table is now headed "Pinned syncs", so the skill's "last row" references point at one table.
+
+The first stopped row records the 2026-12-04 sync. Its build peaked at 24.63 GB. Upstream dev alone peaks at 23.94 GB, and upstream 93fd4216e raised it from 15.67 to 20.15 GB.
