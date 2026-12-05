@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "P1: Sigma model pin cannot be cleared in Agents settings",
+  "at": "2026-12-05T21:06:03.766Z",
+  "detail": "Provider rows hide the Default model choice, leaving a saved Sigma model pin in place. Restore the empty-model choice for targets that allow it.\n"
+}
