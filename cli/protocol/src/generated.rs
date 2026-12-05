@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "bde79773580d";
+pub const PROTOCOL_VERSION: &str = "8bb731d89ec5";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -5093,44 +5093,6 @@ impl DropOutpostCopyMessage {
     pub fn new() -> Self {
         Self {
             cmd: "drop_outpost_copy".to_string(),
-            ..Self::default()
-        }
-    }
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct EnsureRepoMessage {
-    pub clone_url: String,
-    pub cmd: String,
-    pub target_path: String,
-}
-
-impl EnsureRepoMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self {
-            cmd: "ensure_repo".to_string(),
-            ..Self::default()
-        }
-    }
-}
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct EnsureRepoResultMessage {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cloned: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
-    pub event: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub success: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub target_path: Option<String>,
-}
-
-impl EnsureRepoResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self {
-            event: "ensure_repo_result".to_string(),
             ..Self::default()
         }
     }

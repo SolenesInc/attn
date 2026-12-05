@@ -263,7 +263,6 @@ var messageDecoders = map[string]func([]byte) (any, error){
 	CmdBrowseDirectory:            decodeInto[BrowseDirectoryMessage],
 	CmdInspectPath:                decodeInto[InspectPathMessage],
 	CmdCreateWorktreeFromBranch:   decodeInto[CreateWorktreeFromBranchMessage],
-	CmdEnsureRepo:                 decodeInto[EnsureRepoMessage],
 	CmdGetRepoInfo:                decodeInto[GetRepoInfoMessage],
 	CmdSpawnSession:               decodeInto[SpawnSessionMessage],
 	CmdAttachSession:              decodeInto[AttachSessionMessage],

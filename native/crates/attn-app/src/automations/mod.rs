@@ -424,6 +424,7 @@ pub(crate) fn fix(state: &mut State, fix: AutomationRunFix, tx: &mut Tx) {
             label: None,
             host: None,
             worktree: None,
+            repository: None,
         },
         tx,
     );

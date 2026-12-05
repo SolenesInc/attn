@@ -488,6 +488,9 @@ pub(crate) struct Spawn {
     pub(crate) host: Option<String>,
     /// The worktree the launch makes, or checks out, and starts the session in.
     pub(crate) worktree: Option<LaunchWorktree>,
+    /// The repository a start names in place of a path, host/owner/name: the launch finds or
+    /// clones it on the machine.
+    pub(crate) repository: Option<String>,
 }
 
 pub(crate) fn spawn(state: &mut State, spawn: Spawn, tx: &mut Tx) {
@@ -543,6 +546,7 @@ pub(crate) fn spawn_then(
         spawned_from: target.spawned_from,
         host: spawn.host,
         worktree: spawn.worktree,
+        repository: spawn.repository,
         profile_id: state.facts.profiles.selected.clone(),
         ..SpawnSessionMessage::new()
     };

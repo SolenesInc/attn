@@ -79,6 +79,7 @@ fn follow(state: &mut State, link: &Link, tx: &mut Tx) -> bool {
                 label: link.label.clone(),
                 host: here,
                 worktree: None,
+                repository: None,
             },
             tx,
         );

@@ -3,7 +3,6 @@ package daemon
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/victorarias/attn/internal/git"
 	"github.com/victorarias/attn/internal/protocol"
@@ -111,41 +110,4 @@ func defaultStartingPoint(ctx context.Context, client *git.Client, repo, current
 		}
 	}
 	return currentBranch, nil
-}
-
-func (d *Daemon) handleEnsureRepoWS(client *wsClient, msg *protocol.EnsureRepoMessage) {
-	d.life.Go("handleEnsureRepoWS", func() {
-		result := &protocol.WebSocketEvent{
-			Event:      protocol.EventEnsureRepoResult,
-			TargetPath: protocol.Ptr(msg.TargetPath),
-		}
-
-		cloned, err := gitValue(context.Background(), d.gitExecution(), gitTask{Kind: gitTaskBranch, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) (bool, error) {
-			cloned, runErr := client.EnsureRepo(ctx, msg.CloneURL, msg.TargetPath)
-			if runErr != nil {
-				return false, runErr
-			}
-			if runErr = client.FetchRemotes(ctx, msg.TargetPath); runErr != nil {
-				return cloned, fmt.Errorf("repo exists but fetch failed: %w", runErr)
-			}
-			return cloned, nil
-		})
-		if err != nil {
-			result.Success = protocol.Ptr(false)
-			result.Error = protocol.Ptr(err.Error())
-			result.Cloned = protocol.Ptr(false)
-			d.logf("EnsureRepo failed for %s: %v", msg.TargetPath, err)
-			d.sendToClient(client, result)
-			return
-		}
-
-		result.Success = protocol.Ptr(true)
-		result.Cloned = protocol.Ptr(cloned)
-		if cloned {
-			d.logf("EnsureRepo cloned %s to %s", msg.CloneURL, msg.TargetPath)
-		} else {
-			d.logf("EnsureRepo found existing repo at %s, fetched remotes", msg.TargetPath)
-		}
-		d.sendToClient(client, result)
-	})
 }

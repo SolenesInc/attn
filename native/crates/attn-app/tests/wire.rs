@@ -211,6 +211,7 @@ mod wire {
     mod launch_tile;
     mod launcher;
     mod launcher_outposts;
+    mod launcher_routed;
     mod ledger;
     mod machine_terminals;
     mod machines;

@@ -141,7 +141,6 @@ var CommandMeta = map[string]CommandMetadata{
 	protocol.CmdBrowseDirectory:            commandMetadata(false, true),
 	protocol.CmdInspectPath:                commandMetadata(false, true),
 	protocol.CmdCreateWorktreeFromBranch:   commandMetadata(false, true),
-	protocol.CmdEnsureRepo:                 commandMetadata(false, true),
 	protocol.CmdGetRepoInfo:                commandMetadata(false, true),
 	protocol.CmdTileAssetRead:              commandMetadata(false, false),
 	protocol.CmdTileDocumentRead:           commandMetadata(false, false),

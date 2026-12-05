@@ -4,6 +4,7 @@
 //! `<machine>:` in front of the text aims it at one.
 
 mod address;
+pub(crate) mod routed;
 mod view;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -27,6 +28,7 @@ use crate::picker::{
 pub(crate) use address::{
     Address, Machine, address_of, home, machine_for, machine_prefix, named_address, parse,
 };
+use routed::{PlaceRow, Places, Reading};
 pub(crate) use view::{age, age_column, framed, machine_tag, quiet};
 
 /// Whether the user put the launcher's tips away: `dismissed`, or empty once `?` or the
@@ -73,6 +75,10 @@ pub(crate) struct Launcher {
     catalogs: BTreeMap<String, Option<BTreeSet<String>>>,
     /// The repository whose destinations show, once Tab opened them.
     pub(crate) place: Option<Where>,
+    /// The home's repositories, while the launcher is routed.
+    repositories: Reading,
+    /// The repository whose places show, once → opened them; Where opens over it.
+    pub(crate) places: Option<Places>,
     pub(crate) problem: Option<Problem>,
     /// A start is on its way; the launcher takes no input until it answers.
     pub(crate) busy: bool,
@@ -115,6 +121,13 @@ pub(crate) enum WhereRow {
         branch: String,
         created_at: Option<String>,
     },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Showing {
+    Locations,
+    Places,
+    Where,
 }
 
 pub(crate) struct Deletion {
@@ -176,6 +189,8 @@ pub(crate) enum Kind {
     Machine,
     /// The browsed folder on another machine, where the target lacks it.
     Elsewhere,
+    /// A repository, once across every machine: Enter starts it where the home routes it.
+    Repository,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -186,6 +201,8 @@ pub(crate) struct Row {
     pub(crate) host: Option<String>,
     pub(crate) repo_root: Option<String>,
     pub(crate) last_seen: Option<String>,
+    /// The repository a repository row names, host/owner/name.
+    pub(crate) identity: Option<String>,
 }
 
 /// Where a list and its highlighted row were last drawn, in window points.
@@ -451,6 +468,8 @@ impl Launcher {
             homes: BTreeMap::new(),
             catalogs: BTreeMap::new(),
             place: None,
+            repositories: Reading::Off,
+            places: None,
             problem: None,
             busy: false,
             starting: None,
@@ -466,12 +485,31 @@ impl Launcher {
         format!("{}.path.field", self.which.key())
     }
 
-    /// The scrolling list under the field: Where while choosing one, else Locations.
+    /// The list under the field: Where while choosing one, the places of a repository →
+    /// opened, else the locations.
+    pub(crate) fn showing(&self) -> Showing {
+        match (&self.place, &self.places) {
+            (Some(_), _) => Showing::Where,
+            (None, Some(_)) => Showing::Places,
+            (None, None) => Showing::Locations,
+        }
+    }
+
     pub(crate) fn list_key(&self) -> String {
         let w = self.which.key();
-        match self.place {
-            Some(_) => format!("{w}.where"),
-            None => format!("{w}.locations"),
+        match self.showing() {
+            Showing::Where => format!("{w}.where"),
+            Showing::Places => format!("{w}.places"),
+            Showing::Locations => format!("{w}.locations"),
+        }
+    }
+
+    /// The text field that shows: the new worktree's name, the places' filter, or the query.
+    pub(crate) fn field(&self) -> &TextEdit {
+        match (&self.place, &self.places) {
+            (Some(place), _) => &place.branch,
+            (None, Some(places)) => &places.filter,
+            (None, None) => &self.query,
         }
     }
 
@@ -573,6 +611,7 @@ impl Launcher {
             host: None,
             repo_root: None,
             last_seen: None,
+            identity: None,
         };
         let here = fragment.is_empty().then(|| {
             let shown = self.display(state, directory, None);
@@ -613,6 +652,11 @@ impl Launcher {
     pub(crate) fn target(&self, state: &State) -> Option<String> {
         if let Some(place) = &self.place {
             return place.host.clone();
+        }
+        if self.places.is_some() {
+            return self
+                .place_highlighted(state)
+                .and_then(|r| r.spot().and_then(|s| s.host.clone()));
         }
         let rows = self.rows(state);
         if let Some(row) = self.selected(&rows).and_then(|i| rows.get(i)) {
@@ -695,7 +739,29 @@ impl Launcher {
             host: host_of(r),
             repo_root: r.repo_root.clone().filter(|root| !root.is_empty()),
             last_seen: Some(r.last_seen.clone()),
+            identity: None,
         };
+        if self.routed()
+            && let Address::Search { text, machine } = self.address(state)
+        {
+            let named = match &machine {
+                Some(_) => Vec::new(),
+                None => address::machines_named(&text, outposts),
+            };
+            return named
+                .into_iter()
+                .map(|o| Row {
+                    kind: Kind::Machine,
+                    path: "~/".into(),
+                    name: format!("{}:", o.name),
+                    host: Some(o.id.clone()),
+                    repo_root: None,
+                    last_seen: None,
+                    identity: None,
+                })
+                .chain(routed::rows(self, state, &text, machine.as_ref()))
+                .collect();
+        }
         match self.address(state) {
             Address::Browse { path, machine, .. } => {
                 let host = machine.host.as_deref();
@@ -724,6 +790,7 @@ impl Launcher {
                                 host: host.map(str::to_owned),
                                 repo_root: (e.is_repo == Some(true)).then(|| e.path.clone()),
                                 last_seen: None,
+                                identity: None,
                             }),
                     );
                 }
@@ -747,6 +814,7 @@ impl Launcher {
                         host: h,
                         repo_root: None,
                         last_seen: None,
+                        identity: None,
                     }));
                 }
                 rows
@@ -791,6 +859,7 @@ impl Launcher {
                         host: host.clone(),
                         repo_root: inspection.repo_root.clone().filter(|root| *root == path),
                         last_seen: Some(item.last_seen.clone()),
+                        identity: None,
                         path,
                     });
                 }
@@ -809,6 +878,7 @@ impl Launcher {
                     host,
                     repo_root: None,
                     last_seen: None,
+                    identity: None,
                 };
                 let mut rows: Vec<Row> = match &address {
                     Address::Ambiguous { machines, .. } => machines
@@ -850,30 +920,27 @@ impl Launcher {
 
     /// The key of the highlighted row, the one Enter picks, which the field names as its
     /// active row for assistive technology.
-    pub(crate) fn active_row_key(&self, rows: Option<&[Row]>) -> Option<String> {
-        let at = match (&self.place, rows) {
-            (Some(place), _) => place.highlighted_at(),
-            (None, Some(rows)) => self.selected(rows),
-            (None, None) => None,
+    pub(crate) fn active_row_key(&self, state: &State, rows: Option<&[Row]>) -> Option<String> {
+        let at = match (self.showing(), rows) {
+            (Showing::Locations, Some(rows)) => self.selected(rows),
+            (Showing::Locations, None) => None,
+            _ => self.highlighted_at(state),
         };
         at.map(|i| self.row_key(i))
     }
 
     /// Where the highlighted row of the list that shows sits now.
     fn highlighted_at(&self, state: &State) -> Option<usize> {
-        match &self.place {
-            Some(place) => place.highlighted_at(),
-            None => self.selected(&self.rows(state)),
+        match (&self.place, &self.places) {
+            (Some(place), _) => place.highlighted_at(),
+            (None, Some(_)) => self.place_highlighted_at(state),
+            (None, None) => self.selected(&self.rows(state)),
         }
     }
 
     /// The key of row `i` of the list that shows.
     fn row_key(&self, i: usize) -> String {
-        let w = self.which.key();
-        match self.place {
-            Some(_) => format!("{w}.where.row.{i}"),
-            None => format!("{w}.row.{i}"),
-        }
+        format!("{}.row.{i}", self.list_key().replace(".locations", ""))
     }
 
     /// Where the highlighted row sits among `rows`.
@@ -892,6 +959,7 @@ impl Launcher {
         match self.address(state) {
             Address::Browse { .. } => None,
             _ if !self.fresh || rows.is_empty() => None,
+            _ if matches!(self.repositories, Reading::Asking) => None,
             _ => Some(0),
         }
     }
@@ -922,7 +990,7 @@ impl Launcher {
         let Address::Browse { path, machine, .. } = self.address(state) else {
             return false;
         };
-        self.place.is_none()
+        self.showing() == Showing::Locations
             && machine.host.is_some()
             && reachable(outposts(state), machine.host.as_deref())
             && matches!(
@@ -1060,6 +1128,11 @@ pub(crate) fn opened(state: &mut State, which: Which, tx: &mut Tx) {
         return;
     };
     let opening = launcher.opening;
+    if launcher.choosing.is_none() && routed::enabled(state) {
+        let launcher = state.window.launching.launcher_mut(which).expect("open");
+        launcher.repositories = Reading::Asking;
+        routed::read(state, which, opening, tx);
+    }
     fetch_wanted(state, which, tx);
     state.ask(
         |id| GetRecentLocationsMessage {
@@ -1333,9 +1406,17 @@ fn follow_highlight_of(state: &mut State, which: Which, answered: bool, tx: &mut
     let Some(launcher) = shown_launcher(state, which) else {
         return false;
     };
-    let at = match &launcher.place {
-        Some(place) => place.highlighted_at(),
-        None => {
+    let at = match launcher.showing() {
+        Showing::Where => launcher.place.as_ref().and_then(Where::highlighted_at),
+        Showing::Places => {
+            let at = launcher.place_highlighted_at(state);
+            if at.is_none() && !launcher.place_rows(state).is_empty() {
+                select(state, which, Some(0), tx);
+                return true;
+            }
+            at
+        }
+        Showing::Locations => {
             let rows = launcher.rows(state);
             let at = launcher.selected(&rows);
             if launcher.highlight.is_some() && at.is_none() {
@@ -1417,9 +1498,9 @@ fn fetch_wanted(state: &mut State, which: Which, tx: &mut Tx) {
             }
         }
     }
-    let address = match launcher.place {
-        None => Some(launcher.address(state)),
-        Some(_) => None,
+    let address = match launcher.showing() {
+        Showing::Locations => Some(launcher.address(state)),
+        _ => None,
     };
     match address {
         Some(Address::Browse { path, machine, .. }) => {
@@ -1517,9 +1598,10 @@ pub(crate) fn field_mut(state: &mut State, which: Which) -> &mut TextEdit {
         .launching
         .launcher_mut(which)
         .expect("the launcher is open");
-    match &mut launcher.place {
-        Some(place) => &mut place.branch,
-        None => &mut launcher.query,
+    match (&mut launcher.place, &mut launcher.places) {
+        (Some(place), _) => &mut place.branch,
+        (None, Some(places)) => &mut places.filter,
+        (None, None) => &mut launcher.query,
     }
 }
 
@@ -1533,7 +1615,13 @@ pub(crate) fn edited(state: &mut State, which: Which, tx: &mut Tx) {
     {
         Some(place) => memory(state, &place.repo, place.host.as_deref()),
         None => {
-            query_changed(state, which, tx);
+            match state.window.launching.launcher_mut(which) {
+                Some(launcher) if launcher.places.is_some() => {
+                    launcher.problem = None;
+                    select(state, which, Some(0), tx);
+                }
+                _ => query_changed(state, which, tx),
+            }
             return;
         }
     };
@@ -1613,7 +1701,16 @@ pub(crate) fn on_key(state: &mut State, which: Which, ev: &KeyEvent, tx: &mut Tx
         .launching
         .launcher(which)
         .expect("the launcher is open");
+    if launcher.showing() == Showing::Places {
+        let chords = PlaceChords {
+            terminal: accel("mod+enter"),
+            pin: accel(routed::pin_chord()),
+            default: accel(routed::default_chord()),
+        };
+        return places_key(state, which, ev, chords, tx);
+    }
     let rows = launcher.rows(state);
+    let at_end = caret_at_end(launcher.field());
     let choosing = launcher.place.as_ref().map(Where::rows);
     let branch_empty = launcher
         .place
@@ -1656,6 +1753,18 @@ pub(crate) fn on_key(state: &mut State, which: Which, ev: &KeyEvent, tx: &mut Tx
             tab(state, which, tx);
             true
         }
+        Key::Right if ev.mods == rune::Mods::default() && at_end && choosing.is_none() => {
+            match selected
+                .and_then(|i| rows.get(i))
+                .filter(|r| r.kind == Kind::Repository)
+            {
+                Some(row) => {
+                    open_places(state, which, row.clone(), tx);
+                    true
+                }
+                None => false,
+            }
+        }
         Key::Escape => {
             step_back(state, which, tx);
             true
@@ -1678,6 +1787,135 @@ pub(crate) fn on_key(state: &mut State, which: Which, ev: &KeyEvent, tx: &mut Tx
     }
 }
 
+fn caret_at_end(edit: &TextEdit) -> bool {
+    edit.anchor == edit.focus && edit.focus == edit.text.len()
+}
+
+/// The chords a places list acts on, read before the key's handler takes the window.
+struct PlaceChords {
+    terminal: bool,
+    pin: bool,
+    default: bool,
+}
+
+/// Keys while a repository's places show: move, start the highlighted place, → into a clone's
+/// worktrees, ← or Escape back to the repositories, and the pin and default clone chords.
+fn places_key(
+    state: &mut State,
+    which: Which,
+    ev: &KeyEvent,
+    chords: PlaceChords,
+    tx: &mut Tx,
+) -> bool {
+    let launcher = state.window.launching.launcher(which).expect("open");
+    let rows = launcher.place_rows(state);
+    let selected = launcher.place_highlighted_at(state);
+    let field = launcher.field();
+    let (at_end, at_start) = (caret_at_end(field), field.focus == 0 && field.anchor == 0);
+    let plain = ev.mods == rune::Mods::default();
+    match ev.key {
+        _ if chords.pin => routed::toggle_pin(state, which, tx),
+        _ if chords.default => routed::toggle_default(state, which, tx),
+        Key::Down | Key::Up if plain => {
+            if !rows.is_empty() {
+                let next = match (ev.key == Key::Down, selected) {
+                    (true, None) => 0,
+                    (true, Some(i)) => (i + 1) % rows.len(),
+                    (false, None | Some(0)) => rows.len() - 1,
+                    (false, Some(i)) => i - 1,
+                };
+                select(state, which, Some(next), tx);
+            }
+        }
+        Key::Enter => {
+            if let Some(row) = selected.and_then(|i| rows.get(i)).cloned() {
+                start_place(state, which, row, chords.terminal, tx);
+            }
+        }
+        Key::Right if plain && at_end => match selected.and_then(|i| rows.get(i)).cloned() {
+            Some(PlaceRow::Clone { spot, path, .. }) => {
+                open_where(state, which, path, spot.host, tx)
+            }
+            _ => return false,
+        },
+        Key::Left if plain && at_start => step_back(state, which, tx),
+        Key::Backspace if plain && field.text.is_empty() => step_back(state, which, tx),
+        Key::Escape => step_back(state, which, tx),
+        Key::Tab if plain => {}
+        _ => return false,
+    }
+    true
+}
+
+/// Opens the places of `row`'s repository, filtered by nothing yet.
+fn open_places(state: &mut State, which: Which, row: Row, tx: &mut Tx) {
+    let Some(identity) = row.identity else {
+        return;
+    };
+    let Some(launcher) = state.window.launching.launcher(which) else {
+        return;
+    };
+    let machine = match launcher.address(state) {
+        Address::Search { machine, .. } => machine,
+        _ => None,
+    };
+    let launcher = state.window.launching.launcher_mut(which).expect("open");
+    launcher.generation += 1;
+    launcher.problem = None;
+    launcher.places = Some(Places {
+        identity,
+        name: row.name,
+        machine,
+        filter: replaced(&launcher.query, String::new()),
+        highlight: None,
+    });
+    select(state, which, Some(0), tx);
+}
+
+/// Enter on a place: Auto starts where the home routes the repository, a clone starts in that
+/// clone, and clone here starts on that machine, which clones it first.
+fn start_place(state: &mut State, which: Which, row: PlaceRow, terminal: bool, tx: &mut Tx) {
+    let Some(launcher) = state.window.launching.launcher(which) else {
+        return;
+    };
+    let Some(places) = &launcher.places else {
+        return;
+    };
+    let identity = places.identity.clone();
+    match row {
+        PlaceRow::Auto => {
+            let host = launcher.wire_host(state, places.machine.as_ref());
+            launch_repository(state, which, identity, host, terminal, tx);
+        }
+        PlaceRow::CloneHere { spot } => {
+            launch_repository(state, which, identity, Some(spot.id), terminal, tx);
+        }
+        PlaceRow::Clone { spot, path, branch } => {
+            let row = Row {
+                kind: Kind::Recent,
+                name: paths::basename(&path).to_owned(),
+                repo_root: Some(path.clone()),
+                path,
+                host: spot.host,
+                last_seen: None,
+                identity: None,
+            };
+            launch(
+                state,
+                which,
+                Some(row),
+                terminal,
+                Some(WhereRow::Main { branch }),
+                tx,
+            );
+        }
+        PlaceRow::Away { spot, why } => {
+            let launcher = state.window.launching.launcher_mut(which).expect("open");
+            launcher.problem = Some(format!("{} cannot start it now: {why}", spot.name).into());
+        }
+    }
+}
+
 /// Whether the launcher's tips show above its field.
 pub(crate) fn tips_shown() -> bool {
     crate::frame::pref_string(TIPS_PREF).as_deref() != Some(TIPS_DISMISSED)
@@ -1693,11 +1931,9 @@ fn toggles_tips(launcher: Option<&Launcher>, key: &Key) -> bool {
     let Some(launcher) = launcher else {
         return false;
     };
-    let field = match &launcher.place {
-        Some(place) => &place.branch,
-        None => &launcher.query,
-    };
-    matches!(key, Key::Text(t) if t == "?") && launcher.choosing.is_none() && field.text.is_empty()
+    matches!(key, Key::Text(t) if t == "?")
+        && launcher.choosing.is_none()
+        && launcher.field().text.is_empty()
 }
 
 /// Got it or ×: the tips stay away, across restarts, until `?` or the palette brings them back.
@@ -1733,8 +1969,19 @@ fn step_back(state: &mut State, which: Which, tx: &mut Tx) {
     }
     launcher.generation += 1;
     if let Some(place) = launcher.place.take() {
-        launcher.query.focused = place.branch.focused;
-        select_first(state, which, tx);
+        match &mut launcher.places {
+            Some(places) => {
+                places.filter.focused = place.branch.focused;
+                reveal(state, which, tx);
+            }
+            None => {
+                launcher.query.focused = place.branch.focused;
+                select_first(state, which, tx);
+            }
+        }
+    } else if let Some(places) = launcher.places.take() {
+        launcher.query.focused = places.filter.focused;
+        reveal(state, which, tx);
     } else if !launcher.query.text.is_empty() {
         launcher.query = replaced(&launcher.query, String::new());
         select_first(state, which, tx);
@@ -1774,13 +2021,17 @@ fn tab(state: &mut State, which: Which, tx: &mut Tx) {
     let Some(launcher) = state.window.launching.launcher(which) else {
         return;
     };
-    if launcher.place.is_some() {
+    if launcher.showing() != Showing::Locations {
         return;
     }
     let rows = launcher.rows(state);
     let row = launcher.selected(&rows).and_then(|i| rows.get(i)).cloned();
     if launcher.choosing.is_some() {
         complete_first(state, which, row, tx);
+        return;
+    }
+    if let Some(row) = row.clone().filter(|r| r.kind == Kind::Repository) {
+        open_places(state, which, row, tx);
         return;
     }
     let agent = launcher.agent(state) != TERMINAL;
@@ -1871,6 +2122,7 @@ pub(crate) fn completion(launcher: &Launcher, state: &State, row: &Row) -> Strin
         Kind::Machine => return named_address(&machine, &row.path),
         Kind::Elsewhere => row.path.clone(),
         Kind::Recent | Kind::Folder => launcher.display(state, &row.path, row.host.as_deref()),
+        Kind::Repository => return row.name.clone(),
     };
     address_of(&machine, &format!("{}/", path.trim_end_matches('/')))
 }
@@ -1901,11 +2153,12 @@ fn open_where_for(
     let launcher = state.window.launching.launcher_mut(which).expect("open");
     launcher.generation += 1;
     launcher.problem = None;
+    let branch = replaced(launcher.field(), branch);
     launcher.place = Some(Where {
         repo: repo.clone(),
         host: host.clone(),
         info: None,
-        branch: replaced(&launcher.query, branch),
+        branch,
         highlight: None,
         from,
     });
@@ -1983,6 +2236,7 @@ impl Start {
             label: None,
             host: self.host.clone(),
             worktree,
+            repository: None,
         }
     }
 }
@@ -2003,18 +2257,23 @@ fn select(state: &mut State, which: Which, at: Option<usize>, tx: &mut Tx) {
     let Some(launcher) = state.window.launching.launcher(which) else {
         return;
     };
-    let location = match launcher.place {
-        Some(_) => None,
-        None => at.and_then(|i| launcher.rows(state).get(i).map(Row::id)),
+    let location = match launcher.showing() {
+        Showing::Locations => at.and_then(|i| launcher.rows(state).get(i).map(Row::id)),
+        _ => None,
+    };
+    let place_row = match launcher.showing() {
+        Showing::Places => at.and_then(|i| launcher.place_rows(state).into_iter().nth(i)),
+        _ => None,
     };
     let launcher = state
         .window
         .launching
         .launcher_mut(which)
         .expect("the launcher is open");
-    match &mut launcher.place {
-        Some(place) => place.highlight = at.and_then(|i| place.rows().get(i).cloned()),
-        None => launcher.highlight = location,
+    match (&mut launcher.place, &mut launcher.places) {
+        (Some(place), _) => place.highlight = at.and_then(|i| place.rows().get(i).cloned()),
+        (None, Some(places)) => places.highlight = place_row,
+        (None, None) => launcher.highlight = location,
     }
     reveal(state, which, tx);
 }
@@ -2063,6 +2322,19 @@ fn launch(
         return;
     }
     let address = launcher.address(state);
+    if let Some(identity) = row
+        .as_ref()
+        .filter(|r| r.kind == Kind::Repository)
+        .and_then(|r| r.identity.clone())
+    {
+        let machine = match &address {
+            Address::Search { machine, .. } => machine.as_ref(),
+            _ => None,
+        };
+        let host = launcher.wire_host(state, machine);
+        launch_repository(state, which, identity, host, terminal, tx);
+        return;
+    }
     let browsed = match &address {
         Address::Browse { path, machine, .. } => Some((path.clone(), machine.host.clone())),
         _ => None,
@@ -2104,24 +2376,7 @@ fn launch(
         )),
         _ => None,
     };
-    let at_ms = state.wall_ms();
-    let launcher = state.window.launching.launcher_mut(which).expect("open");
-    launcher.generation += 1;
-    launcher.busy = true;
-    launcher.problem = None;
-    launcher.now_ms = at_ms;
-    launcher.starting = Some(Starting {
-        host: host.clone(),
-        at_ms,
-    });
-    if state
-        .window
-        .launching
-        .launcher(which)
-        .is_some_and(|l| l.stalled(state).is_some())
-    {
-        tx.wake_at(tx.clock() + STARTING_TICK);
-    }
+    under_way(state, which, host.clone(), tx);
     let Some(typed) = typed else {
         let (path, repo) = row.map_or((None, None), |r| (Some(r.path), r.repo_root));
         to_destination(state, start, path, repo, destination, tx);
@@ -2154,6 +2409,81 @@ fn launch(
         },
         tx,
     );
+}
+
+/// The launcher takes no input while its start is on its way, and counts a stalled outpost's
+/// silence.
+fn under_way(state: &mut State, which: Which, host: Option<String>, tx: &mut Tx) {
+    let at_ms = state.wall_ms();
+    let launcher = state.window.launching.launcher_mut(which).expect("open");
+    launcher.generation += 1;
+    launcher.busy = true;
+    launcher.problem = None;
+    launcher.now_ms = at_ms;
+    launcher.starting = Some(Starting { host, at_ms });
+    if state
+        .window
+        .launching
+        .launcher(which)
+        .is_some_and(|l| l.stalled(state).is_some())
+    {
+        tx.wake_at(tx.clock() + STARTING_TICK);
+    }
+}
+
+/// Starts a session in `identity`: on `host`, or where the home routes it when none is named. The
+/// launch's repository step finds the clone there, or clones it.
+fn launch_repository(
+    state: &mut State,
+    which: Which,
+    identity: String,
+    host: Option<String>,
+    terminal: bool,
+    tx: &mut Tx,
+) {
+    let Some(launcher) = state.window.launching.launcher(which) else {
+        return;
+    };
+    if launcher.busy {
+        return;
+    }
+    let agent = if terminal {
+        TERMINAL.to_owned()
+    } else {
+        launcher.agent(state)
+    };
+    if agent.is_empty() {
+        crate::picker::ask_for_harness(state, which, tx);
+        return;
+    }
+    let on_outpost = host
+        .clone()
+        .filter(|h| outpost(outposts(state), h).is_some());
+    if let Some(refused) = on_outpost
+        .as_deref()
+        .and_then(|h| launcher.refusal(state, Some(h), &agent))
+    {
+        let launcher = state.window.launching.launcher_mut(which).expect("open");
+        launcher.problem = Some(refused);
+        return;
+    }
+    let start = Start {
+        which,
+        opening: launcher.opening,
+        yolo: agent != TERMINAL && launcher.choice.yolo_for(state, &agent),
+        agent,
+        host,
+        desktop: launcher.desktop.clone(),
+        anchor: launcher.anchor.clone(),
+        direction: launcher.direction,
+        replaces: launcher.replaces.clone(),
+    };
+    under_way(state, which, on_outpost, tx);
+    let spawn = Spawn {
+        repository: Some(identity),
+        ..start.spawn(String::new(), None)
+    };
+    begin(state, start, spawn, None, tx);
 }
 
 /// Starts at the picked destination of `repo`, or where its last start went. A change of a
@@ -2210,7 +2540,8 @@ fn to_destination(
                 ..LaunchWorktree::default()
             };
             let memory = Some((repo.clone(), Memory::NewWorktree));
-            begin(state, start, repo, Some(worktree), memory, tx);
+            let spawn = start.spawn(repo, Some(worktree));
+            begin(state, start, spawn, memory, tx);
         }
         (destination, repo) => {
             let target = match &destination {
@@ -2224,24 +2555,22 @@ fn to_destination(
             };
             let memory =
                 matches!(destination, Some(WhereRow::Main { .. })).then_some(Memory::MainRepo);
-            begin(state, start, target, None, repo.zip(memory), tx);
+            let spawn = start.spawn(target, None);
+            begin(state, start, spawn, repo.zip(memory), tx);
         }
     }
 }
 
-/// Starts the session in `path`, in a new `worktree` of it when one is named. The launcher goes
-/// at once and the session's tile shows how its start goes. Once the session started, writes
-/// where the repository's start on its machine went.
+/// Starts `spawn`. The launcher goes at once and the session's tile shows how its start goes.
+/// Once the session started, writes where the repository's start on its machine went.
 fn begin(
     state: &mut State,
     start: Start,
-    path: String,
-    worktree: Option<LaunchWorktree>,
+    spawn: Spawn,
     memory: Option<(String, Memory)>,
     tx: &mut Tx,
 ) {
     let (which, opening, replaces) = (start.which, start.opening, start.replaces.clone());
-    let spawn = start.spawn(path, worktree);
     if let Some(failed) = replaces.as_deref()
         && continues(state, failed, &spawn)
     {
@@ -2403,6 +2732,24 @@ pub(crate) fn pick(state: &mut State, which: Which, index: usize, row: Row, tx: 
     }
     select(state, which, Some(index), tx);
     launch(state, which, Some(row), false, None, tx);
+}
+
+/// A press on a place: highlights it and starts there.
+pub(crate) fn pick_place(
+    state: &mut State,
+    which: Which,
+    index: usize,
+    row: PlaceRow,
+    tx: &mut Tx,
+) {
+    let Some(launcher) = state.window.launching.launcher(which) else {
+        return;
+    };
+    if launcher.busy {
+        return;
+    }
+    select(state, which, Some(index), tx);
+    start_place(state, which, row, false, tx);
 }
 
 /// A press on a row of the Where list: highlights it and starts there.

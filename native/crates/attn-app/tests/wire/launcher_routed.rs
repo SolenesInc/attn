@@ -1,0 +1,551 @@
+//! The routed launcher, behind repository_resolver_enabled: one row for each repository across
+//! every machine, Enter starting it where the home routes it, and → opening its places, their
+//! filter and a clone's worktrees, with the pin, the default clone and a machine prefix.
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+
+use attn_app::{Action, Binding, Keymap};
+use attn_protocol::{
+    Desktop, DesktopPane, GetRepoInfoResultMessage, InitialStateMessage, OutpostInfo, Profile,
+    RecentLocation, RecentLocationsResultMessage, RepoInfo, RepositoriesReadResultMessage,
+    Repository, RepositoryCheckout, RepositoryChoiceResultMessage, RepositoryPlace,
+    SpawnResultMessage,
+};
+use attn_testkit::{Daemon, Node, Request, Target, World, key_event, message};
+use rune::{Chord, Key, KeyEvent, Mods};
+use serde_json::Value;
+
+const HOME: &str = "/home/me";
+const ATTN: &str = "/home/me/projects/attn";
+const AUTOMATIONS: &str = "/home/me/projects/attn-automations";
+const NOTES: &str = "/home/me/notes";
+const IDENTITY: &str = "github.com/acme/attn";
+const MAC: &str = "machine-mac";
+const SANDBOX: &str = "outpost-ai";
+const LAB: &str = "outpost-lab";
+const FIELD: &str = "outpost-field";
+
+fn outpost(id: &str, name: &str, reachable: bool) -> OutpostInfo {
+    OutpostInfo {
+        id: id.into(),
+        name: name.into(),
+        destination: format!("{name}:2200"),
+        state: if reachable { "connected" } else { "lost" }.into(),
+        reach: if reachable {
+            "reachable"
+        } else {
+            "unreachable"
+        }
+        .into(),
+        state_since: "2026-05-16T16:00:00Z".into(),
+        ..OutpostInfo::default()
+    }
+}
+
+fn recent(host: Option<&str>, path: &str, repo: bool, minute: u32) -> RecentLocation {
+    RecentLocation {
+        host: host.map(str::to_owned),
+        path: path.into(),
+        repo_root: repo.then(|| path.to_owned()),
+        last_seen: format!("2026-05-16T16:0{minute}:00Z"),
+        use_count: 1,
+    }
+}
+
+fn checkout(path: &str, branch: &str, main_repo: Option<&str>) -> RepositoryCheckout {
+    RepositoryCheckout {
+        path: path.into(),
+        branch: branch.into(),
+        main_repo: main_repo.map(str::to_owned),
+        origin: format!("git@github.com:acme/{}.git", "attn"),
+    }
+}
+
+fn place(
+    machine: &str,
+    name: &str,
+    reach: &str,
+    checkouts: Vec<RepositoryCheckout>,
+) -> RepositoryPlace {
+    RepositoryPlace {
+        machine: machine.into(),
+        name: name.into(),
+        reach: reach.into(),
+        checkouts,
+        default_clone: None,
+        unanswered: None,
+    }
+}
+
+/// What the home keeps of the person's choices, as repository_pin and repository_default_clone
+/// change it.
+#[derive(Default)]
+struct Choices {
+    pinned_to: Option<String>,
+    defaults: BTreeMap<String, String>,
+}
+
+/// attn on this Mac (two clones and a worktree) and on ai-sandbox; lab lacks it, and field-lab
+/// did not answer.
+fn repositories(choices: &Choices) -> Vec<Repository> {
+    let mut places = vec![
+        place(
+            MAC,
+            "Mac",
+            "here",
+            vec![
+                checkout(ATTN, "main", None),
+                checkout(AUTOMATIONS, "automations", None),
+                checkout("/home/me/projects/attn--feature", "feature", Some(ATTN)),
+            ],
+        ),
+        place(
+            SANDBOX,
+            "ai-sandbox",
+            "reachable",
+            vec![checkout(ATTN, "main", None)],
+        ),
+        place(LAB, "lab", "reachable", Vec::new()),
+        RepositoryPlace {
+            unanswered: Some("lost".into()),
+            ..place(FIELD, "field-lab", "unreachable", Vec::new())
+        },
+    ];
+    for p in &mut places {
+        p.default_clone = choices.defaults.get(&p.machine).cloned();
+    }
+    vec![Repository {
+        identity: IDENTITY.into(),
+        name: "attn".into(),
+        last_used: Some("2026-05-16T16:03:00Z".into()),
+        pinned_to: choices.pinned_to.clone(),
+        places,
+    }]
+}
+
+fn world(routed: bool) -> World {
+    let mut settings: BTreeMap<String, String> =
+        BTreeMap::from([("new_session_agent".into(), "claude".into())]);
+    if routed {
+        settings.insert("repository_resolver_enabled".into(), "true".into());
+    }
+    let state = InitialStateMessage {
+        selected_profile_id: Some("work".into()),
+        profiles: Some(vec![Profile {
+            id: "work".into(),
+            name: "Work".into(),
+            current_desktop_id: "d1".into(),
+            ..Profile::default()
+        }]),
+        desktops: Some(vec![Desktop {
+            id: "d1".into(),
+            name: "Desktop 1".into(),
+            active_pane_id: "p1".into(),
+            panes: vec![DesktopPane {
+                desktop_id: "d1".into(),
+                pane_id: "p1".into(),
+                runtime_id: "rt-p1".into(),
+                session_id: "s-p1".into(),
+                title: "Agent p1".into(),
+                kind: "agent".into(),
+            }],
+            profile_id: "work".into(),
+            ..Desktop::default()
+        }]),
+        settings: Some(settings),
+        outposts: Some(vec![
+            outpost(SANDBOX, "ai-sandbox", true),
+            outpost(LAB, "lab", true),
+            outpost(FIELD, "field-lab", false),
+        ]),
+        ..InitialStateMessage::new()
+    };
+    let choices = Arc::new(Mutex::new(Choices::default()));
+    let (read, pin, default) = (choices.clone(), choices.clone(), choices);
+    let daemon = Daemon::scripted().state(state);
+    daemon
+        .on("get_recent_locations", |_| {
+            message(RecentLocationsResultMessage {
+                success: true,
+                home_path: Some(HOME.into()),
+                recent_locations: vec![
+                    recent(Some(SANDBOX), ATTN, true, 3),
+                    recent(None, ATTN, true, 2),
+                    recent(None, NOTES, false, 1),
+                    recent(Some(SANDBOX), NOTES, false, 0),
+                ],
+                ..RecentLocationsResultMessage::new()
+            })
+        })
+        .on("repositories_read", move |r| {
+            message(RepositoriesReadResultMessage {
+                request_id: r["request_id"].as_str().unwrap_or_default().into(),
+                success: true,
+                repositories: repositories(&read.lock().unwrap()),
+                ..RepositoriesReadResultMessage::new()
+            })
+        })
+        .on("repository_pin", move |r| {
+            pin.lock().unwrap().pinned_to = r["machine"].as_str().map(str::to_owned);
+            chosen(r)
+        })
+        .on("repository_default_clone", move |r| {
+            let mut choices = default.lock().unwrap();
+            let machine = r["machine"].as_str().unwrap().to_owned();
+            match r["path"].as_str() {
+                Some(path) => choices.defaults.insert(machine, path.to_owned()),
+                None => choices.defaults.remove(&machine),
+            };
+            chosen(r)
+        })
+        .on("get_repo_info", |r| {
+            message(GetRepoInfoResultMessage {
+                success: true,
+                info: Some(RepoInfo {
+                    repo: r["repo"].as_str().unwrap().into(),
+                    current_branch: "main".into(),
+                    default_branch: "main".into(),
+                    ..RepoInfo::default()
+                }),
+                ..GetRepoInfoResultMessage::new()
+            })
+        })
+        .on("spawn_session", |r| {
+            message(SpawnResultMessage {
+                id: r["id"].as_str().unwrap().into(),
+                success: true,
+                desktop_id: r["placement"]["desktop_id"].as_str().map(str::to_owned),
+                pane_id: Some(format!("pane-{}", r["id"].as_str().unwrap())),
+                ..SpawnResultMessage::new()
+            })
+        });
+    let mut world = World::start(daemon);
+    world.open_desktop();
+    let ev = match Keymap::from_setting(None, attn_testkit::platform()).binding(&Action::SessionNew)
+    {
+        Some(Binding::Chord(chord)) => key_event(&chord),
+        other => panic!("new session has no single chord: {other:?}"),
+    };
+    world.gesture(|app| app.key(ev));
+    world
+}
+
+fn chosen(r: &Request) -> Value {
+    message(RepositoryChoiceResultMessage {
+        request_id: r["request_id"].as_str().unwrap_or_default().into(),
+        success: true,
+        ..RepositoryChoiceResultMessage::new()
+    })
+}
+
+fn press(world: &mut World, key: Key) {
+    world.gesture(|app| {
+        app.key(KeyEvent {
+            key,
+            mods: Mods::default(),
+        })
+    });
+}
+
+fn chord(world: &mut World, spec: &str) {
+    let ev = key_event(&Chord::parse(spec).unwrap());
+    world.gesture(|app| app.key(ev));
+}
+
+fn pin_chord() -> &'static str {
+    if super::mac() { "mod+p" } else { "mod+shift+p" }
+}
+
+fn default_chord() -> &'static str {
+    if super::mac() { "mod+d" } else { "mod+shift+d" }
+}
+
+fn type_text(world: &mut World, text: &str) {
+    world.gesture(|app| app.type_text(text));
+}
+
+fn options(world: &World, prefix: &str) -> Vec<Node> {
+    world
+        .screen()
+        .all(Target::role("list-box-option"))
+        .into_iter()
+        .filter(|n| n.key.as_deref().is_some_and(|k| k.starts_with(prefix)))
+        .collect()
+}
+
+/// Each location row's name and what it draws.
+fn rows(world: &World) -> Vec<(String, String)> {
+    options(world, "new-session.row.")
+        .into_iter()
+        .map(|n| {
+            let drawn = super::drawn_words(world, n.key.as_deref().unwrap()).unwrap_or_default();
+            (n.name.unwrap_or_default(), drawn)
+        })
+        .collect()
+}
+
+/// Each place's name and what it draws, under the headings the list draws.
+fn places(world: &World) -> Vec<String> {
+    const ROW: &str = "new-session.places.row.";
+    const HEADING: &str = "new-session.places.machine.";
+    world
+        .runtime()
+        .elements()
+        .iter()
+        .filter_map(|e| {
+            let key = e.key.as_deref()?;
+            let row = key.strip_prefix(ROW).is_some_and(|i| !i.contains('.'));
+            let heading = key.starts_with(HEADING);
+            (row || heading).then(|| {
+                let drawn = super::drawn_words(world, key).unwrap_or_default();
+                let words = drawn
+                    .split(' ')
+                    .filter(|w| !is_age(w))
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                if heading { format!("# {words}") } else { words }
+            })
+        })
+        .collect()
+}
+
+/// The age a clone's last start shows, which depends on the wall clock.
+fn is_age(word: &str) -> bool {
+    word == "now"
+        || word
+            .strip_suffix(['m', 'h', 'd'])
+            .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+}
+
+fn highlighted_place(world: &World) -> Option<String> {
+    options(world, "new-session.places.row.")
+        .into_iter()
+        .find(|n| n.is("selected"))
+        .and_then(|n| n.name)
+}
+
+fn spawns(world: &World) -> Vec<Request> {
+    world.daemon.sent_of("spawn_session")
+}
+
+#[test]
+fn a_repository_on_two_machines_is_one_row_with_no_machine_and_enter_routes_it() {
+    let mut world = world(true);
+
+    let listed = rows(&world);
+    assert_eq!(
+        listed
+            .iter()
+            .map(|(name, _)| name.as_str())
+            .collect::<Vec<_>>(),
+        ["attn", "notes"],
+        "attn on two machines and notes on two machines are one row each: {listed:?}"
+    );
+    for (name, drawn) in &listed {
+        for machine in ["ai-sandbox", "Mac", super::this_machine_title()] {
+            assert!(!drawn.contains(machine), "{name} names a machine: {drawn}");
+        }
+    }
+
+    press(&mut world, Key::Enter);
+
+    let sent = spawns(&world);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["repository"], IDENTITY);
+    assert!(
+        sent[0]["host"].is_null(),
+        "a routed start names no machine: {:?}",
+        sent[0]["host"]
+    );
+    assert_eq!(sent[0]["cwd"], "");
+}
+
+#[test]
+fn right_lists_auto_each_clone_under_its_machine_and_clone_here_and_typing_filters_them() {
+    let mut world = world(true);
+    press(&mut world, Key::Right);
+
+    assert_eq!(
+        places(&world),
+        [
+            "Auto",
+            "# MAC",
+            "attn main",
+            "attn-automations automations",
+            "# AI-SANDBOX",
+            "attn main",
+            "# LAB",
+            "clone here",
+            "# FIELD-LAB",
+            "lost",
+        ]
+    );
+    assert_eq!(highlighted_place(&world).as_deref(), Some("Auto"));
+
+    type_text(&mut world, "sandbox");
+    assert_eq!(places(&world), ["# AI-SANDBOX", "attn main"]);
+
+    for _ in 0.."sandbox".len() {
+        press(&mut world, Key::Backspace);
+    }
+    type_text(&mut world, "automations");
+    assert_eq!(places(&world), ["# MAC", "attn-automations automations"]);
+    press(&mut world, Key::Enter);
+
+    let sent = spawns(&world);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["cwd"], AUTOMATIONS);
+    assert!(sent[0]["repository"].is_null());
+    assert!(sent[0]["host"].is_null());
+}
+
+#[test]
+fn clone_here_starts_the_repository_on_that_machine() {
+    let mut world = world(true);
+    press(&mut world, Key::Right);
+    type_text(&mut world, "lab");
+    assert_eq!(
+        places(&world),
+        ["# LAB", "clone here", "# FIELD-LAB", "lost"]
+    );
+
+    press(&mut world, Key::Enter);
+
+    let sent = spawns(&world);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["repository"], IDENTITY);
+    assert_eq!(sent[0]["host"], LAB);
+}
+
+#[test]
+fn right_on_a_clone_opens_its_worktrees_on_its_machine_and_escape_comes_back() {
+    let mut world = world(true);
+    press(&mut world, Key::Right);
+    type_text(&mut world, "sandbox");
+
+    press(&mut world, Key::Right);
+
+    let asked = world.daemon.sent_of("get_repo_info");
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0]["repo"], ATTN);
+    assert_eq!(asked[0]["host"], SANDBOX);
+    assert!(!options(&world, "new-session.where.row.").is_empty());
+
+    press(&mut world, Key::Escape);
+    assert_eq!(places(&world), ["# AI-SANDBOX", "attn main"]);
+}
+
+#[test]
+fn the_pin_and_the_default_clone_are_sent_and_marked_and_undone_by_the_same_chord() {
+    let mut world = world(true);
+    press(&mut world, Key::Right);
+    type_text(&mut world, "sandbox");
+
+    chord(&mut world, pin_chord());
+    let pins = world.daemon.sent_of("repository_pin");
+    assert_eq!(
+        (pins[0]["identity"].as_str(), pins[0]["machine"].as_str()),
+        (Some(IDENTITY), Some(SANDBOX))
+    );
+    assert_eq!(places(&world), ["# AI-SANDBOX ◆", "attn main"]);
+
+    chord(&mut world, default_chord());
+    let defaults = world.daemon.sent_of("repository_default_clone");
+    assert_eq!(defaults[0]["machine"], SANDBOX);
+    assert_eq!(defaults[0]["path"], ATTN);
+    assert_eq!(places(&world), ["# AI-SANDBOX ◆", "attn ★ main"]);
+
+    chord(&mut world, pin_chord());
+    chord(&mut world, default_chord());
+    let (pins, defaults) = (
+        world.daemon.sent_of("repository_pin"),
+        world.daemon.sent_of("repository_default_clone"),
+    );
+    assert!(
+        pins[1]["machine"].is_null(),
+        "the second press unpins: {:?}",
+        pins[1]
+    );
+    assert!(
+        defaults[1]["path"].is_null(),
+        "the second press clears: {:?}",
+        defaults[1]
+    );
+    assert_eq!(places(&world), ["# AI-SANDBOX", "attn main"]);
+
+    press(&mut world, Key::Escape);
+    chord(&mut world, pin_chord());
+    assert_eq!(
+        world.daemon.sent_of("repository_pin").len(),
+        2,
+        "the pin chord acts on a machine's place, not on Auto's"
+    );
+}
+
+#[test]
+fn a_machine_prefix_sends_that_machine_and_lists_only_its_places() {
+    let mut world = world(true);
+    type_text(&mut world, "ai-sandbox:attn");
+    assert_eq!(
+        rows(&world).first().map(|(name, _)| name.as_str()),
+        Some("attn")
+    );
+
+    press(&mut world, Key::Right);
+    assert_eq!(places(&world), ["# AI-SANDBOX", "attn main"]);
+    press(&mut world, Key::Escape);
+
+    press(&mut world, Key::Enter);
+    let sent = spawns(&world);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["repository"], IDENTITY);
+    assert_eq!(sent[0]["host"], SANDBOX);
+}
+
+#[test]
+fn owner_and_name_offer_a_clone_only_for_a_repository_no_known_one_starts_with() {
+    let mut world = world(true);
+    type_text(&mut world, "acme/at");
+    assert_eq!(
+        rows(&world)
+            .iter()
+            .map(|(name, _)| name.as_str())
+            .collect::<Vec<_>>(),
+        ["attn"],
+        "a name on the way to acme/attn offers nothing to clone"
+    );
+
+    for _ in 0.."acme/at".len() {
+        press(&mut world, Key::Backspace);
+    }
+    type_text(&mut world, "acme/calc");
+    let listed = rows(&world);
+    assert_eq!(listed.len(), 1, "{listed:?}");
+    assert!(
+        listed[0].1.contains("acme/calc") && listed[0].1.contains("clone"),
+        "{listed:?}"
+    );
+
+    press(&mut world, Key::Enter);
+    let sent = spawns(&world);
+    assert_eq!(sent[0]["repository"], "github.com/acme/calc");
+    assert!(sent[0]["host"].is_null());
+}
+
+#[test]
+fn with_the_feature_off_the_launcher_lists_each_machines_recents_and_asks_for_no_repositories() {
+    let mut world = world(false);
+
+    assert!(world.daemon.sent_of("repositories_read").is_empty());
+    let listed = rows(&world);
+    assert_eq!(
+        listed.iter().filter(|(name, _)| name == "attn").count(),
+        2,
+        "each machine's recent is its own row: {listed:?}"
+    );
+    press(&mut world, Key::Enter);
+    let sent = spawns(&world);
+    assert!(sent[0]["repository"].is_null());
+    assert_eq!(sent[0]["host"], SANDBOX);
+}

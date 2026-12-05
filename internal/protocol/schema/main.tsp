@@ -2797,12 +2797,6 @@ model WorktreeCreation {
   error?: string;
 }
 
-model EnsureRepoMessage {
-  cmd: "ensure_repo";
-  target_path: string;   // Where to clone (e.g., /Users/victor/projects/dashboards-go)
-  clone_url: string;     // Git clone URL (e.g., https://github.com/owner/repo.git)
-}
-
 @extension("x-on", #[#{ machine: "host" }, #{ here: true }])
 model GetRepoInfoMessage {
   cmd: "get_repo_info";
@@ -6666,14 +6660,6 @@ model InspectPathResultMessage {
   inspection?: PathInspection;
   request_id?: string;
   success: boolean;
-  error?: string;
-}
-
-model EnsureRepoResultMessage {
-  event: "ensure_repo_result";
-  target_path?: string;
-  cloned?: boolean;
-  success?: boolean;
   error?: string;
 }
 
@@ -11120,7 +11106,6 @@ alias DaemonEvent =
   | HomeUnreachableMessage
   | PluginActionResultMessage
   | RecentLocationsResultMessage
-  | EnsureRepoResultMessage
   | GetRepoInfoResultMessage
   | AutomationApplyResultMessage
   | AutomationValidateResultMessage

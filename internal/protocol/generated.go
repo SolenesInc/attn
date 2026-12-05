@@ -5789,34 +5789,6 @@ type DropOutpostCopyMessage struct {
 	Cmd string `json:"cmd"`
 }
 
-type EnsureRepoMessage struct {
-	// CloneURL corresponds to the JSON schema field "clone_url".
-	CloneURL string `json:"clone_url"`
-
-	// Cmd corresponds to the JSON schema field "cmd".
-	Cmd string `json:"cmd"`
-
-	// TargetPath corresponds to the JSON schema field "target_path".
-	TargetPath string `json:"target_path"`
-}
-
-type EnsureRepoResultMessage struct {
-	// Cloned corresponds to the JSON schema field "cloned".
-	Cloned *bool `json:"cloned,omitempty,omitzero"`
-
-	// Error corresponds to the JSON schema field "error".
-	Error *string `json:"error,omitempty,omitzero"`
-
-	// Event corresponds to the JSON schema field "event".
-	Event string `json:"event"`
-
-	// Success corresponds to the JSON schema field "success".
-	Success *bool `json:"success,omitempty,omitzero"`
-
-	// TargetPath corresponds to the JSON schema field "target_path".
-	TargetPath *string `json:"target_path,omitempty,omitzero"`
-}
-
 type EvidenceExcerpt struct {
 	// Author corresponds to the JSON schema field "author".
 	Author string `json:"author"`

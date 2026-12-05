@@ -483,8 +483,6 @@ struct Header {
     #[serde(default)]
     probe_id: Option<String>,
     #[serde(default)]
-    target_path: Option<String>,
-    #[serde(default)]
     action: Option<String>,
     #[serde(default)]
     protocol_version: Option<String>,
@@ -526,8 +524,7 @@ impl Header {
     /// The request this message answers: its `request_id`, for `spawn_result`,
     /// `rename_result` and `reload_session_result` the session id the request named, for
     /// `session_context_window_cap_result` [`context_cap_id`] of the session it names, for
-    /// `pty_input_probe_result` the input's `probe_id`, for `ensure_repo_result` the folder the
-    /// request named, and for `pr_action_result`, `refresh_prs_result` and
+    /// `pty_input_probe_result` the input's `probe_id`, and for `pr_action_result`, `refresh_prs_result` and
     /// `fetch_pr_details_result` the ids above, and for a live document's own messages
     /// [`LIVE_DOC_ID`]. The plugin commands carry no id:
     /// `plugins_updated` answers `list_plugins` as [`LIST_PLUGINS`], and
@@ -543,7 +540,6 @@ impl Header {
             "pr_action_result" => Some(pr_action_id(self.action.as_deref()?, self.id.as_deref()?)),
             "refresh_prs_result" => Some(REFRESH_PRS_ID.to_owned()),
             "fetch_pr_details_result" => Some(FETCH_PR_DETAILS_ID.to_owned()),
-            "ensure_repo_result" => self.target_path.clone(),
             "live_doc_ops" | "live_doc_refused" => Some(LIVE_DOC_ID.to_owned()),
             "live_doc_snapshot" => Some(
                 self.request_id

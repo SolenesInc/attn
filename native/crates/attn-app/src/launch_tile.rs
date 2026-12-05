@@ -229,10 +229,13 @@ fn made_worktree(session: &Session, launch: &SessionLaunch, facts: &Facts) -> Op
 }
 
 fn place(session: &Session, facts: &Facts) -> String {
-    match crate::desktop::host::outpost_of(session, &facts.outposts) {
-        Some(outpost) => format!("{} · {outpost}", session.directory),
-        None => session.directory.clone(),
-    }
+    let outpost = crate::desktop::host::outpost_of(session, &facts.outposts);
+    [Some(session.directory.clone()), outpost]
+        .into_iter()
+        .flatten()
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" · ")
 }
 
 fn steps(session: &Session, launch: &SessionLaunch, facts: &Facts, now_ms: i64) -> Checklist {
@@ -348,6 +351,7 @@ fn open_terminal(state: &mut State, session: &str, tx: &mut Tx) {
             label: None,
             host,
             worktree: None,
+            repository: None,
         },
         tx,
     );

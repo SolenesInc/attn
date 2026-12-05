@@ -115,7 +115,7 @@ func (d *Daemon) makeWorktree(ctx context.Context, protection foregroundCleanupP
 		path, branch = r.path(), r.localBranch()
 		err = d.gitExecution().Run(ctx, gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) error {
 			if r.existing {
-				return checkOutWorktree(ctx, client, r.mainRepo, r.branch, path)
+				return d.checkOutWorktree(ctx, client, r.mainRepo, r.branch, path)
 			}
 			d.fetchStartingPoint(ctx, client, r.mainRepo, r.startingFrom)
 			return client.CreateWorktreeFromPoint(ctx, r.mainRepo, r.branch, path, r.startingFrom)
@@ -141,11 +141,12 @@ func (d *Daemon) fetchStartingPoint(ctx context.Context, client *git.Client, mai
 	}
 }
 
-func checkOutWorktree(ctx context.Context, client *git.Client, mainRepo, branch, path string) error {
+func (d *Daemon) checkOutWorktree(ctx context.Context, client *git.Client, mainRepo, branch, path string) error {
 	if err := client.PruneWorktrees(ctx, mainRepo); err != nil {
 		return err
 	}
 	if strings.HasPrefix(branch, "origin/") {
+		d.fetchStartingPoint(ctx, client, mainRepo, branch)
 		_, err := client.CreateWorktreeFromRemoteBranch(ctx, mainRepo, branch, path)
 		return err
 	}
