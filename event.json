@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Remote replacement ending at the caret moves subsequent typing before it",
+  "at": "2026-12-05T22:05:10.686Z",
+  "detail": "Caret mapping for a nonempty replacement should preserve its trailing boundary. Currently the next input can appear before the replacement.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/notebook/live.rs",
+    "line": 48
+  },
+  "culprit": "44fa937387c9bd273a2552eddbe38bc7bc68ae43"
+}
