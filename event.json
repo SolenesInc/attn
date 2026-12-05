@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Notebook recovery can duplicate text in the document and file",
+  "at": "2026-12-05T20:51:13.653Z",
+  "detail": "Recovery reconciles against an older persisted baseline after a completed file write, and can apply an edit twice. The reviewer observed duplicated text at 5fb23b2c5. The Notebook owner independently confirmed the document and file were both affected at a656b2426 and assigned repair to s-8ndw1z.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/livedoc.go",
+    "line": 577
+  },
+  "culprit": "b8bee34b53a6f62f2a31294edf2059a07a365500"
+}
