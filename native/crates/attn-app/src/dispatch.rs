@@ -42,6 +42,13 @@ pub(crate) fn run(state: &mut State, action: Action, tx: &mut Tx) -> Outcome {
             Outcome::Unavailable
         };
     }
+    if action == Action::NotebookToggleFiles {
+        return if crate::notebook::toggle_files(state, tx) {
+            Outcome::Ran
+        } else {
+            Outcome::Unavailable
+        };
+    }
     if action == Action::TerminalLabelIds {
         return if crate::hints::start(state, tx) {
             Outcome::Ran

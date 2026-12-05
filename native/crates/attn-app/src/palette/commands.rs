@@ -360,6 +360,26 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
         )
         .shortcut(Some(Action::NotebookOpenFullscreen)),
     );
+    if crate::notebook::keys_act_on_one(state) {
+        commands.push(
+            Command::new(
+                "notebook-files",
+                "Toggle Notebook files",
+                &[
+                    "notebook",
+                    "files",
+                    "tree",
+                    "outline",
+                    "headings",
+                    "page",
+                    "backlinks",
+                ],
+                Action::NotebookToggleFiles,
+            )
+            .describe("The note's folder, its headings and the notes that link to it")
+            .shortcut(Some(Action::NotebookToggleFiles)),
+        );
+    }
     commands.push(
         Command::new(
             "open-markdown-file",

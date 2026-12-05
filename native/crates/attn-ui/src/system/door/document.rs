@@ -16,11 +16,39 @@ pub(crate) const fn style(role: Reading) -> TextStyle {
     }
 }
 
-pub(crate) const fn written(role: Reading) -> TextStyle {
-    let typed = style(role).features("'liga' 0, 'calt' 0");
+/// The size, weight and line of each role as a person writes a note in it: a book's text at 19
+/// on a line of 1.72, headings in the text's face a step apart, code smaller and tighter, and a
+/// table's cells in the interface's face, since a table is read across rather than along.
+const fn written_metrics(role: Reading) -> (f32, f32, f32) {
     match role {
-        Reading::Code | Reading::InlineCode => typed,
-        _ => super::serif(typed),
+        Reading::Text => (19.0, 400.0, 33.0),
+        Reading::Title => (36.0, 600.0, 42.0),
+        Reading::Heading => (23.0, 600.0, 30.0),
+        Reading::Subheading => (19.0, 600.0, 33.0),
+        Reading::Item => (16.0, 400.0, 24.0),
+        Reading::Code => (13.5, 400.0, 22.0),
+        Reading::InlineCode => (16.0, 400.0, 22.0),
+        Reading::Diagram => (16.0, 400.0, 24.0),
+    }
+}
+
+pub(crate) const fn written_mark() -> TextStyle {
+    TextStyle::new(13.0, 400.0)
+        .lh(22.0)
+        .family(super::WRITTEN_MONO)
+        .features("'liga' 0, 'calt' 0")
+}
+
+pub(crate) const fn written(role: Reading) -> TextStyle {
+    let (size, weight, line) = written_metrics(role);
+    let typed = TextStyle::new(size, weight)
+        .lh(line)
+        .features("'liga' 0, 'calt' 0");
+    match role {
+        Reading::Code | Reading::InlineCode => typed.family(super::WRITTEN_MONO),
+        Reading::Item | Reading::Diagram => typed,
+        Reading::Title => typed.family(super::WRITTEN).tracking(-0.4),
+        _ => typed.family(super::WRITTEN),
     }
 }
 

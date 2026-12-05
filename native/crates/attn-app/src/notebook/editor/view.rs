@@ -6,12 +6,15 @@ use std::borrow::Cow;
 
 use attn_ui::Tokens;
 use attn_ui::blocks::{Card, Surface};
-use attn_ui::system::{Reading, Tone, Type, read_aside, tag, words, written_as, written_cell};
+use attn_ui::system::{
+    Reading, Tone, Type, WRITTEN_GUTTER, WRITTEN_MEASURE, hung_marks, read_aside, tag, words,
+    written_as, written_cell,
+};
 use rune::text::{Span, TextHighlight};
 use rune::{Color, El, GrowthSpec, Phase, Tx, col, el, rich, row, text};
 
 use super::markdown::{LineKind, Shown, Style};
-use super::{Editor, Pos};
+use super::{CODE_BAND_INSET, Editor, Pos};
 use crate::State;
 
 /// How far left of a quoted line's text its rail is drawn.
@@ -30,8 +33,10 @@ pub(crate) type Access = for<'a> fn(&'a mut State, &str) -> Option<&'a mut Edito
 /// How the editor finds itself in the window's state to build a row.
 pub(crate) type Read = for<'a> fn(&'a State, &str) -> Option<&'a Editor>;
 
-/// The editor keyed `key`, labelled `label` for assistive technology. Rows build only near the
-/// viewport, each keyed by its line's id so a row keeps its layout while lines come and go.
+/// The editor keyed `key`, labelled `label` for assistive technology, its lines at the
+/// manuscript's measure centred across the page, hanging the caret's marks in the gutter when the
+/// page leaves one. Rows build only near the viewport, each keyed by its line's id so a row keeps
+/// its layout while lines come and go.
 pub(crate) fn view(
     editor: &Editor,
     key: &str,
@@ -45,6 +50,8 @@ pub(crate) fn view(
     let rows = col()
         .key(format!("{key}.rows"))
         .w_full()
+        .max_w(WRITTEN_MEASURE)
+        .self_center()
         .growth(GrowthSpec::default())
         .virtual_rows(
             editor.doc.len(),
@@ -76,7 +83,7 @@ pub(crate) fn view(
     let key_for_width = key.to_owned();
     let key_for_outside = key.to_owned();
     let key_for_focus = key.to_owned();
-    col()
+    let textbox = col()
         .key(key.to_owned())
         .role("textbox")
         .label(label)
@@ -111,12 +118,6 @@ pub(crate) fn view(
                 state.notebook.revision += 1;
             }
         })
-        .on_layout(move |state: &mut State, r: [f32; 4]| {
-            let moved = read(state, &key_for_width).is_some_and(|e| (e.width - r[2]).abs() > 0.5);
-            if moved && let Some(editor) = access(state, &key_for_width) {
-                editor.width = r[2];
-            }
-        })
         .on_key(move |state: &mut State, ev, tx: &mut Tx| {
             let now = tx.clock();
             let Some(editor) = access(state, &key_for_keys) else {
@@ -134,7 +135,27 @@ pub(crate) fn view(
             }
             handled
         })
-        .child(rows)
+        .child(rows);
+    row()
+        .key(format!("{key}.page"))
+        .w_full()
+        .justify_center()
+        .on_layout(move |state: &mut State, r: [f32; 4]| {
+            let width = r[2].min(WRITTEN_MEASURE);
+            let margin = (r[2] - width) / 2.0;
+            let gutter = if margin >= WRITTEN_GUTTER {
+                margin
+            } else {
+                0.0
+            };
+            let moved = read(state, &key_for_width)
+                .is_some_and(|e| (e.width - width).abs() > 0.5 || (e.gutter - gutter).abs() > 0.5);
+            if moved && let Some(editor) = access(state, &key_for_width) {
+                editor.width = width;
+                editor.gutter = gutter;
+            }
+        })
+        .child(textbox)
 }
 
 fn line_row(
@@ -173,16 +194,22 @@ fn line_row(
                 .key(row_key)
                 .with_press(key, i, access)
         }
-        LineKind::Fence | LineKind::Code | LineKind::FrontMatter { .. } => {
+        LineKind::Fence { .. } | LineKind::Code => {
             let (shown, spans, role) = editor.row_text(i, Some(t));
-            let color = if matches!(editor.kinds()[i], LineKind::Fence) {
-                t.text_tertiary
-            } else {
-                t.text_primary
+            let color = match editor.kinds()[i] {
+                LineKind::Fence { .. } => t.text_tertiary,
+                _ => t.text_primary,
             };
-            text_row(editor, key, i, &shown, spans, role, color, access, t).key(row_key)
+            let band = el()
+                .absolute(-CODE_BAND_INSET, 0.0)
+                .w(editor.width + 2.0 * CODE_BAND_INSET)
+                .h(editor.row_height(i))
+                .fill(code_band(t));
+            col().key(row_key).w_full().child(band).child(text_row(
+                editor, key, i, &shown, spans, role, color, access, t,
+            ))
         }
-        _ => {
+        LineKind::FrontMatter { .. } => {
             let (shown, spans, role) = editor.row_text(i, Some(t));
             text_row(
                 editor,
@@ -196,17 +223,27 @@ fn line_row(
                 t,
             )
             .key(row_key)
-            .description(if !shown.broken.is_empty() {
-                "Link target not found in the notebook"
-            } else {
-                ""
-            })
-            .children(shown.quote.then(|| {
-                el().absolute(-QUOTE_RAIL_OFFSET, 0.0)
-                    .w(2.0)
-                    .h(estimated_row())
-                    .fill(t.border)
-            }))
+        }
+        _ => {
+            let (shown, spans, role) = editor.row_text(i, Some(t));
+            let ink = match role {
+                Reading::Text if shown.quote => t.text_secondary,
+                Reading::Text => text_ink(t),
+                _ => t.text_primary,
+            };
+            text_row(editor, key, i, &shown, spans, role, ink, access, t)
+                .key(row_key)
+                .description(if !shown.broken.is_empty() {
+                    "Link target not found in the notebook"
+                } else {
+                    ""
+                })
+                .children(shown.quote.then(|| {
+                    el().absolute(-QUOTE_RAIL_OFFSET, 0.0)
+                        .w(2.0)
+                        .h(estimated_row())
+                        .fill(t.border)
+                }))
         }
     }
 }
@@ -219,7 +256,7 @@ pub(crate) fn spans(shown: &Shown, t: Option<&Tokens>) -> Vec<Span> {
         let span = match style {
             Style::Strong => span.bold(),
             Style::Emphasis => span.italic(),
-            Style::Code => attn_ui::system::code_span(span, t.map(|t| t.bg_elevated)),
+            Style::Code => attn_ui::system::written_code_span(span, t.map(|t| t.bg_elevated)),
             Style::Strike => span,
             Style::Link => match t {
                 Some(t) => span.color(t.accent).underline(t.accent),
@@ -240,6 +277,9 @@ pub(crate) fn spans(shown: &Shown, t: Option<&Tokens>) -> Vec<Span> {
 /// missing note in it too, underlined in dashes of the error colour and followed by its warning.
 pub(crate) fn with_theme(shown: &Shown, t: &Tokens) -> Vec<Span> {
     let mut out = spans(shown, Some(t));
+    if shown.quote {
+        out.push(Span::new(0, shown.text.len()).italic());
+    }
     if let Some(bullet) = &shown.bullet {
         out.push(Span::new(bullet.start, bullet.end).color(t.brand));
     }
@@ -318,6 +358,14 @@ fn text_row(
         .w_full()
         .text_highlights(highlights);
     let mut line = col().w_full().child(body).with_press(key, i, access);
+    if let Some((marks, [x, y])) = editor.hung_mark(i) {
+        line = line.child(
+            hung_marks(text(marks))
+                .key(format!("{key}.marks"))
+                .color(t.text_tertiary)
+                .absolute(x, y),
+        );
+    }
     if caret_here {
         let r = editor.caret_rect();
         let x = match &editor.preedit {
@@ -334,6 +382,16 @@ fn text_row(
         );
     }
     line
+}
+
+/// The ink a note's text is written in: a step under its headings.
+fn text_ink(t: &Tokens) -> Color {
+    t.text_primary.alpha(0.88)
+}
+
+/// A code block's band: the editor's ground raised half a step.
+fn code_band(t: &Tokens) -> Color {
+    t.bg_elevated.alpha(0.5)
 }
 
 fn selection_color(t: &Tokens) -> Color {

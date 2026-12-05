@@ -220,6 +220,11 @@ fn open_fullscreen(world: &mut World) {
     world.settle();
 }
 
+/// Shows the files pane of the surface keyed `surface`, as the button on its bar does.
+fn show_files(world: &mut World, surface: &str) {
+    world.gesture(|d| d.click(Target::key(format!("{surface}.fold.tree"))));
+}
+
 fn status(world: &World) -> Option<String> {
     world
         .screen()
@@ -260,38 +265,38 @@ fn the_notebook_opens_its_index_with_its_kind_outline_and_the_notes_that_link_to
             .as_deref(),
         Some("index")
     );
-    assert_eq!(
-        screen
-            .get(Target::key("notebook.document.kind"))
-            .name
-            .as_deref(),
-        Some("hub")
-    );
+    assert!(shows_line(&world, "hub"), "the note's card names its kind");
     assert!(
         screen
             .find(Target::role("navigation").name("Notebook files"))
-            .is_some()
+            .is_none(),
+        "the files pane waits until it is asked for"
     );
-    let rail = screen.get(Target::key("notebook.context"));
-    assert_eq!(rail.name.as_deref(), Some("Context"));
-    assert!(screen.find(Target::role("button").name("Index")).is_some());
-    assert!(screen.find(Target::role("button").name("Areas")).is_some());
-    assert!(screen.find(Target::role("button").name("Friday")).is_some());
     assert_eq!(
         world.daemon.sent_of("fs_read")[0]["path"],
         "knowledge/index.md"
     );
     assert!(world.daemon.sent_of("fs_read")[0].get("root").is_none());
 
-    world.gesture(|d| d.click(Target::role("button").name("Hide context rail")));
+    show_files(&mut world, "notebook");
+    let screen = world.screen();
+    assert!(
+        screen
+            .find(Target::role("navigation").name("Notebook files"))
+            .is_some()
+    );
+    assert!(screen.find(Target::role("button").name("Index")).is_some());
+    assert!(screen.find(Target::role("button").name("Areas")).is_some());
+    assert!(screen.find(Target::role("button").name("Friday")).is_some());
 
+    show_files(&mut world, "notebook");
     assert!(
         world
             .screen()
-            .find(Target::key("notebook.context"))
+            .find(Target::role("navigation").name("Notebook files"))
             .is_none()
     );
-    world.gesture(|d| d.click(Target::role("button").name("Show context rail")));
+    show_files(&mut world, "notebook");
     world.gesture(|d| d.click(Target::role("button").name("Friday")));
     assert_eq!(
         world
@@ -370,6 +375,7 @@ fn the_notebook_follows_the_disk_but_keeps_an_unsaved_edit() {
     let disk = Disk::with(&[("knowledge/index.md", INDEX)]);
     let mut world = start(&disk);
     open_fullscreen(&mut world);
+    show_files(&mut world, "notebook");
     world.gesture(|d| d.click(Target::key("notebook.file.knowledge")));
     let lists = |world: &World, folder: &str| {
         world
@@ -614,7 +620,7 @@ fn an_editor_tile_is_named_by_its_open_file_else_editor_on_its_frame_and_in_the_
 }
 
 #[test]
-fn an_editor_tile_on_a_folder_watches_it_reads_through_it_and_shows_no_notebook_rail() {
+fn an_editor_tile_on_a_folder_watches_it_reads_through_it_and_lists_no_backlinks() {
     let disk = Disk::with(&[("plan.md", PLAN), ("notes.md", "# Notes\n")]);
     let params = r#"{"root":"/work/a","path":"plan.md"}"#;
     let mut world = start_with(&disk, Some(row(vec![pane("a"), editor_tile("n", params)])));
@@ -632,13 +638,15 @@ fn an_editor_tile_on_a_folder_watches_it_reads_through_it_and_shows_no_notebook_
             .as_deref(),
         Some("plan")
     );
-    assert!(
-        screen
-            .find(Target::key("notebook.tile.n.context"))
-            .is_none()
-    );
     assert!(world.daemon.sent_of("notebook_backlinks").is_empty());
 
+    show_files(&mut world, "notebook.tile.n");
+    assert!(
+        world
+            .screen()
+            .find(Target::key("notebook.tile.n.backlinks"))
+            .is_none()
+    );
     world.gesture(|d| d.click(Target::key("notebook.tile.n.file.notes.md")));
     let read = world.daemon.sent_of("fs_read").pop().unwrap();
     assert_eq!(read["root"], "/private/work/a");
@@ -1224,6 +1232,33 @@ fn serve_index(world: &World) {
 }
 
 #[test]
+fn a_note_opened_in_place_of_another_hangs_its_marks_in_the_same_gutter() {
+    let disk = Disk::with(&[
+        ("knowledge/index.md", "# Index\n\nWords.\n"),
+        ("knowledge/rust-notes.md", "# Rust\n\nWords.\n"),
+    ]);
+    let mut world = start(&disk);
+    serve_index(&world);
+    open_fullscreen(&mut world);
+
+    world.gesture(|d| d.click(Target::key("notebook.editor.line.0")));
+    assert_eq!(hung_marks(&world, "notebook.editor").as_deref(), Some("# "));
+    world
+        .automate("run", json!({ "name": "file.open" }))
+        .unwrap();
+    world.settle();
+    world.gesture(|d| d.click(Target::key("notebook.finder.field")));
+    world.gesture(|d| d.type_text("rust"));
+    world.settle();
+    world.gesture(|d| d.press("enter"));
+    world.settle();
+    world.gesture(|d| d.click(Target::key("notebook.editor.line.0")));
+
+    assert_eq!(hung_marks(&world, "notebook.editor").as_deref(), Some("# "));
+    assert!(shows_line(&world, "Rust"));
+}
+
+#[test]
 fn the_finder_opens_a_note_by_name_inside_the_notebook_and_the_opener_once_it_closes() {
     let disk = Disk::with(&[
         ("knowledge/index.md", INDEX),
@@ -1517,6 +1552,7 @@ fn the_tree_lists_a_folder_once_however_often_it_folds_marks_the_open_file_and_s
             { "path": "knowledge", "name": "knowledge", "is_dir": true, "size": 0 }] }),
         });
     open_fullscreen(&mut world);
+    show_files(&mut world, "notebook");
     let lists = |world: &World, folder: &str| {
         world
             .daemon
@@ -1552,6 +1588,7 @@ fn a_file_the_notebook_cannot_show_opens_as_a_placeholder_without_a_read() {
     let disk = Disk::with(&[("knowledge/index.md", INDEX), ("clip.MP4", "binary")]);
     let mut world = start(&disk);
     open_fullscreen(&mut world);
+    show_files(&mut world, "notebook");
     let reads = world.daemon.sent_of("fs_read").len();
 
     world.gesture(|d| d.click(Target::key("notebook.file.clip.MP4")));
@@ -1691,6 +1728,14 @@ fn editor_text(world: &World, key: &str) -> String {
         .unwrap_or_default()
 }
 
+/// The marks the caret's line hangs before it in editor `editor`, while it hangs any.
+fn hung_marks(world: &World, editor: &str) -> Option<String> {
+    world
+        .screen()
+        .find(Target::key(format!("{editor}.marks")))
+        .and_then(|n| n.name)
+}
+
 fn shows_line(world: &World, words: &str) -> bool {
     world
         .screen()
@@ -1726,6 +1771,7 @@ fn an_outline_heading_puts_the_caret_on_its_own_heading_at_the_top_of_the_note()
     let disk = Disk::with(&[("knowledge/index.md", &twice_titled_note())]);
     let mut world = start(&disk);
     open_fullscreen(&mut world);
+    show_files(&mut world, "notebook");
     let viewport = top_of(&world, "notebook.scroll");
 
     world.gesture(|d| d.click(Target::key("notebook.outline.2")));
@@ -1734,11 +1780,17 @@ fn an_outline_heading_puts_the_caret_on_its_own_heading_at_the_top_of_the_note()
         world.screen().focused().and_then(|n| n.key).as_deref(),
         Some("notebook.editor")
     );
-    assert!(shows_line(&world, "## Steps"));
+    assert_eq!(
+        hung_marks(&world, "notebook.editor").as_deref(),
+        Some("## ")
+    );
 
     world.gesture(|d| d.click(Target::key("notebook.outline.1")));
     assert_eq!(top_of(&world, "notebook.editor.line.2"), viewport);
-    assert!(shows_line(&world, "## Steps"));
+    assert_eq!(
+        hung_marks(&world, "notebook.editor").as_deref(),
+        Some("## ")
+    );
     assert!(top_of(&world, "notebook.editor.line.63") > viewport + 500.0);
 
     world.gesture(|d| d.click(Target::key("notebook.title")));
@@ -1758,7 +1810,6 @@ fn an_outline_heading_in_an_editor_tile_on_the_notebook_scrolls_that_tile_to_it(
     let viewport = top_of(&world, "notebook.tile.n.scroll");
 
     world.gesture(|d| d.click(Target::key("notebook.tile.n.fold.tree")));
-    world.gesture(|d| d.click(Target::key("notebook.tile.n.fold.rail")));
     world.gesture(|d| d.click(Target::key("notebook.tile.n.outline.2")));
 
     assert_eq!(top_of(&world, "notebook.tile.n.editor.line.63"), viewport);
@@ -1811,16 +1862,117 @@ fn the_line_the_caret_is_on_shows_its_source_while_the_editor_has_the_keyboard()
     world.gesture(|d| d.click(Target::key("notebook.editor.line.2")));
     assert!(shows_line(&world, "See **this**."));
     assert!(shows_line(&world, "Index"));
+    assert_eq!(hung_marks(&world, "notebook.editor"), None);
 
     world.gesture(|d| d.press("up"));
     world.gesture(|d| d.press("up"));
-    assert!(shows_line(&world, "# Index"));
+    assert!(shows_line(&world, "Index"));
     assert!(shows_line(&world, "See this."));
+    let marks = world.rect("notebook.editor.marks");
+    let line = world.rect("notebook.editor.line.0");
+    assert_eq!(hung_marks(&world, "notebook.editor").as_deref(), Some("# "));
+    assert!(
+        marks[0] + marks[2] <= line[0],
+        "the heading's marks at {marks:?} hang before its line at {line:?}"
+    );
 
     world.gesture(|d| d.click(Target::key("notebook.title")));
     assert!(shows_line(&world, "Index"));
+    assert_eq!(hung_marks(&world, "notebook.editor"), None);
     world.advance(Duration::from_secs(1));
     assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn the_files_action_on_a_note_without_headings_reaches_its_page_part_and_hides_the_pane_again() {
+    let disk = Disk::with(&[("knowledge/index.md", "Only words here.\n")]);
+    let mut world = start(&disk);
+    open_fullscreen(&mut world);
+    world.gesture(|d| d.click(Target::key("notebook.editor.line.0")));
+    let focused = |world: &World| world.screen().focused().and_then(|n| n.key);
+
+    super::keys::press(&mut world, &Action::NotebookToggleFiles);
+    assert!(world.screen().find(Target::key("notebook.files")).is_some());
+    assert_eq!(focused(&world).as_deref(), Some("notebook.outline"));
+
+    super::keys::press(&mut world, &Action::NotebookToggleFiles);
+    assert!(world.screen().find(Target::key("notebook.files")).is_none());
+    assert_eq!(focused(&world).as_deref(), Some("notebook.editor"));
+}
+
+#[test]
+fn a_press_in_the_page_s_margin_keeps_the_keyboard_in_the_note() {
+    let disk = Disk::with(&[("knowledge/index.md", "# Index\n\nSome words.\n")]);
+    let mut world = start(&disk);
+    open_fullscreen(&mut world);
+    world.gesture(|d| d.click(Target::key("notebook.editor.line.2")));
+    let [left, top, _, height] = world.rect("notebook.editor.line.2");
+    assert!(
+        left - 40.0 > world.rect("notebook.editor")[0],
+        "the page has a margin"
+    );
+    let beside = ((left - 40.0) as f32, (top + height / 2.0) as f32);
+
+    world.gesture(|d| d.click_at(beside));
+    world.gesture(|d| d.type_text("X"));
+
+    assert_eq!(
+        world.screen().focused().and_then(|n| n.key).as_deref(),
+        Some("notebook.editor")
+    );
+    assert!(editor_text(&world, "notebook.editor").contains('X'));
+}
+
+#[test]
+fn the_caret_at_the_start_of_a_hung_line_stands_before_its_marks() {
+    let disk = Disk::with(&[("knowledge/index.md", "## A heading here\n")]);
+    let mut world = start(&disk);
+    open_fullscreen(&mut world);
+    world.gesture(|d| {
+        d.click(Target::key("notebook.editor.line.0"));
+        d.press("home");
+        d.press("home");
+    });
+    assert_eq!(
+        hung_marks(&world, "notebook.editor").as_deref(),
+        Some("## ")
+    );
+    let caret = world.rect("notebook.editor.caret")[0];
+    let marks = world.rect("notebook.editor.marks")[0];
+    assert!(
+        (caret - marks).abs() < 1.0,
+        "the caret at {caret} stands where the marks start, at {marks}"
+    );
+}
+
+#[test]
+fn a_fence_too_wide_for_the_gutter_keeps_its_line() {
+    let fence = "```typescript title=src/a-file-name-far-too-long-to-hang-in-any-gutter.ts";
+    let disk = Disk::with(&[("knowledge/index.md", &format!("{fence}\nlet a = 1;\n```\n"))]);
+    let mut world = start(&disk);
+    open_fullscreen(&mut world);
+    world.gesture(|d| d.click(Target::key("notebook.editor.line.1")));
+
+    assert!(shows_line(&world, fence));
+    assert_eq!(
+        hung_marks(&world, "notebook.editor").as_deref(),
+        Some("```")
+    );
+}
+
+#[test]
+fn a_page_too_narrow_for_a_gutter_keeps_the_caret_s_marks_in_its_line() {
+    let disk = Disk::with(&[("knowledge/index.md", "# Index\n\nSee **this**.\n")]);
+    let params = r#"{"path":"knowledge/index.md"}"#;
+    let mut world = start_with(&disk, Some(row(vec![pane("a"), editor_tile("n", params)])));
+    let page = world.rect("notebook.tile.n.editor.page")[2];
+    assert!(
+        page < 640.0 + 2.0 * 72.0,
+        "a tile of {page} pt leaves no gutter beside the measure"
+    );
+    world.gesture(|d| d.click(Target::key("notebook.tile.n.editor.line.0")));
+    assert!(shows_line(&world, "# Index"));
+    assert_eq!(hung_marks(&world, "notebook.tile.n.editor"), None);
 }
 
 #[test]
@@ -2308,6 +2460,7 @@ fn opening_another_note_while_a_save_is_in_flight_waits_for_it_then_opens() {
     ]);
     let mut world = start(&disk);
     open_fullscreen(&mut world);
+    show_files(&mut world, "notebook");
     world.daemon.answer_in_turn("fs_write", [Answer::Hold]);
     type_at_end(&mut world, "Kept.");
     world.advance(Duration::from_millis(700));
@@ -2650,33 +2803,53 @@ fn a_table_cell_with_an_escaped_pipe_keeps_every_cell_of_its_row() {
 }
 
 #[test]
-fn a_narrow_editor_tile_folds_its_rail_until_the_user_unfolds_it() {
-    let disk = Disk::with(&[("knowledge/index.md", INDEX)]);
-    let mut world = start_with(
-        &disk,
-        Some(row(vec![pane("a"), editor_tile("n", "knowledge/index.md")])),
+fn the_files_action_takes_the_keyboard_to_the_note_s_headings_and_back_to_the_note() {
+    let disk = Disk::with(&[("knowledge/index.md", &twice_titled_note())]);
+    let mut world = start(&disk);
+    open_fullscreen(&mut world);
+    let viewport = top_of(&world, "notebook.scroll");
+    let focused = |world: &World| world.screen().focused().and_then(|n| n.key);
+    let files = |world: &World| world.screen().find(Target::key("notebook.files")).is_some();
+    let toggle = |world: &mut World| super::keys::press(world, &Action::NotebookToggleFiles);
+    world.gesture(|d| d.click(Target::key("notebook.editor.line.3")));
+
+    toggle(&mut world);
+    assert!(files(&world));
+    assert_eq!(focused(&world).as_deref(), Some("notebook.outline.0"));
+    world.gesture(|d| {
+        d.press("down");
+        d.press("down");
+        d.press("enter");
+    });
+    assert_eq!(top_of(&world, "notebook.editor.line.63"), viewport);
+    assert_eq!(focused(&world).as_deref(), Some("notebook.editor"));
+    assert!(files(&world), "choosing a heading leaves the pane open");
+
+    toggle(&mut world);
+    assert_eq!(focused(&world).as_deref(), Some("notebook.outline.0"));
+    toggle(&mut world);
+    assert!(!files(&world));
+    assert_eq!(focused(&world).as_deref(), Some("notebook.editor"));
+    assert_eq!(
+        top_of(&world, "notebook.editor.line.63"),
+        viewport,
+        "the note stays where it was"
     );
-    let width = world
-        .screen()
-        .bounds(Target::key("notebook.tile.n.surface"))
-        .unwrap()[2];
-    assert!(
-        (620.0..900.0).contains(&width),
-        "a tile of {width} pt keeps its tree and folds its rail"
+    assert_eq!(
+        hung_marks(&world, "notebook.editor").as_deref(),
+        Some("## "),
+        "the caret's heading shows its marks again"
     );
-    let screen = world.screen();
-    assert!(screen.find(Target::key("notebook.tile.n.files")).is_some());
-    assert!(
-        screen
-            .find(Target::key("notebook.tile.n.context"))
-            .is_none()
-    );
-    world.gesture(|d| d.click(Target::key("notebook.tile.n.fold.rail")));
     assert!(
         world
             .screen()
-            .find(Target::key("notebook.tile.n.context"))
+            .find(Target::key("notebook.editor.caret"))
             .is_some()
+    );
+    assert_eq!(
+        editor_text(&world, "notebook.editor"),
+        twice_titled_note(),
+        "no key went into the note"
     );
     world.advance(Duration::from_secs(1));
     assert!(world.runtime_is_at_rest());
@@ -3130,7 +3303,6 @@ fn a_press_on_an_outline_heading_in_an_inactive_editor_tile_takes_the_tile_and_i
     let params = r#"{"path":"knowledge/plan.md"}"#;
     let mut world = start_with(&disk, Some(row(vec![pane("a"), editor_tile("n", params)])));
     world.gesture(|d| d.click(Target::key("notebook.tile.n.fold.tree")));
-    world.gesture(|d| d.click(Target::key("notebook.tile.n.fold.rail")));
     world.gesture(|d| d.click(Target::key("tile.a")));
     let keyboard = |world: &mut World| {
         world.automate("state", json!({"of": "window"})).unwrap()["keyboard"]["pane"].clone()
@@ -3174,24 +3346,24 @@ fn the_title_bars_notebook_button_opens_the_notebook_over_the_window() {
 }
 
 #[test]
-fn the_tree_says_it_is_loading_on_the_line_of_the_notebook_s_title() {
+fn the_files_pane_says_it_is_loading_while_the_folder_is_listed() {
     let disk = Disk::with(&[("knowledge/index.md", INDEX)]);
     let mut world = start(&disk);
     world.daemon.answer_in_turn("fs_list", [Answer::Hold]);
     open_fullscreen(&mut world);
-    let title = world.rect("notebook.title");
-    let loading = world.rect("notebook.files.loading");
-    assert!(
-        (loading[0] - title[0]).abs() <= 0.5,
-        "the tree says Loading… at {}, the title starts at {}",
-        loading[0],
-        title[0]
+    show_files(&mut world, "notebook");
+    assert_eq!(
+        world
+            .screen()
+            .get(Target::key("notebook.files.loading"))
+            .name
+            .as_deref(),
+        Some("Loading…")
     );
 }
 
 #[test]
-fn the_fullscreen_notebook_in_the_smallest_window_folds_its_tree_and_rail_so_the_note_keeps_its_room()
- {
+fn the_fullscreen_notebook_in_the_smallest_window_gives_the_note_its_room() {
     let disk = Disk::with(&[("knowledge/index.md", INDEX)]);
     let mut world = start(&disk);
     world.resize((533.0, 400.0));
@@ -3199,7 +3371,7 @@ fn the_fullscreen_notebook_in_the_smallest_window_folds_its_tree_and_rail_so_the
     let screen = world.screen();
     assert!(
         screen.find(Target::key("notebook.files")).is_none(),
-        "the tree stays open"
+        "the files pane shows before anyone asks for it"
     );
     let note = world.rect("notebook.scroll");
     const ROOM_FOR_A_NOTE: f64 = 400.0;
@@ -3215,6 +3387,7 @@ fn the_file_tree_is_the_notebook_files_landmark_that_scrolls() {
     let disk = Disk::with(&[("knowledge/index.md", INDEX)]);
     let mut world = start(&disk);
     open_fullscreen(&mut world);
+    show_files(&mut world, "notebook");
     let tree = world.screen().get(Target::key("notebook.files"));
     assert_eq!(
         (tree.role.as_str(), tree.name.as_deref()),

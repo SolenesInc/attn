@@ -26,6 +26,7 @@ pub struct Inspector {
     label: String,
     kicker: Option<El>,
     parts: Vec<El>,
+    before: bool,
 }
 
 impl Inspector {
@@ -37,6 +38,7 @@ impl Inspector {
             label: "Details".to_owned(),
             kicker: None,
             parts: Vec::new(),
+            before: false,
         }
     }
 
@@ -49,7 +51,15 @@ impl Inspector {
             label: label.into(),
             kicker: None,
             parts: Vec::new(),
+            before: false,
         }
+    }
+
+    /// The column stands before the content, as the files and the outline beside a note: read
+    /// as navigation, its rule on its far edge.
+    pub fn before(mut self) -> Self {
+        self.before = true;
+        self
     }
 
     /// A block of the column, such as a part that opens and closes, across its width.
@@ -73,16 +83,21 @@ impl Inspector {
 
     pub fn build(self, t: &Tokens) -> El {
         let (key, label) = (self.key.clone(), self.label.clone());
+        let before = self.before;
         let column = self.column(t);
+        let (role, rule) = match before {
+            true => ("navigation", [0.0, 1.0, 0.0, 0.0]),
+            false => ("complementary", [0.0, 0.0, 0.0, 1.0]),
+        };
         col()
             .key(key)
-            .role("complementary")
+            .role(role)
             .label(label)
             .w_frac(SHARE)
             .min_w(NARROWEST)
             .max_w(WIDEST)
             .h_full()
-            .border_sides([0.0, 0.0, 0.0, 1.0], t.border_subtle)
+            .border_sides(rule, t.border_subtle)
             .scroll(rune::ScrollSpec {
                 stick_bottom: false,
             })

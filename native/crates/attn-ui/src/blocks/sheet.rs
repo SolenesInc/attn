@@ -3,10 +3,11 @@ use rune::{El, col, row};
 use super::block::{Block, Opens, Room, bounded, inner_gap, page_gap, scrolling, spaced};
 use super::notice::Notice;
 use crate::Tokens;
-use crate::system::{Radius, Said, Size, Space, Type, door, words};
+use crate::system::{Radius, Said, Size, Space, Type, WRITTEN_MEASURE, door, words};
 
 const NOTICES_GAP: Space = Space::S12;
 const NOTICES_INSET_Y: Space = Space::S12;
+const BODY_SIDE: Space = Space::S16;
 
 /// A panel beside the content, such as a drawer or a form: its title with controls beside it
 /// and its close button, then what went wrong that must stay in view, then its blocks in a
@@ -33,6 +34,7 @@ pub struct Sheet {
     body_key: Option<String>,
     blocks: Vec<Block>,
     footer: Vec<Block>,
+    manuscript: bool,
 }
 
 impl Sheet {
@@ -62,6 +64,7 @@ impl Sheet {
             body_key: None,
             blocks: Vec::new(),
             footer: Vec::new(),
+            manuscript: false,
         }
     }
 
@@ -168,6 +171,16 @@ impl Sheet {
         self
     }
 
+    /// A page a person writes on, such as a note: nothing ruled between its parts, its title
+    /// line and footer quiet, and its body set at [`WRITTEN_MEASURE`] with room above it. A
+    /// block written on the page runs across it ([`Block::wide`]) and keeps its own measure,
+    /// with a gutter before it for the marks of the line being written when the page has room.
+    pub fn manuscript(mut self) -> Self {
+        self.manuscript = true;
+        self.measure.get_or_insert(WRITTEN_MEASURE);
+        self
+    }
+
     /// The sheet lies on a panel of its own over the window, apart from what is under it.
     pub fn framed(mut self) -> Self {
         self.framed = true;
@@ -247,13 +260,19 @@ impl Sheet {
             .child(title)
             .children(self.aside)
             .children(self.close);
+        let rule = |e: El, sides: [f32; 4]| match self.manuscript {
+            true => e,
+            false => e.border_sides(sides, t.border_subtle),
+        };
         let header = if self.strip {
             door::sides(header, Space::S8, Space::S16)
                 .h(Space::S16.pt() + Size::Compact.height() + Space::S12.pt())
+        } else if self.manuscript {
+            door::frame(header, Space::S8, Space::S12, Space::S8)
         } else {
             door::frame(header, Space::S16, Space::S16, Space::S12)
-        }
-        .border_sides([0.0, 0.0, 1.0, 0.0], t.border_subtle);
+        };
+        let header = rule(header, [0.0, 0.0, 1.0, 0.0]);
         let room_key = format!("{key}.room");
         let top_key = format!("{key}.top");
         let top_height = self
@@ -263,8 +282,8 @@ impl Sheet {
             .map_or(0.0, |[_, h]| h);
         let top = self.top.map(|top| {
             let band = door::frame(col().w_full().child(top), Space::S4, Space::S16, Space::S4)
-                .key(top_key)
-                .border_sides([0.0, 0.0, 1.0, 0.0], t.border_subtle);
+                .key(top_key);
+            let band = rule(band, [0.0, 0.0, 1.0, 0.0]);
             match self.top_floor {
                 Some(floor) => band
                     .min_h(floor + 2.0 * Space::S4.pt() + 1.0)
@@ -280,8 +299,8 @@ impl Sheet {
                 + 2.0 * NOTICES_INSET_Y.pt();
             let notices = door::gap(col().w_full(), NOTICES_GAP)
                 .children(self.notices.into_iter().map(|notice| notice.pinned(t)));
-            let band = door::frame(notices, NOTICES_INSET_Y, Space::S16, NOTICES_INSET_Y)
-                .border_sides([0.0, 0.0, 1.0, 0.0], t.border_subtle);
+            let band = door::frame(notices, NOTICES_INSET_Y, Space::S16, NOTICES_INSET_Y);
+            let band = rule(band, [0.0, 0.0, 1.0, 0.0]);
             match spare.filter(|spare| *spare < floor) {
                 Some(spare) => scrolling(
                     col()
@@ -311,12 +330,11 @@ impl Sheet {
                 };
                 let blocks =
                     spaced(blocks, page_gap, Some(t.border_subtle)).key(format!("{key}.column"));
-                let blocks = door::frame(
-                    col().w_full().child(blocks),
-                    Space::S16,
-                    Space::S16,
-                    Space::S24,
-                );
+                let (above, below) = match self.manuscript {
+                    true => (Space::S32, Space::S32),
+                    false => (Space::S16, Space::S24),
+                };
+                let blocks = door::frame(col().w_full().child(blocks), above, BODY_SIDE, below);
                 let body = match self.article {
                     Some((article, label)) => col().key(article).role("article").label(label),
                     None => col().key(
@@ -334,14 +352,18 @@ impl Sheet {
             }
         };
         let footer = (!self.footer.is_empty()).then(|| {
-            door::frame(
+            let (above, below) = match self.manuscript {
+                true => (Space::S4, Space::S8),
+                false => (Space::S12, Space::S16),
+            };
+            let footer = door::frame(
                 spaced(self.footer, inner_gap, None),
-                Space::S12,
+                above,
                 Space::S16,
-                Space::S16,
+                below,
             )
-            .key(format!("{key}.actions"))
-            .border_sides([1.0, 0.0, 0.0, 0.0], t.border_subtle)
+            .key(format!("{key}.actions"));
+            rule(footer, [1.0, 0.0, 0.0, 0.0])
         });
         let room = col()
             .key(room_key)

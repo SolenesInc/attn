@@ -18,7 +18,10 @@ pub(crate) use doc::{Doc, Kind, Pos};
 pub(crate) use keys::{on_key, paste};
 pub(crate) use view::view;
 
-use markdown::{LineKind, Shown};
+use markdown::{LineKind, Marks, Shown};
+
+/// How far a code block's band reaches past its text on each side.
+pub(crate) const CODE_BAND_INSET: f32 = 16.0;
 
 /// The height in which `lines` of the note's body always show whole, wherever it is scrolled:
 /// a line cut at one edge leaves its rest at the other.
@@ -34,6 +37,9 @@ pub(crate) struct Editor {
     goal_x: Option<f32>,
     /// The width rows wrap at, in points, as the editor last laid out.
     pub(crate) width: f32,
+    /// The room the page leaves before the lines, where the caret's block hangs its marks when
+    /// they fit; none on a page too narrow for a gutter. Set with `width`, as laid out.
+    pub(crate) gutter: f32,
     /// What an input method is composing at the caret, drawn there and never saved.
     pub(crate) preedit: Option<String>,
     /// A press that toggled a task box: the rest of its gesture moves nothing.
@@ -63,6 +69,7 @@ impl Editor {
             focused: false,
             goal_x: None,
             width: 600.0,
+            gutter: 0.0,
             preedit: None,
             toggling: false,
             missing: Default::default(),
@@ -102,10 +109,21 @@ impl Editor {
         self.focused && a.line <= i && i <= b.line
     }
 
-    /// How line `i` shows, its source when `active`, else its markdown with a link to a
-    /// missing note marked broken.
+    /// How line `i` shows, its source when `active` with its block's marks hung where the
+    /// page leaves room, else its markdown with a link to a missing note marked broken.
     fn shown(&self, i: usize, active: bool) -> Shown {
-        let mut shown = markdown::shown(self.doc.line(i), active);
+        let line = self.doc.line(i);
+        let marks = match (active, self.gutter > 0.0) {
+            (false, _) => Marks::Hidden,
+            (true, false) => Marks::Inline,
+            (true, true) => Marks::Hung,
+        };
+        let mut shown = markdown::shown(line, marks);
+        if let Some(hung) = &shown.hung
+            && !self.hang_fits(&line[hung.source.clone()], i)
+        {
+            shown = markdown::shown(line, Marks::Inline);
+        }
         if !active {
             for link in 0..shown.links.len() {
                 let (range, href) = shown.links[link].clone();
@@ -144,13 +162,9 @@ impl Editor {
         t: Option<&attn_ui::Tokens>,
     ) -> (Shown, Vec<Span>, Reading) {
         match self.kinds()[i] {
-            LineKind::Fence | LineKind::Code | LineKind::FrontMatter { .. } => {
-                let line = self.doc.line(i);
-                (
-                    Shown::raw(line),
-                    vec![Span::new(0, line.len()).mono()],
-                    Reading::Code,
-                )
+            LineKind::Fence { .. } => (self.fence(i), Vec::new(), Reading::Code),
+            LineKind::Code | LineKind::FrontMatter { .. } => {
+                (Shown::raw(self.doc.line(i)), Vec::new(), Reading::Code)
             }
             _ => {
                 let shown = self.shown(i, active);
@@ -162,6 +176,100 @@ impl Editor {
                 (shown, spans, role)
             }
         }
+    }
+
+    /// How fence line `i` shows: nothing while the caret is outside its code block, which then
+    /// draws it as the block's edge; inside, its source, hung before the line when the page
+    /// leaves room.
+    fn fence(&self, i: usize) -> Shown {
+        let line = self.doc.line(i);
+        match (self.touches(&self.code_block(i)), self.hang_fits(line, i)) {
+            (false, _) => Shown::default(),
+            (true, false) => Shown::raw(line),
+            (true, true) => Shown::hung_whole(line),
+        }
+    }
+
+    /// Whether `marks` of line `i` fit in the gutter, clear of the line's edge.
+    fn hang_fits(&self, marks: &str, i: usize) -> bool {
+        let needs = rune::text::advance(marks, attn_ui::system::written_mark())
+            + attn_ui::system::WRITTEN_MARK_GAP
+            + self.edge_before(i);
+        self.gutter > 0.0 && needs <= self.gutter
+    }
+
+    /// The lines of the code block line `i` is in, its fences with them; an unclosed block
+    /// runs to the note's end.
+    pub(crate) fn code_block(&self, i: usize) -> std::ops::Range<usize> {
+        let kinds = self.kinds();
+        let opening = |j: usize| matches!(kinds[j], LineKind::Fence { open: true });
+        let start = match kinds[i] {
+            LineKind::Fence { open: true } => i,
+            _ => (0..i).rev().find(|&j| opening(j)).unwrap_or(i),
+        };
+        let end = (start + 1..kinds.len())
+            .find(|&j| matches!(kinds[j], LineKind::Fence { open: false }))
+            .map_or(kinds.len(), |j| j + 1);
+        start..end
+    }
+
+    /// The marks line `i` hangs before it, and where they draw within its row: `[x, y]` of
+    /// their first letter, x before the line's start.
+    pub(crate) fn hung_mark(&self, i: usize) -> Option<(String, [f32; 2])> {
+        let (layout, shown) = self.laid_out(i, self.active(i));
+        let hung = shown.hung.as_ref()?;
+        let marks = self.doc.line(i)[hung.source.clone()].to_owned();
+        let mark = attn_ui::system::written_mark();
+        let before = Selection::from(Cursor::from_byte_index(
+            &layout,
+            hung.before,
+            Affinity::Downstream,
+        ))
+        .focus()
+        .geometry(&layout, 1.0)
+        .x0 as f32;
+        let x = before
+            - self.edge_before(i)
+            - attn_ui::system::WRITTEN_MARK_GAP
+            - rune::text::advance(&marks, mark);
+        let line = layout.lines().next().map_or(mark.line_px(), |l| {
+            let m = l.metrics();
+            m.block_max_coord - m.block_min_coord
+        });
+        Some((marks, [x, (line - mark.line_px()) / 2.0]))
+    }
+
+    /// How tall row `i` stands as it draws now.
+    pub(crate) fn row_height(&self, i: usize) -> f32 {
+        self.laid_out(i, self.active(i)).0.height()
+    }
+
+    /// How far before its text a row draws its own edge, which its hung marks stand clear of: a
+    /// code block's band.
+    pub(crate) fn edge_before(&self, i: usize) -> f32 {
+        match self.kinds()[i] {
+            LineKind::Fence { .. } | LineKind::Code => CODE_BAND_INSET,
+            _ => 0.0,
+        }
+    }
+
+    /// The caret rect `[x, y, w, h]` when it stands among the marks line `p.line` hangs: on the
+    /// marks' own letters, before the line.
+    fn hung_caret(&self, p: Pos) -> Option<[f32; 4]> {
+        let (_, shown) = self.laid_out(p.line, true);
+        let hung = shown.hung.as_ref()?;
+        let line = self.doc.line(p.line);
+        let at_end_of_bare_line = p.col == hung.source.end && hung.source.end == line.len();
+        if p.col < hung.source.start || (p.col >= hung.source.end && !at_end_of_bare_line) {
+            return None;
+        }
+        let (_, [x, y]) = self.hung_mark(p.line)?;
+        let mark = attn_ui::system::written_mark();
+        let typed = match p.col == hung.source.start {
+            true => 0.0,
+            false => rune::text::advance(&line[hung.source.start..p.col], mark),
+        };
+        Some([x + typed, y, 1.0, mark.line_px()])
     }
 
     /// Line `line` laid out as its row draws it, showing its source when `active`.
@@ -197,6 +305,9 @@ impl Editor {
 
     /// The caret rect `[x, y, w, h]` within its row.
     pub(crate) fn caret_rect(&self) -> [f32; 4] {
+        if let Some(rect) = self.hung_caret(self.doc.caret) {
+            return rect;
+        }
         let (selection, layout) = self.cursor(self.doc.caret);
         let r = selection.focus().geometry(&layout, 2.0);
         [
@@ -251,6 +362,18 @@ impl Editor {
             }
         };
         self.move_to(target, extend, true);
+    }
+
+    /// Moves to the start of the caret's visual line, on its first one to the start of the marks
+    /// the line hangs, as Home does where the marks stay in the line.
+    pub(crate) fn home(&mut self, extend: bool) {
+        let to = self.in_row(|s, l| s.line_start(l, extend));
+        let (_, shown) = self.laid_out(to.line, true);
+        let to = match shown.hung {
+            Some(hung) if to.col == hung.source.end => Pos::new(to.line, hung.source.start),
+            _ => to,
+        };
+        self.move_to(to, extend, false);
     }
 
     /// Moves within the caret's row as Parley moves a selection.
@@ -384,7 +507,7 @@ impl Editor {
     pub(crate) fn unchecked_links(&self) -> Vec<String> {
         let mut paths = std::collections::BTreeSet::new();
         for line in self.doc.lines().iter().filter(|l| l.contains("](")) {
-            for (_, href) in markdown::shown(line, true).links {
+            for (_, href) in markdown::shown(line, Marks::Inline).links {
                 if let Some(path) =
                     Editor::note_of(&href, &self.dir).filter(|p| !self.checked.contains(p))
                 {

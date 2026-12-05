@@ -1,6 +1,7 @@
 //! How each line of a note reads in the live preview: headings sized, inline styles
 //! drawn without their marks, bullets and task boxes, rules and images as blocks, and the front
-//! matter as a card. A line the caret is on shows its source, still styled.
+//! matter as a card. A line the caret is on shows its source, still styled, its block's marks
+//! (`#`, `>`, a list's marker) hung before it when the page leaves room for them.
 
 use std::ops::Range;
 
@@ -16,8 +17,11 @@ pub(crate) enum LineKind {
         card: bool,
         first: bool,
     },
-    /// A fence line of a code block, with its info string.
-    Fence,
+    /// A fence line of a code block, with its info string: the one that opens it, or the one
+    /// that closes it.
+    Fence {
+        open: bool,
+    },
     Code,
     /// `---`, `***` or `___` alone, not the underline of a heading.
     Rule,
@@ -67,13 +71,13 @@ pub(crate) fn kinds(lines: &[String]) -> Vec<LineKind> {
         match (fence_of(line), fence) {
             (Some((c, n)), None) => {
                 fence = Some((c, n));
-                kinds[i] = LineKind::Fence;
+                kinds[i] = LineKind::Fence { open: true };
             }
             (Some((c, n)), Some((open, len)))
                 if c == open && n >= len && line.trim_start()[n..].trim().is_empty() =>
             {
                 fence = None;
-                kinds[i] = LineKind::Fence;
+                kinds[i] = LineKind::Fence { open: false };
             }
             (_, Some(_)) => kinds[i] = LineKind::Code,
             (None, None) => {
@@ -186,6 +190,28 @@ pub(crate) struct Shown {
     pub(crate) broken: Vec<(Range<usize>, Range<usize>)>,
     pub(crate) heading: Option<u8>,
     pub(crate) quote: bool,
+    /// The block's marks hung before the line rather than drawn in it.
+    pub(crate) hung: Option<Hung>,
+}
+
+/// Marks of a line's block drawn before it: their source bytes, and the display offset of what
+/// they stand before, such as a heading's first letter or the bullet put in their place.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Hung {
+    pub(crate) source: Range<usize>,
+    pub(crate) before: usize,
+}
+
+/// How a line shows its markdown marks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Marks {
+    /// Not at all, as a line away from the caret reads.
+    Hidden,
+    /// Every mark where it is written, as the caret's line reads on a page too narrow to hang
+    /// them.
+    Inline,
+    /// Inline marks where they are written, and the block's marks hung before the line.
+    Hung,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -210,6 +236,18 @@ impl Shown {
         Shown {
             text: line.to_owned(),
             runs: vec![(0, 0, line.len())],
+            ..Shown::default()
+        }
+    }
+
+    /// A line whose whole source hangs before it, drawing nothing of its own: a code fence the
+    /// caret's block shows.
+    pub(crate) fn hung_whole(line: &str) -> Shown {
+        Shown {
+            hung: Some(Hung {
+                source: 0..line.len(),
+                before: 0,
+            }),
             ..Shown::default()
         }
     }
@@ -305,17 +343,19 @@ impl<'a> Builder<'a> {
     }
 }
 
-/// How `line` of kind `Text` reads: its source when `active`, else with its marks hidden.
-pub(crate) fn shown(line: &str, active: bool) -> Shown {
+/// How `line` of kind `Text` reads with its `marks` shown as asked.
+pub(crate) fn shown(line: &str, marks: Marks) -> Shown {
     let mut hidden: Vec<Range<usize>> = Vec::new();
     let mut put: Vec<(usize, &'static str)> = Vec::new();
+    let mut block: Vec<Range<usize>> = Vec::new();
+    let mut block_put: Vec<(usize, &'static str)> = Vec::new();
     let mut styles: Vec<(Range<usize>, Style)> = Vec::new();
     let mut links: Vec<(Range<usize>, String)> = Vec::new();
     let mut task = None;
     let mut heading = None;
     let quote_marks = quote_prefix(line);
     let quote = quote_marks > 0;
-    hidden.push(0..quote_marks);
+    block.push(0..quote_marks);
     let body = &line[quote_marks..];
     let options = Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
     let mut stack: Vec<Element> = Vec::new();
@@ -341,7 +381,7 @@ pub(crate) fn shown(line: &str, active: bool) -> Shown {
                             .chars()
                             .take_while(|c| *c == ' ' || *c == '\t')
                             .count();
-                        hidden.push(outer.start..outer.start + marks + space);
+                        block.push(outer.start..outer.start + marks + space);
                         styles.push((outer.start..outer.start + marks + space, Style::Mark));
                         styles.push((inner.clone(), Style::Heading(level)));
                     }
@@ -374,10 +414,10 @@ pub(crate) fn shown(line: &str, active: bool) -> Shown {
                             let mark = at..at + 1;
                             if let Some((boxed, _)) = &task {
                                 let boxed: &Range<usize> = boxed;
-                                hidden.push(at..boxed.start);
+                                block.push(at..boxed.start);
                             } else {
-                                hidden.push(mark.clone());
-                                put.push((mark.start, BULLET));
+                                block.push(mark.clone());
+                                block_put.push((mark.start, BULLET));
                             }
                             styles.push((mark, Style::Mark));
                         }
@@ -391,8 +431,8 @@ pub(crate) fn shown(line: &str, active: bool) -> Shown {
                 };
                 let close = (open + 3).min(line.len());
                 task = Some((open..close, checked));
-                hidden.push(open..close);
-                put.push((open, if checked { CHECKED } else { UNCHECKED }));
+                block.push(open..close);
+                block_put.push((open, if checked { CHECKED } else { UNCHECKED }));
                 widen(&mut stack, &range);
             }
             Event::Code(_) => {
@@ -416,11 +456,26 @@ pub(crate) fn shown(line: &str, active: bool) -> Shown {
         shown: Shown::default(),
         at: 0,
     };
-    if active {
+    block.retain(|r| !r.is_empty());
+    if marks == Marks::Inline {
         b.keep(line.len());
         b.shown.styles = styles;
         b.shown.links = links;
     } else {
+        if marks == Marks::Hidden {
+            hidden.append(&mut block.clone());
+            put.extend(block_put.iter().copied());
+        } else {
+            hidden.clone_from(&block);
+            put.clone_from(&block_put);
+        }
+        let hung = (marks == Marks::Hung)
+            .then(|| {
+                let start = block.iter().map(|r| r.start).min()?;
+                let end = block.iter().map(|r| r.end).max()?;
+                Some(start..end)
+            })
+            .flatten();
         let mut cuts: Vec<(usize, usize, Option<&str>)> = hidden
             .iter()
             .filter(|r| !r.is_empty())
@@ -430,6 +485,14 @@ pub(crate) fn shown(line: &str, active: bool) -> Shown {
         cuts.sort_by_key(|(start, end, glyph)| (*start, glyph.is_none(), *end));
         for (start, end, glyph) in cuts {
             b.keep(start);
+            if let Some(source) = hung.as_ref().filter(|h| h.start == start)
+                && b.shown.hung.is_none()
+            {
+                b.shown.hung = Some(Hung {
+                    source: source.clone(),
+                    before: b.shown.text.len(),
+                });
+            }
             if let Some(glyph) = glyph {
                 let at = b.shown.text.len();
                 if glyph == CHECKED || glyph == UNCHECKED {
@@ -446,7 +509,7 @@ pub(crate) fn shown(line: &str, active: bool) -> Shown {
         let map = |r: &Range<usize>| shown.to_display(r.start)..shown.to_display(r.end);
         let styles: Vec<_> = styles
             .iter()
-            .filter(|(_, s)| *s != Style::Mark)
+            .filter(|(_, s)| *s != Style::Mark || marks == Marks::Hung)
             .map(|(r, s)| (map(r), *s))
             .filter(|(r, _)| !r.is_empty())
             .collect();
@@ -513,7 +576,7 @@ mod tests {
                 LineKind::Rule => out.push(String::new()),
                 LineKind::Image { .. } => out.push("[image]".to_owned()),
                 LineKind::Text => out.push(
-                    shown(line, false)
+                    shown(line, Marks::Hidden)
                         .text
                         .replace(CHECKED, "\u{2611}")
                         .replace(UNCHECKED, "\u{2610}"),
@@ -614,7 +677,7 @@ mod tests {
     #[test]
     fn the_caret_s_line_shows_its_source_styled_and_offsets_map_both_ways() {
         let line = "x **bold** [a](/b.md)";
-        let active = shown(line, true);
+        let active = shown(line, Marks::Inline);
         assert_eq!(active.text, line);
         assert!(
             active
@@ -622,7 +685,7 @@ mod tests {
                 .iter()
                 .any(|(r, s)| *s == Style::Strong && &line[r.clone()] == "bold")
         );
-        let quiet = shown(line, false);
+        let quiet = shown(line, Marks::Hidden);
         assert_eq!(quiet.text, "x bold a");
         assert_eq!(quiet.links, [(7..8, "/b.md".to_owned())]);
         assert_eq!(quiet.to_display(line.find("bold").unwrap()), 2);
@@ -631,9 +694,9 @@ mod tests {
             quiet.to_source(quiet.text.len()),
             line.len() - "](/b.md)".len()
         );
-        let task = shown("- [ ] todo", false);
+        let task = shown("- [ ] todo", Marks::Hidden);
         assert_eq!(task.task, Some((2..5, false)));
-        assert_eq!(shown("## Title", true).heading, Some(2));
+        assert_eq!(shown("## Title", Marks::Inline).heading, Some(2));
     }
 
     #[test]
@@ -644,7 +707,7 @@ mod tests {
             (vec![1], "a gone b x ⚠ c"),
             (vec![0, 1], "a gone ⚠ b x ⚠ c"),
         ] {
-            let mut quiet = shown(line, false);
+            let mut quiet = shown(line, Marks::Hidden);
             for i in links {
                 quiet.mark_broken(quiet.links[i].0.clone());
             }

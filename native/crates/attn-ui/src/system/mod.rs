@@ -68,13 +68,15 @@ pub use link::Link;
 pub use list_row::{ListRow, Reveal, TreeLines};
 pub use mark::{
     bar_stack, code_span, dot_on_line, grounded, marked, meter, sparkline, with_command,
+    written_code_span,
 };
 pub use pager::pager;
 pub use press_area::{pick_area, press_area};
 pub use radius::Radius;
 pub use reading::{
-    Reading, document_style, laid_out, note_style, passage_mark, read_alone_style, read_as,
-    read_aside, written_as, written_cell,
+    Reading, WRITTEN_GUTTER, WRITTEN_MARK_GAP, WRITTEN_MEASURE, document_style, hung_marks,
+    laid_out, note_style, passage_mark, read_alone_style, read_as, read_aside, written_as,
+    written_cell, written_mark,
 };
 pub use said::{Part, Said};
 pub use search_field::{SEARCH_FLOOR, search_field};

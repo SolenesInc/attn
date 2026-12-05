@@ -91,7 +91,7 @@ fn spec() -> AppSpec<Phone> {
     AppSpec {
         poll: Some(poll),
         setup: Some(setup),
-        fonts: attn_ui::FONTS,
+        fonts: attn_ui::INTERFACE_FONTS,
         families: attn_ui::FAMILIES,
         ..AppSpec::new("attn-tile", (1.0, 1.0), Phone::unused, view)
     }

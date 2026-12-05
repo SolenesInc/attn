@@ -55,11 +55,34 @@ impl Reading {
         door::document::style(self)
     }
 
-    /// The role as a person writes their own notes in it: in a serif, code in mono, each
-    /// character drawn as typed, `-->` as its three characters rather than an arrow.
+    /// The role as a person writes their own notes in it, on a page set at [`WRITTEN_MEASURE`]:
+    /// in Literata, code in IBM Plex Mono, each character drawn as typed, `-->` as its three
+    /// characters rather than an arrow.
     pub const fn written(self) -> TextStyle {
         door::document::written(self)
     }
+}
+
+/// How wide a line a person writes runs: about 66 characters of `Text` written, the length a
+/// line of a book keeps.
+pub const WRITTEN_MEASURE: f32 = 640.0;
+
+/// The room before a written line where the marks of the line being written hang: three
+/// heading marks and a space in mono, with room to spare.
+pub const WRITTEN_GUTTER: f32 = 72.0;
+
+/// How far a hanging mark stands from the line it marks.
+pub const WRITTEN_MARK_GAP: f32 = 12.0;
+
+/// A mark of markdown, such as `##` or a code fence, as it hangs beside the line being written:
+/// small, in mono, quiet.
+pub const fn written_mark() -> TextStyle {
+    door::document::written_mark()
+}
+
+/// `e`, the marks of a line's block hung before it, set in [`written_mark`].
+pub fn hung_marks(e: rune::El) -> rune::El {
+    door::styled(e, written_mark())
 }
 
 /// `e`, words set apart from a document's own, such as what stands in for an image that did

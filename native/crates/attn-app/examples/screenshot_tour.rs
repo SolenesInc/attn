@@ -4631,6 +4631,15 @@ fn notebook_tile_on(path: &str) -> Value {
     json!({ "type": "tile", "tile_id": "n", "tile_kind": "notebook", "tile_params": path })
 }
 
+/// Types `query` into the open finder and opens the note it highlights.
+fn pick_in_finder(world: &mut World, query: &str) {
+    click(world, Target::key("notebook.finder.field"));
+    world.gesture(|app| app.type_text(query));
+    world.settle();
+    world.gesture(|app| app.press("enter"));
+    world.settle();
+}
+
 fn notebook_tile_note(dark: bool) {
     let mut world = notebook_tile_open(dark);
     snap(&mut world, "notebook-tile-note", dark);
@@ -4667,6 +4676,148 @@ fn notebook_note(dark: bool) {
     unfold_tree(&mut world, "notebook");
     click(&mut world, Target::key("notebook.file.index.md"));
     snap(&mut world, "notebook-note", dark);
+}
+
+/// A real note, as the Notebook's look was designed on: a title, sections, a task list, a quote,
+/// code and a table.
+const MANUSCRIPT: &str = "# Queue mode
+
+When you finish prompting an agent, attn moves you to the next one that is waiting for you. It only works if attn knows, at every moment, which agents wait and which are busy, and that is harder than it looks.
+
+## How a session is classified
+
+The daemon reads each harness's hooks and its transcript. A session that ended its turn with a question is waiting; a session running a tool is busy. When a harness misses a turn, the classifier falls back to reading the terminal screen, and says so in `attn state explain`. See [Attention supervisor](attention-supervisor.md) for the agents that stop quietly.
+
+- [x] Claude Code reports every turn through hooks
+- [x] Codex reports through hooks and its transcript
+- [ ] Sigma: decide whether screen reading is enough
+
+> The queue never moves you while you are typing.
+
+## Breaking ties
+
+Many people run five or more agents at once. In the event that two agents finish at the same moment, the queue utilizes the turn timestamps in order to break the tie, which keeps the order stable across app restarts.
+
+```go
+func next(waiting []Session) Session {
+    sort.SliceStable(waiting, func(i, j int) bool {
+        return waiting[i].SettledAt.Before(waiting[j].SettledAt)
+    })
+    return waiting[0]
+}
+```
+
+| Harness | Turn signal | Fallback |
+| --- | --- | --- |
+| Claude Code | Hooks | Transcript |
+| Codex | Hooks, transcript | Screen |
+| Sigma | Server events | Screen |
+
+## Flow
+
+An agent works, ends its turn and waits for you; you prompt it, and the queue takes you to the next waiting agent until none are left.
+";
+
+/// The notebook's daemon with `MANUSCRIPT` as `design/queue-mode.md` among a folder of design
+/// notes, and editor tile `n` alone on the desktop unless `tile` stands there.
+fn manuscript_daemon(dark: bool, tile: Option<Value>) -> Daemon {
+    let daemon = notebook_daemon(dark, tile);
+    daemon
+        .on("fs_list", |req: &Request| {
+            let entry = |path: &str, is_dir: bool| {
+                let name = path.rsplit('/').next().unwrap_or(path);
+                json!({ "path": path, "name": name, "is_dir": is_dir, "size": 1 })
+            };
+            let entries = match req["path"].as_str().unwrap_or("") {
+                "" => vec![
+                    entry("design", true),
+                    entry("journal", true),
+                    entry("people", true),
+                ],
+                "design" => vec![
+                    entry("design/attention-supervisor.md", false),
+                    entry("design/desktops.md", false),
+                    entry("design/queue-mode.md", false),
+                ],
+                _ => vec![],
+            };
+            json!({ "event": "fs_list_result", "success": true, "entries": entries })
+        })
+        .on("fs_read", |req: &Request| {
+            json!({ "event": "fs_read_result", "success": true,
+                "result": { "path": req["path"], "content": MANUSCRIPT, "hash": "h1" } })
+        })
+        .on("fs_index", |_: &Request| {
+            json!({ "event": "fs_index_result", "success": true, "root": "/home/me/notebook",
+                "files": ["design/attention-supervisor.md", "design/desktops.md",
+                    "design/queue-mode.md"],
+                "truncated": false })
+        });
+    daemon
+}
+
+/// The fullscreen notebook with `design/queue-mode.md` open from the finder, the files pane
+/// hidden.
+fn manuscript_open(dark: bool) -> World {
+    let mut world = start(manuscript_daemon(
+        dark,
+        Some(document_tile("m", "/repo/plan.md")),
+    ));
+    world
+        .automate("run", json!({ "name": "notebook.openFullscreen" }))
+        .unwrap();
+    world.settle();
+    run(&mut world, Action::FileOpen);
+    pick_in_finder(&mut world, "queue");
+    world
+}
+
+/// Surface `surface`'s row for line `line` of `MANUSCRIPT`, as the note opened fresh numbers
+/// them.
+fn manuscript_line(surface: &str, line: usize) -> Target {
+    Target::key(format!("{surface}.editor.line.{line}"))
+}
+
+fn manuscript_line_of(starts: &str) -> usize {
+    MANUSCRIPT
+        .lines()
+        .position(|l| l.starts_with(starts))
+        .expect("the note has the line")
+}
+
+/// The Notebook's writing surface on a real note: the caret on a heading with its marks hung in
+/// the gutter, then in the code block and the quote, then the files pane shown by its action with
+/// the keyboard on the note's first heading, and a heading reached from there by arrows and
+/// Return.
+fn notebook_manuscript(dark: bool) {
+    let mut world = manuscript_open(dark);
+    let line = |starts| manuscript_line("notebook", manuscript_line_of(starts));
+    click(&mut world, line("## How a session"));
+    snap(&mut world, "notebook-manuscript", dark);
+    click(&mut world, line("    sort."));
+    snap(&mut world, "notebook-manuscript-code", dark);
+    click(&mut world, line("> The queue"));
+    snap(&mut world, "notebook-manuscript-quote", dark);
+    run(&mut world, Action::NotebookToggleFiles);
+    world.settle();
+    snap(&mut world, "notebook-manuscript-tree", dark);
+    for key in ["down", "down", "enter"] {
+        world.gesture(|app| app.press(key));
+        world.settle();
+    }
+    snap(&mut world, "notebook-manuscript-outline", dark);
+}
+
+/// The writing surface in an editor tile too narrow for the measure: the measure shrinks and
+/// the caret's heading shows its marks in the line.
+fn notebook_manuscript_narrow(dark: bool) {
+    let daemon = manuscript_daemon(dark, Some(notebook_tile_on("design/queue-mode.md")));
+    let mut world = World::start_sized(daemon, (900.0, 760.0));
+    world.open_desktop();
+    world.settle();
+    let heading = manuscript_line_of("## How a session");
+    click(&mut world, manuscript_line("notebook.tile.n", heading));
+    snap(&mut world, "notebook-manuscript-narrow", dark);
 }
 
 /// A long note: a title, then sixty sections of a heading and a paragraph.
@@ -11268,6 +11419,10 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("notebook_file", || notebook_file(dark));
         scene("notebook_finder", || notebook_finder(dark));
         scene("notebook_note", || notebook_note(dark));
+        scene("notebook_manuscript", || notebook_manuscript(dark));
+        scene("notebook_manuscript_narrow", || {
+            notebook_manuscript_narrow(dark)
+        });
         scene("notebook_tile_empty", || notebook_tile_empty(dark));
         scene("notebook_tile_note", || notebook_tile_note(dark));
         scene("notebook_tile_finder", || notebook_tile_finder(dark));

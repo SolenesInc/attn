@@ -28,8 +28,6 @@ pub struct Notebook {
     pub(crate) root_picker: Option<String>,
     /// The window's width, which sets how far a note sits in from its pane's sides.
     pub(crate) window_w: f32,
-    /// The fullscreen notebook's size as last laid out, which sizes its glow.
-    pub(crate) panel: [f32; 2],
     /// Rises with every change a view could show, for the memos that read the notebook.
     pub(crate) revision: u64,
     next_write: u64,
@@ -46,8 +44,6 @@ pub(crate) struct Surface {
     pub(crate) root: Option<String>,
     /// The profile's notebook folder when the surface opened on it.
     pub(crate) notebook: Option<String>,
-    /// Its width in points as last laid out, which folds a narrow tile's panes.
-    pub(crate) width: f32,
     /// How tall its save notice's actions stood as last laid out: a narrow note wraps them.
     pub(crate) notice_actions: f32,
     pub(crate) tree: Tree,
@@ -128,9 +124,8 @@ pub(crate) enum Backlinks {
 
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Folds {
-    /// Set once the user folds or unfolds the pane, which then wins over the tile's width.
+    /// Whether the files pane shows, once the person showed or hid it; hidden until then.
     pub(crate) tree: Option<bool>,
-    pub(crate) rail: Option<bool>,
     pub(crate) outline_closed: bool,
     pub(crate) backlinks_closed: bool,
 }
@@ -140,7 +135,6 @@ impl Surface {
         Surface {
             notebook: notebook.filter(|_| root.is_none()),
             root,
-            width: 0.0,
             notice_actions: 0.0,
             tree: Tree::default(),
             doc: Doc::Empty,
@@ -157,6 +151,18 @@ impl Surface {
             Doc::Loading { shown, .. } => shown.as_deref(),
             _ => None,
         }
+    }
+
+    /// Shows `open`, a note laid out at the width and gutter the page gave the note it
+    /// replaces: a page whose box stays put reports no new layout for the new note.
+    pub(crate) fn show(&mut self, mut open: Open) {
+        if let (Some(Draft::Note(was)), Draft::Note(now)) =
+            (self.open().map(|o| &o.draft), &mut open.draft)
+        {
+            now.width = was.width;
+            now.gutter = was.gutter;
+        }
+        self.doc = Doc::Open(Box::new(open));
     }
 
     pub(crate) fn open_mut(&mut self) -> Option<&mut Open> {

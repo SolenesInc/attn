@@ -23,7 +23,7 @@ pub(crate) fn on_key(editor: &mut Editor, ev: &KeyEvent, now: f64, tx: &mut Tx) 
     match &ev.key {
         Key::Text(t) if !m.cmd && !m.ctrl => editor.doc.replace(t, Kind::Typing, now),
         Key::Enter if !m.cmd => newline(editor, now),
-        Key::Tab if !m.cmd && !m.ctrl => editor.doc.replace("\t", Kind::Other, now),
+        Key::Tab if !m.cmd && !m.ctrl && !m.shift => editor.doc.replace("\t", Kind::Other, now),
         Key::Backspace if word => delete_word(editor, true, now),
         Key::Delete if word => delete_word(editor, false, now),
         Key::Backspace => editor.doc.backspace(now),
@@ -82,7 +82,7 @@ pub(crate) fn on_key(editor: &mut Editor, ev: &KeyEvent, now: f64, tx: &mut Tx) 
             let end = editor.doc.end();
             editor.move_to(end, shift, false);
         }
-        Key::Home => editor.within_row(shift, |s, l| s.line_start(l, shift)),
+        Key::Home => editor.home(shift),
         Key::End => editor.within_row(shift, |s, l| s.line_end(l, shift)),
         Key::Command('a') if !shift => {
             let end = editor.doc.end();

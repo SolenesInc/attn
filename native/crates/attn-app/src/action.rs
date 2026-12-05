@@ -396,6 +396,7 @@ actions! {
     BrowserOpenTile = "browser.openTile", App, "Open the browser";
     NotebookOpenTile = "notebook.openTile", App, "Open Editor tile";
     NotebookOpenFullscreen = "notebook.openFullscreen", App, "Open Notebook fullscreen";
+    NotebookToggleFiles = "notebook.toggleFiles", App, "Toggle Notebook files";
     FileOpen = "file.open", App, "Open a markdown file";
     BoardOpen = "board.open", App, "Open the garden";
     SessionsOpen = "sessions.open", App, "Open the sessions list";
@@ -428,6 +429,7 @@ impl Action {
                     | Action::BrowserOpenTile
                     | Action::NotebookOpenTile
                     | Action::NotebookOpenFullscreen
+                    | Action::NotebookToggleFiles
                     | Action::BoardOpen
                     | Action::MachinesOpen
             ),

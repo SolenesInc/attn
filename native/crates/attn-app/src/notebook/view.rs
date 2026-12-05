@@ -1,11 +1,12 @@
-//! How a notebook surface looks: the file tree, the open document with its save status, and a
-//! rail with the note's outline and the notes that link to it.
+//! How a notebook surface looks: the note on a manuscript page under a bar with its path and
+//! over a status line, and a files pane, hidden until asked for, with the folder's files, the
+//! note's headings and the notes that link to it.
 
 use attn_ui::Tokens;
 use attn_ui::blocks::{Block, Disclosure, Inline, Inspector, List, Notice, Sheet, Stack};
 use attn_ui::system::{
-    Button, FieldState, IconSize, ListRow, Look, Size, Tone, Type, area_box, icon, icon_button,
-    keycaps, tag, words,
+    Button, FieldState, IconSize, ListRow, Look, Size, Type, area_box, icon, icon_button, keycaps,
+    words,
 };
 use rune::{Color, El, Tx, col, row};
 use rune_kit::TextArea;
@@ -16,13 +17,7 @@ use super::model::{Backlinks, Doc, Draft, Listing, Open, Surface, SurfaceId};
 use super::outline::outline;
 use crate::State;
 
-/// The file tree's width, which holds a note's name of about 30 letters two folders deep.
-const TREE_WIDTH: f32 = 280.0;
-/// A notebook narrower than these folds its file tree and its rail, so the note keeps its room.
-const TREE_FOLDS_BELOW: f32 = 620.0;
-const RAIL_FOLDS_BELOW: f32 = 900.0;
-
-/// The file tree's and the rail's ground: the app's background at 58% over what is behind.
+/// The files pane's and the outline's ground: the app's background at 58% over what is behind.
 fn pane_fill(t: &Tokens) -> Color {
     t.bg_app.alpha(0.58)
 }
@@ -34,36 +29,10 @@ pub(super) fn key(id: &SurfaceId, part: &str) -> String {
     }
 }
 
-/// The fullscreen notebook, over the whole window.
+/// The fullscreen notebook, over the whole window: the page alone, with the chief's pulse and
+/// Close on its bar.
 pub(crate) fn fullscreen(state: &State, t: &Tokens) -> El {
     let id = SurfaceId::Fullscreen;
-    let body = match state.notebook.fullscreen.as_ref() {
-        Some(surface) => {
-            let find = state
-                .keymap
-                .binding(&crate::Action::FileOpen)
-                .map(|b| state.keymap.label(b));
-            surface_view(&state.notebook, &id, surface, find, t)
-        }
-        None => col(),
-    };
-    let head = row()
-        .items_center()
-        .child(ListRow::lead_slot(icon(
-            &attn_ui::icon::NOTEBOOK,
-            IconSize::Large,
-            t.brand,
-        )))
-        .child(
-            Stack::tight()
-                .child(words("Knowledge base", Type::Label, t.brand))
-                .child(
-                    words("Notebook", Type::PageTitle, t.text_primary)
-                        .key("notebook.title")
-                        .role("heading")
-                        .level(1),
-                ),
-        );
     let pulse = chief(state).map(|active| {
         words(
             if active {
@@ -84,38 +53,31 @@ pub(crate) fn fullscreen(state: &State, t: &Tokens) -> El {
         .on_press_tx(|state: &mut State, tx: &mut Tx| super::close_fullscreen(state, tx))
         .build(t)
         .key("notebook.close");
-    let mut sheet = Sheet::new("notebook.panel", "Notebook").head(head);
-    if let Some(pulse) = pulse {
-        sheet = sheet.aside(pulse);
-    }
-    let [w, h] = state.notebook.panel;
-    let glow = 0.32 * (0.8 * w).hypot(h);
-    let mut panel = sheet
-        .close(close)
-        .fill(body)
-        .framed()
-        .build(t)
+    let body = match state.notebook.fullscreen.as_ref() {
+        Some(surface) => {
+            let bar = Bar {
+                keys: super::Keys::of(&state.keymap),
+                aside: pulse.into_iter().collect(),
+                close: Some(close.into()),
+            };
+            surface_view(&state.notebook, &id, surface, bar, t)
+        }
+        None => col(),
+    };
+    let page = col()
+        .key("notebook.panel")
         .role("dialog")
-        .labelled_by("notebook.title")
+        .label("Notebook")
+        .w_full()
+        .h_full()
+        .min_h(0.0)
+        .fill(t.bg_panel)
+        .child(body)
         .modal_tx(true, |state: &mut State, tx: &mut Tx| {
             super::close_fullscreen(state, tx)
         })
-        .on_paste_content(crate::keys::on_paste)
-        .on_layout(|state: &mut State, r: [f32; 4]| {
-            if state.notebook.panel != [r[2], r[3]] {
-                state.notebook.panel = [r[2], r[3]];
-                state.notebook.revision += 1;
-            }
-        })
-        .box_shadow(attn_ui::frame::shadow(t, 24.0, 80.0, 0.42));
-    if glow > 0.0 {
-        panel = panel.radial_gradient(
-            [0.8, 0.0],
-            glow,
-            [(0.0, t.brand.alpha(0.08)), (1.0, t.brand.alpha(0.0))],
-        );
-    }
-    crate::shell::under_title_bar("notebook", panel, t)
+        .on_paste_content(crate::keys::on_paste);
+    crate::shell::under_title_bar("notebook", page, t)
 }
 
 /// Whether the selected profile's chief is working; `None` when the profile has none.
@@ -129,16 +91,23 @@ fn chief(state: &State) -> Option<bool> {
         .map(|s| s.state == "working")
 }
 
-/// A notebook tile's body; `find` is the key that opens the finder, which its empty page names.
+/// A notebook tile's body; `keys` are those its bar and its empty page name.
 pub(crate) fn tile_body(
     notebook: &super::Notebook,
     tile: &str,
-    find: Option<String>,
+    keys: &super::Keys,
     t: &Tokens,
 ) -> El {
     let id = SurfaceId::Tile(tile.to_owned());
     match notebook.tiles.get(tile) {
-        Some(surface) => surface_view(notebook, &id, surface, find, t),
+        Some(surface) => {
+            let bar = Bar {
+                keys: keys.clone(),
+                aside: Vec::new(),
+                close: None,
+            };
+            surface_view(notebook, &id, surface, bar, t)
+        }
         None => col()
             .w_full()
             .h_full()
@@ -147,99 +116,80 @@ pub(crate) fn tile_body(
     }
 }
 
+/// What a surface's bar holds beside the note's path: the keys its buttons name, and the
+/// fullscreen notebook's own controls.
+struct Bar {
+    keys: super::Keys,
+    aside: Vec<El>,
+    close: Option<El>,
+}
+
 fn surface_view(
     notebook: &super::Notebook,
     id: &SurfaceId,
     surface: &Surface,
-    find: Option<String>,
+    bar: Bar,
     t: &Tokens,
 ) -> El {
-    let (tree_fits, rail_fits) = fits(surface.width);
-    let tree_open = surface.folds.tree.unwrap_or(tree_fits);
-    let rail = rail(id, surface, t);
-    let rail_open = surface.folds.rail.unwrap_or(rail_fits);
-    let sized = id.clone();
-    let folds = (
-        fold_button(id, Pane::Tree, tree_open, t),
-        rail.is_some()
-            .then(|| fold_button(id, Pane::Rail, rail_open, t)),
-    );
+    let files_open = surface.folds.tree.unwrap_or(false);
     let surface_el = row().key(key(id, "surface"));
     let surface_el = match id {
         SurfaceId::Tile(_) => surface_el.fill(t.bg_panel),
         SurfaceId::Fullscreen => surface_el,
     };
     surface_el
-        .on_layout(move |state: &mut State, r: [f32; 4]| {
-            let moved = state
-                .notebook
-                .surface(&sized)
-                .is_some_and(|s| (s.width - r[2]).abs() > 0.5);
-            if moved && let Some(surface) = state.notebook.surface_mut(&sized) {
-                surface.width = r[2];
-            }
-        })
         .w_full()
         .grow(1.0)
         .min_h(0.0)
-        .children(tree_open.then(|| tree(id, surface, t)))
-        .child(document(id, surface, find, folds, t))
-        .children(rail.filter(|_| rail_open))
+        .children(files_open.then(|| files_pane(id, surface, t)))
+        .child(document(id, surface, files_open, bar, t))
         .children(super::finder::view(notebook, id, t))
 }
 
-/// Whether a notebook this wide has room for its file tree and its rail; one not laid out yet
-/// has.
-fn fits(width: f32) -> (bool, bool) {
-    let roomy = width <= 0.0;
-    (
-        roomy || width >= TREE_FOLDS_BELOW,
-        roomy || width >= RAIL_FOLDS_BELOW,
-    )
-}
-
-#[derive(Clone, Copy)]
-enum Pane {
-    Tree,
-    Rail,
-}
-
-/// The button on a pane's edge that folds the file tree or the rail away and back.
-fn fold_button(id: &SurfaceId, pane: Pane, open: bool, t: &Tokens) -> El {
-    let (label, glyph) = match (pane, open) {
-        (Pane::Tree, true) => ("Hide file tree", "‹"),
-        (Pane::Tree, false) => ("Show file tree", "›"),
-        (Pane::Rail, true) => ("Hide context rail", "›"),
-        (Pane::Rail, false) => ("Show context rail", "‹"),
+/// The button at the bar's start that shows the files pane and hides it again.
+fn files_button(id: &SurfaceId, open: bool, keys: Option<&str>, t: &Tokens) -> El {
+    let label = if open {
+        "Hide file tree"
+    } else {
+        "Show file tree"
     };
-    let part = match pane {
-        Pane::Tree => "fold.tree",
-        Pane::Rail => "fold.rail",
+    let help = match keys {
+        Some(keys) => format!("{label} ({keys})"),
+        None => label.to_owned(),
     };
     let id = id.clone();
-    let button = icon_button(key(&id, part), label, glyph, IconSize::Small)
-        .help(label)
-        .on_press(move |state: &mut State| {
-            if let Some(surface) = state.notebook.surface_mut(&id) {
-                let fold = match pane {
-                    Pane::Tree => &mut surface.folds.tree,
-                    Pane::Rail => &mut surface.folds.rail,
-                };
-                *fold = Some(!open);
-            }
-        })
-        .build(t);
-    let (left, right) = match pane {
-        Pane::Tree => (Some(0.0), None),
-        Pane::Rail => (None, Some(0.0)),
-    };
-    col()
-        .pin(left, Some(0.0), right, Some(0.0))
-        .justify_center()
-        .child(El::from(button).expanded(open))
+    let button = icon_button(
+        key(&id, "fold.tree"),
+        label,
+        &attn_ui::icon::FOLDER,
+        IconSize::Small,
+    )
+    .help(help)
+    .on_press(move |state: &mut State| {
+        if let Some(surface) = state.notebook.surface_mut(&id) {
+            surface.folds.tree = Some(!open);
+        }
+    })
+    .build(t);
+    El::from(button).expanded(open)
 }
 
-fn tree(id: &SurfaceId, surface: &Surface, t: &Tokens) -> El {
+/// The files pane: the folder's files, the open note's headings under "On this page", and the
+/// notes that link to it.
+fn files_pane(id: &SurfaceId, surface: &Surface, t: &Tokens) -> El {
+    let mut pane = Inspector::side(key(id, "files"), "Notebook files")
+        .before()
+        .block(files(id, surface, t));
+    if let Some(open) = surface.open().filter(|o| o.kind == FileKind::Markdown) {
+        pane = pane.block(on_this_page(id, surface, open, t));
+        if surface.on_notebook() {
+            pane = pane.block(backlinks(id, surface, t));
+        }
+    }
+    pane.build(t).fill(pane_fill(t))
+}
+
+fn files(id: &SurfaceId, surface: &Surface, t: &Tokens) -> Block {
     let mut list = List::new(key(id, "files.list"), "Files").led();
     match surface.tree.folders.get("") {
         None | Some(Listing::Loading) => {
@@ -256,16 +206,7 @@ fn tree(id: &SurfaceId, surface: &Surface, t: &Tokens) -> El {
             list = list.rows(rows);
         }
     }
-    col()
-        .w(TREE_WIDTH)
-        .h_full()
-        .min_h(0.0)
-        .fill(pane_fill(t))
-        .border_sides([0.0, 1.0, 0.0, 0.0], t.border_subtle)
-        .child(
-            list.scrolls_as(key(id, "files"), "navigation", "Notebook files")
-                .scrolling(t),
-        )
+    list.build(t)
 }
 
 fn folder_rows(
@@ -355,27 +296,40 @@ fn toggle_folder(state: &mut State, id: &SurfaceId, path: &str, tx: &mut Tx) {
     }
 }
 
-fn document(
-    id: &SurfaceId,
-    surface: &Surface,
-    find: Option<String>,
-    (tree_fold, rail_fold): (El, Option<El>),
-    t: &Tokens,
-) -> El {
-    let body = match &surface.doc {
-        Doc::Empty => empty(id, find, t),
-        Doc::Loading { shown: None, .. } => message("Loading…", t),
-        Doc::Loading {
-            shown: Some(open), ..
-        } => open_view(id, open, surface.notice_actions, t),
-        Doc::Failed { error, .. } => notice("File unavailable", error, None, t),
-        Doc::Binary { path } => notice(
+/// The note on its page: the bar with its path, the editor at the manuscript's measure, and
+/// the status line under it; or what stands in the page's place while nothing is open.
+fn document(id: &SurfaceId, surface: &Surface, files_open: bool, bar: Bar, t: &Tokens) -> El {
+    let open = surface.open();
+    let title = open.map_or_else(|| root_name(surface), |o| note_title(&o.path));
+    let mut sheet = Sheet::new(key(id, "document.sheet"), title.clone())
+        .manuscript()
+        .head(path_bar(
+            id,
+            surface,
+            (files_open, bar.keys.files.as_deref()),
+            t,
+        ))
+        .aside(search_button(id, bar.keys.find.clone(), t));
+    for aside in bar.aside {
+        sheet = sheet.aside(aside);
+    }
+    if let Some(close) = bar.close {
+        sheet = sheet.close(close);
+    }
+    let sheet = match &surface.doc {
+        Doc::Empty => sheet.fill(empty(id, bar.keys.find.clone(), t)),
+        Doc::Loading { shown: None, .. } => sheet.fill(message("Loading…", t)),
+        Doc::Failed { error, .. } => sheet.fill(notice("File unavailable", error, None, t)),
+        Doc::Binary { path } => sheet.fill(notice(
             "Preview not available",
             &format!("{} can't be opened here yet.", basename(path)),
             Some(path),
             t,
-        ),
-        Doc::Open(open) => open_view(id, open, surface.notice_actions, t),
+        )),
+        Doc::Loading {
+            shown: Some(open), ..
+        } => page(sheet, id, open, surface, t),
+        Doc::Open(open) => page(sheet, id, open, surface, t),
     };
     col()
         .key(key(id, "document"))
@@ -384,9 +338,71 @@ fn document(
         .min_w(0.0)
         .h_full()
         .min_h(0.0)
-        .child(body)
-        .child(tree_fold)
-        .children(rail_fold)
+        .child(sheet.build(t))
+}
+
+/// The bar's path: the files button, then the folder the surface reads, the note's folders and
+/// the note, quiet but for the note.
+fn path_bar(
+    id: &SurfaceId,
+    surface: &Surface,
+    (files_open, keys): (bool, Option<&str>),
+    t: &Tokens,
+) -> El {
+    let quiet = |said: String| words(said, Type::Small, t.text_tertiary).truncate();
+    let slash = || words("/", Type::Small, t.text_dimmed);
+    let mut path = Inline::tight()
+        .min_w(0.0)
+        .child(files_button(id, files_open, keys, t))
+        .child(quiet(root_name(surface)).key(key(id, "title")));
+    if let Some(note) = surface.path() {
+        let mut folders: Vec<&str> = note.split('/').collect();
+        folders.pop();
+        for folder in folders {
+            path = path.child(slash()).child(quiet(folder.to_owned()));
+        }
+        path = path.child(slash()).child(
+            words(note_title(note), Type::Name, t.text_primary)
+                .key(key(id, "document.title"))
+                .role("heading")
+                .level(2)
+                .truncate(),
+        );
+    }
+    path
+}
+
+/// The button on the bar that finds a note of the surface's folder by name.
+fn search_button(id: &SurfaceId, find: Option<String>, t: &Tokens) -> El {
+    let label = match find {
+        Some(keys) => format!("Find a note ({keys})"),
+        None => "Find a note".to_owned(),
+    };
+    let id = id.clone();
+    let button = icon_button(
+        key(&id, "search"),
+        "Find a note",
+        &attn_ui::icon::SEARCH,
+        IconSize::Small,
+    )
+    .help(label)
+    .on_press_tx(move |state: &mut State, tx: &mut Tx| super::finder::open(state, id.clone(), tx))
+    .build(t);
+    El::from(button)
+}
+
+/// What names the surface's folder: the profile's notebook, or the folder it reads.
+fn root_name(surface: &Surface) -> String {
+    match surface.root.as_deref() {
+        None => "Notebook".to_owned(),
+        Some(folder) => basename(folder.trim_end_matches('/')).to_owned(),
+    }
+}
+
+/// A note's name: its file's, without `.md`.
+fn note_title(path: &str) -> String {
+    let name = basename(path);
+    name.strip_suffix(".md").unwrap_or(name).to_owned()
 }
 
 /// A document pane with nothing to edit: the notebook's mark, a title and what to do, centred
@@ -453,20 +469,25 @@ fn message(said: &str, t: &Tokens) -> El {
         .child(words(said.to_owned(), Type::Body, t.text_tertiary))
 }
 
-fn open_view(id: &SurfaceId, open: &Open, notice_actions: f32, t: &Tokens) -> El {
-    let title = open.path.rsplit('/').next().unwrap_or(&open.path);
-    let title = title.strip_suffix(".md").unwrap_or(title).to_owned();
-    let kind = match open.kind {
-        FileKind::Markdown => note_type(&open.draft.text()).unwrap_or_else(|| "note".into()),
-        _ => "text".to_owned(),
-    };
-    let editor = match &open.draft {
-        Draft::Note(editor) => super::editor::view(
-            editor,
-            &key(id, "editor"),
-            "Note",
-            (super::editor_of, super::editor_of_mut),
-            t,
+/// The open file on the manuscript sheet: find's bar over it, what went wrong saving it, the
+/// editor, and the status line with its words and whether it is saved.
+fn page(sheet: Sheet, id: &SurfaceId, open: &Open, surface: &Surface, t: &Tokens) -> Sheet {
+    let (editor, find, words_written) = match &open.draft {
+        Draft::Note(editor) => (
+            super::editor::view(
+                editor,
+                &key(id, "editor"),
+                "Note",
+                (super::editor_of, super::editor_of_mut),
+                t,
+            ),
+            super::editor::find::bar(editor, &key(id, "editor"), super::editor_of_mut, t),
+            editor
+                .doc
+                .lines()
+                .iter()
+                .map(|l| l.split_whitespace().count())
+                .sum::<usize>(),
         ),
         Draft::Field(field) => {
             let (field_id, changed_id) = (id.clone(), id.clone());
@@ -478,47 +499,39 @@ fn open_view(id: &SurfaceId, open: &Open, notice_actions: f32, t: &Tokens) -> El
                 .on_change(move |state: &mut State, tx: &mut Tx| {
                     super::edited(state, &changed_id, tx)
                 });
-            area_box(area, FieldState::Ready, t).into()
+            (
+                area_box(area, FieldState::Ready, t).into(),
+                None,
+                field.text.split_whitespace().count(),
+            )
         }
     };
-    let head = Inline::joined()
-        .child(
-            words(title.clone(), Type::PageTitle, t.text_primary)
-                .key(key(id, "document.title"))
-                .role("heading")
-                .level(2)
-                .truncate(),
-        )
-        .child(El::from(tag(
-            key(id, "document.kind"),
-            &kind,
-            Tone::Neutral,
-            t,
-        )));
-    let top = Stack::tight()
-        .w_full()
-        .child(words(open.path.clone(), Type::Mono, t.text_tertiary).truncate())
+    let counted = match words_written {
+        1 => "1 word".to_owned(),
+        n => format!("{n} words"),
+    };
+    let line = Inline::loose()
+        .child(words(counted, Type::Small, t.text_tertiary).key(key(id, "words")))
         .children(status(open).map(|s| {
             words(s, Type::Small, t.text_tertiary)
                 .key(key(id, "status"))
                 .role("status")
-        }))
-        .children(match &open.draft {
-            Draft::Note(editor) => {
-                super::editor::find::bar(editor, &key(id, "editor"), super::editor_of_mut, t)
-            }
-            Draft::Field(_) => None,
-        });
-    Sheet::new(key(id, "document.sheet"), title.clone())
-        .head(head)
-        .top(top)
-        .article(key(id, "scroll"), title)
+        }));
+    let sheet = match find {
+        Some(find) => sheet.top(find),
+        None => sheet,
+    };
+    sheet
+        .article(key(id, "scroll"), note_title(&open.path))
         .keeps_room(super::editor::room_for_whole_lines(3.0))
         .keeps_at_least(super::editor::room_for_whole_lines(1.0))
-        .notices(conflict(id, open, notice_actions, t))
+        .notices(conflict(id, open, surface.notice_actions, t))
         .notices(save_error(open))
-        .push(Block::custom(key(id, "editor.block"), editor))
-        .build(t)
+        .push(Block::custom(key(id, "editor.block"), editor).wide())
+        .footer(Block::custom(
+            key(id, "status.line"),
+            row().w_full().justify_end().child(line),
+        ))
 }
 
 /// What the save status line says, if anything.
@@ -588,28 +601,6 @@ fn conflict(id: &SurfaceId, open: &Open, laid_out: f32, t: &Tokens) -> Option<No
     )
 }
 
-/// The `type` in a note's front matter.
-fn note_type(text: &str) -> Option<String> {
-    let rest = text.strip_prefix("---")?;
-    let rest = rest
-        .strip_prefix('\n')
-        .or_else(|| rest.strip_prefix("\r\n"))?;
-    for line in rest.lines() {
-        let trimmed = line.trim();
-        if trimmed == "---" || trimmed == "..." {
-            return None;
-        }
-        if let Some(value) = line.strip_prefix("type:") {
-            let value = value
-                .trim()
-                .trim_matches(|c| c == '"' || c == '\'')
-                .to_owned();
-            return (!value.is_empty()).then_some(value);
-        }
-    }
-    None
-}
-
 fn draft_of<'a>(state: &'a mut State, id: &SurfaceId) -> &'a mut rune::TextEdit {
     let notebook = &mut state.notebook;
     let open = match id {
@@ -626,16 +617,12 @@ fn draft_of<'a>(state: &'a mut State, id: &SurfaceId) -> &'a mut rune::TextEdit 
     open.expect("the draft field shows only while its file is open as one")
 }
 
-fn rail(id: &SurfaceId, surface: &Surface, t: &Tokens) -> Option<El> {
-    let open = surface.open().filter(|o| o.kind == FileKind::Markdown)?;
-    if !surface.on_notebook() {
-        return None;
-    }
-    let note = open.draft.text();
-    let headings = outline(&note);
-    let folds = surface.folds;
-    let outline_count = headings.len();
-    let outline_rows = headings.into_iter().enumerate().map(|(i, h)| {
+/// The open note's headings, each moving the caret to its heading, by keyboard too: arrows
+/// walk them and Return picks one.
+fn on_this_page(id: &SurfaceId, surface: &Surface, open: &Open, t: &Tokens) -> Block {
+    let headings = outline(&open.draft.text());
+    let count = headings.len();
+    let rows = headings.into_iter().enumerate().map(|(i, h)| {
         let id = id.clone();
         let row = ListRow::new(key(&id, &format!("outline.{i}")), h.text.clone())
             .depth(h.level.saturating_sub(1).min(3) as u8);
@@ -649,11 +636,23 @@ fn rail(id: &SurfaceId, surface: &Surface, t: &Tokens) -> Option<El> {
                 super::reveal_heading(state, &id, i, tx)
             })
     });
-    let outline = List::new(key(id, "outline.headings"), "Headings")
+    let list = List::new(key(id, "outline.headings"), "Headings")
         .roving()
-        .rows(outline_rows)
+        .rows(rows)
         .empty(key(id, "outline.empty"), "No headings.", None);
-    let (backlink_rows, backlinks_empty) = match &surface.backlinks {
+    pane_part(
+        id,
+        Part::Outline,
+        !surface.folds.outline_closed,
+        count,
+        list,
+        t,
+    )
+}
+
+/// The notes that link to the open note.
+fn backlinks(id: &SurfaceId, surface: &Surface, t: &Tokens) -> Block {
+    let (rows, empty) = match &surface.backlinks {
         Backlinks::Loading => (Vec::new(), "Finding backlinks…"),
         Backlinks::Listed(entries) => (
             entries
@@ -679,30 +678,18 @@ fn rail(id: &SurfaceId, surface: &Surface, t: &Tokens) -> Option<El> {
         ),
         _ => (Vec::new(), "No other note links here."),
     };
-    let backlinks_count = backlink_rows.len();
-    let backlinks = List::new(key(id, "backlinks.list"), "Backlinks")
-        .rows(backlink_rows)
-        .empty(key(id, "backlinks.empty"), backlinks_empty, None);
-    let rail = Inspector::side(key(id, "context"), "Context")
-        .block(rail_part(
-            id,
-            Part::Outline,
-            !folds.outline_closed,
-            outline_count,
-            outline,
-            t,
-        ))
-        .block(rail_part(
-            id,
-            Part::Backlinks,
-            !folds.backlinks_closed,
-            backlinks_count,
-            backlinks,
-            t,
-        ))
-        .build(t)
-        .fill(pane_fill(t));
-    Some(rail)
+    let count = rows.len();
+    let list = List::new(key(id, "backlinks.list"), "Backlinks")
+        .rows(rows)
+        .empty(key(id, "backlinks.empty"), empty, None);
+    pane_part(
+        id,
+        Part::Backlinks,
+        !surface.folds.backlinks_closed,
+        count,
+        list,
+        t,
+    )
 }
 
 #[derive(Clone, Copy)]
@@ -711,8 +698,8 @@ enum Part {
     Backlinks,
 }
 
-/// A part of the rail that opens and closes, with how many it lists.
-fn rail_part(
+/// A part of the files pane that opens and closes, with how many it lists.
+fn pane_part(
     id: &SurfaceId,
     part: Part,
     open: bool,
@@ -720,9 +707,9 @@ fn rail_part(
     list: List,
     t: &Tokens,
 ) -> Block {
-    let title = match part {
-        Part::Outline => "Outline",
-        Part::Backlinks => "Backlinks",
+    let (title, part_key) = match part {
+        Part::Outline => ("On this page", "outline"),
+        Part::Backlinks => ("Backlinks", "backlinks"),
     };
     let surface = id.clone();
     let toggle = move |state: &mut State, _: &mut Tx| {
@@ -739,7 +726,7 @@ fn rail_part(
     } else {
         Vec::new()
     };
-    Disclosure::new(key(id, &title.to_lowercase()), title, open, toggle)
+    Disclosure::new(key(id, part_key), title, open, toggle)
         .tags(tags)
         .push(list.build(t))
         .build(t)

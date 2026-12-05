@@ -128,3 +128,13 @@ pub fn code_span(span: Span, ground: Option<Color>) -> Span {
         None => code,
     }
 }
+
+/// `span` as code inside a sentence a person writes, at `InlineCode` as it is written, on
+/// `ground` when there is one.
+pub fn written_code_span(span: Span, ground: Option<Color>) -> Span {
+    let code = door::written_inline_code(span);
+    match ground {
+        Some(ground) => grounded(code, ground),
+        None => code,
+    }
+}

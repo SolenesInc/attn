@@ -28,6 +28,7 @@ fn typing_while_the_save_before_opening_another_note_is_in_flight_is_saved_befor
     ]);
     let mut world = start(&disk);
     open_fullscreen(&mut world);
+    super::show_files(&mut world, "notebook");
     world
         .daemon
         .answer_in_turn("fs_write", [Answer::Hold, Answer::Hold]);
@@ -984,28 +985,26 @@ fn a_long_write_error_leaves_a_caret_inside_a_wrapped_paragraph_in_an_editor_til
 /// In the smallest window with the file tree or the context rail open beside the note, a
 /// conflict's actions wrap onto two lines and stay whole inside their notice.
 #[test]
-fn with_a_pane_open_in_the_smallest_window_a_conflict_keeps_its_wrapped_actions_whole() {
-    for pane in ["tree", "rail"] {
-        let (disk, mut world, _) = typed_far_down(fullscreen(SMALLEST), "notebook");
-        let held = world.daemon.sent_of("fs_write").pop().unwrap();
-        fail(&world.daemon, &held, &disk, &Failure::Conflict);
-        world.settle();
-        world.gesture(|d| d.click(Target::key(format!("notebook.fold.{pane}"))));
-        world.settle();
-        let [_, ay, _, ah] = bounds(&world, "notebook.document.conflict");
-        let [_, reload, _, _] = bounds(&world, "notebook.document.reload");
-        for action in ["notebook.document.reload", "notebook.document.overwrite"] {
-            let [_, y, w, h] = bounds(&world, action);
-            assert!(
-                w > 0.0 && y >= ay && y + h <= ay + ah,
-                "with the {pane} open, {action} at {:?} runs out of its notice at {:?}",
-                [y, w, h],
-                [ay, ah]
-            );
-        }
+fn with_the_files_pane_open_in_the_smallest_window_a_conflict_keeps_its_wrapped_actions_whole() {
+    let (disk, mut world, _) = typed_far_down(fullscreen(SMALLEST), "notebook");
+    let held = world.daemon.sent_of("fs_write").pop().unwrap();
+    fail(&world.daemon, &held, &disk, &Failure::Conflict);
+    world.settle();
+    super::show_files(&mut world, "notebook");
+    world.settle();
+    let [_, ay, _, ah] = bounds(&world, "notebook.document.conflict");
+    let [_, reload, _, _] = bounds(&world, "notebook.document.reload");
+    for action in ["notebook.document.reload", "notebook.document.overwrite"] {
+        let [_, y, w, h] = bounds(&world, action);
         assert!(
-            bounds(&world, "notebook.document.overwrite")[1] > reload,
-            "with the {pane} open, the actions fit one line: widen the pane or the text so they wrap"
+            w > 0.0 && y >= ay && y + h <= ay + ah,
+            "with the files pane open, {action} at {:?} runs out of its notice at {:?}",
+            [y, w, h],
+            [ay, ah]
         );
     }
+    assert!(
+        bounds(&world, "notebook.document.overwrite")[1] > reload,
+        "with the files pane open, the actions fit one line: widen the pane or the text so they wrap"
+    );
 }

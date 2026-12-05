@@ -610,3 +610,43 @@ fn a_notice_too_long_for_its_sheet_scrolls_its_sentence_and_keeps_its_actions_wh
         body.rect
     );
 }
+
+#[test]
+fn a_manuscript_rules_nothing_off_and_sets_its_lines_at_the_written_measure_in_its_column() {
+    for variant in ["Manuscript", "Narrow manuscript"] {
+        let rt = story("Panels/Sheet", variant);
+        for part in ["sheet.header", "sheet.actions"] {
+            assert_eq!(
+                element(&rt, part).border_color,
+                None,
+                "{variant}: {part} draws a rule"
+            );
+        }
+        let column = element(&rt, "sheet.column").rect;
+        let lead = element(&rt, "sheet.lead").rect;
+        let wide = element(&rt, "sheet.wide").rect;
+        assert!(
+            lead[2] <= attn_ui::system::WRITTEN_MEASURE + SLACK,
+            "{variant}: a line runs {} wide",
+            lead[2]
+        );
+        assert!(
+            ((lead[0] - column[0]) - (right(column) - right(lead))).abs() <= SLACK,
+            "{variant}: the lines at {lead:?} are not centred in the column at {column:?}"
+        );
+        assert!(
+            (wide[0] - column[0]).abs() <= SLACK && (right(wide) - right(column)).abs() <= SLACK,
+            "{variant}: the wide block at {wide:?} does not run across the column at {column:?}"
+        );
+    }
+}
+
+#[test]
+fn an_inspector_before_the_content_is_navigation_ruled_on_its_far_edge() {
+    let before = story("Panels/Inspector", "Before");
+    let beside = story("Panels/Inspector", "Rest");
+    let (before, beside) = (element(&before, "inspector"), element(&beside, "inspector"));
+    assert_eq!(before.role, "navigation");
+    assert_eq!(beside.role, "complementary");
+    assert!(before.border_color.is_some() && beside.border_color.is_some());
+}

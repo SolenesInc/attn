@@ -11,7 +11,8 @@ writers never collide. The chief treats the notebook as its home.
 ## Sub-features
 
 - `journal-append`: an entry appended to the day's journal file, which attn creates with journal frontmatter when needed. One writer serves every agent.
-- `notebook-fullscreen`: the notebook over the whole window: its files, the open document, an outline and backlinks.
+- `notebook-fullscreen`: the notebook over the whole window: the open note on a page under a bar with its path, over a status line.
+- `notebook-files`: the files pane of the notebook or an editor tile, hidden until the user shows it: the folder's files, the note's headings under "On this page", and its backlinks.
 - `editor-tile`: an editor docked beside the terminals, opened on the notebook or any other folder.
 - `live-editor`: markdown edited in place and saved to disk, with frontmatter shown as a card and links to missing notes marked.
 - `editor-tile-drafts`: an editor tile that leaves the screen saves its unsaved edit on the way out. If that save fails or conflicts, the tile brings back the edit and the message when it returns.
@@ -25,10 +26,10 @@ writers never collide. The chief treats the notebook as its home.
 
 ### People
 
-- Keys (`native/crates/attn-app/src/keymap.rs`): ⌥⌘N opens an editor tile (`notebook.openTile`), ⇧⌥⌘N opens the notebook fullscreen (`notebook.openFullscreen`).
-- Palette (`native/crates/attn-app/src/palette/commands.rs`): `notebook` ("Open the notebook") and `notebook-tile` ("Open Editor tile").
+- Keys (`native/crates/attn-app/src/keymap.rs`): ⌥⌘N opens an editor tile (`notebook.openTile`), ⇧⌥⌘N opens the notebook fullscreen (`notebook.openFullscreen`), and ⌘\ shows the files pane of the notebook the keys act on with the keyboard on the note's first heading (else on its "On this page" part), moves the keyboard from the note into a shown pane, and from anywhere else, or when the pane holds nothing to move to, hides it and gives the keyboard back to the note (`notebook.toggleFiles`).
+- Palette (`native/crates/attn-app/src/palette/commands.rs`): `notebook` ("Open the notebook"), `notebook-tile` ("Open Editor tile"), and, while the keys act on a notebook, `notebook-files` ("Toggle Notebook files").
 - Title bar: the "Open Notebook (⇧⌥⌘N)" button, `titlebar.notebook` (`native/crates/attn-app/src/title_bar.rs`).
-- Fullscreen and tile (`native/crates/attn-app/src/notebook/view.rs`): the "Notebook files" list, the document with its save status, the Outline and Backlinks sections, the "chief: active" or "chief: idle" status, and "Close" (Esc) fullscreen.
+- Fullscreen and tile (`native/crates/attn-app/src/notebook/view.rs`): the bar with the files button (`fold.tree`), the note's path (`title`, `document.title`) and the find button (`search`); the note at the manuscript's measure, the caret's block hanging its marks in the gutter (`editor.marks`) when the page has room; the status line with the word count (`words`) and save status (`status`); the "Notebook files" pane with the files, "On this page" (`outline.<n>`) and Backlinks; and fullscreen, the "chief: active" or "chief: idle" status and "Close" (Esc).
 - Editor tile: its "Editor root" picker (`native/crates/attn-app/src/notebook/root_picker.rs`) and its note finder, "Find a note…" (`native/crates/attn-app/src/notebook/finder.rs`).
 - **Settings → Notebook Folder** (`native/crates/attn-app/src/settings/desktop.rs`): "Notebook folder" sets `notebook.root` for the profile the window shows, and a blank value means the default folder. "This profile uses:" shows `notebook.root.effective`.
 - Where people see what agents do: journal entries and notes agents write appear in the open notebook as the files change, and the status shows whether the chief is active.
@@ -49,7 +50,7 @@ writers never collide. The chief treats the notebook as its home.
 Preconditions:
 
 - Use the baseline instance with its app, launched as [../SKILL.md](../SKILL.md) says. Then run `bridge wait '{"target":{"key":"home"}}'`. On Linux, run every command that reaches the app inside one `xvfb-run -a -s '-noreset -screen 0 2560x1440x24' bash -c '…'`.
-- The steps press the macOS chords. On Linux press `mod+alt+shift+n` for the editor tile (`mod+alt+n`), `mod+alt+shift+f` for fullscreen (`mod+alt+shift+n`) and `mod+shift+p` for the finder (`mod+p`).
+- The steps press the macOS chords. On Linux press `mod+alt+shift+n` for the editor tile (`mod+alt+n`), `mod+alt+shift+f` for fullscreen (`mod+alt+shift+n`), `mod+shift+p` for the finder (`mod+p`) and `mod+shift+\` for the files pane (`mod+\`).
 - Name the instance's notebook, `~/attn-notebook-<name>`, with `NB=$(./attn settings get notebook.root.effective) && printf 'export NB=%q\n' "$NB" >> "$DRIVE_ENV"`.
 - Make a proof folder with `P=$(mktemp -d /tmp/drive-attn-notebook-proof.XXXX) && echo "export P=$P" >> $DRIVE_ENV`.
 - Make an agent folder with `A=$(mktemp -d /tmp/drive-attn-notebook.XXXX) && echo "export A=$A" >> $DRIVE_ENV`, and save this fixture as `$A/.attn-mock-agent.json`:
@@ -65,7 +66,7 @@ Preconditions:
 
 - **Journal from the person's shell.** Run `./attn journal append --entry "drive-attn journal"`. It prints `appended to journal/<date>.md` and exits 0. `cat $NB/journal/<date>.md` starts with frontmatter holding `type: journal` and holds the entry. `./attn journal append --entry "dated" --date 2026-01-02 --json` prints `rel_path` `journal/2026-01-02.md` and a `hash`.
 - **Journal from an agent.** Run `wsctl input --id <agent> --text "journal-entry" --enter`. `./attn agent peek nb-agent` shows `appended to journal/<date>.md`, and the day's file holds `The mock agent wrote this.` below the first entry.
-- **Fullscreen with the shortcut.** Run `bridge key '{"chord":"mod+alt+shift+n"}'` and `bridge wait '{"target":{"key":"notebook.panel"}}'`. `bridge find '{"target":{"key":"notebook.title"}}'` is named `Notebook`, and `notebook.file.journal` is in `bridge tree`. Press Escape: `bridge wait '{"target":{"key":"notebook.panel"},"gone":true}'` answers.
+- **Fullscreen with the shortcut.** Run `bridge key '{"chord":"mod+alt+shift+n"}'` and `bridge wait '{"target":{"key":"notebook.panel"}}'`. `bridge find '{"target":{"key":"notebook.title"}}'` is named `Notebook`, and `notebook.files` is not in `bridge tree`. Run `bridge key '{"chord":"mod+\\"}'`: `notebook.file.journal` is in `bridge tree`, and the keyboard is on `notebook.outline.0` when the open note has a heading, else on the "On this page" part, `notebook.outline`. Press Escape: `bridge wait '{"target":{"key":"notebook.panel"},"gone":true}'` answers.
 - **Fullscreen from the palette and the title bar.** Run `bridge key '{"chord":"mod+shift+k"}'`, `bridge type '{"text":"Open the notebook"}'` and `bridge key '{"chord":"enter"}'`: `notebook.panel` answers. Close it and run `bridge press '{"target":{"key":"titlebar.notebook"}}'`: it answers again.
 - **Find a note and read it.** With the notebook open, run `bridge run '{"name":"file.open"}'`, `bridge wait '{"target":{"key":"notebook.finder.field"}}'`, `bridge type '{"text":"<date>"}'` and `bridge key '{"chord":"enter"}'`. `notebook.document.title` is named `<date>`, and `bridge tree` holds `drive-attn journal` and `The mock agent wrote this.` as `notebook.editor.line.<n>` text. The markdown opener did not open: `opener` is not in `bridge tree`.
 - **It follows the disk.** Run `./attn journal append --entry "appended while open"`. `bridge wait '{"target":{"role":"label","name":"appended while open"}}'` answers.
@@ -74,7 +75,7 @@ Preconditions:
   - Close the notebook, go Home with `bridge press '{"target":{"key":"sidebar.home"}}'`, and run `bridge key '{"chord":"mod+alt+n"}'`: the window leaves Home for the current desktop with the tile on it. `bridge state '{"of":"desktops"}'` holds a tile whose `tile_kind` is `notebook`, and `wsctl list` shows it on the current desktop. With no agent on screen it opens on the notebook, and its finder opens: `notebook.finder.field` answers. Press Escape.
   - `bridge press '{"target":{"key":"notebook.tile.<tile>.root-trigger"}}'` lists `Notebook` and `Browse…` as options. Press Escape.
   - Close the tile: press `notebook.tile.<tile>.surface`, then run `bridge run '{"name":"session.close"}'`, which is what ⌘W's menu item runs. Open it again from the palette: type `Open Editor tile`.
-  - Press nb-agent's sidebar row, `sidebar.session.nb-agent`, and press ⌥⌘N again: the tile opens on `$A`, `bridge state '{"of":"desktops"}'` shows its `tile_params` `{"root":"$A"}` written out, and `bridge state '{"of":"desktops"}'` has no `context` rail for it because it is not the notebook.
+  - Press nb-agent's sidebar row, `sidebar.session.nb-agent`, and press ⌥⌘N again: the tile opens on `$A`, and `bridge state '{"of":"desktops"}'` shows its `tile_params` `{"root":"$A"}` written out. Press `notebook.tile.<tile>.fold.tree`: its files pane lists no Backlinks, because it is not the notebook.
   - Press `notebook.tile.<tile>.surface`, then run `bridge run '{"name":"file.open"}'`: `notebook.finder.field` answers inside the tile, and the markdown opener does not.
 - **Drafts leave the screen with the tile.** With `narrowest_tile_cols` at 150, so only one tile fits, type in the editor tile and press another tile's shelf entry within 700 ms: `cat` shows the edit on disk, and pressing the tile's entry brings it back. Append to the file from a shell between typing and pressing: the tile returns with the edit and `notebook.tile.<tile>.document.conflict`, and pressing `notebook.tile.<tile>.document.overwrite` saves it. Run `chmod 555` on the folder before typing: the tile returns with the edit and an alert naming the error, and after `chmod 755` `notebook.tile.<tile>.status` reads `Saved`.
 - **Two edits of one tile.** With the folder at `chmod 555`, type `MAIN` in the tile, pop it out with `tile.<tile>.popout`, type `POPPED` in its window, bring it back with `bridge run '{"name":"tile.popOut"}'`, then pop it out and back once more. After `chmod 755`, `cat` shows `MAIN`, the tile then shows `POPPED` with `notebook.tile.<tile>.document.conflict`, and pressing `notebook.tile.<tile>.document.overwrite` saves it.
@@ -108,7 +109,7 @@ Preconditions:
 - **Outposts and a folder change**: changing a profile's folder while paired syncs the new folder into its own copy and leaves the old copy unsynced. Pointing back moves the old copy to `<copy>.before-sync-<date>` and syncs it fresh.
 - **Performance and idle cost**: the open notebook and each editor tile watch their folder for changes. Nothing measures the cost of a large notebook or of an idle open editor. When a change touches either, check with `docs/internal/perf-testing.md`.
 - **Harnesses**: any harness reads and edits the files with its own tools and appends with the same `attn journal append`.
-- **Keyboard and native input**: ⌥⌘N, ⇧⌥⌘N, ⌘P inside the notebook, Esc to close fullscreen. ⌘Z and ⇧⌘Z reach the editor. attn leaves ⌘E free for inline code.
+- **Keyboard and native input**: ⌥⌘N, ⇧⌥⌘N, ⌘P inside the notebook, ⌘\ for the files pane, Esc to close fullscreen. In the files pane, ↑ and ↓ walk "On this page" and Return puts the caret on the heading. Tab in the note inserts a tab; Shift+Tab leaves the note backward. ⌘Z and ⇧⌘Z reach the editor. attn leaves ⌘E free for inline code.
 - **Compatibility across versions**: attn keeps frontmatter keys it does not know as written, and `index.md` and `log.md` carry no frontmatter.
 - **Accessibility**: the finder's field names the highlighted note as its active descendant (`notebook.finder.row.<path>`), so VoiceOver reads each note as ↑ and ↓ move. The editor (`notebook.editor`) is a multiline text input named "Note": its value is the note's markdown and its selection follows the caret, so VoiceOver reads the line or word the caret moves to and echoes typing. The caret's paragraph reads line by drawn line, as it wraps; the other paragraphs read whole. `bridge tree` shows the caret as `selection`, `[run + 1, character, run + 1, character]`, where a run is one line, or 255 characters of a longer one.
 
@@ -126,5 +127,6 @@ Preconditions:
 - Entries are dated by the home's clock. A run across midnight writes two files.
 - Profiles with a blank `notebook.root` all use the default folder. A run in a second such profile sees the first profile's notes, by design.
 - ⌘P means the note finder while focus is inside the notebook or an editor tile, and the markdown opener everywhere else. A freshly docked editor tile is not focused until you press it.
+- The files pane is hidden until shown, in every notebook and tile. Steps that press `notebook.file.<path>` or `notebook.outline.<n>` show it first.
 - `bridge shot` shows the editor, but only the file on disk proves a save.
 - Working but wrong: the palette calls the tile "Editor tile" while the tile kind in `tree_json` reads `notebook`. They are the same thing. Fullscreen and the tile share one editor, so a key that works in one and not the other is a bug.

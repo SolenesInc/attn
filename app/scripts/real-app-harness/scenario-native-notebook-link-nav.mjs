@@ -111,7 +111,13 @@ try {
 
   await runner.step('a_link_to_a_heading_puts_the_caret_on_it', async () => {
     await follow(2);
-    await driver.waitFor({ role: 'label', name: '## Down below' });
+    const hung = await driver.find(part('editor.marks'));
+    if (hung) {
+      runner.assert(hung.name === '## ', `the heading hangs its marks in the gutter, not ${JSON.stringify(hung.name)}`);
+      await driver.waitFor({ role: 'label', name: 'Down below' });
+    } else {
+      await driver.waitFor({ role: 'label', name: '## Down below' });
+    }
   });
 
   await runner.step('a_link_below_the_heading_it_scrolled_to_opens_a_note_whose_image_draws', async () => {

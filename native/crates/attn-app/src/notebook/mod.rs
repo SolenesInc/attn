@@ -346,7 +346,7 @@ fn show_returning(state: &mut State, tile: &str, open: model::Open, tx: &mut Tx)
     surface.load += 1;
     let backlinks = (open.kind == file_kind::FileKind::Markdown && surface.on_notebook())
         .then(|| open.path.clone());
-    surface.doc = Doc::Open(Box::new(open));
+    surface.show(open);
     if let Some(path) = backlinks {
         io::backlinks(state, &SurfaceId::Tile(tile.to_owned()), path, tx);
     }
@@ -638,6 +638,73 @@ pub(crate) fn find_note(state: &mut State, tx: &mut Tx) -> bool {
     };
     finder::open(state, id, tx);
     true
+}
+
+/// The keys a notebook's bar names: finding a note, and showing the files pane.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub(crate) struct Keys {
+    pub(crate) find: Option<String>,
+    pub(crate) files: Option<String>,
+}
+
+impl Keys {
+    pub(crate) fn of(keymap: &crate::keymap::Keymap) -> Keys {
+        let key_of = |action: &crate::Action| keymap.binding(action).map(|b| keymap.label(b));
+        Keys {
+            find: key_of(&crate::Action::FileOpen),
+            files: key_of(&crate::Action::NotebookToggleFiles),
+        }
+    }
+}
+
+/// Whether the keys act on a notebook: the fullscreen one, or the editor tile they act in.
+pub(crate) fn keys_act_on_one(state: &State) -> bool {
+    finder::target(state).is_some()
+}
+
+/// Shows the files pane of the notebook the keys act on and moves the keyboard into it: to the
+/// open note's first heading, else to its "On this page" part. From the note, it moves into the
+/// pane already shown; from anywhere else, or when the pane holds nothing to move to, it hides
+/// the pane and gives the keyboard back to the note. `false` when the keys act on no notebook.
+pub(crate) fn toggle_files(state: &mut State, tx: &mut Tx) -> bool {
+    let Some(id) = finder::target(state) else {
+        return false;
+    };
+    let editor = view::key(&id, "editor");
+    let in_note = tx.focused() == Some(editor.as_str());
+    let Some(surface) = state.notebook.surface_mut(&id) else {
+        return false;
+    };
+    let into = surface
+        .open()
+        .filter(|o| o.kind == file_kind::FileKind::Markdown)
+        .map(|o| {
+            let headed =
+                !surface.folds.outline_closed && !outline::outline(&o.draft.text()).is_empty();
+            view::key(&id, if headed { "outline.0" } else { "outline" })
+        });
+    let shown = surface.folds.tree == Some(true);
+    match into {
+        Some(into) if !shown || in_note => {
+            surface.folds.tree = Some(true);
+            tx.focus_when_shown(into, true);
+        }
+        None if !shown => surface.folds.tree = Some(true),
+        _ => {
+            surface.folds.tree = Some(false);
+            back_to_the_note(state, &editor, tx);
+        }
+    }
+    true
+}
+
+/// Gives the keyboard back to the editor keyed `key`, its caret drawn where it was.
+fn back_to_the_note(state: &mut State, key: &str, tx: &mut Tx) {
+    if let Some(editor) = editor_of_mut(state, key) {
+        editor.focused = true;
+        tx.focus(key.to_owned(), false);
+    }
+    state.notebook.revision += 1;
 }
 
 /// The surface whose editor is keyed `key`.

@@ -31,6 +31,8 @@ pub struct Panels {
     pub on: bool,
     pub several: bool,
     pub tabs: bool,
+    pub manuscript: bool,
+    pub before: bool,
     pub line: TextEdit,
 }
 
@@ -45,6 +47,9 @@ pub enum Drawer {
     /// The smallest window at 150% text: 800 by 600 shows 533 by 400 points, and a drawer keeps
     /// its narrowest, 420.
     Smallest,
+    /// A page wider than the written measure, such as the Notebook's in a small window, as wide
+    /// as the gallery's stage holds.
+    Page,
 }
 
 impl Drawer {
@@ -53,6 +58,7 @@ impl Drawer {
             Drawer::Wide => (640.0, 760.0),
             Drawer::Narrow => (420.0, 760.0),
             Drawer::Smallest => (420.0, 400.0),
+            Drawer::Page => (900.0, 760.0),
         }
     }
 }
@@ -70,10 +76,18 @@ pub const PANEL_SUBJECTS: &[(&str, &[&str])] = &[
 pub const PANEL_VARIANTS: &[(&str, &[&str])] = &[
     (
         "Panels/Sheet",
-        &["Loading", "Failed", "Tabs", "Notice", "Smallest notice"],
+        &[
+            "Loading",
+            "Failed",
+            "Tabs",
+            "Notice",
+            "Smallest notice",
+            "Manuscript",
+            "Narrow manuscript",
+        ],
     ),
     ("Panels/List", &["Empty", "Failed", "Bare", "Keys"]),
-    ("Panels/Inspector", &["Empty"]),
+    ("Panels/Inspector", &["Empty", "Before"]),
     ("Panels/Ask chip", &["Several"]),
 ];
 
@@ -93,6 +107,15 @@ pub fn stories<S: 'static>(playground: Playground<S>) -> Playground<S> {
                 .variant("Loading", |s| s.loading = true)
                 .variant("Failed", |s| s.failed = true)
                 .variant("Tabs", |s| s.tabs = true)
+                .variant("Manuscript", |s| {
+                    s.size = Drawer::Page;
+                    s.manuscript = true;
+                })
+                .variant("Narrow manuscript", |s| {
+                    s.size = Drawer::Narrow;
+                    s.manuscript = true;
+                    s.long = true;
+                })
                 .variant("Notice", |s| s.pinned = true)
                 .variant("Narrow notice", |s| {
                     s.size = Drawer::Narrow;
@@ -117,7 +140,8 @@ pub fn stories<S: 'static>(playground: Playground<S>) -> Playground<S> {
         )
         .story(
             common(Story::new("Panels/Inspector", Panels::default, inspector))
-                .variant("Empty", |s| s.empty = true),
+                .variant("Empty", |s| s.empty = true)
+                .variant("Before", |s| s.before = true),
         )
         .story(
             common(Story::new(
@@ -248,6 +272,9 @@ fn sheet(s: &Panels, cx: &mut Cx<Panels>) -> El {
     if s.tabs {
         return tabbed(s, cx);
     }
+    if s.manuscript {
+        return manuscript(s, cx);
+    }
     let t = tokens(cx);
     let title = if s.long {
         LONG_TITLE
@@ -375,6 +402,40 @@ fn sheet(s: &Panels, cx: &mut Cx<Panels>) -> El {
     stage(s, cx, &t, f32::INFINITY, panel)
 }
 
+const MANUSCRIPT_LINES: &str = "The release train leaves on Thursdays. Everything it carries has a reviewer, a rollback and a note in the journal saying who watched it land, so the person on call on Friday reads one page instead of five dashboards.";
+
+/// A note's page, as the Notebook sets it: a quiet title line, paragraphs at the written measure,
+/// a block that runs across the page, and a quiet status line under them.
+fn manuscript(s: &Panels, cx: &mut Cx<Panels>) -> El {
+    let t = tokens(cx);
+    let title = if s.long {
+        LONG_TITLE
+    } else {
+        "notes / release-train"
+    };
+    let panel = Sheet::new("sheet", title)
+        .manuscript()
+        .close(close(&t))
+        .push(Block::custom(
+            "sheet.lead",
+            Prose::lead("sheet.lead.words", MANUSCRIPT_LINES).el(&t),
+        ))
+        .push(
+            Block::custom(
+                "sheet.wide",
+                Prose::lead("sheet.wide.words", MANUSCRIPT_LINES).el(&t),
+            )
+            .wide(),
+        )
+        .footer(
+            Prose::lead("sheet.status", "212 words · Saved")
+                .quiet(true)
+                .build(&t),
+        )
+        .build(&t);
+    stage(s, cx, &t, f32::INFINITY, panel)
+}
+
 fn row(s: &Panels, t: &Tokens, i: usize, name: &str, selected: bool) -> (ListRow, Vec<Block>) {
     let title = if s.long { LONG_TITLE } else { name };
     let controls: Vec<El> = vec![
@@ -490,7 +551,6 @@ fn inspector(s: &Panels, cx: &mut Cx<Panels>) -> El {
     let shown = if s.empty {
         Inspector::new("inspector", "Nothing selected")
             .push(aside("Pick a row to read it here.", &t))
-            .build(&t)
     } else {
         let path = if s.long {
             "/home/someone/projects/InternationalEngineeringObservability--a-very-long-worktree-basename"
@@ -540,7 +600,10 @@ fn inspector(s: &Panels, cx: &mut Cx<Panels>) -> El {
                     .build(&t)
                     .key("inspector.focus"),
             )
-            .build(&t)
+    };
+    let shown = match s.before {
+        true => shown.before().build(&t),
+        false => shown.build(&t),
     };
     stage(
         s,
@@ -568,7 +631,7 @@ pub fn ask_chip(s: &Panels) -> AskChip {
     let more = if s.several { 2 } else { 0 };
     let chip = AskChip::new(format!("Open ask: {subject}"));
     match s.size {
-        Drawer::Wide => chip.subject(subject, None).more(more),
+        Drawer::Wide | Drawer::Page => chip.subject(subject, None).more(more),
         Drawer::Narrow => chip.subject(subject, Some(ASK_SUBJECT_CUT)).more(more),
         Drawer::Smallest => chip,
     }

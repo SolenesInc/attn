@@ -179,7 +179,7 @@ pub(crate) fn read(state: &mut State, id: &SurfaceId, path: String, tx: &mut Tx)
             match read {
                 Ok(file) => {
                     let open = Open::read(home, path.clone(), kind, file.content, file.hash);
-                    surface.doc = Doc::Open(Box::new(open));
+                    surface.show(open);
                     if kind == FileKind::Markdown && surface.on_notebook() {
                         backlinks(state, &id, path, tx);
                     }

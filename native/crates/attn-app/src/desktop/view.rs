@@ -542,7 +542,7 @@ struct HeaderKeys {
     focus: Option<String>,
     send_annotations: Option<String>,
     send_marks: Option<String>,
-    find_note: Option<String>,
+    notebook: crate::notebook::Keys,
     machines: crate::machines::Keys,
 }
 
@@ -556,7 +556,7 @@ fn header_keys(state: &State) -> HeaderKeys {
         send_marks: key_of(&crate::action::Action::MarkdownSendAnnotations),
         focus: key_of(&crate::action::Action::TerminalToggleMaximize),
         send_annotations: key_of(&crate::action::Action::TerminalSendAnnotations),
-        find_note: key_of(&crate::action::Action::FileOpen),
+        notebook: crate::notebook::Keys::of(&state.keymap),
         machines: crate::machines::Keys::of(&state.keymap),
     }
 }
@@ -1272,7 +1272,7 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
             t,
         ),
         (LeafKind::Tile { kind, .. }, _) if kind == "notebook" => {
-            crate::notebook::tile_body(cx.notebook, &leaf.id, cx.keys.find_note.clone(), t)
+            crate::notebook::tile_body(cx.notebook, &leaf.id, &cx.keys.notebook, t)
         }
         (LeafKind::Tile { kind, .. }, _) if kind == crate::machines::KIND => {
             crate::machines::tile_body(cx.machines, cx.facts, &cx.keys.machines, t)
