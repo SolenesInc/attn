@@ -48,25 +48,27 @@ func (d *Daemon) processRoots(ctx context.Context) map[int]*protocol.MachineProc
 			roots[pid] = attn
 		}
 	}
-	info, ok := d.ptyBackend.(ptybackend.SessionInfoProvider)
+	shells, ok := d.ptyBackend.(ptybackend.ShellProcessProvider)
 	if !ok {
 		return roots
 	}
 	sessions := map[protocol.SessionID]*protocol.MachineProcessOwner{}
-	for _, terminal := range d.ptyBackend.TerminalIDs(ctx) {
-		shell, err := info.SessionInfo(ctx, terminal)
-		if err != nil || shell.PID <= 0 {
-			continue
-		}
-		roots[shell.PID] = d.terminalOwner(terminal, shell.Title, sessions)
+	for terminal, pid := range shells.ShellPIDs(ctx) {
+		roots[pid] = d.terminalOwner(ctx, harness.TerminalID(terminal), sessions)
 	}
 	return roots
 }
 
-func (d *Daemon) terminalOwner(terminal harness.TerminalID, title string, sessions map[protocol.SessionID]*protocol.MachineProcessOwner) *protocol.MachineProcessOwner {
+func (d *Daemon) terminalOwner(ctx context.Context, terminal harness.TerminalID, sessions map[protocol.SessionID]*protocol.MachineProcessOwner) *protocol.MachineProcessOwner {
 	id := d.terminals().owner(terminal)
 	if id == "" {
-		return &protocol.MachineProcessOwner{Kind: protocol.MachineProcessOwnerKindTerminal, ID: protocol.Ptr(string(terminal)), Name: cmp.Or(title, string(terminal))}
+		name := string(terminal)
+		if info, ok := d.ptyBackend.(ptybackend.SessionInfoProvider); ok {
+			if shell, err := info.SessionInfo(ctx, terminal); err == nil && shell.Title != "" {
+				name = shell.Title
+			}
+		}
+		return &protocol.MachineProcessOwner{Kind: protocol.MachineProcessOwnerKindTerminal, ID: protocol.Ptr(string(terminal)), Name: name}
 	}
 	if owner := sessions[id]; owner != nil {
 		return owner
@@ -118,7 +120,7 @@ func arrangeProcesses(table machinevitals.ProcessTable, roots map[int]*protocol.
 	for _, p := range kept[:min(max(msg.Limit, 0), len(kept))] {
 		g := groups[ownerOf(p.PID)]
 		g.group.Processes = append(g.group.Processes, protocol.MachineProcess{
-			Pid: p.PID, StartedAt: p.Started.UTC().Format(time.RFC3339Nano), Name: p.Name, Command: p.Command,
+			Pid: p.PID, StartedAt: p.Started.UTC().Format(time.RFC3339Nano), Name: p.Name, Command: shortCommand(p.Command),
 			User: p.User, CpuCores: p.CPUCores, Memory: int(p.Memory),
 		})
 	}
@@ -185,7 +187,7 @@ func (d *Daemon) handleMachineSignal(client *wsClient, msg *protocol.MachineSign
 	if !d.on(setting.MachinesEnabled) {
 		err = setting.MachinesEnabled.Refusal()
 	} else {
-		_, err = Call[struct{}](d.life.Context(), d.router(), *msg)
+		_, err = callMachine[struct{}](d, d.life.Context(), *msg)
 	}
 	if err != nil {
 		result.Error = protocol.Ptr(err.Error())
@@ -202,10 +204,21 @@ func (d *Daemon) readProcesses(ctx context.Context, msg protocol.MachineProcesse
 	if msg.Limit < 1 {
 		return protocol.MachineProcesses{}, protocol.Refuse(protocol.RefusalInvalidInput, "limit is %d; list at least 1 process", msg.Limit)
 	}
-	return Call[protocol.MachineProcesses](ctx, d.router(), msg)
+	return callMachine[protocol.MachineProcesses](d, ctx, msg)
 }
 
 const defaultProcessLimit = 20
+
+// longestCommand is one page, where Linux cut /proc/<pid>/cmdline before 4.2. A cargo build on oma listed commands of
+// up to 46 KB, which made 20 rows 280 KB (s-zgpzmf, 2026-12-05).
+const longestCommand = 4096
+
+func shortCommand(command string) string {
+	if len(command) <= longestCommand {
+		return command
+	}
+	return strings.ToValidUTF8(command[:longestCommand], "") + "…"
+}
 
 func (d *Daemon) runMachinePs(ctx context.Context, _ command.Caller, args command.MachinePsArgs) (any, error) {
 	if !d.on(setting.MachinesEnabled) {

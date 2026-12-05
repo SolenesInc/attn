@@ -20,7 +20,7 @@ import (
 // A machine that does not answer machine_vitals within the bridge's stall time is unreachable (D8 of s-q3a6rm).
 const machineAnswerWithin = bridge.StallAfter
 
-const machinesReadTimer stepclock.Name = "machines-read"
+const machineAnswerTimer stepclock.Name = "machines-read"
 
 var unansweredReason = map[protocol.MachineReach]string{
 	protocol.MachineReachConnecting:  "the bridge is connecting",
@@ -60,11 +60,6 @@ func (d *Daemon) readMachines(ctx context.Context) ([]protocol.MachineReading, e
 	if err != nil {
 		return nil, err
 	}
-	slow := fmt.Errorf("did not answer within %s", machineAnswerWithin)
-	ctx, cancel := context.WithCancelCause(ctx)
-	defer cancel(nil)
-	deadline := d.clock.AfterFunc(machinesReadTimer, machineAnswerWithin, func() { cancel(slow) })
-	defer deadline.Stop()
 	var asks []func()
 	for i := range readings {
 		reading := &readings[i]
@@ -72,11 +67,8 @@ func (d *Daemon) readMachines(ctx context.Context) ([]protocol.MachineReading, e
 			continue
 		}
 		asks = append(asks, func() {
-			vitals, err := Call[protocol.MachineVitals](ctx, d.router(), protocol.MachineVitalsMessage{Cmd: protocol.CmdMachineVitals, Host: reading.ID})
+			vitals, err := callMachine[protocol.MachineVitals](d, ctx, protocol.MachineVitalsMessage{Cmd: protocol.CmdMachineVitals, Host: reading.ID})
 			if err != nil {
-				if errors.Is(context.Cause(ctx), slow) {
-					err = slow
-				}
 				reading.Reason = protocol.Ptr(err.Error())
 				return
 			}
@@ -100,6 +92,21 @@ func (d *Daemon) readMachines(ctx context.Context) ([]protocol.MachineReading, e
 		}
 	}
 	return readings, nil
+}
+
+// callMachine runs msg on the machine it names, and gives up when that machine has not answered within
+// machineAnswerWithin, as a stalled bridge would otherwise hold the caller until the bridge is lost.
+func callMachine[R any](d *Daemon, ctx context.Context, msg protocol.Placed) (R, error) {
+	slow := fmt.Errorf("did not answer within %s", machineAnswerWithin)
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	deadline := d.clock.AfterFunc(machineAnswerTimer, machineAnswerWithin, func() { cancel(slow) })
+	defer deadline.Stop()
+	answer, err := Call[R](ctx, d.router(), msg)
+	if err != nil && errors.Is(context.Cause(ctx), slow) {
+		err = slow
+	}
+	return answer, err
 }
 
 // machineReadings is what the home knows of each machine before it asks: its name, reach and agents.

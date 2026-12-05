@@ -25,7 +25,7 @@ func TestAMachineListsAShellsProcessUnderItsSession(t *testing.T) {
 	app := w.App()
 	fireProcessWindows(w)
 
-	if off := listProcesses(app, ""); off.Success || !strings.Contains(protocol.Deref(off.Error), "machines_enabled") {
+	if off := listProcesses(app, "", 100000); off.Success || !strings.Contains(protocol.Deref(off.Error), "machines_enabled") {
 		t.Fatalf("machine_processes with the feature off = %+v; want a refusal that names machines_enabled", off)
 	}
 	setSetting(t, app, "machines_enabled", "true")
@@ -36,7 +36,7 @@ func TestAMachineListsAShellsProcessUnderItsSession(t *testing.T) {
 	app.AwaitScreen(session, "started-2-")
 	pid := startedPID(t, app.Screen(session))
 
-	listed := listProcesses(app, "")
+	listed := listProcesses(app, "", 100000)
 	group, _, ok := groupOf(listed, pid)
 	if !ok {
 		t.Fatalf("machine_processes lists no process %d, the shell's sleep: %+v", pid, listed)
@@ -47,20 +47,35 @@ func TestAMachineListsAShellsProcessUnderItsSession(t *testing.T) {
 	if group.Count < 2 || group.Count != len(group.Processes) {
 		t.Errorf("the session's group counts %d processes and lists %d; want the shell and its sleep, all listed", group.Count, len(group.Processes))
 	}
+
+	byOwner := listProcesses(app, group.Owner.Name, 100000)
+	if _, _, ok := groupOf(byOwner, pid); !ok || byOwner.Processes.Total < group.Count {
+		t.Fatalf("machine_processes filtered by the owner's name %q = %+v; want the session's %d processes, the sleep among them", group.Owner.Name, byOwner, group.Count)
+	}
+	top := listProcesses(app, group.Owner.Name, 1)
+	if listedRows(top) != 1 || top.Processes.Total != byOwner.Processes.Total {
+		t.Fatalf("machine_processes with limit 1 lists %d of %+v; want 1 process of the same total %d", listedRows(top), top.Processes, byOwner.Processes.Total)
+	}
 }
 
 func TestAMachineSignalsAProcessOnlyByItsPidAndStartTime(t *testing.T) {
 	w := newWorld(t)
 	app := w.App()
 	fireProcessWindows(w)
-	setSetting(t, app, "machines_enabled", "true")
 
 	sleep := exec.Command("sleep", "31338")
 	if err := sleep.Start(); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = sleep.Process.Kill() })
-	listed := listProcesses(app, "31338")
+	if off := signalProcess(app, sleep.Process.Pid, time.Now().UTC().Format(time.RFC3339Nano), protocol.MachineSignalTerm); off.Success || !strings.Contains(protocol.Deref(off.Error), "machines_enabled") {
+		t.Fatalf("machine_signal with the feature off = %+v; want a refusal that names machines_enabled", off)
+	}
+	if err := sleep.Process.Signal(syscall.Signal(0)); err != nil {
+		t.Fatalf("the sleep ended after a refused signal: %v", err)
+	}
+	setSetting(t, app, "machines_enabled", "true")
+	listed := listProcesses(app, "31338", 100000)
 	_, process, ok := groupOf(listed, sleep.Process.Pid)
 	if !ok {
 		listing, _ := json.Marshal(listed)
@@ -102,9 +117,9 @@ func fireProcessWindows(w *world) {
 	})
 }
 
-func listProcesses(app *testworld.Peer, filter string) protocol.MachineProcessesResultMessage {
+func listProcesses(app *testworld.Peer, filter string, limit int) protocol.MachineProcessesResultMessage {
 	request := uuid.NewString()
-	msg := protocol.MachineProcessesMessage{Cmd: protocol.CmdMachineProcesses, RequestID: protocol.Ptr(request), Sort: protocol.MachineProcessSortMemory, Limit: 100000}
+	msg := protocol.MachineProcessesMessage{Cmd: protocol.CmdMachineProcesses, RequestID: protocol.Ptr(request), Sort: protocol.MachineProcessSortMemory, Limit: limit}
 	if filter != "" {
 		msg.Filter = protocol.Ptr(filter)
 	}
@@ -115,6 +130,16 @@ func signalProcess(app *testworld.Peer, pid int, startedAt string, signal protoc
 	request := uuid.NewString()
 	msg := protocol.MachineSignalMessage{Cmd: protocol.CmdMachineSignal, RequestID: protocol.Ptr(request), Pid: pid, StartedAt: startedAt, Signal: signal}
 	return testworld.Request(app, msg, protocol.EventMachineSignalResult, func(m protocol.MachineSignalResultMessage) bool { return m.RequestID == request })
+}
+
+func listedRows(listed protocol.MachineProcessesResultMessage) int {
+	rows := 0
+	if listed.Processes != nil {
+		for _, group := range listed.Processes.Groups {
+			rows += len(group.Processes)
+		}
+	}
+	return rows
 }
 
 func groupOf(listed protocol.MachineProcessesResultMessage, pid int) (protocol.MachineProcessGroup, protocol.MachineProcess, bool) {

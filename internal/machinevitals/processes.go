@@ -2,7 +2,6 @@ package machinevitals
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os/user"
 	"strconv"
@@ -30,10 +29,7 @@ type ProcessTable struct {
 	Window    time.Duration
 }
 
-const (
-	ProcessWindowTimer stepclock.Name = "machine-processes-window"
-	processForgetTimer stepclock.Name = "machine-processes-forget"
-)
+const ProcessWindowTimer stepclock.Name = "machine-processes-window"
 
 type processKey struct {
 	pid     int
@@ -50,9 +46,9 @@ type cpuPass struct {
 	cpu map[processKey]time.Duration
 }
 
-// Processes reads the process table, and samples only inside Read. Between requests it keeps each process's CPU time
-// from the pass that began the current window, and the busy cores the last window measured, and drops both
-// stalestCounters after the last request.
+// Processes reads the process table. Between requests it keeps each process's CPU time from the pass that began
+// the current window, and the busy cores the last window measured; it starts no goroutine and no timer of its own,
+// so it samples only inside Read. Counters older than stalestCounters are measured again, as Sampler does.
 // Receipt (s-zgpzmf, 2026-12-05): one request costs its daemon 8 ms of CPU on oma (589 /proc entries) and 18 ms on
 // the MacBook Air (736 processes), so a request every 2 s uses under 1% of a core.
 type Processes struct {
@@ -62,7 +58,6 @@ type Processes struct {
 	base   cpuPass
 	busy   map[processKey]float64
 	window time.Duration
-	forget stepclock.Timer
 }
 
 func NewProcesses(clock *stepclock.Clock) *Processes {
@@ -75,17 +70,13 @@ func NewProcesses(clock *stepclock.Clock) *Processes {
 func (p *Processes) Read(ctx context.Context) (ProcessTable, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.forget != nil {
-		p.forget.Stop()
-	}
-	p.forget = p.clock.AfterFunc(processForgetTimer, stalestCounters, p.drop)
 	samples, pass, err := p.pass()
 	if err != nil {
 		return ProcessTable{}, err
 	}
 	age := pass.at.Sub(p.base.at)
 	switch {
-	case p.base.at.IsZero() || age < 0:
+	case p.base.at.IsZero() || age < 0 || age > stalestCounters:
 		p.base = pass
 		timer := p.clock.NewTimer(ProcessWindowTimer, ColdWindow)
 		select {
@@ -121,12 +112,6 @@ func (p *Processes) pass() ([]sample, cpuPass, error) {
 	return samples, pass, nil
 }
 
-func (p *Processes) drop() {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.base, p.busy, p.window = cpuPass{}, nil, 0
-}
-
 func (p *Processes) close(pass cpuPass) {
 	window := pass.at.Sub(p.base.at)
 	busy := make(map[processKey]float64, len(pass.cpu))
@@ -142,9 +127,6 @@ func (s sample) key() processKey {
 	return processKey{pid: s.PID, started: s.Started.UnixNano()}
 }
 
-// ErrAnotherProcess means the pid now names a process that started at another time than the caller saw.
-var ErrAnotherProcess = errors.New("another process")
-
 // Signal sends sig to process pid only while pid names the process that started at started, so a pid the kernel
 // gave to a new process is never signalled.
 func Signal(pid int, started time.Time, sig syscall.Signal) error {
@@ -153,7 +135,7 @@ func Signal(pid int, started time.Time, sig syscall.Signal) error {
 		return fmt.Errorf("no process %d: %w", pid, err)
 	}
 	if !now.Equal(started) {
-		return fmt.Errorf("process %d started at %s, not %s; it is %w", pid, now.UTC().Format(time.RFC3339Nano), started.UTC().Format(time.RFC3339Nano), ErrAnotherProcess)
+		return fmt.Errorf("process %d started at %s, not %s; it is another process", pid, now.UTC().Format(time.RFC3339Nano), started.UTC().Format(time.RFC3339Nano))
 	}
 	return syscall.Kill(pid, sig)
 }

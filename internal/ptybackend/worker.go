@@ -60,6 +60,7 @@ type workerSession struct {
 	RegistryPath string
 	ControlToken string
 	WorkerPID    int
+	ChildPID     int
 	LifecycleID  string
 
 	mu                  sync.Mutex
@@ -560,7 +561,10 @@ func (b *WorkerBackend) TerminalIDs(_ context.Context) []harness.TerminalID {
 	return ids
 }
 
-var _ WorkerProcessProvider = (*WorkerBackend)(nil)
+var (
+	_ WorkerProcessProvider = (*WorkerBackend)(nil)
+	_ ShellProcessProvider  = (*WorkerBackend)(nil)
+)
 
 func (b *WorkerBackend) RuntimeLifecycle(id harness.TerminalID) (string, bool) {
 	b.mu.RLock()
@@ -579,6 +583,19 @@ func (b *WorkerBackend) WorkerPIDs(_ context.Context) map[string]int {
 	for id, session := range b.sessions {
 		if session.WorkerPID > 0 {
 			pids[id] = session.WorkerPID
+		}
+	}
+	return pids
+}
+
+// ShellPIDs answers from what the host reported at spawn, with no call to the host.
+func (b *WorkerBackend) ShellPIDs(_ context.Context) map[string]int {
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	pids := make(map[string]int, len(b.sessions))
+	for id, session := range b.sessions {
+		if session.ChildPID > 0 {
+			pids[id] = session.ChildPID
 		}
 	}
 	return pids
@@ -637,6 +654,7 @@ func (b *WorkerBackend) Recover(ctx context.Context) (RecoveryReport, error) {
 			RegistryPath: path,
 			ControlToken: entry.ControlToken,
 			WorkerPID:    entry.WorkerPID,
+			ChildPID:     entry.ChildPID,
 		}
 		if err := b.probeRecoveryInfo(ctx, session); err != nil {
 			if errors.Is(err, pty.ErrSessionNotFound) || errors.Is(err, os.ErrNotExist) {
@@ -950,6 +968,7 @@ func (b *WorkerBackend) getSession(sessionID string) (*workerSession, error) {
 		RegistryPath: registryPath,
 		ControlToken: entry.ControlToken,
 		WorkerPID:    entry.WorkerPID,
+		ChildPID:     entry.ChildPID,
 	}
 	probeCtx, cancel := context.WithTimeout(context.Background(), livenessRPCTimeout)
 	probeErr := b.probeRecoveryInfo(probeCtx, session)

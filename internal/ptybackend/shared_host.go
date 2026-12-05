@@ -645,7 +645,9 @@ func (b *WorkerBackend) spawnAndCommit(ctx context.Context, host ptyhost.HostReg
 		return nil, err
 	}
 	defer owner.Close()
-	session.WorkerPID = result.HostPID
+	b.mu.Lock()
+	session.WorkerPID, session.ChildPID = result.HostPID, result.ChildPID
+	b.mu.Unlock()
 	if err := b.commitSharedSession(ctx, inc, session.SessionID); err != nil {
 		return &result, fmt.Errorf("commit shared PTY session: %w", err)
 	}
