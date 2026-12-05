@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Reconnect loses a pending deletion when another word on the line changes",
+  "at": "2026-12-05T22:04:59.865Z",
+  "detail": "Rebase pending edits against changes within the line so disjoint local deletions survive reconnection.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/notebook/live.rs",
+    "line": 899
+  },
+  "culprit": "44fa937387c9bd273a2552eddbe38bc7bc68ae43"
+}
