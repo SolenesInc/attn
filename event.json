@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Scripted tile reload retains state from a failed start",
+  "at": "2026-12-05T09:39:05.774Z",
+  "detail": "Review of 65771026845968a86e367457e011611346a80a69 (s-phzj3n). A failed start can write tile state that the repaired source reads on reload. Doors::restart clears other state but retains the state map and its byte accounting. Establish a fresh state boundary on restart. Measured with benign API fixtures by s-e603zr and independently confirmed in exact-head source by s-4ztvmc.\n",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-tile/src/doors.rs",
+    "line": 56
+  },
+  "culprit": "65771026845968a86e367457e011611346a80a69"
+}
