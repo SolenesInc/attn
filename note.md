@@ -1,0 +1,1 @@
+The daemon now logs a refused ask answer or follow-up, and any app command held a second or more, either waiting for room among the app's unsent answers or running. An ask answered in the Mac app hung on "Sending…" during a link stall and left no trace in daemon.log; the next stall will name the command and the queue state.
